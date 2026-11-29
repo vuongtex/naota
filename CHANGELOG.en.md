@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.82.0] - 2026-11-30
+### Improved
+- In progress: porting bản nguồn mới: tin Zalo mã hoá, bot gửi ảnh từ POS, kết nối Claude, chấm đỏ tab Cộng sự.
+
 ## [1.81.0] - 2026-11-29
 ### Added
 - **Assistant memory is searched as needed.** An assistant with a large memory no longer loads the whole file on every turn. Always loaded: the opening text, the owner rules section, sections named as rules, and sections ending with "(always)", plus a map of what the memory holds. The rest and the attached documents are searched for each message (private chat on every engine, Telegram, CLI, workflow steps, team turns), and the assistant looks up more with the new `naota_recall` tool. A 3 MB memory still costs about 1,500 characters of prompt and a search takes under 40 ms. A memory under 12,000 characters works exactly as before.
