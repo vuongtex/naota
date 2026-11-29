@@ -15,8 +15,8 @@ and only when that path passes every gate here:
 
 A path that fails stays in the text as written, so the owner can see in the inbox what the Agent tried to send.
 
-Web images from the bot's data sources (owner, 28/11/2026: "the chatbot must find a picture source such as the POS or a
-related tool, and say it cannot send one when there is none"). A POS returns a product's photo as a link, never as a
+Web images from the bot's data sources: the bot finds a picture through the POS or a related tool, and says it
+cannot send one when there is none. A POS returns a product's photo as a link, never as a
 file in the brain, so the bot could only say "I have no picture". A web link is now sent too, but only one that a
 read tool of this very chat's bot turn returned (`note_tool_result`, called by the hub and the plugin host), or that
 the documents looked up for this turn contain, and that no customer ever wrote: a history read hands a customer's own

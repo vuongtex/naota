@@ -1,4 +1,4 @@
-// 2026-11-28 (owner): two fixes on the Partners page.
+// Two fixes on the Partners page.
 //   1. The name card shown on hover over the avatar strip no longer shows the unread number under its corner (the card
 //      copied the avatar together with its unread pill).
 //   2. The History and Jobs tabs of the right column show the same red dot as the partner row: History when another chat

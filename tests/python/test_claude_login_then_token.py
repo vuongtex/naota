@@ -1,8 +1,8 @@
-"""Connect Claude: the full sign-in first, the long-lived token second (owner, 2026-11-28).
+"""Connect Claude: the full sign-in first, the long-lived token second (owner).
 
     python tests/run.py claude_login_then_token     (no network, no real CLI)
 
-Owner that day: "keep both, but sign in fully first and get the token after". One sign-in cannot give both: a
+Both are kept, the full sign-in first and the token after. One sign-in cannot give both: a
 setup-token carries `user:inference` only, the claude.ai connectors need the full login (`user:mcp_servers`). So the
 card chains the two (tests/js/test_claude_login_then_token.js), and the server:
   1. tells the card whether it can (`auth_login_first`): not on a Mac (Keychain login), not without a pseudo-terminal;

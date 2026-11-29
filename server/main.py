@@ -6771,7 +6771,7 @@ def claude_status(refresh: bool = False):
     try:
         d["auth_runs_on"] = claude_auth.runs_on()
         d["auth_connectors"] = d["auth_runs_on"] == "login"
-        # 2026-11-28 (owner): Connect Claude signs in fully first, then adds the token as the backup.
+        # Connect Claude signs in fully first, then adds the token as the backup.
         d["auth_login_first"] = claude_auth.login_then_token()
     except Exception as e:  # noqa: BLE001 - the card still draws without the line
         print(f"[claude status] connectors: {type(e).__name__}: {e}", file=sys.stderr)
@@ -7486,7 +7486,7 @@ def _claude_account_tokens_soon() -> None:
 
 
 def _claude_backup_soon() -> None:
-    """Connect Claude signs in fully first and adds the token second (owner, 2026-11-28). An owner who stopped after
+    """Connect Claude signs in fully first and adds the token second (owner). An owner who stopped after
     step 1 runs on a login with nothing behind it: one bell notice per sign-in, a while after it, says how to add the
     token. Called by connect_health's probe, which runs every few minutes. Settings are written only when the state
     changes (first seen missing, notice sent), never on a plain probe."""
@@ -18890,7 +18890,7 @@ async def _start_scheduler():
             kq = conversations.cat_nhom_cu()
             if kq.get("da_xoa") or kq.get("loi"):
                 print("[conversations] cắt nhóm cũ: " + json.dumps(kq, ensure_ascii=False))
-            # 28/11/2026: ciphertext of end-to-end encrypted Zalo chats stored before `zalo_e2ee` becomes a sentence.
+            # Ciphertext of end-to-end encrypted Zalo chats stored before `zalo_e2ee` becomes a sentence.
             e2ee = conversations.relabel_e2ee()
             if e2ee.get("messages"):
                 print("[conversations] zalo e2ee: " + json.dumps(e2ee, ensure_ascii=False))

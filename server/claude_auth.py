@@ -227,8 +227,8 @@ def token_took_over(now: float = None, within: float = 120.0) -> bool:
     return bool(at) and 0 <= now - at <= within and login_dead()
 
 
-# ---- Connect Claude: the full sign-in first, the token second (owner, 2026-11-28) ----
-# Owner that day: "keep both, but sign in fully first and get the token after". The full login is what the turns run
+# ---- Connect Claude: the full sign-in first, the token second (owner) ----
+# Both are kept, the full sign-in first and the token after. The full login is what the turns run
 # on (connectors), so it comes first; the claude.ai page is then already signed in, and the token step is one click on
 # Authorize. One sign-in cannot give both: Anthropic issues a setup-token with `user:inference` only (above).
 BACKUP_REMIND_AFTER_S = 15 * 60
@@ -250,7 +250,7 @@ def login_then_token(platform: str = None) -> bool:
 
 def backup_missing(settings: dict = None) -> bool:
     """Turns run on the machine's own connector-capable login and no long-lived token stands behind it: the day the
-    login runs out, bots and background work stop (the 2026-11-22 report). Read from the file, never a token. An
+    login runs out, bots and background work stop. Read from the file, never a token. An
     API-key choice is left alone even with the key blank: that card has no token button to point at."""
     s = settings if settings is not None else cfgmod.read_settings()
     if che_do(s) == API_KEY or oauth_token(s):

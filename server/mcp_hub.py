@@ -571,7 +571,7 @@ def _guard(ent, fn, mode):
                        "err": str(result)[:200] if str(result).startswith("ERROR:") else "",
                        "args_keys": sorted((args or {}).keys()), **team_gate.audit_fields()})
         if cls == "read" and not str(result).startswith("ERROR:"):
-            # Owner, 28/11/2026: a product photo a POS search returns to a dedicated bot's turn may be sent to that chat
+            # A product photo a POS search returns to a dedicated bot's turn may be sent to that chat
             # (bot_images.py). Reads only (a send echoes what it sent), never a link that was in the arguments.
             import bot_images
             bot_images.note_tool_result(result, args)

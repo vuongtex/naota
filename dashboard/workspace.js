@@ -465,7 +465,7 @@
       if (dot) dot.hidden = !hasUnread(b.dataset.loai);
     });
   }
-  // 2026-11-28 (owner: "khung lịch sử hội thoại cũng hiện dấu chấm đỏ luôn, là lịch sử với công việc ấy"): the red dot of
+  // the red dot of
   // the partner row also shows on the right column tabs. History: another chat of this partner has unread replies (the
   // chat on screen is left out by the server). Jobs: a job of this partner waits for you or failed ("need").
   function rtabDotHtml(tab) {

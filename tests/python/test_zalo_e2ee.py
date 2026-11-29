@@ -2,7 +2,7 @@
 
     python tests/run.py zalo_e2ee      (no network)
 
-Owner report 28/11/2026: after signing a Zalo account into Naota, one private chat showed lines like "AzMo6XoI..."
+After signing a Zalo account into Naota, one private chat showed lines like "AzMo6XoI..."
 instead of the messages, old and new. The chat has Zalo's end-to-end encryption on; naota-zalo signs in like Zalo Web
 and never gets the keys, so only the Zalo app can read it. This file guards:
 1. The detector knows a Signal-protocol ciphertext (one copied from the report) and nothing ordinary.
@@ -59,11 +59,11 @@ check("the sentence has no long dash", "\u2014" not in zalo_e2ee.placeholder() a
 # 2. The inbox event
 # ============================================================
 CONN = {"id": "zalo-1", "label": "Kim Khí"}
-NAMES = {"u1": {"name": "Minh Quý", "type": "dm"}}
+NAMES = {"u1": {"name": "Lan", "type": "dm"}}
 
 
 def msg(text, mid="m1", **extra):
-    return dict({"msgId": mid, "threadId": "u1", "threadType": "dm", "senderId": "u-khach", "senderName": "Minh Quý",
+    return dict({"msgId": mid, "threadId": "u1", "threadType": "dm", "senderId": "u-khach", "senderName": "Lan",
                  "isSelf": False, "text": text, "timestamp": 1_795_000_000_000, "type": "text"}, **extra)
 
 
@@ -100,7 +100,7 @@ conversations.ghi_su_kien(dict(ev_ok, external_chat_id="u2", external_message_id
 other = dict(ev_ok, channel="telegram", account_id="tg-1", external_chat_id="t1", external_message_id="t-1",
              text=REPORTED)
 conversations.ghi_su_kien(other)
-# A failure half-way rolls everything back and leaves the shared connection usable (review of #1929).
+# A failure half-way rolls everything back and leaves the shared connection usable.
 real = zalo_e2ee.is_ciphertext
 calls = {"n": 0}
 

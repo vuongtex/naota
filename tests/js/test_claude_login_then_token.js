@@ -1,5 +1,5 @@
-// Claude Code card: Connect Claude signs in fully first, then adds the long-lived token as the backup (owner,
-// 2026-11-28: "keep both, but sign in fully first and get the token after").
+// Claude Code card: Connect Claude signs in fully first, then adds the long-lived token as the backup
+// (both kept, the full sign-in first and the token after).
 //
 //     node tests/js/test_claude_login_then_token.js
 //

@@ -2,13 +2,13 @@
 
     python tests/run.py bot_tool_images      (no network: a local HTTP server stands in for the CDN)
 
-Owner report 28/11/2026: a customer asked for pictures of cutting discs and the bot could only answer "I have no
+A customer asked for pictures of cutting discs and the bot could only answer "I have no
 picture to send". A POS returns a product's photo as a web link, and a bot could send only files inside its brain.
 This file guards:
 1. Links are read out of a tool result (JSON escapes undone), and only a dedicated bot's turn records them, for its
    own chat, never a link that was in the call's arguments (a search echoing its query).
 2. `pick` sends a web image only when a read tool of this chat's turn (or this turn's documents) gave the link and no
-   customer ever wrote it (review of #1931: a history read hands a customer's own message back as a tool result).
+   customer ever wrote it (a history read hands a customer's own message back as a tool result).
    Another chat's link, or an expired one, stays in the text and is never fetched.
 3. The fetch: a vetted public address on port 80/443, connected to exactly (no DNS change between check and connect),
    a redirect vetted again, an image content type, at most MAX_BYTES, within the deadline; a link fetched before is
@@ -120,7 +120,7 @@ _, f5 = bot_images.pick(f"Dạ đây ạ ![qr]({HIST})", BRAIN, "u1")
 check("a link any customer wrote in the inbox is refused", f5 == [] and FETCHED == [])
 check("the store answers the question", conversations.customer_wrote(HIST)
       and not conversations.customer_wrote("https://cdn.pos.example/p/mingyu.jpg"))
-# A photo a customer SENT keeps its link in the metadata, not the text (second review of #1931: a scam QR re-posted).
+# A photo a customer SENT keeps its link in the metadata, not the text (a scam QR re-posted).
 QR = "https://zalo-cdn.example/img/payment-qr.jpg?sig=1&exp=2"
 conversations.ghi_su_kien({"channel": "zalo_personal", "account_id": "z1", "external_chat_id": "g9",
                            "chat_type": "group", "sender_type": "customer", "sender_id": "x", "sender_name": "X",

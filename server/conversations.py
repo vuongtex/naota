@@ -613,7 +613,7 @@ _E2EE_MARK = "zalo_e2ee_relabel_v1"
 
 
 def relabel_e2ee() -> dict:
-    """ONE-TIME (owner report 28/11/2026): personal Zalo messages stored before `zalo_e2ee` existed hold the raw
+    """ONE-TIME: personal Zalo messages stored before `zalo_e2ee` existed hold the raw
     ciphertext of an end-to-end encrypted chat. Replace it with the same sentence new ones get, in the messages and in
     the chat list's last line. Only the text changes, so it is safe to run again; the mark keeps it to one scan.
 

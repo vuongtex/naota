@@ -5564,7 +5564,7 @@
   function claudeTokenBox(d, mode, inOrd) {
     const tk = d.auth_token || {};
     const auto = d.auth_token_auto !== false;
-    // 2026-11-28: full sign-in first, the token as its backup (server: claude_auth.login_then_token)
+    // Full sign-in first, the token as its backup (server: claude_auth.login_then_token)
     const first = d.auth_login_first === true;
     const help = infoBody(`${esc(t(mode === "switch" ? (first ? "models.tok_backup_info" : "models.tok_switch_info")
       : first && mode === "gate" ? "models.tok_first_info" : "models.tok_info"))}
@@ -5678,7 +5678,7 @@
     login: { start: "/claude/login-start", poll: "/claude/login-poll", code: "/claude/login-code", s1: "models.conn_s1",
              done: (d) => !!(d && d.connected) },
   };
-  // 2026-11-28 (owner): Connect Claude = full sign-in, then the token (claude.ai already signed in: one Authorize)
+  // Connect Claude = full sign-in, then the token (claude.ai already signed in: one Authorize)
   CLAUDE_FLOWS.first = { ...CLAUDE_FLOWS.login, s1: "models.conn_s1_first", step: "models.tok_step1", next: "backup" };
   CLAUDE_FLOWS.backup = { ...CLAUDE_FLOWS.token, s1: "models.tok_s1_backup", step: "models.tok_step2", later: true };
 
