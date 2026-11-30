@@ -1,8 +1,4 @@
-<<<<<<< naota
-/* Chuông thông báo: đọc rồi thì ẩn, Đọc tất cả là trống, mỗi thẻ có nút X.
-=======
 /* Chuông thông báo: đọc rồi thì ẩn, Đọc tất cả là trống, mỗi tin có nút ... (0.408.0; một danh sách có nút lọc từ 2026-11-29).
->>>>>>> ban-nguon-e22c1a35
 
        node tests/js/test_chuong_an_da_doc.js
 
