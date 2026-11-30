@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.85.0] - 2026-12-01
+### Cải thiện
+- Đang làm: lấy dòng trạng thái đầu trang, chuông một danh sách, sửa đăng nhập Claude Code.
+
 ## [1.84.0] - 2026-11-30
 ### Thêm mới
 - **Biết trước khi kết nối Facebook hết hạn.** Thẻ kết nối Facebook Trang và Meta Ads giờ ghi đăng nhập dùng được tới ngày nào. Còn dưới 7 ngày thì chuông báo một lần và thẻ hiện sẵn nút Kết nối lại, thay vì các công cụ đột nhiên báo lỗi.

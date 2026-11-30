@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.85.0] - 2026-12-01
+### Improved
+- In progress: porting dòng trạng thái đầu trang, chuông một danh sách, sửa đăng nhập Claude Code.
+
 ## [1.84.0] - 2026-11-30
 ### Added
 - **Know before a Facebook connection expires.** The Facebook Pages and Meta Ads connection cards now show the date their sign-in lasts until. Within 7 days the bell rings once and the card shows a Reconnect button, instead of the tools failing out of the blue.
