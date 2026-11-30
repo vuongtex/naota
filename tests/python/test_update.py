@@ -357,7 +357,7 @@ check("/notifications có release tự động", any(
 ))
 _index_text = (main.DASHBOARD_PATH / "index.html").read_text(encoding="utf-8")
 _noti_js = (main.DASHBOARD_PATH / "notifications.js").read_text(encoding="utf-8")
-# 2026-11-29: bell-panel.js draws the bell's list (one list with a filter).
+# Bell-panel.js draws the bell's list (one list with a filter).
 _panel_js = (main.DASHBOARD_PATH / "bell-panel.js").read_text(encoding="utf-8")
 _mobile_js = (main.DASHBOARD_PATH / "mobile-chat.js").read_text(encoding="utf-8")
 check("navbar có nút chuông và panel thông báo",

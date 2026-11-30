@@ -2,7 +2,7 @@
 
     python tests/run.py windows_python_x64      (no network, no Windows needed)
 
-Customer report, 30/11/2026: Naota-Setup.exe stopped at "Step 4 of 5: installing Python libraries" with
+Naota-Setup.exe stopped at "Step 4 of 5: installing Python libraries" with
 "Failed building wheel for cryptography". cryptography ships Windows wheels only for x64 now (the last 32-bit
 wheel was 48.0.1, the last ARM64 one 46.0.3). install.ps1 accepted ANY Python 3.10+, so on a PC whose Python was
 32-bit (or an ARM64 build on Windows on ARM) pip took the newest cryptography as source, needed Rust and OpenSSL,

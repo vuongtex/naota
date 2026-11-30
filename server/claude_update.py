@@ -125,7 +125,7 @@ def cap_nhat(ly_do: str = "tay") -> dict:
     if not cli:
         return {"ok": False, "error": localefmt.chu("Chưa thấy Claude Code trên máy.",
                                                     "Claude Code was not found on this machine.")}
-    with _RUN_LOCK:   # 2026-11-30: a sign-in may update too; two `claude update` at once would fight over the binary
+    with _RUN_LOCK:   # A sign-in may update too; two `claude update` at once would fight over the binary
         truoc = phien_ban(cli)
         try:
             r = _chay([cli, "update"], 300)
@@ -146,9 +146,9 @@ def cap_nhat(ly_do: str = "tay") -> dict:
     return kq
 
 
-# ---- A sign-in needs a recent enough Claude Code (2026-11-30) ----
+# ---- A sign-in needs a recent enough Claude Code ----
 # Owner's report that day: many owners stuck on "Not signed in" after updating Naota. Connect Claude runs
-# `claude auth login` (step 1 since 2026-11-28, with the code the sign-in page shows pasted back) and the card asks
+# `claude auth login` (step 1 , with the code the sign-in page shows pasted back) and the card asks
 # `claude auth status --json`. Claude Code has `claude auth` only since 2.1.41, and its `auth login` takes a pasted code
 # only since 2.1.126 (Claude Code's changelog). A machine with the daily update off, or one whose update kept failing,
 # sits on an older CLI, and every sign-in there fails. The owner asked for no daily update for this: the sign-in itself

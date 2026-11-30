@@ -1,4 +1,4 @@
-// Claude Code card: Connect Claude works on every machine (owner's report 2026-11-30).
+// Claude Code card: Connect Claude works on every machine.
 //
 //     node tests/js/test_claude_signin_windows.js
 //

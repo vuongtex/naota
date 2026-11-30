@@ -230,7 +230,7 @@ check("index.html có ô dải việc nền, mặc định ẩn",
       'id="bgStrip"' in HTML and re.search(r'id="bgStrip"[^>]*hidden', HTML) is not None)
 check("index.html nạp background-strip.js SAU app.js",
       HTML.index("background-strip.js") > HTML.index("app.js?v="))
-# 2026-11-29: the strip lives in the header status line, shown on every page, so the chat page no longer borrows it.
+# The strip lives in the header status line, shown on every page, so the chat page no longer borrows it.
 check("dải nằm ở dòng trạng thái trên cùng, mọi trang đều thấy",
       re.search(r'id="statusLine"[\s\S]{0,300}id="bgStrip"', HTML) is not None and '"bgStrip"' not in CONSOLE)
 check("dải hỏi /background kèm brain + chat_id", '"/background?brain="' in STRIP

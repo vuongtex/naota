@@ -38,7 +38,7 @@ function check(name, cond, extra) {
   if (!cond) fails.push(name);
 }
 
-// ---- 1. Một danh sách, một nút lọc (2026-11-29, thay cho hai tab) ----
+// ---- 1. Một danh sách, một nút lọc (thay cho hai tab) ----
 check("panel có nút lọc và menu lọc", html.indexOf('id="notiFilterBtn"') !== -1 && html.indexOf('id="notiFilterMenu"') !== -1);
 check("tiêu đề panel có ô đếm chưa đọc", html.indexOf('id="notificationCount"') !== -1);
 check("thư riêng lấy từ /inbox", noti.indexOf('fetch("/inbox?limit=') !== -1);

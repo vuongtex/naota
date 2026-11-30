@@ -88,7 +88,7 @@ check("đọc theo phiên rỗng thì không đụng gì", inbox.doc_theo_phien(
 
 inbox.add("còn nợ một tin")
 check("đọc tất cả", inbox.doc_het() == 1 and inbox.so_chua_doc() == 0)
-# 2026-11-29: the bell's "Mark these read" for one kind sends the ids it shows.
+# The bell's "Mark these read" for one kind sends the ids it shows.
 _a = inbox.add("Kind A", kind="report")["id"]
 _b = inbox.add("Kind B", kind="report")["id"]
 check("đọc một nhóm thư theo id, thư khác giữ chưa đọc",

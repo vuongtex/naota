@@ -1,7 +1,6 @@
-/* bell-panel.js - what the bell's panel shows (2026-11-29).
+/* bell-panel.js - what the bell's panel shows.
 
-   Owner, 29/11/2026: "gom chung vào và có nút lọc", then "fancy, đẹp, đơn giản và dễ hiểu", and on a phone "nhìn text
-   được nhiều hơn": the three tabs (Mine / News / Filter) became ONE list grouped by day, with a filter button.
+   The three tabs (Mine / News / Filter) became ONE list grouped by day, with a filter button.
      - Four kinds, a coloured dot each: needs you (red), job results (green), reminders (blue), news from Naota (purple).
      - One column per notice: a small line (dot, kind, time, unread dot, the ... button), then the title and the line
        under it across the whole width. A notice that needs you carries its main button.
@@ -9,7 +8,7 @@
        kind" (Naota Core learns from them, /inbox/react), delete (news: hide).
      - The filter menu ends with Naota Core's two views: the notices it kept quiet, and its settings (each group's mode,
        rules, undo), which were the Filter tab.
-   Read notices still leave the list (0.408.0), with a "Show N read" link at the bottom.
+   Read notices still leave the list, with a "Show N read" link at the bottom.
 
    notifications.js owns the data, the counts and every action; it calls NaotaBellPanel.draw(api) whenever the open
    panel must be drawn. This file only draws and wires the clicks, and loads lazily (nap-cham.js group "bellpanel"). */

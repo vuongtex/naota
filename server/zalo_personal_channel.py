@@ -1541,7 +1541,7 @@ def _loop_wait(conns: List[dict], on_ids: set, now: Optional[float] = None) -> O
         elif any(k[0] == cid for k in _CHO_CHU) or tt.get("history_pending"):
             waits.append(float(NHIP))
         else:
-            # Names changed on Zalo (aliases, group names) come back even while nobody writes (2026-11-27).
+            # Names changed on Zalo (aliases, group names) come back even while nobody writes.
             # Never before the account's own next turn (`doc_toi`): a due beat must not spin the loop until then.
             for key in ("alias_due", "missing_name_due"):
                 if tt.get(key):

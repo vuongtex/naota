@@ -1,6 +1,6 @@
-/* status-line.js - the header status line (2026-11-29).
+/* status-line.js - the header status line.
  *
- * Owner, 29/11/2026: the empty middle of the header becomes a status line, like a phone's. Three layers share it:
+ * the empty middle of the header becomes a status line, like a phone's. Three layers share it:
  *   - background work (background-strip.js draws #bgStrip): the whole line while something runs;
  *   - a new notice (#statusNotice): slides over the whole line, text only (no tag, no Open button, so the most text
  *     fits), stays 8 seconds (6 on a phone, where it covers the menu and the bell too), stands still while the pointer

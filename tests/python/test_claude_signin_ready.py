@@ -1,4 +1,4 @@
-"""Claude Code signs in on every machine, whatever version it had (owner's report 2026-11-30).
+"""Claude Code signs in on every machine, whatever version it had.
 
     python tests/run.py claude_signin_ready     (no network, no real CLI)
 
@@ -11,8 +11,8 @@ could not sign in after updating Naota. Three causes, each checked here:
      Connect Claude is the full `claude auth login` (it runs with plain pipes), for extra accounts too.
   2. `claude auth` exists only since Claude Code 2.1.41, and `auth login` takes a pasted code only since 2.1.126. A
      machine with the daily update off sat on an older CLI and every sign-in failed. Every sign-in now updates an older
-     CLI first, once, whatever the daily switch says (the owner: "no need to update daily, update at sign-in when it is
-     missing").
+     CLI first, once, whatever the daily switch says (no daily update needed, only at sign-in when it is
+     missing).
   3. An old CLI prints no JSON for `claude auth status --json`, and the card read that as "Not signed in" forever. It
      is now "could not check", never "signed out".
 """

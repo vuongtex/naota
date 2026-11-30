@@ -145,7 +145,7 @@ check("lời giải thích nói rõ đánh đổi khi tắt rào",
 check("bản tiếng Anh không dùng em dash", "—" not in claude_cli._NOTE_SANDBOX_HONG_EN)
 
 
-# ---- 5. install.sh dò rào của Codex trên máy cài thẳng (khách báo 30/11/2026) ----
+# ---- 5. install.sh dò rào của Codex trên máy cài thẳng ----
 # A native install on Ubuntu 24.04 hit the same bwrap failure as Docker, and the docs said "outside Docker, keep auto".
 # install.sh now asks Codex itself and writes the flag only when the sandbox really fails. Run the real function
 # against a fake `codex` so the three outcomes stay as designed.

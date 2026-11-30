@@ -477,7 +477,7 @@ def pip_install():
     thì cả hai lần đều im lặng, và người dùng chỉ nhận được một câu chung chung."""
     # --prefer-binary: a package that drops its wheel for this machine (cryptography has none for 32-bit or ARM64
     # Windows since 49 and 47) resolves to its newest release that still has one, instead of a source build that a
-    # PC without compilers cannot finish (customer report, 30/11/2026).
+    # PC without compilers cannot finish.
     r = run([venv_python(), "-m", "pip", "install", "-r", "requirements.txt", "-q", "--prefer-binary"])
     if r.returncode != 0:
         log(f"pip LỖI (rc={r.returncode}). Server sắp tới nhiều khả năng KHÔNG lên được.")

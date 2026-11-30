@@ -1,10 +1,10 @@
 /* background-strip.js - the "running in the background" pill.
  *
- * Why (owner, 2026-08-06): background work left no trace in the chat, so there was no telling whether it ran at all.
+ * Why (owner): background work left no trace in the chat, so there was no telling whether it ran at all.
  * The pill answers one question, "is something running for me right now": green dot while work really runs, amber
  * when work was handed over but sits in the queue because self-driving is off (the case people misread as running),
- * nothing at all otherwise. Reminders waiting for their time never show (2026-08-07: "nine reminders is noise").
- * One line, details in a pop-up on a press (2026-10-15). Since 2026-11-29 it lives in the header status line across
+ * nothing at all otherwise. Reminders waiting for their time never show ("nine reminders is noise").
+ * One line, details in a pop-up on a press. it lives in the header status line across
  * the whole width, the pop-up drops down under it (status-line.js shares the line).
  */
 (function () {
@@ -86,7 +86,7 @@
     return tw("bgs.age_hour", { h: Math.floor(phut / 60), m: phut % 60 });
   }
 
-  /* The short age the top status line shows (2026-11-29): "12 min", "1 h 7 min", "just started". */
+  /* The short age the top status line shows: "12 min", "1 h 7 min", "just started". */
   function shortAge(at, nowMs) {
     var sec = Math.max(0, Math.floor(((nowMs || Date.now()) / 1000) - (Number(at) || 0)));
     if (!at || sec < 60) return tw("bgs.age_short_now");
@@ -154,7 +154,7 @@
     }
   });
 
-  // The warning triangle a stalled job shows in place of the green dot (owner, 2026-11-29: no "not running" tag, the
+  // The warning triangle a stalled job shows in place of the green dot (no "not running" tag, the
   // icon says it).
   var WARN_SVG = '<svg class="bg-warn-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.5 20h19L12 3.5Z"/>' +
     '<path d="M12 10v4.5M12 17.2v.3"/></svg>';
@@ -181,7 +181,7 @@
   }
 
   var lastData = null;   // the last answer drawn, to draw it again when the dictionary arrives
-  /* 2026-11-29 (owner): the pill lives in the top status line, across its whole width, not above the composer. One
+  /* the pill lives in the top status line, across its whole width, not above the composer. One
      line: dot (or a warning triangle), the main job, how long it has run on the right, "+N", a caret. The pop-up drops
      down under it, one line per job. `.bg-pill-short` is what shows when an appointment countdown takes the line
      (status-line.js) and the pill shrinks to a chip on the right. */

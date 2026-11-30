@@ -40,9 +40,9 @@
   <!-- Biến --ic-* cho icon dùng trong content: của CSS. Phải đứng TRƯỚC style.css
        vì style.css tham chiếu các biến này. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=202">
+  <link rel="stylesheet" href="/static/style.css?v=203">
   <link rel="stylesheet" href="/static/pin-bar.css?v=1">
-  <link rel="stylesheet" href="/static/console.css?v=187">
+  <link rel="stylesheet" href="/static/console.css?v=188">
   <!-- Áp tông đã lưu TRƯỚC khi vẽ để không nháy tối rồi mới đổi sang sáng.
        Giá trị cũ "dim" (tông tối-nhạt, gỡ) quy về tối; theme.js sẽ ghi đè lại.
        Chưa chọn gì thì SÁNG (NAOTA 1.0.0). Chế độ "auto" (chỉ khi người dùng tự chọn) tính theo khung giờ "HH:MM-HH:MM", cùng quy tắc với
@@ -88,7 +88,7 @@
            (panel ghim right:18px, để nút ở giữa thì bấm một nơi hộp bung nơi khác). -->
       <div class="hud-center-title">
         <span class="engine-banner" id="engineBanner" hidden></span>
-        <!-- 2026-11-29 (owner): the empty middle of the header is a status line, like a phone's. Running background work
+        <!-- the empty middle of the header is a status line, like a phone's. Running background work
              (the background-work pill fills #bgStrip, hidden when nothing runs) spans the whole line; a new notice slides
              over it for a few seconds and an appointment about to start counts down on it. -->
         <div class="status-line" id="statusLine">
@@ -185,7 +185,7 @@
     <div class="notification-shade" id="notificationShade" hidden></div>
     <aside class="notification-panel" id="notificationPanel" role="dialog"
            aria-modal="false" aria-label="Hộp thư Thông báo" data-i18n-aria="top.notifications" aria-hidden="true" hidden>
-      <!-- 2026-11-29 (owner): one list with a filter button instead of the three tabs. bell-panel.js (lazy) draws the
+      <!-- one list with a filter button instead of the three tabs. bell-panel.js (lazy) draws the
            filter menu and the list; notifications.js owns the data and the actions. -->
       <div class="noti-head">
         <div class="noti-title" data-i18n="noti.label">Thông báo</div>
@@ -618,7 +618,7 @@
       </aside>
     </div>
 
-    <!-- Thanh MỤC TIÊU của /goal (chat-goal.js, 0.290.0): mục tiêu đang theo đuổi, đồng hồ, nút xoá, tạm dừng,
+    <!-- Thanh MỤC TIÊU của /goal (chat-goal.js): mục tiêu đang theo đuổi, đồng hồ, nút xoá, tạm dừng,
          xem chi tiết; nhiều mục tiêu thì có số ở đầu, bấm xổ danh sách. Ẩn khi không có mục tiêu. Nằm trong
          CHAT_NODE_IDS (console.js) nên sang trang Trò chuyện là đi theo khung chat. -->
     <div class="goal-bar" id="goalBar" hidden></div>
@@ -1314,7 +1314,7 @@
   <script src="/static/login-vault.js?v=3"></script>
   <!-- messenger-connect.js loads with the lazy group "packs": only the Connections page draws it. -->
   <script src="/static/voice-catalog.js?v=1"></script>
-  <script src="/static/console.js?v=252"></script>
+  <script src="/static/console.js?v=253"></script>
   <script src="/static/mobile-chat.js?v=24"></script>
   <script src="/static/brain-view.js?v=1"></script>
   <script src="/static/push.js?v=5"></script>
@@ -1322,7 +1322,7 @@
   <!-- Mời tặng sao GitHub: thẻ hiện ở khoảnh khắc vui, xem server/star_nudge.py. -->
   <link rel="stylesheet" href="/static/star-nudge.css?v=6">
   <script src="/static/star-nudge.js?v=5"></script>
-  <script src="/static/notifications.js?v=20"></script>
+  <script src="/static/notifications.js?v=21"></script>
   <script src="/static/rail-unread.js?v=2"></script>
   <!-- Linh vật ở mép màn hình. Nạp SAU app.js vì nó chỉ được app.js gọi vào
        (setOrbState -> NaotaPet.setState), và sau console.js để trang Cài đặt vẽ được thẻ chọn. -->

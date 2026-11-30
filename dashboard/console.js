@@ -4996,7 +4996,7 @@
           r = await postJson("/plan-accounts/login-start", { provider: pid, account_id: box.dataset.re || "",
             label: box.querySelector('[data-f="label"]').value.trim() }, 60000);
         } catch (e) { r = { ok: false, error: String(e) }; }
-        // 2026-11-30: an old Claude Code is updated in the background first; the sheet asks again every few seconds.
+        // An old Claude Code is updated in the background first; the sheet asks again every few seconds.
         if (!(r && r.updating) || !box.isConnected || Date.now() - tUpd > 8 * 60 * 1000) break;
         msg.textContent = r.error || t("models.opening");
         await new Promise((res) => setTimeout(res, 4000));
@@ -5574,7 +5574,7 @@
     const auto = d.auth_token_auto !== false;
     // Full sign-in first, the token as its backup (server: claude_auth.login_then_token)
     const first = d.auth_login_first === true;
-    // 2026-11-30: where `setup-token` cannot run from here (Windows), Connect Claude is the full sign-in and the token
+    // Where `setup-token` cannot run from here (Windows), Connect Claude is the full sign-in and the token
     // is made in a terminal on this machine, then pasted.
     const help = infoBody(`${esc(t(!auto ? (mode === "gate" ? "models.tok_info_manual" : "models.tok_info_manual_on")
       : mode === "switch" ? (first ? "models.tok_backup_info" : "models.tok_switch_info")
@@ -5680,7 +5680,7 @@
       if (name === null) return;
       try { await savePlanName("anthropic-cli", name); } catch (e) {}
       // Linux: full sign-in, then the token. A Mac: the token. No pseudo-terminal (Windows): the full sign-in alone,
-      // the one way in that runs there (`setup-token` needs a terminal; owner's report 2026-11-30).
+      // the one way in that runs there (`setup-token` needs a terminal).
       const auto = d.auth_token_auto !== false;
       const flow = mode === "gate" && d.auth_login_first === true ? "first" : auto ? "token" : "signin";
       startClaudeToken(el, box, flow, d.cli_outdated ? (d.cli_version || "?") : "");
@@ -5699,7 +5699,7 @@
   // Connect Claude = full sign-in, then the token (claude.ai already signed in: one Authorize)
   CLAUDE_FLOWS.first = { ...CLAUDE_FLOWS.login, s1: "models.conn_s1_first", step: "models.tok_step1", next: "backup" };
   CLAUDE_FLOWS.backup = { ...CLAUDE_FLOWS.token, s1: "models.tok_s1_backup", step: "models.tok_step2", later: true };
-  // 2026-11-30: no pseudo-terminal (Windows): Connect Claude is the full sign-in alone
+  // No pseudo-terminal (Windows): Connect Claude is the full sign-in alone
   CLAUDE_FLOWS.signin = { ...CLAUDE_FLOWS.login, s1: "models.conn_s1_first" };
 
   // `oldVer`: the installed Claude Code is too old to sign in; the server updates it before the link (1-2 minutes).
@@ -5708,7 +5708,7 @@
     const m0 = box.querySelector("#cliTokMsg") || box.querySelector("#cliTokMsg2");
     if (m0) m0.textContent = oldVer ? t("models.cc_upd_first", { v: oldVer }) : t("models.getting_link");
     // Step 1 of Connect Claude (the full sign-in) did not go through: the token alone still runs Claude Code, without
-    // the claude.ai connectors, so it is one button away instead of a dead end (owner's report 2026-11-30).
+    // the claude.ai connectors, so it is one button away instead of a dead end.
     let halt = null;   // the running sign-in's poll, stopped when the owner moves to the token
     const skipTo = (m) => {
       if (!m || flow !== "first") return;
@@ -9619,8 +9619,8 @@
   // (giữ nguyên mọi handler + WebSocket + streaming đã gắn trong app.js) rồi TRẢ về HUD khi
   // rời trang. Cùng một cuộc trò chuyện hiển thị ở cả màn Naota lẫn tab này.
   // ============================================
-  // attachBar lives INSIDE #hudVoice since 0.153.0, so it is no longer borrowed on its own.
-  // bgStrip left this list on 2026-11-29: it lives in the header status line now, the same on every page.
+  // attachBar lives INSIDE #hudVoice so it is no longer borrowed on its own.
+  // bgStrip left this list: it lives in the header status line now, the same on every page.
   const CHAT_NODE_IDS = ["callBar", "chatArea", "goalBar", "modelBar", "hudVoice"];
   let _chatSlots = [];        // vị trí gốc từng node để trả về đúng chỗ trong HUD
 

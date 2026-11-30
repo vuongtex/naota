@@ -28,7 +28,7 @@ assert.strictEqual(fns.dongPhu({ title: fns.plainLinks(RAW), body: RAW }), "", "
 assert.strictEqual(fns.dongPhu({ title: "Nhắc lịch", body: "Nhắc lịch\nVào [phòng họp](https://meet.google.com/abc-defg)" }),
   "Vào phòng họp", "a detail line keeps a link's words");
 
-// The title of an inbox notice goes through plainLinks before it is printed (bell-panel.js draws the list since 2026-11-29).
+// The title of an inbox notice goes through plainLinks before it is printed (bell-panel.js draws the list ).
 const panel = fs.readFileSync(path.join(D, "bell-panel.js"), "utf8");
 assert.ok(/A\.plainLinks\(it\.title\)/.test(panel) && /esc\(title\)/.test(panel), "an inbox notice prints its title without the raw link");
 

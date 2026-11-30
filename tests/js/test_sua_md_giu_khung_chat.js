@@ -36,7 +36,7 @@ check("HỘI THOẠI đứng cột phải",
   CSS.indexOf(".chatpage-main.edit-on > .chatpage-slot > .transcript{ grid-row:2; grid-column:2") !== -1);
 check("Ô NHẬP trải dài TOÀN BỀ RỘNG dưới cùng (không nhét vào cột 340px)",
   CSS.indexOf(".chatpage-main.edit-on > .chatpage-slot > .hud-voice{ grid-row:6; grid-column:1 / -1; }") !== -1);
-// 2026-11-29: the background-work pill moved to the header status line, so it no longer has a row here.
+// The background-work pill moved to the header status line, so it no longer has a row here.
 check("thanh model + file chip cũng vắt ngang đáy như màn Naota",
   CSS.indexOf(".chatpage-main.edit-on > .chatpage-slot > .model-bar{ grid-row:5; grid-column:1 / -1; }") !== -1
   && CSS.indexOf(".chatpage-main.edit-on > .chatpage-slot > .attach-bar{ grid-row:4; grid-column:1 / -1; }") !== -1

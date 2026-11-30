@@ -28,7 +28,7 @@ const keys = ["page.webhooks.label", "page.webhooks.sub"];
 check("strings in both languages", keys.every((k) => vi[k] && en[k]));
 check("no long dashes in the new strings", keys.every((k) => !/[–—]/.test(vi[k] + en[k])));
 
-// 2026-11-29 (owner): one list with a filter; "Read all" reads what the filter shows, and dims when that is empty.
+// one list with a filter; "Read all" reads what the filter shows, and dims when that is empty.
 const ma = noti.slice(noti.indexOf("function markAll()"), noti.indexOf("var NEED = "));
 check("Read all reads what the filter shows", /if \(f === "all"\)/.test(ma) && /docThu\(\{ all: true \}\)/.test(ma)
   && /docThu\(\{ ids: ids \}\)/.test(ma) && /guiDaDoc\(\{ all: true \}\)/.test(ma) && !/return;/.test(ma));

@@ -18,10 +18,10 @@
   // settings), `menu` the filter menu open, `pop` the notice whose ... menu is open.
   var state = { items: [], read: new Set(), loadedAt: 0, loading: false,
                 thu: [], thuChuaDoc: 0, f: "all", view: "list", menu: false, pop: null, note: {}, policy: null,
-                // 0.408.0 (owner: "read notices must hide, Mark all read must clear them"): the list shows unread only;
+                // The list shows unread only;
                 // `xemDaDoc` is the "Show N read" link at the bottom, for this opening of the panel only.
                 xemDaDoc: false, an: new Set(), flash: "" };
-  // 0.403.0, Naota Core as the notification commander (docs/dev/2026-10-naota-core-chi-huy-thong-bao.md): notices its
+  // Naota Core as the notification commander (docs/dev/2026-10-naota-core-chi-huy-thong-bao.md): notices its
   // rules kept quiet are `filtered`; the bell's filter menu shows them and Naota Core's settings (bell-panel.js).
   var FILTER_KEY = "naota.notifications.filter";
   function icon(n) { return typeof window.ic === "function" ? window.ic(n) : ""; }
@@ -119,7 +119,7 @@
     saveRead(moi ? [String(id)] : null);
     render();
   }
-  // 2026-11-29 (owner): one list with a filter. "Read all" reads what the filter shows: every kind, or the chosen one.
+  // one list with a filter. "Read all" reads what the filter shows: every kind, or the chosen one.
   function markAll() {
     state.xemDaDoc = false;
     var f = state.f, n = unreadOf(f);
@@ -141,7 +141,7 @@
     state.flash = window.t("noti.read_done", { count: n });
     render();
   }
-  // The four kinds of the filter (owner, 2026-11-29). News is the /notifications feed plus "Store has updates".
+  // The four kinds of the filter (owner). News is the /notifications feed plus "Store has updates".
   var NEED = { question: 1, chatbot: 1, connection: 1, incident: 1, cost: 1 };
   function catOf(x) {
     if (x.source === "mytask" || x.source === "habit" || x.group === "reminder") return "remind";
@@ -241,7 +241,7 @@
     // A bot's "needs a human" opens that customer chat.
     var mChat = /^chatbot-chat:([1-9][0-9]{0,11})$/.exec(String(item.channel || ""));
     if (mChat && window.NaotaOpenConv) { closePanel(); window.NaotaOpenConv(+mChat[1]); return; }
-    // 2026-11-29: a reminder from the Tasks page's "Mine" opens that task there, in its brain, not Naota Core.
+    // A reminder from the Tasks page's "Mine" opens that task there, in its brain, not Naota Core.
     var my = myTaskRef(item);
     if (my) {
       closePanel();

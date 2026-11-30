@@ -84,7 +84,7 @@ When you run the Claude engine, Naota runs Claude Code on a **long-lived token**
 2. **A token made elsewhere:** run `claude setup-token` on any machine (on Windows this is how to get a long-lived token, in PowerShell), then on the Claude Code card click **Paste a token**, paste the token (it starts with `sk-ant-oat01-`) and click **Save token**.
 3. **Fallback by command:** run `claude auth login --claudeai` once (on Docker, run it in the **App terminal**), open the link, paste the code. This is the old kind of sign-in, which can run out midway.
 
-**Connect Claude answers "This machine cannot get the token automatically"** (a Windows machine, before 30/11/2026): update Naota. Since the fix this button does the full claude.ai sign-in on Windows instead of running `setup-token`.
+**Connect Claude answers "This machine cannot get the token automatically"** (a Windows machine): update Naota. Since the fix this button does the full claude.ai sign-in on Windows instead of running `setup-token`.
 
 **The card shows "Claude Code ... is too old"**, or the sign-in never finishes although the code was right: Claude Code on the machine is older than 2.1.126. Click **Connect Claude** and Naota updates it before giving the link (1 to 2 minutes). If the card says it could not update, open a terminal on the machine running Naota (Windows: PowerShell), run `claude update` (installed with npm: `npm install -g @anthropic-ai/claude-code@latest`), then click **Connect Claude** again. Docker build: update Naota.
 

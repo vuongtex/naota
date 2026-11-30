@@ -845,7 +845,7 @@ def _ten_goi_dong(goi: str, email: str = "", folder=None, chi_ten_that: bool = F
 def _auth_status_json(r) -> dict:
     """The JSON `claude auth status --json` printed. Raises when it printed none, so the caller reports "unknown",
     never "signed out": a Claude Code older than 2.1.41 has no `auth` command at all and prints only an error, which
-    the card used to read as signed out forever, however often the owner signed in (owner's report 2026-11-30)."""
+    the card used to read as signed out forever, however often the owner signed in."""
     out = (getattr(r, "stdout", "") or "").strip()
     i = out.find("{")
     if i < 0:

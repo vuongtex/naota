@@ -7110,7 +7110,7 @@ async def plan_account_login_start(request: Request):
                                                                  "Account 1 signs in at the top of the card.")}, 400)
     ready = {}
     if plan_accounts.KIND[prov] == "claude":
-        # 2026-11-30: before the account's folder is made, so a sign-in that waits for `claude update` (the page asks
+        # Before the account's folder is made, so a sign-in that waits for `claude update` (the page asks
         # again every few seconds) leaves nothing behind. Strict where it will be `claude auth login` (no pty).
         ready = await asyncio.to_thread(_claude_signin_ready, not claude_setup_token.supported())
         if not ready.get("ok"):
@@ -7145,8 +7145,8 @@ async def plan_account_login_start(request: Request):
         return {"ok": True, "account_id": aid, "url": d.get("url", ""), "code": d.get("code", ""), "needs_code": False}
     # Claude Code: a long-lived token from `claude setup-token`, like account 1, so the account is never
     # signed out midway. The command runs with the account's folder; the token is kept in that folder.
-    # 2026-11-30: where `setup-token` cannot run from here (Windows: no pseudo-terminal) the account signs in with
-    # `claude auth login` into its folder, as before 2026-11-22, instead of failing.
+    # Where `setup-token` cannot run from here (Windows: no pseudo-terminal) the account signs in with
+    # `claude auth login` into its folder, as, instead of failing.
     if claude_setup_token.supported():
         d = await asyncio.to_thread(claude_setup_token.start, find_claude_cli(), plan_accounts.env_for(prov, folder))
     else:
@@ -7420,8 +7420,8 @@ def claude_login():
 
 
 def _claude_signin_ready(strict: bool = True) -> dict:
-    """Every Claude sign-in (account 1, extra accounts, link or token) first brings an older CLI up (owner's report
-    2026-11-30, claude_update.ensure_for_signin). The update runs in the background: {ok: False, updating: True} until it
+    """Every Claude sign-in (account 1, extra accounts, link or token) first brings an older CLI up
+    (claude_update.ensure_for_signin). The update runs in the background: {ok: False, updating: True} until it
     is done, and the card asks again. `strict` (a `claude auth login`): a CLI that stays too old stops the sign-in, which
     could only fail; `setup-token` goes on, it works on older versions."""
     d = claude_update.ensure_for_signin(find_claude_cli(), strict=strict)
@@ -17188,7 +17188,7 @@ my_tasks_feature = my_tasks_mod.register(app, my_tasks_mod.MyTasksDeps(
     tz=reminders_mod.VN_TZ,
     # habit lines written by Core, and read-only Google Calendar events.
     ask=_habit_coach_ask, calendar=gcal_read.events,
-    # 2026-11-29: the header countdown names the brain an appointment lives in, as the brain picker spells it.
+    # The header countdown names the brain an appointment lives in, as the brain picker spells it.
     brain_ui=_brain_ui_value))
 async def _scout_run(vault_root: str, prompt: str, tag: str, wall_s: int) -> dict:
     """Run ONE read-only scout on the background model (scout.py) and return its report.
@@ -20362,7 +20362,7 @@ async def inbox_read(payload: dict = Body(None)):
         return {"ok": True, "changed": inbox.doc_theo_phien(str(p["session_id"])),
                 "unread": inbox.so_chua_doc()}
     if isinstance(p.get("ids"), list):
-        # 2026-11-29: "Read all" of one kind in the bell's filter (at most the 40 items the bell holds).
+        # "Read all" of one kind in the bell's filter (at most the 40 items the bell holds).
         return {"ok": True, "changed": inbox.mark_read_many(p["ids"]), "unread": inbox.so_chua_doc()}
     ok = inbox.danh_dau_doc(str(p.get("id") or ""))
     return {"ok": ok, "unread": inbox.so_chua_doc()}

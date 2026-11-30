@@ -1,8 +1,8 @@
-/* The header status line (2026-11-29).
+/* The header status line.
 
        node tests/js/test_status_line.js
 
-   Owner, 29/11/2026: the empty middle of the header becomes a status line like a phone's. Background work fills it,
+   the empty middle of the header becomes a status line like a phone's. Background work fills it,
    a new notice slides over it (text only), an appointment about to start counts down on it. What this pins:
      - which inbox items slide down (rule 1: unread and not filtered; rule 2: not the chat on screen; each judged once);
      - three or more at once become one line (rule 3);

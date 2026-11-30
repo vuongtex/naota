@@ -84,7 +84,7 @@ Khi bạn chạy engine Claude, Naota chạy Claude Code bằng một **token d�
 2. **Dán token làm ở nơi khác:** chạy `claude setup-token` trên một máy bất kỳ (Windows: muốn có token dài hạn thì làm cách này, trong PowerShell), rồi ở thẻ Claude Code bấm **Dán token**, dán token (bắt đầu bằng `sk-ant-oat01-`) và bấm **Lưu token**.
 3. **Đường lui bằng lệnh:** chạy `claude auth login --claudeai` một lần (trên Docker thì chạy trong **App terminal**), mở link, dán code. Đây là kiểu đăng nhập cũ, có thể hết hạn giữa chừng.
 
-**Bấm Kết nối Claude mà báo "Máy này không chạy được bước lấy token tự động"** (máy Windows, bản trước 30/11/2026): cập nhật Naota. Từ bản sửa, trên Windows nút này đăng nhập claude.ai đầy đủ thay vì chạy `setup-token`.
+**Bấm Kết nối Claude mà báo "Máy này không chạy được bước lấy token tự động"** (máy Windows): cập nhật Naota. Từ bản sửa, trên Windows nút này đăng nhập claude.ai đầy đủ thay vì chạy `setup-token`.
 
 **Thẻ hiện "Claude Code bản ... đã cũ"**, hoặc đăng nhập mãi không xong dù đã dán đúng mã: Claude Code trên máy cũ hơn 2.1.126. Bấm **Kết nối Claude**, Naota tự cập nhật rồi mới đưa link (1 đến 2 phút). Nếu thẻ báo không cập nhật được, mở terminal trên máy chạy Naota (Windows: PowerShell), gõ `claude update` (cài bằng npm thì `npm install -g @anthropic-ai/claude-code@latest`), xong bấm lại **Kết nối Claude**. Bản Docker: cập nhật Naota.
 

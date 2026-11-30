@@ -239,7 +239,7 @@ def danh_dau_doc(item_id: str) -> bool:
 
 
 def mark_read_many(ids) -> int:
-    """Mark these items read (the bell's "Mark these read" for one kind, 2026-11-29). Returns how many changed."""
+    """Mark these items read (the bell's "Mark these read" for one kind). Returns how many changed."""
     want = {str(i) for i in list(ids or [])[:100] if i}
     if not want:
         return 0

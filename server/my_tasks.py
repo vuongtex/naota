@@ -89,7 +89,7 @@ class MyTasksDeps:
     ask: Optional[Callable[[str], Any]] = None
     # Google Calendar: async events(brain, start_iso, end_iso) -> {ok, connected, events, error}.
     calendar: Optional[Callable[..., Any]] = None
-    # Header countdown (2026-11-29): the dashboard's brain-picker value for a brain key, so a click switches to it.
+    # Header countdown: the dashboard's brain-picker value for a brain key, so a click switches to it.
     brain_ui: Optional[Callable[[str], str]] = None
 
 
@@ -439,7 +439,7 @@ def timed_due(t: dict, day: str, hm: str) -> bool:
 
 def countdown(tasks: list, day: str, hm: str) -> list:
     """Appointments of `day` inside their reminder window right now: from the reminder (N minutes before, 15 when
-    unset) until they start. The header status line counts these down (owner, 2026-11-29). Soonest first."""
+    unset) until they start. The header status line counts these down (owner). Soonest first."""
     out = []
     now_m = _hm_min(hm)
     for t in tasks or []:

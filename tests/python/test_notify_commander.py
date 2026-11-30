@@ -275,7 +275,7 @@ core_md = (ROOT / "system/agents/naota-core.md").read_text(encoding="utf-8")
 check("Naota Core's role says it is the notification commander and uses naota_notify", "naota_notify" in core_md)
 
 # ---- 6. the bell ----
-# 2026-11-29: bell-panel.js draws the bell (one list with a filter); notifications.js keeps the data and the actions.
+# Bell-panel.js draws the bell (one list with a filter); notifications.js keeps the data and the actions.
 js = (ROOT / "dashboard/notifications.js").read_text(encoding="utf-8") + (ROOT / "dashboard/bell-panel.js").read_text(encoding="utf-8")
 html = (ROOT / "dashboard/index.html").read_text(encoding="utf-8")
 vi = json.loads((ROOT / "dashboard/i18n/vi.json").read_text(encoding="utf-8"))

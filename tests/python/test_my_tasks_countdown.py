@@ -1,4 +1,4 @@
-"""The header countdown for an appointment about to start (2026-11-29).
+"""The header countdown for an appointment about to start.
 
 Owner: "giữ đếm ngược". From the appointment's reminder (N minutes before, 15 when unset) until it starts, the header
 status line counts it down. `my_tasks.countdown` picks those appointments; GET /my-tasks/next lists them over every
