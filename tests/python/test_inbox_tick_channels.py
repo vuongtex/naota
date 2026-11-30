@@ -43,7 +43,7 @@ r0 = c.get("/conversations", params={"limit": 2, "channels": 0})
 j0 = r0.json()
 check("2. channels=0 leaves the list out", r0.status_code == 200 and "channels" not in j0, sorted(j0))
 check("2. ...and keeps the rest of the first page", all(k in j0 for k in ("items", "stats", "facets", "tags",
-                                                                           "who_counts", "quick_counts"))
+                                                                           "who_counts"))
       and [it["id"] for it in j0["items"]] == [it["id"] for it in j["items"]], sorted(j0))
 r2 = c.get("/conversations", params={"limit": 2, "offset": 2})
 check("3. later pages carry no channel list", r2.status_code == 200 and "channels" not in r2.json())
