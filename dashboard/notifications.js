@@ -11,6 +11,7 @@
 (function () {
   var READ_KEY = "naota.notifications.read";
   var INIT_KEY = "naota.notifications.initialized";
+<<<<<<< naota
   var TAB_KEY = "naota.notifications.tab";
   // News items removed with their X. News comes from the changelog feed, so it cannot be deleted at the
   // source: this device remembers the ids and never shows them again, not even under "Show read".
@@ -36,6 +37,21 @@
     team: "noti.grp_team", answer: "noti.grp_answer", cost: "noti.grp_cost", update: "noti.grp_update", other: "noti.grp_other" };
   var BUDGETS = [5, 8, 12, 20, 0];
   var MODE_KEY = { all: "noti.mode_all", important: "noti.mode_important", urgent: "noti.mode_urgent", off: "noti.mode_off" };
+=======
+  // News items removed with their X (0.408.0). News comes from the changelog feed, so it cannot be deleted at the
+  // source: this device remembers the ids and never shows them again, not even under "Show read".
+  var HIDE_KEY = "naota.notifications.hidden";
+  // `f` the filter (all, need, done, remind, news), `view` list / filtered (Naota Core kept them quiet) / filter (its
+  // settings), `menu` the filter menu open, `pop` the notice whose ... menu is open.
+  var state = { items: [], read: new Set(), loadedAt: 0, loading: false,
+                thu: [], thuChuaDoc: 0, f: "all", view: "list", menu: false, pop: null, note: {}, policy: null,
+                // 0.408.0 (owner: "read notices must hide, Mark all read must clear them"): the list shows unread only;
+                // `xemDaDoc` is the "Show N read" link at the bottom, for this opening of the panel only.
+                xemDaDoc: false, an: new Set(), flash: "" };
+  // 0.403.0, Naota Core as the notification commander (docs/dev/2026-10-naota-core-chi-huy-thong-bao.md): notices its
+  // rules kept quiet are `filtered`; the bell's filter menu shows them and Naota Core's settings (bell-panel.js).
+  var FILTER_KEY = "naota.notifications.filter";
+>>>>>>> ban-nguon-e22c1a35
   function icon(n) { return typeof window.ic === "function" ? window.ic(n) : ""; }
   function loadAn() {
     try { state.an = new Set(JSON.parse(localStorage.getItem(HIDE_KEY) || "[]").map(String)); } catch (e) { state.an = new Set(); }
@@ -43,18 +59,6 @@
   function saveAn() {
     // Newest 300 are plenty: the feed itself only carries the last few dozen.
     try { localStorage.setItem(HIDE_KEY, JSON.stringify(Array.from(state.an).slice(-300))); } catch (e) {}
-  }
-  // The X on a card. A real <button> inside the card, so the card's own click handler must skip it.
-  function nutX() {
-    return '<button type="button" class="noti-x" data-noti-x aria-label="' + esc(window.t("noti.dismiss")) +
-      '" title="' + esc(window.t("noti.dismiss")) + '">' + (icon("x") || "&times;") + "</button>";
-  }
-  // The link under the list: "Show N read notices", or "Hide read notices" while they show.
-  function linkDaDoc(nDaDoc) {
-    if (state.xemDaDoc) return '<button class="noti-text-btn noti-read-toggle" type="button" data-noti-xemdadoc>' +
-      esc(window.t("noti.hide_read")) + "</button>";
-    return nDaDoc ? '<button class="noti-text-btn noti-read-toggle" type="button" data-noti-xemdadoc>' +
-      esc(window.t("noti.show_read", { count: nDaDoc })) + "</button>" : "";
   }
   // Ngày giờ đi theo NGÔN NGỮ đang chọn, không viết cứng "vi-VN": người đọc bản tiếng Anh
   // mà thấy định dạng ngày kiểu Việt là lạc quẻ. Cả dashboard lấy locale từ đúng chỗ này.
@@ -143,34 +147,46 @@
     saveRead(moi ? [String(id)] : null);
     render();
   }
-  // 2026-11-29 (owner): "Read all" reads the OPEN tab only. Its label names the tab, and a line says what the other tab
-  // still holds, so the count left on the bell is explained (0.204.0 read both for that reason).
+  // 2026-11-29 (owner): one list with a filter. "Read all" reads what the filter shows: every kind, or the chosen one.
   function markAll() {
     state.xemDaDoc = false;
-    var mine = state.tab !== "news";
-    var n = mine ? state.thuChuaDoc : unreadItems().length;
-    if (mine) {
-      // Read state of "Mine" is on the server.
+    var f = state.f, n = unreadOf(f);
+    if (f === "all") {
       if (state.thuChuaDoc || state.thu.some(function (t) { return !t.read; })) {
         state.thu.forEach(function (t) { t.read = true; });
         state.thuChuaDoc = 0;
-        docThu({ all: true }).then(render);
+        docThu({ all: true }).then(render);   // read state of the inbox is on the server
       }
-    } else if (unreadItems().length) {
+    } else {
+      var ids = state.thu.filter(function (x) { return !x.read && !x.filtered && catOf(x) === f; }).map(function (x) { x.read = true; return x.id; });
+      if (ids.length) { state.thuChuaDoc = Math.max(0, state.thuChuaDoc - ids.length); docThu({ ids: ids }).then(render); }
+    }
+    if ((f === "all" || f === "news") && unreadItems().length) {
       state.items.forEach(function (item) { state.read.add(String(item.id)); });
       saveRead();
       guiDaDoc({ all: true });
     }
-    var left = mine ? unreadItems().length : state.thuChuaDoc;
-    state.flash = window.t(mine ? "noti.read_all_done_mine" : "noti.read_all_done_news", { count: n }) +
-      (left ? " " + window.t(mine ? "noti.read_all_left_news" : "noti.read_all_left_mine", { count: left }) : "");
+    state.flash = window.t("noti.read_done", { count: n });
     render();
   }
-  function kindLabel(kind) {
-    if (kind === "marketing") return window.t("noti.kind_marketing");
-    if (kind === "community") return window.t("noti.kind_community");
-    if (kind === "security") return window.t("noti.kind_security");
-    return window.t("noti.kind_update");
+  // The four kinds of the filter (owner, 2026-11-29). News is the /notifications feed plus "Store has updates".
+  var NEED = { question: 1, chatbot: 1, connection: 1, incident: 1, cost: 1 };
+  function catOf(x) {
+    if (x.source === "mytask" || x.source === "habit" || x.group === "reminder") return "remind";
+    if (NEED[x.group] || x.level === "urgent") return "need";
+    if (x.channel === "store:updates" || x.group === "update") return "news";
+    return "done";
+  }
+  // Unread notices of a kind; "all" is the bell's own count.
+  function unreadOf(f) {
+    var news = f === "all" || f === "news" ? unreadItems().length : 0;
+    if (f === "all") return news + state.thuChuaDoc;
+    return news + state.thu.filter(function (x) { return !x.read && !x.filtered && catOf(x) === f; }).length;
+  }
+  function readInboxItem(item) {
+    if (!item.read) { item.read = true; state.thuChuaDoc = Math.max(0, state.thuChuaDoc - 1); }
+    docThu({ id: item.id }).then(render);
+    render();
   }
   function openUpdates() {
     closePanel();
@@ -198,11 +214,6 @@
     if (cach < 86400) return window.t("noti.ago_hour", { count: Math.floor(cach / 3600) });
     return d.toLocaleDateString(LOC(), { day: "2-digit", month: "2-digit" }) + " " +
            d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
-  }
-  function nhanLoai(kind) {
-    if (kind === "report") return window.t("noti.card_report");
-    if (kind === "system") return window.t("noti.card_system");
-    return window.t("noti.card_answer");
   }
   // Could this chat have an unread inbox item? Only a sure "no" returns false: the inbox has loaded, and either nothing
   // is unread at all, or every unread item is in the list we hold and none of them is this chat's.
@@ -352,15 +363,6 @@
       if (window.NaotaNapCham) window.NaotaNapCham.goi("congviec", openCore); else openCore();
     } catch (e) {}
   }
-  function phanHoiHtml(item) {
-    var re = item.reaction || {};
-    return '<div class="noti-react" role="group" aria-label="' + esc(window.t("noti.react")) + '">' +
-      '<button type="button" class="noti-axis' + (re.axis === "needed" ? " on" : "") + '" aria-pressed="' + (re.axis === "needed") +
-        '" data-react-a="needed">' + icon("bell") + esc(window.t("noti.needed")) + "</button>" +
-      '<button type="button" class="noti-axis no' + (re.axis === "not_needed" ? " on" : "") + '" aria-pressed="' + (re.axis === "not_needed") +
-        '" data-react-a="not_needed">' + icon("bell-off") + esc(window.t("noti.not_needed")) + "</button>" +
-      (state.note[item.id] ? '<p class="noti-react-note">' + esc(state.note[item.id]) + "</p>" : "") + "</div>";
-  }
   async function guiPhanHoi(item, axis) {
     var re = item.reaction || {};
     var body = { id: item.id, value: "", axis: axis };
@@ -414,6 +416,7 @@
     if (trung(dau)) than = xuong < 0 ? "" : than.slice(xuong + 1).trim();
     return plainLinks(than.replace(/\*\*|__|`/g, ""));
   }
+<<<<<<< naota
   function theThu(item) {
     var chua = !item.read ? " unread" : "";
     var why = item.filtered ? (item.why === "repeat" ? "noti.why_repeat" : item.why === "muted" ? "noti.why_muted" : "noti.why_mode") : "";
@@ -486,6 +489,8 @@
     var b = list.querySelector("[data-noti-xemdadoc]");
     if (b) b.addEventListener("click", function () { state.xemDaDoc = !state.xemDaDoc; render(); });
   }
+=======
+>>>>>>> ban-nguon-e22c1a35
   // X on an inbox card: gone from the queue for good (`/inbox/delete`), on every device. It leaves the list at once;
   // a failed delete brings it back on the next load.
   async function xoaThu(item) {
@@ -508,6 +513,7 @@
     saveRead(moi ? [id] : null);
     render();
   }
+<<<<<<< naota
   // The "Filter" view: each group's mode, the per-kind rules, Naota Core's recent changes (each can be undone).
   async function taiBoLoc() {
     var st = fetch("/push/stats", { cache: "no-store" }).then(function (r) { return r.json(); }).catch(function () { return null; });
@@ -598,22 +604,32 @@
     state.flash = "";
     try { localStorage.setItem(TAB_KEY, state.tab); } catch (e) {}
     state.visibleCount = PAGE_SIZE;
+=======
+  function setFilter(f) {
+    state.f = f === "need" || f === "done" || f === "remind" || f === "news" ? f : "all";
+    state.view = "list"; state.menu = false; state.pop = null; state.xemDaDoc = false; state.flash = ""; state.limit = 0;
+    try { localStorage.setItem(FILTER_KEY, state.f); } catch (e) {}
+>>>>>>> ban-nguon-e22c1a35
     render();
   }
+  function setView(v) { state.view = v; state.menu = false; state.pop = null; state.xemDaDoc = false; state.limit = 0; render(); }
+
+  // What bell-panel.js draws with (it loads lazily, nap-cham.js group "bellpanel").
+  var PANEL = { state: state, esc: esc, thoiGian: thoiGian, plainLinks: plainLinks, dongPhu: dongPhu, chuaDoc: chuaDoc,
+    catOf: catOf, unreadOf: unreadOf, moThu: moThu, openItem: openItem, readInboxItem: readInboxItem, markRead: markRead, anTin: anTin,
+    xoaThu: xoaThu, guiPhanHoi: guiPhanHoi, setFilter: setFilter, setView: setView, render: function () { render(); } };
 
   function render() {
     var trigger = byId("notificationTrigger");
     var badge = byId("notificationBadge");
-    var list = byId("notificationList");
-    var summary = byId("notificationSummary");
-    if (!trigger || !badge || !list) return;
+    if (!trigger || !badge) return;
     var unread = unreadItems();
-    // Chấm đỏ trên chuông đếm CẢ HAI tầng: thư riêng chưa đọc + tin chung chưa đọc. Chỉ đếm
-    // một bên thì một kết quả công việc vừa về có thể không làm chuông đổi gì cả.
+    // Chấm đỏ trên chuông đếm CẢ HAI tầng: thư riêng chưa đọc + tin chung chưa đọc.
     var tong = unread.length + state.thuChuaDoc;
     trigger.classList.toggle("has-unread", tong > 0);
     badge.hidden = tong === 0;
     badge.textContent = tong > 99 ? "99+" : String(tong);
+<<<<<<< naota
     if (summary) summary.textContent = tong
       ? window.t("noti.unread_n", { count: tong })
       : window.t("noti.all_read");
@@ -701,6 +717,17 @@
     if (moreButton) moreButton.addEventListener("click", function () {
       state.visibleCount = Math.min(state.visibleCount + PAGE_SIZE, MAX_ITEMS);
       render();
+=======
+    var count = byId("notificationCount");
+    if (count) { count.hidden = tong === 0; count.textContent = tong > 99 ? "99+" : String(tong); }
+    var panel = byId("notificationPanel");
+    if (!panel || panel.hidden) return;
+    if (window.NaotaBellPanel) { window.NaotaBellPanel.draw(PANEL); return; }
+    if (window.NaotaNapCham) window.NaotaNapCham.cho("bellpanel").then(function () {
+      if (window.NaotaBellPanel) { render(); return; }
+      var l = byId("notificationList");   // the file failed to load: say so instead of "Loading" forever
+      if (l) l.innerHTML = '<div class="noti-empty">' + esc(window.t("noti.load_fail")) + "</div>";
+>>>>>>> ban-nguon-e22c1a35
     });
   }
   // Hòm thư tải RIÊNG và tải thường xuyên hơn /notifications: thư riêng là thứ vừa xảy ra,
@@ -723,21 +750,17 @@
     taiThu();
     if (state.loading || (!force && Date.now() - state.loadedAt < 300000)) return;
     state.loading = true;
-    var list = byId("notificationList");
-    if (!state.items.length && list && state.tab === "news") list.innerHTML = '<div class="noti-loading pg-loading">' + esc(window.t("noti.loading")) + "</div>";
     try {
       var response = await fetch("/notifications", { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       var data = await response.json();
       state.items = Array.isArray(data.items) ? data.items : [];
-      state.visibleCount = PAGE_SIZE;
       state.loadedAt = Date.now();
       await taiDaDoc();
       firstRun(state.items);
       render();
     } catch (e) {
-      if (list && state.tab === "news") list.innerHTML = '<div class="noti-empty">' +
-        esc(window.t("noti.load_fail")) + "<br>" + esc(window.t("noti.load_fail_sub")) + "</div>";
+      // News failed to load: the inbox still shows; the next opening asks again.
     } finally { state.loading = false; }
   }
   function openPanel() {
@@ -746,11 +769,12 @@
     panel.hidden = false; panel.setAttribute("aria-hidden", "false");
     if (shade) shade.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
+    render();
     load(false);
     veNutPush();
   }
   function closePanel() {
-    state.flash = "";
+    state.flash = ""; state.menu = false; state.pop = null; state.xemDaDoc = false; state.limit = 0;
     var panel = byId("notificationPanel"), shade = byId("notificationShade"), trigger = byId("notificationTrigger");
     if (panel) { panel.hidden = true; panel.setAttribute("aria-hidden", "true"); }
     if (shade) shade.hidden = true;
@@ -852,7 +876,7 @@
     loadRead();
     loadAn();
     taiDaDoc().then(render);
-    try { state.tab = localStorage.getItem(TAB_KEY) === "news" ? "news" : "mine"; } catch (e) {}
+    try { state.f = localStorage.getItem(FILTER_KEY) || "all"; } catch (e) {}
     trigger.addEventListener("click", function () {
       byId("notificationPanel").hidden ? openPanel() : closePanel();
     });
@@ -861,11 +885,6 @@
     byId("notificationReadAll").addEventListener("click", markAll);
     byId("notificationRefresh").addEventListener("click", function () { load(true); });
     byId("notificationOpenUpdates").addEventListener("click", openUpdates);
-    var tm = byId("notiTabMine"), tn = byId("notiTabNews");
-    if (tm) tm.addEventListener("click", function () { chonTab("mine"); });
-    if (tn) tn.addEventListener("click", function () { chonTab("news"); });
-    var tf = byId("notiTabFilter");
-    if (tf) tf.addEventListener("click", function () { chonTab("filter"); });
     gaNutPush();
     veNutPush();
     document.addEventListener("keydown", function (event) { if (event.key === "Escape") closePanel(); });
@@ -918,7 +937,7 @@
       docThu({ session_id: sid }).then(function () { taiThu(); });
     },
     // For the header status line (status-line.js).
-    open: function () { chonTab("mine"); openPanel(); },
+    open: function () { state.f = "all"; state.view = "list"; openPanel(); },
     items: function () { return state.thuTai ? state.thu : null; },
     isOpen: function () { var p = byId("notificationPanel"); return !!(p && !p.hidden); },
     openItem: function (id) { moTheoId(id); },

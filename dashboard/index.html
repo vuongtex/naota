@@ -185,7 +185,10 @@
     <div class="notification-shade" id="notificationShade" hidden></div>
     <aside class="notification-panel" id="notificationPanel" role="dialog"
            aria-modal="false" aria-label="Hộp thư Thông báo" data-i18n-aria="top.notifications" aria-hidden="true" hidden>
+      <!-- 2026-11-29 (owner): one list with a filter button instead of the three tabs. bell-panel.js (lazy) draws the
+           filter menu and the list; notifications.js owns the data and the actions. -->
       <div class="noti-head">
+<<<<<<< naota
         <div>
           <div class="noti-title" data-i18n="noti.label">Thông báo</div>
           <div class="noti-sub" id="notificationSummary" data-i18n="noti.summary">Cập nhật mới và tin từ NAOTA</div>
@@ -208,6 +211,18 @@
         <button class="noti-tab noti-tab-filter" id="notiTabFilter" type="button" role="tab" aria-selected="false">
           <span data-i18n="noti.filter_btn">Bộ lọc</span>
         </button>
+=======
+        <div class="noti-title" data-i18n="noti.label">Thông báo</div>
+        <span class="noti-count" id="notificationCount" hidden>0</span>
+        <span class="noti-sp"></span>
+        <button class="noti-close" id="notificationClose" type="button" aria-label="Đóng" data-i18n-aria="common.close">×</button>
+      </div>
+      <div class="noti-bar">
+        <button class="noti-filter-btn c-all" id="notiFilterBtn" type="button" aria-haspopup="menu" aria-expanded="false"
+                aria-controls="notiFilterMenu"><span class="noti-fdot"></span><span id="notiFilterLabel" data-i18n="noti.cat_all">Tất cả</span><i data-ic="chevron-down"></i></button>
+        <button class="noti-text-btn primary" id="notificationReadAll" type="button" data-i18n="noti.read_all_f">Đọc hết</button>
+        <div class="noti-menu" id="notiFilterMenu" role="menu" hidden></div>
+>>>>>>> ban-nguon-e22c1a35
       </div>
       <div class="noti-list" id="notificationList">
         <div class="noti-loading" data-i18n="noti.loading">Đang tải thông báo…</div>
@@ -1091,6 +1106,9 @@
   <!-- Code của từng trang nạp khi cần (nap-cham.js): các file LỚN chỉ một trang dùng không còn chặn lúc mở app.
        Nhóm nào trang nào cần: console.js renderPage. Trang rảnh thì nạp nốt ở nền theo đúng thứ tự dưới đây. -->
   <script id="naota-lazy" type="application/json">{
+ "bellpanel": [
+  "/static/bell-panel.js?v=1"
+ ],
  "statusline": [
   "/static/status-line.js?v=1"
  ],
@@ -1325,12 +1343,21 @@
   <script src="/static/mobile-chat.js?v=24"></script>
   <script src="/static/brain-view.js?v=1"></script>
   <script src="/static/push.js?v=5"></script>
+<<<<<<< naota
   <script src="/static/install-nudge.js?v=4"></script>
   <!-- Mời tặng sao GitHub: thẻ hiện ở khoảnh khắc vui, xem server/star_nudge.py. -->
   <link rel="stylesheet" href="/static/star-nudge.css?v=6">
   <script src="/static/star-nudge.js?v=5"></script>
   <script src="/static/notifications.js?v=20"></script>
   <script src="/static/rail-unread.js?v=2"></script>
+=======
+  <script src="/static/install-nudge.js?v=3"></script>
+  <!-- Mời tặng sao GitHub (0.324.0): thẻ hiện ở khoảnh khắc vui, xem server/star_nudge.py. -->
+  <link rel="stylesheet" href="/static/star-nudge.css?v=3">
+  <script src="/static/star-nudge.js?v=2"></script>
+  <script src="/static/notifications.js?v=18"></script>
+  <script src="/static/rail-unread.js?v=1"></script>
+>>>>>>> ban-nguon-e22c1a35
   <!-- Linh vật ở mép màn hình. Nạp SAU app.js vì nó chỉ được app.js gọi vào
        (setOrbState -> NaotaPet.setState), và sau console.js để trang Cài đặt vẽ được thẻ chọn. -->
   <!-- Mascot menu the owner arranges (Settings > Mascot): load BEFORE pet.js, which builds its menu from it. -->
