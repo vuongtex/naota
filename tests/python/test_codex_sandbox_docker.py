@@ -157,8 +157,8 @@ check("install.sh có bước dò rào Codex và gọi nó",
       "codex_sandbox_probe() {" in INSTALL and "\ncodex_sandbox_probe\n" in INSTALL)
 _start = INSTALL.index("codex_sandbox_probe() {")
 _probe_fn = INSTALL[_start:INSTALL.index("\n}\n", _start) + 3]
-check("bước dò chạy bằng tài khoản chạy Naota (as_user), không phải root",
-      "as_user timeout 60 codex sandbox -- true" in _probe_fn)
+# install.sh của Naota chạy bằng chính tài khoản cài (không có as_user), nên bước dò gọi codex trực tiếp.
+check("bước dò hỏi chính Codex, có trần thời gian", "timeout 60 codex sandbox -- true" in _probe_fn)
 check("bước dò giữ giá trị chủ máy đã đặt", "NAOTA_CODEX_SANDBOX[[:space:]]*=" in _probe_fn
       and "return 0" in _probe_fn.split("NAOTA_CODEX_SANDBOX[[:space:]]*=")[1].split("\n")[0])
 check("bước dò nằm SAU khi tạo .env", INSTALL.index("cp env.example .env") < INSTALL.index("\ncodex_sandbox_probe\n"))
