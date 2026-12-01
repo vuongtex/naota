@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.88.0] - 2026-12-02
+### Improved
+- In progress: porting việc Auto kẹt tự sửa, Auto chạy trên ChatGPT, ô tìm chat.
+
 ## [1.87.0] - 2026-12-01
 ### Added
 - **Talk to the agent right inside the chat.** The Conversations page's right panel gets an "Ask the agent" tab (and a quick button in the chat head): ask the agent behind the bot how to handle the customer, have it write a message, or teach the bot. The agent has already read the chat and the customer profile; the customer never sees this.
