@@ -1,4 +1,4 @@
-"""Codex runs Auto goal turns text-only (2026-11-30).
+"""Codex runs Auto goal turns text-only.
 
     python tests/run.py codex_text_only_shared      (no network, no Codex binary needed)
 

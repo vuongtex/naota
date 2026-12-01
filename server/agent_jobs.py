@@ -374,7 +374,7 @@ def _auto_jobs(agent_key: str, goals, principal, window: int = GOAL_LIMIT, flags
             bucket = "done"
         reason = str(g.get("block_reason") or "") if bucket == "needs_you" else ""
         # A card stuck on the background engine names the fix, opens the Models page and offers a real Retry
-        # (30/11/2026); before, it only stated the engine could not run, with no button that fixed anything.
+        #; before, it only stated the engine could not run, with no button that fixed anything.
         engine = bucket == "needs_you" and not paused and reason in ENGINE_BLOCKS and not legacy
         nxt = None
         if st == "active" and paused and not legacy:

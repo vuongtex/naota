@@ -111,7 +111,7 @@
     if (!n || !n.code) return "";
     if (n.code === "queue") return n.n ? tw("ajobs.next.queue", { n: n.n, team: bareTeam(n.team) }) : "";
     if (n.code === "busy") return tw("ajobs.next.busy", { team: bareTeam(n.team) });
-    // Stuck on the background engine (30/11/2026): name the fix, the card carries the buttons for it.
+    // Stuck on the background engine: name the fix, the card carries the buttons for it.
     if (n.code === "engine") return tw("ajobs.next.engine");
     if (n.code === "needs_you") return n.reason ? tw("ajobs.next.needs_you", { reason: reasonText(n.reason) }) : tw("ajobs.next.needs_you_plain");
     if (n.code === "board_off") return tw("ajobs.next.board_off");

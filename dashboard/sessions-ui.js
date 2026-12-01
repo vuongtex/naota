@@ -2551,7 +2551,7 @@
     chonTab(tabDaLuu());
   }
 
-  // 2026-11-30: ô tìm hội thoại không có type nên Chrome coi là ô tên đăng nhập và tự điền
+  // Ô tìm hội thoại không có type nên Chrome coi là ô tên đăng nhập và tự điền
   // (chủ máy từng lưu mật khẩu cho trang Naota). Lọc theo chữ tự điền làm danh sách hiện đoạn
   // trích thay cho tên hội thoại. autocomplete="off" một mình không đủ: trình quản lý mật khẩu
   // của Chrome bỏ qua nó, nên thêm type="search", tên riêng, cờ bỏ qua của các trình quản lý mật

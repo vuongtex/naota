@@ -35,7 +35,7 @@ import aux_engine
 CLAUDE = aux_engine.CLAUDE
 CODEX = aux_engine.CODEX
 
-# Công thức chỉ chữ của Codex nằm ở claude_cli (từ 2026-11-30), dùng chung cho lượt nhóm, `aux_engine.strip_tools` và
+# Công thức chỉ chữ của Codex nằm ở claude_cli, dùng chung cho lượt nhóm, `aux_engine.strip_tools` và
 # lượt Auto của mục tiêu. Hai tên dưới giữ lại cho nơi gọi cũ.
 from claude_cli import CODEX_TEXT_ONLY_OFF_FEATURES as CODEX_OFF_FEATURES  # noqa: E402
 from claude_cli import codex_text_only  # noqa: E402,F401

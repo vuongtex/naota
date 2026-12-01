@@ -2,7 +2,7 @@
 
        node tests/js/test_edit_chat_fold_above_outline.js
 
-   Bug (2026-11-30): with a file open on the Chat page, the chat column moves to the right and gets a fold button in its
+   Bug: with a file open on the Chat page, the chat column moves to the right and gets a fold button in its
    top-right corner (.cedit-thu-btn, console.js). The chat outline strip (#chatMarks, chat-marks.js) runs the full height
    of that same right edge. The button had z-index 3 and the strip 4, so the strip covered the button: hovering it opened
    the outline list and a click never reached the button. Reproduced in Chromium with elementFromPoint.

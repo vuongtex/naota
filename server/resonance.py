@@ -192,7 +192,7 @@ def pick_text_only_link(engine: Any, base: Any, requested: dict, chain_type: typ
       receipt được trả.
     Ba cơ chế chỉ chữ được nhận: Claude với cổng `can_use_tool` (allowed_tools không khớp công cụ nào), engine API với
     `no_tools` (không hỏi hub, model không được đưa công cụ nào), và Codex qua `claude_cli.codex_text_only` (từ
-    2026-11-30: cờ tắt công cụ native, không MCP, sandbox chỉ đọc; `codex_is_text_only` kiểm lại đúng cấu hình đó).
+    cờ tắt công cụ native, không MCP, sandbox chỉ đọc; `codex_is_text_only` kiểm lại đúng cấu hình đó).
     """
     if chain_type is not None and isinstance(engine, chain_type):
         links = list(engine._all())
@@ -3806,7 +3806,7 @@ def notice_text(goal: GoalRecord, kind: str, payload: dict, presentation: Option
             why_en = (f"a protective condition cannot be checked yet ({detail}); Naota will not publish or report done "
                       "while it is unknown")
         elif code in ENGINE_BLOCKS:
-            # Say the fix, not the mechanism (30/11/2026); the raw detail stays in the goal events.
+            # Say the fix, not the mechanism; the raw detail stays in the goal events.
             why_vi = ("bộ não chạy việc nền đang chọn chưa làm được việc Auto. Vào trang Mô hình, đổi bộ não việc nền "
                       "sang Claude Code, ChatGPT (Codex) hoặc một bộ não API, rồi bấm Thử lại trên thẻ việc. Chưa gỡ "
                       "thì Naota tự đóng việc này sau 3 ngày")

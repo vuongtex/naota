@@ -261,7 +261,7 @@ try:
                                                      settings={"model": {"auxiliary": CODEX}}), bc)
         first_c = swc._all()[0] if isinstance(swc, aux_engine._FallbackChain) else swc
         check(f"Codex thật (sandbox={sandbox_env}): builder dựng đúng CodexCLI", isinstance(first_c, claude_cli.CodexCLI))
-        # 2026-11-30: strip_tools now puts Codex in text-only mode (native tools off, no MCP, read-only sandbox even
+        # Strip_tools now puts Codex in text-only mode (native tools off, no MCP, read-only sandbox even
         # with NAOTA_CODEX_SANDBOX=off), so the Auto goal turn runs on the ChatGPT plan instead of being blocked.
         check(f"Codex thật (sandbox={sandbox_env}): strip_tools ép sandbox chỉ đọc", first_c.sandbox == "read-only")
         ec, ic = R.pick_text_only_link(swc, bc, CODEX, aux_engine._FallbackChain)

@@ -1269,7 +1269,7 @@ def strip_tools(engine, base):
     set, empty MCP file, empty cwd), so it is safe as is. Every other link is stripped or DROPPED:
 
     - API engines: `no_tools` skips `discover_all`.
-    - Codex: `claude_cli.codex_text_only` (2026-11-30): no `-p` profile (that is where the hub entry lives),
+    - Codex: `claude_cli.codex_text_only`: no `-p` profile (that is where the hub entry lives),
       `mcp_servers={}`, its native shell, web and file tools switched off, and a read-only sandbox. Before, only the
       MCP was wiped, so a judge turn on Codex still had a shell.
     - Grok: its MCP file lives in the working directory (the empty sandbox folder), so the hub entry is removed.

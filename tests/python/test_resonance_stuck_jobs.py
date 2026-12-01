@@ -2,8 +2,7 @@
 
     python tests/run.py resonance_stuck_jobs -v
 
-Since 30/11/2026 an engine block names its fix and has a Change engine button and a working Retry; "Ask for a re-check"
-shows only on finished jobs; dead-end blocks close after 3 days with a notice. Real SQLite store, no model call.
+An engine block names its fix and has a Change engine button and a working Retry; dead-end blocks close after 3 days with a notice. Real SQLite store, no model call.
 """
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio

@@ -2,7 +2,7 @@
 
        node tests/js/test_chat_search_no_autofill.js
 
-   Lỗi (2026-11-30): ô <input class="cside-search"> không có type, nên Chrome coi đó là ô tên
+   Lỗi: ô <input class="cside-search"> không có type, nên Chrome coi đó là ô tên
    đăng nhập và tự điền tên đã lưu cho trang Naota. Ô tìm bắt sự kiện input, lọc danh sách theo
    chữ đó, và mỗi dòng hiện đoạn trích chứa chữ ấy thay cho tên hội thoại. Người dùng không gõ
    gì nên tưởng tên hội thoại bị hỏng.

@@ -2157,10 +2157,10 @@ def _codex_tool_name(it: dict) -> str:
     return str(it.get("tool") or it.get("name") or it.get("server") or it.get("type") or "")[:80]
 
 
-# Text-only Codex (moved here from team_engine on 2026-11-30 so every text-only caller shares ONE recipe: the group
+# Text-only Codex (moved here from team_engine so every text-only caller shares ONE recipe: the group
 # turn, `aux_engine.strip_tools` and the Auto goal turn). Native tools are switched off with `-c features.<name>=false`.
 # A name a given Codex does not know is ignored (tested), so the list may be longer than what one build has.
-# 23/11/2026 (field report, GPT-6 astra): with only `code_mode_host` off, Codex 0.171 still handed the model code
+# Seen in practice (GPT-6 astra): with only `code_mode_host` off, Codex 0.171 still handed the model code
 # mode's run-code tool; the model called it, got "code-mode host is disabled", and told the team it "could not read the
 # config". `code_mode` and `code_mode_only` go off too.
 CODEX_TEXT_ONLY_OFF_FEATURES = (
@@ -2176,7 +2176,7 @@ def codex_text_only(cc):
     machine sets `NAOTA_CODEX_SANDBOX=off`: a text-only turn runs no command, so a sandbox that cannot start in Docker
     does not hurt the answer, while a leftover tool (`apply_patch`) is refused at the policy layer.
 
-    Checked on 2026-11-30 with Codex 0.172.0 against a fake Responses server: gpt-5.5 is offered only
+    Checked with Codex 0.172.0 against a fake Responses server: gpt-5.5 is offered only
     `request_user_input` and `apply_patch` (without these flags: exec_command, web_search, view_image, goals and more);
     an `apply_patch` to an absolute or a relative path answers "patch rejected: writing is blocked by read-only
     sandbox", and `exec_command`/`shell` answer "unsupported call". gpt-6-astra still lists code mode and the agent
@@ -2189,7 +2189,7 @@ def codex_text_only(cc):
     cfg.append("mcp_servers={}")
     cfg.append('web_search="disabled"')
     cfg += [f"features.{f}=false" for f in CODEX_TEXT_ONLY_OFF_FEATURES]
-    # Fast mode (0.164.0): text-only turns run at the normal tier whatever config.toml says.
+    # Fast mode: text-only turns run at the normal tier whatever config.toml says.
     cfg.append('service_tier="default"')
     cc.extra_config = cfg
     cc.text_only = True
