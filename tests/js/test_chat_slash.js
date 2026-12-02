@@ -189,5 +189,14 @@ check("coLenhLa: skill mới nạp xong thì nhận được", (() => {
   const r = S.route("dùng /skill-moi-cai viết bài"); return !S.coLenhLa("dùng /skill-moi-cai viết bài") && r.type === "skill" && r.cmd === "skill-moi-cai";
 })());
 
+// The caret sat one letter early after an agent chip. `.hud-voice > *` put the mirror on
+// grid lines, so `left` counted from the grid area (after the box's padding) and the mirror ran 6px right of the text.
+check("gương nằm ngoài lưới của khung nhập, đo vị trí từ cùng mép với ô nhập", (() => {
+  const m = css.match(/\.ci-hl \{([^}]*)\}/);
+  return !!m && /grid-column: auto/.test(m[1]) && /grid-row: auto/.test(m[1]);
+})());
+check("gương tự đo lại và bù phần lệch so với chữ của ô nhập",
+  /getBoundingClientRect\(\), b = hl\.getBoundingClientRect\(\)/.test(slashSrc) && /hl\.style\.left = \(parseFloat\(hl\.style\.left\) \+ dx\)/.test(slashSrc));
+
 if (fails.length) { console.log("\nFAIL - test_chat_slash: " + fails.length + " loi"); process.exit(1); }
 console.log("\nOK - test_chat_slash: tat ca pass");
