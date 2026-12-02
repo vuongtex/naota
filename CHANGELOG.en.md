@@ -4,6 +4,16 @@
 
 NAOTA release history. Newest first.
 
+## [1.91.0] - 2026-12-03
+### Fixed
+- **The Anthropic API brain no longer stops mid-turn when calling tools:** with Claude Opus 5.5, Sonnet 5.5 and Fable, long turns failed with "Invalid signature in thinking block ... bound to a different conversation" after Naota shortened old tool results. Naota now asks Anthropic to skip the old thinking blocks that no longer match, or removes them and sends the round again, so the turn carries on to the end.
+- **Haiku 5.5 takes the thinking depth setting:** Naota used to send it the older setting that model refuses.
+- **The caret no longer jumps around after an agent or skill chip:** after you pick an agent or skill in the message box and keep typing, the caret sits right after what you typed instead of almost one letter early, on phones and computers.
+- **Bots no longer slip Chinese gambling-app or porn-site names into an answer.** Models of the GPT-4o family and later now and then emit a junk Chinese token at random (for example the gambling app "彩神争霸电脑版"), mostly at the end of a very short answer. Naota now removes these strings before an answer goes to any channel (Zalo, Telegram, Messenger, inbox, reminders, background results) and before it is stored. Ordinary Chinese text is kept. An answer made of nothing but junk counts as a failed turn, so the customer receives nothing.
+- **Installing on Hostinger is no longer blocked at 32,768 characters:** the compose file for Docker Manager is a quarter smaller (shorter comments, same settings), so hPanel accepts it even after you add a domain in its editor. A project made from an older file: in Docker Manager, Compose, URL, paste the install link again and Deploy under the same project name; your data stays.
+- **Installing from the store no longer stops at the download step with a 404:** GitHub answers a stale saved token with 404 as if the file were missing. Naota now asks once more without the token, since store files are public.
+- **Captioned images an agent sends over Zalo no longer go missing from the Chatbot inbox.** When an image send had failed or not yet echoed in the previous 15 minutes, the Zalo read loop took the account's next image for that image's echo and dropped it. The customer still got the message (for example a bill photo with the order details), but the inbox had no row for it. A captioned image is now always written to the inbox, and a failed image send no longer leaves a record behind.
+
 ## [1.90.0] - 2026-12-02
 ### Added
 - **The Ask the agent panel has a + to attach pictures and files.** The agent opens them before it answers. Pasting a picture into the box works too, and a sent message keeps its files after a reload.
