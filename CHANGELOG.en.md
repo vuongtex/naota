@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.91.0] - 2026-12-03
+### Improved
+- In progress: porting bản nguồn 0.686.5 tới 0.686.13 (lọc chữ rác, ảnh Zalo có chú thích, Anthropic API giữ gọi công cụ, tải Chợ ứng dụng khi token cũ, con trỏ sau thẻ agent).
+
 ## [1.90.0] - 2026-12-02
 ### Added
 - **The Ask the agent panel has a + to attach pictures and files.** The agent opens them before it answers. Pasting a picture into the box works too, and a sent message keeps its files after a reload.

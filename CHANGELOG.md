@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.91.0] - 2026-12-03
+### Cải thiện
+- Đang làm: lấy bản nguồn 0.686.5 tới 0.686.13 (lọc chữ rác, ảnh Zalo có chú thích, Anthropic API giữ gọi công cụ, tải Chợ ứng dụng khi token cũ, con trỏ sau thẻ agent).
+
 ## [1.90.0] - 2026-12-02
 ### Thêm mới
 - **Khung Bàn với Agent có nút + để đính kèm ảnh và file.** Agent mở file ra đọc rồi mới trả lời. Dán ảnh thẳng vào ô cũng được, và tin đã gửi vẫn hiện kèm file sau khi tải lại trang.
