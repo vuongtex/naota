@@ -36,7 +36,7 @@ class ContextRecordTests(unittest.TestCase):
                     for p in self.f.f.root.rglob("*") if p.is_file()}
         # The fixture leaves SQLite connections in reference cycles. If the garbage collector frees them inside the
         # measured window, the last one checkpoints the WAL into the database and the read looks like a write: CI
-        # failed this way on 2026-12-02 with code that passed the day before. Free them first, then hold one plain
+        # failed this way with code that passed the day before. Free them first, then hold one plain
         # connection open across the window, so the WAL and SHM the reader relies on exist and nothing checkpoints.
         gc.collect()
         holder = sqlite3.connect(self.assets.store.path)

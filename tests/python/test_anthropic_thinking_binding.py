@@ -2,7 +2,7 @@
 
     python tests/run.py anthropic_thinking_binding
 
-Reports of 2026-12-02: the Anthropic API brain stopped calling tools a few rounds into a turn with
+The Anthropic API brain stopped calling tools a few rounds into a turn with
 "Anthropic 400: messages.7.content.0: Invalid signature in thinking block. The block is bound to a different
 conversation." On Claude Opus 5.5, Sonnet 5.5 and Fable 5.1 and later a thinking block is bound to everything before
 it, and the tool loop trims old tool results in place once they outgrow the budget, an edit that invalidates every

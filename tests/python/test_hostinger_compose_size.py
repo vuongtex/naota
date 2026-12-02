@@ -16,7 +16,7 @@ The file was 28,386 characters then, under the limit, but 35,485 once JSON-encod
 that escapes non-ASCII writes every Vietnamese letter as six characters. The comments are now
 English and ASCII only, and this test also counts the encoded forms.
 
-Report 2026-12-02: an installer setting up a domain hit the same message with the 23,847-character
+Later an installer setting up a domain hit the same message with the 23,847-character
 file. Base64, another common way to carry a file in a request, makes it a third longer (31,796), so
 a short edit crossed the limit. The comments were cut again, and this test counts base64 as well,
 also with CRLF line ends as a browser's text box may send them.

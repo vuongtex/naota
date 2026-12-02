@@ -1,4 +1,4 @@
-"""An own Zalo image is never swallowed by an image echo record that has no message behind it (2026-12-02).
+"""An own Zalo image is never swallowed by an image echo record that has no message behind it.
 
     python tests/run.py zalo_image_echo_leftover     (no network, no Zalo)
 

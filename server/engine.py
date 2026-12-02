@@ -1084,7 +1084,7 @@ def _anthropic_reasoning(model, reasoning):
 # to everything before it (system, tools, earlier messages). The tool loop trims old tool results in place once they
 # outgrow the budget (`_gon_ket_qua_cu`, `RepeatResults.after_trim`); that edit invalidates every later thinking block,
 # and the API answered the next round with 400 "The block is bound to a different conversation", so tools stopped
-# working a few rounds into a turn (reports of 2026-12-02). Two rails:
+# working a few rounds into a turn. Two rails:
 #   - on Anthropic's own API with adaptive thinking, the request asks the API to drop such blocks instead of failing
 #     (beta `thinking-binding-controls-2026-08-01`, `block_binding.prefix_mismatch_behavior: "drop_block"`);
 #   - anywhere else (a gateway, an older model), a 400 about a bound or invalid thinking signature strips every thinking

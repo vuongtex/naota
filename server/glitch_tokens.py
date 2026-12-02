@@ -3,7 +3,7 @@
 The tokenizer of OpenAI's GPT-4o family and later (o200k_base) learned whole tokens from Chinese spam pages: the names
 of lottery and gambling apps, porn sites and spam-blog footers. Token 150771, for example, is the single token
 "彩神争霸电脑版" (the PC edition of a gambling app). These tokens barely occur in training, so the model knows almost
-nothing about them, and now and then it emits one at random, mostly at the end of a very short answer. On 2026-11-30 a
+nothing about them, and now and then it emits one at random, mostly at the end of a very short answer. Once a
 Zalo group bot answered a member with "Dạ chị 彩神争霸电脑版": customers read the name of a gambling app in a shop's
 group. Any engine can print such a string, but the o200k models are where it was seen.
 
@@ -13,7 +13,7 @@ a porn site or porn term, a spam-blog footer. Ordinary Chinese stays, including 
 (彩票 lottery, 中文字幕 subtitles, 在线观看 watch online, 国产精品 domestic goods), because a customer may really write
 them.
 
-`TOKENS` was generated on 2026-11-30 from the o200k_base vocabulary: every token whose text contains a root. To
+`TOKENS` was generated from the o200k_base vocabulary: every token whose text contains a root. To
 regenerate after changing `ROOTS`, decode the vocabulary (tiktoken, or the ranks file of the js-tiktoken package read as
 data) and keep the tokens that contain a root. `tests/python/test_glitch_tokens.py` checks that every token holds a
 root.

@@ -1,4 +1,4 @@
-"""Junk "glitch tokens" (Chinese gambling and porn spam) never reach a customer (2026-11-30).
+"""Junk "glitch tokens" (Chinese gambling and porn spam) never reach a customer.
 
     python tests/run.py glitch_tokens     (no network, no model)
 

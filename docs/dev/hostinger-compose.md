@@ -7,7 +7,7 @@ encoded form every non-ASCII letter costs six characters, so Vietnamese comments
 larger than it looked: 28,386 characters on disk, but 35,485 once encoded (2026-11-21, after the
 owner reported that the Hostinger link failed again while `docker-compose.yml` deployed fine).
 
-2026-12-02: an installer setting up a domain was blocked again by the same 32,768 message, although
+Later an installer setting up a domain was blocked again by the same 32,768 message, although
 the file was 23,847 characters and every count above fit. One count was still missing: base64, a
 common way to carry a file inside a request, makes text a third longer, and 23,847 bytes become
 31,796, so a short edit in hPanel's editor crossed the limit. The comments were cut to a few lines
@@ -127,12 +127,12 @@ the names it serves) into `gateway-status`. Naota mounts it read-only, so the pa
 can redirect to a name Caddy really holds a certificate for, and Settings, Domain can say which
 step the gateway is at.
 
-**The VPS's own name (`uts: host`, 0.302.0 and 0.304.0).** With the host's UTS namespace the gateway
+**The VPS's own name (`uts: host`).** With the host's UTS namespace the gateway
 sees the VPS hostname (`srv<id>.hstgr.cloud`), which Hostinger never tells a pasted compose at
-install time, so an empty `DOMAIN_NAME` still gets a link. 0.302.0 checked that name through
+install time, so an empty `DOMAIN_NAME` still gets a link. An earlier version checked that name through
 `getent`, which reads the VPS's `/etc/hosts` first (Ubuntu maps the hostname to 127.0.1.1), so
 Caddy asked a certificate for `srv<id>.hstgr.cloud` while Naota sent people to
-`naota.srv<id>.hstgr.cloud` and nobody reached HTTPS (owner report 2026-10-24). Since 0.304.0 the
+`naota.srv<id>.hstgr.cloud` and nobody reached HTTPS. Since then the
 gateway stops guessing through DNS: Caddy serves both names (`<name>.<host>` and, for the default
 instance, the host name itself), whichever name DNS points at the VPS gets a certificate, and the
 list goes into the status file so Naota can try those names.
