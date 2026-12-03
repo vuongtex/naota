@@ -6,6 +6,17 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.95.0] - 2026-12-04
+### Thêm mới
+- **Thêm MCP chỉ cần dán link rồi bấm Kết nối.** Naota tự dò máy chủ trước khi lưu: vào được thì xong, đòi đăng nhập thì mở trang đăng nhập ngay, đòi key thì hiện đúng một ô API key. Tên tự điền, phần còn lại nằm trong Nâng cao.
+- **Nhờ Naota thêm MCP qua chat thì nhận luôn link đăng nhập.** Đăng nhập xong kết nối tự bật và Naota báo lại vào đúng chat đó.
+- **Thẻ kết nối báo đỏ vì chưa đăng nhập có nút Đăng nhập ngay trên thẻ.**
+### Sửa lỗi
+- **Máy chỉ nối OpenRouter (hay model khác) mà Claude Code cài sẵn nhưng chưa đăng nhập giờ chạy bình thường.** Không còn báo "Chưa kết nối model AI", không còn câu "Claude Code mất đăng nhập" mỗi 10 phút, và kênh chat không bao giờ gửi dòng "Not logged in · Please run /login" cho người nhắn.
+- **Model chính tự nhường chỗ.** Claude Code chưa đăng nhập thì thẻ đầu tiên chạy được làm model chính, đúng như trang Models hiển thị. Đăng nhập Claude Code xong, nó tự lên lại vị trí cũ.
+### Bảo mật
+- **Mức chỉ đọc chỉ xin quyền đọc.** Kết nối OAuth ở mức chỉ đọc không còn xin thêm các quyền như giao dịch, gửi, xoá khi máy chủ có sẵn quyền đọc riêng.
+
 ## [1.94.0] - 2026-12-04
 ### Thêm mới
 - **Bot hết lượt dùng model thì trả lời bằng model kế tiếp.** Trong cài đặt từng bot có công tắc mới "Hết lượt dùng model: trả lời bằng model kế tiếp". Bật lên, khi model của bot hết hạn mức (ví dụ Antigravity báo hết quota), bot trả lời khách bằng model kế tiếp theo thứ tự ở trang Models, vẫn đúng vai Agent và mức quyền của bot. Lượt nào bot đã dùng công cụ thì không chạy lại, để không làm một việc hai lần. Khách không thấy dòng báo đổi model. Mặc định tắt.
