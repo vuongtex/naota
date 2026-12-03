@@ -5,8 +5,19 @@
 NAOTA release history. Newest first.
 
 ## [1.94.0] - 2026-12-04
-### Improved
-- In progress: porting bản nguồn 0.687.0 tới 0.689.5 (bot hết lượt đổi model, gắn tên người bình luận, xếp chat vào dự án, sửa lỗi bot).
+### Added
+- **A bot out of model quota can answer on the next model.** Each bot's settings have a new switch, "Model out of quota: answer on the next model". When it is on and the bot's model runs out of quota (for example Antigravity's "quota reached"), the bot answers the customer on the next model of the Models page's order, keeping its Agent and access level. A turn that already used a tool is not run again, so nothing is done twice. The customer never sees the routing line. Off by default.
+- **A bot's answer under a Facebook comment names the commenter.** The bot's public answer under a Page comment now tags the person who commented (blue name, they get a notification). Meta allows the tag only for an app with the Page Mentioning feature: on a Page where it is refused, or where the tag comes out as raw text, Naota posts the answer again without the tag and stops tagging on that Page. Instagram is unchanged.
+- **Sort chats into projects by asking.** Say "suggest projects for my unsorted chats" and Naota lists which chat fits which project, as Sure or Maybe, with the words that matched. Say "put this chat in project X" and it does. Naota only looks at the chats of the open brain and never creates a project. A chat already in another project moves only when you say so.
+- **Put chats in projects by themselves (optional).** The project menu of the chat list has a new switch, "Put chats in projects by themselves", off by default. When it is on, a chat in no project that clearly belongs to one goes into it, with a line "Added this chat to the project" and an Undo button. A chat that only may belong gets a suggestion line with an "Add to it" button. Each chat is told once.
+- A project note of kind "term" works as a keyword that tells the project's chats apart.
+### Fixed
+- **Customer bots on Claude Code no longer answer like a coding assistant.** A bot's turn now runs in an empty folder of its own, loads none of the owner's CLAUDE.md or settings, and the customer's words always come labelled "[Customer message]". Before, a first message of just a sticker or a short word could get a reply asking the customer what to do in the server's install folder.
+- **A full-access customer bot no longer forgets a staff message when a turn fails.** When the bot's previous turn sent nothing, the next one is shown again what the staff and the owner wrote in the private chat, so it does not contradict what the staff just told the customer.
+- **A restricted background workflow step of an agent on Ollama now really runs on Ollama.** It used to run on Claude Code without a word, dropping the chosen Ollama model. The step now runs on Ollama (local or Ollama Cloud) with only the tools the step grants and no shell. If Ollama is not set up or cannot be reached, the step fails with a clear error instead of moving to Claude Code.
+- **A Zalo group bot set to Every message answers photos sent with no words.** Before, a plain group photo was only remembered for that person's next message, in every mode, so the bot stayed silent when a customer sent only photos. Now several photos in a row from one person get one answer once they have stopped for 20 seconds; a message from them meanwhile is answered with the photo attached, never twice. Other modes are unchanged.
+### Security
+- **An answer naming one of the server's folders never reaches a customer.** Naota holds it back and tells the owner in the bell. A path on the customer's own computer (such as C:\Users) still goes out.
 
 ## [1.93.1] - 2026-12-03
 ### Fixed

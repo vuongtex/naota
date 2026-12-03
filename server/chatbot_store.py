@@ -601,7 +601,7 @@ def clean_escalate_private(v: Any):
 
 
 def quota_fallback_on(bot: dict) -> bool:
-    """Issue #1996: when the bot's model is out of quota, answer on the next model of the Models page's order. Off unless
+    """When the bot's model is out of quota, answer on the next model of the Models page's order. Off unless
     the owner switched it on for this bot: another model may cost more or answer in another tone. The bot keeps its
     Agent and its access level; a turn that already ran a tool is never answered a second time."""
     return bool((bot or {}).get("quota_fallback"))
@@ -1137,9 +1137,9 @@ def create_bot(data: dict) -> tuple[Optional[str], str]:
             "group_typing": group_typing_on(data),
             # Hard question in a private chat: stay quiet and ring the owner. None = old rule.
             "escalate_private": clean_escalate_private(data.get("escalate_private")),
-            # Out of quota: answer on the next model of the Models order (issue #1996). Default off.
+            # Out of quota: answer on the next model of the Models order. Default off.
             "quota_fallback": clean_bat(data.get("quota_fallback")),
-            # Seconds to wait for a customer to finish typing in a private chat, every channel (issue #1873).
+            # Seconds to wait for a customer to finish typing in a private chat, every channel.
             "quiet_wait_s": clean_quiet_wait(data.get("quiet_wait_s")),
             # Zalo chat labels the bot stays out of (personal Zalo only), e.g. family and friends.
             "skip_labels": clean_skip_labels(data.get("skip_labels")),

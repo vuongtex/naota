@@ -97,7 +97,8 @@ check("the partners group is first in the background load", /UU_TIEN = \["congvi
 
 // 6. Start-up code may only shrink. Raise this number only with a measured reason; code that one page uses belongs in
 //    a lazy group (the block <script id="naota-lazy"> in index.html).
-const CEILING = 3260 * 1024;
+// NAOTA: 3270 after the chat-into-project and bot quota switches came in (3,261 KB measured 2026-12-04, over by 1 KB).
+const CEILING = 3270 * 1024;
 const size = eager.reduce((sum, f) => sum + fs.statSync(path.join(ROOT, "dashboard", f)).size, 0);
 check("start-up JS stays under " + Math.round(CEILING / 1024) + " KB (3,572 KB before the lazy split, 3,208 KB after)", size <= CEILING,
   Math.round(size / 1024) + " KB in " + eager.length + " files");

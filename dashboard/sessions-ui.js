@@ -139,7 +139,7 @@
   var projects = [];      // [{id,name,icon,session_count}] của brain đang xem
   var projBar = null;
   var ungroupedUnread = 0; // unread chats in no project (/projects ungrouped_unread), the dot on "Chưa xếp nhóm"
-  var autoProject = false; // issue #2045: chats go into the project they clearly belong to (/projects auto_project)
+  var autoProject = false; // Chats go into the project they clearly belong to (/projects auto_project)
   var projectRefreshTimer = null, projectRequest = 0;
   var projectsChannel = "";   // the column whose counts `projects` holds (unread_count, session_count)
 
@@ -335,7 +335,7 @@
     });
     rows.push({ sep: true });
     rows.push({ label: window.t("sess.proj_new"), run: function () { newProject(); } });
-    // Issue #2045: a chat in no project goes into the project it clearly belongs to (a line with Undo), or gets one
+    // A chat in no project goes into the project it clearly belongs to (a line with Undo), or gets one
     // "may belong to" line. Off unless ticked here.
     if (projects.length) {
       rows.push({ label: window.t("sess.auto_project"), icon: autoProject ? "circle-check" : "circle", on: autoProject,

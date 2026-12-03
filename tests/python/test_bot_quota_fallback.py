@@ -1,8 +1,8 @@
-"""A customer bot whose model is out of quota answers on the next model, when the owner switched that on (issue #1996).
+"""A customer bot whose model is out of quota answers on the next model, when the owner switched that on.
 
     python tests/run.py bot_quota_fallback      (no network, no real CLI)
 
-Issue #1996: a Zalo bot on Antigravity failed every turn with "Individual quota reached" while other models were
+A Zalo bot on Antigravity failed every turn with "Individual quota reached" while other models were
 connected; in `_tg_answer` the `not bot` test kept every customer bot out of the quota hop. Now a bot hops when its own
 switch `quota_fallback` is on: the same bot record goes to the next route of the Models order, so its Agent and access
 level stay; a turn that already called a tool is never run twice; the customer never sees the routing line. Off (the

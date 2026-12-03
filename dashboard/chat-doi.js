@@ -12,7 +12,7 @@
   "use strict";
 
   var RE = /<!--\s*NAOTA_DOI:\s*([\s\S]*?)\s*-->\s*/;
-  // Issue #2045: `chat_project` is this chat put in a project by itself ("moved", with Undo) or one it may belong to
+  // `chat_project` is this chat put in a project by itself ("moved", with Undo) or one it may belong to
   // ("suggest", with a button that puts it there). Its `id` is the chat, `pid` the project.
   var KINDS = ["reminder", "loop", "agent", "workflow", "skill", "chat_project"];
   var ACTS = { "new": "doi.new", updated: "doi.updated", removed: "doi.removed", moved: "doi.moved",
@@ -93,7 +93,7 @@
     });
   }
 
-  // Issue #2045: put the chat in a project (`pid`) or take it out (""), through the same route as the chat list.
+  // Put the chat in a project (`pid`) or take it out (""), through the same route as the chat list.
   function setProject(btn, brain) {
     var id = btn.getAttribute("data-id"), pid = btn.getAttribute("data-pid") || "";
     var f = new FormData();

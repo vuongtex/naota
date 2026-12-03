@@ -1,8 +1,8 @@
-"""A bot's public answer under a Facebook comment names the commenter (issue #1968).
+"""A bot's public answer under a Facebook comment names the commenter.
 
     python tests/run.py messenger_comment_mention      (no network: Graph is faked)
 
-Issue #1968: the answer was posted as plain {"message": text} to {comment_id}/comments, so the commenter got no name tag.
+The answer was posted as plain {"message": text} to {comment_id}/comments, so the commenter got no name tag.
 Meta tags a Page's commenter with @[PSID] in the message, but only for an app with the Page Mentioning feature. So:
   - a Facebook comment answer starts with @[PSID] (Instagram and private chats keep their own rules);
   - Meta refusing the tagged reply: the answer still goes out, plain, and the Page stops tagging;

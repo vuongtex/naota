@@ -1,4 +1,4 @@
-"""Which project a chat belongs to: suggest, assign on request, and assign by itself when sure (issue #2045).
+"""Which project a chat belongs to: suggest, assign on request, and assign by itself when sure.
 
 A chat has `sessions.project_id`, but only the dashboard could set it, and a project carried nothing that tells which
 chats are its. This module scores the chats of one brain that sit in no project against each project of that brain:

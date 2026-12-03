@@ -42,7 +42,7 @@ OUT_MAX = 7000               # API engines clip tool results at 8000 characters
 OPS = ("get", "note_add", "note_edit", "note_remove", "add_file", "add_link", "describe", "remove_file",
        "remove_link", "set_instructions", "suggest_chats", "assign_chat")
 READ_OPS = ("get", "suggest_chats")
-CHAT_OPS = ("suggest_chats", "assign_chat")   # issue #2045: which chats belong to which project (project_match)
+CHAT_OPS = ("suggest_chats", "assign_chat")   # Which chats belong to which project (project_match)
 DOC_OPS = ("get", "add_file", "add_link", "describe", "remove_file", "remove_link")   # what an assistant or team takes
 
 KIND_LABEL = {"fact": "fact", "decision": "decision", "term": "term"}
@@ -526,7 +526,7 @@ def _op_set_instructions(store, p: dict, args: dict) -> str:
 
 
 def _op_chats(d: Deps, store, root: str, op: str, args: dict) -> str:
-    """suggest_chats / assign_chat (issue #2045). Chats and projects of THIS brain only; project_match does the work."""
+    """suggest_chats / assign_chat. Chats and projects of THIS brain only; project_match does the work."""
     import project_match
     same = lambda brain, r: _same_root(d, brain, r)   # noqa: E731
     ref = str(args.get("project") or "").strip()

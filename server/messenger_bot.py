@@ -648,7 +648,7 @@ class MessengerBot(HangLuot):
         self.last_error = ""
         self.bot_id = self.page_id
         self.bot_username = ""
-        # Issue #1968: the bot's public answer under a Facebook comment names the commenter (@[PSID]). Meta renders the
+        # The bot's public answer under a Facebook comment names the commenter (@[PSID]). Meta renders the
         # tag only when the app has Page Mentioning; a Page where it was refused or came out as raw text stops trying.
         self.mention_ok = True
         self.loi_danh_tinh = ""
@@ -839,7 +839,7 @@ class MessengerBot(HangLuot):
             if i:
                 await asyncio.sleep(bot_split.PART_PAUSE_S)
             for chunk in _chunks(md_to_plain(part), MAX_COMMENT if is_comment_chat(chat) else MAX_MSG):
-                # Only the first piece of a comment answer names the commenter (issue #1968).
+                # Only the first piece of a comment answer names the commenter.
                 d = await self._send_one(client, chat, chunk, mention=mention if first else "")
                 first = False
                 if not d.get("ok"):
@@ -1530,7 +1530,7 @@ class MessengerBot(HangLuot):
 
     @staticmethod
     def _commenter(chat, meta) -> str:
-        """The PSID to name in a public answer under a Facebook comment (issue #1968), "" anywhere else. Instagram keeps
+        """The PSID to name in a public answer under a Facebook comment, "" anywhere else. Instagram keeps
         its own @username rule (send_text); a private chat needs no tag."""
         if not is_comment_chat(chat) or str(chat).startswith(IG_COMMENT_PREFIX):
             return ""

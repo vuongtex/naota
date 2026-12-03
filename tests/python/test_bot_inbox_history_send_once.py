@@ -237,7 +237,7 @@ check("A6 the next full turn hears only what is new", "Ship trong 2 giờ" in q 
 record("f1", "ai", "Dạ vâng ạ.")
 q = chatbot_runtime.full_turn_catch_up(fsess, BOT, meta("f1", "f1-x"), "Hỏi tiếp", 30)
 check("A6 nothing new: the question as it is", q == "Hỏi tiếp", q)
-# Issue #2073: a full turn that sent nothing (it failed) does not lose the staff message it was shown.
+# A full turn that sent nothing (it failed) does not lose the staff message it was shown.
 record("f1", "ai", "Dạ.")
 record("f1", "human", "Pin chưa về trạm, nhờ khách liên hệ nhà hàng")
 record("f1", "customer", "Sao rồi em?", mid="f1-c")

@@ -465,7 +465,7 @@ class _ApiAuxEngine:
         # Được terminal thật hay không: chỗ dựng engine quyết theo engine Claude nó thay
         # (`cli_cho_bash`), ở đây chỉ còn rào chót là mức `full`.
         self.terminal = bool(terminal) and (mode or "full") == "full"
-        # Issue #1955: a gated workflow step on an API model (Ollama) gets only the hub tools its step grants, by name
+        # A gated workflow step on an API model (Ollama) gets only the hub tools its step grants, by name
         # (mcp_hub.discover_all `tool_allowlist`). None = every tool the level allows, as before.
         self.tool_allowlist = None
         # A step that must not run (a grant the list cannot express): the turn reports this instead of running.

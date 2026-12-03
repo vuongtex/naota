@@ -1,8 +1,8 @@
-"""A gated background workflow step of an agent set to Ollama runs on Ollama, with only the step's tools (issue #1955).
+"""A gated background workflow step of an agent set to Ollama runs on Ollama, with only the step's tools.
 
     python tests/run.py workflow_gated_ollama      (no network: Ollama and the hub are faked)
 
-Issue #1955: in an auto-mode (gated) workflow, `_workflow_agent_helpers._mk` built a Claude Code engine for an agent set
+In an auto-mode (gated) workflow, `_workflow_agent_helpers._mk` built a Claude Code engine for an agent set
 to `ollama-local`, so the step ran on Claude with the Ollama model dropped. Now, like the ChatGPT branch:
   - the step runs on Ollama (local or cloud), at the run's level, with no terminal;
   - the hub answers only the step's own tools by name (Read -> naota_read_file, a granted plugin tool by its name);

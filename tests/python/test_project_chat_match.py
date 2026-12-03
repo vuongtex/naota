@@ -1,8 +1,8 @@
-"""Chats go into the project they belong to: suggest, assign on request, and by themselves when sure (issue #2045).
+"""Chats go into the project they belong to: suggest, assign on request, and by themselves when sure.
 
     python tests/run.py project_chat_match      (no model, no network)
 
-Issue #2045: a chat had `sessions.project_id`, but only the dashboard could set it and a project carried nothing that
+A chat had `sessions.project_id`, but only the dashboard could set it and a project carried nothing that
 tells which chats are its, so the owner sorted every chat by hand. Covered here:
   1. scoring (project_match): a chat whose words are one project's own is "sure", one with a little evidence "maybe",
      a word several projects share counts for little, and an unrelated chat is "none";
@@ -69,12 +69,12 @@ def call(args, root=BR):
 
 
 st = main.get_store()
-lcx = st.create_project("Làng Chài Xưa", brain=str(BR))
+lcx = st.create_project("Biển Xanh", brain=str(BR))
 st.update_project(lcx, instructions="Bán nước mắm truyền thống, chăm khách mua sỉ và lẻ, giao hàng toàn quốc.")
 st.add_project_note(lcx, "nước mắm cá cơm", kind="term", source="owner")
 jos = st.create_project("Naota", brain=str(BR))
 st.update_project(jos, instructions="Phần mềm trợ lý AI, cài đặt VPS, lỗi cập nhật, plugin và chatbot.")
-far = st.create_project("Làng Chài Xưa", brain=str(OTHER))   # same name, another brain: never a candidate
+far = st.create_project("Biển Xanh", brain=str(OTHER))   # same name, another brain: never a candidate
 
 
 def chat(title, *msgs, brain=BR):
@@ -85,11 +85,11 @@ def chat(title, *msgs, brain=BR):
     return sid
 
 
-sure_sid = chat("Đơn nước mắm Làng Chài Xưa", "Khách hỏi giá nước mắm cá cơm Làng Chài Xưa loại 40 độ đạm",
+sure_sid = chat("Đơn nước mắm Biển Xanh", "Khách hỏi giá nước mắm cá cơm Biển Xanh loại 40 độ đạm",
                 "Dạ giá sỉ là...")
 maybe_sid = chat("Hỏi giá sỉ", "Khách muốn mua sỉ giao toàn quốc")
 none_sid = chat("Công thức bánh flan", "Chỉ mình cách làm bánh flan mềm")
-other_sid = chat("Đơn nước mắm Làng Chài Xưa", "nước mắm cá cơm Làng Chài Xưa", brain=OTHER)
+other_sid = chat("Đơn nước mắm Biển Xanh", "nước mắm cá cơm Biển Xanh", brain=OTHER)
 in_jos = chat("Lỗi cập nhật VPS", "Naota báo lỗi cập nhật trên VPS")
 st.set_project(in_jos, jos)
 
@@ -113,11 +113,11 @@ check("the tool offers the new ops", "op=suggest_chats" in desc and "op=assign_c
       and {"suggest_chats", "assign_chat"} <= set(kw["schema"]["properties"]["op"]["enum"]))
 out = call({"op": "suggest_chats"})
 check("suggest lists the sure chat first, with its project and why", out.index(sure_sid) < out.index(maybe_sid)
-      and "[sure]" in out and "Làng Chài Xưa" in out, out)
+      and "[sure]" in out and "Biển Xanh" in out, out)
 check("suggest never lists a chat of another brain, one already in a project or one with no match",
       other_sid not in out and in_jos not in out and none_sid not in out, out)
 check("suggest changes nothing", not st.get_session(sure_sid).get("project_id"))
-out = call({"op": "assign_chat", "session_id": sure_sid, "project": "Làng Chài Xưa"})
+out = call({"op": "assign_chat", "session_id": sure_sid, "project": "Biển Xanh"})
 check("assign puts the chat in the project of this brain", st.get_session(sure_sid).get("project_id") == lcx
       and "Hoàn tác" in out, out)
 out = call({"op": "assign_chat", "session_id": in_jos, "project": lcx})

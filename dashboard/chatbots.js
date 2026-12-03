@@ -1086,11 +1086,11 @@
             '<label class="cb-gio-truc" for="cbEscPrivate"><input type="checkbox" id="cbEscPrivate"' +
               (esc0 ? " checked" : "") + '> ' + esc(window.t("cb.esc_private")) + infoBtn() + '</label>' +
             infoBody(esc(window.t("cb.hint_esc_private"))) +
-            // Issue #1996: out of quota, answer on the next model of the Models order. Off unless ticked.
+            // Out of quota, answer on the next model of the Models order. Off unless ticked.
             '<label class="cb-gio-truc" for="cbQuotaFallback"><input type="checkbox" id="cbQuotaFallback"' +
               (b && b.quota_fallback ? " checked" : "") + '> ' + esc(window.t("cb.quota_fallback")) + infoBtn() + '</label>' +
             infoBody(esc(window.t("cb.hint_quota_fallback"))) +
-            // Owner bell gap (issue #1838): minutes between two bells of one chat when the bot leaves hard messages to the
+            // Owner bell gap: minutes between two bells of one chat when the bot leaves hard messages to the
             // owner. Shown when the bot may escalate: "Tự đánh giá" in groups, or the private tick above (`veRw`).
             '<div class="cb-gio-truc" id="cbBellBox" style="display:none">' +
               '<label for="cbBellGap">' + esc(window.t("cb.bell_gap")) + infoBtn() +

@@ -1,9 +1,9 @@
-"""A customer bot never runs as the owner's coding assistant, and never shows the server's folders (issue #2071).
+"""A customer bot never runs as the owner's coding assistant, and never shows the server's folders.
 
     python tests/run.py bot_customer_isolation      (no model call: the engine is built, not run)
 
-Issue #2071: a personal-Zalo bot on Claude Code answered a customer's sticker plus "onew" with "what do you want me to
-do in E:\\NAOTA-OS?". Its chat-only turn ran in the server's own folder (the install, a git clone holding Naota's
+A personal-Zalo bot on Claude Code answered a customer's sticker plus "onew" with "what do you want me to
+do in the install folder?". Its chat-only turn ran in the server's own folder (the install, a git clone holding Naota's
 CLAUDE.md) and the SDK loaded every settings source; the customer's words came bare; nothing checked the answer.
   1. a chat-only turn with no brain (a customer bot's default level, also a title or a summary) runs in an empty folder
      of Naota's own and loads no settings (`setting_sources=[]`); the tool level does the same, and has no Skill;

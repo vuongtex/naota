@@ -98,7 +98,7 @@ TYPING_TOOL = "zalo_send_typing"
 TYPING_DELAY = 1.5          # seconds: a turn that ends quickly (silence, takeover) never shows the indicator
 TYPING_EVERY = 4.0          # Zalo drops the indicator after a few seconds without a new event
 TYPING_OFF = 3600           # seconds without trying again once the MCP lacks the tool
-# Issue #2072: in "Mọi tin" a group photo with no words gets a turn once its sender stops sending photos for this long,
+# In "Mọi tin" a group photo with no words gets a turn once its sender stops sending photos for this long,
 # so ten photos in a row make one turn, not ten.
 PHOTO_GATHER_S = 20
 _TYPING_OFF_UNTIL: dict = {}  # conn_id -> time the indicator may be tried again
@@ -692,7 +692,7 @@ class Transport:
         self.last_error = ""
         self._task = None
         self._khoa = {}         # thread -> Lock: một cuộc chat một lượt, khỏi trả lời chồng nhau
-        # Issue #2072: (thread, sender) -> {"n", "ev", "task"}: plain group photos gathered into one turn ("Mọi tin").
+        # (thread, sender) -> {"n", "ev", "task"}: plain group photos gathered into one turn ("Mọi tin").
         self._photo_batch = {}
 
     def _nhuong_phut(self):
@@ -812,7 +812,7 @@ class Transport:
         return True
 
     def _gather_photo(self, ev: dict, thread: str) -> None:
-        """Issue #2072: with "Mọi tin" a plain group photo gets a turn of its own. Photos one person sends in a row
+        """With "Mọi tin" a plain group photo gets a turn of its own. Photos one person sends in a row
         are gathered: the turn runs once they stop for PHOTO_GATHER_S, as "[N ảnh, không kèm lời nhắn]" with the last
         photo. A text from that person meanwhile takes the photos with it (`_drop_photo_batch`)."""
         key = (thread, str(ev.get("sender_id") or ""))
@@ -972,7 +972,7 @@ class Transport:
             if co_anh and loai == "group" and self.policy is not None:
                 n_photos = int(md0.get("photo_batch") or 0)
                 if not n_photos:
-                    # Issue #2072: "Mọi tin" means every message, photos with no words included; other modes keep
+                    # "Mọi tin" means every message, photos with no words included; other modes keep
                     # the photo for the person's next turn only.
                     if self._nho_anh_tron(ev, thread) and self._che_do_nhom() == "always":
                         self._gather_photo(ev, thread)
@@ -991,7 +991,7 @@ class Transport:
             else:
                 text = "[Khách gửi một ảnh, không kèm lời nhắn]"
         if nhom and self._photo_batch and not md0.get("photo_batch") and not vao_nhom and not is_reaction:
-            # Issue #2072: a message from someone whose photos are being gathered answers for them: this turn picks up
+            # A message from someone whose photos are being gathered answers for them: this turn picks up
             # the remembered photo (`chatbot_runtime.gan_anh_cho`), so the gathered turn is dropped, not sent as well.
             self._drop_photo_batch(thread, ev.get("sender_id"))
         # Không biết cuộc chat là nhóm hay chat riêng (đã hỏi lại bảng mà vẫn không thấy): KHÔNG trả

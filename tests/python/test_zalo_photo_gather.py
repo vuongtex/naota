@@ -1,4 +1,4 @@
-"""Issue #2072: in "Mọi tin" (reply_when = always) a group photo with no words gets a turn of its own.
+"""In "Mọi tin" (reply_when = always) a group photo with no words gets a turn of its own.
 
     python tests/run.py zalo_photo_gather      (no network)
 

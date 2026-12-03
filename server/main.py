@@ -980,7 +980,7 @@ def _project_learned_block(project_id: str) -> str:
 
 
 def _same_project_brain(brain, root: str) -> bool:
-    """Whether a stored brain name is the brain at `root` (issue #2045, project_match). A brain whose folder is gone
+    """Whether a stored brain name is the brain at `root` (project_match). A brain whose folder is gone
     belongs to no one."""
     try:
         return _project_brain_root(str(brain or "brain")) == root
@@ -5064,7 +5064,7 @@ def _claude_sub_stream(model, messages, reasoning="off", *, brain=None, tag="cha
     claude_code, giữ nguyên phần tiết kiệm token vốn là toàn bộ lý do tồn tại của nó.
     """
     sys_txt, prompt = _claude_sub_tach(messages)
-    # Issue #2071: with no brain (a customer bot's chat-only turn, a title, a summary) the turn runs in an empty folder
+    # With no brain (a customer bot's chat-only turn, a title, a summary) the turn runs in an empty folder
     # and loads nothing from disk, instead of the server's own folder and its CLAUDE.md.
     cli = claude_engine(system_prompt=sys_txt, cwd=_brain_root(brain) if brain else _bare_claude_cwd(),
                         tag=tag, allowed_tools=CLAUDE_SUB_KHONG_TOOL,
@@ -5182,9 +5182,9 @@ BOT_CAM_NATIVE = ["Bash", "BashOutput", "KillShell", "WebFetch", "WebSearch", "T
 
 
 def _bare_claude_cwd() -> str:
-    """An empty folder of Naota's own for a Claude Code turn that needs no files (issue #2071): not a git repo, no
+    """An empty folder of Naota's own for a Claude Code turn that needs no files: not a git repo, no
     CLAUDE.md. A customer bot's turn used to run in the server's own folder (the install, a git clone with Naota's
-    CLAUDE.md), and on its first message a bot answered as a coding assistant offering to work in E:\\NAOTA-OS."""
+    CLAUDE.md), and on its first message a bot answered as a coding assistant offering to work in the install folder."""
     p = Path(cfgmod.STATE_DIR) / "claude_sub_cwd"
     try:
         p.mkdir(parents=True, exist_ok=True)
@@ -5194,7 +5194,7 @@ def _bare_claude_cwd() -> str:
 
 
 def _without_claude_settings(cli):
-    """Issue #2071: load no settings from disk for this run (`setting_sources=[]`). With an allowlist the SDK options
+    """Load no settings from disk for this run (`setting_sources=[]`). With an allowlist the SDK options
     leave the key out, and the SDK reads a missing key as "every source": the folder's CLAUDE.md, the owner's user
     settings and skills. A customer bot turn and a no-tool shortcut need none of them. Wraps this engine's options only
     (claude_sdk_engine.py is pinned), after any account wrapper `claude_engine` put on it."""
@@ -5234,7 +5234,7 @@ def _claude_sub_stream_tools(model, messages, reasoning="off", *, brain=None, ta
     """
     sys_txt, prompt = _claude_sub_tach(messages)
     vault = _brain_root(brain) if brain else None
-    # Issue #2071: a customer bot never runs in the owner's folder or loads its CLAUDE.md, settings or skills. Its file
+    # A customer bot never runs in the owner's folder or loads its CLAUDE.md, settings or skills. Its file
     # tools reach the bot's brain through the hub (X-Naota-Vault below), not through the working folder.
     cli = claude_engine(system_prompt=sys_txt, cwd=_bare_claude_cwd(), tag=tag,
                         allowed_tools=list(mcp_hub.allow_patterns()),
@@ -8588,7 +8588,7 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         # The tool trail under answers on Telegram, Zalo and the other owner chat channels.
         if "tool_trace" in patch:
             cfg.setdefault("chat", {})["tool_trace"] = bool(patch["tool_trace"])
-        # Issue #2045: chats put in the project they clearly belong to, by themselves (project_match). Default off.
+        # Chats put in the project they clearly belong to, by themselves (project_match). Default off.
         if "auto_project" in patch:
             cfg.setdefault("chat", {})["auto_project"] = bool(patch["auto_project"])
     elif section == "general":
@@ -14945,7 +14945,7 @@ def _workflow_agent_helpers(brain, tools, mode=None):
         # on the Models page. A pinned agent keeps its pin; the gated background run (tools is not None) stays on
         # Claude Code by design, see the comment further down, with two exceptions: an agent set to ChatGPT runs on
         # Codex under the step's own tool list (2026-11-12, the branch right below), one set to Ollama on Ollama under
-        # that list (issue #1955, `_gated_ollama_step`).
+        # that list (`_gated_ollama_step`).
         from_main = False
         if tools is None and not str(model or "").strip() and not str(provider or "").strip():
             main_spec = _effective_main(cfgmod.read_settings())
@@ -15040,7 +15040,7 @@ def _workflow_agent_helpers(brain, tools, mode=None):
         # nên không mang theo được rào ấy. Đây là hành vi đã hứa trong docs/07, không phải
         # bỏ sót - đổi nó là nới quyền cho việc chạy nền mà không ai yêu cầu.
         # Since 2026-11-12 ChatGPT is an exception (branch at the top of this function): its rail is the hub allowlist
-        # plus the read-only Codex sandbox. Ollama is the other one (issue #1955): the hub allowlist and no terminal.
+        # plus the read-only Codex sandbox. Ollama is the other one: the hub allowlist and no terminal.
         # Every other provider still runs gated steps on Claude Code.
         if tools is None and prov not in ("anthropic-cli", "openai-oauth"):
             # Nhà khác Claude/Codex: mượn ĐÚNG bộ dựng engine của việc nền thay vì viết bản
@@ -15061,7 +15061,7 @@ def _workflow_agent_helpers(brain, tools, mode=None):
         return _step_engine(c, "anthropic-cli")
 
     def _gated_ollama_step(prov, model, sysprompt, granted, reasoning):
-        """Issue #1955: a gated background step of an agent set to Ollama (local or cloud) runs on Ollama, not silently on
+        """A gated background step of an agent set to Ollama (local or cloud) runs on Ollama, not silently on
         Claude Code. The rail moves with it, as on the ChatGPT branch: the hub answers only the step's own tools
         (`workflow_codex.hub_allowlist`, Read -> naota_read_file...) at the run's level, there is no terminal, and there is
         no fallback chain: Ollama down or unreachable makes the step fail with its own error. A grant the list cannot
@@ -24150,7 +24150,7 @@ async def _chat_socket(ws):
                 except Exception as _e:  # noqa: BLE001
                     print(f"[change receipt] {type(_e).__name__}: {_e}", file=sys.stderr)
                 try:
-                    # Issue #2045: with "Tự xếp chat vào dự án" on, a chat in no project is put in the project it
+                    # With "Tự xếp chat vào dự án" on, a chat in no project is put in the project it
                     # clearly belongs to (one line with Undo), or gets one "may belong to" line with a button.
                     import project_match
                     _pm = await asyncio.to_thread(project_match.after_turn, store, _project_brain_root(brain),
@@ -26522,7 +26522,7 @@ def projects_list(brain: str = Query(None), skip: str = Query(""), channel: str 
     return {"projects": store.list_projects(brain=brain, skip=ids, channel=ch, also_channels=also),
             "ungrouped_unread": store.count_unread(brain=_brain_keys(brain), project="none", skip=ids,
                                                    channel=ch, also_channels=also),
-            # Issue #2045: the "Put chats in projects by themselves" switch of the project menu.
+            # The "Put chats in projects by themselves" switch of the project menu.
             "auto_project": project_match.auto_on()}
 
 
@@ -29167,9 +29167,9 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
             mcfg=mcfg, prov=prov, kind=kind, api_key=api_key, api_model=api_model,
             store=store, conv_sid=conv_sid, channel=channel, bot=bot, agent=agent)
         out = _tg_signin_answer(out, prov, bot=bot, acted=_hop_acted[0])
-        # 0.354.0 (spec 6.4): out of quota before any tool ran -> the same message again on the next route, with
+        # (spec 6.4): out of quota before any tool ran -> the same message again on the next route, with
         # one progress line saying why. A customer bot hops on quota only when the owner switched that on for it
-        # (issue #1996, `quota_fallback`): same bot record, so its Agent and access level go along; a tool call already
+        # (`quota_fallback`): same bot record, so its Agent and access level go along; a tool call already
         # made (`_hop_acted`) still stops the hop, so nothing runs twice.
         # 2026-11-12: a plan that lost its SIGN-IN hops too, and here a customer bot hops as well: its agent's model
         # cannot answer anyone until the owner signs in again, and `_chat_provider_bot` sends the bot's next turns to
@@ -30049,7 +30049,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
             text = chatbot_runtime.full_turn_catch_up(sess, bot, meta, text, BOT_HISTORY_MAX_MESSAGES)
         else:
             text = chatbot_runtime.sync_private_history(sess, bot, meta, text, BOT_HISTORY_MAX_MESSAGES)
-            # Issue #2071: the customer's words come labelled, so a bare "onew" or ".." is read as a customer's message,
+            # The customer's words come labelled, so a bare "onew" or ".." is read as a customer's message,
             # never as an order to the model.
             _clock = context_compiler.dong_ho_ngan() + "\n" + chatbot_runtime.customer_label()
         if _muc == "full":
@@ -33179,7 +33179,7 @@ async def chatbots_create(name: str = Form(...), agent_slug: str = Form(...),
         "escalate_private": escalate_private,
         # Seconds to wait for a customer to finish typing in a private chat, every channel: blank = 5.
         "quiet_wait_s": quiet_wait_s,
-        # Out of quota: answer on the next model of the Models order (issue #1996): "1" / "0", blank = off.
+        # Out of quota: answer on the next model of the Models order: "1" / "0", blank = off.
         "quota_fallback": quota_fallback,
     })
     if err:
