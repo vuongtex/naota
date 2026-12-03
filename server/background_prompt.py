@@ -35,7 +35,7 @@ CLAUDE_MD_PATH = Path(__file__).resolve().parent.parent / "CLAUDE.md"
 # sha256 of the CLAUDE.md this contract was checked against. Changing CLAUDE.md fails
 # tests/python/test_background_prompt.py until someone reads the new rule, carries it into CONTRACT when a background
 # job needs it, and updates this hash.
-REVIEWED_CLAUDE_MD_SHA256 = "ffa2f9f30acac0b4e948d06720a16b1629ff1d4cb21bbb922fa6dd7baa01b584"
+REVIEWED_CLAUDE_MD_SHA256 = "72a3a253514e6eab9c1f707c04e05e51ecb2bc7dfd101af1fbe45151f392078e"
 DEFAULT_BASIS_POINTS = 1000   # 10% of background jobs
 SALT = "background-prompt-v1"
 
@@ -62,7 +62,8 @@ without asking. They cannot be undone, so stay strictly inside the stated task.
   - `auto`: read MCP and write draft files; the hub blocks outside actions.
   - `suggest`: read only (MCP reads included) and suggest; no file writes.
 - Read the brain first when the job needs context: MEMORY.md is preloaded below; read the matching \
-`memory/facts/` file or the Wiki index when needed.
+`memory/facts/` file, or search the Wiki with `naota_wiki` (no such tool: read `wiki/index.md`), \
+when needed.
 - **Real numbers only**, from tools: never invent numbers, live data, results or finished actions. Confirm an action \
 only after the tool returned success. A data source not connected: say exactly which, and what kind of MCP would \
 fix it.

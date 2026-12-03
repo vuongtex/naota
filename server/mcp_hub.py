@@ -43,6 +43,7 @@ import once_ledger
 import turn_ledger
 import scout
 import agent_recall   # naota_recall: an assistant's memory searched instead of preloaded
+import wiki_recall    # naota_wiki: the brain's wiki/ and sources/ searched instead of read whole
 import code_mode
 import delivery_ledger   # What a tool delivered is not sent again
 import secret_guard
@@ -2473,6 +2474,13 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
         r_spec, r_entry = agent_recall.build(vault_root, mode)
         tools_spec.append(r_spec)
         route[r_spec["fn"]] = r_entry
+    # naota_wiki: searches the brain's wiki/ and sources/ (wiki_recall.py) so a question about the wiki
+    # no longer reads wiki/index.md and whole pages. Read-only; never for a customer bot (it reads the owner's brain).
+    # Not a core tool: the query-wiki skill names it, and the tool search finds it.
+    if vault_root and wiki_recall.tool_available() and not for_bot:
+        w_spec, w_entry = wiki_recall.build(vault_root, STATE_DIR)
+        tools_spec.append(w_spec)
+        route[w_spec["fn"]] = w_entry
 
     # PLUGIN: tool do plugin đăng ký (bundled + vault) → mọi engine, tôn trọng min_mode.
     # Trùng tên tool đã có (MCP/builtin) → BỎ QUA (không cho plugin shadow tool lõi).

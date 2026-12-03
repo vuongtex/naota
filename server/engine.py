@@ -2784,7 +2784,9 @@ CAT_KET_QUA_CODING = 60_000
 CAT_RONG = frozenset({"naota_read_file", "naota_terminal", "naota_process", "naota_search_files",
                       "naota_edit_file", "naota_web_fetch", "naota_web_search", "naota_run_command",
                       # pages its own answer by whole records and honours `max_chars` (tool_result_tools)
-                      "naota_query"})
+                      "naota_query",
+                      # cuts its own answer to `max_chars` and says what it left out (wiki_recall)
+                      "naota_wiki"})
 # Còn ngần này vòng thì nhắc model chốt việc, để lượt kết thúc bằng một bản tóm tắt chứ không bị
 # cắt ngang giữa chừng.
 NHAC_KHI_CON = 10
