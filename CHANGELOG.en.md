@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.96.0] - 2026-12-04
+### Improved
+- **Wiki questions cost far fewer tokens.** Naota searches `wiki/` and `sources/` with the new `naota_wiki` tool and reads only the passage or section it needs, instead of the whole index and then every page in full. Typing without accents still finds matches.
+- **It knows what was cut.** An answer over the ceiling always keeps the best match and names what was left out, with how to fetch it all.
+- **A compact wiki map.** Ask for the "wiki map" to see page counts, the most linked pages, orphan pages and broken links in about 1,500 characters. Turn it off with `NAOTA_WIKI_RECALL=0`.
+
 ## [1.95.0] - 2026-12-04
 ### Added
 - **Add an MCP by pasting its link and clicking Connect.** Naota probes the server before saving: an open server just works, one that wants a sign-in opens the sign-in page right away, one that wants a key shows a single API key box. The name fills itself in, the rest sits under Advanced.
