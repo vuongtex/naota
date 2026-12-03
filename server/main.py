@@ -3963,6 +3963,8 @@ def _route_ready(mcfg, prov) -> bool:
         return bool(_provider_key(mcfg, d))
     if _pin_limited_until(prov) or _signed_out_until(prov):
         return False
+    if prov == "anthropic-cli" and _claude_not_signed_in(mcfg):
+        return False   # The CLI itself says it is not signed in
     if plan_accounts.in_use(prov) and plan_accounts.has_extra(mcfg, prov):
         return plan_accounts.pick(mcfg, prov) is not None   # every account of the plan off, resting or signed out
     return True
@@ -4190,6 +4192,9 @@ def _plan_main_signed_in(provider: str) -> None:
     _PIN_LIMITED.pop(provider, None)
     _SIGNED_OUT.pop(provider, None)        # 2026-11-12: a fresh sign-in lifts the signed-out mark at once
     _SIGNED_OUT_TOLD.pop(provider, None)   # and the next loss is worth telling the owner again
+    # Claude Code signed in takes back the top it stood aside from; any other card that can now run lets a
+    # Claude Code that cannot step down.
+    _routing_main_fix(signed_in=(provider == "anthropic-cli"))
 
 
 def _clear_pin_limit(provider: str) -> bool:
@@ -4231,14 +4236,169 @@ SIGNED_OUT_NOTICE_EVERY_S = 24 * 3600
 
 
 def _signed_out_until(provider: str, now: float = None) -> float:
-    """Epoch until which `provider` is known to be signed out, 0 when it is not (or the window ran out)."""
+    """Epoch until which `provider` is known to be signed out, 0 when it is not (or the window ran out).
+
+    2026-12-03: Claude Code also counts as signed out while the CLI itself says account 1 is not signed in
+    (`_claude_not_signed_in`), so turns, pinned assistants, workflow steps and team turns skip it before running it."""
     prov = str(provider or "")
     now = time.time() if now is None else now
     until = float(_SIGNED_OUT.get(prov, 0) or 0)
     if until <= now:
         _SIGNED_OUT.pop(prov, None)
+        if prov == "anthropic-cli" and _claude_not_signed_in():
+            return now + signin_loss.RETRY_S
         return 0.0
     return until
+
+
+def _claude_not_signed_in(mcfg=None) -> bool:
+    """Whether Claude Code's own last word (`claude auth status`) is that account 1 is not signed in.
+
+    The case found that day: only OpenRouter connected, on a machine where `claude` came installed but was never
+    signed in. The server still counted Claude Code as connected (it has no key to look at) and kept it MAIN, while the
+    Models page, which asks the CLI, showed OpenRouter as MAIN. Every chat turn then ran `claude` first, got "Not logged
+    in · Please run /login", and moved to OpenRouter with "Claude Code lost its sign-in"; the status bar said no AI
+    model was connected. Claude Code on an API key or a long-lived token does not hang on that login, and a card with
+    extra accounts is left to plan_accounts, which knows each account's sign-in.
+
+    A Claude Code that stood aside (`_routing_main_stand_aside`) stays not signed in after the CLI's word grows old,
+    until the CLI says otherwise: the health round only asks again once a login file shows up, so an expired word
+    would otherwise send pinned assistants, team turns and workflow steps back to `claude` every half hour."""
+    word = claude_cli.last_signed_in()
+    if word is True:
+        return False
+    try:
+        s = cfgmod.read_settings()
+        if _claude_own_credential(s):
+            return False
+        m = mcfg if mcfg is not None else (s.get("model") or {})
+        if word is None and "anthropic-cli" not in (m.get("main_stood_aside"),
+                                                     (s.get("model") or {}).get("main_stood_aside")):
+            return False
+        if plan_accounts.in_use("anthropic-cli") and plan_accounts.has_extra(m, "anthropic-cli"):
+            return False
+    except Exception:  # noqa: BLE001 - unknown means the card is tried, as before
+        return False
+    return True
+
+
+def _claude_own_credential(settings) -> bool:
+    """Claude Code runs on a credential saved in Naota (an API key, or a long-lived token), not on the CLI's login."""
+    mode = claude_auth.che_do(settings)
+    return bool((mode == claude_auth.API_KEY and claude_auth.api_key(settings))
+                or (mode == claude_auth.TOKEN and claude_auth.oauth_token(settings)))
+
+
+def _routing_main_stand_aside(cfg) -> bool:
+    """Claude Code stops being MAIN while its CLI says it is not signed in and another card can run. True
+    when cfg changed.
+
+    Claude Code is the app's default MAIN, so a new user who connects only OpenRouter has it on top without ever
+    choosing it. The Models page draws only signed-in cards in the usage order and showed OpenRouter as MAIN, while
+    routing, the status bar and the composer still went by the saved order. This makes the saved order agree with the
+    page: the first card that can run goes on top, and `model.main_stood_aside` remembers that Claude Code stepped down,
+    so it takes its place back once it is signed in (`_routing_main_return`). Nothing moves when no other card can run:
+    the turn then reports Claude Code's own error, as before. Other plan cards are only ever MAIN by the owner's choice
+    and keep the reroute of a refused turn (`_chat_next_route`)."""
+    m = cfg.setdefault("model", {})
+    main_p = model_routing.main_provider(m)
+    if main_p != "anthropic-cli" or not _claude_not_signed_in(m):
+        return False
+    connected = _routing_connected_ids(cfg)
+    for cand in _routing_order(m, connected):
+        if cand == main_p or cand not in connected or not _route_ready(m, cand):
+            continue
+        before = model_routing.stored_order(m)
+        model_routing.promote(m, cand)
+        _sync_legacy_engine(m)
+        m["main_stood_aside"] = main_p
+        m["main_stood_aside_order"] = before   # put back as it was on return, so no fallback card moves
+        print(f"[routing] {main_p} is not signed in: {cand} is MAIN until it is", file=sys.stderr)
+        return True
+    return False
+
+
+def _routing_main_return(cfg, signed_in: bool = False) -> bool:
+    """Claude Code is MAIN again once it is signed in, after `_routing_main_stand_aside` moved it down. `signed_in`: account
+    1 just signed in on the Models page, which is proof enough; otherwise the CLI's own word must say so. A card the
+    owner took out of the order in the meantime is forgotten. True when cfg changed."""
+    m = cfg.setdefault("model", {})
+    prov = str(m.get("main_stood_aside") or "")
+    if not prov:
+        return False
+    if prov not in model_routing.stored_order(m):
+        _routing_forget_stood_aside(m)
+        return True
+    try:
+        back = signed_in or claude_cli.last_signed_in() is True or _claude_own_credential(cfg)
+    except Exception:  # noqa: BLE001
+        back = False
+    if not back:
+        return False
+    cur = model_routing.stored_order(m)
+    before = [p for p in (m.get("main_stood_aside_order") or []) if p in cur]
+    # Nothing moved since the stand-aside (cards may have left or joined at the end): the old order comes back whole.
+    untouched = bool(before) and [p for p in cur if p in before] == [cur[0]] + [p for p in before if p != cur[0]]
+    if untouched and before[0] == prov:
+        model_routing.set_order(m, before + [p for p in cur if p not in before])
+        _sync_legacy_engine(m)
+    elif model_routing.main_provider(m) != prov:
+        model_routing.promote(m, prov)
+        _sync_legacy_engine(m)
+    _routing_forget_stood_aside(m)
+    print(f"[routing] {prov} is signed in: it is MAIN again", file=sys.stderr)
+    return True
+
+
+def _routing_forget_stood_aside(m: dict) -> None:
+    m.pop("main_stood_aside", None)
+    m.pop("main_stood_aside_order", None)
+
+
+def _routing_owner_chose_main(m: dict, provider: str) -> None:
+    """The owner put `provider` on top by hand: a card that stood aside no longer takes the top back by itself. Only an
+    explicit choice counts (the MAIN picker, a new top in the usage order); saving MAIN's model or effort does not."""
+    if m.get("main_stood_aside") and m["main_stood_aside"] != provider:
+        _routing_forget_stood_aside(m)
+
+
+def _claude_word_worth_asking() -> bool:
+    """Whether `_routing_main_fix(ask_claude=True)` should run `claude auth status` now."""
+    s = cfgmod.read_settings()
+    m = s.get("model") or {}
+    stood = m.get("main_stood_aside") == "anthropic-cli"
+    if not (stood or model_routing.main_provider(m) == "anthropic-cli"):
+        return False
+    if _claude_own_credential(s) or not find_claude_cli():
+        return False
+    if claude_cli.last_signed_in(max_age=claude_cli.SIGNIN_WORD_MAX_AGE / 3) is not None:
+        return False
+    file_ok = connect_health.probe_claude_credentials()[0]
+    return file_ok if stood else not file_ok
+
+
+def _routing_main_fix(ask_claude: bool = False, signed_in: bool = False) -> bool:
+    """`_routing_main_return` then `_routing_main_stand_aside` on the saved settings, written when they change.
+
+    `ask_claude`: ask the CLI first (`claude auth status`, a worker thread only: it can take seconds) when its word is
+    missing or old and the login file hints that the answer changes something: a MAIN Claude Code whose login file is
+    missing, or a Claude Code that stood aside and now has one. The file alone never decides (Claude Code also signs
+    in with an API key in its own config or an `apiKeyHelper`), it only spares a signed-in machine a CLI run every
+    round. The health round calls this every 10 minutes. `signed_in`: account 1 just signed in. Never raises."""
+    try:
+        if ask_claude and _claude_word_worth_asking():
+            claude_cli.auth_status(bo_qua_cache=True)
+        with cfgmod._SETTINGS_LOCK:
+            cfg = cfgmod.read_settings()
+            changed = _routing_main_return(cfg, signed_in=signed_in)
+            if not signed_in:   # the CLI's word may still be the one from before this sign-in
+                changed = _routing_main_stand_aside(cfg) or changed
+            if changed:
+                cfgmod.write_settings(cfg)
+            return changed
+    except Exception as e:  # noqa: BLE001 - routing still skips the card turn by turn
+        print(f"[routing] main stand-aside: {type(e).__name__}: {e}", file=sys.stderr)
+        return False
 
 
 def _signin_lost_text(provider: str, text, answer: bool = False) -> bool:
@@ -4633,9 +4793,11 @@ def _chat_provider_for_session(mcfg, row):
         return _chat_provider(mcfg)
     if pprov == "antigravity-cli" and antigravity_cli.naota_off():
         return _chat_provider(mcfg)   # 05/11/2026: the owner disconnected that card; a pin to it must not keep using it
-    if _pin_limited_until(pprov) or _signed_out_until(pprov):
+    if (_pin_limited_until(pprov) or _signed_out_until(pprov)
+            or (pprov == "anthropic-cli" and _claude_not_signed_in(mcfg))):
         # The pinned model's plan is out of quota: run on the main chat's model until it resets.
         # 2026-11-12: the same while the plan is known to be signed out (an agent or a bot pinned to ChatGPT).
+        # And while the Claude Code CLI says it is not signed in.
         main_route = _chat_provider(mcfg)
         if main_route[0] != pprov:
             return main_route
@@ -4749,7 +4911,12 @@ def _route_view(mcfg, row, run=None, now: float = None) -> dict:
         until = 0 if lost else (limited.get(sel["provider"]) or _pin_limited_until(sel["provider"], now))
         out["reason"] = "signin" if lost else "quota" if until else "unavailable"
         out["until"] = float(until or 0)
-        if lost:
+        if lost and sel["provider"] == "anthropic-cli" and _claude_not_signed_in(mcfg) \
+                and not float(_SIGNED_OUT.get("anthropic-cli", 0) or 0) > now:
+            # The CLI says it is not signed in, which may well be never: "lost" would be a guess.
+            vi = f"{out['selected_name']} chưa đăng nhập → đang dùng {out['name']}."
+            en = f"{out['selected_name']} is not signed in → using {out['name']}."
+        elif lost:
             vi = f"{out['selected_name']} mất đăng nhập → đang dùng {out['name']}."
             en = f"{out['selected_name']} lost its sign-in → using {out['name']}."
         elif until:
@@ -6794,6 +6961,7 @@ def oauth_openai_disconnect():
     cfgmod.write_settings(cfg)
     openai_oauth.disconnect()
     warm_pool.POOL.drop_kind("codex")   # a warm app-server keeps the login it started with
+    _routing_main_fix()   # back on a Claude Code that is not signed in, the next card that can run is MAIN
     try:
         connect_health.probe_engines()   # ngắt chủ động → đèn đổi ngay theo Main Model mới
     except Exception:
@@ -6819,6 +6987,9 @@ def claude_status(refresh: bool = False):
     # (kể cả đèn đỏ do lượt chạy cũ bật), đừng bắt người dùng chờ vòng probe 10 phút.
     if refresh and d.get("connected"):
         connect_health.engine_reconnected("claude")
+    # The CLI just gave its word (or the cache still holds a fresh one), so a MAIN Claude Code that is not
+    # signed in steps aside, or one that is takes its place back, as soon as the Models page opens.
+    _routing_main_fix()
     # Lần tự cập nhật gần nhất, để thẻ nói được "đang ở bản nào, xét lần cuối khi nào". Đọc
     # file trạng thái chứ không chạy `claude --version`: trang Models vẽ thẻ này mỗi lần mở.
     d = dict(d)
@@ -6981,6 +7152,8 @@ async def _routing_migrate_on_start():
                 print("[routing] settings moved to the usage order", file=sys.stderr)
             if raised:
                 print(f"[routing] default reasoning raised to {model_routing.DEFAULT_LEVEL} once", file=sys.stderr)
+        # Uses the CLI's word only when one is cached; the CLI itself is asked on the health round, off the busy start.
+        _routing_main_fix()
     try:
         await asyncio.to_thread(_run)
     except Exception as e:  # noqa: BLE001 - routing still works on the old fields until the next start
@@ -7754,6 +7927,14 @@ async def mcp_add(request: Request):
             "codex": codex_ok}
 
 
+@app.post("/mcp/probe")
+async def mcp_probe_route(request: Request):
+    """The "Add MCP" form asks before saving whether a URL opens freely, wants a sign-in or wants an API key."""
+    data = await request.json()
+    import mcp_probe
+    return await mcp_probe.probe_mcp(data.get("url"), data.get("key") or "")
+
+
 @app.post("/mcp/update")
 async def mcp_update(request: Request):
     data = await request.json()
@@ -8343,7 +8524,8 @@ async def connect_oauth_start(request: Request):
         request.url.scheme, request.url.netloc,
         request.headers.get("x-forwarded-proto", ""),
         request.headers.get("x-forwarded-host", "")) + "/connect/oauth/callback"
-    res = await oauth_mcp.start_auth(conn_id, redirect)
+    # `enable`: the card's Sign in button on a connection left off while it waited for a sign-in (naota_add_mcp).
+    res = await oauth_mcp.start_auth(conn_id, redirect, after={"enable": True} if data.get("enable") else None)
     # start_auth FAIL (vd Meta MCP beta allowlist từ chối DCR) mà connection chưa từng có
     # token → XOÁ ngay, đừng để "xác chưa đăng nhập" nằm lại trên trang Kết nối như tài
     # khoản thật (vụ Meta Ads xoá rồi cứ mọc lại mỗi lần bấm thử nút Kết nối).
@@ -8366,6 +8548,31 @@ async def connect_oauth_start(request: Request):
     return res
 
 
+async def _report_sign_in(conn_id, after):
+    """Tell the chat that asked for a connection (naota_add_mcp) that the sign-in went through and what now works.
+    Never raises: the browser tab already shows success, a lost notice must not turn it into an error page."""
+    try:
+        c = mcp_store.get_connection(conn_id) or {}
+        val = await mcp_hub.validate_connection(conn_id)
+        name = c.get("label") or conn_id
+        if val.get("ok"):
+            text = localefmt.chu(
+                f"Đã đăng nhập xong '{name}': kết nối đang bật, thấy {val.get('tools', 0)} tool, "
+                f"mức quyền {c.get('perm') or 'readonly'}. Xem ở trang Kết nối.",
+                f"Signed in to '{name}': the connection is on with {val.get('tools', 0)} tools, "
+                f"permission level {c.get('perm') or 'readonly'}. See the Connections page.")
+        else:
+            text = localefmt.chu(
+                f"Đã đăng nhập '{name}' nhưng thử kết nối vẫn lỗi: {val.get('error') or 'không rõ lý do'}. "
+                "Xem ở trang Kết nối.",
+                f"Signed in to '{name}' but the connection test still fails: {val.get('error') or 'unknown reason'}. "
+                "See the Connections page.")
+        await _notify_owner(after["chat"], text, kind="answer", label=localefmt.chu("Kết nối", "Connections"),
+                            source="connect", brain=str(after.get("brain") or ""))
+    except Exception as e:
+        print(f"[oauth report] {type(e).__name__}: {e}", file=sys.stderr)
+
+
 @app.get("/connect/oauth/callback")
 async def connect_oauth_callback(state: str = Query(""), code: str = Query(""), error: str = Query(""),
                                  error_description: str = Query("")):
@@ -8375,6 +8582,11 @@ async def connect_oauth_callback(state: str = Query(""), code: str = Query(""), 
     mcp_hub.invalidate_cache()
     if res.get("retry_url"):
         return RedirectResponse(url=res["retry_url"], status_code=302)
+    after = res.get("after") or {}
+    if res.get("ok") and after.get("enable") and res.get("conn_id"):
+        # A sign-in link sent in chat (naota_add_mcp) left the connection off until the token arrived: switch it on.
+        mcp_store.update_connection(res["conn_id"], {"enabled": True})
+        mcp_hub.invalidate_cache()
     if res.get("ok"):
         _write_codex_profile()
         # Vừa có token: kiểm lại đèn ngay, không thì chip vẫn báo "Kết nối lại" tới vòng quét
@@ -8400,6 +8612,8 @@ async def connect_oauth_callback(state: str = Query(""), code: str = Query(""), 
                     mcp_store.update_connection(cid, {"label": label})
         except Exception as e:
             print(f"[oauth label] {e}")
+        if after.get("chat"):
+            await _report_sign_in(res.get("conn_id"), after)
         html = ("<html><body style='font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:80px'>"
                 + localefmt.chu("<h2>✓ Đã kết nối thành công</h2><p>Đóng tab này và quay lại Naota, bấm Làm mới ở trang Kết nối.</p>",
                                 "<h2>✓ Connected successfully</h2><p>Close this tab, go back to Naota and click Refresh on the Connections page.</p>")
@@ -8602,8 +8816,11 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         if patch.get("main"):
             prov = patch["main"].get("provider"); mod = patch["main"].get("model")
             if _provider_def(prov) and mod:
+                _was_main = model_routing.main_provider(m)
                 _set_main_model(cfg, prov, mod)
                 _clear_pin_limit(prov)
+                if prov != _was_main:
+                    _routing_owner_chose_main(m, prov)
         # Nhập credential provider (chỉ ghi khi có giá trị mới - tránh xoá bằng giá trị che ••••)
         # Lấy từ PROVIDER_DEFS: danh sách tay cũ sót ollama_key, dán key Ollama Cloud rồi bấm
         # Kết nối là báo đã lưu mà không lưu gì.
@@ -8690,10 +8907,17 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
             ids = [p for p in patch["order"] if _provider_def(str(p or ""))]
             if ids:
                 _was_main = model_routing.main_provider(m)
+                _stood = m.get("main_stood_aside")
+                _stored = model_routing.stored_order(m)
+                if _stood and _stood not in ids and ids[0] == _was_main and _stood in _stored:
+                    # The page leaves out a Claude Code that is not signed in. Reordering the cards below
+                    # the top keeps it in the order, so it still takes the top back once it signs in.
+                    ids.insert(min(_stored.index(_stood), len(ids)), _stood)
                 model_routing.set_order(m, ids)
                 _sync_legacy_engine(m)
                 if ids[0] != _was_main:
                     _clear_pin_limit(ids[0])   # a card moved to the top on purpose is tried, not skipped
+                    _routing_owner_chose_main(m, ids[0])
         if isinstance(patch.get("adv_keys"), dict):   # gateway list of a card: order, on/off, names, removal
             ak = patch["adv_keys"]
             gp = str(ak.get("provider") or adv_keys.ANTHROPIC)   # an older page sends no provider
@@ -8959,6 +9183,10 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         return JSONResponse({"ok": False, "error": localefmt.chu("section không hợp lệ", "invalid section")}, status_code=400)
 
     cfgmod.write_settings(cfg)
+    if section == "model" and set(patch) != {claude_update.SETTING_KEY}:
+        # A saved order, a new key or a new auth mode can leave MAIN on a Claude Code that is not signed in.
+        # The CLI's cached word only (the Models page asked it while drawing): a save never waits on the CLI.
+        await asyncio.to_thread(_routing_main_fix)
     if section == "model":
         # Đổi Main Model / model việc nền / nguồn xác thực Claude xong thì đèn báo não phải
         # phản ánh cấu hình MỚI ngay lượt poll kế (90s), không chờ vòng probe 10 phút.
@@ -18945,6 +19173,10 @@ async def _start_scheduler():
         connect_health.on_connections_down = lambda text: _loop_notify(text, source="connections", level="important")
         connect_health.on_claude_token_soon = _claude_token_soon
         connect_health.on_probe = _claude_probe_checks
+        # The bar's light follows the card a chat turn runs on, and every round asks Claude Code whether it
+        # is signed in, so a MAIN that is not stands aside (and comes back) without anyone opening the Models page.
+        connect_health.chat_route = lambda: _chat_provider(cfgmod.read_settings().get("model") or {})[0]
+        connect_health.on_round = lambda: _routing_main_fix(ask_claude=True)
         connect_health.start()   # vòng check sức khoẻ kết nối + probe đèn báo não
     except Exception as e:
         print(f"[connect health start] {e}", file=_sys.stderr)
@@ -25375,9 +25607,7 @@ def _gate_base_url() -> str:
     then asks the outside AI, which knows the URL it connected to). Order: the domain set in Settings, DOMAIN_NAME,
     the link the login page found by itself (routes/domain.py)."""
     import routes.domain as _domain
-    d = _domain._norm_domain((cfgmod.read_settings().get("domain") or {}).get("custom") or "") \
-        or _domain._norm_domain(os.getenv("DOMAIN_NAME", ""))
-    return f"https://{d}" if d else str(_domain._AUTO.get("url") or "")
+    return _domain.public_base_url()
 
 
 chat_bridge.gan(lambda ws: _chat_socket(ws), lambda: _CHAT_RUNTIME, _gate_luu_luot,
@@ -29012,6 +29242,13 @@ def _tg_signin_answer(out, prov: str, bot=None, acted: bool = False):
     return ("⚠ " + txt) if hit else out
 
 
+def _tg_signin_card(prov: str, kind: str, api_key) -> str:
+    """The card whose sign-in a channel turn's refusal is about. An API card with no usable key falls
+    through to the Claude Code branch of `_tg_answer_engine`, so a "Not logged in" from that turn is Claude Code's and
+    must never reach the chat as an answer."""
+    return "anthropic-cli" if kind == "api" and not api_key else prov
+
+
 def _tg_turn_account(sess, prov: str):
     """The plan account a channel turn just ran on: plan_accounts.use left it on that chat's engine object."""
     eng = (sess or {}).get({"openai-oauth": "codex", "grok-cli": "grok", "anthropic-cli": "cli"}.get(prov, ""))
@@ -29166,7 +29403,7 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
             text, meta, _hop_progress, chat_id=chat_id, sess=sess, brain=brain,
             mcfg=mcfg, prov=prov, kind=kind, api_key=api_key, api_model=api_model,
             store=store, conv_sid=conv_sid, channel=channel, bot=bot, agent=agent)
-        out = _tg_signin_answer(out, prov, bot=bot, acted=_hop_acted[0])
+        out = _tg_signin_answer(out, _tg_signin_card(prov, kind, api_key), bot=bot, acted=_hop_acted[0])
         # (spec 6.4): out of quota before any tool ran -> the same message again on the next route, with
         # one progress line saying why. A customer bot hops on quota only when the owner switched that on for it
         # (`quota_fallback`): same bot record, so its Agent and access level go along; a tool call already
@@ -29180,7 +29417,7 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
             if (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_quota_out(out, prov, kind, api_key, mcfg,
                                                                                   account=_acc):
                 _why = "quota"
-            elif _tg_signin_out(out, prov, account=_acc):
+            elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=_acc):
                 _why = "signin"
             else:
                 break
@@ -29202,11 +29439,11 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
                 text, meta, _hop_progress, chat_id=chat_id, sess=sess, brain=brain, mcfg=mcfg,
                 prov=prov, kind=kind, api_key=api_key, api_model=api_model,
                 store=store, conv_sid=conv_sid, channel=channel, bot=bot, agent=agent)
-            out = _tg_signin_answer(out, prov, bot=bot, acted=_hop_acted[0])
-        if not bot and isinstance(out, str) and _signin_lost_text(prov, out):
+            out = _tg_signin_answer(out, _tg_signin_card(prov, kind, api_key), bot=bot, acted=_hop_acted[0])
+        if not bot and isinstance(out, str) and _signin_lost_text(_tg_signin_card(prov, kind, api_key), out):
             # No route took the turn: the owner reads what happened and what to do, as on the web chat, not the CLI's
             # own sentence about `claude auth login` on a machine they may not have a terminal on.
-            out = _signin_lost_message(prov, out.lstrip("⚠ ").strip())
+            out = _signin_lost_message(_tg_signin_card(prov, kind, api_key), out.lstrip("⚠ ").strip())
 
         if agent and isinstance(out, dict):
             # The agent prompt asks for NAOTA_LESSON / NAOTA_RULE lines and says they are saved. The
@@ -34638,6 +34875,9 @@ def _agent_spec_available(spec: dict, settings: dict = None) -> tuple:
     on the message, as it already does for a card with no key or no CLI. The reason is part of that Vietnamese note."""
     prov = str((spec or {}).get("provider") or "")
     if _signed_out_until(prov):
+        if prov == "anthropic-cli" and not float(_SIGNED_OUT.get(prov, 0) or 0) > time.time():
+            # The CLI says it is not signed in, which may well be never (see _route_view).
+            return False, f"{_route_name(prov)} chưa đăng nhập, cần đăng nhập ở trang Models"
         return False, f"{_route_name(prov)} mất đăng nhập, cần đăng nhập lại ở trang Models"
     return aux_engine.availability(spec, settings)
 
