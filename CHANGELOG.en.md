@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.94.0] - 2026-12-04
+### Improved
+- In progress: porting bản nguồn 0.687.0 tới 0.689.5 (bot hết lượt đổi model, gắn tên người bình luận, xếp chat vào dự án, sửa lỗi bot).
+
 ## [1.93.1] - 2026-12-03
 ### Fixed
 - **An update no longer ends with "Local changes could not be restored on the new version".** A file holding the notification queue was shipped in the release by mistake, so every update took it for a hand edit of the code. The new version installed correctly; only the warning was wrong. The update to this version may still show it one last time.

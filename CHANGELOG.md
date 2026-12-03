@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.94.0] - 2026-12-04
+### Cải thiện
+- Đang làm: lấy bản nguồn 0.687.0 tới 0.689.5 (bot hết lượt đổi model, gắn tên người bình luận, xếp chat vào dự án, sửa lỗi bot).
+
 ## [1.93.1] - 2026-12-03
 ### Sửa lỗi
 - **Cập nhật xong không còn dòng cảnh báo "Sửa đổi cục bộ chưa khôi phục được trên bản mới".** Một file ghi hàng chờ thông báo bị đưa nhầm vào bản phát hành, nên lần cập nhật nào Naota cũng tưởng bạn tự sửa mã. Bản mới vẫn cài đúng, chỉ dòng cảnh báo là sai. Lần cập nhật lên bản này có thể còn hiện cảnh báo đó một lần cuối.
