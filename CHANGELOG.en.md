@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.93.1] - 2026-12-03
+### Fixed
+- **An update no longer ends with "Local changes could not be restored on the new version".** A file holding the notification queue was shipped in the release by mistake, so every update took it for a hand edit of the code. The new version installed correctly; only the warning was wrong. The update to this version may still show it one last time.
+
 ## [1.93.0] - 2026-12-03
 ### Fixed
 - **Every Claude run follows the account order of the Claude Code card.** Only the dashboard chat, Telegram and background work did before. Summaries, titles, bots with tools, the wiki lint, workflow steps and voice calls still ran on account 1, even with account 1 switched off.
