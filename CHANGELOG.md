@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.101.0] - 2026-12-05
+### Cải thiện
+- **Form bot chọn Agent bằng ô tìm.** Gõ tên hay vai trò (không dấu cũng được), mỗi Agent một dòng có ảnh đại diện. Agent đã chọn hiện thành thẻ có nút Sửa và Đổi. Ô tên bot giữ nguyên.
+- **Bot mới không chọn sẵn Agent.** Chưa chọn thì form chỉ rõ chỗ cần chọn thay vì báo lỗi chung.
+- **Khối "Trả lời ở" gọn hơn.** Mỗi tài khoản là một thẻ có logo, tên và kênh, nút Đổi nằm ở đầu mục.
+
 ## [1.100.0] - 2026-12-05
 ### Thêm mới
 - **Trang Trình duyệt (nhóm Năng lực).** Một Chromium thật chạy trên máy cài Naota, hình hiện ngay trong dashboard, dùng được cả trên điện thoại. Tự tắt sau 10 phút không ai xem.
