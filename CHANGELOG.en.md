@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.101.0] - 2026-12-05
+### Improved
+- **The bot form picks its Agent from a search list.** Type a name or role (diacritics optional); each Agent is a row with its face. The chosen one shows as a card with Edit and Change. The bot name box stays.
+- **A new bot has no Agent picked in advance.** Without one, the form points at the spot to choose instead of a generic error.
+- **A tidier "Answers on" block.** Each account is a chip with its logo, name and channel, with Change at the top of the section.
+
 ## [1.100.0] - 2026-12-05
 ### Added
 - **A Browser page (Capabilities group).** A real Chromium runs on the Naota machine and shows right in the dashboard, on a phone too. It stops by itself after 10 minutes with no viewer.
