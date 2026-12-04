@@ -6,6 +6,14 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.98.0] - 2026-12-05
+### Thêm mới
+- **Bot trả lời sau vài giây ngẫu nhiên.** Mặc định chờ 3-10 giây, có hiện "đang soạn tin", trông giống người thật hơn và ít bị nền tảng nghi là bot. Mỗi bot chỉnh được khoảng này ở mục "Thời gian phản hồi ngẫu nhiên"; để 0 đến 0 là trả lời ngay.
+- **Đang chờ mà bạn nhận cuộc chat thì bot không gửi nữa.** Chuyển cuộc chat sang "Tôi trả lời", hoặc nhân viên trả lời trong lúc bot chờ, thì câu của bot được bỏ đi.
+- **Đổi cộng sự chăm riêng một cuộc chat.** Khung "Bàn với Agent" ở trang Hội thoại có nút Đổi: chọn cộng sự khác chăm riêng khách này, khách khác vẫn như cũ. Bấm "Về cộng sự của bot" để trả lại.
+### Sửa lỗi
+- **Chat với cộng sự không còn hiện dòng "Đã tạo lịch · Hoàn tác".** Dòng này đôi khi hiện cả lịch do việc khác tạo ra. Lịch vẫn tạo bình thường, chat với Naota giữ dòng này như cũ.
+
 ## [1.97.0] - 2026-12-05
 ### Thêm mới
 - **Thẻ API tuỳ chỉnh tự học mọi lệnh của API.** Dán địa chỉ và API key là Naota tự tìm file mô tả (OpenAPI, Swagger, Postman), lưu thành bản đồ API để AI tra đúng lệnh rồi gọi. Menu của kết nối cho thấy số lệnh, key gửi tới đâu, và nút làm mới.

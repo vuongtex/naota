@@ -1082,6 +1082,22 @@
                 esc(b && b.quiet_wait_s != null ? String(b.quiet_wait_s) : "") + '"></label>' +
             '</div>' +
             infoBody(esc(window.t("cb.hint_quiet_wait"))) +
+            // Random reply time: the bot waits a random number of seconds in this range before it sends, so replies
+            // read like a person and the platform sees no machine rhythm. Blank = 3 to 10, 0 and 0 = at once.
+            '<div class="cb-gio-truc cb-delay-row">' +
+              '<label for="cbDelayMin">' + esc(window.t("cb.reply_delay")) + infoBtn() + '</label>' +
+              '<div class="cb-delay">' +
+                '<input type="number" id="cbDelayMin" min="0" max="60" step="1" inputmode="numeric" placeholder="3" ' +
+                  'aria-label="' + esc(window.t("cb.reply_delay_min")) + '" value="' +
+                  esc(b && b.reply_delay_s ? String(b.reply_delay_s[0]) : "") + '">' +
+                '<span>' + esc(window.t("cb.reply_delay_to")) + '</span>' +
+                '<input type="number" id="cbDelayMax" min="0" max="60" step="1" inputmode="numeric" placeholder="10" ' +
+                  'aria-label="' + esc(window.t("cb.reply_delay_max")) + '" value="' +
+                  esc(b && b.reply_delay_s ? String(b.reply_delay_s[1]) : "") + '">' +
+                '<span>' + esc(window.t("cb.reply_delay_unit")) + '</span>' +
+              '</div>' +
+            '</div>' +
+            infoBody(esc(window.t("cb.hint_reply_delay"))) +
             // Every channel, Messenger and Zalo OA included, can leave a hard private question to the owner.
             '<label class="cb-gio-truc" for="cbEscPrivate"><input type="checkbox" id="cbEscPrivate"' +
               (esc0 ? " checked" : "") + '> ' + esc(window.t("cb.esc_private")) + infoBtn() + '</label>' +
@@ -1702,6 +1718,12 @@
       if (nhuong !== "" && !(/^\d+$/.test(nhuong) && +nhuong <= 240)) return alert(window.t("cb.nhuong_tay_sai"));
       var quiet = ((box.querySelector("#cbQuietWait") || {}).value || "").trim();
       if (quiet !== "" && !(/^\d+$/.test(quiet) && +quiet <= 60)) return alert(window.t("cb.quiet_wait_sai"));
+      // Both blank = the default (3 to 10); otherwise two whole numbers 0-60, the first not above the second.
+      var dMin = ((box.querySelector("#cbDelayMin") || {}).value || "").trim();
+      var dMax = ((box.querySelector("#cbDelayMax") || {}).value || "").trim();
+      var isSeconds = function (v) { return /^\d+$/.test(v) && +v <= 60; };
+      if ((dMin || dMax) && !(isSeconds(dMin) && isSeconds(dMax) && +dMin <= +dMax)) return alert(window.t("cb.reply_delay_sai"));
+      var delay = dMin || dMax ? dMin + "-" + dMax : "";
       var bell = ((box.querySelector("#cbBellGap") || {}).value || "").trim();
       if (bell !== "" && !(/^\d+$/.test(bell) && +bell <= 240)) return alert(window.t("cb.bell_gap_sai"));
       if (nlDs.some(function (e) { return e.cho_giay != null && !(e.cho_giay >= 0 && e.cho_giay <= 60 && e.cho_giay % 1 === 0); })) {
@@ -1732,6 +1754,7 @@
                     escalate_private: (box.querySelector("#cbEscPrivate") || {}).checked ? "1" : "0",
                     quota_fallback: (box.querySelector("#cbQuotaFallback") || {}).checked ? "1" : "0",
                     quiet_wait_s: quiet,
+                    reply_delay_s: delay,
                     skip_labels: coZaloCaNhan() ? tagLuu() : "[]",
                     // The contact only on an account still ticked; "" clears it.
                     staff_contact: staffCur && staffAccounts().some(function (a) { return a.id === staffCur.account_id; })
