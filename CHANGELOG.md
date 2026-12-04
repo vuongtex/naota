@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.97.0] - 2026-12-05
+### Cải thiện
+- Đang làm: lấy bản đồ API cho kết nối API tự tạo.
+
 ## [1.96.0] - 2026-12-04
 ### Cải thiện
 - **Hỏi Wiki tốn ít token hơn hẳn.** Naota tìm trong `wiki/` và `sources/` bằng công cụ mới `naota_wiki` rồi chỉ đọc đúng đoạn hay đúng mục cần, thay vì đọc cả mục lục rồi nguyên từng trang. Gõ không dấu vẫn tìm ra.

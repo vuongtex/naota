@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.97.0] - 2026-12-05
+### Improved
+- In progress: porting bản đồ API cho kết nối API tự tạo.
+
 ## [1.96.0] - 2026-12-04
 ### Improved
 - **Wiki questions cost far fewer tokens.** Naota searches `wiki/` and `sources/` with the new `naota_wiki` tool and reads only the passage or section it needs, instead of the whole index and then every page in full. Typing without accents still finds matches.
