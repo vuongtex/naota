@@ -324,7 +324,7 @@ Mạng LAN và localhost ở cổng khác vẫn mở, vì chủ có thể cần 
 - NAOTA_BROWSER=0 tắt cứng ở máy chủ.
 
 ====================================================================================================
-7. SỐ ĐO THỬ (2026-12-04)
+7. SỐ ĐO THỬ
 ====================================================================================================
 
 Đo trên máy cloud Linux 4 vCPU, Chromium 158 bản headless shell, một trang thử nhẹ có dòng chữ đổi 10 lần mỗi giây. Bộ nhớ tính bằng PSS (không cộng trùng phần bộ nhớ dùng chung giữa các tiến trình). Mã đo nằm ngoài repo; bước 1 dựng lại thành test smoke.

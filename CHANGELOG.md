@@ -7,8 +7,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.100.0] - 2026-12-05
-### Cải thiện
-- Đang làm: lấy trang Trình duyệt.
+### Thêm mới
+- **Trang Trình duyệt (nhóm Năng lực).** Một Chromium thật chạy trên máy cài Naota, hình hiện ngay trong dashboard, dùng được cả trên điện thoại. Tự tắt sau 10 phút không ai xem.
+- **Đăng nhập rồi bấm Lưu đăng nhập là xong.** Phiên vào thẳng trang Cookies, không cần xuất cookie bằng tay. Naota chạy trên VPS thì trang web thấy đúng IP của Naota, nên ít bị bắt xác minh lại.
+- **Đăng nhập lại trong Trình duyệt.** Mỗi thẻ ở trang Cookies có nút này cho lúc phiên hết hạn.
+- **File tải về nằm trong bộ não**, có bảng Tệp đã tải để xoá hay tự dọn sau 30 ngày. Trên Windows trình duyệt tắt cùng Naota.
 
 ## [1.99.0] - 2026-12-05
 ### Thêm mới

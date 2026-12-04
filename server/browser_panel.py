@@ -145,7 +145,7 @@ def viewport_for(w, h, dpr, mode: str, phone: bool) -> dict:
     Desktop mode renders at the area's own size, 1x, except on a phone, where the page is 1280 wide (a real desktop
     layout) and the dashboard scales it down to fit. Phone mode renders a mobile page at min(dpr, 2): 1x on a 390px
     wide frame blurs text past reading, 2x costs about what one desktop frame does. There is no sharper option: the
-    page is for signing in and basic use (owner, 2026-12-04), so bandwidth wins.
+    page is for signing in and basic use, so bandwidth wins.
     """
     try:
         w, h, dpr = float(w), float(h), float(dpr)
