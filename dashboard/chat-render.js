@@ -57,6 +57,8 @@
   // icons.js đã nạp trước (index.html bảo đảm thứ tự, có test canh) nên lấy
   // được hàm thật.
   var ic = (typeof window !== "undefined" && window.ic) ? window.ic : function () { return ""; };
+  // The flame of a ticked habit, the same drawing as the Tasks page (tasks.js FLAME).
+  var MT_FLAME = '<svg class="nt-mt-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.4 5.5 6 5.5 11.2A5.6 5.6 0 0 1 12 19.5a5.6 5.6 0 0 1-5.5-5.8c0-2.6 1.4-4.2 2.6-5.4.2 1.8 1 2.9 2.2 3.4C11 9 11 5.6 12 2.5z"/></svg>';
 
   function esc(s) {
     return String(s == null ? "" : s)
@@ -939,6 +941,16 @@
     // Chu cua link co the boc dam/nghieng: AI hay viet [**Tai file**](...). Link da cat vao
     // placeholder nen buoc dam/nghieng sau nay khong cham toi, va nguoi doc thay nguyen "**" (video
     // iPad). Chi dam va nghieng, sau khi da escape.
+    function mineCard(k, id, day, brain, t) {
+      var task = "m:" + id, name = chuLink(t);
+      var box = k === "a" ? '<span class="nt-mt-ic">' + ic("calendar") + "</span>"
+        : '<button type="button" class="nt-mt-ck" role="checkbox" aria-checked="false" title="' + esc(tw("crender.mine_check")) + '" aria-label="'
+          + esc(tw("crender.mine_check")) + '"><i class="nt-mt-ring"></i>' + (k === "h" ? MT_FLAME : ic("check")) + "</button>";
+      return '<span class="nt-mt k-' + k + '" data-id="' + esc(id) + '" data-date="' + day + '" data-brain="' + esc(brain) + '">' + box
+        + '<a class="nt-task nt-mt-ti" href="#task=' + esc(task) + '" data-task="' + esc(task) + '">' + name + "</a>"
+        + '<a class="nt-task nt-mt-open" href="#task=' + esc(task) + '" data-task="' + esc(task) + '" title="' + esc(tw("crender.mine_open"))
+        + '" aria-label="' + esc(tw("crender.mine_open")) + '">' + ic("external-link") + "</a></span>";
+    }
     function chuLink(t) {
       return esc(t).replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+?)__/g, "<strong>$1</strong>")
         .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>");
@@ -970,6 +982,14 @@
       // Link to one Inbox conversation: "#ht=<id>". A report about a customer carries it so the owner opens that chat in one tap.
       var ht = /^#ht=([1-9][0-9]{0,11})$/.exec(href);
       if (ht) return put('<a class="nt-ht" href="#ht=' + ht[1] + '" data-ht="' + ht[1] + '">' + chuLink(t) + "</a>");
+      // Link to one item of the Tasks page: "#task=<k|m|r>:<id>" (console.js openTaskLink). A reminder of "Mine" carries it.
+      var tk = /^#task=([kmr]:[\w.-]{1,80})$/.exec(href);
+      if (tk) return put('<a class="nt-task" href="#task=' + esc(tk[1]) + '" data-task="' + esc(tk[1]) + '">' + chuLink(t) + "</a>");
+      // "#mt=<h|t|a>:<id>@<YYYY-MM-DD>@<brain, URL-encoded>": the card of one of the owner's own tasks under its reminder
+      // (server/my_tasks.py chat_card), drawn like its row on the Tasks page: tick box (a habit's ring turns into a
+      // flame), name, open button. The tick is the same call as the Tasks page's; the owner's click is what does it.
+      var mt = /^#mt=([hta]):([\w.-]{1,80})@(\d{4}-\d{2}-\d{2})@([\w%.~-]{1,400})$/.exec(href);
+      if (mt) return put(mineCard(mt[1], mt[2], mt[3], mt[4], t));
       if (/^(https?:|mailto:)/i.test(href)) return put('<a href="' + esc(href) + '" title="' + esc(href) + '" target="_blank" rel="noopener">' + chuLink(t) + "</a>");
       // URL that thi GIU nguyen ma hoa (do la duong dan mang); chi duong dan trong vault moi go
       // ra, vi no se di thang toi ten file tren dia. Xem decodeVaultPath.
@@ -1897,6 +1917,28 @@
       var li = cb.closest("li"); if (li) li.classList.toggle("task-done", cb.checked);
       try { wys.dispatchEvent(new CustomEvent("nt-task-toggle", { bubbles: true })); } catch (err) {}
     });
+    // The tick box of a task card: POST /my-tasks/check (or /uncheck when it is ticked already), the same calls as the
+    // Tasks page, then the box shows the new state. Pressed twice quickly is harmless: the second press waits.
+    function toggleMine(btn) {
+      var card = btn.closest(".nt-mt");
+      if (!card || btn.getAttribute("aria-busy") === "true") return;
+      var on = btn.getAttribute("aria-checked") === "true";
+      var brain = card.getAttribute("data-brain") || "brain";
+      try { brain = decodeURIComponent(brain); } catch (err) {}
+      btn.setAttribute("aria-busy", "true");
+      var fail = function () { btn.removeAttribute("aria-busy"); btn.title = tw("crender.mine_done_fail"); };
+      fetch(on ? "/my-tasks/uncheck" : "/my-tasks/check", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ brain: brain, id: card.getAttribute("data-id"), date: card.getAttribute("data-date") }) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return r.ok && j && j.ok; }); })
+        .then(function (ok) {
+          if (!ok) return fail();
+          btn.removeAttribute("aria-busy");
+          btn.setAttribute("aria-checked", on ? "false" : "true");
+          card.classList.toggle("on", !on);
+          var lb = tw(on ? "crender.mine_check" : "crender.mine_uncheck");
+          btn.title = lb; btn.setAttribute("aria-label", lb);
+        }, fail);
+    }
     document.addEventListener("click", function (e) {
       // Link toi mot cong su (#cs=...): mo trang Cong su dung tro ly / quy trinh, va dung cuoc
       // hoi thoai da chay viec do. Bat TRUOC cac nhanh khac vi no khong phai link vault.
@@ -1914,6 +1956,21 @@
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button > 0) return;
         e.preventDefault();
         if (typeof window.NaotaOpenConv === "function") window.NaotaOpenConv(parseInt(hl.getAttribute("data-ht"), 10));
+        return;
+      }
+      // Link to one item of the Tasks page (#task=...): open it there, also when the same link is pressed again.
+      var tl = e.target.closest ? e.target.closest("a.nt-task") : null;
+      if (tl && tl.getAttribute("data-task")) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button > 0) return;
+        e.preventDefault();
+        if (typeof window.NaotaOpenTask === "function") window.NaotaOpenTask(tl.getAttribute("data-task"));
+        return;
+      }
+      // The tick box of a task card under a reminder of "Mine" (#mt=...): tick it without leaving the chat.
+      var mk = e.target.closest ? e.target.closest(".nt-mt-ck") : null;
+      if (mk) {
+        e.preventDefault();
+        toggleMine(mk);
         return;
       }
       // Wikilink [[..]]: bam la DI CHUYEN toi note dich - chay CA trong ban render dang sua (ne-wys/.jvfe-modal),
