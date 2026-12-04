@@ -4,6 +4,13 @@
 
 NAOTA release history. Newest first.
 
+## [1.100.0] - 2026-12-05
+### Added
+- **A Browser page (Capabilities group).** A real Chromium runs on the Naota machine and shows right in the dashboard, on a phone too. It stops by itself after 10 minutes with no viewer.
+- **Sign in, press Save sign-in, done.** The session goes straight to the Cookies page, no exporting by hand. When Naota runs on a VPS the site sees Naota's IP, so it asks for verification less often.
+- **Sign in again in the Browser.** Every card on the Cookies page has this button for when a session expires.
+- **Downloads land in the brain**, with a Downloads panel to delete them or clean up after 30 days. On Windows the browser closes with Naota.
+
 ## [1.99.0] - 2026-12-05
 ### Added
 - **Task and habit reminders carry a task card in the chat.** It looks like the row on the Tasks page: a round tick box, the name and a button that opens it in Tasks.
