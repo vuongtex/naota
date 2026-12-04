@@ -8998,7 +8998,7 @@
   "trong": null
  },
  {
-  "order": 901,
+  "order": 903,
   "type": "APIRoute",
   "path": "/office/live",
   "name": "office_live",
@@ -9008,7 +9008,7 @@
   "trong": null
  },
  {
-  "order": 902,
+  "order": 904,
   "type": "APIRoute",
   "path": "/batch",
   "name": "batch_reads",
