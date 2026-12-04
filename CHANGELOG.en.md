@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.100.0] - 2026-12-05
+### Improved
+- In progress: porting trang Trình duyệt.
+
 ## [1.99.0] - 2026-12-05
 ### Added
 - **Task and habit reminders carry a task card in the chat.** It looks like the row on the Tasks page: a round tick box, the name and a button that opens it in Tasks.
