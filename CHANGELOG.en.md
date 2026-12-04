@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.99.0] - 2026-12-05
+### Added
+- **Task and habit reminders carry a task card in the chat.** It looks like the row on the Tasks page: a round tick box, the name and a button that opens it in Tasks.
+- **Tick it done without leaving the chat.** A habit lights a flame, a task shows a green tick, and a second press undoes it. Appointments show a calendar icon and no tick box.
+- Telegram and Zalo still get the short plain line.
+
 ## [1.98.0] - 2026-12-05
 ### Added
 - **Bots reply after a random few seconds.** By default a bot waits 3-10 seconds while showing "typing", so it reads more like a person and looks less like a bot to the platform. Each bot can change this range under "Random reply time"; 0 to 0 answers at once.
