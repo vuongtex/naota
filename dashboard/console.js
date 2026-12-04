@@ -170,7 +170,7 @@
   // The brain map leads the column (owner 03/11/2026: the brain is what matters, top left).
   const RAIL_SECTIONS = [
     { ids: ["home", "chat", "tasks", "office"] },
-    { lbl: "nav.group.nang_luc", ids: ["workspace", "teams", "conversations", "skills"] },
+    { lbl: "nav.group.nang_luc", ids: ["workspace", "teams", "conversations", "skills", "browser"] },
     { lbl: "nav.sec.kien_thuc", ids: ["learn", "files"] },
     { lbl: "nav.group.ket_noi", ids: ["mcp", "channels", "packs"] },
     // Account sits under Settings again, as in 1.2.1; the foot box is only "Advanced" now.
