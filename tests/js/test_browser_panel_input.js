@@ -71,7 +71,7 @@ check("https and a bare slash are hidden", B.displayUrl("https://shopee.vn/") ==
 check("http stays visible", B.displayUrl("http://127.0.0.1:8791/") === "http://127.0.0.1:8791/");
 check("blank shows nothing", B.displayUrl("about:blank") === "" && B.hostOf("https://a.vn:8080/x") === "a.vn");
 
-// ---- start page: an address box in the middle of a blank tab (owner, 2026-12-05)
+// ---- start page: an address box in the middle of a blank tab
 const nv = (o) => Object.assign({ tab: "t1", url: "about:blank", own: true }, o);
 const H = (o) => B.showsHome(Object.assign({ state: "live", active: "t1", nav: nv(), going: false }, o));
 check("a blank tab shows the start page", H({}) && H({ nav: nv({ url: "" }) }));
