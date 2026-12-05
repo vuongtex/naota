@@ -4,6 +4,11 @@
 
 NAOTA release history. Newest first.
 
+## [1.103.0] - 2026-12-06
+### Fixed
+- **A task card in the chat keeps its tick.** Ticking it, leaving the chat and coming back used to show it undone, though the tick was saved. The card now reads the real state from Tasks, ticks made on the Tasks page included.
+- **The task name on the card is no longer blue like a plain link**, matching the row on the Tasks page.
+
 ## [1.102.0] - 2026-12-06
 ### Improved
 - **More room on the Browser page.** The page header at the top is gone and its height goes to the web page. On a phone the address bar is wider too, as the key button shows only while a web page is open.
