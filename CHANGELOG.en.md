@@ -6,7 +6,8 @@ NAOTA release history. Newest first.
 
 ## [1.102.0] - 2026-12-06
 ### Improved
-- In progress: porting Browser page: no header, blank tab opens on a centered address box.
+- **More room on the Browser page.** The page header at the top is gone and its height goes to the web page. On a phone the address bar is wider too, as the key button shows only while a web page is open.
+- **A blank tab opens on an address box in the middle.** Right after the browser starts, or after New tab, type an address or a search into the large box and press the arrow. Blank tabs are now called New tab instead of about:blank.
 
 ## [1.101.0] - 2026-12-05
 ### Improved

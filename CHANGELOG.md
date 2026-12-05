@@ -8,7 +8,8 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.102.0] - 2026-12-06
 ### Cải thiện
-- Đang làm: lấy Browser page: no header, blank tab opens on a centered address box.
+- **Trang Trình duyệt rộng hơn.** Bỏ dòng tiêu đề trang ở trên cùng, phần đó dành cho trang web. Trên điện thoại, ô địa chỉ cũng rộng ra vì nút chìa khoá chỉ hiện khi đang mở một trang web.
+- **Tab trống mở ra ô gõ địa chỉ ngay giữa.** Lúc mới bật hay bấm Tab mới, gõ địa chỉ hoặc từ cần tìm vào ô lớn ở giữa rồi bấm mũi tên. Tab trống giờ tên là Tab mới thay vì about:blank.
 
 ## [1.101.0] - 2026-12-05
 ### Cải thiện
