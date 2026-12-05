@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.102.0] - 2026-12-06
+### Improved
+- In progress: porting Browser page: no header, blank tab opens on a centered address box.
+
 ## [1.101.0] - 2026-12-05
 ### Improved
 - **The bot form picks its Agent from a search list.** Type a name or role (diacritics optional); each Agent is a row with its face. The chosen one shows as a card with Edit and Change. The bot name box stays.
