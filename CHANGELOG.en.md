@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.104.0] - 2026-12-07
+### Improved
+- In progress: porting avatar fit and chat file cleanup.
+
 ## [1.103.0] - 2026-12-06
 ### Fixed
 - **A task card in the chat keeps its tick.** Ticking it, leaving the chat and coming back used to show it undone, though the tick was saved. The card now reads the real state from Tasks, ticks made on the Tasks page included.
