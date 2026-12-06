@@ -4,6 +4,13 @@
 
 NAOTA release history. Newest first.
 
+## [1.106.0] - 2026-12-07
+### Improved
+- **Self-learning runs only while you chat.** No batch starts 15 minutes after you leave any more. Come back after a pause and Naota learns the earlier conversation; chatting without a pause it learns every 2 hours; "remember this" is learned at once. With nobody writing, no model is called.
+- **Customer chats with a chatbot are not learned.** Self-learning reads only your own messages. The queue is saved to disk, so pressing Update loses nothing.
+### Fixed
+- **An effort another AI sets through Naota Gate stays for the whole chat**, like the model: the Effort chip shows the new level and you can change it back there.
+
 ## [1.105.0] - 2026-12-07
 ### Added
 - **A Google Maps card on the Connections page.** Naota finds shops, stores and competitors around an area with Maps links, works out routes and checks the weather. Paste one Google Cloud API key; Read only is enough.
