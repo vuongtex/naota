@@ -1614,8 +1614,8 @@
   }
 
   // `ds` (optional): every picture of the chat as [{url, ten}], `viTri` the index of this one. Without it the lightbox
-  // shows the one picture, as before (a file opened from the vault tree).
-  function moLightbox(url, ten, ds, viTri) {
+  // shows the one picture, as before (a file opened from the vault tree). `opts.note`: a plain text line under the bar.
+  function moLightbox(url, ten, ds, viTri, opts) {
     _goLopPhu();
     _lbUrl = url; _lbTen = ten || "";
     _lbDs = Array.isArray(ds) && ds.length ? ds : [{ url: url, ten: ten || "" }];
@@ -1633,6 +1633,7 @@
           '<button type="button" data-lb="dong" title="' + esc(tw("crender.close_esc")) + '">' + ic("x") + "</button>" +
         "</span>" +
       "</div>" +
+      (opts && opts.note ? '<div class="nt-lb-note" role="note"></div>' : "") +
       '<div class="nt-lb-khung"><img class="nt-lb-img" alt="" draggable="false"></div>' +
       (nhieu ? '<button type="button" class="nt-lb-di nt-lb-truoc" data-lb="truoc" aria-label="' + esc(tw("crender.lb_prev")) +
         '" title="' + esc(tw("crender.lb_prev")) + '">' + ic("chevron-left") + "</button>" +
@@ -1640,6 +1641,8 @@
         '" title="' + esc(tw("crender.lb_next")) + '">' + ic("chevron-right") + "</button>" : "");
     var img = _lb.querySelector(".nt-lb-img");
     var khung = _lb.querySelector(".nt-lb-khung");
+    var note = _lb.querySelector(".nt-lb-note");
+    if (note) note.textContent = String(opts.note);
     var zoom = { scale: 1, x: 0, y: 0 };
     var lanTruoc = null, keoTruoc = null, vuaKeoLuc = 0, vuot = null;
 
@@ -1809,7 +1812,7 @@
         return dongLightbox();
       }
       if (Date.now() - vuaKeoLuc < 400 && ev.target.closest(".nt-lb-khung")) return;
-      if (!ev.target.closest(".nt-lb-bar")) dongLightbox();   // bam nen den -> dong
+      if (!ev.target.closest(".nt-lb-bar, .nt-lb-note")) dongLightbox();   // bam nen den -> dong
     });
     document.body.appendChild(_lb);
     document.body.classList.add("nt-lb-open");

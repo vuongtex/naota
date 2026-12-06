@@ -6,6 +6,14 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.104.0] - 2026-12-07
+### Thêm mới
+- **Chọn khung khi tải ảnh đại diện.** Chọn ảnh xong, bạn kéo dời và phóng to, thu nhỏ ảnh trong một khung tròn. Áp dụng cho trợ lý, Team và linh vật.
+- **Bấm vào ảnh đại diện để xem ảnh gốc.** Ở phần cài đặt trợ lý và Team, bấm ảnh tự tải lên là mở cả tấm, phóng to và tải về được. Ảnh tải lên từ trước chỉ còn bản nhỏ: tải lại một lần để xem ảnh gốc.
+### Cải thiện
+- **Xoá hội thoại là xoá luôn file đã gửi trong đó** (ảnh, PDF, file dán vào khung chat), không để nằm lại trên máy chủ.
+- File đã lưu vào bộ não, file gắn vào project hay nhóm, file mà chat khác hay việc nền chưa xong còn dùng thì vẫn giữ. Lưu trữ hội thoại vẫn giữ nguyên mọi thứ.
+
 ## [1.103.0] - 2026-12-06
 ### Sửa lỗi
 - **Thẻ việc trong khung chat giữ đúng dấu tick.** Trước đây tick xong, sang trang khác rồi quay lại thì thẻ hiện như chưa làm, dù việc đã được lưu là xong. Giờ thẻ đọc trạng thái thật từ Nhiệm vụ, kể cả việc tick trên trang Nhiệm vụ.
