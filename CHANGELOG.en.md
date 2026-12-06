@@ -4,6 +4,13 @@
 
 NAOTA release history. Newest first.
 
+## [1.105.0] - 2026-12-07
+### Added
+- **A Google Maps card on the Connections page.** Naota finds shops, stores and competitors around an area with Maps links, works out routes and checks the weather. Paste one Google Cloud API key; Read only is enough.
+### Fixed
+- **A wrong key no longer shows a false green.** Connect, Test the connection and Save and check make a real call, and the light stays red until the key is fixed. Google key errors say what is wrong.
+- **Search boxes are no longer taken for a sign-in box.** Chrome stops offering the saved password on search boxes and filling it into API key and token boxes.
+
 ## [1.104.0] - 2026-12-07
 ### Added
 - **Fit your picture when you upload an avatar.** After choosing a picture, drag and zoom it inside a round frame. For assistants, Teams and the mascot.

@@ -6,6 +6,13 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.105.0] - 2026-12-07
+### Thêm mới
+- **Thẻ Google Maps trong kho Kết nối.** Naota tìm quán, cửa hàng, đối thủ quanh một khu vực kèm link Maps, tính đường đi, xem thời tiết. Chỉ cần dán một API key Google Cloud, mức Chỉ đọc là đủ.
+### Sửa lỗi
+- **Key sai không còn báo xanh giả.** Bấm Kết nối, Test kết nối hay Lưu và kiểm tra thì Naota gọi thử thật, đèn giữ màu đỏ tới khi key được sửa. Lỗi key của Google nói rõ sai ở đâu.
+- **Ô tìm kiếm không còn bị trình duyệt tưởng là ô đăng nhập.** Chrome thôi gợi ý mật khẩu đã lưu ở ô tìm kiếm và thôi điền mật khẩu vào ô dán API key, token.
+
 ## [1.104.0] - 2026-12-07
 ### Thêm mới
 - **Chọn khung khi tải ảnh đại diện.** Chọn ảnh xong, bạn kéo dời và phóng to, thu nhỏ ảnh trong một khung tròn. Áp dụng cho trợ lý, Team và linh vật.
