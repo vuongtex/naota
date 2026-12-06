@@ -425,7 +425,7 @@ class TaskStore:
         return self._task_from_row(row) if row else None
 
     def open_task_texts(self) -> list[str]:
-        """Title, intent and metadata of every task not finished yet, in every brain (2026-12-05: a chat being deleted
+        """Title, intent and metadata of every task not finished yet, in every brain (a chat being deleted
         keeps a sent file that one of these still names)."""
         with self._lock:
             rows = self._db.execute(

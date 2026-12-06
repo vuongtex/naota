@@ -1,4 +1,4 @@
-"""The large copy of an uploaded avatar, for the zoom view in the agent and team settings (2026-12-05).
+"""The large copy of an uploaded avatar, for the zoom view in the agent and team settings.
 
     python tests/run.py avatar_full_copy      (no network)
 

@@ -1,4 +1,4 @@
-"""Deleting a chat deletes the files sent in it (2026-12-05).
+"""Deleting a chat deletes the files sent in it.
 
     python tests/run.py chat_delete_files      (no network, no model call)
 

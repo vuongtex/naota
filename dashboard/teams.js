@@ -1769,7 +1769,7 @@
   function settingsFormHtml(team) {
     // Ảnh nhóm: mặc định ghép từ gương mặt thành viên; "Tải ảnh lên" thay bằng ảnh riêng, lưu ngay.
     var A = typeof window !== "undefined" && window.NaotaAvatar;
-    // An uploaded team picture opens whole on a tap (NaotaAvatar.zoom, 2026-12-05); the member faces have nothing more.
+    // An uploaded team picture opens whole on a tap (NaotaAvatar.zoom); the member faces have nothing more.
     var face = teamAvatarHtml(team, 56);
     if (A && A.zoomButtonHtml && typeof team.avatar_image === "string" && TEN_ANH.test(team.avatar_image)) face = A.zoomButtonHtml(face);
     var ava = A && A.uploadRowHtml ? '<div class="tm-field tm-ava-set"><span>' + esc(tw("teams.avatar")) + '</span><div class="tm-ava-row">' +

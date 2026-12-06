@@ -5,8 +5,12 @@
 NAOTA release history. Newest first.
 
 ## [1.104.0] - 2026-12-07
+### Added
+- **Fit your picture when you upload an avatar.** After choosing a picture, drag and zoom it inside a round frame. For assistants, Teams and the mascot.
+- **Tap an avatar to see the whole picture.** In the assistant and Team settings, tapping an uploaded avatar opens the whole picture, with zoom and download. A picture uploaded before only has its small copy: upload it once more to see it whole.
 ### Improved
-- In progress: porting avatar fit and chat file cleanup.
+- **Deleting a chat deletes the files sent in it** (pictures, PDFs, anything pasted into the chat box) from the server.
+- Files saved to the brain, project or team documents, and files another chat or unfinished background work still uses are kept. Archiving a chat still keeps everything.
 
 ## [1.103.0] - 2026-12-06
 ### Fixed

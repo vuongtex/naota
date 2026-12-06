@@ -21299,7 +21299,7 @@ async def avatar_upload_post(file: UploadFile = File(...), full: _Optional[Uploa
 
 @app.get("/avatars/full/{name}")
 async def avatar_full_get(name: str):
-    """The large copy of an avatar for the zoom view; 404 when the avatar has none (uploaded before 2026-12-05)."""
+    """The large copy of an avatar for the zoom view; 404 when the avatar has none (uploaded before large copies were kept)."""
     p = avatar_upload.full_path(name)
     if p is None:
         return JSONResponse({"error": "not found"}, status_code=404)

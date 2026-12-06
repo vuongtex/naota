@@ -12,7 +12,7 @@ Cách lưu:
   - Chỉ nhận PNG, JPEG, WEBP, GIF, nhận diện bằng mấy byte đầu chứ không tin đuôi tên file hay Content-Type. Không nhận
     SVG: SVG là tài liệu có thể chạy script.
   - Trình duyệt đã cắt vuông và thu về 256px trước khi gửi (agent-avatar.js), nên trần dung lượng ở đây chỉ là chốt an toàn.
-  - Large copy (2026-12-05): the browser also sends the whole picture, uncropped, at most 2048px on its long side and
+  - Large copy: the browser also sends the whole picture, uncropped, at most 2048px on its long side and
     re-encoded (so no EXIF location). It lives in `avatars/full/` under the avatar's own hash, for the zoom view in
     the settings panel. Optional: avatars uploaded before have none, and the avatar itself never depends on it.
 """

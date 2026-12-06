@@ -1,4 +1,4 @@
-"""chat_delete_files.py - the files a chat brought in are deleted with the chat (2026-12-05).
+"""chat_delete_files.py - the files a chat brought in are deleted with the chat.
 
 A file dropped, pasted or picked into the chat box lands in the staging folder (STATE_DIR/.staging) and the message
 carries its absolute path. Deleting the chat removed the messages but left the files there until the staging sweep

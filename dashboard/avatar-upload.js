@@ -1,4 +1,4 @@
-/* avatar-upload.js - the upload of an avatar picture (lazy group "avatarupload", 2026-12-05).
+/* avatar-upload.js - the upload of an avatar picture (lazy group "avatarupload").
 
    Moved out of agent-avatar.js, which every page loads at start-up to draw avatars: this part runs only once a picture
    is chosen (NaotaAvatar.uploadImage loads the group, then calls NaotaAvatarUpload.upload). It holds the frame dialog,
@@ -36,7 +36,7 @@
       c.toBlob(b => b ? ok(b) : fail(new Error("encode")), "image/webp", 0.9);
     });
   }
-  // The whole picture for the zoom view (2026-12-05): not cropped, at most FULL_EDGE px on its long side, redrawn so the
+  // The whole picture for the zoom view: not cropped, at most FULL_EDGE px on its long side, redrawn so the
   // EXIF (where it was shot) is gone as on the avatar. WEBP, or JPEG on a white ground where the browser cannot write
   // WEBP (old Safari): a PNG of a photo this size runs to several MB. Resolves null instead of failing the upload.
   const FULL_EDGE = 2048;
@@ -75,7 +75,7 @@
     if (!r.ok || !j.ok || !isStoredImage(j.image)) throw new Error(j.error || t("ws.avatar_upload_fail"));
     return j.image;
   }
-  // ---------- Fit the picture to the frame (2026-12-05) ----------
+  // ---------- Fit the picture to the frame ----------
   // Once a picture is chosen, a dialog shows it under the round frame: drag to move it; zoom with the slider, the -/+
   // buttons, the mouse wheel, two fingers or the keyboard (arrows move, +/- zoom, Enter keeps, Esc cancels). The avatar
   // is the square under the frame; the large copy for the zoom view stays the whole picture. Zoom starts where the
@@ -242,7 +242,7 @@
       stageEl.focus();
     });
   }
-  // ---------- Zoom view (2026-12-05) ----------
+  // ---------- Zoom view ----------
   // Tapping an uploaded avatar in the settings panel (NaotaAvatar.zoom) opens it whole in the chat's picture viewer
   // (chat-render.js: pinch, drag, download). The large copy when the store has one; an avatar uploaded before large
   // copies existed has only its 256px square, so that one opens with a line saying how to get the whole picture.

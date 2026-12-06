@@ -248,7 +248,7 @@
       }
     };
   }
-  // Zoom view (2026-12-05): an uploaded avatar opens whole in the chat's picture viewer (avatar-upload.js).
+  // Zoom view: an uploaded avatar opens whole in the chat's picture viewer (avatar-upload.js).
   function zoomButtonHtml(inner) {
     const tip = esc(t("ws.avatar_zoom"));
     return '<button type="button" class="aa-zoom" data-aa-zoom title="' + tip + '" aria-label="' + tip + '">' + inner + '</button>';

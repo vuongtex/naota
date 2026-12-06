@@ -1,4 +1,4 @@
-/* Uploaded avatars (2026-12-05): fit the picture to the round frame before it is saved, and tap the saved picture in
+/* Uploaded avatars: fit the picture to the round frame before it is saved, and tap the saved picture in
    the agent or team settings to see it whole.
 
        node tests/js/test_avatar_zoom.js
