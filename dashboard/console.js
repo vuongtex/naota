@@ -11709,9 +11709,9 @@
       // theo: /version mà trượt (máy chủ đang khởi động) thì vẫn đúng số, không phải con số dự phòng cũ như từng thấy.
       let verTam = APP_VERSION;
       try { verTam = JSON.parse(document.getElementById("naota-fresh").textContent).version || APP_VERSION; } catch (e) {}
-      ver.textContent = "v" + verTam;
+      ver.textContent = "NAOTA v" + verTam;
       fetch("/version").then(r => r.json()).then(d => {
-        if (d && d.current) ver.textContent = "v" + d.current;
+        if (d && d.current) ver.textContent = "NAOTA v" + d.current;
         // Có bản mới thì mục Cập nhật trên thanh bên mang chấm "Mới" cho tới khi cập nhật xong.
         Alpine.store("nav").updAvail = !!(d && d.update_available);
       }).catch(() => {});
