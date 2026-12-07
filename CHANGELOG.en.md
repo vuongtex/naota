@@ -4,6 +4,11 @@
 
 NAOTA release history. Newest first.
 
+## [1.108.0] - 2026-12-08
+### Fixed
+- **Brains with accented names keep all their tools.** On the Claude Code engine, a brain whose name has accented letters lost every Naota tool: Zalo, sales, files, tasks, reminders. The brain name is now encoded correctly for every engine, background work included.
+- **Bots no longer talk over staff.** On Messenger and Zalo OA, with "Step aside after you type" set, a bot answered when the customer replied to a staff member within 10 seconds. It now steps aside for the full time set.
+
 ## [1.107.0] - 2026-12-08
 ### Added
 - **The agent discussion takes more messages while the agent works.** Type more and press Send: it goes straight to the work in progress, as in the main chat. A line under it says whether the agent read it, runs it next, or dropped it on Stop.

@@ -1212,7 +1212,7 @@ def _build_grok(spec, claude_cli_obj, mode, tag):
             if bool(cfgmod.read_settings().get("mcp", {}).get("hub", True)):
                 hub = _g.hub_entry(mcp_hub.hub_url(),
                                    {"Authorization": f"Bearer {mcp_hub.hub_token()}",
-                                    "X-Naota-Mode": muc, "X-Naota-Vault": str(vault)})
+                                    "X-Naota-Mode": muc, "X-Naota-Vault": mcp_hub.vault_header_value(vault)})
             _g.ghi_mcp_settings(vault, hub)
         except Exception as e:
             print(f"[aux grok mcp] {e}", file=sys.stderr)
@@ -1248,7 +1248,7 @@ def _build_antigravity(spec, claude_cli_obj, mode, tag):
             if bool(cfgmod.read_settings().get("mcp", {}).get("hub", True)):
                 hub = _a.hub_entry(mcp_hub.hub_url(),
                                    {"Authorization": f"Bearer {mcp_hub.hub_token()}",
-                                    "X-Naota-Mode": muc, "X-Naota-Vault": str(vault)})
+                                    "X-Naota-Mode": muc, "X-Naota-Vault": mcp_hub.vault_header_value(vault)})
             _a.ghi_mcp_settings(vault, hub)
         except Exception as e:
             print(f"[aux antigravity mcp] {e}", file=sys.stderr)
