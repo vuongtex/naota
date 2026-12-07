@@ -19575,7 +19575,7 @@ async def _start_scheduler():
         # đọc cấu hình mỗi nhịp), để bật từ trang Hội thoại là có tác dụng ngay.
         # Người xin vào nhóm Zalo báo chủ qua đúng cửa của việc nền: hòm thư + Telegram của chủ.
         zalo_personal_channel.NOTIFY_OWNER = _notify_owner
-        # 2026-12-06: a bot's private message to a commenter that did not go out rings the owner the same way.
+        # A bot's private message to a commenter that did not go out rings the owner the same way.
         messenger_bot.NOTIFY_OWNER = _notify_owner
         zalo_personal_channel.start()
     except Exception as e:
@@ -29531,7 +29531,7 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
     # ghim của chủ: nó phục vụ khách, và model của nó là model của chính Agent nó trỏ tới.
     # An agent turn borrows that same path (same fall back to the main model when the agent is on
     # "Default").
-    # 2026-12-06: a discussion in the inbox's agent panel may pick its own model (`agent["pick"]`); the same fall back
+    # A discussion in the inbox's agent panel may pick its own model (`agent["pick"]`); the same fall back
     # to the main model applies when that card cannot run.
     _pick = {} if bot else _agent_turn_pick(agent)
     prov, kind, api_key, api_model = (_chat_provider_bot(mcfg, bot) if bot
@@ -30374,7 +30374,7 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
 
 def _agent_turn_pick(agent) -> dict:
     """The model and effort the owner picked for ONE discussion with an agent (`agent["pick"]` {"provider", "model",
-    "reasoning"}, each optional): the chips of the inbox's agent panel (inbox_agent_chat.set_mode, 2026-12-06). {} when
+    "reasoning"}, each optional): the chips of the inbox's agent panel (inbox_agent_chat.set_mode). {} when
     none. The agent's settings and its bot's answers to customers never read it."""
     p = agent.get("pick") if isinstance(agent, dict) else None
     return p if isinstance(p, dict) else {}
@@ -30391,7 +30391,7 @@ def _bot_turn_reasoning(mcfg, prov, bot=None, agent=None) -> str:
     slug = str(a.get("slug") or "").strip()
     if not slug:
         return card
-    # 2026-12-06: the model and effort picked for one discussion in the inbox's agent panel (never a customer bot's).
+    # The model and effort picked for one discussion in the inbox's agent panel (never a customer bot's).
     pick = {} if bot else _agent_turn_pick(agent)
     abrain = a.get("brain") or "brain"
     g = _model_cua_agent(abrain, slug)
@@ -37782,7 +37782,7 @@ inbox_agent_chat.register_routes(app, inbox_agent_chat.Deps(
     staged_file=_inbox_staged_file,
     # Stop: the engine processes of the turn carry the tag Telegram's /stop kills (`telegram:<chat_id>`).
     cancel=lambda chat_key: cancel_all(f"telegram:{chat_key}"),
-    # The panel's model and effort chips (2026-12-06): what the agent runs on by default, and the cards it may pick.
+    # The panel's model and effort chips: what the agent runs on by default, and the cards it may pick.
     agent_mode=_inbox_agent_mode,
     provider_ok=lambda pid: pid in AGENT_PROVIDERS and _provider_def(pid) is not None))
 chatbot_runtime.wire_customer_rules(inbox_agent_chat.customer_rules_for_bot)

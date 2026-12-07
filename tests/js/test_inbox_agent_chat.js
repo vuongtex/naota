@@ -177,7 +177,7 @@ check("the A.I.'s words go to the box it was asked from; another box showing mea
 check("an older private message written into the thread is one line that opens the private chat",
   /data-cmt-open="/.test(rm) && !/'<div class="ht-priv"/.test(CV));
 
-// ---- sending more while the agent answers (2026-12-06, the main chat's rule) ----
+// ---- sending more while the agent answers (the main chat's rule) ----
 check("words or a file in the box turn Stop back into Send while the agent answers; an empty box brings Stop back",
   /var more = !!s\.busy && !s\.stopping && hasDraft\(id\);/.test(ps) && /var stop = !!s\.busy && !more/.test(ps) &&
   /"ib\.ag_steer_send"/.test(ps) && /if \(s\.busy\) paintSend\(c\.id\);/.test(AG) && /paintSend\(id\);\n  \}/.test(fn(AG, "  function paintAtts(id) {")));
@@ -197,14 +197,14 @@ const sk = ["ib.ag_steer_send", "ib.ag_steer_sent", "ib.ag_steer_live", "ib.ag_s
   "ib.ag_steer_dropped", "ib.ag_steer_failed"];
 check("the send-more words in both languages", sk.every((k) => vi[k] && en[k]), sk.filter((k) => !vi[k] || !en[k]).join(","));
 
-// ---- typing (2026-12-06: the box lagged) ----
+// ---- typing (the box lagged) ----
 check("typing measures nothing per key: CSS field-sizing where the browser has it, one read per frame elsewhere",
   /CSS\.supports\("field-sizing", "content"\)/.test(AG) && /ta\.oninput = function \(\) \{ s\.typed = ta\.value; growTyping\(ta\);/.test(AG) &&
   /@supports \(field-sizing: content\) \{ \.ag-compose \.ib-cin textarea \{ field-sizing: content; \} \}/.test(CSS));
 check("the panel is its own layout island, so a keystroke never lays out the inbox beside it",
   /\.ag-pane \{[^}]*contain: strict;/.test(CSS));
 
-// ---- model and effort of this discussion (2026-12-06, the main chat's chips) ----
+// ---- model and effort of this discussion (the main chat's chips) ----
 check("two chips under the box open the main chat's own model list and effort slider, not a copy of them",
   /'<div class="ag-modes" hidden>'/.test(AG) && /window\.NaotaModelList\.render\(o\)/.test(fn(AG, "  function openModel(c) {")) &&
   /E\.mount\(body, \{/.test(fn(AG, "  function openEffort(c) {")) && /\.ag-modes \{/.test(CSS));
@@ -220,7 +220,7 @@ const mk = ["ib.ag_mode_model", "ib.ag_mode_eff", "ib.ag_mode_model_agent", "ib.
   "ib.ag_mode_eff_own", "ib.ag_mode_follow", "ib.ag_mode_follow_eff", "ib.ag_mode_failed"];
 check("the chip words in both languages", mk.every((k) => vi[k] && en[k]), mk.filter((k) => !vi[k] || !en[k]).join(","));
 
-// ---- a call with the agent (2026-12-06) ----
+// ---- a call with the agent ----
 const APP = read("dashboard/app.js");
 const cs = fn(AG, "  function callStart(c) {");
 check("Call talks hands-free with the agent: the owner's own voice settings, the main chat's call ended first",

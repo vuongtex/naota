@@ -1534,7 +1534,7 @@ class MessengerBot(HangLuot):
             if private_text and not (meta or {}).get("private_reply_allowed"):
                 private_text = ""
             if private_text:
-                # Sent BEFORE the public answer (2026-12-06): that answer may tell the person to check their messages,
+                # Sent BEFORE the public answer: that answer may tell the person to check their messages,
                 # so the private message has to be out first, and a failure reaches the owner at once.
                 await self._send_private_reply(chat, meta, private_text)
             if silent and not str(reply or "").strip() and not files:

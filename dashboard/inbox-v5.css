@@ -330,7 +330,7 @@
 .ib-ptab[data-tab="agent"][aria-selected="true"] { color: var(--ib-ai-ink); }
 .ht-info.ag-on, .ib-v5 .ht-info.ag-on { width: 420px; display: flex; flex-direction: column; overflow: hidden; }
 .ht-info.ag-on[hidden] { display: none; }
-/* `contain: strict` (2026-12-06, typing lagged): the panel always takes the size its column gives it, so it can be its
+/* `contain: strict` (typing lagged): the panel always takes the size its column gives it, so it can be its
    own layout and paint island; a keystroke in its box then never lays out or repaints the inbox beside it. */
 .ag-pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; contain: strict; }
 .ag-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--hairline); }
@@ -451,10 +451,10 @@
 .ib-v5 .ib-cin .ag-send.is-stop svg { width: 14px; height: 14px; fill: currentColor; }
 .ib-v5 .ib-cin .ag-send.is-stop:disabled { opacity: .6; animation: none; }
 @media (prefers-reduced-motion: reduce) { .ib-v5 .ib-cin .ag-send.is-stop { animation: none; } }
-/* A message sent while the agent answered (2026-12-06): its status under it, as the main chat's .steer-note. */
+/* A message sent while the agent answered: its status under it, as the main chat's .steer-note. */
 .ag-m.me.is-steer .ag-bub { opacity: .92; }
 .ag-steer-note { align-self: flex-end; max-width: 100%; color: var(--text3); font-size: 16px; text-align: right; margin-top: 2px; }
-/* Model and effort of this discussion (2026-12-06): two chips under the box, the main chat's popovers above them. */
+/* Model and effort of this discussion: two chips under the box, the main chat's popovers above them. */
 .ag-modes { position: relative; display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
 .ag-modes[hidden] { display: none; }
 .ag-mode { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 32px; padding: 3px 10px;
@@ -472,7 +472,7 @@
 .ag-modes .mb-empty, .ag-modes .mb-link { font-size: 16px; }
 .ag-modes .mb-prov { font-size: 16px; }
 .ag-eff-back { margin: 10px 0 0; }
-/* A call with the agent (2026-12-06): the Call chip at the end of the row, the main chat's call bar above the box. */
+/* A call with the agent: the Call chip at the end of the row, the main chat's call bar above the box. */
 .ag-modes .ag-call { margin-left: auto; }
 .ag-modes .ag-call[hidden] { display: none; }
 /* A narrow panel wraps the buttons under the status rather than cut the status to one letter. */

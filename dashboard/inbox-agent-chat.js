@@ -13,7 +13,7 @@
    chat-list.js continues numbered lists; Enter as the main chat (NaotaActs.enterSends); the mic through NaotaDictate;
    + and the file chips of the customer reply box (.ib-plus, .ib-files), files uploaded to /upload as the main chat does
    (pasting a picture works too); while the agent answers, Send turns into Stop (the main chat's red stop button).
-   Under the box, the model and effort chips of this discussion (2026-12-06) open the main chat's model list and slider. */
+   Under the box, the model and effort chips of this discussion open the main chat's model list and slider. */
 (function () {
   "use strict";
 
@@ -22,7 +22,7 @@
                              //   atts: [{name, kind, size, url, path, busy, err, file}] waiting above the box,
                              //   stopping: Stop pressed, stopped: the last turn ended by Stop,
                              //   later: messages sent while busy that reached no turn (it had just ended), run next }
-  // A message sent while the agent answers (2026-12-06, as the main chat): `m.steer = {id, state, body, err}`, state
+  // A message sent while the agent answers (as the main chat): `m.steer = {id, state, body, err}`, state
   // sent -> live | after (server's answer) -> read | turn, or dropped (Stop) | failed.
   var STEER_KEYS = { sent: "ib.ag_steer_sent", live: "ib.ag_steer_live", after: "ib.ag_steer_after", read: "ib.ag_steer_read",
     turn: "ib.ag_steer_turn", dropped: "ib.ag_steer_dropped", failed: "ib.ag_steer_failed" };
@@ -68,7 +68,7 @@
       '<div class="ag-chips" role="group" aria-label="' + D.esc(t("ib.ag_quick")) + '">' + QUICK.map(function (q, i) {
         return '<button type="button" class="ag-qc" data-q="' + i + '">' + D.esc(t(q[0])) + '</button>';
       }).join("") + '</div>' +
-      // A call with the agent (2026-12-06): the main chat's call bar look, drawn here by paintCall.
+      // A call with the agent: the main chat's call bar look, drawn here by paintCall.
       '<div class="call-bar ag-callbar" hidden></div><div class="ag-call-heard" hidden></div>' +
       '<div class="ag-compose"><div class="ib-cbox"><div class="ib-files ag-files" hidden></div><div class="ib-cin">' +
         '<textarea rows="1" placeholder="' + D.esc(t("ib.ag_ph")) + '" aria-label="' + D.esc(t("ib.ag_ph")) + '"></textarea>' +
@@ -79,7 +79,7 @@
         '<input type="file" class="ag-plus-in" hidden multiple>' +
         '<button type="button" class="s-btn ht-send ib-icon-btn ag-send"></button>' +
       '</div></div>' +
-      // Model and effort of THIS discussion (2026-12-06, as the main chat's chips): the popovers are the main chat's
+      // Model and effort of THIS discussion (as the main chat's chips): the popovers are the main chat's
       // (.mb-pop list from NaotaModelList, .eff-pop slider from NaotaEffortSlider), opened above the row.
       '<div class="ag-modes" hidden>' +
         '<button type="button" class="ag-mode ag-mmodel" aria-haspopup="listbox" aria-expanded="false"></button>' +
@@ -402,7 +402,7 @@
   }
 
   // ---------------------------------------------------------------- model and effort of this discussion
-  // The two chips under the box (2026-12-06, owner: "chuyển các mode" as in the main chat). What they pick runs from the
+  // The two chips under the box (as in the main chat). What they pick runs from the
   // discussion's next turn and only there: the agent's settings, its bot's answers to customers and the main chat stay
   // as they are (server: inbox_agent_chat.set_mode). `s.mode` = {provider, model, reasoning, own_model, own_effort}.
   var PROVS = null, PROVS_AT = 0, PROVS_WAIT = null;
@@ -919,7 +919,7 @@
 
   // ---------------------------------------------------------------- the composer
   function grow(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 200) + "px"; }
-  // The composer while typing (2026-12-06, typing lagged): where the browser can, the box grows in CSS (`field-sizing`,
+  // The composer while typing (typing lagged): where the browser can, the box grows in CSS (`field-sizing`,
   // inbox-v5.css) and nothing is measured per key. Elsewhere the height is read once per frame, and the box is only
   // collapsed to measure again when the text got shorter: that collapse made every keystroke lay the page out twice.
   var FIELD_SIZING = !!(window.CSS && CSS.supports && CSS.supports("field-sizing", "content"));
@@ -1017,7 +1017,7 @@
   }
 
   // ---------------------------------------------------------------- a call with the agent
-  // Owner, 2026-12-06: "thiếu cả nút call để nói chuyện live". Hands-free, as the main chat's basic call: the panel
+  // A call button to talk live. Hands-free, as the main chat's basic call: the panel
   // listens (voice.js, the owner's language, voice and ear from the main chat's settings), a finished sentence is sent
   // as a message, the answer is read aloud, then it listens again. While the agent works it keeps listening, and what
   // is said then reaches the work in progress (send more). One call at a time, and never beside the main chat's call:

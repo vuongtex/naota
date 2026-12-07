@@ -34,7 +34,7 @@ How it works, reusing what already exists instead of a second chat engine:
     chat (`Deps.cancel`, the tag Telegram's /stop uses). The question stays in the discussion without an answer, and
     the next turn sends the whole customer chat again.
 
-  - Model and effort (2026-12-06): the panel's two chips pick them for this discussion only (`set_mode`, kept in the
+  - Model and effort: the panel's two chips pick them for this discussion only (`set_mode`, kept in the
     chat's panel state with the agent it was picked for). The turn hands them to `_tg_answer` as `agent["pick"]`; the
     agent's settings, its bot's answers to customers and the main chat never read them.
 
@@ -534,7 +534,7 @@ def mode_view(conv: dict, agent: dict) -> dict:
 def set_mode(conv_id: int, provider: Optional[str] = None, model: Optional[str] = None,
              reasoning: Optional[str] = None) -> dict:
     """Pick the model (`provider` + `model`) or the effort (`reasoning`) of the discussion about customer chat
-    `conv_id`, from its next turn on (2026-12-06: the panel's chips, as the main chat's). An empty value goes back to
+    `conv_id`, from its next turn on (the panel's chips, as the main chat's). An empty value goes back to
     the agent's own setting. Only this discussion changes: the agent's settings, its bot's answers to customers and
     every other chat stay as they are. Returns {"ok", "mode"} (`mode_view`)."""
     conv = conversations.chi_tiet(int(conv_id))
@@ -577,7 +577,7 @@ def steer_key(conv_id: int) -> str:
 
 
 def steer(conv_id: int, text: str) -> dict:
-    """A message the owner sends while the agent still answers (2026-12-06, as the main chat): held for the running
+    """A message the owner sends while the agent still answers (as the main chat): held for the running
     turn, which reads it at its next step (`mode` "live") or, on an engine that cannot, runs it right after (`after`).
     {"ok", "id", "mode"}, or code "idle" when no turn runs any more (the page sends it as a new message)."""
     words = str(text or "").strip()

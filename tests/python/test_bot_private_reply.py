@@ -120,7 +120,7 @@ async def fake_post_json(self, client, path, payload):
         if MODE["private"] == "used_ig":
             return {"ok": False, "code": -1, "error": "Tin nhắn này đã phản hồi rồi."}
         if MODE["private"] == "down":
-            return {"ok": False, "code": 100, "error": "(#100) Temporary failure"}
+            return {"ok": False, "code": 100, "error": " Temporary failure"}
         return {"ok": True, "recipient_id": "PSID-9", "message_id": "m_bot_priv"}
     return {"ok": True, "id": "c_pub"}
 
@@ -196,7 +196,7 @@ r = asyncio.run(bot._send_private_reply("PSID-9", {"comment_id": "555_200"}, "x"
 check("an ordinary Messenger chat never sends one", r.get("ok") is False and r.get("error") == "not_comment", r)
 
 # ============================================================
-# 5. A failed private message reaches the owner (2026-12-06)
+# 5. A failed private message reaches the owner
 # ============================================================
 TOLD = []
 

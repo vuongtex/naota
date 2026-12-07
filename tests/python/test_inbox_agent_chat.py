@@ -413,7 +413,7 @@ check("after a Stop the next turn runs and reads the whole customer chat again",
       r.status_code == 200 and "Còn hàng không shop" in CALLS[-1]["text"], CALLS[-1]["text"][:300])
 
 # ============================================================
-# 10. Send more while the agent answers (steer, 2026-12-06)
+# 10. Send more while the agent answers (steer)
 # ============================================================
 import steer_inbox  # noqa: E402
 
@@ -495,7 +495,7 @@ iac._DEPS.cancel = _real_cancel
 main._tg_answer_engine = fake_engine
 
 # ============================================================
-# 11. Model and effort of one discussion (2026-12-06)
+# 11. Model and effort of one discussion
 # ============================================================
 mcfg = main.cfgmod.read_settings().get("model", {})
 now_slug = iac.agent_of(conversations.chi_tiet(conv))["slug"]       # section 7 moved the bot to another agent

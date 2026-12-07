@@ -66,7 +66,7 @@ class SteerInbox:
         # Per-turn: where a read message is written into the chat history (chat channels). The web dashboard
         # stores the owner's message when it arrives; a channel turn only knows its stored session once it has started.
         self._sinks: Dict[str, Callable[[List[str]], None]] = {}
-        # Per-turn: who hears which held messages the turn read (2026-12-06, the inbox agent panel's own stream).
+        # Per-turn: who hears which held messages the turn read (the inbox agent panel's own stream).
         self._watchers: Dict[str, Callable[[List[int]], None]] = {}
 
     # -- one turn's lifetime --
