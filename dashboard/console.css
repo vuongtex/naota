@@ -587,8 +587,8 @@ button.ord-mi:hover, button.ord-mi:focus-visible { background: var(--bg3); }
 .rail-lang-sel option { background: var(--panel-solid); color: var(--text); }
 .rail-lang[hidden], .rail.collapsed .rail-lang { display: none; }         /* a select does not fit the icon-only rail */
 .rf-meta { flex: none; text-align: left; min-width: 0; padding: 8px 10px 4px; font-family: var(--font); line-height: 1.35; }
-.rf-ver-row { display: flex; align-items: center; gap: 8px; }
-.rf-meta .rf-ver { font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
+.rf-ver-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.rf-meta .rf-ver { white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--text2); font-variant-numeric: tabular-nums; }
 /* Update button beside the version: quiet, yellow once a new version is out. */
 .rf-upd { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 8px;
   border: 1px solid var(--hairline); background: transparent; color: var(--text2); font: 600 12px var(--font-ui); cursor: pointer; }

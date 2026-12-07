@@ -6,7 +6,7 @@ NAOTA release history. Newest first.
 
 ## [1.110.0] - 2026-12-08
 ### Improved
-- **The author credit line at the bottom left is gone.** The sidebar now shows only the version number and the Update button, cleaner for anyone who introduces NAOTA to others.
+- **The author credit line at the bottom left is gone.** That corner now reads "NAOTA v1.110.0" next to the Update button, with no personal name, which suits anyone who introduces NAOTA to others.
 
 ## [1.109.0] - 2026-12-08
 ### Fixed

@@ -8,7 +8,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.110.0] - 2026-12-08
 ### Cải thiện
-- **Bỏ dòng "by Hoàng Ngọc Vương" ở góc dưới bên trái.** Thanh bên giờ chỉ còn số phiên bản và nút Cập nhật, gọn hơn và hợp với người giới thiệu NAOTA cho người khác.
+- **Bỏ dòng "by Hoàng Ngọc Vương" ở góc dưới bên trái.** Góc đó giờ ghi gọn "NAOTA v1.110.0" cạnh nút Cập nhật, không còn tên người, hợp với người giới thiệu NAOTA cho người khác.
 
 ## [1.109.0] - 2026-12-08
 ### Sửa lỗi
