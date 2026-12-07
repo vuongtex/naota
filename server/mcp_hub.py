@@ -2800,7 +2800,7 @@ def resolve_vault(raw_vault):
     header_hong = ""
     if raw:
         # Ba cách đọc, nguyên văn trước: đường dẫn ASCII như cũ; dạng mã hoá phần trăm (Codex
-        # gửi brain tên có dấu như vậy, xem `ma_hoa_vault`); và UTF-8 thô mà Starlette đã giải
+        # gửi brain tên có dấu như vậy, xem `encode_vault_header`); và UTF-8 thô mà Starlette đã giải
         # thành latin-1, trường hợp một client khác gửi thẳng byte UTF-8 trong header.
         ung = [raw, unquote(raw)]
         try:
@@ -3189,11 +3189,8 @@ def claude_config_path(mode="full", vault_root=None, bot=False):
                "X-Naota-Engine": "claude"}
     hau_to = ""
     if vault_root:
-        try:
-            vault = str(Path(vault_root).expanduser().resolve())
-        except Exception:
-            vault = str(vault_root)
-        headers["X-Naota-Vault"] = vault
+        vault = resolved_vault_path(vault_root)
+        headers["X-Naota-Vault"] = encode_vault_header(vault)
         hau_to = "_" + hashlib.sha1(vault.encode("utf-8")).hexdigest()[:10]
     if bot:
         headers["X-Naota-Bot"] = "1"
@@ -3227,11 +3224,8 @@ def antigravity_config_path(mode="full", vault_root=None):
                "X-Naota-Engine": "antigravity"}
     hau_to = ""
     if vault_root:
-        try:
-            vault = str(Path(vault_root).expanduser().resolve())
-        except Exception:
-            vault = str(vault_root)
-        headers["X-Naota-Vault"] = vault
+        vault = resolved_vault_path(vault_root)
+        headers["X-Naota-Vault"] = encode_vault_header(vault)
         hau_to = "_" + hashlib.sha1(vault.encode("utf-8")).hexdigest()[:10]
     try:
         import antigravity_cli
@@ -3343,11 +3337,29 @@ def codex_profile(mode="full"):
 CODEX_VAULT_KEY = "mcp_servers.naota.http_headers.X-Naota-Vault"
 
 
-def ma_hoa_vault(vault: str) -> str:
-    """Giá trị header CHỈ được là ASCII: rmcp-client dựng header bằng `HeaderValue::from_str`,
-    hàm này từ chối ký tự ngoài ASCII, và brain tên tiếng Việt ("Lê Văn A") thì đường
-    dẫn có dấu. Mã hoá phần trăm; hub thử nguyên văn trước rồi mới giải mã (`resolve_vault`)."""
+def encode_vault_header(vault: str) -> str:
+    """An X-Naota-Vault value must be ASCII: HTTP header values are, and every engine's client refuses anything else
+    (rmcp-client in Codex builds it with `HeaderValue::from_str`; Claude Code drops the whole naota MCP server). A brain
+    with an accented name ("Lê Văn A") has a non-ASCII path, so it is percent-encoded; the hub tries the value
+    as is first and then decodes it (`resolve_vault`). An ASCII path is returned unchanged."""
     return vault if vault.isascii() else quote(vault, safe="/:\\ ")
+
+
+def resolved_vault_path(vault_root) -> str:
+    """The brain folder as an absolute path, or the value as given when it cannot be resolved."""
+    try:
+        return str(Path(vault_root).expanduser().resolve())
+    except Exception:
+        return str(vault_root)
+
+
+def vault_header_value(vault_root) -> str:
+    """The X-Naota-Vault value for a brain folder: resolved, then encoded (`encode_vault_header`).
+
+    Every place that writes the header goes through here. Only the Codex override encoded it, so on a
+    brain with an accented name Claude Code, Grok and Antigravity got a raw non-ASCII header and lost every hub tool.
+    """
+    return encode_vault_header(resolved_vault_path(vault_root))
 
 
 def codex_vault_override(vault_root):
@@ -3358,11 +3370,7 @@ def codex_vault_override(vault_root):
     """
     if not vault_root:
         return None
-    try:
-        vault = str(Path(vault_root).expanduser().resolve())
-    except Exception:
-        vault = str(vault_root)
-    return f"{CODEX_VAULT_KEY}={_toml_str(ma_hoa_vault(vault))}"
+    return f"{CODEX_VAULT_KEY}={_toml_str(vault_header_value(vault_root))}"
 
 
 CODEX_MODE_KEY = "mcp_servers.naota.http_headers.X-Naota-Mode"
