@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.107.0] - 2026-12-08
+### Cải thiện
+- Đang làm: lấy bản nguồn 0.705.0 (khung Bàn với Agent như chat chính).
+
 ## [1.106.0] - 2026-12-07
 ### Cải thiện
 - **Tự học chỉ chạy khi bạn đang chat.** Không còn mẻ học tự mở 15 phút sau khi bạn rời đi. Bạn quay lại sau một lúc nghỉ thì Naota học cuộc trò chuyện trước, chat liền một mạch thì 2 tiếng học một lần, nói "ghi nhớ giúp" thì học ngay. Không ai nhắn thì không tốn lượt model nào.

@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.107.0] - 2026-12-08
+### Improved
+- In progress: porting bản nguồn 0.705.0 (khung Bàn với Agent như chat chính).
+
 ## [1.106.0] - 2026-12-07
 ### Improved
 - **Self-learning runs only while you chat.** No batch starts 15 minutes after you leave any more. Come back after a pause and Naota learns the earlier conversation; chatting without a pause it learns every 2 hours; "remember this" is learned at once. With nobody writing, no model is called.
