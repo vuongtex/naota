@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.111.0] - 2026-12-08
+### Fixed
+- **The version number and the Update button at the bottom left share one row again.** In the previous version the button dropped to a second line and looked off. Both now fit on one row, and the English label for a pending update is a short "Update".
+
 ## [1.110.0] - 2026-12-08
 ### Improved
 - **The author credit line at the bottom left is gone.** That corner now reads "NAOTA v1.110.0" next to the Update button, with no personal name, which suits anyone who introduces NAOTA to others.
