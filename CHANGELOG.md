@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.109.0] - 2026-12-08
+### Sửa lỗi
+- **Trả lời bình luận dưới bài đăng ảnh không còn thành bình luận mới.** Trên Messenger, bài đăng chỉ có một tấm ảnh làm câu trả lời của bot hoặc của bạn hiện thành một bình luận riêng dưới bài, thay vì nằm dưới bình luận của khách. Giờ câu trả lời nằm đúng chỗ.
+- **Dán hoặc kéo ảnh vào ô trả lời khách giờ gắn vào đúng câu trả lời đó.** Ở Chatbot > Hội thoại, ảnh dán (Ctrl+V) hay kéo thả vào ô trả lời từng chạy sang khung chat chính đang ẩn. Giờ ảnh và file vào thẳng câu trả lời cho khách, như nút +. Luồng bình luận Facebook vẫn chỉ nhận ảnh.
+
 ## [1.108.0] - 2026-12-08
 ### Sửa lỗi
 - **Bộ não đặt tên có dấu không còn mất hết công cụ.** Trên engine Claude Code, bộ não tên tiếng Việt có dấu (như "Công việc") làm Naota mất toàn bộ công cụ: Zalo, bán hàng, file, việc, nhắc lịch. Giờ tên bộ não được mã hoá đúng cho mọi engine, cả việc chạy nền.

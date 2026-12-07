@@ -4,6 +4,11 @@
 
 NAOTA release history. Newest first.
 
+## [1.109.0] - 2026-12-08
+### Fixed
+- **Replies under photo posts no longer become new comments.** On Messenger, under a post that is a single photo, a reply from the bot or from you showed up as a separate comment on the post instead of under the customer's comment. It now lands in the right thread.
+- **A picture pasted or dropped into a customer reply now joins that reply.** In Chatbot > Conversations, a picture pasted (Ctrl+V) or dragged into the reply box went to the hidden main chat. Pictures and files now go straight into the reply, like the + button. A Facebook comment thread still takes pictures only.
+
 ## [1.108.0] - 2026-12-08
 ### Fixed
 - **Brains with accented names keep all their tools.** On the Claude Code engine, a brain whose name has accented letters lost every Naota tool: Zalo, sales, files, tasks, reminders. The brain name is now encoded correctly for every engine, background work included.
