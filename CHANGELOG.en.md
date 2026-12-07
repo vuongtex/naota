@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.110.0] - 2026-12-08
+### Improved
+- **The author credit line at the bottom left is gone.** The sidebar now shows only the version number and the Update button, cleaner for anyone who introduces NAOTA to others.
+
 ## [1.109.0] - 2026-12-08
 ### Fixed
 - **Replies under photo posts no longer become new comments.** On Messenger, under a post that is a single photo, a reply from the bot or from you showed up as a separate comment on the post instead of under the customer's comment. It now lands in the right thread.
