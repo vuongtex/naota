@@ -7,3 +7,4 @@ Files in NAOTA with code adapted from Hermes Agent (and the Hermes source each o
 
 - `server/tool_args_repair.py`: `agent/message_sanitization.py` (repair of malformed tool-call argument JSON)
 - `server/compaction.py` (`_language_rule`): `agent/context_compressor.py` (summary language keyed on the user's own messages)
+- `server/secret_redact.py` (`redact_secret_fields`): `agent/redact.py` (credentials masked by field name: KEY=value, JSON/repr fields, numeric credentials)
