@@ -185,7 +185,7 @@ one = aux_engine._per_account("grok-cli", FakeCodex(), {"model": {}}, FakeCodex)
 check("a plan card with one account runs as before (one link, no account set)",
       len(one) == 1 and not hasattr(one[0], "account_id"))
 
-# #2100: the Antigravity step of the background order rotates accounts too (each extra one with its own HOME).
+# the Antigravity step of the background order rotates accounts too (each extra one with its own HOME).
 _real_avail, _real_agy = aux_engine.availability, aux_engine._build_antigravity
 aux_engine.availability = lambda sp, settings=None: (True, "")
 aux_engine._build_antigravity = lambda sp, cli, mode, tag: FakeCodex()

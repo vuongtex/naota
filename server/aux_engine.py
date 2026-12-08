@@ -915,7 +915,7 @@ class _FallbackChain:
                 # Plan engines (Codex, Grok, Claude) carry `account_provider`; API engines carry `provider`.
                 prov = getattr(e, "account_provider", None) or getattr(e, "provider", "")
                 # A plan account that says when it resets ("Resets in 111h48m") rests until then, kept over a restart
-                # as chat does, so later jobs start on the next account instead of retrying it every 5 minutes (#2100).
+                # as chat does, so later jobs start on the next account instead of retrying it every 5 minutes.
                 until = _stated_reset(error) if isinstance(plan, str) and plan else 0.0
                 if until:
                     model_routing.mark_rest(prov, acc, until=until, persist=True)
@@ -1414,7 +1414,7 @@ def _links_for_step(step: dict, cli, mode, tag, codex_profile, settings, claude_
                                                    lambda: _build_grok(sp, cli, mode, tag)), prov, level)
         if prov == ANTIGRAVITY:
             # Each extra Google account runs with its own HOME (plan_accounts.use sets agy_home); off Linux the card
-            # holds no extra account, so this stays one link on the machine's login (#2100).
+            # holds no extra account, so this stays one link on the machine's login.
             return _apply_link_effort(_per_account(ANTIGRAVITY, _build_antigravity(sp, cli, mode, tag), settings,
                                                    lambda: _build_antigravity(sp, cli, mode, tag)), prov, level)
         if prov in API_PROVIDERS:

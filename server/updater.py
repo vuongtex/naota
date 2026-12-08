@@ -349,7 +349,7 @@ def restore_local_changes(stash_oid):
     return False, detail
 
 
-# Runtime state the server writes into STATE_DIR (server/ by default) but that older releases tracked in git (#2090).
+# Runtime state the server writes into STATE_DIR (server/ by default) but that older releases tracked in git.
 # Releases kept committing new copies, so the stash of a running install conflicted with the release on every update.
 # Only these exact paths are handled; a conflict on any other file keeps the stash behaviour above.
 RUNTIME_STATE_FILES = (

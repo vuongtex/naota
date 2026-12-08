@@ -514,7 +514,7 @@ class ApiVoiceBrain(VoiceBrain):
 
 def _agy_account_env():
     """The environment of a voice `agy` on the Antigravity account a run uses now, the one /voice/options lists the
-    models of (#2193). None (the server's own) for account 1, as before."""
+    models of. None (the server's own) for account 1, as before."""
     try:
         import config as _cfg
         import plan_accounts

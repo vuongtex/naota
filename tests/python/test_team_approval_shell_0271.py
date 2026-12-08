@@ -222,7 +222,7 @@ check("store: join is refused once the request is decided",
       r.approvals.join(ap_a["approval_id"], step_id="s_c", requested_by="x", who="X", action="c") is None)
 
 
-# ═════ 6. Issue 2122: read-only commands with sort, uniq or a quoted `$` are read-only; every way to write is not ═════
+# ═════ 6. Read-only commands with sort, uniq or a quoted `$` are read-only; every way to write is not ═════
 READ_ONLY = [
     # the two commands from the issue
     'cd "/brains/Brain Default" && find social -type f | sort && cat ../a.md 2>/dev/null | grep -i -A2 "x\\|y"',
@@ -251,7 +251,7 @@ OUTSIDE = [
     "grep 'a'$x f", 'echo \\$x', 'echo "\\$x"', 'echo "\\`id\\`"', "grep '$x' f; echo $y", 'echo "$"$x',
     # line breaks stay refused anywhere, even inside quotes
     "ls\nrm x", "ls\rrm x", "grep 'a\nb' f", 'grep "a\rb" f',
-    # what review 0.207.0 and 0.267.0 refused before
+    # what earlier reviews refused
     "rm -rf /", "cat a > b", "python -c 'print(1)'", "find . -delete", "git push", "curl https://x",
     "rg --pre ./x.sh foo", "sort -o /etc/x a", "uniq a /root/.bashrc", "date -s 2030", "git diff --output=/tmp/x",
     "cat a; rm b", "cat a >> b", "echo hi | tee out", "sed -i s/a/b/ f", "sed 's/a/b/w out' f", "echo $(rm x)",

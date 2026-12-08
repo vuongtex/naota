@@ -88,7 +88,7 @@ e = messenger_bot._explain_error(200, "Cannot call API for app 123 on behalf of 
 check("app cut off from the account says reconnect the Page",
       ("Kết nối lại Page" in e or "Connect the Page again" in e) and "Live" not in e, e)
 check("plain 200 still explains development mode",
-      "pages_messaging" in messenger_bot._explain_error(200, "(#200) Permissions error"))
+      "pages_messaging" in messenger_bot._explain_error(200, " Permissions error"))
 
 # ============================================================
 # 2. Registry: Messenger is a bot channel with a webhook

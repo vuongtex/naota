@@ -90,7 +90,7 @@ _SHELL_CHARS = set(">|&;<`$\n")
 # inside quotes, counted as an outside action. Commands are now split on these separators outside quotes and each part
 # is checked on its own. Anything else that is not a word (>, <, &, parentheses) still means outside.
 _CHAIN = frozenset({";", "&&", "||", "|"})
-# Issue 2122: a line break is refused anywhere; `$` and backticks only where the shell would expand them (_expands).
+# A line break is refused anywhere; `$` and backticks only where the shell would expand them (_expands).
 _LINE_BREAKS = set("\n\r")
 # Output thrown away is still read-only: `2>/dev/null`, `>/dev/null`, `2>&1`.
 _DISCARD = re.compile(r"(?:(?<=\s)|^)(?:[12]?>\s*/dev/null|2>&1)(?=\s|$|;|&|\|)")

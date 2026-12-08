@@ -7,7 +7,7 @@ mất 1-2 giây im lặng. Nay Edge trả `StreamingResponse`. Hai chỗ dễ v�
   1. Edge lỗi NGAY (giọng không tồn tại, mất mạng) -> vẫn phải là 502 thật, không phải một
      stream 200 rỗng. Vì vậy khúc đầu được đợi TRƯỚC khi trả response.
   2. Header stream: Accept-Ranges none (trình duyệt đừng hỏi Range), Cache-Control no-cache.
-  3. Edge often drops one request (#2196): the same voice is retried up to 2 more times while no
+  3. Edge often drops one request: the same voice is retried up to 2 more times while no
      audio byte has arrived; only then does the client get a 502.
 Không chạm mạng: `edge_tts` bị thay bằng module giả trong sys.modules.
 """
@@ -74,7 +74,7 @@ check("edge stream: nối đủ mọi khúc audio theo thứ tự", r.content ==
 check("edge stream: Accept-Ranges none", r.headers.get("accept-ranges") == "none")
 check("edge stream: không Content-Length (chunked)", "content-length" not in {k.lower() for k in r.headers})
 
-# #2196: Edge drops the first two requests, the third one works
+# Edge drops the first two requests, the third one works
 _FakeCommunicate.attempts, _FakeCommunicate.voices, _FakeCommunicate.fail_first = 0, [], 2
 r = client.get("/tts", params={"text": "xin chào", "voice": "vi-VN-HoaiMyNeural"})
 check("edge retry: 200 after two dropped requests", r.status_code == 200)

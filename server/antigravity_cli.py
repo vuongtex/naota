@@ -937,7 +937,7 @@ def list_models(env: Optional[dict] = None) -> Optional[list]:
     """Danh sách model hỏi thẳng CLI. None = chưa cài CLI (phía trên còn biết mà nói lý do).
 
     `env`: variables of the plan account to ask (`plan_accounts.run_env`), merged over the server's own; None or {}
-    asks account 1 (#2193: an extra account may be offered other models than account 1).
+    asks account 1 (an extra account may be offered other models than account 1).
 
     Không giữ bảng model chép tay: Google đổi tên model liên tục, và chính người dùng mới là
     người biết tài khoản mình được cấp những gì. `agy models` trả đúng thứ hiện trong trình

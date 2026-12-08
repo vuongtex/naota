@@ -1,4 +1,4 @@
-"""The Antigravity model list comes from the account an `agy` run uses now, not always from account 1 (#2193).
+"""The Antigravity model list comes from the account an `agy` run uses now, not always from account 1.
 
     python tests/run.py antigravity_model_list_account      (no network, no real `agy`)
 

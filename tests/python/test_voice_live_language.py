@@ -34,7 +34,7 @@ class LiveLanguageTests(unittest.TestCase):
                 self.assertIn("Detect", auto.system)
 
     def test_fixed_locale_ignores_greetings_and_auto_is_unchanged(self):
-        # #2180: a greeting like "Hello" flipped a vi-VN call into English.
+        # a greeting like "Hello" flipped a vi-VN call into English.
         for provider in ("gemini", "openai", "gpt-live"):
             with self.subTest(provider=provider):
                 explicit = self.provider(provider, "vi-VN").system

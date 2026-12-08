@@ -134,7 +134,7 @@ GPT_LIVE_PROMPT = (
 GPT_LIVE_APPEND_MAX = 1400
 
 
-# The owner's saved address form and reply language bind the call; the rest is background (#2180).
+# The owner's saved address form and reply language bind the call; the rest is background.
 MEMORY_INDEX_LABEL = ("\n\nUser memory (index). How to address the user and yourself, and the reply language, "
                       "saved here are binding for the whole call; everything else is context only:\n")
 
@@ -153,7 +153,7 @@ def _language_instruction(language: str) -> str:
     if language == "auto":
         policy = "Detect the user's spoken language and reply in that language."
     else:
-        # A greeting like "Hello" must not flip a fixed-language call (#2180).
+        # A greeting like "Hello" must not flip a fixed-language call.
         policy = (f"The user selected recognition language {language}. Listen and reply in {language} for the whole call. "
                   "Switch only when the user explicitly asks for another language or speaks several full sentences in it; "
                   "never switch because of a greeting, a single word, a name or a borrowed phrase (such as \"Hello\" or \"OK\").")

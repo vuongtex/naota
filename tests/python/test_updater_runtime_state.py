@@ -1,4 +1,4 @@
-"""Real Git checks: runtime state files that a release tracks, changes or untracks never block an update (#2090).
+"""Real Git checks: runtime state files that a release tracks, changes or untracks never block an update.
 
 The server writes server/push_policy.json and friends at runtime, so on a running install they are always modified.
 Releases used to commit new copies of them, and the updater's `git stash apply --index` then conflicted on every

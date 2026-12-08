@@ -159,7 +159,7 @@ check("no em dash in the module", js.indexOf("\u2014") === -1 && js.indexOf("\u2
     /canReview = !!r\.pr_number && r\.integ !== "merged" && !r\.reviewing && !r\.merging/.test(det) && det.includes("data-rv-now"));
   check("findings come with Fix them and Skip and merge, and hide the plain Merge button",
     det.includes("data-rv-fix") && det.includes("data-rv-skip") && det.includes("canMerge && !found.length"));
-  // #2143: a merge GitHub refused (a draft PR on a repo with no CI) keeps its Merge button, so a person can try again.
+  // a merge GitHub refused (a draft PR on a repo with no CI) keeps its Merge button, so a person can try again.
   const render = new Function("esc", "tw", "CI_KEY", "INTEG_KEY", det + "; return detailHtml;")(
     function (s) { return String(s); }, function (k) { return k; }, {}, {});
   const row = (integ, ci) => render({ work: [{ full_name: "a/x", pr_number: 3, integ: integ, ci: ci }] });

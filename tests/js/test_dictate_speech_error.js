@@ -1,4 +1,4 @@
-/* A browser speech-recognition error does not end a recording the ear is still making (#2127).
+/* A browser speech-recognition error does not end a recording the ear is still making.
 
        node tests/js/test_dictate_speech_error.js
 

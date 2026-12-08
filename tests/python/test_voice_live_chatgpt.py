@@ -120,7 +120,7 @@ async def main():
           rs.get("initialItems") == [{"role": "user", "text": "Doanh thu hôm qua bao nhiêu?"},
                                      {"role": "assistant", "text": "Hôm qua 11 triệu."}])
     check("realtime/start: bộ nhớ vào prompt", "xưng anh" in rs.get("prompt", ""))
-    # #2180: the saved address form and language bind the call, they are not "context only".
+    # the saved address form and language bind the call, they are not "context only".
     rs_prompt = rs.get("prompt", "")
     check("realtime/start: memory label makes address form and language binding",
           "binding for the whole call" in rs_prompt and "chỉ làm ngữ cảnh" not in rs_prompt

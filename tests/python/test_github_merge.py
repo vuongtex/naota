@@ -194,7 +194,7 @@ w.NO_CI_GRACE_S = 180
 check("no CI: ready for a person, never merged by Naota", S().get("c5", "acme/noci")["integ"] == "ready"
       and not fake.pulls["acme/noci"][0]["merged"])
 
-# ---- #2143: a person's merge of a draft PR on a repo with no CI, and the retry after GitHub refused it ----
+# ---- a person's merge of a draft PR on a repo with no CI, and the retry after GitHub refused it ----
 def no_ci_row(chat, repo, text):
     wt_ = setup(chat, repo)
     r_ = push_change(chat, repo, wt_, "src/a.py", text)

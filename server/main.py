@@ -9806,7 +9806,7 @@ async def _fetch_provider_models(provider, m):
 
 
 def _agy_models(m: dict):
-    """`agy models` of the Antigravity account a run uses now, not always account 1 (#2193). Blocking."""
+    """`agy models` of the Antigravity account a run uses now, not always account 1. Blocking."""
     env = plan_accounts.run_env(m, "antigravity-cli")[1]
     return antigravity_cli.list_models(env) if env else antigravity_cli.list_models()
 
@@ -9934,7 +9934,7 @@ async def provider_models_index(provider: str, refresh: bool = False) -> dict:
     fallback = _gop_giu_thu_tu(d.get("default_models", []),
                                cat.get(d.get("catalog_key", "")) or [])
     now = time.time()
-    # ChatGPT's list belongs to one plan account (2026-11-23), Antigravity's too (#2193): a list kept while another
+    # ChatGPT's list belongs to one plan account, Antigravity's too: a list kept while another
     # account ran is not reused once the owner switches accounts or one rests out of quota. Others keep "" here.
     account = plan_accounts.current(m, provider) if provider in ("openai-oauth", "antigravity-cli") else ""
     c = _PROV_MODELS_CACHE.get(provider)
@@ -21413,7 +21413,7 @@ async def _tts_edge(text: str, voice: str, rate: str) -> bytes:
     return bytes(buf)
 
 
-# Pauses before Edge TTS retries 2 and 3 (#2196). Only a request that failed fast (a dropped connection) is
+# Pauses before Edge TTS retries 2 and 3. Only a request that failed fast (a dropped connection) is
 # retried: one that hung for _TTS_EDGE_RETRY_FAST_S or more is not, so a dead Edge never triples the wait.
 _TTS_EDGE_RETRY_DELAYS = (0.3, 0.8)
 _TTS_EDGE_RETRY_FAST_S = 5.0
@@ -21429,7 +21429,7 @@ async def _tts_edge_stream(text: str, voice: str, rate: str):
     trước khi trả response, lỗi thì nổ ở đây, còn các khúc sau mới stream.
     """
     import edge_tts   # lazy - xem ghi chú ở đầu file
-    # Edge often drops a single request (#2196): retry the SAME voice while no audio byte has
+    # Edge often drops a single request: retry the SAME voice while no audio byte has
     # arrived yet; once the first chunk is out the response is committed and streams as is.
     attempts = len(_TTS_EDGE_RETRY_DELAYS) + 1
     for attempt in range(1, attempts + 1):
