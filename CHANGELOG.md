@@ -6,6 +6,13 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.115.0] - 2026-12-09
+### Sửa lỗi
+- **Messenger báo đúng lỗi khi Meta chặn app**, chỉ cách gỡ thay vì bảo nhầm là app đang ở chế độ phát triển.
+- **Giọng nói ổn hơn.** Giọng Edge rớt mạng thì tự thử lại, đọc chữ không tự tắt giữa chừng, cuộc gọi giữ đúng cách xưng hô và ngôn ngữ bạn đã lưu.
+- **Antigravity nhiều tài khoản chạy đúng.** Việc nền xoay vòng các tài khoản, tài khoản hết lượt nghỉ tới giờ reset, ô chọn model hiện đúng tài khoản đang trả lời.
+- **Cập nhật và nhóm cần duyệt an toàn hơn.** Cập nhật không còn vướng file trạng thái máy tự ghi; nhóm cần duyệt chặn trợ lý tự dựng kho git để chạy lệnh, mà không bắt duyệt lệnh chỉ đọc. Merge GitHub bấm lại được sau lỗi bản nháp.
+
 ## [1.114.0] - 2026-12-08
 ### Sửa lỗi
 - **Cuộc chat dài giữ đúng ngôn ngữ của bạn.** Với bộ não dùng API key, khi cuộc chat dài Naota tóm tắt phần đầu để tiết kiệm. Bản tóm tắt đó từng có thể ra tiếng Việt dù bạn chat bằng tiếng Anh, kéo các câu trả lời sau lệch ngôn ngữ. Giờ tóm tắt luôn viết bằng ngôn ngữ bạn gõ, tên riêng và đường dẫn giữ nguyên.

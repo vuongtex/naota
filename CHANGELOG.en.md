@@ -4,6 +4,13 @@
 
 NAOTA release history. Newest first.
 
+## [1.115.0] - 2026-12-09
+### Fixed
+- **Messenger names the real error when Meta blocks the app**, and how to fix it, instead of blaming development mode.
+- **Steadier voice.** Edge voice retries a dropped request, dictation no longer stops early, and calls keep your saved address form and language.
+- **Several Antigravity accounts work right.** Background work rotates accounts, an account out of quota rests until its reset, and the model picker follows the account that answers.
+- **Safer updates and approval teams.** Updates no longer trip on state files the app writes; approval teams stop an assistant planting a git repository to run commands, without asking approval for read-only commands. GitHub merge can be retried after a draft refusal.
+
 ## [1.114.0] - 2026-12-08
 ### Fixed
 - **Long chats stay in your language.** With API key brains, Naota summarizes the start of a long chat to save room. That summary could come out in Vietnamese even when you chat in English, pulling later answers into the wrong language. The summary is now always written in the language you type, with names and paths left as they are.
