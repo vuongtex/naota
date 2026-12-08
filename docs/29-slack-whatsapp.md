@@ -12,7 +12,7 @@ Naota nói chuyện được trên Slack và WhatsApp, theo đúng hai cách nh�
 | Naota kết nối thế nào | Socket Mode: Naota tự mở kết nối, **không cần tên miền** | Webhook: Meta gọi vào Naota, **cần tên miền HTTPS** |
 | Nhóm | Kênh (Naota trả lời khi được gọi tên, trong thread) | Chỉ chat riêng |
 | File | Ảnh và tài liệu, cả hai chiều | Ảnh và tài liệu, cả hai chiều |
-| Tin thoại | Chép thành chữ (cần key Groq ở trang Models) | Chép thành chữ (như trên) |
+| Tin thoại | Chép thành chữ (cần một bộ nghe: gói ChatGPT, key Groq/OpenAI/Gemini hoặc bộ nghe offline) | Chép thành chữ (như trên) |
 | Nhắn trước | Lúc nào cũng được | Chỉ trong 24 giờ kể từ tin cuối của người đó |
 
 ---
