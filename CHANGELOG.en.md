@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.114.0] - 2026-12-08
+### Fixed
+- **Long chats stay in your language.** With API key brains, Naota summarizes the start of a long chat to save room. That summary could come out in Vietnamese even when you chat in English, pulling later answers into the wrong language. The summary is now always written in the language you type, with names and paths left as they are.
+
 ## [1.113.0] - 2026-12-08
 ### Fixed
 - **API brains no longer run a tool with empty input.** With DeepSeek, Groq, Ollama, OpenRouter and the other API key brains, a model that slipped a comma in a tool call used to make Naota run that tool with nothing in it (an empty message, an empty file). Small slips are now repaired and the tool runs with what the model meant.

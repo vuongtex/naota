@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.114.0] - 2026-12-08
+### Sửa lỗi
+- **Cuộc chat dài giữ đúng ngôn ngữ của bạn.** Với bộ não dùng API key, khi cuộc chat dài Naota tóm tắt phần đầu để tiết kiệm. Bản tóm tắt đó từng có thể ra tiếng Việt dù bạn chat bằng tiếng Anh, kéo các câu trả lời sau lệch ngôn ngữ. Giờ tóm tắt luôn viết bằng ngôn ngữ bạn gõ, tên riêng và đường dẫn giữ nguyên.
+
 ## [1.113.0] - 2026-12-08
 ### Sửa lỗi
 - **Bộ não API không còn chạy công cụ với tham số rỗng.** Với DeepSeek, Groq, Ollama, OpenRouter và các bộ não dùng API key, khi model viết sai một dấu phẩy trong lệnh gọi công cụ, Naota từng chạy công cụ đó mà không có nội dung gì (ví dụ gửi tin trống, ghi file trống). Giờ lỗi nhỏ được tự sửa và công cụ chạy đúng nội dung model muốn.
