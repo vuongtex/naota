@@ -6,7 +6,8 @@ NAOTA release history. Newest first.
 
 ## [1.119.0] - 2026-12-09
 ### Improved
-- In progress: porting customer memory with dates.
+- **Customer profiles date every fact.** Each line of a customer's profile (the note box in the Info panel of the Conversations page) now shows the day it was learned, for example "Interested in: jacket (05/12/2026)". You can see at a glance how recent each detail is.
+- **A new address replaces the old one.** When a customer changes their address, phone or email, the profile keeps the new one as the main one and moves the old one to an "old address" line with its end date. The bot reads the profile and uses the current one, so nothing ships to the old place.
 
 ## [1.118.0] - 2026-12-09
 ### Security
