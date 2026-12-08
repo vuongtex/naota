@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.115.0] - 2026-12-09
+### Improved
+- In progress: porting các bản sửa lỗi Messenger, giọng đọc, đọc chữ, cuộc gọi, Antigravity, cập nhật và nhóm duyệt.
+
 ## [1.114.0] - 2026-12-08
 ### Fixed
 - **Long chats stay in your language.** With API key brains, Naota summarizes the start of a long chat to save room. That summary could come out in Vietnamese even when you chat in English, pulling later answers into the wrong language. The summary is now always written in the language you type, with names and paths left as they are.
