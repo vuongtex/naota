@@ -4,6 +4,14 @@
 
 NAOTA release history. Newest first.
 
+## [1.116.0] - 2026-12-09
+### Added
+- **Hand an existing scheduled job to another assistant from chat.** Ask Naota to move jobs to an assistant and it does, for reminders and loops alike, with no delete and recreate. From the next run the job runs as that assistant; ask to give it back to Naota to undo.
+- **The job list in chat shows who runs each job.** When two assistants share a name, Naota asks which one instead of guessing.
+### Improved
+- **Naota voice notes reach Telegram as real voice messages.** Ask Naota to "read it to me" or turn on **Read it aloud** for a reminder, and the bot sends a voice message with a waveform and the 1.5x, 2x speed button, like a recorded one, instead of an mp3 music file. Without ffmpeg on the server, or with voice messages turned off, you still get the mp3 as before.
+- **The guides describe voice input correctly** for Telegram, Zalo and the other channels. A Groq key is no longer required: a ChatGPT plan, an OpenAI or Gemini key, or the offline ear all work.
+
 ## [1.115.0] - 2026-12-09
 ### Fixed
 - **Messenger names the real error when Meta blocks the app**, and how to fix it, instead of blaming development mode.
