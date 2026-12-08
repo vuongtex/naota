@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.117.0] - 2026-12-09
+### Added
+- **Each group picks when the AI speaks up.** In the Info panel of the Conversations page, "In this group, the AI speaks up when" now changes only the open group: one group can be on "Every message" while another stays on "Called by name". The first choice, "Bot setting", keeps the group on the bot-wide setting as before. Changing it used to change every group of the bot.
+
 ## [1.116.0] - 2026-12-09
 ### Added
 - **Hand an existing scheduled job to another assistant from chat.** Ask Naota to move jobs to an assistant and it does, for reminders and loops alike, with no delete and recreate. From the next run the job runs as that assistant; ask to give it back to Naota to undo.
