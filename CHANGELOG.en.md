@@ -6,7 +6,8 @@ NAOTA release history. Newest first.
 
 ## [1.118.0] - 2026-12-09
 ### Security
-- In progress.
+- **Keys without a familiar shape are masked too.** Sales, shipping and marketplace keys usually lack the prefix AI keys have, so they used to show in full when the assistant opened a config file in the terminal or read a web page. Naota now spots a key by the name of the field that holds it (password, token, API key...) and masks it before the assistant reads it or it lands in the chat log.
+- **All-digit keys are masked as well.** A key made only of digits used to pass through unmasked.
 
 ## [1.117.0] - 2026-12-09
 ### Added

@@ -8,7 +8,8 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.118.0] - 2026-12-09
 ### Bảo mật
-- Đang viết.
+- **Che cả những khoá không có dạng quen.** Khoá của phần mềm bán hàng, giao vận hay sàn thường không có đầu nhận dạng như khoá AI, nên trước đây lọt nguyên văn khi trợ lý mở file cấu hình trong terminal hay đọc trang web. Giờ Naota nhận ra khoá theo tên ô chứa nó (mật khẩu, token, API key...) và che đi trước khi trợ lý đọc hay ghi vào nhật ký chat.
+- **Khoá toàn chữ số cũng được che.** Trước đây một khoá chỉ có số đi qua mà không bị che.
 
 ## [1.117.0] - 2026-12-09
 ### Thêm mới
