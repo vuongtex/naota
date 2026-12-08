@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.113.0] - 2026-12-08
+### Improved
+- In progress: porting sửa tham số công cụ bị hỏng.
+
 ## [1.111.0] - 2026-12-08
 ### Fixed
 - **The version number and the Update button at the bottom left share one row again.** In the previous version the button dropped to a second line and looked off. Both now fit on one row, and the English label for a pending update is a short "Update".
