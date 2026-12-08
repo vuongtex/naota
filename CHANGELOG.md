@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.113.0] - 2026-12-08
+### Sửa lỗi
+- **Bộ não API không còn chạy công cụ với tham số rỗng.** Với DeepSeek, Groq, Ollama, OpenRouter và các bộ não dùng API key, khi model viết sai một dấu phẩy trong lệnh gọi công cụ, Naota từng chạy công cụ đó mà không có nội dung gì (ví dụ gửi tin trống, ghi file trống). Giờ lỗi nhỏ được tự sửa và công cụ chạy đúng nội dung model muốn.
+- **Lệnh gọi bị cắt dở thì không chạy, model được báo để gửi lại.** Lượt chat cũng không còn hỏng giữa chừng vì một lệnh gọi viết sai.
+
 ## [1.111.0] - 2026-12-08
 ### Sửa lỗi
 - **Số phiên bản và nút Cập nhật ở góc dưới bên trái lại nằm cùng một hàng.** Ở bản trước, nút Cập nhật bị rơi xuống dòng dưới trông lệch. Giờ cả hai gọn trên một hàng, kể cả khi nút đổi thành "Có bản mới".
