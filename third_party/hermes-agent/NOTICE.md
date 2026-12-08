@@ -1,0 +1,8 @@
+# Hermes Agent
+
+Some NAOTA code is adapted from Hermes Agent by Nous Research (https://github.com/NousResearch/hermes-agent),
+used under the MIT License. The full license text is in `LICENSE` next to this file.
+
+Files in NAOTA with code adapted from Hermes Agent (and the Hermes source each one follows):
+
+- `server/tool_args_repair.py`: `agent/message_sanitization.py` (repair of malformed tool-call argument JSON)

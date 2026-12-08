@@ -29,6 +29,7 @@ import limit_learner
 import localefmt
 import vision_input
 import steer_inbox   # messages the owner sends while a turn runs
+import tool_args_repair   # malformed tool-call arguments are repaired or refused, never run empty
 import tool_result_reuse   # 2026-11-17: repeated results become references, JSON compact
 import section_select   # 2026-11-18: the turn's request, for choosing the parts of a long skill
 
@@ -2694,10 +2695,13 @@ async def _cc_tool_loop(url, headers, model, messages, mcp_tools, mcp_route, rea
             msgs.append(_asst)
             for tc in tcs:
                 fn = (tc.get("function") or {}).get("name")
-                try:
-                    args = json.loads((tc.get("function") or {}).get("arguments") or "{}")
-                except json.JSONDecodeError:
-                    args = {}
+                args, args_error = tool_args_repair.parse_tool_arguments((tc.get("function") or {}).get("arguments"))
+                if isinstance(tc.get("function"), dict):
+                    # The history keeps valid JSON: a malformed string makes strict APIs reject the next request.
+                    tc["function"]["arguments"] = tool_args_repair.wire_arguments(tc["function"].get("arguments"), args)
+                if args_error:
+                    msgs.append({"role": "tool", "tool_call_id": tc.get("id"), "content": args_error})
+                    continue
                 if _schedule_tool_allowed(messages, fn, args):
                     yield {"type": "tool_call", "name": fn, "input": args}
                     result = await _call_tool_for_model(mcp_route, fn, args)
@@ -3182,10 +3186,13 @@ async def _responses_with_mcp_account(access_token, account_id, model, messages,
                     if o.get("type") in ("message", "function_call", "reasoning"):
                         items.append(o)
                 for fc in fcalls:
-                    try:
-                        args = json.loads(fc.get("arguments") or "{}")
-                    except json.JSONDecodeError:
-                        args = {}
+                    args, args_error = tool_args_repair.parse_tool_arguments(fc.get("arguments"))
+                    # The history keeps valid JSON: a malformed string makes the API reject the next request.
+                    fc["arguments"] = tool_args_repair.wire_arguments(fc.get("arguments"), args)
+                    if args_error:
+                        items.append({"type": "function_call_output", "call_id": fc.get("call_id"),
+                                      "output": args_error})
+                        continue
                     if _schedule_tool_allowed(messages, fc.get("name"), args):
                         yield {"type": "tool_call", "name": fc.get("name"), "input": args}
                         result = await _call_tool_for_model(mcp_route, fc.get("name"), args)

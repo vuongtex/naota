@@ -5,8 +5,9 @@
 NAOTA release history. Newest first.
 
 ## [1.113.0] - 2026-12-08
-### Improved
-- In progress: porting sửa tham số công cụ bị hỏng.
+### Fixed
+- **API brains no longer run a tool with empty input.** With DeepSeek, Groq, Ollama, OpenRouter and the other API key brains, a model that slipped a comma in a tool call used to make Naota run that tool with nothing in it (an empty message, an empty file). Small slips are now repaired and the tool runs with what the model meant.
+- **A tool call cut off midway is not run; the model is told to send it again.** A turn also no longer breaks halfway because of one badly written call.
 
 ## [1.111.0] - 2026-12-08
 ### Fixed
