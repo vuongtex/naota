@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.119.0] - 2026-12-09
+### Cải thiện
+- **Hồ sơ khách ghi ngày cho từng điều.** Mỗi dòng trong hồ sơ khách (ô ghi chú ở bảng Thông tin của trang Hội thoại) giờ có ngày biết điều đó, ví dụ "Quan tâm: áo khoác (05/12/2026)". Bạn nhìn là biết khách thích gì từ bao giờ.
+- **Địa chỉ mới thay địa chỉ cũ.** Khách đổi địa chỉ, số điện thoại hay email thì hồ sơ giữ cái mới làm cái chính, cái cũ chuyển sang dòng "Địa chỉ cũ" kèm ngày. Bot đọc hồ sơ và giao theo cái mới, không gửi nhầm về chỗ cũ.
+
 ## [1.118.0] - 2026-12-09
 ### Bảo mật
 - **Che cả những khoá không có dạng quen.** Khoá của phần mềm bán hàng, giao vận hay sàn thường không có đầu nhận dạng như khoá AI, nên trước đây lọt nguyên văn khi trợ lý mở file cấu hình trong terminal hay đọc trang web. Giờ Naota nhận ra khoá theo tên ô chứa nó (mật khẩu, token, API key...) và che đi trước khi trợ lý đọc hay ghi vào nhật ký chat.
