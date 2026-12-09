@@ -6,6 +6,15 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.122.0] - 2026-12-10
+### Thêm mới
+- **Nút bấm trên Telegram.** Bản nháp hay câu hỏi Naota gửi qua Telegram giờ có nút bấm ngay dưới tin (ví dụ Đăng, Sửa, Bỏ). Bấm một cái là Naota làm luôn.
+- **Webhook chạy thẳng công cụ**, không qua AI, nên báo ngay và không tốn token. Có nút thử với dữ liệu mẫu trước khi lưu.
+
+### Sửa lỗi
+- **Messenger không lỡ tin khách.** Naota đối chiếu hộp thư Trang với Hộp thư của mình, báo khi có tin bị lỡ. Khách gửi ảnh rồi nhắn thêm thì bot trả lời một lần. Đồng hồ máy chủ chạy sai giờ cũng không làm bot im lặng.
+- **Bot báo "cần người" đúng hơn.** Bot tự biết lúc nào cần bạn vào giúp, dù bạn đổi cách bot nói. Bot chỉ báo khách chuyển tin lỗi khi lỗi thật, Hộp thư hiện bot đã chuyển tin cho ai.
+
 ## [1.121.0] - 2026-12-10
 ### Sửa lỗi
 - **Zalo hiểu khách hơn.** Khách gửi ghim vị trí thì bot đọc được để trả lời. Khách mở đầu bằng một sticker thì bot chào lại. Trong nhóm, bot xem đủ cả loạt ảnh và đọc được file PDF gửi từ trước.

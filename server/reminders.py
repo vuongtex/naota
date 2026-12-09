@@ -1151,6 +1151,10 @@ class RemindersFeature:
                     kw["dedup"] = f"rem:{rem.get('id', '')}:{slot}" + (f":r{attempt}" if attempt else "")
                 if notice and _nhan_kw(self.deps.send_telegram, "notice"):
                     kw["notice"] = notice
+                # A NAOTA_ASK / NAOTA_CARD buttons block becomes tap buttons on the owner's Telegram.
+                btns = channel_context.reply_buttons(msg)
+                if btns and _nhan_kw(self.deps.send_telegram, "buttons"):
+                    kw["buttons"] = btns
                 ok, send_err = await self.deps.send_telegram(
                     rem.get("chat_id", ""), channel_context.strip_control_blocks(msg), **kw)
             except Exception as e:

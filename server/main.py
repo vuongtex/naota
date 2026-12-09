@@ -196,6 +196,7 @@ import workflow_graph          # Phase 10: workflow -> capability graph (thuần
 import workflow_runtime        # Phase 10: chạy graph có checkpoint/resume
 import write_path_runtime    # Phase 9: write có xác nhận, idempotency và reconcile
 from telegram_bot import TelegramBot, parse_chat_ids as tg_parse_ids
+import telegram_reply_buttons   # tap buttons under the owner's Telegram messages
 import zalo_bot   # kênh Zalo Bot của chủ (API chính thức) - cùng khế ước với TelegramBot
 import owner_channels   # owner's control channels on Slack and WhatsApp
 import whatsapp_bot     # WhatsApp transport + webhook router
@@ -215,6 +216,7 @@ import push_presence      # which chat the owner is reading on any device: no pu
 import push_policy        # what earns a buzz: learning, daily budget, digest, urgent check
 import turn_done_notice   # a long chat turn that finishes rings the bell (the owner has left the screen)
 import chatbot_log       # nhật ký hội thoại khách + thống kê câu bot trả lời không nổi
+import bot_need_human    # the bot model asks for a person
 import chatbot_runtime   # bộ giám sát Bot chuyên trách (mỗi bot một poller Telegram)
 import agent_avatar
 import avatar_upload   # ảnh đại diện tự tải lên của trợ lý và nhóm
@@ -17237,7 +17239,7 @@ def _report_route(owner_chat, brain, kind, quiet=False, filtered=False) -> dict:
 
 async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
                         quiet=False, ngan="", viec=None, web="", card="", brain="", dedup="",
-                        level="", group="", title="", summary="", in_chat=True) -> tuple:
+                        level="", group="", title="", summary="", in_chat=True, buttons=None) -> tuple:
     """Báo cáo cho NGƯỜI YÊU CẦU loop/task (mặc định của Naota). Quy tắc:
       - owner_chat dạng "web:<sid>" → đẩy thẳng vào ĐÚNG khung chat web đã giao việc.
       - owner_chat dạng "zalo:<id>" → gửi qua bot Zalo cho ĐÚNG người đó.
@@ -17267,6 +17269,9 @@ async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
     về nguyên vẹn, không phải một mẩu cụt kèm lời mời đi sang trang khác đọc nốt.
 
     `in_chat=False`: the bell, the push and the outside channels only, no copy in the web chat.
+
+    `buttons`: the tap buttons of the report (`channel_context.reply_buttons` of its raw text). Only an
+    outside channel that can draw them uses them (the owner's Telegram); everywhere else the numbered list stays.
 
     Trả (ok, error). `ok` là ĐÃ TỚI ĐƯỢC NGƯỜI DÙNG, và hòm thư tính là tới: nó nằm ở
     server, còn sau F5, thấy được từ máy khác. Nhờ vậy một cái nhắc hẹn trên máy chưa đấu
@@ -17320,7 +17325,7 @@ async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
     ext = route.get("external") or ""
     if ext:
         # Each channel on its own: one that fails does not stop the other or lose the report.
-        ok2, err2 = await _gui_qua_kenh(ext, text, ngan=ngan, viec=viec, web=web, card=card)
+        ok2, err2 = await _gui_qua_kenh(ext, text, ngan=ngan, viec=viec, web=web, card=card, buttons=buttons)
         ok, err = (ok or ok2), (err if ok2 else (err2 or err))
     if ok or not vao_hom:
         return ok, ("" if ok else err)
@@ -17349,7 +17354,7 @@ def _cat_cho_tg(text: str) -> str:
     return t[:_TRAN_TIN_TG].rstrip() + "\n\n… (còn nữa - xem đầy đủ trong hòm thư của Naota)"
 
 
-async def _gui_qua_kenh(owner_chat, text, *, ngan="", viec=None, web="", card="") -> tuple:
+async def _gui_qua_kenh(owner_chat, text, *, ngan="", viec=None, web="", card="", buttons=None) -> tuple:
     """Gửi qua ĐÚNG kênh đã giao việc. Tách khỏi `_notify_owner` để chỗ đó chỉ còn lo việc
     ghép hai đường (hòm thư + kênh), không lẫn với chi tiết của từng nhà.
 
@@ -17389,11 +17394,15 @@ async def _gui_qua_kenh(owner_chat, text, *, ngan="", viec=None, web="", card=""
     if not cid or cid not in ids:
         return False, ("Không rõ người nhận Telegram" if not cid else "Chat Telegram này không nằm trong danh sách được phép")
     target = cid
+    payload = {"chat_id": target, "text": _cat_cho_tg(text)}
+    keys = telegram_reply_buttons.keyboard(target, buttons) if buttons else None
+    if keys:
+        # A draft to approve gets tap buttons in place of its numbered list.
+        payload.update(text=_cat_cho_tg(channel_context.drop_button_list(text, buttons)), reply_markup=keys)
     import httpx
     try:
         async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                             json={"chat_id": target, "text": _cat_cho_tg(text)})
+            r = await c.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
             d = r.json() if r.content else {}
             if d.get("ok"):
                 return True, ""
@@ -17644,7 +17653,8 @@ def _notify_live_warn() -> str:
         return ""
 
 
-async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", notice=None, in_chat=True) -> tuple:
+async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", notice=None, in_chat=True,
+                        buttons=None) -> tuple:
     """Đường BÁO của nhắc hẹn. Cùng chữ ký (chat_id, text) -> (ok, err) như `_tg_send_to` cũ,
     nhưng đi qua `_notify_owner` nên nhắc hẹn được đúng ba thứ mà trước đây nó không có:
     hòm thư ở server, đẩy về khung chat web khi chat_id là "web:<sid>", và thông báo đẩy.
@@ -17656,7 +17666,7 @@ async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", no
                                viec=viec, web=web, brain=brain, dedup=dedup,
                                level=str(n.get("level") or ""), group=str(n.get("group") or ""),
                                title=str(n.get("title") or ""), summary=str(n.get("summary") or ""),
-                               in_chat=in_chat)
+                               in_chat=in_chat, buttons=buttons)
 
 
 async def _voice_note_rel(brain, text) -> str:
@@ -17837,6 +17847,15 @@ async def _webhook_call_tool(brain, level, name, args):
     return str(await mcp_client.call_route(route, name, args or {}))
 
 
+async def _webhook_list_tools(brain, level):
+    """The tools a webhook may run directly, the hub's full list at the hook's level (no lazy tier)."""
+    if brain and brain != "brain" and not os.path.isdir(brain):
+        return []
+    specs, _ = await mcp_hub.discover_all(level, vault_root=str(_brain_root(brain)), include_plugins=True,
+                                          tool_allowlist=("*",))
+    return specs
+
+
 async def _webhook_send(chat_id, text, viec=None, web="", brain="", dedup=""):
     return await _notify_owner(chat_id, text, kind="report", source="webhook",
                                viec=viec, web=web, brain=brain, dedup=dedup)
@@ -17858,6 +17877,7 @@ webhook_feature = webhook_lazy.register(app, dict(
     plugin_handler=lambda brain, slug, name: plugins_host.find_webhook_handler(
         (str(_brain_root(brain)) if (not brain or brain == "brain" or os.path.isdir(brain)) else None), slug, name),
     call_tool=_webhook_call_tool,
+    list_tools=_webhook_list_tools,
     brain_exists=lambda brain: (not brain or brain == "brain" or os.path.isdir(brain)),
 ))
 
@@ -29822,6 +29842,32 @@ def _tg_ket(clean_out, files, canh_bao="", loi=(), khach=False):
     return {"text": txt, "files": files or []}
 
 
+def _tg_buttons(ket, raw, bot=None):
+    """Carry the tap buttons of the raw answer (its NAOTA_ASK or NAOTA_CARD buttons block) next to its text.
+
+    Only `_tg_owner_answer` draws them, on the owner's own Telegram; other channels ignore the key and keep the
+    numbered list. A dedicated bot never gets them: customer chats are not part of this. A bot turn carries the
+    model's need-human message instead (`_bot_need_human`)."""
+    if bot:
+        return _bot_need_human(ket, raw)
+    btns = channel_context.reply_buttons(raw)
+    if btns and isinstance(ket, dict):
+        ket["buttons"] = btns
+    return ket
+
+
+def _bot_need_human(ket, raw):
+    """Carry the bot model's `<!-- NAOTA_NEED_HUMAN: ... -->` message from the RAW answer as `ket["need_human"]`.
+
+    `channel_context.strip_control_blocks` drops every NAOTA_* block from the text, this one too, so the chatbot runtime
+    never saw it there: the turn was not flagged and the bell stayed silent. The text keeps no marker either way."""
+    if isinstance(ket, dict):
+        note = bot_need_human.pick(raw)[1]
+        if note is not None:
+            ket["need_human"] = note
+    return ket
+
+
 # How many MESSAGES (customer and bot counted separately) a bot keeps of its chat with one person. A hard cut, not
 # a summary as on the owner's chat: a summary is one more model call, and a bot answering strangers has to stay
 # fast and cheap.
@@ -29933,7 +29979,7 @@ def _bot_ket(out, lich_su):
     """Đóng gói câu trả lời của một lượt bot đã chạy được."""
     lich_su.append({"role": "assistant", "content": out})
     _trim_bot_history(lich_su)   # cắt SAU khi thêm, không thì trần bị vượt đúng một lượt mỗi vòng
-    return {"text": channel_context.strip_control_blocks(out), "files": []}
+    return _bot_need_human({"text": channel_context.strip_control_blocks(out), "files": []}, out)
 
 
 # `_bot_cli_du_phong` đã gỡ. Nó là đường LUI cho ca "đọc không ra token OAuth nên
@@ -30691,7 +30737,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
             # Rỗng = đường tắt hụt (token gói thuê bao hết hạn, model không trả gì). Rơi
             # xuống engine đầy đủ bên dưới, người dùng vẫn có câu trả lời.
             if _txt.strip():
-                return {"text": channel_context.strip_control_blocks(_txt), "files": []}
+                return _tg_buttons({"text": channel_context.strip_control_blocks(_txt), "files": []}, _txt, bot)
 
     if prov in ("grok-cli", "antigravity-cli") or (prov == "openai-oauth" and not codex_steer.enabled()):
         # one-shot engines take nothing mid-turn; what the owner sends meanwhile runs as the next turn.
@@ -30741,7 +30787,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         # như một câu lỗi: không vào nhật ký bộ nhớ, không vào vòng tự học.
         if not out:
             return "(không có nội dung)"
-        return {"text": channel_context.strip_control_blocks(out), "files": []}
+        return _tg_buttons({"text": channel_context.strip_control_blocks(out), "files": []}, out, bot)
 
     if prov == "antigravity-cli":
         # Cùng khuôn nhánh Grok Build ngay trên: giữ object engine trong `sess` để mạch hội
@@ -30787,7 +30833,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         # như một câu lỗi: không vào nhật ký bộ nhớ, không vào vòng tự học.
         if not out:
             return "(không có nội dung)"
-        return {"text": channel_context.strip_control_blocks(out), "files": []}
+        return _tg_buttons({"text": channel_context.strip_control_blocks(out), "files": []}, out, bot)
 
     if prov == "openai-oauth":
         # Telegram dùng cùng Codex CLI + MCP native như dashboard. Trước đây nhánh OAuth
@@ -30933,7 +30979,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         clean_out = channel_context.strip_attached_media(
             channel_context.strip_control_blocks(out), files, _brain_root(brain)
         )
-        return _tg_ket(clean_out, files, canh_bao, loi, khach=_bot_full)
+        return _tg_buttons(_tg_ket(clean_out, files, canh_bao, loi, khach=_bot_full), out, bot)
     if (kind == "api" and api_key) or kind == "oauth":
         label = _api_label(prov)
         ident = (f"\n\n[Sự thật hệ thống: bạn chạy qua {label}, model '{api_model}'. "
@@ -31014,7 +31060,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         clean_out = channel_context.strip_attached_media(
             channel_context.strip_control_blocks(out), files, _brain_root(brain)
         )
-        return _tg_ket(clean_out, files, "", loi, khach=_bot_full)
+        return _tg_buttons(_tg_ket(clean_out, files, "", loi, khach=_bot_full), out, bot)
     else:
         _goc = _brain_root(brain)
         if sess["cli"] is None or getattr(sess["cli"], "cwd", None) != _goc:
@@ -31123,7 +31169,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
         clean_out = channel_context.strip_attached_media(
             channel_context.strip_control_blocks(out), files, _brain_root(brain)
         )
-        return _tg_ket(clean_out, files, "", loi, khach=_bot_full)
+        return _tg_buttons(_tg_ket(clean_out, files, "", loi, khach=_bot_full), out, bot)
 
 
 async def _tg_help_text(brain):
@@ -31377,6 +31423,13 @@ async def _tg_callback(data, chat=None):
     chat = chat_id người bấm → nút brain chỉ đổi cho PHIÊN của họ (model vẫn đổi toàn cục)."""
     data = data or ""
     chat_key = str(chat or "default")
+    if data.startswith(telegram_reply_buttons.PREFIX):
+        # A tap button under an answer or a report: the owner "sends" its reply. Only the chat it was sent to.
+        hit = telegram_reply_buttons.take(data, chat)
+        if not hit:
+            return {"alert": localefmt.chu("Nút này đã dùng hoặc hết hạn", "This button was used or has expired"),
+                    "chosen": ""}
+        return {"alert": "", "chosen": telegram_reply_buttons.chosen_text(hit), "as_message": hit["reply"]}
     if data == "mx":
         return {"text": "Đã đóng bảng chọn model.", "alert": "Đã đóng"}
     # ---- nút chọn brain (bs:<idx> | bx) - tác động PHIÊN của người bấm ----
@@ -31836,6 +31889,12 @@ async def _tg_owner_answer(text, meta=None, progress=None, channel="telegram"):
         head = "\n\n".join(x for x in (r["notice"], f"🤝 {ag['name']}" if ag else "") if x)
         if head:
             out["text"] = head + "\n\n" + (out.get("text") or "")
+        btns = out.pop("buttons", None)
+        keys = telegram_reply_buttons.keyboard(chat, btns) if (btns and channel == "telegram") else None
+        if keys:
+            # Tap buttons in place of the numbered list; the stored turn keeps the list as the record.
+            out["text"] = channel_context.drop_button_list(out.get("text") or "", btns)
+            out["reply_markup"] = keys
     elif r["notice"]:
         out = r["notice"] + "\n\n" + str(out or "")
     return out
@@ -32860,6 +32919,13 @@ async def messenger_check(request: Request):
             info = await messenger_setup.debug_token(c, cr["access_token"], app_id, cr["app_secret"])
             wh = await messenger_setup.instagram_webhook(c, app_id, cr["app_secret"])
             chk.setdefault("items", []).append(messenger_setup.instagram_item(ig, info.get("scopes", []), wh))
+        # Settings can all be right while customers' messages still never arrive. Compare the Page's own
+        # inbox with Naota's; Repair files the missed ones in the inbox.
+        inb = await messenger_setup.inbound_check(c, aid, cr["page_id"], cr["access_token"], cr["app_secret"],
+                                                  repair=bool(body.get("repair")))
+        chk.setdefault("items", []).append(inb["item"])
+        if inb["item"]["ok"] is False:
+            chk["ok"] = False
     return {"ok": True, "account": _ms_account_view(channel_accounts.get_account(aid) or a),
             "check": chk, "repair_errors": errs}
 
