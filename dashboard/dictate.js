@@ -253,6 +253,7 @@
     var segments = [], parked = false, SRnow = null, planNow = null, mime = "audio/webm";
     var state = function (s) { if (opts.onState) opts.onState(s); };
     var reported = false;   // an error was already shown for this press: "nothing" would only hide it
+    var deaf = false;   // recognizer died, recorder on: a partial draft is not sent
     var err = function (c) {
       if (c === "nothing" && reported) return;
       reported = true;
@@ -281,7 +282,7 @@
       var ext = /mp4/.test(blob.type) ? "m4a" : /ogg/.test(blob.type) ? "ogg" : "webm";
       fd.append("file", blob, "voice." + ext);
       fd.append("lang", "auto");
-      fd.append("draft", spoken);
+      fd.append("draft", deaf ? "" : spoken);
       // The chat being dictated into: a partner's chat hears with the ear of that partner's own model.
       var sid = "";
       try { sid = typeof opts.session === "function" ? String(opts.session() || "") : ""; } catch (e) { sid = ""; }
@@ -435,8 +436,8 @@
         if (e && e.error === "service-not-allowed") { fatal = true; err("service"); }
         else if (e && e.error === "not-allowed") { fatal = true; err("denied"); }
         else if (e && e.error !== "no-speech" && e.error !== "aborted") {
-          // A live recorder hears it all: record on, no live text.
-          fatal = true; quiet = !!(planNow && planNow.record && media); if (!quiet) err("failed");
+          // A live recorder hears it all: record on, no live text, no draft.
+          fatal = true; quiet = deaf = !!(planNow && planNow.record && media); if (!quiet) err("failed");
         }
       };
       r.onend = function () {
@@ -458,7 +459,7 @@
 
     function start() {
       if (on || finishing || closing) return;
-      on = true; spoken = ""; cancelled = false; reported = false;
+      on = true; spoken = ""; cancelled = false; reported = false; deaf = false;
       segments = []; parked = false; planNow = null;
       early = null; busyShown = false; stopAt = 0; closing = false;
       var SR = recognizer();
