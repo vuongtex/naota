@@ -4,6 +4,15 @@
 
 NAOTA release history. Newest first.
 
+## [1.122.0] - 2026-12-10
+### Added
+- **Tap buttons on Telegram.** Drafts and questions Naota sends to your Telegram now come with buttons such as Post, Edit and Drop. One tap does it.
+- **Webhooks run a tool directly**, with no AI, so alerts go out at once without spending tokens. A try button tests it with sample data before you save.
+
+### Fixed
+- **Messenger no longer misses customer messages.** Naota compares the Page inbox with its own and flags missed messages. A photo followed by a few lines gets one answer. A wrong server clock no longer silences the bot.
+- **"Needs a human" is more reliable.** The bot decides by itself when you must step in, whatever wording it uses. It reports a failed hand-off only when it really failed, and the inbox shows who it passed a message on to.
+
 ## [1.121.0] - 2026-12-10
 ### Fixed
 - **Zalo understands customers better.** The bot reads a shared location and greets a customer who opens with a sticker. In groups it sees a whole batch of photos and can read a PDF sent earlier.

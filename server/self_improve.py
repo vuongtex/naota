@@ -1059,6 +1059,10 @@ class LoopFeature:
                     kw = {}
                     if _accepts(self.deps.report, "brain"):
                         kw = {"brain": vault_root, "dedup": f"loop:{vault_root}:{slug}:{patch['last_run']}"}
+                    # A NAOTA_ASK / NAOTA_CARD buttons block becomes tap buttons on the owner's Telegram.
+                    btns = channel_context.reply_buttons("\n\n".join(parts))
+                    if btns and _accepts(self.deps.report, "buttons"):
+                        kw["buttons"] = btns
                     asyncio.create_task(self.deps.report(
                         loop.get("owner_chat", ""),
                         channel_context.strip_control_blocks("\n\n".join(parts)),

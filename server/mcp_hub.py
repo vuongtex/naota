@@ -47,6 +47,7 @@ import wiki_recall    # naota_wiki: the brain's wiki/ and sources/ searched inst
 import code_mode
 import delivery_ledger   # What a tool delivered is not sent again
 import secret_guard
+import send_receipt     # A send tool tells the model sent, failed or unknown
 import main_prompt_rendering   # the router's fixed skill order, shared with the system prompt
 import skill_finder      # Find a skill by its whole description (search, suggestions, learning)
 import skill_router
@@ -506,6 +507,18 @@ def _shaped_call(call, ent, fn, scope):
         return shaped.text if shaped.kind in tool_result_shaper.CHANGED_KINDS else result
 
     return _call
+
+
+def add_send_receipts(route):
+    """A connection or plugin tool that sends a message ends a model's result with a DELIVERY line (sent,
+    failed or unknown, send_receipt.py), so a bot never guesses whether its message went out. Outside the shaping, the
+    guard and plugin hooks, which keep seeing the tool's own result."""
+    for fn, ent in route.items():
+        name = ent.get("tool") or fn
+        if (ent.get("call") and (ent.get("conn") or ent.get("source_type") == "plugin")
+                and ent.get("effect") != "read" and send_receipt.is_send_tool(name)):
+            ent["call"] = send_receipt.wrap(ent["call"], name)
+    return route
 
 
 def _guard(ent, fn, mode):
@@ -2518,6 +2531,7 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
     for fn, ent in route.items():
         if ent.get("conn") and ent.get("tool") and ent.get("call"):
             ent["call"] = _shaped_call(ent["call"], ent, fn, str(vault_root or ""))
+    add_send_receipts(route)
     inventory_tools = list(tools_spec)
     inventory_route = dict(route)
     query_route.update(route)
