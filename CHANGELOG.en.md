@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.123.0] - 2026-12-10
+### Improved
+- **Needs you cards say what to do.** On an assistant's Jobs tab, the first line names the decision (answer, approve, allow...) and how long it has waited. The body shows the whole question and the work done, so you need not open the job.
+- **Resolve it on the card.** An answer box and Fix it, Keep as is, Approve, Allow and Retry buttons sit on the card. On a phone the text is larger and the main button spans the card.
+- **Waiting cards say what they wait for.** When AI self-driving is off, the card says the job will not start by itself and offers to turn it on or run just this one.
+
 ## [1.122.0] - 2026-12-10
 ### Added
 - **Tap buttons on Telegram.** Drafts and questions Naota sends to your Telegram now come with buttons such as Post, Edit and Drop. One tap does it.

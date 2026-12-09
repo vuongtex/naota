@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.123.0] - 2026-12-10
+### Cải thiện
+- **Thẻ "Cần bạn" nói rõ việc cần làm.** Ở tab Công việc của cộng sự, dòng đầu thẻ gọi tên quyết định (trả lời, duyệt, cho phép...) và đã chờ bao lâu. Thân thẻ ghi đủ câu hỏi và phần đã làm, khỏi phải mở việc.
+- **Giải quyết ngay trên thẻ.** Có sẵn ô trả lời và các nút Sửa lại, Nhận như vậy, Duyệt, Cho phép, Thử lại. Trên điện thoại chữ to hơn, nút chính rộng hết thẻ.
+- **Thẻ "Đang chờ" nói chờ cái gì.** AI tự vận hành đang tắt thì thẻ báo rõ việc sẽ không tự chạy, kèm nút bật lên hoặc chạy riêng việc đó.
+
 ## [1.122.0] - 2026-12-10
 ### Thêm mới
 - **Nút bấm trên Telegram.** Bản nháp hay câu hỏi Naota gửi qua Telegram giờ có nút bấm ngay dưới tin (ví dụ Đăng, Sửa, Bỏ). Bấm một cái là Naota làm luôn.
