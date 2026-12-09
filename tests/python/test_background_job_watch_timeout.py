@@ -1,4 +1,4 @@
-"""A background job past its watch time can still be stopped, and never reads "still running" once it is gone (issue 2139).
+"""A background job past its watch time can still be stopped, and never reads "still running" once it is gone.
 
 After TRAN_THEO_DOI the watcher marks a job `bo_theo_doi` and stops watching it while the process keeps running (a
 dev server never exits by itself). Before the fix `huy` only acted on `run` jobs, so `naota_job op=cancel` answered

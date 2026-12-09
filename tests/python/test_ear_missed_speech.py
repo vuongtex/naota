@@ -1,4 +1,4 @@
-"""The dashboard mic does not settle for an ear that dropped part of the sentence (#2195).
+"""The dashboard mic does not settle for an ear that dropped part of the sentence.
 
     python tests/run.py ear_missed_speech      (no network: every ear is faked)
 

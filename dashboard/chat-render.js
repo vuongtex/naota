@@ -255,7 +255,7 @@
     }
     return { local: p };
   }
-  // Naota's own code in Docker (/app/server/engine.py:3126) is not in the Brain: code with a note, not a link (issue 2217).
+  // Naota's own code in Docker (/app/server/engine.py:3126) is not in the Brain: code with a note, not a link.
   function appCodePath(s) {
     var p = fileUriPath(s);
     if (p == null) p = String(s == null ? "" : s).trim();

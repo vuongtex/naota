@@ -405,7 +405,7 @@ check("the JSON goes out as raw UTF-8, never as \\u escapes",
 check("the learned Original ID is written to the account store",
       wc.split_credentials(channel_accounts.get_token(aid))["original_id"] == GH, channel_accounts.get_token(aid))
 
-# A tap on a "click" menu button starts a turn like a typed message (#2181); other events do not.
+# A tap on a "click" menu button starts a turn like a typed message; other events do not.
 def event_xml(event, key="", ts=1700000005):
     return (f"<xml><ToUserName><![CDATA[{GH}]]></ToUserName><FromUserName><![CDATA[{OPENID}]]></FromUserName>"
             f"<CreateTime>{ts}</CreateTime><MsgType><![CDATA[event]]></MsgType>"

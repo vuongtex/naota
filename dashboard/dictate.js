@@ -253,7 +253,7 @@
     var segments = [], parked = false, SRnow = null, planNow = null, mime = "audio/webm";
     var state = function (s) { if (opts.onState) opts.onState(s); };
     var reported = false;   // an error was already shown for this press: "nothing" would only hide it
-    var deaf = false;   // recognizer died, recorder on: a partial draft is not sent (#2195)
+    var deaf = false;   // recognizer died, recorder on: a partial draft is not sent
     var err = function (c) {
       if (c === "nothing" && reported) return;
       reported = true;

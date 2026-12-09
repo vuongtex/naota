@@ -1,4 +1,4 @@
-"""Personal Zalo: a shared location and a sticker sent alone in a private chat reach the bot (issue #2216).
+"""Personal Zalo: a shared location and a sticker sent alone in a private chat reach the bot.
 
     python tests/run.py zalo_location_sticker      (no network)
 

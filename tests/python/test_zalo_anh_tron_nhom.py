@@ -118,7 +118,7 @@ m = cr.gan_anh_cho("bot1", dict(G, user_id="u8", mentioned=True), "@bot ?")
 check("người KHÁC gọi bot thì không lấy ảnh của người này", "_anh_cho_urls" not in m, m)
 cr._ANH_CHO.clear()
 
-# ---- 3b. Issue #2215: an album of plain photos, then a tag: the turn has EVERY photo, not only the last ----
+# ---- 3b. An album of plain photos, then a tag: the turn has EVERY photo, not only the last ----
 for i in range(1, 4):
     cr.PolicyHooks("bot1").nho_anh(dict(G, co_anh=True, image_url=f"https://f21-zpc.zdn.vn/jpg/al{i}.jpg", message_id=f"a{i}"))
 m = cr.gan_anh_cho("bot1", dict(G, mentioned=True), "@bot cập nhật giúp")

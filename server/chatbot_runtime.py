@@ -736,7 +736,7 @@ ANH_TOI_DA_GIAY = 90         # a slow photo download must not hold a customer's 
 ANH_CHO_GIAY = 180           # a photo sent untagged is kept this long for the same person's next message that calls the bot
 CHI_CO_ANH = "(khách gửi ảnh, không kèm lời nhắn)"
 # (bot_id, chat_id, user_id) -> [{paths, url, msg, ts}], oldest first: photos that did not call the bot. A list, not one
-# photo: an album of several plain photos then a tag must show the bot every photo, not only the last (issue #2215).
+# photo: an album of several plain photos then a tag must show the bot every photo, not only the last.
 _ANH_CHO: Dict[tuple, list] = {}
 
 
@@ -777,7 +777,7 @@ async def anh_cho_bot(text_engine: str, meta: dict, cfg: dict) -> tuple:
                 paths.append(str(rp))
         except OSError:
             pass
-    # Photo links of this turn, oldest first (issue #2215): the turn's own photo after the earlier ones of the same
+    # Photo links of this turn, oldest first: the turn's own photo after the earlier ones of the same
     # album (`more_images`), or, for a turn without one, the plain photos this person sent just before (`gan_anh_cho`).
     if meta.get("co_anh"):
         links = list(meta.get("more_images") or []) + [{"url": meta.get("image_url"), "msg": meta.get("message_id")}]

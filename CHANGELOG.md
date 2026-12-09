@@ -7,8 +7,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.121.0] - 2026-12-10
-### Cải thiện
-- Đang làm: lấy các bản sửa lỗi Zalo, việc nền, đọc chữ của bản nguồn.
+### Sửa lỗi
+- **Zalo hiểu khách hơn.** Khách gửi ghim vị trí thì bot đọc được để trả lời. Khách mở đầu bằng một sticker thì bot chào lại. Trong nhóm, bot xem đủ cả loạt ảnh và đọc được file PDF gửi từ trước.
+- **Đọc chữ không hụt câu.** Mic nghe thiếu thì Naota tự nghe lại hoặc nhờ bộ nghe khác, bạn không phải nói lại.
+- **Việc chạy nền lâu vẫn dừng được**, và danh sách không còn báo "vẫn chạy" cho việc đã xong.
+- Khách bấm nút menu trên WeChat được bot trả lời. Naota chạy bằng Claude Code dùng được Claude in Chrome trong chat của bạn.
 
 ## [1.120.0] - 2026-12-09
 ### Cải thiện

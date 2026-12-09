@@ -442,7 +442,7 @@ def link_card_text(card: dict) -> str:
 
 
 # A shared location (Zalo `chat.location.new`) is read as a text message carrying its coordinates, the same line the
-# Telegram, WhatsApp and Zalo OA channels write, plus `metadata.location`. Issue #2216: it was filed as "other", which
+# Telegram, WhatsApp and Zalo OA channels write, plus `metadata.location`. It was filed as "other", which
 # the bot never answers, so a customer asked to pin their address got no reply. naota-zalo hands over only the text it
 # flattened from Zalo's `content` (its title or description, else the short JSON) and `attachment` (href, title); an
 # older MCP may pass the raw `content` with its `params` JSON. Coordinates are looked for in all of them.
@@ -2168,7 +2168,7 @@ def take_bare_files(conn_id: str, thread: str, sender: str, now: Optional[float]
     return [att for t, att in items if now - t < BARE_FILE_TTL]
 
 
-# Issue #2094: a file sent to the group before the bot was called still reaches the call when it came from someone else,
+# A file sent to the group before the bot was called still reaches the call when it came from someone else,
 # after BARE_FILE_TTL, or before a restart: the bot already sees its name in the group context, so the newest files of
 # the group's stored messages (the same window as that context) are fetched. Each file is handed to the bot once.
 HISTORY_FILE_MESSAGES = 30      # messages looked back through: the group context the bot is shown (`ngu_canh_nhom`)
@@ -2742,7 +2742,7 @@ def gop_tin(evs: List[dict]) -> dict:
           if k not in ("image_url", "attachment", "video_url", "audio_url")}
     if link:
         md["image_url"] = link
-        # Issue #2215: several photos in one merged turn (an album) are all shown, not only the last.
+        # Several photos in one merged turn (an album) are all shown, not only the last.
         md["more_images"] = photos[:-1]
     if video:
         md["video_url"], md["video_msg"] = video, video_msg
@@ -2754,7 +2754,7 @@ def gop_tin(evs: List[dict]) -> dict:
     md.pop("reaction", None)
     md["react_to"], md["react_to_cli"] = react_to, react_to_cli
     only_reactions = all(e.get("message_type") == "reaction" for e in evs)
-    # Issue #2216: a turn of stickers only is a 'sticker' turn, which `xu_ly` answers in a private chat.
+    # A turn of stickers only is a 'sticker' turn, which `xu_ly` answers in a private chat.
     only_stickers = all(e.get("message_type") == "sticker" for e in evs)
     kieu = ("image" if co_anh else "reaction" if only_reactions else "sticker" if only_stickers
             else "video" if video and not phan and not files

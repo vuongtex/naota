@@ -1,4 +1,4 @@
-/* Paths to Naota's own code are not shown as files in the Brain (issue 2217).
+/* Paths to Naota's own code are not shown as files in the Brain.
 
        node tests/js/test_link_app_code.js
 

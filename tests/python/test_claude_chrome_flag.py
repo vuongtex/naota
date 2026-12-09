@@ -1,4 +1,4 @@
-"""#2137: an owner chat on the Claude Code engine gets the Claude in Chrome tools.
+"""An owner chat on the Claude Code engine gets the Claude in Chrome tools.
 
 Print mode (what the Agent SDK runs) ignores Claude Code's own "Enabled by default" setting for Chrome and only adds
 the browser tools with `--chrome`. Naota passes the flag for owner chat turns when that setting is on and the CLI

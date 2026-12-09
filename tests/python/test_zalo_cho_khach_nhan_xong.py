@@ -177,7 +177,7 @@ async def chay():
                {"message_type": "text", "text": "xem giúp em bài này", "metadata": {}, "external_message_id": "b"}])))
     g = zc.gop_tin([{"message_type": "image", "text": f"https://x/{i}.jpg", "metadata": {"image_url": f"https://x/{i}.jpg"},
                      "external_message_id": f"p{i}"} for i in range(3)])
-    check("issue #2215: a merged album keeps every photo, the last as image_url",
+    check("A merged album keeps every photo, the last as image_url",
           g["metadata"]["image_url"] == "https://x/2.jpg"
           and g["metadata"].get("more_images") == [{"url": "https://x/0.jpg", "msg": "p0"}, {"url": "https://x/1.jpg", "msg": "p1"}],
           g["metadata"])

@@ -1082,7 +1082,7 @@ class Transport:
             # the photo's link, so the bot can actually look at it (see `chatbot_runtime.anh_cho_bot`).
             meta["image_url"] = str((ev.get("metadata") or {}).get("image_url") or "")
             if md0.get("more_images"):
-                meta["more_images"] = list(md0["more_images"])      # the album's earlier photos (issue #2215)
+                meta["more_images"] = list(md0["more_images"])      # the album's earlier photos
             if not nhom:
                 zc.nho_anh_rieng(self.conn_id, thread, meta["image_url"])
         elif not vao_nhom and not is_reaction:

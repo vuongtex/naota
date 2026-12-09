@@ -6681,7 +6681,7 @@ def _cli_fast(cli):
 
 
 def _cli_chrome(cli, owner=True):
-    """#2137: Claude in Chrome tools for an owner chat turn, when the owner turned it on in Claude Code. Customer bots
+    """Claude in Chrome tools for an owner chat turn, when the owner turned it on in Claude Code. Customer bots
     never get them; set every turn because the engine object outlives the turn."""
     try:
         import claude_chrome

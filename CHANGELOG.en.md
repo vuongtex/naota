@@ -5,8 +5,11 @@
 NAOTA release history. Newest first.
 
 ## [1.121.0] - 2026-12-10
-### Improved
-- In progress: porting các bản sửa lỗi Zalo, việc nền, đọc chữ của bản nguồn.
+### Fixed
+- **Zalo understands customers better.** The bot reads a shared location and greets a customer who opens with a sticker. In groups it sees a whole batch of photos and can read a PDF sent earlier.
+- **Dictation no longer drops words.** When the mic misses part of a sentence, Naota listens again or uses another speech engine.
+- **Long background jobs can still be stopped**, and the job list no longer says a finished job is running.
+- WeChat menu buttons get a bot reply. Naota on Claude Code can use Claude in Chrome in your chats.
 
 ## [1.120.0] - 2026-12-09
 ### Improved

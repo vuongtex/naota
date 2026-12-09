@@ -714,7 +714,7 @@ class WeChatBot(HangLuot):
                                    f":{msg.get('EventKey', '')}")
         if self._stop or not chat or self._seen_before(mid):
             return
-        # A tap on a "click" menu button is the customer asking, like a typed message (#2181).
+        # A tap on a "click" menu button is the customer asking, like a typed message.
         if msg.get("MsgType") == "event" and not _is_menu_click(msg):
             return
         self.last_inbound = time.time()

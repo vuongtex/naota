@@ -1,4 +1,4 @@
-"""Claude in Chrome for an owner chat on the Claude Code engine (#2137).
+"""Claude in Chrome for an owner chat on the Claude Code engine.
 
 Claude Code only adds its `mcp__claude-in-chrome__*` tools to a print-mode run (what the Agent SDK starts) when it gets
 `--chrome` or CLAUDE_CODE_ENABLE_CFC=1: the "Enabled by default" choice of `/chrome` (`claudeInChromeDefaultEnabled` in

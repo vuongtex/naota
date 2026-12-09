@@ -8,7 +8,7 @@
    - "network" then onend with a live recorder: no error, still listening, the recorder still running, nothing sent;
    - stop then sends the recording once, goes transcribing, lands the ear's text and ends idle;
    - that recording goes without the browser's draft: the draft stopped at the error, and the server rejected an ear
-     text that went on past it as "not matching the draft", keeping the cut sentence instead (#2195);
+     text that went on past it as "not matching the draft", keeping the cut sentence instead;
    - a run with no error still sends its draft;
    - with no recorder (Web Speech only) the same error still ends the run with "failed";
    - "not-allowed" still ends the run with "denied", even with a recorder. */
@@ -85,7 +85,7 @@ const last = a => a[a.length - 1];
     t.states.filter(s => s === "transcribing").length === 1 && last(t.states) === "idle");
   check("the ear's text lands as the final text", last(t.texts)[1] && last(t.texts)[0] === "Naota đã nghe hết rồi.");
   check("still no error after stop", t.errors.length === 0);
-  check("the partial draft is not sent with the recording (#2195)", drafts.length === 1 && drafts[0] === "", drafts);
+  check("the partial draft is not sent with the recording", drafts.length === 1 && drafts[0] === "", drafts);
 
   // 1b. No error: the draft goes with the recording, as before.
   t = await begin("upload");
