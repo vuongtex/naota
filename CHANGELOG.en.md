@@ -4,6 +4,11 @@
 
 NAOTA release history. Newest first.
 
+## [1.125.0] - 2026-12-10
+### Improved
+- **Customer profiles keep real POS orders.** When a bot places an order and the POS confirms it, the customer's profile gets a confirmed-order line with the order id, items, total and date. Next time the customer writes, the bot knows what they really bought, not just what the chat said.
+- An order the POS refused or gave no id is not written. The profile keeps the last 5 orders; you can read and delete them in the note box of the Info panel.
+
 ## [1.124.0] - 2026-12-10
 ### Security
 - **The Muse Gateway admin key stays where it belongs.** If the gateway address redirects to another server, Naota drops the key before following, so it only ever reaches the server you entered.
