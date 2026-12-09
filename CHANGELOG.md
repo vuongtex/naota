@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.125.0] - 2026-12-10
+### Cải thiện
+- Đang làm: lấy customer memory: POS orders the bot placed.
+
 ## [1.124.0] - 2026-12-10
 ### Bảo mật
 - **Khoá quản trị Muse Gateway không bị gửi nhầm chỗ.** Nếu địa chỉ gateway chuyển hướng sang một máy chủ khác, Naota bỏ khoá ra trước khi đi tiếp, nên khoá chỉ tới đúng máy anh đã điền.

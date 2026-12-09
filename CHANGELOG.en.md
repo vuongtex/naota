@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.125.0] - 2026-12-10
+### Improved
+- In progress: porting customer memory: POS orders the bot placed.
+
 ## [1.124.0] - 2026-12-10
 ### Security
 - **The Muse Gateway admin key stays where it belongs.** If the gateway address redirects to another server, Naota drops the key before following, so it only ever reaches the server you entered.
