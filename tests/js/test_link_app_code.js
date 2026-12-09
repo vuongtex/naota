@@ -55,12 +55,12 @@ check("a decoded path is escaped in the tooltip and the text",
   /nt-appcode/.test(h) && h.includes("/app/a&amp;b&quot;.py") && !h.includes('a&b"'), h);
 
 // 2. Full paths outside the brain where they cannot open (Node has no `location`: not on the owner's machine).
-h = mdToHtml("`/home/u/naota-os/server/engine.py`");
+h = mdToHtml("`/home/u/shop-app/server/engine.py`");
 check("off the machine: inline full path outside the brain stays plain code",
-  h.includes("<code>/home/u/naota-os/server/engine.py</code>") && vaultPath(h) === null && !/<a\b/.test(h), h);
-h = mdToHtml("[engine.py](file:///home/u/naota-os/server/engine.py)");
+  h.includes("<code>/home/u/shop-app/server/engine.py</code>") && vaultPath(h) === null && !/<a\b/.test(h), h);
+h = mdToHtml("[engine.py](file:///home/u/shop-app/server/engine.py)");
 check("off the machine: file:// link outside the brain is not a Brain link",
-  vaultPath(h) === null && !/<a\b/.test(h) && h.includes("<code>/home/u/naota-os/server/engine.py</code>"), h);
+  vaultPath(h) === null && !/<a\b/.test(h) && h.includes("<code>/home/u/shop-app/server/engine.py</code>"), h);
 
 // 3. Brain links unchanged.
 check("relative app/... is still a Brain path (a brain may have such a folder)",
