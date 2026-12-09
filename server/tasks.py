@@ -2456,8 +2456,10 @@ Return ONLY one line of JSON, no markdown:
             return await self.followup(id, text, brain=brain)
 
         @router.post("/kanban/task/acceptance")
-        async def kanban_acceptance(id: str = Form(...), decision: str = Form(""), brain: str = Form("brain")):
-            return await self.resolve_acceptance(id, decision, brain=brain)
+        async def kanban_acceptance(id: str = Form(...), decision: str = Form(""), brain: str = Form("brain"),
+                                    note: str = Form("")):
+            # `note` (fix only): one line on what to change, from the Needs you card of an assistant's Jobs tab.
+            return await self.resolve_acceptance(id, decision, brain=brain, note=note[:2000])
 
         @router.post("/kanban/task/verify")
         async def kanban_verify(id: str = Form(...), brain: str = Form("brain")):
@@ -2581,7 +2583,8 @@ Return ONLY one line of JSON, no markdown:
                 return {"ok": False, "error": localefmt.chu("không cấp quyền được cho task đang chạy", "cannot grant permission to a running task")}
             await self._asnapshot(root)
             self.wake()
-            return {"ok": True, "execution_mode": "full"}
+            return {"ok": True, "execution_mode": "full",
+                    "orchestration": await asyncio.to_thread(self.store.board_mode, root)}
 
         @router.post("/kanban/panel/clear")
         async def kanban_panel_clear(panel: str = Form(...), brain: str = Form("brain")):
@@ -2688,7 +2691,8 @@ Return ONLY one line of JSON, no markdown:
                 return {"ok": False, "error": localefmt.chu("task đang chạy", "task is running")}
             await self._asnapshot(root)
             self.wake()
-            return {"ok": True, "status": "ready"}
+            return {"ok": True, "status": "ready",
+                    "orchestration": await asyncio.to_thread(self.store.board_mode, root)}
 
         @router.post("/kanban/task/cancel")
         async def kanban_cancel(
