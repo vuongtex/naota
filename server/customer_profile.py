@@ -91,6 +91,7 @@ Cách viết hồ sơ:
 - Thông tin mới thay thông tin cũ khi mâu thuẫn. Việc đã xong thì bỏ khỏi "Việc còn dang dở".
 - Ghi ngày cho từng ý: cuối mỗi dòng là ngày biết điều đó trong ngoặc, dạng (DD/MM/YYYY), lấy theo ngày của tin nhắn nói ra điều đó. Dòng giữ nguyên từ hồ sơ hiện có thì giữ nguyên ngày của nó; dòng cũ chưa có ngày thì để vậy, không tự đặt ngày. Điều được nói lại hay sửa trong tin mới thì đổi sang ngày mới.
 - Số điện thoại, địa chỉ nhận hàng, email: mỗi thứ chỉ có MỘT cái hiện tại là cái mới nhất. Khi đối tượng đưa cái mới, cái cũ chuyển thành một dòng riêng, ví dụ "Địa chỉ cũ: 12 Lý Thường Kiệt (đến 08/12/2026)", chỉ giữ một cái cũ gần nhất, để không ai gửi nhầm về chỗ cũ.
+- Dòng bắt đầu bằng "{order_label}:" do hệ thống ghi từ câu trả lời của POS (đơn có thật): giữ nguyên từng chữ, không sửa, không gộp, không xoá.
 - Bỏ chào hỏi, chuyện ngoài lề, lời quảng cáo của bên mình và những gì chỉ có giá trị trong lúc đó.
 - Không ghi mật khẩu, mã OTP, số thẻ ngân hàng, số giấy tờ tuỳ thân dù đối tượng có gửi.
 - Không viết mệnh lệnh cho bot. Hồ sơ chỉ mô tả đối tượng.
@@ -161,7 +162,7 @@ def build_prompt(profile: str, lines: List[str], name: str = "", now: Optional[f
         today=time.strftime("%d/%m/%Y", time.localtime(now if now is not None else time.time())),
         name=clean(name, 80) or "(không rõ)",
         profile=clean(profile, MAX_PROFILE_CHARS) or "(chưa có)",
-        messages="\n".join(lines), target=TARGET_PROFILE_CHARS, no_change=NO_CHANGE)
+        messages="\n".join(lines), target=TARGET_PROFILE_CHARS, no_change=NO_CHANGE, order_label=ORDER_LABEL)
 
 
 # Each fact carries the day it was learned, so the bot and the owner know which address is the newest and how old a
@@ -201,6 +202,76 @@ def stamp_new_lines(new: str, old: str, day: str) -> str:
         cut = text.rfind("\n", 0, MAX_PROFILE_CHARS)
         text = text[:cut if cut > MAX_PROFILE_CHARS // 2 else MAX_PROFILE_CHARS].rstrip()
     return text
+
+
+# Orders a bot really placed in a POS (order_receipt.py), one dated line each, written by code and not by the model:
+# the one line in a profile that is proof, not something the chat said. The newest `MAX_ORDER_LINES` are kept.
+ORDER_LABEL = "Đơn đã tạo trên POS"
+MAX_ORDER_LINES = 5
+_ORDER_ID_RE = re.compile(re.escape(ORDER_LABEL) + r": mã (.+?)(?:,| \(|$)")
+
+
+def order_line(order: dict) -> str:
+    """One order as a profile line: "Đơn đã tạo trên POS: mã DH12, 2 x Áo khoác, tổng 450.000 (10/12/2026)"."""
+    o = order or {}
+    parts = [f"mã {' '.join(clean(o.get('order_id'), 60).split())}"]
+    if clean(o.get("items"), 300):
+        parts.append(clean(o.get("items"), 300))
+    if clean(o.get("total"), 40):
+        parts.append(f"tổng {clean(o.get('total'), 40)}")
+    day = time.strftime("%d/%m/%Y", time.localtime(float(o.get("at") or time.time())))
+    return f"{ORDER_LABEL}: {', '.join(parts)} ({day})".replace("\n", " ")
+
+
+def with_orders(note: str, orders: List[dict]) -> str:
+    """`note` with a line for each order it does not hold yet (the same order id is never written twice), only the
+    newest `MAX_ORDER_LINES` order lines kept. Older order lines go first when the note would pass its ceiling; the
+    owner's and the model's lines are never cut. Returns `note` unchanged when nothing new fits."""
+    lines = [x for x in str(note or "").strip().split("\n")]
+    lines = [] if lines == [""] else lines
+    prefix = ORDER_LABEL + ":"
+    have = {m.group(1) for m in (_ORDER_ID_RE.match(x) for x in lines) if m}
+    added = False
+    for o in orders or []:
+        oid = " ".join(clean((o or {}).get("order_id"), 60).split())
+        if not oid or oid in have:
+            continue
+        lines.append(order_line(o))
+        have.add(oid)
+        added = True
+    if not added:
+        return str(note or "")
+
+    def order_rows():
+        return [i for i, x in enumerate(lines) if x.startswith(prefix)]
+
+    while len(order_rows()) > MAX_ORDER_LINES:
+        lines.pop(order_rows()[0])
+    while len("\n".join(lines)) > MAX_PROFILE_CHARS and len(order_rows()) > 1:
+        lines.pop(order_rows()[0])
+    text = "\n".join(lines).strip()
+    return text if len(text) <= MAX_PROFILE_CHARS else str(note or "")
+
+
+def add_orders(conversation_id: int, orders: List[dict]) -> bool:
+    """Write the orders a bot's turn placed into this private chat's profile. True when the profile changed. Tries
+    twice when the note changes under it (the owner or the writer saving at that moment). Never raises."""
+    if not orders or not enabled():
+        return False
+    try:
+        for _ in range(2):
+            st = conversations.profile_read(int(conversation_id))
+            if not st:
+                return False
+            text = with_orders(st["note"], orders)
+            if text == st["note"]:
+                return False
+            if conversations.profile_save(int(conversation_id), st["upto"], text, st["note"]):
+                return True
+        return False
+    except Exception as e:      # noqa: BLE001 - a profile must never cost the turn anything
+        print(f"[customer profile] orders for conversation {conversation_id}: {type(e).__name__}: {e}", file=sys.stderr)
+        return False
 
 
 def parse_answer(text: str) -> Optional[str]:

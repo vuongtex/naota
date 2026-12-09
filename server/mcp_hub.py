@@ -48,6 +48,7 @@ import code_mode
 import delivery_ledger   # What a tool delivered is not sent again
 import secret_guard
 import send_receipt     # A send tool tells the model sent, failed or unknown
+import order_receipt    # An order-creating tool notes the order the POS confirmed, for the customer profile
 import main_prompt_rendering   # the router's fixed skill order, shared with the system prompt
 import skill_finder      # Find a skill by its whole description (search, suggestions, learning)
 import skill_router
@@ -518,6 +519,17 @@ def add_send_receipts(route):
         if (ent.get("call") and (ent.get("conn") or ent.get("source_type") == "plugin")
                 and ent.get("effect") != "read" and send_receipt.is_send_tool(name)):
             ent["call"] = send_receipt.wrap(ent["call"], name)
+    return route
+
+
+def add_order_receipts(route):
+    """A connection or plugin tool that creates an order (a POS's `create_order`) notes the order the POS confirmed,
+    so a bot's turn can put it in the customer's profile (order_receipt.py). The result itself is left as it was."""
+    for fn, ent in route.items():
+        name = ent.get("tool") or fn
+        if (ent.get("call") and (ent.get("conn") or ent.get("source_type") == "plugin")
+                and ent.get("effect") != "read" and order_receipt.is_order_tool(name)):
+            ent["call"] = order_receipt.wrap(ent["call"], name)
     return route
 
 
@@ -2532,6 +2544,7 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
         if ent.get("conn") and ent.get("tool") and ent.get("call"):
             ent["call"] = _shaped_call(ent["call"], ent, fn, str(vault_root or ""))
     add_send_receipts(route)
+    add_order_receipts(route)
     inventory_tools = list(tools_spec)
     inventory_route = dict(route)
     query_route.update(route)
