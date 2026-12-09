@@ -3273,6 +3273,7 @@ a.nt-mt-open .ic { width: 17px; height: 17px; }
 a.nt-fcode { text-decoration: none; }
 a.nt-fcode code { cursor: pointer; transition: color .12s; }
 a.nt-fcode:hover code { color: var(--accent-ink); text-decoration: underline; }
+code.nt-appcode { cursor: help; }   /* Naota app code (/app/...): not a Brain file, the note sits in the tooltip */
 
 /* The artifact trong luong chat */
 .nt-art { display: flex; align-items: center; gap: 10px; margin: 8px 0; padding: 10px 12px;
