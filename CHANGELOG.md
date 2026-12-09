@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.124.0] - 2026-12-10
+### Bảo mật
+- **Khoá quản trị Muse Gateway không bị gửi nhầm chỗ.** Nếu địa chỉ gateway chuyển hướng sang một máy chủ khác, Naota bỏ khoá ra trước khi đi tiếp, nên khoá chỉ tới đúng máy anh đã điền.
+
 ## [1.123.0] - 2026-12-10
 ### Cải thiện
 - **Thẻ "Cần bạn" nói rõ việc cần làm.** Ở tab Công việc của cộng sự, dòng đầu thẻ gọi tên quyết định (trả lời, duyệt, cho phép...) và đã chờ bao lâu. Thân thẻ ghi đủ câu hỏi và phần đã làm, khỏi phải mở việc.

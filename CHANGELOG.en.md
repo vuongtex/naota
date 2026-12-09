@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.124.0] - 2026-12-10
+### Security
+- **The Muse Gateway admin key stays where it belongs.** If the gateway address redirects to another server, Naota drops the key before following, so it only ever reaches the server you entered.
+
 ## [1.123.0] - 2026-12-10
 ### Improved
 - **Needs you cards say what to do.** On an assistant's Jobs tab, the first line names the decision (answer, approve, allow...) and how long it has waited. The body shows the whole question and the work done, so you need not open the job.
