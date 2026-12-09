@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.121.0] - 2026-12-10
+### Improved
+- In progress: porting các bản sửa lỗi Zalo, việc nền, đọc chữ của bản nguồn.
+
 ## [1.120.0] - 2026-12-09
 ### Improved
 - **Word, Excel and PowerPoint files now build reliably.** NAOTA installs the three office-file libraries up front. Install the Hermes Office pack from the Store, ask for a Word or Excel file, and it arrives, no more missing-library errors on first use.
