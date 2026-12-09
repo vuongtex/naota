@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.120.0] - 2026-12-09
+### Cải thiện
+- **Tạo file Word, Excel, PowerPoint chạy chắc chắn.** NAOTA giờ cài sẵn ba bộ công cụ tạo file văn phòng. Cài gói Hermes · Office trong Chợ ứng dụng rồi bảo NAOTA "làm file Word" hay "làm file Excel" là nhận được file, không còn lúc được lúc báo lỗi thiếu thư viện.
+
 ## [1.119.0] - 2026-12-09
 ### Cải thiện
 - **Hồ sơ khách ghi ngày cho từng điều.** Mỗi dòng trong hồ sơ khách (ô ghi chú ở bảng Thông tin của trang Hội thoại) giờ có ngày biết điều đó, ví dụ "Quan tâm: áo khoác (05/12/2026)". Bạn nhìn là biết khách thích gì từ bao giờ.
