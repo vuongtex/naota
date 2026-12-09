@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.120.0] - 2026-12-09
+### Improved
+- **Word, Excel and PowerPoint files now build reliably.** NAOTA installs the three office-file libraries up front. Install the Hermes Office pack from the Store, ask for a Word or Excel file, and it arrives, no more missing-library errors on first use.
+
 ## [1.119.0] - 2026-12-09
 ### Improved
 - **Customer profiles date every fact.** Each line of a customer's profile (the note box in the Info panel of the Conversations page) now shows the day it was learned, for example "Interested in: jacket (05/12/2026)". You can see at a glance how recent each detail is.
