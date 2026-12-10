@@ -440,7 +440,7 @@ async def generate_chatgpt(prompt: str, aspect_ratio: str = "square", quality: s
     import plan_ban
     stop = plan_ban.refusal("openai-oauth")
     if stop:
-        # 2026-12-09: the card is paused after a lock; no account of it is asked, the locked one included.
+        # The card is paused after a lock; no account of it is asked, the locked one included.
         return {"ok": False, "error": stop}
     size = resolve_size(aspect)
     b64: Optional[str] = None

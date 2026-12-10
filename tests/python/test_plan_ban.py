@@ -1,8 +1,8 @@
-"""A plan account its provider locked pauses the whole card instead of rotating on (2026-12-09).
+"""A plan account its provider locked pauses the whole card instead of rotating on.
 
     python tests/run.py plan_ban     (no network, no real CLI)
 
-Owner, 2026-12-09: a Naota user's Antigravity account was locked ("This service has been disabled in this account for
+A provider can lock a plan account (Google for Antigravity: "This service has been disabled in this account for
 violation of Terms of Service"). Before this a lock read as one more 403: the account rested 6 hours and the same job ran
 at once on the card's next Google account. The owner keeps rotation on subscription plans; Naota must not make a lock
 worse right after it happens.

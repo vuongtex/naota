@@ -107,7 +107,7 @@ def home(provider: str, account_id: str, create: bool = True):
 
 
 def _owner_only(folder: Path) -> None:
-    """Only the user running Naota may open an account's folder (2026-12-09): it holds that account's login (a Codex
+    """Only the user running Naota may open an account's folder: it holds that account's login (a Codex
     `auth.json`, a Google token file), and `mkdir` leaves it readable by every user of the machine. Also the folders
     above it, up to `root()`. A no-op on Windows, which has no such bits. Best effort."""
     if os.name == "nt":
@@ -298,7 +298,7 @@ def accounts(m: dict, provider: str) -> list:
 
 def usable(m: dict, provider: str, now: float = None) -> list:
     if plan_ban.paused(provider):
-        return []           # 2026-12-09: one account was locked, the card waits for the owner (plan_ban)
+        return []           # One account was locked, the card waits for the owner (plan_ban)
     return [a for a in accounts(m, provider)
             if a["enabled"] and not model_routing.resting_until(provider, a["id"], now)
             and signed_in(provider, a["id"])]
@@ -318,7 +318,7 @@ def fallback(m: dict, provider: str):
     """The account to run when none is usable: the first switched-on, signed-in one even if resting (the provider then
     says it is out of quota), never an account the owner switched off. None when every account is off.
 
-    While the card is paused because its provider locked an account (plan_ban, 2026-12-09), the LOCKED account: a
+    While the card is paused because its provider locked an account (plan_ban), the LOCKED account: a
     caller that runs the card anyway (the only card left for a chat turn, a lone background link, a voice call) is
     refused by the provider again and never reaches a healthy account of the card, such as the owner's main one."""
     lock = plan_ban.locked(provider)
@@ -353,7 +353,7 @@ def save(m: dict, provider: str, items: list, removed=None) -> None:
     for gone in gone_ids:
         remove_folder(provider, gone)
         model_routing.clear_rest(provider, gone)
-    # A locked account the owner turned off or removed no longer holds the card (plan_ban, 2026-12-09).
+    # A locked account the owner turned off or removed no longer holds the card (plan_ban).
     plan_ban.forget(provider, [a["id"] for a in clean if not a["enabled"]] + sorted(gone_ids))
 
 

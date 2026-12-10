@@ -5,8 +5,13 @@
 NAOTA release history. Newest first.
 
 ## [1.126.0] - 2026-12-11
+### Added
+- **A locked plan account pauses its whole card.** Naota used to carry on at once with the next account, which could get locked too. Now chat, chatbots and background work move to the next card and the bell tells you once. Turn off or remove the locked account and the card runs again.
+- **A paused ChatGPT card also stops dictation, image vision, image generation and calls**, so no account of the card gets called behind your back.
 ### Improved
-- In progress: porting khoá thẻ gói khi nhà cung cấp khoá tài khoản.
+- **The Antigravity card states the lock risk** in its (i), and warns not to add your main Google account.
+### Security
+- **Extra plan account tokens open for the owner only** and stay out of git. A customer who sends a chatbot the lock sentence cannot pause your card.
 
 ## [1.125.0] - 2026-12-10
 ### Improved

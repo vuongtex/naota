@@ -952,7 +952,7 @@ class _FallbackChain:
         for e in self._order():
             try:
                 if plan_ban.paused(self._link_spec(e)[0]):
-                    # 2026-12-09: an account of this plan card was locked by its provider. No other account of the
+                    # An account of this plan card was locked by its provider. No other account of the
                     # card runs until the owner has looked (plan_ban); the next card of the chain still does.
                     fail = f"{self._name(e)}: {self._link_spec(e)[0]} tạm ngắt vì một tài khoản bị khoá"
                     skip_reason = skip_reason or fail
@@ -1467,7 +1467,7 @@ def _links_for_step(step: dict, cli, mode, tag, codex_profile, settings, claude_
 def _chain_of(links: list):
     """The engine background work runs: one link as itself, several as a `_FallbackChain`.
 
-    2026-12-09: a lone link on a plan card paused after a lock (plan_ban) is still wrapped, so the chain refuses it here
+    A lone link on a plan card paused after a lock (plan_ban) is still wrapped, so the chain refuses it here
     instead of calling the provider: a 5-minute loop on an Antigravity-only machine would otherwise ask the locked
     Google account 288 times a day while the owner appeals."""
     if len(links) == 1 and not plan_ban.paused(_FallbackChain._link_spec(links[0])[0]):

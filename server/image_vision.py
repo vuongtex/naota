@@ -220,7 +220,7 @@ async def describe_images(paths: List[str], question: str = "", vault_root: Opti
     import plan_ban
     stop = plan_ban.refusal("openai-oauth")
     if stop:
-        return {"ok": False, "error": stop}   # 2026-12-09: the card is paused after a lock; account 1 is not asked
+        return {"ok": False, "error": stop}   # The card is paused after a lock; account 1 is not asked
     creds = openai_oauth.valid_creds()
     if not creds or not creds.get("access_token"):
         return {"ok": False, "error": not_connected_reason()}

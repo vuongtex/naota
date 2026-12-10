@@ -91,7 +91,7 @@ NHAY_CAM = [
     "server/.api_tokens.json", "server/auth_audit.jsonl", "server/.sessions_meta.json",
     "server/.auth_stamp.json", "server/security_log.jsonl", "server/security_log.1.jsonl",
     "server/.login_networks.json",
-    # Extra plan accounts keep their own login here (plan_accounts.py, 2026-12-09)
+    # Extra plan accounts keep their own login here (plan_accounts.py)
     "server/accounts/a1b2/codex/auth.json", "server/accounts/a1b2/agy/.gemini/antigravity-cli/token.json",
 ]
 CHAY = [

@@ -7,8 +7,13 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.126.0] - 2026-12-11
+### Thêm mới
+- **Tài khoản gói bị khoá thì Naota ngắt cả thẻ.** Trước đây Naota chạy tiếp ngay bằng tài khoản kế, dễ bị khoá lây. Nay chat, chatbot và việc nền chuyển sang thẻ kế, chuông báo một lần. Bạn tắt hoặc gỡ tài khoản bị khoá thì thẻ chạy lại.
+- **ChatGPT bị ngắt thì đọc giọng nói, xem ảnh, tạo ảnh và cuộc gọi cũng dừng**, không gọi lén tài khoản nào của thẻ.
 ### Cải thiện
-- Đang làm: lấy khoá thẻ gói khi nhà cung cấp khoá tài khoản.
+- **Thẻ Antigravity nói rõ rủi ro bị khoá** trong nút (i), và nhắc đừng thêm tài khoản Google chính.
+### Bảo mật
+- **Token tài khoản gói phụ chỉ chủ máy mở được**, không lọt vào git. Khách nhắn câu báo khoá cho chatbot cũng không ngắt được thẻ của bạn.
 
 ## [1.125.0] - 2026-12-10
 ### Cải thiện

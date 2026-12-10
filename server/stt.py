@@ -406,7 +406,7 @@ async def chatgpt_nghe(data, ten_file, access_token, account_id="", ngon_ngu=Non
         return {"ok": False, "ly_do": "thieu_key", "noi_voi_naota": loi_thanh_dong("thieu_key")}
     stop = plan_ban.refusal("openai-oauth")
     if stop:
-        # 2026-12-09: the card is paused after a lock; the next ear hears this sentence instead.
+        # The card is paused after a lock; the next ear hears this sentence instead.
         return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", stop[:200])}
     if not data:
         return {"ok": False, "ly_do": "rong", "noi_voi_naota": loi_thanh_dong("loi", "file rỗng")}

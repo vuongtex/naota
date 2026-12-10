@@ -69,7 +69,7 @@ async def stream(factory, access_token: str, account_id: str):
     Non-chatbot callers, including the authenticated owner's chat, remain
     exactly as before. The order follows Models' saved account list.
     """
-    # 2026-12-09: every ChatGPT HTTP call passes here, so the lock breaker (plan_ban) holds them all. A paused card is
+    # Every ChatGPT HTTP call passes here, so the lock breaker (plan_ban) holds them all. A paused card is
     # refused before any request; a lock met on account 1 (owner turns, image look-ups, one-account installs) trips it.
     stop = plan_ban.refusal(PROVIDER)
     if stop:
@@ -121,7 +121,7 @@ async def stream(factory, access_token: str, account_id: str):
                     print(f"[bot oauth routing] account {aid} quota exhausted; rotating", file=sys.stderr)
                     break
                 if not committed and typ == "error" and plan_ban.is_ban_error(ev.get("content")):
-                    # 2026-12-09: the provider LOCKED this account. Never try the next one: the card pauses
+                    # The provider LOCKED this account. Never try the next one: the card pauses
                     # (plan_ban) and the owner is told; the error ends this turn as it is.
                     plan_ban.trip(PROVIDER, aid, ev.get("content"))
                     print(f"[bot oauth routing] account {aid} was locked by its provider; not rotating", file=sys.stderr)

@@ -345,7 +345,7 @@ def realtime_available(cfg: dict) -> Tuple[bool, str]:
         return False, _LAST_CLI_REASON or "no_cli"
     import plan_ban
     if plan_ban.paused("openai-oauth"):
-        # 2026-12-09: the ChatGPT card is paused after a lock. A call must not open on any account of it (Live picks
+        # The ChatGPT card is paused after a lock. A call must not open on any account of it (Live picks
         # the card's next account), so it takes the next path and the settings card says why.
         return False, "locked"
     o = ((cfg or {}).get("model") or {}).get("openai_oauth") or {}

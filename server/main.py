@@ -4226,7 +4226,7 @@ def _clear_pin_limit(provider: str, lift_lock: bool = True) -> bool:
     except Exception as e:  # noqa: BLE001 - lifting a mark must never fail the owner's click
         print(f"[routing] clear limit {prov}: {type(e).__name__}: {e}", file=sys.stderr)
     if lift_lock:
-        had = plan_ban.clear(prov) or had   # 2026-12-09: the owner has seen the lock notice and chose the card again
+        had = plan_ban.clear(prov) or had   # The owner has seen the lock notice and chose the card again
     return _SIGNED_OUT.pop(prov, None) is not None or had
 
 
@@ -4250,7 +4250,7 @@ def _signed_out_until(provider: str, now: float = None) -> float:
     prov = str(provider or "")
     now = time.time() if now is None else now
     if plan_ban.paused(prov):
-        # 2026-12-09: an account of the card was locked by its provider. Every path that skips a signed-out card skips
+        # An account of the card was locked by its provider. Every path that skips a signed-out card skips
         # it too, until the owner turns that account off or chooses the card again (plan_ban).
         return now + signin_loss.RETRY_S
     until = float(_SIGNED_OUT.get(prov, 0) or 0)
@@ -4418,7 +4418,7 @@ class _ModelText(str):
 
 
 def _lock_text(text) -> bool:
-    """Whether an engine's own error says its provider locked the plan account (plan_ban, 2026-12-09)."""
+    """Whether an engine's own error says its provider locked the plan account (plan_ban)."""
     return not isinstance(text, _ModelText) and plan_ban.is_ban_error(text)
 
 
@@ -4429,7 +4429,7 @@ def _signin_lost_text(provider: str, text, answer: bool = False) -> bool:
     if prov not in _ROUTING_PLAN_PROVIDERS or not str(text or "").strip():
         return False
     if not answer and _lock_text(text):
-        return True     # 2026-12-09: the account was locked; `_note_signin_lost` then pauses the card (plan_ban)
+        return True     # The account was locked; `_note_signin_lost` then pauses the card (plan_ban)
     try:
         if _subscription_limit_event(str(text), _NHA_SANG_ENGINE.get(prov, ""))[0]:
             return False
@@ -4497,7 +4497,7 @@ def _note_signin_lost(provider: str, account: str = None, now: float = None, tex
     other account can run (as `_note_pin_limit` does for quota). The owner is told once through the inbox. Never
     raises: a mark must not turn one failure into two.
 
-    2026-12-09: when `text`, the refusal, says the provider LOCKED the account, the whole card pauses instead and no
+    When `text`, the refusal, says the provider LOCKED the account, the whole card pauses instead and no
     other account of it is tried (plan_ban)."""
     prov = str(provider or "")
     if prov not in _ROUTING_PLAN_PROVIDERS:
@@ -4934,7 +4934,7 @@ def _route_view(mcfg, row, run=None, now: float = None) -> dict:
     limited, signed_out, locked = {}, [], []
     for p in _uniq_ids([sel["provider"], *model_routing.order(mcfg or {})]):
         if plan_ban.paused(p):
-            locked.append(p)         # 2026-12-09: paused after a lock (plan_ban); a sign-in would not bring it back
+            locked.append(p)         # Paused after a lock (plan_ban); a sign-in would not bring it back
             continue
         if _signed_out_until(p, now):
             signed_out.append(p)     # 2026-11-12: needs a sign-in, not a wait; never shown as "out of quota until"

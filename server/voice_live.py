@@ -1262,7 +1262,7 @@ class ChatGPTLive(LiveProvider):
         if method == "thread/realtime/error":
             text = str(p.get("message") or "lỗi không rõ")
             import plan_ban
-            # 2026-12-09: the provider locked the account this call runs on: the ChatGPT card pauses (plan_ban), so
+            # The provider locked the account this call runs on: the ChatGPT card pauses (plan_ban), so
             # the next call takes another path instead of the card's next account.
             plan_ban.note_error("openai-oauth", text, self.account)
             lim = quota_error(text)

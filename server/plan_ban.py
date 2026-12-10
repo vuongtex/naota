@@ -1,6 +1,6 @@
 """A plan account its provider LOCKED (terms of service): the breaker that stops Naota moving to the card's next account.
 
-2026-12-09 (owner): a Naota user's Antigravity account was locked, with Google's sentence "This service has been
+A provider can lock a plan account; Google's sentence for Antigravity reads "This service has been
 disabled in this account for violation of Terms of Service. Please submit an appeal to continue using this product."
 Google's consumer FAQ calls wrapping `agy` in other apps and automated account rotation unsupported. Until now a lock
 read as one more refused run: the account rested 6 hours (aux_engine.cooldown_for, a 403) while the same job ran at
@@ -22,7 +22,7 @@ detector can be tested alone.
 
 Paths that call a plan's HTTP door themselves (ChatGPT: the Responses calls of bots, the owner's text-only turns and
 image look-ups in engine via bot_oauth_rotation, dictation in stt, image vision, image generation, ChatGPT Live) use
-the same breaker since 2026-12-09: a lock they meet trips it (`note_error`), and while the card is paused they refuse
+the same breaker: a lock they meet trips it (`note_error`), and while the card is paused they refuse
 here with `refusal` instead of calling the account, so a voice call or a dictated sentence never reaches a healthy
 account of a paused card either.
 """
