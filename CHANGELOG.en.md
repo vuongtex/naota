@@ -4,6 +4,14 @@
 
 NAOTA release history. Newest first.
 
+## [1.128.0] - 2026-12-11
+### Fixed
+- **Customer bots reply cleaner.** No more "let me check..." line before a lookup, and no instant answer when a customer only reacts to a message that names the bot. Bots on a Pancake channel can be switched on per chat.
+- **Signing in to Zalo by QR code no longer hangs on "starting".** The code shows at once, and reopening the dialog starts no extra sign-in.
+- **Telegram on Antigravity or Grok receives voice notes and images**, plus fixes for Docker, Claude in Chrome and machines with only Edge.
+### Improved
+- **A chat-history search result opens at the matching message**, videos in the brain play right in chat, and bots read Google Sheets and Docs up to 500,000 characters.
+
 ## [1.127.0] - 2026-12-11
 ### Fixed
 - **Typing in "Ask the agent" on a phone keeps the caret on screen.** With the keyboard up the panel keeps only the agent's name, the messages and the box. Long text scrolls inside the box.

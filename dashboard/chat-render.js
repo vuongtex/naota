@@ -332,7 +332,7 @@
   // muon sua mot chu thi phai sua ngoai roi tai len lai. Trinh sua da co san ca hai nut
   // "Mo tab moi" va "Tai ve", nen mo trinh sua la duong ngan hon cho CA hai y dinh.
   var DOWNLOAD_EXT_RE = /\.(?:svg|png|jpe?g|gif|webp|bmp|ico|mp4|webm|mov|avi|mkv|m4v|mp3|wav|m4a|ogg|flac|pdf|docx?|xlsx?|pptx?|zip|rar|7z|tar|gz)$/i;
-  var AUDIO_EXT_RE = /\.(?:mp3|wav|m4a|ogg|oga|opus)$/i;
+  var AUDIO_EXT_RE = /\.(?:mp3|wav|m4a|ogg|oga|opus)$/i, VIDEO_EXT_RE = /\.(?:mp4|webm|mov|m4v)$/i;
   function isDownloadFile(rawpath) {
     var clean = String(rawpath || "").split(/[?#]/)[0].replace(/\/+$/, "");
     return DOWNLOAD_EXT_RE.test(clean);
@@ -999,10 +999,10 @@
       if (isVaultRel(href)) {
         var vp = decodeVaultPath(href);
         var lk = '<a ' + vaultLink(vp) + ">" + chuLink(t) + "</a>";
-        // a voice note or any audio file in the brain gets a player next to its link (server/voice_note.py).
-        if (AUDIO_EXT_RE.test(vp.split(/[?#]/)[0])) {
-          lk = '<audio class="nt-audio" controls preload="none" src="' + esc(fileUrl(vp.replace(/^\.?\//, ""))) + '"></audio> ' + lk;
-        }
+        // An audio file in the brain (a voice note, server/voice_note.py) gets a player by its link; a video one too.
+        var vf = vp.split(/[?#]/)[0], url = esc(fileUrl(vp.replace(/^\.?\//, "")));
+        if (AUDIO_EXT_RE.test(vf)) lk = '<audio class="nt-audio" controls preload="none" src="' + url + '"></audio> ' + lk;
+        else if (VIDEO_EXT_RE.test(vf)) lk = '<video class="nt-video" controls playsinline preload="metadata" src="' + url + '"></video>' + lk;
         return put(lk);
       }
       var resolved = resolveSrc(href);
