@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.127.0] - 2026-12-11
+### Sửa lỗi
+- **Gõ trong "Bàn với Agent" trên điện thoại không còn mất con trỏ.** Lúc bàn phím bật, khung chỉ giữ tên agent, tin nhắn và ô nhập. Viết dài thì ô tự cuộn bên trong.
+- **Không còn đơ khi viết dài**, bấm nút trúng chỗ, danh sách tin bám theo tin mới nhất. Ô trả lời khách cũng gọn lại lúc bàn phím bật.
+- **Cài gói trên Windows không còn báo lỗi thiếu file** với gói có thư mục lồng sâu, cả gói lẫn plugin zip.
+
 ## [1.126.0] - 2026-12-11
 ### Thêm mới
 - **Tài khoản gói bị khoá thì Naota ngắt cả thẻ.** Trước đây Naota chạy tiếp ngay bằng tài khoản kế, dễ bị khoá lây. Nay chat, chatbot và việc nền chuyển sang thẻ kế, chuông báo một lần. Bạn tắt hoặc gỡ tài khoản bị khoá thì thẻ chạy lại.
