@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.126.0] - 2026-12-11
+### Cải thiện
+- Đang làm: lấy khoá thẻ gói khi nhà cung cấp khoá tài khoản.
+
 ## [1.125.0] - 2026-12-10
 ### Cải thiện
 - **Hồ sơ khách ghi đơn thật trên POS.** Khi bot lên đơn cho khách và POS xác nhận, hồ sơ khách có thêm dòng "Đơn đã tạo trên POS" với mã đơn, món, tổng tiền và ngày. Lần sau khách nhắn, bot biết khách đã mua gì thật, không chỉ dựa vào lời trong chat.

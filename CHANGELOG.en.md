@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.126.0] - 2026-12-11
+### Improved
+- In progress: porting khoá thẻ gói khi nhà cung cấp khoá tài khoản.
+
 ## [1.125.0] - 2026-12-10
 ### Improved
 - **Customer profiles keep real POS orders.** When a bot places an order and the POS confirms it, the customer's profile gets a confirmed-order line with the order id, items, total and date. Next time the customer writes, the bot knows what they really bought, not just what the chat said.
