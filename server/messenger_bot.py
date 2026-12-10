@@ -70,6 +70,7 @@ import httpx
 
 import bot_split
 import chat_files
+import inbound_media
 import localefmt
 import stt
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
@@ -1206,7 +1207,8 @@ class MessengerBot(HangLuot):
         try:
             data, mime = await self._download(client, url)
         except Exception as e:
-            return f"[{atype}: {type(e).__name__}: {e}]"
+            inbound_media.log_failure("messenger", atype, e)
+            return inbound_media.failed_note(atype, "Messenger")
         if atype == "audio":
             if not self.stt_fn:
                 return stt.loi_thanh_dong("thieu_key")
@@ -1439,7 +1441,8 @@ class MessengerBot(HangLuot):
                 try:
                     data, mime = await self._download(client, url)
                 except Exception as e:
-                    notes.append(f"[{atype}: {type(e).__name__}: {e}]")
+                    inbound_media.log_failure("messenger", atype, e)
+                    notes.append(inbound_media.failed_note(atype, "Messenger"))
                     continue
                 ddir = self.download_dir(chat) if callable(self.download_dir) else self.download_dir
                 d = Path(ddir) if ddir else Path("messenger-inbox")

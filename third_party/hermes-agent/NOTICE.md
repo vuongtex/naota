@@ -9,3 +9,4 @@ Files in NAOTA with code adapted from Hermes Agent (and the Hermes source each o
 - `server/compaction.py` (`_language_rule`): `agent/context_compressor.py` (summary language keyed on the user's own messages)
 - `server/secret_redact.py` (`redact_secret_fields`): `agent/redact.py` (credentials masked by field name: KEY=value, JSON/repr fields, numeric credentials)
 - `server/safe_redirect.py`: `hermes_cli/urllib_security.py` (a key-bearing urllib request drops its credentials on a cross-origin redirect)
+- `server/inbound_media.py`: `gateway/relay/media.py`, `gateway/relay/adapter_inbound_media.py` (an inbound attachment that cannot be downloaded leaves one fixed note for the model, with no URL or error text)
