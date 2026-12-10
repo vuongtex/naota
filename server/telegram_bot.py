@@ -42,6 +42,7 @@ from pathlib import Path
 import httpx
 
 import bot_split
+import inbound_media
 import stt
 import localefmt
 import voice_note
@@ -810,7 +811,9 @@ class TelegramBot(HangLuot):
             rr.raise_for_status()
             return rr.content, ""
         except Exception as e:
-            return b"", f"{type(e).__name__}: {e}"
+            # The exception text can hold the file URL, and that URL holds the bot token: log it, hand back a type.
+            inbound_media.log_failure("telegram", "file", e)
+            return b"", type(e).__name__
 
     # ---- Tin THOẠI → chữ (Whisper qua Groq) → chạy như câu người dùng gõ tay ----
     async def _nghe_tin_thoai(self, client, media, caption):
@@ -881,7 +884,8 @@ class TelegramBot(HangLuot):
             r = await client.get(self._url("getFile"), params={"file_id": file_id})
             fp = ((r.json() or {}).get("result") or {}).get("file_path")
             if not fp:
-                return _with_cap(f"[Người dùng gửi {kind} '{name}' nhưng không lấy được từ Telegram.]")
+                inbound_media.log_failure("telegram", "image" if photos else "file", "getFile returned no file_path")
+                return inbound_media.failed_note("image" if photos else "file", "Telegram", caption)
             rr = await client.get(f"https://api.telegram.org/file/bot{self.token}/{fp}",
                                   timeout=httpx.Timeout(180.0))
             rr.raise_for_status()
@@ -899,8 +903,8 @@ class TelegramBot(HangLuot):
             dest.write_bytes(rr.content)
             return _with_cap(f"[Người dùng gửi {kind} qua Telegram, gateway đã tải về: {dest}]")
         except Exception as e:
-            return _with_cap(f"[Người dùng gửi {kind} qua Telegram nhưng tải về lỗi: "
-                             f"{type(e).__name__}: {e}]")
+            inbound_media.log_failure("telegram", "image" if photos else "file", e)
+            return inbound_media.failed_note("image" if photos else "file", "Telegram", caption)
 
     async def _ingest_video(self, client, msg, media, _with_cap):
         """A video or round video note (2026-11-20). Saved in the download folder and handed to the runtime as
@@ -913,7 +917,7 @@ class TelegramBot(HangLuot):
                              "tả lại bằng chữ.]")
         data, loi = await self._tai_ve_ram(client, media.get("file_id"))
         if loi:
-            return _with_cap(f"[Người dùng gửi video qua Telegram nhưng tải về lỗi: {loi}]")
+            return inbound_media.failed_note("video", "Telegram", msg.get("caption") or "")
         chat = str((msg.get("chat") or {}).get("id", ""))
         ddir = self.download_dir(chat) if callable(self.download_dir) else self.download_dir
         d = Path(ddir) if ddir else Path("telegram-inbox")

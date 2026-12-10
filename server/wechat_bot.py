@@ -68,6 +68,7 @@ from xml.etree import ElementTree
 
 import httpx
 
+import inbound_media
 import localefmt
 import stt
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
@@ -669,7 +670,8 @@ class WeChatBot(HangLuot):
             try:
                 data, mime = await self._download_media(client, msg.get("MediaId"))
             except Exception as e:
-                return f"[image: {type(e).__name__}: {e}]"
+                inbound_media.log_failure("wechat", "image", e)
+                return inbound_media.failed_note("image", "WeChat")
             ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}.get(mime, ".jpg")
             dest = await asyncio.to_thread(self._save, chat, data, ext)
             return localefmt.chu(f"[Người dùng gửi ảnh qua WeChat, đã tải về: {dest}]",
