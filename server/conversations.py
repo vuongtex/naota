@@ -3225,13 +3225,13 @@ def set_customer_avatar(customer_id: int, url: Optional[str] = None, look: Optio
 
 def profile_read(conversation_id: int) -> Optional[dict]:
     """What the profile writer needs to know about one conversation, None when it is not a private chat with a known
-    customer (a group and a comment thread are not): `{conversation_id, customer_id, bot_id, name, note, upto, last_id, has_ai}`. `upto` is the row id of the
+    customer (a group and a comment thread are not): `{conversation_id, customer_id, bot_id, name, note, upto, last_id, has_ai, phones}`. `upto` is the row id of the
     last message already read into the profile (0 = never), `last_id` the newest message, `has_ai` whether a bot has
     ever answered in this chat."""
     with _lock:
         db = _conn()
         r = db.execute(
-            "SELECT c.id, c.customer_id, c.bot_id, c.metadata_json, k.note, k.name FROM conversations c"
+            "SELECT c.id, c.customer_id, c.bot_id, c.metadata_json, c.contact, k.note, k.name, k.phone FROM conversations c"
             f" JOIN customers k ON k.id=c.customer_id WHERE c.id=? AND {_PROFILE_CHAT_SQL}",
             (int(conversation_id),)).fetchone()
         if r is None:
@@ -3242,7 +3242,8 @@ def profile_read(conversation_id: int) -> Optional[dict]:
     mark = _profile_mark(_loads(r["metadata_json"], {}))
     return {"conversation_id": int(r["id"]), "customer_id": int(r["customer_id"]), "bot_id": str(r["bot_id"] or ""),
             "name": str(r["name"] or ""), "note": str(r["note"] or ""), "upto": int(mark.get("upto") or 0),
-            "last_id": int(last or 0), "has_ai": bool(ai)}
+            "last_id": int(last or 0), "has_ai": bool(ai),
+            "phones": [p for p in (phone_of({"contact": r["contact"]}), str(r["phone"] or "")) if p]}
 
 
 def profile_candidates(since: float, limit: int = 5000) -> List[dict]:

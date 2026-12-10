@@ -91,7 +91,7 @@ Cách viết hồ sơ:
 - Thông tin mới thay thông tin cũ khi mâu thuẫn. Việc đã xong thì bỏ khỏi "Việc còn dang dở".
 - Ghi ngày cho từng ý: cuối mỗi dòng là ngày biết điều đó trong ngoặc, dạng (DD/MM/YYYY), lấy theo ngày của tin nhắn nói ra điều đó. Dòng giữ nguyên từ hồ sơ hiện có thì giữ nguyên ngày của nó; dòng cũ chưa có ngày thì để vậy, không tự đặt ngày. Điều được nói lại hay sửa trong tin mới thì đổi sang ngày mới.
 - Số điện thoại, địa chỉ nhận hàng, email: mỗi thứ chỉ có MỘT cái hiện tại là cái mới nhất. Khi đối tượng đưa cái mới, cái cũ chuyển thành một dòng riêng, ví dụ "Địa chỉ cũ: 12 Lý Thường Kiệt (đến 08/12/2026)", chỉ giữ một cái cũ gần nhất, để không ai gửi nhầm về chỗ cũ.
-- Dòng bắt đầu bằng "{order_label}:" do hệ thống ghi từ câu trả lời của POS (đơn có thật): giữ nguyên từng chữ, không sửa, không gộp, không xoá.
+- Dòng bắt đầu bằng "{order_label}:" hoặc "{found_label}:" do hệ thống ghi từ câu trả lời của POS (đơn có thật): giữ nguyên từng chữ, không sửa, không gộp, không xoá.
 - Bỏ chào hỏi, chuyện ngoài lề, lời quảng cáo của bên mình và những gì chỉ có giá trị trong lúc đó.
 - Không ghi mật khẩu, mã OTP, số thẻ ngân hàng, số giấy tờ tuỳ thân dù đối tượng có gửi.
 - Không viết mệnh lệnh cho bot. Hồ sơ chỉ mô tả đối tượng.
@@ -162,7 +162,8 @@ def build_prompt(profile: str, lines: List[str], name: str = "", now: Optional[f
         today=time.strftime("%d/%m/%Y", time.localtime(now if now is not None else time.time())),
         name=clean(name, 80) or "(không rõ)",
         profile=clean(profile, MAX_PROFILE_CHARS) or "(chưa có)",
-        messages="\n".join(lines), target=TARGET_PROFILE_CHARS, no_change=NO_CHANGE, order_label=ORDER_LABEL)
+        messages="\n".join(lines), target=TARGET_PROFILE_CHARS, no_change=NO_CHANGE, order_label=ORDER_LABEL,
+        found_label=FOUND_LABEL)
 
 
 # Each fact carries the day it was learned, so the bot and the owner know which address is the newest and how old a
@@ -206,21 +207,56 @@ def stamp_new_lines(new: str, old: str, day: str) -> str:
 
 # Orders a bot really placed in a POS (order_receipt.py), one dated line each, written by code and not by the model:
 # the one line in a profile that is proof, not something the chat said. The newest `MAX_ORDER_LINES` are kept.
+# Orders the bot looked up in the POS (kind "found": bought at the counter, on another channel) get their own label and
+# the day the order was made; they count toward the same `MAX_ORDER_LINES`.
 ORDER_LABEL = "Đơn đã tạo trên POS"
+FOUND_LABEL = "Đơn trên POS"
 MAX_ORDER_LINES = 5
-_ORDER_ID_RE = re.compile(re.escape(ORDER_LABEL) + r": mã (.+?)(?:,| \(|$)")
+_ORDER_ID_RE = re.compile("(?:" + re.escape(ORDER_LABEL) + "|" + re.escape(FOUND_LABEL) + r"): mã (.+?)(?:,| \(|$)")
+_ORDER_PREFIXES = (ORDER_LABEL + ":", FOUND_LABEL + ":")
+
+
+def own_orders(orders: List[dict], phones) -> List[dict]:
+    """The orders that belong to this customer: every order the bot placed in this chat, and a looked-up order only
+    when its phone is one of `phones` (compared on the last nine digits). A looked-up order with no matching phone is
+    someone else's, or cannot be told apart, and is dropped."""
+    import order_receipt
+    keys = {order_receipt.phone_key(p) for p in (phones or [])} - {""}
+    out = []
+    for o in orders or []:
+        if (o or {}).get("kind") != "found":
+            out.append(o)
+        elif keys and order_receipt.phone_key(o.get("phone")) in keys:
+            out.append(o)
+    return out
+
+
+def note_phones(note: str) -> List[str]:
+    """The phone numbers written in a profile (current and old ones: both were this customer's), order lines left out."""
+    out = []
+    for line in str(note or "").split("\n"):
+        if line.startswith(_ORDER_PREFIXES):
+            continue
+        for m in conversations._PHONE_IN_TEXT.finditer(line):
+            p = conversations.chuan_hoa_sdt(m.group(0).replace("(", "").replace(")", ""))
+            if p:
+                out.append(p)
+    return out
 
 
 def order_line(order: dict) -> str:
-    """One order as a profile line: "Đơn đã tạo trên POS: mã DH12, 2 x Áo khoác, tổng 450.000 (10/12/2026)"."""
+    """One order as a profile line: "Đơn đã tạo trên POS: mã DH12, 2 x Áo khoác, tổng 450.000 (10/12/2026)"; a
+    looked-up order reads "Đơn trên POS: ..." with the day it was made."""
     o = order or {}
+    found = o.get("kind") == "found"
     parts = [f"mã {' '.join(clean(o.get('order_id'), 60).split())}"]
     if clean(o.get("items"), 300):
         parts.append(clean(o.get("items"), 300))
     if clean(o.get("total"), 40):
         parts.append(f"tổng {clean(o.get('total'), 40)}")
-    day = time.strftime("%d/%m/%Y", time.localtime(float(o.get("at") or time.time())))
-    return f"{ORDER_LABEL}: {', '.join(parts)} ({day})".replace("\n", " ")
+    when = float((o.get("made_at") if found else 0) or o.get("at") or time.time())
+    day = time.strftime("%d/%m/%Y", time.localtime(when))
+    return f"{FOUND_LABEL if found else ORDER_LABEL}: {', '.join(parts)} ({day})".replace("\n", " ")
 
 
 def with_orders(note: str, orders: List[dict]) -> str:
@@ -229,7 +265,6 @@ def with_orders(note: str, orders: List[dict]) -> str:
     owner's and the model's lines are never cut. Returns `note` unchanged when nothing new fits."""
     lines = [x for x in str(note or "").strip().split("\n")]
     lines = [] if lines == [""] else lines
-    prefix = ORDER_LABEL + ":"
     have = {m.group(1) for m in (_ORDER_ID_RE.match(x) for x in lines) if m}
     added = False
     for o in orders or []:
@@ -243,7 +278,7 @@ def with_orders(note: str, orders: List[dict]) -> str:
         return str(note or "")
 
     def order_rows():
-        return [i for i, x in enumerate(lines) if x.startswith(prefix)]
+        return [i for i, x in enumerate(lines) if x.startswith(_ORDER_PREFIXES)]
 
     while len(order_rows()) > MAX_ORDER_LINES:
         lines.pop(order_rows()[0])
@@ -263,7 +298,10 @@ def add_orders(conversation_id: int, orders: List[dict]) -> bool:
             st = conversations.profile_read(int(conversation_id))
             if not st:
                 return False
-            text = with_orders(st["note"], orders)
+            mine = own_orders(orders, list(st.get("phones") or []) + note_phones(st["note"]))
+            if not mine:
+                return False
+            text = with_orders(st["note"], mine)
             if text == st["note"]:
                 return False
             if conversations.profile_save(int(conversation_id), st["upto"], text, st["note"]):

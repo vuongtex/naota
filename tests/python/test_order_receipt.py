@@ -12,6 +12,12 @@ order that exists. Guarded here:
   3. `customer_profile.with_orders`: one dated line per order, the same order never twice, the newest five kept, the
      owner's lines never cut. The writer's prompt tells the model to keep those lines word for word.
   4. A bot turn that placed an order writes it into the profile of that private chat.
+
+Part C: orders bought elsewhere (at the counter, another channel) that the bot LOOKED UP in the POS:
+  5. `is_order_lookup_tool` / `found_orders`: a list/search/get-order tool; only orders with an id AND a phone count.
+  6. `own_orders`: a looked-up order reaches the profile only when its phone is the customer's own (the chat's phone or
+     one written in the profile), compared on the last nine digits. A stranger's order in the same answer never does.
+  7. A bot turn that searched orders writes the customer's own as "Đơn trên POS" lines with the day the order was made.
 """
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -82,8 +88,11 @@ async def pos_create(args):
     return RESULT["v"]
 
 
+LOOKUP = {"v": '{"orders": [{"id": "DH1"}]}'}
+
+
 async def pos_read(args):
-    return '{"orders": [{"id": "DH1"}]}'
+    return LOOKUP["v"]
 
 
 def hub_route():
@@ -114,7 +123,7 @@ check("...and used once", order_receipt.take("bot-x", "c1", t0) == [])
 asyncio.run(route["pos__create_order"]["call"](ARGS))
 check("outside a bot's turn nothing is kept", order_receipt.take("", "", t0) == [] and not order_receipt._kept)
 asyncio.run(in_turn("pos__list_orders", {}))
-check("a read tool is not wrapped", not order_receipt._kept and route["pos__list_orders"]["call"] is pos_read)
+check("an order lookup without a phone keeps nothing", not order_receipt._kept)
 
 # ============================================================
 # 3. The lines in the profile
@@ -141,9 +150,67 @@ check("the writer is told to keep those lines word for word", "Đơn đã tạo 
 check("the bot is told those lines are confirmed orders", "Đơn đã tạo trên POS" in chatbot_runtime._CUSTOMER_PROFILE)
 
 # ============================================================
+# 5. Part C: which tools read orders, which looked-up orders count
+# ============================================================
+check("order-reading tools are told by their names",
+      all(order_receipt.is_order_lookup_tool(n) for n in ("list_orders", "search_orders", "getOrders", "orders_find",
+                                                           "get_order", "pos_get_order_history"))
+      and not any(order_receipt.is_order_lookup_tool(n) for n in ("create_order", "get_order_status", "count_orders",
+                                                                   "list_order_items", "list_products", "get_customer")))
+FOUND = ('{"success": true, "data": [{"id": "Q7", "bill_phone_number": "0912 345 678", "total_price": 200000,'
+         ' "inserted_at": "2026-11-02T09:00:00", "items": [{"name": "Mũ len", "quantity": 1}]},'
+         ' {"id": "Q8", "customer": {"phone": "+84 987 654 321"}, "total": 90000},'
+         ' {"id": "Q9", "total": 50000}]}')
+f = order_receipt.found_orders(FOUND)
+check("looked-up orders need an id and a phone (Q9 has no phone)", [o["order_id"] for o in f] == ["Q7", "Q8"], f)
+check("...with total, items, phone and the day the order was made",
+      f[0]["total"] == "200.000" and f[0]["items"] == "1 x Mũ len" and f[0]["phone"] == "0912 345 678"
+      and time.strftime("%d/%m/%Y", time.localtime(f[0]["at"])) == "02/11/2026", f)
+check("a nested customer phone is found", f[1]["phone"] == "+84 987 654 321", f)
+check("an error or a refusal finds nothing", order_receipt.found_orders("ERROR: timeout") == []
+      and order_receipt.found_orders('{"success": false, "data": [{"id": "Q7", "phone": "0912345678"}]}') == [])
+check("one order (not a list) is found too",
+      [o["order_id"] for o in order_receipt.found_orders('{"code": 200, "data": {"id": 5, "phone": "0912345678"}}')] == ["5"])
+check("the phone is compared on its last nine digits",
+      order_receipt.phone_key("+84 912 345 678") == order_receipt.phone_key("0912.345.678") == "912345678"
+      and order_receipt.phone_key("12345") == "")
+
+LOOKUP["v"] = FOUND
+t1 = time.time()
+res = asyncio.run(in_turn("pos__list_orders", {"phone": "0912345678"}))
+check("the model reads the lookup answer unchanged", res == FOUND)
+got = order_receipt.take("bot-x", "c1", t1)
+check("a bot turn's lookup keeps the orders that carry a phone",
+      [(g["order_id"], g["kind"]) for g in got] == [("Q7", "found"), ("Q8", "found")], got)
+asyncio.run(route["pos__list_orders"]["call"]({}))
+check("outside a bot's turn a lookup keeps nothing", order_receipt.take("", "", t1) == [] and not order_receipt._kept)
+
+# ============================================================
+# 6. Only the customer's own looked-up orders
+# ============================================================
+mine = cp.own_orders(got + [order], ["0912345678"])
+check("a stranger's order is dropped, the bot's own placed order stays",
+      [o["order_id"] for o in mine] == ["Q7", "DH1024"], mine)
+check("no known phone: no looked-up order", [o["order_id"] for o in cp.own_orders(got, [])] == [])
+check("phones in the profile count, order lines do not",
+      cp.note_phones("Số điện thoại: 0987 654 321 (01/12/2026)\nĐơn trên POS: mã X, 0912345678 (01/12/2026)")
+      == ["0987654321"])
+out2 = cp.with_orders(note, [got[0]])
+check("a looked-up order gets its own label and the day it was made",
+      out2 == note + "\nĐơn trên POS: mã Q7, 1 x Mũ len, tổng 200.000 (02/11/2026)", out2)
+check("an order already written under either label is never written again",
+      cp.with_orders(out2, [dict(got[0], kind="created")]) == out2)
+prompt = cp.build_prompt(out2, ["[01/12/2026 10:00] Đối tượng: chào shop"], "Lan")
+check("the writer keeps looked-up order lines word for word too", '"Đơn trên POS:"' in prompt)
+check("the bot is told what a looked-up order line is", "Đơn trên POS" in chatbot_runtime._CUSTOMER_PROFILE.replace("Đơn đã tạo trên POS", ""))
+
+# ============================================================
 # 4. A bot turn that places an order
 # ============================================================
 BRAIN = Path(tempfile.mkdtemp(prefix="brain-order-receipt-"))
+
+
+ENGINE_TOOL = {"v": "pos__create_order"}
 
 
 async def bot_engine(text, meta, progress, channel=None, bot=None):
@@ -152,7 +219,7 @@ async def bot_engine(text, meta, progress, channel=None, bot=None):
     tok = turn_context.bind(turn)
     try:
         with tool_result_shaper.for_model():
-            await route["pos__create_order"]["call"](ARGS)
+            await route[ENGINE_TOOL["v"]]["call"](ARGS)
     finally:
         turn_context.reset(tok)
     return {"text": "Dạ em đã lên đơn DH1024 cho chị ạ.", "files": []}
@@ -183,6 +250,25 @@ check("a group chat gets nothing", chatbot_runtime.keep_turn_orders({"accounts":
                                                                      {"chat_id": "g1", "chat_type": "group",
                                                                       "_kenh": "zalo_personal", "account_id": "zl-1"},
                                                                      [order]) is False)
+
+# ============================================================
+# 7. A bot turn that looked up the customer's orders
+# ============================================================
+ENGINE_TOOL["v"] = "pos__list_orders"
+r = asyncio.run(answer("Chị lấy 2 áo khoác nhé", meta))
+st = conversations.profile_read(cid) or {}
+check("no phone known for this customer: no looked-up order is written", "Đơn trên POS" not in st.get("note", ""), st)
+conversations.ghi_su_kien({"channel": "zalo_personal", "account_id": "zl-1", "account_name": "Shop", "bot_id": bid,
+                           "external_chat_id": "cust-1", "chat_type": "private", "sender_type": "customer",
+                           "sender_id": "cust-1", "sender_name": "Lan", "message_type": "text",
+                           "text": "Số chị 0912345678 nhé", "external_message_id": "m2", "created_at": time.time()})
+check("(setup) the chat knows the customer's phone", "0912345678" in ((conversations.profile_read(cid) or {}).get("phones") or []))
+meta2 = dict(meta, message_id="m2")
+r = asyncio.run(answer("Số chị 0912345678 nhé", meta2))
+st = conversations.profile_read(cid) or {}
+check("the customer's own looked-up order is in the profile",
+      "Đơn trên POS: mã Q7, 1 x Mũ len, tổng 200.000 (02/11/2026)" in st.get("note", ""), st)
+check("a stranger's order from the same answer is not", "Q8" not in st.get("note", ""), st)
 
 print()
 if fails:

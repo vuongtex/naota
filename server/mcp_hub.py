@@ -524,12 +524,16 @@ def add_send_receipts(route):
 
 def add_order_receipts(route):
     """A connection or plugin tool that creates an order (a POS's `create_order`) notes the order the POS confirmed,
-    so a bot's turn can put it in the customer's profile (order_receipt.py). The result itself is left as it was."""
+    and one that reads orders (`list_orders`, `search_orders`) notes the orders it returned with their phone, so a bot's
+    turn can put this customer's orders in the profile (order_receipt.py). The result itself is left as it was."""
     for fn, ent in route.items():
         name = ent.get("tool") or fn
-        if (ent.get("call") and (ent.get("conn") or ent.get("source_type") == "plugin")
-                and ent.get("effect") != "read" and order_receipt.is_order_tool(name)):
+        if not (ent.get("call") and (ent.get("conn") or ent.get("source_type") == "plugin")):
+            continue
+        if ent.get("effect") != "read" and order_receipt.is_order_tool(name):
             ent["call"] = order_receipt.wrap(ent["call"], name)
+        elif order_receipt.is_order_lookup_tool(name):
+            ent["call"] = order_receipt.wrap_lookup(ent["call"], name)
     return route
 
 

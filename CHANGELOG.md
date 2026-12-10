@@ -8,7 +8,8 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.130.0] - 2026-12-11
 ### Cải thiện
-- Đang làm: lấy Hồ sơ khách ghi đơn bot tra được trên POS.
+- **Hồ sơ khách ghi cả đơn mua ở chỗ khác.** Khi bot tra đơn trên POS (khách mua tại quầy hay kênh khác), đơn nào mang đúng số điện thoại của khách thì thành dòng "Đơn trên POS" kèm ngày đặt, mã đơn, món và tổng tiền.
+- **Không lẫn đơn của người khác.** Đơn không có số điện thoại, hay số không khớp với số khách đã để lại, thì không ghi. Hồ sơ vẫn giữ 5 đơn gần nhất, bạn xoá được ở ô ghi chú.
 
 ## [1.129.0] - 2026-12-11
 ### Sửa lỗi
