@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.127.0] - 2026-12-11
+### Fixed
+- **Typing in "Ask the agent" on a phone keeps the caret on screen.** With the keyboard up the panel keeps only the agent's name, the messages and the box. Long text scrolls inside the box.
+- **No more freeze while writing long text**: taps land on their buttons and the list follows the newest message. The customer reply box stays compact while the keyboard is up too.
+- **Installing a pack on Windows no longer fails with a missing file** when it has deeply nested folders, for packs and plugin zips alike.
+
 ## [1.126.0] - 2026-12-11
 ### Added
 - **A locked plan account pauses its whole card.** Naota used to carry on at once with the next account, which could get locked too. Now chat, chatbots and background work move to the next card and the bell tells you once. Turn off or remove the locked account and the card runs again.
