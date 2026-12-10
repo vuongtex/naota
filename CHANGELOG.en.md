@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.130.0] - 2026-12-11
+### Improved
+- In progress: porting Hồ sơ khách ghi đơn bot tra được trên POS.
+
 ## [1.129.0] - 2026-12-11
 ### Fixed
 - **When a customer's photo or file cannot be downloaded, the bot says plainly it has not seen it and asks for it again**, instead of guessing what the photo shows. Covers Telegram, Messenger, WhatsApp and WeChat.
