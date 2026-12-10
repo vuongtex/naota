@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.129.0] - 2026-12-11
+### Fixed
+- **When a customer's photo or file cannot be downloaded, the bot says plainly it has not seen it and asks for it again**, instead of guessing what the photo shows. Covers Telegram, Messenger, WhatsApp and WeChat.
+### Security
+- **A failed Telegram download no longer exposes the bot token.** The error line could carry a link holding the bot token into the inbox and the model's turn. The detail now goes only to the server log, with the token masked.
+
 ## [1.128.0] - 2026-12-11
 ### Fixed
 - **Customer bots reply cleaner.** No more "let me check..." line before a lookup, and no instant answer when a customer only reacts to a message that names the bot. Bots on a Pancake channel can be switched on per chat.

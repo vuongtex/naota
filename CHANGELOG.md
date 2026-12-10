@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.129.0] - 2026-12-11
+### Sửa lỗi
+- **Khách gửi ảnh hay file mà máy không tải về được, bot nói thật là chưa xem được và nhờ gửi lại**, không đoán nội dung ảnh. Đúng cho Telegram, Messenger, WhatsApp và WeChat.
+### Bảo mật
+- **Lỗi tải ảnh từ Telegram không còn lộ khoá bot.** Trước đây dòng báo lỗi có thể chứa đường dẫn mang khoá bot, nằm trong hộp thư và lượt chat của model. Nay chi tiết lỗi chỉ ghi vào nhật ký máy, đã che khoá.
+
 ## [1.128.0] - 2026-12-11
 ### Sửa lỗi
 - **Bot trả lời khách gọn hơn.** Không còn gửi kèm câu "Để em kiểm tra..." trước khi tra cứu, và không tự trả lời khi khách chỉ thả cảm xúc vào tin có tên bot. Bot kênh Pancake bật được cho từng cuộc chat.
