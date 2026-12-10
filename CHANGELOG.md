@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.130.0] - 2026-12-11
+### Cải thiện
+- **Hồ sơ khách ghi cả đơn mua ở chỗ khác.** Khi bot tra đơn trên POS (khách mua tại quầy hay kênh khác), đơn nào mang đúng số điện thoại của khách thì thành dòng "Đơn trên POS" kèm ngày đặt, mã đơn, món và tổng tiền.
+- **Không lẫn đơn của người khác.** Đơn không có số điện thoại, hay số không khớp với số khách đã để lại, thì không ghi. Hồ sơ vẫn giữ 5 đơn gần nhất, bạn xoá được ở ô ghi chú.
+
 ## [1.129.0] - 2026-12-11
 ### Sửa lỗi
 - **Khách gửi ảnh hay file mà máy không tải về được, bot nói thật là chưa xem được và nhờ gửi lại**, không đoán nội dung ảnh. Đúng cho Telegram, Messenger, WhatsApp và WeChat.

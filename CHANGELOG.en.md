@@ -4,6 +4,11 @@
 
 NAOTA release history. Newest first.
 
+## [1.130.0] - 2026-12-11
+### Improved
+- **The customer profile now lists orders bought elsewhere too.** When the bot looks up orders in the POS (bought at the counter or on another channel), each order carrying the customer's own phone number becomes a dated line with the order id, items and total.
+- **No mix-ups with other people's orders.** An order without a phone number, or with a number that does not match the one the customer gave, is never written. The profile keeps the newest five orders, and the owner can delete any of them in the note box.
+
 ## [1.129.0] - 2026-12-11
 ### Fixed
 - **When a customer's photo or file cannot be downloaded, the bot says plainly it has not seen it and asks for it again**, instead of guessing what the photo shows. Covers Telegram, Messenger, WhatsApp and WeChat.
