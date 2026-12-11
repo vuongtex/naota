@@ -136,6 +136,12 @@ def parse_chat_ids(raw):
 # ---- Hàng đợi lượt trả lời -----------------------------------------------------------
 MAX_CHO_TIN = 5         # trần số tin gom lại khi bot đang bận (chống spam làm phình bộ nhớ)
 MAX_CHO_KY_TU = 4000
+QUEUE_MAX_SENDERS = 5       # senders of one group whose messages can wait at once, each in a batch (turn) of their own
+
+
+def sender_of(meta) -> str:
+    """Who sent the message `meta` belongs to (`user_id`), "" when the channel does not say."""
+    return str((meta or {}).get("user_id") or "") if isinstance(meta, dict) else ""
 
 
 def noi_tin(texts):
@@ -251,6 +257,15 @@ class HangLuot:
         return d
 
     @property
+    def _queued_others(self):
+        """chat -> batches queued behind `_cho[chat]` for OTHER senders of the same group, oldest first (created on
+        first use: the channel classes build their own __init__)."""
+        d = self.__dict__.get("_queued_others_d")
+        if d is None:
+            d = self.__dict__["_queued_others_d"] = {}
+        return d
+
+    @property
     def _gathering(self):
         """chat -> {texts: [(arrival_key, text)], meta, last, start} while a customer bot waits for that chat to go quiet."""
         d = self.__dict__.get("_gathering_d")
@@ -315,6 +330,7 @@ class HangLuot:
                 # cần nuốt để khỏi gửi trùng câu báo dừng) nên task kết thúc "bình thường" và
                 # `task.cancelled()` ở `_xong_luot` không bao giờ True.
                 self._cho.pop(chat, None)
+                self._queued_others.pop(chat, None)
                 steer_inbox.INBOX.drop(self._steer_sid(chat))   # and what was sent for the turn mid-way
                 res = await self.command_fn("stop", "", chat, meta) if self.command_fn else None
                 # Chế độ người thật không có câu mặc định: "⏹ Đã dừng." là tiếng của máy. Bot
@@ -380,14 +396,43 @@ class HangLuot:
         Có trần vì đây là hộp thư mở cho người lạ: ai đó dán 200 dòng lúc bot đang bận thì
         hàng chờ không được phình theo. Quá trần thì giữ mấy câu ĐẦU - câu hỏi thật gần như
         luôn nằm ở đó, phần đuôi thường là sốt ruột nhắn thêm.
+
+        In a group, each sender gets a batch of their own (`_batch_of_sender`): one turn runs with ONE sender's meta,
+        so two customers' messages merged into it were answered as if the last one had written both.
         """
-        o = self._cho.setdefault(chat, {"texts": [], "meta": meta})
+        o = self._cho.get(chat)
+        if o is None:
+            self._queued_others.pop(chat, None)     # left over from a queue cleared without a finished turn
+            o = self._cho[chat] = {"texts": [], "meta": meta}
+        else:
+            o = self._batch_of_sender(chat, o, meta)
+            if o is None:
+                return
         o["meta"] = merge_meta(o.get("meta"), meta)
         if len(o["texts"]) >= MAX_CHO_TIN:
             return
         if sum(len(x) for x in o["texts"]) + len(text or "") > MAX_CHO_KY_TU:
             return
         o["texts"].append(str(text or ""))
+
+    def _batch_of_sender(self, chat, head, meta):
+        """The queued batch `meta`'s sender joins: `head` (`_cho[chat]`) when it is theirs or either side does not say
+        who sent it, else their batch in `_queued_others`, created behind the others. None when QUEUE_MAX_SENDERS senders
+        already wait (the queue is open to strangers, so it must not grow with them).
+
+        Adapted from Hermes Agent (MIT, Nous Research): gateway/platforms/event.py, per-sender text batches."""
+        who = sender_of(meta)
+        if not who or sender_of(head.get("meta")) in ("", who):
+            return head
+        rest = self._queued_others.setdefault(chat, [])
+        for b in rest:
+            if sender_of(b.get("meta")) == who:
+                return b
+        if len(rest) + 1 >= QUEUE_MAX_SENDERS:
+            return None
+        b = {"texts": [], "meta": meta}
+        rest.append(b)
+        return b
 
     # ---- Send more while Naota is working (the chat-channel side) ----
     def _steer_sid(self, chat):
@@ -467,7 +512,17 @@ class HangLuot:
         if self._current.get(chat) is task:
             self._current.pop(chat, None)
         cho = self._cho.pop(chat, None)
+        rest = self._queued_others.pop(chat, None) or []
         # Bị /stop cắt ngang thì bỏ luôn hàng chờ: người ta bảo dừng chứ không bảo trả lời tiếp.
-        if not cho or not cho.get("texts") or task.cancelled() or self._stop:
+        if task.cancelled() or self._stop:
             return
+        # Another sender's batch waits behind this one: it becomes the head, answered in its own turn right after.
+        while not (cho and cho.get("texts")) and rest:
+            cho = rest.pop(0)
+        if not cho or not cho.get("texts"):
+            return
+        if rest:
+            self._cho[chat] = rest.pop(0)
+            if rest:
+                self._queued_others[chat] = rest
         self._chay_luot(client, chat, "\n".join(cho["texts"]), cho.get("meta"))
