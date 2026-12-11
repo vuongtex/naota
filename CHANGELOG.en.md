@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.132.0] - 2026-12-12
+### Improved
+- In progress: porting draft orders from chat.
+
 ## [1.131.0] - 2026-12-12
 ### Fixed
 - **A customer bot in a group no longer merges two people's messages into one.** When two customers wrote while the bot was busy, it read both together and answered as if one person had said it all. Each person's messages are now a turn of their own, answered in order, to the right person.
