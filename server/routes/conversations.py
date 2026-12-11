@@ -58,6 +58,9 @@ class ConversationsDeps:
     # `learn_owner(conv, msgs, sent, instruction, draft) -> {"learned", "path", "reason"}` (2026-11-19): a draft the
     # owner ordered or rewrote, once sent, joins the Agent's knowledge (`chatbot_runtime.learn_from_owner`). Blocking.
     learn_owner: Callable = None
+    # `order_draft_ask(prompt) -> text` (12/12/2026): one text-only turn of the background model, no tool, to fill a
+    # draft order from a chat (order_draft.py). Missing: the "draft order" button answers 503.
+    order_draft_ask: Callable = None
 
 
 # Ảnh và file khách gửi chỉ được phát từ hai thư mục mà các kênh tự tải về: `inbox/` (Telegram, Zalo Bot, Slack, WhatsApp,
@@ -1281,6 +1284,54 @@ def register(app, deps: ConversationsDeps):
         if not conversations.set_note(conv_id, note):
             return _404()
         return {"ok": True, "conversation": _detail_with_state(conv_id)}
+
+    @router.post("/conversations/{conv_id}/order-draft")
+    async def conversations_order_draft(conv_id: int, action: str = Form(...), fields: str = Form("")):
+        """Draft order from this private chat (Info panel). `action=make` asks the background model to fill one from
+        the last messages (each value tied to the words it came from); `action=approve` keeps the owner's fixes
+        (`fields`, JSON) and marks it approved; `action=discard` deletes it. Nothing is sent to the customer or a POS."""
+        import order_draft
+        c = conversations.chi_tiet(conv_id)
+        if not c:
+            return _404()
+        if action == "discard":
+            order_draft.discard(conv_id)
+            return {"ok": True, "conversation": _detail_with_state(conv_id)}
+        if action == "approve":
+            try:
+                edited = json.loads(fields) if fields else {}
+            except ValueError:
+                edited = None
+            if not isinstance(edited, dict):
+                return JSONResponse({"ok": False, "error": localefmt.chu("Dữ liệu đơn không hợp lệ",
+                                                                         "The order data is not valid")}, status_code=400)
+            r = order_draft.approve(conv_id, edited)
+            if not r.get("ok"):
+                return JSONResponse({"ok": False, "code": r.get("code"), "error": localefmt.chu(
+                    "Đơn cần ít nhất một món", "The order needs at least one item") if r.get("code") == "no_items"
+                    else localefmt.chu("Không còn đơn nháp để duyệt", "There is no draft order to approve")},
+                    status_code=400)
+            return {"ok": True, "conversation": _detail_with_state(conv_id)}
+        if action != "make":
+            return JSONResponse({"ok": False, "error": localefmt.chu("action phải là make, approve hoặc discard",
+                                                                     "action must be make, approve or discard")},
+                                status_code=400)
+        if not _DEPS.order_draft_ask:
+            return JSONResponse({"ok": False, "code": "no_engine", "error": localefmt.chu(
+                "Model nền chưa sẵn sàng", "The background model is not ready")}, status_code=503)
+        r = await order_draft.make(conv_id, _DEPS.order_draft_ask)
+        if not r.get("ok"):
+            msg = {
+                "not_private": ("Chỉ tạo đơn nháp ở cuộc chat riêng với một khách",
+                                "A draft order is only made in a private chat with one customer"),
+                "busy": ("Đơn nháp của cuộc chat này đang được tạo", "This chat's draft order is being made"),
+                "empty": ("Khách chưa nhắn gì để lên đơn", "The customer has not written anything to make an order from"),
+                "no_order": ("Chưa thấy khách chốt món nào trong các tin gần đây",
+                             "No item the customer wants to buy was found in the recent messages"),
+            }.get(r.get("code"), ("Model nền chưa trả lời được, thử lại sau", "The background model could not answer, try again later"))
+            return JSONResponse({"ok": False, "code": r.get("code"), "error": localefmt.chu(*msg)},
+                                status_code=503 if r.get("code") == "failed" else 400)
+        return {"ok": True, "dropped": int(r["draft"].get("dropped") or 0), "conversation": _detail_with_state(conv_id)}
 
     @router.post("/conversations/{conv_id}/contact")
     async def conversations_contact(conv_id: int, field: str = Form(...), value: str = Form("")):

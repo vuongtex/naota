@@ -2180,6 +2180,8 @@
     var t = window.t, k = kenhCua(c.channel);
     var ten = c.title || c.customer_name || c.external_chat_id;
     var nb = p.querySelector(".ib-notebox"), noteFocus = !!(nb && document.activeElement === nb);
+    var oi = document.activeElement && p.contains(document.activeElement) && document.activeElement.getAttribute("data-od");
+    var odFocus = oi ? [oi, document.activeElement.getAttribute("data-i") || ""] : null;
     var ci = p.querySelector(".ib-ct-in"), ctFocus = ci && document.activeElement === ci ? [ci.selectionStart, ci.selectionEnd] : null;
     var sel = function (key, label, opts, cur, hint) {
       return '<div class="ib-fld"><label for="ibSet-' + key + '">' + esc(label) + '</label><select id="ibSet-' + key + '" data-set="' + key + '">' +
@@ -2238,11 +2240,12 @@
         (c.chat_type !== "group" || phone ? contactLine(c, "phone", phone) : "") +
         (c.chat_type !== "group" || email ? contactLine(c, "email", email) : "") +
         '<div class="ht-tagrow"></div>' + (prof ? "" : noteBox) + '</div>' +
-      profSec + rulesSec + ai +
+      profSec + rulesSec + orderSecHtml(c) + ai +
       '<div class="ib-sec"><h4>' + ic("plug") + ' ' + esc(t("ib.i_channel")) + '</h4><div class="ib-line">' + logoKenh(c.channel) + ' <span>' +
         esc(k.nhan) + (accLabel(c) ? ' · ' + esc(accLabel(c)) : "") + '</span></div></div>' + infoActsHtml(c);
     veTagRow();
     wireContact(p, c, ctFocus);
+    wireOrder(p, c, odFocus);
     var note = p.querySelector(".ib-notebox");
     note.value = _noteEdit && _noteEdit.id === c.id ? _noteEdit.text : (c.note || "");
     note.oninput = function () { _noteEdit = { id: c.id, text: note.value }; };
@@ -2360,6 +2363,141 @@
     paintInfo();
     var i = _ctEdit && _host && _host.querySelector(".ht-info .ib-ct-in");
     if (i) i.focus();
+  }
+
+  // Draft order from this chat (radar weapon 2, part A). The background model fills it on a tap; every value shows the
+  // words of the message it came from, so the owner checks it at a glance, fixes what is wrong, approves or copies it.
+  // Nothing goes to the customer or a POS. Only a private chat with one customer has it.
+  var OD_FIELDS = ["name", "phone", "address", "note"];
+  var OD_LABEL = { name: "ib.od_f_name", phone: "ib.od_f_phone", address: "ib.od_f_address", note: "ib.od_f_note" };
+  var _odEdit = null, _odBusy = 0;
+  function orderDraftOf(c) { var d = ((c && c.metadata) || {}).order_draft; return d && d.items && d.items.length ? d : null; }
+  function odView(c) {
+    var d = orderDraftOf(c);
+    if (!d) return null;
+    if (_odEdit && _odEdit.id === c.id && _odEdit.at === d.made_at && _odEdit.status === d.status) return _odEdit;
+    var v = { id: c.id, at: d.made_at, status: d.status, fields: {}, items: [] };
+    OD_FIELDS.forEach(function (k) { v.fields[k] = ((d.fields || {})[k] || {}).value || ""; });
+    v.items = d.items.map(function (it) { return { name: it.name || "", qty: it.qty || 1 }; });
+    return v;
+  }
+  function odSource(src) {
+    var t = window.t;
+    if (!src) return "";
+    if (src.edited) return '<p class="ib-hint od-src">' + esc(t("ib.od_edited")) + '</p>';
+    if (src.from_contact) return '<p class="ib-hint od-src">' + esc(t("ib.od_from_contact")) + '</p>';
+    if (!src.quote) return "";
+    return '<p class="ib-hint od-src">' + esc(t(src.who === "customer" ? "ib.od_said_customer" : "ib.od_said_shop")) +
+      ' <q>' + esc(src.quote) + '</q></p>';
+  }
+  function orderSecHtml(c) {
+    var t = window.t, JI = window.NaotaInfo;
+    if (!c || c.chat_type === "group" || isComment(c)) return "";
+    var d = orderDraftOf(c), busy = _odBusy === c.id;
+    var head = '<h4>' + ic("file-text") + ' <span>' + esc(t("ib.od_title")) + '</span>' + (JI ? JI.btn(t("info.more")) : "") + '</h4>' +
+      (JI ? JI.body(esc(t("ib.od_info"))) : "");
+    if (!d) {
+      return '<div class="ib-sec ib-od">' + head + '<button type="button" class="s-btn od-make"' + (busy ? " disabled" : "") + '>' +
+        (busy ? spin() : ic("sparkles")) + ' ' + esc(t(busy ? "ib.od_making" : "ib.od_make")) + '</button></div>';
+    }
+    var v = odView(c), ok = d.status === "approved";
+    var rows = OD_FIELDS.map(function (k) {
+      var src = (d.fields || {})[k];
+      var big = k === "address" || k === "note";
+      return '<div class="ib-fld"><label for="od-' + k + '">' + esc(t(OD_LABEL[k])) + '</label>' +
+        (big ? '<textarea id="od-' + k + '" rows="2" data-od="' + k + '" maxlength="300"></textarea>'
+             : '<input id="od-' + k + '" data-od="' + k + '" maxlength="' + (k === "phone" ? 20 : 80) + '"' +
+               (k === "phone" ? ' type="tel" inputmode="tel"' : "") + '>') + odSource(src) + '</div>';
+    }).join("");
+    var items = v.items.map(function (it, i) {
+      var src = d.items.filter(function (x) { return x.name === it.name; })[0] || (it.name ? { edited: true } : null);
+      return '<li><div class="od-item"><input data-od="item" data-i="' + i + '" maxlength="160" aria-label="' + esc(t("ib.od_item")) + '">' +
+        '<input class="od-qty" data-od="qty" data-i="' + i + '" type="number" min="1" max="9999" inputmode="numeric" aria-label="' +
+        esc(t("ib.od_qty")) + '">' + '<button type="button" class="s-btn-ghost ib-rule-x od-rm" data-i="' + i + '" title="' +
+        esc(t("ib.od_item_rm")) + '" aria-label="' + esc(t("ib.od_item_rm")) + '">' + ic("x") + '</button></div>' + odSource(src) + '</li>';
+    }).join("");
+    return '<div class="ib-sec ib-od">' + head +
+      (ok ? '<p class="od-ok">' + ic("check") + ' ' + esc(t("ib.od_approved", { time: gio(d.approved_at) })) + '</p>'
+          : '<p class="ib-hint">' + esc(t("ib.od_made", { time: gio(d.made_at) })) + '</p>') +
+      rows + '<div class="ib-fld"><label>' + esc(t("ib.od_items")) + '</label><ul class="od-items">' + items + '</ul>' +
+      '<button type="button" class="ib-link od-add">' + ic("plus") + ' ' + esc(t("ib.od_item_add")) + '</button></div>' +
+      '<div class="od-acts">' +
+        (ok ? "" : '<button type="button" class="s-btn od-approve"' + (busy ? " disabled" : "") + '>' + ic("check") + ' ' + esc(t("ib.od_approve")) + '</button>') +
+        '<button type="button" class="s-btn-ghost od-copy">' + esc(t("ib.od_copy")) + '</button>' +
+        '<button type="button" class="s-btn-ghost od-make"' + (busy ? " disabled" : "") + '>' + (busy ? spin() : ic("sparkles")) + ' ' +
+          esc(t("ib.od_remake")) + '</button>' +
+        '<button type="button" class="s-btn-ghost od-drop" title="' + esc(t("ib.od_drop")) + '" aria-label="' + esc(t("ib.od_drop")) + '">' +
+          ic("trash-2") + '</button></div></div>';
+  }
+  function odText(v) {
+    var t = window.t, out = [];
+    OD_FIELDS.forEach(function (k) { if (String(v.fields[k] || "").trim()) out.push(t(OD_LABEL[k]) + ": " + String(v.fields[k]).trim()); });
+    v.items.forEach(function (it) { if (String(it.name || "").trim()) out.push("- " + String(it.name).trim() + " x " + (parseInt(it.qty, 10) || 1)); });
+    return out.join("\n");
+  }
+  function wireOrder(p, c, focus) {
+    var box = p.querySelector(".ib-od");
+    if (!box) return;
+    box.querySelectorAll(".od-make").forEach(function (b) { b.onclick = function () { makeOrder(c.id); }; });
+    var v = odView(c);
+    if (!v) return;
+    var touch = function () { _odEdit = v; };
+    box.querySelectorAll("[data-od]").forEach(function (el) {
+      var k = el.getAttribute("data-od"), i = parseInt(el.getAttribute("data-i") || "0", 10);
+      el.value = k === "item" ? v.items[i].name : k === "qty" ? String(v.items[i].qty) : (v.fields[k] || "");
+      el.oninput = function () {
+        if (k === "item") v.items[i].name = el.value; else if (k === "qty") v.items[i].qty = el.value; else v.fields[k] = el.value;
+        touch();
+      };
+      if (focus && focus[0] === k && String(focus[1]) === String(el.getAttribute("data-i") || "")) el.focus();
+    });
+    box.querySelectorAll(".od-rm").forEach(function (b) {
+      b.onclick = function () { v.items.splice(parseInt(b.getAttribute("data-i"), 10), 1); touch(); paintInfo(); };
+    });
+    var add = box.querySelector(".od-add");
+    if (add) add.onclick = function () {
+      v.items.push({ name: "", qty: 1 }); touch(); paintInfo();
+      var last = box.ownerDocument.querySelectorAll('.ht-info [data-od="item"]');
+      if (last.length) last[last.length - 1].focus();
+    };
+    var cp = box.querySelector(".od-copy");
+    if (cp) cp.onclick = async function () { toast(window.t(await copyText(odText(v)) ? "ib.od_copied" : "ib.od_copy_fail")); };
+    var ap = box.querySelector(".od-approve");
+    if (ap) ap.onclick = function () { approveOrder(c.id, v); };
+    var dr = box.querySelector(".od-drop");
+    if (dr) dr.onclick = function () { dropOrder(c.id); };
+  }
+  async function makeOrder(id) {
+    if (_odBusy) return;
+    _odBusy = id; paintInfo();
+    try {
+      var d = await api("/conversations/" + id + "/order-draft", { method: "POST", body: fd({ action: "make" }) });
+      _odEdit = null;
+      if (_conv && _conv.id === id && d.conversation) _conv.metadata = d.conversation.metadata;
+      toast(window.t(d.dropped ? "ib.od_t_made_drop" : "ib.od_t_made", { n: d.dropped || 0 }));
+    } catch (e) { toast(e.message); }
+    _odBusy = 0; paintInfo();
+  }
+  async function approveOrder(id, v) {
+    var body = { items: v.items.map(function (it) { return { name: String(it.name || "").trim(), qty: parseInt(it.qty, 10) || 1 }; }) };
+    OD_FIELDS.forEach(function (k) { body[k] = String(v.fields[k] || "").trim(); });
+    _odBusy = id; paintInfo();
+    try {
+      var d = await api("/conversations/" + id + "/order-draft", { method: "POST", body: fd({ action: "approve", fields: JSON.stringify(body) }) });
+      _odEdit = null;
+      if (_conv && _conv.id === id && d.conversation) _conv.metadata = d.conversation.metadata;
+      toast(window.t("ib.od_t_approved"));
+    } catch (e) { toast(e.message); }
+    _odBusy = 0; paintInfo();
+  }
+  async function dropOrder(id) {
+    try {
+      var d = await api("/conversations/" + id + "/order-draft", { method: "POST", body: fd({ action: "discard" }) });
+      _odEdit = null;
+      if (_conv && _conv.id === id && d.conversation) _conv.metadata = d.conversation.metadata;
+      toast(window.t("ib.od_t_dropped"));
+    } catch (e) { toast(e.message); }
+    paintInfo();
   }
 
   async function saveNote(id) {
