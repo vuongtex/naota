@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.131.0] - 2026-12-12
+### Fixed
+- **A customer bot in a group no longer merges two people's messages into one.** When two customers wrote while the bot was busy, it read both together and answered as if one person had said it all. Each person's messages are now a turn of their own, answered in order, to the right person.
+
 ## [1.130.0] - 2026-12-11
 ### Improved
 - **The customer profile now lists orders bought elsewhere too.** When the bot looks up orders in the POS (bought at the counter or on another channel), each order carrying the customer's own phone number becomes a dated line with the order id, items and total.
