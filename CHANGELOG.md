@@ -7,8 +7,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.132.0] - 2026-12-12
-### Cải thiện
-- Đang làm: lấy draft orders from chat.
+### Thêm mới
+- **Đơn nháp từ chat.** Khách chốt món trong tin nhắn thì bạn mở bảng Thông tin của cuộc chat, bấm **Tạo đơn nháp từ chat**: A.I. điền sẵn người nhận, số điện thoại, địa chỉ, món và số lượng.
+- **Mỗi ô có câu gốc của khách ngay bên dưới**, soát một lần là xong. Ô nào A.I. không chỉ ra được câu gốc thì bỏ trống, không đoán.
+- Bạn sửa được mọi ô, rồi bấm **Duyệt** hoặc **Chép đơn** để dán sang POS, sổ đơn. Đơn nháp không gửi gì cho khách, không ghi vào POS; mỗi lần tạo tốn một lượt model chạy nền.
 
 ## [1.131.0] - 2026-12-12
 ### Sửa lỗi

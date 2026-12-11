@@ -17978,6 +17978,26 @@ async def _customer_profile_ask(prompt: str) -> str:
     return final
 
 
+async def _order_draft_ask(prompt: str) -> str:
+    """One turn of the BACKGROUND model that fills a draft order from a chat (`order_draft.py`): text only, empty
+    folder, no MCP, same sandbox as the customer profile, because the prompt holds a customer's messages."""
+    import order_draft
+    if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
+        raise RuntimeError("NAOTA_NO_REAL_JUDGE_ENGINE")
+    cli = _reply_policy_sandbox_engine(order_draft.SYSTEM_PROMPT, "order-draft", cwd_name="order_draft_cwd")
+    base = cli
+    cli = aux_engine.strip_tools(_aux_swap(cli, mode="suggest", tag="order-draft"), base)
+    if not cli.is_available():
+        raise RuntimeError("background engine not ready")
+    final = ""
+    async for ev in cli.query(prompt):
+        if ev.get("type") == "final":
+            final = ev.get("content", "") or ""
+        elif ev.get("type") == "error":
+            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
+    return final
+
+
 watch_feature = web_watch.register(app, web_watch.WebWatchDeps(
     state_dir=lambda: cfgmod.STATE_DIR,
     brain_root=lambda b: str(Path(_brain_root(b)).resolve()),
@@ -33939,6 +33959,7 @@ conversations_routes.register(app, conversations_routes.ConversationsDeps(
     drop_pending=chatbot_runtime.bo_nhom_cho,
     manual_meta=chatbot_runtime.manual_meta,
     learn_owner=chatbot_runtime.learn_from_owner,
+    order_draft_ask=_order_draft_ask,
 ))
 
 

@@ -2293,6 +2293,11 @@ def set_ad_card(conversation_id: int, card: dict) -> bool:
     return _set_meta_key(conversation_id, "ad", card)
 
 
+def set_order_draft(conversation_id: int, draft: Optional[dict]) -> bool:
+    """Keep (or, with None, remove) the draft order filled from this chat (`metadata.order_draft`, see order_draft.py)."""
+    return _set_meta_key(conversation_id, "order_draft", draft if isinstance(draft, dict) and draft else None)
+
+
 def ad_of_chat(channel: str, account_id: str, external_chat_id: str) -> dict:
     """The ad card kept on a conversation (`metadata.ad`, see `messenger_bot.ad_card_of`), {} when there is none or the
     store fails. Read on every bot turn, so it never raises."""
