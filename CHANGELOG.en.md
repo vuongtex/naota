@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.136.0] - 2026-12-13
+### Security
+- In progress.
+
 ## [1.135.0] - 2026-12-13
 ### Security
 - **Keys inside links are masked.** When Facebook, Threads or a connection reported an error, the link in that error carried the Page access token in full. That token is now masked before it reaches logs, tool results or the A.I.'s turn.
