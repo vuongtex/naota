@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.135.0] - 2026-12-13
+### Bảo mật
+- **Khoá trong đường link được che.** Khi Facebook, Threads hay một kết nối báo lỗi, đường link trong câu lỗi từng mang nguyên mã truy cập Trang. Giờ mã đó bị che trước khi vào nhật ký, kết quả công cụ hay lượt của A.I.
+- **Mật khẩu viết thường cũng được che.** Dòng như `password=...`, `client_secret=...`, mật khẩu trong ngoặc kép có dấu nháy, khoá đối tác của sàn đều bị che. Chữ thường và đoạn code vẫn giữ nguyên để A.I. đọc được.
+
 ## [1.134.0] - 2026-12-13
 ### Sửa lỗi
 - **Bot chăm khách giữ đúng vai ngay tin đầu.** Bot Toàn quyền không còn chào khách bằng giọng Naota khi khách chỉ gửi "Xin chào" hay sticker.
