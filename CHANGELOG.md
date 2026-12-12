@@ -8,7 +8,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.133.0] - 2026-12-13
 ### Cải thiện
-- Đang làm: lấy Astra 6.3, bài học có bằng chứng, giấu bí mật khỏi tiến trình con.
+- Model Astra 6.3 dùng đúng mức suy nghĩ bạn chọn khi chạy bằng OpenAI API. Bảng chi phí ước tính có thêm giá của Astra 6.3 và 6.2.
+- **Trợ lý chỉ ghi nhớ bài học có bằng chứng.** Mỗi bài học nói rõ ba thứ: gặp tình huống nào, làm gì, và lần chạy vừa rồi thấy gì chứng minh. Bài học đoán mò, không có bằng chứng thì bị bỏ.
+- **Bài học đúng nhiều lần không bị nhân bản.** Cùng tình huống và cách làm thì tính là một bài. Bài gặp lại được đưa lên đầu kèm bằng chứng mới, nên không bị bài mới đẩy ra.
+### Bảo mật
+- **Mật khẩu admin và token của Naota không còn lọt sang công cụ bên ngoài.** Claude Code, Codex, Grok, Antigravity và các MCP chạy trên máy không còn thấy các biến bí mật của Naota, nên không vô tình in chúng ra. MCP bên thứ ba cũng không nhận khoá API của máy chủ, trừ khoá bạn đặt riêng cho kết nối đó.
 
 ## [1.132.0] - 2026-12-12
 ### Thêm mới

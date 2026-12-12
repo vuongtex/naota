@@ -6,7 +6,11 @@ NAOTA release history. Newest first.
 
 ## [1.133.0] - 2026-12-13
 ### Improved
-- In progress: porting Astra 6.3, bài học có bằng chứng, giấu bí mật khỏi tiến trình con.
+- Astra 6.3 respects the selected reasoning effort on the OpenAI API. API-equivalent estimates for Astra 6.3 and 6.2 use published prices; ChatGPT models continue to come directly from Codex for the signed-in account.
+- **Assistants only remember lessons backed by evidence.** Each lesson now states three things: the situation, what to do, and what the run just showed that supports it. A guess with no evidence is dropped and never reaches memory.
+- **A lesson that keeps proving true is not stored twice.** The same situation and action count as one lesson, whatever the evidence each time. In an assistant's memory file (workflows, background work), a lesson seen again also moves to the top with its new evidence, so newer ones do not push it out.
+### Security
+- **The admin password and Naota's tokens no longer reach outside tools.** Local MCP servers, Claude Code, Codex, Grok and Antigravity no longer see Naota's secret variables, so they cannot print them by accident while debugging. Third-party MCP servers also get no API key from the server's environment, except the keys you set for that connection.
 
 ## [1.132.0] - 2026-12-12
 ### Added
