@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.133.0] - 2026-12-13
+### Improved
+- In progress: porting Astra 6.3, bài học có bằng chứng, giấu bí mật khỏi tiến trình con.
+
 ## [1.132.0] - 2026-12-12
 ### Added
 - **Draft orders from chat.** When a customer settles an order in messages, open the chat's Info panel and tap **Make a draft order from chat**: the AI fills the recipient, phone, address, items and quantities.
