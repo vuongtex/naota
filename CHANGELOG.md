@@ -7,8 +7,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.137.0] - 2026-12-13
-### Cải thiện
-- Đang làm: lấy Đơn nháp đẩy sang POS.
+### Thêm mới
+- **Đơn nháp đẩy thẳng sang POS.** Đơn nháp đã duyệt có nút **Đẩy sang POS** khi bạn đã nối một POS cho tạo đơn. Bạn xem trước POS sẽ nhận gì, bấm **Gửi ngay** mới ghi vào POS.
+- **Mã đơn POS vào hồ sơ khách.** POS trả mã đơn thì bảng Thông tin hiện mã đó, hồ sơ khách thêm dòng "Đơn đã tạo trên POS". Mỗi đơn nháp chỉ gửi được một lần.
+- **Không gửi nửa vời.** POS đòi thứ đơn nháp không có (mã sản phẩm, mã tỉnh) thì Naota nói rõ thiếu gì và không gửi. POS không xác nhận rõ thì Naota nhắc kiểm trong POS trước khi gửi lại.
 
 ## [1.136.0] - 2026-12-13
 ### Bảo mật

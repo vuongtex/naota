@@ -5,8 +5,10 @@
 NAOTA release history. Newest first.
 
 ## [1.137.0] - 2026-12-13
-### Improved
-- In progress: porting Đơn nháp đẩy sang POS.
+### Added
+- **Draft orders go straight to the POS.** An approved draft order has **Send to POS** when a connected POS can create orders. You see what the POS will get first, and only **Send now** writes it to the POS.
+- **The POS order number lands in the customer's profile.** When the POS returns an order number, the Info panel shows it and the profile gets a line for the order. Each draft can be sent only once.
+- **No half orders.** If the POS needs something the draft lacks (a product code, a province code), Naota says what is missing and sends nothing. If the POS does not clearly confirm, Naota asks you to check the POS before sending again.
 
 ## [1.136.0] - 2026-12-13
 ### Security
