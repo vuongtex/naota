@@ -6,6 +6,14 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.133.0] - 2026-12-13
+### Cải thiện
+- Model Astra 6.3 dùng đúng mức suy nghĩ bạn chọn khi chạy bằng OpenAI API. Bảng chi phí ước tính có thêm giá của Astra 6.3 và 6.2.
+- **Trợ lý chỉ ghi nhớ bài học có bằng chứng.** Mỗi bài học nói rõ ba thứ: gặp tình huống nào, làm gì, và lần chạy vừa rồi thấy gì chứng minh. Bài học đoán mò, không có bằng chứng thì bị bỏ.
+- **Bài học đúng nhiều lần không bị nhân bản.** Cùng tình huống và cách làm thì tính là một bài. Bài gặp lại được đưa lên đầu kèm bằng chứng mới, nên không bị bài mới đẩy ra.
+### Bảo mật
+- **Mật khẩu admin và token của Naota không còn lọt sang công cụ bên ngoài.** Claude Code, Codex, Grok, Antigravity và các MCP chạy trên máy không còn thấy các biến bí mật của Naota, nên không vô tình in chúng ra. MCP bên thứ ba cũng không nhận khoá API của máy chủ, trừ khoá bạn đặt riêng cho kết nối đó.
+
 ## [1.132.0] - 2026-12-12
 ### Thêm mới
 - **Đơn nháp từ chat.** Khách chốt món trong tin nhắn thì bạn mở bảng Thông tin của cuộc chat, bấm **Tạo đơn nháp từ chat**: A.I. điền sẵn người nhận, số điện thoại, địa chỉ, món và số lượng.
