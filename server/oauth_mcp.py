@@ -20,6 +20,7 @@ import urllib.parse
 
 import httpx
 
+import ip_safety
 import mcp_store
 import localefmt
 import secrets_store
@@ -179,7 +180,6 @@ async def _protected_resource(client, metadata_url, **get_kw):
 
 
 _RESOLVE_TIMEOUT = 10                              # seconds for the address lookup of a cross-host hint
-_NAT64 = ipaddress.ip_network("64:ff9b::/96")      # NAT64 well-known prefix: the last 32 bits are an IPv4 address
 _DEFAULT_PORTS = {"https": 443, "http": 80}
 
 
@@ -191,10 +191,7 @@ async def _resolve(host):
 
 def _is_public_address(addr):
     """True for a global unicast address. A NAT64 address is judged by the IPv4 address it carries."""
-    ip = ipaddress.ip_address(str(addr).split("%", 1)[0])
-    if ip.version == 6 and ip in _NAT64:
-        ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
-    return ip.is_global
+    return ip_safety.is_public_ip(addr)   # also sees through 6to4, IPv4-compatible and local-use NAT64
 
 
 async def _public_https_url(url):

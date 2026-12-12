@@ -8,7 +8,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.136.0] - 2026-12-13
 ### Bảo mật
-- Đang viết.
+- **Chặn chặt hơn link trỏ vào máy chủ.** Máy chạy Naota ở mạng chỉ có IPv6 (NAT64) từng để lọt một số link trá hình trỏ vào chính máy hoặc vào dịch vụ giữ khoá của máy chủ đám mây. Giờ các link đó bị chặn khi bot tải ảnh, tải file Zalo, theo dõi trang web, cài gói, gọi webhook và kết nối MCP. Trang web thật vẫn mở bình thường.
 
 ## [1.135.0] - 2026-12-13
 ### Bảo mật
