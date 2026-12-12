@@ -52,6 +52,8 @@ import socket
 from typing import Any, Callable, Optional
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
+import ip_safety
+
 ACTIONS_MAX = 10              # spec §8.5
 KINDS = ("http", "apps_script", "plugin", "tool", "ai")
 TOOL_TIMEOUT_S = 150.0       # above the MCP transport's own 120 s, so its timeout surfaces (as unknown) first
@@ -406,11 +408,11 @@ def level_ok(action: dict, level: str, plugin_min: str = "readonly") -> str:
 
 # ── addresses ──
 def _blocked_ip(ip: str) -> bool:
-    a = ipaddress.ip_address(ip)
-    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
-        a = a.ipv4_mapped
-    return (a.is_private or a.is_loopback or a.is_link_local or a.is_multicast or a.is_reserved
-            or a.is_unspecified or (isinstance(a, ipaddress.IPv4Address) and a in ipaddress.ip_network("100.64.0.0/10")))
+    ipaddress.ip_address(ip)   # text that is not an address raises, as before
+    # The address and every IPv4 it carries (mapped, NAT64, 6to4, Teredo, IPv4-compatible).
+    return any(a.is_private or a.is_loopback or a.is_link_local or a.is_multicast or a.is_reserved
+               or a.is_unspecified or (isinstance(a, ipaddress.IPv4Address) and a in ipaddress.ip_network("100.64.0.0/10"))
+               for a in ip_safety.embedded_ipv4s(ip))
 
 
 _METADATA = (ipaddress.ip_network("169.254.0.0/16"), ipaddress.ip_network("fe80::/10"),
@@ -420,10 +422,8 @@ _METADATA = (ipaddress.ip_network("169.254.0.0/16"), ipaddress.ip_network("fe80:
 def _always_blocked(ip: str) -> bool:
     """Link-local and cloud metadata addresses: refused even with allow_private (a LAN receiver is a fair need, the
     machine's metadata service with its credentials never is)."""
-    a = ipaddress.ip_address(ip)
-    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
-        a = a.ipv4_mapped
-    return any(a.version == n.version and a in n for n in _METADATA)
+    ipaddress.ip_address(ip)
+    return any(a.version == n.version and a in n for a in ip_safety.embedded_ipv4s(ip) for n in _METADATA)
 
 
 def _default_resolve(host: str) -> list:

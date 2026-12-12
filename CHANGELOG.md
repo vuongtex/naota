@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.136.0] - 2026-12-13
+### Bảo mật
+- **Chặn chặt hơn link trỏ vào máy chủ.** Máy chạy Naota ở mạng chỉ có IPv6 (NAT64) từng để lọt một số link trá hình trỏ vào chính máy hoặc vào dịch vụ giữ khoá của máy chủ đám mây. Giờ các link đó bị chặn khi bot tải ảnh, tải file Zalo, theo dõi trang web, cài gói, gọi webhook và kết nối MCP. Trang web thật vẫn mở bình thường.
+
 ## [1.135.0] - 2026-12-13
 ### Bảo mật
 - **Khoá trong đường link được che.** Khi Facebook, Threads hay một kết nối báo lỗi, đường link trong câu lỗi từng mang nguyên mã truy cập Trang. Giờ mã đó bị che trước khi vào nhật ký, kết quả công cụ hay lượt của A.I.
