@@ -11,3 +11,4 @@ Files in NAOTA with code adapted from Hermes Agent (and the Hermes source each o
 - `server/safe_redirect.py`: `hermes_cli/urllib_security.py` (a key-bearing urllib request drops its credentials on a cross-origin redirect)
 - `server/inbound_media.py`: `gateway/relay/media.py`, `gateway/relay/adapter_inbound_media.py` (an inbound attachment that cannot be downloaded leaves one fixed note for the model, with no URL or error text)
 - `server/bot_gateway.py` (`_batch_of_sender`): `gateway/platforms/event.py` (messages queued while the bot is busy are batched per sender, so one turn never carries two senders)
+- `server/secret_redact.py` (`_ASSIGN_RE`, `_QUERY_SECRET_RE`): `hermes_cli/debug_redaction.py`, `agent/redact.py` (any-case secret-named key=value with a quoted value running to its own closing quote; credential query parameters)

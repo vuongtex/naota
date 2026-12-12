@@ -6,7 +6,8 @@ NAOTA release history. Newest first.
 
 ## [1.135.0] - 2026-12-13
 ### Security
-- In progress.
+- **Keys inside links are masked.** When Facebook, Threads or a connection reported an error, the link in that error carried the Page access token in full. That token is now masked before it reaches logs, tool results or the A.I.'s turn.
+- **Lower-case passwords are masked too.** Lines like `password=...` and `client_secret=...`, quoted passwords that contain an apostrophe, and marketplace partner keys are all masked. Plain text and code stay as they are so the A.I. can still read them.
 
 ## [1.134.0] - 2026-12-13
 ### Fixed

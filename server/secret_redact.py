@@ -79,12 +79,12 @@ def redact_secrets(text: str) -> str:
 # ---------------------------------------------------------------------------
 
 # Last word of a key that always names a credential, whatever the value looks like.
-_STRONG_LAST_WORDS = frozenset({"password", "passwd", "pwd", "secret", "credential", "credentials"})
+_STRONG_LAST_WORDS = frozenset({"password", "passwd", "pwd", "passphrase", "secret", "credential", "credentials"})
 # Last word that names a credential only when the value also looks like one (`TOKEN=local` is not).
 _WEAK_LAST_WORDS = frozenset({"token", "apikey"})
 # `<qualifier>_key` names a credential; a bare `key` (cache key, sort key) does not.
 _KEY_QUALIFIERS = frozenset({"api", "secret", "private", "access", "signing", "client", "master",
-                             "encryption", "hmac", "app", "auth", "license"})
+                             "encryption", "hmac", "app", "auth", "license", "partner"})
 # `DB_PASS`, `SMTP_PW`: short forms count only after a qualifier word.
 _SHORT_PASSWORD_WORDS = frozenset({"pass", "pw"})
 _CONFIG_LITERALS = frozenset({"true", "false", "yes", "no", "on", "off", "null", "none", "nil", "undefined"})
@@ -155,6 +155,51 @@ _YAML_LINE_RE = re.compile(
     r"(?=[ \t]*,?[ \t]*(?:#.*)?\r?$)", re.MULTILINE)
 _FIELD_HINTS = ("key", "token", "secret", "pass", "pw", "credential")
 
+# Any-case `key=value` / `key: value` anywhere in a line. The upper-case rule above reads env-shaped names
+# only, so a Graph API link inside an error text (`...?access_token=EAAG...`), a log line `db password=hunter2x`
+# or `password="can't guess"` (an apostrophe inside a double-quoted value) went through in full. A quoted
+# value runs to its OWN closing quote, backslash escapes included.
+# Adapted from Hermes Agent (MIT, Nous Research): hermes_cli/debug_redaction.py (_SECRET_ASSIGN_RE,
+# _NOT_A_SECRET_VALUE_RE) and agent/redact.py (_SENSITIVE_QUERY_PARAMS).
+_ASSIGN_RE = re.compile(
+    r"(?<![A-Za-z0-9_$.])(?P<kq>[\"']?)(?P<key>[A-Za-z][A-Za-z0-9_.\-]{0,80})(?P=kq)"
+    r"(?P<sep>[ \t]*(?:=(?!=)|:(?![/:]))[ \t]*)"
+    r"(?:(?P<vq>[\"'])(?P<qvalue>(?:\\.|(?!(?P=vq))[^\\\r\n]){1,4096})(?P=vq)"
+    r"|(?P<value>[^\s,;&}\]\"'<>()\[]{1,4096}))")
+# A bare identifier or attribute (`password=self.password`, `token: user_token`) is code, not a value.
+_PASSWORD_WORDS = frozenset({"password", "passwd", "pwd", "passphrase", "pass", "pw", "secret"})
+_CODE_REFERENCE_RE = re.compile(r"[A-Za-z_][A-Za-z_]*(?:\.[A-Za-z_][A-Za-z_]*)*")
+# Query parameters that carry a credential although their name alone does not say so to the rules above
+# (`?key=`, `&sig=`, an OAuth `code=`, pre-signed storage links).
+_QUERY_SECRET_RE = re.compile(
+    r"(?<=[?&])(key|sig|signature|code|auth|jwt|session|usertoken|x-amz-signature|x-goog-signature)=([^&#\s\"'<>]{8,})",
+    re.IGNORECASE)
+
+
+def _sub_assign(m: re.Match) -> str:
+    key, quoted = m.group("key"), m.group("vq") is not None
+    value = m.group("qvalue") if quoted else m.group("value")
+    v = (value or "").strip()
+    strength = secret_key_strength(key)
+    if not strength or not v or _ALREADY_MASKED_RE.search(v):
+        return m.group(0)
+    if _key_words(key)[-1] == "pwd" and v[:1] in "/~":
+        return m.group(0)               # PWD=/home/me in an environment dump is the working directory
+    mask = _should_mask(key, v, quoted=quoted)
+    if not mask and strength == "strong" and not quoted:
+        # A plain word after `password=` in a log line is the password; a code reference is not. After a
+        # colon the word must hold a digit or a symbol, so prose ("secret: tôi thích") stays readable.
+        mask = (v.lower() not in _CONFIG_LITERALS and not _LOOKUP_VALUE_RE.match(v)
+                and not _CODE_REFERENCE_RE.fullmatch(v)
+                and ("=" in m.group("sep") or not v.isalpha()))
+    if not mask:
+        return m.group(0)
+    # A password's head and tail are part of the password: drop it whole. API keys keep their vendor shape.
+    masked = "***" if _key_words(key)[-1] in _PASSWORD_WORDS else _mask_value(v)
+    q = m.group("vq") or ""
+    kq = m.group("kq")
+    return f"{kq}{key}{kq}{m.group('sep')}{q}{masked}{q}"
+
 
 def _mask_value(value: str) -> str:
     """head...tail keeps the vendor shape for long keys; an all-digit key keeps nothing (6+4 of 18 digits is
@@ -168,6 +213,8 @@ def _sub_env(m: re.Match) -> str:
     # An unquoted call (`SECRET = os.urandom(16)`) is code, not a leaked value.
     if m.group(5) is not None and "(" in value:
         return m.group(0)
+    if _key_words(key)[-1] == "pwd" and value[:1] in "/~":
+        return m.group(0)       # PWD=/home/me in an environment dump is the working directory
     if not _should_mask(key, value):
         return m.group(0)
     masked = _mask_value(value)
@@ -211,6 +258,8 @@ def redact_secret_fields(text: str) -> str:
     YAML lines. Called by redact_secrets; safe on any text (code keeps env lookups and type hints)."""
     if not text or not isinstance(text, str):
         return text
+    if "=" in text and ("?" in text or "&" in text):
+        text = _QUERY_SECRET_RE.sub(lambda m: f"{m.group(1)}={_mask_value(m.group(2))}", text)
     low = text.lower()
     if not any(h in low for h in _FIELD_HINTS):
         return text
@@ -221,4 +270,6 @@ def redact_secret_fields(text: str) -> str:
         for rx in _FIELD_RES:
             text = rx.sub(_sub_field, text)
         text = _YAML_LINE_RE.sub(_sub_yaml, text)
+    if "=" in text or ":" in text:
+        text = _ASSIGN_RE.sub(_sub_assign, text)
     return text
