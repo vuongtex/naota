@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.135.0] - 2026-12-13
+### Security
+- In progress.
+
 ## [1.134.0] - 2026-12-13
 ### Fixed
 - **Customer bots keep their role from the first message.** A full-access bot no longer greets a customer as Naota when the customer only sends "Hello" or a sticker.
