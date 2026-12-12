@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.137.0] - 2026-12-13
+### Improved
+- In progress: porting Đơn nháp đẩy sang POS.
+
 ## [1.136.0] - 2026-12-13
 ### Security
 - **Tighter block on links that point into the server.** On an IPv6-only (NAT64) network some disguised links could reach the machine itself or the cloud server's key service. They are now blocked when the bot fetches images, downloads Zalo files, watches web pages, installs packs, calls webhooks and connects MCPs. Real websites open as before.
