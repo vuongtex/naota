@@ -450,7 +450,7 @@ def _lands_here(redirect_uri, loop) -> bool:
 def loopback_redirect() -> str:
     """The callback on this machine's own loopback address, for a server that refuses Naota's public one.
 
-    Issue #2289: the Webcake Landing web sign-in (a third-party MCP server) answers DCR with invalid_redirect_uri for
+    The Webcake Landing web sign-in (a third-party MCP server) answers DCR with invalid_redirect_uri for
     https://<the VPS domain>/connect/oauth/callback: "redirect_uris must be a known MCP client callback (claude.ai,
     chatgpt.com, gemini.google.com, ...) or an http loopback URI". Every OAuth server for native apps has to take a
     loopback address (RFC 8252 section 7.3), so Naota registers that one instead. In a browser on the machine running
@@ -611,7 +611,7 @@ async def start_auth(conn_id, redirect_uri, _retry=0, after=None):
         dcr_mismatch = False
         redirect_refused = False
         if client_id and ent.get("loopback_redirect"):
-            # A client registered for the loopback callback (#2289) only ever gets its code there.
+            # A client registered for the loopback callback only ever gets its code there.
             paste = not _lands_here(redirect_uri, ent["loopback_redirect"])
             redirect_uri = ent["loopback_redirect"]
         if not client_id and md.get("registration_endpoint"):

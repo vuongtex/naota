@@ -1,8 +1,8 @@
-"""A sign-in server that refuses Naota's public callback still signs in through the loopback one (#2289).
+"""A sign-in server that refuses Naota's public callback still signs in through the loopback one.
 
     python tests/run.py oauth_loopback_paste      (no network)
 
-Field report 12/12/2026, Naota on a VPS: the Webcake Landing web sign-in (a third-party MCP server) answered DCR with
+Field report, a VPS install: the Webcake Landing web sign-in (a third-party MCP server) answered DCR with
 invalid_redirect_uri for https://<domain>/connect/oauth/callback: "redirect_uris must be a known MCP client callback
 (claude.ai, chatgpt.com, gemini.google.com, ...) or an http loopback URI". Naota then told the owner that Meta Ads was
 rolling out its beta, for a Webcake card. Checks:

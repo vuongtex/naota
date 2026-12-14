@@ -1,4 +1,4 @@
-/* oauth-paste.js - finish a sign-in whose provider only returns to this machine's own address (#2289), on demand.
+/* oauth-paste.js - finish a sign-in whose provider only returns to this machine's own address, on demand.
  *
  * A sign-in server that refuses Naota's public address (the Webcake Landing web sign-in) still takes the loopback one,
  * so /connect/oauth/start answers `paste: true` and the provider sends the browser to http://127.0.0.1/... Off the

@@ -2,7 +2,7 @@
 
     python tests/run.py zalo_signed_out      (no network)
 
-Field report 12/12/2026: the Test button answered "Could not connect (RuntimeError: process closed stdout ([mcp] ...
+Field report: the Test button answered "Could not connect (RuntimeError: process closed stdout ([mcp] ...
 Failed to start MCP server: Not logged in. Run: naota-zalo login)). Check the key/URL or try again." naota-zalo starts
 by signing in with the session saved in its folder and, when Zalo refuses it, only says "Not logged in". There is no
 key or URL to check, the card's Reconnect opened a key form with no field, and scanning the same account again from
