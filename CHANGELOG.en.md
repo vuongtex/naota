@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.142.0] - 2026-12-15
+### Improved
+- In progress: porting tự tạo đơn nháp khi khách chốt.
+
 ## [1.141.0] - 2026-12-15
 ### Fixed
 - **Long skills no longer lose their middle.** On brains that run on an API key (OpenRouter, Anthropic API, Gemini, DeepSeek...), a skill longer than about 8,000 characters reached the model as its beginning and end only, so the templates in between (such as naota-builder's Loop and Plugin templates) were missing. The model now gets the whole skill, as it does on Claude Code.
