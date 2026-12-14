@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.138.0] - 2026-12-15
+### Improved
+- In progress: porting Zalo đăng nhập lại tại chỗ, đăng nhập Webcake trên VPS.
+
 ## [1.137.0] - 2026-12-13
 ### Added
 - **Draft orders go straight to the POS.** An approved draft order has **Send to POS** when a connected POS can create orders. You see what the POS will get first, and only **Send now** writes it to the POS.

@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.138.0] - 2026-12-15
+### Cải thiện
+- Đang làm: lấy Zalo đăng nhập lại tại chỗ, đăng nhập Webcake trên VPS.
+
 ## [1.137.0] - 2026-12-13
 ### Thêm mới
 - **Đơn nháp đẩy thẳng sang POS.** Đơn nháp đã duyệt có nút **Đẩy sang POS** khi bạn đã nối một POS cho tạo đơn. Bạn xem trước POS sẽ nhận gì, bấm **Gửi ngay** mới ghi vào POS.
