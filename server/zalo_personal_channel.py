@@ -1404,7 +1404,7 @@ _LOI_ZALO = (
     (_SIGNED_OUT_RE,
      "Phiên đăng nhập Zalo của tài khoản này đã hết hạn hoặc bị đăng xuất, cần đăng nhập lại. Vào trang Kết nối, "
      "bấm Kết nối lại trên thẻ Zalo này rồi quét mã QR bằng đúng nick đó: kết nối và bot được giữ nguyên.",
-     "This account's Zalo sign-in has expired or was signed out, so it needs signing in again. On the Connections "
+     "This account's Zalo sign-in has expired or was signed out, so you need to sign in again. On the Connections "
      "page, click Reconnect on this Zalo card and scan the QR code with the same account: the connection and its bot "
      "stay as they are."),
 )
