@@ -5,8 +5,9 @@
 NAOTA release history. Newest first.
 
 ## [1.147.0] - 2026-12-16
-### Improved
-- In progress: porting Báo cáo sáng một chạm.
+### Added
+- **One-tap morning report.** The Stats tab of the Chatbot page has a **Morning report** box. Tick it once and every morning (07:00, the time can change) Naota sends yesterday's customers, new customers, customer messages and the answers by the AI and by you, against the day before, to the bell and Telegram.
+- The report adds the customers **waiting for your answer** and the **draft orders waiting for approval**, so the first look of the day tells you what to do. It costs no model calls. Off by default; press **Send now** to see one right away.
 
 ## [1.146.0] - 2026-12-16
 ### Security
