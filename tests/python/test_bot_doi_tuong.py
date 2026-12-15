@@ -254,7 +254,7 @@ def _tin(chat, ai, text, mid, loai, **them):
 async def wait_sent(sent: list, n: int, limit: float = 3.0):
     """Wait until the fake Zalo has `n` sent messages, at most `limit` seconds, then a beat for a stray duplicate.
 
-    A fixed 0.3 s failed from 2026-12-14: the first bot turn after start also loads the plugins (about 0.3 s, now on a
+    A fixed 0.3 s failed: the first bot turn after start also loads the plugins (about 0.3 s, now on a
     worker thread), so the reply landed after the check and in the next step's. Only for steps that expect a reply;
     steps that expect silence still wait a fixed time."""
     end = asyncio.get_running_loop().time() + limit

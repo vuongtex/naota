@@ -1428,7 +1428,7 @@ async def chatbot_turn_context(vault_root: Optional[str], payload: dict,
     timeout = CHATBOT_CONTEXT_TIMEOUT_S if timeout is None else float(timeout)
     try:
         # On a worker thread, as mcp_hub reads plugin_tools: the first call imports every plugin and reads their folders
-        # (about 0.2 s), and on the event loop that held every other bot and channel for as long. Since 2026-12-14 the
+        # (about 0.2 s), and on the event loop that held every other bot and channel for as long. The
         # bot turn runs this beside its document search (chatbot_runtime asyncio.gather), which it also blocked.
         cbs = list((await asyncio.to_thread(_load_all, vault_root))["hooks"].get(CHATBOT_TURN_CONTEXT) or [])
     except Exception as e:      # noqa: BLE001 - a broken plugin host must not cost a reply

@@ -10,7 +10,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 ### Thêm mới
 - **Giờ trực của bot có ô Múi giờ.** Mặc định theo múi giờ trong Cài đặt. Bot bán cho khách ở nơi khác thì chọn múi giờ của khách, để 08:00 là 08:00 giờ bên đó.
 ### Sửa lỗi
-- **Bot và nút A.I. trả lời không còn báo lỗi ngay khi ChatGPT quá tải.** Naota tự thử lại vài lần; bot bật "Model hết lượt hoặc quá tải" thì chuyển sang model kế tiếp.
+- **Bot và nút A.I. trả lời không còn báo lỗi ngay khi ChatGPT quá tải.** Naota tự thử lại vài lần; bot bật "Model hết lượt hoặc quá tải" thì chuyển sang model kế tiếp. Lượt trả lời đầu sau khi khởi động không còn làm khựng các bot khác.
 ### Cải thiện
 - **A.I. trả lời soạn nhanh hơn.** Tra tài liệu, xem ảnh khách gửi và đoán cách xưng hô chạy cùng lúc, khách mới không còn chờ thêm tới 12 giây.
 

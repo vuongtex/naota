@@ -76,7 +76,7 @@ def tin(thread, text, giay_truoc):
 
 async def doc(*ds, turns=0):
     """Read the messages. `turns`: wait until the bot has run that many turns in all (at most 3 s), not a fixed 0.3 s:
-    the first turn after start also loads the plugins (about 0.3 s on a worker thread since 2026-12-14)."""
+    the first turn after start also loads the plugins (about 0.3 s on a worker thread)."""
     KHO_TIN.extend(ds)
     await zc.doc_mot_lan(dict(CONN))
     end = asyncio.get_running_loop().time() + 3.0
