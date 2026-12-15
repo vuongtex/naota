@@ -9650,6 +9650,7 @@
       </div>`;
 
     el.innerHTML = `<div class="settings-page">
+      <div class="settings-group ts-box" data-settings-section="general" id="vpTextSizeBox"></div>
       <details class="settings-group" data-settings-section="general" open>
         <summary><span><b>${esc(t("settings.grp_system"))}</b><small>${esc(t("settings.grp_system_sub"))}</small></span><span class="settings-caret">${ic("chevron-down")}</span></summary>
         <div class="settings-group-body">
@@ -9710,6 +9711,8 @@
         </div>
       </details>
     </div>`;
+    // Text size box: drawn by text-size-box.js (lazy group "textsize"), so start-up does not carry it.
+    if (window.NaotaNapCham) window.NaotaNapCham.goi("textsize", () => window.NaotaTextSizeBox.render(el.querySelector("#vpTextSizeBox")));
     const host = el.querySelector(".cs-host");
     const qs = document.getElementById("quickSet");
     if (qs && host) host.appendChild(qs);         // nhúng bộ điều khiển cũ vào trang (giữ handler)
