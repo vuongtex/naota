@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.147.0] - 2026-12-16
+### Cải thiện
+- Đang làm: lấy Báo cáo sáng một chạm.
+
 ## [1.146.0] - 2026-12-16
 ### Bảo mật
 - **Mật khẩu nằm trong đường link được che.** Link dạng `https://tên:mật-khẩu@máy` (proxy, kho git, máy chủ nội bộ) hiện trong kết quả lệnh, lỗi hay nhật ký giờ chỉ còn `tên:***@máy`.

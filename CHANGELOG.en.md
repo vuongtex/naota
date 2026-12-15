@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.147.0] - 2026-12-16
+### Improved
+- In progress: porting Báo cáo sáng một chạm.
+
 ## [1.146.0] - 2026-12-16
 ### Security
 - **Passwords inside links are masked.** A link like `https://name:password@host` (a proxy, a git remote, an internal server) showing up in command output, errors or logs now reads `name:***@host`.
