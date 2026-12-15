@@ -58,7 +58,7 @@ check("the starfield asks for a frame directly only with a voice or thinking",
   // the direct one, the one inside wake() and the one that ends a park
   && (star.match(/requestAnimationFrame\(draw\)/g) || []).length === 3
   && /const wake = \(\) => \{\n\s*if \(!isParked\(\)\) \{ requestAnimationFrame\(draw\); return; \}/.test(star));
-// 2026-12-13: a parked starfield (a management page in front, or a hidden tab) used to look again every 400 ms for as
+// A parked starfield (a management page in front, or a hidden tab) used to look again every 400 ms for as
 // long as it stayed parked. It now schedules nothing and is woken by the two things that can end a park.
 check("a parked starfield schedules nothing where it can be woken; the look-again timer is only the fallback",
   /if \(watchingPark\) parkedAsleep = true;\n\s*else setTimeout\(wake, STAR_PARKED_MS\);/.test(star)

@@ -1,4 +1,4 @@
-/* text-size-box.js - the text size box at the top of Settings, General tab (2026-12-13). Lazy group "textsize".
+/* text-size-box.js - the text size box at the top of Settings, General tab. Lazy group "textsize".
  *
  * Four levels: Small, Medium, Large, Extra large. The size itself is applied by the inline script in index.html
  * (window.NaotaTextSize), before the first paint; this box only shows the choice and changes it. A desktop browser

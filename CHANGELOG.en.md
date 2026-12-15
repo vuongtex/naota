@@ -5,8 +5,13 @@
 NAOTA release history. Newest first.
 
 ## [1.143.0] - 2026-12-16
+### Added
+- **Pick a text size for the whole app: Small, Medium, Large, Extra large.** At the top of the General tab in Settings. It applies at once and each device keeps its own choice. On a computer the same spot explains zooming with Ctrl and +.
+### Fixed
+- **The empty Chatbot inbox lines up again:** the (i) icon and the button icon are no longer drawn large and faded.
+- **The "No AI model connected" banner shows its sentence at once** right after opening the app, not a technical key.
 ### Improved
-- In progress: porting Màn thiết lập lần đầu mới, file tài khoản riêng tư.
+- **Changing page is much faster, most of all on a phone:** the cross-fade is gone and the new page shows at once. The starfield rests while you are on another page.
 
 ## [1.142.0] - 2026-12-15
 ### Added

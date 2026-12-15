@@ -1,4 +1,4 @@
-/* Changing page swaps the content at once: no View Transition on the document (2026-12-13).
+/* Changing page swaps the content at once: no View Transition on the document.
 
        node tests/js/test_page_switch_instant.js
 

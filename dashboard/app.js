@@ -4412,7 +4412,7 @@ function initStarfield() {
 
   // Nobody can see the canvas: a hidden tab, or a management page in front of the home screen.
   const isParked = () => document.hidden || document.body.classList.contains("in-console");
-  // While parked nothing is scheduled at all (2026-12-13). The loop used to look again every STAR_PARKED_MS for as long
+  // While parked nothing is scheduled at all. The loop used to look again every STAR_PARKED_MS for as long
   // as a management page stayed in front: a timer every 400 ms, for hours, to find the same answer. The only two things
   // that can bring the canvas back into view now wake it: the tab becoming visible, and `in-console` leaving <body>.
   // Without a MutationObserver the old look-again timer stays, so the canvas can never stay frozen.

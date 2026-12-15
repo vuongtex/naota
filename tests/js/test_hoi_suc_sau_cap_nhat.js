@@ -99,7 +99,7 @@ function page({ downCalls, typed }) {
   check("pet draws 30 frames a second when idle, 15 asleep",
     /var khoang = nguGat \? 66 : \(state === "idle" && now - chuotLuc > 1600 && gatLuc <= now \? 33 : 0\);/.test(pet));
   const app = read("dashboard/app.js");
-  // 2026-11-12: behind a management page (or in a hidden tab) the starfield does not even ask for frames. It used to
+  // Behind a management page (or in a hidden tab) the starfield does not even ask for frames. It used to
   // ask for a frame on every frame only to return at once. 2026-12-13: it no longer looks again on a timer either; the
   // tab coming back or `in-console` leaving <body> wakes it (the full shape is in test_idle_and_page_leaks.js).
   check("the starfield draws nothing behind a management page and waits there to be woken",

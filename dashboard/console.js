@@ -478,7 +478,7 @@
       if (id !== "home") renderPage(id);
       recomputeGraph();
     };
-    // The page changes at once, with no cross-fade (2026-12-13). A View Transition on the document made the browser
+    // The page changes at once, with no cross-fade. A View Transition on the document made the browser
     // restyle every element of the app twice and hold the new page back until its snapshots were taken. Measured on a
     // simulated phone (CPU slowed 4 times, 16 page changes): 490 ms until the new page was settled with the
     // transition, 76 ms without, and three times fewer long tasks. Making the fade shorter changed nothing (505 ms at
