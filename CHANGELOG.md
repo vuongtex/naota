@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.143.0] - 2026-12-16
+### Cải thiện
+- Đang làm: lấy Màn thiết lập lần đầu mới, file tài khoản riêng tư.
+
 ## [1.142.0] - 2026-12-15
 ### Thêm mới
 - **Khách chốt đơn là có đơn nháp chờ bạn duyệt.** Bật ở trang Chatbot, phần cài đặt của bot: "Khách chốt đơn: tự tạo đơn nháp". Khách gửi số điện thoại hoặc nói chốt, giao về... rồi ngưng nhắn vài phút thì A.I. tự điền đơn nháp trong bảng Thông tin của cuộc chat và báo bạn ở chuông.

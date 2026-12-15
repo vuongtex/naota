@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.143.0] - 2026-12-16
+### Improved
+- In progress: porting Màn thiết lập lần đầu mới, file tài khoản riêng tư.
+
 ## [1.142.0] - 2026-12-15
 ### Added
 - **A customer settles, a draft order waits for you.** Switch it on in the bot's settings on the Chatbot page: "Customer settles an order: draft it automatically". When a customer sends a phone number or says they settle or where to deliver, then stops typing for a few minutes, the AI fills a draft order in the chat's Info panel and tells you in the bell.
