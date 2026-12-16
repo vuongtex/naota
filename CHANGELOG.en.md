@@ -5,8 +5,9 @@
 NAOTA release history. Newest first.
 
 ## [1.152.0] - 2026-12-17
-### Improved
-- In progress: porting Báo cáo sáng kèm doanh thu và đơn từ POS.
+### Added
+- **The morning report can add your POS sales.** The Morning report box (Stats tab of the Chatbot page) has a new **With POS sales** box, off by default. Ticked, each morning's report adds yesterday's orders and revenue against the day before, read from the POS connected to the main brain.
+- Naota only reads the POS and changes nothing there. Cancelled and returned orders are left out. When the POS cannot be read the report says why instead of guessing.
 
 ## [1.151.0] - 2026-12-17
 ### Fixed
