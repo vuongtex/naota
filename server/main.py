@@ -13299,7 +13299,7 @@ class _ZipTooBig(Exception):
 
 
 def _zip_add(zf, p: Path, arcname: str, tick=None):
-    """zf.write(p, arcname), read in 1 MB pieces so tick(n) hears how many raw bytes went in (2026-12-14).
+    """zf.write(p, arcname), read in 1 MB pieces so tick(n) hears how many raw bytes went in.
 
     The same entry zf.write makes: the file's own time and mode (ZipInfo.from_file), the archive's compression. Only
     the copying differs, and that is what lets the dashboard show a real percentage for one big file as well."""
@@ -13349,7 +13349,7 @@ def _zip_scan(src: Path, zf=None, tick=None):
     return files, total
 
 
-# token -> raw bytes zipped so far, while that .zip is being built (2026-12-14). The dashboard reads it twice a second
+# token -> raw bytes zipped so far, while that .zip is being built. The dashboard reads it twice a second
 # to draw a real percentage (/files/zip?progress=1). An entry lives only as long as its zipping does.
 _ZIP_DONE: dict = {}
 
@@ -13392,7 +13392,7 @@ async def zip_dir_response(brain: str, path: str, probe: bool = False, token: st
     Zip dựng ra file TẠM trong threadpool (không chặn event loop) rồi gửi; file tạm xoá
     sau khi gửi xong qua BackgroundTask.
 
-    token (2026-12-14): the whole .zip is built before the first byte goes out, and a page cannot see a download
+    token: the whole .zip is built before the first byte goes out, and a page cannot see a download
     start. The dashboard sends a short token and shows a "zipping" note; the .zip answers with a cookie named after
     that token, readable by the page, and the note leaves when the cookie shows up (dashboard/folder-download.js).
     While the .zip is built, the bytes done are counted under the same token for the note's percentage."""

@@ -5,8 +5,10 @@
 NAOTA release history. Newest first.
 
 ## [1.148.0] - 2026-12-17
+### Fixed
+- **No more "Can not find script file" box every minute on Windows.** Uninstalling Naota now also removes its watchdog task; an old task is registered again at start.
 ### Improved
-- In progress: porting Inbox and chat history stay fast at any size; Windows watchdog box fixed.
+- **Downloading a folder shows "Zipping" with a real percentage bar.** A large folder no longer looks like a lost tap; the note leaves when the download starts.
 
 ## [1.147.0] - 2026-12-16
 ### Added

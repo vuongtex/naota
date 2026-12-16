@@ -1,4 +1,4 @@
-/* A folder download says it is zipping until the download really starts (owner, 2026-12-14).
+/* A folder download says it is zipping until the download really starts.
 
        node tests/js/test_folder_download.js
 

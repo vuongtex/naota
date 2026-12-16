@@ -1,4 +1,4 @@
-/* Download a whole folder as a .zip, and say so while the server is still zipping (owner, 2026-12-14).
+/* Download a whole folder as a .zip, and say so while the server is still zipping.
 
    A folder download has two waits. First the server measures the folder (/files/zip?probe=1), then the browser asks for
    the .zip and the server builds ALL of it before it sends the first byte. During that second wait the browser shows
@@ -12,7 +12,7 @@
    It also leaves on a tap, and after ten minutes at the latest. On an iPhone the .zip opens in a new window over the
    app (chat-render.js), which shows its own loading, so the note there stays a few seconds only.
 
-   The note also shows how far the zipping is, as a real number (owner, 2026-12-14): the server counts the bytes it
+   The note also shows how far the zipping is, as a real number: the server counts the bytes it
    has put into the .zip under the same token, the page asks for that count twice a second (/files/zip?progress=1) and
    draws it against the size the measuring gave, as a bar with the percentage at its end, under the text. Until the first count arrives, or when the
    server has none to give, the note stays as it was: the text and a turning ring.

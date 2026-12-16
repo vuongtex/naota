@@ -7,7 +7,7 @@ keeps it in step with the autostart switch, the one place the owner already said
   - autostart on and no task: register it once at start-up (and when the switch is turned on);
   - autostart turned off: remove it, a watchdog would otherwise start Naota the owner meant to keep off;
   - `naota-watchdog.bat uninstall` leaves `watchdog-off` in the state dir, and then nothing here registers it again;
-  - autostart on and a task whose action is not the current one: register it again (2026-12-14). A task made before
+  - autostart on and a task whose action is not the current one: register it again. A task made before
     `//B` was added, or one pointing at a folder Naota no longer runs from, makes wscript pop "Can not find script
     file" every minute once that script is gone.
 

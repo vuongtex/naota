@@ -1515,7 +1515,7 @@
   const _dlZipUrl = (rel) => `/files/zip?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(rel)}`;
   const _dlFile = (rel) => _dlGo(_dlFileUrl(rel));
   // Download a WHOLE folder as a .zip. The measuring first (/files/zip?probe=1), the note while the server zips and the
-  // wait for the download to start live in folder-download.js (lazy group "folderdl", 2026-12-14).
+  // wait for the download to start live in folder-download.js (lazy group "folderdl").
   const _dlFolder = (rel, name) => _goiNhom("folderdl", () => window.NaotaFolderDownload.start({ url: _dlZipUrl(rel), name, go: _dlGo }));
 
   // ============================================

@@ -183,7 +183,7 @@ try:
           and "My Vault/attachments/anh.png" in names
           and "My Vault/01 - Daily/2026-07-30.md" in names)
     check("zip: giữ nguyên cây thư mục", "My Vault/attachments/" in names)
-    # 2026-12-14: the dashboard shows a "zipping" note until the download starts. A page cannot see that moment, so it
+    # The dashboard shows a "zipping" note until the download starts. A page cannot see that moment, so it
     # sends a short token and the .zip answers with a cookie named after it (dashboard/folder-download.js).
     def _cookies(resp):
         return [v.decode() for k, v in resp.raw_headers if k == b"set-cookie"]
@@ -199,7 +199,7 @@ try:
     probed = asyncio.run(main.files_zip(brain="brain", path=brain_rel, probe=1, t="abc12345"))
     check("zip probe: lần đo không đặt cookie (chưa có gì để tải)", isinstance(probed, dict) and probed.get("ok") is True)
 
-    # 2026-12-14: the note shows a real percentage. While a .zip is built the server counts the raw bytes it has put
+    # The note shows a real percentage. While a .zip is built the server counts the raw bytes it has put
     # in under the download's token, and the page reads that count (/files/zip?progress=1).
     idle = asyncio.run(main.files_zip(brain="brain", path=brain_rel, progress=1, t="abc12345"))
     check("zip progress: không có lượt nén nào mang token đó thì done là null", idle == {"done": None})
