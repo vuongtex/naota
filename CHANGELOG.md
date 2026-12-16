@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.152.0] - 2026-12-17
+### Cải thiện
+- Đang làm: lấy Báo cáo sáng kèm doanh thu và đơn từ POS.
+
 ## [1.151.0] - 2026-12-17
 ### Sửa lỗi
 - **Ảnh nặng quá cũng được xem.** Ảnh dán vào chat hay ảnh khách gửi bot mà vượt cỡ nhà cung cấp cho phép thì Naota tự thu nhỏ rồi gửi lại cho đúng model đó, không còn báo nhầm "model không nhìn được ảnh" hay tốn thêm một bộ não khác xem hộ.

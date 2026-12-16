@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.152.0] - 2026-12-17
+### Improved
+- In progress: porting Báo cáo sáng kèm doanh thu và đơn từ POS.
+
 ## [1.151.0] - 2026-12-17
 ### Fixed
 - **Oversized images still get seen.** When an image pasted into the chat, or one a customer sends a bot, is bigger than the provider accepts, Naota shrinks it and sends it again to the same model, instead of wrongly saying the model cannot see images or paying another brain to look.
