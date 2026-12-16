@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.148.0] - 2026-12-17
+### Improved
+- In progress: porting Inbox and chat history stay fast at any size; Windows watchdog box fixed.
+
 ## [1.147.0] - 2026-12-16
 ### Added
 - **One-tap morning report.** The Stats tab of the Chatbot page has a **Morning report** box. Tick it once and every morning (07:00, the time can change) Naota sends yesterday's customers, new customers, customer messages and the answers by the AI and by you, against the day before, to the bell and Telegram.
