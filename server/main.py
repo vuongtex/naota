@@ -31190,8 +31190,8 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
                 return await _bot_tra_loi_co_tool(
                     text, sess=sess, sysprompt=_sys_bot, prov=prov, api_key=api_key,
                     api_model=api_model, reasoning=reasoning, progress=_p,
-                    runtime_trace=runtime_trace, brain=brain, chat_id=chat_id, muc_quyen=_muc, images=_anh,
-                    clock=_clock)
+                    runtime_trace=runtime_trace, brain=brain, chat_id=chat_id,
+                    muc_quyen=_muc, images=_anh, clock=_clock)
         else:
             with _bot_turn_scope(brain, chat_id):
                 return await _bot_tra_loi(text, sess=sess, sysprompt=_sys_bot,
