@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.153.0] - 2026-12-18
+### Cải thiện
+- Đang làm: lấy vá an toàn bot khách chạy trên Antigravity.
+
 ## [1.152.0] - 2026-12-17
 ### Thêm mới
 - **Báo cáo sáng kèm số bán từ POS.** Ở ô Báo cáo sáng (tab Thống kê trang Chatbot) có thêm ô **Kèm số bán POS**, tắt sẵn. Tick vào thì mỗi sáng báo cáo có số đơn và doanh thu hôm qua so với hôm kia, đọc từ POS đã nối vào bộ não chính.

@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.153.0] - 2026-12-18
+### Improved
+- In progress: porting vá an toàn bot khách chạy trên Antigravity.
+
 ## [1.152.0] - 2026-12-17
 ### Added
 - **The morning report can add your POS sales.** The Morning report box (Stats tab of the Chatbot page) has a new **With POS sales** box, off by default. Ticked, each morning's report adds yesterday's orders and revenue against the day before, read from the POS connected to the main brain.
