@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.156.0] - 2026-12-18
+### Fixed
+- In progress.
+
 ## [1.155.0] - 2026-12-18
 ### Added
 - **Naota cleans up old Codex session logs.** Once a day, logs unused for 7 days are deleted and each ChatGPT account stays under 3 GB. The server disk no longer fills up with tens of GB of Codex logs.
