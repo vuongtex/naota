@@ -14,7 +14,7 @@ real store is), and `received.jsonl` with every prompt the process was sent (pid
 Prompt keywords steer a turn: RUNCMD (a finished command), BGCMD (a command left running), MCPCALL (a hub tool
 through call_mcp_tool), MCPACP (a hub tool named the acp way), ASKPERM (agy asks permission before a write), FAIL503 (a provider error before any work),
 SLOW (a long turn), REFUSE (stopReason refusal). NOACP in argv exits at start.
-Customer bot turns (issue #2314): NATIVESTEP (agy reads a file with its own tool and writes what it read, without
+Customer bot turns: NATIVESTEP (agy reads a file with its own tool and writes what it read, without
 asking), NATIVEONCE (the same, only on the first prompt this folder sees), NATIVEPERM / HUBPERM (agy asks permission
 for its own write / for a "naota" tool, the answer lands in permission_native.txt / permission_hub.txt).
 """

@@ -37,8 +37,8 @@ The protocol (JSON-RPC 2.0, one JSON object per line on stdin and stdout), as ag
 - EOF on stdin ends the process.
 
 Same contract as agy_warm.run, so main.py does not know which one served the turn, plus one event: `thinking`. The
-owner's dashboard chat comes here (main sets `cli.stream_turns`), and so does every customer bot turn (`cli.bot_turn`,
-issue #2314), on this path only. A bot turn is held to the bot's own access on the same model, never moved to another:
+owner's dashboard chat comes here (main sets `cli.stream_turns`), and so does every customer bot turn (`cli.bot_turn`),
+on this path only. A bot turn is held to the bot's own access on the same model, never moved to another:
 - its MCP servers are the bot's hub entry as "naota" (the bot's brain and level, X-Naota-Bot) or, with no tools, a
   server with none (mcp_null_server.py), plus that empty server under the name of every server in the HOME config,
   which agy loads on its own and which holds the owner's hub and the owner's own servers (bot_servers);
@@ -79,7 +79,7 @@ EFFORT_OPTION = "thought_level"
 OK_STOPS = ("end_turn", "max_tokens", "max_turn_requests")
 OUTPUT_CAP = 2000
 THOUGHT_CAP = 4000
-# Customer bot turns (issue #2314, see the module docstring).
+# Customer bot turns (see the module docstring).
 BOT_POLICY = "bot"
 HUB_NAME = "naota"
 NULL_SERVER = Path(__file__).resolve().with_name("mcp_null_server.py")
@@ -281,7 +281,7 @@ def home_server_names(cli=None) -> list:
 
 
 def bot_servers(cli) -> list:
-    """A customer bot turn's MCP servers (issue #2314): an empty server under every HOME name, then "naota" as the
+    """A customer bot turn's MCP servers: an empty server under every HOME name, then "naota" as the
     bot's own hub entry, or an empty one when the bot has no tools. Never the workspace config."""
     out = {name: null_server(name) for name in home_server_names(cli)}
     hub = getattr(cli, "hub_entry", None)
@@ -579,7 +579,7 @@ async def run(cli, prompt: str) -> AsyncIterator[dict]:
 
     loop = asyncio.get_running_loop()
     bot = bool(getattr(cli, "bot_turn", False))
-    # A bot turn: a new process and thread every time, permissions by BOT_POLICY (module docstring, issue #2314).
+    # A bot turn: a new process and thread every time, permissions by BOT_POLICY (module docstring).
     warm_key = "" if bot else str(getattr(cli, "warm_key", "") or "")
     want = "" if bot else str(cli.session_id or "").strip()
     policy = BOT_POLICY if bot else cli.mode

@@ -1,6 +1,6 @@
 """An MCP server with no tools (stdio, one JSON-RPC message per line).
 
-Issue #2314: a customer bot's turn on Antigravity CLI (agy_acp.py) passes this server under the name of every MCP
+A customer bot's turn on Antigravity CLI (agy_acp.py) passes this server under the name of every MCP
 server in agy's shared HOME config. A server passed on the session is the one agy uses when HOME names the same one
 (measured for "naota" on agy 1.5.15), so the owner's own servers answer with an empty tool list in that turn. A
 Read-only bot also gets it as its "naota": that level has no tools at all.

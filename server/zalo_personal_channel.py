@@ -2018,7 +2018,7 @@ def _registry_self(conn_id: str) -> tuple:
     """(uid, display name) of the account this connection is signed in as, from the CLI's own `accounts.json` in the
     connection's session folder; ("", "") unless that folder holds exactly one account.
 
-    Issue #2287: the identity learned from the account's own echoes is empty after a restart, and stays empty for a
+    The identity learned from the account's own echoes is empty after a restart, and stays empty for a
     bot that has not yet spoken in a group, so a real tag of the bot read as a tag of someone else. The session
     folder records who signed in there, which is not a guess. A connection with no folder of its own (the user's
     home, possibly with several accounts) is not used."""

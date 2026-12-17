@@ -5,8 +5,13 @@
 NAOTA release history. Newest first.
 
 ## [1.153.0] - 2026-12-18
-### Improved
-- In progress: porting vá an toàn bot khách chạy trên Antigravity.
+### Security
+- **Customer bots on Antigravity CLI now get only the bot's own rights.** This CLI used to load the machine's shared config, so a stranger could reach the owner's tools. A bot now keeps the model you picked but sees only its own tools; the CLI's own file and terminal tools are refused. If the model still reaches for one, the turn is cut before the customer gets anything and asked again once.
+- Bots need an `agy` with the `acp` command; without it the bot card says to update. Full-access bots run as before.
+
+### Fixed
+- **Zalo bots recognise their own tag after a restart**, instead of staying silent when tagged in a group.
+- An empty Antigravity turn now names the right cause instead of asking to upgrade the CLI.
 
 ## [1.152.0] - 2026-12-17
 ### Added

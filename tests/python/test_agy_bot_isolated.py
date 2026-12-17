@@ -1,8 +1,8 @@
-"""A customer bot answers on Antigravity CLI, held to the bot's own access on that same model (issue #2314).
+"""A customer bot answers on Antigravity CLI, held to the bot's own access on that same model.
 
     python tests/run.py agy_bot_isolated      (no network)
 
-Owner rule 2026-12-14 (docs/quy-uoc-dev.md): a permission gap in one brain is closed on that brain; the bot is never
+Rule (docs/quy-uoc-dev.md): a permission gap in one brain is closed on that brain; the bot is never
 refused nor moved to another model. `agy` loads the shared HOME MCP config on its own (the owner's hub, the owner's
 servers) and keeps its own file and terminal tools, so a bot turn runs over `agy acp` with:
 - the bot's own hub entry as "naota" (or a server with no tools) and an empty server over every HOME server;

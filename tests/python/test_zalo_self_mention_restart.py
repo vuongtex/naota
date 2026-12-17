@@ -84,7 +84,7 @@ check("expired self ID is ignored", zc._cached_self_uid(conn) == "")
 zc._SELF_ID_PATH.write_text("not-json", encoding="utf-8")
 check("invalid cache is ignored", zc._cached_self_uid(conn) == "")
 
-# Issue #2287: no echo yet and no cache. The connection's session folder records the one account signed in there.
+# No echo yet and no cache. The connection's session folder records the one account signed in there.
 home = root / "session-home"
 (home / ".zalo-agent-cli").mkdir(parents=True)
 (home / ".zalo-agent-cli" / "accounts.json").write_text(

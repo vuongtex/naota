@@ -195,7 +195,7 @@ try:
     main._api_stream, main._bot_xem_ho = make_api_stream(False), fake_xem_ho("Ảnh: hoá đơn số 123")
     SENT.clear(); LOOKS.clear()
     sess = {}
-    # Grok Build: no image channel (Antigravity, the other one, never answers customers, issue #2314).
+    # Grok Build: no image channel (Antigravity, the other one, never answers customers).
     out = asyncio.run(main._bot_tra_loi("@bot đây em", sess=sess, sysprompt="SYS", prov="grok-cli", api_key="",
                                         api_model="grok-4", reasoning="off", progress=noop, runtime_trace=None,
                                         chat_id="g1", images=[str(IMG)]))

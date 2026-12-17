@@ -5340,8 +5340,8 @@ def _antigravity_sub_stream(model, messages, reasoning="off", *, brain=None, tag
     return _cli_sub_doc(g, _cli_do_sau_khac(g, antigravity_cli, reasoning, prompt), model)
 
 
-# Issue #2314 (2026-12-14): a customer bot answers on Antigravity CLI like on any other brain, held to the bot's own
-# access ON THAT SAME MODEL. Owner rule of the same day: a permission gap in one brain is closed on that brain; the
+# A customer bot answers on Antigravity CLI like on any other brain, held to the bot's own
+# access ON THAT SAME MODEL. Rule: a permission gap in one brain is closed on that brain; the
 # bot is never refused, nor moved to another model (docs/quy-uoc-dev.md). The layers, in agy_acp's docstring: only
 # `agy acp` (its MCP servers are set per session), the bot's own hub entry as "naota" and an empty server over every
 # server of agy's shared HOME config, permission requests rejected unless they call "naota", `--sandbox` in an empty
@@ -5425,7 +5425,7 @@ def _agy_bot_tripped(err) -> bool:
 
 
 async def _antigravity_bot_stream(model, messages, reasoning="off", *, brain=None, tag="bot", muc_quyen=None):
-    """A customer bot's turn on Antigravity CLI (issue #2314), the `_api_stream` contract.
+    """A customer bot's turn on Antigravity CLI, the `_api_stream` contract.
 
     Same model the owner picked, held to the bot's access (`_AGY_BOT_TURN`). `muc_quyen` set: the bot's hub tools at
     that level; None: no tools. The answer is held until the turn ends: a turn the tripwire stopped is dropped, text
@@ -5623,7 +5623,7 @@ def _api_stream_goc(prov, key, model, messages, reasoning="off"):
     if prov == "antigravity-cli":
         bot = _AGY_BOT_TURN.get()
         if bot is not None:
-            # Issue #2314: inside a customer bot's turn, Antigravity answers in its isolated ACP session, with no tools.
+            # Inside a customer bot's turn, Antigravity answers in its isolated ACP session, with no tools.
             return _antigravity_bot_stream(model, messages, reasoning, **bot)
         return _antigravity_sub_stream(model, messages, reasoning)
     if prov == "grok-cli":
@@ -30842,7 +30842,7 @@ def _bot_stream_co_tool(prov, key, model, messages, reasoning, tools, route,
             return _claude_sub_stream_tools(model, messages, reasoning, brain=brain,
                                             tag=tag_bot, mode=muc_quyen)
         if prov == "antigravity-cli":
-            # Issue #2314: the bot's own hub entry in an isolated ACP session; the CLI's own tools stay off.
+            # The bot's own hub entry in an isolated ACP session; the CLI's own tools stay off.
             return _antigravity_bot_stream(model, messages, reasoning, brain=brain, tag=tag_bot, muc_quyen=muc_quyen)
         return engine.anthropic_chat_with_mcp(key, model, messages, reasoning, tools, route)
 
@@ -30939,7 +30939,7 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
     # Grok Build là CLI có lệnh máy riêng, chưa có đường công cụ HẸP nào giữ được rào của hai mức này (chỉ
     # brain của bot, không lệnh máy). Trước đây nó không có nhánh nào ở `_bot_stream_co_tool` và rơi vào
     # lời gọi Anthropic API với khoá sai: lượt nào cũng hỏng rồi mới lùi về chỉ chat. Giờ nói thẳng ngay từ
-    # đầu: lượt này không công cụ, và chủ biết đường ra. Antigravity has that narrow path since issue #2314
+    # đầu: lượt này không công cụ, và chủ biết đường ra. Antigravity has that narrow path
     # (`_antigravity_bot_stream`): the bot's hub tools in an isolated ACP session.
     cli_khong_tool = prov == "grok-cli"
     try:
@@ -30973,7 +30973,7 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
             return out_, loi_, False
         if any(_agy_bot_tripped(x) for x in loi_):
             # The model reached for Antigravity's own tools: a run without the hub would not change that, and the
-            # warning below would send the owner to another model (issue #2314).
+            # warning below would send the owner to another model.
             return "", loi_, False
         print(f"[bot {prov} chat {chat_id}] vòng tool rỗng ({loi_[0] if loi_ else '?'}), "
               f"trả lời lại KHÔNG tool", file=__import__('sys').stderr)
@@ -31186,7 +31186,7 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
                     if _mo_ta:
                         text = borrowed_eyes.turn_text(text, _mo_ta, len(_anh))
         elif _muc in chatbot_store.MUC_CO_TOOL:
-            with _bot_turn_scope(brain, chat_id):   # issue #2314: Antigravity answers isolated (`_AGY_BOT_TURN`)
+            with _bot_turn_scope(brain, chat_id):   # Antigravity answers isolated (`_AGY_BOT_TURN`)
                 return await _bot_tra_loi_co_tool(
                     text, sess=sess, sysprompt=_sys_bot, prov=prov, api_key=api_key,
                     api_model=api_model, reasoning=reasoning, progress=_p,

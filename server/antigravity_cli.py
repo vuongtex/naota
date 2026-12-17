@@ -1507,7 +1507,7 @@ class AntigravityCLI:
         self.resume_prompt: Optional[str] = None
         self.resumable = False
         self.retry_one_shot = False
-        # A customer bot's turn (issue #2314, main._antigravity_bot_stream): `agy acp` only, held to the bot's own
+        # A customer bot's turn (main._antigravity_bot_stream): `agy acp` only, held to the bot's own
         # access (agy_acp's docstring). `bot_tripped` names the native step that ended the turn, "" when none did.
         self.bot_turn = False
         self.bot_tripped = ""
@@ -1636,7 +1636,7 @@ class AntigravityCLI:
         return duong_prompt_dai(self.cli_path)
 
     async def _bot_query(self, prompt: str) -> AsyncIterator[dict]:
-        """A customer bot's turn (issue #2314): `agy acp` only, held to the bot's own access (agy_acp's docstring).
+        """A customer bot's turn: `agy acp` only, held to the bot's own access (agy_acp's docstring).
         No stream-json or one-shot way, even with NAOTA_AGY_ACP=0: both load agy's HOME MCP servers as they are."""
         import agy_acp
         import agy_warm
@@ -1832,7 +1832,7 @@ class AntigravityCLI:
                 text += localefmt.chu(_CANH_BAO_HONG_DAU, _CANH_BAO_HONG_DAU_EN)
             yield {"type": "final", "content": text}
         elif not ket.get("loi") and ket.get("co_tool"):
-            # Issue #2314: the CLI ran its own tools, then ended with no answer. Its output arrived, so this is not
+            # The CLI ran its own tools, then ended with no answer. Its output arrived, so this is not
             # the old lost-stdout bug below; saying "upgrade the CLI" sent owners the wrong way.
             yield {"type": "error",
                    "content": localefmt.chu(
