@@ -8,7 +8,8 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.156.0] - 2026-12-18
 ### Sửa lỗi
-- Đang viết.
+- **Bot không còn tốn thêm một lượt vô ích khi chạm hạn mức token mỗi phút.** Trước đây lỗi "quá hạn mức" của Groq hay lỗi "quá dài" bị hiểu nhầm là ảnh khách gửi quá nặng, Naota thu nhỏ ảnh rồi gửi lại ngay và lại dính đúng lỗi đó.
+- Ảnh thật sự quá nặng thì vẫn được thu nhỏ và gửi lại như bản 1.151.0.
 
 ## [1.155.0] - 2026-12-18
 ### Thêm mới
