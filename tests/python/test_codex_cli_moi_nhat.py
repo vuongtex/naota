@@ -7,105 +7,101 @@ Versions are mocked to keep the test independent of a real Codex installation.
 """
 
 import _paths  # noqa: F401
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 from pathlib import Path
 
 import claude_cli as cc  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(name, condition_val) -> None:
-    print(('ok   ' if condition_val else 'FAIL ') + name)
-    if not condition_val:
-        _breaks.append(name)
+def check(name, condition) -> None:
+    print(('ok   ' if condition else 'FAIL ') + name)
+    if not condition:
+        _fails.append(name)
 
 
 def main():
-    with tempfile.TemporaryDirectory() as scratch:
-        base_dir = Path(scratch) / 'home'
-        appdata = Path(scratch) / 'appdata'
-        workstation = base_dir / '.codex' / '.sandbox-bin' / 'codex.exe'
-        npm_val = appdata / 'npm' / 'codex.cmd'
-        location_cli = base_dir / 'path-codex'
-        on_device = base_dir / '.local' / 'bin' / 'codex'
-        locations = [workstation, npm_val]
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp) / 'home'
+        appdata = Path(tmp) / 'appdata'
+        desktop = home / '.codex' / '.sandbox-bin' / 'codex.exe'
+        npm = appdata / 'npm' / 'codex.cmd'
+        path_cli = home / 'path-codex'
+        local = home / '.local' / 'bin' / 'codex'
+        paths = [desktop, npm]
         if os.name != 'nt':
-            locations.extend((location_cli, on_device))
-        for path in locations:
+            paths.extend((path_cli, local))
+        for path in paths:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('mock')
 
-        prior_functions = (cc._home_dir, cc.tim_binary, cc._codex_version)
-        prior_env = {name: os.environ.get(name) for name in ('APPDATA', 'NAOTA_CODEX_BIN')}
-        versions_val = dict()
-        cc._home_dir = lambda: base_dir
-        cc._codex_version = lambda path: versions_val.get(path)
+        old_functions = (cc._home_dir, cc.tim_binary, cc._codex_version)
+        old_env = {name: os.environ.get(name) for name in ('APPDATA', 'NAOTA_CODEX_BIN')}
+        versions = {}
+        cc._home_dir = lambda: home
+        cc._codex_version = lambda path: versions.get(path)
         os.environ['APPDATA'] = str(appdata)
         os.environ.pop('NAOTA_CODEX_BIN', None)
         try:
             if os.name == 'nt':
                 cc.tim_binary = lambda name: None
-                versions_val.update({str(workstation): (0, 147, 0), str(npm_val): (0, 160, 0)})
-                verify(
-                    'newer npm CLI wins over older Desktop CLI', cc.find_codex_cli() == str(npm_val)
-                )
+                versions.update({str(desktop): (0, 147, 0), str(npm): (0, 160, 0)})
+                check('newer npm CLI wins over older Desktop CLI', cc.find_codex_cli() == str(npm))
 
-                versions_val[str(workstation)] = (0, 161, 0)
-                verify(
-                    'newer Desktop CLI wins over npm CLI', cc.find_codex_cli() == str(workstation)
-                )
+                versions[str(desktop)] = (0, 161, 0)
+                check('newer Desktop CLI wins over npm CLI', cc.find_codex_cli() == str(desktop))
 
-                versions_val.clear()
-                verify(
+                versions.clear()
+                check(
                     'unknown versions preserve the prior candidate order',
-                    cc.find_codex_cli() == str(workstation),
+                    cc.find_codex_cli() == str(desktop),
                 )
 
-                npm_val.unlink()
-                verify(
-                    'a single installed CLI is selected', cc.find_codex_cli() == str(workstation)
-                )
+                npm.unlink()
+                check('a single installed CLI is selected', cc.find_codex_cli() == str(desktop))
             else:
-                cc.tim_binary = lambda name: str(location_cli)
-                versions_val.update({str(location_cli): (0, 153, 4), str(on_device): (0, 162, 1)})
-                verify(
+                cc.tim_binary = lambda name: str(path_cli)
+                versions.update({str(path_cli): (0, 153, 4), str(local): (0, 162, 1)})
+                check(
                     'newer local CLI wins over stale PATH CLI',
-                    cc.find_codex_cli() == str(on_device),
+                    cc.find_codex_cli() == str(local),
                 )
 
-                versions_val[str(location_cli)] = (0, 163, 0)
-                verify('newer PATH CLI remains selected', cc.find_codex_cli() == str(location_cli))
+                versions[str(path_cli)] = (0, 163, 0)
+                check('newer PATH CLI remains selected', cc.find_codex_cli() == str(path_cli))
 
-                versions_val.clear()
-                verify(
+                versions.clear()
+                check(
                     'unknown POSIX versions preserve PATH precedence',
-                    cc.find_codex_cli() == str(location_cli),
+                    cc.find_codex_cli() == str(path_cli),
                 )
 
-                on_device.unlink()
-                versions_val[str(location_cli)] = (0, 153, 4)
-                verify(
+                local.unlink()
+                versions[str(path_cli)] = (0, 153, 4)
+                check(
                     'PATH CLI works when no local CLI exists',
-                    cc.find_codex_cli() == str(location_cli),
+                    cc.find_codex_cli() == str(path_cli),
                 )
 
-                replace = base_dir / 'custom-codex'
-                replace.write_text('mock')
-                os.environ['NAOTA_CODEX_BIN'] = str(replace)
-                verify(
+                override = home / 'custom-codex'
+                override.write_text('mock')
+                os.environ['NAOTA_CODEX_BIN'] = str(override)
+                check(
                     'explicit CLI override remains authoritative',
-                    cc.find_codex_cli() == str(replace),
+                    cc.find_codex_cli() == str(override),
                 )
         finally:
-            cc._home_dir, cc.tim_binary, cc._codex_version = prior_functions
-            for name, val_item in prior_env.items():
-                if val_item is None:
+            cc._home_dir, cc.tim_binary, cc._codex_version = old_functions
+            for name, value in old_env.items():
+                if value is None:
                     os.environ.pop(name, None)
                 else:
-                    os.environ[name] = val_item
-    return 1 if _breaks else 0
+                    os.environ[name] = value
+    return 1 if _fails else 0
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    sys.exit(main())

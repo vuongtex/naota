@@ -10,17 +10,19 @@ already got the job's level. Now `aux_engine._build_codex` adds a per-process
 """
 
 import _paths  # noqa: F401
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-_scratch = Path(tempfile.mkdtemp(prefix='naota-codex-mode-'))
-os.environ['NAOTA_STATE_DIR'] = str(_scratch / 'state')
-(_scratch / 'state').mkdir(parents=True, exist_ok=True)
+_TMP = Path(tempfile.mkdtemp(prefix='naota-codex-mode-'))
+os.environ['NAOTA_STATE_DIR'] = str(_TMP / 'state')
+(_TMP / 'state').mkdir(parents=True, exist_ok=True)
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
 import aux_engine  # noqa: E402
 import config as cfgmod  # noqa: E402
@@ -30,80 +32,80 @@ import mcp_hub  # noqa: E402
 # on, profile written): without it they would be a half entry Codex refuses to
 # load (see aux_engine._build_codex).
 cfgmod.read_settings = lambda: {'mcp': {'hub': True}}
-center_persona = lambda: 'naota-test'  # noqa: E731
+HUB_PROFILE = lambda: 'naota-test'  # noqa: E731
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate, add='') -> None:
+def check(name, cond, them='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (('  [' + str(add) + ']') if add and not predicate else '')
+        ('ok   ' if cond else 'FAIL ')
+        + name
+        + (('  [' + str(them) + ']') if them and not cond else '')
     )
-    if not predicate:
-        _breaks.append(label)
+    if not cond:
+        _fails.append(name)
 
 
-def _variant_replaces(conf):
-    return [xval for xval in conf if str(xval).startswith(mcp_hub.CODEX_MODE_KEY + '=')]
+def _mode_overrides(cfg):
+    return [item for item in cfg if str(item).startswith(mcp_hub.CODEX_MODE_KEY + '=')]
 
 
-root_value = SimpleNamespace(
-    cwd=str(_scratch),
+base = SimpleNamespace(
+    cwd=str(_TMP),
     tag='dispatch:t1',
     system_prompt='',
-    naota_vault=str(_scratch),
+    naota_vault=str(_TMP),
     naota_mode='full',
 )
-for variant, desired in (('suggest', '"suggest"'), ('auto', '"auto"'), ('full', '"full"')):
-    cc_val = aux_engine._build_codex(
-        {'provider': 'codex', 'model': ''}, root_value, variant, 'dispatch:t1', center_persona
+for mode, want in (('suggest', '"suggest"'), ('auto', '"auto"'), ('full', '"full"')):
+    engine = aux_engine._build_codex(
+        {'provider': 'codex', 'model': ''}, base, mode, 'dispatch:t1', HUB_PROFILE
     )
-    ov_val = _variant_replaces(cc_val.extra_config)
-    verify(
-        f'CANARY: a {variant} job pins X-Naota-Mode={variant}',
-        ov_val == [f'{mcp_hub.CODEX_MODE_KEY}={desired}'],
-        ov_val,
+    overrides = _mode_overrides(engine.extra_config)
+    check(
+        f'CANARY: a {mode} job pins X-Naota-Mode={mode}',
+        overrides == [f'{mcp_hub.CODEX_MODE_KEY}={want}'],
+        overrides,
     )
 
-cc_val = aux_engine._build_codex(
+engine = aux_engine._build_codex(
     {'provider': 'codex'},
-    SimpleNamespace(**{**vars(root_value), 'naota_mode': 'auto'}),
+    SimpleNamespace(**{**vars(base), 'naota_mode': 'auto'}),
     None,
     'reminder',
-    center_persona,
+    HUB_PROFILE,
 )
-verify(
+check(
     "no explicit mode: the engine's own naota_mode is used",
-    _variant_replaces(cc_val.extra_config) == [f'{mcp_hub.CODEX_MODE_KEY}="auto"'],
-    cc_val.extra_config,
+    _mode_overrides(engine.extra_config) == [f'{mcp_hub.CODEX_MODE_KEY}="auto"'],
+    engine.extra_config,
 )
 
-conf = list()
-mcp_hub.dat_codex_mode(conf, 'auto')
-mcp_hub.dat_codex_mode(conf, 'suggest')
-verify(
+cfg = []
+mcp_hub.dat_codex_mode(cfg, 'auto')
+mcp_hub.dat_codex_mode(cfg, 'suggest')
+check(
     'a second call replaces the first (one value in argv)',
-    _variant_replaces(conf) == [f'{mcp_hub.CODEX_MODE_KEY}="suggest"'],
-    conf,
+    _mode_overrides(cfg) == [f'{mcp_hub.CODEX_MODE_KEY}="suggest"'],
+    cfg,
 )
-conf = list()
-mcp_hub.dat_codex_mode(conf, 'weird')
-verify(
+cfg = []
+mcp_hub.dat_codex_mode(cfg, 'weird')
+check(
     'an unknown level falls back to the strictest',
-    conf == [f'{mcp_hub.CODEX_MODE_KEY}="suggest"'],
-    conf,
+    cfg == [f'{mcp_hub.CODEX_MODE_KEY}="suggest"'],
+    cfg,
 )
 
-field, _ = conf[0].split('=', 1)
-verify(
+key, _ = cfg[0].split('=', 1)
+check(
     'the header name has no quotes (Codex keeps quotes in split keys)',
-    '"' not in field.split('.')[-1],
+    '"' not in key.split('.')[-1],
 )
 
-print('')
-if _breaks:
-    print(f'{len(_breaks)} FAIL')
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'{len(_fails)} FAIL')
+    sys.exit(1)
 print('ALL PASS')

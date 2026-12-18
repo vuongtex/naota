@@ -21,57 +21,57 @@ class FakeCli:
         self.events = events
 
     async def query(self, prompt):
-        for ev_val in self.events:
-            yield ev_val
+        for event in self.events:
+            yield event
 
 
-def execute(events):
-    async def go_fn():
-        return [ev_val async for ev_val in srv._cli_sub_doc(FakeCli(events), 'hi', 'm')]
+def run(events):
+    async def run_it():
+        return [event async for event in srv._cli_sub_doc(FakeCli(events), 'hi', 'm')]
 
-    return asyncio.run(go_fn())
-
-
-def strings(output):
-    return [ev_val['content'] for ev_val in output if ev_val.get('type') == 'text']
+    return asyncio.run(run_it())
 
 
-def test_deltas_go_output_as_they_come_and_last_is_not_repeated() -> None:
-    output = execute(
+def texts(out):
+    return [event['content'] for event in out if event.get('type') == 'text']
+
+
+def test_deltas_go_out_as_they_come_and_final_is_not_repeated() -> None:
+    out = run(
         [
             {'type': 'delta', 'content': 'Xin '},
             {'type': 'delta', 'content': 'chào!'},
             {'type': 'final', 'content': 'Xin chào!'},
         ]
     )
-    assert strings(output) == ['Xin ', 'chào!']
+    assert texts(out) == ['Xin ', 'chào!']
 
 
-def test_last_solo_still_answers() -> None:
-    output = execute([{'type': 'final', 'content': 'Một câu.'}])
-    assert strings(output) == ['Một câu.']
+def test_final_alone_still_answers() -> None:
+    out = run([{'type': 'final', 'content': 'Một câu.'}])
+    assert texts(out) == ['Một câu.']
 
 
-def test_last_adds_only_what_the_parts_did_not_carry() -> None:
-    output = execute(
+def test_final_adds_only_what_the_pieces_did_not_carry() -> None:
+    out = run(
         [
             {'type': 'delta', 'content': 'Trả lời.'},
             {'type': 'final', 'content': 'Trả lời.\n\n(cảnh báo)'},
         ]
     )
-    assert ''.join(strings(output)) == 'Trả lời.\n\n(cảnh báo)'
+    assert ''.join(texts(out)) == 'Trả lời.\n\n(cảnh báo)'
 
 
-def test_utility_invocations_and_errors_still_succeed_through() -> None:
-    output = execute(
+def test_tool_calls_and_errors_still_pass_through() -> None:
+    out = run(
         [
             {'type': 'tool_call', 'name': 'run_command', 'input': {'CommandLine': 'ls'}},
             {'type': 'error', 'content': 'boom'},
         ]
     )
-    invocations = [ev_val for ev_val in output if ev_val.get('type') == 'tool_call']
-    assert invocations and invocations[0]['detail'] == 'ls'
-    assert any(ev_val.get('type') == 'error' and ev_val['content'] == 'boom' for ev_val in output)
+    calls = [event for event in out if event.get('type') == 'tool_call']
+    assert calls and calls[0]['detail'] == 'ls'
+    assert any(event.get('type') == 'error' and event['content'] == 'boom' for event in out)
 
 
 if __name__ == '__main__':

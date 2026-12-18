@@ -22,87 +22,88 @@ import asyncio
 
 import chatbot_runtime
 import claude_sdk_engine as eng
-import claude_thread_full, claude_warm
+import claude_thread_full
+import claude_warm
 
 claude_thread_full.install()
 
-THRASH_val = (
+THRASH = (
     'Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, '
     '3 times in a row. A file being read or a tool output is likely too large to fit in context.'
 )
 
 
-def result(text, is_error=False, sess_id='s-full', errors=None):
+def result(text, is_error=False, sid='s-full', errors=None):
     return ResultMessage(
         subtype='error_during_execution' if is_error else 'success',
         duration_ms=0,
         duration_api_ms=0,
         is_error=is_error,
         num_turns=1,
-        session_id=sess_id,
+        session_id=sid,
         result=text,
         errors=errors,
     )
 
 
-def test_the_heads_up_is_a_complete_strand_not_an_reply() -> None:
-    for note in (
-        result(THRASH_val),
-        result(THRASH_val, is_error=True),
-        result('', is_error=True, errors=[THRASH_val]),
+def test_the_notice_is_a_full_thread_not_an_answer() -> None:
+    for msg in (
+        result(THRASH),
+        result(THRASH, is_error=True),
+        result('', is_error=True, errors=[THRASH]),
     ):
-        frames, sess_id = eng.map_message(note)
-        assert sess_id is None, "the stuck thread's id must not be kept"
-        failure = [exc for exc in frames if exc['type'] == 'error']
-        assert failure and failure[0]['resume_failed'] and failure[0]['thread_full']
-        last = [exc for exc in frames if exc['type'] == 'final'][0]
-        assert last['content'] == '' and last['session_id'] is None and last['thread_full']
+        events, sid = eng.map_message(msg)
+        assert sid is None, "the stuck thread's id must not be kept"
+        err = [frame for frame in events if frame['type'] == 'error']
+        assert err and err[0]['resume_failed'] and err[0]['thread_full']
+        final = [frame for frame in events if frame['type'] == 'final'][0]
+        assert final['content'] == '' and final['session_id'] is None and final['thread_full']
 
 
-def test_an_reply_that_quotes_the_heads_up_is_an_reply() -> None:
-    note = result(
+def test_an_answer_that_quotes_the_notice_is_an_answer() -> None:
+    msg = result(
         "Claude Code says 'Autocompact is thrashing' when a file is too big, here is how to avoid it."
     )
-    frames, sess_id = eng.map_message(note)
-    assert sess_id == 's-full'
-    assert not any(exc.get('thread_full') for exc in frames)
-    assert [exc for exc in frames if exc['type'] == 'final'][0]['content'].startswith(
+    events, sid = eng.map_message(msg)
+    assert sid == 's-full'
+    assert not any(frame.get('thread_full') for frame in events)
+    assert [frame for frame in events if frame['type'] == 'final'][0]['content'].startswith(
         'Claude Code says'
     )
 
 
-def test_a_dropped_out_strand_keeps_its_own_toggle() -> None:
-    frames, _ = eng.map_message(
+def test_a_lost_thread_keeps_its_own_flag() -> None:
+    events, _ = eng.map_message(
         result('', is_error=True, errors=['No conversation found with session ID: s-full'])
     )
-    failure = [exc for exc in frames if exc['type'] == 'error'][0]
-    assert failure['resume_failed'] and not failure.get('thread_full')
+    err = [frame for frame in events if frame['type'] == 'error'][0]
+    assert err['resume_failed'] and not err.get('thread_full')
 
 
-def test_no_redo_from_scratch_later_a_utility_executed() -> None:
-    ev_val = {'type': 'error', 'resume_failed': True, 'thread_full': True, 'content': 'x'}
-    assert claude_thread_full.after_tools(ev_val, ran_tool=False)['resume_failed'] is True
+def test_no_rerun_from_scratch_after_a_tool_ran() -> None:
+    event = {'type': 'error', 'resume_failed': True, 'thread_full': True, 'content': 'x'}
+    assert claude_thread_full.after_tools(event, ran_tool=False)['resume_failed'] is True
     assert (
-        claude_thread_full.after_tools(ev_val, ran_tool=True)['resume_failed'] is False
+        claude_thread_full.after_tools(event, ran_tool=True)['resume_failed'] is False
     ), 'a tool may have sent something: the caller must not run the whole request again'
-    dropped_out = {'type': 'error', 'resume_failed': True}
-    assert claude_thread_full.after_tools(dropped_out, ran_tool=True)['resume_failed'] is True
-    said = claude_thread_full.after_tools(ev_val, ran_tool=True)['content']
+    lost = {'type': 'error', 'resume_failed': True}
+    assert claude_thread_full.after_tools(lost, ran_tool=True)['resume_failed'] is True
+    said = claude_thread_full.after_tools(event, ran_tool=True)['content']
     assert said != 'x' and (
         'next message' in said or 'Tin nhắn kế tiếp' in said
     ), 'with no rerun, the notice must not promise one'
 
 
-def test_the_console_ui_discards_the_stored_strand_on_a_complete_single() -> None:
-    main_code_text = (SERVER / 'main.py').read_text(encoding='utf-8')
+def test_the_dashboard_drops_the_stored_thread_on_a_full_one() -> None:
+    main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
     assert (
-        'if event.get("thread_full"):' in main_code_text
-        and 'await asyncio.to_thread(store.clear_cli_session_id, conv_sid)' in main_code_text
+        'if event.get("thread_full"):' in main_src
+        and 'await asyncio.to_thread(store.clear_cli_session_id, conv_sid)' in main_src
     )
 
 
-def test_the_heads_up_never_reaches_a_customer() -> None:
-    assert chatbot_runtime.engine_notice(THRASH_val) == THRASH_val
+def test_the_notice_never_reaches_a_customer() -> None:
+    assert chatbot_runtime.engine_notice(THRASH) == THRASH
     assert chatbot_runtime.engine_notice('Dạ shop còn hàng ạ') == ''
 
 
@@ -119,36 +120,37 @@ class _Cold:
     async def query(self, prompt):
         if self.tool:
             yield {'type': 'tool_call', 'name': 'mcp__naota__zalo_send_message', 'input': {}}
-        frames, sess_id = eng.map_message(result(THRASH_val, is_error=True))
+        events, sid = eng.map_message(result(THRASH, is_error=True))
         self.session_id = None
-        for ev_val in frames:
-            yield ev_val
+        for event in events:
+            yield event
 
 
-def _chilly_frames(tool):
-    async def execute():
-        return [ev_val async for ev_val in claude_warm.cold_query(_Cold(tool), 'hi')]
+def _cold_events(tool):
+    async def run():
+        return [event async for event in claude_warm.cold_query(_Cold(tool), 'hi')]
 
-    return asyncio.run(execute())
+    return asyncio.run(run())
 
 
-def test_chilly_turns_redo_only_when_no_utility_executed() -> None:
+def test_cold_turns_rerun_only_when_no_tool_ran() -> None:
     assert any(
-        exc.get('resume_failed') and exc.get('thread_full') for exc in _chilly_frames(tool=False)
+        frame.get('resume_failed') and frame.get('thread_full')
+        for frame in _cold_events(tool=False)
     )
-    later2 = _chilly_frames(tool=True)
-    assert any(exc.get('thread_full') for exc in later2) and not any(
-        exc.get('resume_failed') for exc in later2
+    after = _cold_events(tool=True)
+    assert any(frame.get('thread_full') for frame in after) and not any(
+        frame.get('resume_failed') for frame in after
     )
 
 
-def test_installed_with_the_alternate_wrappers() -> None:
+def test_installed_with_the_other_wrappers() -> None:
     assert 'claude_thread_full.install()' in (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
     warm = (SERVER / 'claude_warm.py').read_text(encoding='utf-8')
     assert 'yield bg.merge(claude_thread_full.after_tools(ev, ran_tool))' in warm
     claude_thread_full.install()
-    chain_val, handle = 0, eng.map_message
-    while handle is not None:
-        chain_val += bool(getattr(handle, '_thread_full', False))
-        handle = getattr(handle, '__wrapped__', None)
-    assert chain_val == 1, 'installing twice must not stack the wrapper'
+    chain, map_msg = 0, eng.map_message
+    while map_msg is not None:
+        chain += bool(getattr(map_msg, '_thread_full', False))
+        map_msg = getattr(map_msg, '__wrapped__', None)
+    assert chain == 1, 'installing twice must not stack the wrapper'

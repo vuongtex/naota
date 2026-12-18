@@ -1,10 +1,13 @@
 """Scope: claude rotation must use a root request, not the sum of a tool loop."""
 
 import _paths  # noqa: F401
-import unittest, tempfile
+import unittest
+import tempfile
 from pathlib import Path
 from claude_agent_sdk import AssistantMessage
-import claude_cli, claude_sdk_engine, compaction
+import claude_cli
+import claude_sdk_engine
+import compaction
 
 
 class ClaudeRequestContextTests(unittest.TestCase):
@@ -12,11 +15,11 @@ class ClaudeRequestContextTests(unittest.TestCase):
         claude_cli._cai_dem_cache()
 
     def event(self, usage, parent=None):
-        note = AssistantMessage(content=[], model='test', usage=usage, parent_tool_use_id=parent)
-        frames, _ = claude_sdk_engine.map_message(note)
-        return [exc for exc in frames if exc.get('type') == 'request_context']
+        msg = AssistantMessage(content=[], model='test', usage=usage, parent_tool_use_id=parent)
+        events, _ = claude_sdk_engine.map_message(msg)
+        return [frame for frame in events if frame.get('type') == 'request_context']
 
-    def test_uses_all_input_components_of_top_dir_request(self) -> None:
+    def test_uses_all_input_components_of_root_request(self) -> None:
         self.assertEqual(
             self.event(
                 {
@@ -28,58 +31,58 @@ class ClaudeRequestContextTests(unittest.TestCase):
             [{'type': 'request_context', 'input_tokens': 130}],
         )
 
-    def test_subagent_and_invalid_consumption_are_not_context(self) -> None:
+    def test_subagent_and_invalid_usage_are_not_context(self) -> None:
         self.assertEqual(self.event({'input_tokens': 999}, parent='tool-id'), [])
         for usage in (None, {'input_tokens': -1}, {'input_tokens': True}):
             self.assertEqual(self.event(usage), [{'type': 'request_context', 'input_tokens': 0}])
 
-    def test_last_request_not_cycle_total_controls_rotation(self) -> None:
-        calls_in = [self.event({'input_tokens': 160000})[0]['input_tokens'] for _ in range(8)]
-        self.assertGreater(sum(calls_in), compaction.SUBSCRIPTION_THREAD_MAX_TOKENS)
-        self.assertFalse(compaction.nen_mach_thue_bao(calls_in[-1]))
+    def test_last_request_not_loop_total_controls_rotation(self) -> None:
+        requests = [self.event({'input_tokens': 160000})[0]['input_tokens'] for _ in range(8)]
+        self.assertGreater(sum(requests), compaction.SUBSCRIPTION_THREAD_MAX_TOKENS)
+        self.assertFalse(compaction.nen_mach_thue_bao(requests[-1]))
 
-    def test_rotation_and_prewarm_apply_same_context_with_fallback(self) -> None:
-        record = {
+    def test_rotation_and_prewarm_use_same_context_with_fallback(self) -> None:
+        row = {
             'last_input_tokens': 1200000,
             'last_context_provider': 'claude-code',
             'last_context_input_tokens': 160000,
         }
-        credentials = compaction.subscription_context_tokens(record, 'claude-code')
-        self.assertEqual(credentials, 160000)
-        self.assertFalse(compaction.nen_mach_thue_bao(credentials, msg_count=11, rotated_at=0))
-        self.assertFalse(compaction.next_turn_rotates(credentials, 10, 0))
-        record['last_context_provider'] = 'codex'
-        self.assertEqual(compaction.subscription_context_tokens(record, 'claude-code'), 1200000)
+        tokens = compaction.subscription_context_tokens(row, 'claude-code')
+        self.assertEqual(tokens, 160000)
+        self.assertFalse(compaction.nen_mach_thue_bao(tokens, msg_count=11, rotated_at=0))
+        self.assertFalse(compaction.next_turn_rotates(tokens, 10, 0))
+        row['last_context_provider'] = 'codex'
+        self.assertEqual(compaction.subscription_context_tokens(row, 'claude-code'), 1200000)
         self.assertTrue(compaction.next_turn_rotates(1200000, 10, 0))
 
-    def test_invalid_old_style_credential_count_does_not_crash_rotation(self) -> None:
-        credentials = compaction.subscription_context_tokens(
+    def test_invalid_legacy_token_count_does_not_crash_rotation(self) -> None:
+        tokens = compaction.subscription_context_tokens(
             {'last_input_tokens': 'invalid'}, 'claude-code'
         )
-        self.assertFalse(compaction.nen_mach_thue_bao(credentials))
+        self.assertFalse(compaction.nen_mach_thue_bao(tokens))
 
-    def test_context_obeys_claude_strand(self) -> None:
+    def test_context_follows_claude_thread(self) -> None:
         from sessions import SessionStore
 
-        with tempfile.TemporaryDirectory() as scratch:
-            repo = SessionStore(Path(scratch) / 'sessions.db')
+        with tempfile.TemporaryDirectory() as tmp:
+            store = SessionStore(Path(tmp) / 'sessions.db')
             try:
-                sess_id = repo.create_session()
-                repo.set_cli_session_id(sess_id, 'thread-one')
-                repo.set_last_context_input_tokens(sess_id, 160000, 'claude-code')
-                repo.set_cli_session_id(sess_id, 'thread-one')
-                self.assertEqual(repo.get_session(sess_id)['last_context_input_tokens'], 160000)
-                repo.set_cli_session_id(sess_id, 'thread-two')
-                self.assertEqual(repo.get_session(sess_id)['last_context_input_tokens'], 0)
-                repo.set_last_context_input_tokens(sess_id, 160000, 'claude-code')
-                repo.clear_cli_session_id(sess_id)
-                self.assertEqual(repo.get_session(sess_id)['last_context_input_tokens'], 0)
-                repo.set_cli_session_id(sess_id, 'thread-three')
-                repo.set_last_context_input_tokens(sess_id, 160000, 'claude-code')
-                repo.clear_native_threads(sess_id, keep='codex')
-                self.assertEqual(repo.get_session(sess_id)['last_context_input_tokens'], 0)
+                sid = store.create_session()
+                store.set_cli_session_id(sid, 'thread-one')
+                store.set_last_context_input_tokens(sid, 160000, 'claude-code')
+                store.set_cli_session_id(sid, 'thread-one')
+                self.assertEqual(store.get_session(sid)['last_context_input_tokens'], 160000)
+                store.set_cli_session_id(sid, 'thread-two')
+                self.assertEqual(store.get_session(sid)['last_context_input_tokens'], 0)
+                store.set_last_context_input_tokens(sid, 160000, 'claude-code')
+                store.clear_cli_session_id(sid)
+                self.assertEqual(store.get_session(sid)['last_context_input_tokens'], 0)
+                store.set_cli_session_id(sid, 'thread-three')
+                store.set_last_context_input_tokens(sid, 160000, 'claude-code')
+                store.clear_native_threads(sid, keep='codex')
+                self.assertEqual(store.get_session(sid)['last_context_input_tokens'], 0)
             finally:
-                repo.close()
+                store.close()
 
 
 if __name__ == '__main__':
