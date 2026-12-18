@@ -1,4 +1,11 @@
-"""Synthetic worker lifetimes keep plaintext only as long as the owning host needs it."""
+"""How long a trial's plaintext workspace lives on disk.
+
+Decrypted context and fixtures may exist only while the host that owns the
+worker still needs them. These tests drive the scripted runner from
+test_improvement_trial_runner and the store fixtures from test_improvement_trials,
+then check that every way out (success, cancel, failure, crash recovery) scrubs
+the folder without racing a thread that is still using it.
+"""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -19,6 +26,25 @@ import test_improvement_trials as store_fixtures
 import improvement_store as IM
 from improvement_trial_service import recover_trials
 
+# Child process that takes the cross-process execution lock and holds it until stdin closes.
+LOCK_HOLDER_SCRIPT = (
+    'import sys; from pathlib import Path; from improvement_sandbox import TrialWorkspace; '
+    'w=TrialWorkspace(Path(sys.argv[1])); h=w.acquire_execution(sys.argv[2],sys.argv[3],1); '
+    "assert h is not None; print('held',flush=True); sys.stdin.readline()"
+)
+
+
+def blocking(original, entered, released, timeout_message):
+    """Signal entry, wait until released, then run the real call."""
+
+    def wrapper(*args, **kwargs):
+        entered.set()
+        if not released.wait(10):
+            raise RuntimeError(timeout_message)
+        return original(*args, **kwargs)
+
+    return wrapper
+
 
 class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -26,7 +52,9 @@ class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
         self.f.setUp()
         self.addCleanup(self.f.f.tearDown)
         self.addCleanup(self.f.doCleanups)
-        self.workspace = self.f.f.trials.workspace
+        self.trials = self.f.f.trials
+        self.owner = self.f.f.owner
+        self.workspace = self.trials.workspace
         self.identifier = self.f.trial['trial_id']
         self.path, self.journal = self.workspace._paths(self.identifier, 1)
 
@@ -34,29 +62,36 @@ class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(
             self.path.exists(), 'Terminal workspace retains protected context/fixtures'
         )
-        self.assertEqual(json.loads(self.journal.read_text(encoding='utf-8'))['state'], 'cleaned')
+        journal = json.loads(self.journal.read_text(encoding='utf-8'))
+        self.assertEqual(journal['state'], 'cleaned')
+
+    async def start_hanging_run(self):
+        """Start a run that parks after the engine ack and wait for that ack."""
+        self.f.hang = True
+        job = asyncio.create_task(self.f.run_trial())
+        await asyncio.wait_for(self.f.acked.wait(), 10)
+        return job
+
+    # Normal endings -------------------------------------------------------------
 
     async def test_completion_cleans_plaintext_but_keeps_encrypted_products_and_trace(self):
         outcome = await self.f.run_trial()
         self.assertEqual(outcome['status'], 'completed')
         self.assert_scrubbed()
+        # Encrypted outputs stay readable after the plaintext is gone.
         self.assertEqual(
-            self.f.f.trials.read_artifact(self.f.f.owner, self.identifier, 1),
+            self.trials.read_artifact(self.owner, self.identifier, 1),
             b'{"value":"synthetic"}\r\n',
         )
-        self.assertEqual(
-            self.f.f.trials.read_observation(self.f.f.owner, self.identifier, 1, 1)['type'],
-            'worker_ready',
-        )
-        self.assertIsInstance(self.f.f.trials.read_result(self.f.f.owner, self.identifier, 1), dict)
+        first_observation = self.trials.read_observation(self.owner, self.identifier, 1, 1)
+        self.assertEqual(first_observation['type'], 'worker_ready')
+        self.assertIsInstance(self.trials.read_result(self.owner, self.identifier, 1), dict)
 
     async def test_cancel_waits_for_worker_close_before_removing_plaintext(self):
-        self.f.hang = True
         self.f.after_teardown = lambda: self.assertTrue(
             self.path.exists(), 'Workspace removed before worker lifetime settled'
         )
-        job = asyncio.create_task(self.f.run_trial())
-        await asyncio.wait_for(self.f.acked.wait(), 10)
+        job = await self.start_hanging_run()
         job.cancel()
         with self.assertRaises(asyncio.CancelledError):
             await job
@@ -64,14 +99,29 @@ class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
         self.assert_scrubbed()
         self.assertEqual(self.f.call()['status'], 'interrupted')
 
-    async def test_partial_prepare_failure_cleans_committed_input_without_counting_query(self):
-        prepare = self.workspace.prepare
+    async def test_same_brain_closing_lifetime_refunds_next_trial_before_materialization(self):
+        older = self.workspace.acquire_execution(self.owner.brain_id, 'older-closing-trial', 1)
+        self.assertIsNotNone(older)
+        try:
+            outcome = await self.f.run_trial()
+            self.assertEqual(outcome['status'], 'not_run')
+            self.assertEqual(outcome['attempts'][0]['failure_reason'], 'capacity_unavailable')
+            self.assertEqual(self.f.call()['status'], 'refunded')
+            self.assertNotIn('execute', self.f.log)
+            self.assertFalse(self.path.exists())
+        finally:
+            self.workspace.release_execution(older)
 
-        def fail_after_release(*pos_args):
-            prepare(*pos_args)
+    # Failures and recovery ------------------------------------------------------
+
+    async def test_partial_prepare_failure_cleans_committed_input_without_counting_query(self):
+        real_prepare = self.workspace.prepare
+
+        def prepare_then_fail(*args):
+            real_prepare(*args)
             raise OSError('synthetic prepare publication fault')
 
-        with patch.object(self.workspace, 'prepare', side_effect=fail_after_release):
+        with patch.object(self.workspace, 'prepare', side_effect=prepare_then_fail):
             outcome = await self.f.run_trial()
         self.assertEqual(outcome['status'], 'not_run')
         self.assert_scrubbed()
@@ -79,16 +129,15 @@ class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('execute', self.f.log)
 
     async def test_recovery_never_removes_live_expired_worker_until_it_has_closed(self):
-        self.f.hang = True
-        job = asyncio.create_task(self.f.run_trial())
-        await asyncio.wait_for(self.f.acked.wait(), 10)
+        job = await self.start_hanging_run()
         try:
             for _ in range(1000):
                 if 'observe:3' in self.f.log:
                     break
                 await asyncio.sleep(0.01)
             self.assertIn('observe:3', self.f.log)
-            await asyncio.to_thread(self.f.f.trials.recover, self.f.f.owner, now=time.time() + 600)
+            # Recover as if the lease expired ten minutes ago; the worker is still alive.
+            await asyncio.to_thread(self.trials.recover, self.owner, now=time.time() + 600)
             self.assertTrue(self.path.exists())
             self.assertFalse(self.f.closed.is_set())
         finally:
@@ -99,45 +148,27 @@ class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.f.call()['status'], 'interrupted')
 
     async def test_cleanup_failure_is_explicit_and_recovery_retries_terminal_journal(self):
-        teardown = self.workspace.cleanup
+        real_cleanup = self.workspace.cleanup
         with patch.object(self.workspace, 'cleanup', side_effect=OSError('synthetic unlink fault')):
             with self.assertRaisesRegex(RuntimeError, 'trial_workspace_cleanup_failed'):
                 await self.f.run_trial()
         self.assertTrue(self.path.exists())
         self.assertEqual(self.f.call()['status'], 'ok')
-        with patch.object(self.workspace, 'cleanup', wraps=teardown):
-            await asyncio.to_thread(self.f.f.trials.recover, self.f.f.owner)
+        with patch.object(self.workspace, 'cleanup', wraps=real_cleanup):
+            await asyncio.to_thread(self.trials.recover, self.owner)
         self.assert_scrubbed()
 
-    async def test_same_brain_closing_lifetime_refunds_next_trial_before_materialization(self):
-        handles = self.workspace.acquire_execution(
-            self.f.f.owner.brain_id, 'older-closing-trial', 1
-        )
-        self.assertIsNotNone(handles)
-        try:
-            outcome = await self.f.run_trial()
-            self.assertEqual(outcome['status'], 'not_run')
-            self.assertEqual(outcome['attempts'][0]['failure_reason'], 'capacity_unavailable')
-            self.assertEqual(self.f.call()['status'], 'refunded')
-            self.assertNotIn('execute', self.f.log)
-            self.assertFalse(self.path.exists())
-        finally:
-            self.workspace.release_execution(handles)
+    # Cancellation must wait for threads that still hold the plaintext -----------
 
     async def test_repeated_cancel_drains_owned_cleanup_before_returning(self):
-        joined, release = threading.Event(), threading.Event()
-        teardown = self.workspace.cleanup
-
-        def stopped(*args):
-            joined.set()
-            if not release.wait(10):
-                raise RuntimeError('synthetic cleanup wait timeout')
-            teardown(*args)
-
-        with patch.object(self.workspace, 'cleanup', side_effect=stopped):
+        entered, released = threading.Event(), threading.Event()
+        slow_cleanup = blocking(
+            self.workspace.cleanup, entered, released, 'synthetic cleanup wait timeout'
+        )
+        with patch.object(self.workspace, 'cleanup', side_effect=slow_cleanup):
             job = asyncio.create_task(self.f.run_trial())
             try:
-                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
+                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
                 job.cancel()
                 await asyncio.sleep(0.02)
                 job.cancel()
@@ -146,13 +177,13 @@ class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
                     job.done(), 'Caller abandoned plaintext cleanup on repeated cancellation'
                 )
             finally:
-                release.set()
+                released.set()
             with self.assertRaises(asyncio.CancelledError):
                 await job
         self.assert_scrubbed()
-        handles = self.workspace.acquire_execution(self.f.f.owner.brain_id, 'next-trial', 1)
-        self.assertIsNotNone(handles)
-        self.workspace.release_execution(handles)
+        next_lock = self.workspace.acquire_execution(self.owner.brain_id, 'next-trial', 1)
+        self.assertIsNotNone(next_lock)
+        self.workspace.release_execution(next_lock)
 
     async def test_abort_failure_still_drains_owned_evaluation_before_plaintext_cleanup(self):
         await self._assert_assessment_empties_on_fault('abort')
@@ -163,48 +194,44 @@ class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
         await self._assert_assessment_empties_on_fault('get')
 
     async def _assert_assessment_empties_on_fault(self, operation):
-        joined, release, teardown_launched, fault_seen = [threading.Event() for _ in range(4)]
-        finish = self.f.f.trials.finish
-        read = self.f.f.trials.get
-        teardown = self.workspace.cleanup
+        """Cancel during evaluation while abort or get fails; cleanup must still wait."""
+        evaluating, released, cleanup_started, fault_raised = [threading.Event() for _ in range(4)]
+        real_get = self.trials.get
+        real_cleanup = self.workspace.cleanup
+        slow_finish = blocking(
+            self.trials.finish, evaluating, released, 'synthetic evaluation wait timeout'
+        )
 
-        def stopped(*args, **kwargs):
-            joined.set()
-            if not release.wait(10):
-                raise RuntimeError('synthetic evaluation wait timeout')
-            return finish(*args, **kwargs)
+        def recording_cleanup(*args):
+            cleanup_started.set()
+            return real_cleanup(*args)
 
-        def seen_teardown(*args):
-            teardown_launched.set()
-            return teardown(*args)
-
-        def read_during_teardown(*pos_args, **kw_args):
-            if joined.is_set() and not release.is_set():
-                fault_seen.set()
+        def get_failing_while_evaluating(*args, **kwargs):
+            if evaluating.is_set() and not released.is_set():
+                fault_raised.set()
                 raise OSError('synthetic cleanup read failure')
-            return read(*pos_args, **kw_args)
+            return real_get(*args, **kwargs)
 
-        def halt_fault(*pos_args, **kw_args):
-            fault_seen.set()
+        def failing_abort(*args, **kwargs):
+            fault_raised.set()
             raise OSError('synthetic abort storage fault')
 
-        fault = (
-            patch.object(self.f.f.trials, 'abort', side_effect=halt_fault)
-            if operation == 'abort'
-            else patch.object(self.f.f.trials, 'get', side_effect=read_during_teardown)
-        )
+        if operation == 'abort':
+            fault = patch.object(self.trials, 'abort', side_effect=failing_abort)
+        else:
+            fault = patch.object(self.trials, 'get', side_effect=get_failing_while_evaluating)
         with (
-            patch.object(self.f.f.trials, 'finish', side_effect=stopped),
+            patch.object(self.trials, 'finish', side_effect=slow_finish),
             fault,
-            patch.object(self.workspace, 'cleanup', side_effect=seen_teardown),
+            patch.object(self.workspace, 'cleanup', side_effect=recording_cleanup),
         ):
             job = asyncio.create_task(self.f.run_trial())
             try:
-                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
+                self.assertTrue(await asyncio.to_thread(evaluating.wait, 10))
                 job.cancel()
-                self.assertTrue(await asyncio.to_thread(fault_seen.wait, 5))
+                self.assertTrue(await asyncio.to_thread(fault_raised.wait, 5))
                 self.assertFalse(
-                    await asyncio.to_thread(teardown_launched.wait, 0.5),
+                    await asyncio.to_thread(cleanup_started.wait, 0.5),
                     'Cleanup started before owned evaluation settled',
                 )
                 self.assertFalse(job.done(), 'Aborted caller abandoned the owned evaluation thread')
@@ -212,7 +239,7 @@ class SandboxLifespanTests(unittest.IsolatedAsyncioTestCase):
                     self.path.exists(), 'Cleanup raced the still-running host evaluation'
                 )
             finally:
-                release.set()
+                released.set()
                 await asyncio.gather(job, return_exceptions=True)
         self.assert_scrubbed()
 
@@ -227,41 +254,48 @@ class SandboxRepairTests(unittest.TestCase):
     def path(self, row):
         return self.workspace._paths(row['trial_id'], 1)[0]
 
-    def test_expired_prepared_crash_is_cleaned_but_other_brain_is_untouched(self):
-        record, token = self.f.prepared()
-        location = self.path(record)
-        self.f.trials.recover(self.f.other, now=time.time() + 600)
-        self.assertTrue(location.exists())
-        self.f.trials.recover(self.f.owner, now=time.time() + 600)
-        self.assertFalse(location.exists(), 'Crash recovery leaves protected plaintext')
-        self.assertEqual(self.f.ledger.get(record['attempts'][0]['call_id'])['status'], 'refunded')
-
-    def test_explicit_cancel_without_worker_cleans_only_its_prepared_attempt(self):
-        record, token = self.f.prepared()
-        marker = self.workspace.root / 'untracked-owner-file'
-        marker.write_text('Keep unrelated bytes')
+    def cancel(self, record, event_key):
         self.f.trials.cancel(
             self.f.owner,
             record['trial_id'],
             expected_generation=record['generation'],
-            event_key='cleanup-explicit-cancel',
+            event_key=event_key,
         )
+
+    def recover_as_owner(self):
+        return recover_trials(self.f.assets, self.f.owner, event_key='cleanup-owner-recovery')
+
+    def test_expired_prepared_crash_is_cleaned_but_other_brain_is_untouched(self):
+        record, _ = self.f.prepared()
+        folder = self.path(record)
+        self.f.trials.recover(self.f.other, now=time.time() + 600)
+        self.assertTrue(folder.exists())
+        self.f.trials.recover(self.f.owner, now=time.time() + 600)
+        self.assertFalse(folder.exists(), 'Crash recovery leaves protected plaintext')
+        call = self.f.ledger.get(record['attempts'][0]['call_id'])
+        self.assertEqual(call['status'], 'refunded')
+
+    def test_explicit_cancel_without_worker_cleans_only_its_prepared_attempt(self):
+        record, _ = self.f.prepared()
+        unrelated = self.workspace.root / 'untracked-owner-file'
+        unrelated.write_text('Keep unrelated bytes')
+        self.cancel(record, 'cleanup-explicit-cancel')
         self.assertFalse(self.path(record).exists(), 'Cancelled prepared plaintext persists')
-        self.assertEqual(marker.read_text(), 'Keep unrelated bytes')
+        self.assertEqual(unrelated.read_text(), 'Keep unrelated bytes')
 
     def test_fresh_foreign_lease_is_preserved_by_recovery(self):
-        record, token = self.f.prepared()
+        record, _ = self.f.prepared()
         self.f.trials.recover(self.f.owner)
         self.assertTrue(self.path(record).exists())
         self.assertEqual(self.f.trials.get(self.f.owner, record['trial_id'])['status'], 'prepared')
 
     def test_owned_prestart_abort_removes_prepared_plaintext(self):
-        record, token = self.f.prepared()
+        record, lease_token = self.f.prepared()
         self.f.trials.abort(
             self.f.owner,
             record['trial_id'],
             expected_generation=record['generation'],
-            lease_token=token,
+            lease_token=lease_token,
             reason='worker_failed',
         )
         self.assertFalse(self.path(record).exists(), 'Host abort leaves prepared plaintext')
@@ -273,26 +307,21 @@ class SandboxRepairTests(unittest.TestCase):
         harness.setUp()
         self.addCleanup(harness.f.tearDown)
         self.addCleanup(harness.doCleanups)
-        record, token, plain = harness.staged(supported=True)
-        harness.finish(record, token)
-        location, diary = harness.f.trials.workspace._paths(record['trial_id'], 1)
-        self.assertFalse(location.exists(), 'Host finish leaves completed plaintext')
+        record, lease_token, artifact = harness.staged(supported=True)
+        harness.finish(record, lease_token)
+        folder, _ = harness.f.trials.workspace._paths(record['trial_id'], 1)
+        self.assertFalse(folder.exists(), 'Host finish leaves completed plaintext')
         self.assertEqual(
-            harness.f.trials.read_artifact(harness.f.owner, record['trial_id'], 1), plain
+            harness.f.trials.read_artifact(harness.f.owner, record['trial_id'], 1), artifact
         )
 
     def test_cross_process_live_lock_survives_expiry_but_host_death_allows_cleanup(self):
-        record, token = self.f.prepared()
-        code = (
-            'import sys; from pathlib import Path; from improvement_sandbox import TrialWorkspace; '
-            'w=TrialWorkspace(Path(sys.argv[1])); h=w.acquire_execution(sys.argv[2],sys.argv[3],1); '
-            "assert h is not None; print('held',flush=True); sys.stdin.readline()"
-        )
-        nested = subprocess.Popen(
+        record, _ = self.f.prepared()
+        holder = subprocess.Popen(
             [
                 sys.executable,
                 '-c',
-                'import sys; sys.path.insert(0,sys.argv.pop(1)); ' + code,
+                'import sys; sys.path.insert(0,sys.argv.pop(1)); ' + LOCK_HOLDER_SCRIPT,
                 str(SERVER),
                 str(self.workspace.root),
                 self.f.owner.brain_id,
@@ -305,57 +334,52 @@ class SandboxRepairTests(unittest.TestCase):
             creationflags=__import__('winproc').no_window(),
         )
         try:
-            ready = queue.Queue()
+            first_line = queue.Queue()
             threading.Thread(
-                target=lambda: ready.put(nested.stdout.readline().strip()), daemon=True
+                target=lambda: first_line.put(holder.stdout.readline().strip()), daemon=True
             ).start()
-            self.assertEqual(ready.get(timeout=20), 'held')
+            self.assertEqual(first_line.get(timeout=20), 'held')
             self.f.trials.recover(self.f.owner, now=time.time() + 600)
             self.assertTrue(
                 self.path(record).exists(), 'Recovery deleted a live other-process workspace'
             )
-            nested.kill()
-            nested.communicate(timeout=10)
+            holder.kill()
+            holder.communicate(timeout=10)
             self.f.trials.recover(self.f.owner)
             self.assertFalse(self.path(record).exists(), 'Dead-host lock prevents journal recovery')
         finally:
-            if nested.poll() is None:
-                nested.kill()
-                nested.communicate(timeout=10)
+            if holder.poll() is None:
+                holder.kill()
+                holder.communicate(timeout=10)
 
     def test_different_brain_execution_locks_are_independent(self):
-        leading = self.workspace.acquire_execution(self.f.owner.brain_id, 'owner-one', 1)
-        second = self.workspace.acquire_execution(self.f.other.brain_id, 'owner-two', 1)
+        owner_lock = self.workspace.acquire_execution(self.f.owner.brain_id, 'owner-one', 1)
+        other_lock = self.workspace.acquire_execution(self.f.other.brain_id, 'owner-two', 1)
         try:
-            self.assertIsNotNone(leading)
-            self.assertIsNotNone(second)
+            self.assertIsNotNone(owner_lock)
+            self.assertIsNotNone(other_lock)
         finally:
-            if second:
-                self.workspace.release_execution(second)
-            if leading:
-                self.workspace.release_execution(leading)
+            if other_lock:
+                self.workspace.release_execution(other_lock)
+            if owner_lock:
+                self.workspace.release_execution(owner_lock)
 
     def test_replayed_owner_recovery_retries_cleanup_after_post_commit_failure(self):
-        record, token = self.f.prepared()
-        listing = json.loads((self.path(record) / 'input.json').read_bytes())
-        self.f.trials.cancel(
-            self.f.owner,
-            record['trial_id'],
-            expected_generation=record['generation'],
-            event_key='replay-cleanup-cancel',
-        )
-        # Recreate a workspace left terminal by an older host or crash. The durable journal must still
-        # forbid running it again.
-        location, diary = self.workspace._paths(record['trial_id'], 1)
-        if not location.exists():
-            location.mkdir()
-            (location / 'input.json').write_text('private historical plaintext')
+        record, _ = self.f.prepared()
+        prepared_input = json.loads((self.path(record) / 'input.json').read_bytes())
+        self.cancel(record, 'replay-cleanup-cancel')
+        # Put back a folder like one an older host or a crash left behind for a
+        # terminal attempt. The durable journal must still refuse to run it again.
+        folder, _ = self.workspace._paths(record['trial_id'], 1)
+        if not folder.exists():
+            folder.mkdir()
+            (folder / 'input.json').write_text('private historical plaintext')
         with patch(
             'improvement_sandbox.TrialWorkspace.cleanup',
             side_effect=OSError('synthetic unlink failure'),
         ):
             with self.assertRaisesRegex(RuntimeError, 'trial_workspace_cleanup_failed'):
-                recover_trials(self.f.assets, self.f.owner, event_key='cleanup-owner-recovery')
+                self.recover_as_owner()
         with closing(self.f.rs._conn()) as conn:
             self.assertEqual(
                 conn.execute(
@@ -363,16 +387,14 @@ class SandboxRepairTests(unittest.TestCase):
                 ).fetchone()[0],
                 1,
             )
-        leading = recover_trials(self.f.assets, self.f.owner, event_key='cleanup-owner-recovery')
+        replayed = self.recover_as_owner()
         self.assertFalse(
-            location.exists(), 'Owner recovery replay cannot clean historical terminal workspace'
+            folder.exists(), 'Owner recovery replay cannot clean historical terminal workspace'
         )
-        self.assertEqual(leading, {'not_run': 0, 'unknown': 0})
-        self.assertEqual(
-            leading, recover_trials(self.f.assets, self.f.owner, event_key='cleanup-owner-recovery')
-        )
+        self.assertEqual(replayed, {'not_run': 0, 'unknown': 0})
+        self.assertEqual(replayed, self.recover_as_owner())
         with self.assertRaisesRegex(ValueError, 'trial_workspace_conflict'):
-            self.workspace.prepare(record['trial_id'], 1, listing)
+            self.workspace.prepare(record['trial_id'], 1, prepared_input)
 
 
 if __name__ == '__main__':
