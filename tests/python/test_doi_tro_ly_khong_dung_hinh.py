@@ -100,7 +100,7 @@ check(
 _vo = inspect.getsource(main.voice_options)
 check(
     '/voice/options hỏi `agy models` ở luồng phụ',
-    'asyncio.to_thread(_agy_models, m)' in _vo
+    'asyncio.to_thread(_agy_models, model_cfg)' in _vo
     and 'antigravity_cli.list_models' in inspect.getsource(main._agy_models),
 )
 
