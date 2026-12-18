@@ -1,9 +1,11 @@
-"""Clock times a person reads follow the timezone in Settings, never the server clock.
+"""Clock times a person reads follow the timezone in Settings, never the server
+clock.
 
     python tests/run.py owner_clock      (no network)
 
-The owner saw a security notice "09/11 14:47" in the bell and on the "System notice" card in Naota Core, while it was
-21:47 in Vietnam. The VPS runs on UTC and both texts used `datetime.fromtimestamp(ts)` with no zone, so they printed
+The owner saw a security notice "09/11 14:47" in the bell and on the "System
+notice" card in Naota Core, while it was 21:47 in Vietnam. The VPS runs on UTC
+and both texts used `datetime.fromtimestamp(ts)` with no zone, so they printed
 the server's clock. Settings has a timezone (`locale.tz`) for exactly this.
 
 What this file pins:
@@ -11,8 +13,7 @@ What this file pins:
   2. The security alert and the Naota Core notice card print the owner's time on a UTC server.
   3. The webhook event prompt and the Naota Gate chat reader do the same.
   4. No server code calls `fromtimestamp(x)` without a zone, except as the fallback of an `except` block or on a
-     line marked "# server clock on purpose".
-"""
+     line marked "# server clock on purpose"."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import ast
@@ -23,8 +24,9 @@ import time
 from datetime import datetime, timezone
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-owner-clock-')
-# Act like a VPS: the process clock is UTC. Windows has no tzset; the checks still hold there because the owner's
-# timezone is applied explicitly, only the "server is on UTC" part is not simulated.
+# Act like a VPS: the process clock is UTC. Windows has no tzset; the checks
+# still hold there because the owner's timezone is applied explicitly, only the
+# "server is on UTC" part is not simulated.
 os.environ['TZ'] = 'UTC'
 if hasattr(time, 'tzset'):
     time.tzset()
@@ -35,17 +37,17 @@ except Exception:
 
 import localefmt  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond, extra=''):
+def expect(label, passed, note=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(extra)[:300] + ']') if extra and not cond else '')
+        ('ok   ' if passed else 'FAIL ')
+        + label
+        + (('  [' + str(note)[:300] + ']') if note and not passed else '')
     )
-    if not cond:
-        _fails.append(name)
+    if not passed:
+        _failures.append(label)
 
 
 _zone = {'tz': 'Asia/Ho_Chi_Minh'}
@@ -55,20 +57,20 @@ localefmt._cau_hinh = lambda: dict(_zone)
 TS = datetime(2026, 11, 9, 14, 47, tzinfo=timezone.utc).timestamp()
 
 # ---- 1. the helper ----
-check(
+expect(
     "format_ts prints the owner's time, not UTC",
     localefmt.format_ts(TS, '%d/%m %H:%M') == '09/11 21:47',
     localefmt.format_ts(TS, '%d/%m %H:%M'),
 )
 _zone['tz'] = 'America/New_York'
-check(
+expect(
     'it follows the timezone in Settings when it changes',
     localefmt.format_ts(TS, '%H:%M') == '09:47',
     localefmt.format_ts(TS, '%H:%M'),
 )
 _zone['tz'] = 'Asia/Ho_Chi_Minh'
-check('a string timestamp works too', localefmt.format_ts(str(TS), '%H:%M') == '21:47')
-check(
+expect('a string timestamp works too', localefmt.format_ts(str(TS), '%H:%M') == '21:47')
+expect(
     'an empty or broken value gives an empty string, never an exception',
     localefmt.format_ts(None, '%H:%M') == ''
     and localefmt.format_ts('x', '%H:%M') == ''
@@ -86,7 +88,7 @@ ev = {
     'detail': 'password+2fa',
 }
 txt = main._security_alert_text(ev)
-check(
+expect(
     "security alert: the owner's time (21:47), not the server's (14:47)",
     '09/11 21:47' in txt and '14:47' not in txt,
     txt,
@@ -103,7 +105,7 @@ card = main._cite_text(
     },
     'brain',
 )
-check(
+expect(
     "notice card in Naota Core: the owner's date and time",
     '09/11/2026 21:47' in card and '14:47' not in card,
     card,
@@ -113,24 +115,24 @@ news = main._cite_text(
     {'id': 'release:1', 'published_at': '2026-11-09', 'title': 'v1', 'summary': 's'},
     'brain',
 )
-check('a news item keeps its published date as written', '2026-11-09' in news, news)
+expect('a news item keeps its published date as written', '2026-11-09' in news, news)
 
 # ---- 3. webhook prompt and the chat reader ----
 import chat_bridge  # noqa: E402
 import webhook_triggers  # noqa: E402
 
 prompt = webhook_triggers.event_prompt({'name': 'Đơn mới'}, '{}', TS)
-check(
+expect(
     "webhook event prompt: the time it arrived on the owner's clock",
     'lúc 2026-11-09 21:47' in prompt,
     prompt[:200],
 )
-check(
+expect(
     "chat reader (Naota Gate): message times on the owner's clock",
     chat_bridge._gio(TS) == '2026-11-09 21:47',
     chat_bridge._gio(TS),
 )
-check('chat reader: a missing time stays empty', chat_bridge._gio(None) == '')
+expect('chat reader: a missing time stays empty', chat_bridge._gio(None) == '')
 
 # ---- 4. guard: no zone-less fromtimestamp left in server code ----
 
@@ -144,8 +146,9 @@ def _inside_except(node, parents) -> bool:
     return False
 
 
-# A line may opt out with the comment "# server clock on purpose" when the machine clock is the right one, e.g.
-# limit_learner reads a reset time a CLI printed in the machine's local time. Text a person reads never qualifies.
+# A line may opt out with the comment "# server clock on purpose" when the
+# machine clock is the right one, e.g. limit_learner reads a reset time a CLI
+# printed in the machine's local time. Text a person reads never qualifies.
 OPT_OUT = '# server clock on purpose'
 offenders = []
 for path in sorted(SERVER.rglob('*.py')):
@@ -167,14 +170,14 @@ for path in sorted(SERVER.rglob('*.py')):
             and OPT_OUT not in lines[node.lineno - 1]
         ):
             offenders.append(f'{path.relative_to(ROOT)}:{node.lineno}')
-check(
+expect(
     'no server code calls fromtimestamp(x) without a zone (use localefmt.format_ts or pass localefmt.tz())',
     not offenders,
     offenders,
 )
 
 print()
-if _fails:
-    print(f'{len(_fails)} FAILED: {_fails}')
+if _failures:
+    print(f'{len(_failures)} FAILED: {_failures}')
     sys.exit(1)
 print('all passed')

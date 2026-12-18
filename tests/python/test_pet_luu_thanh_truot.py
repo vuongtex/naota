@@ -1,10 +1,10 @@
 """Linh vật: máy chủ phải GIỮ được giá trị thanh trượt và mã màu tự chọn.
 
-Nhánh lưu `dashboard.pet` lọc từng khoá (server/main.py). Một giá trị không qua được bộ lọc
-bị bỏ TRONG IM LẶNG: request vẫn 200, màn hình vẫn đúng nhờ localStorage, F5 xong mới mất.
-Đúng lỗi cỡ "Rất lớn" từng dính. Thanh trượt đổi cỡ từ CHUỖI ("vua") sang SỐ (96), nên phải
-có test chạy thật cả đường lưu lẫn đường đọc lại.
-"""
+Nhánh lưu `dashboard.pet` lọc từng khoá (server/main.py). Một giá trị không qua
+được bộ lọc bị bỏ TRONG IM LẶNG: request vẫn 200, màn hình vẫn đúng nhờ
+localStorage, F5 xong mới mất. Đúng lỗi cỡ "Rất lớn" từng dính. Thanh trượt đổi
+cỡ từ CHUỖI ("vua") sang SỐ (96), nên phải có test chạy thật cả đường lưu lẫn
+đường đọc lại."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import json
@@ -28,8 +28,10 @@ client = TestClient(app)
 
 
 def luu(pet):
-    r = client.post('/settings', data={'section': 'dashboard', 'data': json.dumps({'pet': pet})})
-    assert r.status_code == 200, r.text
+    response = client.post(
+        '/settings', data={'section': 'dashboard', 'data': json.dumps({'pet': pet})}
+    )
+    assert response.status_code == 200, response.text
     return cfgmod.read_settings()['dashboard']['pet']
 
 

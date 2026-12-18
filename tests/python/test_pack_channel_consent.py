@@ -1,15 +1,16 @@
-"""The install screen says what a pack's inbox channel may do before the owner agrees.
+"""The install screen says what a pack's inbox channel may do before the owner
+agrees.
 
     python tests/run.py pack_channel_consent
 
-No network. Builds a pack zip in memory, runs the real `pack_install.soi` (the /packs/inspect step) on it,
-then checks the dashboard draws the four powers from i18n.
+No network. Builds a pack zip in memory, runs the real `pack_install.soi` (the
+/packs/inspect step) on it, then checks the dashboard draws the four powers from
+i18n.
 
 Guarded here:
 1. `soi` returns `channels` for a pack declaring `provides.channels`, and an empty list for one that does not.
 2. packs.js draws the channel block from `d.channels`, with the four lines the maintainer listed.
-3. Every string of the block exists in vi.json and en.json.
-"""
+3. Every string of the block exists in vi.json and en.json."""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
 import io
@@ -22,17 +23,17 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pack-consent-')
 
 import pack_install  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond, extra=''):
+def expect(label, passed, note=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(extra)[:400] + ']') if extra and not cond else '')
+        ('ok   ' if passed else 'FAIL ')
+        + label
+        + (('  [' + str(note)[:400] + ']') if note and not passed else '')
     )
-    if not cond:
-        fails.append(name)
+    if not passed:
+        failures.append(label)
 
 
 def make_zip(pid: str, channels: list) -> bytes:
@@ -54,18 +55,18 @@ def make_zip(pid: str, channels: list) -> bytes:
 
 
 r = pack_install.soi(make_zip('demo-chan', ['channels/demo.py']), 'demo-chan.zip')
-check('inspect succeeds', r.get('ok'), r)
-check(
+expect('inspect succeeds', r.get('ok'), r)
+expect(
     "inspect lists the pack's channels",
     r.get('channels') == ['channels/demo.py'],
     r.get('channels'),
 )
 r2 = pack_install.soi(make_zip('plain-pack', []), 'plain-pack.zip')
-check('a pack without channels lists none', r2.get('ok') and r2.get('channels') == [], r2)
+expect('a pack without channels lists none', r2.get('ok') and r2.get('channels') == [], r2)
 
 js = (DASHBOARD / 'packs.js').read_text(encoding='utf-8')
-check('consent screen reads d.channels', '(d.channels || [])' in js)
-check(
+expect('consent screen reads d.channels', '(d.channels || [])' in js)
+expect(
     'consent screen lists the four powers',
     all(
         f'tw("store.inspect.channel.{k}")' in js for k in ('inbox', 'customers', 'webhook', 'code')
@@ -76,9 +77,9 @@ keys = ['store.inspect.channel.' + k for k in ('title', 'inbox', 'customers', 'w
 for lang in ('vi', 'en'):
     d = json.loads((DASHBOARD / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
     miss = [k for k in keys if not d.get(k)]
-    check(f'{lang}.json has every channel consent string', not miss, miss)
-    check(f'{lang}.json title keeps the {{name}} slot', '{name}' in d.get(keys[0], ''))
+    expect(f'{lang}.json has every channel consent string', not miss, miss)
+    expect(f'{lang}.json title keeps the {{name}} slot', '{name}' in d.get(keys[0], ''))
 
 print()
-print('FAILED: ' + ', '.join(fails) if fails else 'all ok')
-raise SystemExit(1 if fails else 0)
+print('FAILED: ' + ', '.join(failures) if failures else 'all ok')
+raise SystemExit(1 if failures else 0)

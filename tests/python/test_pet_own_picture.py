@@ -1,11 +1,12 @@
-"""Mascot own picture: upload a picture for the pet and use it as the browser tab icon.
+"""Mascot own picture: upload a picture for the pet and use it as the browser
+tab icon.
 
-Owner: "thêm chức năng có thể upload hình riêng của pet, và hình đó sẽ có thể đổi được favicon luôn để người ta phân
-biệt khi có nhiều naota". Runs the real save path and the real icon routes:
+Owner: "thêm chức năng có thể upload hình riêng của pet, và hình đó sẽ có thể
+đổi được favicon luôn để người ta phân biệt khi có nhiều naota". Runs the real
+save path and the real icon routes:
   - dashboard.pet.image keeps only a name the /avatars store holds; "" removes it; junk and paths never land.
   - /pet-icon, /favicon.ico and the served page carry the picture while `favicon` is on, the logo once it is off.
-  - /pet-icon is public: the login screen shows the tab icon before any session.
-"""
+  - /pet-icon is public: the login screen shows the tab icon before any session."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import json
@@ -36,8 +37,10 @@ name = avatar_upload.luu(PNG)
 
 
 def save(pet):
-    r = client.post('/settings', data={'section': 'dashboard', 'data': json.dumps({'pet': pet})})
-    assert r.status_code == 200, r.text
+    response = client.post(
+        '/settings', data={'section': 'dashboard', 'data': json.dumps({'pet': pet})}
+    )
+    assert response.status_code == 200, response.text
     return cfgmod.read_settings()['dashboard']['pet']
 
 
@@ -48,8 +51,8 @@ assert '/pet-icon' not in client.get('/').text
 # A stored picture is kept, and the tab icon follows it (on by default).
 pet = save({'image': name, 'favicon': True})
 assert pet['image'] == name and pet['favicon'] is True, pet
-r = client.get('/pet-icon')
-assert r.status_code == 200 and r.content == PNG, r.status_code
+response = client.get('/pet-icon')
+assert response.status_code == 200 and response.content == PNG, response.status_code
 assert client.get('/favicon.ico').content == PNG
 page = client.get('/').text
 stem = name.split('.')[0]

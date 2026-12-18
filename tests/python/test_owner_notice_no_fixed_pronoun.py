@@ -1,21 +1,24 @@
 """Lines the server writes to the owner carry no fixed first person "mình".
 
-CLAUDE.md rule 9 (owner, 2026-09-14): Vietnamese address forms follow the user, there is no fixed default. The model
-follows a user who set "em" or "anh", but some lines the SERVER builds itself (appended under an answer, pushed to the
-chat, sent to the inbox) hardcoded "mình", so the user read them as Naota forgetting their choice. Seen in 0.551.1:
+CLAUDE.md rule 9 (owner, 2026-09-14): Vietnamese address forms follow the user,
+there is no fixed default. The model follows a user who set "em" or "anh", but
+some lines the SERVER builds itself (appended under an answer, pushed to the
+chat, sent to the inbox) hardcoded "mình", so the user read them as Naota
+forgetting their choice. Seen in 0.551.1:
 
     Mình đang theo dõi việc chạy nền của lượt này:
     - `java 300`
 
     Xong là mình tự báo về đây, không cần hỏi lại.
 
-Those lines are now written without a personal pronoun. This test reads the source of every module that had one and
-fails when a Vietnamese string there says "mình" again ("một mình", "alone", is not a pronoun and passes). Docstrings
-are skipped; comments never reach the AST. A model prompt that truly needs the word goes in ALLOW with its reason, and
-an ALLOW entry that no longer matches anything fails too, so the list cannot rot.
+Those lines are now written without a personal pronoun. This test reads the
+source of every module that had one and fails when a Vietnamese string there
+says "mình" again ("một mình", "alone", is not a pronoun and passes). Docstrings
+are skipped; comments never reach the AST. A model prompt that truly needs the
+word goes in ALLOW with its reason, and an ALLOW entry that no longer matches
+anything fails too, so the list cannot rot.
 
-    python tests/python/test_owner_notice_no_fixed_pronoun.py      (no network, about a second)
-"""
+    python tests/python/test_owner_notice_no_fixed_pronoun.py      (no network, about a second)"""
 
 from _paths import SERVER  # noqa: E402
 import ast
@@ -29,10 +32,10 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-pronoun-
 fails = []
 
 
-def check(name: str, condition: bool, detail='') -> None:
-    print(('ok   ' if condition else 'FAIL ') + name + ('' if condition else f'  {detail}'))
-    if not condition:
-        fails.append(name)
+def expect(label: str, passed: bool, note='') -> None:
+    print(('ok   ' if passed else 'FAIL ') + label + ('' if passed else f'  {note}'))
+    if not passed:
+        fails.append(label)
 
 
 # Modules whose owner-facing lines were rewritten. A new module that builds owner notices can join.
@@ -72,7 +75,8 @@ def _docstring_ids(tree) -> set:
 
 
 def string_literals(source: str):
-    """(line, text) of every string literal that is not a docstring, f-string pieces included."""
+    """(line, text) of every string literal that is not a docstring, f-string
+    pieces included."""
     tree = ast.parse(source)
     docs = _docstring_ids(tree)
     for node in ast.walk(tree):
@@ -97,12 +101,12 @@ def f(x):
     return a, b, c, d
 '''
 _hits = [t for _l, t in pronoun_hits(_canary)]
-check(
+expect(
     'CANARY: the old background-job lines are caught, plain and f-string',
     len(_hits) == 2 and _hits[0].startswith('Mình đang') and 'mình tự báo' in _hits[1],
     _hits,
 )
-check(
+expect(
     "CANARY: docstrings, comments and 'một mình' are not counted",
     not any('không tính' in t or 'một mình' in t for t in _hits),
     _hits,
@@ -119,14 +123,14 @@ for name in FILES:
             used.update(allowed)
         else:
             bad.append(f'{name}:{line}: {text[:90]!r}')
-    check(
+    expect(
         f"{name}: no hardcoded first-person 'mình' in a string (rewrite without a pronoun, see CLAUDE.md rule 9)",
         not bad,
         '\n      ' + '\n      '.join(bad),
     )
 
 stale = sorted(f'{k[0]}: {k[1]!r}' for k in ALLOW if k not in used)
-check(
+expect(
     'every ALLOW entry still matches a string (drop the ones that no longer do)', not stale, stale
 )
 
@@ -144,7 +148,7 @@ try:
 finally:
     localefmt.bo_ngon_ngu_yeu_cau(_token)
 
-check(
+expect(
     'promise note: no pronoun, still says no work was queued and what to reply',
     not FIRST_PERSON.search(promise)
     and 'KHÔNG đặt việc nền nào' in promise
@@ -152,23 +156,23 @@ check(
     and 'giao việc nền' in promise,
     promise,
 )
-check(
+expect(
     'memory claim note: no pronoun, still says memory did not change',
     not FIRST_PERSON.search(claim) and 'không đổi gì' in claim and 'nhớ giúp' in claim,
     claim,
 )
-check(
+expect(
     "workflow 'not run' line: no pronoun, still says it answered instead of running",
     not FIRST_PERSON.search(not_run) and 'trả lời thay vì chạy' in not_run and 'chạy:' in not_run,
     not_run,
 )
 
 MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
-check(
+expect(
     'background-job tracking line starts without a pronoun',
     'dong = ["Đang theo dõi việc chạy nền của lượt này:"]' in MAIN,
 )
-check(
+expect(
     'no em dash or en dash in the rewritten lines',
     not any(ch in s for s in (promise, claim, not_run) for ch in ('\u2014', '\u2013')),
 )

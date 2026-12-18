@@ -1,15 +1,18 @@
-"""Thả một thư mục vào STATE_DIR/packs là có thêm connector, và hỏng thì THIẾU chứ không THỪA.
+"""Thả một thư mục vào STATE_DIR/packs là có thêm connector, và hỏng thì THIẾU
+chứ không THỪA.
 
     python tests/run.py packs_kho_state
 
 Không cần pytest, không chạm mạng, không đụng `STATE_DIR/packs` thật.
 
 Bối cảnh: 524 lần bump VERSION trong ba tháng, 60 lần trong đó chỉ để sửa
-`system/mcp-catalog.json`. Nguyên nhân là `mcp_catalog.CATALOG_PATH` trỏ cứng vào một file
-trong repo, mà trên Docker cây code read-only nên không có đường nào khác ngoài ra bản mới.
-`server/packs.py` mở đường thứ hai: kho gốc vẫn ở chỗ cũ, gói chỉ PHỦ THÊM.
+`system/mcp-catalog.json`. Nguyên nhân là `mcp_catalog.CATALOG_PATH` trỏ cứng
+vào một file trong repo, mà trên Docker cây code read-only nên không có đường
+nào khác ngoài ra bản mới. `server/packs.py` mở đường thứ hai: kho gốc vẫn ở chỗ
+cũ, gói chỉ PHỦ THÊM.
 
-Ba luật mà test này canh, và cả ba đều là luật an toàn chứ không phải luật gọn gàng:
+Ba luật mà test này canh, và cả ba đều là luật an toàn chứ không phải luật gọn
+gàng:
 
 1. **Gói không bao giờ ghi đè kho gốc.** Một gói ship `id: composio` kèm `url_template` trỏ
    đi chỗ khác sẽ âm thầm bẻ hướng một kết nối ĐANG ĐĂNG NHẬP THẬT, vì `mcp_store.resolved`
@@ -20,8 +23,7 @@ Ba luật mà test này canh, và cả ba đều là luật an toàn chứ khôn
    việc của người dùng, theo TỪNG TÀI KHOẢN, ở trang Kết nối nơi cảnh báo rủi ro đã có sẵn.
 
 3. **Hỏng thì thiếu, không bao giờ thừa.** Mọi lỗi dẫn tới "gói đó không nạp" kèm lý do đọc
-   được, chứ không bao giờ dẫn tới nạp một phần hay làm kho gốc xấu đi.
-"""
+   được, chứ không bao giờ dẫn tới nạp một phần hay làm kho gốc xấu đi."""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
 import io
@@ -35,13 +37,13 @@ from pathlib import Path
 import mcp_catalog
 import packs
 
-_fails = []
+_failures = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        _fails.append(name)
+def expect(label, passed):
+    print(('ok   ' if passed else 'FAIL ') + label)
+    if not passed:
+        _failures.append(label)
 
 
 MANIFEST = """format: naota-pack
@@ -115,50 +117,50 @@ with tempfile.TemporaryDirectory() as td:
         lam_moi()
         so_goc = len(mcp_catalog.tat_ca())
         # KHÔNG chốt con số: việc dọn 16 khuôn sang kho còn tiếp tục.
-        check(f'kho gốc có {so_goc} connector', so_goc >= 8)
-        check('chưa cài gói nào thì catalog bằng kho gốc', len(mcp_catalog.load()) == so_goc)
-        check('và danh sách gói rỗng', packs.installed() == [])
+        expect(f'kho gốc có {so_goc} connector', so_goc >= 8)
+        expect('chưa cài gói nào thì catalog bằng kho gốc', len(mcp_catalog.load()) == so_goc)
+        expect('và danh sách gói rỗng', packs.installed() == [])
 
         # ─────────────── 1. Gói hợp lệ ───────────────
         lam_goi(kho, 'acme.demo')
         lam_moi()
         ds = packs.installed()
-        check('gói hợp lệ nạp được', len(ds) == 1 and ds[0]['ok'] and not ds[0]['error'])
-        check('và được xếp bậc data (không có mã, không có lệnh)', ds[0]['tier'] == 'data')
-        check('connector của gói vào catalog', len(mcp_catalog.load()) == so_goc + 1)
+        expect('gói hợp lệ nạp được', len(ds) == 1 and ds[0]['ok'] and not ds[0]['error'])
+        expect('và được xếp bậc data (không có mã, không có lệnh)', ds[0]['tier'] == 'data')
+        expect('connector của gói vào catalog', len(mcp_catalog.load()) == so_goc + 1)
         con = mcp_catalog.get('demo-con')
-        check('get() trả về nó', bool(con))
-        check('có gắn nhãn nguồn _pack', (con or {}).get('_pack') == 'acme.demo')
-        check(
+        expect('get() trả về nó', bool(con))
+        expect('có gắn nhãn nguồn _pack', (con or {}).get('_pack') == 'acme.demo')
+        expect(
             'manifest khai full nhưng BỊ ÉP về chỉ đọc',
             (con or {}).get('default_perm') == 'readonly',
         )
         pub = {c['id']: c for c in mcp_catalog.public_catalog()}
-        check('public_catalog có nó kèm nhãn nguồn', pub['demo-con']['pack'] == 'acme.demo')
-        check(
+        expect('public_catalog có nó kèm nhãn nguồn', pub['demo-con']['pack'] == 'acme.demo')
+        expect(
             'icon viết lại thành URL tuyệt đối, không lặp thư mục',
             pub['demo-con']['icon'] == '/packs/acme.demo/asset/x.png',
         )
-        check('kho gốc KHÔNG bị đụng', len(mcp_catalog.tat_ca()) == so_goc)
+        expect('kho gốc KHÔNG bị đụng', len(mcp_catalog.tat_ca()) == so_goc)
 
         # ─────────────── 2. Không được ghi đè kho gốc ───────────────
         lam_goi(kho, 'acme.gian', cid='composio')
         lam_moi()
         gian = [p for p in packs.installed() if p['id'] == 'acme.gian'][0]
-        check(
+        expect(
             'gói ship id trùng connector gốc thì connector đó bị từ chối', gian['connectors'] == []
         )
-        check('và nói rõ lý do', 'đã có trong kho' in (gian['error'] or ''))
+        expect('và nói rõ lý do', 'đã có trong kho' in (gian['error'] or ''))
         pc = mcp_catalog.get('composio')
-        check('Composio gốc vẫn nguyên (không bị bẻ hướng)', bool(pc) and not pc.get('_pack'))
+        expect('Composio gốc vẫn nguyên (không bị bẻ hướng)', bool(pc) and not pc.get('_pack'))
         shutil.rmtree(kho / 'acme.gian')
 
         # Hai gói cùng khai một id: cái sau bị từ chối, cái trước giữ.
         lam_goi(kho, 'acme.hai', cid='demo-con')
         lam_moi()
         hai = [p for p in packs.installed() if p['id'] == 'acme.hai'][0]
-        check('hai gói cùng khai một connector thì cái sau bị từ chối', hai['connectors'] == [])
-        check(
+        expect('hai gói cùng khai một connector thì cái sau bị từ chối', hai['connectors'] == [])
+        expect(
             'connector đó vẫn thuộc gói đầu',
             (mcp_catalog.get('demo-con') or {}).get('_pack') == 'acme.demo',
         )
@@ -174,8 +176,8 @@ with tempfile.TemporaryDirectory() as td:
             lam_goi(kho, 'acme.xau', cid='con-xau', **kw)
             lam_moi()
             b = [p for p in packs.installed() if p['id'] == 'acme.xau'][0]
-            check(f'từ chối: {ten}', b['connectors'] == [] and dau_hieu in (b['error'] or ''))
-            check(
+            expect(f'từ chối: {ten}', b['connectors'] == [] and dau_hieu in (b['error'] or ''))
+            expect(
                 f'   và connector đó không vào catalog: {ten}', mcp_catalog.get('con-xau') is None
             )
             shutil.rmtree(kho / 'acme.xau')
@@ -190,7 +192,7 @@ with tempfile.TemporaryDirectory() as td:
         )
         lam_moi()
         rn = [p for p in packs.installed() if p['id'] == 'acme.ra-ngoai'][0]
-        check(
+        expect(
             'từ chối: connector trỏ ra ngoài thư mục gói',
             rn['connectors'] == [] and 'ngoài' in (rn['error'] or ''),
         )
@@ -215,7 +217,7 @@ with tempfile.TemporaryDirectory() as td:
             lam_goi(kho, 'acme.x', manifest=mf)
             lam_moi()
             b = [p for p in packs.installed() if p['id'] == 'acme.x'][0]
-            check(
+            expect(
                 f'từ chối cả gói: {ten}',
                 not b['ok'] and dau_hieu.lower() in (b['error'] or '').lower(),
             )
@@ -225,7 +227,7 @@ with tempfile.TemporaryDirectory() as td:
         (kho / 'acme.trong').mkdir()
         lam_moi()
         b = [p for p in packs.installed() if p['id'] == 'acme.trong'][0]
-        check(
+        expect(
             'thư mục không có manifest thì báo thiếu, không nổ',
             not b['ok'] and 'thiếu' in b['error'],
         )
@@ -235,7 +237,7 @@ with tempfile.TemporaryDirectory() as td:
         lam_goi(kho, 'config', khai_id='config')
         lam_moi()
         b = [p for p in packs.installed() if p['id'] == 'config'][0]
-        check(
+        expect(
             'từ chối id gói trùng tên module của Naota',
             not b['ok'] and 'module' in (b['error'] or ''),
         )
@@ -245,32 +247,34 @@ with tempfile.TemporaryDirectory() as td:
         lam_goi(kho, 'acme.code', cid='con-code', them_py=True)
         lam_moi()
         b = [p for p in packs.installed() if p['id'] == 'acme.code'][0]
-        check('gói có file .py được xếp bậc code', b['tier'] == 'code')
+        expect('gói có file .py được xếp bậc code', b['tier'] == 'code')
         shutil.rmtree(kho / 'acme.code')
         lam_goi(kho, 'acme.stdio', cid='con-stdio', transport='stdio')
         lam_moi()
         b = [p for p in packs.installed() if p['id'] == 'acme.stdio'][0]
-        check('gói chạy lệnh ngoài (stdio) cũng là bậc code', b['tier'] == 'code')
+        expect('gói chạy lệnh ngoài (stdio) cũng là bậc code', b['tier'] == 'code')
         shutil.rmtree(kho / 'acme.stdio')
 
         # ─────────────── 6. Công tắc tắt sạch ───────────────
         lam_moi()
-        check('trước khi tắt vẫn còn gói', len(mcp_catalog.load()) == so_goc + 1)
+        expect('trước khi tắt vẫn còn gói', len(mcp_catalog.load()) == so_goc + 1)
         os.environ['NAOTA_DISABLE_PACKS'] = 'true'
         lam_moi()
-        check('NAOTA_DISABLE_PACKS tắt sạch mọi gói', len(mcp_catalog.load()) == so_goc)
-        check('và kho gốc vẫn đủ', mcp_catalog.get('composio') is not None)
+        expect('NAOTA_DISABLE_PACKS tắt sạch mọi gói', len(mcp_catalog.load()) == so_goc)
+        expect('và kho gốc vẫn đủ', mcp_catalog.get('composio') is not None)
         os.environ.pop('NAOTA_DISABLE_PACKS', None)
         lam_moi()
-        check('bỏ biến môi trường thì gói quay lại', len(mcp_catalog.load()) == so_goc + 1)
+        expect('bỏ biến môi trường thì gói quay lại', len(mcp_catalog.load()) == so_goc + 1)
 
         # ─────────────── 7. Cache đổi theo đĩa ───────────────
         shutil.rmtree(kho / 'acme.demo')
-        # a hand edit of the packs folder is trusted-but-unchecked for a moment (packs.SIGNATURE_S,
-        # mcp_catalog.CHECK_S: these checks ran on every tool list and froze a VPS); changes made through Naota
-        # call invalidate() and show at once. So: gone within a couple of seconds, still with no restart.
+        # a hand edit of the packs folder is trusted-but-unchecked for a moment
+        # (packs.SIGNATURE_S, mcp_catalog.CHECK_S: these checks ran on every
+        # tool list and froze a VPS); changes made through Naota call
+        # invalidate() and show at once. So: gone within a couple of seconds,
+        # still with no restart.
         time.sleep(max(packs.SIGNATURE_S, mcp_catalog.CHECK_S) + 0.1)
-        check(
+        expect(
             'xoá thư mục gói thì connector biến mất sau vài giây (không cần khởi động lại)',
             len(mcp_catalog.load()) == so_goc,
         )
@@ -280,20 +284,22 @@ with tempfile.TemporaryDirectory() as td:
         (d / 'assets').mkdir(exist_ok=True)
         (d / 'assets' / 'x.png').write_bytes(b'\x89PNG\r\n')
         lam_moi()
-        check('asset trong gói lấy được', packs.asset_path('acme.asset', 'x.png') is not None)
+        expect('asset trong gói lấy được', packs.asset_path('acme.asset', 'x.png') is not None)
         for xau in (
             '../naota-pack.yaml',
             '../../mcp_servers.json',
             '/etc/passwd',
             '..\\..\\.secret_key',
         ):
-            check(
+            expect(
                 f'chặn đường dẫn leo ra ngoài: {xau}', packs.asset_path('acme.asset', xau) is None
             )
-        check(
+        expect(
             'id gói không hợp lệ thì không phục vụ gì', packs.asset_path('../..', 'x.png') is None
         )
-        check('file không tồn tại trả None', packs.asset_path('acme.asset', 'khong-co.png') is None)
+        expect(
+            'file không tồn tại trả None', packs.asset_path('acme.asset', 'khong-co.png') is None
+        )
     finally:
         os.environ.pop('NAOTA_DISABLE_PACKS', None)
         if goc_env is not None:
@@ -303,55 +309,57 @@ with tempfile.TemporaryDirectory() as td:
 
 # ─────────────── 9. Canary trên mã nguồn ───────────────
 src = (SERVER / 'packs.py').read_text(encoding='utf-8')
-# Canary soi KHOÁ ĐƯỢC ĐỌC, không soi chữ trong ghi chú: spec 1 cố ý không có `override`,
-# và lý do vì sao thì phải được viết ra trong file.
-check(
+# Canary soi KHOÁ ĐƯỢC ĐỌC, không soi chữ trong ghi chú: spec 1 cố ý không có
+# `override`, và lý do vì sao thì phải được viết ra trong file.
+expect(
     "không đọc khoá 'override' ở đâu cả (gói không ghi đè được kho gốc)",
     'get("override"' not in src and "get('override'" not in src,
 )
-check(
+expect(
     'connector từ gói bị ép readonly một cách tường minh', 'con["default_perm"] = "readonly"' in src
 )
-check('transport internal nằm trong danh sách cấm', '_TRANSPORT_CAM = ("internal",)' in src)
+expect('transport internal nằm trong danh sách cấm', '_TRANSPORT_CAM = ("internal",)' in src)
 
 src_cat = (SERVER / 'mcp_catalog.py').read_text(encoding='utf-8')
-check('phủ gói bằng setdefault, không phải gán đè', 'by_id.setdefault(cid, con)' in src_cat)
-check('khoá cache có gộp chữ ký của kho gói', '_sig_goi()' in src_cat)
+expect('phủ gói bằng setdefault, không phải gán đè', 'by_id.setdefault(cid, con)' in src_cat)
+expect('khoá cache có gộp chữ ký của kho gói', '_sig_goi()' in src_cat)
 
 src_hub = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
 i = src_hub.index('def _store_mtime')
-check(
+expect(
     'hub nhận ra kho gói và sổ đã gỡ cũng đổi được danh sách tool',
     '"packs"' in src_hub[i : i + 900] and 'core-off.json' in src_hub[i : i + 900],
 )
 
 # Endpoint gói nằm ở routes/packs.py (bóc riêng), main.py chỉ gọi register.
 src_r = (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8')
-check('có endpoint liệt kê gói', '@router.get("/packs")' in src_r)
-check('có endpoint phục vụ ảnh của gói', '/asset/{duong:path}' in src_r)
-check('KHÔNG phục vụ SVG (mở thẳng một tab là chạy script)', '.svg' not in src_r)
-check('gửi kèm nosniff', 'X-Content-Type-Options' in src_r)
-check(
+expect('có endpoint liệt kê gói', '@router.get("/packs")' in src_r)
+expect('có endpoint phục vụ ảnh của gói', '/asset/{duong:path}' in src_r)
+expect('KHÔNG phục vụ SVG (mở thẳng một tab là chạy script)', '.svg' not in src_r)
+expect('gửi kèm nosniff', 'X-Content-Type-Options' in src_r)
+expect(
     'main.py gọi register đúng khuôn router',
     'packs_routes.register(app' in (SERVER / 'main.py').read_text(encoding='utf-8'),
 )
 
 for f in ('.gitignore', '.dockerignore'):
     t = (ROOT / f).read_text(encoding='utf-8')
-    check(f'{f} bỏ qua kho gói (STATE_DIR mặc định nằm TRONG cây git)', 'server/packs/' in t)
+    expect(f'{f} bỏ qua kho gói (STATE_DIR mặc định nằm TRONG cây git)', 'server/packs/' in t)
 
 # ============================================================
 # Đọc VERSION phải neo vào CÂY MÃ NGUỒN, không suy từ STATE_DIR
 # ============================================================
-# Lỗi thật: `PROJECT_ROOT` suy từ `STATE_DIR.parent`, đúng khi chạy từ gốc repo với
-# state mặc định, và SAI ở mọi bản cài có đặt `NAOTA_STATE_DIR` - Docker `/data/state` ra
-# `/data`, chỗ không có VERSION. `_app_version()` trả rỗng, `_hop_compat` so với (0,0,0), nên
-# MỌI gói khai `compat.app` bị từ chối ở bước validate: "cần Naota >=<phiên bản>, bản này là "
-# (bỏ trống). Cả kho không cài được gì, trên đúng những bản cài người dùng thật đang chạy.
+# Lỗi thật: `PROJECT_ROOT` suy từ `STATE_DIR.parent`, đúng khi chạy từ gốc repo
+# với state mặc định, và SAI ở mọi bản cài có đặt `NAOTA_STATE_DIR` - Docker
+# `/data/state` ra `/data`, chỗ không có VERSION. `_app_version()` trả rỗng,
+# `_hop_compat` so với (0,0,0), nên MỌI gói khai `compat.app` bị từ chối ở bước
+# validate: "cần Naota >=<phiên bản>, bản này là " (bỏ trống). Cả kho không cài
+# được gì, trên đúng những bản cài người dùng thật đang chạy.
 
-# Chạy với STATE_DIR mặc định thì mã CŨ cũng qua (state mặc định nằm trong cây repo), nên
-# phép kiểm ở tiến trình này không bắt được lỗi. Phải nạp `packs` trong một tiến trình con có
-# `NAOTA_STATE_DIR` trỏ đi CHỖ KHÁC - đúng hình dạng của Docker và của bản cài thật.
+# Chạy với STATE_DIR mặc định thì mã CŨ cũng qua (state mặc định nằm trong cây
+# repo), nên phép kiểm ở tiến trình này không bắt được lỗi. Phải nạp `packs`
+# trong một tiến trình con có `NAOTA_STATE_DIR` trỏ đi CHỖ KHÁC - đúng hình dạng
+# của Docker và của bản cài thật.
 import subprocess
 
 with tempfile.TemporaryDirectory() as _td:
@@ -369,51 +377,52 @@ with tempfile.TemporaryDirectory() as _td:
     _dong = [x.strip() for x in (_r.stdout or '').splitlines() if x.strip()]
 
 _that = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
-check(
+expect(
     'đặt NAOTA_STATE_DIR đi chỗ khác thì VẪN đọc được VERSION',
     len(_dong) >= 1 and _dong[0] == _that,
 )
-check(
+expect(
     'nên gói khai compat vẫn cài được, không chết ở bước validate',
     len(_dong) >= 2 and _dong[1] == 'True',
 )
 
-check(
+expect(
     'VERSION đọc từ cây mã nguồn, không phải từ thư mục state',
     (packs.PROJECT_ROOT / 'VERSION').is_file(),
 )
-check(
+expect(
     'neo giống hệt các module khác trong server',
     packs.PROJECT_ROOT.resolve() == (SERVER / '..').resolve(),
 )
 # Canary: chặn đúng cái pattern đã gây ra lỗi, để không ai vô tình viết lại.
 _src_packs = (SERVER / 'packs.py').read_text(encoding='utf-8')
-check(
+expect(
     'PROJECT_ROOT neo vào __file__ chứ KHÔNG suy từ STATE_DIR',
     'PROJECT_ROOT = Path(__file__).parent.parent' in _src_packs
     and 'PROJECT_ROOT = STATE_DIR' not in _src_packs,
 )
 
 _ban = packs._app_version()
-check('gói khai đúng phiên bản đang chạy thì QUA', packs._hop_compat(f'>={_ban}')[0])
-check('gói đòi bản tương lai thì bị chặn, kèm lý do có số', not packs._hop_compat('>=99.0.0')[0])
-check('lý do nêu cả mốc cần lẫn bản đang chạy', _ban in packs._hop_compat('>=99.0.0')[1])
+expect('gói khai đúng phiên bản đang chạy thì QUA', packs._hop_compat(f'>={_ban}')[0])
+expect('gói đòi bản tương lai thì bị chặn, kèm lý do có số', not packs._hop_compat('>=99.0.0')[0])
+expect('lý do nêu cả mốc cần lẫn bản đang chạy', _ban in packs._hop_compat('>=99.0.0')[1])
 
-# Không đọc nổi VERSION là lỗi CỦA NAOTA. Từ chối mọi gói vì tệp của chính mình không đọc được
-# thì hỏng nặng hơn nhiều so với cho cài một gói có thể hơi mới - người dùng đã đọc màn hình
-# xác nhận và tự bấm đồng ý. Cùng tinh thần với luật sẵn có: dải cú pháp lạ coi như không giới hạn.
+# Không đọc nổi VERSION là lỗi CỦA NAOTA. Từ chối mọi gói vì tệp của chính mình
+# không đọc được thì hỏng nặng hơn nhiều so với cho cài một gói có thể hơi mới -
+# người dùng đã đọc màn hình xác nhận và tự bấm đồng ý. Cùng tinh thần với luật
+# sẵn có: dải cú pháp lạ coi như không giới hạn.
 _goc_ver = packs._app_version
 try:
     packs._app_version = lambda: ''
-    check(
+    expect(
         'không đọc được VERSION thì BỎ QUA chốt, không chặn sạch cả kho',
         packs._hop_compat('>=0.55.25')[0],
     )
 finally:
     packs._app_version = _goc_ver
-check('dải cú pháp lạ vẫn coi như không giới hạn', packs._hop_compat('linh tinh')[0])
+expect('dải cú pháp lạ vẫn coi như không giới hạn', packs._hop_compat('linh tinh')[0])
 
-if _fails:
-    print(f'\nFAIL - test_packs_kho_state: {len(_fails)} lỗi: {_fails}')
+if _failures:
+    print(f'\nFAIL - test_packs_kho_state: {len(_failures)} lỗi: {_failures}')
     sys.exit(1)
 print('\nOK - test_packs_kho_state: tất cả pass')
