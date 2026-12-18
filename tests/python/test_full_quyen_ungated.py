@@ -168,7 +168,7 @@ expect(
     'nhắc hẹn mức full -> allowed_tools=None', 'tag=_engine_tag(), allowed_tools=None' in _src_rem
 )  # per-reminder tag since then
 _src_loop = (SERVER / 'self_improve.py').read_text(encoding='utf-8')
-expect('loop mức full -> allowed_tools=None', 'tag="loop", allowed_tools=None' in _src_loop)
+expect('loop mức full -> allowed_tools=None', "tag='loop', allowed_tools=None" in _src_loop)
 
 # `strict` = chỉ dùng MCP của Naota. Ở mức full nó phải bị bỏ qua, nếu không thì mở allowlist
 # rồi lại khoá cửa sau: connector ambient nằm NGOÀI registry của Naota.

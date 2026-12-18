@@ -330,8 +330,8 @@ expect(
 # người dùng tắt hẳn thông báo - lúc đó cái đáng báo (loop hỏng, loop tự tạm
 # dừng) cũng mất theo. Đây đúng luật việc Kanban đã theo.
 _si = (ROOT / 'server' / 'self_improve.py').read_text(encoding='utf-8')
-_index = _si.index('if loop.get("notify", True) and self.deps.report:')
-_start = _si[_index : _index + 2600]  # includes the brain/dedup keywords
+_index = _si.index('def _send_round_report(')
+_start = _si[_index : _index + 3600]  # the whole report method, brain/dedup keywords included
 expect('loop báo kèm cờ quiet', 'quiet=not (failed or paused_now)' in _start)
 expect(
     'CANARY: vòng HỎNG và vòng tự tạm dừng vẫn kêu',
