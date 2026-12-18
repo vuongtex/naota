@@ -684,13 +684,10 @@ def start(label=None, conn_id=None):
     home = str(STATE_DIR / 'connector-home' / folder_name)
     os.makedirs(home, exist_ok=True)
     child_env = {**os.environ, 'HOME': home, 'USERPROFILE': home}
-    if os.name == 'nt':
-        spawn_options = {'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0)}
-    else:
-        # A process group of its own, so `cancel` and the QR timeout reach npx AND the node CLI
-        # beneath it via `winproc.kill_tree`. Previously only npx died and the CLI lived on with the
-        # fresh session folder.
-        spawn_options = {'start_new_session': True}
+    # Windows: no console window flashes up for npx (the shared helper). Elsewhere: a process group
+    # of its own, so `cancel` and the QR timeout reach npx AND the node CLI beneath it via
+    # `winproc.kill_tree`. Previously only npx died and the CLI lived on with the fresh session
+    # folder.
     try:
         proc = subprocess.Popen(
             command,
@@ -701,7 +698,7 @@ def start(label=None, conn_id=None):
             encoding='utf-8',
             errors='replace',
             env=child_env,
-            **spawn_options,
+            **(winproc.kwargs_no_window() or {'start_new_session': True}),
         )
     except OSError as exc:
         shutil.rmtree(home, ignore_errors=True)
