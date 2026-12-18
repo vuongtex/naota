@@ -41,7 +41,7 @@ def _docstring_node(owner):
     return head if is_text else None
 
 
-def docstring_lines(script: str) -> set:
+def _docstring_lines(script: str) -> set:
     """Line numbers covered by the docstrings of the module, its classes and its functions."""
     covered: set = set()
     owners = (node for node in ast.walk(ast.parse(script)) if isinstance(node, _DOC_OWNERS))
@@ -61,7 +61,7 @@ def _comment_columns(script: str) -> dict:
 def compact(script: str) -> str:
     """The same program minus docstrings, comments and blank lines, its indent cut in half."""
     cut_at = _comment_columns(script)
-    skipped = docstring_lines(script)
+    skipped = _docstring_lines(script)
     kept = []
     for lineno, raw in enumerate(script.splitlines(), start=1):
         code = '' if lineno in skipped else raw[: cut_at.get(lineno, len(raw))].rstrip()
@@ -72,7 +72,7 @@ def compact(script: str) -> str:
     return '\n'.join(kept) + '\n'
 
 
-def inline_block() -> str:
+def _inline_copy() -> str:
     script = SOURCE.read_text(encoding='utf-8')
     if '$' in script:
         raise SystemExit(
@@ -105,7 +105,7 @@ def synced(text: str, name: str) -> str:
         tail = old_block[len(old_block.rstrip('\n')) + 1 :]
     else:
         tail = old_block
-    return ''.join((text[:begin], inline_block(), tail, text[finish:]))
+    return ''.join((text[:begin], _inline_copy(), tail, text[finish:]))
 
 
 def main() -> int:
