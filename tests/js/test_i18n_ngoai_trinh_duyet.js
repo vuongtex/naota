@@ -62,7 +62,7 @@ for (const [ten, ham] of Object.entries(RAO)) {
   );
   check(
     `${ten}: hỏi window bằng typeof (đọc thẳng là ReferenceError dưới node)`,
-    /typeof window !== ["']undefined["'] && window\.t/.test(src),
+    /typeof window !== (["'])undefined\1 && window\.t/.test(src),
   );
   // Đây là canary chính: nhánh trình duyệt phải trả về window.t(...), không phải chính nó.
   const tuGoi = new RegExp(`window\\.t\\)\\s*return\\s+${ham}\\(`);
@@ -128,9 +128,10 @@ delete global.window;
 const thieu = [];
 for (const [ten, ham] of Object.entries(RAO)) {
   const src = fs.readFileSync(path.join(D, ten), 'utf8');
-  const re = new RegExp(`(?<![\\w.$])${ham}\\(\\s*["']([a-z0-9_.]+)["']`, 'g');
+  // Nháy kép, nháy đơn (prettier) hay chuỗi mẫu không có ${} đều là khoá.
+  const re = new RegExp(`(?<![\\w.$])${ham}\\(\\s*(["'\`])([a-z0-9_.]+)\\1(?=\\s*[,)])`, 'g');
   for (const m of src.matchAll(re)) {
-    if (m[1].includes('.') && !(m[1] in VI)) thieu.push(`${ten}:${m[1]}`);
+    if (m[2].includes('.') && !(m[2] in VI)) thieu.push(`${ten}:${m[2]}`);
   }
 }
 check(
