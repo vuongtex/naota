@@ -22172,229 +22172,234 @@ def _parse_announcements(raw: str):
 
 
 def _release_plain(value: str) -> str:
-    """Thu gọn một bullet Markdown thành text cho thẻ thông báo."""
-    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", str(value or ""))
-    return re.sub(r"[*_`#]", "", s).strip()
+    """One Markdown bullet of the changelog as plain text: links keep their label, emphasis marks go."""
+    unlinked = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", str(value or ""))
+    return re.sub(r"[*_`#]", "", unlinked).strip()
 
 
 async def _load_community_announcements():
-    """Local làm fallback; bản trên GitHub main ghi đè cùng id để phát tin không cần release."""
-    by_id, err = {}, None
-    local_path = PROJECT_ROOT / "ANNOUNCEMENTS.json"
+    """Announcements merged from the bundled ANNOUNCEMENTS.json and the copy on GitHub main.
+
+    The remote copy wins for a shared id, so news can go out without shipping a release; the bundled
+    file is what remains when the network is down. Returns (items, error or None)."""
+    merged = {}
+    bundled = PROJECT_ROOT / "ANNOUNCEMENTS.json"
     try:
-        if local_path.exists():
-            for item in _parse_announcements(local_path.read_text(encoding="utf-8")):
-                by_id[item["id"]] = item
+        if bundled.exists():
+            merged.update((a["id"], a) for a in _parse_announcements(bundled.read_text(encoding="utf-8")))
     except Exception:
         pass
+    problem = None
     try:
         import httpx
-        url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/ANNOUNCEMENTS.json"
-        async with httpx.AsyncClient(timeout=8) as client:
-            response = await client.get(url)
-            if response.status_code == 200:
-                for item in _parse_announcements(response.text):
-                    by_id[item["id"]] = item
+
+        feed_url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/ANNOUNCEMENTS.json"
+        async with httpx.AsyncClient(timeout=8) as http:
+            reply = await http.get(feed_url)
+            if reply.status_code != 200:
+                problem = f"HTTP {reply.status_code}"
             else:
-                err = f"HTTP {response.status_code}"
-    except Exception as e:
-        err = type(e).__name__
-    return list(by_id.values()), err
+                merged.update((a["id"], a) for a in _parse_announcements(reply.text))
+    except Exception as exc:
+        problem = type(exc).__name__
+    return list(merged.values()), problem
 
 
-# ── Nhật ký cập nhật: ba lớp cache ───────────────────────────────────────────
-# Vì sao có chúng (trang Cập nhật "load khá chậm và có vẻ bị lỗi"):
-# CHANGELOG.md đã phình rất lớn. Bản cũ của hàm này, MỖI lời gọi, đọc cả
-# file rồi parse (39 ms), TẢI thêm 939 KB nữa từ raw.githubusercontent.com, parse tiếp (39 ms),
-# rồi trả về 923 KB JSON. Không có lấy một lớp cache nào. Mà trang Cập nhật gọi nó HAI lần nối
-# đuôi (khung trên gọi một lần để khoe bản mới, danh sách bên dưới gọi một lần nữa), nên riêng
-# trang đó ngốn ~2,2 giây và 1,8 MB ngay trên máy cục bộ - trên VPS đi xa GitHub thì đủ lâu để
-# người dùng tưởng trang hỏng, và nếu GitHub chậm thì còn ăn trọn hai lần timeout 8 giây.
-#
-# Ba lớp, mỗi lớp chặn một thứ đắt riêng:
-_CL_LOCAL = {"sig": None, "releases": []}      # parse file cục bộ, khoá theo mtime+size
-_CL_REMOTE = {"at": 0.0, "releases": [], "err": None}   # bản GitHub, TTL 10 phút
-_CL_MERGED = {"key": None, "data": None}       # bản đã gộp + xếp hạng + đánh dấu installed
+# Update log caches. CHANGELOG.md is large (hundreds of releases), and parsing it plus fetching the
+# GitHub copy on every call made the Updates page slow enough to look broken. Three layers:
+#   _CL_LOCAL   the bundled file, parsed again only when its mtime or size changes
+#   _CL_REMOTE  the GitHub copy, reused for _CL_REMOTE_TTL seconds
+#   _CL_MERGED  the merged, sorted, installed-flagged result, reused while its inputs are unchanged
+_CL_LOCAL = {"sig": None, "releases": []}
+_CL_REMOTE = {"at": 0.0, "releases": [], "err": None}
+_CL_MERGED = {"key": None, "data": None}
 _CL_REMOTE_TTL = 600
 
 
-def _cl_local_releases():
-    """Nhật ký trong bản đang cài. Parse lại CHỈ KHI file đổi (mtime+size).
-
-    Chạy trong thread (xem `changelog_full`): 39 ms thuần CPU trên event loop là 39 ms mọi
-    lượt chat khác phải đứng chờ.
-    """
-    p = PROJECT_ROOT / "CHANGELOG.md"
+def _file_signature(path):
+    """(mtime_ns, size) of a file, or None when it cannot be read."""
     try:
-        st = p.stat()
-        sig = (st.st_mtime_ns, st.st_size)
+        info = path.stat()
     except OSError:
+        return None
+    return (info.st_mtime_ns, info.st_size)
+
+
+def _cl_local_releases():
+    """Releases listed in the installed CHANGELOG.md. CPU bound, so callers run it in a thread."""
+    path = PROJECT_ROOT / "CHANGELOG.md"
+    signature = _file_signature(path)
+    if signature is None:
         return []
-    if _CL_LOCAL["sig"] == sig:
+    if signature == _CL_LOCAL["sig"]:
         return _CL_LOCAL["releases"]
     try:
-        md = p.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8")
     except Exception:
         return _CL_LOCAL["releases"]
-    rel = _parse_changelog(md)
-    _CL_LOCAL.update({"sig": sig, "releases": rel})
-    return rel
+    parsed = _parse_changelog(text)
+    _CL_LOCAL["sig"], _CL_LOCAL["releases"] = signature, parsed
+    return parsed
 
 
 async def _cl_remote_releases(refresh: bool = False):
-    """Nhật ký trên nhánh main của GitHub (để nêu cả bản CHƯA cài). Cache 10 phút.
+    """Releases on GitHub main, so versions not installed yet can be listed. Returns (releases, error).
 
-    Hỏng mạng thì GIỮ bản cũ đã tải được thay vì trả rỗng: mất mạng năm phút không phải lý do
-    để danh sách phiên bản mới biến mất khỏi trang.
-    """
-    now = time.monotonic()
-    if not refresh and _CL_REMOTE["releases"] and now - _CL_REMOTE["at"] < _CL_REMOTE_TTL:
+    A failed fetch keeps the last good list (a short outage should not hide new versions) and
+    schedules a retry in about 30 seconds."""
+    clock = time.monotonic()
+    fresh = clock - _CL_REMOTE["at"] < _CL_REMOTE_TTL
+    if _CL_REMOTE["releases"] and fresh and not refresh:
         return _CL_REMOTE["releases"], _CL_REMOTE["err"]
-    err = None
     try:
         import httpx
-        url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/CHANGELOG.md"
-        async with httpx.AsyncClient(timeout=8) as client:
-            r = await client.get(url)
-        if r.status_code == 200:
-            rel = await asyncio.to_thread(_parse_changelog, r.text)
-            _CL_REMOTE.update({"at": now, "releases": rel, "err": None})
-            return rel, None
-        err = f"HTTP {r.status_code}"
-    except Exception as e:
-        err = type(e).__name__
-    # Thất bại: lùi mốc thời gian lại để lượt sau thử lại sớm, nhưng vẫn trả bản cũ.
-    _CL_REMOTE["err"] = err
-    _CL_REMOTE["at"] = now - _CL_REMOTE_TTL + 30
-    return _CL_REMOTE["releases"], err
+
+        log_url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/CHANGELOG.md"
+        async with httpx.AsyncClient(timeout=8) as http:
+            reply = await http.get(log_url)
+        if reply.status_code == 200:
+            parsed = await asyncio.to_thread(_parse_changelog, reply.text)
+            _CL_REMOTE.update(at=clock, releases=parsed, err=None)
+            return parsed, None
+        problem = f"HTTP {reply.status_code}"
+    except Exception as exc:
+        problem = type(exc).__name__
+    _CL_REMOTE.update(err=problem, at=clock - _CL_REMOTE_TTL + 30)
+    return _CL_REMOTE["releases"], problem
 
 
 async def changelog_full(refresh: bool = False):
-    """Nhật ký cập nhật ĐẦY ĐỦ: bản đang cài gộp với bản trên GitHub, mới nhất lên đầu.
+    """The whole update log, installed and GitHub releases merged, newest first.
 
-    Mất mạng vẫn trả được phần local (bản đã cài).
-    """
-    cur = _read_version()
+    Offline it still returns the installed part."""
+    installed_version = _read_version()
     local = await asyncio.to_thread(_cl_local_releases)
-    remote, err = await _cl_remote_releases(refresh)
-    # Khoá gộp: đổi bản đang cài, đổi file cục bộ, hoặc vừa tải lại bản GitHub thì gộp lại.
-    key = (cur, _CL_LOCAL["sig"], len(local), _CL_REMOTE["at"], len(remote))
-    if not refresh and _CL_MERGED["key"] == key and _CL_MERGED["data"] is not None:
+    remote, problem = await _cl_remote_releases(refresh)
+    cache_key = (installed_version, _CL_LOCAL["sig"], len(local), _CL_REMOTE["at"], len(remote))
+    if not refresh and _CL_MERGED["data"] is not None and _CL_MERGED["key"] == cache_key:
         return _CL_MERGED["data"]
-    by_ver = {rel["version"]: rel for rel in local}
-    for rel in remote:
-        by_ver.setdefault(rel["version"], rel)   # bản GitHub chưa có local = bản mới
-    merged = sorted(by_ver.values(), key=lambda r: _ver_tuple(r["version"]) or (0, 0, 0), reverse=True)
-    ct = _ver_tuple(cur) or (0, 0, 0)
-    for rel in merged:
-        vt = _ver_tuple(rel["version"]) or (0, 0, 0)
-        rel["installed"] = vt <= ct
-        rel["is_current"] = (vt == ct)
-    latest = merged[0]["version"] if merged else None
-    data = {"current": cur, "latest": latest,
-            "update_available": bool(_ver_newer(latest, cur)),
-            "releases": merged, "total": len(merged), "error": err}
-    _CL_MERGED.update({"key": key, "data": data})
-    return data
+
+    def rank(release):
+        return _ver_tuple(release["version"]) or (0, 0, 0)
+
+    combined = {release["version"]: release for release in local}
+    for release in remote:
+        # The installed text wins; a version only GitHub knows is one not installed yet.
+        combined.setdefault(release["version"], release)
+    ordered = sorted(combined.values(), key=rank, reverse=True)
+    installed_rank = _ver_tuple(installed_version) or (0, 0, 0)
+    for release in ordered:
+        position = rank(release)
+        release["installed"] = position <= installed_rank
+        release["is_current"] = position == installed_rank
+    newest = ordered[0]["version"] if ordered else None
+    result = {
+        "current": installed_version,
+        "latest": newest,
+        "update_available": bool(_ver_newer(newest, installed_version)),
+        "releases": ordered,
+        "total": len(ordered),
+        "error": problem,
+    }
+    _CL_MERGED["key"], _CL_MERGED["data"] = cache_key, result
+    return result
 
 
-# ── Nhật ký cập nhật theo ngôn ngữ ──────────────────────────────────────────────
-# CHANGELOG.md tiếng Việt vẫn là gốc (lịch sử các phiên bản, đọc được trên điện thoại).
-# CHANGELOG.<mã>.md chỉ chứa bản dịch của các phiên bản đã dịch (vd tiếng Anh). Phủ lên
-# SAU khi gộp và cắt trang, theo ngôn ngữ của thiết bị đang xem, nên ba lớp cache ở trên giữ
-# nguyên một bản tiếng Việt duy nhất; phiên bản chưa có bản dịch thì hiện bản gốc.
-_CL_DICH_LOCAL: dict = {}    # mã -> {"sig":…, "map":{version: release}}
-_CL_DICH_REMOTE: dict = {}   # mã -> {"at":…, "map":{…}}
+# Translated update logs. CHANGELOG.md (Vietnamese) stays the source; CHANGELOG.<code>.md holds the
+# translated releases only. They are laid over a page AFTER merging and slicing, so the caches above
+# keep one copy, and a release with no translation shows the original.
+_CL_DICH_LOCAL: dict = {}  # code -> {"sig": ..., "map": {version: release}}
+_CL_DICH_REMOTE: dict = {}  # code -> {"at": ..., "map": {version: release}}
 
 
 def _cl_dich_local(ma: str) -> dict:
-    p = PROJECT_ROOT / f"CHANGELOG.{ma}.md"
-    try:
-        st = p.stat()
-        sig = (st.st_mtime_ns, st.st_size)
-    except OSError:
+    """{version: release} from the bundled translation for language `ma`, cached by file signature."""
+    path = PROJECT_ROOT / f"CHANGELOG.{ma}.md"
+    signature = _file_signature(path)
+    if signature is None:
         return {}
-    c = _CL_DICH_LOCAL.get(ma)
-    if c and c["sig"] == sig:
-        return c["map"]
+    cached = _CL_DICH_LOCAL.get(ma)
+    if cached and cached["sig"] == signature:
+        return cached["map"]
     try:
-        m = {r["version"]: r for r in _parse_changelog(p.read_text(encoding="utf-8"))}
+        by_version = {r["version"]: r for r in _parse_changelog(path.read_text(encoding="utf-8"))}
     except Exception:
-        return (c or {}).get("map", {})
-    _CL_DICH_LOCAL[ma] = {"sig": sig, "map": m}
-    return m
+        return cached["map"] if cached else {}
+    _CL_DICH_LOCAL[ma] = {"sig": signature, "map": by_version}
+    return by_version
 
 
 async def _cl_dich_remote(ma: str, refresh: bool = False) -> dict:
-    """Bản dịch trên GitHub, để phiên bản CHƯA cài cũng hiện đúng ngôn ngữ. Cache như bản gốc;
-    hỏng mạng thì giữ bản đã có (thiếu thì chỉ là hiện bản tiếng Việt, không sao)."""
-    now = time.monotonic()
-    c = _CL_DICH_REMOTE.get(ma) or {"at": 0.0, "map": {}}
-    if not refresh and c["map"] and now - c["at"] < _CL_REMOTE_TTL:
-        return c["map"]
+    """{version: release} from the GitHub translation, so releases not installed yet are translated too.
+
+    Cached like the original; on failure the old map stays (missing only means Vietnamese text)."""
+    clock = time.monotonic()
+    entry = _CL_DICH_REMOTE.get(ma) or {"at": 0.0, "map": {}}
+    if entry["map"] and not refresh and clock - entry["at"] < _CL_REMOTE_TTL:
+        return entry["map"]
+    known = entry["map"]
     try:
         import httpx
-        url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/CHANGELOG.{ma}.md"
-        async with httpx.AsyncClient(timeout=8) as client:
-            r = await client.get(url)
-        if r.status_code == 200:
-            rel = await asyncio.to_thread(_parse_changelog, r.text)
-            c = {"at": now, "map": {x["version"]: x for x in rel}}
+
+        log_url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/CHANGELOG.{ma}.md"
+        async with httpx.AsyncClient(timeout=8) as http:
+            reply = await http.get(log_url)
+        if reply.status_code != 200:
+            # Retry in five minutes.
+            entry = {"at": clock - _CL_REMOTE_TTL + 300, "map": known}
         else:
-            c = {"at": now - _CL_REMOTE_TTL + 300, "map": c["map"]}
+            parsed = await asyncio.to_thread(_parse_changelog, reply.text)
+            entry = {"at": clock, "map": {r["version"]: r for r in parsed}}
     except Exception:
-        c = {"at": now - _CL_REMOTE_TTL + 30, "map": c["map"]}
-    _CL_DICH_REMOTE[ma] = c
-    return c["map"]
+        entry = {"at": clock - _CL_REMOTE_TTL + 30, "map": known}
+    _CL_DICH_REMOTE[ma] = entry
+    return entry["map"]
 
 
 async def _cl_theo_ngon_ngu(rels: list, refresh: bool = False) -> list:
-    """Thay phần chữ của từng phiên bản bằng bản dịch theo ngôn ngữ giao diện, nếu có.
-    Thứ tiếng chưa có CHANGELOG riêng thì dùng của DU_PHONG_GIAO_DIEN."""
-    ma = localefmt.ngon_ngu_giao_dien()
-    if ma == lang_registry.MAC_DINH or not rels:
+    """`rels` with each release's text swapped for its translation in the interface language, when one exists.
+
+    A language with no CHANGELOG of its own uses DU_PHONG_GIAO_DIEN's."""
+    code = localefmt.ngon_ngu_giao_dien()
+    if not rels or code == lang_registry.MAC_DINH:
         return rels
-    if not (PROJECT_ROOT / f"CHANGELOG.{ma}.md").exists():
-        ma = lang_registry.DU_PHONG_GIAO_DIEN
-        if ma == lang_registry.MAC_DINH:
+    if not (PROJECT_ROOT / f"CHANGELOG.{code}.md").exists():
+        code = lang_registry.DU_PHONG_GIAO_DIEN
+        if code == lang_registry.MAC_DINH:
             return rels
-    ban = dict(await asyncio.to_thread(_cl_dich_local, ma))
-    for v, r in (await _cl_dich_remote(ma, refresh)).items():
-        ban[v] = r   # bản trên GitHub mới hơn: thắng bản cục bộ
-    out = []
-    for r in rels:
-        d = ban.get(r.get("version"))
-        out.append(dict(r, sections=d["sections"], date=d.get("date") or r.get("date"), lang=ma)
-                   if d and d.get("sections") else r)
-    return out
+    translated = dict(await asyncio.to_thread(_cl_dich_local, code))
+    # GitHub is newer than the bundled file, so it overrides.
+    translated.update(await _cl_dich_remote(code, refresh))
+
+    def localize(release):
+        match = translated.get(release.get("version"))
+        if not match or not match.get("sections"):
+            return release
+        return dict(release, sections=match["sections"], date=match.get("date") or release.get("date"), lang=code)
+
+    return [localize(release) for release in rels]
 
 
 async def changelog_index(limit: int = 0, offset: int = 0, refresh: bool = False):
-    """Lõi thuần của GET /changelog. Dùng chung với /notifications (gọi nội bộ).
+    """Body of GET /changelog, also used by /notifications.
 
-    `limit` cắt bớt danh sách trả về (0 = tất cả). `latest`/`update_available`/`total` luôn
-    tính trên danh sách ĐẦY ĐỦ, nên cắt không làm sai phần đầu trang.
-    """
-    d = await changelog_full(refresh)
-    rels = d["releases"]
+    `limit` > 0 returns one page starting at `offset`; 0 returns everything. `latest`,
+    `update_available` and `total` always describe the full list."""
+    full = await changelog_full(refresh)
+    page = full["releases"]
     if limit and limit > 0:
-        offset = max(0, offset)
-        rels = rels[offset:offset + limit]
+        offset = max(offset, 0)
+        page = page[offset : offset + limit]
     else:
         offset = 0
-    rels = await _cl_theo_ngon_ngu(rels, refresh)
-    return dict(d, releases=rels, offset=offset)
+    return dict(full, releases=await _cl_theo_ngon_ngu(page, refresh), offset=offset)
 
 
 @app.get("/changelog")
 async def changelog_info(limit: int = 20, offset: int = 0, refresh: int = 0):
-    """Nhật ký cập nhật, TRẢ THEO TRANG.
-
-    Mặc định 20 bản (đúng một trang của giao diện) thay vì cả 680 bản: trả hết là 923 KB mỗi
-    lời gọi cho một trang chỉ vẽ 20 dòng. `limit=0` vẫn lấy được tất cả cho ai cần.
-    """
-    return await changelog_index(limit=max(0, min(int(limit or 0), 200)),
-                                 offset=int(offset or 0), refresh=bool(refresh))
+    """The update log, one page at a time (20 by default, at most 200, `limit=0` for all)."""
+    page_size = min(int(limit or 0), 200)
+    return await changelog_index(limit=max(page_size, 0), offset=int(offset or 0), refresh=bool(refresh))
 
 
 _NOTIFICATION_CACHE = {"at": 0.0, "data": None}
@@ -22402,241 +22407,252 @@ _NOTIFICATION_CACHE = {"at": 0.0, "data": None}
 
 @app.get("/notifications")
 async def notifications_info():
-    """Hộp thư thống nhất: release tự động + tin cộng đồng/marketing từ GitHub main."""
+    """The News feed: releases plus community announcements from GitHub main."""
     return await _notifications_data()
 
 
-async def _notifications_data():
-    """The News feed itself (releases + announcements), shared by the route and by code that needs the items
-    (marking all read, asking Naota Core about one). Route handlers are not called as plain functions."""
-    now = time.monotonic()
-    ngon_ngu = localefmt.ngon_ngu_giao_dien()
-    cached = _NOTIFICATION_CACHE.get("data")
-    if (cached is not None and _NOTIFICATION_CACHE.get("lang") == ngon_ngu
-            and now - float(_NOTIFICATION_CACHE.get("at") or 0) < 120):
-        return cached
-
-    changelog_task = asyncio.create_task(changelog_index())
-    announcements_task = asyncio.create_task(_load_community_announcements())
-    node_task = asyncio.create_task(asyncio.to_thread(node_security.node_version))
-    changelog, (announcements, announcement_error), node_version = await asyncio.gather(
-        changelog_task, announcements_task, node_task
-    )
-    # The broadcast in ANNOUNCEMENTS.json is for installs too old to run this check; here the
-    # machine's real Node.js decides, so a patched machine is not told to patch.
-    announcements = [a for a in announcements
-                     if not str(a.get("id") or "").startswith(node_security.ADVISORY_ID)]
-    node_notice = node_security.notice(node_version, deploy_info.deploy_mode())
-    if node_notice:
-        announcements.append(node_notice)
-
-    releases = []
-    for rel in (changelog.get("releases") or [])[:30]:
-        bullets = [
-            _release_plain(item)
-            for section in (rel.get("sections") or [])
-            for item in (section.get("items") or [])
-            if _release_plain(item)
-        ]
-        is_new = not bool(rel.get("installed"))
-        is_current = bool(rel.get("is_current"))
-        is_latest = str(rel.get("version") or "") == str(changelog.get("latest") or "")
-        releases.append({
-            "id": f"release:{rel.get('version')}",
-            "kind": "update",
-            "title": f"NAOTA v{rel.get('version')}",
-            "summary": bullets[0] if bullets else localefmt.chu("Bản cập nhật NAOTA mới.",
-                                                                "A new NAOTA update."),
-            "body": "\n".join(f"• {item}" for item in bullets[1:5]),
-            "published_at": rel.get("date") or "",
-            "priority": "high" if (is_current or (is_new and is_latest)) else "normal",
-            "installed": bool(rel.get("installed")),
-            "is_current": is_current,
-            "update_available": is_new,
+def _release_notice(release: dict, newest) -> dict:
+    """One release of the update log as a News item."""
+    lines = []
+    for section in release.get("sections") or []:
+        for raw in section.get("items") or []:
+            plain = _release_plain(raw)
+            if plain:
+                lines.append(plain)
+    version = release.get("version")
+    pending = not release.get("installed")
+    current = bool(release.get("is_current"))
+    newest_one = str(version or "") == str(newest or "")
+    if lines:
+        summary = lines[0]
+    else:
+        summary = localefmt.chu("Bản cập nhật NAOTA mới.", "A new NAOTA update.")
+    return {
+        "id": f"release:{version}",
+        "kind": "update",
+        "title": f"NAOTA v{version}",
+        "summary": summary,
+        "body": "\n".join("• " + line for line in lines[1:5]),
+        "published_at": release.get("date") or "",
+        "priority": "high" if current or (pending and newest_one) else "normal",
+        "installed": bool(release.get("installed")),
+        "is_current": current,
+        "update_available": pending,
+        "action": "changelog",
+        "cta": {
+            "label": localefmt.chu("Xem chi tiết bản cập nhật →", "See update details →"),
             "action": "changelog",
-            "cta": {"label": localefmt.chu("Xem chi tiết bản cập nhật →", "See update details →"),
-                    "action": "changelog"},
-        })
-
-    priority_rank = {"high": 2, "normal": 1, "low": 0}
-    items = announcements + releases
-    items.sort(
-        key=lambda item: (
-            str(item.get("published_at") or ""),
-            priority_rank.get(item.get("priority"), 1),
-            str(item.get("id") or ""),
-        ),
-        reverse=True,
-    )
-    data = {
-        "current": changelog.get("current"),
-        "latest": changelog.get("latest"),
-        "unified": True,
-        "items": items[:60],
-        "errors": {
-            "changelog": changelog.get("error"),
-            "announcements": announcement_error,
         },
     }
-    _NOTIFICATION_CACHE.update({"at": now, "data": data, "lang": ngon_ngu})
-    return data
+
+
+async def _notifications_data():
+    """Build the News feed (cached two minutes per interface language).
+
+    Shared by the route and by code that needs the items (mark all read, cite one in Naota Core),
+    since route handlers are not called as plain functions."""
+    clock = time.monotonic()
+    language = localefmt.ngon_ngu_giao_dien()
+    held = _NOTIFICATION_CACHE.get("data")
+    age = clock - float(_NOTIFICATION_CACHE.get("at") or 0)
+    if held is not None and _NOTIFICATION_CACHE.get("lang") == language and age < 120:
+        return held
+
+    log, (notices, notice_error), node_ver = await asyncio.gather(
+        asyncio.create_task(changelog_index()),
+        asyncio.create_task(_load_community_announcements()),
+        asyncio.create_task(asyncio.to_thread(node_security.node_version)),
+    )
+    # The Node.js advisory in ANNOUNCEMENTS.json targets installs too old to check themselves;
+    # here the machine's own Node.js version decides whether to show it.
+    notices = [n for n in notices if not str(n.get("id") or "").startswith(node_security.ADVISORY_ID)]
+    advisory = node_security.notice(node_ver, deploy_info.deploy_mode())
+    if advisory:
+        notices.append(advisory)
+
+    newest = log.get("latest")
+    entries = notices + [_release_notice(r, newest) for r in (log.get("releases") or [])[:30]]
+    weight = {"high": 2, "normal": 1, "low": 0}
+    entries.sort(
+        reverse=True,
+        key=lambda e: (str(e.get("published_at") or ""), weight.get(e.get("priority"), 1), str(e.get("id") or "")),
+    )
+    feed = {
+        "current": log.get("current"),
+        "latest": newest,
+        "unified": True,
+        "items": entries[:60],
+        "errors": {"changelog": log.get("error"), "announcements": notice_error},
+    }
+    _NOTIFICATION_CACHE.update(at=clock, data=feed, lang=language)
+    return feed
 
 
 @app.get("/notifications/read")
 def notifications_read_get():
-    """This account's read set of the shared news: kept on the server, the same on every device."""
+    """Which News items this account has read. Stored server side, so every device agrees."""
     return inbox.news_state()
 
 
 @app.post("/notifications/read")
 async def notifications_read_post(payload: dict = Body(None)):
-    """Mark news read: `ids`, or `all` (every item the News tab shows now). `initialized` ends the first-run pass."""
-    p = payload or {}
-    ids = [str(x) for x in (p.get("ids") or []) if x]
-    if p.get("all"):
+    """Mark News items read: `ids`, or `all` for everything the tab shows now. `initialized` ends the first run."""
+    body = payload or {}
+    marked = [str(i) for i in body.get("ids") or [] if i]
+    if body.get("all"):
         try:
-            data = await _notifications_data()
-            ids += [str(it.get("id")) for it in (data.get("items") or []) if it.get("id")]
-        except Exception as e:  # noqa: BLE001 - a feed error must not block marking what the client sent
-            print(f"[news read] {type(e).__name__}: {e}", file=sys.stderr)
-    return inbox.news_mark(ids, initialized=bool(p.get("initialized")))
+            feed = await _notifications_data()
+            marked.extend(str(e.get("id")) for e in feed.get("items") or [] if e.get("id"))
+        except Exception as exc:  # noqa: BLE001 - still mark what the client sent
+            print(f"[news read] {type(exc).__name__}: {exc}", file=sys.stderr)
+    return inbox.news_mark(marked, initialized=bool(body.get("initialized")))
 
 
 def _cite_text(src: str, item: dict, brain: str) -> str:
-    """A notice or report put into Naota Core so the person can ask about it (spec 7.3 and 15).
+    """The text posted into Naota Core when the person opens a notice or report there to ask about it.
 
-    Written as data with its source and time, and said to be a snapshot: Naota must check live state with tools
-    before talking about "now". The marker lets a second click reuse it instead of posting it twice."""
-    ts = item.get("ts") or 0
-    when = item.get("published_at") or (localefmt.format_ts(ts, "%d/%m/%Y %H:%M") if ts else "")
+    It is marked as a snapshot with its source and time (Naota must check live state with tools before
+    speaking about "now"), and ends with a hidden marker so a second click reuses the first copy."""
+    stamp = item.get("ts") or 0
+    when = item.get("published_at") or (localefmt.format_ts(stamp, "%d/%m/%Y %H:%M") if stamp else "")
     title = str(item.get("title") or "").strip()
-    body = str(item.get("body") or item.get("summary") or "").strip()
     if src == "news" and item.get("summary") and item.get("body"):
         body = f"{item['summary']}\n{item['body']}"
+    else:
+        body = str(item.get("body") or item.get("summary") or "").strip()
     if title and body.startswith(title):
-        body = body[len(title):].strip()   # an inbox title is the body's first line: do not say it twice
-    nguon = str(item.get("label") or "").strip()   # a human label only, never a raw code like "system"
+        # An inbox title repeats the body's first line.
+        body = body[len(title) :].strip()
+    label = str(item.get("label") or "").strip()  # human labels only, never a code such as "system"
     try:
-        ten_brain = brain_label.display(_brain_root(item.get("brain") or brain))
+        brain_name = brain_label.display(_brain_root(item.get("brain") or brain))
     except Exception:
-        ten_brain = ""
-    head = localefmt.chu("Thông báo hệ thống" if src == "news" or item.get("kind") == "system" else "Báo cáo",
-                         "System notice" if src == "news" or item.get("kind") == "system" else "Report")
-    meta = " · ".join(x for x in (nguon, ten_brain, when) if x)
-    note = localefmt.chu("Nội dung tại thời điểm thông báo, không phải trạng thái hiện tại. Hỏi gì tiếp cứ nhắn ở đây.",
-                         "Content as of the notice, not the current state. Ask anything about it here.")
-    return (f"📌 **{head}**" + (f" · {meta}" if meta else "") + f"\n\n**{title}**\n{body}\n\n_{note}_\n"
-            f"<!-- naota-cite:{src}:{item.get('id', '')} -->")
+        brain_name = ""
+    is_notice = src == "news" or item.get("kind") == "system"
+    if is_notice:
+        heading = localefmt.chu("Thông báo hệ thống", "System notice")
+    else:
+        heading = localefmt.chu("Báo cáo", "Report")
+    details = " · ".join(part for part in (label, brain_name, when) if part)
+    caveat = localefmt.chu(
+        "Nội dung tại thời điểm thông báo, không phải trạng thái hiện tại. Hỏi gì tiếp cứ nhắn ở đây.",
+        "Content as of the notice, not the current state. Ask anything about it here.",
+    )
+    first_line = f"📌 **{heading}**" + (f" · {details}" if details else "")
+    marker = f"<!-- naota-cite:{src}:{item.get('id', '')} -->"
+    return f"{first_line}\n\n**{title}**\n{body}\n\n_{caveat}_\n{marker}"
 
 
 @app.post("/naota-core/cite")
 async def naota_core_cite(payload: dict = Body(None)):
-    """Open a notice or report in this brain's Naota Core to ask about it.
+    """Put a notice ("news") or a bell item ("inbox") into this brain's Naota Core chat to ask about it.
 
-    `source`: "inbox" (an item of the bell) or "news" (a release or announcement); `id`; `brain`: the brain open now,
-    used only for news and for an inbox item that has no source brain. The text goes into the person's own Naota Core
-    chat, never back into the shared notice. Asking twice reuses the first copy."""
-    p = payload or {}
-    src = "news" if p.get("source") == "news" else "inbox"
-    iid = str(p.get("id") or "")
-    if src == "inbox":
-        item = inbox.get(iid)
+    `brain` (the brain open now) is used for news and for an inbox item without a source brain.
+    The copy goes into the person's own chat, never into the shared notice; asking again reuses it."""
+    body = payload or {}
+    src = "news" if body.get("source") == "news" else "inbox"
+    wanted = str(body.get("id") or "")
+    if src == "news":
+        feed = await _notifications_data()
+        item = next((e for e in feed.get("items") or [] if str(e.get("id")) == wanted), None)
     else:
-        data = await _notifications_data()
-        item = next((it for it in (data.get("items") or []) if str(it.get("id")) == iid), None)
+        item = inbox.get(wanted)
     if not item:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không tìm thấy thông báo này", "Notice not found")},
-                            status_code=404)
-    brain = (item.get("brain") if src == "inbox" else "") or str(p.get("brain") or "brain")
+        missing = localefmt.chu("Không tìm thấy thông báo này", "Notice not found")
+        return JSONResponse({"ok": False, "error": missing}, status_code=404)
+    owner_brain = item.get("brain") if src == "inbox" else ""
+    brain = owner_brain or str(body.get("brain") or "brain")
     store = get_store()
-    sid = naota_core.default_session(store, _brain_key(brain), same_brain=_cung_brain)
-    mark = f"<!-- naota-cite:{src}:{iid} -->"
+    session_id = naota_core.default_session(store, _brain_key(brain), same_brain=_cung_brain)
+    marker = f"<!-- naota-cite:{src}:{wanted} -->"
     try:
-        da_co = any(mark in str(m.get("content") or "") for m in (store.get_messages(sid) or [])[-80:])
+        recent = (store.get_messages(session_id) or [])[-80:]
+        already = any(marker in str(m.get("content") or "") for m in recent)
     except Exception:
-        da_co = False
-    if not da_co:
-        store.append_message(sid, "assistant", _cite_text(src, item, brain))
-    return {"ok": True, "id": sid, "channel": naota_core.CHANNEL, "reused": da_co}
+        already = False
+    if not already:
+        store.append_message(session_id, "assistant", _cite_text(src, item, brain))
+    return {"ok": True, "id": session_id, "channel": naota_core.CHANNEL, "reused": already}
 
 
-# ============================================
-# HÒM THƯ + THÔNG BÁO ĐẨY
-#
-# Hòm thư (inbox.py) là bản ghi BỀN của mọi kết quả chạy nền; push (webpush.py) chỉ là cái
-# chuông cửa trỏ vào một mẩu thư. Tách hai tầng như vậy để push hụt (đóng trình duyệt, từ
-# chối quyền, iOS chưa cài PWA) không bao giờ làm MẤT nội dung - thứ tệ nhất một hệ thống
-# thông báo có thể làm.
-#
-# Đã-đọc nằm ở SERVER chứ không phải localStorage như chuông "Thông báo" cũ: thư riêng phải
-# đếm giống nhau giữa điện thoại và máy tính, và không được bay mất khi xoá dữ liệu duyệt web.
-# ============================================
+# Inbox and push notifications.
+# The inbox (inbox.py) is the durable record of every background result; a push (webpush.py) only
+# rings the bell and points at an item. A lost push (browser closed, permission denied, iOS without
+# the installed app) therefore never loses content. Read state lives on the server so the phone and
+# the computer count the same unread items.
 @app.get("/inbox")
 def inbox_list(limit: int = 50):
-    items = inbox.danh_sach(limit)
-    for it in items:
-        # opening an item first switches the dashboard to the brain it belongs to.
-        if it.get("brain"):
-            it["brain_ui"] = _brain_ui_value(it["brain"])
-    return {"items": items, "unread": inbox.so_chua_doc(),
-            "push": {"supported": True, "subs": webpush.so_sub()}}
+    entries = inbox.danh_sach(limit)
+    for entry in entries:
+        if entry.get("brain"):
+            # Opening an item switches the dashboard to its brain first.
+            entry["brain_ui"] = _brain_ui_value(entry["brain"])
+    push_info = {"supported": True, "subs": webpush.so_sub()}
+    return {"items": entries, "unread": inbox.so_chua_doc(), "push": push_info}
 
 
 @app.post("/inbox/read")
 async def inbox_read(payload: dict = Body(None)):
-    """Đánh dấu đã đọc. `id` một mẩu, `ids` một danh sách, `session_id` cả hội thoại, `all` toàn bộ."""
-    p = payload or {}
-    if p.get("all"):
-        return {"ok": True, "changed": inbox.doc_het(), "unread": inbox.so_chua_doc()}
-    if p.get("session_id"):
-        return {"ok": True, "changed": inbox.doc_theo_phien(str(p["session_id"])),
-                "unread": inbox.so_chua_doc()}
-    if isinstance(p.get("ids"), list):
-        # "Read all" of one kind in the bell's filter (at most the 40 items the bell holds).
-        return {"ok": True, "changed": inbox.mark_read_many(p["ids"]), "unread": inbox.so_chua_doc()}
-    ok = inbox.danh_dau_doc(str(p.get("id") or ""))
-    return {"ok": ok, "unread": inbox.so_chua_doc()}
+    """Mark read: one `id`, a list of `ids`, a whole `session_id`, or `all`."""
+    body = payload or {}
+    if body.get("all"):
+        changed = inbox.doc_het()
+    elif body.get("session_id"):
+        changed = inbox.doc_theo_phien(str(body["session_id"]))
+    elif isinstance(body.get("ids"), list):
+        # The bell filter's "read all" for one kind (at most the 40 items it holds).
+        changed = inbox.mark_read_many(body["ids"])
+    else:
+        done = inbox.danh_dau_doc(str(body.get("id") or ""))
+        return {"ok": done, "unread": inbox.so_chua_doc()}
+    return {"ok": True, "changed": changed, "unread": inbox.so_chua_doc()}
 
 
 @app.post("/inbox/delete")
 async def inbox_delete(payload: dict = Body(None)):
-    ok = inbox.xoa(str((payload or {}).get("id") or ""))
-    return {"ok": ok, "unread": inbox.so_chua_doc()}
+    removed = inbox.xoa(str((payload or {}).get("id") or ""))
+    return {"ok": removed, "unread": inbox.so_chua_doc()}
 
 
-# ── Naota Core, the notification commander ────────────
 async def _core_say(brain: str, text: str) -> None:
-    """One short line from Naota Core in its own chat (what its judge just changed). Never raises."""
+    """Post one short line in Naota Core's chat (what its notification judge just changed). Never raises."""
     try:
-        bk = _brain_key(brain or "brain")
-        sid = naota_core.default_session(get_store(), bk, same_brain=_cung_brain)
-        if sid:
-            await _gui_qua_kenh(f"{WEB_CHAT_PREFIX}{sid}", text)
-    except Exception as e:  # noqa: BLE001
-        print(f"[notify policy] Naota Core could not say it: {type(e).__name__}: {e}", file=sys.stderr)
+        store = get_store()
+        session_id = naota_core.default_session(store, _brain_key(brain or "brain"), same_brain=_cung_brain)
+        if session_id:
+            await _gui_qua_kenh(WEB_CHAT_PREFIX + session_id, text)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[notify policy] Naota Core could not say it: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def _bad_request(vi: str, en: str, status: int = 400):
+    return JSONResponse({"ok": False, "error": localefmt.chu(vi, en)}, status_code=status)
 
 
 @app.post("/inbox/react")
 async def inbox_react(payload: dict = Body(None)):
-    """The owner's feedback on one bell item: a Resonance emoji (`value`) and/or "needed" / "not_needed" (`axis`).
-    Naota Core's judge learns from it (`notify_policy.react`) and says in its chat what it changed."""
-    p = payload or {}
-    iid = str(p.get("id") or "")
-    value = str(p.get("value") or "").strip()
-    axis = str(p.get("axis") or "").strip()
+    """Owner feedback on a bell item: a Resonance emoji (`value`) and/or "needed"/"not_needed" (`axis`).
+
+    Naota Core's judge learns from it (notify_policy.react) and reports any change in its chat."""
+    body = payload or {}
+    value = str(body.get("value") or "").strip()
+    axis = str(body.get("axis") or "").strip()
     if value and value not in notify_policy.EMOJI_SCORE:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Cảm xúc không hợp lệ", "Invalid reaction")}, status_code=400)
+        return _bad_request("Cảm xúc không hợp lệ", "Invalid reaction")
     if axis and axis not in notify_policy.AXES:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Lựa chọn không hợp lệ", "Invalid choice")}, status_code=400)
-    item = inbox.phan_hoi(iid, value, axis)
+        return _bad_request("Lựa chọn không hợp lệ", "Invalid choice")
+    item = inbox.phan_hoi(str(body.get("id") or ""), value, axis)
     if not item:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không còn thông báo này", "This notice is gone")},
-                            status_code=404)
-    changes = notify_policy.react(item, value, axis) if (value or axis) else []
+        return _bad_request("Không còn thông báo này", "This notice is gone", 404)
+    changes = notify_policy.react(item, value, axis) if value or axis else []
     if changes:
-        await _core_say(item.get("brain") or "", "\n".join(notify_policy.describe(c) for c in changes))
-    return {"ok": True, "reaction": item.get("reaction"), "changes": changes,
-            "messages": [notify_policy.describe(c, hint=False) for c in changes]}
+        await _core_say(item.get("brain") or "", "\n".join(map(notify_policy.describe, changes)))
+    return {
+        "ok": True,
+        "reaction": item.get("reaction"),
+        "changes": changes,
+        "messages": [notify_policy.describe(change, hint=False) for change in changes],
+    }
 
 
 @app.get("/notify/policy")
@@ -22646,223 +22662,252 @@ async def notify_policy_get():
 
 @app.post("/notify/policy/group")
 async def notify_policy_group(payload: dict = Body(None)):
-    p = payload or {}
-    g, m = str(p.get("group") or ""), str(p.get("mode") or "")
-    if g not in notify_policy.GROUPS or m not in notify_policy.MODES:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Nhóm hoặc chế độ không hợp lệ", "Invalid group or mode")},
-                            status_code=400)
-    c = notify_policy.set_mode(g, m, set_by="owner", reason=localefmt.chu("Bạn chọn.", "Your choice."))
-    return {"ok": True, "change": c, **notify_policy.status()}
+    body = payload or {}
+    group = str(body.get("group") or "")
+    mode = str(body.get("mode") or "")
+    if mode not in notify_policy.MODES or group not in notify_policy.GROUPS:
+        return _bad_request("Nhóm hoặc chế độ không hợp lệ", "Invalid group or mode")
+    change = notify_policy.set_mode(group, mode, set_by="owner", reason=localefmt.chu("Bạn chọn.", "Your choice."))
+    return {"ok": True, "change": change, **notify_policy.status()}
 
 
 @app.post("/notify/policy/rule")
 async def notify_policy_rule(payload: dict = Body(None)):
-    """Remove (rule empty) or set ("mute" / "always") the owner's rule for one kind of notice (`key` = group|signature)."""
-    p = payload or {}
-    key = str(p.get("key") or "")
-    rule = str(p.get("rule") or "") or None
-    g, _, sig = key.partition("|")
-    c = notify_policy.set_rule(g, sig, rule, set_by="owner", label=str(p.get("label") or ""),
-                               reason=localefmt.chu("Bạn chọn.", "Your choice."))
-    if c is None and rule not in (None, "mute", "always"):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Luật không hợp lệ", "Invalid rule")}, status_code=400)
-    return {"ok": True, "change": c, **notify_policy.status()}
+    """Set ("mute"/"always") or clear (empty) the owner's rule for one kind of notice; `key` is group|signature."""
+    body = payload or {}
+    group, _, signature = str(body.get("key") or "").partition("|")
+    rule = str(body.get("rule") or "") or None
+    change = notify_policy.set_rule(
+        group,
+        signature,
+        rule,
+        set_by="owner",
+        label=str(body.get("label") or ""),
+        reason=localefmt.chu("Bạn chọn.", "Your choice."),
+    )
+    if change is None and rule not in (None, "mute", "always"):
+        return _bad_request("Luật không hợp lệ", "Invalid rule")
+    return {"ok": True, "change": change, **notify_policy.status()}
 
 
 @app.post("/notify/policy/undo")
 async def notify_policy_undo(payload: dict = Body(None)):
-    c = notify_policy.undo(str((payload or {}).get("id") or ""))
-    if c is None:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không hoàn tác được thay đổi này", "This change cannot be undone")},
-                            status_code=404)
-    return {"ok": True, "change": c, **notify_policy.status()}
+    change = notify_policy.undo(str((payload or {}).get("id") or ""))
+    if change is None:
+        return _bad_request("Không hoàn tác được thay đổi này", "This change cannot be undone", 404)
+    return {"ok": True, "change": change, **notify_policy.status()}
 
 
 @app.get("/push/key")
 async def push_key():
-    """Khoá công khai VAPID + danh sách thiết bị đã đăng ký.
+    """The VAPID public key plus every registered device.
 
-    Kèm thiết bị vì "bật hay chưa" là câu hỏi của TỪNG máy, còn "ai đang nhận" là câu hỏi
-    của cả nhà - thiếu vế sau thì bật trên điện thoại xong vẫn không biết máy chủ có ghi
-    nhận hay không, và lỗi gửi của riêng một máy thì mất hút.
-    """
-    tb = [{"dich_vu": webpush.ten_dich_vu(x.get("endpoint", "")),
-           "nhan": x.get("nhan", ""), "lan_cuoi": x.get("lan_cuoi", 0),
-           "ok_lan_cuoi": bool(x.get("ok_lan_cuoi")), "loi_lan_cuoi": x.get("loi_lan_cuoi", "")}
-          for x in webpush.danh_sach_sub()]
-    return {"key": webpush.khoa_cong_khai(), "subs": len(tb), "devices": tb}
+    "Is push on?" is asked per device, but "who receives it?" concerns the whole household; listing
+    the devices shows whether the server recorded a phone, and one device's send error stays visible."""
+    devices = []
+    for sub in webpush.danh_sach_sub():
+        devices.append({
+            "dich_vu": webpush.ten_dich_vu(sub.get("endpoint", "")),
+            "nhan": sub.get("nhan", ""),
+            "lan_cuoi": sub.get("lan_cuoi", 0),
+            "ok_lan_cuoi": bool(sub.get("ok_lan_cuoi")),
+            "loi_lan_cuoi": sub.get("loi_lan_cuoi", ""),
+        })
+    return {"key": webpush.khoa_cong_khai(), "subs": len(devices), "devices": devices}
 
 
 _PUSH_SESSION_HASH_LEN = 24
 
 
 def _phien_bam(token: str) -> str:
-    """A short hash of a login token: what a push subscription keeps, never the token itself."""
+    """Short SHA-256 prefix of a login token. A push subscription stores this, never the token."""
+    if not token:
+        return ""
     import hashlib
-    return hashlib.sha256(str(token).encode()).hexdigest()[:_PUSH_SESSION_HASH_LEN] if token else ""
+
+    digest = hashlib.sha256(str(token).encode()).hexdigest()
+    return digest[:_PUSH_SESSION_HASH_LEN]
 
 
 def _phien_con_hieu_luc():
-    """Hashes of the logins still valid, or None when login is not required (local use, no password)."""
+    """Hash prefixes of the logins still valid, or None when no login is required (local use)."""
     try:
         if not cfgmod.gate_active():
             return None
-        # The session store keeps the SHA-256 of each token (config.live_session_keys), which `_phien_bam` is a
-        # prefix of, so the two match without the token ever being held here.
-        return {k[:_PUSH_SESSION_HASH_LEN] for k in cfgmod.live_session_keys()}
+        # config.live_session_keys holds the full SHA-256 of each token; _phien_bam is its prefix.
+        return {key[:_PUSH_SESSION_HASH_LEN] for key in cfgmod.live_session_keys()}
     except Exception:
         return None
 
 
 @app.post("/push/subscribe")
 async def push_subscribe(request: Request, payload: dict = Body(None)):
-    p = payload or {}
-    ok, err = webpush.dang_ky(p.get("subscription") or p, str(p.get("nhan") or ""),
-                              phien=_phien_bam(request.cookies.get("naota_session", "")))
-    return {"ok": ok, "error": err, "subs": webpush.so_sub()}
+    body = payload or {}
+    login_hash = _phien_bam(request.cookies.get("naota_session", ""))
+    ok, problem = webpush.dang_ky(body.get("subscription") or body, str(body.get("nhan") or ""), phien=login_hash)
+    return {"ok": ok, "error": problem, "subs": webpush.so_sub()}
 
 
 @app.post("/push/engage")
 async def push_engage(payload: dict = Body(None)):
-    """sw.js: the owner tapped ("open") or swiped away ("close") one push (push_policy.py learns from it)."""
-    p = payload or {}
-    s = push_policy.engage(str(p.get("nid") or ""), str(p.get("ev") or ""))
-    if s and p.get("ev") == "close":
+    """From sw.js: the owner opened ("open") or dismissed ("close") a push; push_policy learns from it."""
+    body = payload or {}
+    event = body.get("ev")
+    recorded = push_policy.engage(str(body.get("nid") or ""), str(event or ""))
+    if recorded and event == "close":
         await _push_learn()
-    return {"ok": bool(s)}
+    return {"ok": bool(recorded)}
 
 
 @app.get("/push/stats")
 async def push_stats():
-    """The last 7 days of pushes for the bell's filter: how many, how many opened, the kinds opened least."""
+    """Pushes of the last 7 days for the bell filter: sent, opened, and the kinds opened least."""
     return {"ok": True, **push_policy.stats(settings=cfgmod.read_settings())}
 
 
 def _push_seen_elsewhere(s: dict) -> bool:
-    """A chat-answer push whose chat the owner read on some device afterwards: not ignored, read another way."""
-    return bool(s.get("kind") == "answer" and s.get("sid") and push_presence.seen_after(s["sid"], s.get("ts") or 0))
+    """True for a chat-answer push whose chat was read afterwards on some device (read, not ignored)."""
+    if s.get("kind") != "answer" or not s.get("sid"):
+        return False
+    return bool(push_presence.seen_after(s["sid"], s.get("ts") or 0))
 
 
 async def _push_learn() -> list:
-    """Mute the kinds the owner keeps ignoring (push_policy.learn), as rules Naota Core set and the owner can undo in
-    the bell's filter. Naota Core says it in its chat. Returns the changes. Never raises."""
-    changes = []
+    """Mute the kinds of push the owner keeps ignoring (push_policy.learn).
+
+    Each becomes a rule set by Naota Core, undoable from the bell filter, and Core says so in its chat.
+    Returns the changes made; never raises."""
+    made = []
     try:
-        for cand in push_policy.learn(seen=_push_seen_elsewhere):
-            g, _, sig = cand["key"].partition("|")
-            c = notify_policy.set_rule(g, sig, "mute", set_by="core", label=cand.get("label") or sig,
-                                       reason=cand.get("reason") or "")
-            push_policy.mark_learned(cand["key"])
-            if c:
-                changes.append(c)
-        if changes:
-            await _core_say("", "\n".join(notify_policy.describe(c) for c in changes))
-    except Exception as e:  # noqa: BLE001
-        print(f"[push policy] learn: {type(e).__name__}: {e}", file=sys.stderr)
-    return changes
+        for candidate in push_policy.learn(seen=_push_seen_elsewhere):
+            group, _, signature = candidate["key"].partition("|")
+            change = notify_policy.set_rule(
+                group,
+                signature,
+                "mute",
+                set_by="core",
+                label=candidate.get("label") or signature,
+                reason=candidate.get("reason") or "",
+            )
+            push_policy.mark_learned(candidate["key"])
+            if change:
+                made.append(change)
+        if made:
+            await _core_say("", "\n".join(map(notify_policy.describe, made)))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[push policy] learn: {type(exc).__name__}: {exc}", file=sys.stderr)
+    return made
 
 
 async def _push_digest_tick() -> bool:
-    """Send the digest when its time came (push_policy.DIGEST_TIMES) and something waited for it. True when sent."""
+    """Send the digest if one of push_policy.DIGEST_TIMES has come and items wait. True when sent."""
     slot = push_policy.digest_due()
     if not slot:
         return False
     settings = cfgmod.read_settings()
-    items = push_policy.take_digest(slot)
-    if not items or not push_policy.digest_on(settings) or not webpush.so_sub():
+    waiting = push_policy.take_digest(slot)
+    if not (waiting and push_policy.digest_on(settings) and webpush.so_sub()):
         return False
-    title, body = push_policy.digest_text(items)
+    title, text = push_policy.digest_text(waiting)
     if (settings.get("push") or {}).get("preview") == "hidden":
-        title, body = "Naota", localefmt.chu("Bạn có tin mới trong Naota.", "You have a new message in Naota.")
-    nid = push_policy.record_push(push_policy.DIGEST_KEY, "digest", label=title)
-    await webpush.gui_het(title, body, "/?mo_thu=digest", tag="naota-digest", phien_hop_le=_phien_con_hieu_luc(),
-                          nid=nid)
+        # Lock-screen privacy: say only that something arrived.
+        title = "Naota"
+        text = localefmt.chu("Bạn có tin mới trong Naota.", "You have a new message in Naota.")
+    push_id = push_policy.record_push(push_policy.DIGEST_KEY, "digest", label=title)
+    await webpush.gui_het(
+        title, text, "/?mo_thu=digest", tag="naota-digest", phien_hop_le=_phien_con_hieu_luc(), nid=push_id
+    )
     return True
 
 
 @app.on_event("startup")
 async def _push_policy_loop_start():
-    """Every minute: the digest when due; every hour: learn from the pushes nobody opened (push_policy.py)."""
-    async def _loop():
-        n = 0
+    """Background tick: the digest check every minute, learning from ignored pushes every hour."""
+
+    async def tick_forever():
+        minutes = 0
         while True:
             try:
                 await asyncio.sleep(60)
                 await _push_digest_tick()
-                n += 1
-                if n % 60 == 0:
+                minutes += 1
+                if not minutes % 60:
                     await _push_learn()
             except asyncio.CancelledError:
                 raise
-            except Exception as e:  # noqa: BLE001
-                print(f"[push policy] loop: {type(e).__name__}: {e}", file=sys.stderr)
-    _PUSH_TASKS.add(asyncio.create_task(_loop()))
+            except Exception as exc:  # noqa: BLE001
+                print(f"[push policy] loop: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+    _PUSH_TASKS.add(asyncio.create_task(tick_forever()))
 
 
 @app.post("/push/presence")
 async def push_presence_report(payload: dict = Body(None)):
-    """A dashboard tab says which chat it shows and whether the owner is in front of it (push.js). While a chat is read
-    on one device, an answer in it rings no other device either (push_presence.py)."""
-    p = payload or {}
-    return {"ok": push_presence.report(str(p.get("tab") or ""), str(p.get("session_id") or ""), bool(p.get("active")))}
+    """A dashboard tab reports the chat it shows and whether the owner is looking (push.js).
+
+    An answer in a chat being read on one device then rings no other device (push_presence.py)."""
+    body = payload or {}
+    tab = str(body.get("tab") or "")
+    session_id = str(body.get("session_id") or "")
+    return {"ok": push_presence.report(tab, session_id, bool(body.get("active")))}
 
 
 @app.post("/push/unsubscribe")
 async def push_unsubscribe(payload: dict = Body(None)):
-    ep = str((payload or {}).get("endpoint") or "")
-    return {"ok": webpush.huy_dang_ky(ep), "subs": webpush.so_sub()}
+    endpoint = str((payload or {}).get("endpoint") or "")
+    return {"ok": webpush.huy_dang_ky(endpoint), "subs": webpush.so_sub()}
 
 
 @app.post("/push/test")
 async def push_test():
-    """Gửi thử một thông báo. Không có nút này thì người dùng bật quyền xong vẫn không biết
-    nó có chạy thật hay không, mà lần "thật" đầu tiên có khi phải đợi tới sáng hôm sau."""
-    ok, don, chi_tiet = await webpush.gui_het(
-        "Naota", localefmt.chu("Thông báo đẩy đã chạy. Từ giờ có kết quả là Naota báo ngay cả khi bạn "
-                               "không mở dashboard.",
-                               "Push notifications work. From now on Naota tells you as soon as there "
-                               "is a result, even when the dashboard is closed."),
-        "/?mo_thu=test", tag="naota-test")
-    # Trả CHI TIẾT theo từng thiết bị, không chỉ một con số. Bản đầu trả ok=true khi có BẤT KỲ
-    # thiết bị nào nhận được, nên máy tính nhận còn điện thoại hỏng thì màn hình vẫn báo
-    # "đã gửi" - người dùng không có đường nào lần ra. Đây đúng là lỗi đã gặp.
-    return {"ok": ok > 0, "sent": ok, "cleaned": don, "subs": webpush.so_sub(),
-            "all_ok": ok == len(chi_tiet) and ok > 0, "devices": chi_tiet}
+    """Send a test push, so turning push on can be checked now instead of at the first real result.
+
+    The answer is per device: an earlier version said ok when ANY device got it, which hid a broken
+    phone behind a working computer."""
+    message = localefmt.chu(
+        "Thông báo đẩy đã chạy. Từ giờ có kết quả là Naota báo ngay cả khi bạn không mở dashboard.",
+        "Push notifications work. From now on Naota tells you as soon as there "
+        "is a result, even when the dashboard is closed.",
+    )
+    delivered, cleaned, per_device = await webpush.gui_het("Naota", message, "/?mo_thu=test", tag="naota-test")
+    return {
+        "ok": delivered > 0,
+        "sent": delivered,
+        "cleaned": cleaned,
+        "subs": webpush.so_sub(),
+        "all_ok": delivered > 0 and delivered == len(per_device),
+        "devices": per_device,
+    }
 
 
 @app.get("/sw.js")
 async def service_worker():
-    """Service worker PHẢI phục vụ từ gốc site.
+    """The service worker, served from the site root.
 
-    Phạm vi (scope) mặc định của một service worker là thư mục chứa nó, nên đặt ở
-    /static/sw.js thì nó chỉ điều khiển được /static/* - tức là không nhận được push cho
-    trang chủ, và bấm vào thông báo không tìm thấy tab nào để focus. Trả thẳng ở "/" là
-    cách gọn nhất, khỏi phải thêm header Service-Worker-Allowed.
-    """
-    f = DASHBOARD_PATH / "sw.js"
-    if not f.exists():
+    A worker's default scope is its own folder; under /static it would control only /static/* and miss
+    pushes and focus for the main page. Serving it at the root avoids that."""
+    worker = DASHBOARD_PATH / "sw.js"
+    if not worker.exists():
         return Response("// no sw", media_type="application/javascript")
-    return FileResponse(f, media_type="application/javascript",
-                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+    headers = {"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"}
+    return FileResponse(worker, media_type="application/javascript", headers=headers)
 
 
-# ============================================
-# Branding - logo/avatar đổi được qua UI (lưu ở STATE_DIR/branding, giữ qua update).
-# Trong Docker code tree read-only → KHÔNG ghi đè dashboard/logo.png; lưu ở volume state.
-# ============================================
+# Branding: logo and avatars changed from the UI live in STATE_DIR/branding so they survive updates
+# (the code tree is read-only in Docker, so dashboard/logo.png is never overwritten).
 _LOGO_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 _DEFAULT_LOGO = DASHBOARD_PATH / "logo.png"
-_MAX_LOGO_BYTES = 5 * 1024 * 1024   # 5MB
+_MAX_LOGO_BYTES = 5 * 1024 * 1024
 
 
 def _current_logo_file():
-    """File logo tùy chỉnh nếu có (theo branding.logo_ext), else None → dùng ảnh mặc định."""
-    ext = (cfgmod.read_settings().get("branding", {}) or {}).get("logo_ext", "")
-    if ext:
-        p = cfgmod.BRANDING_DIR / f"logo{ext}"
-        if p.exists():
-            return p
-    return None
+    """The uploaded logo (settings branding.logo_ext) when it exists, else None for the bundled one."""
+    branding = cfgmod.read_settings().get("branding", {}) or {}
+    suffix = branding.get("logo_ext", "")
+    if not suffix:
+        return None
+    candidate = cfgmod.BRANDING_DIR / f"logo{suffix}"
+    return candidate if candidate.exists() else None
 
 
 _BRAND_THEME_MAX_BYTES = 512 * 1024
@@ -22870,312 +22915,335 @@ _BRAND_THEME_MODE_RE = re.compile(r"/\*\s*naota-default-mode:\s*(light|dark|auto
 
 
 def _brand_theme_file():
-    """Optional operator stylesheet at STATE_DIR/branding/theme.css, or None.
+    """STATE_DIR/branding/theme.css when present, non-empty and not oversized, else None.
 
-    Lives next to the custom logo so a white-label theme survives `git pull` and app
-    updates the same way the logo does: the code tree is never edited."""
-    p = cfgmod.BRANDING_DIR / "theme.css"
+    Kept beside the custom logo so a white-label theme survives updates without touching the code tree."""
+    sheet = cfgmod.BRANDING_DIR / "theme.css"
     try:
-        if p.is_file() and 0 < p.stat().st_size <= _BRAND_THEME_MAX_BYTES:
-            return p
+        usable = sheet.is_file() and 0 < sheet.stat().st_size <= _BRAND_THEME_MAX_BYTES
     except OSError:
-        pass
-    return None
+        usable = False
+    return sheet if usable else None
 
 
 def _inject_brand_theme(html: str) -> str:
-    """Append the operator theme AFTER the bundled stylesheets so it wins the cascade.
+    """Link the operator theme after the bundled stylesheets, so its rules win.
 
-    The theme may carry `/* naota-default-mode: light */` to pick the theme for a device
-    that has never chosen one. A manual choice already in localStorage always wins."""
-    p = _brand_theme_file()
-    if p is None:
+    A `/* naota-default-mode: light */` comment in the theme picks the light/dark mode for a device
+    that never chose one; a choice already stored in localStorage still wins."""
+    sheet = _brand_theme_file()
+    if sheet is None:
         return html
     try:
-        data = p.read_bytes()
+        raw = sheet.read_bytes()
     except OSError:
         return html
-    m = _BRAND_THEME_MODE_RE.search(data[:4096].decode("utf-8", "ignore"))
-    if m:
-        # Must run before the inline theme script at the top of <head>, which reads this key.
-        seed = ("<script>try{if(!localStorage.getItem('naota.theme'))"
-                "localStorage.setItem('naota.theme','" + m.group(1) + "')}catch(e){}</script>")
-        html = html.replace("<head>", "<head>\n  " + seed, 1)
-    link = f'<link rel="stylesheet" href="/brand-theme.css?v={binascii.crc32(data):08x}">\n'
-    return html.replace("</head>", link + "</head>", 1)
+    found = _BRAND_THEME_MODE_RE.search(raw[:4096].decode("utf-8", "ignore"))
+    if found:
+        # Placed first in <head>: the inline theme script there reads this key.
+        default_mode = (
+            "<script>try{if(!localStorage.getItem('naota.theme'))"
+            f"localStorage.setItem('naota.theme','{found.group(1)}')}}catch(e){{}}</script>"
+        )
+        html = html.replace("<head>", f"<head>\n  {default_mode}", 1)
+    version = format(binascii.crc32(raw), "08x")
+    return html.replace("</head>", f'<link rel="stylesheet" href="/brand-theme.css?v={version}">\n</head>', 1)
 
 
 @app.get("/brand-theme.css")
 async def brand_theme_css():
-    p = _brand_theme_file()
-    if p is None:
-        return Response("/* no brand theme */", media_type="text/css",
-                        headers={"Cache-Control": "no-cache"})
-    # The URL carries a content hash, so the browser may keep it until the file changes.
-    return FileResponse(str(p), media_type="text/css",
-                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    sheet = _brand_theme_file()
+    if sheet is not None:
+        # The page links it with a content hash, so it can be cached until the file changes.
+        forever = {"Cache-Control": "public, max-age=31536000, immutable"}
+        return FileResponse(str(sheet), media_type="text/css", headers=forever)
+    return Response("/* no brand theme */", media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+
+def _active_logo():
+    return _current_logo_file() or _DEFAULT_LOGO
 
 
 def _logo_stamp(ver):
-    """Cache key for /brand-logo: app version plus the logo file's time, so a new logo means a new URL."""
-    p = _current_logo_file() or _DEFAULT_LOGO
+    """Cache-busting token for /brand-logo: app version plus the logo's modification time."""
     try:
-        return "%s.%d" % (ver, int(p.stat().st_mtime))
+        modified = int(_active_logo().stat().st_mtime)
     except OSError:
         return str(ver)
+    return f"{ver}.{modified}"
 
 
 @app.get("/brand-logo")
 async def brand_logo(v: str = ""):
-    p = _current_logo_file() or _DEFAULT_LOGO
-    if not p.exists():
+    logo = _active_logo()
+    if not logo.exists():
         return JSONResponse({"error": "no logo"}, status_code=404)
-    # With ?v= the URL changes whenever the logo does (_logo_stamp, or the upload's own ?v=), so keep it 30 days: a
-    # reload on a shaky network then never shows a broken logo. Bare /brand-logo stays short.
-    age = 2592000 if v else 60
-    return FileResponse(str(p), headers={"Cache-Control": "public, max-age=%d" % age})
+    # A versioned URL (?v=) changes with the logo, so it is safe to keep for 30 days, which keeps the
+    # logo from breaking on a flaky reload. The bare URL is cached briefly.
+    max_age = 2592000 if v else 60
+    return FileResponse(str(logo), headers={"Cache-Control": f"public, max-age={max_age}"})
 
 
-_ICON_MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-               ".webp": "image/webp", ".gif": "image/gif"}
+_ICON_MEDIA = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
 
 
 def _pet_icon_file():
-    """The mascot's own uploaded picture when the owner uses it as the tab icon, else None.
+    """The mascot's uploaded picture when it serves as the tab icon, else None.
 
-    Lets someone with several Naota open (shop, family, a VPS for a client) tell the tabs apart. On by default once
-    a picture is uploaded; `favicon: false` keeps the logo on the tab. The name goes through avatar_upload, so a
-    hand-edited settings.json cannot point this at any other file."""
-    pet = (cfgmod.read_settings().get("dashboard") or {}).get("pet") or {}
-    if not isinstance(pet, dict) or pet.get("favicon") is False:
-        return None
-    return avatar_upload.duong_dan(pet.get("image"))
+    Helps someone with several Naota tabs open tell them apart. On once a picture exists unless
+    `favicon` is false. The name is resolved by avatar_upload, so settings cannot point at other files."""
+    dashboard = cfgmod.read_settings().get("dashboard") or {}
+    pet = dashboard.get("pet") or {}
+    if isinstance(pet, dict) and pet.get("favicon") is not False:
+        return avatar_upload.duong_dan(pet.get("image"))
+    return None
+
+
+def _tab_icon():
+    return _pet_icon_file() or _active_logo()
+
+
+def _icon_type(path) -> str:
+    return _ICON_MEDIA.get(path.suffix.lower(), "image/png")
 
 
 @app.get("/pet-icon")
 async def pet_icon():
-    """Tab icon from the mascot picture. Public like /brand-logo: the login screen shows it before any session.
-    No picture (or the option is off) falls back to the logo, so a stale link never shows a broken icon."""
-    p = _pet_icon_file() or _current_logo_file() or _DEFAULT_LOGO
-    if not p.exists():
+    """Tab icon from the mascot picture, falling back to the logo. Public, like /brand-logo, since the
+    login screen needs it before any session exists."""
+    icon = _tab_icon()
+    if not icon.exists():
         return JSONResponse({"error": "no icon"}, status_code=404)
-    return FileResponse(str(p), media_type=_ICON_MEDIA.get(p.suffix.lower(), "image/png"),
-                        headers={"Cache-Control": "public, max-age=60", "X-Content-Type-Options": "nosniff"})
+    headers = {"Cache-Control": "public, max-age=60", "X-Content-Type-Options": "nosniff"}
+    return FileResponse(str(icon), media_type=_icon_type(icon), headers=headers)
 
 
 @app.get("/robots.txt", include_in_schema=False)
 async def robots_txt():
-    """Tells AI crawlers and unknown robots to fetch nothing (bot_shield.robots_txt explains why the big search engines
-    are let through to a 403 + noindex instead). Public: a crawler has no session."""
+    """Asks AI crawlers and unknown robots to fetch nothing (see bot_shield.robots_txt). Public."""
     return PlainTextResponse(bot_shield.robots_txt(), headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.get("/favicon.ico")
 async def favicon_ico():
-    """Favicon = logo hiện tại. Trình duyệt LUÔN tự gọi /favicon.ico và cache rất lì;
-    trước đây route này trả 404 nên tab giữ icon cũ. Trả thẳng ảnh logo cho khớp app.
-    The mascot picture wins when the owner made it the tab icon (see _pet_icon_file)."""
-    p = _pet_icon_file() or _current_logo_file() or _DEFAULT_LOGO
-    if not p.exists():
+    """The current tab icon (mascot picture or logo). Browsers request /favicon.ico on their own and
+    cache it hard, so answering with the real logo keeps the tab in step with the app."""
+    icon = _tab_icon()
+    if not icon.exists():
         return JSONResponse({"error": "no favicon"}, status_code=404)
-    media = _ICON_MEDIA.get(p.suffix.lower(), "image/png")
-    return FileResponse(str(p), media_type=media, headers={"Cache-Control": "public, max-age=300"})
+    return FileResponse(str(icon), media_type=_icon_type(icon), headers={"Cache-Control": "public, max-age=300"})
 
 
-# ============================================
-# Ảnh đại diện tự tải lên cho trợ lý và nhóm (server/avatar_upload.py). Tải lên chỉ trả TÊN ảnh; gắn vào trợ lý
-# qua POST /agents (avatar_image), vào nhóm qua PATCH /teams/{id} (avatar_image).
-# ============================================
+# Avatars uploaded for assistants and teams (server/avatar_upload.py). An upload returns only the
+# picture's name; it is attached through POST /agents or PATCH /teams/{id} (avatar_image).
 @app.post("/avatars/upload")
 async def avatar_upload_post(file: UploadFile = File(...), full: _Optional[UploadFile] = File(None)):
-    data = await file.read(avatar_upload.MAX_BYTES + 1)
+    content = await file.read(avatar_upload.MAX_BYTES + 1)
     try:
-        name = await asyncio.to_thread(avatar_upload.luu, data)
+        stored = await asyncio.to_thread(avatar_upload.luu, content)
     except ValueError as exc:
-        msg = {"avatar_too_big": localefmt.chu("Ảnh quá lớn (tối đa 2MB).", "Image too large (max 2MB)."),
-               "avatar_empty": localefmt.chu("File rỗng.", "The file is empty.")}.get(
-            str(exc), localefmt.chu("Chỉ nhận ảnh PNG, JPG, WEBP hoặc GIF.", "Only PNG, JPG, WEBP or GIF images are accepted."))
-        return JSONResponse({"ok": False, "code": str(exc), "error": msg}, status_code=400)
-    # `full`: the whole picture for the zoom view (agent-avatar.js). Optional and never fails the upload.
-    kept = False
+        code = str(exc)
+        if code == "avatar_too_big":
+            reason = localefmt.chu("Ảnh quá lớn (tối đa 2MB).", "Image too large (max 2MB).")
+        elif code == "avatar_empty":
+            reason = localefmt.chu("File rỗng.", "The file is empty.")
+        else:
+            reason = localefmt.chu(
+                "Chỉ nhận ảnh PNG, JPG, WEBP hoặc GIF.", "Only PNG, JPG, WEBP or GIF images are accepted."
+            )
+        return JSONResponse({"ok": False, "code": code, "error": reason}, status_code=400)
+    has_full = False
     if full is not None:
-        big = await full.read(avatar_upload.FULL_MAX_BYTES + 1)
-        kept = await asyncio.to_thread(avatar_upload.save_full, name, big)
-    return {"ok": True, "image": name, "url": "/avatars/" + name, "full": kept}
+        # The uncropped picture for the zoom view (agent-avatar.js); optional, never fails the upload.
+        original = await full.read(avatar_upload.FULL_MAX_BYTES + 1)
+        has_full = await asyncio.to_thread(avatar_upload.save_full, stored, original)
+    return {"ok": True, "image": stored, "url": f"/avatars/{stored}", "full": has_full}
+
+
+# Avatar names are content hashes (a new picture gets a new name), so browsers may keep them forever.
+_AVATAR_HEADERS = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
 
 
 @app.get("/avatars/full/{name}")
 async def avatar_full_get(name: str):
-    """The large copy of an avatar for the zoom view; 404 when the avatar has none (uploaded before large copies were kept)."""
-    p = avatar_upload.full_path(name)
-    if p is None:
+    """The large copy for the zoom view; 404 for avatars uploaded before large copies were kept."""
+    found = avatar_upload.full_path(name)
+    if found is None:
         return JSONResponse({"error": "not found"}, status_code=404)
-    return FileResponse(str(p), headers={"Cache-Control": "private, max-age=31536000, immutable",
-                                         "X-Content-Type-Options": "nosniff"})
+    return FileResponse(str(found), headers=dict(_AVATAR_HEADERS))
 
 
 @app.get("/avatars/{name}")
 async def avatar_get(name: str):
-    p = avatar_upload.duong_dan(name)
-    if p is None:
+    found = avatar_upload.duong_dan(name)
+    if found is None:
         return JSONResponse({"error": "not found"}, status_code=404)
-    # Tên là băm nội dung: đổi ảnh là đổi tên, nên trình duyệt giữ mãi được. nosniff: chỉ hiện như ảnh.
-    return FileResponse(str(p), headers={"Cache-Control": "private, max-age=31536000, immutable",
-                                         "X-Content-Type-Options": "nosniff"})
+    return FileResponse(str(found), headers=dict(_AVATAR_HEADERS))
+
+
+def _drop_custom_logos():
+    """Delete every stored logo.* (any extension); a file that will not go is left."""
+    for stale in cfgmod.BRANDING_DIR.glob("logo.*"):
+        try:
+            stale.unlink()
+        except Exception:
+            pass
+
+
+def _bump_logo_setting(suffix: str) -> int:
+    """Record the logo extension and raise logo_v so clients reload it. Returns the new logo_v."""
+    settings = cfgmod.read_settings()
+    branding = settings.setdefault("branding", {})
+    branding["logo_ext"] = suffix
+    branding["logo_v"] = int(branding.get("logo_v", 0) or 0) + 1
+    cfgmod.write_settings(settings)
+    return branding["logo_v"]
 
 
 @app.post("/branding/logo")
 async def branding_logo_set(file: UploadFile = File(...)):
-    ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext == ".jpe":
-        ext = ".jpg"
-    if ext not in _LOGO_EXTS:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Chỉ nhận ảnh PNG / JPG / WEBP / GIF",
-                                                                 "Only PNG / JPG / WEBP / GIF images are accepted")},
-                            status_code=400)
-    data = await file.read()
-    if not data:
-        return JSONResponse({"ok": False, "error": localefmt.chu("File rỗng", "File is empty")}, status_code=400)
-    if len(data) > _MAX_LOGO_BYTES:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Ảnh quá lớn (tối đa 5MB)",
-                                                                 "Image too large (max 5MB)")}, status_code=400)
+    suffix = os.path.splitext(file.filename or "")[1].lower()
+    suffix = ".jpg" if suffix == ".jpe" else suffix
+    if suffix not in _LOGO_EXTS:
+        return _bad_request("Chỉ nhận ảnh PNG / JPG / WEBP / GIF", "Only PNG / JPG / WEBP / GIF images are accepted")
+    content = await file.read()
+    if not content:
+        return _bad_request("File rỗng", "File is empty")
+    if len(content) > _MAX_LOGO_BYTES:
+        return _bad_request("Ảnh quá lớn (tối đa 5MB)", "Image too large (max 5MB)")
     try:
         cfgmod.BRANDING_DIR.mkdir(parents=True, exist_ok=True)
-        for old in cfgmod.BRANDING_DIR.glob("logo.*"):   # xoá ảnh cũ mọi đuôi, tránh file thừa
-            try:
-                old.unlink()
-            except Exception:
-                pass
-        (cfgmod.BRANDING_DIR / f"logo{ext}").write_bytes(data)
-    except Exception as e:
-        return JSONResponse({"ok": False, "error": localefmt.chu(f"Lưu ảnh thất bại: {e}",
-                                                                 f"Failed to save image: {e}")}, status_code=500)
-    cfg = cfgmod.read_settings()
-    cfg.setdefault("branding", {})
-    cfg["branding"]["logo_ext"] = ext
-    cfg["branding"]["logo_v"] = int(cfg["branding"].get("logo_v", 0) or 0) + 1
-    cfgmod.write_settings(cfg)
-    return {"ok": True, "logo_v": cfg["branding"]["logo_v"]}
+        _drop_custom_logos()
+        (cfgmod.BRANDING_DIR / f"logo{suffix}").write_bytes(content)
+    except Exception as exc:
+        return _bad_request(f"Lưu ảnh thất bại: {exc}", f"Failed to save image: {exc}", 500)
+    return {"ok": True, "logo_v": _bump_logo_setting(suffix)}
 
 
 @app.post("/branding/logo/reset")
 async def branding_logo_reset():
     try:
         if cfgmod.BRANDING_DIR.exists():
-            for old in cfgmod.BRANDING_DIR.glob("logo.*"):
-                try:
-                    old.unlink()
-                except Exception:
-                    pass
+            _drop_custom_logos()
     except Exception:
         pass
-    cfg = cfgmod.read_settings()
-    cfg.setdefault("branding", {})
-    cfg["branding"]["logo_ext"] = ""
-    cfg["branding"]["logo_v"] = int(cfg["branding"].get("logo_v", 0) or 0) + 1
-    cfgmod.write_settings(cfg)
+    _bump_logo_setting("")
     return {"ok": True}
 
 
-# Tên miền riêng + HTTPS (Caddy On-Demand TLS) đã bóc sang routes/domain.py.
-# Vị trí lời gọi register quyết định thứ tự route - xem routes/__init__.py.
-import routes.domain as domain_routes   # noqa: E402
+# Custom domain + HTTPS (Caddy on-demand TLS) live in routes/domain.py. Where register() is called
+# decides the route order; see routes/__init__.py.
+import routes.domain as domain_routes  # noqa: E402
+
 domain_routes.register(app, domain_routes.DomainDeps(deploy_mode=lambda: _deploy_mode()))
 
 
-# ============================================
-# TTS - Edge TTS (giọng Vietnamese chuẩn, miễn phí)
-# ============================================
+# Text to speech.
 def _rate_to_speed(rate: str) -> float:
-    """'+10%' / '-20%' → tốc độ 1.1 / 0.8 cho OpenAI (kẹp 0.25..4.0)."""
+    """Edge-style rate ("+10%", "-20%") as an OpenAI speed (1.1, 0.8), kept within 0.25..4.0."""
     try:
-        pct = float((rate or "").strip().replace("%", ""))
-        return max(0.25, min(4.0, 1.0 + pct / 100.0))
+        percent = float((rate or "").strip().replace("%", ""))
     except Exception:
         return 1.0
+    return min(4.0, max(0.25, 1.0 + percent / 100.0))
+
+
+def _edge_audio(piece) -> bytes:
+    """The audio bytes of one Edge TTS stream item, or b"" for anything else (word boundaries...)."""
+    return piece["data"] if piece["type"] == "audio" else b""
 
 
 async def _tts_edge(text: str, voice: str, rate: str) -> bytes:
-    import edge_tts   # lazy - xem ghi chú ở đầu file
-    communicate = edge_tts.Communicate(text, voice, rate=rate)
-    buf = bytearray()
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            buf.extend(chunk["data"])
-    return bytes(buf)
+    import edge_tts  # imported on use, keeps startup light
+
+    collected = bytearray()
+    async for piece in edge_tts.Communicate(text, voice, rate=rate).stream():
+        collected += _edge_audio(piece)
+    return bytes(collected)
 
 
-# Pauses before Edge TTS retries 2 and 3. Only a request that failed fast (a dropped connection) is
-# retried: one that hung for _TTS_EDGE_RETRY_FAST_S or more is not, so a dead Edge never triples the wait.
+# Edge TTS often drops a single request. Before any audio arrives the same voice is tried again after
+# these pauses; a request that took _TTS_EDGE_RETRY_FAST_S or longer to fail is not retried, so a dead
+# Edge does not multiply the wait.
 _TTS_EDGE_RETRY_DELAYS = (0.3, 0.8)
 _TTS_EDGE_RETRY_FAST_S = 5.0
 
 
 async def _tts_edge_stream(text: str, voice: str, rate: str):
-    """Edge TTS STREAMING: trả (khúc đầu, generator các khúc sau).
+    """Streaming Edge TTS: returns (first audio chunk, async generator of every chunk from the first).
 
-    Vì sao tách khúc đầu ra: Voice V1 phát audio ngay khi Edge sinh khúc đầu thay vì gom cả
-    câu (câu 600 ký tự gom xong mất 1-2 giây, người nghe tưởng máy treo). Nhưng lỗi Edge
-    (mạng, giọng không tồn tại) phải thành 502 thật để client còn rơi về đường dự phòng, mà
-    StreamingResponse đã gửi header 200 rồi thì không đổi được nữa. Nên đợi CHO ĐƯỢC khúc đầu
-    trước khi trả response, lỗi thì nổ ở đây, còn các khúc sau mới stream.
-    """
-    import edge_tts   # lazy - xem ghi chú ở đầu file
-    # Edge often drops a single request: retry the SAME voice while no audio byte has
-    # arrived yet; once the first chunk is out the response is committed and streams as is.
-    attempts = len(_TTS_EDGE_RETRY_DELAYS) + 1
-    for attempt in range(1, attempts + 1):
-        first = b""
-        started = time.monotonic()
-        it = edge_tts.Communicate(text, voice, rate=rate).stream()
+    The route waits for the first chunk before answering, so an Edge failure still becomes a real 502
+    (the client then falls back) instead of an empty 200 stream; the rest is streamed as it comes."""
+    import edge_tts  # imported on use, keeps startup light
+
+    tries = 1 + len(_TTS_EDGE_RETRY_DELAYS)
+    attempt = 0
+    while True:
+        attempt += 1
+        begun = time.monotonic()
+        source = edge_tts.Communicate(text, voice, rate=rate).stream()
+        head = b""
         try:
-            async for chunk in it:
-                if chunk["type"] == "audio" and chunk["data"]:
-                    first = chunk["data"]
+            async for piece in source:
+                head = _edge_audio(piece)
+                if head:
                     break
-            if not first:
+            if not head:
                 raise RuntimeError("Edge TTS returned no audio.")
-            break
-        except Exception as e:
+        except Exception as exc:
             try:
-                await it.aclose()   # free the half-open Edge socket before the next try
+                await source.aclose()  # release the half-open connection
             except Exception:
                 pass
-            if attempt >= attempts or time.monotonic() - started >= _TTS_EDGE_RETRY_FAST_S:
+            slow = time.monotonic() - begun >= _TTS_EDGE_RETRY_FAST_S
+            if slow or attempt >= tries:
                 raise
-            print(f"[TTS edge] attempt {attempt}/{attempts} failed ({type(e).__name__}), retrying",
-                  file=sys.stderr)
+            print(f"[TTS edge] attempt {attempt}/{tries} failed ({type(exc).__name__}), retrying", file=sys.stderr)
             await asyncio.sleep(_TTS_EDGE_RETRY_DELAYS[attempt - 1])
+            continue
+        break
 
-    async def _rest():
-        yield first
-        async for chunk in it:
-            if chunk["type"] == "audio" and chunk["data"]:
-                yield chunk["data"]
+    async def whole():
+        yield head
+        async for piece in source:
+            more = _edge_audio(piece)
+            if more:
+                yield more
 
-    return first, _rest()
+    return head, whole()
 
 
 async def _tts_openai(text: str, rate: str, cfg: dict) -> bytes:
     import httpx
-    key = (cfg.get("model", {}) or {}).get("openai_api_key", "")
-    if not key:
+
+    api_key = (cfg.get("model", {}) or {}).get("openai_api_key", "")
+    if not api_key:
         raise RuntimeError("Chưa có OpenAI API key (đặt ở Models / Cài đặt).")
-    v = cfg.get("voice", {}) or {}
-    payload = {
-        "model": v.get("openai_tts_model") or "gpt-4o-mini-tts",
-        "voice": v.get("openai_tts_voice") or "alloy",
-        "input": text, "response_format": "mp3", "speed": _rate_to_speed(rate),
+    voice_cfg = cfg.get("voice", {}) or {}
+    request = {
+        "model": voice_cfg.get("openai_tts_model") or "gpt-4o-mini-tts",
+        "voice": voice_cfg.get("openai_tts_voice") or "alloy",
+        "input": text,
+        "response_format": "mp3",
+        "speed": _rate_to_speed(rate),
     }
-    async with httpx.AsyncClient(timeout=60) as client:
-        r = await client.post("https://api.openai.com/v1/audio/speech",
-                              headers={"Authorization": f"Bearer {key}"}, json=payload)
-        r.raise_for_status()
-        return r.content
+    async with httpx.AsyncClient(timeout=60) as http:
+        reply = await http.post(
+            "https://api.openai.com/v1/audio/speech", headers={"Authorization": f"Bearer {api_key}"}, json=request
+        )
+        reply.raise_for_status()
+        return reply.content
 
 
 async def _tts_elevenlabs(text: str, cfg: dict) -> bytes:
-    import tts_eleven   # model that speaks Vietnamese, shared with voice notes
+    import tts_eleven  # the Vietnamese-capable model, shared with voice notes
+
     return await tts_eleven.synth(text, cfg)
 
 
@@ -23186,363 +23254,422 @@ async def tts(
     rate: str = Query("+5%"),
     en: str = Query(""),
 ):
-    """Sinh audio đúng nhà cung cấp đã chọn; lỗi không được âm thầm đổi giọng.
+    """Speak `text` with the chosen provider. A failure is reported, never answered with another voice.
 
-    `en` ("1" | "0"): whether the whole message is English, decided by the browser. An English
-    answer is read in English, a Vietnamese one keeps the Vietnamese way of saying English words."""
+    `en` is the browser's verdict on whether the whole message is English ("1"/"0"): English is read
+    in English, Vietnamese keeps the Vietnamese pronunciation of English words."""
     import sys
     from fastapi import HTTPException, Response
-    if voice == "auto":
-        # "Auto by language" is resolved per chunk in the browser (voice-lang.js); a page cached
-        # from an older version can still send the raw value, which Edge would refuse.
-        voice = "en-US-EmmaMultilingualNeural"
     from fastapi.responses import StreamingResponse
+
+    if voice == "auto":
+        # "Auto by language" is resolved per chunk in the browser (voice-lang.js); a page cached from
+        # an older version may still send the raw value, which Edge rejects.
+        voice = "en-US-EmmaMultilingualNeural"
     cfg = cfgmod.read_settings()
-    provider = ((cfg.get("voice", {}) or {}).get("tts_provider") or "edge").lower()
-    # Edge đi đường STREAM (Voice V1): byte đầu tới trình duyệt ngay khi Edge sinh ra, thẻ
-    # <audio> của Chrome phát dần mp3 chunked. `Accept-Ranges: none` để trình duyệt khỏi hỏi
-    # Range trên một stream không có Content-Length.
-    _stream_headers = {"Cache-Control": "no-cache", "Accept-Ranges": "none"}
-
-    async def _edge_streaming():
-        # Câu tiếng Việt xen từ tiếng Anh: đọc từ tiếng Anh theo kiểu người Việt nói ("GitHub
-        # Actions" -> "ghít hắp ác sừn"), cả câu một giọng người dùng đã chọn. Chỉ đổi chữ ĐƯA
-        # CHO LOA; khung chat vẫn hiện chữ gốc. Câu thuần tiếng Anh giữ nguyên. Xem phien_am.py.
-        # Answer written in English: read in English, a vi-VN voice swapped for Emma.
-        english = {"1": True, "0": False}.get(en)
-        doc, spoken_voice = phien_am.speech_plan(text, voice, english)
-        _first, gen = await _tts_edge_stream(doc, spoken_voice, rate)
-        return StreamingResponse(gen, media_type="audio/mpeg", headers=_stream_headers)
-
+    engine = ((cfg.get("voice", {}) or {}).get("tts_provider") or "edge").lower()
     audio = b""
     try:
-        if provider == "openai":
-            audio = await _tts_openai(text, rate, cfg)
-        elif provider == "elevenlabs":
+        if engine == "elevenlabs":
             audio = await _tts_elevenlabs(text, cfg)
+        elif engine == "openai":
+            audio = await _tts_openai(text, rate, cfg)
         else:
-            return await _edge_streaming()
-    except Exception as e:
-        print(f"[TTS {provider}] {type(e).__name__}", file=sys.stderr)
-        raise HTTPException(502, localefmt.chu(
+            # Edge streams: the first bytes reach the browser as soon as Edge produces them.
+            # phien_am adapts only the SPOKEN text (English words said the Vietnamese way, or an
+            # English answer read by an English voice); the chat keeps the original text.
+            is_english = {"1": True, "0": False}.get(en)
+            spoken_text, spoken_voice = phien_am.speech_plan(text, voice, is_english)
+            _head, chunks = await _tts_edge_stream(spoken_text, spoken_voice, rate)
+            # No Content-Length on a stream, so tell the browser not to ask for byte ranges.
+            stream_headers = {"Cache-Control": "no-cache", "Accept-Ranges": "none"}
+            return StreamingResponse(chunks, media_type="audio/mpeg", headers=stream_headers)
+    except Exception as exc:
+        print(f"[TTS {engine}] {type(exc).__name__}", file=sys.stderr)
+        unavailable = localefmt.chu(
             "Giọng đã chọn hiện không phát được. Vui lòng thử lại hoặc chọn giọng khác.",
-            "The selected voice cannot play right now. Please try again or choose another voice."))
+            "The selected voice cannot play right now. Please try again or choose another voice.",
+        )
+        raise HTTPException(502, unavailable)
     if not audio:
         raise HTTPException(502, localefmt.chu("TTS không trả audio.", "TTS returned no audio."))
     return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-cache"})
 
 
-# ============================================
-# Voice V2 - nghe bằng Groq, tuỳ chọn giọng nói, nghe nói thẳng (Live)
-# ============================================
+# Voice input, voice settings and Live calls.
 @app.post("/stt")
-async def stt_route(file: UploadFile = File(...), lang: str = Form(""), draft: str = Form(""),
-                    session: str = Form("")):
-    """Dashboard gửi file ghi âm (webm/opus) sau khi hết câu -> chữ qua Groq Whisper.
+async def stt_route(
+    file: UploadFile = File(...), lang: str = Form(""), draft: str = Form(""), session: str = Form("")
+):
+    """A finished dashboard recording (webm/opus) turned into text by the selected ear.
 
-    Dùng lại đúng `stt.groq_nghe` của kênh Telegram/Zalo. Trả `{"ok": true, "text": ...}` hoặc
-    `{"ok": false, "ly_do": ...}`; trình duyệt lỗi thì giữ chữ của Web Speech, không mất lượt.
-    """
+    Answers {"ok": true, "text": ...} or {"ok": false, "ly_do": ...}; on failure the browser keeps the
+    Web Speech text, so the turn is not lost."""
     cfg = cfgmod.read_settings()
-    data = await file.read()
-    # `session` is the chat being dictated into. A partner's chat (or a chat pinned to a model) hears with
-    # the ear of that model's vendor, not the main model's (`_ear_brain_provider`).
-    row = None
-    if session.strip():
+    recording = await file.read()
+    # `session` is the chat being dictated into: a partner's chat, or one pinned to a model, hears
+    # with that model vendor's ear (`_ear_brain_provider`).
+    chat_row = None
+    wanted = session.strip()
+    if wanted:
         try:
-            row = await asyncio.to_thread(lambda: get_store().get_session(session.strip()[:120]))
-        except Exception:  # noqa: BLE001 - an unknown session is the main model's ear
-            row = None
-    # Tai đang được chọn (voice_ear.select_ear). Trình duyệt chỉ tải lên khi /voice/ear báo có
-    # tai dạng tải lên; chặn thêm ở đây phòng trang cũ còn mở. Không có tai thì trả ok=false,
-    # trình duyệt giữ chữ Web Speech như trước.
-    ear = voice_ear.select_ear(cfg, _ear_brain_provider(cfg, row=row))
+            chat_row = await asyncio.to_thread(lambda: get_store().get_session(wanted[:120]))
+        except Exception:  # noqa: BLE001 - an unknown chat uses the main model's ear
+            chat_row = None
+    # The browser uploads only when /voice/ear reports an upload ear; this guard covers a stale page.
+    ear = voice_ear.select_ear(cfg, _ear_brain_provider(cfg, row=chat_row))
     if ear["kind"] != "upload":
-        return {"ok": False, "text": "", "model": "",
-                "ly_do": "tai_tat" if ear["reason"] == voice_ear.REASON_OFF else "thieu_key"}
-    # Mồi từ vựng, sửa tên trợ lý, đối chiếu bản nháp: xem voice_ear.transcribe_upload.
-    # WebSocket còn quét nghe_sua.sua thêm lần nữa (cho cả chữ Web Speech); hàm idempotent.
-    return await voice_ear.transcribe_upload(cfg, data, file.filename or "voice.webm", lang, draft,
-                                             provider=ear["provider"], fallbacks=ear.get("fallbacks") or ())
+        reason = "tai_tat" if ear["reason"] == voice_ear.REASON_OFF else "thieu_key"
+        return {"ok": False, "text": "", "model": "", "ly_do": reason}
+    # Vocabulary hints, assistant-name fixes and the draft check happen in voice_ear.transcribe_upload.
+    return await voice_ear.transcribe_upload(
+        cfg,
+        recording,
+        file.filename or "voice.webm",
+        lang,
+        draft,
+        provider=ear["provider"],
+        fallbacks=ear.get("fallbacks") or (),
+    )
 
 
 @app.post("/stt/fix")
 async def stt_fix_route(request: Request):
-    """Fix what the mic heard, see transcript_fix.py.
+    """Correct what the mic heard (transcript_fix.py).
 
-    Body {"text": "...", "final": true, "context": ["recent message", ...], "quick": bool}: the main brain rewrites the
-    whole sentence in context; with `quick` (the ear heard it) never through a subscription CLI. Without `final` (a
-    page from before): the older word-level fix. Never an error: any trouble gives back the result of the word rules.
-    """
+    Body {"text", "final", "context": [recent messages], "quick"}. With `final` the main brain rewrites
+    the whole sentence in context (`quick`: the text came from a speech model, so only a model that
+    answers within a second may polish it, never a subscription CLI). Without `final` (an older page)
+    the word-level fix runs. Never an error: trouble falls back to the word rules.
+
+    The text is never truncated here: a cut once lost everything past ~2.5 minutes of dictation."""
     try:
         body = await request.json()
     except Exception:
         return {"ok": False, "text": "", "ly_do": "json_hong"}
-    # 2026-11-13: never cut here. The text used to be cut at 2000 characters and the answer replaced the whole
-    # dictation in the browser, so everything after about two and a half minutes of speech was lost. transcript_fix
-    # keeps every word of a long text and only decides whether a model reads it.
-    text = str((body or {}).get("text") or "")
+    body = body or {}
+    heard = str(body.get("text") or "")
     cfg = cfgmod.read_settings()
-    # `final`: the recording ended, the main brain rewrites the whole sentence with the chat as context.
-    if (body or {}).get("final"):
-        ctx = (body or {}).get("context") or []
-        ctx = [str(c)[:300] for c in ctx[-6:]] if isinstance(ctx, list) else []
-        # `quick`: a speech model heard the text, so only a model that answers in a second may polish it.
-        quick = bool((body or {}).get("quick"))
-        return {"ok": True, **await transcript_fix.rewrite_transcript(cfg, text, ctx, quick=quick)}
-    return {"ok": True, **await transcript_fix.fix_transcript(cfg, text)}
+    if not body.get("final"):
+        return {"ok": True, **await transcript_fix.fix_transcript(cfg, heard)}
+    recent = body.get("context") or []
+    recent = [str(line)[:300] for line in recent[-6:]] if isinstance(recent, list) else []
+    rewritten = await transcript_fix.rewrite_transcript(cfg, heard, recent, quick=bool(body.get("quick")))
+    return {"ok": True, **rewritten}
 
 
 @app.get("/chat/suggest")
 def chat_suggest_state():
-    """Whether the suggested next message is on (the "+" menu of the composer shows the switch), and `live`: how
-    patiently the box may ask for the rest of a draft while the owner types (None: it does not ask)."""
-    cfg = cfgmod.read_settings()
-    return {"enabled": next_prompt.enabled(cfg), "live": next_prompt.live_policy(cfg)}
+    """Whether next-message suggestions are on (switch in the composer's "+" menu), and `live`: how
+    eagerly the box may complete a draft while the owner types (None: it does not)."""
+    settings = cfgmod.read_settings()
+    return {"enabled": next_prompt.enabled(settings), "live": next_prompt.live_policy(settings)}
 
 
 @app.get("/chat/plan")
 def chat_plan_state():
-    """Whether the API brains get naota_plan (plan_tool.py); the "+" menu of the composer shows the switch."""
+    """Whether API brains get the naota_plan tool (plan_tool.py); switch in the composer's "+" menu."""
     import plan_tool
+
     return {"enabled": plan_tool.enabled(cfgmod.read_settings())}
 
 
 @app.post("/chat/suggest")
 async def chat_suggest(request: Request):
-    """The owner's likely next message once Naota has answered, see next_prompt.py.
+    """The owner's likely next message after Naota answered (next_prompt.py).
 
-    Body {"context": [{"role": "user"|"assistant", "text": "..."}, ...]}, the last messages on screen, oldest first.
-    With "draft" (what the owner has typed so far, 2026-11-13) the answer is only the REST of that sentence, and
-    "hint" carries the suggestion that was showing. Never an error: any trouble gives an empty suggestion, and the
-    chat box keeps its usual placeholder."""
+    Body {"context": [{"role", "text"}, ...]} oldest first. With a non-empty "draft" only the rest of
+    that sentence comes back, and "hint" is the suggestion that was showing. Never an error: trouble
+    yields an empty suggestion and the box keeps its placeholder."""
     try:
         body = await request.json()
     except Exception:
         return {"ok": False, "text": ""}
-    body = body if isinstance(body, dict) else {}
-    cfg = cfgmod.read_settings()
-    ctx = body.get("context")
-    if isinstance(body.get("draft"), str) and body["draft"]:
-        return {"ok": True, **await next_prompt.complete(cfg, ctx, body["draft"], body.get("hint") or "")}
-    return {"ok": True, **await next_prompt.suggest(cfg, ctx), "live": next_prompt.live_policy(cfg)}
+    if not isinstance(body, dict):
+        body = {}
+    settings = cfgmod.read_settings()
+    recent = body.get("context")
+    draft = body.get("draft")
+    if draft and isinstance(draft, str):
+        return {"ok": True, **await next_prompt.complete(settings, recent, draft, body.get("hint") or "")}
+    suggestion = await next_prompt.suggest(settings, recent)
+    return {"ok": True, **suggestion, "live": next_prompt.live_policy(settings)}
 
 
 @app.get("/voice/call")
 def voice_call_route():
-    """Đường gọi của nút mic (voice_call.select_call_engine). Nhẹ, không hỏi mạng: dashboard gọi
-    mỗi lần nạp cài đặt giọng để biết bấm mic là mở ChatGPT Live, Live API hay đường Cơ bản."""
+    """Which engine the mic button opens (ChatGPT Live, a Live API, or Basic). Cheap, no network:
+    the dashboard asks each time it loads the voice settings."""
     return {"ok": True, **voice_call.select_call_engine(cfgmod.read_settings())}
 
 
 @app.get("/voice/ear")
 def voice_ear_route():
-    """Tai nghe lại đang dùng cho lượt nói (voice_ear.select_ear). Nhẹ, không hỏi mạng: dashboard
-    gọi mỗi lần nạp cài đặt giọng, khác /voice/options (có thể mất tới 30 giây vì `agy models`)."""
-    cfg = cfgmod.read_settings()
-    return {"ok": True, **voice_ear.select_ear(cfg, _effective_main(cfg).get("provider", ""))}
+    """The ear used for spoken turns (voice_ear.select_ear). Cheap, unlike /voice/options, which may
+    wait up to 30 seconds on `agy models`."""
+    settings = cfgmod.read_settings()
+    main_provider = _effective_main(settings).get("provider", "")
+    return {"ok": True, **voice_ear.select_ear(settings, main_provider)}
 
 
 def _voice_models_items(lst):
-    """Danh sách model của CLI hay catalog (chuỗi hoặc dict) về dạng [{id, label}]."""
-    return [{"id": x.get("id") or x.get("name") or x, "label": x.get("label") or x.get("name") or x}
-            if isinstance(x, dict) else {"id": str(x), "label": str(x)} for x in (lst or [])]
+    """Model lists from a CLI or the catalog (strings or dicts) as [{"id", "label"}]."""
+    rows = []
+    for entry in lst or []:
+        if isinstance(entry, dict):
+            name = entry.get("name")
+            rows.append({"id": entry.get("id") or name or entry, "label": entry.get("label") or name or entry})
+        else:
+            rows.append({"id": str(entry), "label": str(entry)})
+    return rows
 
 
 def _voice_brain_models(pid: str, cfg: dict) -> list:
-    """Model chọn được của MỘT bộ não giọng (ô Model ở Nâng cao). Chạy ở luồng phụ: `agy
-    models` có khi tới 30 giây. Bộ não API chưa có danh sách: rỗng, trang chỉ hiện "Mặc định"."""
-    m = (cfg or {}).get("model", {}) or {}
+    """Selectable models of one voice brain (Advanced > Model). Run in a worker thread: `agy models`
+    can take 30 seconds. API brains have no list yet, so the page shows only "Default"."""
+    model_cfg = (cfg or {}).get("model", {}) or {}
+    listers = {
+        "antigravity": lambda: _agy_models(model_cfg) or [],
+        "codex": lambda: (model_cfg.get("catalog", {}) or {}).get("openai-oauth") or [],
+        "claude": lambda: claude_cli.list_models() or [],
+        "grok": lambda: (grok_cli.list_models() or []) if grok_cli.find_grok_cli() else [],
+    }
+    lister = listers.get(pid)
+    if lister is None:
+        return []
     try:
-        if pid == "antigravity":
-            return _voice_models_items(_agy_models(m) or [])
-        if pid == "codex":
-            return _voice_models_items((m.get("catalog", {}) or {}).get("openai-oauth") or [])
-        if pid == "claude":
-            return _voice_models_items(claude_cli.list_models() or [])
-        if pid == "grok":
-            return _voice_models_items(grok_cli.list_models() or []) if grok_cli.find_grok_cli() else []
+        return _voice_models_items(lister())
     except Exception:
         return []
-    return []
+
+
+def _voice_cli_models():
+    """(claude models, grok models), each [] on failure. Slow (a large binary scan, a subprocess), so
+    it runs in a worker thread."""
+    try:
+        claude_models = claude_cli.list_models() or []
+    except Exception:
+        claude_models = []
+    try:
+        grok_models = (grok_cli.list_models() or []) if grok_cli.find_grok_cli() else []
+    except Exception:
+        grok_models = []
+    return claude_models, grok_models
+
+
+def _voice_brain_entry(pid, spec, model_cfg, agy_models, claude_models, grok_models) -> dict:
+    """One voice brain of the detailed card: availability, models and a hint.
+
+    Plan brains read the Models page's sign-in state; nothing here touches the network."""
+    entry = {"id": pid, "label": spec["label"], "available": not spec["key_field"] or bool(model_cfg.get(spec["key_field"]))}
+    if spec["default_model"]:
+        entry["default_model"] = spec["default_model"]
+    if pid == "antigravity":
+        installed = agy_models is not None
+        entry["available"] = installed
+        entry["models"] = _voice_models_items(agy_models)
+        entry["hint"] = "" if installed else localefmt.chu(
+            "Chưa cài agy. Cài rồi Re-check ở trang Models.",
+            "agy is not installed. Install it, then Re-check on the Models page.",
+        )
+    elif pid == "codex":
+        oauth = model_cfg.get("openai_oauth") or {}
+        entry["available"] = bool(oauth.get("access_token") or oauth.get("refresh_token"))
+        entry["models"] = _voice_models_items((model_cfg.get("catalog", {}) or {}).get("openai-oauth") or [])
+        if entry["available"]:
+            entry["hint"] = localefmt.chu(
+                "Đi HTTP stream trên gói ChatGPT, không dựng tiến trình: đường gói nhanh nhất.",
+                "HTTP streaming on the ChatGPT plan, no process to start: the fastest plan route.",
+            )
+        else:
+            entry["hint"] = localefmt.chu(
+                "Chưa kết nối ChatGPT. Vào trang Models bấm Kết nối.",
+                "ChatGPT is not connected. Go to the Models page and click Connect.",
+            )
+    elif pid == "claude":
+        try:
+            import claude_sdk_engine
+
+            entry["available"] = bool(claude_sdk_engine.sdk_available() and claude_cli.find_claude_cli())
+        except Exception:
+            entry["available"] = False
+        entry["models"] = _voice_models_items(claude_models)
+        if entry["available"]:
+            entry["hint"] = localefmt.chu(
+                "Giữ một phiên Claude Code sống suốt lúc nói, không tool, không MCP. Chọn haiku cho nhanh nhất.",
+                "Keeps one Claude Code session alive while you talk, no tools, no MCP. "
+                "Pick haiku for the fastest replies.",
+            )
+        else:
+            entry["hint"] = localefmt.chu(
+                "Chưa cài hoặc chưa đăng nhập Claude Code. Xem trang Models.",
+                "Claude Code is not installed or not signed in. See the Models page.",
+            )
+    elif pid == "grok":
+        try:
+            entry["available"] = bool(grok_cli.find_grok_cli())
+        except Exception:
+            entry["available"] = False
+        entry["models"] = _voice_models_items(grok_models) if entry["available"] else []
+        if entry["available"]:
+            entry["hint"] = localefmt.chu(
+                "Mỗi câu một lượt grok headless, nối lại mạch cũ nên có ký ức. "
+                "Chữ về từng mẩu nên đọc được ngay khi Grok đang viết.",
+                "One headless grok turn per sentence, resuming the thread so it remembers. "
+                "Text arrives piece by piece, so speech starts while Grok writes.",
+            )
+        else:
+            entry["hint"] = localefmt.chu(
+                "Chưa cài Grok Build (grok). Xem trang Models.",
+                "Grok Build (grok) is not installed. See the Models page.",
+            )
+    return entry
 
 
 @app.get("/voice/options")
 async def voice_options(brains: int = 1):
-    """Cho thẻ Giọng nói ở trang Cài đặt: cái gì đang sẵn, key nào đã có, đường gọi đang dùng.
+    """Everything the Voice card of Settings needs: what is available, which keys exist, the call path.
 
-    `brains=0` (thẻ gọn): bỏ danh sách bộ não giọng, nên không chạy `agy models` (có khi
-    tới 30 giây). Thẻ gọn chọn bộ não giọng bằng `brain_choices` (không có danh sách model), mặc định
-    máy tự chọn (voice_brain.auto_brain)."""
+    `brains=0` (compact card) skips the voice brain list and so never runs `agy models` (up to 30 s);
+    that card picks a brain from `brain_choices`, defaulting to voice_brain.auto_brain."""
     cfg = cfgmod.read_settings()
-    m = cfg.get("model", {}) or {}
-    v = cfg.get("voice", {}) or {}
-    agy_models = None
-    claude_models, grok_models = [], []
+    model_cfg = cfg.get("model", {}) or {}
+    voice_cfg = cfg.get("voice", {}) or {}
+    agy_models, claude_models, grok_models = None, [], []
     if brains:
-        def _cli_models():
-            # Performance: `claude` is a 200 MB binary scan the first time (3 s measured) and `grok models`
-            # a subprocess with a 20 s timeout. Both used to run on the event loop inside the loop below.
-            try:
-                c = claude_cli.list_models() or []
-            except Exception:
-                c = []
-            try:
-                g = (grok_cli.list_models() or []) if grok_cli.find_grok_cli() else []
-            except Exception:
-                g = []
-            return c, g
-        # Luồng phụ: `agy models` có thể mất tới 30 giây, chạy trên loop là cả app đứng theo.
-        r_agy, r_cli = await asyncio.gather(asyncio.to_thread(_agy_models, m),
-                                            asyncio.to_thread(_cli_models), return_exceptions=True)
-        agy_models = None if isinstance(r_agy, BaseException) else r_agy
-        if not isinstance(r_cli, BaseException):
-            claude_models, grok_models = r_cli
-    keys = {k: bool(m.get(k)) for k in ("groq_api_key", "gemini_api_key", "openai_api_key", "openrouter_key")}
-    _chatgpt_live_ok = codex_realtime.realtime_available(cfg)
+        # Both lookups are slow, so they run in worker threads, never on the event loop.
+        agy_result, cli_result = await asyncio.gather(
+            asyncio.to_thread(_agy_models, model_cfg), asyncio.to_thread(_voice_cli_models), return_exceptions=True
+        )
+        if not isinstance(agy_result, BaseException):
+            agy_models = agy_result
+        if not isinstance(cli_result, BaseException):
+            claude_models, grok_models = cli_result
+    has_key = {
+        name: bool(model_cfg.get(name))
+        for name in ("groq_api_key", "gemini_api_key", "openai_api_key", "openrouter_key")
+    }
+    chatgpt_live = codex_realtime.realtime_available(cfg)
 
-    def _san(key_field):
-        return True if not key_field else bool(m.get(key_field))
-
-    # Vẽ từ voice_brain.BRAIN_PROVIDERS / STT_PROVIDERS chứ không chép lại danh sách ở đây:
-    # trang Cài đặt và đường LƯU phải soi CÙNG một danh sách, không thì thêm nhà cung cấp mới
-    # là giao diện cho chọn mà server lặng lẽ bỏ.
-    _models_items = _voice_models_items
-
+    # Lists come from voice_brain / voice_ear / voice_live so that this page and the save path check
+    # the same providers.
     brain_list = []
-    for pid, p in (voice_brain.BRAIN_PROVIDERS.items() if brains else ()):
-        item = {"id": pid, "label": p["label"], "available": _san(p["key_field"])}
-        if p["default_model"]:
-            item["default_model"] = p["default_model"]
-        if pid == "antigravity":
-            item["available"] = agy_models is not None
-            item["models"] = _models_items(agy_models)
-            item["hint"] = "" if agy_models is not None else localefmt.chu(
-                "Chưa cài agy. Cài rồi Re-check ở trang Models.",
-                "agy is not installed. Install it, then Re-check on the Models page.")
-        # Ba bộ não trên gói (Voice V3): sẵn hay không đọc từ CHÍNH trạng thái đăng nhập của
-        # trang Models, không hỏi mạng ở đây (trang Cài đặt vẽ thẻ này mỗi lần mở).
-        elif pid == "codex":
-            o = m.get("openai_oauth") or {}
-            item["available"] = bool(o.get("access_token") or o.get("refresh_token"))
-            item["models"] = _models_items((m.get("catalog", {}) or {}).get("openai-oauth") or [])
-            item["hint"] = (localefmt.chu("Đi HTTP stream trên gói ChatGPT, không dựng tiến trình: đường gói nhanh nhất.",
-                                          "HTTP streaming on the ChatGPT plan, no process to start: the fastest plan route.")
-                            if item["available"] else
-                            localefmt.chu("Chưa kết nối ChatGPT. Vào trang Models bấm Kết nối.",
-                                          "ChatGPT is not connected. Go to the Models page and click Connect."))
-        elif pid == "claude":
-            try:
-                import claude_sdk_engine as _cse
-                item["available"] = bool(_cse.sdk_available() and claude_cli.find_claude_cli())
-            except Exception:
-                item["available"] = False
-            item["models"] = _models_items(claude_models)
-            item["hint"] = (localefmt.chu("Giữ một phiên Claude Code sống suốt lúc nói, không tool, không MCP. "
-                                          "Chọn haiku cho nhanh nhất.",
-                                          "Keeps one Claude Code session alive while you talk, no tools, no MCP. "
-                                          "Pick haiku for the fastest replies.") if item["available"]
-                            else localefmt.chu("Chưa cài hoặc chưa đăng nhập Claude Code. Xem trang Models.",
-                                               "Claude Code is not installed or not signed in. See the Models page."))
-        elif pid == "grok":
-            try:
-                item["available"] = bool(grok_cli.find_grok_cli())
-            except Exception:
-                item["available"] = False
-            item["models"] = _models_items(grok_models) if item["available"] else []
-            item["hint"] = (localefmt.chu("Mỗi câu một lượt grok headless, nối lại mạch cũ nên có ký ức. Chữ về "
-                                          "từng mẩu nên đọc được ngay khi Grok đang viết.",
-                                          "One headless grok turn per sentence, resuming the thread so it remembers. "
-                                          "Text arrives piece by piece, so speech starts while Grok writes.")
-                            if item["available"]
-                            else localefmt.chu("Chưa cài Grok Build (grok). Xem trang Models.",
-                                               "Grok Build (grok) is not installed. See the Models page."))
-        brain_list.append(item)
-    _vb = voice_brain.config_from_settings(cfg).get("provider") or ""
+    if brains:
+        brain_list = [
+            _voice_brain_entry(pid, spec, model_cfg, agy_models, claude_models, grok_models)
+            for pid, spec in voice_brain.BRAIN_PROVIDERS.items()
+        ]
+
+    def live_entry(pid, spec):
+        is_chatgpt = pid == "chatgpt"
+        return {
+            "id": pid,
+            "label": spec["label"],
+            "available": chatgpt_live[0] if is_chatgpt else has_key.get(spec["key_field"], False),
+            "hint": voice_live.CHATGPT_UNAVAILABLE.get(chatgpt_live[1], "") if is_chatgpt else "",
+            "default_model": spec["default_model"],
+            "voices": spec["voices"],
+            "default_voice": spec["default_voice"],
+            "transport": spec["transport"],
+        }
+
+    saved = {
+        name: voice_cfg.get(name, "")
+        for name in (
+            "mode",
+            "brain_provider",
+            "brain_model",
+            "stt_provider",
+            "stt_model",
+            "live_provider",
+            "live_model",
+            "live_voice",
+            "hotwords",
+        )
+    }
+    per_brain = voice_cfg.get("brain_models")
+    saved.update(
+        brain_models=per_brain if isinstance(per_brain, dict) else {},
+        loc_tap_am=False,
+        # Switches that default to on: a brain without the key reports true.
+        focus_mode=voice_cfg.get("focus_mode") is not False,
+        ear=voice_ear.setting(cfg),
+        live_proactive=voice_cfg.get("live_proactive") is not False,
+        live_turn=voice_live.turn_preset(voice_cfg.get("live_turn")),
+    )
+    ear_choices = []
+    for choice in voice_ear.CHOICES:
+        usable = choice in ("auto", "off") or voice_ear.availability(cfg).get(choice, False)
+        ear_choices.append({"id": choice, "label": (voice_ear.EARS.get(choice) or {}).get("label", ""), "available": usable})
+    basic_brain = voice_brain.config_from_settings(cfg).get("provider") or ""
     return {
         "ok": True,
-        "voice": dict(
-            {k: v.get(k, "") for k in ("mode", "brain_provider", "brain_model", "stt_provider",
-                                       "stt_model", "live_provider", "live_model", "live_voice",
-                                       "hotwords")},
-            # Model đã chọn theo từng bộ não giọng, {bộ não: model}.
-            brain_models=v.get("brain_models") if isinstance(v.get("brain_models"), dict) else {},
-            # Ô gạt, không phải ô chữ: mặc định BẬT, nên brain cũ chưa có khoá vẫn trả về true.
-            loc_tap_am=False,
-            focus_mode=v.get("focus_mode") is not False,
-            ear=voice_ear.setting(cfg),
-            live_proactive=v.get("live_proactive") is not False,
-            live_turn=voice_live.turn_preset(v.get("live_turn")),
-        ),
-        # Tai nghe lại đang dùng và vì sao (trang Cài đặt hiện "Đang dùng: ..."), cùng các tai
-        # chọn được. Vẽ từ voice_ear để trang và đường LƯU soi cùng một danh sách.
+        "voice": saved,
+        # The ear in use and why ("In use: ..."), plus the selectable ears.
         "ear": voice_ear.select_ear(cfg, _effective_main(cfg).get("provider", "")),
-        "ear_choices": [{"id": c, "label": (voice_ear.EARS.get(c) or {}).get("label", ""),
-                         "available": c in ("auto", "off") or voice_ear.availability(cfg).get(c, False)}
-                        for c in voice_ear.CHOICES],
-        # Từ luôn có sẵn trong bộ từ vựng nghe (không cần khai): trang Cài đặt hiện cho biết.
+        "ear_choices": ear_choices,
+        # Words always in the hearing vocabulary, shown on the page.
         "hotwords_goc": list(nghe_sua.BASE_VOCABULARY),
         "brain_providers": brain_list,
-        # Lỗi gần nhất khiến làn nhanh rơi về bộ não chính (rỗng khi chưa có hoặc đã chạy lại tốt).
+        # The last error that sent the fast lane back to the main brain ("" when none or recovered).
         "last_error": voice_brain.loi_lan_nhanh_gan_nhat(),
-        "stt_providers": [{"id": pid, "label": p["label"], "available": _san(p["key_field"])}
-                          for pid, p in voice_brain.STT_PROVIDERS.items()],
-        # ChatGPT Live không cần key: sẵn hay không là có Codex CLI và đã nối ChatGPT chưa.
-        "live_providers": [
-            {"id": k, "label": p["label"],
-             "available": (_chatgpt_live_ok[0] if k == "chatgpt" else keys.get(p["key_field"], False)),
-             "hint": (voice_live.CHATGPT_UNAVAILABLE.get(_chatgpt_live_ok[1], "") if k == "chatgpt" else ""),
-             "default_model": p["default_model"], "voices": p["voices"],
-             "default_voice": p["default_voice"], "transport": p["transport"]}
-            for k, p in voice_live.catalog().items()
+        "stt_providers": [
+            {"id": pid, "label": spec["label"], "available": not spec["key_field"] or bool(model_cfg.get(spec["key_field"]))}
+            for pid, spec in voice_brain.STT_PROVIDERS.items()
         ],
-        "chatgpt_voice": v.get("chatgpt_voice") or voice_live.PROVIDERS["chatgpt"]["default_voice"],
+        # ChatGPT Live needs no key: it depends on Codex CLI and a connected ChatGPT account.
+        "live_providers": [live_entry(pid, spec) for pid, spec in voice_live.catalog().items()],
+        "chatgpt_voice": voice_cfg.get("chatgpt_voice") or voice_live.PROVIDERS["chatgpt"]["default_voice"],
         "voice_brains_active": voice_brain.active_count(),
-        # Thẻ gọn: dòng "Đang dùng", ô Giọng Naota đổi theo đường gọi, ô Đường gọi.
         "call": voice_call.select_call_engine(cfg),
-        # Bộ não giọng của đường Cơ bản (đã chọn từ bản cũ, hoặc máy tự chọn trên gói), "" = bộ não chính.
-        "voice_brain": {"id": _vb, "label": (voice_brain.BRAIN_PROVIDERS.get(_vb) or {}).get("label", "")},
-        # Ô "Bộ não trả lời nhanh" ở Nâng cao (để tự chỉnh). Chỉ soi
-        # máy và key đã lưu, không chạy `agy models`, nên thẻ gọn vẫn nhanh.
+        # The Basic path's voice brain ("" means the main brain).
+        "voice_brain": {"id": basic_brain, "label": (voice_brain.BRAIN_PROVIDERS.get(basic_brain) or {}).get("label", "")},
+        # "Fast reply brain" under Advanced; checks only installed tools and saved keys.
         "brain_auto": voice_brain.auto_brain(cfg),
-        "brain_choices": [{"id": pid, "label": p["label"], "available": voice_brain.brain_available(pid, cfg),
-                           "default_model": p["default_model"]}
-                          for pid, p in voice_brain.BRAIN_PROVIDERS.items() if pid],
-        "tts": {"provider": v.get("tts_provider") or "edge",
-                "edge_voice": v.get("edge_voice") or "",
-                "openai_voice": v.get("openai_tts_voice") or "alloy",
-                "openai_key_set": bool(m.get("openai_api_key")),
-                "elevenlabs_voice": v.get("elevenlabs_voice") or "",
-                "elevenlabs_model": v.get("elevenlabs_model") or "",
-                "elevenlabs_models": _eleven_models(),
-                "elevenlabs_key_set": bool(str(v.get("elevenlabs_key") or "").strip())},
+        "brain_choices": [
+            {
+                "id": pid,
+                "label": spec["label"],
+                "available": voice_brain.brain_available(pid, cfg),
+                "default_model": spec["default_model"],
+            }
+            for pid, spec in voice_brain.BRAIN_PROVIDERS.items()
+            if pid
+        ],
+        "tts": {
+            "provider": voice_cfg.get("tts_provider") or "edge",
+            "edge_voice": voice_cfg.get("edge_voice") or "",
+            "openai_voice": voice_cfg.get("openai_tts_voice") or "alloy",
+            "openai_key_set": bool(model_cfg.get("openai_api_key")),
+            "elevenlabs_voice": voice_cfg.get("elevenlabs_voice") or "",
+            "elevenlabs_model": voice_cfg.get("elevenlabs_model") or "",
+            "elevenlabs_models": _eleven_models(),
+            "elevenlabs_key_set": bool(str(voice_cfg.get("elevenlabs_key") or "").strip()),
+        },
     }
 
 
 def _eleven_models() -> list:
     import tts_eleven
-    return [{"id": k, "vi": ok} for k, ok in tts_eleven.MODELS.items()]
+
+    return [{"id": model_id, "vi": speaks_vi} for model_id, speaks_vi in tts_eleven.MODELS.items()]
 
 
 def _ngon_ngu_cuoc_goi(meta) -> str:
-    """Ngôn ngữ người dùng THẬT SỰ nói trong cuộc gọi, do `_voice_ask_naota` gửi kèm. "" nếu không có.
+    """The language the person actually speaks in a call (sent by `_voice_ask_naota`), or "".
 
-    Câu giao việc cho bộ não chính không phải lời người dùng: ChatGPT Live tự diễn đạt lại và có
-    lúc viết bằng tiếng Anh ("Check the Drive link the user sent..."). Bộ não chính bám theo thứ
-    tiếng của câu đó nên trả lời tiếng Anh, rồi Live đọc to câu tiếng Anh, nghe như đổi giọng giữa
-    cuộc gọi (đã gặp). Nên lượt từ cuộc gọi ghim ngôn ngữ ở bậc "mặc định của kênh": lệnh
-    thẳng trong câu và ngôn ngữ ghim ở Cài đặt vẫn thắng."""
+    The handoff text is not the person's words: ChatGPT Live rephrases it, sometimes in English, and
+    the main brain would answer in English and be read aloud mid-call. So a call turn pins its language
+    at the channel-default level; an explicit request in the message and the Settings pin still win."""
     return lang_registry.chuan_hoa(str((meta or {}).get("call_lang") or ""))
 
 
 def _voice_agent(conv_sid: str, brain: str):
-    """The partner a voice call talks to: {"brain", "slug"} (the shape `_tg_answer` takes as `agent`) when the call
-    runs in a partner's chat (Partners page, session channel `agent:<slug>`), else None.
+    """The partner a voice call talks to, as {"brain", "slug"} (the `agent` shape `_tg_answer` takes),
+    when the call runs in a partner's chat (channel `agent:<slug>`), else None.
 
-    The Partners page shares the chat frame of the main chat, so a call started there carries that partner's session
-    id. Until this was fixed the call ignored it: the call model spoke as plain Naota and the work it handed off ran
-    as plain Naota too, so asked who it was, it answered that it was ChatGPT. Any failure is None:
-    the call then runs as Naota, as before, instead of not starting."""
+    Without it a call from the Partners page spoke, and handed work off, as plain Naota. Any failure
+    gives None so the call still starts, as plain Naota."""
     if not conv_sid:
         return None
     try:
@@ -23550,35 +23677,35 @@ def _voice_agent(conv_sid: str, brain: str):
         if not persona or persona[0] != "agent":
             return None
         root = _brain_root(brain)
-        f = _agent_md_path(root, persona[1])
-        return {"brain": root, "slug": f.stem} if f is not None else None
-    except Exception as e:  # noqa: BLE001 - a call must still start
-        print(f"[voice agent] {type(e).__name__}: {e}", file=sys.stderr)
+        agent_file = _agent_md_path(root, persona[1])
+        if agent_file is None:
+            return None
+        return {"brain": root, "slug": agent_file.stem}
+    except Exception as exc:  # noqa: BLE001 - the call must start anyway
+        print(f"[voice agent] {type(exc).__name__}: {exc}", file=sys.stderr)
         return None
 
 
 def _voice_persona(conv_sid: str, brain: str):
-    """(name, identity block) of the partner a voice call talks to, for the call model's prompt
-    (voice_live.make_provider / voice_brain conf "system"), or None for a plain call."""
+    """(name, identity block) of the partner in a call, for the call model's prompt, or None."""
     agent = _voice_agent(conv_sid, brain)
     if not agent:
         return None
     try:
         meta, body = _read_md(_agents_dir(agent["brain"]) / f"{agent['slug']}.md")
         name = str(meta.get("name") or agent["slug"]).strip()
-        return name, voice_persona.identity_block(name, str(meta.get("role") or ""), body,
-                                                  _agent_memory(agent["brain"], agent["slug"]))
-    except Exception as e:  # noqa: BLE001
-        print(f"[voice persona] {type(e).__name__}: {e}", file=sys.stderr)
+        memory = _agent_memory(agent["brain"], agent["slug"])
+        return name, voice_persona.identity_block(name, str(meta.get("role") or ""), body, memory)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[voice persona] {type(exc).__name__}: {exc}", file=sys.stderr)
         return None
 
 
 def _voice_partner_settings(cfg: dict, conv_sid: str, brain: str) -> dict:
-    """Select a saved ChatGPT Live voice for THIS partner call only, without changing global settings.
+    """Settings for this call only, with the partner's saved ChatGPT Live voice; global settings stay.
 
-    A missing, deleted or unrecognized agent/voice retains the existing system-wide voice.
-    Never derive the voice from chat text or client-supplied agent identifiers.
-    """
+    A missing agent or unknown voice keeps the system voice. The voice comes only from the agent
+    file, never from chat text or client input."""
     if str((cfg.get("voice") or {}).get("live_provider") or "") != "chatgpt":
         return cfg
     agent = _voice_agent(conv_sid, brain)
@@ -23586,935 +23713,975 @@ def _voice_partner_settings(cfg: dict, conv_sid: str, brain: str) -> dict:
         return cfg
     try:
         meta, _ = _read_md(_agents_dir(agent["brain"]) / f"{agent['slug']}.md")
-        selected = str(meta.get("chatgpt_voice") or "").strip()
+        chosen = str(meta.get("chatgpt_voice") or "").strip()
     except (OSError, ValueError, TypeError):
         return cfg
-    if selected not in voice_live.CHATGPT_VOICES:
-        return cfg
-    return {**cfg, "voice": {**(cfg.get("voice") or {}), "chatgpt_voice": selected}}
+    if chosen in voice_live.CHATGPT_VOICES:
+        voice_cfg = dict(cfg.get("voice") or {}, chatgpt_voice=chosen)
+        return dict(cfg, voice=voice_cfg)
+    return cfg
 
 
 def _voice_brain_conf(conf: dict, conv_sid: str, brain: str) -> dict:
-    """The fast voice lane's settings for this chat: a partner's chat speaks with the partner's prompt."""
+    """Fast voice lane settings for this chat; a partner's chat gets the partner's prompt."""
     persona = _voice_persona(conv_sid, brain)
-    if not persona:
-        return conf
-    return {**conf, "system": voice_persona.apply(voice_brain.SYSTEM_PROMPT, persona[0], persona[1])}
+    if persona:
+        name, identity = persona
+        return dict(conf, system=voice_persona.apply(voice_brain.SYSTEM_PROMPT, name, identity))
+    return conf
 
 
-# Runs on each chat's shared voice circuit (`voice:<sid>`) right now, by chat id. See `_voice_ask_naota`.
+# How many runs use each chat's shared voice circuit (`voice:<sid>`) right now, by chat id.
 _VOICE_SHARED_RUNS: dict = {}
 
 
-async def _voice_ask_naota(request: str, conv_sid: str, brain: str, key: str = "", progress=None,
-                           call_lang: str = "") -> str:
-    """Tool `ask_naota` của phiên Live, và việc nền của làn nhanh (V3): chạy MỘT lượt bộ não
-    chính rồi trả chữ.
+async def _voice_ask_naota(
+    request: str, conv_sid: str, brain: str, key: str = "", progress=None, call_lang: str = ""
+) -> str:
+    """One main-brain turn for a voice call: the Live session's `ask_naota` tool and the fast lane's
+    background job. Returns the answer text; errors come back as a sentence for the model to say
+    (raising would drop the Live session).
 
-    Đi qua `_tg_answer` (vỏ chung của Telegram/CLI) với khoá phiên `voice:<sid>`. `key` riêng
-    (làn nhanh truyền `voice:<sid>:<id>`, phiên Live truyền khi đã có việc khác đang chạy) để
-    nhiều việc chạy song song không xếp hàng chung một mạch engine. Lỗi thì trả câu lỗi để
-    model nói lại cho người dùng, không ném ra ngoài (ném là rớt cả phiên Live).
+    Runs through `_tg_answer` on the engine circuit `key`. Without `key` the chat's shared circuit
+    `voice:<sid>` is used, unless it is busy (say a handoff still running after a call ended); then a
+    one-shot `voice:<sid>:<id>` circuit is made so this run does not queue behind it. One-shot
+    circuits are discarded afterwards. `phien_kho` pins the turn to the chat being spoken in (so the
+    brain sees the real conversation and no stray Telegram-labelled chat is created) and
+    `ghi_kho=False` because the caller stores the result itself.
 
-    `progress`: hàm async nhận câu trạng thái từng bước của bộ não ("⚙ Đang dùng công cụ: ...").
-    Phiên Live giữ câu mới nhất để trả lời "đang làm tới đâu rồi" bằng số liệu thật.
-
-    Khoá ấy là khoá của MẠCH ENGINE, không phải của cuộc trò chuyện - và trước đây vỏ chung
-    lẫn lộn hai thứ đó. Vì khoá dùng một lần nên vỏ tra ra "chưa có phiên nào cho chat này" và
-    mở một bản ghi hội thoại MỚI cho mỗi việc nền, dán nhãn telegram; nói chuyện một buổi là
-    thanh Lịch sử đầy hội thoại 1-2 tin đeo nhãn TG (lỗi đã gặp). Nay `phien_kho`
-    ghim lượt vào ĐÚNG khung chat đang nói: bộ não chính đọc được mạch hội thoại thật, và
-    `ghi_kho=False` vì phần ghi kết quả đã có `push_to_chat` (làn nhanh) hoặc chính vòng
-    hội thoại Live lo - vỏ chen tin vào nữa là ghi đôi.
-    """
-    own_key = bool(key)   # khoá riêng dùng một lần: phiên RAM của nó phải chết theo, xem finally
-    shared_id = str(conv_sid or "")
-    if not key and _VOICE_SHARED_RUNS.get(shared_id):
-        # The chat's shared circuit is still busy, e.g. with a handoff left running after the previous call ended
-        #: a one-shot circuit, so this run does not queue behind it.
-        key, own_key = f"voice:{conv_sid}:{uuid.uuid4().hex[:8]}", True
-    key = key or f"voice:{conv_sid}"
-    if not own_key:
-        _VOICE_SHARED_RUNS[shared_id] = _VOICE_SHARED_RUNS.get(shared_id, 0) + 1
+    `progress`: async callback receiving the brain's step lines, so Live can say how far it got."""
+    chat_id = str(conv_sid or "")
+    one_shot = bool(key)
+    if not key and _VOICE_SHARED_RUNS.get(chat_id):
+        key, one_shot = f"voice:{conv_sid}:{uuid.uuid4().hex[:8]}", True
+    circuit = key or f"voice:{conv_sid}"
+    if not one_shot:
+        _VOICE_SHARED_RUNS[chat_id] = _VOICE_SHARED_RUNS.get(chat_id, 0) + 1
     try:
-        # A call in a partner's chat hands its work to that partner (prompt, model, memory), not to plain Naota.
+        # A call in a partner's chat hands work to that partner (prompt, model, memory).
         agent = _voice_agent(conv_sid, brain)
-        sess = _tg_session(_agent_sess_key(key, agent))
+        session_key = _agent_sess_key(circuit, agent)
+        state = _tg_session(session_key)
         try:
             root = _brain_root(brain)
             if os.path.isdir(root):
-                sess["brain"] = root
+                state["brain"] = root
         except Exception:
             pass
         try:
-            out = await _tg_answer(request, meta={"chat_id": key, "call_lang": call_lang},
-                                   progress=progress, channel="cli",
-                                   phien_kho=str(conv_sid or ""), ghi_kho=False, agent=agent)
-        except Exception as e:
-            return f"Bộ não chính lỗi: {type(e).__name__}: {e}"
+            answer = await _tg_answer(
+                request,
+                meta={"chat_id": circuit, "call_lang": call_lang},
+                progress=progress,
+                channel="cli",
+                phien_kho=str(conv_sid or ""),
+                ghi_kho=False,
+                agent=agent,
+            )
+        except Exception as exc:
+            return f"Bộ não chính lỗi: {type(exc).__name__}: {exc}"
         finally:
-            if own_key:
-                _TG_SESS.pop(_agent_sess_key(key, agent), None)
+            if one_shot:
+                _TG_SESS.pop(_agent_sess_key(circuit, agent), None)
     finally:
-        if not own_key:
-            left = _VOICE_SHARED_RUNS.get(shared_id, 0) - 1
-            if left > 0:
-                _VOICE_SHARED_RUNS[shared_id] = left
+        if not one_shot:
+            remaining = _VOICE_SHARED_RUNS.get(chat_id, 0) - 1
+            if remaining <= 0:
+                _VOICE_SHARED_RUNS.pop(chat_id, None)
             else:
-                _VOICE_SHARED_RUNS.pop(shared_id, None)
-    if isinstance(out, dict):
-        return channel_context.strip_control_blocks(str(out.get("text") or ""))[:6000] or "(không có nội dung)"
-    return str(out or "")[:6000]
+                _VOICE_SHARED_RUNS[chat_id] = remaining
+    if not isinstance(answer, dict):
+        return str(answer or "")[:6000]
+    spoken = channel_context.strip_control_blocks(str(answer.get("text") or ""))[:6000]
+    return spoken or "(không có nội dung)"
 
 
 async def _voice_after_call(conv_sid: str, brain: str, request: str, result: str, status: str = "done") -> bool:
-    """Deliver a Live handoff that outlived its call.
+    """Deliver the answer of a Live handoff that outlived its call.
 
-    A user asked Naota to keep checking, hung up, and the answer never came: closing the call cancelled the running
-    handoff. Now the handoff finishes on its own and its answer lands in the call's chat the way any background
-    result does (`_notify_owner` with `web:<sid>`: stored in the chat, the bell, a push notification), as a job card
-    titled with the request. `status` is done | failed | timeout | cancelled; the last two carry no answer, so a short
-    line says the work stopped. Returns True when it reached the owner."""
-    sid = str(conv_sid or "").strip()
-    text = str(result or "").strip()
+    Hanging up no longer cancels the work; its answer reaches the call's chat like any background result
+    (`_notify_owner` to `web:<sid>`: the chat, the bell, a push) as a job card titled with the request.
+    `status` is done | failed | timeout | cancelled; the last two have no answer, so a short line says the
+    work stopped. True when the owner was reached."""
+    chat_id = str(conv_sid or "").strip()
     if status == "timeout":
-        mins = int(VOICE_BG_TIMEOUT // 60)
-        text = localefmt.chu(
-            f"Việc giao trong cuộc gọi vẫn chưa xong sau {mins} phút kể từ lúc cúp máy nên đã dừng, chưa có kết quả. "
+        minutes = int(VOICE_BG_TIMEOUT // 60)
+        message = localefmt.chu(
+            f"Việc giao trong cuộc gọi vẫn chưa xong sau {minutes} phút kể từ lúc cúp máy nên đã dừng, chưa có kết quả. "
             "Giao lại, hoặc hỏi thẳng ở khung chat để chạy trực tiếp.",
-            f"The job handed over during the call was still not done {mins} minutes after the call ended, so it was "
-            "stopped without a result. Hand it over again, or ask in the chat to run it directly.")
+            f"The job handed over during the call was still not done {minutes} minutes after the call ended, so it was "
+            "stopped without a result. Hand it over again, or ask in the chat to run it directly.",
+        )
     elif status == "cancelled":
-        text = localefmt.chu("Việc giao trong cuộc gọi đã dừng giữa chừng, chưa có kết quả.",
-                             "The job handed over during the call was stopped before it finished, there is no result.")
-    if not sid or not text:
+        message = localefmt.chu(
+            "Việc giao trong cuộc gọi đã dừng giữa chừng, chưa có kết quả.",
+            "The job handed over during the call was stopped before it finished, there is no result.",
+        )
+    else:
+        message = str(result or "").strip()
+    if not (chat_id and message):
         return False
+    card = {"kind": "job", "status": status, "title": str(request or "")[:160]}
     try:
-        ok, _err = await _notify_owner(f"{WEB_CHAT_PREFIX}{sid}", text, kind="answer",
-                                       label=localefmt.chu("Cuộc gọi", "Call"), source="voice", brain=brain,
-                                       viec={"kind": "job", "status": status, "title": str(request or "")[:160]})
-        return bool(ok)
-    except Exception as e:  # noqa: BLE001 - the call is over, nothing else can report this
-        print(f"[voice live] after-call delivery failed: {type(e).__name__}: {e}", file=sys.stderr)
+        delivered, _problem = await _notify_owner(
+            WEB_CHAT_PREFIX + chat_id,
+            message,
+            kind="answer",
+            label=localefmt.chu("Cuộc gọi", "Call"),
+            source="voice",
+            brain=brain,
+            viec=card,
+        )
+    except Exception as exc:  # noqa: BLE001 - the call has ended; nobody else can report this
+        print(f"[voice live] after-call delivery failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return False
+    return bool(delivered)
 
 
 def _live_call_lang(said: str, recognition_lang: str = "") -> str:
-    """Language pinned on a brain turn started from a Live call. `call_language` returns "" when the spoken line is
-    empty or undetectable and the mic is on auto; the brain then followed the handoff the Live model wrote, often in
-    English. Fall back to the configured reply language instead of leaving it open."""
+    """Language pinned on a brain turn started from a Live call.
+
+    `call_language` gives "" for an empty or undetectable line with the mic on auto; the configured
+    reply language is used then, instead of following the (often English) handoff text."""
     return lang_mod.call_language(said, recognition_lang) or localefmt.ngon_ngu_tra_loi()
 
 
 def _voice_quota_frame(prov) -> dict:
-    """ChatGPT Live said the plan is out of quota. The account the call ran on rests until the
-    reset time it gave, exactly like a chat turn that runs out (`_note_pin_limit`), so the next call (or the reconnect
-    the dashboard makes at once on this frame) opens on the next ChatGPT account, or on the next path (Live with an API
-    key, then Basic, which answers with the main model) when every account is out. Returns the frame for the page."""
-    lim = getattr(prov, "quota", None)
-    reset = float(getattr(lim, "reset_epoch", 0) or 0)
+    """ChatGPT Live reported the plan out of quota: rest that account until its reset time, as a chat
+    turn would (`_note_pin_limit`), so the next call or reconnect uses the next ChatGPT account, or the
+    next path (Live with an API key, then Basic) when all are out. Returns the frame for the page."""
+    limit = getattr(prov, "quota", None)
+    reset_at = float(getattr(limit, "reset_epoch", 0) or 0)
     try:
-        _note_pin_limit("codex", reset, account=getattr(prov, "account", None) or plan_accounts.MAIN)
-    except Exception as e:  # noqa: BLE001 - resting an account must never break the call
-        print(f"[chatgpt live] rest: {type(e).__name__}: {e}", file=sys.stderr)
-    when = ""
-    if reset > time.time():
-        when = localefmt.format_ts(reset, "%H:%M")
-    vi = "ChatGPT Live đã hết lượt của gói ChatGPT" + (f" (mở lại lúc {when})" if when else "") + \
-        ". Naota chuyển sang tài khoản hoặc đường gọi kế tiếp."
-    en = "ChatGPT Live is out of quota on the ChatGPT plan" + (f" (back at {when})" if when else "") + \
-        ". Naota moves to the next account or call path."
-    return {"type": "error", "code": "quota", "message": localefmt.chu(vi, en)}
+        _note_pin_limit("codex", reset_at, account=getattr(prov, "account", None) or plan_accounts.MAIN)
+    except Exception as exc:  # noqa: BLE001 - resting an account must not break the call
+        print(f"[chatgpt live] rest: {type(exc).__name__}: {exc}", file=sys.stderr)
+    back_at = localefmt.format_ts(reset_at, "%H:%M") if reset_at > time.time() else ""
+    vi_when = f" (mở lại lúc {back_at})" if back_at else ""
+    en_when = f" (back at {back_at})" if back_at else ""
+    text = localefmt.chu(
+        f"ChatGPT Live đã hết lượt của gói ChatGPT{vi_when}. Naota chuyển sang tài khoản hoặc đường gọi kế tiếp.",
+        f"ChatGPT Live is out of quota on the ChatGPT plan{en_when}. Naota moves to the next account or call path.",
+    )
+    return {"type": "error", "code": "quota", "message": text}
 
 
 @app.websocket("/ws/voice-live")
-async def voice_live_ws(ws: WebSocket, session_id: str = Query(""), brain: str = Query("brain"),
-                        lang: str = Query("vi-VN")):
-    """Nghe nói thẳng (Voice V2 bậc Live): trình duyệt đẩy PCM16 16 kHz, nhận PCM16 24 kHz.
+async def voice_live_ws(
+    ws: WebSocket, session_id: str = Query(""), brain: str = Query("brain"), lang: str = Query("vi-VN")
+):
+    """Live voice call (Voice V2 Live tier): the browser sends PCM16 16 kHz and receives PCM16 24 kHz.
 
-    Khung JSON về trình duyệt: ready | interrupted | transcript | tool | turn_done | error.
-    Khung JSON từ trình duyệt: {"type":"text","text":...} | {"type":"ask","text":...,"display":...,"files":[...]}
-    | {"type":"stop"}. Byte = audio. "ask" là tin có file đính kèm gõ trong lúc gọi: chạy MỘT lượt bộ não
-    chính ngay tại đây rồi model chỉ đọc lại, không mở lượt chat thường song song.
-    When the call ends (the browser sends "stop" on every hang-up, silence and path change, so it is not a cancel), a
-    handoff the main brain is still working on keeps running and posts its answer to the chat.
-    """
+    Frames to the browser: ready | interrupted | transcript | tool | turn_done | error (plus webrtc_answer,
+    tool_result, reconnected). Frames from it: {"type":"text"}, {"type":"ask","text","display","files"},
+    {"type":"context"}, {"type":"played"}, {"type":"webrtc_offer"}, {"type":"stop"}; bytes are audio.
+    "ask" is a message with attachments typed during the call: one main-brain turn runs here and the
+    model only reads the answer, no parallel chat turn. "stop" ends the call (sent on every hang-up,
+    silence and path switch, so it is not a cancel): a handoff still running finishes and posts its
+    answer to the chat."""
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("naota_session", "")):
         await ws.close(code=1008)
         return
     await ws.accept()
-    # False once the call has ended (hang-up, silence, a dropped line). From then on nothing is sent on the socket:
-    # a handoff still running finishes on its own and posts its answer to the chat (`_voice_after_call`).
-    call = {"open": True}
 
-    async def _j(obj):
-        if not call["open"]:
-            return
-        try:
-            await ws.send_text(json.dumps(obj, ensure_ascii=False))
-        except Exception:
-            pass
+    class _LiveCall:
+        """Mutable state of one /ws/voice-live call, shared by its reader, writer and tool tasks."""
 
-    # Nhà cung cấp theo ĐƯỜNG GỌI đã chọn (voice_call), không theo khoá live_provider cũ: auto
-    # với ChatGPT sẵn sàng là ChatGPT Live dù live_provider còn ghi gemini mặc định.
-    _raw_cfg = cfgmod.read_settings()
-    if voice_call.select_call_engine(_raw_cfg).get("engine") == "basic":
-        # No Live path can run now (e.g. every ChatGPT account is out of quota and no Live API key): a page drawn
-        # earlier still opened Live. Tell it to switch to the Basic path instead of failing on a stale provider.
-        await _j({"type": "error", "code": "use_basic", "message": localefmt.chu(
-            "Đường gọi Live chưa dùng được lúc này, cuộc gọi chuyển sang đường Cơ bản.",
-            "No Live path is available right now, the call switches to the Basic path.")})
+        def __init__(self):
+            self.open = True  # False once the call ended; nothing is sent on the socket after that
+            self.reply_text = ""  # the model's current spoken answer, not yet stored
+            self.page_context = ""  # latest [NGỮ CẢNH GIAO DIỆN: ...] block from the browser
+            self.last_said = ""  # what the person last SAID (not the model's rephrasing)
+            self.tasks: set = set()  # every background task of the call
+            # Handoffs from the moment they are taken until the brain answers; a hang-up does not cancel them.
+            self.brain_work: set = set()
+            self.expired: set = set()  # handoffs stopped by VOICE_BG_TIMEOUT after the call
+            # Main-brain jobs running now: number -> {"request", "started", "step"}. A new handoff while one runs
+            # may be a filler ("ok, tell me when done": dropped), a progress question (answered from here at
+            # once) or real new work (run in parallel); they no longer queue behind one lock.
+            self.jobs: dict = {}
+            self.job_count = 0
+            self.last_status_at = 0.0  # when Naota last spoke about background work
+            self.heartbeat = None
+            # The model reading back a result already shown in full (or a progress line) must not become a
+            # second bubble or enter the history: `readbacks_due` counts those, `reading_back` marks one in progress.
+            self.readbacks_due = 0
+            self.reading_back = False
+            # A file pasted during the call: while its turn runs, and ATTACHMENT_GUARD_S after its answer was read,
+            # an ask_naota about an image or file means that same file, not a new turn.
+            self.attachments_busy = 0
+            self.attachments_until = 0.0
+            self.attachment_names: list = []
+
+        def track(self, coro):
+            task = asyncio.create_task(coro)
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
+            return task
+
+        def new_job(self, request: str, clock: float):
+            self.job_count += 1
+            job = {"request": request, "started": clock, "step": ""}
+            return self.job_count, job
+
+        def running_requests(self) -> list:
+            return [job["request"] for job in self.jobs.values()]
+
+        def take_reply(self) -> str:
+            text, self.reply_text = self.reply_text.strip(), ""
+            return text
+
+    def _live_error_text(exc) -> str:
+        return str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}"
+
+    call = _LiveCall()
+
+    async def send(frame):
+        if call.open:
+            try:
+                await ws.send_text(json.dumps(frame, ensure_ascii=False))
+            except Exception:
+                pass
+
+    async def close_socket():
         try:
             await ws.close()
         except Exception:
             pass
+
+    # The provider follows the selected call path (voice_call), not the old live_provider key.
+    settings = cfgmod.read_settings()
+    if voice_call.select_call_engine(settings).get("engine") == "basic":
+        # No Live path works now (say every ChatGPT account is out of quota and there is no Live key)
+        # but an older page opened Live anyway: send it to the Basic path.
+        notice = localefmt.chu(
+            "Đường gọi Live chưa dùng được lúc này, cuộc gọi chuyển sang đường Cơ bản.",
+            "No Live path is available right now, the call switches to the Basic path.",
+        )
+        await send({"type": "error", "code": "use_basic", "message": notice})
+        await close_socket()
         return
-    cfg = voice_call.live_settings(_raw_cfg)
-    # A partner's own ChatGPT Live voice, for this call only. Any failure keeps the shared voice and still starts the
-    # call, the same rule as the persona lookup below.
+    cfg = voice_call.live_settings(settings)
     try:
+        # A partner's own ChatGPT Live voice for this call; on failure the shared voice is kept.
         cfg = _voice_partner_settings(cfg, session_id, brain)
-    except Exception as e:  # noqa: BLE001
-        print(f"[voice partner] {type(e).__name__}: {e}", file=__import__("sys").stderr)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[voice partner] {type(exc).__name__}: {exc}", file=__import__("sys").stderr)
     memory_index = ""
-    if str(((cfg.get("voice") or {}).get("live_provider")) or "") == "chatgpt":
-        # ChatGPT Live chạy qua Codex app-server: bắc cầu token đã nối ở trang Models sang
-        # ~/.codex/auth.json như đường chat Codex, và nạp mục lục bộ nhớ để model nói chuyện
-        # biết người dùng (xưng hô, việc kinh doanh) ngay từ câu đầu.
+    if str((cfg.get("voice") or {}).get("live_provider") or "") == "chatgpt":
+        # ChatGPT Live runs through the Codex app-server: copy the Models page token to
+        # ~/.codex/auth.json, and give the model the memory index so it knows the person from the start.
         try:
             await asyncio.to_thread(openai_oauth.write_codex_auth)
-        except Exception as e:
-            print(f"[chatgpt live] bắc cầu token: {e}", file=sys.stderr)
+        except Exception as exc:
+            print(f"[chatgpt live] token bridge: {exc}", file=sys.stderr)
         try:
-            idx = _brain_memory_dir(_brain_root(brain)) / "MEMORY.md"
-            if idx.exists():
-                memory_index = _fit_memory_index(idx.read_text(encoding="utf-8"), cap=voice_live.MEMORY_CHARS)
+            index_file = _brain_memory_dir(_brain_root(brain)) / "MEMORY.md"
+            if index_file.exists():
+                memory_index = _fit_memory_index(index_file.read_text(encoding="utf-8"), cap=voice_live.MEMORY_CHARS)
         except Exception:
             memory_index = ""
-    # A call from a partner's chat speaks as that partner (name, role, file, memory), not as plain Naota.
-    # `_voice_persona` logs its own failures; anything else still starts the call, as Naota.
-    _persona_kw = {}
+    # In a partner's chat the call speaks as that partner; any failure still starts it as Naota.
+    extra = {}
     try:
-        _p = _voice_persona(session_id, brain)
-        if _p:
-            _persona_kw["persona"] = _p
+        partner = _voice_persona(session_id, brain)
+        if partner:
+            extra["persona"] = partner
     except Exception:  # noqa: BLE001
         pass
     try:
-        prov = voice_live.make_provider(cfg, recognition_lang=lang, memory_index=memory_index, **_persona_kw)
+        prov = voice_live.make_provider(cfg, recognition_lang=lang, memory_index=memory_index, **extra)
         await prov.connect()
-    except Exception as e:
-        await _j({"type": "error", "message": f"{type(e).__name__}: {e}" if not isinstance(e, RuntimeError) else str(e)})
-        try:
-            await ws.close()
-        except Exception:
-            pass
+    except Exception as exc:
+        await send({"type": "error", "message": _live_error_text(exc)})
+        await close_socket()
         return
     store = get_store()
     try:
-        conv_sid = store.get_or_create(session_id or None, brain=_brain_key(brain),
-                                       engine=f"voice-live:{prov.name}", model=prov.model)
+        conv_sid = store.get_or_create(
+            session_id or None, brain=_brain_key(brain), engine=f"voice-live:{prov.name}", model=prov.model
+        )
     except Exception:
         conv_sid = session_id or ""
     try:
-        history = store.get_messages_page(conv_sid, limit=12).get("messages", [])
-        await prov.restore_history(history)
+        recent = store.get_messages_page(conv_sid, limit=12).get("messages", [])
+        await prov.restore_history(recent)
     except Exception:
-        await _j({"type": "error", "message": localefmt.chu("Không khôi phục được ngữ cảnh Live. Hãy mở mic lại.",
-                                                            "Could not restore the Live context. Please turn the mic on again.")})
+        lost = localefmt.chu(
+            "Không khôi phục được ngữ cảnh Live. Hãy mở mic lại.",
+            "Could not restore the Live context. Please turn the mic on again.",
+        )
+        await send({"type": "error", "message": lost})
         await prov.close()
         await ws.close()
         return
-    # transport "webrtc" (ChatGPT Live): trình duyệt nối THẲNG nhà cung cấp, gửi offer qua khung
-    # webrtc_offer; route này chỉ chuyển SDP và chữ, không có byte audio nào đi qua.
-    await _j({"type": "ready", "provider": prov.name, "model": prov.model, "session_id": conv_sid,
-              "async_tools": prov.supports_async_tools(),
-              "transport": getattr(prov, "transport", "pcm")})
-    asst_buf = {"text": ""}
-    ui_ctx = {"text": ""}          # khối [NGỮ CẢNH GIAO DIỆN: ...] mới nhất từ trình duyệt
-    spoken = {"text": ""}          # câu người dùng vừa NÓI (không phải câu model diễn đạt lại)
-    tool_tasks: set = set()
-    # Handoffs to the main brain from the moment one is taken until the brain answers. Hanging up does not cancel
-    # these (work asked for just before hanging up used to never get its answer); see the `finally` at the end.
-    brain_work: set = set()
-    expired: set = set()           # handoffs stopped by the time limit after the call (VOICE_BG_TIMEOUT)
-    # Không lặp câu trả lời (lỗi đã gặp). Lần giao việc tới khi bộ não chính còn đang
-    # làm có thể là LỜI NÓI THÊM ("Ok, xong thì báo anh nhé": bỏ), CÂU HỎI TIẾN ĐỘ ("xong chưa": trả lời
-    # ngay từ `jobs`) hoặc việc mới thật (chạy SONG SONG, voice_live.parallel_request). Trước đây cả
-    # ba xếp hàng sau một khoá chung, nên hỏi giữa chừng im re mấy phút (ca đã gặp: câu hỏi
-    # được trả lời sau hơn 10 phút). `readback`: model đọc lại kết quả đã có bong bóng đầy đủ (hoặc đọc một
-    # câu tiến độ), nên lời đọc đó không thành bong bóng thứ hai và không vào lịch sử.
-    jobs: dict = {}                  # việc bộ não chính đang chạy: số thứ tự -> {request, started, step}
-    job_seq = {"n": 0}
-    spoke = {"t": 0.0}               # lần gần nhất Naota nói về việc nền (kết quả hay tiến độ)
-    heartbeat = {"task": None}
-    readback = {"pending": 0, "active": False}
-    # File pasted during the call: while its brain turn runs, and ATTACHMENT_GUARD_S after its answer is
-    # read, an ask_naota from the model about an image or file is that same file, not a second turn.
-    attach_guard = {"busy": 0, "until": 0.0, "names": []}
+    # With transport "webrtc" (ChatGPT Live) the browser talks to the provider directly and this
+    # socket only relays SDP and text.
+    await send({
+        "type": "ready",
+        "provider": prov.name,
+        "model": prov.model,
+        "session_id": conv_sid,
+        "async_tools": prov.supports_async_tools(),
+        "transport": getattr(prov, "transport", "pcm"),
+    })
+
+    def now():
+        return asyncio.get_running_loop().time()
+
+    def store_quietly(role, text):
+        try:
+            store.append_message(conv_sid, role, text)
+        except Exception:
+            pass
+
+    async def store_in_thread(role, text):
+        try:
+            await asyncio.to_thread(store.append_message, conv_sid, role, text)
+        except Exception:
+            pass
+
+    async def ack_quietly(call_id, name, text):
+        try:
+            await prov.send_tool_ack(call_id, name, text)
+        except Exception:
+            pass
+
+    async def report_return_failure(exc):
+        failure = localefmt.chu(
+            f"Không trả được kết quả cho model: {exc}", f"Could not return the result to the model: {exc}"
+        )
+        await send({"type": "error", "message": failure})
+
+    async def browser_frame(frame: dict) -> bool:
+        """Handle one JSON frame from the browser. False on "stop"."""
+        kind = frame.get("type")
+        if kind == "text" and frame.get("text"):
+            call.readbacks_due = 0  # typing continues the talk, so the next answer must show
+            try:
+                store.append_message(conv_sid, "user", str(frame["text"]))
+            except Exception:
+                pass
+            await prov.send_text(str(frame["text"]))
+        elif kind == "ask" and frame.get("text"):
+            call.readbacks_due = 0
+            full = str(frame["text"])[:20000]
+            said = str(frame.get("display") or "")[:2000]
+            files = [str(n)[:200] for n in frame.get("files") or [] if str(n or "").strip()][:20]
+            # Stored whole, file block included: the dashboard rebuilds the image bubble from it on reload.
+            try:
+                store.append_message(conv_sid, "user", full)
+            except Exception:
+                pass
+            if said:
+                call.last_said = said
+            call.attachments_busy += 1
+            call.attachment_names = files
+            call.track(client_ask(full, said))
+        elif kind == "context":
+            # The open page or selected text: prefixed to requests for the main brain, and pushed into
+            # the provider's silent channel when it has one (GPT-Live thinking.append).
+            call.page_context = str(frame.get("text") or "")[:2000]
+            try:
+                await prov.send_context(call.page_context)
+            except Exception:
+                pass
+        elif kind == "played":
+            # Interrupted after N ms of playback: trim the context to what was heard (OpenAI Realtime).
+            try:
+                await prov.truncate_played(int(frame.get("ms") or 0))
+            except Exception:
+                pass
+        elif kind == "webrtc_offer" and hasattr(prov, "start_webrtc"):
+            # The answer takes 1 to 3 seconds; the reader must not wait for it.
+            call.track(answer_webrtc(str(frame.get("sdp") or "")))
+        elif kind == "stop":
+            return False
+        return True
 
     async def from_client():
         while True:
-            msg = await ws.receive()
-            if msg.get("type") == "websocket.disconnect":
+            message = await ws.receive()
+            if message.get("type") == "websocket.disconnect":
                 return
-            if msg.get("bytes"):
-                await prov.send_audio(msg["bytes"])
-            elif msg.get("text"):
-                try:
-                    d = json.loads(msg["text"])
-                except Exception:
-                    continue
-                if d.get("type") == "text" and d.get("text"):
-                    readback["pending"] = 0   # gõ chữ cũng là nói tiếp: lời đáp sau đó phải hiện
-                    try:
-                        store.append_message(conv_sid, "user", str(d["text"]))
-                    except Exception:
-                        pass
-                    await prov.send_text(str(d["text"]))
-                elif d.get("type") == "ask" and d.get("text"):
-                    readback["pending"] = 0
-                    full = str(d["text"])[:20000]
-                    said = str(d.get("display") or "")[:2000]
-                    names = [str(n)[:200] for n in (d.get("files") or []) if str(n or "").strip()][:20]
-                    try:
-                        # The whole text, file block included: the dashboard rebuilds the image bubble from it on F5.
-                        store.append_message(conv_sid, "user", full)
-                    except Exception:
-                        pass
-                    if said:
-                        spoken["text"] = said
-                    attach_guard["busy"] += 1
-                    attach_guard["names"] = names
-                    task = asyncio.create_task(_run_client_ask(full, said))
-                    tool_tasks.add(task)
-                    task.add_done_callback(tool_tasks.discard)
-                elif d.get("type") == "context":
-                    # Trang đang mở / đoạn bôi đen: kèm vào yêu cầu gửi bộ não chính, và đẩy vào
-                    # kênh im lặng của nhà cung cấp nếu có (GPT-Live thinking.append).
-                    ui_ctx["text"] = str(d.get("text") or "")[:2000]
-                    try:
-                        await prov.send_context(ui_ctx["text"])
-                    except Exception:
-                        pass
-                elif d.get("type") == "played":
-                    # Bị ngắt lời sau khi đã phát N ms: cắt ngữ cảnh đúng chỗ đã nghe (OpenAI Realtime).
-                    try:
-                        await prov.truncate_played(int(d.get("ms") or 0))
-                    except Exception:
-                        pass
-                elif d.get("type") == "webrtc_offer" and hasattr(prov, "start_webrtc"):
-                    # Chạy nền: chờ answer mất 1 đến 3 giây, vòng đọc trình duyệt không được đứng.
-                    task = asyncio.create_task(_answer_webrtc(str(d.get("sdp") or "")))
-                    tool_tasks.add(task)
-                    task.add_done_callback(tool_tasks.discard)
-                elif d.get("type") == "stop":
-                    return
+            if message.get("bytes"):
+                await prov.send_audio(message["bytes"])
+                continue
+            if not message.get("text"):
+                continue
+            try:
+                frame = json.loads(message["text"])
+            except Exception:
+                continue
+            if not await browser_frame(frame):
+                return
 
-    async def _answer_webrtc(sdp: str):
+    async def answer_webrtc(sdp: str):
         try:
             answer = await prov.start_webrtc(sdp)
-        except Exception as e:
+        except Exception as exc:
             if getattr(prov, "quota", None) is not None:
-                await _j(_voice_quota_frame(prov))
-                return
-            await _j({"type": "error", "message": str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"})
+                await send(_voice_quota_frame(prov))
+            else:
+                await send({"type": "error", "message": _live_error_text(exc)})
             return
-        await _j({"type": "webrtc_answer", "sdp": answer})
+        await send({"type": "webrtc_answer", "sdp": answer})
 
-    async def _run_tool(ev: dict):
-        """Tool chạy NỀN: vòng đọc sự kiện không đứng lại, model vẫn nghe/nói trong lúc chờ.
-
-        Bộ não chính có thể mất 5 đến 30 giây; nếu await ngay trong from_provider thì suốt lúc đó
-        không audio nào từ hãng về được trình duyệt và cuộc nói chuyện đứng im (bài học GPT-Live:
-        ủy nhiệm phải song song với hội thoại).
-        """
-        name = str(ev.get("name") or "")
-        cid = str(ev.get("id") or "")
-        req = str((ev.get("args") or {}).get("request") or "")
-        if name != "ask_naota":
-            return await _run_one(name, cid, req, [])
-        if (attach_guard["busy"] or asyncio.get_running_loop().time() < attach_guard["until"]) \
-                and voice_live.is_about_attachment(req, attach_guard["names"]):
-            print(f"[voice live] bỏ ask_naota trùng với file vừa gửi trong khung chat: {req[:80]!r}", file=sys.stderr)
-            try:
-                await prov.send_tool_ack(cid, name, voice_live.ATTACHMENT_ACK)
-            except Exception:
-                pass
-            return
-        running = [j["request"] for j in jobs.values()]
-        if running and voice_live.is_progress_question(req):
-            # Hỏi tiến độ ("xong chưa", "đang làm gì"): trả lời NGAY từ sổ việc đang chạy, không chạy
-            # bộ não. Bộ não chỉ trả lời được sau khi việc dài xong, nên đẩy câu này sang đó là im
-            # re mấy phút rồi mới có câu trả lời cũ.
-            text = voice_live.status_line(list(jobs.values()), asyncio.get_running_loop().time())
-            print(f"[voice live] câu hỏi tiến độ, trả lời từ trạng thái: {req[:80]!r}", file=sys.stderr)
-            try:
-                # A provider that defers tool results needs THIS call answered, or the model waits on it forever.
-                if not _deferred(name) and await prov.say_status(text):
-                    # KHÔNG đánh dấu `readback` ở đây (khác câu tự lên tiếng ở `_heartbeat`): mỗi lần giao
-                    # việc model tự nói một câu đệm ("Dạ, đợi em xem ạ"), nó tới ngay sau lệnh này và
-                    # trước lúc model đọc câu tiến độ. Đánh dấu bây giờ là nuốt nhầm câu đệm và để câu
-                    # tiến độ hiện thành bong bóng. Cả hai cứ hiện như lời model nói bình thường.
-                    spoke["t"] = asyncio.get_running_loop().time()
-                else:
-                    await prov.send_tool_ack(cid, name, text)   # hãng không có kênh nói thêm: trả như kết quả tool
-            except Exception:
-                pass
-            return
-        if running and (voice_live.is_followup_ack(req) or any(voice_live.is_same_request(p, req) for p in running)):
-            # Chỉ là xác nhận trong lúc chờ, hay model bắn lặp chính yêu cầu đang chạy: kết quả việc đang
-            # chạy sẽ tới, không chạy bộ não lần nữa.
-            print(f"[voice live] bỏ lời nói thêm (xác nhận hoặc lặp): {req[:80]!r}", file=sys.stderr)
-            try:
-                await prov.send_tool_ack(cid, name, voice_live.FOLLOWUP_ACK)
-            except Exception:
-                pass
-            return
-        await _run_one(name, cid, req, running)
-
-    async def _heartbeat():
-        """Việc chạy lâu thì Naota tự lên tiếng: người dùng đang không nhìn màn hình, im lặng mấy phút
-        là họ không biết còn sống hay đã chết.
-
-        Chỉ nói khi không ai đang nói và đã cách lần nói trước đủ lâu. Câu này không thành bong bóng,
-        không vào lịch sử. Hết việc thì vòng tự dừng; việc mới bật lại qua `_ensure_heartbeat`."""
-        loop = asyncio.get_running_loop()
-        while jobs:
-            await asyncio.sleep(voice_live.STATUS_TICK_S)
-            if not jobs:
-                return
-            now = loop.time()
-            if now - min(j["started"] for j in jobs.values()) < voice_live.STATUS_FIRST_S:
-                continue
-            if spoke["t"] and now - spoke["t"] < voice_live.STATUS_EVERY_S:
-                continue
-            if not prov.is_quiet():
-                continue
-            try:
-                said = await prov.say_status(voice_live.status_line(list(jobs.values()), now))
-            except Exception:
-                said = False
-            if not said:
-                return   # hãng này không có kênh nói thêm
-            readback["pending"] += 1
-            spoke["t"] = now
-
-    def _deferred(name: str) -> bool:
-        """Gemini 3.1 Live cannot talk while a tool runs: answer ask_naota at once, deliver the result later."""
+    def defers(name: str) -> bool:
+        """Gemini 3.1 Live cannot talk while a tool runs: ask_naota is answered at once, the result later."""
         try:
             return name == "ask_naota" and bool(prov.defers_tool_results())
         except Exception:
             return False
 
-    def _ensure_heartbeat():
-        if not call["open"]:
-            return   # a handoff kept after the call: nobody is listening for progress lines
-        task = heartbeat["task"]
-        if task is None or task.done():
-            heartbeat["task"] = asyncio.create_task(_heartbeat())
-            tool_tasks.add(heartbeat["task"])
-            heartbeat["task"].add_done_callback(tool_tasks.discard)
+    async def on_tool_call(event: dict):
+        """Runs in the background so the model keeps listening and talking while the main brain works
+        (5 to 30 seconds); awaiting it in the event reader would freeze the conversation."""
+        name = str(event.get("name") or "")
+        call_id = str(event.get("id") or "")
+        request = str((event.get("args") or {}).get("request") or "")
+        if name != "ask_naota":
+            return await run_job(name, call_id, request, [])
+        attachment_window = call.attachments_busy or now() < call.attachments_until
+        if attachment_window and voice_live.is_about_attachment(request, call.attachment_names):
+            print(f"[voice live] dropped ask_naota about the file just sent in chat: {request[:80]!r}", file=sys.stderr)
+            await ack_quietly(call_id, name, voice_live.ATTACHMENT_ACK)
+            return
+        running = call.running_requests()
+        if running and voice_live.is_progress_question(request):
+            # "Done yet?": answered now from the job list. The brain could answer only after the long
+            # job finished, minutes later.
+            status = voice_live.status_line(list(call.jobs.values()), now())
+            print(f"[voice live] progress question, answered from state: {request[:80]!r}", file=sys.stderr)
+            try:
+                # A deferring provider needs THIS tool call answered or the model waits forever.
+                if not defers(name) and await prov.say_status(status):
+                    # Not counted as a readback (unlike the heartbeat line): the model's own filler
+                    # ("one moment") arrives first and would be swallowed instead.
+                    call.last_status_at = now()
+                else:
+                    # No side channel to speak on: return the line as the tool result.
+                    await prov.send_tool_ack(call_id, name, status)
+            except Exception:
+                pass
+            return
+        repeated = any(voice_live.is_same_request(earlier, request) for earlier in running)
+        if running and (voice_live.is_followup_ack(request) or repeated):
+            # A filler while waiting, or the running request sent again: its result is on the way.
+            print(f"[voice live] dropped a filler (ack or repeat): {request[:80]!r}", file=sys.stderr)
+            await ack_quietly(call_id, name, voice_live.FOLLOWUP_ACK)
+            return
+        await run_job(name, call_id, request, running)
 
-    def _expire(task):
-        """VOICE_BG_TIMEOUT after the call ended: stop a handoff whose brain is still working."""
-        if task in brain_work and not task.done():
-            expired.add(task)
+    async def heartbeat():
+        """Speak up during long jobs: a person not looking at the screen cannot tell silence from a crash.
+
+        Only when nobody is talking and the last status was long enough ago. Not a bubble, not stored.
+        Ends when no job is left; `ensure_heartbeat` restarts it."""
+        while call.jobs:
+            await asyncio.sleep(voice_live.STATUS_TICK_S)
+            if not call.jobs:
+                return
+            clock = now()
+            oldest = min(job["started"] for job in call.jobs.values())
+            too_soon = call.last_status_at and clock - call.last_status_at < voice_live.STATUS_EVERY_S
+            if clock - oldest < voice_live.STATUS_FIRST_S or too_soon or not prov.is_quiet():
+                continue
+            try:
+                spoke = await prov.say_status(voice_live.status_line(list(call.jobs.values()), clock))
+            except Exception:
+                spoke = False
+            if not spoke:
+                return  # this provider cannot speak outside a turn
+            call.readbacks_due += 1
+            call.last_status_at = clock
+
+    def ensure_heartbeat():
+        if not call.open:
+            return  # a handoff kept after the call: nobody hears progress lines
+        if call.heartbeat is None or call.heartbeat.done():
+            call.heartbeat = call.track(heartbeat())
+
+    def expire(task):
+        """VOICE_BG_TIMEOUT after the call: stop a handoff whose brain is still working."""
+        if task in call.brain_work and not task.done():
+            call.expired.add(task)
             task.cancel()
 
-    async def _ask_brain(request: str, sent: str, key: str, progress, said: str):
-        """One main-brain run of a handoff: (answer, failed). Stopped after the call ended (the time limit, or the
-        owner stopping the background work), it still says so in the chat, like the fast lane's background work."""
+    async def ask_brain(request: str, sent: str, key: str, progress, said: str):
+        """One main-brain run of a handoff, as (answer, failed). Stopped after the call ended (time limit,
+        or the owner stopping background work), it still says so in the chat."""
         try:
-            return await _voice_ask_naota(sent, conv_sid, brain, key=key, progress=progress,
-                                          call_lang=_live_call_lang(said, lang)), False
+            answer = await _voice_ask_naota(
+                sent, conv_sid, brain, key=key, progress=progress, call_lang=_live_call_lang(said, lang)
+            )
+            return answer, False
         except asyncio.CancelledError:
-            if not call["open"]:
-                await _voice_after_call(conv_sid, brain, request, "",
-                                        status="timeout" if asyncio.current_task() in expired else "cancelled")
+            if not call.open:
+                why = "timeout" if asyncio.current_task() in call.expired else "cancelled"
+                await _voice_after_call(conv_sid, brain, request, "", status=why)
             raise
-        except Exception as e:
-            return f"Bộ não chính lỗi: {type(e).__name__}: {e}", True
+        except Exception as exc:
+            return f"Bộ não chính lỗi: {type(exc).__name__}: {exc}", True
 
-    async def _run_one(name: str, cid: str, req: str, running: list):
-        me = asyncio.current_task()
-        if name == "ask_naota":
-            brain_work.add(me)   # taken: from here on hanging up no longer drops it
-        await _j({"type": "tool", "name": name, "status": "running"})
-        deferred = _deferred(name)
+    def start_job(request: str):
+        """Register a brain job for progress questions and the heartbeat. Returns (number, job)."""
+        number, job = call.new_job(request, now())
+        call.jobs[number] = job
+        ensure_heartbeat()
+        return number, job
+
+    async def run_job(name: str, call_id: str, request: str, running: list):
+        this = asyncio.current_task()
+        is_handoff = name == "ask_naota"
+        if is_handoff:
+            call.brain_work.add(this)  # taken: a hang-up no longer drops it
+        await send({"type": "tool", "name": name, "status": "running"})
+        deferred = defers(name)
         try:
-            if not call["open"]:
-                pass   # hung up while the line above was sending: the provider is closed
-            elif deferred:
-                # Close the call now so the model keeps listening and talking; the result follows.
-                await prov.send_tool_result(cid, name, voice_live.DEFERRED_ACK)
-            else:
-                await prov.send_tool_running(cid, name)
+            if call.open and deferred:
+                # Answer the tool call now so the model keeps talking; the result follows later.
+                await prov.send_tool_result(call_id, name, voice_live.DEFERRED_ACK)
+            elif call.open:
+                await prov.send_tool_running(call_id, name)
+            # Closed while the frame above was sent: the provider is gone, touch nothing.
         except Exception:
             pass
-        loop = asyncio.get_running_loop()
-        job = {"request": req, "started": loop.time(), "step": ""}
-        job_seq["n"] += 1
-        job_id = job_seq["n"]
-        if name == "ask_naota":
-            jobs[job_id] = job
-            _ensure_heartbeat()
-        sent = voice_live.parallel_request(running, req) if running else req
-        if ui_ctx["text"]:
-            sent = ui_ctx["text"] + "\n\n" + sent
+        if is_handoff:
+            number, job = start_job(request)
+        else:
+            number, job = call.new_job(request, now())
+        prompt = voice_live.parallel_request(running, request) if running else request
+        if call.page_context:
+            prompt = f"{call.page_context}\n\n{prompt}"
 
-        async def _note_step(step):
+        async def note_step(step):
             job["step"] = str(step or "")
 
         failed = False
         try:
-            if name == "ask_naota":
-                # Đang có việc khác chạy thì việc này cần MẠCH ENGINE riêng: dùng chung khoá phiên là nó
-                # xếp hàng trong engine sau việc kia, đúng cái chờ mà thiết kế hiện tại bỏ khoá chung để tránh.
-                key = f"voice:{conv_sid}:p{job_id}" if running else ""
-                result, failed = await _ask_brain(req, sent, key, _note_step, spoken["text"])
+            if is_handoff:
+                # With another job running, this one needs its own engine circuit, or it would queue
+                # behind the other inside the engine.
+                circuit = f"voice:{conv_sid}:p{number}" if running else ""
+                result, failed = await ask_brain(request, prompt, circuit, note_step, call.last_said)
             else:
                 result = f"Tool {name} không có."
-        except Exception as e:
-            result, failed = f"Bộ não chính lỗi: {type(e).__name__}: {e}", True
+        except Exception as exc:
+            result, failed = f"Bộ não chính lỗi: {type(exc).__name__}: {exc}", True
         finally:
-            jobs.pop(job_id, None)
-            brain_work.discard(me)
-        if not call["open"]:
-            # The call ended while the brain worked: the answer goes to the chat like any background
-            # result. The socket and the provider are closed, so neither is touched.
-            if name == "ask_naota" and not (running and voice_live.is_noop_result(result)):
-                await _voice_after_call(conv_sid, brain, req, result, status="failed" if failed else "done")
+            call.jobs.pop(number, None)
+            call.brain_work.discard(this)
+        nothing_new = bool(running) and voice_live.is_noop_result(result)
+        if not call.open:
+            # The call ended meanwhile: the answer goes to the chat like any background result.
+            if is_handoff and not nothing_new:
+                await _voice_after_call(conv_sid, brain, request, result, status="failed" if failed else "done")
             return
-        if running and voice_live.is_noop_result(result):
-            # Bộ não thấy câu nói thêm không có việc mới: không bong bóng, không đọc ra loa.
-            print(f"[voice live] lời nói thêm không có việc mới: {str(running[0])[:60]!r}", file=sys.stderr)
-            try:
-                if not deferred:   # a deferred call was already answered; a second answer is invalid
-                    await prov.send_tool_ack(cid, name, voice_live.FOLLOWUP_ACK)
-            except Exception:
-                pass
-            await _j({"type": "tool", "name": name, "status": "done"})
+        if nothing_new:
+            # The brain found no new work in the filler: no bubble, nothing read aloud.
+            print(f"[voice live] filler with no new work: {str(running[0])[:60]!r}", file=sys.stderr)
+            if not deferred:  # a deferred call was already answered once
+                await ack_quietly(call_id, name, voice_live.FOLLOWUP_ACK)
+            await send({"type": "tool", "name": name, "status": "done"})
             return
-        # Bản ĐẦY ĐỦ (bảng, link, file) hiện thành bong bóng và vào lịch sử; model chỉ đọc phần
-        # tóm tắt (spec mục 3.2), nên không có bong bóng này thì số liệu chi tiết mất hút.
-        if name == "ask_naota" and str(result or "").strip():
-            try:
-                store.append_message(conv_sid, "assistant", str(result))
-            except Exception:
-                pass
-            await _j({"type": "tool_result", "name": name, "text": str(result)})
+        # The FULL answer (tables, links, files) becomes a bubble and enters the history; the model reads
+        # only a summary aloud.
+        if is_handoff and str(result or "").strip():
+            store_quietly("assistant", str(result))
+            await send({"type": "tool_result", "name": name, "text": str(result)})
             if not deferred:
-                # Đặt TRƯỚC khi trả model: lời đọc lại có thể về ngay khi lệnh vừa đi.
-                readback["pending"] += 1
+                call.readbacks_due += 1  # before the model gets it: its reading may start at once
         try:
-            if deferred:
-                # Wait for a pause so the result does not cut across the person or the model.
+            if not deferred:
+                await prov.send_tool_result(call_id, name, result)
+            else:
+                # Wait for a pause so the late result does not cut across anyone.
                 await prov.wait_quiet(voice_live.LATE_RESULT_WAIT_S)
                 if str(result or "").strip():
-                    readback["pending"] += 1
+                    call.readbacks_due += 1
                 await prov.send_late_result(result)
-            else:
-                await prov.send_tool_result(cid, name, result)
-        except Exception as e:
-            await _j({"type": "error", "message": localefmt.chu(f"Không trả được kết quả cho model: {e}",
-                                                                f"Could not return the result to the model: {e}")})
-        spoke["t"] = loop.time()   # vừa đọc một kết quả: chưa cần chen câu tiến độ ngay sau đó
-        await _j({"type": "tool", "name": name, "status": "done"})
+        except Exception as exc:
+            await report_return_failure(exc)
+        call.last_status_at = now()  # a result was just read; no progress line right after it
+        await send({"type": "tool", "name": name, "status": "done"})
 
-    async def _run_client_ask(full: str, said: str):
-        """ONE brain turn for a file pasted in the chat during the call; the model only reads the answer out.
+    async def client_ask(full: str, said: str):
+        """One brain turn for a file pasted in the chat during the call; the model reads the answer out.
 
-        Same bookkeeping as an ask_naota job (status frames, `jobs` for progress questions, the result bubble), but
-        nobody asked through a tool call, so the answer reaches the model with `read_result`. The dashboard does not
-        open an ordinary chat turn for this message, so this is the only voice that speaks the answer."""
-        me = asyncio.current_task()
-        brain_work.add(me)   # like an ask_naota job, it outlives a hang-up
-        await _j({"type": "tool", "name": "ask_naota", "status": "running"})
-        loop = asyncio.get_running_loop()
-        running = [j["request"] for j in jobs.values()]
-        job = {"request": said or "file đính kèm", "started": loop.time(), "step": ""}
-        job_seq["n"] += 1
-        job_id = job_seq["n"]
-        jobs[job_id] = job
-        _ensure_heartbeat()
+        Bookkept like an ask_naota job (status frames, progress, result bubble), but no tool call asked,
+        so the answer reaches the model through `read_result`. The dashboard opens no chat turn for it."""
+        this = asyncio.current_task()
+        call.brain_work.add(this)  # survives a hang-up like an ask_naota job
+        await send({"type": "tool", "name": "ask_naota", "status": "running"})
+        running = call.running_requests()
+        number, job = start_job(said or "file đính kèm")
 
-        async def _note_step(step):
+        async def note_step(step):
             job["step"] = str(step or "")
 
         title = said or localefmt.chu("File đính kèm", "Attached file")
         failed = False
         try:
-            key = f"voice:{conv_sid}:p{job_id}" if running else ""
-            result, failed = await _ask_brain(title, full, key, _note_step, said or spoken["text"])
-        except Exception as e:
-            result, failed = f"Bộ não chính lỗi: {type(e).__name__}: {e}", True
+            circuit = f"voice:{conv_sid}:p{number}" if running else ""
+            result, failed = await ask_brain(title, full, circuit, note_step, said or call.last_said)
+        except Exception as exc:
+            result, failed = f"Bộ não chính lỗi: {type(exc).__name__}: {exc}", True
         finally:
-            jobs.pop(job_id, None)
-            brain_work.discard(me)
+            call.jobs.pop(number, None)
+            call.brain_work.discard(this)
         try:
-            if not call["open"]:
-                # The call ended while the brain read the file: the answer goes to the chat, as in `_run_one`.
+            if not call.open:
                 await _voice_after_call(conv_sid, brain, title, result, status="failed" if failed else "done")
                 return
             if str(result or "").strip():
-                try:
-                    store.append_message(conv_sid, "assistant", str(result))
-                except Exception:
-                    pass
-                await _j({"type": "tool_result", "name": "ask_naota", "text": str(result)})
-                # Wait for a pause so the answer does not cut across the person or the model.
+                store_quietly("assistant", str(result))
+                await send({"type": "tool_result", "name": "ask_naota", "text": str(result)})
                 await prov.wait_quiet(voice_live.LATE_RESULT_WAIT_S)
-                readback["pending"] += 1   # the model's reading is not a second bubble
+                call.readbacks_due += 1  # the model's reading is not a second bubble
                 try:
                     await prov.read_result(str(result))
-                except Exception as e:
-                    await _j({"type": "error", "message": localefmt.chu(f"Không trả được kết quả cho model: {e}",
-                                                                        f"Could not return the result to the model: {e}")})
-            spoke["t"] = loop.time()
+                except Exception as exc:
+                    await report_return_failure(exc)
+            call.last_status_at = now()
         finally:
-            attach_guard["busy"] = max(0, attach_guard["busy"] - 1)
-            attach_guard["until"] = loop.time() + voice_live.ATTACHMENT_GUARD_S
-            await _j({"type": "tool", "name": "ask_naota", "status": "done"})
+            call.attachments_busy = max(0, call.attachments_busy - 1)
+            call.attachments_until = now() + voice_live.ATTACHMENT_GUARD_S
+            await send({"type": "tool", "name": "ask_naota", "status": "done"})
+
+    async def flush_reply():
+        text = call.take_reply()
+        if text:
+            await store_in_thread("assistant", text)
+
+    async def provider_event(event: dict) -> bool:
+        """Handle one provider event. False when the browser is gone and the call must end."""
+        kind = event.get("type")
+        if kind == "audio":
+            try:
+                await ws.send_bytes(event["data"])
+            except Exception:
+                return False
+        elif kind == "tool_call":
+            if event.get("said"):
+                call.last_said = str(event["said"])
+            call.track(on_tool_call(event))
+        elif kind == "transcript":
+            if event.get("role") == "assistant":
+                if call.reading_back or call.readbacks_due:
+                    # The first utterance after a result is the read-back of what is already shown.
+                    if not call.reading_back:
+                        call.reading_back = True
+                        call.readbacks_due -= 1
+                    return True
+                call.reply_text += str(event.get("text") or "")
+            elif event.get("final") and event.get("text"):
+                call.readbacks_due = 0  # the person spoke again: what follows is a new answer
+                call.last_said = str(event["text"])
+                try:
+                    await asyncio.to_thread(store.append_message, conv_sid, "user", str(event["text"]))
+                except Exception:
+                    pass
+            await send(event)
+        elif kind == "turn_done":
+            call.reading_back = False
+            await flush_reply()
+            await send(event)
+        elif kind == "interrupted":
+            call.reading_back, call.readbacks_due = False, 0
+            # The half-spoken part was still said: store it so it does not leak into the next turn.
+            await flush_reply()
+            await send(event)
+        elif kind == "error" and event.get("code") == "quota":
+            await send(_voice_quota_frame(prov))
+        elif kind in ("error", "ready"):
+            await send(event)
+        return True
 
     async def from_provider():
         while True:
-            async for ev in prov.events():
-                if ev.get("type") == "goaway":
-                    break   # nhà cung cấp sắp đóng: nối lại NGAY, không đợi nó đóng
-                if not await _handle_provider_event(ev):
+            async for event in prov.events():
+                if event.get("type") == "goaway":
+                    break  # the provider is about to close: reconnect now rather than after
+                if not await provider_event(event):
                     return
             if not prov.wants_reconnect:
                 return
             try:
                 await prov.reconnect()
-            except Exception as e:
-                await _j({"type": "error", "message": localefmt.chu(
-                    f"Nối lại nhà cung cấp thất bại: {type(e).__name__}: {e}",
-                    f"Reconnecting to the provider failed: {type(e).__name__}: {e}")})
+            except Exception as exc:
+                failure = localefmt.chu(
+                    f"Nối lại nhà cung cấp thất bại: {type(exc).__name__}: {exc}",
+                    f"Reconnecting to the provider failed: {type(exc).__name__}: {exc}",
+                )
+                await send({"type": "error", "message": failure})
                 return
-            await _j({"type": "reconnected"})
+            await send({"type": "reconnected"})
 
-    async def _handle_provider_event(ev: dict) -> bool:
-        """Trả False khi phải dừng phiên (trình duyệt đã đóng)."""
-        if True:
-            t = ev.get("type")
-            if t == "audio":
-                try:
-                    await ws.send_bytes(ev["data"])
-                except Exception:
-                    return False
-            elif t == "tool_call":
-                if ev.get("said"):
-                    spoken["text"] = str(ev["said"])
-                task = asyncio.create_task(_run_tool(ev))
-                tool_tasks.add(task)
-                task.add_done_callback(tool_tasks.discard)
-            elif t == "transcript":
-                if ev.get("role") == "assistant":
-                    if readback["active"] or readback["pending"]:
-                        # Lượt nói đầu tiên sau khi trả kết quả là lời đọc lại bản đã hiện đầy đủ.
-                        if not readback["active"]:
-                            readback["active"] = True
-                            readback["pending"] -= 1
-                        return True
-                    asst_buf["text"] += str(ev.get("text") or "")
-                elif ev.get("final") and ev.get("text"):
-                    readback["pending"] = 0   # người dùng nói tiếp: lời sau đó là lời đáp mới
-                    spoken["text"] = str(ev["text"])
-                    try:
-                        await asyncio.to_thread(store.append_message, conv_sid, "user", str(ev["text"]))
-                    except Exception:
-                        pass
-                await _j(ev)
-            elif t == "turn_done":
-                readback["active"] = False
-                if asst_buf["text"].strip():
-                    try:
-                        await asyncio.to_thread(store.append_message, conv_sid, "assistant", asst_buf["text"].strip())
-                    except Exception:
-                        pass
-                asst_buf["text"] = ""
-                await _j(ev)
-            elif t == "interrupted":
-                readback["active"], readback["pending"] = False, 0
-                # Đoạn đã đọc dở vẫn là lời Naota đã nói: chốt vào phiên rồi xoá bộ đệm,
-                # không để nó dính sang lượt sau.
-                if asst_buf["text"].strip():
-                    try:
-                        await asyncio.to_thread(store.append_message, conv_sid, "assistant", asst_buf["text"].strip())
-                    except Exception:
-                        pass
-                asst_buf["text"] = ""
-                await _j(ev)
-            elif t == "error" and ev.get("code") == "quota":
-                await _j(_voice_quota_frame(prov))
-            elif t in ("error", "ready"):
-                await _j(ev)
-            return True
-
-    t1 = asyncio.create_task(from_client())
-    t2 = asyncio.create_task(from_provider())
+    reader = asyncio.create_task(from_client())
+    listener = asyncio.create_task(from_provider())
     try:
-        done, pending = await asyncio.wait({t1, t2}, return_when=asyncio.FIRST_COMPLETED)
-        for t in done:
-            exc = t.exception() if not t.cancelled() else None
-            if exc and t is t2:
-                await _j({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
-        for t in pending:
-            t.cancel()
+        finished, unfinished = await asyncio.wait({reader, listener}, return_when=asyncio.FIRST_COMPLETED)
+        if listener in finished and not listener.cancelled() and listener.exception():
+            problem = listener.exception()
+            await send({"type": "error", "message": f"{type(problem).__name__}: {problem}"})
+        for task in finished:
+            if task is not listener and not task.cancelled():
+                task.exception()  # retrieved so it is not reported as unhandled
+        for task in unfinished:
+            task.cancel()
     finally:
-        call["open"] = False
-        t1.cancel()
-        t2.cancel()
-        await asyncio.gather(t1, t2, return_exceptions=True)
-        # GPT-Live may not emit turn_done until the next user utterance. Focus sleep
-        # closes first: retain its last answer once, after the provider reader has stopped.
-        if asst_buf["text"].strip():
-            try:
-                store.append_message(conv_sid, "assistant", asst_buf["text"].strip())
-            except Exception:
-                pass
-            asst_buf["text"] = ""
+        call.open = False
+        reader.cancel()
+        listener.cancel()
+        await asyncio.gather(reader, listener, return_exceptions=True)
+        # GPT-Live may hold turn_done until the next utterance and focus sleep closes first, so keep
+        # its last answer once the provider reader has stopped.
+        leftover = call.take_reply()
+        if leftover:
+            store_quietly("assistant", leftover)
         loop = asyncio.get_running_loop()
-        for task in list(tool_tasks):
-            if task in brain_work and not task.done():
-                # Hanging up (or a silence or a dropped line closing the socket) no longer drops work the
-                # owner asked for. The handoff finishes and posts its answer to this chat. It joins the chat's voice
-                # background work (a strong reference; "stop the background work" cancels it) and its time limit.
-                _nho_viec_nen_giong(conv_sid, task)
-                limit = loop.call_later(VOICE_BG_TIMEOUT, _expire, task)
-                task.add_done_callback(lambda _t, h=limit: h.cancel())
-            else:
+        for task in list(call.tasks):
+            if task not in call.brain_work or task.done():
                 task.cancel()
+                continue
+            # A hang-up (or silence, or a dropped line) no longer drops work the owner asked for: the
+            # handoff joins the chat's voice background work (a strong reference that "stop background
+            # work" can cancel) and gets its time limit; its answer is posted to this chat.
+            _nho_viec_nen_giong(conv_sid, task)
+            timer = loop.call_later(VOICE_BG_TIMEOUT, expire, task)
+            task.add_done_callback(lambda _done, handle=timer: handle.cancel())
         await prov.close()
-        try:
-            await ws.close()
-        except Exception:
-            pass
+        await close_socket()
 
 
 @app.get("/tts/voices")
 async def tts_voices(lang: str = Query("")):
-    """Giọng Edge cho MỘT ngôn ngữ. Không truyền `lang` = ngôn ngữ trả lời đang cấu hình.
+    """Edge voices for one language; without `lang`, the configured reply language.
 
-    Trước đây hàm này lọc cứng `Locale.startswith("vi")`, nên dù Naota có trả lời tiếng Anh
-    thì ô chọn giọng vẫn chỉ hiện giọng Việt - và một câu tiếng Anh đọc bằng giọng Việt thì
-    nghe như máy hỏng. Danh sách ngôn ngữ lấy từ sổ đăng ký chứ không khai lại ở đây.
-    """
-    import edge_tts   # lazy - xem ghi chú ở đầu file
-    # Any nameable language (2026-11-15): `lang=ja` lists Japanese voices.
-    ma = lang_registry.reply_code(lang) or localefmt.ngon_ngu_tra_loi()
-    # Tiền tố locale lấy từ danh mục ngôn ngữ trả lời ("ja-JP"); ngôn ngữ đủ mục thì suy từ giọng
-    # mặc định ("vi-VN-HoaiMyNeural" -> "vi-VN"), như trước.
-    tien_to = lang_registry.reply_info(ma).edge or ma
-    voices = await edge_tts.list_voices()
-    return {
-        "lang": ma,
-        "voices": [
-            {"name": v["ShortName"], "gender": v["Gender"], "display": v["FriendlyName"]}
-            for v in voices if v["Locale"].startswith(tien_to)
-        ]
-    }
+    Any nameable language works (`lang=ja` lists Japanese voices). The locale prefix comes from the
+    language registry ("ja-JP"), or for a fully supported language from its default voice."""
+    import edge_tts  # imported on use, keeps startup light
+
+    code = lang_registry.reply_code(lang) or localefmt.ngon_ngu_tra_loi()
+    prefix = lang_registry.reply_info(code).edge or code
+    catalog = await edge_tts.list_voices()
+    matching = []
+    for entry in catalog:
+        if entry["Locale"].startswith(prefix):
+            matching.append({"name": entry["ShortName"], "gender": entry["Gender"], "display": entry["FriendlyName"]})
+    return {"lang": code, "voices": matching}
 
 
-# ============================================
-# Khối ngữ cảnh "đang mở quy trình nào" cho lượt TRẢ LỜI (không chạy) ở phiên workflow
-# ============================================
 def _khoi_quy_trinh_mo(brain, slug):
-    """(tên quy trình, khối "[QUY TRÌNH ĐANG MỞ...]") cho lượt TRẢ LỜI ở phiên workflow.
+    """(workflow name, "[QUY TRÌNH ĐANG MỞ...]" block) for an ANSWER turn in a workflow chat.
 
-    Đọc file quy trình lấy tên + danh sách bước. Đọc trượt (file mất, frontmatter hỏng) thì
-    trả khối rút gọn chỉ có slug và đường dẫn: thiếu tên bước thì bộ não tự đọc file, còn
-    thiếu HẲN khối này thì nó không biết người dùng đang nói về quy trình nào.
-
-    Trả luôn cái TÊN vì câu "mình trả lời chứ không chạy" cũng cần nó: đọc file hai lần cho
-    hai chỗ dùng là hai chỗ có thể lệch nhau."""
-    wf = _workflows_dir(brain) / f"{slug}.md"
-    ten, buoc = slug, []
+    The name and steps come from the workflow file. If it cannot be read (missing file, broken
+    frontmatter) the block still names the slug and path: the brain can open the file itself, but
+    without the block it would not know which workflow the person means. The name is returned too,
+    so the "answering, not running" line reads the file only once."""
+    path = _workflows_dir(brain) / f"{slug}.md"
+    title, steps = slug, []
     try:
-        meta, _ = _read_md(wf)
-        ten = str((meta or {}).get("name") or slug)
-        buoc = list((meta or {}).get("steps") or [])
-    except Exception as _e:
-        print(f"[khoi quy trinh] {type(_e).__name__}: {_e}", file=sys.stderr)
-    return ten, workflow_chat.khoi_quy_trinh_dang_mo(ten, slug, str(wf), len(buoc), buoc)
+        meta = _read_md(path)[0] or {}
+        title = str(meta.get("name") or slug)
+        steps = list(meta.get("steps") or [])
+    except Exception as exc:
+        print(f"[open workflow block] {type(exc).__name__}: {exc}", file=sys.stderr)
+    return title, workflow_chat.khoi_quy_trinh_dang_mo(title, slug, str(path), len(steps), steps)
 
 
-# ============================================
-# Lượt ở phiên workflow:<slug> - LÕI module-level để test gọi thẳng được (xem run_workflow_turn)
-# ============================================
+def _workflow_reply_text(outcome: dict, runs_store, conv_sid, seconds: int) -> str:
+    """The chat message that closes a workflow run: finished, waiting for approval, or failed."""
+    state = outcome["trang_thai"]
+    if state == "done":
+        run_number = runs_store.dem_theo_phien(conv_sid) or 1
+        return workflow_chat.tin_xong(run_number, outcome["so_buoc"], seconds, outcome["ket_qua"])
+    if state == "waiting":
+        pause = outcome["wait"] or {}
+        return workflow_chat.tin_cho_duyet(str(pause.get("node") or ""), str(pause.get("prompt") or ""))
+    failure = outcome["loi"] or {}
+    return workflow_chat.tin_loi(failure.get("i"), failure.get("agent", ""), failure.get("content", ""))
+
+
 async def _luot_quy_trinh(store, conv_sid, user_message, brain, slug, emit, resume=None) -> str:
-    """LÕI của một lượt ở phiên workflow:<slug>: chạy quy trình, đẩy khung về trình duyệt, lưu
-    tin trả lời. Trả về text đã lưu. Không đăng ký job, không gửi turn_done: closure trong
-    websocket_endpoint lo, để hàm này gọi được từ test với execute_workflow giả.
+    """One turn of a workflow:<slug> chat: run the workflow, stream its frames, store the reply.
 
-    `resume` = {"task_id","node","code"} khi người dùng bấm Duyệt: chạy tiếp lần đang chờ.
-    Tra `execute_workflow` qua globals() LÚC GỌI để test thay được.
-    """
+    Returns the stored text. Registers no job and sends no turn_done (the websocket closure does),
+    so tests can call it with a fake runner. `resume` = {"task_id", "node", "code"} when the person
+    approved a waiting step. The runners are looked up in globals() at call time so tests can swap them."""
     import workflow_runs
-    st = workflow_runs.get_store()
-    t0 = time.time()
-    if resume:
-        events = globals()["execute_workflow_resume"](
-            brain, slug, resume["task_id"], resume["node"], resume["code"],
-            session_id=conv_sid, source="web")
+
+    runs_store = workflow_runs.get_store()
+    started = time.time()
+    if not resume:
+        latest = runs_store.gan_nhat(_brain_key(brain), slug=slug, session_id=conv_sid, status="done", limit=1)
+        previous_output = (runs_store.lay(latest[0]["id"]) or {}).get("output", "") if latest else ""
+        # The session block is appended last and kept out of the stored `input`: the history column
+        # shows the first 60 characters of it, which should be the person's request.
+        workflow_input = workflow_chat.ghep_dau_vao(user_message, previous_output)
+        runner = globals()["execute_workflow"]
+        events = runner(
+            brain,
+            slug,
+            workflow_input + _session_block(conv_sid),
+            session_id=conv_sid,
+            source="web",
+            input_luu=workflow_input,
+        )
     else:
-        truoc = st.gan_nhat(_brain_key(brain), slug=slug, session_id=conv_sid, status="done", limit=1)
-        ket_truoc = ""
-        if truoc:
-            day_du = st.lay(truoc[0]["id"]) or {}
-            ket_truoc = day_du.get("output", "")
-        # Khối tài liệu gắn vào cuộc đi SAU CÙNG và KHÔNG vào cột `input` của kho lần chạy:
-        # dòng lịch sử ở cột phải cắt 60 ký tự đầu của `input`, nên câu ngắn mà dính khối này
-        # là lịch sử toàn đề mục "TÀI LIỆU & LINK..." chứ không thấy người dùng đã yêu cầu gì.
-        dau_vao = workflow_chat.ghep_dau_vao(user_message, ket_truoc)
-        events = globals()["execute_workflow"](
-            brain, slug, dau_vao + _session_block(conv_sid), session_id=conv_sid, source="web",
-            input_luu=dau_vao)
-    kq = await workflow_chat.chay(events, emit)
-    giay = int(time.time() - t0)
-    if kq["trang_thai"] == "done":
-        so_lan = st.dem_theo_phien(conv_sid) or 1
-        text = workflow_chat.tin_xong(so_lan, kq["so_buoc"], giay, kq["ket_qua"])
-    elif kq["trang_thai"] == "waiting":
-        w = kq["wait"] or {}
-        text = workflow_chat.tin_cho_duyet(str(w.get("node") or ""), str(w.get("prompt") or ""))
-    else:
-        loi = kq["loi"] or {}
-        text = workflow_chat.tin_loi(loi.get("i"), loi.get("agent", ""), loi.get("content", ""))
-    await emit({"type": "stream", "content": text})
-    await _persist_turn(store, conv_sid, brain, user_message, text, turn_started=t0)
-    return text
+        runner = globals()["execute_workflow_resume"]
+        events = runner(
+            brain, slug, resume["task_id"], resume["node"], resume["code"], session_id=conv_sid, source="web"
+        )
+    outcome = await workflow_chat.chay(events, emit)
+    reply = _workflow_reply_text(outcome, runs_store, conv_sid, int(time.time() - started))
+    await emit({"type": "stream", "content": reply})
+    await _persist_turn(store, conv_sid, brain, user_message, reply, turn_started=started)
+    return reply
 
 
-# ============================================
-# Lưu MỘT lượt hội thoại - đường DUY NHẤT, dùng chung cho mọi kênh (dashboard, Telegram)
-# ============================================
+# Storing one finished chat turn: the single path shared by every channel (dashboard, Telegram...).
+async def _after_turn_side_jobs(store, conv_sid, brain, user_message, clean, answer_id, turn_started):
+    """The follow-ups of a stored turn that must never break storing it."""
+    # A memory written by the model this turn without a source gets one: this chat, today (spec 12.3).
+    try:
+        source = f"chat {time.strftime('%Y-%m-%d')} ({str(conv_sid)[:8]})"
+        since = turn_started or time.time() - 1800
+        memory_control.stamp_new_facts(_brain_memory_dir(brain), since=since, source=source)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[memory stamp] {type(exc).__name__}: {exc}", file=sys.stderr)
+    # Self-learning queue. `enqueue` only reads config and bumps a counter under a lock (a batch runs in
+    # its own task), so it is awaited directly; a detached task would swallow its errors.
+    try:
+        await learn_feature.enqueue(brain, conv_sid, user_message, clean)
+    except Exception as exc:
+        print(f"[learn enqueue hook] {exc}", file=sys.stderr)
+    # GitHub in chat (gate, push/PR/CI) runs in the background, so a test suite never delays the reply.
+    try:
+        import github_work
+
+        follow_up = asyncio.create_task(github_work.after_turn(str(conv_sid), brain, user_message))
+        _PUSH_TASKS.add(follow_up)
+        follow_up.add_done_callback(_PUSH_TASKS.discard)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[github after turn] {type(exc).__name__}: {exc}", file=sys.stderr)
+    # Automatic learning records the turn now and judges it later, off the reply path.
+    try:
+        row = await asyncio.to_thread(store.get_session, conv_sid) or {}
+        await asyncio.to_thread(
+            _auto_learner().observe_turn,
+            _brain_key(brain),
+            conv_sid,
+            row.get("channel") or "",
+            user_message,
+            clean,
+            answer_id,
+            turn_started,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[auto-learning observe] {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
 async def _persist_turn(store, conv_sid, brain, user_message, final_text, turn_started: float = 0):
-    """Lưu lượt vừa xong: kho phiên + tiêu đề + nhật ký Memory + hàng đợi tự học.
+    """Store a finished turn: session store, title, Memory conversation log, self-learning queue.
 
-    Bóc khối điều khiển (`<!-- NAOTA_ASK ... -->`) TRƯỚC khi lưu. Dashboard vẽ nút từ sự kiện
-    WebSocket SỐNG, còn bản lưu chỉ để đọc lại và để TỰ HỌC - giữ khối thô ở đây là đẩy rác
-    vào đúng corpus dùng để học. (`openStoredSession` bên dashboard vốn không dựng lại nút từ
-    lịch sử, nên bóc khối không mất gì cả.)
+    Control blocks (`<!-- NAOTA_ASK ... -->`) are stripped first: the dashboard draws buttons from the
+    live WebSocket events, and the stored copy feeds self-learning, which should not learn markup.
+    Every channel goes through here, so Telegram turns appear in /sessions, the log and learning too.
 
-    Vì sao là hàm chung: trước đây chỉ nhánh dashboard lưu, nên hội thoại Telegram vắng
-    mặt ở `/sessions`, ở `brain/memory/conversations`, và ở vòng tự học.
-
-    Trả về MÃ TIN của câu trả lời vừa lưu (T2); rỗng/None thì KHÔNG lưu gì (lượt lỗi hoặc bị huỷ) và trả None.
-    Ngay sau khi lưu, đẩy gói WS `turn_saved` {session_id, message_id, content_sha} tới mọi tab: bong bóng vừa trả lời
-    nhận `data-mid` từ gói này (chưa có mã thì chưa hiện nút reaction). Gói `response`/`turn_done` giữ nguyên.
-    """
+    Returns the stored answer's message id, or None when there is nothing to store (a failed or
+    cancelled turn). Right after storing, a `turn_saved` frame {session_id, message_id, content_sha}
+    goes to every tab so the bubble gets its `data-mid` (reaction buttons wait for it)."""
     clean = channel_context.strip_control_blocks(final_text or "")
     if not clean:
         return None
-    _answer_mid = await asyncio.to_thread(store.append_message, conv_sid, "assistant", clean)
+    answer_id = await asyncio.to_thread(store.append_message, conv_sid, "assistant", clean)
     if voice_turn_protocol.response_id.get():
-        voice_turn_protocol.note_answer(store, _answer_mid, final_text)
+        voice_turn_protocol.note_answer(store, answer_id, final_text)
+    saved_frame = {
+        "type": "turn_saved",
+        "session_id": conv_sid,
+        "message_id": int(answer_id),
+        "content_sha": sessions.content_sha(clean),
+    }
     try:
-        await _CHAT_RUNTIME.publish({"type": "turn_saved", "session_id": conv_sid, "message_id": int(_answer_mid),
-                                     "content_sha": sessions.content_sha(clean)})
-    except Exception as _e:   # noqa: BLE001 - gói hiển thị không được làm hỏng việc lưu lượt
-        print(f"[turn_saved] {type(_e).__name__}: {_e}", file=sys.stderr)
+        await _CHAT_RUNTIME.publish(saved_frame)
+    except Exception as exc:  # noqa: BLE001 - a display frame must not undo the save
+        print(f"[turn_saved] {type(exc).__name__}: {exc}", file=sys.stderr)
     user_message = chat_recall.strip_block(user_message)
     await asyncio.to_thread(store.auto_title, conv_sid, user_message)
-    # A Bàn với Agent turn: the conversation log and self-learning read this as the owner's own words, so the
-    # customer's messages in its block stay out of them (inbox_agent_chat.owner_words).
+    # In a "Bàn với Agent" turn only the owner's own words count for the log and learning, not the
+    # customer messages quoted in its block (inbox_agent_chat.owner_words).
     user_message = inbox_agent_chat.owner_words(user_message)
     log_conversation(brain, user_message, clean)
-    # (spec 12.3): a memory the model wrote during this turn without a source gets one: this chat, today.
-    try:
-        memory_control.stamp_new_facts(_brain_memory_dir(brain), since=turn_started or time.time() - 1800,
-                                       source=f"chat {time.strftime('%Y-%m-%d')} ({str(conv_sid)[:8]})")
-    except Exception as _e:  # noqa: BLE001
-        print(f"[memory stamp] {type(_e).__name__}: {_e}", file=sys.stderr)
-    # Rewire: đưa lượt vào hàng đợi học. `enqueue` chỉ đọc config + cộng bộ đếm dưới khoá
-    # (a batch it starts runs in its own task, see learn.start_batch), nên await thẳng - rẻ hơn một lần ghi file
-    # log ngay trên. Trước đây dùng create_task: task mồ côi, không ai chờ, nuốt lỗi im.
-    try:
-        await learn_feature.enqueue(brain, conv_sid, user_message, clean)
-    except Exception as _e:
-        print(f"[learn enqueue hook] {_e}", file=__import__('sys').stderr)
-    # GitHub inside chat (gate, push/PR/CI): a turn that changed an attached repo runs github_work in
-    # the background, so the reply is never held up by a test suite or a push.
-    try:
-        import github_work
-        _gt = asyncio.create_task(github_work.after_turn(str(conv_sid), brain, user_message))
-        _PUSH_TASKS.add(_gt)
-        _gt.add_done_callback(_PUSH_TASKS.discard)
-    except Exception as _e:  # noqa: BLE001
-        print(f"[github after turn] {type(_e).__name__}: {_e}", file=sys.stderr)
-    try:  # automatic learning records the turn; judging happens later, off the reply path
-        _row = await asyncio.to_thread(store.get_session, conv_sid) or {}
-        await asyncio.to_thread(_auto_learner().observe_turn, _brain_key(brain), conv_sid, _row.get("channel") or "",
-                                user_message, clean, _answer_mid, turn_started)
-    except Exception as _e:  # noqa: BLE001
-        print(f"[auto-learning observe] {type(_e).__name__}: {_e}", file=sys.stderr)
-    return _answer_mid
+    await _after_turn_side_jobs(store, conv_sid, brain, user_message, clean, answer_id, turn_started)
+    return answer_id
 
 
 def _persist_limit_notice(store, conv_sid, user_message, notice):
-    """Lưu câu BÁO LỖI của một lượt KHÔNG có câu trả lời.
+    """Store the error line of a turn that produced no answer (a plan limit on the dashboard, or a
+    Telegram/CLI turn whose core returned an error, see `_tg_answer`), so reopening the chat shows
+    what happened instead of an unanswered question.
 
-    Hai chỗ dùng: lượt vấp hạn mức gói thuê bao (dashboard), và lượt Telegram/CLI mà lõi trả
-    về chuỗi lỗi (xem `_tg_answer`). Cùng một nhu cầu: mở lại hội thoại phải đọc được chuyện
-    gì đã xảy ra, thay vì thấy một phiên trơ mỗi câu mình hỏi.
-
-    Cố ý KHÔNG đi qua _persist_turn: một câu báo lỗi không đáng vào nhật ký Memory hay hàng
-    đợi tự học. Chỉ ghi vào kho phiên (để F5 còn thấy) và đặt tên phiên (phiên mới vẫn có
-    tên ở Lịch sử trong lúc chờ chạy lại). Khi lượt được chạy lại, `_start_resumed_turn` rút
-    câu này ra bằng pop_last_message."""
+    Deliberately not `_persist_turn`: an error line does not belong in the Memory log or the learning
+    queue. It only goes into the session store and names a new session; a rerun removes it again
+    (`_start_resumed_turn`, pop_last_message)."""
     try:
         store.append_message(conv_sid, "assistant", notice)
         store.auto_title(conv_sid, user_message)
-    except Exception as _e:
-        print(f"[limit notice] {type(_e).__name__}: {_e}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[limit notice] {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
-# Tin từ MIC mà không đi làn nhanh: ghi log MỘT LẦN cho mỗi cấu hình (chế độ, bộ não giọng).
-# Không rẽ vào làn nhanh khi chế độ là "standard" là ĐÚNG THIẾT KẾ, nên không báo gì lên khung
-# chat; nhưng lúc người dùng than "mic đi thẳng vào bộ não chính" thì đọc log phải thấy ngay
-# server đang thấy cấu hình nào, thay vì phải đoán giữa "cài đặt trôi" và "bộ não giọng hỏng".
+# Mic messages that skip the fast voice lane are logged ONCE per (mode, voice brain). Skipping it in
+# "standard" mode is by design, so the chat shows nothing, but when someone reports "the mic goes
+# straight to the main brain" the log tells which settings the server saw.
 _LAN_NHANH_DA_BAO: set = set()
 
 
 def _bao_lan_nhanh_bo_qua(vconf) -> bool:
-    """True nếu tin từ mic này KHÔNG đi làn nhanh (và đã ghi log lần đầu gặp cấu hình đó)."""
-    mode = str((vconf or {}).get("mode") or "")
-    prov = str((vconf or {}).get("provider") or "")
-    if vconf and mode == "fast" and prov:
+    """True when this mic message does NOT take the fast lane (logging the first time per setting)."""
+    settings = vconf or {}
+    mode = str(settings.get("mode") or "")
+    provider = str(settings.get("provider") or "")
+    if vconf and provider and mode == "fast":
         return False
-    khoa = (mode, prov)
-    if khoa not in _LAN_NHANH_DA_BAO:
-        _LAN_NHANH_DA_BAO.add(khoa)
-        ly_do = ("không đọc được cài đặt giọng nói" if not vconf
-                 else f"chế độ giọng nói = {mode or 'standard'!r}" if mode != "fast"
-                 else "chế độ Làn nhanh nhưng chưa chọn bộ não giọng và không có bộ não nào sẵn trên gói "
-                      "(Antigravity, ChatGPT, Claude Code, Grok Build)")
-        print(f"[voice lane] tin từ mic đi bộ não chính: {ly_do}. "
-              f"Đăng nhập một gói ở trang Models để có làn nhanh.", file=sys.stderr)
+    seen_key = (mode, provider)
+    if seen_key in _LAN_NHANH_DA_BAO:
+        return True
+    _LAN_NHANH_DA_BAO.add(seen_key)
+    if not vconf:
+        reason = "không đọc được cài đặt giọng nói"
+    elif mode == "fast":
+        reason = (
+            "chế độ Làn nhanh nhưng chưa chọn bộ não giọng và không có bộ não nào sẵn trên gói "
+            "(Antigravity, ChatGPT, Claude Code, Grok Build)"
+        )
+    else:
+        reason = f"chế độ giọng nói = {mode or 'standard'!r}"
+    print(
+        f"[voice lane] tin từ mic đi bộ não chính: {reason}. Đăng nhập một gói ở trang Models để có làn nhanh.",
+        file=sys.stderr,
+    )
     return True
 
 
-# ============================================
-# WebSocket - Voice chat với Claude Code
-# ============================================
+# The chat WebSocket.
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
     if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("naota_session", "")):
         await ws.close(code=1008)
         return
     await ws.accept()
-    # The page's interface language (cookie `naota_lang`), as `_ngon_ngu_thiet_bi` sets it for every HTTP request: an
-    # HTTP middleware never runs for a WebSocket, so every line the chat socket wrote (the missing-file and empty-promise
-    # notes, "Stopped this turn", errors) followed the machine's ui_lang, Vietnamese for an English page. Turns
-    # started here are tasks that copy this context, so they keep the language of the page that sent them.
-    lang_token = localefmt.dat_ngon_ngu_yeu_cau(ws.cookies.get("naota_lang", ""))
+    # HTTP middleware never runs for a WebSocket, so set the page's interface language (cookie
+    # `naota_lang`) here, as `_ngon_ngu_thiet_bi` does for HTTP; otherwise every line this socket writes
+    # would follow the machine's language. Turns started here copy this context and keep it.
+    language_token = localefmt.dat_ngon_ngu_yeu_cau(ws.cookies.get("naota_lang", ""))
     try:
         await _chat_socket(ws)
     finally:
-        localefmt.bo_ngon_ngu_yeu_cau(lang_token)
+        localefmt.bo_ngon_ngu_yeu_cau(language_token)
 
 
 async def _chat_socket(ws):

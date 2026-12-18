@@ -136,7 +136,7 @@ check(
 check('ô công tắc nói số thiết bị đang nhận', /NaotaPush\.thietBi\(\)/.test(noti));
 check(
   'server trả danh sách thiết bị kèm lỗi lần gửi gần nhất',
-  main.indexOf('"loi_lan_cuoi"') !== -1 && main.indexOf('"devices": chi_tiet') !== -1,
+  main.indexOf('"loi_lan_cuoi"') !== -1 && main.indexOf('"devices": per_device') !== -1,
 );
 
 // ---- 6. Service worker phục vụ từ GỐC site ----
