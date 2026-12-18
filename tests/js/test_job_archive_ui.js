@@ -65,9 +65,10 @@ check(
 const aj = read('agent-jobs.js');
 check(
   'Done, Restore and Delete go through /jobs/marks',
-  aj.includes('jsonPost("/jobs/marks", { brain: opts.brain(), ids: ids, state: state })') &&
-    aj.includes('markJobs([d.ajArchive], "archived")') &&
-    aj.includes('markJobs([d.ajDelete], "deleted")'),
+  aj.includes("var payload = { brain: opts.brain(), ids: ids, state: state };") &&
+    aj.includes("jsonPost('/jobs/marks', payload)") &&
+    aj.includes("markJobs([data.ajArchive], 'archived')") &&
+    aj.includes("markJobs([data.ajDelete], 'deleted')"),
 );
 
 // ---- a team's Jobs tab ----

@@ -356,7 +356,7 @@ function switchListeners() {
   );
   check(
     'the Jobs tab does not reload on a switch',
-    /e\.detail\.reason === "open"\) return; schedule\(\);/.test(read('dashboard/agent-jobs.js')),
+    /event\.detail\.reason === 'open';\s*if \(!justOpened\) schedule\(\);/.test(read('dashboard/agent-jobs.js')),
   );
   // Inbox: no read POST and no reload when nothing of this chat is unread.
   const noti = read('dashboard/notifications.js');
