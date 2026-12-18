@@ -134,7 +134,7 @@ check(
 )
 check(
     'vòng nhận WS suy engine_label từ provider hiệu lực của phiên',
-    '_chat_provider_for_session(mcfg, _prow)' in src,
+    '_chat_provider_for_session(mcfg, session_row)' in src,
 )
 check('có endpoint ghim model theo phiên', '/sessions/{session_id}/model' in src)
 check('endpoint meta nhẹ cho model bar', '/sessions/{session_id}/meta' in src)
@@ -150,8 +150,8 @@ check('meta trả cờ pin_ok (ghim còn chạy được không)', '"pin_ok"' in
 # The decision moved into `_pin_to_stamp`, which also keeps a resting pin (test_pin_survives_fallback).
 check(
     'CANARY: vòng WS đóng dấu model đang chạy cho phiên',
-    '_stamp = _pin_to_stamp(mcfg, _prow, prov, api_model)' in src
-    and 'store.set_pinned_model(conv_sid, *_stamp)' in src,
+    'pin_stamp = _pin_to_stamp(mcfg, session_row, prov, api_model)' in src
+    and 'store.set_pinned_model(conv_sid, *pin_stamp)' in src,
 )
 check(
     'đóng dấu chỉ ghi khi LỆCH (ghim lành không bị ghi lại mỗi lượt)',
@@ -175,7 +175,7 @@ check(
 check('model bar: gửi tin là biết phiên vừa được đóng dấu (noteStamped)', 'noteStamped' in mp)
 
 app_js = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
-check('app.js gọi noteStamped lúc gửi tin', 'noteStamped(sid)' in app_js)
+check('app.js gọi noteStamped lúc gửi tin', 'noteStamped(chatId)' in app_js)
 
 if _fails:
     print(f'\nFAIL {len(_fails)} muc: ' + ', '.join(_fails))
