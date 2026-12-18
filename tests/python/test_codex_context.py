@@ -5,13 +5,8 @@ Chạy:
 
 Không gọi mạng, không cần đăng nhập ChatGPT/Codex."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import asyncio
-import json
-import os
-import sqlite3
-import sys
-import tempfile
+import _paths  # noqa: F401
+import asyncio, json, os, sqlite3, sys, tempfile
 from pathlib import Path
 
 

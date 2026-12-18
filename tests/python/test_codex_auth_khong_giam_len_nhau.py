@@ -21,13 +21,8 @@ log out and sign in again" (xem CHANGELOG và test_connect_health.py).
 Test này chạy THẬT openai_oauth với CODEX_HOME trỏ vào thư mục tạm, không chạm
 mạng."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import base64
-import json
-import os
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401
+import base64, json, os, sys, tempfile, time
 
 _condition = tempfile.mkdtemp(prefix='naota-codexauth-')
 os.environ['NAOTA_STATE_DIR'] = _condition
@@ -50,7 +45,7 @@ def verify(label, predicate, additional=None) -> None:
 
 
 def _jwt_fn(claims_val):
-    """JWT giả - chỉ phần payload là thật, đủ cho _decode_jwt_claims đọc."""
+    """Scope: JWT giả - chỉ phần payload là thật, đủ cho _decode_jwt_claims đọc."""
     content = base64.urlsafe_b64encode(json.dumps(claims_val).encode()).rstrip(b'=').decode()
     return 'x.' + content + '.y'
 

@@ -9,9 +9,8 @@ token và dễ khiến model gọi nhầm. Khối `[NGỮ CẢNH GIAO DIỆN: ..
 chèn trước câu hỏi phải bị lột khỏi tiêu đề hội thoại, cùng cách với khối FILE
 ĐANG MỞ (bug lặp lại nếu quên)."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import _paths  # noqa: F401
+import os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chui-'))
 

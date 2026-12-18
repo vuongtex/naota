@@ -12,8 +12,7 @@ canary chống hồi quy: hễ có ai đưa lại đường đọc credential v�
 test đỏ."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import asyncio
-import sys
+import asyncio, sys
 
 
 import claude_models as cm  # noqa: E402

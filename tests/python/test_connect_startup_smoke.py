@@ -13,11 +13,8 @@ nothing is sent when all is well; a source still starting reads as "starting",
 not as an error; Node's MODULE_NOT_FOUND reads as a broken install that Check
 repairs, not as a generic start failure."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 _scratch = Path(tempfile.mkdtemp(prefix='naota-smoke-'))

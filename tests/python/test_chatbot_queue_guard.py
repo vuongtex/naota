@@ -13,10 +13,8 @@ Pinned here: on a chatbot turn below Full access the three tools only list, and
 naota_schedule only creates a reminder that says its text (`notify_only`). The
 owner's turns and a bot at Full access are unchanged."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-botq-')
 

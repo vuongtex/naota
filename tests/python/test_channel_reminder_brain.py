@@ -15,12 +15,8 @@ send-file KHÔNG bị chèn brain; thiếu brain_root → không có field brain
 tương thích) và có ghi chú cảnh báo rơi về Brain Default; có gợi ý dùng tool
 naota_schedule."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import json
-import os
-import re
-import sys
-import tempfile
+import _paths  # noqa: F401
+import json, os, re, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chanbrain-'))
 

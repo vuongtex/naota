@@ -10,10 +10,7 @@ recipe now lives in `claude_cli` and is shared: `strip_tools` applies it, and
 the Resonance gate accepts a Codex link only while `codex_is_text_only` holds."""
 
 from _paths import ROOT, SERVER  # noqa: F401
-import copy
-import os
-import tempfile
-import types
+import copy, os, tempfile, types
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-text-only-'))
 

@@ -12,12 +12,7 @@ dashboard sign-in. test_browser_panel_smoke.py runs a real Chromium when one is
 installed."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import base64
-import json
-import os
-import struct
-import time
+import asyncio, base64, json, os, struct, time
 from pathlib import Path
 
 import pytest

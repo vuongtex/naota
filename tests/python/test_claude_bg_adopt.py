@@ -9,11 +9,7 @@ process layout with real processes.
 
     python tests/run.py claude_bg_adopt"""
 
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import os, subprocess, sys, tempfile, time
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 

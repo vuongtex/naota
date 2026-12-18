@@ -9,11 +9,8 @@ after its thinking alone. Naota now asks once more in the same thread; an error
 or a plan limit is never retried, and an answer that has words is never asked
 again."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import tempfile
-import time
+import _paths  # noqa: F401
+import json, os, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-empty-answer-')
 

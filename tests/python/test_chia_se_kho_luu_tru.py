@@ -24,9 +24,8 @@ Ba điểm đáng canh, vì cả ba đều có cách làm sai trông hợp lý h
    cái chốt khiến Naota dám phục vụ HTML người dùng viết trên cùng tên miền với dashboard.
    Test này khoá chuyện đó lại."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import _paths  # noqa: F401
+import os, tempfile
 
 _condition = tempfile.mkdtemp(prefix='naota-cskl-')
 _BRAINS = tempfile.mkdtemp(prefix='naota-cskl-brains-')

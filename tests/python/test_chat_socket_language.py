@@ -8,9 +8,8 @@ WebSocket. So every line the chat socket wrote itself (the missing-file note,
 the empty-promise note, "Stopped this turn", errors) followed the machine's
 ui_lang: Vietnamese on an English page."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import _paths  # noqa: F401
+import os, tempfile
 from pathlib import Path
 
 condition = tempfile.mkdtemp(prefix='naota-ws-lang-')

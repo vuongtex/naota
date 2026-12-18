@@ -11,11 +11,7 @@ need the full login (`user:mcp_servers`). So the card chains the two
   3. rings the bell once per sign-in about it, a while after the sign-in (the owner may still be on step 2)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import sys
-import tempfile
-import time
+import json, os, sys, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-claude-first-')

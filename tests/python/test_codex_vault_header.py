@@ -20,11 +20,8 @@ header không hề tới hub.
 
     python tests/run.py codex_vault_header"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import re
-import sys
-import tempfile
+import _paths  # noqa: F401
+import os, re, sys, tempfile
 from pathlib import Path
 
 _scratch = Path(tempfile.mkdtemp(prefix='naota-codex-vault-'))

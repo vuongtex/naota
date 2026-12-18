@@ -20,18 +20,10 @@ Test này canh ba nhóm việc:
    bị xoá THEO - để lại một hàng kết nối chết vẫn là để lại credential của nó trên đĩa."""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import asyncio
-import io
-import json
-import shutil
-import sys
-import tempfile
-import zipfile
+import asyncio, io, json, shutil, sys, tempfile, zipfile
 from pathlib import Path
 
-import mcp_catalog
-import pack_install
-import packs
+import mcp_catalog, pack_install, packs
 
 _breaks = []
 

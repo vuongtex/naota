@@ -1,9 +1,7 @@
-"""A tool-heavy Claude turn keeps the native thread on the next dashboard turn."""
+"""Scope: A tool-heavy Claude turn keeps the native thread on the next dashboard turn."""
 
-from _paths import SERVER  # noqa: F401
-import json
-import os
-import tempfile
+import _paths  # noqa: F401
+import json, os, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-context-websocket-')
 

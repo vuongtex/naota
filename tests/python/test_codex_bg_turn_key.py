@@ -16,9 +16,8 @@ Pinned here, with no model and no network:
   3. no profile: no override
   4. no bound turn: no override, so a job nobody scheduled still cannot dispatch"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import _paths  # noqa: F401
+import os, tempfile
 from unittest.mock import patch
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-bg-turn-'))

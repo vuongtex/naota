@@ -17,9 +17,7 @@ call sites go through the one helper.
 Touches no network."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-cmdwin-')
@@ -153,7 +151,7 @@ try:
 
     # == the pinned engine reads NAOTA_CLAUDE_CLI first: that is where the fix reaches it ==
     def driver_cli_location():
-        """Exactly what the pinned ClaudeSDK._options does with cli_path."""
+        """Scope: exactly what the pinned ClaudeSDK._options does with cli_path."""
         cc.use_native_claude_for_sdk()
         ch = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip() or (cc.tim_binary('claude') or '')
         return ch if ch and '_bundled' not in ch.replace('\\', '/') else ''

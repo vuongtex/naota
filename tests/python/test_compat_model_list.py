@@ -16,12 +16,8 @@ gateways found these, each pinned below:
 5. Remembering a list wrote back settings read BEFORE the gateway was asked, undoing a key saved meanwhile.
 6. A gateway whose website answers every path with a page (HTTP 200) passed the connect check with a wrong address."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import json
-import os
-import tempfile
-import threading
+import _paths  # noqa: F401
+import asyncio, json, os, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-compat-list-')

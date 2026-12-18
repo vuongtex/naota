@@ -15,10 +15,8 @@ Pinned here, with no Codex binary and no network:
      `X-Naota-Mode` and `X-Naota-Vault` as they were, and only the `X-Naota-Turn` argument carries the lane key
   2. argv without a turn key (hub turn off): no lane, argv unchanged"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import _paths  # noqa: F401
+import asyncio, os, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-prewarm-'))

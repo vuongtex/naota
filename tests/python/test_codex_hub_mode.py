@@ -8,10 +8,8 @@ Codex reached hub tools at full through that profile, while Grok and Antigravity
 already got the job's level. Now `aux_engine._build_codex` adds a per-process
 `-c` override, the same way the brain header is pinned."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import os, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 

@@ -5,10 +5,8 @@
 The CLI supplies the model catalog, so a stale binary can hide newer models.
 Versions are mocked to keep the test independent of a real Codex installation."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import os, sys, tempfile
 from pathlib import Path
 
 import claude_cli as cc  # noqa: E402

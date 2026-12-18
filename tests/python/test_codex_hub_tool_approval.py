@@ -20,15 +20,8 @@ profile (`codex -p <name> mcp list`).
 
     python tests/run.py codex_hub_tool_approval"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
-import tomllib
+import _paths  # noqa: F401
+import json, os, shutil, subprocess, sys, tempfile, time, tomllib
 from pathlib import Path
 
 _scratch = Path(tempfile.mkdtemp(prefix='naota-codex-approval-'))

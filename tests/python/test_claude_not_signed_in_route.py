@@ -21,13 +21,8 @@ Covered here:
   5. the composer chip says "not signed in", never "lost its sign-in", for a Claude Code that never was;
   6. a channel turn that fell through to Claude Code never posts its "Not logged in" line as an answer."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401
+import asyncio, json, os, sys, tempfile, time
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-claude-not-signed-in-'))

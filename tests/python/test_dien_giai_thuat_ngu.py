@@ -13,8 +13,7 @@ bộ định tuyến điền đúng ngữ cảnh vào khung chat, không cần g
 phải chặn mọi chỗ sửa đổi nghĩa như trước."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-diengiai-'))
 

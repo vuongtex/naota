@@ -10,13 +10,8 @@ Bốn lời hứa:
     làm việc, và chụp trạng thái hiện tại trước khi trả (hoàn tác được cả lần hoàn tác).
   - Thư mục quá lớn hay là gốc ổ đĩa thì không chụp, và nói lý do thay vì treo."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import shutil
-import subprocess
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401
+import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 _scratch = tempfile.mkdtemp(prefix='naota-checkpoint-')

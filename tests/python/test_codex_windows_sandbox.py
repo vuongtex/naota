@@ -16,9 +16,8 @@ Pinned here (Windows is simulated, CI runs on Linux):
   3. not Windows: no override, argv as before
   4. a `[windows] sandbox` already in config.toml of that Codex home is kept (no override that would beat it)"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import _paths  # noqa: F401
+import os, tempfile
 from pathlib import Path
 from unittest.mock import patch
 

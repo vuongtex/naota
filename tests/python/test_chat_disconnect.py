@@ -1,7 +1,5 @@
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import asyncio
-import json
-import time
+import _paths  # noqa: F401
+import asyncio, json, time
 from types import SimpleNamespace
 
 from fastapi import WebSocketDisconnect

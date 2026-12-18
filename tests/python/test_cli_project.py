@@ -23,11 +23,7 @@ What is pinned, through the real /chat endpoint and the real non-WebSocket shell
   6. `naota --project X "..."` sends the `project` field; without it no field is sent."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import asyncio, os, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace
 

@@ -1,9 +1,7 @@
-"""Failed custom MCP OAuth attempts report the auth mode left in storage."""
+"""Scope: failed custom MCP OAuth attempts report the auth mode left in storage."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import os
-import tempfile
+import _paths  # noqa: F401
+import asyncio, os, tempfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 

@@ -5,7 +5,7 @@ Codex 0.171 still handed the model code mode's run-code tool when only
 disabled" and told the team it "could not read the config". The text-only turn
 now switches code mode itself off too."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401
 import team_engine
 
 

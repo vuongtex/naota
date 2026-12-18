@@ -2,13 +2,9 @@
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import asyncio
-import json
+import asyncio, json
 
-import connect_health
-import mcp_client
-import mcp_hub
-import mcp_store
+import connect_health, mcp_client, mcp_hub, mcp_store
 
 
 turned_down = (

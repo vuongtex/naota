@@ -12,11 +12,7 @@ or when restarts cut the same question too many times: the chat then gets one
 stored line saying why."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import tempfile
-import time
+import asyncio, json, os, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-resume-')
@@ -40,7 +36,7 @@ def verify(name, predicate, additional='') -> None:
 
 
 def prior_startup(session_id=None) -> None:
-    """Make rows look like they were written by a process that is gone."""
+    """Scope: make rows look like they were written by a process that is gone."""
     if session_id:
         TL._conn().execute("UPDATE turns SET boot='gone' WHERE session_id=?", (session_id,))
     else:

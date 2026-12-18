@@ -8,10 +8,7 @@ knows the flag; customer bots and gated background runs never get it.
     python tests/run.py claude_chrome"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import sys
-import tempfile
+import json, os, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chrome-'))
 import claude_cli  # noqa: E402

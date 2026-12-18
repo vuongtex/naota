@@ -11,12 +11,8 @@ reached the brain's attachments/voice/ and the stored reply, but never the
 owner's Telegram. Also guards that a voice note follows the `voice.rate` saved
 in settings (voice_note._edge always spoke at "+0%")."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
-import types
+import _paths  # noqa: F401
+import asyncio, os, sys, tempfile, types
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-turnfiles-')

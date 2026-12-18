@@ -11,7 +11,7 @@ truyền thống" mười năm sau vẫn đúng, y như lập luận một chi�
 
 Và không bao giờ xoá file fact: chỉ gỡ dòng mục lục."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401
 
 from learn import LearnDeps, LearnFeature, _da_bi_thay
 
@@ -64,7 +64,7 @@ def test_nhan_dien_datum_da_bi_thay(tmp_path) -> None:
 
 
 def test_replaced_by_by_rong_khong_tinh_la_da_thay(tmp_path) -> None:
-    """Frontmatter có khoá nhưng bỏ trống thì chưa ai thay thế nó cả."""
+    """Scope: frontmatter có khoá nhưng bỏ trống thì chưa ai thay thế nó cả."""
     _datum(tmp_path, 'a', replaced_by_by='""')
     assert not _da_bi_thay(tmp_path / 'memory' / 'facts' / 'a.md')
 

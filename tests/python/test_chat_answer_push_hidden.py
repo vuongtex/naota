@@ -13,10 +13,8 @@ long one did not.
 - the default (only urgent notices ring, switch off) is unchanged: no push;
 - a job result reported into a chat (no push_if_away) and a muted partner stay as that change left them: no push."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import _paths  # noqa: F401
+import asyncio, os, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-answer-push-')
 

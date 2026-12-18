@@ -3,9 +3,8 @@ client.
 
 Chạy: python tests/run.py connect_group"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import os
-import tempfile
+import _paths  # noqa: F401
+import os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-connect-group-'))
 

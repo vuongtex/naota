@@ -26,9 +26,7 @@ render gì cả. Bốn check cuối canh đúng chỗ đó, vì đây là kiểu
 nhất khi ai đó đi nới luật trình bày."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import re
-import tempfile
+import os, re, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dedoc-'))
 

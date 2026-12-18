@@ -20,8 +20,7 @@ bootstrap của nhánh anthropic-cli phải là "mạch trống", để cả ba 
 được cứu."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import re
-import sys
+import re, sys
 
 _breaks = []
 

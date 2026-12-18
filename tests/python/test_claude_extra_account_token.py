@@ -16,13 +16,8 @@ Covered here:
      is on the card; a browser that finishes without a code is caught by the poll; cancelling stops the command;
   6. a week before an extra account's token ends, one bell notice a day names that account."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import stat
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401
+import json, os, stat, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace
 

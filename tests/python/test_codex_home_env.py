@@ -18,11 +18,8 @@ Checks:
   5. The home-directory failure shows a plain-language message, raw Codex lines kept.
   6. Every Codex spawn site (models list, ChatGPT Live app-server) gets the same env."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import asyncio, os, sys, tempfile
 from pathlib import Path
 
 scratch = Path(tempfile.mkdtemp(prefix='naota-codexhome-env-'))

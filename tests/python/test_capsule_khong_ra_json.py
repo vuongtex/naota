@@ -27,9 +27,7 @@ Object vẫn giữ nguyên trong CompileResult.output_contract cho trace đọc;
 phần ĐƯA CHO MODEL đổi sang lời. Máy đọc dữ liệu, model đọc chữ."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-capsule-'))
 

@@ -21,8 +21,7 @@ import asyncio
 
 import chatbot_runtime
 import claude_sdk_engine as eng
-import claude_thread_full
-import claude_warm
+import claude_thread_full, claude_warm
 
 claude_thread_full.install()
 

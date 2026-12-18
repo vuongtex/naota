@@ -16,10 +16,8 @@ Hai chỗ dễ làm sai, và test này canh đúng hai chỗ đó:
    mà tin ghi bù (bot, việc nền) có id lớn trong khi mốc giờ nhỏ. Con trỏ chỉ có id sẽ nhảy
    cóc qua vài tin hoặc trả lại tin đã hiện - cả hai đều lặng thinh."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import os, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-taidan-'))
 

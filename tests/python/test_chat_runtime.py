@@ -1,4 +1,4 @@
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
+import _paths  # noqa: F401
 import asyncio
 
 from chat_runtime import ChatRuntime

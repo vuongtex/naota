@@ -8,13 +8,8 @@ With one: the browser starts over the pipe, frames arrive, Vietnamese text lands
 as typed, a cookie set in the private context never reaches the profile on disk,
 and stopping leaves no process behind."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio
-import http.server
-import json
-import os
-import struct
-import threading
+import _paths  # noqa: F401
+import asyncio, http.server, json, os, struct, threading
 
 import pytest
 

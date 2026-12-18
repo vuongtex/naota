@@ -5,9 +5,8 @@ list ghim cứng.
 
 Không chạy Codex thật và không chạm mạng."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import sys
+import _paths  # noqa: F401
+import json, sys
 
 import codex_models as cm  # noqa: E402
 

@@ -17,14 +17,8 @@ Covered here:
   5. `claude auth status` is asked with the token, and the engine light counts it (red once it expired);
   6. claude_setup_token against a fake `claude`: the link, the code, the token caught even when wrapped, a refused code."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import stat
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401
+import asyncio, json, os, stat, sys, tempfile, time
 from pathlib import Path
 from types import SimpleNamespace
 

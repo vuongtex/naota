@@ -11,11 +11,8 @@ tried 4-5 times . Also pinned: a bare "logged in" no longer counts as success
 (it matched "not logged in"), and a wrong code followed by a right one is not
 answered with the first code's error."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import stat
-import sys
-import tempfile
+import _paths  # noqa: F401
+import os, stat, sys, tempfile
 from pathlib import Path
 
 import claude_cli  # noqa: E402

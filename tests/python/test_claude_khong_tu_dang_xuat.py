@@ -18,12 +18,7 @@ Vá 2 tầng, test ghim cả hai:
    đăng xuất CHỦ ĐỘNG → xoá sao lưu, không "hồi sinh" phiên người dùng vừa ngắt."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 
 try:

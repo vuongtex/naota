@@ -13,9 +13,8 @@ Checks:
   3. The folder matches claude_cli.codex_env (what every Codex spawn gets) and plan_accounts.default_home (the
      folder an extra ChatGPT account copies its profile from)."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import tempfile
+import _paths  # noqa: F401
+import os, tempfile
 from pathlib import Path
 
 scratch = Path(tempfile.mkdtemp(prefix='naota-codex-profile-home-'))

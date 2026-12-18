@@ -12,11 +12,7 @@ reload the page (seen on Windows). The card now asks `/claude/login-poll`, which
 reads the sign-in process itself."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import stat
-import sys
-import tempfile
-import time
+import os, stat, sys, tempfile, time
 from pathlib import Path
 
 import claude_cli  # noqa: E402

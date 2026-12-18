@@ -16,10 +16,7 @@ staging sweep (3 days). Now:
   4. The delete confirmation says the files go too, in both languages."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import tempfile
-import time
+import json, os, tempfile, time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-delete-files-')

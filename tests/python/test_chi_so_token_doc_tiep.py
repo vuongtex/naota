@@ -15,11 +15,8 @@ File này khoá lại phần khó nhất của cách đọc tiếp - đếm cho 
 Chạy:
     python tests/run.py chi_so_token_doc_tiep"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
-import json
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import json, os, sys, tempfile
 from pathlib import Path
 
 _scratch = Path(tempfile.mkdtemp(prefix='naota-token-index-'))
@@ -73,7 +70,7 @@ def ghi_fn(rows, variant='a') -> None:
 
 
 def ghi_tho_fn(text_val) -> None:
-    """Ghi thẳng, KHÔNG thêm xuống dòng - dựng cảnh dòng cuối đang ghi dở."""
+    """Scope: ghi thẳng, KHÔNG thêm xuống dòng - dựng cảnh dòng cuối đang ghi dở."""
     with open(journal, 'a', encoding='utf-8', newline='\n') as handle:
         handle.write(text_val)
     st_val = os.stat(journal)

@@ -16,13 +16,10 @@ Test canh ba điều:
 Không cần pytest, không chạm mạng, không đụng `STATE_DIR/packs` thật."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
-import mcp_catalog
-import packs
+import mcp_catalog, packs
 
 _breaks = []
 

@@ -12,10 +12,7 @@ dòng trên giao diện. Trước đây cả 23 guide đều là MỘT đoạn c
 giữ cho lỗi đó không quay lại."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import json
-import os
-import re
-import sys
+import json, os, re, sys
 from pathlib import Path
 
 directory_list = ROOT / 'system' / 'mcp-catalog.json'

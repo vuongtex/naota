@@ -21,11 +21,8 @@ chỉ ra:
   Việc dựng lại đúng một lần nằm ở caller (`_consume_codex`, `_nuot_codex`): lượt dựng lại không
   còn thread cũ nên không thể lặp."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import sys
-import tempfile
+import _paths  # noqa: F401
+import asyncio, json, sys, tempfile
 
 from claude_cli import CodexCLI, _looks_like_codex_resume_error
 

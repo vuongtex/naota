@@ -15,9 +15,7 @@ Dáng đã chốt, cùng luật rơi-về với ghim phiên web và ghim kênh T
   - Nhà đã gỡ / key đã xoá -> lui về model chính, KHÔNG để bot chết câm trước mặt khách."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-botmodel-'))
 # Brain RIÊNG cho test: mặc định BRAINS_DIR trỏ vào `brains/` thật của repo,

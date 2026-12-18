@@ -26,10 +26,7 @@ mở toang:
    đặt Toàn quyền, bot vẫn lễ phép trả lời, và không làm gì cả."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
-import asyncio
-import os
-import sys
-import tempfile
+import asyncio, os, sys, tempfile
 
 _condition = tempfile.mkdtemp(prefix='naota-mucquyen-')
 os.environ['NAOTA_STATE_DIR'] = _condition

@@ -1,10 +1,8 @@
 """A completed Claude response must not wait forever for the CLI result
 envelope."""
 
-from _paths import ROOT, SERVER  # noqa: F401
-import asyncio
-import os
-import tempfile
+import _paths  # noqa: F401
+import asyncio, os, tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 

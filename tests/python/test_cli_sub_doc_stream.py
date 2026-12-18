@@ -7,7 +7,7 @@ every chat path without tools (Telegram, dedicated bots, the shortcut). It
 dropped the engines' `delta` pieces and sent the answer only from `final`, so
 even a one-line reply appeared once the CLI had exited."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401
 
 import asyncio
 

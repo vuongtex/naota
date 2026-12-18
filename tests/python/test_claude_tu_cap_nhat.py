@@ -10,12 +10,7 @@ cache gha giữ nguyên lớp `npm install -g @anthropic-ai/claude-code@latest` 
 chuỗi lệnh không đổi."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
-import time
+import asyncio, os, subprocess, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-claude-upd-')
 

@@ -18,13 +18,7 @@ lies in that message, both covered here:
 The hub-side trace lives in `hub_trace`, the diagnosis in `claude_sdk_engine`."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import contextlib
-import io
-import os
-import re
-import sys
-import time
+import asyncio, contextlib, io, os, re, sys, time
 
 _breaks = []
 

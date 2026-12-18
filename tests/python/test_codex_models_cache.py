@@ -10,11 +10,8 @@ Models page. Codex writes the same ladders to `models_cache.json` in its home;
 that file is now read when the live list has not run, re-read only when it
 changes, and never raises."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import json, os, sys, tempfile
 from pathlib import Path
 
 base_dir = Path(tempfile.mkdtemp(prefix='naota-codex-home-'))

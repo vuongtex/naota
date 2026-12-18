@@ -12,16 +12,7 @@ Run:
     python tests/run.py codex_steer"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import shutil
-import socket
-import stat
-import subprocess
-import sys
-import tempfile
-import threading
+import asyncio, json, os, shutil, socket, stat, subprocess, sys, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 

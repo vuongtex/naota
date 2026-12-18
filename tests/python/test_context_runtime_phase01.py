@@ -1,7 +1,6 @@
 from _paths import ROOT, SERVER  # noqa: E402,F401
 
-import json
-import sqlite3
+import json, sqlite3
 from pathlib import Path
 
 from context_runtime import (

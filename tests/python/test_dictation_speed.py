@@ -14,11 +14,7 @@ lời real time thì nó lại thường bị sai". No network: the models are f
   - main.py lowers the thinking of the CLI that rewrites (Claude Code flag, Codex config)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import random
-import tempfile
-import time
+import asyncio, os, random, tempfile, time
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dictation-speed-'))
 

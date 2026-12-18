@@ -8,11 +8,8 @@ inside sessions/ and archived_sessions/ are touched (config, logins, databases,
 symlinks never); empty day folders are pruned; every ChatGPT account folder is
 covered; dry run; settings."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401
+import os, sys, tempfile, time
 from pathlib import Path
 
 _condition = tempfile.mkdtemp(prefix='naota-cxl-')

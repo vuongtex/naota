@@ -9,11 +9,8 @@ giữ:
   - Xoá phiên thì mọi tiến trình nền của nó chết theo, thư mục trạng thái bị dọn.
   - Phiên này không thấy, không dừng được tiến trình của phiên khác."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
-import time
+import _paths  # noqa: F401
+import os, sys, tempfile, time
 from pathlib import Path
 
 _scratch = tempfile.mkdtemp(prefix='naota-process-')

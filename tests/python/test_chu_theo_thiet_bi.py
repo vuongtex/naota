@@ -11,9 +11,7 @@ hỏng:
   - middleware bị gỡ hoặc đặt sai chỗ nên cookie không tới được endpoint."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os
-import sys
-import tempfile
+import os, sys, tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chu-'))

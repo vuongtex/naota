@@ -16,11 +16,7 @@ hai tài khoản:
 và kiểm hàm chọn đường kế tiếp, lượt Telegram, cùng dây nối trong mã nguồn."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 from pathlib import Path
 from types import SimpleNamespace
 

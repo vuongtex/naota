@@ -19,11 +19,7 @@ Bốn thứ file này canh, theo đúng thứ tự rủi ro.
    `naota "..." > ghi-chu.md` dính spinner vào giữa nội dung."""
 
 from _paths import ROOT, SERVER, moi_duong_dan  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import asyncio, json, os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-cli-')
 

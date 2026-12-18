@@ -22,12 +22,8 @@ engine nhả sự kiện tool -> nhánh antigravity trong `_do_turn` -> khung ra
 WebSocket -> đủ trường để dashboard dựng được mạch bước. Một khâu đứt ở bất kỳ
 đâu trong chuỗi đó là test này đỏ."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import asyncio, json, os, sys, tempfile
 from types import SimpleNamespace
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-agy-'))

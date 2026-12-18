@@ -25,12 +25,7 @@ khung `response` KHÔNG nằm trong vòng lặp sự kiện, và vòng lặp có
 text đã stream để còn cái mà trả khi luồng đứt giữa chừng."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import ast
-import asyncio
-import os
-import sys
-import tempfile
-import time
+import ast, asyncio, os, sys, tempfile, time
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dispatch-'))
 
@@ -108,7 +103,7 @@ class KhoGia:
 
 
 def lap_gia_fn(prov, category, key, model, *, that_gather=False):
-    """Thay phụ thuộc ngoài của _tg_answer bằng bản giả. Trả (kho, usage)."""
+    """Scope: thay phụ thuộc ngoài của _tg_answer bằng bản giả. Trả (kho, usage)."""
     kho_val, consumption = KhoGia(), []
     main.get_store = lambda: kho_val
     main._chat_provider = lambda mcfg: (prov, category, key, model)
@@ -146,7 +141,7 @@ def loi_text_fn(kq_val):
 # ------------------------------------ (3) Codex resume hỏng -> dựng lại ngữ
 # cảnh từ kho phiên ------------------------------------
 class CodexResumeHong:
-    """Lần query đầu (đang resume) chết vì rollout mất; lần sau phải chạy được."""
+    """Scope: lần query đầu (đang resume) chết vì rollout mất; lần sau phải chạy được."""
 
     def __init__(self, **kw) -> None:
         self.cwd = kw.get('cwd')

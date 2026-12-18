@@ -11,12 +11,8 @@ stdin/stdout. Khoá:
   - thông báo đi đúng hàng đợi theo threadId; thread chưa đăng ký thì bỏ;
   - tiến trình chết: request đang chờ ném lỗi, hàng đợi nhận dấu `_exit`, get_app_server dựng lại."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import json
-import os
-import queue
-import tempfile
+import _paths  # noqa: F401
+import asyncio, json, os, queue, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codexrt-'))
 
@@ -32,7 +28,7 @@ def verify(label, predicate) -> None:
 
 
 class FakeProc:
-    """Tiến trình giả: ghi vào stdin thì `handler` quyết định trả gì qua stdout."""
+    """Scope: tiến trình giả: ghi vào stdin thì `handler` quyết định trả gì qua stdout."""
 
     def __init__(self, argv, handler) -> None:
         self.argv = argv

@@ -5,10 +5,8 @@
 KHÔNG mạng. Phủ: NAOTA_ASK xuống danh sách đánh số, NAOTA_METRICS biến mất sạch
 (hồi quy cho lỗi rò sang Telegram), JSON hỏng không nuốt câu trả lời."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import os
-import sys
-import tempfile
+import _paths  # noqa: F401
+import os, sys, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-asktest-'))
 

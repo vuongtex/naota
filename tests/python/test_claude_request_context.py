@@ -1,13 +1,10 @@
-"""Claude rotation must use a root request, not the sum of a tool loop."""
+"""Scope: claude rotation must use a root request, not the sum of a tool loop."""
 
-from _paths import SERVER
-import unittest
-import tempfile
+import _paths  # noqa: F401
+import unittest, tempfile
 from pathlib import Path
 from claude_agent_sdk import AssistantMessage
-import claude_cli
-import claude_sdk_engine
-import compaction
+import claude_cli, claude_sdk_engine, compaction
 
 
 class ClaudeRequestContextTests(unittest.TestCase):

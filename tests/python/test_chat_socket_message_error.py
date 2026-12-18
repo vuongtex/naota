@@ -19,8 +19,7 @@ Pinned here:
      instead of "Mất kết nối" forever."""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import asyncio
-import json
+import asyncio, json
 
 import main
 from chat_runtime import ChatRuntime

@@ -15,9 +15,7 @@ Pinned here:
      keeps showing a held message when the chat is redrawn from the server."""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
-import asyncio
-import json
-import time
+import asyncio, json, time
 from types import SimpleNamespace
 
 from fastapi import WebSocketDisconnect

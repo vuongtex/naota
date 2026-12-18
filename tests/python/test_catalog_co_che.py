@@ -25,8 +25,7 @@ là tự trấn an: kho đổi được mà không cần bản Naota mới, nên
 không canh nổi thứ người dùng thật sự cài."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
-import json
-import sys
+import json, sys
 
 import mcp_catalog as mc
 

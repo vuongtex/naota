@@ -11,10 +11,8 @@ model and are fast on stop. No network: the models are fakes. Pins:
   - POST /stt/fix passes `quick` on;
   - a Gemini key is an ear of the dashboard mic: after the others, first for a Gemini main brain, heard by gemini_nghe."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio
-import os
-import tempfile
+import _paths  # noqa: F401
+import asyncio, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dictation-quick-'))
 
