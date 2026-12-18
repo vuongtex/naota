@@ -226,7 +226,7 @@ for (const [ten, o] of [
 // Và quét MỌI file .js trong dashboard/ thay vì một danh sách chép tay: file mới thêm vào sau
 // này tự động được canh, không phải nhớ ghi tên vào đây (chuyện không ai nhớ).
 {
-  const TEN_HAM = /(?<![\w.$])(?:window\.)?(?:graphTw|dich|tw|t)\(\s*"([a-z0-9_.]+)"/g;
+  const TEN_HAM = /(?<![\w.$])(?:window\.)?(?:graphTw|dich|tw|t)\(\s*["']([a-z0-9_.]+)["']/g;
   const thuMuc = path.join(ROOT, 'dashboard');
   const cacFile = fs
     .readdirSync(thuMuc)
@@ -238,6 +238,8 @@ for (const [ten, o] of [
     const src = fs.readFileSync(path.join(thuMuc, f), 'utf8');
     for (const m of src.matchAll(TEN_HAM)) {
       if (!m[1].includes('.')) continue; // "ok", "vi" ... là tham số thường, không phải khoá
+      // Chuỗi kết thúc bằng dấu chấm là tiền tố ghép tiếp (t('improve.' + key)), không phải khoá.
+      if (m[1].endsWith('.')) continue;
       soKhoa++;
       if (!(m[1] in vi)) thieuJs.push(`${f}:${m[1]}`);
     }
