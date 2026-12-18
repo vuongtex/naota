@@ -5,8 +5,10 @@
 NAOTA release history. Newest first.
 
 ## [1.160.0] - 2026-12-19
-### Improved
-- In progress: porting quay lại bản trước của gói.
+### Added
+- **Go back to a pack's previous version in the Store.** After an update, Naota keeps the old version on the machine. If the new one misbehaves, press **Back to ...** on the pack card. Press it again to return to the newer version.
+- The pack's settings, data and on/off switch stay as they are. If the kept version was changed on disk or does not fit the Naota version you run, Naota says so and does not run it.
+- **If a new version cannot run, Naota keeps the one in use** instead of leaving the pack doing nothing.
 
 ## [1.159.0] - 2026-12-19
 ### Fixed

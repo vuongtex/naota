@@ -7,8 +7,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.160.0] - 2026-12-19
-### Cải thiện
-- Đang làm: lấy quay lại bản trước của gói.
+### Thêm mới
+- **Quay lại bản trước của một gói trong Chợ ứng dụng.** Cập nhật gói xong, Naota cất bản cũ trên máy. Bản mới chạy không ổn thì bấm **Quay lại bản ...** ngay trên thẻ gói. Bấm lần nữa là lên lại bản mới.
+- Cài đặt, dữ liệu và công tắc bật tắt của gói giữ nguyên khi quay lại. Bản cũ bị sửa trên máy hoặc không hợp với bản Naota đang chạy thì Naota nói rõ và không chạy nó.
+- **Bản mới không chạy được thì Naota tự giữ bản đang dùng**, không để gói đứng im.
 
 ## [1.159.0] - 2026-12-19
 ### Sửa lỗi
