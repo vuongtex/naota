@@ -1,9 +1,10 @@
-"""Hồi quy: reminder mode=task chỉ gửi kết quả, không lộ prompt nội bộ.
+"""Regression: a mode=task reminder delivers only its result, never the internal prompt.
 
-Chạy:
-    python tests/run.py reminder_delivery"""
+Run:
+    python tests/run.py reminder_delivery
+"""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
+from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see _paths.py)
 import asyncio
 import os
 import sys
@@ -15,8 +16,9 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-reminder-delivery
 import reminders  # noqa: E402
 
 failures = []
-sent = []
-brain = Path(tempfile.mkdtemp(prefix='naota-reminder-delivery-brain-'))
+outbox = []
+BRAIN = str(Path(tempfile.mkdtemp(prefix='naota-reminder-delivery-brain-')))
+CHAT = '123'
 
 
 def expect(label, passed):
@@ -25,89 +27,83 @@ def expect(label, passed):
         failures.append(label)
 
 
-def write_atomically(path, text):
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding='utf-8')
+def write_file(path, text):
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding='utf-8')
 
 
-async def stub_send(chat_id, text):
-    sent.append((chat_id, text))
+async def capture_send(chat_id, text):
+    outbox.append((chat_id, text))
     return True, ''
 
 
-deps = reminders.RemindersDeps(
-    brain_root=lambda _brain: str(brain),
-    atomic_write_text=write_atomically,
-    send_telegram=stub_send,
-    build_system_prompt=lambda _brain: '',
-    aux_model=lambda: None,
-    safe_tools=[],
-    readonly_tools=[],
-    scheduler_brains=lambda: [],
+feature = reminders.RemindersFeature(
+    reminders.RemindersDeps(
+        brain_root=lambda _brain: BRAIN,
+        atomic_write_text=write_file,
+        send_telegram=capture_send,
+        build_system_prompt=lambda _brain: '',
+        aux_model=lambda: None,
+        safe_tools=[],
+        readonly_tools=[],
+        scheduler_brains=lambda: [],
+    )
 )
-feature = reminders.RemindersFeature(deps)
-internal = (
+
+# The instruction the reminder carries; only the engine should ever see it.
+INTERNAL_PROMPT = (
     'Bạn là Coach Mục Tiêu. Mở/tạo Daily Log rồi hỏi user trọng tâm '
     'quan trọng nhất hôm nay và Big 3.'
 )
-answer = (
+ENGINE_ANSWER = (
     'Hôm nay 27/07/2026, việc quan trọng nhất anh muốn chốt là gì? Và Big 3 hôm nay của anh là gì?'
 )
 
 
-async def run():
-    # `_run_task` nhận thêm mức quyền (nhắc hẹn có 3 mức như việc lặp). Bắt luôn
-    # tham số đó ở stub để test này khoá đúng phần GIAO KẾT QUẢ, không phải chữ
-    # ký hàm.
-    async def task_ok(_brain, _text, _muc_quyen=''):
-        return answer, ''
+def engine_returning(answer, error):
+    # `_run_task` also receives a permission level (reminders have the same three levels as
+    # loops). The stub accepts it so this test pins result DELIVERY, not the signature.
+    async def fake_engine(_brain, _text, _muc_quyen=''):
+        return answer, error
 
-    feature._run_task = task_ok
+    return fake_engine
+
+
+async def fire_task(reminder_id, engine):
+    feature._run_task = engine
     await feature._fire(
-        str(brain),
+        BRAIN,
         {
-            'id': 'r_test_ok',
+            'id': reminder_id,
             'mode': 'task',
-            'text': internal,
+            'text': INTERNAL_PROMPT,
             'label': 'Coach buổi sáng',
-            'chat_id': '123',
+            'chat_id': CHAT,
         },
     )
-    expect('task thành công gửi đúng phần kết quả', sent[-1] == ('123', answer))
-    expect('task thành công không lộ prompt nội bộ', internal not in sent[-1][1])
-    expect("task thành công bỏ prefix 'Naota đã làm'", 'Naota đã làm' not in sent[-1][1])
+    return outbox[-1]
 
-    async def task_error(_brain, _text, _muc_quyen=''):
-        return '', 'engine timeout'
 
-    feature._run_task = task_error
+async def run_all():
+    delivered = await fire_task('r_test_ok', engine_returning(ENGINE_ANSWER, ''))
+    expect('task thành công gửi đúng phần kết quả', delivered == (CHAT, ENGINE_ANSWER))
+    expect('task thành công không lộ prompt nội bộ', INTERNAL_PROMPT not in delivered[1])
+    expect("task thành công bỏ prefix 'Naota đã làm'", 'Naota đã làm' not in delivered[1])
+
+    delivered = await fire_task('r_test_error', engine_returning('', 'engine timeout'))
+    expect('task lỗi báo ngắn gọn', 'engine timeout' in delivered[1])
+    expect('task lỗi cũng không lộ prompt nội bộ', INTERNAL_PROMPT not in delivered[1])
+
+    # A plain notify reminder still sends its own text unchanged.
     await feature._fire(
-        str(brain),
-        {
-            'id': 'r_test_error',
-            'mode': 'task',
-            'text': internal,
-            'label': 'Coach buổi sáng',
-            'chat_id': '123',
-        },
+        BRAIN,
+        {'id': 'r_test_notify', 'mode': 'notify', 'text': 'Uống thuốc', 'chat_id': CHAT},
     )
-    expect('task lỗi báo ngắn gọn', 'engine timeout' in sent[-1][1])
-    expect('task lỗi cũng không lộ prompt nội bộ', internal not in sent[-1][1])
-
-    await feature._fire(
-        str(brain),
-        {
-            'id': 'r_test_notify',
-            'mode': 'notify',
-            'text': 'Uống thuốc',
-            'chat_id': '123',
-        },
-    )
-    expect('notify thường vẫn gửi nguyên nội dung nhắc', sent[-1][1] == '⏰ Nhắc bạn: Uống thuốc')
+    expect('notify thường vẫn gửi nguyên nội dung nhắc', outbox[-1][1] == '⏰ Nhắc bạn: Uống thuốc')
 
 
-asyncio.run(run())
+asyncio.run(run_all())
 
 if failures:
     print(f'\nFAIL - test_reminder_delivery: {len(failures)} lỗi: {failures}')
