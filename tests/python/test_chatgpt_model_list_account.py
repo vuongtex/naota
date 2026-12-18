@@ -276,7 +276,7 @@ check(
     'the Models page picker asks the server on every open (refresh), not only when nothing is cached',
     ML + '.refresh(pid)' in picker and 'ids == null && ' + ML not in picker,
 )
-check('...and says it is loading while it asks', 'loading ? wait' in picker)
+check('...and says it is loading while it asks', 'loading ? loadingHtml' in picker)
 
 print()
 if _fails:

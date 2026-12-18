@@ -108,7 +108,7 @@ check(
 
 check(
   'Connected tab has a search box once there are more than 3 accounts',
-  /\(links\.length > 3\s*\?\s*'<input class="js-input conn-search" id="connQ"/.test(SRC),
+  /\(conns\.length > 3\s*\?\s*'<input class="js-input conn-search" id="connQ"/.test(SRC),
 );
 check(
   'the search covers accounts and built-in sources',

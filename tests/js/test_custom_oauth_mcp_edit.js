@@ -44,11 +44,11 @@ check(
 );
 check(
   'a save keeps auth=oauth',
-  /content\.auth = inOauth \? ['"]oauth['"] : ['"]header['"]/.test(form),
+  /payload\.auth = inOauth \? ['"]oauth['"] : ['"]header['"]/.test(form),
 );
 check(
   'the saved URL moves only after a successful save',
-  form.indexOf("savedEndpointUrl = content.url || '';") >
+  form.indexOf("savedEndpointUrl = payload.url || '';") >
     form.indexOf('if (!resp || !resp.ok) {') && form.indexOf('if (!resp || !resp.ok) {') > 0,
 );
 

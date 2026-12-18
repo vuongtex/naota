@@ -79,7 +79,7 @@ check(
 // ============================================================
 check(
   'chân hộp gắn thẳng vào .mp-box chứ không nằm trong thân',
-  /function pgChan\(jumpBox, markup\)[\s\S]{0,400}jumpBox\.appendChild\(node\)/.test(JS),
+  /function pgChan\(box, markup\)[\s\S]{0,400}box\.appendChild\(node\)/.test(JS),
 );
 check(
   'gọi lại nhiều lần cũng chỉ còn một chân',
@@ -89,7 +89,7 @@ check(
 // không nút, không lối ra ngoài phím Esc.
 check(
   'lối cụt vẫn có nút đóng',
-  /function cut\(color, text\)[\s\S]{0,400}pgChan\(\s*hop,/.test(HAM),
+  /function cut\(tone, text\)[\s\S]{0,400}pgChan\(\s*hop,/.test(HAM),
 );
 check('và cả hai lối cụt đều đi qua nó', /cut\('do',/.test(HAM) && /cut\('vang',/.test(HAM));
 
@@ -113,7 +113,7 @@ check(
 // ============================================================
 check(
   'bấm trúng lớp phủ thì đóng',
-  /match\.onclick = pickerModal\s*\?\s*\(ev\) => \{\s*if \(ev\.target === match\) closeConnModal\(\);\s*\}\s*:\s*null;/.test(
+  /modal\.onclick = pickerModal\s*\?\s*\(ev\) => \{\s*if \(ev\.target === modal\) closeConnModal\(\);\s*\}\s*:\s*null;/.test(
     JS,
   ),
 );
@@ -121,11 +121,11 @@ check(
 // mất sạch chữ đang gõ thì tệ hơn việc phải với tay lên nút X.
 check(
   'hộp thường KHÔNG đóng khi bấm ra ngoài (đang dán khoá API thì mất chữ)',
-  /match\.onclick = pickerModal\s*\?/.test(JS) && /: null;/.test(JS),
+  /modal\.onclick = pickerModal\s*\?/.test(JS) && /: null;/.test(JS),
 );
 check(
   'đóng hộp thì gỡ luôn tay bắt đó',
-  /function closeConnModal\(\)[\s\S]{0,500}match\.onclick = null;/.test(JS),
+  /function closeConnModal\(\)[\s\S]{0,500}modal\.onclick = null;/.test(JS),
 );
 // Hộp pkm tự khai bề ngang trong CSS (kèm biến thể tờ trượt trên điện thoại). Nhét max-width
 // nội tuyến là style nội tuyến thắng cả media query, và hộp kẹt ở bề ngang máy tính.

@@ -110,8 +110,8 @@ check(
   "CANARY: 404 đi nhánh riêng, không rơi vào 'hãy tải về'",
   /res\.status === 404.*_neRenderMissing/s.test(
     CONSOLE.slice(
-      CONSOLE.indexOf("const isMarkdown = suffix === '.md'") - 900,
-      CONSOLE.indexOf("const isMarkdown = suffix === '.md'"),
+      CONSOLE.indexOf("const isMarkdown = ext === '.md'") - 900,
+      CONSOLE.indexOf("const isMarkdown = ext === '.md'"),
     ),
   ),
 );
@@ -122,7 +122,7 @@ check(
 );
 check(
   'file nhị phân / quá to VẪN mời tải về',
-  /_neRenderDownload\(inner, acts, rel, entry\)/.test(CONSOLE),
+  /_neRenderDownload\(bodyEl, acts, rel, entry\)/.test(CONSOLE),
 );
 
 // ============================================================

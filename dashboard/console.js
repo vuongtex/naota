@@ -48,7 +48,7 @@
 		logins: 'cookie',
 	};
 	const ICON = Object.fromEntries(
-		Object.entries(VIEW_ICON).map(([key, label]) => [key, ic(label)]),
+		Object.entries(VIEW_ICON).map(([key, iconName]) => [key, ic(iconName)]),
 	);
 
 	const GICON = {
@@ -105,9 +105,9 @@
 		},
 		// The sidebar may carry its own shorter name (rail.lbl.<id>); page titles keep page.<id>.label.
 		get railLabel() {
-			const kk = `rail.lbl.${key}`,
-				value = t(kk);
-			return value === kk ? this.label : value;
+			const railKey = `rail.lbl.${key}`,
+				railText = t(railKey);
+			return railText === railKey ? this.label : railText;
 		},
 	}));
 
@@ -170,7 +170,7 @@
 			ids: ['models', 'settings', 'account', 'logs'],
 		},
 	];
-	const RAIL_BY_ID = Object.fromEntries(RAIL_ITEMS.map((idx) => [idx.id, idx]));
+	const RAIL_BY_ID = Object.fromEntries(RAIL_ITEMS.map((item) => [item.id, item]));
 
 	// Trang CÓ THẬT nhưng KHÔNG hiện trên thanh bên. Bỏ hẳn khỏi `RAIL_ITEMS` thì không dùng
 	// được, vì đó mới là nguồn icon và nhãn; nên chỗ ẩn nằm ở đây.
@@ -221,13 +221,13 @@
 	// Trả về [{label, items:[...]}], bỏ id không tồn tại. Mục nào chưa xếp chỗ → dồn vào khúc cuối.
 	function railGroups() {
 		const visited = new Set([...RAIL_MENU, ...RAIL_MENU_ADV, ...RAIL_FOOT]);
-		const clusters = RAIL_SECTIONS.map((str) => ({
+		const clusters = RAIL_SECTIONS.map((section) => ({
 			get label() {
-				return str.lbl ? t(str.lbl) : '';
+				return section.lbl ? t(section.lbl) : '';
 			},
-			items: _railPick(str.ids, visited),
-		})).filter((grp) => grp.items.length);
-		const remaining = RAIL_ITEMS.filter((idx) => !visited.has(idx.id) && !RAIL_AN.has(idx.id));
+			items: _railPick(section.ids, visited),
+		})).filter((section) => section.items.length);
+		const remaining = RAIL_ITEMS.filter((item) => !visited.has(item.id) && !RAIL_AN.has(item.id));
 		if (remaining.length) clusters[clusters.length - 1].items.push(...remaining);
 		return clusters;
 	}
@@ -296,35 +296,37 @@
 
 	const SECRET_ATTRS =
 		'type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false"';
-	const esc = (str) =>
-		(str || '')
+	const esc = (raw) =>
+		(raw || '')
 			.toString()
 			.replace(/&/g, '&amp;')
 			.replace(/</g, '&lt;')
 			.replace(/>/g, '&gt;')
 			.replace(/"/g, '&quot;')
 			.replace(/'/g, '&#39;');
-	const _updCause = (stat) =>
-		stat && stat.cause
-			? ' ' + esc(window.t('cs.upd_rb_cause')) + ' <code>' + esc(stat.cause) + '</code>.'
+	const _updCause = (status) =>
+		status && status.cause
+			? ' ' + esc(window.t('cs.upd_rb_cause')) + ' <code>' + esc(status.cause) + '</code>.'
 			: '';
 	const _infoLabel = () => (typeof window.t === 'function' ? window.t('info.more') : 'i');
 	function infoBtn() {
-		const JSONX = typeof window !== 'undefined' && window.NaotaInfo;
-		return JSONX ? JSONX.btn(_infoLabel()) : '';
+		const infoKit = typeof window !== 'undefined' && window.NaotaInfo;
+		return infoKit ? infoKit.btn(_infoLabel()) : '';
 	}
 	function infoBody(markup) {
-		const JSONX = typeof window !== 'undefined' && window.NaotaInfo;
-		return JSONX ? JSONX.body(markup) : '<div class="info-body">' + markup + '</div>';
+		const infoKit = typeof window !== 'undefined' && window.NaotaInfo;
+		return infoKit ? infoKit.body(markup) : '<div class="info-body">' + markup + '</div>';
 	}
 	function infoPair(markup) {
-		const JSONX = typeof window !== 'undefined' && window.NaotaInfo;
-		return JSONX ? JSONX.pair(markup, _infoLabel()) : '<div class="info-body">' + markup + '</div>';
+		const infoKit = typeof window !== 'undefined' && window.NaotaInfo;
+		return infoKit
+			? infoKit.pair(markup, _infoLabel())
+			: '<div class="info-body">' + markup + '</div>';
 	}
-	const safeHref = (user) => {
-		const str = (user || '').toString().trim();
-		if (/^https?:\/\//i.test(str)) return str;
-		if (/^\/(?!\/)/.test(str)) return str;
+	const safeHref = (href) => {
+		const trimmed = (href || '').toString().trim();
+		if (/^https?:\/\//i.test(trimmed)) return trimmed;
+		if (/^\/(?!\/)/.test(trimmed)) return trimmed;
 		return '#';
 	};
 	const _shield = (enabled) =>
@@ -363,15 +365,15 @@
 			} else {
 				box.innerHTML = (inner || '') + navBar;
 			}
-			const entry = box.querySelector('[data-pg="prev"]'),
-				count = box.querySelector('[data-pg="next"]');
-			if (entry)
-				entry.onclick = () => {
+			const prevBtn = box.querySelector('[data-pg="prev"]'),
+				nextBtn = box.querySelector('[data-pg="next"]');
+			if (prevBtn)
+				prevBtn.onclick = () => {
 					page--;
 					draw();
 				};
-			if (count)
-				count.onclick = () => {
+			if (nextBtn)
+				nextBtn.onclick = () => {
 					page++;
 					draw();
 				};
@@ -387,12 +389,12 @@
 				if (window.NaotaCockpit) window.NaotaCockpit.veManChinh();
 			} catch {}
 		}
-		const grp = window.__naotaGraph;
-		if (!grp) return;
+		const graph = window.__naotaGraph;
+		if (!graph) return;
 		const studioShow = !!document.getElementById('studio')?.classList.contains('open');
 		const shouldRun = !liteMode() && current === 'home' && !studioShow;
-		if (shouldRun) grp.wake();
-		else grp.pause();
+		if (shouldRun) graph.wake();
+		else graph.pause();
 	}
 	window.NaotaRecomputeGraph = recomputeGraph;
 
@@ -444,7 +446,7 @@
 		const match = /^#p=([A-Za-z0-9_-]+)$/.exec(String(frag == null ? '' : frag));
 		if (!match) return '';
 		const id = match[1].toLowerCase();
-		const has = (opt) => Object.prototype.hasOwnProperty.call(opt, id);
+		const has = (table) => Object.prototype.hasOwnProperty.call(table, id);
 		return has(RAIL_BY_ID) || has(TRANG_GOP) ? id : '';
 	}
 	function deepLinkTask(frag) {
@@ -458,9 +460,9 @@
 	async function openConvLink(key) {
 		Alpine.store('nav').go('conversations');
 		for (let idx = 0; idx < 150; idx++) {
-			const CC = window.NaotaConversations;
-			if (CC && typeof CC.mo === 'function') {
-				CC.mo({ tab: 'inbox', conv: key });
+			const inbox = window.NaotaConversations;
+			if (inbox && typeof inbox.mo === 'function') {
+				inbox.mo({ tab: 'inbox', conv: key });
 				return true;
 			}
 			await new Promise((resp) => setTimeout(resp, 100));
@@ -470,16 +472,16 @@
 	async function openTaskLink(key) {
 		Alpine.store('nav').go('tasks');
 		for (let idx = 0; idx < 150; idx++) {
-			const navEl2 = window.NaotaTasks;
+			const tasksApi = window.NaotaTasks;
 			if (
-				navEl2 &&
-				typeof navEl2.ready === 'function' &&
-				navEl2.ready() &&
-				typeof navEl2.openItem === 'function'
+				tasksApi &&
+				typeof tasksApi.ready === 'function' &&
+				tasksApi.ready() &&
+				typeof tasksApi.openItem === 'function'
 			) {
 				let visible = false;
 				try {
-					visible = await navEl2.openItem(key);
+					visible = await tasksApi.openItem(key);
 				} catch {}
 				if (!visible) toast(t('nv.link_missing'), true);
 				return visible;
@@ -553,10 +555,10 @@
 		const rawText = String(absPath == null ? '' : absPath);
 		const tidy = rawText.replace(/^\.?\//, '').replace(/\/+$/, '');
 		const idx = tidy.lastIndexOf('/');
-		const root = idx >= 0 ? tidy.slice(idx + 1) : tidy;
-		const container = idx >= 0 ? tidy.slice(0, idx) : '';
-		const folder = /\/$/.test(rawText) || (root !== '' && root.indexOf('.') < 0); // gạch chéo cuối hoặc không có đuôi → thư mục
-		_fmPending = folder ? { dir: tidy, file: '' } : { dir: container, file: root };
+		const baseName = idx >= 0 ? tidy.slice(idx + 1) : tidy;
+		const parentDir = idx >= 0 ? tidy.slice(0, idx) : '';
+		const folder = /\/$/.test(rawText) || (baseName !== '' && baseName.indexOf('.') < 0); // gạch chéo cuối hoặc không có đuôi → thư mục
+		_fmPending = folder ? { dir: tidy, file: '' } : { dir: parentDir, file: baseName };
 		const current = window.Alpine ? Alpine.store('nav').active : '';
 		if (current === 'files')
 			renderPage('files'); // đã ở trang Tệp tin → nạp lại để nhảy tới vị trí mới
@@ -569,10 +571,10 @@
 			current = (window.Alpine && Alpine.store('nav').active) || 'home';
 		} catch {}
 		if (current === 'home') return true;
-		const klass = document.body.classList;
-		if (klass.contains('on-files')) return !!document.getElementById('fmEdit');
+		const bodyClasses = document.body.classList;
+		if (bodyClasses.contains('on-files')) return !!document.getElementById('fmEdit');
 		return (
-			(klass.contains('on-chat') || klass.contains('on-teams')) &&
+			(bodyClasses.contains('on-chat') || bodyClasses.contains('on-teams')) &&
 			!!document.querySelector('[data-ne-host]')
 		);
 	}
@@ -581,9 +583,9 @@
 		if (absPath != null) absPath = String(absPath).replace(LINE_SUFFIX_RE, '');
 		const rawText = String(absPath == null ? '' : absPath);
 		const tidy = rawText.replace(/^\.?\//, '').replace(/\/+$/, '');
-		const root = tidy.split('/').pop();
-		const laThuMuc = /\/$/.test(rawText) || !root || root.indexOf('.') < 0;
-		const suffix = root.indexOf('.') >= 0 ? '.' + root.split('.').pop().toLowerCase() : '';
+		const baseName = tidy.split('/').pop();
+		const laThuMuc = /\/$/.test(rawText) || !baseName || baseName.indexOf('.') < 0;
+		const suffix = baseName.indexOf('.') >= 0 ? '.' + baseName.split('.').pop().toLowerCase() : '';
 		if (!laThuMuc && VT_TEXT_EXTS.includes(suffix)) {
 			if (!isNarrow() && _neCanDock() && typeof window.NaotaOpenNote === 'function') {
 				window.NaotaOpenNote(tidy);
@@ -595,7 +597,7 @@
 			}
 		}
 		if (!laThuMuc && VT_IMG_EXTS.includes(suffix) && window.NaotaLightbox) {
-			window.NaotaLightbox.open(_vtRaw(tidy), root);
+			window.NaotaLightbox.open(_vtRaw(tidy), baseName);
 			return;
 		}
 		openFilesAt(absPath);
@@ -609,8 +611,8 @@
 		if (!match || !(window.NaotaWorkspace || window.NaotaNapCham)) return false;
 		_goiNhom('congviec', () => {
 			if (!window.NaotaWorkspace) return;
-			window.NaotaWorkspace.openCommand(match[1], match[2]).then((good) => {
-				if (good && match[3] && window.NaotaSessions) window.NaotaSessions.open(match[3]);
+			window.NaotaWorkspace.openCommand(match[1], match[2]).then((opened) => {
+				if (opened && match[3] && window.NaotaSessions) window.NaotaSessions.open(match[3]);
 			});
 		});
 		return true;
@@ -618,14 +620,14 @@
 	if (typeof window !== 'undefined') window.NaotaOpenCongSu = moCongSu;
 	if (typeof window !== 'undefined') window.NaotaOpenConv = openConvLink;
 	if (typeof window !== 'undefined') window.NaotaOpenTask = openTaskLink;
-	function _goFileUri(entry) {
-		const str = String(entry == null ? '' : entry);
-		if (!/^file:/i.test(str)) return entry;
+	function _goFileUri(uri) {
+		const uriText = String(uri == null ? '' : uri);
+		if (!/^file:/i.test(uriText)) return uri;
 		if (typeof window.NaotaFileRef === 'function') {
-			const resp = window.NaotaFileRef(str);
-			if (resp && resp.path) return resp.path;
+			const ref = window.NaotaFileRef(uriText);
+			if (ref && ref.path) return ref.path;
 		}
-		return str.replace(/^file:(?:\/\/[^/\\]*)?/i, '').replace(/^\/+/, '');
+		return uriText.replace(/^file:(?:\/\/[^/\\]*)?/i, '').replace(/^\/+/, '');
 	}
 	if (typeof window !== 'undefined')
 		window.NaotaOpenNote = function (relInBrain) {
@@ -667,7 +669,8 @@
 			} catch {}
 			return true;
 		};
-	if (typeof window !== 'undefined') window.NaotaRevealInTree = (pth) => _vtRevealInTree(pth);
+	if (typeof window !== 'undefined')
+		window.NaotaRevealInTree = (relPath) => _vtRevealInTree(relPath);
 
 	const NHOM_TRANG = {
 		workspace: ['congviec'],
@@ -753,8 +756,8 @@
 			}
 			Promise.resolve(renderPage(key))
 				.then(() => {
-					const btn = body();
-					if (btn && upper) btn.scrollTop = upper;
+					const scroller = body();
+					if (scroller && upper) scroller.scrollTop = upper;
 				})
 				.catch(() => {});
 		}, 120);
@@ -791,10 +794,10 @@
 		}
 		return true;
 	}
-	function _newFileForm(pth) {
+	function _newFileForm(relPath) {
 		const form = new FormData();
 		form.append('brain', fbrain());
-		form.append('path', pth);
+		form.append('path', relPath);
 		form.append('content', '');
 		form.append('create', '1');
 		return form;
@@ -984,8 +987,8 @@
 				if (window.NaotaPacks && window.NaotaPacks.moKho) {
 					window.NaotaPacks.moKho(type, key, VIEW_META[key] ? VIEW_META[key].label : key);
 				} else {
-					const str = window.Alpine && Alpine.store('nav');
-					if (str && str.go) str.go('packs');
+					const navStore = window.Alpine && Alpine.store('nav');
+					if (navStore && navStore.go) navStore.go('packs');
 				}
 			});
 		return line;
@@ -1093,12 +1096,12 @@
 		};
 	}
 
-	function placeholder(key, memo) {
-		const match = VIEW_META[key] || {};
+	function placeholder(key, note) {
+		const meta = VIEW_META[key] || {};
 		return `<div class="cview-placeholder">
-      <div class="ph-ico">${ic(match.icon || 'sparkles', { cls: 'ic-xl' })}</div>
-      <div><b>${esc(match.label || key)}</b> - ${window.t('cs.ph_dev')}</div>
-      <div style="max-width:380px;font-size:14px;opacity:.7">${esc(memo || window.t('cs.ph_note'))}</div>
+      <div class="ph-ico">${ic(meta.icon || 'sparkles', { cls: 'ic-xl' })}</div>
+      <div><b>${esc(meta.label || key)}</b> - ${window.t('cs.ph_dev')}</div>
+      <div style="max-width:380px;font-size:14px;opacity:.7">${esc(note || window.t('cs.ph_note'))}</div>
     </div>`;
 	}
 
@@ -1129,17 +1132,18 @@
     .uz-tbl .uz-prov{color:var(--text)}
     .uz-tbl .uz-mdl{color:var(--text3);font-size:12px}
     .uz-note{margin-top:20px;font-size:12px;color:var(--text3);line-height:1.55;max-width:640px}`;
-		const str = document.createElement('style');
-		str.textContent = style;
-		document.head.appendChild(str);
+		const styleTag = document.createElement('style');
+		styleTag.textContent = style;
+		document.head.appendChild(styleTag);
 	}
-	const usageTok = (count) => {
-		count = +count || 0;
-		if (count >= 1e6) return (count / 1e6).toFixed(count >= 1e7 ? 0 : 1) + 'M';
-		if (count >= 1e3) return (count / 1e3).toFixed(count >= 1e4 ? 0 : 1) + 'k';
-		return '' + count;
+	const usageTok = (tokens) => {
+		tokens = +tokens || 0;
+		if (tokens >= 1e6) return (tokens / 1e6).toFixed(tokens >= 1e7 ? 0 : 1) + 'M';
+		if (tokens >= 1e3) return (tokens / 1e3).toFixed(tokens >= 1e4 ? 0 : 1) + 'k';
+		return '' + tokens;
 	};
-	const usageCost = (col) => (+col > 0 ? '$' + (+col).toFixed(+col < 0.01 ? 4 : 2) : '-');
+	const usageCost = (dollars) =>
+		+dollars > 0 ? '$' + (+dollars).toFixed(+dollars < 0.01 ? 4 : 2) : '-';
 	const _UZ_PROV = {
 		cli: 'Claude Code',
 		codex: 'ChatGPT',
@@ -1147,8 +1151,8 @@
 		openai: 'OpenAI',
 		'anthropic-api': 'Anthropic',
 	};
-	const usageModel = (match) =>
-		(match || '')
+	const usageModel = (modelId) =>
+		(modelId || '')
 			.split('/')
 			.pop()
 			.replace(/^(claude-|gpt-)/, '')
@@ -1173,54 +1177,54 @@
 			node.innerHTML = `<div class="uz-wrap"><div class="cview-placeholder"><div class="ph-ico">${ic('chart-column', { cls: 'ic-xl ic-dim' })}</div><div>${window.t('cs.uz_err')}</div></div></div>`;
 			return;
 		}
-		const dayNote = data.daily || [];
-		const todayStr = data.today || { items: [], total: { in: 0, out: 0, cost: 0, turns: 0 } };
-		const every = data.all_time || { items: [], total: { in: 0, out: 0, cost: 0, turns: 0 } };
-		const tr = todayStr.total,
-			index = every.total;
+		const daily = data.daily || [];
+		const today = data.today || { items: [], total: { in: 0, out: 0, cost: 0, turns: 0 } };
+		const allTime = data.all_time || { items: [], total: { in: 0, out: 0, cost: 0, turns: 0 } };
+		const todayTotal = today.total,
+			allTotal = allTime.total;
 
 		const orTile =
 			data.openrouter && data.openrouter.remaining != null
 				? `<div class="uz-card"><div class="uz-k">${window.t('cs.uz_or_left')}</div><div class="uz-v" style="color:var(--green)">$${(+data.openrouter.remaining).toFixed(2)}</div><div class="uz-sub">${window.t('cs.uz_used')} $${(+(data.openrouter.used || 0)).toFixed(2)}</div></div>`
 				: '';
 		const tiles = `<div class="uz-cards">
-      <div class="uz-card accent"><div class="uz-k">${window.t('cs.uz_today')}</div><div class="uz-v">${usageTok(tr.in + tr.out)}</div><div class="uz-sub">${usageTok(tr.in)}↑ ${usageTok(tr.out)}↓ · ${window.t('cs.uz_turns', { count: tr.turns || 0 })}${tr.cost > 0 ? ' · $' + tr.cost.toFixed(2) : ''}</div></div>
-      <div class="uz-card"><div class="uz-k">${window.t('cs.uz_total')}</div><div class="uz-v">${usageTok(index.in + index.out)}</div><div class="uz-sub">${usageTok(index.in)}↑ ${usageTok(index.out)}↓${index.cost > 0 ? ' · $' + index.cost.toFixed(2) : ''}</div></div>
+      <div class="uz-card accent"><div class="uz-k">${window.t('cs.uz_today')}</div><div class="uz-v">${usageTok(todayTotal.in + todayTotal.out)}</div><div class="uz-sub">${usageTok(todayTotal.in)}↑ ${usageTok(todayTotal.out)}↓ · ${window.t('cs.uz_turns', { count: todayTotal.turns || 0 })}${todayTotal.cost > 0 ? ' · $' + todayTotal.cost.toFixed(2) : ''}</div></div>
+      <div class="uz-card"><div class="uz-k">${window.t('cs.uz_total')}</div><div class="uz-v">${usageTok(allTotal.in + allTotal.out)}</div><div class="uz-sub">${usageTok(allTotal.in)}↑ ${usageTok(allTotal.out)}↓${allTotal.cost > 0 ? ' · $' + allTotal.cost.toFixed(2) : ''}</div></div>
       ${orTile}
     </div>`;
 
-		const maxv = Math.max(1, ...dayNote.map((val) => val.in + val.out));
-		const columns = dayNote
-			.map((val) => {
-				const value = val.in + val.out,
-					hh = value > 0 ? Math.max(3, Math.round((value / maxv) * 100)) : 0;
-				const hint = `${val.day}: ${usageTok(value)} token${val.cost > 0 ? ' · $' + val.cost.toFixed(2) : ''} · ${window.t('cs.uz_turns', { count: val.turns || 0 })}`;
-				return `<div class="uz-bar-col" title="${esc(hint)}"><div class="uz-bar ${value > 0 ? '' : 'empty'}" style="height:${hh}%"></div></div>`;
+		const maxv = Math.max(1, ...daily.map((day) => day.in + day.out));
+		const columns = daily
+			.map((day) => {
+				const total = day.in + day.out,
+					heightPct = total > 0 ? Math.max(3, Math.round((total / maxv) * 100)) : 0;
+				const hint = `${day.day}: ${usageTok(total)} token${day.cost > 0 ? ' · $' + day.cost.toFixed(2) : ''} · ${window.t('cs.uz_turns', { count: day.turns || 0 })}`;
+				return `<div class="uz-bar-col" title="${esc(hint)}"><div class="uz-bar ${total > 0 ? '' : 'empty'}" style="height:${heightPct}%"></div></div>`;
 			})
 			.join('');
-		const xlabels = dayNote
-			.map((val) => `<div class="uz-xl">${esc(val.day.slice(8))}</div>`)
+		const xlabels = daily
+			.map((day) => `<div class="uz-xl">${esc(day.day.slice(8))}</div>`)
 			.join('');
-		const graph = dayNote.length
-			? `<div class="uz-sec-h">${window.t('cs.uz_chart_head', { so: dayNote.length })}</div>
+		const graph = daily.length
+			? `<div class="uz-sec-h">${window.t('cs.uz_chart_head', { so: daily.length })}</div>
       <div class="uz-chart">${columns}</div><div class="uz-xlabels">${xlabels}</div>`
 			: '';
 
-		const area = todayStr.items.length
+		const providerCount = today.items.length
 			? window.t('cs.uz_scope_today')
 			: window.t('cs.uz_scope_all');
-		const list = todayStr.items.length ? todayStr.items : every.items;
+		const list = today.items.length ? today.items : allTime.items;
 		const lines = list.length
 			? list
 					.map(
-						(idx) => `<tr>
-        <td><span class="uz-prov">${esc(_UZ_PROV[idx.provider] || idx.provider)}</span> <span class="uz-mdl">${esc(usageModel(idx.model))}</span></td>
-        <td class="num">${usageTok(idx.in)}</td><td class="num">${usageTok(idx.out)}</td>
-        <td class="num">${idx.turns || 0}</td><td class="num">${usageCost(idx.cost)}</td></tr>`,
+						(row) => `<tr>
+        <td><span class="uz-prov">${esc(_UZ_PROV[row.provider] || row.provider)}</span> <span class="uz-mdl">${esc(usageModel(row.model))}</span></td>
+        <td class="num">${usageTok(row.in)}</td><td class="num">${usageTok(row.out)}</td>
+        <td class="num">${row.turns || 0}</td><td class="num">${usageCost(row.cost)}</td></tr>`,
 					)
 					.join('')
 			: `<tr><td colspan="5" style="padding:16px;color:var(--text3)">${window.t('cs.uz_no_turns')}</td></tr>`;
-		const grid = `<div class="uz-sec-h">${window.t('cs.uz_by_provider', { pv: area })}${infoBtn()}</div>
+		const grid = `<div class="uz-sec-h">${window.t('cs.uz_by_provider', { pv: providerCount })}${infoBtn()}</div>
       <table class="uz-tbl"><thead><tr><th>${window.t('cs.uz_th_provider')}</th><th style="text-align:right">${window.t('cs.uz_th_in')}</th><th style="text-align:right">${window.t('cs.uz_th_out')}</th><th style="text-align:right">${window.t('cs.uz_th_turns')}</th><th style="text-align:right">${window.t('cs.uz_th_cost')}</th></tr></thead><tbody>${lines}</tbody></table>`;
 
 		node.innerHTML = `<div class="uz-wrap">${tiles}${graph}${grid}
@@ -1293,17 +1297,17 @@
     .cl-pg:hover:not(:disabled){background:rgba(120,180,255,.14);border-color:rgba(120,180,255,.45);color:var(--text)}
     .cl-pg:disabled{opacity:.32;cursor:default}
     .cl-pg-info{font-size:13px;color:var(--text3);min-width:130px;text-align:center}`;
-		const str = document.createElement('style');
-		str.textContent = style;
-		document.head.appendChild(str);
+		const styleTag = document.createElement('style');
+		styleTag.textContent = style;
+		document.head.appendChild(styleTag);
 	}
 	function logSectionClass(heading) {
-		const tm = (heading || '').toLowerCase();
-		if (tm.includes('thêm') || tm.includes('mới')) return 'feat';
-		if (tm.includes('sửa') || tm.includes('lỗi') || tm.includes('fix')) return 'fix';
-		if (tm.includes('cải thiện') || tm.includes('improve')) return 'imp';
-		if (tm.includes('bảo mật') || tm.includes('security')) return 'sec';
-		if (tm.includes('tài liệu') || tm.includes('doc')) return 'doc';
+		const lower = (heading || '').toLowerCase();
+		if (lower.includes('thêm') || lower.includes('mới')) return 'feat';
+		if (lower.includes('sửa') || lower.includes('lỗi') || lower.includes('fix')) return 'fix';
+		if (lower.includes('cải thiện') || lower.includes('improve')) return 'imp';
+		if (lower.includes('bảo mật') || lower.includes('security')) return 'sec';
+		if (lower.includes('tài liệu') || lower.includes('doc')) return 'doc';
 		return 'other';
 	}
 	// Phân trang nhật ký: server trả ĐÚNG một trang, trang đã xem thì giữ lại trong bộ nhớ.
@@ -1328,7 +1332,7 @@
 	function _clFetchPage(skip, reload) {
 		if (!reload && _clPages.has(skip)) return Promise.resolve(_clPages.get(skip));
 		if (_clInflight.has(skip)) return _clInflight.get(skip);
-		const entry = (async () => {
+		const request = (async () => {
 			const query =
 				`/changelog?offset=${skip}&limit=${CL_PAGE_SIZE}` + (reload ? '&refresh=1' : '');
 			const resp = await fetch(query, { cache: 'no-store' });
@@ -1340,13 +1344,13 @@
 				// Server cũ chưa có `total` thì rơi về số bản nó trả (trang này vẫn vẽ được).
 				total: data.total == null ? (data.releases || []).length : data.total,
 			};
-			const relPaths = data.releases || [];
-			_clPages.set(skip, relPaths);
-			return relPaths;
+			const releases = data.releases || [];
+			_clPages.set(skip, releases);
+			return releases;
 		})();
-		_clInflight.set(skip, entry);
-		entry.catch(() => {}).then(() => _clInflight.delete(skip));
-		return entry;
+		_clInflight.set(skip, request);
+		request.catch(() => {}).then(() => _clInflight.delete(skip));
+		return request;
 	}
 
 	// CHANGELOG.md là markdown, nhưng trang này in bằng esc() nên người dùng đọc thấy nguyên
@@ -1361,25 +1365,25 @@
 	function _clInline(str) {
 		return esc(String(str == null ? '' : str)).replace(
 			/`([^`]+)`|\*\*([^*]+)\*\*/g,
-			(_m, code, dam) =>
-				code != null ? '<code>' + code + '</code>' : '<strong>' + dam + '</strong>',
+			(_m, inner, dam) =>
+				inner != null ? '<code>' + inner + '</code>' : '<strong>' + dam + '</strong>',
 		);
 	}
-	function logReleaseMarkup(relPath) {
-		const klass = relPath.is_current ? 'cur' : relPath.installed ? '' : 'new';
-		const badge = relPath.is_current
+	function logReleaseMarkup(release) {
+		const cssClass = release.is_current ? 'cur' : release.installed ? '' : 'new';
+		const badge = release.is_current
 			? `<span class="cl-tag cur">${window.t('cs.cl_current')}</span>`
-			: !relPath.installed
+			: !release.installed
 				? `<span class="cl-tag new">${window.t('cs.cl_new')}</span>`
 				: '';
-		const secs = (relPath.sections || [])
-			.map((str) => {
-				const list = (str.items || []).map((entry) => `<li>${_clInline(entry)}</li>`).join('');
-				return `<div class="cl-sec ${logSectionClass(str.title)}"><h4>${esc(str.title)}</h4><ul>${list}</ul></div>`;
+		const secs = (release.sections || [])
+			.map((section) => {
+				const bullets = (section.items || []).map((item) => `<li>${_clInline(item)}</li>`).join('');
+				return `<div class="cl-sec ${logSectionClass(section.title)}"><h4>${esc(section.title)}</h4><ul>${bullets}</ul></div>`;
 			})
 			.join('');
-		return `<div class="cl-rel ${klass}">
-      <div class="cl-rtop"><span class="cl-ver">v${esc(relPath.version)}</span>${relPath.date ? `<span class="cl-date">${esc(relPath.date)}</span>` : ''}${badge}</div>
+		return `<div class="cl-rel ${cssClass}">
+      <div class="cl-rtop"><span class="cl-ver">v${esc(release.version)}</span>${release.date ? `<span class="cl-date">${esc(release.date)}</span>` : ''}${badge}</div>
       ${secs || `<div class="cl-empty">${window.t('cs.cl_no_detail')}</div>`}
     </div>`;
 	}
@@ -1413,18 +1417,18 @@
 			? `<div class="cl-note">${window.t('cs.cl_upnote_a')} <b>Redeploy</b> ${window.t('cs.cl_upnote_b')} <code>docker compose up -d --pull always</code>.</div>`
 			: '';
 		const sum = data.total || 0;
-		const views = Math.max(1, Math.ceil(sum / CL_PAGE_SIZE));
-		pg = Math.min(Math.max(0, pg | 0), views - 1);
+		const pageCount = Math.max(1, Math.ceil(sum / CL_PAGE_SIZE));
+		pg = Math.min(Math.max(0, pg | 0), pageCount - 1);
 		const part = _clPages.get(pg * CL_PAGE_SIZE) || [];
 		const history = part.length
 			? part.map(logReleaseMarkup).join('')
 			: `<div class="cl-empty">${window.t('cs.cl_empty_a')} <code>CHANGELOG.md</code> ${window.t('cs.cl_empty_b')}</div>`;
 		const pager =
-			views > 1
+			pageCount > 1
 				? `<div class="cl-pager">
       <button class="cl-pg" data-clpage="${pg - 1}"${pg === 0 ? ' disabled' : ''}>‹ ${window.t('cs.cl_newer')}</button>
-      <span class="cl-pg-info">${window.t('cs.cl_pg_info', { trang: pg + 1, tong: views, so: sum })}</span>
-      <button class="cl-pg" data-clpage="${pg + 1}"${pg >= views - 1 ? ' disabled' : ''}>${window.t('cs.cl_older')} ›</button>
+      <span class="cl-pg-info">${window.t('cs.cl_pg_info', { trang: pg + 1, tong: pageCount, so: sum })}</span>
+      <button class="cl-pg" data-clpage="${pg + 1}"${pg >= pageCount - 1 ? ' disabled' : ''}>${window.t('cs.cl_older')} ›</button>
     </div>`
 				: '';
 		node.innerHTML = `<div class="cl-wrap">
@@ -1437,9 +1441,9 @@
 			if (btn.disabled) return;
 			btn.onclick = async () => {
 				await _clRenderPage(node, parseInt(btn.dataset.clpage, 10) || 0);
-				let count = node;
-				while (count && count.scrollHeight <= count.clientHeight + 1) count = count.parentElement;
-				if (count) count.scrollTop = 0; // đổi trang → cuộn lên đầu cho dễ đọc
+				let host = node;
+				while (host && host.scrollHeight <= host.clientHeight + 1) host = host.parentElement;
+				if (host) host.scrollTop = 0; // đổi trang → cuộn lên đầu cho dễ đọc
 			};
 		});
 	}
@@ -1479,8 +1483,9 @@
 				await _clFetchPage(0);
 			} catch {
 				if (myGen !== _renderGen) return;
-				const events = el.querySelector('#clTimeline');
-				if (events) events.innerHTML = `<div class="cl-empty">${window.t('cs.cl_load_err')}</div>`;
+				const timeline = el.querySelector('#clTimeline');
+				if (timeline)
+					timeline.innerHTML = `<div class="cl-empty">${window.t('cs.cl_load_err')}</div>`;
 				return;
 			}
 			if (myGen !== _renderGen) return; // đã đổi trang trong lúc chờ
@@ -1498,12 +1503,12 @@
 		['done', 'cs.upd_step_done'],
 	];
 	// mode "native" chạy trên cả Linux lẫn Mac - nhãn lấy theo platform server báo về
-	const updateModeLabel = (jj) =>
-		jj.mode === 'docker'
+	const updateModeLabel = (info) =>
+		info.mode === 'docker'
 			? 'Docker / VPS'
-			: jj.mode === 'windows'
+			: info.mode === 'windows'
 				? 'Windows'
-				: jj.platform === 'mac'
+				: info.platform === 'mac'
 					? 'macOS'
 					: 'Linux';
 
@@ -1570,17 +1575,17 @@
 	}
 
 	function wireUpdateManager(root, loadAgain) {
-		const q = (key) => root.querySelector('#' + key);
+		const q = (id) => root.querySelector('#' + id);
 		const progress = (stage, additional) => {
 			const pane = q('updVerProgress');
 			if (!pane) return;
 			pane.style.display = '';
 			const normalized = stage === 'rolling_back' ? 'health_check' : stage;
-			let index = UPDATE_STEPS.findIndex((val) => val[0] === normalized);
+			let index = UPDATE_STEPS.findIndex((step) => step[0] === normalized);
 			if (index < 0) index = 0;
 			pane.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px">${UPDATE_STEPS.map(
-				(str, idx) =>
-					`<span style="${idx === index ? 'font-weight:600' : 'opacity:.7'}">${idx < index ? OK_ICON : idx === index ? ic('loader', { cls: 'ic-spin' }) : ic('circle', { cls: 'ic-dim' })} ${esc(window.t(str[1]))}</span>`,
+				(step, idx) =>
+					`<span style="${idx === index ? 'font-weight:600' : 'opacity:.7'}">${idx < index ? OK_ICON : idx === index ? ic('loader', { cls: 'ic-spin' }) : ic('circle', { cls: 'ic-dim' })} ${esc(window.t(step[1]))}</span>`,
 			).join(
 				'<span style="opacity:.4"> → </span>',
 			)}</div>${stage === 'rolling_back' ? `<div style="margin-top:6px;color:var(--red)">↩ ${window.t('cs.upd_rolling')}</div>` : ''}${additional ? `<div style="margin-top:6px;opacity:.85">${esc(additional)}</div>` : ''}`;
@@ -1590,13 +1595,13 @@
 			if (!pane) return;
 			// Dùng CHUNG trang 0 với danh sách bên dưới: hai chỗ cùng cần đúng những bản mới nhất,
 			// nên gọi mạng hai lần là trả tiền hai lần cho một câu trả lời.
-			let relPaths = [];
+			let releases = [];
 			try {
-				relPaths = await _clFetchPage(0);
+				releases = await _clFetchPage(0);
 			} catch {
 				return;
 			}
-			const latest = relPaths.filter((resp) => !resp.installed).slice(0, 2);
+			const latest = releases.filter((rel) => !rel.installed).slice(0, 2);
 			if (!latest.length) {
 				pane.style.display = 'none';
 				return;
@@ -1607,50 +1612,53 @@
 				window.t('cs.upd_whatsnew') +
 				'</b>' +
 				latest
-					.map((resp) => {
-						const list = (resp.sections || []).flatMap((str) => str.items || []).slice(0, 3);
-						return `<div style="margin-top:5px">v${esc(resp.version)}${resp.date ? ' · ' + esc(resp.date) : ''}</div><ul style="margin:2px 0 0 16px;padding:0">${list.map((entry) => `<li>${_clInline(entry)}</li>`).join('')}</ul>`;
+					.map((rel) => {
+						const list = (rel.sections || []).flatMap((section) => section.items || []).slice(0, 3);
+						return `<div style="margin-top:5px">v${esc(rel.version)}${rel.date ? ' · ' + esc(rel.date) : ''}</div><ul style="margin:2px 0 0 16px;padding:0">${list.map((item) => `<li>${_clInline(item)}</li>`).join('')}</ul>`;
 					})
 					.join('');
 		};
 		const loadVersion = async () => {
 			const badge = q('updVerTag'),
-				info = q('updVerMeta'),
+				metaEl = q('updVerMeta'),
 				applyUpdate = q('updVerUpdate'),
-				diffs = q('updVerChangelog');
-			if (!badge || !info || !applyUpdate) return;
-			info.textContent = window.t('cs.upd_checking');
-			let jj = {};
+				changelogEl = q('updVerChangelog');
+			if (!badge || !metaEl || !applyUpdate) return;
+			metaEl.textContent = window.t('cs.upd_checking');
+			let updInfo = {};
 			try {
-				jj = await (await fetch('/version', { cache: 'no-store' })).json();
+				updInfo = await (await fetch('/version', { cache: 'no-store' })).json();
 			} catch {
-				info.innerHTML = WARN_ICON + ' ' + window.t('cs.upd_check_err');
+				metaEl.innerHTML = WARN_ICON + ' ' + window.t('cs.upd_check_err');
 				return;
 			}
-			badge.textContent = 'v' + (jj.current || '?');
-			root.dataset.currentVersion = jj.current || '';
-			root.dataset.previousVersion = jj.previous_version || '';
-			root.dataset.updateMode = jj.mode || '';
-			if (diffs) {
-				diffs.style.display = 'none';
-				diffs.innerHTML = '';
+			badge.textContent = 'v' + (updInfo.current || '?');
+			root.dataset.currentVersion = updInfo.current || '';
+			root.dataset.previousVersion = updInfo.previous_version || '';
+			root.dataset.updateMode = updInfo.mode || '';
+			if (changelogEl) {
+				changelogEl.style.display = 'none';
+				changelogEl.innerHTML = '';
 			}
-			const kind = updateModeLabel(jj) || jj.mode || '';
-			if (jj.update_available) {
-				const root = `🆕 ${window.t('cs.upd_have_new')} <b>v${esc(jj.latest)}</b> ${window.t('cs.upd_running', { ver: esc(jj.current) })} · ${esc(kind)}`;
-				if (jj.can_self_update) {
-					info.innerHTML = root;
+			const kind = updateModeLabel(updInfo) || updInfo.mode || '';
+			if (updInfo.update_available) {
+				const notice = `🆕 ${window.t('cs.upd_have_new')} <b>v${esc(updInfo.latest)}</b> ${window.t('cs.upd_running', { ver: esc(updInfo.current) })} · ${esc(kind)}`;
+				if (updInfo.can_self_update) {
+					metaEl.innerHTML = notice;
 					applyUpdate.style.display = '';
 				} else {
-					info.innerHTML =
-						root + '<div class="upd-why">' + _updVimSaoKhongCoNut(jj.self_update_off) + '</div>';
+					metaEl.innerHTML =
+						notice +
+						'<div class="upd-why">' +
+						_updVimSaoKhongCoNut(updInfo.self_update_off) +
+						'</div>';
 					applyUpdate.style.display = 'none';
 				}
 				loadChanges();
 			} else {
-				info.innerHTML = jj.latest
-					? `${OK_ICON} ${window.t('cs.upd_latest', { ver: esc(jj.current) })} · ${esc(kind)}`
-					: `v${esc(jj.current)} · ${esc(kind)}${jj.error ? ' · ' + window.t('cs.upd_nocompare') : ''}`;
+				metaEl.innerHTML = updInfo.latest
+					? `${OK_ICON} ${window.t('cs.upd_latest', { ver: esc(updInfo.current) })} · ${esc(kind)}`
+					: `v${esc(updInfo.current)} · ${esc(kind)}${updInfo.error ? ' · ' + window.t('cs.upd_nocompare') : ''}`;
 				applyUpdate.style.display = 'none';
 			}
 		};
@@ -1658,9 +1666,9 @@
 		// bên dưới chỉ được nạp ĐÚNG MỘT LẦN lúc mở trang, nên bấm "Kiểm tra lại" bao nhiêu lần
 		// cũng không thấy bản mới hiện ra - phải rời trang rồi quay lại, hoặc F5. Đã gặp
 		// đúng triệu chứng đó: "trên bản update anh chưa thấy bản 28".
-		const verify = q('updVerCheck');
-		if (verify)
-			verify.onclick = async () => {
+		const checkBtn = q('updVerCheck');
+		if (checkBtn)
+			checkBtn.onclick = async () => {
 				// Dọn cache trang RỒI mới lấy lại trang 0 kèm refresh=1 (ép server bỏ cả bản GitHub nó
 				// đang giữ 10 phút). Phải đi TRƯỚC loadVersion, không thì loadChanges kịp nạp lại bản cũ
 				// vào cache và nút bấm bao nhiêu lần cũng ra y như cũ.
@@ -1671,20 +1679,20 @@
 				await loadVersion();
 				if (typeof loadAgain === 'function') await loadAgain();
 			};
-		const refresh = q('updVerUpdate');
-		if (refresh)
-			refresh.onclick = async () => {
+		const updateBtn = q('updVerUpdate');
+		if (updateBtn)
+			updateBtn.onclick = async () => {
 				if (!confirm(window.t('cs.upd_confirm'))) return;
-				const stat = q('updVerStatus'),
-					revert = q('updVerRollback');
+				const statusEl = q('updVerStatus'),
+					rollbackBtn = q('updVerRollback');
 				const prevCurrent = root.dataset.currentVersion || '';
-				refresh.disabled = true;
-				if (revert) {
-					revert.style.display = 'none';
-					revert.innerHTML = '';
+				updateBtn.disabled = true;
+				if (rollbackBtn) {
+					rollbackBtn.style.display = 'none';
+					rollbackBtn.innerHTML = '';
 				}
 				progress('preparing', window.t('cs.upd_preparing'));
-				stat.textContent = '';
+				statusEl.textContent = '';
 				let res;
 				try {
 					res = await (await fetch('/update', { method: 'POST' })).json();
@@ -1692,9 +1700,9 @@
 					res = { ok: true };
 				}
 				if (res && res.ok === false) {
-					refresh.disabled = false;
+					updateBtn.disabled = false;
 					q('updVerProgress').style.display = 'none';
-					stat.innerHTML =
+					statusEl.innerHTML =
 						WARN_ICON +
 						' ' +
 						esc(res.error || window.t('cs.upd_failed')) +
@@ -1703,7 +1711,8 @@
 							: '');
 					return;
 				}
-				stat.innerHTML = ic('loader', { cls: 'ic-spin' }) + ' ' + window.t('cs.upd_running_now');
+				statusEl.innerHTML =
+					ic('loader', { cls: 'ic-spin' }) + ' ' + window.t('cs.upd_running_now');
 				window.__naotaUpdating = true;
 				const startAt = Date.now();
 				let bigNote = false;
@@ -1711,65 +1720,65 @@
 					const elapsed = Date.now() - startAt;
 					if (elapsed >= UPD_LONG_MS && !bigNote) {
 						bigNote = true;
-						stat.innerHTML =
+						statusEl.innerHTML =
 							ic('loader', { cls: 'ic-spin' }) + ' ' + window.t('cs.upd_pulling_long');
 					}
-					let st = null;
+					let status = null;
 					try {
-						st = await (await fetch('/update/status', { cache: 'no-store' })).json();
+						status = await (await fetch('/update/status', { cache: 'no-store' })).json();
 					} catch {}
-					if (st && st.state && st.state.phase) {
-						const stage = st.state.phase,
-							outcome = st.state.result;
-						const saveAside = st.state.stashed
+					if (status && status.state && status.state.phase) {
+						const stage = status.state.phase,
+							outcome = status.state.result;
+						const saveAside = status.state.stashed
 							? ic('package') + ' ' + window.t('cs.upd_stashed')
 							: '';
 						progress(stage, saveAside);
 						if (outcome === 'success') {
 							clearInterval(watch);
-							stat.innerHTML = OK_ICON + ' ' + window.t('cs.upd_done_reload');
+							statusEl.innerHTML = OK_ICON + ' ' + window.t('cs.upd_done_reload');
 							setTimeout(_taiLaiKhiSan, 1500);
 							return;
 						}
 						if (outcome === 'rolled_back') {
 							clearInterval(watch);
 							window.__naotaUpdating = false;
-							stat.innerHTML =
+							statusEl.innerHTML =
 								'↩ ' +
 								window.t('cs.upd_rb_a') +
 								' <b>' +
 								window.t('cs.upd_rb_b') +
 								'</b>.' +
-								_updCause(st.state);
-							refresh.disabled = false;
+								_updCause(status.state);
+							updateBtn.disabled = false;
 							return;
 						}
 						if (['pull_failed', 'rollback_failed', 'error'].includes(outcome)) {
 							clearInterval(watch);
 							window.__naotaUpdating = false;
 							q('updVerProgress').style.display = 'none';
-							stat.innerHTML =
+							statusEl.innerHTML =
 								WARN_ICON +
 								' ' +
-								esc(st.state.error || window.t('cs.upd_err')) +
+								esc(status.state.error || window.t('cs.upd_err')) +
 								' ' +
 								window.t('cs.upd_see') +
 								' <code>update.log</code>.';
-							refresh.disabled = false;
+							updateBtn.disabled = false;
 							return;
 						}
 					}
 					try {
-						const value = await (await fetch('/version', { cache: 'no-store' })).json();
+						const versionInfo = await (await fetch('/version', { cache: 'no-store' })).json();
 						const docker = root.dataset.updateMode === 'docker';
 						if (
-							(docker || !(st && st.state && st.state.phase)) &&
-							value.update_available === false &&
-							value.current &&
-							value.current !== prevCurrent
+							(docker || !(status && status.state && status.state.phase)) &&
+							versionInfo.update_available === false &&
+							versionInfo.current &&
+							versionInfo.current !== prevCurrent
 						) {
 							clearInterval(watch);
-							stat.innerHTML = OK_ICON + ' ' + window.t('cs.upd_done_reload');
+							statusEl.innerHTML = OK_ICON + ' ' + window.t('cs.upd_done_reload');
 							setTimeout(_taiLaiKhiSan, 1500);
 							return;
 						}
@@ -1777,11 +1786,11 @@
 					if (elapsed >= UPD_WAIT_MS) {
 						clearInterval(watch);
 						window.__naotaUpdating = false;
-						stat.innerHTML = WARN_ICON + ' ' + window.t('cs.upd_timeout');
-						if (revert && root.dataset.updateMode === 'docker') {
+						statusEl.innerHTML = WARN_ICON + ' ' + window.t('cs.upd_timeout');
+						if (rollbackBtn && root.dataset.updateMode === 'docker') {
 							const previous = root.dataset.previousVersion || '';
-							revert.style.display = '';
-							revert.innerHTML =
+							rollbackBtn.style.display = '';
+							rollbackBtn.innerHTML =
 								'<b>' +
 								window.t('cs.upd_rb_docker') +
 								'</b><br><code>docker compose pull && docker compose up -d</code>' +
@@ -1789,7 +1798,7 @@
 									? `<br>${window.t('cs.upd_pin_a')} <code>ghcr.io/vuongtex/naota:${esc(previous)}</code> ${window.t('cs.upd_pin_b')}`
 									: '');
 						}
-						refresh.disabled = false;
+						updateBtn.disabled = false;
 					}
 				}, 3000);
 			};
@@ -1798,14 +1807,14 @@
 
 	const fbrain = () => (window.currentBrainPath ? currentBrainPath() : 'brain');
 
-	function _dlGo(link) {
-		const anchor = document.createElement('a');
-		anchor.href = link;
-		anchor.rel = 'noopener';
-		anchor.style.display = 'none';
-		document.body.appendChild(anchor);
-		anchor.click();
-		setTimeout(() => anchor.remove(), 0);
+	function _dlGo(url) {
+		const anchorEl = document.createElement('a');
+		anchorEl.href = url;
+		anchorEl.rel = 'noopener';
+		anchorEl.style.display = 'none';
+		document.body.appendChild(anchorEl);
+		anchorEl.click();
+		setTimeout(() => anchorEl.remove(), 0);
 	}
 	const _dlFileUrl = (relPath) =>
 		`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}&dl=1`;
@@ -1817,10 +1826,10 @@
 			window.NaotaFolderDownload.start({ url: _dlZipUrl(relPath), name: label, go: _dlGo }),
 		);
 
-	function _humanSize(count) {
-		if (count < 1024) return count + ' B';
-		if (count < 1048576) return (count / 1024).toFixed(1) + ' KB';
-		return (count / 1048576).toFixed(1) + ' MB';
+	function _humanSize(bytes) {
+		if (bytes < 1024) return bytes + ' B';
+		if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+		return (bytes / 1048576).toFixed(1) + ' MB';
 	}
 	function _fileIcon(suffix) {
 		return ic(fileIconName(suffix));
@@ -1947,9 +1956,9 @@
     .kn-drawer.open{transform:translateX(0)}.kn-drawer-head{position:sticky;top:0;z-index:2;padding:12px 12px 12px 17px;border-bottom:1px solid var(--hairline);background:var(--bg2);display:flex;align-items:center;gap:10px}.kn-drawer-head b{flex:1;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kn-drawer-head button{width:36px;height:36px;display:grid;place-items:center;background:rgba(255,255,255,.035);border:1px solid var(--hairline);border-radius:8px;color:var(--text2);font-size:22px;line-height:1;cursor:pointer}.kn-drawer-head button:hover{border-color:var(--link-ink);color:var(--text-hi)}
     .kn-drawer-body{padding:16px 17px;overflow:auto;color:var(--text2);font-size:13px;line-height:1.5}.kn-detail-block{margin-top:16px}.kn-detail-block h4{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);margin:0 0 7px}.kn-event{padding:8px 0;border-bottom:1px solid var(--surface-2)}
     @media(max-width:850px){.fm-search-tools{align-items:stretch}.fm-search{flex-basis:100%;max-width:none}.fm-search-meta{width:100%;min-width:0}.fm-search-kind{display:none}.kn-health{grid-template-columns:repeat(2,1fr)}.kn-list{max-height:none}}`;
-		const stat = document.createElement('style');
-		stat.textContent = style;
-		document.head.appendChild(stat);
+		const styleTag = document.createElement('style');
+		styleTag.textContent = style;
+		document.head.appendChild(styleTag);
 	}
 
 	function _fmRoiTrang() {
@@ -1990,8 +1999,8 @@
 		const fixEl = el.querySelector('#fmFix');
 		const TEXT_EDIT_EXTS = VT_TEXT_EXTS; // một danh sách duy nhất với trình sửa - hai bản sao là hai luật lệch nhau
 		const IMG_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico']; // .svg = sửa text
-		const rawUrl = (relPath, download) =>
-			`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}${download ? '&dl=1' : ''}`;
+		const rawUrl = (relPath, asDownload) =>
+			`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}${asDownload ? '&dl=1' : ''}`;
 		let findMode = 'name',
 			searchDelay = null,
 			searchRun = 0;
@@ -2008,12 +2017,12 @@
 		}
 
 		let upTarget = null;
-		async function load(pth) {
+		async function load(dir) {
 			resetSearchUi();
 			missEl.innerHTML = '';
 			listEl.innerHTML = `<div class="pg-loading">${esc(window.t('common.loading'))}</div>`;
 			const queryParams =
-				pth === undefined || pth === null ? '' : `&path=${encodeURIComponent(pth)}`;
+				dir === undefined || dir === null ? '' : `&path=${encodeURIComponent(dir)}`;
 			let res, data;
 			try {
 				res = await fetch(`/files/list?brain=${encodeURIComponent(fbrain())}${queryParams}`);
@@ -2031,10 +2040,10 @@
 							? window.t('cs.fm_err_401')
 							: window.t('cs.fm_err_server', { ma: res.status }));
 				listEl.innerHTML = `<div class="empty" style="padding:20px;color:var(--red)">${WARN_ICON} ${esc(message)}</div>`;
-				const back = String(pth || '');
-				if (res.status === 400 && back.includes('/')) {
-					const label = back.split('/').pop();
-					const d2 = await load(back.slice(0, back.lastIndexOf('/')));
+				const path = String(dir || '');
+				if (res.status === 400 && path.includes('/')) {
+					const label = path.split('/').pop();
+					const d2 = await load(path.slice(0, path.lastIndexOf('/')));
 					if (d2) revealFile(label);
 					return d2;
 				}
@@ -2052,19 +2061,19 @@
 				listEl.innerHTML = `<div class="empty" style="padding:20px;text-align:center;color:var(--text3)">${window.t('cs.fm_empty_dir')}</div>`;
 			else {
 				listEl.innerHTML = '';
-				list.forEach((entry) => listEl.appendChild(row(entry)));
+				list.forEach((item) => listEl.appendChild(row(item)));
 			}
 			if (data.missing) khongThayFile(data.missing, data.home);
 			return data;
 		}
-		const trongBrain = (entry, homeDir) => {
-			const hh = String(homeDir || '').replace(/\/+$/, '');
-			const str = String(entry || '');
-			return hh && str.indexOf(hh + '/') === 0 ? str.slice(hh.length + 1) : str;
+		const trongBrain = (relPath, homeDir) => {
+			const home = String(homeDir || '').replace(/\/+$/, '');
+			const path = String(relPath || '');
+			return home && path.indexOf(home + '/') === 0 ? path.slice(home.length + 1) : path;
 		};
-		async function khongThayFile(absent, homeDir) {
-			const label = String(absent).split('/').pop() || absent;
-			missEl.innerHTML = `<div class="fm-miss">${WARN_ICON} ${window.t('cs.fm_miss_a')} <b>${esc(trongBrain(absent, homeDir))}</b> ${window.t('cs.fm_miss_b')}
+		async function khongThayFile(missingPath, homeDir) {
+			const label = String(missingPath).split('/').pop() || missingPath;
+			missEl.innerHTML = `<div class="fm-miss">${WARN_ICON} ${window.t('cs.fm_miss_a')} <b>${esc(trongBrain(missingPath, homeDir))}</b> ${window.t('cs.fm_miss_b')}
         <span id="fmMissWait">${window.t('cs.fm_miss_wait')}</span>
         <div class="fm-miss-hits" id="fmMissHits"></div></div>`;
 			let list = [];
@@ -2074,21 +2083,21 @@
 				);
 				list = ((await resp.json()) || {}).items || [];
 			} catch {}
-			const pause = missEl.querySelector('#fmMissWait'),
-				matches = missEl.querySelector('#fmMissHits');
-			if (!pause || !matches) return;
+			const waitEl = missEl.querySelector('#fmMissWait'),
+				hitsEl = missEl.querySelector('#fmMissHits');
+			if (!waitEl || !hitsEl) return;
 			if (!list.length) {
-				pause.textContent = window.t('cs.fm_miss_none');
+				waitEl.textContent = window.t('cs.fm_miss_none');
 				return;
 			}
-			pause.textContent =
+			waitEl.textContent =
 				list.length === 1 ? window.t('cs.fm_miss_one') : window.t('cs.fm_miss_many');
-			list.forEach((entry) => {
+			list.forEach((hit) => {
 				const btn = document.createElement('button');
-				btn.innerHTML = `${_fileIcon(entry.ext || '')} ${esc(trongBrain(entry.path, homeDir) || entry.name)}`;
+				btn.innerHTML = `${_fileIcon(hit.ext || '')} ${esc(trongBrain(hit.path, homeDir) || hit.name)}`;
 				btn.onclick = () =>
-					moTrongTrang(entry.path, { name: entry.name, ext: entry.ext || '', type: 'file' });
-				matches.appendChild(btn);
+					moTrongTrang(hit.path, { name: hit.name, ext: hit.ext || '', type: 'file' });
+				hitsEl.appendChild(btn);
 			});
 		}
 		async function soiMdHong() {
@@ -2112,18 +2121,18 @@
         <div class="fm-fix-list" id="fmFixList"></div> <div class="fm-fix-act"> <button class="s-btn" id="fmFixGo">${window.t('cs.fm_fix_go', { so: count })}</button>
           <button class="s-btn-ghost" id="fmFixNo">${window.t('cs.fm_fix_later')}</button>
         </div></div>`;
-			const dataset = fixEl.querySelector('#fmFixList');
-			list.slice(0, 12).forEach((entry) => {
-				const data = document.createElement('div');
-				data.className = 'fm-fix-row';
-				data.innerHTML = `${_fileIcon('.md')} <span>${esc(trongBrain(entry.path, homeRel))}</span><em>${esc(entry.mo_ta || '')}</em>`;
-				dataset.appendChild(data);
+			const listNode = fixEl.querySelector('#fmFixList');
+			list.slice(0, 12).forEach((item) => {
+				const line = document.createElement('div');
+				line.className = 'fm-fix-row';
+				line.innerHTML = `${_fileIcon('.md')} <span>${esc(trongBrain(item.path, homeRel))}</span><em>${esc(item.mo_ta || '')}</em>`;
+				listNode.appendChild(line);
 			});
 			if (count > 12) {
-				const data = document.createElement('div');
-				data.className = 'fm-fix-row';
-				data.textContent = window.t('cs.fm_fix_more', { so: count - 12 });
-				dataset.appendChild(data);
+				const line = document.createElement('div');
+				line.className = 'fm-fix-row';
+				line.textContent = window.t('cs.fm_fix_more', { so: count - 12 });
+				listNode.appendChild(line);
 			}
 			fixEl.querySelector('#fmFixNo').onclick = () => {
 				fixEl.innerHTML = '';
@@ -2136,35 +2145,35 @@
 				try {
 					const form = new FormData();
 					form.append('brain', fbrain());
-					form.append('paths', JSON.stringify(list.map((val) => val.path)));
+					form.append('paths', JSON.stringify(list.map((item) => item.path)));
 					data = await (await fetch('/files/md-hong/sua', { method: 'POST', body: form })).json();
 				} catch (err) {
 					data = { error: err.message };
 				}
-				const finished = (data.da_sua || []).length,
-					broken = (data.loi || []).length;
-				fixEl.innerHTML = `<div class="fm-fix${broken || data.error ? '' : ' xong'}">${broken || data.error ? WARN_ICON : CHECK_ICON}
+				const fixedCount = (data.da_sua || []).length,
+					failedCount = (data.loi || []).length;
+				fixEl.innerHTML = `<div class="fm-fix${failedCount || data.error ? '' : ' xong'}">${failedCount || data.error ? WARN_ICON : CHECK_ICON}
           ${
 						data.error
 							? `${window.t('cs.fm_fix_err')} ${esc(data.error)}`
-							: `${window.t('cs.fm_fix_done_a')} <b>${finished} file</b>.${broken ? ` ${window.t('cs.fm_fix_done_b')} <b>${broken} file</b> ${window.t('cs.fm_fix_done_c')}` : ' ' + window.t('cs.fm_fix_done_d')}`
+							: `${window.t('cs.fm_fix_done_a')} <b>${fixedCount} file</b>.${failedCount ? ` ${window.t('cs.fm_fix_done_b')} <b>${failedCount} file</b> ${window.t('cs.fm_fix_done_c')}` : ' ' + window.t('cs.fm_fix_done_d')}`
 					}
         </div>`;
-				if (finished) load(cur);
+				if (fixedCount) load(cur);
 			};
 		}
 		function crumb(rootName) {
 			const pieces = cur ? cur.split('/') : [];
-			let account = '';
+			let acc = '';
 			let markup = `<a data-p="">${ic('house')} ${esc(rootName || 'brain')}</a>`;
-			pieces.forEach((entry) => {
-				account = account ? account + '/' + entry : entry;
-				markup += ` / <a data-p="${esc(account)}">${esc(entry)}</a>`;
+			pieces.forEach((part) => {
+				acc = acc ? acc + '/' + part : part;
+				markup += ` / <a data-p="${esc(acc)}">${esc(part)}</a>`;
 			});
 			crumbNode.innerHTML = markup;
 			crumbNode
 				.querySelectorAll('a')
-				.forEach((anchor) => (anchor.onclick = () => load(anchor.dataset.p)));
+				.forEach((link) => (link.onclick = () => load(link.dataset.p)));
 		}
 		function setSearchMode(kind) {
 			if (searchDelay) clearTimeout(searchDelay);
@@ -2194,7 +2203,7 @@
 				searchInfo.textContent = window.t('cs.fm_min2_meta');
 				return;
 			}
-			const sequence = ++searchRun;
+			const runId = ++searchRun;
 			listEl.innerHTML = `<div class="empty" style="padding:20px;text-align:center;color:var(--text3)">${window.t('cs.fm_searching')}</div>`;
 			searchInfo.textContent =
 				findMode === 'content' ? window.t('cs.fm_scanning') : window.t('cs.fm_by_name');
@@ -2205,12 +2214,12 @@
 				);
 				data = await res.json().catch(() => ({}));
 			} catch (err) {
-				if (sequence !== searchRun) return;
+				if (runId !== searchRun) return;
 				listEl.innerHTML = `<div class="empty" style="padding:20px;color:var(--red)">${window.t('cs.fm_search_err')} ${esc(err.message)}</div>`;
 				searchInfo.textContent = window.t('cs.fm_search_failed');
 				return;
 			}
-			if (sequence !== searchRun) return;
+			if (runId !== searchRun) return;
 			if (!res.ok || data.error) {
 				listEl.innerHTML = `<div class="empty" style="padding:20px;color:var(--red)">${WARN_ICON} ${esc(data.error || window.t('cs.fm_search_cant'))}</div>`;
 				searchInfo.textContent = window.t('cs.fm_search_failed');
@@ -2226,26 +2235,26 @@
 				return;
 			}
 			listEl.innerHTML = '';
-			list.forEach((entry) => listEl.appendChild(searchRow(entry)));
+			list.forEach((item) => listEl.appendChild(searchRow(item)));
 		}
 		function searchRow(entry) {
 			const block = document.createElement('div');
 			block.className = 'fm-row fm-search-row';
-			const dest = { name: entry.name, ext: entry.ext || '', type: 'file', size: 0 };
-			const canEdit = TEXT_EDIT_EXTS.includes(dest.ext);
-			const canView = IMG_EXTS.includes(dest.ext) || dest.ext === '.pdf';
+			const fileInfo = { name: entry.name, ext: entry.ext || '', type: 'file', size: 0 };
+			const canEdit = TEXT_EDIT_EXTS.includes(fileInfo.ext);
+			const canView = IMG_EXTS.includes(fileInfo.ext) || fileInfo.ext === '.pdf';
 			const hit =
 				entry.match === 'content'
 					? `${window.t('cs.fm_in_content')}${entry.line ? ' · ' + window.t('cs.fm_line', { so: entry.line }) : ''}`
 					: window.t('cs.fm_match_name');
-			block.innerHTML = `<span class="fm-ico">${_fileIcon(dest.ext)}</span>
+			block.innerHTML = `<span class="fm-ico">${_fileIcon(fileInfo.ext)}</span>
         <span class="fm-search-main"> <span class="fm-search-name">${esc(entry.name)}</span>
           <span class="fm-search-path">${esc(entry.path || '')}</span>
           ${entry.snippet ? `<span class="fm-search-snip">${esc(entry.snippet)}</span>` : ''}
         </span> <span class="fm-search-kind">${esc(hit)}</span>
         <span class="fm-row-act"><button data-act="open">${window.t('cs.fm_open')}</button><button data-act="dl" title="${window.t('cs.fm_dl_title')}">⤓ ${window.t('cs.fm_dl')}</button><button data-act="loc">${window.t('cs.fm_loc')}</button></span>`;
 			const showHit = () => {
-				if (canEdit || canView) moTrongTrang(entry.path, dest);
+				if (canEdit || canView) moTrongTrang(entry.path, fileInfo);
 				else window.open(rawUrl(entry.path), '_blank');
 			};
 			block.querySelector('.fm-search-main').onclick = showHit;
@@ -2303,13 +2312,13 @@
 				(btn) =>
 					(btn.onclick = (ev) => {
 						ev.stopPropagation();
-						const anchor = btn.dataset.act;
-						if (anchor === 'edit' || anchor === 'view') moTrongTrang(relPath, entry);
-						else if (anchor === 'open') window.open(rawUrl(relPath), '_blank');
-						else if (anchor === 'dl') _dlFile(relPath);
-						else if (anchor === 'zip') _dlFolder(relPath, entry.name);
-						else if (anchor === 'ren') doRename(relPath, entry.name);
-						else if (anchor === 'del') doDelete(relPath, entry.name);
+						const action = btn.dataset.act;
+						if (action === 'edit' || action === 'view') moTrongTrang(relPath, entry);
+						else if (action === 'open') window.open(rawUrl(relPath), '_blank');
+						else if (action === 'dl') _dlFile(relPath);
+						else if (action === 'zip') _dlFolder(relPath, entry.name);
+						else if (action === 'ren') doRename(relPath, entry.name);
+						else if (action === 'del') doDelete(relPath, entry.name);
 					}),
 			);
 			return block;
@@ -2331,21 +2340,21 @@
 			openNote(relPath, { name: label, ext: suffix, type: 'file' });
 		}
 		async function doRename(relPath, oldName) {
-			const finished = await _askFileName(
+			const newName = await _askFileName(
 				{
 					title: window.t('cs.fm_rename_title'),
 					value: oldName,
 					saveLabel: window.t('cs.fm_rename_do'),
 				},
-				(num) => {
+				(name) => {
 					const form = new FormData();
 					form.append('brain', fbrain());
 					form.append('path', relPath);
-					form.append('newname', num);
+					form.append('newname', name);
 					return _fileOpError('/files/rename', form);
 				},
 			);
-			if (finished) load(cur);
+			if (newName) load(cur);
 		}
 		async function doDelete(relPath, label) {
 			if (!confirm(window.t('cs.fm_del_confirm', { ten: label }))) return;
@@ -2380,28 +2389,28 @@
 		el.querySelector('#fmRefresh').onclick = () => load(cur);
 		el.querySelector('#fmZipCur').onclick = () => _dlFolder(cur, cur.split('/').pop() || 'brain');
 		el.querySelector('#fmNewDir').onclick = async () => {
-			const finished = await _askFileName(
+			const newName = await _askFileName(
 				{ title: window.t('cs.fm_new_dir_title'), saveLabel: window.t('cs.fm_create_do') },
-				(count) => {
+				(name) => {
 					const form = new FormData();
 					form.append('brain', fbrain());
 					form.append('path', cur);
-					form.append('name', count);
+					form.append('name', name);
 					return _fileOpError('/files/mkdir', form);
 				},
 			);
-			if (finished) load(cur);
+			if (newName) load(cur);
 		};
 		el.querySelector('#fmNewFile').onclick = async () => {
-			const finished = await _askFileName(
+			const newName = await _askFileName(
 				{
 					title: window.t('cs.fm_new_file_title'),
 					placeholder: window.t('cs.fm_new_file_ph'),
 					saveLabel: window.t('cs.fm_create_do'),
 				},
-				(count) => _fileOpError('/files/write', _newFileForm((cur ? cur + '/' : '') + count)),
+				(name) => _fileOpError('/files/write', _newFileForm((cur ? cur + '/' : '') + name)),
 			);
-			if (finished) load(cur);
+			if (newName) load(cur);
 		};
 		el.querySelector('#fmUpload').onchange = async (ev) => {
 			for (const file of ev.target.files) {
@@ -2414,16 +2423,16 @@
 			load(cur);
 		};
 		function revealFile(label) {
-			let match = null;
-			listEl.querySelectorAll('.fm-row').forEach((resp) => {
-				resp.classList.remove('fm-target');
-				const nm = resp.querySelector('.fm-name');
-				if (nm && nm.textContent === label) match = resp;
+			let found = null;
+			listEl.querySelectorAll('.fm-row').forEach((rowEl) => {
+				rowEl.classList.remove('fm-target');
+				const nm = rowEl.querySelector('.fm-name');
+				if (nm && nm.textContent === label) found = rowEl;
 			});
-			if (!match) return;
-			match.classList.add('fm-target');
+			if (!found) return;
+			found.classList.add('fm-target');
 			try {
-				match.scrollIntoView({ block: 'center', behavior: 'smooth' });
+				found.scrollIntoView({ block: 'center', behavior: 'smooth' });
 			} catch {}
 		}
 		async function showVaultTarget(dirInBrain, fname) {
@@ -2434,12 +2443,12 @@
 				).json();
 				homeDir = info.home || '';
 			} catch {}
-			const whole = dirInBrain
+			const fullPath = dirInBrain
 				? homeDir
 					? homeDir + '/' + dirInBrain
 					: dirInBrain
 				: homeDir || undefined;
-			const data = await load(whole);
+			const data = await load(fullPath);
 			if (data && data.focus) {
 				revealFile(data.focus);
 				moTrongTrang(cur ? cur + '/' + data.focus : data.focus, { name: data.focus });
@@ -2463,10 +2472,10 @@
 		if (document.getElementById('pl-css')) return;
 		const style = `
     .pl-root{position:relative;font-size:16px} .pl-root .ic{width:18px;height:18px;flex:none} .pl-desk{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;align-items:start} .pl-side{position:sticky;top:0;display:flex;flex-direction:column;gap:2px;padding-bottom:12px} .pl-title{font-size:22px;font-weight:700;margin:4px 10px 10px} .pl-li{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--text);font:inherit;font-size:16px;text-align:left;cursor:pointer} .pl-li:hover{background:var(--surface-2)} .pl-li[aria-current="true"]{background:var(--surface-3);font-weight:600} .pl-li .ic{color:var(--text3)} .pl-li[aria-current="true"] .ic{color:var(--accent)} .pl-li.err,.pl-li.err .ic{color:var(--red)} .pl-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .pl-n{color:var(--text3);font-size:14px;font-variant-numeric:tabular-nums} .pl-sec{margin:16px 10px 6px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text3)} .pl-sfoot{margin-top:14px;padding-top:12px;border-top:1px solid var(--hairline)} .pl-main{min-width:0;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))} .pl-top{position:sticky;top:-24px;z-index:3;margin-top:-24px;padding:24px 0 12px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)} .pl-head{display:flex;align-items:center;gap:10px;margin-bottom:12px} .pl-head h2{flex:1;min-width:0;margin:0;font-size:21px} .pl-head h2 small{margin-left:8px;color:var(--text3);font-weight:500;font-size:16px;font-variant-numeric:tabular-nums} .pl-search{display:flex;align-items:center;gap:10px;padding:0 8px 0 14px;border:1px solid var(--hairline);border-radius:12px;background:var(--surface-1);color:var(--text3)} .pl-search:focus-within{border-color:var(--accent-line)} .pl-search input{flex:1;min-width:0;min-height:44px;border:0;outline:0;background:none;color:var(--text);font:inherit;font-size:16px} .pl-search input::-webkit-search-cancel-button{display:none} .pl-clear{flex:none;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--text3);cursor:pointer;display:grid;place-items:center} .pl-clear:hover{background:var(--surface-2)} .pl-clear[hidden],.pl-search[hidden]{display:none} .pl-chips{display:none} .pl-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--text);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap;text-decoration:none} .pl-btn:hover{background:var(--surface-3)} .pl-btn.sm{min-height:34px;padding:0 12px;font-size:14.5px} .pl-btn.pri{background:var(--accent-solid);border-color:var(--accent-solid);color:var(--on-accent)} .pl-btn.ghost{background:none} .pl-btn.danger{color:var(--red)} .pl-btn:disabled{opacity:.5;cursor:default} .pl-btn .ic{width:17px;height:17px} .pl-gate{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--warn-line);border-radius:12px;background:var(--warn-wash);color:var(--warn-ink);font-size:15px} .pl-list{background:var(--surface-1);border:1px solid var(--hairline);border-radius:16px;overflow:hidden} .pl-row{display:flex;align-items:center;gap:6px;padding-right:6px;border-bottom:1px solid var(--hairline)} .pl-row:last-child{border-bottom:0} .pl-row:hover{background:var(--surface-1)} .pl-rmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding:13px 6px 13px 16px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer} .pl-nm{font-weight:600;font-size:16.5px;overflow-wrap:anywhere} .pl-row.off .pl-nm{color:var(--text3)} .pl-ds{color:var(--text2);font-size:14.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden} .pl-ds.two{-webkit-line-clamp:2} .pl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;margin-top:1px;color:var(--text3);font-size:13.5px} .pl-meta > span{display:inline-flex;align-items:center;gap:6px} .pl-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none;background:currentColor} .p-readonly{color:var(--green)} .p-safe{color:var(--link-ink)} .p-full{color:var(--accent-ink)} .pl-tag{padding:1px 8px;border-radius:999px;font-weight:600;font-size:12.5px;background:var(--surface-2);color:var(--text2)} .pl-tag.mine{background:var(--accent-wash-2);color:var(--accent-ink)} .pl-tag.pack{background:var(--info-wash);color:var(--link-ink)} .pl-st{padding:1px 8px;border-radius:999px;font-weight:600;font-size:12.5px} .pl-st.warn{background:var(--warn-wash);color:var(--warn-ink)} .pl-st.bad{background:var(--danger-wash);color:var(--red)} .pl-sw{flex:none;display:flex;align-items:center;justify-content:center;width:56px;height:44px;padding:0;border:0;background:transparent;cursor:pointer} .pl-sw:focus-visible{outline:2px solid var(--accent-solid);outline-offset:2px;border-radius:8px} .pl-tr{position:relative;display:block;width:44px;height:26px;border-radius:999px;background:var(--surface-3);transition:background .15s} .pl-kn{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(28,26,36,.3);transition:left .15s} .pl-sw[aria-checked="true"] .pl-tr{background:var(--accent-solid)} .pl-sw[aria-checked="true"] .pl-kn{left:21px} .pl-sw:disabled{opacity:.5;cursor:wait} .pl-bypack{flex:none;display:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 6px 0 10px;border:0;border-radius:10px;background:none;color:var(--text3);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap} .pl-bypack:hover{background:var(--surface-2);color:var(--text)} .pl-bypack .ic{width:15px;height:15px} .pl-empty{padding:28px 16px;text-align:center;color:var(--text3)} .pl-empty .pl-btn{margin-top:10px} .pl-fold{display:flex;align-items:center;gap:8px;min-height:44px;margin:16px 4px 4px;border:0;background:none;color:var(--text3);font:inherit;font-size:15px;cursor:pointer} .pl-fold .ic{transition:transform .15s} .pl-fold[aria-expanded="true"] .ic{transform:rotate(90deg)} .pl-intro{margin:2px 4px 14px;max-width:640px;color:var(--text2);font-size:15px} .pl-mrow{display:flex;align-items:center;gap:14px;padding:14px 14px 14px 16px;border-bottom:1px solid var(--hairline)} .pl-mrow:last-child{border-bottom:0} .pl-mic{width:40px;height:40px;flex:none;border-radius:12px;background:var(--surface-2);color:var(--text2);display:grid;place-items:center} .pl-mic .ic{width:20px;height:20px} .pl-mbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px} .pl-mbody .pl-nm{display:flex;align-items:center;gap:6px} .pl-mst{display:inline-flex;align-items:center;gap:6px;font-size:13.5px} .pl-mst.ok{color:var(--green)} .pl-mst.busy{color:var(--info-ink)} .pl-mst.none{color:var(--text3)} .pl-why{color:var(--text3);font-size:13.5px;overflow-wrap:anywhere} .pl-why.busy{color:var(--info-ink)} .pl-why.bad{color:var(--red)} .pl-fab{display:none} .pl-scrim{position:fixed;inset:0;z-index:60;background:var(--scrim)} .pl-drawer{position:fixed;top:0;right:0;bottom:0;z-index:61;width:min(440px,100vw);overflow-y:auto;background:var(--panel-solid);border-left:1px solid var(--hairline);box-shadow:var(--shadow-3);padding:16px 22px calc(28px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:16px;font-size:16px;color:var(--text)} .pl-dh{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--text3);font-size:14px} .pl-dh > span{display:inline-flex;align-items:center;gap:8px} .pl-x{width:40px;height:40px;flex:none;border:0;border-radius:10px;background:none;color:var(--text2);cursor:pointer;display:grid;place-items:center} .pl-x:hover{background:var(--surface-2)} .pl-dtitle{display:flex;align-items:flex-start;gap:12px} .pl-dtitle h3{flex:1;min-width:0;margin:6px 0 0;font-size:21px;line-height:1.3;overflow-wrap:anywhere} .pl-ddesc{margin:0;color:var(--text2);line-height:1.55;overflow-wrap:anywhere} .pl-note{padding:10px 12px;border-radius:12px;background:var(--surface-2);color:var(--text2);font-size:15px} .pl-note.bad{background:var(--danger-wash);color:var(--red);overflow-wrap:anywhere} .pl-blk{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--hairline)} .pl-cap{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--text3)} .pl-permbox{display:flex;align-items:flex-start;gap:10px} .pl-permbox .ic{margin-top:3px} .pl-permbox b{display:block} .pl-permbox p{margin:2px 0 0;color:var(--text2);font-size:15px} .pl-cmds{display:flex;flex-wrap:wrap;gap:6px} .pl-cmd{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;background:var(--surface-2);color:var(--text2);font-family:var(--mono);font-size:13px;overflow-wrap:anywhere} .pl-cmd .ic{width:13px;height:13px} .pl-kv{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;font-size:15px} .pl-kv > span:first-child{flex:none;color:var(--text3)} .pl-kv > span:last-child{min-width:0;text-align:right;overflow-wrap:anywhere} .pl-kv code{font-family:var(--mono);font-size:13px} .pl-acts{display:flex;flex-wrap:wrap;gap:8px} .pl-sheet{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));max-height:86vh;overflow-y:auto;background:var(--panel-solid);border:1px solid var(--hairline);border-radius:18px;box-shadow:var(--shadow-3);padding:14px;font-size:16px;color:var(--text)} .pl-sheet-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px 0 6px} .pl-sheet-h b{font-size:18px;overflow-wrap:anywhere} .pl-opt{display:flex;align-items:flex-start;gap:14px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer} .pl-opt:hover{background:var(--surface-2)} .pl-opt .pl-mic{width:42px;height:42px} .pl-opt.first .pl-mic{background:var(--accent-wash-2);color:var(--accent)} .pl-opt b{display:block;font-size:16px} .pl-opt span span{color:var(--text3);font-size:14.5px} .pl-sheet-foot{display:flex;padding:8px 12px 2px;color:var(--text3);font-size:14px} .pl-confirm p{margin:6px 6px 14px;color:var(--text2)} .pl-confirm .pl-acts{justify-content:flex-end} .pl-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:80;max-width:calc(100vw - 32px);padding:12px 16px;border-radius:12px;background:var(--text);color:var(--bg);font-size:15px;box-shadow:var(--shadow-2);display:flex;align-items:center;gap:14px} .pl-toast[hidden]{display:none} .pl-toast button{border:0;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;padding:4px} @media (max-width: 860px){ .pl-desk{display:block} .pl-side{display:none} .pl-top{top:-16px;margin-top:-16px;padding-top:12px} .pl-head h2{font-size:22px} .pl-head .pl-addbtn{display:none} .pl-head .pl-btn{min-height:40px;padding:0 12px;font-size:15px} .pl-chips{display:flex;gap:8px;overflow-x:auto;margin:12px -14px 0;padding:0 14px 2px;scrollbar-width:none} .pl-chips::-webkit-scrollbar{display:none} .pl-chipf{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--hairline);border-radius:999px;background:var(--surface-1);color:var(--text2);font:inherit;font-size:15px;font-weight:600;cursor:pointer} .pl-chipf[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--bg)} .pl-chipf[aria-pressed="true"] .pl-n{color:inherit;opacity:.7} .pl-nm{font-size:17px} .pl-ds{font-size:15px;-webkit-line-clamp:2} .pl-rmain{padding:14px 4px 14px 14px} .pl-mrow{flex-wrap:wrap} .pl-mrow > .pl-btn{margin-left:54px} .pl-fab{display:grid;place-items:center;position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:20;width:56px;height:56px;border-radius:50%;border:0;background:var(--accent-solid);color:var(--on-accent);cursor:pointer;box-shadow:var(--shadow-2)} .pl-fab .ic{width:26px;height:26px} .pl-drawer{top:auto;left:0;width:100vw;max-height:88vh;border-left:0;border-top:1px solid var(--hairline);border-radius:20px 20px 0 0;padding-top:10px} .pl-toast{bottom:calc(90px + env(safe-area-inset-bottom,0px))} } @media (prefers-reduced-motion: reduce){.pl-tr,.pl-kn,.pl-fold .ic{transition:none}}`;
-		const stat = document.createElement('style');
-		stat.id = 'pl-css';
-		stat.textContent = style;
-		document.head.appendChild(stat);
+		const styleTag = document.createElement('style');
+		styleTag.id = 'pl-css';
+		styleTag.textContent = style;
+		document.head.appendChild(styleTag);
 	}
 
 	async function renderPlugins(el) {
@@ -2517,12 +2526,12 @@
 				].join(' '),
 			);
 		const matches = (entry, tokens) => {
-			const hh = haystack(entry);
-			return tokens.every((ww) => hh.includes(ww));
+			const text = haystack(entry);
+			return tokens.every((word) => text.includes(word));
 		};
 		const typed = () => _vtNoAccent(ui.q).split(/\s+/).filter(Boolean);
 		const plugins = () => (ui.data && ui.data.plugins) || [];
-		const findP = (handle) => plugins().find((entry) => entry.slug === handle);
+		const findP = (slug) => plugins().find((entry) => entry.slug === slug);
 		const inView = (entry, key) =>
 			MIXED.has(key) ? key === 'all' || stateOf(entry) === key : srcOf(entry) === key;
 		const count = (key) =>
@@ -2554,13 +2563,13 @@
 			layer.innerHTML = `<div class="pl-scrim" data-close></div>${markup}`;
 			layer.addEventListener('click', onClick);
 			document.body.appendChild(layer);
-			const file =
+			const focusTarget =
 				layer.querySelector('[data-autofocus]') ||
 				layer.querySelector('.pl-x') ||
 				layer.querySelector('button');
-			if (file) {
+			if (focusTarget) {
 				try {
-					file.focus({ preventScroll: true });
+					focusTarget.focus({ preventScroll: true });
 				} catch {}
 			}
 		}
@@ -2617,14 +2626,14 @@
 		function rowHtml(entry) {
 			const packKey = permOf(entry);
 			const status = stateOf(entry);
-			const stat = entry.error
+			const statusText = entry.error
 				? `<span class="pl-st bad">${esc(tt('cs.pl_st_err'))}</span>`
 				: entry.gated
 					? `<span class="pl-st warn">${esc(tt('cs.pl_st_gated'))}</span>`
 					: entry.enabled && !entry.loaded
 						? `<span class="pl-st warn">${esc(tt('cs.pl_st_idle'))}</span>`
 						: '';
-			const num = (entry.tools || []).length;
+			const toolCount = (entry.tools || []).length;
 			const rightSide = entry.removed
 				? `<button type="button" class="pl-btn sm ghost" data-restore="${esc(entry.slug)}">${ic('undo-2')}${esc(tt('store.reinstall'))}</button>`
 				: entry.source === 'pack'
@@ -2636,8 +2645,8 @@
 				`<span class="pl-nm">${esc(entry.name)}</span>` +
 				(entry.description ? `<span class="pl-ds">${esc(entry.description)}</span>` : '') +
 				`<span class="pl-meta"><span class="p-${packKey}"><i class="pl-dot"></i>${esc(tt(PERM[packKey].label))}</span>` +
-				`<span>${esc(tt('cs.pl_n_cmds', { count: num }))}${(entry.hooks || []).length ? ' · ' + esc(tt('cs.pl_has_hook')) : ''}</span>` +
-				stat +
+				`<span>${esc(tt('cs.pl_n_cmds', { count: toolCount }))}${(entry.hooks || []).length ? ' · ' + esc(tt('cs.pl_has_hook')) : ''}</span>` +
+				statusText +
 				tagHtml(entry) +
 				`</span></button>${rightSide}</div>`
 			);
@@ -2645,23 +2654,23 @@
 
 		function drawNav() {
 			const aside = el.querySelector('#plSide'),
-				pills = el.querySelector('#plChips');
-			if (!aside || !pills) return;
-			const screens = VIEWS.filter(
-				(value) => !((value.k === 'err' || value.k === 'machine') && !count(value.k)),
+				chipsEl = el.querySelector('#plChips');
+			if (!aside || !chipsEl) return;
+			const views = VIEWS.filter(
+				(view) => !((view.k === 'err' || view.k === 'machine') && !count(view.k)),
 			);
-			if (!screens.some((value) => value.k === _plView)) _plView = 'all';
-			let hh = `<div class="pl-title">${esc(tt('page.plugins.label'))}</div>`;
-			screens.forEach((value) => {
-				if (value.sec) hh += `<div class="pl-sec">${esc(tt(value.sec))}</div>`;
-				hh += `<button type="button" class="pl-li${value.k === 'err' ? ' err' : ''}" data-view="${value.k}" aria-current="${_plView === value.k}">${ic(value.icon)}<span class="pl-lbl">${esc(tt(value.label))}</span><span class="pl-n">${count(value.k)}</span></button>`;
+			if (!views.some((view) => view.k === _plView)) _plView = 'all';
+			let markup = `<div class="pl-title">${esc(tt('page.plugins.label'))}</div>`;
+			views.forEach((view) => {
+				if (view.sec) markup += `<div class="pl-sec">${esc(tt(view.sec))}</div>`;
+				markup += `<button type="button" class="pl-li${view.k === 'err' ? ' err' : ''}" data-view="${view.k}" aria-current="${_plView === view.k}">${ic(view.icon)}<span class="pl-lbl">${esc(tt(view.label))}</span><span class="pl-n">${count(view.k)}</span></button>`;
 			});
-			hh += `<div class="pl-sfoot"><button type="button" class="pl-li" data-store>${ic('package')}<span class="pl-lbl">${esc(tt('cs.pl_open_store'))}</span>${ic('chevron-right')}</button></div>`;
-			aside.innerHTML = hh;
-			pills.innerHTML = screens
+			markup += `<div class="pl-sfoot"><button type="button" class="pl-li" data-store>${ic('package')}<span class="pl-lbl">${esc(tt('cs.pl_open_store'))}</span>${ic('chevron-right')}</button></div>`;
+			aside.innerHTML = markup;
+			chipsEl.innerHTML = views
 				.map(
-					(value) =>
-						`<button type="button" class="pl-chipf" data-view="${value.k}" aria-pressed="${_plView === value.k}">${esc(tt(value.chip || value.label))}<span class="pl-n">${count(value.k)}</span></button>`,
+					(view) =>
+						`<button type="button" class="pl-chipf" data-view="${view.k}" aria-pressed="${_plView === view.k}">${esc(tt(view.chip || view.label))}<span class="pl-n">${count(view.k)}</span></button>`,
 				)
 				.join('');
 		}
@@ -2676,30 +2685,30 @@
 			mount.innerHTML =
 				`<p class="pl-intro">${esc(tt('cs.ct_intro'))}</p><div class="pl-list">` +
 				ui.tools
-					.map((cnt) => {
-						const str = ST[cnt.trang_thai] || ST.chua_cai;
+					.map((item) => {
+						const state = ST[item.trang_thai] || ST.chua_cai;
 						const bytes =
-							cnt.dung_luong || (cnt.trang_thai === 'chua_cai' ? cnt.dung_luong_uoc : '') || '';
-						const longD = (cnt.mo_ta || '').length > 100;
-						const button =
-							cnt.trang_thai === 'dang_cai'
+							item.dung_luong || (item.trang_thai === 'chua_cai' ? item.dung_luong_uoc : '') || '';
+						const longD = (item.mo_ta || '').length > 100;
+						const actionHtml =
+							item.trang_thai === 'dang_cai'
 								? `<button type="button" class="pl-btn sm ghost" disabled>${esc(tt('cs.ct_dang_cai'))}</button>`
-								: cnt.go_duoc
-									? `<button type="button" class="pl-btn sm ghost" data-mrm="${esc(cnt.id)}">${esc(tt('cs.ct_go'))}</button>`
-									: cnt.trang_thai === 'chua_cai'
-										? `<button type="button" class="pl-btn sm pri" data-minst="${esc(cnt.id)}">${esc(tt(cnt.loi ? 'cs.ct_cai_lai' : 'cs.ct_cai'))}</button>`
+								: item.go_duoc
+									? `<button type="button" class="pl-btn sm ghost" data-mrm="${esc(item.id)}">${esc(tt('cs.ct_go'))}</button>`
+									: item.trang_thai === 'chua_cai'
+										? `<button type="button" class="pl-btn sm pri" data-minst="${esc(item.id)}">${esc(tt(item.loi ? 'cs.ct_cai_lai' : 'cs.ct_cai'))}</button>`
 										: '';
 						return (
-							`<div class="pl-mrow"><span class="pl-mic">${ic(ICON[cnt.id] || 'cpu')}</span><div class="pl-mbody">` +
-							`<span class="pl-nm">${esc(cnt.ten)}${longD ? infoBtn() : ''}</span>${longD ? infoBody(esc(cnt.mo_ta)) : ''}` +
-							(cnt.mo_ta ? `<span class="pl-ds two">${esc(cnt.mo_ta)}</span>` : '') +
-							`<span class="pl-mst ${str[0]}"><i class="pl-dot"></i>${esc(tt(str[1]))}${bytes ? ' · ' + esc(bytes) : ''}</span>` +
-							(cnt.ly_do ? `<span class="pl-why">${esc(cnt.ly_do)}</span>` : '') +
-							(cnt.tien_do && cnt.trang_thai === 'dang_cai'
-								? `<span class="pl-why busy">${esc(cnt.tien_do)}</span>`
+							`<div class="pl-mrow"><span class="pl-mic">${ic(ICON[item.id] || 'cpu')}</span><div class="pl-mbody">` +
+							`<span class="pl-nm">${esc(item.ten)}${longD ? infoBtn() : ''}</span>${longD ? infoBody(esc(item.mo_ta)) : ''}` +
+							(item.mo_ta ? `<span class="pl-ds two">${esc(item.mo_ta)}</span>` : '') +
+							`<span class="pl-mst ${state[0]}"><i class="pl-dot"></i>${esc(tt(state[1]))}${bytes ? ' · ' + esc(bytes) : ''}</span>` +
+							(item.ly_do ? `<span class="pl-why">${esc(item.ly_do)}</span>` : '') +
+							(item.tien_do && item.trang_thai === 'dang_cai'
+								? `<span class="pl-why busy">${esc(item.tien_do)}</span>`
 								: '') +
-							(cnt.loi ? `<span class="pl-why bad">${esc(cnt.loi)}</span>` : '') +
-							`</div>${button}</div>`
+							(item.loi ? `<span class="pl-why bad">${esc(item.loi)}</span>` : '') +
+							`</div>${actionHtml}</div>`
 						);
 					})
 					.join('') +
@@ -2711,26 +2720,26 @@
 			if (!mount || !ui.data) return;
 			drawNav();
 			const heading = el.querySelector('#plTitle'),
-				remove = el.querySelector('#plRemoved');
-			const computer = _plView === 'machine';
-			el.querySelector('#plSearchBox').hidden = computer;
-			if (computer) {
+				removedEl = el.querySelector('#plRemoved');
+			const machineView = _plView === 'machine';
+			el.querySelector('#plSearchBox').hidden = machineView;
+			if (machineView) {
 				heading.textContent = tt('cs.pl_v_machine');
-				remove.innerHTML = '';
+				removedEl.innerHTML = '';
 				drawMachine(mount);
 				return;
 			}
 			const tokens = typed();
-			const every = plugins()
+			const all = plugins()
 				.slice()
-				.sort((anchor, btn) => (anchor.name || '').localeCompare(btn.name || '', LOC()));
-			const visible = every.filter(
+				.sort((left, right) => (left.name || '').localeCompare(right.name || '', LOC()));
+			const visible = all.filter(
 				(entry) =>
 					!entry.removed && inView(entry, _plView) && (!tokens.length || matches(entry, tokens)),
 			);
-			const value = VIEWS.find((val) => val.k === _plView) || VIEWS[0];
-			heading.innerHTML = `${esc(tt(value.title || value.label))}<small>${visible.length}</small>`;
-			if (!every.some((entry) => !entry.removed)) {
+			const view = VIEWS.find((option) => option.k === _plView) || VIEWS[0];
+			heading.innerHTML = `${esc(tt(view.title || view.label))}<small>${visible.length}</small>`;
+			if (!all.some((entry) => !entry.removed)) {
 				mount.innerHTML = `<div class="pl-empty">${esc(tt('cs.pl_empty_a'))} ${esc(ui.data.global_dir || tt('cs.pl_dir_fallback'))} ${esc(tt('cs.pl_empty_b'))}</div>`;
 			} else if (!visible.length) {
 				mount.innerHTML = tokens.length
@@ -2743,10 +2752,10 @@
 			} else {
 				mount.innerHTML = `<div class="pl-list">${visible.map(rowHtml).join('')}</div>`;
 			}
-			const removedList = every.filter(
+			const removedList = all.filter(
 				(entry) => entry.removed && (!tokens.length || matches(entry, tokens)),
 			);
-			remove.innerHTML = !removedList.length
+			removedEl.innerHTML = !removedList.length
 				? ''
 				: `<button type="button" class="pl-fold" data-fold aria-expanded="${ui.rmOpen}">${ic('chevron-right')}${esc(tt('cs.pl_removed_head'))} (${removedList.length})</button>` +
 					(ui.rmOpen ? `<div class="pl-list">${removedList.map(rowHtml).join('')}</div>` : '');
@@ -2761,8 +2770,8 @@
 			ui.q = query;
 			const input = el.querySelector('#plSearch');
 			if (input && input.value !== query) input.value = query;
-			const val = el.querySelector('#plClear');
-			if (val) val.hidden = !query;
+			const clearBtn = el.querySelector('#plClear');
+			if (clearBtn) clearBtn.hidden = !query;
 			drawList();
 		}
 
@@ -2781,10 +2790,10 @@
 						);
 			const cmds =
 				(entry.tools || [])
-					.map((val) => `<span class="pl-cmd">${ic('wrench')}${esc(val)}</span>`)
+					.map((cmd) => `<span class="pl-cmd">${ic('wrench')}${esc(cmd)}</span>`)
 					.join('') +
 				(entry.hooks || [])
-					.map((val) => `<span class="pl-cmd">${ic('webhook')}${esc(val)}</span>`)
+					.map((hook) => `<span class="pl-cmd">${ic('webhook')}${esc(hook)}</span>`)
 					.join('');
 			const nCmds = (entry.tools || []).length + (entry.hooks || []).length;
 			const memos =
@@ -2924,14 +2933,14 @@
 						VIEW_META.plugins ? VIEW_META.plugins.label : 'plugins',
 					);
 				else {
-					const str = window.Alpine && Alpine.store('nav');
-					if (str && str.go) str.go('packs');
+					const navStore = window.Alpine && Alpine.store('nav');
+					if (navStore && navStore.go) navStore.go('packs');
 				}
 			});
 		// "Ask Naota in chat": opens the chat with a started sentence, never sends it, and never overwrites a draft.
 		function askInChat() {
-			const str = window.Alpine && Alpine.store('nav');
-			if (str && str.go) str.go('chat');
+			const navStore = window.Alpine && Alpine.store('nav');
+			if (navStore && navStore.go) navStore.go('chat');
 			setTimeout(() => {
 				const input = document.getElementById('chatInput');
 				if (!input) return;
@@ -2949,48 +2958,48 @@
 		function onClick(ev) {
 			const btn = ev.target.closest('button, [data-close]');
 			if (!btn) return;
-			const data = btn.dataset;
-			if (data.view) {
-				_plView = data.view;
+			const attrs = btn.dataset;
+			if (attrs.view) {
+				_plView = attrs.view;
 				setQuery('');
 				el.scrollTop = 0;
 				return;
 			}
-			if (data.sw) {
-				const entry = findP(data.sw);
+			if (attrs.sw) {
+				const entry = findP(attrs.sw);
 				if (entry) toggle(entry, btn);
 				return;
 			}
-			if (data.open) {
-				const entry = findP(data.open);
+			if (attrs.open) {
+				const entry = findP(attrs.open);
 				if (entry) openDetail(entry);
 				return;
 			}
-			if (data.add !== undefined) {
+			if (attrs.add !== undefined) {
 				openAdd();
 				return;
 			}
-			if (data.close !== undefined) {
+			if (attrs.close !== undefined) {
 				closeLayer();
 				return;
 			}
-			if (data.zip !== undefined) {
+			if (attrs.zip !== undefined) {
 				closeLayer(true);
 				pickZip();
 				return;
 			}
-			if (data.store !== undefined) {
+			if (attrs.store !== undefined) {
 				closeLayer(true);
 				goStore();
 				return;
 			}
-			if (data.askChat !== undefined) {
+			if (attrs.askChat !== undefined) {
 				closeLayer(true);
 				askInChat();
 				return;
 			}
-			if (data.rm) {
-				const entry = findP(data.rm);
+			if (attrs.rm) {
+				const entry = findP(attrs.rm);
 				if (entry)
 					confirmSheet(
 						tt('cs.pl_rm_q', { ten: entry.name }),
@@ -3000,49 +3009,49 @@
 					);
 				return;
 			}
-			if (data.rmYes) {
-				const entry = findP(data.rmYes);
+			if (attrs.rmYes) {
+				const entry = findP(attrs.rmYes);
 				closeLayer(true);
 				if (entry) setRemoved(entry, true);
 				return;
 			}
-			if (data.restore) {
-				const entry = findP(data.restore);
+			if (attrs.restore) {
+				const entry = findP(attrs.restore);
 				closeLayer(true);
 				if (entry) setRemoved(entry, false);
 				return;
 			}
-			if (data.fold !== undefined) {
+			if (attrs.fold !== undefined) {
 				ui.rmOpen = !ui.rmOpen;
 				drawList();
-				const file = el.querySelector('[data-fold]');
-				if (file) file.focus();
+				const foldBtn = el.querySelector('[data-fold]');
+				if (foldBtn) foldBtn.focus();
 				return;
 			}
-			if (data.clear !== undefined) {
+			if (attrs.clear !== undefined) {
 				setQuery('');
 				return;
 			}
-			if (data.mrm) {
-				const cnt = ui.tools.find((val) => val.id === data.mrm);
-				if (cnt)
+			if (attrs.mrm) {
+				const tool = ui.tools.find((item) => item.id === attrs.mrm);
+				if (tool)
 					confirmSheet(
-						tt('cs.ct_rm_q', { ten: cnt.ten }),
+						tt('cs.ct_rm_q', { ten: tool.ten }),
 						tt('cs.ct_rm_body'),
-						`data-mrm-yes="${esc(cnt.id)}"`,
+						`data-mrm-yes="${esc(tool.id)}"`,
 						tt('cs.ct_go'),
 					);
 				return;
 			}
-			if (data.mrmYes) {
+			if (attrs.mrmYes) {
 				closeLayer(true);
-				machineAction(data.mrmYes, 'remove');
+				machineAction(attrs.mrmYes, 'remove');
 				return;
 			}
-			if (data.minst) {
+			if (attrs.minst) {
 				btn.disabled = true;
 				btn.textContent = tt('cs.ct_dang_cai');
-				machineAction(data.minst, 'install');
+				machineAction(attrs.minst, 'install');
 				return;
 			}
 		}
@@ -3087,24 +3096,24 @@
 			} catch {}
 			if (myGen !== _renderGen) return;
 			ui.tools = (data && data.ok && data.tools) || [];
-			const installing = ui.tools.some((val) => val.trang_thai === 'dang_cai');
+			const installing = ui.tools.some((tool) => tool.trang_thai === 'dang_cai');
 			if (installing) _ctTimer = setTimeout(loadTools, 2000);
 			drawList();
 		}
 
 		async function load() {
 			if (myGen !== _renderGen) return;
-			let info = { plugins: [] };
+			let listing = { plugins: [] };
 			try {
-				info = await (await fetch(`/plugins?brain=${encodeURIComponent(fbrain())}`)).json();
+				listing = await (await fetch(`/plugins?brain=${encodeURIComponent(fbrain())}`)).json();
 			} catch {}
 			if (myGen !== _renderGen) return;
 			const initial = !ui.data;
-			ui.data = info;
+			ui.data = listing;
 			if (initial || !document.getElementById('plCards')) buildShell();
-			const guard = el.querySelector('#plGate');
-			if (guard)
-				guard.innerHTML = !info.user_gate
+			const gateEl = el.querySelector('#plGate');
+			if (gateEl)
+				gateEl.innerHTML = !listing.user_gate
 					? `<div class="pl-gate">${WARN_ICON}<b>${esc(tt('cs.pl_gate_head'))}</b>${infoBtn()}${infoBody(`${esc(tt('cs.pl_gate_a'))} <code>NAOTA_ENABLE_USER_PLUGINS=false</code> ${esc(tt('cs.pl_gate_b'))}`)}</div>`
 					: '';
 			drawList();
@@ -3112,8 +3121,8 @@
 				const entry = findP(ui.openSlug);
 				if (entry && !entry.removed) {
 					openDetail(entry);
-					const toggle = layer && layer.querySelector('.pl-sw');
-					if (toggle) toggle.focus({ preventScroll: true });
+					const switchEl = layer && layer.querySelector('.pl-sw');
+					if (switchEl) switchEl.focus({ preventScroll: true });
 				} else closeLayer(true);
 			}
 		}
@@ -3145,18 +3154,18 @@
         <div id="whPanelTokens" role="tabpanel" ${webhookTab === 'tokens' ? '' : 'hidden'}></div>
       </div>`;
 		let tokensDrawn = false;
-		const showWhTab = (k) => {
+		const showWhTab = (tab) => {
 			try {
-				localStorage.setItem(WH_TAB_KEY, k);
+				localStorage.setItem(WH_TAB_KEY, tab);
 			} catch {}
 			node.querySelectorAll('[data-wh-tab]').forEach((btn) => {
-				const enabled = btn.dataset.whTab === k;
-				btn.setAttribute('aria-selected', String(enabled));
-				btn.tabIndex = enabled ? 0 : -1;
+				const active = btn.dataset.whTab === tab;
+				btn.setAttribute('aria-selected', String(active));
+				btn.tabIndex = active ? 0 : -1;
 			});
-			node.querySelector('#whPanelHooks').hidden = k !== 'hooks';
-			node.querySelector('#whPanelTokens').hidden = k !== 'tokens';
-			if (k === 'tokens' && !tokensDrawn) {
+			node.querySelector('#whPanelHooks').hidden = tab !== 'hooks';
+			node.querySelector('#whPanelTokens').hidden = tab !== 'tokens';
+			if (tab === 'tokens' && !tokensDrawn) {
 				tokensDrawn = true;
 				renderTokenPanel(node.querySelector('#whPanelTokens'));
 			}
@@ -3168,10 +3177,10 @@
 		let vaults = [];
 		try {
 			const data = await (await fetch('/brains')).json();
-			vaults = (data.brains || []).map((btn) => ({
-				name: btn.label || btn.name,
-				path: btn.path,
-				is_default: btn.is_default,
+			vaults = (data.brains || []).map((brain) => ({
+				name: brain.label || brain.name,
+				path: brain.path,
+				is_default: brain.is_default,
 			}));
 		} catch {}
 		if (ownGen !== _renderGen) return;
@@ -3201,10 +3210,10 @@
 			['auto', window.t('cs.ln_mode_auto'), window.t('cs.ln_mode_auto_desc')],
 		];
 		const modeChips = MODE_LIST.map(
-			([value, ln]) =>
-				`<button class="si-chip ${conf.mode === value ? 'sel' : ''}" data-mode="${value}">${ln}</button>`,
+			([mode, label]) =>
+				`<button class="si-chip ${conf.mode === mode ? 'sel' : ''}" data-mode="${mode}">${label}</button>`,
 		).join('');
-		const modeDesc = (MODE_LIST.find((match) => match[0] === conf.mode) || MODE_LIST[0])[2];
+		const modeDesc = (MODE_LIST.find((mode) => mode[0] === conf.mode) || MODE_LIST[0])[2];
 		const capRow = [
 			['memory', window.t('cs.ln_cap_memory')],
 			['wiki', window.t('cs.ln_cap_wiki')],
@@ -3214,8 +3223,8 @@
 			['task', window.t('cs.ln_cap_task')],
 		]
 			.map(
-				([key, ln]) =>
-					`<button class="si-chip ${abilities[key] ? 'sel' : ''}" data-cap="${key}">${abilities[key] ? '● ' : '○ '}${ln}</button>`,
+				([cap, label]) =>
+					`<button class="si-chip ${abilities[cap] ? 'sel' : ''}" data-cap="${cap}">${abilities[cap] ? '● ' : '○ '}${label}</button>`,
 			)
 			.join('');
 		const gitWarn = conf.git_available
@@ -3281,23 +3290,23 @@
 		};
 		const modeDescNode = el.querySelector('#lnModeDesc');
 		el.querySelectorAll('#lnModes .si-chip').forEach(
-			(col) =>
-				(col.onclick = () => {
-					cur.mode = col.dataset.mode;
-					el.querySelectorAll('#lnModes .si-chip').forEach((val) =>
-						val.classList.toggle('sel', val === col),
+			(chip) =>
+				(chip.onclick = () => {
+					cur.mode = chip.dataset.mode;
+					el.querySelectorAll('#lnModes .si-chip').forEach((other) =>
+						other.classList.toggle('sel', other === chip),
 					);
-					modeDescNode.textContent = (MODE_LIST.find((match) => match[0] === cur.mode) ||
+					modeDescNode.textContent = (MODE_LIST.find((mode) => mode[0] === cur.mode) ||
 						MODE_LIST[0])[2];
 				}),
 		);
 		el.querySelectorAll('#lnCaps .si-chip').forEach(
-			(col) =>
-				(col.onclick = () => {
-					const key = col.dataset.cap;
+			(chip) =>
+				(chip.onclick = () => {
+					const key = chip.dataset.cap;
 					cur.caps[key] = !cur.caps[key];
-					col.classList.toggle('sel', cur.caps[key]);
-					col.textContent = (cur.caps[key] ? '● ' : '○ ') + col.textContent.slice(2);
+					chip.classList.toggle('sel', cur.caps[key]);
+					chip.textContent = (cur.caps[key] ? '● ' : '○ ') + chip.textContent.slice(2);
 				}),
 		);
 		const activeBtn = el.querySelector('#lnCurator');
@@ -3318,9 +3327,9 @@
 						await fetch('/learn/enable', {
 							method: 'POST',
 							body: (() => {
-								const file = new FormData();
-								file.append('brain', fbrain());
-								return file;
+								const form = new FormData();
+								form.append('brain', fbrain());
+								return form;
 							})(),
 						})
 					).json();
@@ -3329,10 +3338,10 @@
 				el.querySelector('#lnEnableNote').textContent = resp.note || window.t('cs.ln_enabled_ok');
 			} else {
 				cur.enabled = false;
-				const file = new FormData();
-				file.append('enabled', '0');
-				file.append('brain', fbrain());
-				await fetch('/learn/config', { method: 'POST', body: file });
+				const form = new FormData();
+				form.append('enabled', '0');
+				form.append('brain', fbrain());
+				await fetch('/learn/config', { method: 'POST', body: form });
 			}
 			enableBtn.classList.toggle('sel', cur.enabled);
 			enableBtn.textContent = cur.enabled
@@ -3341,18 +3350,18 @@
 		};
 
 		async function save() {
-			const file = new FormData();
-			file.append('enabled', cur.enabled ? '1' : '0');
-			file.append('mode', cur.mode);
-			file.append('cap_memory', cur.caps.memory ? '1' : '0');
-			file.append('cap_wiki', cur.caps.wiki ? '1' : '0');
-			file.append('cap_skill', cur.caps.skill ? '1' : '0');
-			file.append('cap_agent', cur.caps.agent ? '1' : '0');
-			file.append('cap_workflow', cur.caps.workflow ? '1' : '0');
-			file.append('cap_task', cur.caps.task ? '1' : '0');
-			file.append('curator_enabled', cur.curator ? '1' : '0');
-			file.append('brain', fbrain());
-			return (await fetch('/learn/config', { method: 'POST', body: file })).json();
+			const form = new FormData();
+			form.append('enabled', cur.enabled ? '1' : '0');
+			form.append('mode', cur.mode);
+			form.append('cap_memory', cur.caps.memory ? '1' : '0');
+			form.append('cap_wiki', cur.caps.wiki ? '1' : '0');
+			form.append('cap_skill', cur.caps.skill ? '1' : '0');
+			form.append('cap_agent', cur.caps.agent ? '1' : '0');
+			form.append('cap_workflow', cur.caps.workflow ? '1' : '0');
+			form.append('cap_task', cur.caps.task ? '1' : '0');
+			form.append('curator_enabled', cur.curator ? '1' : '0');
+			form.append('brain', fbrain());
+			return (await fetch('/learn/config', { method: 'POST', body: form })).json();
 		}
 		el.querySelector('#lnSave').onclick = async () => {
 			const btn = el.querySelector('#lnSave');
@@ -3362,9 +3371,9 @@
 			setTimeout(() => (btn.innerHTML = SAVE_ICON + ' ' + window.t('cs.ln_save_cfg')), 1500);
 		};
 		const brainForm = () => {
-			const file = new FormData();
-			file.append('brain', fbrain());
-			return file;
+			const form = new FormData();
+			form.append('brain', fbrain());
+			return form;
 		};
 		el.querySelector('#lnRun').onclick = async () => {
 			const btn = el.querySelector('#lnRun');
@@ -3424,13 +3433,13 @@
 				pane.innerHTML = '';
 				return;
 			}
-			const stat = data.stats || {},
-				isOpen = Object.values(stat.mistakes || {}).reduce((anchor, btn) => anchor + btn, 0);
+			const stats = data.stats || {},
+				mistakeTotal = Object.values(stats.mistakes || {}).reduce((sum, part) => sum + part, 0);
 			const header = `<div class="dim" style="color:var(--text3)">${esc(
 				window
 					.t('improve.auto_stats')
-					.replace('{p}', stat.pending || 0)
-					.replace('{m}', isOpen),
+					.replace('{p}', stats.pending || 0)
+					.replace('{m}', mistakeTotal),
 			)}</div>`;
 			const lines = (data.history || []).slice(0, 10);
 			if (!lines.length) {
@@ -3456,31 +3465,31 @@
 			pane.innerHTML =
 				header +
 				lines
-					.map((resp) => {
+					.map((item) => {
 						const which =
-							(KIND[resp.kind] || resp.kind) +
+							(KIND[item.kind] || item.kind) +
 							' ' +
-							resp.slug +
-							(resp.kind === 'workflow' ? ' #' + (resp.step + 1) : '');
-						const st = resp.undone_at
+							item.slug +
+							(item.kind === 'workflow' ? ' #' + (item.step + 1) : '');
+						const state = item.undone_at
 							? 'undone'
-							: resp.applied
+							: item.applied
 								? 'applied'
-								: resp.proposed
+								: item.proposed
 									? 'proposed'
-									: resp.state === 'running'
+									: item.state === 'running'
 										? 'running'
-										: resp.state === 'failed'
+										: item.state === 'failed'
 											? 'failed'
-											: resp.state === 'skipped'
+											: item.state === 'skipped'
 												? 'skipped'
 												: 'kept';
-						const action = resp.proposed
-							? `<button class="s-btn-ghost" data-al-apply="${esc(resp.id)}">${esc(window.t('improve.auto_apply'))}</button>`
-							: resp.applied && !resp.undone_at
-								? `<button class="s-btn-ghost" data-al-undo="${esc(resp.id)}">${esc(window.t('improve.auto_undo'))}</button>`
+						const action = item.proposed
+							? `<button class="s-btn-ghost" data-al-apply="${esc(item.id)}">${esc(window.t('improve.auto_apply'))}</button>`
+							: item.applied && !item.undone_at
+								? `<button class="s-btn-ghost" data-al-undo="${esc(item.id)}">${esc(window.t('improve.auto_undo'))}</button>`
 								: '';
-						return `<div class="le">${esc(new Date(resp.started_at * 1000).toLocaleString())} · <b>${esc(which)}</b> · ${esc(STATE[st])} ${action}</div>`;
+						return `<div class="le">${esc(new Date(item.started_at * 1000).toLocaleString())} · <b>${esc(which)}</b> · ${esc(STATE[state])} ${action}</div>`;
 					})
 					.join('');
 			const post = async (key, action) => {
@@ -3502,13 +3511,13 @@
 				.forEach((btn) => (btn.onclick = () => post(btn.dataset.alUndo, 'undo')));
 		}
 		async function loadMetrics() {
-			let match = {};
+			let info = {};
 			try {
-				match = await (await fetch(`/learn/metrics?brain=${encodeURIComponent(fbrain())}`)).json();
+				info = await (await fetch(`/learn/metrics?brain=${encodeURIComponent(fbrain())}`)).json();
 			} catch {}
 			el.querySelector('#lnMetrics').innerHTML =
-				`<b>${esc(window.t('cs.ln_m_head'))}</b> · ${esc(window.t('cs.ln_m_facts'))}: <b>${match.facts ?? '?'}</b> · Wiki: <b>${match.wiki ?? '?'}</b> · MEMORY.md: ${match.memory_bytes || 0}B` +
-				` · ${esc(window.t('cs.ln_m_fork'))}: ${match.fork_today ?? 0} · ${esc(window.t('cs.ln_m_token'))}: ${match.token_today ?? 0} · ${esc(window.t('cs.ln_m_commit'))}: ${match.learn_commits ?? 0}`;
+				`<b>${esc(window.t('cs.ln_m_head'))}</b> · ${esc(window.t('cs.ln_m_facts'))}: <b>${info.facts ?? '?'}</b> · Wiki: <b>${info.wiki ?? '?'}</b> · MEMORY.md: ${info.memory_bytes || 0}B` +
+				` · ${esc(window.t('cs.ln_m_fork'))}: ${info.fork_today ?? 0} · ${esc(window.t('cs.ln_m_token'))}: ${info.token_today ?? 0} · ${esc(window.t('cs.ln_m_commit'))}: ${info.learn_commits ?? 0}`;
 		}
 		async function loadReview() {
 			let data = { commits: [] };
@@ -3526,15 +3535,15 @@
 				pane,
 				data.commits || [],
 				6,
-				(lines) =>
-					lines
-						.map((col) => {
-							const time = col.ts ? new Date(col.ts * 1000).toLocaleString() : '';
-							const fileList = (col.files || [])
+				(commits) =>
+					commits
+						.map((commit) => {
+							const time = commit.ts ? new Date(commit.ts * 1000).toLocaleString() : '';
+							const fileList = (commit.files || [])
 								.slice(0, 6)
 								.map((file) => `<code style="font-size:11px">${esc(file)}</code>`)
 								.join(' ');
-							return `<div class="le"><b>${esc(col.subject)}</b> <span class="dim" style="color:var(--text3)">${esc(col.hash)} · ${esc(time)}</span><br>${fileList}</div>`;
+							return `<div class="le"><b>${esc(commit.subject)}</b> <span class="dim" style="color:var(--text3)">${esc(commit.hash)} · ${esc(time)}</span><br>${fileList}</div>`;
 						})
 						.join(''),
 				`<div class="dim" style="color:var(--text3)">${esc(window.t('cs.ln_no_commit'))}</div>`,
@@ -3551,15 +3560,15 @@
 				el.querySelector('#lnLog'),
 				data.entries || [],
 				10,
-				(lines) => lines.map((ev) => `<div class="le">${esc(ev)}</div>`).join(''),
+				(entries) => entries.map((line) => `<div class="le">${esc(line)}</div>`).join(''),
 				`<div class="dim" style="color:var(--text3)">${esc(window.t('cs.ln_no_learn_log'))}</div>`,
 			);
 		}
 		let bkAutoOn = false,
 			bkAnhOn = false,
 			backupManualShow = false;
-		const chipText = (enabled) =>
-			enabled ? '● ' + window.t('settings.tag_on') : '○ ' + window.t('settings.tag_off');
+		const chipText = (manual) =>
+			manual ? '● ' + window.t('settings.tag_on') : '○ ' + window.t('settings.tag_off');
 		const backupAutoButton = el.querySelector('#bkAuto');
 		const bkAnhBtn = el.querySelector('#bkAnh');
 		backupAutoButton.onclick = async () => {
@@ -3575,22 +3584,22 @@
 			await bkSaveCfg();
 		};
 		el.querySelector('#bkInterval').onchange = () => bkSaveCfg();
-		function backupShowManual(enabled) {
-			backupManualShow = !!enabled;
+		function backupShowManual(manual) {
+			backupManualShow = !!manual;
 			el.querySelector('#bkManual').hidden = !backupManualShow;
 			if (backupManualShow) el.querySelector('#bkRepo').focus();
 		}
 		el.querySelector('#bkManualClose').onclick = () => backupShowManual(false);
 		async function bkSaveCfg() {
-			const file = new FormData();
-			file.append('repo_url', el.querySelector('#bkRepo').value.trim());
+			const form = new FormData();
+			form.append('repo_url', el.querySelector('#bkRepo').value.trim());
 			const tok = el.querySelector('#bkToken').value.trim();
-			if (tok && !tok.startsWith('••••')) file.append('token', tok); // chỉ gửi token mới, không gửi chuỗi che
-			file.append('branch', el.querySelector('#bkBranch').value.trim() || 'main');
-			file.append('interval_hours', el.querySelector('#bkInterval').value || '6');
-			file.append('enabled', bkAutoOn ? '1' : '0');
-			file.append('sync_images', bkAnhOn ? '1' : '0');
-			return (await fetch('/backup/config', { method: 'POST', body: file })).json();
+			if (tok && !tok.startsWith('••••')) form.append('token', tok); // chỉ gửi token mới, không gửi chuỗi che
+			form.append('branch', el.querySelector('#bkBranch').value.trim() || 'main');
+			form.append('interval_hours', el.querySelector('#bkInterval').value || '6');
+			form.append('enabled', bkAutoOn ? '1' : '0');
+			form.append('sync_images', bkAnhOn ? '1' : '0');
+			return (await fetch('/backup/config', { method: 'POST', body: form })).json();
 		}
 		el.querySelector('#bkSave').onclick = async () => {
 			const btn = el.querySelector('#bkSave');
@@ -3633,16 +3642,16 @@
 			btn.disabled = false;
 			btn.textContent = '⇅ ' + window.t('cs.bk_sync_now');
 			if (resp.ok) {
-				const pieces = [];
-				if (resp.applied) pieces.push(window.t('cs.bk_applied', { so: resp.applied }));
-				if (resp.deleted) pieces.push(window.t('cs.bk_deleted', { so: resp.deleted }));
-				if (resp.pushed) pieces.push(window.t('cs.bk_pushed'));
-				if (resp.restored) pieces.push(window.t('cs.bk_restored'));
-				const cfgv = (resp.conflicts || []).length
+				const notes = [];
+				if (resp.applied) notes.push(window.t('cs.bk_applied', { so: resp.applied }));
+				if (resp.deleted) notes.push(window.t('cs.bk_deleted', { so: resp.deleted }));
+				if (resp.pushed) notes.push(window.t('cs.bk_pushed'));
+				if (resp.restored) notes.push(window.t('cs.bk_restored'));
+				const conflictNote = (resp.conflicts || []).length
 					? ` · <span style="color:var(--warn-ink)">${WARN_ICON} ${esc(window.t('cs.bk_conflicts', { so: resp.conflicts.length }))} (${esc(window.t('cs.bk_see'))} ${esc(
 							resp.conflicts
 								.slice(0, 3)
-								.map((col) => col.path)
+								.map((conflict) => conflict.path)
 								.join(', '),
 						)}${resp.conflicts.length > 3 ? '...' : ''})</span>`
 					: '';
@@ -3650,7 +3659,7 @@
 					? `<div style="color:var(--text3);font-size:12.5px;margin-top:3px">${esc(window.t('cs.bk_skipped', { so: resp.media_bo_qua }))}${resp.media_bytes ? ' (' + _humanSize(resp.media_bytes) + ')' : ''} ${esc(bkAnhOn ? window.t('cs.bk_skip_why_img') : window.t('cs.bk_skip_why_txt'))}${esc(window.t('cs.bk_skip_tail'))}</div>`
 					: '';
 				el.querySelector('#bkStatus').innerHTML =
-					`<span style="color:var(--green)">${CHECK_ICON} ${esc(window.t('cs.bk_sync_done'))}${pieces.length ? ' - ' + esc(pieces.join(', ')) : ' - ' + esc(window.t('cs.bk_synced_same'))}.</span>${cfgv}${mq}`;
+					`<span style="color:var(--green)">${CHECK_ICON} ${esc(window.t('cs.bk_sync_done'))}${notes.length ? ' - ' + esc(notes.join(', ')) : ' - ' + esc(window.t('cs.bk_synced_same'))}.</span>${conflictNote}${mq}`;
 			} else {
 				el.querySelector('#bkStatus').innerHTML =
 					`<span style="color:var(--red)">${ic('circle-x')} ${esc(resp.error || window.t('app.err_low'))}</span>`;
@@ -3661,10 +3670,10 @@
 			await bkSyncNow();
 		};
 		async function loadBackup(after) {
-			let str = {},
+			let status = {},
 				github = {};
 			try {
-				[str, github] = await Promise.all([
+				[status, github] = await Promise.all([
 					fetch(`/backup/status?brain=${encodeURIComponent(fbrain())}`).then((resp) => resp.json()),
 					fetch('/github/status')
 						.then((resp) => resp.json())
@@ -3674,23 +3683,23 @@
 				return;
 			}
 			if (!el.isConnected) return;
-			el.querySelector('#bkRepo').value = str.repo_url || '';
-			el.querySelector('#bkBranch').value = str.branch || 'main';
-			el.querySelector('#bkInterval').value = str.interval_hours || 6;
-			if (str.token_set && !el.querySelector('#bkToken').value)
+			el.querySelector('#bkRepo').value = status.repo_url || '';
+			el.querySelector('#bkBranch').value = status.branch || 'main';
+			el.querySelector('#bkInterval').value = status.interval_hours || 6;
+			if (status.token_set && !el.querySelector('#bkToken').value)
 				el.querySelector('#bkToken').placeholder = window.t('cs.bk_token_saved_ph');
-			bkAutoOn = !!str.enabled;
+			bkAutoOn = !!status.enabled;
 			backupAutoButton.classList.toggle('sel', bkAutoOn);
 			backupAutoButton.textContent = chipText(bkAutoOn);
-			bkAnhOn = !!str.sync_images;
+			bkAnhOn = !!status.sync_images;
 			bkAnhBtn.classList.toggle('sel', bkAnhOn);
 			bkAnhBtn.textContent = chipText(bkAnhOn);
-			el.querySelector('#bkCfg').hidden = !str.ready;
-			if (str.repo_url && str.token_source === 'token' && !github.connected)
+			el.querySelector('#bkCfg').hidden = !status.ready;
+			if (status.repo_url && status.token_source === 'token' && !github.connected)
 				backupManualShow = true;
 			el.querySelector('#bkManual').hidden = !backupManualShow;
 			if (window.NaotaBackupLink) {
-				window.NaotaBackupLink.mount(el.querySelector('#bkLink'), str, github, {
+				window.NaotaBackupLink.mount(el.querySelector('#bkLink'), status, github, {
 					showManual: backupShowManual,
 					onChange: () => loadBackup(),
 					onLinked: () => {
@@ -3699,17 +3708,17 @@
 					},
 				});
 			}
-			const time = str.last_backup
-				? new Date(str.last_backup * 1000).toLocaleString()
+			const lastTime = status.last_backup
+				? new Date(status.last_backup * 1000).toLocaleString()
 				: window.t('cs.bk_never');
-			const gitNote = str.has_git ? '' : ' · ' + WARN_ICON + ' ' + window.t('cs.bk_no_git');
+			const gitNote = status.has_git ? '' : ' · ' + WARN_ICON + ' ' + window.t('cs.bk_no_git');
 			const brainsNote =
-				str.brains_count != null
-					? ` · ${window.t('cs.bk_brains_count', { so: str.brains_count })}`
+				status.brains_count != null
+					? ` · ${window.t('cs.bk_brains_count', { so: status.brains_count })}`
 					: '';
 			el.querySelector('#bkStatus').innerHTML =
-				str.repo_url || !str.has_git
-					? `${esc(window.t('cs.bk_last'))} ${esc(time)}${str.last_status ? ' · ' + esc(str.last_status) : ''}${brainsNote}${gitNote}`
+				status.repo_url || !status.has_git
+					? `${esc(window.t('cs.bk_last'))} ${esc(lastTime)}${status.last_status ? ' · ' + esc(status.last_status) : ''}${brainsNote}${gitNote}`
 					: '';
 			if (typeof after === 'function') after();
 		}
@@ -3732,9 +3741,9 @@
 	async function freshSettings() {
 		try {
 			const control = new AbortController();
-			const tm = setTimeout(() => control.abort(), 6000);
+			const timer = setTimeout(() => control.abort(), 6000);
 			const resp = await fetch('/settings', { signal: control.signal });
-			clearTimeout(tm);
+			clearTimeout(timer);
 			_settings = await resp.json();
 		} catch {
 			/* giữ _settings cũ */
@@ -3744,21 +3753,21 @@
 
 	async function paintOverview(node) {
 		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		const str = await freshSettings();
-		const match = str.model || {};
+		const settings = await freshSettings();
+		const modelCfg = settings.model || {};
 		const _mainP =
-			(match.providers || []).find((entry) => entry.id === (match.main || {}).provider) || {};
+			(modelCfg.providers || []).find((entry) => entry.id === (modelCfg.main || {}).provider) || {};
 		const eng =
-			(_mainP.label || (match.main || {}).provider || '-') +
+			(_mainP.label || (modelCfg.main || {}).provider || '-') +
 			(_mainP.kind === 'api'
 				? ' ' + window.t('cs.ov_eng_api')
 				: _mainP.kind
 					? ' ' + window.t('cs.ov_eng_cli')
 					: '');
-		const activeModel = (match.main || {}).model || window.t('cs.ov_model_default');
-		const tgInfo = str.telegram || {};
-		const dash = str.dashboard || {};
-		const googleOn = dash.graph_enabled !== false;
+		const activeModel = (modelCfg.main || {}).model || window.t('cs.ov_model_default');
+		const tgInfo = settings.telegram || {};
+		const dashCfg = settings.dashboard || {};
+		const googleOn = dashCfg.graph_enabled !== false;
 		node.innerHTML = `
       <div class="cview-section"> <h3>${esc(window.t('cs.ov_version'))}</h3>
         <div class="gcard" style="max-width:640px"> <div class="gcard-top"><span class="gcard-name">NAOTA</span><span class="gcard-tag" id="ovVerTag">…</span></div>
@@ -3767,7 +3776,7 @@
             <button class="gcard-btn" id="ovVerUpdate" style="display:none">${ic('upload-cloud')} ${esc(window.t('cs.ov_update_now'))}</button>
           </div> <div id="ovVerProgress" style="display:none;margin-top:10px"></div> <div class="gcard-meta" id="ovVerStatus"></div> <div id="ovVerRollback" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--red);border-radius:8px;background:rgba(200,80,80,.08);font-size:13px;line-height:1.6"></div> </div> </div> <div class="cview-section"> <h3>${esc(window.t('nav.group.he_thong'))}</h3>
         <div class="cgrid"> <div class="gcard"><div class="gcard-top"><span class="gcard-name">Engine</span></div><div class="gcard-meta">${esc(eng)}</div></div> <div class="gcard"><div class="gcard-top"><span class="gcard-name">Model</span></div><div class="gcard-meta">${esc(activeModel)}</div></div>
-          <div class="gcard"><div class="gcard-top"><span class="gcard-name">${esc(window.t('cs.ac_ws_head'))}</span></div><div class="gcard-meta">${esc(str.workspace_name || 'NAOTA')}</div></div>
+          <div class="gcard"><div class="gcard-top"><span class="gcard-name">${esc(window.t('cs.ac_ws_head'))}</span></div><div class="gcard-meta">${esc(settings.workspace_name || 'NAOTA')}</div></div>
           <div class="gcard"><div class="gcard-top"><span class="gcard-name">Telegram</span></div><div class="gcard-meta">${tgInfo.enabled ? '● ' + esc(window.t('settings.tag_on')) : '○ ' + esc(window.t('settings.tag_off'))}${tgInfo.chat_id ? ' · ' + esc(tgInfo.chat_id) : ''}</div></div>
         </div> </div> <div class="cview-section"> <h3>${esc(window.t('cs.ov_perf'))}</h3>
         <div class="cgrid"> <div class="gcard"> <div class="gcard-top"><span class="gcard-name">${esc(window.t('cs.ov_graph'))}</span><span class="gcard-tag">${googleOn ? esc(window.t('cs.st_on_low')) : esc(window.t('cs.st_off_low'))}</span></div>
@@ -3781,12 +3790,12 @@
             <div class="gcard-meta">${esc(window.t('cs.ov_migrate_desc_a'))} <code>agents/ workflows/ memory/ skills/</code> ${esc(window.t('cs.ov_migrate_desc_b'))}</div>
             <button class="gcard-btn" id="ovMigrate">${esc(window.t('cs.ov_migrate_btn'))}</button>
             <div class="gcard-meta" id="ovMigrateResult" style="margin-top:8px"></div> </div> </div> </div>`;
-		const modeLbl = (jj) =>
-			jj.mode === 'docker'
+		const modeLbl = (info) =>
+			info.mode === 'docker'
 				? 'Docker / VPS'
-				: jj.mode === 'windows'
+				: info.mode === 'windows'
 					? 'Windows'
-					: jj.platform === 'mac'
+					: info.platform === 'mac'
 						? 'macOS'
 						: 'Linux';
 		const UPD_STEPS = [
@@ -3799,7 +3808,7 @@
 		];
 		function updateStepIndex(stage) {
 			if (stage === 'rolling_back') return 4; // vẫn ở giai đoạn kiểm tra/khôi phục
-			const idx = UPD_STEPS.findIndex((text) => text.key === stage);
+			const idx = UPD_STEPS.findIndex((step) => step.key === stage);
 			return idx < 0 ? 0 : idx;
 		}
 		function paintProgress(stage, additional) {
@@ -3807,15 +3816,15 @@
 			if (!pane) return;
 			pane.style.display = '';
 			const index = updateStepIndex(stage);
-			const dots = UPD_STEPS.map((text, idx) => {
+			const dots = UPD_STEPS.map((step, idx) => {
 				const mark =
 					idx < index
 						? OK_ICON
 						: idx === index
 							? ic('loader', { cls: 'ic-spin' })
 							: ic('circle', { cls: 'ic-dim' });
-				const ww = idx === index ? 'font-weight:600' : 'opacity:.7';
-				return `<span style="${ww}">${mark} ${esc(text.label)}</span>`;
+				const weight = idx === index ? 'font-weight:600' : 'opacity:.7';
+				return `<span style="${weight}">${mark} ${esc(step.label)}</span>`;
 			}).join('<span style="opacity:.4"> → </span>');
 			pane.innerHTML =
 				`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px">${dots}</div>` +
@@ -3827,43 +3836,43 @@
 		async function ovLoadVersion() {
 			const badge = document.getElementById('ovVerTag');
 			const info = document.getElementById('ovVerMeta');
-			const update = document.getElementById('ovVerUpdate');
-			const classes = document.getElementById('ovVerChangelog');
+			const updateBtn = document.getElementById('ovVerUpdate');
+			const changelogEl = document.getElementById('ovVerChangelog');
 			if (!badge) return;
 			info.textContent = window.t('cs.upd_checking');
-			let jj = {};
+			let updInfo = {};
 			try {
-				jj = await (await fetch('/version', { cache: 'no-store' })).json();
+				updInfo = await (await fetch('/version', { cache: 'no-store' })).json();
 			} catch {
 				info.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.ov_check_net'));
 				return;
 			}
-			badge.textContent = 'v' + (jj.current || '?');
-			window._ovVerCur = jj.current || '';
-			window._ovVerPrev = jj.previous_version || '';
-			window._ovVerMode = jj.mode || '';
-			const modelList = modeLbl(jj) || jj.mode || '';
-			if (classes) {
-				classes.style.display = 'none';
-				classes.innerHTML = '';
+			badge.textContent = 'v' + (updInfo.current || '?');
+			window._ovVerCur = updInfo.current || '';
+			window._ovVerPrev = updInfo.previous_version || '';
+			window._ovVerMode = updInfo.mode || '';
+			const modeLabel = modeLbl(updInfo) || updInfo.mode || '';
+			if (changelogEl) {
+				changelogEl.style.display = 'none';
+				changelogEl.innerHTML = '';
 			}
-			if (jj.update_available) {
-				const root =
+			if (updInfo.update_available) {
+				const notice =
 					'🆕 ' +
 					esc(window.t('cs.upd_have_new')) +
 					' <b>v' +
-					esc(jj.latest) +
+					esc(updInfo.latest) +
 					'</b> ' +
-					esc(window.t('cs.upd_running', { ver: jj.current })) +
+					esc(window.t('cs.upd_running', { ver: updInfo.current })) +
 					' · ' +
-					esc(modelList);
-				if (jj.can_self_update) {
-					info.innerHTML = root;
-					update.style.display = '';
-					ovLoadChangelogSnippet(jj.current);
+					esc(modeLabel);
+				if (updInfo.can_self_update) {
+					info.innerHTML = notice;
+					updateBtn.style.display = '';
+					ovLoadChangelogSnippet(updInfo.current);
 				} else {
 					info.innerHTML =
-						root +
+						notice +
 						'<div style="margin-top:8px;line-height:1.55">↻ ' +
 						esc(window.t('cs.ov_rd_a')) +
 						' <b>Redeploy</b>' +
@@ -3873,57 +3882,57 @@
 						' <code>docker compose up -d --pull always</code>. ' +
 						esc(window.t('cs.ov_rd_d')) +
 						' <code>:' +
-						esc(jj.previous_version || window.t('cs.ov_rd_oldver')) +
+						esc(updInfo.previous_version || window.t('cs.ov_rd_oldver')) +
 						'</code> ' +
 						esc(window.t('cs.ov_rd_e')) +
 						'</div>';
-					update.style.display = 'none';
-					ovLoadChangelogSnippet(jj.current);
+					updateBtn.style.display = 'none';
+					ovLoadChangelogSnippet(updInfo.current);
 				}
-			} else if (jj.latest) {
+			} else if (updInfo.latest) {
 				info.innerHTML =
 					OK_ICON +
 					' ' +
-					esc(window.t('cs.upd_latest', { ver: jj.current })) +
+					esc(window.t('cs.upd_latest', { ver: updInfo.current })) +
 					' · ' +
-					esc(modelList);
-				update.style.display = 'none';
+					esc(modeLabel);
+				updateBtn.style.display = 'none';
 			} else {
 				info.innerHTML =
 					'v' +
-					esc(jj.current) +
+					esc(updInfo.current) +
 					' · ' +
-					esc(modelList) +
-					(jj.error ? ' · ' + esc(window.t('cs.upd_nocompare')) : '');
-				update.style.display = 'none';
+					esc(modeLabel) +
+					(updInfo.error ? ' · ' + esc(window.t('cs.upd_nocompare')) : '');
+				updateBtn.style.display = 'none';
 			}
 		}
 		async function ovLoadChangelogSnippet(active) {
-			const classes = document.getElementById('ovVerChangelog');
-			if (!classes) return;
+			const changelogEl = document.getElementById('ovVerChangelog');
+			if (!changelogEl) return;
 			let data = {};
 			try {
 				data = await (await fetch('/changelog', { cache: 'no-store' })).json();
 			} catch {
 				return;
 			}
-			const latest = (data.releases || []).filter((resp) => !resp.installed).slice(0, 3);
+			const latest = (data.releases || []).filter((rel) => !rel.installed).slice(0, 3);
 			if (!latest.length) return;
-			classes.style.display = '';
-			classes.innerHTML =
+			changelogEl.style.display = '';
+			changelogEl.innerHTML =
 				'<b>' +
 				esc(window.t('cs.upd_whatsnew')) +
 				'</b><br>' +
 				latest
-					.map((resp) => {
-						const list = (resp.sections || []).flatMap((text) => text.items || []).slice(0, 4);
+					.map((rel) => {
+						const list = (rel.sections || []).flatMap((section) => section.items || []).slice(0, 4);
 						return (
 							"<div style='margin-top:4px'>v" +
-							esc(resp.version) +
-							(resp.date ? ' · ' + esc(resp.date) : '') +
+							esc(rel.version) +
+							(rel.date ? ' · ' + esc(rel.date) : '') +
 							'</div>' +
 							"<ul style='margin:2px 0 0 16px;padding:0'>" +
-							list.map((entry) => '<li>' + esc(entry) + '</li>').join('') +
+							list.map((item) => '<li>' + esc(item) + '</li>').join('') +
 							'</ul>'
 						);
 					})
@@ -3935,16 +3944,16 @@
 		if (versionUpdate)
 			versionUpdate.onclick = async () => {
 				if (!confirm(window.t('cs.ov_upd_confirm'))) return;
-				const stat = document.getElementById('ovVerStatus');
-				const radio = document.getElementById('ovVerRollback');
+				const statusEl = document.getElementById('ovVerStatus');
+				const rollbackBtn = document.getElementById('ovVerRollback');
 				const prevCurrent = window._ovVerCur || '';
 				versionUpdate.disabled = true;
-				if (radio) {
-					radio.style.display = 'none';
-					radio.innerHTML = '';
+				if (rollbackBtn) {
+					rollbackBtn.style.display = 'none';
+					rollbackBtn.innerHTML = '';
 				}
 				paintProgress('preparing', window.t('cs.upd_preparing'));
-				stat.textContent = '';
+				statusEl.textContent = '';
 				let answer;
 				try {
 					answer = await (await fetch('/update', { method: 'POST' })).json();
@@ -3955,7 +3964,7 @@
 					versionUpdate.disabled = false;
 					paintProgress('preparing', '');
 					document.getElementById('ovVerProgress').style.display = 'none';
-					stat.innerHTML =
+					statusEl.innerHTML =
 						WARN_ICON +
 						' ' +
 						esc(answer.error || window.t('cs.upd_failed')) +
@@ -3964,7 +3973,7 @@
 							: '');
 					return;
 				}
-				stat.innerHTML =
+				statusEl.innerHTML =
 					ic('loader', { cls: 'ic-spin' }) + ' ' + esc(window.t('cs.upd_running_now'));
 				window.__naotaUpdating = true;
 				const startAt = Date.now();
@@ -3973,54 +3982,54 @@
 					const elapsed = Date.now() - startAt;
 					if (elapsed >= UPD_LONG_MS && !bigNote) {
 						bigNote = true;
-						stat.innerHTML =
+						statusEl.innerHTML =
 							ic('loader', { cls: 'ic-spin' }) + ' ' + esc(window.t('cs.upd_pulling_long'));
 					}
-					let text = null;
+					let status = null;
 					try {
-						text = await (await fetch('/update/status', { cache: 'no-store' })).json();
+						status = await (await fetch('/update/status', { cache: 'no-store' })).json();
 					} catch {
-						text = null;
+						status = null;
 					}
-					if (text && text.state && text.state.phase) {
-						const placeholder = text.state.phase,
-							resp = text.state.result;
-						const stashNote = text.state.stashed
+					if (status && status.state && status.state.phase) {
+						const phase = status.state.phase,
+							outcome = status.state.result;
+						const stashNote = status.state.stashed
 							? ic('package') + ' ' + window.t('cs.ov_stashed')
 							: '';
-						paintProgress(placeholder, stashNote);
-						if (resp === 'success') {
+						paintProgress(phase, stashNote);
+						if (outcome === 'success') {
 							clearInterval(watch);
-							stat.innerHTML = OK_ICON + ' ' + esc(window.t('cs.upd_done_reload'));
+							statusEl.innerHTML = OK_ICON + ' ' + esc(window.t('cs.upd_done_reload'));
 							setTimeout(_taiLaiKhiSan, 1500);
 							return;
 						}
-						if (resp === 'rolled_back') {
+						if (outcome === 'rolled_back') {
 							clearInterval(watch);
 							window.__naotaUpdating = false;
 							paintProgress('done', stashNote);
-							stat.innerHTML =
+							statusEl.innerHTML =
 								'↩ ' +
 								esc(window.t('cs.upd_rb_a')) +
 								' <b>' +
 								esc(window.t('cs.upd_rb_b')) +
 								'</b>.' +
-								_updCause(text.state) +
+								_updCause(status.state) +
 								' ' +
 								esc(window.t('cs.upd_see')) +
 								' <code>update.log</code>.';
 							versionUpdate.disabled = false;
 							return;
 						}
-						if (resp === 'pull_failed' || resp === 'rollback_failed' || resp === 'error') {
+						if (outcome === 'pull_failed' || outcome === 'rollback_failed' || outcome === 'error') {
 							clearInterval(watch);
 							window.__naotaUpdating = false;
 							const progress = document.getElementById('ovVerProgress');
 							if (progress) progress.style.display = 'none';
-							stat.innerHTML =
+							statusEl.innerHTML =
 								WARN_ICON +
 								' ' +
-								esc(text.state.error || window.t('cs.upd_err')) +
+								esc(status.state.error || window.t('cs.upd_err')) +
 								' ' +
 								esc(window.t('cs.upd_see')) +
 								' <code>update.log</code>.';
@@ -4029,18 +4038,18 @@
 						}
 					}
 					try {
-						const value = await (await fetch('/version', { cache: 'no-store' })).json();
+						const versionInfo = await (await fetch('/version', { cache: 'no-store' })).json();
 						const flipOk =
-							window._ovVerMode === 'docker' || !(text && text.state && text.state.phase);
+							window._ovVerMode === 'docker' || !(status && status.state && status.state.phase);
 						if (
 							flipOk &&
-							value &&
-							value.update_available === false &&
-							value.current &&
-							value.current !== prevCurrent
+							versionInfo &&
+							versionInfo.update_available === false &&
+							versionInfo.current &&
+							versionInfo.current !== prevCurrent
 						) {
 							clearInterval(watch);
-							stat.innerHTML = OK_ICON + ' ' + esc(window.t('cs.upd_done_reload'));
+							statusEl.innerHTML = OK_ICON + ' ' + esc(window.t('cs.upd_done_reload'));
 							setTimeout(_taiLaiKhiSan, 1500);
 							return;
 						}
@@ -4050,11 +4059,11 @@
 					if (elapsed >= UPD_WAIT_MS) {
 						clearInterval(watch);
 						window.__naotaUpdating = false;
-						stat.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.upd_timeout'));
-						if (radio && window._ovVerMode === 'docker') {
+						statusEl.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.upd_timeout'));
+						if (rollbackBtn && window._ovVerMode === 'docker') {
 							const previous = window._ovVerPrev || '';
-							radio.style.display = '';
-							radio.innerHTML =
+							rollbackBtn.style.display = '';
+							rollbackBtn.innerHTML =
 								'<b>' +
 								esc(window.t('cs.ov_rb_head')) +
 								'</b><br>' +
@@ -4078,21 +4087,21 @@
 		async function ovLoadAutostart() {
 			const section = document.getElementById('ovAutostartSec');
 			if (!section) return;
-			let jj = {};
+			let startup = {};
 			try {
-				jj = await (await fetch('/autostart', { cache: 'no-store' })).json();
+				startup = await (await fetch('/autostart', { cache: 'no-store' })).json();
 			} catch {
 				section.style.display = 'none';
 				return;
 			}
-			if (!jj.supported) {
+			if (!startup.supported) {
 				section.style.display = 'none';
 				return;
 			} // Docker/Linux: ẩn hẳn
 			section.style.display = '';
-			const isOn = !!jj.enabled;
+			const isOn = !!startup.enabled;
 			document.getElementById('ovAutoTag').textContent = isOn
-				? jj.ly_do
+				? startup.ly_do
 					? window.t('cs.ov_auto_broken')
 					: window.t('cs.ov_auto_on')
 				: window.t('cs.ov_auto_off');
@@ -4102,21 +4111,22 @@
 					' <code>localhost:7777</code> ' +
 					esc(window.t('cs.ov_auto_meta_on_b'))
 				: esc(window.t('cs.ov_auto_meta_off'));
-			if (jj.ly_do)
-				info.innerHTML += '<br><span class="dim">' + WARN_ICON + ' ' + esc(jj.ly_do) + '</span>';
+			if (startup.ly_do)
+				info.innerHTML +=
+					'<br><span class="dim">' + WARN_ICON + ' ' + esc(startup.ly_do) + '</span>';
 			const knob = document.getElementById('ovAutoToggle');
 			knob.style.display = '';
 			knob.disabled = false;
-			const broken = isOn && !!jj.ly_do;
+			const failed = isOn && !!startup.ly_do;
 			knob.textContent = window.t(
-				broken ? 'cs.ov_auto_btn_fix' : isOn ? 'cs.ov_auto_btn_off' : 'cs.ov_auto_btn_on',
+				failed ? 'cs.ov_auto_btn_fix' : isOn ? 'cs.ov_auto_btn_off' : 'cs.ov_auto_btn_on',
 			);
 			knob.onclick = async () => {
 				knob.disabled = true;
-				const stat = document.getElementById('ovAutoStatus');
-				stat.textContent = window.t('settings.saving');
+				const statusEl = document.getElementById('ovAutoStatus');
+				statusEl.textContent = window.t('settings.saving');
 				const form = new FormData();
-				form.append('enabled', isOn && !broken ? '0' : '1');
+				form.append('enabled', isOn && !failed ? '0' : '1');
 				let resp = {};
 				try {
 					resp = await (await fetch('/autostart', { method: 'POST', body: form })).json();
@@ -4124,10 +4134,10 @@
 					resp = { ok: false, error: err.message };
 				}
 				if (resp.ok) {
-					stat.textContent = '';
+					statusEl.textContent = '';
 					ovLoadAutostart();
 				} else {
-					stat.innerHTML = Icons.warn(resp.error || window.t('app.err_cap'));
+					statusEl.innerHTML = Icons.warn(resp.error || window.t('app.err_cap'));
 					knob.disabled = false;
 				}
 			};
@@ -4138,9 +4148,9 @@
 		if (button)
 			button.onclick = async () => {
 				button.disabled = true;
-				const following = !(str.dashboard && str.dashboard.graph_enabled !== false);
-				await saveSetting('dashboard', { graph_enabled: following });
-				graphEnabled = following;
+				const graphOff = !(settings.dashboard && settings.dashboard.graph_enabled !== false);
+				await saveSetting('dashboard', { graph_enabled: graphOff });
+				graphEnabled = graphOff;
 				recomputeGraph();
 				paintOverview(node);
 			};
@@ -4221,9 +4231,9 @@
 	};
 	// Lệnh cài theo máy. Mac có thêm lời nhắc cách hai (tải .dmg) ở đuôi, viết dạng chú thích
 	// shell nên dán nguyên vào terminal vẫn chạy; câu nhắc đi theo ngôn ngữ giao diện.
-	function olLenhCai(stat) {
-		const command = OL_LENH[stat.host_platform] || OL_LENH.linux;
-		return stat.host_platform === 'mac' ? command + '   # ' + t('ol.mac_hint') : command;
+	function olLenhCai(info) {
+		const command = OL_LENH[info.host_platform] || OL_LENH.linux;
+		return info.host_platform === 'mac' ? command + '   # ' + t('ol.mac_hint') : command;
 	}
 	// Bản Docker cần NHIỀU HƠN một lệnh cài. Bản cũ chỉ nói "cài trên máy thật rồi điền địa
 	// chỉ", và người dùng dán ngay lệnh đó vào terminal của Naota - dễ hiểu, vì nút copy
@@ -4236,12 +4246,12 @@
 	// thiếu đúng bước này; mà hướng dẫn cũ bảo mở 0.0.0.0 rồi bật ufw - VPS đó ufw đang tắt,
 	// bật mù là có thể tự khoá luôn SSH. Dò không ra cổng thì mới rơi về 0.0.0.0, kèm cảnh báo.
 	// Ghi bằng file override thay vì lệnh sửa unit của systemd (mở trình soạn thảo, không dán được).
-	function olLenhNghe(stat) {
-		const mount = (stat && stat.docker_gateway ? stat.docker_gateway : '0.0.0.0') + ':11434';
+	function olLenhNghe(info) {
+		const listenAddr = (info && info.docker_gateway ? info.docker_gateway : '0.0.0.0') + ':11434';
 		return (
 			'sudo mkdir -p /etc/systemd/system/ollama.service.d\n' +
 			'printf \'[Service]\\nEnvironment="OLLAMA_HOST=' +
-			mount +
+			listenAddr +
 			'"\\n\' | sudo tee /etc/systemd/system/ollama.service.d/override.conf\n' +
 			'sudo systemctl daemon-reload && sudo systemctl restart ollama'
 		);
@@ -4253,28 +4263,28 @@
 
 	const OL_LENH_TIM_CONG = 'docker exec naota ip route | grep default';
 
-	function olGb(count) {
-		return Math.round((count || 0) * 10) / 10 + ' GB';
+	function olGb(bytes) {
+		return Math.round((bytes || 0) * 10) / 10 + ' GB';
 	}
 
 	async function renderModelsLocalTab(node) {
 		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		let stat = {};
+		let info = {};
 		try {
-			stat = await (await fetch('/ollama-local/status')).json();
+			info = await (await fetch('/ollama-local/status')).json();
 		} catch {
-			stat = {};
+			info = {};
 		}
-		if (!stat.reachable) return olVeChuaNoi(node, stat);
-		return olVeDaNoi(node, stat);
+		if (!info.reachable) return olVeChuaNoi(node, info);
+		return olVeDaNoi(node, info);
 	}
 
-	function olVeChuaNoi(el, stat) {
-		const command = olLenhCai(stat);
+	function olVeChuaNoi(el, info) {
+		const command = olLenhCai(info);
 		// Docker/VPS: máy chạy Naota KHÔNG phải máy người dùng, nên câu hướng dẫn phải khác hẳn -
 		// bảo họ chạy lệnh "trên máy này" là bảo họ cài Ollama vào trong container.
-		const far = stat.deploy_mode === 'docker';
-		const lenhNghe = olLenhNghe(stat);
+		const inDocker = info.deploy_mode === 'docker';
+		const lenhNghe = olLenhNghe(info);
 		el.innerHTML =
 			'<div class="gcard ol-empty">' +
 			'<div class="ol-empty-ico">' +
@@ -4289,7 +4299,7 @@
 				'<div class="ol-empty-desc">' +
 					esc(t('ol.desc')) +
 					'</div>' +
-					(far
+					(inDocker
 						? '<div class="ol-note">' +
 							ic('info') +
 							'<span>' +
@@ -4302,14 +4312,14 @@
 							'</span></div>'
 						: ''),
 			) +
-			(far
+			(inDocker
 				? ''
 				: '<div class="ol-note">' +
 					ic('info') +
 					'<span>' +
 					esc(t('ol.note_native')) +
 					'</span></div>') +
-			(far
+			(inDocker
 				? // The steps are the action itself, so they stay open; only the firewall caveat folds.
 					'<div class="ol-step">' +
 					esc(t('ol.dk_title')) +
@@ -4374,7 +4384,7 @@
 			'<input class="ol-in ol-ep" placeholder="' +
 			esc(window.t('cs.ol_ep_ph')) +
 			'"' +
-			(stat.goi_y_endpoint ? ' value="' + esc(stat.goi_y_endpoint) + '"' : '') +
+			(info.goi_y_endpoint ? ' value="' + esc(info.goi_y_endpoint) + '"' : '') +
 			'>' +
 			'<button class="gcard-btn primary ol-noi" type="button">' +
 			esc(t('ol.connect')) +
@@ -4383,7 +4393,7 @@
 			// Dò không ra cổng (mạng Docker lạ, hoặc chạy --network=host) thì nói thẳng là phải
 			// tự tìm, kèm đúng một lệnh tìm. Im lặng để ô trống là đẩy người dùng vào ngõ cụt.
 			// It is the only instruction for the empty box, so it stays open.
-			(far && !stat.goi_y_endpoint
+			(inDocker && !info.goi_y_endpoint
 				? '<div class="ol-note ol-warn">' +
 					ic('triangle-alert') +
 					'<span>' +
@@ -4398,19 +4408,19 @@
 					esc(t('common.copy')) +
 					'</button></div>'
 				: '') +
-			(stat.error
+			(info.error
 				? '<div class="ol-err">' +
 					ic('triangle-alert') +
 					'<span>' +
-					esc(stat.error) +
+					esc(info.error) +
 					'</span>' +
-					(far ? infoBtn() : '') +
+					(inDocker ? infoBtn() : '') +
 					'</div>'
 				: '') +
 			// Đã lưu địa chỉ mà vẫn không nối được thì từ trong container Naota không phân biệt
 			// nổi "chưa cài" với "đã chạy nhưng chỉ nghe 127.0.0.1". Máy chủ thì phân biệt được
 			// bằng đúng một lệnh - đưa lệnh đó và cách đọc kết quả, thay vì để người dùng đoán.
-			(stat.error && far
+			(info.error && inDocker
 				? infoBody(
 						'<div class="ol-note">' +
 							ic('terminal') +
@@ -4476,7 +4486,7 @@
 		};
 	}
 
-	async function olVeDaNoi(node, stat) {
+	async function olVeDaNoi(node, info) {
 		node.innerHTML =
 			'<div class="gcard ol-conn">' +
 			'<span class="ol-dot on"></span>' +
@@ -4484,7 +4494,7 @@
 			esc(t('ol.connected')) +
 			'</div>' +
 			'<div class="ol-conn-ep">' +
-			esc(stat.endpoint) +
+			esc(info.endpoint) +
 			'</div></div>' +
 			'<button class="gcard-btn ol-doi" type="button">' +
 			esc(t('ol.change_ep')) +
@@ -4508,21 +4518,21 @@
 	}
 
 	async function olVeSpecs(node) {
-		const mount = node.querySelector('#olSpecs');
+		const specsEl = node.querySelector('#olSpecs');
 		let data = {};
 		try {
 			data = await (await fetch('/ollama-local/specs')).json();
 		} catch {
 			return;
 		}
-		const spinner = data.specs || {};
-		const from = spinner.source === 'auto';
+		const specs = data.specs || {};
+		const autoDetected = specs.source === 'auto';
 		const chip = (icon, label) => '<span class="ol-chip">' + ic(icon) + esc(label) + '</span>';
-		let core = '';
-		if (spinner.source === 'unknown') {
+		let markup = '';
+		if (specs.source === 'unknown') {
 			// Không đoán bừa: nói thẳng là chưa biết, và vì sao lại chưa biết được.
 			// Folded into (i) next to the section title.
-			core = infoBody(
+			markup = infoBody(
 				'<div class="ol-note">' +
 					ic('triangle-alert') +
 					'<span>' +
@@ -4530,36 +4540,36 @@
 					'</span></div>',
 			);
 		} else {
-			core =
+			markup =
 				'<div class="ol-chips">' +
-				chip('cpu', t('ol.ram') + ': ' + olGb(spinner.ram_gb)) +
-				(spinner.has_gpu
-					? chip(
-							'zap',
-							spinner.vram_gb ? 'GPU ' + olGb(spinner.vram_gb) : spinner.gpu_name || 'GPU',
-						)
+				chip('cpu', t('ol.ram') + ': ' + olGb(specs.ram_gb)) +
+				(specs.has_gpu
+					? chip('zap', specs.vram_gb ? 'GPU ' + olGb(specs.vram_gb) : specs.gpu_name || 'GPU')
 					: chip('circle', t('ol.no_gpu'))) +
-				chip(from ? 'circle-check' : 'pencil', from ? t('ol.specs_auto') : t('ol.specs_manual')) +
+				chip(
+					autoDetected ? 'circle-check' : 'pencil',
+					autoDetected ? t('ol.specs_auto') : t('ol.specs_manual'),
+				) +
 				'</div>';
 		}
-		mount.innerHTML =
+		specsEl.innerHTML =
 			'<h3 class="ol-h">' +
 			ic('cpu') +
 			' ' +
 			esc(t('ol.specs_title')) +
-			(spinner.source === 'unknown' ? infoBtn() : '') +
+			(specs.source === 'unknown' ? infoBtn() : '') +
 			'</h3>' +
-			core +
+			markup +
 			'<div class="ol-row ol-specs-form">' +
 			'<input class="ol-in ol-ram" type="number" min="0" step="1" placeholder="' +
 			esc(t('ol.ram_ph')) +
 			'" value="' +
-			(spinner.ram_gb || '') +
+			(specs.ram_gb || '') +
 			'">' +
 			'<input class="ol-in ol-vram" type="number" min="0" step="1" placeholder="' +
 			esc(t('ol.vram_ph')) +
 			'" value="' +
-			(spinner.vram_gb || '') +
+			(specs.vram_gb || '') +
 			'">' +
 			'<button class="gcard-btn ol-luu-specs" type="button">' +
 			esc(t('ol.save_specs')) +
@@ -4568,9 +4578,9 @@
 			'<div class="ol-hint">' +
 			esc(t('ol.specs_hint')) +
 			'</div>';
-		mount.querySelector('.ol-luu-specs').onclick = async () => {
-			const ram = parseFloat(mount.querySelector('.ol-ram').value || '0');
-			const vram = parseFloat(mount.querySelector('.ol-vram').value || '0');
+		specsEl.querySelector('.ol-luu-specs').onclick = async () => {
+			const ram = parseFloat(specsEl.querySelector('.ol-ram').value || '0');
+			const vram = parseFloat(specsEl.querySelector('.ol-vram').value || '0');
 			const form = new FormData();
 			form.append('ram_gb', ram);
 			form.append('vram_gb', vram);
@@ -4583,11 +4593,11 @@
 		};
 	}
 
-	function olTheModel(match, context) {
-		const button = match.installed
+	function olTheModel(model, context) {
+		const actionHtml = model.installed
 			? '<span class="ol-done">' + ic('circle-check') + ' ' + esc(t('ol.installed')) + '</span>'
 			: '<button class="gcard-btn primary ol-tai" type="button" data-model="' +
-				esc(match.name) +
+				esc(model.name) +
 				'">' +
 				ic('download') +
 				' ' +
@@ -4595,41 +4605,41 @@
 				'</button>';
 		return (
 			'<div class="ol-card" data-model="' +
-			esc(match.name) +
+			esc(model.name) +
 			'">' +
 			'<div class="ol-card-top"><span class="ol-card-name">' +
-			esc(match.name) +
+			esc(model.name) +
 			'</span>' +
 			'<span class="ol-card-size">' +
-			olGb(match.size_gb) +
+			olGb(model.size_gb) +
 			'</span></div>' +
 			'<div class="ol-card-desc">' +
-			esc(match.description || '') +
+			esc(model.description || '') +
 			'</div>' +
-			(match.note ? '<div class="ol-card-note">' + esc(match.note) + '</div>' : '') +
+			(model.note ? '<div class="ol-card-note">' + esc(model.note) + '</div>' : '') +
 			'<div class="ol-tags">' +
-			(match.tags || []).map((val) => '<span class="ol-tag">' + esc(val) + '</span>').join('') +
+			(model.tags || []).map((tag) => '<span class="ol-tag">' + esc(tag) + '</span>').join('') +
 			'</div>' +
 			'<div class="ol-card-act">' +
-			button +
+			actionHtml +
 			'</div>' +
 			'</div>'
 		);
 	}
 
-	function olNoiNutTai(mount, finished) {
-		mount.querySelectorAll('.ol-tai').forEach((btn) => {
-			btn.onclick = () => olTai(btn, finished);
+	function olNoiNutTai(host, onDone) {
+		host.querySelectorAll('.ol-tai').forEach((btn) => {
+			btn.onclick = () => olTai(btn, onDone);
 		});
 	}
 
 	/** Tải một model, đổ tiến độ ngay trên thẻ đó. Huỷ = đóng luồng; Ollama tự tiếp tục từ chỗ
 	 *  dở ở lần tải sau nên không mất phần đã tải, và không có gì phải dọn. */
-	function olTai(button, finished) {
+	function olTai(button, onDone) {
 		const the = button.closest('.ol-card') || button.parentElement;
-		const mdl = button.dataset.model;
-		const action = button.parentElement;
-		action.innerHTML =
+		const modelName = button.dataset.model;
+		const box = button.parentElement;
+		box.innerHTML =
 			'<div class="ol-prog"><div class="ol-prog-track"><div class="ol-prog-fill"></div></div>' +
 			'<div class="ol-prog-lbl"><span class="ol-prog-txt">' +
 			esc(t('ol.pulling')) +
@@ -4637,76 +4647,76 @@
 			'<button class="gcard-btn ol-huy" type="button">' +
 			esc(t('ol.cancel')) +
 			'</button></div></div>';
-		const fill = action.querySelector('.ol-prog-fill');
-		const text = action.querySelector('.ol-prog-txt');
-		const control = new AbortController();
-		action.querySelector('.ol-huy').onclick = () => {
-			control.abort();
+		const fill = box.querySelector('.ol-prog-fill');
+		const progressText = box.querySelector('.ol-prog-txt');
+		const abort = new AbortController();
+		box.querySelector('.ol-huy').onclick = () => {
+			abort.abort();
 		};
 
 		const form = new FormData();
-		form.append('model', mdl);
-		fetch('/ollama-local/pull', { method: 'POST', body: form, signal: control.signal })
+		form.append('model', modelName);
+		fetch('/ollama-local/pull', { method: 'POST', body: form, signal: abort.signal })
 			.then(async (resp) => {
 				const reader = resp.body.getReader();
 				const dec = new TextDecoder();
-				let count = '';
+				let buffer = '';
 				for (;;) {
-					const { done: complete, value: val } = await reader.read();
-					if (complete) break;
-					count += dec.decode(val, { stream: true });
-					const close = count.split('\n');
-					count = close.pop();
-					for (const data of close) {
-						if (!data.startsWith('data: ')) continue;
-						let open = {};
+					const { done: finished, value: chunk } = await reader.read();
+					if (finished) break;
+					buffer += dec.decode(chunk, { stream: true });
+					const lines = buffer.split('\n');
+					buffer = lines.pop();
+					for (const line of lines) {
+						if (!line.startsWith('data: ')) continue;
+						let event = {};
 						try {
-							open = JSON.parse(data.slice(6));
+							event = JSON.parse(line.slice(6));
 						} catch {
 							continue;
 						}
-						if (open.status === '__done__') continue;
-						if (open.status === 'error') {
-							text.textContent = open.error || t('ol.err_pull');
+						if (event.status === '__done__') continue;
+						if (event.status === 'error') {
+							progressText.textContent = event.error || t('ol.err_pull');
 							continue;
 						}
-						if (open.total) {
-							const percent = Math.round(((open.completed || 0) / open.total) * 100);
+						if (event.total) {
+							const percent = Math.round(((event.completed || 0) / event.total) * 100);
 							fill.style.width = percent + '%';
-							text.textContent = t('ol.pulling') + ' ' + percent + '%';
-						} else if (open.status) {
-							text.textContent = open.status;
+							progressText.textContent = t('ol.pulling') + ' ' + percent + '%';
+						} else if (event.status) {
+							progressText.textContent = event.status;
 						}
 					}
 				}
-				if (typeof finished === 'function') finished();
+				if (typeof onDone === 'function') onDone();
 			})
 			.catch(() => {
 				// Huỷ tay cũng rơi vào đây. Trả thẻ về nút Tải: người dùng bấm lại là Ollama tiếp tục
 				// từ chỗ dở, không tải lại từ đầu.
-				action.innerHTML =
+				box.innerHTML =
 					'<button class="gcard-btn primary ol-tai" type="button" data-model="' +
-					esc(mdl) +
+					esc(modelName) +
 					'">' +
 					ic('download') +
 					' ' +
 					esc(t('ol.pull')) +
 					'</button>';
-				olNoiNutTai(action, finished);
+				olNoiNutTai(box, onDone);
 			});
 	}
 
 	async function olVeGoiY(node) {
-		const mount = node.querySelector('#olRec');
-		if (!mount) return;
+		const recEl = node.querySelector('#olRec');
+		if (!recEl) return;
 		let data = {};
 		try {
 			data = await (await fetch('/ollama-local/recommended')).json();
 		} catch {
 			return;
 		}
-		const dataset = data.models || [];
-		mount.innerHTML =
+		const models = data.models || [];
+		recEl.innerHTML =
 			'<h3 class="ol-h">' +
 			ic('sparkles') +
 			' ' +
@@ -4714,92 +4724,92 @@
 			'<span class="ol-h-sub">' +
 			esc(t('ol.rec_sub')) +
 			'</span></h3>' +
-			(dataset.length
-				? '<div class="ol-grid">' + dataset.map((match) => olTheModel(match)).join('') + '</div>'
+			(models.length
+				? '<div class="ol-grid">' + models.map((model) => olTheModel(model)).join('') + '</div>'
 				: '<div class="ol-empty-line">' + esc(t('ol.rec_none')) + '</div>') +
 			(data.catalog_source === 'builtin'
 				? '<div class="ol-hint">' + esc(t('ol.catalog_builtin')) + '</div>'
 				: '');
-		olNoiNutTai(mount, () => {
+		olNoiNutTai(recEl, () => {
 			olVeGoiY(node);
 			olVeDaCai(node);
 		});
 	}
 
 	async function olVeDaCai(node, vuaDat) {
-		const mount = node.querySelector('#olInst');
-		if (!mount) return;
+		const instEl = node.querySelector('#olInst');
+		if (!instEl) return;
 		let data = {};
 		try {
 			data = await (await fetch('/ollama-local/installed')).json();
 		} catch {
 			return;
 		}
-		const set = data.models || [];
+		const models = data.models || [];
 		// Tải model về xong mà vẫn phải mò sang tab Cloud, bấm Đặt Main Model, tìm nhà Ollama
 		// trong danh sách dài mới chọn được nó - là tính năng nửa vời. Đặt ngay tại đây.
 		let main = {};
 		try {
 			main = ((await freshSettings()).model || {}).main || {};
 		} catch {}
-		const laChinh = (label) => main.provider === 'ollama-local' && main.model === label;
+		const laChinh = (modelName) => main.provider === 'ollama-local' && main.model === modelName;
 		// Model embedding sinh vector cho tìm kiếm, KHÔNG sinh được câu trả lời, nên không có nút
 		// đặt làm model chính. Câu trả lời đến từ SERVER (nó hỏi thẳng Ollama qua /api/show);
 		// phép thử theo tên dưới đây chỉ là lưới đỡ khi server cũ chưa trả trường đó, và nó sai
 		// cả hai chiều - `all-minilm`, `bge-m3` là model embedding mà tên không có chữ "embed".
-		const chatDuoc = (match) =>
-			match && typeof match.chat_duoc === 'boolean'
-				? match.chat_duoc
-				: !/embed/i.test((match && match.name) || '');
-		mount.innerHTML =
+		const chatDuoc = (model) =>
+			model && typeof model.chat_duoc === 'boolean'
+				? model.chat_duoc
+				: !/embed/i.test((model && model.name) || '');
+		instEl.innerHTML =
 			'<h3 class="ol-h">' +
 			ic('database') +
 			' ' +
 			esc(t('ol.inst_title')) +
 			'<span class="ol-h-sub">' +
-			set.length +
+			models.length +
 			'</span></h3>' +
 			(vuaDat
 				? '<div class="ol-hint ol-ok">' + esc(t('ol.set_main_ok', { ten: vuaDat })) + '</div>'
 				: '') +
-			(set.length
+			(models.length
 				? '<div class="ol-list">' +
-					set
+					models
 						.map(
-							(match) =>
+							(model) =>
 								'<div class="ol-row-item">' +
 								'<span class="ol-row-ico">' +
 								ic('cpu') +
 								'</span>' +
 								'<span class="grow"><span class="ol-row-name">' +
-								esc(match.name) +
-								(laChinh(match.name)
+								esc(model.name) +
+								(laChinh(model.name)
 									? '<span class="ol-badge ol-badge-main">' + esc(t('ol.is_main')) + '</span>'
 									: '') +
-								(match.loaded ? '<span class="ol-badge">' + esc(t('ol.loaded')) + '</span>' : '') +
+								(model.loaded ? '<span class="ol-badge">' + esc(t('ol.loaded')) + '</span>' : '') +
 								'</span>' +
 								'<span class="ol-row-meta">' +
-								olGb(match.size_gb) +
+								olGb(model.size_gb) +
 								'</span></span>' +
 								// Đã gặp: người dùng hỏi "sao có 2 model mà chỉ 1 dùng được". Bản cũ chỉ LẶNG LẼ
 								// bỏ nút đi, nên không có cách nào biết vì sao ngoài việc đi hỏi. Nói ra.
-								(!chatDuoc(match)
+								(!chatDuoc(model)
 									? '<span class="ol-row-note">' +
 										ic('info') +
 										' ' +
 										esc(t('ol.embed_note')) +
 										'</span>'
-									: laChinh(match.name)
+									: laChinh(model.name)
 										? ''
 										: '<button class="gcard-btn primary ol-main" type="button" data-model="' +
-											esc(match.name) +
+											esc(model.name) +
 											'">' +
 											ic('star') +
 											' ' +
 											esc(t('ol.use_main')) +
 											'</button>') +
 								'<button class="gcard-btn ol-go" type="button" data-model="' +
-								esc(match.name) +
+								esc(model.name) +
 								'">' +
 								ic('trash-2') +
 								' ' +
@@ -4810,7 +4820,7 @@
 						.join('') +
 					'</div>'
 				: '<div class="ol-empty-line">' + esc(t('ol.inst_none')) + '</div>');
-		mount.querySelectorAll('.ol-main').forEach((btn) => {
+		instEl.querySelectorAll('.ol-main').forEach((btn) => {
 			btn.onclick = async () => {
 				btn.disabled = true;
 				await saveSetting('model', {
@@ -4819,7 +4829,7 @@
 				olVeDaCai(node, btn.dataset.model);
 			};
 		});
-		mount.querySelectorAll('.ol-go').forEach((btn) => {
+		instEl.querySelectorAll('.ol-go').forEach((btn) => {
 			btn.onclick = async () => {
 				if (!confirm(t('ol.confirm_remove', { ten: btn.dataset.model }))) return;
 				const form = new FormData();
@@ -4834,11 +4844,11 @@
 	}
 
 	function olVeTimKiem(el) {
-		const mount = el.querySelector('#olSearch');
-		if (!mount) return;
+		const searchEl = el.querySelector('#olSearch');
+		if (!searchEl) return;
 		const chip = (key, label) =>
 			'<button class="ol-fchip" data-cap="' + key + '" type="button">' + esc(label) + '</button>';
-		mount.innerHTML =
+		searchEl.innerHTML =
 			'<h3 class="ol-h">' +
 			ic('search') +
 			' ' +
@@ -4855,21 +4865,21 @@
 			chip('embedding', 'embedding') +
 			'</div>' +
 			'<div class="ol-grid ol-kq"></div>';
-		const kq = mount.querySelector('.ol-kq');
-		const o = mount.querySelector('.ol-q');
+		const kq = searchEl.querySelector('.ol-kq');
+		const o = searchEl.querySelector('.ol-q');
 		let cap = '';
 		let tick = null;
 		const chay = async () => {
-			const entry = new URLSearchParams({ q: o.value.trim(), capability: cap });
+			const params = new URLSearchParams({ q: o.value.trim(), capability: cap });
 			let data = {};
 			try {
-				data = await (await fetch('/ollama-local/search?' + entry)).json();
+				data = await (await fetch('/ollama-local/search?' + params)).json();
 			} catch {
 				return;
 			}
-			const dataset = data.models || [];
-			kq.innerHTML = dataset.length
-				? dataset.map((match) => olTheModel(match)).join('')
+			const models = data.models || [];
+			kq.innerHTML = models.length
+				? models.map((model) => olTheModel(model)).join('')
 				: '<div class="ol-empty-line">' + esc(t('ol.find_none')) + '</div>';
 			olNoiNutTai(kq, () => {
 				olVeDaCai(el);
@@ -4880,16 +4890,16 @@
 			clearTimeout(tick);
 			tick = setTimeout(chay, 300);
 		};
-		mount.querySelectorAll('.ol-fchip').forEach((btn) => {
+		searchEl.querySelectorAll('.ol-fchip').forEach((btn) => {
 			btn.onclick = () => {
 				cap = btn.dataset.cap;
-				mount
+				searchEl
 					.querySelectorAll('.ol-fchip')
-					.forEach((val) => val.classList.toggle('on', val === btn));
+					.forEach((chipEl) => chipEl.classList.toggle('on', chipEl === btn));
 				chay();
 			};
 		});
-		mount.querySelector('.ol-fchip[data-cap=""]').classList.add('on');
+		searchEl.querySelector('.ol-fchip[data-cap=""]').classList.add('on');
 		chay();
 	}
 
@@ -4915,8 +4925,8 @@
 
 	async function renderModelsCloudTab(el) {
 		el.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		const str = await freshSettings();
-		const m = str.model || {};
+		const settings = await freshSettings();
+		const m = settings.model || {};
 		const provs = m.providers || [];
 		// Đã kết nối xếp LÊN ĐẦU, chưa kết nối dồn xuống dưới; trong mỗi nhóm giữ nguyên thứ tự
 		// gốc của PROVIDER_DEFS (sort có tiebreak theo chỉ số nên ổn định, không phụ thuộc engine).
@@ -4936,12 +4946,12 @@
 		// bất đồng bộ và ghi đúng trạng thái lên thẻ.
 		let claudeState = null;
 		try {
-			const account = new AbortController();
-			const remind = setTimeout(() => account.abort(), 2500);
+			const abort = new AbortController();
+			const timer = setTimeout(() => abort.abort(), 2500);
 			try {
-				claudeState = await (await fetch('/claude/status', { signal: account.signal })).json();
+				claudeState = await (await fetch('/claude/status', { signal: abort.signal })).json();
 			} finally {
-				clearTimeout(remind);
+				clearTimeout(timer);
 			}
 		} catch {}
 		const claudeOn = !!(claudeState && claudeState.connected);
@@ -4950,8 +4960,8 @@
 		const provOn = (entry) => (entry.id === 'anthropic-cli' ? claudeOn : !!entry.configured);
 		const vendorList = provs
 			.map((entry, idx) => ({ p: entry, i: idx }))
-			.sort((anchor, btn) => provOn(btn.p) - provOn(anchor.p) || anchor.i - btn.i)
-			.map((val) => val.p);
+			.sort((left, right) => provOn(right.p) - provOn(left.p) || left.i - right.i)
+			.map((pair) => pair.p);
 		// (model-routing-spec 2.1-2.4): the page draws the usage order the server keeps.
 		// Only signed-in cards stand in it; the others wait behind "Connect another provider". The server counts Claude
 		// Code as signed in whenever the binary exists, so a definite "not signed in" from /claude/status moves it out
@@ -4979,10 +4989,10 @@
 		ACCT_ITEMS = {};
 		ACCT_KEYED = { 'anthropic-cli': claudeProv.auth_mode === 'api_key' };
 		PLAN_CLI.forEach((provId) => {
-			const ln = accts[provId] || [];
-			ACCT_ITEMS[provId] = ln;
-			const anchor = ln.find((val) => val.main || val.id === 'main');
-			if (anchor && anchor.label) ACCT_NAMES[provId] = anchor.label;
+			const list = accts[provId] || [];
+			ACCT_ITEMS[provId] = list;
+			const mainAcct = list.find((acct) => acct.main || acct.id === 'main');
+			if (mainAcct && mainAcct.label) ACCT_NAMES[provId] = mainAcct.label;
 		});
 		const bgCfg = R.background || { provider: 'anthropic-cli', model: '', reasoning: 'high' };
 		const bgP = pById(bgCfg.provider) || {};
@@ -5004,8 +5014,8 @@
 			'anthropic-compat': 'anthropic_compat_key',
 		};
 		// ---- Usage order cards. `ord` = {idx} for a card in the order, null for a card still to connect. ----
-		const effName = (value) =>
-			t((window.NaotaEffortSlider && window.NaotaEffortSlider.LABEL_KEY[value]) || 'eff.off');
+		const effName = (level) =>
+			t((window.NaotaEffortSlider && window.NaotaEffortSlider.LABEL_KEY[level]) || 'eff.off');
 		const FAST_BOLT =
 			'<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>';
 		const ORD_GRIP =
@@ -5052,10 +5062,10 @@
 		};
 		const ordChips = (entry, order) => {
 			if (!order) return '';
-			const promise = prof(entry.id);
+			const profile = prof(entry.id);
 			return `<div class="ord-chips" data-p="${esc(entry.id)}">
-          <button type="button" class="mb-chip ord-mchip" data-ordpop="model" aria-expanded="false" title="${esc(t('models.change_model'))}">${ic('cpu')}<span class="ord-mtxt">${esc(promise.model || defName(entry.id))}</span>${ic('chevron-up', { cls: 'ord-up' })}</button>
-          ${entry.id === 'muse' ? '' : effChip(entry.id, promise.reasoning)}
+          <button type="button" class="mb-chip ord-mchip" data-ordpop="model" aria-expanded="false" title="${esc(t('models.change_model'))}">${ic('cpu')}<span class="ord-mtxt">${esc(profile.model || defName(entry.id))}</span>${ic('chevron-up', { cls: 'ord-up' })}</button>
+          ${entry.id === 'muse' ? '' : effChip(entry.id, profile.reasoning)}
           ${ordBadges(entry, order)}
         </div>`;
 		};
@@ -5069,9 +5079,9 @@
 		// the page only showed the next card as "in use" and the owner could not tell why MAIN was passed over.
 		const limitedAt = R.limited || {};
 		const limitLine = (entry, order) => {
-			const user = order && limitedAt[entry.id];
-			if (!user) return '';
-			const gio = new Date(user * 1000).toLocaleString([], {
+			const limitInfo = order && limitedAt[entry.id];
+			if (!limitInfo) return '';
+			const gio = new Date(limitInfo * 1000).toLocaleString([], {
 				hour: '2-digit',
 				minute: '2-digit',
 				day: '2-digit',
@@ -5084,127 +5094,124 @@
 			`<div class="prov-card${(order ? order.idx === 0 : entry.is_main) ? ' main' : ''}${order ? ' ord-card' : ''}${chatLive(entry, order) ? ' ord-inuse' : ''}"${order ? ` data-dnd="prov" data-p="${esc(entry.id)}"` : ` data-offp="${esc(entry.id)}"`}>`;
 		// The account a provider runs on now: the first one switched on and not resting (model_routing.active_account).
 		const nowS = Date.now() / 1000;
-		const acctReady = (anchor) => anchor.enabled && !(anchor.resting_until > nowS);
+		const acctReady = (acct) => acct.enabled && !(acct.resting_until > nowS);
 		const ST_IC = { ready: 'circle-check', rest: 'clock', off: 'pause' };
 		const acctList = (entry) => {
-			const arr = accts[entry.id] || [];
-			const count = arr.length;
-			const current = arr.find(acctReady);
+			const list = accts[entry.id] || [];
+			const count = list.length;
+			const readyAcct = list.find(acctReady);
 			const chatUse = R.chat_in_use === entry.id,
 				bgOn = !!bgUse && bgUse.provider === entry.id;
-			const lines = arr
-				.map((anchor, idx) => {
-					const isCurrent = !!current && current.id === anchor.id;
-					const stat = !anchor.enabled
+			const rows = list
+				.map((acct, idx) => {
+					const isActive = !!readyAcct && readyAcct.id === acct.id;
+					const statusText = !acct.enabled
 						? t('models.acct_off')
-						: anchor.resting_until > nowS
+						: acct.resting_until > nowS
 							? t('models.acct_rest', {
-									gio: new Date(anchor.resting_until * 1000).toLocaleTimeString([], {
+									gio: new Date(acct.resting_until * 1000).toLocaleTimeString([], {
 										hour: '2-digit',
 										minute: '2-digit',
 									}),
 								})
 							: t('models.acct_ready');
-					const klass = !anchor.enabled ? 'off' : anchor.resting_until > nowS ? 'rest' : 'ready';
+					const dotClass = !acct.enabled ? 'off' : acct.resting_until > nowS ? 'rest' : 'ready';
 					const chips =
-						(isCurrent && chatUse
+						(isActive && chatUse
 							? `<span class="ord-pill chat">${esc(t('models.acct_chat'))}</span>`
 							: '') +
-						(isCurrent && bgOn
+						(isActive && bgOn
 							? `<span class="ord-pill bg">${esc(t('models.acct_bg'))}</span>`
 							: '');
-					return `<li class="ord-acct${anchor.enabled ? '' : ' off'}${isCurrent && chatUse ? ' inuse' : isCurrent && bgOn ? ' inuse-bg' : ''}" data-dnd="acct:${esc(entry.id)}" data-id="${esc(anchor.id)}">
+					return `<li class="ord-acct${acct.enabled ? '' : ' off'}${isActive && chatUse ? ' inuse' : isActive && bgOn ? ' inuse-bg' : ''}" data-dnd="acct:${esc(entry.id)}" data-id="${esc(acct.id)}">
             <span class="ord-ai">${ic('key-round')}</span>
-            <span class="ord-atxt"><span class="ord-aname">${esc(anchor.label)}</span>
-              <span class="ord-ast ${klass}">${ic(ST_IC[klass])}${anchor.key ? esc(anchor.key) + ' · ' : ''}${esc(stat)}</span>${chips}</span>
+            <span class="ord-atxt"><span class="ord-aname">${esc(acct.label)}</span>
+              <span class="ord-ast ${dotClass}">${ic(ST_IC[dotClass])}${acct.key ? esc(acct.key) + ' · ' : ''}${esc(statusText)}</span>${chips}</span>
             <span class="ord-actl">
-              <button type="button" class="ord-ib" data-acct-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: anchor.label }))}">${ic('ellipsis')}</button>
+              <button type="button" class="ord-ib" data-acct-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: acct.label }))}">${ic('ellipsis')}</button>
             </span> </li>`;
 				})
 				.join('');
-			return `<ol class="ord-accts" data-p="${esc(entry.id)}">${lines}</ol>`;
+			return `<ol class="ord-accts" data-p="${esc(entry.id)}">${rows}</ol>`;
 		};
 		const multiPlan = R.multi_plan || [];
-		const planReady = (anchor) =>
-			anchor.enabled && anchor.signed_in && !(anchor.resting_until > nowS);
+		const planReady = (acct) => acct.enabled && acct.signed_in && !(acct.resting_until > nowS);
 		const ordStatus = (entry) => {
 			if (multiPlan.indexOf(entry.id) >= 0) {
-				const plan = accts[entry.id] || [];
-				return plan.length > 1
-					? ' · ' + t('models.pacct_keys', { ok: plan.filter(planReady).length, n: plan.length })
+				const accounts = accts[entry.id] || [];
+				return accounts.length > 1
+					? ' · ' +
+							t('models.pacct_keys', { ok: accounts.filter(planReady).length, n: accounts.length })
 					: '';
 			}
 			if (multiKey.indexOf(entry.id) < 0) return '';
-			const arr = accts[entry.id] || [];
-			return ' · ' + t('models.ord_keys', { ok: arr.filter(acctReady).length, n: arr.length });
+			const list = accts[entry.id] || [];
+			return ' · ' + t('models.ord_keys', { ok: list.filter(acctReady).length, n: list.length });
 		};
 
 		// ---- several accounts on a plan card (ChatGPT, Grok, Claude Code). Account 1 is the login above. ----
 		const planAccts = (entry, order) => {
 			if (!order || multiPlan.indexOf(entry.id) < 0) return '';
 			if (entry.id === 'anthropic-cli' && entry.auth_mode === 'api_key') return ''; // Claude on an API key: no plan accounts
-			const arr = accts[entry.id] || [];
-			const count = arr.length;
-			const current = arr.find(planReady);
+			const list = accts[entry.id] || [];
+			const count = list.length;
+			const readyAcct = list.find(planReady);
 			const chatUse = R.chat_in_use === entry.id,
 				bgOn = !!bgUse && bgUse.provider === entry.id;
-			const lines =
+			const rows =
 				count < 2
 					? ''
-					: arr
-							.map((anchor, idx) => {
-								const isCurrent = !!current && current.id === anchor.id;
+					: list
+							.map((acct, idx) => {
+								const isActive = !!readyAcct && readyAcct.id === acct.id;
 								const title =
-									anchor.label ||
-									(anchor.main ? t('models.pacct_main') : t('models.pacct_n', { n: idx + 1 }));
+									acct.label ||
+									(acct.main ? t('models.pacct_main') : t('models.pacct_n', { n: idx + 1 }));
 								// A Claude account on a long-lived token also shows when the token ends (Anthropic gives a year).
 								const tokEnd =
-									anchor.signed_in && anchor.token_expires_at
+									acct.signed_in && acct.token_expires_at
 										? ' · ' +
-											(anchor.token_expired
+											(acct.token_expired
 												? t('models.tok_expired')
 												: t('models.tok_until', {
-														ngay: new Date(anchor.token_expires_at * 1000).toLocaleDateString(
-															LOC(),
-															{
-																dateStyle: 'medium',
-															},
-														),
-														n: Math.max(0, anchor.token_days_left || 0),
+														ngay: new Date(acct.token_expires_at * 1000).toLocaleDateString(LOC(), {
+															dateStyle: 'medium',
+														}),
+														n: Math.max(0, acct.token_days_left || 0),
 													}))
 										: '';
-								const stat =
-									(!anchor.enabled
+								const statusText =
+									(!acct.enabled
 										? t('models.acct_off')
-										: anchor.locked
+										: acct.locked
 											? t('models.pacct_lock')
-											: !anchor.signed_in
+											: !acct.signed_in
 												? t('models.pacct_out')
-												: anchor.resting_until > nowS
+												: acct.resting_until > nowS
 													? t('models.acct_rest', {
-															gio: new Date(anchor.resting_until * 1000).toLocaleTimeString([], {
+															gio: new Date(acct.resting_until * 1000).toLocaleTimeString([], {
 																hour: '2-digit',
 																minute: '2-digit',
 															}),
 														})
 													: t('models.pacct_ok')) + tokEnd;
-								const klass =
-									!anchor.enabled || anchor.locked || !anchor.signed_in
+								const dotClass =
+									!acct.enabled || acct.locked || !acct.signed_in
 										? 'off'
-										: anchor.resting_until > nowS
+										: acct.resting_until > nowS
 											? 'rest'
 											: 'ready';
 								const chips =
-									(isCurrent && chatUse
+									(isActive && chatUse
 										? `<span class="ord-pill chat">${esc(t('models.acct_chat'))}</span>`
 										: '') +
-									(isCurrent && bgOn
+									(isActive && bgOn
 										? `<span class="ord-pill bg">${esc(t('models.acct_bg'))}</span>`
 										: '');
-								return `<li class="ord-acct${anchor.enabled ? '' : ' off'}${isCurrent && chatUse ? ' inuse' : isCurrent && bgOn ? ' inuse-bg' : ''}" data-dnd="pacct:${esc(entry.id)}" data-id="${esc(anchor.id)}">
+								return `<li class="ord-acct${acct.enabled ? '' : ' off'}${isActive && chatUse ? ' inuse' : isActive && bgOn ? ' inuse-bg' : ''}" data-dnd="pacct:${esc(entry.id)}" data-id="${esc(acct.id)}">
             <span class="ord-ai">${ic('user')}</span>
             <span class="ord-atxt"><span class="ord-aname">${esc(title)}</span>
-              <span class="ord-ast ${klass}">${ic(ST_IC[klass])}${esc(stat)}</span>${chips}</span>
+              <span class="ord-ast ${dotClass}">${ic(ST_IC[dotClass])}${esc(statusText)}</span>${chips}</span>
             <span class="ord-actl">
               <button type="button" class="ord-ib" data-acct-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: title }))}">${ic('ellipsis')}</button>
             </span> </li>`;
@@ -5214,7 +5221,7 @@
 			return count > 1
 				? `<div class="ord-pacct" data-p="${esc(entry.id)}">
           <div class="prov-auth-title">${esc(t('models.pacct_h'))}${infoBtn()}</div>${infoBody(esc(t(entry.id === 'antigravity-cli' ? 'models.agy_pacct_note' : 'models.pacct_note')))}
-          <ol class="ord-accts">${lines}</ol>
+          <ol class="ord-accts">${rows}</ol>
         </div>`
 				: '';
 		};
@@ -5224,8 +5231,8 @@
 		// ("the cards need the providers' real logos"). Advanced API key holds keys of many sellers,
 		// so it shows a key.
 		const logoTile = (entry, enabled) => {
-			const LBL = window.NaotaProviderLogos,
-				svg = LBL ? LBL.svg(entry.id) : '';
+			const logos = window.NaotaProviderLogos,
+				svg = logos ? logos.svg(entry.id) : '';
 			return `<span class="prov-logo${svg ? '' : ' ic-tile'}">${svg || ic('key-round')}<span class="prov-dot${limitedAt[entry.id] ? ' rest' : enabled ? ' on' : ''}"></span></span>`;
 		};
 		// The small tag after the name says what pays for the card: the plan, or an API key.
@@ -5290,23 +5297,23 @@
 		// Muse: accounts are pasted cookies kept by Muse Gateway (server/muse.py); no Effort. Extra
 		// model names go in the gateway sheet. Not connected: name, cookie, Connect, help and gateway folded.
 		const MUSE_IC = { ready: 'circle-check', rest: 'circle-alert', off: 'pause' };
-		const museRows = (arr) =>
-			arr
-				.map((anchor) => {
-					const klass = !anchor.enabled ? 'off' : anchor.error && !anchor.online ? 'rest' : 'ready';
-					const stat =
-						klass === 'off'
+		const museRows = (list) =>
+			list
+				.map((acct) => {
+					const dotClass = !acct.enabled ? 'off' : acct.error && !acct.online ? 'rest' : 'ready';
+					const statusText =
+						dotClass === 'off'
 							? t('models.acct_off')
-							: klass === 'rest'
+							: dotClass === 'rest'
 								? t('models.muse_acct_err')
 								: t('models.acct_ready');
-					const title = anchor.label || t('models.muse_acct_n');
-					return `<li class="ord-acct${anchor.enabled ? '' : ' off'}" data-muse-acct="${esc(anchor.id)}">
+					const title = acct.label || t('models.muse_acct_n');
+					return `<li class="ord-acct${acct.enabled ? '' : ' off'}" data-muse-acct="${esc(acct.id)}">
           <span class="ord-ai">${ic('user')}</span>
           <span class="ord-atxt"><span class="ord-aname">${esc(title)}</span>
-            <span class="ord-ast ${klass}">${ic(MUSE_IC[klass])}${esc(stat)}</span></span>
+            <span class="ord-ast ${dotClass}">${ic(MUSE_IC[dotClass])}${esc(statusText)}</span></span>
           <span class="ord-actl">
-            <button type="button" class="ord-ib" data-muse-menu="${esc(anchor.id)}" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: title }))}">${ic('ellipsis')}</button>
+            <button type="button" class="ord-ib" data-muse-menu="${esc(acct.id)}" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: title }))}">${ic('ellipsis')}</button>
           </span> </li>`;
 				})
 				.join('');
@@ -5329,23 +5336,21 @@
             <div class="gcard-meta">${esc(t('models.muse_gw_note'))}</div>
           </div></details>`;
 		const museCard = (entry, order) => {
-			const museData = entry.muse || {};
+			const muse = entry.muse || {};
 			const isOn = !!entry.configured;
-			const arr = museData.accounts || [];
-			const good = arr.filter(
-				(anchor) => anchor.enabled && !(anchor.error && !anchor.online),
-			).length;
-			const stat = isOn
+			const list = muse.accounts || [];
+			const healthy = list.filter((acct) => acct.enabled && !(acct.error && !acct.online)).length;
+			const statusText = isOn
 				? t('models.st_connected') +
-					(arr.length ? ' · ' + t('models.pacct_keys', { ok: good, n: arr.length }) : '')
+					(list.length ? ' · ' + t('models.pacct_keys', { ok: healthy, n: list.length }) : '')
 				: t('models.st_not_connected');
 			return `${cardOpen(entry, order)}
-          ${provHead(entry, isOn, '', stat, true, order)}
+          ${provHead(entry, isOn, '', statusText, true, order)}
           ${infoBody(esc(t('models.muse_note')))}
-          ${museData.ok === false ? `<div class="prov-note warn"><div>${WARN_ICON} <b>${esc(t('models.muse_gw_down'))}</b></div><div>${esc(museData.error || '')}</div></div>` : ''}
-          ${isOn && order && arr.length ? `<ol class="ord-accts" data-p="muse">${museRows(arr)}</ol>` : ''}
+          ${muse.ok === false ? `<div class="prov-note warn"><div>${WARN_ICON} <b>${esc(t('models.muse_gw_down'))}</b></div><div>${esc(muse.error || '')}</div></div>` : ''}
+          ${isOn && order && list.length ? `<ol class="ord-accts" data-p="muse">${museRows(list)}</ol>` : ''}
           ${ordActs(entry, order, { add: isOn && order ? 'muse' : '' })}
-          ${isOn && order ? '' : museForm(entry, museData)}
+          ${isOn && order ? '' : museForm(entry, muse)}
         </div>`;
 		};
 		const provCard = (p, order) => {
@@ -5380,7 +5385,7 @@
           </div>`;
 			};
 			if (p.kind === 'oauth') {
-				const stat = on
+				const statusText = on
 					? t('models.st_connected') +
 						esc(acctLine(p.id, [p.plan])) +
 						' · ' +
@@ -5388,7 +5393,7 @@
 						' model'
 					: t('models.st_not_connected') + ' · ' + p.models.length + ' model';
 				return `${cardOpen(p, order)}
-          ${provHead(p, on, 'Device code', stat, false, order)}
+          ${provHead(p, on, 'Device code', statusText, false, order)}
           ${cliWarn('codex')}
           ${p.cli_found === false ? '' : `<div class="prov-note" id="codexUpd" style="display:none"></div>`}
           ${on ? planAccts(p, order) : ''}
@@ -5410,8 +5415,8 @@
 				// `grok login --device-auth` in ra một link và một mã rồi tự đứng hỏi máy chủ, nên
 				// Naota chỉ cần bóc link + mã đưa lên đây, không phải giả lập terminal như bản `agy`
 				// Từng thử (và tắc trên Windows vì không có pseudo-terminal).
-				const down = p.dang_nhap || {};
-				const stat = on
+				const login = p.dang_nhap || {};
+				const statusText = on
 					? t('models.st_logged_in') +
 						esc(acctLine(p.id, [p.account, p.plan])) +
 						' · ' +
@@ -5421,7 +5426,7 @@
 						? t('models.st_cli_no_login')
 						: t('models.st_no_cli', { ten: 'Grok Build CLI' });
 				return `${cardOpen(p, order)}
-          ${provHead(p, on, 'MCP/skill', stat, true, order)}
+          ${provHead(p, on, 'MCP/skill', statusText, true, order)}
           ${infoBody(esc(t('models.grok_note')))}
           ${cliSetup(p, 'Grok Build')}
           <div id="grokBox" class="prov-steps" style="display:none"></div>
@@ -5449,9 +5454,9 @@
 				// một lệnh nhanh hơn hẳn. Nên thẻ này chỉ đưa đúng lệnh cần gõ.
 				// the card has Disconnect too. The keyring stays out of reach, so the server runs the
 				// CLI's own sign-out when it has one and otherwise switches the card off in Naota; "Connect again" undoes it.
-				const down = p.dang_nhap || {};
+				const login = p.dang_nhap || {};
 				const disabled = !!p.naota_off;
-				const stat = on
+				const statusText = on
 					? t('models.st_logged_in') +
 						esc(acctNameTag(p.id)) +
 						(p.auth_method ? ' · ' + esc(p.auth_method) : '') +
@@ -5464,15 +5469,15 @@
 							? t('models.st_cli_no_login')
 							: t('models.st_no_cli', { ten: 'Antigravity CLI' });
 				return `${cardOpen(p, order)}
-          ${provHead(p, on, 'MCP/skill', stat, true, order)}
+          ${provHead(p, on, 'MCP/skill', statusText, true, order)}
           ${infoBody(esc(t('models.agy_note')))}
           ${cliSetup(p, 'Antigravity CLI')}
           ${
 						on || disabled
 							? ''
 							: `<div class="prov-steps">
-            <div><b>${esc(t('models.agy_login'))}</b> <code>${esc(down.dang_nhap || 'agy')}</code>${down.ghi_chu || down.cuu_ho ? infoBtn() : ''}</div>
-            ${down.ghi_chu || down.cuu_ho ? infoBody(esc(down.ghi_chu || '') + (down.cuu_ho ? `<div>${esc(down.cuu_ho)}</div>` : '')) : ''}
+            <div><b>${esc(t('models.agy_login'))}</b> <code>${esc(login.dang_nhap || 'agy')}</code>${login.ghi_chu || login.cuu_ho ? infoBtn() : ''}</div>
+            ${login.ghi_chu || login.cuu_ho ? infoBody(esc(login.ghi_chu || '') + (login.cuu_ho ? `<div>${esc(login.cuu_ho)}</div>` : '')) : ''}
             <div>${esc(t('models.agy_done'))}</div>
           </div>`
 					}
@@ -5540,39 +5545,39 @@
           ${ordActs(p, order, { check: 'data-cccheck', add: order && multiPlan.indexOf(p.id) >= 0 && !byKey ? 'plan' : '' })}
         </div>`;
 			}
-			const hidden = (m[KEYFIELD[p.id]] || '').slice(-4);
+			const keyTail = (m[KEYFIELD[p.id]] || '').slice(-4);
 			// A gateway card in the order: its gateways as a list like the keys of an API card, each
 			// with its own address; ⋯ edits one, "Add key" opens the form in a sheet.
 			if (order && isGw(p.id)) {
-				const gateways = accts[p.id] || [];
-				const isReady = gateways.filter((grp) => grp.enabled && !(grp.resting_until > nowS));
-				const lines = gateways
-					.map((grp) => {
-						const klass = !grp.enabled ? 'off' : grp.resting_until > nowS ? 'rest' : 'ready';
-						const stat =
-							klass === 'off'
+				const gwList = accts[p.id] || [];
+				const readyList = gwList.filter((gw) => gw.enabled && !(gw.resting_until > nowS));
+				const rows = gwList
+					.map((gw) => {
+						const dotClass = !gw.enabled ? 'off' : gw.resting_until > nowS ? 'rest' : 'ready';
+						const statusText =
+							dotClass === 'off'
 								? t('models.acct_off')
-								: klass === 'rest'
+								: dotClass === 'rest'
 									? t('models.acct_rest', {
-											gio: new Date(grp.resting_until * 1000).toLocaleTimeString([], {
+											gio: new Date(gw.resting_until * 1000).toLocaleTimeString([], {
 												hour: '2-digit',
 												minute: '2-digit',
 											}),
 										})
 									: t('models.acct_ready');
-						const isLive = !!isReady[0] && isReady[0].id === grp.id && R.chat_in_use === p.id;
-						return `<li class="ord-acct${grp.enabled ? '' : ' off'}${isLive ? ' inuse' : ''}" data-dnd="adv:${esc(p.id)}" data-id="${esc(grp.id)}">
+						const isLive = !!readyList[0] && readyList[0].id === gw.id && R.chat_in_use === p.id;
+						return `<li class="ord-acct${gw.enabled ? '' : ' off'}${isLive ? ' inuse' : ''}" data-dnd="adv:${esc(p.id)}" data-id="${esc(gw.id)}">
               <span class="ord-ai">${ic('key-round')}</span>
-              <span class="ord-atxt"><span class="ord-aname">${esc(grp.label)}</span>
-                <span class="ord-ast ${klass}">${ic(ST_IC[klass])}${esc(grp.host)}${grp.key ? ' · ' + esc(grp.key) : ''} · ${esc(stat)}</span></span>
-              <span class="ord-actl"><button type="button" class="ord-ib" data-adv-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: grp.label }))}">${ic('ellipsis')}</button></span>
+              <span class="ord-atxt"><span class="ord-aname">${esc(gw.label)}</span>
+                <span class="ord-ast ${dotClass}">${ic(ST_IC[dotClass])}${esc(gw.host)}${gw.key ? ' · ' + esc(gw.key) : ''} · ${esc(statusText)}</span></span>
+              <span class="ord-actl"><button type="button" class="ord-ib" data-adv-menu="1" aria-haspopup="dialog" aria-label="${esc(t('models.acct_menu', { ten: gw.label }))}">${ic('ellipsis')}</button></span>
             </li>`;
 					})
 					.join('');
 				return `${cardOpen(p, order)}
-          ${provHead(p, on, '', esc(t('models.adv_status', { ok: isReady.length, n: gateways.length })), true, order)}
+          ${provHead(p, on, '', esc(t('models.adv_status', { ok: readyList.length, n: gwList.length })), true, order)}
           ${infoBody(esc(t('models.adv_note')))}
-          <ol class="ord-accts" data-p="${esc(p.id)}">${lines}</ol>
+          <ol class="ord-accts" data-p="${esc(p.id)}">${rows}</ol>
           ${ordActs(p, order, { add: 'key' })}
         </div>`;
 			}
@@ -5587,7 +5592,7 @@
             <input class="js-input" id="ocLabel" spellcheck="false" style="flex:1 1 100%" placeholder="${esc(t('models.adv_label_ph'))}">
             <input class="js-input" id="ocBase" inputmode="url" spellcheck="false" style="flex:1 1 100%" value="${esc(m.openai_compat_base || '')}" placeholder="${esc(t('models.oc_base_ph'))}">
             <input class="js-input" id="ocModels" spellcheck="false" autocomplete="off" style="flex:1 1 100%;display:none" placeholder="${esc(t('models.adv_models_ph'))}">
-            <input class="js-input" id="ocKey" ${SECRET_ATTRS} style="flex:1" placeholder="${on && hidden ? esc(t('models.key_change_ph', { duoi: hidden })) : esc(t('models.oc_key_ph'))}">
+            <input class="js-input" id="ocKey" ${SECRET_ATTRS} style="flex:1" placeholder="${on && keyTail ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.oc_key_ph'))}">
             <button class="gcard-btn" id="ocSave">${on ? esc(t('common.save')) : esc(t('models.connect'))}</button>
             ${on ? `<button class="gcard-btn ghost" data-disc="${p.id}">${esc(t('models.disconnect'))}</button>` : ''}
             <span id="ocMsg" class="gcard-meta" style="flex:1 1 100%"></span>
@@ -5596,16 +5601,16 @@
 			if (p.id === 'anthropic-compat') {
 				// a gateway speaking the Anthropic Messages API. Most of them list no models, so
 				// the card also takes the model names the seller gave (comma separated).
-				const entered = (m.anthropic_compat_models || []).join(', ');
+				const compatModels = (m.anthropic_compat_models || []).join(', ');
 				return `${cardOpen(p, order)}
           ${provHead(p, on, 'MCP Naota', (on ? t('models.st_connected') : t('models.st_not_connected')) + ' · ' + p.models.length + ' model', true, order)}
           ${infoBody(esc(t('models.ac_note')))}
           <div class="prov-action" style="flex-wrap:wrap">
             <input class="js-input" id="acLabel" spellcheck="false" style="flex:1 1 100%" placeholder="${esc(t('models.adv_label_ph'))}">
             <input class="js-input" id="acBase" inputmode="url" spellcheck="false" style="flex:1 1 100%" value="${esc(m.anthropic_compat_base || '')}" placeholder="${esc(t('models.ac_base_ph'))}">
-            <input class="js-input" id="acModels" list="acModelSug" spellcheck="false" autocomplete="off" style="flex:1 1 100%${entered ? '' : ';display:none'}" value="${esc(entered)}" placeholder="${esc(t('models.ac_models_ph'))}">
+            <input class="js-input" id="acModels" list="acModelSug" spellcheck="false" autocomplete="off" style="flex:1 1 100%${compatModels ? '' : ';display:none'}" value="${esc(compatModels)}" placeholder="${esc(t('models.ac_models_ph'))}">
             <datalist id="acModelSug"></datalist>
-            <input class="js-input" id="acKey" ${SECRET_ATTRS} style="flex:1" placeholder="${on && hidden ? esc(t('models.key_change_ph', { duoi: hidden })) : esc(t('models.ac_key_ph'))}">
+            <input class="js-input" id="acKey" ${SECRET_ATTRS} style="flex:1" placeholder="${on && keyTail ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.ac_key_ph'))}">
             <button class="gcard-btn" id="acSave">${on ? esc(t('common.save')) : esc(t('models.connect'))}</button>
             ${on ? `<button class="gcard-btn ghost" data-disc="${p.id}">${esc(t('models.disconnect'))}</button>` : ''}
             <span id="acMsg" class="gcard-meta" style="flex:1 1 100%"></span>
@@ -5617,7 +5622,7 @@
 					order && multiKey.indexOf(p.id) >= 0
 						? acctList(p)
 						: p.needs_key
-							? `<div class="prov-action">${!on && multiKey.indexOf(p.id) >= 0 ? acctNameField(p.id) : ''}<input class="js-input" id="pk-${p.id}" ${SECRET_ATTRS} placeholder="${on ? esc(t('models.key_change_ph', { duoi: hidden })) : esc(t('models.key_ph'))}"><button class="gcard-btn" data-pk="${p.id}">${on ? esc(t('models.key_change')) : esc(t('models.connect'))}</button>${on && !order ? `<button class="gcard-btn ghost" data-disc="${p.id}">${esc(t('models.disconnect'))}</button>` : ''}</div>`
+							? `<div class="prov-action">${!on && multiKey.indexOf(p.id) >= 0 ? acctNameField(p.id) : ''}<input class="js-input" id="pk-${p.id}" ${SECRET_ATTRS} placeholder="${on ? esc(t('models.key_change_ph', { duoi: keyTail })) : esc(t('models.key_ph'))}"><button class="gcard-btn" data-pk="${p.id}">${on ? esc(t('models.key_change')) : esc(t('models.connect'))}</button>${on && !order ? `<button class="gcard-btn ghost" data-disc="${p.id}">${esc(t('models.disconnect'))}</button>` : ''}</div>`
 							: `<div class="prov-note">${esc(t('models.no_key_note'))}</div>`
 				}
         ${ordActs(p, order, { add: order && multiKey.indexOf(p.id) >= 0 ? 'key' : '' })}
@@ -5721,10 +5726,10 @@
 		});
 		// Nguồn xác thực của gói Claude Code. Vẽ lại cả trang sau khi lưu vì cảnh báo phụ thuộc
 		// cả lựa chọn này LẪN model việc nền - chỉ server mới ghép được hai thứ đó.
-		el.querySelectorAll('input[name="claudeAuth"]').forEach((resp) => {
-			resp.onchange = async () => {
-				if (!resp.checked) return;
-				await saveSetting('model', { claude_auth: resp.value });
+		el.querySelectorAll('input[name="claudeAuth"]').forEach((radio) => {
+			radio.onchange = async () => {
+				if (!radio.checked) return;
+				await saveSetting('model', { claude_auth: radio.value });
 				renderModelsCloudTab(el);
 			};
 		});
@@ -5733,10 +5738,10 @@
 			btn.onclick = async () => {
 				const provId = btn.dataset.pk;
 				const input = document.getElementById('pk-' + provId);
-				const v = ((input && input.value) || '').trim();
+				const value = ((input && input.value) || '').trim();
 				const label = takeAcctName(el, provId);
 				if (label === null) return;
-				if (!v) {
+				if (!value) {
 					if (input) input.focus();
 					return;
 				}
@@ -5744,7 +5749,7 @@
 				btn.textContent = t('settings.saving');
 				await saveSetting(
 					'model',
-					label ? { [KEYFIELD[provId]]: v, key_label: label } : { [KEYFIELD[provId]]: v },
+					label ? { [KEYFIELD[provId]]: value, key_label: label } : { [KEYFIELD[provId]]: value },
 				);
 				renderModelsCloudTab(el);
 			};
@@ -5752,11 +5757,11 @@
 		const ollamaSave = document.getElementById('ocSave');
 		if (ollamaSave)
 			ollamaSave.onclick = async () => {
-				const root = (document.getElementById('ocBase').value || '').trim();
-				const k = (document.getElementById('ocKey').value || '').trim();
-				const message = document.getElementById('ocMsg');
-				if (!/^https?:\/\//i.test(root)) {
-					message.textContent = t('models.oc_need_base');
+				const baseUrl = (document.getElementById('ocBase').value || '').trim();
+				const apiKey = (document.getElementById('ocKey').value || '').trim();
+				const msgEl = document.getElementById('ocMsg');
+				if (!/^https?:\/\//i.test(baseUrl)) {
+					msgEl.textContent = t('models.oc_need_base');
 					document.getElementById('ocBase').focus();
 					return;
 				}
@@ -5765,12 +5770,12 @@
 				// The server reads {base}/models with this key (the seller's own model list) and saves only on success. A seller
 				// that lists none gets the model box opened, then one tiny chat call with the typed model.
 				let resp;
-				const lbl = ((document.getElementById('ocLabel') || {}).value || '').trim();
+				const label = ((document.getElementById('ocLabel') || {}).value || '').trim();
 				const modelList = ((document.getElementById('ocModels') || {}).value || '').trim();
 				try {
 					resp = await postJson(
 						'/provider/openai-compat/connect',
-						{ base: root, key: k, models: modelList, label: lbl },
+						{ base: baseUrl, key: apiKey, models: modelList, label: label },
 						60000,
 					);
 				} catch (err) {
@@ -5779,7 +5784,7 @@
 				if (!resp || !resp.ok) {
 					ollamaSave.disabled = false;
 					ollamaSave.textContent = t('models.connect');
-					message.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || t('app.err_cap'));
+					msgEl.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || t('app.err_cap'));
 					if (resp && resp.need_models) {
 						const pane = document.getElementById('ocModels');
 						if (pane) {
@@ -5796,12 +5801,12 @@
 		const accountSave = document.getElementById('acSave');
 		if (accountSave)
 			accountSave.onclick = async () => {
-				const root = (document.getElementById('acBase').value || '').trim();
-				const k = (document.getElementById('acKey').value || '').trim();
+				const baseUrl = (document.getElementById('acBase').value || '').trim();
+				const apiKey = (document.getElementById('acKey').value || '').trim();
 				const modelList = (document.getElementById('acModels').value || '').trim();
-				const message = document.getElementById('acMsg');
-				if (!/^https?:\/\//i.test(root)) {
-					message.textContent = t('models.oc_need_base');
+				const msgEl = document.getElementById('acMsg');
+				if (!/^https?:\/\//i.test(baseUrl)) {
+					msgEl.textContent = t('models.oc_need_base');
 					document.getElementById('acBase').focus();
 					return;
 				}
@@ -5809,11 +5814,11 @@
 				accountSave.textContent = t('settings.checking');
 				// The server tries {base}/v1/models, else one tiny /v1/messages call with the first model; saves only on success.
 				let resp;
-				const lbl = ((document.getElementById('acLabel') || {}).value || '').trim();
+				const label = ((document.getElementById('acLabel') || {}).value || '').trim();
 				try {
 					resp = await postJson(
 						'/provider/anthropic-compat/connect',
-						{ base: root, key: k, models: modelList, label: lbl },
+						{ base: baseUrl, key: apiKey, models: modelList, label: label },
 						60000,
 					);
 				} catch (err) {
@@ -5822,19 +5827,19 @@
 				if (!resp || !resp.ok) {
 					accountSave.disabled = false;
 					accountSave.textContent = t('models.connect');
-					message.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || t('app.err_cap'));
+					msgEl.innerHTML = WARN_ICON + ' ' + esc((resp && resp.error) || t('app.err_cap'));
 					// the model box stays hidden (the list comes from the gateway, picked under Main model) until a
 					// gateway turns out to list nothing. Then it opens with the usual names to pick from.
 					if (resp && resp.need_models) {
-						const pane = document.getElementById('acModels'),
-							download = document.getElementById('acModelSug');
-						if (download)
-							download.innerHTML = (resp.suggest || [])
-								.map((val) => `<option value="${esc(val)}"></option>`)
+						const modelsInput = document.getElementById('acModels'),
+							datalist = document.getElementById('acModelSug');
+						if (datalist)
+							datalist.innerHTML = (resp.suggest || [])
+								.map((modelId) => `<option value="${esc(modelId)}"></option>`)
 								.join('');
-						if (pane) {
-							pane.style.display = '';
-							pane.focus();
+						if (modelsInput) {
+							modelsInput.style.display = '';
+							modelsInput.focus();
 						}
 					}
 					return;
@@ -5853,13 +5858,13 @@
 		});
 		const local = el.querySelector('[data-oauth-login]');
 		// The first sign-in waits for the account's name and saves it as account 1's label before the link opens.
-		const named = (provId, run) => async () => {
+		const named = (provId, action) => async () => {
 			const label = takeAcctName(el, provId);
 			if (label === null) return;
 			try {
 				await savePlanName(provId, label);
 			} catch {}
-			run();
+			action();
 		};
 		if (local) local.onclick = named('openai-oauth', () => startOauthLogin(el));
 		const obs = el.querySelector('[data-oauth-browser]');
@@ -5937,26 +5942,31 @@
 		const mcpConn = el.querySelector('[data-muse-connect]');
 		if (mcpConn)
 			mcpConn.onclick = async () => {
-				const box = (key) => el.querySelector(`[data-muse-f="${key}"]`);
-				const val = (key) => ((box(key) || {}).value || '').trim();
+				const field = (key) => el.querySelector(`[data-muse-f="${key}"]`);
+				const fieldValue = (key) => ((field(key) || {}).value || '').trim();
 				const message = el.querySelector('#museMsg');
 				const muP = provs.find((entry) => entry.id === 'muse') || {};
-				if (!val('cookie') && !((muP.muse || {}).accounts || []).length) {
-					if (box('cookie')) box('cookie').focus();
+				if (!fieldValue('cookie') && !((muP.muse || {}).accounts || []).length) {
+					if (field('cookie')) field('cookie').focus();
 					if (message) message.innerHTML = Icons.warn(t('models.muse_need_cookie'));
 					return;
 				}
 				mcpConn.disabled = true;
-				const old = mcpConn.textContent;
+				const oldText = mcpConn.textContent;
 				mcpConn.textContent = t('models.trying');
 				if (message) message.textContent = t('models.muse_testing');
 				const resp = await postJson(
 					'/provider/muse/connect',
-					{ label: val('label'), cookie: val('cookie'), base: val('base'), key: val('key') },
+					{
+						label: fieldValue('label'),
+						cookie: fieldValue('cookie'),
+						base: fieldValue('base'),
+						key: fieldValue('key'),
+					},
 					180000,
 				);
 				mcpConn.disabled = false;
-				mcpConn.textContent = old;
+				mcpConn.textContent = oldText;
 				if (!resp || !resp.ok) {
 					if (message) message.innerHTML = Icons.warn((resp && resp.error) || t('app.err_cap'));
 					return;
@@ -5981,14 +5991,14 @@
 		if (gkLine)
 			gkLine.onclick = async () => {
 				const msg = el.querySelector('#grokMsg'),
-					pane = el.querySelector('#grokBox');
+					grokBox = el.querySelector('#grokBox');
 				const label = takeAcctName(el, 'grok-cli');
 				if (label === null) return;
 				try {
 					await savePlanName('grok-cli', label);
 				} catch {}
 				gkLine.disabled = true;
-				const old = gkLine.textContent;
+				const oldText = gkLine.textContent;
 				gkLine.textContent = t('models.opening');
 				if (msg) msg.textContent = t('models.grok_ask');
 				let resp = null;
@@ -5998,7 +6008,7 @@
 					resp = { ok: false, error: t('common.net_err') };
 				}
 				gkLine.disabled = false;
-				gkLine.textContent = old;
+				gkLine.textContent = oldText;
 				if (!resp || !resp.ok) {
 					if (msg) msg.innerHTML = Icons.warn((resp && resp.error) || t('models.cant_open'));
 					return;
@@ -6009,9 +6019,9 @@
 				}
 				// Link + mã hiện ra để người dùng mở trên MÁY CỦA HỌ - đây là cả lý do tồn tại của
 				// đường device code: máy chạy Naota (VPS) không cần có trình duyệt.
-				if (pane) {
-					pane.style.display = '';
-					pane.innerHTML =
+				if (grokBox) {
+					grokBox.style.display = '';
+					grokBox.innerHTML =
 						`<div>${esc(t('models.grok_open'))}<br><a href="${esc(resp.url)}" target="_blank" rel="noopener">${esc(resp.url)}</a></div>` +
 						(resp.code
 							? `<div>${esc(t('models.grok_code'))} <code>${esc(resp.code)}</code></div>`
@@ -6022,20 +6032,20 @@
 				// Vẽ lại phần "CLI đang nói gì" dưới link. Bản cũ chỉ có một dòng "đang chờ" quay
 				// mãi, nên người dùng xác nhận xong trên accounts.x.ai mà thẻ vẫn im thì không ai biết
 				// `grok login` đang kẹt ở đâu - đúng lỗi báo ngày 28/08/2026.
-				const veLog = (data, finished) => {
-					if (!pane || !data || !data.nhat_ky || !data.nhat_ky.length) return;
-					const close = data.nhat_ky.filter((val) => !/^\[/.test(val));
-					const last = close.length ? close[close.length - 1] : '';
-					let hh = pane.querySelector('#grokLog');
-					if (!hh) {
-						hh = document.createElement('div');
-						hh.id = 'grokLog';
-						hh.className = 'gcard-meta';
-						hh.style.marginTop = '6px';
-						pane.appendChild(hh);
+				const veLog = (status, finished) => {
+					if (!grokBox || !status || !status.nhat_ky || !status.nhat_ky.length) return;
+					const lines = status.nhat_ky.filter((line) => !/^\[/.test(line));
+					const last = lines.length ? lines[lines.length - 1] : '';
+					let logEl = grokBox.querySelector('#grokLog');
+					if (!logEl) {
+						logEl = document.createElement('div');
+						logEl.id = 'grokLog';
+						logEl.className = 'gcard-meta';
+						logEl.style.marginTop = '6px';
+						grokBox.appendChild(logEl);
 					}
-					hh.innerHTML = finished
-						? `${esc(t('models.grok_log'))}<br><code style="white-space:pre-wrap">${esc(data.nhat_ky.slice(-8).join('\n'))}</code>`
+					logEl.innerHTML = finished
+						? `${esc(t('models.grok_log'))}<br><code style="white-space:pre-wrap">${esc(status.nhat_ky.slice(-8).join('\n'))}</code>`
 						: last
 							? `Grok CLI: <code>${esc(last.slice(0, 160))}</code>`
 							: '';
@@ -6118,23 +6128,23 @@
 					message.innerHTML = Icons.warn((resp && resp.error) || t('models.not_works')) + mcpTxt2;
 					// Chưa dùng được thì hiện luôn chỗ Naota đã nhìn: binary nào, thư mục nào, trong đó
 					// có file gì. Chỉ TÊN file và TÊN khoá - giá trị trong auth.json là token thật.
-					const cooldown = resp && resp.chan_doan,
+					const diag = resp && resp.chan_doan,
 						pane2 = el.querySelector('#grokBox');
-					if (cooldown && pane2) {
+					if (diag && pane2) {
 						pane2.style.display = '';
 						const fs =
-							(cooldown.files || []).map((val) => val.ten).join(', ') || t('models.diag_empty');
+							(diag.files || []).map((file) => file.ten).join(', ') || t('models.diag_empty');
 						pane2.innerHTML =
 							`<div class="gcard-meta">${esc(t('models.diag_intro'))}<br>` +
-							`binary <code>${esc(cooldown.cli_path || t('models.diag_missing'))}</code><br>` +
-							`${esc(t('models.diag_dir'))} <code>${esc(cooldown.home || '')}</code> - ${esc(cooldown.home_ton_tai ? t('models.diag_yes') : t('models.diag_no_have'))}<br>` +
+							`binary <code>${esc(diag.cli_path || t('models.diag_missing'))}</code><br>` +
+							`${esc(t('models.diag_dir'))} <code>${esc(diag.home || '')}</code> - ${esc(diag.home_ton_tai ? t('models.diag_yes') : t('models.diag_no_have'))}<br>` +
 							`${esc(t('models.diag_files'))} <code>${esc(fs)}</code><br>` +
-							`${esc(t('models.diag_token'))} <b>${esc(cooldown.co_token ? t('models.diag_yes') : t('models.diag_no'))}</b>` +
-							(cooldown.khoa_cap_cao && cooldown.khoa_cap_cao.length
-								? `<br>${esc(t('models.diag_keys'))} <code>${esc(cooldown.khoa_cap_cao.slice(0, 20).join(', '))}</code>`
+							`${esc(t('models.diag_token'))} <b>${esc(diag.co_token ? t('models.diag_yes') : t('models.diag_no'))}</b>` +
+							(diag.khoa_cap_cao && diag.khoa_cap_cao.length
+								? `<br>${esc(t('models.diag_keys'))} <code>${esc(diag.khoa_cap_cao.slice(0, 20).join(', '))}</code>`
 								: '') +
-							(cooldown.nhat_ky && cooldown.nhat_ky.length
-								? `<br>${esc(t('models.diag_last'))}<br><code style="white-space:pre-wrap">${esc(cooldown.nhat_ky.slice(-8).join('\n'))}</code>`
+							(diag.nhat_ky && diag.nhat_ky.length
+								? `<br>${esc(t('models.diag_last'))}<br><code style="white-space:pre-wrap">${esc(diag.nhat_ky.slice(-8).join('\n'))}</code>`
 								: '') +
 							`</div>`;
 					}
@@ -6174,17 +6184,17 @@
 		);
 		if (!rong.length) return;
 		let coThem = false;
-		for (const entry of rong) {
-			_daHoiModel.add(entry.id);
+		for (const prov of rong) {
+			_daHoiModel.add(prov.id);
 			try {
 				const resp = await (
-					await fetch('/provider/models?provider=' + encodeURIComponent(entry.id) + '&refresh=1')
+					await fetch('/provider/models?provider=' + encodeURIComponent(prov.id) + '&refresh=1')
 				).json();
 				// `live` = vừa lấy được thật và server đã ghi vào catalog → vẽ lại là con số đúng.
 				if (resp && resp.live && resp.models && resp.models.length) coThem = true;
 				else if (resp && resp.error) {
 					const pane = node.querySelector('#oauthMsg');
-					if (pane && entry.kind === 'oauth' && !pane.textContent.trim())
+					if (pane && prov.kind === 'oauth' && !pane.textContent.trim())
 						pane.innerHTML = Icons.warn(resp.error);
 				}
 			} catch {}
@@ -6210,29 +6220,29 @@
 	function takeAcctName(node, provId) {
 		const input = node.querySelector(`[data-acname="${provId}"]`);
 		if (!input) return '';
-		const val = input.value.trim();
-		if (!val) {
+		const typed = input.value.trim();
+		if (!typed) {
 			input.classList.add('need');
 			input.placeholder = t('models.acname_need');
 			input.focus();
 			return null;
 		}
 		input.classList.remove('need');
-		return val;
+		return typed;
 	}
 	async function savePlanName(provId, title) {
 		if (!title || title === ACCT_NAMES[provId]) return;
-		const list = (
+		const accounts = (
 			ACCT_ITEMS[provId] && ACCT_ITEMS[provId].length
 				? ACCT_ITEMS[provId]
 				: [{ id: 'main', label: '', enabled: true }]
-		).map((anchor) => ({
-			id: anchor.id,
-			label: anchor.id === 'main' ? title : anchor.label || '',
-			enabled: anchor.enabled !== false,
+		).map((acct) => ({
+			id: acct.id,
+			label: acct.id === 'main' ? title : acct.label || '',
+			enabled: acct.enabled !== false,
 		}));
 		ACCT_NAMES[provId] = title;
-		await saveSetting('model', { accounts: { provider: provId, items: list } });
+		await saveSetting('model', { accounts: { provider: provId, items: accounts } });
 	}
 	// " · name" for a plan card's status line, "" when account 1 has none yet.
 	const acctNameTag = (provId) => (ACCT_NAMES[provId] ? ' · ' + ACCT_NAMES[provId] : '');
@@ -6241,12 +6251,10 @@
 	// 1's, so a card running on a Max account still read "Pro" (owner's video, 10/11/2026).
 	const acctInUse = (provId) => {
 		const nowSec = Date.now() / 1000;
-		const ln = ACCT_KEYED[provId] ? [] : ACCT_ITEMS[provId] || [];
+		const list = ACCT_KEYED[provId] ? [] : ACCT_ITEMS[provId] || [];
 		const current =
-			ln.length > 1
-				? ln.find(
-						(anchor) => anchor.enabled && anchor.signed_in && !(anchor.resting_until > nowSec),
-					)
+			list.length > 1
+				? list.find((acct) => acct.enabled && acct.signed_in && !(acct.resting_until > nowSec))
 				: null;
 		return current && !(current.main || current.id === 'main') ? current : null;
 	};
@@ -6258,13 +6266,13 @@
 				acctNameTag(provId) +
 				(mine || [])
 					.filter(Boolean)
-					.map((val) => ' · ' + val)
+					.map((part) => ' · ' + part)
 					.join('')
 			);
 		const no = (ACCT_ITEMS[provId] || []).indexOf(current) + 1;
 		return [current.label || t('models.pacct_n', { n: no }), current.email, current.plan]
 			.filter(Boolean)
-			.map((val) => ' · ' + val)
+			.map((part) => ' · ' + part)
 			.join('');
 	};
 	// A subscription CLI with nothing set picks its own model by plan, which Naota cannot read: say so instead of "default".
@@ -6277,16 +6285,16 @@
 				: t('models.mp_default');
 
 	function bindOrderCards(el, c) {
-		const OPEN_MARK = window.NaotaModelsOrder;
+		const orderKit = window.NaotaModelsOrder;
 		const save = async (diff) => {
 			await saveSetting('model', diff);
 			c.again();
 		};
 		const items = (provId) =>
-			(c.accts[provId] || []).map((anchor) => ({
-				id: anchor.id,
-				label: anchor.label,
-				enabled: !!anchor.enabled,
+			(c.accts[provId] || []).map((acct) => ({
+				id: acct.id,
+				label: acct.label,
+				enabled: !!acct.enabled,
 			}));
 		// `removed` names the accounts to delete; one merely missing from `list` (a stale page) is kept by the server.
 		const saveAcc = (provId, arr, dropped) =>
@@ -6296,19 +6304,22 @@
 			(btn) =>
 				(btn.onclick = () => {
 					btn.disabled = true;
-					save({ order: OPEN_MARK.swapAt(c.order, Number(btn.dataset.swap)) });
+					save({ order: orderKit.swapAt(c.order, Number(btn.dataset.swap)) });
 				}),
 		);
-		OPEN_MARK.bindDrag(el, {
-			onDrop: (k, src, dest) => {
-				if (k === 'prov') save({ order: OPEN_MARK.move(c.order, src, dest) });
-				else if (k.indexOf('acct:') === 0)
-					saveAcc(k.slice(5), OPEN_MARK.move(items(k.slice(5)), src, dest));
-				else if (k.indexOf('pacct:') === 0)
-					saveAcc(k.slice(6), OPEN_MARK.move(items(k.slice(6)), src, dest));
-				else if (k.indexOf('adv:') === 0)
+		orderKit.bindDrag(el, {
+			onDrop: (kind, src, dst) => {
+				if (kind === 'prov') save({ order: orderKit.move(c.order, src, dst) });
+				else if (kind.indexOf('acct:') === 0)
+					saveAcc(kind.slice(5), orderKit.move(items(kind.slice(5)), src, dst));
+				else if (kind.indexOf('pacct:') === 0)
+					saveAcc(kind.slice(6), orderKit.move(items(kind.slice(6)), src, dst));
+				else if (kind.indexOf('adv:') === 0)
 					save({
-						adv_keys: { provider: k.slice(4), items: OPEN_MARK.move(items(k.slice(4)), src, dest) },
+						adv_keys: {
+							provider: kind.slice(4),
+							items: orderKit.move(items(kind.slice(4)), src, dst),
+						},
 					});
 			},
 		});
@@ -6322,21 +6333,21 @@
 		let openPop = null;
 		const closePop = () => {
 			if (!openPop) return;
-			const opt = openPop;
+			const pop = openPop;
 			openPop = null;
-			if (opt.slider) opt.slider.destroy();
-			if (opt.onClose) opt.onClose();
-			opt.el.remove();
-			if (opt.back) opt.back.remove();
-			if (opt.btn) opt.btn.setAttribute('aria-expanded', 'false');
+			if (pop.slider) pop.slider.destroy();
+			if (pop.onClose) pop.onClose();
+			pop.el.remove();
+			if (pop.back) pop.back.remove();
+			if (pop.btn) pop.btn.setAttribute('aria-expanded', 'false');
 		};
 		// A phone keeps its keyboard down until a box is tapped; a computer types at once.
 		const phone = () => window.matchMedia('(max-width: 600px)').matches;
-		const shell = (wrapper, klass, heading, subtitle, brandIcon) => {
+		const shell = (wrapper, cssClass, heading, subtitle, brandIcon) => {
 			const backBtn = document.createElement('div');
 			backBtn.className = 'ord-sheet-back';
 			const popover = document.createElement('div');
-			popover.className = 'ord-pop ord-sheet ' + klass;
+			popover.className = 'ord-pop ord-sheet ' + cssClass;
 			popover.setAttribute('aria-modal', 'true');
 			popover.innerHTML = `<div class="ord-sheet-grab" aria-hidden="true"></div>
         <div class="ord-sheet-head">${brandIcon || ''}<b>${esc(heading)}${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</b>
@@ -6355,25 +6366,25 @@
 		el._ordClose = closePop;
 		// One pair of document listeners for every visit of the page (2026-11-10): `el` is a new element each time, and
 		// a pair bound per element stayed on the document with its old page for good. They act on the page drawn last.
-		OPEN_MARK._closeOwner = el;
-		if (!OPEN_MARK._closeBound) {
-			OPEN_MARK._closeBound = true;
+		orderKit._closeOwner = el;
+		if (!orderKit._closeBound) {
+			orderKit._closeBound = true;
 			document.addEventListener(
 				'pointerdown',
 				(ev) => {
-					const opt = OPEN_MARK._closeOwner;
+					const owner = orderKit._closeOwner;
 					if (
-						opt &&
-						opt._ordClose &&
+						owner &&
+						owner._ordClose &&
 						!(ev.target.closest && ev.target.closest('.ord-chips, .ord-pop'))
 					)
-						opt._ordClose();
+						owner._ordClose();
 				},
 				true,
 			);
 			document.addEventListener('keydown', (ev) => {
-				const opt = OPEN_MARK._closeOwner;
-				if (ev.key === 'Escape' && opt && opt._ordClose) opt._ordClose();
+				const owner = orderKit._closeOwner;
+				if (ev.key === 'Escape' && owner && owner._ordClose) owner._ordClose();
 			});
 		}
 		const opened = (button, sheet, range, onHide) => {
@@ -6392,27 +6403,27 @@
 				label: provId,
 			};
 		const logoOf = (provId) => {
-			const LBL = window.NaotaProviderLogos,
-				str = LBL ? LBL.svg(provId) : '';
-			return `<span class="prov-logo sm${str ? '' : ' ic-tile'}">${str || ic('key-round')}</span>`;
+			const logos = window.NaotaProviderLogos,
+				svg = logos ? logos.svg(provId) : '';
+			return `<span class="prov-logo sm${svg ? '' : ' ic-tile'}">${svg || ic('key-round')}</span>`;
 		};
 		// A menu in the Tasks page's style: groups of finger-sized rows, an icon tile in front, a short line under the
 		// label, the risky one in red at the end. Row: { ic, label, sub, tone, danger, sel, run }. A falsy row is skipped.
-		const menuSheet = (button, heading, clusters, subtitle, brandIcon) => {
+		const menuSheet = (button, heading, groups, subtitle, brandIcon) => {
 			closePop();
 			const sheet = shell(null, 'ord-msheet', heading, subtitle, brandIcon);
 			sheet.pop.setAttribute('role', 'dialog');
 			sheet.pop.setAttribute('aria-label', heading);
-			const flatList = [];
-			sheet.body.innerHTML = clusters
-				.map((grp) => (grp || []).filter(Boolean))
-				.filter((grp) => grp.length)
+			const flatItems = [];
+			sheet.body.innerHTML = groups
+				.map((group) => (group || []).filter(Boolean))
+				.filter((group) => group.length)
 				.map(
-					(grp) =>
-						`<div class="ord-mgrp">${grp
-							.map((match) => {
-								flatList.push(match);
-								return `<button type="button" class="ord-mi${match.danger ? ' danger' : ''}${match.tone ? ' ' + match.tone : ''}" data-mi="${flatList.length - 1}"${match.sel ? ' aria-current="true"' : ''}><span class="ord-mic">${ic(match.ic)}</span><span class="ord-mt">${esc(match.label)}${match.sub ? `<span class="ord-ms">${esc(match.sub)}</span>` : ''}</span></button>`;
+					(group) =>
+						`<div class="ord-mgrp">${group
+							.map((item) => {
+								flatItems.push(item);
+								return `<button type="button" class="ord-mi${item.danger ? ' danger' : ''}${item.tone ? ' ' + item.tone : ''}" data-mi="${flatItems.length - 1}"${item.sel ? ' aria-current="true"' : ''}><span class="ord-mic">${ic(item.ic)}</span><span class="ord-mt">${esc(item.label)}${item.sub ? `<span class="ord-ms">${esc(item.sub)}</span>` : ''}</span></button>`;
 							})
 							.join('')}</div>`,
 				)
@@ -6420,21 +6431,21 @@
 			sheet.body.onclick = (ev) => {
 				const btn = ev.target.closest('.ord-mi[data-mi]');
 				if (!btn) return;
-				const match = flatList[Number(btn.dataset.mi)];
-				if (match.sel) return;
+				const item = flatItems[Number(btn.dataset.mi)];
+				if (item.sel) return;
 				closePop();
-				match.run();
+				item.run();
 			};
 			opened(button, sheet);
 			return sheet;
 		};
 		// The browser's confirm box is replaced by a sheet: Keep, and the risky button in red.
-		const confirmSheet = (button, heading, str, okText, okIcon, run) => {
+		const confirmSheet = (button, heading, bodyText, okText, okIcon, run) => {
 			closePop();
 			const sheet = shell(null, 'ord-msheet', heading);
 			sheet.pop.setAttribute('role', 'alertdialog');
 			sheet.pop.setAttribute('aria-label', heading);
-			sheet.body.innerHTML = `<p class="ord-cq">${esc(str)}</p>
+			sheet.body.innerHTML = `<p class="ord-cq">${esc(bodyText)}</p>
         <div class="ord-btns"><button type="button" class="ord-btn" data-cf="no">${esc(t('models.keep'))}</button>
           <button type="button" class="ord-btn red" data-cf="yes">${ic(okIcon)}${esc(okText)}</button></div>`;
 			sheet.body.onclick = (ev) => {
@@ -6452,13 +6463,13 @@
 			const sh = shell(null, 'ord-msheet', heading, subtitle);
 			sh.pop.setAttribute('role', 'dialog');
 			sh.pop.setAttribute('aria-label', heading);
-			sh.body.innerHTML = `<div class="ord-sform">${inputs.map((val) => `<input class="js-input" data-f="${val.f}"${val.secret ? ' ' + SECRET_ATTRS : ''}${val.mode ? ` inputmode="${val.mode}" spellcheck="false"` : ''} placeholder="${esc(val.ph)}" value="${esc(val.value || '')}">`).join('')}
+			sh.body.innerHTML = `<div class="ord-sform">${inputs.map((spec) => `<input class="js-input" data-f="${spec.f}"${spec.secret ? ' ' + SECRET_ATTRS : ''}${spec.mode ? ` inputmode="${spec.mode}" spellcheck="false"` : ''} placeholder="${esc(spec.ph)}" value="${esc(spec.value || '')}">`).join('')}
         ${memo ? `<div class="ord-offnote">${ic('info')}<span>${esc(memo)}</span></div>` : ''}
         <div class="ord-sfmsg gcard-meta"></div>
         <div class="ord-btns"><button type="button" class="ord-btn" data-sf="cancel">${esc(t('common.cancel'))}</button>
           <button type="button" class="ord-btn pri" data-sf="save">${ic('check')}${esc(okText)}</button></div></div>`;
-			const box = (file) => sh.body.querySelector(`[data-f="${file}"]`);
-			const val = (file) => ((box(file) || {}).value || '').trim();
+			const field = (name) => sh.body.querySelector(`[data-f="${name}"]`);
+			const fieldValue = (name) => ((field(name) || {}).value || '').trim();
 			sh.body.onclick = async (ev) => {
 				const btn = ev.target.closest('[data-sf]');
 				if (!btn) return;
@@ -6467,7 +6478,7 @@
 					return;
 				}
 				btn.disabled = true;
-				const error = await onSave(val, box);
+				const error = await onSave(fieldValue, field);
 				if (error) {
 					btn.disabled = false;
 					if (error !== true)
@@ -6478,14 +6489,14 @@
 			};
 			opened(button, sh);
 			if (!phone()) {
-				const file = sh.body.querySelector('input');
-				if (file) file.focus();
+				const firstInput = sh.body.querySelector('input');
+				if (firstInput) firstInput.focus();
 			}
 			return sh;
 		};
-		const need = (pane, file) => {
-			const val = pane(file);
-			if (val) val.focus();
+		const need = (read, name) => {
+			const value = read(name);
+			if (value) value.focus();
 			return true;
 		};
 
@@ -6500,15 +6511,15 @@
 					{ f: 'key', ph: t('models.acct_key_ph'), secret: 1 },
 				],
 				t('common.save'),
-				(value, pane) => {
-					if (!value('key')) return need(pane, 'key');
-					const ln = items(provId);
-					ln.push({
-						label: value('label') || t('models.acct_n', { n: ln.length + 1 }),
+				(read, field) => {
+					if (!read('key')) return need(field, 'key');
+					const list = items(provId);
+					list.push({
+						label: read('label') || t('models.acct_n', { n: list.length + 1 }),
 						enabled: true,
-						key: value('key'),
+						key: read('key'),
 					});
-					saveAcc(provId, ln);
+					saveAcc(provId, list);
 				},
 				t('models.acct_add_note'),
 			);
@@ -6522,7 +6533,7 @@
 
 		// ---- Muse: every change goes through /provider/muse/ ----
 		const museInfo = () => cardOf('muse').muse || {};
-		const musePost = (href, content) => postJson(href, content, 180000);
+		const musePost = (href, payload) => postJson(href, payload, 180000);
 		const museAddSheet = (button) =>
 			formSheet(
 				button,
@@ -6533,12 +6544,12 @@
 					{ f: 'cookie', ph: t('models.muse_cookie_ph'), secret: 1 },
 				],
 				t('models.muse_connect_short'),
-				async (value, pane) => {
-					if (!value('cookie')) return need(pane, 'cookie');
+				async (read, field) => {
+					if (!read('cookie')) return need(field, 'cookie');
 					const resp = await musePost('/provider/muse/account', {
 						op: 'add',
-						label: value('label'),
-						cookie: value('cookie'),
+						label: read('label'),
+						cookie: read('cookie'),
 					});
 					if (!resp || !resp.ok) return (resp && resp.error) || t('app.err_cap');
 					setTimeout(c.again, 0);
@@ -6570,11 +6581,11 @@
 					},
 				],
 				t('common.save'),
-				async (value) => {
+				async (read) => {
 					const resp = await musePost('/provider/muse/gateway', {
-						base: value('base'),
-						key: value('key'),
-						models: value('models'),
+						base: read('base'),
+						key: read('key'),
+						models: read('models'),
 					});
 					if (!resp || !resp.ok) return (resp && resp.error) || t('app.err_cap');
 					forgetModelLists();
@@ -6585,19 +6596,19 @@
 				},
 				t('models.muse_gw_note'),
 			);
-		const museCookieSheet = (button, anchor) =>
+		const museCookieSheet = (button, acct) =>
 			formSheet(
 				button,
 				t('models.muse_recookie'),
-				anchor.label || 'Muse',
+				acct.label || 'Muse',
 				[{ f: 'cookie', ph: t('models.muse_cookie_ph'), secret: 1 }],
 				t('common.save'),
-				async (value, pane) => {
-					if (!value('cookie')) return need(pane, 'cookie');
+				async (read, field) => {
+					if (!read('cookie')) return need(field, 'cookie');
 					const resp = await musePost('/provider/muse/account', {
 						op: 'cookie',
-						id: anchor.id,
-						cookie: value('cookie'),
+						id: acct.id,
+						cookie: read('cookie'),
 					});
 					if (!resp || !resp.ok) return (resp && resp.error) || t('app.err_cap');
 					setTimeout(c.again, 0);
@@ -6608,8 +6619,8 @@
 		el.querySelectorAll('[data-muse-menu]').forEach(
 			(btn) =>
 				(btn.onclick = () => {
-					const arr = museInfo().accounts || [];
-					const a = arr.find((val) => val.id === btn.dataset.museMenu) || {
+					const list = museInfo().accounts || [];
+					const a = list.find((acct) => acct.id === btn.dataset.museMenu) || {
 						id: btn.dataset.museMenu,
 					};
 					const title = a.label || t('models.muse_acct_n');
@@ -6648,7 +6659,7 @@
 										confirmSheet(
 											btn,
 											t('models.rm_t', { ten: title }),
-											t(arr.length > 1 ? 'models.muse_rm_q' : 'models.muse_rm_last_q', {
+											t(list.length > 1 ? 'models.muse_rm_q' : 'models.muse_rm_last_q', {
 												ten: title,
 											}),
 											t('models.acct_rm'),
@@ -6666,46 +6677,46 @@
 		// ---- A gateway card (OpenAI Compatible or Claude Compatible): one gateway
 		// = a name, an address, a key and (for a seller that lists none) model names. The server checks the address and
 		// the key before it saves (/provider/<card>/connect). ----
-		const advSheet = (button, grp, ADVANCED) =>
+		const advSheet = (button, acct, advId) =>
 			formSheet(
 				button,
-				t(grp ? 'models.adv_edit' : 'models.acct_add'),
-				grp ? grp.label : cardOf(ADVANCED).label,
+				t(acct ? 'models.adv_edit' : 'models.acct_add'),
+				acct ? acct.label : cardOf(advId).label,
 				[
-					{ f: 'label', ph: t('models.adv_label_ph'), value: grp ? grp.label : '' },
-					{ f: 'base', ph: t(GW_TEXT[ADVANCED].base), mode: 'url', value: grp ? grp.base : '' },
+					{ f: 'label', ph: t('models.adv_label_ph'), value: acct ? acct.label : '' },
+					{ f: 'base', ph: t(GW_TEXT[advId].base), mode: 'url', value: acct ? acct.base : '' },
 					{
 						f: 'key',
 						ph:
-							grp && grp.key
-								? t('models.key_change_ph', { duoi: grp.key.slice(-4) })
-								: t(GW_TEXT[ADVANCED].key),
+							acct && acct.key
+								? t('models.key_change_ph', { duoi: acct.key.slice(-4) })
+								: t(GW_TEXT[advId].key),
 						secret: 1,
 					},
 					{
 						f: 'models',
 						ph: t('models.adv_models_ph'),
-						value: grp ? (grp.models || []).join(', ') : '',
+						value: acct ? (acct.models || []).join(', ') : '',
 					},
 				],
-				t(grp ? 'common.save' : 'models.connect'),
-				async (value, pane) => {
-					if (!/^https?:\/\//i.test(value('base'))) {
-						pane('base').focus();
+				t(acct ? 'common.save' : 'models.connect'),
+				async (read, field) => {
+					if (!/^https?:\/\//i.test(read('base'))) {
+						field('base').focus();
 						return t('models.oc_need_base');
 					}
-					if (!grp && GW_TEXT[ADVANCED].needKey && !value('key')) return need(pane, 'key');
+					if (!acct && GW_TEXT[advId].needKey && !read('key')) return need(field, 'key');
 					let resp;
 					try {
 						resp = await postJson(
-							'/provider/' + ADVANCED + '/connect',
+							'/provider/' + advId + '/connect',
 							{
-								id: grp ? grp.id : '',
-								add: !grp,
-								label: value('label'),
-								base: value('base'),
-								key: value('key'),
-								models: value('models'),
+								id: acct ? acct.id : '',
+								add: !acct,
+								label: read('label'),
+								base: read('base'),
+								key: read('key'),
+								models: read('models'),
 							},
 							60000,
 						);
@@ -6713,55 +6724,55 @@
 						resp = { ok: false, error: String(err) };
 					}
 					if (!resp || !resp.ok) {
-						if (resp && resp.need_models) pane('models').focus();
+						if (resp && resp.need_models) field('models').focus();
 						return (resp && resp.error) || t('app.err_cap');
 					}
 					forgetModelLists();
 					setTimeout(c.again, 0);
 				},
-				t(GW_TEXT[ADVANCED].add),
+				t(GW_TEXT[advId].add),
 			);
-		el.querySelectorAll('.ord-acct[data-dnd^="adv:"]').forEach((listItem) => {
-			const id = listItem.dataset.id,
-				ADV = listItem.dataset.dnd.slice(4);
-			const idx = () => items(ADV).findIndex((anchor) => anchor.id === id);
-			listItem.querySelector('[data-adv-menu]').onclick = (evt) => {
+		el.querySelectorAll('.ord-acct[data-dnd^="adv:"]').forEach((rowEl) => {
+			const id = rowEl.dataset.id,
+				ADV = rowEl.dataset.dnd.slice(4);
+			const idx = () => items(ADV).findIndex((acct) => acct.id === id);
+			rowEl.querySelector('[data-adv-menu]').onclick = (evt) => {
 				const button = evt.currentTarget,
-					grp = (c.accts[ADV] || []).find((val) => val.id === id) || {};
+					acct = (c.accts[ADV] || []).find((entry) => entry.id === id) || {};
 				const ix = idx(),
 					count = items(ADV).length;
-				const saveAdv = (arr, dropped) =>
-					save({ adv_keys: { provider: ADV, items: arr, removed: dropped || [] } });
+				const saveAdv = (list, dropped) =>
+					save({ adv_keys: { provider: ADV, items: list, removed: dropped || [] } });
 				menuSheet(
 					button,
-					grp.label || id,
+					acct.label || id,
 					[
 						[
 							{
-								ic: grp.enabled ? 'pause' : 'play',
-								label: t(grp.enabled ? 'models.acct_disable' : 'models.acct_enable'),
-								sub: grp.enabled ? t('models.acct_disable_d') : '',
+								ic: acct.enabled ? 'pause' : 'play',
+								label: t(acct.enabled ? 'models.acct_disable' : 'models.acct_enable'),
+								sub: acct.enabled ? t('models.acct_disable_d') : '',
 								run: () => {
-									const ln = items(ADV);
-									ln[idx()].enabled = !ln[idx()].enabled;
-									saveAdv(ln);
+									const list = items(ADV);
+									list[idx()].enabled = !list[idx()].enabled;
+									saveAdv(list);
 								},
 							},
 							{
 								ic: 'pencil',
 								label: t('models.adv_edit'),
 								sub: t('models.adv_edit_d'),
-								run: () => advSheet(button, grp, ADV),
+								run: () => advSheet(button, acct, ADV),
 							},
 							ix > 0 && {
 								ic: 'arrow-up',
 								label: t('models.move_up'),
-								run: () => saveAdv(OPEN_MARK.move(items(ADV), idx(), idx() - 1)),
+								run: () => saveAdv(orderKit.move(items(ADV), idx(), idx() - 1)),
 							},
 							ix < count - 1 && {
 								ic: 'arrow-down',
 								label: t('models.move_down'),
-								run: () => saveAdv(OPEN_MARK.move(items(ADV), idx(), idx() + 1)),
+								run: () => saveAdv(orderKit.move(items(ADV), idx(), idx() + 1)),
 							},
 						],
 						[
@@ -6772,48 +6783,50 @@
 								run: () =>
 									confirmSheet(
 										button,
-										t('models.rm_t', { ten: grp.label }),
-										t(count > 1 ? 'models.acct_rm_q' : 'models.acct_rm_last_q', { ten: grp.label }),
+										t('models.rm_t', { ten: acct.label }),
+										t(count > 1 ? 'models.acct_rm_q' : 'models.acct_rm_last_q', {
+											ten: acct.label,
+										}),
 										t('models.acct_rm'),
 										'trash-2',
 										() => {
 											if (count > 1) {
-												const ln = items(ADV);
-												ln.splice(idx(), 1);
-												saveAdv(ln, [id]);
+												const list = items(ADV);
+												list.splice(idx(), 1);
+												saveAdv(list, [id]);
 											} else disconnectCard(el, ADV, null, cardOf(ADV).label, true);
 										},
 									),
 							},
 						],
 					],
-					grp.host,
+					acct.host,
 				);
 			};
 		});
-		el.querySelectorAll('.ord-acct[data-dnd^="acct:"]').forEach((listItem) => {
-			const pid = listItem.dataset.dnd.slice(5),
-				id = listItem.dataset.id;
-			const idx = () => items(pid).findIndex((anchor) => anchor.id === id);
-			listItem.querySelector('[data-acct-menu]').onclick = (evt) => {
+		el.querySelectorAll('.ord-acct[data-dnd^="acct:"]').forEach((rowEl) => {
+			const pid = rowEl.dataset.dnd.slice(5),
+				id = rowEl.dataset.id;
+			const idx = () => items(pid).findIndex((acct) => acct.id === id);
+			rowEl.querySelector('[data-acct-menu]').onclick = (evt) => {
 				const button = evt.currentTarget,
-					anchor = items(pid)[idx()] || {},
+					acct = items(pid)[idx()] || {},
 					ix = idx(),
 					count = items(pid).length;
-				const title = anchor.label || t('models.acct_n', { n: ix + 1 });
+				const title = acct.label || t('models.acct_n', { n: ix + 1 });
 				menuSheet(
 					button,
 					title,
 					[
 						[
 							{
-								ic: anchor.enabled ? 'pause' : 'play',
-								label: t(anchor.enabled ? 'models.acct_disable' : 'models.acct_enable'),
-								sub: anchor.enabled ? t('models.acct_disable_d') : '',
+								ic: acct.enabled ? 'pause' : 'play',
+								label: t(acct.enabled ? 'models.acct_disable' : 'models.acct_enable'),
+								sub: acct.enabled ? t('models.acct_disable_d') : '',
 								run: () => {
-									const ln = items(pid);
-									ln[idx()].enabled = !ln[idx()].enabled;
-									saveAcc(pid, ln);
+									const list = items(pid);
+									list[idx()].enabled = !list[idx()].enabled;
+									saveAcc(pid, list);
 								},
 							},
 							{
@@ -6824,13 +6837,13 @@
 										button,
 										t('models.acct_rename'),
 										title,
-										[{ f: 'label', ph: t('models.acct_label_ph'), value: anchor.label }],
+										[{ f: 'label', ph: t('models.acct_label_ph'), value: acct.label }],
 										t('common.save'),
-										(value, pane) => {
-											if (!value('label')) return need(pane, 'label');
-											const ln = items(pid);
-											ln[idx()].label = value('label');
-											saveAcc(pid, ln);
+										(read, field) => {
+											if (!read('label')) return need(field, 'label');
+											const list = items(pid);
+											list[idx()].label = read('label');
+											saveAcc(pid, list);
 										},
 									),
 							},
@@ -6845,23 +6858,23 @@
 										title,
 										[{ f: 'key', ph: t('models.acct_key_ph'), secret: 1 }],
 										t('common.save'),
-										(value, pane) => {
-											if (!value('key')) return need(pane, 'key');
-											const ln = items(pid);
-											ln[idx()].key = value('key');
-											saveAcc(pid, ln);
+										(read, field) => {
+											if (!read('key')) return need(field, 'key');
+											const list = items(pid);
+											list[idx()].key = read('key');
+											saveAcc(pid, list);
 										},
 									),
 							},
 							ix > 0 && {
 								ic: 'arrow-up',
 								label: t('models.move_up'),
-								run: () => saveAcc(pid, OPEN_MARK.move(items(pid), idx(), idx() - 1)),
+								run: () => saveAcc(pid, orderKit.move(items(pid), idx(), idx() - 1)),
 							},
 							ix < count - 1 && {
 								ic: 'arrow-down',
 								label: t('models.move_down'),
-								run: () => saveAcc(pid, OPEN_MARK.move(items(pid), idx(), idx() + 1)),
+								run: () => saveAcc(pid, orderKit.move(items(pid), idx(), idx() + 1)),
 							},
 						],
 						[
@@ -6877,9 +6890,9 @@
 										t('models.acct_rm'),
 										'trash-2',
 										() => {
-											const ln = items(pid);
-											ln.splice(idx(), 1);
-											saveAcc(pid, ln);
+											const list = items(pid);
+											list.splice(idx(), 1);
+											saveAcc(pid, list);
 										},
 									),
 							},
@@ -6892,8 +6905,8 @@
 
 		// ---- the accounts of a plan card: order, on/off, sign in again, rename, remove, add ----
 		// A new account needs its name before the sign-in starts (accounts must never read alike).
-		const needLabel = (pane) => {
-			const input = pane.querySelector('[data-f="label"]');
+		const needLabel = (field) => {
+			const input = field.querySelector('[data-f="label"]');
 			if (!input || input.value.trim()) return true;
 			input.classList.add('need');
 			input.placeholder = t('models.acname_need');
@@ -6908,18 +6921,18 @@
 				title,
 				[{ f: 'label', ph: t('models.pacct_label_ph'), value: text || '' }],
 				t('common.save'),
-				(value, pane) => {
-					if (!value('label')) return need(pane, 'label');
-					const ln = items(provId),
-						val = ln.find((anchor) => anchor.id === key);
-					if (val) val.label = value('label');
-					saveAcc(provId, ln);
+				(read, field) => {
+					if (!read('label')) return need(field, 'label');
+					const list = items(provId),
+						acct = list.find((entry) => entry.id === key);
+					if (acct) acct.label = read('label');
+					saveAcc(provId, list);
 				},
 			);
 		async function planLogin(pid, box) {
 			const msg = box.querySelector('.ord-addmsg'),
-				stage = box.querySelector('.ord-pstep');
-			const run = box.querySelector('[data-pacct-go]');
+				stepEl = box.querySelector('.ord-pstep');
+			const goBtn = box.querySelector('[data-pacct-go]');
 			// Signed in: the sheet closes (without cancelling the finished sign-in) and the card draws the new account.
 			const done = () => {
 				delete box.dataset.acc;
@@ -6927,10 +6940,10 @@
 				c.again();
 			};
 			if (!box.dataset.re && !needLabel(box)) return;
-			run.disabled = true;
+			goBtn.disabled = true;
 			msg.textContent = t('models.opening');
 			let r;
-			const updText = Date.now();
+			const startedAt = Date.now();
 			for (;;) {
 				try {
 					r = await postJson(
@@ -6946,11 +6959,11 @@
 					r = { ok: false, error: String(err) };
 				}
 				// An old Claude Code is updated in the background first; the sheet asks again every few seconds.
-				if (!(r && r.updating) || !box.isConnected || Date.now() - updText > 8 * 60 * 1000) break;
+				if (!(r && r.updating) || !box.isConnected || Date.now() - startedAt > 8 * 60 * 1000) break;
 				msg.textContent = r.error || t('models.opening');
 				await new Promise((resp) => setTimeout(resp, 4000));
 			}
-			run.disabled = false;
+			goBtn.disabled = false;
 			msg.textContent = '';
 			if (!r || !r.ok) {
 				msg.innerHTML = WARN_ICON + ' ' + esc((r && r.error) || t('app.err_cap'));
@@ -6961,8 +6974,8 @@
 				return;
 			}
 			box.dataset.acc = r.account_id;
-			run.hidden = true;
-			stage.innerHTML =
+			goBtn.hidden = true;
+			stepEl.innerHTML =
 				`<div>${esc(t('models.pacct_open'))}</div>
         <div class="ord-plink"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></div>` +
 				(r.code
@@ -6973,30 +6986,30 @@
               <button type="button" class="gcard-btn" data-pacct-code="1">${esc(t('models.pacct_confirm'))}</button></div>`
 					: `<div class="gcard-meta">${ic('loader', { cls: 'ic-spin' })} ${esc(t('models.pacct_wait'))}</div>`);
 			if (r.needs_code) {
-				const button = stage.querySelector('[data-pacct-code]');
+				const button = stepEl.querySelector('[data-pacct-code]');
 				button.onclick = async () => {
-					const codeText = stage.querySelector('[data-f="code"]').value.trim();
+					const codeText = stepEl.querySelector('[data-f="code"]').value.trim();
 					if (!codeText) {
-						stage.querySelector('[data-f="code"]').focus();
+						stepEl.querySelector('[data-f="code"]').focus();
 						return;
 					}
 					button.disabled = true;
-					let data;
+					let result;
 					try {
-						data = await postJson(
+						result = await postJson(
 							'/plan-accounts/login-code',
 							{ provider: pid, account_id: r.account_id, code: codeText },
 							60000,
 						);
 					} catch (err) {
-						data = { ok: false, error: String(err) };
+						result = { ok: false, error: String(err) };
 					}
 					button.disabled = false;
-					if (data && data.ok) {
+					if (result && result.ok) {
 						done();
 						return;
 					}
-					msg.innerHTML = WARN_ICON + ' ' + esc((data && data.error) || t('app.err_cap'));
+					msg.innerHTML = WARN_ICON + ' ' + esc((result && result.error) || t('app.err_cap'));
 				};
 				// Claude (2026-11-22, `claude setup-token`): a browser on the machine running Naota finishes it without a
 				// code, so the sheet also asks, like ChatGPT and Grok below.
@@ -7006,9 +7019,9 @@
 			const han = Date.now() + 15 * 60 * 1000;
 			const tick = async () => {
 				if (!box.isConnected || box.dataset.acc !== r.account_id) return;
-				let data = null;
+				let status = null;
 				try {
-					data = await (
+					status = await (
 						await fetch(
 							'/plan-accounts/login-poll?provider=' +
 								encodeURIComponent(pid) +
@@ -7017,12 +7030,12 @@
 						)
 					).json();
 				} catch {}
-				if (data && data.connected) {
+				if (status && status.connected) {
 					done();
 					return;
 				}
-				if (data && data.ok === false && data.error) {
-					msg.innerHTML = WARN_ICON + ' ' + esc(data.error);
+				if (status && status.ok === false && status.error) {
+					msg.innerHTML = WARN_ICON + ' ' + esc(status.error);
 					return;
 				}
 				if (Date.now() < han) setTimeout(tick, 3000);
@@ -7092,12 +7105,12 @@
 			const box = sheet.body.querySelector('.ord-addbox');
 			if (idRe) box.dataset.re = idRe;
 			const msg = box.querySelector('.ord-addmsg'),
-				stage = box.querySelector('.ord-pstep');
+				stepEl = box.querySelector('.ord-pstep');
 			box.querySelector('[data-pacct-cancel]').onclick = () => closePop();
 			box.querySelector('[data-pacct-go]').onclick = async (evt) => {
-				const run = evt.currentTarget;
+				const goBtn = evt.currentTarget;
 				if (!box.dataset.re && !needLabel(box)) return;
-				run.disabled = true;
+				goBtn.disabled = true;
 				let r;
 				try {
 					r = await postJson(
@@ -7112,7 +7125,7 @@
 				} catch (err) {
 					r = { ok: false, error: String(err) };
 				}
-				run.disabled = false;
+				goBtn.disabled = false;
 				if (!r || !r.ok || !r.terminal) {
 					msg.innerHTML = WARN_ICON + ' ' + esc((r && r.error) || t('app.err_cap'));
 					return;
@@ -7123,16 +7136,16 @@
 					await navigator.clipboard.writeText(r.terminal);
 					copied = true;
 				} catch {}
-				stage.innerHTML = `<div>${esc(t(copied ? 'models.agy_copied' : 'models.agy_copy_this'))}</div><code class="ord-cmd">${esc(r.terminal)}</code>`;
-				run.hidden = true;
+				stepEl.innerHTML = `<div>${esc(t(copied ? 'models.agy_copied' : 'models.agy_copy_this'))}</div><code class="ord-cmd">${esc(r.terminal)}</code>`;
+				goBtn.hidden = true;
 				// Wait for the account's token file for up to 15 minutes, also while the owner is on the Terminal page.
 				const job = { live: true };
 				const han = Date.now() + 15 * 60 * 1000;
 				const tick = async () => {
 					if (!job.live) return;
-					let data = null;
+					let status = null;
 					try {
-						data = await (
+						status = await (
 							await fetch(
 								'/plan-accounts/login-poll?provider=' +
 									pid +
@@ -7141,7 +7154,7 @@
 							)
 						).json();
 					} catch {}
-					if (data && data.connected) {
+					if (status && status.connected) {
 						job.live = false;
 						delete box.dataset.acc;
 						if (box.isConnected) closePop();
@@ -7158,11 +7171,11 @@
 				box._job = job;
 				// Going to the Terminal page closes the sheet but keeps the sign-in waiting; back on this page the new account
 				// shows once agy has written its token.
-				stage.insertAdjacentHTML(
+				stepEl.insertAdjacentHTML(
 					'beforeend',
 					`<button type="button" class="ord-btn pri" data-open-term="1">${ic('terminal')}${esc(t('models.agy_open_term'))}</button>`,
 				);
-				stage.querySelector('[data-open-term]').onclick = () => {
+				stepEl.querySelector('[data-open-term]').onclick = () => {
 					delete box.dataset.acc; // closing must not cancel the sign-in now
 					closePop();
 					try {
@@ -7182,60 +7195,60 @@
 		el.querySelectorAll('[data-addacc]').forEach(
 			(btn) => (btn.onclick = () => planSheet(btn, btn.dataset.addacc)),
 		);
-		el.querySelectorAll('.ord-acct[data-dnd^="pacct:"]').forEach((listItem) => {
-			const pid = listItem.dataset.dnd.slice(6),
-				id = listItem.dataset.id;
-			const idx = () => items(pid).findIndex((anchor) => anchor.id === id);
-			listItem.querySelector('[data-acct-menu]').onclick = (evt) => {
+		el.querySelectorAll('.ord-acct[data-dnd^="pacct:"]').forEach((rowEl) => {
+			const pid = rowEl.dataset.dnd.slice(6),
+				id = rowEl.dataset.id;
+			const idx = () => items(pid).findIndex((acct) => acct.id === id);
+			rowEl.querySelector('[data-acct-menu]').onclick = (evt) => {
 				const button = evt.currentTarget,
-					anchor = (c.accts[pid] || []).find((val) => val.id === id) || {};
+					acct = (c.accts[pid] || []).find((entry) => entry.id === id) || {};
 				const startIdx = idx(),
 					count = items(pid).length;
 				const title =
-					anchor.label ||
-					(anchor.main ? t('models.pacct_main') : t('models.pacct_n', { n: startIdx + 1 }));
-				const lines = [
+					acct.label ||
+					(acct.main ? t('models.pacct_main') : t('models.pacct_n', { n: startIdx + 1 }));
+				const parts = [
 					{
-						ic: anchor.enabled ? 'pause' : 'play',
-						label: t(anchor.enabled ? 'models.acct_disable' : 'models.acct_enable'),
-						sub: anchor.enabled ? t('models.acct_disable_d') : '',
+						ic: acct.enabled ? 'pause' : 'play',
+						label: t(acct.enabled ? 'models.acct_disable' : 'models.acct_enable'),
+						sub: acct.enabled ? t('models.acct_disable_d') : '',
 						run: () => {
-							const ln = items(pid);
-							ln[idx()].enabled = !ln[idx()].enabled;
-							saveAcc(pid, ln);
+							const list = items(pid);
+							list[idx()].enabled = !list[idx()].enabled;
+							saveAcc(pid, list);
 						},
 					},
 				];
 				// Account 1 is the machine's own sign-in: it can be turned off here, not removed or signed in again.
-				lines.push({
+				parts.push({
 					ic: 'pencil',
 					label: t('models.acct_rename'),
-					run: () => renamePlan(button, pid, id, title, anchor.label),
+					run: () => renamePlan(button, pid, id, title, acct.label),
 				});
-				if (!anchor.main)
-					lines.push({
+				if (!acct.main)
+					parts.push({
 						ic: 'log-in',
 						label: t('models.pacct_relogin'),
-						run: () => planSheet(button, pid, id, anchor.label || ''),
+						run: () => planSheet(button, pid, id, acct.label || ''),
 					});
 				if (startIdx > 0)
-					lines.push({
+					parts.push({
 						ic: 'arrow-up',
 						label: t('models.move_up'),
-						run: () => saveAcc(pid, OPEN_MARK.move(items(pid), idx(), idx() - 1)),
+						run: () => saveAcc(pid, orderKit.move(items(pid), idx(), idx() - 1)),
 					});
 				if (startIdx < count - 1)
-					lines.push({
+					parts.push({
 						ic: 'arrow-down',
 						label: t('models.move_down'),
-						run: () => saveAcc(pid, OPEN_MARK.move(items(pid), idx(), idx() + 1)),
+						run: () => saveAcc(pid, orderKit.move(items(pid), idx(), idx() + 1)),
 					});
 				menuSheet(
 					button,
 					title,
 					[
-						lines,
-						anchor.main
+						parts,
+						acct.main
 							? []
 							: [
 									{
@@ -7250,10 +7263,10 @@
 												t('models.acct_rm'),
 												'trash-2',
 												() => {
-													const ln = items(pid),
+													const list = items(pid),
 														ix = idx();
-													const removedList = ln.splice(ix, 1)[0];
-													saveAcc(pid, ln, [removedList.id]);
+													const removed = list.splice(ix, 1)[0];
+													saveAcc(pid, list, [removed.id]);
 												},
 											),
 									},
@@ -7267,13 +7280,13 @@
 		// ---- "Connect another provider": one tap unfolds every provider not signed in yet, right under the button, and
 		// a second tap folds them ("no popup there, a click should just open all the connections"). ----
 		const more = el.querySelector('#ordMore');
-		const showOff = (isOpen) => {
+		const showOff = (show) => {
 			const pane = el.querySelector('#ordOff');
 			if (!pane) return null;
-			pane.hidden = !isOpen;
-			el._ordUi.showOff = isOpen;
+			pane.hidden = !show;
+			el._ordUi.showOff = show;
 			el._ordUi.set = true;
-			if (more) more.setAttribute('aria-expanded', String(isOpen));
+			if (more) more.setAttribute('aria-expanded', String(show));
 			return pane;
 		};
 		if (more)
@@ -7290,37 +7303,37 @@
 					if (before) return;
 					const wrapper = button.closest('.ord-chips'),
 						pid = wrapper.dataset.p,
-						background = pid === '__bg';
-					const cur = background ? c.bgCfg : c.prof(pid);
-					const currentProvider = background ? c.bgCfg.provider : pid;
+						isBg = pid === '__bg';
+					const cur = isBg ? c.bgCfg : c.prof(pid);
+					const currentProvider = isBg ? c.bgCfg.provider : pid;
 					if (button.dataset.ordpop === 'eff') {
-						const SS = window.NaotaEffortSlider;
-						const caption = background
+						const slider = window.NaotaEffortSlider;
+						const caption = isBg
 							? t('models.h_aux')
 							: (c.connList.find((entry) => entry.id === pid) || {}).label || pid;
 						const sheet = shell(wrapper, 'eff-pop', t('models.eff_title'), caption);
 						sheet.pop.setAttribute('role', 'dialog');
 						sheet.pop.setAttribute('aria-label', t('eff.head'));
-						const locked = SS.isLocked(currentProvider, cur.model);
-						let timeout = 0;
+						const locked = slider.isLocked(currentProvider, cur.model);
+						let saveTimer = 0;
 						// Fast mode: the composer's bolt ("the bolt is missing"). One setting for the whole app; it
 						// is greyed out on a model without Fast mode, same rule as the composer (NaotaModelBar.fastNote).
-						const func =
+						const saveFn =
 							window.NaotaModelBar && window.NaotaModelBar.fastNote
 								? window.NaotaModelBar.fastNote(currentProvider, cur.model)
 								: { supported: false, note: 'fast.none' };
-						const range = SS.mount(sheet.body, {
+						const sliderUi = slider.mount(sheet.body, {
 							value: cur.reasoning,
 							locked: locked,
-							lockedValue: locked ? SS.lockedLevel(cur.model) : '',
+							lockedValue: locked ? slider.lockedLevel(cur.model) : '',
 							fast: {
-								supported: func.supported,
+								supported: saveFn.supported,
 								on: c.fast,
-								title: () => 'Fast mode\n' + t(func.note),
+								title: () => 'Fast mode\n' + t(saveFn.note),
 								onToggle: async (enabled) => {
 									c.fast = enabled;
-									el.querySelectorAll('.ord-echip .ord-fast').forEach((val) => {
-										val.hidden = !(enabled && val.dataset.ok === '1');
+									el.querySelectorAll('.ord-echip .ord-fast').forEach((fastEl) => {
+										fastEl.hidden = !(enabled && fastEl.dataset.ok === '1');
 									});
 									await saveSetting('model', { fast: enabled });
 									window.dispatchEvent(
@@ -7328,78 +7341,78 @@
 									);
 								},
 							},
-							onChange: (value) => {
-								cur.reasoning = value;
-								button.querySelector('.ord-etxt').textContent = c.effName(value);
-								clearTimeout(timeout);
-								timeout = setTimeout(
+							onChange: (level) => {
+								cur.reasoning = level;
+								button.querySelector('.ord-etxt').textContent = c.effName(level);
+								clearTimeout(saveTimer);
+								saveTimer = setTimeout(
 									() =>
 										saveSetting(
 											'model',
-											background
-												? { auxiliary: { reasoning: value } }
-												: { profile: { provider: pid, reasoning: value } },
+											isBg
+												? { auxiliary: { reasoning: level } }
+												: { profile: { provider: pid, reasoning: level } },
 										),
 									300,
 								);
 							},
 						});
-						opened(button, sheet, range);
-						if (range.focus && !phone()) range.focus();
+						opened(button, sheet, sliderUi);
+						if (sliderUi.focus && !phone()) sliderUi.focus();
 						return;
 					}
 					// One card's own models: "Default" (the provider picks) first, then the model in use, then the rest A-Z, so a
 					// long catalog (Groq lists dozens of odd ids) never buries the one row people look for.
-					const text = (c.connList.find((entry) => entry.id === pid) || {}).label || pid;
-					const sh = shell(wrapper, 'mb-pop', text);
+					const provLabel = (c.connList.find((entry) => entry.id === pid) || {}).label || pid;
+					const sh = shell(wrapper, 'mb-pop', provLabel);
 					const popover = sh.pop;
 					popover.setAttribute('role', 'listbox');
 					sh.body.innerHTML =
 						`<input class="mb-search" type="search" enterkeyhint="search" placeholder="${esc(t('mpick.search_ph'))}">` +
 						`<div class="ord-mlist"></div>`;
-					const MLIST = window.NaotaModelList;
+					const modelList = window.NaotaModelList;
 					// Every open asks the server again. It
 					// used to open on `peek` and ask only when nothing was in hand, so a list kept from earlier stayed for good: 3
 					// models of a switched-off account while the account in use had 10. What is in hand is drawn at once, with a
 					// "loading" line under it, and the fresh list replaces it when it comes.
-					let ids = MLIST ? MLIST.peek(pid) : [],
+					let ids = modelList ? modelList.peek(pid) : [],
 						q = '',
-						loading = !!MLIST;
-					const row = (key) => {
-						const enabled = key === (cur.model || '');
-						return `<div class="mb-item${enabled ? ' cur' : ''}" role="option" tabindex="0" aria-selected="${enabled}" data-m="${esc(key)}"><span class="tick">${enabled ? ic('check', { cls: 'ic-ok' }) : ''}</span><span class="ord-mname">${esc(key || defName(pid))}</span></div>`;
+						loading = !!modelList;
+					const row = (modelId) => {
+						const selected = modelId === (cur.model || '');
+						return `<div class="mb-item${selected ? ' cur' : ''}" role="option" tabindex="0" aria-selected="${selected}" data-m="${esc(modelId)}"><span class="tick">${selected ? ic('check', { cls: 'ic-ok' }) : ''}</span><span class="ord-mname">${esc(modelId || defName(pid))}</span></div>`;
 					};
-					const wait = `<div class="mb-empty pg-loading">${esc(t('mpick.loading'))}</div>`;
+					const loadingHtml = `<div class="mb-empty pg-loading">${esc(t('mpick.loading'))}</div>`;
 					const draw = () => {
-						const pane = sh.body.querySelector('.ord-mlist');
+						const listEl = sh.body.querySelector('.ord-mlist');
 						if (ids == null) {
-							pane.innerHTML = wait;
+							listEl.innerHTML = loadingHtml;
 							return;
 						}
 						const f = q.trim().toLowerCase();
-						const hit = (key) => !f || (key || defName(pid)).toLowerCase().includes(f);
-						const current = cur.model || '';
-						const remaining = ids
-							.filter((key) => key && key !== current)
-							.sort((anchor, btn) => anchor.localeCompare(btn));
-						const upper = [''].concat(current ? [current] : []).filter(hit);
-						const every = remaining.filter(hit);
-						pane.innerHTML =
-							(!upper.length && !every.length
+						const matches = (modelId) => !f || (modelId || defName(pid)).toLowerCase().includes(f);
+						const currentModel = cur.model || '';
+						const others = ids
+							.filter((modelId) => modelId && modelId !== currentModel)
+							.sort((left, right) => left.localeCompare(right));
+						const pinned = [''].concat(currentModel ? [currentModel] : []).filter(matches);
+						const rest = others.filter(matches);
+						listEl.innerHTML =
+							(!pinned.length && !rest.length
 								? `<div class="mb-empty">${esc(t('mpick.no_match'))}</div>`
-								: upper.map(row).join('') +
-									(every.length
+								: pinned.map(row).join('') +
+									(rest.length
 										? `<div class="mb-prov ord-msec"><span>${esc(t('models.sheet_all'))}</span></div>` +
-											every.slice(0, 200).map(row).join('')
-										: '')) + (loading ? wait : ''); // last, so the rows above never jump when the fresh list lands
+											rest.slice(0, 200).map(row).join('')
+										: '')) + (loading ? loadingHtml : ''); // last, so the rows above never jump when the fresh list lands
 					};
 					draw();
 					opened(button, sh);
-					if (MLIST)
-						MLIST.refresh(pid).then((val) => {
+					if (modelList)
+						modelList.refresh(pid).then((models) => {
 							loading = false;
 							// An empty answer does not wipe a list already in hand (the server or the network failed this once).
-							if ((val && val.length) || ids == null) ids = val || [];
+							if ((models && models.length) || ids == null) ids = models || [];
 							if (openPop && openPop.el === popover) draw();
 						});
 					const input = sh.body.querySelector('.mb-search');
@@ -7408,12 +7421,12 @@
 						draw();
 					};
 					sh.body.onclick = (ev) => {
-						const entry = ev.target.closest('.mb-item[data-m]');
-						if (!entry) return;
-						const middle = entry.dataset.m;
+						const item = ev.target.closest('.mb-item[data-m]');
+						if (!item) return;
+						const modelId = item.dataset.m;
 						closePop();
-						button.querySelector('.ord-mtxt').textContent = middle || defName(pid);
-						save({ profile: { provider: pid, model: middle } });
+						button.querySelector('.ord-mtxt').textContent = modelId || defName(pid);
+						save({ profile: { provider: pid, model: modelId } });
 					};
 					sh.body.onkeydown = (ev) => {
 						if (ev.key === 'Enter' && ev.target.classList.contains('mb-item')) ev.target.click();
@@ -7437,8 +7450,8 @@
 						{
 							title: t('models.aux_title'),
 							note: t('models.aux_note2'),
-							save: (vendor, module) =>
-								saveSetting('model', { auxiliary: { provider: vendor, model: module } }),
+							save: (vendor, model) =>
+								saveSetting('model', { auxiliary: { provider: vendor, model: model } }),
 						},
 					);
 					return;
@@ -7453,7 +7466,7 @@
 				opened(auxChange, sh);
 				const st = { expanded: c.bgCfg.provider, filter: '' };
 				const draw = async () => {
-					const opt = {
+					const renderOpts = {
 						providers: c.connList,
 						connectedOnly: true,
 						expanded: st.expanded,
@@ -7464,7 +7477,7 @@
 							: { provider: c.bgCfg.provider, model: c.bgCfg.model },
 						searchId: 'ordBgSearch',
 					};
-					const markup = await window.NaotaModelList.render(opt);
+					const markup = await window.NaotaModelList.render(renderOpts);
 					if (!openPop || openPop.el !== pop) return;
 					const typing = document.activeElement && document.activeElement.id === 'ordBgSearch';
 					// First row: back to Automatic. Picking any model below is a choice by hand, which Naota then never replaces.
@@ -7483,8 +7496,8 @@
 							input.setSelectionRange(input.value.length, input.value.length);
 						}
 					}
-					if (opt.cho.length)
-						Promise.all(opt.cho).then(() => {
+					if (renderOpts.cho.length)
+						Promise.all(renderOpts.cho).then(() => {
 							if (openPop && openPop.el === pop) draw();
 						});
 				};
@@ -7498,15 +7511,15 @@
 						save({ auxiliary: { auto: true } });
 						return;
 					}
-					const entry = ev.target.closest('.mb-item[data-model]');
-					if (entry) {
+					const item = ev.target.closest('.mb-item[data-model]');
+					if (item) {
 						closePop();
-						save({ auxiliary: { provider: entry.dataset.prov, model: entry.dataset.model } });
+						save({ auxiliary: { provider: item.dataset.prov, model: item.dataset.model } });
 						return;
 					}
-					const hh = ev.target.closest('.mb-prov[data-prov]');
-					if (hh && hh.dataset.prov) {
-						st.expanded = st.expanded === hh.dataset.prov ? '' : hh.dataset.prov;
+					const provRow = ev.target.closest('.mb-prov[data-prov]');
+					if (provRow && provRow.dataset.prov) {
+						st.expanded = st.expanded === provRow.dataset.prov ? '' : provRow.dataset.prov;
 						draw();
 					}
 				};
@@ -7546,20 +7559,20 @@
 
 		// ---- Disconnect asks in a sheet first; each provider then leaves its own way (disconnectCard) ----
 		const discSheet = (button, provId) => {
-			const entry = cardOf(provId);
+			const card = cardOf(provId);
 			const query =
 				provId === 'anthropic-cli'
 					? t('models.cc_logout_confirm')
 					: t(provId === 'antigravity-cli' ? 'models.agy_disc_q' : 'models.disc_q', {
-							ten: entry.label,
+							ten: card.label,
 						});
 			confirmSheet(
 				button,
-				t('models.disc_t', { ten: entry.label }),
+				t('models.disc_t', { ten: card.label }),
 				query,
 				t('models.disconnect'),
 				'log-out',
-				() => disconnectCard(el, provId, button, entry.label, true),
+				() => disconnectCard(el, provId, button, card.label, true),
 			);
 		};
 		el.querySelectorAll('[data-disccard]').forEach(
@@ -7571,17 +7584,17 @@
 			(btn) =>
 				(btn.onclick = () => {
 					const pid = btn.dataset.cmenu,
-						entry = cardOf(pid);
+						provCard = cardOf(pid);
 					const idx = c.order.indexOf(pid),
 						count = c.order.length;
 					const card = btn.closest('.prov-card');
-					const q = (picker) => card && card.querySelector(picker);
-					const chip = (key) => () => {
-						const val = q(`.ord-chips[data-p="${pid}"] [data-ordpop="${key}"]`);
-						if (val) val.click();
+					const q = (selector) => card && card.querySelector(selector);
+					const openChip = (kind) => () => {
+						const chipEl = q(`.ord-chips[data-p="${pid}"] [data-ordpop="${kind}"]`);
+						if (chipEl) chipEl.click();
 					};
-					const promise = c.prof(pid);
-					const verify = q('[data-agycheck], [data-grokcheck]');
+					const profile = c.prof(pid);
+					const checkBtn = q('[data-agycheck], [data-grokcheck]');
 					const until = c.limited[pid]
 						? new Date(c.limited[pid] * 1000).toLocaleString([], {
 								hour: '2-digit',
@@ -7592,20 +7605,20 @@
 						: '';
 					menuSheet(
 						btn,
-						entry.label,
+						provCard.label,
 						[
 							[
 								{
 									ic: 'cpu',
 									label: t('models.change_model').replace(/\s*▾$/, ''),
-									sub: promise.model || defName(pid),
-									run: chip('model'),
+									sub: profile.model || defName(pid),
+									run: openChip('model'),
 								},
 								{
 									ic: 'gauge',
 									label: t('models.eff_title'),
-									sub: c.effName(promise.reasoning),
-									run: chip('eff'),
+									sub: c.effName(profile.reasoning),
+									run: openChip('eff'),
 								},
 							],
 							[
@@ -7639,18 +7652,18 @@
 									label: t('models.make_main'),
 									sub: t('models.make_main_d'),
 									tone: 'acc',
-									run: () => save({ order: OPEN_MARK.move(c.order, idx, 0) }),
+									run: () => save({ order: orderKit.move(c.order, idx, 0) }),
 								},
 								idx > 1 && {
 									ic: 'arrow-up',
 									label: t('models.move_up'),
-									run: () => save({ order: OPEN_MARK.move(c.order, idx, idx - 1) }),
+									run: () => save({ order: orderKit.move(c.order, idx, idx - 1) }),
 								},
 								idx >= 0 &&
 									idx < count - 1 && {
 										ic: 'arrow-down',
 										label: t('models.move_down'),
-										run: () => save({ order: OPEN_MARK.move(c.order, idx, idx + 1) }),
+										run: () => save({ order: orderKit.move(c.order, idx, idx + 1) }),
 									},
 							],
 							[
@@ -7681,11 +7694,11 @@
 								// A plan card with one account has no list to rename it from: its name is edited here.
 								PLAN_CLI.indexOf(pid) >= 0 &&
 									(c.accts[pid] || []).length < 2 &&
-									!(pid === 'anthropic-cli' && entry.auth_mode === 'api_key') && {
+									!(pid === 'anthropic-cli' && provCard.auth_mode === 'api_key') && {
 										ic: 'pencil',
 										label: t('models.acname_edit'),
 										sub: ACCT_NAMES[pid] || t('models.acname_none'),
-										run: () => renamePlan(btn, pid, 'main', entry.label, ACCT_NAMES[pid]),
+										run: () => renamePlan(btn, pid, 'main', provCard.label, ACCT_NAMES[pid]),
 									},
 								pid === 'anthropic-cli'
 									? {
@@ -7694,16 +7707,16 @@
 											sub: t('models.check_d'),
 											run: () => refreshClaudeCard(el, true),
 										}
-									: verify && {
+									: checkBtn && {
 											ic: 'refresh-cw',
 											label: t('qs.recheck'),
 											sub: t('models.check_d'),
-											run: () => verify.click(),
+											run: () => checkBtn.click(),
 										},
 							],
 							// Claude Code on an API key: the key is chosen with the card's own switch, there is no plan login to drop.
 							[
-								!(pid === 'anthropic-cli' && entry.auth_mode === 'api_key') && {
+								!(pid === 'anthropic-cli' && provCard.auth_mode === 'api_key') && {
 									ic: 'log-out',
 									label: t('models.disconnect_full'),
 									sub: t('models.disc_d'),
@@ -7713,8 +7726,8 @@
 							],
 						],
 						idx === 0
-							? 'MAIN · ' + c.kindTag(entry)
-							: t('models.ord_backup', { n: idx }) + ' · ' + c.kindTag(entry),
+							? 'MAIN · ' + c.kindTag(provCard)
+							: t('models.ord_backup', { n: idx }) + ' · ' + c.kindTag(provCard),
 						logoOf(pid),
 					);
 				}),
@@ -7732,12 +7745,12 @@
 		'antigravity-cli': '/antigravity/logout',
 	};
 	// `sure`: the Models page already asked in its own sheet.
-	async function disconnectCard(node, provId, button, text, sure) {
+	async function disconnectCard(node, provId, button, label, sure) {
 		const query =
 			provId === 'anthropic-cli'
 				? t('models.cc_logout_confirm')
 				: t(provId === 'antigravity-cli' ? 'models.agy_disc_q' : 'models.disc_q', {
-						ten: text || provId,
+						ten: label || provId,
 					});
 		if (!sure && !window.confirm(query)) return;
 		if (button) {
@@ -7757,9 +7770,9 @@
 	}
 
 	async function refreshClaudeCard(el, ep) {
-		const stat = el.querySelector('#cliStatus'),
+		const statusEl = el.querySelector('#cliStatus'),
 			act = el.querySelector('#cliAction');
-		if (!stat || !act) {
+		if (!statusEl || !act) {
 			el._cliRedrawn = false;
 			return;
 		}
@@ -7768,7 +7781,7 @@
 			d = await (await fetch('/claude/status' + (ep ? '?refresh=1' : ''))).json();
 		} catch {
 			el._cliRedrawn = false;
-			stat.textContent = t('models.cant_check');
+			statusEl.textContent = t('models.cant_check');
 			return;
 		}
 		veCapNhatClaude(el, d);
@@ -7785,37 +7798,37 @@
 		if (d.cli_missing) {
 			// Nothing to sign in to yet: the box above says how to install, so the card offers only
 			// Check again. A login button here could only fail with the same message again.
-			stat.className = 'prov-status';
-			stat.textContent = t('models.st_no_cli', { ten: 'Claude Code' });
+			statusEl.className = 'prov-status';
+			statusEl.textContent = t('models.st_no_cli', { ten: 'Claude Code' });
 			act.innerHTML = `<div class="prov-action">
           <button class="gcard-btn ghost" id="cliRecheck">${esc(t('models.recheck'))}</button></div>`;
 			el.querySelector('#cliRecheck').onclick = () => refreshClaudeCard(el, true);
 			return;
 		}
 		const inOrd = !!(act.closest && act.closest('.ord-card'));
-		const box = (kind) => {
+		const showTokenBox = (kind) => {
 			act.innerHTML = `<div class="prov-tok" id="cliTok">${claudeTokenBox(d, kind, inOrd)}</div>`;
 			bindClaudeToken(el, d, kind);
 		};
 		// A machine still on an Anthropic API key here: its choice above says what runs.
 		if (d.auth_mode === 'api_key') {
-			stat.className = 'prov-status' + (d.connected ? ' on' : '');
-			stat.textContent = d.connected
+			statusEl.className = 'prov-status' + (d.connected ? ' on' : '');
+			statusEl.textContent = d.connected
 				? t('models.st_connected') + ' · ' + t('models.auth_key')
 				: t('models.st_no_login');
 			act.innerHTML = '';
 			return;
 		}
 		if (d.auth_mode === 'token' && d.auth_token && d.auth_token.set) {
-			stat.className = 'prov-status' + (d.auth_token.expired ? '' : ' on');
+			statusEl.className = 'prov-status' + (d.auth_token.expired ? '' : ' on');
 			// While the claude.ai sign-in runs (token as backup) the line names its e-mail and
 			// plan, as the plain sign-in does. It used to show nothing, so a sign-in on another account than the token's
 			// went unseen.
-			stat.textContent = d.auth_token.expired
+			statusEl.textContent = d.auth_token.expired
 				? t('models.tok_expired')
 				: t('models.st_connected') +
 					acctLine('anthropic-cli', d.auth_runs_on === 'login' ? [d.email, d.plan] : []);
-			box('saved');
+			showTokenBox('saved');
 			return;
 		}
 		// KHÔNG hỏi được KHÁC hẳn "chưa đăng nhập", và trước bản này hai thứ đó vẽ y như nhau: một
@@ -7823,9 +7836,9 @@
 		// thẻ bày ra nút Đăng nhập, người dùng tưởng mất tài khoản rồi đi nối lại - trong khi
 		// chẳng có gì mất cả. Chưa biết thì nói là chưa biết.
 		if (!d.connected && d.unknown) {
-			stat.className = 'prov-status';
-			stat.textContent = t('models.st_unknown');
-			box('gate');
+			statusEl.className = 'prov-status';
+			statusEl.textContent = t('models.st_unknown');
+			showTokenBox('gate');
 			act.insertAdjacentHTML(
 				'beforeend',
 				`<div class="prov-steps">
@@ -7837,19 +7850,19 @@
 		}
 		if (d.connected) {
 			// On the CLI's own sign-in with no token behind it: one button adds the token.
-			stat.className = 'prov-status on';
-			stat.textContent =
+			statusEl.className = 'prov-status on';
+			statusEl.textContent =
 				t('models.st_connected') +
 				acctLine('anthropic-cli', [d.email, d.plan]) +
 				(d.stale ? ' · ' + t('models.st_stale') : '');
-			box('switch');
+			showTokenBox('switch');
 			return;
 		}
 		// The status line stays short; a CLI error (it can run to several sentences) goes in the
 		// message line under the buttons, where it has the full width of the card.
-		stat.className = 'prov-status';
-		stat.textContent = t('models.st_no_login');
-		box('gate');
+		statusEl.className = 'prov-status';
+		statusEl.textContent = t('models.st_no_login');
+		showTokenBox('gate');
 	}
 
 	// Version, daily-update switch, Update button: an old `claude` lists no new models (claude_update.py).
@@ -7868,17 +7881,17 @@
 			pane.innerHTML = `<div>Claude Code${infoBtn()}</div>${infoBody(esc(t('models.cc_upd_docker')))}`;
 			return;
 		}
-		const conn = data.cap_nhat || {};
+		const upd = data.cap_nhat || {};
 		// NAOTA_CLAUDE_AUTO_UPDATE=0 on the server: the switch shows off and locked.
 		const envDisabled = !!data.auto_update_env_off,
 			autoOn = data.auto_update !== false && !envDisabled;
-		const pieces = [];
-		const version = ((node._cliUpd || {}).claude || {}).installed || conn.sau;
-		if (version) pieces.push(t('models.cc_upd_ver', { v: version }));
-		if (conn.ts)
-			pieces.push(
+		const parts = [];
+		const version = ((node._cliUpd || {}).claude || {}).installed || upd.sau;
+		if (version) parts.push(t('models.cc_upd_ver', { v: version }));
+		if (upd.ts)
+			parts.push(
 				t('models.cc_upd_last', {
-					luc: new Date(conn.ts * 1000).toLocaleString(LOC(), {
+					luc: new Date(upd.ts * 1000).toLocaleString(LOC(), {
 						dateStyle: 'short',
 						timeStyle: 'short',
 					}),
@@ -7886,14 +7899,14 @@
 			);
 		// The Claude Agent SDK package follows the same switch (server/sdk_update.py). The running server keeps the
 		// version it started with, so a newer one on disk is announced as waiting for a restart.
-		const kit = data.sdk || {};
-		const sdkRun = kit.loaded || kit.installed;
-		if (sdkRun) pieces.push(t('models.cc_sdk_ver', { v: sdkRun }));
+		const sdk = data.sdk || {};
+		const sdkRun = sdk.loaded || sdk.installed;
+		if (sdkRun) parts.push(t('models.cc_sdk_ver', { v: sdkRun }));
 		const sdkWait =
-			kit.restart_needed && kit.installed
-				? `<div>${esc(t('models.cc_sdk_restart', { v: kit.installed }))}</div>`
+			sdk.restart_needed && sdk.installed
+				? `<div>${esc(t('models.cc_sdk_restart', { v: sdk.installed }))}</div>`
 				: '';
-		pane.innerHTML = `${pieces.length ? `<div>${esc(pieces.join(' · '))}</div>` : ''}${sdkWait}
+		pane.innerHTML = `${parts.length ? `<div>${esc(parts.join(' · '))}</div>` : ''}${sdkWait}
       <div class="cc-auto-row" style="display:flex;align-items:center;gap:10px;margin-top:8px;font-size:16px">
         <label for="cliAutoUpd" style="flex:1;cursor:pointer">${esc(t('models.cc_auto_label'))}${infoBtn()}</label>
         <label class="toggle"><input type="checkbox" id="cliAutoUpd"${autoOn ? ' checked' : ''}${envDisabled ? ' disabled' : ''}><span></span></label>
@@ -7902,59 +7915,57 @@
       <div class="prov-action">
         <button class="gcard-btn ghost" id="cliUpdBtn">${esc(t('models.cc_upd_btn'))}</button>
       </div> <div id="cliUpdMsg" class="prov-msg"></div>`;
-		if (globalThis.NaotaCliUpdates) NaotaCliUpdates.claude(node, pane, conn);
+		if (globalThis.NaotaCliUpdates) NaotaCliUpdates.claude(node, pane, upd);
 		const button = pane.querySelector('#cliUpdBtn'),
-			message = pane.querySelector('#cliUpdMsg');
-		const toggle = pane.querySelector('#cliAutoUpd');
-		if (toggle)
-			toggle.onchange = async () => {
-				const wanted = !!toggle.checked;
-				toggle.disabled = true;
+			msgEl = pane.querySelector('#cliUpdMsg');
+		const autoBox = pane.querySelector('#cliAutoUpd');
+		if (autoBox)
+			autoBox.onchange = async () => {
+				const wanted = !!autoBox.checked;
+				autoBox.disabled = true;
 				const resp = await saveSetting('model', { claude_auto_update: wanted });
-				toggle.disabled = false;
+				autoBox.disabled = false;
 				if (!resp || resp.ok === false) {
-					toggle.checked = !wanted; // not saved: put the switch back so it shows the real state
-					message.innerHTML = Icons.warn(t('models.cc_auto_save_fail'));
+					autoBox.checked = !wanted; // not saved: put the switch back so it shows the real state
+					msgEl.innerHTML = Icons.warn(t('models.cc_auto_save_fail'));
 					return;
 				}
-				message.textContent = t(wanted ? 'models.cc_auto_on_done' : 'models.cc_auto_off_done');
+				msgEl.textContent = t(wanted ? 'models.cc_auto_on_done' : 'models.cc_auto_off_done');
 			};
 		button.onclick = async () => {
 			button.disabled = true;
-			message.textContent = t('models.cc_upd_running');
+			msgEl.textContent = t('models.cc_upd_running');
 			let resp;
 			try {
 				resp = await (await fetch('/claude/update', { method: 'POST' })).json();
 			} catch {
 				button.disabled = false;
-				message.textContent = t('common.net_err');
+				msgEl.textContent = t('common.net_err');
 				return;
 			}
 			button.disabled = false;
 			// The same press also looked for a newer Agent SDK: say so after the Claude Code result, whatever that was.
-			const skill = resp.sdk || {};
-			const sdkHint = skill.changed
-				? ' ' + t('models.cc_sdk_done', { truoc: skill.from || '?', sau: skill.to || '' })
-				: skill.ok === false && !skill.docker && skill.error
-					? ' ' + t('models.cc_sdk_fail') + ' ' + skill.error
+			const sdkResult = resp.sdk || {};
+			const sdkHint = sdkResult.changed
+				? ' ' + t('models.cc_sdk_done', { truoc: sdkResult.from || '?', sau: sdkResult.to || '' })
+				: sdkResult.ok === false && !sdkResult.docker && sdkResult.error
+					? ' ' + t('models.cc_sdk_fail') + ' ' + sdkResult.error
 					: '';
 			if (!resp.ok) {
-				message.innerHTML = Icons.warn(
-					t('models.cc_upd_fail') + ' ' + (resp.error || '') + sdkHint,
-				);
+				msgEl.innerHTML = Icons.warn(t('models.cc_upd_fail') + ' ' + (resp.error || '') + sdkHint);
 				return;
 			}
 			if (!resp.doi) {
-				message.textContent = t('models.cc_upd_same', { v: resp.sau || '' }) + sdkHint;
+				msgEl.textContent = t('models.cc_upd_same', { v: resp.sau || '' }) + sdkHint;
 				return;
 			}
-			const fresh = (resp.model_moi || []).join(', ');
-			message.innerHTML =
+			const newModels = (resp.model_moi || []).join(', ');
+			msgEl.innerHTML =
 				CHECK_ICON +
 				' ' +
 				esc(
 					t('models.cc_upd_done', { truoc: resp.truoc || '?', sau: resp.sau }) +
-						(fresh ? ' ' + t('models.cc_upd_new', { ds: fresh }) : '') +
+						(newModels ? ' ' + t('models.cc_upd_new', { ds: newModels }) : '') +
 						sdkHint,
 				);
 		};
@@ -7964,35 +7975,35 @@
 	// `mode`: "gate" (not connected), "saved" (a token saved), "switch" (signed in, no token). `d`: /claude/status.
 	// `inOrd`: the card sits in the usage order, whose own row already has Disconnect.
 	function claudeTokenBox(data, kind, inOrder) {
-		const tok = data.auth_token || {};
-		const automatic = data.auth_token_auto !== false;
+		const token = data.auth_token || {};
+		const autoOn = data.auth_token_auto !== false;
 		// Full sign-in first, the token as its backup (server: claude_auth.login_then_token)
-		const initial = data.auth_login_first === true;
+		const loginFirst = data.auth_login_first === true;
 		// Where `setup-token` cannot run from here (Windows), Connect Claude is the full sign-in and the token
 		// is made in a terminal on this machine, then pasted.
 		const hint = infoBody(`${esc(
 			t(
-				!automatic
+				!autoOn
 					? kind === 'gate'
 						? 'models.tok_info_manual'
 						: 'models.tok_info_manual_on'
 					: kind === 'switch'
-						? initial
+						? loginFirst
 							? 'models.tok_backup_info'
 							: 'models.tok_switch_info'
-						: initial && kind === 'gate'
+						: loginFirst && kind === 'gate'
 							? 'models.tok_first_info'
 							: 'models.tok_info',
 			),
 		)}
       <div class="prov-cmd"><code>claude setup-token</code></div>
       <div>${esc(t('models.tok_info_plan'))}</div>`);
-		const pasted = `<div class="prov-action prov-code" id="cliTokPaste" hidden>
+		const pasteBox = `<div class="prov-action prov-code" id="cliTokPaste" hidden>
         <input class="js-input" id="cliTokIn" ${SECRET_ATTRS} placeholder="${esc(t('models.tok_ph'))}"
           autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
         <button class="gcard-btn ghost" type="button" data-tok-save="1">${esc(t('models.tok_save'))}</button>
       </div>`;
-		const disconnect = inOrder
+		const logoutBtn = inOrder
 			? ''
 			: `<button class="gcard-btn ghost danger" type="button" id="cliLogout">${esc(t('models.disconnect'))}</button>`;
 		const pasteButton = `<button class="gcard-btn ghost" type="button" data-tok-paste="1">${esc(t('models.tok_paste'))}</button>`;
@@ -8000,52 +8011,52 @@
 			// Anthropic ends each token after a year and only a new sign-in makes another, so the card shows the date (owner
 			// 22/11/2026: "since it is the rule, keep showing the date"), turns amber in the last two weeks, and the bell
 			// reminds a week before.
-			const day = tok.expires_at
-				? new Date(tok.expires_at * 1000).toLocaleDateString(LOC(), { dateStyle: 'medium' })
+			const expiry = token.expires_at
+				? new Date(token.expires_at * 1000).toLocaleDateString(LOC(), { dateStyle: 'medium' })
 				: '';
-			const warning = !!tok.expires_at && (tok.expired || (tok.days_left || 0) <= 14);
-			const time = !tok.expires_at
+			const expiringSoon = !!token.expires_at && (token.expired || (token.days_left || 0) <= 14);
+			const timeLeft = !token.expires_at
 				? ''
-				: tok.expired
+				: token.expired
 					? t('models.tok_expired')
-					: t('models.tok_until', { ngay: day, n: Math.max(0, tok.days_left || 0) });
+					: t('models.tok_until', { ngay: expiry, n: Math.max(0, token.days_left || 0) });
 			// Only the full sign-in carries claude.ai connectors; with one it runs, the token is its backup.
-			const connection = data.auth_connectors === true;
+			const connectorsOn = data.auth_connectors === true;
 			const linkRow =
 				data.auth_connectors === undefined
 					? ''
-					: `<div class="prov-tok-row${connection ? '' : ' warn'}">${ic(connection ? 'plug' : 'unplug')}
-          <span>${esc(t(connection ? 'models.conn_on' : 'models.conn_off'))}</span></div>`;
+					: `<div class="prov-tok-row${connectorsOn ? '' : ' warn'}">${ic(connectorsOn ? 'plug' : 'unplug')}
+          <span>${esc(t(connectorsOn ? 'models.conn_on' : 'models.conn_off'))}</span></div>`;
 			// Which claude.ai account the turns run on, and a way to change it: a new token only replaces the backup, the
 			// sign-in keeps running (Pro sign-in in front of a Max token).
-			const person = connection ? [data.email, data.plan].filter(Boolean).join(' · ') : '';
-			const whoRow = person
-				? `<div class="prov-tok-row">${ic('user')}<span>${esc(t('models.conn_who', { who: person }))}</span></div>`
+			const accountLine = connectorsOn ? [data.email, data.plan].filter(Boolean).join(' · ') : '';
+			const whoRow = accountLine
+				? `<div class="prov-tok-row">${ic('user')}<span>${esc(t('models.conn_who', { who: accountLine }))}</span></div>`
 				: '';
-			return `<div class="prov-tok-row${warning ? ' warn' : ''}">${ic(warning ? 'triangle-alert' : 'key-round')}
-          <span>${esc(t('models.tok_saved', { tail: tok.tail || '' }))}${time ? ' · ' + esc(time) : ''}</span>${infoBtn()}</div>
+			return `<div class="prov-tok-row${expiringSoon ? ' warn' : ''}">${ic(expiringSoon ? 'triangle-alert' : 'key-round')}
+          <span>${esc(t('models.tok_saved', { tail: token.tail || '' }))}${timeLeft ? ' · ' + esc(timeLeft) : ''}</span>${infoBtn()}</div>
         ${linkRow}
         ${whoRow}
         ${hint}
         <div class="prov-action">
-          ${connection || data.auth_connectors === undefined ? '' : `<button class="gcard-btn" type="button" data-conn-login="1">${esc(t('models.conn_btn'))}</button>`}
-          ${connection ? `<button class="gcard-btn ghost" type="button" data-conn-switch="1">${esc(t('models.conn_switch'))}</button>` : ''}
-          ${automatic ? `<button class="gcard-btn${warning ? '' : ' ghost'}" type="button" data-tok-get="1">${esc(t('models.tok_new'))}</button>` : ''}
-          ${pasteButton}${disconnect}
-        </div> ${pasted}
+          ${connectorsOn || data.auth_connectors === undefined ? '' : `<button class="gcard-btn" type="button" data-conn-login="1">${esc(t('models.conn_btn'))}</button>`}
+          ${connectorsOn ? `<button class="gcard-btn ghost" type="button" data-conn-switch="1">${esc(t('models.conn_switch'))}</button>` : ''}
+          ${autoOn ? `<button class="gcard-btn${expiringSoon ? '' : ' ghost'}" type="button" data-tok-get="1">${esc(t('models.tok_new'))}</button>` : ''}
+          ${pasteButton}${logoutBtn}
+        </div> ${pasteBox}
         <div id="cliTokMsg" class="prov-msg"></div>`;
 		}
 		if (kind === 'switch') {
 			// first: signed in, no token behind it (Later on step 2): amber row, one button for the token.
 			// Same row where the card cannot make the token itself (Windows): the card showed only "Paste token",
 			// so a machine running on the sign-in alone, with no one-year date anywhere, looked like nothing was missing.
-			const noBackup = initial || !automatic;
+			const noBackup = loginFirst || !autoOn;
 			return `${noBackup ? `<div class="prov-tok-row warn">${ic('triangle-alert')}<span>${esc(t('models.tok_backup_off'))}</span>${infoBtn()}</div>` : ''}
         <div class="prov-action">
-          ${automatic ? `<button class="gcard-btn${initial ? '' : ' ghost'}" type="button" data-tok-get="1">${esc(t(initial ? 'models.tok_backup_btn' : 'models.tok_switch'))}</button>` : pasteButton}
-          ${initial ? pasteButton : noBackup ? '' : infoBtn()}${disconnect}
+          ${autoOn ? `<button class="gcard-btn${loginFirst ? '' : ' ghost'}" type="button" data-tok-get="1">${esc(t(loginFirst ? 'models.tok_backup_btn' : 'models.tok_switch'))}</button>` : pasteButton}
+          ${loginFirst ? pasteButton : noBackup ? '' : infoBtn()}${logoutBtn}
         </div> ${hint}
-        ${pasted}
+        ${pasteBox}
         <div id="cliTokMsg" class="prov-msg"></div>`;
 		}
 		// A Claude Code too old to sign in (claude_update.MIN_SIGNIN): Connect Claude updates it first, the row says so.
@@ -8058,7 +8069,7 @@
         ${pasteButton}
         <button class="gcard-btn ghost" type="button" id="cliRecheck">${esc(t('models.recheck'))}</button>${infoBtn()}
       </div> ${hint}
-      ${pasted}
+      ${pasteBox}
       <div id="cliTokMsg" class="prov-msg">${data.error ? Icons.warn(data.error) : ''}</div>`;
 	}
 
@@ -8072,10 +8083,10 @@
 		const pasteButton = box.querySelector('[data-tok-paste]');
 		if (pasteButton)
 			pasteButton.onclick = () => {
-				const line = box.querySelector('#cliTokPaste');
-				if (!line) return;
-				line.hidden = false;
-				const field = line.querySelector('#cliTokIn');
+				const pasteRow = box.querySelector('#cliTokPaste');
+				if (!pasteRow) return;
+				pasteRow.hidden = false;
+				const field = pasteRow.querySelector('#cliTokIn');
 				if (field) field.focus();
 			};
 		const input = box.querySelector('#cliTokIn');
@@ -8102,8 +8113,8 @@
 					resp = await (await fetch('/claude/token', { method: 'POST', body: form })).json();
 				} catch {
 					saveButton.disabled = false;
-					const found = msg();
-					if (found) found.textContent = t('common.net_err');
+					const noteEl = msg();
+					if (noteEl) noteEl.textContent = t('common.net_err');
 					return;
 				}
 				saveButton.disabled = false;
@@ -8111,8 +8122,8 @@
 					done();
 					return;
 				}
-				const match = msg();
-				if (match) match.innerHTML = Icons.warn((resp && resp.error) || t('models.tok_bad'));
+				const msgEl = msg();
+				if (msgEl) msgEl.innerHTML = Icons.warn((resp && resp.error) || t('models.tok_bad'));
 			};
 		const disconnectBtn = box.querySelector('#cliLogout');
 		if (disconnectBtn)
@@ -8126,8 +8137,8 @@
 				} catch {}
 				done();
 			};
-		const regex = box.querySelector('#cliRecheck');
-		if (regex) regex.onclick = () => refreshClaudeCard(el, true);
+		const recheckBtn = box.querySelector('#cliRecheck');
+		if (recheckBtn) recheckBtn.onclick = () => refreshClaudeCard(el, true);
 		const getButton = box.querySelector('[data-tok-get]');
 		if (getButton)
 			getButton.onclick = async () => {
@@ -8138,14 +8149,10 @@
 				} catch {}
 				// Linux: full sign-in, then the token. A Mac: the token. No pseudo-terminal (Windows): the full sign-in alone,
 				// the one way in that runs there (`setup-token` needs a terminal).
-				const automatic = data.auth_token_auto !== false;
-				const process =
-					kind === 'gate' && data.auth_login_first === true
-						? 'first'
-						: automatic
-							? 'token'
-							: 'signin';
-				startClaudeToken(el, box, process, data.cli_outdated ? data.cli_version || '?' : '');
+				const autoOn = data.auth_token_auto !== false;
+				const flow =
+					kind === 'gate' && data.auth_login_first === true ? 'first' : autoOn ? 'token' : 'signin';
+				startClaudeToken(el, box, flow, data.cli_outdated ? data.cli_version || '?' : '');
 			};
 		const linkButton = box.querySelector('[data-conn-login]');
 		if (linkButton) linkButton.onclick = () => startClaudeToken(el, box, 'login');
@@ -8189,65 +8196,65 @@
 	CLAUDE_FLOWS.relogin = { ...CLAUDE_FLOWS.login, s1: 'models.conn_s1_switch' };
 
 	// `oldVer`: the installed Claude Code is too old to sign in; the server updates it before the link (1-2 minutes).
-	async function startClaudeToken(el, box, process, prevVer) {
-		const F = CLAUDE_FLOWS[process] || CLAUDE_FLOWS.token;
-		const firstMatch = box.querySelector('#cliTokMsg') || box.querySelector('#cliTokMsg2');
-		if (firstMatch)
-			firstMatch.textContent = prevVer
+	async function startClaudeToken(el, box, flow, prevVer) {
+		const F = CLAUDE_FLOWS[flow] || CLAUDE_FLOWS.token;
+		const msgEl = box.querySelector('#cliTokMsg') || box.querySelector('#cliTokMsg2');
+		if (msgEl)
+			msgEl.textContent = prevVer
 				? t('models.cc_upd_first', { v: prevVer })
 				: t('models.getting_link');
 		// Step 1 of Connect Claude (the full sign-in) did not go through: the token alone still runs Claude Code, without
 		// the claude.ai connectors, so it is one button away instead of a dead end.
-		let abortRun = null; // the running sign-in's poll, stopped when the owner moves to the token
-		const skipTo = (match) => {
-			if (!match || process !== 'first') return;
-			match.insertAdjacentHTML(
+		let stopPoll = null; // the running sign-in's poll, stopped when the owner moves to the token
+		const skipTo = (target) => {
+			if (!target || flow !== 'first') return;
+			target.insertAdjacentHTML(
 				'beforeend',
 				`<div class="prov-action"><button class="gcard-btn ghost" type="button" data-tok-skip="1">${esc(t('models.tok_skip'))}</button></div>`,
 			);
-			const btn = match.querySelector('[data-tok-skip]');
+			const btn = target.querySelector('[data-tok-skip]');
 			if (btn)
 				btn.onclick = () => {
-					if (abortRun) abortRun();
+					if (stopPoll) stopPoll();
 					startClaudeToken(el, box, 'token');
 				};
 		};
 		// An old Claude Code is updated in the background before the sign-in (`updating`): ask again every few seconds, so
 		// no request waits minutes (a tunnel cuts it at about 100 s).
 		let resp;
-		const updText = Date.now();
+		const startedAt = Date.now();
 		for (;;) {
 			try {
 				resp = await (await fetch(F.start, { method: 'POST' })).json();
 			} catch {
-				if (firstMatch) firstMatch.textContent = t('common.net_err');
+				if (msgEl) msgEl.textContent = t('common.net_err');
 				return;
 			}
-			if (!(resp && resp.updating) || !el.isConnected || Date.now() - updText > 8 * 60 * 1000)
+			if (!(resp && resp.updating) || !el.isConnected || Date.now() - startedAt > 8 * 60 * 1000)
 				break;
-			if (firstMatch)
-				firstMatch.textContent = t('models.cc_upd_first', { v: resp.version || prevVer || '?' });
-			await new Promise((result) => setTimeout(result, 4000));
+			if (msgEl)
+				msgEl.textContent = t('models.cc_upd_first', { v: resp.version || prevVer || '?' });
+			await new Promise((resolve) => setTimeout(resolve, 4000));
 		}
 		if (!resp || !resp.ok) {
-			const fault = (resp && resp.error) || t('models.cant_start');
-			if (firstMatch && F.later) {
+			const errText = (resp && resp.error) || t('models.cant_start');
+			if (msgEl && F.later) {
 				// Step 2 (the backup token) after a full sign-in that DID go through: say step 1 is done, offer a retry and
 				// Later, which draws the card connected. It used to show only the error under step 1's own form, with the card
 				// still reading "Not signed in", and the owner took the whole sign-in for failed.
-				firstMatch.innerHTML =
-					Icons.warn(t('models.tok_backup_fail', { err: fault })) +
+				msgEl.innerHTML =
+					Icons.warn(t('models.tok_backup_fail', { err: errText })) +
 					`<div class="prov-action"><button class="gcard-btn" type="button" data-tok-retry="1">${esc(t('models.tok_again'))}</button>` +
 					`<button class="gcard-btn ghost" type="button" data-tok-done="1">${esc(t('models.tok_later'))}</button></div>`;
-				const retry = firstMatch.querySelector('[data-tok-retry]'),
-					finished = firstMatch.querySelector('[data-tok-done]');
-				if (retry) retry.onclick = () => startClaudeToken(el, box, process);
-				if (finished) finished.onclick = () => renderModelsCloudTab(el);
+				const retry = msgEl.querySelector('[data-tok-retry]'),
+					doneBtn = msgEl.querySelector('[data-tok-done]');
+				if (retry) retry.onclick = () => startClaudeToken(el, box, flow);
+				if (doneBtn) doneBtn.onclick = () => renderModelsCloudTab(el);
 				return;
 			}
-			if (firstMatch) {
-				firstMatch.innerHTML = Icons.warn(fault);
-				skipTo(firstMatch);
+			if (msgEl) {
+				msgEl.innerHTML = Icons.warn(errText);
+				skipTo(msgEl);
 			}
 			return;
 		}
@@ -8267,8 +8274,8 @@
         </div> <span id="cliTokMsg2" class="gcard-meta"></span>
       </div>`;
 		const m2 = box.querySelector('#cliTokMsg2');
-		const colIdx = box.querySelector('#cliTokCode'),
-			callback = box.querySelector('#cliTokCodeBtn');
+		const codeInput = box.querySelector('#cliTokCode'),
+			codeBtn = box.querySelector('#cliTokCodeBtn');
 		let stopped = false,
 			busy = false,
 			timer = 0;
@@ -8285,7 +8292,7 @@
 			window.removeEventListener('focus', now);
 			document.removeEventListener('visibilitychange', now);
 		};
-		abortRun = stop;
+		stopPoll = stop;
 		const poll = async () => {
 			if (stopped || busy) return;
 			clearTimeout(timer);
@@ -8321,45 +8328,45 @@
 		window.addEventListener('focus', now);
 		document.addEventListener('visibilitychange', now);
 		timer = setTimeout(poll, 2500);
-		const anchor = box.querySelector('a[href]');
-		if (anchor && colIdx)
-			anchor.addEventListener('click', () => setTimeout(() => colIdx.focus(), 300));
-		const afterwards = box.querySelector('#cliTokLater');
-		if (afterwards)
-			afterwards.onclick = () => {
+		const link = box.querySelector('a[href]');
+		if (link && codeInput)
+			link.addEventListener('click', () => setTimeout(() => codeInput.focus(), 300));
+		const laterBtn = box.querySelector('#cliTokLater');
+		if (laterBtn)
+			laterBtn.onclick = () => {
 				stop();
 				renderModelsCloudTab(el);
 			};
-		if (colIdx && callback)
-			colIdx.addEventListener('keydown', (ev) => {
+		if (codeInput && codeBtn)
+			codeInput.addEventListener('keydown', (ev) => {
 				if (ev.key === 'Enter') {
 					ev.preventDefault();
-					callback.click();
+					codeBtn.click();
 				}
 			});
-		if (callback)
-			callback.onclick = async () => {
-				const codeText = ((colIdx && colIdx.value) || '').replace(/\s+/g, '');
+		if (codeBtn)
+			codeBtn.onclick = async () => {
+				const codeText = ((codeInput && codeInput.value) || '').replace(/\s+/g, '');
 				if (!codeText) {
 					if (m2) m2.textContent = t('models.code_empty');
-					if (colIdx) colIdx.focus();
+					if (codeInput) codeInput.focus();
 					return;
 				}
-				if (colIdx) colIdx.value = codeText;
+				if (codeInput) codeInput.value = codeText;
 				if (m2) m2.textContent = t('models.confirming');
-				callback.disabled = true;
+				codeBtn.disabled = true;
 				const form = new FormData();
 				form.append('code', codeText);
-				let resp2;
+				let codeResp;
 				try {
-					resp2 = await (await fetch(F.code, { method: 'POST', body: form })).json();
+					codeResp = await (await fetch(F.code, { method: 'POST', body: form })).json();
 				} catch {
-					callback.disabled = false;
+					codeBtn.disabled = false;
 					if (m2) m2.textContent = t('common.net_err');
 					return;
 				}
-				callback.disabled = false;
-				if (resp2 && resp2.ok) {
+				codeBtn.disabled = false;
+				if (codeResp && codeResp.ok) {
 					stop();
 					finish();
 					return;
@@ -8367,13 +8374,13 @@
 				// After a refused code Claude wants a fresh sign-in, so the way on is a new link, right under the reason.
 				if (m2) {
 					m2.innerHTML =
-						Icons.warn((resp2 && resp2.error) || t('models.code_wrong')) +
+						Icons.warn((codeResp && codeResp.error) || t('models.code_wrong')) +
 						`<div class="prov-action"><button class="gcard-btn ghost" type="button" data-tok-again="1">${esc(t('models.tok_again'))}</button></div>`;
 					const retry = m2.querySelector('[data-tok-again]');
 					if (retry)
 						retry.onclick = () => {
 							stop();
-							startClaudeToken(el, box, process);
+							startClaudeToken(el, box, flow);
 						};
 					skipTo(m2);
 				}
@@ -8407,21 +8414,21 @@
 				if (msg) msg.textContent = t('models.expired');
 				return;
 			}
-			let entry;
+			let pollResult;
 			try {
-				entry = await (await fetch('/oauth/openai/poll', { method: 'POST' })).json();
+				pollResult = await (await fetch('/oauth/openai/poll', { method: 'POST' })).json();
 			} catch {
 				setTimeout(poll, iv);
 				return;
 			}
-			if (entry.status === 'connected') {
+			if (pollResult.status === 'connected') {
 				if (msg) msg.innerHTML = CHECK_ICON + ' ' + esc(t('models.oauth_done'));
 				_daHoiModel.delete('openai-oauth'); // vừa đăng nhập xong: cho phép hỏi lại danh sách
 				renderModelsCloudTab(el);
 				return;
 			}
-			if (entry.status === 'error') {
-				if (msg) msg.textContent = t('models.err') + ' ' + (entry.error || '');
+			if (pollResult.status === 'error') {
+				if (msg) msg.textContent = t('models.err') + ' ' + (pollResult.error || '');
 				return;
 			}
 			setTimeout(poll, iv);
@@ -8462,35 +8469,35 @@
 		const button = node.querySelector('#oauthCbBtn');
 		if (button)
 			button.onclick = async () => {
-				const handler = (node.querySelector('#oauthCb').value || '').trim();
-				const match2 = node.querySelector('#oauthCbMsg');
-				if (!handler) {
-					if (match2) match2.textContent = t('models.cb_first');
+				const callbackUrl = (node.querySelector('#oauthCb').value || '').trim();
+				const cbMsg = node.querySelector('#oauthCbMsg');
+				if (!callbackUrl) {
+					if (cbMsg) cbMsg.textContent = t('models.cb_first');
 					return;
 				}
 				button.disabled = true;
-				if (match2) match2.textContent = t('models.confirming');
-				let entry;
+				if (cbMsg) cbMsg.textContent = t('models.confirming');
+				let result;
 				try {
-					entry = await (
+					result = await (
 						await fetch('/oauth/openai/browser/finish', {
 							method: 'POST',
 							headers: { 'Content-Type': 'application/json' },
-							body: JSON.stringify({ callback: handler }),
+							body: JSON.stringify({ callback: callbackUrl }),
 						})
 					).json();
 				} catch {
-					if (match2) match2.textContent = t('common.net_err');
+					if (cbMsg) cbMsg.textContent = t('common.net_err');
 					button.disabled = false;
 					return;
 				}
-				if (entry.status === 'connected') {
+				if (result.status === 'connected') {
 					if (message) message.innerHTML = CHECK_ICON + ' ' + esc(t('models.oauth_done'));
 					_daHoiModel.delete('openai-oauth');
 					renderModelsCloudTab(node);
 					return;
 				}
-				if (match2) match2.innerHTML = Icons.warn(entry.error || t('models.not_yet'));
+				if (cbMsg) cbMsg.innerHTML = Icons.warn(result.error || t('models.not_yet'));
 				button.disabled = false;
 			};
 	}
@@ -8502,7 +8509,7 @@
 		opts = opts || {};
 		const SAVE =
 			opts.save ||
-			((vendor, module) => saveSetting('model', { main: { provider: vendor, model: module } }));
+			((vendor, model) => saveSetting('model', { main: { provider: vendor, model: model } }));
 		let filterQ = ''; // giữ chữ đang lọc qua mỗi lần vẽ lại (bấm provider là draw() dựng lại DOM)
 		let modal = document.getElementById('modelPicker');
 		if (!modal) {
@@ -8520,7 +8527,7 @@
 
 		const modelsFor = (provId) =>
 			(liveCache[provId] && liveCache[provId].models) ||
-			(providers.find((val) => val.id === provId) || {}).models ||
+			(providers.find((prov) => prov.id === provId) || {}).models ||
 			[];
 		const tagFor = (provId) => {
 			if (loadingProv === provId && !liveCache[provId]) return ' · ' + t('models.mp_loading_tag');
@@ -8542,22 +8549,22 @@
 					await fetch('/provider/models?provider=' + encodeURIComponent(provId) + forced)
 				).json();
 			} catch {}
-			const stat = (providers.find((val) => val.id === provId) || {}).models || [];
+			const known = (providers.find((prov) => prov.id === provId) || {}).models || [];
 			liveCache[provId] =
 				resp && resp.models && resp.models.length
 					? { models: resp.models, live: !!resp.live }
 					: // Rỗng thì GIỮ LẠI lý do server nói. Trước đây nuốt mất nên hộp chọn chỉ còn một câu
 						// chung chung "chưa kết nối hoặc không có model", đọc xong vẫn không biết phải làm gì.
-						{ models: stat, live: false, error: (resp && resp.error) || '' };
+						{ models: known, live: false, error: (resp && resp.error) || '' };
 			if (loadingProv === provId) loadingProv = null;
 			if (provId === selProv) {
 				// model đang chọn không còn trong list mới → reset
-				const millis = liveCache[provId].models;
-				if (!selModel || millis.indexOf(selModel) < 0)
+				const models = liveCache[provId].models;
+				if (!selModel || models.indexOf(selModel) < 0)
 					selModel =
-						provId === main.provider && millis.indexOf(main.model) >= 0
+						provId === main.provider && models.indexOf(main.model) >= 0
 							? main.model
-							: millis[0] || null;
+							: models[0] || null;
 			}
 			draw();
 		}
@@ -8573,10 +8580,10 @@
           <div class="mp-body">
             <div class="mp-provs">${providers
 							.map(
-								(entry) => `
-              <button class="mp-prov ${entry.id === selProv ? 'active' : ''}" data-prov="${entry.id}">
-                <div class="mp-prov-l">${esc(entry.label)}</div>
-                <div class="mp-prov-c">${esc(entry.id)}${entry.id === main.provider ? ' · ' + esc(t('models.mp_using')) : ''}${esc(tagFor(entry.id))}${entry.configured ? '' : ' · ' + WARN_ICON + ' ' + esc(t('models.mp_need_conn'))}</div>
+								(prov) => `
+              <button class="mp-prov ${prov.id === selProv ? 'active' : ''}" data-prov="${prov.id}">
+                <div class="mp-prov-l">${esc(prov.label)}</div>
+                <div class="mp-prov-c">${esc(prov.id)}${prov.id === main.provider ? ' · ' + esc(t('models.mp_using')) : ''}${esc(tagFor(prov.id))}${prov.configured ? '' : ' · ' + WARN_ICON + ' ' + esc(t('models.mp_need_conn'))}</div>
               </button>`,
 							)
 							.join('')}</div>
@@ -8584,8 +8591,8 @@
 							modelList.length
 								? modelList
 										.map(
-											(module) => `
-              <button class="mp-model ${module === selModel ? 'sel' : ''}" data-mod="${esc(module)}">${esc(module)}${selProv === main.provider && module === main.model ? ` <span class="mp-cur">${esc(t('models.mp_using'))}</span>` : ''}</button>`,
+											(modelId) => `
+              <button class="mp-model ${modelId === selModel ? 'sel' : ''}" data-mod="${esc(modelId)}">${esc(modelId)}${selProv === main.provider && modelId === main.model ? ` <span class="mp-cur">${esc(t('models.mp_using'))}</span>` : ''}</button>`,
 										)
 										.join('')
 								: loadingProv === selProv
@@ -8602,12 +8609,12 @@
 				(btn) =>
 					(btn.onclick = () => {
 						selProv = btn.dataset.prov;
-						const millis = modelsFor(selProv);
+						const models = modelsFor(selProv);
 						selModel =
-							selProv === main.provider && millis.indexOf(main.model) >= 0
+							selProv === main.provider && models.indexOf(main.model) >= 0
 								? main.model
 								: liveCache[selProv]
-									? millis[0] || null
+									? models[0] || null
 									: null;
 						ensureModels(selProv);
 					}),
@@ -8624,8 +8631,9 @@
 				.forEach((btn) => (btn.onclick = () => modal.classList.remove('open')));
 			const applyFilter = () => {
 				const query = filterQ.toLowerCase();
-				modal.querySelectorAll('.mp-prov,.mp-model').forEach((val) => {
-					val.style.display = !query || val.textContent.toLowerCase().includes(query) ? '' : 'none';
+				modal.querySelectorAll('.mp-prov,.mp-model').forEach((item) => {
+					item.style.display =
+						!query || item.textContent.toLowerCase().includes(query) ? '' : 'none';
 				});
 			};
 			modal.querySelector('.mp-filter').oninput = (ev) => {
@@ -8633,12 +8641,12 @@
 				applyFilter();
 			};
 			applyFilter(); // đổi provider xong vẫn giữ nguyên chữ đang lọc, khỏi gõ lại
-			const toggle = modal.querySelector('[data-act="switch"]');
-			if (toggle)
-				toggle.onclick = async () => {
+			const switchBtn = modal.querySelector('[data-act="switch"]');
+			if (switchBtn)
+				switchBtn.onclick = async () => {
 					if (!selModel) return;
-					toggle.disabled = true;
-					toggle.textContent = t('settings.saving');
+					switchBtn.disabled = true;
+					switchBtn.textContent = t('settings.saving');
 					await SAVE(selProv, selModel);
 					modal.classList.remove('open');
 					if (onDone) onDone();
@@ -8649,14 +8657,14 @@
 	}
 
 	// ---- Trang MCP - quản lý server công cụ ngoài cho engine Claude Code ----
-	async function postJson(href, record, limitMs) {
+	async function postJson(href, payload, limitMs) {
 		const control = limitMs ? new AbortController() : null;
-		const tick = control ? setTimeout(() => control.abort(), limitMs) : null;
+		const timer = control ? setTimeout(() => control.abort(), limitMs) : null;
 		try {
 			const resp = await fetch(href, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(record || {}),
+				body: JSON.stringify(payload || {}),
 				signal: control ? control.signal : undefined,
 			});
 			return await resp.json();
@@ -8669,7 +8677,7 @@
 						: String(err),
 			};
 		} finally {
-			if (tick) clearTimeout(tick);
+			if (timer) clearTimeout(timer);
 		}
 	}
 	// ==== Trang Kết nối: kho connector + đa tài khoản (qua MCP hub) ====
@@ -8691,32 +8699,32 @@
 	let _qrCancel = null;
 
 	function closeConnModal() {
-		const match = document.getElementById('connectModal');
-		if (match) {
-			match.classList.remove('open');
-			match.onclick = null;
+		const modal = document.getElementById('connectModal');
+		if (modal) {
+			modal.classList.remove('open');
+			modal.onclick = null;
 		}
 		if (_connPoll) {
 			clearInterval(_connPoll);
 			_connPoll = null;
 		}
 		if (_qrCancel) {
-			const halt = _qrCancel;
+			const cancelQr = _qrCancel;
 			_qrCancel = null;
 			try {
-				halt();
+				cancelQr();
 			} catch {}
 		}
 	}
 	function connModal(markup, maxw, pickerModal) {
-		let match = document.getElementById('connectModal');
-		if (!match) {
-			match = document.createElement('div');
-			match.id = 'connectModal';
-			document.body.appendChild(match);
+		let modal = document.getElementById('connectModal');
+		if (!modal) {
+			modal = document.createElement('div');
+			modal.id = 'connectModal';
+			document.body.appendChild(modal);
 		}
-		match.className = 'mp-overlay open' + (pickerModal ? ' pkm-lop' : '');
-		match.innerHTML =
+		modal.className = 'mp-overlay open' + (pickerModal ? ' pkm-lop' : '');
+		modal.innerHTML =
 			'<div class="mp-box' +
 			(pickerModal ? ' pkm' : '') +
 			(pickerModal ? '"' : '" style="max-width:min(' + (maxw || 520) + 'px, 94vw)"') +
@@ -8724,13 +8732,13 @@
 			(pickerModal ? '<div class="pkm-nam"></div>' : '') +
 			markup +
 			'</div>';
-		match.querySelectorAll('[data-act="close"]').forEach((btn) => (btn.onclick = closeConnModal));
-		match.onclick = pickerModal
+		modal.querySelectorAll('[data-act="close"]').forEach((btn) => (btn.onclick = closeConnModal));
+		modal.onclick = pickerModal
 			? (ev) => {
-					if (ev.target === match) closeConnModal();
+					if (ev.target === modal) closeConnModal();
 				}
 			: null;
-		return match;
+		return modal;
 	}
 	function mHead(heading) {
 		return (
@@ -8742,8 +8750,8 @@
 		);
 	}
 	// #2289: the provider returns to http://127.0.0.1 only (`r.paste`); the box for that page's address loads on demand.
-	function openOauthPaste(node, resp) {
-		if (!resp || !resp.paste) return false;
+	function openOauthPaste(node, info) {
+		if (!info || !info.paste) return false;
 		window.NaotaNapCham.goi('oauthpaste', () =>
 			window.NaotaOauthPaste.open(() => {
 				if (node) renderConnect(node);
@@ -8752,50 +8760,52 @@
 		return true;
 	}
 	window.NaotaConnModal = { open: connModal, head: mHead, close: closeConnModal };
-	function permChip(entry) {
-		const match = PERM_META[entry] || PERM_META.full;
+	function permChip(level) {
+		const meta = PERM_META[level] || PERM_META.full;
 		return (
 			'<span class="perm-chip" style="color:' +
-			match.color +
+			meta.color +
 			';border-color:' +
-			match.color +
+			meta.color +
 			'55">' +
-			esc(window.t(match.key)) +
+			esc(window.t(meta.key)) +
 			'</span>'
 		);
 	}
-	function iconInner(cn) {
-		const source = (cn && cn.icon) || 'plug';
-		if (/^(https?:|\/)/.test(source)) {
-			return '<img class="ico-img" src="' + esc(source) + '" alt="" loading="lazy">';
+	function iconInner(conn) {
+		const icon = (conn && conn.icon) || 'plug';
+		if (/^(https?:|\/)/.test(icon)) {
+			return '<img class="ico-img" src="' + esc(icon) + '" alt="" loading="lazy">';
 		}
-		return Icons.has(source) ? ic(source) : esc(source);
+		return Icons.has(icon) ? ic(icon) : esc(icon);
 	}
-	function linkChip(col) {
+	function linkChip(conn) {
 		return (
 			'<button class="conn-chip' +
-			(col.enabled ? '' : ' off') +
+			(conn.enabled ? '' : ' off') +
 			'" data-conn="' +
-			col.id +
+			conn.id +
 			'">' +
 			'<span class="cdot' +
-			(col.enabled ? ' on' : '') +
+			(conn.enabled ? ' on' : '') +
 			'">●</span> ' +
-			esc(col.label || col.name || '?') +
-			(col.is_default ? ' <span class="cstar">' + ic('star', { cls: 'ic-fill' }) + '</span>' : '') +
+			esc(conn.label || conn.name || '?') +
+			(conn.is_default
+				? ' <span class="cstar">' + ic('star', { cls: 'ic-fill' }) + '</span>'
+				: '') +
 			' ' +
-			permChip(col.perm) +
+			permChip(conn.perm) +
 			'</button>'
 		);
 	}
 
 	// ── Connection health: chip dots from /connect/health + Reconnect button. `checked_at` is Unix seconds. ──
 	function _lucNao(stamp) {
-		const str = Math.max(0, Math.floor(Date.now() / 1000 - Number(stamp || 0)));
-		if (str < 60) return window.t('noti.ago_now');
-		if (str < 3600) return window.t('noti.ago_min', { count: Math.floor(str / 60) });
-		if (str < 86400) return window.t('noti.ago_hour', { count: Math.floor(str / 3600) });
-		return window.t('noti.ago_day', { count: Math.floor(str / 86400) });
+		const secs = Math.max(0, Math.floor(Date.now() / 1000 - Number(stamp || 0)));
+		if (secs < 60) return window.t('noti.ago_now');
+		if (secs < 3600) return window.t('noti.ago_min', { count: Math.floor(secs / 60) });
+		if (secs < 86400) return window.t('noti.ago_hour', { count: Math.floor(secs / 3600) });
+		return window.t('noti.ago_day', { count: Math.floor(secs / 86400) });
 	}
 
 	let _healthTimer = null;
@@ -8805,24 +8815,24 @@
 			_healthTimer = null;
 			return;
 		}
-		let hh = {};
+		let health = {};
 		try {
-			hh = (await (await fetch('/connect/health')).json()).health || {};
+			health = (await (await fetch('/connect/health')).json()).health || {};
 		} catch {
 			return;
 		}
-		node.querySelectorAll('.conn-chip[data-conn]').forEach((pill) => {
-			const bullet = pill.querySelector('.cdot');
-			if (!bullet) return;
-			if (pill.classList.contains('off')) {
-				pill.title = window.t('cs.cn_h_off');
+		node.querySelectorAll('.conn-chip[data-conn]').forEach((chip) => {
+			const dot = chip.querySelector('.cdot');
+			if (!dot) return;
+			if (chip.classList.contains('off')) {
+				chip.title = window.t('cs.cn_h_off');
 				return;
 			}
-			const record = hh[pill.dataset.conn];
-			bullet.classList.remove('hok', 'herr', 'hunk');
+			const record = health[chip.dataset.conn];
+			dot.classList.remove('hok', 'herr', 'hunk');
 			if (!record) {
-				bullet.classList.add('hunk');
-				pill.title = window.t('cs.cn_h_unchecked');
+				dot.classList.add('hunk');
+				chip.title = window.t('cs.cn_h_unchecked');
 				return;
 			}
 			let time = record.checked_at
@@ -8830,94 +8840,94 @@
 				: '';
 			if (record.expiry_note) time += ' · ' + record.expiry_note; // a sign-in Naota cannot renew (oauth_expiry.py)
 			if (record.ok) {
-				bullet.classList.add('hok');
-				pill.title = window.t('cs.cn_h_ok', { so: record.tools || 0 }) + time;
+				dot.classList.add('hok');
+				chip.title = window.t('cs.cn_h_ok', { so: record.tools || 0 }) + time;
 			} else if (record.kind === 'starting') {
 				// Still in its first start (often an npx download): not an error yet, so amber, not red.
-				bullet.classList.add('hunk');
-				pill.title = (record.message || window.t('cs.cn_h_unchecked')) + time;
+				dot.classList.add('hunk');
+				chip.title = (record.message || window.t('cs.cn_h_unchecked')) + time;
 			} else {
-				bullet.classList.add('herr');
-				pill.title = (record.message || window.t('app.err_cap')) + time;
+				dot.classList.add('herr');
+				chip.title = (record.message || window.t('app.err_cap')) + time;
 			}
 		});
 		// Connection chết vì HẾT PHIÊN ĐĂNG NHẬP → nút sửa ngay trên card, khỏi mò vào menu
 		node.querySelectorAll('.conn-fix').forEach((btn) => btn.remove());
-		(links || []).forEach((col) => {
-			const record = hh[col.id];
+		(links || []).forEach((conn) => {
+			const record = health[conn.id];
 			// A link connection the owner added and that answers 401 gets Sign in, also while it is off: chat leaves it off
 			// until the first sign-in (naota_add_mcp), and an expired chat link must not strand it there.
 			const mine =
-				(col.connector_id || 'custom') === 'custom' &&
-				!!col.url &&
+				(conn.connector_id || 'custom') === 'custom' &&
+				!!conn.url &&
 				record &&
 				!record.ok &&
 				record.kind === 'auth';
 			if (
 				!record ||
-				!(col.enabled || mine) ||
+				!(conn.enabled || mine) ||
 				!((!record.ok && record.kind === 'auth') || record.expires_soon)
 			)
 				return;
-			const pill = node.querySelector('.conn-chip[data-conn="' + col.id + '"]');
-			if (!pill) return;
-			const repair = document.createElement('button');
-			repair.className = 'conn-chip conn-fix';
-			repair.innerHTML = mine
-				? ic('log-in') + ' ' + esc(window.t('cs.cn_sign_in')) + ' ' + esc(col.label || '')
-				: ic('repeat') + ' ' + esc(window.t('cs.cn_reconnect')) + ' ' + esc(col.label || '');
-			repair.onclick = () =>
-				mine ? signInOwn(node, col) : reconnectAccount(node, col, lookup[col.connector_id]);
-			pill.after(repair);
+			const chip = node.querySelector('.conn-chip[data-conn="' + conn.id + '"]');
+			if (!chip) return;
+			const fixBtn = document.createElement('button');
+			fixBtn.className = 'conn-chip conn-fix';
+			fixBtn.innerHTML = mine
+				? ic('log-in') + ' ' + esc(window.t('cs.cn_sign_in')) + ' ' + esc(conn.label || '')
+				: ic('repeat') + ' ' + esc(window.t('cs.cn_reconnect')) + ' ' + esc(conn.label || '');
+			fixBtn.onclick = () =>
+				mine ? signInOwn(node, conn) : reconnectAccount(node, conn, lookup[conn.connector_id]);
+			chip.after(fixBtn);
 		});
 	}
 
 	// Sign in on a link connection the owner added (card button): browser sign-in when the server offers MCP OAuth, its
 	// edit form (where an API key goes) when it does not. The tab opens inside the click, before any await.
-	async function signInOwn(node, col) {
-		const ww = window.open('', '_blank');
+	async function signInOwn(node, conn) {
+		const popup = window.open('', '_blank');
 		let resp = null;
 		try {
-			if (col.auth !== 'oauth') {
-				const user = await postJson('/mcp/update', { id: col.id, auth: 'oauth' });
-				if (!user || user.ok === false)
-					throw new Error((user && user.error) || window.t('cs.cn_error_low'));
+			if (conn.auth !== 'oauth') {
+				const updated = await postJson('/mcp/update', { id: conn.id, auth: 'oauth' });
+				if (!updated || updated.ok === false)
+					throw new Error((updated && updated.error) || window.t('cs.cn_error_low'));
 			}
-			resp = await postJson('/connect/oauth/start', { id: col.id, enable: true });
+			resp = await postJson('/connect/oauth/start', { id: conn.id, enable: true });
 		} catch {
 			resp = null;
 		}
 		if (resp && resp.ok && resp.url) {
-			if (ww) ww.location = resp.url;
+			if (popup) popup.location = resp.url;
 			else window.open(resp.url, '_blank');
 			if (!openOauthPaste(node, resp))
 				window.addEventListener('focus', () => renderConnect(node), { once: true });
 			return;
 		}
-		if (ww) ww.close();
-		openMcpForm(node, Object.assign({}, col, { auth: (resp && resp.auth) || 'header' }));
+		if (popup) popup.close();
+		openMcpForm(node, Object.assign({}, conn, { auth: (resp && resp.auth) || 'header' }));
 	}
 
 	// Kết nối lại GIỮ NGUYÊN connection (id, label, quyền, deny) - không xoá tạo lại.
 	// `ctx` comes only from the account menu ("sign in again / change key"): there an OAuth account whose form takes a
 	// client ID and secret (every Google OAuth service) opens a form to change or borrow the key first. The red
 	// "Reconnect" chip passes no ctx and keeps its one-tap sign-in.
-	function reconnectAccount(node, col, cn, context) {
+	function reconnectAccount(node, conn, connector, context) {
 		// Kết nối TỰ THÊM không có ô key khai trong catalog để "thay key", nên kết nối lại chính là
 		// mở lại form của nó ở chế độ Sửa (đổi URL, header, lệnh, env).
-		if ((col.connector_id || 'custom') === 'custom' && col.auth !== 'oauth') {
+		if ((conn.connector_id || 'custom') === 'custom' && conn.auth !== 'oauth') {
 			closeConnModal();
-			return openMcpForm(node, col);
+			return openMcpForm(node, conn);
 		}
 		// Zalo: no key to change; a new QR scan renews this connection in place (zalo_login).
-		if (cn && cn.auth_type === 'qr' && !cn.qr_login) {
+		if (connector && connector.auth_type === 'qr' && !connector.qr_login) {
 			closeConnModal();
-			return openQrFlow(node, cn, false, col);
+			return openQrFlow(node, connector, false, conn);
 		}
-		if (context && cn && cn.auth_type === 'oauth' && hasClientFields(cn))
-			return openOauthReKey(node, col, cn, context);
-		if ((col.auth || '') === 'oauth' || (cn && cn.auth_type === 'oauth')) {
-			postJson('/connect/oauth/start', { id: col.id }).then((resp) => {
+		if (context && connector && connector.auth_type === 'oauth' && hasClientFields(connector))
+			return openOauthReKey(node, conn, connector, context);
+		if ((conn.auth || '') === 'oauth' || (connector && connector.auth_type === 'oauth')) {
+			postJson('/connect/oauth/start', { id: conn.id }).then((resp) => {
 				if (!resp || resp.ok === false) {
 					alert(
 						window.t('cs.cn_signin_fail') +
@@ -8933,77 +8943,79 @@
 			});
 			return;
 		}
-		openReKey(node, col, cn, context);
+		openReKey(node, conn, connector, context);
 	}
 	// Donors for a form that changes THIS account's key: every other account of the family.
-	function otherAccounts(context, col) {
+	function otherAccounts(context, conn) {
 		return context
-			? { conns: (context.conns || []).filter((val) => val.id !== col.id), byId: context.byId }
+			? { conns: (context.conns || []).filter((other) => other.id !== conn.id), byId: context.byId }
 			: null;
 	}
-	function openReKey(node, col, cn, context) {
-		const fieldList = (cn && cn.fields) || [];
-		const lines = fieldList
+	function openReKey(node, conn, connector, context) {
+		const fields = (connector && connector.fields) || [];
+		const fieldsHtml = fields
 			.map(
-				(file) =>
+				(field) =>
 					'<label class="mcp-lb">' +
-					esc(file.label || file.key) +
+					esc(field.label || field.key) +
 					'<input class="js-input" data-rk="' +
-					esc(file.key) +
+					esc(field.key) +
 					'" placeholder="' +
 					esc(window.t('cs.cn_keep_old_ph')) +
 					'"' +
-					(/secret|password|token|key/i.test(file.key) ? ' ' + SECRET_ATTRS : '') +
+					(/secret|password|token|key/i.test(field.key) ? ' ' + SECRET_ATTRS : '') +
 					'></label>',
 			)
 			.join('');
-		const match = connModal(
-			mHead(esc(window.t('cs.cn_rekey_head')) + ' ' + esc(col.label || '')) +
+		const modal = connModal(
+			mHead(esc(window.t('cs.cn_rekey_head')) + ' ' + esc(conn.label || '')) +
 				'<div class="conn-form">' +
-				(cn ? reuseHtml(reuseDonors(cn, otherAccounts(context, col)), cn) : '') +
+				(connector
+					? reuseHtml(reuseDonors(connector, otherAccounts(context, conn)), connector)
+					: '') +
 				'<div class="mp-note">' +
 				esc(window.t('cs.cn_rekey_note')) +
 				'</div>' +
-				(lines || '<div class="mp-note">' + esc(window.t('cs.cn_rekey_nofield')) + '</div>') +
+				(fieldsHtml || '<div class="mp-note">' + esc(window.t('cs.cn_rekey_nofield')) + '</div>') +
 				'<div class="mp-note" id="rkErr" style="color:var(--red)"></div></div>' +
 				'<div class="mp-foot"><button class="mp-btn" data-act="close">' +
 				esc(window.t('common.cancel')) +
 				'</button>' +
-				(lines
+				(fieldsHtml
 					? '<button class="mp-btn primary" id="rkGo">' +
 						esc(window.t('cs.cn_save_check')) +
 						'</button>'
 					: '') +
 				'</div>',
 		);
-		wireReuse(match, cn, otherAccounts(context, col));
-		const run = match.querySelector('#rkGo');
-		if (run)
-			run.onclick = async () => {
-				const inputs = {};
-				match.querySelectorAll('[data-rk]').forEach((idx) => {
-					if (idx.value.trim()) inputs[idx.dataset.rk] = idx.value.trim();
+		wireReuse(modal, connector, otherAccounts(context, conn));
+		const goBtn = modal.querySelector('#rkGo');
+		if (goBtn)
+			goBtn.onclick = async () => {
+				const values = {};
+				modal.querySelectorAll('[data-rk]').forEach((input) => {
+					if (input.value.trim()) values[input.dataset.rk] = input.value.trim();
 				});
-				if (!Object.keys(inputs).length && !match._reuseFrom) {
-					match.querySelector('#rkErr').textContent = window.t('cs.cn_no_new_value');
+				if (!Object.keys(values).length && !modal._reuseFrom) {
+					modal.querySelector('#rkErr').textContent = window.t('cs.cn_no_new_value');
 					return;
 				}
-				run.disabled = true;
-				run.textContent = window.t('settings.checking');
+				goBtn.disabled = true;
+				goBtn.textContent = window.t('settings.checking');
 				await postJson('/connect/update', {
-					id: col.id,
-					fields: inputs,
-					reuse_from: match._reuseFrom || '',
+					id: conn.id,
+					fields: values,
+					reuse_from: modal._reuseFrom || '',
 				});
-				const resp = await postJson('/connect/health/check', { id: col.id });
+				const resp = await postJson('/connect/health/check', { id: conn.id });
 				if (resp && resp.ok) {
 					closeConnModal();
 					renderConnect(node);
 					return;
 				}
-				run.disabled = false;
-				run.textContent = window.t('cs.cn_save_check');
-				match.querySelector('#rkErr').innerHTML = Icons.warn(
+				goBtn.disabled = false;
+				goBtn.textContent = window.t('cs.cn_save_check');
+				modal.querySelector('#rkErr').innerHTML = Icons.warn(
 					(resp && resp.message) || window.t('cs.cn_still_fail'),
 				);
 			};
@@ -9011,33 +9023,33 @@
 	// Change the key of a Google OAuth account (Gmail, Calendar, Analytics, Ads, Tag Manager...), or borrow one saved
 	// for another Google service, then sign in again. Before this the menu could only sign in again with the key it had,
 	// so a client whose secret was replaced in Google Cloud could only be fixed by deleting the account.
-	function openOauthReKey(node, col, cn, context) {
-		const fieldList = (cn.fields || []).filter(
-			(file) => file.key === 'client_id' || file.key === 'client_secret',
+	function openOauthReKey(node, conn, connector, context) {
+		const fields = (connector.fields || []).filter(
+			(field) => field.key === 'client_id' || field.key === 'client_secret',
 		);
-		const lines = fieldList
+		const fieldsHtml = fields
 			.map(
-				(file) =>
+				(field) =>
 					'<label class="mcp-lb">' +
-					esc(file.label || file.key) +
+					esc(field.label || field.key) +
 					'<input class="js-input" data-f="' +
-					esc(file.key) +
+					esc(field.key) +
 					'" placeholder="' +
 					esc(window.t('cs.cn_keep_old_ph')) +
 					'"' +
-					(file.key === 'client_secret' ? ' ' + SECRET_ATTRS : '') +
+					(field.key === 'client_secret' ? ' ' + SECRET_ATTRS : '') +
 					'></label>',
 			)
 			.join('');
-		const match = connModal(
-			mHead(esc(window.t('cs.cn_rekey_head')) + ' ' + esc(col.label || '')) +
+		const modal = connModal(
+			mHead(esc(window.t('cs.cn_rekey_head')) + ' ' + esc(conn.label || '')) +
 				'<div class="conn-form">' +
-				reuseHtml(reuseDonors(cn, otherAccounts(context, col)), cn) +
+				reuseHtml(reuseDonors(connector, otherAccounts(context, conn)), connector) +
 				'<div class="mp-note">' +
 				esc(window.t('cs.cn_rekey_note')) +
 				'</div>' +
-				jsonDropHtml(cn) +
-				lines +
+				jsonDropHtml(connector) +
+				fieldsHtml +
 				'<button class="mp-btn primary" id="orkGo">' +
 				esc(window.t('cs.cn_oauth_save_open')) +
 				'</button></div>' +
@@ -9045,68 +9057,68 @@
 				esc(window.t('common.close')) +
 				'</button></div>',
 		);
-		wireWizCommon(match);
-		wireJsonDrop(match);
-		wireReuse(match, cn, otherAccounts(context, col));
-		match.querySelector('#orkGo').onclick = async () => {
-			const fault = match.querySelector('#orkErr'),
-				run = match.querySelector('#orkGo');
-			const inputs = {};
-			match.querySelectorAll('[data-f]').forEach((idx) => {
-				if (idx.value.trim()) inputs[idx.dataset.f] = idx.value.trim();
+		wireWizCommon(modal);
+		wireJsonDrop(modal);
+		wireReuse(modal, connector, otherAccounts(context, conn));
+		modal.querySelector('#orkGo').onclick = async () => {
+			const errEl = modal.querySelector('#orkErr'),
+				goBtn = modal.querySelector('#orkGo');
+			const values = {};
+			modal.querySelectorAll('[data-f]').forEach((input) => {
+				if (input.value.trim()) values[input.dataset.f] = input.value.trim();
 			});
-			run.disabled = true;
-			fault.textContent = '';
+			goBtn.disabled = true;
+			errEl.textContent = '';
 			const resp = await postJson('/connect/oauth/start', {
-				id: col.id,
-				connector_id: col.connector_id,
-				fields: inputs,
-				reuse_from: match._reuseFrom || '',
+				id: conn.id,
+				connector_id: conn.connector_id,
+				fields: values,
+				reuse_from: modal._reuseFrom || '',
 			});
-			run.disabled = false;
+			goBtn.disabled = false;
 			if (!resp || resp.ok === false) {
-				fault.textContent = (resp && resp.error) || window.t('app.err_cap');
+				errEl.textContent = (resp && resp.error) || window.t('app.err_cap');
 				return;
 			}
 			window.open(resp.url, '_blank');
 			if (openOauthPaste(node, resp)) return;
-			fault.textContent = window.t('cs.cn_oauth_after');
+			errEl.textContent = window.t('cs.cn_oauth_after');
 			window.addEventListener('focus', () => renderConnect(node), { once: true });
 		};
 	}
-	function connectorCard(cn, links) {
-		const pills =
+	function connectorCard(connector, links) {
+		const badges =
 			links.map(linkChip).join('') +
 			'<button class="conn-chip add" data-addacc="' +
-			esc(cn.id) +
+			esc(connector.id) +
 			'">＋ ' +
 			esc(window.t('cs.cn_add_account')) +
 			'</button>';
 		// Catalog descriptions run up to ~320 chars: two clamped lines, the full text in (i).
-		const long = (cn.description || '').length > 100;
+		const isLong = (connector.description || '').length > 100;
 		return (
 			'<div class="prov-card conn-card">' +
 			'<div class="prov-head"><span class="conn-ico">' +
-			iconInner(cn) +
+			iconInner(connector) +
 			'</span>' +
 			'<div class="prov-info"><div class="prov-name">' +
-			esc(cn.name || cn.id) +
-			(long ? infoBtn() : '') +
+			esc(connector.name || connector.id) +
+			(isLong ? infoBtn() : '') +
 			'</div>' +
 			'<div class="prov-status j-clamp2">' +
-			esc(cn.description || '') +
+			esc(connector.description || '') +
 			'</div>' +
-			(long ? infoBody(esc(cn.description)) : '') +
-			(cn.guide_url
+			(isLong ? infoBody(esc(connector.description)) : '') +
+			(connector.guide_url
 				? '<a class="cat-doc" href="' +
-					esc(safeHref(cn.guide_url)) +
+					esc(safeHref(connector.guide_url)) +
 					'" target="_blank" rel="noopener">' +
 					esc(window.t('cs.cn_guide_github')) +
 					' ↗</a>'
 				: '') +
 			'</div></div>' +
 			'<div class="conn-accounts">' +
-			pills +
+			badges +
 			'</div>' +
 			'</div>'
 		);
@@ -9114,9 +9126,9 @@
 
 	// Tên danh mục trong catalog là tiếng Việt và là KHOÁ lọc (`data-cat`), nên chỉ dịch lúc vẽ
 	// chip/nhãn; xem `NaotaI18n.catLabel`. Không có bộ dịch (test chạy tách file) thì giữ nguyên.
-	function nhanDanhMuc(val) {
-		const idx = window.NaotaI18n;
-		return idx && typeof idx.catLabel === 'function' ? idx.catLabel(val) : val || '';
+	function nhanDanhMuc(category) {
+		const i18n = window.NaotaI18n;
+		return i18n && typeof i18n.catLabel === 'function' ? i18n.catLabel(category) : category || '';
 	}
 
 	// ── Nhóm connector (khối B): mọi dịch vụ Google gom về MỘT card, bấm vào chọn dịch vụ ──
@@ -9135,49 +9147,55 @@
 			desc_key: 'cs.cn_g_cloudflare',
 		},
 	};
-	function catSolo(category) {
-		return category.filter((col) => !col.group);
+	function catSolo(list) {
+		return list.filter((connector) => !connector.group);
 	}
-	function groupCards(section, links) {
+	function groupCards(catalog, links) {
 		const grouped = {};
-		section.forEach((col) => {
-			if (col.group) (grouped[col.group] = grouped[col.group] || []).push(col);
+		catalog.forEach((connector) => {
+			if (connector.group)
+				(grouped[connector.group] = grouped[connector.group] || []).push(connector);
 		});
 		return Object.keys(grouped)
-			.map((grp) => {
-				const info = Object.assign(
-					{ name: grp, icon: ic('plug'), category: grouped[grp][0].category || 'Khác', desc: '' },
-					GROUP_META[grp] || {},
+			.map((groupKey) => {
+				const meta = Object.assign(
+					{
+						name: groupKey,
+						icon: ic('plug'),
+						category: grouped[groupKey][0].category || 'Khác',
+						desc: '',
+					},
+					GROUP_META[groupKey] || {},
 				);
-				const keys = grouped[grp].map((col) => col.id);
-				const connCount = (links || []).filter((val) => keys.includes(val.connector_id)).length;
-				const groupDesc = info.desc_key ? window.t(info.desc_key) : info.desc || '';
-				const long = groupDesc.length > 100;
+				const keys = grouped[groupKey].map((connector) => connector.id);
+				const connCount = (links || []).filter((conn) => keys.includes(conn.connector_id)).length;
+				const groupDesc = meta.desc_key ? window.t(meta.desc_key) : meta.desc || '';
+				const isLong = groupDesc.length > 100;
 				return (
 					'<div class="cat-card" data-cat="' +
-					esc(info.category) +
+					esc(meta.category) +
 					'">' +
 					'<div class="cat-ico">' +
-					info.icon +
+					meta.icon +
 					'</div>' +
 					'<div class="cat-name">' +
-					esc(info.name) +
+					esc(meta.name) +
 					' <span class="prov-kind">' +
-					esc(window.t('cs.cn_services', { so: grouped[grp].length })) +
+					esc(window.t('cs.cn_services', { so: grouped[groupKey].length })) +
 					'</span>' +
 					(connCount
 						? ' <span class="prov-kind" style="color:var(--green)">' +
 							esc(window.t('cs.cn_linked_n', { so: connCount })) +
 							'</span>'
 						: '') +
-					(long ? infoBtn() : '') +
+					(isLong ? infoBtn() : '') +
 					'</div>' +
 					'<div class="cat-desc j-clamp2">' +
 					esc(groupDesc) +
 					'</div>' +
-					(long ? infoBody(esc(groupDesc)) : '') +
+					(isLong ? infoBody(esc(groupDesc)) : '') +
 					'<button class="gcard-btn" data-groupopen="' +
-					esc(grp) +
+					esc(groupKey) +
 					'">' +
 					esc(window.t('cs.cn_pick_service')) +
 					'</button>' +
@@ -9186,46 +9204,46 @@
 			})
 			.join('');
 	}
-	function openGroupPicker(node, grp, list, context, first) {
-		const info = GROUP_META[grp] || { name: grp };
-		const lines = list
-			.map((col) => {
-				const account = (context.conns || []).filter((val) => val.connector_id === col.id);
-				const chip =
-					col.auth_type === 'oauth'
-						? esc(window.t('cs.cn_signin_with', { ten: info.name }))
-						: esc(window.t(col.auth_type === 'qr' ? 'cs.cn_auth_qr' : 'cs.cn_auth_apikey'));
-				const short = (col.name || col.id).replace(/^Google\s+/, '');
+	function openGroupPicker(node, groupKey, list, context, first) {
+		const meta = GROUP_META[groupKey] || { name: groupKey };
+		const rowsHtml = list
+			.map((connector) => {
+				const accounts = (context.conns || []).filter((conn) => conn.connector_id === connector.id);
+				const badge =
+					connector.auth_type === 'oauth'
+						? esc(window.t('cs.cn_signin_with', { ten: meta.name }))
+						: esc(window.t(connector.auth_type === 'qr' ? 'cs.cn_auth_qr' : 'cs.cn_auth_apikey'));
+				const short = (connector.name || connector.id).replace(/^Google\s+/, '');
 				return (
 					'<button class="conn-menu-btn gp-row" data-gp="' +
-					esc(col.id) +
+					esc(connector.id) +
 					'">' +
 					'<span class="gp-ico">' +
-					iconInner(col) +
+					iconInner(connector) +
 					'</span>' +
 					'<span class="gp-main"><span class="gp-name">' +
 					esc(short) +
-					(col.status === 'beta'
+					(connector.status === 'beta'
 						? ' <span class="prov-kind" style="color:var(--warn-ink)">beta</span>'
 						: '') +
-					(account.length
+					(accounts.length
 						? ' <span class="prov-kind" style="color:var(--green)">' +
-							esc(window.t('cs.cn_linked_n', { so: account.length })) +
+							esc(window.t('cs.cn_linked_n', { so: accounts.length })) +
 							'</span>'
 						: '') +
 					'</span><span class="mp-note">' +
-					esc(col.group_line || col.description || '') +
+					esc(connector.group_line || connector.description || '') +
 					'</span></span>' +
 					'<span class="prov-kind">' +
-					chip +
+					badge +
 					'</span></button>'
 				);
 			})
 			.join('');
-		const match = connModal(
-			mHead(esc(info.name.toUpperCase()) + ' - ' + esc(window.t('cs.cn_pick_service_head'))) +
+		const modal = connModal(
+			mHead(esc(meta.name.toUpperCase()) + ' - ' + esc(window.t('cs.cn_pick_service_head'))) +
 				'<div class="conn-menu">' +
-				lines +
+				rowsHtml +
 				'</div>' +
 				'<div class="mp-foot"><span class="mp-note">' +
 				esc(window.t('cs.cn_reuse_note')) +
@@ -9235,35 +9253,41 @@
 				'</button></div>',
 			560,
 		);
-		match.querySelectorAll('[data-gp]').forEach(
+		modal.querySelectorAll('[data-gp]').forEach(
 			(btn) =>
 				(btn.onclick = () => {
-					const cn = list.find((val) => val.id === btn.dataset.gp);
+					const connector = list.find((item) => item.id === btn.dataset.gp);
 					closeConnModal();
-					openAddFlow(node, cn, first, context);
+					openAddFlow(node, connector, first, context);
 				}),
 		);
 	}
 
-	function catalogCard(cn) {
-		const later = cn.status === 'soon';
-		const long = (cn.description || '').length > 100; // long: clamp + full text in (i)
-		const chip =
+	function catalogCard(connector) {
+		const comingSoon = connector.status === 'soon';
+		const isLong = (connector.description || '').length > 100; // long: clamp + full text in (i)
+		const badge =
 			'<span class="prov-kind">' +
-			esc(AUTH_BADGE[cn.auth_type] ? window.t(AUTH_BADGE[cn.auth_type]) : cn.auth_type || '') +
+			esc(
+				AUTH_BADGE[connector.auth_type]
+					? window.t(AUTH_BADGE[connector.auth_type])
+					: connector.auth_type || '',
+			) +
 			'</span>' +
-			(cn.status === 'beta'
+			(connector.status === 'beta'
 				? ' <span class="prov-kind" style="color:var(--warn-ink)">beta</span>'
 				: '') +
-			(later ? ' <span class="prov-kind">' + esc(window.t('cs.cn_soon_badge')) + '</span>' : '');
+			(comingSoon
+				? ' <span class="prov-kind">' + esc(window.t('cs.cn_soon_badge')) + '</span>'
+				: '');
 		// Nút gỡ: dọn kho cho gọn. KHÔNG xoá file trong system/ (cây code read-only trên Docker,
 		// và git pull sẽ mọc lại) - chỉ ghi vào STATE_DIR/core-off.json, nên cài lại được.
 		// Thẻ "Tự thêm (nâng cao)" không có nút này: nó là lối vào, không phải một dịch vụ.
-		const buttonGo =
-			cn.id === 'custom'
+		const actionBtn =
+			connector.id === 'custom'
 				? ''
 				: '<button class="cat-x" data-coreoff="' +
-					esc(cn.id) +
+					esc(connector.id) +
 					'" title="' +
 					esc(window.t('cs.cn_core_off_title')) +
 					'">' +
@@ -9271,41 +9295,41 @@
 					'</button>';
 		return (
 			'<div class="cat-card' +
-			(later ? ' soon' : '') +
+			(comingSoon ? ' soon' : '') +
 			'" data-cat="' +
-			esc(cn.category || 'Khác') +
+			esc(connector.category || 'Khác') +
 			'">' +
-			buttonGo +
+			actionBtn +
 			'<div class="cat-ico">' +
-			iconInner(cn) +
+			iconInner(connector) +
 			'</div>' +
 			'<div class="cat-name">' +
-			esc(cn.name) +
+			esc(connector.name) +
 			' ' +
-			chip +
-			(long ? infoBtn() : '') +
+			badge +
+			(isLong ? infoBtn() : '') +
 			'</div>' +
 			'<div class="cat-desc j-clamp2">' +
-			esc(cn.description || '') +
+			esc(connector.description || '') +
 			'</div>' +
-			(long ? infoBody(esc(cn.description)) : '') +
-			(later
+			(isLong ? infoBody(esc(connector.description)) : '') +
+			(comingSoon
 				? '<button class="gcard-btn" disabled style="opacity:.5">' +
 					esc(window.t('cs.cn_soon_btn')) +
 					'</button>' +
-					(cn.guide_url
+					(connector.guide_url
 						? ' <a class="cat-doc" href="' +
-							esc(safeHref(cn.guide_url)) +
+							esc(safeHref(connector.guide_url)) +
 							'" target="_blank" rel="noopener">docs ↗</a>'
 						: '')
 				: '<button class="gcard-btn" data-connect="' +
-					esc(cn.id) +
+					esc(connector.id) +
 					'">' +
 					esc(window.t('models.connect')) +
 					'</button>' +
-					(cn.guide_url
+					(connector.guide_url
 						? ' <a class="cat-doc" href="' +
-							esc(safeHref(cn.guide_url)) +
+							esc(safeHref(connector.guide_url)) +
 							'" target="_blank" rel="noopener">' +
 							esc(window.t('cs.cn_guide')) +
 							' ↗</a>'
@@ -9317,10 +9341,10 @@
 	// Connector này cần một công cụ tuỳ chọn mà máy chưa có? Nói ngay trong form đấu nối.
 	// Nhận biết theo LỆNH chứ không theo id, để connector đến từ gói hay tự thêm tay đều được
 	// nhắc như nhau (đúng cách mcp_store nhận biết ở phía server).
-	async function nhacCongCuThieu(match, cn) {
-		const opt = match && match.querySelector('#ctNhac');
-		if (!opt) return;
-		const dau = ((cn.command || '') + ' ' + (cn.args || []).join(' ')).toLowerCase();
+	async function nhacCongCuThieu(modal, connector) {
+		const noteEl = modal && modal.querySelector('#ctNhac');
+		if (!noteEl) return;
+		const dau = ((connector.command || '') + ' ' + (connector.args || []).join(' ')).toLowerCase();
 		if (dau.indexOf('playwright') < 0) return;
 		let data = null;
 		try {
@@ -9328,9 +9352,9 @@
 		} catch {
 			return;
 		}
-		const cnt = ((data && data.tools) || []).find((val) => val.id === 'browser');
-		if (!cnt || cnt.trang_thai === 'san_sang') return;
-		opt.innerHTML =
+		const browserTool = ((data && data.tools) || []).find((tool) => tool.id === 'browser');
+		if (!browserTool || browserTool.trang_thai === 'san_sang') return;
+		noteEl.innerHTML =
 			'<div class="conn-risk">' +
 			WARN_ICON +
 			' ' +
@@ -9338,12 +9362,12 @@
 			' <a href="#" id="ctDiToi">' +
 			esc(window.t('cs.ct_toi_trang')) +
 			' ↗</a></div>';
-		const anchor = opt.querySelector('#ctDiToi');
-		if (anchor)
-			anchor.onclick = (ev) => {
+		const goLink = noteEl.querySelector('#ctDiToi');
+		if (goLink)
+			goLink.onclick = (ev) => {
 				ev.preventDefault();
 				try {
-					match.remove();
+					modal.remove();
 				} catch {}
 				_plView = 'machine'; // land on "Software on this machine", where the browser is installed
 				try {
@@ -9352,77 +9376,79 @@
 			};
 	}
 
-	function openAddFlow(node, cn, first, context) {
-		if (!cn) return;
-		if (cn.id === 'custom') return openMcpForm(node);
-		if (cn.auth_type === 'qr') return openQrFlow(node, cn, first);
-		if (cn.auth_type === 'oauth') return openOauthFlow(node, cn, context);
-		openApikeyFlow(node, cn, first, context);
+	function openAddFlow(node, connector, first, context) {
+		if (!connector) return;
+		if (connector.id === 'custom') return openMcpForm(node);
+		if (connector.auth_type === 'qr') return openQrFlow(node, connector, first);
+		if (connector.auth_type === 'oauth') return openOauthFlow(node, connector, context);
+		openApikeyFlow(node, connector, first, context);
 	}
 
 	// Ô đăng nhập của connector. `default` điền SẴN vào ô: có connector đòi một giá trị kỹ
 	// thuật mà người thường không thể tự biết (vd URL hồ sơ agent UCP của Shopify) - để trống
 	// thì họ đứng hình, mà ghi cứng trong code thì hết đổi được. Điền sẵn + cho sửa là vừa.
-	function fieldsHtml(cn, lines) {
-		return (cn.fields || [])
+	function fieldsHtml(connector, rowCount) {
+		return (connector.fields || [])
 			.map(
-				(file) =>
+				(field) =>
 					'<label class="mcp-lb">' +
-					esc(file.label || file.key) +
-					(file.multiline
+					esc(field.label || field.key) +
+					(field.multiline
 						? '<textarea class="js-input" data-f="' +
-							esc(file.key) +
+							esc(field.key) +
 							'" rows="' +
-							lines +
+							rowCount +
 							'" placeholder="' +
-							esc(file.placeholder || '') +
+							esc(field.placeholder || '') +
 							'">' +
-							esc(file.default || '') +
+							esc(field.default || '') +
 							'</textarea>'
 						: '<input class="js-input" data-f="' +
-							esc(file.key) +
+							esc(field.key) +
 							'" placeholder="' +
-							esc(file.placeholder || '') +
+							esc(field.placeholder || '') +
 							'" value="' +
-							esc(file.default || '') +
+							esc(field.default || '') +
 							'">') +
 					'</label>',
 			)
 			.join('');
 	}
 
-	function openApikeyFlow(node, cn, first, context) {
-		const withSteps = cn.steps && cn.steps.length;
-		const inputs = fieldsHtml(cn, 5);
-		const match = connModal(
-			mHead(esc(window.t('cs.cn_connect_head')) + ' ' + esc((cn.name || '').toUpperCase())) +
+	function openApikeyFlow(node, connector, first, context) {
+		const withSteps = connector.steps && connector.steps.length;
+		const fieldsMarkup = fieldsHtml(connector, 5);
+		const modal = connModal(
+			mHead(esc(window.t('cs.cn_connect_head')) + ' ' + esc((connector.name || '').toUpperCase())) +
 				'<div class="conn-form">' +
 				// Cảnh báo rủi ro phải hiện NGAY LÚC QUYẾT ĐỊNH, không đợi tới hộp thoại đổi quyền.
-				(cn.risk ? '<div class="conn-risk">' + WARN_ICON + ' ' + esc(cn.risk) + '</div>' : '') +
+				(connector.risk
+					? '<div class="conn-risk">' + WARN_ICON + ' ' + esc(connector.risk) + '</div>'
+					: '') +
 				// Chỗ NHẮC công cụ tuỳ chọn còn thiếu. Đặt ngay đây vì lúc người ta đấu Playwright mới
 				// là lúc phát hiện ra máy chưa có trình duyệt - bắt họ tự mò sang trang khác thì kết
 				// nối đấu xong vẫn không chạy và không ai hiểu vì sao.
 				'<div id="ctNhac"></div>' +
 				// A key saved for another Google service comes FIRST: with it, most of the setup steps below are already done.
-				reuseHtml(reuseDonors(cn, context), cn) +
+				reuseHtml(reuseDonors(connector, context), connector) +
 				// Có steps thì wizard từng bước THAY guide tường chữ (guide giữ làm fallback catalog cũ)
 				(withSteps
-					? stepsHtml(cn)
-					: cn.guide
+					? stepsHtml(connector)
+					: connector.guide
 						? '<div class="conn-guide">' +
-							esc(cn.guide) +
-							(cn.guide_url
+							esc(connector.guide) +
+							(connector.guide_url
 								? ' <a href="' +
-									esc(safeHref(cn.guide_url)) +
+									esc(safeHref(connector.guide_url)) +
 									'" target="_blank" rel="noopener">' +
 									esc(window.t('cs.cn_guide')) +
 									' ↗</a>'
 								: '') +
 							'</div>'
 						: '') +
-				oauthWizard(cn) + // nút mở trang ngoài (vd "Tạo App Password") khi catalog khai auth.setup.links
-				jsonDropHtml(cn) +
-				inputs +
+				oauthWizard(connector) + // nút mở trang ngoài (vd "Tạo App Password") khi catalog khai auth.setup.links
+				jsonDropHtml(connector) +
+				fieldsMarkup +
 				'<label class="mcp-lb">' +
 				esc(window.t('cs.cn_label_long')) +
 				'<input class="js-input" id="cLabel"></label>' +
@@ -9433,58 +9459,58 @@
 				esc(window.t('models.connect')) +
 				'</button></div></div>',
 		);
-		wireWizCommon(match);
-		wireJsonDrop(match);
-		wireReuse(match, cn, context);
-		nhacCongCuThieu(match, cn);
-		match.querySelector('#cGo').onclick = async () => {
+		wireWizCommon(modal);
+		wireJsonDrop(modal);
+		wireReuse(modal, connector, context);
+		nhacCongCuThieu(modal, connector);
+		modal.querySelector('#cGo').onclick = async () => {
 			const fieldValues = {};
-			match.querySelectorAll('[data-f]').forEach((input) => {
+			modal.querySelectorAll('[data-f]').forEach((input) => {
 				fieldValues[input.dataset.f] = input.value.trim();
 			});
-			const absent = missingField(match, cn);
-			const fault = match.querySelector('#cErr'),
-				run = match.querySelector('#cGo');
-			if (absent) {
-				fault.textContent = window.t('cs.cn_missing') + ' ' + absent;
+			const missing = missingField(modal, connector);
+			const errEl = modal.querySelector('#cErr'),
+				goBtn = modal.querySelector('#cGo');
+			if (missing) {
+				errEl.textContent = window.t('cs.cn_missing') + ' ' + missing;
 				return;
 			}
-			run.disabled = true;
-			run.textContent = window.t('cs.cn_checking_key');
-			fault.textContent = '';
+			goBtn.disabled = true;
+			goBtn.textContent = window.t('cs.cn_checking_key');
+			errEl.textContent = '';
 			const resp = await postJson('/connect/add', {
-				connector_id: cn.id,
+				connector_id: connector.id,
 				fields: fieldValues,
-				label: match.querySelector('#cLabel').value.trim(),
-				reuse_from: match._reuseFrom || '',
-				force: !!match._forceAdd,
+				label: modal.querySelector('#cLabel').value.trim(),
+				reuse_from: modal._reuseFrom || '',
+				force: !!modal._forceAdd,
 			});
 			if (!resp.ok) {
-				fault.textContent = resp.error || window.t('app.err_cap');
+				errEl.textContent = resp.error || window.t('app.err_cap');
 				// can_force = server chặn có lý do (vd connector cần trình duyệt trên máy chạy Naota
 				// mà đang mở qua domain public ). Bấm lần nữa là xác nhận vẫn muốn đấu.
 				if (resp.can_force) {
-					match._forceAdd = true;
-					run.textContent = window.t('cs.cn_force_add');
+					modal._forceAdd = true;
+					goBtn.textContent = window.t('cs.cn_force_add');
 				} else {
-					run.textContent = window.t('models.connect');
+					goBtn.textContent = window.t('models.connect');
 				}
-				run.disabled = false;
+				goBtn.disabled = false;
 				return;
 			}
-			match.querySelector('.conn-form').innerHTML =
+			modal.querySelector('.conn-form').innerHTML =
 				'<div class="conn-ok">' +
 				CHECK_ICON +
 				' ' +
 				esc(window.t('cs.cn_added')) +
 				' <b>' +
-				esc(resp.label || cn.name) +
+				esc(resp.label || connector.name) +
 				'</b> (' +
 				esc(window.t('cs.cn_tools_n', { so: resp.tools || 0 })) +
 				')' +
 				(first ? '<div class="conn-hint">' + esc(window.t('cs.cn_hint_pos')) + '</div>' : '') +
 				'</div>';
-			run.style.display = 'none';
+			goBtn.style.display = 'none';
 			setTimeout(() => {
 				closeConnModal();
 				renderConnect(node);
@@ -9508,55 +9534,56 @@
 	// e.g. the WhatsApp Store pack) goes through /connect/qr/*: its `warnings` sit behind (i) next to the short risk
 	// line, and the QR button stays off until the owner ticks that they read them.
 	// `again`: a saved Zalo connection whose session the scan renews (Reconnect).
-	function openQrFlow(node, cn, first, retry) {
-		const common = !!cn.qr_login;
-		const root = common ? '/connect/qr' : '/connect/zalo';
-		if (common) retry = null;
-		const alerts = common && Array.isArray(cn.warnings) ? cn.warnings.filter(Boolean) : [];
-		const alertList = alerts.length
+	function openQrFlow(node, connector, first, retry) {
+		const genericQr = !!connector.qr_login;
+		const apiBase = genericQr ? '/connect/qr' : '/connect/zalo';
+		if (genericQr) retry = null;
+		const warnings =
+			genericQr && Array.isArray(connector.warnings) ? connector.warnings.filter(Boolean) : [];
+		const warningList = warnings.length
 			? '<ol class="conn-warn-list">' +
-				alerts.map((ww) => '<li>' + esc(ww) + '</li>').join('') +
+				warnings.map((warning) => '<li>' + esc(warning) + '</li>').join('') +
 				'</ol>'
 			: '';
 		const warnText =
-			alertList && window.NaotaInfo
-				? window.NaotaInfo.pair(alertList, window.t('cs.cn_qr_warnings'))
-				: alertList;
-		const hazard =
-			cn.risk || warnText
+			warningList && window.NaotaInfo
+				? window.NaotaInfo.pair(warningList, window.t('cs.cn_qr_warnings'))
+				: warningList;
+		const riskBox =
+			connector.risk || warnText
 				? '<div class="conn-risk">' +
 					WARN_ICON +
 					' ' +
-					esc(cn.risk || '') +
+					esc(connector.risk || '') +
 					(warnText ? ' ' + warnText : '') +
 					'</div>'
 				: '';
-		const manual = cn.guide
+		const guideHtml = connector.guide
 			? '<div class="conn-guide">' +
-				esc(cn.guide) +
-				(cn.guide_url
+				esc(connector.guide) +
+				(connector.guide_url
 					? ' <a href="' +
-						esc(safeHref(cn.guide_url)) +
+						esc(safeHref(connector.guide_url)) +
 						'" target="_blank" rel="noopener">' +
 						esc(window.t('cs.cn_guide_full')) +
 						' ↗</a>'
 					: '') +
 				'</div>'
 			: '';
-		const ack = alerts.length
+		const ack = warnings.length
 			? '<label class="conn-ack"><input type="checkbox" id="qAck"> ' +
 				esc(window.t('cs.cn_qr_ack')) +
 				'</label>'
 			: '';
-		const match = connModal(
+		const modal = connModal(
 			mHead(
 				retry
-					? esc(window.t('cs.cn_qr_relogin_head')) + ' ' + esc(retry.label || cn.name || '')
-					: esc(window.t('cs.cn_connect_head')) + ' ' + esc((cn.name || '').toUpperCase()),
+					? esc(window.t('cs.cn_qr_relogin_head')) + ' ' + esc(retry.label || connector.name || '')
+					: esc(window.t('cs.cn_connect_head')) + ' ' + esc((connector.name || '').toUpperCase()),
 			) +
 				'<div class="conn-form">' +
-				hazard +
-				manual +
+				riskBox +
+				guideHtml +
 				(retry
 					? '<div class="mp-note">' + esc(window.t('cs.cn_qr_relogin_note')) + '</div>'
 					: '<label class="mcp-lb">' +
@@ -9564,79 +9591,81 @@
 						'<input class="js-input" id="qLabel"></label>') +
 				ack +
 				'<button class="mp-btn primary" id="qGo"' +
-				(alerts.length ? ' disabled' : '') +
+				(warnings.length ? ' disabled' : '') +
 				'>' +
-				esc(window.t(cn.risk ? 'cs.cn_qr_risk' : 'cs.cn_qr_show')) +
+				esc(window.t(connector.risk ? 'cs.cn_qr_risk' : 'cs.cn_qr_show')) +
 				'</button>' +
 				'<div id="qrZone"></div></div>' +
 				'<div class="mp-foot"><span class="mp-note" id="qErr"></span><button class="mp-btn" data-act="close">' +
 				esc(window.t('common.close')) +
 				'</button></div>',
 		);
-		const ackCheck = match.querySelector('#qAck');
+		const ackCheck = modal.querySelector('#qAck');
 		if (ackCheck)
 			ackCheck.onchange = () => {
-				match.querySelector('#qGo').disabled = !ackCheck.checked;
+				modal.querySelector('#qGo').disabled = !ackCheck.checked;
 			};
-		match.querySelector('#qGo').onclick = async () => {
-			const fault = match.querySelector('#qErr');
-			fault.textContent = '';
-			const text = retry ? '' : match.querySelector('#qLabel').value.trim();
+		modal.querySelector('#qGo').onclick = async () => {
+			const errEl = modal.querySelector('#qErr');
+			errEl.textContent = '';
+			const label = retry ? '' : modal.querySelector('#qLabel').value.trim();
 			const resp = await postJson(
-				root + '/start',
-				common
-					? { connector_id: cn.id, label: text }
+				apiBase + '/start',
+				genericQr
+					? { connector_id: connector.id, label: label }
 					: retry
 						? { conn_id: retry.id }
-						: { label: text },
+						: { label: label },
 			);
 			if (!resp.ok) {
-				fault.textContent = resp.error || window.t('app.err_cap');
+				errEl.textContent = resp.error || window.t('app.err_cap');
 				return;
 			}
-			_qrCancel = () => postJson(root + '/cancel', { sid: resp.sid });
-			match.querySelector('#qGo').style.display = 'none';
-			const area = match.querySelector('#qrZone');
-			area.innerHTML =
+			_qrCancel = () => postJson(apiBase + '/cancel', { sid: resp.sid });
+			modal.querySelector('#qGo').style.display = 'none';
+			const qrZone = modal.querySelector('#qrZone');
+			qrZone.innerHTML =
 				'<div class="mp-note" style="margin-top:8px">' +
 				esc(window.t('cs.cn_qr_booting')) +
 				'</div>';
 			_connPoll = setInterval(async () => {
-				let stat;
+				let status;
 				try {
-					stat = await (await fetch(root + '/status?sid=' + encodeURIComponent(resp.sid))).json();
+					status = await (
+						await fetch(apiBase + '/status?sid=' + encodeURIComponent(resp.sid))
+					).json();
 				} catch {
 					return;
 				}
-				if (stat.state === 'qr' && stat.qr) {
-					area.innerHTML =
+				if (status.state === 'qr' && status.qr) {
+					qrZone.innerHTML =
 						'<img class="qr-img" src="' +
-						esc(stat.qr) +
+						esc(status.qr) +
 						'"><div class="mp-note">' +
-						esc(window.t(common ? 'cs.cn_qr_howto_app' : 'cs.cn_qr_howto')) +
+						esc(window.t(genericQr ? 'cs.cn_qr_howto_app' : 'cs.cn_qr_howto')) +
 						'</div>';
-				} else if (stat.state === 'scanned') {
-					area.innerHTML =
+				} else if (status.state === 'scanned') {
+					qrZone.innerHTML =
 						'<div class="mp-note" style="margin-top:8px">' +
 						esc(window.t('cs.cn_qr_scanned')) +
 						'</div>';
-				} else if (stat.state === 'done') {
+				} else if (status.state === 'done') {
 					clearInterval(_connPoll);
 					_connPoll = null;
 					_qrCancel = null;
-					area.innerHTML =
+					qrZone.innerHTML =
 						'<div class="conn-ok">' +
 						CHECK_ICON +
 						' ' +
-						esc(window.t(stat.renewed ? 'cs.cn_renewed' : 'cs.cn_signed_in')) +
+						esc(window.t(status.renewed ? 'cs.cn_renewed' : 'cs.cn_signed_in')) +
 						' <b>' +
-						esc(stat.label || cn.name || '') +
+						esc(status.label || connector.name || '') +
 						'</b>' +
-						(first && !stat.renewed
+						(first && !status.renewed
 							? '<div class="conn-hint">' +
 								esc(
-									common
-										? window.t('cs.cn_hint_qr', { name: cn.name || '' })
+									genericQr
+										? window.t('cs.cn_hint_qr', { name: connector.name || '' })
 										: window.t('cs.cn_hint_zalo'),
 								) +
 								'</div>'
@@ -9648,15 +9677,15 @@
 						// the extra tools of this service (Zalo: send images, tag people, read group images)
 						// live in a store pack. Offer it right away, through the pack's own consent screen, with
 						// "run now" pre-set: the user just connected this very service on purpose.
-						if (!stat.renewed) moiGoiDiKem(node, cn.companion_pack);
+						if (!status.renewed) moiGoiDiKem(node, connector.companion_pack);
 					}, 1800);
-				} else if (stat.state === 'error') {
+				} else if (status.state === 'error') {
 					clearInterval(_connPoll);
 					_connPoll = null;
 					_qrCancel = null;
-					area.innerHTML = '';
-					fault.textContent = stat.error || window.t('cs.cn_signin_err');
-					match.querySelector('#qGo').style.display = '';
+					qrZone.innerHTML = '';
+					errEl.textContent = status.error || window.t('cs.cn_signin_err');
+					modal.querySelector('#qGo').style.display = '';
 				}
 			}, 1500);
 		};
@@ -9664,30 +9693,30 @@
 
 	// Wizard cài đặt cho connector tự-tạo-app (Facebook/Meta): nút mở thẳng trang Developer
 	// + ô Redirect URI kèm nút sao chép. Chỉ hiện khi connector khai auth.setup trong catalog.
-	function oauthWizard(cn) {
+	function oauthWizard(connector) {
 		// Có steps (wizard từng bước) thì steps thay hẳn khối setup links cũ
-		if (cn.steps && cn.steps.length) return '';
-		const str = cn.setup || {};
-		const hasLinks = Array.isArray(str.links) && str.links.length;
-		if (!hasLinks && !str.redirect) return '';
-		let hh = '<div class="conn-wizard">';
+		if (connector.steps && connector.steps.length) return '';
+		const setup = connector.setup || {};
+		const hasLinks = Array.isArray(setup.links) && setup.links.length;
+		if (!hasLinks && !setup.redirect) return '';
+		let markup = '<div class="conn-wizard">';
 		if (hasLinks) {
-			hh +=
+			markup +=
 				'<div class="wiz-links">' +
-				str.links
+				setup.links
 					.map(
-						(ln) =>
+						(step) =>
 							'<button type="button" class="mp-btn wiz-open" data-url="' +
-							esc(ln.url) +
+							esc(step.url) +
 							'">' +
-							esc(ln.label) +
+							esc(step.label) +
 							' ↗</button>',
 					)
 					.join('') +
 				'</div>';
 		}
-		if (str.redirect) {
-			hh +=
+		if (setup.redirect) {
+			markup +=
 				'<label class="mcp-lb">' +
 				esc(window.t('cs.cn_redirect_lbl')) +
 				'<div class="wiz-copy"><input class="js-input" id="wizRedirect" readonly value="' +
@@ -9697,7 +9726,7 @@
 				esc(window.t('cs.cn_copy')) +
 				'</button></div></label>';
 		}
-		return hh + '</div>';
+		return markup + '</div>';
 	}
 
 	// ── Khối B: wizard từng bước + kéo thả JSON + dùng lại key (nhóm Google) ──
@@ -9708,10 +9737,10 @@
 		return location.origin.replace('://127.0.0.1', '://localhost') + '/connect/oauth/callback';
 	}
 	function redirectCopyBox() {
-		const address = _redirectUri();
+		const redirectUri = _redirectUri();
 		return (
 			'<div class="wiz-copy"><input class="js-input" readonly value="' +
-			esc(address) +
+			esc(redirectUri) +
 			'">' +
 			'<button type="button" class="mp-btn wiz-copy-btn">' +
 			esc(window.t('cs.cn_copy')) +
@@ -9721,36 +9750,36 @@
 	// Ô sao chép TÊN MIỀN trần (không https, không /) - cho ô "Miền ứng dụng"
 	// (App Domains) của Facebook. Cũng động theo địa chỉ đang mở như redirect.
 	function domainCopyBox() {
-		const mount = location.hostname === '127.0.0.1' ? 'localhost' : location.hostname;
+		const host = location.hostname === '127.0.0.1' ? 'localhost' : location.hostname;
 		return (
 			'<div class="wiz-copy"><input class="js-input" readonly value="' +
-			esc(mount) +
+			esc(host) +
 			'">' +
 			'<button type="button" class="mp-btn wiz-copy-btn">' +
 			esc(window.t('cs.cn_copy')) +
 			'</button></div>'
 		);
 	}
-	function stepsHtml(cn) {
-		const stat = cn.steps || [];
-		if (!stat.length) return '';
+	function stepsHtml(connector) {
+		const steps = connector.steps || [];
+		if (!steps.length) return '';
 		return (
 			'<ol class="conn-steps">' +
-			stat
+			steps
 				.map(
-					(str) =>
+					(step) =>
 						'<li>' +
-						esc(str.text) +
-						(str.link
+						esc(step.text) +
+						(step.link
 							? ' <button type="button" class="mp-btn wiz-open step-link" data-url="' +
-								esc(str.link) +
+								esc(step.link) +
 								'">' +
-								esc(str.link_label || window.t('cs.cn_open_page')) +
+								esc(step.link_label || window.t('cs.cn_open_page')) +
 								' ↗</button>'
 							: '') +
-						(str.copy === 'redirect'
+						(step.copy === 'redirect'
 							? redirectCopyBox()
-							: str.copy === 'domain'
+							: step.copy === 'domain'
 								? domainCopyBox()
 								: '') +
 						'</li>',
@@ -9759,11 +9788,11 @@
 			'</ol>'
 		);
 	}
-	function wireWizCommon(match) {
-		match.querySelectorAll('.wiz-open').forEach((btn) => {
+	function wireWizCommon(modal) {
+		modal.querySelectorAll('.wiz-open').forEach((btn) => {
 			btn.onclick = () => window.open(btn.dataset.url, '_blank', 'noopener');
 		});
-		match.querySelectorAll('.wiz-copy-btn').forEach(
+		modal.querySelectorAll('.wiz-copy-btn').forEach(
 			(button) =>
 				(button.onclick = async () => {
 					const input = button.parentElement.querySelector('input');
@@ -9783,15 +9812,15 @@
 				}),
 		);
 	}
-	function hasClientFields(cn) {
-		const keySet = (cn.fields || []).map((file) => file.key);
+	function hasClientFields(connector) {
+		const keySet = (connector.fields || []).map((field) => field.key);
 		return keySet.includes('client_id') && keySet.includes('client_secret');
 	}
-	function jsonDropHtml(cn) {
+	function jsonDropHtml(connector) {
 		// CHỈ nhóm Google: Facebook/Meta cũng đặt tên field client_id/client_secret (nhãn App ID)
 		// nhưng không hề có file JSON để tải - từng mọc nhầm ô "tải từ Google" sang form Facebook.
 		// The Google key family, not the display group: Ads, Analytics and Tag Manager download the same JSON.
-		if (!hasClientFields(cn) || cn.key_family !== 'google') return '';
+		if (!hasClientFields(connector) || connector.key_family !== 'google') return '';
 		return (
 			'<div class="json-drop" id="jsonDrop"><span id="jdMsg">' +
 			ic('file-code') +
@@ -9804,15 +9833,15 @@
 	function wireJsonDrop(m) {
 		const z = m.querySelector('#jsonDrop');
 		if (!z) return;
-		const fileItem = z.querySelector('input[type="file"]');
+		const fileInput = z.querySelector('input[type="file"]');
 		const msg = z.querySelector('#jdMsg');
 		const fill = (text) => {
-			let col = null;
+			let parsed = null;
 			try {
 				const data = JSON.parse(text);
-				col = data.web || data.installed || data;
+				parsed = data.web || data.installed || data;
 			} catch {}
-			if (!col || !col.client_id) {
+			if (!parsed || !parsed.client_id) {
 				z.classList.remove('ok');
 				z.classList.add('bad');
 				msg.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.cn_json_bad'));
@@ -9820,8 +9849,8 @@
 			}
 			const idI = m.querySelector('[data-f="client_id"]'),
 				scI = m.querySelector('[data-f="client_secret"]');
-			if (idI) idI.value = col.client_id || '';
-			if (scI) scI.value = col.client_secret || '';
+			if (idI) idI.value = parsed.client_id || '';
+			if (scI) scI.value = parsed.client_secret || '';
 			z.classList.remove('bad');
 			z.classList.add('ok');
 			msg.innerHTML =
@@ -9829,13 +9858,13 @@
 				' ' +
 				esc(window.t('cs.cn_json_ok')) +
 				' (' +
-				esc((col.client_id || '').slice(0, 28)) +
+				esc((parsed.client_id || '').slice(0, 28)) +
 				'…)' +
-				(col.client_secret ? '' : ' ' + esc(window.t('cs.cn_json_nosecret')));
+				(parsed.client_secret ? '' : ' ' + esc(window.t('cs.cn_json_nosecret')));
 		};
-		z.onclick = () => fileItem.click();
-		fileItem.onchange = () => {
-			if (fileItem.files[0]) fileItem.files[0].text().then(fill);
+		z.onclick = () => fileInput.click();
+		fileInput.onchange = () => {
+			if (fileInput.files[0]) fileInput.files[0].text().then(fill);
 		};
 		z.ondragover = (ev) => {
 			ev.preventDefault();
@@ -9845,52 +9874,52 @@
 		z.ondrop = (ev) => {
 			ev.preventDefault();
 			z.classList.remove('over');
-			const file = ev.dataTransfer.files && ev.dataTransfer.files[0];
-			if (file) file.text().then(fill);
+			const dropped = ev.dataTransfer.files && ev.dataTransfer.files[0];
+			if (dropped) dropped.text().then(fill);
 		};
 	}
 	// Sign-in keys one service of a key family can lend another, each lent as a whole set. Same list as
 	// REUSABLE_KEY_SETS in server/mcp_store.py, which does the copying: the browser never sees a key.
 	const REUSE_SETS = [['client_id', 'client_secret'], ['service_account']];
-	function reuseSets(cn) {
-		const keySet = ((cn && cn.fields) || []).map((file) => file.key);
-		return REUSE_SETS.filter((str) => str.every((key) => keySet.includes(key)));
+	function reuseSets(connector) {
+		const keySet = ((connector && connector.fields) || []).map((field) => field.key);
+		return REUSE_SETS.filter((set) => set.every((key) => keySet.includes(key)));
 	}
 	// The keys both forms carry, so the right inputs grey out and count as given.
-	function sharedReuseKeys(cn, donorCon) {
-		const theirs = reuseSets(donorCon).map((str) => str.join(','));
-		return reuseSets(cn)
-			.filter((str) => theirs.includes(str.join(',')))
-			.reduce((anchor, str) => anchor.concat(str), []);
+	function sharedReuseKeys(connector, donorCon) {
+		const theirs = reuseSets(donorCon).map((set) => set.join(','));
+		return reuseSets(connector)
+			.filter((set) => theirs.includes(set.join(',')))
+			.reduce((acc, set) => acc.concat(set), []);
 	}
 	// Donors: accounts of any service of the same key family (key_family, from the server) that hold a key this form
 	// takes. Google Ads, Analytics and Search Console sit outside the Google card yet share its keys, so the display
 	// group is not enough. Google shows a client secret only once; a key kept here is the only copy many owners have.
-	function reuseDonors(cn, context) {
-		if (!context || !cn.key_family || !reuseSets(cn).length) return [];
-		return (context.conns || []).filter((val) => {
-			const cc = (context.byId || {})[val.connector_id] || {};
-			return cc.key_family === cn.key_family && sharedReuseKeys(cn, cc).length > 0;
+	function reuseDonors(connector, context) {
+		if (!context || !connector.key_family || !reuseSets(connector).length) return [];
+		return (context.conns || []).filter((conn) => {
+			const cc = (context.byId || {})[conn.connector_id] || {};
+			return cc.key_family === connector.key_family && sharedReuseKeys(connector, cc).length > 0;
 		});
 	}
 	// What to check when a borrowed key fails, by how this form signs in. Behind (i): it is only needed when it fails.
-	function reuseInfoKey(cn) {
-		if (!hasClientFields(cn)) return 'cs.cn_reuse_info_sa';
-		return cn.auth_type === 'oauth' ? 'cs.cn_reuse_info_oauth' : 'cs.cn_reuse_info_local';
+	function reuseInfoKey(connector) {
+		if (!hasClientFields(connector)) return 'cs.cn_reuse_info_sa';
+		return connector.auth_type === 'oauth' ? 'cs.cn_reuse_info_oauth' : 'cs.cn_reuse_info_local';
 	}
-	function reuseHtml(donors, cn) {
+	function reuseHtml(donors, connector) {
 		if (!donors.length) return '';
 		return (
 			'<div class="reuse-row"><span class="mp-note">' +
 			esc(window.t('cs.cn_reuse_row')) +
 			infoBtn() +
 			'</span>' +
-			infoBody(esc(window.t(reuseInfoKey(cn || {})))) +
+			infoBody(esc(window.t(reuseInfoKey(connector || {})))) +
 			'<select class="js-input" id="reuseSel">' +
 			donors
 				.map(
-					(data) =>
-						'<option value="' + esc(data.id) + '">' + esc(data.label || data.id) + '</option>',
+					(donor) =>
+						'<option value="' + esc(donor.id) + '">' + esc(donor.label || donor.id) + '</option>',
 				)
 				.join('') +
 			'</select>' +
@@ -9899,125 +9928,129 @@
 			'</button></div>'
 		);
 	}
-	function wireReuse(match, cn, context) {
-		const button = match.querySelector('#reuseBtn');
+	function wireReuse(modal, connector, context) {
+		const button = modal.querySelector('#reuseBtn');
 		if (!button) return;
 		button.onclick = () => {
-			match._reuseFrom = match.querySelector('#reuseSel').value;
+			modal._reuseFrom = modal.querySelector('#reuseSel').value;
 			const donor =
-				((context && context.conns) || []).find((val) => val.id === match._reuseFrom) || {};
-			match._reuseKeys = sharedReuseKeys(
-				cn || {},
+				((context && context.conns) || []).find((conn) => conn.id === modal._reuseFrom) || {};
+			modal._reuseKeys = sharedReuseKeys(
+				connector || {},
 				((context && context.byId) || {})[donor.connector_id] || {},
 			);
-			match._reuseKeys.forEach((key) => {
-				match.querySelectorAll('[data-f="' + key + '"], [data-rk="' + key + '"]').forEach((idx) => {
-					idx.value = '';
-					idx.placeholder = window.t('cs.cn_reuse_ph');
-					idx.disabled = true;
-				});
+			modal._reuseKeys.forEach((key) => {
+				modal
+					.querySelectorAll('[data-f="' + key + '"], [data-rk="' + key + '"]')
+					.forEach((input) => {
+						input.value = '';
+						input.placeholder = window.t('cs.cn_reuse_ph');
+						input.disabled = true;
+					});
 			});
 			button.innerHTML = CHECK_ICON + ' ' + esc(window.t('cs.cn_reuse_ok'));
 			button.disabled = true;
 		};
 	}
 	// Field client_id/secret coi như ĐÃ CÓ khi user chọn dùng lại key
-	function missingField(match, cn) {
-		let absent = '';
-		match.querySelectorAll('[data-f]').forEach((input) => {
-			const kk = input.dataset.f,
-				val = input.value.trim();
-			const form = (cn.fields || []).find((elt) => elt.key === kk) || {};
-			const reused = match._reuseFrom && (match._reuseKeys || []).includes(kk);
-			if (!val && !form.optional && !reused) absent = form.label || kk;
+	function missingField(modal, connector) {
+		let missing = '';
+		modal.querySelectorAll('[data-f]').forEach((input) => {
+			const fieldKey = input.dataset.f,
+				typed = input.value.trim();
+			const spec = (connector.fields || []).find((field) => field.key === fieldKey) || {};
+			const reused = modal._reuseFrom && (modal._reuseKeys || []).includes(fieldKey);
+			if (!typed && !spec.optional && !reused) missing = spec.label || fieldKey;
 		});
-		return absent;
+		return missing;
 	}
 
-	function openOauthFlow(node, cn, context) {
+	function openOauthFlow(node, connector, context) {
 		// Provider không tự đăng ký client (vd Google) khai sẵn fields client_id/secret user tự tạo.
 		// Có ô multiline (vd google-ads cho dán sẵn file ADC làm đường lui) nên render y như luồng
 		// apikey, đừng ép hết thành input 1 dòng.
-		const withSteps = cn.steps && cn.steps.length;
-		const inputs = fieldsHtml(cn, 4);
-		const match = connModal(
-			mHead(esc(window.t('cs.cn_connect_head')) + ' ' + esc((cn.name || '').toUpperCase())) +
+		const withSteps = connector.steps && connector.steps.length;
+		const fieldsMarkup = fieldsHtml(connector, 4);
+		const modal = connModal(
+			mHead(esc(window.t('cs.cn_connect_head')) + ' ' + esc((connector.name || '').toUpperCase())) +
 				'<div class="conn-form">' +
 				// Cảnh báo rủi ro phải hiện NGAY LÚC QUYẾT ĐỊNH, không đợi tới hộp thoại đổi quyền.
-				(cn.risk ? '<div class="conn-risk">' + WARN_ICON + ' ' + esc(cn.risk) + '</div>' : '') +
+				(connector.risk
+					? '<div class="conn-risk">' + WARN_ICON + ' ' + esc(connector.risk) + '</div>'
+					: '') +
 				// A key saved for another Google service comes FIRST: with it, most of the setup steps below are already done.
-				reuseHtml(reuseDonors(cn, context), cn) +
+				reuseHtml(reuseDonors(connector, context), connector) +
 				(withSteps
-					? stepsHtml(cn)
+					? stepsHtml(connector)
 					: '<div class="conn-guide">' +
-						esc(cn.guide || window.t('cs.cn_oauth_guide')) +
-						(cn.guide_url
+						esc(connector.guide || window.t('cs.cn_oauth_guide')) +
+						(connector.guide_url
 							? ' <a href="' +
-								esc(safeHref(cn.guide_url)) +
+								esc(safeHref(connector.guide_url)) +
 								'" target="_blank" rel="noopener">' +
 								esc(window.t('cs.cn_guide')) +
 								' ↗</a>'
 							: '') +
 						'</div>') +
-				oauthWizard(cn) +
-				jsonDropHtml(cn) +
-				inputs +
+				oauthWizard(connector) +
+				jsonDropHtml(connector) +
+				fieldsMarkup +
 				'<button class="mp-btn primary" id="oGo">' +
-				esc(window.t(inputs ? 'cs.cn_oauth_save_open' : 'cs.cn_oauth_open')) +
+				esc(window.t(fieldsMarkup ? 'cs.cn_oauth_save_open' : 'cs.cn_oauth_open')) +
 				'</button></div>' +
 				'<div class="mp-foot"><span class="mp-note" id="oErr"></span><button class="mp-btn" data-act="close">' +
 				esc(window.t('common.close')) +
 				'</button></div>',
 		);
-		wireWizCommon(match);
-		wireJsonDrop(match);
-		wireReuse(match, cn, context);
-		match.querySelector('#oGo').onclick = async () => {
-			const fault = match.querySelector('#oErr'),
-				run = match.querySelector('#oGo');
+		wireWizCommon(modal);
+		wireJsonDrop(modal);
+		wireReuse(modal, connector, context);
+		modal.querySelector('#oGo').onclick = async () => {
+			const errEl = modal.querySelector('#oErr'),
+				goBtn = modal.querySelector('#oGo');
 			const fieldValues = {};
-			match.querySelectorAll('[data-f]').forEach((input) => {
+			modal.querySelectorAll('[data-f]').forEach((input) => {
 				fieldValues[input.dataset.f] = input.value.trim();
 			});
-			const absent = missingField(match, cn);
-			if (absent) {
-				fault.textContent = window.t('cs.cn_missing') + ' ' + absent;
+			const missing = missingField(modal, connector);
+			if (missing) {
+				errEl.textContent = window.t('cs.cn_missing') + ' ' + missing;
 				return;
 			}
-			run.disabled = true;
-			fault.textContent = '';
+			goBtn.disabled = true;
+			errEl.textContent = '';
 			const resp = await postJson('/connect/oauth/start', {
-				connector_id: cn.id,
+				connector_id: connector.id,
 				fields: fieldValues,
-				reuse_from: match._reuseFrom || '',
+				reuse_from: modal._reuseFrom || '',
 			});
-			run.disabled = false;
+			goBtn.disabled = false;
 			if (!resp.ok) {
-				fault.textContent = resp.error || window.t('app.err_cap');
+				errEl.textContent = resp.error || window.t('app.err_cap');
 				return;
 			}
 			window.open(resp.url, '_blank');
 			if (openOauthPaste(node, resp)) return;
-			fault.textContent = window.t('cs.cn_oauth_after');
+			errEl.textContent = window.t('cs.cn_oauth_after');
 		};
 	}
 
-	function openPermPicker(node, col, cn) {
+	function openPermPicker(node, conn, connector) {
 		const DESC = { readonly: 'cs.cn_pd_readonly', safe: 'cs.cn_pd_safe', full: 'cs.cn_pd_full' };
 		const options = ['readonly', 'safe', 'full']
 			.map(
-				(entry) =>
+				(level) =>
 					'<button class="conn-menu-btn" data-p="' +
-					entry +
+					level +
 					'">' +
-					permChip(entry) +
+					permChip(level) +
 					' <span class="mp-note">' +
-					esc(window.t(DESC[entry])) +
+					esc(window.t(DESC[level])) +
 					'</span></button>',
 			)
 			.join('');
-		const match = connModal(
-			mHead(esc(window.t('cs.cn_perm_head')) + ' ' + esc(col.label || '')) +
+		const modal = connModal(
+			mHead(esc(window.t('cs.cn_perm_head')) + ' ' + esc(conn.label || '')) +
 				'<div class="conn-menu">' +
 				options +
 				'</div>' +
@@ -10025,23 +10058,23 @@
 				esc(window.t('common.cancel')) +
 				'</button></div>',
 		);
-		match.querySelectorAll('[data-p]').forEach(
+		modal.querySelectorAll('[data-p]').forEach(
 			(btn) =>
 				(btn.onclick = async () => {
-					const entry = btn.dataset.p;
-					if (entry === 'full') return showFullAck(node, col, cn);
-					await postJson('/connect/update', { id: col.id, perm: entry });
+					const level = btn.dataset.p;
+					if (level === 'full') return showFullAck(node, conn, connector);
+					await postJson('/connect/update', { id: conn.id, perm: level });
 					closeConnModal();
 					renderConnect(node);
 				}),
 		);
 	}
-	function showFullAck(node, col, cn) {
-		const str = cn && cn.risk ? cn.risk : window.t('cs.cn_full_risk');
-		const match = connModal(
+	function showFullAck(node, conn, connector) {
+		const riskText = connector && connector.risk ? connector.risk : window.t('cs.cn_full_risk');
+		const modal = connModal(
 			mHead(WARN_ICON + ' ' + esc(window.t('cs.cn_full_head'))) +
 				'<div class="conn-form"><div class="conn-risk">' +
-				esc(str) +
+				esc(riskText) +
 				'</div>' +
 				'<label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:14px"><input type="checkbox" id="ackChk"> ' +
 				esc(window.t('cs.cn_full_ack')) +
@@ -10052,25 +10085,25 @@
 				esc(window.t('cs.cn_full_btn')) +
 				'</button></div>',
 		);
-		match.querySelector('#ackChk').onchange = (ev) => {
-			match.querySelector('#ackGo').disabled = !ev.target.checked;
+		modal.querySelector('#ackChk').onchange = (ev) => {
+			modal.querySelector('#ackGo').disabled = !ev.target.checked;
 		};
-		match.querySelector('#ackGo').onclick = async () => {
-			await postJson('/connect/update', { id: col.id, perm: 'full' });
+		modal.querySelector('#ackGo').onclick = async () => {
+			await postJson('/connect/update', { id: conn.id, perm: 'full' });
 			closeConnModal();
 			renderConnect(node);
 		};
 	}
 
-	function openAccountMenu(node, col, cn, context) {
+	function openAccountMenu(node, conn, connector, context) {
 		// A custom API connection (catalog `internal` http_api) shows its API map first: api-map-menu.js, loaded with
 		// this page's lazy group "packs".
-		const apiMap = window.NaotaApiMap ? window.NaotaApiMap.html(cn) : '';
-		const match = connModal(
-			mHead(esc(col.label || window.t('cs.cn_account_fallback'))) +
+		const apiMap = window.NaotaApiMap ? window.NaotaApiMap.html(connector) : '';
+		const modal = connModal(
+			mHead(esc(conn.label || window.t('cs.cn_account_fallback'))) +
 				'<div class="conn-menu">' +
 				apiMap +
-				((col.connector_id || 'custom') === 'custom'
+				((conn.connector_id || 'custom') === 'custom'
 					? '<button class="conn-menu-btn" data-m="edit">' +
 						ic('settings') +
 						' ' +
@@ -10088,7 +10121,7 @@
 				esc(window.t('cs.cn_menu_rekey')) +
 				'</button>' +
 				'<button class="conn-menu-btn" data-m="default"' +
-				(col.is_default ? ' disabled' : '') +
+				(conn.is_default ? ' disabled' : '') +
 				'>' +
 				ic('star') +
 				' ' +
@@ -10104,15 +10137,15 @@
 				' ' +
 				esc(window.t('cs.cn_menu_perm')) +
 				' (' +
-				esc(PERM_META[col.perm] ? window.t(PERM_META[col.perm].key) : col.perm) +
+				esc(PERM_META[conn.perm] ? window.t(PERM_META[conn.perm].key) : conn.perm) +
 				')</button>' +
 				'<button class="conn-menu-btn" data-m="deny">' +
 				ic('ban') +
 				' ' +
 				esc(window.t('cs.cn_menu_deny')) +
-				((col.deny_tools || []).length ? ' (' + col.deny_tools.length + ')' : '') +
+				((conn.deny_tools || []).length ? ' (' + conn.deny_tools.length + ')' : '') +
 				'</button>' +
-				(cn && cn.cred_dir
+				(connector && connector.cred_dir
 					? '<button class="conn-menu-btn" data-m="relogin">' +
 						ic('key') +
 						' ' +
@@ -10126,7 +10159,7 @@
 				'</button>' +
 				'<button class="conn-menu-btn" data-m="toggle">' +
 				esc(
-					col.enabled ? '○ ' + window.t('cs.cn_menu_pause') : '● ' + window.t('cs.cn_menu_resume'),
+					conn.enabled ? '○ ' + window.t('cs.cn_menu_pause') : '● ' + window.t('cs.cn_menu_resume'),
 				) +
 				'</button>' +
 				'<button class="conn-menu-btn danger" data-m="del">' +
@@ -10138,93 +10171,93 @@
 				esc(window.t('common.close')) +
 				'</button></div>',
 		);
-		const memo = match.querySelector('#cmNote');
-		match.querySelectorAll('[data-m]').forEach(
+		const noteEl = modal.querySelector('#cmNote');
+		modal.querySelectorAll('[data-m]').forEach(
 			(btn) =>
 				(btn.onclick = async () => {
-					const action = btn.dataset.m;
-					if (action === 'test') {
-						memo.textContent = window.t('cs.cn_testing');
-						const resp = await postJson('/connect/test', { id: col.id });
-						memo.innerHTML = resp.ok
+					const menuAction = btn.dataset.m;
+					if (menuAction === 'test') {
+						noteEl.textContent = window.t('cs.cn_testing');
+						const resp = await postJson('/connect/test', { id: conn.id });
+						noteEl.innerHTML = resp.ok
 							? CHECK_ICON +
 								' OK - ' +
 								esc(window.t('cs.cn_tools_n', { so: resp.tools || 0 })) +
 								(resp.label ? ' (' + esc(resp.label) + ')' : '')
 							: WARN_ICON + ' ' + esc(resp.error || window.t('cs.cn_error_low'));
-					} else if (action === 'edit') {
+					} else if (menuAction === 'edit') {
 						closeConnModal();
-						openMcpForm(node, col);
-					} else if (action === 'rekey') {
+						openMcpForm(node, conn);
+					} else if (menuAction === 'rekey') {
 						closeConnModal();
-						reconnectAccount(node, col, cn, context);
-					} else if (action === 'default') {
-						await postJson('/connect/default', { id: col.id });
-						closeConnModal();
-						renderConnect(node);
-					} else if (action === 'rename') {
-						const value = prompt(window.t('cs.fm_new_name'), col.label || '');
-						if (value === null) return;
-						await postJson('/connect/update', { id: col.id, label: value.trim() });
+						reconnectAccount(node, conn, connector, context);
+					} else if (menuAction === 'default') {
+						await postJson('/connect/default', { id: conn.id });
 						closeConnModal();
 						renderConnect(node);
-					} else if (action === 'perm') {
-						openPermPicker(node, col, cn);
-					} else if (action === 'deny') {
-						const value = prompt(window.t('cs.cn_deny_prompt'), (col.deny_tools || []).join(', '));
-						if (value === null) return;
+					} else if (menuAction === 'rename') {
+						const newName = prompt(window.t('cs.fm_new_name'), conn.label || '');
+						if (newName === null) return;
+						await postJson('/connect/update', { id: conn.id, label: newName.trim() });
+						closeConnModal();
+						renderConnect(node);
+					} else if (menuAction === 'perm') {
+						openPermPicker(node, conn, connector);
+					} else if (menuAction === 'deny') {
+						const typed = prompt(window.t('cs.cn_deny_prompt'), (conn.deny_tools || []).join(', '));
+						if (typed === null) return;
 						await postJson('/connect/update', {
-							id: col.id,
-							deny_tools: value
+							id: conn.id,
+							deny_tools: typed
 								.split(',')
-								.map((val) => val.trim())
+								.map((name) => name.trim())
 								.filter(Boolean),
 						});
 						closeConnModal();
 						renderConnect(node);
-					} else if (action === 'relogin') {
+					} else if (menuAction === 'relogin') {
 						// Nguồn tự giữ token ngoài Naota (workspace-mcp): nút Kết nối lại chỉ lưu key chứ không
 						// đụng được token, nên token cấp thiếu quyền là thiếu mãi. Đây là đường duy nhất bắt nó
 						// hỏi lại quyền.
-						if (!confirm(window.t('cs.cn_relogin_confirm', { ten: col.label || '' }))) return;
-						memo.textContent = window.t('cs.cn_deleting');
-						const resp = await postJson('/connect/relogin', { id: col.id });
-						memo.innerHTML =
+						if (!confirm(window.t('cs.cn_relogin_confirm', { ten: conn.label || '' }))) return;
+						noteEl.textContent = window.t('cs.cn_deleting');
+						const resp = await postJson('/connect/relogin', { id: conn.id });
+						noteEl.innerHTML =
 							(resp && resp.ok ? CHECK_ICON : WARN_ICON) +
 							' ' +
 							esc((resp && (resp.message || resp.error)) || window.t('app.err_cap'));
-					} else if (action === 'audit') {
-						openAuditModal(col);
-					} else if (action === 'toggle') {
-						await postJson('/connect/toggle', { id: col.id });
+					} else if (menuAction === 'audit') {
+						openAuditModal(conn);
+					} else if (menuAction === 'toggle') {
+						await postJson('/connect/toggle', { id: conn.id });
 						closeConnModal();
 						renderConnect(node);
-					} else if (action === 'del') {
+					} else if (menuAction === 'del') {
 						closeConnModal();
-						openPurgeModal(node, col, cn);
+						openPurgeModal(node, conn, connector);
 					}
 				}),
 		);
 		// After the loop above, so the refresh button gets its own handler instead of the generic one.
-		if (apiMap) window.NaotaApiMap.wire(match, col, { postJson, esc, ic, WARN_ICON });
+		if (apiMap) window.NaotaApiMap.wire(modal, conn, { postJson, esc, ic, WARN_ICON });
 	}
 
-	function _dungLuong(btn) {
-		btn = Number(btn || 0);
-		if (!btn) return '';
-		if (btn < 1024) return btn + ' B';
-		if (btn < 1024 * 1024) return Math.round(btn / 1024) + ' KB';
-		return (btn / 1024 / 1024).toFixed(1) + ' MB';
+	function _dungLuong(bytes) {
+		bytes = Number(bytes || 0);
+		if (!bytes) return '';
+		if (bytes < 1024) return bytes + ' B';
+		if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+		return (bytes / 1024 / 1024).toFixed(1) + ' MB';
 	}
 
 	// Đầu hộp thoại kiểu pkm: icon của dịch vụ, tiêu đề, dòng phụ, nút đóng. Cùng khuôn với
 	// hộp gỡ gói ở trang Kho (packs.js pkmDau) - hai màn hình "sắp xoá một thứ" nên trông như
 	// một, không phải hai thiết kế rời nhau.
-	function pgDau(tieuDe, phu, cn) {
+	function pgDau(tieuDe, phu, connector) {
 		return (
 			'<div class="pkm-dau">' +
 			'<span class="pkm-ico">' +
-			iconInner(cn || { icon: 'plug' }) +
+			iconInner(connector || { icon: 'plug' }) +
 			'</span>' +
 			'<div class="pkm-chu"><div class="pkm-ten">' +
 			tieuDe +
@@ -10242,14 +10275,14 @@
 	/** Chân hộp thoại pkm: gắn THẲNG vào .mp-box chứ không nằm trong thân.
 	 *  Nằm trong thân thì nó cuộn đi mất cùng nội dung, và với một hộp thoại xoá thì cái nút
 	 *  phải luôn ở đáy, luôn nhìn thấy. Gọi lại nhiều lần cũng chỉ còn một chân. */
-	function pgChan(jumpBox, markup) {
-		if (!jumpBox) return null;
-		const old = jumpBox.querySelector('.pkm-chan');
+	function pgChan(box, markup) {
+		if (!box) return null;
+		const old = box.querySelector('.pkm-chan');
 		if (old) old.remove();
 		const node = document.createElement('div');
 		node.className = 'pkm-chan';
 		node.innerHTML = markup;
-		jumpBox.appendChild(node);
+		box.appendChild(node);
 		node.querySelectorAll('[data-act="close"]').forEach((btn) => (btn.onclick = closeConnModal));
 		return node;
 	}
@@ -10258,7 +10291,7 @@
 		return esc(label || '') + (dichVu ? ' <span class="pkm-nhe">· ' + esc(dichVu) + '</span>' : '');
 	}
 
-	async function openPurgeModal(el, c, cn) {
+	async function openPurgeModal(el, c, connector) {
 		// Hộp này VẼ TỪ /connect/purge-plan chứ không tự liệt kê. Lý do: danh sách "sẽ mất những
 		// gì" viết tay trong JS thì sau vài tháng nó lệch khỏi việc server thật sự làm, mà lệch
 		// theo hướng nguy hiểm - người dùng đọc thấy ít hơn thực tế. Server đi một vòng quét thật
@@ -10270,7 +10303,11 @@
 		// màn này chưa hề dùng tới.
 		let data;
 		connModal(
-			pgDau(esc(window.t('cs.cn_pg_head')), pgPhu(c.label, cn && cn.name), cn) +
+			pgDau(
+				esc(window.t('cs.cn_pg_head')),
+				pgPhu(c.label, connector && connector.name),
+				connector,
+			) +
 				'<div class="pkm-than" id="pgBody"><div class="pkm-danh"><div class="pkm-quay"></div>' +
 				'<div>' +
 				esc(window.t('cs.cn_pg_checking')) +
@@ -10289,10 +10326,10 @@
 
 		// Hai lối cụt (đọc hỏng, kết nối đang bận): vẫn phải có nút đóng, không thì người dùng
 		// mắc lại trong một hộp chỉ có mỗi dòng chữ.
-		function cut(color, text) {
+		function cut(tone, text) {
 			body.innerHTML =
 				'<div class="pkm-canh ' +
-				color +
+				tone +
 				'">' +
 				'<div class="pkm-canh-tieu">' +
 				ic('triangle-alert') +
@@ -10315,14 +10352,14 @@
 		}
 
 		const muc = (data.items || [])
-			.map(function (idx) {
-				const has = _dungLuong(idx.bytes);
+			.map(function (item) {
+				const size = _dungLuong(item.bytes);
 				return (
 					'<li>' +
-					esc(idx.label) +
-					(idx.n > 1 ? ' <b>&times;' + idx.n + '</b>' : '') +
-					(has ? ' <span class="pkm-nhe">(' + has + ')</span>' : '') +
-					(idx.note ? '<div class="pkm-o-phu">' + esc(idx.note) + '</div>' : '') +
+					esc(item.label) +
+					(item.n > 1 ? ' <b>&times;' + item.n + '</b>' : '') +
+					(size ? ' <span class="pkm-nhe">(' + size + ')</span>' : '') +
+					(item.note ? '<div class="pkm-o-phu">' + esc(item.note) + '</div>' : '') +
 					'</li>'
 				);
 			})
@@ -10330,9 +10367,9 @@
 
 		// Cảnh báo lấy từ CATALOG (trường purge_warning), không viết cứng ở đây: mất phiên quét QR
 		// là tính chất của connector, nên nó phải đi cùng connector chứ không nằm trong giao diện.
-		const heavy = !!data.warning;
+		const hasWarning = !!data.warning;
 		body.innerHTML =
-			(heavy
+			(hasWarning
 				? '<div class="pkm-canh vang"><div class="pkm-canh-tieu">' +
 					ic('triangle-alert') +
 					esc(window.t('cs.cn_pg_warn_head')) +
@@ -10356,7 +10393,7 @@
 			esc(window.t('cs.cn_pg_audit_note')) +
 			'</span></span>' +
 			'<span class="pkm-cong"><span></span></span></button>' +
-			(heavy
+			(hasWarning
 				? '<div class="pkm-canh do"><div class="pkm-canh-tieu">' +
 					ic('pen-line') +
 					esc(window.t('cs.cn_pg_type_a')) +
@@ -10377,9 +10414,9 @@
 				esc(window.t('common.cancel')) +
 				'</button>' +
 				'<button class="mp-btn danger" id="pgTrash">' +
-				esc(window.t(heavy ? 'cs.cn_pg_trash' : 'cs.cn_menu_del')) +
+				esc(window.t(hasWarning ? 'cs.cn_pg_trash' : 'cs.cn_menu_del')) +
 				'</button>' +
-				(heavy
+				(hasWarning
 					? '<button class="mp-btn danger" id="pgHard">' +
 						esc(window.t('cs.cn_pg_hard')) +
 						'</button>'
@@ -10414,8 +10451,8 @@
 		const buttonHard = document.getElementById('pgHard');
 		if (buttonHard)
 			buttonHard.onclick = () => {
-				const val = (document.getElementById('pgName') || {}).value || '';
-				if (val.trim() !== (data.label || '').trim()) {
+				const typedName = (document.getElementById('pgName') || {}).value || '';
+				if (typedName.trim() !== (data.label || '').trim()) {
 					note.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.cn_pg_name_mismatch'));
 					return;
 				}
@@ -10423,9 +10460,9 @@
 			};
 	}
 
-	async function openAuditModal(col) {
-		const match = connModal(
-			mHead(esc(window.t('cs.cn_audit_head')) + ' ' + esc(col.label || '')) +
+	async function openAuditModal(conn) {
+		const modal = connModal(
+			mHead(esc(window.t('cs.cn_audit_head')) + ' ' + esc(conn.label || '')) +
 				'<div class="conn-audit" id="audBody">' +
 				esc(window.t('common.loading')) +
 				'</div>' +
@@ -10436,99 +10473,101 @@
 		);
 		let data;
 		try {
-			data = await (await fetch('/connect/audit?limit=80&id=' + encodeURIComponent(col.id))).json();
+			data = await (
+				await fetch('/connect/audit?limit=80&id=' + encodeURIComponent(conn.id))
+			).json();
 		} catch {
 			data = { entries: [] };
 		}
 		const lines = (data.entries || [])
 			.map(
-				(ev) =>
+				(entry) =>
 					'<div class="aud-row' +
-					(ev.ok ? '' : ' bad') +
+					(entry.ok ? '' : ' bad') +
 					'"><span class="aud-ts">' +
-					esc((ev.ts || '').replace('T', ' ')) +
+					esc((entry.ts || '').replace('T', ' ')) +
 					'</span> ' +
-					esc(ev.tool || '') +
+					esc(entry.tool || '') +
 					' <span class="mp-note">' +
-					esc(ev.mode || '') +
+					esc(entry.mode || '') +
 					'/' +
-					esc(ev.cls || '') +
+					esc(entry.cls || '') +
 					' · ' +
-					(ev.ms || 0) +
+					(entry.ms || 0) +
 					'ms</span>' +
-					(ev.ok ? '' : '<div class="aud-err">' + esc(ev.err || '') + '</div>') +
+					(entry.ok ? '' : '<div class="aud-err">' + esc(entry.err || '') + '</div>') +
 					'</div>',
 			)
 			.join('');
-		match.querySelector('#audBody').innerHTML =
+		modal.querySelector('#audBody').innerHTML =
 			lines || '<div class="mp-note">' + esc(window.t('cs.cn_audit_empty')) + '</div>';
 	}
 	// Built-in MCP of a CLI (Claude Code / Codex), display only. "claude.ai Supabase" and
 	// "plugin:engineering:slack" read as "Supabase" and "slack"; the raw name stays in the tooltip.
 	function ambientName(label) {
-		const count = String(label || '');
-		if (/^claude\.ai /i.test(count)) return count.slice(10);
-		if (count.startsWith('plugin:')) return count.split(':').pop() || count;
-		return count;
+		const name = String(label || '');
+		if (/^claude\.ai /i.test(name)) return name.slice(10);
+		if (name.startsWith('plugin:')) return name.split(':').pop() || name;
+		return name;
 	}
-	function ambientHost(str) {
-		const user = str.url || '';
-		if (!user) return str.command || '';
+	function ambientHost(server) {
+		const url = server.url || '';
+		if (!url) return server.command || '';
 		try {
-			return new URL(user).host;
+			return new URL(url).host;
 		} catch {
-			return user;
+			return url;
 		}
 	}
-	function ambientCard(str, type) {
-		const good = str.connected;
-		const mount = ambientHost(str);
+	function ambientCard(server, type) {
+		const connected = server.connected;
+		const where = ambientHost(server);
 		return (
 			'<div class="prov-card amb-card' +
-			(good ? '' : ' amb-off') +
+			(connected ? '' : ' amb-off') +
 			'" title="' +
-			esc(str.name) +
+			esc(server.name) +
 			'">' +
 			'<div class="prov-head"><span class="prov-shield ' +
-			(good ? 'on' : '') +
+			(connected ? 'on' : '') +
 			'">' +
-			_shield(good) +
+			_shield(connected) +
 			'</span>' +
 			'<div class="prov-info"><div class="prov-name">' +
-			esc(ambientName(str.name)) +
+			esc(ambientName(server.name)) +
 			' <span class="prov-kind">' +
 			esc(type || 'claude code') +
 			'</span></div>' +
 			'<div class="prov-status ' +
-			(good ? 'on' : '') +
+			(connected ? 'on' : '') +
 			'">' +
-			(good
+			(connected
 				? ic('circle', { cls: 'ic-fill ic-ok' }) + ' ' + esc(window.t('cs.cn_amb_ok'))
-				: WARN_ICON + ' ' + esc(str.status)) +
-			(mount ? ' <span class="amb-host">· ' + esc(mount) + '</span>' : '') +
+				: WARN_ICON + ' ' + esc(server.status)) +
+			(where ? ' <span class="amb-host">· ' + esc(where) + '</span>' : '') +
 			'</div></div></div></div>'
 		);
 	}
 	// Only the working ones: a source still waiting for its sign-in does nothing for the brain,
 	// so the list stays short. The rest sit behind one "Show" line.
-	function ambientList(arr, type, emptyKey) {
-		if (!arr.length) return '<div class="mp-empty">' + esc(window.t(emptyKey)) + '</div>';
-		const enabled = arr.filter((str) => str.connected);
-		const disabled = arr.filter((str) => !str.connected);
+	function ambientList(list, type, emptyKey) {
+		if (!list.length) return '<div class="mp-empty">' + esc(window.t(emptyKey)) + '</div>';
+		const connected = list.filter((server) => server.connected);
+		const offline = list.filter((server) => !server.connected);
 		return (
-			enabled.map((str) => ambientCard(str, type)).join('') +
-			(enabled.length
+			connected.map((server) => ambientCard(server, type)).join('') +
+			(connected.length
 				? ''
 				: '<div class="mp-empty">' + esc(window.t('cs.cn_amb_none_ok')) + '</div>') +
-			(disabled.length
+			(offline.length
 				? '<div class="amb-hidden"><span>' +
-					esc(window.t('cs.cn_amb_off_n', { count: disabled.length })) +
+					esc(window.t('cs.cn_amb_off_n', { count: offline.length })) +
 					'</span>' +
 					'<button class="mp-btn" type="button" data-amb-show>' +
 					esc(window.t('cs.cn_amb_show')) +
 					'</button></div>' +
 					'<div class="amb-off-list" hidden>' +
-					disabled.map((str) => ambientCard(str, type)).join('') +
+					offline.map((server) => ambientCard(server, type)).join('') +
 					'</div>'
 				: '')
 		);
@@ -10546,10 +10585,10 @@
 			el.innerHTML = placeholder('mcp', window.t('cs.cn_load_err'));
 			return;
 		}
-		const section = data.catalog || [];
-		const links = data.connections || [];
+		const catalog = data.catalog || [];
+		const conns = data.connections || [];
 		const lookup = {};
-		section.forEach((col) => (lookup[col.id] = col));
+		catalog.forEach((connector) => (lookup[connector.id] = connector));
 		lookup.custom = {
 			id: 'custom',
 			name: window.t('cs.cn_custom_name'),
@@ -10558,9 +10597,9 @@
 			description: window.t('cs.cn_custom_desc'),
 			auth_type: 'apikey',
 		};
-		const stat = await freshSettings();
-		const primary = (stat.model && stat.model.main) || {};
-		const provs = (stat.model && stat.model.providers) || [];
+		const settings = await freshSettings();
+		const primary = (settings.model && settings.model.main) || {};
+		const provs = (settings.model && settings.model.providers) || [];
 		// MỌI provider Naota hỗ trợ đều gọi được kho Kết nối: hai CLI (Claude Code, Codex) đi
 		// native, bốn provider API đi qua vòng gọi tool + hub trong _api_stream_mcp. Gemini từng
 		// thiếu trong danh sách này nên khách chạy Gemini bị banner vàng "chưa hỗ trợ gọi công cụ"
@@ -10580,7 +10619,7 @@
 			'muse',
 		];
 		const mainLabel =
-			(provs.find((entry) => entry.id === primary.provider) || {}).label || primary.provider || '-';
+			(provs.find((prov) => prov.id === primary.provider) || {}).label || primary.provider || '-';
 		let warning = '';
 		// Only a problem is worth a banner here. The green "your engine uses the Connections store"
 		// notes were noise on every visit.
@@ -10588,21 +10627,21 @@
 			warning = `<div class="gcard" style="border:1px solid var(--warn-ink);background:rgba(185,130,31,.10);max-width:740px;margin-bottom:14px"><div class="gcard-meta" style="opacity:1">${WARN_ICON} ${esc(window.t('cs.cn_w_notool_a'))} <b>${esc(mainLabel)}</b> ${esc(window.t('cs.cn_w_notool_b'))} <b>Models</b>.</div></div>`;
 		}
 		const clusters = {};
-		links.forEach((col) => {
-			const key = col.connector_id || 'custom';
-			(clusters[key] = clusters[key] || []).push(col);
+		conns.forEach((conn) => {
+			const connectorId = conn.connector_id || 'custom';
+			(clusters[connectorId] = clusters[connectorId] || []).push(conn);
 		});
 		const connectedMarkup = Object.keys(clusters)
-			.map((convId) =>
+			.map((connectorId) =>
 				connectorCard(
-					lookup[convId] || { id: convId, name: convId, icon: 'plug' },
-					clusters[convId],
+					lookup[connectorId] || { id: connectorId, name: connectorId, icon: 'plug' },
+					clusters[connectorId],
 				),
 			)
 			.join('');
-		const cats = Array.from(new Set(section.map((col) => col.category || 'Khác')));
-		const dropped = data.removed || [];
-		const strays = data.orphans || [];
+		const cats = Array.from(new Set(catalog.map((connector) => connector.category || 'Khác')));
+		const removed = data.removed || [];
+		const orphans = data.orphans || [];
 		// Kết nối mất khuôn thì `mcp_store.resolved` từ chối dựng dial spec, tức nó IM. Phải nói ra
 		// thay vì để người dùng ngồi đoán vì sao một nguồn đang có mà Naota bảo không có.
 		// Hai nguyên nhân, hai lối thoát khác hẳn nhau - trộn làm một là đẩy người dùng đi sai
@@ -10612,16 +10651,18 @@
 		// Câu cũ ở nhánh thứ hai xui người dùng nâng cấp app hoặc bỏ kết nối đi. Nó
 		// vừa sai vừa nguy hiểm: nâng cấp không mọc lại dịch vụ nữa, còn bỏ kết nối là vứt luôn
 		// credential họ đã đấu - trong khi thứ họ cần chỉ là bấm cài một gói.
-		const storeOrphans = strays.filter((opt) => !opt.co_trong_kho);
-		const orphanNote = strays.length
+		const storeOrphans = orphans.filter((orphan) => !orphan.co_trong_kho);
+		const orphanNote = orphans.length
 			? '<div class="conn-guide" style="border-left:3px solid var(--warn,#e0a33e);padding-left:10px;margin-bottom:12px">' +
 				WARN_ICON +
 				' <b>' +
-				esc(window.t('cs.cn_orphan_head', { count: strays.length })) +
+				esc(window.t('cs.cn_orphan_head', { count: orphans.length })) +
 				'</b> ' +
-				strays.map((opt) => esc(opt.label)).join(', ') +
+				orphans.map((orphan) => esc(orphan.label)).join(', ') +
 				'. ' +
-				(strays.some((opt) => opt.co_trong_kho) ? esc(window.t('cs.cn_orphan_local')) + ' ' : '') +
+				(orphans.some((orphan) => orphan.co_trong_kho)
+					? esc(window.t('cs.cn_orphan_local')) + ' '
+					: '') +
 				(storeOrphans.length
 					? // Why and what reinstalling does: in (i); the reinstall buttons stay visible.
 						infoBtn() +
@@ -10629,13 +10670,13 @@
 						// Nút xếp NGANG và chỉ rộng bằng chữ. `.gcard-btn` mặc định chiếm trọn hàng, nên
 						// để trần thì hai ba nút thành hai ba dải to đùng chồng lên nhau, trông như lỗi.
 						'<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">' +
-						Array.from(new Set(storeOrphans.map((opt) => opt.connector_id)))
+						Array.from(new Set(storeOrphans.map((orphan) => orphan.connector_id)))
 							.map(
-								(convId) =>
+								(connectorId) =>
 									'<button class="gcard-btn" style="width:auto;flex:none" data-mocoi="' +
-									esc(convId) +
+									esc(connectorId) +
 									'">' +
-									esc(window.t('cs.cn_orphan_btn', { ten: convId })) +
+									esc(window.t('cs.cn_orphan_btn', { ten: connectorId })) +
 									'</button>',
 							)
 							.join('') +
@@ -10646,60 +10687,62 @@
 		// A connected service whose extra tools moved to a store pack the machine does not have yet
 		// (Zalo -> naota.zalo). Naota never installs a pack silently, so it has to be said here.
 		const banDiKem = (data.companions || [])
-			.filter((col) => col.state !== 'installed')
+			.filter((connector) => connector.state !== 'installed')
 			.map(
-				(col) =>
+				(connector) =>
 					'<div class="conn-guide" style="border-left:3px solid var(--warn,#e0a33e);padding-left:10px;margin-bottom:12px">' +
 					WARN_ICON +
 					' ' +
 					esc(
 						window.t(
-							col.state === 'disabled' ? 'cs.cn_companion_disabled' : 'cs.cn_companion_missing',
-							{ ten: col.name, goi: col.pack },
+							connector.state === 'disabled'
+								? 'cs.cn_companion_disabled'
+								: 'cs.cn_companion_missing',
+							{ ten: connector.name, goi: connector.pack },
 						),
 					) +
 					'<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center">' +
 					'<button class="gcard-btn" style="width:auto;flex:none" data-dikem="' +
-					esc(col.pack) +
+					esc(connector.pack) +
 					'" data-dikem-tt="' +
-					esc(col.state) +
+					esc(connector.state) +
 					'">' +
 					esc(
 						window.t(
-							col.state === 'disabled' ? 'cs.cn_companion_enable' : 'cs.cn_companion_install',
+							connector.state === 'disabled' ? 'cs.cn_companion_enable' : 'cs.cn_companion_install',
 						),
 					) +
 					'</button>' +
 					'<span class="mp-note" data-dikem-note="' +
-					esc(col.pack) +
+					esc(connector.pack) +
 					'"></span></div></div>',
 			)
 			.join('');
-		const removedNote = dropped.length
+		const removedNote = removed.length
 			? '<details class="cview-section"><summary><h3 style="display:inline">◆ ' +
 				esc(window.t('cs.cn_removed_head')) +
 				' ' +
 				'<span style="opacity:.5">' +
-				esc(window.t('cs.cn_removed_n', { count: dropped.length })) +
+				esc(window.t('cs.cn_removed_n', { count: removed.length })) +
 				'</span></h3></summary>' +
 				'<div class="gcard-meta" style="max-width:740px;margin-top:10px">' +
 				esc(window.t('cs.cn_removed_desc')) +
 				'</div>' +
 				'<div class="prov-list" style="margin-top:12px">' +
-				dropped
+				removed
 					.map(
-						(resp) =>
+						(connector) =>
 							'<div class="prov-row"><div class="prov-ico">' +
-							iconInner(resp) +
+							iconInner(connector) +
 							'</div>' +
 							'<div class="prov-main"><div class="prov-name">' +
-							esc(resp.name) +
+							esc(connector.name) +
 							'</div>' +
 							'<div class="prov-meta">' +
-							esc(nhanDanhMuc(resp.category)) +
+							esc(nhanDanhMuc(connector.category)) +
 							'</div></div>' +
 							'<button class="gcard-btn" data-coreon="' +
-							esc(resp.id) +
+							esc(connector.id) +
 							'">' +
 							esc(window.t('store.reinstall')) +
 							'</button></div>',
@@ -10722,14 +10765,14 @@
 			'<div class="cview-section"><h3>◆ ' +
 			esc(window.t('cs.cn_connected_head')) +
 			' <span style="opacity:.5" id="connCount" data-n="' +
-			links.length +
+			conns.length +
 			'">' +
-			esc(window.t('cs.cn_account_n', { so: links.length })) +
+			esc(window.t('cs.cn_account_n', { so: conns.length })) +
 			'</span>' +
 			infoBtn() +
 			'</h3>' +
 			infoBody(esc(window.t('cs.cn_intro'))) +
-			(links.length > 3
+			(conns.length > 3
 				? '<input class="js-input conn-search" id="connQ" type="search" placeholder="' +
 					esc(window.t('cs.cn_conn_search_ph')) +
 					'">'
@@ -10803,26 +10846,26 @@
 			'</button>' +
 			cats
 				.map(
-					(val) =>
+					(category) =>
 						'<button class="cat-chip" data-catf="' +
-						esc(val) +
+						esc(category) +
 						'">' +
-						esc(nhanDanhMuc(val)) +
+						esc(nhanDanhMuc(category)) +
 						'</button>',
 				)
 				.join('') +
 			'</span></div>' +
 			'<div class="cat-grid" id="catGrid">' +
 			catalogCard(lookup.custom) +
-			groupCards(section, links) +
+			groupCards(catalog, conns) +
 			// Facebook Messenger is set up by its own form (messenger-connect.js), but it sits in this grid like every
 			// other service, filed under the same category as Zalo so the category chips find it.
 			(window.NaotaMessenger && window.NaotaMessenger.catCard
 				? window.NaotaMessenger.catCard(
-						(section.find((col) => col.id === 'zalo') || {}).category || '',
+						(catalog.find((connector) => connector.id === 'zalo') || {}).category || '',
 					)
 				: '') +
-			catSolo(section).map(catalogCard).join('') +
+			catSolo(catalog).map(catalogCard).join('') +
 			'</div></div>' +
 			// Hai khu kết nối sẵn của CLI: GẬP mặc định (dân thường không cần thấy) + LAZY:
 			// chỉ gọi /mcp/ambient (chậm - phải health check) khi người dùng thật sự mở ra.
@@ -10831,12 +10874,12 @@
 		// cài đặt - nơi có cả connector không nằm trong bản app.
 		const switchTab = (value) => {
 			_mcpTab = value;
-			const anchor = document.getElementById('mcpTabDaNoi');
-			const btn = document.getElementById('mcpTabSanCo');
-			if (anchor) anchor.hidden = value !== 'danoi';
-			if (btn) btn.hidden = value !== 'sanco';
-			el.querySelectorAll('[data-tab-cb]').forEach((val, idx) =>
-				val.classList.toggle('on', idx === (value === 'danoi' ? 0 : 1)),
+			const connectedPane = document.getElementById('mcpTabDaNoi');
+			const catalogPane = document.getElementById('mcpTabSanCo');
+			if (connectedPane) connectedPane.hidden = value !== 'danoi';
+			if (catalogPane) catalogPane.hidden = value !== 'sanco';
+			el.querySelectorAll('[data-tab-cb]').forEach((tabBtn, idx) =>
+				tabBtn.classList.toggle('on', idx === (value === 'danoi' ? 0 : 1)),
 			);
 			// Đổi tab xong mà vẫn đang ở giữa trang cũ thì người dùng tưởng không có gì xảy ra.
 			try {
@@ -10883,19 +10926,19 @@
 		el.querySelectorAll('[data-dikem]').forEach(
 			(btn) =>
 				(btn.onclick = async () => {
-					const bundle = btn.dataset.dikem;
-					const memo = el.querySelector('[data-dikem-note="' + bundle + '"]');
+					const packId = btn.dataset.dikem;
+					const noteEl = el.querySelector('[data-dikem-note="' + packId + '"]');
 					if (btn.dataset.dikemTt === 'disabled') {
-						const resp = await postJson('/packs/toggle', { id: bundle, enabled: true });
+						const resp = await postJson('/packs/toggle', { id: packId, enabled: true });
 						if (resp && resp.ok) renderConnect(el);
-						else if (memo) memo.textContent = (resp && resp.error) || window.t('app.err_cap');
+						else if (noteEl) noteEl.textContent = (resp && resp.error) || window.t('app.err_cap');
 						return;
 					}
-					const result = await moiGoiDiKem(el, bundle);
-					if (result === 'khong_co' && memo)
-						memo.textContent = window.t('cs.cn_companion_unavail', { goi: bundle });
-					else if (result === 'need_password' && memo)
-						memo.textContent = window.t('cs.cn_companion_need_password');
+					const result = await moiGoiDiKem(el, packId);
+					if (result === 'khong_co' && noteEl)
+						noteEl.textContent = window.t('cs.cn_companion_unavail', { goi: packId });
+					else if (result === 'need_password' && noteEl)
+						noteEl.textContent = window.t('cs.cn_companion_need_password');
 					else if (result === 'da_cai' || result === 'da_tat') renderConnect(el);
 				}),
 		);
@@ -10932,14 +10975,14 @@
 			(btn) =>
 				(btn.onclick = async (evt) => {
 					evt.stopPropagation();
-					const cn = lookup[btn.dataset.coreoff] || {};
+					const connector = lookup[btn.dataset.coreoff] || {};
 					if (!window.NaotaPacks && window.NaotaNapCham) await window.NaotaNapCham.cho('packs'); // nạp chậm
 					if (!window.NaotaPacks || !window.NaotaPacks.goApp) {
 						alert(window.t('cs.cn_reload_retry'));
 						return;
 					}
 					const resp = await window.NaotaPacks.goApp(
-						cn.name || btn.dataset.coreoff,
+						connector.name || btn.dataset.coreoff,
 						btn.dataset.coreoff,
 					);
 					if (resp.ok) renderConnect(el);
@@ -10959,10 +11002,10 @@
 		);
 		// Sức khoẻ kết nối: tô ngay khi mở trang + làm tươi mỗi 60s (tự dừng khi rời trang)
 		clearInterval(_healthTimer);
-		refreshConnHealth(el, links, lookup);
-		_healthTimer = setInterval(() => refreshConnHealth(el, links, lookup), 60000);
-		const first = links.length === 0;
-		const context = { conns: links, byId: lookup }; // cho flow biết tài khoản sẵn có (dùng lại key, đếm đã nối)
+		refreshConnHealth(el, conns, lookup);
+		_healthTimer = setInterval(() => refreshConnHealth(el, conns, lookup), 60000);
+		const first = conns.length === 0;
+		const context = { conns: conns, byId: lookup }; // cho flow biết tài khoản sẵn có (dùng lại key, đếm đã nối)
 		el.querySelectorAll('[data-connect]').forEach(
 			(btn) => (btn.onclick = () => openAddFlow(el, lookup[btn.dataset.connect], first, context)),
 		);
@@ -10975,7 +11018,7 @@
 					openGroupPicker(
 						el,
 						btn.dataset.groupopen,
-						section.filter((col) => col.group === btn.dataset.groupopen),
+						catalog.filter((connector) => connector.group === btn.dataset.groupopen),
 						context,
 						first,
 					)),
@@ -10983,17 +11026,17 @@
 		el.querySelectorAll('[data-conn]').forEach(
 			(btn) =>
 				(btn.onclick = () => {
-					const col = links.find((val) => val.id === btn.dataset.conn);
-					if (col) openAccountMenu(el, col, lookup[col.connector_id], context);
+					const conn = conns.find((item) => item.id === btn.dataset.conn);
+					if (conn) openAccountMenu(el, conn, lookup[conn.connector_id], context);
 				}),
 		);
 		const applyFilter = () => {
 			const query = (document.getElementById('catQ').value || '').toLowerCase();
 			const onChip = el.querySelector('.cat-chip.on');
-			const conf = onChip ? onChip.dataset.catf || '' : '';
+			const category = onChip ? onChip.dataset.catf || '' : '';
 			el.querySelectorAll('#catGrid .cat-card').forEach((tile) => {
 				const passesQuery = !query || tile.textContent.toLowerCase().includes(query);
-				const okC = !conf || tile.dataset.cat === conf;
+				const okC = !category || tile.dataset.cat === category;
 				tile.style.display = passesQuery && okC ? '' : 'none';
 			});
 		};
@@ -11003,50 +11046,50 @@
 		function filterConnected() {
 			const qNode = document.getElementById('connQ');
 			const query = qNode ? qNode.value.trim().toLowerCase() : '';
-			let matches = 0;
+			let hits = 0;
 			el.querySelectorAll('#connList .conn-card').forEach((tile) => {
 				const passesQuery = !query || tile.textContent.toLowerCase().includes(query);
 				tile.style.display = passesQuery ? '' : 'none';
-				if (passesQuery) matches++;
+				if (passesQuery) hits++;
 			});
 			el.querySelectorAll('#ambWrap .amb-card').forEach((tile) => {
 				const passesQuery =
 					!query || (tile.textContent + ' ' + (tile.title || '')).toLowerCase().includes(query);
 				tile.style.display = passesQuery ? '' : 'none';
-				if (passesQuery && query && !tile.classList.contains('amb-off')) matches++;
+				if (passesQuery && query && !tile.classList.contains('amb-off')) hits++;
 			});
 			// The Messenger card and the "more services" strip stay out of the way while searching,
 			// unless the Messenger card itself matches.
-			const message = document.getElementById('mcpMessenger');
-			if (message) {
-				const okM = !query || message.textContent.toLowerCase().includes(query);
-				message.style.display = okM ? '' : 'none';
-				if (okM && query && message.textContent.trim()) matches++;
+			const messengerEl = document.getElementById('mcpMessenger');
+			if (messengerEl) {
+				const okM = !query || messengerEl.textContent.toLowerCase().includes(query);
+				messengerEl.style.display = okM ? '' : 'none';
+				if (okM && query && messengerEl.textContent.trim()) hits++;
 			}
 			// The Naota Gate card follows the same rule.
-			const guard = document.getElementById('mcpGate');
-			if (guard) {
-				const okG = !query || guard.textContent.toLowerCase().includes(query);
-				guard.style.display = okG ? '' : 'none';
-				if (okG && query && guard.textContent.trim()) matches++;
+			const gateEl = document.getElementById('mcpGate');
+			if (gateEl) {
+				const okG = !query || gateEl.textContent.toLowerCase().includes(query);
+				gateEl.style.display = okG ? '' : 'none';
+				if (okG && query && gateEl.textContent.trim()) hits++;
 			}
-			const tabName = document.getElementById('mcpTabDaNoi');
-			if (tabName) tabName.classList.toggle('searching', !!query);
-			const nothing = document.getElementById('connNone');
-			if (nothing) nothing.hidden = !query || matches > 0;
+			const connectedTab = document.getElementById('mcpTabDaNoi');
+			if (connectedTab) connectedTab.classList.toggle('searching', !!query);
+			const emptyEl = document.getElementById('connNone');
+			if (emptyEl) emptyEl.hidden = !query || hits > 0;
 		}
 		const connQuery = document.getElementById('connQ');
 		if (connQuery)
 			connQuery.oninput = () => {
-				const ww = document.getElementById('ambWrap');
-				if (connQuery.value.trim() && ww && !ww.open) ww.open = true;
+				const ambient = document.getElementById('ambWrap');
+				if (connQuery.value.trim() && ambient && !ambient.open) ambient.open = true;
 				filterConnected();
 			};
 		el.querySelectorAll('.cat-chip').forEach(
-			(char) =>
-				(char.onclick = () => {
-					el.querySelectorAll('.cat-chip').forEach((val) => val.classList.remove('on'));
-					char.classList.add('on');
+			(chip) =>
+				(chip.onclick = () => {
+					el.querySelectorAll('.cat-chip').forEach((other) => other.classList.remove('on'));
+					chip.classList.add('on');
 					applyFilter();
 				}),
 		);
@@ -11061,23 +11104,23 @@
 					pane.innerHTML = '<div class="mp-empty">' + esc(window.t('cs.cn_amb_loading')) + '</div>';
 				fetch('/mcp/ambient')
 					.then((resp) => resp.json())
-					.then((anchor) => {
+					.then((info) => {
 						if (pane) {
-							const arr = anchor.servers || [];
-							pane.innerHTML = ambientList(arr, 'claude code', 'cs.cn_amb_none_claude');
+							const servers = info.servers || [];
+							pane.innerHTML = ambientList(servers, 'claude code', 'cs.cn_amb_none_claude');
 						}
 						const checkbox = document.getElementById('mcpAmbientCodex');
 						if (checkbox) {
-							const clist = anchor.codex_servers || [];
+							const clist = info.codex_servers || [];
 							checkbox.innerHTML = ambientList(clist, 'codex', 'cs.cn_amb_none_codex');
 						}
 						ambientWrap.querySelectorAll('[data-amb-show]').forEach(
 							(button) =>
 								(button.onclick = () => {
-									const remaining = button.parentNode.nextElementSibling;
-									if (remaining) remaining.hidden = !remaining.hidden;
+									const details = button.parentNode.nextElementSibling;
+									if (details) details.hidden = !details.hidden;
 									button.textContent = window.t(
-										remaining && !remaining.hidden ? 'cs.cn_amb_hide' : 'cs.cn_amb_show',
+										details && !details.hidden ? 'cs.cn_amb_hide' : 'cs.cn_amb_show',
 									);
 								}),
 						);
@@ -11106,22 +11149,22 @@
 	// Giờ: dán nguyên cấu hình của nhà cung cấp (URL, JSON mcpServers, lệnh `claude mcp add`,
 	// `npx ...`) là tự điền; key nhập theo từng dòng tên + giá trị; lưu xong kiểm tra luôn.
 	// Phần đọc cấu hình nằm ở mcp-form-parse.js (thuần, có test node).
-	function openMcpForm(node, srv) {
+	function openMcpForm(node, server) {
 		const P = window.NaotaMcpParse;
-		let editingId = srv ? srv.id : '';
-		let savedEndpointUrl = srv ? srv.url || '' : '';
+		let editingId = server ? server.id : '';
+		let savedEndpointUrl = server ? server.url || '' : '';
 		// Kết nối đã chuyển sang OAuth thì Lưu phải GIỮ chế độ đó: gửi auth=header là token thôi
 		// được gắn, máy chủ trả 401 và người dùng bị đẩy đi đăng nhập lại vô cớ.
-		let inOauth = !!(srv && srv.auth === 'oauth');
-		let perform = null; // add mode: what /mcp/probe said about the pasted link
+		let inOauth = !!(server && server.auth === 'oauth');
+		let probe = null; // add mode: what /mcp/probe said about the pasted link
 		const eyeButton =
 			'<button type="button" class="mcpf-eye" data-eye title="' +
 			esc(window.t('cs.mf_show')) +
 			'">' +
 			ic('eye') +
 			'</button>';
-		const dongKey = (label, saved) => {
-			const phV = saved ? window.t('cs.mf_saved_ph') : window.t('cs.mf_key_val_ph');
+		const dongKey = (label, isSaved) => {
+			const phV = isSaved ? window.t('cs.mf_saved_ph') : window.t('cs.mf_key_val_ph');
 			return (
 				'<div class="mcpf-dong">' +
 				'<input class="js-input mcpf-k" list="mcpfGoiY" autocomplete="off" spellcheck="false" value="' +
@@ -11132,7 +11175,7 @@
 				'<span class="mcpf-gt"><input class="js-input mcpf-v" ' +
 				SECRET_ATTRS +
 				' data-daluu="' +
-				(saved ? '1' : '') +
+				(isSaved ? '1' : '') +
 				'" placeholder="' +
 				esc(phV) +
 				'">' +
@@ -11158,12 +11201,12 @@
 			'</option><option value="sse">SSE</option></select>';
 		const m = connModal(
 			pgDau(
-				esc(window.t(srv ? 'cs.mf_edit_head' : 'cs.mf_add_head')),
-				srv ? pgPhu(srv.label || srv.name, '') : esc(window.t('cs.mf_sub')),
+				esc(window.t(server ? 'cs.mf_edit_head' : 'cs.mf_add_head')),
+				server ? pgPhu(server.label || server.name, '') : esc(window.t('cs.mf_sub')),
 				{ icon: 'plug' },
 			) +
 				'<div class="pkm-than mcpf">' +
-				(srv
+				(server
 					? ''
 					: '<div class="mcpf-dan"><label class="mcpf-nhan" for="mfDan">' +
 						ic('clipboard-paste') +
@@ -11191,7 +11234,7 @@
 				'<input class="js-input" id="mfTen" placeholder="' +
 				esc(window.t('cs.mf_name_ph')) +
 				'">' +
-				(srv
+				(server
 					? ''
 					: '<details class="mcpf-nc mcpf-nc-all" id="mfNangCao"><summary>' +
 						esc(window.t('cs.mf_adv')) +
@@ -11220,7 +11263,7 @@
 				'<input class="js-input" id="mfUrl" inputmode="url" spellcheck="false" placeholder="' +
 				esc(window.t('cs.mf_url_ph')) +
 				'">' +
-				(srv
+				(server
 					? '<details class="mcpf-nc"><summary>' +
 						esc(window.t('cs.mf_adv')) +
 						'</summary>' +
@@ -11242,86 +11285,86 @@
 				esc(window.t('cs.mf_add_row')) +
 				'</button>' +
 				'<datalist id="mcpfGoiY">' +
-				(P ? P.HEADER_GOI_Y : []).map((hh) => '<option value="' + esc(hh) + '">').join('') +
+				(P ? P.HEADER_GOI_Y : []).map((header) => '<option value="' + esc(header) + '">').join('') +
 				'</datalist>' +
-				(srv ? '' : '</details>') +
+				(server ? '' : '</details>') +
 				'<div id="mfKq"></div>' +
 				'</div>',
 			0,
 			true,
 		);
 		m.onclick = null; // form có ô đang gõ key: bấm trượt ra nền KHÔNG được đóng mất chữ
-		const jumpBox = m.querySelector('.mp-box');
-		const $ = (str) => m.querySelector(str);
-		const channel = pgChan(
-			jumpBox,
+		const modalBox = m.querySelector('.mp-box');
+		const $ = (selector) => m.querySelector(selector);
+		const sideNote = pgChan(
+			modalBox,
 			'<span class="mp-note" id="mfErr"></span>' +
 				'<button class="mp-btn" data-act="close">' +
 				esc(window.t('common.cancel')) +
 				'</button>' +
 				'<button class="mp-btn primary" id="mfLuu">' +
-				esc(window.t(srv ? 'cs.mf_save_test' : 'cs.mf_connect')) +
+				esc(window.t(server ? 'cs.mf_save_test' : 'cs.mf_connect')) +
 				'</button>',
 		);
-		const saveKey = srv ? 'cs.mf_save_test' : 'cs.mf_connect';
+		const saveKey = server ? 'cs.mf_save_test' : 'cs.mf_connect';
 		let kieu = 'url';
 		// Mỗi kiểu một khung dòng riêng, chỉ ẩn/hiện: đổi qua lại giữa URL và Lệnh không mất chữ đã gõ.
-		const box = () => $(kieu === 'url' ? '#mfDongUrl' : '#mfDongCmd');
+		const rowsBox = () => $(kieu === 'url' ? '#mfDongUrl' : '#mfDongCmd');
 
-		function ganDong(pane) {
-			pane.querySelectorAll('.mcpf-dong').forEach((data) => {
-				data.querySelector('[data-xoa]').onclick = () => {
-					data.remove();
+		function ganDong(container) {
+			container.querySelectorAll('.mcpf-dong').forEach((row) => {
+				row.querySelector('[data-xoa]').onclick = () => {
+					row.remove();
 					capNhatGoiY();
 				};
-				data.querySelector('[data-eye]').onclick = () => {
-					const value = data.querySelector('.mcpf-v');
-					value.dataset.secret = value.dataset.secret === 'shown' ? '' : 'shown';
+				row.querySelector('[data-eye]').onclick = () => {
+					const valField = row.querySelector('.mcpf-v');
+					valField.dataset.secret = valField.dataset.secret === 'shown' ? '' : 'shown';
 				};
-				const k = data.querySelector('.mcpf-k'),
-					v = data.querySelector('.mcpf-v'),
-					n = data.querySelector('.mcpf-nhac');
+				const keyInput = row.querySelector('.mcpf-k'),
+					valueInput = row.querySelector('.mcpf-v'),
+					n = row.querySelector('.mcpf-nhac');
 				const soat = () => {
-					const thieu = kieu === 'url' && P && P.thieuBearer(k.value, v.value);
+					const thieu = kieu === 'url' && P && P.thieuBearer(keyInput.value, valueInput.value);
 					n.hidden = !thieu;
 					if (thieu) n.textContent = window.t('cs.mf_bearer_hint');
 				};
-				k.oninput = soat;
-				v.oninput = soat;
+				keyInput.oninput = soat;
+				valueInput.oninput = soat;
 			});
 		}
-		function veDong(limit) {
-			box().innerHTML = limit.map((val) => dongKey(val[0], val[1])).join('');
-			ganDong(box());
+		function veDong(pairs) {
+			rowsBox().innerHTML = pairs.map((pair) => dongKey(pair[0], pair[1])).join('');
+			ganDong(rowsBox());
 		}
 		function docDong() {
-			return Array.from(box().querySelectorAll('.mcpf-dong')).map((data) => ({
-				k: data.querySelector('.mcpf-k').value.trim(),
-				v: data.querySelector('.mcpf-v').value.trim(),
-				daLuu: !!data.querySelector('.mcpf-v').dataset.daluu,
+			return Array.from(rowsBox().querySelectorAll('.mcpf-dong')).map((row) => ({
+				k: row.querySelector('.mcpf-k').value.trim(),
+				v: row.querySelector('.mcpf-v').value.trim(),
+				daLuu: !!row.querySelector('.mcpf-v').dataset.daluu,
 			}));
 		}
 		function capNhatGoiY() {
-			const vendor = kieu === 'url' && P ? P.nhaCungCap($('#mfUrl').value.trim()) : null;
+			const provider = kieu === 'url' && P ? P.nhaCungCap($('#mfUrl').value.trim()) : null;
 			// Khoá dịch viết tường minh cho từng nhà: ghép chuỗi động thì test i18n không soát được.
 			const HINT_NCC = { composio: 'cs.mf_hint_composio' };
 			$('#mfKeyGoiY').textContent =
-				vendor && HINT_NCC[vendor.ten]
-					? window.t(HINT_NCC[vendor.ten], { h: vendor.header })
+				provider && HINT_NCC[provider.ten]
+					? window.t(HINT_NCC[provider.ten], { h: provider.header })
 					: window.t(kieu === 'url' ? 'cs.mf_hint_header' : 'cs.mf_hint_env');
 		}
-		function datKieu(key) {
-			kieu = key;
+		function datKieu(kind) {
+			kieu = kind;
 			m.querySelectorAll('[data-kieu]').forEach((btn) =>
-				btn.setAttribute('aria-pressed', btn.dataset.kieu === key ? 'true' : 'false'),
+				btn.setAttribute('aria-pressed', btn.dataset.kieu === kind ? 'true' : 'false'),
 			);
-			$('#mfUrlKhoi').hidden = key !== 'url';
-			$('#mfCmdKhoi').hidden = key !== 'stdio';
-			$('#mfDongUrl').hidden = key !== 'url';
-			$('#mfDongCmd').hidden = key !== 'stdio';
-			if (!box().children.length) veDong([['', false]]);
+			$('#mfUrlKhoi').hidden = kind !== 'url';
+			$('#mfCmdKhoi').hidden = kind !== 'stdio';
+			$('#mfDongUrl').hidden = kind !== 'url';
+			$('#mfDongCmd').hidden = kind !== 'stdio';
+			if (!rowsBox().children.length) veDong([['', false]]);
 			$('#mfKeyNhan').textContent = window.t(
-				key === 'url' ? 'cs.mf_keys_header' : 'cs.mf_keys_env',
+				kind === 'url' ? 'cs.mf_keys_header' : 'cs.mf_keys_env',
 			);
 			capNhatGoiY();
 		}
@@ -11329,10 +11372,10 @@
 			(btn) => (btn.onclick = () => datKieu(btn.dataset.kieu)),
 		);
 		$('#mfThemDong').onclick = () => {
-			box().insertAdjacentHTML('beforeend', dongKey('', false));
-			ganDong(box());
-			const dataset = box().querySelectorAll('.mcpf-k');
-			dataset[dataset.length - 1].focus();
+			rowsBox().insertAdjacentHTML('beforeend', dongKey('', false));
+			ganDong(rowsBox());
+			const keyInputs = rowsBox().querySelectorAll('.mcpf-k');
+			keyInputs[keyInputs.length - 1].focus();
 		};
 		$('#mfUrl').oninput = () => {
 			if (P) $('#mfGiao').value = P.doanTransport($('#mfUrl').value.trim());
@@ -11340,149 +11383,153 @@
 		};
 
 		// Nạp một bản nháp (từ ô Dán hoặc từ kết nối đang sửa) vào form.
-		function fillDraft(data, doneSaveKeys) {
-			if (data.name && !$('#mfTen').value.trim()) $('#mfTen').value = data.name;
-			const isA = data.transport === 'stdio' ? 'stdio' : 'url';
-			datKieu(isA);
-			if (isA === 'url') {
-				$('#mfUrl').value = data.url || '';
-				$('#mfGiao').value = data.transport === 'sse' ? 'sse' : 'http';
+		function fillDraft(draft, doneSaveKeys) {
+			if (draft.name && !$('#mfTen').value.trim()) $('#mfTen').value = draft.name;
+			const transport = draft.transport === 'stdio' ? 'stdio' : 'url';
+			datKieu(transport);
+			if (transport === 'url') {
+				$('#mfUrl').value = draft.url || '';
+				$('#mfGiao').value = draft.transport === 'sse' ? 'sse' : 'http';
 			} else
 				$('#mfCmd').value = P
-					? P.ghepLenh(data.command, data.args)
-					: [data.command].concat(data.args || []).join(' ');
-			const table = isA === 'url' ? data.headers || {} : data.env || {};
-			const limit = Object.keys(table).map((key) => [
+					? P.ghepLenh(draft.command, draft.args)
+					: [draft.command].concat(draft.args || []).join(' ');
+			const vars = transport === 'url' ? draft.headers || {} : draft.env || {};
+			const pairs = Object.keys(vars).map((key) => [
 				key,
 				!!(doneSaveKeys && doneSaveKeys.includes(key)),
 			]);
-			veDong(limit.length ? limit : [['', false]]);
+			veDong(pairs.length ? pairs : [['', false]]);
 			// Giá trị có sẵn trong khối dán (vd key đã nằm trong JSON) thì điền luôn.
-			box()
+			rowsBox()
 				.querySelectorAll('.mcpf-dong')
-				.forEach((resp) => {
-					const key = resp.querySelector('.mcpf-k').value;
-					if (table[key]) resp.querySelector('.mcpf-v').value = table[key];
+				.forEach((row) => {
+					const key = row.querySelector('.mcpf-k').value;
+					if (vars[key]) row.querySelector('.mcpf-v').value = vars[key];
 				});
 			capNhatGoiY();
 		}
 
-		if (srv) {
-			const isA = srv.transport === 'stdio' ? 'stdio' : srv.transport || 'http';
+		if (server) {
+			const transport = server.transport === 'stdio' ? 'stdio' : server.transport || 'http';
 			fillDraft(
 				{
-					name: srv.label || srv.name,
-					transport: isA,
-					url: srv.url || '',
-					command: srv.command || '',
-					args: srv.args || [],
-					headers: Object.fromEntries((srv.header_keys || []).map((key) => [key, ''])),
-					env: Object.fromEntries((srv.env_keys || []).map((key) => [key, ''])),
+					name: server.label || server.name,
+					transport: transport,
+					url: server.url || '',
+					command: server.command || '',
+					args: server.args || [],
+					headers: Object.fromEntries((server.header_keys || []).map((key) => [key, ''])),
+					env: Object.fromEntries((server.env_keys || []).map((key) => [key, ''])),
 				},
-				(srv.header_keys || []).concat(srv.env_keys || []),
+				(server.header_keys || []).concat(server.env_keys || []),
 			);
 		} else {
 			datKieu('url');
-			const paste = $('#mfDan'),
-				result = $('#mfDanKq');
+			const pasteBox = $('#mfDan'),
+				resultEl = $('#mfDanKq');
 			const thuDoc = () => {
-				const text = paste.value.trim();
+				const text = pasteBox.value.trim();
 				if (!text) {
-					result.className = 'mcpf-dan-kq';
-					result.textContent = window.t('cs.mf_paste_hint');
+					resultEl.className = 'mcpf-dan-kq';
+					resultEl.textContent = window.t('cs.mf_paste_hint');
 					return;
 				}
-				const data = P ? P.docCauHinh(text) : null;
-				if (!data) {
-					result.className = 'mcpf-dan-kq loi';
-					result.textContent = window.t('cs.mf_paste_bad');
+				const parsed = P ? P.docCauHinh(text) : null;
+				if (!parsed) {
+					resultEl.className = 'mcpf-dan-kq loi';
+					resultEl.textContent = window.t('cs.mf_paste_bad');
 					return;
 				}
 				$('#mfTen').value = '';
-				fillDraft(data);
-				const count = Object.keys(data.transport === 'stdio' ? data.env : data.headers).length;
-				perform = null;
+				fillDraft(parsed);
+				const varCount = Object.keys(
+					parsed.transport === 'stdio' ? parsed.env : parsed.headers,
+				).length;
+				probe = null;
 				$('#mfKeyKhoi').hidden = true;
 				// A bare link with no key in it: ask the server what it needs instead of showing header rows.
-				if (data.transport !== 'stdio' && !count && data.url) {
-					doThu(data.url);
+				if (parsed.transport !== 'stdio' && !varCount && parsed.url) {
+					doThu(parsed.url);
 					return;
 				}
-				result.className = 'mcpf-dan-kq ok';
-				result.textContent = window.t(
-					data.transport === 'stdio' ? 'cs.mf_paste_ok_cmd' : 'cs.mf_paste_ok_url',
-					{ so: count },
+				resultEl.className = 'mcpf-dan-kq ok';
+				resultEl.textContent = window.t(
+					parsed.transport === 'stdio' ? 'cs.mf_paste_ok_cmd' : 'cs.mf_paste_ok_url',
+					{ so: varCount },
 				);
 				// Còn ô key trống thì mở Nâng cao và đưa con trỏ tới đó: bước duy nhất người dùng còn phải làm.
-				const trong = Array.from(box().querySelectorAll('.mcpf-v')).find((idx) => !idx.value);
+				const trong = Array.from(rowsBox().querySelectorAll('.mcpf-v')).find(
+					(input) => !input.value,
+				);
 				if (trong) {
 					$('#mfNangCao').open = true;
 					trong.focus();
 				}
 			};
 			// Probe verdict of the pasted link: {kind: open|oauth|key|unknown, name, url}. A new paste drops the old one.
-			const doThu = async (href) => {
+			const doThu = async (url) => {
 				const probeTurn = (doThu.n = (doThu.n || 0) + 1);
-				result.className = 'mcpf-dan-kq';
-				result.textContent = window.t('cs.mf_probing');
-				let resp;
+				resultEl.className = 'mcpf-dan-kq';
+				resultEl.textContent = window.t('cs.mf_probing');
+				let probeResult;
 				try {
-					resp = await postJson('/mcp/probe', { url: href });
+					probeResult = await postJson('/mcp/probe', { url: url });
 				} catch {
-					resp = null;
+					probeResult = null;
 				}
 				if (probeTurn !== doThu.n) return;
-				perform = Object.assign({ kind: 'unknown', name: '' }, resp || {}, { url: href });
-				if (perform.name && !$('#mfTen').value.trim()) $('#mfTen').value = perform.name;
+				probe = Object.assign({ kind: 'unknown', name: '' }, probeResult || {}, { url: url });
+				if (probe.name && !$('#mfTen').value.trim()) $('#mfTen').value = probe.name;
 				const KQ = {
 					open: 'cs.mf_probe_open',
 					oauth: 'cs.mf_probe_oauth',
 					key: 'cs.mf_probe_key',
 					unknown: 'cs.mf_probe_unknown',
 				};
-				result.className = 'mcpf-dan-kq' + (perform.kind === 'unknown' ? '' : ' ok');
-				result.textContent = window.t(KQ[perform.kind] || KQ.unknown);
-				$('#mfKeyKhoi').hidden = perform.kind !== 'key';
-				if (perform.kind === 'key') $('#mfApiKey').focus();
+				resultEl.className = 'mcpf-dan-kq' + (probe.kind === 'unknown' ? '' : ' ok');
+				resultEl.textContent = window.t(KQ[probe.kind] || KQ.unknown);
+				$('#mfKeyKhoi').hidden = probe.kind !== 'key';
+				if (probe.kind === 'key') $('#mfApiKey').focus();
 			};
 			m.querySelector('#mfKeyKhoi [data-eye]').onclick = () => {
-				const value = $('#mfApiKey');
-				value.dataset.secret = value.dataset.secret === 'shown' ? '' : 'shown';
+				const keyInput = $('#mfApiKey');
+				keyInput.dataset.secret = keyInput.dataset.secret === 'shown' ? '' : 'shown';
 			};
-			paste.oninput = () => {
-				clearTimeout(paste._t);
-				paste._t = setTimeout(thuDoc, 250);
+			pasteBox.oninput = () => {
+				clearTimeout(pasteBox._t);
+				pasteBox._t = setTimeout(thuDoc, 250);
 			};
 		}
 
-		function baoKq(color, tieu, text) {
+		function baoKq(tone, tieu, detail) {
 			$('#mfKq').innerHTML =
 				'<div class="pkm-canh ' +
-				color +
+				tone +
 				'"><div class="pkm-canh-tieu">' +
-				ic(color === 'tin' ? 'circle-check' : 'triangle-alert') +
+				ic(tone === 'tin' ? 'circle-check' : 'triangle-alert') +
 				esc(tieu) +
 				'</div>' +
-				(text ? '<div>' + esc(text) + '</div>' : '') +
+				(detail ? '<div>' + esc(detail) + '</div>' : '') +
 				'</div>';
 			$('#mfKq').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 		}
 
 		// Browser sign-in (MCP OAuth) for the connection being saved; `w` is the tab opened inside the click, or null.
-		async function startOAuthSignIn(ww) {
+		async function startOAuthSignIn(popup) {
 			const syncAuth = async () => {
 				try {
 					const payload = await (await fetch('/mcp/list')).json();
-					const active = (payload.servers || []).find((col) => col.id === editingId);
-					if (active) inOauth = active.auth === 'oauth';
+					const current = (payload.servers || []).find((srvEntry) => srvEntry.id === editingId);
+					if (current) inOauth = current.auth === 'oauth';
 				} catch {
 					/* keep the last known state until the connection can be read */
 				}
 			};
 			try {
-				const changed = await postJson('/mcp/update', { id: editingId, auth: 'oauth' });
-				if (!changed || changed.ok === false) {
-					throw new Error((changed && changed.error) || window.t('cs.cn_error_low'));
+				const updated = await postJson('/mcp/update', { id: editingId, auth: 'oauth' });
+				if (!updated || updated.ok === false) {
+					throw new Error((updated && updated.error) || window.t('cs.cn_error_low'));
 				}
 				inOauth = true;
 				const resp = await postJson('/connect/oauth/start', { id: editingId });
@@ -11491,7 +11538,7 @@
 					// exists. Follow the server's resulting state before the user saves again.
 					if (resp && resp.auth) inOauth = resp.auth === 'oauth';
 					else await syncAuth();
-					if (ww) ww.close();
+					if (popup) popup.close();
 					baoKq(
 						'do',
 						window.t('cs.cn_signin_fail'),
@@ -11499,7 +11546,7 @@
 					);
 					return;
 				}
-				if (ww) ww.location = resp.url;
+				if (popup) popup.location = resp.url;
 				else window.open(resp.url, '_blank');
 				if (openOauthPaste(node, resp)) return;
 				baoKq('tin', window.t('cs.cn_oauth_after'), '');
@@ -11507,16 +11554,16 @@
 				window.addEventListener(
 					'focus',
 					async () => {
-						let later;
+						let test;
 						try {
-							later = await postJson('/connect/test', { id: editingId });
+							test = await postJson('/connect/test', { id: editingId });
 						} catch {
-							later = null;
+							test = null;
 						}
-						if (later && later.ok) {
-							baoKq('tin', window.t('cs.mf_ok', { so: later.tools || 0 }), '');
-							channel.querySelector('#mfLuu').textContent = window.t('common.close');
-							channel.querySelector('#mfLuu').onclick = () => {
+						if (test && test.ok) {
+							baoKq('tin', window.t('cs.mf_ok', { so: test.tools || 0 }), '');
+							sideNote.querySelector('#mfLuu').textContent = window.t('common.close');
+							sideNote.querySelector('#mfLuu').onclick = () => {
 								closeConnModal();
 								renderConnect(node);
 							};
@@ -11526,69 +11573,69 @@
 				);
 			} catch (err) {
 				await syncAuth();
-				if (ww) ww.close();
+				if (popup) popup.close();
 				baoKq('do', window.t('cs.cn_signin_fail'), String(err));
 			}
 		}
 
-		const save = $('#mfLuu'),
-			fault = $('#mfErr');
+		const saveBtn = $('#mfLuu'),
+			errEl = $('#mfErr');
 		// The probe verdict drives the Connect button only while the owner left Advanced alone and the link is unchanged.
 		const followProbe = () =>
-			!srv &&
-			perform &&
+			!server &&
+			probe &&
 			!($('#mfNangCao') && $('#mfNangCao').open) &&
 			kieu === 'url' &&
-			$('#mfUrl').value.trim() === perform.url;
-		save.onclick = async () => {
-			fault.textContent = '';
+			$('#mfUrl').value.trim() === probe.url;
+		saveBtn.onclick = async () => {
+			errEl.textContent = '';
 			$('#mfKq').innerHTML = '';
 			if (!editingId && !$('#mfTen').value.trim()) {
-				let autoTitle = (perform && perform.name) || '';
-				if (!autoTitle && kieu === 'url') {
+				let autoName = (probe && probe.name) || '';
+				if (!autoName && kieu === 'url') {
 					try {
-						autoTitle = new URL($('#mfUrl').value.trim()).hostname.replace(/^(www|mcp|api)\./, '');
+						autoName = new URL($('#mfUrl').value.trim()).hostname.replace(/^(www|mcp|api)\./, '');
 					} catch {
 						/* typed link is checked below */
 					}
 				}
-				if (autoTitle) $('#mfTen').value = autoTitle;
+				if (autoName) $('#mfTen').value = autoName;
 			}
 			const label = $('#mfTen').value.trim();
 			if (!label) {
-				fault.textContent = window.t('cs.cn_mcp_need_name');
+				errEl.textContent = window.t('cs.cn_mcp_need_name');
 				$('#mfTen').focus();
 				return;
 			}
 			if (inOauth && kieu !== 'url') {
-				fault.textContent = window.t('cs.mf_oauth_origin_locked');
+				errEl.textContent = window.t('cs.mf_oauth_origin_locked');
 				return;
 			}
-			const content = { name: label, transport: kieu === 'url' ? $('#mfGiao').value : 'stdio' };
-			const line = docDong().filter((val) => val.k);
-			const table = {};
-			for (const val of line) {
-				if (!val.v && !val.daLuu) {
-					fault.textContent = window.t('cs.mf_need_val', { k: val.k });
+			const payload = { name: label, transport: kieu === 'url' ? $('#mfGiao').value : 'stdio' };
+			const pairs = docDong().filter((pair) => pair.k);
+			const vars = {};
+			for (const pair of pairs) {
+				if (!pair.v && !pair.daLuu) {
+					errEl.textContent = window.t('cs.mf_need_val', { k: pair.k });
 					return;
 				}
-				table[val.k] = val.v; // rỗng + đã lưu = giữ giá trị cũ (server bỏ qua giá trị rỗng)
+				vars[pair.k] = pair.v; // rỗng + đã lưu = giữ giá trị cũ (server bỏ qua giá trị rỗng)
 			}
-			if (followProbe() && perform.kind === 'key') {
+			if (followProbe() && probe.kind === 'key') {
 				const apiKey = $('#mfApiKey')
 					.value.trim()
 					.replace(/^bearer\s+/i, '');
 				if (!apiKey) {
-					fault.textContent = window.t('cs.mf_need_key');
+					errEl.textContent = window.t('cs.mf_need_key');
 					$('#mfApiKey').focus();
 					return;
 				}
-				table.Authorization = 'Bearer ' + apiKey;
+				vars.Authorization = 'Bearer ' + apiKey;
 			}
 			if (kieu === 'url') {
-				content.url = $('#mfUrl').value.trim();
-				if (!/^https?:\/\//i.test(content.url)) {
-					fault.textContent = window.t('cs.mf_need_url');
+				payload.url = $('#mfUrl').value.trim();
+				if (!/^https?:\/\//i.test(payload.url)) {
+					errEl.textContent = window.t('cs.mf_need_url');
 					$('#mfUrl').focus();
 					return;
 				}
@@ -11597,7 +11644,7 @@
 					let sameOrigin = false;
 					try {
 						const currentEndpoint = new URL(savedEndpointUrl);
-						const newEndpoint = new URL(content.url);
+						const newEndpoint = new URL(payload.url);
 						sameOrigin =
 							currentEndpoint.origin === newEndpoint.origin &&
 							!newEndpoint.username &&
@@ -11606,89 +11653,89 @@
 						/* Invalid endpoints are rejected before any update. */
 					}
 					if (!sameOrigin) {
-						fault.textContent = window.t('cs.mf_oauth_origin_locked');
+						errEl.textContent = window.t('cs.mf_oauth_origin_locked');
 						$('#mfUrl').focus();
 						return;
 					}
 				}
-				content.auth = inOauth ? 'oauth' : 'header';
-				content.headers = table;
-				if (editingId) content.env = {};
+				payload.auth = inOauth ? 'oauth' : 'header';
+				payload.headers = vars;
+				if (editingId) payload.env = {};
 			} else {
 				const token = P
 					? P.tachLenh($('#mfCmd').value)
 					: $('#mfCmd').value.trim().split(/\s+/).filter(Boolean);
 				if (!token.length) {
-					fault.textContent = window.t('cs.mf_need_cmd');
+					errEl.textContent = window.t('cs.mf_need_cmd');
 					$('#mfCmd').focus();
 					return;
 				}
-				content.command = token[0];
-				content.args = token.slice(1);
-				content.auth = 'env';
-				content.env = table;
-				content.url = '';
-				if (editingId) content.headers = {};
+				payload.command = token[0];
+				payload.args = token.slice(1);
+				payload.auth = 'env';
+				payload.env = vars;
+				payload.url = '';
+				if (editingId) payload.headers = {};
 			}
 			// Sign-in server: open the tab NOW, still inside the click with no await before it (a tab opened after an
 			// await is blocked as a popup). Every check above has passed, so the tab is never left blank by a typo.
 			const loginTab =
-				followProbe() && perform.kind === 'oauth' ? window.open('', '_blank') || 'blocked' : null;
-			save.disabled = true;
-			save.textContent = window.t('settings.saving');
+				followProbe() && probe.kind === 'oauth' ? window.open('', '_blank') || 'blocked' : null;
+			saveBtn.disabled = true;
+			saveBtn.textContent = window.t('settings.saving');
 			let resp;
 			if (editingId) {
-				content.id = editingId;
-				content.prune = true;
-				resp = await postJson('/mcp/update', content);
+				payload.id = editingId;
+				payload.prune = true;
+				resp = await postJson('/mcp/update', payload);
 			} else {
-				resp = await postJson('/mcp/add', content);
+				resp = await postJson('/mcp/add', payload);
 				// Lưu được thì từ đây form là form SỬA của kết nối vừa tạo: bấm Lưu lần nữa sau khi
 				// chữa key không được đẻ ra một bản trùng.
 				if (resp && resp.ok && resp.id) {
 					editingId = resp.id;
-					box()
+					rowsBox()
 						.querySelectorAll('.mcpf-v')
-						.forEach((idx) => {
-							if (idx.value) {
-								idx.dataset.daluu = '1';
+						.forEach((input) => {
+							if (input.value) {
+								input.dataset.daluu = '1';
 							}
 						});
 				}
 			}
 			if (!resp || !resp.ok) {
 				if (loginTab && loginTab !== 'blocked') loginTab.close();
-				save.disabled = false;
-				save.textContent = window.t(saveKey);
-				fault.textContent = (resp && resp.error) || window.t('app.err_cap');
+				saveBtn.disabled = false;
+				saveBtn.textContent = window.t(saveKey);
+				errEl.textContent = (resp && resp.error) || window.t('app.err_cap');
 				return;
 			}
-			savedEndpointUrl = content.url || '';
+			savedEndpointUrl = payload.url || '';
 			if (loginTab) {
 				// The probe already saw the 401 and the sign-in metadata: no test, no red "could not connect", straight in.
-				save.disabled = false;
-				save.textContent = window.t(saveKey);
+				saveBtn.disabled = false;
+				saveBtn.textContent = window.t(saveKey);
 				await startOAuthSignIn(loginTab === 'blocked' ? null : loginTab);
 				return;
 			}
-			save.textContent = window.t('cs.cn_testing');
-			let tm;
+			saveBtn.textContent = window.t('cs.cn_testing');
+			let timer;
 			try {
-				tm = await postJson('/connect/test', { id: editingId });
+				timer = await postJson('/connect/test', { id: editingId });
 			} catch (err) {
-				tm = { ok: false, error: String(err) };
+				timer = { ok: false, error: String(err) };
 			}
 			try {
 				await postJson('/connect/health/check', { id: editingId });
 			} catch {
 				/* chỉ để đèn đổi màu */
 			}
-			save.disabled = false;
-			save.textContent = window.t(saveKey);
-			if (tm && tm.ok) {
-				baoKq('tin', window.t('cs.mf_ok', { so: tm.tools || 0 }), '');
-				channel.querySelector('#mfLuu').textContent = window.t('common.close');
-				channel.querySelector('#mfLuu').onclick = () => {
+			saveBtn.disabled = false;
+			saveBtn.textContent = window.t(saveKey);
+			if (timer && timer.ok) {
+				baoKq('tin', window.t('cs.mf_ok', { so: timer.tools || 0 }), '');
+				sideNote.querySelector('#mfLuu').textContent = window.t('common.close');
+				sideNote.querySelector('#mfLuu').onclick = () => {
 					closeConnModal();
 					renderConnect(node);
 				};
@@ -11696,41 +11743,42 @@
 			}
 			// Server trả 401 = đòi đăng nhập OAuth (chuẩn MCP Authorization, như Claude/ChatGPT tự làm).
 			// Form này mặc định auth=header nên trước đây không có đường nào mở trang đăng nhập.
-			const canOauth = kieu === 'url' && /\b401\b|unauthori[sz]ed/i.test((tm && tm.error) || '');
+			const canOauth =
+				kieu === 'url' && /\b401\b|unauthori[sz]ed/i.test((timer && timer.error) || '');
 			baoKq(
 				'do',
 				window.t('cs.mf_fail_head'),
-				((tm && tm.error) || '') +
+				((timer && timer.error) || '') +
 					' ' +
 					window.t(canOauth ? 'cs.mf_oauth_hint' : 'cs.mf_fail_tail'),
 			);
 			if (canOauth) {
-				const obs = document.createElement('button');
-				obs.type = 'button';
-				obs.className = 'mp-btn primary';
-				obs.style.marginTop = '8px';
-				obs.innerHTML = ic('external-link') + esc(window.t('cs.mf_oauth_btn'));
-				obs.onclick = async () => {
+				const openBtn = document.createElement('button');
+				openBtn.type = 'button';
+				openBtn.className = 'mp-btn primary';
+				openBtn.style.marginTop = '8px';
+				openBtn.innerHTML = ic('external-link') + esc(window.t('cs.mf_oauth_btn'));
+				openBtn.onclick = async () => {
 					// Mở tab NGAY trong cú bấm: mở sau await là trình duyệt chặn popup.
-					const ww = window.open('', '_blank');
-					obs.disabled = true;
+					const popup = window.open('', '_blank');
+					openBtn.disabled = true;
 					try {
-						await startOAuthSignIn(ww);
+						await startOAuthSignIn(popup);
 					} finally {
-						obs.disabled = false;
+						openBtn.disabled = false;
 					}
 				};
-				$('#mfKq .pkm-canh').appendChild(obs);
+				$('#mfKq .pkm-canh').appendChild(openBtn);
 			}
-			channel.querySelector('[data-act="close"]').textContent = window.t('common.close');
-			channel.querySelector('[data-act="close"]').onclick = () => {
+			sideNote.querySelector('[data-act="close"]').textContent = window.t('common.close');
+			sideNote.querySelector('[data-act="close"]').onclick = () => {
 				closeConnModal();
 				renderConnect(node);
 			};
 		};
 		setTimeout(() => {
-			const file = $('#mfDan') || $('#mfTen');
-			if (file) file.focus();
+			const focusEl = $('#mfDan') || $('#mfTen');
+			if (focusEl) focusEl.focus();
 		}, 50);
 	}
 
@@ -11843,14 +11891,14 @@
 		data = data || {};
 		const configured =
 			spec.key === 'telegram' || spec.key === 'zalo' ? !!data.token_set : !!data.configured;
-		let st = 'stop';
-		if (!configured) st = 'setup';
-		else if (!data.enabled) st = 'off';
-		else if (data.status === 'polling') st = 'run';
-		else if (data.status === 'starting') st = 'start';
-		else if (data.status === 'error' || data.status === 'conflict') st = 'err';
+		let state = 'stop';
+		if (!configured) state = 'setup';
+		else if (!data.enabled) state = 'off';
+		else if (data.status === 'polling') state = 'run';
+		else if (data.status === 'starting') state = 'start';
+		else if (data.status === 'error' || data.status === 'conflict') state = 'err';
 		return {
-			state: st,
+			state: state,
 			configured,
 			on: !!data.enabled,
 			ids: data.chat_ids || data.allow_ids || [],
@@ -11858,47 +11906,47 @@
 		};
 	}
 
-	function achLine(spec, stat) {
-		const data = stat.d;
-		const tr = (key, entry) => esc(window.t(key, entry));
-		let ln;
-		if (stat.state === 'setup')
-			ln = ic('circle', { cls: 'ic-dim' }) + ' ' + tr('ach.st_setup_line');
-		else if (stat.state === 'off')
-			ln = ic('circle', { cls: 'ic-dim' }) + ' ' + tr('ach.st_off_line');
-		else if (stat.state === 'start')
-			ln = ic('loader', { cls: 'ic-spin' }) + ' ' + tr('cs.ch_st_starting');
-		else if (stat.state === 'err') {
-			ln =
+	function achLine(spec, info) {
+		const detail = info.d;
+		const tr = (key, params) => esc(window.t(key, params));
+		let line;
+		if (info.state === 'setup')
+			line = ic('circle', { cls: 'ic-dim' }) + ' ' + tr('ach.st_setup_line');
+		else if (info.state === 'off')
+			line = ic('circle', { cls: 'ic-dim' }) + ' ' + tr('ach.st_off_line');
+		else if (info.state === 'start')
+			line = ic('loader', { cls: 'ic-spin' }) + ' ' + tr('cs.ch_st_starting');
+		else if (info.state === 'err') {
+			line =
 				WARN_ICON +
 				' ' +
-				(data.status === 'conflict'
+				(detail.status === 'conflict'
 					? '409: ' +
-						esc(data.last_error || window.t('cs.ch_tg_st_conflict')) +
+						esc(detail.last_error || window.t('cs.ch_tg_st_conflict')) +
 						' ' +
 						tr('cs.ch_tg_st_conflict2')
-					: tr('cs.ch_st_boterr') + ' ' + esc(data.last_error || ''));
-		} else if (stat.state === 'run') {
-			const num = stat.ids.length;
-			const person = num
-				? tr('cs.ch_n_ids', { count: num })
+					: tr('cs.ch_st_boterr') + ' ' + esc(detail.last_error || ''));
+		} else if (info.state === 'run') {
+			const idCount = info.ids.length;
+			const idsText = idCount
+				? tr('cs.ch_n_ids', { count: idCount })
 				: spec.openAllow
 					? '<b>' + tr('cs.ch_st_everyone') + '</b>'
 					: tr('cs.ch_zl_st_noallow');
-			ln =
+			line =
 				ic('circle', { cls: 'ic-fill ic-ok' }) +
 				' ' +
 				tr('ach.st_run_line') +
-				(data.bot_name ? ' (' + esc(data.bot_name) + ')' : '') +
+				(detail.bot_name ? ' (' + esc(detail.bot_name) + ')' : '') +
 				' - ' +
-				person +
+				idsText +
 				'.';
-		} else ln = ic('circle', { cls: 'ic-dim' }) + ' ' + tr('cs.ch_st_stopped');
-		if (data.loi_danh_tinh && data.loi_danh_tinh !== data.last_error)
-			ln += '<br>' + WARN_ICON + ' ' + esc(data.loi_danh_tinh);
-		else if (stat.state !== 'err' && data.last_error && stat.on)
-			ln += '<br>' + WARN_ICON + ' ' + esc(data.last_error);
-		return ln;
+		} else line = ic('circle', { cls: 'ic-dim' }) + ' ' + tr('cs.ch_st_stopped');
+		if (detail.loi_danh_tinh && detail.loi_danh_tinh !== detail.last_error)
+			line += '<br>' + WARN_ICON + ' ' + esc(detail.loi_danh_tinh);
+		else if (info.state !== 'err' && detail.last_error && info.on)
+			line += '<br>' + WARN_ICON + ' ' + esc(detail.last_error);
+		return line;
 	}
 
 	async function achFetch(spec) {
@@ -11913,78 +11961,80 @@
 		el.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
 		const [s, ...stats] = await Promise.all([freshSettings(), ...ADMIN_CH.map(achFetch)]);
 		const state = {};
-		ADMIN_CH.forEach((spec, idx) => {
-			state[spec.key] = achState(spec, stats[idx]);
+		ADMIN_CH.forEach((channel, idx) => {
+			state[channel.key] = achState(channel, stats[idx]);
 		});
 		let cur = '';
 		try {
 			cur = localStorage.getItem(ACH_TAB_KEY) || '';
 		} catch {}
-		if (!ADMIN_CH.some((col) => col.key === cur)) {
-			const isLive = ADMIN_CH.find((col) => ['run', 'err', 'start'].includes(state[col.key].state));
-			cur = isLive ? isLive.key : 'telegram';
+		if (!ADMIN_CH.some((channel) => channel.key === cur)) {
+			const running = ADMIN_CH.find((channel) =>
+				['run', 'err', 'start'].includes(state[channel.key].state),
+			);
+			cur = running ? running.key : 'telegram';
 		}
 		el.innerHTML = `
       <div class="ach"> <div class="ach-intro">${infoPair(`${esc(window.t('ach.intro'))} <a href="#" data-ach-go="chatbots">${esc(window.t('ach.intro_link'))} →</a>`)}</div>
         <div class="ach-tabs" role="tablist" aria-label="${esc(t('page.channels.title'))}">
           ${ADMIN_CH.map(
 						(
-							col,
-						) => `<button type="button" role="tab" id="ach-tab-${col.key}" data-ach-tab="${col.key}"
-            aria-controls="ach-panel" aria-selected="${col.key === cur}" tabindex="${col.key === cur ? 0 : -1}">
-            ${Icons.kenh(col.key, { size: '18px' })}<span>${esc(col.tab || col.title)}</span><i class="ach-dot st-${state[col.key].state}" aria-hidden="true"></i></button>`,
+							channel,
+						) => `<button type="button" role="tab" id="ach-tab-${channel.key}" data-ach-tab="${channel.key}"
+            aria-controls="ach-panel" aria-selected="${channel.key === cur}" tabindex="${channel.key === cur ? 0 : -1}">
+            ${Icons.kenh(channel.key, { size: '18px' })}<span>${esc(channel.tab || channel.title)}</span><i class="ach-dot st-${state[channel.key].state}" aria-hidden="true"></i></button>`,
 					).join('')}
         </div> <section id="ach-panel" class="ach-panel" role="tabpanel" tabindex="0"></section> <div class="ach-opt"><label for="achTrace"><input type="checkbox" id="achTrace"${(s.chat || {}).tool_trace === true ? ' checked' : ''}> ${esc(t('ach.tool_trace'))}</label>${infoBtn()}</div>
         ${infoBody(esc(t('ach.tool_trace_h')))}
       </div>`;
 		el.querySelector('#achTrace').onchange = async (ev) => {
-			const col = ev.target,
-				good = (await saveSetting('chat', { tool_trace: col.checked })).ok;
-			if (!good) col.checked = !col.checked;
-			toast(t(good ? 'ach.tool_trace_saved' : 'ach.tool_trace_fail'), !good);
+			const box = ev.target,
+				saved = (await saveSetting('chat', { tool_trace: box.checked })).ok;
+			if (!saved) box.checked = !box.checked;
+			toast(t(saved ? 'ach.tool_trace_saved' : 'ach.tool_trace_fail'), !saved);
 		};
-		const run = el.querySelector('[data-ach-go]');
-		if (run)
-			run.onclick = (ev) => {
+		const goBtn = el.querySelector('[data-ach-go]');
+		if (goBtn)
+			goBtn.onclick = (ev) => {
 				ev.preventDefault();
 				navigateTo('chatbots');
 			};
-		const keyList = ADMIN_CH.map((col) => col.key);
+		const keyList = ADMIN_CH.map((channel) => channel.key);
 		const panel = el.querySelector('#ach-panel');
-		const select = (k, focus) => {
-			cur = k;
+		const select = (key, focus) => {
+			cur = key;
 			try {
-				localStorage.setItem(ACH_TAB_KEY, k);
+				localStorage.setItem(ACH_TAB_KEY, key);
 			} catch {}
 			el.querySelectorAll('[data-ach-tab]').forEach((b) => {
-				const enabled = b.dataset.achTab === k;
-				b.setAttribute('aria-selected', String(enabled));
-				b.tabIndex = enabled ? 0 : -1;
-				if (enabled && focus) {
+				const active = b.dataset.achTab === key;
+				b.setAttribute('aria-selected', String(active));
+				b.tabIndex = active ? 0 : -1;
+				if (active && focus) {
 					b.focus({ preventScroll: true });
 					b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 				}
-				if (enabled && !focus) {
+				if (active && !focus) {
 					const bar = b.parentElement;
 					const reveal = () => {
 						if (!bar.clientWidth) return false;
-						const disabled = b.getBoundingClientRect().left - bar.getBoundingClientRect().left;
-						if (disabled < 0 || disabled + b.offsetWidth > bar.clientWidth)
-							bar.scrollLeft += disabled - 12;
+						const offset = b.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+						if (offset < 0 || offset + b.offsetWidth > bar.clientWidth)
+							bar.scrollLeft += offset - 12;
 						return true;
 					};
 					if (!reveal() && window.ResizeObserver) {
-						const readOnly = new ResizeObserver(() => {
-							if (reveal()) readOnly.disconnect();
+						const observer = new ResizeObserver(() => {
+							if (reveal()) observer.disconnect();
 						});
-						readOnly.observe(bar);
+						observer.observe(bar);
 					}
 				}
 			});
-			panel.setAttribute('aria-labelledby', 'ach-tab-' + k);
+			panel.setAttribute('aria-labelledby', 'ach-tab-' + key);
 			achPanel(
 				panel,
-				ADMIN_CH.find((col) => col.key === k),
+				ADMIN_CH.find((channel) => channel.key === key),
 				s,
 				state,
 				el,
@@ -11994,7 +12044,7 @@
 			button.onclick = () => select(button.dataset.achTab, true);
 			button.onkeydown = (ev) => {
 				const idx = keyList.indexOf(button.dataset.achTab);
-				const following =
+				const nextIdx =
 					ev.key === 'ArrowRight'
 						? (idx + 1) % keyList.length
 						: ev.key === 'ArrowLeft'
@@ -12004,34 +12054,34 @@
 								: ev.key === 'End'
 									? keyList.length - 1
 									: -1;
-				if (following >= 0) {
+				if (nextIdx >= 0) {
 					ev.preventDefault();
-					select(keyList[following], true);
+					select(keyList[nextIdx], true);
 				}
 			};
 		});
 		select(cur, false);
 	}
 
-	function achPanel(pane, def, str, stateMap, root) {
-		const c = str[def.set] || {};
-		const stat = stateMap[def.key];
-		const id = (file) => `ach_${def.key}_${file}`;
-		const tr = (key, entry) => esc(window.t(key, entry));
-		const lbl = (file) => window.t(`ach.${def.key}_${file}`);
+	function achPanel(pane, def, cfg, stateMap, root) {
+		const c = cfg[def.set] || {};
+		const state = stateMap[def.key];
+		const id = (field) => `ach_${def.key}_${field}`;
+		const tr = (key, params) => esc(window.t(key, params));
+		const lbl = (field) => window.t(`ach.${def.key}_${field}`);
 		const inputs = def.fields
-			.map(([file, type, placeholder]) => {
-				if (type === 'select') {
-					const val = c[file] || placeholder[0];
-					return `<label class="js-lbl" for="${id(file)}">${esc(lbl(file))}</label>
-          <select class="js-input" id="${id(file)}">${placeholder.map((opt) => `<option value="${opt}" ${opt === val ? 'selected' : ''}>${esc(window.t(`ach.${def.key}_${file}_${opt}`))}</option>`).join('')}</select>`;
+			.map(([field, secret, options]) => {
+				if (secret === 'select') {
+					const selected = c[field] || options[0];
+					return `<label class="js-lbl" for="${id(field)}">${esc(lbl(field))}</label>
+          <select class="js-input" id="${id(field)}">${options.map((opt) => `<option value="${opt}" ${opt === selected ? 'selected' : ''}>${esc(window.t(`ach.${def.key}_${field}_${opt}`))}</option>`).join('')}</select>`;
 				}
-				const hiddenVal = type === true;
-				const isSet = hiddenVal && !!(c[file + '_set'] || (file === 'token' && c.token_set));
-				const value = hiddenVal ? '' : esc(c[file] || '');
-				const pholder = esc(isSet ? window.t('ach.secret_keep') : placeholder);
-				return `<label class="js-lbl" for="${id(file)}">${esc(lbl(file))}${isSet ? ' <span class="ach-saved">' + ic('check') + ' ' + tr('ach.saved_badge') + '</span>' : ''}</label>
-        <input class="js-input" id="${id(file)}" ${hiddenVal ? SECRET_ATTRS : 'type="text" autocomplete="off" spellcheck="false"'} value="${value}" placeholder="${pholder}">`;
+				const isSecret = secret === true;
+				const isSet = isSecret && !!(c[field + '_set'] || (field === 'token' && c.token_set));
+				const value = isSecret ? '' : esc(c[field] || '');
+				const pholder = esc(isSet ? window.t('ach.secret_keep') : options);
+				return `<label class="js-lbl" for="${id(field)}">${esc(lbl(field))}${isSet ? ' <span class="ach-saved">' + ic('check') + ' ' + tr('ach.saved_badge') + '</span>' : ''}</label>
+        <input class="js-input" id="${id(field)}" ${isSecret ? SECRET_ATTRS : 'type="text" autocomplete="off" spellcheck="false"'} value="${value}" placeholder="${pholder}">`;
 			})
 			.join('');
 		const guideLink = DOC_GUIDE[def.guide]
@@ -12040,11 +12090,11 @@
 		const allowVal = def.allowKey === 'chat_id' ? c.chat_id || '' : c.allow || '';
 		pane.innerHTML = `
       <div class="ach-card"> <div class="ach-head"> <div class="ach-name">${Icons.kenh(def.key, { size: '26px' })}<b>${esc(def.title)}</b>${infoBtn()}
-            <span class="ach-pill st-${stat.state}" id="${id('pill')}">${esc(window.t(ACH_PILL[stat.state]))}</span></div>
+            <span class="ach-pill st-${state.state}" id="${id('pill')}">${esc(window.t(ACH_PILL[state.state]))}</span></div>
           <label class="ach-switch" title="${tr('ach.switch_title')}">
-            <input type="checkbox" role="switch" id="${id('on')}" ${stat.on ? 'checked' : ''}>
+            <input type="checkbox" role="switch" id="${id('on')}" ${state.on ? 'checked' : ''}>
             <span class="ach-track" aria-hidden="true"></span> <span class="ach-sw-lbl">${tr('ach.switch_label')}</span>
-          </label> </div> <div class="ach-status" id="${id('status')}" role="status">${achLine(def, stat)}</div>
+          </label> </div> <div class="ach-status" id="${id('status')}" role="status">${achLine(def, state)}</div>
         ${infoBody(tr(`ach.${def.key}_intro`))}
 
         <div class="ach-step"> <h4><span class="ach-num">1</span>${tr('ach.step_connect')}${infoBtn()}</h4>
@@ -12065,8 +12115,8 @@
 								.filter(Boolean),
 						)
 						.map(
-							(value) =>
-								`<option value="${esc(value)}" ${value === (c.owner_chat_id || '') ? 'selected' : ''}>${esc(value || window.t('ach.telegram_owner_auto'))}</option>`,
+							(item) =>
+								`<option value="${esc(item)}" ${item === (c.owner_chat_id || '') ? 'selected' : ''}>${esc(item || window.t('ach.telegram_owner_auto'))}</option>`,
 						)
 						.join('')}</select>
           ${infoBody(tr('ach.telegram_owner_hint'))}`
@@ -12076,60 +12126,60 @@
         </div>
 
         <div class="ach-actions"> <button class="gcard-btn ghost" id="${id('test')}">${tr('cs.ch_send_test')}</button>
-          <button class="gcard-btn ach-primary" id="${id('save')}">${tr(stat.on ? 'ach.save_on' : 'ach.save_off')}</button>
+          <button class="gcard-btn ach-primary" id="${id('save')}">${tr(state.on ? 'ach.save_on' : 'ach.save_off')}</button>
         </div> <div class="ach-msg" id="${id('msg')}" role="status"></div>
       </div>`;
 
-		const $id = (file) => document.getElementById(id(file));
+		const $id = (field) => document.getElementById(id(field));
 		const msg = $id('msg');
 		const sw = $id('on');
 
 		function paint(newState) {
 			stateMap[def.key] = newState;
-			const chip = $id('pill');
-			if (!chip) return; // đã sang tab khác
-			chip.className = 'ach-pill st-' + newState.state;
-			chip.textContent = window.t(ACH_PILL[newState.state]);
+			const pillEl = $id('pill');
+			if (!pillEl) return; // đã sang tab khác
+			pillEl.className = 'ach-pill st-' + newState.state;
+			pillEl.textContent = window.t(ACH_PILL[newState.state]);
 			$id('status').innerHTML = achLine(def, newState);
 			sw.checked = newState.on;
 			$id('save').textContent = window.t(newState.on ? 'ach.save_on' : 'ach.save_off');
-			const probe = $id('test');
-			probe.disabled = newState.state !== 'run';
-			probe.title = probe.disabled ? window.t('ach.test_need_run') : '';
-			const bullet = root.querySelector(`#ach-tab-${def.key} .ach-dot`);
-			if (bullet) bullet.className = 'ach-dot st-' + newState.state;
-			const wait = $id('cho');
-			const query = (def.queue && newState.d.cho) || [];
-			wait.innerHTML = query.length
+			const testBtn = $id('test');
+			testBtn.disabled = newState.state !== 'run';
+			testBtn.title = testBtn.disabled ? window.t('ach.test_need_run') : '';
+			const dot = root.querySelector(`#ach-tab-${def.key} .ach-dot`);
+			if (dot) dot.className = 'ach-dot st-' + newState.state;
+			const queueEl = $id('cho');
+			const queue = (def.queue && newState.d.cho) || [];
+			queueEl.innerHTML = queue.length
 				? '<div class="ach-queue"><b>' +
 					tr('cs.ch_zl_wait_head') +
 					'</b>' +
-					query
+					queue
 						.map(
-							(grp) => `<div class="zl-cho" data-cid="${esc(grp.chat_id)}">
-              <div><b>${esc(grp.ten || grp.chat_id)}</b> <span class="dim">${tr('cs.ch_zl_code')} ${esc(grp.ma)}</span></div>
-              <div class="dim">${tr('cs.ch_zl_sent_n', { count: Number(grp.lan) || 1 })} ${tr('cs.ch_zl_verify')}</div>
+							(item) => `<div class="zl-cho" data-cid="${esc(item.chat_id)}">
+              <div><b>${esc(item.ten || item.chat_id)}</b> <span class="dim">${tr('cs.ch_zl_code')} ${esc(item.ma)}</span></div>
+              <div class="dim">${tr('cs.ch_zl_sent_n', { count: Number(item.lan) || 1 })} ${tr('cs.ch_zl_verify')}</div>
               <div class="js-actions"><button class="gcard-btn zl-ok">${tr('cs.ch_zl_allow')}</button><button class="gcard-btn ghost zl-bo">${tr('cs.ch_zl_skip')}</button></div>
             </div>`,
 						)
 						.join('') +
 					'</div>'
 				: '';
-			wait.querySelectorAll('.zl-cho').forEach((count) => {
-				const cid = count.dataset.cid;
-				const send = async (enabled) => {
-					const file = new FormData();
-					file.append('chat_id', cid);
-					file.append('on', enabled ? '1' : '0');
+			queueEl.querySelectorAll('.zl-cho').forEach((itemEl) => {
+				const cid = itemEl.dataset.cid;
+				const send = async (approve) => {
+					const form = new FormData();
+					form.append('chat_id', cid);
+					form.append('on', approve ? '1' : '0');
 					try {
-						await fetch(def.api + '/allow', { method: 'POST', body: file });
+						await fetch(def.api + '/allow', { method: 'POST', body: form });
 					} catch {}
 					const input = $id('allow');
-					if (enabled && input) input.value = input.value ? input.value + ', ' + cid : cid;
+					if (approve && input) input.value = input.value ? input.value + ', ' + cid : cid;
 					refresh();
 				};
-				count.querySelector('.zl-ok').onclick = () => send(true);
-				count.querySelector('.zl-bo').onclick = () => send(false);
+				itemEl.querySelector('.zl-ok').onclick = () => send(true);
+				itemEl.querySelector('.zl-bo').onclick = () => send(false);
 			});
 			const hook = $id('hook');
 			const data = newState.d;
@@ -12152,13 +12202,13 @@
 				msg.dataset.cho = '';
 			}
 		}
-		paint(stat);
+		paint(state);
 
 		function collect() {
 			const payload = {};
-			def.fields.forEach(([file, type]) => {
-				const val = $id(file).value.trim();
-				if (val || type !== true) payload[file] = val;
+			def.fields.forEach(([field, secret]) => {
+				const typed = $id(field).value.trim();
+				if (typed || secret !== true) payload[field] = typed;
 			});
 			payload[def.allowKey] = $id('allow').value.trim();
 			// the owner's own Telegram chat, where reports without a chat of their own go.
@@ -12166,10 +12216,11 @@
 			return payload;
 		}
 		function missingField(payload) {
-			for (const [file, type] of def.fields) {
-				if (type === 'select') continue;
-				const stored = type === true && !!(c[file + '_set'] || (file === 'token' && c.token_set));
-				if (!payload[file] && !stored && !(type === false && c[file])) return file;
+			for (const [field, secret] of def.fields) {
+				if (secret === 'select') continue;
+				const stored =
+					secret === true && !!(c[field + '_set'] || (field === 'token' && c.token_set));
+				if (!payload[field] && !stored && !(secret === false && c[field])) return field;
 			}
 			return '';
 		}
@@ -12189,12 +12240,12 @@
 				msg.innerHTML = WARN_ICON + ' ' + tr('cs.ch_save_err');
 				return;
 			}
-			def.fields.forEach(([file, type]) => {
-				if (type === true && payload[file]) {
-					c[file + '_set'] = true;
-					if (file === 'token') c.token_set = true;
-					$id(file).value = '';
-					$id(file).placeholder = window.t('ach.secret_keep');
+			def.fields.forEach(([field, secret]) => {
+				if (secret === true && payload[field]) {
+					c[field + '_set'] = true;
+					if (field === 'token') c.token_set = true;
+					$id(field).value = '';
+					$id(field).placeholder = window.t('ach.secret_keep');
 				}
 			});
 			msg.innerHTML = OK_ICON + ' ' + tr('cs.ch_saved_starting');
@@ -12219,7 +12270,7 @@
 			if (wanted && !stateMap[def.key].configured) {
 				sw.checked = false;
 				msg.innerHTML = WARN_ICON + ' ' + tr('ach.need_connect_first');
-				const initial = def.fields.find(([, key]) => key !== 'select');
+				const initial = def.fields.find(([, kind]) => kind !== 'select');
 				if (initial) $id(initial[0]).focus();
 				return;
 			}
@@ -12264,78 +12315,78 @@
 
 	async function renderForgot(pane) {
 		if (!pane) return;
-		let hh = {};
+		let info = {};
 		try {
-			hh = await (await fetch('/auth/reset-help')).json();
+			info = await (await fetch('/auth/reset-help')).json();
 		} catch {
-			hh = {};
+			info = {};
 		}
 		if (!document.body.contains(pane)) return;
-		const text = t('cs.ac_forgot');
-		const fileItem = hh.file || '';
-		const JSONX = window.NaotaInfo || {
+		const intro = t('cs.ac_forgot');
+		const filePath = info.file || '';
+		const infoKit = window.NaotaInfo || {
 			pair: (markup) => '<div class="info-body">' + markup + '</div>',
 		};
-		const li = (key, entry) => '<li>' + esc(t(key, entry)) + '</li>';
-		if (hh.can_open) {
+		const li = (key, params) => '<li>' + esc(t(key, params)) + '</li>';
+		if (info.can_open) {
 			pane.innerHTML =
-				`<div class="ac-forgot-row"><button type="button" class="ac-forgot-btn" id="acForgotOpen">${ic('folder-open')}<span>${esc(text)}</span></button>${infoBtn()}</div>` +
+				`<div class="ac-forgot-row"><button type="button" class="ac-forgot-btn" id="acForgotOpen">${ic('folder-open')}<span>${esc(intro)}</span></button>${infoBtn()}</div>` +
 				infoBody(
 					'<ol class="ac-forgot-steps">' +
-						li('cs.ac_forgot_desk1', { file: fileItem }) +
+						li('cs.ac_forgot_desk1', { file: filePath }) +
 						li('cs.ac_forgot_desk2') +
 						li('cs.ac_forgot_desk3') +
 						'</ol>',
 				) +
 				'<div class="gcard-meta" id="acForgotStatus" role="status"></div>';
-			const stat = document.getElementById('acForgotStatus');
+			const statusEl = document.getElementById('acForgotStatus');
 			document.getElementById('acForgotOpen').onclick = async () => {
-				stat.textContent = t('common.loading');
+				statusEl.textContent = t('common.loading');
 				try {
 					const resp = await (await fetch('/auth/reset-help/open', { method: 'POST' })).json();
-					stat.innerHTML = resp.ok
-						? OK_ICON + ' ' + esc(t('cs.ac_forgot_opened', { file: resp.file || fileItem }))
+					statusEl.innerHTML = resp.ok
+						? OK_ICON + ' ' + esc(t('cs.ac_forgot_opened', { file: resp.file || filePath }))
 						: Icons.warn(resp.error || t('cs.ac_err_dot'));
 				} catch {
-					stat.innerHTML = WARN_ICON + ' ' + esc(t('cs.ch_net_err'));
+					statusEl.innerHTML = WARN_ICON + ' ' + esc(t('cs.ch_net_err'));
 				}
 			};
 			return;
 		}
 		const steps =
-			hh.kind === 'docker'
-				? JSONX.pair(
+			info.kind === 'docker'
+				? infoKit.pair(
 						'<ol class="ac-forgot-steps">' +
 							li('cs.ac_forgot_docker1') +
 							li('cs.ac_forgot_docker2') +
 							li('cs.ac_forgot_docker3') +
 							'</ol>',
-						text,
+						intro,
 					)
-				: hh.kind === 'linux'
-					? JSONX.pair(
+				: info.kind === 'linux'
+					? infoKit.pair(
 							'<ol class="ac-forgot-steps">' +
 								li('cs.ac_forgot_linux1') +
 								li('cs.ac_forgot_linux2') +
 								li('cs.ac_forgot_linux3') +
 								'</ol>',
-							text,
+							intro,
 						)
-					: JSONX.pair(
+					: infoKit.pair(
 							'<ol class="ac-forgot-steps">' +
-								li('cs.ac_forgot_far1', { file: fileItem }) +
+								li('cs.ac_forgot_far1', { file: filePath }) +
 								li('cs.ac_forgot_desk2') +
 								li('cs.ac_forgot_desk3') +
 								'</ol>',
-							text,
+							intro,
 						);
 		pane.innerHTML = '<div class="ac-forgot-row">' + steps + '</div>';
 	}
 
 	async function renderAccount(node) {
 		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		const str = await freshSettings();
-		const login = str.auth || {};
+		const settings = await freshSettings();
+		const login = settings.auth || {};
 		// Security has its own tab: account state, 2FA, devices signed in, sign-in history.
 		let accountTab = 'account';
 		try {
@@ -12348,7 +12399,7 @@
       </div> <div id="acPanelAccount" role="tabpanel" ${accountTab === 'account' ? '' : 'hidden'}>
       <div class="cview-section"> <h3>${esc(window.t('cs.ac_ws_head'))}</h3>
         <div class="gcard" style="max-width:560px"> <label class="js-lbl">${esc(window.t('cs.ac_ws_name'))}</label>
-          <input class="js-input" id="acWs" value="${esc(str.workspace_name || 'NAOTA')}">
+          <input class="js-input" id="acWs" value="${esc(settings.workspace_name || 'NAOTA')}">
           <button class="gcard-btn" id="acWsSave">${esc(window.t('common.save'))}</button>
           <div class="gcard-meta" id="acWsStatus"></div> </div> </div> <div class="cview-section"> <h3>${esc(window.t('cs.ac_login_head'))}</h3>
         <div class="gcard" style="max-width:560px"> <div class="gcard-meta" id="acAuthMeta">${login.has_password ? ic('lock') + ' ' + esc(window.t('cs.ac_pw_set')) + ' <b>' + esc(login.username || 'admin') + '</b>' : esc(window.t('cs.ac_pw_none'))}</div>
@@ -12382,25 +12433,25 @@
 								['warn', t('sec.filter_warn')],
 							]
 								.map(
-									([file, text]) =>
-										`<button type="button" class="sec-chip" data-sec-filter="${file}" aria-pressed="${file === 'all'}">${esc(text)}</button>`,
+									([tab, text]) =>
+										`<button type="button" class="sec-chip" data-sec-filter="${tab}" aria-pressed="${tab === 'all'}">${esc(text)}</button>`,
 								)
 								.join('')}
             </div> <div id="secLog" class="sec-list"></div> </div> </div> </div> </div>`;
 		node.querySelectorAll('[data-ac-tab]').forEach((btn) => {
 			btn.onclick = () => {
-				const k = btn.dataset.acTab;
+				const tab = btn.dataset.acTab;
 				try {
-					localStorage.setItem(AC_TAB_KEY, k);
+					localStorage.setItem(AC_TAB_KEY, tab);
 				} catch {}
-				node.querySelectorAll('[data-ac-tab]').forEach((val) => {
-					const enabled = val.dataset.acTab === k;
-					val.setAttribute('aria-selected', String(enabled));
-					val.tabIndex = enabled ? 0 : -1;
+				node.querySelectorAll('[data-ac-tab]').forEach((tabBtn) => {
+					const active = tabBtn.dataset.acTab === tab;
+					tabBtn.setAttribute('aria-selected', String(active));
+					tabBtn.tabIndex = active ? 0 : -1;
 				});
-				document.getElementById('acPanelAccount').hidden = k !== 'account';
-				document.getElementById('acPanelSecurity').hidden = k !== 'security';
-				if (k === 'security') renderSecurity();
+				document.getElementById('acPanelAccount').hidden = tab !== 'account';
+				document.getElementById('acPanelSecurity').hidden = tab !== 'security';
+				if (tab === 'security') renderSecurity();
 			};
 		});
 		renderSecurity();
@@ -12414,12 +12465,13 @@
 			wsStatus.innerHTML = resp.ok
 				? OK_ICON + ' ' + esc(window.t('cs.ac_saved'))
 				: WARN_ICON + ' ' + esc(window.t('cs.ac_err_dot'));
-			const warnNode = document.getElementById('workspaceName');
-			if (warnNode) warnNode.textContent = document.getElementById('acWs').value.trim() || 'NAOTA';
+			const nameInput = document.getElementById('workspaceName');
+			if (nameInput)
+				nameInput.textContent = document.getElementById('acWs').value.trim() || 'NAOTA';
 		};
 		const accountStatus = document.getElementById('acStatus');
 		document.getElementById('acSave').onclick = async () => {
-			const account = document.getElementById('acUser').value.trim() || 'admin';
+			const user = document.getElementById('acUser').value.trim() || 'admin';
 			const pwd = document.getElementById('acPass').value;
 			// the new password is typed twice, so one typo cannot lock the owner out.
 			const pass2 = document.getElementById('acPass2').value;
@@ -12438,31 +12490,29 @@
 					accountStatus.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.ac_pw_mismatch'));
 					return;
 				}
-				if (!pwd && account === (login.username || '')) {
+				if (!pwd && user === (login.username || '')) {
 					accountStatus.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.ac_nochange'));
 					return;
 				}
 				accountStatus.textContent = window.t('settings.saving');
-				const formData = new FormData();
-				formData.append('current_password', current);
-				formData.append('username', account);
-				if (pwd) formData.append('password', pwd);
+				const form = new FormData();
+				form.append('current_password', current);
+				form.append('username', user);
+				if (pwd) form.append('password', pwd);
 				try {
-					const resp = await (
-						await fetch('/auth/password', { method: 'POST', body: formData })
-					).json();
+					const resp = await (await fetch('/auth/password', { method: 'POST', body: form })).json();
 					if (!resp.ok) {
 						accountStatus.innerHTML = Icons.warn(resp.error || window.t('cs.ac_err_dot'));
 						return;
 					}
-					login.username = resp.username || account;
+					login.username = resp.username || user;
 					if (currentEl) currentEl.value = '';
 					document.getElementById('acPass').value = '';
 					document.getElementById('acPass2').value = '';
 					document.getElementById('acUser').value = login.username;
-					const info = document.getElementById('acAuthMeta');
-					if (info)
-						info.innerHTML =
+					const metaEl = document.getElementById('acAuthMeta');
+					if (metaEl)
+						metaEl.innerHTML =
 							ic('lock') +
 							' ' +
 							esc(window.t('cs.ac_pw_set')) +
@@ -12486,7 +12536,7 @@
 			}
 			accountStatus.textContent = window.t('settings.saving');
 			const form = new FormData();
-			form.append('username', account);
+			form.append('username', user);
 			form.append('password', pwd);
 			try {
 				const resp = await (await fetch('/auth/setup', { method: 'POST', body: form })).json();
@@ -12498,9 +12548,9 @@
 				accountStatus.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.ch_net_err'));
 			}
 		};
-		const low = document.getElementById('acLogout');
-		if (low)
-			low.onclick = async () => {
+		const logoutBtn = document.getElementById('acLogout');
+		if (logoutBtn)
+			logoutBtn.onclick = async () => {
 				await fetch('/auth/logout', { method: 'POST' });
 				// chats kept in this browser for a quick first paint (chat-cache.js) leave with the session.
 				try {
@@ -12508,15 +12558,15 @@
 				} catch {}
 				location.reload();
 			};
-		const disabled = document.getElementById('acDisable');
-		if (disabled) {
+		const disableBtn = document.getElementById('acDisable');
+		if (disableBtn) {
 			fetch('/auth/status')
 				.then((resp) => resp.json())
-				.then((anchor) => {
-					if (anchor.require_login) disabled.hidden = true;
+				.then((status) => {
+					if (status.require_login) disableBtn.hidden = true;
 				})
 				.catch(() => {});
-			disabled.onclick = async () => {
+			disableBtn.onclick = async () => {
 				const currentEl = document.getElementById('acCur');
 				if (!window.__naotaDisableLogin) {
 					accountStatus.innerHTML = Icons.warn(window.t('cs.ac_err_dot'));
@@ -12569,7 +12619,7 @@
 		ua = String(ua || '');
 		if (!ua) return t('sec.dev_unknown');
 		const has = (key) => ua.toLowerCase().includes(key.toLowerCase());
-		const brEl = [
+		const browser = [
 			['Edg/', 'Edge'],
 			['OPR/', 'Opera'],
 			['Zalo', 'Zalo'],
@@ -12588,20 +12638,21 @@
 			['Linux', 'Linux'],
 		].find(([key]) => ua.includes(key));
 		return (
-			[brEl && brEl[1], platform && platform[1]].filter(Boolean).join(' · ') || ua.slice(0, 40)
+			[browser && browser[1], platform && platform[1]].filter(Boolean).join(' · ') ||
+			ua.slice(0, 40)
 		);
 	}
 	const secWhen = (stamp) => {
 		if (!(Number(stamp) > 0)) return '';
-		const data = new Date(Number(stamp) * 1000);
-		const another = data.getFullYear() !== new Date().getFullYear();
+		const date = new Date(Number(stamp) * 1000);
+		const otherYear = date.getFullYear() !== new Date().getFullYear();
 		if (String(LOC()).startsWith('vi')) {
-			const p2 = (count) => String(count).padStart(2, '0');
-			return `${p2(data.getHours())}:${p2(data.getMinutes())} ${p2(data.getDate())}/${p2(data.getMonth() + 1)}${another ? '/' + data.getFullYear() : ''}`;
+			const p2 = (num) => String(num).padStart(2, '0');
+			return `${p2(date.getHours())}:${p2(date.getMinutes())} ${p2(date.getDate())}/${p2(date.getMonth() + 1)}${otherYear ? '/' + date.getFullYear() : ''}`;
 		}
 		const opt = { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' };
-		if (another) opt.year = 'numeric';
-		return data.toLocaleString(LOC(), opt);
+		if (otherYear) opt.year = 'numeric';
+		return date.toLocaleString(LOC(), opt);
 	};
 	const SEC_DETAIL = {
 		'unknown username': 'sec.d_unknown_user',
@@ -12613,24 +12664,24 @@
 	const secDetail = (value) => (SEC_DETAIL[value] ? t(SEC_DETAIL[value]) : value || '');
 
 	async function renderSecurity() {
-		const pane = document.getElementById('secOverview');
-		if (!pane) return;
+		const overviewEl = document.getElementById('secOverview');
+		if (!overviewEl) return;
 		let data;
 		try {
 			data = await (await fetch('/auth/security')).json();
 		} catch {
-			pane.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc(t('cs.ch_net_err'))}</div>`;
+			overviewEl.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc(t('cs.ch_net_err'))}</div>`;
 			return;
 		}
 		if (!data || !data.ok) {
-			pane.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc((data && data.error) || t('sec.read_err'))}</div>`;
+			overviewEl.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc((data && data.error) || t('sec.read_err'))}</div>`;
 			return;
 		}
 		const rows = [];
-		const row = (good, text, val) =>
-			rows.push(`<div class="sec-row ${good === false ? 'sec-bad' : good === null ? 'sec-warn' : ''}">
-      <span class="sec-ico">${good === false ? WARN_ICON : good === null ? ic('triangle-alert') : OK_ICON}</span>
-      <span class="sec-lbl">${esc(text)}</span><span class="sec-val">${val}</span></div>`);
+		const row = (ok, text, extra) =>
+			rows.push(`<div class="sec-row ${ok === false ? 'sec-bad' : ok === null ? 'sec-warn' : ''}">
+      <span class="sec-ico">${ok === false ? WARN_ICON : ok === null ? ic('triangle-alert') : OK_ICON}</span>
+      <span class="sec-lbl">${esc(text)}</span><span class="sec-val">${extra}</span></div>`);
 		if (data.outside_change) row(false, t('sec.ov_outside'), esc(secWhen(data.outside_change.ts)));
 		if (!data.has_password) row(false, t('sec.ov_password'), esc(t('sec.ov_password_none')));
 		row(
@@ -12640,41 +12691,45 @@
 				t(data.totp_broken ? 'sec.ov_2fa_broken' : data.totp_enabled ? 'sec.ov_on' : 'sec.ov_off'),
 			),
 		);
-		const session = data.sessions || [];
-		row(true, t('sec.ov_devices'), `<b>${session.length}</b>`);
-		const final = data.last_login;
+		const sessions = data.sessions || [];
+		row(true, t('sec.ov_devices'), `<b>${sessions.length}</b>`);
+		const lastLogin = data.last_login;
 		row(
 			true,
 			t('sec.ov_last'),
-			final
-				? esc([secWhen(final.ts), final.ip, secDevice(final.ua)].filter(Boolean).join(' · '))
+			lastLogin
+				? esc(
+						[secWhen(lastLogin.ts), lastLogin.ip, secDevice(lastLogin.ua)]
+							.filter(Boolean)
+							.join(' · '),
+					)
 				: esc(t('sec.none')),
 		);
 		row(data.fails_7d > 0 ? null : true, t('sec.ov_fails'), `<b>${Number(data.fails_7d || 0)}</b>`);
 		row(true, t('sec.ov_tokens'), `<b>${Number(data.tokens || 0)}</b>`);
 		if (data.env_password_set) row(null, t('sec.ov_env_pw'), esc(t('sec.ov_env_pw_v')));
 		if (data.reset_2fa_env_set) row(null, t('sec.ov_env_reset'), esc(t('sec.ov_env_reset_v')));
-		pane.innerHTML =
+		overviewEl.innerHTML =
 			rows.join('') + `<div class="gcard-meta">${infoPair(esc(t('sec.ov_info')))}</div>`;
-		const bullet = document.getElementById('secTabDot');
+		const dot = document.getElementById('secTabDot');
 		const bad = !!data.outside_change || data.totp_broken || (data.public && !data.totp_enabled);
-		if (bullet)
-			bullet.className = 'ach-dot ' + (bad ? 'st-err' : data.totp_enabled ? 'st-run' : 'st-start');
+		if (dot)
+			dot.className = 'ach-dot ' + (bad ? 'st-err' : data.totp_enabled ? 'st-run' : 'st-start');
 
-		const sidebar = document.getElementById('secSessions');
-		if (sidebar) {
-			sidebar.innerHTML = session.length
-				? session
+		const sessionsEl = document.getElementById('secSessions');
+		if (sessionsEl) {
+			sessionsEl.innerHTML = sessions.length
+				? sessions
 						.map(
-							(val) => `<div class="sec-item">
-          <div class="sec-item-main"><b>${esc(secDevice(val.ua))}</b>${val.current ? ` <span class="sec-tag">${esc(t('sec.this_device'))}</span>` : ''}${val.remember === false ? ` <span class="sec-tag">${esc(t('sec.not_remembered'))}</span>` : ''}
-            <span class="sec-meta">${esc([val.last_ip || val.ip, t('sec.last_active') + ' ' + secWhen(val.last), t('sec.signed_in') + ' ' + secWhen(val.created)].filter(Boolean).join(' · '))}</span></div>
-          ${val.current ? '' : `<button class="gcard-btn ghost sec-end" data-id="${esc(val.id)}">${esc(t('sec.end_one'))}</button>`}
+							(sess) => `<div class="sec-item">
+          <div class="sec-item-main"><b>${esc(secDevice(sess.ua))}</b>${sess.current ? ` <span class="sec-tag">${esc(t('sec.this_device'))}</span>` : ''}${sess.remember === false ? ` <span class="sec-tag">${esc(t('sec.not_remembered'))}</span>` : ''}
+            <span class="sec-meta">${esc([sess.last_ip || sess.ip, t('sec.last_active') + ' ' + secWhen(sess.last), t('sec.signed_in') + ' ' + secWhen(sess.created)].filter(Boolean).join(' · '))}</span></div>
+          ${sess.current ? '' : `<button class="gcard-btn ghost sec-end" data-id="${esc(sess.id)}">${esc(t('sec.end_one'))}</button>`}
         </div>`,
 						)
 						.join('')
 				: `<div class="gcard-meta">${esc(t('sec.no_devices'))}</div>`;
-			sidebar.querySelectorAll('.sec-end').forEach((btn) => {
+			sessionsEl.querySelectorAll('.sec-end').forEach((btn) => {
 				btn.onclick = async () => {
 					const form = new FormData();
 					form.append('id', btn.dataset.id || '');
@@ -12685,44 +12740,44 @@
 				};
 			});
 		}
-		const readOnly = document.getElementById('secRevokeOthers');
-		if (readOnly) {
-			readOnly.disabled = session.filter((val) => !val.current).length === 0;
-			readOnly.onclick = async () => {
+		const revokeBtn = document.getElementById('secRevokeOthers');
+		if (revokeBtn) {
+			revokeBtn.disabled = sessions.filter((sess) => !sess.current).length === 0;
+			revokeBtn.onclick = async () => {
 				if (!confirm(t('sec.revoke_others_confirm'))) return;
-				const stat = document.getElementById('secSessStatus');
+				const statusEl = document.getElementById('secSessStatus');
 				const form = new FormData();
 				form.append('others', '1');
 				try {
 					const resp = await (
 						await fetch('/auth/sessions/revoke', { method: 'POST', body: form })
 					).json();
-					if (stat)
-						stat.innerHTML = resp.ok
+					if (statusEl)
+						statusEl.innerHTML = resp.ok
 							? OK_ICON + ' ' + esc(t('sec.revoked_n', { n: Number(resp.ended || 0) }))
 							: Icons.warn(resp.error || t('cs.ac_err_dot'));
 				} catch {
-					if (stat) stat.innerHTML = WARN_ICON + ' ' + esc(t('cs.ch_net_err'));
+					if (statusEl) statusEl.innerHTML = WARN_ICON + ' ' + esc(t('cs.ch_net_err'));
 				}
 				renderSecurity();
 			};
 		}
 
 		const paintLog = () => {
-			const lbl = document.getElementById('secLog');
-			if (!lbl) return;
+			const logEl = document.getElementById('secLog');
+			if (!logEl) return;
 			const evs = (data.events || []).filter(
 				(ev) =>
 					_secFilter === 'all' ||
 					(_secFilter === 'warn' ? ev.level !== 'info' : SEC_EVENT_GROUP[ev.event] === _secFilter),
 			);
-			lbl.innerHTML = evs.length
+			logEl.innerHTML = evs.length
 				? evs
 						.slice(0, 100)
 						.map((ev) => {
-							const k = 'sec.ev.' + ev.event;
-							const label = t(k) === k ? ev.event : t(k);
-							const info = [
+							const key = 'sec.ev.' + ev.event;
+							const label = t(key) === key ? ev.event : t(key);
+							const details = [
 								secWhen(ev.ts),
 								ev.ip,
 								ev.ua ? secDevice(ev.ua) : '',
@@ -12732,7 +12787,7 @@
 								.filter(Boolean)
 								.join(' · ');
 							return `<div class="sec-item sec-lv-${esc(ev.level || 'info')}">
-          <div class="sec-item-main"><b>${ev.level === 'info' ? '' : WARN_ICON + ' '}${esc(label)}</b><span class="sec-meta">${esc(info)}</span></div></div>`;
+          <div class="sec-item-main"><b>${ev.level === 'info' ? '' : WARN_ICON + ' '}${esc(label)}</b><span class="sec-meta">${esc(details)}</span></div></div>`;
 						})
 						.join('')
 				: `<div class="gcard-meta">${esc(t('sec.log_empty'))}</div>`;
@@ -12743,31 +12798,31 @@
 				_secFilter = btn.dataset.secFilter;
 				document
 					.querySelectorAll('[data-sec-filter]')
-					.forEach((val) => val.setAttribute('aria-pressed', String(val === btn)));
+					.forEach((other) => other.setAttribute('aria-pressed', String(other === btn)));
 				paintLog();
 			};
 		});
 		paintLog();
 	}
 
-	async function renderTfa(rootNode) {
-		const header = document.getElementById('tfaHead');
-		const content = document.getElementById('tfaBody');
-		const st = document.getElementById('tfaStatus');
-		if (!header || !content) return;
-		let anchor = {};
+	async function renderTfa(root) {
+		const headEl = document.getElementById('tfaHead');
+		const bodyEl = document.getElementById('tfaBody');
+		const statusEl = document.getElementById('tfaStatus');
+		if (!headEl || !bodyEl) return;
+		let status = {};
 		try {
-			anchor = await (await fetch('/auth/status')).json();
+			status = await (await fetch('/auth/status')).json();
 		} catch {
-			header.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.tfa_read_err'));
+			headEl.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.tfa_read_err'));
 			return;
 		}
-		const bao = (match, error) => {
-			if (st) st.innerHTML = (error ? WARN_ICON : OK_ICON) + ' ' + esc(match);
+		const bao = (text, error) => {
+			if (statusEl) statusEl.innerHTML = (error ? WARN_ICON : OK_ICON) + ' ' + esc(text);
 		};
 
-		if (anchor.totp_broken) {
-			header.innerHTML =
+		if (status.totp_broken) {
+			headEl.innerHTML =
 				WARN_ICON +
 				' <b>' +
 				esc(window.t('cs.tfa_broken_a')) +
@@ -12779,7 +12834,7 @@
 				esc(window.t('cs.tfa_broken_d')) +
 				'</b>. ' +
 				esc(window.t('cs.tfa_broken_e'));
-			content.innerHTML = `<div class="js-actions"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_reenable'))}</button></div>`;
+			bodyEl.innerHTML = `<div class="js-actions"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_reenable'))}</button></div>`;
 			const reEnableBtn = document.getElementById('tfaOn');
 			if (reEnableBtn)
 				reEnableBtn.onclick = async () => {
@@ -12788,22 +12843,24 @@
 						bao(resp.error || window.t('cs.tfa_start_err'), true);
 						return;
 					}
-					batLuong2Fa(content, resp, bao, rootNode);
+					batLuong2Fa(bodyEl, resp, bao, root);
 				};
 			return;
 		}
 
-		if (anchor.totp_enabled) {
-			const cn = Number(anchor.totp_recovery_left || 0);
-			header.innerHTML =
+		if (status.totp_enabled) {
+			const codesLeft = Number(status.totp_recovery_left || 0);
+			headEl.innerHTML =
 				ic('shield') +
 				' <b>' +
 				esc(window.t('cs.tfa_on_a')) +
 				'</b> ' +
 				esc(window.t('cs.tfa_on_b')) +
-				` ${esc(window.t('cs.tfa_rec_pre'))} <b>${cn}</b> ${esc(window.t('cs.tfa_rec_left'))}` +
-				(cn <= 2 ? ' <span class="tfa-warn">' + esc(window.t('cs.tfa_rec_low')) + '</span>' : '');
-			content.innerHTML = `
+				` ${esc(window.t('cs.tfa_rec_pre'))} <b>${codesLeft}</b> ${esc(window.t('cs.tfa_rec_left'))}` +
+				(codesLeft <= 2
+					? ' <span class="tfa-warn">' + esc(window.t('cs.tfa_rec_low')) + '</span>'
+					: '');
+			bodyEl.innerHTML = `
         <label class="js-lbl">${esc(window.t('cs.tfa_pw_lbl'))}</label>
         <form class="cred-form" onsubmit="return false"> <input class="js-input" id="tfaPw" type="password" placeholder="${esc(window.t('cs.ac_cur_pw_ph'))}">
         <label class="js-lbl">${esc(window.t('cs.tfa_code_lbl'))}</label>
@@ -12826,7 +12883,7 @@
 					bao(resp.error || window.t('cs.ac_err_dot'), true);
 					return;
 				}
-				hienMaKhoiPhuc(content, resp.recovery, window.t('cs.tfa_regen_note'));
+				hienMaKhoiPhuc(bodyEl, resp.recovery, window.t('cs.tfa_regen_note'));
 				bao(window.t('cs.tfa_regen_ok'));
 			};
 			document.getElementById('tfaOff').onclick = async () => {
@@ -12841,35 +12898,35 @@
 					bao(resp.error || window.t('cs.ac_err_dot'), true);
 					return;
 				}
-				renderTfa(rootNode);
+				renderTfa(root);
 			};
 			return;
 		}
 
-		header.innerHTML = anchor.totp_suggested
+		headEl.innerHTML = status.totp_suggested
 			? ic('shield') +
 				' <b>' +
 				esc(window.t('cs.tfa_sug_a')) +
 				'</b> ' +
 				esc(window.t('cs.tfa_sug_b'))
 			: ic('shield') + ' ' + esc(window.t('cs.tfa_off_note'));
-		content.innerHTML = `<div class="js-actions"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_on_btn'))}</button></div>`;
+		bodyEl.innerHTML = `<div class="js-actions"><button class="gcard-btn" id="tfaOn">${esc(window.t('cs.tfa_on_btn'))}</button></div>`;
 		document.getElementById('tfaOn').onclick = async () => {
 			const resp = await (await fetch('/auth/2fa/start', { method: 'POST' })).json();
 			if (!resp.ok) {
 				bao(resp.error || window.t('cs.tfa_start_err'), true);
 				return;
 			}
-			batLuong2Fa(content, resp, bao, rootNode);
+			batLuong2Fa(bodyEl, resp, bao, root);
 		};
 	}
 
-	function batLuong2Fa(content, resp, report, rootNode) {
-		content.innerHTML = `
+	function batLuong2Fa(bodyEl, setup, report, root) {
+		bodyEl.innerHTML = `
       <div class="tfa-steps"> <div class="tfa-step"><b>1.</b> ${esc(window.t('cs.tfa_s1'))}</div>
-        <div class="tfa-qr">${resp.qr_svg || '<div class="gcard-meta">' + esc(window.t('cs.tfa_no_qr')) + '</div>'}</div>
+        <div class="tfa-qr">${setup.qr_svg || '<div class="gcard-meta">' + esc(window.t('cs.tfa_no_qr')) + '</div>'}</div>
         <div class="tfa-step"><b>2.</b> ${esc(window.t('cs.tfa_s2'))}
-          <code class="tfa-secret">${esc(resp.secret)}</code></div>
+          <code class="tfa-secret">${esc(setup.secret)}</code></div>
         <div class="tfa-step"><b>3.</b> ${esc(window.t('cs.tfa_s3'))}</div>
         <input class="js-input" id="tfaVerify" inputmode="numeric" placeholder="${esc(window.t('cs.tfa_code6_ph'))}">
         <div class="js-actions"> <button class="gcard-btn" id="tfaConfirm">${esc(window.t('cs.tfa_confirm'))}</button>
@@ -12886,25 +12943,25 @@
 				input.select();
 				return;
 			}
-			hienMaKhoiPhuc(content, data.recovery, window.t('cs.tfa_saved_note'));
+			hienMaKhoiPhuc(bodyEl, data.recovery, window.t('cs.tfa_saved_note'));
 			report(window.t('cs.tfa_enabled_ok'));
 		};
 		document.getElementById('tfaConfirm').onclick = xacNhan;
 		input.addEventListener('keydown', (ev) => {
 			if (ev.key === 'Enter') xacNhan();
 		});
-		document.getElementById('tfaCancel').onclick = () => renderTfa(rootNode);
+		document.getElementById('tfaCancel').onclick = () => renderTfa(root);
 	}
 
-	function hienMaKhoiPhuc(content, dataset, loiNhan) {
-		content.innerHTML = `
-      <div class="tfa-rec"> <div class="tfa-rec-note">${esc(loiNhan)}</div> <div class="tfa-rec-grid">${(dataset || []).map((match) => `<code>${esc(match)}</code>`).join('')}</div>
+	function hienMaKhoiPhuc(bodyEl, codes, loiNhan) {
+		bodyEl.innerHTML = `
+      <div class="tfa-rec"> <div class="tfa-rec-note">${esc(loiNhan)}</div> <div class="tfa-rec-grid">${(codes || []).map((code) => `<code>${esc(code)}</code>`).join('')}</div>
         <div class="js-actions"> <button class="gcard-btn" id="tfaCopy">${esc(window.t('cs.tfa_copy_all'))}</button>
           <button class="gcard-btn ghost" id="tfaDone">${esc(window.t('cs.tfa_done'))}</button>
         </div> </div>`;
 		document.getElementById('tfaCopy').onclick = async () => {
 			try {
-				await navigator.clipboard.writeText((dataset || []).join('\n'));
+				await navigator.clipboard.writeText((codes || []).join('\n'));
 			} catch {}
 			document.getElementById('tfaCopy').textContent = window.t('cs.ac_copied');
 		};
@@ -12928,8 +12985,8 @@
           </div> </div> </div> `;
 		renderTokens();
 		document.getElementById('tkCreate').onclick = async () => {
-			const stat = document.getElementById('tkStatus');
-			stat.textContent = window.t('cs.ac_creating');
+			const statusEl = document.getElementById('tkStatus');
+			statusEl.textContent = window.t('cs.ac_creating');
 			const form = new FormData();
 			form.append('name', document.getElementById('tkName').value.trim());
 			form.append('scope', document.getElementById('tkScope').value);
@@ -12937,14 +12994,14 @@
 			try {
 				resp = await (await fetch('/auth/tokens', { method: 'POST', body: form })).json();
 			} catch {
-				stat.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.ch_net_err'));
+				statusEl.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.ch_net_err'));
 				return;
 			}
 			if (!resp.ok) {
-				stat.innerHTML = Icons.warn(resp.error || window.t('cs.ac_tk_fail'));
+				statusEl.innerHTML = Icons.warn(resp.error || window.t('cs.ac_tk_fail'));
 				return;
 			}
-			stat.textContent = '';
+			statusEl.textContent = '';
 			document.getElementById('tkName').value = '';
 			document.getElementById('tkNew').innerHTML = `
         <div class="tk-new"> <div class="tk-new-hd">${OK_ICON} ${esc(window.t('cs.ac_tk_new_hd'))}</div>
@@ -12954,12 +13011,12 @@
           <div class="gcard-meta">${esc(window.t('cs.ac_tk_nocli'))} <code>pip install naota-cli</code> · <a class="tk-doclink" href="https://github.com/vuongtex/naota/blob/main/docs/24-cli-terminal.md" target="_blank" rel="noopener">${esc(window.t('cs.ac_tk_seedoc'))} ↗</a></div>
         </div>`;
 			document.getElementById('tkCopy').onclick = () => {
-				const col = document.getElementById('tkCopy');
+				const copyBtn = document.getElementById('tkCopy');
 				try {
 					navigator.clipboard.writeText(resp.token || '');
-					col.textContent = window.t('cs.ac_copied');
+					copyBtn.textContent = window.t('cs.ac_copied');
 				} catch {
-					col.textContent = window.t('cs.ac_copy_manual');
+					copyBtn.textContent = window.t('cs.ac_copy_manual');
 				}
 			};
 			document.getElementById('tkHide').onclick = () => {
@@ -12970,43 +13027,43 @@
 	}
 
 	async function renderTokens() {
-		const pane = document.getElementById('tkList');
-		if (!pane) return;
+		const listEl = document.getElementById('tkList');
+		if (!listEl) return;
 		let data;
 		try {
 			data = await (await fetch('/auth/tokens')).json();
 		} catch {
-			pane.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc(window.t('cs.tk_read_err'))}</div>`;
+			listEl.innerHTML = `<div class="gcard-meta">${WARN_ICON} ${esc(window.t('cs.tk_read_err'))}</div>`;
 			return;
 		}
-		const set = data.tokens || [];
-		if (!set.length) {
-			pane.innerHTML = '<div class="gcard-meta">' + esc(window.t('cs.tk_empty')) + '</div>';
+		const tokens = data.tokens || [];
+		if (!tokens.length) {
+			listEl.innerHTML = '<div class="gcard-meta">' + esc(window.t('cs.tk_empty')) + '</div>';
 			return;
 		}
-		pane.innerHTML = set
-			.map((tm) => {
+		listEl.innerHTML = tokens
+			.map((token) => {
 				const dung =
-					Number(tm.last_used_at) > 0
+					Number(token.last_used_at) > 0
 						? window.t('cs.tk_last_used') +
 							' ' +
-							new Date(Number(tm.last_used_at) * 1000).toLocaleString(LOC())
+							new Date(Number(token.last_used_at) * 1000).toLocaleString(LOC())
 						: window.t('cs.tk_never_used');
 				const pv = window.t(
-					tm.scope === 'chat'
+					token.scope === 'chat'
 						? 'cs.tk_scope_chat'
-						: tm.scope === 'sync'
+						: token.scope === 'sync'
 							? 'cs.tk_scope_sync'
 							: 'cs.tk_scope_full',
 				);
 				return `<div class="tk-row">
-        <div class="tk-info"> <b>${esc(tm.name || window.t('cs.tk_noname'))}</b>
-          <span class="tk-meta"><code>${esc(tm.prefix || '')}…</code> · ${esc(pv)} · ${esc(dung)}</span>
-        </div> <button class="gcard-btn ghost tk-del" data-id="${esc(tm.id || '')}">${esc(window.t('cs.tk_revoke'))}</button>
+        <div class="tk-info"> <b>${esc(token.name || window.t('cs.tk_noname'))}</b>
+          <span class="tk-meta"><code>${esc(token.prefix || '')}…</code> · ${esc(pv)} · ${esc(dung)}</span>
+        </div> <button class="gcard-btn ghost tk-del" data-id="${esc(token.id || '')}">${esc(window.t('cs.tk_revoke'))}</button>
       </div>`;
 			})
 			.join('');
-		pane.querySelectorAll('.tk-del').forEach((btn) => {
+		listEl.querySelectorAll('.tk-del').forEach((btn) => {
 			btn.onclick = async () => {
 				if (!confirm(window.t('cs.tk_revoke_confirm'))) return;
 				const form = new FormData();
@@ -13020,27 +13077,27 @@
 	}
 
 	let _toastTimer = 0;
-	function toast(str, failed) {
+	function toast(message, failed) {
 		const prior = document.getElementById('csToast');
 		if (prior) prior.remove();
 		clearTimeout(_toastTimer);
-		const count = document.createElement('div');
-		count.id = 'csToast';
-		count.className = 'mp-toast';
-		count.setAttribute('role', failed ? 'alert' : 'status');
-		if (failed) count.style.background = 'var(--danger, #b42318)';
-		count.textContent = String(str || '');
-		document.body.appendChild(count);
+		const toastEl = document.createElement('div');
+		toastEl.id = 'csToast';
+		toastEl.className = 'mp-toast';
+		toastEl.setAttribute('role', failed ? 'alert' : 'status');
+		if (failed) toastEl.style.background = 'var(--danger, #b42318)';
+		toastEl.textContent = String(message || '');
+		document.body.appendChild(toastEl);
 		_toastTimer = setTimeout(
-			() => count.remove(),
-			Math.min(9000, Math.max(failed ? 5000 : 2500, count.textContent.length * 60)),
+			() => toastEl.remove(),
+			Math.min(9000, Math.max(failed ? 5000 : 2500, toastEl.textContent.length * 60)),
 		);
 	}
 	window.NaotaToast = toast;
 
-	async function saveSetting(part, dataObj) {
+	async function saveSetting(section, dataObj) {
 		const form = new FormData();
-		form.append('section', part);
+		form.append('section', section);
 		form.append('data', JSON.stringify(dataObj));
 		let resp;
 		try {
@@ -13048,7 +13105,7 @@
 		} catch {
 			resp = { ok: false };
 		}
-		if (part === 'model') {
+		if (section === 'model') {
 			forgetModelLists();
 			refreshModelUi();
 		}
@@ -13072,15 +13129,15 @@
 	if (typeof window !== 'undefined') window.NaotaRefreshModelUi = refreshModelUi;
 
 	function parkQuickSet(resetDrafts = false) {
-		const params = document.getElementById('quickSet');
-		const container = document.getElementById('quickSetHolder');
-		if (params && resetDrafts) {
-			delete params.dataset.generalReady;
-			params
+		const quickSet = document.getElementById('quickSet');
+		const holder = document.getElementById('quickSetHolder');
+		if (quickSet && resetDrafts) {
+			delete quickSet.dataset.generalReady;
+			quickSet
 				.querySelectorAll('[data-settings-ready]')
 				.forEach((el) => delete el.dataset.settingsReady);
 		}
-		if (params && container && params.parentNode !== container) container.appendChild(params);
+		if (quickSet && holder && quickSet.parentNode !== holder) holder.appendChild(quickSet);
 	}
 
 	// ---- Trang Cài đặt: nhúng #quickSet + bộ chọn nhà cung cấp giọng đọc ----
@@ -13091,34 +13148,34 @@
 	// Đây CHỈ là trạng thái + lối đi. Nút bấm mang data-settings-go="account" nên nó dùng chung
 	// đúng đường chuyển trang với mấy nút còn lại, không tự gọi navigateTo.
 	async function renderTfaRow() {
-		const line = document.getElementById('setTfaRow');
-		if (!line) return; // index.html bản cũ (cache) → bỏ qua, không làm sập trang
-		let anchor = {};
+		const tfaRow = document.getElementById('setTfaRow');
+		if (!tfaRow) return; // index.html bản cũ (cache) → bỏ qua, không làm sập trang
+		let status = {};
 		try {
-			anchor = await (await fetch('/auth/status')).json();
+			status = await (await fetch('/auth/status')).json();
 		} catch {
-			line.hidden = true;
+			tfaRow.hidden = true;
 			return;
 		}
 		// Chưa đặt mật khẩu thì chưa có gì để chồng lớp thứ hai lên. Nói thẳng thứ tự phải làm,
 		// thay vì hiện một nút bấm vào rồi mới biết là chưa tới lượt.
-		if (anchor.needs_setup) {
-			line.hidden = false;
-			line.innerHTML = `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b>${esc(window.t('cs.tfa_row_needpw_a'))}</b> ${esc(window.t('cs.tfa_row_needpw_b'))}`;
+		if (status.needs_setup) {
+			tfaRow.hidden = false;
+			tfaRow.innerHTML = `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b>${esc(window.t('cs.tfa_row_needpw_a'))}</b> ${esc(window.t('cs.tfa_row_needpw_b'))}`;
 			return;
 		}
-		const cn = Number(anchor.totp_recovery_left || 0);
-		line.hidden = false;
+		const codesLeft = Number(status.totp_recovery_left || 0);
+		tfaRow.hidden = false;
 		// totp_broken đứng TRƯỚC: khoá hỏng mà hiện "chưa bật" là chủ tưởng cập nhật đè mất
 		// 2FA, trong khi thật ra cổng đang đòi mã khôi phục .
-		line.innerHTML = anchor.totp_broken
+		tfaRow.innerHTML = status.totp_broken
 			? `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="tfa-low">${esc(window.t('cs.tfa_row_broken'))}</b>` +
 				` ${esc(window.t('cs.tfa_row_broken_b'))}` +
 				` <button class="s-btn" data-settings-go="account" data-ac-open="security">${esc(window.t('cs.tfa_row_fix'))}</button>`
-			: anchor.totp_enabled
+			: status.totp_enabled
 				? `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="tfa-on">${esc(window.t('cs.tfa_row_on'))}</b>` +
-					` · ${esc(window.t('cs.tfa_row_left', { so: cn }))}` +
-					(cn <= 2 ? ` <b class="tfa-low">${esc(window.t('cs.tfa_row_low'))}</b>` : '') +
+					` · ${esc(window.t('cs.tfa_row_left', { so: codesLeft }))}` +
+					(codesLeft <= 2 ? ` <b class="tfa-low">${esc(window.t('cs.tfa_row_low'))}</b>` : '') +
 					` <button class="s-btn-ghost" data-settings-go="account" data-ac-open="security">${esc(window.t('cs.tfa_row_manage'))}</button>`
 				: `${ic('shield')} ${esc(window.t('cs.ac_2fa_head'))}: <b class="tfa-off">${esc(window.t('cs.tfa_row_off'))}</b>` +
 					` ${esc(window.t('cs.tfa_off_note2'))}` +
@@ -13168,49 +13225,49 @@
 		try {
 			if (window.NaotaAudioDevices) window.NaotaAudioDevices.refresh();
 		} catch {}
-		let obj = null;
+		let cfg = null;
 		try {
-			obj = await (await fetch('/voice/options?brains=0', { cache: 'no-store' })).json();
+			cfg = await (await fetch('/voice/options?brains=0', { cache: 'no-store' })).json();
 		} catch {
-			obj = null;
+			cfg = null;
 		}
 		if (generation !== _renderGen) return;
-		if (!obj || !obj.ok) {
+		if (!cfg || !cfg.ok) {
 			$('vcNow').textContent = t('settings.v2_load_fail');
 			return;
 		}
-		const invoke = obj.call || {},
-			speech = obj.tts || {},
-			vv = obj.voice || {};
-		const opt = (value, text, current) =>
+		const callCfg = cfg.call || {},
+			ttsCfg = cfg.tts || {},
+			voiceCfg = cfg.voice || {};
+		const option = (value, text, current) =>
 			`<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(text)}</option>`;
 
 		// Dòng "Đang dùng": tên đường gọi, bộ não trả lời nhanh khi ở đường Cơ bản, và lý do khi
 		// máy đang ở đường dự phòng (chưa nối ChatGPT, Codex cũ, thiếu key...).
 		const engineLabel =
-			invoke.engine === 'chatgpt'
+			callCfg.engine === 'chatgpt'
 				? 'ChatGPT Live'
-				: invoke.engine === 'api'
-					? t('call.engine_api', { provider: LIVE_API_NAMES[invoke.live_provider] || 'API' })
+				: callCfg.engine === 'api'
+					? t('call.engine_api', { provider: LIVE_API_NAMES[callCfg.live_provider] || 'API' })
 					: t('call.engine_basic');
 		// the engine line moved into "what you will hear" (capNhatNghe below); the why stays as a dim line.
 		const pieces = [];
-		if (invoke.engine === 'basic' && obj.voice_brain && obj.voice_brain.id)
-			pieces.push(t('settings.vc_now_brain', { brain: obj.voice_brain.label }));
-		if (CALL_REASON[invoke.reason]) pieces.push(t(CALL_REASON[invoke.reason]));
+		if (callCfg.engine === 'basic' && cfg.voice_brain && cfg.voice_brain.id)
+			pieces.push(t('settings.vc_now_brain', { brain: cfg.voice_brain.label }));
+		if (CALL_REASON[callCfg.reason]) pieces.push(t(CALL_REASON[callCfg.reason]));
 		if (
-			invoke.engine !== 'chatgpt' &&
-			['auto', 'chatgpt'].includes(invoke.setting || 'auto') &&
-			CHATGPT_DETAIL[invoke.detail]
+			callCfg.engine !== 'chatgpt' &&
+			['auto', 'chatgpt'].includes(callCfg.setting || 'auto') &&
+			CHATGPT_DETAIL[callCfg.detail]
 		)
-			pieces.push(t(CHATGPT_DETAIL[invoke.detail]));
+			pieces.push(t(CHATGPT_DETAIL[callCfg.detail]));
 		const nowExtra = pieces.join(' ');
 
 		const luuGiong = async (payload) => {
-			const stat = $('vcStatus');
-			stat.textContent = t('settings.saving');
+			const statusEl = $('vcStatus');
+			statusEl.textContent = t('settings.saving');
 			const resp = await saveSetting('voice', payload);
-			stat.textContent = resp && resp.ok ? t('settings.vc_saved') : t('settings.save_failed');
+			statusEl.textContent = resp && resp.ok ? t('settings.vc_saved') : t('settings.save_failed');
 			_settings = null;
 			try {
 				if (window.NaotaVoiceMode) window.NaotaVoiceMode.refresh();
@@ -13219,28 +13276,28 @@
 		};
 
 		// Giọng Naota: mỗi đường gọi một bộ giọng.
-		const picker = $('vcVoice'),
+		const voiceSel = $('vcVoice'),
 			retryBtn = $('vcTry');
 		const edgePicker = $('voiceSel');
-		const simple = invoke.engine === 'basic';
-		const VOICE_CFG = window.NaotaVoiceCatalog || {
+		const simple = callCfg.engine === 'basic';
+		const catalog = window.NaotaVoiceCatalog || {
 			gioiCua: () => 'n',
-			tenDep: (val) => val,
-			nhomTheoGioi: (data) => ({ f: [], m: [], n: data || [] }),
+			tenDep: (name) => name,
+			nhomTheoGioi: (list) => ({ f: [], m: [], n: list || [] }),
 			lechGioi: () => null,
 			giongCungGioi: () => '',
 		};
-		const genderName = (grp) =>
-			grp === 'f' ? t('settings.vc_g_f') : grp === 'm' ? t('settings.vc_g_m') : '';
+		const genderName = (gender) =>
+			gender === 'f' ? t('settings.vc_g_f') : gender === 'm' ? t('settings.vc_g_m') : '';
 		// "Juniper · Nữ": the live voices are bare names, so the gender word is what tells them apart.
-		const nhanGiong = (val) =>
-			VOICE_CFG.tenDep(val) +
-			(genderName(VOICE_CFG.gioiCua(val)) ? ' · ' + genderName(VOICE_CFG.gioiCua(val)) : '');
-		const theoGioi = (dataset, cur, val = (val) => val) => {
-			const g = VOICE_CFG.nhomTheoGioi(dataset);
-			const nhom = (key, text) =>
-				g[key].length
-					? `<optgroup label="${esc(text)}">${g[key].map((elt) => opt(val(elt), nhanGiong(elt), cur)).join('')}</optgroup>`
+		const nhanGiong = (voice) =>
+			catalog.tenDep(voice) +
+			(genderName(catalog.gioiCua(voice)) ? ' · ' + genderName(catalog.gioiCua(voice)) : '');
+		const theoGioi = (voices, cur, mapValue = (val) => val) => {
+			const g = catalog.nhomTheoGioi(voices);
+			const nhom = (gender, heading) =>
+				g[gender].length
+					? `<optgroup label="${esc(heading)}">${g[gender].map((voice) => option(mapValue(voice), nhanGiong(voice), cur)).join('')}</optgroup>`
 					: '';
 			return (
 				nhom('f', t('settings.vc_grp_f')) +
@@ -13251,156 +13308,157 @@
 		// Reading voice (Edge, OpenAI, ElevenLabs): reads chat answers and voice notes, and is the call
 		// voice on the Basic path. On ChatGPT Live / Live over an API the list above holds the
 		// live voices, so the reading voice gets its own row (#vcReadVoice) instead of disappearing.
-		const readSelect = simple ? picker : $('vcReadVoice');
+		const readSel = simple ? voiceSel : $('vcReadVoice');
 		// the Edge voice saved on the server first; this browser's copy only when there is none.
-		const edgeNow = speech.edge_voice || (edgePicker ? edgePicker.value : '');
+		const edgeNow = ttsCfg.edge_voice || (edgePicker ? edgePicker.value : '');
 		const simpleVoice =
-			speech.provider === 'openai'
-				? 'openai:' + (speech.openai_voice || 'alloy')
-				: speech.provider === 'elevenlabs'
+			ttsCfg.provider === 'openai'
+				? 'openai:' + (ttsCfg.openai_voice || 'alloy')
+				: ttsCfg.provider === 'elevenlabs'
 					? 'elevenlabs'
 					: 'edge:' + edgeNow;
 		const basicList = () => {
 			const edgeOpts = edgePicker
 				? Array.from(edgePicker.options)
-						.map((val) => opt('edge:' + val.value, val.textContent, simpleVoice))
+						.map((voiceOpt) => option('edge:' + voiceOpt.value, voiceOpt.textContent, simpleVoice))
 						.join('')
 				: '';
-			const oaOn = speech.openai_key_set || speech.provider === 'openai';
+			const oaOn = ttsCfg.openai_key_set || ttsCfg.provider === 'openai';
 			return (
 				`<optgroup label="${esc(t('settings.vc_group_edge'))}">${edgeOpts}</optgroup>` +
 				(oaOn
-					? `<optgroup label="OpenAI">${OPENAI_TTS_VOICES.map((val) => opt('openai:' + val, nhanGiong(val), simpleVoice)).join('')}</optgroup>`
+					? `<optgroup label="OpenAI">${OPENAI_TTS_VOICES.map((voice) => option('openai:' + voice, nhanGiong(voice), simpleVoice)).join('')}</optgroup>`
 					: '') +
-				`<optgroup label="ElevenLabs">${opt('elevenlabs', t('settings.vc_eleven_opt'), simpleVoice)}</optgroup>`
+				`<optgroup label="ElevenLabs">${option('elevenlabs', t('settings.vc_eleven_opt'), simpleVoice)}</optgroup>`
 			);
 		};
 		let voicesLive = [];
-		if (invoke.engine === 'chatgpt') {
-			const entry = (obj.live_providers || []).find((val) => val.id === 'chatgpt') || {};
-			voicesLive = entry.voices || [];
-			picker.innerHTML = theoGioi(voicesLive, obj.chatgpt_voice || entry.default_voice);
-		} else if (invoke.engine === 'api') {
-			const entry = (obj.live_providers || []).find((val) => val.id === invoke.live_provider) || {};
-			voicesLive = entry.voices || [];
-			const current = voicesLive.includes(vv.live_voice)
-				? vv.live_voice
-				: entry.default_voice || voicesLive[0] || '';
-			picker.innerHTML = theoGioi(voicesLive, current);
+		if (callCfg.engine === 'chatgpt') {
+			const chatgpt = (cfg.live_providers || []).find((prov) => prov.id === 'chatgpt') || {};
+			voicesLive = chatgpt.voices || [];
+			voiceSel.innerHTML = theoGioi(voicesLive, cfg.chatgpt_voice || chatgpt.default_voice);
+		} else if (callCfg.engine === 'api') {
+			const liveProv =
+				(cfg.live_providers || []).find((prov) => prov.id === callCfg.live_provider) || {};
+			voicesLive = liveProv.voices || [];
+			const liveVoice = voicesLive.includes(voiceCfg.live_voice)
+				? voiceCfg.live_voice
+				: liveProv.default_voice || voicesLive[0] || '';
+			voiceSel.innerHTML = theoGioi(voicesLive, liveVoice);
 		}
 		// Đường Cơ bản: giọng Edge (miễn phí), giọng OpenAI khi đã có key ở trang Models, và giọng
 		// ElevenLabs riêng. Chọn giọng là chọn luôn nhà cung cấp.
-		readSelect.innerHTML = basicList();
+		readSel.innerHTML = basicList();
 		$('vcReadRow').hidden = simple;
 		// The first row says what it is for: one voice for everything on Basic, the call's own voice otherwise.
 		$('vcVoiceLbl').textContent = simple ? t('settings.vc_voice') : t('settings.vc_voice_call');
 		$('vcVoiceSub').textContent = simple
 			? t('settings.vc_voice_sub_basic')
 			: t('settings.vc_voice_sub_live', { engine: engineLabel });
-		retryBtn.hidden = invoke.engine === 'api'; // giọng của Live qua API không có mẫu thu sẵn
-		$('vcVoiceNote').hidden = !(simple && readSelect.value.startsWith('edge:'));
+		retryBtn.hidden = callCfg.engine === 'api'; // giọng của Live qua API không có mẫu thu sẵn
+		$('vcVoiceNote').hidden = !(simple && readSel.value.startsWith('edge:'));
 		$('vcRateRow').hidden = !simple; // tốc độ đọc chỉ áp cho giọng đọc của đường Cơ bản
-		$('vcOpenaiNote').hidden = !!speech.openai_key_set;
-		$('vcEleven').hidden = readSelect.value !== 'elevenlabs';
-		$('vcElKeySet').hidden = !speech.elevenlabs_key_set;
-		$('vcElVoice').value = speech.elevenlabs_voice || '';
+		$('vcOpenaiNote').hidden = !!ttsCfg.openai_key_set;
+		$('vcEleven').hidden = readSel.value !== 'elevenlabs';
+		$('vcElKeySet').hidden = !ttsCfg.elevenlabs_key_set;
+		$('vcElVoice').value = ttsCfg.elevenlabs_voice || '';
 
 		// Lines that say what you will hear, and a warning when the call and the reading voice are not the same
 		// gender, with a one-click fix that picks a call voice of the reading voice's gender.
-		const chuChon = (str) => {
-			const opt2 = Array.from(str.options || []).find((val) => val.value === str.value);
-			return opt2 ? opt2.textContent : '';
+		const chuChon = (select) => {
+			const picked = Array.from(select.options || []).find((optEl) => optEl.value === select.value);
+			return picked ? picked.textContent : '';
 		};
 		const capNhatNghe = () => {
-			const docLabel = chuChon(readSelect);
+			const readLabel = chuChon(readSel);
 			$('vcNow').innerHTML =
 				(simple
-					? `<div>${esc(t('settings.vc_hear_basic', { voice: docLabel }))}</div>`
-					: `<div>${esc(t('settings.vc_hear_call', { engine: engineLabel, voice: chuChon(picker) }))}</div>` +
-						`<div>${esc(t('settings.vc_hear_read', { voice: docLabel }))}</div>`) +
+					? `<div>${esc(t('settings.vc_hear_basic', { voice: readLabel }))}</div>`
+					: `<div>${esc(t('settings.vc_hear_call', { engine: engineLabel, voice: chuChon(voiceSel) }))}</div>` +
+						`<div>${esc(t('settings.vc_hear_read', { voice: readLabel }))}</div>`) +
 				(nowExtra ? `<div class="vc-now-why">${esc(nowExtra)}</div>` : '');
-			const skew = simple
+			const mismatch = simple
 				? null
-				: VOICE_CFG.lechGioi(
-						picker.value,
-						readSelect.value.startsWith('edge:') ? readSelect.value.slice(5) : readSelect.value,
+				: catalog.lechGioi(
+						voiceSel.value,
+						readSel.value.startsWith('edge:') ? readSel.value.slice(5) : readSel.value,
 					);
 			const pane = $('vcMismatch');
-			const switchTo = skew ? VOICE_CFG.giongCungGioi(voicesLive, skew.doc) : '';
-			pane.hidden = !(skew && switchTo);
-			if (skew && switchTo) {
+			const switchTo = mismatch ? catalog.giongCungGioi(voicesLive, mismatch.doc) : '';
+			pane.hidden = !(mismatch && switchTo);
+			if (mismatch && switchTo) {
 				$('vcMismatchTxt').textContent = t('settings.vc_mismatch', {
-					call: genderName(skew.goi).toLowerCase(),
-					read: genderName(skew.doc).toLowerCase(),
+					call: genderName(mismatch.goi).toLowerCase(),
+					read: genderName(mismatch.doc).toLowerCase(),
 				});
-				const repair = $('vcMismatchFix');
-				repair.textContent = t('settings.vc_mismatch_fix', { voice: nhanGiong(switchTo) });
-				repair.onclick = () => {
-					picker.value = switchTo;
-					picker.onchange();
+				const fixBtn = $('vcMismatchFix');
+				fixBtn.textContent = t('settings.vc_mismatch_fix', { voice: nhanGiong(switchTo) });
+				fixBtn.onclick = () => {
+					voiceSel.value = switchTo;
+					voiceSel.onchange();
 				};
 			}
 		};
 		// "Saved" right beside the field that changed: the old status line sat at the bottom of the card, far
 		// from where the owner was looking, so a save looked like nothing happened.
-		const daLuu = (node, resp) => {
+		const daLuu = (node, result) => {
 			if (!node) return;
 			node.textContent =
-				resp && resp.ok === false ? t('settings.save_failed') : t('settings.vc_saved_short');
-			node.classList.toggle('bad', !!(resp && resp.ok === false));
+				result && result.ok === false ? t('settings.save_failed') : t('settings.vc_saved_short');
+			node.classList.toggle('bad', !!(result && result.ok === false));
 			node.classList.add('on');
 			clearTimeout(node._tm);
 			node._tm = setTimeout(() => node.classList.remove('on'), 2600);
 		};
-		const savedNode = (str) => (str === picker ? $('vcVoiceSaved') : $('vcReadSaved'));
-		const pickReading = async (v) => {
-			$('vcVoiceNote').hidden = !(simple && v.startsWith('edge:'));
-			$('vcEleven').hidden = v !== 'elevenlabs';
+		const savedNode = (select) => (select === voiceSel ? $('vcVoiceSaved') : $('vcReadSaved'));
+		const pickReading = async (voice) => {
+			$('vcVoiceNote').hidden = !(simple && voice.startsWith('edge:'));
+			$('vcEleven').hidden = voice !== 'elevenlabs';
 			let resp = { ok: true };
-			if (v.startsWith('edge:')) {
+			if (voice.startsWith('edge:')) {
 				// Giọng Edge sống ở máy này (localStorage, app.js nghe sự kiện change của #voiceSel), và
 				// cả trên máy chủ để máy khác và ghi chú giọng nói dùng đúng giọng này.
 				if (edgePicker) {
-					edgePicker.value = v.slice(5);
+					edgePicker.value = voice.slice(5);
 					edgePicker.dispatchEvent(new Event('change'));
 				}
-				resp = await luuGiong({ tts_provider: 'edge', edge_voice: v.slice(5) });
-				speech.provider = 'edge';
-				speech.edge_voice = v.slice(5);
-			} else if (v.startsWith('openai:')) {
-				resp = await luuGiong({ tts_provider: 'openai', openai_tts_voice: v.slice(7) });
-				speech.provider = 'openai';
+				resp = await luuGiong({ tts_provider: 'edge', edge_voice: voice.slice(5) });
+				ttsCfg.provider = 'edge';
+				ttsCfg.edge_voice = voice.slice(5);
+			} else if (voice.startsWith('openai:')) {
+				resp = await luuGiong({ tts_provider: 'openai', openai_tts_voice: voice.slice(7) });
+				ttsCfg.provider = 'openai';
 			} else {
 				resp = await luuGiong({ tts_provider: 'elevenlabs' });
-				speech.provider = 'elevenlabs';
-				if (!speech.elevenlabs_key_set) $('vcElKey').focus();
+				ttsCfg.provider = 'elevenlabs';
+				if (!ttsCfg.elevenlabs_key_set) $('vcElKey').focus();
 				else loadElevenVoices();
 			}
-			daLuu(savedNode(readSelect), resp);
+			daLuu(savedNode(readSel), resp);
 			capNhatNghe();
 		};
-		picker.onchange = async () => {
-			const v = picker.value;
-			if (invoke.engine === 'chatgpt' || invoke.engine === 'api') {
+		voiceSel.onchange = async () => {
+			const voice = voiceSel.value;
+			if (callCfg.engine === 'chatgpt' || callCfg.engine === 'api') {
 				const resp = await luuGiong(
-					invoke.engine === 'chatgpt' ? { chatgpt_voice: v } : { live_voice: v },
+					callCfg.engine === 'chatgpt' ? { chatgpt_voice: voice } : { live_voice: voice },
 				);
-				daLuu(savedNode(picker), resp);
+				daLuu(savedNode(voiceSel), resp);
 				capNhatNghe();
 				return;
 			}
-			await pickReading(v);
+			await pickReading(voice);
 		};
-		if (!simple) readSelect.onchange = () => pickReading(readSelect.value);
+		if (!simple) readSel.onchange = () => pickReading(readSel.value);
 		capNhatNghe();
 		// Nghe thử: ChatGPT Live phát mẫu thu sẵn (dashboard/voices/<giọng>.mp3, không mở phiên
 		// realtime nào); đường Cơ bản đọc một câu bằng giọng đang chọn (app.js NaotaVoiceSample).
 		retryBtn.onclick = () => {
 			try {
 				if (window._vcSample) window._vcSample.pause();
-				if (invoke.engine === 'chatgpt') {
+				if (callCfg.engine === 'chatgpt') {
 					window._vcSample = new Audio(
-						'/static/voices/' + encodeURIComponent(picker.value) + '.mp3',
+						'/static/voices/' + encodeURIComponent(voiceSel.value) + '.mp3',
 					);
 					window._vcSample.play().catch(() => {});
 				} else if (window.NaotaVoiceSample) window.NaotaVoiceSample();
@@ -13416,15 +13474,15 @@
 		// decide turn-taking themselves, so the box only shows when the call really runs on an API key.
 		const liveEl = $('vcLiveBox');
 		if (liveEl) {
-			liveEl.hidden = invoke.engine !== 'api';
-			$('vcLiveProactive').value = vv.live_proactive === false ? 'off' : 'on';
-			$('vcLiveTurn').value = vv.live_turn || 'normal';
+			liveEl.hidden = callCfg.engine !== 'api';
+			$('vcLiveProactive').value = voiceCfg.live_proactive === false ? 'off' : 'on';
+			$('vcLiveTurn').value = voiceCfg.live_turn || 'normal';
 			$('vcLiveProactive').onchange = () =>
 				luuGiong({ live_proactive: $('vcLiveProactive').value === 'on' });
 			$('vcLiveTurn').onchange = () => luuGiong({ live_turn: $('vcLiveTurn').value });
 		}
 
-		$('vcEngine').value = invoke.setting || 'auto';
+		$('vcEngine').value = callCfg.setting || 'auto';
 		$('vcEngine').onchange = async () => {
 			await luuGiong({ call_engine: $('vcEngine').value });
 			renderVoiceCard(); // dòng "Đang dùng" và danh sách giọng đổi theo đường mới
@@ -13439,32 +13497,34 @@
 		const brainEl = $('vcBrainBox');
 		if (brainEl) brainEl.hidden = !simple;
 		const brainPicker = $('vcBrain');
-		const picks = obj.brain_choices || [];
-		const currentBrain = vv.mode === 'standard' ? 'main' : vv.brain_provider || 'auto';
-		const autoChoose = picks.find((btn) => btn.id === obj.brain_auto);
+		const picks = cfg.brain_choices || [];
+		const currentBrain = voiceCfg.mode === 'standard' ? 'main' : voiceCfg.brain_provider || 'auto';
+		const autoChoose = picks.find((choice) => choice.id === cfg.brain_auto);
 		brainPicker.innerHTML =
-			opt(
+			option(
 				'auto',
 				autoChoose
 					? t('settings.vc_brain_auto_pick', { brain: autoChoose.label })
 					: t('settings.vc_brain_auto'),
 				currentBrain,
 			) +
-			opt('main', t('settings.vc_brain_main'), currentBrain) +
+			option('main', t('settings.vc_brain_main'), currentBrain) +
 			picks
-				.map((btn) =>
-					opt(
-						btn.id,
-						btn.available ? btn.label : t('settings.vc_brain_unavailable', { brain: btn.label }),
+				.map((choice) =>
+					option(
+						choice.id,
+						choice.available
+							? choice.label
+							: t('settings.vc_brain_unavailable', { brain: choice.label }),
 						currentBrain,
 					),
 				)
 				.join('');
 		brainPicker.onchange = async () => {
-			const v = brainPicker.value;
-			const vendor = v === 'auto' || v === 'main' ? '' : v;
-			if (v === 'main') await luuGiong({ mode: 'standard', brain_provider: '' });
-			else await luuGiong({ mode: 'fast', brain_provider: vendor });
+			const choice = brainPicker.value;
+			const provider = choice === 'auto' || choice === 'main' ? '' : choice;
+			if (choice === 'main') await luuGiong({ mode: 'standard', brain_provider: '' });
+			else await luuGiong({ mode: 'fast', brain_provider: provider });
 			renderVoiceCard(); // dòng "Đang dùng" và ô Model đổi theo bộ não mới
 		};
 
@@ -13474,27 +13534,27 @@
 		const modelRow = $('vcBrainModelRow'),
 			modelPicker = $('vcBrainModel');
 		const modelOf =
-			currentBrain === 'main' ? '' : currentBrain === 'auto' ? obj.brain_auto || '' : currentBrain;
-		let activeModel = (vv.brain_models || {})[modelOf] || '';
-		const populateModels = (arr, busy) => {
-			const choose = picks.find((btn) => btn.id === modelOf) || {};
-			const spec = choose.default_model
-				? t('settings.vc_brain_model_default_named', { model: choose.default_model })
+			currentBrain === 'main' ? '' : currentBrain === 'auto' ? cfg.brain_auto || '' : currentBrain;
+		let activeModel = (voiceCfg.brain_models || {})[modelOf] || '';
+		const populateModels = (models, busy) => {
+			const choice = picks.find((candidate) => candidate.id === modelOf) || {};
+			const defaultModel = choice.default_model
+				? t('settings.vc_brain_model_default_named', { model: choice.default_model })
 				: t('settings.vc_brain_model_default');
-			const keys = arr.map((match) => match.id);
+			const ids = models.map((model) => model.id);
 			// Model đã lưu mà danh sách không còn (hãng đổi tên, gói bị bớt): vẫn hiện để người dùng thấy và đổi.
-			const absent =
-				activeModel && !keys.includes(activeModel)
-					? opt(
+			const missing =
+				activeModel && !ids.includes(activeModel)
+					? option(
 							activeModel,
 							busy ? activeModel : t('settings.vc_brain_model_missing', { model: activeModel }),
 							activeModel,
 						)
 					: '';
 			modelPicker.innerHTML =
-				opt('', spec, activeModel) +
-				absent +
-				arr.map((match) => opt(match.id, match.label || match.id, activeModel)).join('') +
+				option('', defaultModel, activeModel) +
+				missing +
+				models.map((model) => option(model.id, model.label || model.id, activeModel)).join('') +
 				(busy
 					? `<option value="" disabled>${esc(t('settings.vc_brain_model_loading'))}</option>`
 					: '');
@@ -13511,20 +13571,20 @@
 			fetch('/voice/brain-models?provider=' + encodeURIComponent(modelOf), { cache: 'no-store' })
 				.then((resp) => resp.json())
 				.catch(() => null)
-				.then((modelList) => {
+				.then((models) => {
 					if (generation === _renderGen)
-						populateModels((modelList && modelList.ok && modelList.models) || [], false);
+						populateModels((models && models.ok && models.models) || [], false);
 				});
 		}
 
 		// ElevenLabs: key chỉ gửi khi gõ key MỚI (ô để trống là giữ key cũ), Voice ID lưu khi rời ô.
 		$('vcElKey').onchange = async () => {
-			const k = $('vcElKey').value.trim();
-			if (!k) return;
-			const resp = await luuGiong({ elevenlabs_key: k });
+			const apiKey = $('vcElKey').value.trim();
+			if (!apiKey) return;
+			const resp = await luuGiong({ elevenlabs_key: apiKey });
 			if (resp && resp.ok) {
 				$('vcElKey').value = '';
-				speech.elevenlabs_key_set = true;
+				ttsCfg.elevenlabs_key_set = true;
 				$('vcElKeySet').hidden = false;
 				loadElevenVoices();
 			}
@@ -13534,7 +13594,7 @@
 		const elevenSel = $('vcElVoiceSel'),
 			elevenMsg = $('vcElVoiceMsg');
 		function loadElevenVoices() {
-			if (!speech.elevenlabs_key_set) return;
+			if (!ttsCfg.elevenlabs_key_set) return;
 			elevenMsg.textContent = t('settings.vc_el_loading');
 			fetch('/voice/elevenlabs/voices', { cache: 'no-store' })
 				.then((resp) => resp.json())
@@ -13547,22 +13607,22 @@
 						elevenMsg.textContent = (data && data.error) || t('settings.vc_el_load_fail');
 						return;
 					}
-					const cur = speech.elevenlabs_voice || '';
-					const row = (val) =>
-						opt(
-							val.id,
-							[val.name, [val.gender, val.accent].filter(Boolean).join(', ')]
+					const cur = ttsCfg.elevenlabs_voice || '';
+					const row = (voice) =>
+						option(
+							voice.id,
+							[voice.name, [voice.gender, voice.accent].filter(Boolean).join(', ')]
 								.filter(Boolean)
 								.join(' · '),
 							cur,
 						);
-					const own = data.voices.filter((val) => val.category !== 'premade'),
-						builtIn = data.voices.filter((val) => val.category === 'premade');
-					const familiar = data.voices.some((val) => val.id === cur);
+					const custom = data.voices.filter((voice) => voice.category !== 'premade'),
+						builtIn = data.voices.filter((voice) => voice.category === 'premade');
+					const known = data.voices.some((voice) => voice.id === cur);
 					elevenSel.innerHTML =
-						(cur && !familiar ? opt(cur, t('settings.vc_el_custom', { id: cur }), cur) : '') +
-						(own.length
-							? `<optgroup label="${esc(t('settings.vc_el_mine'))}">${own.map(row).join('')}</optgroup>`
+						(cur && !known ? option(cur, t('settings.vc_el_custom', { id: cur }), cur) : '') +
+						(custom.length
+							? `<optgroup label="${esc(t('settings.vc_el_mine'))}">${custom.map(row).join('')}</optgroup>`
 							: '') +
 						(builtIn.length
 							? `<optgroup label="${esc(t('settings.vc_el_premade'))}">${builtIn.map(row).join('')}</optgroup>`
@@ -13574,7 +13634,7 @@
 				});
 		}
 		elevenSel.onchange = () => {
-			speech.elevenlabs_voice = elevenSel.value;
+			ttsCfg.elevenlabs_voice = elevenSel.value;
 			$('vcElVoice').value = elevenSel.value;
 			return luuGiong({ elevenlabs_voice: elevenSel.value });
 		};
@@ -13584,13 +13644,13 @@
 			eleven_turbo_v2_5: 'settings.vc_el_model_turbo',
 			eleven_multilingual_v2: 'settings.vc_el_model_v2',
 		};
-		const elevenModels = (speech.elevenlabs_models || []).filter((match) => match.id);
-		const elevenModelNow = speech.elevenlabs_model || 'eleven_flash_v2_5';
+		const elevenModels = (ttsCfg.elevenlabs_models || []).filter((model) => model.id);
+		const elevenModelNow = ttsCfg.elevenlabs_model || 'eleven_flash_v2_5';
 		$('vcElModel').innerHTML = elevenModels
-			.map((match) =>
-				opt(
-					match.id,
-					EL_MODEL_LABEL[match.id] ? t(EL_MODEL_LABEL[match.id]) : match.id,
+			.map((model) =>
+				option(
+					model.id,
+					EL_MODEL_LABEL[model.id] ? t(EL_MODEL_LABEL[model.id]) : model.id,
 					elevenModelNow,
 				),
 			)
@@ -13600,18 +13660,18 @@
 
 		// Lỗi gần nhất khiến câu nói rơi về bộ não chính (server nhớ tới khi một lượt chạy tốt).
 		// Không có dòng này thì người dùng chỉ thấy mic "đi thẳng vào bộ não chính" mà không biết vì sao.
-		const lineEl = obj.last_error || {},
+		const lastErr = cfg.last_error || {},
 			elevenErr = $('v2LastErr');
-		elevenErr.hidden = !lineEl.error;
-		if (lineEl.error) {
-			const phut = Math.max(0, Math.round((Date.now() / 1000 - Number(lineEl.at || 0)) / 60));
+		elevenErr.hidden = !lastErr.error;
+		if (lastErr.error) {
+			const phut = Math.max(0, Math.round((Date.now() / 1000 - Number(lastErr.at || 0)) / 60));
 			elevenErr.innerHTML =
 				WARN_ICON +
 				' ' +
 				esc(
 					t('settings.v2_last_error', {
-						brain: lineEl.label || lineEl.provider || '?',
-						error: lineEl.error,
+						brain: lastErr.label || lastErr.provider || '?',
+						error: lastErr.error,
 						min: phut,
 					}),
 				);
@@ -13632,18 +13692,18 @@
 			if (['new', 'views', 'recent'].indexOf(stored.sort) >= 0) state.sort = stored.sort;
 		} catch {}
 		el.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		let links = [];
+		let shares = [];
 		try {
 			const resp = await fetch('/share/list');
 			const data = await resp.json();
-			links = (data && data.items) || [];
+			shares = (data && data.items) || [];
 		} catch {
 			el.innerHTML = `<div class="settings-page"><div class="settings-card compact"><p>${esc(t('app.err_net'))}</p></div></div>`;
 			return;
 		}
 		if (generation !== _renderGen) return;
-		const stats = (match) => match.stats || { views: 0, visitors: 0, last: 0, week: 0, days: [] };
-		const num = (count) => Number(count || 0).toLocaleString();
+		const stats = (share) => share.stats || { views: 0, visitors: 0, last: 0, week: 0, days: [] };
+		const fmtNum = (value) => Number(value || 0).toLocaleString();
 		draw();
 
 		function remember() {
@@ -13654,8 +13714,8 @@
 				);
 			} catch {}
 		}
-		function plain(val) {
-			return String(val || '')
+		function plain(text) {
+			return String(text || '')
 				.normalize('NFD')
 				.replace(/[̀-ͯ]/g, '')
 				.replace(/[đĐ]/g, 'd')
@@ -13663,45 +13723,46 @@
 		}
 		function visible() {
 			const tokens = plain(state.query).trim().split(/\s+/).filter(Boolean);
-			let result = links.filter((match) => {
-				if (state.filter === 'file' && match.loai === 'hoi_thoai') return false;
-				if (state.filter === 'chat' && match.loai !== 'hoi_thoai') return false;
-				if (state.filter === 'unseen' && stats(match).views > 0) return false;
+			let list = shares.filter((share) => {
+				if (state.filter === 'file' && share.loai === 'hoi_thoai') return false;
+				if (state.filter === 'chat' && share.loai !== 'hoi_thoai') return false;
+				if (state.filter === 'unseen' && stats(share).views > 0) return false;
 				if (!tokens.length) return true;
-				const hay = plain((match.ten || '') + ' ' + (match.path || '') + ' ' + (match.slug || ''));
-				return tokens.every((ww) => hay.indexOf(ww) >= 0);
+				const hay = plain((share.ten || '') + ' ' + (share.path || '') + ' ' + (share.slug || ''));
+				return tokens.every((word) => hay.indexOf(word) >= 0);
 			});
-			const via = {
-				new: (anchor, btn) => (btn.tao_luc || 0) - (anchor.tao_luc || 0),
-				views: (anchor, btn) =>
-					stats(btn).views - stats(anchor).views || (btn.tao_luc || 0) - (anchor.tao_luc || 0),
-				recent: (anchor, btn) =>
-					(stats(btn).last || 0) - (stats(anchor).last || 0) ||
-					(btn.tao_luc || 0) - (anchor.tao_luc || 0),
+			const sorters = {
+				new: (left, right) => (right.tao_luc || 0) - (left.tao_luc || 0),
+				views: (left, right) =>
+					stats(right).views - stats(left).views || (right.tao_luc || 0) - (left.tao_luc || 0),
+				recent: (left, right) =>
+					(stats(right).last || 0) - (stats(left).last || 0) ||
+					(right.tao_luc || 0) - (left.tao_luc || 0),
 			}[state.sort];
-			return result.slice().sort(via);
+			return list.slice().sort(sorters);
 		}
 
 		function draw() {
-			if (!links.length) {
+			if (!shares.length) {
 				el.innerHTML = `<div class="settings-page"><div class="settings-card compact">
           <p>${esc(t('share.empty'))}</p></div></div>`;
 				return;
 			}
 			const JI = window.NaotaInfo;
 			const infoBtn = () => (JI ? JI.btn(t('info.more')) : '');
-			const infoBody = (hh) => (JI ? JI.body(hh) : '<div class="info-body">' + hh + '</div>');
-			const sum = links.reduce((str, match) => str + stats(match).views, 0);
-			const weekNo = links.reduce((str, match) => str + stats(match).week, 0);
-			const showSearch = links.length > SHARE_SEARCH_MIN;
-			const chip = (value, k) =>
-				`<button type="button" class="share-chip${state.filter === value ? ' on' : ''}" data-share-filter="${value}" aria-pressed="${state.filter === value}">${esc(t(k))}</button>`;
-			const opt = (value, k) =>
-				`<option value="${value}"${state.sort === value ? ' selected' : ''}>${esc(t(k))}</option>`;
+			const infoBody = (markup) =>
+				JI ? JI.body(markup) : '<div class="info-body">' + markup + '</div>';
+			const totalViews = shares.reduce((acc, share) => acc + stats(share).views, 0);
+			const weekViews = shares.reduce((acc, share) => acc + stats(share).week, 0);
+			const showSearch = shares.length > SHARE_SEARCH_MIN;
+			const chip = (value, key) =>
+				`<button type="button" class="share-chip${state.filter === value ? ' on' : ''}" data-share-filter="${value}" aria-pressed="${state.filter === value}">${esc(t(key))}</button>`;
+			const option = (value, key) =>
+				`<option value="${value}"${state.sort === value ? ' selected' : ''}>${esc(t(key))}</option>`;
 			el.innerHTML = `<div class="settings-page"><div class="settings-card share-card">
-        <div class="share-sum"> <span class="share-stat"><b class="share-total">${links.length}</b> ${esc(t('share.live_links'))}</span>
-          <span class="share-stat">${ic('eye')}<b>${num(sum)}</b> ${esc(t('share.views'))}</span>
-          <span class="share-stat">${ic('trending-up')}<b>${num(weekNo)}</b> ${esc(t('share.in_7_days'))}</span>
+        <div class="share-sum"> <span class="share-stat"><b class="share-total">${shares.length}</b> ${esc(t('share.live_links'))}</span>
+          <span class="share-stat">${ic('eye')}<b>${fmtNum(totalViews)}</b> ${esc(t('share.views'))}</span>
+          <span class="share-stat">${ic('trending-up')}<b>${fmtNum(weekViews)}</b> ${esc(t('share.in_7_days'))}</span>
           ${infoBtn()} </div> ${infoBody(esc(t('share.warn')) + '<br><br>' + esc(t('share.stats_info')))}
         ${
 					showSearch
@@ -13710,13 +13771,13 @@
 						: ''
 				}
         <div class="share-tools"> <div class="share-chips" role="group">${chip('all', 'share.f_all')}${chip('file', 'share.f_file')}${chip('chat', 'share.f_chat')}${chip('unseen', 'share.f_unseen')}</div>
-          <label class="share-sort">${ic('arrow-up-down')}<select id="shareSort" aria-label="${esc(t('share.sort'))}">${opt('new', 'share.s_new')}${opt('views', 'share.s_views')}${opt('recent', 'share.s_recent')}</select></label>
+          <label class="share-sort">${ic('arrow-up-down')}<select id="shareSort" aria-label="${esc(t('share.sort'))}">${option('new', 'share.s_new')}${option('views', 'share.s_views')}${option('recent', 'share.s_recent')}</select></label>
         </div> <div class="share-count" id="shareCount"></div> <div class="share-list" id="shareList"></div> </div></div>`;
 			drawList();
-			const pane = el.querySelector('#shareSearch');
-			if (pane)
-				pane.oninput = () => {
-					state.query = pane.value;
+			const searchEl = el.querySelector('#shareSearch');
+			if (searchEl)
+				searchEl.oninput = () => {
+					state.query = searchEl.value;
 					state.page = 0;
 					drawList();
 				};
@@ -13728,10 +13789,10 @@
 					draw();
 				};
 			});
-			const picker = el.querySelector('#shareSort');
-			if (picker)
-				picker.onchange = () => {
-					state.sort = picker.value;
+			const sortSel = el.querySelector('#shareSort');
+			if (sortSel)
+				sortSel.onchange = () => {
+					state.sort = sortSel.value;
 					state.page = 0;
 					remember();
 					drawList();
@@ -13740,28 +13801,28 @@
 
 		// Filter, sort, then page with the shared pager (window.NaotaPager, same as Skills and the log panel).
 		function drawList() {
-			const pane = el.querySelector('#shareList');
-			if (!pane) return;
-			const lines = visible();
-			const total = el.querySelector('#shareCount');
-			if (total)
-				total.textContent =
+			const listEl = el.querySelector('#shareList');
+			if (!listEl) return;
+			const shown = visible();
+			const countEl = el.querySelector('#shareCount');
+			if (countEl)
+				countEl.textContent =
 					state.query.trim() || state.filter !== 'all'
-						? t('share.count', { so: lines.length, tong: links.length })
+						? t('share.count', { so: shown.length, tong: shares.length })
 						: '';
-			const blank = `<div class="share-empty">${esc(t('share.no_match'))}</div>`;
-			const PV = (typeof window !== 'undefined' && window.NaotaPager) || null;
-			if (PV) {
-				PV(pane, lines, SHARE_PER_PAGE, (pg) => pg.map(row).join(''), blank, {
+			const emptyHtml = `<div class="share-empty">${esc(t('share.no_match'))}</div>`;
+			const pager = (typeof window !== 'undefined' && window.NaotaPager) || null;
+			if (pager) {
+				pager(listEl, shown, SHARE_PER_PAGE, (slice) => slice.map(row).join(''), emptyHtml, {
 					page: state.page,
-					onPage: (entry) => {
-						state.page = entry;
+					onPage: (page) => {
+						state.page = page;
 					},
 				});
 			} else {
-				pane.innerHTML = lines.length ? lines.map(row).join('') : blank;
+				listEl.innerHTML = shown.length ? shown.map(row).join('') : emptyHtml;
 			}
-			pane.onclick = (ev) => {
+			listEl.onclick = (ev) => {
 				const btn =
 					ev && ev.target && ev.target.closest
 						? ev.target.closest(
@@ -13776,62 +13837,64 @@
 			};
 		}
 
-		function ago(section) {
-			const str = Math.max(0, Date.now() / 1000 - section);
-			if (str < 60) return t('share.ago_now');
-			if (str < 3600) return t('share.ago_min', { n: Math.floor(str / 60) });
-			if (str < 86400) return t('share.ago_hour', { n: Math.floor(str / 3600) });
-			if (str < 30 * 86400) return t('share.ago_day', { n: Math.floor(str / 86400) });
-			return when(section);
+		function ago(ts) {
+			const secs = Math.max(0, Date.now() / 1000 - ts);
+			if (secs < 60) return t('share.ago_now');
+			if (secs < 3600) return t('share.ago_min', { n: Math.floor(secs / 60) });
+			if (secs < 86400) return t('share.ago_hour', { n: Math.floor(secs / 3600) });
+			if (secs < 30 * 86400) return t('share.ago_day', { n: Math.floor(secs / 86400) });
+			return when(ts);
 		}
-		function when(section) {
+		function when(ts) {
 			try {
-				return new Date(section * 1000).toLocaleDateString();
+				return new Date(ts * 1000).toLocaleDateString();
 			} catch {
 				return '';
 			}
 		}
-		function spark(dayCount) {
-			const upper = Math.max.apply(null, (dayCount || []).concat([0]));
-			if (!upper) return '';
-			return `<span class="share-spark" title="${esc(t('share.chart'))}" aria-hidden="true">${dayCount
+		function spark(days) {
+			const peak = Math.max.apply(null, (days || []).concat([0]));
+			if (!peak) return '';
+			return `<span class="share-spark" title="${esc(t('share.chart'))}" aria-hidden="true">${days
 				.map(
-					(count) =>
-						`<i style="height:${count ? Math.max(12, Math.round((count / upper) * 100)) : 4}%"${count ? '' : ' class="z"'}></i>`,
+					(day) =>
+						`<i style="height:${day ? Math.max(12, Math.round((day / peak) * 100)) : 4}%"${day ? '' : ' class="z"'}></i>`,
 				)
 				.join('')}</span>`;
 		}
 
-		function row(match) {
-			const href = location.origin + match.url;
+		function row(share) {
+			const href = location.origin + share.url;
 			const name =
-				match.ten ||
-				String(match.path || '')
+				share.ten ||
+				String(share.path || '')
 					.split('/')
 					.pop() ||
-				match.path;
-			const stat = stats(match);
-			const chatEl = match.loai === 'hoi_thoai';
-			const spot = chatEl
+				share.path;
+			const shareStats = stats(share);
+			const isChat = share.loai === 'hoi_thoai';
+			const kindLabel = isChat
 				? ic('messages-square') + ' ' + esc(t('share.chat_label'))
-				: esc(match.path || '');
-			const visited = stat.views
-				? `<span class="share-views">${ic('eye')}<b>${num(stat.views)}</b></span>` +
-					`<span>${esc(t('share.visitors', { n: num(stat.visitors) }))}</span>` +
-					`<span>${esc(t('share.week', { n: num(stat.week) }))}</span>` +
-					(stat.last ? `<span>${esc(t('share.last_seen', { t: ago(stat.last) }))}</span>` : '')
+				: esc(share.path || '');
+			const viewsText = shareStats.views
+				? `<span class="share-views">${ic('eye')}<b>${fmtNum(shareStats.views)}</b></span>` +
+					`<span>${esc(t('share.visitors', { n: fmtNum(shareStats.visitors) }))}</span>` +
+					`<span>${esc(t('share.week', { n: fmtNum(shareStats.week) }))}</span>` +
+					(shareStats.last
+						? `<span>${esc(t('share.last_seen', { t: ago(shareStats.last) }))}</span>`
+						: '')
 				: `<span class="share-views none">${ic('eye-off')}${esc(t('share.never'))}</span>`;
-			const b = (attribute, value, glyph, k, klass) =>
-				`<button type="button" class="share-ib${klass ? ' ' + klass : ''}" ${attribute}="${esc(value)}" aria-label="${esc(t(k) + ': ' + name)}" title="${esc(t(k))}">${ic(glyph)}</button>`;
-			return `<div class="share-row" data-token="${esc(match.token)}">
-        <div class="share-info"> <div class="share-name">${esc(name)}</div> <div class="share-path">${spot}${match.tao_luc ? ' · ' + esc(when(match.tao_luc)) : ''}</div>
+			const b = (attribute, value, glyph, titleKey, cssClass) =>
+				`<button type="button" class="share-ib${cssClass ? ' ' + cssClass : ''}" ${attribute}="${esc(value)}" aria-label="${esc(t(titleKey) + ': ' + name)}" title="${esc(t(titleKey))}">${ic(glyph)}</button>`;
+			return `<div class="share-row" data-token="${esc(share.token)}">
+        <div class="share-info"> <div class="share-name">${esc(name)}</div> <div class="share-path">${kindLabel}${share.tao_luc ? ' · ' + esc(when(share.tao_luc)) : ''}</div>
           <a class="share-url" href="${esc(href)}" target="_blank" rel="noopener">${esc(href)}</a>
-          <div class="share-meta">${visited}${spark(stat.days)}</div>
+          <div class="share-meta">${viewsText}${spark(shareStats.days)}</div>
         </div> <div class="share-acts"> <a class="share-ib" href="${esc(href)}" target="_blank" rel="noopener" aria-label="${esc(t('share.a_open') + ': ' + name)}" title="${esc(t('share.a_open'))}">${ic('external-link')}</a>
           ${b('data-share-copy', href, 'copy', 'share.a_copy')}
-          ${b('data-share-qr', match.token, 'qr-code', 'share.a_qr')}
-          ${b('data-share-edit', match.token, 'pencil', 'share.a_edit')}
-          ${b('data-share-revoke', match.token, 'trash-2', 'share.a_revoke', 'bad')}
+          ${b('data-share-qr', share.token, 'qr-code', 'share.a_qr')}
+          ${b('data-share-edit', share.token, 'pencil', 'share.a_edit')}
+          ${b('data-share-revoke', share.token, 'trash-2', 'share.a_revoke', 'bad')}
         </div> </div>`;
 		}
 
@@ -13849,51 +13912,51 @@
 			};
 			writeClipboard(href, done);
 		}
-		function copyText(href, btn) {
-			writeClipboard(href, () => {
-				const before = btn.innerHTML;
+		function copyText(text, btn) {
+			writeClipboard(text, () => {
+				const oldHtml = btn.innerHTML;
 				btn.innerHTML = ic('check') + ' ' + esc(t('common.copied'));
 				setTimeout(() => {
-					btn.innerHTML = before;
+					btn.innerHTML = oldHtml;
 				}, 1400);
 			});
 		}
-		function writeClipboard(href, finished) {
+		function writeClipboard(text, onDone) {
 			if (navigator.clipboard && window.isSecureContext) {
 				navigator.clipboard
-					.writeText(href)
-					.then(finished)
+					.writeText(text)
+					.then(onDone)
 					.catch(() => {});
 			} else {
-				const opt = document.createElement('textarea');
-				opt.value = href;
-				document.body.appendChild(opt);
-				opt.select();
+				const area = document.createElement('textarea');
+				area.value = text;
+				document.body.appendChild(area);
+				area.select();
 				try {
 					document.execCommand('copy');
-					finished();
+					onDone();
 				} catch {}
-				opt.remove();
+				area.remove();
 			}
 		}
 
 		function qr(token) {
-			const match = links.find((val) => val.token === token);
-			if (!match) return;
-			const href = location.origin + match.url;
-			const src = (format, download) =>
+			const share = shares.find((item) => item.token === token);
+			if (!share) return;
+			const href = location.origin + share.url;
+			const src = (format, asDownload) =>
 				'/share/qr?token=' +
 				encodeURIComponent(token) +
 				'&origin=' +
 				encodeURIComponent(location.origin) +
 				'&fmt=' +
 				format +
-				(download ? '&dl=1' : '');
+				(asDownload ? '&dl=1' : '');
 			const dlg = document.createElement('div');
 			dlg.className = 'share-dlg-wrap';
 			dlg.innerHTML = `<div class="share-dlg-scrim" data-dlg="close"></div>
         <div class="share-dlg share-qr-dlg" role="dialog" aria-modal="true" aria-label="${esc(t('share.qr_title'))}">
-          <div class="share-dlg-h"><b>${esc(match.ten || t('share.qr_title'))}</b>
+          <div class="share-dlg-h"><b>${esc(share.ten || t('share.qr_title'))}</b>
             <button type="button" class="share-ib" data-dlg="close" aria-label="${esc(t('common.cancel'))}">${ic('x')}</button></div>
           <img class="share-qr-img" src="${esc(src('svg'))}" alt="${esc(t('share.qr_title') + ': ' + href)}" width="240" height="240">
           <div class="share-qr-url">${esc(href)}</div>
@@ -13909,15 +13972,15 @@
 				if (ev.key === 'Escape') close();
 			};
 			document.addEventListener('keydown', onKey);
-			dlg.querySelectorAll('[data-dlg="close"]').forEach((val) => {
-				val.onclick = close;
+			dlg.querySelectorAll('[data-dlg="close"]').forEach((closeBtn) => {
+				closeBtn.onclick = close;
 			});
 			const copy = dlg.querySelector('[data-dlg="copy"]');
 			if (copy) copy.onclick = () => copyText(href, copy);
 		}
 
 		function edit(token) {
-			const m = links.find((val) => val.token === token);
+			const m = shares.find((share) => share.token === token);
 			if (!m) return;
 			const dlg = document.createElement('div');
 			dlg.className = 'share-dlg-wrap';
@@ -13937,7 +14000,7 @@
 			document.body.appendChild(dlg);
 			const nameIn = dlg.querySelector('[data-dlg-name]');
 			const slugIn = dlg.querySelector('[data-dlg-slug]');
-			const err = dlg.querySelector('[data-dlg-err]');
+			const errEl = dlg.querySelector('[data-dlg-err]');
 			const close = () => {
 				document.removeEventListener('keydown', onKey);
 				dlg.remove();
@@ -13947,8 +14010,8 @@
 				else if (ev.key === 'Enter' && ev.target && ev.target.tagName === 'INPUT') save();
 			};
 			document.addEventListener('keydown', onKey);
-			dlg.querySelectorAll('[data-dlg="close"]').forEach((val) => {
-				val.onclick = close;
+			dlg.querySelectorAll('[data-dlg="close"]').forEach((closeBtn) => {
+				closeBtn.onclick = close;
 			});
 			const saveBtn = dlg.querySelector('[data-dlg="save"]');
 			if (saveBtn) saveBtn.onclick = () => save();
@@ -13975,26 +14038,26 @@
 						drawList();
 						return;
 					}
-					if (err) err.textContent = (resp && resp.error) || t('share.rename_fail');
+					if (errEl) errEl.textContent = (resp && resp.error) || t('share.rename_fail');
 				} catch {
-					if (err) err.textContent = t('share.rename_fail');
+					if (errEl) errEl.textContent = t('share.rename_fail');
 				}
 				if (saveBtn) saveBtn.disabled = false;
 			}
 		}
 
 		async function revoke(btn) {
-			const tok = btn.dataset.shareRevoke;
-			const match = links.find((val) => val.token === tok);
-			if (!window.confirm(t('share.revoke_ask', { ten: (match && match.ten) || tok }))) return;
+			const token = btn.dataset.shareRevoke;
+			const share = shares.find((item) => item.token === token);
+			if (!window.confirm(t('share.revoke_ask', { ten: (share && share.ten) || token }))) return;
 			btn.disabled = true;
 			try {
 				await fetch('/share/revoke', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ token: tok }),
+					body: JSON.stringify({ token: token }),
 				});
-				links = links.filter((val) => val.token !== tok);
+				shares = shares.filter((item) => item.token !== token);
 				draw();
 			} catch {
 				btn.disabled = false;
@@ -14006,7 +14069,7 @@
 		const generation = _renderGen;
 		parkQuickSet();
 		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		const str = await freshSettings();
+		const settings = await freshSettings();
 		if (generation !== _renderGen) return;
 		// MỘT CỘT, không phải lưới hai ô. Đã chốt: kiểu hai hàng hai ô trên điện
 		// thoại rất khó xem, và trang này hay được mở trên điện thoại (chỉnh con pet đang nằm ở
@@ -14014,7 +14077,7 @@
 		node.innerHTML =
 			'<div class="settings-page"><div class="settings-group-body pet-page-body" id="petPageBody"></div>' +
 			'<div class="settings-group-body pet-page-body" id="petMenuBody"></div></div>';
-		renderPetCard(node.querySelector('#petPageBody'), (str.dashboard || {}).pet);
+		renderPetCard(node.querySelector('#petPageBody'), (settings.dashboard || {}).pet);
 		// Mascot menu (pet-menu.js): add features and reorder them, last on the page. Its own host, so redrawing the
 		// look editor above never throws away a menu draft.
 		if (window.NaotaPetMenu) window.NaotaPetMenu.renderSettings(node.querySelector('#petMenuBody'));
@@ -14044,7 +14107,8 @@
 			// this body on its own, so the (i) helpers are local copies here.
 			const JI = window.NaotaInfo;
 			const infoBtn = () => (JI ? JI.btn(t('info.more')) : '');
-			const infoBody = (hh) => (JI ? JI.body(hh) : '<div class="info-body">' + hh + '</div>');
+			const infoBody = (markup) =>
+				JI ? JI.body(markup) : '<div class="info-body">' + markup + '</div>';
 			host.innerHTML = `<div class="settings-card"><div class="pet-editor" data-pet-editor>${P.editorHtml(current, OPTS_ED)}</div></div>
       <div class="settings-card">
         <div class="settings-card-head"><b>${esc(t(current.enabled ? 'settings.pet_state_on' : 'settings.pet_state_off'))}${infoBtn()}</b></div>
@@ -14058,20 +14122,20 @@
 			// phải chỗ duy nhất để lưu - nó là chỗ NÓI RA kết quả: đã vào máy chủ thật hay chưa.
 			// Trước đây không có gì trả lời câu đó, nên một khoá bị bộ lọc phía server bỏ qua thì
 			// im lặng tuyệt đối cho tới lần tải lại trang sau.
-			const speechToText = host.querySelector('#setPetStatus');
+			const statusEl = host.querySelector('#setPetStatus');
 			host.querySelector('#setPetSave').onclick = async (ev) => {
 				const button = ev.currentTarget;
 				button.disabled = true;
-				speechToText.textContent = t('settings.pet_saving');
+				statusEl.textContent = t('settings.pet_saving');
 				const resp = await P.luu();
 				button.disabled = false;
 				if (resp.ok) {
-					speechToText.innerHTML = OK_ICON + ' ' + esc(t('settings.pet_saved'));
+					statusEl.innerHTML = OK_ICON + ' ' + esc(t('settings.pet_saved'));
 					return;
 				}
 				// Khoá nào không vào được thì gọi tên nó ra: "không lưu được" chung chung thì người
 				// dùng không biết bỏ cái gì đi cho xong.
-				speechToText.innerHTML = Icons.warn(
+				statusEl.innerHTML = Icons.warn(
 					t('settings.pet_save_fail') + (resp.lech.length ? ' (' + resp.lech.join(', ') + ')' : ''),
 				);
 			};
@@ -14108,21 +14172,21 @@
 	// của MÁY NÀY, không gọi server: điện thoại để tự động còn máy bàn ghim tối là hợp lệ. Thẻ tự
 	// vẽ lại khi tông đổi từ chỗ khác (nút trên thanh trên cùng, đồng hồ tự động, tab khác), nên
 	// dòng "bây giờ đang nền..." không bao giờ nói sai tông đang thấy.
-	function themeNowText(TT) {
-		const index = TT.nextChange();
-		if (!index) return t('settings.theme.now_flat');
-		const lightMode = TT.isLight();
+	function themeNowText(theme) {
+		const next = theme.nextChange();
+		if (!next) return t('settings.theme.now_flat');
+		const lightMode = theme.isLight();
 		return t('settings.theme.now_auto', {
 			cur: t(lightMode ? 'settings.theme.cur_light' : 'settings.theme.cur_dark'),
 			next: t(lightMode ? 'settings.theme.cur_dark' : 'settings.theme.cur_light'),
-			at: index,
+			at: next,
 		});
 	}
 	function renderThemeBox(pane) {
-		const TT = window.naotaTheme;
-		if (!pane || !TT || !TT.mode) return;
-		const kind = TT.mode();
-		const plan = TT.schedule();
+		const theme = window.naotaTheme;
+		if (!pane || !theme || !theme.mode) return;
+		const kind = theme.mode();
+		const sched = theme.schedule();
 		// Khoá viết rõ từng cái (không ghép chuỗi) để test_i18n soát được chúng có trong từ điển.
 		const segButton = (
 			value,
@@ -14131,11 +14195,12 @@
 		) => `<button type="button" class="seg-btn ${kind === value ? 'sel' : ''}" data-theme-mode="${value}"
       aria-pressed="${kind === value}"><span class="seg-lb">${esc(lbl)}</span>
       <span class="seg-d">${esc(data)}</span></button>`;
-		const current = kind === 'auto' ? themeNowText(TT) : '';
+		const current = kind === 'auto' ? themeNowText(theme) : '';
 		// (i) helpers as local copies: a test runs this body on its own.
 		const JI = window.NaotaInfo;
 		const infoBtn = () => (JI ? JI.btn(t('info.more')) : '');
-		const infoBody = (hh) => (JI ? JI.body(hh) : '<div class="info-body">' + hh + '</div>');
+		const infoBody = (markup) =>
+			JI ? JI.body(markup) : '<div class="info-body">' + markup + '</div>';
 		// Hai ô giờ chỉ VẼ khi đang tự động, không dùng thuộc tính hidden: .qs-field là flex và
 		// display của nó đè hidden (đã cắn một lần ở thẻ giọng nói).
 		pane.innerHTML = `
@@ -14150,26 +14215,26 @@
 					? `
       <div class="qs-field">
         <label class="qs-lbl" for="vpThemeLight">${esc(t('settings.theme.light_from'))}</label>
-        <input type="time" class="js-input" id="vpThemeLight" value="${esc(plan.light)}">
+        <input type="time" class="js-input" id="vpThemeLight" value="${esc(sched.light)}">
       </div> <div class="qs-field">
         <label class="qs-lbl" for="vpThemeDark">${esc(t('settings.theme.dark_from'))}</label>
-        <input type="time" class="js-input" id="vpThemeDark" value="${esc(plan.dark)}">
+        <input type="time" class="js-input" id="vpThemeDark" value="${esc(sched.dark)}">
       </div> <div class="qs-hint" role="status">${esc(current)}</div>`
 					: ''
 			}`;
 		pane.querySelectorAll('[data-theme-mode]').forEach((btn) => {
-			btn.onclick = () => TT.setMode(btn.dataset.themeMode); // sự kiện naota-theme-change vẽ lại thẻ
+			btn.onclick = () => theme.setMode(btn.dataset.themeMode); // sự kiện naota-theme-change vẽ lại thẻ
 		});
 		const inLight = pane.querySelector('#vpThemeLight');
 		const inDark = pane.querySelector('#vpThemeDark');
 		const saveSchedule = () => {
-			if (!TT.setSchedule(inLight.value, inDark.value)) {
+			if (!theme.setSchedule(inLight.value, inDark.value)) {
 				toast(t('settings.theme.bad_time'), true);
 				return;
 			}
 			// Ô giờ còn giữ con trỏ nên thẻ không vẽ lại (xem bộ nghe bên dưới): chỉ thay dòng trạng thái.
-			const stat = pane.querySelector('[role=status]');
-			if (stat) stat.textContent = themeNowText(TT);
+			const statusEl = pane.querySelector('[role=status]');
+			if (statusEl) statusEl.textContent = themeNowText(theme);
 		};
 		if (inLight) inLight.onchange = saveSchedule;
 		if (inDark) inDark.onchange = saveSchedule;
@@ -14210,7 +14275,7 @@
 			button.onclick = () => select(button.dataset.settingsTab);
 			button.onkeydown = (ev) => {
 				const idx = tabList.indexOf(button.dataset.settingsTab);
-				const following =
+				const nextIdx =
 					ev.key === 'ArrowRight'
 						? (idx + 1) % tabList.length
 						: ev.key === 'ArrowLeft'
@@ -14220,9 +14285,9 @@
 								: ev.key === 'End'
 									? tabList.length - 1
 									: -1;
-				if (following >= 0) {
+				if (nextIdx >= 0) {
 					ev.preventDefault();
-					select(tabList[following]);
+					select(tabList[nextIdx]);
 				}
 			};
 		});
@@ -14239,30 +14304,31 @@
 
 	// Interface languages for the two pickers (Settings and the rail): the languages the server speaks
 	// plus dashboard-only dictionaries, a community `dashboard/i18n/xx.json` (German).
-	function uiLangChoices(str) {
-		return (str && (str.ui_lang_list || str.lang_list)) || [];
+	function uiLangChoices(settings) {
+		return (settings && (settings.ui_lang_list || settings.lang_list)) || [];
 	}
 
-	function uiLangForServer(code, str) {
-		const whole = (str && str.lang_list) || [];
-		if (whole.some((ln) => ln.ma === code)) return code;
-		return whole.some((ln) => ln.ma === 'en') ? 'en' : code;
+	function uiLangForServer(code, settings) {
+		const langs = (settings && settings.lang_list) || [];
+		if (langs.some((lang) => lang.ma === code)) return code;
+		return langs.some((lang) => lang.ma === 'en') ? 'en' : code;
 	}
 
 	async function renderSettings(node, tabName = 'general') {
 		const generation = _renderGen; // chốt token: nếu user đổi trang trong lúc await → bỏ render này
 		parkQuickSet(); // giữ #quickSet an toàn TRƯỚC khi ghi đè cviewBody
 		node.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
-		const str = await freshSettings();
+		const settings = await freshSettings();
 		if (generation !== _renderGen) return; // đã sang trang khác → KHÔNG ghi đè trang mới bằng nội dung cũ
-		const mdl = str.model || {};
-		const tgram = str.telegram || {};
-		const dash = str.dashboard || {};
-		const showGraph = dash.graph_enabled !== false;
-		const dropC2pa = !!(str.image || {}).strip_c2pa;
+		const modelCfg = settings.model || {};
+		const tgCfg = settings.telegram || {};
+		const dashCfg = settings.dashboard || {};
+		const showGraph = dashCfg.graph_enabled !== false;
+		const dropC2pa = !!(settings.image || {}).strip_c2pa;
 		const primaryProvId =
-			mdl.main?.provider || (mdl.engine === 'openrouter' ? 'openrouter' : 'anthropic-cli');
-		const mainProvider = (mdl.providers || []).find((entry) => entry.id === primaryProvId);
+			modelCfg.main?.provider ||
+			(modelCfg.engine === 'openrouter' ? 'openrouter' : 'anthropic-cli');
+		const mainProvider = (modelCfg.providers || []).find((entry) => entry.id === primaryProvId);
 		const brainEngine =
 			mainProvider?.label ||
 			{
@@ -14273,19 +14339,20 @@
 			}[primaryProvId] ||
 			primaryProvId;
 		const currentModel =
-			mdl.main?.model ||
-			(primaryProvId === 'openrouter' ? mdl.openrouter_model : mdl.claude_model) ||
+			modelCfg.main?.model ||
+			(primaryProvId === 'openrouter' ? modelCfg.openrouter_model : modelCfg.claude_model) ||
 			t('common.default');
 		const opt = (value, text, current) =>
 			`<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(text)}</option>`;
 		// Language here is the INTERFACE's only (owner, 2026-11-15): Naota replies in the language of whoever writes,
 		// like Claude or ChatGPT, so the "Naota replies in" picker is gone. A fixed reply language is said in the chat or
 		// written in the profile.
-		const lower = str.locale || {};
+		const locale = settings.locale || {};
 		const uiLang = (window.NaotaI18n && NaotaI18n.lang()) || 'vi';
 		// Timezone: what "today", "yesterday", reminders and report periods mean for Naota. Lives with the language
 		// pickers because both are "where and how I live", but it is saved separately (locale.tz), never inferred from language.
-		const zoneName = lower.tz || (str.locale_fmt && str.locale_fmt.tz) || 'Asia/Ho_Chi_Minh';
+		const zoneName =
+			locale.tz || (settings.locale_fmt && settings.locale_fmt.tz) || 'Asia/Ho_Chi_Minh';
 		// MỘT thẻ cho cả hai ô ngôn ngữ. Trước là hai thẻ riêng nằm cạnh nhau trong lưới,
 		// mỗi thẻ đúng một ô chọn - hai cái khung cho hai dòng chữ.
 		const langMarkup = `
@@ -14294,8 +14361,8 @@
         <div class="qs-field">
           <label class="qs-lbl" for="vpUiLang">${esc(t('settings.ui_lang.title'))}${infoBtn()}</label>
           <select class="js-input" id="vpUiLang">
-            ${uiLangChoices(str)
-							.map((ln) => opt(ln.ma, ln.ten, uiLang))
+            ${uiLangChoices(settings)
+							.map((lang) => opt(lang.ma, lang.ten, uiLang))
 							.join('')}
           </select> </div> ${infoBody(`${esc(t('settings.ui_lang.hint'))}
           <b>${esc(t('settings.ui_lang.beta'))}</b>`)}
@@ -14315,8 +14382,8 @@
           <div class="settings-status-grid">
             <div><span>Engine</span><b>${esc(brainEngine)}</b></div>
             <div><span>Model</span><b>${esc(currentModel)}</b></div>
-            <div><span>Workspace</span><b>${esc(str.workspace_name || 'NAOTA')}</b></div>
-            <div><span>Telegram</span><b>${esc(tgram.enabled ? t('settings.on') : t('settings.off'))}</b></div>
+            <div><span>Workspace</span><b>${esc(settings.workspace_name || 'NAOTA')}</b></div>
+            <div><span>Telegram</span><b>${esc(tgCfg.enabled ? t('settings.on') : t('settings.off'))}</b></div>
           </div> <div class="settings-links">
             <button data-settings-go="models"><span>◈</span><b>${esc(t('page.models.label'))}</b><small>${esc(t('settings.link_models_sub'))}</small></button>
             <button data-settings-go="channels"><span>${ic('send')}</span><b>${esc(t('page.channels.label'))}</b><small>${esc(t('settings.link_channels_sub'))}</small></button>
@@ -14361,9 +14428,9 @@
 			window.NaotaNapCham.goi('textsize', () =>
 				window.NaotaTextSizeBox.render(node.querySelector('#vpTextSizeBox')),
 			);
-		const mount = node.querySelector('.cs-host');
-		const params = document.getElementById('quickSet');
-		if (params && mount) mount.appendChild(params); // nhúng bộ điều khiển cũ vào trang (giữ handler)
+		const host = node.querySelector('.cs-host');
+		const quickSet = document.getElementById('quickSet');
+		if (quickSet && host) host.appendChild(quickSet); // nhúng bộ điều khiển cũ vào trang (giữ handler)
 		// Phải chạy TRƯỚC vòng nối [data-settings-go] bên dưới: nút "Bật ngay" nằm trong khối vừa
 		// nhúng, và nó dựa vào chính vòng đó để nối hành động chuyển trang.
 		await renderTfaRow();
@@ -14379,13 +14446,13 @@
 		if (generation !== _renderGen) return;
 		if (
 			tabName === 'general' &&
-			params &&
-			!params.dataset.generalReady &&
+			quickSet &&
+			!quickSet.dataset.generalReady &&
 			window.__naotaRefreshExtras
 		) {
 			try {
 				window.__naotaRefreshExtras();
-				params.dataset.generalReady = 'true';
+				quickSet.dataset.generalReady = 'true';
 			} catch {}
 		}
 		const langHost = document.getElementById('replyLangHost');
@@ -14422,7 +14489,7 @@
 					} catch {
 						/* noop */
 					}
-					await saveSetting('locale', { ui_lang: uiLangForServer(uiPicker.value, str) });
+					await saveSetting('locale', { ui_lang: uiLangForServer(uiPicker.value, settings) });
 					// Vẽ lại trang Cài đặt bằng từ điển mới - không thì phần khung (tiêu đề nhóm, thẻ,
 					// nút) vẫn tiếng cũ tới lần mở sau, nhìn như đổi ngôn ngữ "không ăn".
 					reloadSettings();
@@ -14452,17 +14519,17 @@
 		if (graphSwitch)
 			graphSwitch.onclick = async () => {
 				graphSwitch.disabled = true;
-				const following = !showGraph;
-				await saveSetting('dashboard', { graph_enabled: following });
-				graphEnabled = following;
+				const hideGraph = !showGraph;
+				await saveSetting('dashboard', { graph_enabled: hideGraph });
+				graphEnabled = hideGraph;
 				recomputeGraph();
 				reloadSettings();
 			};
 		// Gỡ dấu nguồn gốc AI: hỏi lại một lần khi BẬT (tắt thì cho về thẳng, vì về mặc định
 		// an toàn thì không cần cản). Chỉ đổi ảnh tạo MỚI, ảnh cũ giữ nguyên.
-		const setC2pa = async (remove) => {
-			if (remove && !confirm(window.t('cs.c2pa_confirm'))) return;
-			await saveSetting('image', { strip_c2pa: !!remove });
+		const setC2pa = async (strip) => {
+			if (strip && !confirm(window.t('cs.c2pa_confirm'))) return;
+			await saveSetting('image', { strip_c2pa: !!strip });
 			reloadSettings();
 		};
 		const c2paKeep = document.getElementById('setC2paKeep');
@@ -14470,12 +14537,12 @@
 		if (c2paKeep) c2paKeep.onclick = () => setC2pa(false);
 		if (c2paStrip) c2paStrip.onclick = () => setC2pa(true);
 
-		const moveOver = document.getElementById('setBrainMigrate');
-		if (moveOver)
-			moveOver.onclick = async () => {
+		const migrateBtn = document.getElementById('setBrainMigrate');
+		if (migrateBtn)
+			migrateBtn.onclick = async () => {
 				if (!confirm(window.t('cs.st_mig_confirm'))) return;
-				moveOver.disabled = true;
-				moveOver.textContent = window.t('cs.ov_mig_running');
+				migrateBtn.disabled = true;
+				migrateBtn.textContent = window.t('cs.ov_mig_running');
 				const form = new FormData();
 				form.append('brain', fbrain());
 				let resp = {};
@@ -14489,25 +14556,25 @@
 					outcome.innerHTML = resp.ok
 						? `${OK_ICON} ${(resp.moved || []).length ? esc(window.t('cs.ov_mig_moved')) + ' ' + (resp.moved || []).map(esc).join(', ') : esc(window.t('cs.st_mig_ok'))}${(resp.skipped || []).length ? `<br><span class="dim">${esc(window.t('cs.ov_mig_skipped'))} ${(resp.skipped || []).map(esc).join('; ')}</span>` : ''}`
 						: WARN_ICON + ' ' + esc(resp.error || window.t('cs.st_mig_err'));
-				moveOver.disabled = false;
-				moveOver.textContent = window.t('cs.ov_migrate_btn');
+				migrateBtn.disabled = false;
+				migrateBtn.textContent = window.t('cs.ov_migrate_btn');
 			};
 
 		const loadAutostart = async () => {
-			const part = document.getElementById('setAutostartSec');
-			if (!part) return;
-			let jj = {};
+			const section = document.getElementById('setAutostartSec');
+			if (!section) return;
+			let startup = {};
 			try {
-				jj = await (await fetch('/autostart', { cache: 'no-store' })).json();
+				startup = await (await fetch('/autostart', { cache: 'no-store' })).json();
 			} catch {
 				return;
 			}
-			if (generation !== _renderGen || !jj.supported) return;
-			part.style.display = '';
-			part.open = true;
-			const isOn = !!jj.enabled;
+			if (generation !== _renderGen || !startup.supported) return;
+			section.style.display = '';
+			section.open = true;
+			const isOn = !!startup.enabled;
 			document.getElementById('setAutoTag').textContent = isOn
-				? jj.ly_do
+				? startup.ly_do
 					? window.t('cs.st_auto_broken')
 					: window.t('cs.st_auto_on')
 				: window.t('cs.st_auto_off');
@@ -14520,20 +14587,22 @@
 						' <code>localhost:7777</code> ' +
 						esc(window.t('cs.st_auto_meta_on_b'))
 					: esc(window.t('cs.st_auto_meta_off'))) +
-				(jj.ly_do ? '<br><span class="dim">' + WARN_ICON + ' ' + esc(jj.ly_do) + '</span>' : '');
+				(startup.ly_do
+					? '<br><span class="dim">' + WARN_ICON + ' ' + esc(startup.ly_do) + '</span>'
+					: '');
 			const btn = document.getElementById('setAutoToggle');
 			// Cùng luật với thẻ ở trang Tổng quan (ovLoadAutostart): đang hỏng thì nút là Bật lại.
-			const broken = isOn && !!jj.ly_do;
+			const failed = isOn && !!startup.ly_do;
 			btn.style.display = '';
 			btn.disabled = false;
 			btn.textContent = window.t(
-				broken ? 'cs.ov_auto_btn_fix' : isOn ? 'cs.ov_auto_btn_off' : 'cs.ov_auto_btn_on',
+				failed ? 'cs.ov_auto_btn_fix' : isOn ? 'cs.ov_auto_btn_off' : 'cs.ov_auto_btn_on',
 			);
 			btn.onclick = async () => {
 				btn.disabled = true;
 				document.getElementById('setAutoStatus').textContent = window.t('settings.saving');
 				const form = new FormData();
-				form.append('enabled', isOn && !broken ? '0' : '1');
+				form.append('enabled', isOn && !failed ? '0' : '1');
 				let resp = {};
 				try {
 					resp = await (await fetch('/autostart', { method: 'POST', body: form })).json();
@@ -14626,21 +14695,21 @@
          Nền mờ vừa nói cho mắt biết "chạm ra ngoài là đóng", vừa là chỗ hứng cú chạm đó.
          z-index 5: trên nội dung, dưới chính ngăn kéo (6). */
       .chatpage.side-open::before{ content:""; position:absolute; inset:0; z-index:5; background:var(--scrim); } .chatpage-main{ padding:10px 12px 12px; } }`;
-		const stat = document.createElement('style');
-		stat.id = 'cp-css';
-		stat.textContent = style;
-		document.head.appendChild(stat);
+		const styleTag = document.createElement('style');
+		styleTag.id = 'cp-css';
+		styleTag.textContent = style;
+		document.head.appendChild(styleTag);
 	}
 
 	function _neoCuon() {
 		const caEl = document.getElementById('chatArea');
 		if (!caEl) return null;
 		if (caEl.scrollHeight - caEl.scrollTop - caEl.clientHeight < 90) return { day: true };
-		const above = caEl.getBoundingClientRect().top;
+		const top = caEl.getBoundingClientRect().top;
 		for (let idx = 0; idx < caEl.children.length; idx++) {
-			const count = caEl.children[idx],
-				resp = count.getBoundingClientRect();
-			if (resp.bottom > above) return { day: false, node: count, lech: resp.top - above };
+			const child = caEl.children[idx],
+				rect = child.getBoundingClientRect();
+			if (rect.bottom > top) return { day: false, node: child, lech: rect.top - top };
 		}
 		return { day: true };
 	}
@@ -14663,15 +14732,15 @@
 	}
 
 	function _borrowChatNodes(dest) {
-		const anchor = _neoCuon();
+		const scrollAnchor = _neoCuon();
 		_chatSlots = [];
-		CHAT_NODE_IDS.forEach((key) => {
-			const count = document.getElementById(key);
-			if (!count) return;
-			_chatSlots.push({ node: count, parent: count.parentNode, next: count.nextSibling });
-			dest.appendChild(count);
+		CHAT_NODE_IDS.forEach((id) => {
+			const node = document.getElementById(id);
+			if (!node) return;
+			_chatSlots.push({ node: node, parent: node.parentNode, next: node.nextSibling });
+			dest.appendChild(node);
 		});
-		_thaCuon(anchor);
+		_thaCuon(scrollAnchor);
 	}
 	let _neSlot = null;
 	let _narrowWatchOn = false;
@@ -14683,7 +14752,7 @@
 				if (ev.matches) return;
 				document
 					.querySelectorAll('[data-cot-trai-da-neo="1"].side-open')
-					.forEach((entry) => entry.classList.remove('side-open'));
+					.forEach((drawer) => drawer.classList.remove('side-open'));
 			});
 		} catch {}
 	}
@@ -14708,10 +14777,10 @@
 				page.classList.toggle('side-open');
 				return;
 			}
-			const probe = !page.classList.contains('side-thu');
-			page.classList.toggle('side-thu', probe);
+			const trial = !page.classList.contains('side-thu');
+			page.classList.toggle('side-thu', trial);
 			try {
-				localStorage.setItem('naota_chatside_thu', probe ? '1' : '0');
+				localStorage.setItem('naota_chatside_thu', trial ? '1' : '0');
 			} catch {}
 		};
 	}
@@ -14727,7 +14796,7 @@
 		if (!pg || !sideNode) return;
 		sideNode
 			.querySelectorAll(':scope > .cside-thu-btn, :scope > .cside-expand')
-			.forEach((count) => count.remove());
+			.forEach((btn) => btn.remove());
 		const narrow = () => window.matchMedia('(max-width: 860px)').matches;
 		const foldButton = document.createElement('button');
 		foldButton.className = 'cside-thu-btn';
@@ -14761,8 +14830,8 @@
 		if (!editor || !dest) return false;
 		if (!_neSlot) _neSlot = { node: editor, parent: editor.parentNode, next: editor.nextSibling };
 		dest.appendChild(editor);
-		const primary = dest.parentNode;
-		if (primary && primary.classList) primary.classList.add('edit-on');
+		const parent = dest.parentNode;
+		if (parent && parent.classList) parent.classList.add('edit-on');
 		try {
 			const _cp = document.getElementById('chatPage');
 			if (_cp && window.matchMedia('(max-width: 860px)').matches) _cp.classList.remove('side-open');
@@ -14770,37 +14839,39 @@
 		return true;
 	}
 	function _returnNoteEditor() {
-		const str = _neSlot;
-		if (!str || !str.parent) return;
-		const dest = str.node.parentNode;
-		const primary = dest && dest.parentNode;
-		if (primary && primary.classList) primary.classList.remove('edit-on');
-		if (str.next && str.next.parentNode === str.parent) str.parent.insertBefore(str.node, str.next);
-		else str.parent.appendChild(str.node);
+		const slot = _neSlot;
+		if (!slot || !slot.parent) return;
+		const home = slot.node.parentNode;
+		const parent = home && home.parentNode;
+		if (parent && parent.classList) parent.classList.remove('edit-on');
+		if (slot.next && slot.next.parentNode === slot.parent)
+			slot.parent.insertBefore(slot.node, slot.next);
+		else slot.parent.appendChild(slot.node);
 		_neSlot = null;
 		_neSyncFull();
 	}
 
 	let _vaultSlot = null;
 	function takeVaultPanel(dest) {
-		const count = document.querySelector('.hud-left');
-		if (!count || !dest) return false;
-		if (_vaultSlot && _vaultSlot.node === count) {
-			dest.appendChild(count);
+		const hudLeft = document.querySelector('.hud-left');
+		if (!hudLeft || !dest) return false;
+		if (_vaultSlot && _vaultSlot.node === hudLeft) {
+			dest.appendChild(hudLeft);
 			return true;
 		}
-		_vaultSlot = { node: count, parent: count.parentNode, next: count.nextSibling };
-		dest.appendChild(count);
+		_vaultSlot = { node: hudLeft, parent: hudLeft.parentNode, next: hudLeft.nextSibling };
+		dest.appendChild(hudLeft);
 		try {
 			renderVaultTree();
 		} catch {}
 		return true;
 	}
 	function _returnVaultPanel() {
-		const str = _vaultSlot;
-		if (!str || !str.parent) return;
-		if (str.next && str.next.parentNode === str.parent) str.parent.insertBefore(str.node, str.next);
-		else str.parent.appendChild(str.node);
+		const slot = _vaultSlot;
+		if (!slot || !slot.parent) return;
+		if (slot.next && slot.next.parentNode === slot.parent)
+			slot.parent.insertBefore(slot.node, slot.next);
+		else slot.parent.appendChild(slot.node);
 		_vaultSlot = null;
 	}
 	if (typeof window !== 'undefined') {
@@ -14821,34 +14892,34 @@
 				return Object.prototype.hasOwnProperty.call(VIEW_META, key);
 			},
 			go(key) {
-				const str = _navStore();
-				if (str && typeof str.go === 'function') str.go(key);
+				const navStore = _navStore();
+				if (navStore && typeof navStore.go === 'function') navStore.go(key);
 				else navigateTo(key);
 			},
 			// Cho THẤY một nhóm trên thanh bên mà KHÔNG đổi trang. Mọi mục đã nằm sẵn trên cột trái,
 			// nên chỉ cần bung thanh bên; nhóm có trang nằm trong menu tài khoản (Nâng cao, Hệ thống)
 			// thì mở menu đó. Trả false nếu không có nhóm đó.
 			openGroup(groupId) {
-				const grp = RAIL_GROUPS.find((groupRow) => groupRow.id === groupId);
-				const str = _navStore();
-				if (!grp || !str) return false;
-				if (str.collapsed) str.toggleCollapsed(); // đang thu gọn thì bung ra, không thì mục vẫn vô hình
+				const group = RAIL_GROUPS.find((row) => row.id === groupId);
+				const navStore = _navStore();
+				if (!group || !navStore) return false;
+				if (navStore.collapsed) navStore.toggleCollapsed(); // đang thu gọn thì bung ra, không thì mục vẫn vô hình
 				const inMenu = [...RAIL_MENU, ...RAIL_MENU_ADV];
-				if ((grp.ids || []).some((key) => inMenu.includes(key))) str.advOpen = true;
+				if ((group.ids || []).some((key) => inMenu.includes(key))) navStore.advOpen = true;
 				return true;
 			},
-			setCollapsed(probe) {
-				const str = _navStore();
-				if (!str) return false;
-				if (!!str.collapsed !== !!probe) str.toggleCollapsed();
+			setCollapsed(collapsed) {
+				const navStore = _navStore();
+				if (!navStore) return false;
+				if (!!navStore.collapsed !== !!collapsed) navStore.toggleCollapsed();
 				return true;
 			},
 			groupIds() {
-				return RAIL_GROUPS.map((grp) => grp.id).filter(Boolean);
+				return RAIL_GROUPS.map((group) => group.id).filter(Boolean);
 			},
 			active() {
-				const str = _navStore();
-				return (str && str.active) || 'home';
+				const navStore = _navStore();
+				return (navStore && navStore.active) || 'home';
 			},
 			giuKhungChat() {
 				return _chatSlots.length > 0 && TRANG_GIU_CHAT.includes(this.active());
@@ -14861,17 +14932,17 @@
 	function _returnChatNodes() {
 		_returnNoteEditor();
 		_returnVaultPanel();
-		const anchor = _neoCuon(); // đường VỀ cũng dời node, cũng mất chỗ đọc - xem _neoCuon
+		const scrollAnchor = _neoCuon(); // đường VỀ cũng dời node, cũng mất chỗ đọc - xem _neoCuon
 		for (let idx = _chatSlots.length - 1; idx >= 0; idx--) {
-			const str = _chatSlots[idx];
-			if (!str.parent) continue;
-			if (str.next && str.next.parentNode === str.parent)
-				str.parent.insertBefore(str.node, str.next);
-			else str.parent.appendChild(str.node);
+			const slot = _chatSlots[idx];
+			if (!slot.parent) continue;
+			if (slot.next && slot.next.parentNode === slot.parent)
+				slot.parent.insertBefore(slot.node, slot.next);
+			else slot.parent.appendChild(slot.node);
 		}
 		_chatSlots = [];
 		document.body.classList.remove('on-chat');
-		_thaCuon(anchor);
+		_thaCuon(scrollAnchor);
 	}
 
 	function renderChat(node) {
@@ -14923,7 +14994,7 @@
 		} catch {}
 
 		const sideNode = node.querySelector('#chatPageSide');
-		const datSideThu = (probe) => _setSideFolded(page, probe);
+		const datSideThu = (folded) => _setSideFolded(page, folded);
 		try {
 			if (localStorage.getItem('naota_chatside_thu') === '1') page.classList.add('side-thu');
 		} catch {}
@@ -14931,7 +15002,7 @@
 		// Cột Hội thoại/Thư mục kéo được ở đường biên phải (col-resize.js); màn hẹp là ngăn kéo, CSS ẩn tay kéo.
 		if (sideNode && window.NaotaColResize) {
 			// let go narrower than the fold point and the column folds away, as its collapse button does.
-			const otherSide = {
+			const sideApi = {
 				host: page,
 				varName: '--cp-side-w',
 				key: 'naota_cp_side_w',
@@ -14943,47 +15014,47 @@
 				total: () => page.clientWidth,
 				collapse: { below: window.NaotaColResize.FOLD_AT(220), run: () => datSideThu(true) },
 			};
-			window.NaotaColResize.apply(otherSide);
-			window.NaotaColResize.attach(sideNode, otherSide);
+			window.NaotaColResize.apply(sideApi);
+			window.NaotaColResize.attach(sideNode, sideApi);
 		}
 		node.querySelector('.cp-side-toggle').onclick = _neoCotTrai(page, sideNode, spot);
 		const mainNode = node.querySelector('.chatpage-main');
 		if (mainNode && spot) {
-			const datEditThu = (probe) => {
-				mainNode.classList.toggle('echat-thu', probe);
+			const datEditThu = (folded) => {
+				mainNode.classList.toggle('echat-thu', folded);
 				try {
-					localStorage.setItem('naota_editchat_thu', probe ? '1' : '0');
+					localStorage.setItem('naota_editchat_thu', folded ? '1' : '0');
 				} catch {}
 			};
 			try {
 				if (localStorage.getItem('naota_editchat_thu') === '1') mainNode.classList.add('echat-thu');
 			} catch {}
-			const evType = document.createElement('button');
-			evType.className = 'cedit-thu-btn';
-			evType.type = 'button';
-			evType.title = window.t('cs.cp_chat_collapse');
-			evType.dataset.i18nTitle = 'cs.cp_chat_collapse';
-			evType.innerHTML = ic('panel-left');
-			evType.onclick = () => datEditThu(true);
-			const emEl = document.createElement('button');
-			emEl.className = 'cedit-expand';
-			emEl.type = 'button';
-			emEl.title = window.t('cs.cp_chat_expand');
-			emEl.dataset.i18nTitle = 'cs.cp_chat_expand';
-			emEl.innerHTML = ic('panel-left');
-			emEl.onclick = () => datEditThu(false);
-			spot.appendChild(evType);
-			spot.appendChild(emEl);
+			const foldBtn = document.createElement('button');
+			foldBtn.className = 'cedit-thu-btn';
+			foldBtn.type = 'button';
+			foldBtn.title = window.t('cs.cp_chat_collapse');
+			foldBtn.dataset.i18nTitle = 'cs.cp_chat_collapse';
+			foldBtn.innerHTML = ic('panel-left');
+			foldBtn.onclick = () => datEditThu(true);
+			const expandBtn = document.createElement('button');
+			expandBtn.className = 'cedit-expand';
+			expandBtn.type = 'button';
+			expandBtn.title = window.t('cs.cp_chat_expand');
+			expandBtn.dataset.i18nTitle = 'cs.cp_chat_expand';
+			expandBtn.innerHTML = ic('panel-left');
+			expandBtn.onclick = () => datEditThu(false);
+			spot.appendChild(foldBtn);
+			spot.appendChild(expandBtn);
 		}
 		// Đường VỀ. Nút phóng to ở màn Naota nay dẫn thẳng sang trang này (lớp nổi .chat-stage đã
 		// bỏ), nên trang này phải có nút thu nhỏ, nếu không người dùng chỉ còn cách bấm rail.
 		node.querySelector('#cpMinBtn').onclick = () => navigateTo('home');
 		const caEl = document.getElementById('chatArea');
 		if (caEl) caEl.scrollTop = caEl.scrollHeight;
-		const colIdx = document.getElementById('chatInput');
-		if (colIdx) {
+		const inputEl = document.getElementById('chatInput');
+		if (inputEl) {
 			try {
-				colIdx.focus();
+				inputEl.focus();
 			} catch {}
 		}
 
@@ -15006,8 +15077,8 @@
 			collapseIcon: COLLAPSE_ICON,
 			i18nTick: 0,
 			unread: {},
-			groupUnread(grp) {
-				return !!(grp && grp.items && grp.items.some((entry) => this.unread[entry.id]));
+			groupUnread(group) {
+				return !!(group && group.items && group.items.some((item) => this.unread[item.id]));
 			},
 			get groups() {
 				void this.i18nTick;
@@ -15030,10 +15101,10 @@
 				this.advOpen = !this.advOpen;
 				if (!this.advOpen || !button) return;
 				setTimeout(() => {
-					const final =
+					const lastItem =
 						button.parentElement &&
 						button.parentElement.querySelector('.rail-adv-items > :last-child');
-					if (final) final.scrollIntoView({ block: 'nearest' });
+					if (lastItem) lastItem.scrollIntoView({ block: 'nearest' });
 				}, 60);
 			},
 			toggleCollapsed() {
@@ -15044,10 +15115,10 @@
 				} catch {}
 			},
 			go(key) {
-				const entry = RAIL_ITEMS.find((idx) => idx.id === key);
+				const item = RAIL_ITEMS.find((railItem) => railItem.id === key);
 				if (RAIL_MENU_ADV.includes(key)) this.advOpen = true; // mở trang Nâng cao từ chỗ khác: cho thấy nó nằm đâu
-				if (entry && entry.launch) {
-					entry.launch();
+				if (item && item.launch) {
+					item.launch();
 					recomputeGraph();
 					return;
 				} // launcher: không đổi view
@@ -15101,99 +15172,104 @@
 	let _neAuto = null;
 	let _neMic = null;
 	function _neDropAssist(dropIt) {
-		const automatic = _neAuto,
-			microphone = _neMic;
+		const autosave = _neAuto,
+			mic = _neMic;
 		_neAuto = null;
 		_neMic = null;
-		if (microphone) {
+		if (mic) {
 			try {
-				microphone.destroy();
+				mic.destroy();
 			} catch {}
 		}
-		return automatic ? automatic.close(dropIt) : Promise.resolve(true);
+		return autosave ? autosave.close(dropIt) : Promise.resolve(true);
 	}
 	let _neLichSu = []; // [{rel, name, ext}] theo thứ tự đi
 	let _neViTri = -1; // vị trí đang đứng trong _neLichSu
 	let _neDangDiLichSu = false;
 	const NE_LICH_SU_MAX = 50; // vệt là để quay lại chỗ vừa đọc, không phải nhật ký cả phiên
-	const _vtRaw = (relPath, download) =>
-		`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}${download ? '&dl=1' : ''}`;
-	const _vtNoAccent = (str) =>
-		(str || '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase();
+	const _vtRaw = (relPath, asDownload) =>
+		`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}${asDownload ? '&dl=1' : ''}`;
+	const _vtNoAccent = (text) =>
+		(text || '')
+			.toString()
+			.normalize('NFD')
+			.replace(/[̀-ͯ]/g, '')
+			.replace(/[đĐ]/g, 'd')
+			.toLowerCase();
 
-	async function _vtList(pth) {
-		const k = pth == null ? '\0home' : pth;
-		if (_vtCache.has(k)) return _vtCache.get(k);
-		const queryParams = pth == null ? '' : `&path=${encodeURIComponent(pth)}`;
+	async function _vtList(dir) {
+		const cacheKey = dir == null ? '\0home' : dir;
+		if (_vtCache.has(cacheKey)) return _vtCache.get(cacheKey);
+		const query = dir == null ? '' : `&path=${encodeURIComponent(dir)}`;
 		let list = [];
 		try {
 			const data = await (
-				await fetch(`/files/list?brain=${encodeURIComponent(fbrain())}${queryParams}`)
+				await fetch(`/files/list?brain=${encodeURIComponent(fbrain())}${query}`)
 			).json();
 			if (data && !data.error) {
 				list = data.items || [];
-				if (pth == null && data.home != null) _vtHome = data.home;
+				if (dir == null && data.home != null) _vtHome = data.home;
 			}
 		} catch {}
-		_vtCache.set(k, list);
+		_vtCache.set(cacheKey, list);
 		return list;
 	}
 
-	async function _vtRebuildReExpand(showDir, keepCache) {
+	async function _vtRebuildReExpand(reExpand, keepCache) {
 		const treeEl = document.getElementById('vaultTree');
 		if (!treeEl) return;
 		const wanted = new Map();
 		const want = (relPath, pinned) => {
-			const k = (pinned == null ? '' : pinned ? 'p:' : 't:') + relPath;
-			if (!wanted.has(k)) wanted.set(k, { rel: relPath, pin: pinned });
+			const key = (pinned == null ? '' : pinned ? 'p:' : 't:') + relPath;
+			if (!wanted.has(key)) wanted.set(key, { rel: relPath, pin: pinned });
 		};
-		treeEl.querySelectorAll('.vt-branch > .vt-children:not(.vt-hidden)').forEach((pane) => {
-			const el = pane.previousElementSibling;
+		treeEl.querySelectorAll('.vt-branch > .vt-children:not(.vt-hidden)').forEach((kids) => {
+			const el = kids.previousElementSibling;
 			if (el && el.dataset && el.dataset.rel) want(el.dataset.rel, !!el.closest('.vt-pins'));
 		});
-		const latest = !treeEl.querySelector('.vt-node'); // never drawn yet: the folders open by default still apply
-		if (showDir != null && showDir !== '') {
-			let innerEl;
-			if (_vtHome && showDir.indexOf(_vtHome + '/') === 0)
-				innerEl = showDir.slice(_vtHome.length + 1);
-			else if (!_vtHome) innerEl = showDir;
-			else innerEl = showDir === _vtHome ? '' : showDir;
-			const pinned = window.NaotaVaultPins;
-			pinned
-				.chain(innerEl, pinned.current(fbrain()), _vtHome || '')
+		const firstDraw = !treeEl.querySelector('.vt-node'); // never drawn yet: the folders open by default still apply
+		if (reExpand != null && reExpand !== '') {
+			let openFolders;
+			if (_vtHome && reExpand.indexOf(_vtHome + '/') === 0)
+				openFolders = reExpand.slice(_vtHome.length + 1);
+			else if (!_vtHome) openFolders = reExpand;
+			else openFolders = reExpand === _vtHome ? '' : reExpand;
+			const pins = window.NaotaVaultPins;
+			pins
+				.chain(openFolders, pins.current(fbrain()), _vtHome || '')
 				.forEach((relPath) => want(relPath, null));
 		}
 		if (!keepCache) {
 			_vtCache.clear();
 			_vtIndex = null;
 		}
-		await renderVaultTree({ keepState: !latest });
+		await renderVaultTree({ keepState: !firstDraw });
 		await _vtOpenPaths(
 			[...wanted.values()].sort(
-				(anchor, btn) => anchor.rel.split('/').length - btn.rel.split('/').length,
+				(left, right) => left.rel.split('/').length - right.rel.split('/').length,
 			),
 		);
 	}
 
-	async function _vtOpenPaths(arr) {
+	async function _vtOpenPaths(targets) {
 		const treeEl = document.getElementById('vaultTree');
 		if (!treeEl) return;
-		const escPicker = (str) =>
-			window.CSS && CSS.escape ? CSS.escape(str) : str.replace(/"/g, '\\"');
-		for (const item of arr) {
+		const escPicker = (text) =>
+			window.CSS && CSS.escape ? CSS.escape(text) : text.replace(/"/g, '\\"');
+		for (const item of targets) {
 			const relPath = typeof item === 'string' ? item : item.rel;
 			const pinned = typeof item === 'string' ? null : item.pin;
-			const els = [...treeEl.querySelectorAll(`.vt-node[data-rel="${escPicker(relPath)}"]`)];
+			const nodes = [...treeEl.querySelectorAll(`.vt-node[data-rel="${escPicker(relPath)}"]`)];
 			const el =
-				(pinned == null ? null : els.find((count) => !!count.closest('.vt-pins') === pinned)) ||
-				els[0];
+				(pinned == null ? null : nodes.find((node) => !!node.closest('.vt-pins') === pinned)) ||
+				nodes[0];
 			if (!el) continue;
-			const pane = el.parentElement && el.parentElement.querySelector(':scope > .vt-children');
-			if (pane && pane.classList.contains('vt-hidden')) {
+			const kids = el.parentElement && el.parentElement.querySelector(':scope > .vt-children');
+			if (kids && kids.classList.contains('vt-hidden')) {
 				el.click();
 				for (
 					let idx = 0;
-					idx < 25 && (pane.classList.contains('vt-hidden') || !pane.children.length);
+					idx < 25 && (kids.classList.contains('vt-hidden') || !kids.children.length);
 					idx++
 				)
 					await new Promise((resp) => setTimeout(resp, 30));
@@ -15253,71 +15329,71 @@
 	}
 
 	function _vtPinItems(relPath, folder) {
-		const pinList = window.NaotaVaultPins;
-		const pth = folder ? pinList.toBrain(relPath, _vtHome || '') : null;
-		if (!pth) return [];
-		const preferences = pinList.current(fbrain());
-		const starred = pinList.has(preferences.pinned, pth),
-			stayOpen = pinList.has(preferences.open, pth);
+		const pins = window.NaotaVaultPins;
+		const brainPath = folder ? pins.toBrain(relPath, _vtHome || '') : null;
+		if (!brainPath) return [];
+		const prefs = pins.current(fbrain());
+		const isPinned = pins.has(prefs.pinned, brainPath),
+			isOpenByDefault = pins.has(prefs.open, brainPath);
 		return [
 			{ sep: true },
 			{
-				icon: starred ? 'pin-off' : 'pin',
-				label: window.t(starred ? 'cs.vt_unpin' : 'cs.vt_pin'),
-				run: () => _vtTogglePref(relPath, pth, 'pinned'),
+				icon: isPinned ? 'pin-off' : 'pin',
+				label: window.t(isPinned ? 'cs.vt_unpin' : 'cs.vt_pin'),
+				run: () => _vtTogglePref(relPath, brainPath, 'pinned'),
 			},
 			{
-				icon: stayOpen ? 'folder' : 'folder-open',
-				label: window.t(stayOpen ? 'cs.vt_open_off' : 'cs.vt_open_on'),
-				run: () => _vtTogglePref(relPath, pth, 'open'),
+				icon: isOpenByDefault ? 'folder' : 'folder-open',
+				label: window.t(isOpenByDefault ? 'cs.vt_open_off' : 'cs.vt_open_on'),
+				run: () => _vtTogglePref(relPath, brainPath, 'open'),
 			},
 		];
 	}
 
-	async function _vtTogglePref(relPath, pth, input) {
-		const pinned = window.NaotaVaultPins,
+	async function _vtTogglePref(relPath, brainPath, listName) {
+		const pins = window.NaotaVaultPins,
 			brainName = fbrain();
-		const following = pinned.toggled(pinned.current(brainName), input, pth);
-		const enabledNow = pinned.has(following[input], pth);
-		const storing = pinned.save(brainName, following); // the tree redraws from the new lists right away, the request follows
-		await _vtRebuildReExpand(input === 'open' && enabledNow ? relPath : null, true);
+		const nextPrefs = pins.toggled(pins.current(brainName), listName, brainPath);
+		const nowOn = pins.has(nextPrefs[listName], brainPath);
+		const saving = pins.save(brainName, nextPrefs); // the tree redraws from the new lists right away, the request follows
+		await _vtRebuildReExpand(listName === 'open' && nowOn ? relPath : null, true);
 		const treeEl = document.getElementById('vaultTree');
-		if (treeEl && input === 'pinned' && enabledNow) treeEl.scrollTop = 0; // show where the folder went
-		if (!(await storing)) {
+		if (treeEl && listName === 'pinned' && nowOn) treeEl.scrollTop = 0; // show where the folder went
+		if (!(await saving)) {
 			alert(window.t('app.err_net'));
 			await _vtRebuildReExpand(null, true); // the lists went back to what the server has
 		}
 	}
 
-	function _vtMenu(btn, list) {
+	function _vtMenu(btn, items) {
 		document.getElementById('vtCreateMenu')?.remove();
 		const popup = document.createElement('div');
 		popup.id = 'vtCreateMenu';
 		popup.className = 'vt-create-menu';
 		popup.setAttribute('popover', 'auto');
 		popup.setAttribute('role', 'menu');
-		popup.innerHTML = list
-			.map((entry, position) =>
+		popup.innerHTML = items
+			.map((entry, idx) =>
 				entry.sep
 					? '<hr>'
-					: `<button type="button" role="menuitem" data-i="${position}"${entry.danger ? ' class="danger"' : ''}>${ic(entry.icon)} ${esc(entry.label)}</button>`,
+					: `<button type="button" role="menuitem" data-i="${idx}"${entry.danger ? ' class="danger"' : ''}>${ic(entry.icon)} ${esc(entry.label)}</button>`,
 			)
 			.join('');
-		popup.querySelectorAll('button').forEach((entry) => {
-			entry.onclick = () => {
+		popup.querySelectorAll('button').forEach((itemBtn) => {
+			itemBtn.onclick = () => {
 				popup.remove();
-				list[Number(entry.dataset.i)].run();
+				items[Number(itemBtn.dataset.i)].run();
 			};
 		});
 		document.body.appendChild(popup);
 		popup.showPopover();
-		const box = btn.getBoundingClientRect(),
-			ww = popup.offsetWidth,
-			hh = popup.offsetHeight;
-		const under = box.bottom + 4;
-		const upper = under + hh <= window.innerHeight - 8 ? under : box.top - hh - 4;
-		popup.style.left = Math.max(8, Math.min(box.left, window.innerWidth - ww - 8)) + 'px';
-		popup.style.top = Math.max(8, Math.min(upper, window.innerHeight - hh - 8)) + 'px';
+		const rect = btn.getBoundingClientRect(),
+			width = popup.offsetWidth,
+			height = popup.offsetHeight;
+		const under = rect.bottom + 4;
+		const top = under + height <= window.innerHeight - 8 ? under : rect.top - height - 4;
+		popup.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + 'px';
+		popup.style.top = Math.max(8, Math.min(top, window.innerHeight - height - 8)) + 'px';
 		popup.querySelector('button').focus();
 		popup.addEventListener('toggle', () => {
 			if (!popup.matches(':popover-open')) popup.remove();
@@ -15331,7 +15407,7 @@
 				? relPath.slice(0, relPath.lastIndexOf('/'))
 				: '';
 		let label = '';
-		const finished = await _askFileName(
+		const newName = await _askFileName(
 			{ title: window.t('cs.fm_new_dir_title'), saveLabel: window.t('cs.fm_create_do') },
 			(entered) => {
 				label = entered;
@@ -15342,7 +15418,7 @@
 				return _fileOpError('/files/mkdir', form);
 			},
 		);
-		if (finished) await _vtRevealInTree(dirPath ? dirPath + '/' + label : label, true);
+		if (newName) await _vtRevealInTree(dirPath ? dirPath + '/' + label : label, true);
 	}
 
 	async function _vtAddFile(relPath, folder) {
@@ -15351,42 +15427,42 @@
 			: relPath.includes('/')
 				? relPath.slice(0, relPath.lastIndexOf('/'))
 				: '';
-		let count = '',
-			pth = '';
-		const finished = await _askFileName(
+		let fileName = '',
+			filePath = '';
+		const newName = await _askFileName(
 			{
 				title: window.t('cs.fm_new_file_title'),
 				placeholder: window.t('cs.vt_new_file_ph'),
 				saveLabel: window.t('cs.fm_create_do'),
 			},
 			(entered) => {
-				count = /\.[a-z0-9]+$/i.test(entered) ? entered : entered + '.md'; // mặc định file markdown
-				pth = dirPath ? dirPath + '/' + count : count;
-				return _fileOpError('/files/write', _newFileForm(pth));
+				fileName = /\.[a-z0-9]+$/i.test(entered) ? entered : entered + '.md'; // mặc định file markdown
+				filePath = dirPath ? dirPath + '/' + fileName : fileName;
+				return _fileOpError('/files/write', _newFileForm(filePath));
 			},
 		);
-		if (!finished) return; // closed, or the name is taken: nothing was written and no other file is opened
+		if (!newName) return; // closed, or the name is taken: nothing was written and no other file is opened
 		await _vtRebuildReExpand(dirPath); // giữ thư mục đang mở + bung tới thư mục vừa tạo
-		const suffix = '.' + count.split('.').pop().toLowerCase();
-		openNote(pth, { name: count, ext: suffix, type: 'file' });
+		const suffix = '.' + fileName.split('.').pop().toLowerCase();
+		openNote(filePath, { name: fileName, ext: suffix, type: 'file' });
 	}
 
 	async function _vtRename(relPath, oldName) {
-		const finished = await _askFileName(
+		const newName = await _askFileName(
 			{
 				title: window.t('cs.fm_rename_title'),
 				value: oldName,
 				saveLabel: window.t('cs.fm_rename_do'),
 			},
-			(num) => {
+			(name) => {
 				const form = new FormData();
 				form.append('brain', fbrain());
 				form.append('path', relPath);
-				form.append('newname', num);
+				form.append('newname', name);
 				return _fileOpError('/files/rename', form);
 			},
 		);
-		if (!finished) return;
+		if (!newName) return;
 		await _vtReloadPins();
 		await _vtRebuildReExpand(null); // giữ nguyên các thư mục đang mở
 	}
@@ -15408,17 +15484,17 @@
 		await _vtRebuildReExpand(null); // giữ nguyên các thư mục đang mở
 	}
 	async function _vtReloadPins() {
-		const pinList = window.NaotaVaultPins,
-			preferences = pinList.current(fbrain());
-		if (preferences.pinned.length || preferences.open.length) await pinList.load(fbrain(), true);
+		const pins = window.NaotaVaultPins,
+			prefs = pins.current(fbrain());
+		if (prefs.pinned.length || prefs.open.length) await pins.load(fbrain(), true);
 	}
 
 	function _vtRowEl(entry, parentDir, level, pinSource) {
 		const relPath = parentDir ? parentDir + '/' + entry.name : entry.name;
 		const folder = entry.type === 'dir';
-		const pinList = window.NaotaVaultPins;
-		const vaultPath = folder ? pinList.toBrain(relPath, _vtHome || '') : null; // null: not a folder of this brain
-		const starred = !!vaultPath && pinList.has(pinList.current(fbrain()).pinned, vaultPath);
+		const pins = window.NaotaVaultPins;
+		const vaultPath = folder ? pins.toBrain(relPath, _vtHome || '') : null; // null: not a folder of this brain
+		const starred = !!vaultPath && pins.has(pins.current(fbrain()).pinned, vaultPath);
 		const wrapper = document.createElement('div');
 		wrapper.className = 'vt-branch';
 		const el = document.createElement('div');
@@ -15435,28 +15511,29 @@
 				: '') +
 			`<span class="vt-act"><button type="button" data-a="more" aria-haspopup="menu" title="${esc(window.t('cs.vt_more'))}" aria-label="${esc(window.t('cs.vt_more'))}">${ic('ellipsis')}</button></span>`;
 		if (!folder && relPath === _vtActivePath) el.classList.add('active');
-		const extra = el.querySelector('.vt-act button[data-a="more"]');
-		extra.onclick = (ev) => {
+		const moreBtn = el.querySelector('.vt-act button[data-a="more"]');
+		moreBtn.onclick = (ev) => {
 			ev.stopPropagation();
-			_vtRowMenu(extra, relPath, entry, folder);
+			_vtRowMenu(moreBtn, relPath, entry, folder);
 		};
 		wrapper.appendChild(el);
 		if (folder) {
 			const kidsBox = document.createElement('div');
 			kidsBox.className = 'vt-children vt-hidden';
 			wrapper.appendChild(kidsBox);
-			let ready = false;
+			let loaded = false;
 			el.onclick = async () => {
 				const chevron = el.querySelector('.vt-chev');
-				const opening = kidsBox.classList.contains('vt-hidden');
-				kidsBox.classList.toggle('vt-hidden', !opening);
-				chevron.classList.toggle('open', opening);
-				if (opening && !ready) {
-					ready = true;
+				const willOpen = kidsBox.classList.contains('vt-hidden');
+				kidsBox.classList.toggle('vt-hidden', !willOpen);
+				chevron.classList.toggle('open', willOpen);
+				if (willOpen && !loaded) {
+					loaded = true;
 					const children = await _vtList(relPath);
 					if (!children.length)
 						kidsBox.innerHTML = `<div class="vt-info" style="padding-left:${18 + level * 13}px">${esc(window.t('cs.vt_empty_dir'))}</div>`;
-					else children.forEach((key) => kidsBox.appendChild(_vtRowEl(key, relPath, level + 1)));
+					else
+						children.forEach((child) => kidsBox.appendChild(_vtRowEl(child, relPath, level + 1)));
 				}
 			};
 		} else {
@@ -15469,25 +15546,25 @@
 		if (_vtIndex) return _vtIndex;
 		const SKIP = new Set(['.git', 'node_modules', '__pycache__', '.obsidian', '.trash', '.venv']);
 		if (!_vtHome && !_vtCache.has(' home')) await _vtList(null);
-		const result = [];
-		const pendingList = [_vtHome || ''];
-		let protect = 0;
-		while (pendingList.length && result.length < 3000 && protect < 600) {
-			protect++;
-			const folder = pendingList.shift();
+		const found = [];
+		const queue = [_vtHome || ''];
+		let guard = 0;
+		while (queue.length && found.length < 3000 && guard < 600) {
+			guard++;
+			const folder = queue.shift();
 			const list = await _vtList(folder);
 			for (const entry of list) {
 				const relPath = folder ? folder + '/' + entry.name : entry.name;
 				if (entry.type === 'dir') {
 					if (!entry.name.startsWith('.') && !SKIP.has(entry.name)) {
-						result.push({ name: entry.name, type: 'dir', ext: '', path: relPath, dir: folder });
-						pendingList.push(relPath);
+						found.push({ name: entry.name, type: 'dir', ext: '', path: relPath, dir: folder });
+						queue.push(relPath);
 					}
-				} else result.push({ name: entry.name, ext: entry.ext, path: relPath, dir: folder });
+				} else found.push({ name: entry.name, ext: entry.ext, path: relPath, dir: folder });
 			}
 		}
-		_vtIndex = result;
-		return result;
+		_vtIndex = found;
+		return found;
 	}
 
 	function _vtRelHome(folder) {
@@ -15497,56 +15574,56 @@
 		return folder;
 	}
 
-	async function _vtRevealInTree(pth, folder = false) {
-		const entry = String(pth || '');
+	async function _vtRevealInTree(targetPath, folder = false) {
+		const target = String(targetPath || '');
 		const dirPath = folder
-			? entry
-			: entry.includes('/')
-				? entry.slice(0, entry.lastIndexOf('/'))
+			? target
+			: target.includes('/')
+				? target.slice(0, target.lastIndexOf('/'))
 				: _vtHome || '';
 		const field = document.getElementById('vaultSearch');
 		if (field) field.value = '';
-		const found = document.getElementById('vaultResults');
-		if (found) found.hidden = true;
+		const resultsEl = document.getElementById('vaultResults');
+		if (resultsEl) resultsEl.hidden = true;
 		const clearButton = document.getElementById('vaultSearchClear');
 		if (clearButton) clearButton.hidden = true;
 		const treeEl = document.getElementById('vaultTree');
 		if (treeEl) treeEl.hidden = false;
 		await _vtRebuildReExpand(dirPath);
-		_vtMarkActive(entry);
-		const picker = window.CSS && CSS.escape ? CSS.escape(entry) : entry.replace(/"/g, '\\"');
-		const el = treeEl && treeEl.querySelector(`.vt-node[data-rel="${picker}"]`);
+		_vtMarkActive(target);
+		const escaped = window.CSS && CSS.escape ? CSS.escape(target) : target.replace(/"/g, '\\"');
+		const el = treeEl && treeEl.querySelector(`.vt-node[data-rel="${escaped}"]`);
 		if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
 	}
 
-	function _vtRenderResults(pane, arr, withSnippet) {
-		pane.innerHTML = '';
-		arr.forEach((entry) => {
+	function _vtRenderResults(host, items, withSnippet) {
+		host.innerHTML = '';
+		items.forEach((item) => {
 			const node = document.createElement('div');
 			node.className = 'vr-item';
-			const folder = entry.type === 'dir';
-			const subtitle = withSnippet ? entry.snippet || '' : _vtRelHome(entry.dir);
+			const folder = item.type === 'dir';
+			const sub = withSnippet ? item.snippet || '' : _vtRelHome(item.dir);
 			node.innerHTML =
-				`<div class="vr-name"><span class="vt-ico">${folder ? ic('folder') : _fileIcon(entry.ext)}</span><span class="vr-label" title="${esc(entry.name)}">${esc(entry.name)}</span>` +
+				`<div class="vr-name"><span class="vt-ico">${folder ? ic('folder') : _fileIcon(item.ext)}</span><span class="vr-label" title="${esc(item.name)}">${esc(item.name)}</span>` +
 				`<button class="vr-loc" type="button" title="${esc(window.t('cs.vt_loc_title'))}">${esc(window.t('cs.fm_loc'))}</button></div>` +
-				(subtitle ? `<div class="vr-snip">${esc(subtitle)}</div>` : '');
+				(sub ? `<div class="vr-snip">${esc(sub)}</div>` : '');
 			node.onclick = () =>
 				folder
-					? _vtRevealInTree(entry.path, true)
-					: openNote(entry.path, { name: entry.name, ext: entry.ext, type: 'file' });
+					? _vtRevealInTree(item.path, true)
+					: openNote(item.path, { name: item.name, ext: item.ext, type: 'file' });
 			node.querySelector('.vr-loc').onclick = (ev) => {
 				ev.stopPropagation();
-				_vtRevealInTree(entry.path, folder);
+				_vtRevealInTree(item.path, folder);
 			};
-			pane.appendChild(node);
+			host.appendChild(node);
 		});
 	}
 
 	async function _vtNameSearch(query) {
-		const pane = document.getElementById('vaultResults');
-		if (!pane) return;
-		pane.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_searching'))}</div>`;
-		let matches = null;
+		const resultsEl = document.getElementById('vaultResults');
+		if (!resultsEl) return;
+		resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_searching'))}</div>`;
+		let results = null;
 		try {
 			const resp = await fetch(
 				`/files/search?brain=${encodeURIComponent(fbrain())}` +
@@ -15555,35 +15632,35 @@
 			if (resp.ok) {
 				const data = await resp.json().catch(() => ({}));
 				if (data && !data.error)
-					matches = (data.items || []).map((entry) => ({
-						name: entry.name,
-						ext: entry.ext,
-						path: entry.path,
-						type: entry.type || 'file',
-						dir: String(entry.path || '').includes('/')
-							? entry.path.slice(0, entry.path.lastIndexOf('/'))
+					results = (data.items || []).map((item) => ({
+						name: item.name,
+						ext: item.ext,
+						path: item.path,
+						type: item.type || 'file',
+						dir: String(item.path || '').includes('/')
+							? item.path.slice(0, item.path.lastIndexOf('/'))
 							: '',
 					}));
 			}
 		} catch {
 			/* mất mạng chốc lát → thử đường bò bên dưới */
 		}
-		if (matches === null) {
-			const index = await _vtBuildIndex();
+		if (results === null) {
+			const allFiles = await _vtBuildIndex();
 			const nq = _vtNoAccent(query);
-			matches = index.filter((file) => _vtNoAccent(file.name).includes(nq)).slice(0, 120);
+			results = allFiles.filter((item) => _vtNoAccent(item.name).includes(nq)).slice(0, 120);
 		}
-		if (!matches.length) {
-			pane.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_no_name', { q: query }))}</div>`;
+		if (!results.length) {
+			resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_no_name', { q: query }))}</div>`;
 			return;
 		}
-		_vtRenderResults(pane, matches, false);
+		_vtRenderResults(resultsEl, results, false);
 	}
 
 	async function _vtSearchContent(query) {
-		const pane = document.getElementById('vaultResults');
-		if (!pane) return;
-		pane.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_searching'))}</div>`;
+		const resultsEl = document.getElementById('vaultResults');
+		if (!resultsEl) return;
+		resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_searching'))}</div>`;
 		let res,
 			data = {};
 		try {
@@ -15595,39 +15672,38 @@
 			res = null;
 		}
 		if (!res || res.status === 404) {
-			pane.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_need_restart_a'))} <b>${esc(window.t('cs.vt_need_restart_b'))}</b> ${esc(window.t('cs.vt_need_restart_c'))} <b>${esc(window.t('cs.vt_need_restart_d'))}</b>.</div>`;
+			resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_need_restart_a'))} <b>${esc(window.t('cs.vt_need_restart_b'))}</b> ${esc(window.t('cs.vt_need_restart_c'))} <b>${esc(window.t('cs.vt_need_restart_d'))}</b>.</div>`;
 			return;
 		}
 		if (!res.ok) {
-			pane.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_search_err', { ma: res.status }))}</div>`;
+			resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_search_err', { ma: res.status }))}</div>`;
 			return;
 		}
 		const list = (data && data.items) || [];
 		if (!list.length) {
-			pane.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_no_content', { q: query }))}</div>`;
+			resultsEl.innerHTML = `<div class="vr-empty">${esc(window.t('cs.vt_no_content', { q: query }))}</div>`;
 			return;
 		}
-		_vtRenderResults(pane, list, true);
+		_vtRenderResults(resultsEl, list, true);
 	}
 
 	const _VT_DAILY_RE = /^(\d+\s*[-_.]\s*)?daily(\s*log)?$/i;
-	function _vtTodayDate(data) {
-		data = data || new Date();
-		const p = (count) => String(count).padStart(2, '0');
-		return data.getFullYear() + '-' + p(data.getMonth() + 1) + '-' + p(data.getDate());
+	function _vtTodayDate(when) {
+		when = when || new Date();
+		const p = (num) => String(num).padStart(2, '0');
+		return when.getFullYear() + '-' + p(when.getMonth() + 1) + '-' + p(when.getDate());
 	}
-	function _vtDailyFolder(list) {
-		const match = (list || []).find(
-			(entry) =>
-				entry && entry.type === 'dir' && _VT_DAILY_RE.test(String(entry.name || '').trim()),
+	function _vtDailyFolder(items) {
+		const found = (items || []).find(
+			(item) => item && item.type === 'dir' && _VT_DAILY_RE.test(String(item.name || '').trim()),
 		);
-		return match ? match.name : '01 - Daily Log';
+		return found ? found.name : '01 - Daily Log';
 	}
 	function _vtDailyTemplate(day) {
-		const [yy, match, data] = day.split('-').map(Number);
+		const [year, month, dayNum] = day.split('-').map(Number);
 		let dayOfWeek = '';
 		try {
-			dayOfWeek = new Date(yy, match - 1, data).toLocaleDateString(LOC(), { weekday: 'long' });
+			dayOfWeek = new Date(year, month - 1, dayNum).toLocaleDateString(LOC(), { weekday: 'long' });
 		} catch {}
 		dayOfWeek = dayOfWeek ? dayOfWeek.charAt(0).toUpperCase() + dayOfWeek.slice(1) : '';
 		return (
@@ -15655,28 +15731,28 @@
 			const dir = _vtDailyFolder(rootItems);
 			const day = _vtTodayDate();
 			const relPath = (_vtHome ? _vtHome + '/' : '') + dir + '/' + day + '.md';
-			let present;
+			let exists;
 			try {
 				const resp = await fetch(
 					`/files/read?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}`,
 				);
-				present = resp.status !== 404;
+				exists = resp.status !== 404;
 			} catch {
 				alert(window.t('cs.vt_daily_fail'));
 				return;
 			}
-			if (!present) {
+			if (!exists) {
 				const form = new FormData();
 				form.append('brain', fbrain());
 				form.append('path', relPath);
 				form.append('content', _vtDailyTemplate(day));
 				form.append('create', '1'); // another tab made the note meanwhile: the server keeps it (409) and it opens below
-				let good = false;
+				let created = false;
 				try {
-					const ww = await fetch('/files/write', { method: 'POST', body: form });
-					good = ww.ok || ww.status === 409;
+					const resp = await fetch('/files/write', { method: 'POST', body: form });
+					created = resp.ok || resp.status === 409;
 				} catch {}
-				if (!good) {
+				if (!created) {
 					alert(window.t('cs.vt_daily_fail'));
 					return;
 				}
@@ -15715,7 +15791,7 @@
 		const results = document.getElementById('vaultResults');
 		if (!input || !tree) return;
 		let mode = 'name',
-			tm = null;
+			timer = null;
 		const apply = () => {
 			const query = input.value.trim();
 			if (clearBtn) clearBtn.hidden = !query;
@@ -15730,13 +15806,13 @@
 			else _vtSearchContent(query);
 		};
 		const deb = () => {
-			clearTimeout(tm);
-			tm = setTimeout(apply, mode === 'name' ? 150 : 280);
+			clearTimeout(timer);
+			timer = setTimeout(apply, mode === 'name' ? 150 : 280);
 		};
 		input.addEventListener('input', deb);
 		input.addEventListener('keydown', (ev) => {
 			if (ev.key === 'Enter') {
-				clearTimeout(tm);
+				clearTimeout(timer);
 				apply();
 			} else if (ev.key === 'Escape') {
 				input.value = '';
@@ -15749,53 +15825,53 @@
 				apply();
 				input.focus();
 			};
-		const setMode = (match) => {
-			mode = match;
-			chipName.classList.toggle('active', match === 'name');
-			chipContent.classList.toggle('active', match === 'content');
+		const setMode = (nextMode) => {
+			mode = nextMode;
+			chipName.classList.toggle('active', nextMode === 'name');
+			chipContent.classList.toggle('active', nextMode === 'content');
 			apply();
 		};
 		chipName.onclick = () => setMode('name');
 		chipContent.onclick = () => setMode('content');
-		const notFound = document.getElementById('vtNewFile'),
-			nodeEl = document.getElementById('vtNewDir'),
-			refresh = document.getElementById('vtRefresh');
-		const down = document.getElementById('vtDaily');
-		if (down) down.onclick = () => _vtOpenTodayNote();
-		if (refresh)
-			refresh.onclick = () => {
+		const newFileBtn = document.getElementById('vtNewFile'),
+			newDirBtn = document.getElementById('vtNewDir'),
+			refreshBtn = document.getElementById('vtRefresh');
+		const dailyBtn = document.getElementById('vtDaily');
+		if (dailyBtn) dailyBtn.onclick = () => _vtOpenTodayNote();
+		if (refreshBtn)
+			refreshBtn.onclick = () => {
 				_vtCache.clear();
 				_vtIndex = null;
 				renderVaultTree();
 			};
-		if (notFound) notFound.onclick = () => _vtCreateMenu(notFound, _vtHome || '', true);
-		if (nodeEl)
-			nodeEl.onclick = async () => {
-				const finished = await _askFileName(
+		if (newFileBtn) newFileBtn.onclick = () => _vtCreateMenu(newFileBtn, _vtHome || '', true);
+		if (newDirBtn)
+			newDirBtn.onclick = async () => {
+				const newName = await _askFileName(
 					{ title: window.t('cs.fm_new_dir_title'), saveLabel: window.t('cs.fm_create_do') },
-					(count) => {
+					(name) => {
 						const form = new FormData();
 						form.append('brain', fbrain());
 						form.append('path', _vtHome || '');
-						form.append('name', count);
+						form.append('name', name);
 						return _fileOpError('/files/mkdir', form);
 					},
 				);
-				if (finished) {
+				if (newName) {
 					_vtCache.clear();
 					renderVaultTree();
 				}
 			};
-		const voiceCfg = document.getElementById('vtCollapse'),
-			draw = document.getElementById('vtExpand');
-		const datVaultThu = (probe) => {
-			document.body.classList.toggle('vault-thu', probe);
+		const collapseBtn = document.getElementById('vtCollapse'),
+			expandBtn = document.getElementById('vtExpand');
+		const datVaultThu = (folded) => {
+			document.body.classList.toggle('vault-thu', folded);
 			try {
-				localStorage.setItem('naota_vault_thu', probe ? '1' : '0');
+				localStorage.setItem('naota_vault_thu', folded ? '1' : '0');
 			} catch {}
 		};
-		if (voiceCfg) voiceCfg.onclick = () => datVaultThu(true);
-		if (draw) draw.onclick = () => datVaultThu(false);
+		if (collapseBtn) collapseBtn.onclick = () => datVaultThu(true);
+		if (expandBtn) expandBtn.onclick = () => datVaultThu(false);
 	}
 
 	async function renderVaultTree(options) {
@@ -15807,39 +15883,39 @@
 		if (found) found.hidden = true;
 		treeEl.innerHTML = `<div class="vt-info pg-loading">${esc(window.t('common.loading'))}</div>`;
 		const pinList = window.NaotaVaultPins,
-			latest = !(options && options.keepState);
-		const [list, preferences] = await Promise.all([_vtList(null), pinList.load(fbrain(), latest)]);
+			fresh = !(options && options.keepState);
+		const [list, preferences] = await Promise.all([_vtList(null), pinList.load(fbrain(), fresh)]);
 		treeEl.innerHTML = '';
 		if (!list.length) {
 			treeEl.innerHTML = `<div class="vt-info">${esc(window.t('cs.vt_vault_empty'))}</div>`;
 			return;
 		}
 		const homeDir = _vtHome || '';
-		const pieces = pinList.splitRoot(list, preferences, homeDir);
-		if (pieces.pinned.length) {
-			const area = document.createElement('div');
-			area.className = 'vt-pins';
-			pieces.pinned.forEach((entry) =>
-				area.appendChild(
-					_vtRowEl(entry.item, entry.parent, 0, pinList.toBrain(entry.parent, homeDir) || ''),
+		const split = pinList.splitRoot(list, preferences, homeDir);
+		if (split.pinned.length) {
+			const pinBox = document.createElement('div');
+			pinBox.className = 'vt-pins';
+			split.pinned.forEach((item) =>
+				pinBox.appendChild(
+					_vtRowEl(item.item, item.parent, 0, pinList.toBrain(item.parent, homeDir) || ''),
 				),
 			);
-			treeEl.appendChild(area);
+			treeEl.appendChild(pinBox);
 		}
-		pieces.rest.forEach((entry) => treeEl.appendChild(_vtRowEl(entry, homeDir, 0)));
-		if (latest) await _vtOpenPaths(pinList.openPlan(preferences, homeDir));
+		split.rest.forEach((item) => treeEl.appendChild(_vtRowEl(item, homeDir, 0)));
+		if (fresh) await _vtOpenPaths(pinList.openPlan(preferences, homeDir));
 	}
 
 	function _vtMarkActive(relPath) {
 		_vtActivePath = relPath;
 		const treeEl = document.getElementById('vaultTree');
 		if (!treeEl) return;
-		treeEl.querySelectorAll('.vt-node.active').forEach((count) => count.classList.remove('active'));
+		treeEl.querySelectorAll('.vt-node.active').forEach((node) => node.classList.remove('active'));
 		if (relPath) {
-			const picker = window.CSS && CSS.escape ? CSS.escape(relPath) : relPath.replace(/"/g, '\\"');
+			const escaped = window.CSS && CSS.escape ? CSS.escape(relPath) : relPath.replace(/"/g, '\\"');
 			treeEl
-				.querySelectorAll(`.vt-node[data-rel="${picker}"]`)
-				.forEach((count) => count.classList.add('active'));
+				.querySelectorAll(`.vt-node[data-rel="${escaped}"]`)
+				.forEach((node) => node.classList.add('active'));
 		}
 	}
 
@@ -15915,10 +15991,10 @@
 		document.removeEventListener('keydown', _neKeyHandler, true);
 		_vtMarkActive(null);
 		if (typeof _fmSauKhiDong === 'function') {
-			const file = _fmSauKhiDong;
+			const afterClose = _fmSauKhiDong;
 			_fmSauKhiDong = null;
 			try {
-				file();
+				afterClose();
 			} catch {}
 		}
 		try {
@@ -15928,8 +16004,8 @@
 	if (typeof window !== 'undefined') window.NaotaCloseNote = closeNote;
 	async function _neRenameCur(relPath, entry) {
 		const oldName = (entry && entry.name) || relPath.split('/').pop();
-		const num = prompt(window.t('cs.fm_new_name'), oldName);
-		if (!num || num === oldName) return;
+		const newName = prompt(window.t('cs.fm_new_name'), oldName);
+		if (!newName || newName === oldName) return;
 		if (_neSaveFn) {
 			try {
 				await _neSaveFn();
@@ -15938,7 +16014,7 @@
 		const form = new FormData();
 		form.append('brain', fbrain());
 		form.append('path', relPath);
-		form.append('newname', num);
+		form.append('newname', newName);
 		const renameErr = await _fileOpError('/files/rename', form);
 		if (renameErr) {
 			toast(renameErr, true);
@@ -15946,16 +16022,16 @@
 		}
 		await _vtRebuildReExpand(null);
 		const folder = relPath.includes('/') ? relPath.slice(0, relPath.lastIndexOf('/')) : '';
-		const newPath = folder ? folder + '/' + num : num;
-		const suffix = num.includes('.') ? '.' + num.split('.').pop().toLowerCase() : '.md';
-		_neLichSu.forEach((count) => {
-			if (count.rel === relPath) {
-				count.rel = newPath;
-				count.name = num;
-				count.ext = suffix;
+		const newPath = folder ? folder + '/' + newName : newName;
+		const suffix = newName.includes('.') ? '.' + newName.split('.').pop().toLowerCase() : '.md';
+		_neLichSu.forEach((step) => {
+			if (step.rel === relPath) {
+				step.rel = newPath;
+				step.name = newName;
+				step.ext = suffix;
 			}
 		});
-		openNote(newPath, { name: num, ext: suffix, type: 'file' });
+		openNote(newPath, { name: newName, ext: suffix, type: 'file' });
 	}
 	async function _neDeleteCur(relPath, entry) {
 		const label = (entry && entry.name) || relPath.split('/').pop();
@@ -15969,20 +16045,22 @@
 		} catch {}
 		// Ghim trỏ tới file vừa xoá thì bỏ, đừng để Naota đi mở một đường dẫn không còn tồn tại.
 		try {
-			const item = window.NaotaPin && window.NaotaPin.get();
-			if (item && item.rel === relPath) window.NaotaPin.clear();
+			const pin = window.NaotaPin && window.NaotaPin.get();
+			if (pin && pin.rel === relPath) window.NaotaPin.clear();
 		} catch {}
-		const before = _neLichSu.slice(0, _neViTri + 1).filter((count) => count.rel !== relPath).length;
-		_neLichSu = _neLichSu.filter((count) => count.rel !== relPath);
-		_neViTri = Math.min(before - 1, _neLichSu.length - 1);
+		const removedBefore = _neLichSu
+			.slice(0, _neViTri + 1)
+			.filter((step) => step.rel !== relPath).length;
+		_neLichSu = _neLichSu.filter((step) => step.rel !== relPath);
+		_neViTri = Math.min(removedBefore - 1, _neLichSu.length - 1);
 		closeNote();
 		await _vtRebuildReExpand(null);
 	}
 	function _neHideLocationSide() {
-		const aside = document.getElementById('neLocationSide');
-		if (aside) {
+		const side = document.getElementById('neLocationSide');
+		if (side) {
 			_returnVaultPanel();
-			aside.remove();
+			side.remove();
 		}
 	}
 
@@ -15994,7 +16072,7 @@
 		}
 		const workspace = document.getElementById('wsPage');
 		const chatEl = document.getElementById('chatPage');
-		const fileList = document.getElementById('fmEdit');
+		const fmEdit = document.getElementById('fmEdit');
 		if (workspace) {
 			if (window.NaotaNav && window.NaotaNav.go) {
 				window.NaotaNav.go('files');
@@ -16005,21 +16083,21 @@
 			window.NaotaChatSide?.tab('files');
 			chatEl.classList.remove('side-thu');
 			chatEl.classList.add('side-open');
-		} else if (fileList) {
-			let aside = document.getElementById('neLocationSide');
-			if (!aside) {
-				aside = document.createElement('aside');
-				aside.id = 'neLocationSide';
-				aside.className = 'ne-location-side cside-pane';
-				const shut = document.createElement('button');
-				shut.type = 'button';
-				shut.className = 'ws-ico';
-				shut.innerHTML = X_ICON;
-				shut.setAttribute('aria-label', window.t('common.close'));
-				shut.onclick = _neHideLocationSide;
-				aside.appendChild(shut);
-				fileList.prepend(aside);
-				takeVaultPanel(aside);
+		} else if (fmEdit) {
+			let side = document.getElementById('neLocationSide');
+			if (!side) {
+				side = document.createElement('aside');
+				side.id = 'neLocationSide';
+				side.className = 'ne-location-side cside-pane';
+				const closeBtn = document.createElement('button');
+				closeBtn.type = 'button';
+				closeBtn.className = 'ws-ico';
+				closeBtn.innerHTML = X_ICON;
+				closeBtn.setAttribute('aria-label', window.t('common.close'));
+				closeBtn.onclick = _neHideLocationSide;
+				side.appendChild(closeBtn);
+				fmEdit.prepend(side);
+				takeVaultPanel(side);
 			}
 		} else {
 			document.body.classList.remove('vault-thu');
@@ -16028,11 +16106,11 @@
 	}
 
 	function _neCommonBtns(acts, relPath, entry) {
-		const mk = (text, heading, func) => {
+		const mk = (iconHtml, title, onClick) => {
 			const btn = document.createElement('button');
-			btn.innerHTML = text;
-			if (heading) btn.title = heading;
-			btn.onclick = func;
+			btn.innerHTML = iconHtml;
+			if (title) btn.title = title;
+			btn.onclick = onClick;
 			return btn;
 		};
 		const editor = document.getElementById('noteEditor');
@@ -16060,12 +16138,12 @@
 		// CHIA SE: cung cai nut cua trinh sua modal (window.NaotaShareBtn), chi khac cho ve thanh
 		// link ra la #neShare cua khung nay. Truoc day nut chi co o modal, nen nguoi dung
 		if (window.NaotaShareBtn) {
-			const jumpBox = document.getElementById('neShare');
-			if (jumpBox) {
-				jumpBox.innerHTML = '';
-				jumpBox.hidden = true;
+			const shareEl = document.getElementById('neShare');
+			if (shareEl) {
+				shareEl.innerHTML = '';
+				shareEl.hidden = true;
 			}
-			acts.appendChild(window.NaotaShareBtn(fbrain(), relPath, jumpBox, ''));
+			acts.appendChild(window.NaotaShareBtn(fbrain(), relPath, shareEl, ''));
 		}
 		acts.appendChild(
 			mk('↗', window.t('cs.ne_open_tab'), () => window.open(_vtRaw(relPath), '_blank')),
@@ -16108,8 +16186,8 @@
 		_neSyncFull();
 		_neTimFileGan(String(relPath).split('/').pop(), content.querySelector('#neMissHits'));
 	}
-	async function _neTimFileGan(label, mount) {
-		if (!mount || !label) return;
+	async function _neTimFileGan(label, host) {
+		if (!host || !label) return;
 		let list = [];
 		try {
 			const resp = await fetch(
@@ -16117,27 +16195,27 @@
 			);
 			list = ((await resp.json()) || {}).items || [];
 		} catch {}
-		if (!mount.isConnected) return;
+		if (!host.isConnected) return;
 		if (!list.length) {
-			mount.innerHTML = `<span class="dim">${esc(window.t('cs.ne_miss_none'))}</span>`;
+			host.innerHTML = `<span class="dim">${esc(window.t('cs.ne_miss_none'))}</span>`;
 			return;
 		}
-		mount.innerHTML = `<span class="dim">${esc(window.t(list.length === 1 ? 'cs.fm_miss_one' : 'cs.fm_miss_many'))}</span>`;
-		list.forEach((match) => {
+		host.innerHTML = `<span class="dim">${esc(window.t(list.length === 1 ? 'cs.fm_miss_one' : 'cs.fm_miss_many'))}</span>`;
+		list.forEach((hit) => {
 			const btn = document.createElement('button');
 			btn.type = 'button';
-			const tag =
-				_vtHome && String(match.path || '').indexOf(_vtHome + '/') === 0
-					? match.path.slice(_vtHome.length + 1)
-					: match.path || match.name;
-			btn.innerHTML = `${_fileIcon(match.ext || '')} ${esc(tag)}`;
+			const rowEl =
+				_vtHome && String(hit.path || '').indexOf(_vtHome + '/') === 0
+					? hit.path.slice(_vtHome.length + 1)
+					: hit.path || hit.name;
+			btn.innerHTML = `${_fileIcon(hit.ext || '')} ${esc(rowEl)}`;
 			btn.onclick = () => {
-				openNote(match.path, { name: match.name, ext: match.ext || '', type: 'file' });
+				openNote(hit.path, { name: hit.name, ext: hit.ext || '', type: 'file' });
 				try {
-					_vtRevealInTree(match.path);
+					_vtRevealInTree(hit.path);
 				} catch {}
 			};
-			mount.appendChild(btn);
+			host.appendChild(btn);
 		});
 	}
 
@@ -16146,13 +16224,13 @@
 	function _ensureTurndown() {
 		if (window.TurndownService) return Promise.resolve();
 		if (_tdPromise) return _tdPromise;
-		const load = (source) =>
-			new Promise((resp) => {
-				const str = document.createElement('script');
-				str.src = source;
-				str.onload = resp;
-				str.onerror = resp;
-				document.head.appendChild(str);
+		const load = (src) =>
+			new Promise((resolve) => {
+				const script = document.createElement('script');
+				script.src = src;
+				script.onload = resolve;
+				script.onerror = resolve;
+				document.head.appendChild(script);
 			});
 		_tdPromise = load('https://unpkg.com/turndown@7.2.0/dist/turndown.js').then(() =>
 			load('https://unpkg.com/turndown-plugin-gfm@1.0.2/dist/turndown-plugin-gfm.js'),
@@ -16172,60 +16250,59 @@
 				if (window.turndownPluginGfm) _td.use(window.turndownPluginGfm.gfm);
 			} catch {}
 			_td.addRule('wikilink', {
-				filter: (count) => count.nodeName === 'A' && count.getAttribute('data-vault-path') != null,
-				replacement: (col, count) => {
-					const entry = count.getAttribute('data-vault-path');
-					const klass = count.getAttribute('class') || '';
-					if (count.querySelector && count.querySelector('img')) return col; // ảnh vault bọc link: giữ ![[..]] từ luật ảnh
-					if (klass.indexOf('nt-fcode') >= 0) return col; // đường dẫn trong inline code: giữ nguyên `..`
-					if (klass.indexOf('nt-wikilink') >= 0) {
+				filter: (node) => node.nodeName === 'A' && node.getAttribute('data-vault-path') != null,
+				replacement: (content, node) => {
+					const target = node.getAttribute('data-vault-path');
+					const cssClass = node.getAttribute('class') || '';
+					if (node.querySelector && node.querySelector('img')) return content; // ảnh vault bọc link: giữ ![[..]] từ luật ảnh
+					if (cssClass.indexOf('nt-fcode') >= 0) return content; // đường dẫn trong inline code: giữ nguyên `..`
+					if (cssClass.indexOf('nt-wikilink') >= 0) {
 						// wikilink thật: giữ [[path]] / [[path|alias]]
-						const nick = count.getAttribute('data-wiki-alias');
-						return '[[' + entry + (nick ? '|' + nick : '') + ']]';
+						const alias = node.getAttribute('data-wiki-alias');
+						return '[[' + target + (alias ? '|' + alias : '') + ']]';
 					}
 					return (
 						'[' +
-						(col || entry) +
+						(content || target) +
 						'](' +
-						entry +
-						(count.getAttribute('data-vault-line') || '') +
+						target +
+						(node.getAttribute('data-vault-line') || '') +
 						')'
 					);
 				},
 			});
 			_td.addRule('wikiimg', {
-				filter: (count) =>
-					count.nodeName === 'IMG' && count.getAttribute('data-vault-path') != null,
-				replacement: (col, count) => {
-					const entry = count.getAttribute('data-vault-path');
-					const bytes = count.getAttribute('data-img-size');
-					const nick = count.getAttribute('data-img-alias');
-					if (bytes) return '![[' + entry + '|' + bytes + ']]';
-					if (count.getAttribute('data-img-wiki') === '1')
-						return '![[' + entry + (nick ? '|' + nick : '') + ']]';
-					return '![' + (count.getAttribute('alt') || '') + '](' + entry.replace(/ /g, '%20') + ')';
+				filter: (node) => node.nodeName === 'IMG' && node.getAttribute('data-vault-path') != null,
+				replacement: (content, node) => {
+					const target = node.getAttribute('data-vault-path');
+					const size = node.getAttribute('data-img-size');
+					const alias = node.getAttribute('data-img-alias');
+					if (size) return '![[' + target + '|' + size + ']]';
+					if (node.getAttribute('data-img-wiki') === '1')
+						return '![[' + target + (alias ? '|' + alias : '') + ']]';
+					return '![' + (node.getAttribute('alt') || '') + '](' + target.replace(/ /g, '%20') + ')';
 				},
 			});
 			_td.addRule('jvfrontmatter', {
-				filter: (count) => count.nodeName === 'DIV' && count.classList.contains('nt-fm'),
-				replacement: (col, count) => {
-					let tm = count.getAttribute('data-fm') || '';
+				filter: (node) => node.nodeName === 'DIV' && node.classList.contains('nt-fm'),
+				replacement: (content, node) => {
+					let frontMatter = node.getAttribute('data-fm') || '';
 					try {
-						tm = decodeURIComponent(tm);
+						frontMatter = decodeURIComponent(frontMatter);
 					} catch {}
-					return tm.replace(/\s+$/, ''); // turndown tự chèn dòng trống ngăn cách khối
+					return frontMatter.replace(/\s+$/, ''); // turndown tự chèn dòng trống ngăn cách khối
 				},
 			});
 			_td.addRule('jvdataview', {
-				filter: (count) => count.nodeName === 'DIV' && count.classList.contains('nt-dataview'),
-				replacement: (col, count) => {
-					let query = count.getAttribute('data-dv-q') || '';
+				filter: (node) => node.nodeName === 'DIV' && node.classList.contains('nt-dataview'),
+				replacement: (content, node) => {
+					let query = node.getAttribute('data-dv-q') || '';
 					try {
 						query = decodeURIComponent(query);
 					} catch {}
 					return (
 						'\n\n```' +
-						(count.getAttribute('data-dv-lang') || 'dataview') +
+						(node.getAttribute('data-dv-lang') || 'dataview') +
 						'\n' +
 						query +
 						'\n```\n\n'
@@ -16233,24 +16310,24 @@
 				},
 			});
 			_td.addRule('jvcodewrap', {
-				filter: (count) => count.nodeName === 'DIV' && count.classList.contains('code-wrap'),
-				replacement: (col, count) => {
-					const preEl = count.querySelector('pre.code-block');
+				filter: (node) => node.nodeName === 'DIV' && node.classList.contains('code-wrap'),
+				replacement: (content, node) => {
+					const preEl = node.querySelector('pre.code-block');
 					let language = (
-						count.querySelector('.code-lang') || { textContent: '' }
+						node.querySelector('.code-lang') || { textContent: '' }
 					).textContent.trim();
 					if (language === 'text') language = '';
 					return '\n\n```' + language + '\n' + (preEl ? preEl.textContent : '') + '\n```\n\n';
 				},
 			});
 			_td.addRule('jvartifact', {
-				filter: (count) => count.nodeName === 'DIV' && count.classList.contains('nt-art'),
-				replacement: (col, count) => {
+				filter: (node) => node.nodeName === 'DIV' && node.classList.contains('nt-art'),
+				replacement: (content, node) => {
 					const artifact =
 						window.NaotaArtifacts &&
 						window.NaotaArtifacts.get &&
-						window.NaotaArtifacts.get(count.getAttribute('data-art'));
-					if (!artifact) return col; // registry mất (hiếm): giữ chữ, còn hơn mất trắng
+						window.NaotaArtifacts.get(node.getAttribute('data-art'));
+					if (!artifact) return content; // registry mất (hiếm): giữ chữ, còn hơn mất trắng
 					return (
 						'\n\n```' +
 						(artifact.lang || (artifact.type === 'code' ? '' : artifact.type)) +
@@ -16270,37 +16347,37 @@
 
 	function _neBuildToolbar(mount, context) {
 		if (!mount) return;
-		const ECODE = window.NaotaEditorCmds;
-		if (!ECODE) {
+		const cmds = window.NaotaEditorCmds;
+		if (!cmds) {
 			mount.innerHTML = '';
 			return;
 		} // index.html nạp editor-cmds.js TRƯỚC console.js
 		mount.innerHTML = '';
-		ECODE.CMDS.forEach((col) => {
+		cmds.CMDS.forEach((cmd) => {
 			const button = document.createElement('button');
 			button.type = 'button';
-			button.title = ECODE.btnTitle(col); // nhãn kèm phím tắt, vd "Checkbox (Ctrl+Shift+9)"
-			button.innerHTML = ECODE.btnHtml(col);
-			if (col.btn.style) button.style.cssText += col.btn.style;
+			button.title = cmds.btnTitle(cmd); // nhãn kèm phím tắt, vd "Checkbox (Ctrl+Shift+9)"
+			button.innerHTML = cmds.btnHtml(cmd);
+			if (cmd.btn.style) button.style.cssText += cmd.btn.style;
 			button.onmousedown = (ev) => ev.preventDefault();
 			button.onclick = () => {
-				ECODE.run(col.id, context);
+				cmds.run(cmd.id, context);
 				if (context.onChange) context.onChange();
 			};
 			mount.appendChild(button);
 		});
 	}
 
-	function _neGanDemTu(mount, doc, nguon) {
-		if (!mount || !window.NaotaWordCount) return () => {};
+	function _neGanDemTu(host, doc, nguon) {
+		if (!host || !window.NaotaWordCount) return () => {};
 		const el = document.createElement('span');
 		el.className = 'ne-count';
-		let large = 'vi';
+		let lang = 'vi';
 		try {
-			large = window.NaotaI18n.lang();
+			lang = window.NaotaI18n.lang();
 		} catch {}
-		const loc = large === 'en' ? 'en-US' : 'vi-VN';
-		const so = (count) => Number(count || 0).toLocaleString(loc);
+		const loc = lang === 'en' ? 'en-US' : 'vi-VN';
+		const so = (value) => Number(value || 0).toLocaleString(loc);
 		const ve = () => {
 			let resp;
 			try {
@@ -16317,10 +16394,10 @@
 			clearTimeout(timer);
 			timer = setTimeout(ve, 250);
 		};
-		(nguon || []).forEach((count) => {
-			if (count) count.addEventListener('input', hen);
+		(nguon || []).forEach((src) => {
+			if (src) src.addEventListener('input', hen);
 		});
-		mount.appendChild(el);
+		host.appendChild(el);
 		ve();
 		return hen;
 	}
@@ -16334,21 +16411,21 @@
 		};
 	}
 
-	function _neVetMoi(history, location, button, upper) {
-		if (!button || !button.rel) return { lichSu: history, viTri: location };
-		if (location >= 0 && history[location] && history[location].rel === button.rel) {
-			const leave = history.slice();
-			leave[location] = button;
-			return { lichSu: leave, viTri: location };
+	function _neVetMoi(list, pos, item, limit) {
+		if (!item || !item.rel) return { lichSu: list, viTri: pos };
+		if (pos >= 0 && list[pos] && list[pos].rel === item.rel) {
+			const copy = list.slice();
+			copy[pos] = item;
+			return { lichSu: copy, viTri: pos };
 		}
-		const out = history.slice(0, location + 1);
-		out.push(button);
-		while (out.length > upper) out.shift();
-		return { lichSu: out, viTri: out.length - 1 };
+		const trimmed = list.slice(0, pos + 1);
+		trimmed.push(item);
+		while (trimmed.length > limit) trimmed.shift();
+		return { lichSu: trimmed, viTri: trimmed.length - 1 };
 	}
 
 	function _neDayLichSu(relPath, entry) {
-		const button = {
+		const item = {
 			rel: relPath || '',
 			name:
 				(entry && entry.name) ||
@@ -16357,9 +16434,9 @@
 					.pop(),
 			ext: (entry && entry.ext) || '',
 		};
-		const result = _neVetMoi(_neLichSu, _neViTri, button, NE_LICH_SU_MAX);
-		_neLichSu = result.lichSu;
-		_neViTri = result.viTri;
+		const next = _neVetMoi(_neLichSu, _neViTri, item, NE_LICH_SU_MAX);
+		_neLichSu = next.lichSu;
+		_neViTri = next.viTri;
 	}
 
 	function _neCoSuaChua() {
@@ -16372,35 +16449,36 @@
 	}
 
 	function _neVeNutLui() {
-		const mount = document.getElementById('neNav');
-		if (!mount) return;
-		const before = _neViTri > 0 ? _neLichSu[_neViTri - 1] : null;
-		const after = _neViTri >= 0 && _neViTri < _neLichSu.length - 1 ? _neLichSu[_neViTri + 1] : null;
-		mount.innerHTML = '';
+		const navEl = document.getElementById('neNav');
+		if (!navEl) return;
+		const prevItem = _neViTri > 0 ? _neLichSu[_neViTri - 1] : null;
+		const nextItem =
+			_neViTri >= 0 && _neViTri < _neLichSu.length - 1 ? _neLichSu[_neViTri + 1] : null;
+		navEl.innerHTML = '';
 		[
-			[before, -1, 'chevron-left', window.t('cs.ne_back'), window.t('cs.ne_back_none'), 'Alt+←'],
-			[after, 1, 'chevron-right', window.t('cs.ne_fwd'), window.t('cs.ne_fwd_none'), 'Alt+→'],
-		].forEach(([translate, step, glyph, label, khiTrong, key]) => {
+			[prevItem, -1, 'chevron-left', window.t('cs.ne_back'), window.t('cs.ne_back_none'), 'Alt+←'],
+			[nextItem, 1, 'chevron-right', window.t('cs.ne_fwd'), window.t('cs.ne_fwd_none'), 'Alt+→'],
+		].forEach(([target, step, glyph, label, khiTrong, key]) => {
 			const btn = document.createElement('button');
 			btn.type = 'button';
 			btn.innerHTML = ic(glyph);
-			btn.disabled = !translate;
-			btn.title = translate ? `${label}: ${translate.name} (${key})` : `${khiTrong} (${key})`;
+			btn.disabled = !target;
+			btn.title = target ? `${label}: ${target.name} (${key})` : `${khiTrong} (${key})`;
 			btn.setAttribute('aria-label', btn.title);
 			btn.onclick = () => _neDiLichSu(step);
-			mount.appendChild(btn);
+			navEl.appendChild(btn);
 		});
 	}
 
 	async function _neDiLichSu(step) {
-		const translate = _neLichSu[_neViTri + step];
-		if (!translate) return;
+		const target = _neLichSu[_neViTri + step];
+		if (!target) return;
 		if (_neCoSuaChua() && (await _neSaveFn()) === false) return;
 		_neViTri += step;
 		_neDangDiLichSu = true;
-		openNote(translate.rel, { name: translate.name, ext: translate.ext, type: 'file' });
+		openNote(target.rel, { name: target.name, ext: target.ext, type: 'file' });
 		try {
-			_vtRevealInTree(translate.rel);
+			_vtRevealInTree(target.rel);
 		} catch {}
 	}
 
@@ -16408,7 +16486,7 @@
 		const editor = document.getElementById('noteEditor');
 		if (!editor) return;
 		entry = entry || {};
-		const suffix = (entry.ext || '').toLowerCase();
+		const ext = (entry.ext || '').toLowerCase();
 		if (_neOpenRel && _neOpenRel !== (rel || '') && _neCoSuaChua()) {
 			if ((await _neSaveFn()) === false) return; // lưu hỏng thì ở lại, lỗi hiện trên nút Lưu
 		}
@@ -16435,41 +16513,41 @@
 			if (window.__naotaGraph && window.__naotaGraph.pause) window.__naotaGraph.pause();
 		} catch {}
 		document.getElementById('neTitle').innerHTML =
-			`<span class="vt-ico">${_fileIcon(suffix)}</span>${esc(entry.name || rel)}`;
+			`<span class="vt-ico">${_fileIcon(ext)}</span>${esc(entry.name || rel)}`;
 		const acts = document.getElementById('neActions');
-		const inner = document.getElementById('neBody');
+		const bodyEl = document.getElementById('neBody');
 		_neDropPz();
 		acts.innerHTML = '';
-		inner.innerHTML = '';
-		inner.className = 'ne-body';
+		bodyEl.innerHTML = '';
+		bodyEl.className = 'ne-body';
 		_neSaveFn = null;
 
-		if (VT_IMG_EXTS.includes(suffix)) {
-			inner.innerHTML = `<div class="ne-img"><img src="${_vtRaw(rel)}" alt="${esc(entry.name || '')}" draggable="false"></div>`;
+		if (VT_IMG_EXTS.includes(ext)) {
+			bodyEl.innerHTML = `<div class="ne-img"><img src="${_vtRaw(rel)}" alt="${esc(entry.name || '')}" draggable="false"></div>`;
 			// zoom and pan (pan-zoom.js) once the picture knows its size; the page itself cannot pinch-zoom.
-			const image = inner.querySelector('.ne-img img');
-			image.onload = () => {
-				if (!window.NaotaPanZoom || !image.isConnected || !image.naturalWidth) return;
-				_nePz = window.NaotaPanZoom.attach(image.parentNode, image, {
-					w: image.naturalWidth,
-					h: image.naturalHeight,
+			const img = bodyEl.querySelector('.ne-img img');
+			img.onload = () => {
+				if (!window.NaotaPanZoom || !img.isConnected || !img.naturalWidth) return;
+				_nePz = window.NaotaPanZoom.attach(img.parentNode, img, {
+					w: img.naturalWidth,
+					h: img.naturalHeight,
 				});
 			};
 			_neCommonBtns(acts, rel, entry);
 			_vtMarkActive(null);
 			return;
 		}
-		if (VT_FRAME_EXTS.includes(suffix)) {
-			inner.innerHTML =
+		if (VT_FRAME_EXTS.includes(ext)) {
+			bodyEl.innerHTML =
 				`<div class="ne-pdf"><iframe class="ne-frame" src="${_vtRaw(rel)}"></iframe></div>` +
 				`<button type="button" class="pdf-float-close" title="${esc(window.t('cs.ne_close'))}" aria-label="${esc(window.t('cs.ne_close'))}">${X_ICON}</button>`;
-			inner.querySelector('.pdf-float-close').onclick = closeNote;
+			bodyEl.querySelector('.pdf-float-close').onclick = closeNote;
 			_neCommonBtns(acts, rel, entry);
 			_vtMarkActive(null);
 			return;
 		}
-		if (VT_TEXT_EXTS.includes(suffix)) {
-			inner.innerHTML = `<div class="vt-info" style="padding:16px">${esc(window.t('cs.ne_opening'))}</div>`;
+		if (VT_TEXT_EXTS.includes(ext)) {
+			bodyEl.innerHTML = `<div class="vt-info" style="padding:16px">${esc(window.t('cs.ne_opening'))}</div>`;
 			let res,
 				data = {};
 			try {
@@ -16478,40 +16556,40 @@
 				);
 				data = await res.json().catch(() => ({}));
 			} catch {
-				_neRenderDownload(inner, acts, rel, entry);
+				_neRenderDownload(bodyEl, acts, rel, entry);
 				return;
 			}
 			if (res.status === 404) {
-				_neRenderMissing(inner, acts, rel, entry, data.error);
+				_neRenderMissing(bodyEl, acts, rel, entry, data.error);
 				return;
 			}
 			if (!res.ok || data.error || data.content == null) {
-				_neRenderDownload(inner, acts, rel, entry);
+				_neRenderDownload(bodyEl, acts, rel, entry);
 				return;
 			}
 			try {
 				if (window.NaotaPin && data.abs)
 					window.NaotaPin.set({ name: data.name || entry.name || rel, rel, abs: data.abs });
 			} catch {}
-			const isMarkdown = suffix === '.md';
+			const isMarkdown = ext === '.md';
 			if (isMarkdown) {
 				try {
 					await _ensureTurndown();
 				} catch {}
 			} // để lưu bản render (WYSIWYG) → markdown
 			const richOk = isMarkdown && !!window.TurndownService;
-			inner.className =
+			bodyEl.className =
 				'ne-body' +
 				(isMarkdown ? (richOk ? ' ne-md mode-wys' : ' ne-md mode-source') : ' mode-source');
-			inner.innerHTML = isMarkdown
+			bodyEl.innerHTML = isMarkdown
 				? `<div class="ne-fmt"></div><div class="ne-panes"><div class="ne-prev ne-wys" id="neWys" contenteditable="true" spellcheck="false"></div><div class="ne-src"><textarea id="neText" spellcheck="false"></textarea></div></div>`
 				: `<div class="ne-src"><textarea id="neText" spellcheck="false"></textarea></div>`;
 			const ta = document.getElementById('neText');
 			ta.value = data.content || '';
 			let mdGetter = null;
-			let automatic = null; // this file's autosave, created below
+			let autosave = null; // this file's autosave, created below
 			const pokeAuto = () => {
-				if (automatic) automatic.poke();
+				if (autosave) autosave.poke();
 			};
 			let setText = (text) => {
 				ta.value = text;
@@ -16543,7 +16621,7 @@
 				};
 				micDest = () => (activeMode === 'wys' ? { kind: 'wys', el: wys } : { kind: 'ta', el: ta });
 				let recount = null;
-				_neBuildToolbar(inner.querySelector('.ne-fmt'), {
+				_neBuildToolbar(bodyEl.querySelector('.ne-fmt'), {
 					mode: () => activeMode,
 					ta,
 					wys,
@@ -16553,7 +16631,7 @@
 					},
 				}); // thanh công cụ chạy cả 2 chế độ
 				recount = _neGanDemTu(
-					inner.querySelector('.ne-fmt'),
+					bodyEl.querySelector('.ne-fmt'),
 					() =>
 						activeMode === 'wys'
 							? { text: wys.innerText, md: false }
@@ -16566,31 +16644,31 @@
 							? _mdFromHtml(wys.innerHTML)
 							: ta.value
 						: ta.value;
-				const segment = document.createElement('span');
-				segment.className = 'ne-seg';
+				const modeBar = document.createElement('span');
+				modeBar.className = 'ne-seg';
 				[
 					[window.t('common.edit'), 'mode-wys'],
 					[window.t('cs.ne_source'), 'mode-source'],
-				].forEach(([label, klass]) => {
+				].forEach(([text, modeClass]) => {
 					const btn = document.createElement('button');
-					btn.textContent = label;
+					btn.textContent = text;
 					btn.classList.toggle(
 						'active',
-						klass === (activeMode === 'wys' ? 'mode-wys' : 'mode-source'),
+						modeClass === (activeMode === 'wys' ? 'mode-wys' : 'mode-source'),
 					);
 					btn.onclick = () => {
-						const toSource = klass === 'mode-source';
-						if (toSource && activeMode === 'wys') wysToSrc();
-						else if (!toSource && activeMode === 'source') srcToWys();
-						activeMode = toSource ? 'source' : 'wys';
-						inner.className = 'ne-body ne-md ' + klass;
+						const isSource = modeClass === 'mode-source';
+						if (isSource && activeMode === 'wys') wysToSrc();
+						else if (!isSource && activeMode === 'source') srcToWys();
+						activeMode = isSource ? 'source' : 'wys';
+						bodyEl.className = 'ne-body ne-md ' + modeClass;
 						if (recount) recount();
-						segment.querySelectorAll('button').forEach((val) => val.classList.remove('active'));
+						modeBar.querySelectorAll('button').forEach((other) => other.classList.remove('active'));
 						btn.classList.add('active');
 					};
-					segment.appendChild(btn);
+					modeBar.appendChild(btn);
 				});
-				acts.appendChild(segment);
+				acts.appendChild(modeBar);
 			} else {
 				try {
 					const highlightLang = window.NaotaCodeHL ? window.NaotaCodeHL.langFromPath(rel) : '';
@@ -16600,7 +16678,7 @@
 				_neGanDemTu(acts, () => ({ text: ta.value, md: false }), [ta]);
 				// .html: opens on the PREVIEW, like an artifact, with a Code tab (html-preview.js).
 				if (window.NaotaHtmlPreview && window.NaotaHtmlPreview.isHtmlPath(rel))
-					_neHtmlTabs(inner, acts, ta, rel);
+					_neHtmlTabs(bodyEl, acts, ta, rel);
 			}
 			const saveButton = document.createElement('button');
 			saveButton.innerHTML = SAVE_ICON + ' ' + esc(window.t('common.save'));
@@ -16635,21 +16713,23 @@
 				return false;
 			};
 			// The button shows the autosave state, like Google Docs: Save, Saving..., Saved, or the error.
-			const drawSave = (stat) => {
-				saveButton.classList.toggle('ne-saved', stat === 'saved');
-				saveButton.classList.toggle('ne-save-err', stat === 'error');
+			const drawSave = (state) => {
+				saveButton.classList.toggle('ne-saved', state === 'saved');
+				saveButton.classList.toggle('ne-save-err', state === 'error');
 				saveButton.innerHTML =
-					stat === 'saved'
+					state === 'saved'
 						? CHECK_ICON + ' ' + esc(window.t('cs.ne_saved'))
-						: stat === 'saving'
+						: state === 'saving'
 							? SAVE_ICON + ' ' + esc(window.t('cs.ne_saving'))
-							: stat === 'error'
+							: state === 'error'
 								? WARN_ICON + ' ' + esc(window.t('cs.ne_save_err'))
 								: SAVE_ICON + ' ' + esc(window.t('common.save'));
-				saveButton.title = window.t(stat === 'error' ? 'cs.ne_save_err_title' : 'cs.ne_save_title');
+				saveButton.title = window.t(
+					state === 'error' ? 'cs.ne_save_err_title' : 'cs.ne_save_title',
+				);
 			};
 			if (window.NaotaAutosave) {
-				automatic = window.NaotaAutosave.attach({
+				autosave = window.NaotaAutosave.attach({
 					key: fbrain() + '::' + rel,
 					original: data.content || '',
 					get: getter,
@@ -16664,31 +16744,31 @@
 						} catch {}
 					},
 				});
-				_neAuto = automatic;
-				_neSaveFn = () => automatic.flush();
+				_neAuto = autosave;
+				_neSaveFn = () => autosave.flush();
 			} else {
 				_neSaveFn = async () => {
-					const good = await write(getter());
-					drawSave(good ? 'saved' : 'error');
-					return good;
+					const saved = await write(getter());
+					drawSave(saved ? 'saved' : 'error');
+					return saved;
 				};
 			}
 			saveButton.onclick = () => _neSaveFn();
 			acts.appendChild(saveButton);
-			if (window.NaotaEditorDictate && (isMarkdown || suffix === '.txt')) {
+			if (window.NaotaEditorDictate && (isMarkdown || ext === '.txt')) {
 				_neMic = window.NaotaEditorDictate.attach({
-					host: inner.querySelector('.ne-fmt') || acts,
+					host: bodyEl.querySelector('.ne-fmt') || acts,
 					target: micDest,
 					onChange: pokeAuto,
 				});
-				if (!inner.querySelector('.ne-fmt')) acts.insertBefore(_neMic.button, saveButton);
+				if (!bodyEl.querySelector('.ne-fmt')) acts.insertBefore(_neMic.button, saveButton);
 			}
 			_neCommonBtns(acts, rel, entry);
 			_vtMarkActive(isMarkdown ? rel : null);
-			if (!inner.classList.contains('mode-preview')) ta.focus(); // a preview needs no keyboard (phones)
+			if (!bodyEl.classList.contains('mode-preview')) ta.focus(); // a preview needs no keyboard (phones)
 			return;
 		}
-		_neRenderDownload(inner, acts, rel, entry);
+		_neRenderDownload(bodyEl, acts, rel, entry);
 		_vtMarkActive(null);
 	}
 
@@ -16702,10 +16782,10 @@
 		const draw = () => {
 			if (shown === ta.value) return;
 			shown = ta.value;
-			HP.render(prev, ta.value, rel, (entry) => _vtRaw(entry));
+			HP.render(prev, ta.value, rel, (path) => _vtRaw(path));
 		};
-		const segment = document.createElement('span');
-		segment.className = 'ne-seg';
+		const tabBar = document.createElement('span');
+		tabBar.className = 'ne-seg';
 		[
 			['preview', window.t('crender.ap_preview')],
 			['source', window.t('crender.ap_source')],
@@ -16716,30 +16796,30 @@
 			btn.classList.toggle('active', kind === 'preview');
 			btn.onclick = () => {
 				content.className = 'ne-body mode-' + kind;
-				segment
+				tabBar
 					.querySelectorAll('button')
-					.forEach((val) => val.classList.toggle('active', val === btn));
+					.forEach((other) => other.classList.toggle('active', other === btn));
 				if (kind === 'preview') draw();
 				else ta.focus();
 			};
-			segment.appendChild(btn);
+			tabBar.appendChild(btn);
 		});
-		acts.insertBefore(segment, acts.firstChild);
+		acts.insertBefore(tabBar, acts.firstChild);
 		draw();
 	}
 
 	window.addEventListener('naota:i18n', () => {
 		try {
-			const stat = window.Alpine && Alpine.store('nav');
-			if (stat) stat.i18nTick++;
+			const navStore = window.Alpine && Alpine.store('nav');
+			if (navStore) navStore.i18nTick++;
 		} catch {
 			/* Alpine chưa dựng xong - lát nữa nó đọc từ điển đã đầy rồi */
 		}
 		try {
-			const stat = window.Alpine && Alpine.store('nav');
+			const navStore = window.Alpine && Alpine.store('nav');
 			if (
-				stat &&
-				stat.active === 'workspace' &&
+				navStore &&
+				navStore.active === 'workspace' &&
 				window.NaotaWorkspace &&
 				window.NaotaWorkspace.dungKhiChuaCoTuDien &&
 				window.NaotaWorkspace.dungKhiChuaCoTuDien()
@@ -16756,10 +16836,9 @@
 		}
 		// Both interface language pickers (sidebar and Settings) follow the language in use, no reload needed.
 		try {
-			for (const key of ['railLang', 'vpUiLang']) {
-				const picker = document.getElementById(key);
-				if (picker && window.NaotaI18n && picker.value !== NaotaI18n.lang())
-					picker.value = NaotaI18n.lang();
+			for (const id of ['railLang', 'vpUiLang']) {
+				const sel = document.getElementById(id);
+				if (sel && window.NaotaI18n && sel.value !== NaotaI18n.lang()) sel.value = NaotaI18n.lang();
 			}
 		} catch {
 			/* noop */
@@ -16767,53 +16846,53 @@
 	});
 
 	function initRailTooltip() {
-		const navBar = document.querySelector('.rail-nav');
-		if (!navBar) return;
-		let hint = document.getElementById('railTip');
-		if (!hint) {
-			hint = document.createElement('div');
-			hint.id = 'railTip';
-			hint.className = 'rail-tip';
-			document.body.appendChild(hint);
+		const railNav = document.querySelector('.rail-nav');
+		if (!railNav) return;
+		let tipEl = document.getElementById('railTip');
+		if (!tipEl) {
+			tipEl = document.createElement('div');
+			tipEl.id = 'railTip';
+			tipEl.className = 'rail-tip';
+			document.body.appendChild(tipEl);
 		}
-		let tick = null,
-			current = null;
+		let timer = null,
+			hovered = null;
 		const collapsed = () => document.body.classList.contains('rail-collapsed');
-		navBar.addEventListener('mouseover', (ev) => {
+		railNav.addEventListener('mouseover', (ev) => {
 			const button = ev.target.closest('.rail-item');
-			if (!button || !collapsed() || button === current) return;
-			current = button;
+			if (!button || !collapsed() || button === hovered) return;
+			hovered = button;
 			if (button.hasAttribute('title')) {
 				button.dataset.tip = button.getAttribute('title');
 				button.removeAttribute('title');
 			} // chặn tooltip native chậm
-			clearTimeout(tick);
-			tick = setTimeout(() => {
+			clearTimeout(timer);
+			timer = setTimeout(() => {
 				const text = button.dataset.tip || '';
 				if (!text) return;
-				const resp = button.getBoundingClientRect();
-				hint.textContent = text;
-				hint.style.top = resp.top + resp.height / 2 + 'px';
-				hint.style.left = resp.right + 8 + 'px';
-				hint.classList.add('show');
+				const rect = button.getBoundingClientRect();
+				tipEl.textContent = text;
+				tipEl.style.top = rect.top + rect.height / 2 + 'px';
+				tipEl.style.left = rect.right + 8 + 'px';
+				tipEl.classList.add('show');
 			}, 90);
 		});
-		navBar.addEventListener('mouseout', (ev) => {
+		railNav.addEventListener('mouseout', (ev) => {
 			const button = ev.target.closest('.rail-item');
 			if (!button) return;
 			if (ev.relatedTarget && button.contains(ev.relatedTarget)) return;
-			clearTimeout(tick);
-			hint.classList.remove('show');
+			clearTimeout(timer);
+			tipEl.classList.remove('show');
 			if (button.dataset.tip && !button.hasAttribute('title'))
 				button.setAttribute('title', button.dataset.tip); // trả title cho accessibility
-			if (button === current) current = null;
+			if (button === hovered) hovered = null;
 		});
 	}
 
 	let _engineDead = [];
 	async function refreshEngineBanner() {
-		const btn = document.getElementById('engineBanner');
-		if (!btn) return;
+		const banner = document.getElementById('engineBanner');
+		if (!banner) return;
 		let data;
 		try {
 			const resp = await fetch('/connect/health', { cache: 'no-store' });
@@ -16823,26 +16902,26 @@
 			return;
 		}
 		_engineDead = Object.entries(data.engines || {}).filter(
-			([, record]) => record && record.ok === false,
+			([, status]) => status && status.ok === false,
 		);
 		drawEngineBanner();
 	}
 
 	function drawEngineBanner() {
-		const btn = document.getElementById('engineBanner');
-		if (!btn) return;
-		const gone = _engineDead;
-		if (!gone.length) {
-			btn.hidden = true;
+		const banner = document.getElementById('engineBanner');
+		if (!banner) return;
+		const dead = _engineDead;
+		if (!dead.length) {
+			banner.hidden = true;
 			return;
 		}
-		btn.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.eng_nomodel'));
-		const [label, record] = gone[0];
-		btn.title =
-			window.t('cs.eng_dead', { ten: label, loi: record.message || window.t('cs.eng_noresp') }) +
+		banner.innerHTML = WARN_ICON + ' ' + esc(window.t('cs.eng_nomodel'));
+		const [label, status] = dead[0];
+		banner.title =
+			window.t('cs.eng_dead', { ten: label, loi: status.message || window.t('cs.eng_noresp') }) +
 			' ' +
 			window.t('cs.eng_gotomodels');
-		btn.hidden = false;
+		banner.hidden = false;
 	}
 	window.addEventListener('naota:i18n', drawEngineBanner);
 
@@ -16851,16 +16930,16 @@
 		try {
 			if (localStorage.getItem('naota_vault_thu') === '1') document.body.classList.add('vault-thu');
 		} catch {}
-		const ccText = document.getElementById('chatColThu'),
-			ccModel = document.getElementById('chatColMo');
-		const datChatColThu = (probe) => {
-			document.body.classList.toggle('chatcol-thu', probe);
+		const foldBtn = document.getElementById('chatColThu'),
+			openBtn = document.getElementById('chatColMo');
+		const datChatColThu = (folded) => {
+			document.body.classList.toggle('chatcol-thu', folded);
 			try {
-				localStorage.setItem('naota_chatcol_thu', probe ? '1' : '0');
+				localStorage.setItem('naota_chatcol_thu', folded ? '1' : '0');
 			} catch {}
 		};
-		if (ccText) ccText.onclick = () => datChatColThu(true);
-		if (ccModel) ccModel.onclick = () => datChatColThu(false);
+		if (foldBtn) foldBtn.onclick = () => datChatColThu(true);
+		if (openBtn) openBtn.onclick = () => datChatColThu(false);
 		try {
 			if (localStorage.getItem('naota_chatcol_thu') === '1')
 				document.body.classList.add('chatcol-thu');
@@ -16869,35 +16948,35 @@
 		setInterval(refreshEngineBanner, 90000);
 		const _eb = document.getElementById('engineBanner');
 		if (_eb) _eb.addEventListener('click', () => navigateTo('models'));
-		const release = document.getElementById('railVersion');
-		if (release) {
+		const versionEl = document.getElementById('railVersion');
+		if (versionEl) {
 			// Hiện tạm, thay ngay bằng phiên bản thật từ server. Số tạm lấy từ khối naota-fresh mà index.html (luôn mới) mang
 			// theo: /version mà trượt (máy chủ đang khởi động) thì vẫn đúng số, không phải con số dự phòng cũ như từng thấy.
-			let tempVer = APP_VERSION;
+			let version = APP_VERSION;
 			try {
-				tempVer =
+				version =
 					JSON.parse(document.getElementById('naota-fresh').textContent).version || APP_VERSION;
 			} catch {}
-			release.textContent = 'NAOTA v' + tempVer;
+			versionEl.textContent = 'NAOTA v' + version;
 			fetch('/version')
 				.then((resp) => resp.json())
 				.then((data) => {
-					if (data && data.current) release.textContent = 'NAOTA v' + data.current;
+					if (data && data.current) versionEl.textContent = 'NAOTA v' + data.current;
 					// Có bản mới thì mục Cập nhật trên thanh bên mang chấm "Mới" cho tới khi cập nhật xong.
 					Alpine.store('nav').updAvail = !!(data && data.update_available);
 				})
 				.catch(() => {});
 		}
-		const stat = document.getElementById('studio');
-		if (stat)
-			new MutationObserver(recomputeGraph).observe(stat, {
+		const studio = document.getElementById('studio');
+		if (studio)
+			new MutationObserver(recomputeGraph).observe(studio, {
 				attributes: true,
 				attributeFilter: ['class'],
 			});
 		window.matchMedia('(max-width: 860px)').addEventListener('change', recomputeGraph);
-		const gState = document.getElementById('graphSource');
-		if (gState)
-			gState.addEventListener('change', () => {
+		const graphSource = document.getElementById('graphSource');
+		if (graphSource)
+			graphSource.addEventListener('change', () => {
 				const current = Alpine.store('nav').active;
 				if (current !== 'home') renderPage(current);
 				_vtCache.clear();
@@ -16927,35 +17006,42 @@
 
 		let deepHashDone = null;
 		const runDeepLink = () => {
-			const hh = location.hash || '';
-			if (hh === deepHashDone) return;
-			deepHashDone = hh;
+			const hash = location.hash || '';
+			if (hash === deepHashDone) return;
+			deepHashDone = hash;
 			try {
-				const match = /^#open=(.+)$/.exec(hh);
-				if (match) openVaultPath(decodeURIComponent(match[1]));
-				const col = /^#cs=(.+)$/.exec(hh);
-				if (col) moCongSu(decodeURIComponent(col[1]));
-				const entry = deepLinkPage(hh);
-				if (entry) Alpine.store('nav').go(entry);
-				const tok = deepLinkTask(hh);
-				if (tok) openTaskLink(tok);
-				const view = deepLinkConv(hh);
-				if (view) openConvLink(view);
+				const openMatch = /^#open=(.+)$/.exec(hash);
+				if (openMatch) openVaultPath(decodeURIComponent(openMatch[1]));
+				const csMatch = /^#cs=(.+)$/.exec(hash);
+				if (csMatch) moCongSu(decodeURIComponent(csMatch[1]));
+				const page = deepLinkPage(hash);
+				if (page) Alpine.store('nav').go(page);
+				const task = deepLinkTask(hash);
+				if (task) openTaskLink(task);
+				const conv = deepLinkConv(hash);
+				if (conv) openConvLink(conv);
 			} catch {}
 		};
 		window.addEventListener('hashchange', runDeepLink);
 
-		freshSettings().then(async (str) => {
+		freshSettings().then(async (settings) => {
 			try {
-				const IC = window.NaotaI18n;
-				const langs0 = str.lang_list || [];
-				const server = String((str.locale && str.locale.ui_lang) || '');
-				const srvChon = server && (str.locale && str.locale.ui_lang_nguon) !== 'tu_dong';
-				if (IC && !IC.daChon()) {
-					if (srvChon && langs0.some((ln) => ln.ma === server)) {
-						if (server !== IC.lang()) await IC.setLang(server);
-					} else if (!server && uiLangChoices(str).some((ln) => ln.ma === IC.lang())) {
-						saveSetting('locale', { ui_lang: uiLangForServer(IC.lang(), str), tu_dong: true });
+				const i18n = window.NaotaI18n;
+				const langs0 = settings.lang_list || [];
+				const serverLang = String((settings.locale && settings.locale.ui_lang) || '');
+				const srvChon =
+					serverLang && (settings.locale && settings.locale.ui_lang_nguon) !== 'tu_dong';
+				if (i18n && !i18n.daChon()) {
+					if (srvChon && langs0.some((lang) => lang.ma === serverLang)) {
+						if (serverLang !== i18n.lang()) await i18n.setLang(serverLang);
+					} else if (
+						!serverLang &&
+						uiLangChoices(settings).some((lang) => lang.ma === i18n.lang())
+					) {
+						saveSetting('locale', {
+							ui_lang: uiLangForServer(i18n.lang(), settings),
+							tu_dong: true,
+						});
 					}
 				}
 			} catch {
@@ -16965,31 +17051,31 @@
 			// two or more languages, since a single option is decoration.
 			try {
 				const wrapper = document.getElementById('railLangWrap');
-				const picker = document.getElementById('railLang');
-				const languages = uiLangChoices(str);
-				if (wrapper && picker && languages.length > 1) {
+				const sel = document.getElementById('railLang');
+				const languages = uiLangChoices(settings);
+				if (wrapper && sel && languages.length > 1) {
 					const current = (window.NaotaI18n && NaotaI18n.lang()) || 'vi';
-					picker.innerHTML = languages
+					sel.innerHTML = languages
 						.map(
-							(ln) =>
-								`<option value="${esc(ln.ma)}"${ln.ma === current ? ' selected' : ''}>${esc(ln.ten)}</option>`,
+							(lang) =>
+								`<option value="${esc(lang.ma)}"${lang.ma === current ? ' selected' : ''}>${esc(lang.ten)}</option>`,
 						)
 						.join('');
-					picker.onchange = async () => {
+					sel.onchange = async () => {
 						// Apply on this device first, then save: the interface language is per device and must not wait on the network.
 						try {
-							await NaotaI18n.setLang(picker.value);
+							await NaotaI18n.setLang(sel.value);
 						} catch {
 							/* noop */
 						}
-						saveSetting('locale', { ui_lang: uiLangForServer(picker.value, str) });
+						saveSetting('locale', { ui_lang: uiLangForServer(sel.value, settings) });
 					};
 					wrapper.hidden = false;
 				}
 			} catch {
 				/* missing picker must not break the sidebar */
 			}
-			graphEnabled = !(str.dashboard && str.dashboard.graph_enabled === false);
+			graphEnabled = !(settings.dashboard && settings.dashboard.graph_enabled === false);
 			recomputeGraph();
 			runDeepLink();
 		});

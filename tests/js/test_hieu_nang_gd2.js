@@ -100,7 +100,7 @@ check(
 );
 check(
   'the zip plugin button is not deferred (the file picker only opens inside the click)',
-  /if \(data\.zip !== undefined\) \{\s*closeLayer\(true\);\s*pickZip\(\);\s*return;\s*\}/.test(
+  /if \(attrs\.zip !== undefined\) \{\s*closeLayer\(true\);\s*pickZip\(\);\s*return;\s*\}/.test(
     con,
   ) && /function pickZip\(\) \{\n(\s+\/\/[^\n]*\n)*\s+if \(!window\.NaotaPacks/.test(con),
 );

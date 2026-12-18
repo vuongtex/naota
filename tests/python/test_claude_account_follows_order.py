@@ -191,10 +191,10 @@ check(
 )
 check(
     'step 2 failing says step 1 is done, with a retry and Later that draws the card connected',
-    "t('models.tok_backup_fail', { err: fault })" in js
+    "t('models.tok_backup_fail', { err: errText })" in js
     and 'data-tok-retry' in js
     and 'data-tok-done' in js
-    and 'if (firstMatch && F.later)' in js,
+    and 'if (msgEl && F.later)' in js,
 )
 for lang in ('vi', 'en'):
     d = json.loads((ROOT / f'dashboard/i18n/{lang}.json').read_text(encoding='utf-8'))

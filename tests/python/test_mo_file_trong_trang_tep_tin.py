@@ -136,7 +136,7 @@ check(
 check(
     'bấm tên file / nút Sửa / nút Xem đều đi vào trình sửa dính',
     CONSOLE.count('moTrongTrang(relPath, entry)') >= 2
-    and 'moTrongTrang(entry.path, dest)' in CONSOLE,
+    and 'moTrongTrang(entry.path, fileInfo)' in CONSOLE,
 )
 # khung mặc định KHÔNG còn tra theo danh sách id viết cứng. Danh sách đó đã cắn hai
 # lần đúng một kiểu (trang Cộng sự, trang Coding): trang mới có khung tên khác,

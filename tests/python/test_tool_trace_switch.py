@@ -103,7 +103,7 @@ check('slack: no status message when off', 'if not self.giau_trang_thai and trac
 js = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check(
     'Channels page: the switch is drawn and saved',
-    'id="achTrace"' in js and "saveSetting('chat', { tool_trace: col.checked })" in js,
+    'id="achTrace"' in js and "saveSetting('chat', { tool_trace: box.checked })" in js,
 )
 check(
     'Channels page: the box is ticked only when the owner turned the trail on',

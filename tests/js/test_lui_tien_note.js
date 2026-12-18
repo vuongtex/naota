@@ -107,10 +107,10 @@ const ve = CON.slice(
   CON.indexOf('function _neVeNutLui()'),
   CON.indexOf('async function _neDiLichSu('),
 );
-check('hết chỗ đi thì MỜ nút chứ không tháo nút', ve.indexOf('btn.disabled = !translate') >= 0);
+check('hết chỗ đi thì MỜ nút chứ không tháo nút', ve.indexOf('btn.disabled = !target') >= 0);
 check(
   "tooltip gọi TÊN file sẽ tới, không phải chữ 'Lùi' trơn",
-  /\$\{label\}: \$\{translate\.name\}/.test(ve),
+  /\$\{label\}: \$\{target\.name\}/.test(ve),
 );
 check('nút trống vẫn nói được vì sao bấm không ăn', ve.indexOf('khiTrong') >= 0);
 check('có nhãn cho trình đọc màn hình', ve.indexOf("setAttribute('aria-label'") >= 0);

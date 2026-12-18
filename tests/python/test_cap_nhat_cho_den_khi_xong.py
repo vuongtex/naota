@@ -53,7 +53,7 @@ def poller(start_pattern):
 
 Q = r"""['"]"""
 SPIN = rf'ic\({Q}loader{Q}, \{{ cls: {Q}ic-spin{Q} \}}\) \+ {Q} {Q} \+ '
-SETTINGS = poller(rf'\w+\.innerHTML = {SPIN}window\.t\({Q}cs\.upd_running_now{Q}\);')
+SETTINGS = poller(rf'\w+\.innerHTML =\s*{SPIN}window\.t\({Q}cs\.upd_running_now{Q}\);')
 OVERVIEW = poller(rf'\w+\.innerHTML =\s*{SPIN}esc\(window\.t\({Q}cs\.upd_running_now{Q}\)\);')
 
 check('không còn mốc bỏ cuộc theo số lần dò', not re.search(r'tries\s*>=?\s*\d', CONSOLE))

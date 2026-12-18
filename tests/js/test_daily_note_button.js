@@ -100,7 +100,7 @@ check('the button has a translatable tooltip', HTML.includes('data-i18n-title="v
 check('the button is wired in _vtWire', /getElementById\(['"]vtDaily['"]\)/.test(CON));
 check(
   'clicking the button calls the right function',
-  /down\.onclick = \(\) => _vtOpenTodayNote\(\)/.test(CON),
+  /dailyBtn\.onclick = \(\) => _vtOpenTodayNote\(\)/.test(CON),
 );
 
 // An existing note is only OPENED: /files/read runs first and /files/write sits in the missing branch.
@@ -112,7 +112,7 @@ check(
   'existence is checked with /files/read before writing',
   body.indexOf('/files/read') > 0 && body.indexOf('/files/read') < body.indexOf('/files/write'),
 );
-check('CANARY: an existing note is NOT overwritten', /if \(!present\) \{/.test(body));
+check('CANARY: an existing note is NOT overwritten', /if \(!exists\) \{/.test(body));
 check('the note is always opened for editing at the end', /openNote\(relPath,/.test(body));
 check(
   'a write error is reported instead of silently opening an empty file',
@@ -133,7 +133,7 @@ check(
 );
 check(
   'CANARY: only a 404 creates a new note, other errors do not overwrite',
-  /present = resp\.status !== 404/.test(body),
+  /exists = resp\.status !== 404/.test(body),
 );
 
 // ============================================================

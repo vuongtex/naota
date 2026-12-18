@@ -24,8 +24,8 @@ function cut(from, to) {
   const b = a === -1 ? -1 : src.indexOf(to, a);
   return a === -1 || b === -1 ? '' : src.slice(a, b);
 }
-const hasClient = cut('\tfunction hasClientFields(cn) {', '\tfunction jsonDropHtml(cn) {');
-const jsonDrop = cut('\tfunction jsonDropHtml(cn) {', '\tfunction wireJsonDrop(m) {');
+const hasClient = cut('\tfunction hasClientFields(connector) {', '\tfunction jsonDropHtml(connector) {');
+const jsonDrop = cut('\tfunction jsonDropHtml(connector) {', '\tfunction wireJsonDrop(m) {');
 const reuse = cut('\tconst REUSE_SETS = ', '\tfunction openOauthFlow(');
 check('the reuse block is found in console.js', !!(hasClient && jsonDrop && reuse));
 
@@ -205,8 +205,8 @@ check(
 // Where the row sits: first in the form, above the setup steps it makes unnecessary, in both sign-in flows.
 for (const flow of ['function openApikeyFlow(', 'function openOauthFlow(']) {
   const body = cut('\t' + flow, '\n\t}\n');
-  const r = body.indexOf('reuseHtml(reuseDonors(cn, context), cn)'),
-    st = body.indexOf('stepsHtml(cn)');
+  const r = body.indexOf('reuseHtml(reuseDonors(connector, context), connector)'),
+    st = body.indexOf('stepsHtml(connector)');
   check(
     flow.slice(9, -1) + ': the reuse row comes before the setup steps',
     r !== -1 && st !== -1 && r < st,
@@ -222,42 +222,42 @@ check(
 const rekey = cut('\tfunction openReKey(', '\n\t}\n');
 check(
   'the change-key form offers the reuse row, without the account itself as donor',
-  rekey.includes('reuseHtml(reuseDonors(cn, otherAccounts(context, col)), cn)') &&
-    rekey.includes('wireReuse(match, cn, otherAccounts(context, col))'),
+  rekey.includes('reuseHtml(reuseDonors(connector, otherAccounts(context, conn)), connector)') &&
+    rekey.includes('wireReuse(modal, connector, otherAccounts(context, conn))'),
 );
 check(
   'the change-key form sends the donor to the server, and a borrowed key alone is enough to save',
-  rekey.includes("reuse_from: match._reuseFrom || ''") &&
-    rekey.includes('!Object.keys(inputs).length && !match._reuseFrom'),
+  rekey.includes("reuse_from: modal._reuseFrom || ''") &&
+    rekey.includes('!Object.keys(values).length && !modal._reuseFrom'),
 );
 const orekey = cut('\tfunction openOauthReKey(', '\n\t}\n');
 check('a Google OAuth account has a change-key form too', orekey.length > 0);
 check(
   'it borrows through /connect/oauth/start with the connector id (the server checks the family)',
-  /\/connect\/oauth\/start',\s*\{\s*id: col\.id,\s*connector_id: col\.connector_id,\s*fields: inputs,\s*reuse_from: match\._reuseFrom/.test(
+  /\/connect\/oauth\/start',\s*\{\s*id: conn\.id,\s*connector_id: conn\.connector_id,\s*fields: values,\s*reuse_from: modal\._reuseFrom/.test(
     orekey,
   ),
 );
 check(
   'it offers the reuse row and the JSON drop zone',
-  orekey.includes('reuseHtml(reuseDonors(cn, otherAccounts(context, col)), cn)') &&
-    orekey.includes('jsonDropHtml(cn)'),
+  orekey.includes('reuseHtml(reuseDonors(connector, otherAccounts(context, conn)), connector)') &&
+    orekey.includes('jsonDropHtml(connector)'),
 );
 const recon = cut('\tfunction reconnectAccount(', '\n\t}\n');
 check(
   'from the account menu, a Google OAuth account opens the change-key form',
-  /if \(context && cn && cn\.auth_type === 'oauth' && hasClientFields\(cn\)\)\s*return openOauthReKey\(node, col, cn, context\);/.test(
+  /if \(context && connector && connector\.auth_type === 'oauth' && hasClientFields\(connector\)\)\s*return openOauthReKey\(node, conn, connector, context\);/.test(
     recon,
   ),
 );
 check(
   'the account menu passes the page context to it',
-  /closeConnModal\(\);\s*reconnectAccount\(node, col, cn, context\);/.test(src) &&
-    src.includes('if (col) openAccountMenu(el, col, lookup[col.connector_id], context);'),
+  /closeConnModal\(\);\s*reconnectAccount\(node, conn, connector, context\);/.test(src) &&
+    src.includes('if (conn) openAccountMenu(el, conn, lookup[conn.connector_id], context);'),
 );
 check(
   'the red Reconnect chip keeps its one-tap sign-in (no context passed)',
-  /repair\.onclick = \(\) =>\s*mine \? signInOwn\(node, col\) : reconnectAccount\(node, col, lookup\[col\.connector_id\]\);/.test(
+  /fixBtn\.onclick = \(\) =>\s*mine \? signInOwn\(node, conn\) : reconnectAccount\(node, conn, lookup\[conn\.connector_id\]\);/.test(
     src,
   ),
 );

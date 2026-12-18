@@ -168,7 +168,7 @@ check(
 )
 check('server cũ chưa có endpoint thì im lặng, không hiện lỗi', 'if (!resp.ok) return;' in CONSOLE)
 check('có nút chữa hết và nút để sau', 'id="fmFixGo"' in CONSOLE and 'id="fmFixNo"' in CONSOLE)
-check('chữa xong thì nạp lại danh sách file', 'if (finished) load(cur);' in CONSOLE)
+check('chữa xong thì nạp lại danh sách file', 'if (fixedCount) load(cur);' in CONSOLE)
 # dời chữ tiếng Việt của dashboard vào từ điển i18n, .js chỉ còn window.t("khoa").
 # Nên soi đủ hai vế: console.js đếm d.loi và gọi đúng khoá, và khoá đó trong vi.json vẫn
 # mang đúng câu báo file không ghi được.

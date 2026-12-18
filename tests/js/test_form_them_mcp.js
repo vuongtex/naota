@@ -190,11 +190,11 @@ check(
 check('sửa gửi prune để xoá được header đã bỏ', /(\w+)\.prune = true/.test(HAM));
 check(
   'menu kết nối tự thêm có mục Sửa cấu hình',
-  /data-m="edit"/.test(JS) && /action === 'edit'[\s\S]{0,80}openMcpForm\(node, col\)/.test(JS),
+  /data-m="edit"/.test(JS) && /menuAction === 'edit'[\s\S]{0,80}openMcpForm\(node, conn\)/.test(JS),
 );
 check(
   'Kết nối lại trên kết nối tự thêm mở form Sửa',
-  /function reconnectAccount[\s\S]{0,400}=== 'custom'[\s\S]{0,120}openMcpForm\(node, col\)/.test(
+  /function reconnectAccount[\s\S]{0,400}=== 'custom'[\s\S]{0,120}openMcpForm\(node, conn\)/.test(
     JS,
   ),
 );

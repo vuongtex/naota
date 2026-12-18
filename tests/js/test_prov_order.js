@@ -16,7 +16,7 @@ function check(name, cond) {
 // ---- console.js phai co dung co che nay ----
 check(
   'renderModels hoi /claude/status de biet Claude co dang nhap that khong',
-  /claudeState = await \(await fetch\('\/claude\/status', \{ signal: account\.signal \}\)\)\.json\(\)/.test(
+  /claudeState = await \(await fetch\('\/claude\/status', \{ signal: abort\.signal \}\)\)\.json\(\)/.test(
     CONSOLE_JS,
   ) && CONSOLE_JS.includes('const claudeOn = !!(claudeState && claudeState.connected);'),
 );

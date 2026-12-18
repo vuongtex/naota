@@ -240,14 +240,14 @@ fn = js[js.index('function reconnectAccount(') :]
 fn = fn[: fn.index('\n\t}\n')]
 check(
     'Reconnect on a Zalo card opens the QR for that connection',
-    "cn.auth_type === 'qr' && !cn.qr_login" in fn and 'openQrFlow(node, cn, false, col)' in fn,
+    "connector.auth_type === 'qr' && !connector.qr_login" in fn and 'openQrFlow(node, connector, false, conn)' in fn,
 )
 qr = js[js.index('function openQrFlow(') :]
 qr = qr[: qr.index('\n\tfunction ')]
 check('the QR dialog sends the connection id', '{ conn_id: retry.id }' in qr)
 check(
     'a renewed connection is not offered its store pack again',
-    'if (!stat.renewed) moiGoiDiKem' in qr,
+    'if (!status.renewed) moiGoiDiKem' in qr,
 )
 for lang in ('vi', 'en'):
     d = json.load(open(os.path.join(ROOT, 'dashboard', 'i18n', f'{lang}.json'), encoding='utf-8'))

@@ -112,7 +112,7 @@ check(
 );
 check(
   'a page that hosts the editor needs its [data-ne-host] frame',
-  /\(klass\.contains\('on-chat'\) \|\| klass\.contains\('on-teams'\)\) &&\s*!!document\.querySelector\('\[data-ne-host\]'\)/.test(
+  /\(bodyClasses\.contains\('on-chat'\) \|\| bodyClasses\.contains\('on-teams'\)\) &&\s*!!document\.querySelector\('\[data-ne-host\]'\)/.test(
     canDock,
   ),
 );

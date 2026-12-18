@@ -74,7 +74,7 @@ check('lời chặn chỉ đường thay thế (thẻ Lịch/Gmail riêng cho VP
 console = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check(
     'console.js gửi force khi user xác nhận lần hai',
-    'force: !!match._forceAdd' in console and 'match._forceAdd = true' in console,
+    'force: !!modal._forceAdd' in console and 'modal._forceAdd = true' in console,
 )
 # Chữ đã vào từ điển i18n: console.js gọi khoá, câu tiếng Việt nằm trong vi.json.
 # Nên kiểm CẢ HAI vế: giao diện gọi đúng khoá VÀ khoá đó mang đúng câu.

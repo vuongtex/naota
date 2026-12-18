@@ -250,7 +250,7 @@ src_js = (DASHBOARD / 'console.js').read_text(encoding='utf-8')
 check('giao diện có nút gỡ và nút cài lại', 'data-coreoff' in src_js and 'data-coreon' in src_js)
 check(
     'và có băng báo kết nối đang dừng vì thiếu dịch vụ',
-    'const orphanNote = strays.length' in src_js and 'cs.cn_orphan_head' in src_js,
+    'const orphanNote = orphans.length' in src_js and 'cs.cn_orphan_head' in src_js,
 )
 # Kết nối mồ côi vì khuôn đã dọn sang kho (đã dọn 16 cái) phải được chỉ ĐÚNG đường về.
 # Câu cũ xui người dùng nâng cấp app hoặc bỏ kết nối đi. Từ nay câu đó vừa sai (nâng cấp
@@ -265,7 +265,7 @@ check(
 )
 check(
     "thẻ 'Tự thêm' không có nút gỡ",
-    re.search(r"cn\.id === 'custom'\s*\?\s*''\s*:\s*'<button class=\"cat-x\" data-coreoff=", src_js)
+    re.search(r"connector\.id === 'custom'\s*\?\s*''\s*:\s*'<button class=\"cat-x\" data-coreoff=", src_js)
     is not None,
 )
 
@@ -279,7 +279,7 @@ check(
 # Vẽ lẻ từng khối là mọi nút của khối kia mất handler mà không ai thấy cho tới lúc bấm.
 check(
     'khối ẩn vẫn nằm trong DOM để dây nối chạy một lần cho cả hai',
-    "anchor.hidden = value !== 'danoi'" in src_js and "btn.hidden = value !== 'sanco'" in src_js,
+    "connectedPane.hidden = value !== 'danoi'" in src_js and "catalogPane.hidden = value !== 'sanco'" in src_js,
 )
 # Trang tự vẽ lại sau mỗi lần đấu/ngắt/gỡ. Biến tab nằm trong renderConnect thì mỗi thao tác
 # lại quăng người dùng về tab đầu.

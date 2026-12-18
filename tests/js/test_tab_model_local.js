@@ -77,7 +77,7 @@ check(
 // người dùng. Nói sai câu này là người dùng cài Ollama vào đúng chỗ vô dụng.
 check(
   'Docker được nói RIÊNG, không dùng chung câu với native',
-  /stat\.deploy_mode === 'docker'/.test(OL) && VI['ol.note_docker'] !== VI['ol.note_native'],
+  /info\.deploy_mode === 'docker'/.test(OL) && VI['ol.note_docker'] !== VI['ol.note_native'],
 );
 check(
   'và câu đó nói rõ container không phải máy bạn',
@@ -101,11 +101,11 @@ check(
 // trên máy này gọi được, khỏi cần tường lửa; 0.0.0.0 chỉ còn là đường lui khi dò không ra.
 check(
   'có bước cho Ollama nghe ra ngoài loopback',
-  /function olLenhNghe\(stat\)/.test(OL) && /OLLAMA_HOST=/.test(OL) && !!VI['ol.dk_b3'],
+  /function olLenhNghe\(info\)/.test(OL) && /OLLAMA_HOST=/.test(OL) && !!VI['ol.dk_b3'],
 );
 check(
   'CANARY: lệnh nghe gắn vào địa chỉ cầu nối dò được, 0.0.0.0 chỉ là đường lui',
-  /stat\.docker_gateway \? stat\.docker_gateway : '0\.0\.0\.0'/.test(OL),
+  /info\.docker_gateway \? info\.docker_gateway : '0\.0\.0\.0'/.test(OL),
 );
 check(
   'và không còn bảo dùng systemctl edit (mở trình soạn thảo, không dán lệnh được)',
@@ -138,13 +138,13 @@ check(
 );
 check(
   'địa chỉ lấy từ server (goi_y_endpoint) chứ không tự chế ở giao diện',
-  /stat\.goi_y_endpoint/.test(OL),
+  /info\.goi_y_endpoint/.test(OL),
 );
 // Có người thấy câu "điền địa chỉ này" mà không biết địa chỉ nào - vì nó nằm trong chữ
 // xám placeholder, trông như gợi ý chứ không như giá trị, lại bị ô hẹp cắt cụt giữa chừng.
 check(
   'và điền THẲNG vào ô nhập, không để trong chữ xám',
-  /stat\.goi_y_endpoint \? ' value="' \+ esc\(stat\.goi_y_endpoint\)/.test(OL),
+  /info\.goi_y_endpoint \? ' value="' \+ esc\(info\.goi_y_endpoint\)/.test(OL),
 );
 check(
   'câu hướng dẫn nói là đã điền sẵn, không bắt người dùng tự tìm',
@@ -199,7 +199,7 @@ check(
 );
 // Quyết định "chat được hay không" phải do SERVER chốt: chỉ nó mới hỏi được Ollama qua
 // /api/show. Đoán qua tên ở giao diện trượt đúng những cái phổ biến nhất (all-minilm, bge-m3).
-check('giao diện đọc cờ của server chứ không tự đoán', /match\.chat_duoc === 'boolean'/.test(OL));
+check('giao diện đọc cờ của server chứ không tự đoán', /model\.chat_duoc === 'boolean'/.test(OL));
 check('CANARY: vẫn còn lưới đỡ theo tên cho server cũ', /\/embed\/i\.test/.test(OL));
 
 // ============================================================
@@ -222,7 +222,7 @@ check(
   'huỷ tải bằng cách đóng luồng, không gọi endpoint huỷ',
   /AbortController/.test(OL) && !OL.includes('/pull/cancel'),
 );
-check('huỷ xong trả thẻ về nút Tải để bấm lại được', /olNoiNutTai\(action, finished\)/.test(OL));
+check('huỷ xong trả thẻ về nút Tải để bấm lại được', /olNoiNutTai\(box, onDone\)/.test(OL));
 check(
   'tiến độ đọc từ SSE và bỏ qua mốc đóng luồng',
   /startsWith\('data: '\)/.test(OL) && /'__done__'/.test(OL),
@@ -241,7 +241,7 @@ check(
   'chưa biết cấu hình thì nói thẳng, không đoán bừa',
   /ol\.specs_unknown/.test(OL) && /mức an toàn/.test(VI['ol.specs_unknown'] || ''),
 );
-check('mỗi thẻ model hiện lý do nó được gợi ý', /ol-card-note/.test(OL) && /match\.note/.test(OL));
+check('mỗi thẻ model hiện lý do nó được gợi ý', /ol-card-note/.test(OL) && /model\.note/.test(OL));
 
 // ============================================================
 // 5. i18n + icon

@@ -282,7 +282,7 @@ check(
     /\$\{acctNameField\(['"]anthropic-cli['"]\)\}<button class="gcard-btn" type="button" data-tok-get="1">/.test(
       TB,
     ) &&
-    /box\(['"]gate['"]\)/.test(RC) &&
+    /showTokenBox\(['"]gate['"]\)/.test(RC) &&
     /!on && multiKey\.indexOf\(p\.id\) >= 0 \? acctNameField\(p\.id\)/.test(CL),
 );
 check(
@@ -334,7 +334,7 @@ check(
   'OpenAI Compatible (advanced keys) and Claude Compatible: two cards, each a list of gateways',
   /data-dnd="adv:/.test(CL) &&
     /const advSheet = /.test(B) &&
-    /['"]\/provider\/['"] \+ (ADV|ADVANCED) \+ ['"]\/connect['"]/.test(B) &&
+    /['"]\/provider\/['"] \+ (ADV|advId) \+ ['"]\/connect['"]/.test(B) &&
     /const GW_CARDS = \[['"]openai-compat['"], ['"]anthropic-compat['"]\]/.test(JS) &&
     /adv_keys: \{ provider: ADV,/.test(B) &&
     /\/v1/.test(VI['models.adv_add_note']) &&

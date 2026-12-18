@@ -97,7 +97,7 @@ check(
 );
 check(
   'trả nợ TRƯỚC khi thoát vì không có đồ thị (máy yếu / lite vẫn phải có số liệu đúng)',
-  RE.indexOf('veManChinh()') < RE.indexOf('if (!grp) return;'),
+  RE.indexOf('veManChinh()') < RE.indexOf('if (!graph) return;'),
 );
 
 // ---- 2. Phiên của cộng sự không phải cuộc chính của brain ----
