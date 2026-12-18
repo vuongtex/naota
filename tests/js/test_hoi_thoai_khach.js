@@ -185,12 +185,13 @@ check(
 check(
   'kho tai khoan co truong brain rieng, khong suy tu bot',
   SRV.includes('"brain": a.get("brain") or ""') &&
-    ACC.includes('def list_accounts(channel: str = "", brain: str = "")'),
+    ACC.includes("def list_accounts(channel: str = '', brain: str = '')"),
 );
 check(
   'tai khoan CHUA gan brain hien o MOI brain (khong co token nao tang hinh)',
   // an empty brain (`mine`) still skips the filter, any spelling of the open brain matches.
-  /mine = _clean_brain\(a\.get\("brain"\)\)\s*\n\s*if br and mine and /.test(ACC),
+  /mine = _clean_brain\(entry\.get\('brain'\)\)\s*\n\s*return not \(wanted_brain and _foreign_brain\(mine, wanted_brain\)\)/.test(ACC) &&
+    /return bool\(owner\) and owner != wanted and /.test(ACC),
 );
 check(
   'tab goi API kem brain dang mo',
@@ -233,8 +234,8 @@ check(
   'doi duoc brain cua tai khoan (loi thoat khi them nham cho)',
   SRC.includes('window.t("ht.lb_brain_tk")') &&
     /than\.brain = oBr\.value/.test(SRC) &&
-    ACC.includes('"brain"') &&
-    /"meta", "brain"\)/.test(ACC),
+    ACC.includes("'brain'") &&
+    /'meta', 'brain'\)/.test(ACC),
 );
 check(
   'bam Xoa thi go khoi bot roi xoa NGAY, trong mot lan hoi',
