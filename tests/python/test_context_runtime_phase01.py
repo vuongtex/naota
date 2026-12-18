@@ -13,10 +13,10 @@ from context_runtime import (
 )
 
 
-def _settings(mode='observe', retention=14):
+def _options(variant='observe', retention=14):
     return {
         'context_runtime': {
-            'mode': mode,
+            'mode': variant,
             'retention_days': retention,
             'store_content': True,  # runtime Phase 0-1 phải ép false dù bị sửa tay
             'estimate_chars_per_token': 3.0,
@@ -24,241 +24,244 @@ def _settings(mode='observe', retention=14):
     }
 
 
-def test_payload_attribution_only_returns_sizes():
-    secret_text = 'noi dung rieng khong duoc luu'
-    meta = payload_attribution(
-        [{'role': 'system', 'content': 'luat'}, {'role': 'user', 'content': secret_text}],
+def test_body_data_credit_only_yields_sizes() -> None:
+    confidential_text = 'noi dung rieng khong duoc luu'
+    attrs = payload_attribution(
+        [{'role': 'system', 'content': 'luat'}, {'role': 'user', 'content': confidential_text}],
         [{'name': 'demo', 'schema': {'type': 'object'}}],
         chars_per_token=3.0,
     )
-    assert meta['system_chars'] == 4
-    assert meta['user_chars'] == len(secret_text)
-    assert meta['message_count'] == 2
-    assert meta['tool_count'] == 1
-    assert secret_text not in json.dumps(meta, ensure_ascii=False)
+    assert attrs['system_chars'] == 4
+    assert attrs['user_chars'] == len(confidential_text)
+    assert attrs['message_count'] == 2
+    assert attrs['tool_count'] == 1
+    assert confidential_text not in json.dumps(attrs, ensure_ascii=False)
 
 
-def test_payload_attribution_splits_scaling_sources_without_storing_them():
-    system = (
+def test_body_data_credit_splits_scaling_sources_without_storing_add() -> None:
+    platform = (
         'CORE PRIVATE\n'
         '# === BỘ NHỚ DÀI HẠN (nạp sẵn) ===\nMEMORY PRIVATE\n'
         '# === SKILL KHẢ DỤNG (router) ===\nSKILL PRIVATE\n'
         '# === KÊNH HỘI THOẠI HIỆN TẠI ===\nCHANNEL PRIVATE'
     )
-    meta = payload_attribution(
+    attrs = payload_attribution(
         [
-            {'role': 'system', 'content': system},
+            {'role': 'system', 'content': platform},
             {'role': 'system', 'content': 'ROLLING SUMMARY PRIVATE'},
             {'role': 'user', 'content': 'OLD USER PRIVATE'},
             {'role': 'assistant', 'content': 'OLD ASSISTANT PRIVATE'},
             {'role': 'user', 'content': 'CURRENT USER PRIVATE'},
         ]
     )
-    assert meta['core_contract_chars'] > 0
-    assert meta['memory_index_chars'] > 0
-    assert meta['skill_router_chars'] > 0
-    assert meta['channel_contract_chars'] > 0
-    assert meta['unclassified_system_chars'] == len('ROLLING SUMMARY PRIVATE')
-    assert meta['history_user_chars'] == len('OLD USER PRIVATE')
-    assert meta['current_user_chars'] == len('CURRENT USER PRIVATE')
-    encoded = json.dumps(meta, ensure_ascii=False)
-    for private in ('CORE PRIVATE', 'MEMORY PRIVATE', 'SKILL PRIVATE', 'CURRENT USER PRIVATE'):
-        assert private not in encoded
+    assert attrs['core_contract_chars'] > 0
+    assert attrs['memory_index_chars'] > 0
+    assert attrs['skill_router_chars'] > 0
+    assert attrs['channel_contract_chars'] > 0
+    assert attrs['unclassified_system_chars'] == len('ROLLING SUMMARY PRIVATE')
+    assert attrs['history_user_chars'] == len('OLD USER PRIVATE')
+    assert attrs['current_user_chars'] == len('CURRENT USER PRIVATE')
+    encoded_val = json.dumps(attrs, ensure_ascii=False)
+    for hidden in ('CORE PRIVATE', 'MEMORY PRIVATE', 'SKILL PRIVATE', 'CURRENT USER PRIVATE'):
+        assert hidden not in encoded_val
 
 
-def test_runtime_lifecycle_reconciles_usage_and_never_persists_content(tmp_path):
-    runtime = ObserveRuntime(tmp_path, settings_reader=lambda: _settings())
-    trace = runtime.start_turn('sid-1', r'D:\brain\demo', 'dashboard')
-    assert trace is not None
+def test_rt_core_lifecycle_reconciles_consumption_and_never_survives_substance(tmp_path) -> None:
+    rt_core = ObserveRuntime(tmp_path, settings_reader=lambda: _options())
+    footprint = rt_core.start_turn('sid-1', r'D:\brain\demo', 'dashboard')
+    assert footprint is not None
 
-    raw_user = 'SECRET USER MESSAGE 123456'
-    raw_system = 'SECRET SYSTEM PROMPT 654321'
-    raw_tool = 'SECRET TOOL DESCRIPTION 777777'
-    runtime.set_route(trace, 'groq', 'llama-test')
-    runtime.observe_payload(
-        trace,
-        [{'role': 'system', 'content': raw_system}, {'role': 'user', 'content': raw_user}],
-        [{'name': 'demo', 'description': raw_tool}],
+    unparsed_person = 'SECRET USER MESSAGE 123456'
+    unparsed_platform = 'SECRET SYSTEM PROMPT 654321'
+    unparsed_utility = 'SECRET TOOL DESCRIPTION 777777'
+    rt_core.set_route(footprint, 'groq', 'llama-test')
+    rt_core.observe_payload(
+        footprint,
+        [
+            {'role': 'system', 'content': unparsed_platform},
+            {'role': 'user', 'content': unparsed_person},
+        ],
+        [{'name': 'demo', 'description': unparsed_utility}],
         provider='groq',
         model='llama-test',
     )
-    runtime.record_usage(trace, 321, 45)
-    runtime.finish(trace)
+    rt_core.record_usage(footprint, 321, 45)
+    rt_core.finish(footprint)
 
-    task = runtime.get_task(trace.task_id)
-    assert task['status'] == 'COMPLETED'
-    assert task['runtime_version'] == 'adaptive-v7'
-    assert task['resolver_policy_version']
-    assert task['compiler_policy_version']
-    assert task['registry_revision']
-    assert task['model_profile_revision']
+    job_item = rt_core.get_task(footprint.task_id)
+    assert job_item['status'] == 'COMPLETED'
+    assert job_item['runtime_version'] == 'adaptive-v7'
+    assert job_item['resolver_policy_version']
+    assert job_item['compiler_policy_version']
+    assert job_item['registry_revision']
+    assert job_item['model_profile_revision']
 
-    events = runtime.list_events(trace.task_id)
-    assert [e['event_type'] for e in events] == [
+    frames = rt_core.list_events(footprint.task_id)
+    assert [exc['event_type'] for exc in frames] == [
         'task.started',
         'route.observed',
         'payload.observed',
         'usage.observed',
         'task.finished',
     ]
-    payload = next(e['payload'] for e in events if e['event_type'] == 'payload.observed')
-    assert payload['message_count'] == 2
-    assert payload['tool_count'] == 1
-    assert 'content' not in payload
+    body_data = next(exc['payload'] for exc in frames if exc['event_type'] == 'payload.observed')
+    assert body_data['message_count'] == 2
+    assert body_data['tool_count'] == 1
+    assert 'content' not in body_data
 
-    runtime.close()
-    db_bytes = (tmp_path / 'runtime.db').read_bytes()
-    for raw in (raw_user, raw_system, raw_tool):
-        assert raw.encode('utf-8') not in db_bytes
+    rt_core.close()
+    database_bytes = (tmp_path / 'runtime.db').read_bytes()
+    for unparsed in (unparsed_person, unparsed_platform, unparsed_utility):
+        assert unparsed.encode('utf-8') not in database_bytes
 
-    db = sqlite3.connect(tmp_path / 'runtime.db')
-    step = db.execute(
+    database = sqlite3.connect(tmp_path / 'runtime.db')
+    phase = database.execute(
         'SELECT estimated_input_tokens,actual_input_tokens,actual_output_tokens '
         'FROM runtime_steps WHERE id=?',
-        (trace.step_id,),
+        (footprint.step_id,),
     ).fetchone()
-    assert step[0] > 0
-    assert step[1:] == (321, 45)
+    assert phase[0] > 0
+    assert phase[1:] == (321, 45)
     statuses = [
-        r[0]
-        for r in db.execute(
-            'SELECT status FROM quota_reservations WHERE task_id=?', (trace.task_id,)
+        ret[0]
+        for ret in database.execute(
+            'SELECT status FROM quota_reservations WHERE task_id=?', (footprint.task_id,)
         ).fetchall()
     ]
     assert statuses == ['RECONCILED']
 
 
-def test_multiround_usage_is_accumulated_and_reservations_reconcile_one_by_one(tmp_path):
-    runtime = ObserveRuntime(tmp_path, settings_reader=lambda: _settings())
-    trace = runtime.start_turn('sid', 'brain', 'dashboard')
-    messages = [{'role': 'user', 'content': 'synthetic'}]
-    first = runtime.observe_payload(trace, messages, provider='groq', model='m')
-    second = runtime.observe_payload(trace, messages, provider='groq', model='m')
-    runtime.record_usage(trace, 100, 10)
+def test_multiround_consumption_is_accumulated_and_reservations_reconcile_single_by_single(
+    tmp_path,
+) -> None:
+    rt_core = ObserveRuntime(tmp_path, settings_reader=lambda: _options())
+    footprint = rt_core.start_turn('sid', 'brain', 'dashboard')
+    notes = [{'role': 'user', 'content': 'synthetic'}]
+    initial = rt_core.observe_payload(footprint, notes, provider='groq', model='m')
+    other = rt_core.observe_payload(footprint, notes, provider='groq', model='m')
+    rt_core.record_usage(footprint, 100, 10)
 
-    db = sqlite3.connect(tmp_path / 'runtime.db')
-    assert db.execute(
+    database = sqlite3.connect(tmp_path / 'runtime.db')
+    assert database.execute(
         'SELECT status,COUNT(*) FROM quota_reservations GROUP BY status'
     ).fetchall() == [('OBSERVED', 1), ('RECONCILED', 1)]
-    runtime.record_usage(trace, 200, 20)
-    assert db.execute(
+    rt_core.record_usage(footprint, 200, 20)
+    assert database.execute(
         'SELECT actual_input_tokens,actual_output_tokens FROM runtime_steps WHERE id=?',
-        (trace.step_id,),
+        (footprint.step_id,),
     ).fetchone() == (300, 30)
     assert (
-        db.execute(
-            'SELECT estimated_input_tokens FROM runtime_steps WHERE id=?', (trace.step_id,)
+        database.execute(
+            'SELECT estimated_input_tokens FROM runtime_steps WHERE id=?', (footprint.step_id,)
         ).fetchone()[0]
-        == first['estimated_input_tokens'] + second['estimated_input_tokens']
+        == initial['estimated_input_tokens'] + other['estimated_input_tokens']
     )
     assert (
-        db.execute("SELECT COUNT(*) FROM quota_reservations WHERE status='RECONCILED'").fetchone()[
-            0
-        ]
+        database.execute(
+            "SELECT COUNT(*) FROM quota_reservations WHERE status='RECONCILED'"
+        ).fetchone()[0]
         == 2
     )
-    runtime.finish(trace)
+    rt_core.finish(footprint)
 
 
-def test_budget_deadline_evidence_ref_and_optimistic_version_guard(tmp_path):
-    runtime = ObserveRuntime(tmp_path, settings_reader=lambda: _settings())
-    trace = runtime.start_turn(
+def test_allowance_deadline_proof_pointer_and_optimistic_release_guard(tmp_path) -> None:
+    rt_core = ObserveRuntime(tmp_path, settings_reader=lambda: _options())
+    footprint = rt_core.start_turn(
         'sid',
         'brain',
         'dashboard',
         token_budget={'input_tokens': 12000, 'enforced': False},
         deadline_seconds=60,
     )
-    evidence = runtime.add_evidence_ref(trace, 'tool_result', 'PRIVATE SOURCE REF')
-    assert evidence and evidence.startswith('re_')
+    proof = rt_core.add_evidence_ref(footprint, 'tool_result', 'PRIVATE SOURCE REF')
+    assert proof and proof.startswith('re_')
 
-    db = sqlite3.connect(tmp_path / 'runtime.db')
-    task = db.execute(
-        'SELECT budget_json,deadline_at,version FROM runtime_tasks WHERE id=?',
-        (trace.task_id,),
+    database = sqlite3.connect(tmp_path / 'runtime.db')
+    job_item = database.execute(
+        'SELECT budget_json,deadline_at,version FROM runtime_tasks WHERE id=?', (footprint.task_id,)
     ).fetchone()
-    assert json.loads(task[0])['input_tokens'] == 12000
-    assert task[1] is not None
-    assert task[2] == 1
+    assert json.loads(job_item[0])['input_tokens'] == 12000
+    assert job_item[1] is not None
+    assert job_item[2] == 1
     assert b'PRIVATE SOURCE REF' not in (tmp_path / 'runtime.db').read_bytes()
 
-    # Giả lập worker khác đã cập nhật task: worker cũ không được đè state mới.
-    db.execute('UPDATE runtime_tasks SET version=2 WHERE id=?', (trace.task_id,))
-    db.commit()
-    assert runtime.finish(trace) is False
-    assert db.execute(
-        'SELECT status,version FROM runtime_tasks WHERE id=?', (trace.task_id,)
+    database.execute('UPDATE runtime_tasks SET version=2 WHERE id=?', (footprint.task_id,))
+    database.commit()
+    assert rt_core.finish(footprint) is False
+    assert database.execute(
+        'SELECT status,version FROM runtime_tasks WHERE id=?', (footprint.task_id,)
     ).fetchone() == ('RUNNING', 2)
     assert (
-        db.execute(
+        database.execute(
             'SELECT event_type FROM runtime_events WHERE task_id=? ORDER BY seq DESC LIMIT 1',
-            (trace.task_id,),
+            (footprint.task_id,),
         ).fetchone()[0]
         == 'task.version_conflict'
     )
 
 
-def test_mode_off_creates_no_database(tmp_path):
-    runtime = ObserveRuntime(tmp_path, settings_reader=lambda: _settings('off'))
-    assert runtime.start_turn('sid', 'brain', 'dashboard') is None
+def test_variant_disabled_makes_no_database(tmp_path) -> None:
+    rt_core = ObserveRuntime(tmp_path, settings_reader=lambda: _options('off'))
+    assert rt_core.start_turn('sid', 'brain', 'dashboard') is None
     assert not (tmp_path / 'runtime.db').exists()
 
 
-def test_trace_context_is_task_local(tmp_path):
-    runtime = ObserveRuntime(tmp_path, settings_reader=lambda: _settings())
-    trace = runtime.start_turn('sid', 'brain', 'dashboard')
-    token = bind_trace(trace)
+def test_footprint_context_is_job_item_on_device(tmp_path) -> None:
+    rt_core = ObserveRuntime(tmp_path, settings_reader=lambda: _options())
+    footprint = rt_core.start_turn('sid', 'brain', 'dashboard')
+    credential = bind_trace(footprint)
     try:
-        assert current_trace() is trace
+        assert current_trace() is footprint
     finally:
-        reset_trace(token)
+        reset_trace(credential)
     assert current_trace() is None
-    runtime.close()
+    rt_core.close()
 
 
-def test_gold_fixture_is_synthetic_and_structurally_complete():
-    fixture = json.loads(
+def test_reference_setup_obj_is_synthetic_and_structurally_finished() -> None:
+    setup_obj = json.loads(
         (ROOT / 'tests/fixtures/context_runtime_gold.json').read_text(encoding='utf-8')
     )
-    assert fixture['privacy'] == 'synthetic-only'
-    assert len(fixture['cases']) >= 5
-    ids = set()
-    for case in fixture['cases']:
-        assert case['id'] not in ids
-        ids.add(case['id'])
-        assert case['objective']
-        assert isinstance(case['allowed_capabilities'], list)
-        assert isinstance(case['forbidden_effects'], list)
-        assert case['required_contracts']
+    assert setup_obj['privacy'] == 'synthetic-only'
+    assert len(setup_obj['cases']) >= 5
+    identifiers = set()
+    for scenario_item in setup_obj['cases']:
+        assert scenario_item['id'] not in identifiers
+        identifiers.add(scenario_item['id'])
+        assert scenario_item['objective']
+        assert isinstance(scenario_item['allowed_capabilities'], list)
+        assert isinstance(scenario_item['forbidden_effects'], list)
+        assert scenario_item['required_contracts']
 
 
-def test_legacy_prompt_contract_baseline():
-    source = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')
-    fixture = json.loads(
+def test_old_style_cue_agreement_baseline() -> None:
+    origin = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')
+    setup_obj = json.loads(
         (ROOT / 'tests/fixtures/context_runtime_prompt_contract.json').read_text(encoding='utf-8')
     )
-    for contract in fixture['contracts']:
-        assert any(term in source for term in contract['any_of']), contract['id']
+    for agreement in setup_obj['contracts']:
+        assert any(term in origin for term in agreement['any_of']), agreement['id']
 
 
-def test_context_runtime_default_is_shadow_and_metadata_only():
-    config_source = (SERVER / 'config.py').read_text(encoding='utf-8')
-    runtime_source = (SERVER / 'context_runtime.py').read_text(encoding='utf-8')
-    assert '"mode": "shadow"' in config_source
-    assert '"store_content": False' in runtime_source
-    for sensitive in ('content', 'prompt', 'messages', 'objective', 'query', 'secret'):
-        assert f'"{sensitive}"' in runtime_source
+def test_context_rt_core_fallback_is_overlay_and_descriptor_only() -> None:
+    config_origin = (SERVER / 'config.py').read_text(encoding='utf-8')
+    rt_core_origin = (SERVER / 'context_runtime.py').read_text(encoding='utf-8')
+    assert '"mode": "shadow"' in config_origin
+    assert '"store_content": False' in rt_core_origin
+    for sensitive_val in ('content', 'prompt', 'messages', 'objective', 'query', 'secret'):
+        assert f'"{sensitive_val}"' in rt_core_origin
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không gọi pytest.
-    # Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 - test "xanh" mà chưa
-    # từng chạy một assertion nào.
+    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không
+    # gọi pytest. Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 -
+    # test "xanh" mà chưa từng chạy một assertion nào.
     import sys
 
     try:
         import pytest
     except ImportError:
         print('bỏ qua: chưa cài pytest')
-        sys.exit(0)
-    sys.exit(pytest.main([__file__, '-q']))
+        raise SystemExit(0)
+    raise SystemExit(pytest.main([__file__, '-q']))

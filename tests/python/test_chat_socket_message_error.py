@@ -2,10 +2,12 @@
 
     python tests/run.py chat_socket_message_error      (no network)
 
-Seen in use: "Mất kết nối tới máy chủ. Đang nối lại..." for a whole afternoon, a server restart did not help.
-The receive loop of /ws only caught WebSocketDisconnect, so any error while taking a message ended the handler and
-closed the socket. The page reconnected and its `hello` sent the unconfirmed message again (it keeps it in
-localStorage until `chat_ack`), which failed the same way: the socket died every 3 seconds, forever.
+Seen in use: "Mất kết nối tới máy chủ. Đang nối lại..." for a whole afternoon, a
+server restart did not help. The receive loop of /ws only caught
+WebSocketDisconnect, so any error while taking a message ended the handler and
+closed the socket. The page reconnected and its `hello` sent the unconfirmed
+message again (it keeps it in localStorage until `chat_ack`), which failed the
+same way: the socket died every 3 seconds, forever.
 
 Pinned here:
   1. A message that raises gets a rejected `chat_ack` (the page stops resending it), an error and `turn_done` for its
@@ -14,8 +16,7 @@ Pinned here:
   3. The page gives a message back to the input box after a few sockets that never acked it, so no server bug can
      make it resend forever.
   4. A socket refused at the handshake makes the page ask /auth/status: an expired login shows the sign-in screen
-     instead of "Mất kết nối" forever.
-"""
+     instead of "Mất kết nối" forever."""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
 import asyncio
@@ -27,26 +28,26 @@ from sessions import SessionStore
 
 from test_chat_ack_resend import _ScriptedWebSocket, _stub_turn, _wait, _acks
 
-APP = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
+program = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
 
 
-def test_failing_message_keeps_the_socket(monkeypatch, tmp_path):
-    async def scenario():
-        runtime = ChatRuntime()
-        store = SessionStore(tmp_path / 'conversations.db')
-        calls = []
-        _stub_turn(monkeypatch, runtime, store, calls)
-        real = store.get_or_create
-        state = {'failed': 0}
+def test_breaking_note_keeps_the_channel_sock(monkeypatch, tmp_path) -> None:
+    async def situation() -> None:
+        rt_core = ChatRuntime()
+        repo = SessionStore(tmp_path / 'conversations.db')
+        invocations = []
+        _stub_turn(monkeypatch, rt_core, repo, invocations)
+        real_val = repo.get_or_create
+        condition = {'failed': 0}
 
-        def flaky(sid, *a, **k):
+        def unstable(sid, *a, **k):
             if sid == 's-bad':
-                state['failed'] += 1
+                condition['failed'] += 1
                 raise OSError('disk went away')
-            return real(sid, *a, **k)
+            return real_val(sid, *a, **k)
 
-        monkeypatch.setattr(store, 'get_or_create', flaky)
-        ws = _ScriptedWebSocket(
+        monkeypatch.setattr(repo, 'get_or_create', unstable)
+        sock = _ScriptedWebSocket(
             [
                 {'placeholder': True},
                 {
@@ -63,48 +64,48 @@ def test_failing_message_keeps_the_socket(monkeypatch, tmp_path):
                 },
             ]
         )
-        ws._payloads[0] = 'not json'  # a raw frame that is not JSON
-        await main.websocket_endpoint(ws)  # must end on the scripted disconnect, not raise
-        assert state['failed'] == 1
-        acks = {a['client_msg_id']: a for a in _acks(ws)}
-        assert acks['c-bad'].get('rejected') is True and acks['c-bad']['dup'] is False, ws.sent
-        assert acks['c-ok']['dup'] is False and not acks['c-ok'].get('rejected'), ws.sent
-        bad = [f for f in ws.sent if f.get('session_id') == 's-bad']
-        assert [f['type'] for f in bad] == ['chat_ack', 'error', 'turn_done'], bad
-        assert 'OSError' in bad[1]['content']
+        sock._payloads[0] = 'not json'  # a raw frame that is not JSON
+        await main.websocket_endpoint(sock)  # must end on the scripted disconnect, not raise
+        assert condition['failed'] == 1
+        acks = {a['client_msg_id']: a for a in _acks(sock)}
+        assert acks['c-bad'].get('rejected') is True and acks['c-bad']['dup'] is False, sock.sent
+        assert acks['c-ok']['dup'] is False and not acks['c-ok'].get('rejected'), sock.sent
+        broken = [handle for handle in sock.sent if handle.get('session_id') == 's-bad']
+        assert [handle['type'] for handle in broken] == ['chat_ack', 'error', 'turn_done'], broken
+        assert 'OSError' in broken[1]['content']
         assert await _wait(
-            lambda: runtime.get_job('s-ok') is None and len(store.get_messages('s-ok')) >= 2
+            lambda: rt_core.get_job('s-ok') is None and len(repo.get_messages('s-ok')) >= 2
         ), 'the next message did not run'
-        assert len(calls) == 1
+        assert len(invocations) == 1
 
-    asyncio.run(scenario())
-
-
-def _fn(name):
-    i = APP.index(f'function {name}(')
-    return APP[i : APP.index('\n}\n', i)]
+    asyncio.run(situation())
 
 
-def test_page_stops_resending_after_a_few_sockets():
-    assert 'u.tries = (u.tries || 0) + 1;' in _fn('_sendUnacked')
-    resend = _fn('_resendUnacked')
-    assert 'u.tries >= MAX_RESENDS' in resend
-    assert 'window.t("app.ws_tin_loi")' in resend
+def _callable_obj(label):
+    idx = program.index(f'function {label}(')
+    return program[idx : program.index('\n}\n', idx)]
 
 
-def test_refused_handshake_checks_the_login():
-    i = APP.index('ws.onclose = (e) => {')
-    onclose = APP[i : APP.index('};', i)]
+def test_screen_halts_retransmit_later_a_few_channels() -> None:
+    assert 'u.tries = (u.tries || 0) + 1;' in _callable_obj('_sendUnacked')
+    resend_val = _callable_obj('_resendUnacked')
+    assert 'u.tries >= MAX_RESENDS' in resend_val
+    assert 'window.t("app.ws_tin_loi")' in resend_val
+
+
+def test_declined_greeting_probes_the_signin() -> None:
+    idx = program.index('ws.onclose = (e) => {')
+    onclose = program[idx : program.index('};', idx)]
     assert 'if (!_wsMoLuc) _checkLoginAfterRefusal();' in onclose
-    check = _fn('_checkLoginAfterRefusal')
-    assert '_fetchAuthStatus(1' in check and 's.auth_required && !s.authed' in check
-    assert 'initAuthGate()' in check
+    verify = _callable_obj('_checkLoginAfterRefusal')
+    assert '_fetchAuthStatus(1' in verify and 's.auth_required && !s.authed' in verify
+    assert 'initAuthGate()' in verify
 
 
-def test_new_text_is_in_both_languages():
-    for lang in ('vi', 'en'):
-        d = json.loads((DASHBOARD / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
-        assert d.get('app.ws_tin_loi') and d.get('app.ws_login_lost'), lang
+def test_created_text_is_in_both_tongues() -> None:
+    for locale in ('vi', 'en'):
+        entry = json.loads((DASHBOARD / 'i18n' / f'{locale}.json').read_text(encoding='utf-8'))
+        assert entry.get('app.ws_tin_loi') and entry.get('app.ws_login_lost'), locale
 
 
 if __name__ == '__main__':
@@ -114,5 +115,5 @@ if __name__ == '__main__':
         import pytest
     except ImportError:
         print('skipped: pytest is not installed')
-        sys.exit(0)
-    sys.exit(pytest.main([__file__, '-q']))
+        raise SystemExit(0)
+    raise SystemExit(pytest.main([__file__, '-q']))

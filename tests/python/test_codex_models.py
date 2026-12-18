@@ -1,9 +1,9 @@
-"""Regression: model ChatGPT của Naota phải đến từ Codex app-server, không từ list ghim cứng.
+"""Regression: model ChatGPT của Naota phải đến từ Codex app-server, không từ
+list ghim cứng.
 
     python tests/run.py codex_models
 
-Không chạy Codex thật và không chạm mạng.
-"""
+Không chạy Codex thật và không chạm mạng."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
@@ -12,39 +12,39 @@ import sys
 import codex_models as cm  # noqa: E402
 
 
-_fails = []
+_breaks = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        _fails.append(name)
+def verify(label, predicate) -> None:
+    print(('ok   ' if predicate else 'FAIL ') + label)
+    if not predicate:
+        _breaks.append(label)
 
 
 class _Input:
-    def __init__(self):
+    def __init__(self) -> None:
         self.lines = []
 
-    def write(self, value):
+    def write(self, value) -> None:
         self.lines.append(value)
 
-    def flush(self):
+    def flush(self) -> None:
         pass
 
-    def close(self):
+    def close(self) -> None:
         pass
 
 
 class _Output:
-    def __init__(self, messages):
-        self.lines = iter(json.dumps(x) + '\n' for x in messages)
+    def __init__(self, messages) -> None:
+        self.lines = iter(json.dumps(xval) + '\n' for xval in messages)
 
     def readline(self):
         return next(self.lines, '')
 
 
 class _Proc:
-    def __init__(self, messages):
+    def __init__(self, messages) -> None:
         self.stdin = _Input()
         self.stdout = _Output(messages)
         self.returncode = None
@@ -52,23 +52,23 @@ class _Proc:
     def poll(self):
         return self.returncode
 
-    def terminate(self):
+    def terminate(self) -> None:
         self.returncode = 0
 
     def wait(self, timeout=None):
         return self.returncode
 
-    def kill(self):
+    def kill(self) -> None:
         self.returncode = -9
 
 
-spawned = {}
+spawned_val = {}
 
 
-def _fake_popen(argv, **kwargs):
-    spawned['argv'] = argv
-    spawned['kwargs'] = kwargs
-    proc = _Proc(
+def _stub_popen(argv, **kwargs):
+    spawned_val['argv'] = argv
+    spawned_val['kwargs'] = kwargs
+    process_handle = _Proc(
         [
             {'id': 0, 'result': {'userAgent': 'Codex/test'}},
             {'method': 'notice', 'params': {}},
@@ -101,43 +101,43 @@ def _fake_popen(argv, **kwargs):
             },
         ]
     )
-    spawned['proc'] = proc
-    return proc
+    spawned_val['proc'] = process_handle
+    return process_handle
 
 
-result = cm.list_models(timeout=2, cli_path='codex-test', popen_factory=_fake_popen)
-check('spawn đúng app-server', spawned['argv'] == ['codex-test', 'app-server'])
-check('default live được đưa lên đầu', result['models'] == ['gpt-new', 'gpt-old'])
-check('không lộ model hidden hoặc trùng', 'gpt-hidden' not in result['models'])
-check(
+outcome = cm.list_models(timeout=2, cli_path='codex-test', popen_factory=_stub_popen)
+verify('spawn đúng app-server', spawned_val['argv'] == ['codex-test', 'app-server'])
+verify('default live được đưa lên đầu', outcome['models'] == ['gpt-new', 'gpt-old'])
+verify('không lộ model hidden hoặc trùng', 'gpt-hidden' not in outcome['models'])
+verify(
     'giữ metadata effort từ Codex',
-    result['items'][0]['supported_reasoning_efforts'] == ['low', 'max'],
+    outcome['items'][0]['supported_reasoning_efforts'] == ['low', 'max'],
 )
-check(
+verify(
     'trả nguồn và default rõ ràng',
-    result['source'] == 'codex-app-server' and result['default_model'] == 'gpt-new',
+    outcome['source'] == 'codex-app-server' and outcome['default_model'] == 'gpt-new',
 )
 
-sent = [json.loads(x) for x in spawned['proc'].stdin.lines]
-check(
+dispatched = [json.loads(xval) for xval in spawned_val['proc'].stdin.lines]
+verify(
     'handshake initialize trước model/list',
-    [x.get('method') for x in sent] == ['initialize', 'initialized', 'model/list'],
+    [xval.get('method') for xval in dispatched] == ['initialize', 'initialized', 'model/list'],
 )
-check(
+verify(
     'picker chỉ hỏi model đang hiển thị',
-    sent[-1]['params']['includeHidden'] is False and sent[-1]['params']['limit'] == 100,
+    dispatched[-1]['params']['includeHidden'] is False and dispatched[-1]['params']['limit'] == 100,
 )
-check('subprocess luôn được dừng', spawned['proc'].returncode == 0)
+verify('subprocess luôn được dừng', spawned_val['proc'].returncode == 0)
 
-bad = cm.list_models(
+broken = cm.list_models(
     timeout=2,
     cli_path='codex-test',
     popen_factory=lambda *a, **k: _Proc([{'id': 0, 'error': {'message': 'old CLI'}}]),
 )
-check('CLI cũ/lỗi trả None để caller fallback', bad is None)
+verify('CLI cũ/lỗi trả None để caller fallback', broken is None)
 
 print()
-if _fails:
-    print(f'{len(_fails)} test HỎNG: ' + ', '.join(_fails))
-    sys.exit(1)
+if _breaks:
+    print(f'{len(_breaks)} test HỎNG: ' + ', '.join(_breaks))
+    raise SystemExit(1)
 print('Tất cả test codex_models đã qua.')

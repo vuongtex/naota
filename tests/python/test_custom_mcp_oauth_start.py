@@ -17,15 +17,15 @@ class Request:
     url = SimpleNamespace(scheme='http', netloc='localhost:7777')
     headers = {}
 
-    def __init__(self, conn_id):
+    def __init__(self, conn_id) -> None:
         self.conn_id = conn_id
 
     async def json(self):
         return {'id': self.conn_id}
 
 
-async def check():
-    for has_token, expected_auth in ((False, 'header'), (True, 'oauth')):
+async def verify() -> None:
+    for has_credential, wanted_auth in ((False, 'header'), (True, 'oauth')):
         conn_id, error = mcp_store.add_connection(
             'custom', {'label': 'OAuth test', 'url': 'https://mcp.example/mcp', 'auth': 'oauth'}
         )
@@ -36,29 +36,30 @@ async def check():
                 'start_auth',
                 AsyncMock(return_value={'ok': False, 'error': 'authorization unavailable'}),
             ),
-            patch.object(main.oauth_mcp, 'status', return_value={'connected': has_token}),
+            patch.object(main.oauth_mcp, 'status', return_value={'connected': has_credential}),
         ):
-            result = await main.connect_oauth_start(Request(conn_id))
-        assert result['ok'] is False
-        assert result['auth'] == expected_auth, result
-        assert mcp_store.get_connection(conn_id)['auth'] == expected_auth
+            outcome = await main.connect_oauth_start(Request(conn_id))
+        assert outcome['ok'] is False
+        assert outcome['auth'] == wanted_auth, outcome
+        assert mcp_store.get_connection(conn_id)['auth'] == wanted_auth
 
 
-async def check_enable_after_sign_in():
-    """A sign-in link sent from chat leaves the connection off; the callback switches it on and tells that chat."""
+async def verify_enable_later_auth_in() -> None:
+    """A sign-in link sent from chat leaves the connection off; the callback
+    switches it on and tells that chat."""
     conn_id, error = mcp_store.add_connection(
         'custom', {'label': 'Chat sign-in', 'url': 'https://mcp.example/a', 'auth': 'oauth'}
     )
     assert not error
     mcp_store.update_connection(conn_id, {'enabled': False})
-    after = {'enable': True, 'chat': 'web:abc', 'brain': '/tmp/brain'}
-    notify = AsyncMock()
+    later = {'enable': True, 'chat': 'web:abc', 'brain': '/tmp/brain'}
+    alert = AsyncMock()
     with (
         patch.object(
             main.oauth_mcp,
             'handle_callback',
             AsyncMock(
-                return_value={'ok': True, 'conn_id': conn_id, 'after': after, 'first_auth': False}
+                return_value={'ok': True, 'conn_id': conn_id, 'after': later, 'first_auth': False}
             ),
         ),
         patch.object(main.connect_health, 'check_by_id', AsyncMock(return_value={})),
@@ -66,15 +67,14 @@ async def check_enable_after_sign_in():
             main.mcp_hub, 'validate_connection', AsyncMock(return_value={'ok': True, 'tools': 3})
         ),
         patch.object(main, '_write_codex_profile', lambda: None),
-        patch.object(main, '_notify_owner', notify),
+        patch.object(main, '_notify_owner', alert),
     ):
         await main.connect_oauth_callback(state='s', code='c', error='', error_description='')
     assert mcp_store.get_connection(conn_id)['enabled'] is True
-    assert notify.await_count == 1 and notify.await_args.args[0] == 'web:abc', notify.await_args
+    assert alert.await_count == 1 and alert.await_args.args[0] == 'web:abc', alert.await_args
 
-    # Without `after`, a connection the owner switched off stays off after a re-sign-in.
     mcp_store.update_connection(conn_id, {'enabled': False})
-    notify.reset_mock()
+    alert.reset_mock()
     with (
         patch.object(
             main.oauth_mcp,
@@ -83,13 +83,13 @@ async def check_enable_after_sign_in():
         ),
         patch.object(main.connect_health, 'check_by_id', AsyncMock(return_value={})),
         patch.object(main, '_write_codex_profile', lambda: None),
-        patch.object(main, '_notify_owner', notify),
+        patch.object(main, '_notify_owner', alert),
     ):
         await main.connect_oauth_callback(state='s', code='c', error='', error_description='')
     assert mcp_store.get_connection(conn_id)['enabled'] is False
-    assert notify.await_count == 0
+    assert alert.await_count == 0
 
 
-asyncio.run(check())
-asyncio.run(check_enable_after_sign_in())
+asyncio.run(verify())
+asyncio.run(verify_enable_later_auth_in())
 print('OK - OAuth failure reports the persisted auth mode')

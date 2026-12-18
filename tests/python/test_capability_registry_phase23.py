@@ -10,24 +10,26 @@ from context_runtime import ObserveRuntime
 import mcp_hub
 
 
-def _tool(name, description, aliases=()):
+def _utility(label, description, aliases_val=()):
     return {
-        'fn': name,
+        'fn': label,
         'server': 'synthetic',
-        'name': name,
+        'name': label,
         'description': description,
-        'aliases': list(aliases),
+        'aliases': list(aliases_val),
         'schema': {'type': 'object', 'properties': {'q': {'type': 'string'}}},
     }
 
 
-def _snapshot():
-    tools = [
-        _tool('calendar_list', 'Xem lịch và danh sách sự kiện hôm nay', ['xem lịch', 'đọc lịch']),
-        _tool('calendar_delete', 'Xóa sự kiện khỏi lịch', ['xóa lịch', 'hủy sự kiện']),
-        _tool('vault_write', 'Ghi note vào vault', ['ghi note']),
+def _capture():
+    utilities = [
+        _utility(
+            'calendar_list', 'Xem lịch và danh sách sự kiện hôm nay', ['xem lịch', 'đọc lịch']
+        ),
+        _utility('calendar_delete', 'Xóa sự kiện khỏi lịch', ['xóa lịch', 'hủy sự kiện']),
+        _utility('vault_write', 'Ghi note vào vault', ['ghi note']),
     ]
-    route = {
+    endpoint = {
         'calendar_list': {
             'source_type': 'mcp',
             'source_id': 'calendar-demo',
@@ -50,214 +52,217 @@ def _snapshot():
             'health': 'healthy',
         },
     }
-    return tools, route
+    return utilities, endpoint
 
 
-def _runtime_settings():
+def _rt_core_options():
     return {'context_runtime': {'mode': 'shadow', 'retention_days': 14}}
 
 
-def test_registry_refresh_is_incremental_stable_and_brain_scoped(tmp_path):
-    registry = CapabilityRegistry(tmp_path)
-    tools, route = _snapshot()
-    first = registry.refresh_tools('brain-a', tools, route)
-    assert first['capability_count'] == 3
-    assert first['source_count'] == 2
-    assert first['changed_sources'] == 2
-    ids_before = [x['capability_id'] for x in registry.search('lịch', 'brain-a')]
-    revision_before = first['revision']
+def test_catalog_reg_reload_is_stepwise_steady_and_knowledge_limited(tmp_path) -> None:
+    catalog_reg = CapabilityRegistry(tmp_path)
+    utilities, endpoint = _capture()
+    initial = catalog_reg.refresh_tools('brain-a', utilities, endpoint)
+    assert initial['capability_count'] == 3
+    assert initial['source_count'] == 2
+    assert initial['changed_sources'] == 2
+    identifiers_earlier = [xval['capability_id'] for xval in catalog_reg.search('lịch', 'brain-a')]
+    edition_earlier = initial['revision']
 
-    second = registry.refresh_tools('brain-a', tools, route)
-    assert second['changed_sources'] == 0
-    assert second['revision'] == revision_before
-    registry.close()
+    other = catalog_reg.refresh_tools('brain-a', utilities, endpoint)
+    assert other['changed_sources'] == 0
+    assert other['revision'] == edition_earlier
+    catalog_reg.close()
 
-    reopened = CapabilityRegistry(tmp_path)
-    assert [x['capability_id'] for x in reopened.search('lịch', 'brain-a')] == ids_before
-    assert reopened.revision('brain-a') == revision_before
-    assert reopened.search('lịch', 'brain-b') == []
+    opened_again = CapabilityRegistry(tmp_path)
+    assert [
+        xval['capability_id'] for xval in opened_again.search('lịch', 'brain-a')
+    ] == identifiers_earlier
+    assert opened_again.revision('brain-a') == edition_earlier
+    assert opened_again.search('lịch', 'brain-b') == []
 
-    changed = [dict(x) for x in tools]
-    changed[2] = dict(changed[2], description='Ghi note hoặc báo cáo vào vault')
-    update = reopened.refresh_tools('brain-a', changed, route)
-    assert update['changed_sources'] == 1
-    assert update['revision'] != revision_before
-    check = reopened.integrity_check('brain-a')
-    assert check['ok'] is True
-    assert check['capabilities'] == 3
-    assert check['duplicate_names'] == 0
-
-
-def test_builtin_source_adapter_matches_hub_snapshot(tmp_path):
-    vault = tmp_path / 'vault'
-    vault.mkdir()
-    tools, route = mcp_hub._builtin_tools('full', str(vault))
-    assert tools
-    assert set(route) == {tool['fn'] for tool in tools}
-    assert all(route[name]['source_type'] == 'builtin' for name in route)
-    assert route['naota_write_file']['effect'] == 'write'
-    registry = CapabilityRegistry(tmp_path / 'state')
-    result = registry.refresh_tools(str(vault), tools, route)
-    assert result['capability_count'] == len(tools)
-    assert registry.integrity_check(str(vault))['capabilities'] == len(tools)
+    modified = [dict(xval) for xval in utilities]
+    modified[2] = dict(modified[2], description='Ghi note hoặc báo cáo vào vault')
+    refresh = opened_again.refresh_tools('brain-a', modified, endpoint)
+    assert refresh['changed_sources'] == 1
+    assert refresh['revision'] != edition_earlier
+    verify = opened_again.integrity_check('brain-a')
+    assert verify['ok'] is True
+    assert verify['capabilities'] == 3
+    assert verify['duplicate_names'] == 0
 
 
-def test_removed_source_is_deactivated_without_touching_other_scope(tmp_path):
-    registry = CapabilityRegistry(tmp_path)
-    tools, route = _snapshot()
-    registry.refresh_tools('brain-a', tools, route)
-    registry.refresh_tools('brain-b', tools, route)
-    only_builtin = [x for x in tools if x['fn'] == 'vault_write']
-    registry.refresh_tools('brain-a', only_builtin, {'vault_write': route['vault_write']})
-    assert registry.search('lịch', 'brain-a') == []
-    assert registry.search('lịch', 'brain-b')
+def test_native_origin_bridge_hits_center_capture(tmp_path) -> None:
+    archive = tmp_path / 'vault'
+    archive.mkdir()
+    utilities, endpoint = mcp_hub._builtin_tools('full', str(archive))
+    assert utilities
+    assert set(endpoint) == {utility['fn'] for utility in utilities}
+    assert all(endpoint[label]['source_type'] == 'builtin' for label in endpoint)
+    assert endpoint['naota_write_file']['effect'] == 'write'
+    catalog_reg = CapabilityRegistry(tmp_path / 'state')
+    outcome = catalog_reg.refresh_tools(str(archive), utilities, endpoint)
+    assert outcome['capability_count'] == len(utilities)
+    assert catalog_reg.integrity_check(str(archive))['capabilities'] == len(utilities)
 
 
-def test_model_profile_revision_is_stable_until_metadata_changes(tmp_path):
-    registry = CapabilityRegistry(tmp_path)
-    a = registry.refresh_model_profile('groq', 'llama-demo', 'api', True, {'supports_tools': True})
-    b = registry.refresh_model_profile('groq', 'llama-demo', 'api', True, {'supports_tools': True})
-    assert a == b
-    old = registry.model_revision()
-    registry.refresh_model_profile('groq', 'llama-demo', 'api', True, {'supports_tools': False})
-    assert registry.model_revision() != old
+def test_taken_out_origin_is_deactivated_without_affecting_alternate_extent(tmp_path) -> None:
+    catalog_reg = CapabilityRegistry(tmp_path)
+    utilities, endpoint = _capture()
+    catalog_reg.refresh_tools('brain-a', utilities, endpoint)
+    catalog_reg.refresh_tools('brain-b', utilities, endpoint)
+    only_native = [xval for xval in utilities if xval['fn'] == 'vault_write']
+    catalog_reg.refresh_tools('brain-a', only_native, {'vault_write': endpoint['vault_write']})
+    assert catalog_reg.search('lịch', 'brain-a') == []
+    assert catalog_reg.search('lịch', 'brain-b')
 
 
-def test_resolver_gold_hard_filters_and_is_deterministic(tmp_path):
-    registry = CapabilityRegistry(tmp_path)
-    tools, route = _snapshot()
-    registry.refresh_tools('brain-a', tools, route)
-    resolver = DeterministicResolver(registry)
-    fixture = json.loads(
+def test_llm_persona_edition_is_steady_until_descriptor_diffs(tmp_path) -> None:
+    catalog_reg = CapabilityRegistry(tmp_path)
+    first2 = catalog_reg.refresh_model_profile(
+        'groq', 'llama-demo', 'api', True, {'supports_tools': True}
+    )
+    second2 = catalog_reg.refresh_model_profile(
+        'groq', 'llama-demo', 'api', True, {'supports_tools': True}
+    )
+    assert first2 == second2
+    prior = catalog_reg.model_revision()
+    catalog_reg.refresh_model_profile('groq', 'llama-demo', 'api', True, {'supports_tools': False})
+    assert catalog_reg.model_revision() != prior
+
+
+def test_locator_reference_rigid_sieves_and_is_repeatable(tmp_path) -> None:
+    catalog_reg = CapabilityRegistry(tmp_path)
+    utilities, endpoint = _capture()
+    catalog_reg.refresh_tools('brain-a', utilities, endpoint)
+    locator = DeterministicResolver(catalog_reg)
+    setup_obj = json.loads(
         (ROOT / 'tests/fixtures/capability_resolver_gold.json').read_text(encoding='utf-8')
     )
-    for case in fixture['cases']:
-        actor = ActorPolicy(mode=case['actor_mode'], channel='dashboard')
-        one = resolver.resolve(case['query'], 'brain-a', actor)
-        two = resolver.resolve(case['query'], 'brain-a', actor)
-        names = [x['name'] for x in one['selected']]
-        assert names == [x['name'] for x in two['selected']], case['id']
-        for expected in case.get('expected', []):
-            assert expected in names, case['id']
-        for forbidden in case.get('forbidden', []):
-            assert forbidden not in names, case['id']
-        if case.get('expected_miss'):
-            assert one['miss_class'] == case['expected_miss'], case['id']
-        assert one['query_hash'] and case['query'] not in json.dumps(one, ensure_ascii=False)
+    for scenario_item in setup_obj['cases']:
+        performer = ActorPolicy(mode=scenario_item['actor_mode'], channel='dashboard')
+        single = locator.resolve(scenario_item['query'], 'brain-a', performer)
+        pair = locator.resolve(scenario_item['query'], 'brain-a', performer)
+        labels = [xval['name'] for xval in single['selected']]
+        assert labels == [xval['name'] for xval in pair['selected']], scenario_item['id']
+        for wanted in scenario_item.get('expected', []):
+            assert wanted in labels, scenario_item['id']
+        for banned in scenario_item.get('forbidden', []):
+            assert banned not in labels, scenario_item['id']
+        if scenario_item.get('expected_miss'):
+            assert single['miss_class'] == scenario_item['expected_miss'], scenario_item['id']
+        assert single['query_hash'] and scenario_item['query'] not in json.dumps(
+            single, ensure_ascii=False
+        )
 
 
-def test_resolver_has_no_popularity_bias_and_reports_embedding_overlap(tmp_path):
-    registry = CapabilityRegistry(tmp_path)
-    tools, route = _snapshot()
-    registry.refresh_tools('brain-a', tools, route)
-    target = registry.search('ghi note', 'brain-a')[0]['capability_id']
+def test_locator_has_no_popularity_tilt_and_summaries_vector_intersection(tmp_path) -> None:
+    catalog_reg = CapabilityRegistry(tmp_path)
+    utilities, endpoint = _capture()
+    catalog_reg.refresh_tools('brain-a', utilities, endpoint)
+    goal = catalog_reg.search('ghi note', 'brain-a')[0]['capability_id']
 
     class FakeEmbedding:
         def search(self, query, brain, limit):
-            return [(target, 0.99), ('cap_missing', 0.8)]
+            return [(goal, 0.99), ('cap_missing', 0.8)]
 
-    resolver = DeterministicResolver(registry, embedding=FakeEmbedding())
-    report = resolver.resolve('ghi note vào vault', 'brain-a', ActorPolicy(mode='safe'))
-    assert report['selected'][0]['name'] == 'vault_write'
-    assert report['embedding_candidate_count'] == 2
-    assert report['embedding_lexical_overlap'] == 1
+    locator = DeterministicResolver(catalog_reg, embedding=FakeEmbedding())
+    summary = locator.resolve('ghi note vào vault', 'brain-a', ActorPolicy(mode='safe'))
+    assert summary['selected'][0]['name'] == 'vault_write'
+    assert summary['embedding_candidate_count'] == 2
+    assert summary['embedding_lexical_overlap'] == 1
 
 
-def test_hard_filters_cover_health_effect_and_source_type(tmp_path):
-    registry = CapabilityRegistry(tmp_path)
-    tools, route = _snapshot()
-    unhealthy_route = {name: dict(meta) for name, meta in route.items()}
-    unhealthy_route['calendar_list']['health'] = 'degraded'
-    registry.refresh_tools('brain-a', tools, unhealthy_route)
-    resolver = DeterministicResolver(registry)
+def test_rigid_sieves_span_vitality_outcome_effect_and_origin_type(tmp_path) -> None:
+    catalog_reg = CapabilityRegistry(tmp_path)
+    utilities, endpoint = _capture()
+    sick_endpoint = {label: dict(attrs) for label, attrs in endpoint.items()}
+    sick_endpoint['calendar_list']['health'] = 'degraded'
+    catalog_reg.refresh_tools('brain-a', utilities, sick_endpoint)
+    locator = DeterministicResolver(catalog_reg)
 
-    health = resolver.resolve('xem lịch', 'brain-a', ActorPolicy(mode='full'))
-    assert health['miss_class'] == 'health'
-    effect = resolver.resolve(
-        'xóa lịch',
-        'brain-a',
-        ActorPolicy(mode='full', allowed_effects=frozenset({'none', 'read'})),
+    vitality = locator.resolve('xem lịch', 'brain-a', ActorPolicy(mode='full'))
+    assert vitality['miss_class'] == 'health'
+    outcome_effect = locator.resolve(
+        'xóa lịch', 'brain-a', ActorPolicy(mode='full', allowed_effects=frozenset({'none', 'read'}))
     )
-    assert effect['miss_class'] == 'side_effect'
-    source = resolver.resolve(
-        'xóa lịch',
-        'brain-a',
-        ActorPolicy(mode='full', allowed_source_types=frozenset({'builtin'})),
+    assert outcome_effect['miss_class'] == 'side_effect'
+    origin = locator.resolve(
+        'xóa lịch', 'brain-a', ActorPolicy(mode='full', allowed_source_types=frozenset({'builtin'}))
     )
-    assert source['miss_class'] == 'source_type'
+    assert origin['miss_class'] == 'source_type'
 
 
-def test_shadow_refresh_is_off_hot_path_and_resolver_latency_is_bounded(tmp_path):
-    main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
-    assert '_track_shadow_task(_job())' in main_source
-    assert 'await asyncio.to_thread(' in main_source
+def test_overlay_reload_is_disabled_warm_location_and_locator_delay_is_capped(tmp_path) -> None:
+    main_origin = (SERVER / 'main.py').read_text(encoding='utf-8')
+    assert '_track_shadow_task(_job())' in main_origin
+    assert 'await asyncio.to_thread(' in main_origin
 
-    registry = CapabilityRegistry(tmp_path)
-    tools, route = _snapshot()
-    # Nhiều capability không liên quan không được làm đổi top hit hoặc tạo popularity bias.
-    for i in range(250):
-        name = f'unrelated_{i:03d}'
-        tools.append(_tool(name, f'Synthetic unrelated capability number {i}'))
-        route[name] = {
+    catalog_reg = CapabilityRegistry(tmp_path)
+    utilities, endpoint = _capture()
+    for idx in range(250):
+        label = f'unrelated_{idx:03d}'
+        utilities.append(_utility(label, f'Synthetic unrelated capability number {idx}'))
+        endpoint[label] = {
             'source_type': 'plugin',
-            'source_id': f'p{i}',
+            'source_id': f'p{idx}',
             'effect': 'read',
             'required_mode': 'readonly',
             'health': 'healthy',
         }
-    registry.refresh_tools('brain-a', tools, route)
-    resolver = DeterministicResolver(registry)
-    started = time.perf_counter()
-    reports = [
-        resolver.resolve('ghi note vào vault', 'brain-a', ActorPolicy(mode='safe'))
+    catalog_reg.refresh_tools('brain-a', utilities, endpoint)
+    locator = DeterministicResolver(catalog_reg)
+    launched = time.perf_counter()
+    summaries = [
+        locator.resolve('ghi note vào vault', 'brain-a', ActorPolicy(mode='safe'))
         for _ in range(30)
     ]
-    elapsed = time.perf_counter() - started
-    assert all(r['selected'][0]['name'] == 'vault_write' for r in reports)
-    assert elapsed < 2.0
+    spent = time.perf_counter() - launched
+    assert all(ret['selected'][0]['name'] == 'vault_write' for ret in summaries)
+    assert spent < 2.0
 
 
-def test_shadow_report_persists_no_query_or_schema(tmp_path):
-    registry = CapabilityRegistry(tmp_path / 'registry')
-    tools, route = _snapshot()
-    registry.refresh_tools('brain-a', tools, route)
-    report = DeterministicResolver(registry).resolve(
+def test_overlay_summary_survives_no_question_or_layout(tmp_path) -> None:
+    catalog_reg = CapabilityRegistry(tmp_path / 'registry')
+    utilities, endpoint = _capture()
+    catalog_reg.refresh_tools('brain-a', utilities, endpoint)
+    summary = DeterministicResolver(catalog_reg).resolve(
         'PRIVATE QUERY MUST NOT PERSIST ghi note', 'brain-a', ActorPolicy(mode='safe')
     )
-    runtime = ObserveRuntime(tmp_path / 'runtime', settings_reader=_runtime_settings)
-    trace = runtime.start_turn('sid', 'brain-a', 'dashboard')
-    runtime.record_shadow_resolution(trace, report)
-    runtime.finish(trace)
-    runtime.close()
-    raw = (tmp_path / 'runtime' / 'runtime.db').read_bytes()
-    assert b'PRIVATE QUERY MUST NOT PERSIST' not in raw
-    assert b'"properties"' not in raw
-    db = sqlite3.connect(tmp_path / 'runtime' / 'runtime.db')
-    payload = db.execute(
+    rt_core = ObserveRuntime(tmp_path / 'runtime', settings_reader=_rt_core_options)
+    footprint = rt_core.start_turn('sid', 'brain-a', 'dashboard')
+    rt_core.record_shadow_resolution(footprint, summary)
+    rt_core.finish(footprint)
+    rt_core.close()
+    unparsed = (tmp_path / 'runtime' / 'runtime.db').read_bytes()
+    assert b'PRIVATE QUERY MUST NOT PERSIST' not in unparsed
+    assert b'"properties"' not in unparsed
+    database2 = sqlite3.connect(tmp_path / 'runtime' / 'runtime.db')
+    body_data = database2.execute(
         "SELECT payload_json FROM runtime_events WHERE event_type='resolver.shadow'"
     ).fetchone()[0]
-    assert 'query_hash' in payload
-    assert 'selected_ids' in payload
+    assert 'query_hash' in body_data
+    assert 'selected_ids' in body_data
 
 
-def test_corrupt_registry_is_quarantined_and_rebuilt(tmp_path):
-    path = tmp_path / 'capability_registry.db'
-    path.write_bytes(b'not-a-sqlite-database')
-    registry = CapabilityRegistry(tmp_path)
-    check = registry.integrity_check('brain-a')
-    assert check['ok'] is True
+def test_damaged_catalog_reg_is_quarantined_and_regenerated(tmp_path) -> None:
+    location = tmp_path / 'capability_registry.db'
+    location.write_bytes(b'not-a-sqlite-database')
+    catalog_reg = CapabilityRegistry(tmp_path)
+    verify = catalog_reg.integrity_check('brain-a')
+    assert verify['ok'] is True
     assert list(tmp_path.glob('capability_registry.db.corrupt-*'))
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không gọi pytest.
-    # Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 - test "xanh" mà chưa
-    # từng chạy một assertion nào.
+    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không
+    # gọi pytest. Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 -
+    # test "xanh" mà chưa từng chạy một assertion nào.
     import sys
 
     try:
         import pytest
     except ImportError:
         print('bỏ qua: chưa cài pytest')
-        sys.exit(0)
-    sys.exit(pytest.main([__file__, '-q']))
+        raise SystemExit(0)
+    raise SystemExit(pytest.main([__file__, '-q']))

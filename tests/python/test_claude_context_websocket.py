@@ -12,19 +12,19 @@ from starlette.testclient import TestClient  # noqa: E402
 
 main.cfgmod.gate_active = lambda: False
 main._apply_mcp = lambda *args, **kwargs: None
-resumed = []
+continued = []
 
 
 class FakeClaude:
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs) -> None:
         self.system_prompt = kwargs.get('system_prompt')
         self.model = self.session_id = self.effort = self.mcp_config = None
 
-    def __getattr__(self, name):
+    def __getattr__(self, name) -> None:
         return None
 
     async def query(self, prompt):
-        resumed.append(self.session_id)
+        continued.append(self.session_id)
         yield {'type': 'request_context', 'input_tokens': 160000}
         yield {'type': 'text', 'content': 'Hello'}
         yield {
@@ -38,22 +38,22 @@ class FakeClaude:
 
 
 main.claude_engine = lambda **kwargs: FakeClaude(**kwargs)
-store = main.get_store()
-sid = store.create_session(brain='brain', channel='web')
-client = TestClient(main.app, base_url='http://127.0.0.1')
+repo = main.get_store()
+sess_id = repo.create_session(brain='brain', channel='web')
+caller = TestClient(main.app, base_url='http://127.0.0.1')
 headers = {'host': '127.0.0.1:7777', 'origin': 'http://127.0.0.1:7777'}
 
-for message in ('First question', 'Second question'):
-    with client.websocket_connect('/ws', headers=headers) as ws:
-        ws.send_text(json.dumps({'message': message, 'brain': 'brain', 'session_id': sid}))
+for note in ('First question', 'Second question'):
+    with caller.websocket_connect('/ws', headers=headers) as sock:
+        sock.send_text(json.dumps({'message': note, 'brain': 'brain', 'session_id': sess_id}))
         while True:
-            event = json.loads(ws.receive_text())
-            if event.get('type') == 'turn_done':
+            signal = json.loads(sock.receive_text())
+            if signal.get('type') == 'turn_done':
                 break
-    row = store.get_session(sid)
-    assert row['last_input_tokens'] == 1200000
-    assert row['last_context_input_tokens'] == 160000
-    assert row['last_context_provider'] == 'claude-code'
+    record = repo.get_session(sess_id)
+    assert record['last_input_tokens'] == 1200000
+    assert record['last_context_input_tokens'] == 160000
+    assert record['last_context_provider'] == 'claude-code'
 
-assert resumed == [None, 'claude-test-thread'], resumed
+assert continued == [None, 'claude-test-thread'], continued
 print('PASS: tool-heavy turns keep their Claude thread')

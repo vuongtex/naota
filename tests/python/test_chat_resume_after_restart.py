@@ -2,12 +2,14 @@
 
     python tests/python/test_chat_resume_after_restart.py      (no network, fake Claude engine over the real WebSocket)
 
-Owner: "Những việc nào đang dang dở kể cả ở cộng sự, ở chat hay team và workflow, khởi động lại server sau khi update
-cũng phải khởi động lại tất cả các tiến trình". Before this the question of a turn that was still answering when the
-server stopped sat in the chat with no answer and no notice. Now the turn is on disk while it runs (turn_ledger.py) and
-the first page back after the restart runs it again. It is not run again when it had already done something outside,
-or when restarts cut the same question too many times: the chat then gets one stored line saying why.
-"""
+Owner: "Những việc nào đang dang dở kể cả ở cộng sự, ở chat hay team và
+workflow, khởi động lại server sau khi update cũng phải khởi động lại tất cả các
+tiến trình". Before this the question of a turn that was still answering when
+the server stopped sat in the chat with no answer and no notice. Now the turn is
+on disk while it runs (turn_ledger.py) and the first page back after the restart
+runs it again. It is not run again when it had already done something outside,
+or when restarts cut the same question too many times: the chat then gets one
+stored line saying why."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -24,20 +26,20 @@ os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
 import turn_ledger as TL  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 
-fails = []
+breaks = []
 
 
-def check(name, cond, extra=''):
+def verify(name, predicate, additional='') -> None:
     print(
-        ('ok   ' if cond else 'FAIL ')
+        ('ok   ' if predicate else 'FAIL ')
         + name
-        + (('  [' + str(extra)[:500] + ']') if extra and not cond else '')
+        + (('  [' + str(additional)[:500] + ']') if additional and not predicate else '')
     )
-    if not cond:
-        fails.append(name)
+    if not predicate:
+        breaks.append(name)
 
 
-def old_boot(session_id=None):
+def prior_startup(session_id=None) -> None:
     """Make rows look like they were written by a process that is gone."""
     if session_id:
         TL._conn().execute("UPDATE turns SET boot='gone' WHERE session_id=?", (session_id,))
@@ -46,150 +48,153 @@ def old_boot(session_id=None):
     TL._conn().commit()
 
 
-# ---------- the ledger ----------
+# == the ledger ==
 TL.configure(Path(tempfile.mkdtemp(prefix='naota-turn-ledger-')) / 'turns.sqlite3')
 TL.begin('s1', 11, 'Câu hỏi 1', 'câu 1', 'brain')
 TL.begin('s2', 21, 'Câu hỏi 2', None, 'brain')
-check(
+verify(
     'a running turn is on disk with the exact text it was given',
-    [(r['session_id'], r['user_mid'], r['user_message'], r['user_text']) for r in TL.rows()]
+    [
+        (ret['session_id'], ret['user_mid'], ret['user_message'], ret['user_text'])
+        for ret in TL.rows()
+    ]
     == [('s1', 11, 'Câu hỏi 1', 'câu 1'), ('s2', 21, 'Câu hỏi 2', None)],
     TL.rows(),
 )
-check('turns of this process are not cut turns', TL.take_cut() == [])
+verify('turns of this process are not cut turns', TL.take_cut() == [])
 TL.end('s2')
-check('a turn that ended leaves nothing', [r['session_id'] for r in TL.rows()] == ['s1'])
+verify('a turn that ended leaves nothing', [ret['session_id'] for ret in TL.rows()] == ['s1'])
 TL.mark_acted('s1')
 TL.mark_acted('nobody')
-check(
+verify(
     'a turn that acted outside is marked; a session with no turn is ignored',
-    [r['acted'] for r in TL.rows()] == [1],
+    [ret['acted'] for ret in TL.rows()] == [1],
 )
-old_boot()
-cut = TL.take_cut()
-check(
+prior_startup()
+trimmed = TL.take_cut()
+verify(
     'after a restart the row is a cut turn, handed out with what it needs',
-    len(cut) == 1
-    and cut[0]['session_id'] == 's1'
-    and cut[0]['user_mid'] == 11
-    and cut[0]['acted'] == 1
-    and cut[0]['resumes'] == 0
-    and cut[0]['brain'] == 'brain',
-    cut,
+    len(trimmed) == 1
+    and trimmed[0]['session_id'] == 's1'
+    and trimmed[0]['user_mid'] == 11
+    and trimmed[0]['acted'] == 1
+    and trimmed[0]['resumes'] == 0
+    and trimmed[0]['brain'] == 'brain',
+    trimmed,
 )
-check('it is handed out once: a second page gets nothing', TL.take_cut() == [])
+verify('it is handed out once: a second page gets nothing', TL.take_cut() == [])
 TL.begin('s1', 11, 'Câu hỏi 1', 'câu 1', 'brain')
-check(
+verify(
     'the same question running again keeps its count of cuts and starts clean of the outside mark',
-    [(r['resumes'], r['acted']) for r in TL.rows()] == [(1, 0)],
+    [(ret['resumes'], ret['acted']) for ret in TL.rows()] == [(1, 0)],
     TL.rows(),
 )
-old_boot()
-check('a second cut reports one earlier resume', [r['resumes'] for r in TL.take_cut()] == [1])
+prior_startup()
+verify('a second cut reports one earlier resume', [ret['resumes'] for ret in TL.take_cut()] == [1])
 TL.begin('s1', 12, 'Câu khác', None, 'brain')
-check(
+verify(
     'a new question of the same chat starts from zero',
-    [(r['user_mid'], r['resumes']) for r in TL.rows()] == [(12, 0)],
+    [(ret['user_mid'], ret['resumes']) for ret in TL.rows()] == [(12, 0)],
     TL.rows(),
 )
 TL.closing = True
 TL.end('s1')
-check(
+verify(
     'during shutdown a cancelled turn keeps its row for the next process',
-    [r['session_id'] for r in TL.rows()] == ['s1'],
+    [ret['session_id'] for ret in TL.rows()] == ['s1'],
 )
 TL.closing = False
 TL._conn().execute("UPDATE turns SET boot='gone', started_at=?", (time.time() - TL.MAX_AGE_S - 60,))
 TL._conn().commit()
-check(
+verify(
     'a cut turn too old to answer is dropped, not handed out',
     TL.take_cut() == [] and TL.rows() == [],
     TL.rows(),
 )
 TL.begin('s3', 0, 'tiếp tục việc nền', None, 'brain')
 TL.drop('s3')
-check('drop forgets a row', TL.rows() == [])
+verify('drop forgets a row', TL.rows() == [])
 os.environ['NAOTA_RESUME_AFTER_RESTART'] = '0'
-check('the switch reads NAOTA_RESUME_AFTER_RESTART', TL.resume_on() is False)
+verify('the switch reads NAOTA_RESUME_AFTER_RESTART', TL.resume_on() is False)
 os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
-check('and is on by default', TL.resume_on() is True)
+verify('and is on by default', TL.resume_on() is True)
 
-# ---------- the runtime tells the host when a job is over ----------
-over = []
+# == the runtime tells the host when a job is over ==
+over_val = []
 
 
-async def jobs():
-    rt = ChatRuntime()
-    rt.on_finish = over.append
+async def jobs_fn():
+    rt_obj = ChatRuntime()
+    rt_obj.on_finish = over_val.append
 
-    async def quick():
+    async def rapid():
         return 1
 
-    async def slow():
+    async def sluggish() -> None:
         await asyncio.sleep(0.2)
 
-    t1 = asyncio.create_task(quick())
-    rt.register_job('a', t1, 'tag-a')
+    t1_val = asyncio.create_task(rapid())
+    rt_obj.register_job('a', t1_val, 'tag-a')
     await asyncio.sleep(0.05)
-    t2 = asyncio.create_task(slow())
-    rt.register_job('b', t2, 'tag-b-old')
-    t3 = asyncio.create_task(slow())
-    rt.register_job(
-        'b', t3, 'tag-b-new'
+    t2_val = asyncio.create_task(sluggish())
+    rt_obj.register_job('b', t2_val, 'tag-b-old')
+    t3_val = asyncio.create_task(sluggish())
+    rt_obj.register_job(
+        'b', t3_val, 'tag-b-new'
     )  # a newer turn of the same chat while the old one still runs
-    t2.cancel()
+    t2_val.cancel()
     await asyncio.sleep(0.05)
-    seen_while_new_runs = list(over)
-    await t3
+    observed_while_created_runs = list(over_val)
+    await t3_val
     await asyncio.sleep(0.05)
-    return seen_while_new_runs
+    return observed_while_created_runs
 
 
-seen = asyncio.run(jobs())
+observed = asyncio.run(jobs_fn())
 
-started = []
+launched = []
 
 
-async def start_hook():
-    rt = ChatRuntime()
-    rt.on_start = lambda sid, turn: started.append((sid, turn['user_mid']))
+async def begin_callback() -> None:
+    rt_obj = ChatRuntime()
+    rt_obj.on_start = lambda sid, turn: launched.append((sid, turn['user_mid']))
 
-    async def quick():
+    async def rapid():
         return 1
 
-    rt.register_job('with-turn', asyncio.create_task(quick()), 't1', turn={'user_mid': 7})
-    rt.register_job('no-turn', asyncio.create_task(quick()), 't2')
+    rt_obj.register_job('with-turn', asyncio.create_task(rapid()), 't1', turn={'user_mid': 7})
+    rt_obj.register_job('no-turn', asyncio.create_task(rapid()), 't2')
     await asyncio.sleep(0.05)
 
 
-asyncio.run(start_hook())
-check(
+asyncio.run(begin_callback())
+verify(
     'a job registered with its question reports it; a job without one (follow-up, voice lane) does not',
-    started == [('with-turn', 7)],
-    started,
+    launched == [('with-turn', 7)],
+    launched,
 )
-check('a finished job reports its session', seen == ['a'], seen)
-check(
+verify('a finished job reports its session', observed == ['a'], observed)
+verify(
     "an old job ending under a newer one of the same chat does not close the newer turn's row",
-    over == ['a', 'b'],
-    over,
+    over_val == ['a', 'b'],
+    over_val,
 )
 
-# ---------- over the real WebSocket ----------
+# == over the real WebSocket ==
 import main  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
 TL.configure(Path(os.environ['NAOTA_STATE_DIR']) / 'turn_ledger.sqlite3')
 main.cfgmod.gate_active = lambda: False
-client = TestClient(main.app, base_url='http://127.0.0.1')
-store = main.get_store()
-CALLS = []
-SCRIPT = {'turns': []}
-HEAD = {'host': '127.0.0.1:7777', 'origin': 'http://127.0.0.1:7777'}
+caller = TestClient(main.app, base_url='http://127.0.0.1')
+repo = main.get_store()
+invocations = []
+program_text = {'turns': []}
+top = {'host': '127.0.0.1:7777', 'origin': 'http://127.0.0.1:7777'}
 
 
 class FakeClaude:
-    def __init__(self, **kw):
+    def __init__(self, **kw) -> None:
         self.system_prompt, self.model, self.session_id, self.effort = (
             kw.get('system_prompt'),
             None,
@@ -198,26 +203,26 @@ class FakeClaude:
         )
         self.mcp_config = None
 
-    def reset_session(self):
+    def reset_session(self) -> None:
         self.session_id = None
 
-    def __getattr__(self, name):
+    def __getattr__(self, name) -> None:
         return None
 
     async def query(self, prompt):
-        CALLS.append(prompt if isinstance(prompt, str) else str(prompt))
-        for ev in SCRIPT['turns'].pop(0) if SCRIPT['turns'] else []:
-            yield dict(ev)
+        invocations.append(prompt if isinstance(prompt, str) else str(prompt))
+        for ev_val in program_text['turns'].pop(0) if program_text['turns'] else []:
+            yield dict(ev_val)
 
 
 main.claude_engine = lambda **kw: FakeClaude(**kw)
 main._apply_mcp = lambda *a, **k: None
 
 
-def final(text):
+def last2(text_val):
     return {
         'type': 'final',
-        'content': text,
+        'content': text_val,
         'session_id': 'cs-1',
         'tokens_in': 5,
         'tokens_out': 1,
@@ -225,225 +230,229 @@ def final(text):
     }
 
 
-def connect(wait_done=True, seconds=20):
-    got = []
-    with client.websocket_connect('/ws', headers=HEAD) as ws:
-        ws.send_text(json.dumps({'action': 'ping'}))
-        t0 = time.time()
-        while time.time() - t0 < seconds:
-            m = json.loads(ws.receive_text())
-            got.append(m)
-            if m.get('type') == ('turn_done' if wait_done else 'pong'):
+def attach(await_for_done=True, secs=20):
+    received = []
+    with caller.websocket_connect('/ws', headers=top) as sock:
+        sock.send_text(json.dumps({'action': 'ping'}))
+        t0_val = time.time()
+        while time.time() - t0_val < secs:
+            mat = json.loads(sock.receive_text())
+            received.append(mat)
+            if mat.get('type') == ('turn_done' if await_for_done else 'pong'):
                 break
-    return got
+    return received
 
 
-def cut_chat(text, acted=0, resumes=0, answered=False):
-    sid = store.create_session(brain='brain', channel='web')
-    mid = store.append_message(sid, 'user', text)
-    if answered:
-        store.append_message(sid, 'assistant', 'Đã trả lời rồi.')
-    TL.begin(sid, mid, text, text, 'brain')
+def trimmed_dialog(text_val, did2=0, resumes_val=0, replied=False):
+    sid = repo.create_session(brain='brain', channel='web')
+    mid = repo.append_message(sid, 'user', text_val)
+    if replied:
+        repo.append_message(sid, 'assistant', 'Đã trả lời rồi.')
+    TL.begin(sid, mid, text_val, text_val, 'brain')
     TL._conn().execute(
-        "UPDATE turns SET boot='gone', acted=?, resumes=? WHERE session_id=?", (acted, resumes, sid)
+        "UPDATE turns SET boot='gone', acted=?, resumes=? WHERE session_id=?",
+        (did2, resumes_val, sid),
     )
     TL._conn().commit()
     return sid
 
 
-def last(sid):
-    return (store.get_messages(sid) or [{}])[-1]
+def last_fn(sid):
+    return (repo.get_messages(sid) or [{}])[-1]
 
 
-# A normal turn leaves no row behind.
-sid = store.create_session(brain='brain', channel='web')
-SCRIPT['turns'] = [[{'type': 'text', 'content': 'Chào anh.'}, final('Chào anh.')]]
-with client.websocket_connect('/ws', headers=HEAD) as ws:
-    ws.send_text(json.dumps({'message': 'chào', 'brain': 'brain', 'session_id': sid}))
-    t0 = time.time()
-    while time.time() - t0 < 20:
-        if json.loads(ws.receive_text()).get('type') == 'turn_done':
+sid = repo.create_session(brain='brain', channel='web')
+program_text['turns'] = [[{'type': 'text', 'content': 'Chào anh.'}, last2('Chào anh.')]]
+with caller.websocket_connect('/ws', headers=top) as sock:
+    sock.send_text(json.dumps({'message': 'chào', 'brain': 'brain', 'session_id': sid}))
+    t0_val = time.time()
+    while time.time() - t0_val < 20:
+        if json.loads(sock.receive_text()).get('type') == 'turn_done':
             break
 time.sleep(0.3)
-check(
+verify(
     'a turn that ran to its end is not in the ledger any more',
-    not [r for r in TL.rows() if r['session_id'] == sid],
+    not [ret for ret in TL.rows() if ret['session_id'] == sid],
     TL.rows(),
 )
 
-# A cut turn runs again when a page comes back.
-CALLS.clear()
-sid = cut_chat('Tóm tắt doanh thu tuần này')
-SCRIPT['turns'] = [[{'type': 'text', 'content': 'Tuần này 12 triệu.'}, final('Tuần này 12 triệu.')]]
-got = connect()
-check(
+invocations.clear()
+sid = trimmed_dialog('Tóm tắt doanh thu tuần này')
+program_text['turns'] = [
+    [{'type': 'text', 'content': 'Tuần này 12 triệu.'}, last2('Tuần này 12 triệu.')]
+]
+received = attach()
+verify(
     'the cut question reaches the engine again without anyone typing',
-    any('Tóm tắt doanh thu tuần này' in c for c in CALLS),
-    CALLS,
+    any('Tóm tắt doanh thu tuần này' in ch2 for ch2 in invocations),
+    invocations,
 )
-check(
+verify(
     'the page is told what is happening',
     any(
-        m.get('type') == 'system'
-        and m.get('session_id') == sid
-        and 'khởi động lại' in str(m.get('content'))
-        for m in got
+        mat.get('type') == 'system'
+        and mat.get('session_id') == sid
+        and 'khởi động lại' in str(mat.get('content'))
+        for mat in received
     ),
-    [m for m in got if m.get('type') == 'system'],
+    [mat for mat in received if mat.get('type') == 'system'],
 )
-stored = store.get_messages(sid)
-check(
+stored_val = repo.get_messages(sid)
+verify(
     'the answer is stored right under the question, which is not stored twice',
-    [(m['role'], m['content']) for m in stored[:2]]
+    [(mat['role'], mat['content']) for mat in stored_val[:2]]
     == [('user', 'Tóm tắt doanh thu tuần này'), ('assistant', 'Tuần này 12 triệu.')]
-    and sum(1 for m in stored if m['role'] == 'user') == 1,
-    stored,
+    and sum(1 for mat in stored_val if mat['role'] == 'user') == 1,
+    stored_val,
 )
 time.sleep(0.3)
-check('and its row is closed', not [r for r in TL.rows() if r['session_id'] == sid], TL.rows())
+verify(
+    'and its row is closed', not [ret for ret in TL.rows() if ret['session_id'] == sid], TL.rows()
+)
 
-# A cut turn that had already acted outside is not run again.
-CALLS.clear()
-sid = cut_chat('Gửi báo giá cho khách A', acted=1)
-got = connect(wait_done=False)
-check('a turn that already did something outside does NOT run again', CALLS == [], CALLS)
-check(
+invocations.clear()
+sid = trimmed_dialog('Gửi báo giá cho khách A', did2=1)
+received = attach(await_for_done=False)
+verify(
+    'a turn that already did something outside does NOT run again', invocations == [], invocations
+)
+verify(
     'the chat keeps one line saying why, and the row is gone',
-    last(sid).get('role') == 'assistant'
-    and 'ra ngoài' in last(sid).get('content', '')
-    and not [r for r in TL.rows() if r['session_id'] == sid],
-    last(sid),
+    last_fn(sid).get('role') == 'assistant'
+    and 'ra ngoài' in last_fn(sid).get('content', '')
+    and not [ret for ret in TL.rows() if ret['session_id'] == sid],
+    last_fn(sid),
 )
 
-# Too many cuts of the same question.
-CALLS.clear()
-sid = cut_chat('Câu làm máy chủ chết', resumes=TL.MAX_RESUMES)
-connect(wait_done=False)
-check(
+invocations.clear()
+sid = trimmed_dialog('Câu làm máy chủ chết', resumes_val=TL.MAX_RESUMES)
+attach(await_for_done=False)
+verify(
     'a question restarts keep cutting stops being run again, with the reason stored',
-    CALLS == [] and 'nhiều lần' in last(sid).get('content', ''),
-    last(sid),
+    invocations == [] and 'nhiều lần' in last_fn(sid).get('content', ''),
+    last_fn(sid),
 )
 
-# The owner already got an answer (or moved on): nothing to do.
-CALLS.clear()
-sid = cut_chat('Câu đã có trả lời', answered=True)
-connect(wait_done=False)
-check(
+invocations.clear()
+sid = trimmed_dialog('Câu đã có trả lời', replied=True)
+attach(await_for_done=False)
+verify(
     'a question that is no longer the last message is left alone',
-    CALLS == []
-    and last(sid).get('content') == 'Đã trả lời rồi.'
-    and not [r for r in TL.rows() if r['session_id'] == sid],
-    last(sid),
+    invocations == []
+    and last_fn(sid).get('content') == 'Đã trả lời rồi.'
+    and not [ret for ret in TL.rows() if ret['session_id'] == sid],
+    last_fn(sid),
 )
 
-# Switched off.
-CALLS.clear()
-sid = cut_chat('Câu khi tắt tự chạy lại')
+invocations.clear()
+sid = trimmed_dialog('Câu khi tắt tự chạy lại')
 os.environ['NAOTA_RESUME_AFTER_RESTART'] = '0'
 try:
-    connect(wait_done=False)
+    attach(await_for_done=False)
 finally:
     os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
-check(
+verify(
     'NAOTA_RESUME_AFTER_RESTART=0: nothing runs again, as before',
-    CALLS == [] and last(sid).get('role') == 'user',
-    last(sid),
+    invocations == [] and last_fn(sid).get('role') == 'user',
+    last_fn(sid),
 )
 
-# ---------- wiring ----------
-hub = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
-src = (SERVER / 'main.py').read_text(encoding='utf-8')
-check(
+# == wiring ==
+center = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
+code_text = (SERVER / 'main.py').read_text(encoding='utf-8')
+verify(
     'the hub marks a chat turn before any call that is not a read',
-    hub.index('turn_ledger.mark_acted(') < hub.index('result = await once_ledger.run(')
+    center.index('turn_ledger.mark_acted(') < center.index('result = await once_ledger.run(')
     and 'if cls == "read":'
-    in hub[hub.index('turn_ledger.mark_acted(') - 400 : hub.index('turn_ledger.mark_acted(')],
+    in center[
+        center.index('turn_ledger.mark_acted(') - 400 : center.index('turn_ledger.mark_acted(')
+    ],
 )
-# A plugin tool that acts outside (strongest level `full`) counts like a connector call that is not a read.
 import mcp_hub  # noqa: E402
 import once_ledger  # noqa: E402
 import turn_context  # noqa: E402
 
-SENT = []
+dispatched = []
 
 
-async def send_image(args):
-    SENT.append(dict(args))
+async def dispatch_image(args):
+    dispatched.append(dict(args))
     return 'đã gửi'
 
 
-async def plugin_calls():
-    call = mcp_hub._outside_plugin_call('zalo_send_image', send_image)
+async def plugin_invocations():
+    invoke = mcp_hub._outside_plugin_call('zalo_send_image', dispatch_image)
     TL.begin('chat-plugin', 5, 'gửi ảnh', None, 'brain')
-    tok = turn_context.bind(
+    cred = turn_context.bind(
         turn_context.make('dashboard', chat_id='chat-plugin', la_chu=True, session_id='chat-plugin')
     )
     try:
-        first = await call({'threadId': '1', 'path': 'a.png'})
-        again = await call({'threadId': '1', 'path': 'a.png'})
+        initial = await invoke({'threadId': '1', 'path': 'a.png'})
+        again_val = await invoke({'threadId': '1', 'path': 'a.png'})
     finally:
-        turn_context.reset(tok)
-    tok = turn_context.bind(turn_context.make('team', chat_id='tm', job='team:t1:abc'))
+        turn_context.reset(cred)
+    cred = turn_context.bind(turn_context.make('team', chat_id='tm', job='team:t1:abc'))
     try:
-        team_first = await call({'threadId': '2', 'path': 'b.png'})
-        team_again = await call({'threadId': '2', 'path': 'b.png'})
+        squad_initial = await invoke({'threadId': '2', 'path': 'b.png'})
+        squad_again = await invoke({'threadId': '2', 'path': 'b.png'})
     finally:
-        turn_context.reset(tok)
-    return first, again, team_first, team_again
+        turn_context.reset(cred)
+    return initial, again_val, squad_initial, squad_again
 
 
-first, again, team_first, team_again = asyncio.run(plugin_calls())
-check(
+initial, again_val, squad_initial, squad_again = asyncio.run(plugin_invocations())
+verify(
     'a chat turn that calls an outside plugin tool is marked, and the call itself goes straight through each time',
-    [r['acted'] for r in TL.rows() if r['session_id'] == 'chat-plugin'] == [1]
-    and first == again == 'đã gửi'
-    and [a['threadId'] for a in SENT[:2]] == ['1', '1'],
-    (TL.rows(), SENT),
+    [ret['acted'] for ret in TL.rows() if ret['session_id'] == 'chat-plugin'] == [1]
+    and initial == again_val == 'đã gửi'
+    and [a['threadId'] for a in dispatched[:2]] == ['1', '1'],
+    (TL.rows(), dispatched),
 )
-check(
+verify(
     'a team step records it once: the step running again gets the old result instead of sending twice',
-    team_first == 'đã gửi'
-    and team_again.startswith(once_ledger.DONE_NOTE)
-    and [a['threadId'] for a in SENT] == ['1', '1', '2'],
-    (team_again, SENT),
+    squad_initial == 'đã gửi'
+    and squad_again.startswith(once_ledger.DONE_NOTE)
+    and [a['threadId'] for a in dispatched] == ['1', '1', '2'],
+    (squad_again, dispatched),
 )
 TL.drop('chat-plugin')
-check(
+verify(
     'the hub wraps only plugin tools whose strongest level is full',
-    'if route[fn].get("effect") == "danger" and route[fn].get("call"):' in hub,
+    'if route[fn].get("effect") == "danger" and route[fn].get("call"):' in center,
 )
-run_turn_src = src[
-    src.index('        async def run_turn(') : src.index('        async def run_workflow_turn(')
+execute_round_code_text = code_text[
+    code_text.index('        async def run_turn(') : code_text.index(
+        '        async def run_workflow_turn('
+    )
 ]
-check(
+verify(
     'a question and its rerun write their row where the turn is created, the runtime closes it, shutdown keeps it',
-    'turn=_turn_row,' in src
-    and '_CHAT_RUNTIME.on_start = lambda sid, turn: turn_ledger.begin(' in src
+    'turn=_turn_row,' in code_text
+    and '_CHAT_RUNTIME.on_start = lambda sid, turn: turn_ledger.begin(' in code_text
     and 'turn_ledger.begin(sid, int(row["user_mid"]), row["user_message"], row["user_text"], row["brain"])'
-    in src
-    and '_CHAT_RUNTIME.on_finish = turn_ledger.end' in src
-    and 'turn_ledger.closing = True' in src,
+    in code_text
+    and '_CHAT_RUNTIME.on_finish = turn_ledger.end' in code_text
+    and 'turn_ledger.closing = True' in code_text,
 )
-resumed_src = src[
-    src.index('        async def _start_resumed_turn(') : src.index(
+continued_code_text = code_text[
+    code_text.index('        async def _start_resumed_turn(') : code_text.index(
         '        async def _resume_cut_turns('
     )
 ]
-loop_src = src[
-    src.index('            raw = await _real_ws.receive_text()') : src.index(
+cycle_code_text = code_text[
+    code_text.index('            raw = await _real_ws.receive_text()') : code_text.index(
         '@app.websocket("/ws/terminal")'
     )
 ]
-check(
+verify(
     'run_turn, _start_resumed_turn and the receive loop do not name the ledger (other tests run them on their own, with stubs)',
-    'turn_ledger' not in run_turn_src
-    and 'turn_ledger' not in resumed_src
-    and 'turn_ledger' not in loop_src,
+    'turn_ledger' not in execute_round_code_text
+    and 'turn_ledger' not in continued_code_text
+    and 'turn_ledger' not in cycle_code_text,
 )
-check('no em dash in this file', chr(0x2014) not in open(__file__, encoding='utf-8').read())
+verify('no em dash in this file', chr(0x2014) not in open(__file__, encoding='utf-8').read())
 
-if fails:
-    print(f'\nFAILED {len(fails)}: ' + '; '.join(fails))
+if breaks:
+    print(f'\nFAILED {len(breaks)}: ' + '; '.join(breaks))
     raise SystemExit(1)
 print('\nALL OK')

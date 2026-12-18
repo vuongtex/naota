@@ -2,12 +2,12 @@
 
     python tests/run.py codex_home_env      (no network)
 
-Bug seen (Windows): every ChatGPT turn died with
-"Codex lỗi (exit 1): WARNING: proceeding, even though we could not create PATH aliases: Could not
-find home directory". Codex finds home with `dirs::home_dir()`, which on Windows asks the user
-profile API and ignores USERPROFILE, so a broken or temporary profile leaves Codex blind while
-Naota (which reads USERPROFILE/HOME) still sees the ChatGPT sign-in. Naota now hands Codex an
-explicit CODEX_HOME on every spawn.
+Bug seen (Windows): every ChatGPT turn died with "Codex lỗi (exit 1): WARNING:
+proceeding, even though we could not create PATH aliases: Could not find home
+directory". Codex finds home with `dirs::home_dir()`, which on Windows asks the
+user profile API and ignores USERPROFILE, so a broken or temporary profile
+leaves Codex blind while Naota (which reads USERPROFILE/HOME) still sees the
+ChatGPT sign-in. Naota now hands Codex an explicit CODEX_HOME on every spawn.
 
 Checks:
   1. codex_env sets CODEX_HOME to <home>/.codex and creates it (Codex canonicalizes it).
@@ -16,8 +16,7 @@ Checks:
   4. CodexCLI.query really passes it: a fake Codex that fails exactly like the customer's
      without CODEX_HOME answers normally.
   5. The home-directory failure shows a plain-language message, raw Codex lines kept.
-  6. Every Codex spawn site (models list, ChatGPT Live app-server) gets the same env.
-"""
+  6. Every Codex spawn site (models list, ChatGPT Live app-server) gets the same env."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -26,61 +25,60 @@ import sys
 import tempfile
 from pathlib import Path
 
-TMP = Path(tempfile.mkdtemp(prefix='naota-codexhome-env-'))
-os.environ.setdefault('NAOTA_STATE_DIR', str(TMP / 'state'))
+scratch = Path(tempfile.mkdtemp(prefix='naota-codexhome-env-'))
+os.environ.setdefault('NAOTA_STATE_DIR', str(scratch / 'state'))
 os.environ.pop('CODEX_HOME', None)
-HOME = TMP / 'home'
-HOME.mkdir()
-os.environ['USERPROFILE'] = str(HOME)
-os.environ['HOME'] = str(HOME)
+base_dir = scratch / 'home'
+base_dir.mkdir()
+os.environ['USERPROFILE'] = str(base_dir)
+os.environ['HOME'] = str(base_dir)
 
 import claude_cli  # noqa: E402
 from claude_cli import CodexCLI  # noqa: E402
 
-_fails = []
+_breaks = []
 
 
-def check(name, cond, extra=''):
+def verify(label, predicate, additional='') -> None:
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(extra) + ']') if extra and not cond else '')
+        ('ok   ' if predicate else 'FAIL ')
+        + label
+        + (('  [' + str(additional) + ']') if additional and not predicate else '')
     )
-    if not cond:
-        _fails.append(name)
+    if not predicate:
+        _breaks.append(label)
 
 
-# ---- 1. CODEX_HOME derived from Naota's home, folder created ----
-env = claude_cli.codex_env()
-check(
+# == 1. CODEX_HOME derived from Naota's home, folder created ==
+env_val = claude_cli.codex_env()
+verify(
     'codex_env sets CODEX_HOME = <home>/.codex',
-    env.get('CODEX_HOME') == str(HOME / '.codex'),
-    env.get('CODEX_HOME'),
+    env_val.get('CODEX_HOME') == str(base_dir / '.codex'),
+    env_val.get('CODEX_HOME'),
 )
-check('the folder exists so Codex can canonicalize it', (HOME / '.codex').is_dir())
-check("codex_env does not touch the server's own environment", 'CODEX_HOME' not in os.environ)
-check(
+verify('the folder exists so Codex can canonicalize it', (base_dir / '.codex').is_dir())
+verify("codex_env does not touch the server's own environment", 'CODEX_HOME' not in os.environ)
+verify(
     'the rest of the environment is carried over',
-    env.get('NAOTA_STATE_DIR') == os.environ['NAOTA_STATE_DIR'],
+    env_val.get('NAOTA_STATE_DIR') == os.environ['NAOTA_STATE_DIR'],
 )
 
-# ---- 2. user-set CODEX_HOME wins ----
-os.environ['CODEX_HOME'] = str(TMP / 'custom')
-check(
+# == 2. user-set CODEX_HOME wins ==
+os.environ['CODEX_HOME'] = str(scratch / 'custom')
+verify(
     'a CODEX_HOME the user set is kept',
-    claude_cli.codex_env().get('CODEX_HOME') == str(TMP / 'custom'),
+    claude_cli.codex_env().get('CODEX_HOME') == str(scratch / 'custom'),
 )
 os.environ.pop('CODEX_HOME')
 
-# ---- 3. Naota does not know home either: add nothing ----
-_orig_home = claude_cli._home_dir
+# == 3. Naota does not know home either: add nothing ==
+_initial_value_base_dir = claude_cli._home_dir
 claude_cli._home_dir = lambda: Path('')
-check('unknown home adds no CODEX_HOME', 'CODEX_HOME' not in claude_cli.codex_env())
-claude_cli._home_dir = _orig_home
+verify('unknown home adds no CODEX_HOME', 'CODEX_HOME' not in claude_cli.codex_env())
+claude_cli._home_dir = _initial_value_base_dir
 
-# ---- 4. CodexCLI.query passes it to the real spawn ----
-# Fake Codex: without CODEX_HOME it fails like the customer's machine, with it it answers.
-SCRIPT = (
+# == 4. CodexCLI.query passes it to the real spawn ==
+program_text = (
     'import json, os, sys\n'
     "h = os.environ.get('CODEX_HOME')\n"
     'if not h:\n'
@@ -93,51 +91,51 @@ SCRIPT = (
 )
 
 
-def run_turn():
-    cli = CodexCLI(cwd=str(TMP))
-    cli.cli_path = sys.executable
-    cli._build_args = lambda: [sys.executable, '-c', SCRIPT]
+def execute_round():
+    cli_val = CodexCLI(cwd=str(scratch))
+    cli_val.cli_path = sys.executable
+    cli_val._build_args = lambda: [sys.executable, '-c', program_text]
 
-    async def collect():
-        return [e async for e in cli.query('hi')]
+    async def gather():
+        return [exc async for exc in cli_val.query('hi')]
 
-    return asyncio.run(collect())
+    return asyncio.run(gather())
 
 
-evs = run_turn()
-final = next((e for e in evs if e.get('type') == 'final'), {})
-errs = [e for e in evs if e.get('type') == 'error']
-check(
+evs_val = execute_round()
+last = next((exc for exc in evs_val if exc.get('type') == 'final'), {})
+errs = [exc for exc in evs_val if exc.get('type') == 'error']
+verify(
     'Codex answers when Windows hides home (CODEX_HOME passed)',
-    final.get('content') == 'home=' + str(HOME / '.codex') and not errs,
-    (final, errs),
+    last.get('content') == 'home=' + str(base_dir / '.codex') and not errs,
+    (last, errs),
 )
 
 # Same fake Codex, but Naota cannot find home either: the error must be readable.
 claude_cli._home_dir = lambda: Path('')
-evs = run_turn()
-claude_cli._home_dir = _orig_home
-err = next((e.get('content') for e in evs if e.get('type') == 'error'), '')
-check(
+evs_val = execute_round()
+claude_cli._home_dir = _initial_value_base_dir
+failure2 = next((exc.get('content') for exc in evs_val if exc.get('type') == 'error'), '')
+verify(
     'home failure explained in plain words',
-    'Codex không tìm thấy thư mục người dùng' in err
-    or 'Codex could not find the user folder' in err,
-    err,
+    'Codex không tìm thấy thư mục người dùng' in failure2
+    or 'Codex could not find the user folder' in failure2,
+    failure2,
 )
-check('raw Codex line kept for diagnosis', 'Could not find home directory' in err, err)
+verify('raw Codex line kept for diagnosis', 'Could not find home directory' in failure2, failure2)
 
-# ---- 5. other failures keep the old wording ----
-check(
+# == 5. other failures keep the old wording ==
+verify(
     'other exits keep the old message',
     claude_cli.codex_error_text(2, ['error: unexpected argument'])
     == 'Codex lỗi (exit 2):\nerror: unexpected argument',
 )
 
-# ---- 6. every spawn site gets the env ----
+# == 6. every spawn site gets the env ==
 import codex_models  # noqa: E402
 import codex_realtime  # noqa: E402
 
-seen = {}
+observed = {}
 
 
 class _Dead:
@@ -146,33 +144,39 @@ class _Dead:
     def poll(self):
         return 1
 
-    def kill(self):
+    def kill(self) -> None:
         pass
 
     def wait(self, timeout=None):
         return 1
 
 
-def _capture(name):
-    def factory(argv, **kw):
-        seen[name] = (kw.get('env') or {}).get('CODEX_HOME')
+def _capture_fn(label):
+    def factory_fn(argv, **kw) -> None:
+        observed[label] = (kw.get('env') or {}).get('CODEX_HOME')
         raise OSError('stop here')
 
-    return factory
+    return factory_fn
 
 
-codex_models.list_models(timeout=1, cli_path='codex-fake', popen_factory=_capture('models'))
-check('model list spawn gets CODEX_HOME', seen.get('models') == str(HOME / '.codex'), seen)
+codex_models.list_models(timeout=1, cli_path='codex-fake', popen_factory=_capture_fn('models'))
+verify(
+    'model list spawn gets CODEX_HOME', observed.get('models') == str(base_dir / '.codex'), observed
+)
 
-srv = codex_realtime.AppServer('codex-fake', popen_factory=_capture('live'))
+backend = codex_realtime.AppServer('codex-fake', popen_factory=_capture_fn('live'))
 try:
-    srv._spawn()
+    backend._spawn()
 except OSError:
     pass
-check('ChatGPT Live app-server gets CODEX_HOME', seen.get('live') == str(HOME / '.codex'), seen)
+verify(
+    'ChatGPT Live app-server gets CODEX_HOME',
+    observed.get('live') == str(base_dir / '.codex'),
+    observed,
+)
 
 print()
-if _fails:
-    print(f'{len(_fails)} FAIL')
-    sys.exit(1)
+if _breaks:
+    print(f'{len(_breaks)} FAIL')
+    raise SystemExit(1)
 print('TẤT CẢ OK')
