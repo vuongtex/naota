@@ -29,61 +29,61 @@ class ExperimentTaskDrainTests(unittest.IsolatedAsyncioTestCase):
 
     async def running(self):
         self.f.hang = True
-        row = await self.tasks.start(self.owner, self.request, event_key='drain-owned-start')
+        record = await self.tasks.start(self.owner, self.request, event_key='drain-owned-start')
         await asyncio.wait_for(self.f.acked.wait(), 10)
         for _ in range(1000):
             if 'observe:3' in self.f.log:
-                return row
+                return record
             await asyncio.sleep(0.005)
         self.fail('Synthetic worker did not reach its actual blocking yield')
 
-    async def test_db_terminal_row_does_not_hide_a_still_owned_worker(self):
+    async def test_db_terminal_record_does_not_hide_a_still_owned_worker(self):
         drain = self.drain_method()
-        row = await self.running()
-        current = await asyncio.to_thread(self.trials.get, self.owner, row['trial_id'])
+        record = await self.running()
+        active = await asyncio.to_thread(self.trials.get, self.owner, record['trial_id'])
         await asyncio.to_thread(
             self.trials.cancel,
             self.owner,
-            row['trial_id'],
-            expected_generation=current['generation'],
+            record['trial_id'],
+            expected_generation=active['generation'],
             event_key='db-terminal-before-task-drain',
         )
         self.assertFalse(self.f.closed.is_set())
-        await drain(self.owner, [row['trial_id']])
+        await drain(self.owner, [record['trial_id']])
         self.assertTrue(self.f.closed.is_set())
-        self.assertNotIn((self.owner.brain_id, row['trial_id']), self.tasks._tasks)
-        path, _ = self.trials.workspace._paths(row['trial_id'], 1)
-        self.assertFalse(path.exists())
+        self.assertNotIn((self.owner.brain_id, record['trial_id']), self.tasks._tasks)
+        file_path, _ = self.trials.workspace._paths(record['trial_id'], 1)
+        self.assertFalse(file_path.exists())
 
     async def test_drain_waits_for_matching_committed_reservation_before_task_snapshot(self):
         drain = self.drain_method()
-        entered, release = threading.Event(), threading.Event()
-        original = self.trials.reserve
+        joined, release = threading.Event(), threading.Event()
+        initial = self.trials.reserve
 
         def delayed(*args, **kwargs):
-            row = original(*args, **kwargs)
-            entered.set()
+            record = initial(*args, **kwargs)
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Technical reservation wait was not released')
-            return row
+            return record
 
         with patch.object(self.trials, 'reserve', side_effect=delayed):
             start = asyncio.create_task(
                 self.tasks.start(self.owner, self.request, event_key='committing-before-drain')
             )
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
-                current = await asyncio.to_thread(
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
+                active = await asyncio.to_thread(
                     self.trials.get, self.owner, self.f.trial['trial_id']
                 )
                 await asyncio.to_thread(
                     self.trials.cancel,
                     self.owner,
-                    current['trial_id'],
-                    expected_generation=current['generation'],
+                    active['trial_id'],
+                    expected_generation=active['generation'],
                     event_key='stop-committed-before-register',
                 )
-                closing = asyncio.create_task(drain(self.owner, [current['trial_id']]))
+                closing = asyncio.create_task(drain(self.owner, [active['trial_id']]))
                 await asyncio.sleep(0.02)
                 self.assertFalse(
                     closing.done(), 'Drain took its task snapshot before the reservation handed off'
@@ -97,37 +97,37 @@ class ExperimentTaskDrainTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.f.adapters, [])
         self.assertEqual(self.tasks._tasks, {})
 
-    async def test_foreign_brain_cannot_drain_a_local_owner_worker(self):
+    async def test_foreign_brain_cannot_drain_a_local_account_owner_worker(self):
         drain = self.drain_method()
-        row = await self.running()
+        record = await self.running()
         with self.assertRaises(PermissionError):
-            await drain(self.f.f.other, [row['trial_id']])
+            await drain(self.f.f.other, [record['trial_id']])
         self.assertFalse(self.f.closed.is_set())
 
-    async def test_repeated_caller_cancellation_cannot_abandon_owned_cleanup(self):
+    async def test_repeated_caller_cancellation_cannot_abandon_owned_tidy(self):
         drain = self.drain_method()
-        row = await self.running()
-        current = await asyncio.to_thread(self.trials.get, self.owner, row['trial_id'])
+        record = await self.running()
+        active = await asyncio.to_thread(self.trials.get, self.owner, record['trial_id'])
         await asyncio.to_thread(
             self.trials.cancel,
             self.owner,
-            row['trial_id'],
-            expected_generation=current['generation'],
+            record['trial_id'],
+            expected_generation=active['generation'],
             event_key='terminal-before-slow-drain',
         )
-        entered, release = threading.Event(), threading.Event()
-        original = self.trials.workspace.cleanup
+        joined, release = threading.Event(), threading.Event()
+        initial = self.trials.workspace.cleanup
 
         def delayed(*args):
-            original(*args)
-            entered.set()
+            initial(*args)
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Technical cleanup wait was not released')
 
         with patch.object(self.trials.workspace, 'cleanup', side_effect=delayed):
-            closing = asyncio.create_task(drain(self.owner, [row['trial_id']]))
+            closing = asyncio.create_task(drain(self.owner, [record['trial_id']]))
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 closing.cancel()
                 closing.cancel()
                 await asyncio.sleep(0.02)
@@ -143,22 +143,22 @@ class ExperimentTaskDrainTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_owned_drain_remains_available_during_or_after_supervisor_close(self):
         drain = self.drain_method()
-        row = await self.running()
+        record = await self.running()
         await self.tasks.close()
-        await drain(self.owner, [row['trial_id']])
+        await drain(self.owner, [record['trial_id']])
         self.assertEqual(self.tasks._tasks, {})
         self.assertTrue(self.f.closed.is_set())
 
     async def test_empty_scope_never_joins_an_unrelated_same_brain_reservation(self):
-        entered, release = threading.Event(), threading.Event()
-        original = self.trials.reserve
+        joined, release = threading.Event(), threading.Event()
+        initial = self.trials.reserve
 
         def delayed(*args, **kwargs):
-            row = original(*args, **kwargs)
-            entered.set()
+            record = initial(*args, **kwargs)
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Unrelated reservation was not released')
-            return row
+            return record
 
         with patch.object(self.trials, 'reserve', side_effect=delayed):
             start = asyncio.create_task(
@@ -168,10 +168,11 @@ class ExperimentTaskDrainTests(unittest.IsolatedAsyncioTestCase):
             )
             closing = None
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 closing = asyncio.create_task(self.tasks.drain_owned(self.owner, []))
                 # Keep the unrelated reservation blocked until the empty drain
-                # actually finishes; elapsed scheduler time is not a join proof.
+                # actually finishes; elapsed scheduler time is not a join
+                # proof.
                 await asyncio.wait_for(asyncio.shield(closing), 5)
                 self.assertTrue(
                     closing.done(), 'An empty experiment scope waited for unrelated admission'

@@ -25,11 +25,11 @@ class NativeClientFactoryTests(unittest.TestCase):
                 ),
                 patch('claude_token_gate.xep_hang', new=AsyncMock(return_value='')),
             ):
-                return [event async for event in engine.query('Pinned input')]
+                return [signal async for signal in engine.query('Pinned input')]
 
         return asyncio.run(run())
 
-    def test_actual_query_uses_profile_factory_before_connect_and_accounting_ack(self):
+    def test_actual_query_uses_profile_factory_before_connect_and_accounting_receipt(self):
         from claude_agent_sdk import ResultMessage
 
         order, supplied = [], []
@@ -57,7 +57,7 @@ class NativeClientFactoryTests(unittest.TestCase):
 
         profile = self.profile(acknowledge)
         profile.create_client = create_client
-        events = self.run_query(profile)
+        signals = self.run_query(profile)
         self.assertEqual(
             order, ['factory', 'connect', 'accounting_ack', ('query', 'Pinned input'), 'disconnect']
         )
@@ -67,9 +67,10 @@ class NativeClientFactoryTests(unittest.TestCase):
             (profile.pin['model'], profile.pin['reasoning'], profile.system_prompt),
         )
         self.assertEqual(
-            [item['content'] for item in events if item['type'] == 'artifact'], ['Exact final\r\n']
+            [entry['content'] for entry in signals if entry['type'] == 'artifact'],
+            ['Exact final\r\n'],
         )
-        self.assertIsNone(next(item for item in events if item['type'] == 'usage')['usage'])
+        self.assertIsNone(next(entry for entry in signals if entry['type'] == 'usage')['usage'])
 
     def test_factory_failure_never_falls_back_or_starts_accounted_query(self):
         order = []

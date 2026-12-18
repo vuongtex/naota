@@ -1,4 +1,5 @@
-"""Host snapshots use real owner files, encrypted blobs and the shared SQLite transaction."""
+"""Host snapshots use real owner files, encrypted blobs and the shared SQLite
+transaction."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -133,9 +134,9 @@ class HostSnapshotTests(unittest.TestCase):
         )
 
     def targets(self, principal, identifiers):
-        rows = self.assets.targets(principal)
+        records = self.assets.targets(principal)
         result = []
-        for row in rows:
+        for row in records:
             if row['id'] in identifiers:
                 source, _ = capture_source(
                     Path(principal.brain_id), 'skill', 'report', pack_state_dir=self.root / 'packs'
@@ -165,7 +166,7 @@ class HostSnapshotTests(unittest.TestCase):
         with closing(self.database._conn()) as connection:
             return connection.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
 
-    def test_real_private_snapshot_preserves_raw_and_binds_host_grant_without_exposure(self):
+    def test_real_private_snapshot_preserves_unparsed_and_binds_host_grant_without_exposure(self):
         result = self.capture()
         snapshot = self.cases.get_snapshot(self.owner, result['snapshot_id'])
         self.assertEqual(snapshot['manifest']['grant_hash'], self.binding['grant_hash'])
@@ -187,15 +188,15 @@ class HostSnapshotTests(unittest.TestCase):
             )
         self.assertTrue(
             all(
-                path.read_bytes().startswith(b'enc:')
-                for path in (self.root / 'assets').rglob('*.enc')
+                file_path.read_bytes().startswith(b'enc:')
+                for file_path in (self.root / 'assets').rglob('*.enc')
             )
         )
         for table in ('improvement_qualification', 'improvement_trials', 'agent_calls', 'goals'):
             self.assertEqual(self.count(table), 0)
         self.assertFalse((self.root / 'state' / 'team.sqlite3').exists())
 
-    def embedded_binding(self):
+    def embedded_pairing(self):
         self.protected.write_bytes(
             b'Owner prefix before selected body.\r\n'
             + self.raw
@@ -213,8 +214,8 @@ class HostSnapshotTests(unittest.TestCase):
     def test_entire_fixture_embedded_in_larger_protected_context_is_rejected_before_publication(
         self,
     ):
-        self.embedded_binding()
-        events = self.count('improvement_events')
+        self.embedded_pairing()
+        signals = self.count('improvement_events')
         with patch.object(
             self.blobs,
             'write',
@@ -227,16 +228,16 @@ class HostSnapshotTests(unittest.TestCase):
                     self.ref,
                     event_key='embedded-fixture-snapshot',
                 )
-        self.assertEqual(self.count('improvement_events'), events)
+        self.assertEqual(self.count('improvement_events'), signals)
         self.assertEqual(self.count('improvement_snapshots'), 0)
 
     def test_manual_component_snapshot_cannot_bypass_host_query_guard_overlap_check(self):
-        binding = self.embedded_binding()
+        pairing = self.embedded_pairing()
         inventory = self.provider(self.owner, [self.ref])
         captured = self.provider.capture(self.owner, self.ref, expected_entry=inventory[0])
         manifest = {
             **captured['manifest'],
-            'grant_hash': binding['grant_hash'],
+            'grant_hash': pairing['grant_hash'],
             'captured_at': '2026-10-23T00:00:00+00:00',
         }
         snapshot = self.cases.put_snapshot(
@@ -267,7 +268,7 @@ class HostSnapshotTests(unittest.TestCase):
             'case_id': 'private-holdout',
             'pins': {
                 **{
-                    key: binding[key]
+                    key: pairing[key]
                     for key in (
                         'experiment_id',
                         'scope_hash',
@@ -278,8 +279,8 @@ class HostSnapshotTests(unittest.TestCase):
                 },
                 'case_set_hash': case_set['manifest_hash'],
             },
-            'baseline_context_hash': binding['baseline_context_hash'],
-            'target_generations': binding['target_generations'],
+            'baseline_context_hash': pairing['baseline_context_hash'],
+            'target_generations': pairing['target_generations'],
             'engine_config': self.engine,
         }
         before = (
@@ -341,7 +342,7 @@ class HostSnapshotTests(unittest.TestCase):
         self.assertEqual(self.count('improvement_snapshots'), 0)
 
     def test_provider_capture_output_must_match_the_exact_bound_inventory(self):
-        original = BrainFileFixtures.capture
+        initial = BrainFileFixtures.capture
         changes = (
             {'raw': b'different unbound source'},
             {'fixture': b'different unbound fixture'},
@@ -351,12 +352,12 @@ class HostSnapshotTests(unittest.TestCase):
         for index, change in enumerate(changes):
 
             def alter(provider, principal, source_ref, **kwargs):
-                value = original(provider, principal, source_ref, **kwargs)
+                payload2 = initial(provider, principal, source_ref, **kwargs)
                 if 'manifest' in change:
-                    value['manifest'].update(change['manifest'])
+                    payload2['manifest'].update(change['manifest'])
                 else:
-                    value.update(change)
-                return value
+                    payload2.update(change)
+                return payload2
 
             with (
                 patch.object(BrainFileFixtures, 'capture', alter),
@@ -438,19 +439,19 @@ class HostSnapshotTests(unittest.TestCase):
             self.capture()
         self.assertEqual(self.count('improvement_snapshots'), 0)
 
-    def test_current_target_file_is_revalidated(self):
+    def test_active_target_file_is_revalidated(self):
         self.skill.write_bytes(b'owner changed target')
         self.assert_blocked_without_snapshot()
 
-    def test_current_protected_context_is_revalidated(self):
+    def test_active_protected_context_is_revalidated(self):
         self.protected.write_bytes(b'owner changed context')
         self.assert_blocked_without_snapshot()
 
-    def test_current_selected_configuration_is_revalidated(self):
+    def test_active_selected_configuration_is_revalidated(self):
         self.engine.update(reasoning='high')
         self.assert_blocked_without_snapshot()
 
-    def test_current_selected_fixture_is_revalidated(self):
+    def test_active_selected_fixture_is_revalidated(self):
         self.path.write_bytes(b'owner changed selected fixture')
         self.assert_blocked_without_snapshot()
 
@@ -495,16 +496,17 @@ class HostSnapshotTests(unittest.TestCase):
         descriptor = ctypes.create_string_buffer(needed.value)
         self.assertTrue(get(str(self.path), 7, descriptor, needed.value, ctypes.byref(needed)))
         # Protect the scratch file's existing DACL, retaining the same access
-        # entries. Only this newly owned fixture is changed, never an ancestor.
+        # entries. Only this newly owned fixture is changed, never an
+        # ancestor.
         self.assertTrue(set_control(descriptor, 0x1000, 0x1000))
         self.assertTrue(write(str(self.path), 0x80000004, descriptor))
         self.assert_blocked_without_snapshot()
 
     def test_revocation_between_provider_capture_and_writer_lock_blocks_snapshot(self):
-        original = BrainFileFixtures.capture
+        initial = BrainFileFixtures.capture
 
         def revoke(provider, principal, source_ref, **kwargs):
-            captured = original(provider, principal, source_ref, **kwargs)
+            captured = initial(provider, principal, source_ref, **kwargs)
             self.host.revoke(
                 self.owner,
                 'experiment-owner',
@@ -518,66 +520,66 @@ class HostSnapshotTests(unittest.TestCase):
                 self.capture()
         self.assertEqual(self.count('improvement_snapshots'), 0)
 
-    def test_source_edit_during_blob_publication_rolls_back_snapshot_and_events(self):
-        original = self.blobs.write
+    def test_source_edit_during_blob_publication_rolls_back_snapshot_and_signals(self):
+        initial = self.blobs.write
 
         def edit(brain, raw):
-            result = original(brain, raw)
+            result = initial(brain, raw)
             if raw == self.raw:
                 self.path.write_bytes(b'source changed while encrypted blob was published')
             return result
 
-        events = self.count('improvement_events')
+        signals = self.count('improvement_events')
         with patch.object(self.blobs, 'write', side_effect=edit):
             with self.assertRaises(IM.ConflictError):
                 self.capture()
         self.assertEqual(self.count('improvement_snapshots'), 0)
-        self.assertEqual(self.count('improvement_events'), events)
+        self.assertEqual(self.count('improvement_events'), signals)
 
-    def test_host_event_failure_rolls_back_inner_snapshot_and_inner_event(self):
-        original = self.assets._event
+    def test_host_signal_failure_rolls_back_inner_snapshot_and_inner_signal(self):
+        initial = self.assets._event
 
         def fail(connection, principal, key, operation, payload, result):
             if operation == 'trial_snapshot_capture':
                 raise OSError('synthetic event storage unavailable')
-            return original(connection, principal, key, operation, payload, result)
+            return initial(connection, principal, key, operation, payload, result)
 
-        events = self.count('improvement_events')
+        signals = self.count('improvement_events')
         with patch.object(self.assets, '_event', side_effect=fail):
             with self.assertRaises(OSError):
                 self.capture()
         self.assertEqual(self.count('improvement_snapshots'), 0)
-        self.assertEqual(self.count('improvement_events'), events)
+        self.assertEqual(self.count('improvement_events'), signals)
         self.assertEqual(self.capture()['status'], 'sufficient')
 
-    def test_concurrent_same_event_commits_one_snapshot_and_identical_timestamp(self):
+    def test_concurrent_same_signal_commits_one_snapshot_and_identical_timestamp(self):
         barrier = threading.Barrier(2)
-        original = BrainFileFixtures.capture
+        initial = BrainFileFixtures.capture
 
         def simultaneous(provider, principal, source_ref, **kwargs):
-            value = original(provider, principal, source_ref, **kwargs)
+            payload2 = initial(provider, principal, source_ref, **kwargs)
             barrier.wait(timeout=5)
-            return value
+            return payload2
 
         with (
             patch.object(BrainFileFixtures, 'capture', simultaneous),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
-            results = list(pool.map(lambda _: self.capture(), range(2)))
-        self.assertEqual(results[0], results[1])
+            outcomes = list(pool.map(lambda _: self.capture(), range(2)))
+        self.assertEqual(outcomes[0], outcomes[1])
         self.assertEqual(self.count('improvement_snapshots'), 1)
-        self.assertEqual(self.capture(), results[0])
+        self.assertEqual(self.capture(), outcomes[0])
 
     def test_revocation_waits_for_atomic_snapshot_commit_and_never_reenables_grant(self):
         published, attempted = threading.Event(), threading.Event()
-        original = self.blobs.write
+        initial = self.blobs.write
 
         def during_writer(brain, raw):
-            value = original(brain, raw)
+            payload2 = initial(brain, raw)
             if raw == self.raw and not published.is_set():
                 published.set()
                 self.assertTrue(attempted.wait(5))
-            return value
+            return payload2
 
         def revoke():
             self.assertTrue(published.wait(5))
@@ -595,7 +597,7 @@ class HostSnapshotTests(unittest.TestCase):
             revoked = future.result(timeout=5)
         self.assertEqual(revoked['grant_status'], 'revoked')
         self.assertEqual(self.count('improvement_snapshots'), 1)
-        self.assertEqual(self.capture(), snapshot)  # Historical replay never regrants.
+        self.assertEqual(self.capture(), snapshot)
         with closing(self.database._conn()) as connection:
             order = [
                 row[0]
@@ -605,7 +607,7 @@ class HostSnapshotTests(unittest.TestCase):
             ]
         self.assertLess(order.index('trial_snapshot_capture'), order.index('trial_context_revoke'))
 
-    def test_same_event_cannot_capture_a_different_experiment_or_source(self):
+    def test_same_signal_cannot_capture_a_different_experiment_or_source(self):
         self.capture()
         with self.assertRaises(IM.ConflictError):
             self.host.capture_snapshot(

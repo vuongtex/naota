@@ -34,7 +34,7 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
 
     def binding(self, **changes):
         self.assertIsNotNone(profile_module, 'native profile binding missing')
-        values = dict(
+        payloads = dict(
             kind='operation',
             identity={
                 'operation_id': 'op-native',
@@ -48,8 +48,8 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
             environment=dict(self.env),
             query_policy=self.policy(),
         )
-        values.update(changes)
-        return profile_module.NativeProfileBinding(self.owner, **values)
+        payloads.update(changes)
+        return profile_module.NativeProfileBinding(self.owner, **payloads)
 
     def frame(self, prompt='Exact wrapper \u0111\u1ed1i so\u00e1t\r\n'):
         return (
@@ -71,7 +71,7 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
         await self.connect(client._custom_transport)
         return binding, client._custom_transport
 
-    async def test_actual_sdk_client_uses_owned_transport_without_mutating_original_options(self):
+    async def test_actual_sdk_client_uses_owned_transport_without_mutating_initial_options(self):
         from claude_agent_sdk import ClaudeSDKClient
 
         await self.preflight()
@@ -89,7 +89,7 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
         await self.connect(client._custom_transport)
         self.assertEqual(fixture.Capture.instances[-1].kwargs['env']['HOME'], self.env['HOME'])
 
-    async def test_completed_exact_original_write_records_raw_hash_and_no_live_handles(self):
+    async def test_completed_exact_initial_write_records_unparsed_hash_and_no_live_handles(self):
         binding, transport = await self.ready()
         await transport.write('{"type":"control_request"}\n')
         self.assertIsNone(binding.completed_delivery)
@@ -109,7 +109,7 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(binding.completed_delivery['identity']['attempt'], 1)
         self.assertNotIn('Exact wrapper', json.dumps(binding.completed_delivery))
 
-    async def test_changed_full_user_wrapper_refuses_delivery_proof_after_real_transport_write(
+    async def test_modified_full_user_wrapper_refuses_delivery_proof_after_real_transport_write(
         self,
     ):
         binding, transport = await self.ready()
@@ -118,7 +118,7 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(binding.completed_delivery)
         self.assertTrue(fixture.Capture.instances[-1].closed)
 
-    async def test_failed_original_send_has_no_completed_delivery(self):
+    async def test_failed_initial_dispatch_has_no_completed_delivery(self):
         binding, transport = await self.ready()
         transport._process.stdin.error = OSError('synthetic send failure')
         with self.assertRaises(OSError):
@@ -136,7 +136,7 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(binding.completed_delivery, first)
 
     async def test_constructor_binds_exact_runtime_environment_and_query_pins(self):
-        for values in (
+        for payloads in (
             {'kind': 'preflight'},
             {'environment': {**self.env, 'EXTRA': 'value'}},
             {'query_policy': {**self.policy(), 'model': 'foreign'}},
@@ -145,8 +145,8 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
             {'identity': {'operation_id': 'other', 'attempt': True, 'input_hash': 'b' * 64}},
             {'data_hash': 'invalid'},
         ):
-            with self.subTest(fields=list(values)), self.assertRaises((ValueError, TypeError)):
-                self.binding(**values)
+            with self.subTest(fields=list(payloads)), self.assertRaises((ValueError, TypeError)):
+                self.binding(**payloads)
 
     async def test_static_delivery_validation_rejects_drift_without_claiming_execution_authority(
         self,
@@ -170,9 +170,9 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
             ('unexpected', 'raw-handle'),
             ('identity', {**proof['identity'], 'attempt': True}),
         ]
-        for key, value in changes:
+        for key, payload in changes:
             altered = copy.deepcopy(proof)
-            altered[key] = value
+            altered[key] = payload
             with self.subTest(key=key), self.assertRaises(ValueError):
                 profile_module.validate_input_delivery(altered, **keywords)
 

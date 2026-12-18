@@ -30,10 +30,10 @@ class RunnerEvidenceCases:
         if self.kind == 'trial':
             self.execution = self.fixture.trials
             self.row = self.fixture.reserve()
-            original = self.execution._materialization
+            initial = self.execution._materialization
 
             def native_manifest(*args, **kwargs):
-                value = original(*args, **kwargs)
+                value = initial(*args, **kwargs)
                 return {
                     **value,
                     'version': 4,
@@ -50,12 +50,12 @@ class RunnerEvidenceCases:
         else:
             self.execution = self.fixture.execution()
             self.row = self.fixture.reserve(self.execution)
-            original = self.execution.materialize
+            initial = self.execution.materialize
             self.enterContext(
                 patch.object(
                     self.execution,
                     'materialize',
-                    side_effect=lambda *args, **kwargs: {**original(*args, **kwargs), 'version': 2},
+                    side_effect=lambda *args, **kwargs: {**initial(*args, **kwargs), 'version': 2},
                 )
             )
         self.identifier = self.row[self.kind + '_id']
@@ -63,7 +63,7 @@ class RunnerEvidenceCases:
         self.observed, self.finished, self.sent = [], [], []
         self.mode, self.revoked, self.mutate_interpretation = 'normal', False, False
         self.entered, self.release = asyncio.Event(), asyncio.Event()
-        self.closing_entered, self.closing_release = asyncio.Event(), asyncio.Event()
+        self.closing_joined, self.closing_release = asyncio.Event(), asyncio.Event()
         self.closing_release.set()
         self.closed = False
         root = self.assets.store.path.parent
@@ -136,9 +136,9 @@ class RunnerEvidenceCases:
                     )
                 }
 
-                def worker(number, source_number, body):
+                def worker(number, source_number, content_body):
                     return G.packet(
-                        {**identity, **body},
+                        {**identity, **content_body},
                         sequence=number,
                         source='worker',
                         source_sequence=source_number,
@@ -172,9 +172,9 @@ class RunnerEvidenceCases:
                             worker(9, 7, {'type': 'engine_event', 'event': usage(19)})
                         ]
                         return
-                    started = worker(3, 2, {'type': 'engine_start_requested'})
-                    test.sent.append(started)
-                    yield started
+                    launched = worker(3, 2, {'type': 'engine_start_requested'})
+                    test.sent.append(launched)
+                    yield launched
                     event = worker(4, 3, {'type': 'engine_event', 'event': usage(11)})
                     test.sent.append(event)
                     yield event
@@ -235,7 +235,7 @@ class RunnerEvidenceCases:
                         closing_packets = [
                             worker(5, 4, {'type': 'engine_event', 'event': usage(19)})
                         ]
-                    test.closing_entered.set()
+                    test.closing_joined.set()
                     await test.closing_release.wait()
                     test.sent.extend(copy.deepcopy(closing_packets))
                     test.closed = True
@@ -247,8 +247,8 @@ class RunnerEvidenceCases:
         return await self.runner.run(self.owner, self.identifier)
 
     def rows(self):
-        with closing(self.execution.store._conn()) as connection:
-            return connection.execute(
+        with closing(self.execution.store._conn()) as db_conn:
+            return db_conn.execute(
                 'SELECT * FROM improvement_'
                 + self.kind
                 + '_observations WHERE '
@@ -266,20 +266,20 @@ class RunnerEvidenceCases:
         return self.execution.ledger.get(self.row['attempts'][0]['call_id'])
 
     async def test_active_raw_envelopes_and_closing_terminal_use_original_global_sequence(self):
-        result = await self.run_attempt()
+        outcome = await self.run_attempt()
         self.assertTrue(self.closed)
         self.assertEqual([number for number, _ in self.observed], [4, 5, 6])
         self.assertIn(
             'completed', self.finished, 'closing terminal was not consumed before evaluation'
         )
-        self.assertEqual([row['sequence'] for row in self.rows()], list(range(1, 9)))
-        self.assertTrue(all(row['late'] == 0 for row in self.rows()))
+        self.assertEqual([record['sequence'] for record in self.rows()], list(range(1, 9)))
+        self.assertTrue(all(record['late'] == 0 for record in self.rows()))
         self.assertEqual(
             self.read(5), next(packet for packet in self.sent if packet['sequence'] == 5)
         )
         self.assertEqual(self.read(5)['body']['event']['usage']['output_tokens'], None)
         self.assertNotEqual(
-            result.get('result', {}).get('verdict') if result.get('result') else None, 'pass'
+            outcome.get('result', {}).get('verdict') if outcome.get('result') else None, 'pass'
         )
 
     async def test_cancel_waits_for_closing_callback_and_keeps_usage_before_lock_release(self):
@@ -289,7 +289,7 @@ class RunnerEvidenceCases:
         try:
             await asyncio.wait_for(self.entered.wait(), 15)
             task.cancel()
-            await asyncio.wait_for(self.closing_entered.wait(), 15)
+            await asyncio.wait_for(self.closing_joined.wait(), 15)
             task.cancel()
             await asyncio.sleep(0.05)
             self.assertFalse(task.done())
@@ -304,11 +304,15 @@ class RunnerEvidenceCases:
 
     async def test_revoked_closing_batch_is_late_original_writer_history_not_current_success(self):
         self.mode = 'revoked'
-        result = await self.run_attempt()
-        self.assertNotEqual(result['status'], 'completed')
+        outcome = await self.run_attempt()
+        self.assertNotEqual(outcome['status'], 'completed')
         self.assertEqual([number for number, _ in self.observed], [4, 5, 6])
         self.assertEqual(
-            [(row['sequence'], row['late']) for row in self.rows() if row['sequence'] >= 5],
+            [
+                (record['sequence'], record['late'])
+                for record in self.rows()
+                if record['sequence'] >= 5
+            ],
             [(5, 1), (6, 1), (7, 1), (8, 1)],
         )
         self.assertEqual(
@@ -321,11 +325,15 @@ class RunnerEvidenceCases:
         self,
     ):
         self.mode = 'policy_off'
-        result = await self.run_attempt()
+        outcome = await self.run_attempt()
         self.assertFalse(self.revoked, 'fixture must retain unchanged live-guard hashes')
-        self.assertNotEqual(result['status'], 'completed')
+        self.assertNotEqual(outcome['status'], 'completed')
         self.assertEqual(
-            [(row['sequence'], row['late']) for row in self.rows() if row['sequence'] >= 5],
+            [
+                (record['sequence'], record['late'])
+                for record in self.rows()
+                if record['sequence'] >= 5
+            ],
             [(5, 1), (6, 1), (7, 1), (8, 1)],
         )
         self.assertIn(5, [number for number, _ in self.observed])
@@ -350,46 +358,50 @@ class RunnerEvidenceCases:
             else (self.runner.evidence, 'append')
         )
         with patch.object(target, method, side_effect=fail_once):
-            result = await self.run_attempt()
+            outcome = await self.run_attempt()
         self.assertEqual(failed, [True])
-        self.assertNotEqual(result['status'], 'completed')
+        self.assertNotEqual(outcome['status'], 'completed')
         self.assertIn(4, [number for number, _ in self.observed])
         self.assertIn(5, [number for number, _ in self.observed])
         self.assertEqual(
             self.read(4), next(packet for packet in self.sent if packet['sequence'] == 4)
         )
         self.assertEqual(
-            [(row['sequence'], row['late']) for row in self.rows() if row['sequence'] >= 4],
+            [
+                (record['sequence'], record['late'])
+                for record in self.rows()
+                if record['sequence'] >= 4
+            ],
             [(4, 1), (5, 1)],
         )
 
-    async def test_missing_anchor_never_invents_history_but_preserves_marked_usage(self):
+    async def test_absent_anchor_never_invents_history_but_preserves_marked_usage(self):
         self.mode = 'missing_anchor'
-        result = await self.run_attempt()
+        outcome = await self.run_attempt()
         self.assertEqual(self.rows(), [])
-        self.assertNotEqual(result['status'], 'completed')
+        self.assertNotEqual(outcome['status'], 'completed')
         self.assertEqual(
             [(number, event['usage']['input_tokens']) for number, event in self.observed], [(9, 19)]
         )
         self.assertEqual(self.call()['counted'], 1)
         self.assertEqual(self.call()['status'], 'interrupted')
 
-    async def test_recorder_mutation_cannot_change_original_pending_late_bytes(self):
+    async def test_recorder_mutation_cannot_change_initial_pending_late_bytes(self):
         self.mutate_interpretation = True
         await self.test_active_storage_failure_retains_packet_and_all_closing_usage_then_late()
 
     async def test_adapter_timeout_settles_closing_usage_without_refund_or_success(self):
         self.mode = 'timeout'
-        result = await self.run_attempt()
-        self.assertEqual(result['attempts'][-1]['failure_reason'], 'timeout')
+        outcome = await self.run_attempt()
+        self.assertEqual(outcome['attempts'][-1]['failure_reason'], 'timeout')
         self.assertEqual([number for number, _ in self.observed], [4, 5])
         self.assertEqual(self.read(5)['body']['event']['usage']['input_tokens'], 19)
         self.assertEqual(self.call()['counted'], 1)
         self.assertEqual(self.call()['status'], 'interrupted')
 
-    async def test_concrete_adapter_uses_same_loop_async_verify_and_real_current_authority(self):
+    async def test_concrete_adapter_uses_same_loop_async_verify_and_real_active_authority(self):
         adapter_type = ClaudeTrialAdapter if self.kind == 'trial' else ClaudeOperationAdapter
-        captured, expected_loop = {}, asyncio.get_running_loop()
+        captured, wanted_loop = {}, asyncio.get_running_loop()
         test = self
 
         def bind(adapter, assets, principal, *, scope_hash, current, lock=None):
@@ -398,17 +410,17 @@ class RunnerEvidenceCases:
             )
 
         async def verify_async(adapter):
-            test.assertIs(asyncio.get_running_loop(), expected_loop)
+            test.assertIs(asyncio.get_running_loop(), wanted_loop)
             captured['same_loop'] = True
             async with captured['lock']:
-                with test.execution.store._Tx(test.execution.store) as connection:
-                    captured['decision'] = captured['current'](connection, None)
+                with test.execution.store._Tx(test.execution.store) as db_conn:
+                    captured['decision'] = captured['current'](db_conn, None)
                 test.assets.set_policy(
                     test.owner, 'off', expected_version=0, event_key='native-callback-policy-off'
                 )
-                with test.execution.store._Tx(test.execution.store) as connection:
+                with test.execution.store._Tx(test.execution.store) as db_conn:
                     try:
-                        captured['current'](connection, {'engineering': 'host validated elsewhere'})
+                        captured['current'](db_conn, {'engineering': 'host validated elsewhere'})
                     except (PermissionError, IM.ConflictError):
                         captured['revoked_refused'] = True
             raise OSError('stop after actual authority callback contract')
@@ -423,14 +435,14 @@ class RunnerEvidenceCases:
                 side_effect=AssertionError('concrete runner used sync verifier'),
             ),
         ):
-            result = await self.run_attempt()
+            outcome = await self.run_attempt()
         self.assertTrue(captured.get('same_loop'), 'concrete adapter async verification not used')
         self.assertIs(captured['assets'], self.assets)
         self.assertIs(captured['principal'], self.owner)
         self.assertEqual(captured['decision'], 'allow')
         self.assertTrue(captured.get('revoked_refused'))
-        with closing(self.execution.store._conn()) as connection:
-            row = connection.execute(
+        with closing(self.execution.store._conn()) as db_conn:
+            record = db_conn.execute(
                 'SELECT request_hash FROM improvement_'
                 + ('trials' if self.kind == 'trial' else 'operations')
                 + ' WHERE id=?',
@@ -441,19 +453,19 @@ class RunnerEvidenceCases:
             if self.kind == 'trial'
             else self.execution.host.selected_engine()
         )
-        expected = IM._hash(
+        wanted = IM._hash(
             {
                 'version': 1,
                 'kind': self.kind,
                 'brain_id': self.owner.brain_id,
                 'subject_id': self.identifier,
                 'attempt': 1,
-                'request_hash': row['request_hash'],
+                'request_hash': record['request_hash'],
                 'engine_config_hash': IM._hash(config),
             }
         )
-        self.assertEqual(captured['scope'], expected)
-        self.assertEqual(result['status'], 'not_run')
+        self.assertEqual(captured['scope'], wanted)
+        self.assertEqual(outcome['status'], 'not_run')
         self.assertEqual(self.call()['status'], 'refunded')
 
 
@@ -464,11 +476,11 @@ class TrialNativeRunnerEvidenceTests(RunnerEvidenceCases, unittest.IsolatedAsync
 class OperationNativeRunnerEvidenceTests(RunnerEvidenceCases, unittest.IsolatedAsyncioTestCase):
     kind = 'operation'
 
-    async def test_closing_transient_terminal_keeps_original_infrastructure_failure(self):
+    async def test_closing_transient_terminal_keeps_initial_infrastructure_failure(self):
         self.mode = 'transient'
-        result = await self.run_attempt()
-        self.assertEqual(result['status'], 'interrupted')
-        self.assertEqual(result['attempts'][-1]['failure_reason'], 'native_transient_error')
+        outcome = await self.run_attempt()
+        self.assertEqual(outcome['status'], 'interrupted')
+        self.assertEqual(outcome['attempts'][-1]['failure_reason'], 'native_transient_error')
         self.assertEqual(self.read(6)['body']['event']['api_error_status'], 503)
 
 

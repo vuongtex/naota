@@ -31,14 +31,14 @@ class TrialAdmissionAuthorityTests(unittest.TestCase):
             self.assertIs(boundary.assets, self.f.assets)
             self.assertIs(boundary.principal, self.f.owner)
             self.f.assert_no_admission()
-            with self.f.store._Tx(self.f.store) as connection:
-                self.assertEqual(boundary.current(connection, None), 'allow')
+            with self.f.store._Tx(self.f.store) as db_conn:
+                self.assertEqual(boundary.current(db_conn, None), 'allow')
             if revoke:
                 self.f.assets.set_policy(
                     self.f.owner, 'off', expected_version=0, event_key='native-admission-revoke'
                 )
-            with self.f.store._Tx(self.f.store) as connection:
-                self.assertEqual(boundary.current(connection, None), 'allow')
+            with self.f.store._Tx(self.f.store) as db_conn:
+                self.assertEqual(boundary.current(db_conn, None), 'allow')
             seen.append(boundary.scope_hash)
             return self.f.verified
 
@@ -48,22 +48,24 @@ class TrialAdmissionAuthorityTests(unittest.TestCase):
                     self.f.admit()
                 self.f.assert_no_admission()
             else:
-                result = self.f.admit()
+                outcome = self.f.admit()
                 self.assertEqual(self.f.count('agent_calls'), 1)
                 with patch.object(
                     ClaudeTrialAdapter,
                     'verify',
                     side_effect=AssertionError('historical replay probed'),
                 ):
-                    self.assertEqual(self.f.admit(), result)
+                    self.assertEqual(self.f.admit(), outcome)
         return seen
 
-    def test_actual_owner_admission_binds_fresh_authority_before_reservation_and_replay_stays_historical(
+    def test_actual_account_owner_admission_binds_fresh_authority_before_reservation_and_replay_stays_historical(
         self,
     ):
         self.assertEqual(len(self.check()), 1)
 
-    def test_policy_revocation_between_preflight_image_decisions_cannot_reserve_trial_or_call(self):
+    def test_policy_revocation_between_preflight_image_decisions_cannot_reserve_attempt_run_or_call(
+        self,
+    ):
         self.assertEqual(self.check(revoke=True), [])
 
 
@@ -83,16 +85,14 @@ class OperationAdmissionAuthorityTests(unittest.TestCase):
         )
 
     def assert_unreserved(self):
-        with closing(self.f.store._conn()) as connection:
+        with closing(self.f.store._conn()) as db_conn:
             self.assertEqual(
-                connection.execute(
-                    'SELECT COUNT(*) FROM improvement_operation_attempts'
-                ).fetchone()[0],
+                db_conn.execute('SELECT COUNT(*) FROM improvement_operation_attempts').fetchone()[
+                    0
+                ],
                 0,
             )
-            self.assertEqual(
-                connection.execute('SELECT COUNT(*) FROM agent_calls').fetchone()[0], 0
-            )
+            self.assertEqual(db_conn.execute('SELECT COUNT(*) FROM agent_calls').fetchone()[0], 0)
 
     def check(self, *, revoke=False):
         seen = []
@@ -105,14 +105,14 @@ class OperationAdmissionAuthorityTests(unittest.TestCase):
             self.assertIs(boundary.assets, self.f.assets)
             self.assertIs(boundary.principal, self.f.owner)
             self.assert_unreserved()
-            with self.f.store._Tx(self.f.store) as connection:
-                self.assertEqual(boundary.current(connection, None), 'allow')
+            with self.f.store._Tx(self.f.store) as db_conn:
+                self.assertEqual(boundary.current(db_conn, None), 'allow')
             if revoke:
                 self.f.assets.set_policy(
                     self.f.owner, 'off', expected_version=0, event_key='native-operation-revoke'
                 )
-            with self.f.store._Tx(self.f.store) as connection:
-                self.assertEqual(boundary.current(connection, None), 'allow')
+            with self.f.store._Tx(self.f.store) as db_conn:
+                self.assertEqual(boundary.current(db_conn, None), 'allow')
             seen.append(boundary.scope_hash)
             return {'supported': True, 'capability_hash': 'c' * 64}
 
@@ -122,14 +122,14 @@ class OperationAdmissionAuthorityTests(unittest.TestCase):
                     self.reserve()
                 self.assert_unreserved()
             else:
-                result = self.reserve()
-                self.assertEqual(len(result['attempts']), 1)
+                outcome = self.reserve()
+                self.assertEqual(len(outcome['attempts']), 1)
                 with patch.object(
                     ClaudeOperationAdapter,
                     'verify',
                     side_effect=AssertionError('historical replay probed'),
                 ):
-                    self.assertEqual(self.reserve(), result)
+                    self.assertEqual(self.reserve(), outcome)
         return seen
 
     def test_actual_operation_reservation_binds_fresh_authority_before_attempt_and_call(self):

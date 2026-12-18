@@ -22,12 +22,12 @@ class ExperimentCleanupTests(unittest.TestCase):
 
     def methods(self):
         acquire = getattr(self.workspace, 'acquire_brain_execution', None)
-        cleanup = getattr(self.workspace, 'cleanup_proven', None)
+        tidy = getattr(self.workspace, 'cleanup_proven', None)
         self.assertTrue(callable(acquire), 'Brain-only execution lock is absent')
-        self.assertTrue(callable(cleanup), 'Verified attempt cleanup is absent')
-        return acquire, cleanup
+        self.assertTrue(callable(tidy), 'Verified attempt cleanup is absent')
+        return acquire, tidy
 
-    def test_brain_lock_uses_the_actual_runner_lock_without_a_trial_identity(self):
+    def test_brain_lock_uses_the_actual_runner_lock_without_a_attempt_run_identity(self):
         acquire, _ = self.methods()
         held = self.workspace.acquire_execution('brain-a', 'runner', 1)
         self.assertIsNotNone(held)
@@ -42,13 +42,13 @@ class ExperimentCleanupTests(unittest.TestCase):
         self.assertIsNotNone(handle)
         handle.close()
 
-    def test_cleanup_preserves_a_valid_cleaned_journal_and_prevents_replay(self):
-        acquire, cleanup = self.methods()
+    def test_tidy_preserves_a_valid_cleaned_journal_and_prevents_replay(self):
+        acquire, tidy = self.methods()
         receipt = self.workspace.prepare('trial-a', 1, self.f.request())
         handle = acquire('brain-a')
         try:
-            self.assertTrue(cleanup('trial-a', 1, receipt))
-            self.assertTrue(cleanup('trial-a', 1, receipt))
+            self.assertTrue(tidy('trial-a', 1, receipt))
+            self.assertTrue(tidy('trial-a', 1, receipt))
         finally:
             handle.close()
         path, journal = self.workspace._paths('trial-a', 1)
@@ -61,18 +61,18 @@ class ExperimentCleanupTests(unittest.TestCase):
             self.workspace.prepare('trial-a', 1, self.f.request())
 
     def test_absent_attempt_is_success_but_busy_lifetime_is_not(self):
-        _, cleanup = self.methods()
-        self.assertTrue(cleanup('never-materialized', 1, None))
+        _, tidy = self.methods()
+        self.assertTrue(tidy('never-materialized', 1, None))
         receipt = self.workspace.prepare('busy-attempt', 1, self.f.request())
         held = self.workspace._try_lifetime_lock('.lifetimes', 'busy-attempt:1')
         try:
-            self.assertFalse(cleanup('busy-attempt', 1, receipt))
+            self.assertFalse(tidy('busy-attempt', 1, receipt))
             self.assertTrue(Path(receipt['path']).exists())
         finally:
             held.close()
 
-    def test_corrupt_or_wrong_journal_cannot_be_relabelled_as_clean(self):
-        _, cleanup = self.methods()
+    def test_damaged_or_wrong_journal_cannot_be_relabelled_as_clean(self):
+        _, tidy = self.methods()
         for suffix, mutation in (
             ('hash', lambda record: record.update(input_hash='0' * 64)),
             ('trial', lambda record: record['receipt'].update(trial_id='other')),
@@ -89,30 +89,30 @@ class ExperimentCleanupTests(unittest.TestCase):
                 journal.write_text(json.dumps(record), encoding='utf-8')
                 before = journal.read_bytes()
                 with self.assertRaises(ValueError):
-                    cleanup(identifier, 1, receipt)
+                    tidy(identifier, 1, receipt)
                 self.assertEqual(journal.read_bytes(), before)
                 self.assertTrue(Path(receipt['path']).exists())
 
     def test_durable_receipt_mismatch_and_oversized_journal_fail_closed(self):
-        _, cleanup = self.methods()
+        _, tidy = self.methods()
         receipt = self.workspace.prepare('trial-a', 1, self.f.request())
         wrong = copy.deepcopy(receipt)
         wrong['effective_hash'] = '0' * 64
         with self.assertRaises(ValueError):
-            cleanup('trial-a', 1, wrong)
+            tidy('trial-a', 1, wrong)
         _, journal = self.workspace._paths('trial-a', 1)
         journal.write_bytes(b' ' * 16385)
         with self.assertRaises(ValueError):
-            cleanup('trial-a', 1, receipt)
+            tidy('trial-a', 1, receipt)
         self.assertTrue(Path(receipt['path']).exists())
 
     def test_prepared_before_sql_receipt_commit_is_cleaned_using_its_exact_journal(self):
-        _, cleanup = self.methods()
+        _, tidy = self.methods()
         receipt = self.workspace.prepare('precommit', 1, self.f.request())
-        self.assertTrue(cleanup('precommit', 1, None))
+        self.assertTrue(tidy('precommit', 1, None))
         self.assertFalse(Path(receipt['path']).exists())
 
-    def test_legacy_cancel_cleanup_cannot_mask_an_invalid_journal_before_stop_proof(self):
+    def test_legacy_abort_tidy_cannot_mask_an_invalid_journal_before_halt_proof(self):
         receipt = self.workspace.prepare('invalid-before-cancel', 1, self.f.request())
         _, journal = self.workspace._paths('invalid-before-cancel', 1)
         record = json.loads(journal.read_bytes())

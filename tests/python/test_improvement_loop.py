@@ -1,4 +1,5 @@
-"""Self-learning loop over fake engines: shape, evidence boundary, baseline rule, fallback, paired report."""
+"""Self-learning loop over fake engines: shape, evidence boundary, baseline rule,
+fallback, paired report."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -41,8 +42,8 @@ class Improver:
         if self.broken:
             self.broken -= 1
             return 'no tags here'
-        current = instructions.split('<current>\n', 1)[1].split('\n</current>', 1)[0]
-        return f'<skill>{current}\nAlways apply {self.add}.</skill>'
+        active = instructions.split('<current>\n', 1)[1].split('\n</current>', 1)[0]
+        return f'<skill>{active}\nAlways apply {self.add}.</skill>'
 
 
 BASE = 'Match the records and answer with the code.'
@@ -52,14 +53,14 @@ class LoopTests(unittest.TestCase):
     def test_sequential_shape_and_choice(self):
         improver = Improver()
         loop = L.Loop(cases(), solve=solve, improve=improver, check=check, width=2)
-        result = loop.run(BASE, k=1, qualification_repeats=2)
-        self.assertEqual(list(result.tuning), ['base', 'inv1', 'dom1', 'c1'])
+        outcome = loop.run(BASE, k=1, qualification_repeats=2)
+        self.assertEqual(list(outcome.tuning), ['base', 'inv1', 'dom1', 'c1'])
         self.assertEqual(
-            result.chosen, 'c1'
+            outcome.chosen, 'c1'
         )  # equal scores prefer the composition, both beat the baseline
-        self.assertEqual(result.report['verdict'], 'helped')
-        self.assertEqual(result.report['outcomes'], {'win': 6, 'tie': 0, 'loss': 0})
-        self.assertEqual(result.calls, {'solve': 4 * 4 + 6 * 2 * 2, 'improve': 3})
+        self.assertEqual(outcome.report['verdict'], 'helped')
+        self.assertEqual(outcome.report['outcomes'], {'win': 6, 'tie': 0, 'loss': 0})
+        self.assertEqual(outcome.calls, {'solve': 4 * 4 + 6 * 2 * 2, 'improve': 3})
 
     def test_improver_never_sees_qualification(self):
         improver = Improver()
@@ -68,18 +69,18 @@ class LoopTests(unittest.TestCase):
         self.assertFalse(any('SEALED TASK' in text for text in improver.seen))
         self.assertTrue(any('TUNING TASK' in text for text in improver.seen))
 
-    def test_baseline_kept_when_nothing_beats_it(self):
+    def test_baseline_preserved_when_nothing_beats_it(self):
         improver = Improver(add='RULE-B')  # a change that does not fix the failure
-        result = L.Loop(cases(), solve=solve, improve=improver, check=check).run(BASE, k=1)
-        self.assertEqual((result.chosen, result.report['verdict']), ('base', 'keep_base'))
-        self.assertEqual(result.qualification, [])  # no sealed case spent without a candidate
+        outcome = L.Loop(cases(), solve=solve, improve=improver, check=check).run(BASE, k=1)
+        self.assertEqual((outcome.chosen, outcome.report['verdict']), ('base', 'keep_base'))
+        self.assertEqual(outcome.qualification, [])  # no sealed case spent without a candidate
 
-    def test_bad_improver_output_retries_then_falls_back(self):
+    def test_broken_improver_output_retries_then_falls_back(self):
         improver = Improver(broken=10)
-        result = L.Loop(cases(), solve=solve, improve=improver, check=check).run(BASE, k=1)
-        self.assertTrue(all(note.startswith('fell_back') for note in result.notes.values()))
-        self.assertEqual(result.versions['c1'], BASE)
-        self.assertEqual(result.calls['improve'], 6)  # one retry per stage
+        outcome = L.Loop(cases(), solve=solve, improve=improver, check=check).run(BASE, k=1)
+        self.assertTrue(all(note.startswith('fell_back') for note in outcome.notes.values()))
+        self.assertEqual(outcome.versions['c1'], BASE)
+        self.assertEqual(outcome.calls['improve'], 6)  # one retry per stage
 
     def test_engine_errors_drop_the_pair_and_too_many_fail_the_run(self):
         def flaky(skill, prompt):
@@ -87,12 +88,12 @@ class LoopTests(unittest.TestCase):
                 raise TimeoutError('slow')
             return solve(skill, prompt)
 
-        result = L.Loop(cases(), solve=flaky, improve=Improver(), check=check).run(BASE, k=1)
+        outcome = L.Loop(cases(), solve=flaky, improve=Improver(), check=check).run(BASE, k=1)
         self.assertEqual(
-            (result.report['dropped_pairs'], sum(result.report['outcomes'].values())), (2, 5)
+            (outcome.report['dropped_pairs'], sum(outcome.report['outcomes'].values())), (2, 5)
         )
         self.assertEqual(
-            result.report['engine_errors'], 4
+            outcome.report['engine_errors'], 4
         )  # both arms of both repeats, never scored as wrong
 
         once = []
@@ -105,11 +106,11 @@ class LoopTests(unittest.TestCase):
                 raise TimeoutError('slow')
             return solve(skill, prompt)
 
-        result = L.Loop(cases(), solve=blip, improve=Improver(), check=check).run(BASE, k=1)
+        outcome = L.Loop(cases(), solve=blip, improve=Improver(), check=check).run(BASE, k=1)
         self.assertEqual(
-            result.tuning['base'], 0.0
+            outcome.tuning['base'], 0.0
         )  # the error row is left out, not counted as a miss
-        self.assertEqual(result.chosen, 'c1')
+        self.assertEqual(outcome.chosen, 'c1')
 
         def down(skill, prompt):
             raise ConnectionError('not signed in')
@@ -117,41 +118,42 @@ class LoopTests(unittest.TestCase):
         with self.assertRaises(L.EngineUnavailable):
             L.Loop(cases(), solve=down, improve=Improver(), check=check).run(BASE, k=1)
 
-    def test_early_stop_ends_the_sealed_comparison_once_it_is_clear(self):
-        calls = []
+    def test_early_halt_ends_the_sealed_comparison_once_it_is_clear(self):
+        invocations = []
 
         def counting(skill, prompt):
-            calls.append(prompt)
+            invocations.append(prompt)
             return solve(skill, prompt)
 
-        result = L.Loop(cases(n_qual=10), solve=counting, improve=Improver(), check=check).run(
+        outcome = L.Loop(cases(n_qual=10), solve=counting, improve=Improver(), check=check).run(
             BASE, k=1, early_stop=True
         )
-        sealed = [p for p in calls if p.startswith('SEALED')]
+        sealed = [p for p in invocations if p.startswith('SEALED')]
         self.assertEqual(
-            (result.report['verdict'], result.report['repeats'], len(sealed)), ('helped', 1, 20)
+            (outcome.report['verdict'], outcome.report['repeats'], len(sealed)), ('helped', 1, 20)
         )
-        self.assertEqual(result.notes['qualification'], 'early_stop_after_1')
-        calls.clear()
+        self.assertEqual(outcome.notes['qualification'], 'early_stop_after_1')
+        invocations.clear()
         no_help = L.Loop(
             cases(n_qual=10), solve=counting, improve=Improver(add='RULE-B'), check=check
         )
         self.assertEqual(
             no_help.run(BASE, k=1, early_stop=True).report['verdict'], 'keep_base'
         )  # tuning saw nothing
-        calls.clear()
+        invocations.clear()
         few = L.Loop(cases(n_qual=6), solve=counting, improve=Improver(), check=check).run(
             BASE, k=1, early_stop=True
         )
         self.assertEqual(
-            (few.report['repeats'], len([p for p in calls if p.startswith('SEALED')])), (2, 24)
+            (few.report['repeats'], len([p for p in invocations if p.startswith('SEALED')])),
+            (2, 24),
         )  # 6 wins: not clear yet
 
-    def test_owner_cancel_stops_the_run(self):
-        calls = []
+    def test_account_owner_abort_stops_the_run(self):
+        invocations = []
 
         def counting(skill, prompt):
-            calls.append(prompt)
+            invocations.append(prompt)
             return solve(skill, prompt)
 
         with self.assertRaises(L.LoopStopped):
@@ -161,11 +163,11 @@ class LoopTests(unittest.TestCase):
                 improve=Improver(),
                 check=check,
                 width=1,
-                stop=lambda: len(calls) >= 2,
+                stop=lambda: len(invocations) >= 2,
             ).run(BASE, k=1)
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(invocations), 2)
 
-    def test_a_candidate_equal_to_the_baseline_is_never_chosen(self):
+    def test_a_proposal_equal_to_the_baseline_is_never_chosen(self):
         rolls = iter(
             [0.0] * 4 + [1.0] * 100
         )  # the re-roll of an unchanged text scores better by chance
@@ -175,28 +177,28 @@ class LoopTests(unittest.TestCase):
 
         class Same:
             def __call__(self, instructions):
-                current = instructions.split('<current>\n', 1)[1].split('\n</current>', 1)[0]
-                return f'<skill>{current}  </skill>'  # whitespace only
+                active = instructions.split('<current>\n', 1)[1].split('\n</current>', 1)[0]
+                return f'<skill>{active}  </skill>'  # whitespace only
 
-        result = L.Loop(cases(), solve=lucky, improve=Same(), check=check, width=1).run(BASE, k=1)
-        self.assertEqual((result.chosen, result.report['verdict']), ('base', 'keep_base'))
+        outcome = L.Loop(cases(), solve=lucky, improve=Same(), check=check, width=1).run(BASE, k=1)
+        self.assertEqual((outcome.chosen, outcome.report['verdict']), ('base', 'keep_base'))
 
     def test_case_rules(self):
-        bad = cases() + [L.Case('q-dup', 'tf0', 'qualification', 'x', 'A')]
+        broken2 = cases() + [L.Case('q-dup', 'tf0', 'qualification', 'x', 'A')]
         for wrong, reason in (
-            (bad, 'family_in_both_splits'),
+            (broken2, 'family_in_both_splits'),
             (cases(n_qual=0), 'both_splits_required'),
             (cases() + [cases()[0]], 'invalid_cases'),
         ):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 L.Loop(wrong, solve=solve, improve=Improver(), check=check)
 
-    def test_a_regression_on_a_case_the_baseline_got_right_refuses_helped(self):
-        def row(version, case, repeat, passed):
+    def test_a_regression_on_a_case_the_baseline_received_right_refuses_helped(self):
+        def record(version, case, repeat, passed):
             return L.Rollout(version, case, repeat, '', passed, 1.0 if passed else 0.0, '', 0.0)
 
-        base = [row('base', f'q{i}', r, i < 2) for i in range(12) for r in (1, 2)]
-        cand = [row('c1', f'q{i}', r, i >= 1) for i in range(12) for r in (1, 2)]
+        base = [record('base', f'q{i}', r, i < 2) for i in range(12) for r in (1, 2)]
+        cand = [record('c1', f'q{i}', r, i >= 1) for i in range(12) for r in (1, 2)]
         report = L.paired_report(base, cand)
         self.assertEqual(
             (report['outcomes'], report['regressions']), ({'win': 10, 'tie': 1, 'loss': 1}, ['q0'])
@@ -214,9 +216,9 @@ class LoopTests(unittest.TestCase):
             L.extract_skill('x <skill>  a long enough skill text </skill> y'),
             'a long enough skill text',
         )
-        for bad in ('none', '<skill>short</skill>'):
+        for broken2 in ('none', '<skill>short</skill>'):
             with self.assertRaises(ValueError):
-                L.extract_skill(bad)
+                L.extract_skill(broken2)
 
 
 if __name__ == '__main__':

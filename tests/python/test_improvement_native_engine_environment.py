@@ -15,7 +15,7 @@ class EngineEnvironmentTests(unittest.TestCase):
     profile = fixture.ProfileTests.profile
     engine = fixture.ProfileTests.engine
 
-    def test_owned_factory_observes_exact_environment_before_any_connection(self):
+    def test_owned_factory_observes_exact_environment_before_any_db_conn(self):
         class ConstructionReached(Exception):
             pass
 
@@ -25,11 +25,11 @@ class EngineEnvironmentTests(unittest.TestCase):
                 os.environ.pop('NAOTA_CLAUDE_INIT_TIMEOUT', None)
                 if configured is not None:
                     os.environ['NAOTA_CLAUDE_INIT_TIMEOUT'] = configured
-                expected, observed = dict(os.environ), []
+                wanted, seen_state = dict(os.environ), []
                 profile = self.profile()
 
                 def create_client(options):
-                    observed.append(dict(os.environ))
+                    seen_state.append(dict(os.environ))
                     raise ConstructionReached()
 
                 profile.create_client = create_client
@@ -43,20 +43,19 @@ class EngineEnvironmentTests(unittest.TestCase):
                             side_effect=AssertionError('factory bypass'),
                         ),
                     ):
-                        return [event async for event in engine.query('Pinned input')]
+                        return [signal async for signal in engine.query('Pinned input')]
 
                 with self.assertRaises(ConstructionReached):
                     asyncio.run(run())
-                self.assertEqual(len(observed), 1)
-                # Failure output may name changed keys, never ambient values.
-                for snapshot in (observed[0], dict(os.environ)):
-                    changed = sorted(
+                self.assertEqual(len(seen_state), 1)
+                for snapshot in (seen_state[0], dict(os.environ)):
+                    modified = sorted(
                         key
-                        for key in snapshot.keys() | expected.keys()
-                        if snapshot.get(key) != expected.get(key)
+                        for key in snapshot.keys() | wanted.keys()
+                        if snapshot.get(key) != wanted.get(key)
                     )
                     self.assertEqual(
-                        changed,
+                        modified,
                         [],
                         'engine altered environment before owned transport construction',
                     )
@@ -68,10 +67,10 @@ class EngineEnvironmentTests(unittest.TestCase):
         with patch.dict(os.environ):
             os.environ.pop('CLAUDE_CODE_STREAM_CLOSE_TIMEOUT', None)
             os.environ.pop('NAOTA_CLAUDE_INIT_TIMEOUT', None)
-            observed = []
+            seen_state = []
 
             def default_client(*, options):
-                observed.append(os.environ.get('CLAUDE_CODE_STREAM_CLOSE_TIMEOUT'))
+                seen_state.append(os.environ.get('CLAUDE_CODE_STREAM_CLOSE_TIMEOUT'))
                 raise ConstructionReached()
 
             engine = self.engine(self.profile())
@@ -81,11 +80,11 @@ class EngineEnvironmentTests(unittest.TestCase):
                     patch.object(engine, 'is_available', return_value=True),
                     patch('claude_agent_sdk.ClaudeSDKClient', side_effect=default_client),
                 ):
-                    return [event async for event in engine.query('Pinned input')]
+                    return [signal async for signal in engine.query('Pinned input')]
 
             with self.assertRaises(ConstructionReached):
                 asyncio.run(run())
-            self.assertEqual(observed, ['300000'])
+            self.assertEqual(seen_state, ['300000'])
 
 
 if __name__ == '__main__':

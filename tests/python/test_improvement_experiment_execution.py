@@ -1,4 +1,5 @@
-"""V2 baseline uses real Runner/workspace/encryption/usage with synthetic packets only."""
+"""V2 baseline uses real Runner/workspace/encryption/usage with synthetic packets
+only."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -26,10 +27,10 @@ from improvement_claude import ClaudeTrialAdapter
 _REAL_RUN, _REAL_POPEN = subprocess.run, subprocess.Popen
 
 
-def _acl_only(original, command, *args, **kwargs):
+def _acl_only(initial, command, *args, **kwargs):
     if Path(command[0]).name.lower() not in {'whoami', 'whoami.exe', 'icacls', 'icacls.exe'}:
         raise AssertionError('Only disposable workspace ACL metadata commands are permitted')
-    return original(command, *args, **kwargs)
+    return initial(command, *args, **kwargs)
 
 
 class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
@@ -43,7 +44,7 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.stack.close)
         state = self.source.root / 'usage-state'
         state.mkdir()
-        for obj, name, value in (
+        for obj, name, payload in (
             (US, '_PATH', state / 'usage.json'),
             (US, '_EVENTS_PATH', state / 'usage-events.jsonl'),
             (US, '_TELEMETRY_ERRORS', {}),
@@ -52,7 +53,7 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
             (UI, '_claude_dir', lambda: str(state / 'empty-native')),
             (UI, '_codex_dir', lambda: str(state / 'empty-codex')),
         ):
-            self.stack.enter_context(patch.object(obj, name, value))
+            self.stack.enter_context(patch.object(obj, name, payload))
         self.stack.enter_context(
             patch('subprocess.run', side_effect=lambda *a, **kw: _acl_only(_REAL_RUN, *a, **kw))
         )
@@ -100,16 +101,16 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
                     test.assertEqual(manifest['bundle_hash'], test.h.value['base_bundle_hash'])
                     yield packet(1, 'worker_ready', capability_hash='d' * 64)
                     await before_engine_start()
-                    current = await asyncio.to_thread(
+                    active = await asyncio.to_thread(
                         test.trials.get, test.owner, native_request['trial_id']
                     )
-                    test.assertEqual(current['request']['version'], 2)
-                    test.assertEqual(current['request']['lineage'], test.h.request['lineage'])
-                    call = CallLedger(test.assets.store).get(current['attempts'][0]['call_id'])
+                    test.assertEqual(active['request']['version'], 2)
+                    test.assertEqual(active['request']['lineage'], test.h.request['lineage'])
+                    call = CallLedger(test.assets.store).get(active['attempts'][0]['call_id'])
                     test.assertIsNotNone(call['engine_at'])
                     yield packet(2, 'engine_start_requested')
                     artifact = '{"value":"synthetic baseline"}\r\n'
-                    events = [
+                    signals = [
                         {
                             'type': 'native_system',
                             'subtype': 'init',
@@ -144,7 +145,7 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
                             'artifact_status': 'observed',
                         },
                     ]
-                    for sequence, event in enumerate(events, 3):
+                    for sequence, event in enumerate(signals, 3):
                         yield packet(sequence, 'engine_event', event=event)
                     yield packet(8, 'worker_complete', fixture_events=[], tool_denials=[])
                 finally:
@@ -159,11 +160,11 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
             live_guard=self.host.live_guard,
             adapter_factory=self.factory,
         )
-        result = await runner.run(self.owner, self.trial['trial_id'])
-        self.assertEqual(result['status'], 'completed', result)
+        outcome = await runner.run(self.owner, self.trial['trial_id'])
+        self.assertEqual(outcome['status'], 'completed', outcome)
         self.assertTrue(self.closed)
         self.assertEqual(self.executed, 1)
-        report = result['result']
+        report = outcome['result']
         self.assertEqual(report['version'], 2)
         self.assertEqual(report['request_hash'], IM._hash(self.h.request))
         self.assertEqual(report['experiment_lineage'], self.h.request['lineage'])
@@ -193,18 +194,18 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(private.artifact(self.owner, self.trial['trial_id'], 1))
 
-    async def test_stop_during_actual_checker_work_blocks_late_result_and_settles_usage(self):
+    async def test_halt_during_actual_checker_work_blocks_late_outcome_and_settles_usage(self):
         runner = TrialRunner(
             self.trials,
             context_loader=self.host.context_loader,
             live_guard=self.host.live_guard,
             adapter_factory=self.factory,
         )
-        entered, release = asyncio.Event(), threading.Event()
+        joined, release = asyncio.Event(), threading.Event()
         loop, evaluate = asyncio.get_running_loop(), EVAL.evaluate_trial
 
         def blocked_checker(*args, **kwargs):
-            loop.call_soon_threadsafe(entered.set)
+            loop.call_soon_threadsafe(joined.set)
             if not release.wait(10):
                 raise AssertionError('Synthetic checker ownership was not released')
             return evaluate(*args, **kwargs)
@@ -212,7 +213,7 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(EVAL, 'evaluate_trial', side_effect=blocked_checker):
             task = asyncio.create_task(runner.run(self.owner, self.trial['trial_id']))
             try:
-                await asyncio.wait_for(entered.wait(), 10)
+                await asyncio.wait_for(joined.wait(), 10)
                 await asyncio.to_thread(
                     self.h.h.h.records().begin_stop,
                     self.owner,
@@ -224,22 +225,22 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
                 )
             finally:
                 release.set()
-            result = await asyncio.wait_for(task, 10)
+            outcome = await asyncio.wait_for(task, 10)
         self.assertEqual(
-            result['status'], 'unknown'
+            outcome['status'], 'unknown'
         )  # Existing post-query abort semantics preserve uncertainty.
-        self.assertIsNone(result['result'])
+        self.assertIsNone(outcome['result'])
         self.assertEqual(self.executed, 1)
         self.assertTrue(self.closed)
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
             self.assertEqual(
-                connection.execute(
+                db_conn.execute(
                     'SELECT COUNT(*) FROM improvement_trial_results WHERE trial_id=?',
                     (self.trial['trial_id'],),
                 ).fetchone()[0],
                 0,
             )
-        call = CallLedger(self.assets.store).get(result['attempts'][0]['call_id'])
+        call = CallLedger(self.assets.store).get(outcome['attempts'][0]['call_id'])
         self.assertEqual(call['status'], 'interrupted')
         self.assertFalse(self.workspace_path.exists())
 

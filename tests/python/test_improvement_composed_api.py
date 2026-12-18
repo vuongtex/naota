@@ -16,14 +16,14 @@ import test_improvement_comparison_plans as fixtures
 
 
 class ComposedApiTests(unittest.IsolatedAsyncioTestCase):
-    async def test_actual_http_create_reserves_three_and_rejects_an_extra_budget_knob(self):
+    async def test_actual_http_create_reserves_three_and_rejects_an_additional_budget_knob(self):
         fixture = fixtures.ComparisonPlanTests()
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
         plans = fixture.plans()
-        trials = OwnerTrialService(fixture.host)
-        service = ExperimentService(plans, trials)
-        self.addAsyncCleanup(trials.close)
+        attempts = OwnerTrialService(fixture.host)
+        service = ExperimentService(plans, attempts)
+        self.addAsyncCleanup(attempts.close)
         self.addAsyncCleanup(service.close)
         app = FastAPI()
         register(
@@ -47,9 +47,9 @@ class ComposedApiTests(unittest.IsolatedAsyncioTestCase):
                 '/improvement-experiments', json={**request, 'multiple_tests': 3}
             )
             self.assertEqual(denied.status_code, 400)
-            with closing(fixture.store._conn()) as connection:
+            with closing(fixture.store._conn()) as db_conn:
                 self.assertIsNone(
-                    connection.execute(
+                    db_conn.execute(
                         "SELECT 1 FROM sqlite_master WHERE name='improvement_experiments'"
                     ).fetchone(),
                     'Invalid HTTP request must not even migrate the released fixture schema',
@@ -57,11 +57,9 @@ class ComposedApiTests(unittest.IsolatedAsyncioTestCase):
             response = await client.post('/improvement-experiments', json=request)
             self.assertEqual(response.status_code, 200, response.text)
             self.assertTrue(response.json()['ok'])
-        with closing(fixture.store._conn()) as connection:
+        with closing(fixture.store._conn()) as db_conn:
             definition = json.loads(
-                connection.execute(
-                    'SELECT definition_json FROM improvement_experiments'
-                ).fetchone()[0]
+                db_conn.execute('SELECT definition_json FROM improvement_experiments').fetchone()[0]
             )
         self.assertEqual(
             definition['decision_policy'],

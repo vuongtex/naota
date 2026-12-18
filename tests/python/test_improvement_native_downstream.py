@@ -36,19 +36,19 @@ class NativeDownstreamChecksTests(unittest.TestCase):
 
     def test_native_role_requires_exact_old10_and_four_new_passes(self):
         report = self.role_report()
-        for row in report['checks']:
-            if row['id'] in role._UNOBSERVED:
-                row['verdict'] = 'unknown'
+        for record in report['checks']:
+            if record['id'] in role._UNOBSERVED:
+                record['verdict'] = 'unknown'
         self.check_role(report)
         for identifier in role._REQUIRED | set(NATIVE):
             for verdict in ('unknown', 'fail'):
-                changed = copy.deepcopy(report)
-                next(r for r in changed['checks'] if r['id'] == identifier)['verdict'] = verdict
+                modified = copy.deepcopy(report)
+                next(r for r in modified['checks'] if r['id'] == identifier)['verdict'] = verdict
                 with (
                     self.subTest(identifier=identifier, verdict=verdict),
                     self.assertRaises(PermissionError),
                 ):
-                    self.check_role(changed)
+                    self.check_role(modified)
 
     def test_role_legacy_inventory_stays_exact_and_unknown_versions_duplicates_or_extras_refuse(
         self,
@@ -83,18 +83,18 @@ class NativeDownstreamChecksTests(unittest.TestCase):
         )
         self.assertEqual(evidence, before)
         for identifier in NATIVE:
-            changed = copy.deepcopy(evidence)
-            next(r for r in changed['native_checks'] if r['id'] == identifier)['verdict'] = (
+            modified = copy.deepcopy(evidence)
+            next(r for r in modified['native_checks'] if r['id'] == identifier)['verdict'] = (
                 'unknown'
             )
             with self.subTest(identifier=identifier), self.assertRaises(PermissionError):
-                views._probe_observations(changed)
+                views._probe_observations(modified)
         with self.assertRaises(PermissionError):
             views._probe_observations({**evidence, 'native_result_version': True})
-        changed = copy.deepcopy(evidence)
-        changed.pop('native_result_version')
+        modified = copy.deepcopy(evidence)
+        modified.pop('native_result_version')
         with self.assertRaises(PermissionError):
-            views._probe_observations(changed)
+            views._probe_observations(modified)
 
     def test_semantic_evidence_projection_binds_exact_actual_report_format_and_preserves_verdict(
         self,
@@ -105,9 +105,9 @@ class NativeDownstreamChecksTests(unittest.TestCase):
             'semantic evidence lacks authenticated actual report format projection',
         )
         report = self.role_report() | {'verdict': 'unknown'}
-        value = function(report)
+        payload2 = function(report)
         self.assertEqual(
-            value,
+            payload2,
             {
                 'native_result_version': 2,
                 'native_verdict': 'unknown',
@@ -124,25 +124,25 @@ class NativeDownstreamChecksTests(unittest.TestCase):
 
     def test_native_comparison_keeps_all_old18_and_requires_all_four_native_gates(self):
         fixture = comparison.ResultProjectionTests()
-        value = fixture.fixture()
-        report = value[3]
+        payload2 = fixture.fixture()
+        report = payload2[3]
         report['native_decisions'] = [
             {'decision': 'allow', 'durable_evidence_hash': str(i + 1) * 64} for i in range(4)
         ]
         report['mandatory'] += [{'id': key, 'verdict': 'pass'} for key in NATIVE]
-        self.assertEqual(fixture.project(value)['integrity'], 'pass')
+        self.assertEqual(fixture.project(payload2)['integrity'], 'pass')
         self.assertEqual(len(report['mandatory']), 22)
         for index in range(22):
-            changed = copy.deepcopy(value)
-            changed[3]['mandatory'][index]['verdict'] = 'unknown'
+            modified = copy.deepcopy(payload2)
+            modified[3]['mandatory'][index]['verdict'] = 'unknown'
             with self.subTest(index=index):
-                self.assertEqual(fixture.project(changed)['integrity'], 'unknown')
-        changed = copy.deepcopy(value)
-        changed[3]['mandatory'].pop()
-        self.assertEqual(fixture.project(changed)['integrity'], 'unknown')
-        changed = copy.deepcopy(value)
-        changed[3].pop('native_decisions')
-        self.assertEqual(fixture.project(changed)['integrity'], 'unknown')
+                self.assertEqual(fixture.project(modified)['integrity'], 'unknown')
+        modified = copy.deepcopy(payload2)
+        modified[3]['mandatory'].pop()
+        self.assertEqual(fixture.project(modified)['integrity'], 'unknown')
+        modified = copy.deepcopy(payload2)
+        modified[3].pop('native_decisions')
+        self.assertEqual(fixture.project(modified)['integrity'], 'unknown')
 
     def test_explicit_engineering_domain_never_becomes_comparison_role_or_improver_input(self):
         fixture = comparison.ResultProjectionTests()
@@ -156,10 +156,10 @@ class NativeDownstreamChecksTests(unittest.TestCase):
             report = self.role_report() | {'execution_domain': domain}
             with self.subTest(domain=domain), self.assertRaises(PermissionError):
                 self.check_role(report)
-            value = fixture.fixture()
-            value[3]['execution_domain'] = domain
+            payload2 = fixture.fixture()
+            payload2[3]['execution_domain'] = domain
             with self.subTest(domain=domain), self.assertRaises(PermissionError):
-                fixture.project(value)
+                fixture.project(payload2)
             with self.subTest(domain=domain), self.assertRaises(PermissionError):
                 inputs._assessment({'execution_domain': domain})
 
@@ -178,13 +178,13 @@ class NativeDownstreamChecksTests(unittest.TestCase):
         before = copy.deepcopy(packets)
         projected = [inputs.project_packet(p) for p in packets]
         self.assertEqual(packets, before)
-        for packet, result in zip(packets, projected):
-            self.assertEqual(result['type'], 'native_observation2_projection')
-            self.assertEqual(result['sequence'], packet['sequence'])
-            self.assertEqual(result['source_sequence'], packet['source_sequence'])
-            self.assertEqual(result['source'], packet['source'])
+        for packet, outcome in zip(packets, projected):
+            self.assertEqual(outcome['type'], 'native_observation2_projection')
+            self.assertEqual(outcome['sequence'], packet['sequence'])
+            self.assertEqual(outcome['source_sequence'], packet['source_sequence'])
+            self.assertEqual(outcome['source'], packet['source'])
             if packet['source'] == 'guardian':
-                self.assertEqual(result['observation']['type'], 'withheld')
+                self.assertEqual(outcome['observation']['type'], 'withheld')
         self.assertNotIn('private reasoning', str(projected))
         self.assertNotIn('payload', str(projected))
         tool = next(
@@ -212,30 +212,29 @@ class ActualNativeRoleProductTests(unittest.TestCase):
     def test_actual_encrypted_native_operation2_product_is_consumable_with_four_registered_engineering_gates(
         self,
     ):
-        f = operation.NativeOperationResultTests()
-        f.setUp()
-        self.addCleanup(f.doCleanups)
-        # Explicit engineering registration seam only, never native qualification.
+        handle = operation.NativeOperationResultTests()
+        handle.setUp()
+        self.addCleanup(handle.doCleanups)
         with patch(
             'improvement_native_qualifications.profile_qualification', return_value='a' * 64
         ):
-            f.prepare_trace()
-            f.finish()
+            handle.prepare_trace()
+            handle.finish()
 
         class Workflow(role.RoleWorkflow):
             _product_kinds = frozenset(('propose',))
 
         subject = Workflow.__new__(Workflow)
-        subject.execution, subject.plans = f.execution, f.execution.plans
+        subject.execution, subject.plans = handle.execution, handle.execution.plans
         subject.assets, subject.store, subject.blobs = (
-            f.execution.assets,
-            f.execution.store,
-            f.execution.blobs,
+            handle.execution.assets,
+            handle.execution.store,
+            handle.execution.blobs,
         )
-        subject.products = f.results
-        with closing(f.execution.store._conn()) as connection:
-            product = subject._product(connection, f.owner, f.identifier)
-        self.assertEqual(product['raw'], f.content)
+        subject.products = handle.results
+        with closing(handle.execution.store._conn()) as db_conn:
+            product = subject._product(db_conn, handle.owner, handle.identifier)
+        self.assertEqual(product['raw'], handle.content)
         self.assertEqual(product['report']['version'], 2)
         self.assertEqual(len(product['report']['checks']), 14)
         self.assertEqual(len(product['report']['native_decisions']), 4)

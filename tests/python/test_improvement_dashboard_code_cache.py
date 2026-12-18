@@ -39,12 +39,12 @@ class CompiledSourceCacheTests(unittest.TestCase):
         self.module = self.module_at('_public_cache_test')
 
     def module_at(self, name):
-        path = self.root / (name + '.py')
-        raw = b'def read_public():\n    return 1\n'
-        path.write_bytes(raw)
+        file_path = self.root / (name + '.py')
+        unparsed = b'def read_public():\n    return 1\n'
+        file_path.write_bytes(unparsed)
         module = types.ModuleType(name)
-        module.__file__ = str(path)
-        exec(compile(raw, str(path), 'exec', dont_inherit=True), module.__dict__)
+        module.__file__ = str(file_path)
+        exec(compile(unparsed, str(file_path), 'exec', dont_inherit=True), module.__dict__)
         self.stack.enter_context(patch.dict(sys.modules, {name: module}))
         return module
 
@@ -68,14 +68,14 @@ class CompiledSourceCacheTests(unittest.TestCase):
             'Identical public source must not compile again on the next scan',
         )
 
-    def test_same_mtime_and_size_changed_bytes_do_not_reuse_old_code(self):
+    def test_same_mtime_and_size_modified_bytes_do_not_reuse_old_code(self):
         self.verify()
-        path = Path(self.module.__file__)
-        before = path.stat()
-        path.write_bytes(path.read_bytes().replace(b'return 1', b'return 2'))
-        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
-        self.assertEqual(path.stat().st_size, before.st_size)
-        self.assertEqual(path.stat().st_mtime_ns, before.st_mtime_ns)
+        file_path = Path(self.module.__file__)
+        before = file_path.stat()
+        file_path.write_bytes(file_path.read_bytes().replace(b'return 1', b'return 2'))
+        os.utime(file_path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        self.assertEqual(file_path.stat().st_size, before.st_size)
+        self.assertEqual(file_path.stat().st_mtime_ns, before.st_mtime_ns)
         with self.assertRaises(ValueError):
             self.verify()
 
@@ -90,13 +90,13 @@ class CompiledSourceCacheTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify()
 
-    def test_warm_compile_still_requires_actual_readable_regular_source_path(self):
+    def test_warm_compile_still_requires_actual_readable_regular_source_file_path(self):
         self.verify()
-        path = Path(self.module.__file__)
-        path.unlink()
+        file_path = Path(self.module.__file__)
+        file_path.unlink()
         with self.assertRaises(ValueError):
             self.verify()
-        path.mkdir()
+        file_path.mkdir()
         with self.assertRaises(ValueError):
             self.verify()
 
@@ -114,7 +114,7 @@ class CompiledSourceCacheTests(unittest.TestCase):
             list(pool.map(verify, (1, 2)))
         self.assertEqual(compiler.call_count, 1)
 
-    def test_cache_retains_at_most_32_paths_and_eviction_recompiles(self):
+    def test_cache_retains_at_most_32_file_paths_and_eviction_recompiles(self):
         cache = getattr(D, '_COMPILED_CODE_CACHE', None)
         self.assertIsNotNone(cache, 'Bounded compile cache is absent')
         first = self.module_at('_public_cache_first')

@@ -44,7 +44,6 @@ PUBLIC = {
 
 
 def require_policy(test):
-    # A missing closed-policy feature must fail before expensive private setup.
     try:
         accepted = ExperimentPlans._create_request({**PUBLIC, 'candidate_policy': POLICY})
     except ValueError:
@@ -88,15 +87,15 @@ class ComposedPolicyTests(unittest.TestCase):
                         connection.execute('SELECT * FROM improvement_experiments').fetchone()
                     )
                     definition = json.loads(stored['definition_json'])
-                    event = connection.execute(
+                    signal = connection.execute(
                         "SELECT * FROM improvement_events WHERE operation='experiment_owner_create'"
                     ).fetchone()
                 self.assertEqual(
                     definition['decision_policy']['multiple_tests'], 3 if reserved else 2
                 )
                 self.assertEqual(stored['definition_hash'], IM._hash(definition))
-                self.assertEqual(event['request_hash'], IM._hash(request))
-                self.assertEqual(json.loads(event['result_json']), result)
+                self.assertEqual(signal['request_hash'], IM._hash(request))
+                self.assertEqual(json.loads(signal['result_json']), result)
                 self.assertEqual(
                     before,
                     (
@@ -106,11 +105,11 @@ class ComposedPolicyTests(unittest.TestCase):
                     ),
                 )
                 if not reserved:
-                    expected = fixture.h.definition()
-                    expected['decision_policy']['multiple_tests'] = 2
+                    wanted = fixture.h.definition()
+                    wanted['decision_policy']['multiple_tests'] = 2
                     self.assertEqual(
                         definition,
-                        expected,
+                        wanted,
                         'Historical closed definition bytes and defaults remain exact',
                     )
 
@@ -137,7 +136,7 @@ class ComposedPolicyTests(unittest.TestCase):
         request = fixture.request(candidate_policy=POLICY)
         created = plans.create(fixture.owner, request, event_key='owner-frozen-three-hypotheses')
         with closing(fixture.store._conn()) as connection:
-            row, prepared = plans._state(
+            record, prepared = plans._state(
                 connection,
                 fixture.owner,
                 request['experiment_id'],
@@ -145,8 +144,8 @@ class ComposedPolicyTests(unittest.TestCase):
                 unsealed=True,
             )
             self.assertEqual(prepared[0]['decision_policy']['multiple_tests'], 3)
-            before = dict(row)
-            self.assertEqual(IM._hash(prepared[0]), row['definition_hash'])
+            before = dict(record)
+            self.assertEqual(IM._hash(prepared[0]), record['definition_hash'])
         fixture.host.revoke(
             fixture.owner,
             request['experiment_id'],
@@ -180,7 +179,6 @@ class ComposedPolicyTests(unittest.TestCase):
 
 
 class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
-    # Borrow helpers only, never inherit and rerun the earlier seven tests.
     new_fixture = publication_fixture.CompositionTests.new_fixture
     close_services = publication_fixture.CompositionTests.close_services
     output = publication_fixture.CompositionTests.output
@@ -200,18 +198,19 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
     async def published(self, *, reserve_three=True, publisher_id=None):
         # This is the ONLY policy seam: the public owner request before actual
         # create. No definition/hash/policy/observation is edited afterwards.
-        original = plans_fixture.ComparisonPlanTests.request
+        initial = plans_fixture.ComparisonPlanTests.request
 
         def request(fixture, **changes):
-            value = original(fixture, **changes)
-            return {**value, 'candidate_policy': POLICY} if reserve_three else value
+            payload = initial(fixture, **changes)
+            return {**payload, 'candidate_policy': POLICY} if reserve_three else payload
 
         if publisher_id is not None:
             # ORIGINAL trusted-host DI before any context/input is frozen.
             # This synthetic shared-source read grant permits only two owner
             # identities in this exact brain. The actual file observer still
-            # reads/rechecks all bytes, paths and frozen source-owner authority.
-            # It proves the generic host callback contract, no external grant.
+            # reads/rechecks all bytes, paths and frozen source-owner
+            # authority. It proves the generic host callback contract, no
+            # external grant.
             from improvement_trial_file_sources import BrainFileFixtures
 
             observe = BrainFileFixtures.__call__
@@ -300,7 +299,8 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
         """Typed fake SDK messages through the actual semantic2 product owner.
 
         The same explicitly synthetic verifier/format/predicate controls as the
-        composer fixture remain. No product/current/evidence/view gate is mocked.
+        composer fixture remain. No product/current/evidence/view gate is
+        mocked.
         """
         test = self
 
@@ -348,7 +348,7 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                         'findings': [],
                     }
                 )
-                events = profile.observe(
+                signals = profile.observe(
                     SystemMessage(
                         'init',
                         {
@@ -357,18 +357,18 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                         },
                     )
                 )
-                events += profile.observe(
+                signals += profile.observe(
                     AssistantMessage([], model=pin['model'], session_id='synthetic-composed-review')
                 )
-                events += profile.observe(
+                signals += profile.observe(
                     ResultMessage(
                         'success', 1, 1, False, 1, 'synthetic-composed-review', result=assessment
                     )
                 )
                 packets = native_fixture.trace(
-                    'operation', receipt, pin, events, profile.system_prompt
+                    'operation', receipt, pin, signals, profile.system_prompt
                 )
-                next(item['body'] for item in packets if item['body']['type'] == 'worker_ready')[
+                next(entry['body'] for entry in packets if entry['body']['type'] == 'worker_ready')[
                     'capability_hash'
                 ] = 'c' * 64
                 checked = validate_native_trace(
@@ -390,17 +390,17 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                 )
 
                 def current(connection, joined):
-                    row = test.execution._row(connection, test.owner, receipt['operation_id'])
-                    attempt = test.execution._attempt(connection, row)
+                    record = test.execution._row(connection, test.owner, receipt['operation_id'])
+                    attempt = test.execution._attempt(connection, record)
                     test.execution._leased(
                         connection,
                         test.owner,
-                        row['id'],
-                        row['generation'],
+                        record['id'],
+                        record['generation'],
                         attempt['lease_token'],
                         time.time(),
                     )
-                    test.execution._current(connection, test.owner, row)
+                    test.execution._current(connection, test.owner, record)
                     return 'allow'
 
                 decisions = NativeImageDecisionStore(test.assets)
@@ -431,9 +431,9 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                 self.candidate['base_revision_id'],
                 self.candidate['base_hash'],
             )
-            observed, base = authoring.observe(self.owner, state['target'])
+            seen_state, base = authoring.observe(self.owner, state['target'])
             proposal = authoring.read_proposal(
-                connection, self.owner, self.candidate, state, observed, base
+                connection, self.owner, self.candidate, state, seen_state, base
             )
             definition = json.loads(
                 connection.execute(
@@ -458,12 +458,12 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
 
         await self.published()
         with closing(self.store._conn()) as connection:
-            original = connection.execute(
+            initial = connection.execute(
                 'SELECT authority_id FROM improvement_experiment_arms WHERE ordinal=1'
             ).fetchone()[0]
         counts = self.metadata_counts()
         with self.assertRaises(admission_fixture.DENIED):
-            self.bind({'authority_id': original}, key='deny-original-region-on-composed-bytes')
+            self.bind({'authority_id': initial}, key='deny-original-region-on-composed-bytes')
         self.assertEqual(self.metadata_counts(), counts)
         bound = self.bind(self.exact_diff())
         self.assertEqual(bound['ordinal'], 3)
@@ -558,7 +558,7 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.rows('improvement_experiment_selections'), [])
         self.assertEqual(self.rows('improvement_qualification_claims'), claims)
         key = 'owner-keep-baseline-after-composed-draft'
-        kept = self.plans.select(
+        preserved = self.plans.select(
             self.owner,
             self.saved['experiment_id'],
             'keep_base',
@@ -568,7 +568,7 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
         )
         (selection,) = self.rows('improvement_experiment_selections')
         self.assertEqual((selection['choice'], selection['ordinal']), ('keep_base', None))
-        self.assertEqual((kept['phase'], kept['stop_kind']), ('stopping', 'completed'))
+        self.assertEqual((preserved['phase'], preserved['stop_kind']), ('stopping', 'completed'))
         self.assets.set_policy(
             self.owner, 'off', expected_version=0, event_key='off-after-composed-baseline-choice'
         )
@@ -586,11 +586,13 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                     expected_generation=generation,
                     event_key=key,
                 ),
-                kept,
+                preserved,
             )
         self.assertEqual((self.queries, self.semantic_queries), (1, 0))
 
-    async def test_same_brain_owner_publisher_has_consistent_actual_compose_actor_lineage(self):
+    async def test_same_brain_account_owner_publisher_has_consistent_actual_compose_actor_lineage(
+        self,
+    ):
         from improvement_experiment_lineage import _composed_owner
 
         await self.published(publisher_id='second-trusted-owner')
@@ -600,12 +602,12 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                 'SELECT * FROM improvement_compose_authorizations WHERE id=?',
                 (publication['authorization_id'],),
             ).fetchone()
-            event = connection.execute(
+            signal = connection.execute(
                 'SELECT * FROM improvement_events WHERE event_key=?',
                 (self.candidate['owner_event_key'],),
             ).fetchone()
-            self.assertNotEqual(authorization['actor'], event['actor'])
-            self.assertEqual(event['actor'], 'owner:second-trusted-owner')
+            self.assertNotEqual(authorization['actor'], signal['actor'])
+            self.assertEqual(signal['actor'], 'owner:second-trusted-owner')
             definition = json.loads(
                 connection.execute(
                     'SELECT definition_json FROM improvement_experiments'
@@ -627,7 +629,7 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                 connection.execute('RELEASE call_drift')
         self.assertEqual((self.queries, self.semantic_queries), (1, 0))
 
-    async def test_fresh_semantic_exact_view_and_actual_trial_ownership_preserve_typed_three_cold_lineage(
+    async def test_fresh_semantic_exact_view_and_actual_attempt_run_ownership_preserve_typed_three_cold_lineage(
         self,
     ):
         from improvement_claude import ClaudeTrialAdapter
@@ -656,7 +658,7 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
             'unknown',
             'Do not promote observational unknowns to an overall pass',
         )
-        checks = {item['id']: item['verdict'] for item in evidence['native_checks']}
+        checks = {entry['id']: entry['verdict'] for entry in evidence['native_checks']}
         for key in (
             'native_qualification',
             'native_trace',
@@ -689,9 +691,9 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                     else self.candidate['content_hash'],
                 ),
             )
-        trials = self.plans.admission.trials
+        attempts = self.plans.admission.trials
         admission = ViewExperimentAdmission(
-            self.plans, views, ComparisonSchedule(self.plans, trials)
+            self.plans, views, ComparisonSchedule(self.plans, attempts)
         )
         counts = self.metadata_counts()
         with patch.object(ClaudeTrialAdapter, 'verify', return_value={'supported': False}):
@@ -704,8 +706,9 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                     event_key='unqualified-composed-view-refused',
                 )
         self.assertEqual(self.metadata_counts(), counts)
-        # Declared verifier/format control only: real Trial/Call/link/lease and
-        # workspace materialization, never a query or source qualification.
+        # Declared verifier/format control only: real Trial/Call/link/lease
+        # and workspace materialization, never a query or source
+        # qualification.
         with patch.object(
             ClaudeTrialAdapter,
             'verify',
@@ -722,7 +725,7 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((request['version'], request['lineage']['arm_ordinal']), (4, 3))
         self.assertEqual(request['lineage']['candidate_id'], self.candidate['id'])
         self.assertEqual(request['view']['binding_hash'], metadata['binding_hash'])
-        claimed = trials.claim(self.owner, admitted.trial_id, expected_generation=1)
+        claimed = attempts.claim(self.owner, admitted.trial_id, expected_generation=1)
         receipt = None
         try:
             context = self.execution.host.context_loader(self.owner, request)
@@ -732,7 +735,7 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                     surface
                 ],
             ):
-                manifest = trials.materialize(
+                manifest = attempts.materialize(
                     self.owner,
                     admitted.trial_id,
                     expected_generation=claimed['generation'],
@@ -745,8 +748,8 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
                     self.owner, frozen['comparison_id'], request['variant']
                 )
                 self.assertEqual(manifest['assets'][0]['content'].encode(), resolved.content)
-                receipt = trials.workspace.prepare(admitted.trial_id, 1, manifest)
-                prepared = trials.prepared(
+                receipt = attempts.workspace.prepare(admitted.trial_id, 1, manifest)
+                prepared = attempts.prepared(
                     self.owner,
                     admitted.trial_id,
                     expected_generation=claimed['generation'],
@@ -774,15 +777,15 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(call['purpose'], 'improve_probe')
             self.assertIsNone(call['engine_at'])
         finally:
-            latest = trials.get(self.owner, admitted.trial_id)
-            trials.abort(
+            latest = attempts.get(self.owner, admitted.trial_id)
+            attempts.abort(
                 self.owner,
                 admitted.trial_id,
                 expected_generation=latest['generation'],
                 lease_token=claimed['lease_token'],
                 reason='cancelled',
             )
-            trials.cleanup_terminal(self.owner, admitted.trial_id)
+            attempts.cleanup_terminal(self.owner, admitted.trial_id)
         self.plans.authoring.records.revoke_authority(
             self.owner,
             bound['authority_id'],
@@ -810,13 +813,13 @@ class ComposedArmTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(cold['arm']['ordinal'], 3)
         with closing(self.store._conn()) as connection:
-            owner_event = connection.execute(
+            account_owner_signal = connection.execute(
                 "SELECT 1 FROM improvement_events WHERE operation='skill_candidate_owner_request' "
                 "AND json_extract(result_json,'$.candidate_id')=?",
                 (self.candidate['id'],),
             ).fetchone()
         self.assertIsNone(
-            owner_event, 'Typed composition must not forge an ordinary owner-request event'
+            account_owner_signal, 'Typed composition must not forge an ordinary owner-request event'
         )
         self.assertEqual((self.queries, self.semantic_queries), (1, 1))
 

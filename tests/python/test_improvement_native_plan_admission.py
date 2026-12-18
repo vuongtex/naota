@@ -15,9 +15,9 @@ import test_improvement_view_sources as view_fixture
 
 class PlanAuthorityAssertions:
     def counts(self):
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
             return tuple(
-                connection.execute('SELECT COUNT(*) FROM ' + name).fetchone()[0]
+                db_conn.execute('SELECT COUNT(*) FROM ' + name).fetchone()[0]
                 for name in ('improvement_trials', 'agent_calls')
             )
 
@@ -32,18 +32,18 @@ class PlanAuthorityAssertions:
             self.assertIs(boundary.assets, self.assets)
             self.assertIs(boundary.principal, self.owner)
             self.assertEqual(self.counts(), before)
-            with self.assets.store._Tx(self.assets.store) as connection:
-                self.assertEqual(boundary.current(connection, None), 'allow')
+            with self.assets.store._Tx(self.assets.store) as db_conn:
+                self.assertEqual(boundary.current(db_conn, None), 'allow')
             if revoke:
                 self.assets.set_policy(
                     self.owner, 'off', expected_version=0, event_key='native-plan-revoke'
                 )
-                with self.assets.store._Tx(self.assets.store) as connection:
+                with self.assets.store._Tx(self.assets.store) as db_conn:
                     with self.assertRaises(PermissionError):
-                        boundary.current(connection, None)
+                        boundary.current(db_conn, None)
                 raise PermissionError('engineering_observed_plan_authority_denial')
-            with self.assets.store._Tx(self.assets.store) as connection:
-                self.assertEqual(boundary.current(connection, None), 'allow')
+            with self.assets.store._Tx(self.assets.store) as db_conn:
+                self.assertEqual(boundary.current(db_conn, None), 'allow')
             return {'supported': True, 'capability_hash': 'c' * 64}
 
         return verify
@@ -56,14 +56,14 @@ class PlanAuthorityAssertions:
                     invoke()
                 self.assertEqual(self.counts(), before)
             else:
-                result = invoke()
-                self.assertEqual(self.counts(), tuple(value + 1 for value in before))
+                outcome = invoke()
+                self.assertEqual(self.counts(), tuple(payload + 1 for payload in before))
                 with patch.object(
                     ClaudeTrialAdapter,
                     'verify',
                     side_effect=AssertionError('historical plan replay probed'),
                 ):
-                    self.assertEqual(invoke(), result)
+                    self.assertEqual(invoke(), outcome)
 
 
 class ExperimentPlanAuthorityTests(PlanAuthorityAssertions, unittest.TestCase):
@@ -108,7 +108,8 @@ class ViewPlanAuthorityTests(
     PlanAuthorityAssertions, view_fixture.SourceFixture, unittest.IsolatedAsyncioTestCase
 ):
     # SourceFixture creates real sealed preparation, semantic result and exact
-    # candidate/view lineage using a synthetic SDK adapter. No actual native IO.
+    # candidate/view lineage using a synthetic SDK adapter. No actual native
+    # IO.
     async def check_view(self, revoke=False):
         from improvement_comparison_schedule import ComparisonSchedule
         from improvement_view_admission import ViewExperimentAdmission

@@ -21,12 +21,12 @@ class MainExperimentTests(unittest.TestCase):
         self.f.setUp()
         self.addCleanup(self.f.doCleanups)
         self.stack = self.f.stack
-        for name, value in (
+        for name, payload in (
             ('_IMPROVEMENT_TRIAL_SERVICE', None),
             ('_IMPROVEMENT_EXPERIMENT_SERVICE', None),
             ('_IMPROVEMENT_TRIAL_SHUTTING_DOWN', False),
         ):
-            self.stack.enter_context(patch.object(self.main, name, value))
+            self.stack.enter_context(patch.object(self.main, name, payload))
         self.stack.enter_context(
             patch.object(self.main, '_resonance_store', return_value=self.f.assets.store)
         )
@@ -105,7 +105,7 @@ class MainExperimentTests(unittest.TestCase):
                 self.assertEqual(response.json()['blocked'], 'web_security', path)
         self.assertIsNone(self.main._IMPROVEMENT_EXPERIMENT_SERVICE)
 
-    def test_cold_metadata_does_not_construct_experiment_or_trial_service(self):
+    def test_cold_metadata_does_not_construct_experiment_or_attempt_run_service(self):
         with (
             patch.object(self.main.cfgmod, 'gate_active', return_value=False),
             patch.object(
@@ -174,7 +174,7 @@ class MainExperimentTests(unittest.TestCase):
                 fixture.assets.blobs, 'read', side_effect=AssertionError('Revoke cannot decrypt')
             ),
         ):
-            data = {
+            content2 = {
                 'authorization_id': fixture.saved['authorization_id'],
                 'expected_generation': 1,
                 'event_key': 'actual-main-compose-revoke',
@@ -188,17 +188,17 @@ class MainExperimentTests(unittest.TestCase):
             self.assertEqual(cold.status_code, 200, cold.text)
             self.assertEqual(cold.json()['outcomes'], [])
             self.assertEqual(writes, [])
-            bad = client.post(
+            broken = client.post(
                 '/improvement-experiments/foreign-experiment/compose-revoke',
                 params={'brain': fixture.owner.brain_id},
-                json=data,
+                json=content2,
             )
-            self.assertEqual(bad.status_code, 403, bad.text)
+            self.assertEqual(broken.status_code, 403, broken.text)
             self.assertEqual(writes, [])
             response = client.post(
                 '/improvement-experiments/' + fixture.saved['experiment_id'] + '/compose-revoke',
                 params={'brain': fixture.owner.brain_id},
-                json=data,
+                json=content2,
             )
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json()['result']['status'], 'revoked')
@@ -207,7 +207,9 @@ class MainExperimentTests(unittest.TestCase):
         self.assertIsNone(self.main._IMPROVEMENT_EXPERIMENT_SERVICE)
         self.assertIsNone(self.main._IMPROVEMENT_TRIAL_SERVICE)
 
-    def test_shutdown_drains_experiment_before_shared_trial_service_and_fences_factories(self):
+    def test_shutdown_drains_experiment_before_shared_attempt_run_service_and_fences_factories(
+        self,
+    ):
         service = self.main._improvement_experiment_service()
         self.assertIs(service.trial_service, self.main._improvement_trial_service())
         self.assertIs(service.tasks, self.main._improvement_trial_service().tasks)
@@ -217,23 +219,23 @@ class MainExperimentTests(unittest.TestCase):
         self.assertIs(service.semantic.tasks, service.operation_tasks)
         self.assertIs(service.composer.tasks, service.operation_tasks)
         self.assertIs(service.composer.execution, service.execution)
-        observed = []
-        experiment_close, trial_close = service.close, service.trial_service.close
+        seen_state = []
+        experiment_close, attempt_run_close = service.close, service.trial_service.close
 
         async def experiments():
-            observed.append('experiments')
+            seen_state.append('experiments')
             return await experiment_close()
 
-        async def trials():
-            observed.append('trials')
-            return await trial_close()
+        async def attempts():
+            seen_state.append('trials')
+            return await attempt_run_close()
 
         with (
             patch.object(service, 'close', side_effect=experiments),
-            patch.object(service.trial_service, 'close', side_effect=trials),
+            patch.object(service.trial_service, 'close', side_effect=attempts),
         ):
             asyncio.run(self.main._shutdown_improvement_trials())
-        self.assertEqual(observed, ['experiments', 'trials'])
+        self.assertEqual(seen_state, ['experiments', 'trials'])
         self.assertTrue(service._closed)
         self.assertTrue(service.proposals._closed)
         self.assertTrue(service.semantic._closed)

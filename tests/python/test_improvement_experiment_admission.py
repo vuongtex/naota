@@ -57,25 +57,25 @@ class ExperimentAdmissionTests(unittest.TestCase):
                 pool.submit(self.admit, event_key='concurrent-frozen-cell-' + str(index))
                 for index in range(2)
             ]
-            results = []
+            outcomes = []
             for future in pending:
                 try:
-                    results.append(future.result(timeout=20))
+                    outcomes.append(future.result(timeout=20))
                 except IM.ConflictError as error:
-                    results.append(error)
-        self.assertEqual(sum(isinstance(result, IM.ConflictError) for result in results), 1)
+                    outcomes.append(error)
+        self.assertEqual(sum(isinstance(outcome, IM.ConflictError) for outcome in outcomes), 1)
         self.assertEqual(self.h.h.count('improvement_experiment_trial_links'), 1)
         self.assertEqual(
             (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls')),
             (before[0] + 1, before[1] + 1),
         )
 
-    def test_native_preflight_precedes_actual_trial_call_link_and_mints_late_deadline(self):
+    def test_native_preflight_precedes_actual_attempt_run_call_link_and_mints_late_deadline(self):
         before = (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls'))
-        clock, calls = [1000.0], []
+        clock, invocations = [1000.0], []
 
         def verify(adapter):
-            calls.append(True)
+            invocations.append(True)
             self.assertEqual(
                 (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls')), before
             )
@@ -86,17 +86,19 @@ class ExperimentAdmissionTests(unittest.TestCase):
             patch.object(ClaudeTrialAdapter, 'verify', verify),
             patch('improvement_experiment_admission.time.time', side_effect=lambda: clock[0]),
         ):
-            result = self.admit()
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(result.request['deadline_at'], 2120.0)
-        self.assertEqual(result.request['version'], 2)
+            outcome = self.admit()
+        self.assertEqual(len(invocations), 1)
+        self.assertEqual(outcome.request['deadline_at'], 2120.0)
+        self.assertEqual(outcome.request['version'], 2)
         self.assertEqual(self.h.h.count('improvement_experiment_trial_links'), 1)
-        self.h.request = result.request
+        self.h.request = outcome.request
         self.assertEqual(
-            self.h.load(require_link=True, trial_id=result.trial_id)['cell']['variant'], 'baseline'
+            self.h.load(require_link=True, trial_id=outcome.trial_id)['cell']['variant'], 'baseline'
         )
 
-    def test_unavailable_native_or_post_preflight_source_drift_creates_no_trial_call_or_link(self):
+    def test_unavailable_native_or_post_preflight_source_drift_creates_no_attempt_run_call_or_link(
+        self,
+    ):
         before = (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls'))
         with (
             patch.object(ClaudeTrialAdapter, 'verify', return_value={'supported': False}),
@@ -117,8 +119,8 @@ class ExperimentAdmissionTests(unittest.TestCase):
         )
         self.assertEqual(self.h.h.count('improvement_experiment_trial_links'), 0)
 
-    def test_replay_preserves_exact_deadline_after_stop_without_native_or_blob_reads(self):
-        original = self.admit()
+    def test_replay_preserves_exact_deadline_after_halt_without_native_or_blob_reads(self):
+        initial = self.admit()
         self.h.h.plans().select(
             self.owner,
             'association-experiment',
@@ -135,10 +137,10 @@ class ExperimentAdmissionTests(unittest.TestCase):
                 self.assets.blobs, 'read', side_effect=AssertionError('Replay cannot decrypt')
             ),
         ):
-            self.assertEqual(self.admit(), original)
+            self.assertEqual(self.admit(), initial)
         self.assertEqual(self.h.h.count('improvement_experiment_trial_links'), 1)
 
-    def test_candidate_slot_denies_host_admission_before_any_decryption_or_native_probe(self):
+    def test_proposal_slot_denies_host_admission_before_any_decryption_or_native_probe(self):
         before = (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls'))
         self.assertIsNotNone(ExperimentAdmission)
         admission = ExperimentAdmission(self.h.h.plans())

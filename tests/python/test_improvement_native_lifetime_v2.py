@@ -1,4 +1,5 @@
-"""Guardian v2 engineering fixtures; no SDK, model, account or runtime registration."""
+"""Guardian v2 engineering fixtures; no SDK, model, account or runtime
+registration."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -69,21 +70,21 @@ def component(test):
 
 
 def wire(value):
-    raw = json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode(
+    unparsed = json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode(
         'ascii'
     )
-    return struct.pack('!I', len(raw)) + raw
+    return struct.pack('!I', len(unparsed)) + unparsed
 
 
 async def receive(sock):
     async def exact(size):
-        raw = bytearray()
-        while len(raw) < size:
-            part = await asyncio.get_running_loop().sock_recv(sock, size - len(raw))
+        unparsed = bytearray()
+        while len(unparsed) < size:
+            part = await asyncio.get_running_loop().sock_recv(sock, size - len(unparsed))
             if not part:
                 raise EOFError('fixture peer closed')
-            raw.extend(part)
-        return bytes(raw)
+            unparsed.extend(part)
+        return bytes(unparsed)
 
     (size,) = struct.unpack('!I', await exact(4))
     if not 0 < size <= 65536:
@@ -120,10 +121,10 @@ class GuardianV2ContractTests(unittest.TestCase):
         mod = component(self)
         with patch('subprocess.Popen', side_effect=AssertionError('constructor must not spawn')):
             value = policy()
-            owner = mod.GuardianV2(value, **arguments())
+            account_owner = mod.GuardianV2(value, **arguments())
             value['bootstrap']['entrypoint'] = 'operation'
-            self.assertFalse(owner.closed)
-            self.assertEqual(owner.state, 'fresh')
+            self.assertFalse(account_owner.closed)
+            self.assertEqual(account_owner.state, 'fresh')
 
     def test_closed_startup2_reader_rejects_duplicate_private_depth_and_types(self):
         mod = component(self)
@@ -138,20 +139,20 @@ class GuardianV2ContractTests(unittest.TestCase):
             **arguments(),
             'lifetime_timeout': 300,
         }
-        raw = wire(packet)[4:] + b'\n'
-        actual = mod.read_guardian_startup2(io.BytesIO(raw))
+        unparsed = wire(packet)[4:] + b'\n'
+        actual = mod.read_guardian_startup2(io.BytesIO(unparsed))
         self.assertEqual(actual, packet)
         actual['policy']['bootstrap']['entrypoint'] = 'operation'
         self.assertEqual(packet['policy']['bootstrap']['entrypoint'], 'trial')
-        bad = [
-            raw[:-1],
+        broken = [
+            unparsed[:-1],
             b'{"version":2,"version":2}\n',
             b'{"x":' + b'[' * 30 + b'0' + b']' * 30 + b'}\n',
             wire({**packet, 'argv': ['private']})[4:] + b'\n',
             wire({**packet, 'version': True})[4:] + b'\n',
             wire({**packet, 'control_share': 'invalid!'})[4:] + b'\n',
         ]
-        for value in bad:
+        for value in broken:
             with self.subTest(size=len(value)), self.assertRaises((ValueError, OSError, TypeError)):
                 mod.read_guardian_startup2(io.BytesIO(value))
 
@@ -173,25 +174,25 @@ class GuardianV2ContractTests(unittest.TestCase):
 
     def test_lifetime_budget_accepts_public_234s_and_rejects_unbounded_extensions(self):
         cls = component(self).GuardianV2
-        owner = cls(policy(), **arguments(), lifetime_timeout=234)
-        self.assertEqual(owner.state, 'fresh')
+        account_owner = cls(policy(), **arguments(), lifetime_timeout=234)
+        self.assertEqual(account_owner.state, 'fresh')
         for value in (True, 0, -1, math.inf, 300.01):
             with self.subTest(value=value), self.assertRaises((ValueError, TypeError)):
                 cls(policy(), **arguments(), lifetime_timeout=value)
 
 
 class GuardianV2ControlIOTests(unittest.IsolatedAsyncioTestCase):
-    async def test_cancelled_raw_control_io_is_permanently_unproven(self):
+    async def test_cancelled_unparsed_control_io_is_permanently_unproven(self):
         mod = component(self)
-        left, right = socket.socketpair()
-        self.addCleanup(left.close)
+        remaining, right = socket.socketpair()
+        self.addCleanup(remaining.close)
         self.addCleanup(right.close)
-        control = mod._GuardianControl(left, 1)
+        control = mod._GuardianControl(remaining, 1)
         receiver = asyncio.create_task(control.receive())
         while not control.tasks or not control.buffers:
             await asyncio.sleep(0)
-        raw_io = control.tasks[0]
-        raw_io.cancel()
+        unparsed_io = control.tasks[0]
+        unparsed_io.cancel()
         with self.assertRaises(mod.GuardianV2Error):
             await receiver
         with self.assertRaises(mod.GuardianV2Error):
@@ -199,8 +200,8 @@ class GuardianV2ControlIOTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(control.closed)
         self.assertTrue(control.socket_closed)
         self.assertTrue(control.buffers)
-        self.assertIn(raw_io, control.tasks)
-        self.assertTrue(raw_io.cancelled())
+        self.assertIn(unparsed_io, control.tasks)
+        self.assertTrue(unparsed_io.cancelled())
         with self.assertRaises(mod.GuardianV2Error):
             await control.close(1)
         self.assertFalse(control.closed)
@@ -270,8 +271,8 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
             shutil.copyfile(Path(os.environ['SystemRoot']) / 'System32/cmd.exe', path)
 
         def pin(path):
-            digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-            with ImageReadGuard(path, digest) as guard, open(path, 'rb') as reader:
+            checksum = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+            with ImageReadGuard(path, checksum) as guard, open(path, 'rb') as reader:
                 actual = guard.compare_file_handle(msvcrt.get_osfhandle(reader.fileno()))['actual']
             return {key: actual[key] for key in ('sha256', 'volume_serial_64', 'file_id_128')} | {
                 'path': path
@@ -314,11 +315,11 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         self.right.setblocking(False)
         self.owner = self.mod.GuardianV2(self.policy, **self.options)
         self.start_gate = asyncio.Event()
-        owner, control = self.owner, self.left
+        account_owner, control = self.owner, self.left
 
         async def launch():
             await self.start_gate.wait()
-            return await owner.run(control)
+            return await account_owner.run(control)
 
         self.task = asyncio.create_task(launch())
         self.frames, self.fds, self.out_sequence = [], [], 0
@@ -408,7 +409,6 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
             fd = self.msvcrt.open_osfhandle(getattr(self, name), flag | os.O_BINARY)
             self.fds.append(fd)
             setattr(self, name + '_fd', fd)
-        # Host adopted means retained source duplicates/shares; worker has not adopted yet.
         await self.command('adopted')
         sealed = await self.event()
         self.assertEqual(sealed['type'], 'stdio_sealed')
@@ -447,38 +447,39 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_selected_image_requires_matching_durable_authorization(self):
         await self.start('image')
-        observed = await self.event()
-        self.assertEqual(observed['type'], 'image_observed')
-        self.assertTrue(observed['comparison']['matches'])
-        self.assertNotIn('argv', json.dumps(observed))
+        seen_state = await self.event()
+        self.assertEqual(seen_state['type'], 'image_observed')
+        self.assertTrue(seen_state['comparison']['matches'])
+        self.assertNotIn('argv', json.dumps(seen_state))
         await self.command(
             'image_authorize',
             purpose='query',
             nonce=INVOCATION,
-            native_pid=observed['native_pid'],
-            native_birth=observed['native_birth'],
-            observation_hash=observed['observation_hash'],
+            native_pid=seen_state['native_pid'],
+            native_birth=seen_state['native_birth'],
+            observation_hash=seen_state['observation_hash'],
             dispatch_hash='c' * 64,
             durable_evidence_hash='d' * 64,
             decision='allow',
         )
-        raw = await self.drain()
-        self.assertIn(b'OWNED_NATIVE_MARKER', raw)
+        unparsed = await self.drain()
+        self.assertIn(b'OWNED_NATIVE_MARKER', unparsed)
 
     async def test_identical_foreign_file_cannot_allow(self):
         await self.start('image', self.foreign)
-        observed = await self.event()
-        self.assertFalse(observed['comparison']['matches'])
+        seen_state = await self.event()
+        self.assertFalse(seen_state['comparison']['matches'])
         self.assertEqual(
-            observed['comparison']['selected']['sha256'], observed['comparison']['actual']['sha256']
+            seen_state['comparison']['selected']['sha256'],
+            seen_state['comparison']['actual']['sha256'],
         )
         await self.command(
             'image_authorize',
             purpose='query',
             nonce=INVOCATION,
-            native_pid=observed['native_pid'],
-            native_birth=observed['native_birth'],
-            observation_hash=observed['observation_hash'],
+            native_pid=seen_state['native_pid'],
+            native_birth=seen_state['native_birth'],
+            observation_hash=seen_state['observation_hash'],
             dispatch_hash='c' * 64,
             durable_evidence_hash='d' * 64,
             decision='allow',
@@ -487,14 +488,14 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_explicit_deny_cannot_resume_native_even_if_image_matches(self):
         await self.start('image')
-        observed = await self.event()
+        seen_state = await self.event()
         await self.command(
             'image_authorize',
             purpose='query',
             nonce=INVOCATION,
-            native_pid=observed['native_pid'],
-            native_birth=observed['native_birth'],
-            observation_hash=observed['observation_hash'],
+            native_pid=seen_state['native_pid'],
+            native_birth=seen_state['native_birth'],
+            observation_hash=seen_state['observation_hash'],
             dispatch_hash='c' * 64,
             durable_evidence_hash='d' * 64,
             decision='deny',
@@ -503,13 +504,13 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_wrong_observation_authorization_cannot_resume_native(self):
         await self.start('image')
-        observed = await self.event()
+        seen_state = await self.event()
         await self.command(
             'image_authorize',
             purpose='query',
             nonce=INVOCATION,
-            native_pid=observed['native_pid'],
-            native_birth=observed['native_birth'],
+            native_pid=seen_state['native_pid'],
+            native_birth=seen_state['native_birth'],
             observation_hash='f' * 64,
             dispatch_hash='c' * 64,
             durable_evidence_hash='d' * 64,
@@ -517,7 +518,7 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn(b'OWNED_NATIVE_MARKER', await self.drain())
 
-    async def test_worker_death_held_create_uses_job_drain_not_foreign_continue(self):
+    async def test_worker_death_held_create_uses_work_drain_not_foreign_continue(self):
         await self.start('image')
         self.assertEqual((await self.event())['type'], 'image_observed')
         self.api.terminate(self.owner._caps['process_handle'])
@@ -533,7 +534,7 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.owner.native_drained)
         self.assertNotIn(b'OWNED_NATIVE_MARKER', os.read(self.stdout_fd, 16384))
 
-    async def test_repeated_cancel_before_adopted_drains_root_and_unadopted_shares(self):
+    async def test_repeated_abort_before_adopted_drains_root_and_unadopted_shares(self):
         self.offer = await self.event()
         self.task.cancel()
         await asyncio.sleep(0)
@@ -543,7 +544,7 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.owner.closed)
         self.assertTrue(self.owner.native_drained)
 
-    async def test_wrong_binding_and_replay_refuse_without_root_private_input(self):
+    async def test_wrong_pairing_and_replay_refuse_without_root_private_input(self):
         self.offer = await self.event()
         await self.command('adopted', worker_birth=self.offer['worker_birth'] + 1)
         await self.task
@@ -551,10 +552,10 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.owner.native_drained)
 
     async def test_partial_share_failure_drains_exact_unadopted_target(self):
-        original = socket.socket.share
+        initial = socket.socket.share
 
         def failed_share(sock, pid):
-            original(sock, pid)
+            initial(sock, pid)
             raise OSError('fixture failure after actual target share creation')
 
         with patch.object(socket.socket, 'share', failed_share):
@@ -584,7 +585,7 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         await self.owner.aclose()
         self.assertTrue(self.owner.closed and self.owner.native_drained)
 
-    async def test_missing_nondirectory_or_linked_fence_parent_refuses_before_worker(self):
+    async def test_absent_nondirectory_or_linked_fence_parent_refuses_before_worker(self):
         self.right.close()
         self.task.cancel()
         try:
@@ -595,15 +596,15 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         import subprocess
 
         link = self.root / 'linked'
-        result = subprocess.run(
+        outcome = subprocess.run(
             [str(self.selected), '/d', '/c', 'mklink', '/J', str(link), str(self.root / 'scratch')],
             capture_output=True,
             timeout=5,
             creationflags=0x08000000,
             env={'SystemRoot': os.environ['SystemRoot']},
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        for bad in (
+        self.assertEqual(outcome.returncode, 0, outcome.stderr)
+        for broken in (
             self.root / 'missing' / 'brain.lock',
             self.selected / 'brain.lock',
             link / 'brain.lock',
@@ -612,7 +613,7 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
             self.left.setblocking(False)
             self.addCleanup(peer.close)
             self.owner = self.mod.GuardianV2(
-                self.policy, **{**self.options, 'fences': [str(bad), self.options['fences'][1]]}
+                self.policy, **{**self.options, 'fences': [str(broken), self.options['fences'][1]]}
             )
             await self.owner.run(self.left)
             self.assertIsNone(self.owner._caps)
@@ -629,7 +630,7 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         await self.task
         self.assertTrue(self.owner.closed and self.owner.native_drained)
 
-    async def test_precreate_refusal_releases_only_empty_owned_job(self):
+    async def test_precreate_refusal_releases_only_empty_owned_work(self):
         import improvement_fixed_worker_launch as factory
 
         with patch.object(
@@ -640,14 +641,14 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.owner._caps)
         self.assertTrue(self.owner.closed and self.owner.native_drained)
 
-    async def test_postcreate_refusal_retains_raw_root_until_actual_debug_exit(self):
+    async def test_postcreate_refusal_retains_unparsed_root_until_actual_debug_exit(self):
         import improvement_fixed_worker_launch as factory
 
         api = factory._backend()
-        original = api.create
+        initial = api.create
 
         def fail_after(*args):
-            original(*args)
+            initial(*args)
             raise OSError('fixture after actual CreateProcess output slots filled')
 
         with patch.object(api, 'create', fail_after):
@@ -660,19 +661,19 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
                 traceback.print_exception(self.owner._cleanup_error)
                 raise
         self.assertTrue(self.owner._factory.created)
-        self.assertIsNone(self.owner._caps['birth'])  # Proves the postcheck never ran.
+        self.assertIsNone(self.owner._caps['birth'])
         self.assertTrue(self.owner._root_terminal and self.owner._seen_exit)
         self.assertTrue(self.owner.closed and self.owner.native_drained)
 
     async def test_pump_exception_is_refusal_after_actual_exit_drain(self):
         await self.start(mode=None)
-        original, calls = self.owner._debug.next_event, []
+        initial, invocations2 = self.owner._debug.next_event, []
 
         def one_failure():
-            if not calls:
-                calls.append(True)
+            if not invocations2:
+                invocations2.append(True)
                 raise OSError('fixture debug read failed')
-            return original()
+            return initial()
 
         with patch.object(self.owner._debug, 'next_event', one_failure):
             self.assertEqual(await self.drain(), b'')
@@ -681,7 +682,7 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
     async def test_delayed_unused_channel_preserves_short_actual_create_gate(self):
         await self.start(mode=None)
         fixed_deadline = self.owner._lifetime_deadline
-        await asyncio.sleep(0.10)  # Deliberately unused after adoption; no CREATE bytes yet.
+        await asyncio.sleep(0.10)
         pending_image = self.owner._images['query']
         self.assertIsNone(pending_image['task'])
         self.assertIsNone(pending_image['deadline'])
@@ -695,15 +696,15 @@ class GuardianV2WindowsTests(unittest.IsolatedAsyncioTestCase):
             'birth': self.offer['worker_birth'],
         }
         os.write(self.stdin_fd, (json.dumps(packet) + '\n').encode('ascii'))
-        observed = await self.event()
-        self.assertEqual(observed['type'], 'image_observed')
+        seen_state = await self.event()
+        self.assertEqual(seen_state['type'], 'image_observed')
         await self.command(
             'image_authorize',
             purpose='query',
             nonce=INVOCATION,
-            native_pid=observed['native_pid'],
-            native_birth=observed['native_birth'],
-            observation_hash=observed['observation_hash'],
+            native_pid=seen_state['native_pid'],
+            native_birth=seen_state['native_birth'],
+            observation_hash=seen_state['observation_hash'],
             dispatch_hash='c' * 64,
             durable_evidence_hash='d' * 64,
             decision='allow',

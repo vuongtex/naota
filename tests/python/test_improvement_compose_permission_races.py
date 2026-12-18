@@ -18,68 +18,68 @@ class ComposePermissionRaceTests(unittest.TestCase):
             lambda: self.assertTrue(self.f.doCleanups(), 'Actual fixture cleanup failed')
         )
 
-    def test_revoke_inside_last_source_guard_refuses_current_and_rolls_back_its_control(self):
-        f = self.f
-        saved = f.authorize()
-        actual = f.service._fence
-        changed = []
+    def test_revoke_inside_last_source_guard_refuses_active_and_rolls_back_its_control(self):
+        handle = self.f
+        stored = handle.authorize()
+        actual = handle.service._fence
+        modified = []
 
         def revoke(connection, principal, *args, **kwargs):
-            result = actual(connection, principal, *args, **kwargs)
+            outcome = actual(connection, principal, *args, **kwargs)
             connection.execute(
                 "UPDATE improvement_compose_grants SET status='revoked',generation=2,revoked_at=? "
                 'WHERE authorization_id=?',
-                (time.time(), saved['authorization_id']),
+                (time.time(), stored['authorization_id']),
             )
-            changed.append(True)
-            return result
+            modified.append(True)
+            return outcome
 
-        events = f.rows('improvement_events')
+        signals = handle.rows('improvement_events')
         with (
-            patch.object(f.service, '_fence', side_effect=revoke),
+            patch.object(handle.service, '_fence', side_effect=revoke),
             self.assertRaises(permissions.DENIED),
-            f.store._Tx(f.store) as connection,
+            handle.store._Tx(handle.store) as connection,
         ):
-            f.service.current(connection, f.owner, saved['authorization_id'])
-        self.assertEqual(changed, [True])
-        self.assertEqual(f.service.get(f.owner, saved['authorization_id']), saved)
-        self.assertEqual(f.rows('improvement_events'), events)
+            handle.service.current(connection, handle.owner, stored['authorization_id'])
+        self.assertEqual(modified, [True])
+        self.assertEqual(handle.service.get(handle.owner, stored['authorization_id']), stored)
+        self.assertEqual(handle.rows('improvement_events'), signals)
 
     def test_source_drift_after_actual_encrypted_guard_write_cannot_publish_consent(self):
-        f = self.f
-        actual = f.assets.blobs.write
-        protected = f.f.host_files.protected
-        original = protected.read_bytes()
-        changed = []
+        handle = self.f
+        actual = handle.assets.blobs.write
+        protected = handle.f.host_files.protected
+        initial = protected.read_bytes()
+        modified = []
 
         def write(brain, raw):
-            digest = actual(brain, raw)
+            checksum = actual(brain, raw)
             value = json.loads(raw)
             if type(value) is dict and value.get('kind') == 'compose_permission_guard':
-                protected.write_bytes(original + b'\nLate owner protected-source control.\n')
-                changed.append(digest)
-            return digest
+                protected.write_bytes(initial + b'\nLate owner protected-source control.\n')
+                modified.append(checksum)
+            return checksum
 
         try:
             with (
-                patch.object(f.assets.blobs, 'write', side_effect=write),
+                patch.object(handle.assets.blobs, 'write', side_effect=write),
                 self.assertRaises(permissions.DENIED),
             ):
-                f.authorize()
-            self.assertEqual(len(changed), 1)
-            self.assertEqual(f.rows('improvement_compose_authorizations'), [])
-            self.assertEqual(f.rows('improvement_compose_grants'), [])
-            self.assertEqual(f.authorization_events(), [])
-            self.assertEqual(len(f.f.input_events()), 1)
-            self.assertEqual(f.rows('improvement_operations'), [])
+                handle.authorize()
+            self.assertEqual(len(modified), 1)
+            self.assertEqual(handle.rows('improvement_compose_authorizations'), [])
+            self.assertEqual(handle.rows('improvement_compose_grants'), [])
+            self.assertEqual(handle.authorization_events(), [])
+            self.assertEqual(len(handle.f.input_events()), 1)
+            self.assertEqual(handle.rows('improvement_operations'), [])
         finally:
-            protected.write_bytes(original)
+            protected.write_bytes(initial)
 
-    def test_revoke_during_tail_policy_read_cannot_escape_the_final_sql_fence(self):
-        f = self.f
-        saved = f.authorize()
-        capture, policy = f.service._capture, f.service.inputs.reports._policy
-        captures, changed = [], []
+    def test_revoke_during_tail_policy_read_cannot_escape_the_last_sql_fence(self):
+        handle = self.f
+        stored = handle.authorize()
+        capture, policy = handle.service._capture, handle.service.inputs.reports._policy
+        captures, modified = [], []
 
         def late_capture(connection, principal, *args, **kwargs):
             captures.append(True)
@@ -87,30 +87,30 @@ class ComposePermissionRaceTests(unittest.TestCase):
                 return capture(connection, principal, *args, **kwargs)
 
             def revoke(value):
-                result = policy(value)
-                if not changed:
+                outcome = policy(value)
+                if not modified:
                     connection.execute(
                         "UPDATE improvement_compose_grants SET status='revoked',generation=2,revoked_at=? "
                         'WHERE authorization_id=?',
-                        (time.time(), saved['authorization_id']),
+                        (time.time(), stored['authorization_id']),
                     )
-                    changed.append(True)
-                return result
+                    modified.append(True)
+                return outcome
 
-            with patch.object(f.service.inputs.reports, '_policy', side_effect=revoke):
+            with patch.object(handle.service.inputs.reports, '_policy', side_effect=revoke):
                 return capture(connection, principal, *args, **kwargs)
 
         with (
-            patch.object(f.service, '_capture', side_effect=late_capture),
+            patch.object(handle.service, '_capture', side_effect=late_capture),
             self.assertRaises(permissions.DENIED),
-            f.store._Tx(f.store) as connection,
+            handle.store._Tx(handle.store) as connection,
         ):
-            f.service.current(connection, f.owner, saved['authorization_id'])
+            handle.service.current(connection, handle.owner, stored['authorization_id'])
             self.fail(
                 'Current returned active consent after actual grant revoked during its tail policy read'
             )
-        self.assertEqual(changed, [True])
-        self.assertEqual(f.service.get(f.owner, saved['authorization_id']), saved)
+        self.assertEqual(modified, [True])
+        self.assertEqual(handle.service.get(handle.owner, stored['authorization_id']), stored)
 
 
 if __name__ == '__main__':

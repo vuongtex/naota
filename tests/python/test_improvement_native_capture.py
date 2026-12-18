@@ -23,7 +23,7 @@ def capture_class(test):
     return importlib.import_module('improvement_native_capture').NativeDebugInvocation
 
 
-async def unused_ack(frame):
+async def unused_receipt(frame):
     raise AssertionError('no process expected')
 
 
@@ -31,17 +31,17 @@ class NativeCaptureContractTests(unittest.TestCase):
     def test_invalid_contract_refuses_before_any_opener_call(self):
         cls = capture_class(self)
 
-        async def forbidden(*args, **kwargs):
+        async def banned(*args, **kwargs):
             raise AssertionError('no process expected')
 
         good = dict(
             purpose='sdk_version',
             nonce='a' * 64,
             validate_create=lambda args: True,
-            image_ack=unused_ack,
+            image_ack=unused_receipt,
         )
-        self.assertIsInstance(cls(forbidden, **good), cls)
-        bad = [
+        self.assertIsInstance(cls(banned, **good), cls)
+        broken = [
             dict(purpose=''),
             dict(purpose='ambient'),
             dict(nonce='A' * 64),
@@ -53,9 +53,9 @@ class NativeCaptureContractTests(unittest.TestCase):
             dict(drain_timeout=0),
             dict(spawn_timeout=-1),
         ]
-        for change in bad:
+        for change in broken:
             with self.subTest(change=change), self.assertRaises((TypeError, ValueError)):
-                cls(forbidden, **{**good, **change})
+                cls(banned, **{**good, **change})
 
 
 @unittest.skipUnless(
@@ -150,14 +150,14 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def output(self, process):
-        raw = bytearray()
+        unparsed = bytearray()
         while True:
             try:
-                raw.extend(await asyncio.wait_for(process.stdout.receive(65536), 3))
+                unparsed.extend(await asyncio.wait_for(process.stdout.receive(65536), 3))
             except self.sdk.anyio.EndOfStream:
-                return bytes(raw)
+                return bytes(unparsed)
 
-    async def test_selected_allow_returns_original_anyio_process_and_pumps_through_wait_and_aclose(
+    async def test_selected_allow_returns_initial_anyio_process_and_pumps_through_await_for_and_aclose(
         self,
     ):
         async with self.owner() as owner:
@@ -182,7 +182,7 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(owner.resume_counts, (1, None, None))
         self.assertEqual(owner.owned_handle_count, 0)
 
-    async def test_malformed_ack_and_callback_exception_drain_without_private_error_text(self):
+    async def test_malformed_receipt_and_callback_exception_drain_without_private_error_text(self):
         async def malformed(frame):
             return {'private': 'SECRET_INPUT'}
 
@@ -194,10 +194,10 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
 
         for callback in (malformed, raises, eof):
             owner = self.owner(callback)
-            with self.subTest(callback=callback.__name__), self.assertRaises(OSError) as caught:
+            with self.subTest(callback=callback.__name__), self.assertRaises(OSError) as trapped:
                 async with owner:
                     await self.launch(owner)
-            self.assertNotIn('SECRET_INPUT', str(caught.exception))
+            self.assertNotIn('SECRET_INPUT', str(trapped.exception))
             self.assertTrue(owner.terminal)
             self.assertEqual(owner.resume_counts[2], None)
             self.assertEqual(owner.owned_handle_count, 0)
@@ -209,14 +209,14 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
             raise NativeCaptureError('SECRET_NATIVE_PAYLOAD')
 
         owner = self.owner(private_error)
-        with self.assertRaises(OSError) as caught:
+        with self.assertRaises(OSError) as trapped:
             async with owner:
                 await self.launch(owner)
         self.assertTrue(owner.terminal)
         self.assertEqual(owner.owned_handle_count, 0)
-        self.assertNotIn('SECRET_NATIVE_PAYLOAD', str(caught.exception))
+        self.assertNotIn('SECRET_NATIVE_PAYLOAD', str(trapped.exception))
 
-    async def test_ack_rejects_non_builtin_keys_and_values_before_allow(self):
+    async def test_receipt_rejects_non_builtin_keys_and_payloads_before_allow(self):
         class Text(str):
             pass
 
@@ -238,7 +238,7 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
             async def malformed(frame):
                 ack = self.ack(frame)
                 if key == 'keys':
-                    return {Text(name): item for name, item in ack.items()}
+                    return {Text(name): entry for name, entry in ack.items()}
                 ack[key] = value
                 return ack
 
@@ -279,22 +279,22 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(owner.owned_handle_count, 0)
 
     async def test_before_create_validator_failure_does_not_create_or_leak_private_text(self):
-        def refused(args):
+        def declined(args):
             raise ValueError('SECRET_ENV')
 
         owner = self.owner()
-        owner.validate_create = refused
-        with self.assertRaises(OSError) as caught:
+        owner.validate_create = declined
+        with self.assertRaises(OSError) as trapped:
             async with owner:
                 await self.launch(owner)
-        self.assertNotIn('SECRET_ENV', str(caught.exception))
+        self.assertNotIn('SECRET_ENV', str(trapped.exception))
         self.assertEqual(owner.owned_handle_count, 0)
         self.assertFalse(owner.created)
 
-    async def test_post_create_duplicate_failure_drains_raw_unreturned_handles(self):
+    async def test_post_create_duplicate_failure_drains_unparsed_unreturned_handles(self):
         owner = self.owner()
         async with owner:
-            original = owner._api.duplicate
+            initial = owner._api.duplicate
             failed = False
 
             def duplicate(handle):
@@ -302,7 +302,7 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
                 if not failed:
                     failed = True
                     raise OSError('injected duplicate failure')
-                return original(handle)
+                return initial(handle)
 
             with patch.object(owner._api, 'duplicate', side_effect=duplicate):
                 with self.assertRaises(OSError):
@@ -311,17 +311,17 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(owner.terminal)
         self.assertEqual(owner.owned_handle_count, 0)
 
-    async def test_debug_read_failure_and_close_failure_retain_owner_until_retry(self):
+    async def test_debug_read_failure_and_close_failure_retain_account_owner_until_retry(self):
         owner = self.owner()
         await owner.__aenter__()
-        original = owner._api.next_event
+        initial = owner._api.next_event
         try:
             with patch.object(
                 owner._api, 'next_event', side_effect=OSError('injected event failure')
             ):
-                with self.assertRaises(OSError) as caught:
+                with self.assertRaises(OSError) as trapped:
                     await self.launch(owner)
-            self.assertIs(caught.exception.owner, owner)
+            self.assertIs(trapped.exception.owner, owner)
             self.assertGreater(owner.owned_handle_count, 0)
             await owner.aclose()
             self.assertTrue(owner.terminal)
@@ -335,16 +335,16 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
             await self.output(process)
             await process.wait()
             with patch.object(owner._api, 'close', side_effect=OSError('injected close failure')):
-                with self.assertRaises(OSError) as caught:
+                with self.assertRaises(OSError) as trapped:
                     await owner.aclose()
-            self.assertIs(caught.exception.owner, owner)
+            self.assertIs(trapped.exception.owner, owner)
             self.assertGreater(owner.owned_handle_count, 0)
             await owner.aclose()
             self.assertEqual(owner.owned_handle_count, 0)
         finally:
             await owner.aclose()
 
-    async def test_uncooperative_ack_is_retained_then_can_be_settled_and_retried(self):
+    async def test_uncooperative_receipt_is_retained_then_can_be_settled_and_retried(self):
         held, release = asyncio.Event(), asyncio.Event()
 
         async def stubborn(frame):
@@ -363,9 +363,9 @@ class NativeCaptureWindowsTests(unittest.IsolatedAsyncioTestCase):
         try:
             await asyncio.wait_for(held.wait(), 5)
             task.cancel()
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 await task
-            self.assertIs(caught.exception.owner, owner)
+            self.assertIs(trapped.exception.owner, owner)
             self.assertTrue(owner.terminal)
             self.assertFalse(owner._ack_task.done())
             release.set()

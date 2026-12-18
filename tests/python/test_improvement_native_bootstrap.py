@@ -80,14 +80,14 @@ class BootstrapContractTests(unittest.TestCase):
 
     def test_three_fixed_entrypoints_and_canonical_defensive_manifest(self):
         for entrypoint in TARGETS:
-            original = manifest(entrypoint)
-            pinned = BOOT.validate_bootstrap_manifest(original)
-            self.assertEqual(pinned, original)
+            initial = manifest(entrypoint)
+            pinned = BOOT.validate_bootstrap_manifest(initial)
+            self.assertEqual(pinned, initial)
             pinned['source']['files'].clear()
-            self.assertIn(TARGETS[entrypoint], original['source']['files'])
-            frame = BOOT.encode_bootstrap_frame(original)
-            self.assertEqual(frame[:4], struct.pack('>I', len(canonical(original))))
-            self.assertEqual(frame[4:], canonical(original))
+            self.assertIn(TARGETS[entrypoint], initial['source']['files'])
+            frame = BOOT.encode_bootstrap_frame(initial)
+            self.assertEqual(frame[:4], struct.pack('>I', len(canonical(initial))))
+            self.assertEqual(frame[4:], canonical(initial))
 
     def test_one_frame_preserves_exact_following_worker_packet_even_with_fragmented_reads(self):
         value = manifest()
@@ -100,7 +100,7 @@ class BootstrapContractTests(unittest.TestCase):
             self.assertEqual(BOOT.read_bootstrap_frame(reader), value)
         self.assertEqual(os.read(reader, len(packet) + 1), packet)
 
-    def test_truncated_empty_or_oversize_frames_fail_before_consuming_following_data(self):
+    def test_truncated_empty_or_oversize_frames_fail_before_consuming_following_content(self):
         for raw in (b'', b'\x00\x00', struct.pack('>I', 7) + b'{}'):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 BOOT.read_bootstrap_frame(self.pipe(raw))
@@ -122,7 +122,7 @@ class BootstrapContractTests(unittest.TestCase):
             with self.subTest(raw=raw[:80]), self.assertRaises(ValueError):
                 BOOT.read_bootstrap_frame(self.pipe(struct.pack('>I', len(raw)) + raw))
 
-    def test_schema_refuses_extra_auth_prompt_environment_and_boolean_integer_confusion(self):
+    def test_schema_refuses_additional_auth_prompt_environment_and_boolean_integer_confusion(self):
         variants = [
             None,
             [],
@@ -134,26 +134,28 @@ class BootstrapContractTests(unittest.TestCase):
             manifest() | {'environment': {'KEY': 'private'}},
         ]
         for location in ('runtime', 'source', 'imports'):
-            changed = manifest()
-            changed[location]['extra'] = 'foreign'
-            variants.append(changed)
+            modified = manifest()
+            modified[location]['extra'] = 'foreign'
+            variants.append(modified)
         for value in (True, 0, -1, 2**64, '17'):
-            changed = manifest()
-            changed['runtime']['dll']['volume_serial_64'] = value
-            variants.append(changed)
+            modified = manifest()
+            modified['runtime']['dll']['volume_serial_64'] = value
+            variants.append(modified)
         for value in variants:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 BOOT.validate_bootstrap_manifest(value)
 
-    def test_arbitrary_scripts_paths_missing_required_sources_and_bad_digests_are_refused(self):
+    def test_arbitrary_scripts_file_paths_absent_required_sources_and_broken_digests_are_declined(
+        self,
+    ):
         variants = [
             manifest() | {'entrypoint': 'other.py'},
             manifest() | {'entrypoint': '../improvement_worker.py'},
         ]
         for key in manifest()['source']['files']:
-            changed = manifest()
-            changed['source']['files'].pop(key)
-            variants.append(changed)
+            modified = manifest()
+            modified['source']['files'].pop(key)
+            variants.append(modified)
         for path in (
             '../outside.py',
             '/absolute.py',
@@ -163,18 +165,20 @@ class BootstrapContractTests(unittest.TestCase):
             'a/./b.py',
             'a.py:stream',
         ):
-            changed = manifest()
-            changed['imports']['files'] = {path: 'a' * 64}
-            variants.append(changed)
-        for digest in ('', 'A' * 64, 'z' * 64, True):
-            changed = manifest()
-            changed['source']['files']['improvement_worker.py'] = digest
-            variants.append(changed)
+            modified = manifest()
+            modified['imports']['files'] = {path: 'a' * 64}
+            variants.append(modified)
+        for checksum in ('', 'A' * 64, 'z' * 64, True):
+            modified = manifest()
+            modified['source']['files']['improvement_worker.py'] = checksum
+            variants.append(modified)
         for pin in variants:
             with self.subTest(pin=pin), self.assertRaises(ValueError):
                 BOOT.validate_bootstrap_manifest(pin)
 
-    def test_paths_are_windows_absolute_and_nul_surrogates_redirector_shapes_are_not_repaired(self):
+    def test_file_paths_are_windows_absolute_and_nul_surrogates_redirector_shapes_are_not_repaired(
+        self,
+    ):
         for path in (
             'relative',
             r'C:relative',
@@ -184,78 +188,78 @@ class BootstrapContractTests(unittest.TestCase):
             'C:\\bad\ud800path',
         ):
             for location in ('runtime', 'source', 'imports'):
-                changed = manifest()
+                modified = manifest()
                 if location == 'runtime':
-                    changed[location]['executable']['path'] = path
+                    modified[location]['executable']['path'] = path
                 else:
-                    changed[location]['root' if location == 'source' else 'site_packages'] = path
+                    modified[location]['root' if location == 'source' else 'site_packages'] = path
                 with (
                     self.subTest(path=repr(path), location=location),
                     self.assertRaises(ValueError),
                 ):
-                    BOOT.validate_bootstrap_manifest(changed)
+                    BOOT.validate_bootstrap_manifest(modified)
 
-    def test_frame_encoder_refuses_python_only_values_and_excessive_pin_inventory(self):
+    def test_frame_encoder_refuses_python_only_payloads_and_excessive_pin_inventory(self):
         for files in (
             {'bad.py': b'bytes'},
             {'bad.py': object()},
             {str(i) + '.py': 'a' * 64 for i in range(4097)},
         ):
-            changed = manifest()
-            changed['imports']['files'] = files
+            modified = manifest()
+            modified['imports']['files'] = files
             with self.subTest(count=len(files)), self.assertRaises(ValueError):
-                BOOT.encode_bootstrap_frame(changed)
+                BOOT.encode_bootstrap_frame(modified)
 
-    def test_close_failure_retains_complete_owner_and_retries_only_unclosed_resources(self):
-        owner = BOOT.BootstrapOwner(manifest())
-        calls = []
+    def test_close_failure_retains_complete_account_owner_and_retries_only_unclosed_resources(self):
+        account_owner = BOOT.BootstrapOwner(manifest())
+        invocations = []
 
         class Resource:
             def __init__(self, name, fail=False):
                 self.name, self.fail = name, fail
 
             def close(self):
-                calls.append(self.name)
+                invocations.append(self.name)
                 if self.fail:
                     self.fail = False
                     raise OSError('controlled_close_failure')
 
         first, second, third = Resource('guard'), Resource('dll_dir', True), Resource('reader')
-        owner._resources.extend([first, second, third])
+        account_owner._resources.extend([first, second, third])
         with self.assertRaisesRegex(OSError, 'controlled_close_failure') as failure:
-            owner.close()
-        self.assertIs(failure.exception.owner, owner)
-        self.assertEqual(calls, ['reader', 'dll_dir'])
-        self.assertEqual(owner._resources, [first, second])
-        owner.close()
-        owner.close()
-        self.assertEqual(calls, ['reader', 'dll_dir', 'dll_dir', 'guard'])
-        self.assertEqual(owner._resources, [])
+            account_owner.close()
+        self.assertIs(failure.exception.owner, account_owner)
+        self.assertEqual(invocations, ['reader', 'dll_dir'])
+        self.assertEqual(account_owner._resources, [first, second])
+        account_owner.close()
+        account_owner.close()
+        self.assertEqual(invocations, ['reader', 'dll_dir', 'dll_dir', 'guard'])
+        self.assertEqual(account_owner._resources, [])
 
-    def test_bootstrap_cleanup_error_retains_owner_and_preserves_the_target_failure(self):
-        body_error = RuntimeError('controlled_target_failure')
-        cleanup_error = OSError('controlled_cleanup_failure')
-        fake = SimpleNamespace(
+    def test_bootstrap_tidy_error_retains_account_owner_and_preserves_the_target_failure(self):
+        content_body_error = RuntimeError('controlled_target_failure')
+        tidy_error = OSError('controlled_cleanup_failure')
+        stub = SimpleNamespace(
             prepare=lambda: None,
-            run_target=lambda: (_ for _ in ()).throw(body_error),
-            close=lambda: (_ for _ in ()).throw(cleanup_error),
+            run_target=lambda: (_ for _ in ()).throw(content_body_error),
+            close=lambda: (_ for _ in ()).throw(tidy_error),
         )
         with (
             patch.object(BOOT, 'read_bootstrap_frame', return_value=manifest()),
-            patch.object(BOOT, 'BootstrapOwner', return_value=fake),
+            patch.object(BOOT, 'BootstrapOwner', return_value=stub),
             patch.object(BOOT.sys, 'argv', ['improvement_native_bootstrap.py']),
         ):
             with self.assertRaisesRegex(OSError, 'controlled_cleanup_failure') as failure:
                 BOOT.bootstrap_main()
-        self.assertIs(failure.exception.owner, fake)
-        self.assertIs(failure.exception.__cause__, body_error)
+        self.assertIs(failure.exception.owner, stub)
+        self.assertIs(failure.exception.__cause__, content_body_error)
 
     @unittest.skipIf(os.name == 'nt', 'Linux-safe import and explicit Windows-only runtime')
     def test_module_import_is_pure_but_actual_bootstrap_runtime_requires_windows(self):
-        owner = BOOT.BootstrapOwner(manifest())
+        account_owner = BOOT.BootstrapOwner(manifest())
         with self.assertRaisesRegex(OSError, 'windows'):
-            owner.prepare()
-        owner.close()
+            account_owner.prepare()
+        account_owner.close()
 
 
 @unittest.skipUnless(os.name == 'nt', 'Real in-process Windows declared-file guards')
@@ -263,34 +267,37 @@ class WindowsBootstrapTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(BOOT, 'The fixed isolated bootstrap is not implemented')
 
-    def test_actual_module_paths_are_observed_and_venv_executable_is_not_silently_rebound(self):
-        paths = BOOT._runtime_paths()
-        self.assertEqual(set(paths), {'executable', 'dll'})
+    def test_actual_module_file_paths_are_seen_state_and_venv_executable_is_not_silently_rebound(
+        self,
+    ):
+        file_paths = BOOT._runtime_paths()
+        self.assertEqual(set(file_paths), {'executable', 'dll'})
         self.assertTrue(
-            all(Path(path).is_absolute() and Path(path).is_file() for path in paths.values())
+            all(Path(path).is_absolute() and Path(path).is_file() for path in file_paths.values())
         )
-        # This is current loaded-module pathname observation, not section provenance.
-        if Path(paths['executable']) != Path(sys.executable):
+        if Path(file_paths['executable']) != Path(sys.executable):
             value = manifest()
             value['runtime']['executable']['path'] = str(Path(sys.executable))
-            owner = BOOT.BootstrapOwner(value)
+            account_owner = BOOT.BootstrapOwner(value)
             with (
                 patch.object(BOOT, '_require_isolated', return_value=None),
                 self.assertRaises(ValueError),
             ):
-                owner.prepare()
-            owner.close()
+                account_owner.prepare()
+            account_owner.close()
 
     def test_exact_declared_files_fixed_target_and_retained_dll_directory_without_sdk_import(self):
-        # In-process unit fixture: isolation flags and direct-base sys.executable
-        # are simulated. Runtime module paths and NTFS file guards are actual.
-        paths = BOOT._runtime_paths()
+        # In-process unit fixture: isolation flags and direct-base
+        # sys.executable are simulated. Runtime module paths and NTFS file
+        # guards are actual.
+        file_paths = BOOT._runtime_paths()
         import msvcrt
         import improvement_native_image as image
 
         before_sdk = {name for name in sys.modules if name.startswith('claude_agent_sdk')}
-        # _paths may inherit a deep runner NAOTA_TEST_TMP. Keep this owned Windows
-        # handle fixture short enough for the unchanged guard's MAX_PATH surface.
+        # _paths may inherit a deep runner NAOTA_TEST_TMP. Keep this owned
+        # Windows handle fixture short enough for the unchanged guard's
+        # MAX_PATH surface.
         short_temp = (
             Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData' / 'Local'))) / 'Temp'
         )
@@ -315,14 +322,14 @@ class WindowsBootstrapTests(unittest.TestCase):
             target.write_bytes(b'import sys\nassert sys.argv == [__file__]\nraise SystemExit(7)\n')
 
             def file_pin(path):
-                digest = sha(Path(path).read_bytes())
-                with image.ImageReadGuard(path, digest) as guard, open(path, 'rb') as reader:
+                checksum = sha(Path(path).read_bytes())
+                with image.ImageReadGuard(path, checksum) as guard, open(path, 'rb') as reader:
                     actual = guard.compare_file_handle(msvcrt.get_osfhandle(reader.fileno()))[
                         'actual'
                     ]
                 return {
                     'path': str(path),
-                    'sha256': digest,
+                    'sha256': checksum,
                     'volume_serial_64': actual['volume_serial_64'],
                     'file_id_128': actual['file_id_128'],
                 }
@@ -330,22 +337,22 @@ class WindowsBootstrapTests(unittest.TestCase):
             value = {
                 'version': 1,
                 'entrypoint': 'guardian',
-                'runtime': {name: file_pin(path) for name, path in paths.items()},
+                'runtime': {name: file_pin(path) for name, path in file_paths.items()},
                 'source': {
                     'root': str(source),
                     'files': {path.name: sha(path.read_bytes()) for path in source.iterdir()},
                 },
                 'imports': {'site_packages': str(packages), 'files': {}},
             }
-            saved_path, saved_argv = list(sys.path), list(sys.argv)
+            stored_file_path, stored_argv = list(sys.path), list(sys.argv)
             with (
                 patch.object(BOOT, '__file__', str(source / 'improvement_native_bootstrap.py')),
                 patch.object(BOOT, '_require_isolated', return_value=None),
-                patch.object(BOOT.sys, 'executable', paths['executable']),
-                patch.object(BOOT.sys, '_base_executable', paths['executable']),
+                patch.object(BOOT.sys, 'executable', file_paths['executable']),
+                patch.object(BOOT.sys, '_base_executable', file_paths['executable']),
             ):
-                owner = BOOT.BootstrapOwner(value)
-                snapshot = owner.prepare()
+                account_owner = BOOT.BootstrapOwner(value)
+                snapshot = account_owner.prepare()
                 try:
                     self.assertEqual(
                         snapshot['coverage'],
@@ -367,15 +374,15 @@ class WindowsBootstrapTests(unittest.TestCase):
                     )
                     with self.assertRaises(PermissionError):
                         target.write_bytes(b'changed')
-                    self.assertEqual(owner.run_target(), 7)
-                    self.assertEqual(sys.argv, saved_argv)
+                    self.assertEqual(account_owner.run_target(), 7)
+                    self.assertEqual(sys.argv, stored_argv)
                     self.assertEqual(
                         {name for name in sys.modules if name.startswith('claude_agent_sdk')},
                         before_sdk,
                     )
                 finally:
-                    owner.close()
-            self.assertEqual(sys.path, saved_path)
+                    account_owner.close()
+            self.assertEqual(sys.path, stored_file_path)
             target.write_bytes(b'released')
 
 

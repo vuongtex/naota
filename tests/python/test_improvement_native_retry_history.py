@@ -27,9 +27,9 @@ class NativeRetryHistoryTests(unittest.IsolatedAsyncioTestCase):
         first = await self.run_attempt()
         self.assertEqual(first['attempts'][-1]['failure_reason'], 'native_transient_error')
         self.assertTrue(all(self.read_raw(row)['version'] == 2 for row in self.rows()))
-        original = self.call()
-        self.assertEqual(original['status'], 'interrupted')
-        self.assertIsNotNone(original['engine_at'])
+        initial = self.call()
+        self.assertEqual(initial['status'], 'interrupted')
+        self.assertIsNotNone(initial['engine_at'])
         with patch.object(
             ClaudeOperationAdapter,
             'verify',
@@ -44,8 +44,8 @@ class NativeRetryHistoryTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual((second['status'], second['attempt']), ('reserved', 2))
         self.assertEqual(second['deadline_at'], first['deadline_at'])
-        self.assertNotEqual(second['attempts'][-1]['call_id'], original['id'])
-        self.assertEqual(self.execution.ledger.get(original['id'])['status'], 'interrupted')
+        self.assertNotEqual(second['attempts'][-1]['call_id'], initial['id'])
+        self.assertEqual(self.execution.ledger.get(initial['id'])['status'], 'interrupted')
         with patch.object(
             ClaudeOperationAdapter, 'verify', side_effect=AssertionError('retry replay probed')
         ):
@@ -82,11 +82,11 @@ class LegacyRetryHistoryTests(unittest.TestCase):
             for key in ('operation_id', 'attempt', 'role', 'purpose', 'input_hash')
         }
 
-        def append(sequence, kind, **extra):
+        def append(sequence, kind, **additional):
             evidence.append(
                 fixture.owner,
                 row['operation_id'],
-                {'version': 1, 'sequence': sequence, 'type': kind, **identity, **extra},
+                {'version': 1, 'sequence': sequence, 'type': kind, **identity, **additional},
                 expected_generation=row['generation'],
                 lease_token=token,
             )
@@ -104,20 +104,20 @@ class LegacyRetryHistoryTests(unittest.TestCase):
             'engine_event',
             event={'type': 'error', 'status_code': 503, 'error_type': 'ConnectionError'},
         )
-        with closing(execution.store._conn()) as connection:
-            operation = execution._row(connection, fixture.owner, row['operation_id'])
-            attempt = execution._attempt(connection, operation)
-            trace = connection.execute(
+        with closing(execution.store._conn()) as db_conn:
+            operation = execution._row(db_conn, fixture.owner, row['operation_id'])
+            attempt = execution._attempt(db_conn, operation)
+            trace = db_conn.execute(
                 'SELECT * FROM improvement_operation_observations WHERE operation_id=? ORDER BY sequence',
                 (row['operation_id'],),
             ).fetchall()
-        original = retry.decode_trace
+        initial = retry.decode_trace
 
         def decode(blobs, brain, item):
             self.assertEqual(
                 item['kind'], 'engine_event', 'legacy retry newly decrypted a non-engine record'
             )
-            return original(blobs, brain, item)
+            return initial(blobs, brain, item)
 
         with patch.object(retry, 'decode_trace', side_effect=decode):
             proof = retry.OperationRetry(execution)._native_proof(operation, attempt, trace)

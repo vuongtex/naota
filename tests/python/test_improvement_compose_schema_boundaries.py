@@ -61,8 +61,11 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
 
     @staticmethod
     def operation(f, row, *, identifier='io_schema_only', permission='ica_schema_only', **changes):
-        value = {'definition_hash': row['definition_hash'], 'compose_authorization_id': permission}
-        values = dict(
+        payload = {
+            'definition_hash': row['definition_hash'],
+            'compose_authorization_id': permission,
+        }
+        payloads = dict(
             id=identifier,
             brain_id=f.owner.brain_id,
             experiment_id=row['id'],
@@ -72,8 +75,8 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
             purpose='improve_compose',
             candidate_id=None,
             parent_id=None,
-            request_hash=IM._hash(value),
-            request_json=IM._json(value),
+            request_hash=IM._hash(payload),
+            request_json=IM._json(payload),
             input_hash='a' * 64,
             input_blob_hash='a' * 64,
             status='pending',
@@ -82,15 +85,15 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
             created_at=time.time(),
             updated_at=time.time(),
         )
-        values.update(changes)
+        payloads.update(changes)
         with f.store._Tx(f.store) as connection:
             connection.execute(
                 'INSERT INTO improvement_operations ('
-                + ','.join(values)
+                + ','.join(payloads)
                 + ') VALUES('
-                + ','.join('?' for _ in values)
+                + ','.join('?' for _ in payloads)
                 + ')',
-                list(values.values()),
+                list(payloads.values()),
             )
 
     def test_pending_composer_requires_exact_active_permission_and_cannot_be_a_proposal(self):
@@ -111,22 +114,22 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.operation(f, row, identifier='io_second_compose')
         with closing(f.store._conn()) as connection:
-            saved = connection.execute(
+            stored = connection.execute(
                 "SELECT * FROM improvement_operations WHERE kind='compose'"
             ).fetchone()
             self.assertEqual(
-                (saved['kind'], saved['role'], saved['purpose'], saved['attempt']),
+                (stored['kind'], stored['role'], stored['purpose'], stored['attempt']),
                 ('compose', 'composer', 'improve_compose', 0),
             )
             self.assertEqual(
                 connection.execute(
                     'SELECT count(*) FROM improvement_operation_attempts WHERE operation_id=?',
-                    (saved['id'],),
+                    (stored['id'],),
                 ).fetchone()[0],
                 0,
             )
 
-    def test_revoked_compose_permission_cannot_reactivate_rebind_delete_or_admit_an_operation(self):
+    def test_revoked_compose_permission_cannot_reactivate_rebind_remove_or_admit_an_operation(self):
         f = self.fixture()
         row = self.authorization(f)
         self.grant(f)
@@ -156,7 +159,7 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
         with self.assertRaisesRegex(sqlite3.IntegrityError, 'compose_authorization_scope_mismatch'):
             self.authorization(f)
 
-    def test_final_composition_rechecks_the_actual_call_identity_after_settlement(self):
+    def test_last_composition_rechecks_the_actual_call_identity_after_settlement(self):
         f = self.fixture()
         row = self.authorization(f)
         self.grant(f)
@@ -173,9 +176,10 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
                 }
             ).encode(),
         )
-        # This schema-only control seeds a labelled completed storage graph via
-        # actual ledger/state constraints. The purpose allowlist is patched only
-        # here; no runner/profile/model invocation is claimed or exercised.
+        # This schema-only control seeds a labelled completed storage graph
+        # via actual ledger/state constraints. The purpose allowlist is
+        # patched only here; no runner/profile/model invocation is claimed or
+        # exercised.
         with (
             patch.object(ledger_module, 'PURPOSES', (*ledger_module.PURPOSES, 'improve_compose')),
             f.store._Tx(f.store) as c,
@@ -224,7 +228,7 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
                 "INSERT INTO improvement_operation_results VALUES('ior_schema_only','io_schema_only',?,1,?,?,?)",
                 (f.owner.brain_id, output, output, stamp),
             )
-        values = (
+        payloads = (
             'ic_schema_only',
             f.owner.brain_id,
             row['id'],
@@ -243,15 +247,16 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
             None,
             stamp,
         )
-        # The closed table definition has 17 columns; make the placeholders from
-        # the actual typed values rather than relaxing any graph constraint.
-        sql = 'INSERT INTO improvement_compositions VALUES(' + ','.join('?' for _ in values) + ')'
+        # The closed table definition has 17 columns; make the placeholders
+        # from the actual typed values rather than relaxing any graph
+        # constraint.
+        sql = 'INSERT INTO improvement_compositions VALUES(' + ','.join('?' for _ in payloads) + ')'
 
         class RollbackPositive(Exception):
             pass
 
         with self.assertRaises(RollbackPositive), f.store._Tx(f.store) as c:
-            c.execute(sql, values)
+            c.execute(sql, payloads)
             raise RollbackPositive()
         for field, foreign in (
             ('attempt', 2),
@@ -265,7 +270,7 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
             ):
                 with f.store._Tx(f.store) as c:
                     c.execute('UPDATE agent_calls SET ' + field + '=? WHERE id=?', (foreign, call))
-                    c.execute(sql, values)
+                    c.execute(sql, payloads)
                     self.fail('Foreign settled call identity admitted a composition publication')
 
     def test_foreign_key_failure_after_real_copy_refuses_commit_and_restores_history(self):
@@ -277,23 +282,23 @@ class ComposeSchemaBoundaryTests(unittest.TestCase):
         f, service, row, token, receipt = old.operation_fixture()
         before, definitions = old.history(f.store), old.definitions(f.store)
         actual = schema._rebuild_table
-        changed = []
+        modified = []
 
-        def corrupt_child(connection, *args, **kwargs):
-            result = actual(connection, *args, **kwargs)
-            if not changed:
+        def damaged_child(connection, *args, **kwargs):
+            outcome = actual(connection, *args, **kwargs)
+            if not modified:
                 connection.execute(
                     "UPDATE improvement_operation_attempts SET operation_id='io_missing_parent'"
                 )
-                changed.append(True)
-            return result
+                modified.append(True)
+            return outcome
 
         with (
-            patch.object(schema, '_rebuild_table', side_effect=corrupt_child),
+            patch.object(schema, '_rebuild_table', side_effect=damaged_child),
             self.assertRaisesRegex(IM.SchemaError, 'compose_migration_foreign_key_violation'),
         ):
             IM.ensure(f.store)
-        self.assertEqual(changed, [True])
+        self.assertEqual(modified, [True])
         self.assertEqual(IM._schema_version(f.store), 7)
         self.assertEqual(old.history(f.store), before)
         self.assertEqual(old.definitions(f.store), definitions)

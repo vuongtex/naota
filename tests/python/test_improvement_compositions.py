@@ -2,11 +2,12 @@
 
 Positive cases use real consent/Records/Execution/Runner/Tasks/Profile/evidence/
 Results/M0/Fernet/candidate readers. The two-arm fixture's completed cells, the
-fake adapter's native packets, verifier availability, format2 selector and narrow
-profile_qualification predicate are UNEXECUTED STORAGE CONTROLS. They prove no
-actual CLI, image ACK, account/model/config readiness or business improvement.
-The default UNKNOWN qualification case uses the same complete workflow without
-that predicate and must publish no composition. No product/read gate is bypassed.
+fake adapter's native packets, verifier availability, format2 selector and
+narrow profile_qualification predicate are UNEXECUTED STORAGE CONTROLS. They
+prove no actual CLI, image ACK, account/model/config readiness or business
+improvement. The default UNKNOWN qualification case uses the same complete
+workflow without that predicate and must publish no composition. No product/read
+gate is bypassed.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -38,7 +39,6 @@ from test_improvement_operation_profile2 import EngineeringOperationBinding
 
 class CompositionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        # This assertion deliberately precedes all private DB/source fixtures.
         self.assertIsNotNone(
             importlib.util.find_spec('improvement_compositions'),
             'Actual owned ComposerService publication is absent',
@@ -75,8 +75,7 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
         self.queries, self.adapter_closes, self.receipts = 0, 0, []
         self.raw = json.dumps(self.output(keep=True), ensure_ascii=False)
         root = self.store.path.parent
-        # Actual usage recorder, redirected to this actual isolated fixture only.
-        for obj, key, value in (
+        for obj, key, payload in (
             (US, '_PATH', root / 'compose-usage.json'),
             (US, '_EVENTS_PATH', root / 'compose-usage.jsonl'),
             (US, '_TELEMETRY_ERRORS', {}),
@@ -85,35 +84,35 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
             (UI, '_claude_dir', lambda: str(root / 'empty-claude')),
             (UI, '_codex_dir', lambda: str(root / 'empty-codex')),
         ):
-            self.enterContext(patch.object(obj, key, value))
+            self.enterContext(patch.object(obj, key, payload))
 
     def output(self, *, keep=False):
         decisions = []
-        for candidate in self.data['candidates']:
+        for proposal2 in self.data['candidates']:
             group = next(
                 group
                 for group in self.data['tuning']
-                if group['variant'] == candidate['candidate_id']
+                if group['variant'] == proposal2['candidate_id']
             )
             observation = group['observations'][0]
             decisions.append(
                 {
-                    'candidate_id': candidate['candidate_id'],
+                    'candidate_id': proposal2['candidate_id'],
                     'target_id': self.data['baseline']['target_id'],
                     'status': 'dropped' if keep else 'revised',
                     'reason': 'Synthetic unexecuted composition hypothesis.',
                     'observations': [{key: observation[key] for key in ('ref', 'location')}],
                 }
             )
-        value = {'version': 1, 'kind': 'keep_base' if keep else 'compose', 'decisions': decisions}
+        payload = {'version': 1, 'kind': 'keep_base' if keep else 'compose', 'decisions': decisions}
         if not keep:
-            patch_value = copy.deepcopy(self.data['candidates'][0]['patch'])
-            patch_value.update(
+            patch_payload = copy.deepcopy(self.data['candidates'][0]['patch'])
+            patch_payload.update(
                 replacement='Retain owner rules.\nCheck every subtotal against its controlling source.\n',
                 evidence_refs=[copy.deepcopy(self.data['tuning'][0]['observations'][0]['ref'])],
             )
-            value['patch'] = patch_value
-        return value
+            payload['patch'] = patch_payload
+        return payload
 
     def adapter(self, pin, *, workspace, before_engine_start):
         test = self
@@ -158,23 +157,23 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
                         profile.user_prompt(),
                         manifest['request']['input_hash'],
                     )
-                    events = profile.observe(
+                    signals = profile.observe(
                         SystemMessage(
                             'init',
                             {'session_id': 'synthetic-compose-storage', 'tools': N.TOOLS[:1]},
                         )
                     )
-                    events += profile.observe(
+                    signals += profile.observe(
                         AssistantMessage(
                             [], model=pin['model'], session_id='synthetic-compose-storage'
                         )
                     )
-                    events += profile.observe(
+                    signals += profile.observe(
                         ResultMessage(
                             'success', 1, 1, False, 1, 'synthetic-compose-storage', result=test.raw
                         )
                     )
-                    packets = N.trace('operation', receipt, pin, events, profile.system_prompt)
+                    packets = N.trace('operation', receipt, pin, signals, profile.system_prompt)
                     next(p['body'] for p in packets if p['body']['type'] == 'worker_ready')[
                         'capability_hash'
                     ] = 'c' * 64
@@ -197,17 +196,19 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
                     )
 
                     def current(connection, joined):
-                        row = test.execution._row(connection, test.owner, receipt['operation_id'])
-                        attempt = test.execution._attempt(connection, row)
+                        record = test.execution._row(
+                            connection, test.owner, receipt['operation_id']
+                        )
+                        attempt = test.execution._attempt(connection, record)
                         test.execution._leased(
                             connection,
                             test.owner,
-                            row['id'],
-                            row['generation'],
+                            record['id'],
+                            record['generation'],
                             attempt['lease_token'],
                             time.time(),
                         )
-                        test.execution._current(connection, test.owner, row)
+                        test.execution._current(connection, test.owner, record)
                         return 'allow'
 
                     decisions = NativeImageDecisionStore(test.assets)
@@ -216,7 +217,8 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
                     for packet in packets:
                         yield packet
                     # Exercise the real closing callback without fabricating a
-                    # second copy of any packet already delivered to the runner.
+                    # second copy of any packet already delivered to the
+                    # runner.
                     await on_closing_observations(())
                 finally:
                     test.adapter_closes += 1
@@ -269,10 +271,10 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
     def assert_no_composition(self):
         self.assertEqual(self.rows('improvement_compositions'), [])
         self.assertEqual(
-            [row['ordinal'] for row in self.rows('improvement_skill_candidates')], [1, 2]
+            [record['ordinal'] for record in self.rows('improvement_skill_candidates')], [1, 2]
         )
 
-    async def test_false_verification_legacy_format_foreign_owner_and_off_refuse_before_operation_or_call(
+    async def test_false_verification_legacy_format_foreign_account_owner_and_off_refuse_before_operation_or_call(
         self,
     ):
         service = self.service(format2=False)
@@ -318,13 +320,19 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
         report = service.products.read(self.owner, operations[0]['id'], 1)
         self.assertEqual(report['version'], 2)
         self.assertEqual(
-            next(row['verdict'] for row in report['checks'] if row['id'] == 'native_qualification'),
+            next(
+                record['verdict']
+                for record in report['checks']
+                if record['id'] == 'native_qualification'
+            ),
             'unknown',
         )
         self.assertEqual(self.queries, 1)
         self.assert_no_composition()
 
-    async def test_actual_one_shot_keep_base_cold_replay_and_new_event_cannot_compose_again(self):
+    async def test_actual_one_shot_retain_base_cold_replay_and_new_signal_cannot_compose_again(
+        self,
+    ):
         service = self.service()
         baseline = self.f.f.f.host_files.skill.read_bytes()
         result = await self.compose(service)
@@ -355,7 +363,7 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
             await self.compose(service, key='compose-second-event-is-not-new-consent')
         self.assertEqual(len(self.rows('improvement_compositions')), 1)
 
-    async def test_actual_candidate_three_has_typed_v2_provenance_without_edit_or_semantic_authority(
+    async def test_actual_proposal_three_has_typed_v2_provenance_without_edit_or_semantic_authority(
         self,
     ):
         service = self.service()
@@ -366,24 +374,24 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(result['candidates']), 1)
         self.assertFalse(result['business_proof'])
         candidates = self.rows('improvement_skill_candidates')
-        self.assertEqual([row['ordinal'] for row in candidates], [1, 2, 3])
-        candidate = candidates[-1]
-        self.assertEqual(candidate['id'], result['candidates'][0]['candidate_id'])
-        self.assertEqual(candidate['semantic_status'], 'unreviewed')
-        self.assertIsNone(candidate['authority_id'])
-        self.assertIsNone(candidate['authority_generation'])
+        self.assertEqual([record['ordinal'] for record in candidates], [1, 2, 3])
+        proposal2 = candidates[-1]
+        self.assertEqual(proposal2['id'], result['candidates'][0]['candidate_id'])
+        self.assertEqual(proposal2['semantic_status'], 'unreviewed')
+        self.assertIsNone(proposal2['authority_id'])
+        self.assertIsNone(proposal2['authority_generation'])
         (composition,) = self.rows('improvement_compositions')
-        for key, expected in {
+        for key, wanted in {
             'authorization_id': self.saved['authorization_id'],
             'input_hash': self.saved['input_hash'],
             'basis_hash': self.saved['basis_hash'],
-            'candidate_id': candidate['id'],
+            'candidate_id': proposal2['id'],
             'outcome': 'candidate',
         }.items():
-            self.assertEqual(composition[key], expected)
+            self.assertEqual(composition[key], wanted)
         actual_report = service.products.read(self.owner, result['operation_id'], 1)
         self.assertEqual(actual_report['version'], 2)
-        checks = {row['id']: row['verdict'] for row in actual_report['checks']}
+        checks = {record['id']: record['verdict'] for record in actual_report['checks']}
         self.assertEqual(
             checks['native_qualification'],
             'pass',
@@ -395,27 +403,27 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
             service.products.artifact(self.owner, result['operation_id'], 1).decode(), self.raw
         )
         with closing(self.store._conn()) as connection:
-            result_row = connection.execute(
+            outcome_record = connection.execute(
                 'SELECT * FROM improvement_operation_results WHERE id=?',
                 (composition['result_id'],),
             ).fetchone()
             self.assertEqual(
                 composition['output_hash'],
-                result_row['blob_hash'],
+                outcome_record['blob_hash'],
                 'Output link names the report, not raw artifact',
             )
             authoring = self.execution.plans.authoring
             state = authoring._state(
                 connection,
                 self.owner,
-                candidate['experiment_id'],
-                candidate['target_id'],
-                candidate['base_revision_id'],
-                candidate['base_hash'],
+                proposal2['experiment_id'],
+                proposal2['target_id'],
+                proposal2['base_revision_id'],
+                proposal2['base_hash'],
             )
-            observed, raw = authoring.observe(self.owner, state['target'])
+            seen_state, unparsed = authoring.observe(self.owner, state['target'])
             proposal = authoring.read_proposal(
-                connection, self.owner, candidate, state, observed, raw
+                connection, self.owner, proposal2, state, seen_state, unparsed
             )
         provenance = proposal['provenance']
         self.assertEqual(provenance['version'], 2)
@@ -431,14 +439,16 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
             'Compose is not a forged third proposal',
         )
 
-    async def test_malformed_output_has_no_repair_second_compose_or_partial_candidate(self):
+    async def test_malformed_output_has_no_repair_second_compose_or_partial_proposal(self):
         service = self.service()
         self.raw = '```json\n{"version":1,"kind":"compose"}\n```'
         result = await self.compose(service)
         self.assertEqual(result['status'], 'invalid_output', result)
         self.assertEqual(result['candidates'], [])
         self.assertEqual(self.queries, 1)
-        self.assertEqual([row['kind'] for row in self.rows('improvement_operations')], ['compose'])
+        self.assertEqual(
+            [record['kind'] for record in self.rows('improvement_operations')], ['compose']
+        )
         self.assert_no_composition()
         self.assertEqual(await self.compose(service), result)
         with self.assertRaises(admission.DENIED):
@@ -472,15 +482,15 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
                     self.new_fixture()
                 service = self.service()
                 self.raw = json.dumps(self.output(), ensure_ascii=False)
-                original = service._product_fence
+                initial = service._product_fence
                 protected = self.f.f.f.host_files.protected
-                original_bytes, changed = protected.read_bytes(), []
+                initial_bytes, modified = protected.read_bytes(), []
 
                 def late(connection, principal, product):
-                    result = original(connection, principal, product)
-                    if changed:
+                    result = initial(connection, principal, product)
+                    if modified:
                         return result
-                    changed.append(control)
+                    modified.append(control)
                     if control == 'grant':
                         connection.execute(
                             "UPDATE improvement_compose_grants SET status='revoked',generation=2,revoked_at=? WHERE authorization_id=?",
@@ -488,7 +498,7 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
                         )
                     elif control == 'source':
                         protected.write_bytes(
-                            original_bytes + b'\nLate protected owner-source refusal control.\n'
+                            initial_bytes + b'\nLate protected owner-source refusal control.\n'
                         )
                     elif control == 'domain':
                         self.assets._event(
@@ -513,7 +523,7 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
                     ):
                         await self.compose(service)
                     self.assertEqual(
-                        changed,
+                        modified,
                         [control],
                         'Control must reach the actual product/final-Tx boundary',
                     )
@@ -526,16 +536,16 @@ class CompositionTests(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertFalse(
                         any(
-                            row['operation'] == 'native_qualification_session'
-                            for row in self.rows('improvement_events')
+                            record['operation'] == 'native_qualification_session'
+                            for record in self.rows('improvement_events')
                         )
                     )
                     self.assertNotIn(
                         'foreign-compose-product',
-                        [row['mirror_ref'] for row in self.rows('agent_calls')],
+                        [record['mirror_ref'] for record in self.rows('agent_calls')],
                     )
                 finally:
-                    protected.write_bytes(original_bytes)
+                    protected.write_bytes(initial_bytes)
                     await service.close()
 
 

@@ -20,23 +20,23 @@ class DecisionReadTests(unittest.TestCase):
     record = fixture.DecisionStoreTests.record
 
     def test_actual_historical_read_is_cold_after_policy_change_and_writes_nothing(self):
-        saved = self.persist()
+        stored = self.persist()
         self.store.set_policy(self.owner, 'off', expected_version=0, event_key='policy-change-1')
         before = self.rows()
         with patch.object(self.blobs, 'write', side_effect=AssertionError('read wrote blob')):
             with closing(self.rs._conn()) as connection:
-                result = self.decisions.read(
+                outcome = self.decisions.read(
                     self.owner, fixture.joined(), scope_hash=self.scope, connection=connection
                 )
-            self.assertEqual(result, saved)
-            result['decision'] = 'deny'
+            self.assertEqual(outcome, stored)
+            outcome['decision'] = 'deny'
             self.assertEqual(
-                self.decisions.read(self.owner, fixture.joined(), scope_hash=self.scope), saved
+                self.decisions.read(self.owner, fixture.joined(), scope_hash=self.scope), stored
             )
         self.assertEqual(self.rows(), before)
         self.assertEqual(len(self.calls), 2, 'historical read must not call live authority')
 
-    def test_missing_foreign_scope_changed_join_and_deleted_ciphertext_refuse(self):
+    def test_absent_foreign_scope_modified_join_and_deleted_ciphertext_refuse(self):
         with self.assertRaises(PermissionError):
             self.decisions.read(self.owner, fixture.joined(), scope_hash=self.scope)
         self.persist()
@@ -50,16 +50,16 @@ class DecisionReadTests(unittest.TestCase):
         with self.assertRaises(AssetUnavailable):
             self.decisions.read(self.owner, fixture.joined(), scope_hash=self.scope)
 
-    def test_denied_decision_stays_denied_and_reader_requires_owner(self):
-        result = self.persist(current=lambda connection, value: 'deny')
+    def test_denied_decision_stays_denied_and_reader_requires_account_owner(self):
+        outcome = self.persist(current=lambda connection, value: 'deny')
         self.assertEqual(
-            self.decisions.read(self.owner, fixture.joined(), scope_hash=self.scope), result
+            self.decisions.read(self.owner, fixture.joined(), scope_hash=self.scope), outcome
         )
         agent = fixture.fixture.RS.Principal('agent', 'agent', 'brain-a')
         with self.assertRaises(PermissionError):
             self.decisions.read(agent, fixture.joined(), scope_hash=self.scope)
 
-    def test_attempt_scope_binds_complete_workspace_config_identity_and_capability(self):
+    def test_attempt_scope_binds_complete_work_area_config_identity_and_capability(self):
         scope = fixture.decisions.attempt_scope
         args = dict(
             kind='trial',

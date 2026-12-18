@@ -53,9 +53,9 @@ def policy():
 class FixedWorkerContractTests(unittest.TestCase):
     def test_closed_policy_and_borrowed_capabilities_are_defensively_copied(self):
         mod = component(self)
-        value, stdio = policy(), {'stdin': 11, 'stdout': 12, 'stderr': 13}
-        owner = mod.FixedWorkerLaunch(value, job_handle=10, stdio=stdio)
-        value['bootstrap']['entrypoint'] = 'operation'
+        payload, stdio = policy(), {'stdin': 11, 'stdout': 12, 'stderr': 13}
+        owner = mod.FixedWorkerLaunch(payload, job_handle=10, stdio=stdio)
+        payload['bootstrap']['entrypoint'] = 'operation'
         stdio['stdin'] = 99
         self.assertFalse(owner.created)
         self.assertIsNone(owner.capabilities)
@@ -64,7 +64,7 @@ class FixedWorkerContractTests(unittest.TestCase):
         with self.assertRaises((ValueError, OSError)):
             owner.launch()
 
-    def test_version_types_extra_authority_and_arbitrary_dispatch_refuse(self):
+    def test_version_types_additional_authority_and_arbitrary_dispatch_refuse(self):
         mod = component(self)
         changes = [
             {'version': True},
@@ -83,14 +83,14 @@ class FixedWorkerContractTests(unittest.TestCase):
                     stdio={'stdin': 11, 'stdout': 12, 'stderr': 13},
                 )
         for entry in ('guardian', 'other', True):
-            value = policy()
-            value['bootstrap']['entrypoint'] = entry
+            payload = policy()
+            payload['bootstrap']['entrypoint'] = entry
             with self.subTest(entry=entry), self.assertRaises((ValueError, TypeError)):
                 mod.FixedWorkerLaunch(
-                    value, job_handle=10, stdio={'stdin': 11, 'stdout': 12, 'stderr': 13}
+                    payload, job_handle=10, stdio={'stdin': 11, 'stdout': 12, 'stderr': 13}
                 )
 
-    def test_pin_paths_hashes_and_builtin_only_contract_refuse(self):
+    def test_pin_file_paths_hashes_and_builtin_only_contract_refuse(self):
         mod = component(self)
 
         class Text(str):
@@ -104,26 +104,26 @@ class FixedWorkerContractTests(unittest.TestCase):
             'C:\\bad\ud800',
             r'C:\source:stream',
         ):
-            value = policy()
-            value['bootstrap']['source']['root'] = path
+            payload = policy()
+            payload['bootstrap']['source']['root'] = path
             with self.subTest(path=repr(path)), self.assertRaises((ValueError, TypeError)):
                 mod.FixedWorkerLaunch(
-                    value, job_handle=10, stdio={'stdin': 11, 'stdout': 12, 'stderr': 13}
+                    payload, job_handle=10, stdio={'stdin': 11, 'stdout': 12, 'stderr': 13}
                 )
         for mutation in ('hash', 'identity', 'subclass'):
-            value = policy()
+            payload = policy()
             if mutation == 'hash':
-                value['bootstrap']['source']['files']['improvement_worker.py'] = 'X' * 64
+                payload['bootstrap']['source']['files']['improvement_worker.py'] = 'X' * 64
             elif mutation == 'identity':
-                value['bootstrap']['runtime']['dll']['volume_serial_64'] = True
+                payload['bootstrap']['runtime']['dll']['volume_serial_64'] = True
             else:
-                value['scratch'] = Text(value['scratch'])
+                payload['scratch'] = Text(payload['scratch'])
             with self.subTest(mutation=mutation), self.assertRaises((ValueError, TypeError)):
                 mod.FixedWorkerLaunch(
-                    value, job_handle=10, stdio={'stdin': 11, 'stdout': 12, 'stderr': 13}
+                    payload, job_handle=10, stdio={'stdin': 11, 'stdout': 12, 'stderr': 13}
                 )
 
-    def test_metadata_job_stdio_aliases_nonhandles_and_extra_roles_refuse(self):
+    def test_metadata_work_stdio_aliases_nonhandles_and_additional_roles_refuse(self):
         mod = component(self)
         for stdio in (
             {'stdin': 11, 'stdout': 12},
@@ -177,7 +177,6 @@ class FixedWorkerWindowsTests(unittest.TestCase):
         packages.mkdir()
         (self.root / 'scratch').mkdir()
         self.marker = source / 'marker.json'
-        # A fixed-name engineering stub, not the genuine qualified bootstrap or SDK worker.
         stub = """import ctypes,json,os,sys
 k=ctypes.WinDLL('kernel32',use_last_error=True)
 k.QueryInformationJobObject.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_void_p,ctypes.c_ulong,ctypes.c_void_p]
@@ -193,11 +192,10 @@ value={'isolated':sys.flags.isolated,'no_site':sys.flags.no_site,'no_bytecode':s
 with open(os.path.join(os.path.dirname(__file__),'marker.json'),'w',encoding='utf-8') as f:json.dump(value,f)
 os.write(1,b'FIXED_WORKER_MARKER\\n')
 """
-        self.job = self.make_job()
+        self.job = self.make_work()
         self.control_r, self.control_w = os.pipe()
         self.addCleanup(os.close, self.control_r)
         self.addCleanup(os.close, self.control_w)
-        # The noninherited job and host-control endpoints must stay absent in the child.
         stub = (
             'EXPECT_ABSENT=' + repr([self.job, msvcrt.get_osfhandle(self.control_w)]) + '\n' + stub
         )
@@ -208,21 +206,21 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         (source / 'improvement_worker.py').write_text('# fixed selected entry\n', encoding='utf-8')
 
         def pin(path):
-            digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-            with image.ImageReadGuard(path, digest) as guard, open(path, 'rb') as reader:
+            checksum = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+            with image.ImageReadGuard(path, checksum) as guard, open(path, 'rb') as reader:
                 actual = guard.compare_file_handle(msvcrt.get_osfhandle(reader.fileno()))['actual']
             return {key: actual[key] for key in ('sha256', 'volume_serial_64', 'file_id_128')} | {
                 'path': path
             }
 
-        paths = _runtime_paths()
+        file_paths = _runtime_paths()
         self.policy = {
             'version': 1,
             'scratch': str(self.root / 'scratch'),
             'bootstrap': {
                 'version': 1,
                 'entrypoint': 'trial',
-                'runtime': {name: pin(path) for name, path in paths.items()},
+                'runtime': {name: pin(path) for name, path in file_paths.items()},
                 'source': {
                     'root': str(source),
                     'files': {
@@ -254,10 +252,9 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         }
         self.owners = []
         self.debug_states = {}
-        self.addCleanup(self.cleanup_owners)
+        self.addCleanup(self.tidy_owners)
 
-    def make_job(self, *, kill=True, inherit=False):
-        # Test-owned raw job setup independent of the production factory's checks.
+    def make_work(self, *, kill=True, inherit=False):
         from ctypes import wintypes as W
 
         class Basic(ctypes.Structure):
@@ -328,7 +325,7 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
                 failed.append(handle)
                 self.protect_close(handle, True)
                 try:
-                    return original(handle)  # Real CloseHandle returns FALSE.
+                    return original(handle)
                 finally:
                     self.protect_close(handle, False)
             return original(handle)
@@ -351,30 +348,30 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
             state['terminated'] = True
         deadline = time.monotonic() + 8
         while not state['exit']:
-            event = self.debug.next_event()
-            if event is None:
+            signal = self.debug.next_event()
+            if signal is None:
                 if time.monotonic() > deadline:
                     self.fail('test root debug drain deadline')
                 time.sleep(0.002)
                 continue
-            self.assertEqual(event.pid, caps['pid'])
-            if event.code == 3 and event.data.create.file:
-                self.debug.close(event.data.create.file)
-            if event.code == 6 and event.data.dll.file:
-                self.debug.close(event.data.dll.file)
+            self.assertEqual(signal.pid, caps['pid'])
+            if signal.code == 3 and signal.data.create.file:
+                self.debug.close(signal.data.create.file)
+            if signal.code == 6 and signal.data.dll.file:
+                self.debug.close(signal.data.dll.file)
             self.debug.continue_event(
-                event,
+                signal,
                 0x00010002
-                if event.code != 1 or event.data.exception.record.code in (0x80000003, 0x80000004)
+                if signal.code != 1 or signal.data.exception.record.code in (0x80000003, 0x80000004)
                 else 0x80010001,
             )
-            state['exit'] = event.code == 5
+            state['exit'] = signal.code == 5
         while not self.debug.wait(caps['process_handle']):
             if time.monotonic() > deadline:
                 self.fail('test process object exit deadline')
             time.sleep(0.002)
 
-    def cleanup_owners(self):
+    def tidy_owners(self):
         for owner in self.owners:
             if (
                 owner.created
@@ -384,7 +381,7 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
                 self.drain(owner)
             owner.close()
 
-    def test_actual_job_membership_precedes_any_resume_and_fixed_stub_runs(self):
+    def test_actual_work_membership_precedes_any_resume_and_fixed_stub_runs(self):
         owner = self.owner()
         with patch.dict(os.environ, {'FIXED_FACTORY_SECRET': 'never-copy'}):
             owner.launch()
@@ -395,16 +392,16 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         self.assertTrue(self.api.in_job(caps['process_handle'], self.job))
         self.assertFalse(self.marker.exists())
         self.assertTrue(owner.temporary_duplicates_closed)
-        changed = owner.capabilities
-        changed['pid'] = 1
+        modified = owner.capabilities
+        modified['pid'] = 1
         self.assertEqual(owner.capabilities['pid'], caps['pid'])
         with self.assertRaises(OSError):
             owner.close()
         self.drain(owner, allow=True)
         self.assertEqual(os.read(self.output_r, 4096), b'FIXED_WORKER_MARKER\n')
-        value = json.loads(self.marker.read_text(encoding='utf-8'))
+        payload = json.loads(self.marker.read_text(encoding='utf-8'))
         self.assertEqual(
-            value,
+            payload,
             {
                 'isolated': 1,
                 'no_site': 1,
@@ -422,12 +419,12 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         for handle in self.stdio.values():
             self.api.handle_flags(handle)
 
-    def test_non_kill_or_inheritable_or_nonempty_job_refuses_without_creation(self):
-        for handle in (self.make_job(kill=False), self.make_job(inherit=True)):
+    def test_non_kill_or_inheritable_or_nonempty_work_refuses_without_creation(self):
+        for handle in (self.make_work(kill=False), self.make_work(inherit=True)):
             owner = self.owner(job_handle=handle)
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 owner.launch()
-            self.assertIs(caught.exception.owner, owner)
+            self.assertIs(trapped.exception.owner, owner)
             self.assertFalse(owner.created)
             owner.close()
         first = self.owner()
@@ -442,8 +439,8 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
 
     def test_disk_stdio_and_wrong_direction_pipe_refuse(self):
         with open(self.marker, 'wb') as handle:
-            bad = {**self.stdio, 'stdin': self.msvcrt.get_osfhandle(handle.fileno())}
-            owner = self.owner(stdio=bad)
+            broken = {**self.stdio, 'stdin': self.msvcrt.get_osfhandle(handle.fileno())}
+            owner = self.owner(stdio=broken)
             with self.assertRaises(OSError):
                 owner.launch()
             self.assertFalse(owner.created)
@@ -455,14 +452,14 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         owner.close()
 
     def test_declared_bytes_and_runtime_identity_drift_refuse_before_create(self):
-        original_id = self.policy['bootstrap']['runtime']['dll']['file_id_128']
+        initial_id = self.policy['bootstrap']['runtime']['dll']['file_id_128']
         self.policy['bootstrap']['runtime']['dll']['file_id_128'] = '0' * 32
         owner = self.owner()
         with self.assertRaises(OSError):
             owner.launch()
         self.assertFalse(owner.created)
         owner.close()
-        self.policy['bootstrap']['runtime']['dll']['file_id_128'] = original_id
+        self.policy['bootstrap']['runtime']['dll']['file_id_128'] = initial_id
         target = Path(self.policy['bootstrap']['source']['root']) / 'improvement_worker.py'
         target.write_text('drift\n', encoding='utf-8')
         owner = self.owner()
@@ -471,27 +468,27 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         self.assertFalse(owner.created)
         owner.close()
 
-    def test_native_attribute_failure_refuses_without_fallback_and_keeps_owner(self):
+    def test_native_attribute_failure_refuses_without_fallback_and_keeps_account_owner(self):
         owner = self.owner()
         with patch.object(self.api, 'attributes', side_effect=OSError('PRIVATE_ATTRIBUTE_FAILURE')):
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 owner.launch()
-        self.assertIs(caught.exception.owner, owner)
-        self.assertNotIn('PRIVATE_ATTRIBUTE_FAILURE', str(caught.exception))
+        self.assertIs(trapped.exception.owner, owner)
+        self.assertNotIn('PRIVATE_ATTRIBUTE_FAILURE', str(trapped.exception))
         self.assertFalse(owner.created)
         owner.close()
         for handle in self.stdio.values():
             self.api.handle_flags(handle)
 
-    def test_post_create_close_failure_retains_raw_root_and_retries_after_terminal(self):
+    def test_post_create_close_failure_retains_unparsed_root_and_retries_after_terminal(self):
         owner = self.owner()
         original = self.api.close
         failed = []
         fail_once = self.native_close_failure_once(original, failed)
         with patch.object(self.api, 'close', side_effect=fail_once):
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 owner.launch()
-        self.assertIs(caught.exception.owner, owner)
+        self.assertIs(trapped.exception.owner, owner)
         self.assertTrue(owner.created)
         self.assertFalse(owner.temporary_duplicates_closed)
         self.assertTrue(self.api.in_job(owner.capabilities['process_handle'], self.job))
@@ -505,9 +502,9 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
     def test_failed_post_create_observation_keeps_root_and_guarded_bytes_until_terminal(self):
         owner = self.owner()
         with patch.object(self.api, 'in_job', return_value=False):
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 owner.launch()
-        self.assertIs(caught.exception.owner, owner)
+        self.assertIs(trapped.exception.owner, owner)
         self.assertTrue(owner.created)
         target = Path(self.policy['bootstrap']['source']['root']) / 'improvement_worker.py'
         with self.assertRaises(PermissionError):
@@ -517,16 +514,16 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         owner.close()
         target.write_text('released', encoding='utf-8')
 
-    def test_terminal_raw_handle_close_failure_can_retry_without_dropping_handle(self):
+    def test_terminal_unparsed_handle_close_failure_can_retry_without_dropping_handle(self):
         owner = self.owner()
         owner.launch()
         self.drain(owner)
         original, failed = self.api.close, []
         fail_once = self.native_close_failure_once(original, failed)
         with patch.object(self.api, 'close', side_effect=fail_once):
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 owner.close()
-        self.assertIs(caught.exception.owner, owner)
+        self.assertIs(trapped.exception.owner, owner)
         self.assertEqual(owner.capabilities['thread_handle'], failed[0])
         owner.close()
         self.assertIsNone(owner.capabilities)
@@ -540,9 +537,9 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
             raise KeyboardInterrupt('controlled native-return interruption')
 
         with patch.object(self.api, 'create', side_effect=interrupted):
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 owner.launch()
-        self.assertIs(caught.exception.owner, owner)
+        self.assertIs(trapped.exception.owner, owner)
         self.assertTrue(owner.created)
         self.assertTrue(self.api.in_job(owner.capabilities['process_handle'], self.job))
         self.drain(owner)
@@ -553,14 +550,14 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         original, acquired = self.api.duplicate, []
 
         def interrupted(*args):
-            result = original(*args)
-            acquired.append(result if len(args) == 1 else args[1].value)
+            outcome = original(*args)
+            acquired.append(outcome if len(args) == 1 else args[1].value)
             raise KeyboardInterrupt('controlled duplicate-return interruption')
 
         with patch.object(self.api, 'duplicate', side_effect=interrupted):
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 owner.launch()
-        self.assertIs(caught.exception.owner, owner)
+        self.assertIs(trapped.exception.owner, owner)
         self.assertFalse(owner.created)
         self.assertEqual(len(acquired), 1)
         self.assertEqual(self.api.handle_flags(acquired[0]) & 1, 1)
@@ -570,23 +567,22 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
         except OSError:
             pass
         else:
-            # Keep the deliberate RED reproduction itself free of a leaked pipe.
             self.api.close(acquired[0])
             self.fail('interrupted successful DuplicateHandle was not owned for close')
 
-    def test_interrupted_attribute_success_keeps_initialized_storage_for_delete(self):
+    def test_interrupted_attribute_success_keeps_initialized_storage_for_remove(self):
         owner = self.owner()
         original, acquired = self.api.attributes, []
 
         def interrupted(*args):
-            result = original(*args)
-            acquired.append(result if len(args) == 2 else args[2])
+            outcome = original(*args)
+            acquired.append(outcome if len(args) == 2 else args[2])
             raise KeyboardInterrupt('controlled attribute-return interruption')
 
         with patch.object(self.api, 'attributes', side_effect=interrupted):
-            with self.assertRaises(OSError) as caught:
+            with self.assertRaises(OSError) as trapped:
                 owner.launch()
-        self.assertIs(caught.exception.owner, owner)
+        self.assertIs(trapped.exception.owner, owner)
         self.assertFalse(owner.created)
         self.assertTrue(acquired[0].live)
         owner.close()
@@ -607,9 +603,9 @@ os.write(1,b'FIXED_WORKER_MARKER\\n')
 
         try:
             with patch.object(self.api, 'close', side_effect=success_then_error):
-                with self.assertRaises(OSError) as caught:
+                with self.assertRaises(OSError) as trapped:
                     owner.close()
-                self.assertIs(caught.exception.owner, owner)
+                self.assertIs(trapped.exception.owner, owner)
                 with self.assertRaises(OSError):
                     owner.close()
             self.api.handle_flags(caps['process_handle'])

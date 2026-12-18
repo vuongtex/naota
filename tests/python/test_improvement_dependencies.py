@@ -48,34 +48,34 @@ class DependencyTests(unittest.TestCase):
         )
 
     def test_declared_document_reads_exact_granted_bytes_and_keeps_runtime_coverage_explicit(self):
-        result = self.resolve()
-        self.assertEqual(result['verdict'], 'pass')
-        self.assertEqual(result['coverage'], 'declared_reference_graph')
+        outcome = self.resolve()
+        self.assertEqual(outcome['verdict'], 'pass')
+        self.assertEqual(outcome['coverage'], 'declared_reference_graph')
         self.assertEqual(
-            result['nodes'][0]['hash'], hashlib.sha256(self.first.read_bytes()).hexdigest()
+            outcome['nodes'][0]['hash'], hashlib.sha256(self.first.read_bytes()).hexdigest()
         )
-        self.assertEqual(result['nodes'][0]['content'].encode(), self.first.read_bytes())
-        self.assertNotEqual(result['runtime'], 'qualified')
+        self.assertEqual(outcome['nodes'][0]['content'].encode(), self.first.read_bytes())
+        self.assertNotEqual(outcome['runtime'], 'qualified')
 
     def test_file_existence_is_not_a_dependency_grant_and_new_refs_do_not_expand_scope(self):
         with patch(
             'improvement_trial_context._read',
             side_effect=AssertionError('Ungrant cannot open any file'),
         ):
-            result = self.resolve(
+            outcome = self.resolve(
                 before=b'Use references/ungranted.md\n', after=b'Use references/ungranted.md\n'
             )
-        self.assertEqual(result['verdict'], 'unknown')
-        self.assertTrue(result['unresolved'])
+        self.assertEqual(outcome['verdict'], 'unknown')
+        self.assertTrue(outcome['unresolved'])
         with self.assertRaises(ValueError):
             self.resolve(after=b'Use references/checks.md and scripts/new.py\n')
 
-    def test_changed_dependency_after_capture_never_uses_stale_or_missing_fallback(self):
+    def test_modified_dependency_after_capture_never_uses_stale_or_absent_fallback(self):
         self.first.write_text('Changed owner dependency.\n', encoding='utf-8')
         with self.assertRaises(IM.ConflictError):
             self.resolve()
 
-    def test_captured_executable_is_data_and_never_runtime_qualification(self):
+    def test_captured_executable_is_content_and_never_runtime_qualification(self):
         script = self.root / 'skills/report/scripts/validate.py'
         script.parent.mkdir()
         script.write_text(
@@ -86,14 +86,14 @@ class DependencyTests(unittest.TestCase):
             surface={'kind': 'dependency-test'},
             complete_plan=True,
         )
-        result = self.resolve(
+        outcome = self.resolve(
             before=b'Use scripts/validate.py\n',
             after=b'Use scripts/validate.py\n',
             capture=captured,
         )
-        self.assertEqual(result['verdict'], 'unknown')
-        self.assertEqual(result['runtime'], 'unsupported_executable_dependency')
-        self.assertEqual(result['nodes'][0]['content'].encode(), script.read_bytes())
+        self.assertEqual(outcome['verdict'], 'unknown')
+        self.assertEqual(outcome['runtime'], 'unsupported_executable_dependency')
+        self.assertEqual(outcome['nodes'][0]['content'].encode(), script.read_bytes())
 
     def test_transitive_document_refs_are_granted_individually_and_cycles_stay_unknown(self):
         child = self.first.with_name('child.md')
@@ -104,29 +104,31 @@ class DependencyTests(unittest.TestCase):
             ContextSource('child', self.root, 'skills/report/references/child.md'),
         ]
         captured = capture_context(sources, surface={'kind': 'dependency-test'}, complete_plan=True)
-        result = self.resolve(capture=captured)
-        self.assertEqual(result['verdict'], 'pass')
-        self.assertEqual({node['ref'] for node in result['nodes']}, {'checks', 'child'})
+        outcome = self.resolve(capture=captured)
+        self.assertEqual(outcome['verdict'], 'pass')
+        self.assertEqual({node['ref'] for node in outcome['nodes']}, {'checks', 'child'})
         child.write_text('See [parent](checks.md).\n', encoding='utf-8')
         captured = capture_context(sources, surface={'kind': 'dependency-test'}, complete_plan=True)
-        result = self.resolve(capture=captured)
-        self.assertEqual(result['verdict'], 'unknown')
-        self.assertTrue(any(item['reason'] == 'dependency_cycle' for item in result['unresolved']))
+        outcome = self.resolve(capture=captured)
+        self.assertEqual(outcome['verdict'], 'unknown')
+        self.assertTrue(
+            any(entry['reason'] == 'dependency_cycle' for entry in outcome['unresolved'])
+        )
 
-    def test_discovery_or_metadata_projection_does_not_grant_unprojected_file_body(self):
+    def test_discovery_or_metadata_projection_does_not_grant_unprojected_file_content_body(self):
         from improvement_trial_semantics import capture_semantics
 
-        original = self.capture['sources'][0]
+        initial = self.capture['sources'][0]
         projection = {'description': 'Metadata only.'}
         source = {
             'kind': 'file',
             'ref': 'metadata-only',
-            'locator': {'root': str(self.root), 'relative': original['relative']},
+            'locator': {'root': str(self.root), 'relative': initial['relative']},
             'role': 'authority',
             'required': True,
             'present': True,
-            'identity': original['identity'],
-            'hash': original['hash'],
+            'identity': initial['identity'],
+            'hash': initial['hash'],
             'projection': projection,
             'projection_hash': IM._hash(projection),
         }
@@ -140,9 +142,9 @@ class DependencyTests(unittest.TestCase):
             'improvement_trial_context._read',
             side_effect=AssertionError('Metadata grant cannot read the whole file'),
         ):
-            result = self.resolve(capture=captured)
-        self.assertEqual(result['verdict'], 'unknown')
-        self.assertEqual(result['nodes'], [])
+            outcome = self.resolve(capture=captured)
+        self.assertEqual(outcome['verdict'], 'unknown')
+        self.assertEqual(outcome['nodes'], [])
 
 
 if __name__ == '__main__':

@@ -36,9 +36,9 @@ class ComposeOutcomeTests(ComposeApiTests):
         )
         self.assertEqual(await self.cold(), [])
         for version in (5, 6, 7):
-            with closing(self.h.store._conn()) as connection:
-                connection.execute('UPDATE improvement_schema SET version=? WHERE id=1', (version,))
-                connection.commit()
+            with closing(self.h.store._conn()) as db_conn:
+                db_conn.execute('UPDATE improvement_schema SET version=? WHERE id=1', (version,))
+                db_conn.commit()
             self.assertEqual(await self.cold(), [])
         self.assertEqual(
             (await self.request('GET', '/compose-outcomes?brain=other')).status_code, 403
@@ -63,19 +63,19 @@ class ComposeOutcomeTests(ComposeApiTests):
         begun = await asyncio.to_thread(
             self.service.composer._begin, self.owner, payload, 'cold-outcomes-interrupted'
         )
-        (row,) = await self.cold()
+        (record,) = await self.cold()
         self.assertEqual(
-            (row['status'], row['operation_status']), ('operation_recorded', 'pending')
+            (record['status'], record['operation_status']), ('operation_recorded', 'pending')
         )
-        self.assertEqual(row['operation_id'], begun['operation_id'])
-        self.assertEqual(row['authority_status'], 'not_checked')
-        self.assertFalse(row['business_proof'])
+        self.assertEqual(record['operation_id'], begun['operation_id'])
+        self.assertEqual(record['authority_status'], 'not_checked')
+        self.assertFalse(record['business_proof'])
         self.assertEqual(self.h.queries, 0)
-        current = self.service.records.get(self.owner, self.experiment)
+        active = self.service.records.get(self.owner, self.experiment)
         await self.service.cancel(
             self.owner,
             self.experiment,
-            expected_generation=current['generation'],
+            expected_generation=active['generation'],
             event_key='outcomes-stop-interrupted-start',
         )
         (stopped,) = await self.cold()
@@ -83,11 +83,11 @@ class ComposeOutcomeTests(ComposeApiTests):
             (stopped['status'], stopped['operation_status']), ('operation_recorded', 'cancelled')
         )
 
-    async def test_invalid_output_has_outcome_without_publication_and_current_revoked_grant(self):
+    async def test_invalid_output_has_outcome_without_publication_and_active_revoked_grant(self):
         self.synthetic_native()
         self.h.raw = 'Malformed synthetic output'
-        result = await self.control('compose', authorization_id=self.saved['authorization_id'])
-        self.assertEqual(result['status'], 'invalid_output')
+        outcome = await self.control('compose', authorization_id=self.saved['authorization_id'])
+        self.assertEqual(outcome['status'], 'invalid_output')
         await self.control(
             'compose-revoke',
             authorization_id=self.saved['authorization_id'],
@@ -97,35 +97,35 @@ class ComposeOutcomeTests(ComposeApiTests):
         self.assets.set_policy(
             self.owner, 'off', expected_version=0, event_key='outcomes-off-after-invalid'
         )
-        (row,) = await self.cold()
+        (record,) = await self.cold()
         self.assertEqual(
-            (row['status'], row['authorization_status']), ('invalid_output', 'revoked')
+            (record['status'], record['authorization_status']), ('invalid_output', 'revoked')
         )
-        self.assertEqual(row['operation_id'], result['operation_id'])
-        self.assertNotIn('candidates', row)
+        self.assertEqual(record['operation_id'], outcome['operation_id'])
+        self.assertNotIn('candidates', record)
         self.assertEqual((await self.request('GET', '/compositions')).json()['compositions'], [])
 
     async def test_unknown_native_incomplete_is_not_qualified(self):
         self.synthetic_native(qualified=False)
-        result = await self.control('compose', authorization_id=self.saved['authorization_id'])
-        self.assertEqual(result['status'], 'native_incomplete')
-        (row,) = await self.cold()
-        self.assertEqual(row['status'], 'native_incomplete')
-        self.assertFalse(row['business_proof'])
+        outcome = await self.control('compose', authorization_id=self.saved['authorization_id'])
+        self.assertEqual(outcome['status'], 'native_incomplete')
+        (record,) = await self.cold()
+        self.assertEqual(record['status'], 'native_incomplete')
+        self.assertFalse(record['business_proof'])
 
-    async def test_keep_base_links_publication_and_rejects_ambiguous_history(self):
+    async def test_retain_base_links_publication_and_rejects_ambiguous_history(self):
         self.synthetic_native()
-        result = await self.control('compose', authorization_id=self.saved['authorization_id'])
-        (row,) = await self.cold()
-        self.assertEqual(row['status'], 'keep_base')
-        self.assertEqual(row['composition_id'], result['composition_id'])
-        with closing(self.h.store._conn()) as connection:
+        outcome = await self.control('compose', authorization_id=self.saved['authorization_id'])
+        (record,) = await self.cold()
+        self.assertEqual(record['status'], 'keep_base')
+        self.assertEqual(record['composition_id'], outcome['composition_id'])
+        with closing(self.h.store._conn()) as db_conn:
             with self.assertRaisesRegex(sqlite3.IntegrityError, 'immutable_improvement_history'):
-                connection.execute(
+                db_conn.execute(
                     "UPDATE improvement_events SET request_hash='bad' WHERE operation='compose_generate'"
                 )
             self.assets._event(
-                connection,
+                db_conn,
                 self.owner,
                 'outcomes-ambiguous-start',
                 'compose_generate_start',
@@ -135,7 +135,7 @@ class ComposeOutcomeTests(ComposeApiTests):
                 },
                 {'experiment_id': self.experiment},
             )
-            connection.commit()
+            db_conn.commit()
         response = await self.request('GET', '/compose-outcomes')
         self.assertEqual(response.status_code, 409, response.text)
 

@@ -71,22 +71,22 @@ class ManifestFourTests(unittest.TestCase):
                 value.pop('effective_view')
             self.assertEqual(SB._manifest(value), value)
             if version < 3:
-                expected_assets = SB._json(value['assets'])
+                wanted_assets = SB._json(value['assets'])
             else:
-                expected_assets = (
+                wanted_assets = (
                     'Read the selected skill using mcp__skill__skill_asset_read with these exact arguments:\n'
                     + SB._json(F.skill_args(value))
                     + '\nUse the returned pinned instructions for this task.'
                 )
-            expected = (
+            wanted = (
                 value['baseline_context']['content']
                 + '\n\n<effective_assets>\n'
-                + expected_assets
+                + wanted_assets
                 + '\n</effective_assets>\n\n<public_acceptance>\n'
                 + SB._json(value['public_contract']['content'])
                 + '\n</public_acceptance>'
             )
-            self.assertEqual(SB.trial_system_prompt(value).encode(), expected.encode())
+            self.assertEqual(SB.trial_system_prompt(value).encode(), wanted.encode())
             effective = {
                 'context': value['baseline_context']['hash'],
                 'bundle': value['bundle_hash'],
@@ -98,15 +98,15 @@ class ManifestFourTests(unittest.TestCase):
                 effective['effective_view'] = value['effective_view']
             self.assertEqual(SB._effective_hash(value), SB._hash(effective))
 
-    def test_four_skill_broker_exact_bytes_and_binding_refuse_foreign_data(self):
+    def test_four_skill_broker_exact_bytes_and_pairing_refuse_foreign_content(self):
         value = self.value()
         binding = self.binding(value)
         broker = SkillAssetBroker(value, **binding)
         args = F.skill_args(value)
-        result = broker.read(args)
-        self.assertEqual(result['content'].encode(), F.SKILL_CONTENT.encode())
-        self.assertEqual({key: result[key] for key in binding}, binding)
-        self.assertEqual(result['effective_view'], value['effective_view'])
+        outcome = broker.read(args)
+        self.assertEqual(outcome['content'].encode(), F.SKILL_CONTENT.encode())
+        self.assertEqual({key: outcome[key] for key in binding}, binding)
+        self.assertEqual(outcome['effective_view'], value['effective_view'])
         for changes in (
             {'view_id': 'foreign'},
             {'view_hash': '0' * 64},
@@ -133,12 +133,12 @@ class ManifestFourTests(unittest.TestCase):
             (F.SKILL, F.skill_args(value), F.SKILL_CONTENT),
             (F.FIXTURE, F.fixture_args(), F.FIXTURE_CONTENT),
         ):
-            result = broker.read(tool, args)
-            self.assertEqual(set(result), F.ENVELOPE_FIELDS)
-            self.assertEqual(result['result']['content'].encode(), content.encode())
-            self.assertEqual(result['request_hash'], SB._hash(args))
-            self.assertEqual(broker.observations[-1]['response_text'], SB._json(result))
-            result['result']['content'] = 'return mutation'
+            outcome = broker.read(tool, args)
+            self.assertEqual(set(outcome), F.ENVELOPE_FIELDS)
+            self.assertEqual(outcome['result']['content'].encode(), content.encode())
+            self.assertEqual(outcome['request_hash'], SB._hash(args))
+            self.assertEqual(broker.observations[-1]['response_text'], SB._json(outcome))
+            outcome['result']['content'] = 'return mutation'
         value['assets'][0]['content'] = 'input mutation'
         history = broker.observations
         history[0]['request'].clear()
@@ -158,7 +158,7 @@ class ManifestFourOutcomeTests(unittest.TestCase):
         args = F.skill_args(self.value) if tool == F.SKILL else F.fixture_args()
         if foreign:
             args.update({'asset_id': 'foreign'} if tool == F.SKILL else {'snapshot_id': 'foreign'})
-        result = self.broker.read(tool, args)
+        outcome = self.broker.read(tool, args)
         return [
             {
                 'type': 'tool_call',
@@ -170,7 +170,7 @@ class ManifestFourOutcomeTests(unittest.TestCase):
             {
                 'type': 'tool_result',
                 'id': identifier,
-                'content': [{'type': 'text', 'text': SB._json(result)}],
+                'content': [{'type': 'text', 'text': SB._json(outcome)}],
                 'is_error': flag,
                 'native_is_error': flag,
                 'session_id': 'session-a',
@@ -185,9 +185,9 @@ class ManifestFourOutcomeTests(unittest.TestCase):
     def events(self, *reads):
         return [
             {'type': 'native_system', 'subtype': 'init', 'data': {'session_id': 'session-a'}}
-        ] + [item for read in reads for item in read]
+        ] + [entry for read in reads for entry in read]
 
-    def test_four_exact_skill_and_fixture_delivery_preserves_raw_none_flags(self):
+    def test_four_exact_skill_and_fixture_delivery_preserves_unparsed_none_flags(self):
         events = self.events(self.read(F.SKILL, 'skill'), self.read(F.FIXTURE, 'fixture'))
         frozen = copy.deepcopy(events)
         proof = correlate_read_outcomes(self.value, self.workspace, events)
@@ -196,7 +196,7 @@ class ManifestFourOutcomeTests(unittest.TestCase):
         self.assertTrue(all(p['native_error_value'] is None for p in proof['proofs']))
         self.assertEqual(events, frozen)
 
-    def test_four_native_denial_true_is_distinct_from_missing_or_false_flag(self):
+    def test_four_native_denial_true_is_distinct_from_absent_or_false_flag(self):
         for flag, verdict in ((True, 'pass'), (None, 'unknown'), (False, 'fail')):
             self.broker = PinnedReadOutcomeBroker(self.value, **self.workspace)
             events = self.events(self.read(F.SKILL, 'denied', flag=flag, foreign=True))

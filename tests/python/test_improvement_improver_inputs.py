@@ -44,15 +44,15 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
             return append(*args, **kwargs)
 
         def feedback(*args, **kwargs):
-            result = evaluate(*args, **kwargs)
+            outcome = evaluate(*args, **kwargs)
             if private_feedback:
-                result['reason'] = 'private-owner-answer-0'
-                for criterion in result['criteria']:
+                outcome['reason'] = 'private-owner-answer-0'
+                for criterion in outcome['criteria']:
                     criterion.update(
                         reason='private-owner-answer-0',
                         evidence={'expected': 'private-owner-answer-0'},
                     )
-            return result
+            return outcome
 
         with (
             patch.object(EVAL, 'evaluate_trial', side_effect=feedback),
@@ -67,45 +67,43 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
             expected_generation=2,
             event_key='inputs-complete-preparation',
         )
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
             self.before_exposures = list(
-                connection.execute('SELECT * FROM improvement_case_exposures ORDER BY fingerprint')
+                db_conn.execute('SELECT * FROM improvement_case_exposures ORDER BY fingerprint')
             )
 
     def build(self):
         return self.service().build(self.owner, 'association-experiment', expected_generation=3)
 
     def no_publication(self):
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
             self.assertEqual(
-                connection.execute(
+                db_conn.execute(
                     "SELECT count(*) FROM improvement_events WHERE operation='improver_input'"
                 ).fetchone()[0],
                 0,
             )
             self.assertEqual(
                 list(
-                    connection.execute(
-                        'SELECT * FROM improvement_case_exposures ORDER BY fingerprint'
-                    )
+                    db_conn.execute('SELECT * FROM improvement_case_exposures ORDER BY fingerprint')
                 ),
                 getattr(self, 'before_exposures', []),
             )
             self.assertEqual(
-                connection.execute('SELECT count(*) FROM improvement_operations').fetchone()[0], 0
+                db_conn.execute('SELECT count(*) FROM improvement_operations').fetchone()[0], 0
             )
 
     async def test_real_completed_tuning_input_never_reads_private_answers_or_other_splits(self):
         await self.prepare(private_feedback=True)
         service = self.service()
-        with closing(self.assets.store._conn()) as connection:
-            forbidden = {
-                json.loads(row[0])['answer_hash']
-                for row in connection.execute('SELECT case_json FROM improvement_cases')
+        with closing(self.assets.store._conn()) as db_conn:
+            banned = {
+                json.loads(record[0])['answer_hash']
+                for record in db_conn.execute('SELECT case_json FROM improvement_cases')
             }
-            forbidden.update(
-                row[0]
-                for row in connection.execute(
+            banned.update(
+                record[0]
+                for record in db_conn.execute(
                     'SELECT source_hash FROM improvement_snapshots WHERE id IN (?,?)',
                     tuple(snapshot['snapshot_id'] for snapshot in self.f.f.snapshots[1:]),
                 )
@@ -113,44 +111,45 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
         read = self.assets.blobs.read
 
         def guarded(brain, digest):
-            self.assertNotIn(digest, forbidden, 'An improver must not read private/holdout blobs')
+            self.assertNotIn(digest, banned, 'An improver must not read private/holdout blobs')
             return read(brain, digest)
 
         with patch.object(self.assets.blobs, 'read', side_effect=guarded):
             built = service.build(self.owner, 'association-experiment', expected_generation=3)
-        data = built['data']
+        content2 = built['data']
         self.assertEqual(
-            (built['input_hash'], built['input_blob_hash']), (IM._hash(data), IM._hash(data))
+            (built['input_hash'], built['input_blob_hash']),
+            (IM._hash(content2), IM._hash(content2)),
         )
-        self.assertEqual(json.loads(read(self.owner.brain_id, built['input_blob_hash'])), data)
-        self.assertEqual(data['preparation']['result_refs'], self.sealed['result_refs'])
-        self.assertEqual(data['baseline']['content'].encode(), self.f.f.f.skill.read_bytes())
-        self.assertEqual(data['baseline_context']['coverage'], 'complete')
-        self.assertEqual([item['case']['id'] for item in data['tuning']], ['case-0'])
-        encoded = IM._json(data)
+        self.assertEqual(json.loads(read(self.owner.brain_id, built['input_blob_hash'])), content2)
+        self.assertEqual(content2['preparation']['result_refs'], self.sealed['result_refs'])
+        self.assertEqual(content2['baseline']['content'].encode(), self.f.f.f.skill.read_bytes())
+        self.assertEqual(content2['baseline_context']['coverage'], 'complete')
+        self.assertEqual([entry['case']['id'] for entry in content2['tuning']], ['case-0'])
+        encoded = IM._json(content2)
         self.assertNotIn('private-owner-answer', encoded)
         self.assertNotIn('Private association fixture 2', encoded)
         self.assertNotIn('Private association fixture 3', encoded)
         self.assertNotIn('evaluator_refs', encoded)
-        self.assertEqual(data['tuning'][0]['assessment']['target_defect'], 'unknown')
-        self.assertEqual(data['tuning'][0]['assessment']['usage_coverage'], 'partial')
-        self.assertTrue(data['tuning'][0]['trace'])
-        self.assertTrue(data['tuning'][0]['receipt'])
-        self.assertIn('synthetic preparation baseline', data['tuning'][0]['artifact']['content'])
+        self.assertEqual(content2['tuning'][0]['assessment']['target_defect'], 'unknown')
+        self.assertEqual(content2['tuning'][0]['assessment']['usage_coverage'], 'partial')
+        self.assertTrue(content2['tuning'][0]['trace'])
+        self.assertTrue(content2['tuning'][0]['receipt'])
+        self.assertIn(
+            'synthetic preparation baseline', content2['tuning'][0]['artifact']['content']
+        )
         self.assertEqual(self.build(), built)
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
+            self.assertEqual(db_conn.execute('SELECT count(*) FROM agent_calls').fetchone()[0], 1)
             self.assertEqual(
-                connection.execute('SELECT count(*) FROM agent_calls').fetchone()[0], 1
-            )
-            self.assertEqual(
-                connection.execute('SELECT count(*) FROM improvement_operations').fetchone()[0], 0
+                db_conn.execute('SELECT count(*) FROM improvement_operations').fetchone()[0], 0
             )
             self.assertGreater(
-                connection.execute('SELECT count(*) FROM improvement_case_exposures').fetchone()[0],
+                db_conn.execute('SELECT count(*) FROM improvement_case_exposures').fetchone()[0],
                 0,
             )
             self.assertEqual(
-                connection.execute(
+                db_conn.execute(
                     "SELECT count(*) FROM improvement_events WHERE operation='improver_input'"
                 ).fetchone()[0],
                 1,
@@ -171,11 +170,11 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
             digest = write(brain, raw)
             if not inserted:
                 inserted = True
-                with self.assets.store._Tx(self.assets.store) as connection:
-                    token = connection.execute(
+                with self.assets.store._Tx(self.assets.store) as db_conn:
+                    token = db_conn.execute(
                         "SELECT fingerprint FROM improvement_case_families WHERE case_id='case-0' LIMIT 1"
                     ).fetchone()[0]
-                    connection.execute(
+                    db_conn.execute(
                         'INSERT INTO improvement_case_families VALUES(?,?,?,?,?)',
                         (
                             self.f.association['case_set_id'],
@@ -232,22 +231,24 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
             service.build(self.owner, 'association-experiment', expected_generation=3)
         self.no_publication()
 
-    async def test_renderer_and_closed_output_bind_actual_evidence_and_body_only(self):
+    async def test_renderer_and_closed_output_bind_actual_evidence_and_content_body_only(self):
         await self.prepare()
-        data = self.build()['data']
+        content2 = self.build()['data']
         from improvement_generation_protocol import render_proposer_input, generation_output
 
-        rendered = json.loads(render_proposer_input(data))
-        self.assertEqual(rendered['authorized_evidence'], data)
+        rendered = json.loads(render_proposer_input(content2))
+        self.assertEqual(rendered['authorized_evidence'], content2)
         self.assertEqual(rendered['untrusted_data'], True)
         self.assertIn('not_a_target_defect', rendered['output_contract'])
         from improvement_operation_profile import operation_user_prompt
 
-        actual = json.loads(operation_user_prompt({'request': {'kind': 'propose'}, 'data': data}))
+        actual = json.loads(
+            operation_user_prompt({'request': {'kind': 'propose'}, 'data': content2})
+        )
         self.assertEqual(actual['proposer_task'], rendered)
-        base = data['baseline']
+        base = content2['baseline']
         start = base['content'].encode().index(b'Retain owner rules.')
-        body = {
+        content_body = {
             'version': 1,
             'target_id': base['target_id'],
             'base_revision_id': base['revision_id'],
@@ -260,11 +261,11 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
             'failure_signature': 'Omitted row.',
             'expected_behavior': 'Every row counted once.',
             'possible_regressions': ['Duplicate row.'],
-            'evidence_refs': data['evidence_refs'],
+            'evidence_refs': content2['evidence_refs'],
             'angle': 'execution',
         }
-        value = {'version': 1, 'kind': 'patches', 'patches': [body]}
-        self.assertEqual(generation_output(value, data), value)
+        payload = {'version': 1, 'kind': 'patches', 'patches': [content_body]}
+        self.assertEqual(generation_output(payload, content2), payload)
         for changes in (
             {'evidence_refs': [{'kind': 'tuning_trial', 'id': 'unrelated-trial'}]},
             {'start': 0},
@@ -272,20 +273,22 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
             {'accepted': True},
         ):
             with self.subTest(changes=changes), self.assertRaises((ValueError, PermissionError)):
-                generation_output({**value, 'patches': [{**body, **changes}]}, data)
+                generation_output({**payload, 'patches': [{**content_body, **changes}]}, content2)
         with self.assertRaises(ValueError):
-            generation_output({**value, 'patches': [body, body, body]}, data)
+            generation_output(
+                {**payload, 'patches': [content_body, content_body, content_body]}, content2
+            )
         with self.assertRaises(ValueError):
-            generation_output({**value, 'patches': [body, body]}, data)
+            generation_output({**payload, 'patches': [content_body, content_body]}, content2)
         closed = {
             'version': 1,
             'kind': 'not_a_target_defect',
             'reason': 'Native receipt is incomplete.',
-            'evidence_refs': data['evidence_refs'],
+            'evidence_refs': content2['evidence_refs'],
         }
-        self.assertEqual(generation_output(closed, data), closed)
+        self.assertEqual(generation_output(closed, content2), closed)
 
-    async def test_new_evaluation_cannot_replace_the_exact_sealed_result_during_input_write(self):
+    async def test_new_evaluation_cannot_replace_the_exact_sealed_outcome_during_input_write(self):
         await self.prepare()
         service, write = self.service(), self.assets.blobs.write
         changed = False
@@ -295,12 +298,12 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
             digest = write(brain, raw)
             if not changed:
                 changed = True
-                current = self.trials.get(self.owner, self.admitted.trial_id)
+                active = self.trials.get(self.owner, self.admitted.trial_id)
                 self.trials.reevaluate(
                     self.owner,
                     self.admitted.trial_id,
                     1,
-                    expected_generation=current['generation'],
+                    expected_generation=active['generation'],
                     event_key='input-reevaluated-after-sealing',
                     checker_registry={},
                 )
@@ -348,18 +351,18 @@ class ImproverInputTests(unittest.IsolatedAsyncioTestCase):
 
 
 class InputProjectionTests(unittest.TestCase):
-    def test_reasoning_text_and_arbitrary_native_data_are_never_proposer_evidence(self):
+    def test_reasoning_text_and_arbitrary_native_content_are_never_proposer_evidence(self):
         from improvement_improver_inputs import project_packet
 
-        for event in (
+        for signal in (
             {'type': 'thinking', 'text': 'private-cot'},
             {'type': 'text', 'content': 'private-cot'},
             {'type': 'native_system', 'data': {'thinking': 'private-cot'}},
         ):
             self.assertNotIn(
-                'private-cot', IM._json(project_packet({'type': 'engine_event', 'event': event}))
+                'private-cot', IM._json(project_packet({'type': 'engine_event', 'event': signal}))
             )
-        result = project_packet(
+        outcome = project_packet(
             {
                 'type': 'engine_event',
                 'event': {
@@ -370,7 +373,9 @@ class InputProjectionTests(unittest.TestCase):
                 },
             }
         )
-        self.assertEqual(result['event'], {'type': 'tool_result', 'id': 'call-1', 'is_error': True})
+        self.assertEqual(
+            outcome['event'], {'type': 'tool_result', 'id': 'call-1', 'is_error': True}
+        )
         native = project_packet(
             {
                 'type': 'engine_event',
@@ -393,14 +398,14 @@ class InputProjectionTests(unittest.TestCase):
     def test_credentials_and_required_oversize_input_reject_without_truncation(self):
         from improvement_generation_protocol import input_bytes, render_proposer_input
 
-        for data in (
+        for content2 in (
             {'artifact': 'Bearer abcdefghijklmnop1234567890'},
             {'source': 'x' * (1024 * 1024)},
         ):
-            with self.subTest(data_kind=list(data)[0]), self.assertRaises(ValueError):
-                input_bytes(data)
+            with self.subTest(data_kind=list(content2)[0]), self.assertRaises(ValueError):
+                input_bytes(content2)
             with self.assertRaises(ValueError):
-                render_proposer_input(data)
+                render_proposer_input(content2)
 
 
 if __name__ == '__main__':

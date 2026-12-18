@@ -22,9 +22,9 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
     body_patch = fixtures.ProposalTests.body_patch
 
     def service(self):
-        trials = OwnerTrialService(self.host)
-        self.addAsyncCleanup(trials.close)
-        service = ExperimentService(self.f.plans, trials)
+        attempts2 = OwnerTrialService(self.host)
+        self.addAsyncCleanup(attempts2.close)
+        service = ExperimentService(self.f.plans, attempts2)
         self.addAsyncCleanup(service.close)
         return service
 
@@ -46,12 +46,12 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
             '_snapshot_observe',
             side_effect=AssertionError('Stop must not capture source'),
         ):
-            result = await self.stop(service)
-        self.assertEqual(result['current']['phase'], 'cancelled')
-        trial = service.trials.get(self.owner, self.admitted.trial_id)
-        self.assertEqual(trial['status'], 'cancelled')
-        with closing(self.assets.store._conn()) as connection:
-            call = connection.execute(
+            outcome = await self.stop(service)
+        self.assertEqual(outcome['current']['phase'], 'cancelled')
+        attempt_run = service.trials.get(self.owner, self.admitted.trial_id)
+        self.assertEqual(attempt_run['status'], 'cancelled')
+        with closing(self.assets.store._conn()) as db_conn:
+            call = db_conn.execute(
                 'SELECT c.status,c.engine_at FROM agent_calls c JOIN '
                 'improvement_trial_attempts a ON a.call_id=c.id WHERE a.trial_id=?',
                 (self.admitted.trial_id,),
@@ -93,12 +93,12 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
             '_snapshot_observe',
             side_effect=AssertionError('Stop must not capture source'),
         ):
-            result = await self.stop(service)
-        row = service.execution.get(self.owner, begun['operation_id'])
-        self.assertEqual((row['status'], row['attempt']), ('cancelled', 0))
-        self.assertEqual(result['current']['phase'], 'cancelled')
+            outcome = await self.stop(service)
+        record = service.execution.get(self.owner, begun['operation_id'])
+        self.assertEqual((record['status'], record['attempt']), ('cancelled', 0))
+        self.assertEqual(outcome['current']['phase'], 'cancelled')
 
-    async def test_stop_cancels_marked_native_before_joining_entire_proposer(self):
+    async def test_halt_aborts_marked_native_before_joining_entire_proposer(self):
         await self.prepare()
         service = self.service()
         self.assertTrue(
@@ -128,25 +128,25 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(stopped['current']['phase'], 'cancelled')
                 self.assertTrue(self.closed.is_set())
                 self.assertTrue(generated.done())
-                with closing(self.assets.store._conn()) as connection:
-                    row = connection.execute('SELECT status FROM improvement_operations').fetchone()
-                    call = connection.execute(
+                with closing(self.assets.store._conn()) as db_conn:
+                    record = db_conn.execute('SELECT status FROM improvement_operations').fetchone()
+                    call = db_conn.execute(
                         "SELECT status,engine_at FROM agent_calls WHERE purpose='improve_propose'"
                     ).fetchone()
                     self.assertEqual(
-                        connection.execute(
+                        db_conn.execute(
                             'SELECT count(*) FROM improvement_skill_candidates'
                         ).fetchone()[0],
                         0,
                     )
-                self.assertEqual(row['status'], 'cancelled')
+                self.assertEqual(record['status'], 'cancelled')
                 self.assertIsNotNone(call['engine_at'])
                 self.assertNotEqual(call['status'], 'refunded')
             finally:
                 generated.cancel()
                 await asyncio.gather(generated, return_exceptions=True)
 
-    async def test_stop_waits_for_db_terminal_publication_thread_through_caller_cancellation(self):
+    async def test_halt_waits_for_db_terminal_publication_thread_through_caller_cancellation(self):
         await self.prepare()
         service = self.service()
         self.assertTrue(
@@ -158,11 +158,11 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
             IM._json({'version': 1, 'kind': 'patches', 'patches': [self.body_patch()]}),
         )
         service.operation_tasks.runner.adapter_factory = self.adapter
-        entered, release = threading.Event(), threading.Event()
+        joined, release = threading.Event(), threading.Event()
         publish = service.proposals._publish
 
         def delayed(*args, **kwargs):
-            entered.set()
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Publication thread was not released')
             return publish(*args, **kwargs)
@@ -184,7 +184,7 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
             )
             stopped = None
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 stopped = asyncio.create_task(self.stop(service))
                 for _ in range(200):
                     if self.current()['phase'] == 'stopping':
@@ -201,9 +201,9 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.current()['phase'], 'cancelled')
                 with self.assertRaises((IM.ConflictError, PermissionError)):
                     await generated
-                with closing(self.assets.store._conn()) as connection:
+                with closing(self.assets.store._conn()) as db_conn:
                     self.assertEqual(
-                        connection.execute(
+                        db_conn.execute(
                             'SELECT count(*) FROM improvement_proposal_publications'
                         ).fetchone()[0],
                         0,
@@ -214,13 +214,13 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
                     generated, *([] if stopped is None else [stopped]), return_exceptions=True
                 )
 
-    async def test_stop_joins_slow_preflight_and_fences_its_late_operation_creation(self):
+    async def test_halt_joins_slow_preflight_and_fences_its_late_operation_creation(self):
         await self.prepare()
         service = self.service()
-        entered, release = threading.Event(), threading.Event()
+        joined, release = threading.Event(), threading.Event()
 
         def preflight(*args):
-            entered.set()
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Preflight was not released')
             return {'supported': True, 'capability_hash': 'c' * 64}
@@ -238,7 +238,7 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
             )
             stopped = None
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 stopped = asyncio.create_task(self.stop(service))
                 for _ in range(200):
                     if self.current()['phase'] == 'stopping':
@@ -250,11 +250,11 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await stopped)['current']['phase'], 'cancelled')
                 with self.assertRaises((IM.ConflictError, PermissionError)):
                     await generated
-                with closing(self.assets.store._conn()) as connection:
+                with closing(self.assets.store._conn()) as db_conn:
                     self.assertEqual(
-                        connection.execute(
-                            'SELECT count(*) FROM improvement_operations'
-                        ).fetchone()[0],
+                        db_conn.execute('SELECT count(*) FROM improvement_operations').fetchone()[
+                            0
+                        ],
                         0,
                     )
             finally:
@@ -263,25 +263,25 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
                     generated, *([] if stopped is None else [stopped]), return_exceptions=True
                 )
 
-    async def test_selected_preparation_recovery_never_reads_an_unrelated_corrupt_journal(self):
+    async def test_selected_preparation_recovery_never_reads_an_unrelated_damaged_journal(self):
         service = self.service()
         unrelated = 'unrelated-native-operation'
         _, journal = service.execution.workspace._paths(unrelated, 1)
         journal.parent.mkdir(parents=True, exist_ok=True)
-        raw = b'{"state":"corrupt-unrelated-journal"}'
-        journal.write_bytes(raw)
+        unparsed = b'{"state":"corrupt-unrelated-journal"}'
+        journal.write_bytes(unparsed)
         deadline = service.trials.get(self.owner, self.admitted.trial_id)['request']['deadline_at']
         with patch('improvement_trials.time.time', return_value=deadline + 1):
-            result = await service.recover(
+            outcome = await service.recover(
                 self.owner, 'association-experiment', event_key='recover-selected-preparation'
             )
-        self.assertEqual(result['current']['phase'], 'preparing')
+        self.assertEqual(outcome['current']['phase'], 'preparing')
         self.assertEqual(
             service.trials.get(self.owner, self.admitted.trial_id)['status'], 'not_run'
         )
-        self.assertEqual(journal.read_bytes(), raw)
-        with closing(self.assets.store._conn()) as connection:
-            call = connection.execute(
+        self.assertEqual(journal.read_bytes(), unparsed)
+        with closing(self.assets.store._conn()) as db_conn:
+            call = db_conn.execute(
                 'SELECT c.status FROM agent_calls c JOIN improvement_trial_attempts a '
                 'ON a.call_id=c.id WHERE a.trial_id=?',
                 (self.admitted.trial_id,),
@@ -302,17 +302,17 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
             'improvement_operation_adapter.ClaudeOperationAdapter.verify',
             return_value={'supported': True, 'capability_hash': 'c' * 64},
         ):
-            result = await service.proposals.generate(
+            outcome = await service.proposals.generate(
                 self.owner,
                 'association-experiment',
                 expected_generation=3,
                 event_key='role-with-one-actual-infrastructure-retry',
             )
-        self.assertEqual(result['status'], 'proposals_staged')
+        self.assertEqual(outcome['status'], 'proposals_staged')
         self.assertEqual(self.native_queries, 2)
-        identifier = result['operation_id']
-        row = service.execution.get(self.owner, identifier)
-        self.assertEqual([a['status'] for a in row['attempts']], ['interrupted', 'completed'])
+        identifier = outcome['operation_id']
+        record = service.execution.get(self.owner, identifier)
+        self.assertEqual([a['status'] for a in record['attempts']], ['interrupted', 'completed'])
         handle = service.execution.workspace.acquire_execution(self.owner.brain_id, identifier, 2)
         self.assertIsNotNone(handle)
         generation = self.current()['generation']
@@ -330,13 +330,13 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
         unrelated.parent.mkdir(parents=True, exist_ok=True)
         before = b'{"unrelated":"invalid-journal"}'
         unrelated.write_bytes(before)
-        proven, cleanup = [], service.execution.workspace.cleanup_proven
+        proven, tidy = [], service.execution.workspace.cleanup_proven
 
-        def observed(operation_id, attempt, receipt):
+        def seen_state(operation_id, attempt, receipt):
             proven.append((operation_id, attempt))
-            return cleanup(operation_id, attempt, receipt)
+            return tidy(operation_id, attempt, receipt)
 
-        with patch.object(service.execution.workspace, 'cleanup_proven', side_effect=observed):
+        with patch.object(service.execution.workspace, 'cleanup_proven', side_effect=seen_state):
             recovered = await service.recover(
                 self.owner, 'association-experiment', event_key='recover-all-role-attempts-only'
             )
@@ -351,14 +351,14 @@ class ExperimentCStopTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(replay['acknowledgment'], stopped['acknowledgment'])
         self.assertEqual(replay['current']['phase'], 'cancelled')
-        with closing(self.assets.store._conn()) as connection:
-            calls = list(
-                connection.execute(
+        with closing(self.assets.store._conn()) as db_conn:
+            invocations = list(
+                db_conn.execute(
                     "SELECT status,engine_at FROM agent_calls WHERE purpose='improve_propose' ORDER BY id"
                 )
             )
-        self.assertEqual([c['status'] for c in calls], ['interrupted', 'ok'])
-        self.assertTrue(all(c['engine_at'] is not None for c in calls))
+        self.assertEqual([c['status'] for c in invocations], ['interrupted', 'ok'])
+        self.assertTrue(all(c['engine_at'] is not None for c in invocations))
 
 
 if __name__ == '__main__':

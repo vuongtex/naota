@@ -22,16 +22,15 @@ class ComposedBoundsTests(unittest.TestCase):
         self.addCleanup(fixture.doCleanups)
         return fixture
 
-    def test_stop_scope_keeps_all_three_tuning_comparisons_and_selected_final(self):
+    def test_halt_scope_keeps_all_three_tuning_comparisons_and_selected_last(self):
         fixture = self.fixture()
-        # Four independent comparisons of at most 4000 cells plus preparation.
         fixture.load(comparison=16000, preparation=2000)
         try:
             links, attempts, roles, role_attempts = fixture.snapshot()
         except IM.ConflictError:
             self.fail('Valid three tuning plus selected-final scope is refused before drain')
         self.assertEqual(len(links), 18000)
-        self.assertEqual(len({row['trial_id'] for row in links}), 18000)
+        self.assertEqual(len({record['trial_id'] for record in links}), 18000)
         self.assertEqual(len(attempts), 36000)
         self.assertEqual((roles, role_attempts), ([], []))
         fixture.connection.execute(
@@ -44,10 +43,9 @@ class ComposedBoundsTests(unittest.TestCase):
         with self.assertRaises(IM.ConflictError):
             fixture.snapshot()
 
-    def test_stop_scope_reads_six_roles_without_truncation_and_refuses_seventh(self):
+    def test_halt_scope_reads_six_roles_without_truncation_and_refuses_seventh(self):
         fixture = self.fixture()
-        connection = fixture.connection
-        # Complete fields actually consumed by the unchanged Records parser.
+        db_conn = fixture.connection
         for name, declaration in (
             ('request_json', 'TEXT'),
             ('request_hash', 'TEXT'),
@@ -64,7 +62,7 @@ class ComposedBoundsTests(unittest.TestCase):
             ('attempt', 'INTEGER'),
             ('created_at', 'REAL'),
         ):
-            connection.execute(
+            db_conn.execute(
                 'ALTER TABLE improvement_operations ADD COLUMN ' + name + ' ' + declaration
             )
         kinds = [
@@ -90,7 +88,7 @@ class ComposedBoundsTests(unittest.TestCase):
             }
             if kind == 'compose':
                 request['compose_authorization_id'] = 'synthetic_sql_consent'
-            row = {
+            record = {
                 'id': 'operation_' + str(index),
                 'brain_id': 'brain',
                 'experiment_id': 'experiment',
@@ -114,13 +112,13 @@ class ComposedBoundsTests(unittest.TestCase):
                 'attempt': 0,
                 'created_at': 1.0,
             }
-            connection.execute(
+            db_conn.execute(
                 'INSERT INTO improvement_operations('
-                + ','.join(row)
+                + ','.join(record)
                 + ') VALUES('
-                + ','.join('?' for _ in row)
+                + ','.join('?' for _ in record)
                 + ')',
-                tuple(row.values()),
+                tuple(record.values()),
             )
 
         for index in range(6):
@@ -129,16 +127,17 @@ class ComposedBoundsTests(unittest.TestCase):
         # these pending, zero-attempt structural rows.
         service = SimpleNamespace(execution=SimpleNamespace(records=OperationRecords))
         try:
-            snapshot = ExperimentService._snapshot(service, connection, 'brain', 'experiment')
+            snapshot = ExperimentService._snapshot(service, db_conn, 'brain', 'experiment')
         except IM.ConflictError:
             self.fail('Propose, repair, compose and three reviewers cannot all reach drain')
         self.assertEqual(
-            [row['id'] for row in snapshot[2]], ['operation_' + str(index) for index in range(6)]
+            [record['id'] for record in snapshot[2]],
+            ['operation_' + str(index) for index in range(6)],
         )
         self.assertEqual(snapshot[3], [])
         insert(6)
         with self.assertRaises(IM.ConflictError):
-            ExperimentService._snapshot(service, connection, 'brain', 'experiment')
+            ExperimentService._snapshot(service, db_conn, 'brain', 'experiment')
 
 
 if __name__ == '__main__':

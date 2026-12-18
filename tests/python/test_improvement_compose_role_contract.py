@@ -1,7 +1,8 @@
 """Compose transport contract through real existing components; no dispatch.
 
 Private workspace/CallLedger controls are explicitly synthetic/unexecuted. No
-compose consent service, native/account/model readiness or new bundle is claimed.
+compose consent service, native/account/model readiness or new bundle is
+claimed.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -42,11 +43,11 @@ class ComposeRoleContractTests(unittest.TestCase):
             'compose_authorization_id': 'ica_explicit_consent',
         }
 
-    def test_closed_new_compose_request_requires_distinct_role_and_consent_identifier(self):
-        value = self.request()
-        self.assertEqual(protocol.operation_request(value), value)
+    def test_closed_new_compose_req_obj_requires_distinct_role_and_consent_identifier(self):
+        payload2 = self.request()
+        self.assertEqual(protocol.operation_request(payload2), payload2)
         malformed = [
-            {**value, **change}
+            {**payload2, **change}
             for change in (
                 {'version': 1},
                 {'version': True},
@@ -59,38 +60,38 @@ class ComposeRoleContractTests(unittest.TestCase):
                 {'owner_ready': True},
             )
         ]
-        missing = dict(value)
-        missing.pop('compose_authorization_id')
-        malformed.append(missing)
+        absent = dict(payload2)
+        absent.pop('compose_authorization_id')
+        malformed.append(absent)
         for changed in malformed:
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 protocol.operation_request(changed)
 
     def test_historical_requests_stay_closed_version_one_without_consent_or_role_upgrading(self):
-        for kind, role, purpose, candidate, parent in (
+        for kind, role, purpose, proposal, parent in (
             ('propose', 'improver', 'improve_propose', None, None),
             ('repair', 'improver', 'improve_propose', None, 'io_original'),
             ('semantic', 'semantic_reviewer', 'improve_evaluate', 'isc_original', None),
         ):
-            value = self.request()
-            value.pop('compose_authorization_id')
-            value.update(
+            payload2 = self.request()
+            payload2.pop('compose_authorization_id')
+            payload2.update(
                 version=1,
                 kind=kind,
                 role=role,
                 purpose=purpose,
-                candidate_id=candidate,
+                candidate_id=proposal,
                 parent_id=parent,
             )
-            self.assertEqual(protocol.operation_request(value), value)
+            self.assertEqual(protocol.operation_request(payload2), payload2)
             for changes in ({'compose_authorization_id': 'ica_hidden'}, {'version': 2}):
                 with self.subTest(kind=kind, changes=changes), self.assertRaises(ValueError):
-                    protocol.operation_request({**value, **changes})
+                    protocol.operation_request({**payload2, **changes})
 
-    def test_worker_envelope_binds_composer_purpose_input_and_operation_without_extra_authority(
+    def test_worker_envelope_binds_composer_purpose_input_and_operation_without_additional_authority(
         self,
     ):
-        value = {
+        payload2 = {
             'version': 1,
             'sequence': 1,
             'type': 'worker_ready',
@@ -101,9 +102,9 @@ class ComposeRoleContractTests(unittest.TestCase):
             'input_hash': 'a' * 64,
             'capability_hash': 'c' * 64,
         }
-        parsed, raw = protocol.operation_packet(value)
-        self.assertEqual(parsed, value)
-        self.assertEqual(json.loads(raw), value)
+        parsed, unparsed = protocol.operation_packet(payload2)
+        self.assertEqual(parsed, payload2)
+        self.assertEqual(json.loads(unparsed), payload2)
         for changes in (
             {'purpose': 'improve_propose'},
             {'role': 'improver'},
@@ -111,25 +112,27 @@ class ComposeRoleContractTests(unittest.TestCase):
             {'native_ready': True},
         ):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
-                protocol.operation_packet({**value, **changes})
+                protocol.operation_packet({**payload2, **changes})
 
-    def test_actual_composer_workspace_keeps_input_and_receipt_identity_and_requires_native_format_two(
+    def test_actual_composer_work_area_keeps_input_and_receipt_identity_and_requires_native_format_two(
         self,
     ):
-        f = workspace.OperationWorkspaceTests()
-        f.setUp()
-        self.addCleanup(lambda: self.assertTrue(f.doCleanups(), 'Workspace fixture cleanup failed'))
-        value = workspace.materialization()
-        value.update(version=2, request=self.request(value['data']))
-        self.assertEqual(protocol.operation_materialization(value), value)
+        handle = workspace.OperationWorkspaceTests()
+        handle.setUp()
+        self.addCleanup(
+            lambda: self.assertTrue(handle.doCleanups(), 'Workspace fixture cleanup failed')
+        )
+        payload2 = workspace.materialization()
+        payload2.update(version=2, request=self.request(payload2['data']))
+        self.assertEqual(protocol.operation_materialization(payload2), payload2)
         with self.assertRaises(ValueError):
-            protocol.operation_materialization({**value, 'version': 1})
-        subject = f.workspace()
-        receipt = subject.prepare('operation-1', 1, value)
+            protocol.operation_materialization({**payload2, 'version': 1})
+        subject = handle.workspace()
+        receipt = subject.prepare('operation-1', 1, payload2)
         self.addCleanup(subject.cleanup_proven, 'operation-1', 1, receipt)
         self.assertEqual((receipt['role'], receipt['purpose']), ('composer', 'improve_compose'))
-        self.assertEqual(subject.validate(receipt), value)
-        self.assertEqual(subject.prepare('operation-1', 1, value), receipt)
+        self.assertEqual(subject.validate(receipt), payload2)
+        self.assertEqual(subject.prepare('operation-1', 1, payload2), receipt)
         foreign = {**receipt, 'purpose': 'improve_propose'}
         with self.assertRaises((ValueError, PermissionError)):
             subject.validate(foreign)
@@ -137,48 +140,50 @@ class ComposeRoleContractTests(unittest.TestCase):
     def test_actual_profile_renders_unchanged_upstream_method_and_preserves_exact_authorized_projection(
         self,
     ):
-        f = compose.ComposeProtocolTests()
-        f.setUp()
-        self.addCleanup(f.doCleanups)
-        data = copy.deepcopy(f.data)
+        handle = compose.ComposeProtocolTests()
+        handle.setUp()
+        self.addCleanup(handle.doCleanups)
+        data = copy.deepcopy(handle.data)
         manifest = {'version': 2, 'request': self.request(data), 'data': data}
         import improvement_harness2_compose as upstream
 
         with patch.object(upstream, 'compose_round', wraps=upstream.compose_round) as renderer:
-            result = json.loads(profile.operation_user_prompt(manifest))
+            outcome = json.loads(profile.operation_user_prompt(manifest))
         renderer.assert_called_once()
         self.assertEqual(renderer.call_args.kwargs, {'t': 1, 'k': 1})
-        self.assertEqual(result['request'], manifest['request'])
-        self.assertEqual(result['compose_task']['evidence_projection'], data)
-        self.assertEqual(result['compose_task']['output_contract']['candidate_limit'], 1)
-        self.assertIn('checkpoint 1 of 1', result['compose_task']['upstream_method'])
+        self.assertEqual(outcome['request'], manifest['request'])
+        self.assertEqual(outcome['compose_task']['evidence_projection'], data)
+        self.assertEqual(outcome['compose_task']['output_contract']['candidate_limit'], 1)
+        self.assertIn('checkpoint 1 of 1', outcome['compose_task']['upstream_method'])
         self.assertEqual(manifest['data'], data)
 
-    def test_actual_legacy_worker_refuses_composer_before_verifier_engine_or_ack(self):
+    def test_actual_legacy_worker_refuses_composer_before_verifier_engine_or_receipt(self):
         from improvement_operation_worker import run_request
 
-        f = workspace.OperationWorkspaceTests()
-        f.setUp()
-        self.addCleanup(lambda: self.assertTrue(f.doCleanups(), 'Workspace fixture cleanup failed'))
-        subject = f.workspace()
+        handle = workspace.OperationWorkspaceTests()
+        handle.setUp()
+        self.addCleanup(
+            lambda: self.assertTrue(handle.doCleanups(), 'Workspace fixture cleanup failed')
+        )
+        subject = handle.workspace()
         pin = {
             'version': 1,
             'provider': 'anthropic-cli',
             'engine_id': 'claude-sdk',
             'model': 'synthetic-unexecuted',
             'reasoning': 'medium',
-            'cli_path': str(f.root / 'never-launch.exe'),
+            'cli_path': str(handle.root / 'never-launch.exe'),
             'cli_hash': 'a' * 64,
             'cli_version': 'engineering',
             'sdk_version': '0.2.116',
             'profile_version': 'engineering',
             'profile_hash': 'b' * 64,
         }
-        value = workspace.materialization()
-        value.update(
-            version=2, request=self.request(value['data']), engine_config_hash=IM._hash(pin)
+        payload2 = workspace.materialization()
+        payload2.update(
+            version=2, request=self.request(payload2['data']), engine_config_hash=IM._hash(pin)
         )
-        receipt = subject.prepare('operation-1', 1, value)
+        receipt = subject.prepare('operation-1', 1, payload2)
         self.addCleanup(subject.cleanup_proven, 'operation-1', 1, receipt)
 
         async def control():
@@ -187,7 +192,7 @@ class ComposeRoleContractTests(unittest.TestCase):
         async def emit(event):
             self.fail('Legacy composer emitted readiness')
 
-        def forbidden(*args, **kwargs):
+        def banned(*args, **kwargs):
             self.fail('Legacy composer reached verifier or engine factory')
 
         payload = {
@@ -199,16 +204,14 @@ class ComposeRoleContractTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, 'operation_native_worker_required'):
             asyncio.run(
-                run_request(
-                    payload, control, emit, adapter_factory=forbidden, engine_factory=forbidden
-                )
+                run_request(payload, control, emit, adapter_factory=banned, engine_factory=banned)
             )
 
     def test_existing_ledger_reserves_composer_and_usage_keeps_actual_unobserved_attempt(self):
         with tempfile.TemporaryDirectory(prefix='compose-role-ledger-') as temporary:
             root = Path(temporary)
-            store = GoalStore(root / 'resonance.sqlite3')
-            ledger = CallLedger(store)
+            repository = GoalStore(root / 'resonance.sqlite3')
+            ledger = CallLedger(repository)
             identifier = ledger.reserve(
                 purpose='improve_compose',
                 reason_ref='improvement_operation:io_compose:attempt:1',

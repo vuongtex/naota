@@ -57,11 +57,12 @@ class PreflightAdmissionTests(unittest.TestCase):
             yield
 
     def admit(self):
-        owner = adapter.ClaudeTrialAdapter(self.pin)
+        account_owner = adapter.ClaudeTrialAdapter(self.pin)
         self.assertTrue(
-            callable(getattr(owner, 'admit_preflight', None)), 'native preflight admission missing'
+            callable(getattr(account_owner, 'admit_preflight', None)),
+            'native preflight admission missing',
         )
-        return owner.admit_preflight()
+        return account_owner.admit_preflight()
 
     def test_unregistered_source_refuses_before_binary_sdk_or_policy_observation(self):
         with (
@@ -81,23 +82,23 @@ class PreflightAdmissionTests(unittest.TestCase):
             ),
             patch.object(Path, 'open', side_effect=AssertionError('unregistered binary opened')),
         ):
-            result = self.admit()
-        self.assertEqual(result, {'admitted': False, 'reason': 'native_profile_unqualified'})
+            outcome = self.admit()
+        self.assertEqual(outcome, {'admitted': False, 'reason': 'native_profile_unqualified'})
 
-    def test_current_static_admission_reads_real_bytes_without_auth_or_live_capability(self):
+    def test_active_static_admission_reads_real_bytes_without_auth_or_live_capability(self):
         with self.admitted_metadata():
-            result = self.admit()
+            outcome = self.admit()
         self.assertEqual(
-            set(result), {'admitted', 'reason', 'runtime', 'profile_qualification_hash'}
+            set(outcome), {'admitted', 'reason', 'runtime', 'profile_qualification_hash'}
         )
-        self.assertTrue(result['admitted'])
-        self.assertIsNone(result['reason'])
-        self.assertEqual(result['runtime']['cli_hash'], self.pin['cli_hash'])
-        self.assertEqual(result['runtime']['profile_hash'], self.pin['profile_hash'])
-        self.assertNotIn('auth', result['runtime'])
-        self.assertNotIn('cli_version', result['runtime'])
-        self.assertNotIn('supported', result)
-        self.assertNotIn('capability_hash', result)
+        self.assertTrue(outcome['admitted'])
+        self.assertIsNone(outcome['reason'])
+        self.assertEqual(outcome['runtime']['cli_hash'], self.pin['cli_hash'])
+        self.assertEqual(outcome['runtime']['profile_hash'], self.pin['profile_hash'])
+        self.assertNotIn('auth', outcome['runtime'])
+        self.assertNotIn('cli_version', outcome['runtime'])
+        self.assertNotIn('supported', outcome)
+        self.assertNotIn('capability_hash', outcome)
 
     def test_configuration_source_sdk_policy_binary_and_known_runtime_drift_refuse(self):
         faults = {
@@ -122,10 +123,10 @@ class PreflightAdmissionTests(unittest.TestCase):
         }
         for name, fault in faults.items():
             with self.subTest(name=name), self.admitted_metadata(), fault():
-                result = self.admit()
-                self.assertFalse(result['admitted'])
-                self.assertNotIn('runtime', result)
-                self.assertNotIn('capability_hash', result)
+                outcome = self.admit()
+                self.assertFalse(outcome['admitted'])
+                self.assertNotIn('runtime', outcome)
+                self.assertNotIn('capability_hash', outcome)
 
 
 if __name__ == '__main__':

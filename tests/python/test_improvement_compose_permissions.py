@@ -63,15 +63,15 @@ class ComposePermissionTests(unittest.TestCase):
     def rows(self, table):
         with closing(self.store._conn()) as connection:
             return [
-                dict(row)
-                for row in connection.execute('SELECT * FROM ' + table + ' ORDER BY rowid')
+                dict(record)
+                for record in connection.execute('SELECT * FROM ' + table + ' ORDER BY rowid')
             ]
 
     def authorization_events(self):
         return [
-            row
-            for row in self.rows('improvement_events')
-            if row['operation'] == 'compose_authorize'
+            record
+            for record in self.rows('improvement_events')
+            if record['operation'] == 'compose_authorize'
         ]
 
     def counts_without_exposures(self):
@@ -97,7 +97,7 @@ class ComposePermissionTests(unittest.TestCase):
             return any(ComposePermissionTests.contains(child, expected) for child in value)
         return False
 
-    def test_explicit_owner_permission_persists_exact_immutable_links_and_small_encrypted_guard_without_dispatch(
+    def test_explicit_account_owner_permission_persists_exact_immutable_links_and_small_encrypted_guard_without_dispatch(
         self,
     ):
         before = self.counts_without_exposures()
@@ -126,9 +126,9 @@ class ComposePermissionTests(unittest.TestCase):
             (grants[0]['authorization_id'], grants[0]['status'], grants[0]['generation']),
             (saved['authorization_id'], 'active', 1),
         )
-        events = self.authorization_events()
-        self.assertEqual(len(events), 1)
-        metadata = json.loads(events[0]['result_json'])
+        signals = self.authorization_events()
+        self.assertEqual(len(signals), 1)
+        metadata = json.loads(signals[0]['result_json'])
         for key in (
             'authorization_id',
             'input_hash',
@@ -150,18 +150,18 @@ class ComposePermissionTests(unittest.TestCase):
             json.loads(self.assets.blobs.read(self.owner.brain_id, saved['basis_hash'])),
             current['basis'],
         )
-        raw_guard = self.assets.blobs.read(self.owner.brain_id, saved['guard_blob_hash'])
-        guard = json.loads(raw_guard)
-        self.assertLessEqual(len(raw_guard), MAX_ASSET_BYTES)
+        unparsed_guard = self.assets.blobs.read(self.owner.brain_id, saved['guard_blob_hash'])
+        guard = json.loads(unparsed_guard)
+        self.assertLessEqual(len(unparsed_guard), MAX_ASSET_BYTES)
         self.assertTrue(
             self.contains(guard, experiment), 'guard must bind the exact original experiment row'
         )
         self.assertNotIn(
             'technical-baseline',
-            raw_guard.decode(),
+            unparsed_guard.decode(),
             'guard stores links, not bulk trial artifact text',
         )
-        self.assertNotIn('private-owner-answer-', raw_guard.decode())
+        self.assertNotIn('private-owner-answer-', unparsed_guard.decode())
         for key in ('input_hash', 'basis_hash', 'guard_blob_hash'):
             self.assertTrue(
                 self.assets.blobs._path(self.owner.brain_id, saved[key])
@@ -221,8 +221,8 @@ class ComposePermissionTests(unittest.TestCase):
         ):
             self.assertEqual(self.service.get(self.owner, identifier), saved)
             listed = self.service.list(self.owner, 'association-experiment')
-            items = listed['items'] if type(listed) is dict else listed
-            self.assertEqual(items, [saved])
+            entries = listed['items'] if type(listed) is dict else listed
+            self.assertEqual(entries, [saved])
             revoked = self.service.revoke(
                 self.owner, identifier, expected_generation=1, event_key='owner-revoke-compose'
             )
@@ -251,7 +251,7 @@ class ComposePermissionTests(unittest.TestCase):
         with self.assertRaises(DENIED):
             self.current(saved)
 
-    def test_current_checks_actual_brain_and_fresh_protected_source_and_exact_experiment_state(
+    def test_active_checks_actual_brain_and_fresh_protected_source_and_exact_experiment_state(
         self,
     ):
         saved = self.authorize()
@@ -281,15 +281,15 @@ class ComposePermissionTests(unittest.TestCase):
             'source refusal does not rewrite cold permission history',
         )
 
-    def test_late_policy_or_domain_change_in_authorization_event_rolls_back_consent_but_not_prior_input(
+    def test_late_policy_or_domain_change_in_authorization_signal_rolls_back_consent_but_not_prior_input(
         self,
     ):
-        original_event = self.assets._event
+        initial_signal = self.assets._event
         for mode in ('policy', 'domain'):
             with self.subTest(mode=mode):
-                changed = []
+                modified = []
 
-                def event(connection, principal, key, operation, payload, result):
+                def signal(connection, principal, key, operation, payload, result):
                     if operation == 'compose_authorize':
                         if mode == 'policy':
                             connection.execute(
@@ -298,7 +298,7 @@ class ComposePermissionTests(unittest.TestCase):
                                 (self.owner.brain_id,),
                             )
                         else:
-                            original_event(
+                            initial_signal(
                                 connection,
                                 principal,
                                 'native-qualification:' + 'e' * 64,
@@ -306,20 +306,21 @@ class ComposePermissionTests(unittest.TestCase):
                                 {'run_hash': 'e' * 64},
                                 {'unanchored_refusal_control': True},
                             )
-                        changed.append(True)
-                    return original_event(connection, principal, key, operation, payload, result)
+                        modified.append(True)
+                    return initial_signal(connection, principal, key, operation, payload, result)
 
                 with (
-                    patch.object(self.assets, '_event', side_effect=event),
+                    patch.object(self.assets, '_event', side_effect=signal),
                     self.assertRaises(DENIED),
                 ):
                     self.authorize(key='late-compose-consent-' + mode)
-                self.assertEqual(changed, [True])
+                self.assertEqual(modified, [True])
                 self.assertEqual(self.rows('improvement_compose_authorizations'), [])
                 self.assertEqual(self.rows('improvement_compose_grants'), [])
                 self.assertEqual(self.authorization_events(), [])
-                # The legitimate earlier input transaction may remain published
-                # and exposed; the failed consent is a distinct atomic boundary.
+                # The legitimate earlier input transaction may remain
+                # published and exposed; the failed consent is a distinct
+                # atomic boundary.
                 self.assertEqual(len(self.f.input_events()), 1)
                 self.assertEqual(
                     self.counts_without_exposures(),
@@ -330,9 +331,9 @@ class ComposePermissionTests(unittest.TestCase):
                     },
                 )
 
-    def test_current_uses_real_query_only_connection_without_public_build_or_any_writer(self):
+    def test_active_uses_real_query_only_db_conn_without_public_build_or_any_writer(self):
         saved = self.authorize()
-        events, exposures, counts = (
+        signals, exposures, counts = (
             self.rows('improvement_events'),
             self.f.exposure_rows(),
             self.f.counts(),
@@ -358,31 +359,31 @@ class ComposePermissionTests(unittest.TestCase):
         self.assertEqual(IM._hash(current['data']), saved['input_hash'])
         self.assertEqual(IM._hash(current['basis']), saved['basis_hash'])
         self.assertTrue('prepared' in current)
-        for forbidden in ('supported', 'account_ready', 'native_ready', 'activation_eligible'):
-            self.assertNotIn(forbidden, current)
-        self.assertEqual(self.rows('improvement_events'), events)
+        for banned in ('supported', 'account_ready', 'native_ready', 'activation_eligible'):
+            self.assertNotIn(banned, current)
+        self.assertEqual(self.rows('improvement_events'), signals)
         self.assertEqual(self.f.exposure_rows(), exposures)
         self.assertEqual(self.f.counts(), counts)
         with closing(sqlite3.connect(':memory:')) as foreign:
             with self.assertRaises((*DENIED, TypeError)):
                 self.service.current(foreign, self.owner, saved['authorization_id'])
 
-    def test_encrypted_guard_corruption_refuses_current_without_damaging_cold_permission_metadata(
+    def test_encrypted_guard_corruption_refuses_active_without_damaging_cold_permission_metadata(
         self,
     ):
         saved = self.authorize()
-        path = self.assets.blobs._path(self.owner.brain_id, saved['guard_blob_hash'])
-        self.assertTrue(path.is_relative_to(self.assets.blobs.root))
-        ciphertext = path.read_bytes()
+        file_path = self.assets.blobs._path(self.owner.brain_id, saved['guard_blob_hash'])
+        self.assertTrue(file_path.is_relative_to(self.assets.blobs.root))
+        ciphertext = file_path.read_bytes()
         before = self.rows('improvement_events')
         try:
-            path.write_bytes(b'enc:deliberately-invalid-control')
+            file_path.write_bytes(b'enc:deliberately-invalid-control')
             with self.assertRaises((AssetUnavailable, ValueError, InvalidToken)):
                 self.current(saved)
             self.assertEqual(self.service.get(self.owner, saved['authorization_id']), saved)
             self.assertEqual(self.rows('improvement_events'), before)
         finally:
-            path.write_bytes(ciphertext)
+            file_path.write_bytes(ciphertext)
 
 
 if __name__ == '__main__':

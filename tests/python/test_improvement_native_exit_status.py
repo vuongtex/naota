@@ -76,7 +76,9 @@ class NativeExitStatusContractTests(unittest.IsolatedAsyncioTestCase):
             environment={},
         )
 
-    async def test_engineering_missing_bool_or_nonzero_terminal_status_refuses_after_evidence(self):
+    async def test_engineering_absent_bool_or_nonzero_terminal_state_label_refuses_after_evidence(
+        self,
+    ):
         for worker, guardian in (
             (7, 0),
             (0, 7),
@@ -108,7 +110,7 @@ class NativeExitStatusContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(packets[0]['body']['type'], 'worker_complete')
         self.assertTrue(self.instances[0].closed)
 
-    async def test_close_at_yielded_completion_still_refuses_nonzero_status(self):
+    async def test_close_at_yielded_completion_still_refuses_nonzero_state_label(self):
         retained = []
 
         async def closing(observations):
@@ -149,17 +151,17 @@ class NativeExitStatusWindowsTests(unittest.IsolatedAsyncioTestCase):
             'SELECTED=' + repr(str(self.selected)) + '\n' + script + '\nraise SystemExit(7)\n',
             encoding='utf-8',
         )
-        digest = hashlib.sha256(target.read_bytes()).hexdigest()
-        self.guardian['source']['files'][target.name] = digest
-        self.policy['bootstrap']['source']['files'][target.name] = digest
+        checksum = hashlib.sha256(target.read_bytes()).hexdigest()
+        self.guardian['source']['files'][target.name] = checksum
+        self.policy['bootstrap']['source']['files'][target.name] = checksum
         for name in ('.executions', '.lifetimes'):
             (self.root / name).mkdir()
         actual_class = self.mod.GuardianSessionV2
 
         def factory(*args, **kwargs):
-            owner = actual_class(*args, **kwargs)
-            self.owners.append(owner)
-            return owner
+            account_owner = actual_class(*args, **kwargs)
+            self.owners.append(account_owner)
+            return account_owner
 
         retained, phases = [], []
 
@@ -189,19 +191,21 @@ class NativeExitStatusWindowsTests(unittest.IsolatedAsyncioTestCase):
             timeout=12,
             close_timeout=8,
         )
-        caught = None
+        trapped = None
         with patch.object(self.mod, 'GuardianSessionV2', side_effect=factory):
             try:
                 async for packet in iterator:
                     self.packets.append(packet)
             except RuntimeError as error:
-                caught = error
+                trapped = error
                 phases.append('error')
         self.assertEqual(len(self.owners), 1)
-        owner = self.owners[0]
-        self.assertTrue(owner.closed)
-        self.assertTrue(owner.native_drained)
-        self.assertEqual((owner._worker_exit_code, owner._guardian_exit_code), (7, 0))
+        account_owner = self.owners[0]
+        self.assertTrue(account_owner.closed)
+        self.assertTrue(account_owner.native_drained)
+        self.assertEqual(
+            (account_owner._worker_exit_code, account_owner._guardian_exit_code), (7, 0)
+        )
         self.assertTrue(any(packet['body']['type'] == 'worker_complete' for packet in self.packets))
         usages = [
             packet['body']['event']['usage']
@@ -212,28 +216,29 @@ class NativeExitStatusWindowsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(usages, [{'input_tokens': 7, 'output_tokens': None}])
         self.assertTrue(
             all(
-                not Path(path + '.native').exists() or not any(Path(path + '.native').iterdir())
-                for path in owner._fences
+                not Path(file_path + '.native').exists()
+                or not any(Path(file_path + '.native').iterdir())
+                for file_path in account_owner._fences
             )
         )
         print(
             'ACTUAL_EXIT_STATUS',
-            owner._worker_exit_code,
-            owner._guardian_exit_code,
+            account_owner._worker_exit_code,
+            account_owner._guardian_exit_code,
             'closed',
-            owner.closed,
+            account_owner.closed,
             'drained',
-            owner.native_drained,
+            account_owner.native_drained,
             'usage',
             usages,
             'phases',
             phases,
         )
         self.assertIsNotNone(
-            caught, 'worker_complete followed by actual exit7 was incorrectly successful'
+            trapped, 'worker_complete followed by actual exit7 was incorrectly successful'
         )
-        self.assertNotIsInstance(caught, self.mod.GuardianSessionV2CleanupError)
-        self.assertEqual(str(caught), 'trial_worker_exit_failed')
+        self.assertNotIsInstance(trapped, self.mod.GuardianSessionV2CleanupError)
+        self.assertEqual(str(trapped), 'trial_worker_exit_failed')
         self.assertEqual(phases, ['closing', 'error'])
 
 

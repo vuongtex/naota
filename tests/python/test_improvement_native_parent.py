@@ -87,8 +87,8 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
                     value['image']['comparison']['selected']['sha256'] = test.pin['cli_hash']
                     image = value['image']
                     material = {
-                        key: item
-                        for key, item in image.items()
+                        key: entry
+                        for key, entry in image.items()
                         if key not in ('version', 'type', 'sequence', 'observation_hash')
                     }
                     value['observation_hash'] = image['observation_hash'] = hashlib.sha256(
@@ -187,12 +187,14 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
 
     def records(self):
         with closing(self.rs._conn()) as connection:
-            return [dict(row) for row in connection.execute('SELECT * FROM improvement_events')]
+            return [
+                dict(record2) for record2 in connection.execute('SELECT * FROM improvement_events')
+            ]
 
     async def test_static_admission_refuses_before_release_observation_or_guardian(self):
         self.admitted = False
-        result = await self.verify()
-        self.assertFalse(result['supported'])
+        outcome = await self.verify()
+        self.assertFalse(outcome['supported'])
         self.assertEqual(self.calls, ['admission'])
         self.assertEqual(self.owners, [])
         self.assertEqual(self.records(), [])
@@ -200,15 +202,28 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
     async def test_guarded_preflight_persists_two_actual_encrypted_decisions_and_closes_before_verify(
         self,
     ):
-        result = await self.verify()
-        self.assertTrue(result['supported'])
+        outcome = await self.verify()
+        self.assertTrue(outcome['supported'])
         self.assertEqual(self.calls[:4], ['admission', 'release', 'current', 'start'])
         self.assertEqual(self.calls[-2:], ['closed', 'verified'])
         self.assertEqual(
-            len([row for row in self.records() if row['operation'] == 'native_image_decision']), 2
+            len(
+                [
+                    record2
+                    for record2 in self.records()
+                    if record2['operation'] == 'native_image_decision'
+                ]
+            ),
+            2,
         )
         self.assertEqual(
-            len([row for row in self.records() if row['operation'] == 'native_preflight_evidence']),
+            len(
+                [
+                    record2
+                    for record2 in self.records()
+                    if record2['operation'] == 'native_preflight_evidence'
+                ]
+            ),
             1,
         )
         self.assertTrue(self.owners[0].closed)
@@ -222,11 +237,15 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.owners[0].closed)
         self.assertNotIn('verified', self.calls)
         record = next(
-            row for row in self.records() if row['operation'] == 'native_preflight_evidence'
+            record2
+            for record2 in self.records()
+            if record2['operation'] == 'native_preflight_evidence'
         )
-        saved = json.loads(record['result_json'])
-        raw = b''.join(self.blobs.read('brain-a', digest) for digest in saved['blob_hashes'])
-        trace = json.loads(raw)
+        stored = json.loads(record['result_json'])
+        unparsed = b''.join(
+            self.blobs.read('brain-a', checksum) for checksum in stored['blob_hashes']
+        )
+        trace = json.loads(unparsed)
         self.assertEqual(
             [packet['body']['type'] for packet in trace], ['preflight_complete', 'drained']
         )
@@ -242,7 +261,7 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.owners[0].closed)
         self.assertNotIn('verified', self.calls)
         self.assertEqual(
-            [row['operation'] for row in self.records()], ['native_preflight_evidence']
+            [record2['operation'] for record2 in self.records()], ['native_preflight_evidence']
         )
 
     async def test_actual_policy_revocation_refuses_before_guardian_start(self):
@@ -272,7 +291,13 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.owners[0].closed)
         self.assertNotIn('verified', self.calls)
         self.assertEqual(
-            len([row for row in self.records() if row['operation'] == 'native_preflight_evidence']),
+            len(
+                [
+                    record2
+                    for record2 in self.records()
+                    if record2['operation'] == 'native_preflight_evidence'
+                ]
+            ),
             1,
         )
 
@@ -304,21 +329,21 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(options['environment'], worker_environment(self.root))
             self.assertIs(options['before_engine_start'], before)
             self.assertEqual(
-                [item['purpose'] for item in options['invocations']], list(captures.PURPOSES)
+                [entry['purpose'] for entry in options['invocations']], list(captures.PURPOSES)
             )
             packets = captures.trace(kind, receipt, self.pin, system_prompt='system')
-            nonces = {item['purpose']: item['nonce'] for item in options['invocations']}
+            nonces = {entry['purpose']: entry['nonce'] for entry in options['invocations']}
             for packet in packets:
                 packet['launch_nonce'] = options['launch_nonce']
-                body = packet['body']
-                if body['type'] == 'launch_offer':
-                    body['images'] = copy.deepcopy(options['invocations'])
-                if body['type'] in ('dispatch_observed', 'image_observed'):
-                    body['nonce'] = nonces[body['purpose']]
-                if body['type'] == 'dispatch_observed':
+                content_body = packet['body']
+                if content_body['type'] == 'launch_offer':
+                    content_body['images'] = copy.deepcopy(options['invocations'])
+                if content_body['type'] in ('dispatch_observed', 'image_observed'):
+                    content_body['nonce'] = nonces[content_body['purpose']]
+                if content_body['type'] == 'dispatch_observed':
                     actual_environment = (
                         options['environment']
-                        if body['purpose'] != 'query'
+                        if content_body['purpose'] != 'query'
                         else {
                             **options['environment'],
                             'CLAUDE_CODE_ENTRYPOINT': 'sdk-py',
@@ -326,25 +351,25 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
                             'PWD': receipt['path'],
                         }
                     )
-                    body['dispatch']['environment_hash'] = IM._hash(actual_environment)
-                    body['dispatch_hash'] = IM._hash(body['dispatch'])
-                if body['type'] == 'image_observed':
+                    content_body['dispatch']['environment_hash'] = IM._hash(actual_environment)
+                    content_body['dispatch_hash'] = IM._hash(content_body['dispatch'])
+                if content_body['type'] == 'image_observed':
                     material = {
                         key: packet[key] for key in ('launch_nonce', 'worker_pid', 'worker_birth')
                     }
                     material.update(
                         {
                             key: value
-                            for key, value in body.items()
+                            for key, value in content_body.items()
                             if key not in ('type', 'observation_hash')
                         }
                     )
-                    body['observation_hash'] = hashlib.sha256(
+                    content_body['observation_hash'] = hashlib.sha256(
                         json.dumps(
                             material, sort_keys=True, separators=(',', ':'), ensure_ascii=True
                         ).encode()
                     ).hexdigest()
-            result = captures.trace_checks.validate_native_trace(
+            outcome = captures.trace_checks.validate_native_trace(
                 packets,
                 kind=kind,
                 receipt=receipt,
@@ -354,7 +379,7 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
                 user_prompt='user',
                 data_hash=receipt['input_hash'],
             )
-            for joined in result['joins']:
+            for joined in outcome['joins']:
                 joins.append(joined)
                 self.assertEqual(
                     (await options['persist_before_allow'](joined))['decision'], 'allow'
@@ -368,7 +393,7 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
             patch.object(self.m, 'qualified_launch', side_effect=self.launch),
             patch.object(self.m, 'execute_worker_v2', side_effect=execution),
         ):
-            values = [
+            payloads = [
                 value
                 async for value in boundary.execute(
                     'trial',
@@ -383,7 +408,7 @@ class NativeParentTests(unittest.IsolatedAsyncioTestCase):
                     on_closing_observations=closed,
                 )
             ]
-        self.assertEqual(values[0]['body']['type'], 'worker_complete')
+        self.assertEqual(payloads[0]['body']['type'], 'worker_complete')
         self.assertEqual(callbacks[0]['body']['type'], 'drained')
         scope = attempt_scope(
             kind='trial',
@@ -426,15 +451,15 @@ class NativeAdapterBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 '_verify_with_observer',
                 side_effect=AssertionError('legacy observer selected'),
             ):
-                result = adapter.verify()
-        self.assertFalse(result['supported'])
-        self.assertEqual(result['reason'], 'native_host_authority_unbound')
+                outcome = adapter.verify()
+        self.assertFalse(outcome['supported'])
+        self.assertEqual(outcome['reason'], 'native_host_authority_unbound')
 
     async def test_actual_both_adapters_bind_same_loop_guarded_preflight_without_legacy_probe(self):
         from improvement_claude import ClaudeTrialAdapter
         from improvement_operation_adapter import ClaudeOperationAdapter
 
-        instances, observed = [], []
+        instances, seen_state = [], []
         loop = asyncio.get_running_loop()
 
         class Boundary:
@@ -442,7 +467,7 @@ class NativeAdapterBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 instances.append((pin, assets, principal, kwargs))
 
             async def verify(self, adapter):
-                observed.append((asyncio.get_running_loop(), adapter.pin))
+                seen_state.append((asyncio.get_running_loop(), adapter.pin))
                 return {'supported': True, 'capability_hash': 'c' * 64}
 
         import improvement_native_parent as parent
@@ -460,11 +485,11 @@ class NativeAdapterBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 adapter.bind_native_authority(
                     self.store, self.owner, scope_hash='9' * 64, current=current, lock=lock
                 )
-                result = await adapter.verify_async()
-                self.assertTrue(result['supported'])
+                outcome = await adapter.verify_async()
+                self.assertTrue(outcome['supported'])
                 with self.assertRaisesRegex(RuntimeError, 'native_sync_preflight_in_async_context'):
                     adapter.verify()
-        self.assertEqual(observed, [(loop, self.pin), (loop, self.pin)])
+        self.assertEqual(seen_state, [(loop, self.pin), (loop, self.pin)])
         self.assertEqual(len(instances), 2)
         self.assertTrue(
             all(
@@ -486,12 +511,12 @@ class NativeAdapterBoundaryTests(unittest.IsolatedAsyncioTestCase):
         setup = workspace_fixture.OperationWorkspaceTests()
         setup.setUp()
         self.addCleanup(setup.doCleanups)
-        observed = []
+        seen_state = []
         marker = {'version': 2, 'body': {'type': 'engineering_passthrough'}}
 
         class Boundary:
             async def execute(self, kind, request, receipt, **kwargs):
-                observed.append((kind, request, receipt, kwargs))
+                seen_state.append((kind, request, receipt, kwargs))
                 yield marker
 
         async def before():
@@ -515,7 +540,7 @@ class NativeAdapterBoundaryTests(unittest.IsolatedAsyncioTestCase):
                         self.pin, workspace_root=workspace.root, before_engine_start=before
                     )
                     adapter._native_boundary = Boundary()
-                    expected_prompt, expected_policy = trial_system_prompt(manifest), 'pinned_skill'
+                    wanted_prompt, wanted_policy = trial_system_prompt(manifest), 'pinned_skill'
                 else:
                     manifest = workspace_fixture.materialization()
                     manifest.update(
@@ -531,7 +556,7 @@ class NativeAdapterBoundaryTests(unittest.IsolatedAsyncioTestCase):
                         self.pin, workspace=workspace, before_engine_start=before
                     )
                     adapter._native._native_boundary = Boundary()
-                    expected_prompt, expected_policy = (
+                    wanted_prompt, wanted_policy = (
                         operation_system_prompt(manifest),
                         'fixture_only',
                     )
@@ -564,21 +589,21 @@ class NativeAdapterBoundaryTests(unittest.IsolatedAsyncioTestCase):
                                 )
                             ]
                         continue
-                    result = [
+                    outcome = [
                         value
                         async for value in adapter.execute(
                             request, receipt, on_closing_observations=closing
                         )
                     ]
-                self.assertEqual(result, [marker])
-                self.assertIs(result[0], marker)
-                actual = observed[-1]
+                self.assertEqual(outcome, [marker])
+                self.assertIs(outcome[0], marker)
+                actual = seen_state[-1]
                 self.assertEqual(actual[:3], (kind, request, receipt))
-                self.assertEqual(actual[3]['system_prompt'], expected_prompt)
-                self.assertEqual(actual[3]['tool_policy'], expected_policy)
+                self.assertEqual(actual[3]['system_prompt'], wanted_prompt)
+                self.assertEqual(actual[3]['tool_policy'], wanted_policy)
                 self.assertIs(actual[3]['on_closing_observations'], closing)
                 self.assertIs(actual[3]['before_engine_start'], before)
-        self.assertEqual(len(observed), 2)
+        self.assertEqual(len(seen_state), 2)
 
 
 if __name__ == '__main__':

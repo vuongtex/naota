@@ -18,10 +18,10 @@ import test_improvement_experiment_lineage as fixtures
 _REAL_RUN, _REAL_POPEN = subprocess.run, subprocess.Popen
 
 
-def _acl_only(original, command, *args, **kwargs):
+def _acl_only(initial, command, *args, **kwargs):
     if Path(command[0]).name.lower() not in {'whoami', 'whoami.exe', 'icacls', 'icacls.exe'}:
         raise AssertionError('Only disposable workspace ACL metadata commands are permitted')
-    return original(command, *args, **kwargs)
+    return initial(command, *args, **kwargs)
 
 
 if importlib.util.find_spec('improvement_experiment_service'):
@@ -60,7 +60,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
     def current(self):
         return self.plans.records.get(self.owner, 'association-experiment')
 
-    async def test_empty_experiment_finishes_and_replay_keeps_original_acknowledgment(self):
+    async def test_empty_experiment_finishes_and_replay_keeps_initial_acknowledgment(self):
         self.assertIs(self.service.tasks, self.trial_service.tasks)
         self.assertIs(self.service.trials, self.trial_service.trials)
         result = await self.cancel()
@@ -79,14 +79,14 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_foreign_live_brain_lock_retains_capacity_until_explicit_recovery(self):
-        workspace = self.service.trials.workspace
-        held = workspace.acquire_execution(self.owner.brain_id, 'foreign-runner', 1)
+        work_area = self.service.trials.workspace
+        held = work_area.acquire_execution(self.owner.brain_id, 'foreign-runner', 1)
         try:
             result = await self.cancel()
             self.assertEqual(result['current']['phase'], 'stopping')
             self.assertEqual(self.current()['phase'], 'stopping')
         finally:
-            workspace.release_execution(held)
+            work_area.release_execution(held)
         with patch.object(
             self.service.tasks, 'start', side_effect=AssertionError('Recovery must not dispatch')
         ):
@@ -99,7 +99,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(replay['current']['phase'], 'cancelled')
 
     async def test_actual_linked_reservation_is_cancelled_and_settled_before_finish(self):
-        trial = self.h.reserve()
+        attempt_run = self.h.reserve()
         with patch.object(
             self.plans.host,
             '_snapshot_observe',
@@ -107,17 +107,17 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
         ):
             result = await self.cancel()
         self.assertEqual(result['current']['phase'], 'cancelled')
-        current = self.service.trials.get(self.owner, trial['trial_id'])
+        current = self.service.trials.get(self.owner, attempt_run['trial_id'])
         self.assertEqual(current['status'], 'cancelled')
         with closing(self.assets.store._conn()) as connection:
             call = connection.execute(
                 'SELECT c.status,c.engine_at FROM agent_calls c JOIN improvement_trial_attempts a ON a.call_id=c.id WHERE a.trial_id=?',
-                (trial['trial_id'],),
+                (attempt_run['trial_id'],),
             ).fetchone()
         self.assertIsNone(call['engine_at'])
         self.assertEqual(call['status'], 'refunded')
 
-    async def test_off_and_revoked_context_do_not_prevent_keep_base_closure(self):
+    async def test_off_and_revoked_context_do_not_prevent_retain_base_closure(self):
         stopped = self.plans.select(
             self.owner,
             'association-experiment',
@@ -149,14 +149,14 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result['current']['phase'], 'completed')
         self.assertEqual(result['current']['generation'], stopped['generation'] + 1)
 
-    async def test_failure_after_cleanup_does_not_release_capacity_and_recovery_retries(self):
+    async def test_failure_after_tidy_does_not_release_capacity_and_recovery_retries(self):
         self.h.reserve()
-        event = self.assets._event
+        signal = self.assets._event
 
         def fail(connection, principal, key, operation, payload, result):
             if operation == 'experiment_finish_stop':
                 raise OSError('Synthetic final transaction failure')
-            return event(connection, principal, key, operation, payload, result)
+            return signal(connection, principal, key, operation, payload, result)
 
         with patch.object(self.assets, '_event', side_effect=fail):
             with self.assertRaises(OSError):
@@ -169,12 +169,12 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_repeated_http_cancellation_waits_for_actual_finish_work(self):
         self.h.reserve()
-        entered, release = threading.Event(), threading.Event()
-        original = self.service.trials.workspace.cleanup_proven
+        joined, release = threading.Event(), threading.Event()
+        initial = self.service.trials.workspace.cleanup_proven
 
         def delayed(*args):
-            result = original(*args)
-            entered.set()
+            result = initial(*args)
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Technical cleanup was not released')
             return result
@@ -182,7 +182,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.service.trials.workspace, 'cleanup_proven', side_effect=delayed):
             task = asyncio.create_task(self.cancel())
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 task.cancel()
                 task.cancel()
                 await asyncio.sleep(0.02)
@@ -196,7 +196,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(task, return_exceptions=True)
         self.assertEqual(self.current()['phase'], 'cancelled')
 
-    async def test_foreign_brain_and_stale_generation_cannot_cancel(self):
+    async def test_foreign_brain_and_stale_generation_cannot_abort(self):
         with self.assertRaises(PermissionError):
             await self.service.cancel(
                 self.h.h.f.other,
@@ -211,10 +211,10 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_next_chooses_position_zero_without_caller_cell_selection(self):
         method = getattr(self.service, 'next', None)
         self.assertTrue(callable(method), 'Host-selected next-slot operation is absent')
-        calls = []
+        invocations = []
 
         def inspect_slot(principal, experiment_id, comparison_id, position, **kwargs):
-            calls.append(position)
+            invocations.append(position)
             raise PermissionError('Technical scheduler boundary observed')
 
         with patch.object(self.service.admission, 'admit', side_effect=inspect_slot):
@@ -226,7 +226,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
                     expected_generation=self.h.frozen['generation'],
                     event_key='next-first-frozen-cell',
                 )
-        self.assertEqual(calls, [0])
+        self.assertEqual(invocations, [0])
 
     async def test_next_stale_or_gapped_history_rejects_before_private_admission(self):
         method = getattr(self.service, 'next', None)
@@ -244,7 +244,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
                     expected_generation=1,
                     event_key='stale-next-before-preflight',
                 )
-        trial = self.h.reserve()
+        attempt_run = self.h.reserve()
         with patch.object(
             self.service.admission,
             'admit',
@@ -259,16 +259,16 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
                     event_key='pending-next-before-preflight',
                 )
         self.assertEqual(
-            self.service.trials.get(self.owner, trial['trial_id'])['status'], 'reserved'
+            self.service.trials.get(self.owner, attempt_run['trial_id'])['status'], 'reserved'
         )
 
     async def test_next_pending_preflight_is_owned_through_http_cancellation_and_shutdown(self):
         method = getattr(self.service, 'next', None)
         self.assertTrue(callable(method), 'Host-selected next-slot operation is absent')
-        entered, release = threading.Event(), threading.Event()
+        joined, release = threading.Event(), threading.Event()
 
         def preflight(*args, **kwargs):
-            entered.set()
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Technical preflight was not released')
             raise PermissionError('Technical unavailable candidate')
@@ -284,7 +284,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 task.cancel()
                 task.cancel()
                 closing = asyncio.create_task(self.service.close())
@@ -308,16 +308,16 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
             event_key='host-recorded-runtime-blocker',
         )
 
-    async def test_resume_owner_event_and_metadata_transition_commit_atomically(self):
+    async def test_resume_account_owner_signal_and_metadata_transition_commit_atomically(self):
         from improvement_claude import ClaudeTrialAdapter
 
         blocked = self.blocked()
-        event = self.assets._event
+        signal = self.assets._event
 
         def fail(connection, principal, key, operation, payload, result):
             if operation == 'experiment_owner_resume':
                 raise OSError('Synthetic owner resume event failure')
-            return event(connection, principal, key, operation, payload, result)
+            return signal(connection, principal, key, operation, payload, result)
 
         with (
             patch.object(
@@ -337,7 +337,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.current()['phase'], 'blocked')
         self.assertEqual(self.current()['generation'], blocked['generation'])
 
-    async def test_resume_rechecks_actual_pins_and_replays_cold_after_stop(self):
+    async def test_resume_rechecks_actual_pins_and_replays_cold_after_halt(self):
         from improvement_claude import ClaudeTrialAdapter
 
         blocked = self.blocked()
@@ -366,11 +366,11 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
                 resumed,
             )
 
-    async def test_stop_fence_joins_pending_next_before_releasing_capacity(self):
-        entered, release = threading.Event(), threading.Event()
+    async def test_halt_fence_joins_pending_next_before_releasing_capacity(self):
+        joined, release = threading.Event(), threading.Event()
 
         def preflight(*args, **kwargs):
-            entered.set()
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Technical admission ownership was not released')
             raise PermissionError('Stopped technical preflight')
@@ -386,7 +386,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 stopped = asyncio.create_task(self.cancel())
                 for _ in range(200):
                     if self.current()['phase'] == 'stopping':
@@ -402,27 +402,27 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
                 release.set()
                 await asyncio.gather(start, return_exceptions=True)
 
-    async def test_stop_joins_an_owned_synchronous_report_before_releasing_experiment(self):
+    async def test_halt_joins_an_owned_synchronous_report_before_releasing_experiment(self):
         from improvement_comparison_results import ComparisonResults
 
-        entered, release = threading.Event(), threading.Event()
+        joined, release = threading.Event(), threading.Event()
         create = ComparisonResults.create
         arrived = threading.Event()
         finish = self.service._finish_stop
 
-        def observed_finish(*args):
+        def seen_state_finish(*args):
             arrived.set()
             return finish(*args)
 
         def delayed(*args, **kwargs):
-            entered.set()
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Comparison report thread was not released')
             return create(*args, **kwargs)
 
         with (
             patch.object(ComparisonResults, 'create', new=delayed),
-            patch.object(self.service, '_finish_stop', side_effect=observed_finish),
+            patch.object(self.service, '_finish_stop', side_effect=seen_state_finish),
         ):
             report = asyncio.create_task(
                 self.service.control(
@@ -438,7 +438,7 @@ class ExperimentServiceTests(unittest.IsolatedAsyncioTestCase):
             )
             stopped = None
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 stopped = asyncio.create_task(self.cancel())
                 for _ in range(200):
                     if self.current()['phase'] == 'stopping':

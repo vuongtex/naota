@@ -79,19 +79,19 @@ class ExperimentApiTests(unittest.IsolatedAsyncioTestCase):
         headers = {'cookie': 'owner=yes', **kwargs.pop('headers', {})}
         return await self.client.request(method, path, headers=headers, **kwargs)
 
-    async def test_owner_gate_precedes_body_path_brain_and_all_factories(self):
+    async def test_account_owner_gate_precedes_content_body_file_path_brain_and_all_factories(self):
         for method, path in (
             ('POST', '/improvement-experiments/association-experiment/cancel?brain=invalid'),
             ('GET', '/improvement-experiments'),
         ):
             self.calls.clear()
-            result = await self.client.request(
+            outcome = await self.client.request(
                 method,
                 path,
                 content=b'not json',
                 headers={'authorization': 'Bearer full-api-token'},
             )
-            self.assertEqual(result.status_code, 403)
+            self.assertEqual(outcome.status_code, 403)
             self.assertEqual(self.calls, [('owner', self.loop_thread)])
 
     async def test_metadata_get_is_cold_and_omits_canonical_root(self):
@@ -117,21 +117,21 @@ class ExperimentApiTests(unittest.IsolatedAsyncioTestCase):
             all(thread != self.loop_thread for name, thread in self.calls if name != 'owner')
         )
 
-    async def test_closed_duplicate_deep_and_oversized_body_reject_before_service(self):
-        for raw, status in (
+    async def test_closed_duplicate_deep_and_oversized_content_body_reject_before_service(self):
+        for unparsed, state_label in (
             (b'{"expected_generation":1,"expected_generation":2}', 400),
             (b'{"cell_position":0,"event_key":"arbitrary-slot"}', 400),
             (b'{"value":' + b'[' * 40 + b'0' + b']' * 40 + b'}', 400),
             (b' ' * (2 * 1024 * 1024 + 1), 413),
         ):
             self.calls.clear()
-            result = await self.request(
-                'POST', '/improvement-experiments/association-experiment/next', content=raw
+            outcome = await self.request(
+                'POST', '/improvement-experiments/association-experiment/next', content=unparsed
             )
-            self.assertEqual(result.status_code, status, result.text)
+            self.assertEqual(outcome.status_code, state_label, outcome.text)
             self.assertNotIn('service', [name for name, _ in self.calls])
 
-    async def test_foreign_brain_cannot_read_or_stop_same_identifier(self):
+    async def test_foreign_brain_cannot_read_or_halt_same_identifier(self):
         read = await self.request(
             'GET', '/improvement-experiments/association-experiment?brain=other'
         )
@@ -146,8 +146,8 @@ class ExperimentApiTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(stopped.status_code, 403)
 
-    async def test_real_report_publication_and_cold_history_survive_stop(self):
-        result = await self.request(
+    async def test_real_report_publication_and_cold_history_survive_halt(self):
+        outcome = await self.request(
             'POST',
             '/improvement-experiments/association-experiment/report',
             json={
@@ -156,19 +156,19 @@ class ExperimentApiTests(unittest.IsolatedAsyncioTestCase):
                 'event_key': 'api-incomplete-report',
             },
         )
-        self.assertEqual(result.status_code, 200, result.text)
-        saved = result.json()['result']
+        self.assertEqual(outcome.status_code, 200, outcome.text)
+        stored = outcome.json()['result']
         self.h.h.plans().select(
             self.h.owner,
             'association-experiment',
             'keep_base',
             ordinal=None,
-            expected_generation=saved['generation'],
+            expected_generation=stored['generation'],
             event_key='stop-after-api-report',
         )
         self.calls.clear()
         historical = await self.request(
-            'GET', '/improvement-comparison-reports/' + saved['report_id']
+            'GET', '/improvement-comparison-reports/' + stored['report_id']
         )
         self.assertEqual(historical.status_code, 200, historical.text)
         self.assertFalse(historical.json()['report']['summary']['complete'])

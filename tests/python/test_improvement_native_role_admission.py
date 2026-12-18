@@ -15,30 +15,33 @@ import test_improvement_operation_retry as retry_fixture
 
 
 def counts(assets):
-    with closing(assets.store._conn()) as connection:
+    with closing(assets.store._conn()) as db_conn:
         return tuple(
-            connection.execute('SELECT COUNT(*) FROM ' + name).fetchone()[0]
+            db_conn.execute('SELECT COUNT(*) FROM ' + name).fetchone()[0]
             for name in ('improvement_operations', 'improvement_operation_attempts', 'agent_calls')
         )
 
 
-def revoked_verifier(test, assets, owner, *, trial=False):
+def revoked_verifier(test, assets, account_owner, *, attempt_run=False):
     before = counts(assets)
 
     def verify(adapter):
-        boundary = adapter._native_boundary if trial else adapter._native._native_boundary
+        boundary = adapter._native_boundary if attempt_run else adapter._native._native_boundary
         test.assertIsNotNone(boundary, 'actual role/resume preflight must bind current authority')
         test.assertIs(boundary.assets, assets)
-        test.assertIs(boundary.principal, owner)
+        test.assertIs(boundary.principal, account_owner)
         test.assertEqual(counts(assets), before)
-        with assets.store._Tx(assets.store) as connection:
-            test.assertEqual(boundary.current(connection, None), 'allow')
-        assets.set_policy(owner, 'off', expected_version=0, event_key='native-role-policy-revoked')
-        with assets.store._Tx(assets.store) as connection:
+        with assets.store._Tx(assets.store) as db_conn:
+            test.assertEqual(boundary.current(db_conn, None), 'allow')
+        assets.set_policy(
+            account_owner, 'off', expected_version=0, event_key='native-role-policy-revoked'
+        )
+        with assets.store._Tx(assets.store) as db_conn:
             with test.assertRaises(PermissionError):
-                boundary.current(connection, None)
+                boundary.current(db_conn, None)
         # The engineering verifier stops at the observed denial. No process is
-        # created; the actual outer service retains its normal failure cleanup.
+        # created; the actual outer service retains its normal failure
+        # cleanup.
         raise PermissionError('engineering_observed_current_authority_denial')
 
     return verify
@@ -49,7 +52,7 @@ class ResumeAuthorityTests(unittest.IsolatedAsyncioTestCase):
     blocked = resume_fixture.ExperimentServiceTests.blocked
     current = resume_fixture.ExperimentServiceTests.current
 
-    async def test_blocked_experiment_resume_rechecks_current_authority_without_transition_or_call(
+    async def test_blocked_experiment_resume_rechecks_active_authority_without_transition_or_call(
         self,
     ):
         blocked = self.blocked()
@@ -57,7 +60,7 @@ class ResumeAuthorityTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(
             ClaudeTrialAdapter,
             'verify',
-            revoked_verifier(self, self.assets, self.owner, trial=True),
+            revoked_verifier(self, self.assets, self.owner, attempt_run=True),
         ):
             with self.assertRaisesRegex(
                 PermissionError, 'engineering_observed_current_authority_denial'
@@ -104,7 +107,7 @@ class SemanticAuthorityTests(unittest.IsolatedAsyncioTestCase):
     service = semantic_fixture.SemanticReviewTests.service
     review = semantic_fixture.SemanticReviewTests.review
 
-    async def test_semantic_preflight_rechecks_candidate_source_before_role_or_call_creation(self):
+    async def test_semantic_preflight_rechecks_proposal_source_before_role_or_call_creation(self):
         subject = await self.service()
         before = counts(self.assets)
         with patch.object(
@@ -124,29 +127,31 @@ class RetryAuthorityTests(unittest.TestCase):
         self.f.setUp()
         self.addCleanup(self.f.doCleanups)
 
-    def test_retry_preflight_rechecks_original_eligible_attempt_without_second_call(self):
+    def test_retry_preflight_rechecks_initial_eligible_attempt_without_second_call(self):
         first = self.f.capacity_failure()
-        assets, owner = self.f.execution.assets, self.f.owner
+        assets, account_owner = self.f.execution.assets, self.f.owner
         before = counts(assets)
-        with patch.object(ClaudeOperationAdapter, 'verify', revoked_verifier(self, assets, owner)):
+        with patch.object(
+            ClaudeOperationAdapter, 'verify', revoked_verifier(self, assets, account_owner)
+        ):
             with self.assertRaisesRegex(
                 PermissionError, 'engineering_observed_current_authority_denial'
             ):
                 self.f.execution.retry(
-                    owner,
+                    account_owner,
                     first['operation_id'],
                     expected_generation=first['generation'],
                     event_key='native-owner-infra-retry',
                 )
         self.assertEqual(counts(assets), before)
-        self.assertEqual(self.f.execution.get(owner, first['operation_id'])['attempt'], 1)
+        self.assertEqual(self.f.execution.get(account_owner, first['operation_id'])['attempt'], 1)
 
     def test_retry_deadline_crossing_last_source_observation_refuses_image_allow(self):
         import improvement_operation_retry as retry
         import improvement_store as IM
 
         first = self.f.capacity_failure()
-        execution, owner = self.f.execution, self.f.owner
+        execution, account_owner = self.f.execution, self.f.owner
         before = counts(execution.assets)
         clock = [first['deadline_at'] - 1]
         source = execution.host._snapshot_observe
@@ -157,26 +162,26 @@ class RetryAuthorityTests(unittest.TestCase):
             observations = []
 
             def observe(*args, **kwargs):
-                value = source(*args, **kwargs)
+                payload = source(*args, **kwargs)
                 observations.append(True)
                 if len(observations) == 2:
                     clock[0] = first['deadline_at'] + 1
-                return value
+                return payload
 
             with (
                 patch.object(retry.time, 'time', side_effect=lambda: clock[0]),
                 patch.object(execution.host, '_snapshot_observe', side_effect=observe),
             ):
-                with execution.store._Tx(execution.store) as connection:
+                with execution.store._Tx(execution.store) as db_conn:
                     with self.assertRaisesRegex(IM.ConflictError, 'operation_retry_unavailable'):
-                        boundary.current(connection, None)
+                        boundary.current(db_conn, None)
             self.assertEqual(len(observations), 2)
             raise PermissionError('engineering_expired_retry_refused')
 
         with patch.object(ClaudeOperationAdapter, 'verify', verify):
             with self.assertRaisesRegex(PermissionError, 'engineering_expired_retry_refused'):
                 execution.retry(
-                    owner,
+                    account_owner,
                     first['operation_id'],
                     expected_generation=first['generation'],
                     event_key='native-expiring-infra-retry',

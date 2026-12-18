@@ -36,10 +36,11 @@ class ParentSDKEnvironmentTests(unittest.IsolatedAsyncioTestCase):
             self.options(), query_policy=self.policy(), on_user_write=completed
         )
         await self.connect(transport)
-        actual = next(item for item in self.owner._entries if item['purpose'] == 'query')
+        actual = next(entry for entry in self.owner._entries if entry['purpose'] == 'query')
         # The borrowed component fixture declares source policy independently
         # from its runtime pin. Align only that parent consistency input; the
-        # actual SDK-generated argv/environment and captured dispatch stay raw.
+        # actual SDK-generated argv/environment and captured dispatch stay
+        # raw.
         configuration = {**self.owner._pin, 'profile_hash': self.owner._source_hash}
         joined = {
             'purpose': 'query',

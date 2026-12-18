@@ -14,9 +14,9 @@ import test_improvement_read_outcome_broker as fixture
 
 
 def baseline(version=5):
-    value = fixture.manifest(version)
-    value.pop('effective_view')
-    return value
+    payload = fixture.manifest(version)
+    payload.pop('effective_view')
+    return payload
 
 
 class NativeBaselineManifestTests(unittest.TestCase):
@@ -35,17 +35,17 @@ class NativeBaselineManifestTests(unittest.TestCase):
         self.assertEqual(validated['assets'][0]['content'], fixture.SKILL_CONTENT)
 
     def test_baseline_accepts_the_real_multi_asset_bundle_without_single_view_constraint(self):
-        value = baseline()
+        payload = baseline()
         agent = {
             'id': 'agent-revision',
             'path': 'agents/reviewer.md',
             'content': 'Retain exact owner rules.\n',
             'hash': fixture.sha('Retain exact owner rules.\n'),
         }
-        value['assets'].append(agent)
-        self.assertEqual(SB._manifest(value), value)
-        self.assertIn('agents/reviewer.md', SB.trial_system_prompt(value))
-        self.assertIn(agent['content'].strip(), SB.trial_system_prompt(value))
+        payload['assets'].append(agent)
+        self.assertEqual(SB._manifest(payload), payload)
+        self.assertIn('agents/reviewer.md', SB.trial_system_prompt(payload))
+        self.assertIn(agent['content'].strip(), SB.trial_system_prompt(payload))
 
     def test_baseline_five_refuses_invented_view_and_unknown_fields(self):
         for extra in (
@@ -68,19 +68,19 @@ class NativeBaselineManifestTests(unittest.TestCase):
             lambda v: v.update(learning_origin='live'),
         ]
         for mutate in mutations:
-            value = baseline()
-            mutate(value)
+            payload = baseline()
+            mutate(payload)
             with self.subTest(mutate=mutate), self.assertRaises(ValueError):
-                SB._manifest(value)
+                SB._manifest(payload)
 
     def test_paired_view_brokers_refuse_baseline_and_correlators_cannot_claim_read_use(self):
-        value = baseline()
-        workspace = {'trial_id': 'baseline-trial', 'attempt': 1, 'input_hash': SB._hash(value)}
+        payload = baseline()
+        work_area = {'trial_id': 'baseline-trial', 'attempt': 1, 'input_hash': SB._hash(payload)}
         for broker in (SkillAssetBroker, PinnedReadOutcomeBroker):
             with self.subTest(broker=broker), self.assertRaises(ValueError):
-                broker(value, **workspace)
+                broker(payload, **work_area)
         for correlate in (correlate_asset_reads, correlate_read_outcomes):
-            self.assertEqual(correlate(value, workspace, [])['verdict'], 'unknown')
+            self.assertEqual(correlate(payload, work_area, [])['verdict'], 'unknown')
 
     def test_future_or_boolean_versions_remain_unsupported(self):
         for version in (True, False, 0, 6, '5'):

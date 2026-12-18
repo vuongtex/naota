@@ -21,10 +21,10 @@ PLANNED = 'claude-owned-images-v3'
 
 
 def select_fixture(test):
-    original = H.HostSnapshotTests.setUp
+    initial = H.HostSnapshotTests.setUp
 
     def setup(fixture):
-        original(fixture)
+        initial(fixture)
         fixture.engine.update(profile_version=PLANNED, profile_hash=claude.profile_hash())
 
     return patch.object(H.HostSnapshotTests, 'setUp', setup)
@@ -40,10 +40,10 @@ class NativeFormatSelectionTests(unittest.TestCase):
 
     def test_closed_exact_source_profile_selector_preserves_old_defaults_and_refuses_drift(self):
         module = self.selector()
-        f = T.TrialStoreTests()
-        f.setUp()
-        self.addCleanup(f.doCleanups)
-        pin = f.request['engine_config']
+        handle = T.TrialStoreTests()
+        handle.setUp()
+        self.addCleanup(handle.doCleanups)
+        pin = handle.request['engine_config']
         self.assertEqual(
             [module.input_version(pin, k) for k in ('baseline', 'view', 'operation')], [1, 3, 1]
         )
@@ -70,42 +70,42 @@ class NativeFormatSelectionTests(unittest.TestCase):
         )
 
     def test_native_baseline_without_concrete_host_refuses_before_solver_or_exposure(self):
-        f = T.TrialStoreTests()
-        f.setUp()
-        self.addCleanup(f.doCleanups)
-        pin = f.request['engine_config']
+        handle = T.TrialStoreTests()
+        handle.setUp()
+        self.addCleanup(handle.doCleanups)
+        pin = handle.request['engine_config']
         pin.update(profile_version=PLANNED, profile_hash=claude.profile_hash())
-        f.request['pins']['engine_config_hash'] = IM._hash(pin)
-        row = f.reserve()
-        claim = f.trials.claim(f.owner, row['trial_id'], expected_generation=1)
+        handle.request['pins']['engine_config_hash'] = IM._hash(pin)
+        record = handle.reserve()
+        claim = handle.trials.claim(handle.owner, record['trial_id'], expected_generation=1)
         with (
             patch.object(
-                f.trials.cases,
+                handle.trials.cases,
                 '_solver',
                 side_effect=AssertionError('unbound native input cannot decrypt solver'),
             ),
             self.assertRaisesRegex(PermissionError, 'native_host_unbound'),
         ):
-            f.trials.materialize(
-                f.owner,
-                row['trial_id'],
+            handle.trials.materialize(
+                handle.owner,
+                record['trial_id'],
                 expected_generation=claim['generation'],
                 lease_token=claim['lease_token'],
-                baseline_context=f.context,
+                baseline_context=handle.context,
             )
-        with closing(f.rs._conn()) as connection:
+        with closing(handle.rs._conn()) as connection:
             actual = connection.execute(
                 'SELECT materialization_hash,engine_at,workspace_json FROM improvement_trial_attempts WHERE trial_id=?',
-                (row['trial_id'],),
+                (record['trial_id'],),
             ).fetchone()
             self.assertEqual(tuple(actual), (None, None, None))
 
-    def test_native_host_constructor_rejects_fake_or_foreign_actual_store(self):
+    def test_native_host_constructor_rejects_stub_or_foreign_actual_repository(self):
         from improvement_trials import TrialStore
 
-        f = T.TrialStoreTests()
-        f.setUp()
-        self.addCleanup(f.doCleanups)
+        handle = T.TrialStoreTests()
+        handle.setUp()
+        self.addCleanup(handle.doCleanups)
         foreign = H.HostSnapshotTests()
         foreign.setUp()
         self.addCleanup(foreign.doCleanups)
@@ -114,7 +114,7 @@ class NativeFormatSelectionTests(unittest.TestCase):
                 self.subTest(host=type(host).__name__),
                 self.assertRaisesRegex(TypeError, 'concrete_same_store_native_host_required'),
             ):
-                TrialStore(f.assets, native_host=host)
+                TrialStore(handle.assets, native_host=host)
 
 
 class NativePreparationMaterializerTests(unittest.TestCase):
@@ -138,23 +138,23 @@ class NativePreparationMaterializerTests(unittest.TestCase):
             baseline_context=self.context,
         )
 
-    def test_actual_preparation3_emits_real_baseline5_before_candidate_or_paired_view(self):
+    def test_actual_preparation3_emits_real_baseline5_before_proposal_or_paired_view(self):
         manifest = self.materialize()
         self.assertEqual(self.admitted.request['version'], 3)
         self.assertEqual(manifest['version'], 5)
         self.assertNotIn('effective_view', manifest)
         self.assertEqual(manifest['assets'][0]['content'].encode(), self.f.f.f.skill.read_bytes())
         self.assertEqual(manifest['baseline_context'], self.context)
-        workspace = self.trials.workspace.prepare(self.admitted.trial_id, 1, manifest)
+        work_area = self.trials.workspace.prepare(self.admitted.trial_id, 1, manifest)
         self.addCleanup(self.trials.workspace.cleanup, self.admitted.trial_id, 1)
-        row = self.trials.prepared(
+        record = self.trials.prepared(
             self.f.owner,
             self.admitted.trial_id,
             expected_generation=self.row['generation'],
             lease_token=self.row['lease_token'],
-            receipt=workspace,
+            receipt=work_area,
         )
-        self.assertEqual(row['status'], 'prepared')
+        self.assertEqual(record['status'], 'prepared')
         with closing(self.f.store._conn()) as connection:
             for table in (
                 'improvement_skill_candidates',
@@ -166,7 +166,7 @@ class NativePreparationMaterializerTests(unittest.TestCase):
                 )
 
     def test_source_edit_during_actual_solver_read_rolls_back_native_baseline_exposure(self):
-        solver, changed = self.trials.cases._solver, []
+        solver, modified = self.trials.cases._solver, []
         with closing(self.f.store._conn()) as connection:
             before = list(
                 map(
@@ -178,26 +178,26 @@ class NativePreparationMaterializerTests(unittest.TestCase):
             )
 
         def drift(*args, **kwargs):
-            value = solver(*args, **kwargs)
+            payload = solver(*args, **kwargs)
             skill = self.f.f.f.skill
             skill.write_bytes(
                 skill.read_bytes() + b'\nOwner changed source during native baseline read.\n'
             )
-            changed.append(True)
-            return value
+            modified.append(True)
+            return payload
 
         with (
             patch.object(self.trials.cases, '_solver', side_effect=drift),
             self.assertRaises((PermissionError, IM.ConflictError)),
         ):
             self.materialize()
-        self.assertEqual(changed, [True])
+        self.assertEqual(modified, [True])
         with closing(self.f.store._conn()) as connection:
-            row = connection.execute(
+            record = connection.execute(
                 'SELECT materialization_hash,engine_at,workspace_json FROM improvement_trial_attempts WHERE trial_id=?',
                 (self.admitted.trial_id,),
             ).fetchone()
-            self.assertEqual(tuple(row), (None, None, None))
+            self.assertEqual(tuple(record), (None, None, None))
             self.assertEqual(
                 list(
                     map(
@@ -225,7 +225,8 @@ class NativeViewMaterializerTests(V.sources.SourceFixture, unittest.IsolatedAsyn
     async def asyncSetUp(self):
         # Existing semantic authoring fixture emits synthetic legacy packets.
         # Its setup alone keeps historical formats; the actual view call below
-        # uses the real selector and the genuinely stored new-profile authority.
+        # uses the real selector and the genuinely stored new-profile
+        # authority.
         if importlib.util.find_spec('improvement_native_formats') is None:
             await super().asyncSetUp()
         else:
@@ -238,13 +239,13 @@ class NativeViewMaterializerTests(V.sources.SourceFixture, unittest.IsolatedAsyn
     async def test_actual_pair_installs_exact_revision_and_candidate_without_canonical_bundle_fabrication(
         self,
     ):
-        trials, metadata = self.bound()
+        attempts, metadata = self.bound()
         skill = self.f.f.f.skill
         before = skill.read_bytes()
         manifests = []
         for position in (0, 1):
             request, claimed, manifest = self.materialize(
-                trials, metadata, position, 'native-view-materialize-' + str(position)
+                attempts, metadata, position, 'native-view-materialize-' + str(position)
             )
             self.assertEqual(request['engine_config']['profile_version'], PLANNED)
             self.assertEqual(manifest['version'], 4)
@@ -275,17 +276,17 @@ class NativeViewMaterializerTests(V.sources.SourceFixture, unittest.IsolatedAsyn
                     }
                 ],
             )
-            receipt = trials.workspace.prepare(claimed['trial_id'], 1, manifest)
-            self.addCleanup(trials.workspace.cleanup, claimed['trial_id'], 1)
-            self.assertEqual(trials.workspace.validate(receipt), manifest)
-            row = trials.prepared(
+            receipt = attempts.workspace.prepare(claimed['trial_id'], 1, manifest)
+            self.addCleanup(attempts.workspace.cleanup, claimed['trial_id'], 1)
+            self.assertEqual(attempts.workspace.validate(receipt), manifest)
+            record = attempts.prepared(
                 self.owner,
                 claimed['trial_id'],
                 expected_generation=claimed['generation'],
                 lease_token=claimed['lease_token'],
                 receipt=receipt,
             )
-            self.assertEqual(row['status'], 'prepared')
+            self.assertEqual(record['status'], 'prepared')
             manifests.append(manifest)
         self.assertEqual(skill.read_bytes(), before)
         self.assertEqual(manifests[0]['case'], manifests[1]['case'])
@@ -296,17 +297,17 @@ class NativeViewMaterializerTests(V.sources.SourceFixture, unittest.IsolatedAsyn
 class NativeOperationMaterializerTests(unittest.TestCase):
     def test_actual_role_emits2_and_prepared_recomputes_input_without_fabricated_view(self):
         with select_fixture(self):
-            f = O.OperationExecutionTests()
-            f.setUp()
-        self.addCleanup(f.doCleanups)
-        service = f.execution()
-        row, _, receipt = f.prepared(service)
+            handle = O.OperationExecutionTests()
+            handle.setUp()
+        self.addCleanup(handle.doCleanups)
+        service = handle.execution()
+        record, _, receipt = handle.prepared(service)
         manifest = service.workspace.validate(receipt)
         self.assertEqual(manifest['version'], 2)
-        self.assertEqual(manifest['data'], f.data)
-        self.assertEqual(manifest['engine_config_hash'], IM._hash(f.f.host.selected_engine()))
+        self.assertEqual(manifest['data'], handle.data)
+        self.assertEqual(manifest['engine_config_hash'], IM._hash(handle.f.host.selected_engine()))
         self.assertNotIn('effective_view', manifest)
-        self.assertEqual(row['status'], 'prepared')
+        self.assertEqual(record['status'], 'prepared')
 
 
 if __name__ == '__main__':

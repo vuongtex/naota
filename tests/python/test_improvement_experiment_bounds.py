@@ -40,9 +40,9 @@ class ExperimentBoundsTests(unittest.TestCase):
 
     def load(self, comparison=MAX_COMPARISON_TRIALS, preparation=MAX_PREPARATION_TRIALS):
         count = comparison + preparation
-        trials = [(f'trial_{i}', 'brain', 'cancelled', 2, 2, 'a' * 64) for i in range(count)]
-        self.connection.executemany('INSERT INTO improvement_trials VALUES(?,?,?,?,?,?)', trials)
-        for table, start, stop, label in (
+        attempts = [(f'trial_{i}', 'brain', 'cancelled', 2, 2, 'a' * 64) for i in range(count)]
+        self.connection.executemany('INSERT INTO improvement_trials VALUES(?,?,?,?,?,?)', attempts)
+        for table, start, halt, label in (
             ('improvement_experiment_trial_links', 0, comparison, 'comparison'),
             ('improvement_preparation_trial_links', comparison, count, 'preparation'),
         ):
@@ -50,7 +50,7 @@ class ExperimentBoundsTests(unittest.TestCase):
                 'INSERT INTO ' + table + ' VALUES(?,?,?,?,?,?)',
                 [
                     (f'trial_{i}', 'brain', 'experiment', 'a' * 64, i - start, label)
-                    for i in range(start, stop)
+                    for i in range(start, halt)
                 ],
             )
         self.connection.executemany(
@@ -81,17 +81,18 @@ class ExperimentBoundsTests(unittest.TestCase):
         )
 
     def snapshot(self):
-        # The SQL-only branch needs no execution service and must never probe one.
         return ExperimentService._snapshot(None, self.connection, 'brain', 'experiment')
 
-    def test_exact_full_scope_includes_18000_distinct_trials_and_all_36000_attempts(self):
+    def test_exact_full_scope_includes_18000_distinct_attempts_and_all_36000_attempts(self):
         self.load()
-        result = self.snapshot()
-        self.assertEqual(len(result[0]), MAX_TRIALS)
-        self.assertEqual(len({row['trial_id'] for row in result[0]}), MAX_TRIALS)
-        self.assertEqual(len(result[1]), MAX_TRIAL_ATTEMPTS)
-        self.assertEqual(sum('preparation_id' in row for row in result[0]), MAX_PREPARATION_TRIALS)
-        self.assertEqual(result[2:], ([], []))
+        outcome = self.snapshot()
+        self.assertEqual(len(outcome[0]), MAX_TRIALS)
+        self.assertEqual(len({record['trial_id'] for record in outcome[0]}), MAX_TRIALS)
+        self.assertEqual(len(outcome[1]), MAX_TRIAL_ATTEMPTS)
+        self.assertEqual(
+            sum('preparation_id' in record for record in outcome[0]), MAX_PREPARATION_TRIALS
+        )
+        self.assertEqual(outcome[2:], ([], []))
 
     def test_separate_scope_limits_cannot_trade_one_comparison_cell_for_preparation(self):
         self.load(comparison=MAX_COMPARISON_TRIALS - 1, preparation=MAX_PREPARATION_TRIALS + 1)
@@ -103,7 +104,7 @@ class ExperimentBoundsTests(unittest.TestCase):
         with self.assertRaises(IM.ConflictError):
             self.snapshot()
 
-    def test_extra_attempt_and_extra_role_rows_reject_instead_of_truncating(self):
+    def test_additional_attempt_and_additional_role_records_reject_instead_of_truncating(self):
         self.load()
         self.connection.execute(
             "INSERT INTO improvement_trial_attempts VALUES('trial_0','brain',3,'cancelled',1,NULL)"

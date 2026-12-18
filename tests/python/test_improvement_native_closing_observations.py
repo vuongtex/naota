@@ -14,7 +14,7 @@ class ClosingObservationTests(unittest.IsolatedAsyncioTestCase):
     owner = fixture.HostGuardianFlowTests.owner
     local_owner = fixture.HostGuardianFlowTests.local_owner
 
-    async def test_validated_usage_rejected_before_account_ack_stays_in_closing_evidence(self):
+    async def test_validated_usage_rejected_before_account_receipt_stays_in_closing_evidence(self):
         owner = self.local_owner()
         owner._invocations = [
             {'purpose': purpose, 'nonce': str(index + 2) * 64}
@@ -34,18 +34,18 @@ class ClosingObservationTests(unittest.IsolatedAsyncioTestCase):
         owner._worker_identity = {'worker_pid': 123, 'worker_birth': 456}
         owner._endpoint_event = asyncio.Event()
         owner._endpoint_event.set()
-        left, right = socket.socketpair()
-        host = PrivateWorkerChannelV2(left, binding=binding, role='host', lifetime_timeout=5)
+        remaining, right = socket.socketpair()
+        host = PrivateWorkerChannelV2(remaining, binding=binding, role='host', lifetime_timeout=5)
         worker = PrivateWorkerChannelV2(right, binding=binding, role='worker', lifetime_timeout=5)
         owner._private = host
-        body = {
+        content_body = {
             'type': 'engine_event',
             **identity,
             'event': {'type': 'usage', 'usage': {'input_tokens': 7, 'output_tokens': None}},
         }
         try:
             owner._worker_task = owner._task(owner._worker_loop())
-            await worker.send(body)
+            await worker.send(content_body)
             await asyncio.wait_for(asyncio.shield(owner._worker_task), 1)
             self.assertTrue(owner._stopped)
             self.assertFalse(owner._accounting_acknowledged)
@@ -55,7 +55,7 @@ class ClosingObservationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 len(observations), 1, 'received usage was discarded by phase rejection'
             )
-            self.assertEqual(observations[0]['body'], body)
+            self.assertEqual(observations[0]['body'], content_body)
             self.assertEqual(
                 (observations[0]['source'], observations[0]['source_sequence']), ('worker', 1)
             )

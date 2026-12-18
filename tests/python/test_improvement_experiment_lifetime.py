@@ -21,11 +21,11 @@ class ExperimentLifetimeTests(unittest.IsolatedAsyncioTestCase):
         self.f = fixtures.ExperimentExecutionTests()
         self.f.setUp()
 
-        def cleanup_fixture():
+        def tidy_fixture():
             self.f.stack.close()
             self.assertTrue(self.f.h.doCleanups())
 
-        self.addCleanup(cleanup_fixture)
+        self.addCleanup(tidy_fixture)
         self.owner, self.assets = self.f.owner, self.f.assets
         self.trials = OwnerTrialService(self.f.host)
         self.addAsyncCleanup(self.trials.close)
@@ -62,8 +62,8 @@ class ExperimentLifetimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def start_owned(self):
         key = 'experiment-reserve-' + IM._hash([self.owner.brain_id, 'e2e-admit-baseline-v2'])
-        row = await self.trials.tasks.start(self.owner, self.f.h.request, event_key=key)
-        return row['trial_id']
+        record = await self.trials.tasks.start(self.owner, self.f.h.request, event_key=key)
+        return record['trial_id']
 
     async def stop(self):
         return await self.service.cancel(
@@ -74,73 +74,73 @@ class ExperimentLifetimeTests(unittest.IsolatedAsyncioTestCase):
         )
 
     def call(self, identifier):
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
             return dict(
-                connection.execute(
+                db_conn.execute(
                     'SELECT c.* FROM agent_calls c JOIN improvement_trial_attempts a ON a.call_id=c.id '
                     'WHERE a.trial_id=?',
                     (identifier,),
                 ).fetchone()
             )
 
-    async def test_stop_during_launch_refunds_before_engine_and_drains_actual_worker(self):
+    async def test_halt_during_launch_refunds_before_engine_and_drains_actual_worker(self):
         self.pause_packet = 'worker_ready'
         identifier = await self.start_owned()
         await asyncio.wait_for(self.entered.wait(), 10)
-        result = await self.stop()
-        self.assertEqual(result['current']['phase'], 'cancelled')
+        outcome = await self.stop()
+        self.assertEqual(outcome['current']['phase'], 'cancelled')
         self.assertTrue(self.f.closed)
         self.assertIsNone(self.call(identifier)['engine_at'])
         self.assertEqual(self.call(identifier)['status'], 'refunded')
         self.assertEqual(self.trials.tasks._tasks, {})
 
-    async def test_terminal_database_row_does_not_release_experiment_before_live_worker_drains(
+    async def test_terminal_database_record_does_not_release_experiment_before_live_worker_drains(
         self,
     ):
         identifier = await self.start_owned()
         await asyncio.wait_for(self.entered.wait(), 10)
-        current = await asyncio.to_thread(self.trials.trials.get, self.owner, identifier)
+        active = await asyncio.to_thread(self.trials.trials.get, self.owner, identifier)
         await asyncio.to_thread(
             self.trials.trials.cancel,
             self.owner,
             identifier,
-            expected_generation=current['generation'],
+            expected_generation=active['generation'],
             event_key='db-terminal-live-v2-worker',
         )
         self.assertFalse(self.f.closed)
         self.assertIsNotNone(self.call(identifier)['engine_at'])
-        result = await self.stop()
-        self.assertEqual(result['current']['phase'], 'cancelled')
+        outcome = await self.stop()
+        self.assertEqual(outcome['current']['phase'], 'cancelled')
         self.assertTrue(self.f.closed)
         self.assertEqual(self.call(identifier)['status'], 'interrupted')
         self.assertFalse(self.f.workspace_path.exists())
         self.assertEqual(self.trials.tasks._tasks, {})
 
-    async def test_stop_waits_for_actual_checker_and_rejects_late_result_publication(self):
+    async def test_halt_waits_for_actual_checker_and_rejects_late_outcome_publication(self):
         self.pause_packet = None
-        entered, release = threading.Event(), threading.Event()
-        original = EVAL.evaluate_trial
+        joined, release = threading.Event(), threading.Event()
+        initial = EVAL.evaluate_trial
 
         def checker(*args, **kwargs):
-            entered.set()
+            joined.set()
             if not release.wait(10):
                 raise AssertionError('Technical checker was not released')
-            return original(*args, **kwargs)
+            return initial(*args, **kwargs)
 
         with patch.object(EVAL, 'evaluate_trial', side_effect=checker):
             identifier = await self.start_owned()
             stopped = None
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 10))
                 stopped = asyncio.create_task(self.stop())
                 for _ in range(200):
-                    current = await asyncio.to_thread(
+                    active = await asyncio.to_thread(
                         self.service.records.get, self.owner, 'association-experiment'
                     )
-                    if current['phase'] == 'stopping':
+                    if active['phase'] == 'stopping':
                         break
                     await asyncio.sleep(0.005)
-                self.assertEqual(current['phase'], 'stopping')
+                self.assertEqual(active['phase'], 'stopping')
                 self.assertFalse(stopped.done())
                 release.set()
                 self.assertEqual((await stopped)['current']['phase'], 'cancelled')
@@ -148,9 +148,9 @@ class ExperimentLifetimeTests(unittest.IsolatedAsyncioTestCase):
                 release.set()
                 if stopped is not None:
                     await asyncio.gather(stopped, return_exceptions=True)
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
             self.assertEqual(
-                connection.execute(
+                db_conn.execute(
                     'SELECT COUNT(*) FROM improvement_trial_results WHERE trial_id=?', (identifier,)
                 ).fetchone()[0],
                 0,

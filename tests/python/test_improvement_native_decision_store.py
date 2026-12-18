@@ -25,13 +25,13 @@ except ModuleNotFoundError as error:
 
 def joined():
     image = grammar.image()
-    body = image['body']
+    content_body = image['body']
     image = {
         key: value
         for key, value in image.items()
         if key not in ('source', 'source_sequence', 'body')
     }
-    image.update(body)
+    image.update(content_body)
     dispatch = {
         'version': 1,
         'purpose': 'query',
@@ -48,7 +48,7 @@ def joined():
         'worker_pid': image['worker_pid'],
         'worker_birth': image['worker_birth'],
         **{
-            key: body[key]
+            key: content_body[key]
             for key in ('purpose', 'nonce', 'native_pid', 'native_birth', 'observation_hash')
         },
         'dispatch_hash': hashlib.sha256(grammar.canonical(dispatch)).hexdigest(),
@@ -84,28 +84,30 @@ class DecisionStoreTests(unittest.TestCase):
 
     def rows(self):
         with closing(self.rs._conn()) as connection:
-            return [dict(row) for row in connection.execute('SELECT * FROM improvement_events')]
+            return [
+                dict(record2) for record2 in connection.execute('SELECT * FROM improvement_events')
+            ]
 
     def record(self):
         return json.loads(self.rows()[0]['result_json'])
 
     def test_actual_encrypted_record_and_public_hash_only_audit(self):
         value = joined()
-        result = self.persist(value)
-        self.assertEqual(set(result), {'decision', 'durable_evidence_hash'})
-        self.assertEqual(result['decision'], 'allow')
+        outcome = self.persist(value)
+        self.assertEqual(set(outcome), {'decision', 'durable_evidence_hash'})
+        self.assertEqual(outcome['decision'], 'allow')
         record = self.record()
-        self.assertEqual(result['durable_evidence_hash'], IM._hash(record))
-        raw = b''.join(self.blobs.read('brain-a', digest) for digest in record['blob_hashes'])
+        self.assertEqual(outcome['durable_evidence_hash'], IM._hash(record))
+        raw = b''.join(self.blobs.read('brain-a', checksum) for checksum in record['blob_hashes'])
         self.assertEqual(json.loads(raw), value)
         self.assertEqual(hashlib.sha256(raw).hexdigest(), record['joined_hash'])
         self.assertNotIn('PRIVATE_DISPATCH', self.rows()[0]['result_json'])
         files = list((self.root / 'assets').rglob('*.enc'))
         self.assertTrue(files)
-        self.assertTrue(all(path.read_text('ascii').startswith('enc:') for path in files))
+        self.assertTrue(all(file_path.read_text('ascii').startswith('enc:') for file_path in files))
         self.assertEqual(len(self.calls), 2)
 
-    def test_exact_replay_rechecks_current_authority_and_does_not_duplicate_event(self):
+    def test_exact_replay_rechecks_active_authority_and_does_not_duplicate_signal(self):
         first = self.persist()
         self.assertEqual(self.persist(), first)
         self.assertEqual(len(self.rows()), 1)
@@ -115,7 +117,7 @@ class DecisionStoreTests(unittest.TestCase):
             self.persist()
         self.assertEqual(len(self.rows()), 2)
 
-    def test_replay_refuses_changed_dispatch_and_missing_encrypted_evidence(self):
+    def test_replay_refuses_modified_dispatch_and_absent_encrypted_evidence(self):
         self.persist()
         altered = joined()
         altered['dispatch']['argument_consistency']['synthetic_private_marker'] = 'changed'
@@ -130,20 +132,20 @@ class DecisionStoreTests(unittest.TestCase):
         self.assertEqual(len(self.rows()), 1)
 
     def test_authority_is_checked_again_after_actual_blob_write(self):
-        original_write = self.blobs.write
+        initial_write = self.blobs.write
 
-        def changed_during_write(brain, raw):
-            digest = original_write(brain, raw)
+        def modified_during_write(brain, raw):
+            checksum = initial_write(brain, raw)
             self.calls[-1].execute("INSERT INTO improvement_policies VALUES('brain-a','off',1)")
-            return digest
+            return checksum
 
-        with patch.object(self.blobs, 'write', side_effect=changed_during_write):
+        with patch.object(self.blobs, 'write', side_effect=modified_during_write):
             with self.assertRaisesRegex(IM.ConflictError, 'current_authority_changed'):
                 self.persist()
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(self.rows(), [])
 
-    def test_mismatch_is_durably_denied_even_if_current_callback_allows(self):
+    def test_mismatch_is_durably_denied_even_if_active_callback_allows(self):
         value = joined()
         image = value['image']
         image['comparison']['actual']['sha256'] = 'd' * 64
@@ -151,8 +153,8 @@ class DecisionStoreTests(unittest.TestCase):
         material = {key: image[key] for key in ('launch_nonce', 'worker_pid', 'worker_birth')}
         material.update(
             {
-                key: item
-                for key, item in image.items()
+                key: entry
+                for key, entry in image.items()
                 if key
                 not in (
                     'version',
@@ -171,7 +173,7 @@ class DecisionStoreTests(unittest.TestCase):
         self.assertEqual(self.persist(value)['decision'], 'deny')
         self.assertEqual(self.record()['decision'], 'deny')
 
-    def test_closed_binding_hash_and_scope_refusals_precede_any_event(self):
+    def test_closed_pairing_hash_and_scope_refusals_precede_any_signal(self):
         mutations = [
             lambda value: value.update(native_pid=True),
             lambda value: value.update(worker_birth=401),
@@ -189,24 +191,26 @@ class DecisionStoreTests(unittest.TestCase):
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.calls, [])
 
-    def test_callback_cannot_mutate_retained_raw_observation_and_replay_allow_cannot_change(self):
+    def test_callback_cannot_mutate_retained_unparsed_observation_and_replay_allow_cannot_change(
+        self,
+    ):
         value = joined()
-        expected = copy.deepcopy(value)
+        wanted = copy.deepcopy(value)
 
-        def mutable_current(connection, observation):
-            result = self.current(connection, observation)
+        def mutable_active(connection, observation):
+            outcome = self.current(connection, observation)
             observation['dispatch']['argument_consistency'].clear()
-            return result
+            return outcome
 
-        self.persist(value, current=mutable_current)
-        self.assertEqual(value, expected)
+        self.persist(value, current=mutable_active)
+        self.assertEqual(value, wanted)
         record = self.record()
-        self.assertEqual(json.loads(self.blobs.read('brain-a', record['blob_hashes'][0])), expected)
+        self.assertEqual(json.loads(self.blobs.read('brain-a', record['blob_hashes'][0])), wanted)
         with self.assertRaises(IM.ConflictError):
             self.persist(current=lambda connection, observation: 'deny')
         self.assertEqual(len(self.rows()), 1)
 
-    def test_owner_and_synchronous_closed_callback_required(self):
+    def test_account_owner_and_synchronous_closed_callback_required(self):
         async def asynchronous(connection, observation):
             return 'allow'
 

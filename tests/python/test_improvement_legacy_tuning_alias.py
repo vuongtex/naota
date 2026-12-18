@@ -1,4 +1,5 @@
-"""Legacy B baseline cannot bypass global holdout aliases after final consumption exists."""
+"""Legacy B baseline cannot bypass global holdout aliases after final consumption
+exists."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import copy
@@ -23,14 +24,14 @@ class LegacyTuningAliasTests(unittest.TestCase):
         self.assets, self.owner = self.f.assets, self.f.owner
         self.trials = TrialStore(self.assets)
         self.request = copy.deepcopy(self.f.request)
-        self.history_request = copy.deepcopy(self.request)
+        self.history_req_obj = copy.deepcopy(self.request)
         self.history = self.trials.reserve(
-            self.owner, self.history_request, event_key='legacy-before-holdout-declaration'
+            self.owner, self.history_req_obj, event_key='legacy-before-holdout-declaration'
         )
         self.proof = self.f.load()
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
             case = json.loads(
-                connection.execute(
+                db_conn.execute(
                     'SELECT case_json FROM improvement_cases WHERE case_set_id=? AND id=? AND brain_id=?',
                     (self.request['case_set_id'], self.request['case_id'], self.owner.brain_id),
                 ).fetchone()[0]
@@ -53,9 +54,9 @@ class LegacyTuningAliasTests(unittest.TestCase):
         )
 
     def counts(self):
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as db_conn:
             return tuple(
-                connection.execute('SELECT count(*) FROM ' + table).fetchone()[0]
+                db_conn.execute('SELECT count(*) FROM ' + table).fetchone()[0]
                 for table in (
                     'improvement_trials',
                     'agent_calls',
@@ -74,7 +75,7 @@ class LegacyTuningAliasTests(unittest.TestCase):
                 )
             self.assertEqual(
                 self.trials.reserve(
-                    self.owner, self.history_request, event_key='legacy-before-holdout-declaration'
+                    self.owner, self.history_req_obj, event_key='legacy-before-holdout-declaration'
                 ),
                 self.history,
             )
@@ -106,8 +107,8 @@ class LegacyTuningAliasTests(unittest.TestCase):
             )
         self.assertEqual(self.counts(), before)
 
-    def test_final_sql_fence_rejects_a_later_declaration_without_reading_sources(self):
-        with closing(self.assets.store._conn()) as connection:
+    def test_last_sql_fence_rejects_a_later_declaration_without_reading_sources(self):
+        with closing(self.assets.store._conn()) as db_conn:
             with (
                 patch.object(
                     self.assets.blobs,
@@ -116,7 +117,7 @@ class LegacyTuningAliasTests(unittest.TestCase):
                 ),
                 self.assertRaisesRegex(PermissionError, 'improver_holdout_alias'),
             ):
-                current_fences(connection, self.owner.brain_id, self.proof)
+                current_fences(db_conn, self.owner.brain_id, self.proof)
 
 
 if __name__ == '__main__':
