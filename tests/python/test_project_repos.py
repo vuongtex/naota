@@ -354,12 +354,12 @@ check(
 )
 
 src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
-turn = src[src.index('async def _do_turn(') :]
-seed_at = turn.index('await _seed_chat_repos(ws, _row0, brain, _persona)')
+turn = src[src.index('async def _turn_pick_route(t):') :]
+seed_at = turn.index('await _seed_chat_repos(t.ws, t.row, t.brain, t.persona)')
 check(
     "the seeding runs before the route is chosen and before any engine reads the chat's folder",
-    seed_at < turn.index('_chat_provider_for_session(mcfg, _row0)')
-    and seed_at < turn.index('_cwd_luot_chat(_row0, brain)'),
+    seed_at < turn.index('_chat_provider_for_session(t.mcfg, t.row)')
+    and seed_at < turn.index('_cwd_luot_chat(t.row, t.brain)'),
 )
 
 # ============================================================

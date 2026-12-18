@@ -773,7 +773,7 @@ check(
   );
   check(
     'P3 nhấn giữ hạ cờ ở lần chạm sau (iOS không bắn contextmenu)',
-    /var down = function \(e\) \{[\s\S]{0,200}held = false;\s*if \(e\.pointerType === "mouse"\) return;/.test(
+    /function onDown\(e\) \{[\s\S]{0,200}opened = false;\s*if \(e\.pointerType === 'mouse'\) return;/.test(
       reactJs,
     ),
   );
@@ -889,7 +889,7 @@ check(
     /if \(bubble\) el\.insertBefore\(node, bubble\.nextSibling\)/.test(chatJs),
   );
   const used = Array.from(
-    new Set((reactJs + chatJs).match(/"react\.[a-z0-9_.]+"/g).map((s) => s.slice(1, -1))),
+    new Set((reactJs + chatJs).match(/["']react\.[a-z0-9_.]+["']/g).map((s) => s.slice(1, -1))),
   );
   check(
     'mọi khoá react.* dùng trong hai file có ở vi và en',

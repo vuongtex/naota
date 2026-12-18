@@ -442,7 +442,7 @@ check('main: the Codex turn passes its reason too', 'ev.get("cold")' in main_sou
 check(
     "main: the new thread's process is asked for when the next turn will rotate",
     'compaction.next_turn_rotates(' in main_source
-    and 'claude_warm.prepare_new_thread(conv_sid)' in main_source,
+    and 'claude_warm.prepare_new_thread(t.sid)' in main_source,
 )
 # Run the helper straight from the source, so the test does not pay for importing main.
 import ast  # noqa: E402

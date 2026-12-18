@@ -307,7 +307,7 @@ check(
 )
 # Gửi tiếp token của host cũ sang host mới là cách rò token kinh điển: chỉ cần một chuyển
 # hướng do bên kia điều khiển là token đi theo.
-i = src_f.index('if httpx.URL(hien).host != truoc:')
+i = src_f.index('if httpx.URL(target).host != previous_host:')
 check(
     'chuyển hướng sang tên máy KHÁC thì bỏ header xác thực',
     'Authorization' in src_f[i : i + 500] and 'PRIVATE-TOKEN' in src_f[i : i + 500],

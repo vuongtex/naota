@@ -75,13 +75,13 @@ check(
 # the dashboard WebSocket path had the same overwrite. A session with a pinned model (an agent chat pins its
 # agent's model) fixes only its pin; the owner's main model is rewritten only when the stale model came from it.
 ws = src[src.index('async def websocket_endpoint(') :]
-j = ws.index('_set_main_model(_fix, "openai-oauth", actual_model)')
+j = ws.index('_set_main_model(settings, "openai-oauth", model)')
 check(
     "dashboard Codex self-heal: a pinned session fixes its pin, not the owner's main model",
     # the store write runs in a worker thread (performance stage 3); either form is the same call.
     (
-        'store.set_pinned_model(conv_sid, "openai-oauth", actual_model)' in ws[j - 900 : j]
-        or 'asyncio.to_thread(store.set_pinned_model, conv_sid, "openai-oauth", actual_model)'
+        't.store.set_pinned_model(t.sid, "openai-oauth", model)' in ws[j - 900 : j]
+        or 'asyncio.to_thread(t.store.set_pinned_model, t.sid, "openai-oauth", model)'
         in ws[j - 900 : j]
     )
     and 'else:' in ws[j - 200 : j],

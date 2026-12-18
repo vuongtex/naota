@@ -458,9 +458,9 @@ check(
 # phải mang nhãn - nằm ở test_duong_tat_bi_chan.
 check(
     'CANARY: các nhánh engine đều gắn thông tin đường chạy',
-    _MAIN.count('**_ctx_frame(runtime_trace, _ctx_in, _ctx_cache)') >= 3,
+    '**self.usage_fields()' in _MAIN and _MAIN.count('t.respond(') >= 3,
 )
-check('có cộng dồn token vào của lượt', _MAIN.count('_ctx_in +=') >= 3)
+check('có cộng dồn token vào của lượt', _MAIN.count('t.tokens_in +=') >= 3)
 check('giao diện có hàm vẽ dòng đó', 'function drawContextLine(' in _APP and 'msg-ctx' in _APP)
 # Định nghĩa hàm cũng chứa "drawContextLine(msgNode, pkt" nên phải soi lời GỌI có dấu chấm phẩy,
 # không thì gỡ lời gọi đi mà test vẫn xanh (đã kiểm ngược, mutation này từng lọt).

@@ -87,7 +87,7 @@ check(
 );
 check(
   'server: làn nhanh chỉ đẩy câu đã khép qua split_speakable',
-  /voice_brain\.split_speakable\(text, sent_upto, final\)/.test(main),
+  /voice_brain\.split_speakable\(reply, spoken_upto, final\)/.test(main),
 );
 check(
   'live: có sendText và stop',

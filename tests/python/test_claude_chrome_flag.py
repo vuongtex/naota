@@ -152,7 +152,7 @@ check(
 main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 check(
     'dashboard chat turn calls _cli_chrome',
-    '_cli_fast(cli)\n                _cli_chrome(cli)\n' in main_src,
+    '_cli_fast(cli)\n    _cli_chrome(cli)\n' in main_src,
 )
 check(
     'channel turn calls _cli_chrome only for the owner',

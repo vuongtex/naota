@@ -273,13 +273,13 @@ check(
 )
 check(
     'kiểm lại địa chỉ ở MỖI chặng, không chỉ chặng đầu',
-    src.count('kiem_dia_chi(hien)') >= 1 and 'for _ in range(MAX_CHUYEN_HUONG' in src,
+    src.count('kiem_dia_chi(target)') >= 1 and 'for _ in range(MAX_REDIRECTS' in src,
 )
 check(
     'chặn theo địa chỉ ĐÃ PHÂN GIẢI, không theo tên máy',
     'getaddrinfo' in src and 'is_global' in src,
 )
-check('kiểm MỌI địa chỉ tên máy phân giải ra, không chỉ cái đầu', 'for x in thong_tin' in src)
+check('kiểm MỌI địa chỉ tên máy phân giải ra, không chỉ cái đầu', 'for answer in answers' in src)
 check(
     'trần dung lượng áp theo byte thật nhận được, không tin Content-Length',
     'Content-Length' in src and 'aiter_bytes' in src,

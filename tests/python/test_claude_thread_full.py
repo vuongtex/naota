@@ -103,7 +103,7 @@ def test_the_dashboard_drops_the_stored_thread_on_a_full_one():
     main_src = read_server('main.py')
     assert (
         'if event.get("thread_full"):' in main_src
-        and 'await asyncio.to_thread(store.clear_cli_session_id, conv_sid)' in main_src
+        and 'await asyncio.to_thread(t.store.clear_cli_session_id, t.sid)' in main_src
     )
 
 

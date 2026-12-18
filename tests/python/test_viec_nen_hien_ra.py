@@ -216,7 +216,7 @@ check(
 )
 check(
     'dashboard: lượt xong thì kiểm lời hứa rồi đẩy đính chính vào đúng phiên',
-    '_canh_bao_hua_suong(' in MAIN and 'await push_to_chat(conv_sid, _canh_bao)' in MAIN,
+    '_canh_bao_hua_suong(' in MAIN and 'await push_to_chat(t.sid, warning)' in MAIN,
 )
 check(
     'telegram: đính chính nối vào cuối tin nhắn (tin chưa gửi đi)',

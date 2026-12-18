@@ -78,7 +78,7 @@ check('không biết phiên nào thì không có ngữ cảnh', main._coding_ctx
 _src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'đường dashboard truyền phiên của mọi khung chat (không riêng Coding)',
-    'coding_row=_row0, owner_sid=conv_sid' in _src,
+    'coding_row=t.row, owner_sid=t.sid' in _src,
 )
 check(
     'Telegram: bot của khách KHÔNG nhận ngữ cảnh (terminal không thuộc về người lạ)',
@@ -87,7 +87,7 @@ check(
 )
 check(
     'lượt /plan ở khung chat thường bị hạ xuống suggest',
-    'mode=_muc_quyen_luot_chat(_row0, user_message),' in _src,
+    'mode=_muc_quyen_luot_chat(t.row, t.message),' in _src,
 )
 
 # ---- 2. Hộp công cụ của khung chat thường ----

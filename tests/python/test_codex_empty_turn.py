@@ -118,7 +118,7 @@ check(
 main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 check(
     'chat: a ChatGPT turn with no text asks once more in the same thread',
-    'await _consume_codex(EMPTY_ANSWER_NUDGE)' in main_src,
+    'await _codex_run_once(t, codex, instructions, model, EMPTY_ANSWER_NUDGE, errors)' in main_src,
 )
 check(
     'chat: still nothing, the owner gets a reason and what to do, not an empty bubble',

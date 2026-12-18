@@ -391,7 +391,7 @@ codes |= set(
 )
 codes |= {'judge_silent', 'below_threshold'}
 codes -= {'silent', 'reply', 'called'}
-labels = set(re.findall(r'(\w+):\s*\"rp\.code_', js))
+labels = set(re.findall(r'(\w+):\s*["\']rp\.code_', js))
 check('mọi mã im bộ máy phát ra đều có nhãn ở giao diện', codes <= labels, sorted(codes - labels))
 runtime_codes = set(main.chatbot_runtime._RP_RETRACT_CODES)
 check(

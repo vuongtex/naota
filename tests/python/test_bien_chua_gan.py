@@ -295,7 +295,10 @@ record('không hàm nào dùng tên toàn cục không tồn tại', not _name_e
 
 # Part 3: pin the two spots that were fixed, so anyone who removes them finds out at once.
 _MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
-record('CANARY: _consume_codex khai nonlocal cả _ctx_in', 'nonlocal final_text, _ctx_in' in _MAIN)
+record(
+    'CANARY: Codex cộng token vào thuộc tính của lượt, không qua biến nonlocal',
+    't.tokens_in += int(ev.get("tokens_in", 0) or 0)' in _MAIN and 'nonlocal final_text' not in _MAIN,
+)
 record(
     'CANARY: main.py import sys ở mức module',
     any(err_entry.strip() == 'import sys' for err_entry in _MAIN.split('\n')[:60]),
