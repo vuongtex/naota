@@ -328,7 +328,11 @@ aux_engine.LINK_EFFORT = lambda eng, prov, level: main._link_effort(eng, prov, l
 src_aux = (ROOT / 'server' / 'aux_engine.py').read_text(encoding='utf-8')
 check(
     "Codex, Grok and Antigravity links pass their step's level",
-    src_aux.count('_apply_link_effort(') >= 4 and 'prov, level)' in src_aux,
+    all(
+        f'{p}: lambda: _build_{b}(' in src_aux
+        for p, b in (('CODEX', 'codex'), ('GROK_CLI', 'grok'), ('ANTIGRAVITY', 'antigravity'))
+    )
+    and '_apply_link_effort(\n                _per_account(provider, build(), settings, build), provider, step_level\n' in src_aux,
 )
 src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 check(

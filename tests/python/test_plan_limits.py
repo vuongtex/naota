@@ -555,7 +555,7 @@ check(
 _aux = (ROOT / 'server' / 'aux_engine.py').read_text(encoding='utf-8')
 check(
     'background refusals carry their model too',
-    'plan_limits.ghi_het(hint, float(hit.reset_epoch or 0), model=model)' in _aux,
+    'plan_limits.ghi_het(engine_hint, float(found.reset_epoch or 0), model=model_name)' in _aux,
 )
 
 if fails:

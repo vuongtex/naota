@@ -172,7 +172,7 @@ function page({ downCalls, typed }) {
   const pet = read('dashboard/pet.js');
   check(
     'pet draws 30 frames a second when idle, 15 asleep',
-    /var khoang = nguGat \? 66 : \(state === "idle" && now - chuotLuc > 1600 && gatLuc <= now \? 33 : 0\);/.test(
+    /if \(dozing\) return 66;\s*return state === 'idle' && now - pointerAt > 1600 && nodUntil <= now \? 33 : 0;/.test(
       pet,
     ),
   );

@@ -326,7 +326,7 @@ check(
 main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check('the turn carries the partner for the doc tools', 'turn["bot_partner"]' in main_src)
 doc_src = (SERVER / 'chatbot_doc_tools.py').read_text(encoding='utf-8')
-check("the doc tools list that partner's documents", 't.get("bot_partner")' in doc_src)
+check("the doc tools list that partner's documents", "bound.get('bot_partner')" in doc_src)
 iac_src = (SERVER / 'inbox_agent_chat.py').read_text(encoding='utf-8')
 check('the route exists', "@app.post('/conversations/{conv_id}/partner')" in iac_src)
 js = (ROOT / 'dashboard' / 'inbox-agent-chat.js').read_text(encoding='utf-8')

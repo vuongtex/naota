@@ -161,7 +161,7 @@ check(
 );
 check(
   'the mascot menu loads it first',
-  waits(read('dashboard/pet.js'), 'congviec', 'NaotaWorkspace\\.openTab\\(id\\)'),
+  waits(read('dashboard/pet.js'), 'congviec', 'NaotaWorkspace\\.openTab\\(target\\)'),
 );
 check(
   'the Resonance settings link loads it first',

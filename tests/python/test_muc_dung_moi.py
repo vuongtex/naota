@@ -763,7 +763,7 @@ check(
 _AUX = (ROOT / 'server' / 'aux_engine.py').read_text(encoding='utf-8')
 check(
     'CANARY: việc nền đường API có ghi vào sổ mức dùng',
-    'usage_store.record(' in _AUX and '_ghi_muc_dung' in _AUX,
+    'usage_store.record(' in _AUX and '_record_usage' in _AUX,
 )
 check('phanh có kiểm binary CLI thật sự tồn tại', '_co_binary(' in _AUX)
 
