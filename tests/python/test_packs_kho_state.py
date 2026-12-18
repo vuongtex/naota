@@ -310,9 +310,10 @@ check(
     'get("override"' not in src and "get('override'" not in src,
 )
 check(
-    'connector từ gói bị ép readonly một cách tường minh', 'con["default_perm"] = "readonly"' in src
+    'connector từ gói bị ép readonly một cách tường minh',
+    "copy['default_perm'] = 'readonly'" in src,
 )
-check('transport internal nằm trong danh sách cấm', '_TRANSPORT_CAM = ("internal",)' in src)
+check('transport internal nằm trong danh sách cấm', "_TRANSPORT_CAM = ('internal',)" in src)
 
 src_cat = (SERVER / 'mcp_catalog.py').read_text(encoding='utf-8')
 check('phủ gói bằng setdefault, không phải gán đè', 'by_id.setdefault(cid, con)' in src_cat)
