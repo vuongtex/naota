@@ -26,21 +26,22 @@ không canh nổi thứ người dùng thật sự cài.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
-import json, sys
+import json
+import sys
 
 import mcp_catalog as mc
 
-loi_val = list()
+loi = []
 
 
-def verify(ten_val, dieu_kien_val, add='') -> None:
+def check(ten, dieu_kien, them='') -> None:
     print(
-        ('ok   ' if dieu_kien_val else 'FAIL ')
-        + ten_val
-        + (('  [' + str(add) + ']') if add and not dieu_kien_val else '')
+        ('ok   ' if dieu_kien else 'FAIL ')
+        + ten
+        + (('  [' + str(them) + ']') if them and not dieu_kien else '')
     )
-    if not dieu_kien_val:
-        loi_val.append(ten_val)
+    if not dieu_kien:
+        loi.append(ten)
 
 
 # ------------------------------------ 1. env tĩnh mức connector + thứ tự ưu
@@ -48,7 +49,7 @@ def verify(ten_val, dieu_kien_val, add='') -> None:
 # (base URL của API, tên môi trường). Khai `env` ở connector là cách đưa nó
 # vào mà không đẻ thêm một ô nhập kỹ thuật giữa màn hình đăng nhập.
 # ------------------------------------
-KHUON_ENV_val = {
+KHUON_ENV = {
     'id': 'gia-env',
     'transport': 'stdio',
     'command': 'npx',
@@ -61,35 +62,35 @@ KHUON_ENV_val = {
         ],
     },
 }
-env_val = mc.build_env(KHUON_ENV_val, {'tok': 'T1', 'org': 'O1'})
-verify('env tĩnh mức connector được nạp', env_val.get('FOO_BASE') == 'https://foo.example')
-verify('giá trị rỗng trong env tĩnh bị bỏ qua', 'TRONG_RONG' not in env_val, env_val)
-verify(
+env = mc.build_env(KHUON_ENV, {'tok': 'T1', 'org': 'O1'})
+check('env tĩnh mức connector được nạp', env.get('FOO_BASE') == 'https://foo.example')
+check('giá trị rỗng trong env tĩnh bị bỏ qua', 'TRONG_RONG' not in env, env)
+check(
     'env tĩnh và ô đăng nhập sống chung',
-    env_val.get('FOO_TOKEN') == 'T1' and env_val.get('FOO_ORG') == 'O1',
+    env.get('FOO_TOKEN') == 'T1' and env.get('FOO_ORG') == 'O1',
 )
 
 # Ô tuỳ chọn bỏ trống thì KHÔNG được đẻ ra một biến rỗng: nhiều package coi
 # "có biến nhưng rỗng" khác hẳn "không có biến", và ca đó hỏng theo kiểu rất
 # khó lần.
-env_trong = mc.build_env(KHUON_ENV_val, {'tok': 'T1'})
-verify('ô tuỳ chọn bỏ trống -> KHÔNG có biến rỗng', 'FOO_ORG' not in env_trong, env_trong)
-verify('bỏ trống ô tuỳ chọn thì env tĩnh vẫn còn', env_trong.get('FOO_ENV') == 'prod')
+env_trong = mc.build_env(KHUON_ENV, {'tok': 'T1'})
+check('ô tuỳ chọn bỏ trống -> KHÔNG có biến rỗng', 'FOO_ORG' not in env_trong, env_trong)
+check('bỏ trống ô tuỳ chọn thì env tĩnh vẫn còn', env_trong.get('FOO_ENV') == 'prod')
 
-KHUON_DUNG_val = {
+KHUON_DUNG = {
     'id': 'gia-dung',
     'transport': 'stdio',
     'command': 'npx',
     'env': {'FOO_TOKEN': 'mac-dinh'},
     'auth': {'type': 'apikey', 'fields': [{'key': 'tok', 'env': 'FOO_TOKEN'}]},
 }
-verify(
+check(
     'trùng tên biến: giá trị user gõ THẮNG env tĩnh',
-    mc.build_env(KHUON_DUNG_val, {'tok': 'user-go'}).get('FOO_TOKEN') == 'user-go',
+    mc.build_env(KHUON_DUNG, {'tok': 'user-go'}).get('FOO_TOKEN') == 'user-go',
 )
-verify(
+check(
     'trùng tên biến nhưng user bỏ trống: giữ env tĩnh làm mặc định',
-    mc.build_env(KHUON_DUNG_val, {'tok': ''}).get('FOO_TOKEN') == 'mac-dinh',
+    mc.build_env(KHUON_DUNG, {'tok': ''}).get('FOO_TOKEN') == 'mac-dinh',
 )
 
 
@@ -98,7 +99,7 @@ verify(
 # hoá, không ghép được thì trả RỖNG để caller rơi về url tĩnh hoặc báo thiếu -
 # tuyệt đối không đẻ ra một URL nửa vời rồi để người dùng ngồi đoán vì sao kết
 # nối đỏ. ------------------------------------
-KHUON_address = {
+KHUON_URL = {
     'id': 'gia-url',
     'transport': 'http',
     'url_template': '{base_url}/mcp-server/http',
@@ -112,11 +113,11 @@ KHUON_address = {
 }
 
 
-def _address(unparsed):
-    return mc.build_url(KHUON_address, {'base_url': unparsed, 'token': 'tok'})
+def _url(raw):
+    return mc.build_url(KHUON_URL, {'base_url': raw, 'token': 'tok'})
 
 
-TOT_val = [
+TOT = [
     ('https://cty.app.n8n.cloud', 'https://cty.app.n8n.cloud/mcp-server/http'),
     ('cty.app.n8n.cloud', 'https://cty.app.n8n.cloud/mcp-server/http'),
     ('https://cty.app.n8n.cloud/', 'https://cty.app.n8n.cloud/mcp-server/http'),
@@ -126,12 +127,10 @@ TOT_val = [
     ('http://192.168.1.9:5678', 'http://192.168.1.9:5678/mcp-server/http'),
     ('http://localhost:5678/', 'http://localhost:5678/mcp-server/http'),
 ]
-for unparsed, mong_val in TOT_val:
-    verify(
-        'địa chỉ ' + repr(unparsed) + ' -> đúng', _address(unparsed) == mong_val, _address(unparsed)
-    )
+for raw, mong in TOT:
+    check('địa chỉ ' + repr(raw) + ' -> đúng', _url(raw) == mong, _url(raw))
 
-RAC_val = [
+RAC = [
     '',
     '   ',
     'không phải url',
@@ -140,28 +139,28 @@ RAC_val = [
     'https://a.b/x y',
     'https:///',
 ]
-for unparsed in RAC_val:
-    verify(
-        'CANARY: đầu vào rác ' + repr(unparsed) + ' -> rỗng',
-        _address(unparsed) == '',
-        _address(unparsed),
+for raw in RAC:
+    check(
+        'CANARY: đầu vào rác ' + repr(raw) + ' -> rỗng',
+        _url(raw) == '',
+        _url(raw),
     )
 
-verify(
+check(
     'CANARY: thiếu hẳn ô địa chỉ -> rỗng, không ra URL cụt',
-    mc.build_url(KHUON_address, {'token': 'tok'}) == '',
-    mc.build_url(KHUON_address, {'token': 'tok'}),
+    mc.build_url(KHUON_URL, {'token': 'tok'}) == '',
+    mc.build_url(KHUON_URL, {'token': 'tok'}),
 )
-verify(
+check(
     'connector url tĩnh không dính url_template',
     mc.build_url(
         {'id': 'x', 'url': 'https://a.b/mcp', 'auth': {'fields': [{'key': 'k'}]}}, {'k': 'v'}
     )
     == '',
 )
-verify(
+check(
     'header dựng đúng từ token',
-    mc.build_headers(KHUON_address, {'base_url': 'https://a.b', 'token': 'TOK'})
+    mc.build_headers(KHUON_URL, {'base_url': 'https://a.b', 'token': 'TOK'})
     == {'Authorization': 'Bearer TOK'},
 )
 
@@ -172,20 +171,20 @@ verify(
 # khai và tầng client tự ghép. Luật sống còn: tham số của MODEL luôn thắng, và
 # ghép phải SÂU - ghép nông là nuốt mất một nhánh.
 # ------------------------------------
-apple_DINH = 'https://vi.du/system/ucp-agent-profile.json'
-KHUON_INJ_val = {
+MAC_DINH = 'https://vi.du/system/ucp-agent-profile.json'
+KHUON_INJ = {
     'id': 'gia-inj',
-    'auth': {'type': 'apikey', 'fields': [{'key': 'agent_profile', 'default': apple_DINH}]},
+    'auth': {'type': 'apikey', 'fields': [{'key': 'agent_profile', 'default': MAC_DINH}]},
     'inject_args': {'meta': {'ucp-agent': {'profile': '{agent_profile}'}}},
 }
-verify(
+check(
     'ô trống -> rơi về giá trị mặc định của catalog',
-    mc.build_inject_args(KHUON_INJ_val, {}) == {'meta': {'ucp-agent': {'profile': apple_DINH}}},
-    mc.build_inject_args(KHUON_INJ_val, {}),
+    mc.build_inject_args(KHUON_INJ, {}) == {'meta': {'ucp-agent': {'profile': MAC_DINH}}},
+    mc.build_inject_args(KHUON_INJ, {}),
 )
-verify(
+check(
     'user tự trỏ giá trị riêng -> đi theo user',
-    mc.build_inject_args(KHUON_INJ_val, {'agent_profile': 'https://toi.com/p.json'})
+    mc.build_inject_args(KHUON_INJ, {'agent_profile': 'https://toi.com/p.json'})
     == {'meta': {'ucp-agent': {'profile': 'https://toi.com/p.json'}}},
 )
 
@@ -194,34 +193,34 @@ KHUON_THIEU = {
     'auth': {'fields': [{'key': 'k'}]},
     'inject_args': {'meta': {'a': '{k}'}, 'giu': 'hang so'},
 }
-verify(
+check(
     'CANARY: placeholder không có nguồn -> bỏ nhánh, không gửi chuỗi thô',
     mc.build_inject_args(KHUON_THIEU, {}) == {'giu': 'hang so'},
     mc.build_inject_args(KHUON_THIEU, {}),
 )
-verify(
+check(
     'CANARY: connector không khai inject_args -> rỗng, không đụng gì',
     mc.build_inject_args({'id': 'x', 'auth': {'fields': [{'key': 'k'}]}}, {'k': 'v'}) == {},
 )
 
-inj_val = mc.build_inject_args(KHUON_INJ_val, {})
-verify(
+inj = mc.build_inject_args(KHUON_INJ, {})
+check(
     'tham số model giữ nguyên, meta được thêm vào',
-    mc.merge_inject_args({'catalog': {'query': 'giày'}}, inj_val)
-    == {'catalog': {'query': 'giày'}, 'meta': {'ucp-agent': {'profile': apple_DINH}}},
+    mc.merge_inject_args({'catalog': {'query': 'giày'}}, inj)
+    == {'catalog': {'query': 'giày'}, 'meta': {'ucp-agent': {'profile': MAC_DINH}}},
 )
-verify(
+check(
     'CANARY: deep-merge - key của model sống chung với khối được chèn',
-    mc.merge_inject_args({'meta': {'idempotency-key': 'abc'}}, inj_val)
-    == {'meta': {'idempotency-key': 'abc', 'ucp-agent': {'profile': apple_DINH}}},
-    mc.merge_inject_args({'meta': {'idempotency-key': 'abc'}}, inj_val),
+    mc.merge_inject_args({'meta': {'idempotency-key': 'abc'}}, inj)
+    == {'meta': {'idempotency-key': 'abc', 'ucp-agent': {'profile': MAC_DINH}}},
+    mc.merge_inject_args({'meta': {'idempotency-key': 'abc'}}, inj),
 )
-verify(
+check(
     'CANARY: model tự đặt profile thì KHÔNG bị đè',
-    mc.merge_inject_args({'meta': {'ucp-agent': {'profile': 'CUA-MODEL'}}}, inj_val)
+    mc.merge_inject_args({'meta': {'ucp-agent': {'profile': 'CUA-MODEL'}}}, inj)
     == {'meta': {'ucp-agent': {'profile': 'CUA-MODEL'}}},
 )
-verify('inject rỗng -> trả nguyên tham số model', mc.merge_inject_args({'a': 1}, {}) == {'a': 1})
+check('inject rỗng -> trả nguyên tham số model', mc.merge_inject_args({'a': 1}, {}) == {'a': 1})
 
 
 # ------------------------------------ 4. Phân loại quyền Đây là luật an toàn
@@ -230,7 +229,7 @@ verify('inject rỗng -> trả nguyên tham số model', mc.merge_inject_args({'
 # vào: `tool_meta` do connector KHAI (thắng), và heuristic theo tên tool (đỡ
 # cho server bày hàng trăm tool mà catalog không liệt kê hết).
 # ------------------------------------
-KHUON_QUYEN_val = {
+KHUON_QUYEN = {
     'id': 'gia-quyen',
     'default_perm': 'readonly',
     'auth': {'type': 'apikey', 'fields': [{'key': 'k'}]},
@@ -243,7 +242,7 @@ KHUON_QUYEN_val = {
         'danger': ['execute_workflow', 'delete_workflow'],
     },
 }
-LOAI_val = {
+LOAI = {
     'search_workflows': 'read',
     'get_workflow': 'read',
     'create_workflow': 'write',
@@ -251,9 +250,9 @@ LOAI_val = {
     'execute_workflow': 'danger',
     'delete_workflow': 'danger',
 }
-for utility, mong_val in LOAI_val.items():
-    received = mc.classify(KHUON_QUYEN_val, utility)
-    verify('phân loại ' + utility + ' -> ' + mong_val, received == mong_val, received)
+for tool, mong in LOAI.items():
+    got = mc.classify(KHUON_QUYEN, tool)
+    check('phân loại ' + tool + ' -> ' + mong, got == mong, got)
 
 # Tool KHÔNG khai trong tool_meta rơi xuống heuristic tên: có dấu hiệu ghi thì
 # là "write", còn lại là "read". KHÔNG có nhánh nào tự đoán ra "danger" - và
@@ -265,60 +264,58 @@ for utility, mong_val in LOAI_val.items():
 # `tools/kiem-tra.py` bên đó. Ở đây chốt đúng một điều: hành vi mặc định là
 # gì, để ai đọc cũng biết mình đang dựa vào lời khai chứ không dựa vào phép
 # màu.
-verify(
+check(
     'tool lạ có dấu hiệu ghi -> write (KHÔNG tự thành danger)',
-    mc.classify(KHUON_QUYEN_val, 'delete_dns_record') == 'write',
-    mc.classify(KHUON_QUYEN_val, 'delete_dns_record'),
+    mc.classify(KHUON_QUYEN, 'delete_dns_record') == 'write',
+    mc.classify(KHUON_QUYEN, 'delete_dns_record'),
 )
-verify('tool lạ không dấu hiệu gì -> read', mc.classify(KHUON_QUYEN_val, 'list_domains') == 'read')
+check('tool lạ không dấu hiệu gì -> read', mc.classify(KHUON_QUYEN, 'list_domains') == 'read')
 
 # Khai theo GLOB là đường duy nhất phủ nổi hàng trăm tool. Hostinger dựa hoàn
 # toàn vào nó (`DNS_delete*V1`), nên hỏng cái này là hỏng lặng lẽ trên diện
 # rộng.
-KHUON_wildcard = dict(
-    KHUON_QUYEN_val, tool_meta={'read': ['DNS_get*'], 'danger': ['DNS_delete*', '*_purchase*']}
+KHUON_GLOB = dict(
+    KHUON_QUYEN, tool_meta={'read': ['DNS_get*'], 'danger': ['DNS_delete*', '*_purchase*']}
 )
-verify(
+check(
     'glob trong tool_meta.danger có tác dụng',
-    mc.classify(KHUON_wildcard, 'DNS_deleteDNSRecordsV1') == 'danger',
-    mc.classify(KHUON_wildcard, 'DNS_deleteDNSRecordsV1'),
+    mc.classify(KHUON_GLOB, 'DNS_deleteDNSRecordsV1') == 'danger',
+    mc.classify(KHUON_GLOB, 'DNS_deleteDNSRecordsV1'),
 )
-verify(
+check(
     'glob trong tool_meta.read có tác dụng',
-    mc.classify(KHUON_wildcard, 'DNS_getDNSRecordsV1') == 'read',
+    mc.classify(KHUON_GLOB, 'DNS_getDNSRecordsV1') == 'read',
 )
-verify(
+check(
     'glob giữa tên cũng khớp',
-    mc.classify(KHUON_wildcard, 'domains_purchaseNewDomainV1') == 'danger',
+    mc.classify(KHUON_GLOB, 'domains_purchaseNewDomainV1') == 'danger',
 )
-verify(
+check(
     'CANARY: mức Ghi nháp KHÔNG chạm được tool khai danger bằng glob',
-    not mc.allowed(KHUON_wildcard, 'safe', 'full', 'DNS_deleteDNSRecordsV1')[0],
+    not mc.allowed(KHUON_GLOB, 'safe', 'full', 'DNS_deleteDNSRecordsV1')[0],
 )
 
-verify(
-    'mức Chỉ đọc vẫn xem được', mc.allowed(KHUON_QUYEN_val, 'readonly', 'full', 'get_workflow')[0]
-)
-verify(
+check('mức Chỉ đọc vẫn xem được', mc.allowed(KHUON_QUYEN, 'readonly', 'full', 'get_workflow')[0])
+check(
     'CANARY: mức Chỉ đọc chặn cả tạo mới',
-    not mc.allowed(KHUON_QUYEN_val, 'readonly', 'full', 'create_workflow')[0],
+    not mc.allowed(KHUON_QUYEN, 'readonly', 'full', 'create_workflow')[0],
 )
-verify(
+check(
     'mức Ghi nháp tạo/sửa được',
-    mc.allowed(KHUON_QUYEN_val, 'safe', 'full', 'create_workflow')[0]
-    and mc.allowed(KHUON_QUYEN_val, 'safe', 'full', 'update_workflow')[0],
+    mc.allowed(KHUON_QUYEN, 'safe', 'full', 'create_workflow')[0]
+    and mc.allowed(KHUON_QUYEN, 'safe', 'full', 'update_workflow')[0],
 )
-verify(
+check(
     'CANARY: mức Ghi nháp KHÔNG được tự chạy workflow',
-    not mc.allowed(KHUON_QUYEN_val, 'safe', 'full', 'execute_workflow')[0],
+    not mc.allowed(KHUON_QUYEN, 'safe', 'full', 'execute_workflow')[0],
 )
-verify(
+check(
     'mức Toàn quyền mới chạy được',
-    mc.allowed(KHUON_QUYEN_val, 'full', 'full', 'execute_workflow')[0],
+    mc.allowed(KHUON_QUYEN, 'full', 'full', 'execute_workflow')[0],
 )
-verify(
+check(
     'CANARY: loop chế độ suggest không chạy được dù kết nối Toàn quyền',
-    not mc.allowed(KHUON_QUYEN_val, 'full', 'suggest', 'execute_workflow')[0],
+    not mc.allowed(KHUON_QUYEN, 'full', 'suggest', 'execute_workflow')[0],
 )
 
 
@@ -327,43 +324,43 @@ verify(
 # Shopify đã sang kho: gói shopify trong kho trỏ tới bản phục vụ qua GitHub
 # raw của repo này, nên nội dung nó khai vẫn là lời của Naota chứ không phải
 # của kho. ------------------------------------
-prof_val = ROOT / 'system' / 'ucp-agent-profile.json'
-verify('file hồ sơ agent có thật trong repo', prof_val.exists(), str(prof_val))
-if prof_val.exists():
-    pj = json.loads(prof_val.read_text(encoding='utf-8'))
-    verify('hồ sơ khai phiên bản UCP', bool((pj.get('ucp') or {}).get('version')))
-    ten_nl = [ch2.get('name') for ch2 in (pj.get('capabilities') or [])]
-    verify(
+prof = ROOT / 'system' / 'ucp-agent-profile.json'
+check('file hồ sơ agent có thật trong repo', prof.exists(), str(prof))
+if prof.exists():
+    pj = json.loads(prof.read_text(encoding='utf-8'))
+    check('hồ sơ khai phiên bản UCP', bool((pj.get('ucp') or {}).get('version')))
+    ten_nl = [cap.get('name') for cap in (pj.get('capabilities') or [])]
+    check(
         'hồ sơ khai năng lực catalog + cart',
         'dev.ucp.shopping.catalog' in ten_nl and 'dev.ucp.shopping.cart' in ten_nl,
         ten_nl,
     )
     # Naota dừng ở giỏ hàng rồi đưa link cho người thật bấm - khai checkout là
     # tự nhận quyền thanh toán mà app không hề có đường đi tới.
-    verify(
+    check(
         'CANARY: hồ sơ KHÔNG khai năng lực thanh toán',
-        not any('checkout' in str(num) for num in ten_nl),
+        not any('checkout' in str(name) for name in ten_nl),
         ten_nl,
     )
 
 
 # ------------------------------------ 6. Catalog thật vẫn phải lành lặn sau
 # khi dọn nhà ------------------------------------
-content_data = json.loads((ROOT / 'system' / 'mcp-catalog.json').read_text(encoding='utf-8'))
-identifiers = [ch2.get('id') for ch2 in content_data.get('connectors', [])]
-verify('id không trùng nhau', len(identifiers) == len(set(identifiers)), identifiers)
-verify('catalog không rỗng', len(identifiers) >= 5, len(identifiers))
+data = json.loads((ROOT / 'system' / 'mcp-catalog.json').read_text(encoding='utf-8'))
+ids = [cap.get('id') for cap in data.get('connectors', [])]
+check('id không trùng nhau', len(ids) == len(set(ids)), ids)
+check('catalog không rỗng', len(ids) >= 5, len(ids))
 # Ba thứ này KHÔNG đóng gói được (xem tools/tu-catalog.py của repo kho:
 # transport internal là allowlist bảo vệ import_module, còn auth qr là đường
 # riêng của Zalo trong app). Chúng phải ở lại catalog vĩnh viễn - dọn nhầm là
 # mất hẳn năng lực, không có gói nào cài lại được.
-for cid_val in ('zalo', 'botcake', 'substack'):
-    verify("CANARY: '" + cid_val + "' còn trong app (không đóng gói được)", cid_val in identifiers)
-for ch2 in content_data.get('connectors', []):
-    glyph = ch2.get('icon') or ''
-    if glyph.startswith('/static/'):
-        pth = ROOT / 'dashboard' / glyph[len('/static/') :]
-        verify('file logo có thật: ' + glyph, pth.exists(), str(pth))
+for cid in ('zalo', 'botcake', 'substack'):
+    check("CANARY: '" + cid + "' còn trong app (không đóng gói được)", cid in ids)
+for cap in data.get('connectors', []):
+    icon = cap.get('icon') or ''
+    if icon.startswith('/static/'):
+        icon_path = ROOT / 'dashboard' / icon[len('/static/') :]
+        check('file logo có thật: ' + icon, icon_path.exists(), str(icon_path))
 
 # Bất biến bảo mật của TOÀN catalog: không khuôn nào được nhét credential vào
 # `url`. Tài liệu của vài server gợi ý kiểu link
@@ -371,16 +368,16 @@ for ch2 in content_data.get('connectors', []):
 # `mcp_store.add_connection` lưu `url` KHÔNG qua `secrets_store`, và
 # `public_catalog` trả nguyên `url` ra frontend - chỉ headers/env/secrets mới
 # được che. Token trong url là rơi thẳng ra dashboard và ra log.
-secret_cred = ('jwt=', 'token=', 'api_key=', 'apikey=', 'secret=', 'password=', 'access_token=')
+CRED = ('jwt=', 'token=', 'api_key=', 'apikey=', 'secret=', 'password=', 'access_token=')
 ban = [
-    ch2.get('id')
-    for ch2 in content_data.get('connectors', [])
-    if any(pth in (ch2.get('url') or '').lower() for pth in secret_cred)
+    cap.get('id')
+    for cap in data.get('connectors', [])
+    if any(icon_path in (cap.get('url') or '').lower() for icon_path in CRED)
 ]
-verify('không khuôn nào nhét credential vào url', not ban, ban)
-verify(
+check('không khuôn nào nhét credential vào url', not ban, ban)
+check(
     'CANARY: url kiểu dán-link-kèm-token bị bắt',
-    any(pth in 'https://a.b/mcp?jwt=TOKEN-THAT'.lower() for pth in secret_cred),
+    any(icon_path in 'https://a.b/mcp?jwt=TOKEN-THAT'.lower() for icon_path in CRED),
 )
 
 # ------------------------------------ 7. Đường thật: thêm kết nối ->
@@ -395,17 +392,15 @@ import os  # noqa: E402
 import tempfile  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-directory_list_GIA = {
+CATALOG_GIA = {
     'version': 1,
     'connectors': [
-        dict(
-            KHUON_address, name='Giả URL', category='Khác', status='ready', default_perm='readonly'
-        )
+        dict(KHUON_URL, name='Giả URL', category='Khác', status='ready', default_perm='readonly')
     ],
 }
 
-with tempfile.TemporaryDirectory() as scratch:
-    os.environ['NAOTA_STATE_DIR'] = scratch
+with tempfile.TemporaryDirectory() as tmp:
+    os.environ['NAOTA_STATE_DIR'] = tmp
     # Hai bước, thiếu bước nào thì test ghi thẳng vào kho kết nối THẬT của
     # người đang chạy: (1) Nạp lại `config` nữa, không chỉ hai module dưới:
     # `config.STATE_DIR` tính MỘT LẦN lúc import, và `mcp_store` lấy nó bằng
@@ -415,69 +410,69 @@ with tempfile.TemporaryDirectory() as scratch:
     # đúng vào kho thật. Đã xảy ra thật: có máy chủ tích được 7 kết nối rác
     # sau nhiều lượt chạy, rồi lượt sau lấy nhầm hàng của lượt trước nên test
     # đỏ oan.
-    (Path(scratch) / 'mcp_servers.json').write_text(
+    (Path(tmp) / 'mcp_servers.json').write_text(
         '{"version": 2, "connections": []}', encoding='utf-8'
     )
-    duong_gia_val = Path(scratch) / 'catalog-gia.json'
-    duong_gia_val.write_text(json.dumps(directory_list_GIA, ensure_ascii=False), encoding='utf-8')
-    for mod_val in ('mcp_store', 'secrets_store', 'config'):
-        sys.modules.pop(mod_val, None)
+    duong_gia = Path(tmp) / 'catalog-gia.json'
+    duong_gia.write_text(json.dumps(CATALOG_GIA, ensure_ascii=False), encoding='utf-8')
+    for mod in ('mcp_store', 'secrets_store', 'config'):
+        sys.modules.pop(mod, None)
     import config as _cfg_moi  # noqa: E402
 
-    verify('STATE_DIR trỏ vào thư mục tạm', str(_cfg_moi.STATE_DIR) == scratch, _cfg_moi.STATE_DIR)
-    mc.CATALOG_PATH = duong_gia_val
+    check('STATE_DIR trỏ vào thư mục tạm', str(_cfg_moi.STATE_DIR) == tmp, _cfg_moi.STATE_DIR)
+    mc.CATALOG_PATH = duong_gia
     mc._cache.update(sig=None, by_id={})
     import mcp_store  # noqa: E402
 
-    verify('kho tạm rỗng - không đọc nhầm kho thật', not mcp_store.list_connections())
+    check('kho tạm rỗng - không đọc nhầm kho thật', not mcp_store.list_connections())
 
-    cid_val, failure = mcp_store.add_connection(
+    cid, err = mcp_store.add_connection(
         'gia-url',
         {
             'fields': {'base_url': 'cty.vi.du/home/workflows?x=1', 'token': 'TOK123'},
             'label': 'thử url_template',
         },
     )
-    verify('thêm được kết nối từ khuôn có url_template', not failure, failure)
-    if not failure:
-        ret = [
-            xval
-            for xval in mcp_store.resolved(enabled_only=False)
-            if xval['connector_id'] == 'gia-url'
+    check('thêm được kết nối từ khuôn có url_template', not err, err)
+    if not err:
+        found = [
+            entry
+            for entry in mcp_store.resolved(enabled_only=False)
+            if entry['connector_id'] == 'gia-url'
         ][0]
-        verify(
+        check(
             'resolved: URL ghép đúng từ ô địa chỉ',
-            ret['url'] == 'https://cty.vi.du/mcp-server/http',
-            ret['url'],
+            found['url'] == 'https://cty.vi.du/mcp-server/http',
+            found['url'],
         )
-        verify(
+        check(
             'resolved: header Bearer đúng token',
-            ret['headers'] == {'Authorization': 'Bearer TOK123'},
-            ret['headers'],
+            found['headers'] == {'Authorization': 'Bearer TOK123'},
+            found['headers'],
         )
-        verify('resolved: mặc định mức Chỉ đọc', ret['perm'] == 'readonly', ret['perm'])
+        check('resolved: mặc định mức Chỉ đọc', found['perm'] == 'readonly', found['perm'])
 
         mcp_store.update_connection(
-            cid_val, {'fields': {'base_url': 'https://moi.vi.du', 'token': 'TOK456'}}
+            cid, {'fields': {'base_url': 'https://moi.vi.du', 'token': 'TOK456'}}
         )
         r2 = [
-            xval
-            for xval in mcp_store.resolved(enabled_only=False)
-            if xval['connector_id'] == 'gia-url'
+            entry
+            for entry in mcp_store.resolved(enabled_only=False)
+            if entry['connector_id'] == 'gia-url'
         ][0]
-        verify(
+        check(
             'CANARY: user sửa địa chỉ thì URL đi theo, không kẹt địa chỉ cũ',
             r2['url'] == 'https://moi.vi.du/mcp-server/http',
             r2['url'],
         )
-        verify(
+        check(
             'user đổi token thì header đi theo',
             r2['headers'] == {'Authorization': 'Bearer TOK456'},
             r2['headers'],
         )
 
-print('')
-if loi_val:
-    print('ĐỎ ' + str(len(loi_val)) + ': ' + ', '.join(loi_val))
-    raise SystemExit(1)
+print()
+if loi:
+    print('ĐỎ ' + str(len(loi)) + ': ' + ', '.join(loi))
+    sys.exit(1)
 print('XANH - cơ chế catalog còn nguyên')

@@ -23,7 +23,11 @@ WebSocket -> đủ trường để dashboard dựng được mạch bước. M�
 """
 
 import _paths  # noqa: F401
-import asyncio, json, os, sys, tempfile
+import asyncio
+import json
+import os
+import sys
+import tempfile
 from types import SimpleNamespace
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-agy-'))
@@ -34,34 +38,36 @@ import main  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
-_breaks = list()
+_fails = []
 
-PHIEN_val = 'phien-agy'
+PHIEN = 'phien-agy'
 
 
-def verify(name, predicate, add='') -> None:
+def check(name, cond, them='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
+        ('ok   ' if cond else 'FAIL ')
         + name
-        + (('  [' + str(add) + ']') if (not predicate and add) else '')
+        + (('  [' + str(them) + ']') if (not cond and them) else '')
     )
-    if not predicate:
-        _breaks.append(name)
+    if not cond:
+        _fails.append(name)
 
 
 class _WSGia:
     """Giống _WSGia của test_luot_chat_codex: ở lại nghe tới khi lượt chốt rồi mới
     ngắt."""
 
-    cookies = dict()
+    cookies = {}
 
     def __init__(self, payload) -> None:
         self._payload = json.dumps(payload)
-        self.sent = list()
+        self.sent = []
 
-    async def accept(self) -> None: ...
+    async def accept(self) -> None:
+        pass
 
-    async def close(self, code=None) -> None: ...
+    async def close(self, code=None) -> None:
+        pass
 
     async def send_text(self, value) -> None:
         self.sent.append(json.loads(value))
@@ -71,7 +77,7 @@ class _WSGia:
             value, self._payload = self._payload, None
             return value
         for _ in range(400):
-            if any(gen_item.get('type') == 'turn_done' for gen_item in self.sent):
+            if any(frame.get('type') == 'turn_done' for frame in self.sent):
                 break
             await asyncio.sleep(0.02)
         raise WebSocketDisconnect()
@@ -95,16 +101,16 @@ class _AgyGia:
         yield {'type': 'usage', 'input_tokens': 900, 'output_tokens': 40}
 
 
-def _chay_mot_luot_fn(monkeypatch, tmpdir):
+def _chay_mot_luot(monkeypatch, tmpdir):
     patch_attr = monkeypatch.setattr
-    rt_core = ChatRuntime()
-    repo = SessionStore(tmpdir / 'conversations.db')
-    sock = _WSGia(
-        {'message': 'Doanh thu hôm nay sao anh?', 'brain': 'brain', 'session_id': PHIEN_val}
+    runtime = ChatRuntime()
+    store = SessionStore(tmpdir / 'conversations.db')
+    socket = _WSGia(
+        {'message': 'Doanh thu hôm nay sao anh?', 'brain': 'brain', 'session_id': PHIEN}
     )
 
-    patch_attr(main, '_CHAT_RUNTIME', rt_core)
-    patch_attr(main, 'get_store', lambda: repo)
+    patch_attr(main, '_CHAT_RUNTIME', runtime)
+    patch_attr(main, 'get_store', lambda: store)
     patch_attr(main.cfgmod, 'gate_active', lambda: False)
     patch_attr(main.cfgmod, 'read_settings', lambda: {'model': {}})
     patch_attr(
@@ -122,77 +128,77 @@ def _chay_mot_luot_fn(monkeypatch, tmpdir):
     patch_attr(main, 'log_conversation', lambda *a, **k: None)
     patch_attr(main.usage_store, 'record', lambda *a, **k: None)
 
-    async def khong_lam_gi_fn(*_a, **_k) -> None:
+    async def khong_lam_gi(*_a, **_k) -> None:
         return
 
-    patch_attr(main, '_schedule_cancel_action', khong_lam_gi_fn)
-    patch_attr(main.learn_feature, 'enqueue', khong_lam_gi_fn)
+    patch_attr(main, '_schedule_cancel_action', khong_lam_gi)
+    patch_attr(main.learn_feature, 'enqueue', khong_lam_gi)
 
-    async def kich_ban_fn() -> None:
-        await main.websocket_endpoint(sock)
+    async def kich_ban() -> None:
+        await main.websocket_endpoint(socket)
         for _ in range(60):
-            if rt_core.get_job(PHIEN_val) is None:
+            if runtime.get_job(PHIEN) is None:
                 break
             await asyncio.sleep(0.02)
 
-    asyncio.run(kich_ban_fn())
-    return sock, repo
+    asyncio.run(kich_ban())
+    return socket, store
 
 
-def main_test_fn(monkeypatch, tmp_path) -> None:
-    sock, _repo = _chay_mot_luot_fn(monkeypatch, tmp_path)
-    loi = [gen_item for gen_item in sock.sent if gen_item.get('type') == 'error']
-    goi_utility = [gen_item for gen_item in sock.sent if gen_item.get('type') == 'tool_call']
-    response_obj = [gen_item for gen_item in sock.sent if gen_item.get('type') == 'response']
+def main_test(monkeypatch, tmp_path) -> None:
+    socket, _store = _chay_mot_luot(monkeypatch, tmp_path)
+    loi = [frame for frame in socket.sent if frame.get('type') == 'error']
+    goi_tool = [frame for frame in socket.sent if frame.get('type') == 'tool_call']
+    resp = [frame for frame in socket.sent if frame.get('type') == 'response']
 
-    verify(
+    check(
         'lượt Antigravity chạy trọn, không gói lỗi nào',
         not loi,
         loi[0].get('content') if loi else '',
     )
 
-    verify(
+    check(
         'có gửi khung tool_call ra dashboard',
-        len(goi_utility) >= 2,
-        [gen_item.get('type') for gen_item in sock.sent],
+        len(goi_tool) >= 2,
+        [frame.get('type') for frame in socket.sent],
     )
-    verify(
+    check(
         'khung tool_call mang đúng tên công cụ',
-        [gen_item.get('tool') for gen_item in goi_utility][:2] == ['pos_statistics', 'pos_order'],
-        [gen_item.get('tool') for gen_item in goi_utility],
+        [frame.get('tool') for frame in goi_tool][:2] == ['pos_statistics', 'pos_order'],
+        [frame.get('tool') for frame in goi_tool],
     )
 
-    thieu = [gen_item for gen_item in goi_utility if not gen_item.get('session_id')]
-    verify(
+    thieu = [frame for frame in goi_tool if not frame.get('session_id')]
+    check(
         'MỌI khung tool_call đều mang session_id',
         not thieu,
-        'thiếu ở %d/%d khung' % (len(thieu), len(goi_utility)),
+        'thiếu ở %d/%d khung' % (len(thieu), len(goi_tool)),
     )
-    verify(
+    check(
         'session_id đúng bằng phiên đang mở',
-        all(gen_item.get('session_id') == PHIEN_val for gen_item in goi_utility),
-        [gen_item.get('session_id') for gen_item in goi_utility],
+        all(frame.get('session_id') == PHIEN for frame in goi_tool),
+        [frame.get('session_id') for frame in goi_tool],
     )
 
     # 3. Canary: khung response vốn ĐÃ có session_id. Nếu một ngày nó mất luôn
     # thì cả câu trả lời cũng biến mất chứ không riêng tiến trình - phải đỏ to
     # chứ không im lặng.
-    verify(
+    check(
         'khung response vẫn mang session_id (canary)',
-        bool(response_obj) and response_obj[0].get('session_id') == PHIEN_val,
+        bool(resp) and resp[0].get('session_id') == PHIEN,
     )
 
-    ket_qua = [gen_item for gen_item in sock.sent if gen_item.get('type') == 'tool_result']
-    verify(
+    ket_qua = [frame for frame in socket.sent if frame.get('type') == 'tool_result']
+    check(
         'mọi khung tool_result (nếu có) đều mang session_id',
-        all(gen_item.get('session_id') for gen_item in ket_qua),
+        all(frame.get('session_id') for frame in ket_qua),
         len(ket_qua),
     )
 
 
-def test_khung_utility_mang_conv_id(monkeypatch, tmp_path) -> None:
-    main_test_fn(monkeypatch, tmp_path)
-    assert not _breaks, _breaks
+def test_khung_tool_mang_session_id(monkeypatch, tmp_path) -> None:
+    main_test(monkeypatch, tmp_path)
+    assert not _fails, _fails
 
 
 if __name__ == '__main__':
@@ -200,21 +206,21 @@ if __name__ == '__main__':
 
     class _Patch:
         def __init__(self) -> None:
-            self._undo = list()
+            self._undo = []
 
         def setattr(self, obj, name, value) -> None:
             self._undo.append((obj, name, getattr(obj, name)))
             setattr(obj, name, value)
 
         def undo(self) -> None:
-            for obj, name, prior in reversed(self._undo):
-                setattr(obj, name, prior)
+            for obj, name, old in reversed(self._undo):
+                setattr(obj, name, old)
 
-    mapping = _Patch()
-    scratch = pathlib.Path(tempfile.mkdtemp(prefix='naota-agy-run-'))
+    patcher = _Patch()
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix='naota-agy-run-'))
     try:
-        main_test_fn(mapping, scratch)
+        main_test(patcher, tmp)
     finally:
-        mapping.undo()
-    print(('\nFAILED: ' + ', '.join(_breaks)) if _breaks else '\nAll passed')
-    raise SystemExit(1 if _breaks else 0)
+        patcher.undo()
+    print(('\nFAILED: ' + ', '.join(_fails)) if _fails else '\nAll passed')
+    sys.exit(1 if _fails else 0)

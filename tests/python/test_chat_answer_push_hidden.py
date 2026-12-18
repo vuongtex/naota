@@ -18,7 +18,9 @@ long one did not.
 """
 
 import _paths  # noqa: F401
-import asyncio, os, tempfile
+import asyncio
+import os
+import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-answer-push-')
 
@@ -27,141 +29,139 @@ import main  # noqa: E402
 import notify_policy  # noqa: E402
 import webpush  # noqa: E402
 
-breaks = list()
+fails = []
 
 
-def verify(label, predicate, additional='') -> None:
+def check(name, cond, extra='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (('  [' + str(additional)[:300] + ']') if additional and not predicate else '')
+        ('ok   ' if cond else 'FAIL ')
+        + name
+        + (('  [' + str(extra)[:300] + ']') if extra and not cond else '')
     )
-    if not predicate:
-        breaks.append(label)
+    if not cond:
+        fails.append(name)
 
 
-pushes_val = list()
+pushes = []
 
 
-async def stub_deliver(*a, **k):
-    pushes_val.append((a, k))
+async def fake_push(*a, **k):
+    pushes.append((a, k))
     return 1, 0, []
 
 
-main.webpush.gui_het = stub_deliver
+main.webpush.gui_het = fake_push
 webpush.so_sub = lambda: 1
 main.cfgmod.gate_active = lambda: False
-repo = main.get_store()
-FOLLOWUP_val = main.turn_done_notice.FOLLOWUP_HEAD
+store = main.get_store()
+FOLLOWUP = main.turn_done_notice.FOLLOWUP_HEAD
 
 
-def assign_deliver(**kv_val) -> None:
-    st_val = main.cfgmod.read_settings()
-    pth = dict(st_val.get('push') or {})
-    for k, val in kv_val.items():
-        if val is None:
-            pth.pop(k, None)
+def set_push(**changes) -> None:
+    settings = main.cfgmod.read_settings()
+    push = dict(settings.get('push') or {})
+    for k, value in changes.items():
+        if value is None:
+            push.pop(k, None)
         else:
-            pth[k] = val
-    st_val['push'] = pth
-    main.cfgmod.write_settings(st_val)
+            push[k] = value
+    settings['push'] = push
+    main.cfgmod.write_settings(settings)
 
 
-async def execute() -> None:
-    sess_id = repo.create_session('Chat', channel='web')
-    sess_id = sess_id['id'] if isinstance(sess_id, dict) else sess_id
-    repo.rename(sess_id, 'Video render')
+async def run() -> None:
+    sid = store.create_session('Chat', channel='web')
+    sid = sid['id'] if isinstance(sid, dict) else sid
+    store.rename(sid, 'Video render')
 
-    async def round(marker, ask_item, reply, secs, brand_new=True):
-        if brand_new:
+    async def turn(tag, question, answer, seconds, fresh=True):
+        if fresh:
             main.push_policy.reset()  # one buzz per chat per 10 minutes: each scenario starts clean
-        pushes_val.clear()
-        await main._bao_luot_dai_xong(sess_id, 'brain', marker, ask_item, reply, secs)
+        pushes.clear()
+        await main._bao_luot_dai_xong(sid, 'brain', tag, question, answer, seconds)
         await asyncio.sleep(0.05)
-        return list(pushes_val)
+        return list(pushes)
 
-    received = await round('t1', 'render the video', 'The video is done.', 400)
-    verify('default: a long answer does not push', received == [], received)
+    got = await turn('t1', 'render the video', 'The video is done.', 400)
+    check('default: a long answer does not push', got == [], got)
 
-    assign_deliver(turn_done='all')
-    chime_earlier = len(inbox.danh_sach(50))
-    received = await round('t2', 'render the video again', 'The second video is done.', 400)
-    verify('every answer: a long answer pushes once', len(received) == 1, received)
-    a, k = received[0] if received else ((), {})
-    verify(
+    set_push(turn_done='all')
+    bell_before = len(inbox.danh_sach(50))
+    got = await turn('t2', 'render the video again', 'The second video is done.', 400)
+    check('every answer: a long answer pushes once', len(got) == 1, got)
+    a, k = got[0] if got else ((), {})
+    check(
         'the push names its chat and stays quiet where that chat is on screen',
-        k.get('quiet_if_visible') is True and k.get('session_id') == sess_id,
+        k.get('quiet_if_visible') is True and k.get('session_id') == sid,
         k,
     )
-    verify('a tap opens the chat', len(a) > 2 and a[2] == f'/?mo_phien={sess_id}', a)
-    verify('the push carries the answer', len(a) > 1 and 'second video' in a[1], a)
-    verify('nothing is added to the bell', len(inbox.danh_sach(50)) == chime_earlier)
-    received = await round('t2b', 'one more thing', 'Done too.', 400, brand_new=False)
-    verify(
-        'a second answer in the same chat within 10 minutes stays quiet', received == [], received
-    )
-    received = await round('t3', FOLLOWUP_val + ' ffmpeg', 'The audio is added.', 5)
-    verify("every answer: a background job's follow-up pushes", len(received) == 1, received)
-    verify(
+    check('a tap opens the chat', len(a) > 2 and a[2] == f'/?mo_phien={sid}', a)
+    check('the push carries the answer', len(a) > 1 and 'second video' in a[1], a)
+    check('nothing is added to the bell', len(inbox.danh_sach(50)) == bell_before)
+    got = await turn('t2b', 'one more thing', 'Done too.', 400, fresh=False)
+    check('a second answer in the same chat within 10 minutes stays quiet', got == [], got)
+    got = await turn('t3', FOLLOWUP + ' ffmpeg', 'The audio is added.', 5)
+    check("every answer: a background job's follow-up pushes", len(got) == 1, got)
+    check(
         "the push is titled with the chat, not 'Naota'",
-        received and received[0][0][0] == 'Video render',
-        received,
+        got and got[0][0][0] == 'Video render',
+        got,
     )
-    received = await round('t3', FOLLOWUP_val + ' ffmpeg', 'The audio is added.', 5)
-    verify('the same turn does not push twice', received == [], received)
+    got = await turn('t3', FOLLOWUP + ' ffmpeg', 'The audio is added.', 5)
+    check('the same turn does not push twice', got == [], got)
     notify_policy.set_mode('answer', 'off')
-    received = await round('t3b', 'render once more', 'Another video is done.', 400)
-    verify('chat answers turned off in the filter: no push', received == [], received)
+    got = await turn('t3b', 'render once more', 'Another video is done.', 400)
+    check('chat answers turned off in the filter: no push', got == [], got)
     notify_policy.set_mode('answer', 'all')
 
-    assign_deliver(preview='hidden')
-    received = await round('t4', 'render a third', 'A secret result.', 400)
-    verify(
+    set_push(preview='hidden')
+    got = await turn('t4', 'render a third', 'A secret result.', 400)
+    check(
         'hidden preview: the push does not carry the text',
-        len(received) == 1 and 'secret' not in received[0][0][1],
-        received,
+        len(got) == 1 and 'secret' not in got[0][0][1],
+        got,
     )
-    assign_deliver(preview=None, turn_done=None)
+    set_push(preview=None, turn_done=None)
 
     # 3. Switch off, but the owner lets job results ring: a long answer pushes, as earlier.
-    for gen_item in notify_policy.GROUPS:
-        notify_policy.set_mode(gen_item, 'important')
-    received = await round('t5', 'render a fourth', 'The fourth video is done.', 400)
-    verify('job results ring: a long answer pushes', len(received) == 1, received)
+    for group in notify_policy.GROUPS:
+        notify_policy.set_mode(group, 'important')
+    got = await turn('t5', 'render a fourth', 'The fourth video is done.', 400)
+    check('job results ring: a long answer pushes', len(got) == 1, got)
 
-    pushes_val.clear()
-    await main._notify_owner(main.WEB_CHAT_PREFIX + sess_id, "Job 'Price list' is done.")
+    pushes.clear()
+    await main._notify_owner(main.WEB_CHAT_PREFIX + sid, "Job 'Price list' is done.")
     await asyncio.sleep(0.05)
-    verify('a job result reported into a chat still does not push', pushes_val == [], pushes_val)
-    pushes_val.clear()
+    check('a job result reported into a chat still does not push', pushes == [], pushes)
+    pushes.clear()
     await main._notify_owner(
-        main.WEB_CHAT_PREFIX + sess_id, "Job 'Budget ramp' is blocked.", level='urgent'
+        main.WEB_CHAT_PREFIX + sid, "Job 'Budget ramp' is blocked.", level='urgent'
     )
     await asyncio.sleep(0.05)
-    verify('an urgent notice still pushes', len(pushes_val) == 1, pushes_val)
+    check('an urgent notice still pushes', len(pushes) == 1, pushes)
 
-    worker_sess_id = repo.create_session('Partner', channel='agent:writer')
-    worker_sess_id = worker_sess_id['id'] if isinstance(worker_sess_id, dict) else worker_sess_id
-    real_val = main._partner_muted
+    agent_sid = store.create_session('Partner', channel='agent:writer')
+    agent_sid = agent_sid['id'] if isinstance(agent_sid, dict) else agent_sid
+    real = main._partner_muted
     main._partner_muted = lambda row: True
     try:
-        pushes_val.clear()
+        pushes.clear()
         await main._bo_vao_hom_thu(
-            main.WEB_CHAT_PREFIX + worker_sess_id,
+            main.WEB_CHAT_PREFIX + agent_sid,
             'The draft is done.',
             kind='answer',
             source='job',
             push_if_away=True,
         )
         await asyncio.sleep(0.05)
-        verify("a muted partner's answer does not push", pushes_val == [], pushes_val)
+        check("a muted partner's answer does not push", pushes == [], pushes)
     finally:
-        main._partner_muted = real_val
+        main._partner_muted = real
 
 
-asyncio.run(execute())
+asyncio.run(run())
 
-if breaks:
-    print(f"\nFAIL - test_chat_answer_push_hidden: {len(breaks)}: {', '.join(breaks)}")
+if fails:
+    print(f"\nFAIL - test_chat_answer_push_hidden: {len(fails)}: {', '.join(fails)}")
     raise SystemExit(1)
 print('\nOK - test_chat_answer_push_hidden: all pass')

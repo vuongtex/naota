@@ -17,106 +17,107 @@ naota_schedule.
 """
 
 import _paths  # noqa: F401
-import json, os, re, sys, tempfile
+import json
+import os
+import re
+import sys
+import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chanbrain-'))
 
 import channel_context as cc  # noqa: E402
 
-_breaks = list()
-knowledge = '/brains/My Second Brain'  # có KHOẢNG TRẮNG - kiểm JSON quoting
+_fails = []
+BRAIN = '/brains/My Second Brain'  # có KHOẢNG TRẮNG - kiểm JSON quoting
 
 
-def verify(label, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label)
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
-def _nudge_json(block_val):
+def _reminder_json(block):
     """Bóc JSON body của curl POST /reminders trong block (thu gọn xuống 1 dòng
     trước). Trả dict đã parse, hoặc None nếu không tìm/không parse được."""
-    plain = ' '.join(block_val.split('\n'))
-    for blob_val in re.findall(r"-d '(\{.*?\})'", plain):
-        if '"delay_min"' in blob_val and '"path"' not in blob_val:
+    flat = ' '.join(block.split('\n'))
+    for blob in re.findall(r"-d '(\{.*?\})'", flat):
+        if '"delay_min"' in blob and '"path"' not in blob:
             try:
-                return json.loads(blob_val)
+                return json.loads(blob)
             except json.JSONDecodeError:
                 return
     return
 
 
 # == Telegram CÓ brain_root ==
-telegram2 = cc.build_channel_block(
-    'telegram', {'chat_id': '12345'}, telegram_running=True, port=7777, brain_root=knowledge
+tg_block = cc.build_channel_block(
+    'telegram', {'chat_id': '12345'}, telegram_running=True, port=7777, brain_root=BRAIN
 )
-verify(
+check(
     'TG: recipe /reminders có field brain đúng path (substring)',
-    f'"brain":{json.dumps(knowledge)}' in telegram2,
+    f'"brain":{json.dumps(BRAIN)}' in tg_block,
 )
-rj_val = _nudge_json(telegram2)
-verify('TG: body /reminders là JSON hợp lệ', isinstance(rj_val, dict))
-verify('TG: brain trong body = path phiên', (rj_val or {}).get('brain') == knowledge)
-verify('TG: vẫn giữ chat_id đúng người', (rj_val or {}).get('chat_id') == '12345')
-verify('TG: gợi ý dùng tool naota_schedule', 'naota_schedule' in telegram2)
-verify(
+nudge = _reminder_json(tg_block)
+check('TG: body /reminders là JSON hợp lệ', isinstance(nudge, dict))
+check('TG: brain trong body = path phiên', (nudge or {}).get('brain') == BRAIN)
+check('TG: vẫn giữ chat_id đúng người', (nudge or {}).get('chat_id') == '12345')
+check('TG: gợi ý dùng tool naota_schedule', 'naota_schedule' in tg_block)
+check(
     'TG: fallback huỷ dùng đúng POST /reminders/cancel',
-    'POST http://127.0.0.1:7777/reminders/cancel' in telegram2,
+    'POST http://127.0.0.1:7777/reminders/cancel' in tg_block,
 )
-verify(
+check(
     'TG: fallback huỷ dùng form-data id + brain',
-    '--data-urlencode "id=<r_id>"' in telegram2
-    and f'--data-urlencode "brain={knowledge}"' in telegram2,
+    '--data-urlencode "id=<r_id>"' in tg_block and f'--data-urlencode "brain={BRAIN}"' in tg_block,
 )
-verify(
+check(
     'TG: cấm DELETE/JSON và sửa thẳng reminders.json',
-    'do NOT call DELETE' in telegram2
-    and 'do NOT guess a JSON body' in telegram2
-    and 'NEVER edit `Naota/reminders.json` directly' in telegram2,
+    'do NOT call DELETE' in tg_block
+    and 'do NOT guess a JSON body' in tg_block
+    and 'NEVER edit `Naota/reminders.json` directly' in tg_block,
 )
 sendfile_blobs = [
-    second
-    for second in re.findall(r"-d '(\{.*?\})'", ' '.join(telegram2.split('\n')))
-    if '"path"' in second
+    body
+    for body in re.findall(r"-d '(\{.*?\})'", ' '.join(tg_block.split('\n')))
+    if '"path"' in body
 ]
-verify(
+check(
     'TG: recipe send-file KHÔNG chèn brain',
-    sendfile_blobs and all('"brain"' not in second for second in sendfile_blobs),
+    sendfile_blobs and all('"brain"' not in body for body in sendfile_blobs),
 )
 
 # == Telegram KHÔNG brain_root → tương thích cũ, không có brain, có cảnh báo ==
-tg0_val = cc.build_channel_block('telegram', {'chat_id': '1'}, telegram_running=True, port=7777)
-rj0_val = _nudge_json(tg0_val)
-verify(
+tg0 = cc.build_channel_block('telegram', {'chat_id': '1'}, telegram_running=True, port=7777)
+rj0 = _reminder_json(tg0)
+check(
     'TG không brain_root: body KHÔNG có field brain',
-    isinstance(rj0_val, dict) and 'brain' not in rj0_val,
+    isinstance(rj0, dict) and 'brain' not in rj0,
 )
-verify('TG không brain_root: có ghi chú rơi về Brain Default', 'Brain Default' in tg0_val)
+check('TG không brain_root: có ghi chú rơi về Brain Default', 'Brain Default' in tg0)
 
 # == Dashboard CÓ brain_root ==
-dash_val = cc.build_channel_block(
-    'dashboard', telegram_running=True, port=7777, brain_root=knowledge
-)
-verify(
+dash = cc.build_channel_block('dashboard', telegram_running=True, port=7777, brain_root=BRAIN)
+check(
     'Dashboard: recipe /reminders có brain đúng path',
-    f'"brain":{json.dumps(knowledge)}' in dash_val,
+    f'"brain":{json.dumps(BRAIN)}' in dash,
 )
-rjd_val = _nudge_json(dash_val)
-verify(
+rjd = _reminder_json(dash)
+check(
     'Dashboard: body /reminders JSON hợp lệ + brain đúng',
-    isinstance(rjd_val, dict) and rjd_val.get('brain') == knowledge,
+    isinstance(rjd, dict) and rjd.get('brain') == BRAIN,
 )
 
 # == Dashboard KHÔNG brain_root → không brain (tương thích) ==
-dash0_val = cc.build_channel_block('dashboard', telegram_running=True, port=7777)
-rjd0_val = _nudge_json(dash0_val)
-verify(
+dash0 = cc.build_channel_block('dashboard', telegram_running=True, port=7777)
+rjd0 = _reminder_json(dash0)
+check(
     'Dashboard không brain_root: body KHÔNG có brain',
-    isinstance(rjd0_val, dict) and 'brain' not in rjd0_val,
+    isinstance(rjd0, dict) and 'brain' not in rjd0,
 )
 
-print('')
-if _breaks:
-    print('FAILED (%d): %s' % (len(_breaks), ', '.join(_breaks)))
-    raise SystemExit(1)
+print()
+if _fails:
+    print('FAILED (%d): %s' % (len(_fails), ', '.join(_fails)))
+    sys.exit(1)
 print('ALL PASS')

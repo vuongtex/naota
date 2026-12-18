@@ -13,7 +13,11 @@ in settings (voice_note._edge always spoke at "+0%").
 """
 
 import _paths  # noqa: F401
-import asyncio, os, sys, tempfile, types
+import asyncio
+import os
+import sys
+import tempfile
+import types
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-turnfiles-')
@@ -21,23 +25,19 @@ os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-turnfiles-brains-')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
 import fast_path_runtime  # noqa: E402
 import main  # noqa: E402
 import voice_note  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(name, predicate, specifics='') -> None:
-    print(
-        ('ok   ' if predicate else 'FAIL ')
-        + name
-        + ('' if predicate else f'  [{str(specifics)[:300]}]')
-    )
-    if not predicate:
-        _breaks.append(name)
+def check(name, cond, detail='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else f'  [{str(detail)[:300]}]'))
+    if not cond:
+        _fails.append(name)
 
 
 class _NoFastPath:
@@ -49,10 +49,10 @@ main._FAST_PATH = _NoFastPath()
 main._apply_antigravity_hub = lambda *a, **k: None
 main._apply_grok_hub = lambda *a, **k: None
 main._plan_account_apply = lambda *a, **k: 'main'
-top_dir_B = Path(main._brain_root('brain'))
-(top_dir_B / 'attachments').mkdir(parents=True, exist_ok=True)
-(top_dir_B / 'attachments' / 'old.png').write_bytes(b'\x89PNG' + b'0' * 50)
-os.utime(top_dir_B / 'attachments' / 'old.png', (1, 1))
+ROOT_B = Path(main._brain_root('brain'))
+(ROOT_B / 'attachments').mkdir(parents=True, exist_ok=True)
+(ROOT_B / 'attachments' / 'old.png').write_bytes(b'\x89PNG' + b'0' * 50)
+os.utime(ROOT_B / 'attachments' / 'old.png', (1, 1))
 
 
 class _FakeCli:
@@ -66,28 +66,28 @@ class _FakeCli:
         return True
 
     async def query(self, prompt):
-        relative = f'attachments/voice/voice-{self.name}.mp3'
+        rel = f'attachments/voice/voice-{self.name}.mp3'
         yield {
             'type': 'tool_call',
             'name': 'naota_voice_note',
             'id': '1',
             'input': {'text': 'xin chào'},
         }
-        (top_dir_B / 'attachments' / 'voice').mkdir(parents=True, exist_ok=True)
-        (top_dir_B / relative).write_bytes(b'ID3' + b'0' * 200)
-        (top_dir_B / f'attachments/chart-{self.name}.png').write_bytes(b'\x89PNG' + b'0' * 50)
-        yield {'type': 'tool_result', 'id': '1', 'content': f'saved at {relative}'}
+        (ROOT_B / 'attachments' / 'voice').mkdir(parents=True, exist_ok=True)
+        (ROOT_B / rel).write_bytes(b'ID3' + b'0' * 200)
+        (ROOT_B / f'attachments/chart-{self.name}.png').write_bytes(b'\x89PNG' + b'0' * 50)
+        yield {'type': 'tool_result', 'id': '1', 'content': f'saved at {rel}'}
         yield {
             'type': 'final',
             'content': (
-                f'Dạ đây ạ.\n\n[🔊 Tin thoại]({relative})\n\nXin chào anh. '
+                f'Dạ đây ạ.\n\n[🔊 Tin thoại]({rel})\n\nXin chào anh. '
                 f'![biểu đồ](attachments/chart-{self.name}.png) Xem thêm ![cũ](attachments/old.png)'
             ),
         }
 
 
-def round(prov, field, bot=None):
-    sess = {'last': None, 'sent': set(), 'or': None, field: _FakeCli(prov)}
+def turn(prov, key, bot=None):
+    sess = {'last': None, 'sent': set(), 'or': None, key: _FakeCli(prov)}
     return asyncio.run(
         main._tg_answer_engine(
             'đọc cho anh nghe',
@@ -106,35 +106,33 @@ def round(prov, field, bot=None):
     )
 
 
-for prov, field in (('antigravity-cli', 'antigravity'), ('grok-cli', 'grok')):
-    output = round(prov, field)
-    remark = str((top_dir_B / f'attachments/voice/voice-{prov}.mp3').resolve())
-    graph = str((top_dir_B / f'attachments/chart-{prov}.png').resolve())
-    documents = (
-        [str(Path(handle).resolve()) for handle in (output.get('files') or [])]
-        if isinstance(output, dict)
+for prov, key in (('antigravity-cli', 'antigravity'), ('grok-cli', 'grok')):
+    out = turn(prov, key)
+    note = str((ROOT_B / f'attachments/voice/voice-{prov}.mp3').resolve())
+    chart = str((ROOT_B / f'attachments/chart-{prov}.png').resolve())
+    files = (
+        [str(Path(path).resolve()) for path in (out.get('files') or [])]
+        if isinstance(out, dict)
         else []
     )
-    verify(
+    check(
         f'{prov}: the voice note and the image made this turn go out with the reply',
-        documents == [remark, graph],
-        output,
+        files == [note, chart],
+        out,
     )
-    verify(
+    check(
         f'{prov}: an old file the answer only names is not sent again',
-        not any(handle.endswith('old.png') for handle in documents),
-        documents,
+        not any(path.endswith('old.png') for path in files),
+        files,
     )
-    verify(
+    check(
         f"{prov}: the sent image's syntax leaves the text, the caption stays",
-        isinstance(output, dict)
-        and 'chart-' not in output['text']
-        and 'Xin chào anh' in output['text'],
-        output,
+        isinstance(out, dict) and 'chart-' not in out['text'] and 'Xin chào anh' in out['text'],
+        out,
     )
-    robot_output = round(
+    bot_out = turn(
         prov,
-        field,
+        key,
         bot={
             'id': 'b1',
             'name': 'Shop',
@@ -143,24 +141,24 @@ for prov, field in (('antigravity-cli', 'antigravity'), ('grok-cli', 'grok')):
             'agent': {'brain': 'brain', 'slug': 'lan'},
         },
     )
-    verify(
+    check(
         f'{prov}: a dedicated bot at full sends no turn files',
-        not isinstance(robot_output, dict) or robot_output.get('files') == [],
-        robot_output,
+        not isinstance(bot_out, dict) or bot_out.get('files') == [],
+        bot_out,
     )
 
 # == voice.rate from settings ==
 _read = voice_note.__dict__.get('chosen_rate')
-verify('voice_note.chosen_rate exists', callable(_read))
+check('voice_note.chosen_rate exists', callable(_read))
 import config as cfgmod  # noqa: E402
 
-_initial_value = cfgmod.read_settings
-said_val = list()
+_orig = cfgmod.read_settings
+said = []
 
 
 class _Communicate:
     def __init__(self, text, voice, rate='+0%', **kw) -> None:
-        said_val.append(rate)
+        said.append(rate)
 
     async def stream(self):
         yield {'type': 'audio', 'data': b'ID3x'}
@@ -168,7 +166,7 @@ class _Communicate:
 
 sys.modules['edge_tts'] = types.SimpleNamespace(Communicate=_Communicate)
 try:
-    for stored2, desired in (
+    for saved, want in (
         ('+50%', '+50%'),
         ('-20%', '-20%'),
         (None, '+0%'),
@@ -177,22 +175,22 @@ try:
         ('+50% ; x', '+0%'),
         (150, '+0%'),
     ):
-        cfgmod.read_settings = lambda s=stored2: {'voice': {} if s is None else {'rate': s}}
-        said_val.clear()
+        cfgmod.read_settings = lambda s=saved: {'voice': {} if s is None else {'rate': s}}
+        said.clear()
         asyncio.run(voice_note._edge('xin chào', voice_note.VI_VOICE))
-        verify(f'voice.rate {stored2!r}: Edge speaks at {desired}', said_val == [desired], said_val)
+        check(f'voice.rate {saved!r}: Edge speaks at {want}', said == [want], said)
     cfgmod.read_settings = lambda: (_ for _ in ()).throw(OSError('unreadable'))
-    said_val.clear()
+    said.clear()
     asyncio.run(voice_note._edge('xin chào', voice_note.VI_VOICE))
-    verify('unreadable settings: the note is still made at +0%', said_val == ['+0%'], said_val)
+    check('unreadable settings: the note is still made at +0%', said == ['+0%'], said)
 finally:
-    cfgmod.read_settings = _initial_value
+    cfgmod.read_settings = _orig
 
-content2 = Path(__file__).read_text(encoding='utf-8')
-verify('no em or en dash in this file', chr(0x2014) not in content2 and chr(0x2013) not in content2)
+body = Path(__file__).read_text(encoding='utf-8')
+check('no em or en dash in this file', chr(0x2014) not in body and chr(0x2013) not in body)
 
-print('')
-if _breaks:
-    print(f'FAIL - test_channel_turn_files_agy_grok: {len(_breaks)}: ' + ', '.join(_breaks))
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'FAIL - test_channel_turn_files_agy_grok: {len(_fails)}: ' + ', '.join(_fails))
+    sys.exit(1)
 print('OK - test_channel_turn_files_agy_grok: all pass')

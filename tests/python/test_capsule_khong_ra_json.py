@@ -23,42 +23,44 @@ phần ĐƯA CHO MODEL đổi sang lời. Máy đọc dữ liệu, model đọc 
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-capsule-'))
 
 import context_compiler as cc  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label)
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
-_code_text = (ROOT / 'server' / 'context_compiler.py').read_text(encoding='utf-8')
+_SRC = (ROOT / 'server' / 'context_compiler.py').read_text(encoding='utf-8')
 
 # ------------------------------------ 1. Không còn chỗ nào nhét JSON hợp đồng
 # vào prompt ------------------------------------ Ba chỗ dựng system prompt
 # đều từng làm việc này. Sót một chỗ là còn một đường sinh ra rác.
-verify(
+check(
     "CANARY: không còn nhãn 'Output contract: ' kèm JSON trong prompt",
-    'Output contract: "' not in _code_text,
+    'Output contract: "' not in _SRC,
 )
-verify(
+check(
     'và không còn json.dumps(output_contract) ở chỗ dựng prompt',
-    'json.dumps(output_contract' not in _code_text,
+    'json.dumps(output_contract' not in _SRC,
 )
-verify('có hàm viết hợp đồng thành LỜI', '_output_contract_text' in _code_text)
+check('có hàm viết hợp đồng thành LỜI', '_output_contract_text' in _SRC)
 # Đếm theo tiền tố, không theo cả lời gọi: hàm nay nhận thêm `request.lang`
 # (ngôn ngữ trả lời cho đường tiết kiệm token), và sẽ còn nhận thêm tham số
 # nữa. Khoá cứng cả chuỗi thì mỗi lần thêm tham số là test đỏ vì một lý do
 # chẳng liên quan gì tới thứ nó canh.
-verify(
+check(
     'cả ba chỗ dựng prompt đều dùng hàm đó',
-    _code_text.count('self._output_contract_text(request.channel') >= 3,
+    _SRC.count('self._output_contract_text(request.channel') >= 3,
 )
 
 # ------------------------------------ 2. Lời dặn phải CẤM ĐÍCH DANH việc bọc
@@ -66,50 +68,50 @@ verify(
 # văn xuôi": model vừa nhìn thấy một object thì mặc định của nó là bắt chước.
 # Phải nói thẳng là không được bọc.
 _loi = cc.ContextCompiler._output_contract_text('dashboard')
-verify('cấm đích danh việc bọc trong JSON', 'never wrap the answer' in _loi.casefold())
-verify('có nhắc JSON để lời cấm không mơ hồ', 'JSON' in _loi)
-verify('cấm in lại chính lời dặn này', 'never repeat these rules' in _loi.casefold())
-verify('vẫn giữ luật ngôn ngữ theo người dùng', "Reply in the user's language" in _loi)
-verify('vẫn giữ luật thiếu dữ liệu phải nói', 'missing' in _loi.casefold())
-verify('vẫn giữ luật không nhận bừa là đã làm xong', 'evidence' in _loi.casefold())
-verify('nêu đúng kênh', 'Dashboard' in _loi)
-verify(
+check('cấm đích danh việc bọc trong JSON', 'never wrap the answer' in _loi.casefold())
+check('có nhắc JSON để lời cấm không mơ hồ', 'JSON' in _loi)
+check('cấm in lại chính lời dặn này', 'never repeat these rules' in _loi.casefold())
+check('vẫn giữ luật ngôn ngữ theo người dùng', "Reply in the user's language" in _loi)
+check('vẫn giữ luật thiếu dữ liệu phải nói', 'missing' in _loi.casefold())
+check('vẫn giữ luật không nhận bừa là đã làm xong', 'evidence' in _loi.casefold())
+check('nêu đúng kênh', 'Dashboard' in _loi)
+check(
     'kênh Telegram ra lời riêng', 'Telegram' in cc.ContextCompiler._output_contract_text('telegram')
 )
-verify('kênh lạ không làm nổ', isinstance(cc.ContextCompiler._output_contract_text(''), str))
+check('kênh lạ không làm nổ', isinstance(cc.ContextCompiler._output_contract_text(''), str))
 
 for _dau in ('{', '}', '":'):
-    verify(f'CANARY: lời dặn không chứa ký tự {_dau!r} của JSON', _dau not in _loi)
-verify('KHÔNG dùng em dash', '\u2014' not in _loi)
+    check(f'CANARY: lời dặn không chứa ký tự {_dau!r} của JSON', _dau not in _loi)
+check('KHÔNG dùng em dash', '\u2014' not in _loi)
 
 # ------------------------------------ 3. Object vẫn còn nguyên cho MÁY đọc
 # ------------------------------------ Bỏ luôn object là mất dữ liệu trace và
 # làm hỏng các chỗ kiểm hợp đồng.
-_oc_val = cc.ContextCompiler._output_contract('dashboard')
-verify('object hợp đồng vẫn còn', isinstance(_oc_val, dict))
-for _key_name in (
+_contract = cc.ContextCompiler._output_contract('dashboard')
+check('object hợp đồng vẫn còn', isinstance(_contract, dict))
+for _key in (
     'type',
     'language',
     'channel',
     'must_report_missing_evidence',
     'no_false_action_claim',
 ):
-    verify(f"giữ nguyên trường '{_key_name}'", _key_name in _oc_val)
-verify('capsule vẫn mang object ra ngoài', 'output_contract: dict' in _code_text)
+    check(f"giữ nguyên trường '{_key}'", _key in _contract)
+check('capsule vẫn mang object ra ngoài', 'output_contract: dict' in _SRC)
 
 # ------------------------------------ 4. Core Contract không được trỏ tới một
 # cái tên không còn nữa ------------------------------------ Câu "Trả lời đúng
 # output contract" nay trỏ vào hư không vì không còn khối nào tên vậy - model
 # đi tìm một thứ không có là mở đường cho nó tự bịa ra.
-verify(
+check(
     "CANARY: Core Contract không còn trỏ tới 'output contract'",
     'output contract' not in cc.CORE_CONTRACT.casefold(),
 )
-verify('mà trỏ đúng vào phần Cách trả lời', 'How to answer' in cc.CORE_CONTRACT)
-verify('và phần đó có thật trong lời dặn', 'How to answer' in _loi)
+check('mà trỏ đúng vào phần Cách trả lời', 'How to answer' in cc.CORE_CONTRACT)
+check('và phần đó có thật trong lời dặn', 'How to answer' in _loi)
 
-print('')
-if _breaks:
-    print(f'THẤT BẠI {len(_breaks)}: {_breaks}')
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'THẤT BẠI {len(_fails)}: {_fails}')
+    sys.exit(1)
 print('OK - test_capsule_khong_ra_json: tất cả pass')

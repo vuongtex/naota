@@ -7,72 +7,74 @@ KHÔNG mạng. Phủ: NAOTA_ASK xuống danh sách đánh số, NAOTA_METRICS bi
 """
 
 import _paths  # noqa: F401
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-asktest-'))
 
 import channel_context  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label2, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label2)
-    if not predicate:
-        _breaks.append(label2)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
-strip_val = channel_context.strip_control_blocks
+strip = channel_context.strip_control_blocks
 
 # == 1. NAOTA_ASK xuống danh sách đánh số ==
-query_user = (
+ask = (
     'Doanh thu hôm nay 250k.\n\n<!-- NAOTA_ASK: {"question":"Xem kỳ nào?",'
     '"options":[{"label":"Tuần này","desc":"7 ngày"},{"label":"Tháng này"}]} -->'
 )
-output = strip_val(query_user)
-verify('ask: giữ câu trả lời', 'Doanh thu hôm nay 250k.' in output)
-verify('ask: có câu hỏi', 'Xem kỳ nào?' in output)
-verify('ask: đánh số 1', '1. Tuần này' in output)
-verify('ask: đánh số 2', '2. Tháng này' in output)
-verify('ask: không lộ khối thô', 'NAOTA_ASK' not in output and '<!--' not in output)
+out = strip(ask)
+check('ask: giữ câu trả lời', 'Doanh thu hôm nay 250k.' in out)
+check('ask: có câu hỏi', 'Xem kỳ nào?' in out)
+check('ask: đánh số 1', '1. Tuần này' in out)
+check('ask: đánh số 2', '2. Tháng này' in out)
+check('ask: không lộ khối thô', 'NAOTA_ASK' not in out and '<!--' not in out)
 
 # == 2. NAOTA_METRICS biến mất sạch (hồi quy lỗi rò sang Telegram) ==
-met_val = 'Báo cáo xong.\n\n<!-- NAOTA_METRICS: [{"label":"Doanh thu","value":"250k"}] -->'
-output = strip_val(met_val)
-verify('metrics: biến mất sạch', 'NAOTA_METRICS' not in output and '<!--' not in output)
-verify('metrics: giữ câu trả lời', output.strip() == 'Báo cáo xong.')
+met = 'Báo cáo xong.\n\n<!-- NAOTA_METRICS: [{"label":"Doanh thu","value":"250k"}] -->'
+out = strip(met)
+check('metrics: biến mất sạch', 'NAOTA_METRICS' not in out and '<!--' not in out)
+check('metrics: giữ câu trả lời', out.strip() == 'Báo cáo xong.')
 
 # == 3. Cả hai khối cùng lúc ==
-both_val = (
+both = (
     'Báo cáo.\n<!-- NAOTA_METRICS: [{"label":"A","value":"1"}] -->\n'
     '<!-- NAOTA_ASK: {"question":"Chọn?","options":[{"label":"a"}]} -->'
 )
-output = strip_val(both_val)
-verify(
+out = strip(both)
+check(
     'cả hai: metrics mất, ask thành danh sách',
-    'NAOTA_METRICS' not in output and '1. a' in output and 'Chọn?' in output,
+    'NAOTA_METRICS' not in out and '1. a' in out and 'Chọn?' in out,
 )
 
 # == 4. JSON hỏng: bỏ khối rác nhưng KHÔNG nuốt câu trả lời ==
-broken = 'Câu trả lời thật.\n<!-- NAOTA_ASK: {"question": hỏng rồi -->'
-output = strip_val(broken)
-verify('json hỏng: giữ câu trả lời', output.strip() == 'Câu trả lời thật.')
-verify('json hỏng: không lộ khối thô', 'NAOTA_ASK' not in output)
+bad = 'Câu trả lời thật.\n<!-- NAOTA_ASK: {"question": hỏng rồi -->'
+out = strip(bad)
+check('json hỏng: giữ câu trả lời', out.strip() == 'Câu trả lời thật.')
+check('json hỏng: không lộ khối thô', 'NAOTA_ASK' not in out)
 
 # == 5. Thừa lựa chọn cắt còn 4 ==
-many_val = (
+many = (
     '<!-- NAOTA_ASK: {"question":"Chọn?","options":[{"label":"a"},{"label":"b"},'
     '{"label":"c"},{"label":"d"},{"label":"e"}]} -->'
 )
-output = strip_val(many_val)
-verify('thừa lựa chọn: cắt còn 4', '4. d' in output and '5. e' not in output)
+out = strip(many)
+check('thừa lựa chọn: cắt còn 4', '4. d' in out and '5. e' not in out)
 
 # == 6. Không có khối: trả nguyên văn ==
-verify('không khối: giữ nguyên', strip_val('Chỉ là câu trả lời.') == 'Chỉ là câu trả lời.')
-verify('text rỗng: không nổ', strip_val('') == '')
-verify('None: không nổ', strip_val(None) == '')
+check('không khối: giữ nguyên', strip('Chỉ là câu trả lời.') == 'Chỉ là câu trả lời.')
+check('text rỗng: không nổ', strip('') == '')
+check('None: không nổ', strip(None) == '')
 
-if _breaks:
-    print(f'\nFAIL - {len(_breaks)} test: {_breaks}')
-    raise SystemExit(1)
+if _fails:
+    print(f'\nFAIL - {len(_fails)} test: {_fails}')
+    sys.exit(1)
 print('\nOK - test_channel_ask: tất cả pass')
