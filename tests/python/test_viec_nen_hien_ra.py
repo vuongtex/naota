@@ -298,17 +298,18 @@ check(
 )
 check(
     'dải hỏi /background kèm brain + chat_id',
-    '"/background?brain="' in STRIP and 'chat_id=' in STRIP,
+    "'/background?brain='" in STRIP and 'chat_id=' in STRIP,
 )
-check('dải dùng tiền tố web: đúng như _notify_owner mong đợi', '"web:" + s' in STRIP)
-check('dải ẩn hẳn khi không có việc nào', 'hide();' in STRIP and 'e.hidden = true' in STRIP)
+check('dải dùng tiền tố web: đúng như _notify_owner mong đợi', "'web:' + session" in STRIP)
+check('dải ẩn hẳn khi không có việc nào', 'return clearStrip();' in STRIP and 'box.hidden = true' in STRIP)
 check(
     'dải ẩn luôn khi chỉ còn việc chờ tới giờ (mức idle)',
-    'muc !== "run" && muc !== "stall"' in STRIP,
+    "const visibleLevel = level === 'run' || level === 'stall';" in STRIP
+    and '!items.length || !visibleLevel' in STRIP,
 )
 check(
     'dải chỉ vẽ đúng việc gây ra mức đó, không đổ cả hàng đợi',
-    'x.status === "running" : !!x.stalled' in STRIP,
+    "isRun ? item.status === 'running' : !!item.stalled" in STRIP,
 )
 check('dải có trần số chip', 'MAX_CHIP' in STRIP)
 check(
@@ -324,7 +325,7 @@ check(
 )
 check(
     'dải không vẽ lại DOM khi trạng thái không đổi (đỡ nháy)',
-    'lastKey' in STRIP and 'if (key === lastKey) { capNhatTuoi(); return; }' in STRIP,
+    'lastKey' in STRIP and 'if (stateKey === lastKey) return refreshAges();' in STRIP,
 )
 check(
     'app.js làm tươi dải khi lượt xong và khi việc nền báo về',

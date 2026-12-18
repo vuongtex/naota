@@ -389,7 +389,10 @@ const keepAtOnce = { onDialog: (b) => b.press('ok') };
     !/<script[^>]+avatar-upload\.js/.test(html),
     'avatar-upload.js is not a start-up <script>',
   );
-  assert(/NaotaNapCham\.cho\("avatarupload"\)/.test(SRC), 'uploadImage loads the group first');
+  assert(
+    /const lazy = window\.NaotaNapCham;[\s\S]{0,80}lazy\.cho\('avatarupload'\)/.test(SRC),
+    'uploadImage loads the group first',
+  );
   assert(
     !/function chooseFrame|function fullCopy/.test(SRC),
     'the frame and copy code stay out of agent-avatar.js',
@@ -398,9 +401,11 @@ const keepAtOnce = { onDialog: (b) => b.press('ok') };
     /return value\.image \? zoomButtonHtml\(face\) : face;/.test(SRC),
     'only an uploaded picture is a zoom button',
   );
-  assert(/o\.innerHTML = previewHtml\(\)/.test(SRC), 'the preview redraw keeps the zoom button');
+  assert(/box\.innerHTML = previewHtml\(\)/.test(SRC), 'the preview redraw keeps the zoom button');
   assert(
-    /closest\("\[data-aa-zoom\]"\) && value\.image\) zoom\(value\.image, title\(\)\)/.test(SRC),
+    /const onZoom = e\.target\.closest && e\.target\.closest\('\[data-aa-zoom\]'\);\s*if \(onZoom && value\.image\) zoom\(value\.image, title\(\)\)/.test(
+      SRC,
+    ),
   );
   const studio = read('dashboard/studio.js');
   assert(
@@ -419,12 +424,12 @@ const keepAtOnce = { onDialog: (b) => b.press('ok') };
     ),
   );
   assert(
-    /onPick\(await uploadImage\(f, \(\) => \{ if \(msg\) msg\.textContent = t\("ws\.avatar_uploading"\); \}\)\)/.test(
+    /const name = await uploadImage\(file, \(\) => say\(t\('ws\.avatar_uploading'\)\)\);\s*onPick\(name\);/.test(
       SRC,
     ),
   );
   assert(
-    /if \(isCancel\(e\)\) \{ if \(msg\) msg\.textContent = ""; return; \}/.test(SRC),
+    /if \(isCancel\(e\)\) \{\s*say\(''\);\s*return;\s*\}/.test(SRC),
     'agent: cancel says nothing',
   );
   assert(

@@ -52,7 +52,7 @@ check(
 );
 
 const BGS = fs.readFileSync(path.join(D, 'background-strip.js'), 'utf8');
-check('dải trạng thái có nhãn cho việc chạy nền', BGS.includes('job: "bgs.kind.job"'));
+check('dải trạng thái có nhãn cho việc chạy nền', BGS.includes("job: 'bgs.kind.job'"));
 for (const l of ['vi', 'en']) {
   const j = JSON.parse(fs.readFileSync(path.join(D, 'i18n', l + '.json'), 'utf8'));
   check(
