@@ -1,11 +1,15 @@
-"""GitHub inside chat: a push that fails is retried, never left for the person to notice.
+"""GitHub inside chat: a push that fails is retried, never left for the person
+to notice.
 
     python tests/run.py github_push_retry      (no network: local fake GitHub and bare repos; needs git and bash)
 
-What happened: the gate was green, the push failed with git's raw "could not read Username ... terminal prompts
-disabled", the person signed in to GitHub again and asked three times to push and merge. Nothing ran: the gate
-remembered the worktree state, so every later turn counted as "nothing changed", and the stuck reason was wiped to
-"idle". This file replays that and checks each way back: the next turn, the watcher, a reconnect, the button.
+What happened: the gate was green, the push failed with git's raw "could not
+read Username ... terminal prompts disabled", the person signed in to GitHub
+again and asked three times to push and merge. Nothing ran: the gate
+remembered the worktree state, so every later turn counted as "nothing
+changed", and the stuck reason was wiped to "idle". This file replays that
+and checks each way back: the next turn, the watcher, a reconnect, the
+button.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -31,13 +35,13 @@ import github_repos  # noqa: E402
 import github_store  # noqa: E402
 import github_work as w  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond):
+def expect(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
 posted, turns = [], []
@@ -81,14 +85,14 @@ def counting_gate(*a, **kw):
 
 w.github_gate.run_gate = counting_gate
 github_repos.set_auto_merge(BRAIN, 'acme/app', False)
-S = github_store.store
+TEXT = github_store.store
 
 
-def row():
-    return S().get('chat', 'acme/app')
+def record():
+    return TEXT().get('chat', 'acme/app')
 
 
-# ---- push refused the way the owner saw it: git asks for a username it cannot type ----
+# == push refused the way the owner saw it: git asks for a username it cannot type ==
 _real_git = github_repos.git
 refuse = {'on': True}
 
@@ -110,50 +114,50 @@ def git_refusing_push(args, cwd, **kw):
 github_repos.git = git_refusing_push
 (wt / 'src/a.py').write_text('a = 2\n', encoding='utf-8')
 run(w.after_turn('chat', BRAIN, task['text']))
-r = row()
-check(
+r = record()
+expect(
     'a refused push leaves the row stuck with a pending retry',
     r['exec'] == 'stuck' and w.ship_failed(r).get('kind') == 'auth',
 )
-check(
+expect(
     "the chat gets plain words, not git's prompt error",
     posted
     and posted[-1][2] is False
     and 'could not read Username' not in posted[-1][1]
     and ('Kết nối' in posted[-1][1] or 'Connections' in posted[-1][1]),
 )
-check('nothing reached GitHub', not fake.pulls.get('acme/app') and r['branch'])
+expect('nothing reached GitHub', not fake.pulls.get('acme/app') and r['branch'])
 branch = r['branch']
 title = r['title']
-gates_after_first = len(gate_runs)
+gates_later_initial = len(gate_runs)
 
-# ---- the person reconnects and asks to push (the turn that did nothing before) ----
+# == the person reconnects and asks to push (the turn that did nothing before) ==
 task['text'] = 'ok đẩy lên github rồi merge giúp anh luôn nhé'
 n_posts = len(posted)
 run(w.after_turn('chat', BRAIN, task['text']))
-r = row()
-check(
+r = record()
+expect(
     'still refused: the retry ran and kept the failure showing (never a silent idle)',
     r['exec'] == 'stuck' and r['stuck_reason'] and w.ship_failed(r).get('tries') == 2,
 )
-check('the same failure on the same commit is not announced twice', len(posted) == n_posts)
-check(
+expect('the same failure on the same commit is not announced twice', len(posted) == n_posts)
+expect(
     'the retry did not rerun the local checks for unchanged code',
-    len(gate_runs) == gates_after_first,
+    len(gate_runs) == gates_later_initial,
 )
-check(
+expect(
     'the prompt tells the model the real state and not to refuse',
     'CHƯA lên GitHub' in github_repos.prompt_block('chat', BRAIN)
     and 'KHÔNG nói là mình không được làm' in github_repos.prompt_block('chat', BRAIN),
 )
 
-# ---- the watcher waits for the backoff, then retries on its own ----
-check('the watcher lists the row', [x['full_name'] for x in S().ship_pending()] == ['acme/app'])
-check('the watcher does not retry before the wait is over', run(w.retry_due()) == 0)
+# == the watcher waits for the backoff, then retries on its own ==
+expect('the watcher lists the row', [x['full_name'] for x in TEXT().ship_pending()] == ['acme/app'])
+expect('the watcher does not retry before the wait is over', run(w.retry_due()) == 0)
 refuse['on'] = False
-check('a reconnect retries right away, whatever the wait', run(w.retry_due(force=True)) == 1)
-r = row()
-check(
+expect('a reconnect retries right away, whatever the wait', run(w.retry_due(force=True)) == 1)
+r = record()
+expect(
     'pushed: PR open, CI pending, nothing owed any more',
     r['exec'] == 'done'
     and r['integ'] == 'pr_open'
@@ -162,7 +166,7 @@ check(
     and len(fake.pulls['acme/app']) == 1
     and fake.branch_sha('acme/app', branch) == r['head_sha'],
 )
-check(
+expect(
     "the PR keeps the branch and the name of the original job, not the 'push it' message",
     r['branch'] == branch
     and r['title'] == title
@@ -170,40 +174,40 @@ check(
     and 'dấu chấm đỏ' in fake.pulls['acme/app'][0]['body']
     and 'merge giúp' not in fake.pulls['acme/app'][0]['body'],
 )
-check('the chat hears it went through', any('PR #1' in t and ok for _, t, ok in posted[n_posts:]))
-check('nothing left to retry', S().ship_pending() == [])
+expect('the chat hears it went through', any('PR #1' in t and ok for _, t, ok in posted[n_posts:]))
+expect('nothing left to retry', TEXT().ship_pending() == [])
 
-# ---- the button: a person retries, and hears the reason when it still fails ----
+# == the button: a person retries, and hears the reason when it still fails ==
 (wt / 'src/a.py').write_text('a = 3\n', encoding='utf-8')
 refuse['on'] = True
 task['text'] = 'đổi thành 3'
 run(w.after_turn('chat', BRAIN, task['text']))
-check("a second job's refused push is owed again", w.ship_failed(row()).get('kind') == 'auth')
+expect("a second job's refused push is owed again", w.ship_failed(record()).get('kind') == 'auth')
 try:
     run(w.retry_ship('chat', 'acme/app', by_person=True))
     raised = ''
 except github_repos.RepoError as e:
     raised = str(e)
-check('the button reports why it is still refused', 'GitHub' in raised)
+expect('the button reports why it is still refused', 'GitHub' in raised)
 refuse['on'] = False
 r = run(w.retry_ship('chat', 'acme/app', by_person=True))
-check(
+expect(
     'the button pushes once GitHub accepts',
     not w.ship_failed(r)
     and r['head_sha'] == fake.branch_sha('acme/app', branch)
     and len(fake.pulls['acme/app']) == 1,
 )
 
-# ---- no token at all: refused before git runs, with the same words ----
+# == no token at all: refused before git runs, with the same words ==
 github_repos.git = _real_git
 (wt / 'src/a.py').write_text('a = 4\n', encoding='utf-8')
 github_repos.disconnect()
 run(w.after_turn('chat', BRAIN, 'đổi thành 4'))
-check(
+expect(
     'not connected: the push is owed with the sign-in reason',
-    w.ship_failed(row()).get('kind') == 'auth',
+    w.ship_failed(record()).get('kind') == 'auth',
 )
-check('the watcher does nothing while GitHub is not connected', run(w.retry_due(force=True)) == 0)
+expect('the watcher does nothing while GitHub is not connected', run(w.retry_due(force=True)) == 0)
 github_repos.connect(GOOD_TOKEN)
 
 
@@ -213,18 +217,18 @@ async def reconnect_hook():
 
 
 run(reconnect_hook())
-check(
+expect(
     'connected again: the reconnect hook pushes the owed commit',
-    not w.ship_failed(row()) and row()['head_sha'] == fake.branch_sha('acme/app', branch),
+    not w.ship_failed(record()) and record()['head_sha'] == fake.branch_sha('acme/app', branch),
 )
 
-# ---- the wording of each git failure ----
-check(
+# == the wording of each git failure ==
+expect(
     '401 reads as sign-in',
     w.push_error("fatal: Authentication failed for 'https://github.com/a/b'", 'x', 'a/b').kind
     == 'auth',
 )
-check(
+expect(
     '403 reads as permission',
     w.push_error(
         'remote: Permission to a/b.git denied to bot.\nfatal: unable to access: '
@@ -234,34 +238,34 @@ check(
     ).kind
     == 'perm',
 )
-check(
+expect(
     'non-fast-forward is never overwritten',
     w.push_error(' ! [rejected] HEAD -> x (fetch first)', 'x', 'a/b').kind == 'diverged',
 )
-check(
+expect(
     'anything else is retried later',
     w.push_error('fatal: unable to access: Could not resolve host', 'x', 'a/b').kind == 'other',
 )
-check(
+expect(
     'the backoff grows', w.SHIP_RETRY_S == tuple(sorted(w.SHIP_RETRY_S)) and w.SHIP_RETRY_S[0] >= 60
 )
 
-# ---- a red gate drops the owed push: the code must be fixed first ----
-row_now = row()
-gate = dict(row_now['gate'])
+# == a red gate drops the owed push: the code must be fixed first ==
+record_now = record()
+gate = dict(record_now['gate'])
 gate['ship_failed'] = {'kind': 'other', 'tries': 1, 'at': time.time(), 'next_at': 0, 'task': 'x'}
-S().update('chat', 'acme/app', gate=gate, exec='stuck')
+TEXT().update('chat', 'acme/app', gate=gate, exec='stuck')
 github_repos.set_checks(BRAIN, 'acme/app', [{'run': 'false'}])
 (wt / 'src/a.py').write_text('a = 5\n', encoding='utf-8')
 run(w.after_turn('chat', BRAIN, 'đổi thành 5'))
-check(
+expect(
     'red local checks: no push is owed, the watcher stops',
-    not w.ship_failed(row()) and S().ship_pending() == [],
+    not w.ship_failed(record()) and TEXT().ship_pending() == [],
 )
 
 fake.close()
 print()
-if _fails:
-    print(f'FAIL {len(_fails)} test: ' + ', '.join(_fails))
+if _failures:
+    print(f'FAIL {len(_failures)} test: ' + ', '.join(_failures))
     sys.exit(1)
 print('TẤT CẢ PASS')

@@ -1,4 +1,5 @@
-"""Graph tool outputs must never expose credentials, including nested paging URLs."""
+"""Graph tool outputs must never expose credentials, including nested paging
+URLs."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import asyncio
@@ -39,12 +40,12 @@ payload = {
     },
     'nested': [{'access_token': 'FAKE_NESTED', 'refresh_token': 'FAKE_REFRESH', 'count': 4}],
 }
-original = copy.deepcopy(payload)
+untouched = copy.deepcopy(payload)
 for slug in ('meta-pages-graph', 'meta-ads-graph'):
     plugin = load_plugin(slug)
-    result = plugin._fmt(payload)
-    assert 'FAKE_' not in result, (slug, 'credential leak')
-    safe = json.loads(result)
+    outcome = plugin._fmt(payload)
+    assert 'FAKE_' not in outcome, (slug, 'credential leak')
+    safe = json.loads(outcome)
     assert safe['paging']['cursors'] == {'before': 'B', 'after': 'A'}
     assert parse_qs(urlsplit(safe['paging']['next']).query) == {'limit': ['1'], 'after': ['A']}
     assert safe['data'][0]['message'] == 'Public post'
@@ -59,7 +60,7 @@ for slug in ('meta-pages-graph', 'meta-ads-graph'):
     )
     assert error.startswith('ERROR:') and 'FAKE_ERROR' not in error and 'limit=2' in error
     print('PASS', slug, 'nested paging, fields, errors, cursor preservation')
-assert payload == original, 'Sanitization mutated internal token-bearing API data'
+assert payload == untouched, 'Sanitization mutated internal token-bearing API data'
 assert 'FAKE_AUTH' not in sanitize_graph_output('Authorization: Bearer FAKE_AUTH')
 assert 'FAKE_PARAM' not in sanitize_graph_output('Request access_token=FAKE_PARAM failed')
 assert sanitize_graph_output({'id': 1, 'ok': True, 'data': None}) == {

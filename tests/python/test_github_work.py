@@ -2,8 +2,9 @@
 
     python tests/run.py github_work      (no network: local fake GitHub and bare repos; needs git and bash)
 
-Phase G2: a turn that changed an attached repo runs the quality gate and posts the result into that chat; a turn that
-changed nothing runs nothing; a failing check is reported as a failure; a chat without repos costs nothing.
+Phase G2: a turn that changed an attached repo runs the quality gate and
+posts the result into that chat; a turn that changed nothing runs nothing; a
+failing check is reported as a failure; a chat without repos costs nothing.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -27,13 +28,13 @@ os.environ['NAOTA_GITHUB_API'] = fake.url
 import github_repos  # noqa: E402
 import github_work  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond):
+def expect(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
 posted = []
@@ -56,61 +57,62 @@ github_repos.set_checks(BRAIN, 'acme/app', [{'run': 'bash check.sh'}])
 
 run = lambda: asyncio.run(github_work.after_turn('chat', BRAIN))  # noqa: E731
 
-check('a turn that changed nothing runs no gate', run() == [] and posted == [])
+expect('a turn that changed nothing runs no gate', run() == [] and posted == [])
 (wt / 'src/a.py').write_text('a = 3\n', encoding='utf-8')
 reps = run()
-check(
+expect(
     'a changed repo is gated after the turn', len(reps) == 1 and reps[0]['full_name'] == 'acme/app'
 )
-check(
+expect(
     'criterion 5: the failing check is reported as a failure',
     reps[0]['ok'] is False and posted[-1][2] is False,
 )
-check(
+expect(
     'the chat message names the repo and the failing command',
     posted[-1][0] == 'chat' and 'acme/app' in posted[-1][1] and 'bash check.sh' in posted[-1][1],
 )
-n = len(posted)
-check('the same state is not gated twice', run() == [] and len(posted) == n)
-# A restart forgets which states were gated, so the same red state is gated again. Its fix was already asked for,
-# so no new turn starts: the row must not stay "running" (the chat icon pulsed orange forever).
+count = len(posted)
+expect('the same state is not gated twice', run() == [] and len(posted) == count)
+# A restart forgets which states were gated, so the same red state is gated
+# again. Its fix was already asked for, so no new turn starts: the row must
+# not stay "running" (the chat icon pulsed orange forever).
 github_work._last_gate.clear()
 run()
-check(
+expect(
     'a re-gated red state whose fix was already asked for is not left running',
     github_work.st().get('chat', 'acme/app')['exec'] == 'stuck',
 )
 (wt / 'src/a.py').write_text('a = 2\n', encoding='utf-8')
 reps = run()
-check('after the fix the gate passes', reps and reps[0]['ok'] is True and posted[-1][2] is True)
-check(
+expect('after the fix the gate passes', reps and reps[0]['ok'] is True and posted[-1][2] is True)
+expect(
     'a chat without repos does nothing',
     asyncio.run(github_work.after_turn('other-chat', BRAIN)) == [],
 )
-check(
+expect(
     'saved checks are used instead of suggestions',
     github_repos.get_checks(BRAIN, 'acme/app')['custom'] is True,
 )
 github_repos.set_checks(BRAIN, 'acme/app', None)
-check(
+expect(
     'reset goes back to the suggested checks',
     github_repos.get_checks(BRAIN, 'acme/app')['custom'] is False,
 )
 block = github_repos.prompt_block('chat', BRAIN)
-check(
+expect(
     'the prompt asks for a reproducing test and forbids skipping tests',
     'TÁI HIỆN' in block and 'KHÔNG bỏ qua' in block,
 )
 (wt / 'AGENTS.md').write_text('Always run make lint.\n', encoding='utf-8')
 block = github_repos.prompt_block('chat', BRAIN)
-check(
+expect(
     "spec 7.1: the repo's AGENTS.md reaches the prompt of every engine",
     'Always run make lint.' in block,
 )
 
 fake.close()
 print()
-if _fails:
-    print(f'FAIL {len(_fails)} test: ' + ', '.join(_fails))
+if _failures:
+    print(f'FAIL {len(_failures)} test: ' + ', '.join(_failures))
     sys.exit(1)
 print('TẤT CẢ PASS')
