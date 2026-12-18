@@ -25769,61 +25769,66 @@ async def _chat_socket(ws):
             await push_to_chat(conv_sid, result or empty_note, viec=card_state)
 
         async def _start_steer_turn(conv_sid, texts, brain, ids, after=None, client_ids=()):
-            """Messages sent while a turn was running that it never read (a one-shot CLI engine, or it was
-            already writing its final answer) run as the next turn of the same chat, once that turn has ended. They are
-            in the history already (stored when they arrived), so only the engine gets the wrapped prompt.
+            """Messages the owner typed during a turn that never read them (a one-shot CLI engine, or a turn already
+            writing its final answer) become the next turn of the same chat, once that turn is over. They were stored
+            in the history on arrival, so only the engine receives the wrapped prompt.
 
-            `after`: the job (chat_runtime.ChatJob) of the turn they were sent to. When Stop ended it they do not run:
-            the owner asked Naota to stop, not to go on with what they typed meanwhile (Telegram and Zalo /stop drop
-            theirs too). The page is told (`steer_dropped`, by steer id, or by `client_ids` for a message that had
-            none) so no message still says it runs next; they stay in the history and can be sent again."""
-            for _ in range(1200):
-                if not _CHAT_RUNTIME.get_job(conv_sid):
+            `after` is the job (chat_runtime.ChatJob) of the turn they were typed into. If Stop ended that turn they
+            are not run: the owner asked Naota to stop, not to carry on with what came in meanwhile (the /stop of
+            Telegram and Zalo drops theirs as well). The page hears `steer_dropped`, by steer id, or by `client_ids`
+            for a message that had none, so nothing still claims to run next; the messages stay in the history and
+            can be sent again."""
+            # wait for that turn to end: one look every half second, ten minutes at most
+            idle = False
+            for _poll in range(1200):
+                idle = not _CHAT_RUNTIME.get_job(conv_sid)
+                if idle:
                     break
                 await asyncio.sleep(0.5)
-            else:
+            if not idle:
                 return
             if after is not None and after.stopped:
                 try:
                     await _CHAT_RUNTIME.publish({"type": "steer_dropped", "session_id": conv_sid,
-                                                 "ids": list(ids or []), "client_ids": [c for c in client_ids if c]})
+                                                 "ids": list(ids or []),
+                                                 "client_ids": [cid for cid in client_ids if cid]})
                 except Exception:
                     pass
                 return
             turn_tag = f"chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}"
             runtime_trace = _CONTEXT_RUNTIME.start_turn(conv_sid, brain, "dashboard")
-            # The owner typed these, even when they arrived during a turn Naota started itself: learning counts them.
-            from turn_origin import SELF_STARTED_TURN as _self_started
-            _owner_turn = _self_started.set(False)
+            # The owner wrote these, even when they came in during a turn Naota opened itself: learning counts them.
+            # The flag is read when the task is created, so it is set just around create_task.
+            from turn_origin import SELF_STARTED_TURN as _opened_by_naota
+            mark = _opened_by_naota.set(False)
             try:
                 task = asyncio.create_task(run_turn(
                     conv_sid, steer_inbox.followup_prompt(texts), brain, turn_tag, runtime_trace, False,
                     user_text="\n\n".join(texts)))
             finally:
-                _self_started.reset(_owner_turn)
-            _CHAT_RUNTIME.register_job(
-                conv_sid, task, turn_tag,
-                runtime_task_id=runtime_trace.task_id if runtime_trace else "",
-                runtime_step_id=runtime_trace.step_id if runtime_trace else "",
-            )
+                _opened_by_naota.reset(mark)
+            task_id, step_id = (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
+            _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, runtime_task_id=task_id, runtime_step_id=step_id)
             try:
                 await _CHAT_RUNTIME.publish({"type": "steer_turn", "session_id": conv_sid, "ids": list(ids or [])})
             except Exception:
                 pass
 
         async def _start_followup_turn(conv_sid, text, brain, do_sau):
-            """Lượt nối tiếp sau khi một việc chạy nền xong (tien_trinh_nen).
+            """The turn that carries on once a background job is done (tien_trinh_nen).
 
-            Là một job chat bình thường của server, y như lượt tự chạy lại của limit_resume: tab
-            nào đang mở cũng thấy nó stream, Stop được, kết quả lưu vào kho phiên. Người dùng
-            đang chat dở thì đợi lượt đó xong rồi mới chen vào (tối đa 10 phút), không cắt
-            ngang. Tin mở lượt được lưu như một tin người dùng có đánh dấu rõ, để mở lại hội
-            thoại vẫn hiểu vì sao Naota tự nói tiếp."""
-            for _ in range(120):
-                if not _CHAT_RUNTIME.get_job(conv_sid):
+            It is an ordinary server chat job, like limit_resume's automatic rerun: every open tab sees it stream, it
+            can be stopped, and its result lands in the session history. A turn the owner is in the middle of goes
+            first (up to 10 minutes of waiting), it is never cut. The opening message is stored as a clearly marked
+            user message, so a reopened chat still shows why Naota spoke again by itself."""
+            # one look every 5 seconds, 120 looks (10 minutes) before giving up
+            idle = False
+            for _poll in range(120):
+                idle = not _CHAT_RUNTIME.get_job(conv_sid)
+                if idle:
                     break
                 await asyncio.sleep(5)
-            else:
+            if not idle:
                 await push_to_chat(conv_sid, "Việc chạy nền đã xong nhưng hội thoại bận quá lâu "
                                    "nên chưa làm tiếp được. Nhắn \"làm tiếp\" để làm nốt.")
                 return
@@ -25831,107 +25836,106 @@ async def _chat_socket(ws):
             turn_tag = f"chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}"
             _DO_SAU_NOI_TIEP[conv_sid] = int(do_sau or 0)
             runtime_trace = _CONTEXT_RUNTIME.start_turn(conv_sid, brain, "dashboard")
-            # Naota opened this turn, not the owner: self-learning queues it but starts no batch from it.
-            from turn_origin import SELF_STARTED_TURN as _self_started
-            _self_turn = _self_started.set(True)
+            # Naota opened this turn, not the owner: self-learning queues it but never starts a batch from it.
+            from turn_origin import SELF_STARTED_TURN as _opened_by_naota
+            mark = _opened_by_naota.set(True)
             try:
-                task = asyncio.create_task(run_turn(
-                    conv_sid, text, brain, turn_tag, runtime_trace, False))
+                task = asyncio.create_task(run_turn(conv_sid, text, brain, turn_tag, runtime_trace, False))
             finally:
-                _self_started.reset(_self_turn)
-            _CHAT_RUNTIME.register_job(
-                conv_sid, task, turn_tag,
-                runtime_task_id=runtime_trace.task_id if runtime_trace else "",
-                runtime_step_id=runtime_trace.step_id if runtime_trace else "",
-            )
+                _opened_by_naota.reset(mark)
+            task_id, step_id = (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
+            _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, runtime_task_id=task_id, runtime_step_id=step_id)
 
         async def _start_resumed_turn(conv_sid, user_message, brain, attempt, notice,
                                       user_mid=0, user_text=None):
-            """Chạy lại một lượt đã vấp hạn mức gói thuê bao (limit_resume gọi tới, khi tới mốc
-            reset hoặc khi người dùng bấm "Chạy lại ngay").
+            """Run again a turn that hit the subscription's limit (called by limit_resume at the reset time, or when
+            the owner presses "Run again now").
 
-            Là một job chat bình thường của server: đăng ký vào _CHAT_RUNTIME nên tab nào đang
-            mở cũng thấy nó chạy, Stop được, và kết quả lưu vào kho phiên như mọi lượt. Tin
-            người dùng đã nằm trong kho từ lượt gốc nên KHÔNG ghi lại; chỉ rút câu "hết lượt"
-            ra khỏi cuối phiên để lịch sử không kết thúc bằng một câu của trợ lý."""
+            An ordinary server chat job: registered in _CHAT_RUNTIME, so every open tab sees it run, Stop works and
+            the result is stored like any turn. The owner's message is already in the history from the first try and
+            is NOT written again; only the "out of quota" line is taken off the end, so the history does not stop on
+            an assistant line."""
             if _CHAT_RUNTIME.get_job(conv_sid):
-                return          # phiên đang bận (vừa có tin mới) - không chen vào giữa
+                return          # the chat is busy (a new message just came in): no cutting in
             try:
                 store.pop_last_message(conv_sid, "assistant", notice)
-            except Exception as _e:
-                print(f"[limit resume] {type(_e).__name__}: {_e}", file=sys.stderr)
+            except Exception as exc:
+                print(f"[limit resume] {type(exc).__name__}: {exc}", file=sys.stderr)
             turn_tag = f"chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}"
             runtime_trace = _CONTEXT_RUNTIME.start_turn(conv_sid, brain, "dashboard")
-            await send_raw({"type": "resume", "session_id": conv_sid, "state": "running",
-                            "attempt": int(attempt or 0)})
-            # Cùng id tin gốc: chạy lại không tạo mục tiêu thứ hai (khoá chống trùng theo tin).
+            attempt_no = int(attempt or 0)
+            await send_raw({"type": "resume", "session_id": conv_sid, "state": "running", "attempt": attempt_no})
+            # The original message id goes along, so the rerun sets no second goal (goals are unique per message).
             # A rerun at the plan's reset or after a restart is not the owner writing: no learning batch from it.
-            from turn_origin import SELF_STARTED_TURN as _self_started
-            _self_turn = _self_started.set(True)
+            from turn_origin import SELF_STARTED_TURN as _opened_by_naota
+            mark = _opened_by_naota.set(True)
             try:
                 task = asyncio.create_task(run_turn(
                     conv_sid, user_message, brain, turn_tag, runtime_trace, False,
-                    resume_attempt=int(attempt or 0), user_mid=user_mid, user_text=user_text))
+                    resume_attempt=attempt_no, user_mid=user_mid, user_text=user_text))
             finally:
-                _self_started.reset(_self_turn)
-            _CHAT_RUNTIME.register_job(
-                conv_sid, task, turn_tag,
-                runtime_task_id=runtime_trace.task_id if runtime_trace else "",
-                runtime_step_id=runtime_trace.step_id if runtime_trace else "",
-            )
+                _opened_by_naota.reset(mark)
+            task_id, step_id = (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ("", "")
+            _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, runtime_task_id=task_id, runtime_step_id=step_id)
 
         async def _resume_cut_turns():
-            """Chat turns the last restart cut short answer again (owner, 16/11/2026: "việc nào đang dang dở kể cả ở
-            cộng sự, ở chat ... khởi động lại server sau khi update cũng phải khởi động lại").
+            """Answer again the chat turns the last restart cut short (owner, 16/11/2026: "việc nào đang dang dở kể cả
+            ở cộng sự, ở chat ... khởi động lại server sau khi update cũng phải khởi động lại").
 
-            Runs when a page connects, because a chat turn is built from this handler's closures: the first page back
-            after the restart (the dashboard reloads by itself after an update) takes every cut turn, once. A turn is
-            run again only while its question is still the last message of the chat. It is NOT run again when it had
-            already done something outside (send, post, order), or when restarts cut it turn_ledger.MAX_RESUMES times;
-            the chat then gets one stored line saying why."""
-            for row in turn_ledger.take_cut():
-                sid = row["session_id"]
-                try:
-                    msgs = await asyncio.to_thread(store.get_messages, sid) or []
-                except Exception:  # noqa: BLE001 - the session is gone
-                    msgs = []
-                last = msgs[-1] if msgs else {}
-                if (not turn_ledger.resume_on() or not row["user_mid"] or last.get("role") != "user"
-                        or int(last.get("id") or 0) != int(row["user_mid"]) or _CHAT_RUNTIME.get_job(sid)):
-                    turn_ledger.drop(sid)
-                    continue
-                why = ""
+            It runs when a page connects, since a chat turn is made of this handler's closures: the first page back
+            after a restart (the dashboard reloads itself after an update) takes every cut turn, once. A turn runs
+            again only while its question is still the chat's last message, and NOT when it had already acted outside
+            (sent, posted, ordered) or restarts have cut it turn_ledger.MAX_RESUMES times; then the chat gets one
+            stored line saying why."""
+            def reason_to_hold(row):
+                # "" when the turn may run again, else the line the chat keeps instead
                 if row["acted"]:
-                    why = localefmt.chu(
+                    return localefmt.chu(
                         "Máy chủ khởi động lại khi Naota đang làm dở câu này, và lượt đó đã làm một việc ra ngoài "
                         "(gửi, đăng, tạo...). Naota không tự chạy lại để tránh làm trùng. Nhắn \"làm tiếp\" nếu "
                         "bạn muốn Naota làm nốt.",
                         "The server restarted while Naota was in the middle of this, and that turn had already done "
                         "something outside (sent, posted, created...). Naota did not run it again so nothing "
                         "happens twice. Say \"continue\" if you want Naota to finish.")
-                elif int(row["resumes"] or 0) >= turn_ledger.MAX_RESUMES:
-                    why = localefmt.chu(
+                if int(row["resumes"] or 0) >= turn_ledger.MAX_RESUMES:
+                    return localefmt.chu(
                         "Máy chủ đã khởi động lại nhiều lần khi đang trả lời câu này nên Naota dừng tự chạy lại. "
                         "Gửi lại câu hỏi khi máy chủ đã ổn.",
-                        "The server restarted several times while answering this, so Naota stopped running it again. "
-                        "Send the question again once the server is steady.")
-                if why:
+                        "The server restarted several times while answering this, so Naota stopped running it "
+                        "again. Send the question again once the server is steady.")
+                return ""
+
+            for row in turn_ledger.take_cut():
+                sid = row["session_id"]
+                try:
+                    history = await asyncio.to_thread(store.get_messages, sid) or []
+                except Exception:  # noqa: BLE001 - the chat no longer exists
+                    history = []
+                newest = history[-1] if history else {}
+                still_open = (turn_ledger.resume_on() and row["user_mid"] and newest.get("role") == "user"
+                              and int(newest.get("id") or 0) == int(row["user_mid"])
+                              and not _CHAT_RUNTIME.get_job(sid))
+                if not still_open:
                     turn_ledger.drop(sid)
-                    _persist_limit_notice(store, sid, row["user_message"], why)
-                    await send_raw({"type": "system", "session_id": sid, "content": why})
+                    continue
+                held = reason_to_hold(row)
+                if held:
+                    turn_ledger.drop(sid)
+                    _persist_limit_notice(store, sid, row["user_message"], held)
+                    await send_raw({"type": "system", "session_id": sid, "content": held})
                     continue
                 await send_raw({"type": "system", "session_id": sid, "content": localefmt.chu(
                     "Máy chủ vừa khởi động lại. Naota trả lời lại câu đang dở.",
                     "The server just restarted. Naota is answering the question it was on again.")})
-                # On disk again until this run is over; the same question keeps its count of restarts.
+                # Back on disk until this run ends; the same question keeps counting its restarts.
                 turn_ledger.begin(sid, int(row["user_mid"]), row["user_message"], row["user_text"], row["brain"])
                 await _start_resumed_turn(sid, row["user_message"], row["brain"], 0, None,
                                           user_mid=int(row["user_mid"]), user_text=row["user_text"])
 
         try:
             await _resume_cut_turns()
-        except Exception as _e:  # noqa: BLE001 - a broken resume must never keep a page from connecting
-            print(f"[turn resume] {type(_e).__name__}: {_e}", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001 - a failed resume must never keep a page from connecting
+            print(f"[turn resume] {type(exc).__name__}: {exc}", file=sys.stderr)
 
         while True:
             raw = await _real_ws.receive_text()
