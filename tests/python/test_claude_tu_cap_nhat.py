@@ -1,13 +1,13 @@
-"""Claude Code phải tự lên bản mới, để model mới tự hiện trong Naota.
+"""Claude Code has to update itself so that new models show up in Naota on their own.
 
     python tests/run.py claude_tu_cap_nhat
 
-Lỗi thật: Naota chưa cập nhật model mới (vd Sonnet 5.5) dù tưởng đã tự cập nhật.
-Đường đọc danh mục model từ binary `claude` vẫn chạy đúng; cái kẹt là chính
-binary. Claude Code chỉ tự cập nhật khi người ta mở nó gõ tay, còn Naota gọi nó
-chạy ngầm, nên máy đứng ở 2.1.232 suốt sáu tuần. Bản Docker kẹt theo kiểu khác:
-cache gha giữ nguyên lớp `npm install -g @anthropic-ai/claude-code@latest` vì
-chuỗi lệnh không đổi.
+The real bug: Naota did not offer a new model (e.g. Sonnet 5.5) even though it was believed to
+update automatically. Reading the model list from the `claude` binary worked fine; the binary
+itself was stuck. Claude Code only updates itself when someone opens it and types, but Naota runs
+it in the background, so the machine sat on 2.1.232 for six weeks. The Docker image was stuck in a
+different way: the gha cache kept the `npm install -g @anthropic-ai/claude-code@latest` layer
+because the command text never changed.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -26,262 +26,282 @@ import config as cfgmod  # noqa: E402
 import deploy_info  # noqa: E402
 import main  # noqa: E402
 
-_fails = []
+failures = []
 
 
-def check(name, cond, them='') -> None:
-    print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(them) + ']') if them and not cond else '')
-    )
-    if not cond:
-        _fails.append(name)
+def check(label, passed, actual=''):
+    detail = f'  [{actual}]' if actual and not passed else ''
+    print(('ok   ' if passed else 'FAIL ') + label + detail)
+    if not passed:
+        failures.append(label)
 
 
-class _R:
-    def __init__(self, rc, out) -> None:
-        self.returncode, self.stdout, self.stderr = rc, out, ''
+class Completed:
+    """The bits of subprocess.CompletedProcess that claude_update reads."""
+
+    def __init__(self, returncode, stdout):
+        self.returncode, self.stdout, self.stderr = returncode, stdout, ''
 
 
-def _gia_chay(ban_truoc, ban_sau, rc_update=0, ra_update='Successfully updated'):
-    """Giả `claude --version` / `claude update`: sau lệnh update thì --version ra
-    bản mới."""
-    trang = {'da_update': False, 'lenh': []}
+def fake_claude(version_before, version_after, update_rc=0, update_output='Successfully updated'):
+    """Pretend to be `claude --version` / `claude update`: once update succeeds, --version reports
+    the newer build. Returns (runner, record of the commands seen)."""
+    record = {'updated': False, 'commands': []}
 
-    def _chay(cmd, timeout):
-        trang['lenh'].append(cmd[1:])
+    def run(cmd, timeout):
+        record['commands'].append(cmd[1:])
         if cmd[1:] == ['update']:
-            trang['da_update'] = rc_update == 0
-            return _R(rc_update, ra_update)
-        return _R(0, f"{ban_sau if trang['da_update'] else ban_truoc} (Claude Code)\n")
+            record['updated'] = update_rc == 0
+            return Completed(update_rc, update_output)
+        current = version_after if record['updated'] else version_before
+        return Completed(0, f'{current} (Claude Code)\n')
 
-    return _chay, trang
+    return run, record
 
 
-_goc = (cu._chay, claude_cli.find_claude_cli, deploy_info.deploy_mode)
+def set_switch(on):
+    cfgmod.update_settings({'model': {cu.SETTING_KEY: on}})
+
+
+saved = (cu._chay, claude_cli.find_claude_cli, deploy_info.deploy_mode)
 try:
     claude_cli.find_claude_cli = lambda: 'C:/gia/claude.exe'
     deploy_info.deploy_mode = lambda: 'windows'
 
-    cu._chay, _calls = _gia_chay('2.1.232', '2.1.284')
-    _result = cu.cap_nhat('tu_dong')
+    # 1. The update runs and the version changes: report it and remember it.
+    cu._chay, record = fake_claude('2.1.232', '2.1.284')
+    outcome = cu.cap_nhat('tu_dong')
     check(
-        'cập nhật thành công thì ok và báo phiên bản đổi',
-        _result.get('ok')
-        and _result.get('doi')
-        and (_result['truoc'], _result['sau']) == ('2.1.232', '2.1.284'),
-        _result,
+        'a successful update is ok and reports the version change',
+        outcome.get('ok')
+        and outcome.get('doi')
+        and (outcome['truoc'], outcome['sau']) == ('2.1.232', '2.1.284'),
+        outcome,
     )
-    check('gọi đúng lệnh `claude update`', ['update'] in _calls['lenh'], _calls['lenh'])
-    check('trạng thái được ghi để thẻ Models đọc', cu.doc_trang_thai().get('sau') == '2.1.284')
-    check('vừa thử xong thì chưa tới hạn chạy lại', not cu.den_han())
-    check('qua 24 giờ thì tới hạn', cu.den_han(time.time() + cu.CHU_KY + 1))
+    check('it runs exactly `claude update`', ['update'] in record['commands'], record['commands'])
+    check('the result is stored for the Models card', cu.doc_trang_thai().get('sau') == '2.1.284')
+    check('right after a try it is not due again', not cu.den_han())
+    check('after 24 hours it is due', cu.den_han(time.time() + cu.CHU_KY + 1))
 
-    cu._chay, _ = _gia_chay('2.1.284', '2.1.284')
-    _result = cu.cap_nhat()
+    # 2. Already current.
+    cu._chay, _ = fake_claude('2.1.284', '2.1.284')
+    outcome = cu.cap_nhat()
     check(
-        'đã mới nhất thì ok nhưng không báo đổi',
-        _result.get('ok') and not _result.get('doi'),
-        _result,
+        'already current: ok but no change reported',
+        outcome.get('ok') and not outcome.get('doi'),
+        outcome,
     )
 
-    cu._chay, _ = _gia_chay(
+    # 3. Failure: pass on what the CLI said, never raise.
+    cu._chay, _ = fake_claude(
         '2.1.284',
         '2.1.284',
-        rc_update=1,
-        ra_update='Checking...\nClaude is managed by Homebrew. Run brew upgrade.',
+        update_rc=1,
+        update_output='Checking...\nClaude is managed by Homebrew. Run brew upgrade.',
     )
-    _result = cu.cap_nhat()
+    outcome = cu.cap_nhat()
     check(
-        'hỏng thì trả ok=False kèm dòng lỗi cuối của CLI',
-        not _result.get('ok') and 'Homebrew' in (_result.get('error') or ''),
-        _result,
+        "a failure returns ok=False with the CLI's last line",
+        not outcome.get('ok') and 'Homebrew' in (outcome.get('error') or ''),
+        outcome,
     )
 
+    # 4. Docker: the CLI is left alone.
     deploy_info.deploy_mode = lambda: 'docker'
-    cu._chay, _calls = _gia_chay('1', '2')
-    _result = cu.cap_nhat()
+    cu._chay, record = fake_claude('1', '2')
+    outcome = cu.cap_nhat()
     check(
-        'Docker không chạy `claude update` (CLI của root, user naota không ghi được)',
-        _result.get('docker') and not _calls['lenh'],
-        _result,
+        "Docker does not run `claude update` (root's CLI, the naota user cannot write it)",
+        outcome.get('docker') and not record['commands'],
+        outcome,
     )
     deploy_info.deploy_mode = lambda: 'windows'
 
+    # 5. Not installed.
     claude_cli.find_claude_cli = lambda: None
-    check('chưa cài Claude Code thì báo rõ', 'Chưa thấy' in (cu.cap_nhat().get('error') or ''))
+    check(
+        'no Claude Code installed is reported plainly',
+        'Chưa thấy' in (cu.cap_nhat().get('error') or ''),
+    )
 finally:
-    cu._chay, claude_cli.find_claude_cli, deploy_info.deploy_mode = _goc
+    cu._chay, claude_cli.find_claude_cli, deploy_info.deploy_mode = saved
 
+# 6. The Claude Desktop app sets DISABLE_AUTOUPDATER=1; it must be stripped or `claude update`
+#    refuses to run.
 os.environ['DISABLE_AUTOUPDATER'] = '1'
-_out = cu._chay(
+child = cu._chay(
     [sys.executable, '-c', "import os;print(os.environ.get('DISABLE_AUTOUPDATER'))"], 30
 )
 check(
-    'gỡ DISABLE_AUTOUPDATER khỏi môi trường của lệnh con',
-    _out.stdout.strip() == 'None',
-    _out.stdout,
+    "DISABLE_AUTOUPDATER is removed from the child's environment",
+    child.stdout.strip() == 'None',
+    child.stdout,
 )
 os.environ.pop('DISABLE_AUTOUPDATER', None)
 
+# 7. An environment variable can switch it off.
 os.environ['NAOTA_CLAUDE_AUTO_UPDATE'] = '0'
-check('NAOTA_CLAUDE_AUTO_UPDATE=0 tắt vòng hằng ngày', not cu.bat())
+check('NAOTA_CLAUDE_AUTO_UPDATE=0 stops the daily pass', not cu.bat())
 os.environ.pop('NAOTA_CLAUDE_AUTO_UPDATE')
-check('mặc định bật', cu.bat())
+check('on by default', cu.bat())
 
-# 7b. On/off switch on the Models page. The env var stays an override that can
-# only force the updater OFF.
+# 7b. The on/off switch on the Models page. The environment variable remains an override that can
+#     only force the updater OFF.
 import json  # noqa: E402
 
 check('the switch defaults to on in config', cfgmod._DEFAULT['model'].get(cu.SETTING_KEY) is True)
-cfgmod.update_settings({'model': {cu.SETTING_KEY: False}})
+set_switch(False)
 check('the saved switch turns the daily update off', not cu.bat())
 os.environ['NAOTA_CLAUDE_AUTO_UPDATE'] = '1'
 check('env set to 1 does not override a switch the user turned off', not cu.bat())
-cfgmod.update_settings({'model': {cu.SETTING_KEY: True}})
+set_switch(True)
 check('switch on and env 1 means on', cu.bat())
 os.environ['NAOTA_CLAUDE_AUTO_UPDATE'] = 'off'
 check('env off still forces it off over a switch that is on', not cu.bat() and cu.env_off())
 os.environ.pop('NAOTA_CLAUDE_AUTO_UPDATE')
 check('no env var: env_off is False', not cu.env_off())
 
-_out = asyncio.run(main.settings_set(section='model', data=json.dumps({cu.SETTING_KEY: False})))
-check(
-    'POST /settings section=model saves claude_auto_update=false',
-    cfgmod.read_settings()['model'].get(cu.SETTING_KEY) is False and not cu.bat(),
-    _out,
-)
-_out = asyncio.run(main.settings_set(section='model', data=json.dumps({cu.SETTING_KEY: True})))
-check(
-    'POST /settings section=model saves claude_auto_update=true',
-    cfgmod.read_settings()['model'].get(cu.SETTING_KEY) is True and cu.bat(),
-    _out,
-)
 
-_goc_st = main.claude_auth_status
+# POST /settings keeps an allowlist per key: a new key needs its own branch or it is dropped.
+def post_model_setting(value):
+    payload = json.dumps({cu.SETTING_KEY: value})
+    return asyncio.run(main.settings_set(section='model', data=payload))
+
+
+for value in (False, True):
+    reply = post_model_setting(value)
+    check(
+        f'POST /settings section=model saves claude_auto_update={str(value).lower()}',
+        cfgmod.read_settings()['model'].get(cu.SETTING_KEY) is value and bool(cu.bat()) == value,
+        reply,
+    )
+
+# /claude/status carries the switch state for the card without running the CLI.
+saved_auth_status = main.claude_auth_status
 try:
     main.claude_auth_status = lambda bo_qua_cache=False: {'connected': True}
-    cfgmod.update_settings({'model': {cu.SETTING_KEY: False}})
-    _status = main.claude_status()
+    set_switch(False)
+    status = main.claude_status()
     check(
         '/claude/status reports auto_update=false and no env lock',
-        _status.get('auto_update') is False and _status.get('auto_update_env_off') is False,
-        _status,
+        status.get('auto_update') is False and status.get('auto_update_env_off') is False,
+        status,
     )
     os.environ['NAOTA_CLAUDE_AUTO_UPDATE'] = '0'
-    _status = main.claude_status()
-    check(
-        '/claude/status reports the env lock', _status.get('auto_update_env_off') is True, _status
-    )
+    status = main.claude_status()
+    check('/claude/status reports the env lock', status.get('auto_update_env_off') is True, status)
     os.environ.pop('NAOTA_CLAUDE_AUTO_UPDATE')
 finally:
-    main.claude_auth_status = _goc_st
+    main.claude_auth_status = saved_auth_status
 
 
-# The background loop must read the switch on EVERY pass: off at startup must
-# not kill the loop for good, and turning it off later must stop the next run,
-# all without a restart.
-class _Stop(BaseException):
+# The background loop has to consult the switch on EVERY pass: being off at startup must not end
+# the loop for good, and switching it off later must stop the next run, all without a restart.
+class StopLoop(BaseException):
     pass
 
 
-def _drive_loop(passes, on_pass):
-    """Run the startup loop for `passes` hourly passes; on_pass(i) runs before pass
-    i+1."""
-    runs, tasks = [], []
-    real_sleep, real_task = asyncio.sleep, asyncio.create_task
-    keep = (
+def run_update_loop(passes, before_pass):
+    """Drive the startup loop through `passes` hourly passes; before_pass(hour) runs ahead of each
+    pass after the first. Returns (updates run as (hour, reason), tasks created)."""
+    updates, tasks = [], []
+    real_sleep, real_create_task = asyncio.sleep, asyncio.create_task
+    saved_hooks = (
         main._cap_nhat_claude,
         cu.den_han,
         claude_cli.find_claude_cli,
         deploy_info.deploy_mode,
     )
-    state = {'hour': 0}
+    clock = {'hour': 0}
 
-    async def fake_sleep(sec) -> None:
-        if sec == 3600:
-            state['hour'] += 1
-            if state['hour'] >= passes:
-                raise _Stop()
-            on_pass(state['hour'])
+    async def hourly_sleep(seconds):
+        if seconds == 3600:
+            clock['hour'] += 1
+            if clock['hour'] >= passes:
+                raise StopLoop()
+            before_pass(clock['hour'])
         await real_sleep(0)
 
-    async def fake_update(reason):
-        runs.append((state['hour'], reason))
+    async def record_update(reason):
+        updates.append((clock['hour'], reason))
         return {'ok': True}
 
-    async def drive() -> None:
+    def capture_task(coro):
+        tasks.append(real_create_task(coro))
+        return tasks[-1]
+
+    async def start_and_wait():
         await main._tu_cap_nhat_claude()
         if tasks:
             try:
                 await tasks[0]
-            except _Stop:
+            except StopLoop:
                 pass
 
     try:
-        asyncio.sleep = fake_sleep
-        asyncio.create_task = lambda coro: tasks.append(real_task(coro)) or tasks[-1]
-        main._cap_nhat_claude = fake_update
+        asyncio.sleep = hourly_sleep
+        asyncio.create_task = capture_task
+        main._cap_nhat_claude = record_update
         cu.den_han = lambda now=None: True
         claude_cli.find_claude_cli = lambda: 'C:/fake/claude.exe'
         deploy_info.deploy_mode = lambda: 'windows'
-        asyncio.run(drive())
+        asyncio.run(start_and_wait())
     finally:
-        asyncio.sleep, asyncio.create_task = real_sleep, real_task
-        main._cap_nhat_claude, cu.den_han, claude_cli.find_claude_cli, deploy_info.deploy_mode = (
-            keep
-        )
-    return runs, tasks
+        asyncio.sleep, asyncio.create_task = real_sleep, real_create_task
+        (
+            main._cap_nhat_claude,
+            cu.den_han,
+            claude_cli.find_claude_cli,
+            deploy_info.deploy_mode,
+        ) = saved_hooks
+    return updates, tasks
 
 
-cfgmod.update_settings({'model': {cu.SETTING_KEY: False}})
-_runs, _tasks = _drive_loop(
-    3, lambda h: cfgmod.update_settings({'model': {cu.SETTING_KEY: h >= 1}})
-)
-check('the loop still starts when the switch is off at startup', len(_tasks) == 1)
+set_switch(False)
+updates, tasks = run_update_loop(3, lambda hour: set_switch(hour >= 1))
+check('the loop still starts when the switch is off at startup', len(tasks) == 1)
 check(
     'switch off: no update; switched on later: the next pass updates without a restart',
-    [h for h, _ in _runs] == [1, 2],
-    _runs,
+    [hour for hour, _ in updates] == [1, 2],
+    updates,
 )
-cfgmod.update_settings({'model': {cu.SETTING_KEY: True}})
-_runs, _ = _drive_loop(3, lambda h: cfgmod.update_settings({'model': {cu.SETTING_KEY: False}}))
+set_switch(True)
+updates, _ = run_update_loop(3, lambda hour: set_switch(False))
 check(
     'switch on: updates; switched off later: the next pass does not',
-    [h for h, _ in _runs] == [0],
-    _runs,
+    [hour for hour, _ in updates] == [0],
+    updates,
 )
-cfgmod.update_settings({'model': {cu.SETTING_KEY: True}})
+set_switch(True)
 
-_goc2 = (cu.cap_nhat, claude_cli.list_models, main.provider_models_index)
+# 8. Server side: after moving to a new build, report the NEW models.
+saved = (cu.cap_nhat, claude_cli.list_models, main.provider_models_index)
 try:
-    _ds = {'v': ['sonnet', 'claude-sonnet-5']}
-    claude_cli.list_models = lambda: list(_ds['v'])
+    model_list = {'ids': ['sonnet', 'claude-sonnet-5']}
+    claude_cli.list_models = lambda: list(model_list['ids'])
 
-    def _cap_nhat_gia(ly_do, target=''):
-        _ds['v'] = ['sonnet', 'claude-sonnet-5-5', 'claude-sonnet-5']
+    def update_brings_new_model(ly_do, target=''):
+        model_list['ids'] = ['sonnet', 'claude-sonnet-5-5', 'claude-sonnet-5']
         return {'ok': True, 'doi': True, 'truoc': '2.1.232', 'sau': '2.1.284'}
 
-    cu.cap_nhat = _cap_nhat_gia
-
-    async def _pmi(provider, refresh=False):
+    async def live_models_index(provider, refresh=False):
         return {'models': claude_cli.list_models(), 'live': True}
 
-    main.provider_models_index = _pmi
+    cu.cap_nhat = update_brings_new_model
+    main.provider_models_index = live_models_index
     main._PROV_MODELS_CACHE['anthropic-cli'] = {'ids': ['cu'], 'ts': time.time()}
-    _result = asyncio.run(main._cap_nhat_claude('tay'))
+    outcome = asyncio.run(main._cap_nhat_claude('tay'))
     check(
-        'CANARY: báo Sonnet 5.5 là model mới',
-        _result.get('model_moi') == ['claude-sonnet-5-5'],
-        _result,
+        'CANARY: Sonnet 5.5 is reported as the new model',
+        outcome.get('model_moi') == ['claude-sonnet-5-5'],
+        outcome,
     )
-    check('xoá cache danh sách model cũ', 'anthropic-cli' not in main._PROV_MODELS_CACHE)
+    check('the cached old model list is dropped', 'anthropic-cli' not in main._PROV_MODELS_CACHE)
 finally:
-    cu.cap_nhat, claude_cli.list_models, main.provider_models_index = _goc2
+    cu.cap_nhat, claude_cli.list_models, main.provider_models_index = saved
 
 check(
-    'có endpoint POST /claude/update',
+    'POST /claude/update exists',
     any(
         getattr(route, 'path', '') == '/claude/update'
         and 'POST' in getattr(route, 'methods', set())
@@ -289,27 +309,27 @@ check(
     ),
 )
 
-_def = {prov['id']: prov for prov in main.PROVIDER_DEFS}
-for _prov_id in ('anthropic-cli', 'anthropic-api'):
+# 9. The last-resort model lists and the Docker image.
+providers = {entry['id']: entry for entry in main.PROVIDER_DEFS}
+for provider_id in ('anthropic-cli', 'anthropic-api'):
     check(
-        f'danh sách dự phòng {_prov_id} có Sonnet 5.5 và Opus 5.5',
-        {'claude-sonnet-5-5', 'claude-opus-5-5'} <= set(_def[_prov_id]['default_models']),
+        f'fallback list of {provider_id} has Sonnet 5.5 and Opus 5.5',
+        {'claude-sonnet-5-5', 'claude-opus-5-5'} <= set(providers[provider_id]['default_models']),
     )
 check(
-    'catalog mặc định trong config có Sonnet 5.5',
+    'the default config catalog has Sonnet 5.5',
     'claude-sonnet-5-5' in cfgmod._DEFAULT['model']['catalog']['claude'],
 )
-_wf = open(
-    os.path.join(ROOT, '.github', 'workflows', 'docker-publish.yml'), encoding='utf-8'
-).read()
+workflow_path = os.path.join(ROOT, '.github', 'workflows', 'docker-publish.yml')
+docker_workflow = open(workflow_path, encoding='utf-8').read()
 check(
-    'CI truyền số phiên bản Claude Code thật vào build (phá cache lớp npm)',
-    'CLAUDE_CLI_VERSION=${{ env.CLAUDE_CLI_VERSION }}' in _wf
-    and 'npm view @anthropic-ai/claude-code@latest version' in _wf,
+    'CI passes the real Claude Code version into the build (busting the npm layer cache)',
+    'CLAUDE_CLI_VERSION=${{ env.CLAUDE_CLI_VERSION }}' in docker_workflow
+    and 'npm view @anthropic-ai/claude-code@latest version' in docker_workflow,
 )
 
 print()
-if _fails:
-    print(f'{len(_fails)} FAIL')
+if failures:
+    print(f'{len(failures)} FAIL')
     sys.exit(1)
 print('ALL PASS')
