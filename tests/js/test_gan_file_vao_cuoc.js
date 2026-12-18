@@ -143,11 +143,11 @@ check(
 // Lưu brain lần nữa ở đây là mở cửa cho một cuộc trỏ sang file của brain khác - phá rào
 // _safe_path bằng DỮ LIỆU chứ không bằng lỗi code, nên không rào nào bắt được.
 // Cắt đúng câu CREATE TABLE rồi mới soi, cùng lý do như trên.
-const bangSF = (PYS.match(/CREATE TABLE IF NOT EXISTS session_files \([\s\S]*?\n\);/) || [''])[0];
+const bangSF = (PYS.match(/CREATE TABLE IF NOT EXISTS session_files \([\s\S]*?\);/) || [''])[0];
 check('CANARY: bảng KHÔNG có cột brain (brain lấy từ phiên)', !!bangSF && !/brain/.test(bangSF));
 check(
   'xoá hội thoại thì tài liệu đi theo (khoá ngoại)',
-  /session_id TEXT NOT NULL REFERENCES sessions\(id\) ON DELETE CASCADE,\n    path/.test(PYS),
+  /session_files \(id TEXT PRIMARY KEY, session_id TEXT NOT NULL\s+REFERENCES sessions\(id\) ON DELETE CASCADE, path/.test(PYS),
 );
 check(
   'có trần số lượng để một cuộc dài không âm thầm phình',

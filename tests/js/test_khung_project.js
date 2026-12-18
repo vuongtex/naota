@@ -101,7 +101,7 @@ check(
 );
 check(
   'DB cũ được thêm cột pinned qua migration',
-  /\("pinned", "INTEGER NOT NULL DEFAULT 0"\)/.test(PY),
+  /\(['"]pinned['"], ['"]INTEGER NOT NULL DEFAULT 0['"]\)/.test(PY),
 );
 
 // ============================================================
