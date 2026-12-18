@@ -11,7 +11,6 @@ parameter its model does not declare (spec: composer-plus-fast-mode).
   without the parameter by the engine: Fast mode must never fail a turn.
 - `remember` / `states` keep the last state each brain reported, for the bolt tooltip.
 """
-
 from __future__ import annotations
 
 import json
@@ -20,17 +19,17 @@ import threading
 from contextvars import ContextVar
 from typing import Dict, List, Optional, Tuple
 
-CURRENT: ContextVar[bool] = ContextVar('naota_fast_mode', default=False)
+CURRENT: ContextVar[bool] = ContextVar("naota_fast_mode", default=False)
 
 # Claude Fast mode: Opus 5.5, Opus 5 and Opus 4.8 only. An empty model means Claude Code's
 # default and the "opus" alias points at Opus 5.5, so both count.
 # The version must end the id or be followed by a date (-YYYYMMDD): "opus-5-50" is not Opus 5.
-_CLAUDE_FAST = re.compile(r'opus-(?:5-5|4-8|5)(?=$|-\d{8}(?!\d)|[^-\d.])')
+_CLAUDE_FAST = re.compile(r"opus-(?:5-5|4-8|5)(?=$|-\d{8}(?!\d)|[^-\d.])")
 
-ANTHROPIC_BETA = 'fast-mode-2026-02-01'
+ANTHROPIC_BETA = "fast-mode-2026-02-01"
 
 # OpenAI-compatible APIs: the value each provider documents for its fast tier.
-_COMPAT = {'openai': 'fast', 'openrouter': 'priority', 'gemini': 'priority'}
+_COMPAT = {"openai": "fast", "openrouter": "priority", "gemini": "priority"}
 
 _lock = threading.Lock()
 _states: Dict[str, Dict[str, str]] = {}
@@ -46,8 +45,8 @@ def current() -> bool:
 
 
 def claude_supports(model: str) -> bool:
-    m = str(model or '').strip().lower()
-    return not m or m == 'opus' or bool(_CLAUDE_FAST.search(m))
+    m = str(model or "").strip().lower()
+    return not m or m == "opus" or bool(_CLAUDE_FAST.search(m))
 
 
 def claude_sdk_settings(model: str, on: bool) -> str:
@@ -56,36 +55,34 @@ def claude_sdk_settings(model: str, on: bool) -> str:
     Always explicit: Claude Code persists /fast in ~/.claude/settings.json, and Naota loads user
     settings, so "nothing" would let a /fast typed once in a terminal bill every Naota turn 2x.
     Flag settings win over user settings, so `false` here means normal speed."""
-    return json.dumps({'fastMode': bool(on and claude_supports(model))})
+    return json.dumps({"fastMode": bool(on and claude_supports(model))})
 
 
 def normal(coro):
     """Run background work spawned from a turn (compaction, summaries) at the normal tier:
     `create_task` copies the turn's context, which would otherwise carry the bolt along."""
-
     async def _run():
         CURRENT.set(False)
         return await coro
-
     return _run()
 
 
 def anthropic_params(model: str, on: bool) -> Tuple[dict, dict]:
     """(extra headers, extra body) for the Anthropic Messages API."""
     if on and claude_supports(model):
-        return {'anthropic-beta': ANTHROPIC_BETA}, {'speed': 'fast'}
+        return {"anthropic-beta": ANTHROPIC_BETA}, {"speed": "fast"}
     return {}, {}
 
 
 def compat_params(provider: str, on: bool) -> dict:
     """Extra body for OpenAI-compatible chat completions (OpenAI, OpenRouter, Gemini)."""
-    tier = _COMPAT.get(str(provider or ''))
-    return {'service_tier': tier} if on and tier else {}
+    tier = _COMPAT.get(str(provider or ""))
+    return {"service_tier": tier} if on and tier else {}
 
 
 def responses_params(on: bool) -> dict:
     """Extra body for the ChatGPT OAuth Responses API."""
-    return {'service_tier': 'priority'} if on else {}
+    return {"service_tier": "priority"} if on else {}
 
 
 def codex_override(model: str, on: bool, tiers: List[str]) -> Optional[str]:
@@ -96,7 +93,7 @@ def codex_override(model: str, on: bool, tiers: List[str]) -> Optional[str]:
     user's config.toml may set it; the bolt being off has to mean the normal tier (owner approved).
     """
     if on:
-        return 'service_tier="priority"' if 'priority' in (tiers or []) else None
+        return 'service_tier="priority"' if "priority" in (tiers or []) else None
     return 'service_tier="default"'
 
 
@@ -106,17 +103,17 @@ def refused(status: int, text: str, key: str) -> bool:
         status = int(status)
     except (TypeError, ValueError):
         return False
-    if key == 'speed' and status in (429, 529):
+    if key == "speed" and status in (429, 529):
         return True
-    return status in (400, 422) and key.lower() in str(text or '').lower()
+    return status in (400, 422) and key.lower() in str(text or "").lower()
 
 
-def remember(provider: str, state: str, reason: str = '') -> None:
+def remember(provider: str, state: str, reason: str = "") -> None:
     """Keep the last Fast mode state a brain reported: on, off, cooldown or fallback."""
     if not provider or not state:
         return
     with _lock:
-        _states[str(provider)] = {'state': str(state), 'reason': str(reason or '')[:200]}
+        _states[str(provider)] = {"state": str(state), "reason": str(reason or "")[:200]}
 
 
 def states() -> Dict[str, Dict[str, str]]:

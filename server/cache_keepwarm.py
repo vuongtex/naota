@@ -21,7 +21,6 @@ Rules, so it never turns into background use of the plan:
   - A usage-limit answer stops every window until the next real message.
 State is in memory only: after a restart the next message misses the cache anyway.
 """
-
 from __future__ import annotations
 
 import time
@@ -48,7 +47,7 @@ class _Window:
     last_ping_at: float = 0.0
     prefix_tokens: int = 0
     pings: int = 0
-    stopped: str = ''
+    stopped: str = ""
     last_warm_at: float = 0.0
 
 
@@ -67,9 +66,8 @@ class KeepWarm:
         if not key or engine is None:
             return
         self.limited_until_real = False
-        self.windows[key] = _Window(
-            key=key, engine=engine, last_real_at=self.now(), prefix_tokens=int(prefix_tokens or 0)
-        )
+        self.windows[key] = _Window(key=key, engine=engine, last_real_at=self.now(),
+                                    prefix_tokens=int(prefix_tokens or 0))
 
     def forget(self, key: str) -> None:
         self.windows.pop(key, None)
@@ -101,29 +99,19 @@ class KeepWarm:
             try:
                 res = await w.engine.warm_ping()
             except Exception as e:  # noqa: BLE001
-                res = {'ok': False, 'reason': f'{type(e).__name__}: {e}'}
+                res = {"ok": False, "reason": f"{type(e).__name__}: {e}"}
             w.last_ping_at = self.now()
             w.pings += 1
             sent += 1
-            self.log.append(
-                {
-                    'key': w.key,
-                    'at': w.last_ping_at,
-                    **{
-                        k: res.get(k)
-                        for k in ('ok', 'cache_read', 'cache_write', 'reason', 'limit')
-                    },
-                }
-            )
+            self.log.append({"key": w.key, "at": w.last_ping_at, **{k: res.get(k) for k in
+                             ("ok", "cache_read", "cache_write", "reason", "limit")}})
             self.log = self.log[-50:]
-            if not res.get('ok'):
-                if res.get('limit'):
+            if not res.get("ok"):
+                if res.get("limit"):
                     self.limited_until_real = True
-                w.stopped = str(res.get('reason') or 'ping failed')[:200]
-            elif not ping_was_warm(
-                int(res.get('cache_read') or 0), int(res.get('cache_write') or 0)
-            ):
-                w.stopped = 'cold'
+                w.stopped = str(res.get("reason") or "ping failed")[:200]
+            elif not ping_was_warm(int(res.get("cache_read") or 0), int(res.get("cache_write") or 0)):
+                w.stopped = "cold"
             else:
                 w.last_warm_at = w.last_ping_at
         return sent
@@ -138,9 +126,5 @@ class KeepWarm:
         return max(w.last_real_at, w.last_warm_at)
 
     def status(self) -> dict:
-        return {
-            'enabled': bool(self.enabled()),
-            'windows': len(self.windows),
-            'limited': self.limited_until_real,
-            'recent': self.log[-10:],
-        }
+        return {"enabled": bool(self.enabled()), "windows": len(self.windows),
+                "limited": self.limited_until_real, "recent": self.log[-10:]}

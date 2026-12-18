@@ -12,7 +12,6 @@ Trả về LUÔN là dict có khoá `ok`. Hỏng thì kèm `ly_do` (mã máy đ�
 dòng tiếng Việt để đưa thẳng vào lượt chat) - chứ không ném ngoại lệ: một tin thoại nghe hụt
 không được phép làm gãy vòng nhận tin của bot.
 """
-
 import re
 import sys
 
@@ -32,48 +31,43 @@ import stt_models
 # ngày ("đăng ký kênh YouTube tốn bao nhiêu", "viết câu kêu gọi đăng ký kênh"), nên chỉ bắt khi
 # có dấu hiệu riêng của câu outro: tên kênh, "subscribe cho kênh", hoặc cụm "không bỏ lỡ ...
 # video". Thà sót một câu bịa còn hơn nuốt một câu người ta nói thật.
-_AO_GIAC = [
-    re.compile(p, re.I)
-    for p in (
-        r'ghi[eề]n\s*m[iì]\s*g[oõ]',  # tên kênh trong câu outro phổ biến nhất
-        r'subscribe\s+cho\s+k[eê]nh',
-        r'(đăng\s*k[yý]|like)\b[^.!?]{0,60}\bk[eê]nh\b[^.!?]{0,60}kh[oô]ng\s+b[oỏ]\s+l[oỡ]',
-        r'kh[oô]ng\s+b[oỏ]\s+l[oỡ]\s+(nh[uữ]ng\s+)?video(\s+(h[aấ]p\s+d[aẫ]n|m[oớ]i\s+nh[aấ]t|hay|m[oớ]i))?',
-        # "Các bạn hãy đăng ký kênh để ủng hộ kênh của mình nhé" và họ hàng: dấu hiệu riêng là
-        # NGƯỜI NÓI tự kêu gọi ủng hộ kênh CỦA MÌNH, chuyện không bao giờ xảy ra khi ra lệnh cho
-        # trợ lý. Phải có cả "đăng ký/ủng hộ" lẫn "kênh ... của mình/tôi/chúng tôi/mình nhé".
-        # Đuôi khép câu ("... kênh nha các bạn") nuốt luôn, không thì còn lại một mẩu cụt lủn mà
-        # đếm chữ vẫn thấy "đủ dài". Chỉ nuốt đúng mấy tiếng đệm quen thuộc, không nuốt bừa.
-        r'(đăng\s*k[yý]|[uủ]ng\s*h[oộ])\b[^.!?]{0,60}\bk[eê]nh\b[^.!?]{0,40}'
-        r'([uủ]ng\s*h[oộ]|c[uủ]a\s+(m[iì]nh|t[oô]i|ch[uú]ng\s+(t[oô]i|m[iì]nh)))'
-        r'(\s+(k[eê]nh|nh[eé]|nha|nh[aá]|v[oớ]i|đi|m[iì]nh|c[aá]c\s+b[aạ]n)){0,4}',
-        r'c[aá]c\s+b[aạ]n\b[^.!?]{0,40}(đăng\s*k[yý]|subscribe)\b[^.!?]{0,30}\bk[eê]nh',
-        # "Cảm ơn các bạn đã theo dõi và hẹn gặp lại" - phải có ĐỦ ba mảnh mới bắt, vì riêng
-        # "cảm ơn" hay "theo dõi" thì người dùng nói suốt.
-        r'c[aả]m\s*[oơ]n\s+c[aá]c\s+b[aạ]n[^.!?]{0,40}theo\s*d[oõ]i[^.!?]{0,40}h[eẹ]n\s+g[aặ]p\s+l[aạ]i',
-        # Gặp thật: hai câu kết video không có "hẹn gặp lại" đi kèm.
-        r'c[aả]m\s*[oơ]n\s+c[aá]c\s+b[aạ]n\s+đ[aã]\s+(theo\s*d[oõ]i|xem)(\s+video)?',
-        r'(c[aá]c\s+b[aạ]n\s+)?(c[oó]\s+th[eể]\s+)?nh[aậ]n\s+th[eê]m\s+th[oô]ng\s+tin[^.!?]{0,60}'
-        r'ph[aầ]n\s+b[iì]nh\s+lu[aậ]n',
-        r'subscribe\s+to\s+(my|our|the|this)\s+channel',
-        r'thanks?\s+(you\s+)?for\s+watching',
-        r'h[eẹ]n\s+g[aặ]p\s+l[aạ]i[^.!?]{0,40}video\s+(ti[eế]p\s+theo|sau)',
-    )
-]
+_AO_GIAC = [re.compile(p, re.I) for p in (
+    r"ghi[eề]n\s*m[iì]\s*g[oõ]",                 # tên kênh trong câu outro phổ biến nhất
+    r"subscribe\s+cho\s+k[eê]nh",
+    r"(đăng\s*k[yý]|like)\b[^.!?]{0,60}\bk[eê]nh\b[^.!?]{0,60}kh[oô]ng\s+b[oỏ]\s+l[oỡ]",
+    r"kh[oô]ng\s+b[oỏ]\s+l[oỡ]\s+(nh[uữ]ng\s+)?video(\s+(h[aấ]p\s+d[aẫ]n|m[oớ]i\s+nh[aấ]t|hay|m[oớ]i))?",
+    # "Các bạn hãy đăng ký kênh để ủng hộ kênh của mình nhé" và họ hàng: dấu hiệu riêng là
+    # NGƯỜI NÓI tự kêu gọi ủng hộ kênh CỦA MÌNH, chuyện không bao giờ xảy ra khi ra lệnh cho
+    # trợ lý. Phải có cả "đăng ký/ủng hộ" lẫn "kênh ... của mình/tôi/chúng tôi/mình nhé".
+    # Đuôi khép câu ("... kênh nha các bạn") nuốt luôn, không thì còn lại một mẩu cụt lủn mà
+    # đếm chữ vẫn thấy "đủ dài". Chỉ nuốt đúng mấy tiếng đệm quen thuộc, không nuốt bừa.
+    r"(đăng\s*k[yý]|[uủ]ng\s*h[oộ])\b[^.!?]{0,60}\bk[eê]nh\b[^.!?]{0,40}"
+    r"([uủ]ng\s*h[oộ]|c[uủ]a\s+(m[iì]nh|t[oô]i|ch[uú]ng\s+(t[oô]i|m[iì]nh)))"
+    r"(\s+(k[eê]nh|nh[eé]|nha|nh[aá]|v[oớ]i|đi|m[iì]nh|c[aá]c\s+b[aạ]n)){0,4}",
+    r"c[aá]c\s+b[aạ]n\b[^.!?]{0,40}(đăng\s*k[yý]|subscribe)\b[^.!?]{0,30}\bk[eê]nh",
+    # "Cảm ơn các bạn đã theo dõi và hẹn gặp lại" - phải có ĐỦ ba mảnh mới bắt, vì riêng
+    # "cảm ơn" hay "theo dõi" thì người dùng nói suốt.
+    r"c[aả]m\s*[oơ]n\s+c[aá]c\s+b[aạ]n[^.!?]{0,40}theo\s*d[oõ]i[^.!?]{0,40}h[eẹ]n\s+g[aặ]p\s+l[aạ]i",
+    # Gặp thật: hai câu kết video không có "hẹn gặp lại" đi kèm.
+    r"c[aả]m\s*[oơ]n\s+c[aá]c\s+b[aạ]n\s+đ[aã]\s+(theo\s*d[oõ]i|xem)(\s+video)?",
+    r"(c[aá]c\s+b[aạ]n\s+)?(c[oó]\s+th[eể]\s+)?nh[aậ]n\s+th[eê]m\s+th[oô]ng\s+tin[^.!?]{0,60}"
+    r"ph[aầ]n\s+b[iì]nh\s+lu[aậ]n",
+    r"subscribe\s+to\s+(my|our|the|this)\s+channel",
+    r"thanks?\s+(you\s+)?for\s+watching",
+    r"h[eẹ]n\s+g[aặ]p\s+l[aạ]i[^.!?]{0,40}video\s+(ti[eế]p\s+theo|sau)",
+)]
 
 # Chú thích trong ngoặc do Whisper tự thêm (không ai đọc thành tiếng mấy thứ này).
 _CHU_THICH = re.compile(
-    r'[\[\(]\s*(music|nhạc|nhạc\s*nền|applause|vỗ\s*tay|laughter|cười|silence|im\s*lặng|'
-    r'blank[_\s]*audio|inaudible|sound|tiếng\s*động)[^\]\)]{0,20}[\]\)]',
-    re.I,
-)
-_NOT_NHAC = re.compile('[♪♫♬♩]+')
+    r"[\[\(]\s*(music|nhạc|nhạc\s*nền|applause|vỗ\s*tay|laughter|cười|silence|im\s*lặng|"
+    r"blank[_\s]*audio|inaudible|sound|tiếng\s*động)[^\]\)]{0,20}[\]\)]", re.I)
+_NOT_NHAC = re.compile("[♪♫♬♩]+")
 # Tách "câu" để soi từng mảnh. XUỐNG DÒNG cũng là ranh giới: khối điều khiển của Naota
 # (`[NGỮ CẢNH GIAO DIỆN: ...]`) đứng riêng một dòng, không tách ra thì nó dính vào câu bịa ngay
 # sau và bị cắt oan. Ba nhánh phủ HẾT mọi ký tự nên ghép lại là nguyên văn.
-_CAU = re.compile(r'[^.!?…\n]+[.!?…]*|[.!?…]+|\n')
-_CO_CHU = re.compile(r'[^\W_]', re.U)  # còn ít nhất một chữ cái hay chữ số thì mới là lời nói
-_GIU_TOI_THIEU = 4  # số chữ tối thiểu để một mẩu hai bên câu bịa được coi là lời nói thật
+_CAU = re.compile(r"[^.!?…\n]+[.!?…]*|[.!?…]+|\n")
+_CO_CHU = re.compile(r"[^\W_]", re.U)   # còn ít nhất một chữ cái hay chữ số thì mới là lời nói
+_GIU_TOI_THIEU = 4   # số chữ tối thiểu để một mẩu hai bên câu bịa được coi là lời nói thật
 
 
 def loc_ao_giac(text) -> str:
@@ -87,13 +81,13 @@ def loc_ao_giac(text) -> str:
     chẳng có câu bịa nào - phát hiện khi quét thử kho hội thoại cũ. Nên ở đây ghép lại
     NGUYÊN VĂN từng đoạn giữ lại, kể cả phần regex tách câu bỏ qua.
     """
-    s = str(text or '')
-    s = _CHU_THICH.sub(' ', s)
-    s = _NOT_NHAC.sub(' ', s)
+    s = str(text or "")
+    s = _CHU_THICH.sub(" ", s)
+    s = _NOT_NHAC.sub(" ", s)
     phan, pos, da_bo = [], 0, False
     for m in _CAU.finditer(s):
         if m.start() > pos:
-            phan.append(s[pos : m.start()])  # dấu câu đứng đầu chuỗi, regex không nuốt
+            phan.append(s[pos:m.start()])          # dấu câu đứng đầu chuỗi, regex không nuốt
         cau = m.group(0)
         pos = m.end()
         # finditer chứ không search: Whisper hay lặp câu bịa vài lần trong một câu, lấy mỗi
@@ -104,7 +98,7 @@ def loc_ao_giac(text) -> str:
             continue
         # Nhiều mẫu cùng khớp một câu bịa (tên kênh, "subscribe cho kênh", "không bỏ lỡ video"),
         # nên lấy TỪ chỗ khớp sớm nhất ĐẾN chỗ khớp muộn nhất làm vùng bỏ.
-        dau, duoi = cau[: min(h.start() for h in hits)], cau[max(h.end() for h in hits) :]
+        dau, duoi = cau[:min(h.start() for h in hits)], cau[max(h.end() for h in hits):]
         n_dau, n_duoi = len(dau.split()), len(duoi.split())
         # Câu bịa NẰM GIỮA lời thật, hai đầu đều ra hồn: đó là người dùng đang TRÍCH DẪN nó
         # ("anh thấy có cái câu là các bạn đã đăng ký kênh ủng hộ mình, anh không nói câu đấy").
@@ -121,11 +115,11 @@ def loc_ao_giac(text) -> str:
             phan.append(duoi)
     if pos < len(s):
         phan.append(s[pos:])
-    out = ''.join(phan)
+    out = "".join(phan)
     if da_bo:
-        out = re.sub(r'[ \t]{2,}', ' ', out)  # dọn khoảng trống ngay vết cắt, chừa xuống dòng
+        out = re.sub(r"[ \t]{2,}", " ", out)       # dọn khoảng trống ngay vết cắt, chừa xuống dòng
     out = out.strip()
-    return out if _CO_CHU.search(out) else ''
+    return out if _CO_CHU.search(out) else ""
 
 
 # ---- Đối chiếu chữ Groq với bản nháp của trình duyệt ----
@@ -146,8 +140,7 @@ def khop_ban_nhap(nhap, nghe) -> tuple:
     Bản nháp rỗng thì không có gì để đối chiếu: dùng Groq như cũ.
     """
     import difflib
-
-    a, b = str(nhap or '').strip(), str(nghe or '').strip()
+    a, b = str(nhap or "").strip(), str(nghe or "").strip()
     if not a or not b:
         return True, 1.0, 1.0
     wa = [w.casefold() for w in _CHU_THUONG.findall(a)]
@@ -157,17 +150,16 @@ def khop_ban_nhap(nhap, nghe) -> tuple:
     try:
         import nghe_sua
         import phien_am
-
-        ka = nghe_sua.khoa_am(''.join(phien_am.doc_cum(a).split()))
-        kb = nghe_sua.khoa_am(''.join(phien_am.doc_cum(b).split()))
+        ka = nghe_sua.khoa_am("".join(phien_am.doc_cum(a).split()))
+        kb = nghe_sua.khoa_am("".join(phien_am.doc_cum(b).split()))
         am = difflib.SequenceMatcher(None, ka, kb, autojunk=False).ratio() if ka and kb else 0.0
     except Exception:
         pass
     return (tu >= NGUONG_KHOP_TU or am >= NGUONG_KHOP_AM), round(tu, 2), round(am, 2)
 
 
-_CHU_THUONG = re.compile(r'[^\W_]+', re.U)
-_MOI_LAP_MIN = 4  # dưới số chữ này thì trùng lời mồi là chuyện thường ("deploy lên VPS")
+_CHU_THUONG = re.compile(r"[^\W_]+", re.U)
+_MOI_LAP_MIN = 4   # dưới số chữ này thì trùng lời mồi là chuyện thường ("deploy lên VPS")
 
 
 def la_lap_loi_moi(text, moi) -> bool:
@@ -176,43 +168,42 @@ def la_lap_loi_moi(text, moi) -> bool:
     Nhận ra bằng cách: chữ nghe được, bỏ dấu câu và hạ thường, là một ĐOẠN LIỀN của lời mồi và
     dài từ `_MOI_LAP_MIN` chữ. Người thật hầu như không đọc bốn từ mồi liền nhau đúng thứ tự.
     """
-    a = _CHU_THUONG.findall(str(text or '').lower())
-    b = _CHU_THUONG.findall(str(moi or '').lower())
+    a = _CHU_THUONG.findall(str(text or "").lower())
+    b = _CHU_THUONG.findall(str(moi or "").lower())
     if len(a) < _MOI_LAP_MIN or len(a) > len(b):
         return False
     return f" {' '.join(a)} " in f" {' '.join(b)} "
 
 
-GROQ_STT_URL = 'https://api.groq.com/openai/v1/audio/transcriptions'
-STT_MAC_DINH = 'vi'  # gợi ý khi chỗ gọi không chốt gì; "" ở chỗ gọi = để Whisper tự dò
+GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+STT_MAC_DINH = "vi"   # gợi ý khi chỗ gọi không chốt gì; "" ở chỗ gọi = để Whisper tự dò
 
 # Bản ĐẦY ĐỦ, không phải turbo: đo thật trên câu Việt xen Anh, turbo chép "GitHub
 # Actions" thành "Youtube Action", "build agent" thành "bill A-Ren"; bản đầy đủ ra đúng. Độ trễ
 # trên Groq gần như bằng nhau (~0,7 giây một câu), giá vẫn rẻ. Đổi được qua `voice.stt_model`.
 # only the starting point now. stt_models asks Groq for its models once a day and moves to a newer full-size
 # Whisper by itself; this one is used until the list arrives, and again when a newer model is refused.
-STT_MODEL_MAC_DINH = stt_models.DEFAULTS['groq']
-MAX_STT_MB = 24  # Groq chặn ở 25MB; chừa biên cho phần multipart bọc ngoài
-STT_TIMEOUT = 120.0  # tin thoại dài vài phút vẫn phải kịp, mạng VPS có lúc chậm
+STT_MODEL_MAC_DINH = stt_models.DEFAULTS["groq"]
+MAX_STT_MB = 24          # Groq chặn ở 25MB; chừa biên cho phần multipart bọc ngoài
+STT_TIMEOUT = 120.0      # tin thoại dài vài phút vẫn phải kịp, mạng VPS có lúc chậm
 
 # Câu Naota nói khi chưa đấu key. Để ở đây (không rải trong từng kênh) vì mọi kênh nói CÙNG
 # một chuyện: thiếu đúng một thứ, và thứ đó nằm ở đúng một chỗ trong dashboard.
 _HD_THIEU_KEY = (
-    '[Người dùng vừa gửi TIN THOẠI. Naota chưa nghe được vì chưa có bộ nghe nào - '
-    'thứ chuyển giọng nói thành chữ. Hãy nói với họ: muốn ra lệnh bằng ghi âm thì chọn MỘT trong ba cách: '
-    'vào trang Models nối gói ChatGPT đang dùng (đăng nhập là xong, không cần key); hoặc ở trang Models dán '
-    'API key của Groq (lấy ở console.groq.com, có gói miễn phí), '
-    'hoặc key OpenAI hay Google Gemini nếu đã có; hoặc vào trang Công cụ bấm cài "Bộ nghe offline" '
-    'để nghe ngay trên máy, không cần key. Xong là gửi tin thoại dùng được ngay. '
-    'Trong lúc chờ thì nhờ họ gõ chữ. Nếu đang đóng vai người thật nói với khách thì CHỈ nhờ '
-    'họ gõ chữ, đừng nhắc gì tới API key hay dashboard.]'
-)
+    "[Người dùng vừa gửi TIN THOẠI. Naota chưa nghe được vì chưa có bộ nghe nào - "
+    "thứ chuyển giọng nói thành chữ. Hãy nói với họ: muốn ra lệnh bằng ghi âm thì chọn MỘT trong ba cách: "
+    "vào trang Models nối gói ChatGPT đang dùng (đăng nhập là xong, không cần key); hoặc ở trang Models dán "
+    "API key của Groq (lấy ở console.groq.com, có gói miễn phí), "
+    "hoặc key OpenAI hay Google Gemini nếu đã có; hoặc vào trang Công cụ bấm cài \"Bộ nghe offline\" "
+    "để nghe ngay trên máy, không cần key. Xong là gửi tin thoại dùng được ngay. "
+    "Trong lúc chờ thì nhờ họ gõ chữ. Nếu đang đóng vai người thật nói với khách thì CHỈ nhờ "
+    "họ gõ chữ, đừng nhắc gì tới API key hay dashboard.]")
 
 
 # Dòng mở đầu khối tin thoại đã nghe thành chữ, DÙNG CHUNG mọi kênh. Là hằng số vì
 # `telegram_bot._caption_command_text` phải nhận ra khối này để đừng cắt mất câu vừa nghe
 # (khối thoại nhiều dòng, khác marker file đính kèm chỉ có một dòng).
-MARK_THOAI = '[Tin THOẠI'
+MARK_THOAI = "[Tin THOẠI"
 
 
 def khoi_thoai(nghe, kenh):
@@ -222,43 +213,34 @@ def khoi_thoai(nghe, kenh):
     thật (gửi tin, đăng bài, đặt lịch, tiêu tiền) là loại sai không rút lại được. Đọc lại
     câu nghe được TRƯỚC khi làm là chỗ duy nhất người dùng bắt lỗi được.
     """
-    dan = (
-        MARK_THOAI + f' qua {kenh}. Naota đã nghe thành chữ (có thể nhầm vài từ) - câu ở '
-        'dưới. Cứ làm theo như user gõ tay. Nếu việc sắp làm có tác động RA NGOÀI (gửi '
-        'tin, đăng bài, đặt lịch, tiêu tiền, sửa file) thì mở đầu bằng một dòng '
-        '"Mình nghe: ..." rồi hỏi xác nhận trước khi làm.]'
-    )
-    return dan + '\n' + str(nghe or '').strip()
+    dan = (MARK_THOAI + f" qua {kenh}. Naota đã nghe thành chữ (có thể nhầm vài từ) - câu ở "
+           "dưới. Cứ làm theo như user gõ tay. Nếu việc sắp làm có tác động RA NGOÀI (gửi "
+           "tin, đăng bài, đặt lịch, tiêu tiền, sửa file) thì mở đầu bằng một dòng "
+           "\"Mình nghe: ...\" rồi hỏi xác nhận trước khi làm.]")
+    return dan + "\n" + str(nghe or "").strip()
 
 
 def _mb(n):
     return round(n / (1024 * 1024), 1)
 
 
-def loi_thanh_dong(ly_do, chi_tiet=''):
+def loi_thanh_dong(ly_do, chi_tiet=""):
     """Mã lỗi -> một dòng cho engine. Nội dung là LỜI DẶN Naota nói gì, không phải câu nói sẵn:
     kênh nào cũng đi qua engine nên giọng vẫn hợp ngữ cảnh (chủ hay khách, tiếng Việt hay không).
     """
-    if ly_do == 'thieu_key':
+    if ly_do == "thieu_key":
         return _HD_THIEU_KEY
-    if ly_do == 'qua_lon':
-        return (
-            '[Người dùng gửi một tin thoại quá dài để Naota nghe ' + chi_tiet + '. '
-            'Nhờ họ thu ngắn lại hoặc gõ chữ.]'
-        )
-    if ly_do == 'khong_nghe_ro':
-        return (
-            '[Người dùng gửi tin thoại nhưng Naota nghe không ra chữ nào (có thể im lặng '
-            'hoặc quá ồn). Nhờ họ thu lại gần micro hơn, hoặc gõ chữ.]'
-        )
-    return (
-        '[Người dùng gửi tin thoại nhưng Naota nghe hỏng: '
-        + (chi_tiet or 'lỗi không rõ')
-        + '. Nhờ họ gõ chữ, và báo là chỗ nghe giọng đang trục trặc.]'
-    )
+    if ly_do == "qua_lon":
+        return ("[Người dùng gửi một tin thoại quá dài để Naota nghe " + chi_tiet + ". "
+                "Nhờ họ thu ngắn lại hoặc gõ chữ.]")
+    if ly_do == "khong_nghe_ro":
+        return ("[Người dùng gửi tin thoại nhưng Naota nghe không ra chữ nào (có thể im lặng "
+                "hoặc quá ồn). Nhờ họ thu lại gần micro hơn, hoặc gõ chữ.]")
+    return ("[Người dùng gửi tin thoại nhưng Naota nghe hỏng: " + (chi_tiet or "lỗi không rõ") +
+            ". Nhờ họ gõ chữ, và báo là chỗ nghe giọng đang trục trặc.]")
 
 
-async def groq_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords=''):
+async def groq_nghe(data, ten_file, api_key, model="", ngon_ngu=None, hotwords=""):
     """Chuyển bytes âm thanh thành chữ. Trả dict:
 
         {"ok": True,  "text": "...", "model": "..."}
@@ -277,77 +259,57 @@ async def groq_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords='
       "en"  -> gợi ý đích danh.
     """
     # `model` empty: the newest full-size Whisper Groq lists (stt_models), the default until that is known.
-    return await stt_models.hear_with(
-        'groq',
-        api_key,
-        model,
-        lambda mdl: _api_transcribe(
-            GROQ_STT_URL, 'groq', data, ten_file, api_key, mdl, ngon_ngu, hotwords
-        ),
-    )
+    return await stt_models.hear_with("groq", api_key, model, lambda mdl: _api_transcribe(
+        GROQ_STT_URL, "groq", data, ten_file, api_key, mdl, ngon_ngu, hotwords))
 
 
 # OpenAI ear. gpt-4o-transcribe is a language model that listens, so a Vietnamese sentence with English
 # product names in it ("mở Claude Code", "hỏi ChatGPT") keeps both languages instead of spelling the English part out
 # in Vietnamese sounds the way Whisper does. Same endpoint shape as Groq (OpenAI-compatible), same `prompt` hint.
-OPENAI_STT_URL = 'https://api.openai.com/v1/audio/transcriptions'
-OPENAI_STT_MODEL = stt_models.DEFAULTS[
-    'openai'
-]  # starting point; stt_models follows OpenAI's newest transcribe
+OPENAI_STT_URL = "https://api.openai.com/v1/audio/transcriptions"
+OPENAI_STT_MODEL = stt_models.DEFAULTS["openai"]     # starting point; stt_models follows OpenAI's newest transcribe
 
 
-async def openai_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords=''):
+async def openai_nghe(data, ten_file, api_key, model="", ngon_ngu=None, hotwords=""):
     """Same contract as `groq_nghe`, on OpenAI's transcription endpoint."""
-    return await stt_models.hear_with(
-        'openai',
-        api_key,
-        model,
-        lambda mdl: _api_transcribe(
-            OPENAI_STT_URL, 'openai', data, ten_file, api_key, mdl, ngon_ngu, hotwords
-        ),
-    )
+    return await stt_models.hear_with("openai", api_key, model, lambda mdl: _api_transcribe(
+        OPENAI_STT_URL, "openai", data, ten_file, api_key, mdl, ngon_ngu, hotwords))
 
 
 # Groq and OpenAI decide the format from the FILE NAME and refuse what they do not know. Zalo voice messages are raw
 # ADTS AAC (no container): sent as ".aac" OpenAI answers "Unsupported file format aac", renamed ".m4a" it answers "Audio
 # file might be corrupted or unsupported" (a real Zalo voice message). So the first bytes decide: a format
 # these endpoints take goes as is under the right extension, anything else is re-encoded to mp3 by ffmpeg first.
-_API_FORMATS = {
-    '.ogg': ('.ogg', '.oga', '.opus'),
-    '.m4a': ('.m4a', '.mp4'),
-    '.mp3': ('.mp3', '.mpga', '.mpeg'),
-    '.wav': ('.wav',),
-    '.flac': ('.flac',),
-    '.webm': ('.webm',),
-}
+_API_FORMATS = {".ogg": (".ogg", ".oga", ".opus"), ".m4a": (".m4a", ".mp4"), ".mp3": (".mp3", ".mpga", ".mpeg"),
+                ".wav": (".wav",), ".flac": (".flac",), ".webm": (".webm",)}
 
 
 def _mpeg_frame(data: bytes, at: int) -> str:
-    """ ".mp3" for an MPEG audio frame at `at`, ".aac" for an ADTS AAC frame, "" for neither."""
+    """".mp3" for an MPEG audio frame at `at`, ".aac" for an ADTS AAC frame, "" for neither."""
     if len(data) < at + 2 or data[at] != 0xFF or (data[at + 1] & 0xE0) != 0xE0:
-        return ''
-    if (data[at + 1] & 0xF6) == 0xF0:  # 12-bit sync + layer 00: ADTS, i.e. bare AAC
-        return '.aac'
-    return '.mp3' if (data[at + 1] >> 1) & 3 else ''
+        return ""
+    if (data[at + 1] & 0xF6) == 0xF0:       # 12-bit sync + layer 00: ADTS, i.e. bare AAC
+        return ".aac"
+    return ".mp3" if (data[at + 1] >> 1) & 3 else ""
 
 
 def _sniff_audio(data: bytes) -> str:
     """The audio format of `data` from its first bytes: a key of `_API_FORMATS`, ".aac", or "" when unknown."""
-    head = bytes(data[:64] or b'')
-    if head[4:8] == b'ftyp':
-        return '.m4a'
-    if head.startswith(b'OggS'):
-        return '.ogg'
-    if head.startswith(b'RIFF') and head[8:12] == b'WAVE':
-        return '.wav'
-    if head.startswith(b'fLaC'):
-        return '.flac'
-    if head.startswith(b'\x1aE\xdf\xa3'):
-        return '.webm'
-    if head.startswith(b'ID3') and len(head) >= 10:
+    head = bytes(data[:64] or b"")
+    if head[4:8] == b"ftyp":
+        return ".m4a"
+    if head.startswith(b"OggS"):
+        return ".ogg"
+    if head.startswith(b"RIFF") and head[8:12] == b"WAVE":
+        return ".wav"
+    if head.startswith(b"fLaC"):
+        return ".flac"
+    if head.startswith(b"\x1aE\xdf\xa3"):
+        return ".webm"
+    if head.startswith(b"ID3") and len(head) >= 10:
         # ID3 tag size is four 7-bit bytes; what follows the tag says mp3 or AAC.
         size = (head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9]
-        return _mpeg_frame(data, 10 + size) or '.mp3'
+        return _mpeg_frame(data, 10 + size) or ".mp3"
     return _mpeg_frame(data, 0)
 
 
@@ -357,46 +319,41 @@ async def _api_ready(data: bytes, ten_file: str) -> tuple:
     When ffmpeg is missing or cannot read the file, the original goes as before: the vendor's own error is still the
     most useful thing to report."""
     import os
-
-    stem, ext = (
-        os.path.splitext(os.path.basename(str(ten_file or ''))) if ten_file else ('voice', '')
-    )
-    stem = stem or 'voice'
+    stem, ext = os.path.splitext(os.path.basename(str(ten_file or ""))) if ten_file else ("voice", "")
+    stem = stem or "voice"
     kind = _sniff_audio(data)
     if kind in _API_FORMATS:
         if ext.lower() in _API_FORMATS[kind]:
             return data, ten_file
         return data, stem + kind
-    mp3 = await _as_mp3(data, ten_file or ('voice' + (kind or '.bin')))
+    mp3 = await _as_mp3(data, ten_file or ("voice" + (kind or ".bin")))
     if mp3:
-        return mp3, stem + '.mp3'
+        return mp3, stem + ".mp3"
     return data, ten_file
 
 
 async def _api_transcribe(url, ten, data, ten_file, api_key, mdl, ngon_ngu, hotwords):
     if not api_key:
-        return {'ok': False, 'ly_do': 'thieu_key', 'noi_voi_naota': loi_thanh_dong('thieu_key')}
+        return {"ok": False, "ly_do": "thieu_key", "noi_voi_naota": loi_thanh_dong("thieu_key")}
     if not data:
-        return {'ok': False, 'ly_do': 'rong', 'noi_voi_naota': loi_thanh_dong('loi', 'file rỗng')}
+        return {"ok": False, "ly_do": "rong", "noi_voi_naota": loi_thanh_dong("loi", "file rỗng")}
     if len(data) > MAX_STT_MB * 1024 * 1024:
-        ct = f'({_mb(len(data))}MB, trần {MAX_STT_MB}MB)'
-        return {'ok': False, 'ly_do': 'qua_lon', 'noi_voi_naota': loi_thanh_dong('qua_lon', ct)}
+        ct = f"({_mb(len(data))}MB, trần {MAX_STT_MB}MB)"
+        return {"ok": False, "ly_do": "qua_lon", "noi_voi_naota": loi_thanh_dong("qua_lon", ct)}
 
     data, ten_file = await _api_ready(data, ten_file)
-    form = {'model': mdl, 'response_format': 'json'}
+    form = {"model": mdl, "response_format": "json"}
     goi_y = STT_MAC_DINH if ngon_ngu is None else ngon_ngu
     if goi_y:
-        form['language'] = goi_y
-    if hw := str(hotwords or '').strip():
-        form['prompt'] = hw[-600:]  # Whisper keeps only ~224 tokens at the END: cut the front
+        form["language"] = goi_y
+    if hw := str(hotwords or "").strip():
+        form["prompt"] = hw[-600:]     # Whisper keeps only ~224 tokens at the END: cut the front
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(STT_TIMEOUT)) as c:
-            r = await c.post(
-                url,
-                headers={'Authorization': f'Bearer {api_key}'},
-                data=form,
-                files={'file': (ten_file or 'voice.ogg', data)},
-            )
+            r = await c.post(url,
+                             headers={"Authorization": f"Bearer {api_key}"},
+                             data=form,
+                             files={"file": (ten_file or "voice.ogg", data)})
         d = {}
         try:
             d = r.json()
@@ -404,33 +361,23 @@ async def _api_transcribe(url, ten, data, ten_file, api_key, mdl, ngon_ngu, hotw
             pass
         if r.status_code != 200:
             # Groq trả lý do thật trong body; đó là thứ đáng đọc chứ không phải mã HTTP trơn.
-            ly = (
-                (d.get('error') or {}).get('message')
-                if isinstance(d.get('error'), dict)
-                else d.get('error')
-            ) or f'{ten} HTTP {r.status_code}'
-            print(f'[stt {ten}] {ly}', file=sys.stderr)
-            return {
-                'ok': False,
-                'ly_do': 'loi',
-                'noi_voi_naota': loi_thanh_dong('loi', str(ly)[:200]),
-            }
+            ly = ((d.get("error") or {}).get("message") if isinstance(d.get("error"), dict)
+                  else d.get("error")) or f"{ten} HTTP {r.status_code}"
+            print(f"[stt {ten}] {ly}", file=sys.stderr)
+            return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", str(ly)[:200])}
         # Lọc câu bịa TRƯỚC khi trả: lọc xong rỗng thì đúng nghĩa là không nghe được gì, đi
         # chung một đường với im lặng thật để chỗ gọi chỉ phải xử một trường hợp.
-        text = loc_ao_giac(d.get('text'))
-        if text and la_lap_loi_moi(text, form.get('prompt')):
-            text = ''
+        text = loc_ao_giac(d.get("text"))
+        if text and la_lap_loi_moi(text, form.get("prompt")):
+            text = ""
         if not text:
-            return {
-                'ok': False,
-                'ly_do': 'khong_nghe_ro',
-                'noi_voi_naota': loi_thanh_dong('khong_nghe_ro'),
-            }
-        return {'ok': True, 'text': text, 'model': mdl}
+            return {"ok": False, "ly_do": "khong_nghe_ro",
+                    "noi_voi_naota": loi_thanh_dong("khong_nghe_ro")}
+        return {"ok": True, "text": text, "model": mdl}
     except Exception as e:
-        loi = f'{type(e).__name__}: {e}'
-        print(f'[stt {ten}] {loi}', file=sys.stderr)
-        return {'ok': False, 'ly_do': 'loi', 'noi_voi_naota': loi_thanh_dong('loi', loi[:200])}
+        loi = f"{type(e).__name__}: {e}"
+        print(f"[stt {ten}] {loi}", file=sys.stderr)
+        return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", loi[:200])}
 
 
 # ChatGPT plan ear. Owner: "if the subscription already has a Whisper, use it". Of the four plans Naota
@@ -441,97 +388,67 @@ async def _api_transcribe(url, ten, data, ten_file, api_key, mdl, ngon_ngu, hotw
 # answer {"text": ...}) and every failure hands over to the next ear instead of costing the sentence.
 # Claude, Antigravity and Grok have no such door: Claude's voice needs the login token Naota never reads, `agy` keeps
 # its session in the OS keyring, and xAI's speech-to-text is an API billed apart from SuperGrok.
-CHATGPT_STT_URL = 'https://chatgpt.com/backend-api/transcribe'
-CHATGPT_STT_MODEL = (
-    'chatgpt-transcribe'  # a label for logs and the browser; the endpoint picks its own model
-)
-CHATGPT_STT_ORIGINATOR = 'Codex Desktop'  # the app this endpoint serves
-_CONTENT_TYPES = {
-    '.webm': 'audio/webm',
-    '.ogg': 'audio/ogg',
-    '.m4a': 'audio/mp4',
-    '.mp3': 'audio/mpeg',
-    '.wav': 'audio/wav',
-    '.flac': 'audio/flac',
-}
+CHATGPT_STT_URL = "https://chatgpt.com/backend-api/transcribe"
+CHATGPT_STT_MODEL = "chatgpt-transcribe"     # a label for logs and the browser; the endpoint picks its own model
+CHATGPT_STT_ORIGINATOR = "Codex Desktop"     # the app this endpoint serves
+_CONTENT_TYPES = {".webm": "audio/webm", ".ogg": "audio/ogg", ".m4a": "audio/mp4", ".mp3": "audio/mpeg",
+                  ".wav": "audio/wav", ".flac": "audio/flac"}
 
 
-async def chatgpt_nghe(data, ten_file, access_token, account_id='', ngon_ngu=None, hotwords=''):
+async def chatgpt_nghe(data, ten_file, access_token, account_id="", ngon_ngu=None, hotwords=""):
     """Same contract as `groq_nghe`, on the ChatGPT plan. `access_token`/`account_id` from openai_oauth.valid_creds().
 
     `hotwords` is accepted for the common signature but not sent: the endpoint takes no prompt. The assistant's name
     is still fixed afterwards by nghe_sua.sua, like every other ear."""
     import os
     import plan_ban
-
     if not access_token:
-        return {'ok': False, 'ly_do': 'thieu_key', 'noi_voi_naota': loi_thanh_dong('thieu_key')}
-    stop = plan_ban.refusal('openai-oauth')
+        return {"ok": False, "ly_do": "thieu_key", "noi_voi_naota": loi_thanh_dong("thieu_key")}
+    stop = plan_ban.refusal("openai-oauth")
     if stop:
         # The card is paused after a lock; the next ear hears this sentence instead.
-        return {'ok': False, 'ly_do': 'loi', 'noi_voi_naota': loi_thanh_dong('loi', stop[:200])}
+        return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", stop[:200])}
     if not data:
-        return {'ok': False, 'ly_do': 'rong', 'noi_voi_naota': loi_thanh_dong('loi', 'file rỗng')}
+        return {"ok": False, "ly_do": "rong", "noi_voi_naota": loi_thanh_dong("loi", "file rỗng")}
     if len(data) > MAX_STT_MB * 1024 * 1024:
-        ct = f'({_mb(len(data))}MB, trần {MAX_STT_MB}MB)'
-        return {'ok': False, 'ly_do': 'qua_lon', 'noi_voi_naota': loi_thanh_dong('qua_lon', ct)}
+        ct = f"({_mb(len(data))}MB, trần {MAX_STT_MB}MB)"
+        return {"ok": False, "ly_do": "qua_lon", "noi_voi_naota": loi_thanh_dong("qua_lon", ct)}
     data, ten_file = await _api_ready(data, ten_file)
-    ten_file = ten_file or 'voice.webm'
+    ten_file = ten_file or "voice.webm"
     ext = os.path.splitext(ten_file.lower())[1]
-    kind = next(
-        (k for k, exts in _API_FORMATS.items() if ext in exts), ext
-    )  # ".oga", ".opus" -> ".ogg"
-    mime = _CONTENT_TYPES.get(kind, 'application/octet-stream')
+    kind = next((k for k, exts in _API_FORMATS.items() if ext in exts), ext)   # ".oga", ".opus" -> ".ogg"
+    mime = _CONTENT_TYPES.get(kind, "application/octet-stream")
     form = {}
     goi_y = STT_MAC_DINH if ngon_ngu is None else ngon_ngu
     if goi_y:
-        form['language'] = goi_y
-    headers = {
-        'Authorization': f'Bearer {access_token}',
-        'originator': CHATGPT_STT_ORIGINATOR,
-        'User-Agent': 'naota/0.3 (codex)',
-        'Accept': 'application/json',
-    }
+        form["language"] = goi_y
+    headers = {"Authorization": f"Bearer {access_token}", "originator": CHATGPT_STT_ORIGINATOR,
+               "User-Agent": "naota/0.3 (codex)", "Accept": "application/json"}
     if account_id:
-        headers['ChatGPT-Account-Id'] = account_id
+        headers["ChatGPT-Account-Id"] = account_id
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(STT_TIMEOUT)) as c:
-            r = await c.post(
-                CHATGPT_STT_URL, headers=headers, data=form, files={'file': (ten_file, data, mime)}
-            )
+            r = await c.post(CHATGPT_STT_URL, headers=headers, data=form, files={"file": (ten_file, data, mime)})
         d = {}
         try:
             d = r.json()
         except Exception:
             pass
         if r.status_code != 200:
-            err = d.get('error') if isinstance(d, dict) else None
-            ly = (
-                (err.get('message') if isinstance(err, dict) else err)
-                or (d.get('detail') if isinstance(d, dict) else '')
-                or f'chatgpt HTTP {r.status_code}'
-            )
-            print(f'[stt chatgpt] {ly}', file=sys.stderr)
-            plan_ban.note_error(
-                'openai-oauth', str(ly)
-            )  # callers pass account 1's token (openai_oauth.valid_creds)
-            return {
-                'ok': False,
-                'ly_do': 'loi',
-                'noi_voi_naota': loi_thanh_dong('loi', str(ly)[:200]),
-            }
-        text = loc_ao_giac(d.get('text') if isinstance(d, dict) else '')
+            err = d.get("error") if isinstance(d, dict) else None
+            ly = ((err.get("message") if isinstance(err, dict) else err)
+                  or (d.get("detail") if isinstance(d, dict) else "") or f"chatgpt HTTP {r.status_code}")
+            print(f"[stt chatgpt] {ly}", file=sys.stderr)
+            plan_ban.note_error("openai-oauth", str(ly))   # callers pass account 1's token (openai_oauth.valid_creds)
+            return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", str(ly)[:200])}
+        text = loc_ao_giac(d.get("text") if isinstance(d, dict) else "")
         if not text:
-            return {
-                'ok': False,
-                'ly_do': 'khong_nghe_ro',
-                'noi_voi_naota': loi_thanh_dong('khong_nghe_ro'),
-            }
-        return {'ok': True, 'text': text, 'model': CHATGPT_STT_MODEL}
+            return {"ok": False, "ly_do": "khong_nghe_ro", "noi_voi_naota": loi_thanh_dong("khong_nghe_ro")}
+        return {"ok": True, "text": text, "model": CHATGPT_STT_MODEL}
     except Exception as e:
-        loi = f'{type(e).__name__}: {e}'
-        print(f'[stt chatgpt] {loi}', file=sys.stderr)
-        return {'ok': False, 'ly_do': 'loi', 'noi_voi_naota': loi_thanh_dong('loi', loi[:200])}
+        loi = f"{type(e).__name__}: {e}"
+        print(f"[stt chatgpt] {loi}", file=sys.stderr)
+        return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", loi[:200])}
 
 
 # ============================================================
@@ -540,30 +457,18 @@ async def chatgpt_nghe(data, ten_file, access_token, account_id='', ngon_ngu=Non
 # Hearing without Groq, with a second road when the first is missing. Until this release a voice message or a video's sound was heard by Groq only.
 # Now `listen_any` tries, in order: Groq, OpenAI, Gemini (keys from the Models page), then the offline Whisper the
 # owner installed from the Tools page (`local_stt`). An ear that is missing or fails hands over to the next one.
-GEMINI_STT_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
-GEMINI_STT_MODEL = stt_models.DEFAULTS[
-    'gemini'
-]  # starting point; stt_models follows Google's newest stable flash
-GEMINI_MAX_MB = 18  # inline audio rides in a request capped at 20MB
-_GEMINI_MIME = {
-    '.mp3': 'audio/mp3',
-    '.wav': 'audio/wav',
-    '.ogg': 'audio/ogg',
-    '.oga': 'audio/ogg',
-    '.opus': 'audio/ogg',
-    '.flac': 'audio/flac',
-    '.aac': 'audio/aac',
-    '.aiff': 'audio/aiff',
-}
-_GEMINI_PROMPT = (
-    'Chép lại NGUYÊN VĂN lời nói trong đoạn âm thanh này thành chữ, đúng ngôn ngữ người nói dùng. '
-    'Chỉ trả về phần chữ chép lại: không chào, không giải thích, không tóm tắt, không dịch. '
-    'Không có lời nói nào nghe được thì trả về đúng một chuỗi rỗng.'
-)
+GEMINI_STT_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_STT_MODEL = stt_models.DEFAULTS["gemini"]   # starting point; stt_models follows Google's newest stable flash
+GEMINI_MAX_MB = 18                        # inline audio rides in a request capped at 20MB
+_GEMINI_MIME = {".mp3": "audio/mp3", ".wav": "audio/wav", ".ogg": "audio/ogg", ".oga": "audio/ogg",
+                ".opus": "audio/ogg", ".flac": "audio/flac", ".aac": "audio/aac", ".aiff": "audio/aiff"}
+_GEMINI_PROMPT = ("Chép lại NGUYÊN VĂN lời nói trong đoạn âm thanh này thành chữ, đúng ngôn ngữ người nói dùng. "
+                  "Chỉ trả về phần chữ chép lại: không chào, không giải thích, không tóm tắt, không dịch. "
+                  "Không có lời nói nào nghe được thì trả về đúng một chuỗi rỗng.")
 
 # A failure that another ear may well fix (no key, the vendor down, quota, a file one ear cannot take).
 # "khong_nghe_ro" is not one: silence stays silence whoever listens.
-_TRY_NEXT = ('thieu_key', 'loi', 'qua_lon')
+_TRY_NEXT = ("thieu_key", "loi", "qua_lon")
 
 
 async def _as_mp3(data: bytes, ten_file: str) -> bytes:
@@ -576,165 +481,107 @@ async def _as_mp3(data: bytes, ten_file: str) -> bytes:
     import shutil
     import tempfile
     import winproc
-
-    if not shutil.which('ffmpeg'):
-        return b''
-    ext = os.path.splitext(str(ten_file or ''))[1][:8] or '.bin'
-    with tempfile.TemporaryDirectory(prefix='naota-stt-') as d:
-        src, dst = os.path.join(d, 'in' + ext), os.path.join(d, 'out.mp3')
-        with open(src, 'wb') as f:
+    if not shutil.which("ffmpeg"):
+        return b""
+    ext = os.path.splitext(str(ten_file or ""))[1][:8] or ".bin"
+    with tempfile.TemporaryDirectory(prefix="naota-stt-") as d:
+        src, dst = os.path.join(d, "in" + ext), os.path.join(d, "out.mp3")
+        with open(src, "wb") as f:
             f.write(data)
         proc = await asyncio.create_subprocess_exec(
-            'ffmpeg',
-            '-nostdin',
-            '-v',
-            'error',
-            '-y',
-            '-i',
-            src,
-            '-vn',
-            '-ac',
-            '1',
-            '-ar',
-            '16000',
-            '-b:a',
-            '32k',
-            dst,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-            **winproc.kwargs_no_window(),
-        )
+            "ffmpeg", "-nostdin", "-v", "error", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "32k", dst,
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            **winproc.kwargs_no_window())
         try:
             await asyncio.wait_for(proc.wait(), 120)
         except asyncio.TimeoutError:
             proc.kill()
             await proc.wait()
-            return b''
+            return b""
         if proc.returncode != 0 or not os.path.exists(dst):
-            return b''
-        with open(dst, 'rb') as f:
+            return b""
+        with open(dst, "rb") as f:
             return f.read()
 
 
-async def gemini_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords=''):
+async def gemini_nghe(data, ten_file, api_key, model="", ngon_ngu=None, hotwords=""):
     """Same contract as `groq_nghe`, with a Gemini API key: the model is asked to write down what is said.
 
     `model` empty: Google's newest stable flash (stt_models), the default until that is known."""
-    return await stt_models.hear_with(
-        'gemini',
-        api_key,
-        model,
-        lambda mdl: _gemini_once(data, ten_file, api_key, mdl, ngon_ngu, hotwords),
-    )
+    return await stt_models.hear_with("gemini", api_key, model, lambda mdl: _gemini_once(
+        data, ten_file, api_key, mdl, ngon_ngu, hotwords))
 
 
 async def transcribe_with(vendor, data, ten_file, api_key, model, ngon_ngu=None):
     """One call to one vendor with exactly `model`: no discovery, no retry. stt_gate scores two models with it."""
-    if vendor == 'groq':
-        return await _api_transcribe(
-            GROQ_STT_URL, 'groq', data, ten_file, api_key, model, ngon_ngu, ''
-        )
-    if vendor == 'openai':
-        return await _api_transcribe(
-            OPENAI_STT_URL, 'openai', data, ten_file, api_key, model, ngon_ngu, ''
-        )
-    if vendor == 'gemini':
-        return await _gemini_once(data, ten_file, api_key, model, ngon_ngu, '')
-    return {
-        'ok': False,
-        'ly_do': 'loi',
-        'noi_voi_naota': loi_thanh_dong('loi', f'unknown ear {vendor}'),
-    }
+    if vendor == "groq":
+        return await _api_transcribe(GROQ_STT_URL, "groq", data, ten_file, api_key, model, ngon_ngu, "")
+    if vendor == "openai":
+        return await _api_transcribe(OPENAI_STT_URL, "openai", data, ten_file, api_key, model, ngon_ngu, "")
+    if vendor == "gemini":
+        return await _gemini_once(data, ten_file, api_key, model, ngon_ngu, "")
+    return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", f"unknown ear {vendor}")}
 
 
 async def _gemini_once(data, ten_file, api_key, mdl, ngon_ngu, hotwords):
     import base64
     import os
-
     if not api_key:
-        return {'ok': False, 'ly_do': 'thieu_key', 'noi_voi_naota': loi_thanh_dong('thieu_key')}
+        return {"ok": False, "ly_do": "thieu_key", "noi_voi_naota": loi_thanh_dong("thieu_key")}
     if not data:
-        return {'ok': False, 'ly_do': 'rong', 'noi_voi_naota': loi_thanh_dong('loi', 'file rỗng')}
-    mime = _GEMINI_MIME.get(os.path.splitext(str(ten_file or '').lower())[1], '')
+        return {"ok": False, "ly_do": "rong", "noi_voi_naota": loi_thanh_dong("loi", "file rỗng")}
+    mime = _GEMINI_MIME.get(os.path.splitext(str(ten_file or "").lower())[1], "")
     if not mime:
         data = await _as_mp3(data, ten_file)
-        mime = 'audio/mp3'
+        mime = "audio/mp3"
         if not data:
-            return {
-                'ok': False,
-                'ly_do': 'loi',
-                'noi_voi_naota': loi_thanh_dong('loi', 'Gemini không nhận định dạng âm thanh này'),
-            }
+            return {"ok": False, "ly_do": "loi",
+                    "noi_voi_naota": loi_thanh_dong("loi", "Gemini không nhận định dạng âm thanh này")}
     if len(data) > GEMINI_MAX_MB * 1024 * 1024:
-        ct = f'({_mb(len(data))}MB, trần {GEMINI_MAX_MB}MB)'
-        return {'ok': False, 'ly_do': 'qua_lon', 'noi_voi_naota': loi_thanh_dong('qua_lon', ct)}
+        ct = f"({_mb(len(data))}MB, trần {GEMINI_MAX_MB}MB)"
+        return {"ok": False, "ly_do": "qua_lon", "noi_voi_naota": loi_thanh_dong("qua_lon", ct)}
     mdl = mdl or GEMINI_STT_MODEL
     goi_y = STT_MAC_DINH if ngon_ngu is None else ngon_ngu
     prompt = _GEMINI_PROMPT
     if goi_y:
-        prompt += f' Ngôn ngữ nhiều khả năng là: {goi_y}.'
-    if hw := str(hotwords or '').strip():
-        prompt += ' Các tên riêng có thể xuất hiện, hãy viết đúng chính tả: ' + hw[:600]
-    body = {
-        'contents': [
-            {
-                'role': 'user',
-                'parts': [
-                    {'text': prompt},
-                    {'inline_data': {'mime_type': mime, 'data': base64.b64encode(data).decode()}},
-                ],
-            }
-        ],
-        'generationConfig': {'temperature': 0, 'thinkingConfig': {'thinkingBudget': 0}},
-    }
+        prompt += f" Ngôn ngữ nhiều khả năng là: {goi_y}."
+    if hw := str(hotwords or "").strip():
+        prompt += " Các tên riêng có thể xuất hiện, hãy viết đúng chính tả: " + hw[:600]
+    body = {"contents": [{"role": "user", "parts": [
+                {"text": prompt}, {"inline_data": {"mime_type": mime, "data": base64.b64encode(data).decode()}}]}],
+            "generationConfig": {"temperature": 0, "thinkingConfig": {"thinkingBudget": 0}}}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(STT_TIMEOUT)) as c:
-            r = await c.post(
-                GEMINI_STT_URL.format(model=mdl), headers={'x-goog-api-key': api_key}, json=body
-            )
+            r = await c.post(GEMINI_STT_URL.format(model=mdl), headers={"x-goog-api-key": api_key}, json=body)
         d = {}
         try:
             d = r.json()
         except Exception:
             pass
         if r.status_code != 200:
-            ly = (
-                (d.get('error') or {}).get('message') if isinstance(d.get('error'), dict) else ''
-            ) or f'gemini HTTP {r.status_code}'
-            print(f'[stt gemini] {ly}', file=sys.stderr)
-            return {
-                'ok': False,
-                'ly_do': 'loi',
-                'noi_voi_naota': loi_thanh_dong('loi', str(ly)[:200]),
-            }
-        parts = ((d.get('candidates') or [{}])[0].get('content') or {}).get('parts') or []
-        text = loc_ao_giac(
-            ' '.join(str(p.get('text') or '') for p in parts if isinstance(p, dict)).strip()
-        )
+            ly = ((d.get("error") or {}).get("message") if isinstance(d.get("error"), dict) else "") \
+                or f"gemini HTTP {r.status_code}"
+            print(f"[stt gemini] {ly}", file=sys.stderr)
+            return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", str(ly)[:200])}
+        parts = (((d.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+        text = loc_ao_giac(" ".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip())
         if text.strip() in ('""', "''"):
-            text = ''
+            text = ""
         if not text:
-            return {
-                'ok': False,
-                'ly_do': 'khong_nghe_ro',
-                'noi_voi_naota': loi_thanh_dong('khong_nghe_ro'),
-            }
-        return {'ok': True, 'text': text, 'model': mdl}
+            return {"ok": False, "ly_do": "khong_nghe_ro", "noi_voi_naota": loi_thanh_dong("khong_nghe_ro")}
+        return {"ok": True, "text": text, "model": mdl}
     except Exception as e:
-        loi = f'{type(e).__name__}: {e}'
-        print(f'[stt gemini] {loi}', file=sys.stderr)
-        return {'ok': False, 'ly_do': 'loi', 'noi_voi_naota': loi_thanh_dong('loi', loi[:200])}
+        loi = f"{type(e).__name__}: {e}"
+        print(f"[stt gemini] {loi}", file=sys.stderr)
+        return {"ok": False, "ly_do": "loi", "noi_voi_naota": loi_thanh_dong("loi", loi[:200])}
 
 
 # Order when the caller gives none. The caller (main._stt_nghe) normally passes voice_ear.order(), which puts the ear
 # of the main brain's own vendor first; the ears it does not know (Gemini) keep this order after it.
-LISTEN_ORDER = ('groq', 'chatgpt', 'openai', 'gemini')
+LISTEN_ORDER = ("groq", "chatgpt", "openai", "gemini")
 
 
-async def listen_any(
-    data, ten_file, keys: dict, ngon_ngu=None, hotwords='', groq_model='', local=None, order=()
-):
+async def listen_any(data, ten_file, keys: dict, ngon_ngu=None, hotwords="", groq_model="", local=None, order=()):
     """Try every ear the owner has until one hears something. Same contract as `groq_nghe`, plus `ear` on success.
 
     `keys`: {"groq": ..., "openai": ..., "gemini": ..., "chatgpt": {"access_token", "account_id"}} (empty = that ear
@@ -743,37 +590,28 @@ async def listen_any(
     always the last resort. When no ear exists at all the answer is the "thieu_key" line, which names every way to
     get one."""
     keys = keys or {}
-    gpt = keys.get('chatgpt') if isinstance(keys.get('chatgpt'), dict) else {}
+    gpt = keys.get("chatgpt") if isinstance(keys.get("chatgpt"), dict) else {}
     runs = {
-        'groq': keys.get('groq')
-        and (lambda: groq_nghe(data, ten_file, keys['groq'], groq_model, ngon_ngu, hotwords)),
-        'chatgpt': gpt.get('access_token')
-        and (
-            lambda: chatgpt_nghe(
-                data, ten_file, gpt['access_token'], gpt.get('account_id') or '', ngon_ngu, hotwords
-            )
-        ),
-        'openai': keys.get('openai')
-        and (lambda: openai_nghe(data, ten_file, keys['openai'], '', ngon_ngu, hotwords)),
-        'gemini': keys.get('gemini')
-        and (lambda: gemini_nghe(data, ten_file, keys['gemini'], '', ngon_ngu, hotwords)),
+        "groq": keys.get("groq") and (lambda: groq_nghe(data, ten_file, keys["groq"], groq_model, ngon_ngu, hotwords)),
+        "chatgpt": gpt.get("access_token") and (lambda: chatgpt_nghe(data, ten_file, gpt["access_token"],
+                                                                     gpt.get("account_id") or "", ngon_ngu, hotwords)),
+        "openai": keys.get("openai") and (lambda: openai_nghe(data, ten_file, keys["openai"], "", ngon_ngu, hotwords)),
+        "gemini": keys.get("gemini") and (lambda: gemini_nghe(data, ten_file, keys["gemini"], "", ngon_ngu, hotwords)),
     }
     ears = []
     for name in list(order or ()) + list(LISTEN_ORDER):
         if runs.get(name) and name not in [n for n, _ in ears]:
             ears.append((name, runs[name]))
     if local is not None:
-        ears.append(
-            ('local', lambda: local(data, ten_file, STT_MAC_DINH if ngon_ngu is None else ngon_ngu))
-        )
+        ears.append(("local", lambda: local(data, ten_file, STT_MAC_DINH if ngon_ngu is None else ngon_ngu)))
     if not ears:
-        return {'ok': False, 'ly_do': 'thieu_key', 'noi_voi_naota': loi_thanh_dong('thieu_key')}
+        return {"ok": False, "ly_do": "thieu_key", "noi_voi_naota": loi_thanh_dong("thieu_key")}
     res = {}
     for name, run in ears:
         res = await run()
-        if res.get('ok'):
+        if res.get("ok"):
             return dict(res, ear=name)
-        if res.get('ly_do') not in _TRY_NEXT:
+        if res.get("ly_do") not in _TRY_NEXT:
             return dict(res, ear=name)
         print(f"[stt] tai {name} hỏng ({res.get('ly_do')}), thử tai kế tiếp", file=sys.stderr)
     return res

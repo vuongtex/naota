@@ -10,54 +10,33 @@
 
    Ghi chu: KHONG dung ky tu em dash o bat ky dau. */
 (function () {
-  'use strict';
+  "use strict";
 
-  var THU_KEY = [
-    'cact.thu_cn',
-    'cact.thu_2',
-    'cact.thu_3',
-    'cact.thu_4',
-    'cact.thu_5',
-    'cact.thu_6',
-    'cact.thu_7',
-  ];
+  var THU_KEY = ["cact.thu_cn", "cact.thu_2", "cact.thu_3", "cact.thu_4", "cact.thu_5",
+    "cact.thu_6", "cact.thu_7"];
 
   // File này chạy hai chế độ: trong trình duyệt và dưới node (test require nó).
   // Dưới node không có window nên không có ic() - trả về chuỗi rỗng để phần logic
   // vẫn test được mà không phải kéo cả tầng icon vào. Trong trình duyệt thì
   // icons.js đã nạp trước (index.html bảo đảm thứ tự, có test canh) nên lấy
   // được hàm thật.
-  var ic =
-    typeof window !== 'undefined' && window.ic
-      ? window.ic
-      : function () {
-          return '';
-        };
+  var ic = (typeof window !== "undefined" && window.ic) ? window.ic : function () { return ""; };
 
   // Chu hien ra lay tu tu dien. Trong trinh duyet la window.t (i18n/index.js nap dau tien);
   // duoi node khong co window nen doc thang vi.json, nho vay ban node van ra chu that chu
   // khong phai ma khoa tran. Cung mot ly do voi ic() o tren.
   function tw(khoa) {
-    if (typeof window !== 'undefined' && window.t) return window.t(khoa);
-    try {
-      return require('./i18n/vi.json')[khoa] || khoa;
-    } catch (e) {
-      return khoa;
-    }
+    if (typeof window !== "undefined" && window.t) return window.t(khoa);
+    try { return require("./i18n/vi.json")[khoa] || khoa; } catch (e) { return khoa; }
   }
 
   function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
-  function pad2(n) {
-    return (n < 10 ? '0' : '') + n;
-  }
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
 
   // Tin cu luu tu truoc ban nay khong co moc thoi gian -> tra "" de AN phan gio,
   // KHONG duoc lay gio hien tai vi nhu vay la bia so lieu.
@@ -69,23 +48,14 @@
 
   function fmtTime(ts) {
     var d = toDate(ts);
-    return d ? pad2(d.getHours()) + ':' + pad2(d.getMinutes()) : '';
+    return d ? pad2(d.getHours()) + ":" + pad2(d.getMinutes()) : "";
   }
 
   function fmtTimeFull(ts) {
     var d = toDate(ts);
-    if (!d) return '';
-    return (
-      tw(THU_KEY[d.getDay()]) +
-      ', ' +
-      pad2(d.getDate()) +
-      '/' +
-      pad2(d.getMonth() + 1) +
-      '/' +
-      d.getFullYear() +
-      ' ' +
-      fmtTime(ts)
-    );
+    if (!d) return "";
+    return tw(THU_KEY[d.getDay()]) + ", " + pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1) +
+      "/" + d.getFullYear() + " " + fmtTime(ts);
   }
 
   // role: "user" | "naota".
@@ -102,59 +72,33 @@
   function actsHtml(role, ts, canResend) {
     var t = fmtTime(ts);
     var time = t
-      ? '<span class="msg-time" title="' + esc(fmtTimeFull(ts)) + '">' + esc(t) + '</span>'
-      : '';
+      ? '<span class="msg-time" title="' + esc(fmtTimeFull(ts)) + '">' + esc(t) + "</span>"
+      : "";
     // "Gui lai" va "Sua lai" gop thanh MOT nut Tua lai: xoa cau nay cung moi thu
     // ben duoi, dua cau hoi ve o nhap de sua hoac gui lai, hoi thoai di tiep tu do. Gui lai = tua lai roi bam gui.
-    var send = '';
-    if (canResend !== false && role === 'user') {
-      send =
-        '<button class="msg-act" type="button" data-act="rewind" title="' +
-        esc(tw('cact.rewind')) +
-        '">↺</button>';
+    var send = "";
+    if (canResend !== false && role === "user") {
+      send = '<button class="msg-act" type="button" data-act="rewind" title="' + esc(tw("cact.rewind")) + '">↺</button>';
     }
     // Trich dan: dat doan nay len tren o nhap de hoi tiep, khoi go lai. Co o ca tin
     // nguoi dung lan tin Naota. Bam truot cung vo hai: no chi dat chip, khong chay gi.
     // Tin nguoi dung chi co anh thi khong co chu de trich, bo nut nhu nut gui lai.
-    var quote =
-      role === 'user' && canResend === false
-        ? ''
-        : '<button class="msg-act" type="button" data-act="quote" title="' +
-          esc(tw('cact.quote')) +
-          '">' +
-          ic('quote') +
-          '</button>';
+    var quote = (role === "user" && canResend === false) ? "" :
+      '<button class="msg-act" type="button" data-act="quote" title="' + esc(tw("cact.quote")) + '">' + ic("quote") + '</button>';
     // Duoi cau tra loi them nut GHIM vao muc luc cua cuoc chat (thanh moc /
     // nut "≡ n/m") va nut LOA doc thanh tieng cau do. Nut ghim chi hien khi bong bong da co ma tin (CSS
     // .msg-naota[data-mid]): cau dang stream chua luu thi chua ghim duoc.
-    var them =
-      role === 'naota'
-        ? '<button class="msg-act" type="button" data-act="pin" title="' +
-          esc(tw('cact.pin')) +
-          '">' +
-          ic('pin') +
-          '</button>' +
-          '<button class="msg-act" type="button" data-act="speak" title="' +
-          esc(tw('cact.speak')) +
-          '">' +
-          ic('volume-2') +
-          '</button>'
-        : '';
-    return (
-      '<div class="msg-acts">' +
-      time +
-      send +
-      quote +
-      '<button class="msg-act" type="button" data-act="copy" title="' +
-      esc(tw('cact.copy')) +
-      '">⧉</button>' +
-      them +
-      '</div>'
-    );
+    var them = role === "naota"
+      ? '<button class="msg-act" type="button" data-act="pin" title="' + esc(tw("cact.pin")) + '">' + ic("pin") + '</button>' +
+        '<button class="msg-act" type="button" data-act="speak" title="' + esc(tw("cact.speak")) + '">' + ic("volume-2") + '</button>'
+      : "";
+    return '<div class="msg-acts">' + time + send + quote +
+      '<button class="msg-act" type="button" data-act="copy" title="' + esc(tw("cact.copy")) + '">⧉</button>' +
+      them + "</div>";
   }
 
   function isUserMsg(el) {
-    return !!(el && el.classList && el.classList.contains('msg-user'));
+    return !!(el && el.classList && el.classList.contains("msg-user"));
   }
 
   // Copy text to the clipboard, shared by the main chat, the Team chat and the code block Copy button. The clipboard
@@ -163,35 +107,25 @@
   // rejects. `doc`/`nav`/`win` are for tests only.
   function copy(text, env) {
     env = env || {};
-    var doc = env.doc || (typeof document !== 'undefined' ? document : null);
-    var nav = env.nav || (typeof navigator !== 'undefined' ? navigator : null);
-    var win = env.win || (typeof window !== 'undefined' ? window : {});
-    var s = String(text == null ? '' : text);
+    var doc = env.doc || (typeof document !== "undefined" ? document : null);
+    var nav = env.nav || (typeof navigator !== "undefined" ? navigator : null);
+    var win = env.win || (typeof window !== "undefined" ? window : {});
+    var s = String(text == null ? "" : text);
     function fallback() {
       if (!doc || !doc.body) return false;
       var ok = false;
-      var ta = doc.createElement('textarea');
-      ta.value = s;
-      ta.style.cssText = 'position:fixed;opacity:0';
-      doc.body.appendChild(ta);
-      ta.select();
-      try {
-        ok = doc.execCommand('copy') !== false;
-      } catch (e) {
-        ok = false;
-      }
+      var ta = doc.createElement("textarea");
+      ta.value = s; ta.style.cssText = "position:fixed;opacity:0";
+      doc.body.appendChild(ta); ta.select();
+      try { ok = doc.execCommand("copy") !== false; } catch (e) { ok = false; }
       ta.remove();
       return ok;
     }
     try {
       if (nav && nav.clipboard && nav.clipboard.writeText && win.isSecureContext) {
-        return Promise.resolve(nav.clipboard.writeText(s)).then(function () {
-          return true;
-        }, fallback);
+        return Promise.resolve(nav.clipboard.writeText(s)).then(function () { return true; }, fallback);
       }
-    } catch (e) {
-      /* fall through to the textarea */
-    }
+    } catch (e) { /* fall through to the textarea */ }
     return Promise.resolve().then(fallback);
   }
 
@@ -205,16 +139,12 @@
   //  - Shift+Enter is a new line on a computer.
   // `win` is for tests only.
   function touchMain(win) {
-    win = win || (typeof window !== 'undefined' ? window : null);
-    try {
-      return !!(win && win.matchMedia && win.matchMedia('(pointer: coarse)').matches);
-    } catch (e) {
-      return false;
-    }
+    win = win || (typeof window !== "undefined" ? window : null);
+    try { return !!(win && win.matchMedia && win.matchMedia("(pointer: coarse)").matches); } catch (e) { return false; }
   }
   function enterSends(e, composing, win) {
     if (!e || composing || e.isComposing || e.keyCode === 229) return false;
-    if (e.key !== 'Enter' || e.shiftKey) return false;
+    if (e.key !== "Enter" || e.shiftKey) return false;
     return !touchMain(win);
   }
   // Watch compositionstart/compositionend on `root` (the input itself, or a container whose inputs get redrawn: the
@@ -222,69 +152,50 @@
   function trackComposition(root) {
     var on = false;
     if (root && root.addEventListener) {
-      root.addEventListener('compositionstart', function () {
-        on = true;
-      });
-      root.addEventListener('compositionend', function () {
-        on = false;
-      });
+      root.addEventListener("compositionstart", function () { on = true; });
+      root.addEventListener("compositionend", function () { on = false; });
     }
-    return function () {
-      return on;
-    };
+    return function () { return on; };
   }
 
   // The text the user has selected INSIDE `el` (a chat message), trimmed; "" when nothing is selected there. Quoting a
   // message with part of it selected quotes just that part (main chat and Team chat). `win` is for tests only.
   function selectedIn(el, win) {
-    win = win || (typeof window !== 'undefined' ? window : null);
+    win = win || (typeof window !== "undefined" ? window : null);
     try {
       var sel = win && win.getSelection && win.getSelection();
-      if (
-        el &&
-        sel &&
-        !sel.isCollapsed &&
-        sel.rangeCount &&
-        el.contains(sel.getRangeAt(0).commonAncestorContainer)
-      ) {
-        return String(sel.toString() || '').trim();
+      if (el && sel && !sel.isCollapsed && sel.rangeCount && el.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        return String(sel.toString() || "").trim();
       }
-    } catch (e) {
-      /* no selection API */
-    }
-    return '';
+    } catch (e) { /* no selection API */ }
+    return "";
   }
 
   // Long messages the user wrote collapse to ten lines with "Show more" (main chat and Team chat): more than CLAMP_LINES
   // lines or CLAMP_CHARS characters. The text sits in `.utext` (class `clamped` while collapsed) and the toggle is a
   // `button.clamp-more` in the same bubble; one delegated listener below handles every chat container.
-  var CLAMP_LINES = 10,
-    CLAMP_CHARS = 900;
+  var CLAMP_LINES = 10, CLAMP_CHARS = 900;
   function isLongText(text) {
-    var s = String(text == null ? '' : text);
-    return !!s && (s.split('\n').length > CLAMP_LINES || s.length > CLAMP_CHARS);
+    var s = String(text == null ? "" : text);
+    return !!s && (s.split("\n").length > CLAMP_LINES || s.length > CLAMP_CHARS);
   }
   function clampButtonHtml(open) {
-    return (
-      '<button class="clamp-more" type="button">' +
-      esc(tw(open ? 'app.show_less' : 'app.show_more')) +
-      '</button>'
-    );
+    return '<button class="clamp-more" type="button">' + esc(tw(open ? "app.show_less" : "app.show_more")) + "</button>";
   }
   // Open or close the long message the button belongs to. Returns true when it is open after the click.
   function toggleClamp(btn) {
-    var host = (btn.closest && btn.closest('.bubble, .tm-bubble')) || btn.parentNode;
-    var u = host && host.querySelector('.utext');
+    var host = (btn.closest && btn.closest(".bubble, .tm-bubble")) || btn.parentNode;
+    var u = host && host.querySelector(".utext");
     if (!u) return false;
-    u.classList.toggle('clamped');
-    var open = !u.classList.contains('clamped');
-    btn.textContent = tw(open ? 'app.show_less' : 'app.show_more');
+    u.classList.toggle("clamped");
+    var open = !u.classList.contains("clamped");
+    btn.textContent = tw(open ? "app.show_less" : "app.show_more");
     return open;
   }
-  if (typeof document !== 'undefined' && document.addEventListener) {
-    document.addEventListener('click', function (e) {
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("click", function (e) {
       var t = e.target;
-      if (t && t.classList && t.classList.contains('clamp-more')) toggleClamp(t);
+      if (t && t.classList && t.classList.contains("clamp-more")) toggleClamp(t);
     });
   }
 
@@ -303,6 +214,6 @@
     isUserMsg: isUserMsg,
   };
 
-  if (typeof window !== 'undefined') window.NaotaActs = API;
-  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  if (typeof window !== "undefined") window.NaotaActs = API;
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
 })();

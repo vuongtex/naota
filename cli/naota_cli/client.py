@@ -1,5 +1,4 @@
 """Lớp gọi HTTP tới máy chủ Naota. Không biết gì về cách hiển thị."""
-
 import json
 
 import httpx
@@ -10,41 +9,37 @@ class LoiNaota(Exception):
 
 
 class Client:
-    def __init__(self, url: str, token: str = '', timeout: float = 900.0):
+    def __init__(self, url: str, token: str = "", timeout: float = 900.0):
         if not url:
             raise LoiNaota(
-                'Chưa biết Naota của bạn ở đâu.\n'
-                'Chạy:  naota login <địa-chỉ>      ví dụ: naota login https://naota.example.com\n'
-                'Hoặc đặt biến môi trường NAOTA_URL.'
-            )
-        self.url = url.rstrip('/')
-        self.token = token or ''
+                "Chưa biết Naota của bạn ở đâu.\n"
+                "Chạy:  naota login <địa-chỉ>      ví dụ: naota login https://naota.example.com\n"
+                "Hoặc đặt biến môi trường NAOTA_URL.")
+        self.url = url.rstrip("/")
+        self.token = token or ""
         # 900 giây, và đây là chủ ý: một lượt agentic có thể đọc file, gọi vài tool rồi mới
         # trả lời. Cắt ngang ở phút thứ nhất là vứt hết công đã bỏ ra, mà người dùng thì
         # không hiểu vì sao "Naota không trả lời".
         self.timeout = timeout
 
     def _headers(self) -> dict:
-        h = {'User-Agent': 'naota-cli'}
+        h = {"User-Agent": "naota-cli"}
         if self.token:
-            h['Authorization'] = 'Bearer ' + self.token
+            h["Authorization"] = "Bearer " + self.token
         return h
 
     def _kiem(self, r):
         if r.status_code == 401:
             raise LoiNaota(
-                'Máy chủ từ chối: token thiếu hoặc đã bị thu hồi.\n'
-                'Tạo token mới ở dashboard (Tích hợp > Token API) rồi chạy lại `naota login`.'
-            )
+                "Máy chủ từ chối: token thiếu hoặc đã bị thu hồi.\n"
+                "Tạo token mới ở dashboard (Tích hợp > Token API) rồi chạy lại `naota login`.")
         if r.status_code == 403:
-            raise LoiNaota('Máy chủ từ chối: token này không có quyền cho lệnh đó.')
+            raise LoiNaota("Máy chủ từ chối: token này không có quyền cho lệnh đó.")
         if r.status_code == 429:
-            raise LoiNaota(
-                'Máy chủ tạm khoá vì có quá nhiều lần thử token sai từ máy này. '
-                'Chờ ít phút rồi thử lại.'
-            )
+            raise LoiNaota("Máy chủ tạm khoá vì có quá nhiều lần thử token sai từ máy này. "
+                           "Chờ ít phút rồi thử lại.")
         if r.status_code >= 400:
-            raise LoiNaota(f'Máy chủ trả lỗi {r.status_code}: {r.text[:300]}')
+            raise LoiNaota(f"Máy chủ trả lỗi {r.status_code}: {r.text[:300]}")
         return r
 
     def get(self, path: str, params: dict = None):
@@ -71,15 +66,14 @@ class Client:
         """
         try:
             with httpx.Client(timeout=self.timeout) as c:
-                with c.stream(
-                    'POST', self.url + path, data=data or {}, headers=self._headers()
-                ) as r:
+                with c.stream("POST", self.url + path, data=data or {},
+                              headers=self._headers()) as r:
                     if r.status_code >= 400:
                         r.read()
                         self._kiem(r)
                     for dong in r.iter_lines():
-                        dong = (dong or '').strip()
-                        if not dong.startswith('data:'):
+                        dong = (dong or "").strip()
+                        if not dong.startswith("data:"):
                             continue
                         try:
                             yield json.loads(dong[5:].strip())
@@ -89,9 +83,7 @@ class Client:
             raise LoiNaota(self._loi_mang(e))
 
     def _loi_mang(self, e) -> str:
-        return (
-            f'Không kết nối được tới {self.url}.\n'
-            f'Chi tiết: {type(e).__name__}: {e}\n'
-            'Kiểm tra: Naota có đang chạy không, địa chỉ có đúng không, '
-            'và máy này có ra được tới đó không.'
-        )
+        return (f"Không kết nối được tới {self.url}.\n"
+                f"Chi tiết: {type(e).__name__}: {e}\n"
+                "Kiểm tra: Naota có đang chạy không, địa chỉ có đúng không, "
+                "và máy này có ra được tới đó không.")

@@ -36,10 +36,9 @@ BẢO TRÌ: khi bản phát hành MỚI đổi nội dung 1 file hệ thống, t
 LEGACY_HASHES (chạy `python server/system_sync.py --hash` TRƯỚC khi sửa để lấy hash hiện tại).
 Manifest lo phần còn lại cho mọi brain đã sync ít nhất một lần.
 """
-
 from __future__ import annotations
 
-import localefmt  # múi giờ theo cấu hình, thay UTC+7 nhúng cứng
+import localefmt   # múi giờ theo cấu hình, thay UTC+7 nhúng cứng
 import hashlib
 import json
 import os
@@ -55,46 +54,36 @@ import yaml
 import fastyaml
 
 PROJECT_ROOT = Path(__file__).parent.parent
-SYSTEM_SKILLS_DIR = PROJECT_ROOT / '.claude' / 'skills'
-SYSTEM_LOOPS_DIR = PROJECT_ROOT / 'system' / 'loops'
-MANIFEST_REL = Path('.naota') / 'system-manifest.json'
+SYSTEM_SKILLS_DIR = PROJECT_ROOT / ".claude" / "skills"
+SYSTEM_LOOPS_DIR = PROJECT_ROOT / "system" / "loops"
+MANIFEST_REL = Path(".naota") / "system-manifest.json"
 
 # Frontmatter key của loop mà user/UI chỉnh trong vận hành bình thường → KHÔNG tính là "đã sửa"
 # và được BẢO TOÀN khi update. (self_improve.save_loop rewrite các key này khi user bật/tắt.)
-_LOOP_VOLATILE_KEYS = {
-    'enabled',
-    'mode',
-    'interval_min',
-    'goal',
-    'quiet_hours',
-    'max_runs_per_day',
-    'workspace',
-    'tools_profile',
-    'updated',
-}
+_LOOP_VOLATILE_KEYS = {"enabled", "mode", "interval_min", "goal", "quiet_hours",
+                       "max_runs_per_day", "workspace", "tools_profile", "updated"}
 
-_DATE_RE = re.compile(r'\d{4}-\d{2}-\d{2}')
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def _today() -> str:
-    return localefmt.now().strftime('%Y-%m-%d')
+    return localefmt.now().strftime("%Y-%m-%d")
 
 
 def _app_version() -> str:
     try:
-        return (PROJECT_ROOT / 'VERSION').read_text(encoding='utf-8').strip()
+        return (PROJECT_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     except Exception:
-        return ''
+        return ""
 
 
 # ────────────────────────── chuẩn hoá + hash ──────────────────────────
 
-
 def _norm_text(text: str) -> str:
-    t = (text or '').replace('\r\n', '\n').replace('﻿', '')
-    t = _DATE_RE.sub('<DATE>', t)
-    t = '\n'.join(line.rstrip() for line in t.split('\n'))
-    return t.strip() + '\n'
+    t = (text or "").replace("\r\n", "\n").replace("﻿", "")
+    t = _DATE_RE.sub("<DATE>", t)
+    t = "\n".join(line.rstrip() for line in t.split("\n"))
+    return t.strip() + "\n"
 
 
 def _split_frontmatter(text: str):
@@ -106,34 +95,29 @@ def _split_frontmatter(text: str):
         except Exception:
             meta = {}
         return (meta if isinstance(meta, dict) else {}), parts[1]
-    return {}, (text or '')
+    return {}, (text or "")
 
 
 def skill_hash(text: str) -> str:
     """Hash chuẩn hoá của 1 file SKILL.md (toàn văn)."""
-    return hashlib.sha256(_norm_text(text).encode('utf-8')).hexdigest()
+    return hashlib.sha256(_norm_text(text).encode("utf-8")).hexdigest()
 
 
 def loop_hash(text: str) -> str:
     """Hash chuẩn hoá của 1 file loop: frontmatter BỎ key volatile + thân prompt."""
     meta, body = _split_frontmatter(text)
     stable = {str(k): meta[k] for k in sorted(meta, key=str) if str(k) not in _LOOP_VOLATILE_KEYS}
-    payload = (
-        json.dumps(stable, ensure_ascii=False, sort_keys=True, default=str)
-        + '\n---\n'
-        + _norm_text(body)
-    )
-    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+    payload = json.dumps(stable, ensure_ascii=False, sort_keys=True, default=str) + "\n---\n" + _norm_text(body)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 # ────────────────────────── bộ hash các bản ĐÃ SHIP (pre-manifest) ──────────────────────────
 # Nhận diện file trong brain là bản seed cũ CHƯA bị user sửa → an toàn để update.
 # Sinh bằng scripts trích meta_tools.py tại các commit đã ship trước đây. Điền ở cuối file (sau khi tính) - xem __main__.
-LEGACY_HASHES: dict[str, set] = {}  # key "skills/<slug>" | "loops/<slug>" → set hash
+LEGACY_HASHES: dict[str, set] = {}   # key "skills/<slug>" | "loops/<slug>" → set hash
 
 
 # ────────────────────────── nguồn hệ thống ──────────────────────────
-
 
 def system_skill_slugs() -> set:
     """Slug các skill HỆ THỐNG (từ <project>/.claude/skills). Cache theo process."""
@@ -143,7 +127,7 @@ def system_skill_slugs() -> set:
         try:
             if SYSTEM_SKILLS_DIR.is_dir():
                 for p in SYSTEM_SKILLS_DIR.iterdir():
-                    if p.is_dir() and not p.name.startswith('.') and (p / 'SKILL.md').is_file():
+                    if p.is_dir() and not p.name.startswith(".") and (p / "SKILL.md").is_file():
                         s.add(p.name)
         except Exception:
             pass
@@ -175,37 +159,34 @@ def _system_items():
     try:
         if SYSTEM_SKILLS_DIR.is_dir():
             for p in sorted(SYSTEM_SKILLS_DIR.iterdir()):
-                f = p / 'SKILL.md'
-                if not (p.is_dir() and not p.name.startswith('.') and f.is_file()):
+                f = p / "SKILL.md"
+                if not (p.is_dir() and not p.name.startswith(".") and f.is_file()):
                     continue
-                items.append(
-                    (f'skills/{p.name}', 'skill', p.name, f.read_text(encoding='utf-8'), 'SKILL.md')
-                )
-                for extra in sorted(x for x in p.rglob('*') if x.is_file()):
+                items.append((f"skills/{p.name}", "skill", p.name, f.read_text(encoding="utf-8"), "SKILL.md"))
+                for extra in sorted(x for x in p.rglob("*") if x.is_file()):
                     rel = extra.relative_to(p).as_posix()
                     # bỏ mọi thứ ẩn ở BẤT KỲ tầng nào (.DS_Store, tools/.cache/…), không chỉ tầng đầu
-                    if rel == 'SKILL.md' or any(part.startswith('.') for part in rel.split('/')):
+                    if rel == "SKILL.md" or any(part.startswith(".") for part in rel.split("/")):
                         continue
                     try:
-                        body = extra.read_text(encoding='utf-8')
+                        body = extra.read_text(encoding="utf-8")
                     except (UnicodeDecodeError, OSError) as e:
-                        print(f'[system sync] bỏ qua {extra}: {type(e).__name__}', file=sys.stderr)
+                        print(f"[system sync] bỏ qua {extra}: {type(e).__name__}", file=sys.stderr)
                         continue
-                    items.append((f'skills/{p.name}/{rel}', 'skill', p.name, body, rel))
+                    items.append((f"skills/{p.name}/{rel}", "skill", p.name, body, rel))
     except Exception as e:
-        print(f'[system sync] đọc skills hệ thống lỗi: {e}', file=sys.stderr)
+        print(f"[system sync] đọc skills hệ thống lỗi: {e}", file=sys.stderr)
     try:
         if SYSTEM_LOOPS_DIR.is_dir():
-            for f in sorted(SYSTEM_LOOPS_DIR.glob('*.md')):
-                content = f.read_text(encoding='utf-8').replace('{today}', _today())
-                items.append((f'loops/{f.stem}', 'loop', f.stem, content, f'{f.stem}.md'))
+            for f in sorted(SYSTEM_LOOPS_DIR.glob("*.md")):
+                content = f.read_text(encoding="utf-8").replace("{today}", _today())
+                items.append((f"loops/{f.stem}", "loop", f.stem, content, f"{f.stem}.md"))
     except Exception as e:
-        print(f'[system sync] đọc loops hệ thống lỗi: {e}', file=sys.stderr)
+        print(f"[system sync] đọc loops hệ thống lỗi: {e}", file=sys.stderr)
     return items
 
 
 # ────────────────────────── manifest ──────────────────────────
-
 
 def _manifest_path(root: Path) -> Path:
     return root / MANIFEST_REL
@@ -215,38 +196,37 @@ def _read_manifest(root: Path) -> dict:
     try:
         p = _manifest_path(root)
         if p.exists():
-            data = json.loads(p.read_text(encoding='utf-8'))
+            data = json.loads(p.read_text(encoding="utf-8"))
             if isinstance(data, dict):
-                data.setdefault('files', {})
+                data.setdefault("files", {})
                 return data
     except Exception:
         pass
-    return {'files': {}}
+    return {"files": {}}
 
 
 def _atomic_write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + '.tmp')
-    tmp.write_text(content, encoding='utf-8', newline='\n')
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(content, encoding="utf-8", newline="\n")
     tmp.replace(path)
 
 
 def _write_manifest(root: Path, data: dict) -> None:
-    data['app_version'] = _app_version()
-    data['synced_at'] = localefmt.now().isoformat(timespec='seconds')
+    data["app_version"] = _app_version()
+    data["synced_at"] = localefmt.now().isoformat(timespec="seconds")
     _atomic_write(_manifest_path(root), json.dumps(data, ensure_ascii=False, indent=2))
 
 
 # ────────────────────────── sync ──────────────────────────
 
-
-def _skill_paths(root: Path, slug: str, rel: str = 'SKILL.md'):
+def _skill_paths(root: Path, slug: str, rel: str = "SKILL.md"):
     """(path đang BẬT, path đang TẮT) của 1 file trong skill.
     CANONICAL = <root>/skills (phẳng, cùng hướng agents/workflows/memory). Skill hệ thống được
     cài vào đây; mirror_skills() copy sang <root>/.claude/skills cho Claude Code native.
     `rel` là đường dẫn con trong thư mục skill (mặc định SKILL.md, còn lại là tools/…)."""
-    base = root / 'skills'
-    return base / slug / rel, base / '.disabled' / slug / rel
+    base = root / "skills"
+    return base / slug / rel, base / ".disabled" / slug / rel
 
 
 def migrate_brain(root) -> None:
@@ -256,35 +236,32 @@ def migrate_brain(root) -> None:
     cùng ổ đĩa → shutil.move = rename nguyên tử (không lo copy dở dang). Per-slug try/except:
     1 skill lỗi không chặn các skill còn lại."""
     root = Path(root)
-    legacy = root / '.claude' / 'skills'
-    canonical = root / 'skills'
+    legacy = root / ".claude" / "skills"
+    canonical = root / "skills"
     if not legacy.is_dir():
         return
-    pairs = [(legacy, canonical), (legacy / '.disabled', canonical / '.disabled')]
+    pairs = [(legacy, canonical), (legacy / ".disabled", canonical / ".disabled")]
     for src_base, dst_base in pairs:
         try:
             if not src_base.is_dir():
                 continue
-            for d in sorted(
-                p
-                for p in src_base.iterdir()
-                if p.is_dir() and p.name != '.disabled' and (p / 'SKILL.md').is_file()
-            ):
+            for d in sorted(p for p in src_base.iterdir()
+                            if p.is_dir() and p.name != ".disabled" and (p / "SKILL.md").is_file()):
                 dst = dst_base / d.name
                 try:
                     if dst.exists():
-                        continue  # canonical đã có bản này → giữ nguyên, KHÔNG ghi đè
+                        continue   # canonical đã có bản này → giữ nguyên, KHÔNG ghi đè
                     dst_base.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(d), str(dst))
                 except Exception as e:
-                    print(f'[skill migrate] {d} → {dst}: {type(e).__name__}: {e}', file=sys.stderr)
+                    print(f"[skill migrate] {d} → {dst}: {type(e).__name__}: {e}", file=sys.stderr)
         except Exception as e:
-            print(f'[skill migrate] {src_base}: {type(e).__name__}: {e}', file=sys.stderr)
+            print(f"[skill migrate] {src_base}: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 # `description:` và cả bản dịch `description_en:` / `description_th:` - mô tả tiếng Anh cũng
 # đi vào đúng phần đầu cố định của mọi lượt chat, nên nó phải chịu đúng cái trần đó.
-_DESC_RE = re.compile(r'^(description(?:_[a-z]{2})?\s*:\s*)(.*)$', re.MULTILINE)
+_DESC_RE = re.compile(r"^(description(?:_[a-z]{2})?\s*:\s*)(.*)$", re.MULTILINE)
 
 
 def _het_frontmatter(text: str) -> int:
@@ -295,9 +272,9 @@ def _het_frontmatter(text: str) -> int:
     là sẽ sửa nhầm nội dung hướng dẫn. Bản một-khoá cũ né được chuyện này chỉ nhờ ăn may - nó
     lấy match ĐẦU TIÊN, mà frontmatter luôn ở trên cùng.
     """
-    if not (text or '').startswith('---'):
+    if not (text or "").startswith("---"):
         return 0
-    end = text.find('\n---', 3)
+    end = text.find("\n---", 3)
     return (end + 4) if end >= 0 else 0
 
 
@@ -305,30 +282,30 @@ def _cap_mot(text: str, m, cap: int) -> Optional[tuple]:
     """Cắt một khoá mô tả. None = khoá này không cần/không sửa được.
     Trả (text mới, vị trí quét tiếp)."""
     raw = m.group(2).strip()
-    end = m.end()  # hết dòng `description:` - scalar nhiều dòng sẽ đẩy mốc này xuống
-    if raw.startswith(('>', '|')):
+    end = m.end()          # hết dòng `description:` - scalar nhiều dòng sẽ đẩy mốc này xuống
+    if raw.startswith((">", "|")):
         # Scalar gấp/khối (`>`, `>-`, `|`): giá trị nằm ở các dòng THỤT SÂU phía dưới. Nuốt trọn
         # khối rồi thay bằng một dòng gọn. Đây KHÔNG phải ca hiếm - 2 mô tả dài nhất của brain
         # thật (963 và 893 ký tự) đều viết kiểu này.
-        lines = text[end:].split('\n')
+        lines = text[end:].split("\n")
         take = 0
         for i, l in enumerate(lines):
-            if l.strip() == '':
+            if l.strip() == "":
                 take = i + 1
                 continue
-            if l[:1] in (' ', '\t'):
+            if l[:1] in (" ", "\t"):
                 take = i + 1
                 continue
             break
-        block = '\n'.join(lines[:take])
+        block = "\n".join(lines[:take])
         end = end + len(block)
         try:
-            val = fastyaml.safe_load(f'description: {raw}\n{block}\n').get('description')
+            val = fastyaml.safe_load(f"description: {raw}\n{block}\n").get("description")
         except Exception:
             return None
         if not isinstance(val, str):
             return None
-    elif len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in '"\'':
+    elif len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in "\"'":
         # Bóc nháy bao ngoài để đếm ĐÚNG phần chữ, rồi trả lại bằng scalar JSON an toàn cho YAML.
         try:
             val = fastyaml.safe_load(raw)
@@ -339,12 +316,12 @@ def _cap_mot(text: str, m, cap: int) -> Optional[tuple]:
         val = raw
     if len(val) <= cap:
         return None
-    cut = val[: cap - 1].rstrip()  # chừa 1 chỗ cho "…" để tổng vẫn <= cap
-    sp = cut.rfind(' ')
+    cut = val[:cap - 1].rstrip()     # chừa 1 chỗ cho "…" để tổng vẫn <= cap
+    sp = cut.rfind(" ")
     if sp > cap * 0.6:
-        cut = cut[:sp].rstrip()  # cắt ở ranh giới từ cho đỡ cụt giữa chữ
-    thay = json.dumps(cut + '…', ensure_ascii=False)
-    return text[: m.start(2)] + thay + text[end:], m.start(2) + len(thay)
+        cut = cut[:sp].rstrip()      # cắt ở ranh giới từ cho đỡ cụt giữa chữ
+    thay = json.dumps(cut + "…", ensure_ascii=False)
+    return text[:m.start(2)] + thay + text[end:], m.start(2) + len(thay)
 
 
 def _cap_desc(text: str, cap: int) -> Optional[str]:
@@ -357,7 +334,7 @@ def _cap_desc(text: str, cap: int) -> Optional[str]:
     của người dùng - mirror vốn là bản phái sinh. Không mất năng lực: mô tả chỉ để định tuyến,
     thân skill vẫn nạp đủ khi được gọi, và router của Naota xưa nay đã cắt đúng ở 150 rồi.
     """
-    out = text or ''
+    out = text or ""
     tran = _het_frontmatter(out)
     if not tran:
         return None
@@ -371,7 +348,7 @@ def _cap_desc(text: str, cap: int) -> Optional[str]:
             pos = m.end()
             continue
         moi, pos = r
-        tran += len(moi) - len(out)  # cắt bớt chữ ⇒ mốc hết frontmatter lùi lên
+        tran += len(moi) - len(out)   # cắt bớt chữ ⇒ mốc hết frontmatter lùi lên
         out, doi = moi, True
     return out if doi else None
 
@@ -380,16 +357,15 @@ def _copy_skill_md_capped(src: Path, dst: Path) -> None:
     """copy2 nhưng rút description quá dài. Bất kỳ trục trặc nào -> chép nguyên như cũ."""
     try:
         import skill_router
-
         # The short form (150): Claude Code lists every mirrored skill with its description at the head of each
         # session. Naota's own router reads the whole text from `skills/` (skill_finder).
         cap = skill_router.SKILL_SUMMARY_MAX
-        text = src.read_text(encoding='utf-8')
+        text = src.read_text(encoding="utf-8")
         new = _cap_desc(text, cap)
         if new is None:
             shutil.copy2(str(src), str(dst))
             return
-        dst.write_text(new, encoding='utf-8')
+        dst.write_text(new, encoding="utf-8")
     except Exception:
         shutil.copy2(str(src), str(dst))
 
@@ -419,8 +395,8 @@ def mirror_skills(root) -> None:
     quay về ĐÚNG chữ ký cache còn nhớ từ trước khi tắt, và mirror vừa rmtree không bao giờ
     được tạo lại cho tới khi restart - CRITICAL đã vá, xem test_system_sync.py.)"""
     root = Path(root)
-    canonical = root / 'skills'
-    mirror = root / '.claude' / 'skills'
+    canonical = root / "skills"
+    mirror = root / ".claude" / "skills"
     if not canonical.is_dir():
         return
     try:
@@ -430,10 +406,10 @@ def mirror_skills(root) -> None:
     try:
         sig = _mirror_signature(canonical)
         if sig and _MIRROR_SIG.get(key) == sig and not _MIRROR_RETRY.get(key):
-            return  # TẦNG 1: cây nguồn không đổi + không nợ skill nào -> khỏi làm gì (99% lượt)
+            return   # TẦNG 1: cây nguồn không đổi + không nợ skill nào -> khỏi làm gì (99% lượt)
         lk = _mirror_lock(key)
         if not lk.acquire(blocking=False):
-            return  # luồng khác đang mirror đúng root này -> nó làm rồi, khỏi xếp hàng
+            return   # luồng khác đang mirror đúng root này -> nó làm rồi, khỏi xếp hàng
         try:
             # Kiểm lại LẦN NỮA sau khi đã cầm khoá (double-checked locking - lần kiểm THỨ HAI
             # này là LINH HỒN của mẫu đó, thiếu nó thì khoá gần như vô dụng): xin-được-khoá
@@ -459,21 +435,18 @@ def mirror_skills(root) -> None:
             # không tự khỏi, nên không được phép biến thành thuế mỗi lượt.
             only = pending if (sig and _MIRROR_SIG.get(key) == sig) else None
             failed = set()
-            for d in sorted(
-                p
-                for p in canonical.iterdir()
-                if p.is_dir()
-                and p.name != '.disabled'
-                and (only is None or p.name in only)
-                and (p / 'SKILL.md').is_file()
-            ):
+            for d in sorted(p for p in canonical.iterdir()
+                            if p.is_dir() and p.name != ".disabled"
+                            and (only is None or p.name in only)
+                            and (p / "SKILL.md").is_file()):
                 try:
                     dst_dir = mirror / d.name
-                    rels = sorted(p.relative_to(d).as_posix() for p in d.rglob('*') if p.is_file())
+                    rels = sorted(p.relative_to(d).as_posix()
+                                  for p in d.rglob("*") if p.is_file())
                     for rel in rels:
                         dst_f = dst_dir / rel
                         dst_f.parent.mkdir(parents=True, exist_ok=True)
-                        if rel == 'SKILL.md':
+                        if rel == "SKILL.md":
                             _copy_skill_md_capped(d / rel, dst_f)
                         else:
                             shutil.copy2(str(d / rel), str(dst_f))
@@ -481,7 +454,7 @@ def mirror_skills(root) -> None:
                     # 1 skill hỏng KHÔNG chặn các skill còn lại; nhớ TÊN nó để lượt sau thử lại
                     # RIÊNG nó (rglob của đúng 1 skill), thay vì phạt cả brain mỗi lượt.
                     failed.add(d.name)
-                    print(f'[skill mirror] {d.name}: {type(e).__name__}: {e}', file=sys.stderr)
+                    print(f"[skill mirror] {d.name}: {type(e).__name__}: {e}", file=sys.stderr)
             # Ghi cache chữ ký của ẢNH CHỤP mà lượt copy này THỰC SỰ dựa vào (`sig` đọc ở tầng
             # 1), KHÔNG phải chữ ký tính lại lúc này. Nguồn KHÔNG đứng yên suốt lượt copy: POST
             # /skills ghi skill giữa phiên là kịch bản chính mà đường nóng này phục vụ. Nếu
@@ -505,7 +478,7 @@ def mirror_skills(root) -> None:
         finally:
             lk.release()
     except Exception as e:
-        print(f'[skill mirror] {root}: {type(e).__name__}: {e}', file=sys.stderr)
+        print(f"[skill mirror] {root}: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def _merge_loop_update(new_content: str, cur_text: str) -> str:
@@ -513,13 +486,12 @@ def _merge_loop_update(new_content: str, cur_text: str) -> str:
     new_meta, new_body = _split_frontmatter(new_content)
     cur_meta, _ = _split_frontmatter(cur_text)
     for k in _LOOP_VOLATILE_KEYS:
-        if k in cur_meta and k != 'updated':
+        if k in cur_meta and k != "updated":
             new_meta[k] = cur_meta[k]
-    new_meta['updated'] = _today()
-    fm = yaml.safe_dump(
-        new_meta, allow_unicode=True, sort_keys=False, default_flow_style=False, width=1000
-    ).strip()
-    return f'---\n{fm}\n---\n{new_body.lstrip()}' if new_body.strip() else f'---\n{fm}\n---\n'
+    new_meta["updated"] = _today()
+    fm = yaml.safe_dump(new_meta, allow_unicode=True, sort_keys=False,
+                        default_flow_style=False, width=1000).strip()
+    return f"---\n{fm}\n---\n{new_body.lstrip()}" if new_body.strip() else f"---\n{fm}\n---\n"
 
 
 # ── Cổng chữ ký cho mirror_skills ──────────────────────────────────────────────
@@ -530,10 +502,10 @@ def _merge_loop_update(new_content: str, cur_text: str) -> str:
 # nào) nên còn khoảng 2-8ms tuỳ brain (đo thật nguyên hàm, không phải suy luận - xem
 # CHANGELOG), rẻ hơn khoảng 5 đến 7 lần tuỳ brain chứ không phải một con số cố định,
 # và tiện thể phủ luôn thư mục con.
-_MIRROR_SIG: dict = {}  # root đã resolve -> chữ ký lần mirror gần nhất
-_MIRROR_RETRY: dict = {}  # root đã resolve -> set slug copy LỖI, cần thử lại
-_MIRROR_LOCKS: dict = {}  # root đã resolve -> Lock riêng cho mirror
-_MIRROR_LOCKS_GUARD = threading.Lock()  # chỉ bảo vệ việc TẠO lock trong _MIRROR_LOCKS
+_MIRROR_SIG: dict = {}                    # root đã resolve -> chữ ký lần mirror gần nhất
+_MIRROR_RETRY: dict = {}                  # root đã resolve -> set slug copy LỖI, cần thử lại
+_MIRROR_LOCKS: dict = {}                  # root đã resolve -> Lock riêng cho mirror
+_MIRROR_LOCKS_GUARD = threading.Lock()    # chỉ bảo vệ việc TẠO lock trong _MIRROR_LOCKS
 # _MIRROR_SIG và _MIRROR_RETRY KHÔNG cần guard riêng (khác _MIRROR_LOCKS - cái đó phải guard vì
 # get-rồi-tạo phải nguyên tử, nếu không 2 luồng đẻ ra 2 Lock khác nhau cho cùng root là hỏng
 # hẳn tác dụng khoá). Ở đây mỗi thao tác chỉ là MỘT lệnh dict (get/set/pop) - nguyên tử dưới
@@ -562,7 +534,7 @@ def _mirror_signature(canonical: Path) -> str:
     Trả chuỗi rỗng nếu thư mục không tồn tại. OSError trên 1 entry -> bỏ qua entry đó, không ném.
     """
     if not canonical.is_dir():
-        return ''
+        return ""
     h = hashlib.sha256()
     stack = [canonical]
     rows = []
@@ -579,17 +551,17 @@ def _mirror_signature(canonical: Path) -> str:
         for e in entries:
             try:
                 if e.is_dir(follow_symlinks=False):
-                    if e.name != '.disabled':
+                    if e.name != ".disabled":
                         stack.append(Path(e.path))
                     continue
                 st = e.stat(follow_symlinks=False)
                 rel = Path(e.path).relative_to(canonical).as_posix()
-                rows.append(f'{rel}\x00{st.st_mtime_ns}\x00{st.st_size}')
+                rows.append(f"{rel}\x00{st.st_mtime_ns}\x00{st.st_size}")
             except OSError:
                 continue
-    for row in sorted(rows):  # sort để chữ ký không phụ thuộc thứ tự duyệt của OS
-        h.update(row.encode('utf-8', 'replace'))
-        h.update(b'\x01')
+    for row in sorted(rows):   # sort để chữ ký không phụ thuộc thứ tự duyệt của OS
+        h.update(row.encode("utf-8", "replace"))
+        h.update(b"\x01")
     return h.hexdigest()
 
 
@@ -601,24 +573,24 @@ def sync_brain(brain_root) -> dict:
     """Đồng bộ năng lực hệ thống vào 1 brain. Idempotent, an toàn chạy nhiều lần.
     Trả {"ok", "installed": [...], "updated": [...], "kept_user": [...]}."""
     root = Path(brain_root)
-    result = {'ok': True, 'installed': [], 'updated': [], 'kept_user': []}
+    result = {"ok": True, "installed": [], "updated": [], "kept_user": []}
     with _LOCK:
         # (1) Migrate legacy .claude/skills → canonical skills/ TRƯỚC khi cài skill hệ thống,
         #     để skill hệ thống user đã TẮT (đã migrate cả cây .disabled) không bị cài lại BẬT.
         try:
             migrate_brain(root)
         except Exception as e:
-            print(f'[system sync] migrate {root}: {type(e).__name__}: {e}', file=sys.stderr)
+            print(f"[system sync] migrate {root}: {type(e).__name__}: {e}", file=sys.stderr)
         # (2) Cài/cập nhật skill + loop hệ thống vào canonical (bỏ qua nếu app không ship item nào).
         items = _system_items()
         manifest = _read_manifest(root)
-        files = manifest['files']
+        files = manifest["files"]
         changed = False
         for key, kind, slug, content, rel in items:
             try:
-                hasher = skill_hash if kind == 'skill' else loop_hash
+                hasher = skill_hash if kind == "skill" else loop_hash
                 new_hash = hasher(content)
-                if kind == 'skill':
+                if kind == "skill":
                     # File con đi THEO thư mục skill: skill đang TẮT thì mọi file của nó nằm trong
                     # .disabled, không phải chỉ mình SKILL.md. Quyết định bật/tắt đọc từ SKILL.md.
                     md_enabled, md_disabled = _skill_paths(root, slug)
@@ -626,56 +598,56 @@ def sync_brain(brain_root) -> dict:
                     enabled_p, disabled_p = _skill_paths(root, slug, rel)
                     dst = disabled_p if off else enabled_p
                 else:
-                    dst = root / 'Naota' / 'loops' / f'{slug}.md'
+                    dst = root / "Naota" / "loops" / f"{slug}.md"
 
                 entry = files.get(key) or {}
                 if not dst.exists():
                     # Thiếu → cài mới (file hệ thống tự hồi phục; tắt bằng .disabled chứ không xoá)
                     _atomic_write(dst, content)
-                    files[key] = {'hash': new_hash, 'status': 'managed'}
-                    result['installed'].append(key)
+                    files[key] = {"hash": new_hash, "status": "managed"}
+                    result["installed"].append(key)
                     changed = True
                     continue
 
-                cur_text = dst.read_text(encoding='utf-8')
+                cur_text = dst.read_text(encoding="utf-8")
                 cur_hash = hasher(cur_text)
                 if cur_hash == new_hash:
                     # Đã đúng bản mới nhất → chỉ ghi nhận vào manifest (brain pre-manifest)
-                    if entry.get('hash') != new_hash or entry.get('status') != 'managed':
-                        files[key] = {'hash': new_hash, 'status': 'managed'}
+                    if entry.get("hash") != new_hash or entry.get("status") != "managed":
+                        files[key] = {"hash": new_hash, "status": "managed"}
                         changed = True
                     continue
 
-                prev_hash = entry.get('hash')
+                prev_hash = entry.get("hash")
                 shipped_old = cur_hash == prev_hash or cur_hash in LEGACY_HASHES.get(key, set())
                 if shipped_old:
                     # Bản seed cũ CHƯA bị user sửa → update theo phiên bản app
-                    if kind == 'loop':
+                    if kind == "loop":
                         _atomic_write(dst, _merge_loop_update(content, cur_text))
                     else:
                         _atomic_write(dst, content)
-                    files[key] = {'hash': new_hash, 'status': 'managed'}
-                    result['updated'].append(key)
+                    files[key] = {"hash": new_hash, "status": "managed"}
+                    result["updated"].append(key)
                     changed = True
                 else:
                     # User đã sửa → tôn trọng bản của user, app không tự đụng nữa
-                    if entry.get('status') != 'user-modified':
-                        files[key] = {'hash': prev_hash or cur_hash, 'status': 'user-modified'}
+                    if entry.get("status") != "user-modified":
+                        files[key] = {"hash": prev_hash or cur_hash, "status": "user-modified"}
                         changed = True
-                    result['kept_user'].append(key)
+                    result["kept_user"].append(key)
             except Exception as e:
-                print(f'[system sync] {key} @ {root}: {type(e).__name__}: {e}', file=sys.stderr)
-                result['ok'] = False
+                print(f"[system sync] {key} @ {root}: {type(e).__name__}: {e}", file=sys.stderr)
+                result["ok"] = False
         if changed:
             try:
                 _write_manifest(root, manifest)
             except Exception as e:
-                print(f'[system sync] ghi manifest {root}: {e}', file=sys.stderr)
+                print(f"[system sync] ghi manifest {root}: {e}", file=sys.stderr)
         # (3) Mirror canonical skills/ → .claude/skills để Claude native (cwd=brain) nạp được.
         try:
             mirror_skills(root)
         except Exception as e:
-            print(f'[system sync] mirror {root}: {type(e).__name__}: {e}', file=sys.stderr)
+            print(f"[system sync] mirror {root}: {type(e).__name__}: {e}", file=sys.stderr)
     return result
 
 
@@ -692,57 +664,53 @@ def ensure_synced(brain_root) -> Optional[dict]:
         _SYNCED_ROOTS.add(key)
     try:
         r = sync_brain(brain_root)
-        if r.get('installed') or r.get('updated'):
-            print(
-                f"[system sync] {brain_root}: cài {len(r['installed'])}, cập nhật {len(r['updated'])}",
-                file=sys.stderr,
-            )
+        if r.get("installed") or r.get("updated"):
+            print(f"[system sync] {brain_root}: cài {len(r['installed'])}, cập nhật {len(r['updated'])}",
+                  file=sys.stderr)
         return r
     except Exception as e:
-        print(f'[system sync] {brain_root}: {type(e).__name__}: {e}', file=sys.stderr)
+        print(f"[system sync] {brain_root}: {type(e).__name__}: {e}", file=sys.stderr)
         return None
 
 
 # ────────────────────────── LEGACY_HASHES (dữ liệu) ──────────────────────────
 # Hash các bản seed đã ship TRƯỚC khi có manifest (nội dung không đổi giữa
 # các bản nên mỗi item 1 hash).
-LEGACY_HASHES.update(
-    {
-        'skills/ingest-source': {
-            '313675bc61ad2aae69b282e9289a1a126ce89eb7688e1e2bfa3cfa409428878d',
-        },
-        'skills/naota-builder': {
-            '24081f68ed0152b09fc482dc79680e68e249e8153bc1c442f4a01af15b7f012f',
-            # bản trước khi thêm khung metaprompt
-            '6f040dde409adf27ee69fed22c2c0490a5717c53a640d02d02fd670ee1bbfd76',
-            # bản trước khi vá I1 final-fix-gd2: mục Loop dạy gõ YAML tay, không gọi
-            # naota_schedule; thiếu owner_chat/goal trong template)
-            'b399b173c59b4a6c61fdf294944aec06e9cd6cdcd28d02cabaf1cbb424dc844b',
-            # bản trước khi agent đổi từ `group` sang `tags`
-            '407a1eebf9248304be7d7d9db11d627afb38ef2fdb446661f8a68df776acd8f2',
-            # (before the agent template gained model_provider)
-            '886c8abf0fbc02bf7d605cc398ae75e2e5e1505d3f9333679abf6ea0a7f5b8e2',
-            # before the plugin section switched to the naota_plugin tool
-            '614d78decdd8501f983bbb1fc14a7de491f1bdbc28817b062c87a3dfaaec8b8e',
-        },
-        # ingest-source bản trước contextual-retrieval = 313675bc... đã có ở trên
-        'skills/lint-wiki': {
-            'd12ab25e78405804c378af7ffb13c136d5fd6639cd5140b17231a533704b8bc8',
-            # before it started from naota_wiki op=map
-            '68e678ad331e4a93bfa5fb0e8b173ea9fa9be83a0e47315d64c41346b9dd9e60',
-        },
-        'skills/query-wiki': {
-            'de1f90fb9094ea7ab66fef95b62f0c8627058599165bb0ba1ae99e40163eb261',
-            # before it searched with naota_wiki instead of reading wiki/index.md
-            'e02eb3ba911b3bd7f1ef79447e5b37d8f7368f3c4793504af0851272f6325d4d',
-        },
-    }
-)
+LEGACY_HASHES.update({
+    "skills/ingest-source": {
+        "313675bc61ad2aae69b282e9289a1a126ce89eb7688e1e2bfa3cfa409428878d",
+    },
+    "skills/naota-builder": {
+        "24081f68ed0152b09fc482dc79680e68e249e8153bc1c442f4a01af15b7f012f",
+        # bản trước khi thêm khung metaprompt
+        "6f040dde409adf27ee69fed22c2c0490a5717c53a640d02d02fd670ee1bbfd76",
+        # bản trước khi vá I1 final-fix-gd2: mục Loop dạy gõ YAML tay, không gọi
+        # naota_schedule; thiếu owner_chat/goal trong template)
+        "b399b173c59b4a6c61fdf294944aec06e9cd6cdcd28d02cabaf1cbb424dc844b",
+        # bản trước khi agent đổi từ `group` sang `tags`
+        "407a1eebf9248304be7d7d9db11d627afb38ef2fdb446661f8a68df776acd8f2",
+        # (before the agent template gained model_provider)
+        "886c8abf0fbc02bf7d605cc398ae75e2e5e1505d3f9333679abf6ea0a7f5b8e2",
+        # before the plugin section switched to the naota_plugin tool
+        "614d78decdd8501f983bbb1fc14a7de491f1bdbc28817b062c87a3dfaaec8b8e",
+    },
+    # ingest-source bản trước contextual-retrieval = 313675bc... đã có ở trên
+    "skills/lint-wiki": {
+        "d12ab25e78405804c378af7ffb13c136d5fd6639cd5140b17231a533704b8bc8",
+        # before it started from naota_wiki op=map
+        "68e678ad331e4a93bfa5fb0e8b173ea9fa9be83a0e47315d64c41346b9dd9e60",
+    },
+    "skills/query-wiki": {
+        "de1f90fb9094ea7ab66fef95b62f0c8627058599165bb0ba1ae99e40163eb261",
+        # before it searched with naota_wiki instead of reading wiki/index.md
+        "e02eb3ba911b3bd7f1ef79447e5b37d8f7368f3c4793504af0851272f6325d4d",
+    },
+})
 
 
-if __name__ == '__main__' and '--hash' in sys.argv:
+if __name__ == "__main__" and "--hash" in sys.argv:
     # In hash chuẩn hoá của bộ file hệ thống HIỆN TẠI - chạy TRƯỚC khi sửa nội dung
     # để thêm vào LEGACY_HASHES của bản sau.
     for key, kind, slug, content, rel in _system_items():
-        h = (skill_hash if kind == 'skill' else loop_hash)(content)
-        print(f'{key}: {h}')
+        h = (skill_hash if kind == "skill" else loop_hash)(content)
+        print(f"{key}: {h}")

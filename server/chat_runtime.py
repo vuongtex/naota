@@ -3,7 +3,6 @@
 Một lượt chat là job của server. WebSocket chỉ là subscriber để nhận sự kiện,
 vì vậy đóng/F5 tab không được phép huỷ job đang chạy.
 """
-
 from __future__ import annotations
 
 import asyncio
@@ -33,18 +32,11 @@ def _xep_hang(backlog: deque, event: dict) -> None:
     reconnect and fall behind again. Two queued pieces of the
     same answer carry the same fields apart from `content`, so the page loses nothing when they travel as one event.
     The queued event is replaced by a copy, never edited: the same dict may sit in another page's backlog."""
-    if event.get('type') == 'stream' and backlog:
+    if event.get("type") == "stream" and backlog:
         last = backlog[-1]
-        if (
-            isinstance(last, dict)
-            and last.get('type') == 'stream'
-            and {k: v for k, v in last.items() if k != 'content'}
-            == {k: v for k, v in event.items() if k != 'content'}
-        ):
-            backlog[-1] = {
-                **last,
-                'content': str(last.get('content') or '') + str(event.get('content') or ''),
-            }
+        if (isinstance(last, dict) and last.get("type") == "stream"
+                and {k: v for k, v in last.items() if k != "content"} == {k: v for k, v in event.items() if k != "content"}):
+            backlog[-1] = {**last, "content": str(last.get("content") or "") + str(event.get("content") or "")}
             return
     backlog.append(event)
 
@@ -62,9 +54,9 @@ class _Client:
 class ChatJob:
     task: asyncio.Task
     tag: str
-    text: str = ''
-    runtime_task_id: str = ''
-    runtime_step_id: str = ''
+    text: str = ""
+    runtime_task_id: str = ""
+    runtime_step_id: str = ""
     # When the job was registered, and whether Stop cancelled it (cancel_session, cancel_matching). Both live and go
     # with the job: whoever holds the job (a message queued behind it, the Stop handler) reads them, nothing is kept
     # per session once the job is gone.
@@ -86,9 +78,7 @@ class ChatRuntime:
         self._clients: Dict[str, _Client] = {}
         self._jobs: Dict[str, ChatJob] = {}
 
-    def add_client(
-        self, client_id: str, writer: Writer, on_drop: Optional[Callable[[], None]] = None
-    ) -> None:
+    def add_client(self, client_id: str, writer: Writer, on_drop: Optional[Callable[[], None]] = None) -> None:
         """`on_drop()` closes the page's socket when the runtime gives up on it (stuck sends)."""
         self._clients[client_id] = _Client(writer, on_drop)
 
@@ -116,30 +106,20 @@ class ChatRuntime:
 
         def _next(f: asyncio.Future, cid=client_id, cl=c) -> None:
             if not f.cancelled():
-                f.exception()  # retrieved: a dead socket's error must not be logged as "never retrieved"
+                f.exception()   # retrieved: a dead socket's error must not be logged as "never retrieved"
             if self._clients.get(cid) is not cl or cl.pending is not f:
                 return
             cl.pending = None
             if cl.backlog:
                 self._send(cid, cl, cl.backlog.popleft())
-
         fut.add_done_callback(_next)
         return fut
 
-    def register_job(
-        self,
-        session_id: str,
-        task: asyncio.Task,
-        tag: str,
-        runtime_task_id: str = '',
-        runtime_step_id: str = '',
-        turn: Optional[dict] = None,
-    ) -> None:
+    def register_job(self, session_id: str, task: asyncio.Task, tag: str,
+                     runtime_task_id: str = "", runtime_step_id: str = "", turn: Optional[dict] = None) -> None:
         self._jobs[session_id] = ChatJob(
-            task=task,
-            tag=tag,
-            runtime_task_id=runtime_task_id,
-            runtime_step_id=runtime_step_id,
+            task=task, tag=tag,
+            runtime_task_id=runtime_task_id, runtime_step_id=runtime_step_id,
         )
         # Before the task can run (no await since it was created), so the row exists before the job can end.
         if turn is not None and self.on_start is not None:
@@ -201,24 +181,24 @@ class ChatRuntime:
         for session_id in list(self._jobs):
             job = self.get_job(session_id)
             if job:
-                item = {'session_id': session_id, 'text': job.text}
+                item = {"session_id": session_id, "text": job.text}
                 if job.runtime_task_id:
-                    item['task_id'] = job.runtime_task_id
+                    item["task_id"] = job.runtime_task_id
                 if job.runtime_step_id:
-                    item['step_id'] = job.runtime_step_id
+                    item["step_id"] = job.runtime_step_id
                 out.append(item)
         return out
 
     async def publish(self, event: dict) -> None:
         """Cập nhật snapshot rồi fan-out; writer tự nuốt lỗi socket đã chết."""
-        session_id = str(event.get('session_id') or '')
+        session_id = str(event.get("session_id") or "")
         job = self.get_job(session_id) if session_id else None
         if job:
-            kind = event.get('type')
-            if kind == 'stream':
-                job.text += str(event.get('content') or '')
-            elif kind == 'response':
-                job.text = str(event.get('content') or job.text)
+            kind = event.get("type")
+            if kind == "stream":
+                job.text += str(event.get("content") or "")
+            elif kind == "response":
+                job.text = str(event.get("content") or job.text)
 
         if not self._clients:
             return
@@ -228,9 +208,7 @@ class ChatRuntime:
             if c.pending is not None or c.backlog:
                 # This page is still busy with an earlier event (`pending` clears only once the next one is taken
                 # from the backlog, so order holds): queue behind it, or give up on it.
-                if (not c.pending.done() and now - c.since > STUCK_S) or len(
-                    c.backlog
-                ) >= BACKLOG_MAX:
+                if (not c.pending.done() and now - c.since > STUCK_S) or len(c.backlog) >= BACKLOG_MAX:
                     self._drop(cid, c)
                 else:
                     _xep_hang(c.backlog, event)

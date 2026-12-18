@@ -27,7 +27,6 @@ shutdown hook first, so those rows stay for the next process.
 
 No FastAPI and no main import: sqlite3 only, so a bare test can drive it.
 """
-
 from __future__ import annotations
 
 import os
@@ -55,12 +54,7 @@ _path: Optional[Path] = None
 
 def resume_on() -> bool:
     """NAOTA_RESUME_AFTER_RESTART=0 gives the old behaviour back (the same switch as the team runner's)."""
-    return str(os.environ.get('NAOTA_RESUME_AFTER_RESTART', '1')).strip().lower() not in (
-        '0',
-        'false',
-        'off',
-        'no',
-    )
+    return str(os.environ.get("NAOTA_RESUME_AFTER_RESTART", "1")).strip().lower() not in ("0", "false", "off", "no")
 
 
 def configure(path) -> None:
@@ -81,13 +75,12 @@ def _conn() -> sqlite3.Connection:
     if _db is None:
         if _path is None:
             from config import STATE_DIR
-
-            _path = Path(STATE_DIR) / 'turn_ledger.sqlite3'
+            _path = Path(STATE_DIR) / "turn_ledger.sqlite3"
         _path.parent.mkdir(parents=True, exist_ok=True)
         _db = sqlite3.connect(str(_path), check_same_thread=False)
         _db.row_factory = sqlite3.Row
-        _db.execute('PRAGMA journal_mode=WAL')
-        _db.execute('PRAGMA busy_timeout=5000')
+        _db.execute("PRAGMA journal_mode=WAL")
+        _db.execute("PRAGMA busy_timeout=5000")
         _db.executescript(
             """
             CREATE TABLE IF NOT EXISTS turns (
@@ -107,11 +100,9 @@ def _conn() -> sqlite3.Connection:
     return _db
 
 
-def begin(
-    session_id: str, user_mid: int, user_message: str, user_text: Optional[str], brain: str
-) -> None:
+def begin(session_id: str, user_mid: int, user_message: str, user_text: Optional[str], brain: str) -> None:
     """A turn of this session starts. The same question running again (after a cut) keeps its count of resumes."""
-    sid = str(session_id or '')
+    sid = str(session_id or "")
     if not sid:
         return
     try:
@@ -123,16 +114,8 @@ def begin(
                      resumes=CASE WHEN turns.user_mid=excluded.user_mid AND excluded.user_mid<>0 THEN turns.resumes ELSE 0 END,
                      user_mid=excluded.user_mid, user_message=excluded.user_message, user_text=excluded.user_text,
                      brain=excluded.brain, boot=excluded.boot, acted=0, started_at=excluded.started_at""",
-                (
-                    sid,
-                    int(user_mid or 0),
-                    str(user_message or '')[:_TEXT_MAX],
-                    None if user_text is None else str(user_text)[:_TEXT_MAX],
-                    str(brain or ''),
-                    BOOT,
-                    time.time(),
-                ),
-            )
+                (sid, int(user_mid or 0), str(user_message or "")[:_TEXT_MAX],
+                 None if user_text is None else str(user_text)[:_TEXT_MAX], str(brain or ""), BOOT, time.time()))
             _conn().commit()
     except Exception:  # noqa: BLE001 - the ledger must never stop a turn from running
         pass
@@ -144,9 +127,7 @@ def end(session_id: str) -> None:
         return
     try:
         with _lock:
-            _conn().execute(
-                'DELETE FROM turns WHERE session_id=? AND boot=?', (str(session_id), BOOT)
-            )
+            _conn().execute("DELETE FROM turns WHERE session_id=? AND boot=?", (str(session_id), BOOT))
             _conn().commit()
     except Exception:  # noqa: BLE001
         pass
@@ -158,10 +139,8 @@ def mark_acted(session_id: str) -> None:
         return
     try:
         with _lock:
-            _conn().execute(
-                'UPDATE turns SET acted=1 WHERE session_id=? AND boot=? AND acted=0',
-                (str(session_id), BOOT),
-            )
+            _conn().execute("UPDATE turns SET acted=1 WHERE session_id=? AND boot=? AND acted=0",
+                            (str(session_id), BOOT))
             _conn().commit()
     except Exception:  # noqa: BLE001
         pass
@@ -174,21 +153,13 @@ def take_cut() -> list[dict]:
     try:
         with _lock:
             c = _conn()
-            rows = [
-                dict(r)
-                for r in c.execute(
-                    'SELECT * FROM turns WHERE boot<>? ORDER BY started_at', (BOOT,)
-                ).fetchall()
-            ]
+            rows = [dict(r) for r in c.execute("SELECT * FROM turns WHERE boot<>? ORDER BY started_at", (BOOT,)).fetchall()]
             if rows:
-                c.execute(
-                    'DELETE FROM turns WHERE boot<>? AND started_at<?',
-                    (BOOT, time.time() - MAX_AGE_S),
-                )
-                c.execute('UPDATE turns SET boot=?, resumes=resumes+1 WHERE boot<>?', (BOOT, BOOT))
+                c.execute("DELETE FROM turns WHERE boot<>? AND started_at<?", (BOOT, time.time() - MAX_AGE_S))
+                c.execute("UPDATE turns SET boot=?, resumes=resumes+1 WHERE boot<>?", (BOOT, BOOT))
                 c.commit()
         cut = time.time() - MAX_AGE_S
-        return [r for r in rows if float(r.get('started_at') or 0) >= cut]
+        return [r for r in rows if float(r.get("started_at") or 0) >= cut]
     except Exception:  # noqa: BLE001
         return []
 
@@ -197,7 +168,7 @@ def drop(session_id: str) -> None:
     """Forget this session's row whatever process wrote it (the cut turn is not going to run again)."""
     try:
         with _lock:
-            _conn().execute('DELETE FROM turns WHERE session_id=?', (str(session_id or ''),))
+            _conn().execute("DELETE FROM turns WHERE session_id=?", (str(session_id or ""),))
             _conn().commit()
     except Exception:  # noqa: BLE001
         pass
@@ -207,9 +178,6 @@ def rows() -> list[dict]:
     """Every row, for tests and the health page."""
     try:
         with _lock:
-            return [
-                dict(r)
-                for r in _conn().execute('SELECT * FROM turns ORDER BY started_at').fetchall()
-            ]
+            return [dict(r) for r in _conn().execute("SELECT * FROM turns ORDER BY started_at").fetchall()]
     except Exception:  # noqa: BLE001
         return []

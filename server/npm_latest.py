@@ -8,7 +8,6 @@ say "version X is out" and lets the Models page update right away when it opens,
 The answer is remembered for a few minutes, so opening the page again and again sends one request, not one each time.
 A failed request (offline machine, a proxy) returns "" and the card simply shows no "new version" line.
 """
-
 from __future__ import annotations
 
 import json
@@ -18,13 +17,11 @@ import time
 import urllib.parse
 import urllib.request
 
-REGISTRY = 'https://registry.npmjs.org'
+REGISTRY = "https://registry.npmjs.org"
 CACHE_S = 10 * 60
 FAIL_CACHE_S = 2 * 60
 TIMEOUT_S = 6
-_VERSION_RE = re.compile(
-    r'^\d+\.\d+\.\d+$'
-)  # a plain release; the `latest` tag never points at a pre-release
+_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")   # a plain release; the `latest` tag never points at a pre-release
 
 _cache: dict = {}
 _lock = threading.Lock()
@@ -32,11 +29,11 @@ _lock = threading.Lock()
 
 def _fetch(package: str) -> str:
     url = f"{REGISTRY}/{urllib.parse.quote(package, safe='@')}/latest"
-    req = urllib.request.Request(url, headers={'Accept': 'application/json', 'User-Agent': 'naota'})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:  # noqa: S310 - fixed https host, package names are ours
-        data = json.loads(r.read().decode('utf-8') or '{}')
-    ver = str((data or {}).get('version') or '').strip()
-    return ver if _VERSION_RE.match(ver) else ''
+    req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "naota"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:   # noqa: S310 - fixed https host, package names are ours
+        data = json.loads(r.read().decode("utf-8") or "{}")
+    ver = str((data or {}).get("version") or "").strip()
+    return ver if _VERSION_RE.match(ver) else ""
 
 
 def latest(package: str, fresh: bool = False, now: float | None = None) -> str:
@@ -44,14 +41,14 @@ def latest(package: str, fresh: bool = False, now: float | None = None) -> str:
     now = time.time() if now is None else now
     with _lock:
         hit = _cache.get(package)
-        if hit and not fresh and now - hit['ts'] < (CACHE_S if hit['ver'] else FAIL_CACHE_S):
-            return hit['ver']
+        if hit and not fresh and now - hit["ts"] < (CACHE_S if hit["ver"] else FAIL_CACHE_S):
+            return hit["ver"]
     try:
         ver = _fetch(package)
     except Exception:  # noqa: BLE001 - offline, a proxy, a reshaped answer: no "new version" line, nothing breaks
-        ver = ''
+        ver = ""
     with _lock:
-        _cache[package] = {'ver': ver, 'ts': now}
+        _cache[package] = {"ver": ver, "ts": now}
     return ver
 
 

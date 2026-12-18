@@ -56,54 +56,53 @@ from pathlib import Path
 import winproc
 import localefmt
 
-IS_WINDOWS = os.name == 'nt'
+IS_WINDOWS = os.name == "nt"
 
-try:  # pty/termios chỉ có trên POSIX
+try:                                   # pty/termios chỉ có trên POSIX
     import fcntl
     import pty
     import struct
     import termios
-
     CO_PTY = not IS_WINDOWS
-except ImportError:  # pragma: no cover - chỉ xảy ra trên Windows
+except ImportError:                    # pragma: no cover - chỉ xảy ra trên Windows
     CO_PTY = False
 
 # Bộ đệm màn hình giữ lại để vẽ lại khi người dùng quay lại tab. 200k ký tự ~ vài nghìn dòng:
 # đủ để không mất mạch việc, không đủ để thành chỗ rò bộ nhớ.
 MAN_TOI_DA = 200_000
-MAX_PHIEN = 4  # mở cùng lúc; đủ cho một người, chặn vòng lặp tạo phiên
-REAP_GIAY = 30 * 60  # không ai xem quá lâu -> đóng shell
-HANG_DOI_TOI_DA = 4000  # gói chờ gửi cho một người xem; đầy thì bỏ gói cũ nhất
-HANG_GO_TOI_DA = 2000  # gói chờ ghi xuống shell; đầy nghĩa là shell không đọc stdin
+MAX_PHIEN = 4                          # mở cùng lúc; đủ cho một người, chặn vòng lặp tạo phiên
+REAP_GIAY = 30 * 60                    # không ai xem quá lâu -> đóng shell
+HANG_DOI_TOI_DA = 4000                 # gói chờ gửi cho một người xem; đầy thì bỏ gói cũ nhất
+HANG_GO_TOI_DA = 2000                  # gói chờ ghi xuống shell; đầy nghĩa là shell không đọc stdin
 
 
 def bat() -> bool:
     """Tính năng terminal có bật không. `NAOTA_TERMINAL=0` (hoặc off/false/no) là tắt hẳn."""
-    v = str(os.getenv('NAOTA_TERMINAL', '')).strip().lower()
-    return v not in ('0', 'off', 'false', 'no')
+    v = str(os.getenv("NAOTA_TERMINAL", "")).strip().lower()
+    return v not in ("0", "off", "false", "no")
 
 
 def shell_argv() -> list[str]:
     """Shell sẽ chạy. `NAOTA_TERMINAL_SHELL` ghi đè; còn lại theo nếp của từng hệ."""
-    rieng = str(os.getenv('NAOTA_TERMINAL_SHELL', '')).strip()
+    rieng = str(os.getenv("NAOTA_TERMINAL_SHELL", "")).strip()
     if rieng:
         return [rieng]
     if IS_WINDOWS:
-        for ten in ('powershell.exe', 'cmd.exe'):
+        for ten in ("powershell.exe", "cmd.exe"):
             p = shutil.which(ten)
             if p:
                 return [p]
-        return ['cmd.exe']
+        return ["cmd.exe"]
     # KHÔNG thêm cờ -i: bash/zsh nối vào pty tự nhận ra mình là phiên tương tác. Thêm -i vào
     # mấy shell không hiểu cờ đó (dash) là hỏng ngay từ dòng đầu.
-    sh = str(os.getenv('SHELL', '')).strip()
+    sh = str(os.getenv("SHELL", "")).strip()
     if sh and Path(sh).exists():
         return [sh]
-    for ten in ('bash', 'sh'):
+    for ten in ("bash", "sh"):
         p = shutil.which(ten)
         if p:
             return [p]
-    return ['/bin/sh']
+    return ["/bin/sh"]
 
 
 def _khong_co_trinh_duyet() -> bool:
@@ -118,27 +117,27 @@ def _khong_co_trinh_duyet() -> bool:
       hoặc container - kể cả khi container đó nằm trên chính máy Mac của người dùng, vì trình
       duyệt nằm NGOÀI container còn CLI nằm trong.
     """
-    v = str(os.getenv('NAOTA_TERMINAL_REMOTE', '')).strip().lower()
-    if v in ('1', 'on', 'true', 'yes'):
+    v = str(os.getenv("NAOTA_TERMINAL_REMOTE", "")).strip().lower()
+    if v in ("1", "on", "true", "yes"):
         return True
-    if v in ('0', 'off', 'false', 'no'):
+    if v in ("0", "off", "false", "no"):
         return False
-    if IS_WINDOWS or sys.platform == 'darwin':
+    if IS_WINDOWS or sys.platform == "darwin":
         return False
-    return not (os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY'))
+    return not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
 
 
 def _env(extra: dict | None = None) -> dict:
     e = dict(os.environ)
     # xterm-256color: cho lệnh biết terminal này vẽ được màu và di được con trỏ.
-    e['TERM'] = 'xterm-256color'
-    e.setdefault('COLORTERM', 'truecolor')
+    e["TERM"] = "xterm-256color"
+    e.setdefault("COLORTERM", "truecolor")
     # Container thường không đặt LANG, và thiếu nó thì `ls` trong brain tiếng Việt ra một mớ
     # dấu hỏi. Chỉ setdefault - máy nào đã khai locale riêng thì giữ nguyên.
     if not IS_WINDOWS:
-        e.setdefault('LANG', 'C.UTF-8')
+        e.setdefault("LANG", "C.UTF-8")
     # Dấu để script biết mình đang chạy trong terminal của Naota (vd muốn né tự cập nhật).
-    e['NAOTA_IN_TERMINAL'] = '1'
+    e["NAOTA_IN_TERMINAL"] = "1"
     # PATH của server (systemd/Docker) thường CỤT - thiếu ~/.local/bin, đúng chỗ installer
     # chính chủ thả binary (agy, uv...). Hệ quả thật: người dùng cài agy xong, gõ
     # `agy` trong terminal của Naota nhận "command not found", tưởng cài hỏng, không đăng
@@ -146,15 +145,15 @@ def _env(extra: dict | None = None) -> dict:
     # trong PATH - không phát minh PATH mới, chỉ vá chỗ server nghèo hơn shell thường.
     try:
         home = Path.home()
-        ung_vien = [home / '.local' / 'bin', home / '.antigravity' / 'bin']
+        ung_vien = [home / ".local" / "bin", home / ".antigravity" / "bin"]
         if IS_WINDOWS:
-            ung_vien.append(Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'antigravity')
-        parts = [p for p in (e.get('PATH', '') or '').split(os.pathsep) if p]
+            ung_vien.append(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "antigravity")
+        parts = [p for p in (e.get("PATH", "") or "").split(os.pathsep) if p]
         for d in ung_vien:
             ds = str(d)
             if d.is_dir() and ds not in parts:
                 parts.insert(0, ds)
-        e['PATH'] = os.pathsep.join(parts)
+        e["PATH"] = os.pathsep.join(parts)
     except Exception:
         pass
     # ĐĂNG NHẬP OAUTH TRONG TAB CODE: nói thẳng với CLI rằng người dùng đang ngồi ở MÁY KHÁC.
@@ -175,19 +174,19 @@ def _env(extra: dict | None = None) -> dict:
     # Chỉ đặt khi máy thật sự không có trình duyệt cho người dùng, và KHÔNG đè lên phiên SSH
     # thật. Cố ý không đặt `SSH_TTY`: giá trị của nó là đường dẫn tty, bịa ra một đường không
     # tồn tại còn hại hơn là thiếu.
-    if _khong_co_trinh_duyet() and not e.get('SSH_CONNECTION'):
+    if _khong_co_trinh_duyet() and not e.get("SSH_CONNECTION"):
         # Định dạng thật: "<ip khách> <cổng khách> <ip máy chủ> <cổng máy chủ>". Naota không
         # biết IP của trình duyệt (WebSocket có thể qua proxy), và không CLI nào đọc mấy số
         # này - chúng chỉ hỏi "biến có hay không". Điền loopback cho đúng dạng.
-        e['SSH_CONNECTION'] = '127.0.0.1 0 127.0.0.1 22'
-        e.setdefault('SSH_CLIENT', '127.0.0.1 0 22')
+        e["SSH_CONNECTION"] = "127.0.0.1 0 127.0.0.1 22"
+        e.setdefault("SSH_CLIENT", "127.0.0.1 0 22")
     if extra:
         e.update({k: str(v) for k, v in extra.items() if v is not None})
     return e
 
 
 def che_do() -> str:
-    return 'pty' if CO_PTY else 'ong'
+    return "pty" if CO_PTY else "ong"
 
 
 def _lenh_moi_dau() -> str:
@@ -203,16 +202,14 @@ def _lenh_moi_dau() -> str:
     không âm thầm, đúng hướng đánh đổi cần chọn ở đây.
     """
     if not IS_WINDOWS:
-        return ''
+        return ""
     ten = Path(shell_argv()[0]).name.lower()
-    if 'powershell' in ten or 'pwsh' in ten:
-        return (
-            '[Console]::OutputEncoding=[Text.Encoding]::UTF8; '
-            '$OutputEncoding=[Text.Encoding]::UTF8'
-        )
-    if 'cmd' in ten:
-        return 'chcp 65001 > nul'
-    return ''
+    if "powershell" in ten or "pwsh" in ten:
+        return ("[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+                "$OutputEncoding=[Text.Encoding]::UTF8")
+    if "cmd" in ten:
+        return "chcp 65001 > nul"
+    return ""
 
 
 class Phien:
@@ -223,25 +220,23 @@ class Phien:
     phiên là cái giá rẻ hơn nhiều so với hai đường đọc khác nhau cho hai hệ điều hành.
     """
 
-    def __init__(
-        self, sid: str, cwd: str, cols: int, rows: int, loop, extra_env: dict | None = None
-    ):
+    def __init__(self, sid: str, cwd: str, cols: int, rows: int, loop, extra_env: dict | None = None):
         self.id = sid
         self.cwd = str(cwd)
-        self.extra_env = dict(extra_env or {})  # vd NAOTA_BRAIN - đường về gốc brain đang chọn
+        self.extra_env = dict(extra_env or {})   # vd NAOTA_BRAIN - đường về gốc brain đang chọn
         self.cols = _gioi_han(cols, 20, 500, 80)
         self.rows = _gioi_han(rows, 5, 200, 24)
         self.che_do = che_do()
         self.tao_luc = time.time()
-        self.roi_luc = 0.0  # lúc người xem cuối rời đi; 0 = đang có người xem
+        self.roi_luc = 0.0             # lúc người xem cuối rời đi; 0 = đang có người xem
         self.ma_thoat: int | None = None
-        self.man = ''  # bộ đệm màn hình (đã giải mã)
+        self.man = ""                  # bộ đệm màn hình (đã giải mã)
         self.argv = shell_argv()
         self._loop = loop
         self._khach: list[asyncio.Queue] = []
-        self._giai_ma = codecs.getincrementaldecoder('utf-8')(errors='replace')
+        self._giai_ma = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self._fd = -1
-        self._fd_khoa = threading.Lock()  # ai lấy được fd thì người đó đóng, không đóng trùng
+        self._fd_khoa = threading.Lock()   # ai lấy được fd thì người đó đóng, không đóng trùng
         self._doc_thread: threading.Thread | None = None
         self._go_doi: queue.Queue = queue.Queue(maxsize=HANG_GO_TOI_DA)
         self._go_thread: threading.Thread | None = None
@@ -262,17 +257,12 @@ class Phien:
                 fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
             self.proc = subprocess.Popen(
-                self.argv,
-                cwd=self.cwd,
-                env=env,
-                stdin=slave,
-                stdout=slave,
-                stderr=slave,
-                preexec_fn=_con,
-                close_fds=True,
+                self.argv, cwd=self.cwd, env=env,
+                stdin=slave, stdout=slave, stderr=slave,
+                preexec_fn=_con, close_fds=True,
                 **winproc.kwargs_no_window(),
             )
-            os.close(slave)  # phía server chỉ giữ master
+            os.close(slave)            # phía server chỉ giữ master
             # O_NONBLOCK cho master: KHÔNG một cú đọc/ghi nào được ngủ trong kernel. Cờ này
             # per-file-description nên ảnh hưởng CẢ HAI thread đọc và ghi cùng fd - cả hai đã
             # được dạy chờ bằng select thay vì chờ trong read/write (xem _vong_doc, _vong_go).
@@ -291,33 +281,25 @@ class Phien:
             # chạy trên Linux (ép CO_PTY=False), vì không ai ngồi Linux thử được nó bằng tay.
             # CREATE_NEW_PROCESS_GROUP là điều kiện để gửi được Ctrl-Break xuống shell sau này.
             creationflags_windows = (
-                {'creationflags': winproc.no_window() | winproc.CREATE_NEW_PROCESS_GROUP}
-                if IS_WINDOWS
-                else {}
+                {"creationflags": winproc.no_window() | winproc.CREATE_NEW_PROCESS_GROUP}
+                if IS_WINDOWS else {}
             )
             self.proc = subprocess.Popen(
-                self.argv,
-                cwd=self.cwd,
-                env=env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                bufsize=0,
-                close_fds=True,
-                start_new_session=True,  # POSIX: nhóm riêng để đóng phiên không đụng nhóm của server
+                self.argv, cwd=self.cwd, env=env,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                bufsize=0, close_fds=True,
+                start_new_session=True,      # POSIX: nhóm riêng để đóng phiên không đụng nhóm của server
                 **creationflags_windows,
             )
-        self._doc_thread = threading.Thread(
-            target=self._vong_doc, name=f'term-{self.id[:6]}', daemon=True
-        )
+        self._doc_thread = threading.Thread(target=self._vong_doc, name=f"term-{self.id[:6]}",
+                                            daemon=True)
         self._doc_thread.start()
-        self._go_thread = threading.Thread(
-            target=self._vong_go, name=f'term-go-{self.id[:6]}', daemon=True
-        )
+        self._go_thread = threading.Thread(target=self._vong_go, name=f"term-go-{self.id[:6]}",
+                                           daemon=True)
         self._go_thread.start()
         moi = _lenh_moi_dau()
         if moi:
-            self.go(moi + '\n')
+            self.go(moi + "\n")
 
     # ---- trạng thái ----
     def song(self) -> bool:
@@ -328,22 +310,18 @@ class Phien:
 
     def tom_tat(self) -> dict:
         return {
-            'id': self.id,
-            'cwd': self.cwd,
-            'che_do': self.che_do,
-            'song': self.song(),
-            'nguoi_xem': self.so_nguoi_xem(),
-            'tao_luc': self.tao_luc,
-            'ma_thoat': self.ma_thoat,
+            "id": self.id,
+            "cwd": self.cwd,
+            "che_do": self.che_do,
+            "song": self.song(),
+            "nguoi_xem": self.so_nguoi_xem(),
+            "tao_luc": self.tao_luc,
+            "ma_thoat": self.ma_thoat,
         }
 
     # ---- đọc từ shell ----
     def _vong_doc(self):
-        fd = (
-            self._fd
-            if CO_PTY
-            else (self.proc.stdout.fileno() if self.proc and self.proc.stdout else -1)
-        )
+        fd = self._fd if CO_PTY else (self.proc.stdout.fileno() if self.proc and self.proc.stdout else -1)
         while fd >= 0:
             try:
                 b = os.read(fd, 65536)
@@ -357,7 +335,7 @@ class Phien:
                     break
                 continue
             except (OSError, ValueError):
-                break  # shell thoát -> master bị đóng/EIO
+                break                  # shell thoát -> master bị đóng/EIO
             if not b:
                 break
             txt = self._giai_ma.decode(b)
@@ -366,7 +344,7 @@ class Phien:
                 try:
                     self._loop.call_soon_threadsafe(self._phat, txt)
                 except RuntimeError:
-                    break  # loop đã đóng (server đang tắt)
+                    break              # loop đã đóng (server đang tắt)
         # Lấy mã thoát Ở ĐÂY, trong thread đọc, chứ không phải trong _het() trên loop: shell
         # có thể đóng ống rồi mà chưa chết hẳn, và chờ ở đó là giữ cả server đứng một giây.
         # Cùng lớp với vụ os.close từng gặp, chỉ nhẹ hơn.
@@ -391,13 +369,13 @@ class Phien:
     def _phat(self, txt: str):
         self.man = _cat_dem(self.man + txt)
         for q in list(self._khach):
-            _day(q, {'type': 'out', 'data': txt})
+            _day(q, {"type": "out", "data": txt})
 
     def _het(self, ma: int = -1):
         if self.ma_thoat is None:
             self.ma_thoat = ma
         for q in list(self._khach):
-            _day(q, {'type': 'exit', 'code': self.ma_thoat})
+            _day(q, {"type": "exit", "code": self.ma_thoat})
         self._dong_fd()
 
     # ---- ghi xuống shell ----
@@ -413,7 +391,7 @@ class Phien:
         """
         if not data or not self.song():
             return
-        b = data.encode('utf-8', 'ignore')
+        b = data.encode("utf-8", "ignore")
         try:
             self._go_doi.put_nowait(b)
         except queue.Full:
@@ -436,19 +414,19 @@ class Phien:
         Nhánh ống (Windows) giữ ghi chặn: pipe được POSIX/Windows bảo đảm đánh thức người ghi
         bằng EPIPE/BrokenPipeError khi đầu đọc đóng, không có ca kẹt vĩnh viễn như pty.
         """
-        fd = self._fd  # chụp một lần; _dong_fd() xoá self._fd về -1 khi đóng
+        fd = self._fd                  # chụp một lần; _dong_fd() xoá self._fd về -1 khi đóng
         while True:
             b = self._go_doi.get()
             if b is None:
                 break
             try:
                 if CO_PTY:
-                    while b:  # ghi được phần nào cắt phần đó, ghi cho hết gói
+                    while b:           # ghi được phần nào cắt phần đó, ghi cho hết gói
                         if self._fd != fd:
-                            return  # phiên đã đóng: _dong_fd xoá _fd TRƯỚC khi close, nên
-                            # còn thấy số cũ ở đây nghĩa là số đó chưa bị tái cấp
+                            return     # phiên đã đóng: _dong_fd xoá _fd TRƯỚC khi close, nên
+                                       # còn thấy số cũ ở đây nghĩa là số đó chưa bị tái cấp
                         try:
-                            b = b[os.write(fd, b) :]
+                            b = b[os.write(fd, b):]
                         except BlockingIOError:
                             # Bộ đệm input của slave đầy (shell chưa đọc). Chờ có chỗ trống,
                             # timeout ngắn để vòng ngoài kịp thấy phiên đóng mà tự thoát.
@@ -472,7 +450,7 @@ class Phien:
                 try:
                     self._go_doi.get_nowait()
                 except queue.Empty:
-                    pass  # thread ghi vừa hút sạch giữa hai nhịp; vòng sau sẽ vào
+                    pass               # thread ghi vừa hút sạch giữa hai nhịp; vòng sau sẽ vào
 
     def ngat(self):
         """Ctrl-C. Chế độ pty thì ký tự \\x03 đã đi thẳng qua `go()`; đây là đường cho chế độ
@@ -481,11 +459,11 @@ class Phien:
             return
         try:
             if CO_PTY:
-                self.go('\x03')
+                self.go("\x03")
             elif IS_WINDOWS:
-                self.proc.send_signal(signal.CTRL_BREAK_EVENT)  # type: ignore[attr-defined]
+                self.proc.send_signal(signal.CTRL_BREAK_EVENT)   # type: ignore[attr-defined]
             else:
-                self.proc.send_signal(signal.SIGINT)  # nhánh ống trên POSIX: chỉ test đi qua
+                self.proc.send_signal(signal.SIGINT)             # nhánh ống trên POSIX: chỉ test đi qua
         except Exception:
             pass
 
@@ -496,9 +474,9 @@ class Phien:
 
     def _dat_co(self, cols: int, rows: int):
         if not CO_PTY or self._fd < 0:
-            return  # chế độ ống không có khổ giấy để báo
+            return                     # chế độ ống không có khổ giấy để báo
         try:
-            fcntl.ioctl(self._fd, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+            fcntl.ioctl(self._fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         except OSError:
             pass
 
@@ -509,9 +487,9 @@ class Phien:
         self._khach.append(q)
         self.roi_luc = 0.0
         if self.man:
-            q.put_nowait({'type': 'out', 'data': self.man})
+            q.put_nowait({"type": "out", "data": self.man})
         if not self.song():
-            q.put_nowait({'type': 'exit', 'code': self.ma_thoat})
+            q.put_nowait({"type": "exit", "code": self.ma_thoat})
         return q
 
     def go_ra(self, q: asyncio.Queue):
@@ -586,7 +564,7 @@ class Phien:
                 os.close(fd)
             except OSError:
                 pass
-        self._dung_go()  # mọi đường đóng đều qua đây -> thread ghi cũng về theo
+        self._dung_go()                # mọi đường đóng đều qua đây -> thread ghi cũng về theo
 
 
 class Kho:
@@ -600,18 +578,17 @@ class Kho:
         return [p.tom_tat() for p in self._phien.values()]
 
     def lay(self, sid: str) -> Phien | None:
-        return self._phien.get(sid or '')
+        return self._phien.get(sid or "")
 
-    def mo(
-        self, sid: str, cwd: str, cols: int, rows: int, loop, extra_env: dict | None = None
-    ) -> Phien:
+    def mo(self, sid: str, cwd: str, cols: int, rows: int, loop,
+           extra_env: dict | None = None) -> Phien:
         """Nối lại phiên `sid` nếu còn sống, không thì mở phiên mới.
 
         Ném RuntimeError khi đã chạm trần số phiên - người gọi báo lỗi đó ra màn hình chứ đừng
         lặng lẽ mở thêm.
         """
         self.don()
-        cu = self._phien.get(sid or '')
+        cu = self._phien.get(sid or "")
         if cu is not None and cu.song():
             cu.doi_co(cols, rows)
             return cu
@@ -619,21 +596,18 @@ class Kho:
             self._bo(cu)
         song = [p for p in self._phien.values() if p.song()]
         if len(song) >= MAX_PHIEN:
-            raise RuntimeError(
-                localefmt.chu(
-                    f'Đang mở {len(song)} phiên terminal rồi (tối đa {MAX_PHIEN}). '
-                    'Đóng bớt một phiên rồi thử lại.',
-                    f'{len(song)} terminal sessions are already open (max {MAX_PHIEN}). '
-                    'Close one and try again.',
-                )
-            )
+            raise RuntimeError(localefmt.chu(
+                f"Đang mở {len(song)} phiên terminal rồi (tối đa {MAX_PHIEN}). "
+                "Đóng bớt một phiên rồi thử lại.",
+                f"{len(song)} terminal sessions are already open (max {MAX_PHIEN}). "
+                "Close one and try again."))
         p = Phien(uuid.uuid4().hex[:12], cwd, cols, rows, loop, extra_env=extra_env)
         self._phien[p.id] = p
         self._bat_don(loop)
         return p
 
     def dong(self, sid: str) -> bool:
-        p = self._phien.get(sid or '')
+        p = self._phien.get(sid or "")
         if not p:
             return False
         self._bo(p)
@@ -680,13 +654,13 @@ def trang_thai(cwd: str) -> dict:
     """Dữ liệu cho GET /terminal/status - đủ để giao diện nói thật về chế độ đang chạy."""
     argv = shell_argv()
     return {
-        'bat': bat(),
-        'che_do': che_do(),
-        'shell': Path(argv[0]).name if argv else '',
-        'cwd': str(cwd),
-        'phien': KHO.danh_sach(),
-        'max_phien': MAX_PHIEN,
-        'reap_phut': REAP_GIAY // 60,
+        "bat": bat(),
+        "che_do": che_do(),
+        "shell": Path(argv[0]).name if argv else "",
+        "cwd": str(cwd),
+        "phien": KHO.danh_sach(),
+        "max_phien": MAX_PHIEN,
+        "reap_phut": REAP_GIAY // 60,
     }
 
 
@@ -708,8 +682,8 @@ def _cat_dem(s: str) -> str:
     if len(s) <= MAN_TOI_DA:
         return s
     s = s[-MAN_TOI_DA:]
-    i = s.find('\n')
-    return s[i + 1 :] if 0 <= i < 4096 else s
+    i = s.find("\n")
+    return s[i + 1:] if 0 <= i < 4096 else s
 
 
 def _day(q: asyncio.Queue, goi: dict):

@@ -10,7 +10,6 @@ This module only answers "is this text a sign-in failure". The mark it leads to 
 
 Kept free of imports from the app so it can be tested alone, like aux_engine's own pattern list.
 """
-
 import re
 
 # How long a card stays marked signed out before one turn tries it again. A sign-in does not come back by itself, but
@@ -23,43 +22,25 @@ RETRY_S = 600.0
 # The first group mirrors connect_health._ENGINE_AUTH_PATTERNS and aux_engine._AUTH_FINAL_PATTERNS (synced by hand:
 # those modules must stay importable alone); API-key wording is left out, a key is not a sign-in.
 _PATTERNS = (
-    'failed to authenticate',
-    'oauth session expired',
-    'oauth token has expired',
-    'please run /login',
-    'not logged in',
-    'could not be refreshed',
-    'refresh token was already used',
-    'log out and sign in again',
+    "failed to authenticate", "oauth session expired", "oauth token has expired", "please run /login",
+    "not logged in", "could not be refreshed", "refresh token was already used", "log out and sign in again",
     # Codex CLI and the ChatGPT backend
-    '401 unauthorized',
-    'token_invalidated',
-    'token has been invalidated',
-    'sign in again',
-    'signing in again',
-    'refresh token has expired',
-    'refresh token was revoked',
+    "401 unauthorized", "token_invalidated", "token has been invalidated", "sign in again", "signing in again",
+    "refresh token has expired", "refresh token was revoked",
     # Grok Build
-    'not authenticated',
+    "not authenticated",
     # Antigravity CLI (antigravity_cli._la_loi_chua_dang_nhap; with no session it opens its sign-in menu instead)
-    'not signed in',
-    'login required',
-    'unauthenticated',
-    'select login method',
+    "not signed in", "login required", "unauthenticated", "select login method",
     # Naota's own sentences for a ChatGPT turn with no usable token (engine.py, the bot paths in main.py)
-    'chưa đăng nhập được chatgpt',
-    'chưa đăng nhập chatgpt',
-    'not signed in to chatgpt',
+    "chưa đăng nhập được chatgpt", "chưa đăng nhập chatgpt", "not signed in to chatgpt",
 )
 # The ChatGPT backend's refusal as engine.ev_loi_http writes it: "ChatGPT 401: ...".
-_HTTP_401 = re.compile(r'^\W*chatgpt 401\b')
+_HTTP_401 = re.compile(r"^\W*chatgpt 401\b")
 # A line about an MCP server is that server's sign-in, never the plan's: Codex prints the last lines of its log with
 # an error, and a connector answering 401 must not send the whole card to rest.
-_NOT_THE_PLAN = ('mcp',)
+_NOT_THE_PLAN = ("mcp",)
 
-ANSWER_MAX_CHARS = (
-    400  # a sign-in refusal printed as the answer is one short line; a long answer is real content
-)
+ANSWER_MAX_CHARS = 400      # a sign-in refusal printed as the answer is one short line; a long answer is real content
 ERROR_SCAN_CHARS = 2000
 
 
@@ -70,10 +51,10 @@ def is_signin_error(text, answer: bool = False) -> bool:
     `answer=True`: the text came out as the model's answer (Claude Code prints "Not logged in · Please run /login" that
     way); it only counts when it is nothing but a short error line, so an answer that quotes these words is left alone.
     """
-    raw = str(text or '').strip()
+    raw = str(text or "").strip()
     if not raw:
         return False
-    if answer and (len(raw) > ANSWER_MAX_CHARS or raw.count('\n') > 2):
+    if answer and (len(raw) > ANSWER_MAX_CHARS or raw.count("\n") > 2):
         return False
     for line in raw[:ERROR_SCAN_CHARS].lower().splitlines():
         if any(skip in line for skip in _NOT_THE_PLAN):
@@ -88,22 +69,13 @@ def is_signin_error(text, answer: bool = False) -> bool:
 # renewed. Run claude auth login to sign in again, or use claude setup-token and set CLAUDE_CODE_OAUTH_TOKEN for
 # unattended jobs".
 _ANSWER_START = re.compile(
-    r'^\W*(failed to authenticate|not logged in|please run /login|oauth (?:token|session)\b|not authenticated'
-    r'|not signed in|login required|unauthenticated|your access token could not be refreshed|your refresh token'
-    r'|401 unauthorized|chatgpt 401\b|api error: 401\b)'
-)
+    r"^\W*(failed to authenticate|not logged in|please run /login|oauth (?:token|session)\b|not authenticated"
+    r"|not signed in|login required|unauthenticated|your access token could not be refreshed|your refresh token"
+    r"|401 unauthorized|chatgpt 401\b|api error: 401\b)")
 # What only a CLI names when it tells you how to sign in again. A support answer that tells a customer to "log out and
 # sign in again" names none of these, so it is still sent.
-_ANSWER_HINTS = (
-    '/login',
-    'auth login',
-    'setup-token',
-    'oauth',
-    'refresh token',
-    'access token',
-    'codex login',
-    'grok login',
-)
+_ANSWER_HINTS = ("/login", "auth login", "setup-token", "oauth", "refresh token", "access token", "codex login",
+                 "grok login")
 
 
 def is_signin_answer(text) -> bool:
@@ -114,7 +86,7 @@ def is_signin_answer(text) -> bool:
     "Please log out and sign in again" can be a real answer from a support bot. So the short error line must also
     start the way the CLIs start it, or name something only a CLI names (`/login`, `claude auth login`, an OAuth or
     refresh token)."""
-    raw = str(text or '').strip()
+    raw = str(text or "").strip()
     if not is_signin_error(raw, answer=True):
         return False
     low = raw.lower()

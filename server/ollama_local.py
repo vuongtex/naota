@@ -19,7 +19,6 @@ Cả module này xoay quanh việc KHÔNG giả định trường hợp thứ nh
 Đây cũng là lý do bản demo đầu tiên phải bỏ nút "Cài Ollama tự động": Naota trong container
 không có quyền, và cũng không có đường, chạy một lệnh cài trên máy vật lý của người dùng.
 """
-
 from __future__ import annotations
 
 import ipaddress
@@ -34,11 +33,11 @@ import httpx
 
 import deploy_info
 import localefmt
-import winproc  # lệnh con chạy câm trên Windows, không nháy console đen
+import winproc               # lệnh con chạy câm trên Windows, không nháy console đen
 
 # Cổng mặc định của Ollama (docs.ollama.com). Chỉ dùng để GỢI Ý sẵn trong ô nhập.
 CONG_MAC_DINH = 11434
-GOI_Y_ENDPOINT = f'http://127.0.0.1:{CONG_MAC_DINH}'
+GOI_Y_ENDPOINT = f"http://127.0.0.1:{CONG_MAC_DINH}"
 
 # Dò endpoint phải NHANH: người dùng đang đứng nhìn màn hình chờ. Máy tắt thì TCP báo ngay,
 # còn IP không tồn tại trong LAN thì treo tới hết timeout - nên để ngắn.
@@ -59,25 +58,17 @@ def chuan_hoa_endpoint(raw: str) -> str:
     một địa chỉ như `file://` hay `http://169.254.169.254` (metadata của máy ảo đám mây) biến
     Naota thành cái loa đọc hộ. Rào ở đây, một chỗ, thay vì tin vào từng chỗ gọi.
     """
-    u = (raw or '').strip().rstrip('/')
+    u = (raw or "").strip().rstrip("/")
     if not u:
-        raise LoiEndpoint(localefmt.chu('Chưa nhập địa chỉ Ollama', 'No Ollama address entered'))
-    if '://' not in u:
-        u = 'http://' + u  # gõ "192.168.1.20:11434" là ý người dùng, đừng bắt gõ đủ
+        raise LoiEndpoint(localefmt.chu("Chưa nhập địa chỉ Ollama", "No Ollama address entered"))
+    if "://" not in u:
+        u = "http://" + u          # gõ "192.168.1.20:11434" là ý người dùng, đừng bắt gõ đủ
     p = urlparse(u)
-    if p.scheme not in ('http', 'https'):
-        raise LoiEndpoint(
-            localefmt.chu(
-                'Địa chỉ phải bắt đầu bằng http:// hoặc https://',
-                'The address must start with http:// or https://',
-            )
-        )
+    if p.scheme not in ("http", "https"):
+        raise LoiEndpoint(localefmt.chu("Địa chỉ phải bắt đầu bằng http:// hoặc https://",
+                                       "The address must start with http:// or https://"))
     if not p.hostname:
-        raise LoiEndpoint(
-            localefmt.chu(
-                'Địa chỉ thiếu tên máy hoặc IP', 'The address is missing a host name or IP'
-            )
-        )
+        raise LoiEndpoint(localefmt.chu("Địa chỉ thiếu tên máy hoặc IP", "The address is missing a host name or IP"))
     # Link-local (169.254.x.x) là dải metadata của AWS/GCP/Azure - hỏi vào đó là moi thông tin
     # máy chủ, không bao giờ là một Ollama thật.
     #
@@ -87,21 +78,13 @@ def chuan_hoa_endpoint(raw: str) -> str:
     try:
         ip = ipaddress.ip_address(p.hostname)
     except ValueError:
-        ip = None  # tên miền, không phải IP - bình thường
+        ip = None                   # tên miền, không phải IP - bình thường
     if ip is not None and (ip.is_link_local or ip.is_multicast or ip.is_reserved):
-        raise LoiEndpoint(
-            localefmt.chu(
-                'Địa chỉ này không phải một máy chạy Ollama',
-                'This address is not a machine running Ollama',
-            )
-        )
-    if p.path not in ('', '/'):
-        raise LoiEndpoint(
-            localefmt.chu(
-                'Chỉ nhập địa chỉ máy chủ, không kèm đường dẫn (vd http://127.0.0.1:11434)',
-                'Enter only the server address, without a path (e.g. http://127.0.0.1:11434)',
-            )
-        )
+        raise LoiEndpoint(localefmt.chu("Địa chỉ này không phải một máy chạy Ollama",
+                                       "This address is not a machine running Ollama"))
+    if p.path not in ("", "/"):
+        raise LoiEndpoint(localefmt.chu("Chỉ nhập địa chỉ máy chủ, không kèm đường dẫn (vd http://127.0.0.1:11434)",
+                                       "Enter only the server address, without a path (e.g. http://127.0.0.1:11434)"))
     # Gõ thiếu CỔNG thì thêm cổng mặc định của Ollama, đừng để rơi về 80. Vụ thật: người dùng
     # gõ mỗi IP máy chủ, Naota hiểu thành cổng 80, đi trúng web server của chính VPS đó và
     # nhận 301 - một mã lỗi không nói lên điều gì về Ollama cả. Cổng 80 gần như không bao giờ
@@ -109,9 +92,9 @@ def chuan_hoa_endpoint(raw: str) -> str:
     #
     # CHỈ làm với http. Gõ `https://ollama.mien-cua-toi.com` không cổng là ý muốn đi qua một
     # reverse proxy ở 443 - nhét 11434 vào đó là bẻ gãy đúng cấu hình người ta cố tình dựng.
-    if p.port is None and p.scheme == 'http':
-        return f'{p.scheme}://{p.hostname}:{CONG_MAC_DINH}'
-    return f'{p.scheme}://{p.netloc}'
+    if p.port is None and p.scheme == "http":
+        return f"{p.scheme}://{p.hostname}:{CONG_MAC_DINH}"
+    return f"{p.scheme}://{p.netloc}"
 
 
 def la_ip_cong_khai(endpoint: str) -> bool:
@@ -123,9 +106,9 @@ def la_ip_cong_khai(endpoint: str) -> bool:
     trong một đoạn hướng dẫn ở trên rồi quên.
     """
     try:
-        ip = ipaddress.ip_address(urlparse(chuan_hoa_endpoint(endpoint)).hostname or '')
+        ip = ipaddress.ip_address(urlparse(chuan_hoa_endpoint(endpoint)).hostname or "")
     except (ValueError, LoiEndpoint):
-        return False  # tên miền, hoặc địa chỉ hỏng - không kết luận
+        return False               # tên miền, hoặc địa chỉ hỏng - không kết luận
     return ip.is_global
 
 
@@ -137,21 +120,21 @@ def same_host(endpoint: str) -> bool:
     tính năng này bị hoãn ngay từ đầu.
     """
     try:
-        host = (urlparse(endpoint or '').hostname or '').lower()
+        host = (urlparse(endpoint or "").hostname or "").lower()
     except ValueError:
         return False
-    if host not in ('127.0.0.1', 'localhost', '::1', '0.0.0.0'):
+    if host not in ("127.0.0.1", "localhost", "::1", "0.0.0.0"):
         return False
-    return deploy_info.deploy_mode() in ('native', 'windows')
+    return deploy_info.deploy_mode() in ("native", "windows")
 
 
 def _headers(key: str | None) -> dict:
     # Ollama trên máy nhà không có xác thực, nhưng có người đặt nó sau reverse proxy. Gửi
     # Bearer khi có key, còn không thì thôi - Ollama trần bỏ qua header lạ nhưng một proxy
     # khó tính có thể không.
-    h = {'Content-Type': 'application/json'}
+    h = {"Content-Type": "application/json"}
     if key:
-        h['Authorization'] = f'Bearer {key}'
+        h["Authorization"] = f"Bearer {key}"
     return h
 
 
@@ -164,79 +147,52 @@ async def probe(endpoint: str, key: str | None = None) -> dict:
     try:
         ep = chuan_hoa_endpoint(endpoint)
     except LoiEndpoint as e:
-        return {'reachable': False, 'models': [], 'error': str(e)}
+        return {"reachable": False, "models": [], "error": str(e)}
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_DO) as cli:
-            r = await cli.get(ep + '/api/tags', headers=_headers(key))
+            r = await cli.get(ep + "/api/tags", headers=_headers(key))
         # 3xx = có thứ gì đó TRẢ LỜI, nhưng nó chuyển hướng - dấu hiệu kinh điển của việc trỏ
         # nhầm vào một web server (cổng 80/443 đá sang HTTPS). Nói bằng mã số trần thì người
         # dùng không có đường nào lần ra; nói đúng bệnh thì họ sửa được ngay.
         if 300 <= r.status_code < 400:
-            return {
-                'reachable': False,
-                'models': [],
-                'error': localefmt.chu(
-                    f'Địa chỉ này trả về chuyển hướng (mã {r.status_code}), tức là một '
-                    'web server chứ không phải Ollama. Ollama nghe ở cổng 11434 - kiểm '
-                    'tra lại xem đã ghi đúng cổng chưa.',
-                    f'This address returns a redirect (code {r.status_code}), so it is a '
-                    'web server, not Ollama. Ollama listens on port 11434 - check that '
-                    'the port is right.',
-                ),
-            }
+            return {"reachable": False, "models": [],
+                    "error": localefmt.chu(
+                        f"Địa chỉ này trả về chuyển hướng (mã {r.status_code}), tức là một "
+                        "web server chứ không phải Ollama. Ollama nghe ở cổng 11434 - kiểm "
+                        "tra lại xem đã ghi đúng cổng chưa.",
+                        f"This address returns a redirect (code {r.status_code}), so it is a "
+                        "web server, not Ollama. Ollama listens on port 11434 - check that "
+                        "the port is right.")}
         if r.status_code != 200:
-            return {
-                'reachable': False,
-                'models': [],
-                'error': localefmt.chu(
-                    f'Máy chủ trả lỗi {r.status_code}', f'The server returned error {r.status_code}'
-                ),
-            }
+            return {"reachable": False, "models": [],
+                    "error": localefmt.chu(f"Máy chủ trả lỗi {r.status_code}", f"The server returned error {r.status_code}")}
         try:
             data = r.json() or {}
         except ValueError:
             # Trả 200 nhưng không phải JSON = có máy chủ ở đó, chỉ là không phải Ollama.
-            return {
-                'reachable': False,
-                'models': [],
-                'error': localefmt.chu(
-                    'Địa chỉ này có máy chủ trả lời nhưng không phải Ollama. Kiểm tra '
-                    'lại cổng (Ollama dùng 11434).',
-                    'A server answers at this address but it is not Ollama. Check '
-                    'the port (Ollama uses 11434).',
-                ),
-            }
-        if 'models' not in data:
-            return {
-                'reachable': False,
-                'models': [],
-                'error': localefmt.chu(
-                    'Địa chỉ này trả lời nhưng không giống Ollama. Kiểm tra lại cổng '
-                    '(Ollama dùng 11434).',
-                    'This address answers but does not look like Ollama. Check the port '
-                    '(Ollama uses 11434).',
-                ),
-            }
-        return {'reachable': True, 'models': data.get('models') or [], 'error': None}
+            return {"reachable": False, "models": [],
+                    "error": localefmt.chu(
+                        "Địa chỉ này có máy chủ trả lời nhưng không phải Ollama. Kiểm tra "
+                        "lại cổng (Ollama dùng 11434).",
+                        "A server answers at this address but it is not Ollama. Check "
+                        "the port (Ollama uses 11434).")}
+        if "models" not in data:
+            return {"reachable": False, "models": [],
+                    "error": localefmt.chu(
+                        "Địa chỉ này trả lời nhưng không giống Ollama. Kiểm tra lại cổng "
+                        "(Ollama dùng 11434).",
+                        "This address answers but does not look like Ollama. Check the port "
+                        "(Ollama uses 11434).")}
+        return {"reachable": True, "models": data.get("models") or [], "error": None}
     except httpx.ConnectError:
-        return {
-            'reachable': False,
-            'models': [],
-            'error': localefmt.chu(
-                'Không nối được. Ollama đã chạy chưa, và địa chỉ có đúng không?',
-                'Could not connect. Is Ollama running, and is the address right?',
-            ),
-        }
+        return {"reachable": False, "models": [],
+                "error": localefmt.chu("Không nối được. Ollama đã chạy chưa, và địa chỉ có đúng không?",
+                                       "Could not connect. Is Ollama running, and is the address right?")}
     except httpx.TimeoutException:
-        return {
-            'reachable': False,
-            'models': [],
-            'error': localefmt.chu(
-                'Hết giờ chờ - máy không trả lời', 'Timed out - the machine did not answer'
-            ),
-        }
+        return {"reachable": False, "models": [],
+                "error": localefmt.chu("Hết giờ chờ - máy không trả lời", "Timed out - the machine did not answer")}
     except Exception as e:
-        return {'reachable': False, 'models': [], 'error': str(e)[:200]}
+        return {"reachable": False, "models": [], "error": str(e)[:200]}
 
 
 async def running_models(endpoint: str, key: str | None = None) -> list:
@@ -245,8 +201,8 @@ async def running_models(endpoint: str, key: str | None = None) -> list:
     try:
         ep = chuan_hoa_endpoint(endpoint)
         async with httpx.AsyncClient(timeout=TIMEOUT_DO) as cli:
-            r = await cli.get(ep + '/api/ps', headers=_headers(key))
-        return (r.json() or {}).get('models') or [] if r.status_code == 200 else []
+            r = await cli.get(ep + "/api/ps", headers=_headers(key))
+        return (r.json() or {}).get("models") or [] if r.status_code == 200 else []
     except Exception:
         return []
 
@@ -255,7 +211,7 @@ async def running_models(endpoint: str, key: str | None = None) -> list:
 # `embeddinggemma`, `nomic-embed-text`, `mxbai-embed-large`, nhưng TRƯỢT đúng những cái phổ
 # biến không có chữ "embed": `all-minilm`, `bge-m3`, `paraphrase-multilingual`. Đặt nhầm một
 # trong số đó làm model chính thì mọi lượt chat chết bằng một câu lỗi khó hiểu.
-_MAU_EMBED = re.compile(r'embed|all-minilm|bge-|gte-|paraphrase-', re.I)
+_MAU_EMBED = re.compile(r"embed|all-minilm|bge-|gte-|paraphrase-", re.I)
 
 
 async def kha_nang(endpoint: str, model: str, key: str | None = None) -> list:
@@ -267,12 +223,11 @@ async def kha_nang(endpoint: str, model: str, key: str | None = None) -> list:
     try:
         ep = chuan_hoa_endpoint(endpoint)
         async with httpx.AsyncClient(timeout=TIMEOUT_DO) as cli:
-            r = await cli.post(
-                ep + '/api/show', headers=_headers(key), json={'model': model, 'name': model}
-            )
+            r = await cli.post(ep + "/api/show", headers=_headers(key),
+                               json={"model": model, "name": model})
         if r.status_code != 200:
             return []
-        kn = (r.json() or {}).get('capabilities')
+        kn = (r.json() or {}).get("capabilities")
         return [str(x).lower() for x in kn] if isinstance(kn, list) else []
     except Exception:
         return []
@@ -285,31 +240,22 @@ def chat_duoc(model: str, kha_nang_list=None) -> bool:
     cố ý: đoán qua tên sai cả hai chiều, còn capabilities thì đúng theo định nghĩa.
     """
     if kha_nang_list:
-        return 'embedding' not in kha_nang_list
-    return not _MAU_EMBED.search(model or '')
+        return "embedding" not in kha_nang_list
+    return not _MAU_EMBED.search(model or "")
 
 
 async def delete_model(endpoint: str, model: str, key: str | None = None) -> dict:
     ep = chuan_hoa_endpoint(endpoint)
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT_DO * 4) as cli:
-            r = await cli.request(
-                'DELETE',
-                ep + '/api/delete',
-                headers=_headers(key),
-                json={'model': model, 'name': model},
-            )
+            r = await cli.request("DELETE", ep + "/api/delete", headers=_headers(key),
+                                  json={"model": model, "name": model})
         if r.status_code in (200, 204):
-            return {'ok': True}
-        return {
-            'ok': False,
-            'error': localefmt.chu(
-                f'Ollama trả lỗi {r.status_code}: ', f'Ollama returned error {r.status_code}: '
-            )
-            + r.text[:200],
-        }
+            return {"ok": True}
+        return {"ok": False, "error": localefmt.chu(f"Ollama trả lỗi {r.status_code}: ",
+                                                    f"Ollama returned error {r.status_code}: ") + r.text[:200]}
     except Exception as e:
-        return {'ok': False, 'error': str(e)[:200]}
+        return {"ok": False, "error": str(e)[:200]}
 
 
 async def pull_stream(endpoint: str, model: str, key: str | None = None):
@@ -321,47 +267,37 @@ async def pull_stream(endpoint: str, model: str, key: str | None = None):
     """
     ep = chuan_hoa_endpoint(endpoint)
     async with httpx.AsyncClient(timeout=TIMEOUT_TAI) as cli:
-        async with cli.stream(
-            'POST',
-            ep + '/api/pull',
-            headers=_headers(key),
-            json={'model': model, 'name': model, 'stream': True},
-        ) as r:
+        async with cli.stream("POST", ep + "/api/pull", headers=_headers(key),
+                              json={"model": model, "name": model, "stream": True}) as r:
             if r.status_code != 200:
                 await r.aread()
-                yield {
-                    'status': 'error',
-                    'error': localefmt.chu(
-                        f'Ollama trả lỗi {r.status_code}', f'Ollama returned error {r.status_code}'
-                    ),
-                }
+                yield {"status": "error", "error": localefmt.chu(f"Ollama trả lỗi {r.status_code}",
+                                                                 f"Ollama returned error {r.status_code}")}
                 return
             async for dong in r.aiter_lines():
-                dong = (dong or '').strip()
+                dong = (dong or "").strip()
                 if not dong:
                     continue
                 try:
                     yield json.loads(dong)
                 except json.JSONDecodeError:
-                    continue  # Ollama chỉ đẩy JSON theo dòng; dòng lạ thì bỏ, không nổ
+                    continue        # Ollama chỉ đẩy JSON theo dòng; dòng lạ thì bỏ, không nổ
 
 
 # ── Đọc cấu hình máy ────────────────────────────────────────────────────────────
 # Chỉ có nghĩa khi same_host() True. Ollama KHÔNG có endpoint nào trả về RAM/GPU của máy nó
 # đang chạy, nên với một địa chỉ ở xa thì Naota không có đường nào biết - phải hỏi người dùng.
 
-
 def _chay(cmd: list) -> str:
     """Chạy một lệnh đọc thông tin, trả stdout hoặc "" nếu máy không có lệnh đó."""
     if not shutil.which(cmd[0]):
-        return ''
+        return ""
     try:
-        r = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=6, creationflags=winproc.no_window()
-        )
-        return r.stdout if r.returncode == 0 else ''
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=6,
+                           creationflags=winproc.no_window())
+        return r.stdout if r.returncode == 0 else ""
     except (OSError, subprocess.SubprocessError):
-        return ''
+        return ""
 
 
 def _ram_gb() -> float:
@@ -373,89 +309,82 @@ def _ram_gb() -> float:
     """
     try:
         import psutil
-
-        return round(psutil.virtual_memory().total / (1024**3), 1)
+        return round(psutil.virtual_memory().total / (1024 ** 3), 1)
     except Exception:
         pass
-    try:  # Linux
-        with open('/proc/meminfo', encoding='utf-8') as f:
+    try:            # Linux
+        with open("/proc/meminfo", encoding="utf-8") as f:
             for d in f:
-                if d.startswith('MemTotal:'):
-                    return round(int(d.split()[1]) / (1024**2), 1)
+                if d.startswith("MemTotal:"):
+                    return round(int(d.split()[1]) / (1024 ** 2), 1)
     except OSError:
         pass
-    if os.name == 'nt':  # Windows - ctypes, không cần cài gì thêm
+    if os.name == "nt":     # Windows - ctypes, không cần cài gì thêm
         try:
             import ctypes
 
             class _Mem(ctypes.Structure):
-                _fields_ = [
-                    ('dwLength', ctypes.c_ulong),
-                    ('dwMemoryLoad', ctypes.c_ulong),
-                    ('ullTotalPhys', ctypes.c_ulonglong),
-                    ('ullAvailPhys', ctypes.c_ulonglong),
-                    ('ullTotalPageFile', ctypes.c_ulonglong),
-                    ('ullAvailPageFile', ctypes.c_ulonglong),
-                    ('ullTotalVirtual', ctypes.c_ulonglong),
-                    ('ullAvailVirtual', ctypes.c_ulonglong),
-                    ('ullAvailExtendedVirtual', ctypes.c_ulonglong),
-                ]
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
 
             m = _Mem()
             m.dwLength = ctypes.sizeof(_Mem)
             if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
-                return round(m.ullTotalPhys / (1024**3), 1)
+                return round(m.ullTotalPhys / (1024 ** 3), 1)
         except Exception:
             pass
-    out = _chay(['sysctl', '-n', 'hw.memsize'])  # macOS
+    out = _chay(["sysctl", "-n", "hw.memsize"])        # macOS
     try:
-        return round(int(out.strip()) / (1024**3), 1)
+        return round(int(out.strip()) / (1024 ** 3), 1)
     except (TypeError, ValueError):
         return 0.0
 
 
 def _gpu() -> tuple:
     """(tên GPU, VRAM GB). Thử NVIDIA rồi AMD; Apple Silicon dùng chung RAM nên xử riêng."""
-    out = _chay(['nvidia-smi', '--query-gpu=name,memory.total', '--format=csv,noheader,nounits'])
+    out = _chay(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
     if out.strip():
         dong = out.strip().splitlines()[0]
-        phan = [x.strip() for x in dong.split(',')]
+        phan = [x.strip() for x in dong.split(",")]
         if len(phan) >= 2:
             try:
                 return phan[0], round(float(phan[1]) / 1024, 1)
             except ValueError:
                 return phan[0], 0.0
-    out = _chay(['rocm-smi', '--showmeminfo', 'vram', '--csv'])
+    out = _chay(["rocm-smi", "--showmeminfo", "vram", "--csv"])
     if out.strip():
         for d in out.splitlines():
-            for o in d.split(','):
+            for o in d.split(","):
                 try:
                     b = int(o.strip())
                 except ValueError:
                     continue
-                if b > 1024**3:  # ô nào ra byte thì đó là dung lượng VRAM
-                    return 'GPU AMD', round(b / (1024**3), 1)
-        return 'GPU AMD', 0.0
+                if b > 1024 ** 3:               # ô nào ra byte thì đó là dung lượng VRAM
+                    return "GPU AMD", round(b / (1024 ** 3), 1)
+        return "GPU AMD", 0.0
     # Apple Silicon: GPU dùng CHUNG bộ nhớ với CPU, nên không có "VRAM" tách riêng. Báo đúng
     # như vậy thay vì bịa một con số - phần gợi ý model đọc has_gpu để biết còn vram_gb=0
     # nghĩa là "cứ tính theo RAM".
-    if deploy_info.host_platform() == 'mac' and la_apple_silicon():
+    if deploy_info.host_platform() == "mac" and la_apple_silicon():
         return APPLE_GPU, 0.0
-    return '', 0.0
+    return "", 0.0
 
 
-APPLE_GPU = 'Apple Silicon (bộ nhớ dùng chung)'
+APPLE_GPU = "Apple Silicon (bộ nhớ dùng chung)"
 
 
 def la_apple_silicon() -> bool:
     """Máy Mac này có chip Apple không. Hỏi PHẦN CỨNG chứ không hỏi `uname -m`: Python bản Intel chạy qua Rosetta thấy
     `uname -m` là x86_64, nên trước đây Mac M-series báo "không có GPU" và gợi ý model ghi "Chạy bằng CPU và RAM" trong khi
     `ollama ps` báo 100% GPU (đã gặp thực tế). `hw.optional.arm64` trả 1 cả khi chạy qua Rosetta."""
-    if (_chay(['sysctl', '-n', 'hw.optional.arm64']) or '').strip() == '1':
+    if (_chay(["sysctl", "-n", "hw.optional.arm64"]) or "").strip() == "1":
         return True
-    if 'apple' in (_chay(['sysctl', '-n', 'machdep.cpu.brand_string']) or '').lower():
+    if "apple" in (_chay(["sysctl", "-n", "machdep.cpu.brand_string"]) or "").lower():
         return True
-    return 'arm' in (_chay(['uname', '-m']) or '').lower()
+    return "arm" in (_chay(["uname", "-m"]) or "").lower()
 
 
 def detect_specs() -> dict:
@@ -469,10 +398,5 @@ def detect_specs() -> dict:
     """
     ten, vram = _gpu()
     ram = _ram_gb()
-    return {
-        'source': 'auto' if ram > 0 else 'unknown',
-        'ram_gb': ram,
-        'has_gpu': bool(ten),
-        'vram_gb': vram,
-        'gpu_name': ten,
-    }
+    return {"source": "auto" if ram > 0 else "unknown", "ram_gb": ram,
+            "has_gpu": bool(ten), "vram_gb": vram, "gpu_name": ten}

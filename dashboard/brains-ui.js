@@ -7,13 +7,13 @@
 // Vẫn giữ "chọn folder ngoài bất kỳ" (option data-custom do app.js thêm).
 // ============================================================
 (function () {
-  const sel = document.getElementById('graphSource');
+  const sel = document.getElementById("graphSource");
   if (!sel) return;
 
   function label(b) {
     // notes_capped = server dừng đếm ở trần, con số là SÀN chứ không phải tổng thật.
     // Thêm dấu + để không nói dối; brain thường không bao giờ chạm trần này.
-    const n = b.notes ? ' · ' + b.notes + (b.notes_capped ? '+' : '') : '';
+    const n = b.notes ? " · " + b.notes + (b.notes_capped ? "+" : "") : "";
     // Không gắn icon: <option> chỉ nhận chữ. Thư mục ngoài được app.js xếp vào
     // <optgroup> riêng nên vẫn phân biệt được mà không cần ký hiệu nào.
     // tên hiển thị (label) tách khỏi thư mục; server luôn trả label, bản cũ chưa có thì dùng tên thư mục.
@@ -22,10 +22,7 @@
 
   // Chuẩn hoá path để so trùng: bỏ dấu phân cách cuối, \ -> /, thường hoá (Windows không phân biệt hoa/thường).
   function normPath(p) {
-    return (p || '')
-      .replace(/[\\/]+$/, '')
-      .replace(/\\/g, '/')
-      .toLowerCase();
+    return (p || "").replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
   }
 
   // Hỏi server 1 path còn là thư mục không. FAIL-SAFE: mọi trường hợp không CHẮC CHẮN (lỗi
@@ -33,10 +30,10 @@
   // → GIỮ entry. Chỉ dọn khi server trả rõ is_dir=false. Tránh xoá nhầm folder ngoài hợp lệ.
   async function pathExists(p) {
     try {
-      const resp = await fetch('/path/exists?path=' + encodeURIComponent(p));
+      const resp = await fetch("/path/exists?path=" + encodeURIComponent(p));
       if (!resp.ok) return { exists: null, is_dir: null };
       const j = await resp.json();
-      if (!j || typeof j.is_dir === 'undefined') return { exists: null, is_dir: null };
+      if (!j || typeof j.is_dir === "undefined") return { exists: null, is_dir: null };
       return j;
     } catch (e) {
       return { exists: null, is_dir: null };
@@ -51,48 +48,38 @@
   async function pruneCustomBrains(realBrains) {
     let moved = false;
     let list;
-    try {
-      list = JSON.parse(localStorage.getItem('naota.brains') || '[]');
-    } catch (e) {
-      list = [];
-    }
+    try { list = JSON.parse(localStorage.getItem("naota.brains") || "[]"); }
+    catch (e) { list = []; }
     if (!Array.isArray(list)) list = [];
     const realPaths = new Set((realBrains || []).map((b) => normPath(b.path)));
     const kept = [];
     for (const b of list) {
       if (!b || !b.path) continue;
-      if (realPaths.has(normPath(b.path))) continue; // đã là não thật -> bỏ thư mục ngoài trùng
+      if (realPaths.has(normPath(b.path))) continue;   // đã là não thật -> bỏ thư mục ngoài trùng
       const chk = await pathExists(b.path);
-      if (chk && chk.is_dir === true) {
-        kept.push(b);
-        continue;
-      } // còn thư mục → giữ
-      if (chk && chk.exists === null) {
-        kept.push(b);
-        continue;
-      } // chưa xác định → giữ
+      if (chk && chk.is_dir === true) { kept.push(b); continue; }   // còn thư mục → giữ
+      if (chk && chk.exists === null) { kept.push(b); continue; }   // chưa xác định → giữ
       // còn lại: đã bị xoá / không phải thư mục → loại
     }
     if (kept.length !== list.length) {
-      localStorage.setItem('naota.brains', JSON.stringify(kept));
+      localStorage.setItem("naota.brains", JSON.stringify(kept));
     }
     // Gỡ các option thư mục ngoài (do app.js đã render) không còn trong danh sách giữ lại.
-    const keepVals = new Set(kept.map((b) => 'path:' + b.path));
-    [...sel.querySelectorAll('option[data-custom]')].forEach((o) => {
+    const keepVals = new Set(kept.map((b) => "path:" + b.path));
+    [...sel.querySelectorAll("option[data-custom]")].forEach((o) => {
       if (keepVals.has(o.value)) return;
-      if (sel.value === o.value) {
-        // đang chọn đúng cái bị gỡ → về brain mặc định
-        sel.value = 'brain';
-        localStorage.setItem('naota.graphSource', 'brain');
-        sel.dispatchEvent(new Event('change'));
+      if (sel.value === o.value) {           // đang chọn đúng cái bị gỡ → về brain mặc định
+        sel.value = "brain";
+        localStorage.setItem("naota.graphSource", "brain");
+        sel.dispatchEvent(new Event("change"));
         moved = true;
       }
       o.remove();
     });
     // Gỡ hết option trong nhóm thì gỡ luôn nhóm, kẻo menu còn trơ lại cái nhãn
     // "Thư mục ngoài" không có gì bên dưới.
-    [...sel.querySelectorAll('optgroup')].forEach((g) => {
-      if (!g.querySelector || !g.querySelector('option')) g.remove();
+    [...sel.querySelectorAll("optgroup")].forEach((g) => {
+      if (!g.querySelector || !g.querySelector("option")) g.remove();
     });
     return moved;
   }
@@ -102,12 +89,11 @@
   // Before a failed first load (the page opened while the server restarted after an update) was never
   // retried, and the saved brain was never restored for the whole visit.
   const RETRY_MS = [2000, 3000, 5000, 8000, 13000, 20000, 30000];
-  let retries = 0,
-    retryTimer = null;
+  let retries = 0, retryTimer = null;
 
   async function fetchBrains() {
     try {
-      const resp = await fetch('/brains');
+      const resp = await fetch("/brains");
       if (!resp || resp.ok === false) return null;
       const data = await resp.json();
       return data && Array.isArray(data.brains) ? data : null;
@@ -123,44 +109,37 @@
       if (restoreSaved && !retryTimer) {
         const wait = RETRY_MS[Math.min(retries, RETRY_MS.length - 1)];
         retries += 1;
-        retryTimer = setTimeout(() => {
-          retryTimer = null;
-          loadBrains(selectPath, restoreSaved);
-        }, wait);
+        retryTimer = setTimeout(() => { retryTimer = null; loadBrains(selectPath, restoreSaved); }, wait);
       }
       return;
     }
     retries = 0;
     // Another load got the list while the boot load waited to try again: it finishes the boot's job (restore the saved
     // brain) instead of a second fetch later.
-    if (retryTimer) {
-      clearTimeout(retryTimer);
-      retryTimer = null;
-      restoreSaved = true;
-    }
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; restoreSaved = true; }
     const brains = data.brains;
     // Redrawing the list is not a brain switch: the brain in use before is selected again afterwards, silently.
     const before = sel.value;
-    [...sel.querySelectorAll('option[data-brain]')].forEach((o) => o.remove());
+    [...sel.querySelectorAll("option[data-brain]")].forEach((o) => o.remove());
 
     const defOpt = sel.querySelector('option[value="brain"]');
     const frag = document.createDocumentFragment();
     // keep the SERVER's order (the owner's own order, then by label; server/brain_order.py), Brain Default
     // included: it no longer sits on top by force. External folders (app.js optgroup) stay after all of these.
     brains.forEach((b) => {
-      const opt = b.is_default && defOpt ? defOpt : document.createElement('option');
+      const opt = b.is_default && defOpt ? defOpt : document.createElement("option");
       if (!b.is_default) {
-        opt.value = 'path:' + b.path;
-        opt.dataset.brain = '1';
+        opt.value = "path:" + b.path;
+        opt.dataset.brain = "1";
       }
       opt.textContent = label(b);
       opt.dataset.brainName = b.name; // tên folder để xoá chính xác, và là khoá của thứ tự đã sắp
-      opt.dataset.brainPath = b.path || '';
+      opt.dataset.brainPath = b.path || "";
       opt.dataset.brainLabel = b.label || b.name;
-      opt.dataset.notes = String(b.notes || 0) + (b.notes_capped ? '+' : '');
+      opt.dataset.notes = String(b.notes || 0) + (b.notes_capped ? "+" : "");
       frag.appendChild(opt);
     });
-    const firstOther = sel.querySelector('optgroup');
+    const firstOther = sel.querySelector("optgroup");
     if (firstOther) sel.insertBefore(frag, firstOther);
     else sel.appendChild(frag);
 
@@ -173,24 +152,24 @@
       } else {
         // The brain in use is gone from the list: deleted (here or on another device), or the saved choice app.js
         // selected at startup no longer exists. Go to Brain Default and say so, so every page follows.
-        sel.value = 'brain';
-        localStorage.setItem('naota.graphSource', 'brain');
-        sel.dispatchEvent(new Event('change'));
+        sel.value = "brain";
+        localStorage.setItem("naota.graphSource", "brain");
+        sel.dispatchEvent(new Event("change"));
       }
     }
 
     if (selectPath) {
-      const want = 'path:' + selectPath;
+      const want = "path:" + selectPath;
       if ([...sel.options].some((o) => o.value === want)) {
         sel.value = want;
-        localStorage.setItem('naota.graphSource', want);
-        sel.dispatchEvent(new Event('change'));
+        localStorage.setItem("naota.graphSource", want);
+        sel.dispatchEvent(new Event("change"));
       }
     } else if (restoreSaved) {
-      const saved = localStorage.getItem('naota.graphSource');
+      const saved = localStorage.getItem("naota.graphSource");
       if (saved && saved !== sel.value && [...sel.options].some((o) => o.value === saved)) {
         sel.value = saved;
-        sel.dispatchEvent(new Event('change'));
+        sel.dispatchEvent(new Event("change"));
       }
     }
   }
@@ -203,11 +182,11 @@
     const fd = new FormData();
     Object.keys(fields).forEach((k) => fd.append(k, fields[k]));
     try {
-      const r = await fetch(url, { method: 'POST', body: fd });
+      const r = await fetch(url, { method: "POST", body: fd });
       const d = await r.json().catch(() => ({}));
-      return d && typeof d === 'object' ? d : {};
+      return d && typeof d === "object" ? d : {};
     } catch (e) {
-      return { ok: false, error: window.t('bpick.net_err'), net: true };
+      return { ok: false, error: window.t("bpick.net_err"), net: true };
     }
   }
   function optionOf(value) {
@@ -215,23 +194,19 @@
   }
 
   async function create(name) {
-    const r = await post('/brains/new', { name: (name || '').trim() });
-    if (!r.ok) return { ok: false, error: r.error || window.t('brains.create_failed') };
-    await loadBrains(r.path, false); // selects the new brain and tells every page
+    const r = await post("/brains/new", { name: (name || "").trim() });
+    if (!r.ok) return { ok: false, error: r.error || window.t("brains.create_failed") };
+    await loadBrains(r.path, false);   // selects the new brain and tells every page
     return r;
   }
 
   // Rename: only the SHOWN name changes, kept inside the brain (Naota/brain.json). The folder stays, so saved
   // choices, bots, reminders, background work and /brains/<folder>/... links keep pointing right. Brain Default too.
   async function rename(value, label) {
-    const r = await post('/brains/label', { brain: value, label: (label || '').trim() });
-    if (!r.ok) return { ok: false, error: r.error || window.t('brains.rename_failed') };
+    const r = await post("/brains/label", { brain: value, label: (label || "").trim() });
+    if (!r.ok) return { ok: false, error: r.error || window.t("brains.rename_failed") };
     await loadBrains(null, false);
-    try {
-      window.dispatchEvent(
-        new CustomEvent('naota:brain-renamed', { detail: { brain: value, label: r.label } }),
-      );
-    } catch (e) {}
+    try { window.dispatchEvent(new CustomEvent("naota:brain-renamed", { detail: { brain: value, label: r.label } })); } catch (e) {}
     return r;
   }
 
@@ -239,18 +214,18 @@
   // folder name typed exactly; the server checks it again.
   async function remove(value, typed) {
     const opt = optionOf(value);
-    if (value === 'brain') return { ok: false, error: window.t('brains.cannot_delete_default') };
-    if (!opt || !opt.dataset.brain) return { ok: false, error: window.t('brains.only_listed') };
+    if (value === "brain") return { ok: false, error: window.t("brains.cannot_delete_default") };
+    if (!opt || !opt.dataset.brain) return { ok: false, error: window.t("brains.only_listed") };
     const name = opt.dataset.brainName;
-    const r = await post('/brains/delete', { name: name, confirm: (typed || '').trim() });
-    if (!r.ok) return { ok: false, error: r.error || window.t('brains.delete_failed') };
+    const r = await post("/brains/delete", { name: name, confirm: (typed || "").trim() });
+    if (!r.ok) return { ok: false, error: r.error || window.t("brains.delete_failed") };
     const wasCurrent = sel.value === value;
     if (wasCurrent) {
-      sel.value = 'brain';
-      localStorage.setItem('naota.graphSource', 'brain');
+      sel.value = "brain";
+      localStorage.setItem("naota.graphSource", "brain");
     }
     await loadBrains(null, false);
-    if (wasCurrent) sel.dispatchEvent(new Event('change'));
+    if (wasCurrent) sel.dispatchEvent(new Event("change"));
     return r;
   }
 
@@ -259,17 +234,16 @@
   // folder by its path: the screen keeps showing the brain it showed.
   async function setDefault(value) {
     const opt = optionOf(value);
-    if (!opt || !opt.dataset.brain) return { ok: false, error: window.t('brains.only_listed') };
-    const def = optionOf('brain');
-    const stayOn =
-      sel.value === 'brain' && def && def.dataset.brainPath ? 'path:' + def.dataset.brainPath : '';
-    const r = await post('/brains/default', { brain: value });
-    if (!r.ok) return { ok: false, error: r.error || window.t('brains.default_failed') };
+    if (!opt || !opt.dataset.brain) return { ok: false, error: window.t("brains.only_listed") };
+    const def = optionOf("brain");
+    const stayOn = sel.value === "brain" && def && def.dataset.brainPath ? "path:" + def.dataset.brainPath : "";
+    const r = await post("/brains/default", { brain: value });
+    if (!r.ok) return { ok: false, error: r.error || window.t("brains.default_failed") };
     await loadBrains(null, false);
     if (stayOn && optionOf(stayOn)) {
       sel.value = stayOn;
-      localStorage.setItem('naota.graphSource', stayOn);
-      sel.dispatchEvent(new Event('change'));
+      localStorage.setItem("naota.graphSource", stayOn);
+      sel.dispatchEvent(new Event("change"));
     }
     return r;
   }
@@ -277,25 +251,21 @@
   // An outside folder only leaves the list (and this browser's memory); nothing on the disk is touched.
   function forget(value) {
     const opt = optionOf(value);
-    if (!opt || !opt.dataset.custom) return { ok: false, error: window.t('brains.only_listed') };
+    if (!opt || !opt.dataset.custom) return { ok: false, error: window.t("brains.only_listed") };
     let list;
-    try {
-      list = JSON.parse(localStorage.getItem('naota.brains') || '[]');
-    } catch (e) {
-      list = [];
-    }
+    try { list = JSON.parse(localStorage.getItem("naota.brains") || "[]"); } catch (e) { list = []; }
     if (!Array.isArray(list)) list = [];
-    list = list.filter((b) => b && 'path:' + b.path !== value);
-    localStorage.setItem('naota.brains', JSON.stringify(list));
+    list = list.filter((b) => b && ("path:" + b.path) !== value);
+    localStorage.setItem("naota.brains", JSON.stringify(list));
     const wasCurrent = sel.value === value;
     if (wasCurrent) {
-      sel.value = 'brain';
-      localStorage.setItem('naota.graphSource', 'brain');
+      sel.value = "brain";
+      localStorage.setItem("naota.graphSource", "brain");
     }
     const grp = opt.parentNode;
     opt.remove();
-    if (grp && grp.tagName === 'OPTGROUP' && !grp.children.length) grp.remove();
-    if (wasCurrent) sel.dispatchEvent(new Event('change'));
+    if (grp && grp.tagName === "OPTGROUP" && !grp.children.length) grp.remove();
+    if (wasCurrent) sel.dispatchEvent(new Event("change"));
     return { ok: true };
   }
 
@@ -306,13 +276,5 @@
 
   loadBrains(null, true);
 
-  window.NaotaBrains = {
-    reload: () => loadBrains(null, false),
-    create,
-    rename,
-    remove,
-    forget,
-    adopt,
-    setDefault,
-  };
+  window.NaotaBrains = { reload: () => loadBrains(null, false), create, rename, remove, forget, adopt, setDefault };
 })();

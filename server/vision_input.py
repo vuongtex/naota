@@ -13,7 +13,6 @@ Only the last user message of a turn ever carries it; history keeps plain text, 
 
 Stdlib only, plus Pillow when present (to shrink big photos); without Pillow a photo under the size cap is sent as is.
 """
-
 from __future__ import annotations
 
 import base64
@@ -22,54 +21,35 @@ import re
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
-MAX_IMAGES = 4  # per turn; customers rarely send more, and each image costs real tokens
-MAX_SIDE = 1568  # Anthropic's recommended long side; larger only costs tokens, never accuracy
-MAX_RAW_BYTES = 4_500_000  # under Anthropic's 5 MB per-image limit, also when Pillow is missing
-MAX_INPUT_BYTES = 25_000_000  # never read a file bigger than this into memory
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+MAX_IMAGES = 4               # per turn; customers rarely send more, and each image costs real tokens
+MAX_SIDE = 1568              # Anthropic's recommended long side; larger only costs tokens, never accuracy
+MAX_RAW_BYTES = 4_500_000    # under Anthropic's 5 MB per-image limit, also when Pillow is missing
+MAX_INPUT_BYTES = 25_000_000 # never read a file bigger than this into memory
 
 # Providers whose bot path can carry image input today. The two remaining CLI brains (Antigravity, Grok Build) take one prompt
 # string with no image channel, so they get the honest label instead.
-SUPPORTED = (
-    'openai',
-    'openrouter',
-    'gemini',
-    'groq',
-    'deepseek',
-    'ollama',
-    'ollama-local',
-    'openai-compat',
-    'anthropic-api',
-    'anthropic',
-    'anthropic-compat',
-    'openai-oauth',
-    'anthropic-cli',
-)
+SUPPORTED = ("openai", "openrouter", "gemini", "groq", "deepseek", "ollama", "ollama-local", "openai-compat",
+             "anthropic-api", "anthropic", "anthropic-compat", "openai-oauth", "anthropic-cli")
 
-_MIME = {
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.png': 'image/png',
-    '.webp': 'image/webp',
-    '.gif': 'image/gif',
-}
-_DATA_URL = re.compile(r'^data:(image/[\w.+-]+);base64,(.+)$', re.S)
+_MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".gif": "image/gif"}
+_DATA_URL = re.compile(r"^data:(image/[\w.+-]+);base64,(.+)$", re.S)
 
 
 def supported(prov: str) -> bool:
     """Can this provider's bot path send image input. Unknown names fall to the Anthropic API path in `_api_stream`, so treat
     an empty provider like that."""
-    return str(prov or 'anthropic-api') in SUPPORTED
+    return str(prov or "anthropic-api") in SUPPORTED
 
 
 def is_image_path(p) -> bool:
-    return Path(str(p or '')).suffix.lower() in IMAGE_EXTS
+    return Path(str(p or "")).suffix.lower() in IMAGE_EXTS
 
 
 def load(path) -> Optional[Tuple[str, str]]:
     """(mime, base64) for one image file, shrunk to `MAX_SIDE` and re-encoded when Pillow is available. None when the file is
     missing, too big, or not an image Pillow can open."""
-    p = Path(str(path or ''))
+    p = Path(str(path or ""))
     try:
         size = p.stat().st_size
     except OSError:
@@ -79,34 +59,34 @@ def load(path) -> Optional[Tuple[str, str]]:
     raw = p.read_bytes()
     try:
         from PIL import Image
-    except Exception:  # noqa: BLE001 - no Pillow: send small files as they are
+    except Exception:      # noqa: BLE001 - no Pillow: send small files as they are
         if size > MAX_RAW_BYTES:
             return None
-        return _MIME.get(p.suffix.lower(), 'image/jpeg'), base64.b64encode(raw).decode('ascii')
+        return _MIME.get(p.suffix.lower(), "image/jpeg"), base64.b64encode(raw).decode("ascii")
     try:
         im = Image.open(io.BytesIO(raw))
         im.load()
-        if getattr(im, 'is_animated', False):
-            im.seek(0)  # a GIF: the first frame is what a person would describe
+        if getattr(im, "is_animated", False):
+            im.seek(0)       # a GIF: the first frame is what a person would describe
         w, h = im.size
         small_enough = max(w, h) <= MAX_SIDE and size <= MAX_RAW_BYTES
-        if small_enough and p.suffix.lower() in ('.jpg', '.jpeg', '.png'):
-            return _MIME[p.suffix.lower()], base64.b64encode(raw).decode('ascii')
+        if small_enough and p.suffix.lower() in (".jpg", ".jpeg", ".png"):
+            return _MIME[p.suffix.lower()], base64.b64encode(raw).decode("ascii")
         if max(w, h) > MAX_SIDE:
             k = MAX_SIDE / float(max(w, h))
             im = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
-        if im.mode in ('RGBA', 'LA', 'P'):
+        if im.mode in ("RGBA", "LA", "P"):
             # Logos and screenshots often have transparency; a white background is what the customer saw in the chat app.
-            im = im.convert('RGBA')
-            bg = Image.new('RGB', im.size, (255, 255, 255))
+            im = im.convert("RGBA")
+            bg = Image.new("RGB", im.size, (255, 255, 255))
             bg.paste(im, mask=im.split()[3])
             im = bg
-        elif im.mode != 'RGB':
-            im = im.convert('RGB')
+        elif im.mode != "RGB":
+            im = im.convert("RGB")
         buf = io.BytesIO()
-        im.save(buf, 'JPEG', quality=85, optimize=True)
-        return 'image/jpeg', base64.b64encode(buf.getvalue()).decode('ascii')
-    except Exception:  # noqa: BLE001 - a file Pillow cannot read is not an image we can show
+        im.save(buf, "JPEG", quality=85, optimize=True)
+        return "image/jpeg", base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:      # noqa: BLE001 - a file Pillow cannot read is not an image we can show
         return None
 
 
@@ -116,9 +96,9 @@ def user_parts(text: str, paths) -> Optional[list]:
     imgs = [x for x in (load(p) for p in list(paths or [])[:MAX_IMAGES]) if x]
     if not imgs:
         return None
-    parts: list = [{'type': 'text', 'text': str(text or '')}]
+    parts: list = [{"type": "text", "text": str(text or "")}]
     for mime, b64 in imgs:
-        parts.append({'type': 'image_url', 'image_url': {'url': f'data:{mime};base64,{b64}'}})
+        parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
     return parts
 
 
@@ -127,27 +107,24 @@ def content_text(content) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return '\n'.join(
-            str(p.get('text') or '')
-            for p in content
-            if isinstance(p, dict) and p.get('type') in ('text', 'input_text', 'output_text')
-        ).strip()
-    return str(content or '')
+        return "\n".join(str(p.get("text") or "") for p in content
+                         if isinstance(p, dict) and p.get("type") in ("text", "input_text", "output_text")).strip()
+    return str(content or "")
 
 
 def _images_of(content) -> List[Tuple[str, str]]:
     out = []
     if isinstance(content, list):
         for p in content:
-            if isinstance(p, dict) and p.get('type') == 'image_url':
-                m = _DATA_URL.match(str((p.get('image_url') or {}).get('url') or ''))
+            if isinstance(p, dict) and p.get("type") == "image_url":
+                m = _DATA_URL.match(str((p.get("image_url") or {}).get("url") or ""))
                 if m:
                     out.append((m.group(1), m.group(2)))
     return out
 
 
 def has_images(messages) -> bool:
-    return any(_images_of(m.get('content')) for m in (messages or []) if isinstance(m, dict))
+    return any(_images_of(m.get("content")) for m in (messages or []) if isinstance(m, dict))
 
 
 def split_last_images(messages) -> Tuple[list, List[Tuple[str, str]]]:
@@ -156,7 +133,7 @@ def split_last_images(messages) -> Tuple[list, List[Tuple[str, str]]]:
     imgs: List[Tuple[str, str]] = []
     out = []
     for m in messages or []:
-        c = m.get('content')
+        c = m.get("content")
         if isinstance(c, list):
             imgs += _images_of(c)
             m = dict(m, content=content_text(c))
@@ -177,47 +154,35 @@ def to_anthropic(content):
     for p in content:
         if not isinstance(p, dict):
             continue
-        if p.get('type') == 'text':
-            blocks.append({'type': 'text', 'text': str(p.get('text') or '')})
-        elif p.get('type') == 'image_url':
-            m = _DATA_URL.match(str((p.get('image_url') or {}).get('url') or ''))
+        if p.get("type") == "text":
+            blocks.append({"type": "text", "text": str(p.get("text") or "")})
+        elif p.get("type") == "image_url":
+            m = _DATA_URL.match(str((p.get("image_url") or {}).get("url") or ""))
             if m:
-                blocks.append(
-                    {
-                        'type': 'image',
-                        'source': {'type': 'base64', 'media_type': m.group(1), 'data': m.group(2)},
-                    }
-                )
+                blocks.append({"type": "image", "source": {"type": "base64", "media_type": m.group(1), "data": m.group(2)}})
     # Anthropic reads images best placed BEFORE the question.
-    return [b for b in blocks if b['type'] == 'image'] + [b for b in blocks if b['type'] != 'image']
+    return [b for b in blocks if b["type"] == "image"] + [b for b in blocks if b["type"] != "image"]
 
 
 def anthropic_blocks(text: str, imgs: List[Tuple[str, str]]) -> list:
     """Content blocks for a Claude Code turn: images first, then the prompt text."""
-    return [
-        {'type': 'image', 'source': {'type': 'base64', 'media_type': mime, 'data': b64}}
-        for mime, b64 in imgs
-    ] + [{'type': 'text', 'text': str(text or '')}]
+    return ([{"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}} for mime, b64 in imgs]
+            + [{"type": "text", "text": str(text or "")}])
 
 
-def to_responses(content, role: str = 'user') -> list:
+def to_responses(content, role: str = "user") -> list:
     """OpenAI-shape content -> Responses API content items (ChatGPT plan, Codex backend)."""
-    ttype = 'input_text' if role == 'user' else 'output_text'
+    ttype = "input_text" if role == "user" else "output_text"
     if not isinstance(content, list):
-        return [{'type': ttype, 'text': str(content or '')}]
+        return [{"type": ttype, "text": str(content or "")}]
     items = []
     for p in content:
         if not isinstance(p, dict):
             continue
-        if p.get('type') == 'text':
-            items.append({'type': ttype, 'text': str(p.get('text') or '')})
-        elif p.get('type') == 'image_url' and role == 'user':
-            items.append(
-                {
-                    'type': 'input_image',
-                    'image_url': str((p.get('image_url') or {}).get('url') or ''),
-                }
-            )
+        if p.get("type") == "text":
+            items.append({"type": ttype, "text": str(p.get("text") or "")})
+        elif p.get("type") == "image_url" and role == "user":
+            items.append({"type": "input_image", "image_url": str((p.get("image_url") or {}).get("url") or "")})
     return items
 
 
@@ -225,9 +190,7 @@ def to_responses(content, role: str = 'user') -> list:
 # Telegram, Zalo Bot, Slack and WhatsApp download a file and put one line in the text: "[Người dùng gửi ảnh qua Telegram,
 # gateway đã tải về: <path>]". For the owner's own chat that line is useful (a CLI engine opens the path). For a bot talking
 # to a stranger it is wrong twice: the model cannot open it (no tools) and the line leaks a server path the model may repeat.
-_MARKER = re.compile(
-    r'\[(?:Người dùng|The user|User) (?:gửi|sent)[^\]\n]*?(?:đã tải về|downloaded(?: to)?):\s*([^\]\n]+?)\]'
-)
+_MARKER = re.compile(r"\[(?:Người dùng|The user|User) (?:gửi|sent)[^\]\n]*?(?:đã tải về|downloaded(?: to)?):\s*([^\]\n]+?)\]")
 
 
 def take_image_markers(text: str, root=None) -> Tuple[str, List[str]]:
@@ -248,9 +211,9 @@ def take_image_markers(text: str, root=None) -> Tuple[str, List[str]]:
         except OSError:
             return m.group(0)
         paths.append(str(rp))
-        return ''
+        return ""
 
-    out = _MARKER.sub(_sub, str(text or ''))
+    out = _MARKER.sub(_sub, str(text or ""))
     return out.strip(), paths
 
 
@@ -260,33 +223,29 @@ def take_image_markers(text: str, root=None) -> Tuple[str, List[str]]:
 # `naota_describe_image`, which looked through the signed-in ChatGPT plan and only inside the brain, while the upload
 # area is outside it: on an API key the pasted screenshot was never seen. Same rule as the customer bots:
 # the image rides the turn itself and the model running it looks.
-_UPLOAD_BLOCK = re.compile(r'\[File đính kèm để ĐỌC \(đường dẫn\):\n((?:- [^\n]+\n?)+)')
+_UPLOAD_BLOCK = re.compile(r"\[File đính kèm để ĐỌC \(đường dẫn\):\n((?:- [^\n]+\n?)+)")
 
 # Model-facing, so English (docs/quy-uoc-dev.md). The path stays in the text for a reply that embeds or saves the file.
-UPLOAD_IMAGE_NOTE = (
-    '[The attached image(s) above are included in this message: look at them directly. No tool is '
-    'needed to see them.]'
-)
-UPLOAD_IMAGE_DROPPED = (
-    '[This model did not accept image input, so the attached image(s) were removed from this '
-    'message. Tell the user plainly that this model cannot see images and suggest a model that can; '
-    'never describe an image you have not seen.]'
-)
+UPLOAD_IMAGE_NOTE = ("[The attached image(s) above are included in this message: look at them directly. No tool is "
+                     "needed to see them.]")
+UPLOAD_IMAGE_DROPPED = ("[This model did not accept image input, so the attached image(s) were removed from this "
+                        "message. Tell the user plainly that this model cannot see images and suggest a model that can; "
+                        "never describe an image you have not seen.]")
 
 
 def upload_image_paths(text, allowed=None) -> List[str]:
     """Image paths listed in the dashboard's upload block of `text`, in order, at most `MAX_IMAGES`. `allowed(path)` must
     say yes to each one (the caller passes the hub's own-upload check, so a turn only ever sends its own uploads)."""
     out: List[str] = []
-    for m in _UPLOAD_BLOCK.finditer(str(text or '')):
+    for m in _UPLOAD_BLOCK.finditer(str(text or "")):
         for line in m.group(1).splitlines():
-            raw = line[2:].strip() if line.startswith('- ') else ''
+            raw = line[2:].strip() if line.startswith("- ") else ""
             if not raw or not is_image_path(raw):
                 continue
             try:
                 if allowed is not None and not allowed(raw):
                     continue
-            except Exception:  # noqa: BLE001 - a check that breaks sends nothing, never the file
+            except Exception:      # noqa: BLE001 - a check that breaks sends nothing, never the file
                 continue
             if raw not in out:
                 out.append(raw)
@@ -298,13 +257,13 @@ def attach_upload_images(messages, allowed=None) -> Tuple[list, bool]:
     block, becomes text plus image parts. Everything else is returned untouched, and so is the list when no image
     could be loaded."""
     msgs = list(messages or [])
-    if not msgs or not isinstance(msgs[-1], dict) or msgs[-1].get('role') != 'user':
+    if not msgs or not isinstance(msgs[-1], dict) or msgs[-1].get("role") != "user":
         return msgs, False
-    text = msgs[-1].get('content')
+    text = msgs[-1].get("content")
     if not isinstance(text, str):
         return msgs, False
     paths = upload_image_paths(text, allowed)
-    parts = user_parts(text + '\n\n' + UPLOAD_IMAGE_NOTE, paths) if paths else None
+    parts = user_parts(text + "\n\n" + UPLOAD_IMAGE_NOTE, paths) if paths else None
     if not parts:
         return msgs, False
     msgs[-1] = dict(msgs[-1], content=parts)
@@ -314,10 +273,8 @@ def attach_upload_images(messages, allowed=None) -> Tuple[list, bool]:
 def drop_upload_images(messages) -> list:
     """The retry after a model refused image input: images removed, and the note about them replaced by one that says so."""
     out = strip_images(messages)
-    if out and isinstance(out[-1], dict) and isinstance(out[-1].get('content'), str):
-        out[-1] = dict(
-            out[-1], content=out[-1]['content'].replace(UPLOAD_IMAGE_NOTE, UPLOAD_IMAGE_DROPPED)
-        )
+    if out and isinstance(out[-1], dict) and isinstance(out[-1].get("content"), str):
+        out[-1] = dict(out[-1], content=out[-1]["content"].replace(UPLOAD_IMAGE_NOTE, UPLOAD_IMAGE_DROPPED))
     return out
 
 
@@ -328,24 +285,15 @@ def drop_upload_images(messages) -> list:
 # photo was only too heavy. Before, that error went down the same road as a model with no eyes: the owner's chat told the
 # model to say it cannot see images, and a customer bot paid another brain to look. One smaller copy, same model, first.
 _SIZE_ERROR = re.compile(
-    r'\b413\b|too[ _]large|too big|request_too_large|image_too_large|payload|'
-    r'exceed\w*[^.\n]{0,60}?(?:\d+(?:\.\d+)?\s*(?:bytes?|kib|kb|mib|mb)\b|\bsize\b)',
-    re.I,
-)
-_BYTE_SIZE = re.compile(r'\b(\d+(?:\.\d+)?)\s*(bytes?|kib|kb|mib|mb|gib|gb)\b', re.I)
-_BYTE_UNITS = {
-    'byte': 1,
-    'bytes': 1,
-    'kb': 1024,
-    'kib': 1024,
-    'mb': 1024**2,
-    'mib': 1024**2,
-    'gb': 1024**3,
-    'gib': 1024**3,
-}
-_LIMIT_MIN, _LIMIT_MAX = 64 * 1024, 512 * 1024**2
-SHRINK_MIN_PER_IMAGE = 96 * 1024  # base64 chars; below this a photo stops being readable
-SHRINK_DEFAULT_RATIO = 0.45  # no cap in the error: aim the images at under half their size
+    r"\b413\b|too[ _]large|too big|request_too_large|image_too_large|payload|"
+    r"exceed\w*[^.\n]{0,60}?(?:\d+(?:\.\d+)?\s*(?:bytes?|kib|kb|mib|mb)\b|\bsize\b)",
+    re.I)
+_BYTE_SIZE = re.compile(r"\b(\d+(?:\.\d+)?)\s*(bytes?|kib|kb|mib|mb|gib|gb)\b", re.I)
+_BYTE_UNITS = {"byte": 1, "bytes": 1, "kb": 1024, "kib": 1024, "mb": 1024 ** 2, "mib": 1024 ** 2,
+               "gb": 1024 ** 3, "gib": 1024 ** 3}
+_LIMIT_MIN, _LIMIT_MAX = 64 * 1024, 512 * 1024 ** 2
+SHRINK_MIN_PER_IMAGE = 96 * 1024       # base64 chars; below this a photo stops being readable
+SHRINK_DEFAULT_RATIO = 0.45            # no cap in the error: aim the images at under half their size
 _SHRINK_SIDES = (1280, 1024, 768, 512)
 _SHRINK_QUALITIES = (80, 65, 50)
 
@@ -356,27 +304,21 @@ _SHRINK_QUALITIES = (80, 65, 50)
 # a smaller photo fixes neither, so the shrink retry only spent another request (and hit the same per-minute wall).
 # A byte quantity or a body-too-large phrase keeps it a byte cap even when token or throttle words ride along
 # ("Max body size is 20MB (about 1,000,000 tokens)").
-_BYTE_QUANTITY = re.compile(r'\b\d+(?:\.\d+)?\s*(?:bytes?|kib|kb|mib|mb|gib|gb)\b', re.I)
+_BYTE_QUANTITY = re.compile(r"\b\d+(?:\.\d+)?\s*(?:bytes?|kib|kb|mib|mb|gib|gb)\b", re.I)
 _BODY_TOO_LARGE = re.compile(
-    r'request entity too large|payload too large|request_too_large|image_too_large|request exceeds the maximum size|'
-    r'(?:image|media|request body|body size|payload size|request size)(?: is)? (?:too large|too big)|'
-    r'image (?:size |dimensions )?exceed|make sure your payload is below',
-    re.I,
-)
+    r"request entity too large|payload too large|request_too_large|image_too_large|request exceeds the maximum size|"
+    r"(?:image|media|request body|body size|payload size|request size)(?: is)? (?:too large|too big)|"
+    r"image (?:size |dimensions )?exceed|make sure your payload is below", re.I)
 _TOKEN_CAP = re.compile(
-    r'\(tpm\)|\b(?:\d[\d,]*[km]?\s*tokens?|tokens?\s*(?:per minute|/min|limit)|too many tokens|prompt is too long|'
-    r'(?:maximum )?context (?:length|size|window)|maximum context)\b',
-    re.I,
-)
-_THROTTLE = re.compile(
-    r'rate[ _]limit|too many requests|requests per minute|\(rpm\)|try again in', re.I
-)
+    r"\(tpm\)|\b(?:\d[\d,]*[km]?\s*tokens?|tokens?\s*(?:per minute|/min|limit)|too many tokens|prompt is too long|"
+    r"(?:maximum )?context (?:length|size|window)|maximum context)\b", re.I)
+_THROTTLE = re.compile(r"rate[ _]limit|too many requests|requests per minute|\(rpm\)|try again in", re.I)
 
 
 def is_size_error(text) -> bool:
     """Does a provider error say the request (or one image in it) was too BIG in bytes, as opposed to not taking images at
     all, or being over a token or rate limit that a smaller photo would not fix."""
-    s = str(text or '')
+    s = str(text or "")
     if not _SIZE_ERROR.search(s):
         return False
     if _BYTE_QUANTITY.search(s) or _BODY_TOO_LARGE.search(s):
@@ -388,7 +330,7 @@ def parse_payload_limit_bytes(text) -> Optional[int]:
     """The byte cap a size error declares, or None. With two sizes ("18.5 MB exceeds 10 MB") the smaller is the cap, since
     the error fires only when the sent size is over it."""
     found = []
-    for num, unit in _BYTE_SIZE.findall(str(text or '')):
+    for num, unit in _BYTE_SIZE.findall(str(text or "")):
         size = int(float(num) * _BYTE_UNITS.get(unit.lower(), 0))
         if _LIMIT_MIN <= size <= _LIMIT_MAX:
             found.append(size)
@@ -413,26 +355,25 @@ def _water_fill(lengths: List[int], total_budget: int) -> Optional[int]:
 def _image_parts(messages):
     """(message index, part index, mime, base64) of every inline image."""
     for mi, m in enumerate(messages or []):
-        c = m.get('content') if isinstance(m, dict) else None
+        c = m.get("content") if isinstance(m, dict) else None
         if not isinstance(c, list):
             continue
         for pi, p in enumerate(c):
-            if isinstance(p, dict) and p.get('type') == 'image_url':
-                hit = _DATA_URL.match(str((p.get('image_url') or {}).get('url') or ''))
+            if isinstance(p, dict) and p.get("type") == "image_url":
+                hit = _DATA_URL.match(str((p.get("image_url") or {}).get("url") or ""))
                 if hit:
                     yield mi, pi, hit.group(1), hit.group(2)
 
 
 def _serialized_len(messages) -> int:
     import json
-
     try:
         return len(json.dumps(messages, ensure_ascii=False))
     except (TypeError, ValueError):
         return 0
 
 
-def shrink_target(messages, error_text: str = '') -> Optional[int]:
+def shrink_target(messages, error_text: str = "") -> Optional[int]:
     """Per-image base64 ceiling for the retry, or None when shrinking images cannot fix the request (no images, or the
     text alone is already over the declared cap)."""
     lengths = [len(b64) for _, _, _, b64 in _image_parts(messages)]
@@ -459,33 +400,28 @@ def _reencode(b64: str, target: int) -> Optional[str]:
     without Pillow or for bytes Pillow cannot open."""
     try:
         from PIL import Image
-
         im = Image.open(io.BytesIO(base64.b64decode(b64)))
         im.load()
-        if getattr(im, 'is_animated', False):
+        if getattr(im, "is_animated", False):
             im.seek(0)
-        if im.mode in ('RGBA', 'LA', 'P'):
-            im = im.convert('RGBA')
-            bg = Image.new('RGB', im.size, (255, 255, 255))
+        if im.mode in ("RGBA", "LA", "P"):
+            im = im.convert("RGBA")
+            bg = Image.new("RGB", im.size, (255, 255, 255))
             bg.paste(im, mask=im.split()[3])
             im = bg
-        elif im.mode != 'RGB':
-            im = im.convert('RGB')
-    except Exception:  # noqa: BLE001 - no Pillow, or not an image: nothing to shrink
+        elif im.mode != "RGB":
+            im = im.convert("RGB")
+    except Exception:      # noqa: BLE001 - no Pillow, or not an image: nothing to shrink
         return None
     best = None
     w, h = im.size
     for side in _SHRINK_SIDES:
         k = min(1.0, side / float(max(w, h)))
-        cur = (
-            im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
-            if k < 1.0
-            else im
-        )
+        cur = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS) if k < 1.0 else im
         for q in _SHRINK_QUALITIES:
             buf = io.BytesIO()
-            cur.save(buf, 'JPEG', quality=q, optimize=True)
-            out = base64.b64encode(buf.getvalue()).decode('ascii')
+            cur.save(buf, "JPEG", quality=q, optimize=True)
+            out = base64.b64encode(buf.getvalue()).decode("ascii")
             if best is None or len(out) < len(best):
                 best = out
             if len(out) <= target:
@@ -493,7 +429,7 @@ def _reencode(b64: str, target: int) -> Optional[str]:
     return best
 
 
-def shrink_images(messages, error_text: str = '') -> Tuple[list, bool]:
+def shrink_images(messages, error_text: str = "") -> Tuple[list, bool]:
     """(messages, True when the images were made materially smaller). Copy-on-write: the list given is never changed.
     False means the retry would only meet the same error, so the caller goes on as before (drop the images, or borrow
     another brain's eyes)."""
@@ -509,11 +445,9 @@ def shrink_images(messages, error_text: str = '') -> Tuple[list, bool]:
             after += len(b64)
             continue
         after += len(new)
-        content = list(out[mi]['content'])
-        content[pi] = dict(
-            content[pi],
-            image_url=dict(content[pi].get('image_url') or {}, url=f'data:image/jpeg;base64,{new}'),
-        )
+        content = list(out[mi]["content"])
+        content[pi] = dict(content[pi], image_url=dict(content[pi].get("image_url") or {},
+                                                       url=f"data:image/jpeg;base64,{new}"))
         out[mi] = dict(out[mi], content=content)
     # Under 5% smaller is the same request again, and the same error.
     if not before or after > before * 0.95:

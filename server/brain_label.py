@@ -10,7 +10,6 @@ So a rename only changes a LABEL. The folder, and every address and link built o
 label lives inside the brain (`Naota/brain.json`), so the git backup carries it to every machine that shares the brain,
 and a brain copied to another install keeps its name.
 """
-
 from __future__ import annotations
 
 import json
@@ -19,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 MAX_LEN = 60
-FILE = Path('Naota') / 'brain.json'
+FILE = Path("Naota") / "brain.json"
 
 
 def _file(root) -> Path:
@@ -28,18 +27,18 @@ def _file(root) -> Path:
 
 def clean(label) -> str:
     """One line, no control characters, at most MAX_LEN characters."""
-    s = ' '.join(str(label or '').split())
-    s = ''.join(ch for ch in s if ch.isprintable())
+    s = " ".join(str(label or "").split())
+    s = "".join(ch for ch in s if ch.isprintable())
     return s[:MAX_LEN].strip()
 
 
 def read(root) -> str:
     """The label set for this brain, or "" when none is set (the folder name is then the name)."""
     try:
-        d = json.loads(_file(root).read_text(encoding='utf-8'))
+        d = json.loads(_file(root).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return ''
-    return clean(d.get('name')) if isinstance(d, dict) else ''
+        return ""
+    return clean(d.get("name")) if isinstance(d, dict) else ""
 
 
 def display(root) -> str:
@@ -53,19 +52,19 @@ def write(root, label) -> str:
     p = _file(root)
     name = clean(label)
     try:
-        d = json.loads(p.read_text(encoding='utf-8'))
+        d = json.loads(p.read_text(encoding="utf-8"))
         if not isinstance(d, dict):
             d = {}
     except (OSError, ValueError):
         d = {}
     if not name or name == Path(str(root)).name:
-        d.pop('name', None)
+        d.pop("name", None)
     else:
-        d['name'] = name
+        d["name"] = name
     if d:
         p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_name(p.name + '.tmp')
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         os.replace(tmp, p)
     elif p.exists():
         p.unlink()
@@ -81,7 +80,7 @@ def taken_by(brains_dir, label, except_root=None) -> Optional[str]:
     skip = Path(str(except_root)).resolve() if except_root else None
     try:
         for p in Path(brains_dir).iterdir():
-            if not p.is_dir() or p.name.startswith('.'):
+            if not p.is_dir() or p.name.startswith("."):
                 continue
             if skip is not None and p.resolve() == skip:
                 continue

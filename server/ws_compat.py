@@ -20,7 +20,6 @@ value uvicorn's __init__ stored on the instance. The cost is bandwidth only: cha
 ceiling). Every launch path but `python main.py` has loaded uvicorn before main, so the patch applies at once; otherwise
 a one-shot import hook applies it the moment `uvicorn.config` loads, before any Config exists.
 """
-
 from __future__ import annotations
 
 import importlib.abc
@@ -31,14 +30,14 @@ import sys
 
 def wanted() -> bool:
     """True when the operator asked to keep WebSocket compression on."""
-    return str(os.environ.get('NAOTA_WS_DEFLATE', '')).strip().lower() in ('1', 'true', 'yes', 'on')
+    return str(os.environ.get("NAOTA_WS_DEFLATE", "")).strip().lower() in ("1", "true", "yes", "on")
 
 
 def disable_deflate() -> bool:
     """Make every uvicorn Config report ws_per_message_deflate=False. Returns True when applied."""
     if wanted():
         return False
-    mod = sys.modules.get('uvicorn.config')
+    mod = sys.modules.get("uvicorn.config")
     if mod is not None:
         _patch(mod)
     elif not any(isinstance(f, _PatchOnLoad) for f in sys.meta_path):
@@ -54,7 +53,7 @@ class _PatchOnLoad(importlib.abc.MetaPathFinder):
     """Patches `uvicorn.config` right after it is executed, then removes itself."""
 
     def find_spec(self, name, path=None, target=None):
-        if name != 'uvicorn.config':
+        if name != "uvicorn.config":
             return None
         spec = importlib.machinery.PathFinder.find_spec(name, path)
         if spec is None or spec.loader is None:
@@ -66,6 +65,5 @@ class _PatchOnLoad(importlib.abc.MetaPathFinder):
             _patch(module)
             if self in sys.meta_path:
                 sys.meta_path.remove(self)
-
         spec.loader.exec_module = exec_module
         return spec

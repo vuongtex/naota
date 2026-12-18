@@ -8,95 +8,65 @@
 // Xem bot-chuyen-trach-spec
 // ============================================================
 (function () {
-  'use strict';
+  "use strict";
 
   // Locale để định dạng số/ngày. Lấy từ i18n chứ KHÔNG khoá "vi-VN": người dùng đổi
   // ngôn ngữ giao diện thì ngày giờ phải đổi theo, nếu không thì nửa màn hình tiếng Anh
   // mà ngày vẫn dd/mm/yyyy kiểu Việt.
-  const LOC = () => (window.NaotaI18n && NaotaI18n.locale()) || 'vi-VN';
+  const LOC = () => (window.NaotaI18n && NaotaI18n.locale()) || "vi-VN";
   function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
   // (i) button (info-tip.js): explanations sit behind it; without the helper (Node tests) they draw open.
-  function infoBtn() {
-    var J = typeof window !== 'undefined' && window.NaotaInfo;
-    return J ? J.btn(window.t('info.more')) : '';
-  }
+  function infoBtn() { var J = typeof window !== "undefined" && window.NaotaInfo; return J ? J.btn(window.t("info.more")) : ""; }
   function infoBody(html) {
-    var J = typeof window !== 'undefined' && window.NaotaInfo;
-    return J ? J.body(html) : '<div class="info-body">' + html + '</div>';
+    var J = typeof window !== "undefined" && window.NaotaInfo;
+    return J ? J.body(html) : '<div class="info-body">' + html + "</div>";
   }
-  function el(html) {
-    var d = document.createElement('div');
-    d.innerHTML = html.trim();
-    return d.firstChild;
-  }
-  function brain() {
-    try {
-      return (window.currentBrainPath && window.currentBrainPath()) || 'brain';
-    } catch (e) {
-      return 'brain';
-    }
-  }
+  function el(html) { var d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstChild; }
+  function brain() { try { return (window.currentBrainPath && window.currentBrainPath()) || "brain"; } catch (e) { return "brain"; } }
   // What the brain picker shows (brains-ui.js data-brain-label), never the address: brain() is "brain" for the
   // default brain and a full server path for the others.
   function tenBrain() {
     try {
-      var o = document.getElementById('graphSource');
+      var o = document.getElementById("graphSource");
       o = o && o.options[o.selectedIndex];
       if (o && o.dataset.brainLabel) return o.dataset.brainLabel;
     } catch (e) {}
     var b = brain();
-    return b === 'brain' ? 'Brain Default' : b.split(/[\\/]/).filter(Boolean).pop();
+    return b === "brain" ? "Brain Default" : b.split(/[\\/]/).filter(Boolean).pop();
   }
 
   async function api(url, opts) {
     var r = await fetch(url, opts || {});
     var d = null;
-    try {
-      d = await r.json();
-    } catch (e) {
-      d = {};
-    }
-    if (!r.ok || d.ok === false)
-      throw new Error((d && d.error) || window.t('cb.loi_ma', { ma: r.status }));
+    try { d = await r.json(); } catch (e) { d = {}; }
+    if (!r.ok || d.ok === false) throw new Error((d && d.error) || window.t("cb.loi_ma", { ma: r.status }));
     return d;
   }
   function fd(obj) {
     var f = new FormData();
-    Object.keys(obj || {}).forEach(function (k) {
-      if (obj[k] != null) f.append(k, obj[k]);
-    });
+    Object.keys(obj || {}).forEach(function (k) { if (obj[k] != null) f.append(k, obj[k]); });
     return f;
   }
 
   // Bốn trạng thái THẬT, không phải hai. "Bot chết âm thầm" là thứ chủ chỉ phát hiện khi
   // có người phàn nàn, nên lỗi phải là một ô màu nhìn thấy được chứ không phải sự vắng mặt.
   var TRANG_THAI = {
-    running: { nhan: 'cb.tt_dang_chay', mau: 'ok' },
-    starting: { nhan: 'cb.tt_khoi_dong', mau: 'wait' },
-    error: { nhan: 'cb.tt_loi', mau: 'err' },
-    off: { nhan: 'cb.tt_tat', mau: 'off' },
+    running:  { nhan: "cb.tt_dang_chay", mau: "ok" },
+    starting: { nhan: "cb.tt_khoi_dong", mau: "wait" },
+    error:    { nhan: "cb.tt_loi", mau: "err" },
+    off:      { nhan: "cb.tt_tat", mau: "off" },
   };
 
   // Nhãn + cảnh báo của từng mức quyền do SERVER cấp (kèm trong GET /chatbots). Không chép
   // cứng ở đây: chép rồi thì một hôm server siết thêm rào mà ô cảnh báo vẫn hứa như cũ, và
   // chủ bấm đồng ý dựa trên một câu đã sai.
-  var _bots = [],
-    _q = '',
-    _host = null,
-    _mucDS = [],
-    _timer = null,
-    _dauVet = '';
+  var _bots = [], _q = "", _host = null, _mucDS = [], _timer = null, _dauVet = "";
   // Danh sách kênh do SERVER cấp (kèm chỗ lấy token và kênh đó KHÔNG làm được gì). Không chép
   // cứng ở đây: hôm nào Zalo mở API gửi tài liệu thì server đổi một chỗ, giao diện theo ngay.
-  var _kenhDS = [],
-    _kenhLoc = '';
+  var _kenhDS = [], _kenhLoc = "";
   // Tài khoản kênh chưa bot nào trực (server cấp kèm GET /chatbots). Form tạo bot cho CHỌN
   // trong danh sách này thay vì bắt dán token; dán token mới cũng được, và token đó thành một
   // tài khoản ở tab Tài khoản bot.
@@ -104,41 +74,25 @@
   // Tài khoản kênh đang do MỘT bot trực: form Bot mới hiện chúng mờ kèm tên bot giữ, thay vì giấu đi.
   var _tkBan = [];
   // The system timezone (Settings, locale.tz) from GET /chatbots: what "Follow the system" means in the active-hours picker.
-  var _systemTz = '';
+  var _systemTz = "";
 
   // Kênh KHÔNG đoán theo id: mọi thứ (nhãn, logo, năng lực) lấy từ danh sách server cấp. Kênh
   // lạ (server mới có kênh mà giao diện cũ) thì hiện tên trần, không vẽ nhầm logo kênh khác.
   function kenhCua(id) {
     for (var i = 0; i < _kenhDS.length; i++) if (_kenhDS[i].id === id) return _kenhDS[i];
-    return {
-      id: id || '',
-      nhan: id || '',
-      logo: '',
-      lay_token: '',
-      co_nhom: false,
-      gui_tai_lieu: false,
-      tien_to_ten: '',
-      tom_tat: '',
-      nang_luc: {},
-    };
+    return { id: id || "", nhan: id || "", logo: "", lay_token: "", co_nhom: false, gui_tai_lieu: false,
+             tien_to_ten: "", tom_tat: "", nang_luc: {} };
   }
   function logoKenh(id, size) {
     var k = kenhCua(id);
-    return k.logo ? Icons.kenh(k.logo, { size: size || '13px' }) : '';
+    return k.logo ? Icons.kenh(k.logo, { size: size || "13px" }) : "";
   }
 
   // Nhãn kênh: LOGO + tên. Đây là thứ phân biệt hai con bot trong cùng một lưới thẻ, nên nó
   // phải bắt mắt trước khi người ta kịp đọc chữ - xem khối chú thích ở Icons.kenh.
   function chipKenh(id, cls) {
-    return (
-      '<span class="cb-kenh-chip ' +
-      (cls || '') +
-      '">' +
-      logoKenh(id) +
-      ' ' +
-      esc(kenhCua(id).nhan) +
-      '</span>'
-    );
+    return '<span class="cb-kenh-chip ' + (cls || "") + '">' + logoKenh(id) +
+           " " + esc(kenhCua(id).nhan) + "</span>";
   }
   // Chip MỘT tài khoản kênh trên thẻ bot: logo kênh + tên tài khoản phía nền tảng.
   // Tên hiện trên chip kênh. Kênh có tiền tố tên (Telegram "@") thì id CHÍNH là tên đọc được, giữ như cũ. Kênh khác
@@ -146,54 +100,35 @@
   // Fanpage nào. Thứ tự: nhãn chủ tự đặt (tên viết tắt), tên thật kênh hỏi được (meta.bot_name), rồi mới tới id.
   // Nhãn tự sinh (trùng id, tên kênh, hay tên bot khi Trang được dán token từ form bot) không tính là tên chủ đặt.
   function tenTK(a, k, b) {
-    var id = a.external_id || '';
+    var id = a.external_id || "";
     if (id && k.tien_to_ten) return k.tien_to_ten + id;
-    var nhan = a.label || '';
+    var nhan = a.label || "";
     var tuSinh = !nhan || nhan === id || nhan === k.nhan || (b && nhan === b.name);
     return (!tuSinh && nhan) || (a.meta || {}).bot_name || (nhan !== id && nhan) || id || k.nhan;
   }
   function chipTK(a, b) {
     var k = kenhCua(a.channel);
     var hien = tenTK(a, k, b);
-    var ten = logoKenh(a.channel) + ' ' + esc(hien);
+    var ten = logoKenh(a.channel) + " " + esc(hien);
     // Id vẫn tra được: rê chuột vào chip là thấy, khi chip đang hiện tên.
-    var phuId =
-      a.external_id && hien.indexOf(a.external_id) < 0 ? ' (ID ' + a.external_id + ')' : '';
+    var phuId = a.external_id && hien.indexOf(a.external_id) < 0 ? " (ID " + a.external_id + ")" : "";
     // Kênh kiểu "bot" (Telegram, Zalo Bot) sửa được ngay tại đây: bấm chip mở bảng sửa kênh (nhãn, token, brain, xoá). Kênh kiểu
     // "account" (Zalo cá nhân) là một kết nối ở trang Kết nối nên chip chỉ để đọc. Không còn tab riêng cho kênh.
-    if (k.kind === 'bot') {
-      return (
-        '<button type="button" class="cb-kenh-chip cb-kenh-sua" data-tk="' +
-        esc(a.id) +
-        '" title="' +
-        esc(window.t('cb.sua_kenh_title', { kenh: k.nhan }) + phuId) +
-        '">' +
-        ten +
-        '</button>'
-      );
+    if (k.kind === "bot") {
+      return '<button type="button" class="cb-kenh-chip cb-kenh-sua" data-tk="' + esc(a.id) + '" title="' +
+             esc(window.t("cb.sua_kenh_title", { kenh: k.nhan }) + phuId) + '">' + ten + "</button>";
     }
     // kênh nhập được tin cũ (Zalo cá nhân) thì chip là nút nhập tin cũ. Kênh đã có bot không hiện thẻ riêng ở mục
     // "Kênh chưa có bot", nên đây là chỗ duy nhất chủ bấm được.
     if ((k.nang_luc || {}).nhap_lich_su) {
-      return (
-        '<button type="button" class="cb-kenh-chip cb-kenh-nhap-cu" data-tk="' +
-        esc(a.id) +
-        '" title="' +
-        esc(window.t('cb.nhap_cu_title', { kenh: k.nhan })) +
-        '">' +
-        ten +
-        ' ' +
-        ic('history') +
-        '</button>'
-      );
+      return '<button type="button" class="cb-kenh-chip cb-kenh-nhap-cu" data-tk="' + esc(a.id) + '" title="' +
+             esc(window.t("cb.nhap_cu_title", { kenh: k.nhan })) + '">' + ten + ' ' + ic("history") + "</button>";
     }
-    return '<span class="cb-kenh-chip" title="' + esc(k.nhan) + '">' + ten + '</span>';
+    return '<span class="cb-kenh-chip" title="' + esc(k.nhan) + '">' + ten + "</span>";
   }
   // Bot có tài khoản nào đứng được trong nhóm không (quyết định khối cấu hình nhóm).
   function coNhom(b) {
-    return (b.accounts || []).some(function (a) {
-      return kenhCua(a.channel).co_nhom;
-    });
+    return (b.accounts || []).some(function (a) { return kenhCua(a.channel).co_nhom; });
   }
 
   // Trạng thái bot là thứ ĐỔI MÀ KHÔNG AI BẤM: bấm Bật xong server trả về "đang khởi động"
@@ -205,30 +140,18 @@
 
   function mucCua(id) {
     for (var i = 0; i < _mucDS.length; i++) if (_mucDS[i].id === id) return _mucDS[i];
-    return {
-      id: id || 'suggest',
-      nhan: window.t('cb.muc_chi_doc'),
-      canh_bao: [],
-      can_xac_nhan: false,
-    };
+    return { id: id || "suggest", nhan: window.t("cb.muc_chi_doc"), canh_bao: [], can_xac_nhan: false };
   }
 
   // Nhịp tự làm mới. Dừng khi node của trang đã bị tháo khỏi DOM (console.js thay hẳn
   // #cviewBody mỗi lần đổi trang) và khi tab bị ẩn - không thì mỗi trang từng mở để lại một
   // vòng lặp gọi mạng mãi mãi.
   function nhipTuLamMoi() {
-    if (_timer) {
-      clearInterval(_timer);
-      _timer = null;
-    }
+    if (_timer) { clearInterval(_timer); _timer = null; }
     _timer = setInterval(function () {
-      if (!_host || !document.body.contains(_host)) {
-        clearInterval(_timer);
-        _timer = null;
-        return;
-      }
+      if (!_host || !document.body.contains(_host)) { clearInterval(_timer); _timer = null; return; }
       if (document.hidden) return;
-      if (document.querySelector('.cb-modal')) return; // đang mở form: đừng vẽ lại dưới chân
+      if (document.querySelector(".cb-modal")) return;   // đang mở form: đừng vẽ lại dưới chân
       tai(true);
     }, NHIP);
   }
@@ -237,53 +160,24 @@
     _host = host;
     host.innerHTML =
       '<div class="cview-section cb-wrap">' +
-      '<div class="cb-bar">' +
-      '<input class="cb-search" placeholder="' +
-      esc(window.t('cb.tim_ph')) +
-      '">' +
-      '<button class="s-btn cb-new" type="button">' +
-      ic('plus') +
-      ' ' +
-      esc(window.t('cb.bot_moi')) +
-      '</button>' +
-      '</div>' +
-      '<div class="cb-loc"></div>' +
-      // One short line stays on the page; the rest of the intro folds behind (i).
-      '<div class="cb-intro">' +
-      esc(window.t('cb.intro_1')) +
-      ' <b>' +
-      esc(tenBrain()) +
-      '</b>' +
-      infoBtn() +
-      '</div>' +
-      infoBody(
-        esc(window.t('cb.intro_2').replace(/^[.\s]+/, '')) +
-          ' <b>Agent</b> ' +
-          esc(window.t('cb.intro_3')) +
-          esc(window.t('cb.intro_4')) +
-          ' <b>' +
-          esc(window.t('cb.intro_chi_doc')) +
-          '</b>' +
-          esc(window.t('cb.intro_5')) +
-          ' <b>' +
-          esc(window.t('cb.intro_lam_that')) +
-          '</b> ' +
-          esc(window.t('cb.intro_6')) +
-          '<br>' +
-          esc(window.t('cb.intro_7')) +
-          '<br>' +
-          esc(window.t('cb.intro_8')),
-      ) +
-      '<div class="cb-grid"></div>' +
+        '<div class="cb-bar">' +
+          '<input class="cb-search" placeholder="' + esc(window.t("cb.tim_ph")) + '">' +
+          '<button class="s-btn cb-new" type="button">' + ic("plus") + ' ' +
+            esc(window.t("cb.bot_moi")) + '</button>' +
+        '</div>' +
+        '<div class="cb-loc"></div>' +
+        // One short line stays on the page; the rest of the intro folds behind (i).
+        '<div class="cb-intro">' + esc(window.t("cb.intro_1")) + ' <b>' + esc(tenBrain()) + '</b>' + infoBtn() + '</div>' +
+        infoBody(esc(window.t("cb.intro_2").replace(/^[.\s]+/, "")) + ' <b>Agent</b> ' +
+          esc(window.t("cb.intro_3")) + esc(window.t("cb.intro_4")) +
+          ' <b>' + esc(window.t("cb.intro_chi_doc")) + '</b>' + esc(window.t("cb.intro_5")) +
+          ' <b>' + esc(window.t("cb.intro_lam_that")) + '</b> ' + esc(window.t("cb.intro_6")) + '<br>' +
+          esc(window.t("cb.intro_7")) + '<br>' + esc(window.t("cb.intro_8"))) +
+        '<div class="cb-grid"></div>' +
       '</div>';
-    host.querySelector('.cb-new').onclick = function () {
-      moForm(null);
-    };
-    var s = host.querySelector('.cb-search');
-    s.oninput = function () {
-      _q = s.value.trim().toLowerCase();
-      ve();
-    };
+    host.querySelector(".cb-new").onclick = function () { moForm(null); };
+    var s = host.querySelector(".cb-search");
+    s.oninput = function () { _q = s.value.trim().toLowerCase(); ve(); };
     tai();
     nhipTuLamMoi();
   }
@@ -292,15 +186,13 @@
   // và mạng hỏng một nhịp thì giữ nguyên màn hình cũ chứ đừng thay bằng câu báo lỗi. Nhấp nháy
   // mỗi năm giây còn khó chịu hơn con số cũ vài giây.
   async function tai(im) {
-    var box = _host && _host.querySelector('.cb-grid');
+    var box = _host && _host.querySelector(".cb-grid");
     if (!box) return;
-    if (!im)
-      box.innerHTML =
-        '<div class="cb-empty pg-loading">' + esc(window.t('common.loading')) + '</div>';
+    if (!im) box.innerHTML = '<div class="cb-empty pg-loading">' + esc(window.t("common.loading")) + '</div>';
     try {
       // Lọc theo brain đang mở: trang này thuộc về một brain, y như trang Agents và Skills.
       // console.js tự gọi lại renderPage khi đổi brain nên không cần lắng nghe gì thêm.
-      var d = await api('/chatbots?brain=' + encodeURIComponent(brain()));
+      var d = await api("/chatbots?brain=" + encodeURIComponent(brain()));
       _bots = d.bots || [];
       _mucDS = d.muc_quyen || [];
       _kenhDS = d.kenh || [];
@@ -315,13 +207,8 @@
       if (im && vet === _dauVet) return;
       _dauVet = vet;
     } catch (e) {
-      if (!im)
-        box.innerHTML =
-          '<div class="cb-empty">' +
-          esc(window.t('cb.loi_tai_ds')) +
-          ' ' +
-          esc(e.message) +
-          '</div>';
+      if (!im) box.innerHTML = '<div class="cb-empty">' + esc(window.t("cb.loi_tai_ds")) + ' ' +
+                               esc(e.message) + '</div>';
       return;
     }
     ve();
@@ -330,137 +217,73 @@
   // Bộ lọc kênh chỉ hiện khi thật sự có từ HAI kênh trở lên. Người mới chỉ có bot Telegram mà
   // đã phải nhìn một hàng nút lọc thì đó là câu trả lời cho một câu hỏi họ chưa từng hỏi.
   function veLoc() {
-    var hop = _host && _host.querySelector('.cb-loc');
+    var hop = _host && _host.querySelector(".cb-loc");
     if (!hop) return;
     var dem = {};
     _bots.forEach(function (b) {
-      var k = b.channel || 'telegram';
+      var k = b.channel || "telegram";
       dem[k] = (dem[k] || 0) + 1;
     });
     var ks = Object.keys(dem);
-    if (ks.length < 2) {
-      hop.innerHTML = '';
-      _kenhLoc = '';
-      return;
-    }
+    if (ks.length < 2) { hop.innerHTML = ""; _kenhLoc = ""; return; }
     hop.innerHTML =
-      '<button class="cb-loc-o' +
-      (_kenhLoc ? '' : ' on') +
-      '" data-k="" type="button">' +
-      esc(window.t('studio.all')) +
-      ' <span class="cb-loc-n">' +
-      _bots.length +
-      '</span></button>' +
-      ks
-        .map(function (k) {
-          return (
-            '<button class="cb-loc-o' +
-            (_kenhLoc === k ? ' on' : '') +
-            '" data-k="' +
-            esc(k) +
-            '" type="button">' +
-            logoKenh(k, '14px') +
-            ' ' +
-            esc(kenhCua(k).nhan) +
-            ' <span class="cb-loc-n">' +
-            dem[k] +
-            '</span></button>'
-          );
-        })
-        .join('');
-    hop.querySelectorAll('.cb-loc-o').forEach(function (n) {
-      n.onclick = function () {
-        _kenhLoc = n.dataset.k || '';
-        ve();
-      };
+      '<button class="cb-loc-o' + (_kenhLoc ? "" : " on") + '" data-k="" type="button">' +
+        esc(window.t("studio.all")) + ' <span class="cb-loc-n">' + _bots.length + '</span></button>' +
+      ks.map(function (k) {
+        return '<button class="cb-loc-o' + (_kenhLoc === k ? " on" : "") + '" data-k="' + esc(k) +
+          '" type="button">' + logoKenh(k, "14px") + " " + esc(kenhCua(k).nhan) +
+          ' <span class="cb-loc-n">' + dem[k] + '</span></button>';
+      }).join("");
+    hop.querySelectorAll(".cb-loc-o").forEach(function (n) {
+      n.onclick = function () { _kenhLoc = n.dataset.k || ""; ve(); };
     });
   }
 
   function ve() {
-    var box = _host && _host.querySelector('.cb-grid');
+    var box = _host && _host.querySelector(".cb-grid");
     if (!box) return;
     veLoc();
     var ds = _bots.filter(function (b) {
-      if (_kenhLoc && (b.channel || 'telegram') !== _kenhLoc) return false;
-      return (
-        !_q ||
-        String(b.name || '')
-          .toLowerCase()
-          .indexOf(_q) !== -1
-      );
+      if (_kenhLoc && (b.channel || "telegram") !== _kenhLoc) return false;
+      return !_q || String(b.name || "").toLowerCase().indexOf(_q) !== -1;
     });
     if (!_bots.length) {
       box.innerHTML =
-        '<div class="cb-empty"><div class="cb-empty-ico">' +
-        ic('headset', { cls: 'ic-xl' }) +
-        '</div>' +
-        '<b>' +
-        esc(window.t('cb.rong_tieu_de')) +
-        infoBtn() +
-        '</b>' +
-        infoBody(
-          esc(window.t('cb.rong_1')) +
-            ' <b>' +
-            esc(window.t('cb.rong_tat')) +
-            '</b>' +
-            esc(window.t('cb.rong_2')),
-        ) +
-        '</div>';
+        '<div class="cb-empty"><div class="cb-empty-ico">' + ic("headset", { cls: "ic-xl" }) + '</div>' +
+        '<b>' + esc(window.t("cb.rong_tieu_de")) + infoBtn() + '</b>' +
+        infoBody(esc(window.t("cb.rong_1")) + ' <b>' + esc(window.t("cb.rong_tat")) + '</b>' + esc(window.t("cb.rong_2"))) + '</div>';
       return;
     }
-    if (!ds.length) {
-      box.innerHTML = '<div class="cb-empty">' + esc(window.t('cb.khong_khop')) + '</div>';
-      return;
-    }
-    box.innerHTML = '';
-    ds.forEach(function (b) {
-      box.appendChild(the(b));
-    });
+    if (!ds.length) { box.innerHTML = '<div class="cb-empty">' + esc(window.t("cb.khong_khop")) + '</div>'; return; }
+    box.innerHTML = "";
+    ds.forEach(function (b) { box.appendChild(the(b)); });
   }
 
   function the(b) {
     var st = b.status || {};
     var tt = TRANG_THAI[st.state] || TRANG_THAI.off;
-    var loi = st.last_error
-      ? '<div class="cb-err">' + esc(String(st.last_error).slice(0, 2000)) + '</div>'
-      : '';
+    var loi = st.last_error ? '<div class="cb-err">' + esc(String(st.last_error).slice(0, 2000)) + '</div>' : "";
     // Agent bị xoá hay đổi slug: bot vẫn chạy nhưng trả lời bằng vai trò rỗng. Phải báo,
     // không được để im - đó đúng kiểu hỏng mà cả tính năng này đang cố tránh.
     var mat = b.agent_missing
-      ? '<div class="cb-err">' +
-        ic('triangle-alert') +
-        ' ' +
-        esc(
-          window.t('cb.agent_mat', {
-            // Bot thiếu hẳn object agent (hoặc agent không có slug) thì chỗ điền nhận undefined,
-            // mà t() chỉ thay khi giá trị khác null - để nguyên là người dùng đọc thấy "{slug}".
-            slug: (b.agent || {}).slug || window.t('cb.agent_khong_ro'),
-          }),
-        ) +
-        '</div>'
-      : '';
+      ? '<div class="cb-err">' + ic("triangle-alert") + ' ' +
+        esc(window.t("cb.agent_mat", {
+          // Bot thiếu hẳn object agent (hoặc agent không có slug) thì chỗ điền nhận undefined,
+          // mà t() chỉ thay khi giá trị khác null - để nguyên là người dùng đọc thấy "{slug}".
+          slug: (b.agent || {}).slug || window.t("cb.agent_khong_ro"),
+        })) + '</div>' : "";
     // Poller sống KHÔNG có nghĩa là bot trả lời được: model gọi hỏng thì chấm vẫn xanh trong
     // khi người hỏi nhận toàn câu xin lỗi. Lỗi lượt gần nhất phải nằm ngay trên thẻ, không bắt chủ
     // mở Nhật ký mới thấy - vì chủ chỉ mở Nhật ký khi đã NGỜ là có chuyện.
     var lluot = b.loi_luot
-      ? '<div class="cb-err">' +
-        ic('triangle-alert') +
-        ' ' +
-        esc(window.t('cb.luot_loi')) +
-        ' ' +
-        esc(String(b.loi_luot).slice(0, 2000)) +
-        '</div>'
-      : '';
+      ? '<div class="cb-err">' + ic("triangle-alert") + ' ' + esc(window.t("cb.luot_loi")) + ' ' +
+        esc(String(b.loi_luot).slice(0, 2000)) + '</div>' : "";
     // Lượt CHẠY ĐƯỢC nhưng không đúng mức đã đặt (engine không gọi nổi công cụ, hoặc chưa đấu
     // nguồn nào). Màu vàng chứ không đỏ: bot vẫn trả lời tử tế, chỉ là chạy thiếu quyền. Để im
     // thì chủ tưởng bot đang làm việc thật - đúng kiểu hỏng lặng lẽ mà cả trang này chống.
     var cbao = b.canh_bao_luot
-      ? '<div class="cb-quyen ghi">' +
-        ic('triangle-alert') +
-        '<span class="cb-quyen-t">' +
-        esc(String(b.canh_bao_luot).slice(0, 2000)) +
-        '</span></div>'
-      : '';
+      ? '<div class="cb-quyen ghi">' + ic("triangle-alert") + '<span class="cb-quyen-t">' +
+        esc(String(b.canh_bao_luot).slice(0, 2000)) + '</span></div>' : "";
     // Mức quyền phải nhìn thấy TỪ NGOÀI THẺ, không phải mở form Sửa mới biết. Một con bot toàn
     // quyền lẫn giữa mấy con chỉ đọc mà nhìn giống hệt nhau là đúng kiểu hỏng im lặng: chủ nhớ
     // nhầm con nào là con nào rồi thả nhầm vào chỗ ai cũng nhắn được.
@@ -469,34 +292,21 @@
     // trống ô này cho mức đó, và "không có nhãn" đọc ra được hai nghĩa trái ngược nhau: bot
     // đang chỉ đọc, hay trang này không nói cho biết? Câu hỏi này từng được đặt ra. Một nhãn xám
     // rẻ hơn nhiều so với một lần đoán sai theo hướng ngược lại.
-    var mq = b.muc_quyen || 'suggest';
+    var mq = b.muc_quyen || "suggest";
     var mqLoi = {
-      suggest: ' - ' + window.t('cb.mq_suggest'),
-      read_docs: ' - ' + window.t('cb.mq_read_docs'),
-      auto: ' - ' + window.t('cb.mq_auto'),
-      full: ' - ' + window.t('cb.mq_full'),
+      suggest: " - " + window.t("cb.mq_suggest"),
+      read_docs: " - " + window.t("cb.mq_read_docs"),
+      auto: " - " + window.t("cb.mq_auto"),
+      full: " - " + window.t("cb.mq_full"),
     };
     var quyen =
-      '<span class="cb-quyen ' +
-      (mq === 'full' ? 'full' : mq === 'auto' ? 'ghi' : 'doc') +
-      '" title="' +
-      esc(String(mqLoi[mq] || '').replace(/^ - /, '')) +
-      '">' +
-      // "shield-alert" không có trong bộ icon đã vendor nên bản trước vẽ ra một ô trống ở
-      // đúng chỗ đáng chú ý nhất. Test icon không bắt được vì nó chỉ dò tên viết thẳng trong
-      // lời gọi, không dò lời gọi có biểu thức ở trong.
-      ic(
-        mq === 'full'
-          ? 'shield'
-          : mq === 'auto'
-            ? 'pencil'
-            : mq === 'read_docs'
-              ? 'book-open'
-              : 'eye',
-      ) +
-      ' <b>' +
-      esc(mucCua(mq).nhan) +
-      '</b>' +
+      '<span class="cb-quyen ' + (mq === "full" ? "full" : mq === "auto" ? "ghi" : "doc") +
+      '" title="' + esc(String(mqLoi[mq] || "").replace(/^ - /, "")) + '">' +
+        // "shield-alert" không có trong bộ icon đã vendor nên bản trước vẽ ra một ô trống ở
+        // đúng chỗ đáng chú ý nhất. Test icon không bắt được vì nó chỉ dò tên viết thẳng trong
+        // lời gọi, không dò lời gọi có biểu thức ở trong.
+        ic(mq === "full" ? "shield" : mq === "auto" ? "pencil" : mq === "read_docs" ? "book-open" : "eye") +
+        ' <b>' + esc(mucCua(mq).nhan) + '</b>' +
       '</span>';
     // Nhóm có người gọi bot mà chủ chưa cho phép. Đây là chỗ sửa cho lỗi "thả bot vào nhóm,
     // tag tên nó, không thấy gì": hành vi từ chối vẫn đúng, nhưng nay nó nổi lên đây, thay vì
@@ -506,315 +316,154 @@
     // biết @username của chính mình thì không nhận ra ai đang gọi tên. Chấm vẫn xanh, lượt vẫn
     // chạy, không có gì đỏ - nên nếu không có dòng này thì không ai đoán ra được.
     var loiTen = st.loi_danh_tinh
-      ? '<div class="cb-err">' + ic('triangle-alert') + ' ' + esc(st.loi_danh_tinh) + '</div>'
-      : '';
+      ? '<div class="cb-err">' + ic("triangle-alert") + ' ' + esc(st.loi_danh_tinh) + '</div>' : "";
     // Cùng loại hỏng-âm-thầm: menu lệnh "/" đặt hụt thì khách gõ "/" không thấy gì để bấm,
     // trong khi thẻ vẫn xanh và bot vẫn trả lời bình thường.
     if (st.loi_menu_lenh)
-      loiTen +=
-        '<div class="cb-err">' + ic('triangle-alert') + ' ' + esc(st.loi_menu_lenh) + '</div>';
+      loiTen += '<div class="cb-err">' + ic("triangle-alert") + ' ' + esc(st.loi_menu_lenh) + '</div>';
     // Chế độ riêng tư của Telegram chặn Ở PHÍA TELEGRAM, trước khi Naota nhìn thấy tin nào.
     // Hiện cho MỌI bot có dùng nhóm, không riêng bot đặt "trả lời mọi tin": nó là nguyên nhân
     // số một của "nhắn riêng thì được, trong nhóm tag tên thì im re", và người dùng không có
     // cách nào đoán ra vì mọi dấu hiệu trên trang này đều xanh.
-    var kenh = b.channel || '';
+    var kenh = b.channel || "";
     var duNhom = (b.groups || []).length || (b.nhom_cho || []).length;
     // Cảnh báo chế độ riêng tư là chuyện RIÊNG của Telegram. Hiện nó trên một thẻ Zalo là dạy
     // người dùng đi mở @BotFather tìm một cài đặt không tồn tại cho con bot đó.
-    var coTelegram = (b.accounts || []).some(function (a) {
-      return a.channel === 'telegram';
-    });
-    var riengTu =
-      coTelegram && duNhom && st.da_hoi_telegram && !st.doc_moi_tin_nhom
-        ? '<div class="cb-quyen ghi">' +
-          ic('triangle-alert') +
-          '<span class="cb-quyen-t">' +
-          esc(window.t('cb.rt_1')) +
-          ' <b>' +
-          esc(window.t('cb.rt_che_do')) +
-          '</b> ' +
-          esc(window.t('cb.rt_2')) +
-          ' <b>' +
-          esc(window.t('cb.rt_lenh')) +
-          '</b> ' +
-          esc(window.t('cb.rt_va')) +
-          ' <b>' +
-          esc(window.t('cb.rt_tra_thang')) +
-          '</b>' +
-          esc(
-            b.reply_when === 'always' || b.reply_when === 'auto'
-              ? window.t('cb.rt_always')
-              : window.t('cb.rt_mention'),
-          ) +
-          '.' +
-          // The problem stays visible; how to fix it opens from (i).
-          infoBtn() +
-          '</span>' +
-          infoBody(
-            esc(window.t('cb.rt_fix_1')) +
-              ' <b>@BotFather</b> ' +
-              esc(window.t('cb.rt_go')) +
-              ' <b>/setprivacy</b>' +
-              esc(window.t('cb.rt_fix_2')) +
-              ' <b>Disable</b>' +
-              esc(window.t('cb.rt_fix_3')) +
-              ' <b>' +
-              esc(window.t('cb.rt_quan_tri')) +
-              '</b>. ' +
-              esc(window.t('cb.rt_fix_4')),
-          ) +
-          '</div>'
-        : '';
+    var coTelegram = (b.accounts || []).some(function (a) { return a.channel === "telegram"; });
+    var riengTu = (coTelegram && duNhom && st.da_hoi_telegram && !st.doc_moi_tin_nhom)
+      ? '<div class="cb-quyen ghi">' + ic("triangle-alert") + '<span class="cb-quyen-t">' + esc(window.t("cb.rt_1")) +
+        ' <b>' + esc(window.t("cb.rt_che_do")) + '</b> ' + esc(window.t("cb.rt_2")) +
+        ' <b>' + esc(window.t("cb.rt_lenh")) + '</b> ' + esc(window.t("cb.rt_va")) +
+        ' <b>' + esc(window.t("cb.rt_tra_thang")) + '</b>' +
+        esc(b.reply_when === "always" || b.reply_when === "auto" ? window.t("cb.rt_always") : window.t("cb.rt_mention")) + '.' +
+        // The problem stays visible; how to fix it opens from (i).
+        infoBtn() + '</span>' + infoBody(esc(window.t("cb.rt_fix_1")) + ' <b>@BotFather</b> ' + esc(window.t("cb.rt_go")) +
+        ' <b>/setprivacy</b>' + esc(window.t("cb.rt_fix_2")) + ' <b>Disable</b>' +
+        esc(window.t("cb.rt_fix_3")) + ' <b>' + esc(window.t("cb.rt_quan_tri")) + '</b>. ' +
+        esc(window.t("cb.rt_fix_4"))) + '</div>' : "";
     var c = el(
       '<div class="cb-card">' +
         '<div class="cb-head">' +
-        '<span class="cb-ico">' +
-        ic(b.icon || 'headset') +
-        ((b.accounts || []).length === 1
-          ? '<span class="cb-ico-kenh" title="' +
-            esc(kenhCua(kenh).nhan) +
-            '">' +
-            logoKenh(kenh, '14px') +
-            '</span>'
-          : '') +
-        '</span>' +
-        '<span class="cb-name">' +
-        esc(b.name) +
-        '</span>' +
-        '<span class="cb-dot ' +
-        tt.mau +
-        '" title="' +
-        esc(st.last_error || window.t(tt.nhan)) +
-        '"></span>' +
-        '<span class="cb-state">' +
-        esc(window.t(tt.nhan)) +
-        '</span>' +
+          '<span class="cb-ico">' + ic(b.icon || "headset") +
+            ((b.accounts || []).length === 1
+              ? '<span class="cb-ico-kenh" title="' + esc(kenhCua(kenh).nhan) + '">' + logoKenh(kenh, "14px") + '</span>'
+              : "") + '</span>' +
+          '<span class="cb-name">' + esc(b.name) + '</span>' +
+          '<span class="cb-dot ' + tt.mau + '" title="' + esc(st.last_error || window.t(tt.nhan)) + '"></span>' +
+          '<span class="cb-state">' + esc(window.t(tt.nhan)) + '</span>' +
         '</div>' +
         // Không hiện brain trên thẻ nữa: mọi bot ở đây đều thuộc brain đang mở, nên nhắc lại
         // trên từng thẻ chỉ là nhiễu. Brain nói một lần ở đầu trang là đủ.
         // Tài khoản kênh bot đang trực (một bot trực được nhiều tài khoản). Chưa có
         // tài khoản nào thì nói thẳng, vì đó là lý do bot không bật được.
         '<div class="cb-meta">' +
-        ((b.accounts || []).length
-          ? (b.accounts || [])
-              .map(function (a) {
-                return chipTK(a, b);
-              })
-              .join('')
-          : '<span class="cb-warn">' +
-            ic('triangle-alert') +
-            ' ' +
-            esc(window.t('cb.chua_token')) +
-            '</span>') +
-        // Thêm kênh ngay trên thẻ: mở form Sửa ở bước chọn kênh (kênh rảnh, kênh mới, hoặc sang trang Kết nối cho Zalo cá nhân).
-        '<button type="button" class="cb-kenh-chip cb-kenh-them">' +
-        ic('plus') +
-        ' ' +
-        esc(window.t('ht.them_tk')) +
-        '</button>' +
-        '<span>' +
-        ic('user-round') +
-        ' ' +
-        esc(b.agent_name || (b.agent || {}).slug || '?') +
-        '</span>' +
-        // Model bot chạy ra ngoài. Nó là model của trợ lý, nên phải hiện ở đây - nếu không
-        // thì chọn model cho trợ lý xong vẫn không biết bot đã theo hay chưa.
-        '<span title="' +
-        esc(window.t('cb.model_title')) +
-        '">' +
-        ic('cpu') +
-        ' ' +
-        esc(b.agent_model || window.t('cb.model_chinh')) +
-        '</span>' +
-        quyen +
+          ((b.accounts || []).length
+            ? (b.accounts || []).map(function (a) { return chipTK(a, b); }).join("")
+            : '<span class="cb-warn">' + ic("triangle-alert") + ' ' + esc(window.t("cb.chua_token")) + '</span>') +
+          // Thêm kênh ngay trên thẻ: mở form Sửa ở bước chọn kênh (kênh rảnh, kênh mới, hoặc sang trang Kết nối cho Zalo cá nhân).
+          '<button type="button" class="cb-kenh-chip cb-kenh-them">' + ic("plus") + ' ' + esc(window.t("ht.them_tk")) + '</button>' +
+          '<span>' + ic("user-round") + ' ' + esc(b.agent_name || (b.agent || {}).slug || "?") + '</span>' +
+          // Model bot chạy ra ngoài. Nó là model của trợ lý, nên phải hiện ở đây - nếu không
+          // thì chọn model cho trợ lý xong vẫn không biết bot đã theo hay chưa.
+          '<span title="' + esc(window.t("cb.model_title")) + '">' + ic("cpu") + ' ' +
+            esc(b.agent_model || window.t("cb.model_chinh")) + '</span>' +
+          quyen +
         '</div>' +
         // Một dòng "bot trả lời ai" thay cho ba dòng meta cũ: đọc là biết bot đang nói chuyện với ai.
         '<div class="cb-meta cb-tt">' +
-        '<span class="cb-tt-t">' +
-        ic('users') +
-        ' <b>' +
-        esc(window.t('cb2.tra_loi')) +
-        '</b> ' +
-        esc(tomTatDoiTuong(b)) +
-        (window.NaotaReplyPolicy &&
-        window.NaotaReplyPolicy.summary(b) &&
-        !(b.audience === 'all' && b.reply_when === 'auto')
-          ? ' · ' + esc(window.NaotaReplyPolicy.summary(b))
-          : '') +
-        '</span>' +
+          '<span class="cb-tt-t">' + ic("users") + ' <b>' + esc(window.t("cb2.tra_loi")) + '</b> ' +
+            esc(tomTatDoiTuong(b)) +
+            (window.NaotaReplyPolicy && window.NaotaReplyPolicy.summary(b) && !(b.audience === "all" && b.reply_when === "auto")
+              ? ' · ' + esc(window.NaotaReplyPolicy.summary(b)) : '') + '</span>' +
         '</div>' +
         '<div class="cb-meta">' +
-        '<span>' +
-        esc(
-          b.nguon_tra_loi === 'tai_lieu'
-            ? window.t('cb.nguon_tl_ngan')
-            : window.t('cb.nguon_ag_ngan'),
-        ) +
-        '</span>' +
-        '<span>' +
-        esc(window.t('cb.n_luot_tra_loi', { count: st.answered || 0 })) +
-        '</span>' +
+          '<span>' + esc(b.nguon_tra_loi === "tai_lieu" ? window.t("cb.nguon_tl_ngan")
+                                                        : window.t("cb.nguon_ag_ngan")) + '</span>' +
+          '<span>' + esc(window.t("cb.n_luot_tra_loi", { count: st.answered || 0 })) + '</span>' +
         '</div>' +
         // Hộp thư hội thoại: số cuộc chat khách hôm nay và số chưa đọc, ngay trên thẻ. Bấm nút
         // Hội thoại ở dưới là sang trang Hội thoại đã lọc sẵn theo bot này.
         (b.hoi_thoai && (b.hoi_thoai.tong || 0) > 0
-          ? '<div class="cb-meta"><span>' +
-            ic('messages-square') +
-            ' ' +
-            esc(
-              window.t('cb.hoi_thoai_tom', {
-                hom_nay: b.hoi_thoai.hom_nay || 0,
-                chua_doc: b.hoi_thoai.chua_doc || 0,
-              }),
-            ) +
-            '</span></div>'
-          : '') +
+          ? '<div class="cb-meta"><span>' + ic("messages-square") + ' ' +
+            esc(window.t("cb.hoi_thoai_tom", { hom_nay: b.hoi_thoai.hom_nay || 0,
+                                               chua_doc: b.hoi_thoai.chua_doc || 0 })) + '</span></div>'
+          : "") +
         statusRow({ err: [loiTen, mat, lluot, loi], warn: [riengTu, cbao], wait: [cho] }) +
         // Bật/tắt và Sửa nằm ngoài, ba việc phụ (nhật ký, hội thoại, xoá) vào menu "...": thẻ có
         // năm nút ngang hàng thì không nút nào nổi bật, và Xoá đứng cạnh Sửa là chỗ bấm nhầm.
         '<div class="cb-acts">' +
-        '<button class="s-btn-ghost cb-toggle" type="button">' +
-        (b.enabled
-          ? ic('circle-stop') + ' ' + esc(window.t('cb.tat'))
-          : ic('play') + ' ' + esc(window.t('cb.bat'))) +
-        '</button>' +
-        '<button class="s-btn-ghost cb-edit" type="button">' +
-        ic('pencil') +
-        ' ' +
-        esc(window.t('common.edit')) +
-        '</button>' +
-        '<button class="s-btn-ghost cb-try" type="button">' +
-        ic('play') +
-        ' ' +
-        esc(window.t('try.btn')) +
-        '</button>' +
-        '<span class="cb-mn">' +
-        '<button class="s-btn-ghost cb-mn-b" type="button" aria-label="' +
-        esc(window.t('cb2.mn')) +
-        '" title="' +
-        esc(window.t('cb2.mn')) +
-        '">&#8943;</button>' +
-        '<div class="cb-mn-l" hidden>' +
-        '<button class="cb-log" type="button">' +
-        ic('history') +
-        ' ' +
-        esc(window.t('cb.nhat_ky')) +
-        '</button>' +
-        // The account chip doubles as the import button,
-        // which nobody recognised; the menu now names the action. One item per account that can import.
-        (b.accounts || [])
-          .filter(function (a) {
-            return (kenhCua(a.channel).nang_luc || {}).nhap_lich_su;
-          })
-          .map(function (a, i, ds) {
-            return (
-              '<button class="cb-nhap-cu" type="button" data-tk="' +
-              esc(a.id) +
-              '">' +
-              ic('download') +
-              ' ' +
-              esc(window.t('ht.nhap_cu')) +
-              (ds.length > 1 ? ' (' + esc(a.label || a.external_id || a.id) + ')' : '') +
-              '</button>'
-            );
-          })
-          .join('') +
-        // Always listed (owner, 12/11/2026): it used to appear only in Auto-judge mode, so people kept asking where
-        // it was. A bot in another mode opens the same panel with a line saying the judge is idle and how to turn it on.
-        (window.NaotaReplyPolicy
-          ? '<button class="cb-rp" type="button">' +
-            ic('brain') +
-            ' ' +
-            esc(window.t('rp.menu')) +
-            '</button>'
-          : '') +
-        '<button class="cb-hoi-thoai" type="button">' +
-        ic('messages-square') +
-        ' ' +
-        esc(window.t('cb.xem_hoi_thoai')) +
-        '</button>' +
-        '<button class="cb-del" type="button">' +
-        ic('trash-2') +
-        ' ' +
-        esc(window.t('common.delete')) +
-        '</button>' +
+          '<button class="s-btn-ghost cb-toggle" type="button">' +
+            (b.enabled ? ic("circle-stop") + " " + esc(window.t("cb.tat"))
+                       : ic("play") + " " + esc(window.t("cb.bat"))) + '</button>' +
+          '<button class="s-btn-ghost cb-edit" type="button">' + ic("pencil") + ' ' +
+            esc(window.t("common.edit")) + '</button>' +
+          '<button class="s-btn-ghost cb-try" type="button">' + ic("play") + ' ' +
+            esc(window.t("try.btn")) + '</button>' +
+          '<span class="cb-mn">' +
+            '<button class="s-btn-ghost cb-mn-b" type="button" aria-label="' + esc(window.t("cb2.mn")) +
+              '" title="' + esc(window.t("cb2.mn")) + '">&#8943;</button>' +
+            '<div class="cb-mn-l" hidden>' +
+              '<button class="cb-log" type="button">' + ic("history") + ' ' + esc(window.t("cb.nhat_ky")) + '</button>' +
+              // The account chip doubles as the import button,
+              // which nobody recognised; the menu now names the action. One item per account that can import.
+              (b.accounts || []).filter(function (a) { return (kenhCua(a.channel).nang_luc || {}).nhap_lich_su; })
+                .map(function (a, i, ds) {
+                  return '<button class="cb-nhap-cu" type="button" data-tk="' + esc(a.id) + '">' + ic("download") + ' ' +
+                    esc(window.t("ht.nhap_cu")) + (ds.length > 1 ? ' (' + esc(a.label || a.external_id || a.id) + ')' : '') +
+                    '</button>';
+                }).join("") +
+              // Always listed (owner, 12/11/2026): it used to appear only in Auto-judge mode, so people kept asking where
+              // it was. A bot in another mode opens the same panel with a line saying the judge is idle and how to turn it on.
+              (window.NaotaReplyPolicy
+                ? '<button class="cb-rp" type="button">' + ic("brain") + ' ' + esc(window.t("rp.menu")) + '</button>' : '') +
+              '<button class="cb-hoi-thoai" type="button">' + ic("messages-square") + ' ' +
+                esc(window.t("cb.xem_hoi_thoai")) + '</button>' +
+              '<button class="cb-del" type="button">' + ic("trash-2") + ' ' + esc(window.t("common.delete")) + '</button>' +
+            '</div>' +
+          '</span>' +
         '</div>' +
-        '</span>' +
-        '</div>' +
-        '</div>',
-    );
+      '</div>');
     // Menu "...": mở/đóng bằng nút, tự đóng khi bấm ra ngoài hoặc chọn một việc.
-    var mnB = c.querySelector('.cb-mn-b'),
-      mnL = c.querySelector('.cb-mn-l');
-    mnB.onclick = function (e) {
-      e.stopPropagation();
-      mnL.hidden = !mnL.hidden;
-    };
-    mnL.onclick = function () {
-      mnL.hidden = true;
-    };
-    document.addEventListener('click', function tat(e) {
-      if (!document.body.contains(c)) {
-        document.removeEventListener('click', tat);
-        return;
-      }
-      if (!c.querySelector('.cb-mn').contains(e.target)) mnL.hidden = true;
+    var mnB = c.querySelector(".cb-mn-b"), mnL = c.querySelector(".cb-mn-l");
+    mnB.onclick = function (e) { e.stopPropagation(); mnL.hidden = !mnL.hidden; };
+    mnL.onclick = function () { mnL.hidden = true; };
+    document.addEventListener("click", function tat(e) {
+      if (!document.body.contains(c)) { document.removeEventListener("click", tat); return; }
+      if (!c.querySelector(".cb-mn").contains(e.target)) mnL.hidden = true;
     });
-    c.querySelector('.cb-toggle').onclick = function () {
-      bat(b, !b.enabled);
+    c.querySelector(".cb-toggle").onclick = function () { bat(b, !b.enabled); };
+    c.querySelector(".cb-log").onclick = function () { moNhatKy(b); };
+    var nutRp = c.querySelector(".cb-rp");
+    if (nutRp) nutRp.onclick = function () {
+      window.NaotaReplyPolicy.openPanel(b, { idle: b.reply_when !== "auto", onEdit: function () { moForm(b); } });
     };
-    c.querySelector('.cb-log').onclick = function () {
-      moNhatKy(b);
-    };
-    var nutRp = c.querySelector('.cb-rp');
-    if (nutRp)
-      nutRp.onclick = function () {
-        window.NaotaReplyPolicy.openPanel(b, {
-          idle: b.reply_when !== 'auto',
-          onEdit: function () {
-            moForm(b);
-          },
-        });
-      };
-    c.querySelector('.cb-hoi-thoai').onclick = function () {
+    c.querySelector(".cb-hoi-thoai").onclick = function () {
       if (window.NaotaConversations) window.NaotaConversations.mo({ bot_id: b.id });
     };
-    c.querySelector('.cb-edit').onclick = function () {
-      moForm(b);
-    };
+    c.querySelector(".cb-edit").onclick = function () { moForm(b); };
     // Thử bot: chạy một tin giả, không gửi gì ra ngoài. Xem chatbots-try.js.
-    c.querySelector('.cb-try').onclick = function () {
+    c.querySelector(".cb-try").onclick = function () {
       // Bot chưa gắn kênh nào vẫn thử được "Trong nhóm": chỉnh bot cho ổn rồi mới gắn kênh.
-      if (window.NaotaTryBot)
-        window.NaotaTryBot.open(b, { groups: coNhom(b) || !(b.accounts || []).length });
+      if (window.NaotaTryBot) window.NaotaTryBot.open(b, { groups: coNhom(b) || !(b.accounts || []).length });
     };
-    c.querySelector('.cb-kenh-them').onclick = function () {
-      moForm(b, { buoc: 1 });
-    };
-    c.querySelectorAll('.cb-kenh-nhap-cu, .cb-nhap-cu').forEach(function (n) {
+    c.querySelector(".cb-kenh-them").onclick = function () { moForm(b, { buoc: 1 }); };
+    c.querySelectorAll(".cb-kenh-nhap-cu, .cb-nhap-cu").forEach(function (n) {
       n.onclick = function () {
         var fn = window.NaotaConversations && window.NaotaConversations.nhapTinCu;
-        var a = (b.accounts || []).filter(function (x) {
-          return x.id === n.dataset.tk;
-        })[0];
+        var a = (b.accounts || []).filter(function (x) { return x.id === n.dataset.tk; })[0];
         if (fn && a) fn(a, n);
       };
     });
-    c.querySelectorAll('.cb-kenh-sua').forEach(function (n) {
+    c.querySelectorAll(".cb-kenh-sua").forEach(function (n) {
       n.onclick = function () {
         var fn = window.NaotaConversations && window.NaotaConversations.suaKenh;
         if (fn) fn(n.dataset.tk);
       };
     });
-    c.querySelector('.cb-del').onclick = function () {
-      xoa(b);
-    };
-    var stBtn = c.querySelector('.cb-st');
+    c.querySelector(".cb-del").onclick = function () { xoa(b); };
+    var stBtn = c.querySelector(".cb-st");
     var stRest = loiTen + riengTu + mat + lluot + cbao + loi;
-    if (stBtn)
-      stBtn.onclick = function () {
-        openStatus(b, cho, stRest);
-      };
+    if (stBtn) stBtn.onclick = function () { openStatus(b, cho, stRest); };
     return c;
   }
 
@@ -822,52 +471,21 @@
   // compact status row with counts and the most important line; the full text and the allow/ignore buttons open in
   // a popup.
   function statusRow(parts) {
-    var n = function (list) {
-      return list.filter(function (x) {
-        return !!x;
-      }).length;
-    };
-    var err = n(parts.err),
-      warn = n(parts.warn);
-    var wait = (parts.wait[0] || '').split('class="cb-nhomcho"').length - 1;
-    if (!err && !warn && !wait) return '';
-    var kind = err ? 'err' : wait ? 'wait' : 'warn';
-    var chips =
-      (err
-        ? '<span class="cb-st-chip err">' +
-          ic('triangle-alert') +
-          ' ' +
-          esc(window.t('cb.st_err', { count: err })) +
-          '</span>'
-        : '') +
-      (wait
-        ? '<span class="cb-st-chip wait">' +
-          ic('users') +
-          ' ' +
-          esc(window.t('cb.st_wait', { count: wait })) +
-          '</span>'
-        : '') +
-      (warn
-        ? '<span class="cb-st-chip warn">' +
-          ic('triangle-alert') +
-          ' ' +
-          esc(window.t('cb.st_warn', { count: warn })) +
-          '</span>'
-        : '');
-    return (
-      '<button type="button" class="cb-st ' +
-      kind +
-      '" aria-haspopup="dialog">' +
-      '<span class="cb-st-chips">' +
-      chips +
-      '</span>' +
-      '<span class="cb-st-more">' +
-      esc(window.t('cb.st_open')) +
-      ' ' +
-      ic('chevron-right') +
-      '</span>' +
-      '</button>'
-    );
+    var n = function (list) { return list.filter(function (x) { return !!x; }).length; };
+    var err = n(parts.err), warn = n(parts.warn);
+    var wait = (parts.wait[0] || "").split('class="cb-nhomcho"').length - 1;
+    if (!err && !warn && !wait) return "";
+    var kind = err ? "err" : wait ? "wait" : "warn";
+    var chips = (err ? '<span class="cb-st-chip err">' + ic("triangle-alert") + ' ' +
+                   esc(window.t("cb.st_err", { count: err })) + '</span>' : "") +
+                (wait ? '<span class="cb-st-chip wait">' + ic("users") + ' ' +
+                   esc(window.t("cb.st_wait", { count: wait })) + '</span>' : "") +
+                (warn ? '<span class="cb-st-chip warn">' + ic("triangle-alert") + ' ' +
+                   esc(window.t("cb.st_warn", { count: warn })) + '</span>' : "");
+    return '<button type="button" class="cb-st ' + kind + '" aria-haspopup="dialog">' +
+      '<span class="cb-st-chips">' + chips + '</span>' +
+      '<span class="cb-st-more">' + esc(window.t("cb.st_open")) + ' ' + ic("chevron-right") + '</span>' +
+    '</button>';
   }
 
   // One row per chat waiting for the owner's decision (a group the bot sits in, or since 0.64.85 a person the bot was
@@ -875,37 +493,20 @@
   // Allow, the popup closes", so a row is now a tick box and the two buttons moved to ONE bar under the list
   // (`openStatus`). `class="cb-nhomcho"` stays spelled exactly like this: `statusRow` counts the rows by it.
   function pendingRows(list) {
-    return list
-      .map(function (g) {
-        var person = g.loai === 'private';
-        var called = g.lan
-          ? window.t(person ? 'cb.pd_wrote' : 'cb.pd_called', { count: g.lan })
-          : person
-            ? window.t('cb.pd_new')
-            : '';
-        return (
-          '<label class="cb-nhomcho" data-cid="' +
-          esc(g.chat_id) +
-          '" data-loai="' +
-          (person ? 'private' : 'group') +
-          '">' +
-          '<input type="checkbox" class="cb-pd-c">' +
-          '<span class="cb-pd-m">' +
-          '<span class="cb-nhomcho-t">' +
-          ic(person ? 'user' : 'message-circle') +
-          ' <b>' +
-          esc(
-            g.ten || (person ? window.t('cb2.pk_nguoi') : window.t('cb.nhom')) + ' ' + g.chat_id,
-          ) +
-          '</b></span>' +
-          (called ? '<span class="cb-nhomcho-d">' + esc(called) + '</span>' : '') +
-          '<span class="cb-nhomcho-id">' +
-          esc(g.chat_id) +
-          '</span>' +
-          '</span></label>'
-        );
-      })
-      .join('');
+    return list.map(function (g) {
+      var person = g.loai === "private";
+      var called = g.lan
+        ? window.t(person ? "cb.pd_wrote" : "cb.pd_called", { count: g.lan })
+        : (person ? window.t("cb.pd_new") : "");
+      return '<label class="cb-nhomcho" data-cid="' + esc(g.chat_id) + '" data-loai="' + (person ? "private" : "group") + '">' +
+        '<input type="checkbox" class="cb-pd-c">' +
+        '<span class="cb-pd-m">' +
+          '<span class="cb-nhomcho-t">' + ic(person ? "user" : "message-circle") + ' <b>' +
+            esc(g.ten || ((person ? window.t("cb2.pk_nguoi") : window.t("cb.nhom")) + " " + g.chat_id)) + '</b></span>' +
+          (called ? '<span class="cb-nhomcho-d">' + esc(called) + '</span>' : "") +
+          '<span class="cb-nhomcho-id">' + esc(g.chat_id) + '</span>' +
+        '</span></label>';
+    }).join("");
   }
 
   // The status popup: the waiting list first (tick boxes, "select all", one Allow / Ignore bar that stays in view),
@@ -913,166 +514,101 @@
   // it closes by itself only when nothing at all is left to read.
   function openStatus(b, pending, rest) {
     var total = pending.split('class="cb-nhomcho"').length - 1;
-    var box = el(
-      '<div class="cb-modal"><div class="cb-form cb-st-form" role="dialog" aria-modal="true">' +
-        '<h3>' +
-        esc(window.t('cb.st_title')) +
-        ' - ' +
-        esc(b.name) +
-        '</h3>' +
-        '<div class="cb-st-body">' +
+    var box = el('<div class="cb-modal"><div class="cb-form cb-st-form" role="dialog" aria-modal="true">' +
+      '<h3>' + esc(window.t("cb.st_title")) + ' - ' + esc(b.name) + '</h3>' +
+      '<div class="cb-st-body">' +
         (total
           ? '<div class="cb-pd">' +
-            '<div class="cb-pd-h"><b class="cb-pd-title"></b>' +
-            infoBtn() +
-            '</div>' +
-            infoBody(esc(window.t('cb.pd_info'))) +
-            '<div class="cb-pd-pick"><label class="cb-pd-all"><input type="checkbox"> ' +
-            esc(window.t('cb.pd_all')) +
-            '</label><span class="cb-pd-n"></span></div>' +
-            '<div class="cb-pd-list">' +
-            pending +
-            '</div>' +
-            '<div class="cb-pd-bar">' +
-            '<button class="s-btn cb-pd-ok" type="button"></button>' +
-            '<button class="s-btn-ghost cb-pd-skip" type="button"></button>' +
-            '<span class="cb-pd-msg" role="status"></span>' +
-            '</div>' +
+              '<div class="cb-pd-h"><b class="cb-pd-title"></b>' + infoBtn() + '</div>' +
+              infoBody(esc(window.t("cb.pd_info"))) +
+              '<div class="cb-pd-pick"><label class="cb-pd-all"><input type="checkbox"> ' +
+                esc(window.t("cb.pd_all")) + '</label><span class="cb-pd-n"></span></div>' +
+              '<div class="cb-pd-list">' + pending + '</div>' +
+              '<div class="cb-pd-bar">' +
+                '<button class="s-btn cb-pd-ok" type="button"></button>' +
+                '<button class="s-btn-ghost cb-pd-skip" type="button"></button>' +
+                '<span class="cb-pd-msg" role="status"></span>' +
+              '</div>' +
             '</div>'
-          : '') +
+          : "") +
         rest +
-        '</div>' +
-        '<div class="cb-form-acts"><button class="s-btn-ghost" type="button" data-close>' +
-        esc(window.t('common.close')) +
-        '</button></div>' +
-        '</div></div>',
-    );
+      '</div>' +
+      '<div class="cb-form-acts"><button class="s-btn-ghost" type="button" data-close>' +
+        esc(window.t("common.close")) + '</button></div>' +
+      '</div></div>');
     document.body.appendChild(box);
-    var close = function () {
-      if (box.parentNode) box.parentNode.removeChild(box);
-    };
-    box.onmousedown = function (e) {
-      if (e.target === box) close();
-    };
-    box.querySelector('[data-close]').onclick = close;
-    var sec = box.querySelector('.cb-pd');
+    var close = function () { if (box.parentNode) box.parentNode.removeChild(box); };
+    box.onmousedown = function (e) { if (e.target === box) close(); };
+    box.querySelector("[data-close]").onclick = close;
+    var sec = box.querySelector(".cb-pd");
     if (!sec) return;
 
-    var all = sec.querySelector('.cb-pd-all input'),
-      ok = sec.querySelector('.cb-pd-ok'),
-      skip = sec.querySelector('.cb-pd-skip'),
-      msg = sec.querySelector('.cb-pd-msg'),
-      busy = false;
-    var rows = function () {
-      return Array.prototype.slice.call(sec.querySelectorAll('.cb-nhomcho'));
-    };
-    var picked = function () {
-      return rows().filter(function (r) {
-        return r.querySelector('.cb-pd-c').checked;
-      });
-    };
+    var all = sec.querySelector(".cb-pd-all input"), ok = sec.querySelector(".cb-pd-ok"),
+        skip = sec.querySelector(".cb-pd-skip"), msg = sec.querySelector(".cb-pd-msg"), busy = false;
+    var rows = function () { return Array.prototype.slice.call(sec.querySelectorAll(".cb-nhomcho")); };
+    var picked = function () { return rows().filter(function (r) { return r.querySelector(".cb-pd-c").checked; }); };
     function sync() {
-      var rs = rows(),
-        n = picked().length;
-      rs.forEach(function (r) {
-        r.classList.toggle('on', r.querySelector('.cb-pd-c').checked);
-      });
-      sec.querySelector('.cb-pd-title').textContent = window.t('cb.st_wait', { count: rs.length });
+      var rs = rows(), n = picked().length;
+      rs.forEach(function (r) { r.classList.toggle("on", r.querySelector(".cb-pd-c").checked); });
+      sec.querySelector(".cb-pd-title").textContent = window.t("cb.st_wait", { count: rs.length });
       // One row left: nothing to pick between, so no "select all" line.
-      sec.querySelector('.cb-pd-pick').hidden = rs.length < 2;
+      sec.querySelector(".cb-pd-pick").hidden = rs.length < 2;
       all.checked = n > 0 && n === rs.length;
       all.indeterminate = n > 0 && n < rs.length;
-      sec.querySelector('.cb-pd-n').textContent = window.t('cb.pd_count', {
-        n: n,
-        total: rs.length,
-      });
+      sec.querySelector(".cb-pd-n").textContent = window.t("cb.pd_count", { n: n, total: rs.length });
       // The number on the button is the confirmation: it says how many chats one press opens the bot to.
-      ok.innerHTML = ic('check') + ' ' + esc(window.t('cb.pd_allow')) + (n ? ' (' + n + ')' : '');
-      skip.textContent = window.t('cb.bo_qua') + (n ? ' (' + n + ')' : '');
+      ok.innerHTML = ic("check") + " " + esc(window.t("cb.pd_allow")) + (n ? " (" + n + ")" : "");
+      skip.textContent = window.t("cb.bo_qua") + (n ? " (" + n + ")" : "");
       ok.disabled = skip.disabled = busy || !n;
     }
-    rows().forEach(function (r) {
-      r.querySelector('.cb-pd-c').onchange = function () {
-        msg.textContent = '';
-        sync();
-      };
-    });
+    rows().forEach(function (r) { r.querySelector(".cb-pd-c").onchange = function () { msg.textContent = ""; sync(); }; });
     all.onchange = function () {
-      rows().forEach(function (r) {
-        r.querySelector('.cb-pd-c').checked = all.checked;
-      });
-      msg.textContent = '';
+      rows().forEach(function (r) { r.querySelector(".cb-pd-c").checked = all.checked; });
+      msg.textContent = "";
       sync();
     };
     // Nothing is ticked on opening: allowing lets the bot speak in that chat, on personal Zalo with a real person's
     // account, so it must be a choice. The one exception is a single waiting row, where the tick is the only choice.
-    if (total === 1) rows()[0].querySelector('.cb-pd-c').checked = true;
+    if (total === 1) rows()[0].querySelector(".cb-pd-c").checked = true;
 
     async function settle(on) {
       var chosen = picked();
       if (busy || !chosen.length) return;
-      busy = true;
-      msg.className = 'cb-pd-msg';
-      msg.textContent = '';
-      sync();
-      var done = 0,
-        err = '';
+      busy = true; msg.className = "cb-pd-msg"; msg.textContent = ""; sync();
+      var done = 0, err = "";
       // Groups and people live on two lists, so at most two requests, one after the other.
-      for (var kind of ['group', 'private']) {
-        var part = chosen.filter(function (r) {
-          return (r.dataset.loai === 'private') === (kind === 'private');
-        });
+      for (var kind of ["group", "private"]) {
+        var part = chosen.filter(function (r) { return (r.dataset.loai === "private") === (kind === "private"); });
         if (!part.length) continue;
         try {
-          await settlePending(
-            b,
-            kind,
-            part.map(function (r) {
-              return r.dataset.cid;
-            }),
-            on,
-          );
-          part.forEach(function (r) {
-            r.parentNode.removeChild(r);
-          });
+          await settlePending(b, kind, part.map(function (r) { return r.dataset.cid; }), on);
+          part.forEach(function (r) { r.parentNode.removeChild(r); });
           done += part.length;
-        } catch (e) {
-          err = e.message;
-        }
+        } catch (e) { err = e.message; }
       }
       busy = false;
       tai(true);
       if (!rows().length) {
         sec.parentNode.removeChild(sec);
-        if (!box.querySelector('.cb-st-body').children.length) {
-          close();
-          return;
-        }
+        if (!box.querySelector(".cb-st-body").children.length) { close(); return; }
       } else {
         sync();
       }
       if (!document.body.contains(msg)) return;
-      msg.className = 'cb-pd-msg' + (err ? ' err' : '');
-      msg.textContent = err
-        ? window.t('cb.loi_cap_nhat_nhom') + ' ' + err
-        : window.t(on ? 'cb.pd_done_allow' : 'cb.pd_done_skip', { count: done });
+      msg.className = "cb-pd-msg" + (err ? " err" : "");
+      msg.textContent = err ? window.t("cb.loi_cap_nhat_nhom") + " " + err
+                            : window.t(on ? "cb.pd_done_allow" : "cb.pd_done_skip", { count: done });
     }
-    ok.onclick = function () {
-      settle(true);
-    };
-    skip.onclick = function () {
-      settle(false);
-    };
+    ok.onclick = function () { settle(true); };
+    skip.onclick = function () { settle(false); };
     sync();
   }
 
   // One request per kind for the whole batch, replacing: type /id in the group, copy the id, open Edit, scroll to the
   // bottom of the form, paste, Save. People (audience `chon`) go to /people, groups to /groups.
   function settlePending(b, kind, ids, on) {
-    return api(
-      '/chatbots/' + encodeURIComponent(b.id) + (kind === 'private' ? '/people' : '/groups'),
-      { method: 'POST', body: fd({ chat_ids: JSON.stringify(ids), on: on ? '1' : '0' }) },
-    );
+    return api("/chatbots/" + encodeURIComponent(b.id) + (kind === "private" ? "/people" : "/groups"),
+               { method: "POST", body: fd({ chat_ids: JSON.stringify(ids), on: on ? "1" : "0" }) });
   }
 
   // ---------------------------------------------------------------- nhật ký + lỗ hổng
@@ -1080,210 +616,111 @@
   // còn danh sách câu bot trả lời không nổi mới là thứ chủ cần LÀM GÌ ĐÓ với nó: mỗi dòng ở
   // đó là một chỗ tài liệu đang thiếu, viết bổ sung vào brain là lần sau bot trả lời được.
   async function moNhatKy(b) {
-    var box = el(
-      '<div class="cb-modal"><div class="cb-form cb-log-form">' +
-        '<h3>' +
-        esc(window.t('cb.nhat_ky')) +
-        ' - ' +
-        esc(b.name) +
-        '</h3>' +
-        '<div class="cb-tabs">' +
-        '<button class="cb-tab on" data-t="gaps" type="button">' +
-        esc(window.t('cb.tab_bi')) +
-        '</button>' +
-        '<button class="cb-tab" data-t="turns" type="button">' +
-        esc(window.t('cb.tab_hoi_thoai')) +
-        '</button>' +
-        '</div>' +
-        '<div class="cb-log-body"><div class="pg-loading">' +
-        esc(window.t('common.loading')) +
-        '</div></div>' +
-        '<div class="cb-form-acts"><button class="s-btn" id="cbLogClose" type="button">' +
-        esc(window.t('common.close')) +
-        '</button></div>' +
-        '</div></div>',
-    );
+    var box = el('<div class="cb-modal"><div class="cb-form cb-log-form">' +
+      '<h3>' + esc(window.t("cb.nhat_ky")) + ' - ' + esc(b.name) + '</h3>' +
+      '<div class="cb-tabs">' +
+        '<button class="cb-tab on" data-t="gaps" type="button">' + esc(window.t("cb.tab_bi")) + '</button>' +
+        '<button class="cb-tab" data-t="turns" type="button">' + esc(window.t("cb.tab_hoi_thoai")) + '</button>' +
+      '</div>' +
+      '<div class="cb-log-body"><div class="pg-loading">' + esc(window.t("common.loading")) + '</div></div>' +
+      '<div class="cb-form-acts"><button class="s-btn" id="cbLogClose" type="button">' +
+        esc(window.t("common.close")) + '</button></div>' +
+      '</div></div>');
     document.body.appendChild(box);
-    var dong = function () {
-      if (box.parentNode) box.parentNode.removeChild(box);
-    };
-    box.onmousedown = function (e) {
-      if (e.target === box) dong();
-    };
-    box.querySelector('#cbLogClose').onclick = dong;
+    var dong = function () { if (box.parentNode) box.parentNode.removeChild(box); };
+    box.onmousedown = function (e) { if (e.target === box) dong(); };
+    box.querySelector("#cbLogClose").onclick = dong;
 
-    var than = box.querySelector('.cb-log-body'),
-      d = null;
-    try {
-      d = await api('/chatbots/' + encodeURIComponent(b.id) + '/log?limit=60');
-    } catch (e) {
-      than.textContent = window.t('cb.loi_tai_nhat_ky') + ' ' + e.message;
-      return;
-    }
+    var than = box.querySelector(".cb-log-body"), d = null;
+    try { d = await api("/chatbots/" + encodeURIComponent(b.id) + "/log?limit=60"); }
+    catch (e) { than.textContent = window.t("cb.loi_tai_nhat_ky") + " " + e.message; return; }
 
     function ve(tab) {
-      if (tab === 'turns') {
-        than.innerHTML = veLuot(d.turns || []);
-        return;
-      }
+      if (tab === "turns") { than.innerHTML = veLuot(d.turns || []); return; }
       than.innerHTML = veLoHong(d.gaps || [], d.tom_tat || {});
     }
-    box.querySelectorAll('.cb-tab').forEach(function (t) {
+    box.querySelectorAll(".cb-tab").forEach(function (t) {
       t.onclick = function () {
-        box.querySelectorAll('.cb-tab').forEach(function (x) {
-          x.classList.remove('on');
-        });
-        t.classList.add('on');
+        box.querySelectorAll(".cb-tab").forEach(function (x) { x.classList.remove("on"); });
+        t.classList.add("on");
         ve(t.dataset.t);
       };
     });
-    ve('gaps');
+    ve("gaps");
   }
 
   function gio(ts) {
-    if (!ts) return '';
-    try {
-      return new Date(ts * 1000).toLocaleString(LOC());
-    } catch (e) {
-      return '';
-    }
+    if (!ts) return "";
+    try { return new Date(ts * 1000).toLocaleString(LOC()); } catch (e) { return ""; }
   }
 
   function veLoHong(gaps, tt) {
     if (!gaps.length) {
-      return (
-        '<div class="cb-empty">' +
-        (tt.luot
-          ? '<b>' +
-            esc(window.t('cb.bi_rong')) +
-            '</b><div>' +
-            esc(window.t('cb.bi_rong_luot', { count: tt.luot })) +
-            '</div>'
-          : '<b>' +
-            esc(window.t('cb.chua_luot')) +
-            '</b><div>' +
-            esc(window.t('cb.chua_luot_goi_y')) +
-            '</div>') +
-        '</div>'
-      );
+      return '<div class="cb-empty">' + (tt.luot
+        ? '<b>' + esc(window.t("cb.bi_rong")) + '</b><div>' +
+          esc(window.t("cb.bi_rong_luot", { count: tt.luot })) + '</div>'
+        : '<b>' + esc(window.t("cb.chua_luot")) + '</b><div>' +
+          esc(window.t("cb.chua_luot_goi_y")) + '</div>') + '</div>';
     }
-    return (
-      '<div class="cb-sum">' +
-      esc(window.t('cb.tom_tat', { luot: tt.luot, bi: tt.bi, ty_le: tt.ty_le_bi })) +
-      '</div>' +
-      '<table class="cb-tbl"><thead><tr><th>' +
-      esc(window.t('cb.th_hoi')) +
-      '</th><th>' +
-      esc(window.t('cb.th_so_lan')) +
-      '</th><th>' +
-      esc(window.t('cb.th_gan_nhat')) +
+    return '<div class="cb-sum">' + esc(window.t("cb.tom_tat",
+        { luot: tt.luot, bi: tt.bi, ty_le: tt.ty_le_bi })) + '</div>' +
+      '<table class="cb-tbl"><thead><tr><th>' + esc(window.t("cb.th_hoi")) + '</th><th>' +
+      esc(window.t("cb.th_so_lan")) + '</th><th>' + esc(window.t("cb.th_gan_nhat")) +
       '</th></tr></thead><tbody>' +
-      gaps
-        .map(function (g) {
-          return (
-            '<tr><td>' +
-            esc(g.hoi) +
-            '</td><td class="cb-num">' +
-            g.lan +
-            '</td><td>' +
-            esc(gio(g.lan_cuoi)) +
-            '</td></tr>'
-          );
-        })
-        .join('') +
-      '</tbody></table>'
-    );
+      gaps.map(function (g) {
+        return '<tr><td>' + esc(g.hoi) + '</td><td class="cb-num">' + g.lan + '</td><td>' +
+               esc(gio(g.lan_cuoi)) + '</td></tr>';
+      }).join("") + '</tbody></table>';
   }
 
   function veLuot(turns) {
-    if (!turns.length) return '<div class="cb-empty">' + esc(window.t('cb.chua_luot')) + '</div>';
-    return turns
-      .map(function (t) {
-        // Nguồn hiện ra để chủ kiểm được bot lấy câu trả lời TỪ ĐÂU. Không có dòng này thì
-        // "bot trả lời đúng chưa" là câu hỏi không kiểm chứng được, chỉ đoán.
-        var ng = (t.nguon || []).length
-          ? '<div class="cb-src">' + ic('file-text') + ' ' + esc(t.nguon.join(', ')) + '</div>'
-          : '<div class="cb-src cb-warn">' + esc(window.t('cb.khong_tai_lieu')) + '</div>';
-        // Lượt GÃY: người hỏi chỉ nhận một câu xin lỗi chung, nên đây là chỗ DUY NHẤT chủ đọc được
-        // lý do thật. Thiếu nó thì "bot trả lời sai" và "bot đang hỏng" nhìn giống hệt nhau.
-        if (t.loi) {
-          return (
-            '<div class="cb-turn loi">' +
-            '<div class="cb-turn-h">' +
-            esc(t.user_name || t.chat_id) +
-            ' · ' +
-            esc(gio(t.ts)) +
-            '</div>' +
-            '<div class="cb-q">' +
-            esc(t.hoi) +
-            '</div>' +
-            '<div class="cb-err">' +
-            ic('triangle-alert') +
-            ' ' +
-            esc(window.t('cb.luot_nay_loi')) +
-            ' ' +
-            esc(t.loi) +
-            '</div></div>'
-          );
-        }
-        return (
-          '<div class="cb-turn' +
-          (t.bi ? ' bi' : '') +
-          '">' +
-          '<div class="cb-turn-h">' +
-          esc(t.user_name || t.chat_id) +
-          ' · ' +
-          esc(gio(t.ts)) +
-          (t.chuyen_nguoi ? ' · <b>' + esc(window.t('cb.da_bao_nguoi_truc')) + '</b>' : '') +
-          '</div>' +
-          '<div class="cb-q">' +
-          esc(t.hoi) +
-          '</div>' +
-          '<div class="cb-a">' +
-          esc(t.dap) +
-          '</div>' +
-          ng +
-          '</div>'
-        );
-      })
-      .join('');
+    if (!turns.length) return '<div class="cb-empty">' + esc(window.t("cb.chua_luot")) + '</div>';
+    return turns.map(function (t) {
+      // Nguồn hiện ra để chủ kiểm được bot lấy câu trả lời TỪ ĐÂU. Không có dòng này thì
+      // "bot trả lời đúng chưa" là câu hỏi không kiểm chứng được, chỉ đoán.
+      var ng = (t.nguon || []).length
+        ? '<div class="cb-src">' + ic("file-text") + " " + esc(t.nguon.join(", ")) + '</div>'
+        : '<div class="cb-src cb-warn">' + esc(window.t("cb.khong_tai_lieu")) + '</div>';
+      // Lượt GÃY: người hỏi chỉ nhận một câu xin lỗi chung, nên đây là chỗ DUY NHẤT chủ đọc được
+      // lý do thật. Thiếu nó thì "bot trả lời sai" và "bot đang hỏng" nhìn giống hệt nhau.
+      if (t.loi) {
+        return '<div class="cb-turn loi">' +
+          '<div class="cb-turn-h">' + esc(t.user_name || t.chat_id) + ' · ' + esc(gio(t.ts)) + '</div>' +
+          '<div class="cb-q">' + esc(t.hoi) + '</div>' +
+          '<div class="cb-err">' + ic("triangle-alert") + ' ' + esc(window.t("cb.luot_nay_loi")) + ' ' +
+          esc(t.loi) + '</div></div>';
+      }
+      return '<div class="cb-turn' + (t.bi ? " bi" : "") + '">' +
+        '<div class="cb-turn-h">' + esc(t.user_name || t.chat_id) + ' · ' + esc(gio(t.ts)) +
+        (t.chuyen_nguoi ? ' · <b>' + esc(window.t("cb.da_bao_nguoi_truc")) + '</b>' : "") + '</div>' +
+        '<div class="cb-q">' + esc(t.hoi) + '</div>' +
+        '<div class="cb-a">' + esc(t.dap) + '</div>' + ng + '</div>';
+    }).join("");
   }
 
   async function bat(b, on) {
     // Bật là lúc bot bắt đầu nói chuyện với người thật. Với bot có quyền thao tác, nhắc lại
     // đúng ở đây - lúc tạo có thể là mấy hôm trước, và tay bấm Bật chưa chắc nhớ mình đã đặt
     // mức nào cho con này.
-    var mq = b.muc_quyen || 'suggest';
-    if (
-      on &&
-      mucCua(mq).can_xac_nhan &&
-      !confirm(
-        window.t('cb.xn_bat', { ten: b.name, muc: mucCua(mq).nhan }) +
-          '\n\n' +
-          (mq === 'full' ? window.t('cb.xn_bat_full') : window.t('cb.xn_bat_auto')),
-      )
-    )
-      return;
+    var mq = b.muc_quyen || "suggest";
+    if (on && mucCua(mq).can_xac_nhan &&
+        !confirm(window.t("cb.xn_bat", { ten: b.name, muc: mucCua(mq).nhan }) + "\n\n" +
+                 (mq === "full" ? window.t("cb.xn_bat_full") : window.t("cb.xn_bat_auto")))) return;
     try {
-      await api('/chatbots/' + encodeURIComponent(b.id) + '/enable', {
-        method: 'POST',
-        body: fd({ on: on ? '1' : '0' }),
-      });
+      await api("/chatbots/" + encodeURIComponent(b.id) + "/enable",
+                { method: "POST", body: fd({ on: on ? "1" : "0" }) });
     } catch (e) {
-      alert((on ? window.t('cb.loi_bat') : window.t('cb.loi_tat')) + ' ' + e.message);
+      alert((on ? window.t("cb.loi_bat") : window.t("cb.loi_tat")) + " " + e.message);
     }
     tai();
   }
 
   async function xoa(b) {
     // Nói rõ cái gì MẤT và cái gì CÒN. Người dùng không đoán được hậu quả thì đừng bắt họ gánh.
-    if (!confirm(window.t('cb.xn_xoa', { ten: b.name }) + '\n\n' + window.t('cb.xn_xoa_giu')))
-      return;
-    try {
-      await api('/chatbots/' + encodeURIComponent(b.id) + '/delete', { method: 'POST' });
-    } catch (e) {
-      alert(window.t('cb.loi_xoa') + ' ' + e.message);
-    }
+    if (!confirm(window.t("cb.xn_xoa", { ten: b.name }) + "\n\n" +
+                 window.t("cb.xn_xoa_giu"))) return;
+    try { await api("/chatbots/" + encodeURIComponent(b.id) + "/delete", { method: "POST" }); }
+    catch (e) { alert(window.t("cb.loi_xoa") + " " + e.message); }
     tai();
   }
 
@@ -1295,11 +732,9 @@
   async function napAgent(br) {
     try {
       // Bản NHẸ: ô chọn chỉ hiện tên + vai trò, không đụng tới system prompt.
-      var ad = await api('/agents?brain=' + encodeURIComponent(br || 'brain') + '&prompt=0');
+      var ad = await api("/agents?brain=" + encodeURIComponent(br || "brain") + "&prompt=0");
       return ad.agents || [];
-    } catch (e) {
-      return [];
-    }
+    } catch (e) { return []; }
   }
 
   // ===== Thành phần dùng chung của form và thẻ =====================================
@@ -1307,95 +742,44 @@
   // Mỗi phần một tiêu đề có icon, mỗi lựa chọn ngắn là một nút bấm chọn một thay cho ô xổ xuống kèm
   // đoạn giải thích: chủ thấy mọi phương án cùng lúc thì so sánh được, và đoạn chữ dài thành một dòng.
   function secH(bieuTuong, key) {
-    return (
-      '<div class="cb-sec-h">' + ic(bieuTuong) + ' <span>' + esc(window.t(key)) + '</span></div>'
-    );
+    return '<div class="cb-sec-h">' + ic(bieuTuong) + ' <span>' + esc(window.t(key)) + '</span></div>';
   }
   // Adds HTML (the (i) button of the section's folded explanation) at the end of a secH() title row.
   // Options for the active-hours timezone: first "Follow the system (<zone>)" with value "" (the default), then every zone.
   function dutyTzOptions(saved) {
     // Only the city, so the closed picker fits a phone: "Follow the system (Ho Chi Minh)". The full list shows the offsets.
-    var sys = _systemTz ? ' (' + _systemTz.split('/').pop().replace(/_/g, ' ') + ')' : '';
-    var first =
-      '<option value=""' +
-      (saved ? '' : ' selected') +
-      '>' +
-      esc(window.t('cb.duty_tz_system') + sys) +
-      '</option>';
-    var rest = window.NaotaTz
-      ? NaotaTz.options(saved)
-      : saved
-        ? '<option value="' + esc(saved) + '" selected>' + esc(saved) + '</option>'
-        : '';
+    var sys = _systemTz ? " (" + _systemTz.split("/").pop().replace(/_/g, " ") + ")" : "";
+    var first = '<option value=""' + (saved ? "" : " selected") + ">" + esc(window.t("cb.duty_tz_system") + sys) + "</option>";
+    var rest = window.NaotaTz ? NaotaTz.options(saved) : (saved ? '<option value="' + esc(saved) + '" selected>' + esc(saved) + "</option>" : "");
     return first + rest;
   }
-  function voiInfo(tieuDe, them) {
-    return tieuDe.replace(/<\/div>$/, (them || infoBtn()) + '</div>');
-  }
+  function voiInfo(tieuDe, them) { return tieuDe.replace(/<\/div>$/, (them || infoBtn()) + "</div>"); }
 
   // Thẻ chọn (radio card) cho "bot trả lời ai": tiêu đề + một dòng mô tả. Ba phương án đứng cạnh
   // nhau vì quyết định này là thứ chủ cần NHÌN THẤY cùng lúc để so sánh.
   function htmlThe(val, cur, tKey, dKey) {
-    return (
-      '<label class="cb-rc' +
-      (val === cur ? ' on' : '') +
-      '" data-v="' +
-      val +
-      '">' +
-      '<input type="radio" name="cbAud" value="' +
-      val +
-      '"' +
-      (val === cur ? ' checked' : '') +
-      '>' +
+    return '<label class="cb-rc' + (val === cur ? " on" : "") + '" data-v="' + val + '">' +
+      '<input type="radio" name="cbAud" value="' + val + '"' + (val === cur ? " checked" : "") + '>' +
       '<span class="cb-rc-dot"></span>' +
-      '<span class="cb-rc-t"><b>' +
-      esc(window.t(tKey)) +
-      '</b><small>' +
-      esc(window.t(dKey)) +
-      '</small></span></label>'
-    );
+      '<span class="cb-rc-t"><b>' + esc(window.t(tKey)) + '</b><small>' + esc(window.t(dKey)) +
+      '</small></span></label>';
   }
 
   // Nút bấm chọn một (segmented) cho 2-3 lựa chọn ngắn. `ds` = [{ v, t }].
   function htmlSeg(id, name, ds, cur) {
-    return (
-      '<div class="cb-seg" id="' +
-      id +
-      '" role="radiogroup">' +
-      ds
-        .map(function (d) {
-          return (
-            '<label class="cb-sg' +
-            (d.v === cur ? ' on' : '') +
-            '"><input type="radio" name="' +
-            name +
-            '" value="' +
-            esc(d.v) +
-            '"' +
-            (d.v === cur ? ' checked' : '') +
-            '><span>' +
-            esc(d.t) +
-            '</span></label>'
-          );
-        })
-        .join('') +
-      '</div>'
-    );
+    return '<div class="cb-seg" id="' + id + '" role="radiogroup">' + ds.map(function (d) {
+      return '<label class="cb-sg' + (d.v === cur ? " on" : "") + '"><input type="radio" name="' + name +
+        '" value="' + esc(d.v) + '"' + (d.v === cur ? " checked" : "") + '><span>' + esc(d.t) +
+        '</span></label>';
+    }).join("") + '</div>';
   }
 
   // Các mức quyền dựng từ danh sách SERVER cấp (nhãn Chỉ đọc / Được ghi / Toàn quyền), không chép
   // cứng ở đây. Ba nút bấm thay cho ô xổ xuống: mức quyền là quyết định nặng nhất của form nên cả ba
   // phải nằm phơi ra, không giấu sau một cú bấm.
   function htmlMuc(dangChon) {
-    var ds = _mucDS.length ? _mucDS : [{ id: 'suggest', nhan: window.t('cb.muc_chi_doc') }];
-    return htmlSeg(
-      'cbMuc',
-      'cbMuc',
-      ds.map(function (m) {
-        return { v: m.id, t: m.nhan };
-      }),
-      dangChon,
-    );
+    var ds = _mucDS.length ? _mucDS : [{ id: "suggest", nhan: window.t("cb.muc_chi_doc") }];
+    return htmlSeg("cbMuc", "cbMuc", ds.map(function (m) { return { v: m.id, t: m.nhan }; }), dangChon);
   }
 
   // Khối cảnh báo dựng từ danh sách câu SERVER trả về. Mức chỉ đọc không có câu nào, và đúng như vậy:
@@ -1406,100 +790,59 @@
     var m = mucCua(id);
     if (!(m.canh_bao || []).length) {
       // What this level allows: the level name stays, the description opens from (i).
-      return (
-        '<div class="cb-hint">' +
-        esc(m.nhan) +
-        infoBtn() +
-        '</div>' +
-        infoBody(esc(window.t(id === 'read_docs' ? 'cb2.mq_read_docs' : 'cb2.mq_doc')))
-      );
+      return '<div class="cb-hint">' + esc(m.nhan) + infoBtn() + '</div>' +
+        infoBody(esc(window.t(id === "read_docs" ? "cb2.mq_read_docs" : "cb2.mq_doc")));
     }
     var HIEN = 2;
-    return (
-      '<div class="cb-canhbao ' +
-      (id === 'full' ? 'full' : 'ghi') +
-      '">' +
-      '<div class="cb-canhbao-h">' +
-      ic('triangle-alert') +
-      ' ' +
-      esc(window.t('cb.canhbao_h1')) +
-      ' <b>' +
-      esc(m.nhan) +
-      '</b> ' +
-      esc(window.t('cb.canhbao_h2')) +
-      '</div><ul>' +
-      m.canh_bao
-        .map(function (s, i) {
-          return '<li' + (i >= HIEN ? ' class="cb-more" hidden' : '') + '>' + esc(s) + '</li>';
-        })
-        .join('') +
-      '</ul>' +
+    return '<div class="cb-canhbao ' + (id === "full" ? "full" : "ghi") + '">' +
+      '<div class="cb-canhbao-h">' + ic("triangle-alert") + ' ' + esc(window.t("cb.canhbao_h1")) +
+      ' <b>' + esc(m.nhan) + '</b> ' + esc(window.t("cb.canhbao_h2")) + '</div><ul>' +
+      m.canh_bao.map(function (s, i) {
+        return '<li' + (i >= HIEN ? ' class="cb-more" hidden' : "") + '>' + esc(s) + '</li>';
+      }).join("") + '</ul>' +
       (m.canh_bao.length > HIEN
-        ? '<button type="button" class="cb-xem-du">' + esc(window.t('cb2.xem_du')) + '</button>'
-        : '') +
-      '<label class="cb-ack"><input type="checkbox" id="cbAck"> ' +
-      esc(window.t('cb.ack')) +
-      '</label></div>'
-    );
+        ? '<button type="button" class="cb-xem-du">' + esc(window.t("cb2.xem_du")) + '</button>' : "") +
+      '<label class="cb-ack"><input type="checkbox" id="cbAck"> ' + esc(window.t("cb.ack")) + '</label></div>';
   }
 
   // Một dòng "bot trả lời ai" cho thẻ: đọc là biết ngay bot đang nói chuyện với ai, không phải mở form.
   function tomTatDoiTuong(b) {
-    var s = tomTatAi(b),
-      g = b.gio_truc || {},
-      nl = (b.ngoai_le || []).length;
-    if (g.tu && g.den)
-      s +=
-        ' · ' +
-        window.t('cb.tt_gio_truc', { tu: g.tu, den: g.den }) +
-        (g.tz ? ' (' + g.tz.replace(/_/g, ' ') + ')' : '');
+    var s = tomTatAi(b), g = b.gio_truc || {}, nl = (b.ngoai_le || []).length;
+    if (g.tu && g.den) s += " · " + window.t("cb.tt_gio_truc", { tu: g.tu, den: g.den }) + (g.tz ? " (" + g.tz.replace(/_/g, " ") + ")" : "");
     // Per-chat exceptions on the card: a chat running at another level must never be invisible.
-    return nl ? s + ' · ' + window.t('cb.tt_ngoai_le', { n: nl }) : s;
+    return nl ? s + " · " + window.t("cb.tt_ngoai_le", { n: nl }) : s;
   }
 
   function tomTatAi(b) {
-    var aud = b.audience || 'nhom';
-    var nhom = (b.groups || []).length,
-      nguoi = (b.people || []).length;
+    var aud = b.audience || "nhom";
+    var nhom = (b.groups || []).length, nguoi = (b.people || []).length;
     var cn = coNhom(b);
     var s;
-    if (aud === 'all' && cn && b.reply_when === 'auto') return window.t('cb2.tt_auto');
-    if (aud === 'all') s = window.t('cb2.tt_all');
-    else if (aud === 'chon') {
-      s = cn
-        ? window.t('cb2.tt_chon', { nguoi: nguoi, nhom: nhom })
-        : window.t('cb2.tt_chon_ko_nhom', { nguoi: nguoi });
+    if (aud === "all" && cn && b.reply_when === "auto") return window.t("cb2.tt_auto");
+    if (aud === "all") s = window.t("cb2.tt_all");
+    else if (aud === "chon") {
+      s = cn ? window.t("cb2.tt_chon", { nguoi: nguoi, nhom: nhom })
+             : window.t("cb2.tt_chon_ko_nhom", { nguoi: nguoi });
     } else {
-      s = !cn
-        ? window.t('cb2.tt_moi_nguoi')
-        : nhom
-          ? window.t('cb2.tt_nhom', { nhom: nhom })
-          : window.t('cb2.tt_rieng');
+      s = !cn ? window.t("cb2.tt_moi_nguoi")
+              : (nhom ? window.t("cb2.tt_nhom", { nhom: nhom }) : window.t("cb2.tt_rieng"));
     }
     // Chế độ lên tiếng chỉ có nghĩa khi bot thật sự có nhóm để lên tiếng.
-    if (cn && (aud === 'all' || nhom)) {
-      s +=
-        ' · ' +
-        (b.reply_when === 'always'
-          ? window.t('cb.tl_moi_tin')
-          : b.reply_when === 'auto'
-            ? window.t('cb.tl_tu_danh_gia')
-            : window.t('cb.tl_goi_ten'));
+    if (cn && (aud === "all" || nhom)) {
+      s += " · " + (b.reply_when === "always" ? window.t("cb.tl_moi_tin")
+                    : b.reply_when === "auto" ? window.t("cb.tl_tu_danh_gia") : window.t("cb.tl_goi_ten"));
     }
     return s;
   }
 
   function gioNgan(ts) {
-    if (!ts) return '';
+    if (!ts) return "";
     try {
-      var d = new Date(ts * 1000),
-        n = new Date();
+      var d = new Date(ts * 1000), n = new Date();
       return d.toDateString() === n.toDateString()
-        ? d.toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' })
-        : d.toLocaleDateString(LOC(), { day: '2-digit', month: '2-digit' });
-    } catch (e) {
-      return '';
-    }
+        ? d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" })
+        : d.toLocaleDateString(LOC(), { day: "2-digit", month: "2-digit" });
+    } catch (e) { return ""; }
   }
 
   // Danh sách tài khoản kênh để TÍCH CHỌN: tài khoản bot này đang trực (khi sửa) + tài khoản
@@ -1510,93 +853,39 @@
   function veChonTK(b, chonSan, chinhXac) {
     var ds = [];
     var da = {};
-    ((b && b.accounts) || []).forEach(function (a) {
-      ds.push(a);
-      da[a.id] = true;
-    });
-    _tkRanh.forEach(function (a) {
-      if (!da[a.id]) ds.push(a);
-    });
+    ((b && b.accounts) || []).forEach(function (a) { ds.push(a); da[a.id] = true; });
+    _tkRanh.forEach(function (a) { if (!da[a.id]) ds.push(a); });
     // Kênh đang do bot KHÁC trực: hiện mờ, không tick được, ghi rõ bot nào (và brain nào nếu khác brain đang mở).
-    var khoa = _tkBan
-      .filter(function (a) {
-        return !da[a.id];
-      })
-      .map(function (a) {
-        var k = kenhCua(a.channel);
-        var tb = window.NaotaConversations && window.NaotaConversations.tenBrain;
-        var khac = a.bot_brain && a.bot_brain !== brain();
-        return (
-          '<div class="cb-tk cb-tk-khoa" aria-disabled="true">' +
-          '<span class="cb-tk-logo">' +
-          logoKenh(a.channel, '18px') +
-          '</span>' +
-          '<span class="cb-tk-text"><b>' +
-          esc(a.label || k.nhan) +
-          '</b><small>' +
-          esc(k.nhan) +
-          (a.external_id ? ' · ' + esc((k.tien_to_ten || '') + a.external_id) : '') +
-          '</small>' +
-          '<small class="cb-tk-luu-y">' +
-          ic('lock') +
-          ' ' +
-          esc(window.t('cb.tk_khoa', { bot: a.bot_name || '?' })) +
-          (khac
-            ? ' ' + esc(window.t('cb.tk_khoa_brain', { brain: tb ? tb(a.bot_brain) : a.bot_brain }))
-            : '') +
-          '</small>' +
-          '</span></div>'
-        );
-      })
-      .join('');
-    var khoaBox = khoa ? '<div class="cb-tk-list cb-tk-list-khoa">' + khoa + '</div>' : '';
-    if (!ds.length)
-      return '<div class="cb-trong-tk">' + esc(window.t('cb.tk_chua_co')) + '</div>' + khoaBox;
+    var khoa = _tkBan.filter(function (a) { return !da[a.id]; }).map(function (a) {
+      var k = kenhCua(a.channel);
+      var tb = window.NaotaConversations && window.NaotaConversations.tenBrain;
+      var khac = a.bot_brain && a.bot_brain !== brain();
+      return '<div class="cb-tk cb-tk-khoa" aria-disabled="true">' +
+        '<span class="cb-tk-logo">' + logoKenh(a.channel, "18px") + '</span>' +
+        '<span class="cb-tk-text"><b>' + esc(a.label || k.nhan) + '</b><small>' + esc(k.nhan) +
+        (a.external_id ? ' · ' + esc((k.tien_to_ten || "") + a.external_id) : "") + '</small>' +
+        '<small class="cb-tk-luu-y">' + ic("lock") + ' ' + esc(window.t("cb.tk_khoa", { bot: a.bot_name || "?" })) +
+        (khac ? ' ' + esc(window.t("cb.tk_khoa_brain", { brain: tb ? tb(a.bot_brain) : a.bot_brain })) : "") + '</small>' +
+        '</span></div>';
+    }).join("");
+    var khoaBox = khoa ? '<div class="cb-tk-list cb-tk-list-khoa">' + khoa + '</div>' : "";
+    if (!ds.length) return '<div class="cb-trong-tk">' + esc(window.t("cb.tk_chua_co")) + '</div>' + khoaBox;
     var chon = {};
-    if (!chinhXac)
-      ((b && b.accounts) || []).forEach(function (a) {
-        chon[a.id] = true;
-      });
-    (chonSan || []).forEach(function (id) {
-      chon[id] = true;
-    });
-    return (
-      '<div class="cb-tk-list">' +
-      ds
-        .map(function (a) {
-          var k = kenhCua(a.channel);
-          var ten = a.label || k.nhan;
-          return (
-            '<label class="cb-tk"><input type="checkbox" class="cb-tk-o" value="' +
-            esc(a.id) +
-            '"' +
-            (chon[a.id] ? ' checked' : '') +
-            ' data-k="' +
-            esc(a.channel) +
-            '" data-ten="' +
-            esc(ten) +
-            '">' +
-            '<span class="cb-tk-logo">' +
-            logoKenh(a.channel, '18px') +
-            '</span>' +
-            '<span class="cb-tk-text"><b>' +
-            esc(ten) +
-            '</b><small>' +
-            esc(k.nhan) +
-            (a.external_id ? ' · ' + esc((k.tien_to_ten || '') + a.external_id) : '') +
-            '</small>' +
-            // Kênh kiểu "account" (Zalo cá nhân) là nick của CHÍNH chủ: bot trả lời dưới tên chủ nên
-            // nói thẳng ngay lúc chọn. Đọc theo `kind` do server khai, không đoán theo id kênh.
-            (k.kind === 'account'
-              ? '<small class="cb-tk-luu-y">' + esc(window.t('cb.tk_ca_nhan_luu_y')) + '</small>'
-              : '') +
-            '</span></label>'
-          );
-        })
-        .join('') +
-      '</div>' +
-      khoaBox
-    );
+    if (!chinhXac) ((b && b.accounts) || []).forEach(function (a) { chon[a.id] = true; });
+    (chonSan || []).forEach(function (id) { chon[id] = true; });
+    return '<div class="cb-tk-list">' + ds.map(function (a) {
+      var k = kenhCua(a.channel);
+      var ten = a.label || k.nhan;
+      return '<label class="cb-tk"><input type="checkbox" class="cb-tk-o" value="' + esc(a.id) + '"' +
+        (chon[a.id] ? " checked" : "") + ' data-k="' + esc(a.channel) + '" data-ten="' + esc(ten) + '">' +
+        '<span class="cb-tk-logo">' + logoKenh(a.channel, "18px") + '</span>' +
+        '<span class="cb-tk-text"><b>' + esc(ten) + '</b><small>' + esc(k.nhan) +
+        (a.external_id ? ' · ' + esc((k.tien_to_ten || "") + a.external_id) : "") + '</small>' +
+        // Kênh kiểu "account" (Zalo cá nhân) là nick của CHÍNH chủ: bot trả lời dưới tên chủ nên
+        // nói thẳng ngay lúc chọn. Đọc theo `kind` do server khai, không đoán theo id kênh.
+        (k.kind === "account" ? '<small class="cb-tk-luu-y">' + esc(window.t("cb.tk_ca_nhan_luu_y")) + '</small>' : "") +
+        '</span></label>';
+    }).join("") + '</div>' + khoaBox;
   }
 
   // Mở modal "Thêm tài khoản" của tab Tài khoản bot (chatbots.js KHÔNG tự dựng lại form dán token: xem
@@ -1605,30 +894,21 @@
   // lại nó trong danh sách.
   function noiKenhMoi(xong) {
     var fn = window.NaotaConversations && window.NaotaConversations.themTaiKhoan;
-    if (!fn) return alert(window.t('cb.chua_mo_duoc_kenh'));
-    fn({
-      onXong: async function (tk) {
-        try {
-          var d = await api('/chatbots?brain=' + encodeURIComponent(brain()));
-          _kenhDS = d.kenh || _kenhDS;
-          if (window.Icons && Icons.learnChannels) Icons.learnChannels(_kenhDS);
-          _tkRanh = d.tai_khoan || [];
-          _tkBan = d.tai_khoan_ban || _tkBan;
-        } catch (e) {}
-        // Ghép tay tài khoản vừa nối vào danh sách nếu lần nạp lại chưa thấy nó (mạng hỏng, hoặc
-        // server trả về trước khi kho kịp thấy bản ghi mới). Không có bước này thì id vừa tích
-        // rơi lặng lẽ: người dùng nối xong một kênh mà nó không hiện ra ở đâu cả.
-        if (
-          tk &&
-          tk.id &&
-          !_tkRanh.some(function (a) {
-            return a.id === tk.id;
-          })
-        )
-          _tkRanh.push(tk);
-        xong(tk && tk.id ? tk.id : '');
-      },
-    });
+    if (!fn) return alert(window.t("cb.chua_mo_duoc_kenh"));
+    fn({ onXong: async function (tk) {
+      try {
+        var d = await api("/chatbots?brain=" + encodeURIComponent(brain()));
+        _kenhDS = d.kenh || _kenhDS;
+        if (window.Icons && Icons.learnChannels) Icons.learnChannels(_kenhDS);
+        _tkRanh = d.tai_khoan || [];
+        _tkBan = d.tai_khoan_ban || _tkBan;
+      } catch (e) {}
+      // Ghép tay tài khoản vừa nối vào danh sách nếu lần nạp lại chưa thấy nó (mạng hỏng, hoặc
+      // server trả về trước khi kho kịp thấy bản ghi mới). Không có bước này thì id vừa tích
+      // rơi lặng lẽ: người dùng nối xong một kênh mà nó không hiện ra ở đâu cả.
+      if (tk && tk.id && !_tkRanh.some(function (a) { return a.id === tk.id; })) _tkRanh.push(tk);
+      xong(tk && tk.id ? tk.id : "");
+    } });
   }
 
   // `truoc` (tuỳ chọn): { account_id } - tài khoản tích sẵn khi mở từ mục "Kênh chưa có bot" ("Tạo bot cho kênh này");
@@ -1647,40 +927,27 @@
   // dán id, và không có cách chọn người: xem form-bot-va-doi-tuong-tra-loi.
   async function moForm(b, truoc) {
     var sua = !!b;
-    var br = brain(); // brain đang mở = brain của bot, không hỏi lại
+    var br = brain();                 // brain đang mở = brain của bot, không hỏi lại
     var agents = await napAgent(br);
-    var chonSan = truoc && truoc.account_id ? [truoc.account_id] : [];
+    var chonSan = (truoc && truoc.account_id) ? [truoc.account_id] : [];
     var buoc = (truoc && truoc.buoc) || (sua ? 2 : 1);
-    var aud0 = (b && b.audience) || 'nhom';
-    var muc0 = (b && b.muc_quyen) || 'suggest';
-    var rw0 =
-      b && (b.reply_when === 'auto' || b.reply_when === 'always') ? b.reply_when : 'mention';
+    var aud0 = (b && b.audience) || "nhom";
+    var muc0 = (b && b.muc_quyen) || "suggest";
+    var rw0 = (b && (b.reply_when === "auto" || b.reply_when === "always")) ? b.reply_when : "mention";
     // "Tự động hóa tất cả" không phải một giá trị lưu riêng: nó là "mọi cuộc chat" cộng "tự đánh giá" gộp làm MỘT cú chọn
     // (lưu xuống vẫn là audience=all, reply_when=auto), nên bot đã cài như vậy từ trước tự hiện đúng thẻ này.
-    var card0 = aud0 === 'all' && rw0 === 'auto' ? 'auto' : aud0;
+    var card0 = (aud0 === "all" && rw0 === "auto") ? "auto" : aud0;
     // "Hard question in a private chat: stay quiet and tell me", a tick of its own on every bot. A bot never
     // saved with it shows what it does today: on in "Tự đánh giá", off otherwise.
-    var esc0 = b
-      ? b.escalate_private != null
-        ? !!b.escalate_private
-        : b.reply_when === 'auto'
-      : false;
+    var esc0 = b ? (b.escalate_private != null ? !!b.escalate_private : b.reply_when === "auto") : false;
     var escTouched = false;
-    var RP = window.NaotaReplyPolicy; // bộ phán xử hội thoại nhóm, file chatbots-reply-policy.js
+    var RP = window.NaotaReplyPolicy;      // bộ phán xử hội thoại nhóm, file chatbots-reply-policy.js
     // Người/nhóm ĐANG được chọn (sự thật của form). Danh sách cuộc chat từ server chỉ là nguồn để
     // chọn; tick hay bỏ tick sửa ở đây, và lúc Lưu mới đổ ra hai danh sách groups/people.
     var chon = { group: {}, private: {} };
-    ((b && b.groups) || []).forEach(function (x) {
-      chon.group[x] = true;
-    });
-    ((b && b.people) || []).forEach(function (x) {
-      chon.private[x] = true;
-    });
-    var pkTab = null,
-      chats = [],
-      pkQ = '',
-      pkSeq = 0,
-      pkHen = null;
+    ((b && b.groups) || []).forEach(function (x) { chon.group[x] = true; });
+    ((b && b.people) || []).forEach(function (x) { chon.private[x] = true; });
+    var pkTab = null, chats = [], pkQ = "", pkSeq = 0, pkHen = null;
     // Tên của mọi cuộc chat từng thấy trong lần mở form này (server trả `ten` cho các dòng đang tick). Dòng đang tick mà
     // danh sách hiện tại không có (ô tìm lọc mất, hoặc cũ hơn trang đầu) lấy tên ở đây, không hiện id trần (chủ, 18/11/2026).
     var tenBiet = {};
@@ -1688,721 +955,448 @@
     var box = el(
       '<div class="cb-modal"><div class="cb-form cb-wizard">' +
         '<div class="cb-form-h">' +
-        '<h3>' +
-        esc(sua ? window.t('cb.sua_bot') : window.t('cb.bot_moi')) +
-        '</h3>' +
-        (sua ? '' : '<span class="cb-buoc" id="cbBuoc"></span>') +
+          '<h3>' + esc(sua ? window.t("cb.sua_bot") : window.t("cb.bot_moi")) + '</h3>' +
+          (sua ? "" : '<span class="cb-buoc" id="cbBuoc"></span>') +
         '</div>' +
+
         // ---------------------------------------------------------------- BƯỚC 1: trả lời ở đâu
         '<div class="cb-b" id="cbB1">' +
-        // for= points at the account list (not a form control), so the (i) inside never becomes the label's control.
-        '<label for="cbTkBox">' +
-        esc(window.t('cb.lb_tai_khoan')) +
-        infoBtn() +
-        '</label>' +
-        '<div id="cbTkBox">' +
-        veChonTK(b, chonSan) +
+          // for= points at the account list (not a form control), so the (i) inside never becomes the label's control.
+          '<label for="cbTkBox">' + esc(window.t("cb.lb_tai_khoan")) + infoBtn() + '</label>' +
+          '<div id="cbTkBox">' + veChonTK(b, chonSan) + '</div>' +
+          infoBody(esc(window.t("cb.hint_tai_khoan"))) +
+          '<button class="s-btn-ghost cb-noi-kenh" type="button">' + ic("plus") + ' ' +
+            esc(window.t("cb.noi_kenh_moi")) + '</button>' +
         '</div>' +
-        infoBody(esc(window.t('cb.hint_tai_khoan'))) +
-        '<button class="s-btn-ghost cb-noi-kenh" type="button">' +
-        ic('plus') +
-        ' ' +
-        esc(window.t('cb.noi_kenh_moi')) +
-        '</button>' +
-        '</div>' +
+
         // ---------------------------------------------------------------- BƯỚC 2: cài đặt bot
         '<div class="cb-b" id="cbB2">' +
-        // Where the bot answers (step 1), with the way back to change it (`veTom`): a section header with Change on
-        // the right and one chip per account.
-        '<div class="cb-sec cb-sec0 cb-tom" id="cbTom"></div>' +
-        // 1. Bot là ai: the bot's own name, then its agent. The agent is picked from a search list (face, name, role),
-        // nothing is pre-picked on a new bot, and the chosen one is a card with Change and Edit (`drawAgPick`).
-        '<div class="cb-sec" id="cbAgSec">' +
-        secH('bot', 'cb2.s_ai') +
-        '<input id="cbName" value="' +
-        esc(b ? b.name : '') +
-        '" placeholder="' +
-        esc(window.t('cb.ph_ten')) +
-        '">' +
-        '<input type="hidden" id="cbAgent" value="' +
-        esc((b && (b.agent || {}).slug) || '') +
-        '">' +
-        '<div id="cbAgPick"></div>' +
-        '<div class="cb-ag-need" id="cbAgNeed" hidden>' +
-        esc(window.t('cb2.ag_need')) +
-        '</div>' +
-        '<div class="cb-hint">' +
-        esc(window.t('cb2.s_ai_hint', { brain: br })) +
-        '</div>' +
-        '</div>' +
-        // 2. Bot trả lời ai
-        '<div class="cb-sec">' +
-        secH('users', 'cb2.s_doituong') +
-        // Why there are no group options (filled by apDoiTuong). Stays open: owners took a missing option for a bug.
-        '<div class="cb-hint" id="cbKoNhom" hidden></div>' +
-        '<div class="cb-rcs" id="cbRcs">' +
-        htmlThe('auto', card0, 'cb2.aud_auto_t', 'cb2.aud_auto_d') +
-        htmlThe('all', card0, 'cb2.aud_all_t', 'cb2.aud_all_d') +
-        htmlThe('nhom', card0, 'cb2.aud_nhom_t', 'cb2.aud_nhom_d') +
-        htmlThe('chon', card0, 'cb2.aud_chon_t', 'cb2.aud_chon_d') +
-        '</div>' +
-        '<label class="cb-ack cb-ack-aud" id="cbAckAudBox" style="display:none"><input type="checkbox" id="cbAckAud"> ' +
-        '<span id="cbAckAudT">' +
-        esc(window.t('cb2.aud_all_ack')) +
-        '</span></label>' +
-        '<div class="cb-pk" id="cbPk" style="display:none">' +
-        '<div class="cb-pk-h">' +
-        '<div class="cb-pk-tabs">' +
-        '<button type="button" class="cb-pk-tab" data-t="private"></button>' +
-        '<button type="button" class="cb-pk-tab" data-t="group"></button>' +
-        '</div>' +
-        '<input id="cbPkQ" class="cb-pk-q" placeholder="' +
-        esc(window.t('cb2.pk_tim')) +
-        '">' +
-        '</div>' +
-        '<div class="cb-pk-body" id="cbPkBody"></div>' +
-        '<div class="cb-pk-add">' +
-        '<input id="cbPkId" placeholder="' +
-        esc(window.t('cb2.pk_them_id')) +
-        '">' +
-        '<button type="button" class="s-btn-ghost" id="cbPkAdd">' +
-        esc(window.t('cb2.pk_them')) +
-        '</button>' +
-        '</div>' +
-        '<div class="cb-hint cb-pk-hint" id="cbPkHint"></div>' +
-        '</div>' +
-        '<div id="cbRwBox" style="display:none">' +
-        '<div id="cbRwSeg">' +
-        '<div class="cb-sub">' +
-        esc(window.t('cb2.rw_lb')) +
-        infoBtn() +
-        '</div>' +
-        htmlSeg(
-          'cbRw',
-          'cbRw',
-          [
-            { v: 'mention', t: window.t('cb2.rw_mention') },
-            { v: 'auto', t: window.t('cb2.rw_auto') },
-            { v: 'always', t: window.t('cb2.rw_always') },
-          ],
-          rw0,
-        ) +
-        // What the picked mode does (filled by veRw), behind the (i) of the label above.
-        '<div class="info-body" id="cbRwH" hidden></div>' +
-        '</div>' +
-        // A required fix (privacy off in BotFather), shown only when it applies: stays open.
-        '<div class="cb-hint cb-chi-tg" id="cbRwTg">' +
-        ic('triangle-alert') +
-        ' <b>Telegram</b>: ' +
-        esc(window.t('cb2.rw_tg')) +
-        '</div>' +
-        // Chỉ hiện khi chọn "Tự đánh giá": một dòng giải thích, không ô cài đặt nào (bộ phán xử tự vận hành).
-        (RP ? RP.formHtml() : '') +
-        // "Đang soạn tin..." in groups (personal Zalo): shown only once the bot decided to answer.
-        // Unset = on, so only an explicit false leaves the box unticked.
-        '<div id="cbGtBox" style="display:none">' +
-        '<label class="cb-gio-truc" for="cbGroupTyping"><input type="checkbox" id="cbGroupTyping"' +
-        (!b || b.group_typing !== false ? ' checked' : '') +
-        '> ' +
-        esc(window.t('cb.group_typing')) +
-        infoBtn() +
-        '</label>' +
-        infoBody(esc(window.t('cb.hint_group_typing'))) +
-        '</div>' +
-        '</div>' +
-        '</div>' +
-        // No "what does the bot answer from" choice any more. Every bot answers from its Agent
-        // and the brain's documents; the old "documents only" mode is no longer offered.
+          // Where the bot answers (step 1), with the way back to change it (`veTom`): a section header with Change on
+          // the right and one chip per account.
+          '<div class="cb-sec cb-sec0 cb-tom" id="cbTom"></div>' +
 
-        // 4. Bot được làm gì. Mức quyền KHÔNG bao giờ nằm trong khối gấp: đây là quyết định nặng
-        // nhất trong cả form, phải đọc trước khi bấm tạo chứ không phải một ô phải bấm mới thấy.
-        '<div class="cb-sec">' +
-        secH('shield', 'cb2.s_quyen') +
-        htmlMuc(muc0) +
-        '<div class="cb-muc-note">' +
-        veCanhBao(muc0) +
+          // 1. Bot là ai: the bot's own name, then its agent. The agent is picked from a search list (face, name, role),
+          // nothing is pre-picked on a new bot, and the chosen one is a card with Change and Edit (`drawAgPick`).
+          '<div class="cb-sec" id="cbAgSec">' + secH("bot", "cb2.s_ai") +
+            '<input id="cbName" value="' + esc(b ? b.name : "") + '" placeholder="' +
+              esc(window.t("cb.ph_ten")) + '">' +
+            '<input type="hidden" id="cbAgent" value="' + esc((b && (b.agent || {}).slug) || "") + '">' +
+            '<div id="cbAgPick"></div>' +
+            '<div class="cb-ag-need" id="cbAgNeed" hidden>' + esc(window.t("cb2.ag_need")) + '</div>' +
+            '<div class="cb-hint">' + esc(window.t("cb2.s_ai_hint", { brain: br })) + '</div>' +
+          '</div>' +
+
+          // 2. Bot trả lời ai
+          '<div class="cb-sec">' + secH("users", "cb2.s_doituong") +
+            // Why there are no group options (filled by apDoiTuong). Stays open: owners took a missing option for a bug.
+            '<div class="cb-hint" id="cbKoNhom" hidden></div>' +
+            '<div class="cb-rcs" id="cbRcs">' +
+              htmlThe("auto", card0, "cb2.aud_auto_t", "cb2.aud_auto_d") +
+              htmlThe("all", card0, "cb2.aud_all_t", "cb2.aud_all_d") +
+              htmlThe("nhom", card0, "cb2.aud_nhom_t", "cb2.aud_nhom_d") +
+              htmlThe("chon", card0, "cb2.aud_chon_t", "cb2.aud_chon_d") +
+            '</div>' +
+            '<label class="cb-ack cb-ack-aud" id="cbAckAudBox" style="display:none"><input type="checkbox" id="cbAckAud"> ' +
+              '<span id="cbAckAudT">' + esc(window.t("cb2.aud_all_ack")) + '</span></label>' +
+            '<div class="cb-pk" id="cbPk" style="display:none">' +
+              '<div class="cb-pk-h">' +
+                '<div class="cb-pk-tabs">' +
+                  '<button type="button" class="cb-pk-tab" data-t="private"></button>' +
+                  '<button type="button" class="cb-pk-tab" data-t="group"></button>' +
+                '</div>' +
+                '<input id="cbPkQ" class="cb-pk-q" placeholder="' + esc(window.t("cb2.pk_tim")) + '">' +
+              '</div>' +
+              '<div class="cb-pk-body" id="cbPkBody"></div>' +
+              '<div class="cb-pk-add">' +
+                '<input id="cbPkId" placeholder="' + esc(window.t("cb2.pk_them_id")) + '">' +
+                '<button type="button" class="s-btn-ghost" id="cbPkAdd">' + esc(window.t("cb2.pk_them")) + '</button>' +
+              '</div>' +
+              '<div class="cb-hint cb-pk-hint" id="cbPkHint"></div>' +
+            '</div>' +
+            '<div id="cbRwBox" style="display:none">' +
+              '<div id="cbRwSeg">' +
+                '<div class="cb-sub">' + esc(window.t("cb2.rw_lb")) + infoBtn() + '</div>' +
+                htmlSeg("cbRw", "cbRw", [
+                  { v: "mention", t: window.t("cb2.rw_mention") },
+                  { v: "auto", t: window.t("cb2.rw_auto") },
+                  { v: "always", t: window.t("cb2.rw_always") }], rw0) +
+                // What the picked mode does (filled by veRw), behind the (i) of the label above.
+                '<div class="info-body" id="cbRwH" hidden></div>' +
+              '</div>' +
+              // A required fix (privacy off in BotFather), shown only when it applies: stays open.
+              '<div class="cb-hint cb-chi-tg" id="cbRwTg">' + ic("triangle-alert") + ' <b>Telegram</b>: ' +
+                esc(window.t("cb2.rw_tg")) + '</div>' +
+              // Chỉ hiện khi chọn "Tự đánh giá": một dòng giải thích, không ô cài đặt nào (bộ phán xử tự vận hành).
+              (RP ? RP.formHtml() : '') +
+              // "Đang soạn tin..." in groups (personal Zalo): shown only once the bot decided to answer.
+              // Unset = on, so only an explicit false leaves the box unticked.
+              '<div id="cbGtBox" style="display:none">' +
+                '<label class="cb-gio-truc" for="cbGroupTyping"><input type="checkbox" id="cbGroupTyping"' +
+                  (!b || b.group_typing !== false ? " checked" : "") + '> ' + esc(window.t("cb.group_typing")) + infoBtn() + '</label>' +
+                infoBody(esc(window.t("cb.hint_group_typing"))) +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          // No "what does the bot answer from" choice any more. Every bot answers from its Agent
+          // and the brain's documents; the old "documents only" mode is no longer offered.
+
+          // 4. Bot được làm gì. Mức quyền KHÔNG bao giờ nằm trong khối gấp: đây là quyết định nặng
+          // nhất trong cả form, phải đọc trước khi bấm tạo chứ không phải một ô phải bấm mới thấy.
+          '<div class="cb-sec">' + secH("shield", "cb2.s_quyen") +
+            htmlMuc(muc0) +
+            '<div class="cb-muc-note">' + veCanhBao(muc0) + '</div>' +
+          '</div>' +
+
+          // 5. Active hours. Both empty = all day. Outside them the bot stays silent and the message
+          // still lands in the inbox; an end earlier than the start runs past midnight (08:00 to 02:00).
+          '<div class="cb-sec">' + voiInfo(secH("alarm-clock", "cb.s_gio_truc")) +
+            '<div class="cb-gio-truc">' +
+              '<label>' + esc(window.t("cb.gio_tu")) +
+                ' <input type="time" id="cbGioTu" value="' + esc(((b && b.gio_truc) || {}).tu || "") + '"></label>' +
+              '<label>' + esc(window.t("cb.gio_den")) +
+                ' <input type="time" id="cbGioDen" value="' + esc(((b && b.gio_truc) || {}).den || "") + '"></label>' +
+            '</div>' +
+            // Timezone the hours are read in. Empty = the system timezone in Settings, so a bot left on
+            // the default follows the owner when they change it there; pick one only for customers who live elsewhere.
+            '<div class="cb-gio-truc">' +
+              '<label>' + esc(window.t("cb.duty_tz")) +
+                ' <select id="cbGioTz">' + dutyTzOptions(((b && b.gio_truc) || {}).tz || "") + '</select></label>' +
+            '</div>' +
+            infoBody(esc(window.t("cb.hint_gio_truc"))) +
+            // Owner yield (personal Zalo, Zalo OA and Messenger): minutes the bot stays out of a
+            // chat after the owner, or a staff member in the channel's own app, types into it by hand; 0 = never. Left blank = not set: the channel default (10 minutes, groups silent as before), shown
+            // as a placeholder so saving the form does not turn an unset bot into an explicit 10.
+            '<div class="cb-gio-truc">' +
+              '<label for="cbNhuongTay">' + esc(window.t("cb.nhuong_tay")) + infoBtn() +
+                ' <input type="number" id="cbNhuongTay" min="0" max="240" step="1" style="width:8em" placeholder="' + esc(window.t("cb.ph_nhuong_tay")) + '" value="' +
+                esc(b && b.nhuong_tay_phut != null ? String(b.nhuong_tay_phut) : "") + '"></label>' +
+            '</div>' +
+            infoBody(esc(window.t("cb.hint_nhuong_tay"))) +
+            // Seconds a customer must be quiet in a private chat before the bot answers, on every channel, so
+            // three quick messages get one reply. Blank = not set (5 seconds), 0 = answer each message at once.
+            '<div class="cb-gio-truc">' +
+              '<label for="cbQuietWait">' + esc(window.t("cb.quiet_wait")) + infoBtn() +
+                ' <input type="number" id="cbQuietWait" min="0" max="60" step="1" style="width:8em" placeholder="' + esc(window.t("cb.ph_quiet_wait")) + '" value="' +
+                esc(b && b.quiet_wait_s != null ? String(b.quiet_wait_s) : "") + '"></label>' +
+            '</div>' +
+            infoBody(esc(window.t("cb.hint_quiet_wait"))) +
+            // Random reply time: the bot waits a random number of seconds in this range before it sends, so replies
+            // read like a person and the platform sees no machine rhythm. Blank = 3 to 10, 0 and 0 = at once.
+            '<div class="cb-gio-truc cb-delay-row">' +
+              '<label for="cbDelayMin">' + esc(window.t("cb.reply_delay")) + infoBtn() + '</label>' +
+              '<div class="cb-delay">' +
+                '<input type="number" id="cbDelayMin" min="0" max="60" step="1" inputmode="numeric" placeholder="3" ' +
+                  'aria-label="' + esc(window.t("cb.reply_delay_min")) + '" value="' +
+                  esc(b && b.reply_delay_s ? String(b.reply_delay_s[0]) : "") + '">' +
+                '<span>' + esc(window.t("cb.reply_delay_to")) + '</span>' +
+                '<input type="number" id="cbDelayMax" min="0" max="60" step="1" inputmode="numeric" placeholder="10" ' +
+                  'aria-label="' + esc(window.t("cb.reply_delay_max")) + '" value="' +
+                  esc(b && b.reply_delay_s ? String(b.reply_delay_s[1]) : "") + '">' +
+                '<span>' + esc(window.t("cb.reply_delay_unit")) + '</span>' +
+              '</div>' +
+            '</div>' +
+            infoBody(esc(window.t("cb.hint_reply_delay"))) +
+            // Every channel, Messenger and Zalo OA included, can leave a hard private question to the owner.
+            '<label class="cb-gio-truc" for="cbEscPrivate"><input type="checkbox" id="cbEscPrivate"' +
+              (esc0 ? " checked" : "") + '> ' + esc(window.t("cb.esc_private")) + infoBtn() + '</label>' +
+            infoBody(esc(window.t("cb.hint_esc_private"))) +
+            // Out of quota, answer on the next model of the Models order. Off unless ticked.
+            '<label class="cb-gio-truc" for="cbQuotaFallback"><input type="checkbox" id="cbQuotaFallback"' +
+              (b && b.quota_fallback ? " checked" : "") + '> ' + esc(window.t("cb.quota_fallback")) + infoBtn() + '</label>' +
+            infoBody(esc(window.t("cb.hint_quota_fallback"))) +
+            // A customer settles in a private chat: fill a draft order by itself. Off unless ticked (model calls).
+            '<label class="cb-gio-truc" for="cbAutoOrderDraft"><input type="checkbox" id="cbAutoOrderDraft"' +
+              (b && b.auto_order_draft ? " checked" : "") + '> ' + esc(window.t("cb.auto_order_draft")) + infoBtn() + '</label>' +
+            infoBody(esc(window.t("cb.hint_auto_order_draft"))) +
+            // Owner bell gap: minutes between two bells of one chat when the bot leaves hard messages to the
+            // owner. Shown when the bot may escalate: "Tự đánh giá" in groups, or the private tick above (`veRw`).
+            '<div class="cb-gio-truc" id="cbBellBox" style="display:none">' +
+              '<label for="cbBellGap">' + esc(window.t("cb.bell_gap")) + infoBtn() +
+                ' <input type="number" id="cbBellGap" min="0" max="240" step="1" style="width:8em" placeholder="' + esc(window.t("cb.ph_bell_gap")) + '" value="' +
+                esc(b && b.bell_gap_min != null ? String(b.bell_gap_min) : "") + '"></label>' +
+            '</div>' +
+            infoBody(esc(window.t("cb.hint_bell_gap"))) +
+            // Friend-request intake: accept requests and hand their introduction to the bot. Shown only
+            // while a personal Zalo account is ticked (`apDoiTuong`): no other channel has friend requests.
+            '<div id="cbKbBox" style="display:none">' +
+              '<label class="cb-gio-truc" for="cbNhanKetBan"><input type="checkbox" id="cbNhanKetBan"' +
+                (b && b.nhan_ket_ban ? " checked" : "") + '> ' + esc(window.t("cb.nhan_ket_ban")) + infoBtn() + '</label>' +
+              infoBody(esc(window.t("cb.hint_nhan_ket_ban"))) +
+            '</div>' +
+            // Never answer chats carrying these Zalo labels (personal Zalo only): the labels the owner set in the
+            // Zalo app (Family, Friends...) are listed from the ticked accounts; one not listed can be typed below.
+            '<div id="cbTagBox" style="display:none">' +
+              '<label for="cbTagMore">' + esc(window.t("cb.skip_tags")) + infoBtn() + '</label>' +
+              infoBody(esc(window.t("cb.hint_skip_tags"))) +
+              '<div class="cb-tag-list" id="cbTagList"></div>' +
+              '<input id="cbTagMore" placeholder="' + esc(window.t("cb.ph_skip_tags")) + '">' +
+            '</div>' +
+          '</div>' +
+
+          // 6. Per-chat exceptions: one private chat (e.g. a family member on a personal Zalo nick) gets its
+          // own level and wait, without raising the bot that also answers strangers.
+          // Picked from the chats the inbox knows on the ticked accounts, never typed: each exception carries the
+          // channel account it lives on, so the same id on another account or channel never matches.
+          '<div class="cb-sec">' + voiInfo(secH("user", "cb.s_ngoai_le")) +
+            '<div class="cb-pk">' +
+              '<div class="cb-pk-body" id="cbNlList"></div>' +
+              '<div class="cb-pk-add">' +
+                '<input id="cbNlQ" class="cb-pk-q" placeholder="' + esc(window.t("cb2.pk_tim")) + '">' +
+                '<select id="cbNlPick"></select>' +
+                '<button type="button" class="s-btn-ghost" id="cbNlAdd">' + esc(window.t("cb2.pk_them")) + '</button>' +
+              '</div>' +
+            '</div>' +
+            infoBody(esc(window.t("cb.hint_ngoai_le"))) +
+          '</div>' +
+
+          // 7. Staff contact (server/staff_requests.py): the ONE chat the bot asks when only a person knows
+          // the answer. One field, picked from the chats the inbox knows on the ticked personal Zalo / Telegram accounts.
+          '<div class="cb-sec">' + voiInfo(secH("headset", "cb.s_staff")) +
+            '<select id="cbStaff" class="cb-staff" aria-label="' + esc(window.t("cb.s_staff")) + '"></select>' +
+            '<div class="cb-hint" id="cbStaffNote" hidden></div>' +
+            infoBody(esc(window.t("cb.hint_staff"))) +
+          '</div>' +
+
+          // No language picker since 2026-11-15 (owner): the bot answers each customer in the language they write.
+          // That "Advanced" section held only this picker, so it went with it.
         '</div>' +
-        '</div>' +
-        // 5. Active hours. Both empty = all day. Outside them the bot stays silent and the message
-        // still lands in the inbox; an end earlier than the start runs past midnight (08:00 to 02:00).
-        '<div class="cb-sec">' +
-        voiInfo(secH('alarm-clock', 'cb.s_gio_truc')) +
-        '<div class="cb-gio-truc">' +
-        '<label>' +
-        esc(window.t('cb.gio_tu')) +
-        ' <input type="time" id="cbGioTu" value="' +
-        esc(((b && b.gio_truc) || {}).tu || '') +
-        '"></label>' +
-        '<label>' +
-        esc(window.t('cb.gio_den')) +
-        ' <input type="time" id="cbGioDen" value="' +
-        esc(((b && b.gio_truc) || {}).den || '') +
-        '"></label>' +
-        '</div>' +
-        // Timezone the hours are read in. Empty = the system timezone in Settings, so a bot left on
-        // the default follows the owner when they change it there; pick one only for customers who live elsewhere.
-        '<div class="cb-gio-truc">' +
-        '<label>' +
-        esc(window.t('cb.duty_tz')) +
-        ' <select id="cbGioTz">' +
-        dutyTzOptions(((b && b.gio_truc) || {}).tz || '') +
-        '</select></label>' +
-        '</div>' +
-        infoBody(esc(window.t('cb.hint_gio_truc'))) +
-        // Owner yield (personal Zalo, Zalo OA and Messenger): minutes the bot stays out of a
-        // chat after the owner, or a staff member in the channel's own app, types into it by hand; 0 = never. Left blank = not set: the channel default (10 minutes, groups silent as before), shown
-        // as a placeholder so saving the form does not turn an unset bot into an explicit 10.
-        '<div class="cb-gio-truc">' +
-        '<label for="cbNhuongTay">' +
-        esc(window.t('cb.nhuong_tay')) +
-        infoBtn() +
-        ' <input type="number" id="cbNhuongTay" min="0" max="240" step="1" style="width:8em" placeholder="' +
-        esc(window.t('cb.ph_nhuong_tay')) +
-        '" value="' +
-        esc(b && b.nhuong_tay_phut != null ? String(b.nhuong_tay_phut) : '') +
-        '"></label>' +
-        '</div>' +
-        infoBody(esc(window.t('cb.hint_nhuong_tay'))) +
-        // Seconds a customer must be quiet in a private chat before the bot answers, on every channel, so
-        // three quick messages get one reply. Blank = not set (5 seconds), 0 = answer each message at once.
-        '<div class="cb-gio-truc">' +
-        '<label for="cbQuietWait">' +
-        esc(window.t('cb.quiet_wait')) +
-        infoBtn() +
-        ' <input type="number" id="cbQuietWait" min="0" max="60" step="1" style="width:8em" placeholder="' +
-        esc(window.t('cb.ph_quiet_wait')) +
-        '" value="' +
-        esc(b && b.quiet_wait_s != null ? String(b.quiet_wait_s) : '') +
-        '"></label>' +
-        '</div>' +
-        infoBody(esc(window.t('cb.hint_quiet_wait'))) +
-        // Random reply time: the bot waits a random number of seconds in this range before it sends, so replies
-        // read like a person and the platform sees no machine rhythm. Blank = 3 to 10, 0 and 0 = at once.
-        '<div class="cb-gio-truc cb-delay-row">' +
-        '<label for="cbDelayMin">' +
-        esc(window.t('cb.reply_delay')) +
-        infoBtn() +
-        '</label>' +
-        '<div class="cb-delay">' +
-        '<input type="number" id="cbDelayMin" min="0" max="60" step="1" inputmode="numeric" placeholder="3" ' +
-        'aria-label="' +
-        esc(window.t('cb.reply_delay_min')) +
-        '" value="' +
-        esc(b && b.reply_delay_s ? String(b.reply_delay_s[0]) : '') +
-        '">' +
-        '<span>' +
-        esc(window.t('cb.reply_delay_to')) +
-        '</span>' +
-        '<input type="number" id="cbDelayMax" min="0" max="60" step="1" inputmode="numeric" placeholder="10" ' +
-        'aria-label="' +
-        esc(window.t('cb.reply_delay_max')) +
-        '" value="' +
-        esc(b && b.reply_delay_s ? String(b.reply_delay_s[1]) : '') +
-        '">' +
-        '<span>' +
-        esc(window.t('cb.reply_delay_unit')) +
-        '</span>' +
-        '</div>' +
-        '</div>' +
-        infoBody(esc(window.t('cb.hint_reply_delay'))) +
-        // Every channel, Messenger and Zalo OA included, can leave a hard private question to the owner.
-        '<label class="cb-gio-truc" for="cbEscPrivate"><input type="checkbox" id="cbEscPrivate"' +
-        (esc0 ? ' checked' : '') +
-        '> ' +
-        esc(window.t('cb.esc_private')) +
-        infoBtn() +
-        '</label>' +
-        infoBody(esc(window.t('cb.hint_esc_private'))) +
-        // Out of quota, answer on the next model of the Models order. Off unless ticked.
-        '<label class="cb-gio-truc" for="cbQuotaFallback"><input type="checkbox" id="cbQuotaFallback"' +
-        (b && b.quota_fallback ? ' checked' : '') +
-        '> ' +
-        esc(window.t('cb.quota_fallback')) +
-        infoBtn() +
-        '</label>' +
-        infoBody(esc(window.t('cb.hint_quota_fallback'))) +
-        // A customer settles in a private chat: fill a draft order by itself. Off unless ticked (model calls).
-        '<label class="cb-gio-truc" for="cbAutoOrderDraft"><input type="checkbox" id="cbAutoOrderDraft"' +
-        (b && b.auto_order_draft ? ' checked' : '') +
-        '> ' +
-        esc(window.t('cb.auto_order_draft')) +
-        infoBtn() +
-        '</label>' +
-        infoBody(esc(window.t('cb.hint_auto_order_draft'))) +
-        // Owner bell gap: minutes between two bells of one chat when the bot leaves hard messages to the
-        // owner. Shown when the bot may escalate: "Tự đánh giá" in groups, or the private tick above (`veRw`).
-        '<div class="cb-gio-truc" id="cbBellBox" style="display:none">' +
-        '<label for="cbBellGap">' +
-        esc(window.t('cb.bell_gap')) +
-        infoBtn() +
-        ' <input type="number" id="cbBellGap" min="0" max="240" step="1" style="width:8em" placeholder="' +
-        esc(window.t('cb.ph_bell_gap')) +
-        '" value="' +
-        esc(b && b.bell_gap_min != null ? String(b.bell_gap_min) : '') +
-        '"></label>' +
-        '</div>' +
-        infoBody(esc(window.t('cb.hint_bell_gap'))) +
-        // Friend-request intake: accept requests and hand their introduction to the bot. Shown only
-        // while a personal Zalo account is ticked (`apDoiTuong`): no other channel has friend requests.
-        '<div id="cbKbBox" style="display:none">' +
-        '<label class="cb-gio-truc" for="cbNhanKetBan"><input type="checkbox" id="cbNhanKetBan"' +
-        (b && b.nhan_ket_ban ? ' checked' : '') +
-        '> ' +
-        esc(window.t('cb.nhan_ket_ban')) +
-        infoBtn() +
-        '</label>' +
-        infoBody(esc(window.t('cb.hint_nhan_ket_ban'))) +
-        '</div>' +
-        // Never answer chats carrying these Zalo labels (personal Zalo only): the labels the owner set in the
-        // Zalo app (Family, Friends...) are listed from the ticked accounts; one not listed can be typed below.
-        '<div id="cbTagBox" style="display:none">' +
-        '<label for="cbTagMore">' +
-        esc(window.t('cb.skip_tags')) +
-        infoBtn() +
-        '</label>' +
-        infoBody(esc(window.t('cb.hint_skip_tags'))) +
-        '<div class="cb-tag-list" id="cbTagList"></div>' +
-        '<input id="cbTagMore" placeholder="' +
-        esc(window.t('cb.ph_skip_tags')) +
-        '">' +
-        '</div>' +
-        '</div>' +
-        // 6. Per-chat exceptions: one private chat (e.g. a family member on a personal Zalo nick) gets its
-        // own level and wait, without raising the bot that also answers strangers.
-        // Picked from the chats the inbox knows on the ticked accounts, never typed: each exception carries the
-        // channel account it lives on, so the same id on another account or channel never matches.
-        '<div class="cb-sec">' +
-        voiInfo(secH('user', 'cb.s_ngoai_le')) +
-        '<div class="cb-pk">' +
-        '<div class="cb-pk-body" id="cbNlList"></div>' +
-        '<div class="cb-pk-add">' +
-        '<input id="cbNlQ" class="cb-pk-q" placeholder="' +
-        esc(window.t('cb2.pk_tim')) +
-        '">' +
-        '<select id="cbNlPick"></select>' +
-        '<button type="button" class="s-btn-ghost" id="cbNlAdd">' +
-        esc(window.t('cb2.pk_them')) +
-        '</button>' +
-        '</div>' +
-        '</div>' +
-        infoBody(esc(window.t('cb.hint_ngoai_le'))) +
-        '</div>' +
-        // 7. Staff contact (server/staff_requests.py): the ONE chat the bot asks when only a person knows
-        // the answer. One field, picked from the chats the inbox knows on the ticked personal Zalo / Telegram accounts.
-        '<div class="cb-sec">' +
-        voiInfo(secH('headset', 'cb.s_staff')) +
-        '<select id="cbStaff" class="cb-staff" aria-label="' +
-        esc(window.t('cb.s_staff')) +
-        '"></select>' +
-        '<div class="cb-hint" id="cbStaffNote" hidden></div>' +
-        infoBody(esc(window.t('cb.hint_staff'))) +
-        '</div>' +
-        // No language picker since 2026-11-15 (owner): the bot answers each customer in the language they write.
-        // That "Advanced" section held only this picker, so it went with it.
-        '</div>' +
+
         '<div class="cb-form-acts">' +
-        '<button class="s-btn-ghost" id="cbLui" type="button"></button>' +
-        '<button class="s-btn" id="cbTien" type="button"></button>' +
+          '<button class="s-btn-ghost" id="cbLui" type="button"></button>' +
+          '<button class="s-btn" id="cbTien" type="button"></button>' +
         '</div>' +
-        (sua
-          ? ''
-          : '<div class="cb-hint" id="cbTaoXong">' +
-            esc(window.t('cb.tao_xong_1')) +
-            ' <b>' +
-            esc(window.t('cb.tao_xong_tat')) +
-            '</b>' +
-            esc(window.t('cb.tao_xong_2')) +
-            '</div>') +
-        '</div></div>',
-    );
+        (sua ? "" : '<div class="cb-hint" id="cbTaoXong">' + esc(window.t("cb.tao_xong_1")) + ' <b>' +
+                    esc(window.t("cb.tao_xong_tat")) + '</b>' +
+                    esc(window.t("cb.tao_xong_2")) + '</div>') +
+      '</div></div>');
 
     document.body.appendChild(box);
-    var dong = function () {
-      if (box.parentNode) box.parentNode.removeChild(box);
-    };
-    box.onmousedown = function (e) {
-      if (e.target === box) dong();
-    };
+    var dong = function () { if (box.parentNode) box.parentNode.removeChild(box); };
+    box.onmousedown = function (e) { if (e.target === box) dong(); };
 
     // ---- Agent. The hidden #cbAgent holds the chosen slug; everything else is drawn here from `agents`. Nothing is
     // chosen on a new bot. "+ Choose an agent" opens a search (name, role or slug, diacritics ignored, the same
     // matching as agent-picker.js) with one row per agent: face, name, role; one tap picks and closes. The chosen agent
     // is a card with Change and Edit.
-    var agOpen = false,
-      agQuery = '';
-    function agentOf(slug) {
-      return (
-        agents.filter(function (a) {
-          return a.slug === slug;
-        })[0] || null
-      );
-    }
+    var agOpen = false, agQuery = "";
+    function agentOf(slug) { return agents.filter(function (a) { return a.slug === slug; })[0] || null; }
     function agFace(a, size) {
       var A = window.NaotaAvatar;
       if (a && a.slug && A && A.html) {
-        try {
-          return A.html({ slug: a.slug, avatar: a.avatar || undefined }, size, 'idle');
-        } catch (e) {
-          /* letter */
-        }
+        try { return A.html({ slug: a.slug, avatar: a.avatar || undefined }, size, "idle"); } catch (e) { /* letter */ }
       }
-      return (
-        '<span class="cb-nl-av">' +
-        esc((String((a && (a.name || a.slug)) || '?').trim()[0] || '?').toUpperCase()) +
-        '</span>'
-      );
+      return '<span class="cb-nl-av">' + esc((String((a && (a.name || a.slug)) || "?").trim()[0] || "?").toUpperCase()) +
+        '</span>';
     }
     function agMatches(q) {
       var AP = window.NaotaAgentPicker;
       if (!AP || !AP.filterItems) return agents.slice();
-      var items = agents.map(function (a) {
-        return { value: a.slug, name: a.name || a.slug, desc: a.role || '', a: a };
-      });
-      return AP.filterItems(items, q).map(function (it) {
-        return it.a;
-      });
+      var items = agents.map(function (a) { return { value: a.slug, name: a.name || a.slug, desc: a.role || "", a: a }; });
+      return AP.filterItems(items, q).map(function (it) { return it.a; });
     }
     function drawAgResults() {
-      var out = box.querySelector('#cbAgRes');
+      var out = box.querySelector("#cbAgRes");
       if (!out) return;
-      var cur = box.querySelector('#cbAgent').value;
-      var ds = agMatches(agQuery).filter(function (a) {
-        return a.slug !== cur;
-      });
-      var rows = ds
-        .map(function (a) {
-          return (
-            '<div role="listitem"><button type="button" class="cb-nl-hit cb-ag-hit" data-slug="' +
-            esc(a.slug) +
-            '" aria-label="' +
-            esc(window.t('cb2.ag_pick_ten', { name: a.name || a.slug })) +
-            '">' +
-            '<span class="cb-ag-face">' +
-            agFace(a, 36) +
-            '</span>' +
-            '<span class="cb-nl-who"><span class="cb-nl-name">' +
-            esc(a.name || a.slug) +
-            '</span>' +
-            (a.role ? '<small>' + esc(a.role) + '</small>' : '') +
-            '</span></button></div>'
-          );
-        })
-        .join('');
-      var empty = !agents.length
-        ? window.t('cb2.ag_none')
-        : !ds.length
-          ? agQuery
-            ? window.t('cb2.ag_none_q', { q: agQuery })
-            : window.t('cb2.ag_only_one')
-          : '';
+      var cur = box.querySelector("#cbAgent").value;
+      var ds = agMatches(agQuery).filter(function (a) { return a.slug !== cur; });
+      var rows = ds.map(function (a) {
+        return '<div role="listitem"><button type="button" class="cb-nl-hit cb-ag-hit" data-slug="' + esc(a.slug) +
+          '" aria-label="' + esc(window.t("cb2.ag_pick_ten", { name: a.name || a.slug })) + '">' +
+          '<span class="cb-ag-face">' + agFace(a, 36) + '</span>' +
+          '<span class="cb-nl-who"><span class="cb-nl-name">' + esc(a.name || a.slug) + '</span>' +
+            (a.role ? '<small>' + esc(a.role) + '</small>' : '') + '</span></button></div>';
+      }).join("");
+      var empty = !agents.length ? window.t("cb2.ag_none")
+        : !ds.length ? (agQuery ? window.t("cb2.ag_none_q", { q: agQuery }) : window.t("cb2.ag_only_one")) : "";
       // Making an agent is always the last row: the Partners page, the form closes first (no two modals stacked).
-      out.innerHTML =
-        (empty ? '<div class="cb-nl-empty">' + esc(empty) + '</div>' : rows) +
+      out.innerHTML = (empty ? '<div class="cb-nl-empty">' + esc(empty) + '</div>' : rows) +
         '<div role="listitem"><button type="button" class="cb-nl-hit cb-ag-new" id="cbNewAgent">' +
-        '<span class="cb-nl-plus">' +
-        ic('plus') +
-        '</span>' +
-        '<span class="cb-nl-who"><span class="cb-nl-name">' +
-        esc(window.t('cb.tao_agent')) +
-        '</span>' +
-        '<small>' +
-        esc(window.t('cb2.ag_new_sub')) +
-        '</small></span></button></div>';
-      out.querySelectorAll('.cb-ag-hit').forEach(function (h) {
-        h.onclick = function () {
-          pickAgent(h.dataset.slug);
-        };
+          '<span class="cb-nl-plus">' + ic("plus") + '</span>' +
+          '<span class="cb-nl-who"><span class="cb-nl-name">' + esc(window.t("cb.tao_agent")) + '</span>' +
+            '<small>' + esc(window.t("cb2.ag_new_sub")) + '</small></span></button></div>';
+      out.querySelectorAll(".cb-ag-hit").forEach(function (h) {
+        h.onclick = function () { pickAgent(h.dataset.slug); };
       });
-      out.querySelector('#cbNewAgent').onclick = function () {
+      out.querySelector("#cbNewAgent").onclick = function () {
         dong();
-        try {
-          window.NaotaNav.go('workspace');
-        } catch (e) {}
+        try { window.NaotaNav.go("workspace"); } catch (e) {}
       };
     }
     function drawAgPick() {
-      var host = box.querySelector('#cbAgPick');
-      var slug = box.querySelector('#cbAgent').value;
+      var host = box.querySelector("#cbAgPick");
+      var slug = box.querySelector("#cbAgent").value;
       var a = agentOf(slug);
-      var card = slug
-        ? '<div class="cb-ag-card">' +
-          '<span class="cb-ag-face">' +
-          agFace(a || { slug: slug, name: slug }, 44) +
-          '</span>' +
-          '<span class="cb-nl-who"><span class="cb-nl-name">' +
-          esc(a ? a.name || slug : slug) +
-          '</span>' +
-          '<small' +
-          (a ? '' : ' class="cb-warn"') +
-          '>' +
-          esc(a ? a.role || '' : window.t('cb2.ag_missing')) +
-          '</small></span>' +
-          (agOpen
-            ? ''
-            : (a
-                ? '<button type="button" class="s-btn-ghost cb-ag-doi" id="cbEditAgent" title="' +
-                  esc(window.t('cb.sua_agent')) +
-                  '" aria-label="' +
-                  esc(window.t('cb.sua_agent')) +
-                  '">' +
-                  ic('pencil') +
-                  '</button>'
-                : '') +
-              '<button type="button" class="s-btn-ghost cb-ag-doi" id="cbAgDoi">' +
-              esc(window.t('cb.doi')) +
-              '</button>') +
-          '</div>'
-        : '';
-      host.innerHTML =
-        card +
-        (agOpen
-          ? '<div class="cb-nl-find cb-ag-find">' +
-            '<div class="cb-nl-bar">' +
-            ic('search') +
-            '<input type="text" id="cbAgQ" class="cb-nl-q" autocomplete="off" enterkeyhint="search" placeholder="' +
-            esc(window.t('cb2.ag_find_ph')) +
-            '" aria-label="' +
-            esc(window.t('cb2.ag_find_ph')) +
-            '">' +
-            '<button type="button" class="cb-nl-close" id="cbAgClose" title="' +
-            esc(window.t('cb.nl_close')) +
-            '" aria-label="' +
-            esc(window.t('cb.nl_close')) +
-            '">' +
-            ic('x') +
-            '</button>' +
+      var card = slug ? '<div class="cb-ag-card">' +
+          '<span class="cb-ag-face">' + agFace(a || { slug: slug, name: slug }, 44) + '</span>' +
+          '<span class="cb-nl-who"><span class="cb-nl-name">' + esc(a ? (a.name || slug) : slug) + '</span>' +
+            '<small' + (a ? '' : ' class="cb-warn"') + '>' + esc(a ? (a.role || "") : window.t("cb2.ag_missing")) +
+            '</small></span>' +
+          (agOpen ? '' : (a ? '<button type="button" class="s-btn-ghost cb-ag-doi" id="cbEditAgent" title="' +
+              esc(window.t("cb.sua_agent")) + '" aria-label="' + esc(window.t("cb.sua_agent")) + '">' + ic("pencil") +
+              '</button>' : '') +
+            '<button type="button" class="s-btn-ghost cb-ag-doi" id="cbAgDoi">' + esc(window.t("cb.doi")) + '</button>') +
+        '</div>' : '';
+      host.innerHTML = card + (agOpen
+        ? '<div class="cb-nl-find cb-ag-find">' +
+            '<div class="cb-nl-bar">' + ic("search") +
+              '<input type="text" id="cbAgQ" class="cb-nl-q" autocomplete="off" enterkeyhint="search" placeholder="' +
+                esc(window.t("cb2.ag_find_ph")) + '" aria-label="' + esc(window.t("cb2.ag_find_ph")) + '">' +
+              '<button type="button" class="cb-nl-close" id="cbAgClose" title="' + esc(window.t("cb.nl_close")) +
+                '" aria-label="' + esc(window.t("cb.nl_close")) + '">' + ic("x") + '</button>' +
             '</div>' +
             '<div class="cb-nl-res" id="cbAgRes" role="list"></div>' +
-            '</div>'
-          : slug
-            ? ''
-            : '<button type="button" class="s-btn-ghost cb-nl-open" id="cbAgOpen">' +
-              ic('plus') +
-              ' ' +
-              esc(window.t('cb2.ag_choose')) +
-              '</button>');
-      var open = host.querySelector('#cbAgOpen') || host.querySelector('#cbAgDoi');
-      if (open)
-        open.onclick = function () {
-          openAgSearch();
-        };
-      var edit = host.querySelector('#cbEditAgent');
-      if (edit)
-        edit.onclick = function () {
-          editAgent(slug);
-        };
-      var q = host.querySelector('#cbAgQ');
+          '</div>'
+        : (slug ? '' : '<button type="button" class="s-btn-ghost cb-nl-open" id="cbAgOpen">' + ic("plus") + ' ' +
+            esc(window.t("cb2.ag_choose")) + '</button>'));
+      var open = host.querySelector("#cbAgOpen") || host.querySelector("#cbAgDoi");
+      if (open) open.onclick = function () { openAgSearch(); };
+      var edit = host.querySelector("#cbEditAgent");
+      if (edit) edit.onclick = function () { editAgent(slug); };
+      var q = host.querySelector("#cbAgQ");
       if (q) {
         q.value = agQuery;
-        q.oninput = function () {
-          agQuery = this.value.trim();
-          drawAgResults();
-        };
+        q.oninput = function () { agQuery = this.value.trim(); drawAgResults(); };
         q.onkeydown = function (ev) {
           // Esc closes the search, not the whole form; Enter picks the first match and never submits.
-          if (ev.key === 'Escape') {
+          if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeAgSearch(); }
+          else if (ev.key === "Enter") {
             ev.preventDefault();
-            ev.stopPropagation();
-            closeAgSearch();
-          } else if (ev.key === 'Enter') {
-            ev.preventDefault();
-            var first = box.querySelector('#cbAgRes .cb-ag-hit');
+            var first = box.querySelector("#cbAgRes .cb-ag-hit");
             if (first) pickAgent(first.dataset.slug);
           }
         };
-        host.querySelector('#cbAgClose').onclick = function () {
-          closeAgSearch();
-        };
+        host.querySelector("#cbAgClose").onclick = function () { closeAgSearch(); };
         drawAgResults();
       }
       syncCreateReady();
     }
     function openAgSearch() {
       agOpen = true;
-      agQuery = '';
+      agQuery = "";
       drawAgPick();
-      var q = box.querySelector('#cbAgQ');
+      var q = box.querySelector("#cbAgQ");
       if (q) q.focus();
     }
     function closeAgSearch() {
       agOpen = false;
       drawAgPick();
-      var back = box.querySelector('#cbAgOpen') || box.querySelector('#cbAgDoi');
+      var back = box.querySelector("#cbAgOpen") || box.querySelector("#cbAgDoi");
       if (back) back.focus();
     }
     function pickAgent(slug) {
-      box.querySelector('#cbAgent').value = slug || '';
-      box.querySelector('#cbAgNeed').hidden = true;
+      box.querySelector("#cbAgent").value = slug || "";
+      box.querySelector("#cbAgNeed").hidden = true;
       agOpen = false;
       drawAgPick();
     }
     // No agent yet: the Create button stays readable but dimmed, and pressing it says why (`luu`), never silent.
     function syncCreateReady() {
-      var nextButton = box.querySelector('#cbTien');
-      if (nextButton)
-        nextButton.classList.toggle('is-wait', buoc === 2 && !box.querySelector('#cbAgent').value);
+      var nextButton = box.querySelector("#cbTien");
+      if (nextButton) nextButton.classList.toggle("is-wait", buoc === 2 && !box.querySelector("#cbAgent").value);
     }
     // Edit: the same editor as the Assistants page. It sits below this form in the stacking order, so the form steps
     // aside while the editor is open and comes back as it was, with everything typed still there.
     function editAgent(slug) {
-      var St = window.NaotaStudio,
-        ed = document.getElementById('studioEditor');
+      var St = window.NaotaStudio, ed = document.getElementById("studioEditor");
       if (!slug || !St || !St.editAgent || !ed) return;
       var daMo = false;
       var classWatch = new MutationObserver(function () {
-        var mo = ed.classList.contains('open');
-        if (mo && !daMo) {
-          daMo = true;
-          box.style.display = 'none';
-        } else if (!mo && daMo) {
-          classWatch.disconnect();
-          box.style.display = '';
-        }
+        var mo = ed.classList.contains("open");
+        if (mo && !daMo) { daMo = true; box.style.display = "none"; }
+        else if (!mo && daMo) { classWatch.disconnect(); box.style.display = ""; }
       });
-      classWatch.observe(ed, { attributes: true, attributeFilter: ['class'] });
-      Promise.resolve(
-        St.editAgent(
-          { slug: slug },
-          {
-            onSaved: function () {
-              // A renamed agent shows its new name on the card; the choice stays.
-              napAgent(br).then(function (ds) {
-                if (!box.parentNode) return;
-                agents = ds;
-                drawAgPick();
-              });
-            },
-          },
-        ),
-      ).catch(function () {
-        if (!daMo) classWatch.disconnect();
-      });
+      classWatch.observe(ed, { attributes: true, attributeFilter: ["class"] });
+      Promise.resolve(St.editAgent({ slug: slug }, { onSaved: function () {
+        // A renamed agent shows its new name on the card; the choice stays.
+        napAgent(br).then(function (ds) {
+          if (!box.parentNode) return;
+          agents = ds;
+          drawAgPick();
+        });
+      } })).catch(function () { if (!daMo) classWatch.disconnect(); });
     }
     drawAgPick();
 
     function giaTri(ten) {
       var n = box.querySelector('input[name="' + ten + '"]:checked');
-      return n ? n.value : '';
+      return n ? n.value : "";
     }
     // Nút chọn một tô sáng theo lựa chọn hiện tại (không dùng :has để chạy được trên trình duyệt cũ).
     function dongBo(ten) {
       box.querySelectorAll('input[name="' + ten + '"]').forEach(function (i) {
-        i.parentNode.classList.toggle('on', i.checked);
+        i.parentNode.classList.toggle("on", i.checked);
       });
     }
 
     // ---- Mức quyền: đổi mức là vẽ lại cảnh báo NGAY, và ô đồng ý luôn bắt đầu ở trạng thái chưa
     // tick. Giữ lại tick cũ khi đổi từ "Được ghi" sang "Toàn quyền" là để chủ đồng ý với một danh
     // sách rủi ro mà họ chưa đọc.
-    var oNote = box.querySelector('.cb-muc-note');
+    var oNote = box.querySelector(".cb-muc-note");
     function noiCanhBao() {
-      var nut = oNote.querySelector('.cb-xem-du');
-      if (nut)
-        nut.onclick = function () {
-          oNote.querySelectorAll('.cb-more').forEach(function (li) {
-            li.hidden = false;
-          });
-          nut.style.display = 'none';
-        };
+      var nut = oNote.querySelector(".cb-xem-du");
+      if (nut) nut.onclick = function () {
+        oNote.querySelectorAll(".cb-more").forEach(function (li) { li.hidden = false; });
+        nut.style.display = "none";
+      };
     }
     box.querySelectorAll('input[name="cbMuc"]').forEach(function (i) {
-      i.onchange = function () {
-        dongBo('cbMuc');
-        oNote.innerHTML = veCanhBao(giaTri('cbMuc'));
-        noiCanhBao();
-      };
+      i.onchange = function () { dongBo("cbMuc"); oNote.innerHTML = veCanhBao(giaTri("cbMuc")); noiCanhBao(); };
     });
     noiCanhBao();
 
     // ---- Tài khoản đang tích
     function tkDangChon() {
-      return Array.prototype.slice.call(box.querySelectorAll('.cb-tk-o:checked')).map(function (n) {
-        return { id: n.value, channel: n.dataset.k, ten: n.dataset.ten || '' };
+      return Array.prototype.slice.call(box.querySelectorAll(".cb-tk-o:checked")).map(function (n) {
+        return { id: n.value, channel: n.dataset.k, ten: n.dataset.ten || "" };
       });
     }
     // Khối nhóm chỉ hiện khi CÓ tài khoản đứng được trong nhóm. Hiện ra rồi để nó không có tác dụng là
     // hứa suông: người dùng ngồi chọn nhóm xong chờ mãi một con bot không bao giờ vào được nhóm nào.
     function coNhomForm() {
-      return tkDangChon().some(function (a) {
-        return kenhCua(a.channel).co_nhom;
-      });
+      return tkDangChon().some(function (a) { return kenhCua(a.channel).co_nhom; });
     }
     // Friend-request intake only exists on a personal Zalo account.
     function coZaloCaNhan() {
-      return tkDangChon().some(function (a) {
-        return a.channel === 'zalo_personal';
-      });
+      return tkDangChon().some(function (a) { return a.channel === "zalo_personal"; });
     }
 
     // ---- Zalo labels the bot stays out of. `tagChon` is the truth of the form (name -> ticked); the list from
     // the server only offers names to tick, and a saved name the account no longer has stays shown so it can be unticked.
-    var tagChon = {},
-      tagDs = [],
-      tagCo = true,
-      tagKhoa = '';
-    ((b && b.skip_labels) || []).forEach(function (x) {
-      tagChon[x] = true;
-    });
+    var tagChon = {}, tagDs = [], tagCo = true, tagKhoa = "";
+    ((b && b.skip_labels) || []).forEach(function (x) { tagChon[x] = true; });
     function veTag() {
-      var el = box.querySelector('#cbTagList');
+      var el = box.querySelector("#cbTagList");
       var ten = tagDs.slice();
-      Object.keys(tagChon).forEach(function (x) {
-        if (ten.indexOf(x) < 0) ten.push(x);
-      });
+      Object.keys(tagChon).forEach(function (x) { if (ten.indexOf(x) < 0) ten.push(x); });
       if (!ten.length) {
-        el.innerHTML =
-          '<div class="cb-pk-rong">' +
-          esc(window.t(tagCo ? 'cb.skip_tags_none' : 'cb.skip_tags_old')) +
-          '</div>';
+        el.innerHTML = '<div class="cb-pk-rong">' + esc(window.t(tagCo ? "cb.skip_tags_none" : "cb.skip_tags_old")) + '</div>';
         return;
       }
-      el.innerHTML = ten
-        .map(function (x) {
-          return (
-            '<label class="cb-pk-li"><input type="checkbox" data-tag="' +
-            esc(x) +
-            '"' +
-            (tagChon[x] ? ' checked' : '') +
-            '><span class="cb-pk-n">' +
-            esc(x) +
-            '</span></label>'
-          );
-        })
-        .join('');
-      el.querySelectorAll('input[type=checkbox]').forEach(function (i) {
-        i.onchange = function () {
-          tagChon[i.dataset.tag] = i.checked;
-        };
+      el.innerHTML = ten.map(function (x) {
+        return '<label class="cb-pk-li"><input type="checkbox" data-tag="' + esc(x) + '"' + (tagChon[x] ? " checked" : "") +
+          '><span class="cb-pk-n">' + esc(x) + '</span></label>';
+      }).join("");
+      el.querySelectorAll("input[type=checkbox]").forEach(function (i) {
+        i.onchange = function () { tagChon[i.dataset.tag] = i.checked; };
       });
     }
     async function taiTag() {
-      var ids = tkDangChon()
-        .map(function (a) {
-          return a.id;
-        })
-        .join(',');
-      if (ids === tagKhoa) return; // same accounts: the list is already there
+      var ids = tkDangChon().map(function (a) { return a.id; }).join(",");
+      if (ids === tagKhoa) return;      // same accounts: the list is already there
       tagKhoa = ids;
       try {
-        var d = await api(
-          '/chatbots/zalo-labels?account_ids=' +
-            encodeURIComponent(ids) +
-            (sua ? '&bot_id=' + encodeURIComponent(b.id) : ''),
-        );
+        var d = await api("/chatbots/zalo-labels?account_ids=" + encodeURIComponent(ids) +
+          (sua ? "&bot_id=" + encodeURIComponent(b.id) : ""));
         if (ids !== tagKhoa) return;
         tagDs = d.labels || [];
         tagCo = d.supported !== false;
-      } catch (e) {
-        tagDs = [];
-        tagCo = false;
-      }
+      } catch (e) { tagDs = []; tagCo = false; }
       veTag();
     }
     function tagLuu() {
-      var ds = Object.keys(tagChon).filter(function (x) {
-        return tagChon[x];
-      });
-      ((box.querySelector('#cbTagMore') || {}).value || '').split(',').forEach(function (x) {
+      var ds = Object.keys(tagChon).filter(function (x) { return tagChon[x]; });
+      ((box.querySelector("#cbTagMore") || {}).value || "").split(",").forEach(function (x) {
         x = x.trim();
         if (x && ds.indexOf(x) < 0) ds.push(x);
       });
@@ -2411,113 +1405,65 @@
 
     // ---- Ô chọn người và nhóm (lấy từ Hộp thư)
     function demChonIds(loai) {
-      return Object.keys(chon[loai]).filter(function (k) {
-        return chon[loai][k];
-      });
+      return Object.keys(chon[loai]).filter(function (k) { return chon[loai][k]; });
     }
     function demChon(loai) {
-      return Object.keys(chon[loai]).filter(function (k) {
-        return chon[loai][k];
-      }).length;
+      return Object.keys(chon[loai]).filter(function (k) { return chon[loai][k]; }).length;
     }
     function veTabPk() {
-      box.querySelectorAll('.cb-pk-tab').forEach(function (t) {
+      box.querySelectorAll(".cb-pk-tab").forEach(function (t) {
         var loai = t.dataset.t;
         var count = demChon(loai);
-        t.textContent =
-          window.t(loai === 'group' ? 'cb2.pk_nhom' : 'cb2.pk_nguoi') + (count ? ' ' + count : '');
-        t.classList.toggle('on', loai === pkTab);
+        t.textContent = window.t(loai === "group" ? "cb2.pk_nhom" : "cb2.pk_nguoi") + (count ? " " + count : "");
+        t.classList.toggle("on", loai === pkTab);
       });
     }
     function vePk() {
-      var body = box.querySelector('#cbPkBody');
-      var ds = chats.filter(function (c) {
-        return c.loai === pkTab;
-      });
+      var body = box.querySelector("#cbPkBody");
+      var ds = chats.filter(function (c) { return c.loai === pkTab; });
       // Id vừa thêm bằng tay mà Hộp thư chưa biết vẫn phải hiện ra để bỏ tick được.
       Object.keys(chon[pkTab]).forEach(function (id) {
-        if (
-          chon[pkTab][id] &&
-          !ds.some(function (x) {
-            return x.id === id;
-          })
-        ) {
+        if (chon[pkTab][id] && !ds.some(function (x) { return x.id === id; })) {
           ds.push({ id: id, ten: tenBiet[id] || id, loai: pkTab, luc: 0, cho: false });
         }
       });
       veTabPk();
       if (!ds.length) {
-        body.innerHTML = '<div class="cb-pk-rong">' + esc(window.t('cb2.pk_rong')) + '</div>';
+        body.innerHTML = '<div class="cb-pk-rong">' + esc(window.t("cb2.pk_rong")) + '</div>';
         return;
       }
-      body.innerHTML = ds
-        .map(function (c) {
-          return (
-            '<label class="cb-pk-li"><input type="checkbox" data-id="' +
-            esc(c.id) +
-            '"' +
-            (chon[pkTab][c.id] ? ' checked' : '') +
-            '><span class="cb-pk-n">' +
-            esc(c.ten || c.id) +
-            '</span>' +
-            (c.cho
-              ? '<span class="cb-bd">' + esc(window.t('cb2.pk_cho')) + '</span>'
-              : '<small>' + esc(gioNgan(c.luc)) + '</small>') +
-            '</label>'
-          );
-        })
-        .join('');
-      body.querySelectorAll('input[type=checkbox]').forEach(function (i) {
-        i.onchange = function () {
-          chon[pkTab][i.dataset.id] = i.checked;
-          veTabPk();
-        };
+      body.innerHTML = ds.map(function (c) {
+        return '<label class="cb-pk-li"><input type="checkbox" data-id="' + esc(c.id) + '"' +
+          (chon[pkTab][c.id] ? " checked" : "") + '><span class="cb-pk-n">' + esc(c.ten || c.id) + '</span>' +
+          (c.cho ? '<span class="cb-bd">' + esc(window.t("cb2.pk_cho")) + '</span>'
+                 : '<small>' + esc(gioNgan(c.luc)) + '</small>') + '</label>';
+      }).join("");
+      body.querySelectorAll("input[type=checkbox]").forEach(function (i) {
+        i.onchange = function () { chon[pkTab][i.dataset.id] = i.checked; veTabPk(); };
       });
     }
     async function taiChats() {
       clearTimeout(pkHen);
       var lan = ++pkSeq;
-      var ids = tkDangChon()
-        .map(function (a) {
-          return a.id;
-        })
-        .join(',');
+      var ids = tkDangChon().map(function (a) { return a.id; }).join(",");
       chats = [];
       veTabPk();
-      if (!ids) {
-        vePk();
-        return;
-      }
-      box.querySelector('#cbPkBody').innerHTML =
-        '<div class="cb-pk-rong">' + esc(window.t('cb2.pk_dang_tai')) + '</div>';
-      var dangTick = demChonIds('group').concat(demChonIds('private')).slice(0, 300).join(',');
+      if (!ids) { vePk(); return; }
+      box.querySelector("#cbPkBody").innerHTML = '<div class="cb-pk-rong">' + esc(window.t("cb2.pk_dang_tai")) + '</div>';
+      var dangTick = demChonIds("group").concat(demChonIds("private")).slice(0, 300).join(",");
       try {
-        var d = await api(
-          '/chatbots/chats?account_ids=' +
-            encodeURIComponent(ids) +
-            (sua ? '&bot_id=' + encodeURIComponent(b.id) : '') +
-            '&chat_type=' +
-            encodeURIComponent(pkTab) +
-            '&q=' +
-            encodeURIComponent(pkQ) +
-            '&limit=80' +
-            (dangTick ? '&chon=' + encodeURIComponent(dangTick) : ''),
-        );
-        if (lan !== pkSeq) return; // có lần tải mới hơn rồi
+        var d = await api("/chatbots/chats?account_ids=" + encodeURIComponent(ids) +
+          (sua ? "&bot_id=" + encodeURIComponent(b.id) : "") +
+          "&chat_type=" + encodeURIComponent(pkTab) + "&q=" + encodeURIComponent(pkQ) + "&limit=80" +
+          (dangTick ? "&chon=" + encodeURIComponent(dangTick) : ""));
+        if (lan !== pkSeq) return;       // có lần tải mới hơn rồi
         chats = d.chats || [];
-        Object.keys(d.ten || {}).forEach(function (k) {
-          if (d.ten[k]) tenBiet[k] = d.ten[k];
-        });
-        chats.forEach(function (c) {
-          if (c.ten && c.ten !== c.id) tenBiet[c.id] = c.ten;
-        });
-      } catch (e) {
-        if (lan !== pkSeq) return;
-        chats = [];
-      }
+        Object.keys(d.ten || {}).forEach(function (k) { if (d.ten[k]) tenBiet[k] = d.ten[k]; });
+        chats.forEach(function (c) { if (c.ten && c.ten !== c.id) tenBiet[c.id] = c.ten; });
+      } catch (e) { if (lan !== pkSeq) return; chats = []; }
       vePk();
     }
-    box.querySelectorAll('.cb-pk-tab').forEach(function (t) {
+    box.querySelectorAll(".cb-pk-tab").forEach(function (t) {
       t.onclick = function () {
         if (pkTab === t.dataset.t) return;
         pkTab = t.dataset.t;
@@ -2525,169 +1471,86 @@
         taiChats();
       };
     });
-    box.querySelector('#cbPkQ').oninput = function () {
+    box.querySelector("#cbPkQ").oninput = function () {
       pkQ = this.value.trim();
       ++pkSeq;
       clearTimeout(pkHen);
       pkHen = setTimeout(taiChats, 250);
     };
-    box.querySelector('#cbPkAdd').onclick = function () {
-      var o = box.querySelector('#cbPkId');
+    box.querySelector("#cbPkAdd").onclick = function () {
+      var o = box.querySelector("#cbPkId");
       var id = o.value.trim();
       if (!id) return;
       chon[pkTab][id] = true;
-      o.value = '';
+      o.value = "";
       vePk();
     };
 
     // ---- Per-chat exceptions: rows {account_id, chat_id, ten, muc_quyen, cho_giay}
-    var nlDs = ((b && b.ngoai_le) || []).map(function (e) {
-      return Object.assign({}, e);
-    });
-    var nlChats = [],
-      nlQ = '',
-      nlSeq = 0,
-      nlHen = null;
-    function nlKhoa(e) {
-      return e.account_id + '\n' + e.chat_id;
-    }
+    var nlDs = ((b && b.ngoai_le) || []).map(function (e) { return Object.assign({}, e); });
+    var nlChats = [], nlQ = "", nlSeq = 0, nlHen = null;
+    function nlKhoa(e) { return e.account_id + "\n" + e.chat_id; }
     function nlTenTk(aid) {
-      var a = tkDangChon().filter(function (x) {
-        return x.id === aid;
-      })[0];
-      return a ? a.ten || a.id : aid;
+      var a = tkDangChon().filter(function (x) { return x.id === aid; })[0];
+      return a ? (a.ten || a.id) : aid;
     }
     function veNl() {
-      var list = box.querySelector('#cbNlList');
-      var muc = _mucDS.length ? _mucDS : [{ id: 'suggest', nhan: window.t('cb.muc_chi_doc') }];
-      list.innerHTML = nlDs.length
-        ? nlDs
-            .map(function (e, i) {
-              return (
-                '<div class="cb-pk-li" data-i="' +
-                i +
-                '"><span class="cb-pk-n">' +
-                esc(e.ten || e.chat_id) +
-                ' <small>' +
-                esc(nlTenTk(e.account_id)) +
-                '</small></span>' +
-                '<select class="cb-nl-muc">' +
-                muc
-                  .map(function (m) {
-                    return (
-                      '<option value="' +
-                      esc(m.id) +
-                      '"' +
-                      (m.id === e.muc_quyen ? ' selected' : '') +
-                      '>' +
-                      esc(m.nhan) +
-                      '</option>'
-                    );
-                  })
-                  .join('') +
-                '</select>' +
-                '<input class="cb-nl-cho" type="number" min="0" max="60" style="width:70px" placeholder="' +
-                esc(window.t('cb.ph_nl_cho')) +
-                '" value="' +
-                (e.cho_giay == null ? '' : esc(String(e.cho_giay))) +
-                '">' +
-                '<button type="button" class="s-btn-ghost cb-nl-xoa">' +
-                esc(window.t('cb.nl_bo')) +
-                '</button></div>'
-              );
-            })
-            .join('')
-        : '<div class="cb-pk-rong">' + esc(window.t('cb.nl_rong')) + '</div>';
-      list.querySelectorAll('.cb-pk-li').forEach(function (r) {
+      var list = box.querySelector("#cbNlList");
+      var muc = _mucDS.length ? _mucDS : [{ id: "suggest", nhan: window.t("cb.muc_chi_doc") }];
+      list.innerHTML = nlDs.length ? nlDs.map(function (e, i) {
+        return '<div class="cb-pk-li" data-i="' + i + '"><span class="cb-pk-n">' + esc(e.ten || e.chat_id) +
+          ' <small>' + esc(nlTenTk(e.account_id)) + '</small></span>' +
+          '<select class="cb-nl-muc">' + muc.map(function (m) {
+            return '<option value="' + esc(m.id) + '"' + (m.id === e.muc_quyen ? " selected" : "") + '>' + esc(m.nhan) + '</option>';
+          }).join("") + '</select>' +
+          '<input class="cb-nl-cho" type="number" min="0" max="60" style="width:70px" placeholder="' +
+            esc(window.t("cb.ph_nl_cho")) + '" value="' + (e.cho_giay == null ? "" : esc(String(e.cho_giay))) + '">' +
+          '<button type="button" class="s-btn-ghost cb-nl-xoa">' + esc(window.t("cb.nl_bo")) + '</button></div>';
+      }).join("") : '<div class="cb-pk-rong">' + esc(window.t("cb.nl_rong")) + '</div>';
+      list.querySelectorAll(".cb-pk-li").forEach(function (r) {
         var e = nlDs[+r.dataset.i];
-        r.querySelector('.cb-nl-muc').onchange = function () {
-          e.muc_quyen = this.value;
-        };
-        r.querySelector('.cb-nl-cho').oninput = function () {
+        r.querySelector(".cb-nl-muc").onchange = function () { e.muc_quyen = this.value; };
+        r.querySelector(".cb-nl-cho").oninput = function () {
           var v = this.value.trim();
-          e.cho_giay = v === '' ? null : +v;
+          e.cho_giay = v === "" ? null : +v;
         };
-        r.querySelector('.cb-nl-xoa').onclick = function () {
-          nlDs.splice(+r.dataset.i, 1);
-          veNl();
-          veNlPick();
-        };
+        r.querySelector(".cb-nl-xoa").onclick = function () { nlDs.splice(+r.dataset.i, 1); veNl(); veNlPick(); };
       });
     }
     function veNlPick() {
       var co = {};
-      nlDs.forEach(function (e) {
-        co[nlKhoa(e)] = true;
-      });
-      var ds = nlChats.filter(function (c) {
-        return !co[nlKhoa({ account_id: c.tk, chat_id: c.id })];
-      });
-      box.querySelector('#cbNlPick').innerHTML = ds.length
-        ? ds
-            .map(function (c) {
-              return (
-                '<option value="' +
-                esc(c.tk + '\n' + c.id) +
-                '">' +
-                esc((c.ten || c.id) + ' · ' + nlTenTk(c.tk)) +
-                '</option>'
-              );
-            })
-            .join('')
-        : '<option value="">' + esc(window.t('cb2.pk_rong')) + '</option>';
+      nlDs.forEach(function (e) { co[nlKhoa(e)] = true; });
+      var ds = nlChats.filter(function (c) { return !co[nlKhoa({ account_id: c.tk, chat_id: c.id })]; });
+      box.querySelector("#cbNlPick").innerHTML = ds.length ? ds.map(function (c) {
+        return '<option value="' + esc(c.tk + "\n" + c.id) + '">' + esc((c.ten || c.id) + " · " + nlTenTk(c.tk)) + '</option>';
+      }).join("") : '<option value="">' + esc(window.t("cb2.pk_rong")) + '</option>';
     }
     async function taiNl() {
-      var ids = tkDangChon()
-        .map(function (a) {
-          return a.id;
-        })
-        .join(',');
+      var ids = tkDangChon().map(function (a) { return a.id; }).join(",");
       var lan = ++nlSeq;
-      if (!ids) {
-        nlChats = [];
-        veNlPick();
-        return;
-      }
+      if (!ids) { nlChats = []; veNlPick(); return; }
       try {
-        var d = await api(
-          '/chatbots/chats?account_ids=' +
-            encodeURIComponent(ids) +
-            '&chat_type=private&q=' +
-            encodeURIComponent(nlQ) +
-            '&limit=80',
-        );
+        var d = await api("/chatbots/chats?account_ids=" + encodeURIComponent(ids) +
+          "&chat_type=private&q=" + encodeURIComponent(nlQ) + "&limit=80");
         if (lan !== nlSeq) return;
         // Private chats only, and only rows the inbox ties to an account: an exception without one never matches.
-        nlChats = (d.chats || []).filter(function (c) {
-          return c.loai === 'private' && c.tk;
-        });
-      } catch (e) {
-        if (lan !== nlSeq) return;
-        nlChats = [];
-      }
+        nlChats = (d.chats || []).filter(function (c) { return c.loai === "private" && c.tk; });
+      } catch (e) { if (lan !== nlSeq) return; nlChats = []; }
       veNlPick();
     }
-    box.querySelector('#cbNlQ').oninput = function () {
+    box.querySelector("#cbNlQ").oninput = function () {
       nlQ = this.value.trim();
       clearTimeout(nlHen);
       nlHen = setTimeout(taiNl, 250);
     };
-    box.querySelector('#cbNlAdd').onclick = function () {
-      var v = box.querySelector('#cbNlPick').value;
+    box.querySelector("#cbNlAdd").onclick = function () {
+      var v = box.querySelector("#cbNlPick").value;
       if (!v) return;
-      var p = v.split('\n');
-      var c =
-        nlChats.filter(function (x) {
-          return x.tk === p[0] && x.id === p[1];
-        })[0] || {};
+      var p = v.split("\n");
+      var c = nlChats.filter(function (x) { return x.tk === p[0] && x.id === p[1]; })[0] || {};
       // A new row starts at the bot's own level: the owner raises or lowers it on purpose.
-      nlDs.push({
-        account_id: p[0],
-        chat_id: p[1],
-        ten: c.ten && c.ten !== p[1] ? c.ten : '',
-        muc_quyen: (b && b.muc_quyen) || 'suggest',
-        cho_giay: null,
-      });
+      nlDs.push({ account_id: p[0], chat_id: p[1], ten: c.ten && c.ten !== p[1] ? c.ten : "",
+                  muc_quyen: (b && b.muc_quyen) || "suggest", cho_giay: null });
       veNl();
       veNlPick();
     };
@@ -2696,235 +1559,145 @@
     // ---- Staff contact: { account_id, chat_id, chat_type, name } or null. The saved chat stays listed even
     // when the page of chats does not bring it. The server offers `ask_staff` only at Full power, so below that a short
     // line under the field says why it would not work yet.
-    var STAFF_CHANNELS = ['zalo_personal', 'telegram'];
-    var staffCur =
-      b && b.staff_contact && b.staff_contact.chat_id ? Object.assign({}, b.staff_contact) : null;
-    var staffChats = [],
-      staffSeq = 0;
+    var STAFF_CHANNELS = ["zalo_personal", "telegram"];
+    var staffCur = (b && b.staff_contact && b.staff_contact.chat_id) ? Object.assign({}, b.staff_contact) : null;
+    var staffChats = [], staffSeq = 0;
     function staffAccounts() {
-      return tkDangChon().filter(function (a) {
-        return STAFF_CHANNELS.indexOf(a.channel) >= 0;
-      });
+      return tkDangChon().filter(function (a) { return STAFF_CHANNELS.indexOf(a.channel) >= 0; });
     }
-    function staffKey(aid, cid) {
-      return aid + '\n' + cid;
-    }
+    function staffKey(aid, cid) { return aid + "\n" + cid; }
     function drawStaff() {
-      var sel = box.querySelector('#cbStaff');
-      var accs = staffAccounts(),
-        on = {};
-      accs.forEach(function (a) {
-        on[a.id] = true;
-      });
-      var rows = staffChats.filter(function (c) {
-        return on[c.tk];
-      });
-      var cur =
-        staffCur && on[staffCur.account_id] ? staffKey(staffCur.account_id, staffCur.chat_id) : '';
-      if (
-        cur &&
-        !rows.some(function (c) {
-          return staffKey(c.tk, c.id) === cur;
-        })
-      ) {
-        rows.unshift({
-          tk: staffCur.account_id,
-          id: staffCur.chat_id,
-          ten: staffCur.name,
-          loai: staffCur.chat_type,
-        });
+      var sel = box.querySelector("#cbStaff");
+      var accs = staffAccounts(), on = {};
+      accs.forEach(function (a) { on[a.id] = true; });
+      var rows = staffChats.filter(function (c) { return on[c.tk]; });
+      var cur = staffCur && on[staffCur.account_id] ? staffKey(staffCur.account_id, staffCur.chat_id) : "";
+      if (cur && !rows.some(function (c) { return staffKey(c.tk, c.id) === cur; })) {
+        rows.unshift({ tk: staffCur.account_id, id: staffCur.chat_id, ten: staffCur.name, loai: staffCur.chat_type });
       }
-      sel.innerHTML =
-        '<option value="">' +
-        esc(window.t('cb.staff_none')) +
-        '</option>' +
-        rows
-          .map(function (c) {
-            var k = staffKey(c.tk, c.id);
-            var label =
-              (c.ten || c.id) +
-              (c.loai === 'group' ? ' · ' + window.t('cb.staff_group') : '') +
-              (accs.length > 1 ? ' · ' + nlTenTk(c.tk) : '');
-            return (
-              '<option value="' +
-              esc(k) +
-              '"' +
-              (k === cur ? ' selected' : '') +
-              '>' +
-              esc(label) +
-              '</option>'
-            );
-          })
-          .join('');
+      sel.innerHTML = '<option value="">' + esc(window.t("cb.staff_none")) + '</option>' + rows.map(function (c) {
+        var k = staffKey(c.tk, c.id);
+        var label = (c.ten || c.id) + (c.loai === "group" ? " · " + window.t("cb.staff_group") : "") +
+          (accs.length > 1 ? " · " + nlTenTk(c.tk) : "");
+        return '<option value="' + esc(k) + '"' + (k === cur ? " selected" : "") + '>' + esc(label) + '</option>';
+      }).join("");
       sel.disabled = !accs.length;
       drawStaffNote();
     }
     function drawStaffNote() {
-      var note = box.querySelector('#cbStaffNote');
-      var msg = !staffAccounts().length
-        ? window.t('cb.staff_no_channel')
-        : box.querySelector('#cbStaff').value && (giaTri('cbMuc') || 'suggest') !== 'full'
-          ? window.t('cb.staff_need_full')
-          : '';
+      var note = box.querySelector("#cbStaffNote");
+      var msg = !staffAccounts().length ? window.t("cb.staff_no_channel")
+        : (box.querySelector("#cbStaff").value && (giaTri("cbMuc") || "suggest") !== "full") ? window.t("cb.staff_need_full")
+        : "";
       note.textContent = msg;
       note.hidden = !msg;
     }
     async function loadStaff() {
-      var ids = staffAccounts()
-        .map(function (a) {
-          return a.id;
-        })
-        .join(',');
+      var ids = staffAccounts().map(function (a) { return a.id; }).join(",");
       var turn = ++staffSeq;
-      if (!ids) {
-        staffChats = [];
-        drawStaff();
-        return;
-      }
+      if (!ids) { staffChats = []; drawStaff(); return; }
       try {
-        var d = await api('/chatbots/chats?account_ids=' + encodeURIComponent(ids) + '&limit=200');
+        var d = await api("/chatbots/chats?account_ids=" + encodeURIComponent(ids) + "&limit=200");
         if (turn !== staffSeq) return;
         // Only rows the inbox ties to an account: the contact is scoped to the account it lives on.
-        staffChats = (d.chats || []).filter(function (c) {
-          return c.tk;
-        });
-      } catch (e) {
-        if (turn !== staffSeq) return;
-        staffChats = [];
-      }
+        staffChats = (d.chats || []).filter(function (c) { return c.tk; });
+      } catch (e) { if (turn !== staffSeq) return; staffChats = []; }
       drawStaff();
     }
-    box.querySelector('#cbStaff').onchange = function () {
+    box.querySelector("#cbStaff").onchange = function () {
       var v = this.value;
       if (!v) {
         staffCur = null;
       } else {
-        var p = v.split('\n');
-        var c =
-          staffChats.filter(function (x) {
-            return x.tk === p[0] && x.id === p[1];
-          })[0] ||
+        var p = v.split("\n");
+        var c = staffChats.filter(function (x) { return x.tk === p[0] && x.id === p[1]; })[0] ||
           (staffCur && staffCur.account_id === p[0] && staffCur.chat_id === p[1]
-            ? { ten: staffCur.name, loai: staffCur.chat_type }
-            : {});
-        staffCur = {
-          account_id: p[0],
-          chat_id: p[1],
-          chat_type: c.loai === 'group' ? 'group' : 'private',
-          name: c.ten && c.ten !== p[1] ? c.ten : '',
-        };
+            ? { ten: staffCur.name, loai: staffCur.chat_type } : {});
+        staffCur = { account_id: p[0], chat_id: p[1], chat_type: c.loai === "group" ? "group" : "private",
+                     name: c.ten && c.ten !== p[1] ? c.ten : "" };
       }
       drawStaffNote();
     };
-    box.querySelectorAll('input[name="cbMuc"]').forEach(function (i) {
-      i.addEventListener('change', drawStaffNote);
-    });
+    box.querySelectorAll('input[name="cbMuc"]').forEach(function (i) { i.addEventListener("change", drawStaffNote); });
 
     // ---- Chế độ lên tiếng trong nhóm
-    var RW_H = { mention: 'cb2.rw_mention_h', auto: 'cb2.rw_auto_h', always: 'cb2.rw_always_h' };
+    var RW_H = { mention: "cb2.rw_mention_h", auto: "cb2.rw_auto_h", always: "cb2.rw_always_h" };
     function veRw() {
-      var card = giaTri('cbAud') || card0;
-      var tuDong = card === 'auto';
+      var card = giaTri("cbAud") || card0;
+      var tuDong = card === "auto";
       // Thẻ "mọi cuộc chat" chỉ còn Được gọi tên / Mọi tin: "Tự đánh giá" cho mọi cuộc chat CHÍNH là thẻ Tự động hóa tất cả.
       var nutAuto = box.querySelector('input[name="cbRw"][value="auto"]');
-      if (nutAuto) nutAuto.parentNode.style.display = card === 'all' ? 'none' : '';
-      if (card === 'all' && giaTri('cbRw') === 'auto')
-        box.querySelector('input[name="cbRw"][value="mention"]').checked = true;
-      dongBo('cbRw');
+      if (nutAuto) nutAuto.parentNode.style.display = card === "all" ? "none" : "";
+      if (card === "all" && giaTri("cbRw") === "auto") box.querySelector('input[name="cbRw"][value="mention"]').checked = true;
+      dongBo("cbRw");
       // Thẻ Tự động hóa tất cả đã quyết chế độ lên tiếng: ẩn nút chọn, không để hai chỗ nói hai điều khác nhau.
-      box.querySelector('#cbRwSeg').style.display = tuDong ? 'none' : '';
-      var v = tuDong ? 'auto' : giaTri('cbRw') || 'mention';
-      box.querySelector('#cbRwH').textContent = window.t(RW_H[v]);
-      var coTg = tkDangChon().some(function (a) {
-        return a.channel === 'telegram';
-      });
-      box.querySelector('#cbRwTg').style.display = coTg && v !== 'mention' ? '' : 'none';
-      var rpBox = box.querySelector('#cbRpBox');
-      if (rpBox) rpBox.style.display = v === 'auto' ? '' : 'none';
+      box.querySelector("#cbRwSeg").style.display = tuDong ? "none" : "";
+      var v = tuDong ? "auto" : (giaTri("cbRw") || "mention");
+      box.querySelector("#cbRwH").textContent = window.t(RW_H[v]);
+      var coTg = tkDangChon().some(function (a) { return a.channel === "telegram"; });
+      box.querySelector("#cbRwTg").style.display = coTg && v !== "mention" ? "" : "none";
+      var rpBox = box.querySelector("#cbRpBox");
+      if (rpBox) rpBox.style.display = v === "auto" ? "" : "none";
       // The bell gap only matters when the bot may leave a message to the owner, i.e. in "Tự đánh giá".
-      var escBox = box.querySelector('#cbEscPrivate');
+      var escBox = box.querySelector("#cbEscPrivate");
       // Picking "Tự động hóa tất cả" used to switch private escalation on by itself: keep that until the owner touches the tick.
       if (escBox && !escTouched && tuDong) escBox.checked = true;
-      var bellBox = box.querySelector('#cbBellBox');
-      if (bellBox)
-        bellBox.style.display =
-          (v === 'auto' && coNhomForm()) || (escBox && escBox.checked) ? '' : 'none';
+      var bellBox = box.querySelector("#cbBellBox");
+      if (bellBox) bellBox.style.display = (v === "auto" && coNhomForm()) || (escBox && escBox.checked) ? "" : "none";
     }
-    box.querySelectorAll('input[name="cbRw"]').forEach(function (i) {
-      i.onchange = veRw;
-    });
-    var escTick = box.querySelector('#cbEscPrivate');
-    if (escTick)
-      escTick.addEventListener('change', function () {
-        escTouched = true;
-        veRw();
-      });
+    box.querySelectorAll('input[name="cbRw"]').forEach(function (i) { i.onchange = veRw; });
+    var escTick = box.querySelector("#cbEscPrivate");
+    if (escTick) escTick.addEventListener("change", function () { escTouched = true; veRw(); });
 
     // ---- Bot trả lời ai: ba thẻ quyết định ô chọn nào hiện, và chữ của ô đó
     function apGoiY() {
-      var aud = giaTri('cbAud') || card0;
-      box.querySelector('#cbPkHint').textContent = window.t(
-        aud === 'nhom'
-          ? 'cb2.pk_goi_nhom'
-          : pkTab === 'group'
-            ? 'cb2.pk_goi_nhom'
-            : 'cb2.pk_goi_nguoi',
-      );
+      var aud = giaTri("cbAud") || card0;
+      box.querySelector("#cbPkHint").textContent = window.t(
+        aud === "nhom" ? "cb2.pk_goi_nhom" : (pkTab === "group" ? "cb2.pk_goi_nhom" : "cb2.pk_goi_nguoi"));
     }
     function chuThe(v, tKey, dKey) {
       var th = box.querySelector('.cb-rc[data-v="' + v + '"]');
-      th.querySelector('b').textContent = window.t(tKey);
-      th.querySelector('small').textContent = window.t(dKey);
+      th.querySelector("b").textContent = window.t(tKey);
+      th.querySelector("small").textContent = window.t(dKey);
     }
     function apDoiTuong() {
       var co = coNhomForm();
-      var aud = giaTri('cbAud') || card0;
+      var aud = giaTri("cbAud") || card0;
       // Kênh không có nhóm (Zalo Bot) thì "mọi cuộc chat" và "nhắn riêng thoải mái" là MỘT: chỉ giữ hai
       // thẻ, chữ đổi cho đúng chuyện chỉ có người nhắn riêng. Thẻ Tự động hóa tất cả (bộ phán xử trong nhóm)
       // cũng vô nghĩa khi không có nhóm nào.
-      box.querySelector('.cb-rc[data-v="all"]').style.display = co ? '' : 'none';
-      box.querySelector('.cb-rc[data-v="auto"]').style.display = co ? '' : 'none';
-      if (!co && (aud === 'all' || aud === 'auto')) {
+      box.querySelector('.cb-rc[data-v="all"]').style.display = co ? "" : "none";
+      box.querySelector('.cb-rc[data-v="auto"]').style.display = co ? "" : "none";
+      if (!co && (aud === "all" || aud === "auto")) {
         box.querySelector('input[name="cbAud"][value="nhom"]').checked = true;
-        aud = 'nhom';
+        aud = "nhom";
       }
       if (co) {
-        chuThe('nhom', 'cb2.aud_nhom_t', 'cb2.aud_nhom_d');
-        chuThe('chon', 'cb2.aud_chon_t', 'cb2.aud_chon_d');
+        chuThe("nhom", "cb2.aud_nhom_t", "cb2.aud_nhom_d");
+        chuThe("chon", "cb2.aud_chon_t", "cb2.aud_chon_d");
       } else {
-        chuThe('nhom', 'cb2.aud_moi_t', 'cb2.aud_moi_d');
-        chuThe('chon', 'cb2.aud_chon_ko_t', 'cb2.aud_chon_ko_d');
+        chuThe("nhom", "cb2.aud_moi_t", "cb2.aud_moi_d");
+        chuThe("chon", "cb2.aud_chon_ko_t", "cb2.aud_chon_ko_d");
       }
-      dongBo('cbAud');
+      dongBo("cbAud");
       // Chọn "mọi cuộc chat" mở bot ra cho MỌI người nhắn tới, kể cả bạn bè và người nhà khi đó là
       // Zalo cá nhân: phải tick xác nhận (server cũng tự chặn lần nữa, xem chatbot_store).
-      box.querySelector('#cbAckAudBox').style.display =
-        (aud === 'all' || aud === 'auto') && !(sua && b.audience === 'all') ? '' : 'none';
-      box.querySelector('#cbAckAudT').textContent = window.t(
-        aud === 'auto' ? 'cb2.aud_auto_ack' : 'cb2.aud_all_ack',
-      );
-      var tabs =
-        aud === 'nhom'
-          ? co
-            ? ['group']
-            : []
-          : aud === 'chon'
-            ? co
-              ? ['private', 'group']
-              : ['private']
-            : [];
+      box.querySelector("#cbAckAudBox").style.display =
+        (aud === "all" || aud === "auto") && !(sua && b.audience === "all") ? "" : "none";
+      box.querySelector("#cbAckAudT").textContent = window.t(aud === "auto" ? "cb2.aud_auto_ack" : "cb2.aud_all_ack");
+      var tabs = aud === "nhom" ? (co ? ["group"] : []) : aud === "chon" ? (co ? ["private", "group"] : ["private"]) : [];
       if (tabs.length && tabs.indexOf(pkTab) < 0) pkTab = tabs[0];
-      box.querySelector('#cbPk').style.display = tabs.length ? '' : 'none';
-      box.querySelectorAll('.cb-pk-tab').forEach(function (t) {
-        t.style.display = tabs.indexOf(t.dataset.t) >= 0 ? '' : 'none';
+      box.querySelector("#cbPk").style.display = tabs.length ? "" : "none";
+      box.querySelectorAll(".cb-pk-tab").forEach(function (t) {
+        t.style.display = tabs.indexOf(t.dataset.t) >= 0 ? "" : "none";
       });
-      box.querySelector('#cbRwBox').style.display = co ? '' : 'none';
-      box.querySelector('#cbKbBox').style.display = coZaloCaNhan() ? '' : 'none';
-      box.querySelector('#cbGtBox').style.display = co && coZaloCaNhan() ? '' : 'none';
-      box.querySelector('#cbTagBox').style.display = coZaloCaNhan() ? '' : 'none';
+      box.querySelector("#cbRwBox").style.display = co ? "" : "none";
+      box.querySelector("#cbKbBox").style.display = coZaloCaNhan() ? "" : "none";
+      box.querySelector("#cbGtBox").style.display = co && coZaloCaNhan() ? "" : "none";
+      box.querySelector("#cbTagBox").style.display = coZaloCaNhan() ? "" : "none";
       if (coZaloCaNhan()) taiTag();
       // Không có nhóm thì nói vì sao, thay vì ẩn im lặng: chủ tưởng phải đưa bot vào nhóm mới hiện.
-      var koNhom = box.querySelector('#cbKoNhom');
+      var koNhom = box.querySelector("#cbKoNhom");
       var dsTk = tkDangChon();
       if (!co && dsTk.length) {
         var tenKenh = [];
@@ -2932,7 +1705,7 @@
           var n = kenhCua(a.channel).nhan;
           if (tenKenh.indexOf(n) < 0) tenKenh.push(n);
         });
-        koNhom.textContent = window.t('cb2.ko_nhom', { kenh: tenKenh.join(', ') });
+        koNhom.textContent = window.t("cb2.ko_nhom", { kenh: tenKenh.join(", ") });
         koNhom.hidden = false;
       } else {
         koNhom.hidden = true;
@@ -2946,64 +1719,35 @@
       }
     }
     box.querySelectorAll('input[name="cbAud"]').forEach(function (i) {
-      i.onchange = function () {
-        pkTab = null;
-        apDoiTuong();
-      };
+      i.onchange = function () { pkTab = null; apDoiTuong(); };
     });
 
     // Dòng tóm tắt ở đầu bước 2: bot này sẽ trả lời ở đâu, và lối quay lại đổi. Không có nó thì sang
     // bước 2 là mất dấu lựa chọn vừa làm.
     function veTom() {
-      var t = box.querySelector('#cbTom');
+      var t = box.querySelector("#cbTom");
       if (!t) return;
       var ds = tkDangChon();
       // A section like the others (icon, title, count) with Change at the right of its header, then one chip per
       // account that wraps as a whole, never mid-chip.
-      t.innerHTML =
-        voiInfo(
-          secH('message-circle', 'cb.tra_loi_o'),
+      t.innerHTML = voiInfo(secH("message-circle", "cb.tra_loi_o"),
           (ds.length > 1 ? '<span class="cb-tom-n">' + ds.length + '</span>' : '') +
-            '<button type="button" class="s-btn-ghost cb-doi-tk">' +
-            esc(window.t('cb.doi')) +
-            '</button>',
-        ) +
-        '<div class="cb-tom-ds">' +
-        (ds.length
-          ? ds
-              .map(function (a) {
-                // Tên KÊNH đi kèm tên tài khoản: Zalo Bot và Zalo cá nhân dùng chung một logo, mà hai kênh
-                // khác nhau đúng ở chỗ có nhóm hay không, nên chỉ nhìn logo thì không hiểu vì sao mục nhóm biến mất.
-                return (
-                  '<span class="cb-kenh-chip cb-tom-chip">' +
-                  logoKenh(a.channel) +
-                  '<span class="cb-tom-ten">' +
-                  esc(a.ten) +
-                  '</span>' +
-                  '<span class="cb-tom-kenh">' +
-                  esc(kenhCua(a.channel).nhan) +
-                  '</span></span>'
-                );
-              })
-              .join('')
-          : '<span class="cb-warn">' + esc(window.t('cb.chua_chon_tk')) + '</span>') +
-        '</div>';
-      var nut = t.querySelector('.cb-doi-tk');
-      if (nut)
-        nut.onclick = function () {
-          veBuoc(1);
-        };
+          '<button type="button" class="s-btn-ghost cb-doi-tk">' + esc(window.t("cb.doi")) + '</button>') +
+        '<div class="cb-tom-ds">' + (ds.length ? ds.map(function (a) {
+          // Tên KÊNH đi kèm tên tài khoản: Zalo Bot và Zalo cá nhân dùng chung một logo, mà hai kênh
+          // khác nhau đúng ở chỗ có nhóm hay không, nên chỉ nhìn logo thì không hiểu vì sao mục nhóm biến mất.
+          return '<span class="cb-kenh-chip cb-tom-chip">' + logoKenh(a.channel) +
+                 '<span class="cb-tom-ten">' + esc(a.ten) + '</span>' +
+                 '<span class="cb-tom-kenh">' + esc(kenhCua(a.channel).nhan) + "</span></span>";
+        }).join("") : '<span class="cb-warn">' + esc(window.t("cb.chua_chon_tk")) + '</span>') + '</div>';
+      var nut = t.querySelector(".cb-doi-tk");
+      if (nut) nut.onclick = function () { veBuoc(1); };
     }
 
     // Nối lại sự kiện cho danh sách tài khoản: nó được vẽ lại sau mỗi lần nối kênh mới.
     function noiTK() {
-      box.querySelectorAll('.cb-tk-o').forEach(function (n) {
-        n.onchange = function () {
-          apDoiTuong();
-          veTom();
-          taiNl();
-          loadStaff();
-        };
+      box.querySelectorAll(".cb-tk-o").forEach(function (n) {
+        n.onchange = function () { apDoiTuong(); veTom(); taiNl(); loadStaff(); };
       });
       apDoiTuong();
       veTom();
@@ -3012,13 +1756,11 @@
     }
     noiTK();
 
-    box.querySelector('.cb-noi-kenh').onclick = function () {
+    box.querySelector(".cb-noi-kenh").onclick = function () {
       noiKenhMoi(function (aid) {
-        var giu = tkDangChon().map(function (a) {
-          return a.id;
-        });
+        var giu = tkDangChon().map(function (a) { return a.id; });
         if (aid) giu.push(aid);
-        box.querySelector('#cbTkBox').innerHTML = veChonTK(b, giu, true);
+        box.querySelector("#cbTkBox").innerHTML = veChonTK(b, giu, true);
         noiTK();
       });
     };
@@ -3027,196 +1769,128 @@
     // biến đi, và trên điện thoại nó luôn nằm đúng một chỗ.
     function veBuoc(n) {
       buoc = n;
-      box.querySelector('#cbB1').style.display = n === 1 ? '' : 'none';
-      box.querySelector('#cbB2').style.display = n === 2 ? '' : 'none';
-      var nhan = box.querySelector('#cbBuoc');
-      if (nhan) nhan.textContent = window.t('cb.buoc_may', { n: n });
+      box.querySelector("#cbB1").style.display = n === 1 ? "" : "none";
+      box.querySelector("#cbB2").style.display = n === 2 ? "" : "none";
+      var nhan = box.querySelector("#cbBuoc");
+      if (nhan) nhan.textContent = window.t("cb.buoc_may", { n: n });
       // Form TẠO mở ở bước 1, form SỬA mở thẳng bước 2, nên nút trái đóng form ở bước khởi đầu và lùi
       // một bước ở bước kia. Không phân biệt thì ở form Sửa, bấm nút trái sau khi ghé bước 1 qua "Đổi"
       // là vứt hết những gì vừa sửa ở bước 2.
       var luiLaDong = sua ? n === 2 : n === 1;
-      box.querySelector('#cbLui').textContent = luiLaDong
-        ? window.t('common.cancel')
-        : window.t('cb.quay_lai');
-      box.querySelector('#cbLui').onclick = luiLaDong
-        ? dong
-        : function () {
-            veBuoc(sua ? 2 : 1);
-          };
-      box.querySelector('#cbTien').textContent =
-        n === 1 ? window.t('cb.tiep_tuc') : sua ? window.t('common.save') : window.t('cb.tao_bot');
-      var xong = box.querySelector('#cbTaoXong');
-      if (xong) xong.style.display = n === 2 ? '' : 'none';
+      box.querySelector("#cbLui").textContent = luiLaDong ? window.t("common.cancel")
+                                                          : window.t("cb.quay_lai");
+      box.querySelector("#cbLui").onclick = luiLaDong ? dong : function () { veBuoc(sua ? 2 : 1); };
+      box.querySelector("#cbTien").textContent = n === 1 ? window.t("cb.tiep_tuc")
+                                                         : (sua ? window.t("common.save") : window.t("cb.tao_bot"));
+      var xong = box.querySelector("#cbTaoXong");
+      if (xong) xong.style.display = n === 2 ? "" : "none";
       if (n === 2) veTom();
       syncCreateReady();
-      box.querySelector('.cb-form').scrollTop = 0;
+      box.querySelector(".cb-form").scrollTop = 0;
     }
-    box.querySelector('#cbTien').onclick = function () {
-      if (buoc === 1) sangBuoc2();
-      else luu();
-    };
+    box.querySelector("#cbTien").onclick = function () { if (buoc === 1) sangBuoc2(); else luu(); };
     veBuoc(buoc);
 
     // Không có tài khoản nào thì bước 2 vô nghĩa: bot tạo ra không có chỗ nào để trả lời.
     function sangBuoc2() {
-      if (!tkDangChon().length) return alert(window.t('cb.chon_tai_khoan'));
-      var ten = box.querySelector('#cbName');
+      if (!tkDangChon().length) return alert(window.t("cb.chon_tai_khoan"));
+      var ten = box.querySelector("#cbName");
       // Gợi tên từ tài khoản vừa chọn: gõ lại đúng cái tên vừa đọc ở bước trước là việc thừa.
-      if (!ten.value.trim()) ten.value = (tkDangChon()[0] || {}).ten || '';
+      if (!ten.value.trim()) ten.value = (tkDangChon()[0] || {}).ten || "";
       veBuoc(2);
     }
 
     async function luu() {
-      var ten = box.querySelector('#cbName').value.trim();
-      var ag = box.querySelector('#cbAgent').value;
-      var muc = giaTri('cbMuc') || 'suggest';
-      var ack = box.querySelector('#cbAck');
-      var ids = tkDangChon().map(function (a) {
-        return a.id;
-      });
-      if (!ids.length) {
-        veBuoc(1);
-        return alert(window.t('cb.chon_tai_khoan'));
-      }
-      if (!ten) return alert(window.t('cb.nhap_ten'));
+      var ten = box.querySelector("#cbName").value.trim();
+      var ag = box.querySelector("#cbAgent").value;
+      var muc = giaTri("cbMuc") || "suggest";
+      var ack = box.querySelector("#cbAck");
+      var ids = tkDangChon().map(function (a) { return a.id; });
+      if (!ids.length) { veBuoc(1); return alert(window.t("cb.chon_tai_khoan")); }
+      if (!ten) return alert(window.t("cb.nhap_ten"));
       if (!ag) {
         // No agent, no bot: show why right at the agent section and open its search.
-        box.querySelector('#cbAgNeed').hidden = false;
-        var sec = box.querySelector('#cbAgSec');
-        if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'center' });
+        box.querySelector("#cbAgNeed").hidden = false;
+        var sec = box.querySelector("#cbAgSec");
+        if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: "center" });
         if (!agOpen) openAgSearch();
         return;
       }
       // Hai lớp, cố ý: ô tick ở đây để chủ ĐỌC, và server vẫn tự chặn lần nữa nên gỡ ô này bằng devtools
       // cũng không nâng được quyền hay mở bot ra cho mọi người.
       if (mucCua(muc).can_xac_nhan && !(ack && ack.checked)) {
-        return alert(window.t('cb.can_ack', { muc: mucCua(muc).nhan }));
+        return alert(window.t("cb.can_ack", { muc: mucCua(muc).nhan }));
       }
-      if (muc === 'full' && !confirm(window.t('cb.xn_full', { ten: ten }))) return;
+      if (muc === "full" && !confirm(window.t("cb.xn_full", { ten: ten }))) return;
       var co = coNhomForm();
-      var the = giaTri('cbAud') || 'nhom';
-      if (!co && (the === 'all' || the === 'auto')) the = 'nhom';
+      var the = giaTri("cbAud") || "nhom";
+      if (!co && (the === "all" || the === "auto")) the = "nhom";
       // Thẻ Tự động hóa tất cả lưu xuống thành audience=all + reply_when=auto, không thêm giá trị mới ở server.
-      var aud = the === 'auto' ? 'all' : the;
-      if (
-        aud === 'all' &&
-        !(sua && b.audience === 'all') &&
-        !box.querySelector('#cbAckAud').checked
-      ) {
-        return alert(window.t('cb2.can_ack_aud'));
+      var aud = the === "auto" ? "all" : the;
+      if (aud === "all" && !(sua && b.audience === "all") && !box.querySelector("#cbAckAud").checked) {
+        return alert(window.t("cb2.can_ack_aud"));
       }
       function ds(loai) {
-        return Object.keys(chon[loai]).filter(function (k) {
-          return chon[loai][k];
-        });
+        return Object.keys(chon[loai]).filter(function (k) { return chon[loai][k]; });
       }
-      var gioTu = ((box.querySelector('#cbGioTu') || {}).value || '').trim();
-      var gioDen = ((box.querySelector('#cbGioDen') || {}).value || '').trim();
-      if (!gioTu !== !gioDen) return alert(window.t('cb.gio_thieu'));
-      var dutyTz = ((box.querySelector('#cbGioTz') || {}).value || '').trim();
-      var nhuong = ((box.querySelector('#cbNhuongTay') || {}).value || '').trim();
-      if (nhuong !== '' && !(/^\d+$/.test(nhuong) && +nhuong <= 240))
-        return alert(window.t('cb.nhuong_tay_sai'));
-      var quiet = ((box.querySelector('#cbQuietWait') || {}).value || '').trim();
-      if (quiet !== '' && !(/^\d+$/.test(quiet) && +quiet <= 60))
-        return alert(window.t('cb.quiet_wait_sai'));
+      var gioTu = ((box.querySelector("#cbGioTu") || {}).value || "").trim();
+      var gioDen = ((box.querySelector("#cbGioDen") || {}).value || "").trim();
+      if (!gioTu !== !gioDen) return alert(window.t("cb.gio_thieu"));
+      var dutyTz = ((box.querySelector("#cbGioTz") || {}).value || "").trim();
+      var nhuong = ((box.querySelector("#cbNhuongTay") || {}).value || "").trim();
+      if (nhuong !== "" && !(/^\d+$/.test(nhuong) && +nhuong <= 240)) return alert(window.t("cb.nhuong_tay_sai"));
+      var quiet = ((box.querySelector("#cbQuietWait") || {}).value || "").trim();
+      if (quiet !== "" && !(/^\d+$/.test(quiet) && +quiet <= 60)) return alert(window.t("cb.quiet_wait_sai"));
       // Both blank = the default (3 to 10); otherwise two whole numbers 0-60, the first not above the second.
-      var dMin = ((box.querySelector('#cbDelayMin') || {}).value || '').trim();
-      var dMax = ((box.querySelector('#cbDelayMax') || {}).value || '').trim();
-      var isSeconds = function (v) {
-        return /^\d+$/.test(v) && +v <= 60;
-      };
-      if ((dMin || dMax) && !(isSeconds(dMin) && isSeconds(dMax) && +dMin <= +dMax))
-        return alert(window.t('cb.reply_delay_sai'));
-      var delay = dMin || dMax ? dMin + '-' + dMax : '';
-      var bell = ((box.querySelector('#cbBellGap') || {}).value || '').trim();
-      if (bell !== '' && !(/^\d+$/.test(bell) && +bell <= 240))
-        return alert(window.t('cb.bell_gap_sai'));
-      if (
-        nlDs.some(function (e) {
-          return (
-            e.cho_giay != null && !(e.cho_giay >= 0 && e.cho_giay <= 60 && e.cho_giay % 1 === 0)
-          );
-        })
-      ) {
-        return alert(window.t('cb.ngoai_le_sai'));
+      var dMin = ((box.querySelector("#cbDelayMin") || {}).value || "").trim();
+      var dMax = ((box.querySelector("#cbDelayMax") || {}).value || "").trim();
+      var isSeconds = function (v) { return /^\d+$/.test(v) && +v <= 60; };
+      if ((dMin || dMax) && !(isSeconds(dMin) && isSeconds(dMax) && +dMin <= +dMax)) return alert(window.t("cb.reply_delay_sai"));
+      var delay = dMin || dMax ? dMin + "-" + dMax : "";
+      var bell = ((box.querySelector("#cbBellGap") || {}).value || "").trim();
+      if (bell !== "" && !(/^\d+$/.test(bell) && +bell <= 240)) return alert(window.t("cb.bell_gap_sai"));
+      if (nlDs.some(function (e) { return e.cho_giay != null && !(e.cho_giay >= 0 && e.cho_giay <= 60 && e.cho_giay % 1 === 0); })) {
+        return alert(window.t("cb.ngoai_le_sai"));
       }
       // Same rule as the server: an exception that RAISES a chat to Can write or Full power needs a conscious yes,
       // and only that yes sends the exception's own flag (`xac_nhan_ngoai_le`), separate from the bot-level one.
-      var hang = { suggest: 0, read_docs: 1, auto: 2, full: 3 },
-        truoc = {};
-      ((sua && b.ngoai_le) || []).forEach(function (e) {
-        truoc[nlKhoa(e)] = e.muc_quyen;
-      });
+      var hang = { suggest: 0, read_docs: 1, auto: 2, full: 3 }, truoc = {};
+      ((sua && b.ngoai_le) || []).forEach(function (e) { truoc[nlKhoa(e)] = e.muc_quyen; });
       var nang = nlDs.filter(function (e) {
         var k = nlKhoa(e);
-        return (
-          hang[e.muc_quyen] >= 2 && hang[e.muc_quyen] > (truoc[k] in hang ? hang[truoc[k]] : -1)
-        );
+        return hang[e.muc_quyen] >= 2 && hang[e.muc_quyen] > (truoc[k] in hang ? hang[truoc[k]] : -1);
       });
-      if (
-        nang.length &&
-        !confirm(
-          window.t('cb.xn_ngoai_le', {
-            ds: nang
-              .map(function (e) {
-                return (e.ten || e.chat_id) + ': ' + mucCua(e.muc_quyen).nhan;
-              })
-              .join(', '),
-          }),
-        )
-      )
-        return;
+      if (nang.length && !confirm(window.t("cb.xn_ngoai_le", {
+        ds: nang.map(function (e) { return (e.ten || e.chat_id) + ": " + mucCua(e.muc_quyen).nhan; }).join(", ") }))) return;
       // Không tài khoản nào đứng được trong nhóm thì gửi danh sách nhóm rỗng: bản ghi mang một danh
       // sách nhóm không bao giờ dùng tới là một lời hứa suông nằm lại trong dữ liệu.
-      var chung = {
-        name: ten,
-        agent_slug: ag,
-        agent_brain: br,
-        brain: br,
-        nguon_tra_loi: 'agent',
-        muc_quyen: muc,
-        xac_nhan_rui_ro: '1',
-        audience: aud,
-        people: ds('private').join('\n'),
-        groups: co ? ds('group').join('\n') : '',
-        reply_when: co ? (the === 'auto' ? 'auto' : giaTri('cbRw') || 'mention') : 'mention',
-        account_ids: ids.join(','),
-        gio_truc: gioTu ? JSON.stringify({ tu: gioTu, den: gioDen, tz: dutyTz }) : '',
-        nhuong_tay_phut: nhuong,
-        bell_gap_min: bell,
-        ngoai_le: JSON.stringify(nlDs),
-        nhan_ket_ban:
-          coZaloCaNhan() && (box.querySelector('#cbNhanKetBan') || {}).checked ? '1' : '0',
-        group_typing: (box.querySelector('#cbGroupTyping') || {}).checked === false ? '0' : '1',
-        escalate_private: (box.querySelector('#cbEscPrivate') || {}).checked ? '1' : '0',
-        quota_fallback: (box.querySelector('#cbQuotaFallback') || {}).checked ? '1' : '0',
-        auto_order_draft: (box.querySelector('#cbAutoOrderDraft') || {}).checked ? '1' : '0',
-        quiet_wait_s: quiet,
-        reply_delay_s: delay,
-        skip_labels: coZaloCaNhan() ? tagLuu() : '[]',
-        // The contact only on an account still ticked; "" clears it.
-        staff_contact:
-          staffCur &&
-          staffAccounts().some(function (a) {
-            return a.id === staffCur.account_id;
-          })
-            ? JSON.stringify(staffCur)
-            : '',
-      };
-      if (nang.length) chung.xac_nhan_ngoai_le = '1';
+      var chung = { name: ten, agent_slug: ag, agent_brain: br, brain: br,
+                    nguon_tra_loi: "agent", muc_quyen: muc, xac_nhan_rui_ro: "1",
+                    audience: aud, people: ds("private").join("\n"),
+                    groups: co ? ds("group").join("\n") : "",
+                    reply_when: co ? (the === "auto" ? "auto" : (giaTri("cbRw") || "mention")) : "mention",
+                    account_ids: ids.join(","),
+                    gio_truc: gioTu ? JSON.stringify({ tu: gioTu, den: gioDen, tz: dutyTz }) : "",
+                    nhuong_tay_phut: nhuong, bell_gap_min: bell, ngoai_le: JSON.stringify(nlDs),
+                    nhan_ket_ban: coZaloCaNhan() && (box.querySelector("#cbNhanKetBan") || {}).checked ? "1" : "0",
+                    group_typing: (box.querySelector("#cbGroupTyping") || {}).checked === false ? "0" : "1",
+                    escalate_private: (box.querySelector("#cbEscPrivate") || {}).checked ? "1" : "0",
+                    quota_fallback: (box.querySelector("#cbQuotaFallback") || {}).checked ? "1" : "0",
+                    auto_order_draft: (box.querySelector("#cbAutoOrderDraft") || {}).checked ? "1" : "0",
+                    quiet_wait_s: quiet,
+                    reply_delay_s: delay,
+                    skip_labels: coZaloCaNhan() ? tagLuu() : "[]",
+                    // The contact only on an account still ticked; "" clears it.
+                    staff_contact: staffCur && staffAccounts().some(function (a) { return a.id === staffCur.account_id; })
+                      ? JSON.stringify(staffCur) : "" };
+      if (nang.length) chung.xac_nhan_ngoai_le = "1";
       try {
         if (sua) {
-          await api('/chatbots/' + encodeURIComponent(b.id) + '/update', {
-            method: 'POST',
-            body: fd(chung),
-          });
+          await api("/chatbots/" + encodeURIComponent(b.id) + "/update", { method: "POST", body: fd(chung) });
         } else {
-          await api('/chatbots', { method: 'POST', body: fd(chung) });
+          await api("/chatbots", { method: "POST", body: fd(chung) });
         }
-      } catch (e) {
-        return alert(window.t('cb.loi_luu') + ' ' + e.message);
-      }
+      } catch (e) { return alert(window.t("cb.loi_luu") + " " + e.message); }
       dong();
       tai();
     }
@@ -3224,25 +1898,21 @@
 
   // Tab Kênh bấm "Tạo bot trực" trên một tài khoản: mở form với tài khoản đó tích sẵn. Đợi
   // trang nạp xong danh sách kênh (tai) rồi mới mở, để ô chọn có đủ dữ liệu.
-  document.addEventListener('naota:chatbot-new', function (e) {
+  document.addEventListener("naota:chatbot-new", function (e) {
     var aid = (e.detail || {}).account_id;
-    doiNap(function () {
-      moForm(null, { account_id: aid });
-    });
+    doiNap(function () { moForm(null, { account_id: aid }); });
   });
 
   // Chatbot v5: "Open the settings of bot X" in a chat's Info panel. The bot of a chat may belong to another
   // brain than the one open (this page only loads the open brain's bots); then say so instead of opening nothing.
-  document.addEventListener('naota:chatbot-open', function (e) {
+  document.addEventListener("naota:chatbot-open", function (e) {
     var id = (e.detail || {}).bot_id;
     if (!id) return;
     var lan = 0;
     (function thu() {
-      var b = _bots.filter(function (x) {
-        return x.id === id;
-      })[0];
+      var b = _bots.filter(function (x) { return x.id === id; })[0];
       if (b && _kenhDS.length) return moForm(b);
-      if (lan++ > 20) return b ? moForm(b) : alert(window.t('ib.bot_other_brain'));
+      if (lan++ > 20) return b ? moForm(b) : alert(window.t("ib.bot_other_brain"));
       setTimeout(thu, 150);
     })();
   });

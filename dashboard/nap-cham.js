@@ -16,20 +16,16 @@
    File trong một nhóm chạy ĐÚNG thứ tự khai (nhóm sau có thể dựa vào nhóm trước); hỏng một file thì nhóm vẫn báo xong để
    trang tự hiện câu "chưa sẵn sàng" như cũ, không treo. */
 (function () {
-  'use strict';
+  "use strict";
 
-  var NHOM = null; // tên nhóm -> [url]
-  var daNap = {}; // url -> Promise
-  var dangNhom = {}; // tên nhóm -> Promise
-  var xongNhom = {}; // tên nhóm -> true khi mọi file đã chạy
+  var NHOM = null;           // tên nhóm -> [url]
+  var daNap = {};            // url -> Promise
+  var dangNhom = {};         // tên nhóm -> Promise
+  var xongNhom = {};         // tên nhóm -> true khi mọi file đã chạy
 
   function bang() {
     if (NHOM) return NHOM;
-    try {
-      NHOM = JSON.parse(document.getElementById('naota-lazy').textContent || '{}');
-    } catch (e) {
-      NHOM = {};
-    }
+    try { NHOM = JSON.parse(document.getElementById("naota-lazy").textContent || "{}"); } catch (e) { NHOM = {}; }
     return NHOM;
   }
 
@@ -38,21 +34,10 @@
     if (daNap[url]) return daNap[url];
     daNap[url] = new Promise(function (xong) {
       var laCss = /\.css(\?|$)/.test(url);
-      var s = document.createElement(laCss ? 'link' : 'script');
-      if (laCss) {
-        s.rel = 'stylesheet';
-        s.href = url;
-      } else {
-        s.src = url;
-        s.async = false;
-      }
-      s.onload = function () {
-        xong(true);
-      };
-      s.onerror = function () {
-        delete daNap[url];
-        xong(false);
-      };
+      var s = document.createElement(laCss ? "link" : "script");
+      if (laCss) { s.rel = "stylesheet"; s.href = url; } else { s.src = url; s.async = false; }
+      s.onload = function () { xong(true); };
+      s.onerror = function () { delete daNap[url]; xong(false); };
       (laCss ? document.head : document.body).appendChild(s);
     });
     return daNap[url];
@@ -69,10 +54,7 @@
     if (!ds) return Promise.resolve(false);
     if (dangNhom[ten]) return dangNhom[ten];
     var p = Promise.all(ds.map(napFile));
-    dangNhom[ten] = p.then(function () {
-      xongNhom[ten] = true;
-      return true;
-    });
+    dangNhom[ten] = p.then(function () { xongNhom[ten] = true; return true; });
     return dangNhom[ten];
   }
 
@@ -83,49 +65,24 @@
   // Nạp nhóm rồi gọi fn: dùng cho chỗ gọi chéo sang module của trang khác (bấm thông báo, nút Store...). Nhóm đã nạp thì
   // gọi NGAY, cùng nhịp với cú bấm, để những việc trình duyệt chỉ cho làm trong cú bấm (mở cửa sổ, chọn file) vẫn chạy.
   function goi(ten, fn) {
-    if (daXong(ten)) {
-      try {
-        return Promise.resolve(fn());
-      } catch (e) {
-        return Promise.reject(e);
-      }
-    }
-    return cho(ten).then(function () {
-      return fn();
-    });
+    if (daXong(ten)) { try { return Promise.resolve(fn()); } catch (e) { return Promise.reject(e); } }
+    return cho(ten).then(function () { return fn(); });
   }
 
   // The pages people open most go first in the background load: the Tasks page used to be the last group.
-  var UU_TIEN = ['congviec', 'teams', 'nhiemvu', 'hoithoai'];
+  var UU_TIEN = ["congviec", "teams", "nhiemvu", "hoithoai"];
   function napNen() {
     var ten = Object.keys(bang()).sort(function (a, b) {
-      var ia = UU_TIEN.indexOf(a),
-        ib = UU_TIEN.indexOf(b);
+      var ia = UU_TIEN.indexOf(a), ib = UU_TIEN.indexOf(b);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
-    ten.reduce(function (truoc, t) {
-      return truoc.then(function () {
-        return cho(t);
-      });
-    }, Promise.resolve());
+    ten.reduce(function (truoc, t) { return truoc.then(function () { return cho(t); }); }, Promise.resolve());
   }
   function henNen() {
-    var chay = function () {
-      setTimeout(function () {
-        (window.requestIdleCallback || setTimeout)(napNen, { timeout: 4000 });
-      }, 600);
-    };
-    if (document.readyState === 'complete') chay();
-    else window.addEventListener('load', chay);
+    var chay = function () { setTimeout(function () { (window.requestIdleCallback || setTimeout)(napNen, { timeout: 4000 }); }, 600); };
+    if (document.readyState === "complete") chay(); else window.addEventListener("load", chay);
   }
 
-  window.NaotaNapCham = {
-    cho: cho,
-    goi: goi,
-    daXong: daXong,
-    nhom: function () {
-      return bang();
-    },
-  };
+  window.NaotaNapCham = { cho: cho, goi: goi, daXong: daXong, nhom: function () { return bang(); } };
   henNen();
 })();

@@ -21,156 +21,54 @@ Two steps, both plain rules so the result is the same every time and says why:
 
 This module never imports main; main hands it the cards (`main._agent_model_cards`).
 """
-
 from __future__ import annotations
 
 import re
 from typing import Iterable, Optional
 
-TIERS = ('deep', 'standard', 'light')
+TIERS = ("deep", "standard", "light")
 
 # Groups the Store and Naota use for assistants. A group says more than a word in the text, so it decides on its own.
 GROUP_TIER = {
-    'lập trình': 'deep',
-    'bảo mật': 'deep',
-    'kiểm thử': 'deep',
-    'làm game': 'deep',
-    'bản đồ gis': 'deep',
-    'điện toán không gian': 'deep',
-    'học thuật': 'deep',
-    'tài chính': 'deep',
-    'y tế': 'deep',
-    'nghiên cứu': 'deep',
-    'ai': 'deep',
-    'dữ liệu': 'deep',
-    'pháp lý': 'deep',
-    'chăm sóc khách hàng': 'standard',
-    'cskh': 'standard',
-    'marketing': 'standard',
-    'thiết kế': 'standard',
-    'bán hàng': 'standard',
-    'quảng cáo trả phí': 'standard',
-    'quản lý dự án': 'standard',
-    'sản phẩm': 'standard',
-    'vận hành': 'standard',
-    'nội dung': 'standard',
+    "lập trình": "deep", "bảo mật": "deep", "kiểm thử": "deep", "làm game": "deep", "bản đồ gis": "deep",
+    "điện toán không gian": "deep", "học thuật": "deep", "tài chính": "deep", "y tế": "deep", "nghiên cứu": "deep",
+    "ai": "deep", "dữ liệu": "deep", "pháp lý": "deep",
+    "chăm sóc khách hàng": "standard", "cskh": "standard",
+    "marketing": "standard", "thiết kế": "standard", "bán hàng": "standard", "quảng cáo trả phí": "standard",
+    "quản lý dự án": "standard", "sản phẩm": "standard", "vận hành": "standard", "nội dung": "standard",
 }
 
 DEEP_WORDS = (
-    'code',
-    'coding',
-    'coder',
-    'developer',
-    'engineer',
-    'engineering',
-    'programmer',
-    'programming',
-    'software',
-    'backend',
-    'frontend',
-    'full-stack',
-    'devops',
-    'database',
-    'sql',
-    'api',
-    'architect',
-    'architecture',
-    'security',
-    'pentest',
-    'penetration',
-    'vulnerability',
-    'debug',
-    'refactor',
-    'code review',
-    'reviewer',
-    'data',
-    'analyst',
-    'analytics',
-    'machine learning',
-    'statistics',
-    'statistician',
-    'research',
-    'researcher',
-    'finance',
-    'financial',
-    'accounting',
-    'accountant',
-    'tax',
-    'audit',
-    'legal',
-    'lawyer',
-    'contract',
-    'compliance',
-    'strategy',
-    'strategist',
-    'investment',
-    'medical',
-    'clinical',
-    'scientist',
-    'math',
-    'lập trình',
-    'kỹ sư',
-    'kiến trúc',
-    'bảo mật',
-    'lỗ hổng',
-    'dữ liệu',
-    'phân tích',
-    'thống kê',
-    'nghiên cứu',
-    'tài chính',
-    'kế toán',
-    'thuế',
-    'kiểm toán',
-    'pháp lý',
-    'luật sư',
-    'hợp đồng',
-    'tuân thủ',
-    'chiến lược',
-    'đầu tư',
-    'y khoa',
-    'khoa học',
-    'review code',
-    'sửa lỗi code',
-    'viết code',
+    "code", "coding", "coder", "developer", "engineer", "engineering", "programmer", "programming", "software",
+    "backend", "frontend", "full-stack", "devops", "database", "sql", "api", "architect", "architecture",
+    "security", "pentest", "penetration", "vulnerability", "debug", "refactor", "code review", "reviewer",
+    "data", "analyst", "analytics", "machine learning", "statistics", "statistician", "research", "researcher",
+    "finance", "financial", "accounting", "accountant", "tax", "audit", "legal", "lawyer", "contract", "compliance",
+    "strategy", "strategist", "investment", "medical", "clinical", "scientist", "math",
+    "lập trình", "kỹ sư", "kiến trúc", "bảo mật", "lỗ hổng", "dữ liệu", "phân tích", "thống kê", "nghiên cứu",
+    "tài chính", "kế toán", "thuế", "kiểm toán", "pháp lý", "luật sư", "hợp đồng", "tuân thủ", "chiến lược",
+    "đầu tư", "y khoa", "khoa học", "review code", "sửa lỗi code", "viết code",
 )
 LIGHT_WORDS = (
-    'translator',
-    'translate',
-    'translation',
-    'reminder',
-    'note taker',
-    'note-taking',
-    'faq',
-    'scheduling',
-    'appointment',
-    'meeting notes',
-    'phiên dịch',
-    'dịch thuật',
-    'nhắc việc',
-    'nhắc lịch',
-    'ghi chú',
-    'biên bản',
-    'đặt lịch',
-    'hỏi đáp',
-    'tóm tắt tin',
+    "translator", "translate", "translation", "reminder", "note taker", "note-taking", "faq", "scheduling",
+    "appointment", "meeting notes",
+    "phiên dịch", "dịch thuật", "nhắc việc", "nhắc lịch", "ghi chú", "biên bản", "đặt lịch", "hỏi đáp", "tóm tắt tin",
 )
 
 # Claude's model lines per tier: aliases the Claude Code binary understands, always the newest of each line.
-CLAUDE_CLI_TIER = {'deep': 'opus', 'standard': 'sonnet', 'light': 'haiku'}
+CLAUDE_CLI_TIER = {"deep": "opus", "standard": "sonnet", "light": "haiku"}
 CLAUDE_FAMILY = CLAUDE_CLI_TIER
 # Thinking level per tier, written only when the assistant has none of its own ("standard" keeps the default).
-TIER_REASONING = {'deep': 'high', 'light': 'low'}
+TIER_REASONING = {"deep": "high", "light": "low"}
 
-HEAD_WEIGHT = 3  # a word in the name, role, group, tags or skills counts three times a word in the instructions
-BODY_CHARS = (
-    1500  # only the start of the instructions is read: that is where an assistant says what it is
-)
+HEAD_WEIGHT = 3      # a word in the name, role, group, tags or skills counts three times a word in the instructions
+BODY_CHARS = 1500    # only the start of the instructions is read: that is where an assistant says what it is
 MIN_SCORE = 3
 
 
 def _words_re(words: Iterable[str]) -> re.Pattern:
     alts = sorted({w.strip().lower() for w in words if w.strip()}, key=len, reverse=True)
-    return re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(w) for w in alts) + r')(?!\w)')
+    return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(w) for w in alts) + r")(?!\w)")
 
 
 _DEEP_RE = _words_re(DEEP_WORDS)
@@ -183,41 +81,33 @@ def _as_list(v) -> list:
     return [str(v)] if v else []
 
 
-def tier_of(meta: Optional[dict], body: str = '') -> str:
+def tier_of(meta: Optional[dict], body: str = "") -> str:
     """'deep', 'standard' or 'light' for one assistant. Read only, no model call."""
     meta = meta or {}
-    group = str(meta.get('group') or '').strip().lower()
-    groups = [group] + [t.strip().lower() for t in _as_list(meta.get('tags'))]
+    group = str(meta.get("group") or "").strip().lower()
+    groups = [group] + [t.strip().lower() for t in _as_list(meta.get("tags"))]
     for g in groups:
         if g in GROUP_TIER:
             return GROUP_TIER[g]
-    head = ' \n'.join(
-        [
-            str(meta.get('name') or ''),
-            str(meta.get('role') or ''),
-            str(meta.get('description') or ''),
-            group,
-        ]
-        + _as_list(meta.get('tags'))
-        + _as_list(meta.get('skills'))
-    ).lower()
-    text = str(body or '')[:BODY_CHARS].lower()
+    head = " \n".join([str(meta.get("name") or ""), str(meta.get("role") or ""), str(meta.get("description") or ""),
+                       group] + _as_list(meta.get("tags")) + _as_list(meta.get("skills"))).lower()
+    text = str(body or "")[:BODY_CHARS].lower()
     deep = HEAD_WEIGHT * len(_DEEP_RE.findall(head)) + len(_DEEP_RE.findall(text))
     light = HEAD_WEIGHT * len(_LIGHT_RE.findall(head)) + len(_LIGHT_RE.findall(text))
     if deep >= MIN_SCORE and deep > light:
-        return 'deep'
+        return "deep"
     if light >= MIN_SCORE and light > deep:
-        return 'light'
-    return 'standard'
+        return "light"
+    return "standard"
 
 
 def _family_model(models, family: str) -> str:
     """First model id of a Claude line in a card's list (newest first in the lists Naota ships)."""
     for m in models or ():
-        s = str(m or '')
+        s = str(m or "")
         if family in s.lower():
             return s
-    return ''
+    return ""
 
 
 def _from_picks(tier: str, picks, models) -> str:
@@ -225,18 +115,18 @@ def _from_picks(tier: str, picks, models) -> str:
     "mid" for standard work, "" for heavy work (the card's own model then). A pick no longer in the card's known list
     is not used: the list changed since it was made."""
     picks = picks if isinstance(picks, dict) else {}
-    if tier == 'light':
-        want = [picks.get('light'), picks.get('mid')]
-    elif tier == 'standard':
-        want = [picks.get('mid')]
+    if tier == "light":
+        want = [picks.get("light"), picks.get("mid")]
+    elif tier == "standard":
+        want = [picks.get("mid")]
     else:
-        return ''
+        return ""
     known = {str(m) for m in (models or ())}
     for w in want:
-        w = str(w or '').strip()
+        w = str(w or "").strip()
         if w and (not known or w in known):
             return w
-    return ''
+    return ""
 
 
 def pick(tier: str, cards) -> dict:
@@ -245,20 +135,20 @@ def pick(tier: str, cards) -> dict:
     `cards`: [{"provider", "model", "models", "picks"}] in the owner's usage order, only cards an assistant can run
     on; `model` is the model the card runs (its own setting, or the name of its default), `models` its known list,
     `picks` the {"light", "mid"} the main brain chose from that account's list (may be empty)."""
-    tier = tier if tier in TIERS else 'standard'
+    tier = tier if tier in TIERS else "standard"
     for c in cards or ():
-        prov = str((c or {}).get('provider') or '').strip()
+        prov = str((c or {}).get("provider") or "").strip()
         if not prov:
             continue
-        if prov == 'anthropic-cli':
+        if prov == "anthropic-cli":
             model = CLAUDE_CLI_TIER[tier]
-        elif prov == 'anthropic-api':
-            model = _family_model(c.get('models'), CLAUDE_FAMILY[tier]) or str(c.get('model') or '')
+        elif prov == "anthropic-api":
+            model = _family_model(c.get("models"), CLAUDE_FAMILY[tier]) or str(c.get("model") or "")
         else:
-            model = _from_picks(tier, c.get('picks'), c.get('models')) or str(c.get('model') or '')
+            model = _from_picks(tier, c.get("picks"), c.get("models")) or str(c.get("model") or "")
         model = model.strip()
         if model:
-            return {'provider': prov, 'model': model, 'tier': tier}
+            return {"provider": prov, "model": model, "tier": tier}
     return {}
 
 
@@ -268,13 +158,13 @@ def choose(meta: Optional[dict], body: str, cards) -> dict:
     {} when it already has a model (the owner's or the pack's choice is kept) or no card can run it (it stays on
     "Default", as before). A thinking level is added only when the assistant has none of its own."""
     meta = meta or {}
-    if str(meta.get('model') or '').strip():
+    if str(meta.get("model") or "").strip():
         return {}
     tier = tier_of(meta, body)
     got = pick(tier, cards)
     if not got:
         return {}
-    out = {'model': got['model'], 'model_provider': got['provider']}
-    if tier in TIER_REASONING and not str(meta.get('reasoning') or '').strip():
-        out['reasoning'] = TIER_REASONING[tier]
+    out = {"model": got["model"], "model_provider": got["provider"]}
+    if tier in TIER_REASONING and not str(meta.get("reasoning") or "").strip():
+        out["reasoning"] = TIER_REASONING[tier]
     return out

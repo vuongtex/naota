@@ -20,7 +20,6 @@ Trạng thái nằm trong tiến trình (deque), không ghi đĩa: cửa sổ ch
 động lại là chấp nhận được, và nó khiến module này không có phụ thuộc nào - ai import cũng
 được, không sợ vòng lặp import.
 """
-
 from __future__ import annotations
 
 import threading
@@ -35,7 +34,7 @@ _ledger: dict[tuple[str, str], deque] = defaultdict(deque)
 
 
 def _key(provider: str, model: str) -> tuple[str, str]:
-    return (str(provider or '?').strip().casefold(), str(model or '?').strip())
+    return (str(provider or "?").strip().casefold(), str(model or "?").strip())
 
 
 def _prune(bucket: deque, cutoff: float) -> None:
@@ -61,9 +60,7 @@ def observe(provider: str, model: str, tokens: int, now: float | None = None) ->
         return
 
 
-def observe_snapshot(
-    provider: str, model: str, observation_id: str, points, now: float | None = None
-) -> None:
+def observe_snapshot(provider: str, model: str, observation_id: str, points, now: float | None = None) -> None:
     """Replace an attributed usage projection in this same rolling ledger, preserving its time."""
     try:
         ts = time.time() if now is None else float(now)
@@ -72,15 +69,14 @@ def observe_snapshot(
             bucket = _ledger[_key(provider, model)]
             retained = [row for row in bucket if len(row) < 3 or row[2] != observation_id]
             bucket.clear()
-            bucket.extend(
-                sorted(retained + [row for row in values if row[1] > 0], key=lambda row: row[0])
-            )
+            bucket.extend(sorted(retained + [row for row in values if row[1] > 0], key=lambda row: row[0]))
             _prune(bucket, ts - WINDOW_MAX_SECONDS)
     except Exception:
         return
 
 
-def used(provider: str, model: str, window_seconds: int = 60, now: float | None = None) -> int:
+def used(provider: str, model: str, window_seconds: int = 60,
+         now: float | None = None) -> int:
     """Tổng token thật đã dùng cho provider/model trong cửa sổ vừa qua."""
     try:
         window = max(1, min(int(window_seconds or 60), WINDOW_MAX_SECONDS))
@@ -109,7 +105,7 @@ def snapshot(window_seconds: int = 60, now: float | None = None) -> dict:
         for provider, model in keys:
             total = used(provider, model, window_seconds, ts)
             if total > 0:
-                out[f'{provider}|{model}'] = total
+                out[f"{provider}|{model}"] = total
     except Exception:  # noqa: BLE001
         return out
     return out

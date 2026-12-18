@@ -9,7 +9,6 @@ Giới hạn để hộp đen không thành chỗ phình: gom theo (thông đi�
 mỗi lượt gửi tối đa 20 lỗi, cắt độ dài từng trường. Chỉ chứa lỗi kỹ thuật (thông điệp, file, dòng, ngăn xếp gọi hàm,
 trình duyệt), không chứa nội dung chat.
 """
-
 from __future__ import annotations
 
 import hashlib
@@ -26,12 +25,12 @@ _KHOA = threading.Lock()
 
 
 def _tep() -> Path:
-    return Path(cfgmod.STATE_DIR) / 'client_errors.json'
+    return Path(cfgmod.STATE_DIR) / "client_errors.json"
 
 
 def _doc() -> list:
     try:
-        d = json.loads(_tep().read_text(encoding='utf-8'))
+        d = json.loads(_tep().read_text(encoding="utf-8"))
         return d if isinstance(d, list) else []
     except (OSError, ValueError):
         return []
@@ -39,13 +38,13 @@ def _doc() -> list:
 
 def _ghi(ds: list) -> None:
     p = _tep()
-    tmp = p.with_suffix('.tmp')
-    tmp.write_text(json.dumps(ds, ensure_ascii=False), encoding='utf-8')
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(ds, ensure_ascii=False), encoding="utf-8")
     tmp.replace(p)
 
 
 def _cat(v, n: int) -> str:
-    return str(v if v is not None else '')[:n]
+    return str(v if v is not None else "")[:n]
 
 
 def _so(v) -> int:
@@ -55,56 +54,48 @@ def _so(v) -> int:
         return 0
 
 
-def ghi(payload: dict, ua: str = '') -> int:
+def ghi(payload: dict, ua: str = "") -> int:
     """Nhận một lượt gửi {version, errors: [...]}. Trả số lỗi đã ghi."""
     if not isinstance(payload, dict):
         return 0
-    loi = payload.get('errors')
+    loi = payload.get("errors")
     if not isinstance(loi, list):
         return 0
-    phien_ban = _cat(payload.get('version'), 40)
-    ua = _cat(ua or payload.get('ua'), 200)
+    phien_ban = _cat(payload.get("version"), 40)
+    ua = _cat(ua or payload.get("ua"), 200)
     bay = int(time.time())
     so = 0
     with _KHOA:
         ds = _doc()
-        theo_khoa = {g.get('key'): g for g in ds if isinstance(g, dict)}
+        theo_khoa = {g.get("key"): g for g in ds if isinstance(g, dict)}
         # Thứ tự "mới nhất" theo số tăng dần, không theo giây: hai lỗi trong cùng một giây vẫn xếp đúng.
-        stt = max([int(g.get('seq') or 0) for g in ds if isinstance(g, dict)] or [0])
+        stt = max([int(g.get("seq") or 0) for g in ds if isinstance(g, dict)] or [0])
         for e in loi[:TOI_DA_MOI_LUOT]:
             if not isinstance(e, dict):
                 continue
-            msg = _cat(e.get('msg'), 500).strip()
+            msg = _cat(e.get("msg"), 500).strip()
             if not msg:
                 continue
-            src = _cat(e.get('src'), 200)
-            dong = _so(e.get('dong'))
-            khoa = hashlib.sha1(f'{msg}|{src}|{dong}'.encode('utf-8')).hexdigest()[:16]
+            src = _cat(e.get("src"), 200)
+            dong = _so(e.get("dong"))
+            khoa = hashlib.sha1(f"{msg}|{src}|{dong}".encode("utf-8")).hexdigest()[:16]
             g = theo_khoa.get(khoa)
             if g is None:
-                g = {
-                    'key': khoa,
-                    'msg': msg,
-                    'src': src,
-                    'dong': dong,
-                    'cot': _so(e.get('cot')),
-                    'loai': _cat(e.get('loai'), 20),
-                    'stack': _cat(e.get('stack'), 2000),
-                    'count': 0,
-                    'first_at': bay,
-                }
+                g = {"key": khoa, "msg": msg, "src": src, "dong": dong, "cot": _so(e.get("cot")),
+                     "loai": _cat(e.get("loai"), 20), "stack": _cat(e.get("stack"), 2000),
+                     "count": 0, "first_at": bay}
                 theo_khoa[khoa] = g
                 ds.append(g)
-            g['count'] = int(g.get('count') or 0) + 1
-            g['last_at'] = bay
+            g["count"] = int(g.get("count") or 0) + 1
+            g["last_at"] = bay
             stt += 1
-            g['seq'] = stt
-            g['version'] = phien_ban
-            g['ua'] = ua
-            g['trang'] = _cat(e.get('trang'), 60)
+            g["seq"] = stt
+            g["version"] = phien_ban
+            g["ua"] = ua
+            g["trang"] = _cat(e.get("trang"), 60)
             so += 1
         if so:
-            ds.sort(key=lambda x: x.get('seq') or 0)
+            ds.sort(key=lambda x: x.get("seq") or 0)
             ds = ds[-TOI_DA_NHOM:]
             _ghi(ds)
     return so
@@ -114,7 +105,7 @@ def danh_sach() -> list:
     """Các nhóm lỗi, mới nhất trước."""
     with _KHOA:
         ds = _doc()
-    return sorted(ds, key=lambda x: x.get('seq') or 0, reverse=True)
+    return sorted(ds, key=lambda x: x.get("seq") or 0, reverse=True)
 
 
 def xoa_het() -> None:

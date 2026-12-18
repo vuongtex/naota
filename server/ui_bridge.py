@@ -20,7 +20,6 @@ module này. Giống cách `naota-task` import `tasks` và gọi `tasks.current(
 Hết giờ 4 giây: dashboard là JS chạy trong tab, tab bị treo hay đã đóng nửa chừng thì không
 ai đáp; tool không được phép treo lượt chat theo.
 """
-
 from __future__ import annotations
 
 import asyncio
@@ -41,63 +40,53 @@ def attach(runtime: Any) -> None:
 def has_clients() -> bool:
     """Có tab dashboard nào đang nối WebSocket không."""
     try:
-        return bool(getattr(_runtime, '_clients', None))
+        return bool(getattr(_runtime, "_clients", None))
     except Exception:
         return False
 
 
-async def request(
-    action: str,
-    target: str = '',
-    session_id: str = '',
-    extra: Optional[dict] = None,
-    timeout: float = TIMEOUT_S,
-) -> dict:
+async def request(action: str, target: str = "", session_id: str = "",
+                  extra: Optional[dict] = None, timeout: float = TIMEOUT_S) -> dict:
     """Bảo dashboard làm một việc rồi đợi nó trả lời.
 
     Trả dict `{"ok": bool, "detail": str, ...}`. Không bao giờ ném lỗi ra ngoài: tool phải
     thuật lại được mọi ngả hỏng bằng một câu.
     """
     if _runtime is None:
-        return {'ok': False, 'detail': 'cầu nối dashboard chưa sẵn sàng (máy chủ đang khởi động?)'}
+        return {"ok": False, "detail": "cầu nối dashboard chưa sẵn sàng (máy chủ đang khởi động?)"}
     if not has_clients():
-        return {'ok': False, 'detail': 'không có dashboard nào đang mở để thực hiện'}
+        return {"ok": False, "detail": "không có dashboard nào đang mở để thực hiện"}
     rid = uuid.uuid4().hex[:12]
     loop = asyncio.get_running_loop()
     fut: asyncio.Future = loop.create_future()
     _pending[rid] = fut
-    frame = {
-        'type': 'ui_action',
-        'id': rid,
-        'action': str(action or ''),
-        'target': str(target or ''),
-        'session_id': str(session_id or ''),
-    }
+    frame = {"type": "ui_action", "id": rid, "action": str(action or ""),
+             "target": str(target or ""), "session_id": str(session_id or "")}
     if extra:
         frame.update({k: v for k, v in extra.items() if k not in frame})
     try:
         await _runtime.publish(frame)
         return await asyncio.wait_for(fut, timeout=timeout)
     except asyncio.TimeoutError:
-        return {'ok': False, 'detail': f'dashboard không phản hồi trong {timeout:g} giây'}
+        return {"ok": False, "detail": f"dashboard không phản hồi trong {timeout:g} giây"}
     except Exception as e:  # pragma: no cover - phòng writer lạ
-        return {'ok': False, 'detail': f'{type(e).__name__}: {e}'}
+        return {"ok": False, "detail": f"{type(e).__name__}: {e}"}
     finally:
         _pending.pop(rid, None)
 
 
-def resolve(rid: str, ok: bool, detail: str = '', **rest: Any) -> bool:
+def resolve(rid: str, ok: bool, detail: str = "", **rest: Any) -> bool:
     """Vòng nhận WS gọi khi trình duyệt trả `ui_result`. True nếu có ai đang đợi id này.
 
     Nhiều tab cùng nhận một `ui_action`; tab nào không phải phiên đó trả `skipped=True`, và
     câu trả lời ấy KHÔNG được phép giải future (tab đúng phiên có thể đáp sau vài mili giây).
     """
-    fut = _pending.get(str(rid or ''))
+    fut = _pending.get(str(rid or ""))
     if fut is None or fut.done():
         return False
-    if rest.get('skipped'):
+    if rest.get("skipped"):
         return False
-    res = {'ok': bool(ok), 'detail': str(detail or '')}
+    res = {"ok": bool(ok), "detail": str(detail or "")}
     for k, v in rest.items():
         res.setdefault(k, v)
     fut.set_result(res)

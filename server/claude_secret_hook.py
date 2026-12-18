@@ -10,10 +10,9 @@ level, and denies a call that touches settings.json in the state folder, .secret
 log or a plan login. Each refusal is written to the security log. A gated Team step keeps its own PreToolUse hook: this
 one is added next to it. A qualified trial profile (`trial_profile`) builds its own options and is left untouched.
 """
-
 from __future__ import annotations
 
-_MARK = '_naota_secret_hook'
+_MARK = "_naota_secret_hook"
 
 
 async def secret_guard_hook(input_data, tool_use_id, context):
@@ -21,35 +20,28 @@ async def secret_guard_hook(input_data, tool_use_id, context):
     itself: it is a tripwire on top of the other rails, never the only one."""
     try:
         import secret_guard
-
-        name = str((input_data or {}).get('tool_name') or '')
-        tool_input = (input_data or {}).get('tool_input') or {}
+        name = str((input_data or {}).get("tool_name") or "")
+        tool_input = (input_data or {}).get("tool_input") or {}
         hit = secret_guard.check_tool(name, tool_input)
     except Exception:  # noqa: BLE001
         return {}
     if not hit:
         return {}
-    secret_guard.note_blocked(f'claude:{name}', hit, str(tool_input)[:80])
-    return {
-        'hookSpecificOutput': {
-            'hookEventName': 'PreToolUse',
-            'permissionDecision': 'deny',
-            'permissionDecisionReason': secret_guard.refusal(hit),
-        }
-    }
+    secret_guard.note_blocked(f"claude:{name}", hit, str(tool_input)[:80])
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": secret_guard.refusal(hit)}}
 
 
 def add_to_options(opts):
     """Add the hook to built ClaudeAgentOptions, next to any PreToolUse hook already there. Returns `opts`."""
-    if opts is None or not hasattr(opts, 'hooks'):
+    if opts is None or not hasattr(opts, "hooks"):
         return opts
     from claude_agent_sdk import HookMatcher
-
-    hooks = dict(getattr(opts, 'hooks', None) or {})
-    pre = list(hooks.get('PreToolUse') or [])
-    if any(secret_guard_hook in (getattr(m, 'hooks', None) or []) for m in pre):
+    hooks = dict(getattr(opts, "hooks", None) or {})
+    pre = list(hooks.get("PreToolUse") or [])
+    if any(secret_guard_hook in (getattr(m, "hooks", None) or []) for m in pre):
         return opts
-    hooks['PreToolUse'] = [HookMatcher(matcher=None, hooks=[secret_guard_hook])] + pre
+    hooks["PreToolUse"] = [HookMatcher(matcher=None, hooks=[secret_guard_hook])] + pre
     opts.hooks = hooks
     return opts
 
@@ -57,7 +49,6 @@ def add_to_options(opts):
 def install() -> bool:
     """Wrap ClaudeSDK._options once. Idempotent. False when the installed SDK has no PreToolUse hooks."""
     import claude_sdk_engine as eng
-
     cls = eng.ClaudeSDK
     if getattr(cls._options, _MARK, False):
         return True
@@ -67,7 +58,7 @@ def install() -> bool:
 
     def _options(self):
         opts = original(self)
-        if getattr(self, 'trial_profile', None) is not None:
+        if getattr(self, "trial_profile", None) is not None:
             return opts
         try:
             return add_to_options(opts)

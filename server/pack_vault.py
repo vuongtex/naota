@@ -39,7 +39,6 @@ update refreshes every brain that still holds the pack; uninstalling the pack cl
 Ledger shape: `{"brains": {root: {"items": {...}}}, "brain": first root, "items": its items}`. The two
 top-level keys mirror the first brain so an older Naota (a rollback) still reads that brain correctly.
 """
-
 from __future__ import annotations
 
 import json
@@ -51,30 +50,29 @@ import system_sync
 import localefmt
 from config import STATE_DIR
 
-HIEU_UNG_DIR = STATE_DIR / 'packs-state'
+HIEU_UNG_DIR = STATE_DIR / "packs-state"
 
 # An assistant a pack puts in the brain gets a model that fits, from the cards this machine runs.
 # main sets this to `_apply_auto_agent_model(path, keep=...)` (this module never imports main). It runs right after
 # the copy and BEFORE the hash is taken, so the ledger still sees the file as the pack's own: an update replaces it and
 # an uninstall removes it, as before. `keep` is the model the copy had before an update, so an update keeps the pick.
 AGENT_MODEL_HOOK = None
-_MODEL_KEYS = ('model', 'model_provider', 'reasoning')
+_MODEL_KEYS = ("model", "model_provider", "reasoning")
 
 
 def _model_fields(md: Path) -> dict:
     """{model, model_provider, reasoning} of an assistant file, only those set."""
     try:
         import fastyaml
-
-        text = md.read_text(encoding='utf-8')
-        if not text.startswith('---'):
+        text = md.read_text(encoding="utf-8")
+        if not text.startswith("---"):
             return {}
-        end = text.find('\n---', 3)
+        end = text.find("\n---", 3)
         meta = fastyaml.safe_load(text[3:end]) if end > 0 else {}
     except Exception:  # noqa: BLE001 - unreadable: nothing to keep
         return {}
     meta = meta if isinstance(meta, dict) else {}
-    return {k: str(meta[k]) for k in _MODEL_KEYS if str(meta.get(k) or '').strip()}
+    return {k: str(meta[k]) for k in _MODEL_KEYS if str(meta.get(k) or "").strip()}
 
 
 def _give_agent_model(md: Path, keep: dict) -> None:
@@ -83,30 +81,29 @@ def _give_agent_model(md: Path, keep: dict) -> None:
     try:
         AGENT_MODEL_HOOK(md, keep)
     except Exception as e:  # noqa: BLE001 - the assistant is installed either way, on "Default" at worst
-        print(f'[pack agent model] {md.name}: {type(e).__name__}: {e}', file=sys.stderr)
-
+        print(f"[pack agent model] {md.name}: {type(e).__name__}: {e}", file=sys.stderr)
 
 # Loại năng lực gói ghi được vào brain, kèm nơi đến và hình dạng.
 #   thu_muc : đường dẫn tương đối từ gốc brain
 #   la_thu_muc : skill là một THƯ MỤC (SKILL.md + tệp phụ), agent/workflow là một tệp .md
 LOAI = {
-    'agents': {'thu_muc': 'agents', 'la_thu_muc': False, 'duoi': '.md'},
-    'workflows': {'thu_muc': 'workflows', 'la_thu_muc': False, 'duoi': '.md'},
-    'skills': {'thu_muc': 'skills', 'la_thu_muc': True, 'duoi': ''},
+    "agents":    {"thu_muc": "agents",    "la_thu_muc": False, "duoi": ".md"},
+    "workflows": {"thu_muc": "workflows", "la_thu_muc": False, "duoi": ".md"},
+    "skills":    {"thu_muc": "skills",    "la_thu_muc": True,  "duoi": ""},
 }
 
 # The folder the app READS each kind from . The app falls back to the old
 # `Naota/agents` / `Naota/workflows` while the flat folder does not exist (`main._brain_sub`). Writing into
 # `<brain>/agents` on such a brain would create that folder, the app would switch to it, and every agent in
 # `Naota/agents` would vanish from the Partners page.
-_LEGACY = {'agents': 'Naota/agents', 'workflows': 'Naota/workflows'}
+_LEGACY = {"agents": "Naota/agents", "workflows": "Naota/workflows"}
 
 # How many `-2`, `-3`... names to try before giving up on a clash.
 _MAX_ALT = 50
 
 
 def _dir_for(root: Path, loai: str) -> Path:
-    new = root / LOAI[loai]['thu_muc']
+    new = root / LOAI[loai]["thu_muc"]
     old = _LEGACY.get(loai)
     if not new.is_dir() and old and (root / old).is_dir():
         return root / old
@@ -114,12 +111,12 @@ def _dir_for(root: Path, loai: str) -> Path:
 
 
 def _target(root: Path, loai: str, slug: str) -> Path:
-    return _dir_for(root, loai) / (slug + LOAI[loai]['duoi'])
+    return _dir_for(root, loai) / (slug + LOAI[loai]["duoi"])
 
 
 def _skill_disabled(p: Path) -> Path:
     """`skills/<slug>` -> `skills/.disabled/<slug>`, where the app moves a skill the user turned off."""
-    return p.parent / '.disabled' / p.name
+    return p.parent / ".disabled" / p.name
 
 
 def _where(m: dict) -> Path | None:
@@ -127,12 +124,12 @@ def _where(m: dict) -> Path | None:
 
     A skill the user turned off sits in `skills/.disabled/<slug>`: still there, still the pack's. Missing that
     case made a disabled skill look deleted (the Store said "not installed") and left it behind on uninstall."""
-    p = Path(m.get('duong') or '')
-    if not str(p) or str(p) == '.':
+    p = Path(m.get("duong") or "")
+    if not str(p) or str(p) == ".":
         return None
     if p.exists():
         return p
-    if m.get('loai') == 'skills':
+    if m.get("loai") == "skills":
         d = _skill_disabled(p)
         if d.exists():
             return d
@@ -140,16 +137,16 @@ def _where(m: dict) -> Path | None:
 
 
 def _taken(p: Path, loai: str) -> bool:
-    return p.exists() or (loai == 'skills' and _skill_disabled(p).exists())
+    return p.exists() or (loai == "skills" and _skill_disabled(p).exists())
 
 
 def _free_slug(root: Path, loai: str, slug: str) -> str:
     """First `<slug>-N` that is free in this brain, or "" when none is."""
     for n in range(2, _MAX_ALT + 2):
-        cand = f'{slug}-{n}'
+        cand = f"{slug}-{n}"
         if not _taken(_target(root, loai, cand), loai):
             return cand
-    return ''
+    return ""
 
 
 def _set_slug(md: Path, old: str, new: str) -> None:
@@ -157,23 +154,23 @@ def _set_slug(md: Path, old: str, new: str) -> None:
 
     Only inside the frontmatter, and only the exact old value: the body is the author's text."""
     try:
-        text = md.read_text(encoding='utf-8')
+        text = md.read_text(encoding="utf-8")
     except OSError:
         return
-    if not text.startswith('---'):
+    if not text.startswith("---"):
         return
-    end = text.find('\n---', 3)
+    end = text.find("\n---", 3)
     if end < 0:
         return
     head, rest = text[:end], text[end:]
-    lines = head.split('\n')
+    lines = head.split("\n")
     for i, line in enumerate(lines):
-        if line.strip() in (f'slug: {old}', f"slug: '{old}'", f'slug: "{old}"'):
-            lines[i] = f'slug: {new}'
+        if line.strip() in (f"slug: {old}", f"slug: '{old}'", f'slug: "{old}"'):
+            lines[i] = f"slug: {new}"
             break
     else:
         return
-    md.write_text('\n'.join(lines) + rest, encoding='utf-8')
+    md.write_text("\n".join(lines) + rest, encoding="utf-8")
 
 
 def _hash(duong: Path) -> str:
@@ -184,37 +181,33 @@ def _hash(duong: Path) -> str:
     tệp là đủ đổi mọi byte xuống dòng."""
     if duong.is_file():
         try:
-            return system_sync.skill_hash(duong.read_text(encoding='utf-8', errors='replace'))
+            return system_sync.skill_hash(duong.read_text(encoding="utf-8", errors="replace"))
         except OSError:
-            return ''
+            return ""
     if duong.is_dir():
         import hashlib
-
         h = hashlib.sha256()
-        for f in sorted(duong.rglob('*')):
+        for f in sorted(duong.rglob("*")):
             if not f.is_file():
                 continue
-            h.update(str(f.relative_to(duong)).replace('\\', '/').encode('utf-8'))
+            h.update(str(f.relative_to(duong)).replace("\\", "/").encode("utf-8"))
             try:
-                h.update(
-                    system_sync._norm_text(f.read_text(encoding='utf-8', errors='replace')).encode(
-                        'utf-8'
-                    )
-                )
+                h.update(system_sync._norm_text(
+                    f.read_text(encoding="utf-8", errors="replace")).encode("utf-8"))
             except OSError:
                 continue
         return h.hexdigest()
-    return ''
+    return ""
 
 
 def _so_path(pack_id: str) -> Path:
-    return HIEU_UNG_DIR / f'{pack_id}.json'
+    return HIEU_UNG_DIR / f"{pack_id}.json"
 
 
 def doc_so(pack_id: str) -> dict:
     """Sổ hiệu ứng: những gì gói này đã ghi RA NGOÀI thư mục của nó."""
     try:
-        d = json.loads(_so_path(pack_id).read_text(encoding='utf-8'))
+        d = json.loads(_so_path(pack_id).read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except Exception:
         return {}
@@ -224,11 +217,11 @@ def _ghi_so(pack_id: str, d: dict) -> None:
     try:
         HIEU_UNG_DIR.mkdir(parents=True, exist_ok=True)
         p = _so_path(pack_id)
-        tmp = p.with_suffix('.json.tmp')
-        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(p)
     except OSError as e:
-        print(f'[pack_vault] ghi sổ {pack_id}: {e}', file=sys.stderr)
+        print(f"[pack_vault] ghi sổ {pack_id}: {e}", file=sys.stderr)
 
 
 def _xoa_so(pack_id: str) -> None:
@@ -242,15 +235,12 @@ def brains_of_ledger(so: dict) -> dict:
     """{brain root: items} of a ledger, in either shape (one brain before 16/11/2026, several after)."""
     if not isinstance(so, dict):
         return {}
-    many = so.get('brains')
+    many = so.get("brains")
     if isinstance(many, dict):
-        return {
-            str(k): dict((v or {}).get('items') or {})
-            for k, v in many.items()
-            if k and isinstance(v, dict) and isinstance(v.get('items') or {}, dict)
-        }
-    if so.get('brain') and isinstance(so.get('items') or {}, dict):
-        return {str(so['brain']): dict(so.get('items') or {})}
+        return {str(k): dict((v or {}).get("items") or {}) for k, v in many.items()
+                if k and isinstance(v, dict) and isinstance(v.get("items") or {}, dict)}
+    if so.get("brain") and isinstance(so.get("items") or {}, dict):
+        return {str(so["brain"]): dict(so.get("items") or {})}
     return {}
 
 
@@ -263,7 +253,7 @@ def _same_brain(a: str, b: str) -> bool:
 
 def _key_for(brains: dict, root) -> str:
     """The ledger key that names brain `root`, "" when the pack has nothing recorded there."""
-    return next((k for k in brains if _same_brain(k, str(root))), '')
+    return next((k for k in brains if _same_brain(k, str(root))), "")
 
 
 def _write_brains(pack_id: str, brains: dict) -> None:
@@ -273,14 +263,8 @@ def _write_brains(pack_id: str, brains: dict) -> None:
         _xoa_so(pack_id)
         return
     first = next(iter(brains))
-    _ghi_so(
-        pack_id,
-        {
-            'brains': {k: {'items': v} for k, v in brains.items()},
-            'brain': first,
-            'items': brains[first],
-        },
-    )
+    _ghi_so(pack_id, {"brains": {k: {"items": v} for k, v in brains.items()},
+                      "brain": first, "items": brains[first]})
 
 
 def brains(pack_id: str) -> list:
@@ -290,16 +274,16 @@ def brains(pack_id: str) -> list:
 
 def _nguon(thu_muc_goi: Path, loai: str) -> list:
     """Các mục loại này mà gói mang theo, dạng [(slug, đường_dẫn_nguồn)]."""
-    goc = thu_muc_goi / LOAI[loai]['thu_muc']
+    goc = thu_muc_goi / LOAI[loai]["thu_muc"]
     if not goc.is_dir():
         return []
     ra = []
     try:
         for p in sorted(goc.iterdir()):
-            if LOAI[loai]['la_thu_muc']:
-                if p.is_dir() and (p / 'SKILL.md').is_file():
+            if LOAI[loai]["la_thu_muc"]:
+                if p.is_dir() and (p / "SKILL.md").is_file():
                     ra.append((p.name, p))
-            elif p.is_file() and p.suffix.lower() == '.md':
+            elif p.is_file() and p.suffix.lower() == ".md":
                 ra.append((p.stem, p))
     except OSError:
         pass
@@ -317,23 +301,23 @@ def ke_hoach_cai(thu_muc_goi: Path, brain_root: str) -> dict:
     `xung_dot` là những mục brain ĐÃ CÓ mà không phải do gói này đặt vào. Chúng KHÔNG bị ghi đè:
     tệp của người dùng thắng, và bản trong gói được cài dưới một tên mới (`<slug>-2`), xem `cai`."""
     root = Path(brain_root)
-    ra = {'them': [], 'cap_nhat': [], 'xung_dot': [], 'giu_nguyen': []}
+    ra = {"them": [], "cap_nhat": [], "xung_dot": [], "giu_nguyen": []}
     so = doc_so_brain(thu_muc_goi.name, root)
     for loai in LOAI:
         for slug, nguon in _nguon(thu_muc_goi, loai):
-            khoa = f'{loai}/{slug}'
+            khoa = f"{loai}/{slug}"
             cu = so.get(khoa)
             hien = _where(cu) if cu else None
             dich = hien or _target(root, loai, slug)
-            muc = {'loai': loai, 'slug': slug, 'duong': str(dich)}
+            muc = {"loai": loai, "slug": slug, "duong": str(dich)}
             if cu and not hien:
-                ra['them'].append(muc)
+                ra["them"].append(muc)
             elif cu:
-                (ra['cap_nhat'] if _hash(hien) == cu.get('hash') else ra['giu_nguyen']).append(muc)
+                (ra["cap_nhat"] if _hash(hien) == cu.get("hash") else ra["giu_nguyen"]).append(muc)
             elif not _taken(dich, loai):
-                ra['them'].append(muc)
+                ra["them"].append(muc)
             else:
-                ra['xung_dot'].append(muc)
+                ra["xung_dot"].append(muc)
     return ra
 
 
@@ -348,7 +332,7 @@ def doc_so_brain(pack_id: str, root: Path) -> dict:
 
 def _copy(nguon: Path, dich: Path, loai: str) -> None:
     dich.parent.mkdir(parents=True, exist_ok=True)
-    if LOAI[loai]['la_thu_muc']:
+    if LOAI[loai]["la_thu_muc"]:
         if dich.exists():
             shutil.rmtree(dich, ignore_errors=True)
         shutil.copytree(nguon, dich)
@@ -371,84 +355,61 @@ def cai(pack_id: str, thu_muc_goi: Path, brain_root: str) -> dict:
     root = Path(brain_root)
     muc_cu = doc_so_brain(pack_id, root)
     moi = {}
-    bao = {'them': [], 'cap_nhat': [], 'bo_qua': [], 'doi_ten': [], 'loi': []}
+    bao = {"them": [], "cap_nhat": [], "bo_qua": [], "doi_ten": [], "loi": []}
 
     for loai in LOAI:
         for slug, nguon in _nguon(thu_muc_goi, loai):
-            khoa = f'{loai}/{slug}'
+            khoa = f"{loai}/{slug}"
             cu = muc_cu.get(khoa)
             try:
                 if cu:
                     hien = _where(cu)
                     if hien is not None:
-                        if _hash(hien) != cu.get('hash'):
-                            bao['bo_qua'].append(
-                                {
-                                    'khoa': khoa,
-                                    'vi_sao': localefmt.chu(
-                                        'bạn đã sửa, giữ bản của bạn',
-                                        'you edited it, your version is kept',
-                                    ),
-                                }
-                            )
-                            moi[khoa] = cu  # vẫn ghi nhận là của gói, để lúc gỡ còn biết
+                        if _hash(hien) != cu.get("hash"):
+                            bao["bo_qua"].append({"khoa": khoa, "vi_sao": localefmt.chu(
+                                "bạn đã sửa, giữ bản của bạn", "you edited it, your version is kept")})
+                            moi[khoa] = cu      # vẫn ghi nhận là của gói, để lúc gỡ còn biết
                             continue
                         # Unchanged: update in place, where it is (a turned-off skill stays off).
-                        dich, ke, ten = hien, 'cap_nhat', cu.get('slug') or slug
+                        dich, ke, ten = hien, "cap_nhat", cu.get("slug") or slug
                     else:
                         # The user deleted it. Put it back under the name it had.
-                        ten = cu.get('slug') or slug
-                        dich, ke = _target(root, loai, ten), 'them'
+                        ten = cu.get("slug") or slug
+                        dich, ke = _target(root, loai, ten), "them"
                         if _taken(dich, loai):
-                            ten = ''
+                            ten = ""
                 else:
-                    ten, ke = slug, 'them'
+                    ten, ke = slug, "them"
                     dich = _target(root, loai, slug)
                     if _taken(dich, loai):
                         hien = dich if dich.exists() else _skill_disabled(dich)
                         if _hash(hien) == _hash(nguon):
                             # Same content as the pack ships: it is the pack's copy, take it back.
-                            moi[khoa] = {
-                                'duong': str(dich),
-                                'hash': _hash(hien),
-                                'loai': loai,
-                                'slug': slug,
-                            }
-                            bao['cap_nhat'].append({'khoa': khoa, 'duong': str(hien)})
+                            moi[khoa] = {"duong": str(dich), "hash": _hash(hien), "loai": loai, "slug": slug}
+                            bao["cap_nhat"].append({"khoa": khoa, "duong": str(hien)})
                             continue
-                        ten = ''
+                        ten = ""
                 if not ten:
                     ten = _free_slug(root, loai, slug)
                     if not ten:
-                        bao['bo_qua'].append(
-                            {
-                                'khoa': khoa,
-                                'vi_sao': localefmt.chu(
-                                    'brain đã có mục cùng tên',
-                                    'the brain already has an item with that name',
-                                ),
-                            }
-                        )
+                        bao["bo_qua"].append({"khoa": khoa, "vi_sao": localefmt.chu(
+                            "brain đã có mục cùng tên", "the brain already has an item with that name")})
                         continue
                     dich = _target(root, loai, ten)
-                    ke = 'doi_ten'
-                keep = (
-                    _model_fields(dich)
-                    if loai == 'agents' and ke == 'cap_nhat' and dich.is_file()
-                    else {}
-                )
+                    ke = "doi_ten"
+                keep = _model_fields(dich) if loai == "agents" and ke == "cap_nhat" and dich.is_file() else {}
                 _copy(nguon, dich, loai)
-                if ten != slug and not LOAI[loai]['la_thu_muc']:
+                if ten != slug and not LOAI[loai]["la_thu_muc"]:
                     _set_slug(dich, slug, ten)
-                if loai == 'agents':
+                if loai == "agents":
                     _give_agent_model(dich, keep)
-                moi[khoa] = {'duong': str(dich), 'hash': _hash(dich), 'loai': loai, 'slug': ten}
-                hang = {'khoa': khoa, 'duong': str(dich)}
-                if ke == 'doi_ten':
-                    hang.update({'slug': ten, 'goc': slug, 'loai': loai})
+                moi[khoa] = {"duong": str(dich), "hash": _hash(dich), "loai": loai, "slug": ten}
+                hang = {"khoa": khoa, "duong": str(dich)}
+                if ke == "doi_ten":
+                    hang.update({"slug": ten, "goc": slug, "loai": loai})
                 bao[ke].append(hang)
             except OSError as e:
-                bao['loi'].append(f'{khoa}: {e}')
+                bao["loi"].append(f"{khoa}: {e}")
 
     # Only this brain's entry changes: the pack may also live in other brains (16/11/2026).
     by_brain = brains_of_ledger(doc_so(pack_id))
@@ -466,7 +427,7 @@ def cai_moi_brain(pack_id: str, thu_muc_goi: Path, brain_root: str) -> dict:
     brains on the old version. A brain whose folder is gone, or where the user deleted every item of the pack, is
     dropped from the ledger instead of being written to again."""
     bao = cai(pack_id, thu_muc_goi, brain_root)
-    bao['brains_khac'] = []
+    bao["brains_khac"] = []
     by_brain = brains_of_ledger(doc_so(pack_id))
     for key in list(by_brain):
         if _same_brain(key, brain_root):
@@ -478,12 +439,12 @@ def cai_moi_brain(pack_id: str, thu_muc_goi: Path, brain_root: str) -> dict:
             continue
         khac = cai(pack_id, thu_muc_goi, key)
         by_brain = brains_of_ledger(doc_so(pack_id))
-        bao['loi'].extend(khac.get('loi') or [])
-        bao['brains_khac'].append(Path(key).name)
+        bao["loi"].extend(khac.get("loi") or [])
+        bao["brains_khac"].append(Path(key).name)
     return bao
 
 
-def con_lai(pack_id: str, brain_root: str = '') -> dict:
+def con_lai(pack_id: str, brain_root: str = "") -> dict:
     """How many brain items this pack placed, and how many are still there (in every brain, or in `brain_root`).
 
     The Store uses it: a pack that only brings agents/workflows/skills, whose items the user deleted from the
@@ -493,10 +454,10 @@ def con_lai(pack_id: str, brain_root: str = '') -> dict:
         key = _key_for(by_brain, brain_root)
         by_brain = {key: by_brain[key]} if key else {}
     items = [m for v in by_brain.values() for m in v.values()]
-    return {'placed': len(items), 'present': sum(1 for m in items if _where(m) is not None)}
+    return {"placed": len(items), "present": sum(1 for m in items if _where(m) is not None)}
 
 
-def brain_of(pack_id: str, open_root: str = '') -> dict:
+def brain_of(pack_id: str, open_root: str = "") -> dict:
     """Which brains hold the items this pack placed (several brains).
 
     The pack itself (connector, plugin, the "Installed" mark) is for the whole machine, its assistants and skills
@@ -505,20 +466,15 @@ def brain_of(pack_id: str, open_root: str = '') -> dict:
     the pack's items are only in OTHER brains: the Store then offers "Install in this brain"."""
     by_brain = brains_of_ledger(doc_so(pack_id))
     holding = [k for k, v in by_brain.items() if any(_where(m) is not None for m in v.values())]
-    present = con_lai(pack_id)['present']
-    here = con_lai(pack_id, open_root)['present'] if open_root else 0
-    first = holding[0] if holding else ''
+    present = con_lai(pack_id)["present"]
+    here = con_lai(pack_id, open_root)["present"] if open_root else 0
+    first = holding[0] if holding else ""
     if open_root:
         others = [k for k in holding if not _same_brain(k, open_root)]
         first = others[0] if others and not here else first
-    return {
-        'brain': first,
-        'name': Path(first).name if first else '',
-        'present': present,
-        'here': here,
-        'other': bool(open_root and present and not here),
-        'names': [Path(k).name for k in holding],
-    }
+    return {"brain": first, "name": Path(first).name if first else "", "present": present, "here": here,
+            "other": bool(open_root and present and not here),
+            "names": [Path(k).name for k in holding]}
 
 
 def agent_packs(brain_root: str) -> dict:
@@ -530,22 +486,20 @@ def agent_packs(brain_root: str) -> dict:
     out = {}
     try:
         root = Path(brain_root).resolve()
-        ledgers = sorted(HIEU_UNG_DIR.glob('*.json')) if HIEU_UNG_DIR.is_dir() else []
+        ledgers = sorted(HIEU_UNG_DIR.glob("*.json")) if HIEU_UNG_DIR.is_dir() else []
     except OSError:
         return out
     for f in ledgers:
         try:
-            so = json.loads(f.read_text(encoding='utf-8'))
-            items = next(
-                (v for k, v in brains_of_ledger(so).items() if Path(k).resolve() == root), None
-            )
+            so = json.loads(f.read_text(encoding="utf-8"))
+            items = next((v for k, v in brains_of_ledger(so).items() if Path(k).resolve() == root), None)
             if items is None:
                 continue
             for m in items.values():
-                if not isinstance(m, dict) or m.get('loai') != 'agents':
+                if not isinstance(m, dict) or m.get("loai") != "agents":
                     continue
                 p = _where(m)
-                if p is not None and p.is_file() and m.get('hash') and _hash(p) == m.get('hash'):
+                if p is not None and p.is_file() and m.get("hash") and _hash(p) == m.get("hash"):
                     out.setdefault(p.stem, f.stem)
         except (OSError, ValueError):
             continue
@@ -566,27 +520,14 @@ def ke_hoach_go(pack_id: str) -> dict:
                 continue
             if brain not in holding:
                 holding.append(brain)
-            (xoa if _hash(p) == m.get('hash') else giu).append(
-                {
-                    'khoa': khoa,
-                    'slug': m.get('slug'),
-                    'loai': m.get('loai'),
-                    'duong': str(p),
-                    'brain': brain,
-                }
-            )
-    return {
-        'brain': holding[0] if holding else next(iter(by_brain), ''),
-        'brains': holding,
-        'xoa': xoa,
-        'giu': giu,
-    }
+            (xoa if _hash(p) == m.get("hash") else giu).append(
+                {"khoa": khoa, "slug": m.get("slug"), "loai": m.get("loai"), "duong": str(p), "brain": brain})
+    return {"brain": holding[0] if holding else next(iter(by_brain), ""), "brains": holding, "xoa": xoa, "giu": giu}
 
 
 def _valid_skill_slug(slug: str) -> bool:
     try:
         import skill_router
-
         return skill_router.valid_slug(slug)
     except Exception:
         return False
@@ -600,8 +541,8 @@ def _drop_mirror(brain: str, slug: str) -> None:
     turn run inside the brain."""
     if not brain or not _valid_skill_slug(slug):
         return
-    base = Path(brain) / '.claude' / 'skills'
-    for d in (base / slug, base / '.disabled' / slug):
+    base = Path(brain) / ".claude" / "skills"
+    for d in (base / slug, base / ".disabled" / slug):
         try:
             if d.is_dir() and base.resolve() in d.resolve().parents:
                 shutil.rmtree(d, ignore_errors=True)
@@ -616,18 +557,18 @@ def go(pack_id: str) -> dict:
     người dùng vì họ gỡ một gói là đánh đổi tệ nhất có thể: gói cài lại được trong ba giây,
     còn thứ họ viết thì không."""
     ke = ke_hoach_go(pack_id)
-    bao = {'da_xoa': [], 'giu_lai': [x['khoa'] for x in ke['giu']], 'loi': []}
-    for m in ke['xoa']:
-        p = Path(m['duong'])
+    bao = {"da_xoa": [], "giu_lai": [x["khoa"] for x in ke["giu"]], "loi": []}
+    for m in ke["xoa"]:
+        p = Path(m["duong"])
         try:
             if p.is_dir():
                 shutil.rmtree(p, ignore_errors=True)
             elif p.is_file():
                 p.unlink()
-            if m.get('loai') == 'skills':
-                _drop_mirror(m.get('brain') or ke.get('brain', ''), p.name)
-            bao['da_xoa'].append(m['khoa'])
+            if m.get("loai") == "skills":
+                _drop_mirror(m.get("brain") or ke.get("brain", ""), p.name)
+            bao["da_xoa"].append(m["khoa"])
         except OSError as e:
-            bao['loi'].append(f"{m['khoa']}: {e}")
+            bao["loi"].append(f"{m['khoa']}: {e}")
     _xoa_so(pack_id)
     return bao

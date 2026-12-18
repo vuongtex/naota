@@ -42,7 +42,6 @@ of Naota's own that a worktree cannot write to.
 
 Stdlib plus httpx (through github_api), no FastAPI, no main import.
 """
-
 from __future__ import annotations
 
 import base64
@@ -66,16 +65,16 @@ import winproc
 from config import STATE_DIR
 from github_api import GitHub, GitHubError
 
-REPOS_DIR = STATE_DIR / 'repos'
-STORE_PATH = STATE_DIR / 'github.json'
+REPOS_DIR = STATE_DIR / "repos"
+STORE_PATH = STATE_DIR / "github.json"
 GIT_TIMEOUT = 60
 CLONE_TIMEOUT = 600
 _lock = threading.RLock()
 # Serialises git work per clone: two chats attaching the same repo at once must not run two `git worktree add` in it.
 _repo_locks: Dict[str, threading.Lock] = {}
-SOURCE = 'github'
+SOURCE = "github"
 # Slow-changing list: cache the account's repos for a minute so typing in the search box costs no API calls.
-_REPO_CACHE: Dict[str, Any] = {'at': 0.0, 'token': '', 'items': []}
+_REPO_CACHE: Dict[str, Any] = {"at": 0.0, "token": "", "items": []}
 REPO_CACHE_S = 60.0
 
 
@@ -86,7 +85,7 @@ class RepoError(Exception):
     whether to detach anyway); `data` carries what it needs for that. Both go out next to `error` (routes/github.py).
     """
 
-    def __init__(self, msg: str = '', code: str = '', data: Optional[Dict[str, Any]] = None):
+    def __init__(self, msg: str = "", code: str = "", data: Optional[Dict[str, Any]] = None):
         super().__init__(msg)
         self.code = code
         self.data = dict(data or {})
@@ -105,126 +104,101 @@ def _now() -> float:
 # ============================================================
 def _settings():
     import config as cfgmod
-
     return cfgmod
 
 
 def _read_conn() -> Dict[str, Any]:
-    return dict((_settings().read_settings().get('github') or {}))
+    return dict((_settings().read_settings().get("github") or {}))
 
 
 def _write_conn(conn: Dict[str, Any]) -> None:
     """Replace the whole `github` section. The token is encrypted at rest by config (`github.token` is in
     `_SECRET_PATHS`), so it is written here in clear and never by hand-rolled crypto."""
-    empty = {
-        'source': '',
-        'token': '',
-        'refresh_token': '',
-        'expires_at': 0,
-        'login': '',
-        'user_id': 0,
-        'missing': [],
-        'connected_at': 0,
-    }
-    _settings().update_settings({'github': {**empty, **(conn or {})}})
+    empty = {"source": "", "token": "", "refresh_token": "", "expires_at": 0, "login": "", "user_id": 0, "missing": [],
+             "connected_at": 0}
+    _settings().update_settings({"github": {**empty, **(conn or {})}})
 
 
-_SOURCE_NAMES = {'own': 'token', 'app': 'sign-in', 'backup': 'backup token'}
+_SOURCE_NAMES = {"own": "token", "app": "sign-in", "backup": "backup token"}
 
 
 def _conn_label(conn: Dict[str, Any]) -> str:
-    login = str(conn.get('login') or '').strip()
-    src = str(conn.get('source') or '')
+    login = str(conn.get("login") or "").strip()
+    src = str(conn.get("source") or "")
     return f"@{login or '?'} ({_SOURCE_NAMES.get(src, src or '?')})"
 
 
-def _log_conn_change(
-    before: Dict[str, Any], after: Dict[str, Any], who: Optional[Dict[str, str]]
-) -> None:
+def _log_conn_change(before: Dict[str, Any], after: Dict[str, Any], who: Optional[Dict[str, str]]) -> None:
     """One line in the security log when the connection is made, swapped for another account or removed.
 
     Owner incident 2026-11-22: GitHub was found signed out after a stranger took over the Naota account, and nothing
     told who did it. `who` is {ip, ua, user} of the request (routes/github.py); a call from code has none and is
     marked "internal". Reconnecting the same account and a token renewal are not changes and write nothing. Never
     records the token."""
-    had = bool(before.get('source'))
-    has = bool(after.get('source'))
+    had = bool(before.get("source"))
+    has = bool(after.get("source"))
     if had and has:
-        if (before.get('login'), before.get('source')) == (after.get('login'), after.get('source')):
+        if (before.get("login"), before.get("source")) == (after.get("login"), after.get("source")):
             return
-        event, detail = 'github_changed', f'{_conn_label(after)}, was {_conn_label(before)}'
+        event, detail = "github_changed", f"{_conn_label(after)}, was {_conn_label(before)}"
     elif has:
-        event, detail = 'github_connected', _conn_label(after)
+        event, detail = "github_connected", _conn_label(after)
     elif had:
-        event, detail = 'github_disconnected', _conn_label(before)
+        event, detail = "github_disconnected", _conn_label(before)
     else:
         return
     who = who or {}
     try:
         import security_log
-
-        security_log.record(
-            event,
-            ip=who.get('ip', ''),
-            ua=who.get('ua', ''),
-            user=who.get('user', ''),
-            detail=detail,
-            source='' if who else 'internal',
-        )
+        security_log.record(event, ip=who.get("ip", ""), ua=who.get("ua", ""), user=who.get("user", ""),
+                            detail=detail, source="" if who else "internal")
     except Exception as e:  # noqa: BLE001 - the log must never undo a connect or disconnect the person asked for
-        print(f'[github] security log: {type(e).__name__}: {e}', file=sys.stderr)
+        print(f"[github] security log: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def backup_token() -> str:
-    return str(((_settings().read_settings().get('backup') or {}).get('token')) or '').strip()
+    return str(((_settings().read_settings().get("backup") or {}).get("token")) or "").strip()
 
 
 def token() -> str:
     """The token Naota uses for GitHub, or "" when not connected."""
     conn = _read_conn()
-    if conn.get('source') == 'backup':
+    if conn.get("source") == "backup":
         return backup_token()
-    if conn.get('source') == 'app':
+    if conn.get("source") == "app":
         return _app_token(conn)
-    return str(conn.get('token') or '').strip() if conn.get('source') == 'own' else ''
+    return str(conn.get("token") or "").strip() if conn.get("source") == "own" else ""
 
 
 def _app_token(conn: Dict[str, Any]) -> str:
     """Token from "Sign in with GitHub". The Naota app issues tokens that do not expire; if one does carry an expiry
     (the app setting was changed), renew it a minute early, and read as signed out when GitHub refuses."""
-    tok = str(conn.get('token') or '').strip()
+    tok = str(conn.get("token") or "").strip()
     try:
-        exp = float(conn.get('expires_at') or 0)
+        exp = float(conn.get("expires_at") or 0)
     except (TypeError, ValueError):
         exp = 0.0
     if not exp or _now() < exp - 60:
         return tok
     import github_oauth
-
     with _lock:
         cur = _read_conn()
-        if cur.get('source') != 'app':
+        if cur.get("source") != "app":
             return token()
-        if str(cur.get('token') or '') != tok:  # another thread renewed it meanwhile
-            return str(cur.get('token') or '').strip()
-        fresh = github_oauth.refresh(str(cur.get('refresh_token') or ''))
+        if str(cur.get("token") or "") != tok:      # another thread renewed it meanwhile
+            return str(cur.get("token") or "").strip()
+        fresh = github_oauth.refresh(str(cur.get("refresh_token") or ""))
         if not fresh:
-            return ''
-        _write_conn(
-            {
-                **cur,
-                'token': fresh['access_token'],
-                'refresh_token': fresh['refresh_token'] or cur.get('refresh_token'),
-                'expires_at': fresh['expires_at'],
-            }
-        )
-        return fresh['access_token']
+            return ""
+        _write_conn({**cur, "token": fresh["access_token"], "refresh_token": fresh["refresh_token"] or cur.get("refresh_token"),
+                     "expires_at": fresh["expires_at"]})
+        return fresh["access_token"]
 
 
 def user_id() -> int:
     """GitHub numeric id of the connected account (for the noreply commit email), 0 when unknown."""
     try:
-        return int(_read_conn().get('user_id') or 0)
+        return int(_read_conn().get("user_id") or 0)
     except (TypeError, ValueError):
         return 0
 
@@ -237,43 +211,35 @@ def _check_token(tok: str, app: bool = False) -> Dict[str, Any]:
     them, which read as "missing repo, workflow" on every successful sign-in. Only classic tokens are scope-checked.
     """
     if not tok:
-        raise RepoError(_c('Chưa có token.', 'No token given.'))
+        raise RepoError(_c("Chưa có token.", "No token given."))
     try:
         u = GitHub(tok).user()
     except GitHubError as e:
         if e.status == 401:
-            raise RepoError(
-                _c(
-                    'GitHub không nhận token này (sai hoặc đã hết hạn).',
-                    'GitHub rejected this token (wrong or expired).',
-                )
-            )
-        raise RepoError(_c(f'Không kiểm tra được token: {e}', f'Could not check the token: {e}'))
-    scopes = u.get('_scopes')
+            raise RepoError(_c("GitHub không nhận token này (sai hoặc đã hết hạn).",
+                               "GitHub rejected this token (wrong or expired)."))
+        raise RepoError(_c(f"Không kiểm tra được token: {e}", f"Could not check the token: {e}"))
+    scopes = u.get("_scopes")
     missing: List[str] = []
     # Classic tokens list their scopes. Fine-grained and GitHub App tokens either omit the header or send it empty,
     # and are checked per repo instead, so their scopes count as unknown, never as missing.
     if app or not _is_classic(tok):
         scopes = None
-    if scopes is not None and 'repo' not in scopes:
-        missing.append('repo')
-    if scopes is not None and 'workflow' not in scopes:
-        missing.append('workflow')
-    return {
-        'login': u.get('login') or '',
-        'id': int(u.get('id') or 0),
-        'missing': missing,
-        'classic': scopes is not None,
-    }
+    if scopes is not None and "repo" not in scopes:
+        missing.append("repo")
+    if scopes is not None and "workflow" not in scopes:
+        missing.append("workflow")
+    return {"login": u.get("login") or "", "id": int(u.get("id") or 0), "missing": missing,
+            "classic": scopes is not None}
 
 
 # Prefixes of tokens that are NOT classic: GitHub App user (ghu_), installation (ghs_), refresh (ghr_) and
 # fine-grained personal access tokens. Anything else (ghp_, gho_, legacy 40-hex) is treated as classic.
-_NON_CLASSIC_PREFIXES = ('ghu_', 'ghs_', 'ghr_', 'github_pat_')
+_NON_CLASSIC_PREFIXES = ("ghu_", "ghs_", "ghr_", "github_pat_")
 
 
 def _is_classic(tok: str) -> bool:
-    return not (tok or '').startswith(_NON_CLASSIC_PREFIXES)
+    return not (tok or "").startswith(_NON_CLASSIC_PREFIXES)
 
 
 def _replace_conn(conn: Dict[str, Any], who: Optional[Dict[str, str]]) -> None:
@@ -284,40 +250,21 @@ def _replace_conn(conn: Dict[str, Any], who: Optional[Dict[str, str]]) -> None:
 
 
 def connect(tok: str, who: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    tok = (tok or '').strip()
+    tok = (tok or "").strip()
     info = _check_token(tok)
-    _replace_conn(
-        {
-            'source': 'own',
-            'token': tok,
-            'login': info['login'],
-            'user_id': info['id'],
-            'missing': info['missing'],
-            'connected_at': _now(),
-        },
-        who,
-    )
+    _replace_conn({"source": "own", "token": tok, "login": info["login"], "user_id": info["id"],
+                   "missing": info["missing"], "connected_at": _now()}, who)
     _REPO_CACHE.update(at=0.0, items=[])
     return status()
 
 
 def connect_app(fields: Dict[str, Any], who: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Store the token "Sign in with GitHub" just received (github_oauth.poll). Checked like a pasted token."""
-    tok = str((fields or {}).get('access_token') or '').strip()
+    tok = str((fields or {}).get("access_token") or "").strip()
     info = _check_token(tok, app=True)
-    _replace_conn(
-        {
-            'source': 'app',
-            'token': tok,
-            'refresh_token': str(fields.get('refresh_token') or ''),
-            'expires_at': float(fields.get('expires_at') or 0),
-            'login': info['login'],
-            'user_id': info['id'],
-            'missing': info['missing'],
-            'connected_at': _now(),
-        },
-        who,
-    )
+    _replace_conn({"source": "app", "token": tok, "refresh_token": str(fields.get("refresh_token") or ""),
+                   "expires_at": float(fields.get("expires_at") or 0), "login": info["login"], "user_id": info["id"],
+                   "missing": info["missing"], "connected_at": _now()}, who)
     _REPO_CACHE.update(at=0.0, items=[])
     _INSTALL_CACHE.update(at=0.0, n=-1)
     return status()
@@ -325,17 +272,17 @@ def connect_app(fields: Dict[str, Any], who: Optional[Dict[str, str]] = None) ->
 
 # How many accounts the Naota app is installed on, as the signed-in person sees it. Zero means signed in but no repo
 # picked yet, the one step people miss. Cached briefly: the Connections page reads status on every visit.
-_INSTALL_CACHE: Dict[str, Any] = {'at': 0.0, 'n': -1}
+_INSTALL_CACHE: Dict[str, Any] = {"at": 0.0, "n": -1}
 INSTALL_CACHE_S = 30.0
 
 
 def _installs(tok: str) -> int:
     now = _now()
-    if _INSTALL_CACHE['at'] and now - _INSTALL_CACHE['at'] < INSTALL_CACHE_S:
-        return int(_INSTALL_CACHE['n'])
+    if _INSTALL_CACHE["at"] and now - _INSTALL_CACHE["at"] < INSTALL_CACHE_S:
+        return int(_INSTALL_CACHE["n"])
     try:
-        d = GitHub(tok).get('/user/installations', params={'per_page': 1})
-        n = int((d or {}).get('total_count') or 0) if isinstance(d, dict) else 0
+        d = GitHub(tok).get("/user/installations", params={"per_page": 1})
+        n = int((d or {}).get("total_count") or 0) if isinstance(d, dict) else 0
     except GitHubError:
         # unknown: say nothing rather than nag. Remembered too, so a GitHub outage or a dead network does
         # not cost a fresh request (and its timeout) on every Connections visit.
@@ -348,23 +295,10 @@ def _installs(tok: str) -> int:
 def connect_backup(who: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     tok = backup_token()
     if not tok:
-        raise RepoError(
-            _c(
-                'Chưa có token sao lưu brain để dùng chung.',
-                'There is no brain-backup token to reuse.',
-            )
-        )
+        raise RepoError(_c("Chưa có token sao lưu brain để dùng chung.", "There is no brain-backup token to reuse."))
     info = _check_token(tok)
-    _replace_conn(
-        {
-            'source': 'backup',
-            'login': info['login'],
-            'user_id': info['id'],
-            'missing': info['missing'],
-            'connected_at': _now(),
-        },
-        who,
-    )
+    _replace_conn({"source": "backup", "login": info["login"], "user_id": info["id"], "missing": info["missing"],
+                   "connected_at": _now()}, who)
     _REPO_CACHE.update(at=0.0, items=[])
     return status()
 
@@ -380,43 +314,37 @@ def status() -> Dict[str, Any]:
     conn = _read_conn()
     tok = token()
     return {
-        'connected': bool(tok),
-        'login': conn.get('login') or '',
-        'source': conn.get('source') or '',
+        "connected": bool(tok),
+        "login": conn.get("login") or "",
+        "source": conn.get("source") or "",
         # A classic token missing scopes still works for reading; say which ones so the person can add them.
         # Never for an app sign-in: it has no scopes, and a stale flag stored by an older version is dropped here.
-        'missing': [] if conn.get('source') == 'app' else list(conn.get('missing') or []),
-        'backup_token': bool(backup_token()),
+        "missing": [] if conn.get("source") == "app" else list(conn.get("missing") or []),
+        "backup_token": bool(backup_token()),
         # git_setup also finds a git installed after this server started (PATH of a running process never updates).
-        'has_git': git_setup.available(),
+        "has_git": git_setup.available(),
         # "Sign in with GitHub": where to pick repos, and how many accounts the app is on (-1 unknown).
-        'install_url': _oauth_install_url(),
-        'app_signin': _oauth_available(),
-        'installs': _installs(tok) if (tok and conn.get('source') == 'app') else -1,
+        "install_url": _oauth_install_url(),
+        "app_signin": _oauth_available(),
+        "installs": _installs(tok) if (tok and conn.get("source") == "app") else -1,
     }
 
 
 def _oauth_available() -> bool:
     import github_oauth
-
     return github_oauth.available()
 
 
 def _oauth_install_url() -> str:
     import github_oauth
-
     return github_oauth.install_url()
 
 
 def client() -> GitHub:
     tok = token()
     if not tok:
-        raise RepoError(
-            _c(
-                'Chưa kết nối GitHub. Vào trang Kết nối để kết nối.',
-                'GitHub is not connected. Connect it on the Connections page.',
-            )
-        )
+        raise RepoError(_c("Chưa kết nối GitHub. Vào trang Kết nối để kết nối.",
+                           "GitHub is not connected. Connect it on the Connections page."))
     return GitHub(tok)
 
 
@@ -426,109 +354,77 @@ def client() -> GitHub:
 def git_env() -> Dict[str, str]:
     """Environment of a git call that carries NO credential."""
     env = dict(os.environ)
-    env['GIT_TERMINAL_PROMPT'] = '0'
-    env['LC_ALL'] = 'C'
-    env.pop('GIT_ASKPASS', None)
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["LC_ALL"] = "C"
+    env.pop("GIT_ASKPASS", None)
     return env
 
 
 # ---- isolation of the calls that carry the token (threat model in the module docstring) ----
 # An empty folder that `core.hooksPath` points at, so no hook of the repo runs while the token is in the environment.
 # A folder rather than the null device: it behaves the same on Linux, macOS and Windows.
-NO_HOOKS_DIR = STATE_DIR / 'git-no-hooks'
+NO_HOOKS_DIR = STATE_DIR / "git-no-hooks"
 # Set on every authenticated call. Environment config is read last, so each line beats the repo's own value.
 ISOLATION = (
-    (
-        'core.fsmonitor',
-        'false',
-    ),  # a repo can name a program here; checkout and worktree add would start it
-    ('core.askPass', ''),  # the program git starts to ask for a password when GitHub answers 401
-    ('credential.helper', ''),  # an empty value drops every helper listed before it, same reason
-    (
-        'gc.auto',
-        '0',
-    ),  # no background maintenance: it outlives the call holding the same environment,
-    (
-        'maintenance.auto',
-        'false',
-    ),  # and `gc.recentObjectsHook` is one more program of the repo's choosing
-    ('push.gpgSign', 'false'),  # a signed push would start `gpg.program`
+    ("core.fsmonitor", "false"),      # a repo can name a program here; checkout and worktree add would start it
+    ("core.askPass", ""),             # the program git starts to ask for a password when GitHub answers 401
+    ("credential.helper", ""),        # an empty value drops every helper listed before it, same reason
+    ("gc.auto", "0"),                 # no background maintenance: it outlives the call holding the same environment,
+    ("maintenance.auto", "false"),    # and `gc.recentObjectsHook` is one more program of the repo's choosing
+    ("push.gpgSign", "false"),        # a signed push would start `gpg.program`
     # A submodule the chat initialised is a second repo with a config of its own, which nothing here vets. git walks
     # into it by default on fetch, and on checkout and push when told to. Naota never manages submodules itself.
-    ('fetch.recurseSubmodules', 'false'),
-    ('submodule.recurse', 'false'),
-    ('push.recurseSubmodules', 'no'),
+    ("fetch.recurseSubmodules", "false"),
+    ("submodule.recurse", "false"),
+    ("push.recurseSubmodules", "no"),
 )
 # Programs that convert file contents, run by checkout. A value set at repo level is replaced by the machine's own
 # value (Git LFS is installed there) or by the neutral one, so a repo cannot swap the driver for the call.
-_DRIVER_NEUTRAL = {'smudge': '', 'clean': '', 'process': '', 'required': 'false'}
+_DRIVER_NEUTRAL = {"smudge": "", "clean": "", "process": "", "required": "false"}
 # http.* settings a repo may keep: none of them moves the connection or what it trusts. Every other http.* key
 # (proxy, sslVerify, sslCAInfo, curloptResolve, cookieFile...) refuses the call, and so does one git adds later.
-_HTTP_HARMLESS = frozenset(
-    {
-        'postbuffer',
-        'lowspeedlimit',
-        'lowspeedtime',
-        'version',
-        'maxrequests',
-        'minsessions',
-        'useragent',
-    }
-)
-_REMOTE_STEERING = frozenset(
-    {'pushurl', 'proxy', 'proxyauthmethod', 'vcs', 'uploadpack', 'receivepack'}
-)
-_CORE_PROGRAMS = frozenset({'sshcommand', 'gitproxy', 'alternaterefscommand'})
-_MACHINE_SCOPES = frozenset({'system', 'global', 'command'})
+_HTTP_HARMLESS = frozenset({"postbuffer", "lowspeedlimit", "lowspeedtime", "version", "maxrequests", "minsessions",
+                            "useragent"})
+_REMOTE_STEERING = frozenset({"pushurl", "proxy", "proxyauthmethod", "vcs", "uploadpack", "receivepack"})
+_CORE_PROGRAMS = frozenset({"sshcommand", "gitproxy", "alternaterefscommand"})
+_MACHINE_SCOPES = frozenset({"system", "global", "command"})
 
 
 def _split_key(key: str) -> tuple:
     """`section.subsection.variable` as git prints it: (section, subsection, variable), subsection may hold dots."""
-    section, _, rest = str(key or '').partition('.')
-    sub, _, var = rest.rpartition('.')
+    section, _, rest = str(key or "").partition(".")
+    sub, _, var = rest.rpartition(".")
     return section.lower(), sub, var.lower()
 
 
 def _config_entries(cwd: str) -> List[tuple]:
     """Every git config entry in effect in `cwd`, in git's own order: (scope, key, value). No token in this call."""
     try:
-        p = subprocess.run(
-            ['git', 'config', '--list', '--show-scope', '-z'],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=GIT_TIMEOUT,
-            env=git_env(),
-            creationflags=winproc.no_window(),
-        )
+        p = subprocess.run(["git", "config", "--list", "--show-scope", "-z"], cwd=cwd, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT, env=git_env(),
+                           creationflags=winproc.no_window())
     except FileNotFoundError:
-        raise RepoError(_c('Máy này chưa cài git.', 'git is not installed on this machine.'))
+        raise RepoError(_c("Máy này chưa cài git.", "git is not installed on this machine."))
     except subprocess.TimeoutExpired:
         p = None
     if p is None or p.returncode != 0:
         # Unreadable config: nothing proves the call is safe, so the token stays home.
-        why = ((p.stderr if p else '') or '').strip().splitlines()[-1:] or ['?']
-        raise RepoError(
-            _c(
-                f'Không đọc được cấu hình git của repository nên Naota không dùng token ở đây: {why[0]}',
-                f"Could not read this repository's git config, so Naota will not use the token here: {why[0]}",
-            )
-        )
-    parts = (p.stdout or '').split('\0')
+        why = ((p.stderr if p else "") or "").strip().splitlines()[-1:] or ["?"]
+        raise RepoError(_c(f"Không đọc được cấu hình git của repository nên Naota không dùng token ở đây: {why[0]}",
+                           f"Could not read this repository's git config, so Naota will not use the token here: {why[0]}"))
+    parts = (p.stdout or "").split("\0")
     out = []
     for i in range(0, len(parts) - 1, 2):
-        key, _, value = parts[i + 1].partition('\n')
+        key, _, value = parts[i + 1].partition("\n")
         out.append((parts[i], key, value))
     return out
 
 
 def _protocol(url: str) -> str:
     """The git transport a URL uses: its scheme, `ssh` for the scp form (git@host:path), `file` for a path."""
-    if '://' in url:
-        return url.split('://', 1)[0].lower()
-    return 'ssh' if ':' in url.split('/', 1)[0] and not re.match(r'^[A-Za-z]:', url) else 'file'
+    if "://" in url:
+        return url.split("://", 1)[0].lower()
+    return "ssh" if ":" in url.split("/", 1)[0] and not re.match(r"^[A-Za-z]:", url) else "file"
 
 
 def _vet_config(entries: List[tuple], origin: str) -> List[tuple]:
@@ -540,44 +436,35 @@ def _vet_config(entries: List[tuple], origin: str) -> List[tuple]:
         if scope in _MACHINE_SCOPES:
             machine[key] = value
         else:
-            repo.append((key, value))  # local, worktree, and any scope a later git invents
+            repo.append((key, value))        # local, worktree, and any scope a later git invents
     refused: List[str] = []
     overrides: List[tuple] = []
     for key, value in repo:
         section, sub, var = _split_key(key)
         steers = (
-            section in ('include', 'includeif', 'url')
-            or (section == 'http' and var not in _HTTP_HARMLESS)
-            or (section == 'remote' and sub == 'origin' and var in _REMOTE_STEERING)
-            or (section == 'core' and var in _CORE_PROGRAMS)
-            or (
-                section == 'lfs'
-                and (
-                    var == 'standalonetransferagent'
-                    or sub.lower().startswith(('customtransfer.', 'extension.'))
-                )
-            )
+            section in ("include", "includeif", "url")
+            or (section == "http" and var not in _HTTP_HARMLESS)
+            or (section == "remote" and sub == "origin" and var in _REMOTE_STEERING)
+            or (section == "core" and var in _CORE_PROGRAMS)
+            or (section == "lfs" and (var == "standalonetransferagent"
+                                      or sub.lower().startswith(("customtransfer.", "extension."))))
         )
         if steers:
             refused.append(key)
-        elif (section == 'filter' and var in _DRIVER_NEUTRAL) or key == 'diff.external':
-            overrides.append((key, machine.get(key, _DRIVER_NEUTRAL.get(var, ''))))
+        elif (section == "filter" and var in _DRIVER_NEUTRAL) or key == "diff.external":
+            overrides.append((key, machine.get(key, _DRIVER_NEUTRAL.get(var, ""))))
     # `origin` must still be the one remote GitHub's API named. A `git clone` is vetted without repo entries.
-    urls = [value for key, value in repo if key == 'remote.origin.url']
+    urls = [value for key, value in repo if key == "remote.origin.url"]
     if repo and urls != [origin]:
-        refused.append('remote.origin.url')
+        refused.append("remote.origin.url")
     if refused:
-        names = ', '.join(sorted(set(refused)))
-        raise RepoError(
-            _c(
-                f'Naota không dùng token GitHub trong repository này: cấu hình git của bản clone ({names}) có thể '
-                'đưa token đi nơi khác. Gỡ các dòng đó (git config --unset-all <tên>), hoặc gỡ repository khỏi '
-                'brain rồi thêm lại.',
-                f"Naota will not use the GitHub token in this repository: the clone's git config ({names}) could "
-                'send the token somewhere else. Remove those settings (git config --unset-all <name>), or '
-                'remove the repository from the brain and add it again.',
-            )
-        )
+        names = ", ".join(sorted(set(refused)))
+        raise RepoError(_c(f"Naota không dùng token GitHub trong repository này: cấu hình git của bản clone ({names}) có thể "
+                           "đưa token đi nơi khác. Gỡ các dòng đó (git config --unset-all <tên>), hoặc gỡ repository khỏi "
+                           "brain rồi thêm lại.",
+                           f"Naota will not use the GitHub token in this repository: the clone's git config ({names}) could "
+                           "send the token somewhere else. Remove those settings (git config --unset-all <name>), or "
+                           "remove the repository from the brain and add it again."))
     return overrides
 
 
@@ -587,16 +474,10 @@ def _allowed_protocols(entries: List[tuple], origin: str) -> str:
     allowed = [_protocol(origin)]
     for scope, key, value in entries:
         section, sub, var = _split_key(key)
-        if (
-            scope in _MACHINE_SCOPES
-            and section == 'url'
-            and var in ('insteadof', 'pushinsteadof')
-            and value
-            and origin.startswith(value)
-            and _protocol(sub) in ('https', 'http', 'ssh', 'git')
-        ):
+        if (scope in _MACHINE_SCOPES and section == "url" and var in ("insteadof", "pushinsteadof") and value
+                and origin.startswith(value) and _protocol(sub) in ("https", "http", "ssh", "git")):
             allowed.append(_protocol(sub))
-    return ':'.join(dict.fromkeys(allowed))
+    return ":".join(dict.fromkeys(allowed))
 
 
 def _no_hooks_dir() -> str:
@@ -611,12 +492,8 @@ def _no_hooks_dir() -> str:
         else:
             child.unlink()
     if any(d.iterdir()):
-        raise RepoError(
-            _c(
-                f'Không dọn trống được {d}, Naota không dùng token khi thư mục đó còn file.',
-                f'Could not empty {d}; Naota will not use the token while files remain there.',
-            )
-        )
+        raise RepoError(_c(f"Không dọn trống được {d}, Naota không dùng token khi thư mục đó còn file.",
+                           f"Could not empty {d}; Naota will not use the token while files remain there."))
     return d.as_posix()
 
 
@@ -628,24 +505,20 @@ def trusted_origin(cwd: str) -> str:
     """The origin URL GitHub's API gave for the clone `cwd` belongs to, from Naota's registry; "" when `cwd` is not
     inside one of Naota's clones. Never read from the clone's own config: that is the part a model can rewrite."""
     try:
-        p = git(['rev-parse', '--git-common-dir'], cwd, check=False)
+        p = git(["rev-parse", "--git-common-dir"], cwd, check=False)
     except (RepoError, OSError):
-        return ''
-    common = (p.stdout or '').strip()
+        return ""
+    common = (p.stdout or "").strip()
     if p.returncode != 0 or not common:
-        return ''
-    root = _real(
-        (Path(cwd) / common).parent
-    )  # the common dir of a clone and of all its worktrees is <clone>/.git
-    for r in _load()['repos']:
-        if r.get('path') and _real(r['path']) == root:
-            return str(r.get('clone_url') or '')
-    return ''
+        return ""
+    root = _real((Path(cwd) / common).parent)       # the common dir of a clone and of all its worktrees is <clone>/.git
+    for r in _load()["repos"]:
+        if r.get("path") and _real(r["path"]) == root:
+            return str(r.get("clone_url") or "")
+    return ""
 
 
-def auth_env(
-    cwd: str, origin: str, tok: Optional[str] = None, in_repo: bool = True
-) -> Dict[str, str]:
+def auth_env(cwd: str, origin: str, tok: Optional[str] = None, in_repo: bool = True) -> Dict[str, str]:
     """Environment of a git call that carries the token, for `origin` only, isolated from the repo in `cwd`.
 
     `origin` is the URL the token may go to and must come from GitHub's API (the registry), never from the clone.
@@ -658,84 +531,54 @@ def auth_env(
     if not tok:
         return env
     if not origin:
-        raise RepoError(
-            _c(
-                f'Naota chỉ dùng token GitHub trong repository do chính nó clone, {cwd} không phải repository như vậy.',
-                f'Naota only uses the GitHub token inside a repository it cloned itself; {cwd} is not one.',
-            )
-        )
+        raise RepoError(_c(f"Naota chỉ dùng token GitHub trong repository do chính nó clone, {cwd} không phải repository như vậy.",
+                           f"Naota only uses the GitHub token inside a repository it cloned itself; {cwd} is not one."))
     entries = [e for e in _config_entries(cwd) if in_repo or e[0] in _MACHINE_SCOPES]
-    pairs = [('core.hooksPath', _no_hooks_dir())] + list(ISOLATION) + _vet_config(entries, origin)
-    if origin.lower().startswith(('https://', 'http://')):
-        basic = base64.b64encode(f'x-access-token:{tok}'.encode()).decode()
-        pairs.append((f'http.{origin}.extraheader', f'AUTHORIZATION: basic {basic}'))
-    n = int(env.get('GIT_CONFIG_COUNT') or 0)
+    pairs = [("core.hooksPath", _no_hooks_dir())] + list(ISOLATION) + _vet_config(entries, origin)
+    if origin.lower().startswith(("https://", "http://")):
+        basic = base64.b64encode(f"x-access-token:{tok}".encode()).decode()
+        pairs.append((f"http.{origin}.extraheader", f"AUTHORIZATION: basic {basic}"))
+    n = int(env.get("GIT_CONFIG_COUNT") or 0)
     for i, (key, value) in enumerate(pairs, start=n):
-        env[f'GIT_CONFIG_KEY_{i}'] = key
-        env[f'GIT_CONFIG_VALUE_{i}'] = value
-    env['GIT_CONFIG_COUNT'] = str(n + len(pairs))
-    env['GIT_ALLOW_PROTOCOL'] = _allowed_protocols(
-        entries, origin
-    )  # beats every protocol.*.allow of the repo
-    env.pop('SSH_ASKPASS', None)
+        env[f"GIT_CONFIG_KEY_{i}"] = key
+        env[f"GIT_CONFIG_VALUE_{i}"] = value
+    env["GIT_CONFIG_COUNT"] = str(n + len(pairs))
+    env["GIT_ALLOW_PROTOCOL"] = _allowed_protocols(entries, origin)     # beats every protocol.*.allow of the repo
+    env.pop("SSH_ASKPASS", None)
     return env
 
 
 def _redact(text: str) -> str:
     tok = token()
-    out = str(text or '')
+    out = str(text or "")
     if tok:
-        out = out.replace(tok, '***')
-        out = out.replace(base64.b64encode(f'x-access-token:{tok}'.encode()).decode(), '***')
+        out = out.replace(tok, "***")
+        out = out.replace(base64.b64encode(f"x-access-token:{tok}".encode()).decode(), "***")
     return out
 
 
-def git(
-    args: List[str],
-    cwd: str,
-    *,
-    timeout: int = GIT_TIMEOUT,
-    auth: bool = False,
-    check: bool = True,
-    origin: str = '',
-) -> subprocess.CompletedProcess:
+def git(args: List[str], cwd: str, *, timeout: int = GIT_TIMEOUT, auth: bool = False,
+        check: bool = True, origin: str = "") -> subprocess.CompletedProcess:
     """Run git in `cwd`. `auth=True` puts the token in the call's environment, for the clone's registered origin
     only and isolated from the repo's hooks and config (`auth_env`); it raises RepoError, even with `check=False`,
     when that isolation cannot be had. `origin` names the URL when the registry cannot (a clone being made)."""
-    tok = token() if auth else ''
+    tok = token() if auth else ""
     env = git_env()
     if tok:
-        cloning = list(args[:1]) == [
-            'clone'
-        ]  # no repo yet: the caller names the origin, the registry cannot
-        env = auth_env(
-            cwd, origin or ('' if cloning else trusted_origin(cwd)), tok, in_repo=not cloning
-        )
+        cloning = list(args[:1]) == ["clone"]       # no repo yet: the caller names the origin, the registry cannot
+        env = auth_env(cwd, origin or ("" if cloning else trusted_origin(cwd)), tok, in_repo=not cloning)
     try:
-        p = subprocess.run(
-            ['git'] + list(args),
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=timeout,
-            env=env,
-            creationflags=winproc.no_window(),
-        )
+        p = subprocess.run(["git"] + list(args), cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=timeout, env=env, creationflags=winproc.no_window())
     except FileNotFoundError:
-        raise RepoError(_c('Máy này chưa cài git.', 'git is not installed on this machine.'))
+        raise RepoError(_c("Máy này chưa cài git.", "git is not installed on this machine."))
     except subprocess.TimeoutExpired:
-        raise RepoError(
-            _c(
-                f'Lệnh git chạy quá {timeout} giây, đã dừng: git {args[0]}',
-                f'git {args[0]} ran over {timeout} seconds and was stopped.',
-            )
-        )
+        raise RepoError(_c(f"Lệnh git chạy quá {timeout} giây, đã dừng: git {args[0]}",
+                           f"git {args[0]} ran over {timeout} seconds and was stopped."))
     if check and p.returncode != 0:
-        lines = _redact((p.stderr or p.stdout or '').strip()).splitlines()
-        last = lines[-1] if lines else _c('không rõ lý do', 'unknown reason')
-        raise RepoError(_c(f'git {args[0]} hỏng: {last}', f'git {args[0]} failed: {last}'))
+        lines = _redact((p.stderr or p.stdout or "").strip()).splitlines()
+        last = lines[-1] if lines else _c("không rõ lý do", "unknown reason")
+        raise RepoError(_c(f"git {args[0]} hỏng: {last}", f"git {args[0]} failed: {last}"))
     return p
 
 
@@ -746,21 +589,19 @@ def git(
 # GIT_TIMEOUT. Without the token a private repo answered "could not fetch <sha> from promisor remote" and attaching the
 # repo to a chat failed as soon as the base branch had moved (owner, 12/11/2026). The checkout is where the repo's
 # post-checkout hook and filter drivers would run: `auth_env` keeps both out of a call that holds the token.
-CHECKOUT: Dict[str, Any] = {'auth': True, 'timeout': 300}
+CHECKOUT: Dict[str, Any] = {"auth": True, "timeout": 300}
 
 
 def git_out(args: List[str], cwd: str, **kw) -> str:
-    return (git(args, cwd, **kw).stdout or '').strip()
+    return (git(args, cwd, **kw).stdout or "").strip()
 
 
 def identity() -> Dict[str, str]:
     """Who Naota commits as: the connected GitHub account, with its noreply address."""
-    login = str(_read_conn().get('login') or '') or 'naota'
+    login = str(_read_conn().get("login") or "") or "naota"
     uid = user_id()
-    email = (
-        f'{uid}+{login}@users.noreply.github.com' if uid else f'{login}@users.noreply.github.com'
-    )
-    return {'name': login, 'email': email}
+    email = f"{uid}+{login}@users.noreply.github.com" if uid else f"{login}@users.noreply.github.com"
+    return {"name": login, "email": email}
 
 
 def ensure_identity(cwd: str) -> None:
@@ -773,24 +614,24 @@ def ensure_identity(cwd: str) -> None:
     holds is kept. Best effort: a failure here must not stop the caller.
     """
     try:
-        for key, value in (('user.name', identity()['name']), ('user.email', identity()['email'])):
-            if not git_out(['config', '--local', '--get', key], cwd, check=False):
-                git(['config', '--local', key, value], cwd, check=False)
+        for key, value in (("user.name", identity()["name"]), ("user.email", identity()["email"])):
+            if not git_out(["config", "--local", "--get", key], cwd, check=False):
+                git(["config", "--local", key, value], cwd, check=False)
     except (RepoError, OSError):
         pass
 
 
 def is_dirty(path: str) -> bool:
     try:
-        return bool(git_out(['status', '--porcelain'], path))
+        return bool(git_out(["status", "--porcelain"], path))
     except RepoError:
-        return True  # unreadable counts as dirty: refusing a delete is the safe mistake
+        return True     # unreadable counts as dirty: refusing a delete is the safe mistake
 
 
 def unpushed_count(path: str) -> int:
     """Commits on HEAD that no origin branch has. Unreadable counts as 1 (the safe answer)."""
     try:
-        return int(git_out(['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'], path) or 0)
+        return int(git_out(["rev-list", "--count", "HEAD", "--not", "--remotes=origin"], path) or 0)
     except (RepoError, ValueError):
         return 1
 
@@ -799,53 +640,51 @@ def unpushed_count(path: str) -> int:
 # Registry
 # ============================================================
 def _empty() -> dict:
-    return {'version': 1, 'repos': [], 'bases': {}}
+    return {"version": 1, "repos": [], "bases": {}}
 
 
 def _load() -> dict:
     try:
-        d = json.loads(STORE_PATH.read_text(encoding='utf-8'))
+        d = json.loads(STORE_PATH.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return _empty()
     except Exception:
         try:
-            STORE_PATH.rename(STORE_PATH.with_suffix('.json.broken'))
+            STORE_PATH.rename(STORE_PATH.with_suffix(".json.broken"))
         except Exception:
             pass
         return _empty()
-    if not isinstance(d, dict) or not isinstance(d.get('repos'), list):
+    if not isinstance(d, dict) or not isinstance(d.get("repos"), list):
         return _empty()
     return d
 
 
 def _save(d: dict) -> None:
     STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STORE_PATH.with_suffix('.json.tmp')
-    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding='utf-8')
+    tmp = STORE_PATH.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(STORE_PATH)
 
 
-_NAME_RE = re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
 def norm_full_name(full_name: str) -> str:
-    s = str(full_name or '').strip().strip('/')
-    if s.endswith('.git'):
+    s = str(full_name or "").strip().strip("/")
+    if s.endswith(".git"):
         s = s[:-4]
-    if not _NAME_RE.match(s) or '..' in s:
-        raise RepoError(
-            _c(f'Tên repository không hợp lệ: {full_name}', f'Invalid repository name: {full_name}')
-        )
+    if not _NAME_RE.match(s) or ".." in s:
+        raise RepoError(_c(f"Tên repository không hợp lệ: {full_name}", f"Invalid repository name: {full_name}"))
     return s
 
 
 def _brain_slug(brain_root: str) -> str:
-    name = Path(str(brain_root or 'brain')).name or 'brain'
-    return re.sub(r'[^A-Za-z0-9_.-]', '_', name)[:60] or 'brain'
+    name = Path(str(brain_root or "brain")).name or "brain"
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", name)[:60] or "brain"
 
 
 def clone_path(brain_root: str, full_name: str) -> Path:
-    owner, name = norm_full_name(full_name).split('/', 1)
+    owner, name = norm_full_name(full_name).split("/", 1)
     return REPOS_DIR / _brain_slug(brain_root) / owner / name
 
 
@@ -857,19 +696,19 @@ def _same_brain(stored: Any, brain: str) -> bool:
     return stored == brain or brain_ident.same_brain(stored, brain)
 
 
-def list_local(brain: str = '') -> List[Dict[str, Any]]:
-    return [dict(r) for r in _load()['repos'] if not brain or _same_brain(r.get('brain'), brain)]
+def list_local(brain: str = "") -> List[Dict[str, Any]]:
+    return [dict(r) for r in _load()["repos"] if not brain or _same_brain(r.get("brain"), brain)]
 
 
 def find(brain: str, full_name: str) -> Optional[Dict[str, Any]]:
     fn = norm_full_name(full_name).lower()
-    same_name = [r for r in _load()['repos'] if str(r.get('full_name') or '').lower() == fn]
+    same_name = [r for r in _load()["repos"] if str(r.get("full_name") or "").lower() == fn]
     # The exact spelling first: an older install may hold one record per spelling of the same brain.
     for r in same_name:
-        if r.get('brain') == brain:
+        if r.get("brain") == brain:
             return dict(r)
     for r in same_name:
-        if _same_brain(r.get('brain'), brain):
+        if _same_brain(r.get("brain"), brain):
             return dict(r)
     return None
 
@@ -877,15 +716,15 @@ def find(brain: str, full_name: str) -> Optional[Dict[str, Any]]:
 def _put(rec: Dict[str, Any]) -> None:
     with _lock:
         d = _load()
-        d['repos'] = [r for r in d['repos'] if r.get('id') != rec['id']]
-        d['repos'].append(rec)
+        d["repos"] = [r for r in d["repos"] if r.get("id") != rec["id"]]
+        d["repos"].append(rec)
         _save(d)
 
 
 def _drop(rid: str) -> None:
     with _lock:
         d = _load()
-        d['repos'] = [r for r in d['repos'] if r.get('id') != rid]
+        d["repos"] = [r for r in d["repos"] if r.get("id") != rid]
         _save(d)
 
 
@@ -893,14 +732,14 @@ def _drop(rid: str) -> None:
 # A chat works on its own branch cut from a base: the repo's default branch unless the person picked another one
 # ("Change branch" on the repo chip). The pick lives here, keyed by chat and repo, and the PR targets it.
 def session_base(sid: str, full_name: str) -> str:
-    bases = (_load().get('bases') or {}).get(str(sid or ''), {}) or {}
-    return str(bases.get(str(full_name or '').lower()) or '')
+    bases = (_load().get("bases") or {}).get(str(sid or ""), {}) or {}
+    return str(bases.get(str(full_name or "").lower()) or "")
 
 
 def _set_session_base(sid: str, full_name: str, base: str) -> None:
     with _lock:
         d = _load()
-        bases = d.setdefault('bases', {})
+        bases = d.setdefault("bases", {})
         per = bases.setdefault(str(sid), {})
         if base:
             per[str(full_name).lower()] = base
@@ -914,23 +753,16 @@ def _set_session_base(sid: str, full_name: str, base: str) -> None:
 def _forget_bases(sid: str) -> None:
     with _lock:
         d = _load()
-        if (d.get('bases') or {}).pop(str(sid), None) is not None:
+        if (d.get("bases") or {}).pop(str(sid), None) is not None:
             _save(d)
 
 
 def norm_branch(name: str) -> str:
     """A branch name safe to hand to git: no leading dash, no `..`, no `.lock`, nothing outside [A-Za-z0-9._/-]."""
-    s = str(name or '').strip()
-    if (
-        not s
-        or len(s) > 200
-        or s.startswith(('-', '/'))
-        or s.endswith(('/', '.', '.lock'))
-        or '..' in s
-        or '//' in s
-        or not re.match(r'^[A-Za-z0-9._/-]+$', s)
-    ):
-        raise RepoError(_c(f'Tên nhánh không hợp lệ: {name}', f'Invalid branch name: {name}'))
+    s = str(name or "").strip()
+    if (not s or len(s) > 200 or s.startswith(("-", "/")) or s.endswith(("/", ".", ".lock")) or ".." in s
+            or "//" in s or not re.match(r"^[A-Za-z0-9._/-]+$", s)):
+        raise RepoError(_c(f"Tên nhánh không hợp lệ: {name}", f"Invalid branch name: {name}"))
     return s
 
 
@@ -939,17 +771,15 @@ def branches(full_name: str) -> Dict[str, Any]:
     fn = norm_full_name(full_name)
     tok = token()
     if not tok:
-        raise RepoError(_c('Chưa kết nối GitHub.', 'GitHub is not connected.'))
+        raise RepoError(_c("Chưa kết nối GitHub.", "GitHub is not connected."))
     gh = GitHub(tok)
     try:
-        default = str((gh.repo(fn) or {}).get('default_branch') or 'main')
+        default = str((gh.repo(fn) or {}).get("default_branch") or "main")
         # Naota's own working branches (naota/...) are where chats push, never a base to start from.
-        names = sorted(
-            {b for b in gh.branches(fn) if not b.startswith('naota/')} - {default}, key=str.lower
-        )
+        names = sorted({b for b in gh.branches(fn) if not b.startswith("naota/")} - {default}, key=str.lower)
     except GitHubError as e:
-        raise RepoError(_c(f'Không lấy được danh sách nhánh: {e}', f'Could not list branches: {e}'))
-    return {'default': default, 'items': [default] + names}
+        raise RepoError(_c(f"Không lấy được danh sách nhánh: {e}", f"Could not list branches: {e}"))
+    return {"default": default, "items": [default] + names}
 
 
 def _repo_lock(path: str) -> threading.Lock:
@@ -963,37 +793,28 @@ def _repo_lock(path: str) -> threading.Lock:
 # ============================================================
 # Remote list
 # ============================================================
-def remote_repos(q: str = '', brain: str = '') -> List[Dict[str, Any]]:
+def remote_repos(q: str = "", brain: str = "") -> List[Dict[str, Any]]:
     tok = token()
     if not tok:
-        raise RepoError(_c('Chưa kết nối GitHub.', 'GitHub is not connected.'))
+        raise RepoError(_c("Chưa kết nối GitHub.", "GitHub is not connected."))
     now = _now()
-    if _REPO_CACHE['token'] != tok or now - _REPO_CACHE['at'] > REPO_CACHE_S:
+    if _REPO_CACHE["token"] != tok or now - _REPO_CACHE["at"] > REPO_CACHE_S:
         try:
             items = GitHub(tok).repos()
         except GitHubError as e:
-            raise RepoError(
-                _c(f'Không lấy được danh sách repository: {e}', f'Could not list repositories: {e}')
-            )
+            raise RepoError(_c(f"Không lấy được danh sách repository: {e}", f"Could not list repositories: {e}"))
         _REPO_CACHE.update(at=now, token=tok, items=items)
-    local = {str(r.get('full_name') or '').lower() for r in list_local(brain)}
-    term = str(q or '').strip().lower()
+    local = {str(r.get("full_name") or "").lower() for r in list_local(brain)}
+    term = str(q or "").strip().lower()
     out = []
-    for r in _REPO_CACHE['items']:
-        fn = str(r.get('full_name') or '')
+    for r in _REPO_CACHE["items"]:
+        fn = str(r.get("full_name") or "")
         if term and term not in fn.lower():
             continue
-        out.append(
-            {
-                'full_name': fn,
-                'private': bool(r.get('private')),
-                'default_branch': r.get('default_branch') or '',
-                'pushed_at': r.get('pushed_at') or '',
-                'description': (r.get('description') or '')[:140],
-                'can_push': bool((r.get('permissions') or {}).get('push', True)),
-                'cloned': fn.lower() in local,
-            }
-        )
+        out.append({"full_name": fn, "private": bool(r.get("private")), "default_branch": r.get("default_branch") or "",
+                    "pushed_at": r.get("pushed_at") or "", "description": (r.get("description") or "")[:140],
+                    "can_push": bool((r.get("permissions") or {}).get("push", True)),
+                    "cloned": fn.lower() in local})
     return out
 
 
@@ -1008,77 +829,38 @@ def ensure_clone(brain: str, brain_root: str, full_name: str) -> Dict[str, Any]:
         meta = gh.repo(full_name)
     except GitHubError as e:
         if e.status == 404:
-            raise RepoError(
-                _c(
-                    f'Không thấy repository {full_name}, hoặc token chưa được cấp quyền vào repository này.',
-                    f'Repository {full_name} not found, or the token has no access to it.',
-                )
-            )
-        raise RepoError(
-            _c(
-                f'Không đọc được repository {full_name}: {e}',
-                f'Could not read repository {full_name}: {e}',
-            )
-        )
-    full_name = meta.get('full_name') or full_name
-    default_branch = meta.get('default_branch') or 'main'
-    clone_url = meta.get('clone_url') or f'https://github.com/{full_name}.git'
-    can_push = bool((meta.get('permissions') or {}).get('push', True))
+            raise RepoError(_c(f"Không thấy repository {full_name}, hoặc token chưa được cấp quyền vào repository này.",
+                               f"Repository {full_name} not found, or the token has no access to it."))
+        raise RepoError(_c(f"Không đọc được repository {full_name}: {e}", f"Could not read repository {full_name}: {e}"))
+    full_name = meta.get("full_name") or full_name
+    default_branch = meta.get("default_branch") or "main"
+    clone_url = meta.get("clone_url") or f"https://github.com/{full_name}.git"
+    can_push = bool((meta.get("permissions") or {}).get("push", True))
     dest = clone_path(brain_root, full_name)
     with _repo_lock(str(dest)):
         rec = find(brain, full_name)
-        if dest.is_dir() and (dest / '.git').exists():
+        if dest.is_dir() and (dest / ".git").exists():
             # `origin` follows GitHub's own answer: a URL that drifted, or that a chat's shell rewrote, is put back
             # before the token goes anywhere (auth_env refuses a clone whose origin is not this URL).
-            git(['remote', 'set-url', 'origin', clone_url], str(dest), check=False)
-            git(
-                ['fetch', '--prune', 'origin'],
-                str(dest),
-                auth=True,
-                timeout=CLONE_TIMEOUT,
-                origin=clone_url,
-            )
+            git(["remote", "set-url", "origin", clone_url], str(dest), check=False)
+            git(["fetch", "--prune", "origin"], str(dest), auth=True, timeout=CLONE_TIMEOUT, origin=clone_url)
         else:
             if dest.exists():
-                shutil.rmtree(
-                    dest, ignore_errors=True
-                )  # a half-finished clone from a crash, never user work
+                shutil.rmtree(dest, ignore_errors=True)   # a half-finished clone from a crash, never user work
             dest.parent.mkdir(parents=True, exist_ok=True)
-            git(
-                ['clone', '--filter=blob:none', '--no-tags', clone_url, str(dest)],
-                str(dest.parent),
-                auth=True,
-                timeout=CLONE_TIMEOUT,
-                origin=clone_url,
-            )
+            git(["clone", "--filter=blob:none", "--no-tags", clone_url, str(dest)], str(dest.parent),
+                auth=True, timeout=CLONE_TIMEOUT, origin=clone_url)
         if not rec:
-            rec = {'id': uuid.uuid4().hex[:12], 'brain': brain, 'added_at': _now()}
+            rec = {"id": uuid.uuid4().hex[:12], "brain": brain, "added_at": _now()}
         # Merge methods the repo allows, in Naota's order of preference (spec 11.1: follow the repo's settings).
-        allowed = [
-            m
-            for m, k in (
-                ('squash', 'allow_squash_merge'),
-                ('merge', 'allow_merge_commit'),
-                ('rebase', 'allow_rebase_merge'),
-            )
-            if meta.get(k, True)
-        ]
-        rec.update(
-            {
-                'full_name': full_name,
-                'path': str(dest),
-                'default_branch': default_branch,
-                'clone_url': clone_url,
-                'private': bool(meta.get('private')),
-                'can_push': can_push,
-                'merge_methods': allowed or ['squash', 'merge', 'rebase'],
-                'fetched_at': _now(),
-            }
-        )
-        folder = coding_store.them_thu_muc(
-            str(dest), brain=brain, ten=full_name.split('/', 1)[1], nguon=SOURCE, repo=full_name
-        )
-        rec['folder_id'] = folder['id']
+        allowed = [m for m, k in (("squash", "allow_squash_merge"), ("merge", "allow_merge_commit"),
+                                  ("rebase", "allow_rebase_merge")) if meta.get(k, True)]
+        rec.update({"full_name": full_name, "path": str(dest), "default_branch": default_branch,
+                    "clone_url": clone_url, "private": bool(meta.get("private")), "can_push": can_push,
+                    "merge_methods": allowed or ["squash", "merge", "rebase"], "fetched_at": _now()})
+        folder = coding_store.them_thu_muc(str(dest), brain=brain, ten=full_name.split("/", 1)[1],
+                                           nguon=SOURCE, repo=full_name)
+        rec["folder_id"] = folder["id"]
         _put(rec)
     return dict(rec)
 
@@ -1091,7 +873,7 @@ def _sid8(sid: str) -> str:
 
 
 def session_branch(sid: str) -> str:
-    return f'naota/{_sid8(sid)}'
+    return f"naota/{_sid8(sid)}"
 
 
 def _worktree_dir(rec: Dict[str, Any], sid: str) -> Path:
@@ -1100,48 +882,31 @@ def _worktree_dir(rec: Dict[str, Any], sid: str) -> Path:
 
 def ensure_worktree(sid: str, rec: Dict[str, Any]) -> Dict[str, str]:
     """This conversation's worktree of the repo, created on `naota/<session>` from origin's default branch."""
-    ensure_identity(
-        rec['path']
-    )  # the engine runs git in the worktree: merge and stash need a committer
-    existing = coding_store.worktree_thu_muc(sid, rec['folder_id'])
+    ensure_identity(rec["path"])       # the engine runs git in the worktree: merge and stash need a committer
+    existing = coding_store.worktree_thu_muc(sid, rec["folder_id"])
     if existing and Path(existing).is_dir():
-        return {'worktree': existing, 'branch': coding_store.nhanh_hien_tai(existing)}
+        return {"worktree": existing, "branch": coding_store.nhanh_hien_tai(existing)}
     dest = _worktree_dir(rec, sid)
     branch = session_branch(sid)
-    clone = rec['path']
+    clone = rec["path"]
     with _repo_lock(clone):
         coding_store.WORKTREE_DIR.mkdir(parents=True, exist_ok=True)
-        git(['worktree', 'prune'], clone, check=False)
-        have = (
-            git(
-                ['rev-parse', '--verify', '--quiet', f'refs/heads/{branch}'], clone, check=False
-            ).returncode
-            == 0
-        )
-        if dest.exists() and not (dest / '.git').exists():
+        git(["worktree", "prune"], clone, check=False)
+        have = git(["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], clone, check=False).returncode == 0
+        if dest.exists() and not (dest / ".git").exists():
             shutil.rmtree(dest, ignore_errors=True)
         if not dest.exists():
-            base_name = (
-                session_base(sid, rec.get('full_name') or '') or rec.get('default_branch') or 'main'
-            )
-            if not have and base_name != (rec.get('default_branch') or 'main'):
-                git(
-                    ['fetch', 'origin', f'+refs/heads/{base_name}:refs/remotes/origin/{base_name}'],
-                    clone,
-                    auth=True,
-                    timeout=300,
-                )
-            base = f'origin/{base_name}'
-            args = (
-                ['worktree', 'add', str(dest), branch]
-                if have
-                else ['worktree', 'add', '-b', branch, str(dest), base]
-            )
+            base_name = session_base(sid, rec.get("full_name") or "") or rec.get("default_branch") or "main"
+            if not have and base_name != (rec.get("default_branch") or "main"):
+                git(["fetch", "origin", f"+refs/heads/{base_name}:refs/remotes/origin/{base_name}"], clone, auth=True,
+                    timeout=300)
+            base = f"origin/{base_name}"
+            args = ["worktree", "add", str(dest), branch] if have else ["worktree", "add", "-b", branch, str(dest), base]
             git(args, clone, **CHECKOUT)
             # The branch tracks nothing yet; the first push sets its upstream.
-            git(['config', f'branch.{branch}.naotaBase', base_name], clone, check=False)
-    coding_store.dat_worktree_thu_muc(sid, rec['folder_id'], str(dest))
-    return {'worktree': str(dest), 'branch': branch}
+            git(["config", f"branch.{branch}.naotaBase", base_name], clone, check=False)
+    coding_store.dat_worktree_thu_muc(sid, rec["folder_id"], str(dest))
+    return {"worktree": str(dest), "branch": branch}
 
 
 def attach(sid: str, brain: str, brain_root: str, full_names: List[str]) -> Dict[str, Any]:
@@ -1150,9 +915,9 @@ def attach(sid: str, brain: str, brain_root: str, full_names: List[str]) -> Dict
     Non-GitHub folders the conversation already has stay where they are (a pinned folder stays the main one). Repos no
     longer in the list are detached, which refuses while their worktree holds unsaved work.
     """
-    sid = str(sid or '').strip()
+    sid = str(sid or "").strip()
     if not sid:
-        raise RepoError(_c('Thiếu mã cuộc trò chuyện.', 'Missing conversation id.'))
+        raise RepoError(_c("Thiếu mã cuộc trò chuyện.", "Missing conversation id."))
     wanted: List[str] = []
     for fn in full_names or []:
         n = norm_full_name(fn)
@@ -1160,11 +925,11 @@ def attach(sid: str, brain: str, brain_root: str, full_names: List[str]) -> Dict
             wanted.append(n)
     recs = [ensure_clone(brain, brain_root, fn) for fn in wanted]
     current = coding_store.thu_muc_cua_phien(sid)
-    keep_other = [r['id'] for r in current if r.get('nguon') != SOURCE]
-    wanted_ids = [r['folder_id'] for r in recs]
+    keep_other = [r["id"] for r in current if r.get("nguon") != SOURCE]
+    wanted_ids = [r["folder_id"] for r in recs]
     for r in current:
-        if r.get('nguon') == SOURCE and r['id'] not in wanted_ids:
-            detach(sid, r.get('repo') or '', brain)
+        if r.get("nguon") == SOURCE and r["id"] not in wanted_ids:
+            detach(sid, r.get("repo") or "", brain)
     coding_store.dat_rang_buoc(sid, thu_muc_ids=keep_other + wanted_ids)
     for rec in recs:
         ensure_worktree(sid, rec)
@@ -1177,11 +942,11 @@ def _attach_one(sid: str, brain: str, brain_root: str, full_name: str) -> Dict[s
     A folder bound without its worktree would put the engine in the shared clone, so a failure takes the binding off
     again before it is raised."""
     rec = ensure_clone(brain, brain_root, full_name)
-    ids = [r['id'] for r in coding_store.thu_muc_cua_phien(sid)]
-    fresh = rec['folder_id'] not in ids
+    ids = [r["id"] for r in coding_store.thu_muc_cua_phien(sid)]
+    fresh = rec["folder_id"] not in ids
     try:
         if fresh:
-            coding_store.dat_rang_buoc(sid, thu_muc_ids=ids + [rec['folder_id']])
+            coding_store.dat_rang_buoc(sid, thu_muc_ids=ids + [rec["folder_id"]])
         ensure_worktree(sid, rec)
     except Exception:
         if fresh:
@@ -1199,15 +964,11 @@ def add(sid: str, brain: str, brain_root: str, full_name: str) -> Dict[str, Any]
     The picker used to send the whole list (`attach`) for every tick. One repo that could not come off (unsaved work)
     then refused the request as a whole, so the repo just ticked was dropped with it and the chat "jumped back" to the
     old one. Adding and removing are separate requests now: this one, and `detach`."""
-    sid = str(sid or '').strip()
+    sid = str(sid or "").strip()
     if not sid:
-        raise RepoError(_c('Thiếu mã cuộc trò chuyện.', 'Missing conversation id.'))
+        raise RepoError(_c("Thiếu mã cuộc trò chuyện.", "Missing conversation id."))
     n = norm_full_name(full_name)
-    on_chat = {
-        str(r.get('repo') or '').lower()
-        for r in coding_store.thu_muc_cua_phien(sid)
-        if r.get('nguon') == SOURCE
-    }
+    on_chat = {str(r.get("repo") or "").lower() for r in coding_store.thu_muc_cua_phien(sid) if r.get("nguon") == SOURCE}
     if n.lower() not in on_chat:
         _attach_one(sid, brain, brain_root, n)
     return session_view(sid, brain)
@@ -1229,13 +990,13 @@ def prepare(brain: str, brain_root: str, full_names: List[str]) -> List[str]:
         n = norm_full_name(fn)
         if n.lower() in {o.lower() for o in out}:
             continue
-        out.append(ensure_clone(brain, brain_root, n)['full_name'])
+        out.append(ensure_clone(brain, brain_root, n)["full_name"])
     return out
 
 
 def seeded(sid: str) -> List[str]:
     """Lower-cased names of the inherited repos this chat was already given (or already had)."""
-    got = (_load().get('seeded') or {}).get(str(sid or ''), [])
+    got = (_load().get("seeded") or {}).get(str(sid or ""), [])
     return [str(x) for x in got] if isinstance(got, list) else []
 
 
@@ -1244,7 +1005,7 @@ def _mark_seeded(sid: str, names: List[str]) -> None:
         return
     with _lock:
         d = _load()
-        per = d.setdefault('seeded', {}).setdefault(str(sid), [])
+        per = d.setdefault("seeded", {}).setdefault(str(sid), [])
         for n in names:
             if n.lower() not in per:
                 per.append(n.lower())
@@ -1254,7 +1015,7 @@ def _mark_seeded(sid: str, names: List[str]) -> None:
 def _forget_seeds(sid: str) -> None:
     with _lock:
         d = _load()
-        if (d.get('seeded') or {}).pop(str(sid), None) is not None:
+        if (d.get("seeded") or {}).pop(str(sid), None) is not None:
             _save(d)
 
 
@@ -1265,8 +1026,8 @@ def seed_session(sid: str, brain: str, brain_root: str, full_names: List[str]) -
     A repo that fails (GitHub disconnected, no access) is not marked, so the next turn tries again.
     Returns {"attached": [names], "failed": [{"full_name", "error"}]}.
     """
-    sid = str(sid or '').strip()
-    out: Dict[str, Any] = {'attached': [], 'failed': []}
+    sid = str(sid or "").strip()
+    out: Dict[str, Any] = {"attached": [], "failed": []}
     if not sid or not full_names:
         return out
     done = set(seeded(sid))
@@ -1280,37 +1041,29 @@ def seed_session(sid: str, brain: str, brain_root: str, full_names: List[str]) -
             todo.append(n)
     if not todo:
         return out
-    on_chat = {
-        str(r.get('repo') or '').lower()
-        for r in coding_store.thu_muc_cua_phien(sid)
-        if r.get('nguon') == SOURCE
-    }
+    on_chat = {str(r.get("repo") or "").lower() for r in coding_store.thu_muc_cua_phien(sid) if r.get("nguon") == SOURCE}
     marked: List[str] = []
     for n in todo:
         if n.lower() in on_chat:
-            marked.append(
-                n
-            )  # already picked in the composer: nothing to add, only remember it was offered
+            marked.append(n)          # already picked in the composer: nothing to add, only remember it was offered
             continue
         try:
             rec = _attach_one(sid, brain, brain_root, n)
         except Exception as e:  # noqa: BLE001 - one repo failing must not stop the turn or the other repos
-            out['failed'].append({'full_name': n, 'error': str(e) or type(e).__name__})
+            out["failed"].append({"full_name": n, "error": str(e) or type(e).__name__})
             continue
-        out['attached'].append(rec.get('full_name') or n)
+        out["attached"].append(rec.get("full_name") or n)
         marked.append(n)
     _mark_seeded(sid, marked)
     return out
 
 
 def _rec_for_folder(brain: str, folder: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    fn = folder.get('repo') or ''
+    fn = folder.get("repo") or ""
     if not fn:
         return None
     try:
-        return find(brain, fn) or next(
-            (r for r in list_local() if r.get('folder_id') == folder.get('id')), None
-        )
+        return find(brain, fn) or next((r for r in list_local() if r.get("folder_id") == folder.get("id")), None)
     except RepoError:
         return None
 
@@ -1319,19 +1072,19 @@ def _risk_of(path: str) -> tuple:
     """What deleting `path` would lose: ("dirty", 0) for edits not committed, ("unpushed", n) for commits GitHub does
     not have, ("", 0) when it is safe."""
     if not Path(path).is_dir():
-        return '', 0
+        return "", 0
     if is_dirty(path):
-        return 'dirty', 0
+        return "dirty", 0
     n = unpushed_count(path)
-    return ('unpushed', n) if n else ('', 0)
+    return ("unpushed", n) if n else ("", 0)
 
 
 def _risk_text(kind: str, n: int) -> str:
-    if kind == 'dirty':
-        return _c('còn sửa đổi chưa commit', 'has uncommitted changes')
-    if kind == 'unpushed':
-        return _c(f'còn {n} commit chưa đẩy lên GitHub', f'has {n} commit(s) not pushed to GitHub')
-    return ''
+    if kind == "dirty":
+        return _c("còn sửa đổi chưa commit", "has uncommitted changes")
+    if kind == "unpushed":
+        return _c(f"còn {n} commit chưa đẩy lên GitHub", f"has {n} commit(s) not pushed to GitHub")
+    return ""
 
 
 def _work_at_risk(path: str) -> str:
@@ -1341,48 +1094,38 @@ def _work_at_risk(path: str) -> str:
 
 def _remove_worktree(clone: str, wt: str) -> None:
     if Path(clone).is_dir():
-        git(['worktree', 'remove', '--force', wt], clone, check=False)
-        git(['worktree', 'prune'], clone, check=False)
+        git(["worktree", "remove", "--force", wt], clone, check=False)
+        git(["worktree", "prune"], clone, check=False)
     if Path(wt).exists():
         shutil.rmtree(wt, ignore_errors=True)
 
 
-def detach(sid: str, full_name: str, brain: str = '', force: bool = False) -> Dict[str, Any]:
+def detach(sid: str, full_name: str, brain: str = "", force: bool = False) -> Dict[str, Any]:
     """Remove a repo from ONE conversation. The clone stays in the brain; this chat's worktree goes when it is safe."""
     full_name = norm_full_name(full_name)
-    folders = [
-        r
-        for r in coding_store.thu_muc_cua_phien(sid)
-        if r.get('nguon') == SOURCE and str(r.get('repo') or '').lower() == full_name.lower()
-    ]
+    folders = [r for r in coding_store.thu_muc_cua_phien(sid)
+               if r.get("nguon") == SOURCE and str(r.get("repo") or "").lower() == full_name.lower()]
     if not folders:
-        return {'ok': True, 'detached': False}
+        return {"ok": True, "detached": False}
     folder = folders[0]
-    wt = coding_store.worktree_thu_muc(sid, folder['id'])
+    wt = coding_store.worktree_thu_muc(sid, folder["id"])
     if wt and not force:
         kind, n = _risk_of(wt)
         if kind:
             risk = _risk_text(kind, n)
             # The code lets the picker ask "detach anyway?" on that row (force) instead of leaving a dead end.
-            raise RepoError(
-                _c(
-                    f'Chưa bỏ được {full_name} khỏi cuộc trò chuyện: nhánh của cuộc này {risk} (tại {wt}).',
-                    f"Cannot detach {full_name}: this chat's branch {risk} (at {wt}).",
-                ),
-                code='work_at_risk',
-                data={'full_name': full_name, 'risk': kind, 'count': n},
-            )
+            raise RepoError(_c(f"Chưa bỏ được {full_name} khỏi cuộc trò chuyện: nhánh của cuộc này {risk} (tại {wt}).",
+                               f"Cannot detach {full_name}: this chat's branch {risk} (at {wt})."),
+                            code="work_at_risk", data={"full_name": full_name, "risk": kind, "count": n})
     if wt:
-        _remove_worktree(folder['duong_dan'], wt)
-    coding_store.dat_worktree_thu_muc(sid, folder['id'], '')
-    ids = [r['id'] for r in coding_store.thu_muc_cua_phien(sid) if r['id'] != folder['id']]
+        _remove_worktree(folder["duong_dan"], wt)
+    coding_store.dat_worktree_thu_muc(sid, folder["id"], "")
+    ids = [r["id"] for r in coding_store.thu_muc_cua_phien(sid) if r["id"] != folder["id"]]
     coding_store.dat_rang_buoc(sid, thu_muc_ids=ids)
-    return {'ok': True, 'detached': True}
+    return {"ok": True, "detached": True}
 
 
-def remove_from_brain(
-    brain: str, full_name: str, busy: Optional[List[str]] = None
-) -> Dict[str, Any]:
+def remove_from_brain(brain: str, full_name: str, busy: Optional[List[str]] = None) -> Dict[str, Any]:
     """Delete the local clone and every worktree of it. GitHub is never called (section 5.3).
 
     Refuses, naming each place, while a job runs on it (`busy`), or while the clone or any worktree holds
@@ -1390,45 +1133,37 @@ def remove_from_brain(
     """
     rec = find(brain, full_name)
     if not rec:
-        raise RepoError(
-            _c(
-                f'Brain này không có repository {full_name}.',
-                f'This brain has no repository {full_name}.',
-            )
-        )
+        raise RepoError(_c(f"Brain này không có repository {full_name}.", f"This brain has no repository {full_name}."))
     problems: List[str] = []
     for b in busy or []:
-        problems.append(_c(f'đang có việc chạy: {b}', f'a job is running: {b}'))
-    risk = _work_at_risk(rec['path'])
+        problems.append(_c(f"đang có việc chạy: {b}", f"a job is running: {b}"))
+    risk = _work_at_risk(rec["path"])
     if risk:
         problems.append(f"{rec['path']}: {risk}")
-    users = coding_store.sessions_using(rec.get('folder_id') or '')
+    users = coding_store.sessions_using(rec.get("folder_id") or "")
     for sid in users:
-        wt = coding_store.worktree_thu_muc(sid, rec['folder_id'])
-        r = _work_at_risk(wt) if wt else ''
+        wt = coding_store.worktree_thu_muc(sid, rec["folder_id"])
+        r = _work_at_risk(wt) if wt else ""
         if r:
-            problems.append(f'{wt}: {r}')
+            problems.append(f"{wt}: {r}")
     if problems:
-        raise RepoError(
-            _c('Chưa gỡ được, để khỏi mất việc: ', 'Not removed, to avoid losing work: ')
-            + '; '.join(problems)
-        )
+        raise RepoError(_c("Chưa gỡ được, để khỏi mất việc: ", "Not removed, to avoid losing work: ") + "; ".join(problems))
     for sid in users:
-        wt = coding_store.worktree_thu_muc(sid, rec['folder_id'])
+        wt = coding_store.worktree_thu_muc(sid, rec["folder_id"])
         if wt:
-            _remove_worktree(rec['path'], wt)
-            coding_store.dat_worktree_thu_muc(sid, rec['folder_id'], '')
-        ids = [r['id'] for r in coding_store.thu_muc_cua_phien(sid) if r['id'] != rec['folder_id']]
+            _remove_worktree(rec["path"], wt)
+            coding_store.dat_worktree_thu_muc(sid, rec["folder_id"], "")
+        ids = [r["id"] for r in coding_store.thu_muc_cua_phien(sid) if r["id"] != rec["folder_id"]]
         coding_store.dat_rang_buoc(sid, thu_muc_ids=ids)
-    path = Path(rec['path']).resolve()
+    path = Path(rec["path"]).resolve()
     root = REPOS_DIR.resolve()
     # Only ever delete inside STATE_DIR/repos: a registry edited by hand must not be able to point rmtree elsewhere.
     if root in path.parents and path.exists():
         shutil.rmtree(path, ignore_errors=False, onerror=_force_remove)
-    if rec.get('folder_id'):
-        coding_store.bo_thu_muc(rec['folder_id'])
-    _drop(rec['id'])
-    return {'ok': True, 'removed': rec['full_name'], 'github_untouched': True}
+    if rec.get("folder_id"):
+        coding_store.bo_thu_muc(rec["folder_id"])
+    _drop(rec["id"])
+    return {"ok": True, "removed": rec["full_name"], "github_untouched": True}
 
 
 def _force_remove(func, path, _exc):
@@ -1443,29 +1178,21 @@ def _force_remove(func, path, _exc):
 # ============================================================
 # Views
 # ============================================================
-def session_repos(sid: str, brain: str = '') -> List[Dict[str, Any]]:
+def session_repos(sid: str, brain: str = "") -> List[Dict[str, Any]]:
     """GitHub repos attached to a conversation, with this chat's worktree and branch."""
     out = []
     for folder in coding_store.thu_muc_cua_phien(sid):
-        if folder.get('nguon') != SOURCE:
+        if folder.get("nguon") != SOURCE:
             continue
         rec = _rec_for_folder(brain, folder) or {}
-        wt = coding_store.worktree_thu_muc(sid, folder['id'])
-        out.append(
-            {
-                'full_name': folder.get('repo') or rec.get('full_name') or '',
-                'folder_id': folder['id'],
-                'clone': folder['duong_dan'],
-                'worktree': wt,
-                'branch': coding_store.nhanh_hien_tai(wt) if wt and Path(wt).is_dir() else '',
-                'default_branch': rec.get('default_branch') or '',
-                'repo_id': rec.get('id') or '',
-                'base_branch': session_base(sid, folder.get('repo') or rec.get('full_name') or '')
-                or rec.get('default_branch')
-                or 'main',
-                'can_push': rec.get('can_push', True),
-            }
-        )
+        wt = coding_store.worktree_thu_muc(sid, folder["id"])
+        out.append({"full_name": folder.get("repo") or rec.get("full_name") or "", "folder_id": folder["id"],
+                    "clone": folder["duong_dan"], "worktree": wt,
+                    "branch": coding_store.nhanh_hien_tai(wt) if wt and Path(wt).is_dir() else "",
+                    "default_branch": rec.get("default_branch") or "", "repo_id": rec.get("id") or "",
+                    "base_branch": session_base(sid, folder.get("repo") or rec.get("full_name") or "")
+                    or rec.get("default_branch") or "main",
+                    "can_push": rec.get("can_push", True)})
     return out
 
 
@@ -1477,128 +1204,89 @@ def set_base(sid: str, brain: str, full_name: str, base: str) -> Dict[str, Any]:
     """
     fn = norm_full_name(full_name)
     base = norm_branch(base)
-    repo = next(
-        (r for r in session_repos(sid, brain) if r['full_name'].lower() == fn.lower()), None
-    )
+    repo = next((r for r in session_repos(sid, brain) if r["full_name"].lower() == fn.lower()), None)
     if not repo:
-        raise RepoError(
-            _c(f'{fn} chưa gắn vào cuộc trò chuyện này.', f'{fn} is not attached to this chat.')
-        )
-    if base == repo['base_branch']:
+        raise RepoError(_c(f"{fn} chưa gắn vào cuộc trò chuyện này.", f"{fn} is not attached to this chat."))
+    if base == repo["base_branch"]:
         return session_view(sid, brain)
-    if base not in branches(fn)['items']:
-        raise RepoError(
-            _c(f'Không thấy nhánh {base} trên GitHub.', f'Branch {base} does not exist on GitHub.')
-        )
-    wt = repo.get('worktree') or ''
+    if base not in branches(fn)["items"]:
+        raise RepoError(_c(f"Không thấy nhánh {base} trên GitHub.", f"Branch {base} does not exist on GitHub."))
+    wt = repo.get("worktree") or ""
     if wt and Path(wt).is_dir():
         if is_dirty(wt):
-            raise RepoError(
-                _c(
-                    f'{fn}: còn sửa đổi chưa lưu trong cuộc này, xong việc đó rồi đổi nhánh.',
-                    f'{fn}: this chat still has unsaved edits; finish that work before changing branch.',
-                )
-            )
+            raise RepoError(_c(f"{fn}: còn sửa đổi chưa lưu trong cuộc này, xong việc đó rồi đổi nhánh.",
+                               f"{fn}: this chat still has unsaved edits; finish that work before changing branch."))
         try:
-            ahead = int(
-                git_out(['rev-list', '--count', f"origin/{repo['base_branch']}..HEAD"], wt) or 0
-            )
+            ahead = int(git_out(["rev-list", "--count", f"origin/{repo['base_branch']}..HEAD"], wt) or 0)
         except (RepoError, ValueError):
             ahead = 1
         if ahead:
-            raise RepoError(
-                _c(
-                    f"{fn}: nhánh của cuộc này đang có việc chưa merge vào {repo['base_branch']}. "
-                    "Xong việc đó (hoặc mở cuộc trò chuyện mới) rồi đổi nhánh.",
-                    f"{fn}: this chat's branch has work not merged into {repo['base_branch']} yet. Finish it "
-                    "(or start a new chat) before changing branch.",
-                )
-            )
-        git(
-            ['fetch', 'origin', f'+refs/heads/{base}:refs/remotes/origin/{base}'],
-            wt,
-            auth=True,
-            timeout=300,
-        )
+            raise RepoError(_c(f"{fn}: nhánh của cuộc này đang có việc chưa merge vào {repo['base_branch']}. "
+                               "Xong việc đó (hoặc mở cuộc trò chuyện mới) rồi đổi nhánh.",
+                               f"{fn}: this chat's branch has work not merged into {repo['base_branch']} yet. Finish it "
+                               "(or start a new chat) before changing branch."))
+        git(["fetch", "origin", f"+refs/heads/{base}:refs/remotes/origin/{base}"], wt, auth=True, timeout=300)
         cur = coding_store.nhanh_hien_tai(wt) or session_branch(sid)
-        git(['checkout', '-q', '-B', cur, f'origin/{base}'], wt, **CHECKOUT)
-        git(['config', f'branch.{cur}.naotaBase', base], wt, check=False)
-    _set_session_base(sid, fn, '' if base == (repo.get('default_branch') or 'main') else base)
+        git(["checkout", "-q", "-B", cur, f"origin/{base}"], wt, **CHECKOUT)
+        git(["config", f"branch.{cur}.naotaBase", base], wt, check=False)
+    _set_session_base(sid, fn, "" if base == (repo.get("default_branch") or "main") else base)
     return session_view(sid, brain)
 
 
-def session_view(sid: str, brain: str = '') -> Dict[str, Any]:
-    return {'ok': True, 'repos': session_repos(sid, brain)}
+def session_view(sid: str, brain: str = "") -> Dict[str, Any]:
+    return {"ok": True, "repos": session_repos(sid, brain)}
 
 
 def local_view(brain: str) -> List[Dict[str, Any]]:
     out = []
     for r in list_local(brain):
-        users = coding_store.sessions_using(r.get('folder_id') or '')
-        out.append(
-            {
-                'full_name': r['full_name'],
-                'path': r['path'],
-                'exists': Path(r['path']).is_dir(),
-                'default_branch': r.get('default_branch') or '',
-                'chats': len(users),
-                'auto_merge': auto_merge_on(r),
-                'review': review_settings(r),
-                'fetched_at': r.get('fetched_at') or 0,
-            }
-        )
+        users = coding_store.sessions_using(r.get("folder_id") or "")
+        out.append({"full_name": r["full_name"], "path": r["path"], "exists": Path(r["path"]).is_dir(),
+                    "default_branch": r.get("default_branch") or "", "chats": len(users),
+                    "auto_merge": auto_merge_on(r), "review": review_settings(r), "fetched_at": r.get("fetched_at") or 0})
     return out
 
 
-def prompt_block(sid: str, brain: str = '') -> str:
+def prompt_block(sid: str, brain: str = "") -> str:
     """Prompt lines naming the conversation's GitHub repos and where to edit them. "" when none is attached.
 
     Prompt text stays Vietnamese like the other coding blocks (docs/quy-uoc-dev.md: prompts are not translated).
     """
     try:
-        repos = [r for r in session_repos(sid, brain) if r.get('worktree')]
+        repos = [r for r in session_repos(sid, brain) if r.get("worktree")]
     except Exception:
-        return ''
+        return ""
     if not repos:
-        return ''
-    lines = ['', '# === REPO GITHUB CỦA CUỘC TRÒ CHUYỆN NÀY ===']
+        return ""
+    lines = ["", "# === REPO GITHUB CỦA CUỘC TRÒ CHUYỆN NÀY ==="]
     for r in repos:
-        lines.append(
-            f"- {r['full_name']}: sửa trong {r['worktree']} (nhánh {r['branch'] or session_branch(sid)}, "
-            f"tách từ {r.get('base_branch') or r['default_branch'] or 'main'})"
-        )
-    lines.append(
-        'Chỉ sửa trong các thư mục trên, KHÔNG sửa bản clone gốc. KHÔNG tự `git push`, không tự merge, '
-        'không đổi remote: việc đẩy lên GitHub do Naota làm.'
-    )
-    lines.append(
-        'Trước khi kết thúc lượt có sửa code: tự chạy test và lint của repo. Sửa lỗi thì viết hoặc chạy một '
-        'test TÁI HIỆN lỗi trước (đỏ), sửa, rồi chạy lại đúng test đó cho xanh. KHÔNG bỏ qua, xoá hay nới '
-        'test, không sửa workflow CI để cho xanh. Sau mỗi lượt Naota tự chạy bộ kiểm tra của repo; xanh thì Naota '
-        'tự commit, đẩy lên nhánh của cuộc này, mở PR và theo dõi CI. CI đỏ thì Naota mở một lượt sửa '
-        'kèm log, tối đa 3 vòng. CI xanh thì Naota tự merge nếu repo bật tự merge (mặc định bật).'
-    )
+        lines.append(f"- {r['full_name']}: sửa trong {r['worktree']} (nhánh {r['branch'] or session_branch(sid)}, "
+                     f"tách từ {r.get('base_branch') or r['default_branch'] or 'main'})")
+    lines.append("Chỉ sửa trong các thư mục trên, KHÔNG sửa bản clone gốc. KHÔNG tự `git push`, không tự merge, "
+                 "không đổi remote: việc đẩy lên GitHub do Naota làm.")
+    lines.append("Trước khi kết thúc lượt có sửa code: tự chạy test và lint của repo. Sửa lỗi thì viết hoặc chạy một "
+                 "test TÁI HIỆN lỗi trước (đỏ), sửa, rồi chạy lại đúng test đó cho xanh. KHÔNG bỏ qua, xoá hay nới "
+                 "test, không sửa workflow CI để cho xanh. Sau mỗi lượt Naota tự chạy bộ kiểm tra của repo; xanh thì Naota "
+                 "tự commit, đẩy lên nhánh của cuộc này, mở PR và theo dõi CI. CI đỏ thì Naota mở một lượt sửa "
+                 "kèm log, tối đa 3 vòng. CI xanh thì Naota tự merge nếu repo bật tự merge (mặc định bật).")
     lines += _work_state_lines(sid, repos)
     # Spec 7.1: the repo's own rules reach every engine, not only the ones that read CLAUDE.md natively.
     # Spec 13.1: plus the lessons Naota wrote down for this repo after real failures (kept in the brain).
     try:
         import github_gate
         import github_work
-
         for r in repos:
-            lessons = github_work.read_lessons(brain, r['full_name'])
+            lessons = github_work.read_lessons(brain, r["full_name"])
             if lessons:
                 lines.append(f"Bài học đã ghi cho repo {r['full_name']} (từ lỗi thật trước đây):")
-                lines += [f'- {x}' for x in lessons]
-            rules = github_gate.repo_rules(r['worktree'])
-            if rules['files']:
-                lines.append(
-                    f"Luật của repo {r['full_name']} (đọc đủ ở: {', '.join(rules['files'])}):"
-                )
-                lines.append(rules['text'])
+                lines += [f"- {x}" for x in lessons]
+            rules = github_gate.repo_rules(r["worktree"])
+            if rules["files"]:
+                lines.append(f"Luật của repo {r['full_name']} (đọc đủ ở: {', '.join(rules['files'])}):")
+                lines.append(rules["text"])
     except Exception:
         pass
-    return '\n'.join(lines) + '\n'
+    return "\n".join(lines) + "\n"
 
 
 def _work_state_lines(sid: str, repos: List[Dict[str, Any]]) -> List[str]:
@@ -1608,36 +1296,25 @@ def _work_state_lines(sid: str, repos: List[Dict[str, Any]]) -> List[str]:
     edit code just to trigger a push."""
     try:
         import github_work
-
         out = []
         for r in repos:
-            row = github_work.st().get(sid, r['full_name']) or {}
+            row = github_work.st().get(sid, r["full_name"]) or {}
             if not row:
                 continue
-            fn = r['full_name']
+            fn = r["full_name"]
             if github_work.ship_failed(row):
-                out.append(
-                    f"Trạng thái {fn}: code đã commit trên máy nhưng CHƯA lên GitHub. Lý do: "
-                    f"{row.get('stuck_reason') or '?'} Không cần sửa code hay làm lại gì để đẩy: Naota tự đẩy lại "
-                    "ngay sau lượt này, định kỳ vài phút một lần, và ngay khi GitHub được kết nối lại; nút Đẩy lại "
-                    "ở bảng GitHub của cuộc này cũng được."
-                )
-            elif row.get('pr_number'):
-                out.append(
-                    f"Trạng thái {fn}: nhánh {row.get('branch')}, PR #{row['pr_number']} {row.get('pr_url') or ''}, "
-                    f"CI {row.get('ci')}, PR {row.get('integ')}"
-                    + (
-                        f", đang kẹt: {row['stuck_reason']}"
-                        if row.get('exec') == 'stuck' and row.get('stuck_reason')
-                        else ''
-                    )
-                    + '.'
-                )
+                out.append(f"Trạng thái {fn}: code đã commit trên máy nhưng CHƯA lên GitHub. Lý do: "
+                           f"{row.get('stuck_reason') or '?'} Không cần sửa code hay làm lại gì để đẩy: Naota tự đẩy lại "
+                           "ngay sau lượt này, định kỳ vài phút một lần, và ngay khi GitHub được kết nối lại; nút Đẩy lại "
+                           "ở bảng GitHub của cuộc này cũng được.")
+            elif row.get("pr_number"):
+                out.append(f"Trạng thái {fn}: nhánh {row.get('branch')}, PR #{row['pr_number']} {row.get('pr_url') or ''}, "
+                           f"CI {row.get('ci')}, PR {row.get('integ')}"
+                           + (f", đang kẹt: {row['stuck_reason']}" if row.get("exec") == "stuck" and row.get("stuck_reason")
+                              else "") + ".")
         if out:
-            out.append(
-                'Người dùng bảo đẩy lên hay merge thì nói đúng trạng thái trên và việc Naota sẽ làm tiếp; KHÔNG nói '
-                'là mình không được làm, KHÔNG bảo họ tự chạy git, KHÔNG đề nghị sửa code chỉ để kích hoạt việc đẩy.'
-            )
+            out.append("Người dùng bảo đẩy lên hay merge thì nói đúng trạng thái trên và việc Naota sẽ làm tiếp; KHÔNG nói "
+                       "là mình không được làm, KHÔNG bảo họ tự chạy git, KHÔNG đề nghị sửa code chỉ để kích hoạt việc đẩy.")
         return out
     except Exception:
         return []
@@ -1651,49 +1328,37 @@ def forget_session(sid: str) -> Dict[str, Any]:
     """
     kept: List[str] = []
     for folder in coding_store.thu_muc_cua_phien(sid):
-        if folder.get('nguon') != SOURCE:
+        if folder.get("nguon") != SOURCE:
             continue
-        wt = coding_store.worktree_thu_muc(sid, folder['id'])
+        wt = coding_store.worktree_thu_muc(sid, folder["id"])
         if not wt:
             continue
         if _work_at_risk(wt):
             kept.append(wt)
             continue
-        _remove_worktree(folder['duong_dan'], wt)
-        coding_store.dat_worktree_thu_muc(sid, folder['id'], '')
+        _remove_worktree(folder["duong_dan"], wt)
+        coding_store.dat_worktree_thu_muc(sid, folder["id"], "")
     _forget_seeds(sid)
     if not kept:
         coding_store.xoa_rang_buoc(sid)
         _forget_bases(sid)
-    return {'kept': kept}
+    return {"kept": kept}
 
 
-def set_checks(
-    brain: str, full_name: str, checks: Optional[List[Dict[str, str]]]
-) -> Dict[str, Any]:
+def set_checks(brain: str, full_name: str, checks: Optional[List[Dict[str, str]]]) -> Dict[str, Any]:
     """Save the repo's local check commands (None = go back to the suggested ones)."""
     rec = find(brain, full_name)
     if not rec:
-        raise RepoError(
-            _c(
-                f'Brain này không có repository {full_name}.',
-                f'This brain has no repository {full_name}.',
-            )
-        )
+        raise RepoError(_c(f"Brain này không có repository {full_name}.", f"This brain has no repository {full_name}."))
     if checks is None:
-        rec.pop('checks', None)
+        rec.pop("checks", None)
     else:
         clean = []
         for c in checks:
-            run = str((c or {}).get('run') or '').strip()
+            run = str((c or {}).get("run") or "").strip()
             if run:
-                clean.append(
-                    {
-                        'name': str((c or {}).get('name') or run.splitlines()[0])[:80],
-                        'run': run[:2000],
-                    }
-                )
-        rec['checks'] = clean[:30]
+                clean.append({"name": str((c or {}).get("name") or run.splitlines()[0])[:80], "run": run[:2000]})
+        rec["checks"] = clean[:30]
     _put(rec)
     return get_checks(brain, full_name)
 
@@ -1701,59 +1366,39 @@ def set_checks(
 def get_checks(brain: str, full_name: str) -> Dict[str, Any]:
     rec = find(brain, full_name)
     if not rec:
-        raise RepoError(
-            _c(
-                f'Brain này không có repository {full_name}.',
-                f'This brain has no repository {full_name}.',
-            )
-        )
+        raise RepoError(_c(f"Brain này không có repository {full_name}.", f"This brain has no repository {full_name}."))
     import github_gate
-
-    suggested = github_gate.suggest_checks(rec['path']) if Path(rec['path']).is_dir() else []
-    saved = rec.get('checks')
-    return {
-        'full_name': rec['full_name'],
-        'custom': isinstance(saved, list),
-        'checks': saved if isinstance(saved, list) else suggested,
-        'suggested': suggested,
-    }
+    suggested = github_gate.suggest_checks(rec["path"]) if Path(rec["path"]).is_dir() else []
+    saved = rec.get("checks")
+    return {"full_name": rec["full_name"], "custom": isinstance(saved, list),
+            "checks": saved if isinstance(saved, list) else suggested, "suggested": suggested}
 
 
 def auto_merge_on(rec: Dict[str, Any]) -> bool:
     """Spec 11.1: green CI merges on its own; a per-repo switch turns it off. Default on."""
-    return rec.get('auto_merge', True) is not False
+    return rec.get("auto_merge", True) is not False
 
 
 def set_auto_merge(brain: str, full_name: str, on: bool) -> Dict[str, Any]:
     rec = find(brain, full_name)
     if not rec:
-        raise RepoError(
-            _c(
-                f'Brain này không có repository {full_name}.',
-                f'This brain has no repository {full_name}.',
-            )
-        )
-    rec['auto_merge'] = bool(on)
+        raise RepoError(_c(f"Brain này không có repository {full_name}.", f"This brain has no repository {full_name}."))
+    rec["auto_merge"] = bool(on)
     _put(rec)
-    return {'full_name': rec['full_name'], 'auto_merge': bool(on)}
+    return {"full_name": rec["full_name"], "auto_merge": bool(on)}
 
 
 def review_settings(rec: Dict[str, Any]) -> Dict[str, Any]:
     """Cross review of one repo ("the person decides, not Naota"). Off by default; when on, Naota
     reviews each green commit before merging, on `provider` when one is pinned, else on the background model."""
-    r = rec.get('review') if isinstance(rec.get('review'), dict) else {}
-    return {'on': r.get('on') is True, 'provider': str(r.get('provider') or '')}
+    r = rec.get("review") if isinstance(rec.get("review"), dict) else {}
+    return {"on": r.get("on") is True, "provider": str(r.get("provider") or "")}
 
 
-def set_review(brain: str, full_name: str, on: bool, provider: str = '') -> Dict[str, Any]:
+def set_review(brain: str, full_name: str, on: bool, provider: str = "") -> Dict[str, Any]:
     rec = find(brain, full_name)
     if not rec:
-        raise RepoError(
-            _c(
-                f'Brain này không có repository {full_name}.',
-                f'This brain has no repository {full_name}.',
-            )
-        )
-    rec['review'] = {'on': bool(on), 'provider': str(provider or '').strip()[:64]}
+        raise RepoError(_c(f"Brain này không có repository {full_name}.", f"This brain has no repository {full_name}."))
+    rec["review"] = {"on": bool(on), "provider": str(provider or "").strip()[:64]}
     _put(rec)
-    return {'full_name': rec['full_name'], 'review': review_settings(rec)}
+    return {"full_name": rec["full_name"], "review": review_settings(rec)}

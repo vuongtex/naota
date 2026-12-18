@@ -13,7 +13,6 @@ forever).
 Kept out of turn_context.py on purpose: that file is pinned by the native qualification evidence
 (improvement_claude.PROFILE_SOURCES), so this module works through its table instead of editing it.
 """
-
 from __future__ import annotations
 
 import contextvars
@@ -28,7 +27,7 @@ class _LaneBinding(tc._Binding):
     """A binding that mirrors the turn it is attached to: alive, turn and key list are the owner turn's own, so the
     turn's reset() ends everything done in the lane's context (current() reads None, minted keys are dropped)."""
 
-    def __init__(self):  # no super().__init__: every slot is a view on the owner
+    def __init__(self):   # no super().__init__: every slot is a view on the owner
         self.owner = None
 
     @property
@@ -74,7 +73,7 @@ class Lane:
             tc._KEYS[self.key] = (tc._copy(b.turn), time.time() + tc._KEY_TTL_S)
             self._binding.owner = b
         if self.key not in b.keys:
-            b.keys.append(self.key)  # the turn's reset() drops it from the table
+            b.keys.append(self.key)   # the turn's reset() drops it from the table
         return True
 
     def detach(self) -> None:

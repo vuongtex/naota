@@ -14,53 +14,53 @@
      để chữ có dấu gõ kiểu tổ hợp (e + dấu) vẫn là một ký tự.
    Ghi chú: KHÔNG dùng ký tự em dash. */
 (function () {
-  'use strict';
+  "use strict";
 
   function boCuPhapMd(src) {
-    var s = String(src == null ? '' : src).replace(/\r\n?/g, '\n');
+    var s = String(src == null ? "" : src).replace(/\r\n?/g, "\n");
     // Frontmatter ở đầu file.
-    s = s.replace(/^---\n[\s\S]*?\n---(\n|$)/, '');
+    s = s.replace(/^---\n[\s\S]*?\n---(\n|$)/, "");
     // Rào khối code: bỏ dòng ``` / ~~~, giữ nội dung bên trong.
-    s = s.replace(/^\s*(```|~~~).*$/gm, '');
+    s = s.replace(/^\s*(```|~~~).*$/gm, "");
     // Bảng: bỏ dòng kẻ |---|:---:|, rồi bỏ gạch |.
-    s = s.replace(/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/gm, '');
+    s = s.replace(/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/gm, "");
     // Đường kẻ ngang ---, ***, ___.
-    s = s.replace(/^\s*([-*_])(\s*\1){2,}\s*$/gm, '');
+    s = s.replace(/^\s*([-*_])(\s*\1){2,}\s*$/gm, "");
     // Ảnh và link: giữ chữ, bỏ đường dẫn.
-    s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
-    s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+    s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
+    s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
     // [[ghi chú|tên hiện]] -> tên hiện; [[ghi chú]] -> ghi chú; ![[ảnh.png]] -> bỏ hẳn.
-    s = s.replace(/!\[\[[^\]]*\]\]/g, '');
-    s = s.replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, '$2');
-    s = s.replace(/\[\[([^\]]*)\]\]/g, '$1');
+    s = s.replace(/!\[\[[^\]]*\]\]/g, "");
+    s = s.replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, "$2");
+    s = s.replace(/\[\[([^\]]*)\]\]/g, "$1");
     // Thẻ HTML.
-    s = s.replace(/<[^>\n]+>/g, '');
+    s = s.replace(/<[^>\n]+>/g, "");
     // Đầu dòng: tiêu đề, trích dẫn, danh sách, checklist.
-    s = s.replace(/^\s{0,3}#{1,6}\s+/gm, '');
-    s = s.replace(/^\s*(>\s*)+/gm, '');
-    s = s.replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/gm, '');
+    s = s.replace(/^\s{0,3}#{1,6}\s+/gm, "");
+    s = s.replace(/^\s*(>\s*)+/gm, "");
+    s = s.replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/gm, "");
     // Nhấn mạnh và code trong dòng.
-    s = s.replace(/[*_~`]+/g, '');
-    s = s.replace(/\|/g, ' ');
+    s = s.replace(/[*_~`]+/g, "");
+    s = s.replace(/\|/g, " ");
     return s;
   }
 
   function dem(text, opts) {
-    var s = String(text == null ? '' : text);
+    var s = String(text == null ? "" : text);
     if (opts && opts.md) s = boCuPhapMd(s);
-    if (s.normalize) s = s.normalize('NFC');
+    if (s.normalize) s = s.normalize("NFC");
     var tu = s.match(/[^\s]+/g) || [];
     var words = 0;
     for (var i = 0; i < tu.length; i++) {
       if (/[\p{L}\p{N}]/u.test(tu[i])) words++;
     }
-    var motDong = s.replace(/[\r\n]+/g, '');
+    var motDong = s.replace(/[\r\n]+/g, "");
     var chars = Array.from(motDong).length;
-    var charsNoSpace = Array.from(motDong.replace(/\s+/g, '')).length;
+    var charsNoSpace = Array.from(motDong.replace(/\s+/g, "")).length;
     return { words: words, chars: chars, charsNoSpace: charsNoSpace };
   }
 
   var api = { dem: dem, boCuPhapMd: boCuPhapMd };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  if (typeof window !== 'undefined') window.NaotaWordCount = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  if (typeof window !== "undefined") window.NaotaWordCount = api;
 })();

@@ -12,22 +12,17 @@
  * bottom corner. The math lives in pure functions (fitState, zoomAt, pinchStep, clampState) so node tests run it.
  */
 (function () {
-  'use strict';
+  "use strict";
 
-  var MIN_FACTOR = 0.5; // never smaller than half of "fit"
-  var MAX_SCALE = 8; // never bigger than 8x the natural size
+  var MIN_FACTOR = 0.5;   // never smaller than half of "fit"
+  var MAX_SCALE = 8;      // never bigger than 8x the natural size
 
-  function tr(k) {
-    return window.t ? window.t(k) : k;
-  }
-  function ic(n) {
-    return window.ic ? window.ic(n) : '';
-  }
+  function tr(k) { return window.t ? window.t(k) : k; }
+  function ic(n) { return window.ic ? window.ic(n) : ""; }
 
   // Content of size w x h centred in a viewport vw x vh, scaled down to fit but never blown up past its natural size.
   function fitState(size) {
-    var w = size.w > 0 ? size.w : 1,
-      h = size.h > 0 ? size.h : 1;
+    var w = size.w > 0 ? size.w : 1, h = size.h > 0 ? size.h : 1;
     var s = Math.min(size.vw / w, size.vh / h, 1);
     if (!(s > 0)) s = 1;
     return { scale: s, x: (size.vw - w * s) / 2, y: (size.vh - h * s) / 2 };
@@ -55,23 +50,18 @@
 
   // Keep some of the content in view: it can be dragged off until only a quarter of the box (or of it) is left.
   function clampState(state, size) {
-    var cw = size.w * state.scale,
-      ch = size.h * state.scale;
-    var keepX = Math.min(cw, size.vw) / 4,
-      keepY = Math.min(ch, size.vh) / 4;
-    return {
-      scale: state.scale,
+    var cw = size.w * state.scale, ch = size.h * state.scale;
+    var keepX = Math.min(cw, size.vw) / 4, keepY = Math.min(ch, size.vh) / 4;
+    return { scale: state.scale,
       x: Math.max(keepX - cw, Math.min(size.vw - keepX, state.x)),
-      y: Math.max(keepY - ch, Math.min(size.vh - keepY, state.y)),
-    };
+      y: Math.max(keepY - ch, Math.min(size.vh - keepY, state.y)) };
   }
 
   // Natural size of an <svg>: its viewBox, else its width/height attributes, else what it draws now.
   function svgSize(svg) {
     var vb = svg.viewBox && svg.viewBox.baseVal;
     if (vb && vb.width > 0 && vb.height > 0) return { w: vb.width, h: vb.height };
-    var w = parseFloat(svg.getAttribute('width')),
-      h = parseFloat(svg.getAttribute('height'));
+    var w = parseFloat(svg.getAttribute("width")), h = parseFloat(svg.getAttribute("height"));
     if (w > 0 && h > 0) return { w: w, h: h };
     var r = svg.getBoundingClientRect();
     return { w: r.width || 800, h: r.height || 600 };
@@ -79,70 +69,38 @@
 
   function attach(box, content, nat) {
     var state = { scale: 1, x: 0, y: 0 };
-    var pointers = {},
-      lastPinch = null,
-      lastDrag = null,
-      lastTap = 0,
-      moved = false;
-    box.classList.add('nt-pz');
-    content.classList.add('nt-pz-item');
-    content.style.width = nat.w + 'px';
-    content.style.height = nat.h + 'px';
-    content.style.maxWidth = 'none';
-    content.style.maxHeight = 'none';
-    var bar = document.createElement('div');
-    bar.className = 'nt-pz-bar';
+    var pointers = {}, lastPinch = null, lastDrag = null, lastTap = 0, moved = false;
+    box.classList.add("nt-pz");
+    content.classList.add("nt-pz-item");
+    content.style.width = nat.w + "px";
+    content.style.height = nat.h + "px";
+    content.style.maxWidth = "none";
+    content.style.maxHeight = "none";
+    var bar = document.createElement("div");
+    bar.className = "nt-pz-bar";
     bar.innerHTML =
-      '<button type="button" data-pz="out" aria-label="' +
-      tr('pz.out') +
-      '" title="' +
-      tr('pz.out') +
-      '">' +
-      ic('minus') +
-      '</button>' +
+      '<button type="button" data-pz="out" aria-label="' + tr("pz.out") + '" title="' + tr("pz.out") + '">' + ic("minus") + "</button>" +
       '<span class="nt-pz-pct" aria-live="polite"></span>' +
-      '<button type="button" data-pz="in" aria-label="' +
-      tr('pz.in') +
-      '" title="' +
-      tr('pz.in') +
-      '">' +
-      ic('plus') +
-      '</button>' +
-      '<button type="button" data-pz="fit" aria-label="' +
-      tr('pz.fit') +
-      '" title="' +
-      tr('pz.fit') +
-      '">' +
-      ic('maximize') +
-      '</button>';
+      '<button type="button" data-pz="in" aria-label="' + tr("pz.in") + '" title="' + tr("pz.in") + '">' + ic("plus") + "</button>" +
+      '<button type="button" data-pz="fit" aria-label="' + tr("pz.fit") + '" title="' + tr("pz.fit") + '">' + ic("maximize") + "</button>";
     box.appendChild(bar);
-    var pct = bar.querySelector('.nt-pz-pct');
+    var pct = bar.querySelector(".nt-pz-pct");
 
-    function size() {
-      return { w: nat.w, h: nat.h, vw: box.clientWidth || 1, vh: box.clientHeight || 1 };
-    }
+    function size() { return { w: nat.w, h: nat.h, vw: box.clientWidth || 1, vh: box.clientHeight || 1 }; }
     function paint() {
-      content.style.transform =
-        'translate(' + state.x + 'px,' + state.y + 'px) scale(' + state.scale + ')';
-      pct.textContent = Math.round(state.scale * 100) + '%';
+      content.style.transform = "translate(" + state.x + "px," + state.y + "px) scale(" + state.scale + ")";
+      pct.textContent = Math.round(state.scale * 100) + "%";
     }
-    function fit() {
-      state = fitState(size());
-      paint();
-    }
+    function fit() { state = fitState(size()); paint(); }
     function zoomBy(f, px, py) {
       var s = size();
       state = zoomAt(state, f, px == null ? s.vw / 2 : px, py == null ? s.vh / 2 : py, s);
       paint();
     }
-    function local(e) {
-      var r = box.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
-    }
+    function local(e) { var r = box.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
     function two() {
       var ids = Object.keys(pointers);
-      var a = pointers[ids[0]],
-        b = pointers[ids[1]];
+      var a = pointers[ids[0]], b = pointers[ids[1]];
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
     }
 
@@ -154,19 +112,15 @@
       zoomBy(f, p.x, p.y);
     }
     function onDown(e) {
-      if (e.target.closest && e.target.closest('.nt-pz-bar')) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      try {
-        box.setPointerCapture(e.pointerId);
-      } catch (x) {}
+      if (e.target.closest && e.target.closest(".nt-pz-bar")) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      try { box.setPointerCapture(e.pointerId); } catch (x) {}
       pointers[e.pointerId] = local(e);
       moved = false;
       var n = Object.keys(pointers).length;
-      if (n === 2) {
-        lastPinch = two();
-        lastDrag = null;
-      } else if (n === 1) lastDrag = pointers[e.pointerId];
-      box.classList.add('nt-pz-grab');
+      if (n === 2) { lastPinch = two(); lastDrag = null; }
+      else if (n === 1) lastDrag = pointers[e.pointerId];
+      box.classList.add("nt-pz-grab");
     }
     function onMove(e) {
       if (!pointers[e.pointerId]) return;
@@ -176,16 +130,12 @@
       if (n >= 2 && lastPinch) {
         var now = two();
         state = pinchStep(state, lastPinch, now, size());
-        lastPinch = now;
-        moved = true;
-        paint();
+        lastPinch = now; moved = true; paint();
       } else if (n === 1 && lastDrag) {
-        var dx = p.x - lastDrag.x,
-          dy = p.y - lastDrag.y;
+        var dx = p.x - lastDrag.x, dy = p.y - lastDrag.y;
         if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
         state = clampState({ scale: state.scale, x: state.x + dx, y: state.y + dy }, size());
-        lastDrag = p;
-        paint();
+        lastDrag = p; paint();
       }
     }
     function onUp(e) {
@@ -195,51 +145,43 @@
       var n = Object.keys(pointers).length;
       if (n < 2) lastPinch = null;
       lastDrag = n === 1 ? pointers[Object.keys(pointers)[0]] : null;
-      if (!n) box.classList.remove('nt-pz-grab');
+      if (!n) box.classList.remove("nt-pz-grab");
       // Touch has no dblclick event: two quick taps in place make one.
-      if (e.pointerType !== 'mouse' && !moved && !n) {
+      if (e.pointerType !== "mouse" && !moved && !n) {
         var t = Date.now();
-        if (t - lastTap < 320) {
-          lastTap = 0;
-          toggle(p.x, p.y);
-        } else lastTap = t;
+        if (t - lastTap < 320) { lastTap = 0; toggle(p.x, p.y); } else lastTap = t;
       }
     }
     function toggle(px, py) {
       var f = fitState(size());
-      if (state.scale > f.scale * 1.05) fit();
-      else zoomBy(2, px, py);
+      if (state.scale > f.scale * 1.05) fit(); else zoomBy(2, px, py);
     }
     function onDbl(e) {
-      if (e.target.closest && e.target.closest('.nt-pz-bar')) return;
-      var p = local(e);
-      toggle(p.x, p.y);
+      if (e.target.closest && e.target.closest(".nt-pz-bar")) return;
+      var p = local(e); toggle(p.x, p.y);
     }
     function onBar(e) {
-      var b = e.target.closest && e.target.closest('[data-pz]');
+      var b = e.target.closest && e.target.closest("[data-pz]");
       if (!b) return;
       e.stopPropagation();
-      if (b.dataset.pz === 'in') zoomBy(1.25);
-      else if (b.dataset.pz === 'out') zoomBy(0.8);
+      if (b.dataset.pz === "in") zoomBy(1.25);
+      else if (b.dataset.pz === "out") zoomBy(0.8);
       else fit();
     }
     var ro = null;
-    box.addEventListener('wheel', onWheel, { passive: false });
-    box.addEventListener('pointerdown', onDown);
-    box.addEventListener('pointermove', onMove);
-    box.addEventListener('pointerup', onUp);
-    box.addEventListener('pointercancel', onUp);
-    box.addEventListener('dblclick', onDbl);
-    bar.addEventListener('click', onBar);
+    box.addEventListener("wheel", onWheel, { passive: false });
+    box.addEventListener("pointerdown", onDown);
+    box.addEventListener("pointermove", onMove);
+    box.addEventListener("pointerup", onUp);
+    box.addEventListener("pointercancel", onUp);
+    box.addEventListener("dblclick", onDbl);
+    bar.addEventListener("click", onBar);
     // Refit when the box changes size (rotating the phone, resizing the window) and the user has not zoomed yet.
     if (window.ResizeObserver) {
       var fitted = true;
       ro = new ResizeObserver(function () {
         var f = fitState(size());
-        if (fitted || Math.abs(state.scale - f.scale) < 1e-6) {
-          state = f;
-          paint();
-        }
+        if (fitted || Math.abs(state.scale - f.scale) < 1e-6) { state = f; paint(); }
         fitted = false;
       });
       ro.observe(box);
@@ -248,33 +190,19 @@
 
     function destroy() {
       if (ro) ro.disconnect();
-      box.removeEventListener('wheel', onWheel);
-      box.removeEventListener('pointerdown', onDown);
-      box.removeEventListener('pointermove', onMove);
-      box.removeEventListener('pointerup', onUp);
-      box.removeEventListener('pointercancel', onUp);
-      box.removeEventListener('dblclick', onDbl);
+      box.removeEventListener("wheel", onWheel);
+      box.removeEventListener("pointerdown", onDown);
+      box.removeEventListener("pointermove", onMove);
+      box.removeEventListener("pointerup", onUp);
+      box.removeEventListener("pointercancel", onUp);
+      box.removeEventListener("dblclick", onDbl);
       if (bar.parentNode) bar.parentNode.removeChild(bar);
-      box.classList.remove('nt-pz', 'nt-pz-grab');
+      box.classList.remove("nt-pz", "nt-pz-grab");
     }
-    return {
-      fit: fit,
-      zoomBy: zoomBy,
-      destroy: destroy,
-      state: function () {
-        return state;
-      },
-    };
+    return { fit: fit, zoomBy: zoomBy, destroy: destroy, state: function () { return state; } };
   }
 
-  var api = {
-    attach: attach,
-    svgSize: svgSize,
-    fitState: fitState,
-    zoomAt: zoomAt,
-    pinchStep: pinchStep,
-    clampState: clampState,
-  };
-  if (typeof window !== 'undefined') window.NaotaPanZoom = api;
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  var api = { attach: attach, svgSize: svgSize, fitState: fitState, zoomAt: zoomAt, pinchStep: pinchStep, clampState: clampState };
+  if (typeof window !== "undefined") window.NaotaPanZoom = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

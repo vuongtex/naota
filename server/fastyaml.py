@@ -11,16 +11,14 @@ Naota chạy). Thiếu thì tự rơi về bản Python, không vỡ gì.
 
 Dùng: `import fastyaml` rồi `fastyaml.safe_load(text)` - thay thẳng cho `yaml.safe_load`.
 """
-
 import re
 
 import yaml
 
 try:
-    from yaml import CSafeLoader as _CLoader  # libyaml
-
+    from yaml import CSafeLoader as _CLoader   # libyaml
     HAS_C = True
-except ImportError:  # PyYAML build thuần Python
+except ImportError:                            # PyYAML build thuần Python
     _CLoader = None
     HAS_C = False
 
@@ -46,8 +44,8 @@ def safe_load(stream):
 # Frontmatter delimiters are LINES of their own. Splitting on the first "---" anywhere cut a
 # workflow whose `task:` said "... giữa hai dòng --- gồm ..." in half and silently dropped its
 # later steps (16 steps read as 14).
-_FM_OPEN_RE = re.compile(r'---[ \t]*\r?\n')
-_FM_CLOSE_RE = re.compile(r'^---[ \t]*\r?$', re.MULTILINE)
+_FM_OPEN_RE = re.compile(r"---[ \t]*\r?\n")
+_FM_CLOSE_RE = re.compile(r"^---[ \t]*\r?$", re.MULTILINE)
 
 
 def split_frontmatter(text):
@@ -58,7 +56,7 @@ def split_frontmatter(text):
     old `text.split("---", 2)[1:]`: header is everything between the two delimiter lines
     (newlines included) and body starts right after the closing dashes.
     """
-    if not text or not text.startswith('---'):
+    if not text or not text.startswith("---"):
         return None
     m = _FM_OPEN_RE.match(text)
     if not m:
@@ -66,4 +64,4 @@ def split_frontmatter(text):
     c = _FM_CLOSE_RE.search(text, m.end())
     if not c:
         return None
-    return text[3 : c.start()], text[c.start() + 3 :]
+    return text[3:c.start()], text[c.start() + 3:]

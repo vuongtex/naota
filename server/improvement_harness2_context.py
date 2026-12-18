@@ -20,10 +20,10 @@ from typing import Mapping, Sequence
 
 
 GRADER_VERDICT_MARKERS: tuple[str, ...] = (
-    'deterministic_eval_summary',
-    'deterministic_eval_result',
-    'judge_scope_and_deterministic_status',
-    'Judge findings on the rendered result',
+    "deterministic_eval_summary",
+    "deterministic_eval_result",
+    "judge_scope_and_deterministic_status",
+    "Judge findings on the rendered result",
     '"passed_count"',
     '"pass_rate"',
     '"test_pass_rate"',
@@ -32,25 +32,25 @@ GRADER_VERDICT_MARKERS: tuple[str, ...] = (
 
 _MARKER_SCAN_SUFFIXES = frozenset(
     {
-        '.md',
-        '.txt',
-        '.json',
-        '.csv',
-        '.tsv',
-        '.yaml',
-        '.yml',
-        '.html',
-        '.htm',
-        '.log',
-        '.py',
-        '.js',
-        '.sh',
-        '.xml',
-        '.ini',
-        '.toml',
-        '.patch',
-        '.diff',
-        '',
+        ".md",
+        ".txt",
+        ".json",
+        ".csv",
+        ".tsv",
+        ".yaml",
+        ".yml",
+        ".html",
+        ".htm",
+        ".log",
+        ".py",
+        ".js",
+        ".sh",
+        ".xml",
+        ".ini",
+        ".toml",
+        ".patch",
+        ".diff",
+        "",
     }
 )
 
@@ -65,9 +65,9 @@ def assert_tree_has_no_grader_verdicts(
         for m in markers:
             if m in rel:
                 raise ValueError(
-                    f'harness file {rel!r} has grader-verdict marker {m!r} in its NAME; rename '
-                    f'it -- files carrying these strings cannot be served as evidence to later '
-                    f'tasks'
+                    f"harness file {rel!r} has grader-verdict marker {m!r} in its NAME; rename "
+                    f"it -- files carrying these strings cannot be served as evidence to later "
+                    f"tasks"
                 )
         if Path(rel).suffix.lower() not in _MARKER_SCAN_SUFFIXES:
             continue
@@ -76,8 +76,8 @@ def assert_tree_has_no_grader_verdicts(
             if m in body:
                 where = body.index(m)
                 raise ValueError(
-                    f'harness file {rel!r} contains grader-verdict marker {m!r} at offset '
-                    f'{where} ({body[max(0, where - 60) : where + 120]!r}); remove or rename '
-                    f'that string -- files carrying it cannot be served as evidence to later '
-                    f'tasks'
+                    f"harness file {rel!r} contains grader-verdict marker {m!r} at offset "
+                    f"{where} ({body[max(0, where - 60) : where + 120]!r}); remove or rename "
+                    f"that string -- files carrying it cannot be served as evidence to later "
+                    f"tasks"
                 )

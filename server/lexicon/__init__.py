@@ -33,7 +33,6 @@ Một câu để nhớ: **thiếu bộ từ vựng làm Naota TỐN HƠN, không
 Thêm ngôn ngữ: thêm `lexicon/<mã>.py` khai đủ các tên trong `BAT_BUOC`. Thiếu tên nào thì
 `_kiem_parity` báo đỏ ngay lúc nạp chứ không để hỏng âm thầm giữa đường chạy.
 """
-
 from __future__ import annotations
 
 import importlib
@@ -43,19 +42,19 @@ from typing import Dict, Optional
 # Tên các tập BẮT BUỘC mọi lexicon phải khai. Đặt tên theo Ý NGHĨA chứ không theo chỗ gọi,
 # để một tập dùng được ở nhiều cổng mà không phải đổi tên khi refactor chỗ gọi.
 BAT_BUOC = (
-    'DENY',  # fast path: dấu hiệu câu KHÔNG tự chứa (cần tool, cần dữ liệu live)
-    'ALLOW',  # fast path: dấu hiệu câu tự chứa (giải thích, viết lách, tính toán)
-    'WRITE_INTENT',  # có ý định GHI/thao tác ra ngoài
-    'STATE_REF',  # nhắc tới trạng thái/ngữ cảnh trước đó
-    'FALSE_ACTION',  # assistant KHAI đã làm xong một hành động
-    'ACTION_VERBS',  # động từ hành động (dùng chung cho FALSE_ACTION)
-    'QUANTITATIVE',  # câu trả lời có con số kèm đơn vị
-    'CAPABILITY_DENIAL',  # assistant khai "không có tool"
-    'PROMISE',  # hứa sẽ báo lại sau
-    'REMEMBER',  # user bảo "ghi nhớ điều này"
-    'DENSE',  # lượt chat đáng chưng cất thành tri thức
-    'STUCK',  # chatbot tự nhận là bí
-    'MEMORY_CLAIM',  # assistant KHAI đã nhớ/quên/thu hồi (memory_receipt)
+    "DENY",              # fast path: dấu hiệu câu KHÔNG tự chứa (cần tool, cần dữ liệu live)
+    "ALLOW",             # fast path: dấu hiệu câu tự chứa (giải thích, viết lách, tính toán)
+    "WRITE_INTENT",      # có ý định GHI/thao tác ra ngoài
+    "STATE_REF",         # nhắc tới trạng thái/ngữ cảnh trước đó
+    "FALSE_ACTION",      # assistant KHAI đã làm xong một hành động
+    "ACTION_VERBS",      # động từ hành động (dùng chung cho FALSE_ACTION)
+    "QUANTITATIVE",      # câu trả lời có con số kèm đơn vị
+    "CAPABILITY_DENIAL", # assistant khai "không có tool"
+    "PROMISE",           # hứa sẽ báo lại sau
+    "REMEMBER",          # user bảo "ghi nhớ điều này"
+    "DENSE",             # lượt chat đáng chưng cất thành tri thức
+    "STUCK",             # chatbot tự nhận là bí
+    "MEMORY_CLAIM",      # assistant KHAI đã nhớ/quên/thu hồi (memory_receipt)
 )
 
 _CACHE: Dict[str, Optional[ModuleType]] = {}
@@ -76,13 +75,13 @@ def get(code: str) -> Optional[ModuleType]:
     None là một câu trả lời HỢP LỆ và nơi gọi PHẢI xử lý nó theo luật suy biến ở đầu file,
     chứ không được coi như "dùng tạm tiếng Việt".
     """
-    ma = str(code or '').strip().lower()
+    ma = str(code or "").strip().lower()
     if not ma:
         return None
     if ma in _CACHE:
         return _CACHE[ma]
     try:
-        mod = importlib.import_module(f'lexicon.{ma}')
+        mod = importlib.import_module(f"lexicon.{ma}")
         _kiem_parity(mod, ma)
     except ImportError:
         mod = None
@@ -98,11 +97,10 @@ def ma_list() -> tuple:
     """Các ngôn ngữ đang CÓ bộ từ vựng. Quét thư mục thay vì khai tay, để thả một file vào
     là dùng được ngay - đúng lời hứa "thêm ngôn ngữ là thêm dữ liệu"."""
     import pathlib
-
     thu_muc = pathlib.Path(__file__).parent
     ra = []
-    for p in sorted(thu_muc.glob('*.py')):
-        if p.stem.startswith('_'):
+    for p in sorted(thu_muc.glob("*.py")):
+        if p.stem.startswith("_"):
             continue
         if co(p.stem):
             ra.append(p.stem)

@@ -26,38 +26,30 @@
  *    điển là mở một cửa XSS mà vài tháng sau không ai còn nhớ để đóng.
  */
 (function () {
-  'use strict';
+  "use strict";
 
   // GOC là từ điển ĐỦ key (rút từ mã), DU_PHONG là ngôn ngữ cho người chưa chọn gì và trình
   // duyệt cũng không khớp từ điển nào. Hai vai khác nhau nên hai hằng, đừng gộp.
-  var GOC = 'vi';
-  var DU_PHONG = 'en';
-  var KHOA_LUU = 'naota.ui_lang';
+  var GOC = "vi";
+  var DU_PHONG = "en";
+  var KHOA_LUU = "naota.ui_lang";
   var _lang = DU_PHONG;
-  var _tu = {}; // ngôn ngữ đang chọn
-  var _en = {}; // tiếng Anh, nấc suy biến đầu (rỗng khi đang chọn vi: không cần)
-  var _goc = {}; // vi, luôn nạp, nấc suy biến cuối
+  var _tu = {};        // ngôn ngữ đang chọn
+  var _en = {};        // tiếng Anh, nấc suy biến đầu (rỗng khi đang chọn vi: không cần)
+  var _goc = {};       // vi, luôn nạp, nấc suy biến cuối
   var _san_sang = false;
-  var _da_chon = false; // true = ngôn ngữ do người dùng chọn, không phải đoán từ trình duyệt
-  var _luot = 0; // init() gọi chồng nhau thì chỉ lượt MỚI NHẤT được ghi kết quả
-  var _cache = {}; // mã -> Promise<từ điển | null>, để dò trình duyệt không tải hai lần
+  var _da_chon = false;   // true = ngôn ngữ do người dùng chọn, không phải đoán từ trình duyệt
+  var _luot = 0;          // init() gọi chồng nhau thì chỉ lượt MỚI NHẤT được ghi kết quả
+  var _cache = {};        // mã -> Promise<từ điển | null>, để dò trình duyệt không tải hai lần
   var _batDau = Date.now();
-  var _hoiHen = 0; // hẹn giờ thử lại khi từ điển gốc không về (xem _choMayChu)
-  var KHOA_HOI_SUC = 'naota.i18n_reload_at';
+  var _hoiHen = 0;        // hẹn giờ thử lại khi từ điển gốc không về (xem _choMayChu)
+  var KHOA_HOI_SUC = "naota.i18n_reload_at";
 
   function _doc_luu() {
-    try {
-      return localStorage.getItem(KHOA_LUU) || '';
-    } catch (e) {
-      return '';
-    }
+    try { return localStorage.getItem(KHOA_LUU) || ""; } catch (e) { return ""; }
   }
   function _ghi_luu(ma) {
-    try {
-      localStorage.setItem(KHOA_LUU, ma);
-    } catch (e) {
-      /* chế độ riêng tư */
-    }
+    try { localStorage.setItem(KHOA_LUU, ma); } catch (e) { /* chế độ riêng tư */ }
   }
 
   /* Tra một key. `bien` là object thay chỗ {ten}.
@@ -66,23 +58,23 @@
    * `key.other`, ngôn ngữ không chia (tiếng Việt) chỉ khai `key.other`. Cố ý KHÔNG kéo cả
    * ICU MessageFormat vào cho đúng một việc này. */
   function t(key, bien) {
-    var k = String(key || '');
+    var k = String(key || "");
     var val = null;
-    if (bien && typeof bien.count === 'number') {
-      var hau = bien.count === 1 ? '.one' : '.other';
+    if (bien && typeof bien.count === "number") {
+      var hau = bien.count === 1 ? ".one" : ".other";
       val = _tu[k + hau];
       if (val == null) val = _en[k + hau];
       if (val == null) val = _goc[k + hau];
-      if (val == null) val = _tu[k + '.other'];
-      if (val == null) val = _en[k + '.other'];
-      if (val == null) val = _goc[k + '.other'];
+      if (val == null) val = _tu[k + ".other"];
+      if (val == null) val = _en[k + ".other"];
+      if (val == null) val = _goc[k + ".other"];
     }
     if (val == null) val = _tu[k];
     if (val == null) val = _en[k];
     if (val == null) val = _goc[k];
-    if (val == null) return k; // chỉ tới đây khi CẢ vi.json cũng thiếu key - đó là lỗi thật
+    if (val == null) return k;   // chỉ tới đây khi CẢ vi.json cũng thiếu key - đó là lỗi thật
     return String(val).replace(/\{(\w+)\}/g, function (m, ten) {
-      return bien && bien[ten] != null ? String(bien[ten]) : m;
+      return (bien && bien[ten] != null) ? String(bien[ten]) : m;
     });
   }
 
@@ -91,7 +83,7 @@
    *   data-i18n-title  -> tooltip
    *   data-i18n-aria   -> nhãn cho trình đọc màn hình
    *   data-i18n-ph     -> placeholder của ô nhập
-   *   data-i18n-empty  -> data-empty-hint, câu CSS vẽ khi khung còn trống
+ *   data-i18n-empty  -> data-empty-hint, câu CSS vẽ khi khung còn trống
    * Cố ý dùng textContent chứ không innerHTML: xem luật 3 ở đầu file. */
   function applyDom(goc) {
     var root = goc || document;
@@ -102,74 +94,60 @@
       var v = t(el.getAttribute(attr));
       return v === el.getAttribute(attr) ? null : v;
     };
-    root.querySelectorAll('[data-i18n]').forEach(function (el) {
-      var v = tra(el, 'data-i18n');
+    root.querySelectorAll("[data-i18n]").forEach(function (el) {
+      var v = tra(el, "data-i18n");
       if (v !== null) el.textContent = v;
     });
-    root.querySelectorAll('[data-i18n-title]').forEach(function (el) {
-      var v = tra(el, 'data-i18n-title');
-      if (v !== null) el.setAttribute('title', v);
+    root.querySelectorAll("[data-i18n-title]").forEach(function (el) {
+      var v = tra(el, "data-i18n-title");
+      if (v !== null) el.setAttribute("title", v);
     });
-    root.querySelectorAll('[data-i18n-aria]').forEach(function (el) {
-      var v = tra(el, 'data-i18n-aria');
-      if (v !== null) el.setAttribute('aria-label', v);
+    root.querySelectorAll("[data-i18n-aria]").forEach(function (el) {
+      var v = tra(el, "data-i18n-aria");
+      if (v !== null) el.setAttribute("aria-label", v);
     });
-    root.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
-      var v = tra(el, 'data-i18n-ph');
-      if (v !== null) el.setAttribute('placeholder', v);
+    root.querySelectorAll("[data-i18n-ph]").forEach(function (el) {
+      var v = tra(el, "data-i18n-ph");
+      if (v !== null) el.setAttribute("placeholder", v);
     });
     // Câu hiện khi khung còn TRỐNG, do CSS vẽ bằng `content: attr(data-empty-hint)`.
-    root.querySelectorAll('[data-i18n-empty]').forEach(function (el) {
-      var v = tra(el, 'data-i18n-empty');
-      if (v !== null) el.setAttribute('data-empty-hint', v);
+    root.querySelectorAll("[data-i18n-empty]").forEach(function (el) {
+      var v = tra(el, "data-i18n-empty");
+      if (v !== null) el.setAttribute("data-empty-hint", v);
     });
   }
 
   /* Tải một từ điển. Trả `null` khi KHÔNG có file (404, mất mạng), để phần dò trình duyệt
    * phân biệt được "ngôn ngữ này chưa có bản dịch" với "từ điển rỗng". */
   function _thu(ma) {
-    if (!/^[a-z]{2,3}$/.test(String(ma || ''))) return Promise.resolve(null);
+    if (!/^[a-z]{2,3}$/.test(String(ma || ""))) return Promise.resolve(null);
     if (_cache[ma]) return _cache[ma];
     // cache: "no-cache" = LUÔN hỏi lại server (304 nếu chưa đổi, rẻ). URL này không có `?v=`
     // nên thiếu nó là trình duyệt cache theo heuristic và giữ từ điển CŨ qua cả bản cập nhật -
     // code mới gọi khoá mới, từ điển cũ không có, cả trang in nguyên mã khoá kiểu
     // `models.st_connected`.
-    var p = fetch('/static/i18n/' + ma + '.json', { cache: 'no-cache' })
-      .then(function (r) {
-        return r.ok ? r.json() : null;
-      })
-      .catch(function () {
-        return null;
-      });
+    var p = fetch("/static/i18n/" + ma + ".json", { cache: "no-cache" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
     // Hỏng thì bỏ khỏi cache: lần sau (mạng đã về) còn được thử lại.
-    _cache[ma] = p.then(function (d) {
-      if (!d) delete _cache[ma];
-      return d;
-    });
+    _cache[ma] = p.then(function (d) { if (!d) delete _cache[ma]; return d; });
     return _cache[ma];
   }
   function _tai(ma) {
-    return _thu(ma).then(function (d) {
-      return d || {};
-    });
+    return _thu(ma).then(function (d) { return d || {}; });
   }
 
   /* Mã ngôn ngữ trình duyệt, đã rút về mã gọn ("en-US" -> "en"), giữ thứ tự ưu tiên. */
   function _ngon_ngu_trinh_duyet() {
     var ds = [];
     try {
-      var nav = typeof navigator !== 'undefined' ? navigator : null;
-      var goc =
-        (nav && (nav.languages && nav.languages.length ? nav.languages : [nav.language])) || [];
+      var nav = (typeof navigator !== "undefined") ? navigator : null;
+      var goc = (nav && (nav.languages && nav.languages.length ? nav.languages : [nav.language])) || [];
       for (var i = 0; i < goc.length; i++) {
-        var ma = String(goc[i] || '')
-          .toLowerCase()
-          .split(/[-_]/)[0];
+        var ma = String(goc[i] || "").toLowerCase().split(/[-_]/)[0];
         if (ma && ds.indexOf(ma) < 0) ds.push(ma);
       }
-    } catch (e) {
-      /* trình duyệt lạ: coi như không biết */
-    }
+    } catch (e) { /* trình duyệt lạ: coi như không biết */ }
     return ds;
   }
 
@@ -180,9 +158,7 @@
     function thu(i) {
       if (i >= ds.length) return Promise.resolve(DU_PHONG);
       if (ds[i] === GOC || ds[i] === DU_PHONG) return Promise.resolve(ds[i]);
-      return _thu(ds[i]).then(function (d) {
-        return d ? ds[i] : thu(i + 1);
-      });
+      return _thu(ds[i]).then(function (d) { return d ? ds[i] : thu(i + 1); });
     }
     return thu(0);
   }
@@ -197,54 +173,40 @@
     var luu = ma || _doc_luu();
     _da_chon = !!luu;
     var chon = luu ? Promise.resolve(luu) : _doan_tu_trinh_duyet();
-    return chon
-      .then(function (lang) {
-        var cho = [_tai(GOC), lang !== GOC ? _tai(DU_PHONG) : Promise.resolve({})];
-        if (lang !== GOC && lang !== DU_PHONG) cho.push(_thu(lang)); // null = no such dictionary
-        return Promise.all(cho).then(function (kq) {
-          return [lang, kq];
-        });
-      })
-      .then(function (x) {
-        if (luot !== _luot) return _lang; // đã có lượt init mới hơn, đừng ghi đè nó
-        var lang = x[0],
-          kq = x[1];
-        // A saved language whose dictionary is gone: show English, and tell the
-        // server English too, instead of a page tagged "de" with English text. The saved choice is left alone, so a
-        // dictionary that only failed to load this time comes back on the next load.
-        if (lang !== GOC && lang !== DU_PHONG && !kq[2]) lang = DU_PHONG;
-        // Từ điển gốc rỗng = không tải được (vi.json không bao giờ rỗng): chờ máy chủ rồi hồi lại, xem _choMayChu.
-        if (!kq[0] || !Object.keys(kq[0]).length) _choMayChu(ma, 0);
-        _lang = lang;
-        _goc = kq[0] || {};
-        _en = kq[1] || {};
-        _tu = lang === GOC ? _goc : lang === DU_PHONG ? _en : kq[2] || {};
-        _san_sang = true;
-        try {
-          document.documentElement.setAttribute('lang', _lang);
-        } catch (e) {
-          /* noop */
-        }
-        // Báo cho SERVER biết thiết bị này đọc tiếng gì: mọi request sau đó (fetch, ảnh, SSE)
-        // tự mang cookie theo, và localefmt.chu() phía server trả chữ đúng thứ tiếng. Cookie chứ
-        // không header: không phải sửa hàng trăm lời gọi fetch rải khắp dashboard.
-        try {
-          document.cookie =
-            'naota_lang=' + encodeURIComponent(_lang) + '; path=/; max-age=31536000; SameSite=Lax';
-        } catch (e) {
-          /* trình duyệt chặn cookie: server rơi về ui_lang của cả máy */
-        }
-        applyDom();
-        // Báo cho phần còn lại của dashboard biết từ điển đã về. Alpine không theo dõi được
-        // một object thuần, nên nơi nào vẽ nhãn từ `t()` phải nghe sự kiện này rồi vẽ lại.
-        try {
-          window.dispatchEvent(new CustomEvent('naota:i18n', { detail: { lang: _lang } }));
-        } catch (e) {
-          /* trình duyệt quá cũ - giao diện vẫn dùng được, chỉ là không tự vẽ lại */
-        }
-        _quetHenGio();
-        return _lang;
-      });
+    return chon.then(function (lang) {
+      var cho = [_tai(GOC), lang !== GOC ? _tai(DU_PHONG) : Promise.resolve({})];
+      if (lang !== GOC && lang !== DU_PHONG) cho.push(_thu(lang));   // null = no such dictionary
+      return Promise.all(cho).then(function (kq) { return [lang, kq]; });
+    }).then(function (x) {
+      if (luot !== _luot) return _lang;   // đã có lượt init mới hơn, đừng ghi đè nó
+      var lang = x[0], kq = x[1];
+      // A saved language whose dictionary is gone: show English, and tell the
+      // server English too, instead of a page tagged "de" with English text. The saved choice is left alone, so a
+      // dictionary that only failed to load this time comes back on the next load.
+      if (lang !== GOC && lang !== DU_PHONG && !kq[2]) lang = DU_PHONG;
+      // Từ điển gốc rỗng = không tải được (vi.json không bao giờ rỗng): chờ máy chủ rồi hồi lại, xem _choMayChu.
+      if (!kq[0] || !Object.keys(kq[0]).length) _choMayChu(ma, 0);
+      _lang = lang;
+      _goc = kq[0] || {};
+      _en = kq[1] || {};
+      _tu = (lang === GOC) ? _goc : (lang === DU_PHONG ? _en : (kq[2] || {}));
+      _san_sang = true;
+      try { document.documentElement.setAttribute("lang", _lang); } catch (e) { /* noop */ }
+      // Báo cho SERVER biết thiết bị này đọc tiếng gì: mọi request sau đó (fetch, ảnh, SSE)
+      // tự mang cookie theo, và localefmt.chu() phía server trả chữ đúng thứ tiếng. Cookie chứ
+      // không header: không phải sửa hàng trăm lời gọi fetch rải khắp dashboard.
+      try {
+        document.cookie = "naota_lang=" + encodeURIComponent(_lang) + "; path=/; max-age=31536000; SameSite=Lax";
+      } catch (e) { /* trình duyệt chặn cookie: server rơi về ui_lang của cả máy */ }
+      applyDom();
+      // Báo cho phần còn lại của dashboard biết từ điển đã về. Alpine không theo dõi được
+      // một object thuần, nên nơi nào vẽ nhãn từ `t()` phải nghe sự kiện này rồi vẽ lại.
+      try {
+        window.dispatchEvent(new CustomEvent("naota:i18n", { detail: { lang: _lang } }));
+      } catch (e) { /* trình duyệt quá cũ - giao diện vẫn dùng được, chỉ là không tự vẽ lại */ }
+      _quetHenGio();
+      return _lang;
+    });
   }
 
   /* Lưới an toàn cho chữ vẽ TRƯỚC khi từ điển về. Nhiều phần (chú thích menu trái, nút trong cây file, dòng dưới
@@ -253,57 +215,41 @@
    * khoá có trong từ điển thì thay bằng bản dịch. Khoá cần tham số (bản dịch có "{") thì bỏ qua, vì không biết
    * giá trị để điền. Rà thêm hai lần sau đó cho phần vẽ ngay sau sự kiện. */
   var MA_KHOA = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
-  var THUOC_TINH = ['title', 'aria-label', 'placeholder'];
+  var THUOC_TINH = ["title", "aria-label", "placeholder"];
   function _dichKhoa(s) {
-    var k = String(s || '').trim();
+    var k = String(s || "").trim();
     if (!MA_KHOA.test(k)) return null;
-    if (
-      !Object.prototype.hasOwnProperty.call(_tu, k) &&
-      !Object.prototype.hasOwnProperty.call(_goc, k)
-    )
-      return null;
+    if (!Object.prototype.hasOwnProperty.call(_tu, k) && !Object.prototype.hasOwnProperty.call(_goc, k)) return null;
     var v = t(k);
-    if (!v || v === k || v.indexOf('{') >= 0) return null;
+    if (!v || v === k || v.indexOf("{") >= 0) return null;
     return v;
   }
   function quetMaSot(root) {
-    root = root || (typeof document !== 'undefined' ? document.body : null);
+    root = root || (typeof document !== "undefined" ? document.body : null);
     if (!root || !root.querySelectorAll) return 0;
     var n = 0;
-    var ds = root.querySelectorAll('[title],[aria-label],[placeholder]');
+    var ds = root.querySelectorAll("[title],[aria-label],[placeholder]");
     for (var i = 0; i < ds.length; i++) {
       for (var j = 0; j < THUOC_TINH.length; j++) {
         var cu = ds[i].getAttribute(THUOC_TINH[j]);
         var moi = cu && _dichKhoa(cu);
-        if (moi) {
-          ds[i].setAttribute(THUOC_TINH[j], moi);
-          n++;
-        }
+        if (moi) { ds[i].setAttribute(THUOC_TINH[j], moi); n++; }
       }
     }
-    if (typeof document !== 'undefined' && document.createTreeWalker) {
+    if (typeof document !== "undefined" && document.createTreeWalker) {
       var w = document.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */, null);
       var nut;
       while ((nut = w.nextNode())) {
         var chu = _dichKhoa(nut.nodeValue);
-        if (chu) {
-          nut.nodeValue = chu;
-          n++;
-        }
+        if (chu) { nut.nodeValue = chu; n++; }
       }
     }
     return n;
   }
   function _quetHenGio() {
-    if (typeof document === 'undefined') return;
+    if (typeof document === "undefined") return;
     [0, 1000, 4000].forEach(function (ms) {
-      setTimeout(function () {
-        try {
-          quetMaSot();
-        } catch (e) {
-          /* không để lưới an toàn làm hỏng trang */
-        }
-      }, ms);
+      setTimeout(function () { try { quetMaSot(); } catch (e) { /* không để lưới an toàn làm hỏng trang */ } }, ms);
     });
   }
 
@@ -318,35 +264,24 @@
   function _nenTaiLai() {
     if (Date.now() - _batDau > 120000) return false;
     try {
-      var o = document.getElementById('chatInput');
+      var o = document.getElementById("chatInput");
       if (o && o.value.trim()) return false;
       var luc = Number(sessionStorage.getItem(KHOA_HOI_SUC) || 0);
       if (Date.now() - luc < 30000) return false;
       sessionStorage.setItem(KHOA_HOI_SUC, String(Date.now()));
-    } catch (e) {
-      return false;
-    }
+    } catch (e) { return false; }
     return true;
   }
   function _choMayChu(ma, lan) {
     if (_hoiHen) return;
-    _hoiHen = setTimeout(
-      function () {
-        _hoiHen = 0;
-        _thu(GOC).then(function (d) {
-          if (!d) {
-            _choMayChu(ma, lan + 1);
-            return;
-          }
-          if (_nenTaiLai()) {
-            location.reload();
-            return;
-          }
-          init(ma);
-        });
-      },
-      Math.min(1000 * Math.pow(2, lan), 8000),
-    );
+    _hoiHen = setTimeout(function () {
+      _hoiHen = 0;
+      _thu(GOC).then(function (d) {
+        if (!d) { _choMayChu(ma, lan + 1); return; }
+        if (_nenTaiLai()) { location.reload(); return; }
+        init(ma);
+      });
+    }, Math.min(1000 * Math.pow(2, lan), 8000));
   }
 
   function setLang(ma) {
@@ -354,10 +289,7 @@
     _ghi_luu(ma);
     // Chọn ĐÚNG ngôn ngữ đang đoán theo trình duyệt vẫn là một lựa chọn: ghi lại để lần sau
     // không đoán nữa, nhưng khỏi tải lại từ điển.
-    if (ma === _lang && _san_sang) {
-      _da_chon = true;
-      return Promise.resolve(_lang);
-    }
+    if (ma === _lang && _san_sang) { _da_chon = true; return Promise.resolve(_lang); }
     return init(ma);
   }
 
@@ -366,17 +298,14 @@
   // đổi ở nguồn - chỉ đổi lúc VẼ. Cách tra: tìm khoá `cat.*` nào có bản tiếng Việt đúng bằng
   // tên gốc rồi lấy bản dịch của khoá đó, nên mã này không phải viết chuỗi Việt nào. Tên lạ
   // (gói cộng đồng tự đặt) thì giữ nguyên. Mã máy `ban-hang` của kho là ngoại lệ ASCII.
-  var NHOM_MA_MAY = { 'ban-hang': 'cat.ban_hang' };
+  var NHOM_MA_MAY = { "ban-hang": "cat.ban_hang" };
   function catLabel(raw) {
-    var goc = String(raw == null ? '' : raw).trim();
-    if (!goc) return '';
-    var khoa = NHOM_MA_MAY[goc] || '';
+    var goc = String(raw == null ? "" : raw).trim();
+    if (!goc) return "";
+    var khoa = NHOM_MA_MAY[goc] || "";
     if (!khoa) {
       for (var k in _goc) {
-        if (k.indexOf('cat.') === 0 && _goc[k] === goc) {
-          khoa = k;
-          break;
-        }
+        if (k.indexOf("cat.") === 0 && _goc[k] === goc) { khoa = k; break; }
       }
     }
     if (!khoa) return goc;
@@ -391,22 +320,14 @@
     setLang: setLang,
     applyDom: applyDom,
     quetMaSot: quetMaSot,
-    lang: function () {
-      return _lang;
-    },
-    ready: function () {
-      return _san_sang;
-    },
+    lang: function () { return _lang; },
+    ready: function () { return _san_sang; },
     /* true = máy này đã CHỌN ngôn ngữ (lưu trong localStorage), false = đang đoán theo trình
      * duyệt. console.js dựa vào đây để quyết định có áp `ui_lang` của server hay không. */
-    daChon: function () {
-      return _da_chon;
-    },
+    daChon: function () { return _da_chon; },
     /* Locale cho toLocaleString/toLocaleDateString. Dashboard KHÔNG được viết cứng "vi-VN"
      * nữa - đó đúng là kiểu rải rác đã làm việc thêm ngôn ngữ trở nên đắt. */
-    locale: function () {
-      return t('_meta.number_locale') || 'vi-VN';
-    },
+    locale: function () { return t("_meta.number_locale") || "vi-VN"; },
   };
   // Bí danh ngắn: `t("nav.viec")` đọc dễ hơn `NaotaI18n.t("nav.viec")` ở chỗ dựng HTML.
   window.t = t;

@@ -24,7 +24,7 @@ from pathlib import Path
 Tree = dict[str, str]
 
 
-_NAME = r'[a-z0-9][a-z0-9_\-]*'
+_NAME = r"[a-z0-9][a-z0-9_\-]*"
 
 
 @dataclass(frozen=True)
@@ -54,14 +54,14 @@ class SurfaceSpec:
 def _res(surface_name: str, skill_dir: str, plugin_dir: str | None) -> dict[str, re.Pattern]:
     sd = re.escape(skill_dir)
     out = {
-        'skill': re.compile(rf'{sd}/({_NAME})/SKILL\.md'),
-        'skill_script': re.compile(rf'{sd}/{_NAME}/scripts/[A-Za-z0-9_.\-]+'),
-        'subagent': re.compile(rf'sub_agents/({_NAME})/AGENT\.md'),
-        'script': re.compile(r'scripts/[a-z0-9_][a-z0-9_]*\.py'),
-        'script_ref': re.compile(rf'(?:python3?\s+)((?:{sd}/[\w\-]+/)?scripts/[\w.\-]+\.py)'),
+        "skill": re.compile(rf"{sd}/({_NAME})/SKILL\.md"),
+        "skill_script": re.compile(rf"{sd}/{_NAME}/scripts/[A-Za-z0-9_.\-]+"),
+        "subagent": re.compile(rf"sub_agents/({_NAME})/AGENT\.md"),
+        "script": re.compile(r"scripts/[a-z0-9_][a-z0-9_]*\.py"),
+        "script_ref": re.compile(rf"(?:python3?\s+)((?:{sd}/[\w\-]+/)?scripts/[\w.\-]+\.py)"),
     }
     if plugin_dir is not None:
-        out['plugin'] = re.compile(rf'{re.escape(plugin_dir)}/({_NAME})\.ts')
+        out["plugin"] = re.compile(rf"{re.escape(plugin_dir)}/({_NAME})\.ts")
     return out
 
 
@@ -71,12 +71,12 @@ def _rx(surface: SurfaceSpec) -> dict[str, re.Pattern]:
 
 def normalize_rel(rel: str) -> str:
     """Normalise a relative path, rejecting escapes before it is joined to a directory."""
-    r = str(rel).strip().replace('\\', '/')
-    if r.startswith('/') or '..' in r.split('/'):
-        raise ValueError(f'path escapes the harness: {rel!r}')
-    while r.startswith('./'):
+    r = str(rel).strip().replace("\\", "/")
+    if r.startswith("/") or ".." in r.split("/"):
+        raise ValueError(f"path escapes the harness: {rel!r}")
+    while r.startswith("./"):
         r = r[2:]
-    return r.strip('/')
+    return r.strip("/")
 
 
 def is_allowed(surface: SurfaceSpec, rel: str) -> bool:
@@ -91,13 +91,13 @@ def is_allowed(surface: SurfaceSpec, rel: str) -> bool:
         return True
     r = _rx(surface)
     if (
-        r['skill'].fullmatch(rel)
-        or r['skill_script'].fullmatch(rel)
-        or r['subagent'].fullmatch(rel)
-        or r['script'].fullmatch(rel)
+        r["skill"].fullmatch(rel)
+        or r["skill_script"].fullmatch(rel)
+        or r["subagent"].fullmatch(rel)
+        or r["script"].fullmatch(rel)
     ):
         return True
-    return 'plugin' in r and bool(r['plugin'].fullmatch(rel))
+    return "plugin" in r and bool(r["plugin"].fullmatch(rel))
 
 
 def _stub_paths(surface: SurfaceSpec) -> frozenset[str]:
@@ -114,8 +114,8 @@ def read_tree(surface: SurfaceSpec, d: Path | str, *, rejected: list[str] | None
     if not d.is_dir():
         return out
     stubs = _stub_paths(surface)
-    for p in sorted(d.rglob('*')):
-        if not p.is_file() or '__pycache__' in p.parts:
+    for p in sorted(d.rglob("*")):
+        if not p.is_file() or "__pycache__" in p.parts:
             continue
         rel = p.relative_to(d).as_posix()
         if rel in stubs:
@@ -124,7 +124,7 @@ def read_tree(surface: SurfaceSpec, d: Path | str, *, rejected: list[str] | None
             if rejected is not None:
                 rejected.append(rel)
             continue
-        out[rel] = p.read_bytes().decode('utf-8')
+        out[rel] = p.read_bytes().decode("utf-8")
     return out
 
 
@@ -136,7 +136,7 @@ def write_tree(surface: SurfaceSpec, tree: Tree, dest: Path | str, *, stubs: boo
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
     stub_set = _stub_paths(surface)
-    for p in sorted(dest.rglob('*'), reverse=True):
+    for p in sorted(dest.rglob("*"), reverse=True):
         if not p.is_file():
             continue
         rel = str(p.relative_to(dest))
@@ -146,19 +146,19 @@ def write_tree(surface: SurfaceSpec, tree: Tree, dest: Path | str, *, stubs: boo
         p = dest / a
         p.parent.mkdir(parents=True, exist_ok=True)
         if a not in tree and not p.exists():
-            p.write_text('', encoding='utf-8')
+            p.write_text("", encoding="utf-8")
     for rel, content in tree.items():
         p = dest / normalize_rel(rel)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(content, encoding='utf-8', newline='\n')
+        p.write_text(content, encoding="utf-8", newline="\n")
     if stubs:
         for rel, body in surface.stubs:
             p = dest / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             if not p.exists():
-                p.write_text(body, encoding='utf-8')
+                p.write_text(body, encoding="utf-8")
     return dest
 
 
 def always_on_text(surface: SurfaceSpec, tree: Tree) -> str:
-    return '\n\n'.join(tree.get(a, '') for a in surface.always_on)
+    return "\n\n".join(tree.get(a, "") for a in surface.always_on)

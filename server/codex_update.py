@@ -18,7 +18,6 @@ How it updates, by where Codex came from:
 
 Turned off by the switch on the card, or for good by NAOTA_CODEX_AUTO_UPDATE=0.
 """
-
 from __future__ import annotations
 
 import json
@@ -37,28 +36,26 @@ import localefmt
 import npm_latest
 import winproc
 
-PACKAGE = '@openai/codex'
+PACKAGE = "@openai/codex"
 PERIOD_S = 24 * 3600
 TIMEOUT_S = 300
-SETTING_KEY = 'codex_auto_update'  # under settings["model"]; the switch on the ChatGPT card of the Models page
-_ENV = 'NAOTA_CODEX_AUTO_UPDATE'
-_OFF_VALUES = ('0', 'false', 'no', 'off')
-_STATE_FILE = 'codex-update.json'
-_RUN_LOCK = (
-    threading.Lock()
-)  # one update at a time: the daily loop, the page-open check and the button
+SETTING_KEY = "codex_auto_update"   # under settings["model"]; the switch on the ChatGPT card of the Models page
+_ENV = "NAOTA_CODEX_AUTO_UPDATE"
+_OFF_VALUES = ("0", "false", "no", "off")
+_STATE_FILE = "codex-update.json"
+_RUN_LOCK = threading.Lock()   # one update at a time: the daily loop, the page-open check and the button
 
 
 def env_off() -> bool:
     """NAOTA_CODEX_AUTO_UPDATE=0 forces the automatic update off, whatever the switch says."""
-    return (os.environ.get(_ENV) or '').strip().lower() in _OFF_VALUES
+    return (os.environ.get(_ENV) or "").strip().lower() in _OFF_VALUES
 
 
 def setting_on(cfg: dict | None = None) -> bool:
     """The saved switch. Missing or unreadable = on, like Claude Code's."""
     try:
         cfg = cfgmod.read_settings() if cfg is None else cfg
-        return ((cfg or {}).get('model') or {}).get(SETTING_KEY, True) is not False
+        return ((cfg or {}).get("model") or {}).get(SETTING_KEY, True) is not False
     except Exception:  # noqa: BLE001
         return True
 
@@ -73,7 +70,7 @@ def _state_path() -> Path:
 
 def read_state() -> dict:
     try:
-        return json.loads(_state_path().read_text(encoding='utf-8')) or {}
+        return json.loads(_state_path().read_text(encoding="utf-8")) or {}
     except Exception:  # noqa: BLE001
         return {}
 
@@ -82,7 +79,7 @@ def _write_state(d: dict) -> None:
     try:
         p = _state_path()
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding='utf-8', newline='\n')
+        p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
     except Exception:  # noqa: BLE001
         pass
 
@@ -92,13 +89,13 @@ def due(now: float | None = None) -> bool:
     a broken machine is not hammered)."""
     now = time.time() if now is None else now
     st = read_state()
-    return (now - max(float(st.get('ts') or 0), float(st.get('checked_ts') or 0))) >= PERIOD_S
+    return (now - max(float(st.get("ts") or 0), float(st.get("checked_ts") or 0))) >= PERIOD_S
 
 
 def mark_checked(now: float | None = None) -> None:
     """The daily pass looked and npm had nothing newer: remember it, so the next look is a day later, not an hour."""
     st = read_state()
-    st['checked_ts'] = time.time() if now is None else now
+    st["checked_ts"] = time.time() if now is None else now
     _write_state(st)
 
 
@@ -106,9 +103,9 @@ def installed_version(cli: str | None = None) -> str:
     """The version of the Codex Naota runs, "" when there is none or it cannot be read."""
     cli = cli or claude_cli.find_codex_cli()
     if not cli:
-        return ''
+        return ""
     v = claude_cli._codex_version(cli)
-    return '.'.join(str(x) for x in v) if v else ''
+    return ".".join(str(x) for x in v) if v else ""
 
 
 def latest(fresh: bool = False) -> str:
@@ -117,32 +114,32 @@ def latest(fresh: bool = False) -> str:
 
 def _is_brew(cli: str) -> bool:
     try:
-        real = os.path.realpath(cli).replace('\\', '/').lower()
+        real = os.path.realpath(cli).replace("\\", "/").lower()
     except Exception:  # noqa: BLE001
         real = str(cli).lower()
-    return '/cellar/' in real or '/homebrew/' in real or '/linuxbrew/' in real
+    return "/cellar/" in real or "/homebrew/" in real or "/linuxbrew/" in real
 
 
 def manual_command(cli: str | None = None) -> str:
     """The one command an owner can type when Naota cannot update Codex itself."""
     cli = cli or claude_cli.find_codex_cli()
     if cli and _is_brew(cli):
-        return 'brew upgrade codex'
-    return f'npm install -g {PACKAGE}@latest'
+        return "brew upgrade codex"
+    return f"npm install -g {PACKAGE}@latest"
 
 
 def _npm_command() -> list | None:
     """How to start npm. Windows runs npm-cli.js through node rather than npm.cmd (no cmd.exe in between)."""
     # claude_cli.tim_binary also looks in Node's usual folders: on Windows a Naota started before Node was installed
     # (the setup wizard installs Node, then starts Naota) keeps a PATH without it.
-    npm = claude_cli.tim_binary('npm')
+    npm = claude_cli.tim_binary("npm")
     if not npm:
         return None
-    if os.name != 'nt':
+    if os.name != "nt":
         return [npm]
-    node = claude_cli.tim_binary('node')
+    node = claude_cli.tim_binary("node")
     if node:
-        cli = Path(node).parent / 'node_modules' / 'npm' / 'bin' / 'npm-cli.js'
+        cli = Path(node).parent / "node_modules" / "npm" / "bin" / "npm-cli.js"
         if cli.is_file():
             return [node, str(cli)]
     return [npm]
@@ -150,84 +147,66 @@ def _npm_command() -> list | None:
 
 def user_prefix() -> Path:
     """Where Codex goes when the global npm folder is not writable: `~/.local` (bin in `~/.local/bin`)."""
-    return Path.home() / '.local'
+    return Path.home() / ".local"
 
 
 def _run(cmd: list) -> tuple:
     """(return code, output). Never raises."""
     env = dict(os.environ)
-    env.setdefault('NPM_CONFIG_UPDATE_NOTIFIER', 'false')
-    env.setdefault('NPM_CONFIG_FUND', 'false')
-    env.setdefault('NPM_CONFIG_AUDIT', 'false')
+    env.setdefault("NPM_CONFIG_UPDATE_NOTIFIER", "false")
+    env.setdefault("NPM_CONFIG_FUND", "false")
+    env.setdefault("NPM_CONFIG_AUDIT", "false")
     try:
-        r = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=TIMEOUT_S,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            **winproc.kwargs_no_window(),
-        )
-        return r.returncode, ((r.stdout or '') + '\n' + (r.stderr or '')).strip()
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=TIMEOUT_S, env=env, stdin=subprocess.DEVNULL, **winproc.kwargs_no_window())
+        return r.returncode, ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
     except subprocess.TimeoutExpired:
-        return -1, localefmt.chu('quá 5 phút chưa xong', 'not done after 5 minutes')
+        return -1, localefmt.chu("quá 5 phút chưa xong", "not done after 5 minutes")
     except Exception as e:  # noqa: BLE001
-        return -1, f'{type(e).__name__}: {e}'
+        return -1, f"{type(e).__name__}: {e}"
 
 
 def _no_permission(out: str) -> bool:
-    low = (out or '').lower()
-    return any(x in low for x in ('eacces', 'eperm', 'permission denied', 'access is denied'))
+    low = (out or "").lower()
+    return any(x in low for x in ("eacces", "eperm", "permission denied", "access is denied"))
 
 
 def _busy(out: str) -> bool:
     """Windows: the Codex files are in use (a chat turn or a voice call runs Codex right now), npm cannot replace them."""
-    low = (out or '').lower()
-    return any(
-        x in low for x in ('ebusy', 'resource busy or locked', 'being used by another process')
-    )
+    low = (out or "").lower()
+    return any(x in low for x in ("ebusy", "resource busy or locked", "being used by another process"))
 
 
 def _short_error(out: str) -> str:
     """The line of npm or brew output that says what went wrong, not the path of the log file."""
-    lines = [x.strip() for x in (out or '').splitlines() if x.strip()]
-    useful = [
-        x
-        for x in lines
-        if ('error' in x.lower() or 'err!' in x.lower()) and 'complete log' not in x.lower()
-    ]
+    lines = [x.strip() for x in (out or "").splitlines() if x.strip()]
+    useful = [x for x in lines if ("error" in x.lower() or "err!" in x.lower()) and "complete log" not in x.lower()]
     pick = useful[:2] or lines[-1:]
-    return (' '.join(pick) or localefmt.chu('không rõ lỗi', 'unknown error'))[:300]
+    return (" ".join(pick) or localefmt.chu("không rõ lỗi", "unknown error"))[:300]
 
 
 def _install_cmds(cli: str | None) -> tuple:
     """([commands to try in order], error text when there is no way)."""
     if cli and _is_brew(cli):
-        brew = shutil.which('brew')
+        brew = shutil.which("brew")
         if brew:
-            return [[brew, 'upgrade', 'codex']], ''
+            return [[brew, "upgrade", "codex"]], ""
     npm = _npm_command()
     if not npm:
         return [], localefmt.chu(
-            'Máy chưa có npm (Node.js) nên Naota không tự cập nhật Codex được.',
-            'This machine has no npm (Node.js), so Naota cannot update Codex by itself.',
-        )
-    pkg = f'{PACKAGE}@latest'
-    local = npm + ['install', '-g', '--prefix', str(user_prefix()), pkg]
-    if deploy_info.deploy_mode() == 'docker':
-        return [
-            local
-        ], ''  # the image's npm folder belongs to root; ~/.local is ours and on the data volume
-    cmds = [npm + ['install', '-g', pkg]]
-    if os.name != 'nt':
-        cmds.append(local)  # tried only when the first one had no permission
-    return cmds, ''
+            "Máy chưa có npm (Node.js) nên Naota không tự cập nhật Codex được.",
+            "This machine has no npm (Node.js), so Naota cannot update Codex by itself.")
+    pkg = f"{PACKAGE}@latest"
+    local = npm + ["install", "-g", "--prefix", str(user_prefix()), pkg]
+    if deploy_info.deploy_mode() == "docker":
+        return [local], ""   # the image's npm folder belongs to root; ~/.local is ours and on the data volume
+    cmds = [npm + ["install", "-g", pkg]]
+    if os.name != "nt":
+        cmds.append(local)   # tried only when the first one had no permission
+    return cmds, ""
 
 
-def update(reason: str = 'manual', target: str = '') -> dict:
+def update(reason: str = "manual", target: str = "") -> dict:
     """Update Codex now. Never raises: every failure is in `error`, with `manual` (the command to type).
 
     `changed` = the version really moved, so the caller should read the model list again. `target` is the npm version
@@ -237,7 +216,7 @@ def update(reason: str = 'manual', target: str = '') -> dict:
         cli = claude_cli.find_codex_cli()
         before = installed_version(cli)
         cmds, why = _install_cmds(cli)
-        rc, out = (-1, why) if not cmds else (0, '')
+        rc, out = (-1, why) if not cmds else (0, "")
         for i, cmd in enumerate(cmds):
             rc, out = _run(cmd)
             if rc == 0 or not (i == 0 and len(cmds) > 1 and _no_permission(out)):
@@ -245,36 +224,24 @@ def update(reason: str = 'manual', target: str = '') -> dict:
         npm_latest.forget(PACKAGE)
         cli_after = claude_cli.find_codex_cli()
         after = installed_version(cli_after) or before
-    res = {
-        'ok': rc == 0,
-        'from': before,
-        'to': after,
-        'changed': bool(after and after != before),
-        'ts': now,
-        'reason': reason,
-        'for_latest': target,
-        'path': cli_after or '',
-    }
+    res = {"ok": rc == 0, "from": before, "to": after, "changed": bool(after and after != before),
+           "ts": now, "reason": reason, "for_latest": target, "path": cli_after or ""}
     if rc != 0:
-        res['error'] = why or _short_error(out)
-        res['manual'] = manual_command(cli)
+        res["error"] = why or _short_error(out)
+        res["manual"] = manual_command(cli)
         if _busy(out):
-            res['error'] = localefmt.chu(
-                'Codex đang chạy (một lượt chat hoặc cuộc gọi) nên chưa thay được. Naota sẽ thử lại sau, hoặc bấm '
-                'Cập nhật khi Codex rảnh.',
-                'Codex is running right now (a chat turn or a call), so it cannot be replaced yet. Naota tries again '
-                'later, or press Update once Codex is idle.',
-            )
-            res['for_latest'] = (
-                ''  # in use is not a lasting failure: the page-open check may try this version again
-            )
-    elif target and not res['changed'] and claude_update.older_than(after, target):
+            res["error"] = localefmt.chu(
+                "Codex đang chạy (một lượt chat hoặc cuộc gọi) nên chưa thay được. Naota sẽ thử lại sau, hoặc bấm "
+                "Cập nhật khi Codex rảnh.",
+                "Codex is running right now (a chat turn or a call), so it cannot be replaced yet. Naota tries again "
+                "later, or press Update once Codex is idle.")
+            res["for_latest"] = ""   # in use is not a lasting failure: the page-open check may try this version again
+    elif target and not res["changed"] and claude_update.older_than(after, target):
         # The install worked but the Codex Naota runs is still the old one: another copy comes first on this machine.
-        res['ok'] = False
-        res['error'] = localefmt.chu(
-            f'Đã cài Codex mới nhưng Naota vẫn thấy bản {after} ở {cli_after}.',
-            f'The new Codex was installed, but Naota still finds version {after} at {cli_after}.',
-        )
-        res['manual'] = manual_command(cli)
+        res["ok"] = False
+        res["error"] = localefmt.chu(
+            f"Đã cài Codex mới nhưng Naota vẫn thấy bản {after} ở {cli_after}.",
+            f"The new Codex was installed, but Naota still finds version {after} at {cli_after}.")
+        res["manual"] = manual_command(cli)
     _write_state(res)
     return res

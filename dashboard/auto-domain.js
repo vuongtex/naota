@@ -6,38 +6,24 @@
 // link only when that link already answers as THIS Naota over a valid certificate (routes/domain.py), so the move never
 // lands on a dead or foreign page. Only from a bare IP over http, never on localhost or a domain. Add ?stay=1 to stay.
 (function () {
-  'use strict';
+  "use strict";
   try {
-    var h = location.hostname || '';
-    var ip = /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.indexOf(':') !== -1;
-    if (!ip || location.protocol !== 'http:' || h === '127.0.0.1') return;
+    var h = location.hostname || "";
+    var ip = /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.indexOf(":") !== -1;
+    if (!ip || location.protocol !== "http:" || h === "127.0.0.1") return;
     if (/[?&]stay=1(&|$)/.test(location.search)) {
-      try {
-        sessionStorage.setItem('naota.stayIp', '1');
-      } catch (e) {
-        /* private mode */
-      }
+      try { sessionStorage.setItem("naota.stayIp", "1"); } catch (e) { /* private mode */ }
       return;
     }
-    try {
-      if (sessionStorage.getItem('naota.stayIp')) return;
-    } catch (e) {
-      /* private mode */
-    }
-    fetch('/domain/auto', { cache: 'no-store' })
-      .then(function (r) {
-        return r.ok ? r.json() : null;
-      })
+    try { if (sessionStorage.getItem("naota.stayIp")) return; } catch (e) { /* private mode */ }
+    fetch("/domain/auto", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
         var url = d && d.url;
-        if (typeof url === 'string' && /^https:\/\/[a-z0-9.-]+$/i.test(url)) {
+        if (typeof url === "string" && /^https:\/\/[a-z0-9.-]+$/i.test(url)) {
           location.replace(url + location.pathname + location.search + location.hash);
         }
       })
-      .catch(function () {
-        /* stay on the IP */
-      });
-  } catch (e) {
-    /* stay on the IP */
-  }
+      .catch(function () { /* stay on the IP */ });
+  } catch (e) { /* stay on the IP */ }
 })();

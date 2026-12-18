@@ -23,7 +23,6 @@ Gỡ một connector lõi KHÔNG xoá kết nối đã đấu theo nó: kết n�
 connector chỉ là cái khuôn. Gỡ khuôn mà kết nối còn thì kết nối thành MỒ CÔI, và `mcp_store`
 phải từ chối dựng dial spec cho nó thay vì âm thầm chạy với quyền mặc định.
 """
-
 from __future__ import annotations
 
 import json
@@ -32,16 +31,16 @@ import threading
 
 from config import STATE_DIR
 
-STORE = STATE_DIR / 'core-off.json'
+STORE = STATE_DIR / "core-off.json"
 
 # Các loại năng lực mặc định có thể gỡ. Khoá trong file JSON đúng bằng tên loại.
-LOAI = ('connectors',)
+LOAI = ("connectors",)
 
 _lock = threading.RLock()
 # Cache theo (mtime_ns, size) chứ không chỉ mtime: mtime trên vài hệ tệp chỉ chính xác tới
 # giây, mà gỡ rồi cài lại liền trong cùng một giây đúng là thao tác người dùng hay làm nhất.
 # Cùng lý do với `plugins_host.invalidate`.
-_cache: dict = {'sig': None, 'data': {}}
+_cache: dict = {"sig": None, "data": {}}
 
 
 def _doc() -> dict:
@@ -51,22 +50,22 @@ def _doc() -> dict:
             sig = (st.st_mtime_ns, st.st_size)
         except OSError:
             _cache.update(sig=None, data={})
-            return _cache['data']
-        if _cache['sig'] == sig:
-            return _cache['data']
+            return _cache["data"]
+        if _cache["sig"] == sig:
+            return _cache["data"]
         try:
-            d = json.loads(STORE.read_text(encoding='utf-8'))
+            d = json.loads(STORE.read_text(encoding="utf-8"))
             if not isinstance(d, dict):
-                raise ValueError('gốc phải là object')
+                raise ValueError("gốc phải là object")
         except Exception as e:
             # File hỏng thì coi như CHƯA GỠ GÌ, không phải gỡ hết. Suy biến phải nghiêng về
             # "người dùng thấy đủ năng lực" chứ không phải "Naota đột nhiên trống rỗng".
-            print(f'[core_off] lỗi đọc {STORE.name}: {e}', file=sys.stderr)
+            print(f"[core_off] lỗi đọc {STORE.name}: {e}", file=sys.stderr)
             _cache.update(sig=sig, data={})
-            return _cache['data']
+            return _cache["data"]
         sach = {k: sorted({str(x) for x in (d.get(k) or []) if str(x).strip()}) for k in LOAI}
         _cache.update(sig=sig, data=sach)
-        return _cache['data']
+        return _cache["data"]
 
 
 def signature():
@@ -99,10 +98,10 @@ def dat(loai: str, cid: str, off: bool) -> bool:
     thấy gì, nên một lần ghi bị cắt giữa đường không được phép biến nó thành JSON hỏng.
     """
     if loai not in LOAI:
-        raise ValueError(f'loại không hợp lệ: {loai}')
-    cid = str(cid or '').strip()
+        raise ValueError(f"loại không hợp lệ: {loai}")
+    cid = str(cid or "").strip()
     if not cid:
-        raise ValueError('thiếu id')
+        raise ValueError("thiếu id")
     with _lock:
         d = {k: list(v) for k, v in _doc().items()}
         for k in LOAI:
@@ -115,17 +114,16 @@ def dat(loai: str, cid: str, off: bool) -> bool:
         d[loai] = sorted(hien)
         try:
             STORE.parent.mkdir(parents=True, exist_ok=True)
-            tmp = STORE.with_suffix('.json.tmp')
-            tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+            tmp = STORE.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
             tmp.replace(STORE)
         except OSError as e:
-            print(f'[core_off] ghi {STORE.name}: {e}', file=sys.stderr)
+            print(f"[core_off] ghi {STORE.name}: {e}", file=sys.stderr)
             raise
-        _cache.update(sig=None, data={})  # buộc đọc lại ở lượt sau
+        _cache.update(sig=None, data={})   # buộc đọc lại ở lượt sau
         try:
             import mcp_catalog
-
-            mcp_catalog.invalidate()  # the catalog trusts its last check for a moment (mcp_catalog.CHECK_S)
+            mcp_catalog.invalidate()      # the catalog trusts its last check for a moment (mcp_catalog.CHECK_S)
         except Exception:  # noqa: BLE001
             pass
         return off

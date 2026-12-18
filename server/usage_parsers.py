@@ -15,7 +15,6 @@ goi nen turns=1; voi Codex mot file rollout gom ca phien nen turns = so ban ghi 
 Day KHONG phai "so cau nguoi dung hoi" (mot cau co goi tool sinh ra nhieu lan goi) - no la
 mau so dung de tinh "token moi luot", tuc dung thu ma phan tiet kiem ngu canh tac dong vao.
 """
-
 from __future__ import annotations
 
 import localefmt
@@ -23,7 +22,6 @@ import json
 import os
 import hashlib
 from datetime import datetime, timezone, timedelta
-
 
 # Múi giờ để cắt NGÀY của thống kê. Đọc từ cấu hình qua `localefmt`, KHÔNG còn là hằng số.
 #
@@ -41,26 +39,21 @@ def _tz():
 
 def observation_key(event):
     """Stable projection identity: retries in another host execution remain separate."""
-    ex = event.get('execution') or {}
-    identity = [
-        event.get('provider'),
-        event.get('source_id'),
-        ex.get('execution_id') or ex.get('turn_id'),
-        ex.get('attempt'),
-        event.get('event_id'),
-    ]
+    ex = event.get("execution") or {}
+    identity = [event.get("provider"), event.get("source_id"), ex.get("execution_id") or ex.get("turn_id"),
+                ex.get("attempt"), event.get("event_id")]
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
-_PRICING_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'usage_pricing.json')
+_PRICING_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "usage_pricing.json")
 
 
 def load_prices(path: str = None) -> dict:
     """Doc bang gia usage_pricing.json -> dict {tien_to_model: {in,out,cache_read,cache_write}}.
     Loi/thieu file -> {} (chi phi se = 0, khong chan)."""
     try:
-        with open(path or _PRICING_PATH, 'r', encoding='utf-8') as fh:
-            return (json.load(fh) or {}).get('prices', {}) or {}
+        with open(path or _PRICING_PATH, "r", encoding="utf-8") as fh:
+            return (json.load(fh) or {}).get("prices", {}) or {}
     except Exception:
         return {}
 
@@ -70,7 +63,7 @@ def load_prices(path: str = None) -> dict:
 # bang gia. Do thuc te tren 1825 dong: 26.748 lan goi, 160.491 lan startswith, chiem 65%
 # thoi gian cua summary() - trong khi db chi co 11 model phan biet va bang gia co 6 khoa.
 # Giu THAM CHIEU MANH toi prices de id() khong bi tai dung cho dict khac.
-_KHOA_GIA_MEMO = {'prices': None, 'map': {}}
+_KHOA_GIA_MEMO = {"prices": None, "map": {}}
 
 
 def _khoa_gia(model: str, prices: dict) -> str:
@@ -81,26 +74,26 @@ def _khoa_gia(model: str, prices: dict) -> str:
     khop tien to nguyen van thi MOI model OpenRouter deu khong khop bang gia va ra chi phi 0
     - dung nhanh duy nhat ma nguoi dung tra tien MAT that.
     """
-    if _KHOA_GIA_MEMO['prices'] is not prices:
-        _KHOA_GIA_MEMO['prices'] = prices
-        _KHOA_GIA_MEMO['map'] = {}
-    memo = _KHOA_GIA_MEMO['map']
+    if _KHOA_GIA_MEMO["prices"] is not prices:
+        _KHOA_GIA_MEMO["prices"] = prices
+        _KHOA_GIA_MEMO["map"] = {}
+    memo = _KHOA_GIA_MEMO["map"]
     if model in memo:
         return memo[model]
     # Model FREE cua OpenRouter co hau to ':free' va gia bang 0. Khong loai no ra thi
     # 'deepseek/deepseek-r1:free' khop khoa 'deepseek-r1' roi bi tinh 0,55$ moi trieu token -
     # tien BIA hoan toan, va no chay thang vao o "tien mat thang nay" va vao phanh ngan sach.
     # Nghia la Naota co the tu phanh viec nen vi mot hoa don khong ton tai.
-    if ':free' in str(model or ''):
-        memo[model] = ''
-        return ''
+    if ":free" in str(model or ""):
+        memo[model] = ""
+        return ""
     ung_vien = [model]
-    if '/' in str(model or ''):
-        ung_vien.append(str(model).rsplit('/', 1)[-1])
+    if "/" in str(model or ""):
+        ung_vien.append(str(model).rsplit("/", 1)[-1])
     # Xet CA HAI dang roi lay khoa DAI NHAT, khong dung lai o dang dau tien co khop. Neu dung
     # lai som thi 'deepseek/deepseek-r1' an khoa 'deepseek' (ten hang khop tien to nguyen van)
     # va khong bao gio thu toi 'deepseek-r1' - tra ve gia cua model re hon.
-    best_key = ''
+    best_key = ""
     for ten in ung_vien:
         for key in prices:
             if ten.startswith(key) and len(key) > len(best_key):
@@ -112,17 +105,15 @@ def _khoa_gia(model: str, prices: dict) -> str:
 def estimate_cost(ev: dict, prices: dict) -> float:
     """Chi phi quy doi USD cho 1 UsageEvent theo bang gia (USD/1M token).
     Khop model theo tien to DAI NHAT; khong khop -> 0."""
-    model = ev.get('model') or ''
+    model = ev.get("model") or ""
     best_key = _khoa_gia(model, prices)
     if not best_key:
         return 0.0
     p = prices[best_key]
-    cost = (
-        int(ev.get('input') or 0) * float(p.get('in') or 0)
-        + int(ev.get('output') or 0) * float(p.get('out') or 0)
-        + int(ev.get('cache_read') or 0) * float(p.get('cache_read') or 0)
-        + int(ev.get('cache_create') or 0) * float(p.get('cache_write') or 0)
-    )
+    cost = (int(ev.get("input") or 0) * float(p.get("in") or 0)
+            + int(ev.get("output") or 0) * float(p.get("out") or 0)
+            + int(ev.get("cache_read") or 0) * float(p.get("cache_read") or 0)
+            + int(ev.get("cache_create") or 0) * float(p.get("cache_write") or 0))
     return cost / 1_000_000.0
 
 
@@ -130,19 +121,8 @@ def estimate_cost(ev: dict, prices: dict) -> float:
 # usage_store.record() prices their turns at write time (the engines report tokens, never a bill).
 # Left out on purpose: the plan-based CLIs (Claude Code, Codex, Grok Build, Antigravity), Ollama
 # Cloud (a monthly plan, not per token) and Ollama on the user's own machine (free).
-PER_TOKEN_PROVIDERS = frozenset(
-    {
-        'openrouter',
-        'openai',
-        'anthropic',
-        'anthropic-api',
-        'gemini',
-        'groq',
-        'deepseek',
-        'openai-compat',
-        'anthropic-compat',
-    }
-)
+PER_TOKEN_PROVIDERS = frozenset({"openrouter", "openai", "anthropic", "anthropic-api", "gemini",
+                                 "groq", "deepseek", "openai-compat", "anthropic-compat"})
 
 
 def cost_or_none(model: str, tin: int, tout: int, prices: dict):
@@ -150,11 +130,11 @@ def cost_or_none(model: str, tin: int, tout: int, prices: dict):
 
     None is not 0: "unknown price" must stay distinguishable from "free", or a model missing from
     the table reads as a turn that cost nothing. An OpenRouter ':free' model IS free, so 0.0."""
-    if ':free' in str(model or ''):
+    if ":free" in str(model or ""):
         return 0.0
-    if not _khoa_gia(model or '', prices):
+    if not _khoa_gia(model or "", prices):
         return None
-    return estimate_cost({'model': model, 'input': tin, 'output': tout}, prices)
+    return estimate_cost({"model": model, "input": tin, "output": tout}, prices)
 
 
 def _parse_ts(s: str):
@@ -162,19 +142,19 @@ def _parse_ts(s: str):
     if not s:
         return None
     try:
-        dt = datetime.fromisoformat(str(s).replace('Z', '+00:00'))
+        dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
-        return int(dt.timestamp()), dt.astimezone(_tz()).strftime('%Y-%m-%d')
+        return int(dt.timestamp()), dt.astimezone(_tz()).strftime("%Y-%m-%d")
     except Exception:
         return None
 
 
 def _basename(path: str) -> str:
     if not path:
-        return '(unknown)'
-    p = str(path).replace('\\', '/').rstrip('/')
-    return p.rsplit('/', 1)[-1] or '(unknown)'
+        return "(unknown)"
+    p = str(path).replace("\\", "/").rstrip("/")
+    return p.rsplit("/", 1)[-1] or "(unknown)"
 
 
 def parse_claude_line(obj: dict, chat_sessions: set, session_brains: dict = None) -> dict | None:
@@ -186,57 +166,49 @@ def parse_claude_line(obj: dict, chat_sessions: set, session_brains: dict = None
     voi cwd = goc project nen 'project' suy tu cwd gop het ve mot cho ('naota' / 'app');
     phien nao tra duoc brain thi lay TEN BRAIN lam nhan dung hon. Khong tra duoc -> cwd nhu cu.
     """
-    if not isinstance(obj, dict) or obj.get('type') != 'assistant':
+    if not isinstance(obj, dict) or obj.get("type") != "assistant":
         return None
-    msg = obj.get('message') or {}
-    model = msg.get('model')
-    if not model or model == '<synthetic>':
+    msg = obj.get("message") or {}
+    model = msg.get("model")
+    if not model or model == "<synthetic>":
         return None
-    usage = msg.get('usage')
+    usage = msg.get("usage")
     if not isinstance(usage, dict):
         return None
-    inp = int(usage.get('input_tokens') or 0)
-    out = int(usage.get('output_tokens') or 0)
-    cread = int(usage.get('cache_read_input_tokens') or 0)
-    ccreate = int(usage.get('cache_creation_input_tokens') or 0)
+    inp = int(usage.get("input_tokens") or 0)
+    out = int(usage.get("output_tokens") or 0)
+    cread = int(usage.get("cache_read_input_tokens") or 0)
+    ccreate = int(usage.get("cache_creation_input_tokens") or 0)
     if inp + out + cread + ccreate <= 0:
         return None
 
-    entrypoint = obj.get('entrypoint') or ''
-    source = 'naota' if entrypoint.startswith('sdk') else 'manual'
-    session_id = obj.get('sessionId') or ''
+    entrypoint = obj.get("entrypoint") or ""
+    source = "naota" if entrypoint.startswith("sdk") else "manual"
+    session_id = obj.get("sessionId") or ""
 
-    if obj.get('isSidechain'):
-        activity = 'subagent'
-    elif source == 'manual':
-        activity = 'manual'
+    if obj.get("isSidechain"):
+        activity = "subagent"
+    elif source == "manual":
+        activity = "manual"
     elif session_id in chat_sessions:
-        activity = 'chat'
+        activity = "chat"
     else:
-        activity = 'background'
+        activity = "background"
 
-    parsed = _parse_ts(obj.get('timestamp'))
-    ts, day = parsed if parsed else (0, '')
+    parsed = _parse_ts(obj.get("timestamp"))
+    ts, day = parsed if parsed else (0, "")
 
     brain = (session_brains or {}).get(session_id)
-    project = _basename(brain) if brain else _basename(obj.get('cwd') or '')
+    project = _basename(brain) if brain else _basename(obj.get("cwd") or "")
 
     return {
-        'ts': ts,
-        'day': day,
-        'provider': 'claude',
-        'engine': entrypoint or 'claude',
-        'model': model,
-        'project': project,
-        'session_id': session_id,
-        'request_id': msg.get('id') or obj.get('uuid'),
-        'source': source,
-        'activity': activity,
-        'input': inp,
-        'output': out,
-        'cache_read': cread,
-        'cache_create': ccreate,
-        'turns': 1,
+        "ts": ts, "day": day, "provider": "claude",
+        "engine": entrypoint or "claude", "model": model,
+        "project": project, "session_id": session_id,
+        "request_id": msg.get("id") or obj.get("uuid"),
+        "source": source, "activity": activity,
+        "input": inp, "output": out, "cache_read": cread, "cache_create": ccreate,
+        "turns": 1,
     }
 
 
@@ -253,12 +225,12 @@ def parse_codex_file(path: str) -> dict | None:
     token, nen mot phien Codex 200 luot va mot phien 2 luot deu duoc dem la MOT - va "token
     moi luot" cua Codex sai ca tram lan.
     """
-    cwd = ''
-    model = 'codex'
+    cwd = ""
+    model = "codex"
     turns = 0
-    best = None  # (total_tokens, info_dict, ts_line)
+    best = None            # (total_tokens, info_dict, ts_line)
     try:
-        with open(path, 'r', encoding='utf-8', errors='replace') as fh:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 line = line.strip()
                 if not line:
@@ -269,47 +241,39 @@ def parse_codex_file(path: str) -> dict | None:
                     continue
                 if not isinstance(obj, dict):
                     continue
-                payload = obj.get('payload') if isinstance(obj.get('payload'), dict) else {}
-                if obj.get('type') == 'session_meta':
-                    cwd = payload.get('cwd') or cwd
-                m = obj.get('model') or payload.get('model')
+                payload = obj.get("payload") if isinstance(obj.get("payload"), dict) else {}
+                if obj.get("type") == "session_meta":
+                    cwd = payload.get("cwd") or cwd
+                m = obj.get("model") or payload.get("model")
                 if m:
                     model = m
-                if payload.get('type') == 'token_count':
-                    info = payload.get('info') or {}
-                    ttu = info.get('total_token_usage') or {}
-                    tot = int(ttu.get('total_tokens') or 0)
+                if payload.get("type") == "token_count":
+                    info = payload.get("info") or {}
+                    ttu = info.get("total_token_usage") or {}
+                    tot = int(ttu.get("total_tokens") or 0)
                     if ttu:
                         turns += 1
                         if best is None or tot >= best[0]:
-                            best = (tot, ttu, obj.get('timestamp'))
+                            best = (tot, ttu, obj.get("timestamp"))
     except Exception:
         return None
     if best is None:
         return None
     _, ttu, ts_line = best
-    inp_all = int(ttu.get('input_tokens') or 0)
-    cread = int(ttu.get('cached_input_tokens') or 0)
-    out = int(ttu.get('output_tokens') or 0)
+    inp_all = int(ttu.get("input_tokens") or 0)
+    cread = int(ttu.get("cached_input_tokens") or 0)
+    out = int(ttu.get("output_tokens") or 0)
     inp = max(0, inp_all - cread)
     if inp + out + cread <= 0:
         return None
     parsed = _parse_ts(ts_line)
-    ts, day = parsed if parsed else (0, '')
-    session_id = _basename(path).rsplit('.', 1)[0]
+    ts, day = parsed if parsed else (0, "")
+    session_id = _basename(path).rsplit(".", 1)[0]
     return {
-        'ts': ts,
-        'day': day,
-        'provider': 'codex',
-        'engine': 'codex',
-        'model': model,
-        'project': _basename(cwd),
-        'session_id': session_id,
-        'source': 'naota',
-        'activity': 'chat',
-        'input': inp,
-        'output': out,
-        'cache_read': cread,
-        'cache_create': 0,
-        'turns': max(1, turns),
+        "ts": ts, "day": day, "provider": "codex",
+        "engine": "codex", "model": model,
+        "project": _basename(cwd), "session_id": session_id,
+        "source": "naota", "activity": "chat",
+        "input": inp, "output": out, "cache_read": cread, "cache_create": 0,
+        "turns": max(1, turns),
     }
