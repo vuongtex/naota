@@ -28,7 +28,7 @@ check(
 const STEPS = fs.readFileSync(path.join(D, 'chat-steps.js'), 'utf8');
 check(
   'khối bước vẽ lại khi từ điển về (hết chữ thô app.steps_done)',
-  STEPS.includes('addEventListener("naota:i18n"') && STEPS.includes('el._st = st'),
+  STEPS.includes("addEventListener('naota:i18n'") && STEPS.includes('node._st = state'),
 );
 
 const APP = fs.readFileSync(path.join(D, 'app.js'), 'utf8');
