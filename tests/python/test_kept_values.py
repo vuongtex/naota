@@ -452,7 +452,7 @@ def test_startup_warm_pass_opens_few_sessions_at_once(monkeypatch):
     assert mcp_client.warm_parallel() == 3
     src = (SERVER / 'mcp_client.py').read_text(encoding='utf-8')
     warm = src.split('async def warm_pool(conns):', 1)[1].split('\nasync def ', 1)[0]
-    assert 'sem = asyncio.Semaphore(warm_parallel())' in warm
+    assert 'gate = asyncio.Semaphore(warm_parallel())' in warm
 
 
 if __name__ == '__main__':

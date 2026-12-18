@@ -208,7 +208,7 @@ check("engine trả lỗi qua loi_de_hieu chứ không f-string thô",
 
 _mc = (SERVER / "mcp_client.py").read_text(encoding="utf-8")
 check("discover_resolved dò song song bằng gather", "asyncio.gather" in _mc)
-check("mỗi nguồn có trần riêng bằng wait_for", "asyncio.wait_for(_lay()" in _mc)
+check("mỗi nguồn có trần riêng bằng wait_for", "asyncio.wait_for(ask()" in _mc)
 
 if _fails:
     print(f"\nFAIL - test_khoi_dong_cham: {len(_fails)} lỗi: {_fails}")
