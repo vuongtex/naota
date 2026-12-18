@@ -1,4 +1,4 @@
-"""Actual worker routing/order with engineering endpoint/runtime, no native call."""
+"""Real worker routing and ordering against an engineering endpoint/runtime; no native call is made."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -36,7 +36,7 @@ class EngineeringRuntime:
 
 class EngineeringSession:
     order, instances, close_failure, wrong_ack = [], [], False, False
-    # Ordinary startup2 sessions carry no qualification run; only startup3 sets it.
+    # Plain startup2 sessions carry no qualification run; only startup3 sets one.
     _qualification = None
 
     def __init__(self, packet, *, namespace):
@@ -59,13 +59,13 @@ class EngineeringSession:
 
     async def receive(self):
         self.order.append('accounting_ack')
-        receipt = self._packet['request']['receipt']
+        voucher = self._packet['request']['receipt']
         keys = (
             ('trial_id', 'attempt', 'input_hash')
             if self._namespace == 'trial'
             else ('operation_id', 'attempt', 'role', 'purpose', 'input_hash')
         )
-        identity = {key: receipt[key] for key in keys}
+        identity = {key: voucher[key] for key in keys}
         if self.wrong_ack:
             identity['attempt'] = True
         return {'type': 'engine_start_ack', **identity}
@@ -114,7 +114,7 @@ class StartupRoutesTests(unittest.TestCase):
             (trial_worker, 'preflight'),
             (operation_worker, 'operation'),
         ):
-            raw = encode_startup2(wire.startup(kind))
+            plain = encode_startup2(wire.startup(kind))
             run = AsyncMock(return_value=0)
             with (
                 self.subTest(kind=kind),
@@ -124,26 +124,26 @@ class StartupRoutesTests(unittest.TestCase):
                     'run_request',
                     AsyncMock(side_effect=AssertionError('legacy route used')),
                 ),
-                patch.object(module.sys, 'stdin', SimpleNamespace(buffer=io.BytesIO(raw))),
+                patch.object(module.sys, 'stdin', SimpleNamespace(buffer=io.BytesIO(plain))),
                 patch.object(module.sys, 'stdout', SimpleNamespace(buffer=io.BytesIO())),
             ):
                 self.assertEqual(module.main(), 0)
                 run.assert_awaited_once_with(
-                    raw, entrypoint='operation' if module is operation_worker else 'trial'
+                    plain, entrypoint='operation' if module is operation_worker else 'trial'
                 )
 
     def test_noncanonical_duplicate_and_cross_namespace_rejected_before_endpoint_adoption(self):
         run = self.runner()
-        raw = encode_startup2(wire.startup('preflight'))
-        bad = raw.replace(b'"version":2', b'"version":2,"version":2', 1)
+        plain = encode_startup2(wire.startup('preflight'))
+        faulty = plain.replace(b'"version":2', b'"version":2,"version":2', 1)
         with patch.object(native, 'NativeWorkerSessionV2', EngineeringSession):
-            for value, entrypoint in (
-                (bad, 'trial'),
-                (raw, 'operation'),
+            for val, entrypoint in (
+                (faulty, 'trial'),
+                (plain, 'operation'),
                 (encode_startup2(wire.startup('operation')), 'trial'),
             ):
                 with self.subTest(entrypoint=entrypoint), self.assertRaises(ValueError):
-                    asyncio.run(run(value, entrypoint=entrypoint))
+                    asyncio.run(run(val, entrypoint=entrypoint))
         self.assertEqual(EngineeringSession.instances, [])
 
     def test_preflight_adopts_then_admits_then_verifies_and_closes_before_success(self):
@@ -200,42 +200,42 @@ class StartupRoutesTests(unittest.TestCase):
     def test_trial_and_operation_delegation_keeps_adopted_private_endpoint_owner(self):
         run = self.runner()
         for kind, module in (('trial', trial_worker), ('operation', operation_worker)):
-            callback = AsyncMock()
-            raw = encode_startup2(wire.startup(kind))
+            hook = AsyncMock()
+            plain = encode_startup2(wire.startup(kind))
             with (
                 self.subTest(kind=kind),
                 patch.object(native, 'NativeWorkerSessionV2', EngineeringSession),
-                patch.object(module, 'run_request', callback),
+                patch.object(module, 'run_request', hook),
             ):
-                asyncio.run(run(raw, entrypoint=kind))
+                asyncio.run(run(plain, entrypoint=kind))
                 owner = EngineeringSession.instances[-1]
-                callback.assert_awaited_once_with(
+                hook.assert_awaited_once_with(
                     owner._packet['request'], owner.receive, owner.send, native_session=owner
                 )
                 self.assertTrue(owner.closed)
 
 
-class NativeTrialQueryTests(unittest.TestCase):
+class NativeTrialLookupTests(unittest.TestCase):
     setUp = StartupRoutesTests.setUp
     kind, module = 'trial', trial_worker
 
     def payload(self):
-        fixture = profile_fixture.TrialProfileFourTests()
-        profile, engine, manifest, receipt = fixture.installation()
-        self.addCleanup(fixture.doCleanups)
+        harness = profile_fixture.TrialProfileFourTests()
+        profile, engine, listing, voucher = harness.installation()
+        self.addCleanup(harness.doCleanups)
         return {
             'version': 1,
             'config_pin': profile.pin,
-            'workspace_root': str(Path(receipt['path']).parents[1]),
-            'receipt': receipt,
+            'workspace_root': str(Path(voucher['path']).parents[1]),
+            'receipt': voucher,
             'capability_hash': 'c' * 64,
         }
 
     def execute(self):
         payload = self.payload()
-        packet = wire.startup(self.kind)
-        packet['request'] = payload
-        session = EngineeringSession(packet, namespace=self.kind)
+        parcel = wire.startup(self.kind)
+        parcel['request'] = payload
+        session = EngineeringSession(parcel, namespace=self.kind)
         testcase = self
 
         class Engine:
@@ -244,11 +244,11 @@ class NativeTrialQueryTests(unittest.TestCase):
                 self._on_stderr = lambda _: None
 
             async def query(self, prompt):
-                options = self.trial_profile.options(self)
+                settings = self.trial_profile.options(self)
                 tools = ['mcp__fixture__fixture_read'] + (
                     ['mcp__skill__skill_asset_read'] if testcase.kind == 'trial' else []
                 )
-                testcase.assertEqual(options.allowed_tools, tools)
+                testcase.assertEqual(settings.allowed_tools, tools)
                 testcase.assertTrue(callable(getattr(self.trial_profile, 'create_client', None)))
                 await self.trial_profile.before_query()
                 EngineeringSession.order.append('user_query')
@@ -284,11 +284,11 @@ class NativeTrialQueryTests(unittest.TestCase):
         self,
     ):
         session = self.execute()
-        order = EngineeringSession.order
-        self.assertLess(order.index('static_admission'), order.index('guarded_preflight'))
-        self.assertLess(order.index('verified_observation'), order.index('worker_ready'))
-        self.assertLess(order.index('accounting_ack'), order.index('user_query'))
-        self.assertLess(order.index('runtime_close'), order.index('worker_complete'))
+        ranking = EngineeringSession.order
+        self.assertLess(ranking.index('static_admission'), ranking.index('guarded_preflight'))
+        self.assertLess(ranking.index('verified_observation'), ranking.index('worker_ready'))
+        self.assertLess(ranking.index('accounting_ack'), ranking.index('user_query'))
+        self.assertLess(ranking.index('runtime_close'), ranking.index('worker_complete'))
         self.assertEqual(
             session.events[-2]['event'], {'type': 'artifact', 'content': 'Exact output\r\n'}
         )
@@ -322,19 +322,19 @@ class NativeTrialQueryTests(unittest.TestCase):
         self.assertNotIn('guarded_preflight', EngineeringSession.order)
 
 
-class NativeOperationQueryTests(NativeTrialQueryTests):
+class NativeActionLookupTests(NativeTrialLookupTests):
     kind, module = 'operation', operation_worker
 
     def payload(self):
-        fixture = operation_fixture.OperationProfileTwoTests()
-        fixture.setUp()
-        self.addCleanup(fixture.doCleanups)
-        profile, _, _, receipt = fixture.installation()
+        harness = operation_fixture.OperationProfileTwoTests()
+        harness.setUp()
+        self.addCleanup(harness.doCleanups)
+        profile, _, _, voucher = harness.installation()
         return {
             'version': 1,
             'config_pin': profile.config,
             'workspace_root': str(profile.workspace.root),
-            'receipt': receipt,
+            'receipt': voucher,
             'capability_hash': 'c' * 64,
         }
 

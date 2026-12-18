@@ -1,7 +1,7 @@
-"""The test temp folder carries no linked component, so link checks see the same path on every OS.
+"""The test temp folder has no linked path component, so link checks behave the same on every OS.
 
-macOS keeps its temp folder behind the system /var -> /private/var link. The self-improvement link checks refuse
-any linked path component, so `_paths` hands tests the resolved folder there. A planted link is still refused.
+On macOS the temp folder sits behind the system /var -> /private/var link. The self-improvement link checks refuse
+any linked component, so `_paths` hands tests the resolved folder there. A deliberately planted link is still refused.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401

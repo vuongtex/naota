@@ -1,8 +1,8 @@
-"""Actual ordinary task owner lifecycle, local SQL/files only; no inference.
+"""Owner lifecycle of an ordinary task using only local SQL and files; no inference.
 
-The main lifecycle test executes the real run_turn function extracted from its
-AST with an inert _do_turn seam. It proves owner wiring/finally, not main engine
-selection, provider dispatch, native/HTTP propagation or account readiness.
+The main lifecycle test runs the real run_turn function lifted out of the AST, with an inert _do_turn stub.
+It shows the owner wiring and the finally block work, but says nothing about engine selection, provider
+dispatch, native/HTTP propagation or account readiness.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -27,11 +27,11 @@ import test_improvement_task_skill_scope as fixture
 import turn_context as TC
 
 
-class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
-    new_turn = fixture.TaskSkillScopeTests.new_turn
-    reset_turns = fixture.TaskSkillScopeTests.reset_turns
-    close_scopes = fixture.TaskSkillScopeTests.close_scopes
-    events = fixture.TaskSkillScopeTests.events
+class JobSkillTurnTests(unittest.IsolatedAsyncioTestCase):
+    new_turn = fixture.JobSkillRealmTests.new_turn
+    restart_rounds = fixture.JobSkillRealmTests.restart_rounds
+    close_realms = fixture.JobSkillRealmTests.close_realms
+    events = fixture.JobSkillRealmTests.events
 
     def setUp(self):
         self.assertIsNotNone(
@@ -39,12 +39,12 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
             'actual host task-skill turn lifecycle missing',
         )
         self.turn_module = importlib.import_module('improvement_task_skill_turn')
-        fixture.TaskSkillScopeTests.setUp(self)
+        fixture.JobSkillRealmTests.setUp(self)
         self.lifecycle = self.turn_module.TaskSkillTurn()
         self.addCleanup(self.lifecycle.close)
 
     async def start(self, settings=None, **changes):
-        kwargs = {
+        kw_args = {
             'provider_kind': 'api',
             'tool_provider': True,
             'hub_enabled': True,
@@ -55,15 +55,15 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
             'trace': self.trace,
             'assets_factory': lambda: self.assets,
         }
-        kwargs.update(changes)
+        kw_args.update(changes)
         if settings is None:
             settings = {'context_runtime': {'task_skill_snapshot': {'enabled': True}}}
-        return await self.lifecycle.start(settings, **kwargs)
+        return await self.lifecycle.start(settings, **kw_args)
 
     async def test_disabled_absent_malformed_native_and_nonhub_routes_do_no_factory_import_or_capture(
         self,
     ):
-        cases = [
+        samples = [
             ({}, {}),
             ({'context_runtime': {}}, {}),
             ({'context_runtime': False}, {}),
@@ -72,9 +72,9 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
             ({'context_runtime': {'task_skill_snapshot': {'enabled': 1}}}, {}),
             ({'context_runtime': {'task_skill_snapshot': {'enabled': 'true'}}}, {}),
         ]
-        enabled = {'context_runtime': {'task_skill_snapshot': {'enabled': True}}}
-        cases += [
-            (enabled, change)
+        on = {'context_runtime': {'task_skill_snapshot': {'enabled': True}}}
+        samples += [
+            (on, change)
             for change in (
                 {'provider_kind': 'cli'},
                 {'provider_kind': 'oauth'},
@@ -84,12 +84,12 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
                 {'api_key': None},
             )
         ]
-        original_import = __import__
+        initial_import = __import__
 
-        def no_core(name, *args, **kwargs):
+        def no_core(name, *pos_args, **kw_args):
             if name == 'improvement_task_skill_scope':
                 raise AssertionError('disabled path imported scope')
-            return original_import(name, *args, **kwargs)
+            return initial_import(name, *pos_args, **kw_args)
 
         with (
             patch('builtins.__import__', side_effect=no_core),
@@ -99,38 +99,36 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
                 side_effect=AssertionError('disabled path scanned owner files'),
             ),
         ):
-            for settings, changes in cases:
-                with self.subTest(settings=settings, changes=changes):
-                    scope = await self.start(
+            for settings, edits in samples:
+                with self.subTest(settings=settings, changes=edits):
+                    realm = await self.start(
                         settings,
                         assets_factory=lambda: self.fail('disabled path constructed M0'),
-                        **changes,
+                        **edits,
                     )
-                    self.assertIsNone(scope)
+                    self.assertIsNone(realm)
         self.assertIsNone(self.m.current(self.brain))
         self.assertEqual(self.events('ordinary_task_skill_scope'), [])
 
     async def test_actual_selected_api_binds_on_event_loop_and_lazy_hub_metadata_share_pin(self):
-        _, routes = mcp_hub._builtin_tools('full', self.brain)
-        handler = routes['naota_use_skill']['call']
-        scope = await self.start()
+        _, endpoints = mcp_hub._builtin_tools('full', self.brain)
+        responder = endpoints['naota_use_skill']['call']
+        realm = await self.start()
         self.assertIs(
-            self.m.current(self.brain), scope, 'thread-local bind would not propagate to event loop'
+            self.m.current(self.brain), realm, 'thread-local bind would not propagate to event loop'
         )
         with patch.object(
             self.registry, 'refresh_skills', side_effect=AssertionError('global task projection')
         ):
-            selected = await asyncio.to_thread(
+            chosen = await asyncio.to_thread(
                 LazySkillSource(self.registry).resolve, self.brain, 'report'
             )
-        self.assertEqual(selected.action, 'load')
+        self.assertEqual(chosen.action, 'load')
         self.path.write_bytes(self.header + b'New mutable ordinary body.')
         with patch('skill_usage.bump') as bump:
-            body = await handler({'name': 'report'})
+            body = await responder({'name': 'report'})
         self.assertEqual(body, self.original.decode().replace('\r\n', '\n'))
-        self.assertTrue(
-            selected.context_item.source_ref.endswith(scope.read('report').content_hash)
-        )
+        self.assertTrue(chosen.context_item.source_ref.endswith(realm.read('report').content_hash))
         self.assertEqual(
             skill_router.list_enabled_meta(self.brain, 'en')[0]['name'], 'English report'
         )
@@ -138,14 +136,14 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
         bump.assert_called_once_with(self.brain, 'report')
 
     async def test_close_invalidates_copied_context_before_reset_and_is_idempotent(self):
-        scope = await self.start()
-        copied = contextvars.copy_context()
+        realm = await self.start()
+        duplicated = contextvars.copy_context()
         self.lifecycle.close()
         self.lifecycle.close()
         self.assertIsNone(self.m.current(self.brain))
         with self.assertRaises(self.m.ScopeUnavailable):
-            copied.run(self.m.current, self.brain)
-        self.assertTrue(scope._closed)
+            duplicated.run(self.m.current, self.brain)
+        self.assertTrue(realm._closed)
 
     async def test_scope_open_failure_propagates_without_binding_or_mutable_fallback(self):
         with patch.object(
@@ -159,52 +157,52 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.events('ordinary_task_skill_scope'), [])
 
     async def test_factory_failure_keeps_context_unbound(self):
-        def failed_factory():
+        def errored_builder():
             raise ValueError('controlled-factory-failure')
 
         with self.assertRaises(ValueError):
-            await self.start(assets_factory=failed_factory)
+            await self.start(assets_factory=errored_builder)
         self.assertIsNone(self.m.current(self.brain))
         self.lifecycle.close()
 
     async def test_cancelled_slow_capture_settles_real_thread_and_closes_owner_before_reraising(
         self,
     ):
-        entered, release, completed = threading.Event(), threading.Event(), threading.Event()
-        captured = []
-        original = self.m.TaskSkillScope.open
+        joined, release, finished = threading.Event(), threading.Event(), threading.Event()
+        grabbed = []
+        initial = self.m.TaskSkillScope.open
 
         def slow(*args, **kwargs):
-            scope = original(*args, **kwargs)
-            captured.append(scope)
-            entered.set()
+            realm = initial(*args, **kwargs)
+            grabbed.append(realm)
+            joined.set()
             try:
                 if not release.wait(5):
                     raise AssertionError('test did not release actual capture thread')
-                return scope
+                return realm
             finally:
-                completed.set()
+                finished.set()
 
         with patch.object(self.m.TaskSkillScope, 'open', side_effect=slow):
             task = asyncio.create_task(self.start())
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 3))
+                self.assertTrue(await asyncio.to_thread(joined.wait, 3))
                 task.cancel()
                 await asyncio.sleep(0.03)
                 task.cancel()
                 await asyncio.sleep(0.03)
                 self.assertFalse(task.done(), 'caller cancellation must not abandon capture worker')
-                self.assertFalse(completed.is_set())
+                self.assertFalse(finished.is_set())
                 release.set()
                 with self.assertRaises(asyncio.CancelledError):
                     await asyncio.wait_for(asyncio.shield(task), 3)
-                self.assertTrue(completed.is_set())
-                self.assertEqual(len(captured), 1)
+                self.assertTrue(finished.is_set())
+                self.assertEqual(len(grabbed), 1)
                 self.assertTrue(
-                    captured[0]._closed, 'cancelled start must retain and close returned owner'
+                    grabbed[0]._closed, 'cancelled start must retain and close returned owner'
                 )
                 with self.assertRaises(self.m.ScopeUnavailable):
-                    captured[0].read('report')
+                    grabbed[0].read('report')
                 self.assertIsNone(self.m.current(self.brain))
             finally:
                 release.set()
@@ -213,10 +211,10 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
     async def test_actual_main_run_turn_passes_owned_tokens_and_closes_on_success_error_or_stop(
         self,
     ):
-        source = ast.parse((ROOT / 'server' / 'main.py').read_text(encoding='utf-8'))
+        origin = ast.parse((ROOT / 'server' / 'main.py').read_text(encoding='utf-8'))
         functions = [
             node
-            for node in ast.walk(source)
+            for node in ast.walk(origin)
             if isinstance(node, ast.AsyncFunctionDef) and node.name == 'run_turn'
         ]
         self.assertEqual(len(functions), 1)
@@ -231,13 +229,13 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(outcome=outcome):
                 if outcome != 'success':
                     self.trace, self.turn = self.new_turn()
-                owners, frames, order = [], [], []
+                owners, frames, ranking = [], [], []
 
                 async def do_turn(*args, **kwargs):
-                    lifecycle, token = kwargs['_task_skills'], kwargs['_turn_token']
+                    phases, token = kwargs['_task_skills'], kwargs['_turn_token']
                     self.assertIs(token._binding, TC._CURRENT.get())
                     self.assertIs(CR.current_trace(), self.trace)
-                    scope = await lifecycle.start(
+                    realm = await phases.start(
                         {'context_runtime': {'task_skill_snapshot': {'enabled': True}}},
                         provider_kind='api',
                         tool_provider=True,
@@ -249,8 +247,8 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
                         trace=self.trace,
                         assets_factory=lambda: self.assets,
                     )
-                    owners.append(scope)
-                    self.assertIs(self.m.current(self.brain), scope)
+                    owners.append(realm)
+                    self.assertIs(self.m.current(self.brain), realm)
                     if outcome == 'error':
                         raise ValueError('controlled-turn-error')
                     if outcome == 'cancel':
@@ -265,10 +263,10 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
                         owners and owners[0]._closed,
                         'scope must close before actual host turn reset',
                     )
-                    order.append('turn_reset')
-                    original_reset(token)
+                    ranking.append('turn_reset')
+                    initial_restart(token)
 
-                original_reset = TC.reset
+                initial_restart = TC.reset
                 nothing = lambda *args, **kwargs: None
                 env = {
                     'context_runtime': CR,
@@ -313,36 +311,36 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
                         user_mid=100,
                         user_text='fixture request',
                     )
-                self.assertEqual(order, ['turn_reset'])
+                self.assertEqual(ranking, ['turn_reset'])
                 self.assertTrue(owners[0]._closed)
                 self.assertIsNone(self.m.current(self.brain))
                 self.assertEqual(frames[-1]['type'], 'turn_done')
 
     async def test_cancelled_failing_capture_settles_but_keeps_caller_cancellation(self):
-        entered, release, settled = threading.Event(), threading.Event(), threading.Event()
+        joined, release, stabilized = threading.Event(), threading.Event(), threading.Event()
 
-        def failing_factory():
-            entered.set()
+        def erroring_builder():
+            joined.set()
             try:
                 if not release.wait(5):
                     raise AssertionError('capture worker not released')
                 raise ValueError('controlled-capture-failure-after-stop')
             finally:
-                settled.set()
+                stabilized.set()
 
-        task = asyncio.create_task(self.start(assets_factory=failing_factory))
+        task = asyncio.create_task(self.start(assets_factory=erroring_builder))
         try:
-            self.assertTrue(await asyncio.to_thread(entered.wait, 3))
+            self.assertTrue(await asyncio.to_thread(joined.wait, 3))
             task.cancel()
             await asyncio.sleep(0.02)
             task.cancel()
             await asyncio.sleep(0.02)
             self.assertFalse(task.done())
-            self.assertFalse(settled.is_set())
+            self.assertFalse(stabilized.is_set())
             release.set()
             with self.assertRaises(asyncio.CancelledError):
                 await asyncio.wait_for(asyncio.shield(task), 3)
-            self.assertTrue(settled.is_set())
+            self.assertTrue(stabilized.is_set())
             self.assertFalse(self.lifecycle._starting)
             self.assertIsNone(self.m.current(self.brain))
         finally:

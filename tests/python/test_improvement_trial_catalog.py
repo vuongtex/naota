@@ -1,4 +1,4 @@
-"""Read-only real agentic inventories, never a claim of complete main context."""
+"""Read-only agentic inventories built from real data, never presented as the full main context."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -33,25 +33,25 @@ class CatalogTests(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(dir=SCRATCH))
 
     def write(self, relative, text):
-        path = self.root / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(text.encode('utf-8'))
-        return path
+        location = self.root / relative
+        location.parent.mkdir(parents=True, exist_ok=True)
+        location.write_bytes(text.encode('utf-8'))
+        return location
 
     def capture(self, **kwargs):
         return C.capture_catalog(self.root, **kwargs)
 
     def test_absent_layout_is_recorded_without_creating_directories(self):
-        value = self.capture()
+        val = self.capture()
         self.assertEqual(list(self.root.iterdir()), [])
         self.assertEqual(
-            value['layout'], {'agents': 'agents', 'workflows': 'workflows', 'skills': 'skills'}
+            val['layout'], {'agents': 'agents', 'workflows': 'workflows', 'skills': 'skills'}
         )
-        self.assertTrue(all(not item['present'] for item in value['directories']))
+        self.assertTrue(all(not item['present'] for item in val['directories']))
         self.assertEqual(
-            value['capabilities'], {'agents': [], 'skills': [], 'workflows': [], 'loops': []}
+            val['capabilities'], {'agents': [], 'skills': [], 'workflows': [], 'loops': []}
         )
-        self.assertNotIn('complete', str(value))
+        self.assertNotIn('complete', str(val))
 
     def test_canonical_disabled_and_mirror_precedence_match_production(self):
         self.write(
@@ -63,46 +63,46 @@ class CatalogTests(unittest.TestCase):
             '.agents/beta/SKILL.md',
             '---\nname_en: English\ndescription_en: English trigger\n---\nLegacy body',
         )
-        value = self.capture(language='en')
-        expected = [
+        val = self.capture(language='en')
+        wanted = [
             {key: item[key] for key in ('slug', 'name', 'description', 'group', 'enabled')}
             for item in skill_router.list_skills(self.root, 'en')
         ]
-        self.assertEqual(value['capabilities']['skills'], expected)
-        self.assertEqual(len([item for item in value['files'] if item['present']]), 3)
+        self.assertEqual(val['capabilities']['skills'], wanted)
+        self.assertEqual(len([item for item in val['files'] if item['present']]), 3)
         self.assertEqual(
-            [item['relative'] for item in value['files'] if not item['present']],
+            [item['relative'] for item in val['files'] if not item['present']],
             ['Naota/loop-state.json', 'Naota/skill-usage.json'],
         )
-        self.assertNotIn('private body', str(value))
-        self.assertNotIn('Fallback body', str(value))
+        self.assertNotIn('private body', str(val))
+        self.assertNotIn('Fallback body', str(val))
 
     def test_new_membership_and_legacy_to_canonical_layout_are_observed(self):
         self.write('Naota/agents/old.md', '---\nname: Legacy\n---\nbody')
-        old = self.capture()
-        self.assertEqual(old['layout']['agents'], 'Naota/agents')
+        prev = self.capture()
+        self.assertEqual(prev['layout']['agents'], 'Naota/agents')
         self.write('agents/new.md', '---\nname: Canonical\n---\nbody')
         current = self.capture()
         self.assertEqual(current['layout']['agents'], 'agents')
         self.assertEqual(
             [item['name'] for item in current['capabilities']['agents']], ['Canonical']
         )
-        self.assertNotEqual(old, current)
+        self.assertNotEqual(prev, current)
 
     def test_metadata_and_body_hash_drift_are_both_retained_without_body_injection(self):
-        path = self.write(
+        location = self.write(
             'agents/a.md',
             '---\nname: A\nrole: Helper\ntags: [One, Two]\n---\nSECRET EVALUATOR ANSWER',
         )
-        first = self.capture()
-        self.assertEqual(first['capabilities']['agents'][0]['tags'], ['One', 'Two'])
-        self.assertNotIn('SECRET EVALUATOR ANSWER', str(first))
-        path.write_text(
+        leading = self.capture()
+        self.assertEqual(leading['capabilities']['agents'][0]['tags'], ['One', 'Two'])
+        self.assertNotIn('SECRET EVALUATOR ANSWER', str(leading))
+        location.write_text(
             '---\nname: A\nrole: Helper\ntags: [One, Two]\n---\nchanged body', encoding='utf-8'
         )
         second = self.capture()
-        self.assertEqual(first['capabilities'], second['capabilities'])
-        self.assertNotEqual(first['files'], second['files'])
+        self.assertEqual(leading['capabilities'], second['capabilities'])
+        self.assertNotEqual(leading['files'], second['files'])
 
     def test_workflow_and_loop_projection_match_current_normalization(self):
         self.write(
@@ -114,9 +114,9 @@ class CatalogTests(unittest.TestCase):
             '---\nname: D\nenabled: false\ninterval_min: 1\nmode: invalid\ngoal: invalid\n---\nprivate',
         )
         self.write('Naota/loop-state.json', '{"daily":{"auto_paused_reason":"owner paused"}}')
-        value = self.capture()
+        val = self.capture()
         self.assertEqual(
-            value['capabilities']['workflows'][0],
+            val['capabilities']['workflows'][0],
             {
                 'slug': 'w',
                 'name': 'W',
@@ -128,7 +128,7 @@ class CatalogTests(unittest.TestCase):
             },
         )
         self.assertEqual(
-            value['capabilities']['loops'][0],
+            val['capabilities']['loops'][0],
             {
                 'slug': 'daily',
                 'name': 'D',
@@ -148,10 +148,10 @@ class CatalogTests(unittest.TestCase):
         self.write(
             'Naota/skill-usage.json', '{"b":{"pinned":true,"use_count":2,"last_used_at":10}}'
         )
-        value = self.capture()
-        self.assertEqual([item['slug'] for item in value['router']['visible']], ['b', 'a'])
-        self.assertEqual(value['router']['hidden_count'], 0)
-        self.assertNotIn('read_usage', str(value))
+        val = self.capture()
+        self.assertEqual([item['slug'] for item in val['router']['visible']], ['b', 'a'])
+        self.assertEqual(val['router']['hidden_count'], 0)
+        self.assertNotIn('read_usage', str(val))
 
     def test_malformed_or_duplicate_json_is_rejected_instead_of_empty_fallback(self):
         for text in ('{"a":1,"a":2}', '{bad', '{"a":NaN}', '[]'):
@@ -161,37 +161,37 @@ class CatalogTests(unittest.TestCase):
                     self.capture()
 
     def test_credential_source_and_invalid_frontmatter_fail_without_secret_in_error(self):
-        secret = 'sk-' + 'a' * 40
-        path = self.write('agents/a.md', '---\nname: A\n---\napi_key=' + secret)
+        confidential = 'sk-' + 'a' * 40
+        location = self.write('agents/a.md', '---\nname: A\n---\napi_key=' + confidential)
         with self.assertRaises(ValueError) as raised:
             self.capture()
-        self.assertNotIn(secret, str(raised.exception))
-        path.write_text('---\nname: [broken\n---\nbody', encoding='utf-8')
+        self.assertNotIn(confidential, str(raised.exception))
+        location.write_text('---\nname: [broken\n---\nbody', encoding='utf-8')
         with self.assertRaises(ValueError):
             self.capture()
 
     def test_same_bytes_replacement_changes_file_identity(self):
-        path = self.write('skills/a/SKILL.md', '---\nname: A\n---\nbody')
-        first = self.capture()
-        replacement = path.with_suffix('.new')
-        replacement.write_bytes(path.read_bytes())
-        replacement.replace(path)
-        self.assertNotEqual(first['files'], self.capture()['files'])
+        location = self.write('skills/a/SKILL.md', '---\nname: A\n---\nbody')
+        leading = self.capture()
+        substitute = location.with_suffix('.new')
+        substitute.write_bytes(location.read_bytes())
+        substitute.replace(location)
+        self.assertNotEqual(leading['files'], self.capture()['files'])
 
     def test_mid_scan_membership_change_cannot_return_a_mixed_catalog(self):
         self.write('agents/a.md', '---\nname: A\n---\nbody')
-        original = C._read
-        changed = []
+        initial = C._read
+        modified = []
 
-        def mutate(source):
-            value = original(source)
-            if not changed:
-                changed.append(True)
+        def alter(source):
+            val = initial(source)
+            if not modified:
+                modified.append(True)
                 self.write('agents/b.md', '---\nname: B\n---\nbody')
-            return value
+            return val
 
         with (
-            patch.object(C, '_read', side_effect=mutate),
+            patch.object(C, '_read', side_effect=alter),
             self.assertRaisesRegex(ValueError, 'changed'),
         ):
             self.capture()
@@ -203,10 +203,10 @@ class CatalogTests(unittest.TestCase):
             self.capture()
 
     def test_hard_linked_catalog_file_is_not_an_authorized_brain_source(self):
-        outside = self.root.parent / (self.root.name + '-private.md')
-        outside.write_text('---\nname: Private\n---\nprivate', encoding='utf-8')
+        beyond = self.root.parent / (self.root.name + '-private.md')
+        beyond.write_text('---\nname: Private\n---\nprivate', encoding='utf-8')
         (self.root / 'agents').mkdir()
-        os.link(outside, self.root / 'agents/a.md')
+        os.link(beyond, self.root / 'agents/a.md')
         with self.assertRaisesRegex(ValueError, 'linked'):
             self.capture()
 
@@ -224,8 +224,8 @@ class CatalogTests(unittest.TestCase):
             'Naota/loops/daily.md',
             '---\nname: Daily\nenabled: true\nupdated: 2026-10-22\ncreated: 2026-10-22T12:00:00Z\n---\nprivate',
         )
-        value = self.capture()
-        normalized = self_improve.LoopFeature._norm_loop(
+        val = self.capture()
+        canonicalized = self_improve.LoopFeature._norm_loop(
             None,
             {
                 'name': 'Daily',
@@ -235,13 +235,13 @@ class CatalogTests(unittest.TestCase):
             'private',
             'daily',
         )
-        expected = {
-            key: normalized[key]
+        wanted = {
+            key: canonicalized[key]
             for key in ('slug', 'name', 'enabled', 'mode', 'interval_min', 'goal')
         }
-        expected['paused'] = False
-        self.assertEqual(value['capabilities']['loops'][0], expected)
-        record = next(item for item in value['files'] if item['relative'] == 'Naota/loops/daily.md')
+        wanted['paused'] = False
+        self.assertEqual(val['capabilities']['loops'][0], wanted)
+        record = next(item for item in val['files'] if item['relative'] == 'Naota/loops/daily.md')
         self.assertEqual(record['projection']['updated'], '2026-10-22')
         self.assertEqual(record['projection']['created'], '2026-10-22T12:00:00+00:00')
 
@@ -250,18 +250,18 @@ class CatalogTests(unittest.TestCase):
         self.write(
             'skills/demo/skill.md', '---\nname: Lower file\ndescription: Trigger\n---\nprivate'
         )
-        value = self.capture()
+        val = self.capture()
         self.assertEqual(
-            [item['slug'] for item in value['capabilities']['agents']],
+            [item['slug'] for item in val['capabilities']['agents']],
             [path.stem for path in sorted((self.root / 'agents').glob('*.md'))],
         )
         self.assertEqual(
-            [item['slug'] for item in value['capabilities']['skills']],
+            [item['slug'] for item in val['capabilities']['skills']],
             [item['slug'] for item in skill_router.list_skills(self.root)],
         )
         if (self.root / 'skills/demo/SKILL.md').is_file():
             self.assertTrue(
-                any(item['relative'] == 'skills/demo/skill.md' for item in value['files'])
+                any(item['relative'] == 'skills/demo/skill.md' for item in val['files'])
             )
 
 
