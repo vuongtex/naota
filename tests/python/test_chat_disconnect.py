@@ -71,8 +71,7 @@ def test_live_socket_drop_link_does_not_abort_round(monkeypatch, tmp_path) -> No
         async def skip_compaction(*_args, **_kwargs):
             return False
 
-        async def skip_learning(*_args, **_kwargs) -> None:
-            ...
+        async def skip_learning(*_args, **_kwargs) -> None: ...
 
         async def stub_flow(*_args, **_kwargs):
             async def frames():
