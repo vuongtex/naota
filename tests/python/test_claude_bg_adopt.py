@@ -179,7 +179,7 @@ check('a lingering process closes at its cap', closed and took < 2, took)
 bw = (SERVER / 'claude_warm.py').read_text(encoding='utf-8')
 check(
     'a turn that ends with tasks running lingers instead of closing',
-    'elif linger and handle.alive():' in bw and '_linger(handle, completion)' in bw,
+    'if turn.linger and handle.alive():' in bw and '_linger(handle, completion)' in bw,
 )
 
 # ---- every CLI engine carries the mark, not only Claude Code ----

@@ -417,7 +417,7 @@ src = (SERVER / 'main.py').read_text(encoding='utf-8')
 warm_src = (SERVER / 'claude_warm.py').read_text(encoding='utf-8')
 check(
     'claude_warm: a turn without a thread may use a process opened ahead',
-    'warm_pool.POOL.take(key, "claude", fp, why) if allow_warm else None' in warm_src,
+    "pooled = warm_pool.POOL.take(key, 'claude', digest, miss)" in warm_src,
 )
 check(
     'claude_warm: the warm event carries the reason',

@@ -82,7 +82,7 @@ check(
 
 # ---- 2b. Hai trần đo SỰ IM LẶNG mặc định tắt, trần chờ TOOL thì không ----
 def _mac_dinh(nguon, bien):
-    m = re.search(rf'{bien}"\s*,\s*"([\d.]+)"', nguon)
+    m = re.search(rf'{bien}["\']\s*,\s*["\']([\d.]+)["\']', nguon)
     return float(m.group(1)) if m else -1
 
 
