@@ -53,7 +53,7 @@ const PANEL = require('fs').readFileSync(
 );
 check(
   'CANARY: thẻ trong danh sách dùng chung hàm với chuông',
-  /unread: A\.chuaDoc\(x\)/.test(PANEL) && /chuaDoc: chuaDoc/.test(JS),
+  /unread: api\.chuaDoc\(x\)/.test(PANEL) && /chuaDoc: chuaDoc/.test(JS),
 );
 check(
   'CANARY: thẻ KHÔNG còn tự soi state.read',

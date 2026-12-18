@@ -202,13 +202,13 @@ const list = el('notificationList');
   check(
     'Xoá trong menu ... gọi /inbox/delete',
     /fetch\("\/inbox\/delete"/.test(JS) &&
-      /else if \(act === "delete"\) A\.xoaThu\(x\.it\);/.test(PANEL),
+      /else if \(action === 'delete'\) api\.xoaThu\(it\);/.test(PANEL),
   );
   check(
     'Ẩn tin tức trong menu ... ẩn hẳn tin đó trên máy này',
     /function anTin\(id\)/.test(JS) &&
       /S\.an\.has\(String\(x\.id\)\)/.test(PANEL) &&
-      /else if \(act === "hide"\) A\.anTin\(x\.it\.id\);/.test(PANEL),
+      /else if \(action === 'hide'\) api\.anTin\(it\.id\);/.test(PANEL),
   );
   check(
     'Enter chỉ mở tin khi chính dòng tin được chọn (không phải nút ... bên trong)',
@@ -216,11 +216,11 @@ const list = el('notificationList');
   );
   check(
     'Có ích / Không cần báo vẫn gửi cho Naota Core qua /inbox/react',
-    /A\.guiPhanHoi\(x\.it, act\)/.test(PANEL) &&
+    /api\.guiPhanHoi\(it, action\)/.test(PANEL) &&
       /"\/inbox\/react"/.test(JS) &&
-      /data-pa="' \+ act/.test(PANEL) &&
-      /b\("needed", "bell"/.test(PANEL) &&
-      /b\("not_needed", "bell-off"/.test(PANEL),
+      /data-pa="' \+\s+action/.test(PANEL) &&
+      /menuItem\('needed', 'bell'/.test(PANEL) &&
+      /menuItem\('not_needed', 'bell-off'/.test(PANEL),
   );
   check(
     'Không cần báo cũng đánh dấu đã đọc, nên thẻ rời danh sách',
