@@ -13,36 +13,39 @@ answered with the first code's error.
 """
 
 import _paths  # noqa: F401
-import os, stat, sys, tempfile
+import os
+import stat
+import sys
+import tempfile
 from pathlib import Path
 
 import claude_cli  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label)
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
 if os.name == 'nt':
     print('skip: the fake CLI is a POSIX script')
-    raise SystemExit(0)
+    sys.exit(0)
 
-_scratch = Path(tempfile.mkdtemp(prefix='naota-claude-login-'))
-_condition = _scratch / 'main-state'
-_stub = _scratch / 'claude'
+_TMP = Path(tempfile.mkdtemp(prefix='naota-claude-login-'))
+_STATE = _TMP / 'main-state'
+_FAKE = _TMP / 'claude'
 # auth login: prints like the real 2.1.x CLI, then reads codes. "good#s" saves
 # and succeeds, "nosave#s" says success WITHOUT saving (the Keychain case),
 # "wrong#s" is refused and exits 1, a code with no "#" is rejected and the CLI
 # keeps waiting. auth status: signed in when the state file exists.
-_stub.write_text(
+_FAKE.write_text(
     f"""#!{sys.executable}
 import json, os, sys
 state = os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "state") if os.environ.get("CLAUDE_CONFIG_DIR") \\
-    else {str(_condition)!r}
+    else {str(_STATE)!r}
 if sys.argv[1:3] == ["auth", "status"]:
     print(json.dumps({{"loggedIn": os.path.exists(state), "email": "a@b.c", "subscriptionType": "max"}}))
     sys.exit(0)
@@ -65,79 +68,82 @@ sys.exit(2)
 """,
     encoding='utf-8',
 )
-_stub.chmod(_stub.stat().st_mode | stat.S_IEXEC)
-claude_cli.find_claude_cli = lambda: str(_stub)
+_FAKE.chmod(_FAKE.stat().st_mode | stat.S_IEXEC)
+claude_cli.find_claude_cli = lambda: str(_FAKE)
 
 
-def begin(env_val=None):
+def start(env=None):
     claude_cli.auth_quen_cache()
-    entry = claude_cli.auth_login_ui_start(env_val)
-    verify(
+    started = claude_cli.auth_login_ui_start(env)
+    check(
         'the sign-in link comes back',
-        entry.get('ok') and entry.get('url', '').startswith('https://claude.com/'),
+        started.get('ok') and started.get('url', '').startswith('https://claude.com/'),
     )
-    return entry
+    return started
 
 
 # == 1. The CLI says success but saved nothing: the card must hear why, not a silent yes ==
-_condition.unlink(missing_ok=True)
-begin()
-ret = claude_cli.auth_login_ui_code('nosave#s')
-verify('success line without saved credentials -> ok False', ret.get('ok') is False)
-verify('the error says the sign-in was not saved', 'claude auth login' in (ret.get('error') or ''))
-verify('the error has no em dash', '\u2014' not in (ret.get('error') or ''))
+_STATE.unlink(missing_ok=True)
+start()
+outcome = claude_cli.auth_login_ui_code('nosave#s')
+check('success line without saved credentials -> ok False', outcome.get('ok') is False)
+check(
+    'the error says the sign-in was not saved', 'claude auth login' in (outcome.get('error') or '')
+)
+check('the error has no em dash', '\u2014' not in (outcome.get('error') or ''))
 
 # == 2. A real sign-in still goes through, and the card's cache is fresh ==
-_condition.unlink(missing_ok=True)
-begin()
-ret = claude_cli.auth_login_ui_code('good#s')
-verify('a saved sign-in -> ok True', ret.get('ok') is True)
-verify(
+_STATE.unlink(missing_ok=True)
+start()
+outcome = claude_cli.auth_login_ui_code('good#s')
+check('a saved sign-in -> ok True', outcome.get('ok') is True)
+check(
     "the card reads signed in right away (no stale 'not signed in' cache)",
     claude_cli.auth_status().get('connected') is True,
 )
 
 # == 3. A malformed code, then the right one: the first error must not answer the second ==
-_condition.unlink(missing_ok=True)
-begin()
+_STATE.unlink(missing_ok=True)
+start()
 r1 = claude_cli.auth_login_ui_code('nohash')
-verify(
+check(
     "malformed code -> the CLI's own reason",
     r1.get('ok') is False and 'Invalid code' in (r1.get('error') or ''),
 )
 r2 = claude_cli.auth_login_ui_code('good#s')
-verify('the next, right code signs in', r2.get('ok') is True)
+check('the next, right code signs in', r2.get('ok') is True)
 
 # == 4. A refused code ends the CLI; the reason reaches the card ==
-_condition.unlink(missing_ok=True)
-begin()
-ret = claude_cli.auth_login_ui_code('wrong#s')
-verify(
+_STATE.unlink(missing_ok=True)
+start()
+outcome = claude_cli.auth_login_ui_code('wrong#s')
+check(
     "refused code -> ok False with the CLI's reason",
-    ret.get('ok') is False and 'accepted' in (ret.get('error') or ''),
+    outcome.get('ok') is False and 'accepted' in (outcome.get('error') or ''),
 )
-ret = claude_cli.auth_login_ui_code('good#s')
-verify(
-    'pasting into an ended sign-in asks for a new link', ret.get('ok') is False and ret.get('error')
+outcome = claude_cli.auth_login_ui_code('good#s')
+check(
+    'pasting into an ended sign-in asks for a new link',
+    outcome.get('ok') is False and outcome.get('error'),
 )
 
 # == 5. An extra plan account verifies against ITS folder, not the machine's login ==
-_condition.unlink(missing_ok=True)
-_account_item = _scratch / 'acc2'
-_account_item.mkdir()
-begin({'CLAUDE_CONFIG_DIR': str(_account_item)})
-ret = claude_cli.auth_login_ui_code('good#s')
-verify('extra account saved in its folder -> ok True', ret.get('ok') is True)
-verify("the machine's own login was not touched", not _condition.exists())
+_STATE.unlink(missing_ok=True)
+_acc = _TMP / 'acc2'
+_acc.mkdir()
+start({'CLAUDE_CONFIG_DIR': str(_acc)})
+outcome = claude_cli.auth_login_ui_code('good#s')
+check('extra account saved in its folder -> ok True', outcome.get('ok') is True)
+check("the machine's own login was not touched", not _STATE.exists())
 
 # == 6. Success detection no longer matches "not logged in" ==
-verify(
+check(
     "'Not logged in' is not success",
     not claude_cli._login_line_done('not logged in. run claude auth login'),
 )
-verify("'Login successful.' is success", claude_cli._login_line_done('login successful.'))
+check("'Login successful.' is success", claude_cli._login_line_done('login successful.'))
 
-if _breaks:
-    print(f'\n{len(_breaks)} FAIL')
-    raise SystemExit(1)
+if _fails:
+    print(f'\n{len(_fails)} FAIL')
+    sys.exit(1)
 print('\nall ok')

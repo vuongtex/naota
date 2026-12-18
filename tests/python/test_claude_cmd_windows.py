@@ -18,7 +18,9 @@ Touches no network.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-cmdwin-')
@@ -27,183 +29,184 @@ os.environ.pop('NAOTA_CLAUDE_BIN', None)
 
 import claude_cli as cc  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, good) -> None:
-    print(('  ok   ' if good else '  FAIL ') + label)
-    if not good:
-        _breaks.append(label)
+def check(name, cond) -> None:
+    print(('  ok   ' if cond else '  FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
-def big_fn(location: Path) -> Path:
-    location.parent.mkdir(parents=True, exist_ok=True)
-    with open(location, 'wb') as handle:
-        handle.truncate(cc._NATIVE_EXE_MIN_BYTES + 10)
-    return location
+def big(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, 'wb') as out:
+        out.truncate(cc._NATIVE_EXE_MIN_BYTES + 10)
+    return path
 
 
-def shim_fn(
-    directory: Path, content: str = '@ECHO off\r\nnode cli.js %*\r\n', label: str = 'claude.CMD'
+def shim(
+    folder: Path, body: str = '@ECHO off\r\nnode cli.js %*\r\n', name: str = 'claude.CMD'
 ) -> Path:
-    directory.mkdir(parents=True, exist_ok=True)
-    pth = directory / label
-    pth.write_text(content, encoding='utf-8')
-    return pth
+    folder.mkdir(parents=True, exist_ok=True)
+    shim_path = folder / name
+    shim_path.write_text(body, encoding='utf-8')
+    return shim_path
 
 
-_retain = (
+_keep = (
     cc._is_windows,
     cc._home_dir,
     cc.tim_binary,
     cc._duong_dan_tim_binary,
     os.environ.get('PATH'),
 )
-base_dir = Path(tempfile.mkdtemp(prefix='naota-home-'))
-cc._home_dir = lambda: base_dir
+home = Path(tempfile.mkdtemp(prefix='naota-home-'))
+cc._home_dir = lambda: home
 cc._duong_dan_tim_binary = lambda: ''
 os.environ['PATH'] = ''
 try:
     # == off Windows nothing changes ==
     cc._is_windows = lambda: False
-    s0 = shim_fn(Path(tempfile.mkdtemp()) / 'npm')
-    big_fn(s0.parent / 'claude.exe')
-    verify(
-        'off Windows a .cmd path is returned untouched', cc.native_claude_exe(str(s0)) == str(s0)
-    )
+    s0 = shim(Path(tempfile.mkdtemp()) / 'npm')
+    big(s0.parent / 'claude.exe')
+    check('off Windows a .cmd path is returned untouched', cc.native_claude_exe(str(s0)) == str(s0))
 
     cc._is_windows = lambda: True
-    verify(
+    check(
         'is_batch_script: .CMD from PATHEXT, .bat, trailing dot',
         all(
-            cc.is_batch_script(xval) for xval in (r'C:\a\claude.CMD', 'claude.bat', 'claude.cmd. ')
+            cc.is_batch_script(exe_name)
+            for exe_name in (r'C:\a\claude.CMD', 'claude.bat', 'claude.cmd. ')
         ),
     )
-    verify('is_batch_script: an .exe is not one', not cc.is_batch_script(r'C:\a\claude.exe'))
-    verify(
+    check('is_batch_script: an .exe is not one', not cc.is_batch_script(r'C:\a\claude.exe'))
+    check(
         'a native path passes through',
         cc.native_claude_exe(r'C:\x\claude.exe') == r'C:\x\claude.exe',
     )
-    verify('None stays None', cc.native_claude_exe(None) is None)
+    check('None stays None', cc.native_claude_exe(None) is None)
 
     # == the shim names the executable (npm's current layout) ==
     d1 = Path(tempfile.mkdtemp()) / 'npm'
-    s1_val = shim_fn(
+    shim_a = shim(
         d1,
         '@ECHO off\r\nSETLOCAL\r\n"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*\r\n',
     )
-    e1_val = big_fn(d1 / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin' / 'claude.exe')
-    verify(
-        'executable named inside the shim is used', cc.native_claude_exe(str(s1_val)) == str(e1_val)
+    exe_a = big(d1 / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin' / 'claude.exe')
+    check(
+        'executable named inside the shim is used', cc.native_claude_exe(str(shim_a)) == str(exe_a)
     )
 
     # == old shim (node cli.js) but the platform package sits beside it ==
     d2 = Path(tempfile.mkdtemp()) / 'npm'
-    s2 = shim_fn(
+    s2 = shim(
         d2,
         '@ECHO off\r\n"%dp0%\\node.exe" "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n',
     )
-    big_fn(d2 / 'node.exe')
-    e2 = big_fn(d2 / 'node_modules' / '@anthropic-ai' / 'claude-code-win32-x64' / 'claude.exe')
-    verify(
+    big(d2 / 'node.exe')
+    e2 = big(d2 / 'node_modules' / '@anthropic-ai' / 'claude-code-win32-x64' / 'claude.exe')
+    check(
         'node.exe in the shim is never mistaken for the CLI; platform package is found',
         cc.native_claude_exe(str(s2)) == str(e2),
     )
 
     # == placeholder stub is skipped, native installer copy is taken ==
-    d3_val = Path(tempfile.mkdtemp()) / 'npm'
-    s3_val = shim_fn(d3_val)
-    stub_val = d3_val / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin' / 'claude.exe'
-    stub_val.parent.mkdir(parents=True)
-    stub_val.write_bytes(b'MZ stub')
-    verify(
+    dir_c = Path(tempfile.mkdtemp()) / 'npm'
+    shim_c = shim(dir_c)
+    stub = dir_c / 'node_modules' / '@anthropic-ai' / 'claude-code' / 'bin' / 'claude.exe'
+    stub.parent.mkdir(parents=True)
+    stub.write_bytes(b'MZ stub')
+    check(
         'shim only (stub exe): the shim is returned so direct spawns keep working',
-        cc.native_claude_exe(str(s3_val)) == str(s3_val),
+        cc.native_claude_exe(str(shim_c)) == str(shim_c),
     )
-    e3_val = big_fn(base_dir / '.local' / 'bin' / 'claude.exe')
-    verify(
+    exe_c = big(home / '.local' / 'bin' / 'claude.exe')
+    check(
         "native installer's ~/.local/bin/claude.exe wins over the shim",
-        cc.native_claude_exe(str(s3_val)) == str(e3_val),
+        cc.native_claude_exe(str(shim_c)) == str(exe_c),
     )
 
     # == what the SDK receives ==
-    cc.tim_binary = lambda ten: str(s3_val)
-    verify('SDK gets the native exe, never the shim', cc.claude_cli_for_sdk() == str(e3_val))
-    e3_val.unlink()
-    verify(
+    cc.tim_binary = lambda ten: str(shim_c)
+    check('SDK gets the native exe, never the shim', cc.claude_cli_for_sdk() == str(exe_c))
+    exe_c.unlink()
+    check(
         'shim-only machine: SDK gets no cli_path and falls back to its bundled claude.exe',
         cc.claude_cli_for_sdk() == '',
     )
-    cc.tim_binary = lambda ten: str(s1_val)
-    verify(
+    cc.tim_binary = lambda ten: str(shim_a)
+    check(
         'find_claude_cli also prefers the native exe',
-        cc.find_claude_cli() == str(e1_val) and cc.claude_cli_for_sdk() == str(e1_val),
+        cc.find_claude_cli() == str(exe_a) and cc.claude_cli_for_sdk() == str(exe_a),
     )
-    os.environ['NAOTA_CLAUDE_CLI'] = str(s1_val)
-    verify(
+    os.environ['NAOTA_CLAUDE_CLI'] = str(shim_a)
+    check(
         'NAOTA_CLAUDE_CLI pointing at a shim is upgraded too',
-        cc.claude_cli_for_sdk() == str(e1_val),
+        cc.claude_cli_for_sdk() == str(exe_a),
     )
     os.environ['NAOTA_CLAUDE_CLI'] = r'C:\py\claude_agent_sdk\_bundled\claude.exe'
-    verify("the SDK's own _bundled binary is never passed back", cc.claude_cli_for_sdk() == '')
+    check("the SDK's own _bundled binary is never passed back", cc.claude_cli_for_sdk() == '')
     os.environ.pop('NAOTA_CLAUDE_CLI')
     cc.tim_binary = lambda ten: None
-    verify('no CLI at all gives an empty cli_path', cc.claude_cli_for_sdk() == '')
+    check('no CLI at all gives an empty cli_path', cc.claude_cli_for_sdk() == '')
 
     # == the pinned engine reads NAOTA_CLAUDE_CLI first: that is where the fix reaches it ==
-    def driver_cli_location():
+    def engine_cli_path():
         """Exactly what the pinned ClaudeSDK._options does with cli_path."""
         cc.use_native_claude_for_sdk()
-        ch = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip() or (cc.tim_binary('claude') or '')
-        return ch if ch and '_bundled' not in ch.replace('\\', '/') else ''
+        env_cli = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip() or (
+            cc.tim_binary('claude') or ''
+        )
+        return env_cli if env_cli and '_bundled' not in env_cli.replace('\\', '/') else ''
 
-    _bund_val = cc._sdk_bundled_claude
+    _bund = cc._sdk_bundled_claude
     try:
-        cc.tim_binary = lambda ten: str(s1_val)
-        verify('engine gets the native exe, not the shim', driver_cli_location() == str(e1_val))
-        verify("it is Naota's own value in the env", cc._SDK_CLI_ENV['set'] == str(e1_val))
-        cc.tim_binary = lambda ten: str(e1_val)
-        verify(
+        cc.tim_binary = lambda ten: str(shim_a)
+        check('engine gets the native exe, not the shim', engine_cli_path() == str(exe_a))
+        check("it is Naota's own value in the env", cc._SDK_CLI_ENV['set'] == str(exe_a))
+        cc.tim_binary = lambda ten: str(exe_a)
+        check(
             'PATH resolves a real exe again: Naota removes its own override',
-            driver_cli_location() == str(e1_val) and 'NAOTA_CLAUDE_CLI' not in os.environ,
+            engine_cli_path() == str(exe_a) and 'NAOTA_CLAUDE_CLI' not in os.environ,
         )
-        cc.tim_binary = lambda ten: str(s3_val)
-        stub_bundled = str(
-            big_fn(Path(tempfile.mkdtemp()) / 'claude_agent_sdk' / '_bundled' / 'claude.exe')
+        cc.tim_binary = lambda ten: str(shim_c)
+        fake_bundled = str(
+            big(Path(tempfile.mkdtemp()) / 'claude_agent_sdk' / '_bundled' / 'claude.exe')
         )
-        cc._sdk_bundled_claude = lambda: stub_bundled
-        verify(
+        cc._sdk_bundled_claude = lambda: fake_bundled
+        check(
             'shim only: engine passes no cli_path, so the SDK runs its bundled claude.exe',
-            driver_cli_location() == '' and os.environ.get('NAOTA_CLAUDE_CLI') == stub_bundled,
+            engine_cli_path() == '' and os.environ.get('NAOTA_CLAUDE_CLI') == fake_bundled,
         )
         os.environ.pop('NAOTA_CLAUDE_CLI', None)
         cc._SDK_CLI_ENV['set'] = ''
         cc._sdk_bundled_claude = lambda: None
-        verify(
+        check(
             'shim only and no bundled exe: nothing is invented (the SDK explains how to fix it)',
-            driver_cli_location() == str(s3_val) and 'NAOTA_CLAUDE_CLI' not in os.environ,
+            engine_cli_path() == str(shim_c) and 'NAOTA_CLAUDE_CLI' not in os.environ,
         )
         os.environ['NAOTA_CLAUDE_CLI'] = r'D:\tools\claude.exe'
-        verify(
+        check(
             "a user's own NAOTA_CLAUDE_CLI executable is left alone",
-            driver_cli_location() == r'D:\tools\claude.exe' and cc._SDK_CLI_ENV['set'] == '',
+            engine_cli_path() == r'D:\tools\claude.exe' and cc._SDK_CLI_ENV['set'] == '',
         )
-        os.environ['NAOTA_CLAUDE_CLI'] = str(s1_val)
-        verify(
+        os.environ['NAOTA_CLAUDE_CLI'] = str(shim_a)
+        check(
             "a user's NAOTA_CLAUDE_CLI naming a shim is upgraded",
-            driver_cli_location() == str(e1_val),
+            engine_cli_path() == str(exe_a),
         )
         os.environ.pop('NAOTA_CLAUDE_CLI', None)
         cc._SDK_CLI_ENV['set'] = ''
         cc._is_windows = lambda: False
-        cc.tim_binary = lambda ten: str(s1_val)
-        verify(
+        cc.tim_binary = lambda ten: str(shim_a)
+        check(
             'off Windows the env is never touched',
-            driver_cli_location() == str(s1_val) and 'NAOTA_CLAUDE_CLI' not in os.environ,
+            engine_cli_path() == str(shim_a) and 'NAOTA_CLAUDE_CLI' not in os.environ,
         )
         cc._is_windows = lambda: True
     finally:
-        cc._sdk_bundled_claude = _bund_val
+        cc._sdk_bundled_claude = _bund
         os.environ.pop('NAOTA_CLAUDE_CLI', None)
         cc._SDK_CLI_ENV['set'] = ''
 
@@ -212,38 +215,38 @@ try:
         from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport as T
         import platform
 
-        _sys_val = platform.system
+        _sys = platform.system
         platform.system = lambda: 'Windows'
         try:
-            cc.tim_binary = lambda ten: str(s1_val)
-            verify(
+            cc.tim_binary = lambda ten: str(shim_a)
+            check(
                 'SDK refuses the raw shim (the bug) and accepts what Naota now passes',
-                T._is_windows_batch_cli(str(s1_val))
+                T._is_windows_batch_cli(str(shim_a))
                 and not T._is_windows_batch_cli(cc.claude_cli_for_sdk()),
             )
         finally:
-            platform.system = _sys_val
+            platform.system = _sys
     except ImportError:
         print('  skip SDK cross-check (claude-agent-sdk too old or absent)')
 finally:
-    cc._is_windows, cc._home_dir, cc.tim_binary, cc._duong_dan_tim_binary = _retain[:4]
-    os.environ['PATH'] = _retain[4] or ''
+    cc._is_windows, cc._home_dir, cc.tim_binary, cc._duong_dan_tim_binary = _keep[:4]
+    os.environ['PATH'] = _keep[4] or ''
 
 # == both SDK call sites use the helper ==
-driver_name = (SERVER / 'claude_sdk_engine.py').read_text(encoding='utf-8')
-speech = (SERVER / 'voice_brain.py').read_text(encoding='utf-8')
-code_text = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
-verify(
+eng = (SERVER / 'claude_sdk_engine.py').read_text(encoding='utf-8')
+voice = (SERVER / 'voice_brain.py').read_text(encoding='utf-8')
+src = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
+check(
     'chat engine (pinned source) reads NAOTA_CLAUDE_CLI before PATH',
-    'os.environ.get("NAOTA_CLAUDE_CLI")' in driver_name and '"_bundled" not in' in driver_name,
+    'os.environ.get("NAOTA_CLAUDE_CLI")' in eng and '"_bundled" not in' in eng,
 )
-verify(
+check(
     'the one factory that builds ClaudeSDK applies the fix first',
-    'use_native_claude_for_sdk()' in code_text.split('eng = ClaudeSDK(')[0][-600:],
+    'use_native_claude_for_sdk()' in src.split('eng = ClaudeSDK(')[0][-600:],
 )
-verify('voice brain asks claude_cli_for_sdk', 'claude_cli_for_sdk()' in speech)
+check('voice brain asks claude_cli_for_sdk', 'claude_cli_for_sdk()' in voice)
 
-if _breaks:
-    print(f'\nFAIL {len(_breaks)}: ' + ', '.join(_breaks))
-    raise SystemExit(1)
+if _fails:
+    print(f'\nFAIL {len(_fails)}: ' + ', '.join(_fails))
+    sys.exit(1)
 print('\nOK - test_claude_cmd_windows: all pass')

@@ -11,31 +11,34 @@ again.
 """
 
 import _paths  # noqa: F401
-import json, os, tempfile, time
+import json
+import os
+import tempfile
+import time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-empty-answer-')
 
 import main  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-breaks = list()
+fails = []
 
 
-def verify(name, predicate, additional='') -> None:
+def check(name, cond, extra='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
+        ('ok   ' if cond else 'FAIL ')
         + name
-        + (('  [' + str(additional)[:300] + ']') if additional and not predicate else '')
+        + (('  [' + str(extra)[:300] + ']') if extra and not cond else '')
     )
-    if not predicate:
-        breaks.append(name)
+    if not cond:
+        fails.append(name)
 
 
 main.cfgmod.gate_active = lambda: False
-caller = TestClient(main.app, base_url='http://127.0.0.1')
-repo = main.get_store()
-invocations = list()
-program_text = {'turns': []}
+client = TestClient(main.app, base_url='http://127.0.0.1')
+store = main.get_store()
+CALLS = []
+SCRIPT = {'turns': []}
 
 
 class FakeClaude:
@@ -60,100 +63,98 @@ class FakeClaude:
         return
 
     async def query(self, prompt):
-        invocations.append(
+        CALLS.append(
             {
                 'prompt': prompt if isinstance(prompt, str) else str(prompt),
                 'resume': self.session_id,
             }
         )
-        for ev_val in program_text['turns'].pop(0) if program_text['turns'] else []:
-            yield dict(ev_val)
+        for event in SCRIPT['turns'].pop(0) if SCRIPT['turns'] else []:
+            yield dict(event)
 
 
 main.claude_engine = lambda **kw: FakeClaude(**kw)
 main._apply_mcp = lambda *a, **k: None
 
 
-def round(text_val):
-    sess_id = repo.create_session(brain='brain', channel='web')
-    received = list()
-    with caller.websocket_connect(
+def turn(text):
+    sid = store.create_session(brain='brain', channel='web')
+    got = []
+    with client.websocket_connect(
         '/ws', headers={'host': '127.0.0.1:7777', 'origin': 'http://127.0.0.1:7777'}
     ) as sock:
-        sock.send_text(json.dumps({'message': text_val, 'brain': 'brain', 'session_id': sess_id}))
-        t0_val = time.time()
-        while time.time() - t0_val < 20:
-            mat = json.loads(sock.receive_text())
-            received.append(mat)
-            if mat.get('type') == 'turn_done':
+        sock.send_text(json.dumps({'message': text, 'brain': 'brain', 'session_id': sid}))
+        started = time.time()
+        while time.time() - started < 20:
+            msg = json.loads(sock.receive_text())
+            got.append(msg)
+            if msg.get('type') == 'turn_done':
                 break
-    return [mat for mat in received if mat.get('type') == 'response'], received
+    return [msg for msg in got if msg.get('type') == 'response'], got
 
 
-def last(text_val, sess_id='cs-1'):
+def final(text, sid='cs-1'):
     return {
         'type': 'final',
-        'content': text_val,
-        'session_id': sess_id,
+        'content': text,
+        'session_id': sid,
         'tokens_in': 5,
         'tokens_out': 1,
         'cost_usd': 0,
     }
 
 
-invocations.clear()
-program_text['turns'] = [
-    [last('')],
-    [{'type': 'text', 'content': 'Do YouTube ạ.'}, last('Do YouTube ạ.')],
+CALLS.clear()
+SCRIPT['turns'] = [
+    [final('')],
+    [{'type': 'text', 'content': 'Do YouTube ạ.'}, final('Do YouTube ạ.')],
 ]
-response_obj, _ = round('Là do composio hay do YouTube vậy')
-verify('the turn reached the (fake) Claude engine', len(invocations) >= 1, invocations)
-verify('an empty Claude turn is asked once more', len(invocations) == 2, invocations)
-verify(
+resp, _ = turn('Là do composio hay do YouTube vậy')
+check('the turn reached the (fake) Claude engine', len(CALLS) >= 1, CALLS)
+check('an empty Claude turn is asked once more', len(CALLS) == 2, CALLS)
+check(
     'in the same thread (resumed), with the nudge',
-    len(invocations) == 2
-    and invocations[1]['resume'] == 'cs-1'
-    and invocations[1]['prompt'] == main.EMPTY_ANSWER_NUDGE,
-    invocations[1:],
+    len(CALLS) == 2
+    and CALLS[1]['resume'] == 'cs-1'
+    and CALLS[1]['prompt'] == main.EMPTY_ANSWER_NUDGE,
+    CALLS[1:],
 )
-verify(
+check(
     'the owner gets the answer, not an empty bubble',
-    response_obj and response_obj[-1].get('content') == 'Do YouTube ạ.',
-    response_obj,
+    resp and resp[-1].get('content') == 'Do YouTube ạ.',
+    resp,
 )
 
-invocations.clear()
-program_text['turns'] = [[{'type': 'text', 'content': 'Chào anh.'}, last('Chào anh.')]]
-response_obj, _ = round('chào')
-verify(
+CALLS.clear()
+SCRIPT['turns'] = [[{'type': 'text', 'content': 'Chào anh.'}, final('Chào anh.')]]
+resp, _ = turn('chào')
+check(
     'an answer with words: one call only',
-    len(invocations) == 1 and response_obj and response_obj[-1].get('content') == 'Chào anh.',
-    invocations,
+    len(CALLS) == 1 and resp and resp[-1].get('content') == 'Chào anh.',
+    CALLS,
 )
 
-invocations.clear()
-program_text['turns'] = [[{'type': 'error', 'content': 'Claude lỗi gì đó'}, last('')]]
-response_obj, received = round('hỏi')
-verify(
+CALLS.clear()
+SCRIPT['turns'] = [[{'type': 'error', 'content': 'Claude lỗi gì đó'}, final('')]]
+resp, got = turn('hỏi')
+check(
     'an engine error: no second ask (the error is already on screen)',
-    len(invocations) == 1,
-    invocations,
+    len(CALLS) == 1,
+    CALLS,
 )
-verify(
-    'and the error reached the chat', any(mat.get('type') == 'error' for mat in received), received
-)
+check('and the error reached the chat', any(msg.get('type') == 'error' for msg in got), got)
 
-invocations.clear()
-program_text['turns'] = [[last('')], [last('')], [last('x')]]
-response_obj, _ = round('hỏi lần nữa')
-verify(
+CALLS.clear()
+SCRIPT['turns'] = [[final('')], [final('')], [final('x')]]
+resp, _ = turn('hỏi lần nữa')
+check(
     'still empty: exactly one retry, then the old empty bubble',
-    len(invocations) == 2 and response_obj and response_obj[-1].get('content') == '',
-    invocations,
+    len(CALLS) == 2 and resp and resp[-1].get('content') == '',
+    CALLS,
 )
 
-verify('no em dash in this file', chr(0x2014) not in open(__file__, encoding='utf-8').read())
-if breaks:
-    print(f'\nFAIL - test_claude_empty_answer: {len(breaks)}: ' + '; '.join(breaks))
+check('no em dash in this file', chr(0x2014) not in open(__file__, encoding='utf-8').read())
+if fails:
+    print(f'\nFAIL - test_claude_empty_answer: {len(fails)}: ' + '; '.join(fails))
     raise SystemExit(1)
 print('\nOK - test_claude_empty_answer: all pass')

@@ -22,7 +22,13 @@ Covered here:
 """
 
 import _paths  # noqa: F401
-import asyncio, json, os, stat, sys, tempfile, time
+import asyncio
+import json
+import os
+import stat
+import sys
+import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,7 +36,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-long-token-')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
 import claude_auth  # noqa: E402
 import claude_setup_token  # noqa: E402
@@ -43,58 +49,54 @@ claude_auth.login_file = (
     lambda: Path(tempfile.mkdtemp(prefix='naota-no-login-')) / '.credentials.json'
 )
 
-_breaks = list()
-cred = 'sk-ant-oat01-' + 'Ab3_x-' * 15 + 'Q9zK'
+_fails = []
+TOK = 'sk-ant-oat01-' + 'Ab3_x-' * 15 + 'Q9zK'
 
 
-def verify(name, predicate, additional='') -> None:
-    print(
-        ('ok   ' if predicate else 'FAIL ')
-        + name
-        + (f'  [{additional}]' if not predicate and additional else '')
-    )
-    if not predicate:
-        _breaks.append(name)
+def check(name, cond, extra='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + (f'  [{extra}]' if not cond and extra else ''))
+    if not cond:
+        _fails.append(name)
 
 
 # ------------------------------------ 1. claude_auth
 # ------------------------------------
-def _text_s(**mat):
-    return {'model': dict(mat)}
+def _set(**fields):
+    return {'model': dict(fields)}
 
 
-verify(
+check(
     'CANARY: token mode hands the token to `claude` as CLAUDE_CODE_OAUTH_TOKEN',
-    claude_auth.env_cho_cli(_text_s(claude_auth='token', claude_oauth_token=cred))
-    == {'CLAUDE_CODE_OAUTH_TOKEN': cred},
+    claude_auth.env_cho_cli(_set(claude_auth='token', claude_oauth_token=TOK))
+    == {'CLAUDE_CODE_OAUTH_TOKEN': TOK},
 )
-verify(
+check(
     "token mode with no token falls back to the machine's own sign-in",
-    claude_auth.env_cho_cli(_text_s(claude_auth='token')) == {},
+    claude_auth.env_cho_cli(_set(claude_auth='token')) == {},
 )
-verify(
+check(
     'the signed-in plan passes nothing, even with a token saved',
-    claude_auth.env_cho_cli(_text_s(claude_auth='subscription', claude_oauth_token=cred)) == {},
+    claude_auth.env_cho_cli(_set(claude_auth='subscription', claude_oauth_token=TOK)) == {},
 )
-verify(
+check(
     'API key mode still passes the key',
-    claude_auth.env_cho_cli(_text_s(claude_auth='api_key', anthropic_api_key='sk-ant-api03-x'))
+    claude_auth.env_cho_cli(_set(claude_auth='api_key', anthropic_api_key='sk-ant-api03-x'))
     == {'ANTHROPIC_API_KEY': 'sk-ant-api03-x'},
 )
-verify(
+check(
     'an unknown mode is the signed-in plan',
-    claude_auth.che_do(_text_s(claude_auth='weird')) == 'subscription',
+    claude_auth.che_do(_set(claude_auth='weird')) == 'subscription',
 )
-verify(
+check(
     'a token runs the plan (on_plan), an API key does not',
-    claude_auth.on_plan(_text_s(claude_auth='token', claude_oauth_token=cred))
-    and not claude_auth.on_plan(_text_s(claude_auth='api_key', anthropic_api_key='k')),
+    claude_auth.on_plan(_set(claude_auth='token', claude_oauth_token=TOK))
+    and not claude_auth.on_plan(_set(claude_auth='api_key', anthropic_api_key='k')),
 )
-verify(
+check(
     'a setup-token is recognised, pasted with stray spaces and a line break',
-    claude_auth.valid_token('  ' + cred[:40] + '\n' + cred[40:] + ' '),
+    claude_auth.valid_token('  ' + TOK[:40] + '\n' + TOK[40:] + ' '),
 )
-verify(
+check(
     'an API key or a login code is not a token',
     not claude_auth.valid_token('sk-ant-api03-' + 'a' * 40)
     and not claude_auth.valid_token('abc#def')
@@ -102,9 +104,9 @@ verify(
 )
 now = time.time()
 info = claude_auth.token_info(
-    _text_s(claude_oauth_token=cred, claude_oauth_token_at=now - 10 * 86400), now=now
+    _set(claude_oauth_token=TOK, claude_oauth_token_at=now - 10 * 86400), now=now
 )
-verify(
+check(
     "the token's year counts from the day it was saved",
     info.get('set')
     and info.get('tail') == 'Q9zK'
@@ -112,102 +114,100 @@ verify(
     and not info.get('expired'),
     info,
 )
-verify('never the token itself in what the card reads', cred not in json.dumps(info))
-prior = claude_auth.token_info(
-    _text_s(claude_oauth_token=cred, claude_oauth_token_at=now - 366 * 86400), now=now
+check('never the token itself in what the card reads', TOK not in json.dumps(info))
+old = claude_auth.token_info(
+    _set(claude_oauth_token=TOK, claude_oauth_token_at=now - 366 * 86400), now=now
 )
-verify('a token past its year is expired', prior.get('expired') is True, prior)
+check('a token past its year is expired', old.get('expired') is True, old)
 
 # ------------------------------------ 2-3. secret on disk, /settings,
 # save/remove/disconnect ------------------------------------
 import main  # noqa: E402
 
-conf = cfgmod.read_settings()
-conf['model']['claude_oauth_token'] = cred
-cfgmod.write_settings(conf)
-unparsed = Path(
+cfg = cfgmod.read_settings()
+cfg['model']['claude_oauth_token'] = TOK
+cfgmod.write_settings(cfg)
+raw = Path(
     cfgmod.SETTINGS_PATH
     if hasattr(cfgmod, 'SETTINGS_PATH')
     else Path(cfgmod.STATE_DIR) / 'settings.json'
 )
-on_disk = unparsed.read_text(encoding='utf-8') if unparsed.exists() else ''
-verify(
-    'CANARY: the token is encrypted on disk', bool(on_disk) and cred not in on_disk, str(unparsed)
-)
-verify('and reads back as is', cfgmod.read_settings()['model']['claude_oauth_token'] == cred)
-view_val = main.settings_get()
-verify(
+on_disk = raw.read_text(encoding='utf-8') if raw.exists() else ''
+check('CANARY: the token is encrypted on disk', bool(on_disk) and TOK not in on_disk, str(raw))
+check('and reads back as is', cfgmod.read_settings()['model']['claude_oauth_token'] == TOK)
+view = main.settings_get()
+check(
     'CANARY: /settings never carries the token',
-    cred not in json.dumps(view_val, ensure_ascii=False),
+    TOK not in json.dumps(view, ensure_ascii=False),
 )
-claude_val = next(pth for pth in view_val['model']['providers'] if pth['id'] == 'anthropic-cli')
-verify(
+claude = next(prov for prov in view['model']['providers'] if prov['id'] == 'anthropic-cli')
+check(
     'the Claude card gets its dates and last 4 characters',
-    (claude_val.get('auth_token') or {}).get('tail') == 'Q9zK',
-    claude_val.get('auth_token'),
+    (claude.get('auth_token') or {}).get('tail') == 'Q9zK',
+    claude.get('auth_token'),
 )
-conf = cfgmod.read_settings()
-conf['model']['claude_oauth_token'] = ''
-cfgmod.write_settings(conf)
+cfg = cfgmod.read_settings()
+cfg['model']['claude_oauth_token'] = ''
+cfgmod.write_settings(cfg)
 
-invocations = list()
-_REAL_inspect, _REAL_rejoined = (
+calls = []
+_REAL_PROBE, _REAL_RECONNECTED = (
     main.connect_health.probe_engines,
     main.connect_health.engine_reconnected,
 )
-main.warm_pool.POOL.drop_kind = lambda kind: invocations.append(('drop', kind))
-main.connect_health.engine_reconnected = lambda name: invocations.append(('reconnected', name))
-main.connect_health.probe_engines = lambda: invocations.append(('probe',))
+main.warm_pool.POOL.drop_kind = lambda kind: calls.append(('drop', kind))
+main.connect_health.engine_reconnected = lambda name: calls.append(('reconnected', name))
+main.connect_health.probe_engines = lambda: calls.append(('probe',))
 main._SIGNED_OUT['anthropic-cli'] = time.time() + 600
 
-broken = main._claude_token_save('sk-ant-api03-' + 'a' * 40)
-verify(
+bad = main._claude_token_save('sk-ant-api03-' + 'a' * 40)
+check(
     'an API key pasted as a token is refused with a sentence',
-    broken.get('ok') is False and 'sk-ant-oat01-' in broken['error'],
+    bad.get('ok') is False and 'sk-ant-oat01-' in bad['error'],
 )
-good2 = main._claude_token_save(' ' + cred + '\n')
-mat = cfgmod.read_settings()['model']
-verify(
+saved = main._claude_token_save(' ' + TOK + '\n')
+model = cfgmod.read_settings()['model']
+check(
     'CANARY: saving switches Claude Code to the token',
-    good2.get('ok')
-    and mat['claude_auth'] == 'token'
-    and mat['claude_oauth_token'] == cred
-    and mat['claude_oauth_token_at'] > 0,
-    good2,
+    saved.get('ok')
+    and model['claude_auth'] == 'token'
+    and model['claude_oauth_token'] == TOK
+    and model['claude_oauth_token_at'] > 0,
+    saved,
 )
-verify(
+check(
     'the answer names the token without showing it',
-    cred not in json.dumps(good2) and good2['token']['tail'] == 'Q9zK',
+    TOK not in json.dumps(saved) and saved['token']['tail'] == 'Q9zK',
 )
-verify(
+check(
     'warm `claude` processes are dropped and the light goes green',
-    ('drop', 'claude') in invocations and ('reconnected', 'claude') in invocations,
-    invocations,
+    ('drop', 'claude') in calls and ('reconnected', 'claude') in calls,
+    calls,
 )
-verify(
+check(
     'the signed-out mark of the card is lifted at once', not main._signed_out_until('anthropic-cli')
 )
-verify(
-    'every `claude` now runs on it', claude_auth.env_cho_cli() == {'CLAUDE_CODE_OAUTH_TOKEN': cred}
+check(
+    'every `claude` now runs on it', claude_auth.env_cho_cli() == {'CLAUDE_CODE_OAUTH_TOKEN': TOK}
 )
 
-ret = main.claude_token_remove()
-mat = cfgmod.read_settings()['model']
-verify(
+outcome = main.claude_token_remove()
+model = cfgmod.read_settings()['model']
+check(
     'removing forgets it and goes back to the signed-in plan',
-    ret.get('removed') is True
-    and not mat['claude_oauth_token']
-    and mat['claude_auth'] == 'subscription',
-    (ret, mat['claude_auth']),
+    outcome.get('removed') is True
+    and not model['claude_oauth_token']
+    and model['claude_auth'] == 'subscription',
+    (outcome, model['claude_auth']),
 )
 
-main._claude_token_save(cred)
+main._claude_token_save(TOK)
 main.claude_auth_logout = lambda: {'ok': True}
 main.claude_logout()
-mat = cfgmod.read_settings()['model']
-verify(
+model = cfgmod.read_settings()['model']
+check(
     'CANARY: Disconnect on the card also forgets the token',
-    not mat['claude_oauth_token'] and mat['claude_auth'] == 'subscription',
+    not model['claude_oauth_token'] and model['claude_auth'] == 'subscription',
 )
 
 # ------------------------------------ 4. an extra account never uses account
@@ -217,61 +217,59 @@ import plan_accounts  # noqa: E402
 
 class _Eng:
     def _options(self):
-        return SimpleNamespace(env={'PATH': '/bin', 'CLAUDE_CODE_OAUTH_TOKEN': cred})
+        return SimpleNamespace(env={'PATH': '/bin', 'CLAUDE_CODE_OAUTH_TOKEN': TOK})
 
 
-additional = _Eng()
-plan_accounts._claude_use(additional, '/tmp/acc2')
-env = additional._options().env
-verify(
+extra = _Eng()
+plan_accounts._claude_use(extra, '/tmp/acc2')
+env = extra._options().env
+check(
     "CANARY: an extra account runs on its own folder, without account 1's token",
     env.get('CLAUDE_CONFIG_DIR') == '/tmp/acc2' and 'CLAUDE_CODE_OAUTH_TOKEN' not in env,
     env,
 )
-main_account_item = _Eng()
-plan_accounts._claude_use(main_account_item, None)
-verify(
-    'account 1 keeps it', main_account_item._options().env.get('CLAUDE_CODE_OAUTH_TOKEN') == cred
-)
+main_acc = _Eng()
+plan_accounts._claude_use(main_acc, None)
+check('account 1 keeps it', main_acc._options().env.get('CLAUDE_CODE_OAUTH_TOKEN') == TOK)
 
 # ------------------------------------ 5. `claude auth status` and the engine
 # light ------------------------------------
 import claude_cli  # noqa: E402
 import connect_health  # noqa: E402
 
-connect_health.probe_engines, connect_health.engine_reconnected = _REAL_inspect, _REAL_rejoined
+connect_health.probe_engines, connect_health.engine_reconnected = _REAL_PROBE, _REAL_RECONNECTED
 
-observed = dict()
-_real_execute = claude_cli.subprocess.run
+seen = {}
+_real_run = claude_cli.subprocess.run
 
 
-def _stub_execute(args, **kw):
-    observed['env'] = kw.get('env')
+def _fake_run(args, **kw):
+    seen['env'] = kw.get('env')
     return SimpleNamespace(
         stdout=json.dumps({'loggedIn': True, 'authMethod': 'oauth_token'}), returncode=0
     )
 
 
 claude_cli.find_claude_cli = lambda: '/usr/bin/claude'
-claude_cli.subprocess.run = _stub_execute
-conf = cfgmod.read_settings()
-conf['model'].update(
-    claude_auth='token', claude_oauth_token=cred, claude_oauth_token_at=int(time.time())
+claude_cli.subprocess.run = _fake_run
+cfg = cfgmod.read_settings()
+cfg['model'].update(
+    claude_auth='token', claude_oauth_token=TOK, claude_oauth_token_at=int(time.time())
 )
-cfgmod.write_settings(conf)
+cfgmod.write_settings(cfg)
 claude_cli.auth_quen_cache()
-st_val = claude_cli.auth_status(bo_qua_cache=True)
-claude_cli.subprocess.run = _real_execute
-verify(
+status = claude_cli.auth_status(bo_qua_cache=True)
+claude_cli.subprocess.run = _real_run
+check(
     'CANARY: `claude auth status` is asked with the token',
-    (observed.get('env') or {}).get('CLAUDE_CODE_OAUTH_TOKEN') == cred,
+    (seen.get('env') or {}).get('CLAUDE_CODE_OAUTH_TOKEN') == TOK,
 )
-verify(
+check(
     'and a token is a sign-in method, not a plan name',
-    st_val.get('connected')
-    and st_val.get('plan') == ''
-    and st_val.get('auth_method') == 'oauth_token',
-    st_val,
+    status.get('connected')
+    and status.get('plan') == ''
+    and status.get('auth_method') == 'oauth_token',
+    status,
 )
 
 connect_health.engines_in_use = lambda: {'claude'}
@@ -282,56 +280,56 @@ connect_health.probe_claude_credentials = lambda path=None: (
 connect_health.on_engine_down = None
 connect_health._engines.clear()
 connect_health.probe_engines()
-verify(
+check(
     'CANARY: the light is green on a token, whatever the login file says',
     (connect_health._engines.get('claude') or {}).get('ok') is True,
     connect_health._engines.get('claude'),
 )
-conf = cfgmod.read_settings()
-conf['model']['claude_oauth_token_at'] = int(time.time()) - 400 * 86400
-cfgmod.write_settings(conf)
+cfg = cfgmod.read_settings()
+cfg['model']['claude_oauth_token_at'] = int(time.time()) - 400 * 86400
+cfgmod.write_settings(cfg)
 connect_health._engines.clear()
 connect_health.probe_engines()
-entry_rec = connect_health._engines.get('claude') or {}
-verify(
+rec = connect_health._engines.get('claude') or {}
+check(
     'an expired token turns it red with a sentence',
-    entry_rec.get('ok') is False and 'hết hạn' in entry_rec.get('message', ''),
-    entry_rec,
+    rec.get('ok') is False and 'hết hạn' in rec.get('message', ''),
+    rec,
 )
 
 # No countdown on the card; a week before the year is up the bell says what to do.
-told_val = list()
-connect_health.on_claude_token_soon = lambda info: told_val.append(info)
-conf = cfgmod.read_settings()
-conf['model']['claude_oauth_token_at'] = int(time.time()) - 300 * 86400
-cfgmod.write_settings(conf)
+told = []
+connect_health.on_claude_token_soon = lambda info: told.append(info)
+cfg = cfgmod.read_settings()
+cfg['model']['claude_oauth_token_at'] = int(time.time()) - 300 * 86400
+cfgmod.write_settings(cfg)
 connect_health._engines.clear()
 connect_health.probe_engines()
-verify('months before the end: no reminder', told_val == [])
-conf['model']['claude_oauth_token_at'] = int(time.time()) - 360 * 86400
-cfgmod.write_settings(conf)
+check('months before the end: no reminder', told == [])
+cfg['model']['claude_oauth_token_at'] = int(time.time()) - 360 * 86400
+cfgmod.write_settings(cfg)
 connect_health.probe_engines()
-verify(
+check(
     'CANARY: a week before the end the owner is reminded, and the light stays green',
-    len(told_val) == 1
-    and told_val[0].get('days_left', 99) <= 7
+    len(told) == 1
+    and told[0].get('days_left', 99) <= 7
     and (connect_health._engines.get('claude') or {}).get('ok') is True,
-    told_val,
+    told,
 )
-chime = list()
-main.inbox.add = lambda text, **kw: chime.append((text, kw))
-main._claude_token_soon(told_val[0] if told_val else {'expires_at': int(time.time()) + 5 * 86400})
-verify(
+bell = []
+main.inbox.add = lambda text, **kw: bell.append((text, kw))
+main._claude_token_soon(told[0] if told else {'expires_at': int(time.time()) + 5 * 86400})
+check(
     'the reminder is one bell notice a day naming the step',
-    len(chime) == 1
-    and chime[0][1].get('dedup', '').startswith('claude-token-soon:')
-    and 'Models' in chime[0][0],
-    chime,
+    len(bell) == 1
+    and bell[0][1].get('dedup', '').startswith('claude-token-soon:')
+    and 'Models' in bell[0][0],
+    bell,
 )
 
 # ------------------------------------ 6. claude_setup_token against a fake
 # `claude` ------------------------------------
-stub = r"""#!/usr/bin/env python3
+FAKE = r"""#!/usr/bin/env python3
 import os, sys, time
 mode = os.environ.get("FAKE_MODE", "ok")
 if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
@@ -352,10 +350,10 @@ sys.stdout.write(("\x1b[1m" + tok[:half] + "\r\n" + tok[half:] + "\x1b[0m") if m
 sys.stdout.write("\r\n\r\nStore this token securely.\r\n")
 sys.stdout.flush(); time.sleep(0.3)
 """
-FTOK_val = 'sk-ant-oat01-' + 'Zy9_q-' * 15 + 'W1nE'
-stub2 = Path(tempfile.mkdtemp(prefix='fake-claude-')) / 'claude'
-stub2.write_text(stub, encoding='utf-8')
-stub2.chmod(stub2.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+FTOK = 'sk-ant-oat01-' + 'Zy9_q-' * 15 + 'W1nE'
+fake = Path(tempfile.mkdtemp(prefix='fake-claude-')) / 'claude'
+fake.write_text(FAKE, encoding='utf-8')
+fake.chmod(fake.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
 
 if not claude_setup_token.supported():
     print('skip setup-token checks: no pseudo-terminal on this machine')
@@ -363,91 +361,92 @@ else:
     os.environ['CLAUDE_CODE_OAUTH_TOKEN'] = (
         'sk-ant-oat01-server-wide'  # must never reach the command
     )
-    ret = claude_setup_token.start(str(stub2))
-    verify(
+    outcome = claude_setup_token.start(str(fake))
+    check(
         'CANARY: the sign-in link comes back, whole, from the terminal hyperlink',
-        ret.get('ok') and ret.get('url') == 'https://claude.ai/oauth/authorize?ABCdef123',
-        ret,
+        outcome.get('ok') and outcome.get('url') == 'https://claude.ai/oauth/authorize?ABCdef123',
+        outcome,
     )
-    verify('waiting for the code', claude_setup_token.poll() == {'waiting': True})
-    ret = claude_setup_token.send_code('  good#state \n')
-    verify(
+    check('waiting for the code', claude_setup_token.poll() == {'waiting': True})
+    outcome = claude_setup_token.send_code('  good#state \n')
+    check(
         'CANARY: the pasted code is typed in and the printed token is caught',
-        ret.get('ok') and ret.get('token') == FTOK_val,
-        ret,
+        outcome.get('ok') and outcome.get('token') == FTOK,
+        outcome,
     )
-    verify(
+    check(
         'take_token hands it over once and forgets it',
-        claude_setup_token.take_token() == FTOK_val
-        and claude_setup_token.poll() == {'waiting': False},
+        claude_setup_token.take_token() == FTOK and claude_setup_token.poll() == {'waiting': False},
     )
 
     os.environ['FAKE_MODE'] = 'wrap'
-    claude_setup_token.start(str(stub2))
-    ret = claude_setup_token.send_code('good#state')
-    verify(
-        'a token wrapped over two lines is still caught whole', ret.get('token') == FTOK_val, ret
+    claude_setup_token.start(str(fake))
+    outcome = claude_setup_token.send_code('good#state')
+    check(
+        'a token wrapped over two lines is still caught whole',
+        outcome.get('token') == FTOK,
+        outcome,
     )
     claude_setup_token.stop()
 
     os.environ['FAKE_MODE'] = 'bad'
-    claude_setup_token.start(str(stub2))
-    ret = claude_setup_token.send_code('wrong')
-    verify(
+    claude_setup_token.start(str(fake))
+    outcome = claude_setup_token.send_code('wrong')
+    check(
         "a refused code says so, without the terminal's 'Press Enter' and its symbol",
-        ret.get('ok') is False
-        and "wasn't accepted" in ret.get('error', '')
-        and 'Press Enter' not in ret['error']
-        and '✘' not in ret['error'],
-        ret,
+        outcome.get('ok') is False
+        and "wasn't accepted" in outcome.get('error', '')
+        and 'Press Enter' not in outcome['error']
+        and '✘' not in outcome['error'],
+        outcome,
     )
     claude_setup_token.stop()
     os.environ.pop('FAKE_MODE', None)
     os.environ.pop('CLAUDE_CODE_OAUTH_TOKEN', None)
 
-    verify(
+    check(
         'a code before any start is refused politely',
         claude_setup_token.send_code('x').get('ok') is False,
     )
 
-    claude_setup_token.start(str(stub2))
-    entry = main.claude_token_code('good#state')
-    mat = cfgmod.read_settings()['model']
-    verify(
+    claude_setup_token.start(str(fake))
+    reply = main.claude_token_code('good#state')
+    model = cfgmod.read_settings()['model']
+    check(
         "CANARY: the card's code saves the token and switches Claude Code to it",
-        entry.get('ok')
-        and mat['claude_oauth_token'] == FTOK_val
-        and mat['claude_auth'] == 'token'
-        and FTOK_val not in json.dumps(entry),
-        entry,
+        reply.get('ok')
+        and model['claude_oauth_token'] == FTOK
+        and model['claude_auth'] == 'token'
+        and FTOK not in json.dumps(reply),
+        reply,
     )
 
-half_val = FTOK_val[:40]
-verify(
+half = FTOK[:40]
+check(
     'CANARY: half a token at the end of a piece of output is never taken',
-    claude_setup_token.find_token('Your token:\r\n' + half_val) == ''
-    and claude_setup_token.find_token('Your token:\r\n' + FTOK_val + '\r\n') == ''
-    and claude_setup_token.find_token('Your token:\r\n' + FTOK_val + '\r\n\r\n') == FTOK_val
+    claude_setup_token.find_token('Your token:\r\n' + half) == ''
+    and claude_setup_token.find_token('Your token:\r\n' + FTOK + '\r\n') == ''
+    and claude_setup_token.find_token('Your token:\r\n' + FTOK + '\r\n\r\n') == FTOK
     and claude_setup_token.find_token(
-        'Your token:\r\r\n' + half_val + '\r\r\n' + FTOK_val[40:] + '\r\r\n\r\r\n'
+        'Your token:\r\r\n' + half + '\r\r\n' + FTOK[40:] + '\r\r\n\r\r\n'
     )
-    == FTOK_val,
+    == FTOK,
 )
-verify(
+check(
     'a line after the token that is a sentence is not glued on',
-    claude_setup_token.find_token(FTOK_val + '\r\nStore this token securely.\r\n') == FTOK_val,
+    claude_setup_token.find_token(FTOK + '\r\nStore this token securely.\r\n') == FTOK,
 )
-verify(
+check(
     'the last line counts once the command has exited',
-    claude_setup_token.find_token(FTOK_val, final=True) == FTOK_val,
+    claude_setup_token.find_token(FTOK, final=True) == FTOK,
 )
-verify(
+check(
     'the terminal helpers strip every escape',
     claude_setup_token.plain('\x1b[1mA\x1b[0m\x1b]8;;http://x\x07B\x1b]8;;\x07') == 'AB',
 )
 
-print('')
-if _breaks:
-    print(f'FAILED {len(_breaks)}: {_breaks}')
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'FAILED {len(_fails)}: {_fails}')
+    sys.exit(1)
 print('All passed')

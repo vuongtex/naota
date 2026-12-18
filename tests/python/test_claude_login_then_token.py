@@ -15,199 +15,196 @@ need the full login (`user:mcp_servers`). So the card chains the two
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json, os, sys, tempfile, time
+import json
+import os
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-claude-first-')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
 import claude_auth  # noqa: E402
 import claude_setup_token  # noqa: E402
 import config as cfgmod  # noqa: E402
 
-_breaks = list()
-cred2 = 'sk-ant-oat01-' + 'Ab3_x-' * 15 + 'Q9zK'
-secret_cred = Path(tempfile.mkdtemp(prefix='naota-claude-cred-')) / '.credentials.json'
-claude_auth.login_file = lambda: secret_cred
+_fails = []
+TOK = 'sk-ant-oat01-' + 'Ab3_x-' * 15 + 'Q9zK'
+CRED = Path(tempfile.mkdtemp(prefix='naota-claude-cred-')) / '.credentials.json'
+claude_auth.login_file = lambda: CRED
 
 
-def verify(label, predicate, additional='') -> None:
-    print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (f'  [{additional}]' if not predicate and additional else '')
-    )
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond, extra='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + (f'  [{extra}]' if not cond and extra else ''))
+    if not cond:
+        _fails.append(name)
 
 
-def write_signin(scopes=('user:inference', 'user:profile', 'user:mcp_servers'), age=0.0) -> None:
-    oauth_obj = {
+def write_login(scopes=('user:inference', 'user:profile', 'user:mcp_servers'), age=0.0) -> None:
+    oauth = {
         'accessToken': 'a',
         'refreshToken': 'r',
         'expiresAt': int(time.time() * 1000) + 3600_000,
         'scopes': list(scopes),
     }
-    secret_cred.write_text(json.dumps({'claudeAiOauth': oauth_obj}), encoding='utf-8')
-    tmv = time.time() - age + write_signin.n * 1e-3
-    write_signin.n += 1
-    os.utime(secret_cred, (tmv, tmv))
+    CRED.write_text(json.dumps({'claudeAiOauth': oauth}), encoding='utf-8')
+    stamp = time.time() - age + write_login.n * 1e-3
+    write_login.n += 1
+    os.utime(CRED, (stamp, stamp))
 
 
-write_signin.n = 0
+write_login.n = 0
 
 
-def options(llm) -> None:
-    cfgmod.write_settings({**cfgmod.read_settings(), 'model': llm})
+def settings(model) -> None:
+    cfgmod.write_settings({**cfgmod.read_settings(), 'model': model})
 
 
-SUB_val = {'claude_auth': 'subscription'}
-TOKMODE = {'claude_auth': 'token', 'claude_oauth_token': cred2}
+SUB = {'claude_auth': 'subscription'}
+TOKMODE = {'claude_auth': 'token', 'claude_oauth_token': TOK}
 
 # ------------------------------------ 1. whether the card chains the two
 # ------------------------------------
-real_val = claude_setup_token.supported
+real = claude_setup_token.supported
 claude_setup_token.supported = lambda: True
-verify(
+check(
     'Linux with a pseudo-terminal: the full sign-in first, the token second',
     claude_auth.login_then_token(platform='linux'),
 )
-verify(
+check(
     'CANARY: a Mac keeps the token as the one way in (its login is in the Keychain)',
     not claude_auth.login_then_token(platform='darwin'),
 )
 claude_setup_token.supported = lambda: False
-verify(
+check(
     'no pseudo-terminal (Windows): the token is pasted, as before',
     not claude_auth.login_then_token(platform='win32'),
 )
-claude_setup_token.supported = real_val
+claude_setup_token.supported = real
 
 # ------------------------------------ 2. a login with nothing behind it
 # ------------------------------------
-write_signin()
-verify(
+write_login()
+check(
     'CANARY: signed in fully, no token: the backup is missing',
-    claude_auth.backup_missing({'model': SUB_val}),
+    claude_auth.backup_missing({'model': SUB}),
 )
-verify(
+check(
     'a token saved next to it: nothing missing', not claude_auth.backup_missing({'model': TOKMODE})
 )
-verify(
+check(
     'an API key runs: nothing missing',
     not claude_auth.backup_missing({'model': {'claude_auth': 'api_key', 'anthropic_api_key': 'k'}}),
 )
-write_signin(scopes=('user:inference',))
-verify(
+write_login(scopes=('user:inference',))
+check(
     'a login without the connector scope is not this case',
-    not claude_auth.backup_missing({'model': SUB_val}),
+    not claude_auth.backup_missing({'model': SUB}),
 )
-secret_cred.unlink()
-verify('no login file at all: not this case', not claude_auth.backup_missing({'model': SUB_val}))
+CRED.unlink()
+check('no login file at all: not this case', not claude_auth.backup_missing({'model': SUB}))
 
 # ------------------------------------ 3. the bell, once per sign-in, not
 # right after it ------------------------------------
 claude_auth.login_then_token = lambda platform=None: True
-current = time.time()
-write_signin()
+NOW = time.time()
+write_login()
 
 
-def llm_with(**kw):
-    return {'model': {**SUB_val, **kw}}
+def model_with(**kw):
+    return {'model': {**SUB, **kw}}
 
 
-verify('no `since` yet: nothing due', claude_auth.backup_remind_key(llm_with(), now=current) == '')
-verify(
+check('no `since` yet: nothing due', claude_auth.backup_remind_key(model_with(), now=NOW) == '')
+check(
     'right after the sign-in (step 2 may be on screen): no notice yet',
-    claude_auth.backup_remind_key(llm_with(claude_backup_since=current - 60), now=current) == '',
+    claude_auth.backup_remind_key(model_with(claude_backup_since=NOW - 60), now=NOW) == '',
 )
 k1 = claude_auth.backup_remind_key(
-    llm_with(claude_backup_since=current - claude_auth.BACKUP_REMIND_AFTER_S - 60), now=current
+    model_with(claude_backup_since=NOW - claude_auth.BACKUP_REMIND_AFTER_S - 60), now=NOW
 )
-verify('a while later: due, keyed to that sign-in', k1.startswith('claude-no-backup:'), k1)
-write_signin()  # what the CLI does on every access-token refresh
-verify(
+check('a while later: due, keyed to that sign-in', k1.startswith('claude-no-backup:'), k1)
+write_login()  # what the CLI does on every access-token refresh
+check(
     'CANARY: a token refresh (the CLI rewrites its login file) does not change the key',
     claude_auth.backup_remind_key(
-        llm_with(claude_backup_since=current - claude_auth.BACKUP_REMIND_AFTER_S - 60), now=current
+        model_with(claude_backup_since=NOW - claude_auth.BACKUP_REMIND_AFTER_S - 60), now=NOW
     )
     == k1,
 )
-verify(
+check(
     'once sent, never due again for that sign-in',
     claude_auth.backup_remind_key(
-        llm_with(claude_backup_since=current - 9999, claude_backup_reminded=True), now=current
+        model_with(claude_backup_since=NOW - 9999, claude_backup_reminded=True), now=NOW
     )
     == '',
 )
-verify(
+check(
     'the token saved: never due',
     claude_auth.backup_remind_key(
-        {'model': {**TOKMODE, 'claude_backup_since': current - 9999}}, now=current
+        {'model': {**TOKMODE, 'claude_backup_since': NOW - 9999}}, now=NOW
     )
     == '',
 )
-verify(
+check(
     'API key chosen (even with the key blank): never due',
     claude_auth.backup_remind_key(
-        {'model': {'claude_auth': 'api_key', 'claude_backup_since': current - 9999}}, now=current
+        {'model': {'claude_auth': 'api_key', 'claude_backup_since': NOW - 9999}}, now=NOW
     )
     == '',
 )
 claude_auth.login_then_token = lambda platform=None: False
-verify(
+check(
     'CANARY: where the card has no Get the backup token button (Windows), the bell stays quiet',
-    claude_auth.backup_remind_key(llm_with(claude_backup_since=current - 9999), now=current) == '',
+    claude_auth.backup_remind_key(model_with(claude_backup_since=NOW - 9999), now=NOW) == '',
 )
 claude_auth.login_then_token = lambda platform=None: True
-mat = {'claude_backup_since': 1, 'claude_backup_reminded': True}
-claude_auth.backup_state_reset(mat, since=current)
-verify(
+state = {'claude_backup_since': 1, 'claude_backup_reminded': True}
+claude_auth.backup_state_reset(state, since=NOW)
+check(
     'a new sign-in on the card restarts the count and allows one notice',
-    mat == {'claude_backup_since': int(current)},
+    state == {'claude_backup_since': int(NOW)},
 )
-claude_auth.backup_state_reset(mat)
-verify('a token saved or a disconnect clears the state', mat == {})
+claude_auth.backup_state_reset(state)
+check('a token saved or a disconnect clears the state', state == {})
 
 import main  # noqa: E402
 
-added_val = list()
-main.inbox.add = lambda text, **kw: added_val.append((text, kw))
-options(SUB_val)
+added = []
+main.inbox.add = lambda text, **kw: added.append((text, kw))
+settings(SUB)
 main._claude_backup_soon()
-verify(
+check(
     'the first probe that finds no backup only starts the count',
-    added_val == [] and (cfgmod.read_settings()['model'].get('claude_backup_since') or 0) > 0,
+    added == [] and (cfgmod.read_settings()['model'].get('claude_backup_since') or 0) > 0,
 )
 m0 = cfgmod.read_settings()['model']
-options({**m0, 'claude_backup_since': int(current) - claude_auth.BACKUP_REMIND_AFTER_S - 60})
+settings({**m0, 'claude_backup_since': int(NOW) - claude_auth.BACKUP_REMIND_AFTER_S - 60})
 main._claude_backup_soon()
-verify(
+check(
     'CANARY: due: the probe rings the bell once, important, and marks it sent',
-    len(added_val) == 1
-    and added_val[0][1].get('dedup', '').startswith('claude-no-backup:')
-    and added_val[0][1].get('level') == 'important'
+    len(added) == 1
+    and added[0][1].get('dedup', '').startswith('claude-no-backup:')
+    and added[0][1].get('level') == 'important'
     and cfgmod.read_settings()['model'].get('claude_backup_reminded'),
-    added_val,
+    added,
 )
-verify(
+check(
     'the notice names the button on the card',
-    'Get the backup token' in added_val[0][0]
-    or 'L\u1ea5y token d\u1ef1 ph\u00f2ng' in added_val[0][0],
+    'Get the backup token' in added[0][0] or 'L\u1ea5y token d\u1ef1 ph\u00f2ng' in added[0][0],
 )
-verify('the notice has no em or en dash', not any(ch in added_val[0][0] for ch in '\u2014\u2013'))
-write_signin()  # a refresh after the notice
+check('the notice has no em or en dash', not any(char in added[0][0] for char in '\u2014\u2013'))
+write_login()  # a refresh after the notice
 for _ in range(3):
     main._claude_backup_soon()
-verify(
-    'CANARY: refreshes and later probes never ring it again', len(added_val) == 1, len(added_val)
-)
-added_val.clear()
-main._claude_token_save(cred2)
-verify(
+check('CANARY: refreshes and later probes never ring it again', len(added) == 1, len(added))
+added.clear()
+main._claude_token_save(TOK)
+check(
     "saving the token clears the bell's state",
     not any(
         k in cfgmod.read_settings()['model']
@@ -215,44 +212,44 @@ verify(
     ),
 )
 main._claude_backup_soon()
-verify('with the token saved, the probe says nothing', added_val == [])
+check('with the token saved, the probe says nothing', added == [])
 main._claude_token_forget()
-options(
+settings(
     {**cfgmod.read_settings()['model'], 'claude_backup_reminded': True, 'claude_backup_since': 5}
 )
 main.claude_cli._LOGIN['finalized'] = False
-for label in ('_plan_main_signed_in',):
-    setattr(main, label, lambda *a, **k: None)
+for name in ('_plan_main_signed_in',):
+    setattr(main, name, lambda *a, **k: None)
 main.connect_health.engine_reconnected = lambda *a, **k: None
 main._claude_main_signed_in()
 mm = cfgmod.read_settings()['model']
-verify(
+check(
     'a sign-in on the card restarts the count from now and allows one notice',
-    not mm.get('claude_backup_reminded') and mm.get('claude_backup_since', 0) >= int(current),
+    not mm.get('claude_backup_reminded') and mm.get('claude_backup_since', 0) >= int(NOW),
     mm,
 )
 
-invocations = list()
-main._claude_account_tokens_soon = lambda: (invocations.append('acc'), 1 / 0)
-main._claude_backup_soon = lambda: invocations.append('backup')
+calls = []
+main._claude_account_tokens_soon = lambda: (calls.append('acc'), 1 / 0)
+main._claude_backup_soon = lambda: calls.append('backup')
 main._claude_probe_checks()
-verify(
+check(
     'the probe runs both Claude checks, one failing never stops the other',
-    invocations == ['acc', 'backup'],
-    invocations,
+    calls == ['acc', 'backup'],
+    calls,
 )
-code_text = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
-verify(
+src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
+check(
     'the probe hook is the combined one',
-    'connect_health.on_probe = _claude_probe_checks' in code_text,
+    'connect_health.on_probe = _claude_probe_checks' in src,
 )
-verify(
+check(
     "the card's status says whether it chains the two",
-    'd["auth_login_first"] = claude_auth.login_then_token()' in code_text,
+    'd["auth_login_first"] = claude_auth.login_then_token()' in src,
 )
 
-print('')
-if _breaks:
-    print(f'FAILED {len(_breaks)}: {_breaks}')
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'FAILED {len(_fails)}: {_fails}')
+    sys.exit(1)
 print('All passed')

@@ -9,140 +9,141 @@ knows the flag; customer bots and gated background runs never get it.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json, os, sys, tempfile
+import json
+import os
+import sys
+import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chrome-'))
 import claude_cli  # noqa: E402
 import main as srv  # noqa: E402
 
-breaks = list()
+fails = []
 
 
-def verify(label, predicate, additional='') -> None:
+def check(name, cond, extra='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (('  [' + str(additional) + ']') if additional and not predicate else '')
+        ('ok   ' if cond else 'FAIL ')
+        + name
+        + (('  [' + str(extra) + ']') if extra and not cond else '')
     )
-    if not predicate:
-        breaks.append(label)
+    if not cond:
+        fails.append(name)
 
 
-conf = tempfile.mkdtemp(prefix='naota-claude-cfg-')
-os.environ['CLAUDE_CONFIG_DIR'] = conf
-has_toggle = {'v': True}
-claude_cli.co_co = lambda co: has_toggle['v'] if co == '--chrome' else False
+cfg = tempfile.mkdtemp(prefix='naota-claude-cfg-')
+os.environ['CLAUDE_CONFIG_DIR'] = cfg
+has_flag = {'v': True}
+claude_cli.co_co = lambda co: has_flag['v'] if co == '--chrome' else False
 
 
-def write_conf(obj_val) -> None:
-    with open(os.path.join(conf, '.claude.json'), 'w', encoding='utf-8') as handle:
-        handle.write(obj_val if isinstance(obj_val, str) else json.dumps(obj_val))
+def write_cfg(obj) -> None:
+    with open(os.path.join(cfg, '.claude.json'), 'w', encoding='utf-8') as full_eng:
+        full_eng.write(obj if isinstance(obj, str) else json.dumps(obj))
 
 
 try:
     import claude_chrome
 except ImportError:
     claude_chrome = None
-on_val = getattr(claude_chrome, 'default_on', None)
-verify('claude_chrome.default_on exists', callable(on_val))
-if callable(on_val):
-    verify('no .claude.json: off', on_val() is False)
-    write_conf({'claudeInChromeDefaultEnabled': True})
-    verify('Enabled by default on + CLI knows --chrome: on', on_val() is True)
-    has_toggle['v'] = False
-    verify(
+default_on = getattr(claude_chrome, 'default_on', None)
+check('claude_chrome.default_on exists', callable(default_on))
+if callable(default_on):
+    check('no .claude.json: off', default_on() is False)
+    write_cfg({'claudeInChromeDefaultEnabled': True})
+    check('Enabled by default on + CLI knows --chrome: on', default_on() is True)
+    has_flag['v'] = False
+    check(
         'an old CLI without --chrome: off, so the turn never dies on an unknown option',
-        on_val() is False,
+        default_on() is False,
     )
-    has_toggle['v'] = True
-    write_conf({'claudeInChromeDefaultEnabled': False})
-    verify('Enabled by default off: off', on_val() is False)
-    write_conf('{broken')
-    verify('unreadable .claude.json: off', on_val() is False)
-    write_conf([1])
-    verify('.claude.json that is not an object: off', on_val() is False)
+    has_flag['v'] = True
+    write_cfg({'claudeInChromeDefaultEnabled': False})
+    check('Enabled by default off: off', default_on() is False)
+    write_cfg('{broken')
+    check('unreadable .claude.json: off', default_on() is False)
+    write_cfg([1])
+    check('.claude.json that is not an object: off', default_on() is False)
 
-write_conf({'claudeInChromeDefaultEnabled': True})
+write_cfg({'claudeInChromeDefaultEnabled': True})
 
 
 class _Cli:
     chrome = False
 
 
-cli_chrome_val = getattr(srv, '_cli_chrome', None)
-verify('main._cli_chrome exists', callable(cli_chrome_val))
-if callable(cli_chrome_val):
-    ch = _Cli()
-    cli_chrome_val(ch)
-    verify('owner chat turn: chrome on', ch.chrome is True)
-    cli_chrome_val(ch, owner=False)
-    verify(
-        'customer bot turn on the same engine object: chrome switched back off', ch.chrome is False
+cli_chrome = getattr(srv, '_cli_chrome', None)
+check('main._cli_chrome exists', callable(cli_chrome))
+if callable(cli_chrome):
+    cli = _Cli()
+    cli_chrome(cli)
+    check('owner chat turn: chrome on', cli.chrome is True)
+    cli_chrome(cli, owner=False)
+    check(
+        'customer bot turn on the same engine object: chrome switched back off', cli.chrome is False
     )
 
 # Every engine Naota builds (claude_cli.claude_engine) puts --chrome next to
 # the system prompt file, never on a gated run. claude_sdk_engine.py itself
 # stays byte for byte the qualified source: the flag is added from outside.
-exc = claude_cli.claude_engine(system_prompt='hello', tag='chat')
-exc.chrome = True
-additional = getattr(exc._options(), 'extra_args', None) or {}
-verify(
+owner_eng = claude_cli.claude_engine(system_prompt='hello', tag='chat')
+owner_eng.chrome = True
+extra = getattr(owner_eng._options(), 'extra_args', None) or {}
+check(
     'owner chat options carry --chrome',
-    'chrome' in additional and additional['chrome'] is None,
-    additional,
+    'chrome' in extra and extra['chrome'] is None,
+    extra,
 )
-verify(
-    '--chrome keeps the system prompt file', 'append-system-prompt-file' in additional, additional
-)
-exc._cleanup_tmp()
+check('--chrome keeps the system prompt file', 'append-system-prompt-file' in extra, extra)
+owner_eng._cleanup_tmp()
 plain = claude_cli.claude_engine(tag='loop:x')
-verify(
+check(
     'a run nobody marked never passes --chrome',
     'chrome' not in (getattr(plain._options(), 'extra_args', None) or {}),
 )
-gen_item = claude_cli.claude_engine(tag='loop:x', allowed_tools=['Read'])
-gen_item.chrome = True
-verify(
+gated_eng = claude_cli.claude_engine(tag='loop:x', allowed_tools=['Read'])
+gated_eng.chrome = True
+check(
     'a gated run never passes --chrome',
-    'chrome' not in (getattr(gen_item._options(), 'extra_args', None) or {}),
+    'chrome' not in (getattr(gated_eng._options(), 'extra_args', None) or {}),
 )
-for variant in ('suggest', 'auto'):
-    mat = claude_cli.claude_engine(tag='chat')
-    mat.chrome = True
-    mat.naota_mode = variant
-    verify(
-        f'a {variant} turn never passes --chrome (browser tools are not hub tools)',
-        'chrome' not in (getattr(mat._options(), 'extra_args', None) or {}),
+for mode in ('suggest', 'auto'):
+    mode_eng = claude_cli.claude_engine(tag='chat')
+    mode_eng.chrome = True
+    mode_eng.naota_mode = mode
+    check(
+        f'a {mode} turn never passes --chrome (browser tools are not hub tools)',
+        'chrome' not in (getattr(mode_eng._options(), 'extra_args', None) or {}),
     )
-    mat._cleanup_tmp()
-handle = claude_cli.claude_engine(tag='chat')
-handle.chrome = True
-handle.naota_mode = 'full'
-verify(
+    mode_eng._cleanup_tmp()
+full_eng = claude_cli.claude_engine(tag='chat')
+full_eng.chrome = True
+full_eng.naota_mode = 'full'
+check(
     'a full-access turn passes --chrome',
-    'chrome' in (getattr(handle._options(), 'extra_args', None) or {}),
+    'chrome' in (getattr(full_eng._options(), 'extra_args', None) or {}),
 )
-handle._cleanup_tmp()
-tmv = claude_cli.claude_engine(tag='chat')
-tmv.chrome = True
-tmv.trial_profile = type(
+full_eng._cleanup_tmp()
+trial_eng = claude_cli.claude_engine(tag='chat')
+trial_eng.chrome = True
+trial_eng.trial_profile = type(
     'P', (), {'options': staticmethod(lambda eng: type('O', (), {'extra_args': {}})())}
 )()
-verify(
+check(
     'a qualification trial keeps its exact options',
-    'chrome' not in (tmv._options().extra_args or {}),
+    'chrome' not in (trial_eng._options().extra_args or {}),
 )
 
 # Both owner chat paths set it every turn; the channel path only for the owner, never for a customer bot.
-code_text = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
-verify(
+src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+check(
     'dashboard chat turn calls _cli_chrome',
-    '_cli_fast(cli)\n                _cli_chrome(cli)\n' in code_text,
+    '_cli_fast(cli)\n                _cli_chrome(cli)\n' in src,
 )
-verify(
+check(
     'channel turn calls _cli_chrome only for the owner',
-    '_cli_chrome(cli, owner=not bot)' in code_text,
+    '_cli_chrome(cli, owner=not bot)' in src,
 )
 
-print(f"\n{'ALL OK' if not breaks else str(len(breaks)) + ' FAIL'}")
-raise SystemExit(1 if breaks else 0)
+print(f"\n{'ALL OK' if not fails else str(len(fails)) + ' FAIL'}")
+sys.exit(1 if fails else 0)

@@ -20,26 +20,31 @@ Vá 2 tầng, test ghim cả hai:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json, os, subprocess, sys, tempfile, time
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
 from pathlib import Path
 
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label)
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
 import claude_cli  # noqa: E402
 
-secret_cred_LANH = json.dumps(
+CRED_LANH = json.dumps(
     {
         'claudeAiOauth': {
             'accessToken': 'sk-ant-test',
@@ -49,51 +54,51 @@ secret_cred_LANH = json.dumps(
     }
 )
 
-_tmp_dir = tempfile.TemporaryDirectory()
-_base_dir = Path(_tmp_dir.name)
-(_base_dir / '.claude').mkdir()
-_that_base_dir = claude_cli._home_dir
-claude_cli._home_dir = lambda: _base_dir
+_tmp = tempfile.TemporaryDirectory()
+_home = Path(_tmp.name)
+(_home / '.claude').mkdir()
+_that_home = claude_cli._home_dir
+claude_cli._home_dir = lambda: _home
 try:
-    pth = _base_dir / '.claude' / '.credentials.json'
-    second = _base_dir / '.claude' / '.credentials.json.naota-bak'
+    cred_path = _home / '.claude' / '.credentials.json'
+    backup_path = _home / '.claude' / '.credentials.json.naota-bak'
 
     # == 0. Máy chưa từng đăng nhập (macOS Keychain cũng rơi vào đây) → im lặng ==
-    verify('chưa có file + chưa có sao lưu → không làm gì', claude_cli.giu_credentials() == '')
-    verify('không tự đẻ file', not pth.exists() and not second.exists())
+    check('chưa có file + chưa có sao lưu → không làm gì', claude_cli.giu_credentials() == '')
+    check('không tự đẻ file', not cred_path.exists() and not backup_path.exists())
 
     # == 1. Bản lành → sao lưu ==
-    pth.write_text(secret_cred_LANH, encoding='utf-8')
-    verify('bản lành → sao lưu', claude_cli.giu_credentials() == 'backup')
-    verify('bản sao lưu đúng nội dung', second.read_text(encoding='utf-8') == secret_cred_LANH)
-    verify('không đổi thì không ghi lại', claude_cli.giu_credentials() == '')
+    cred_path.write_text(CRED_LANH, encoding='utf-8')
+    check('bản lành → sao lưu', claude_cli.giu_credentials() == 'backup')
+    check('bản sao lưu đúng nội dung', backup_path.read_text(encoding='utf-8') == CRED_LANH)
+    check('không đổi thì không ghi lại', claude_cli.giu_credentials() == '')
 
     # == 2. File CỤT NỬA CHỪNG (kill giữa lúc ghi) → phục hồi ==
-    pth.write_text(secret_cred_LANH[: len(secret_cred_LANH) // 2], encoding='utf-8')  # JSON đứt đôi
-    verify('CANARY: file hỏng → PHỤC HỒI từ sao lưu', claude_cli.giu_credentials() == 'restore')
-    verify('nội dung về lại nguyên bản lành', pth.read_text(encoding='utf-8') == secret_cred_LANH)
+    cred_path.write_text(CRED_LANH[: len(CRED_LANH) // 2], encoding='utf-8')  # JSON đứt đôi
+    check('CANARY: file hỏng → PHỤC HỒI từ sao lưu', claude_cli.giu_credentials() == 'restore')
+    check('nội dung về lại nguyên bản lành', cred_path.read_text(encoding='utf-8') == CRED_LANH)
 
     # == 3. File BIẾN MẤT → phục hồi ==
-    pth.unlink()
-    verify('CANARY: file mất → phục hồi', claude_cli.giu_credentials() == 'restore')
-    verify('file sống lại', _secret_cred := pth.read_text(encoding='utf-8') == secret_cred_LANH)
+    cred_path.unlink()
+    check('CANARY: file mất → phục hồi', claude_cli.giu_credentials() == 'restore')
+    check('file sống lại', _cred := cred_path.read_text(encoding='utf-8') == CRED_LANH)
 
     # == 4. Đăng xuất TỬ TẾ (JSON lành, không còn token) → tôn trọng, xoá sao lưu ==
-    pth.write_text(json.dumps({'claudeAiOauth': {}}), encoding='utf-8')
-    verify(
+    cred_path.write_text(json.dumps({'claudeAiOauth': {}}), encoding='utf-8')
+    check(
         'CANARY: đăng xuất chủ động → xoá sao lưu, KHÔNG hồi sinh',
-        claude_cli.giu_credentials() == 'logout' and not second.exists(),
+        claude_cli.giu_credentials() == 'logout' and not backup_path.exists(),
     )
-    verify('vòng sau cũng không phục hồi gì', claude_cli.giu_credentials() in ('logout', ''))
+    check('vòng sau cũng không phục hồi gì', claude_cli.giu_credentials() in ('logout', ''))
 finally:
-    claude_cli._home_dir = _that_base_dir
-    _tmp_dir.cleanup()
+    claude_cli._home_dir = _that_home
+    _tmp.cleanup()
 
 # == 5. _kill_tree: TERM trước, KILL sau ==
 if os.name == 'nt':
     print('ok   (bỏ qua phần kill - Windows dùng taskkill /T)')
 else:
-    ngoan_val = subprocess.Popen(
+    ngoan = subprocess.Popen(
         ['bash', '-c', "trap 'exit 7' TERM; sleep 300 & wait"], start_new_session=True
     )
     time.sleep(0.3)
@@ -102,36 +107,36 @@ else:
     # khi tiến trình ăn trọn ân hạn rồi mới bị KILL, đúng thứ nó sinh ra để
     # bắt. Thoát tử tế thì vòng chờ nhả ngay ở nhịp 0.1s đầu tiên, nên "dưới
     # trọn ân hạn" vừa đúng ý vừa dư biên gấp nhiều lần.
-    AN_HAN_S_val = 2.0
-    t0_val = time.time()
-    claude_cli._kill_tree(ngoan_val, grace_s=AN_HAN_S_val)
-    mat_val = time.time() - t0_val
-    verify(
+    AN_HAN_S = 2.0
+    started = time.time()
+    claude_cli._kill_tree(ngoan, grace_s=AN_HAN_S)
+    mat = time.time() - started
+    check(
         'CANARY: tiến trình bắt TERM được thoát TỬ TẾ (kịp đóng file token)',
-        ngoan_val.poll() is not None and ngoan_val.returncode == 7,
+        ngoan.poll() is not None and ngoan.returncode == 7,
     )
-    verify(
-        f'và thoát nhanh, KHÔNG cần hết ân hạn {AN_HAN_S_val}s (thật: {mat_val:.2f}s)',
-        mat_val < AN_HAN_S_val,
+    check(
+        f'và thoát nhanh, KHÔNG cần hết ân hạn {AN_HAN_S}s (thật: {mat:.2f}s)',
+        mat < AN_HAN_S,
     )
 
-    li_val = subprocess.Popen(['bash', '-c', "trap '' TERM; sleep 300"], start_new_session=True)
+    stubborn = subprocess.Popen(['bash', '-c', "trap '' TERM; sleep 300"], start_new_session=True)
     time.sleep(0.3)
-    claude_cli._kill_tree(li_val, grace_s=0.6)
+    claude_cli._kill_tree(stubborn, grace_s=0.6)
     time.sleep(0.3)
-    verify('tiến trình lì vẫn bị KILL sau ân hạn', li_val.poll() is not None)
+    check('tiến trình lì vẫn bị KILL sau ân hạn', stubborn.poll() is not None)
 
 # == 6. Dây nối ==
-code_text = (SERVER / 'main.py').read_text(encoding='utf-8')
-verify('server có vòng vệ sĩ định kỳ', 'giu_credentials' in code_text)
-code_text_c = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
-verify(
+src = (SERVER / 'main.py').read_text(encoding='utf-8')
+check('server có vòng vệ sĩ định kỳ', 'giu_credentials' in src)
+src_c = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
+check(
     'Ngắt trên UI xoá luôn bản sao lưu (tôn trọng ý người dùng)',
-    '_cred_bak_path().unlink' in code_text_c,
+    '_cred_bak_path().unlink' in src_c,
 )
-verify('mất đăng nhập thật thì log CÓ GIỜ để truy vết', 'ĐÃ ĐĂNG XUẤT' in code_text_c)
+check('mất đăng nhập thật thì log CÓ GIỜ để truy vết', 'ĐÃ ĐĂNG XUẤT' in src_c)
 
-if _breaks:
-    print(f'\nFAIL {len(_breaks)} muc: ' + ', '.join(_breaks))
-    raise SystemExit(1)
+if _fails:
+    print(f'\nFAIL {len(_fails)} muc: ' + ', '.join(_fails))
+    sys.exit(1)
 print('\nOK - test_claude_khong_tu_dang_xuat: tat ca pass')
