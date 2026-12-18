@@ -13,6 +13,7 @@ Yêu cầu: không chỉ trang code mà mọi khung chat đều phải có các 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -141,7 +142,10 @@ check(
 
 # ---- 4. Hoàn tác ở mọi khung chat ----
 _cd = (ROOT / 'dashboard' / 'coding.js').read_text(encoding='utf-8')
-check('menu + của ô soạn tin có mục Hoàn tác', 'id: "undo"' in _cd and 'label: "cp.undo"' in _cd)
+check(
+    'menu + của ô soạn tin có mục Hoàn tác',
+    bool(re.search(r"id: ['\"]undo['\"]", _cd)) and bool(re.search(r"label: ['\"]cp\.undo['\"]", _cd)),
+)
 
 print()
 if _fails:
