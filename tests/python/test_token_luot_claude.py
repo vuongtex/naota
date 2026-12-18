@@ -200,9 +200,9 @@ check(
 STEER = (SERVER / 'codex_steer.py').read_text(encoding='utf-8')
 check(
     'Codex exposes cache through the deduplicated usage accumulator',
-    'usage.observe(p.get("tokenUsage") or {})' in STEER
-    and 'usage.input, usage.cache, usage.output' in STEER
-    and '"tokens_cache_read": tok_cache' in STEER,
+    "self.usage.observe(params.get('tokenUsage') or {})" in STEER
+    and 'self.usage.input, self.usage.cache, self.usage.output' in STEER
+    and "'tokens_cache_read': tokens_cache" in STEER,
 )
 APP = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
 # Dòng dưới câu trả lời KHÔNG hiện số token nữa (trước đây nó hiện token mới

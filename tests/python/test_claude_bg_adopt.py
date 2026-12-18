@@ -206,7 +206,7 @@ if T.POSIX:
 for f, needle in (
     ('claude_cli.py', 'env=_mark_env(codex_env('),
     ('codex_steer.py', 'env = cc._mark_env(env, tag)'),
-    ('codex_steer.py', 'tien_trinh_nen.note_mark(cli.tag, tien_trinh_nen.mark_for(cli.tag))'),
+    ('codex_steer.py', 'tien_trinh_nen.note_mark(tag, tien_trinh_nen.mark_for(tag))'),
     ('grok_cli.py', 'env=_mark_env(_grok_env('),
     ('antigravity_cli.py', 'tien_trinh_nen.mark_env(base, self.tag)'),
 ):

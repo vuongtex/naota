@@ -462,8 +462,9 @@ check('an engine that gave no reason', reason(None) == 'unknown')
 codex_src = (SERVER / 'codex_steer.py').read_text(encoding='utf-8')
 check(
     "codex: the session event carries the pool's reason",
-    'warm_pool.POOL.take(warm_key, "codex", fp, why)' in codex_src
-    and '"cold": why.get("cold")' in codex_src,
+    'warm_pool.POOL.take(pool_key, _POOL_KIND, opened_with, pool_note)' in codex_src
+    and "_POOL_KIND = 'codex'" in codex_src
+    and "opening['cold'] = pool_note.get('cold')" in codex_src,
 )
 for f in ('warm_pool.py', 'claude_warm.py', 'compaction.py'):
     check(
