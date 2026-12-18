@@ -222,7 +222,10 @@ check(
 src_store = (SERVER / 'mcp_store.py').read_text(encoding='utf-8')
 i_res = src_store.index('def resolved(')
 than = src_store[i_res : i_res + 3000]
-check("chốt mồ côi tha 'custom' ra một cách tường minh", 'c["connector_id"] != "custom"' in than)
+check(
+    "chốt mồ côi tha 'custom' ra một cách tường minh",
+    'template is None and connector_id != _CUSTOM' in than and "_CUSTOM = 'custom'" in src_store,
+)
 
 src_main = (SERVER / 'main.py').read_text(encoding='utf-8')
 check('có endpoint gỡ / cài lại', '@app.post("/connect/core-toggle")' in src_main)

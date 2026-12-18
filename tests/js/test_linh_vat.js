@@ -618,14 +618,14 @@ check(
 // ---- 10d. Icon trang Linh vật là chính khuôn mặt linh vật ----
 {
   const icons = read('dashboard/icons.js');
-  check('icons.js có icon riêng naota-pet', /"naota-pet":/.test(icons));
+  check('icons.js có icon riêng naota-pet', /'naota-pet':/.test(icons));
   check(
     'naota-pet có vành cam + mắt liếc lên phải',
     /stroke="#F28C28"/.test(icons) && /cy="10\.74"/.test(icons),
   );
   check(
     'bodyOf tra bảng icon riêng trước Lucide',
-    /if \(RIENG\[name\]\) return RIENG\[name\];/.test(icons),
+    /var body = OWN\[name\] \|\| RAW\[name\];/.test(icons),
   );
   check(
     'console.js: trang Avatar dùng icon chân dung',
@@ -651,7 +651,7 @@ check(
       (dSao.match(/Q/g) || []).length >= 10 && /Z\s*$/.test(dSao),
     );
   }
-  check('agent_avatar.py nhận hình sao cho avatar trợ lý', /"star"/.test(avatarPy));
+  check('agent_avatar.py nhận hình sao cho avatar trợ lý', /['"]star['"]/.test(avatarPy));
   check(
     'khoá dịch tên hình sao đủ hai thứ tiếng',
     !!vi['pet.shape.star'] && !!en['pet.shape.star'],
