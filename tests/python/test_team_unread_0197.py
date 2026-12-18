@@ -53,7 +53,7 @@ async def _fake_notify(session_id, text):
 
 def _spawn(coro):
     # Only the inbox delivery runs here; member turns (model calls) and socket packets are dropped.
-    if getattr(getattr(coro, 'cr_code', None), 'co_name', '') == 'go':
+    if getattr(getattr(coro, 'cr_code', None), 'co_name', '') == 'deliver':
         return asyncio.run(coro)
     coro.close()
 

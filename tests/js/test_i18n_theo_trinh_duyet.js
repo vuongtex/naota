@@ -208,7 +208,7 @@ const cho = (ms = 30) => new Promise((r) => setTimeout(r, ms));
     (con.match(/uiLangChoices\(s\)/g) || []).length >= 2,
   );
   const cfg = fs.readFileSync(path.join(ROOT, 'server/config.py'), 'utf8');
-  check('config.py: ui_lang mặc định rỗng cho bản cài mới', /"ui_lang": "",/.test(cfg));
+  check('config.py: ui_lang mặc định rỗng cho bản cài mới', /'ui_lang': '',/.test(cfg));
 
   console.log('');
   if (fails.length) {

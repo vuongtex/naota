@@ -518,7 +518,7 @@ async def main():
     check('main: có WS /ws/voice-live', '@app.websocket("/ws/voice-live")' in src)
     cfg_src = (SERVER / 'config.py').read_text(encoding='utf-8')
     # Mặc định là Làn nhanh.
-    for k in ('brain_provider', 'stt_provider', 'live_provider', '"mode": "fast"'):
+    for k in ('brain_provider', 'stt_provider', 'live_provider', "'mode': 'fast'"):
         check(f'config mặc định có {k}', k in cfg_src)
 
 
