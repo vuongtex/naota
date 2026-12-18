@@ -1,4 +1,10 @@
-"""Disposable real file and owner authority integration for immutable skill views."""
+"""Frozen skill views stop resolving when the owner's real files or authority change.
+
+Each case builds a disposable brain through test_improvement_view_sources, freezes
+the baseline and candidate views, then changes something real on disk (ACL,
+parent folder, junction, protected source, semantic verdict, dependency file)
+and checks that loading a view is refused instead of serving stale bytes.
+"""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -18,168 +24,198 @@ from resonance_store import Principal
 from test_improvement_experiment_execution import _REAL_RUN, _REAL_POPEN
 import test_improvement_view_sources as sources
 
+VIEW_REFUSED = (IM.ConflictError, PermissionError, IA.SourceError)
+OWNER_DACL_GROUP_SECURITY = 7
+MAX_DESCRIPTOR_BYTES = 1048576
+SE_DACL_PROTECTED = 0x1000
+PROTECTED_DACL_SECURITY_INFORMATION = 0x80000000
+UNPROTECTED_DACL_SECURITY_INFORMATION = 0x20000000
+DACL_SECURITY_INFORMATION = 4
+OWNER_REPORT_FRONTMATTER = b'---\nname: Owner report\n'
 
-def recover_native_dacl(path, initial_fingerprint):
-    """Save and restore the DACL of this owned temporary file only, without the /restore privilege."""
+
+def dacl_restorer(path, expected_acl_hash):
+    """Snapshot the DACL of a temp file we own and return a function that puts it back.
+
+    This avoids needing the restore privilege, and the restore checks that the
+    ACL hash really came back to what it was.
+    """
     import ctypes
     from ctypes import wintypes
 
-    api = ctypes.WinDLL('advapi32', use_last_error=True)
-    get = api.GetFileSecurityW
-    get.argtypes = [
+    advapi = ctypes.WinDLL('advapi32', use_last_error=True)
+    get_security = advapi.GetFileSecurityW
+    get_security.argtypes = [
         wintypes.LPCWSTR,
         wintypes.DWORD,
         wintypes.LPVOID,
         wintypes.DWORD,
         ctypes.POINTER(wintypes.DWORD),
     ]
-    get.restype = wintypes.BOOL
-    length = wintypes.DWORD()
-    get(str(path), 7, None, 0, ctypes.byref(length))
-    if not 1 <= length.value <= 1048576:
+    get_security.restype = wintypes.BOOL
+    needed = wintypes.DWORD()
+    get_security(str(path), OWNER_DACL_GROUP_SECURITY, None, 0, ctypes.byref(needed))
+    if not 1 <= needed.value <= MAX_DESCRIPTOR_BYTES:
         raise OSError('Cannot snapshot owned temporary DACL')
-    spec = ctypes.create_string_buffer(length.value)
-    if not get(str(path), 7, spec, length.value, ctypes.byref(length)):
+    descriptor = ctypes.create_string_buffer(needed.value)
+    if not get_security(
+        str(path), OWNER_DACL_GROUP_SECURITY, descriptor, needed.value, ctypes.byref(needed)
+    ):
         raise ctypes.WinError(ctypes.get_last_error())
-    steer, edition = wintypes.WORD(), wintypes.DWORD()
-    read_steer = api.GetSecurityDescriptorControl
-    read_steer.argtypes = [
+    control, revision = wintypes.WORD(), wintypes.DWORD()
+    get_control = advapi.GetSecurityDescriptorControl
+    get_control.argtypes = [
         wintypes.LPVOID,
         ctypes.POINTER(wintypes.WORD),
         ctypes.POINTER(wintypes.DWORD),
     ]
-    read_steer.restype = wintypes.BOOL
-    if not read_steer(spec, ctypes.byref(steer), ctypes.byref(edition)):
+    get_control.restype = wintypes.BOOL
+    if not get_control(descriptor, ctypes.byref(control), ctypes.byref(revision)):
         raise ctypes.WinError(ctypes.get_last_error())
-    flags = 4 | (0x80000000 if steer.value & 0x1000 else 0x20000000)
-    put = api.SetFileSecurityW
-    put.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID]
-    put.restype = wintypes.BOOL
+    # Keep the inheritance protection bit exactly as it was.
+    if control.value & SE_DACL_PROTECTED:
+        protection = PROTECTED_DACL_SECURITY_INFORMATION
+    else:
+        protection = UNPROTECTED_DACL_SECURITY_INFORMATION
+    set_flags = DACL_SECURITY_INFORMATION | protection
+    set_security = advapi.SetFileSecurityW
+    set_security.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID]
+    set_security.restype = wintypes.BOOL
 
-    def recover():
-        if not put(str(path), flags, spec):
+    def restore():
+        if not set_security(str(path), set_flags, descriptor):
             raise ctypes.WinError(ctypes.get_last_error())
-        if _acl_hash(path) != initial_fingerprint:
+        if _acl_hash(path) != expected_acl_hash:
             raise AssertionError('Owned temporary DACL did not restore exactly')
 
-    return recover
+    return restore
 
 
-class FileMandateTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
+class FileAuthorityTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
+    def frozen_views(self):
+        views = self.views_service()
+        self.freeze(views)
+        return views
+
+    def load_candidate(self, views, principal=None):
+        return views.load_current(principal or self.owner, self.comparison['id'], 'candidate')
+
     async def test_native_file_permissions_change_invalidates_frozen_view(self):
-        unit = self.views_service()
-        self.freeze(unit)
-        location = self.f.f.f.skill
-        prior = location.read_bytes()
+        views = self.frozen_views()
+        skill = self.f.f.f.skill
+        content_before = skill.read_bytes()
         if os.name == 'nt':
-            initial_acl = _acl_hash(location)
-            self.addCleanup(recover_native_dacl(location, initial_acl))
+            acl_before = _acl_hash(skill)
+            self.addCleanup(dacl_restorer(skill, acl_before))
+            # Grant read to the built-in Users group: a real DACL edit, same bytes.
             subprocess.run(
-                ['icacls', str(location), '/grant', '*S-1-5-32-545:(R)'],
+                ['icacls', str(skill), '/grant', '*S-1-5-32-545:(R)'],
                 check=True,
                 capture_output=True,
             )
-            self.assertNotEqual(
-                _acl_hash(location), initial_acl, 'Actual Windows DACL did not change'
-            )
+            self.assertNotEqual(_acl_hash(skill), acl_before, 'Actual Windows DACL did not change')
         else:
-            mode = stat.S_IMODE(location.stat().st_mode)
-            self.addCleanup(location.chmod, mode)
-            location.chmod(mode & ~stat.S_IWUSR)
-        self.assertEqual(location.read_bytes(), prior)
-        with self.assertRaises((IM.ConflictError, PermissionError, IA.SourceError)):
-            unit.load_current(self.owner, self.comparison['id'], 'candidate')
+            mode = stat.S_IMODE(skill.stat().st_mode)
+            self.addCleanup(skill.chmod, mode)
+            skill.chmod(mode & ~stat.S_IWUSR)
+        self.assertEqual(skill.read_bytes(), content_before)
+        with self.assertRaises(VIEW_REFUSED):
+            self.load_candidate(views)
 
     async def test_parent_directory_replacement_is_detected_even_with_same_file_inode_and_bytes(
         self,
     ):
-        unit = self.views_service()
-        self.freeze(unit)
-        location, base = self.f.f.f.skill, self.f.f.f.root.resolve()
-        relocated = base / 'moved-original-skill'
-        self.assertTrue(location.parent.resolve().is_relative_to(base))
-        self.assertTrue(relocated.absolute().is_relative_to(base))
-        prior = location.stat().st_ino
-        location.parent.rename(relocated)
-        location.parent.mkdir()
-        (relocated / location.name).rename(location)
-        self.assertEqual(location.stat().st_ino, prior)
+        views = self.frozen_views()
+        skill, brain_root = self.f.f.f.skill, self.f.f.f.root.resolve()
+        moved_folder = brain_root / 'moved-original-skill'
+        self.assertTrue(skill.parent.resolve().is_relative_to(brain_root))
+        self.assertTrue(moved_folder.absolute().is_relative_to(brain_root))
+        inode_before = skill.stat().st_ino
+        # Swap in a new parent folder but move the very same file back into it.
+        skill.parent.rename(moved_folder)
+        skill.parent.mkdir()
+        (moved_folder / skill.name).rename(skill)
+        self.assertEqual(skill.stat().st_ino, inode_before)
         with self.assertRaises((IM.ConflictError, PermissionError)):
-            unit.load_current(self.owner, self.comparison['id'], 'candidate')
+            self.load_candidate(views)
 
     async def test_actual_directory_symlink_or_windows_junction_cannot_resolve_a_view(self):
-        unit = self.views_service()
-        self.freeze(unit)
-        folder, base = self.f.f.f.skill.parent, self.f.f.f.root.resolve()
-        relocated = base / 'linked-original-skill'
-        self.assertTrue(folder.resolve().is_relative_to(base))
-        self.assertTrue(relocated.absolute().is_relative_to(base))
-        folder.rename(relocated)
+        views = self.frozen_views()
+        folder, brain_root = self.f.f.f.skill.parent, self.f.f.f.root.resolve()
+        real_folder = brain_root / 'linked-original-skill'
+        self.assertTrue(folder.resolve().is_relative_to(brain_root))
+        self.assertTrue(real_folder.absolute().is_relative_to(brain_root))
+        folder.rename(real_folder)
 
-        def recover():
-            self.assertTrue(relocated.resolve().is_relative_to(base))
+        def remove_link_and_restore():
+            self.assertTrue(real_folder.resolve().is_relative_to(brain_root))
             if folder.is_symlink():
                 folder.unlink()
             elif os.name == 'nt' and folder.is_junction():
                 os.rmdir(folder)
             self.assertFalse(folder.exists(), 'Unexpected real directory must not be removed')
-            relocated.rename(folder)
+            real_folder.rename(folder)
 
-        self.addCleanup(recover)
+        self.addCleanup(remove_link_and_restore)
         if os.name == 'nt':
             with patch.object(subprocess, 'Popen', _REAL_POPEN):
                 _REAL_RUN(
-                    ['cmd.exe', '/c', 'mklink', '/J', str(folder), str(relocated)],
+                    ['cmd.exe', '/c', 'mklink', '/J', str(folder), str(real_folder)],
                     check=True,
                     capture_output=True,
                 )
             self.assertTrue(folder.is_junction())
         else:
-            folder.symlink_to(relocated, target_is_directory=True)
+            folder.symlink_to(real_folder, target_is_directory=True)
             self.assertTrue(folder.is_symlink())
-        with self.assertRaises((IM.ConflictError, PermissionError, IA.SourceError)):
-            unit.load_current(self.owner, self.comparison['id'], 'candidate')
+        with self.assertRaises(VIEW_REFUSED):
+            self.load_candidate(views)
 
     async def test_case_distinct_or_case_alias_brain_cannot_read_another_brains_views(self):
-        unit = self.views_service()
-        self.freeze(unit)
+        views = self.frozen_views()
         brain = Path(self.owner.brain_id)
-        other = brain.with_name('Brain')
+        differently_cased = brain.with_name('Brain')
         if os.name != 'nt':
-            other.mkdir()
-            other_skill = other / 'skills' / 'report' / 'SKILL.md'
-            other_skill.parent.mkdir(parents=True)
-            other_skill.write_bytes(self.f.f.f.skill.read_bytes())
-            self.assertNotEqual(other.stat().st_ino, brain.stat().st_ino)
-        foreign = Principal('owner', 'owner', str(other))
+            # Case-sensitive file systems get a genuinely separate brain.
+            differently_cased.mkdir()
+            copied_skill = differently_cased / 'skills' / 'report' / 'SKILL.md'
+            copied_skill.parent.mkdir(parents=True)
+            copied_skill.write_bytes(self.f.f.f.skill.read_bytes())
+            self.assertNotEqual(differently_cased.stat().st_ino, brain.stat().st_ino)
+        stranger = Principal('owner', 'owner', str(differently_cased))
         with patch.object(
             self.assets.blobs, 'read', side_effect=AssertionError('Foreign brain cannot decrypt')
         ):
-            self.assertIsNone(unit.read_existing(foreign, self.comparison['id']))
+            self.assertIsNone(views.read_existing(stranger, self.comparison['id']))
             with self.assertRaises(PermissionError):
-                unit.load_current(foreign, self.comparison['id'], 'candidate')
+                self.load_candidate(views, stranger)
 
     def block_during_binding_write(self, change):
-        unit, tallies, epoch = self.views_service(), self.counts(), self.generation()
-        write, modified = self.assets.blobs.write, False
+        """Run change() right after the technical views binding blob is written."""
+        views, counts_before, generation = self.views_service(), self.counts(), self.generation()
+        real_write, changed = self.assets.blobs.write, False
 
-        def alter(brain, raw):
-            nonlocal modified
-            checksum = write(brain, raw)
-            val = json.loads(raw)
-            if val.get('evidence_class') == 'technical' and 'views' in val and not modified:
-                modified = True
+        def write_then_change(brain, raw):
+            nonlocal changed
+            blob_hash = real_write(brain, raw)
+            document = json.loads(raw)
+            if (
+                document.get('evidence_class') == 'technical'
+                and 'views' in document
+                and not changed
+            ):
+                changed = True
                 change()
-            return checksum
+            return blob_hash
 
         with (
-            patch.object(self.assets.blobs, 'write', side_effect=alter),
-            self.assertRaises((IM.ConflictError, PermissionError, IA.SourceError)),
+            patch.object(self.assets.blobs, 'write', side_effect=write_then_change),
+            self.assertRaises(VIEW_REFUSED),
         ):
-            self.freeze(unit, generation=epoch)
-        self.assertTrue(modified)
-        self.assertEqual(self.counts(), tallies)
-        self.assertEqual(self.generation(), epoch)
+            self.freeze(views, generation=generation)
+        self.assertTrue(changed)
+        self.assertEqual(self.counts(), counts_before)
+        self.assertEqual(self.generation(), generation)
 
     async def test_revocation_during_binding_write_leaves_no_pair_or_new_call(self):
         self.block_during_binding_write(
@@ -192,60 +228,55 @@ class FileMandateTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_disabling_canonical_source_during_binding_write_leaves_no_pair(self):
-        self.block_during_binding_write(
-            lambda: (Path(self.owner.brain_id) / 'skills' / '.disabled' / 'report').mkdir(
-                parents=True
-            )
-        )
+        disabled = Path(self.owner.brain_id) / 'skills' / '.disabled' / 'report'
+        self.block_during_binding_write(lambda: disabled.mkdir(parents=True))
 
     async def test_protected_owner_source_change_during_manifest_read_is_rejected(self):
-        unit = self.views_service()
-        self.freeze(unit)
-        checksum = unit.read_existing(self.owner, self.comparison['id'])['views']['baseline'][
-            'manifest_hash'
-        ]
-        read, modified = self.assets.blobs.read, False
+        views = self.frozen_views()
+        existing = views.read_existing(self.owner, self.comparison['id'])
+        manifest_hash = existing['views']['baseline']['manifest_hash']
+        real_read, changed = self.assets.blobs.read, False
 
-        def alter(brain, reference):
-            nonlocal modified
-            plain = read(brain, reference)
-            if reference == checksum and not modified:
-                modified = True
+        def read_then_edit_protected(brain, reference):
+            nonlocal changed
+            content = real_read(brain, reference)
+            if reference == manifest_hash and not changed:
+                changed = True
                 self.f.f.f.protected.write_bytes(
                     b'Changed actual owner instructions during view read.\n'
                 )
-            return plain
+            return content
 
         with (
-            patch.object(self.assets.blobs, 'read', side_effect=alter),
+            patch.object(self.assets.blobs, 'read', side_effect=read_then_edit_protected),
             self.assertRaises((IM.ConflictError, PermissionError)),
         ):
-            unit.load_current(self.owner, self.comparison['id'], 'candidate')
-        self.assertTrue(modified)
+            self.load_candidate(views)
+        self.assertTrue(changed)
 
     async def test_actual_existing_legacy_trial_link_prevents_retrospective_view_binding(self):
         from improvement_claude import ClaudeTrialAdapter
         from improvement_experiment_admission import ExperimentAdmission
         from improvement_experiment_protocol import matrix_cell
 
-        grid = json.loads(
+        matrix = json.loads(
             self.assets.blobs.read(self.owner.brain_id, self.comparison['matrix_blob_hash'])
         )
-        position = next(
+        baseline_cell = next(
             index
             for index in range(self.comparison['cell_count'])
-            if matrix_cell(grid, index)['variant'] == 'baseline'
+            if matrix_cell(matrix, index)['variant'] == 'baseline'
         )
         with patch.object(
             ClaudeTrialAdapter,
             'verify',
             return_value={'supported': True, 'capability_hash': 'c' * 64},
         ):
-            accepted = ExperimentAdmission(self.f.plans).admit(
+            admitted = ExperimentAdmission(self.f.plans).admit(
                 self.owner,
                 self.comparison['experiment_id'],
                 self.comparison['id'],
-                position,
+                baseline_cell,
                 expected_generation=self.generation(),
                 event_key='views-actual-legacy-baseline-slot',
             )
@@ -253,10 +284,10 @@ class FileMandateTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
             self.assertIsNotNone(
                 conn.execute(
                     'SELECT 1 FROM improvement_experiment_trial_links WHERE trial_id=?',
-                    (accepted.trial_id,),
+                    (admitted.trial_id,),
                 ).fetchone()
             )
-        unit, tallies = self.views_service(), self.counts()
+        views, counts_before = self.views_service(), self.counts()
         with (
             patch.object(
                 self.assets.blobs,
@@ -265,204 +296,201 @@ class FileMandateTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
             ),
             self.assertRaisesRegex(IM.ConflictError, 'runtime_already_started'),
         ):
-            self.freeze(unit)
-        self.assertEqual(self.counts(), tallies)
+            self.freeze(views)
+        self.assertEqual(self.counts(), counts_before)
 
 
-class SenseHarness(sources.SourceFixture):
-    semantic_ruling = 'owner_required'
+class SemanticVerdictHarness(sources.SourceFixture):
+    """Source fixture whose semantic assessment returns a chosen verdict."""
+
+    semantic_verdict = 'owner_required'
 
     async def service(self):
-        return await sources.SourceFixture.service(self, verdict=self.semantic_ruling)
+        return await sources.SourceFixture.service(self, verdict=self.semantic_verdict)
 
-
-class OwnerSenseTests(SenseHarness, unittest.IsolatedAsyncioTestCase):
-    async def test_unresolved_meaning_denies_until_actual_exact_synthetic_owner_event(self):
-        unit, tallies = self.views_service(), self.counts()
-        with self.assertRaisesRegex(PermissionError, 'owner_required'):
-            self.freeze(unit)
-        self.assertEqual(self.counts(), tallies)
+    def owner_pass(self, reason, event_key):
         evidence = self.semantic_subject.current_evidence(self.owner, self.proposal['id'])
-        label = 'views-synthetic-exact-owner-meaning'
         self.semantic_subject.arbitrate(
             self.owner,
             self.proposal['id'],
             evidence['receipt_id'],
             verdict='pass',
-            reason='Synthetic disposable owner meaning fixture; no business or live acceptance.',
+            reason=reason,
             expected_binding_hash=evidence['binding_hash'],
             expected_generation=self.generation(),
-            event_key=label,
+            event_key=event_key,
         )
-        self.freeze(unit)
-        settled = unit.load_current(self.owner, self.comparison['id'], 'candidate')
-        self.assertEqual(settled.manifest['semantic']['owner_event_key'], label)
-        active = self.semantic_subject.current_evidence(self.owner, self.proposal['id'])
+
+
+class OwnerRequiredSemanticTests(SemanticVerdictHarness, unittest.IsolatedAsyncioTestCase):
+    async def test_unresolved_meaning_denies_until_actual_exact_synthetic_owner_event(self):
+        views, counts_before = self.views_service(), self.counts()
+        with self.assertRaisesRegex(PermissionError, 'owner_required'):
+            self.freeze(views)
+        self.assertEqual(self.counts(), counts_before)
+        owner_event = 'views-synthetic-exact-owner-meaning'
+        self.owner_pass(
+            'Synthetic disposable owner meaning fixture; no business or live acceptance.',
+            owner_event,
+        )
+        self.freeze(views)
+        candidate = views.load_current(self.owner, self.comparison['id'], 'candidate')
+        self.assertEqual(candidate.manifest['semantic']['owner_event_key'], owner_event)
+        # The owner decision is recorded beside, not over, the model's own verdict.
+        evidence = self.semantic_subject.current_evidence(self.owner, self.proposal['id'])
         self.assertEqual(
-            (active['assessment']['verdict'], active['verdict']), ('owner_required', 'unknown')
+            (evidence['assessment']['verdict'], evidence['verdict']), ('owner_required', 'unknown')
         )
-        self.assertEqual(self.counts()[-1], tallies[-1])
+        self.assertEqual(self.counts()[-1], counts_before[-1])
 
 
-class AdverseSenseTests(SenseHarness, unittest.IsolatedAsyncioTestCase):
-    semantic_ruling = 'fail'
+class NegativeSemanticTests(SemanticVerdictHarness, unittest.IsolatedAsyncioTestCase):
+    semantic_verdict = 'fail'
 
     async def test_actual_negative_model_assessment_cannot_be_erased_by_owner_pass(self):
-        unit, tallies = self.views_service(), self.counts()
-        evidence = self.semantic_subject.current_evidence(self.owner, self.proposal['id'])
-        self.semantic_subject.arbitrate(
-            self.owner,
-            self.proposal['id'],
-            evidence['receipt_id'],
-            verdict='pass',
-            reason='Synthetic disagreement cannot erase a negative model assessment.',
-            expected_binding_hash=evidence['binding_hash'],
-            expected_generation=self.generation(),
-            event_key='views-owner-cannot-erase-model-negative',
+        views, counts_before = self.views_service(), self.counts()
+        self.owner_pass(
+            'Synthetic disagreement cannot erase a negative model assessment.',
+            'views-owner-cannot-erase-model-negative',
         )
         with self.assertRaisesRegex(PermissionError, 'semantic_rejected'):
-            self.freeze(unit)
-        self.assertEqual(self.counts(), tallies)
+            self.freeze(views)
+        self.assertEqual(self.counts(), counts_before)
 
 
-class PreciseBytesTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
+class SkillBytesHarness(sources.SourceFixture):
+    """Rewrites the fixture SKILL.md bytes as setUp writes it."""
+
+    def rewrite_skill(self, content):
+        raise NotImplementedError
+
     def setUp(self):
-        write = Path.write_bytes
+        real_write_bytes = Path.write_bytes
 
-        def initial(path, raw):
-            if path.name == 'SKILL.md' and raw.startswith(b'---\nname: Owner report\n'):
-                raw = raw.replace(b'\n', b'\r\n')
-            return write(path, raw)
+        def write_bytes(path, content):
+            if path.name == 'SKILL.md' and content.startswith(OWNER_REPORT_FRONTMATTER):
+                content = self.rewrite_skill(content)
+            return real_write_bytes(path, content)
 
-        with patch.object(Path, 'write_bytes', initial):
+        with patch.object(Path, 'write_bytes', write_bytes):
             sources.SourceFixture.setUp(self)
+
+    def assert_prefix_survives(self, expected_start):
+        views = self.views_service()
+        self.freeze(views)
+        baseline = views.load_current(self.owner, self.comparison['id'], 'baseline')
+        candidate = views.load_current(self.owner, self.comparison['id'], 'candidate')
+        self.assertTrue(baseline.content.startswith(expected_start))
+        body_start = baseline.content.index(b'Retain owner rules.')
+        self.assertEqual(baseline.content[:body_start], candidate.content[:body_start])
+        self.assertEqual(baseline.content, self.f.f.f.skill.read_bytes())
+
+
+class CrlfFrontmatterBytesTests(SkillBytesHarness, unittest.IsolatedAsyncioTestCase):
+    def rewrite_skill(self, content):
+        return content.replace(b'\n', b'\r\n')
 
     async def test_actual_crlf_and_protected_frontmatter_bytes_survive_the_view_pipeline(self):
-        unit = self.views_service()
-        self.freeze(unit)
-        baseline = unit.load_current(self.owner, self.comparison['id'], 'baseline')
-        nominee = unit.load_current(self.owner, self.comparison['id'], 'candidate')
-        self.assertTrue(baseline.content.startswith(b'---\r\n'))
-        begin = baseline.content.index(b'Retain owner rules.')
-        self.assertEqual(baseline.content[:begin], nominee.content[:begin])
-        self.assertEqual(baseline.content, self.f.f.f.skill.read_bytes())
+        self.assert_prefix_survives(b'---\r\n')
 
 
-class PlainBomBytesTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
-        write = Path.write_bytes
-
-        def initial(path, raw):
-            if path.name == 'SKILL.md' and raw.startswith(b'---\nname: Owner report\n'):
-                raw = b'\xef\xbb\xbfOwner report description.\r\nRetain owner rules.\r\n'
-            return write(path, raw)
-
-        with patch.object(Path, 'write_bytes', initial):
-            sources.SourceFixture.setUp(self)
+class PlainBomBytesTests(SkillBytesHarness, unittest.IsolatedAsyncioTestCase):
+    def rewrite_skill(self, content):
+        return b'\xef\xbb\xbfOwner report description.\r\nRetain owner rules.\r\n'
 
     async def test_supported_plain_bom_crlf_keeps_exact_implicit_description_prefix(self):
-        unit = self.views_service()
-        self.freeze(unit)
-        baseline = unit.load_current(self.owner, self.comparison['id'], 'baseline')
-        nominee = unit.load_current(self.owner, self.comparison['id'], 'candidate')
-        self.assertTrue(baseline.content.startswith(b'\xef\xbb\xbfOwner report description.\r\n'))
-        begin = baseline.content.index(b'Retain owner rules.')
-        self.assertEqual(baseline.content[:begin], nominee.content[:begin])
-        self.assertEqual(baseline.content, self.f.f.f.skill.read_bytes())
+        self.assert_prefix_survives(b'\xef\xbb\xbfOwner report description.\r\n')
 
 
-class RequirementHarness(sources.SourceFixture):
-    requirement_ref = 'references/checks.md'
-    grant_requirement = True
+class DependencyHarness(sources.SourceFixture):
+    """The report skill declares a helper file; the context grants it or not."""
+
+    dependency_ref = 'references/checks.md'
+    dependency_granted = True
 
     def setUp(self):
         import test_improvement_host_snapshots as host
         from improvement_trial_context import ContextSource, capture_context
 
-        capture = host.capture_source
+        real_capture = host.capture_source
 
-        def with_pointer(root, kind, slug, **kw_args):
+        def capture_with_dependency(root, kind, slug, **kwargs):
             if kind == 'skill' and slug == 'report':
-                location = Path(root) / 'skills/report/SKILL.md'
-                marker = ('Use ' + self.requirement_ref + '\n').encode()
-                plain = location.read_bytes()
-                if marker not in plain:
-                    util = location.parent / self.requirement_ref
-                    util.parent.mkdir(parents=True)
-                    util.write_bytes(b'Declared helper data; never execute this fixture.\n')
-                    location.write_bytes(plain + marker)
-            return capture(root, kind, slug, **kw_args)
+                skill = Path(root) / 'skills/report/SKILL.md'
+                mention = ('Use ' + self.dependency_ref + '\n').encode()
+                content = skill.read_bytes()
+                if mention not in content:
+                    helper = skill.parent / self.dependency_ref
+                    helper.parent.mkdir(parents=True)
+                    helper.write_bytes(b'Declared helper data; never execute this fixture.\n')
+                    skill.write_bytes(content + mention)
+            return real_capture(root, kind, slug, **kwargs)
 
-        def context(fixture, principal, surface, targets):
-            chosen = [ContextSource('owner', Path(principal.brain_id), 'owner.md')]
-            if self.grant_requirement:
-                chosen.append(
-                    ContextSource(
-                        'declared-checks',
-                        Path(principal.brain_id),
-                        'skills/report/' + self.requirement_ref,
-                    )
+        def context_capture(fixture, principal, surface, targets):
+            brain = Path(principal.brain_id)
+            granted = [ContextSource('owner', brain, 'owner.md')]
+            if self.dependency_granted:
+                granted.append(
+                    ContextSource('declared-checks', brain, 'skills/report/' + self.dependency_ref)
                 )
-            return capture_context(chosen, surface=surface, complete_plan=True)
+            return capture_context(granted, surface=surface, complete_plan=True)
 
-        self.enterContext(patch.object(host, 'capture_source', side_effect=with_pointer))
-        self.enterContext(patch.object(host.HostSnapshotTests, 'context_capture', context))
+        self.enterContext(patch.object(host, 'capture_source', side_effect=capture_with_dependency))
+        self.enterContext(patch.object(host.HostSnapshotTests, 'context_capture', context_capture))
         sources.SourceFixture.setUp(self)
 
     def body_patch(self, replacement=None):
         if replacement is None:
             replacement = (
-                'Retain owner rules.\nCheck the subtotal.\nUse ' + self.requirement_ref + '\n'
+                'Retain owner rules.\nCheck the subtotal.\nUse ' + self.dependency_ref + '\n'
             )
         return sources.SourceFixture.body_patch(self, replacement)
 
+    def assert_freeze_refused_for_dependencies(self):
+        views, counts_before = self.views_service(), self.counts()
+        with self.assertRaisesRegex(PermissionError, 'dependencies_unresolved'):
+            self.freeze(views)
+        self.assertEqual(self.counts(), counts_before)
 
-class GrantedRequirementTests(RequirementHarness, unittest.IsolatedAsyncioTestCase):
+
+class GrantedDependencyTests(DependencyHarness, unittest.IsolatedAsyncioTestCase):
     async def test_actual_granted_markdown_dependency_is_pinned_and_change_denies_resolution(self):
-        unit = self.views_service()
-        self.freeze(unit)
-        settled = unit.load_current(self.owner, self.comparison['id'], 'candidate')
+        views = self.views_service()
+        self.freeze(views)
+        candidate = views.load_current(self.owner, self.comparison['id'], 'candidate')
         evidence = self.semantic_subject.current_evidence(self.owner, self.proposal['id'])
         self.assertEqual(evidence['dependencies']['verdict'], 'pass')
         self.assertEqual(
-            settled.manifest['semantic']['dependency_hash'], IM._hash(evidence['dependencies'])
+            candidate.manifest['semantic']['dependency_hash'], IM._hash(evidence['dependencies'])
         )
-        self.assertEqual(len(settled.manifest['assets']), 1)
-        (self.f.f.f.skill.parent / self.requirement_ref).write_bytes(
+        self.assertEqual(len(candidate.manifest['assets']), 1)
+        (self.f.f.f.skill.parent / self.dependency_ref).write_bytes(
             b'Unreviewed dependency data change.\n'
         )
         with self.assertRaises((IM.ConflictError, PermissionError)):
-            unit.load_current(self.owner, self.comparison['id'], 'candidate')
+            views.load_current(self.owner, self.comparison['id'], 'candidate')
 
 
-class UngrantedRequirementTests(RequirementHarness, unittest.IsolatedAsyncioTestCase):
-    grant_requirement = False
+class UngrantedDependencyTests(DependencyHarness, unittest.IsolatedAsyncioTestCase):
+    dependency_granted = False
 
     async def test_existing_ungranted_dependency_is_not_followed_or_accepted(self):
-        unit, tallies = self.views_service(), self.counts()
-        util, read = self.f.f.f.skill.parent / self.requirement_ref, Path.read_bytes
+        helper, real_read_bytes = self.f.f.f.skill.parent / self.dependency_ref, Path.read_bytes
 
-        def guarded(path):
-            if path == util:
+        def read_bytes_except_helper(path):
+            if path == helper:
                 raise AssertionError('View resolver cannot follow an ungranted dependency')
-            return read(path)
+            return real_read_bytes(path)
 
-        with (
-            patch.object(Path, 'read_bytes', guarded),
-            self.assertRaisesRegex(PermissionError, 'dependencies_unresolved'),
-        ):
-            self.freeze(unit)
-        self.assertEqual(self.counts(), tallies)
+        with patch.object(Path, 'read_bytes', read_bytes_except_helper):
+            self.assert_freeze_refused_for_dependencies()
 
 
-class ExecutableRequirementTests(RequirementHarness, unittest.IsolatedAsyncioTestCase):
-    requirement_ref = 'helpers/checks.py'
+class ExecutableDependencyTests(DependencyHarness, unittest.IsolatedAsyncioTestCase):
+    dependency_ref = 'helpers/checks.py'
 
     async def test_declared_executable_reference_still_blocks_a_body_only_probe(self):
-        unit, tallies = self.views_service(), self.counts()
-        with self.assertRaisesRegex(PermissionError, 'dependencies_unresolved'):
-            self.freeze(unit)
-        self.assertEqual(self.counts(), tallies)
+        self.assert_freeze_refused_for_dependencies()
 
 
 if __name__ == '__main__':
