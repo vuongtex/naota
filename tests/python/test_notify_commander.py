@@ -210,7 +210,7 @@ check(
     in src.split(
         'notify=lambda text, channel="": _bo_vao_hom_thu("", text, kind="system", source="chatbot"'
     )[1][:300]
-    and 'group="question" if asks else "team"' in src,
+    and 'group = "question" if question else "team"' in src,
 )
 check(
     'a team asking the owner is recognised',

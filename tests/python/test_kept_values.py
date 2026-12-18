@@ -231,7 +231,7 @@ def test_report_lists_the_reads_the_loop_went_on_without(monkeypatch, gates):
     assert row and row[0]['late'] == 1 and kept.report()['late_total'] >= 1
     src = (SERVER / 'main.py').read_text(encoding='utf-8')
     assert (
-        'return {**loop_watch.report(), "disk": kept.report()}' in src
+        'report["disk"] = kept.report()' in src
     )  # shown by GET /health/loop
 
 

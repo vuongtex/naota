@@ -516,7 +516,7 @@ check(
 than = src[i : i + 2500]
 check(
     'Grok chạy API key xAI thì không có gói',
-    '"grok-cli": grok_k.get("method") != "xai-api-key"' in than,
+    '"grok-cli": grok_auth.get("method") != "xai-api-key"' in than,
 )
 # The Claude name comes from the account that runs now (_claude_plan_name_now), account 1 via its sign-in.
 _ten_cl = src[
@@ -533,7 +533,7 @@ check(
 )
 check(
     'thẻ Models và vòng tròn dùng tên Anthropic đặt (goi_ten), không phải bảng tên tự điền',
-    '"goi_ten": _ten_goi_dong(' in cli and 'cl.get("goi_ten") or plan_limits.ten_goi(' in _ten_cl,
+    '"goi_ten": _ten_goi_dong(' in cli and 'status.get("goi_ten") or plan_limits.ten_goi(' in _ten_cl,
 )
 check(
     'không còn bảng tên gói điền tay',

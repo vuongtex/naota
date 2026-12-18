@@ -109,12 +109,12 @@ check(
 
 # Route: mốc so sánh là trần tự khai, không thì mức cao nhất từng chạm, và nói rõ là cái nào.
 src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
-m = re.search(r'@app\.get\("/usage/theo-gio"\)[\s\S]{0,1400}?return d\n', src)
+m = re.search(r'@app\.get\("/usage/theo-gio"\)[\s\S]{0,1400}?\n    return view\n', src)
 check('route /usage/theo-gio có', bool(m))
 than = m.group(0) if m else ''
 check(
     'mốc: trần khai trước, đỉnh sau, có cờ loại',
-    'tran_5h' in than and 'dinh_cua_so' in than and '"loai": "tran" if tran else "dinh"' in than,
+    'tran_5h' in than and 'dinh_cua_so' in than and '"loai": "tran"' in than and '"loai": "dinh"' in than,
 )
 check(
     'route đăng ký sau star_nudge (bảng route chỉ dài thêm ở đuôi)',
