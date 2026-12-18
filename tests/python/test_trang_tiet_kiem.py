@@ -409,7 +409,7 @@ check(
 _src_rt = (ROOT / 'server' / 'context_runtime.py').read_text(encoding='utf-8')
 check(
     "CANARY: runtime chấp nhận đường 'sources'",
-    '"workflow", "sources"' in _src_rt or '"sources", "workflow"' in _src_rt,
+    "'workflow', 'sources'" in _src_rt or "'sources', 'workflow'" in _src_rt,
 )
 _src_acr = (ROOT / 'server' / 'adaptive_context_runtime.py').read_text(encoding='utf-8')
 check(

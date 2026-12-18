@@ -245,9 +245,11 @@ def test_context_runtime_default_is_shadow_and_metadata_only():
     config_source = (SERVER / 'config.py').read_text(encoding='utf-8')
     runtime_source = (SERVER / 'context_runtime.py').read_text(encoding='utf-8')
     assert '"mode": "shadow"' in config_source
-    assert '"store_content": False' in runtime_source
+    assert "policy['store_content'] = False" in runtime_source
+    import context_runtime
+
     for sensitive in ('content', 'prompt', 'messages', 'objective', 'query', 'secret'):
-        assert f'"{sensitive}"' in runtime_source
+        assert sensitive in context_runtime._REDACTED_KEYS
 
 
 if __name__ == '__main__':

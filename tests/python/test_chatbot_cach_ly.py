@@ -476,7 +476,7 @@ import context_runtime  # noqa: E402
 
 check(
     "'bot' là một đường hợp lệ, không rơi về legacy",
-    '"workflow", "sources", "bot"' in (SERVER / 'context_runtime.py').read_text(encoding='utf-8'),
+    "'workflow', 'sources', 'bot'" in (SERVER / 'context_runtime.py').read_text(encoding='utf-8'),
 )
 check(
     'lượt bot tự ghim đường của nó',
