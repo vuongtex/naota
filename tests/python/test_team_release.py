@@ -144,12 +144,16 @@ check('the team list can be read', [x['team_id'] for x in teams.list_teams('B')]
 
 teams.set_pinned('tm_old', True)
 teams.set_identity('tm_old', 'ag_cu', {'slug': 'cu', 'name': 'Cũ', 'avatar': None})
-departed = next(
-    m for m in teams.members('tm_old', include_removed=True) if m['agent_key'] == 'ag_cu'
-)
+
+
+def departed_member():
+    roster_now = teams.members('tm_old', include_removed=True)
+    return next(m for m in roster_now if m['agent_key'] == 'ag_cu')
+
+
 check(
     'new operations work on the old store: pinning and the identity snapshot',
-    teams.get('tm_old')['pinned_at'] is not None and departed['identity']['name'] == 'Cũ',
+    teams.get('tm_old')['pinned_at'] is not None and departed_member()['identity']['name'] == 'Cũ',
 )
 check(
     'the per-job block record works on the old store (None when there is none)',
