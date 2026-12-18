@@ -65,11 +65,11 @@ const ses = read('sessions-ui.js'),
   html = read('index.html');
 check(
   'the project menu offers Reorder projects',
-  ses.indexOf('window.t("reorder.menu_projects")') >= 0 && ses.indexOf('"/projects/order"') >= 0,
+  ses.indexOf("window.t('reorder.menu_projects')") >= 0 && ses.indexOf("'/projects/order'") >= 0,
 );
 check(
   'the pinned group has a Reorder button',
-  ses.indexOf('cside-reorder') >= 0 && ses.indexOf('"/sessions/pin-order"') >= 0,
+  ses.indexOf('cside-reorder') >= 0 && ses.indexOf("'/sessions/pin-order'") >= 0,
 );
 check(
   'the Partners tag menu offers Reorder tags',

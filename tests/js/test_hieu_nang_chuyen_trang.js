@@ -346,8 +346,9 @@ function switchListeners() {
   const side = read('dashboard/sessions-ui.js');
   check(
     'the history list only re-lights its row on a switch',
-    /e\.detail\.reason === "open" && chiToDongDangMo\(\)\) return;/.test(side) &&
-      /function chiToDongDangMo\(\)/.test(side),
+    /const justOpened = !!\(evt && evt\.detail && evt\.detail\.reason === 'open'\);\s*if \(!justOpened \|\| !highlightOpenRow\(\)\) scheduleRefresh\(\);/.test(
+      side,
+    ) && /function highlightOpenRow\(\)/.test(side),
   );
   const ws = read('dashboard/workspace.js');
   check(

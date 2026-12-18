@@ -73,25 +73,28 @@ for fts in (True, False):
     )
 
 ui = (ROOT / 'dashboard' / 'sessions-ui.js').read_text(encoding='utf-8')
-tim = ui[ui.index('async function doSearch') : ui.index('async function xoaHan(s)')]
+tim = ui[ui.index('function searchRowHtml(hit)') : ui.index('async function deleteChat(chat)')]
 # pinning a search hit goes through the row's "..." menu, like every list row.
 check(
     'kết quả tìm có nút ... mở menu của hàng',
-    'nutBaCham()' in tim and 'toggleMenuDong(item, s, false)' in tim,
+    'moreButtonHtml(),' in tim
+    and 'mountRow(htmlToNode(searchRowHtml(hit)), chat,' in tim
+    and 'toggleRowMenu(rowEl, chat, false);' in tim,
 )
 check(
     'hàng kết quả đã ghim có dấu ghim như danh sách',
-    '(h.pinned ? " ghim" : "")' in tim and '(h.pinned ? \'<span class="ci-pin"' in tim,
+    "hit.pinned && 'ghim'" in tim and 'hit.pinned &&\n\t\t\t\t`<span class="ci-pin"' in tim,
 )
 check(
     'mở menu không mở hội thoại',
-    'e.stopPropagation(); toggleMenuDong(item, s, false); return;' in tim,
+    'evt.stopPropagation();\n\t\t\ttoggleRowMenu(rowEl, chat, false);\n\t\t} else' in tim,
 )
 check(
     'ghim từ kết quả tìm thì tìm lại đúng câu đó',
-    'timKiem: q' in tim
-    and 'if (act === "pin") { dongMenuDong(false); return togglePin(s, s.timKiem); }' in ui
-    and 'if (q) doSearch(q); else loadList();' in ui,
+    'timKiem: query' in tim
+    and "const chat = hitAsChat(hit, query);" in tim
+    and 'pin: (chat) => flipChatPin(chat, chat.timKiem),' in ui
+    and 'if (query) searchChats(query);\n\t\telse reloadHistory();' in ui,
 )
 check(
     'cả trang Trò chuyện, lịch sử trợ lý và Coding cùng dùng cột này',

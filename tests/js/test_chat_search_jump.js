@@ -41,20 +41,21 @@ const HTML = read('dashboard/index.html');
 
 // ---- 1. The history list hands the hit over ----
 const click = UI.slice(
-  UI.indexOf('async function doSearch(q)'),
-  UI.indexOf('async function xoaHan('),
+  UI.indexOf('function searchRowHtml(hit)'),
+  UI.indexOf('async function deleteChat('),
 );
 check(
   'a search result opens the chat through chat-search-jump.js, with the hit and the query',
   /NaotaNapCham/.test(click) &&
-    /\.goi\("chatjump", function \(\) \{ return window\.NaotaChatJump \? window\.NaotaChatJump\.openAt\(s\.id, h, q\) : openSession\(s\.id\); \}\)/.test(
+    /lazy\.goi\('chatjump', \(\) =>\s*window\.NaotaChatJump \? window\.NaotaChatJump\.openAt\(chat\.id, hit, query\) : openChat\(chat\.id\),\s*\)/.test(
       click,
-    ),
+    ) &&
+    click.includes('() => openSearchHit(chat, hit, query)'),
   click.slice(-900),
 );
 check(
   '...and still opens the chat plainly when the hit has no time or the loader is missing',
-  /if \(!N \|\| !h\.ts\) return openSession\(s\.id\);/.test(click),
+  /if \(!lazy \|\| !hit\.ts\) return openChat\(chat\.id\);/.test(click),
 );
 const lazy = JSON.parse(
   (HTML.match(/<script id="naota-lazy" type="application\/json">([\s\S]*?)<\/script>/) || [])[1] ||

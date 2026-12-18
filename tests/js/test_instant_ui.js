@@ -226,7 +226,8 @@ async function warming() {
   const ui = read('dashboard/sessions-ui.js');
   check(
     'the history list warms its first 8 chats',
-    /window\.NaotaSessions\.prefetchMany\(items\.slice\(0, 8\)/.test(ui) &&
+    /const api = sessionsApi\(\);\s*if \(api && api\.prefetchMany\)\s*attempt\(\(\) => api\.prefetchMany\(rows\.slice\(0, 8\)/.test(ui) &&
+      /const sessionsApi = \(\) => window\.NaotaSessions;/.test(ui) &&
       /prefetchMany: prefetchMany/.test(APP),
   );
 }

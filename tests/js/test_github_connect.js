@@ -70,8 +70,8 @@ check(
 const sess = read('dashboard/sessions-ui.js');
 check(
   'the chat list rows carry their session id and ask for GitHub icons',
-  /item\.setAttribute\("data-sid", s\.id\)/.test(sess) &&
-    /NaotaGithubRepos\.decorate\(listEl\)/.test(sess),
+  /rowEl\.setAttribute\('data-sid', chat\.id\)/.test(sess) &&
+    /const repos = window\.NaotaGithubRepos;\s*if \(repos && repos\.decorate\) attempt\(\(\) => repos\.decorate\(historyList\)\);/.test(sess),
 );
 check(
   'the module loads after composer-folder.js',
