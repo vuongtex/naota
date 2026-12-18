@@ -389,8 +389,9 @@ check(
 # Zalo photos keep the old path (saved to disk, path reported): the fix must not spread.
 check(
     'Zalo photos still use _lay_url with the photo keys',
-    '_lay_url(msg, ("photo_url", "photo", "image_url", "url", "file_url"))'
-    in (ROOT / 'server' / 'zalo_bot.py').read_text(encoding='utf-8'),
+    "_PHOTO_FIELDS = ('photo_url', 'photo', 'image_url', 'url', 'file_url')"
+    in (ROOT / 'server' / 'zalo_bot.py').read_text(encoding='utf-8')
+    and '_lay_url(message, _PHOTO_FIELDS)' in (ROOT / 'server' / 'zalo_bot.py').read_text(encoding='utf-8'),
 )
 
 # Stickers behave as before.
