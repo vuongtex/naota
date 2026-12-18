@@ -1,4 +1,4 @@
-"""Closed child observations reuse qualification; never launch CLI or an engine."""
+"""Observations of closed children are reused by qualification; no CLI or engine is started."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -64,70 +64,72 @@ class ObservedVerificationTests(unittest.TestCase):
         ):
             yield
 
-    def verify_observation(self, value=None):
-        subject = adapter.ClaudeTrialAdapter(self.pin)
+    def confirm_observation(self, value=None):
+        subject_item = adapter.ClaudeTrialAdapter(self.pin)
         self.assertTrue(
-            callable(getattr(subject, 'verify_observed', None)),
+            callable(getattr(subject_item, 'verify_observed', None)),
             'closed observed-runtime verifier missing',
         )
         with patch.object(
             adapter, '_runtime_observation', side_effect=AssertionError('repeated native preflight')
         ):
-            return subject.verify_observed(self.observed if value is None else value)
+            return subject_item.verify_observed(self.observed if value is None else value)
 
-    def test_same_capability_as_legacy_without_repeating_preflight_and_defensive_result(self):
+    def test_same_capability_as_legacy_without_repeating_precheck_and_defensive_result(self):
         with (
             self.registered(),
             patch.object(
                 adapter, '_runtime_observation', return_value=copy.deepcopy(self.observed)
             ),
         ):
-            legacy = adapter.ClaudeTrialAdapter(self.pin).verify()
+            old_style = adapter.ClaudeTrialAdapter(self.pin).verify()
         with self.registered():
-            result = self.verify_observation()
-        self.assertTrue(result['supported'])
-        self.assertEqual(result, legacy)
+            outcome = self.confirm_observation()
+        self.assertTrue(outcome['supported'])
+        self.assertEqual(outcome, old_style)
         self.observed['auth']['plan'] = 'changed'
-        self.assertEqual(result['runtime']['auth']['plan'], 'max')
+        self.assertEqual(outcome['runtime']['auth']['plan'], 'max')
 
     def test_no_registration_never_creates_capability(self):
         with self.registered(None):
-            result = self.verify_observation()
-        self.assertEqual(result['reason'], 'native_profile_unqualified')
-        self.assertNotIn('capability_hash', result)
+            outcome = self.confirm_observation()
+        self.assertEqual(outcome['reason'], 'native_profile_unqualified')
+        self.assertNotIn('capability_hash', outcome)
 
-    def test_runtime_drift_never_switches_requested_configuration(self):
-        for key, value in (
+    def test_runtime_deviation_never_switches_requested_configuration(self):
+        for lookup_key, item_value in (
             ('cli_hash', 'd' * 64),
             ('cli_version', '9.9.9'),
             ('sdk_version', '9.9.9'),
             ('profile_hash', 'd' * 64),
             ('platform', 'linux'),
         ):
-            with self.subTest(key=key), self.registered():
-                result = self.verify_observation({**self.observed, key: value})
-                self.assertFalse(result['supported'])
+            with self.subTest(key=lookup_key), self.registered():
+                outcome = self.confirm_observation({**self.observed, lookup_key: item_value})
+                self.assertFalse(outcome['supported'])
                 self.assertEqual(
-                    result['requested'],
+                    outcome['requested'],
                     {k: self.pin[k] for k in ('provider', 'engine_id', 'model', 'reasoning')},
                 )
 
     def test_managed_policy_and_auth_uncertainty_are_not_supported(self):
-        variants = [{**self.observed, 'managed_policy': state} for state in ('present', 'unknown')]
+        variants = [
+            {**self.observed, 'managed_policy': condition} for condition in ('present', 'unknown')
+        ]
         variants += [
-            {**self.observed, 'auth': {**self.observed['auth'], key: value}}
-            for key, value in (
+            {**self.observed, 'auth': {**self.observed['auth'], lookup_key: item_value}}
+            for lookup_key, item_value in (
                 ('logged_in', False),
                 ('method', None),
                 ('provider', 'other'),
                 ('plan', 'enterprise'),
             )
         ]
-        for value in variants:
-            with self.subTest(value=value), self.registered():
-                self.assertFalse(self.verify_observation(value)['supported'])
+        for item_value in variants:
+            with self.subTest(value=item_value), self.registered():
+                self.assertFalse(self.confirm_observation(item_value)['supported'])
 
-    def test_closed_observation_refuses_private_extra_fields_and_bad_types(self):
+    def test_closed_observation_declines_private_additional_fields_and_bad_types(self):
         class Foreign(dict):
             pass
 
@@ -139,41 +141,41 @@ class ObservedVerificationTests(unittest.TestCase):
             {**self.observed, 'auth': {**self.observed['auth'], 'logged_in': 1}},
             {**self.observed, 'cli_hash': True},
         ]
-        for value in variants:
-            with self.subTest(value=value), self.registered():
-                result = self.verify_observation(value)
-                self.assertFalse(result['supported'])
-                self.assertNotIn('capability_hash', result)
-                self.assertNotIn('sensitive-sentinel', json.dumps(result))
+        for item_value in variants:
+            with self.subTest(value=item_value), self.registered():
+                outcome = self.confirm_observation(item_value)
+                self.assertFalse(outcome['supported'])
+                self.assertNotIn('capability_hash', outcome)
+                self.assertNotIn('sensitive-sentinel', json.dumps(outcome))
 
     def test_unsupported_pin_never_uses_observation_to_bypass_policy(self):
         self.pin['provider'] = 'unselected-provider'
         with self.registered():
-            result = self.verify_observation()
-        self.assertEqual(result['reason'], 'unsupported_trial_configuration')
-        self.assertNotIn('capability_hash', result)
+            outcome = self.confirm_observation()
+        self.assertEqual(outcome['reason'], 'unsupported_trial_configuration')
+        self.assertNotIn('capability_hash', outcome)
 
-    def test_asserted_pin_metadata_cannot_hide_actual_local_source_or_sdk_drift(self):
-        for kind in ('source', 'sdk_version', 'sdk_unavailable'):
-            with self.subTest(kind=kind), self.registered():
-                if kind == 'source':
-                    fault = patch.object(adapter, 'profile_hash', return_value='d' * 64)
-                elif kind == 'sdk_version':
-                    fault = patch.object(
+    def test_asserted_pin_metadata_may_not_hide_actual_local_source_or_sdk_deviation(self):
+        for variant in ('source', 'sdk_version', 'sdk_unavailable'):
+            with self.subTest(kind=variant), self.registered():
+                if variant == 'source':
+                    defect = patch.object(adapter, 'profile_hash', return_value='d' * 64)
+                elif variant == 'sdk_version':
+                    defect = patch.object(
                         adapter.importlib.metadata, 'version', return_value='9.9.9'
                     )
                 else:
-                    fault = patch.object(
+                    defect = patch.object(
                         adapter.importlib.metadata,
                         'version',
                         side_effect=adapter.importlib.metadata.PackageNotFoundError(
                             'claude-agent-sdk'
                         ),
                     )
-                with fault:
-                    result = self.verify_observation()
-                self.assertFalse(result['supported'])
-                self.assertNotIn('capability_hash', result)
+                with defect:
+                    outcome = self.confirm_observation()
+                self.assertFalse(outcome['supported'])
+                self.assertNotIn('capability_hash', outcome)
 
 
 if __name__ == '__main__':

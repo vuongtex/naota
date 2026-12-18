@@ -1,4 +1,4 @@
-"""Actual encrypted role results/CAS; SDK messages below are synthetic evidence."""
+"""Encrypted role results and their compare-and-set; the SDK messages below are invented evidence."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -9,15 +9,15 @@ import unittest
 from contextlib import closing
 from types import SimpleNamespace
 
-import improvement_store as IM
+import improvement_store as improvement_store_mod
 from improvement_operation_evidence import OperationEvidence
 from improvement_operation_profile import OperationProfile
-import test_improvement_operation_execution as F
+import test_improvement_operation_execution as fixtures_mod
 
 
 class OperationResultTests(unittest.TestCase):
     def setUp(self):
-        self.f = F.OperationExecutionTests()
+        self.f = fixtures_mod.OperationExecutionTests()
         self.f.setUp()
         self.addCleanup(self.f.doCleanups)
         self.execution = self.f.execution()
@@ -42,26 +42,26 @@ class OperationResultTests(unittest.TestCase):
     ):
         from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage
 
-        pin = self.execution.guard(self.owner, self.row['operation_id'])[1]['engine_config']
+        anchor = self.execution.guard(self.owner, self.row['operation_id'])[1]['engine_config']
         sequence = 0
-        identity = {
-            key: self.receipt[key]
-            for key in ('operation_id', 'attempt', 'role', 'purpose', 'input_hash')
+        ident_info = {
+            lookup_key: self.receipt[lookup_key]
+            for lookup_key in ('operation_id', 'attempt', 'role', 'purpose', 'input_hash')
         }
 
         def append(kind, **extra):
             nonlocal sequence
             sequence += 1
-            packet = {'version': 1, 'sequence': sequence, 'type': kind, **identity, **extra}
+            frame = {'version': 1, 'sequence': sequence, 'type': kind, **ident_info, **extra}
             self.evidence.append(
                 self.owner,
                 self.row['operation_id'],
-                packet,
+                frame,
                 expected_generation=self.row['generation'],
                 lease_token=self.token,
             )
 
-        async def before():
+        async def earlier():
             self.row = self.execution.start_engine(
                 self.owner,
                 self.row['operation_id'],
@@ -69,16 +69,16 @@ class OperationResultTests(unittest.TestCase):
                 lease_token=self.token,
             )
 
-        profile = OperationProfile(
-            pin, self.execution.workspace, self.receipt, 'c' * 64, before_query=before
+        settings = OperationProfile(
+            anchor, self.execution.workspace, self.receipt, 'c' * 64, before_query=earlier
         )
-        profile.options(
+        settings.options(
             SimpleNamespace(
                 cwd=self.receipt['path'], session_id=None, _on_stderr=lambda value: None
             )
         )
         append('worker_ready', capability_hash='c' * 64)
-        asyncio.run(profile.before_query())
+        asyncio.run(settings.before_query())
         append('engine_start_requested')
         messages = [
             SystemMessage(
@@ -86,7 +86,10 @@ class OperationResultTests(unittest.TestCase):
                 {'tools': ['mcp__fixture__fixture_read'], 'session_id': 'synthetic-native-session'},
             ),
             AssistantMessage(
-                [], pin['model'], session_id='synthetic-native-session', usage={'input_tokens': 7}
+                [],
+                anchor['model'],
+                session_id='synthetic-native-session',
+                usage={'input_tokens': 7},
             ),
             ResultMessage(
                 'success',
@@ -99,11 +102,11 @@ class OperationResultTests(unittest.TestCase):
                 usage={'input_tokens': 7, 'output_tokens': 3},
             ),
         ]
-        for message in messages:
-            for event in profile.observe(message):
-                if missing_receipt and event['type'] == 'operation_installation_receipt':
+        for note in messages:
+            for occurrence in settings.observe(note):
+                if missing_receipt and occurrence['type'] == 'operation_installation_receipt':
                     continue
-                append('engine_event', event=event)
+                append('engine_event', event=occurrence)
         append('worker_complete', tool_denials=[])
         return content
 
@@ -116,123 +119,119 @@ class OperationResultTests(unittest.TestCase):
             capability_hash='c' * 64,
         )
 
-    def test_exact_native_products_are_encrypted_and_reasoning_remains_unknown(self):
-        products = self.products()
-        content = self.trace()
-        finished = self.finish(products)
-        self.assertEqual(finished['status'], 'completed')
-        self.assertEqual(finished['result']['verdict'], 'unknown')
-        checks = {item['id']: item for item in finished['result']['checks']}
+    def test_exact_native_products_are_encrypted_and_reasoning_remains_unrecognized(self):
+        goods = self.products()
+        contents = self.trace()
+        done_flag = self.finish(goods)
+        self.assertEqual(done_flag['status'], 'completed')
+        self.assertEqual(done_flag['result']['verdict'], 'unknown')
+        checks = {entry['id']: entry for entry in done_flag['result']['checks']}
         self.assertEqual(checks['actual_reasoning']['verdict'], 'unknown')
         self.assertEqual(checks['installation']['verdict'], 'pass')
         self.assertEqual(
-            self.execution.ledger.get(finished['attempts'][-1]['call_id'])['status'], 'ok'
+            self.execution.ledger.get(done_flag['attempts'][-1]['call_id'])['status'], 'ok'
         )
         self.assertTrue(
             self.execution.workspace.cleanup_proven(self.row['operation_id'], 1, self.receipt)
         )
-        self.assertEqual(
-            products.artifact(self.owner, self.row['operation_id'], 1), content.encode()
-        )
-        self.assertEqual(products.read(self.owner, self.row['operation_id'], 1), finished['result'])
+        self.assertEqual(goods.artifact(self.owner, self.row['operation_id'], 1), contents.encode())
+        self.assertEqual(goods.read(self.owner, self.row['operation_id'], 1), done_flag['result'])
 
-    def test_missing_native_receipt_cannot_become_a_pass(self):
-        products = self.products()
+    def test_absent_native_receipt_may_not_become_a_pass(self):
+        goods = self.products()
         self.trace(missing_receipt=True)
-        finished = self.finish(products)
-        self.assertEqual(finished['result']['verdict'], 'unknown')
-        checks = {item['id']: item for item in finished['result']['checks']}
+        done_flag = self.finish(goods)
+        self.assertEqual(done_flag['result']['verdict'], 'unknown')
+        checks = {entry['id']: entry for entry in done_flag['result']['checks']}
         self.assertEqual(checks['installation']['verdict'], 'unknown')
-        self.assertIsNone(finished['result']['installation'])
+        self.assertIsNone(done_flag['result']['installation'])
 
-    def test_off_and_late_result_cannot_publish_or_reopen_an_operation(self):
-        products = self.products()
+    def test_off_and_tardy_result_may_not_publish_or_reopen_an_operation(self):
+        goods = self.products()
         self.trace()
         self.f.assets.set_policy(
             self.owner, 'off', expected_version=0, event_key='off-before-role-result'
         )
         with self.assertRaises(PermissionError):
-            self.finish(products)
-        stopped = self.execution.abort(
+            self.finish(goods)
+        halted = self.execution.abort(
             self.owner,
             self.row['operation_id'],
             expected_generation=self.row['generation'],
             lease_token=self.token,
             reason='authority_changed',
         )
-        with self.assertRaises((PermissionError, IM.ConflictError)):
-            self.finish(products)
-        with closing(self.f.store._conn()) as connection:
+        with self.assertRaises((PermissionError, improvement_store_mod.ConflictError)):
+            self.finish(goods)
+        with closing(self.f.store._conn()) as conn:
             self.assertEqual(
-                connection.execute('SELECT count(*) FROM improvement_operation_results').fetchone()[
-                    0
-                ],
+                conn.execute('SELECT count(*) FROM improvement_operation_results').fetchone()[0],
                 0,
             )
         self.assertEqual(
-            self.execution.get(self.owner, self.row['operation_id'])['status'], stopped['status']
+            self.execution.get(self.owner, self.row['operation_id'])['status'], halted['status']
         )
 
-    def test_terminal_model_and_integer_session_cannot_be_attested_by_a_self_consistent_receipt(
+    def test_terminal_model_and_integer_session_may_not_be_attested_by_a_self_consistent_receipt(
         self,
     ):
         self.trace()
         from improvement_operation_checks import execution_checks
 
-        with closing(self.f.store._conn()) as connection:
-            count = connection.execute(
+        with closing(self.f.store._conn()) as conn:
+            count = conn.execute(
                 'SELECT count(*) FROM improvement_operation_observations WHERE operation_id=?',
                 (self.row['operation_id'],),
             ).fetchone()[0]
-        packets = [
+        frames = [
             self.evidence.read(self.owner, self.row['operation_id'], 1, number)
             for number in range(1, count + 1)
         ]
-        manifest = self.execution.workspace.validate(self.receipt)
-        pin = self.execution.guard(self.owner, self.row['operation_id'])[1]['engine_config']
-        changed = copy.deepcopy(packets)
-        for packet in changed:
-            if packet['type'] == 'engine_event' and packet['event']['type'] == 'terminal':
-                packet['event']['actual_models'] = ['foreign-model']
+        spec = self.execution.workspace.validate(self.receipt)
+        anchor = self.execution.guard(self.owner, self.row['operation_id'])[1]['engine_config']
+        altered = copy.deepcopy(frames)
+        for frame in altered:
+            if frame['type'] == 'engine_event' and frame['event']['type'] == 'terminal':
+                frame['event']['actual_models'] = ['foreign-model']
         checks = {
-            item['id']: item
-            for item in execution_checks(pin, manifest, self.receipt, changed, 'c' * 64)
+            entry['id']: entry
+            for entry in execution_checks(anchor, spec, self.receipt, altered, 'c' * 64)
         }
         self.assertEqual(checks['actual_model']['verdict'], 'fail')
-        changed = copy.deepcopy(packets)
-        for packet in changed:
-            if packet['type'] != 'engine_event':
+        altered = copy.deepcopy(frames)
+        for frame in altered:
+            if frame['type'] != 'engine_event':
                 continue
-            event = packet['event']
-            if 'session_id' in event:
-                event['session_id'] = 123
-            if event['type'] == 'native_system':
-                event['data']['session_id'] = 123
-            if event['type'] == 'operation_installation_receipt':
-                event['receipt']['session_id'] = 123
-                event['hash'] = IM._hash(event['receipt'])
+            occurrence = frame['event']
+            if 'session_id' in occurrence:
+                occurrence['session_id'] = 123
+            if occurrence['type'] == 'native_system':
+                occurrence['data']['session_id'] = 123
+            if occurrence['type'] == 'operation_installation_receipt':
+                occurrence['receipt']['session_id'] = 123
+                occurrence['hash'] = improvement_store_mod._hash(occurrence['receipt'])
         checks = {
-            item['id']: item
-            for item in execution_checks(pin, manifest, self.receipt, changed, 'c' * 64)
+            entry['id']: entry
+            for entry in execution_checks(anchor, spec, self.receipt, altered, 'c' * 64)
         }
         self.assertEqual(checks['installation']['verdict'], 'fail')
         self.assertNotEqual(checks['native_session']['verdict'], 'pass')
 
-    def test_foreign_call_engine_cannot_publish_even_with_matching_attempt_and_trace(self):
-        products = self.products()
+    def test_alien_call_engine_may_not_publish_even_with_matching_attempt_and_trace(self):
+        goods = self.products()
         self.trace()
-        with self.f.store._Tx(self.f.store) as connection:
-            connection.execute(
+        with self.f.store._Tx(self.f.store) as conn:
+            conn.execute(
                 "UPDATE agent_calls SET model='foreign-model' WHERE id=?",
                 (self.row['attempts'][-1]['call_id'],),
             )
-        with self.assertRaisesRegex(IM.ConflictError, 'operation_call_state_stale'):
-            self.finish(products)
-        with closing(self.f.store._conn()) as connection:
+        with self.assertRaisesRegex(
+            improvement_store_mod.ConflictError, 'operation_call_state_stale'
+        ):
+            self.finish(goods)
+        with closing(self.f.store._conn()) as conn:
             self.assertEqual(
-                connection.execute('SELECT count(*) FROM improvement_operation_results').fetchone()[
-                    0
-                ],
+                conn.execute('SELECT count(*) FROM improvement_operation_results').fetchone()[0],
                 0,
             )
 

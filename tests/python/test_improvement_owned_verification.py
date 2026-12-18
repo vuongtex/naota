@@ -1,4 +1,4 @@
-"""Actual adapter verification must settle before cancellation leaves the call."""
+"""Adapter verification has to settle before a cancellation may leave the call."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -17,32 +17,32 @@ from improvement_store import _hash
 
 class OwnedVerificationTests(unittest.IsolatedAsyncioTestCase):
     async def _cancel(self, operation):
-        kind = ClaudeOperationAdapter if operation else ClaudeTrialAdapter
-        adapter = object.__new__(kind)
-        adapter.pin = {'fixture': 'no native runtime'}
-        adapter.before_engine_start = lambda: None
-        # Legacy manifest versions (trial 3, operation 1): the owned-verification path, not the native parent.
-        manifest = {
+        variant = ClaudeOperationAdapter if operation else ClaudeTrialAdapter
+        bridge = object.__new__(variant)
+        bridge.pin = {'fixture': 'no native runtime'}
+        bridge.before_engine_start = lambda: None
+        # Old manifest versions (trial 3, operation 1) take the owned-verification path, not the native parent.
+        spec = {
             'version': 1 if operation else 3,
-            'engine_config_hash': _hash(adapter.pin),
+            'engine_config_hash': _hash(bridge.pin),
             'brain_id': 'synthetic',
         }
-        adapter._native_boundary = None
-        adapter._native = SimpleNamespace(_native_boundary=None)
-        adapter.workspace_root = Path('synthetic-unread-workspace')
-        adapter.workspace = SimpleNamespace(
-            root=adapter.workspace_root, validate=lambda receipt: manifest
+        bridge._native_boundary = None
+        bridge._native = SimpleNamespace(_native_boundary=None)
+        bridge.workspace_root = Path('synthetic-unread-workspace')
+        bridge.workspace = SimpleNamespace(
+            root=bridge.workspace_root, validate=lambda receipt: spec
         )
-        entered, release = threading.Event(), threading.Event()
+        began, let_go = threading.Event(), threading.Event()
 
         def verify():
-            entered.set()
-            if not release.wait(10):
+            began.set()
+            if not let_go.wait(10):
                 raise RuntimeError('synthetic verification barrier expired')
             return {'supported': True, 'capability_hash': 'c' * 64}
 
-        adapter.verify = verify
-        identity = (
+        bridge.verify = verify
+        ident_info = (
             {
                 'operation_id': 'synthetic-operation',
                 'attempt': 1,
@@ -52,42 +52,42 @@ class OwnedVerificationTests(unittest.IsolatedAsyncioTestCase):
             if operation
             else {'trial_id': 'synthetic-trial', 'attempt': 1}
         )
-        request = {
+        req = {
             'version': 1,
-            **identity,
+            **ident_info,
             'deadline_at': time.time() + 30,
-            'engine_config_hash': manifest['engine_config_hash'],
+            'engine_config_hash': spec['engine_config_hash'],
             'capability_hash': 'c' * 64,
         }
-        receipt = {**identity}
-        # Validation is outside this case; run the real adapter generator through
-        # its actual preflight boundary without files, SDK or a native launch.
+        receipt = {**ident_info}
+        # Validation is not what this case is about: run the adapter generator up to
+        # its preflight boundary, with no files, no SDK and no native launch.
         with (
-            patch('improvement_sandbox.TrialWorkspace', return_value=adapter.workspace),
+            patch('improvement_sandbox.TrialWorkspace', return_value=bridge.workspace),
             patch('improvement_native_transport.execute_worker') as launch,
         ):
-            stream = adapter.execute(request, receipt)
-            task = asyncio.create_task(anext(stream))
+            flow = bridge.execute(req, receipt)
+            job = asyncio.create_task(anext(flow))
             try:
-                self.assertTrue(await asyncio.to_thread(entered.wait, 10))
-                task.cancel()
+                self.assertTrue(await asyncio.to_thread(began.wait, 10))
+                job.cancel()
                 await asyncio.sleep(0.05)
-                task.cancel()
+                job.cancel()
                 await asyncio.sleep(0.05)
-                self.assertFalse(task.done(), 'adapter abandoned its running verification')
+                self.assertFalse(job.done(), 'adapter abandoned its running verification')
                 launch.assert_not_called()
             finally:
-                release.set()
-                await asyncio.gather(task, return_exceptions=True)
-                await stream.aclose()
+                let_go.set()
+                await asyncio.gather(job, return_exceptions=True)
+                await flow.aclose()
             with self.assertRaises(asyncio.CancelledError):
-                await task
+                await job
             launch.assert_not_called()
 
-    async def test_trial_adapter_repeated_cancel_waits_for_verification(self):
+    async def test_trial_adapter_recurring_abort_waits_for_verification(self):
         await self._cancel(False)
 
-    async def test_operation_adapter_repeated_cancel_waits_for_verification(self):
+    async def test_operation_adapter_recurring_abort_waits_for_verification(self):
         await self._cancel(True)
 
 

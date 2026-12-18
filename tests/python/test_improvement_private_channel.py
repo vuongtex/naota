@@ -1,4 +1,4 @@
-"""Private socketpairs only; no app configuration, filesystem, DB or child process."""
+"""Private socket pairs and nothing else: no app configuration, filesystem, database or child."""
 
 import asyncio
 import importlib.util
@@ -29,8 +29,8 @@ class PrivateChannelTests(unittest.IsolatedAsyncioTestCase):
             'worker_birth': 456,
             'identity': {'trial_id': 'trial-a', 'attempt': 1, 'input_hash': 'b' * 64},
             'invocations': [
-                {'purpose': purpose, 'nonce': str(index + 1) * 64}
-                for index, purpose in enumerate(
+                {'purpose': intent, 'nonce': str(position + 1) * 64}
+                for position, intent in enumerate(
                     ('adapter_version', 'auth_status', 'sdk_version', 'query')
                 )
             ],
@@ -38,7 +38,7 @@ class PrivateChannelTests(unittest.IsolatedAsyncioTestCase):
         self.owners = []
 
     def owner(self, sock, role):
-        result = channel.PrivateWorkerChannelV2(
+        outcome = channel.PrivateWorkerChannelV2(
             sock,
             binding=self.binding,
             role=role,
@@ -46,139 +46,139 @@ class PrivateChannelTests(unittest.IsolatedAsyncioTestCase):
             close_timeout=0.3,
             lifetime_timeout=2,
         )
-        self.owners.append(result)
-        return result
+        self.owners.append(outcome)
+        return outcome
 
     async def asyncTearDown(self):
-        for owner in self.owners:
-            if not owner.close_authority_lost:
-                await owner.aclose()
+        for holder in self.owners:
+            if not holder.close_authority_lost:
+                await holder.aclose()
         self.left.close()
         self.right.close()
 
     async def test_both_directions_sequence_and_raw_event_values(self):
-        host, worker = self.owner(self.left, 'host'), self.owner(self.right, 'worker')
-        sent = await worker.send({'type': 'endpoints_adopted'})
-        self.assertEqual(await host.receive(), sent)
+        host_side, helper_proc = self.owner(self.left, 'host'), self.owner(self.right, 'worker')
+        sent = await helper_proc.send({'type': 'endpoints_adopted'})
+        self.assertEqual(await host_side.receive(), sent)
         self.assertEqual(sent['sequence'], 1)
-        event = {
+        occurrence = {
             'type': 'engine_event',
             **self.binding['identity'],
             'event': {'type': 'tool_result', 'is_error': None, 'content': 'Tiếng Việt\r\n'},
         }
-        await worker.send(event)
-        packet = await host.receive()
-        self.assertEqual((packet['sequence'], packet['body']), (2, event))
+        await helper_proc.send(occurrence)
+        frame = await host_side.receive()
+        self.assertEqual((frame['sequence'], frame['body']), (2, occurrence))
         ack = {'type': 'engine_start_ack', **self.binding['identity']}
-        await host.send(ack)
-        self.assertEqual((await worker.receive())['body'], ack)
+        await host_side.send(ack)
+        self.assertEqual((await helper_proc.receive())['body'], ack)
 
-    async def test_eof_settles_uncancelled_reader_before_closed(self):
-        host = self.owner(self.left, 'host')
-        reader = asyncio.create_task(host.receive())
-        while not host._tasks:
+    async def test_eof_resolves_uncancelled_reader_before_closed(self):
+        host_side = self.owner(self.left, 'host')
+        consumer = asyncio.create_task(host_side.receive())
+        while not host_side._tasks:
             await asyncio.sleep(0)
-        observed = tuple(host._tasks)
+        seen = tuple(host_side._tasks)
         self.right.close()
         with self.assertRaises(channel.PrivateChannelError):
-            await reader
-        self.assertTrue(host.closed)
-        self.assertTrue(observed)
-        self.assertTrue(all(task.done() and not task.cancelled() for task in observed))
+            await consumer
+        self.assertTrue(host_side.closed)
+        self.assertTrue(seen)
+        self.assertTrue(all(job.done() and not job.cancelled() for job in seen))
 
-    async def test_partial_frame_deadline_poison_never_resynchronizes(self):
-        host = self.owner(self.left, 'host')
+    async def test_incomplete_frame_deadline_poison_never_resynchronizes(self):
+        host_side = self.owner(self.left, 'host')
         await asyncio.get_running_loop().sock_sendall(self.right, b'\x00\x00\x00\x64{')
         with self.assertRaises(channel.PrivateChannelError):
-            await host.receive(timeout=0.03)
-        self.assertTrue(host.closed and host.poisoned)
+            await host_side.receive(timeout=0.03)
+        self.assertTrue(host_side.closed and host_side.poisoned)
         with self.assertRaises(channel.PrivateChannelError):
-            await host.receive()
+            await host_side.receive()
 
-    async def test_repeated_cancellation_waits_for_owned_close_and_real_io_completion(self):
-        host = self.owner(self.left, 'host')
-        entered, release = asyncio.Event(), asyncio.Event()
-        original = host._close_impl
+    async def test_recurring_cancellation_waits_for_owned_close_and_genuine_io_completion(self):
+        host_side = self.owner(self.left, 'host')
+        began, let_go = asyncio.Event(), asyncio.Event()
+        pristine = host_side._close_impl
 
-        async def blocked():
-            entered.set()
-            await release.wait()
-            await original()
+        async def stalled():
+            began.set()
+            await let_go.wait()
+            await pristine()
 
-        host._close_impl = blocked
-        task = asyncio.create_task(host.receive())
+        host_side._close_impl = stalled
+        job = asyncio.create_task(host_side.receive())
         try:
-            while not host._tasks:
+            while not host_side._tasks:
                 await asyncio.sleep(0)
-            observed = tuple(host._tasks)
-            task.cancel()
-            await entered.wait()
-            task.cancel()
+            seen = tuple(host_side._tasks)
+            job.cancel()
+            await began.wait()
+            job.cancel()
             await asyncio.sleep(0.01)
-            self.assertFalse(task.done())
+            self.assertFalse(job.done())
         finally:
-            release.set()
-            await asyncio.gather(task, return_exceptions=True)
+            let_go.set()
+            await asyncio.gather(job, return_exceptions=True)
         with self.assertRaises(asyncio.CancelledError):
-            await task
-        self.assertTrue(host.closed)
-        self.assertTrue(observed)
-        self.assertTrue(all(item.done() and not item.cancelled() for item in observed))
+            await job
+        self.assertTrue(host_side.closed)
+        self.assertTrue(seen)
+        self.assertTrue(all(entry.done() and not entry.cancelled() for entry in seen))
 
-    async def test_preclose_failure_retains_live_socket_for_retry(self):
-        host = self.owner(self.left, 'host')
-        original = socket.socket.close
+    async def test_preclose_failure_retains_live_socket_for_reattempt(self):
+        host_side = self.owner(self.left, 'host')
+        pristine = socket.socket.close
 
-        def failed(sock):
+        def broke(sock):
             if sock is self.left:
                 raise OSError('controlled preclose fault')
-            return original(sock)
+            return pristine(sock)
 
-        with patch.object(socket.socket, 'close', failed):
-            with self.assertRaises(channel.PrivateChannelCleanupError) as caught:
-                await host.aclose()
-        self.assertIs(caught.exception.owner, host)
-        self.assertFalse(host.closed or host.close_authority_lost)
+        with patch.object(socket.socket, 'close', broke):
+            with self.assertRaises(channel.PrivateChannelCleanupError) as trapped:
+                await host_side.aclose()
+        self.assertIs(trapped.exception.owner, host_side)
+        self.assertFalse(host_side.closed or host_side.close_authority_lost)
         self.assertGreaterEqual(self.left.fileno(), 0)
-        await host.aclose()
-        self.assertTrue(host.closed)
+        await host_side.aclose()
+        self.assertTrue(host_side.closed)
 
-    async def test_postclose_error_retains_unknown_and_never_blindly_retries(self):
-        host = self.owner(self.left, 'host')
-        original, calls = socket.socket.close, []
+    async def test_postclose_error_retains_unrecognized_and_never_blindly_retries(self):
+        host_side = self.owner(self.left, 'host')
+        pristine, invocations = socket.socket.close, []
 
-        def failed(sock):
+        def broke(sock):
             if sock is self.left:
-                calls.append(True)
-                original(sock)
+                invocations.append(True)
+                pristine(sock)
                 raise OSError('controlled postclose fault')
-            return original(sock)
+            return pristine(sock)
 
-        with patch.object(socket.socket, 'close', failed):
+        with patch.object(socket.socket, 'close', broke):
             for _ in range(2):
                 with self.assertRaises(channel.PrivateChannelCleanupError):
-                    await host.aclose()
-        self.assertEqual(len(calls), 1)
-        self.assertFalse(host.closed)
-        self.assertTrue(host.close_authority_lost)
+                    await host_side.aclose()
+        self.assertEqual(len(invocations), 1)
+        self.assertFalse(host_side.closed)
+        self.assertTrue(host_side.close_authority_lost)
         self.assertEqual(self.left.fileno(), -1)
 
-    async def test_cancellation_after_successful_close_preserves_actual_cleanup_fact(self):
-        host = self.owner(self.left, 'host')
-        original = asyncio.shield
+    async def test_cancellation_after_successful_close_retains_actual_teardown_fact(self):
+        host_side = self.owner(self.left, 'host')
+        pristine = asyncio.shield
 
         async def cancelled_after_completion(task):
-            await original(task)
+            await pristine(task)
             raise asyncio.CancelledError
 
         with patch.object(asyncio, 'shield', side_effect=cancelled_after_completion):
             with self.assertRaises(asyncio.CancelledError):
-                await host.aclose()
-        self.assertTrue(host.closed)
-        self.assertNotIn(host, channel._RETAINED)
+                await host_side.aclose()
+        self.assertTrue(host_side.closed)
+        self.assertNotIn(host_side, channel._RETAINED)
 
     async def test_receive_silence_uses_lifetime_not_short_send_timeout(self):
-        host = channel.PrivateWorkerChannelV2(
+        host_side = channel.PrivateWorkerChannelV2(
             self.left,
             binding=self.binding,
             role='host',
@@ -186,13 +186,16 @@ class PrivateChannelTests(unittest.IsolatedAsyncioTestCase):
             close_timeout=0.3,
             lifetime_timeout=1,
         )
-        self.owners.append(host)
+        self.owners.append(host_side)
         from improvement_native_protocol import encode_private_packet2
 
-        packet = {
+        frame = {
             'version': 2,
             'sequence': 1,
-            **{key: self.binding[key] for key in ('launch_nonce', 'worker_pid', 'worker_birth')},
+            **{
+                lookup_key: self.binding[lookup_key]
+                for lookup_key in ('launch_nonce', 'worker_pid', 'worker_birth')
+            },
             'body': {'type': 'endpoints_adopted'},
         }
 
@@ -201,32 +204,32 @@ class PrivateChannelTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.get_running_loop().sock_sendall(
                 self.right,
                 encode_private_packet2(
-                    packet, binding=self.binding, direction='worker', expected_sequence=1
+                    frame, binding=self.binding, direction='worker', expected_sequence=1
                 ),
             )
 
         sender = asyncio.create_task(later())
         try:
-            self.assertEqual(await host.receive(), packet)
+            self.assertEqual(await host_side.receive(), frame)
         finally:
             await sender
 
-    async def test_consumed_stream_does_not_retain_completed_plaintext_frames(self):
-        host, worker = self.owner(self.left, 'host'), self.owner(self.right, 'worker')
-        body = {
+    async def test_consumed_stream_does_not_retain_finished_plaintext_frames(self):
+        host_side, helper_proc = self.owner(self.left, 'host'), self.owner(self.right, 'worker')
+        body_bytes = {
             'type': 'engine_event',
             **self.binding['identity'],
             'event': {'type': 'observation', 'content': 'x' * 16384},
         }
         for _ in range(32):
-            await worker.send(body)
-            await host.receive()
-        for owner in (host, worker):
+            await helper_proc.send(body_bytes)
+            await host_side.receive()
+        for holder in (host_side, helper_proc):
             self.assertEqual(
-                len(owner._tasks), 0, 'consumed completed results retained across stream'
+                len(holder._tasks), 0, 'consumed completed results retained across stream'
             )
             self.assertEqual(
-                len(owner._buffers), 0, 'settled plaintext frame buffers retained across stream'
+                len(holder._buffers), 0, 'settled plaintext frame buffers retained across stream'
             )
 
 

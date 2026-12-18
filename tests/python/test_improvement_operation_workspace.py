@@ -1,4 +1,4 @@
-"""Real operation workspace identities and the existing solver brain barrier."""
+"""Operation workspace identities and the solver brain barrier that already exists."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -15,14 +15,14 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
-import improvement_store as IM
-import improvement_operation_protocol as P
+import improvement_store as improvement_store_mod
+import improvement_operation_protocol as profile_mod
 from improvement_sandbox import TrialWorkspace
 from test_improvement_experiment_execution import _acl_only, _REAL_RUN, _REAL_POPEN
 
 
 def materialization():
-    data = {
+    payload_data = {
         'task': 'Return bounded proposal JSON from supplied authorized tuning evidence.',
         'evidence': [{'ref': 'tuning-result-1', 'summary': 'A synthetic row was omitted.'}],
     }
@@ -41,9 +41,9 @@ def materialization():
             'purpose': 'improve_propose',
             'candidate_id': None,
             'parent_id': None,
-            'input_hash': IM._hash(data),
+            'input_hash': improvement_store_mod._hash(payload_data),
         },
-        'data': data,
+        'data': payload_data,
         'learning_origin': 'compose',
     }
 
@@ -56,10 +56,18 @@ class OperationWorkspaceTests(unittest.TestCase):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.stack.enter_context(
-            patch('subprocess.run', side_effect=lambda *a, **kw: _acl_only(_REAL_RUN, *a, **kw))
+            patch(
+                'subprocess.run',
+                side_effect=lambda *positional, **named: _acl_only(_REAL_RUN, *positional, **named),
+            )
         )
         self.stack.enter_context(
-            patch('subprocess.Popen', side_effect=lambda *a, **kw: _acl_only(_REAL_POPEN, *a, **kw))
+            patch(
+                'subprocess.Popen',
+                side_effect=lambda *positional, **named: _acl_only(
+                    _REAL_POPEN, *positional, **named
+                ),
+            )
         )
         self.barrier = TrialWorkspace(self.root / 'trials')
 
@@ -72,105 +80,106 @@ class OperationWorkspaceTests(unittest.TestCase):
 
         return OperationWorkspace(self.root / 'operations', brain_barrier=self.barrier)
 
-    def test_manifest_binds_genuine_operation_request_without_trial_or_candidate_arm(self):
-        validate = getattr(P, 'operation_materialization', None)
+    def test_manifest_binds_genuine_operation_request_without_trial_or_contender_arm(self):
+        validate = getattr(profile_mod, 'operation_materialization', None)
         self.assertTrue(callable(validate), 'Closed operation materialization is absent')
-        value = materialization()
-        self.assertEqual(validate(value), value)
-        for changes in (
+        item_value = materialization()
+        self.assertEqual(validate(item_value), item_value)
+        for deltas in (
             {'trial_id': 'fake-trial'},
             {'learning_origin': 'production'},
             {'data': {'task': 'Unbound replacement input'}},
             {'native_ready': True},
         ):
-            with self.subTest(changes=changes), self.assertRaises(ValueError):
-                validate({**value, **changes})
+            with self.subTest(changes=deltas), self.assertRaises(ValueError):
+                validate({**item_value, **deltas})
 
-    def test_actual_receipt_replay_and_cleanup_keep_operation_identity_and_exact_hashes(self):
-        workspace = self.workspace()
-        value = materialization()
-        receipt = workspace.prepare('operation-1', 1, value)
-        self.assertEqual(receipt['operation_id'], 'operation-1')
-        self.assertEqual((receipt['role'], receipt['purpose']), ('improver', 'improve_propose'))
-        self.assertNotIn('trial_id', receipt)
+    def test_actual_receipt_rerun_and_teardown_keep_operation_identity_and_exact_hashes(self):
+        sandbox = self.workspace()
+        item_value = materialization()
+        ticket = sandbox.prepare('operation-1', 1, item_value)
+        self.assertEqual(ticket['operation_id'], 'operation-1')
+        self.assertEqual((ticket['role'], ticket['purpose']), ('improver', 'improve_propose'))
+        self.assertNotIn('trial_id', ticket)
         self.assertEqual(
-            receipt['input_hash'], hashlib.sha256(IM._json(value).encode()).hexdigest()
+            ticket['input_hash'],
+            hashlib.sha256(improvement_store_mod._json(item_value).encode()).hexdigest(),
         )
-        self.assertEqual(workspace.validate(receipt), value)
-        self.assertEqual(workspace.prepare('operation-1', 1, value), receipt)
-        self.assertTrue(workspace.cleanup_proven('operation-1', 1, receipt))
-        self.assertFalse(Path(receipt['path']).exists())
+        self.assertEqual(sandbox.validate(ticket), item_value)
+        self.assertEqual(sandbox.prepare('operation-1', 1, item_value), ticket)
+        self.assertTrue(sandbox.cleanup_proven('operation-1', 1, ticket))
+        self.assertFalse(Path(ticket['path']).exists())
         with self.assertRaises(ValueError):
-            workspace.prepare('operation-1', 1, value)
+            sandbox.prepare('operation-1', 1, item_value)
 
     def test_solver_and_operation_share_actual_brain_lock_but_other_brain_is_independent(self):
-        workspace = self.workspace()
+        sandbox = self.workspace()
         held = self.barrier.acquire_brain_execution('brain-1')
         self.assertIsNotNone(held)
         try:
-            self.assertIsNone(workspace.acquire_execution('brain-1', 'operation-1', 1))
-            other = workspace.acquire_execution('brain-2', 'operation-2', 1)
-            self.assertIsNotNone(other)
-            workspace.release_execution(other)
+            self.assertIsNone(sandbox.acquire_execution('brain-1', 'operation-1', 1))
+            counterpart = sandbox.acquire_execution('brain-2', 'operation-2', 1)
+            self.assertIsNotNone(counterpart)
+            sandbox.release_execution(counterpart)
         finally:
             held.close()
-        owned = workspace.acquire_execution('brain-1', 'operation-1', 1)
-        self.assertIsNotNone(owned)
+        claimed = sandbox.acquire_execution('brain-1', 'operation-1', 1)
+        self.assertIsNotNone(claimed)
         try:
             self.assertIsNone(self.barrier.acquire_brain_execution('brain-1'))
-            self.assertFalse(workspace.cleanup_proven('operation-1', 1, None))
+            self.assertFalse(sandbox.cleanup_proven('operation-1', 1, None))
         finally:
-            workspace.release_execution(owned)
+            sandbox.release_execution(claimed)
 
-    def test_cleanup_without_journal_cannot_delete_unproven_owner_files(self):
-        workspace = self.workspace()
-        path, _ = workspace._paths('operation-1', 1)
-        path.mkdir(parents=True)
-        sentinel = path / 'owner.txt'
-        sentinel.write_text('Unproven owner content')
+    def test_teardown_without_journal_may_not_delete_unproven_owner_files(self):
+        sandbox = self.workspace()
+        file_path, _ = sandbox._paths('operation-1', 1)
+        file_path.mkdir(parents=True)
+        sentinel_value = file_path / 'owner.txt'
+        sentinel_value.write_text('Unproven owner content')
         with self.assertRaisesRegex(ValueError, 'unproven'):
-            workspace.cleanup_proven('operation-1', 1, None)
-        self.assertEqual(sentinel.read_text(), 'Unproven owner content')
+            sandbox.cleanup_proven('operation-1', 1, None)
+        self.assertEqual(sentinel_value.read_text(), 'Unproven owner content')
 
-    def test_corrupt_or_foreign_receipt_never_deletes_actual_workspace(self):
-        workspace = self.workspace()
-        receipt = workspace.prepare('operation-1', 1, materialization())
-        path, journal = workspace._paths('operation-1', 1)
-        original = journal.read_bytes()
-        for field, value in (
+    def test_tampered_or_alien_receipt_never_deletes_actual_workspace(self):
+        sandbox = self.workspace()
+        ticket = sandbox.prepare('operation-1', 1, materialization())
+        file_path, journal = sandbox._paths('operation-1', 1)
+        pristine = journal.read_bytes()
+        for attribute_name, item_value in (
             ('path', str(self.root)),
             ('operation_id', 'other-op'),
             ('role', 'semantic_reviewer'),
             ('input_hash', 'f' * 64),
             ('attempt', True),
         ):
-            with self.subTest(field=field), self.assertRaises(ValueError):
-                workspace.cleanup_proven('operation-1', 1, {**receipt, field: value})
-            self.assertTrue((path / 'input.json').is_file())
+            with self.subTest(field=attribute_name), self.assertRaises(ValueError):
+                sandbox.cleanup_proven('operation-1', 1, {**ticket, attribute_name: item_value})
+            self.assertTrue((file_path / 'input.json').is_file())
         for corrupt in (b'not-json', b'{}', b'x' * 16385):
             journal.write_bytes(corrupt)
             with self.subTest(corrupt=corrupt[:12]), self.assertRaises(ValueError):
-                workspace.cleanup_proven('operation-1', 1, receipt)
-            self.assertTrue(path.exists())
-        journal.write_bytes(original)
-        self.assertTrue(workspace.cleanup_proven('operation-1', 1, receipt))
+                sandbox.cleanup_proven('operation-1', 1, ticket)
+            self.assertTrue(file_path.exists())
+        journal.write_bytes(pristine)
+        self.assertTrue(sandbox.cleanup_proven('operation-1', 1, ticket))
 
-    def test_modified_input_and_cross_role_materialization_cannot_replay(self):
-        workspace = self.workspace()
-        value = materialization()
-        receipt = workspace.prepare('operation-1', 1, value)
-        input_path = Path(receipt['input_path'])
+    def test_modified_input_and_cross_role_materialization_may_not_rerun(self):
+        sandbox = self.workspace()
+        item_value = materialization()
+        ticket = sandbox.prepare('operation-1', 1, item_value)
+        input_path = Path(ticket['input_path'])
         input_path.chmod(0o600)
         input_path.write_text('{}')
         with self.assertRaisesRegex(ValueError, 'input_changed'):
-            workspace.validate(receipt)
+            sandbox.validate(ticket)
         with self.assertRaises(ValueError):
-            workspace.prepare('operation-1', 1, value)
-        self.assertTrue(workspace.cleanup_proven('operation-1', 1, receipt))
+            sandbox.prepare('operation-1', 1, item_value)
+        self.assertTrue(sandbox.cleanup_proven('operation-1', 1, ticket))
 
-    def test_other_process_lifetime_blocks_cleanup_and_solver_until_host_death(self):
-        workspace = self.workspace()
-        receipt = workspace.prepare('operation-1', 1, materialization())
+    def test_other_process_lifetime_blocks_teardown_and_solver_until_host_death(self):
+        sandbox = self.workspace()
+        ticket = sandbox.prepare('operation-1', 1, materialization())
         code = (
             'import sys; from pathlib import Path; '
             'from improvement_sandbox import TrialWorkspace; '
@@ -180,7 +189,7 @@ class OperationWorkspaceTests(unittest.TestCase):
             "h=w.acquire_execution('brain-1','operation-1',1); "
             "assert h is not None; print('held',flush=True); sys.stdin.readline()"
         )
-        child = _REAL_POPEN(
+        subproc = _REAL_POPEN(
             [
                 sys.executable,
                 '-c',
@@ -197,41 +206,39 @@ class OperationWorkspaceTests(unittest.TestCase):
         try:
             ready = queue.Queue()
             threading.Thread(
-                target=lambda: ready.put(child.stdout.readline().strip()), daemon=True
+                target=lambda: ready.put(subproc.stdout.readline().strip()), daemon=True
             ).start()
             self.assertEqual(ready.get(timeout=20), 'held')
             self.assertIsNone(self.barrier.acquire_brain_execution('brain-1'))
-            self.assertFalse(workspace.cleanup_proven('operation-1', 1, receipt))
-            child.kill()
-            child.communicate(timeout=10)
-            self.assertTrue(workspace.cleanup_proven('operation-1', 1, receipt))
+            self.assertFalse(sandbox.cleanup_proven('operation-1', 1, ticket))
+            subproc.kill()
+            subproc.communicate(timeout=10)
+            self.assertTrue(sandbox.cleanup_proven('operation-1', 1, ticket))
             held = self.barrier.acquire_brain_execution('brain-1')
             self.assertIsNotNone(held)
             held.close()
         finally:
-            if child.poll() is None:
-                child.kill()
-                child.communicate(timeout=10)
+            if subproc.poll() is None:
+                subproc.kill()
+                subproc.communicate(timeout=10)
 
     def test_owning_runner_cleans_without_releasing_brain_or_attempt_lifetime(self):
-        workspace = self.workspace()
-        receipt = workspace.prepare('operation-1', 1, materialization())
-        owned = workspace.acquire_execution('brain-1', 'operation-1', 1)
-        self.assertIsNotNone(owned)
+        sandbox = self.workspace()
+        ticket = sandbox.prepare('operation-1', 1, materialization())
+        claimed = sandbox.acquire_execution('brain-1', 'operation-1', 1)
+        self.assertIsNotNone(claimed)
         try:
-            method = getattr(workspace, 'cleanup_owned', None)
-            self.assertTrue(
-                callable(method), 'Owned cleanup must retain both actual lifetime locks'
-            )
+            verb = getattr(sandbox, 'cleanup_owned', None)
+            self.assertTrue(callable(verb), 'Owned cleanup must retain both actual lifetime locks')
             with self.assertRaises(ValueError):
-                method('operation-1', 1, receipt, (owned[0], owned[1]))
-            self.assertTrue(method('operation-1', 1, receipt, owned))
+                verb('operation-1', 1, ticket, (claimed[0], claimed[1]))
+            self.assertTrue(verb('operation-1', 1, ticket, claimed))
             self.assertIsNone(self.barrier.acquire_brain_execution('brain-1'))
-            self.assertFalse(workspace.cleanup_proven('operation-1', 1, receipt))
+            self.assertFalse(sandbox.cleanup_proven('operation-1', 1, ticket))
         finally:
-            workspace.release_execution(owned)
+            sandbox.release_execution(claimed)
         with self.assertRaises(ValueError):
-            method('operation-1', 1, receipt, owned)
+            verb('operation-1', 1, ticket, claimed)
 
 
 if __name__ == '__main__':

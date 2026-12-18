@@ -1,4 +1,4 @@
-"""Actual SQLite/encrypted observation2 storage; no native/provider calls."""
+"""Genuine SQLite plus encrypted observation2 storage; no native or provider call."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -10,11 +10,11 @@ import unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import improvement_store as IM
+import improvement_store as improvement_store_mod
 from improvement_blobs import AssetUnavailable
-import test_improvement_trials as T
-import test_improvement_operation_execution as O
-import test_improvement_native_observation as P
+import test_improvement_trials as task_mod
+import test_improvement_operation_execution as ops_mod
+import test_improvement_native_observation as profile_mod
 
 
 class StorageCases:
@@ -30,16 +30,21 @@ class StorageCases:
         return self.evidence.read(self.owner, self.identifier, 1, sequence)
 
     def worker(self, sequence=2, source_sequence=1, kind='engine_event'):
-        body = {'type': kind, **{key: self.receipt[key] for key in self.identity_keys}}
+        body_bytes = {
+            'type': kind,
+            **{lookup_key: self.receipt[lookup_key] for lookup_key in self.identity_keys},
+        }
         if kind == 'engine_event':
-            body['event'] = {'type': 'usage', 'usage': None, 'content': 'Đối soát 😀\r\n\x00'}
+            body_bytes['event'] = {'type': 'usage', 'usage': None, 'content': 'Đối soát 😀\r\n\x00'}
         if kind == 'worker_ready':
-            body['capability_hash'] = 'd' * 64
+            body_bytes['capability_hash'] = 'd' * 64
         if kind == 'worker_complete':
-            body['tool_denials'] = []
+            body_bytes['tool_denials'] = []
             if self.kind == 'trial':
-                body['fixture_events'] = []
-        return P.packet(body, sequence=sequence, source='worker', source_sequence=source_sequence)
+                body_bytes['fixture_events'] = []
+        return profile_mod.packet(
+            body_bytes, sequence=sequence, source='worker', source_sequence=source_sequence
+        )
 
     def old_packet(self, sequence=1):
         return {
@@ -47,12 +52,12 @@ class StorageCases:
             'sequence': sequence,
             'type': 'worker_ready',
             'capability_hash': 'd' * 64,
-            **{key: self.receipt[key] for key in self.identity_keys},
+            **{lookup_key: self.receipt[lookup_key] for lookup_key in self.identity_keys},
         }
 
     def rows(self):
-        with closing(self.store._conn()) as connection:
-            return connection.execute(
+        with closing(self.store._conn()) as conn:
+            return conn.execute(
                 'SELECT * FROM '
                 + self.table
                 + ' WHERE '
@@ -83,32 +88,37 @@ class StorageCases:
             reason='cancelled',
         )
 
-    def test_v2_encrypted_roundtrip_metadata_exact_hash_defensive_and_replay(self):
-        first = self.append(P.offer())
-        value = self.worker()
-        saved = self.append(value)
-        self.assertEqual(saved['kind'], 'engine_event')
-        self.assertEqual(saved['payload_hash'], hashlib.sha256(P.canonical(value)).hexdigest())
-        self.assertEqual(self.append(value), saved)
-        self.assertEqual(self.append(P.offer()), first)
-        observed = self.read(2)
-        self.assertEqual(observed, value)
-        observed['body']['event']['content'] = 'mutated'
-        self.assertEqual(self.read(2), value)
-        self.assertEqual([row['kind'] for row in self.rows()], ['launch_offer', 'engine_event'])
+    def test_v2_encrypted_roundtrip_metadata_exact_hash_defensive_and_rerun(self):
+        initial = self.append(profile_mod.offer())
+        item_value = self.worker()
+        persisted = self.append(item_value)
+        self.assertEqual(persisted['kind'], 'engine_event')
+        self.assertEqual(
+            persisted['payload_hash'], hashlib.sha256(profile_mod.canonical(item_value)).hexdigest()
+        )
+        self.assertEqual(self.append(item_value), persisted)
+        self.assertEqual(self.append(profile_mod.offer()), initial)
+        seen = self.read(2)
+        self.assertEqual(seen, item_value)
+        seen['body']['event']['content'] = 'mutated'
+        self.assertEqual(self.read(2), item_value)
+        self.assertEqual(
+            [db_row['kind'] for db_row in self.rows()], ['launch_offer', 'engine_event']
+        )
         hashes = json.loads(self.rows()[1]['blob_hashes_json'])
         self.assertNotEqual(
-            self.blobs._path(self.owner.brain_id, hashes[0]).read_bytes(), P.canonical(value)
+            self.blobs._path(self.owner.brain_id, hashes[0]).read_bytes(),
+            profile_mod.canonical(item_value),
         )
-        other = copy.deepcopy(value)
-        other['body']['event']['usage'] = {'input_tokens': 9}
-        with self.assertRaises(IM.ConflictError):
-            self.append(other)
+        counterpart = copy.deepcopy(item_value)
+        counterpart['body']['event']['usage'] = {'input_tokens': 9}
+        with self.assertRaises(improvement_store_mod.ConflictError):
+            self.append(counterpart)
 
-    def test_v2_completion_permits_actual_drain_then_freezes_active_trace(self):
-        self.append(P.offer())
+    def test_v2_completion_permits_actual_flush_then_freezes_active_trace(self):
+        self.append(profile_mod.offer())
         self.append(self.worker(kind='worker_complete'))
-        drained = P.packet(
+        drained = profile_mod.packet(
             {
                 'type': 'drained',
                 'root_terminal': True,
@@ -120,86 +130,91 @@ class StorageCases:
             sequence=3,
             source_sequence=2,
         )
-        saved = self.append(drained)
-        self.assertEqual(saved['kind'], 'drained')
-        self.assertEqual(self.append(drained), saved)
-        with self.assertRaises(IM.ConflictError):
+        persisted = self.append(drained)
+        self.assertEqual(persisted['kind'], 'drained')
+        self.assertEqual(self.append(drained), persisted)
+        with self.assertRaises(improvement_store_mod.ConflictError):
             self.append(self.worker(4, 2))
 
     def test_no_v1_packet_can_join_v2_attempt(self):
-        self.append(P.offer())
-        with self.assertRaises((ValueError, IM.ConflictError)):
+        self.append(profile_mod.offer())
+        with self.assertRaises((ValueError, improvement_store_mod.ConflictError)):
             self.append(self.old_packet(2))
         self.assertEqual(len(self.rows()), 1)
 
-    def test_no_v2_replay_or_append_can_join_v1_attempt(self):
-        first = self.append(self.old_packet())
-        with self.assertRaises((ValueError, IM.ConflictError)):
-            self.append(P.offer())
-        value = self.worker()
-        with self.assertRaises((ValueError, IM.ConflictError)):
-            self.append(value)
-        self.assertEqual(self.append(self.old_packet()), first)
+    def test_no_v2_rerun_or_append_can_join_v1_attempt(self):
+        initial = self.append(self.old_packet())
+        with self.assertRaises((ValueError, improvement_store_mod.ConflictError)):
+            self.append(profile_mod.offer())
+        item_value = self.worker()
+        with self.assertRaises((ValueError, improvement_store_mod.ConflictError)):
+            self.append(item_value)
+        self.assertEqual(self.append(self.old_packet()), initial)
 
-    def test_v2_foreign_incarnation_identity_and_global_source_gap_refuse(self):
-        self.append(P.offer())
+    def test_v2_alien_incarnation_identity_and_global_source_gap_decline(self):
+        self.append(profile_mod.offer())
         invalid = [
             self.worker(3),
             self.worker(2, 2),
             {**self.worker(), 'worker_birth': 401},
             {**self.worker(), 'launch_nonce': '9' * 64},
         ]
-        foreign = self.worker()
-        foreign['body']['input_hash'] = 'f' * 64
-        invalid.append(foreign)
-        for value in invalid:
-            with self.subTest(value=value), self.assertRaises((ValueError, IM.ConflictError)):
-                self.append(value)
+        alien = self.worker()
+        alien['body']['input_hash'] = 'f' * 64
+        invalid.append(alien)
+        for item_value in invalid:
+            with (
+                self.subTest(value=item_value),
+                self.assertRaises((ValueError, improvement_store_mod.ConflictError)),
+            ):
+                self.append(item_value)
         self.assertEqual(len(self.rows()), 1)
 
-    def test_late_gapped_usage_requires_original_writer_and_never_reopens_authority(self):
-        self.append(P.offer())
-        stopped = self.terminal()
-        value = self.worker(9, 7)
-        with self.assertRaises(IM.ConflictError):
-            self.append(value)
-        with self.assertRaises(IM.ConflictError):
-            self.append(value, late=True, attempt=1, lease_token='foreign')
-        saved = self.append(value, late=True, attempt=1)
-        self.assertTrue(saved['late'])
-        self.assertEqual(self.read(9), value)
+    def test_tardy_gapped_usage_requires_original_writer_and_never_reopens_authority(self):
+        self.append(profile_mod.offer())
+        halted = self.terminal()
+        item_value = self.worker(9, 7)
+        with self.assertRaises(improvement_store_mod.ConflictError):
+            self.append(item_value)
+        with self.assertRaises(improvement_store_mod.ConflictError):
+            self.append(item_value, late=True, attempt=1, lease_token='foreign')
+        persisted = self.append(item_value, late=True, attempt=1)
+        self.assertTrue(persisted['late'])
+        self.assertEqual(self.read(9), item_value)
         self.append(self.worker(5, 3), late=True, attempt=1)
-        self.assertEqual(self.append(value, late=True, attempt=1), saved)
-        current = self.execution.get(self.owner, self.identifier)
+        self.assertEqual(self.append(item_value, late=True, attempt=1), persisted)
+        present = self.execution.get(self.owner, self.identifier)
         self.assertEqual(
-            (current['status'], current['generation']), (stopped['status'], stopped['generation'])
+            (present['status'], present['generation']), (halted['status'], halted['generation'])
         )
         self.assertEqual(
-            self.execution.ledger.get(current['attempts'][0]['call_id'])['status'], 'interrupted'
+            self.execution.ledger.get(present['attempts'][0]['call_id'])['status'], 'interrupted'
         )
 
-    def test_late_usage_without_first_binding_anchor_fails_explicitly(self):
+    def test_tardy_usage_without_first_binding_anchor_fails_explicitly(self):
         self.terminal()
-        with self.assertRaisesRegex((ValueError, IM.ConflictError), 'binding_anchor_missing'):
+        with self.assertRaisesRegex(
+            (ValueError, improvement_store_mod.ConflictError), 'binding_anchor_missing'
+        ):
             self.append(self.worker(9, 7), late=True, attempt=1)
         self.assertEqual(self.rows(), [])
 
-    def test_prior_encrypted_anchor_must_verify_for_read_append_and_replay(self):
-        self.append(P.offer())
+    def test_prior_encrypted_anchor_must_confirm_for_read_append_and_rerun(self):
+        self.append(profile_mod.offer())
         hashes = json.loads(self.rows()[0]['blob_hashes_json'])
         self.blobs._path(self.owner.brain_id, hashes[0]).unlink()
-        for action in (
+        for step in (
             lambda: self.read(1),
             lambda: self.append(self.worker()),
-            lambda: self.append(P.offer()),
+            lambda: self.append(profile_mod.offer()),
         ):
-            with self.subTest(action=action), self.assertRaises(AssetUnavailable):
-                action()
+            with self.subTest(action=step), self.assertRaises(AssetUnavailable):
+                step()
 
-    def test_v2_second_lease_check_after_actual_encrypted_write_prevents_commit(self):
-        self.append(P.offer())
-        with closing(self.store._conn()) as connection:
-            until = connection.execute(
+    def test_v2_second_lease_check_after_actual_encrypted_write_stops_commit(self):
+        self.append(profile_mod.offer())
+        with closing(self.store._conn()) as conn:
+            until = conn.execute(
                 'SELECT lease_until FROM '
                 + self.attempt_table
                 + ' WHERE '
@@ -208,18 +223,18 @@ class StorageCases:
                 (self.identifier,),
             ).fetchone()[0]
         clock = [until - 1]
-        original = self.blobs.write
+        pristine = self.blobs.write
 
-        def delayed(*args, **kwargs):
-            result = original(*args, **kwargs)
+        def postponed(*positional, **named):
+            outcome = pristine(*positional, **named)
             clock[0] = until + 1
-            return result
+            return outcome
 
         with (
             patch.object(time, 'time', side_effect=lambda: clock[0]),
-            patch.object(self.blobs, 'write', side_effect=delayed),
+            patch.object(self.blobs, 'write', side_effect=postponed),
         ):
-            with self.assertRaises(IM.ConflictError):
+            with self.assertRaises(improvement_store_mod.ConflictError):
                 self.append(self.worker())
         self.assertEqual(len(self.rows()), 1)
 
@@ -228,7 +243,7 @@ class TrialObservationStorageTests(StorageCases, unittest.TestCase):
     def setUp(self):
         from improvement_trial_evidence import TrialEvidence
 
-        self.fixture = T.TrialStoreTests()
+        self.fixture = task_mod.TrialStoreTests()
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.execution = self.fixture.trials
@@ -246,9 +261,9 @@ class TrialObservationStorageTests(StorageCases, unittest.TestCase):
         self.identifier = self.row['trial_id']
         self.evidence = TrialEvidence(self.execution)
         self.identity_keys = ('trial_id', 'attempt', 'input_hash')
-        with closing(self.store._conn()) as connection:
+        with closing(self.store._conn()) as conn:
             self.receipt = json.loads(
-                connection.execute(
+                conn.execute(
                     'SELECT workspace_json FROM improvement_trial_attempts WHERE trial_id=? AND attempt=1',
                     (self.identifier,),
                 ).fetchone()[0]
@@ -259,7 +274,7 @@ class OperationObservationStorageTests(StorageCases, unittest.TestCase):
     def setUp(self):
         from improvement_operation_evidence import OperationEvidence
 
-        self.fixture = O.OperationExecutionTests()
+        self.fixture = ops_mod.OperationExecutionTests()
         self.fixture.setUp()
         self.addCleanup(self.fixture.doCleanups)
         self.execution = self.fixture.execution()

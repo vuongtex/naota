@@ -1,4 +1,4 @@
-"""Engineering capability seams at real owner/DB boundaries; no native readiness proof."""
+"""Engineering capability seams at the real owner and database boundaries; no proof of native readiness."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -26,251 +26,265 @@ CONTROLS = ({}, {'account_ready': 0, 'domain': 'ordinary'})
 
 @contextmanager
 def scratch(case_type):
-    """Compose fixture setup without inheriting its historical test discovery."""
-    fixture = case_type()
-    originals = [(subprocess, name, getattr(subprocess, name)) for name in ('run', 'Popen')]
-    for module, names in (
+    """Set up the compose fixture without inheriting its historical test discovery."""
+    sample = case_type()
+    originals = [(subprocess, label, getattr(subprocess, label)) for label in ('run', 'Popen')]
+    for imported_module, labels in (
         (operation_fixtures.US, ('_PATH', '_EVENTS_PATH', '_TELEMETRY_ERRORS')),
         (operation_fixtures.UI, ('_EVENTS_PATH', 'DB_PATH', '_claude_dir', '_codex_dir')),
     ):
-        originals.extend((module, name, getattr(module, name)) for name in names)
+        originals.extend(
+            (imported_module, label, getattr(imported_module, label)) for label in labels
+        )
 
     def cleanup(current):
-        # Preserve registered LIFO order across nested fixtures. These fixtures
-        # register synchronous callbacks; the outer test owns all async runs.
+        # Keep the registered LIFO order across nested fixtures. They register
+        # synchronous callbacks, while the outer test owns every async run.
         while current._cleanups:
-            callback, args, kwargs = current._cleanups.pop()
-            owner = getattr(callback, '__self__', None)
+            hook, arguments, kwargs = current._cleanups.pop()
+            holder = getattr(hook, '__self__', None)
             if (
-                isinstance(owner, unittest.TestCase)
-                and getattr(callback, '__func__', None) is unittest.TestCase.doCleanups
+                isinstance(holder, unittest.TestCase)
+                and getattr(hook, '__func__', None) is unittest.TestCase.doCleanups
             ):
-                cleanup(owner)
+                cleanup(holder)
             else:
-                callback(*args, **kwargs)
+                hook(*arguments, **kwargs)
 
     try:
-        fixture.setUp()
-        yield fixture
+        sample.setUp()
+        yield sample
     finally:
-        chain, current = [], fixture
+        chain, current = [], sample
         while isinstance(current, unittest.TestCase):
             chain.append(current)
             current = getattr(current, 'f', None)
         for current in chain:
             cleanup(current)
-            directory = getattr(current, 'directory', None)
-            if directory is not None:
-                current.assertFalse(Path(directory.name).exists())
-        for module, name, original in originals:
-            fixture.assertIs(
-                getattr(module, name), original, 'Scratch fixture did not restore ' + name
+            folder = getattr(current, 'directory', None)
+            if folder is not None:
+                current.assertFalse(Path(folder.name).exists())
+        for imported_module, label, pristine in originals:
+            sample.assertIs(
+                getattr(imported_module, label),
+                pristine,
+                'Scratch fixture did not restore ' + label,
             )
 
 
 class AdmissionFenceTests(unittest.TestCase):
     def test_marked_capabilities_reserve_no_qualification_trial_or_call(self):
-        for markers in REFUSALS:
-            with self.subTest(markers=markers), scratch(admission_fixtures.AdmissionTests) as f:
-                ordinary = copy.deepcopy(f.verified)
-                f.verify.return_value = {**ordinary, **markers}
+        for flags in REFUSALS:
+            with self.subTest(markers=flags), scratch(admission_fixtures.AdmissionTests) as f:
+                regular = copy.deepcopy(f.verified)
+                f.verify.return_value = {**regular, **flags}
                 with self.assertRaisesRegex(ValueError, 'trial_native_unavailable'):
                     f.admit()
                 f.verify.assert_called_once()
                 f.assert_no_admission()
                 self.assertEqual(
-                    f.verify.return_value['capability_hash'], ordinary['capability_hash']
+                    f.verify.return_value['capability_hash'], regular['capability_hash']
                 )
 
-    def test_ordinary_capabilities_keep_real_owner_admission(self):
-        for markers in CONTROLS:
-            with self.subTest(markers=markers), scratch(admission_fixtures.AdmissionTests) as f:
-                f.verify.return_value = {**f.verified, **markers}
-                admitted = f.admit()
-                row = f.admission.trials.get(f.owner, admitted.trial_id)
-                self.assertEqual(row['status'], 'reserved')
-                for table in ('improvement_qualification', 'improvement_trials', 'agent_calls'):
-                    self.assertEqual(f.count(table), 1, table)
+    def test_ordinary_capabilities_keep_genuine_owner_admission(self):
+        for flags in CONTROLS:
+            with self.subTest(markers=flags), scratch(admission_fixtures.AdmissionTests) as f:
+                f.verify.return_value = {**f.verified, **flags}
+                accepted = f.admit()
+                db_row = f.admission.trials.get(f.owner, accepted.trial_id)
+                self.assertEqual(db_row['status'], 'reserved')
+                for relation in ('improvement_qualification', 'improvement_trials', 'agent_calls'):
+                    self.assertEqual(f.count(relation), 1, relation)
                 self.assertEqual(f.count('improvement_qualification_claims'), 2)
-                with closing(f.store._conn()) as connection:
-                    call = connection.execute('SELECT status,engine_at FROM agent_calls').fetchone()
-                self.assertEqual(tuple(call), ('reserved', None))
+                with closing(f.store._conn()) as conn:
+                    invocation = conn.execute('SELECT status,engine_at FROM agent_calls').fetchone()
+                self.assertEqual(tuple(invocation), ('reserved', None))
 
 
 class OperationReservationFenceTests(unittest.TestCase):
-    def test_marked_capabilities_leave_real_operation_pending_without_call(self):
-        for markers in REFUSALS:
+    def test_marked_capabilities_leave_genuine_operation_waiting_without_call(self):
+        for flags in REFUSALS:
             with (
-                self.subTest(markers=markers),
+                self.subTest(markers=flags),
                 scratch(operation_fixtures.OperationExecutionTests) as f,
             ):
-                service = f.execution()
-                capability = {'supported': True, 'capability_hash': 'c' * 64, **markers}
+                svc = f.execution()
+                capability = {'supported': True, 'capability_hash': 'c' * 64, **flags}
                 with patch(
                     'improvement_operation_adapter.ClaudeOperationAdapter.verify',
                     return_value=capability,
                 ) as verify:
                     with self.assertRaisesRegex(ValueError, 'operation_native_unavailable'):
-                        service.reserve(
+                        svc.reserve(
                             f.owner,
                             f.operation['operation_id'],
                             expected_generation=1,
                             event_key='qualification-fence-reserve',
                         )
                 verify.assert_called_once()
-                row = service.get(f.owner, f.operation['operation_id'])
-                self.assertEqual((row['status'], row['attempts']), ('pending', []))
-                with closing(f.store._conn()) as connection:
+                db_row = svc.get(f.owner, f.operation['operation_id'])
+                self.assertEqual((db_row['status'], db_row['attempts']), ('pending', []))
+                with closing(f.store._conn()) as conn:
                     self.assertEqual(
-                        connection.execute('SELECT COUNT(*) FROM agent_calls').fetchone()[0], 0
+                        conn.execute('SELECT COUNT(*) FROM agent_calls').fetchone()[0], 0
                     )
                     self.assertEqual(
-                        connection.execute(
+                        conn.execute(
                             'SELECT COUNT(*) FROM improvement_operation_attempts'
                         ).fetchone()[0],
                         0,
                     )
 
-    def test_ordinary_capabilities_keep_real_operation_reservation(self):
-        for markers in CONTROLS:
+    def test_ordinary_capabilities_keep_genuine_operation_reservation(self):
+        for flags in CONTROLS:
             with (
-                self.subTest(markers=markers),
+                self.subTest(markers=flags),
                 scratch(operation_fixtures.OperationExecutionTests) as f,
             ):
-                service = f.execution()
-                capability = {'supported': True, 'capability_hash': 'c' * 64, **markers}
+                svc = f.execution()
+                capability = {'supported': True, 'capability_hash': 'c' * 64, **flags}
                 with patch(
                     'improvement_operation_adapter.ClaudeOperationAdapter.verify',
                     return_value=capability,
                 ):
-                    row = service.reserve(
+                    db_row = svc.reserve(
                         f.owner,
                         f.operation['operation_id'],
                         expected_generation=1,
                         event_key='ordinary-fence-control',
                     )
-                self.assertEqual((row['status'], len(row['attempts'])), ('reserved', 1))
-                call = service.ledger.get(row['attempts'][0]['call_id'])
-                self.assertEqual((call['status'], call['engine_at']), ('reserved', None))
+                self.assertEqual((db_row['status'], len(db_row['attempts'])), ('reserved', 1))
+                invocation = svc.ledger.get(db_row['attempts'][0]['call_id'])
+                self.assertEqual(
+                    (invocation['status'], invocation['engine_at']), ('reserved', None)
+                )
 
 
 class TrialRunnerFenceTests(unittest.IsolatedAsyncioTestCase):
     async def exercise(self, markers, *, refused):
         with scratch(trial_runner_fixtures.TrialRunnerTests) as f:
-            # The existing synthetic adapter retains its real packet/start/cleanup flow.
-            # Only its capability result is the deliberate engineering seam.
-            def factory(*args, **kwargs):
-                adapter = f.factory(*args, **kwargs)
-                verify = adapter.verify
-                adapter.verify = lambda: {**verify(), **markers}
-                return adapter
+            # The synthetic adapter that already exists keeps its genuine packet, start and cleanup flow.
+            # Only the capability result it reports is the intended engineering seam.
+            def factory(*positional, **named):
+                bridge = f.factory(*positional, **named)
+                verify = bridge.verify
+                bridge.verify = lambda: {**verify(), **markers}
+                return bridge
 
-            runner = f.runner(adapter_factory=factory)
+            exec_runner = f.runner(adapter_factory=factory)
             with (
-                patch.object(runner, 'context_loader', wraps=runner.context_loader) as context,
+                patch.object(
+                    exec_runner, 'context_loader', wraps=exec_runner.context_loader
+                ) as ctx,
                 patch.object(
                     f.f.trials, 'materialize', wraps=f.f.trials.materialize
                 ) as materialize,
-                patch.object(f.f.trials, 'start_engine', wraps=f.f.trials.start_engine) as start,
+                patch.object(f.f.trials, 'start_engine', wraps=f.f.trials.start_engine) as begin,
             ):
-                result = await runner.run(f.f.owner, f.trial['trial_id'])
-            call = f.call()
+                outcome = await exec_runner.run(f.f.owner, f.trial['trial_id'])
+            invocation = f.call()
             self.assertEqual(len(f.adapters), 1)
             if refused:
-                self.assertEqual(result['status'], 'not_run')
+                self.assertEqual(outcome['status'], 'not_run')
                 self.assertEqual(
-                    result['attempts'][0]['failure_reason'], 'unsupported_configuration'
+                    outcome['attempts'][0]['failure_reason'], 'unsupported_configuration'
                 )
-                self.assertEqual((call['status'], call['engine_at']), ('refunded', None))
+                self.assertEqual(
+                    (invocation['status'], invocation['engine_at']), ('refunded', None)
+                )
                 self.assertEqual(f.recorders, [])
                 self.assertNotIn('execute', f.log)
-                context.assert_not_called()
+                ctx.assert_not_called()
                 materialize.assert_not_called()
-                start.assert_not_called()
+                begin.assert_not_called()
             else:
-                self.assertEqual(result['status'], 'completed')
-                self.assertEqual(call['status'], 'ok')
-                self.assertIsNotNone(call['engine_at'])
-                context.assert_called_once()
+                self.assertEqual(outcome['status'], 'completed')
+                self.assertEqual(invocation['status'], 'ok')
+                self.assertIsNotNone(invocation['engine_at'])
+                ctx.assert_called_once()
                 materialize.assert_called_once()
-                start.assert_called_once()
+                begin.assert_called_once()
                 self.assertTrue(f.closed.is_set())
                 self.assertLess(f.log.index('recorder-created'), f.log.index('ack'))
             self.assertEqual(len(f.f.ledger.rows()), 1)
-            lifetime = f.f.trials.workspace.acquire_brain_execution(f.f.owner.brain_id)
-            self.assertIsNotNone(lifetime, 'Runner retained the brain execution lifetime')
-            lifetime.close()
+            ttl = f.f.trials.workspace.acquire_brain_execution(f.f.owner.brain_id)
+            self.assertIsNotNone(ttl, 'Runner retained the brain execution lifetime')
+            ttl.close()
 
     async def test_marked_capabilities_refund_claim_before_context_materialization_or_query(self):
-        for markers in REFUSALS:
-            with self.subTest(markers=markers):
-                await self.exercise(markers, refused=True)
+        for flags in REFUSALS:
+            with self.subTest(markers=flags):
+                await self.exercise(flags, refused=True)
 
-    async def test_ordinary_capabilities_keep_real_trial_start_and_settlement(self):
-        for markers in CONTROLS:
-            with self.subTest(markers=markers):
-                await self.exercise(markers, refused=False)
+    async def test_ordinary_capabilities_keep_genuine_trial_start_and_settlement(self):
+        for flags in CONTROLS:
+            with self.subTest(markers=flags):
+                await self.exercise(flags, refused=False)
 
 
 class OperationRunnerFenceTests(unittest.IsolatedAsyncioTestCase):
     async def exercise(self, markers, *, refused):
         with scratch(operation_runner_fixtures.OperationRunnerTests) as f:
-            runner = f.runner()
-            original_factory = runner.adapter_factory
+            exec_runner = f.runner()
+            pristine_factory = exec_runner.adapter_factory
             adapters = []
 
-            def factory(*args, **kwargs):
-                adapter = original_factory(*args, **kwargs)
-                verify = adapter.verify
-                adapter.verify = lambda: {**verify(), **markers}
-                adapters.append(adapter)
-                return adapter
+            def factory(*positional, **named):
+                bridge = pristine_factory(*positional, **named)
+                verify = bridge.verify
+                bridge.verify = lambda: {**verify(), **markers}
+                adapters.append(bridge)
+                return bridge
 
-            runner.adapter_factory = factory
+            exec_runner.adapter_factory = factory
             with (
                 patch.object(
                     f.execution, 'materialize', wraps=f.execution.materialize
                 ) as materialize,
-                patch.object(f.execution, 'start_engine', wraps=f.execution.start_engine) as start,
-                patch.object(runner, 'recorder_factory', wraps=runner.recorder_factory) as recorder,
+                patch.object(f.execution, 'start_engine', wraps=f.execution.start_engine) as begin,
+                patch.object(
+                    exec_runner, 'recorder_factory', wraps=exec_runner.recorder_factory
+                ) as recorder,
             ):
-                result = await runner.run(f.owner, f.row['operation_id'])
-            call = f.execution.ledger.get(result['attempts'][0]['call_id'])
+                outcome = await exec_runner.run(f.owner, f.row['operation_id'])
+            invocation = f.execution.ledger.get(outcome['attempts'][0]['call_id'])
             self.assertEqual(len(adapters), 1)
             if refused:
-                self.assertEqual(result['status'], 'not_run')
+                self.assertEqual(outcome['status'], 'not_run')
                 self.assertEqual(
-                    result['attempts'][0]['failure_reason'], 'unsupported_configuration'
+                    outcome['attempts'][0]['failure_reason'], 'unsupported_configuration'
                 )
-                self.assertEqual((call['status'], call['engine_at']), ('refunded', None))
+                self.assertEqual(
+                    (invocation['status'], invocation['engine_at']), ('refunded', None)
+                )
                 self.assertEqual(getattr(f, 'native_queries', 0), 0)
                 self.assertFalse(f.acked.is_set())
                 materialize.assert_not_called()
-                start.assert_not_called()
+                begin.assert_not_called()
                 recorder.assert_not_called()
             else:
-                self.assertEqual(result['status'], 'completed')
-                self.assertEqual(call['status'], 'ok')
-                self.assertIsNotNone(call['engine_at'])
+                self.assertEqual(outcome['status'], 'completed')
+                self.assertEqual(invocation['status'], 'ok')
+                self.assertIsNotNone(invocation['engine_at'])
                 self.assertEqual(f.native_queries, 1)
                 self.assertTrue(f.closed.is_set())
                 self.assertEqual(materialize.call_count, 2)
-                start.assert_called_once()
+                begin.assert_called_once()
                 recorder.assert_called_once()
             self.assertFalse(f.path().exists())
-            lifetime = f.execution.workspace.brain_barrier.acquire_brain_execution(f.owner.brain_id)
-            self.assertIsNotNone(lifetime, 'Runner retained the brain execution lifetime')
-            lifetime.close()
+            ttl = f.execution.workspace.brain_barrier.acquire_brain_execution(f.owner.brain_id)
+            self.assertIsNotNone(ttl, 'Runner retained the brain execution lifetime')
+            ttl.close()
 
     async def test_marked_capabilities_refund_claim_before_materialization_or_query(self):
-        for markers in REFUSALS:
-            with self.subTest(markers=markers):
-                await self.exercise(markers, refused=True)
+        for flags in REFUSALS:
+            with self.subTest(markers=flags):
+                await self.exercise(flags, refused=True)
 
-    async def test_ordinary_capabilities_keep_real_worker_start_and_settlement(self):
-        for markers in CONTROLS:
-            with self.subTest(markers=markers):
-                await self.exercise(markers, refused=False)
+    async def test_ordinary_capabilities_keep_genuine_worker_start_and_settlement(self):
+        for flags in CONTROLS:
+            with self.subTest(markers=flags):
+                await self.exercise(flags, refused=False)
 
 
 if __name__ == '__main__':
