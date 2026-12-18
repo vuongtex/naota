@@ -29462,14 +29462,6 @@ def _session_or_404(session_id: str):
     return None, JSONResponse({"error": "not found"}, status_code=404)
 
 
-# Form values the pin switches send for "on".
-_PIN_ON_VALUES = ("1", "true", "True", "on")
-
-
-def _form_flag_on(value) -> bool:
-    return str(value).strip() in _PIN_ON_VALUES
-
-
 def _assets_full_reply(vi_what: str, en_what: str):
     """400 answer for a chat that already holds the most documents or links it may have."""
     cap = sessions.SESSION_ASSETS_MAX
