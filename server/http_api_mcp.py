@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import ipaddress
 import json
 import re
@@ -170,14 +171,13 @@ def _auth(secrets):
 
 def _read_caps():
     """(wire bytes to keep, characters to return), depending on who consumes this result."""
-    try:
+    # when the audience cannot be read, the ordinary caps apply
+    with contextlib.suppress(Exception):
         import code_mode
         import tool_result_shaper
 
         if tool_result_shaper.audience() == 'raw':
             return RAW_READ_MAX, code_mode.CALL_RESULT_MAX
-    except Exception:
-        pass
     return MAX_READ, MAX_OUT
 
 
@@ -330,10 +330,10 @@ def _scrub(text, secrets_values):
 
 def _secret_values(secrets) -> list:
     """Everything of a connection that must stay hidden: key, its Basic encoding, extra headers."""
-    secrets = secrets or {}
-    hidden_by_auth = _auth(secrets)[2]
-    api_key = str(secrets.get('api_key') or '').strip()
-    ordered = [api_key, *hidden_by_auth, *_extra_headers(secrets).values()]
+    creds = secrets or {}
+    hidden_by_auth = _auth(creds)[2]
+    api_key = str(creds.get('api_key') or '').strip()
+    ordered = [api_key, *hidden_by_auth, *_extra_headers(creds).values()]
     return list(dict.fromkeys(ordered))
 
 
@@ -518,11 +518,9 @@ async def _run_search(args, spec):
         )
     connection = str(spec.get('key') or '')
     hidden = _secret_values(secrets)
-    try:
-        how_many = int(args.get('limit') or SEARCH_LIMIT)
-        how_many = min(SEARCH_MAX, max(1, how_many))
-    except (TypeError, ValueError):
-        how_many = SEARCH_LIMIT
+    how_many = SEARCH_LIMIT
+    with contextlib.suppress(TypeError, ValueError):
+        how_many = min(SEARCH_MAX, max(1, int(args.get('limit') or SEARCH_LIMIT)))
     char_cap = _read_caps()[1]
     # A map with thousands of operations is slow to index the first time: keep the loop free.
     outcome = await asyncio.to_thread(_search_rows, api_map, connection, words, detail, how_many)
@@ -557,13 +555,11 @@ def _requested_method(raw):
 
 async def _record_success(connection_id, method, url, base):
     """Flag the endpoint as verified in the map. Never lets a map problem fail the call."""
-    try:
+    with contextlib.suppress(Exception):
         import api_map
 
         relative = _path_under_base(url, base)
         await asyncio.to_thread(api_map.mark_verified, str(connection_id), method, relative)
-    except Exception:
-        pass
 
 
 async def call(tool, arguments, spec):
@@ -571,7 +567,7 @@ async def call(tool, arguments, spec):
         return await _run_search(arguments or {}, spec)
     if tool != 'api_request':
         return f"ERROR: tool '{tool}' is not part of the custom API connector"
-    args = arguments or {}
+    request = arguments or {}
     spec = spec or {}
     secrets = spec.get('secrets') or {}
     connection_id = spec.get('key')
@@ -589,35 +585,35 @@ async def call(tool, arguments, spec):
     owner_headers = _extra_headers(secrets)
     hidden += list(owner_headers.values())
 
-    method = _requested_method(args.get('method', 'GET'))
-    if method not in METHODS:
+    verb = _requested_method(request.get('method', 'GET'))
+    if verb not in METHODS:
         prefix = _fail('Phương thức không hỗ trợ: ', 'Unsupported method: ')
-        return prefix + str(args.get('method'))[:20]
-    url, problem = _resolve_url(base, origin, args.get('path'))
+        return prefix + str(request.get('method'))[:20]
+    url, problem = _resolve_url(base, origin, request.get('path'))
     if problem:
         return problem
     reserved = {name.lower() for name in (*auth_headers, *owner_headers)}
-    asked_headers, problem = _caller_headers(args.get('headers'), reserved)
+    asked_headers, problem = _caller_headers(request.get('headers'), reserved)
     if problem:
         return problem
-    body_args, problem = _body_arguments(method, args)
+    body_args, problem = _body_arguments(verb, request)
     if problem:
         return problem
-    given_query = args.get('query') or {}
+    given_query = request.get('query') or {}
     if not isinstance(given_query, dict):
         return _fail('query phải là object.', 'query must be an object.')
     params = {str(name): ('' if val is None else val) for name, val in given_query.items()}
     params.update(auth_params)
     headers = {**asked_headers, **owner_headers, **auth_headers}
     wire_cap, char_cap = _read_caps()
-    first_method, first_url = method, url
+    first_method, first_url = verb, url
 
     try:
         async with httpx.AsyncClient(
             timeout=TIMEOUT, follow_redirects=False, transport=_transport
         ) as client:
             response, raw, was_cut = await _fetch(
-                client, method, url, headers, params, body_args, wire_cap
+                client, verb, url, headers, params, body_args, wire_cap
             )
             for _hop in range(MAX_REDIRECTS):
                 if not response.is_redirect:
@@ -628,12 +624,12 @@ async def call(tool, arguments, spec):
                     # Leaving the base origin: hand the redirect back instead of taking the key along.
                     break
                 status = response.status_code
-                if status == 303 or (method == 'POST' and status in (301, 302)):
-                    method, body_args = 'GET', {}
+                if status == 303 or (verb == 'POST' and status in (301, 302)):
+                    verb, body_args = 'GET', {}
                 # Model query parameters are already part of the new URL (or dropped on purpose);
                 # only the auth parameters are re-attached.
                 response, raw, was_cut = await _fetch(
-                    client, method, next_url, headers, auth_params, body_args, wire_cap
+                    client, verb, next_url, headers, auth_params, body_args, wire_cap
                 )
     except httpx.TimeoutException:
         return _fail('API không trả lời sau 60 giây.', 'The API did not answer within 60 seconds.')
