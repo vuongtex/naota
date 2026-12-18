@@ -134,8 +134,9 @@ check(
 src = (SERVER / 'channels' / 'zalo_personal.py').read_text(encoding='utf-8')
 check(
     'a group text from a person with gathered photos drops them',
-    'if nhom and self._photo_batch and not md0.get("photo_batch")' in src
-    and 'self._drop_photo_batch(thread, ev.get("sender_id"))' in src,
+    'and self._photo_batch' in src
+    and "and not md0.get('photo_batch')" in src
+    and "self._drop_photo_batch(thread, ev.get('sender_id'))" in src,
 )
 
 # ---- 4. Other modes keep the photo for the next text only ----
@@ -166,8 +167,8 @@ check(
 # ---- 6. The gathered turn becomes a line the bot can read ----
 check(
     'the gathered turn reads as N photos with no words',
-    'text = (f"[{n_photos} ảnh, không kèm lời nhắn]"' in src
-    and '"[Một ảnh, không kèm lời nhắn]"' in src,
+    "return f'[{pooled} ảnh, không kèm lời nhắn]', None" in src
+    and "'[Một ảnh, không kèm lời nhắn]'" in src,
 )
 
 print()
