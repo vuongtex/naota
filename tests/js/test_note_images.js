@@ -89,14 +89,13 @@ check(
 );
 check(
   'decode failure uploads the original only when storable, else reports unsupported',
-  /if \(!origExt\) return \{ unsupported: true \};/.test(SRC) &&
-    /if \(res\.unsupported\) \{ showStatus\(tw\("nimg\.unsupported"\), "err"\); return false; \}/.test(
-      SRC,
-    ),
+  /if \(!storedExt\) return \{ unsupported: true \};/.test(SRC) &&
+    /if \(packed\.unsupported\) return refuse\('nimg\.unsupported'\);/.test(SRC) &&
+    /function refuse\(key\) \{\s*flash\(tw\(key\), 'err'\);\s*return false;/.test(SRC),
 );
 check(
   'a non-storable original always goes up re-encoded',
-  /if \(origExt && pickSmaller\(/.test(SRC),
+  /if \(storedExt && pickSmaller\(/.test(SRC),
 );
 check('detects an image by MIME', NI.isImage('image/png', '') === true);
 check('detects an image by name when MIME is empty', NI.isImage('', 'x.webp') === true);
@@ -285,33 +284,34 @@ check(
 // ============================================================
 check(
   'images are saved into the images folder (NOT attachments)',
-  /fd\.append\("folder", "images"\)/.test(SRC) && !/"folder", "attachments"/.test(SRC),
+  /form\.append\('folder', 'images'\)/.test(SRC) &&
+    !/["']folder["'], ["']attachments["']/.test(SRC),
 );
 check('explains why attachments is not used', /media_gc/.test(SRC));
-check('paste (Ctrl+V) is handled', /addEventListener\("paste"/.test(SRC));
+check('paste (Ctrl+V) is handled', /addEventListener\(\s*'paste'/.test(SRC));
 check(
   'dropping files is handled',
-  /addEventListener\("drop"/.test(SRC) && /addEventListener\("dragover"/.test(SRC),
+  /addEventListener\(\s*'drop'/.test(SRC) && /addEventListener\(\s*'dragover'/.test(SRC),
 );
 check(
   'pasting TEXT is not hijacked (only blocked when there is an image)',
-  /if \(!images\.length\) return;[\s\S]{0,40}e\.preventDefault\(\)/.test(SRC),
+  /if \(!images\.length\) return;[\s\S]{0,80}event\.preventDefault\(\)/.test(SRC),
 );
-check('reads clipboardData.items too (Firefox returns empty files)', /dt\.items/.test(SRC));
+check('reads clipboardData.items too (Firefox returns empty files)', /data\.items/.test(SRC));
 check('several images at once run IN SEQUENCE', /reduce\(/.test(SRC));
 check('an oversized image is refused before compressing', /MAX_MB \* 1024 \* 1024/.test(SRC));
 check(
   'after inserting, an input event fires so autosave runs',
-  /dispatchEvent\(new Event\("input", \{ bubbles: true \}\)\)/.test(SRC),
+  /dispatchEvent\(new Event\('input', \{ bubbles: true \}\)\)/.test(SRC),
 );
 check(
   'SHARES the editor lookup of editor-cmds, no second copy',
   /EC\.contextFor/.test(SRC) && typeof EC.contextFor === 'undefined',
 ); // contextFor exists only in the browser
-check('the grip follows page scrolling', /addEventListener\("scroll"/.test(SRC));
+check('the grip follows page scrolling', /addEventListener\(\s*'scroll'/.test(SRC));
 check(
   'double-clicking the grip restores the original size',
-  /dblclick/.test(SRC) && /removeAttribute\("data-img-size"\)/.test(SRC),
+  /dblclick/.test(SRC) && /removeAttribute\('data-img-size'\)/.test(SRC),
 );
 check('does NOT use the em dash character', !SRC.includes('\u2014'));
 
@@ -339,7 +339,7 @@ check(
 );
 check('status toast text is 16px', /\.ni-status \{[^}]*font-size: 16px/.test(CSS));
 
-// insertLink() runs after the upload finishes. If the note was closed or another one opened in
+// placeLink() runs after the upload finishes. If the note was closed or another one opened in
 // the meantime, its editor host is detached: the link must not land anywhere. Run the real function.
 function extractFn(src, head) {
   const i = src.indexOf(head);
@@ -355,13 +355,13 @@ function extractFn(src, head) {
   }
   return src.slice(i, e + 1);
 }
-const insertSrc = extractFn(SRC, 'function insertLink(ctx, path)');
+const insertSrc = extractFn(SRC, 'function placeLink(ctx, path)');
 check('found the insert function', !!insertSrc);
 const insert = vm.runInNewContext('(' + insertSrc + ')', {
   document: { execCommand: () => false },
   Event: function () {},
   window: { getSelection: () => null },
-  imageHtml: () => '<img src="x">',
+  embedMarkup: () => '<img src="x">',
 });
 const fakeTa = (connected) => ({
   isConnected: connected,
