@@ -242,9 +242,10 @@ def test_legacy_prompt_contract_baseline():
 
 
 def test_context_runtime_default_is_shadow_and_metadata_only():
-    config_source = (SERVER / 'config.py').read_text(encoding='utf-8')
+    import config
+
     runtime_source = (SERVER / 'context_runtime.py').read_text(encoding='utf-8')
-    assert '"mode": "shadow"' in config_source
+    assert config._DEFAULT['context_runtime']['mode'] == 'shadow'
     assert "policy['store_content'] = False" in runtime_source
     import context_runtime
 
