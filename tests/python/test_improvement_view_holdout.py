@@ -1,4 +1,8 @@
-"""Global case aliases from the real store cannot reach a current effective-view tuning path."""
+"""Holdout aliases declared in the real case store keep the improver away from view tuning.
+
+If the owner later files a qualification or regression case that shares a tuning case's source
+fingerprint under a new name, no current effective view may use it, while history stays readable.
+"""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -11,88 +15,91 @@ from improvement_cases import CaseStore
 import test_improvement_view_sources as sources
 import test_improvement_view_reservations as reservations
 
+HOLDOUT_ALIAS = 'improver_holdout_alias'
+
 
 class ViewHoldoutTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
+    # Borrowed from the reservations tests, which call each other by these names.
     request = reservations.ViewReservationTests.request
     load = reservations.ViewReservationTests.load
     bound = reservations.ViewReservationTests.bound
     live_request = reservations.ViewReservationTests.live_request
 
-    def announce_alias(self, partition):
+    def _first_tuning_case(self):
         with closing(self.assets.store._conn()) as conn:
-            val = json.loads(
+            experiment = json.loads(
                 conn.execute(
                     'SELECT definition_json FROM improvement_experiments WHERE id=? AND brain_id=?',
                     (self.comparison['experiment_id'], self.owner.brain_id),
                 ).fetchone()[0]
             )
-            sample = json.loads(
+            return json.loads(
                 conn.execute(
                     'SELECT case_json FROM improvement_cases WHERE case_set_id=? AND brain_id=? '
                     "AND split='tuning' ORDER BY id LIMIT 1",
-                    (val['case_set_id'], self.owner.brain_id),
+                    (experiment['case_set_id'], self.owner.brain_id),
                 ).fetchone()[0]
             )
-        # Goes through the real owner API; a renamed identity/family still shares the true source
-        # fingerprint. No future final Trial, claim or report is made up.
+
+    def _declare_holdout_alias(self, split):
+        """File a renamed copy of a tuning case under `split` through the real owner API.
+
+        The new id and family differ, yet the snapshots are the same, so the true source
+        fingerprint is shared. No future final trial, claim or report is invented.
+        """
+        tuning_case = self._first_tuning_case()
+        alias = {
+            'id': 'renamed-' + split,
+            'family_key': 'renamed-family-' + split,
+            'split': split,
+            'task': 'Isolated owner-declared holdout alias.',
+            'snapshot_ids': tuning_case['snapshot_ids'],
+            'answer': {'value': 'independent owner check'},
+            'evaluator_refs': [],
+        }
         return CaseStore(self.assets).put_case_set(
-            self.owner,
-            [
-                {
-                    'id': 'renamed-' + partition,
-                    'family_key': 'renamed-family-' + partition,
-                    'split': partition,
-                    'task': 'Isolated owner-declared holdout alias.',
-                    'snapshot_ids': sample['snapshot_ids'],
-                    'answer': {'value': 'independent owner check'},
-                    'evaluator_refs': [],
-                }
-            ],
-            190,
-            event_key='owner-declare-view-holdout-' + partition,
+            self.owner, [alias], 190, event_key='owner-declare-view-holdout-' + split
         )
 
-    def block_lock_alias(self, partition):
+    def _forbid_decrypt(self, message):
+        return patch.object(self.assets.blobs, 'read', side_effect=AssertionError(message))
+
+    def _assert_freeze_refused(self, split):
         views = self.views_service()
-        tallies, epoch = self.counts(), self.generation()
-        self.announce_alias(partition)
+        counts_before = self.counts()
+        generation_before = self.generation()
+        self._declare_holdout_alias(split)
         with (
-            patch.object(
-                self.assets.blobs,
-                'read',
-                side_effect=AssertionError('Holdout alias must reject before plaintext'),
-            ),
-            self.assertRaisesRegex(PermissionError, 'improver_holdout_alias'),
+            self._forbid_decrypt('Holdout alias must reject before plaintext'),
+            self.assertRaisesRegex(PermissionError, HOLDOUT_ALIAS),
         ):
-            self.freeze(views, key='deny-view-holdout-publication-' + partition)
-        self.assertEqual(self.counts(), tallies)
-        self.assertEqual(self.generation(), epoch)
+            self.freeze(views, key='deny-view-holdout-publication-' + split)
+        self.assertEqual(self.counts(), counts_before)
+        self.assertEqual(self.generation(), generation_before)
 
     async def test_new_view_publication_rejects_global_qualification_alias_before_plaintext(self):
-        self.block_lock_alias('qualification')
+        self._assert_freeze_refused('qualification')
 
     async def test_new_view_publication_rejects_global_regression_alias_before_plaintext(self):
-        self.block_lock_alias('regression')
+        self._assert_freeze_refused('regression')
 
     async def test_later_holdout_declaration_blocks_frozen_view_runtime_without_invalidating_cold_history(
         self,
     ):
-        trials, meta_info = self.bound()
-        req = self.live_request(meta_info)
-        tallies = self.counts()
-        past = self.host._views.read_existing(self.owner, self.comparison['id'])
-        self.announce_alias('regression')
-        with patch.object(
-            self.assets.blobs, 'read', side_effect=AssertionError('Current alias guard is SQL only')
-        ):
-            with self.assertRaisesRegex(PermissionError, 'improver_holdout_alias'):
-                self.host._views.load_current(self.owner, self.comparison['id'], 'baseline')
-            with self.assertRaisesRegex(PermissionError, 'improver_holdout_alias'):
-                trials.reserve(self.owner, req, event_key='deny-frozen-view-holdout-runtime')
-            self.assertEqual(
-                self.host._views.read_existing(self.owner, self.comparison['id']), past
-            )
-        self.assertEqual(self.counts(), tallies)
+        trials, metadata = self.bound()
+        request = self.live_request(metadata)
+        counts_before = self.counts()
+        views = self.host._views
+        history = views.read_existing(self.owner, self.comparison['id'])
+        self._declare_holdout_alias('regression')
+        # The alias check runs on SQL metadata alone, so nothing gets decrypted.
+        with self._forbid_decrypt('Current alias guard is SQL only'):
+            with self.assertRaisesRegex(PermissionError, HOLDOUT_ALIAS):
+                views.load_current(self.owner, self.comparison['id'], 'baseline')
+            with self.assertRaisesRegex(PermissionError, HOLDOUT_ALIAS):
+                trials.reserve(self.owner, request, event_key='deny-frozen-view-holdout-runtime')
+            self.assertEqual(views.read_existing(self.owner, self.comparison['id']), history)
+        self.assertEqual(self.counts(), counts_before)
 
 
 if __name__ == '__main__':
