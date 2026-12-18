@@ -1,15 +1,21 @@
-"""Domain setup says which step is broken: routes/domain.py _probe_https / _classify_answer.
+"""Domain setup says which step is broken: routes/domain.py _probe_https /
+_classify_answer.
 
     python tests/run.py domain_probe      (no network: httpx is given a fake transport)
 
-Bug seen (Hostinger): the domain was saved and DNS checked green, but the domain did not open and
-Settings only said "SSL: qua Hostinger" with a hint that DNS might be wrong. This file pins:
+Bug seen (Hostinger): the domain was saved and DNS checked green, but the
+domain did not open and Settings only said "SSL: qua Hostinger" with a hint
+that DNS might be wrong. This file pins:
 
-1. what each answer on https://<domain>/tls-check means: this Naota (valid or not-yet-valid certificate), Traefik's
-   "no route" 404, a 502, another Naota, another site, nothing at all;
-2. the reason names the Hostinger fix (DOMAIN_NAME / Host line + Redeploy) for "no route";
-3. a domain that already answers over HTTPS is never reported as "needs Redeploy", even when DOMAIN_NAME in the
-   container env is still "localhost" (owners without an Environment box edit the Host line in the YAML directly).
+1. what each answer on https://<domain>/tls-check means: this Naota (valid
+   or not-yet-valid certificate), Traefik's "no route" 404, a 502, another
+   Naota, another site, nothing at all;
+2. the reason names the Hostinger fix (DOMAIN_NAME / Host line + Redeploy)
+   for "no route";
+3. a domain that already answers over HTTPS is never reported as "needs
+   Redeploy", even when DOMAIN_NAME in the container env is still
+   "localhost" (owners without an Environment box edit the Host line in the
+   YAML directly).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -34,24 +40,24 @@ import config as c  # noqa: E402
 import main  # noqa: E402
 import routes.domain as dom  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond, detail=''):
+def expect(name, cond, detail=''):
     print(('ok   ' if cond else 'FAIL ') + name + (f'  ({detail})' if detail and not cond else ''))
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
-cl = TestClient(main.app, client=('127.0.0.1', 50000), base_url='http://localhost:7777')
+caller = TestClient(main.app, client=('127.0.0.1', 50000), base_url='http://localhost:7777')
 DOMAIN = 'naota.mien-mau.com'
 c.update_settings({'domain': {'custom': DOMAIN}})
 
 # The real answers, taken from the app itself rather than typed by hand.
-mine = cl.get(f'/tls-check?domain={DOMAIN}')
-other = cl.get('/tls-check?domain=khac.example.com')
-check('this Naota answers 200 for its own domain', mine.status_code == 200, mine.text)
-check('and 403 for a domain it does not hold', other.status_code == 403, other.text)
+mine = caller.get(f'/tls-check?domain={DOMAIN}')
+other = caller.get('/tls-check?domain=khac.example.com')
+expect('this Naota answers 200 for its own domain', mine.status_code == 200, mine.text)
+expect('and 403 for a domain it does not hold', other.status_code == 403, other.text)
 TRAEFIK_404 = '404 page not found\n'  # Traefik's body when no router matches the Host
 
 # ============================================================
@@ -88,18 +94,18 @@ cases = [
         'other_site',
     ),
 ]
-for name, args, want in cases:
-    got = dom._classify_answer(*args)
-    check(name, got == want, got)
-check(
+for name, args, wanted in cases:
+    received = dom._classify_answer(*args)
+    expect(name, received == wanted, received)
+expect(
     'every code has a reason',
-    all(dom._probe_reason(k, True) and dom._probe_reason(k, False) for k in dom.PROBE_CODES),
+    all(dom._probe_reason(key, True) and dom._probe_reason(key, False) for key in dom.PROBE_CODES),
 )
-reason = dom._probe_reason('no_route', True)
-check(
+cause = dom._probe_reason('no_route', True)
+expect(
     'no_route on Hostinger names DOMAIN_NAME, the Host line and Redeploy',
-    'DOMAIN_NAME' in reason and 'Host' in reason and 'Redeploy' in reason,
-    reason,
+    'DOMAIN_NAME' in cause and 'Host' in cause and 'Redeploy' in cause,
+    cause,
 )
 
 # ============================================================
@@ -109,8 +115,9 @@ _real_client = httpx.AsyncClient
 
 
 def fake_network(verified_answer, unverified_answer=None, seen=None):
-    """Patch httpx.AsyncClient: verified requests get `verified_answer`, verify=False ones `unverified_answer`.
-    An answer is (status, body) or an exception to raise."""
+    """Patch httpx.AsyncClient: verified requests get `verified_answer`,
+    verify=False ones `unverified_answer`. An answer is (status, body) or an
+    exception to raise."""
 
     def factory(*args, **kw):
         answer = unverified_answer if kw.get('verify', True) is False else verified_answer
@@ -135,38 +142,38 @@ def probe(hostinger=True):
         httpx.AsyncClient = _real_client
 
 
-ssl_err = httpx.ConnectError(
+ssl_failure = httpx.ConnectError(
     '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate'
 )
 seen = []
 fake_network((200, mine.text), seen=seen)
 active, why, code = probe()
-check('working domain -> active, ok', active and code == 'ok', (active, code))
-check(
+expect('working domain -> active, ok', active and code == 'ok', (active, code))
+expect(
     'the probe asks /tls-check for this domain',
     seen and seen[0] == f'https://{DOMAIN}/tls-check?domain={DOMAIN}',
     seen,
 )
 
-fake_network(ssl_err, (404, TRAEFIK_404))
+fake_network(ssl_failure, (404, TRAEFIK_404))
 active, why, code = probe()
-check(
+expect(
     "Traefik default cert + 404 behind it -> no_route (the customer's case)",
     not active and code == 'no_route',
     code,
 )
 
-fake_network(ssl_err, (200, mine.text))
+fake_network(ssl_failure, (200, mine.text))
 active, why, code = probe()
-check(
+expect(
     'bad certificate but Naota behind it -> cert_pending',
     not active and code == 'cert_pending',
     code,
 )
 
-fake_network(ssl_err, ssl_err)
+fake_network(ssl_failure, ssl_failure)
 active, why, code = probe()
-check(
+expect(
     'certificate refused even unverified -> cert_invalid',
     not active and code == 'cert_invalid',
     code,
@@ -174,7 +181,7 @@ check(
 
 fake_network(httpx.ConnectError('[Errno 111] Connection refused'))
 active, why, code = probe(hostinger=False)
-check(
+expect(
     'nothing on 443 -> unreachable, Caddy wording off Hostinger',
     code == 'unreachable' and 'Caddy' in why,
     why,
@@ -193,24 +200,24 @@ async def probe_says(code):
 
 
 dom._probe_https = lambda d, hostinger=False: probe_says('ok')
-st = cl.get('/domain/status').json()
-check(
+st = caller.get('/domain/status').json()
+expect(
     "Host line edited in YAML, DOMAIN_NAME still localhost, HTTPS works -> no 'needs Redeploy'",
     st['ssl_active'] is True and st['requires_redeploy'] is False and st['ssl_code'] == 'ok',
     st,
 )
 
 dom._probe_https = lambda d, hostinger=False: probe_says('no_route')
-st = cl.get('/domain/status').json()
-check(
+st = caller.get('/domain/status').json()
+expect(
     'no route and DOMAIN_NAME differs -> needs Redeploy, code no_route',
     st['requires_redeploy'] is True and st['ssl_code'] == 'no_route' and st['ssl_active'] is False,
     st,
 )
 
 os.environ['DOMAIN_NAME'] = DOMAIN
-st = cl.get('/domain/status').json()
-check(
+st = caller.get('/domain/status').json()
+expect(
     'DOMAIN_NAME already right but Traefik still has no route -> reason explains the Host line',
     st['requires_redeploy'] is False
     and st['ssl_code'] == 'no_route'
@@ -220,7 +227,7 @@ check(
 
 dom._probe_https = _real_probe
 
-if _fails:
-    print(f'\n{len(_fails)} FAIL')
+if _failures:
+    print(f'\n{len(_failures)} FAIL')
     sys.exit(1)
 print('\nOK - test_domain_probe: all pass')

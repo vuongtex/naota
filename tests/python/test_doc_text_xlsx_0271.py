@@ -2,11 +2,14 @@
 
     python tests/python/test_doc_text_xlsx_0271.py      (no network, no model)
 
-Bug seen: a Team "Giao việc" job with a 3-sheet Excel and a 3-page scanned PDF. Excel had no
-reader, so members wrote shell commands to unzip workbook.xml (each stopped for an approval, the output cut at 1,500
-characters or crashed with UnicodeEncodeError on a Windows console). A partner chatting through the CLI read the same
-files correctly. The server now extracts .xlsx with the standard library: every sheet, formulas with their cached
-values, error cells listed; a PDF page with no text layer is named as image-only.
+Bug seen: a Team "Giao việc" job with a 3-sheet Excel and a 3-page scanned
+PDF. Excel had no reader, so members wrote shell commands to unzip
+workbook.xml (each stopped for an approval, the output cut at 1,500
+characters or crashed with UnicodeEncodeError on a Windows console). A
+partner chatting through the CLI read the same files correctly. The server
+now extracts .xlsx with the standard library: every sheet, formulas with
+their cached values, error cells listed; a PDF page with no text layer is
+named as image-only.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -26,20 +29,20 @@ except Exception:
 import doc_text  # noqa: E402
 import team_docs  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond, extra=''):
+def expect(name, cond, extra=''):
     print(
         ('ok   ' if cond else 'FAIL ')
         + name
         + (('  [' + str(extra)[:400] + ']') if extra and not cond else '')
     )
     if not cond:
-        fails.append(name)
+        failures.append(name)
 
 
-TMP = Path(tempfile.mkdtemp(prefix='naota-doc-xlsx-files-'))
+SCRATCH = Path(tempfile.mkdtemp(prefix='naota-doc-xlsx-files-'))
 NS = (
     'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
@@ -47,7 +50,8 @@ NS = (
 
 
 def write_xlsx(path: Path, *, absolute_targets: bool = False, extra: dict = None) -> None:
-    """A workbook laid out the way Excel saves one: shared strings, styles, three sheets (one hidden)."""
+    """A workbook laid out the way Excel saves one: shared strings, styles,
+    three sheets (one hidden)."""
     t = (
         (lambda n: f'/xl/worksheets/sheet{n}.xml')
         if absolute_targets
@@ -92,82 +96,82 @@ def write_xlsx(path: Path, *, absolute_targets: bool = False, extra: dict = None
             z.writestr(name, body)
 
 
-# ---- 1. Excel ----
-write_xlsx(TMP / 'tham-dinh.xlsx')
-t = doc_text.extract(TMP / 'tham-dinh.xlsx')
-check(
+# == 1. Excel ==
+write_xlsx(SCRATCH / 'tham-dinh.xlsx')
+t = doc_text.extract(SCRATCH / 'tham-dinh.xlsx')
+expect(
     'xlsx: every sheet is read, hidden one marked',
     '--- Sheet: Tổng hợp ---' in t
     and '--- Sheet: Chi tiết ---' in t
     and '--- Sheet: Ẩn (ẩn) ---' in t,
     t,
 )
-check(
+expect(
     'xlsx: shared strings, rich text joined, phonetic run skipped',
     'A2=Doanh thu' in t and 'XX' not in t,
     t,
 )
-check('xlsx: plain number kept', 'B2=1250000' in t, t)
-check("xlsx: formula shows Excel's cached value and the formula", 'B4=2500000 [=B2*2]' in t, t)
-check('xlsx: error cell shown with its formula', 'B3=#DIV/0! [=B2/0]' in t, t)
-check(
+expect('xlsx: plain number kept', 'B2=1250000' in t, t)
+expect("xlsx: formula shows Excel's cached value and the formula", 'B4=2500000 [=B2*2]' in t, t)
+expect('xlsx: error cell shown with its formula', 'B3=#DIV/0! [=B2/0]' in t, t)
+expect(
     'xlsx: error cells listed per sheet',
     'Ô lỗi (1): B3 #DIV/0!' in t and 'Ô lỗi (1): D1 #REF!' in t,
     t,
 )
-check('xlsx: date style turns the serial into a date', 'A1=2024-10-15' in t, t)
-check('xlsx: boolean and string formula', 'B1=TRUE' in t and 'C1=xy [="x"&"y"]' in t, t)
-check(
+expect('xlsx: date style turns the serial into a date', 'A1=2024-10-15' in t, t)
+expect('xlsx: boolean and string formula', 'B1=TRUE' in t and 'C1=xy [="x"&"y"]' in t, t)
+expect(
     'xlsx: formula without a cached value says so', 'E1=(chưa có giá trị tính sẵn) [=A1+1]' in t, t
 )
-check('xlsx: inline string', 'A4=Tổng' in t, t)
-check(
+expect('xlsx: inline string', 'A4=Tổng' in t, t)
+expect(
     'xlsx: suffix is routed through doc_text (hub read and team attach use SUFFIXES)',
     '.xlsx' in doc_text.SUFFIXES and '.xlsm' in doc_text.SUFFIXES,
 )
 
-write_xlsx(TMP / 'abs.xlsx', absolute_targets=True)
-check(
+write_xlsx(SCRATCH / 'abs.xlsx', absolute_targets=True)
+expect(
     'xlsx: absolute relationship targets resolve',
-    'B4=2500000' in doc_text.extract(TMP / 'abs.xlsx'),
+    'B4=2500000' in doc_text.extract(SCRATCH / 'abs.xlsx'),
 )
 
 write_xlsx(
-    TMP / 'bomb.xlsx',
+    SCRATCH / 'bomb.xlsx',
     extra={
         'xl/sharedStrings.xml': '<!DOCTYPE x [<!ENTITY a "aaaa">]><sst><si><t>&a;</t></si>' '</sst>'
     },
 )
-check(
+expect(
     'xlsx: a part with a DTD is refused, never expanded',
-    doc_text.extract(TMP / 'bomb.xlsx').startswith('ERROR:'),
+    doc_text.extract(SCRATCH / 'bomb.xlsx').startswith('ERROR:'),
 )
 
-old = doc_text.MAX_XLSX_XML_BYTES
+prior = doc_text.MAX_XLSX_XML_BYTES
 doc_text.MAX_XLSX_XML_BYTES = 50
 try:
-    check(
+    expect(
         'xlsx: a part too large once uncompressed is refused',
-        'quá lớn' in doc_text.extract(TMP / 'tham-dinh.xlsx'),
+        'quá lớn' in doc_text.extract(SCRATCH / 'tham-dinh.xlsx'),
     )
 finally:
-    doc_text.MAX_XLSX_XML_BYTES = old
+    doc_text.MAX_XLSX_XML_BYTES = prior
 
-with zipfile.ZipFile(TMP / 'not-excel.xlsx', 'w') as z:
+with zipfile.ZipFile(SCRATCH / 'not-excel.xlsx', 'w') as z:
     z.writestr('hello.txt', 'hi')
-check(
+expect(
     'xlsx: a zip without a workbook is a clear error',
-    doc_text.extract(TMP / 'not-excel.xlsx').startswith('ERROR:'),
+    doc_text.extract(SCRATCH / 'not-excel.xlsx').startswith('ERROR:'),
 )
-(TMP / 'old.xls').write_bytes(b'\xd0\xcf\x11\xe0' + b'\x00' * 100)
-t = doc_text.extract(TMP / 'old.xls')
-check(
+(SCRATCH / 'old.xls').write_bytes(b'\xd0\xcf\x11\xe0' + b'\x00' * 100)
+t = doc_text.extract(SCRATCH / 'old.xls')
+expect(
     'xls (old binary format): says to save as .xlsx instead of returning binary noise',
     t.startswith('ERROR:') and '.xlsx' in t,
     t,
 )
 
-# ---- 2. PDF with a scanned page ----
+# == 2. PDF with a scanned page ==
 try:
     import pypdf
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
@@ -192,12 +196,12 @@ try:
     text_page(w, 'Bien ban tham dinh tai san so 12 ngay 15 thang 10 nam 2026 tai Ha Noi')
     w.add_blank_page(612, 792)
     text_page(w, 'Ket luan: gia tri tai san uoc tinh mot ty hai tram trieu dong chan')
-    buf = io.BytesIO()
-    w.write(buf)
-    (TMP / 'mixed.pdf').write_bytes(buf.getvalue())
-    t = doc_text.extract(TMP / 'mixed.pdf')
-    check('pdf: text pages are read', 'Bien ban tham dinh' in t and 'Ket luan' in t, t[:300])
-    check(
+    buffer = io.BytesIO()
+    w.write(buffer)
+    (SCRATCH / 'mixed.pdf').write_bytes(buffer.getvalue())
+    t = doc_text.extract(SCRATCH / 'mixed.pdf')
+    expect('pdf: text pages are read', 'Bien ban tham dinh' in t and 'Ket luan' in t, t[:300])
+    expect(
         'pdf: the page with no text layer is named as image-only',
         '[1/3 trang không có lớp chữ (ảnh scan), chưa đọc được: trang 2]' in t
         and '--- Trang 2 ---\n[Trang này không có lớp chữ' in t,
@@ -206,17 +210,17 @@ try:
     w = pypdf.PdfWriter()
     for _ in range(3):
         w.add_blank_page(612, 792)
-    buf = io.BytesIO()
-    w.write(buf)
-    (TMP / 'scan.pdf').write_bytes(buf.getvalue())
-    check(
+    buffer = io.BytesIO()
+    w.write(buffer)
+    (SCRATCH / 'scan.pdf').write_bytes(buffer.getvalue())
+    expect(
         'pdf: a fully scanned file still says so plainly',
-        'gần như không có chữ' in doc_text.extract(TMP / 'scan.pdf'),
+        'gần như không có chữ' in doc_text.extract(SCRATCH / 'scan.pdf'),
     )
 except ImportError:
     print('skip pdf checks: pypdf missing')
 
-# ---- 3. Team attachments get a pinned text copy of the Excel ----
+# == 3. Team attachments get a pinned text copy of the Excel ==
 staging, brain = (
     Path(tempfile.mkdtemp(prefix='naota-stg-')),
     Path(tempfile.mkdtemp(prefix='naota-br-')),
@@ -244,26 +248,26 @@ kept = team_docs.save(
     extract_suffixes=doc_text.SUFFIXES,
 )
 txt = [rel for fid, (rel, name) in docs.items() if fid in pinned and rel.endswith('.txt')]
-check(
+expect(
     'team attach: the Excel gets a pinned text copy members read',
     len(kept) == 1 and len(txt) == 1,
     docs,
 )
 if txt:
     body = (brain / txt[0]).read_text(encoding='utf-8')
-    check(
+    expect(
         'team attach: the copy holds every sheet and the error cell',
         'Sheet: Ẩn' in body and '#DIV/0!' in body,
     )
 blk = team_docs.block(['- [file] bang-tinh.xlsx - x'], [], '', tools=True)
-check(
+expect(
     'tool turn: members are told to read PDF/Word/Excel with naota_read_file, not shell commands',
     'naota_read_file' in blk and 'Excel' in blk,
     blk,
 )
 
 print()
-if fails:
-    print(f'FAIL - {len(fails)} check(s)')
+if failures:
+    print(f'FAIL - {len(failures)} check(s)')
     raise SystemExit(1)
 print('OK - test_doc_text_xlsx_0271: all pass')
