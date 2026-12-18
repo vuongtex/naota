@@ -22,7 +22,7 @@ os.environ['NAOTA_STATE_DIR'] = _scratch
 
 import coding_checkpoint as cc  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -163,7 +163,7 @@ cc.GIU_MOC = cu_val
 cc.don_phien('s4')
 verify('xoá phiên thì bỏ mọi mốc của nó', cc.danh_sach('s4') == [])
 
-print()
+print('')
 if _breaks:
     print(f'THẤT BẠI {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

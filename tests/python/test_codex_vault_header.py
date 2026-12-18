@@ -34,7 +34,7 @@ os.environ.setdefault('BRAINS_DIR', str(_scratch / 'brains'))
 
 import mcp_hub  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate, add='') -> None:
@@ -65,10 +65,10 @@ def heading_toi_duoc_center(replace2):
     """(tên, giá trị) nếu rmcp-client chịu gửi header này, None nếu nó bị bỏ qua."""
     duong_val, gia_tri_val = codex_doc_replace(replace2)
     if duong_val[:3] != ['mcp_servers', 'naota', 'http_headers'] or len(duong_val) != 4:
-        return None
+        return
     ten_val = duong_val[3]
     if not _credential.match(ten_val) or not gia_tri_val.isascii():
-        return None
+        return
     return ten_val, gia_tri_val
 
 

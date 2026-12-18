@@ -23,7 +23,7 @@ The hub-side trace lives in `hub_trace`, the diagnosis in `claude_sdk_engine`.
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, contextlib, io, os, re, sys, time
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:

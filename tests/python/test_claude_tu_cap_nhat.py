@@ -21,7 +21,7 @@ import config as cfgmod  # noqa: E402
 import deploy_info  # noqa: E402
 import main  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, add='') -> None:
@@ -177,8 +177,7 @@ finally:
 # The background loop must read the switch on EVERY pass: off at startup must
 # not kill the loop for good, and turning it off later must stop the next run,
 # all without a restart.
-class _Stop(BaseException):
-    pass
+class _Stop(BaseException): ...
 
 
 def _drive_cycle(passes_val, on_succeed):
@@ -212,7 +211,7 @@ def _drive_cycle(passes_val, on_succeed):
             try:
                 await job_items[0]
             except _Stop:
-                pass
+                ...
 
     try:
         asyncio.sleep = stub_nap
@@ -302,7 +301,7 @@ verify(
     and 'npm view @anthropic-ai/claude-code@latest version' in _wf,
 )
 
-print()
+print('')
 if _breaks:
     print(f'{len(_breaks)} FAIL')
     raise SystemExit(1)

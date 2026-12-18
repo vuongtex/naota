@@ -36,7 +36,7 @@ def test_breaking_note_keeps_the_channel_sock(monkeypatch, tmp_path) -> None:
     async def situation() -> None:
         rt_core = ChatRuntime()
         repo = SessionStore(tmp_path / 'conversations.db')
-        invocations = []
+        invocations = list()
         _stub_turn(monkeypatch, rt_core, repo, invocations)
         real_val = repo.get_or_create
         condition = {'failed': 0}

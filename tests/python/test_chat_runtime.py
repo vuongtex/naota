@@ -12,7 +12,7 @@ def test_work_outlasts_caller_drop_link_and_reruns_capture() -> None:
     async def situation() -> None:
         rt_core = ChatRuntime()
         release_val = asyncio.Event()
-        received_val = []
+        received_val = list()
 
         async def labor() -> None:
             await release_val.wait()
@@ -28,7 +28,7 @@ def test_work_outlasts_caller_drop_link_and_reruns_capture() -> None:
         assert not job_item.done()
         assert rt_core.snapshot() == [{'session_id': 'sid-1', 'text': 'dang chay'}]
 
-        rejoined = []
+        rejoined = list()
         rt_core.add_client('tab-2', lambda event: _gather(rejoined, event))
         await rt_core.publish({'type': 'stream', 'session_id': 'sid-1', 'content': ' tiep'})
         assert rejoined[-1]['content'] == ' tiep'
@@ -75,8 +75,8 @@ def test_sluggish_screen_gets_flow_parts_collapsed_not_lost() -> None:
     async def situation() -> None:
         rt_core = ChatRuntime()
         guard = asyncio.Event()
-        received2 = []
-        lost = []
+        received2 = list()
+        lost = list()
 
         async def sluggish(event) -> None:
             await guard.wait()

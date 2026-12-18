@@ -22,7 +22,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-botq-')
 import plugins_host  # noqa: E402
 import turn_context  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, additional=None) -> None:

@@ -23,7 +23,7 @@ os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
 import turn_ledger as TL  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(name, predicate, additional='') -> None:
@@ -117,7 +117,7 @@ os.environ.pop('NAOTA_RESUME_AFTER_RESTART', None)
 verify('and is on by default', TL.resume_on() is True)
 
 # == the runtime tells the host when a job is over ==
-over_val = []
+over_val = list()
 
 
 async def jobs_fn():
@@ -149,7 +149,7 @@ async def jobs_fn():
 
 observed = asyncio.run(jobs_fn())
 
-launched = []
+launched = list()
 
 
 async def begin_callback() -> None:
@@ -185,7 +185,7 @@ TL.configure(Path(os.environ['NAOTA_STATE_DIR']) / 'turn_ledger.sqlite3')
 main.cfgmod.gate_active = lambda: False
 caller = TestClient(main.app, base_url='http://127.0.0.1')
 repo = main.get_store()
-invocations = []
+invocations = list()
 program_text = {'turns': []}
 top = {'host': '127.0.0.1:7777', 'origin': 'http://127.0.0.1:7777'}
 
@@ -204,7 +204,7 @@ class FakeClaude:
         self.session_id = None
 
     def __getattr__(self, name) -> None:
-        return None
+        return
 
     async def query(self, prompt):
         invocations.append(prompt if isinstance(prompt, str) else str(prompt))
@@ -228,7 +228,7 @@ def last2(text_val):
 
 
 def attach(await_for_done=True, secs=20):
-    received = []
+    received = list()
     with caller.websocket_connect('/ws', headers=top) as sock:
         sock.send_text(json.dumps({'action': 'ping'}))
         t0_val = time.time()
@@ -369,7 +369,7 @@ import mcp_hub  # noqa: E402
 import once_ledger  # noqa: E402
 import turn_context  # noqa: E402
 
-dispatched = []
+dispatched = list()
 
 
 async def dispatch_image(args):

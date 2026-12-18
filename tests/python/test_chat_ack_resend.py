@@ -32,18 +32,16 @@ APP = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
 
 
 class _ScriptedWebSocket:
-    cookies = {}
+    cookies = dict()
 
     def __init__(self, payloads, gap=0.0) -> None:
         self._payloads = [json.dumps(pth) for pth in payloads]
         self._gap = gap
-        self.sent = []
+        self.sent = list()
 
-    async def accept(self) -> None:
-        pass
+    async def accept(self) -> None: ...
 
-    async def close(self, code=None) -> None:
-        pass
+    async def close(self, code=None) -> None: ...
 
     async def send_text(self, value) -> None:
         self.sent.append(json.loads(value))
@@ -71,7 +69,7 @@ def _stub_turn(monkeypatch, rt_core, repo, invocations) -> None:
     patch_attr(main.usage_store, 'record', lambda *a, **k: None)
 
     async def nothing_fn(*_args, **_kwargs) -> None:
-        return None
+        return
 
     async def no_shrink(*_args, **_kwargs):
         return False
@@ -108,7 +106,7 @@ def test_resend_is_confirmed_once_and_runs_once(monkeypatch, tmp_path) -> None:
     async def situation() -> None:
         rt_core = ChatRuntime()
         repo = SessionStore(tmp_path / 'conversations.db')
-        invocations = []
+        invocations = list()
         _stub_turn(monkeypatch, rt_core, repo, invocations)
         note = {
             'message': 'hello there',
@@ -145,7 +143,7 @@ def test_resend_while_active_is_dup_and_active(monkeypatch, tmp_path) -> None:
     async def situation() -> None:
         rt_core = ChatRuntime()
         repo = SessionStore(tmp_path / 'conversations.db')
-        invocations = []
+        invocations = list()
         _stub_turn(monkeypatch, rt_core, repo, invocations)
         note = {
             'message': 'long job',
@@ -172,7 +170,7 @@ def test_note_without_id_is_same(monkeypatch, tmp_path) -> None:
     async def situation() -> None:
         rt_core = ChatRuntime()
         repo = SessionStore(tmp_path / 'conversations.db')
-        invocations = []
+        invocations = list()
         _stub_turn(monkeypatch, rt_core, repo, invocations)
         sock = _ScriptedWebSocket([{'message': 'no id', 'brain': 'brain', 'session_id': 's-old'}])
         await main.websocket_endpoint(sock)

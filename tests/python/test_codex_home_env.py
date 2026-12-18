@@ -37,7 +37,7 @@ os.environ['HOME'] = str(base_dir)
 import claude_cli  # noqa: E402
 from claude_cli import CodexCLI  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, additional='') -> None:
@@ -136,7 +136,7 @@ verify(
 import codex_models  # noqa: E402
 import codex_realtime  # noqa: E402
 
-observed = {}
+observed = dict()
 
 
 class _Dead:
@@ -145,8 +145,7 @@ class _Dead:
     def poll(self):
         return 1
 
-    def kill(self) -> None:
-        pass
+    def kill(self) -> None: ...
 
     def wait(self, timeout=None):
         return 1
@@ -169,14 +168,14 @@ backend = codex_realtime.AppServer('codex-fake', popen_factory=_capture_fn('live
 try:
     backend._spawn()
 except OSError:
-    pass
+    ...
 verify(
     'ChatGPT Live app-server gets CODEX_HOME',
     observed.get('live') == str(base_dir / '.codex'),
     observed,
 )
 
-print()
+print('')
 if _breaks:
     print(f'{len(_breaks)} FAIL')
     raise SystemExit(1)

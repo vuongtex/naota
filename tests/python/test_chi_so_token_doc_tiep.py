@@ -29,7 +29,7 @@ os.environ['NAOTA_STATE_DIR'] = str(_scratch / 'state')
 
 import usage_index as ui  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate) -> None:

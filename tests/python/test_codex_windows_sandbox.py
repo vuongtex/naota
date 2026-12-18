@@ -29,7 +29,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-wi
 import claude_cli  # noqa: E402
 import codex_steer  # noqa: E402
 
-breaks = []
+breaks = list()
 replace = 'windows.sandbox="unelevated"'
 
 

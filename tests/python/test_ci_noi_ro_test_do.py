@@ -37,7 +37,7 @@ import re
 CI_val = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
 TESTS_val = ROOT / 'tests' / 'python'
 
-_breaks = []
+_breaks = list()
 
 
 def verify(ten_val, dieu_kien_val, add='') -> None:
@@ -191,7 +191,7 @@ for ten_val, phai_co_val, khong_duoc_val, yval in _neo_val:
 # thật nào chỉ lộ ra ở mốc dưới 200ms mà không lộ ra ở mốc rộng hơn, trong khi
 # một nhịp GC hay một lần đổi tiến trình trên máy chạy CI đã đủ vượt qua nó.
 _HEP_val = re.compile(r'(?:time\.time\(\)|perf_counter\(\))[^\n]*?-[^\n]*?<\s*0\.(?:0\d|1\d?)\b')
-_pham_val = []
+_pham_val = list()
 for handle in sorted(TESTS_val.glob('test_*.py')):
     if handle.name == 'test_ci_noi_ro_test_do.py':
         continue
@@ -204,7 +204,7 @@ verify(
     _pham_val[:5],
 )
 
-print()
+print('')
 if _breaks:
     print(f'ĐỎ {len(_breaks)} mục: ' + '; '.join(_breaks[:4]))
     raise SystemExit(1)

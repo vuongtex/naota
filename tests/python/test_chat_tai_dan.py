@@ -27,7 +27,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 from sessions import get_store  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate, add='') -> None:

@@ -27,7 +27,7 @@ os.environ.pop('NAOTA_CLAUDE_BIN', None)
 
 import claude_cli as cc  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, good) -> None:

@@ -20,7 +20,7 @@ os.environ['CODEX_HOME'] = str(base_dir)
 
 import codex_models as cm  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label2, predicate, additional='') -> None:
@@ -128,6 +128,6 @@ verify('the cache file removed: unknown again', cm.efforts_for('gpt-5.5') == [])
 os.environ['CODEX_HOME'] = str(base_dir / 'missing-folder')
 verify('a Codex home that does not exist: unknown, no exception', cm.efforts_for('gpt-5.5') == [])
 
-print()
+print('')
 print(f'RED {len(_breaks)}: ' + '; '.join(_breaks) if _breaks else 'GREEN: all passed')
 raise SystemExit(1 if _breaks else 0)

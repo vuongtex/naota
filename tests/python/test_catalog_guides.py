@@ -21,7 +21,7 @@ directory_list = ROOT / 'system' / 'mcp-catalog.json'
 length_CAN_XUONG_DONG = 200
 DAI_TOI_DA_MOI_DONG_val = 200
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -40,10 +40,10 @@ verify('cả file không có em dash (U+2014)', '\u2014' not in unparsed)
 verify('cả file không có en dash (U+2013)', '–' not in unparsed)
 
 # == trình bày guide ==
-thieu_xuong_dong_val = []
-dong_qua_dai_val = []
-buoc_khong_dau_dong_val = []
-manual_rong = []
+thieu_xuong_dong_val = list()
+dong_qua_dai_val = list()
+buoc_khong_dau_dong_val = list()
+manual_rong = list()
 
 for ch2 in connectors_val:
     cid_val = ch2['id']
@@ -92,8 +92,8 @@ verify('mọi connector đều có guide: ' + (', '.join(manual_rong) or 'đạt
 # khớp với stepsHtml() trong console.js: redirect | domain.
 clone_HOP_LE = {'redirect', 'domain'}
 HUA_O_clone = re.compile(r'Sao chép|(?:dán|thêm)\s+(?:địa chỉ|tên miền)')
-hua_ma_khong_co_val = []
-clone_la = []
+hua_ma_khong_co_val = list()
+clone_la = list()
 for ch2 in connectors_val:
     for idx, text_s in enumerate((ch2.get('auth') or {}).get('steps') or []):
         cp_val = text_s.get('copy', '')

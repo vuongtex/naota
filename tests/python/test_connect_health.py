@@ -268,7 +268,7 @@ def test_alert_dung_mot_lan_moi_dot_chet() -> None:
     """Chết báo Telegram MỘT lần; chết tiếp không spam; hồi sinh rồi chết lại thì
     báo lại."""
     _reset_engines_fn()
-    invocations = []
+    invocations = list()
     connect_health.on_engine_down = lambda text: invocations.append(text)
     connect_health.flag_engine_auth_error('claude', 'failed to authenticate')
     connect_health.flag_engine_auth_error('claude', 'failed to authenticate')
@@ -392,7 +392,7 @@ def test_khong_bao_telegram_cho_bo_nao_khong_phai_main_fn(monkeypatch) -> None:
         'read_settings',
         lambda: {'model': {'main': {'provider': 'openai-oauth', 'model': 'gpt-5.6-terra'}}},
     )
-    invocations = []
+    invocations = list()
     connect_health.on_engine_down = lambda text: invocations.append(text)
     connect_health.flag_engine_auth_error('claude', 'failed to authenticate')
     assert invocations == []

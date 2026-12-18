@@ -38,12 +38,12 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dispatch
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import channel_context  # noqa: E402
 import main  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -96,16 +96,13 @@ class KhoGia:
         return len(self.messages)
 
     def auto_title(self, sid, first_user_message) -> None:
-        return None
+        return
 
-    def set_cli_session_id(self, sid, v) -> None:
-        pass
+    def set_cli_session_id(self, sid, v) -> None: ...
 
-    def set_codex_thread_id(self, sid, v) -> None:
-        pass
+    def set_codex_thread_id(self, sid, v) -> None: ...
 
-    def clear_codex_thread_id(self, sid) -> None:
-        pass
+    def clear_codex_thread_id(self, sid) -> None: ...
 
 
 def lap_gia_fn(prov, category, key, model, *, that_gather=False):
@@ -125,12 +122,12 @@ def lap_gia_fn(prov, category, key, model, *, that_gather=False):
     main.channel_context.collect_turn_files = _THAT_val if that_gather else (lambda *a, **k: [])
 
     async def _khong_lich_fn(message, brain) -> None:
-        return None
+        return
 
     main._schedule_cancel_action = _khong_lich_fn
 
     async def _enqueue_fn(brain, conv_sid, user, assistant) -> None:
-        return None
+        return
 
     main.learn_feature.enqueue = _enqueue_fn
     return kho_val, consumption
@@ -154,8 +151,8 @@ class CodexResumeHong:
         self.model = kw.get('model')
         self.instructions = kw.get('instructions')
         self.session_id = 'thread-cu'  # phiên đã có thread -> lượt này là resume
-        self.extra_config = []
-        self.prompts = []
+        self.extra_config = list()
+        self.prompts = list()
 
     def is_available(self):
         return True
@@ -213,9 +210,9 @@ class CodexOk:
         self.model = kw.get('model')
         self.instructions = kw.get('instructions')
         self.session_id = None
-        self.extra_config = []
-        self.prompts = []
-        self.tools = []
+        self.extra_config = list()
+        self.prompts = list()
+        self.tools = list()
 
     def is_available(self):
         return True
@@ -237,7 +234,7 @@ kho_val, consumption = lap_gia_fn('openai-oauth', 'oauth', '', 'gpt-4o')
 main._codex_safe_model = lambda m: 'gpt-5.5'
 main.CodexCLI = lambda **kw: CodexOk(**kw)
 main._TG_SESS.clear()
-_ghi_val = []
+_ghi_val = list()
 main._set_main_model = lambda s, p, m: _ghi_val.append((p, m))
 main.cfgmod.write_settings = lambda s: _ghi_val.append(('write', None))
 
@@ -524,7 +521,7 @@ if do_round is not None:
     )
     verify('(8) mỗi nhánh engine vẫn gửi đúng khung response của nó', n_response_obj >= 4)
 
-print()
+print('')
 if _breaks:
     print(f'FAIL {len(_breaks)} test: ' + ', '.join(_breaks))
     raise SystemExit(1)

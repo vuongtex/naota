@@ -33,7 +33,7 @@ import main  # noqa: E402
 import chat_delete_files as C  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(name, predicate, additional='') -> None:
@@ -296,7 +296,7 @@ verify(
     ),
 )
 
-print()
+print('')
 if breaks:
     print(f'FAIL - test_chat_delete_files: {len(breaks)}')
     raise SystemExit(1)

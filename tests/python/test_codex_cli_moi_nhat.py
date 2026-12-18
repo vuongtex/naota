@@ -12,7 +12,7 @@ from pathlib import Path
 
 import claude_cli as cc  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(name, condition_val) -> None:
@@ -38,7 +38,7 @@ def main():
 
         prior_functions = (cc._home_dir, cc.tim_binary, cc._codex_version)
         prior_env = {name: os.environ.get(name) for name in ('APPDATA', 'NAOTA_CODEX_BIN')}
-        versions_val = {}
+        versions_val = dict()
         cc._home_dir = lambda: base_dir
         cc._codex_version = lambda path: versions_val.get(path)
         os.environ['APPDATA'] = str(appdata)

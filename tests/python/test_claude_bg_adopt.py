@@ -21,7 +21,7 @@ import tien_trinh_nen as T  # noqa: E402
 import turn_done_notice as N  # noqa: E402
 import warm_pool  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate, additional='') -> None:
@@ -265,7 +265,7 @@ verify(
     and ds[0].get('noi_tiep'),
 )
 verify('an adopted group is not adopted twice', T.groups_left_by_mark('conv-A') == [])
-done_val = []
+done_val = list()
 t0_val = time.time()
 while not done_val and time.time() - t0_val < 8:
     time.sleep(0.3)

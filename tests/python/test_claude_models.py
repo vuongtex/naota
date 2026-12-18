@@ -18,7 +18,7 @@ import asyncio, sys
 
 import claude_models as cm  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -72,7 +72,7 @@ verify(
 )
 verify('chỉ xác thực bằng x-api-key', 'x-api-key' in _code_text)
 
-print()
+print('')
 if _breaks:
     print(f'{len(_breaks)} test HỎNG: ' + ', '.join(_breaks))
     raise SystemExit(1)

@@ -136,7 +136,7 @@ def test_packet_chunk_round_trips() -> None:
 
 class FakeConn:
     def __init__(self) -> None:
-        self.calls = []
+        self.calls = list()
 
     async def call_quiet(self, method, params=None, session=''):
         self.calls.append((method, (params or {}).get('sessionId'), session))
@@ -178,7 +178,7 @@ def _packet(sess_id):
 
 
 def _drain_fn(watcher):
-    output = []
+    output = list()
     while not watcher.outbox.empty():
         output.append(watcher.outbox.get_nowait())
     return output
@@ -424,7 +424,7 @@ class JarConn(FakeConn):
 
     def __init__(self) -> None:
         super().__init__()
-        self.jar = []
+        self.jar = list()
 
     async def call_quiet(self, method, params=None, session=''):
         if method == 'Storage.setCookies':
@@ -596,8 +596,7 @@ def test_on_win_the_web_client_rests_in_a_work_that_ends_with_naota(tmp_path, mo
     assert shut == [job] and not profile.exists() and not fetches.exists()
 
     class _Conn:
-        async def close(self) -> None:
-            pass
+        async def close(self) -> None: ...
 
     _, profile, fetches, _, job = sidebar._spawn('/opt/chrome/chrome')
     execute = bp._Run(
@@ -626,7 +625,7 @@ def test_on_win_a_begin_that_breaks_earlier_devtools_is_worded_and_purged_up(
     patch_attr = monkeypatch.setattr
     import winproc
 
-    shut = []
+    shut = list()
     patch_attr(bp, '_windows', lambda: True)
     patch_attr(winproc, 'job_kill_on_close', lambda proc: 'JOB')
     patch_attr(winproc, 'close_job', lambda job: shut.append(job))
@@ -635,7 +634,7 @@ def test_on_win_a_begin_that_breaks_earlier_devtools_is_worded_and_purged_up(
 
     class _Running(_FakeProc):
         def poll(self) -> None:
-            return None
+            return
 
     scenarios = (
         (_FakeProc, 30, 'en', 'exited while starting'),
@@ -644,7 +643,7 @@ def test_on_win_a_begin_that_breaks_earlier_devtools_is_worded_and_purged_up(
         (_Running, 0.3, 'vi', 'chưa mở cổng DevTools'),
     )
     for process_handle_cls, await_for_s, locale, terms in scenarios:
-        built = []
+        built = list()
 
         def popen_fn(argv, _cls=process_handle_cls, **kw):
             built.append(_cls(argv, **kw))
@@ -844,7 +843,7 @@ def test_assets_sweeper_keeps_the_fetches_directory(tmp_path) -> None:
 
 
 def _program(tmp_path, session):
-    invocations = []
+    invocations = list()
     root = str(_knowledge(tmp_path))
     requirements = rb.BrowserDeps(
         has_session=lambda r: session,

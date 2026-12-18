@@ -21,7 +21,7 @@ from _paths import ROOT  # noqa: E402,F401
 
 CI_val = (ROOT / '.github' / 'workflows' / 'ci.yml').read_text(encoding='utf-8')
 
-breaks = []
+breaks = list()
 
 
 def verify(label: str, condition_val: bool) -> None:

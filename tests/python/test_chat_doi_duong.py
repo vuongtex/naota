@@ -33,7 +33,7 @@ import plan_accounts  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
-_breaks = []
+_breaks = list()
 ceiling = "You've hit your usage limit. Upgrade to Pro or try again later."
 
 
@@ -46,17 +46,15 @@ def verify(name, predicate, add='') -> None:
 
 
 class _WSGia:
-    cookies = {}
+    cookies = dict()
 
     def __init__(self, payload) -> None:
         self._payload = json.dumps(payload)
-        self.sent = []
+        self.sent = list()
 
-    async def accept(self) -> None:
-        pass
+    async def accept(self) -> None: ...
 
-    async def close(self, code=None) -> None:
-        pass
+    async def close(self, code=None) -> None: ...
 
     async def send_text(self, value) -> None:
         self.sent.append(json.loads(value))
@@ -75,13 +73,13 @@ class _WSGia:
 def _codex_gia_fn(kich_ban_val):
     """CodexCLI giả: tài khoản 1 (không có codex_home) chạy `kich_ban`, tài khoản 2
     trả lời trọn."""
-    chay_val = []
+    chay_val = list()
 
     class _CodexGia:
         def __init__(self, cwd=None, model=None, tag=None, instructions=None) -> None:
             self.session_id = None
             self.profile = None
-            self.extra_config = []
+            self.extra_config = list()
             self.codex_home = None
 
         def is_available(self):
@@ -162,7 +160,7 @@ def _chay_mot_luot_fn(mapping, tmpdir, kich_ban_val, sess_id):
     mapping.setattr(main.usage_store, 'record', lambda *a, **k: None)
 
     async def khong_lam_gi_fn(*_a, **_k) -> None:
-        return None
+        return
 
     mapping.setattr(main, '_schedule_cancel_action', khong_lam_gi_fn)
     mapping.setattr(main.learn_feature, 'enqueue', khong_lam_gi_fn)
@@ -409,7 +407,7 @@ if __name__ == '__main__':
 
     class _Patch:
         def __init__(self) -> None:
-            self._undo = []
+            self._undo = list()
 
         def setattr(self, obj, name, value) -> None:
             self._undo.append((obj, name, getattr(obj, name)))

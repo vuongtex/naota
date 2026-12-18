@@ -30,7 +30,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-long-token-')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import claude_auth  # noqa: E402
 import claude_setup_token  # noqa: E402
@@ -43,7 +43,7 @@ claude_auth.login_file = (
     lambda: Path(tempfile.mkdtemp(prefix='naota-no-login-')) / '.credentials.json'
 )
 
-_breaks = []
+_breaks = list()
 cred = 'sk-ant-oat01-' + 'Ab3_x-' * 15 + 'Q9zK'
 
 
@@ -150,7 +150,7 @@ conf = cfgmod.read_settings()
 conf['model']['claude_oauth_token'] = ''
 cfgmod.write_settings(conf)
 
-invocations = []
+invocations = list()
 _REAL_inspect, _REAL_rejoined = (
     main.connect_health.probe_engines,
     main.connect_health.engine_reconnected,
@@ -241,7 +241,7 @@ import connect_health  # noqa: E402
 
 connect_health.probe_engines, connect_health.engine_reconnected = _REAL_inspect, _REAL_rejoined
 
-observed = {}
+observed = dict()
 _real_execute = claude_cli.subprocess.run
 
 
@@ -300,7 +300,7 @@ verify(
 )
 
 # No countdown on the card; a week before the year is up the bell says what to do.
-told_val = []
+told_val = list()
 connect_health.on_claude_token_soon = lambda info: told_val.append(info)
 conf = cfgmod.read_settings()
 conf['model']['claude_oauth_token_at'] = int(time.time()) - 300 * 86400
@@ -318,7 +318,7 @@ verify(
     and (connect_health._engines.get('claude') or {}).get('ok') is True,
     told_val,
 )
-chime = []
+chime = list()
 main.inbox.add = lambda text, **kw: chime.append((text, kw))
 main._claude_token_soon(told_val[0] if told_val else {'expires_at': int(time.time()) + 5 * 86400})
 verify(
@@ -446,7 +446,7 @@ verify(
     claude_setup_token.plain('\x1b[1mA\x1b[0m\x1b]8;;http://x\x07B\x1b]8;;\x07') == 'AB',
 )
 
-print()
+print('')
 if _breaks:
     print(f'FAILED {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

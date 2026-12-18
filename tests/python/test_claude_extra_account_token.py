@@ -33,12 +33,12 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-extra-token-')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import config as cfgmod  # noqa: E402
 import plan_accounts  # noqa: E402
 
-_breaks = []
+_breaks = list()
 CLAUDE_val = 'anthropic-cli'
 TOK1 = 'sk-ant-oat01-' + 'One1_-' * 15 + 'AAAA'
 TOK2 = 'sk-ant-oat01-' + 'Two2_-' * 15 + 'BBBB'
@@ -141,7 +141,7 @@ verify(
 # account ------------------------------------
 import claude_cli  # noqa: E402
 
-observed = {}
+observed = dict()
 _real_execute = claude_cli.subprocess.run
 _real_find_val = claude_cli.find_claude_cli
 
@@ -274,7 +274,7 @@ else:
         '/plan-accounts/login-start', json={'provider': CLAUDE_val, 'label': 'Home'}
     ).json()
     aid5 = ret.get('account_id')
-    received = {}
+    received = dict()
     for _ in range(40):
         received = ch.get(
             f'/plan-accounts/login-poll?provider={CLAUDE_val}&account_id={aid5}'
@@ -308,7 +308,7 @@ else:
 
 # ------------------------------------ 6. The reminder a week before an extra
 # account's token ends ------------------------------------
-chime = []
+chime = list()
 main.inbox.add = lambda text, **kw: chime.append((text, kw))
 main._claude_account_tokens_soon()
 verify('a fresh token: no reminder', chime == [], chime)
@@ -325,7 +325,7 @@ verify(
     chime,
 )
 
-print()
+print('')
 if _breaks:
     print(f'FAILED {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

@@ -39,14 +39,14 @@ for _entry in ('state', 'home'):
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import channel_context  # noqa: E402
 import codex_steer  # noqa: E402
 import mcp_hub  # noqa: E402
 import plan_accounts  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate, specifics='') -> None:
@@ -154,11 +154,11 @@ if codex_val:
         if 'profile' in (ret.stderr or '') and 'not found' in (ret.stderr or ''):
             print(f'skip real Codex check: {release} has no profile files')
         else:
-            listed_val = []
+            listed_val = list()
             try:
                 listed_val = [text_s.get('name') for text_s in json.loads(ret.stdout or '[]')]
             except (ValueError, AttributeError):
-                pass
+                ...
             verify(
                 f'real Codex ({release}) loads the profile with the key',
                 ret.returncode == 0 and 'naota' in listed_val,

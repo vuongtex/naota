@@ -18,7 +18,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-empty-answer-')
 import main  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(name, predicate, additional='') -> None:
@@ -34,7 +34,7 @@ def verify(name, predicate, additional='') -> None:
 main.cfgmod.gate_active = lambda: False
 caller = TestClient(main.app, base_url='http://127.0.0.1')
 repo = main.get_store()
-invocations = []
+invocations = list()
 program_text = {'turns': []}
 
 
@@ -57,7 +57,7 @@ class FakeClaude:
     def __getattr__(
         self, name
     ) -> None:  # every other knob main sets (fast mode, MCP, hub...) is a no-op here
-        return None
+        return
 
     async def query(self, prompt):
         invocations.append(
@@ -76,7 +76,7 @@ main._apply_mcp = lambda *a, **k: None
 
 def round(text_val):
     sess_id = repo.create_session(brain='brain', channel='web')
-    received = []
+    received = list()
     with caller.websocket_connect(
         '/ws', headers={'host': '127.0.0.1:7777', 'origin': 'http://127.0.0.1:7777'}
     ) as sock:

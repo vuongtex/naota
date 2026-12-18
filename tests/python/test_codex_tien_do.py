@@ -28,9 +28,9 @@ from claude_cli import CodexCLI
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
-_breaks = []
+_breaks = list()
 
 
 def verify(name, predicate, specifics='') -> None:
@@ -134,7 +134,7 @@ class _CodexTienDo(harness._CodexGia):
 
 class _Patch:
     def __init__(self) -> None:
-        self._undo = []
+        self._undo = list()
 
     def setattr(self, obj, name, value) -> None:
         self._undo.append((obj, name, getattr(obj, name)))
@@ -185,7 +185,7 @@ verify(
     and not [gen_item for gen_item in sock.sent if gen_item.get('type') == 'error'],
 )
 
-print()
+print('')
 if _breaks:
     print(f'ĐỎ {len(_breaks)} mục: ' + ', '.join(_breaks))
     raise SystemExit(1)

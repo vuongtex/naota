@@ -20,7 +20,7 @@ os.environ['NAOTA_STATE_DIR'] = str(_scratch / 'state')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import aux_engine  # noqa: E402
 import config as cfgmod  # noqa: E402
@@ -32,7 +32,7 @@ import mcp_hub  # noqa: E402
 cfgmod.read_settings = lambda: {'mcp': {'hub': True}}
 center_persona = lambda: 'naota-test'  # noqa: E731
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, add='') -> None:
@@ -80,7 +80,7 @@ verify(
     cc_val.extra_config,
 )
 
-conf = []
+conf = list()
 mcp_hub.dat_codex_mode(conf, 'auto')
 mcp_hub.dat_codex_mode(conf, 'suggest')
 verify(
@@ -88,7 +88,7 @@ verify(
     _variant_replaces(conf) == [f'{mcp_hub.CODEX_MODE_KEY}="suggest"'],
     conf,
 )
-conf = []
+conf = list()
 mcp_hub.dat_codex_mode(conf, 'weird')
 verify(
     'an unknown level falls back to the strictest',
@@ -102,7 +102,7 @@ verify(
     '"' not in field.split('.')[-1],
 )
 
-print()
+print('')
 if _breaks:
     print(f'{len(_breaks)} FAIL')
     raise SystemExit(1)

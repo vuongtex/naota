@@ -26,7 +26,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-pr
 import codex_steer  # noqa: E402
 import turn_context  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate, additional='') -> None:
@@ -47,14 +47,13 @@ class _Cli:
     instructions = ''
 
 
-class _Stop(Exception):
-    pass
+class _Stop(Exception): ...
 
 
 def _argv_of_prewarm_fn(params):
     """Run the recipe's opener with `_spawn` stubbed out: returns the argv it would
     start, or None."""
-    observed = {}
+    observed = dict()
 
     def stub_launch(argv, cwd, acct_home, tag='') -> None:
         observed['argv'] = list(argv)
@@ -67,7 +66,7 @@ def _argv_of_prewarm_fn(params):
         try:
             asyncio.run(opener_val())
         except _Stop:
-            pass
+            ...
     finally:
         codex_steer._spawn = real_val
     return observed.get('argv')

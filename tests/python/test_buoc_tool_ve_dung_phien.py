@@ -34,7 +34,7 @@ import main  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 PHIEN_val = 'phien-agy'
 
@@ -53,17 +53,15 @@ class _WSGia:
     """Giống _WSGia của test_luot_chat_codex: ở lại nghe tới khi lượt chốt rồi mới
     ngắt."""
 
-    cookies = {}
+    cookies = dict()
 
     def __init__(self, payload) -> None:
         self._payload = json.dumps(payload)
-        self.sent = []
+        self.sent = list()
 
-    async def accept(self) -> None:
-        pass
+    async def accept(self) -> None: ...
 
-    async def close(self, code=None) -> None:
-        pass
+    async def close(self, code=None) -> None: ...
 
     async def send_text(self, value) -> None:
         self.sent.append(json.loads(value))
@@ -125,7 +123,7 @@ def _chay_mot_luot_fn(monkeypatch, tmpdir):
     patch_attr(main.usage_store, 'record', lambda *a, **k: None)
 
     async def khong_lam_gi_fn(*_a, **_k) -> None:
-        return None
+        return
 
     patch_attr(main, '_schedule_cancel_action', khong_lam_gi_fn)
     patch_attr(main.learn_feature, 'enqueue', khong_lam_gi_fn)
@@ -202,7 +200,7 @@ if __name__ == '__main__':
 
     class _Patch:
         def __init__(self) -> None:
-            self._undo = []
+            self._undo = list()
 
         def setattr(self, obj, name, value) -> None:
             self._undo.append((obj, name, getattr(obj, name)))

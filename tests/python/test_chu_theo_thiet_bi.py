@@ -19,7 +19,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chu-'))
 import lang_registry  # noqa: E402
 import localefmt  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(ten_val, good, chi_tiet='') -> None:
@@ -139,7 +139,7 @@ verify(
 )
 localefmt.bo_ngon_ngu_yeu_cau(cred)
 
-print()
+print('')
 if _breaks:
     print(f'THẤT BẠI {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

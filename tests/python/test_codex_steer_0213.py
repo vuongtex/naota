@@ -29,7 +29,7 @@ import steer_inbox as si  # noqa: E402
 import codex_steer  # noqa: E402
 from claude_cli import CodexCLI  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label2, predicate) -> None:
@@ -39,7 +39,7 @@ def verify(label2, predicate) -> None:
 
 
 # == pure helpers ==
-ov_val = []
+ov_val = list()
 codex_steer._flatten(
     '',
     {
@@ -239,7 +239,7 @@ def argv_journal():
 
 async def drive(cli, sid, redirect_text=None, redirect_on='progress'):
     cred = si.INBOX.open(sid)
-    evs_val = []
+    evs_val = list()
     try:
         async for ev_val in cli.query('làm báo cáo'):
             evs_val.append(ev_val)
@@ -250,7 +250,7 @@ async def drive(cli, sid, redirect_text=None, redirect_on='progress'):
     return evs_val, remaining
 
 
-reads_val = []
+reads_val = list()
 si.INBOX.on_read = lambda sid, ids: reads_val.append(sid)
 
 evs_val, remaining = asyncio.run(drive(created_cli(), 'web:a', 'kết thúc bằng BANANA'))
@@ -379,7 +379,7 @@ os.environ['FAKE_DELTA'] = '1'
 
 
 async def turns_fn(*clis_val):
-    output2 = []
+    output2 = list()
     prev_val = None
     for idx, options_kw in enumerate(clis_val):
         ch2 = created_cli(**options_kw)
@@ -507,13 +507,12 @@ def real_codex_fn() -> None:
     except Exception as exc:
         print(f'skip real Codex CLI: {exc}')
         return
-    calls_in = []
+    calls_in = list()
 
     class H(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
 
-        def log_message(self, *a) -> None:
-            pass
+        def log_message(self, *a) -> None: ...
 
         def do_GET(self) -> None:
             content2 = b'{"data": [], "models": []}'
@@ -627,6 +626,6 @@ def real_codex_fn() -> None:
 
 real_codex_fn()
 
-print()
+print('')
 print('FAIL' if breaks else 'PASS', f'({len(breaks)} failed)')
 raise SystemExit(1 if breaks else 0)

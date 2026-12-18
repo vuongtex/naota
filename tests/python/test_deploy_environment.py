@@ -10,7 +10,7 @@ import re, sys
 import yaml
 
 
-FAIL_val = []
+FAIL_val = list()
 
 
 def verify(caption, good) -> None:

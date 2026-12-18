@@ -21,7 +21,7 @@ os.environ['NAOTA_STATE_DIR'] = _scratch
 
 import coding_terminal as ct  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -83,8 +83,8 @@ def thanh_vien_song_fn(pgid_val):
     phải lúc nào cũng gặt con mồ côi, nhưng zombie là đã chết). Dùng /proc; máy
     không có /proc thì None."""
     if not Path('/proc').is_dir():
-        return None
-    ra_val = []
+        return
+    ra_val = list()
     for entry in Path('/proc').iterdir():
         if not entry.name.isdigit():
             continue
@@ -133,7 +133,7 @@ verify(
     'xoá phiên: không còn trong sổ', not any(val.sid in ('s2', 's3') for val in ct._NEN.values())
 )
 
-print()
+print('')
 if _breaks:
     print(f'THẤT BẠI {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

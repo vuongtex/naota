@@ -29,7 +29,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-capsule-
 
 import context_compiler as cc  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -108,7 +108,7 @@ verify(
 verify('mà trỏ đúng vào phần Cách trả lời', 'How to answer' in cc.CORE_CONTRACT)
 verify('và phần đó có thật trong lời dặn', 'How to answer' in _loi)
 
-print()
+print('')
 if _breaks:
     print(f'THẤT BẠI {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

@@ -31,7 +31,7 @@ os.environ['CODEX_HOME'] = tempfile.mkdtemp(prefix='naota-codexhome-')
 import config as cfgmod  # noqa: E402
 import openai_oauth  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, additional=None) -> None:
@@ -87,7 +87,7 @@ def _xoa_dia_fn() -> None:
     try:
         openai_oauth._codex_auth_path().unlink()
     except Exception:
-        pass
+        ...
 
 
 def _dia_fn():
@@ -98,8 +98,7 @@ def _naota():
     return cfgmod.read_settings()['model'].get('openai_oauth') or {}
 
 
-class _KhongMang(Exception):
-    pass
+class _KhongMang(Exception): ...
 
 
 openai_oauth.httpx.post = lambda *a, **k: (_ for _ in ()).throw(_KhongMang('test không gọi mạng'))
@@ -247,7 +246,7 @@ verify(
     _dia_fn(),
 )
 
-print()
+print('')
 if _breaks:
     print(f'THẤT BẠI {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

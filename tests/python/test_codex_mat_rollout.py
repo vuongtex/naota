@@ -32,9 +32,9 @@ from claude_cli import CodexCLI, _looks_like_codex_resume_error
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, specifics='') -> None:
@@ -107,7 +107,7 @@ verify(
     loi_val,
 )
 
-print()
+print('')
 if _breaks:
     print(f'ĐỎ {len(_breaks)} mục: ' + ', '.join(_breaks))
     raise SystemExit(1)

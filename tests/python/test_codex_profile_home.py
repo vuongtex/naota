@@ -32,7 +32,7 @@ import claude_cli  # noqa: E402
 import mcp_hub  # noqa: E402
 import plan_accounts  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, additional='') -> None:
@@ -86,7 +86,7 @@ verify(
 )
 os.environ.pop('CODEX_HOME', None)
 
-print()
+print('')
 if _breaks:
     print(f'{len(_breaks)} FAILED')
     raise SystemExit(1)

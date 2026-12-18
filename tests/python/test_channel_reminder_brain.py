@@ -23,7 +23,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chanbrai
 
 import channel_context as cc  # noqa: E402
 
-_breaks = []
+_breaks = list()
 knowledge = '/brains/My Second Brain'  # có KHOẢNG TRẮNG - kiểm JSON quoting
 
 
@@ -42,8 +42,8 @@ def _nudge_json(block_val):
             try:
                 return json.loads(blob_val)
             except json.JSONDecodeError:
-                return None
-    return None
+                return
+    return
 
 
 # == Telegram CÓ brain_root ==
@@ -115,7 +115,7 @@ verify(
     isinstance(rjd0_val, dict) and 'brain' not in rjd0_val,
 )
 
-print()
+print('')
 if _breaks:
     print('FAILED (%d): %s' % (len(_breaks), ', '.join(_breaks)))
     raise SystemExit(1)

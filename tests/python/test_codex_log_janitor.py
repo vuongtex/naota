@@ -29,12 +29,12 @@ for _key_name in (
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import codex_log_janitor as cl  # noqa: E402
 import plan_accounts  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -162,7 +162,7 @@ verify(
     len(usr['folders']) == 2 and usr['folders'][0]['bytes'] == 100,
 )
 
-print()
+print('')
 if _breaks:
     print(f'FAIL {len(_breaks)} test: ' + ', '.join(_breaks))
     raise SystemExit(1)

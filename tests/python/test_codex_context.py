@@ -16,7 +16,7 @@ from claude_cli import CodexCLI, _looks_like_codex_resume_error  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:

@@ -38,11 +38,9 @@ async def execute_scenario_item(notes, monitored_val=True):
         def __init__(self, options=None) -> None:
             self.closed = False
 
-        async def connect(self) -> None:
-            pass
+        async def connect(self) -> None: ...
 
-        async def query(self, prompt) -> None:
-            pass
+        async def query(self, prompt) -> None: ...
 
         async def interrupt(self) -> None:
             raise AssertionError('completed answer needs no interrupt request')
@@ -72,7 +70,7 @@ async def execute_scenario_item(notes, monitored_val=True):
     ):
         driver = ClaudeSDK(tag='completion-test')
         driver.session_id = 's1'
-        frames = []
+        frames = list()
 
         async def consume_fn() -> None:
             async for event in driver.query('test'):

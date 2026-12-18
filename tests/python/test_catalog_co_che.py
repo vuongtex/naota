@@ -30,7 +30,7 @@ import json, sys
 
 import mcp_catalog as mc
 
-loi_val = []
+loi_val = list()
 
 
 def verify(ten_val, dieu_kien_val, add='') -> None:
@@ -476,7 +476,7 @@ with tempfile.TemporaryDirectory() as scratch:
             r2['headers'],
         )
 
-print()
+print('')
 if loi_val:
     print('ĐỎ ' + str(len(loi_val)) + ': ' + ', '.join(loi_val))
     raise SystemExit(1)

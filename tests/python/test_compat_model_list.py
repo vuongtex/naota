@@ -34,7 +34,7 @@ import config as cfgmod  # noqa: E402
 import adv_keys  # noqa: E402
 import main  # noqa: E402
 
-breaks = []
+breaks = list()
 oauth_obj, AC_val = adv_keys.OPENAI, adv_keys.ANTHROPIC
 
 
@@ -49,13 +49,12 @@ def verify(label, predicate, additional='') -> None:
 
 
 # == a fake gateway: each port behaves one way ==
-variant = {}  # port -> behaviour
-observed = {}  # port -> paths asked
+variant = dict()  # port -> behaviour
+observed = dict()  # port -> paths asked
 
 
 class Gateway(BaseHTTPRequestHandler):
-    def log_message(self, *a) -> None:
-        pass
+    def log_message(self, *a) -> None: ...
 
     def _send(self, code, body, ctype='application/json') -> None:
         unparsed = body if isinstance(body, bytes) else json.dumps(body).encode()

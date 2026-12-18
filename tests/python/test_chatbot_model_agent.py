@@ -28,12 +28,12 @@ os.environ.setdefault('BRAINS_DIR', tempfile.mkdtemp(prefix='naota-botbrain-'))
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import config as cfgmod  # noqa: E402
 import main  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, add='') -> None:
@@ -158,7 +158,7 @@ verify(
     'b["agent_model"] = _model_cua_agent(' in code_text,
 )
 
-print()
+print('')
 if _breaks:
     print('THAT BAI ' + str(len(_breaks)) + ': ' + ', '.join(_breaks))
     raise SystemExit(1)

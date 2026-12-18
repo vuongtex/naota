@@ -26,9 +26,9 @@ from pathlib import Path
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:

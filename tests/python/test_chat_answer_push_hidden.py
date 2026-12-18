@@ -27,7 +27,7 @@ import main  # noqa: E402
 import notify_policy  # noqa: E402
 import webpush  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate, additional='') -> None:
@@ -40,7 +40,7 @@ def verify(label, predicate, additional='') -> None:
         breaks.append(label)
 
 
-pushes_val = []
+pushes_val = list()
 
 
 async def stub_deliver(*a, **k):

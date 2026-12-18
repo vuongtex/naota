@@ -49,7 +49,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import main  # noqa: E402
 import share_render  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(ten_val, dk_val, add='') -> None:

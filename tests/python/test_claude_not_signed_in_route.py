@@ -39,7 +39,7 @@ import connect_health  # noqa: E402
 import main  # noqa: E402
 import model_routing  # noqa: E402
 
-_breaks = []
+_breaks = list()
 CLAUDE_val = 'anthropic-cli'
 NOT_LOGGED_IN = 'Not logged in · Please run /login'
 
@@ -219,7 +219,7 @@ def _state_info_strip(mapping) -> None:
 
 def _stand_aside_fn(mapping) -> None:
     mapping.setattr(main, 'find_claude_cli', lambda: '/opt/fake/claude')
-    asked_val = []
+    asked_val = list()
 
     def stub_auth_state_info(bo_qua_cache=False):
         asked_val.append(bo_qua_cache)
@@ -467,7 +467,7 @@ def _channels_fn(mapping) -> None:
         main._tg_signin_card('ollama-local', 'api', '') == CLAUDE_val
         and main._tg_signin_card('groq', 'api', 'gsk') == 'groq',
     )
-    invocations = []
+    invocations = list()
 
     async def stub_driver(text, meta, progress, *, prov, kind, api_key, **_kw):
         invocations.append(prov)
@@ -525,7 +525,7 @@ if __name__ == '__main__':
 
     class _Patch:
         def __init__(self) -> None:
-            self._undo = []
+            self._undo = list()
 
         def setattr(self, obj, name, value) -> None:
             self._undo.append((obj, name, getattr(obj, name)))

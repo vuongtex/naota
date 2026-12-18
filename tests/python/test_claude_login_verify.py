@@ -18,7 +18,7 @@ from pathlib import Path
 
 import claude_cli  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:

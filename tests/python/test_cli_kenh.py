@@ -31,7 +31,7 @@ import channel_context  # noqa: E402
 import context_compiler  # noqa: E402
 import main  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -242,7 +242,7 @@ verify('biến môi trường đè lên file (cho CI/Docker)', 'NAOTA_TOKEN' in 
 sys.path.insert(0, str(_CLI_val))
 import naota_cli.__main__ as cli_main  # noqa: E402
 
-_goi_val = {}
+_goi_val = dict()
 _goc_hoi_val = cli_main.cmd.hoi
 cli_main.cmd.hoi = lambda args, cau, session='': _goi_val.setdefault('cau', cau) or 0
 try:
@@ -258,7 +258,7 @@ finally:
     cli_main.cmd.hoi = _goc_hoi_val
 
 # == agent <slug>: the turn runs as that agent of the brain. The option takes a value, so the slug ==
-_observed = {}
+_observed = dict()
 _goc_hoi_val, _goc_dialog = cli_main.cmd.hoi, cli_main.cmd.chat
 cli_main.cmd.hoi = (
     lambda args, cau, session='': _observed.update(cau=cau, agent=getattr(args, 'agent', None)) or 0
@@ -296,7 +296,7 @@ finally:
 
 class _FakeClient:
     def __init__(self) -> None:
-        self.sent = []
+        self.sent = list()
 
     def post(self, path, data):
         self.sent.append((path, dict(data)))
@@ -322,7 +322,7 @@ verify(
     len(_stub.sent) == 2 and 'agent' not in _stub.sent[1][1],
 )
 
-print()
+print('')
 if _breaks:
     print(f'THẤT BẠI {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

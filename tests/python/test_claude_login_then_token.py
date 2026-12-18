@@ -22,13 +22,13 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-claude-first-')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import claude_auth  # noqa: E402
 import claude_setup_token  # noqa: E402
 import config as cfgmod  # noqa: E402
 
-_breaks = []
+_breaks = list()
 cred2 = 'sk-ant-oat01-' + 'Ab3_x-' * 15 + 'Q9zK'
 secret_cred = Path(tempfile.mkdtemp(prefix='naota-claude-cred-')) / '.credentials.json'
 claude_auth.login_file = lambda: secret_cred
@@ -174,7 +174,7 @@ verify('a token saved or a disconnect clears the state', mat == {})
 
 import main  # noqa: E402
 
-added_val = []
+added_val = list()
 main.inbox.add = lambda text, **kw: added_val.append((text, kw))
 options(SUB_val)
 main._claude_backup_soon()
@@ -232,7 +232,7 @@ verify(
     mm,
 )
 
-invocations = []
+invocations = list()
 main._claude_account_tokens_soon = lambda: (invocations.append('acc'), 1 / 0)
 main._claude_backup_soon = lambda: invocations.append('backup')
 main._claude_probe_checks()
@@ -251,7 +251,7 @@ verify(
     'd["auth_login_first"] = claude_auth.login_then_token()' in code_text,
 )
 
-print()
+print('')
 if _breaks:
     print(f'FAILED {len(_breaks)}: {_breaks}')
     raise SystemExit(1)

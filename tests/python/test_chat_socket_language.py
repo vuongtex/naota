@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 def _channel_sock_tongue(monkeypatch, cookie_jar: dict, screen_ui_locale: str) -> dict:
     patch_attr = monkeypatch.setattr
-    observed = {}
+    observed = dict()
 
     async def stub_dialog_channel_sock(ws) -> None:
         observed['lang'] = main.localefmt.ngon_ngu_giao_dien()

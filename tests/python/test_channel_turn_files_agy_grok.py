@@ -21,13 +21,13 @@ os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-turnfiles-brains-')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import fast_path_runtime  # noqa: E402
 import main  # noqa: E402
 import voice_note  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(name, predicate, specifics='') -> None:
@@ -155,7 +155,7 @@ verify('voice_note.chosen_rate exists', callable(_read))
 import config as cfgmod  # noqa: E402
 
 _initial_value = cfgmod.read_settings
-said_val = []
+said_val = list()
 
 
 class _Communicate:
@@ -191,7 +191,7 @@ finally:
 content2 = Path(__file__).read_text(encoding='utf-8')
 verify('no em or en dash in this file', chr(0x2014) not in content2 and chr(0x2013) not in content2)
 
-print()
+print('')
 if _breaks:
     print(f'FAIL - test_channel_turn_files_agy_grok: {len(_breaks)}: ' + ', '.join(_breaks))
     raise SystemExit(1)

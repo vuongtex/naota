@@ -37,12 +37,12 @@ os.environ['BRAINS_DIR'] = tempfile.mkdtemp(prefix='naota-cli-project-brains-')
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, specifics='') -> None:
@@ -58,7 +58,7 @@ def verify(label, predicate, specifics='') -> None:
 RULE_val = 'START WITH LABEL [EXECUTION BLOCK]'
 
 # == fakes ==
-PROMPTS_val = []  # the system prompt every engine call saw, in order
+PROMPTS_val = list()  # the system prompt every engine call saw, in order
 
 
 class FakeClaude:
@@ -105,7 +105,7 @@ class Recorder:
 
 
 async def _none_fn(*a, **k) -> None:
-    return None
+    return
 
 
 async def _empty_fn(*a, **k):
@@ -378,7 +378,7 @@ sys.path.insert(0, str(ROOT / 'cli'))
 import naota_cli.__main__ as cli_main  # noqa: E402
 import naota_cli.commands as cli_cmd  # noqa: E402
 
-_observed = {}
+_observed = dict()
 _initial_value_hoi, _initial_value_dialog = cli_main.cmd.hoi, cli_main.cmd.chat
 cli_main.cmd.hoi = (
     lambda args, cau, session='': _observed.update(cau=cau, project=getattr(args, 'project', None))
@@ -399,7 +399,7 @@ cli_main.cmd.hoi, cli_main.cmd.chat = _initial_value_hoi, _initial_value_dialog
 
 
 class _FakeClient:
-    sent = []
+    sent = list()
 
     def post(self, path, data):
         _FakeClient.sent.append((path, dict(data)))
@@ -423,7 +423,7 @@ verify(
     _FakeClient.sent,
 )
 
-print()
+print('')
 if _breaks:
     print(f'FAIL {len(_breaks)}: ' + '; '.join(_breaks))
     raise SystemExit(1)

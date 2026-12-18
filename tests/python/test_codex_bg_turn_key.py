@@ -30,7 +30,7 @@ import config as cfgmod  # noqa: E402
 import team_dispatch  # noqa: E402
 import turn_context  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate, additional='') -> None:

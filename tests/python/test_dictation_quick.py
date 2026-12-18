@@ -29,7 +29,7 @@ import voice_ear  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 caller = TestClient(main.app, base_url='http://127.0.0.1')
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, additional='') -> None:
@@ -48,7 +48,7 @@ interface = {'model': {'main': {'provider': 'openrouter', 'model': 'x'}, 'openro
 HEARD = 'anh kiểm tra giúp em cái phần chép lời trên điện thoại nhé'
 
 real_query_user, real_rapid = transcript_fix._ASK, transcript_fix._ask_quick_api
-invocations = []
+invocations = list()
 
 
 async def stub_main(prompt):
@@ -116,7 +116,7 @@ try:
     )
 
     # == POST /stt/fix passes `quick` on ==
-    observed = {}
+    observed = dict()
     real_rewrite_val = transcript_fix.rewrite_transcript
 
     async def spy_fn(cfg, text, ctx, quick=False):
@@ -146,7 +146,7 @@ GPT = {'openai_oauth': {'access_token': 'tok'}}
 
 
 def cfg(*parts):
-    mat = {}
+    mat = dict()
     for pth in parts:
         mat.update(pth)
     return {'model': mat, 'voice': {}}
@@ -176,7 +176,7 @@ verify(
 )
 verify("'gemini' is not a settings choice: auto picks it", 'gemini' not in voice_ear.CHOICES)
 
-dispatched = {}
+dispatched = dict()
 
 
 async def stub_gemini(data, ten_file, api_key, model='', ngon_ngu=None, hotwords=''):

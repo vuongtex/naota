@@ -23,7 +23,7 @@ bootstrap của nhánh anthropic-cli phải là "mạch trống", để cả ba 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import re, sys
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate, add='') -> None:
@@ -105,7 +105,7 @@ _cue = compaction.bootstrap_prompt(
 verify('mồi lại mang đủ hai vai của lượt cũ', 'giá systeme.io?' in _cue and '97 đô' in _cue)
 verify('yêu cầu hiện tại nằm cuối, nguyên văn', _cue.endswith('ok tra và so sánh giúp anh nhé'))
 
-print()
+print('')
 if _breaks:
     print(f'{len(_breaks)} test HỎNG: ' + ', '.join(_breaks))
     raise SystemExit(1)

@@ -15,7 +15,7 @@ from pathlib import Path
 import compaction  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -90,7 +90,7 @@ verify(
 verify('seed: message sau tóm tắt đúng mạch', seeded_val[1]['content'] == 'm6')
 
 # == 4. maybe_compact với api_stream giả ==
-invocations = []
+invocations = list()
 
 
 def stub_flow(text_val):
@@ -216,7 +216,7 @@ async def memory_tests() -> None:
     cho nhánh giữ sess['or'] in RAM."""
     top_sys = {'role': 'system', 'content': 'SYS+ident'}
 
-    memory_invocations = []
+    memory_invocations = list()
 
     def memory_flow(text_val):
         async def _handle(prov, key, model, messages, reasoning):

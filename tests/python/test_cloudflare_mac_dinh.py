@@ -24,7 +24,7 @@ from pathlib import Path
 
 import mcp_catalog, packs
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label2, predicate) -> None:

@@ -37,11 +37,11 @@ os.environ['NAOTA_STATE_DIR'] = _condition
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    pass
+    ...
 
 import chatbot_store  # noqa: E402
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label2, predicate) -> None:
@@ -222,7 +222,7 @@ robot = {
     '_tai_lieu': {'co': True, 'khoi': '### Giá\n\n185.000đ', 'nguon': ['gia.md']},
 }
 
-_da_goi_val = {}
+_da_goi_val = dict()
 
 
 async def _find_gia(mode='full', vault_root=None, **kw):
@@ -243,7 +243,7 @@ async def _find_gia(mode='full', vault_root=None, **kw):
 
 mcp_hub.discover_all = _find_gia
 
-_goi_val = []
+_goi_val = list()
 
 
 def _flow_khong_utility(prov, key, model, messages, reasoning='off'):
@@ -331,7 +331,7 @@ class _EngineAdminGia:
         # here (claude_cli.CodexCLI). Since the default level became "high" a
         # turn with no settings reaches that code, as it does on a real
         # machine.
-        self.extra_config = []
+        self.extra_config = list()
         self.effort = None
 
     def is_available(self):
@@ -435,7 +435,7 @@ for mat in ('auto',):
 # Anthropic API sai khoá), Claude Code tắt kết nối claude.ai, ChatGPT đi vòng
 # tool tự dựng. Giờ mọi bộ não chạy ĐÚNG nhánh engine của kênh admin, giữ vai
 # Agent.
-_le_val = []
+_le_val = list()
 for prov, kind in [(entry['id'], entry['kind']) for entry in main.PROVIDER_DEFS]:
     _goi_val.clear()
     ret = chay(prov, kind, {**robot, 'muc_quyen': 'full'})
@@ -487,7 +487,7 @@ verify(
 # với chủ. Antigravity has a narrow path (`_antigravity_bot_stream`), so it
 # joins the loop above.
 _CLI_KHONG_HEP_val = ('grok-cli',)
-_thieu_val = []
+_thieu_val = list()
 for prov, kind in [
     (entry['id'], entry['kind'])
     for entry in main.PROVIDER_DEFS
@@ -679,7 +679,7 @@ verify(
     'status_code=404 if err == chatbot_store.LOI_KHONG_CO_BOT else 400' in _code_text,
 )
 
-print()
+print('')
 if _breaks:
     print(f'ĐỎ {len(_breaks)} mục: ' + ', '.join(_breaks))
     raise SystemExit(1)

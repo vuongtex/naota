@@ -15,7 +15,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chrome-'
 import claude_cli  # noqa: E402
 import main as srv  # noqa: E402
 
-breaks = []
+breaks = list()
 
 
 def verify(label, predicate, additional='') -> None:

@@ -32,7 +32,7 @@ import voice_ear  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 caller = TestClient(main.app, base_url='http://127.0.0.1')
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -121,7 +121,7 @@ verify(
 # == the MCP names go to the prompt, not to the rules ==
 real_labels_val = voice_ear._mcp_labels
 voice_ear._mcp_labels = lambda: ['Canva', 'Webcake MCP']
-observed = []
+observed = list()
 
 
 async def echo_fn(prompt):
@@ -188,8 +188,7 @@ class FakeResponse:
     def __init__(self, data) -> None:
         self._data = data
 
-    def raise_for_status(self) -> None:
-        pass
+    def raise_for_status(self) -> None: ...
 
     def json(self):
         return self._data
@@ -198,8 +197,7 @@ class FakeResponse:
 class FakeClient:
     answer = None
 
-    def __init__(self, *a, **k) -> None:
-        pass
+    def __init__(self, *a, **k) -> None: ...
 
     async def __aenter__(self):
         return self
@@ -239,7 +237,7 @@ transcript_fix.httpx.AsyncClient = real_caller
 lengthy = ' '.join(
     ['anh nói một đoạn dài về việc tối ưu tốc độ của phần chép lời'] * 160
 )  # about 9800 characters
-asked_val = []
+asked_val = list()
 
 
 async def never_fn(prompt):
@@ -271,7 +269,7 @@ verify('POST /stt/fix without final: a long text keeps every word', ret.json().g
 
 
 # == the whole rewrite stays inside the browser's wait ==
-order_val = []
+order_val = list()
 
 
 async def hangs_fn(*a, **k) -> None:

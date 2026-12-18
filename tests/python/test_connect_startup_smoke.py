@@ -29,7 +29,7 @@ import mcp_client  # noqa: E402
 import mcp_store  # noqa: E402
 
 HELPER = str(Path(__file__).resolve().parent / '_slow_start_mcp_server.py')
-breaks = []
+breaks = list()
 
 
 def verify(label2, predicate, specifics='') -> None:
@@ -64,7 +64,7 @@ def link(cid_val, caption, delay_val=0.0, command_val=None):
     }
 
 
-notices_val = []
+notices_val = list()
 
 
 async def alert(text) -> None:
@@ -142,7 +142,7 @@ async def main() -> None:
     await mcp_client.pool.close_all()
 
     # == no dedicated hook: the notice goes through the owner hook main.py already wires ==
-    driver_notices = []
+    driver_notices = list()
 
     async def driver_alert(text) -> None:
         driver_notices.append(text)
@@ -247,7 +247,7 @@ async def main() -> None:
 
 asyncio.run(main())
 
-print()
+print('')
 if breaks:
     print(f'RED {len(breaks)}: ' + '; '.join(breaks[:4]))
     raise SystemExit(1)

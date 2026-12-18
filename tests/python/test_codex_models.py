@@ -12,7 +12,7 @@ import json, sys
 import codex_models as cm  # noqa: E402
 
 
-_breaks = []
+_breaks = list()
 
 
 def verify(label, predicate) -> None:
@@ -23,16 +23,14 @@ def verify(label, predicate) -> None:
 
 class _Input:
     def __init__(self) -> None:
-        self.lines = []
+        self.lines = list()
 
     def write(self, value) -> None:
         self.lines.append(value)
 
-    def flush(self) -> None:
-        pass
+    def flush(self) -> None: ...
 
-    def close(self) -> None:
-        pass
+    def close(self) -> None: ...
 
 
 class _Output:
@@ -62,7 +60,7 @@ class _Proc:
         self.returncode = -9
 
 
-spawned_val = {}
+spawned_val = dict()
 
 
 def _stub_popen(argv, **kwargs):
@@ -136,7 +134,7 @@ broken = cm.list_models(
 )
 verify('CLI cũ/lỗi trả None để caller fallback', broken is None)
 
-print()
+print('')
 if _breaks:
     print(f'{len(_breaks)} test HỎNG: ' + ', '.join(_breaks))
     raise SystemExit(1)

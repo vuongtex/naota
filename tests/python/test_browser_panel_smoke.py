@@ -25,8 +25,7 @@ screen2 = (
 
 
 class _Site(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *a) -> None:
-        pass
+    def log_message(self, *a) -> None: ...
 
     def do_GET(self) -> None:
         self.send_response(200)
@@ -153,7 +152,7 @@ def test_real_web_client_finish_to_finish(tmp_path) -> None:
                         with open(os.path.join(top_dir, label), 'rb') as handle2:
                             assert b'SMOKEVALUE' not in handle2.read(), label
                     except OSError:
-                        pass
+                        ...
 
             await sidebar.handle(watcher, {'type': 'navigate', 'url': 'file:///etc/passwd'})
             failure = await _following(watcher, 'error')
