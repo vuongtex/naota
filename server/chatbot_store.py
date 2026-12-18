@@ -1363,7 +1363,6 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
 
     with _lock:
         store = _load()
-        stamp = _stamp()
         bot = {
             'id': f'bot_{uuid.uuid4().hex[:10]}',
             'slug': _slugify(name),
@@ -1412,8 +1411,8 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
             # Who the bot asks when only a person knows the answer (staff_requests.py).
             'staff_contact': clean_staff_contact(field('staff_contact')),
             'handoff_to': str(field('handoff_to') or '').strip(),
-            'created_at': stamp,
-            'updated_at': stamp,
+            'created_at': _stamp(),
+            'updated_at': _stamp(),
         }
         store['bots'].append(bot)
         _save(store)
