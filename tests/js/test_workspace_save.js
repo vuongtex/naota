@@ -1,177 +1,185 @@
-/* Đường LƯU của trang Cộng sự: mở lại phiên sau khi lưu, danh sách rỗng thì khoá chat,
-   và lưu hỏng phải nói ra chứ không giả vờ xong.
+/* Saving on the Partners page: the session reopens after a save, an empty list locks the chat box,
+   and a save that fails says so instead of pretending it went through.
 
        node tests/js/test_workspace_save.js */
 const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
-const root = path.join(__dirname, '../..');
-const src = fs.readFileSync(path.join(root, 'dashboard/workspace.js'), 'utf8');
-const code = src.slice(
-  src.indexOf('  function thuGonCaiDat('),
-  src.indexOf('  // ---------- cột phải'),
-);
-(async () => {
-  for (const narrow of [true, false]) {
-    let collapsed,
-      focused = 0,
-      opens = 0,
-      success = true;
-    const ctx = {
-      dongBoNhomForm() {}, // đồng bộ ô nhóm của form cột phải, ngoài đoạn được bóc
-      // chủ đã chọn hiện cột phải ở màn rộng thì lưu xong không thu cột (hàm ngoài đoạn được bóc).
-      manRong: () => !narrow,
-      nhoPhaiHien: () => false,
-      active: true,
-      ready: false,
-      S: {
-        loai: 'agent',
-        chon: { agent: 'a' },
-        el: {
-          querySelector: () => ({
-            classList: {
-              toggle: (name, value) => {
-                collapsed = value;
-              },
-            },
-          }),
-        },
-      },
-      taiDanhSach: async () => {},
-      veTrai() {},
-      veGiua() {},
-      dangChon: () => ({ slug: 'a' }),
-      moPhien: async () => {
-        opens++;
-        return success;
-      },
-      window: { matchMedia: () => ({ matches: narrow }) },
-      document: { getElementById: () => ({ focus: () => focused++ }) },
-    };
-    vm.createContext(ctx);
-    vm.runInContext(code, ctx);
-    await ctx.sauLuu({ slug: 'a' }, 'agent');
-    assert.equal(opens, 1);
-    assert.equal(focused, 1);
-    assert.equal(collapsed, !narrow);
-    success = false;
-    await ctx.sauLuu({ slug: 'a' }, 'agent');
-    assert.equal(focused, 1);
-    ctx.S.chon.agent = 'b';
-    await ctx.sauLuu({ slug: 'a' }, 'agent');
-    assert.equal(opens, 2);
-  }
 
-  // ---- Danh sách RỖNG (brain mới, tab Quy trình chưa có gì): ô nhập phải KHOÁ và nói vì sao.
-  // Để nó sáng thì người dùng gõ xong bấm gửi mà canSend() trả false: không có gì xảy ra, và
-  // cũng không có câu nào giải thích.
-  {
-    const phan =
-      src.slice(
-        src.indexOf('  function chonMacDinh('),
-        src.indexOf('  // ---------- phiên ----------'),
-      ) + src.slice(src.indexOf('  function veGiua('), src.indexOf('  function thuGonCaiDat('));
-    let ds = [],
-      opens = 0;
-    const o = { disabled: false, placeholder: 'cũ' },
-      iden = { innerHTML: '' };
-    const ctx = {
-      // daTai: danh sách đã tải xong (chỉ là rỗng thật). veGiua() đọc cờ này để biết có bày màn
-      // khởi đầu hay không; khung #wsOnboard không có trong DOM giả nên veKhoiDau() tự lui ra.
-      daTai: true,
-      taoMoi() {},
-      danhSach: () => ds,
-      veDanhSach() {},
-      vePhai() {},
-      moPhien: async () => {
-        opens++;
-        return true;
-      },
-      docViTri: () => null,
-      chatReady(v) {
-        o.disabled = !v;
-      },
-      esc: (s) => String(s),
-      t: (k) => k,
-      avatar: () => '',
-      ic: () => '',
-      S: {
-        loai: 'agent',
-        chon: { agent: null },
-        el: { querySelector: (sel) => (sel === '#wsIdentity' ? iden : null) },
-      },
-      dangChon: () => ds[0] || null,
-      cacBuoc: () => [],
-      document: { getElementById: () => o },
-    };
-    vm.createContext(ctx);
-    vm.runInContext(phan, ctx);
-    ctx.chonMacDinh();
-    assert.equal(o.disabled, true, 'empty list must disable the chat box');
-    assert.equal(opens, 0);
-    assert.ok(iden.innerHTML.includes('ws.none_yet'), 'empty list explains itself');
-    assert.equal(o.placeholder, 'ws.none_yet');
-    ds = [{ slug: 'a', name: 'X' }];
-    await ctx.chonMacDinh();
-    assert.equal(opens, 1, 'a non-empty list still opens the first session');
-  }
+const repoRoot = path.join(__dirname, '../..');
+const readRepo = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+const between = (text, start, end) => text.slice(text.indexOf(start), text.indexOf(end));
 
-  // ---- studio.js: lưu quy trình phải hành xử y như lưu trợ lý ----
-  const studio = fs.readFileSync(path.join(root, 'dashboard/studio.js'), 'utf8');
-  const saveWf = studio.slice(
-    studio.indexOf('box.querySelector("#saveWf").onclick'),
-    studio.indexOf('    function captureSteps()'),
+const workspaceJs = readRepo('dashboard/workspace.js');
+
+// sauLuu() on a narrow and on a wide screen: reopen once, focus once, and fold the settings column
+// only where the owner did not ask to keep it.
+async function checkAfterSave(narrow) {
+  const seen = { collapsed: undefined, focused: 0, opens: 0 };
+  let openSucceeds = true;
+  const settingsColumn = {
+    classList: {
+      toggle: (_name, value) => {
+        seen.collapsed = value;
+      },
+    },
+  };
+  const sandbox = vm.createContext({
+    active: true,
+    ready: false,
+    S: { loai: 'agent', chon: { agent: 'a' }, el: { querySelector: () => settingsColumn } },
+    window: { matchMedia: () => ({ matches: narrow }) },
+    document: { getElementById: () => ({ focus: () => seen.focused++ }) },
+    // Lives outside the extracted slice: syncs the group field of the right-hand form.
+    dongBoNhomForm() {},
+    // Also outside the slice: on a wide screen the owner chose to keep the right column open.
+    manRong: () => !narrow,
+    nhoPhaiHien: () => false,
+    taiDanhSach: async () => {},
+    veTrai() {},
+    veGiua() {},
+    dangChon: () => ({ slug: 'a' }),
+    moPhien: async () => {
+      seen.opens++;
+      return openSucceeds;
+    },
+  });
+  vm.runInContext(
+    between(workspaceJs, '  function thuGonCaiDat(', '  // ---------- cột phải'),
+    sandbox,
   );
-  assert.ok(/nutLuu\.disabled = true/.test(saveWf), 'saving must lock the button');
-  assert.ok(/if \(!saved\.ok\)/.test(saveWf), 'a failed save must not look like a success');
+
+  await sandbox.sauLuu({ slug: 'a' }, 'agent');
+  assert.equal(seen.opens, 1);
+  assert.equal(seen.focused, 1);
+  assert.equal(seen.collapsed, !narrow);
+
+  openSucceeds = false;
+  await sandbox.sauLuu({ slug: 'a' }, 'agent');
+  assert.equal(seen.focused, 1);
+
+  sandbox.S.chon.agent = 'b';
+  await sandbox.sauLuu({ slug: 'a' }, 'agent');
+  assert.equal(seen.opens, 2);
+}
+
+// A brand-new brain whose Workflow tab is still empty. If the box stayed enabled, the user could type
+// and press send while canSend() quietly returns false: nothing happens and nothing explains why.
+async function checkEmptyListLocksChat() {
+  const pickDefault = between(
+    workspaceJs,
+    '  function chonMacDinh(',
+    '  // ---------- phiên ----------',
+  );
+  const drawMiddle = between(workspaceJs, '  function veGiua(', '  function thuGonCaiDat(');
+  let items = [];
+  let opens = 0;
+  const chatInput = { disabled: false, placeholder: 'cũ' };
+  const identity = { innerHTML: '' };
+  const sandbox = vm.createContext({
+    // The list finished loading and really is empty. veGiua() reads this to decide on the welcome
+    // screen; the fake DOM has no #wsOnboard, so veKhoiDau() backs out by itself.
+    daTai: true,
+    S: {
+      loai: 'agent',
+      chon: { agent: null },
+      el: { querySelector: (selector) => (selector === '#wsIdentity' ? identity : null) },
+    },
+    document: { getElementById: () => chatInput },
+    danhSach: () => items,
+    dangChon: () => items[0] || null,
+    cacBuoc: () => [],
+    moPhien: async () => {
+      opens++;
+      return true;
+    },
+    chatReady(enabled) {
+      chatInput.disabled = !enabled;
+    },
+    docViTri: () => null,
+    taoMoi() {},
+    veDanhSach() {},
+    vePhai() {},
+    avatar: () => '',
+    ic: () => '',
+    esc: (text) => String(text),
+    t: (key) => key,
+  });
+  vm.runInContext(pickDefault + drawMiddle, sandbox);
+
+  sandbox.chonMacDinh();
+  assert.equal(chatInput.disabled, true, 'empty list must disable the chat box');
+  assert.equal(opens, 0);
+  assert.ok(identity.innerHTML.includes('ws.none_yet'), 'empty list explains itself');
+  assert.equal(chatInput.placeholder, 'ws.none_yet');
+
+  items = [{ slug: 'a', name: 'X' }];
+  await sandbox.chonMacDinh();
+  assert.equal(opens, 1, 'a non-empty list still opens the first session');
+}
+
+// studio.js: saving a workflow must behave exactly like saving an assistant.
+function checkWorkflowSave() {
+  const studioJs = readRepo('dashboard/studio.js');
+  const saveHandler = between(
+    studioJs,
+    'box.querySelector("#saveWf").onclick',
+    '    function captureSteps()',
+  );
+  assert.ok(/nutLuu\.disabled = true/.test(saveHandler), 'saving must lock the button');
+  assert.ok(/if \(!saved\.ok\)/.test(saveHandler), 'a failed save must not look like a success');
   assert.ok(
-    /alert\(loiLuu\(saved\.error\)\)/.test(saveWf),
+    /alert\(loiLuu\(saved\.error\)\)/.test(saveHandler),
     'server codes go through the dictionary',
   );
   assert.ok(
-    /catch \(err\) \{ alert\(t\("ws\.save_failed"\)\)/.test(saveWf),
+    /catch \(err\) \{ alert\(t\("ws\.save_failed"\)\)/.test(saveHandler),
     'a thrown save must be reported',
   );
   assert.ok(
-    /tuyChon\.onSaved\(saved\)/.test(saveWf),
+    /tuyChon\.onSaved\(saved\)/.test(saveHandler),
     'onSaved needs the response to select the new workflow',
   );
   assert.ok(
-    saveWf.indexOf('editor.classList.remove("open")') > saveWf.indexOf('if (!saved.ok)'),
+    saveHandler.indexOf('editor.classList.remove("open")') > saveHandler.indexOf('if (!saved.ok)'),
     'the editor closes only after the save is confirmed',
   );
-  // Mã máy của server ("avatar_shape") KHÔNG được rơi thẳng vào alert.
-  assert.ok(!/alert\(saved\.error \|\|/.test(studio), 'no raw server token in an alert');
-  const bang = studio.slice(
-    studio.indexOf('  const _MA_LOI_LUU'),
-    studio.indexOf('  // Bỏ dấu để gõ'),
-  );
-  const cd = { t: (k) => k };
-  vm.createContext(cd);
-  // `const` trong vm là biến lexical, không thành thuộc tính của context - phải tự phơi ra.
-  vm.runInContext(bang + '\nglobalThis.loiLuu = loiLuu;', cd);
-  assert.equal(cd.loiLuu('avatar_shape'), 'ws.err_avatar_shape');
-  assert.equal(cd.loiLuu('avatar_palette'), 'ws.err_avatar_palette');
-  for (const la of ['', undefined, null, 'boom', '__proto__', 'toString'])
-    assert.equal(cd.loiLuu(la), 'ws.save_failed', 'unknown codes fall back to the generic line');
-  // Từ điển phải có đủ cả hai thứ tiếng, không thì người dùng đọc trơ tên key.
-  for (const f of ['vi', 'en']) {
-    const tu = JSON.parse(
-      fs.readFileSync(path.join(root, 'dashboard/i18n/' + f + '.json'), 'utf8'),
+  // A machine code from the server (such as "avatar_shape") must never reach an alert as is.
+  assert.ok(!/alert\(saved\.error \|\|/.test(studioJs), 'no raw server token in an alert');
+
+  const errorTable = between(studioJs, '  const _MA_LOI_LUU', '  // Bỏ dấu để gõ');
+  const sandbox = vm.createContext({ t: (key) => key });
+  // A top-level `const` in vm stays lexical and never becomes a context property, so export it by hand.
+  vm.runInContext(errorTable + '\nglobalThis.loiLuu = loiLuu;', sandbox);
+  assert.equal(sandbox.loiLuu('avatar_shape'), 'ws.err_avatar_shape');
+  assert.equal(sandbox.loiLuu('avatar_palette'), 'ws.err_avatar_palette');
+  for (const code of ['', undefined, null, 'boom', '__proto__', 'toString'])
+    assert.equal(
+      sandbox.loiLuu(code),
+      'ws.save_failed',
+      'unknown codes fall back to the generic line',
     );
-    for (const k of [
-      'ws.none_yet',
-      'ws.err_avatar_shape',
-      'ws.err_avatar_palette',
-      'qs.tts_can_mic',
-    ])
-      assert.ok(tu[k], f + ' thiếu key ' + k);
+}
+
+// Both dictionaries need every key, or the user reads a bare key name.
+function checkDictionaries() {
+  const keys = ['ws.none_yet', 'ws.err_avatar_shape', 'ws.err_avatar_palette', 'qs.tts_can_mic'];
+  for (const lang of ['vi', 'en']) {
+    const dictionary = JSON.parse(readRepo('dashboard/i18n/' + lang + '.json'));
+    for (const key of keys) assert.ok(dictionary[key], lang + ' thiếu key ' + key);
   }
+}
+
+(async () => {
+  for (const narrow of [true, false]) await checkAfterSave(narrow);
+  await checkEmptyListLocksChat();
+  checkWorkflowSave();
+  checkDictionaries();
   console.log(
     'OK save retries unavailable session, locks chat when empty, workflow save reports failures',
   );
-})().catch((e) => {
-  console.error(e);
+})().catch((error) => {
+  console.error(error);
   process.exit(1);
 });
