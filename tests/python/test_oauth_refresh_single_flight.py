@@ -1,14 +1,13 @@
 """OAuth MCP connections keep working across a token refresh.
 
-Reported symptom: Canva often loses its connection mid-session, or only says it is
-connecting. Four causes, one check each:
+Reported symptom: Canva often loses its connection mid-session, or only says it
+is connecting. Four causes, one check each:
 
 1. Parallel callers near expiry each refreshed with the SAME refresh token. Canva's refresh tokens are single use,
    so the second use fails and may revoke the grant. One refresh per connection now; the rest read its result.
 2. A refresh forced by a 401 is skipped when another caller already replaced the rejected token.
 3. A tool call answered 401 refreshes once and runs again (the server refused before doing anything).
-4. A new bearer no longer closes the open MCP session (hash ignores it, the session gets the new header).
-"""
+4. A new bearer no longer closes the open MCP session (hash ignores it, the session gets the new header)."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import asyncio
@@ -25,10 +24,10 @@ import secrets_store  # noqa: E402
 fails = []
 
 
-def check(name, ok, detail=''):
-    print(('ok   ' if ok else 'FAIL ') + name + (f'  ({detail})' if detail and not ok else ''))
-    if not ok:
-        fails.append(name)
+def check(label, passed, note=''):
+    print(('ok   ' if passed else 'FAIL ') + label + (f'  ({note})' if note and not passed else ''))
+    if not passed:
+        fails.append(label)
 
 
 def seed(conn_id, token, refresh, expires_in):

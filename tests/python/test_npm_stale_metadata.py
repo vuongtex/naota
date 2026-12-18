@@ -2,12 +2,14 @@
 
     python tests/run.py npm_stale_metadata      (no network; a fake MCP server stands in for npx)
 
-Field report: every zalo_* tool failed with "ETARGET No matching version found for zca-js@^2.4.0". The
-Zalo connector runs `npx -y --prefer-offline <naota-zalo tarball> mcp start` with HOME set to its own connector home,
-whose npm cache still held the zca-js package list from before 2.4.0. `--prefer-offline` trusts that list however
-old, so npm failed on every start and Check only respawned the same command. The fix: a start that fails that way
-makes the next one run with `--prefer-online` (which refreshes the cached list), and the Zalo CLI path retries once.
-"""
+Field report: every zalo_* tool failed with "ETARGET No matching version found
+for zca-js@^2.4.0". The Zalo connector runs `npx -y --prefer-offline <naota-zalo
+tarball> mcp start` with HOME set to its own connector home, whose npm cache
+still held the zca-js package list from before 2.4.0. `--prefer-offline` trusts
+that list however old, so npm failed on every start and Check only respawned the
+same command. The fix: a start that fails that way makes the next one run with
+`--prefer-online` (which refreshes the cached list), and the Zalo CLI path
+retries once."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -127,7 +129,7 @@ def test_check_names_the_stale_cache_for_an_npx_connector():
 def test_zalo_cli_retries_once_online(monkeypatch):
     calls = []
 
-    async def fake_run(argv, home, timeout=0):
+    async def stub_run(argv, home, timeout=0):
         calls.append(list(argv))
         if '--prefer-online' in argv:
             return 0, '{"ok": true}', ''
@@ -136,7 +138,7 @@ def test_zalo_cli_retries_once_online(monkeypatch):
     monkeypatch.setattr(zalo_cli, 'direct_command', lambda: None)
     monkeypatch.setattr(zalo_cli, 'start_install', lambda: None)
     monkeypatch.setattr(zalo_cli, 'npx_command', lambda: ['npx'])
-    monkeypatch.setattr(zalo_cli, 'run', fake_run)
+    monkeypatch.setattr(zalo_cli, 'run', stub_run)
     ok, data, err = asyncio.run(zalo_cli.run_cli({'home': '/h'}, ['msg', 'send'], ['T1', 'hi']))
     assert ok and data == {'ok': True}, err
     assert len(calls) == 2 and '--prefer-offline' in calls[0] and '--prefer-online' in calls[1]
@@ -145,13 +147,13 @@ def test_zalo_cli_retries_once_online(monkeypatch):
 def test_zalo_cli_does_not_retry_other_failures(monkeypatch):
     calls = []
 
-    async def fake_run(argv, home, timeout=0):
+    async def stub_run(argv, home, timeout=0):
         calls.append(list(argv))
         return 1, '', "Error: Cannot find module 'zca-js'"
 
     monkeypatch.setattr(zalo_cli, 'direct_command', lambda: None)
     monkeypatch.setattr(zalo_cli, 'start_install', lambda: None)
     monkeypatch.setattr(zalo_cli, 'npx_command', lambda: ['npx'])
-    monkeypatch.setattr(zalo_cli, 'run', fake_run)
+    monkeypatch.setattr(zalo_cli, 'run', stub_run)
     ok, _, _ = asyncio.run(zalo_cli.run_cli({'home': '/h'}, ['msg', 'send'], ['T1', 'hi']))
     assert not ok and len(calls) == 1

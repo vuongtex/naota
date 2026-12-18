@@ -1,4 +1,5 @@
-"""Ollama (Local) has its own thinking level, off by default, separate from the Effort button.
+"""Ollama (Local) has its own thinking level, off by default, separate from the
+Effort button.
 
     python tests/run.py ollama_local_thinking      (NO network, NO Ollama: httpx MockTransport)
 
@@ -8,8 +9,8 @@ Seen on a Mac mini (qwen3 on Ollama):
   2. The Effort button is shared by every model: "Medium" for Claude made the local model ramble, "Off" for the local model
      took thinking away from Claude.
   3. A turn that only thought said "returned nothing", which points at a broken connection instead of the real cause.
-Also pinned: a model that cannot think at all must not lose the turn when the owner turns local thinking on.
-"""
+Also pinned: a model that cannot think at all must not lose the turn when the
+owner turns local thinking on."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -33,13 +34,13 @@ localefmt.dat_ngon_ngu_yeu_cau('vi')
 import config as cfgmod  # noqa: E402
 import engine  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond, detail=''):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else f'  [{str(detail)[:300]}]'))
-    if not cond:
-        _fails.append(name)
+def expect(label, passed, note=''):
+    print(('ok   ' if passed else 'FAIL ') + label + ('' if passed else f'  [{str(note)[:300]}]'))
+    if not passed:
+        _failures.append(label)
 
 
 cfgmod.update_settings({'model': {'ollama_local_endpoint': 'http://127.0.0.1:11434'}})
@@ -128,11 +129,11 @@ def errors_of(evs):
 
 try:
     # ---- 1. default: thinking off, said out loud, whatever the Effort button says ----
-    check('default level is off', engine.ollama_local_reasoning() == 'off')
+    expect('default level is off', engine.ollama_local_reasoning() == 'off')
     for eff in ('off', 'medium', 'ultra'):
         BODIES.clear()
         evs = stream(eff)
-        check(
+        expect(
             f'no tools, Effort={eff}: thinking switched OFF explicitly (reasoning_effort=none) and the answer arrives',
             BODIES
             and BODIES[-1].get('reasoning_effort') == 'none'
@@ -141,7 +142,7 @@ try:
         )
         BODIES.clear()
         evs = tools(eff)
-        check(
+        expect(
             f'with tools, Effort={eff}: thinking switched OFF explicitly too',
             BODIES
             and all(b.get('reasoning_effort') == 'none' for b in BODIES)
@@ -153,14 +154,14 @@ try:
     cfgmod.update_settings({'model': {'ollama_local_reasoning': 'high'}})
     BODIES.clear()
     stream('off')
-    check(
+    expect(
         "own level 'high' is sent even when the shared Effort button is off",
         BODIES[-1].get('reasoning_effort') == 'high',
         BODIES[-1:],
     )
     BODIES.clear()
     tools('off')
-    check(
+    expect(
         'own level reaches the tool loop too',
         BODIES and BODIES[0].get('reasoning_effort') == 'high',
         BODIES[:1],
@@ -170,7 +171,7 @@ try:
     SCRIPT['mode'] = 'no_think_model'
     BODIES.clear()
     evs = stream('off')
-    check(
+    expect(
         'no tools: a 400 about thinking is asked again with thinking off, and answers',
         [b.get('reasoning_effort') for b in BODIES] == ['high', 'none']
         and text_of(evs) == 'Có 11 dòng.'
@@ -179,7 +180,7 @@ try:
     )
     BODIES.clear()
     evs = tools('off')
-    check(
+    expect(
         'with tools: a 400 about thinking drops to thinking off for the rest of the turn, and answers',
         BODIES[0].get('reasoning_effort') == 'high'
         and BODIES[-1].get('reasoning_effort') == 'none'
@@ -191,7 +192,7 @@ try:
     SCRIPT['mode'] = 'think_only'
     for name, evs in (('no tools', stream('off')), ('with tools', tools('off'))):
         errs = errors_of(evs)
-        check(
+        expect(
             f"{name}: thinking without an answer says so and what to change, not just 'returned nothing'",
             len(errs) == 1
             and 'suy nghĩ hết lượt' in errs[0]
@@ -200,21 +201,21 @@ try:
             errs,
         )
     cfgmod.update_settings({'model': {'ollama_local_reasoning': ''}})
-    check('an empty level falls back to off', engine.ollama_local_reasoning() == 'off')
+    expect('an empty level falls back to off', engine.ollama_local_reasoning() == 'off')
 finally:
     engine.httpx.AsyncClient = _RealClient
 
 # ---- 5. other providers keep following the shared Effort button ----
-check(
+expect(
     "DeepSeek still follows the shared Effort level, Ollama 'off' maps to reasoning_effort=none",
     engine._deepseek_thinking('medium').get('thinking', {}).get('type') == 'enabled'
     and engine._ollama_thinking('off') == {'reasoning_effort': 'none'},
 )
 for f in (SERVER / 'engine.py', __import__('pathlib').Path(__file__)):
-    check(f'no em dash in {f.name}', chr(0x2014) not in f.read_text(encoding='utf-8'))
+    expect(f'no em dash in {f.name}', chr(0x2014) not in f.read_text(encoding='utf-8'))
 
 print()
-if _fails:
-    print(f'ĐỎ {len(_fails)} mục: ' + ', '.join(_fails))
+if _failures:
+    print(f'ĐỎ {len(_failures)} mục: ' + ', '.join(_failures))
     sys.exit(1)
 print('Tất cả xanh.')

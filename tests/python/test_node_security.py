@@ -1,12 +1,13 @@
-"""Node.js security floor: the version check, the News item, and the pins that must agree.
+"""Node.js security floor: the version check, the News item, and the pins that
+must agree.
 
     python tests/run.py node_security      (no network)
 
-Node.js security release of 2026-10-21 (CVE-2026-111497 Brotli RCE and 9 more) fixed 22.23.4,
-24.22.1 and 26.12.1. Naota runs Claude Code, Codex and npx MCP servers on the machine's Node.js,
-so three places carry that floor: the Docker image pin, install.sh and server/node_security.py.
-This test keeps them in step and checks the News item only appears on an unpatched machine.
-"""
+Node.js security release of 2026-10-21 (CVE-2026-111497 Brotli RCE and 9 more)
+fixed 22.23.4, 24.22.1 and 26.12.1. Naota runs Claude Code, Codex and npx MCP
+servers on the machine's Node.js, so three places carry that floor: the Docker
+image pin, install.sh and server/node_security.py. This test keeps them in step
+and checks the News item only appears on an unpatched machine."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -19,13 +20,13 @@ import tempfile
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-node-sec-'))
 import node_security  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, ok, detail=''):
-    print(f"{'ok  ' if ok else 'FAIL'} {name}" + ('' if ok else f'  [{detail}]'))
-    if not ok:
-        _fails.append(name)
+def check(label, passed, note=''):
+    print(f"{'ok  ' if passed else 'FAIL'} {label}" + ('' if passed else f'  [{note}]'))
+    if not passed:
+        _failures.append(label)
 
 
 ns = node_security
@@ -49,8 +50,8 @@ cases = {
     'v27.0.0': 'ok',
 }
 for text, want in cases.items():
-    got = ns.classify(ns.parse_version(text))
-    check(f'classify {text} = {want}', got == want, got)
+    actual = ns.classify(ns.parse_version(text))
+    check(f'classify {text} = {want}', actual == want, actual)
 check('no Node.js at all is not flagged', ns.classify(None) == 'ok')
 
 # --- News item ----------------------------------------------------------------------------------
@@ -153,7 +154,7 @@ check(
 )
 
 print()
-if _fails:
-    print(f'{len(_fails)} test FAILED: ' + ', '.join(_fails))
+if _failures:
+    print(f'{len(_failures)} test FAILED: ' + ', '.join(_failures))
     sys.exit(1)
 print('All node_security tests passed.')

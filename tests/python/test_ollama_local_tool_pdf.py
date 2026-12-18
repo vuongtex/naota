@@ -1,4 +1,5 @@
-"""Ollama máy nhà nhận được công cụ, tool đọc file bóc được PDF/Word, chip Apple được tính là GPU.
+"""Ollama máy nhà nhận được công cụ, tool đọc file bóc được PDF/Word, chip Apple
+được tính là GPU.
 
     python tests/run.py ollama_local_tool_pdf      (KHÔNG mạng, KHÔNG cần Ollama)
 
@@ -7,8 +8,7 @@ Lỗi đã gặp trên Mac mini:
      đó thiếu `ollama-local`, nên nhánh `ollama_local_chat_with_mcp` không bao giờ chạy.
   2. `naota_read_file` đọc PDF/DOCX bằng `read_text`, ra toàn mã nhị phân.
   4. Trang Local Model trên chip Apple ghi "Chạy bằng CPU và RAM" trong khi Ollama chạy 100% GPU: gợi ý model chỉ coi là GPU khi có
-     VRAM rời, và nhận diện chip bằng `uname -m` (Python bản Intel qua Rosetta thấy x86_64).
-"""
+     VRAM rời, và nhận diện chip bằng `uname -m` (Python bản Intel qua Rosetta thấy x86_64)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -35,13 +35,13 @@ import main  # noqa: E402
 import ollama_catalog  # noqa: E402
 import ollama_local  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond, detail=''):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else f'  [{str(detail)[:300]}]'))
-    if not cond:
-        _fails.append(name)
+def expect(label, passed, note=''):
+    print(('ok   ' if passed else 'FAIL ') + label + ('' if passed else f'  [{str(note)[:300]}]'))
+    if not passed:
+        _failures.append(label)
 
 
 # ============================================================
@@ -54,12 +54,12 @@ than = src[i : src.index('\nasync def ', i + 10) if '\nasync def ' in src[i + 10
 nhanh = set(
     re.findall(r'prov == "([a-z-]+)":\s*\n\s*return (?:_boc\()?engine\.\w+_chat_with_mcp', than)
 )
-check(
+expect(
     'tìm thấy các nhánh có tool của _api_stream_mcp',
     {'ollama-local', 'openrouter', 'deepseek'} <= nhanh,
     nhanh,
 )
-check(
+expect(
     'mọi provider có nhánh tool đều được nạp tool (CANARY chống sót như ollama-local)',
     nhanh <= set(main._API_TOOL_PROVIDERS),
     nhanh - set(main._API_TOOL_PROVIDERS),
@@ -98,7 +98,7 @@ try:
         return [ev async for ev in out]
 
     evs = asyncio.run(_chay())
-    check(
+    expect(
         'Ollama (Local) đi nhánh có tool và nhận đủ tool của hub',
         [t['name'] for t in goi.get('tools') or []] == ['naota_read_file'],
         goi,
@@ -118,7 +118,8 @@ TMP = Path(tempfile.mkdtemp(prefix='naota-doc-text-'))
 
 
 def pdf_mot_trang(text: str) -> bytes:
-    """Một PDF tối giản có đúng một dòng chữ, viết tay bằng thư viện chuẩn (không cần công cụ tạo PDF nào)."""
+    """Một PDF tối giản có đúng một dòng chữ, viết tay bằng thư viện chuẩn
+    (không cần công cụ tạo PDF nào)."""
     stream = f'BT /F1 12 Tf 72 720 Td ({text}) Tj ET'.encode()
     objs = [
         b'<< /Type /Catalog /Pages 2 0 R >>',
@@ -145,12 +146,14 @@ def pdf_mot_trang(text: str) -> bytes:
 cau = 'Doanh thu quy ba tang muoi hai phan tram so voi quy hai nho kenh ban le moi'
 (TMP / 'bao-cao.pdf').write_bytes(pdf_mot_trang(cau))
 t = doc_text.extract(TMP / 'bao-cao.pdf')
-check('PDF có chữ: bóc ra đúng câu, có đánh số trang', cau in t and '--- Trang 1 ---' in t, t[:200])
+expect(
+    'PDF có chữ: bóc ra đúng câu, có đánh số trang', cau in t and '--- Trang 1 ---' in t, t[:200]
+)
 (TMP / 'scan.pdf').write_bytes(pdf_mot_trang(''))
 t = doc_text.extract(TMP / 'scan.pdf')
-check('PDF scan (không có chữ): nói thẳng, không trả rỗng', 'gần như không có chữ' in t, t)
+expect('PDF scan (không có chữ): nói thẳng, không trả rỗng', 'gần như không có chữ' in t, t)
 (TMP / 'hong.pdf').write_bytes(b'%PDF-1.4 rac')
-check(
+expect(
     'PDF hỏng: câu lỗi, không ném ra ngoài', doc_text.extract(TMP / 'hong.pdf').startswith('ERROR:')
 )
 
@@ -161,21 +164,21 @@ with zipfile.ZipFile(TMP / 'hop-dong.docx', 'w') as z:
         '<w:p><w:r><w:t>Thời hạn</w:t><w:tab/><w:t>18 tháng</w:t></w:r></w:p></w:body></w:document>',
     )
 t = doc_text.extract(TMP / 'hop-dong.docx')
-check(
+expect(
     'DOCX: bóc chữ, giữ xuống dòng theo đoạn, giải mã &amp;',
     t == 'Điều 1: Bên A & Bên B\nThời hạn\t18 tháng',
     t,
 )
 with zipfile.ZipFile(TMP / 'khong-phai.docx', 'w') as z:
     z.writestr('a.txt', 'x')
-check(
+expect(
     'DOCX thiếu document.xml: câu lỗi rõ',
     'không phải file Word' in doc_text.extract(TMP / 'khong-phai.docx'),
 )
 goc_max = doc_text.MAX_DOCX_XML_BYTES
 doc_text.MAX_DOCX_XML_BYTES = 10
 try:
-    check(
+    expect(
         'DOCX giãn ra quá lớn (zip bomb): chặn, không đọc',
         'quá lớn' in doc_text.extract(TMP / 'hop-dong.docx'),
     )
@@ -183,12 +186,12 @@ finally:
     doc_text.MAX_DOCX_XML_BYTES = goc_max
 
 HUB = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
-check(
+expect(
     'naota_read_file dùng doc_text cho .pdf/.docx (chạy ngoài event loop)',
     'if p.suffix.lower() in doc_text.SUFFIXES:' in HUB
     and 'await asyncio.to_thread(doc_text.extract, p)' in HUB,
 )
-check(
+expect(
     'requirements ghim pypdf',
     re.search(r'^pypdf==\d', (ROOT / 'requirements.txt').read_text(encoding='utf-8'), re.M),
 )
@@ -211,18 +214,18 @@ apple = {
 }
 ds = ollama_catalog.goi_y(apple)
 ghi = [d.get('note', '') for d in ds]
-check(
+expect(
     'chip Apple: gợi ý ghi chạy bằng GPU của chip, không phải CPU và RAM',
     ghi and all('GPU của chip Apple' in g for g in ghi) and not any('CPU và RAM' in g for g in ghi),
     ghi,
 )
-check(
+expect(
     'chip Apple: model suy nghĩ dài không bị dán nhãn chậm vì chạy CPU',
     not any(d.get('cham_vi_nghi') for d in ds),
     ds,
 )
 cpu = {'source': 'auto', 'ram_gb': 32, 'has_gpu': False, 'vram_gb': 0, 'gpu_name': ''}
-check(
+expect(
     'máy không GPU vẫn ghi CPU và RAM như cũ',
     any('CPU và RAM' in d.get('note', '') for d in ollama_catalog.goi_y(cpu)),
 )
@@ -232,23 +235,23 @@ try:
     ollama_local._chay = lambda cmd: {'hw.optional.arm64': '1\n'}.get(
         cmd[-1], 'x86_64\n' if cmd[0] == 'uname' else ''
     )
-    check(
+    expect(
         'Python bản Intel qua Rosetta (uname báo x86_64): vẫn nhận ra chip Apple qua sysctl',
         ollama_local.la_apple_silicon(),
     )
     ollama_local._chay = lambda cmd: 'x86_64\n' if cmd[0] == 'uname' else ''
-    check('Mac Intel thật: không phải chip Apple', not ollama_local.la_apple_silicon())
+    expect('Mac Intel thật: không phải chip Apple', not ollama_local.la_apple_silicon())
 finally:
     ollama_local._chay = goc_chay
 
-check(
+expect(
     'khai tay RAM trên Mac chip Apple không làm mất GPU dùng chung',
     'if tu_doc.get("gpu_name") == ollama_local.APPLE_GPU:' in src
     and 'd["has_gpu"], d["gpu_name"] = True' in src,
 )
 
 print()
-if _fails:
-    print(f'ĐỎ {len(_fails)} mục: ' + ', '.join(_fails))
+if _failures:
+    print(f'ĐỎ {len(_failures)} mục: ' + ', '.join(_failures))
     sys.exit(1)
 print('Tất cả xanh.')

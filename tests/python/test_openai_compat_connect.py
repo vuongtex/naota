@@ -1,4 +1,5 @@
-"""A saved API key must never be sent to a newly entered OpenAI-compatible endpoint."""
+"""A saved API key must never be sent to a newly entered OpenAI-compatible
+endpoint."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import asyncio
@@ -46,7 +47,7 @@ class Client:
         return Response(401 if 'rejected.example' in url else 200)
 
 
-async def check():
+async def expect():
     with patch('httpx.AsyncClient', Client):
         first = await main.openai_compat_connect(
             Request({'base': 'https://first.example/v1', 'key': 'private-key'})
@@ -72,5 +73,5 @@ async def check():
     assert model['openai_compat_key'] == '', 'Old key remained attached to the new endpoint'
 
 
-asyncio.run(check())
+asyncio.run(expect())
 print('OK - key stays bound to its original endpoint')
