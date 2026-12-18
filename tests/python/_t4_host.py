@@ -23,11 +23,11 @@ os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
 os.environ['NAOTA_PULSE_TICK_PAUSED'] = '1'
 os.environ['NAOTA_RESONANCE_TICK_PAUSED'] = '1'
 os.environ.pop('NAOTA_RESONANCE_CALL_CEILING', None)
-BRAIN_DIR = Path(tempfile.mkdtemp(prefix='naota-t4-host-brain-'))
-(BRAIN_DIR / 'agents').mkdir()
+BR = Path(tempfile.mkdtemp(prefix='naota-t4-host-brain-'))
+(BR / 'agents').mkdir()
 SLUGS = ('lan', 'minh', 'hoa', 'tuan')
 for _agent_slug in SLUGS:
-    (BRAIN_DIR / 'agents' / f'{_agent_slug}.md').write_text(
+    (BR / 'agents' / f'{_agent_slug}.md').write_text(
         f'---\nname: {_agent_slug.capitalize()}\nrole: Thành viên phụ trách {_agent_slug}\n---\nBạn là {_agent_slug.capitalize()}.\n',
         encoding='utf-8',
         newline='\n',
@@ -39,37 +39,37 @@ import team_adaptive_bench as bench_mod  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 fakes = bench_mod.install_guards(main)
-team_api = main._TEAM_API
-sent_msgs, spawned_jobs = [], []
+api = main._TEAM_API
+sent, spawned_jobs = [], []
 
 
 async def _publish(ev):
-    sent_msgs.append(ev)
+    sent.append(ev)
 
 
 main._CHAT_RUNTIME.publish = _publish
-team_api.deps.spawn = spawned_jobs.append
-team_api.deps.notify = lambda session_id, text: None
-client = TestClient(main.app, base_url='http://127.0.0.1:8080')
-BRAIN_QUERY = f'?brain={BRAIN_DIR}'
+api.deps.spawn = spawned_jobs.append
+api.deps.notify = lambda session_id, text: None
+c = TestClient(main.app, base_url='http://127.0.0.1:8080')
+Q = f'?brain={BR}'
 fails: list = []
 
 
-def check(label, passed, extra=''):
+def check(name, cond, extra=''):
     print(
-        ('ok   ' if passed else 'FAIL ')
-        + label
-        + (f'  {str(extra)[:500]}' if extra and not passed else '')
+        ('ok   ' if cond else 'FAIL ')
+        + name
+        + (f'  {str(extra)[:500]}' if extra and not cond else '')
     )
-    if not passed:
-        fails.append(label)
+    if not cond:
+        fails.append(name)
 
 
-def drain_jobs(tolerate=False):
+def drain(tolerate=False):
     collected_errors = []
 
     async def go():
-        team_api.runner()._bind_loop()
+        api.runner()._bind_loop()
         for _ in range(50):
             while spawned_jobs:
                 queued_job = spawned_jobs.pop(0)
@@ -80,7 +80,7 @@ def drain_jobs(tolerate=False):
                         if not tolerate:
                             raise
                         collected_errors.append(ex)
-            await team_api.runner().wait_jobs()
+            await api.runner().wait_jobs()
             if not spawned_jobs:
                 break
 
@@ -89,18 +89,17 @@ def drain_jobs(tolerate=False):
 
 
 def dispatch():
-    asyncio.run(team_api.runner().dispatch_once(wait=True))
-    drain_jobs()
+    asyncio.run(api.runner().dispatch_once(wait=True))
+    drain()
 
 
-def new_team(label, members=('lan', 'minh', 'hoa'), leader='lan'):
-    resp = client.post(
-        f'/teams{BRAIN_QUERY}',
-        json={'name': label, 'members': list(members), 'leader_slug': leader},
+def new_team(name, members=('lan', 'minh', 'hoa'), leader='lan'):
+    resp = c.post(
+        f'/teams{Q}', json={'name': name, 'members': list(members), 'leader_slug': leader}
     )
     assert resp.status_code == 200, resp.text
     team = resp.json()['team']
-    client.post(f"/teams/{team['team_id']}/caps{BRAIN_QUERY}", json={'caps': {'daily_turns': 1000}})
+    c.post(f"/teams/{team['team_id']}/caps{Q}", json={'caps': {'daily_turns': 1000}})
     return team, {member['slug']: member['agent_key'] for member in team['members']}
 
 
@@ -112,27 +111,25 @@ def discard_spawned():
 
 
 def send(team_id, text, mentions=(), as_job=False, cm=None, run=True):
-    resp = client.post(
-        f'/teams/{team_id}/messages{BRAIN_QUERY}',
+    resp = c.post(
+        f'/teams/{team_id}/messages{Q}',
         json={
             'text': text,
             'mentions': list(mentions),
             'as_job': as_job,
-            'client_msg_id': cm or f'cm-{len(sent_msgs)}-{text[:10]}',
+            'client_msg_id': cm or f'cm-{len(sent)}-{text[:10]}',
         },
     )
     assert resp.status_code == 200, resp.text
     if run:
-        drain_jobs()
+        drain()
     else:
         discard_spawned()
     return resp.json()
 
 
 def toggle_auto(slug, on):
-    resp = client.post(
-        f'/resonance/agents/toggle{BRAIN_QUERY}', json={'slug': slug, 'enabled': bool(on)}
-    )
+    resp = c.post(f'/resonance/agents/toggle{Q}', json={'slug': slug, 'enabled': bool(on)})
     assert resp.status_code == 200, resp.text
     return resp.json()
 
