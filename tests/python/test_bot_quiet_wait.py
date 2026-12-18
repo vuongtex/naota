@@ -184,7 +184,7 @@ check(
     'chatbot_store.quiet_wait_of(cfg' in zp and 'default=CHO_KHACH_IM' in zp,
 )
 rt = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
-check('the runtime gives customer bots the wait', 'tb.quiet_wait_fn = ' in rt)
+check('the runtime gives customer bots the wait', 'poller.quiet_wait_fn = ' in rt)
 main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'create route takes the field',

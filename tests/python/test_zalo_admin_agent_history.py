@@ -330,7 +330,7 @@ check(
 _rt = (Path(SERVER) / 'chatbot_runtime.py').read_text(encoding='utf-8')
 check(
     'runtime: start_bot skips an account on the admin token, before making its poller',
-    _rt.index('if token == _admin_token(kenh):') < _rt.index('        tb = Lop(\n'),
+    _rt.index('if token == _admin_token(channel):') < _rt.index('    poller = transport(\n'),
 )
 check(
     'restarting an admin bot makes dedicated bots let go of its token',
