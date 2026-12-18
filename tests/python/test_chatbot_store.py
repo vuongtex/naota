@@ -607,7 +607,7 @@ check('kênh có chốt chặn chạy TRƯỚC khi tốn một lượt', 'self.p
 check(
     'chốt chặn đứng trước cả tin trạng thái', 'if self.precheck_fn and not text.startswith' in _GW
 )
-check('lệnh KHÔNG bị chốt chặn (còn /id để lấy id nhóm)', 'not text.startswith("/")' in _GW)
+check('lệnh KHÔNG bị chốt chặn (còn /id để lấy id nhóm)', "not text.startswith('/')" in _GW)
 check(
     'im lặng có chủ ý khác câu trả lời rỗng',
     'im_lang = bool(reply.get("im_lang"))' in _TG
@@ -655,7 +655,7 @@ check(
 )
 check(
     'lệnh nhận được meta để chẩn đoán đúng nhóm đang đứng',
-    'res = await self.command_fn(cmd, arg, chat, meta)' in _GW
+    'result = await self.command_fn(cmd, arg, chat, meta)' in _GW
     and 'async def _cmd(cmd: str, arg: str, chat: Any, meta: Optional[TurnMeta] = None)' in _RT,
 )
 
