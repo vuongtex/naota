@@ -35182,911 +35182,1142 @@ def _wa_account_secrets() -> list:
     return out
 
 
-def _owner_channel_routes(ch):
-    @app.get(f"/{ch.key}/status", name=f"{ch.key}_status")
-    async def _status(request: Request):
-        d = ch.status()
-        if ch.key == "whatsapp":
-            base = web_security.external_base(
-                request.url.scheme, request.url.netloc,
-                request.headers.get("x-forwarded-proto", ""),
-                request.headers.get("x-forwarded-host", ""))
-            d["webhook_url"] = base + "/whatsapp/webhook"
-            d["verify_token"] = _wa_verify_token()
-            d["https"] = d["webhook_url"].startswith("https://")
-        return d
+def _origin_seen_by_platforms(request: Request) -> str:
+    """Scheme plus host the outside world uses to reach Naota, honouring a reverse proxy's forwarded headers."""
+    hdr = request.headers
+    return web_security.external_base(
+        request.url.scheme,
+        request.url.netloc,
+        hdr.get("x-forwarded-proto", ""),
+        hdr.get("x-forwarded-host", ""),
+    )
 
-    @app.post(f"/{ch.key}/restart", name=f"{ch.key}_restart")
+
+def _form_switch_on(value) -> bool:
+    """Form switch semantics shared by the allow/enable/group routes: empty, 0 and false mean off."""
+    return str(value).strip() not in ("", "0", "false")
+
+
+def _owner_channel_routes(ch):
+    """Mount status/restart/allow/test for one owner channel (Slack, WhatsApp) under `/<key>/...`."""
+    prefix = f"/{ch.key}"
+
+    async def _status(request: Request):
+        info = ch.status()
+        if ch.key != "whatsapp":
+            return info
+        hook_url = _origin_seen_by_platforms(request) + "/whatsapp/webhook"
+        info["webhook_url"] = hook_url
+        info["verify_token"] = _wa_verify_token()
+        info["https"] = hook_url.startswith("https://")
+        return info
+
     async def _restart():
         return {"ok": True, "running": ch.restart()}
 
-    @app.post(f"/{ch.key}/allow", name=f"{ch.key}_allow")
     async def _allow(chat_id: str = Form(...), on: str = Form("1")):
-        if not str(chat_id or "").strip():
-            return JSONResponse({"ok": False, "error": localefmt.chu("Thiếu ID", "Missing ID")},
-                                status_code=400)
-        ids = ch.allow(chat_id, str(on).strip() not in ("", "0", "false"))
-        return {"ok": True, "allow_ids": ids}
+        if str(chat_id or "").strip() == "":
+            missing = localefmt.chu("Thiếu ID", "Missing ID")
+            return JSONResponse({"ok": False, "error": missing}, status_code=400)
+        return {"ok": True, "allow_ids": ch.allow(chat_id, _form_switch_on(on))}
 
-    @app.post(f"/{ch.key}/test", name=f"{ch.key}_test")
     async def _test():
         return await ch.test()
+
+    app.get(prefix + "/status", name=f"{ch.key}_status")(_status)
+    app.post(prefix + "/restart", name=f"{ch.key}_restart")(_restart)
+    app.post(prefix + "/allow", name=f"{ch.key}_allow")(_allow)
+    app.post(prefix + "/test", name=f"{ch.key}_test")(_test)
 
 
 for _ch in owner_channels.ALL:
     _owner_channel_routes(_ch)
 
 
+def _meta_subscribe_echo(request: Request, expected: str):
+    """Answer Meta's webhook subscription probe: echo the challenge only for a matching verify token."""
+    params = request.query_params
+    offered = str(params.get("hub.verify_token") or "")
+    accepted = params.get("hub.mode") == "subscribe" and bool(offered)
+    if accepted and secrets.compare_digest(offered, expected):
+        return PlainTextResponse(str(params.get("hub.challenge") or ""))
+    return PlainTextResponse("forbidden", status_code=403)
+
+
+async def _read_signed_meta_body(request: Request, verify, app_secrets: list):
+    """Read a signed Meta webhook body. Returns (payload, None) or (None, error response).
+
+    Nothing in the body is looked at before the HMAC check passes, and the read stops at the size cap."""
+    body = await _read_capped_body(request)
+    if body is None:
+        return None, PlainTextResponse("too large", status_code=413)
+    signature = request.headers.get("x-hub-signature-256", "")
+    if not verify(body, signature, app_secrets):
+        return None, PlainTextResponse("bad signature", status_code=401)
+    try:
+        return json.loads(body.decode("utf-8") or "{}"), None
+    except Exception:
+        return None, PlainTextResponse("bad json", status_code=400)
+
+
 @app.get("/whatsapp/webhook")
 async def whatsapp_webhook_verify(request: Request):
-    """Meta's setup handshake: echo `hub.challenge` only when the verify token matches."""
-    q = request.query_params
-    want = _wa_verify_token()
-    got = str(q.get("hub.verify_token") or "")
-    if q.get("hub.mode") == "subscribe" and got and secrets.compare_digest(got, want):
-        return PlainTextResponse(str(q.get("hub.challenge") or ""))
-    return PlainTextResponse("forbidden", status_code=403)
+    """Subscription probe Meta sends while the WhatsApp webhook is being configured."""
+    return _meta_subscribe_echo(request, _wa_verify_token())
 
 
 @app.post("/whatsapp/webhook")
 async def whatsapp_webhook(request: Request):
-    """Inbound WhatsApp messages. Public URL, so nothing is trusted before the signature check;
-    a request no known app secret signed is dropped with 401 and never parsed further."""
-    raw = await _read_capped_body(request)
-    if raw is None:
-        return PlainTextResponse("too large", status_code=413)
-    sig = request.headers.get("x-hub-signature-256", "")
-    if not whatsapp_bot.verify_signature(raw, sig, owner_channels.whatsapp_app_secrets(_wa_account_secrets())):
-        return PlainTextResponse("bad signature", status_code=401)
-    try:
-        payload = json.loads(raw.decode("utf-8") or "{}")
-    except Exception:
-        return PlainTextResponse("bad json", status_code=400)
-    # Answer 200 right away (Meta retries anything slower); the messages run as tasks.
-    n = await whatsapp_bot.handle_webhook(payload)
-    return {"ok": True, "messages": n}
+    """Incoming WhatsApp traffic on a public URL; unsigned or oversized requests are refused unread."""
+    known = owner_channels.whatsapp_app_secrets(_wa_account_secrets())
+    payload, refusal = await _read_signed_meta_body(request, whatsapp_bot.verify_signature, known)
+    if refusal is not None:
+        return refusal
+    # Meta resends anything not acknowledged quickly, so the handler only schedules the work.
+    handled = await whatsapp_bot.handle_webhook(payload)
+    return {"ok": True, "messages": handled}
 
 
 @app.post("/chatbot-api/v1/turn")
 async def chatbot_api_turn(request: Request):
-    """Internal API channel: one turn of the Chatbot the key belongs to. Every check (source, key, ceiling,
-    limits) and the answer live in channels/api.py; this route only hands it the raw request."""
+    """One turn on the internal API channel. channels/api.py owns all the checks and the reply;
+    this endpoint just passes the request through, refusing early before any body is buffered."""
     import channels.api as api_channel
-    auth = request.headers.get("authorization", "")
-    ip = request.client.host if request.client else ""
-    hdrs = dict(request.headers)
 
-    def _out(status, body):
-        headers = {"Retry-After": "900"} if body.get("code") == "banned" else None
-        return JSONResponse(body, status_code=status, headers=headers)
+    authorization = request.headers.get("authorization", "")
+    caller_ip = request.client.host if request.client else ""
+    headers_seen = dict(request.headers)
 
-    # Source and key first, body after: nobody outside, or without the key, makes Naota buffer a body, and a
-    # body is read only up to the channel's cap.
-    account, bad = api_channel.gate(auth, ip, hdrs)
-    if bad:
-        return _out(*bad)
-    raw = bytearray()
-    async for chunk in request.stream():
-        raw.extend(chunk)
-        if len(raw) > api_channel.BODY_MAX:
-            return _out(*api_channel.too_large())
-    return _out(*await api_channel.handle_http(auth, ip, hdrs, bytes(raw), account=account))
+    def _respond(status, body):
+        extra = {"Retry-After": "900"} if body.get("code") == "banned" else None
+        return JSONResponse(body, status_code=status, headers=extra)
+
+    account, rejection = api_channel.gate(authorization, caller_ip, headers_seen)
+    if rejection:
+        return _respond(*rejection)
+    buffered = bytearray()
+    async for piece in request.stream():
+        buffered += piece
+        if len(buffered) > api_channel.BODY_MAX:
+            return _respond(*api_channel.too_large())
+    result = await api_channel.handle_http(
+        authorization, caller_ip, headers_seen, bytes(buffered), account=account
+    )
+    return _respond(*result)
 
 
-# ============================================================
-# Messenger: customer bots on a Facebook Page. Meta calls one webhook for every Page;
-# `messenger_bot.handle_webhook` routes by Page id. No owner control channel here.
-# ============================================================
+# ------------------------------------------------------------------
+# Facebook Messenger customer bots. A single webhook serves every Page; the
+# Page id inside each event tells messenger_bot.handle_webhook which bot answers.
+# ------------------------------------------------------------------
 WEBHOOK_BODY_MAX = 2_000_000
 
 
 async def _read_capped_body(request: Request, limit: int = WEBHOOK_BODY_MAX):
-    """The request body, or None when it is larger than `limit`. Never holds more than `limit` bytes.
+    """Body bytes of `request`, or None once it would exceed `limit`.
 
-    Security fix (2026-11-10): the channel webhooks are public routes and called `await request.body()` before their
-    size check, so the whole body was already in memory when the check ran. A few multi-gigabyte POSTs from anybody were
-    enough to exhaust a small VPS, with no login and no valid signature. The length the client declares is checked
-    first, then the stream is read up to the cap and dropped the moment it passes it."""
+    The public webhooks used to buffer the full body before checking its size, so anyone could push a
+    multi-gigabyte POST into memory. Now a declared Content-Length over the cap is refused outright and the
+    stream is abandoned as soon as the running total passes the cap."""
+    declared = request.headers.get("content-length") or 0
     try:
-        if int(request.headers.get("content-length") or 0) > limit:
-            return None
+        too_big = int(declared) > limit
     except ValueError:
         return None
-    raw = bytearray()
-    async for chunk in request.stream():
-        raw.extend(chunk)
-        if len(raw) > limit:
+    if too_big:
+        return None
+    collected = bytearray()
+    async for piece in request.stream():
+        collected += piece
+        if len(collected) > limit:
             return None
-    return bytes(raw)
+    return bytes(collected)
+
+
+def _verify_token_for(section: str) -> str:
+    """Verify token stored under settings[section], minted and saved the first time it is asked for."""
+    stored = (cfgmod.read_settings().get(section, {}) or {}).get("verify_token")
+    token = str(stored or "").strip()
+    if token:
+        return token
+    token = secrets.token_urlsafe(24)
+    cfgmod.update_settings({section: {"verify_token": token}})
+    return token
+
+
+def _stored_app_secrets(channel: str, splitter, label: str) -> list:
+    """Every non-empty app secret stored on the `channel` accounts; read errors are logged, not raised."""
+    found = []
+    try:
+        for account in channel_accounts.list_accounts(channel=channel):
+            creds = splitter(channel_accounts.get_token(account.get("id", "")))
+            if creds.get("app_secret"):
+                found.append(creds["app_secret"])
+    except Exception as e:
+        print(f"[{label} secrets] {type(e).__name__}: {e}", file=sys.stderr)
+    return found
 
 
 def _ms_verify_token() -> str:
-    """The handshake string Meta echoes when the Messenger webhook is set up. Generated once."""
-    m = cfgmod.read_settings().get("messenger", {}) or {}
-    tok = str(m.get("verify_token") or "").strip()
-    if not tok:
-        tok = secrets.token_urlsafe(24)
-        cfgmod.update_settings({"messenger": {"verify_token": tok}})
-    return tok
+    """Token Meta must echo back when the Messenger webhook is registered."""
+    return _verify_token_for("messenger")
 
 
 def _ms_account_secrets() -> list:
-    """App secrets of the Messenger accounts (one Meta app per account, often one app for all)."""
-    out = []
-    try:
-        for a in channel_accounts.list_accounts(channel="messenger"):
-            cr = messenger_bot.split_credentials(channel_accounts.get_token(a.get("id", "")))
-            if cr.get("app_secret"):
-                out.append(cr["app_secret"])
-    except Exception as e:
-        print(f"[messenger secrets] {type(e).__name__}: {e}", file=sys.stderr)
-    return out
+    """Meta app secrets across the Messenger accounts (frequently the same app for all of them)."""
+    return _stored_app_secrets("messenger", messenger_bot.split_credentials, "messenger")
 
 
 def _tailnet_only_warning(url: str) -> str:
-    """A warning when the webhook address is a Tailscale name (*.ts.net). Naota's Tailscale mode uses
-    `tailscale serve`, which only devices in the owner's tailnet can open, so Zalo or Meta never reach
-    it (Zalo reports a timeout, HTTP 408). A test from the server itself succeeds because the server is
-    in the tailnet, which hides the cause."""
-    host = (parse_url(url).hostname or "").lower()
-    if not host.endswith(".ts.net"):
-        return ""
-    return localefmt.chu(
-        "Địa chỉ .ts.net của Tailscale chỉ máy trong tailnet của bạn mở được, máy chủ Zalo hay Facebook ở ngoài "
-        "Internet không gọi tới được (Zalo báo lỗi 408). Dùng tên miền riêng trỏ vào Naota (Cài đặt, Tên miền) "
-        "hoặc Cloudflare Tunnel, mở Naota bằng địa chỉ đó rồi mở lại form này.",
-        "A Tailscale .ts.net address only opens for devices in your tailnet, so Zalo's or Facebook's servers on "
-        "the Internet cannot reach it (Zalo reports HTTP 408). Point your own domain at Naota (Settings, Domain) "
-        "or use a Cloudflare Tunnel, open Naota through that address, then reopen this form.")
+    """Warn when the webhook host is a *.ts.net name.
+
+    `tailscale serve` only answers devices inside the owner's tailnet, so Zalo and Meta time out (Zalo shows
+    HTTP 408), while a probe from the server itself works and hides the real reason."""
+    hostname = (parse_url(url).hostname or "").lower()
+    if hostname.endswith(".ts.net"):
+        return localefmt.chu(
+            "Địa chỉ .ts.net của Tailscale chỉ máy trong tailnet của bạn mở được, máy chủ Zalo hay Facebook ở ngoài "
+            "Internet không gọi tới được (Zalo báo lỗi 408). Dùng tên miền riêng trỏ vào Naota (Cài đặt, Tên miền) "
+            "hoặc Cloudflare Tunnel, mở Naota bằng địa chỉ đó rồi mở lại form này.",
+            "A Tailscale .ts.net address only opens for devices in your tailnet, so Zalo's or Facebook's servers on "
+            "the Internet cannot reach it (Zalo reports HTTP 408). Point your own domain at Naota (Settings, Domain) "
+            "or use a Cloudflare Tunnel, open Naota through that address, then reopen this form.",
+        )
+    return ""
+
+
+async def _pack_webhook_info(channel: str, request: Request):
+    """Ask a pack channel's optional `webhook_info(base_url, params)` hook; None when it has none.
+
+    The hook may be sync or async. A result with ok False becomes an error response whose code is its
+    "status" field (400 by default)."""
+    hook = getattr(channels.module(channel), "webhook_info", None)
+    if not callable(hook):
+        return None
+    try:
+        answer = hook(_origin_seen_by_platforms(request), dict(request.query_params))
+        if inspect.isawaitable(answer):
+            answer = await answer
+    except Exception as e:  # noqa: BLE001
+        print(f"[webhook-info] {channel}: {type(e).__name__}: {e}", file=sys.stderr)
+        answer = {
+            "ok": False,
+            "error": localefmt.chu(
+                "Kênh này chưa trả được địa chỉ webhook", "This channel could not give its webhook address"
+            ),
+            "status": 502,
+        }
+    answer = dict(answer or {})
+    status = answer.pop("status", None)
+    if answer.get("ok") is False:
+        return JSONResponse(answer, status_code=int(status or 400))
+    return {"ok": True, **answer}
 
 
 @app.get("/channels/webhook-info")
 async def channels_webhook_info(request: Request, channel: str = ""):
-    """Address and verify token to paste into the platform for a channel that receives messages
-    by webhook (Messenger, Zalo OA, WeChat). Shown on the Add account form to the signed-in owner."""
-    kenh = str(channel or "").strip().lower()
-    if kenh == "zalo_oa":
-        url = _zo_webhook_url(request)
-        return {"ok": True, "webhook_url": url, "verify_token": "", "https": url.startswith("https://"),
-                "warning": _tailnet_only_warning(url), "site_verify": True, "site_codes": _zo_site_codes(),
-                "oauth_redirect": url[: -len("/zalo-oa/webhook")] + zalo_oa_oauth.CALLBACK_PATH}
-    if kenh == "wechat":
-        url = _wc_webhook_url(request)
-        # WeChat takes http on port 80 as well as https, so plain http is a warning in words, not a refusal.
-        return {"ok": True, "webhook_url": url, "verify_token": _wc_webhook_token(), "https": True,
-                "warning": "" if url.startswith("https://") else localefmt.chu(
-                    "WeChat chỉ gọi được địa chỉ công khai ở cổng 443 (https) hoặc 80. Mở Naota bằng tên miền "
-                    "HTTPS rồi mở lại form này để lấy đúng địa chỉ.",
-                    "WeChat can only call a public address on port 443 (https) or 80. Open Naota through its "
-                    "HTTPS domain, then reopen this form to get the right address.")}
-    # Optional channel hook (pack channels): `webhook_info(base_url, params) -> dict`, sync or async. A dict with
-    # "ok": False is an error; its "status" (default 400) is the HTTP status. The route itself stays owner-only.
-    hook = getattr(channels.module(kenh), "webhook_info", None) if kenh != "messenger" else None
-    if callable(hook):
-        base = web_security.external_base(
-            request.url.scheme, request.url.netloc,
-            request.headers.get("x-forwarded-proto", ""), request.headers.get("x-forwarded-host", ""))
-        try:
-            r = hook(base, dict(request.query_params))
-            if inspect.isawaitable(r):
-                r = await r
-        except Exception as e:  # noqa: BLE001
-            print(f"[webhook-info] {kenh}: {type(e).__name__}: {e}", file=sys.stderr)
-            r = {"ok": False, "error": localefmt.chu("Kênh này chưa trả được địa chỉ webhook",
-                                                     "This channel could not give its webhook address"), "status": 502}
-        r = dict(r or {})
-        if r.get("ok") is False:
-            return JSONResponse(r, status_code=int(r.pop("status", 400) or 400))
-        r.pop("status", None)
-        return {"ok": True, **r}
-    if kenh != "messenger":
-        return JSONResponse({"ok": False, "error": localefmt.chu("Kênh này không dùng webhook",
-                                                                 "This channel does not use a webhook")},
-                            status_code=400)
-    base = web_security.external_base(
-        request.url.scheme, request.url.netloc,
-        request.headers.get("x-forwarded-proto", ""), request.headers.get("x-forwarded-host", ""))
-    url = base + "/messenger/webhook"
-    return {"ok": True, "webhook_url": url, "verify_token": _ms_verify_token(),
-            "https": url.startswith("https://"), "warning": _tailnet_only_warning(url)}
+    """What the owner pastes into a webhook-based platform (Messenger, Zalo OA, WeChat, pack channels):
+    the callback address, the verify token and any warning about the address."""
+    wanted = str(channel or "").strip().lower()
+    if wanted == "zalo_oa":
+        hook_url = _zo_webhook_url(request)
+        site_root = hook_url[: -len("/zalo-oa/webhook")]
+        return {
+            "ok": True,
+            "webhook_url": hook_url,
+            "verify_token": "",
+            "https": hook_url.startswith("https://"),
+            "warning": _tailnet_only_warning(hook_url),
+            "site_verify": True,
+            "site_codes": _zo_site_codes(),
+            "oauth_redirect": site_root + zalo_oa_oauth.CALLBACK_PATH,
+        }
+    if wanted == "wechat":
+        hook_url = _wc_webhook_url(request)
+        # Port 80 plain http is legal for WeChat too, hence a soft warning and https reported as fine.
+        note = ""
+        if not hook_url.startswith("https://"):
+            note = localefmt.chu(
+                "WeChat chỉ gọi được địa chỉ công khai ở cổng 443 (https) hoặc 80. Mở Naota bằng tên miền "
+                "HTTPS rồi mở lại form này để lấy đúng địa chỉ.",
+                "WeChat can only call a public address on port 443 (https) or 80. Open Naota through its "
+                "HTTPS domain, then reopen this form to get the right address.",
+            )
+        return {
+            "ok": True,
+            "webhook_url": hook_url,
+            "verify_token": _wc_webhook_token(),
+            "https": True,
+            "warning": note,
+        }
+    if wanted != "messenger":
+        from_pack = await _pack_webhook_info(wanted, request)
+        if from_pack is not None:
+            return from_pack
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": localefmt.chu("Kênh này không dùng webhook", "This channel does not use a webhook"),
+            },
+            status_code=400,
+        )
+    hook_url = _origin_seen_by_platforms(request) + "/messenger/webhook"
+    return {
+        "ok": True,
+        "webhook_url": hook_url,
+        "verify_token": _ms_verify_token(),
+        "https": hook_url.startswith("https://"),
+        "warning": _tailnet_only_warning(hook_url),
+    }
 
 
 @app.get("/messenger/webhook")
 async def messenger_webhook_verify(request: Request):
-    """Meta's setup handshake: echo `hub.challenge` only when the verify token matches."""
-    q = request.query_params
-    want = _ms_verify_token()
-    got = str(q.get("hub.verify_token") or "")
-    if q.get("hub.mode") == "subscribe" and got and secrets.compare_digest(got, want):
-        return PlainTextResponse(str(q.get("hub.challenge") or ""))
-    return PlainTextResponse("forbidden", status_code=403)
+    """Subscription probe Meta sends while the Messenger webhook is being configured."""
+    return _meta_subscribe_echo(request, _ms_verify_token())
 
 
 @app.post("/messenger/webhook")
 async def messenger_webhook(request: Request):
-    """Inbound Messenger events. Public URL, so nothing is trusted before the signature check;
-    a request no known app secret signed is dropped with 401 and never parsed further."""
-    raw = await _read_capped_body(request)
-    if raw is None:
-        return PlainTextResponse("too large", status_code=413)
-    sig = request.headers.get("x-hub-signature-256", "")
-    if not messenger_bot.verify_signature(raw, sig, _ms_account_secrets()):
-        return PlainTextResponse("bad signature", status_code=401)
+    """Incoming Messenger events on a public URL; unsigned or oversized requests are refused unread."""
+    payload, refusal = await _read_signed_meta_body(
+        request, messenger_bot.verify_signature, _ms_account_secrets()
+    )
+    if refusal is not None:
+        return refusal
+    # Meta expects an answer within seconds; each event is processed in its own task.
+    handled = await messenger_bot.handle_webhook(payload)
+    return {"ok": True, "events": handled}
+
+
+# ---- Messenger: connection wizard and health check ----
+# Driven by the card on the Connections page. Graph API work happens in `messenger_setup`; here the
+# resulting account is saved and its bots restarted. Tokens never appear in any response.
+async def _setup_json_body(request: Request) -> dict:
+    """Request JSON, or an empty dict when the body is missing or not JSON."""
     try:
-        payload = json.loads(raw.decode("utf-8") or "{}")
+        return await request.json()
     except Exception:
-        return PlainTextResponse("bad json", status_code=400)
-    # Answer 200 right away (Meta wants it within seconds); the events run as tasks.
-    n = await messenger_bot.handle_webhook(payload)
-    return {"ok": True, "events": n}
+        return {}
 
 
-# ---- Messenger setup wizard and health check ----
-# The Connections page card drives these. `messenger_setup` does the Graph calls; this layer
-# stores the account and restarts the bots that use it. No response ever carries a token.
+def _setup_error(message, status: int = 400):
+    """JSON error envelope used by the channel setup routes."""
+    return JSONResponse({"ok": False, "error": message}, status_code=status)
+
+
+def _no_messenger_account():
+    return _setup_error(localefmt.chu("Không có tài khoản Messenger này", "No such Messenger account"), 404)
+
+
+def _messenger_account(account_id: str):
+    """The stored account when it exists and belongs to Messenger, else None."""
+    found = channel_accounts.get_account(account_id)
+    if found and found.get("channel") == "messenger":
+        return found
+    return None
+
+
 def _ms_webhook_url(request: Request) -> str:
-    base = web_security.external_base(
-        request.url.scheme, request.url.netloc,
-        request.headers.get("x-forwarded-proto", ""), request.headers.get("x-forwarded-host", ""))
-    return base + "/messenger/webhook"
+    return _origin_seen_by_platforms(request) + "/messenger/webhook"
 
 
 def _ms_account_view(a: dict) -> dict:
-    bots = chatbot_store.bots_using_account(a.get("id", ""))
+    account_id = a.get("id", "")
     meta = a.get("meta") or {}
-    return {"id": a.get("id"), "label": a.get("label"), "page_id": a.get("external_id"),
-            "page_name": meta.get("bot_name", ""), "app_id": meta.get("app_id", ""),
-            "brain": a.get("brain", ""), "comments": messenger_bot.comment_mode(a.get("id", "")),
-            "instagram": messenger_bot.instagram_of(a.get("id", "")),
-            "private_reply": messenger_bot.private_reply_on(a.get("id", "")),
-            "bots": [{"id": b["id"], "name": b.get("name"), "enabled": bool(b.get("enabled"))} for b in bots]}
+    linked = [
+        {"id": bot["id"], "name": bot.get("name"), "enabled": bool(bot.get("enabled"))}
+        for bot in chatbot_store.bots_using_account(account_id)
+    ]
+    view = {
+        "id": a.get("id"),
+        "label": a.get("label"),
+        "page_id": a.get("external_id"),
+        "page_name": meta.get("bot_name", ""),
+        "app_id": meta.get("app_id", ""),
+        "brain": a.get("brain", ""),
+    }
+    view["comments"] = messenger_bot.comment_mode(account_id)
+    view["instagram"] = messenger_bot.instagram_of(account_id)
+    view["private_reply"] = messenger_bot.private_reply_on(account_id)
+    view["bots"] = linked
+    return view
+
+
+def _meta_app_id(account: dict) -> str:
+    return str((account.get("meta") or {}).get("app_id") or "").strip()
 
 
 def _ms_saved_apps() -> list:
-    """The Meta apps already used by a connected Page that still hold their App secret: [{app_id, pages}].
-    The card offers them so adding another Page is one more Log in with Facebook, with no secret to paste again
-    Never carries the secret."""
-    apps: dict = {}
-    for a in channel_accounts.list_accounts(channel="messenger"):
-        app_id = str((a.get("meta") or {}).get("app_id") or "").strip()
-        if not app_id or not _ms_saved_secret(app_id, [a]):
+    """Meta apps behind connected Pages whose secret is still on file, as [{app_id, pages}].
+
+    Lets the card add another Page with just a new Facebook login. The secret itself is never included."""
+    grouped: dict = {}
+    for account in channel_accounts.list_accounts(channel="messenger"):
+        app_id = _meta_app_id(account)
+        if not app_id or not _ms_saved_secret(app_id, [account]):
             continue
-        apps.setdefault(app_id, {"app_id": app_id, "pages": []})["pages"].append(
-            (a.get("meta") or {}).get("bot_name") or a.get("label") or a.get("external_id") or "")
-    return list(apps.values())
+        meta = account.get("meta") or {}
+        page_name = meta.get("bot_name") or account.get("label") or account.get("external_id") or ""
+        grouped.setdefault(app_id, {"app_id": app_id, "pages": []})["pages"].append(page_name)
+    return list(grouped.values())
 
 
 def _ms_saved_secret(app_id: str, accounts=None) -> str:
-    """The App secret stored with a connected Page of this app, or ''. Read server-side only, from the encrypted
-    channel-account token, so the owner signs in again without digging the secret out of the Meta app."""
-    app_id = str(app_id or "").strip()
-    if not app_id:
+    """App secret kept (encrypted) with any connected Page of `app_id`, or "". Server-side only."""
+    wanted = str(app_id or "").strip()
+    if not wanted:
         return ""
-    for a in (accounts if accounts is not None else channel_accounts.list_accounts(channel="messenger")):
-        if str((a.get("meta") or {}).get("app_id") or "").strip() != app_id:
+    pool = channel_accounts.list_accounts(channel="messenger") if accounts is None else accounts
+    for account in pool:
+        if _meta_app_id(account) != wanted:
             continue
-        sec = messenger_bot.split_credentials(channel_accounts.get_token(a.get("id", ""))).get("app_secret", "")
-        if sec:
-            return sec
+        creds = messenger_bot.split_credentials(channel_accounts.get_token(account.get("id", "")))
+        found = creds.get("app_secret", "")
+        if found:
+            return found
     return ""
 
 
 def _ms_account_creds(account_id: str):
-    a = channel_accounts.get_account(account_id)
-    if not a or a.get("channel") != "messenger":
+    account = _messenger_account(account_id)
+    if account is None:
         return None, None
-    return a, messenger_bot.split_credentials(channel_accounts.get_token(account_id))
+    return account, messenger_bot.split_credentials(channel_accounts.get_token(account_id))
 
 
 def _ms_bot_running(account_id: str, page_id: str) -> bool:
-    return bool(page_id in messenger_bot.registered()
-                or any(b.get("enabled") for b in chatbot_store.bots_using_account(account_id)))
+    if page_id in messenger_bot.registered():
+        return True
+    return any(bot.get("enabled") for bot in chatbot_store.bots_using_account(account_id))
+
+
+def _restart_enabled_bots(account_id: str) -> None:
+    for bot in chatbot_store.bots_using_account(account_id):
+        if bot.get("enabled"):
+            chatbot_runtime.start_bot(bot["id"])
 
 
 def _ms_save_account(request: Request, page_id: str, app_id, app_secret, res: dict, label="", brain="",
                      extra_meta=None) -> tuple:
-    """Store (or update) the Messenger account of one Page after `messenger_setup.connect` succeeded,
-    and restart the bots that use it. Returns (account id, error, updated). Shared by the paste
-    wizard and Log in with Facebook."""
-    secret = f"{page_id} {res['page_token']} {str(app_secret or '').strip()}"
-    meta = {"bot_name": res.get("page_name", ""), "app_id": str(app_id or "").strip(),
-            "webhook_url": _ms_webhook_url(request), **(extra_meta or {})}
-    old = channel_accounts.owner_of(page_id, "messenger")
-    if old:
-        aid = old["id"]
-        ok, loi = channel_accounts.update_account(aid, {"token": secret, "external_id": page_id,
-                                                        "meta": {**(old.get("meta") or {}), **meta}})
-        if not ok:
-            return "", loi, True
-        for b in chatbot_store.bots_using_account(aid):
-            if b.get("enabled"):
-                chatbot_runtime.start_bot(b["id"])
-        return aid, "", True
-    aid, loi = channel_accounts.create_account({
-        "channel": "messenger", "token": secret, "external_id": page_id, "meta": meta,
-        "label": str(label or "").strip() or res.get("page_name", "") or page_id,
-        "brain": str(brain or "").strip()})
-    return aid, loi or "", False
+    """Persist one Page's Messenger account after a successful `messenger_setup.connect`.
+
+    Updates the existing account for the Page (restarting its live bots) or creates a new one. Used by both
+    the manual wizard and the Facebook login. Returns (account id, error text, was_update)."""
+    clean_secret = str(app_secret or "").strip()
+    token_blob = f"{page_id} {res['page_token']} {clean_secret}"
+    meta = {
+        "bot_name": res.get("page_name", ""),
+        "app_id": str(app_id or "").strip(),
+        "webhook_url": _ms_webhook_url(request),
+    }
+    meta.update(extra_meta or {})
+    existing = channel_accounts.owner_of(page_id, "messenger")
+    if not existing:
+        shown = str(label or "").strip() or res.get("page_name", "") or page_id
+        new_id, problem = channel_accounts.create_account({
+            "channel": "messenger",
+            "token": token_blob,
+            "external_id": page_id,
+            "meta": meta,
+            "label": shown,
+            "brain": str(brain or "").strip(),
+        })
+        return new_id, problem or "", False
+    account_id = existing["id"]
+    merged = dict(existing.get("meta") or {})
+    merged.update(meta)
+    saved, problem = channel_accounts.update_account(
+        account_id, {"token": token_blob, "external_id": page_id, "meta": merged}
+    )
+    if not saved:
+        return "", problem, True
+    _restart_enabled_bots(account_id)
+    return account_id, "", True
 
 
 @app.get("/messenger/setup")
 async def messenger_setup_info(request: Request, brain: str = ""):
-    """What the wizard needs before the owner types anything: the webhook address, whether it is
-    HTTPS, the verify token, and the Messenger accounts already saved."""
-    url = _ms_webhook_url(request)
-    # Every brain lists every Page, so every brain sees every connection. A Page is
-    # one connection of this Naota: the Fanpage tools already reach all of them, so a card filtered by the open brain
-    # showed one set of Pages here and another there. `brain` stays only as the brain a NEW Page is saved under.
-    accs = channel_accounts.list_accounts(channel="messenger")
-    base = url[: -len("/messenger/webhook")]
-    return {"ok": True, "webhook_url": url, "https": url.startswith("https://"),
-            "verify_token": _ms_verify_token(), "accounts": [_ms_account_view(a) for a in accs],
-            "apps": _ms_saved_apps(),
-            "oauth_redirect": base + messenger_oauth.CALLBACK_PATH, "privacy_url": base + messenger_oauth.PRIVACY_PATH}
+    """Everything the wizard shows up front: callback address, https flag, verify token, saved Pages."""
+    hook_url = _ms_webhook_url(request)
+    site_root = hook_url[: -len("/messenger/webhook")]
+    # All Pages are listed whatever brain is open: a Page is a connection of the whole install and the
+    # Fanpage tools reach every one. `brain` only decides where a newly added Page is filed.
+    known = channel_accounts.list_accounts(channel="messenger")
+    return {
+        "ok": True,
+        "webhook_url": hook_url,
+        "https": hook_url.startswith("https://"),
+        "verify_token": _ms_verify_token(),
+        "accounts": [_ms_account_view(acc) for acc in known],
+        "apps": _ms_saved_apps(),
+        "oauth_redirect": site_root + messenger_oauth.CALLBACK_PATH,
+        "privacy_url": site_root + messenger_oauth.PRIVACY_PATH,
+    }
+
+
+def _typed_or_saved_secret(body: dict) -> str:
+    """A secret typed into the form wins (so a rotated one works); otherwise reuse the one on file."""
+    typed = str(body.get("app_secret") or "").strip()
+    return typed or _ms_saved_secret(body.get("app_id"))
 
 
 @app.post("/messenger/connect")
 async def messenger_connect(request: Request):
-    """Wizard submit: Page ID, App ID, App secret and any user or Page token -> a saved Messenger
-    account with a non-expiring Page token, the app webhook registered and the Page subscribed."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    """Manual wizard: Page ID, App ID, App secret and a user or Page token become a saved account with a
+    long-lived Page token, the webhook registered on the app and the Page subscribed to it."""
+    body = await _setup_json_body(request)
     page_id = str(body.get("page_id") or "").strip()
-    secret = str(body.get("app_secret") or "").strip() or _ms_saved_secret(body.get("app_id"))
-    res = await messenger_setup.connect(page_id, body.get("app_id"), secret,
-                                        body.get("token"), _ms_webhook_url(request), _ms_verify_token())
-    if not res.get("ok"):
-        return JSONResponse({"ok": False, "error": res.get("error", ""), "step": res.get("step", "")},
-                            status_code=400)
-    aid, loi, updated = _ms_save_account(request, page_id, body.get("app_id"), secret, res,
-                                         body.get("label"), body.get("brain"))
-    if loi:
-        return JSONResponse({"ok": False, "error": loi}, status_code=400)
-    a = channel_accounts.get_account(aid) or {}
-    return {"ok": True, "updated": updated, "account": _ms_account_view(a), "check": _ms_with_bot_row(res, aid, page_id),
-            "repair_errors": res.get("repair_errors", [])}
+    app_secret = _typed_or_saved_secret(body)
+    outcome = await messenger_setup.connect(
+        page_id, body.get("app_id"), app_secret, body.get("token"), _ms_webhook_url(request), _ms_verify_token()
+    )
+    if not outcome.get("ok"):
+        return JSONResponse(
+            {"ok": False, "error": outcome.get("error", ""), "step": outcome.get("step", "")}, status_code=400
+        )
+    account_id, problem, updated = _ms_save_account(
+        request, page_id, body.get("app_id"), app_secret, outcome, body.get("label"), body.get("brain")
+    )
+    if problem:
+        return _setup_error(problem)
+    stored = channel_accounts.get_account(account_id) or {}
+    return {
+        "ok": True,
+        "updated": updated,
+        "account": _ms_account_view(stored),
+        "check": _ms_with_bot_row(outcome, account_id, page_id),
+        "repair_errors": outcome.get("repair_errors", []),
+    }
 
 
 def _ms_with_bot_row(res: dict, aid: str, page_id: str) -> dict:
-    chk = res.get("check") or {}
-    chk.setdefault("items", []).append(messenger_setup._item(
-        "bot", True if _ms_bot_running(aid, page_id) else None, ("Có bot đang trực", "A bot is answering"), "",
+    report = res.get("check") or {}
+    answering = True if _ms_bot_running(aid, page_id) else None
+    row = messenger_setup._item(
+        "bot",
+        answering,
+        ("Có bot đang trực", "A bot is answering"),
+        "",
         ("Vào Chatbot, Bot, tạo hoặc bật bot cho kênh này.",
-         "Open Chatbot, Bots and create or turn on a bot for this channel.")))
-    return chk
+         "Open Chatbot, Bots and create or turn on a bot for this channel."),
+    )
+    report.setdefault("items", []).append(row)
+    return report
 
 
-# ---- Log in with Facebook ----
-# The card sends App ID + App secret, opens the returned Facebook address in a new tab, polls
-# /messenger/oauth/result until the Pages arrive, then posts the ticked Pages to /finish. The user
-# token stays inside `messenger_oauth`; nothing here returns a token.
+# ---- Facebook login flow ----
+# The card posts App ID and secret, opens the Facebook URL it gets back in a new tab, polls
+# /messenger/oauth/result for the Page list and finally posts the chosen Pages to /finish.
+# The user token never leaves `messenger_oauth`.
 def _ms_base(request: Request) -> str:
-    return web_security.external_base(
-        request.url.scheme, request.url.netloc,
-        request.headers.get("x-forwarded-proto", ""), request.headers.get("x-forwarded-host", ""))
+    return _origin_seen_by_platforms(request)
 
 
 @app.post("/messenger/oauth/start")
 async def messenger_oauth_start(request: Request):
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    # Empty App secret with an App ID a connected Page already uses: reuse the stored secret, so "add another Page"
-    # is just signing in again. A typed secret always wins, so a rotated secret still works.
-    secret = str(body.get("app_secret") or "").strip() or _ms_saved_secret(body.get("app_id"))
-    res = await messenger_oauth.start(body.get("app_id"), secret,
-                                      _ms_base(request) + messenger_oauth.CALLBACK_PATH,
-                                      str(body.get("brain") or ""), str(body.get("label") or ""),
-                                      instagram=bool(body.get("instagram")), insights=bool(body.get("insights")))
-    if not res.get("ok"):
-        return JSONResponse(res, status_code=400)
-    return res
+    body = await _setup_json_body(request)
+    # Leaving the secret empty for an app already on file reuses the stored one.
+    started = await messenger_oauth.start(
+        body.get("app_id"),
+        _typed_or_saved_secret(body),
+        _ms_base(request) + messenger_oauth.CALLBACK_PATH,
+        str(body.get("brain") or ""),
+        str(body.get("label") or ""),
+        instagram=bool(body.get("instagram")),
+        insights=bool(body.get("insights")),
+    )
+    return started if started.get("ok") else JSONResponse(started, status_code=400)
+
+
+_OAUTH_TAB_CLOSE_JS = "<script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script>"
+
+
+def _oauth_landing_page(heading: str, message: str, close_tab: bool) -> str:
+    """Small dark page shown in the provider's popup tab after a login redirect."""
+    parts = [
+        "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, "
+        "initial-scale=1'><title>Naota</title></head><body style='font-family:system-ui,sans-serif;font-size:18px;"
+        "background:#111;color:#eee;text-align:center;padding:72px 16px'>",
+        f"<h2>{html_mod.escape(heading)}</h2><p>{html_mod.escape(message)}</p>",
+    ]
+    if close_tab:
+        parts.append(_OAUTH_TAB_CLOSE_JS)
+    parts.append("</body></html>")
+    return "".join(parts)
 
 
 @app.get("/messenger/oauth/callback")
 async def messenger_oauth_callback(state: str = Query(""), code: str = Query(""), error: str = Query(""),
                                    error_description: str = Query("")):
-    res = await messenger_oauth.callback(state, code, error, error_description)
-    if res.get("ok"):
-        title = localefmt.chu("✓ Đã đăng nhập Facebook", "✓ Signed in with Facebook")
-        body = localefmt.chu(f"Tìm thấy {len(res['pages'])} Fanpage. Quay lại tab Naota để chọn Trang muốn nối, "
-                             "tab này tự đóng.",
-                             f"Found {len(res['pages'])} Page(s). Go back to the Naota tab to pick the Pages to "
-                             "connect, this tab closes by itself.")
+    outcome = await messenger_oauth.callback(state, code, error, error_description)
+    succeeded = bool(outcome.get("ok"))
+    if succeeded:
+        count = len(outcome["pages"])
+        heading = localefmt.chu("✓ Đã đăng nhập Facebook", "✓ Signed in with Facebook")
+        message = localefmt.chu(
+            f"Tìm thấy {count} Fanpage. Quay lại tab Naota để chọn Trang muốn nối, tab này tự đóng.",
+            f"Found {count} Page(s). Go back to the Naota tab to pick the Pages to connect, "
+            "this tab closes by itself.",
+        )
     else:
-        title = localefmt.chu("⚠ Chưa đăng nhập được", "⚠ Sign-in did not finish")
-        body = str(res.get("error", ""))
-    html = ("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, "
-            "initial-scale=1'><title>Naota</title></head><body style='font-family:system-ui,sans-serif;font-size:18px;"
-            "background:#111;color:#eee;text-align:center;padding:72px 16px'>"
-            f"<h2>{html_mod.escape(title)}</h2><p>{html_mod.escape(body)}</p>"
-            + ("<script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script>" if res.get("ok") else "")
-            + "</body></html>")
-    return HTMLResponse(html)
+        heading = localefmt.chu("⚠ Chưa đăng nhập được", "⚠ Sign-in did not finish")
+        message = str(outcome.get("error", ""))
+    return HTMLResponse(_oauth_landing_page(heading, message, succeeded))
 
 
 @app.get("/messenger/oauth/result")
 async def messenger_oauth_result(state: str = ""):
-    """The login's outcome, each Page marked `connected` when this Naota already has it, so the picker can tick
-    only the new ones."""
-    res = messenger_oauth.result(state)
-    if res.get("pages"):
-        res["pages"] = [dict(pg, connected=bool(channel_accounts.owner_of(str(pg.get("id") or ""), "messenger")))
-                        for pg in res["pages"]]
-    return res
+    """Login outcome; each Page carries `connected` so the picker pre-ticks only new ones."""
+    outcome = messenger_oauth.result(state)
+    pages = outcome.get("pages")
+    if pages:
+        outcome["pages"] = [
+            {**page, "connected": bool(channel_accounts.owner_of(str(page.get("id") or ""), "messenger"))}
+            for page in pages
+        ]
+    return outcome
 
 
 @app.post("/messenger/oauth/finish")
 async def messenger_oauth_finish(request: Request):
-    """Connect every ticked Page of a ready login. One result per Page, so one failure does not
-    hide the others; the login is kept while any Page failed, so the owner can retry."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    """Connect each chosen Page of a finished login, reporting per Page. The pending login is only
+    dropped when every Page succeeded, so failures can be retried."""
+    body = await _setup_json_body(request)
     state = str(body.get("state") or "")
-    p = messenger_oauth.take(state)
-    if not p:
+    login = messenger_oauth.take(state)
+    if not login:
         return JSONResponse(messenger_oauth.result(state) | {"ok": False}, status_code=400)
-    known = {x["id"]: x for x in p.get("pages") or []}
-    ids = [str(i) for i in (body.get("page_ids") or []) if str(i) in known]
-    if not ids:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Hãy tick ít nhất một Fanpage.",
-                                                                 "Tick at least one Page.")}, status_code=400)
-    mode = str(body.get("comments") or messenger_bot.COMMENT_MODE_DEFAULT)
-    if mode not in messenger_bot.COMMENT_MODES:
-        mode = messenger_bot.COMMENT_MODE_DEFAULT
-    url = _ms_webhook_url(request)
-    out = []
+    by_id = {page["id"]: page for page in login.get("pages") or []}
+    chosen = [str(x) for x in (body.get("page_ids") or []) if str(x) in by_id]
+    if not chosen:
+        return _setup_error(localefmt.chu("Hãy tick ít nhất một Fanpage.", "Tick at least one Page."))
+    comment_mode = str(body.get("comments") or messenger_bot.COMMENT_MODE_DEFAULT)
+    if comment_mode not in messenger_bot.COMMENT_MODES:
+        comment_mode = messenger_bot.COMMENT_MODE_DEFAULT
+    hook_url = _ms_webhook_url(request)
+    app_id, app_secret = login["app_id"], login["app_secret"]
+    results = []
     import httpx
-    async with httpx.AsyncClient(timeout=25) as c:
-        for pid in ids:
-            res = await messenger_setup.connect(pid, p["app_id"], p["app_secret"], p["user_token"], url,
-                                                _ms_verify_token(), client=c)
-            if not res.get("ok"):
-                out.append({"page_id": pid, "page_name": known[pid]["name"], "ok": False,
-                            "error": res.get("error", "")})
+
+    async with httpx.AsyncClient(timeout=25) as client:
+        for page_id in chosen:
+            listed_name = by_id[page_id]["name"]
+            linked = await messenger_setup.connect(
+                page_id, app_id, app_secret, login["user_token"], hook_url, _ms_verify_token(), client=client
+            )
+            if not linked.get("ok"):
+                results.append({"page_id": page_id, "page_name": listed_name, "ok": False,
+                                "error": linked.get("error", "")})
                 continue
-            extra = {"comments": mode, "login": "facebook"}
-            ig_note = ""
-            if p.get("instagram"):
-                ig, ig_note = await _ms_link_instagram(c, pid, res["page_token"], p["app_id"], p["app_secret"], url)
+            extra = {"comments": comment_mode, "login": "facebook"}
+            ig_problem = ""
+            if login.get("instagram"):
+                ig, ig_problem = await _ms_link_instagram(
+                    client, page_id, linked["page_token"], app_id, app_secret, hook_url
+                )
                 if ig.get("id"):
-                    extra.update({"ig_id": ig["id"], "ig_username": ig.get("username", ""), "instagram": "on"})
-            aid, loi, updated = _ms_save_account(request, pid, p["app_id"], p["app_secret"], res,
-                                                 known[pid]["name"] if not p.get("label") else p["label"],
-                                                 p.get("brain", ""), extra)
-            if loi:
-                out.append({"page_id": pid, "page_name": known[pid]["name"], "ok": False, "error": loi})
+                    extra["ig_id"] = ig["id"]
+                    extra["ig_username"] = ig.get("username", "")
+                    extra["instagram"] = "on"
+            label = login["label"] if login.get("label") else listed_name
+            account_id, problem, updated = _ms_save_account(
+                request, page_id, app_id, app_secret, linked, label, login.get("brain", ""), extra
+            )
+            if problem:
+                results.append({"page_id": page_id, "page_name": listed_name, "ok": False, "error": problem})
                 continue
-            out.append({"page_id": pid, "page_name": res.get("page_name") or known[pid]["name"], "ok": True,
-                        "updated": updated, "account": _ms_account_view(channel_accounts.get_account(aid) or {}),
-                        "check": _ms_with_bot_row(res, aid, pid),
-                        "repair_errors": res.get("repair_errors", []) + ([ig_note] if ig_note else [])})
-    if all(r["ok"] for r in out):
+            warnings = list(linked.get("repair_errors", []))
+            if ig_problem:
+                warnings.append(ig_problem)
+            results.append({
+                "page_id": page_id,
+                "page_name": linked.get("page_name") or listed_name,
+                "ok": True,
+                "updated": updated,
+                "account": _ms_account_view(channel_accounts.get_account(account_id) or {}),
+                "check": _ms_with_bot_row(linked, account_id, page_id),
+                "repair_errors": warnings,
+            })
+    if all(item["ok"] for item in results):
         messenger_oauth.forget(state)
-    return {"ok": any(r["ok"] for r in out), "results": out}
+    return {"ok": any(item["ok"] for item in results), "results": results}
 
 
 async def _ms_link_instagram(c, page_id: str, page_token: str, app_id: str, app_secret: str, url: str) -> tuple:
-    """Find the Instagram account linked to a Page and register the app's `instagram` webhook.
-    Returns (account {"id", "username"}, a note for the owner or "")."""
+    """Look up the Instagram professional account on a Page and subscribe the app's `instagram` webhook.
+
+    Returns ({"id", "username"} or {}, owner-facing note or "")."""
     ig = await messenger_setup.instagram_account(c, page_id, page_token)
     if not ig.get("ok"):
         return {}, localefmt.chu("Instagram: ", "Instagram: ") + ig.get("error", "")
     if not ig.get("id"):
-        return {}, localefmt.chu("Trang này chưa gắn tài khoản Instagram chuyên nghiệp nào.",
-                                 "This Page has no Instagram professional account linked.")
-    wh = await messenger_setup.set_instagram_webhook(c, app_id, app_secret, url, _ms_verify_token())
-    return ig, "" if wh.get("ok") else localefmt.chu("Webhook Instagram: ", "Instagram webhook: ") + wh.get("error", "")
+        return {}, localefmt.chu(
+            "Trang này chưa gắn tài khoản Instagram chuyên nghiệp nào.",
+            "This Page has no Instagram professional account linked.",
+        )
+    hooked = await messenger_setup.set_instagram_webhook(c, app_id, app_secret, url, _ms_verify_token())
+    if hooked.get("ok"):
+        return ig, ""
+    return ig, localefmt.chu("Webhook Instagram: ", "Instagram webhook: ") + hooked.get("error", "")
+
+
+async def _ms_update_meta(account: dict, changes: dict):
+    """Merge `changes` into a Messenger account's meta and answer with the refreshed card view."""
+    account_id = account["id"]
+    saved, problem = channel_accounts.update_account(
+        account_id, {"meta": {**(account.get("meta") or {}), **changes}}
+    )
+    if not saved:
+        return _setup_error(problem)
+    return {"ok": True, "account": _ms_account_view(channel_accounts.get_account(account_id) or account)}
 
 
 @app.post("/messenger/instagram")
 async def messenger_instagram_toggle(request: Request):
-    """Turn a Page's Instagram on or off in Naota. Off: its messages and comments are dropped."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    aid = str(body.get("account_id") or "").strip()
-    a = channel_accounts.get_account(aid)
-    if not a or a.get("channel") != "messenger":
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có tài khoản Messenger này",
-                                                                 "No such Messenger account")}, status_code=404)
-    if not (a.get("meta") or {}).get("ig_id"):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Trang này chưa nối Instagram",
-                                                                 "This Page has no Instagram connected")}, status_code=400)
-    ok, loi = channel_accounts.update_account(aid, {"meta": {**(a.get("meta") or {}),
-                                                             "instagram": "on" if body.get("on") else "off"}})
-    if not ok:
-        return JSONResponse({"ok": False, "error": loi}, status_code=400)
-    return {"ok": True, "account": _ms_account_view(channel_accounts.get_account(aid) or a)}
+    """Switch a Page's Instagram handling in Naota; when off its DMs and comments are ignored."""
+    body = await _setup_json_body(request)
+    account = _messenger_account(str(body.get("account_id") or "").strip())
+    if account is None:
+        return _no_messenger_account()
+    if not (account.get("meta") or {}).get("ig_id"):
+        return _setup_error(localefmt.chu("Trang này chưa nối Instagram", "This Page has no Instagram connected"))
+    return await _ms_update_meta(account, {"instagram": "on" if body.get("on") else "off"})
 
 
 @app.post("/messenger/comments")
 async def messenger_comments_mode(request: Request):
-    """Set how one Page's comments are handled: off, inbox (the owner answers) or reply (the bot too)."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    aid = str(body.get("account_id") or "").strip()
-    mode = str(body.get("mode") or "")
-    a = channel_accounts.get_account(aid)
-    if not a or a.get("channel") != "messenger":
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có tài khoản Messenger này",
-                                                                 "No such Messenger account")}, status_code=404)
-    if mode not in messenger_bot.COMMENT_MODES:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Chế độ bình luận không hợp lệ",
-                                                                 "Invalid comment mode")}, status_code=400)
-    ok, loi = channel_accounts.update_account(aid, {"meta": {**(a.get("meta") or {}), "comments": mode}})
-    if not ok:
-        return JSONResponse({"ok": False, "error": loi}, status_code=400)
-    return {"ok": True, "account": _ms_account_view(channel_accounts.get_account(aid) or a)}
+    """Pick a Page's comment handling: off, inbox (owner replies) or reply (bot replies as well)."""
+    body = await _setup_json_body(request)
+    requested = str(body.get("mode") or "")
+    account = _messenger_account(str(body.get("account_id") or "").strip())
+    if account is None:
+        return _no_messenger_account()
+    if requested not in messenger_bot.COMMENT_MODES:
+        return _setup_error(localefmt.chu("Chế độ bình luận không hợp lệ", "Invalid comment mode"))
+    return await _ms_update_meta(account, {"comments": requested})
 
 
 @app.post("/messenger/private-reply")
 async def messenger_private_reply_setting(request: Request):
-    """Turn on or off one Page's bot sending a commenter one private message (bot_private_reply).
-    Only used while the Page's comments are answered by the bot ("reply")."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    aid = str(body.get("account_id") or "").strip()
-    a = channel_accounts.get_account(aid)
-    if not a or a.get("channel") != "messenger":
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có tài khoản Messenger này",
-                                                                 "No such Messenger account")}, status_code=404)
-    value = "on" if body.get("on") in (True, 1, "1", "on", "true") else "off"
-    ok, loi = channel_accounts.update_account(aid, {"meta": {**(a.get("meta") or {}), "private_reply": value}})
-    if not ok:
-        return JSONResponse({"ok": False, "error": loi}, status_code=400)
-    return {"ok": True, "account": _ms_account_view(channel_accounts.get_account(aid) or a)}
+    """Toggle the one private message a Page's bot may send a commenter (bot_private_reply).
+    Matters only while the Page's comments are in "reply" mode."""
+    body = await _setup_json_body(request)
+    account = _messenger_account(str(body.get("account_id") or "").strip())
+    if account is None:
+        return _no_messenger_account()
+    enabled = body.get("on") in (True, 1, "1", "on", "true")
+    return await _ms_update_meta(account, {"private_reply": "on" if enabled else "off"})
 
 
 @app.get("/messenger/privacy")
 async def messenger_privacy():
-    """Privacy policy and data deletion page for the owner's Meta app (needed to go Live)."""
+    """Public privacy and data-deletion page a Meta app must link to before going Live."""
     try:
         brand = str(cfgmod.read_settings().get("workspace_name") or "") or "NAOTA"
     except Exception:
         brand = "NAOTA"
-    pages = []
     try:
-        pages = [(a.get("meta") or {}).get("bot_name") or a.get("label") or ""
-                 for a in channel_accounts.list_accounts(channel="messenger")]
+        page_names = [
+            (acc.get("meta") or {}).get("bot_name") or acc.get("label") or ""
+            for acc in channel_accounts.list_accounts(channel="messenger")
+        ]
     except Exception:
-        pages = []
-    return HTMLResponse(messenger_oauth.privacy_html(brand, pages))
+        page_names = []
+    return HTMLResponse(messenger_oauth.privacy_html(brand, page_names))
 
 
 @app.post("/messenger/check")
 async def messenger_check(request: Request):
-    """Rerun the checklist on a saved Messenger account. `repair: true` first re-registers the
-    app webhook and re-subscribes the Page."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    aid = str(body.get("account_id") or "").strip()
-    a, cr = _ms_account_creds(aid)
-    if not a:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có tài khoản Messenger này",
-                                                                 "No such Messenger account")}, status_code=404)
-    meta = a.get("meta") or {}
-    url = _ms_webhook_url(request)
-    if not url.startswith("https://"):
-        url = meta.get("webhook_url", "")
-    errs = []
+    """Run the health checklist for a saved Page again; with `repair: true` the app webhook and the
+    Page subscription are re-created first."""
+    body = await _setup_json_body(request)
+    account_id = str(body.get("account_id") or "").strip()
+    account, creds = _ms_account_creds(account_id)
+    if not account:
+        return _no_messenger_account()
+    meta = account.get("meta") or {}
+    repairing = bool(body.get("repair"))
+    hook_url = _ms_webhook_url(request)
+    if not hook_url.startswith("https://"):
+        hook_url = meta.get("webhook_url", "")
+    page_id, page_token, app_secret = creds["page_id"], creds["access_token"], creds["app_secret"]
+    problems = []
     import httpx
-    async with httpx.AsyncClient(timeout=25) as c:
+
+    async with httpx.AsyncClient(timeout=25) as client:
         app_id = meta.get("app_id", "")
         if not app_id:
-            info = await messenger_setup.debug_token(c, cr["access_token"])
-            app_id = info.get("app_id", "") if info.get("ok") else ""
+            # Older accounts lack the app id; recover it from the token and remember it.
+            probe = await messenger_setup.debug_token(client, page_token)
+            app_id = probe.get("app_id", "") if probe.get("ok") else ""
             if app_id:
-                channel_accounts.update_account(aid, {"meta": {**meta, "app_id": app_id}})
-        if body.get("repair") and app_id:
-            rep = await messenger_setup.repair(c, cr["page_id"], cr["access_token"], app_id,
-                                               cr["app_secret"], url, _ms_verify_token())
-            errs = rep.get("errors", [])
-        chk = await messenger_setup.run_checks(c, cr["page_id"], cr["access_token"], cr["app_secret"],
-                                               app_id, url, _ms_bot_running(aid, cr["page_id"]))
+                channel_accounts.update_account(account_id, {"meta": {**meta, "app_id": app_id}})
+        if repairing and app_id:
+            fixed = await messenger_setup.repair(
+                client, page_id, page_token, app_id, app_secret, hook_url, _ms_verify_token()
+            )
+            problems = fixed.get("errors", [])
+        report = await messenger_setup.run_checks(
+            client, page_id, page_token, app_secret, app_id, hook_url, _ms_bot_running(account_id, page_id)
+        )
+        rows = report.setdefault("items", [])
         if meta.get("ig_id") and app_id:
-            # Instagram: Repair registers its webhook again; the row says what is missing.
-            if body.get("repair") and url.startswith("https://"):
-                r = await messenger_setup.set_instagram_webhook(c, app_id, cr["app_secret"], url, _ms_verify_token())
-                if not r.get("ok"):
-                    errs.append(r.get("error", ""))
-            ig = await messenger_setup.instagram_account(c, cr["page_id"], cr["access_token"])
-            info = await messenger_setup.debug_token(c, cr["access_token"], app_id, cr["app_secret"])
-            wh = await messenger_setup.instagram_webhook(c, app_id, cr["app_secret"])
-            chk.setdefault("items", []).append(messenger_setup.instagram_item(ig, info.get("scopes", []), wh))
-        # Settings can all be right while customers' messages still never arrive. Compare the Page's own
-        # inbox with Naota's; Repair files the missed ones in the inbox.
-        inb = await messenger_setup.inbound_check(c, aid, cr["page_id"], cr["access_token"], cr["app_secret"],
-                                                  repair=bool(body.get("repair")))
-        chk.setdefault("items", []).append(inb["item"])
-        if inb["item"]["ok"] is False:
-            chk["ok"] = False
-    return {"ok": True, "account": _ms_account_view(channel_accounts.get_account(aid) or a),
-            "check": chk, "repair_errors": errs}
+            if repairing and hook_url.startswith("https://"):
+                hooked = await messenger_setup.set_instagram_webhook(
+                    client, app_id, app_secret, hook_url, _ms_verify_token()
+                )
+                if not hooked.get("ok"):
+                    problems.append(hooked.get("error", ""))
+            ig = await messenger_setup.instagram_account(client, page_id, page_token)
+            scopes = (await messenger_setup.debug_token(client, page_token, app_id, app_secret)).get("scopes", [])
+            subscribed = await messenger_setup.instagram_webhook(client, app_id, app_secret)
+            rows.append(messenger_setup.instagram_item(ig, scopes, subscribed))
+        # A perfect configuration can still lose messages, so compare the Page inbox with Naota's;
+        # repair mode files whatever went missing.
+        inbound = await messenger_setup.inbound_check(
+            client, account_id, page_id, page_token, app_secret, repair=repairing
+        )
+        rows.append(inbound["item"])
+        if inbound["item"]["ok"] is False:
+            report["ok"] = False
+    return {
+        "ok": True,
+        "account": _ms_account_view(channel_accounts.get_account(account_id) or account),
+        "check": report,
+        "repair_errors": problems,
+    }
 
 
-# ============================================================
-# Threads: replies under the owner's Threads posts, pushed by Meta to one webhook and routed by
-# account id in `threads_bot.handle_webhook`. Connected with Log in to Threads on the Meta card. Imports stay
-# inside the routes so loading main does not pay for a channel most installs never use.
-# ============================================================
+# ------------------------------------------------------------------
+# Threads: answers to replies under the owner's own posts. Meta posts them to one webhook and
+# `threads_bot.handle_webhook` picks the account. Set up with "Log in to Threads" on the Meta card.
+# The Threads modules are imported lazily because most installs never enable this channel.
+# ------------------------------------------------------------------
 def _th_verify_token() -> str:
-    """The handshake string Threads echoes when its webhook is set up in the App Dashboard. Generated once."""
-    m = cfgmod.read_settings().get("threads", {}) or {}
-    tok = str(m.get("verify_token") or "").strip()
-    if not tok:
-        tok = secrets.token_urlsafe(24)
-        cfgmod.update_settings({"threads": {"verify_token": tok}})
-    return tok
+    """Token Threads echoes back while its webhook is configured in the App Dashboard."""
+    return _verify_token_for("threads")
 
 
 def _th_account_secrets() -> list:
     import threads_bot
-    out = []
-    try:
-        for a in channel_accounts.list_accounts(channel="threads"):
-            cr = threads_bot.split_credentials(channel_accounts.get_token(a.get("id", "")))
-            if cr.get("app_secret"):
-                out.append(cr["app_secret"])
-    except Exception as e:
-        print(f"[threads secrets] {type(e).__name__}: {e}", file=sys.stderr)
-    return out
+
+    return _stored_app_secrets("threads", threads_bot.split_credentials, "threads")
 
 
 def _th_account_view(a: dict) -> dict:
     import threads_bot
+
+    account_id = a.get("id", "")
     meta = a.get("meta") or {}
-    bots = chatbot_store.bots_using_account(a.get("id", ""))
-    return {"id": a.get("id"), "label": a.get("label"), "user_id": a.get("external_id"),
-            "username": meta.get("username", ""), "app_id": meta.get("app_id", ""), "brain": a.get("brain", ""),
-            "comments": threads_bot.comment_mode(a.get("id", "")), "token_expires": meta.get("token_expires", 0),
-            "last_webhook": meta.get("last_webhook", 0),
-            "bots": [{"id": b["id"], "name": b.get("name"), "enabled": bool(b.get("enabled"))} for b in bots]}
+    view = {
+        "id": a.get("id"),
+        "label": a.get("label"),
+        "user_id": a.get("external_id"),
+        "username": meta.get("username", ""),
+        "app_id": meta.get("app_id", ""),
+        "brain": a.get("brain", ""),
+        "comments": threads_bot.comment_mode(account_id),
+        "token_expires": meta.get("token_expires", 0),
+        "last_webhook": meta.get("last_webhook", 0),
+    }
+    view["bots"] = [
+        {"id": bot["id"], "name": bot.get("name"), "enabled": bool(bot.get("enabled"))}
+        for bot in chatbot_store.bots_using_account(account_id)
+    ]
+    return view
+
+
+def _threads_account(account_id: str):
+    found = channel_accounts.get_account(account_id)
+    if found and found.get("channel") == "threads":
+        return found
+    return None
+
+
+def _no_threads_account():
+    return _setup_error(localefmt.chu("Không có tài khoản Threads này", "No such Threads account"), 404)
 
 
 @app.get("/threads/webhook")
 async def threads_webhook_verify(request: Request):
-    q = request.query_params
-    got = str(q.get("hub.verify_token") or "")
-    if q.get("hub.mode") == "subscribe" and got and secrets.compare_digest(got, _th_verify_token()):
-        return PlainTextResponse(str(q.get("hub.challenge") or ""))
-    return PlainTextResponse("forbidden", status_code=403)
+    return _meta_subscribe_echo(request, _th_verify_token())
+
+
+def _stamp_threads_webhook(threads_bot, payload) -> None:
+    """Record when Threads last called in, per account; the card uses it to spot a missing webhook setup."""
+    try:
+        for target, _field, _value in threads_bot._notifications(payload):
+            owner = channel_accounts.owner_of(target, "threads") if target else None
+            if not owner:
+                continue
+            channel_accounts.update_account(
+                owner["id"], {"meta": {**(owner.get("meta") or {}), "last_webhook": time.time()}}
+            )
+    except Exception as e:
+        print(f"[threads webhook mark] {type(e).__name__}: {e}", file=sys.stderr)
 
 
 @app.post("/threads/webhook")
 async def threads_webhook(request: Request):
-    """New replies under the owner's Threads posts. Nothing is trusted before the signature check under the
-    Threads app secret of a connected account."""
+    """Fresh replies under the owner's posts; dropped unless signed with a connected account's app secret."""
     import threads_bot
-    raw = await _read_capped_body(request)
-    if raw is None:
-        return PlainTextResponse("too large", status_code=413)
-    if not threads_bot.verify_signature(raw, request.headers.get("x-hub-signature-256", ""), _th_account_secrets()):
-        return PlainTextResponse("bad signature", status_code=401)
-    try:
-        payload = json.loads(raw.decode("utf-8") or "{}")
-    except Exception:
-        return PlainTextResponse("bad json", status_code=400)
-    # The card's checklist says whether Threads has called at all (the most common setup miss).
-    try:
-        for target, _f, _v in threads_bot._notifications(payload):
-            o = channel_accounts.owner_of(target, "threads") if target else None
-            if o:
-                channel_accounts.update_account(o["id"], {"meta": {**(o.get("meta") or {}), "last_webhook": time.time()}})
-    except Exception as e:
-        print(f"[threads webhook mark] {type(e).__name__}: {e}", file=sys.stderr)
-    n = await threads_bot.handle_webhook(payload)
-    return {"ok": True, "events": n}
+
+    payload, refusal = await _read_signed_meta_body(
+        request, threads_bot.verify_signature, _th_account_secrets()
+    )
+    if refusal is not None:
+        return refusal
+    _stamp_threads_webhook(threads_bot, payload)
+    handled = await threads_bot.handle_webhook(payload)
+    return {"ok": True, "events": handled}
 
 
 @app.get("/threads/setup")
 async def threads_setup_info(request: Request, brain: str = ""):
-    """What the Threads part of the Meta card shows: the addresses to paste in the App Dashboard, the verify token
-    and the connected accounts. Never a token."""
+    """Data for the Threads block of the Meta card: dashboard URLs, verify token and connected accounts."""
     import threads_oauth
-    base = _ms_base(request)
-    # Every brain lists every Threads account, the same rule as the Pages above.
-    accs = channel_accounts.list_accounts(channel="threads")
-    return {"ok": True, "https": base.startswith("https://"), "webhook_url": base + "/threads/webhook",
-            "verify_token": _th_verify_token(), "redirect_url": base + threads_oauth.CALLBACK_PATH,
-            "uninstall_url": base + threads_oauth.UNINSTALL_PATH, "delete_url": base + threads_oauth.DELETE_PATH,
-            "accounts": [_th_account_view(a) for a in accs]}
+
+    origin = _ms_base(request)
+    # Same rule as Pages: every brain sees every Threads account.
+    listed = [_th_account_view(acc) for acc in channel_accounts.list_accounts(channel="threads")]
+    return {
+        "ok": True,
+        "https": origin.startswith("https://"),
+        "webhook_url": origin + "/threads/webhook",
+        "verify_token": _th_verify_token(),
+        "redirect_url": origin + threads_oauth.CALLBACK_PATH,
+        "uninstall_url": origin + threads_oauth.UNINSTALL_PATH,
+        "delete_url": origin + threads_oauth.DELETE_PATH,
+        "accounts": listed,
+    }
 
 
 @app.post("/threads/oauth/start")
 async def threads_oauth_start(request: Request):
     import threads_oauth
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    res = threads_oauth.start(body.get("app_id"), body.get("app_secret"), _ms_base(request) + threads_oauth.CALLBACK_PATH,
-                              str(body.get("brain") or ""), str(body.get("comments") or ""))
-    return res if res.get("ok") else JSONResponse(res, status_code=400)
+
+    body = await _setup_json_body(request)
+    started = threads_oauth.start(
+        body.get("app_id"),
+        body.get("app_secret"),
+        _ms_base(request) + threads_oauth.CALLBACK_PATH,
+        str(body.get("brain") or ""),
+        str(body.get("comments") or ""),
+    )
+    return started if started.get("ok") else JSONResponse(started, status_code=400)
 
 
 def _th_save(p: dict) -> tuple:
-    """Store (or update) the Threads account of a ready login and restart the bots using it. (id, error)."""
+    """Create or refresh the Threads account behind a finished login, restarting its live bots.
+
+    Returns (account id, error text)."""
     import threads_bot
-    acc = p.get("account") or {}
-    uid = str(acc.get("id") or "")
-    secret = threads_bot.join_credentials(uid, p.get("token", ""), p.get("app_secret", ""))
-    mode = p.get("comments") if p.get("comments") in threads_bot.COMMENT_MODES else threads_bot.COMMENT_MODE_DEFAULT
-    meta = {"username": acc.get("username", ""), "bot_name": acc.get("name") or acc.get("username", ""),
-            "app_id": p.get("app_id", ""), "token_at": time.time(),
-            "token_expires": time.time() + int(p.get("expires_in") or 0), "login": "threads"}
-    old = channel_accounts.owner_of(uid, "threads")
-    if old:
-        ok, loi = channel_accounts.update_account(old["id"], {"token": secret, "external_id": uid,
-                                                              "meta": {**(old.get("meta") or {}), **meta}})
-        if not ok:
-            return "", loi
-        for b in chatbot_store.bots_using_account(old["id"]):
-            if b.get("enabled"):
-                chatbot_runtime.start_bot(b["id"])
-        return old["id"], ""
-    aid, loi = channel_accounts.create_account({
-        "channel": "threads", "token": secret, "external_id": uid, "meta": {**meta, "comments": mode},
-        "label": "@" + acc["username"] if acc.get("username") else uid, "brain": p.get("brain", "")})
-    return aid or "", loi or ""
+
+    profile = p.get("account") or {}
+    user_id = str(profile.get("id") or "")
+    username = profile.get("username", "")
+    blob = threads_bot.join_credentials(user_id, p.get("token", ""), p.get("app_secret", ""))
+    now = time.time()
+    meta = {
+        "username": username,
+        "bot_name": profile.get("name") or username,
+        "app_id": p.get("app_id", ""),
+        "token_at": now,
+        "token_expires": now + int(p.get("expires_in") or 0),
+        "login": "threads",
+    }
+    existing = channel_accounts.owner_of(user_id, "threads")
+    if existing:
+        merged = {**(existing.get("meta") or {}), **meta}
+        saved, problem = channel_accounts.update_account(
+            existing["id"], {"token": blob, "external_id": user_id, "meta": merged}
+        )
+        if not saved:
+            return "", problem
+        _restart_enabled_bots(existing["id"])
+        return existing["id"], ""
+    chosen = p.get("comments")
+    if chosen not in threads_bot.COMMENT_MODES:
+        chosen = threads_bot.COMMENT_MODE_DEFAULT
+    new_id, problem = channel_accounts.create_account({
+        "channel": "threads",
+        "token": blob,
+        "external_id": user_id,
+        "meta": {**meta, "comments": chosen},
+        "label": "@" + profile["username"] if profile.get("username") else user_id,
+        "brain": p.get("brain", ""),
+    })
+    return new_id or "", problem or ""
 
 
 @app.get("/threads/oauth/callback")
 async def threads_oauth_callback(state: str = Query(""), code: str = Query(""), error: str = Query(""),
                                  error_description: str = Query("")):
     import threads_oauth
-    res = await threads_oauth.callback(state, code, error, error_description)
-    if res.get("ok"):
-        p = threads_oauth.take(state)
-        aid, loi = _th_save(p) if p else ("", localefmt.chu("Phiên đăng nhập đã hết hạn", "This sign-in expired"))
-        if loi:
-            res = {"ok": False, "error": loi}
-            threads_oauth._set(state, status="error", error=loi)
+
+    outcome = await threads_oauth.callback(state, code, error, error_description)
+    if outcome.get("ok"):
+        pending = threads_oauth.take(state)
+        if pending:
+            account_id, problem = _th_save(pending)
         else:
-            threads_oauth._set(state, status="saved", account_id=aid)
-    if res.get("ok"):
-        title = localefmt.chu("✓ Đã nối Threads", "✓ Threads connected")
-        body = localefmt.chu(f"Đã nối @{res['account'].get('username', '')}. Quay lại tab Naota, tab này tự đóng.",
-                             f"@{res['account'].get('username', '')} is connected. Go back to the Naota tab, "
-                             "this tab closes by itself.")
+            account_id, problem = "", localefmt.chu("Phiên đăng nhập đã hết hạn", "This sign-in expired")
+        if problem:
+            outcome = {"ok": False, "error": problem}
+            threads_oauth._set(state, status="error", error=problem)
+        else:
+            threads_oauth._set(state, status="saved", account_id=account_id)
+    connected = bool(outcome.get("ok"))
+    if connected:
+        handle = outcome["account"].get("username", "")
+        heading = localefmt.chu("✓ Đã nối Threads", "✓ Threads connected")
+        message = localefmt.chu(
+            f"Đã nối @{handle}. Quay lại tab Naota, tab này tự đóng.",
+            f"@{handle} is connected. Go back to the Naota tab, this tab closes by itself.",
+        )
     else:
-        title = localefmt.chu("⚠ Chưa nối được Threads", "⚠ Threads did not connect")
-        body = str(res.get("error", ""))
-    html = ("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, "
-            "initial-scale=1'><title>Naota</title></head><body style='font-family:system-ui,sans-serif;font-size:18px;"
-            "background:#111;color:#eee;text-align:center;padding:72px 16px'>"
-            f"<h2>{html_mod.escape(title)}</h2><p>{html_mod.escape(body)}</p>"
-            + ("<script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script>" if res.get("ok") else "")
-            + "</body></html>")
-    return HTMLResponse(html)
+        heading = localefmt.chu("⚠ Chưa nối được Threads", "⚠ Threads did not connect")
+        message = str(outcome.get("error", ""))
+    return HTMLResponse(_oauth_landing_page(heading, message, connected))
 
 
 @app.get("/threads/oauth/result")
 async def threads_oauth_result(state: str = ""):
     import threads_oauth
+
     return threads_oauth.result(state)
 
 
 @app.post("/threads/comments")
 async def threads_comments_mode(request: Request):
-    """How one Threads account's replies are handled: off, inbox (the owner answers) or reply (the bot too)."""
+    """Pick how a Threads account's replies are handled: off, inbox (owner) or reply (bot as well)."""
     import threads_bot
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    aid = str(body.get("account_id") or "").strip()
-    mode = str(body.get("mode") or "")
-    a = channel_accounts.get_account(aid)
-    if not a or a.get("channel") != "threads":
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có tài khoản Threads này",
-                                                                 "No such Threads account")}, status_code=404)
-    if mode not in threads_bot.COMMENT_MODES:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Chế độ không hợp lệ", "Invalid mode")}, status_code=400)
-    ok, loi = channel_accounts.update_account(aid, {"meta": {**(a.get("meta") or {}), "comments": mode}})
-    if not ok:
-        return JSONResponse({"ok": False, "error": loi}, status_code=400)
-    return {"ok": True, "account": _th_account_view(channel_accounts.get_account(aid) or a)}
+
+    body = await _setup_json_body(request)
+    requested = str(body.get("mode") or "")
+    account = _threads_account(str(body.get("account_id") or "").strip())
+    if account is None:
+        return _no_threads_account()
+    if requested not in threads_bot.COMMENT_MODES:
+        return _setup_error(localefmt.chu("Chế độ không hợp lệ", "Invalid mode"))
+    saved, problem = channel_accounts.update_account(
+        account["id"], {"meta": {**(account.get("meta") or {}), "comments": requested}}
+    )
+    if not saved:
+        return _setup_error(problem)
+    return {"ok": True, "account": _th_account_view(channel_accounts.get_account(account["id"]) or account)}
 
 
 @app.post("/threads/check")
 async def threads_check(request: Request):
-    """The checklist of one Threads account: token, permissions to read and answer, webhook received, bot on duty."""
+    """Checklist for one Threads account: valid token, time left on it, webhook seen, a bot on duty."""
     import httpx
     import threads_bot
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    aid = str(body.get("account_id") or "").strip()
-    a = channel_accounts.get_account(aid)
-    if not a or a.get("channel") != "threads":
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có tài khoản Threads này",
-                                                                 "No such Threads account")}, status_code=404)
-    cr = threads_bot.split_credentials(channel_accounts.get_token(aid))
-    meta = a.get("meta") or {}
-    async with httpx.AsyncClient(timeout=20) as c:
-        who = await threads_bot.whoami(c, cr.get("access_token", ""))
-    item = messenger_setup._item
-    items = [item("token", bool(who.get("ok")), ("Token Threads hợp lệ", "The Threads token is valid"),
-                  "@" + who.get("username", "") if who.get("ok") else who.get("error", ""),
-                  ("Bấm Đăng nhập Threads lại.", "Click Log in to Threads again."))]
-    exp = float(meta.get("token_expires") or 0)
-    if exp:
-        days = int((exp - time.time()) // 86400)
-        items.append(item("expiry", days > 7 or None, ("Token còn hạn, Naota tự gia hạn", "The token is valid and renews itself"),
-                          localefmt.chu(f"còn {days} ngày", f"{days} days left"),
-                          ("Bật một bot cho kênh này để Naota tự gia hạn, hoặc đăng nhập Threads lại.",
-                           "Turn on a bot for this channel so Naota renews the token, or log in to Threads again.")))
-    last = float(meta.get("last_webhook") or 0)
-    items.append(item("webhook", True if last else None, ("Threads đã gửi bình luận về Naota", "Threads has sent replies to Naota"),
-                      localefmt.format_ts(last, "%Y-%m-%d %H:%M") if last else localefmt.chu("chưa nhận lần nào", "none received yet"),
-                      ("Trong App Dashboard, Threads API, Webhooks: dán Địa chỉ webhook và Mã xác minh ở thẻ này, đăng ký "
-                       "trường replies, rồi chuyển app sang Live. Thử bình luận một bài của bạn để kiểm tra.",
-                       "In the App Dashboard, Threads API, Webhooks: paste this card's Webhook address and Verify token, "
-                       "subscribe to the replies field, then switch the app to Live. Reply to one of your posts to test.")))
-    running = bool(cr.get("user_id") in threads_bot.registered()
-                   or any(b.get("enabled") for b in chatbot_store.bots_using_account(aid)))
-    items.append(item("bot", True if running else None, ("Có bot đang trực", "A bot is answering"), "",
-                      ("Vào Chatbot, Bot, tạo hoặc bật bot cho kênh Threads.",
-                       "Open Chatbot, Bots and create or turn on a bot for the Threads channel.")))
-    return {"ok": True, "account": _th_account_view(channel_accounts.get_account(aid) or a),
-            "check": {"ok": all(i["ok"] is not False for i in items), "items": items}}
+
+    body = await _setup_json_body(request)
+    account_id = str(body.get("account_id") or "").strip()
+    account = _threads_account(account_id)
+    if account is None:
+        return _no_threads_account()
+    creds = threads_bot.split_credentials(channel_accounts.get_token(account_id))
+    meta = account.get("meta") or {}
+    async with httpx.AsyncClient(timeout=20) as client:
+        me = await threads_bot.whoami(client, creds.get("access_token", ""))
+    row = messenger_setup._item
+    token_ok = bool(me.get("ok"))
+    rows = [
+        row(
+            "token",
+            token_ok,
+            ("Token Threads hợp lệ", "The Threads token is valid"),
+            "@" + me.get("username", "") if token_ok else me.get("error", ""),
+            ("Bấm Đăng nhập Threads lại.", "Click Log in to Threads again."),
+        )
+    ]
+    expires_at = float(meta.get("token_expires") or 0)
+    if expires_at:
+        days_left = int((expires_at - time.time()) // 86400)
+        rows.append(row(
+            "expiry",
+            days_left > 7 or None,
+            ("Token còn hạn, Naota tự gia hạn", "The token is valid and renews itself"),
+            localefmt.chu(f"còn {days_left} ngày", f"{days_left} days left"),
+            ("Bật một bot cho kênh này để Naota tự gia hạn, hoặc đăng nhập Threads lại.",
+             "Turn on a bot for this channel so Naota renews the token, or log in to Threads again."),
+        ))
+    seen_at = float(meta.get("last_webhook") or 0)
+    if seen_at:
+        seen_text = localefmt.format_ts(seen_at, "%Y-%m-%d %H:%M")
+    else:
+        seen_text = localefmt.chu("chưa nhận lần nào", "none received yet")
+    rows.append(row(
+        "webhook",
+        True if seen_at else None,
+        ("Threads đã gửi bình luận về Naota", "Threads has sent replies to Naota"),
+        seen_text,
+        ("Trong App Dashboard, Threads API, Webhooks: dán Địa chỉ webhook và Mã xác minh ở thẻ này, đăng ký "
+         "trường replies, rồi chuyển app sang Live. Thử bình luận một bài của bạn để kiểm tra.",
+         "In the App Dashboard, Threads API, Webhooks: paste this card's Webhook address and Verify token, "
+         "subscribe to the replies field, then switch the app to Live. Reply to one of your posts to test."),
+    ))
+    on_duty = creds.get("user_id") in threads_bot.registered() or any(
+        bot.get("enabled") for bot in chatbot_store.bots_using_account(account_id)
+    )
+    rows.append(row(
+        "bot",
+        True if on_duty else None,
+        ("Có bot đang trực", "A bot is answering"),
+        "",
+        ("Vào Chatbot, Bot, tạo hoặc bật bot cho kênh Threads.",
+         "Open Chatbot, Bots and create or turn on a bot for the Threads channel."),
+    ))
+    healthy = not any(entry["ok"] is False for entry in rows)
+    return {
+        "ok": True,
+        "account": _th_account_view(channel_accounts.get_account(account_id) or account),
+        "check": {"ok": healthy, "items": rows},
+    }
 
 
 @app.post("/threads/uninstall")
 async def threads_uninstall(request: Request):
-    """Threads calls this when the owner removes the app from their account (a required setting of the Threads
-    use case). Nothing to undo here: the token stops working and the card's check says so."""
+    """Deauthorize callback Threads requires. Nothing to clean up: the token simply stops working,
+    which the card's checklist then reports."""
     return {"ok": True}
 
 
 @app.post("/threads/delete")
 async def threads_delete(request: Request):
-    """The data deletion callback the Threads use case requires. Naota keeps no data about other Threads users
-    beyond the replies in the owner's own inbox, which the owner deletes there."""
+    """Data-deletion callback Threads requires. The only third-party data Naota holds is replies in the
+    owner's inbox, which the owner removes there."""
     return {"url": _ms_base(request) + "/messenger/privacy", "confirmation_code": secrets.token_hex(8)}
 
 
-# ============================================================
-# Zalo OA: customer bots on a Zalo Official Account. Zalo calls one webhook for every
-# OA; `zalo_oa_bot.handle_webhook` routes by OA id. No owner control channel here.
-# ============================================================
+# ------------------------------------------------------------------
+# Zalo Official Account customer bots. One webhook URL serves every OA and
+# `zalo_oa_bot.handle_webhook` dispatches by OA id.
+# ------------------------------------------------------------------
 def _zo_webhook_url(request: Request) -> str:
-    base = web_security.external_base(
-        request.url.scheme, request.url.netloc,
-        request.headers.get("x-forwarded-proto", ""), request.headers.get("x-forwarded-host", ""))
-    return base + "/zalo-oa/webhook"
+    return _origin_seen_by_platforms(request) + "/zalo-oa/webhook"
 
 
 def _zo_site_codes() -> list:
-    z = cfgmod.read_settings().get("zalo_oa", {}) or {}
-    return [str(c) for c in (z.get("site_codes") or []) if str(c or "").strip()]
+    saved = (cfgmod.read_settings().get("zalo_oa", {}) or {}).get("site_codes") or []
+    return [str(code) for code in saved if str(code or "").strip()]
 
 
 def _zo_account_secrets() -> list:
-    """(App ID, OA secret key) of every Zalo OA account, for the webhook signature check."""
-    out = []
+    """(App ID, OA secret key) pairs of all Zalo OA accounts, used to verify webhook signatures."""
+    pairs = []
     try:
-        for a in channel_accounts.list_accounts(channel="zalo_oa"):
-            cr = zalo_oa_bot.split_credentials(channel_accounts.get_token(a.get("id", "")))
-            if cr.get("oa_secret"):
-                out.append((cr.get("app_id", ""), cr["oa_secret"]))
+        for account in channel_accounts.list_accounts(channel="zalo_oa"):
+            creds = zalo_oa_bot.split_credentials(channel_accounts.get_token(account.get("id", "")))
+            if creds.get("oa_secret"):
+                pairs.append((creds.get("app_id", ""), creds["oa_secret"]))
     except Exception as e:
         print(f"[zalo_oa secrets] {type(e).__name__}: {e}", file=sys.stderr)
-    return out
+    return pairs
 
 
 _zo_unsigned_logged = [0.0]
@@ -36094,78 +36325,71 @@ _zo_unsigned_logged = [0.0]
 
 @app.post("/zalo-oa/webhook")
 async def zalo_oa_webhook(request: Request):
-    """Inbound Zalo OA events. Public URL, so nothing is trusted before the signature check; a
-    request no known OA secret key signed is dropped and never handed to a bot.
+    """Zalo OA events on a public URL. Anything not signed by a saved OA secret key is discarded.
 
-    The drop answers 200, not 401. Zalo saves a webhook only after the
-    "Kiểm tra" button gets 200 OK, and that test arrives BEFORE Naota can know the OA secret key:
-    Zalo shows the key once the webhook is saved, and the Naota form needs the key to create the
-    account. A 401 there left the owner stuck on both sides. Nothing reaches a bot either way, so
-    a 200 for an unsigned request gives a forger nothing."""
-    raw = await _read_capped_body(request)
-    if raw is None:
+    Discarded requests still get 200: Zalo only stores a webhook after its "Kiểm tra" probe returns 200,
+    and that probe comes before the owner can see (and paste) the OA secret key. Refusing it would
+    deadlock setup, and since an unsigned request never reaches a bot, the 200 tells a forger nothing."""
+    body = await _read_capped_body(request)
+    if body is None:
         return PlainTextResponse("too large", status_code=413)
-    sig = request.headers.get("x-zevent-signature", "") or request.headers.get("mac", "")
-    if not zalo_oa_bot.verify_signature(raw, sig, _zo_account_secrets()):
+    signature = request.headers.get("x-zevent-signature", "") or request.headers.get("mac", "")
+    if not zalo_oa_bot.verify_signature(body, signature, _zo_account_secrets()):
         now = time.time()
-        if now - _zo_unsigned_logged[0] > 60:
+        if now - _zo_unsigned_logged[0] > 60:  # at most one log line a minute
             _zo_unsigned_logged[0] = now
             print("[zalo_oa webhook] dropped a request no saved OA secret key signed (Zalo's setup test, "
                   "a missing or wrong OA secret key, or a stranger)", file=sys.stderr)
         return {"ok": True, "events": 0}
     try:
-        payload = json.loads(raw.decode("utf-8") or "{}")
+        payload = json.loads(body.decode("utf-8") or "{}")
     except Exception:
         return PlainTextResponse("bad json", status_code=400)
-    # Answer 200 right away (Zalo wants it within about 2 seconds and retries otherwise); the
-    # events run as tasks.
-    n = await zalo_oa_bot.handle_webhook(payload if isinstance(payload, dict) else {})
-    return {"ok": True, "events": n}
+    # Zalo retries unless it hears back within about two seconds, so work is only scheduled here.
+    handled = await zalo_oa_bot.handle_webhook(payload if isinstance(payload, dict) else {})
+    return {"ok": True, "events": handled}
 
 
 @app.post("/zalo-oa/oauth/start")
 async def zalo_oa_oauth_start(request: Request):
-    """Grant access with Zalo (OAuth v4 + PKCE). Body: `credentials` ("<App ID> <App secret key> <OA secret
-    key>"), `brain`, `label`, and `account_id` to reconnect a saved account (its stored keys fill the gaps)."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
-    aid = str(body.get("account_id") or "").strip()
-    stored = ""
-    if aid:
-        a = channel_accounts.get_account(aid)
-        if not a or a.get("channel") != "zalo_oa":
-            return JSONResponse({"ok": False, "error": localefmt.chu("Không có tài khoản Zalo OA này",
-                                                                     "No such Zalo OA account")}, status_code=404)
-        stored = channel_accounts.get_token(aid)
-    res = zalo_oa_oauth.start(str(body.get("credentials") or ""),
-                              _zo_webhook_url(request)[: -len("/zalo-oa/webhook")] + zalo_oa_oauth.CALLBACK_PATH,
-                              str(body.get("brain") or ""), str(body.get("label") or ""), aid, stored)
-    if not res.get("ok"):
-        return JSONResponse(res, status_code=400)
-    return res
+    """Begin Zalo's OAuth v4 + PKCE grant. Body fields: `credentials` ("<App ID> <App secret key> <OA secret
+    key>"), `brain`, `label`, and optionally `account_id` to reconnect an account whose saved keys fill gaps."""
+    body = await _setup_json_body(request)
+    account_id = str(body.get("account_id") or "").strip()
+    saved_token = ""
+    if account_id:
+        account = channel_accounts.get_account(account_id)
+        if not account or account.get("channel") != "zalo_oa":
+            return _setup_error(localefmt.chu("Không có tài khoản Zalo OA này", "No such Zalo OA account"), 404)
+        saved_token = channel_accounts.get_token(account_id)
+    redirect = _zo_webhook_url(request)[: -len("/zalo-oa/webhook")] + zalo_oa_oauth.CALLBACK_PATH
+    started = zalo_oa_oauth.start(
+        str(body.get("credentials") or ""),
+        redirect,
+        str(body.get("brain") or ""),
+        str(body.get("label") or ""),
+        account_id,
+        saved_token,
+    )
+    return started if started.get("ok") else JSONResponse(started, status_code=400)
 
 
 @app.get("/zalo-oa/oauth/callback")
 async def zalo_oa_oauth_callback(state: str = Query(""), code: str = Query(""), oa_id: str = Query(""),
                                  error: str = Query(""), error_description: str = Query("")):
-    res = await zalo_oa_oauth.callback(state, code, oa_id, error, error_description)
-    if res.get("ok"):
-        title = localefmt.chu("✓ Đã cấp quyền Zalo OA", "✓ Zalo OA access granted")
-        body = localefmt.chu(f"OA {res.get('oa_name') or res.get('oa_id')}. Quay lại tab Naota, tab này tự đóng.",
-                             f"OA {res.get('oa_name') or res.get('oa_id')}. Go back to the Naota tab, this tab "
-                             "closes by itself.")
+    outcome = await zalo_oa_oauth.callback(state, code, oa_id, error, error_description)
+    granted = bool(outcome.get("ok"))
+    if granted:
+        oa_label = outcome.get("oa_name") or outcome.get("oa_id")
+        heading = localefmt.chu("✓ Đã cấp quyền Zalo OA", "✓ Zalo OA access granted")
+        message = localefmt.chu(
+            f"OA {oa_label}. Quay lại tab Naota, tab này tự đóng.",
+            f"OA {oa_label}. Go back to the Naota tab, this tab closes by itself.",
+        )
     else:
-        title = localefmt.chu("⚠ Chưa cấp quyền được", "⚠ Access was not granted")
-        body = str(res.get("error", ""))
-    html = ("<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, "
-            "initial-scale=1'><title>Naota</title></head><body style='font-family:system-ui,sans-serif;font-size:18px;"
-            "background:#111;color:#eee;text-align:center;padding:72px 16px'>"
-            f"<h2>{html_mod.escape(title)}</h2><p>{html_mod.escape(body)}</p>"
-            + ("<script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script>" if res.get("ok") else "")
-            + "</body></html>")
-    return HTMLResponse(html)
+        heading = localefmt.chu("⚠ Chưa cấp quyền được", "⚠ Access was not granted")
+        message = str(outcome.get("error", ""))
+    return HTMLResponse(_oauth_landing_page(heading, message, granted))
 
 
 @app.get("/zalo-oa/oauth/result")
@@ -36175,158 +36399,177 @@ async def zalo_oa_oauth_result(state: str = ""):
 
 @app.post("/zalo-oa/oauth/finish")
 async def zalo_oa_oauth_finish(request: Request):
-    """Save a ready grant: a new Zalo OA account, or the new token pair of the account being reconnected
-    (or of the account that already holds this OA). Bots on that account restart with it."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    """Store a completed grant: either a brand-new Zalo OA account or fresh tokens for the account being
+    reconnected (or the one already bound to this OA), whose bots are then restarted."""
+    body = await _setup_json_body(request)
     state = str(body.get("state") or "")
-    p = zalo_oa_oauth.take(state)
-    if not p:
+    grant = zalo_oa_oauth.take(state)
+    if not grant:
         return JSONResponse(zalo_oa_oauth.result(state) | {"ok": False}, status_code=400)
-    cr, oa_id, name = p["credentials"], p["oa_id"], p.get("oa_name", "")
-    meta = {"bot_name": name, "login": "zalo_oauth_v4"}
-    if p.get("account_type"):
-        meta["account_type"] = p["account_type"]
-    aid = p.get("account_id") or ""
-    if not aid:
-        old = channel_accounts.owner_of(oa_id, "zalo_oa")
-        aid = old["id"] if old else ""
-    updated = bool(aid)
-    if aid:
-        cur = channel_accounts.get_account(aid) or {}
-        if cur.get("external_id") and cur["external_id"] != oa_id:
-            return JSONResponse({"ok": False, "error": localefmt.chu(
-                f"Bạn vừa cấp quyền cho OA {name or oa_id}, không phải OA của tài khoản này. Bấm lại và chọn đúng OA.",
-                f"You granted access to OA {name or oa_id}, not the OA of this account. Click again and pick the right OA.")},
-                status_code=400)
-        ok, loi = await zalo_oa_bot.KEEPER.replace(aid, cr, {"external_id": oa_id,
-                                                             "meta": {**(cur.get("meta") or {}), **meta}})
-        if not ok:
-            return JSONResponse({"ok": False, "error": loi}, status_code=400)
-        for b in chatbot_store.bots_using_account(aid):
-            if b.get("enabled"):
-                chatbot_runtime.start_bot(b["id"])
+    creds = grant["credentials"]
+    oa_id = grant["oa_id"]
+    oa_name = grant.get("oa_name", "")
+    meta = {"bot_name": oa_name, "login": "zalo_oauth_v4"}
+    if grant.get("account_type"):
+        meta["account_type"] = grant["account_type"]
+    account_id = grant.get("account_id") or ""
+    if not account_id:
+        holder = channel_accounts.owner_of(oa_id, "zalo_oa")
+        account_id = holder["id"] if holder else ""
+    updated = bool(account_id)
+    if updated:
+        current = channel_accounts.get_account(account_id) or {}
+        bound_to = current.get("external_id")
+        if bound_to and bound_to != oa_id:
+            shown = oa_name or oa_id
+            return _setup_error(localefmt.chu(
+                f"Bạn vừa cấp quyền cho OA {shown}, không phải OA của tài khoản này. Bấm lại và chọn đúng OA.",
+                f"You granted access to OA {shown}, not the OA of this account. Click again and pick the right OA.",
+            ))
+        changes = {"external_id": oa_id, "meta": {**(current.get("meta") or {}), **meta}}
+        saved, problem = await zalo_oa_bot.KEEPER.replace(account_id, creds, changes)
+        if not saved:
+            return _setup_error(problem)
+        _restart_enabled_bots(account_id)
     else:
-        aid, loi = channel_accounts.create_account({
-            "channel": "zalo_oa", "token": zalo_oa_bot.dump_credentials(cr), "external_id": oa_id, "meta": meta,
-            "label": str(p.get("label") or "").strip() or name or oa_id, "brain": str(p.get("brain") or "").strip()})
-        if loi:
-            return JSONResponse({"ok": False, "error": loi}, status_code=400)
+        account_id, problem = channel_accounts.create_account({
+            "channel": "zalo_oa",
+            "token": zalo_oa_bot.dump_credentials(creds),
+            "external_id": oa_id,
+            "meta": meta,
+            "label": str(grant.get("label") or "").strip() or oa_name or oa_id,
+            "brain": str(grant.get("brain") or "").strip(),
+        })
+        if problem:
+            return _setup_error(problem)
     zalo_oa_oauth.forget(state)
-    return {"ok": True, "updated": updated, "oa_id": oa_id, "oa_name": name,
-            "account": channel_accounts.get_account(aid)}
+    return {
+        "ok": True,
+        "updated": updated,
+        "oa_id": oa_id,
+        "oa_name": oa_name,
+        "account": channel_accounts.get_account(account_id),
+    }
 
 
 @app.post("/zalo-oa/site-verification")
 async def zalo_oa_site_verification(request: Request):
-    """Save the domain verification code Zalo shows (file name, meta tag or bare code), so that
-    /zalo_verifier<code>.html answers and the owner can press Verify on developers.zalo.me.
-    `remove: true` forgets it."""
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    """Remember (or with `remove: true` forget) a domain verification code from Zalo, given as the file
+    name, the meta tag or the bare code, so /zalo_verifier<code>.html can be served for "Verify"."""
+    body = await _setup_json_body(request)
     code = zalo_oa_bot.parse_site_code(body.get("code"))
     if not code:
-        return JSONResponse({"ok": False, "error": localefmt.chu(
+        return _setup_error(localefmt.chu(
             "Không đọc được mã xác thực. Dán tên file zalo_verifier...html, thẻ meta hoặc chính mã đó.",
-            "Could not read a verification code. Paste the zalo_verifier...html file name, the meta tag or the code itself.")},
-            status_code=400)
-    codes = [c for c in _zo_site_codes() if c != code]
-    if not body.get("remove"):
-        codes = ([code] + codes)[:10]
-    cfgmod.update_settings({"zalo_oa": {"site_codes": codes}})
-    return {"ok": True, "code": code, "site_codes": codes,
-            "file": f"/zalo_verifier{code}.html"}
+            "Could not read a verification code. Paste the zalo_verifier...html file name, the meta tag or the "
+            "code itself.",
+        ))
+    others = [kept for kept in _zo_site_codes() if kept != code]
+    remaining = others if body.get("remove") else ([code] + others)[:10]
+    cfgmod.update_settings({"zalo_oa": {"site_codes": remaining}})
+    return {"ok": True, "code": code, "site_codes": remaining, "file": f"/zalo_verifier{code}.html"}
 
 
 @app.get("/zalo_verifier{code}.html")
 async def zalo_oa_verifier_file(code: str):
-    """The file Zalo fetches to verify the webhook domain. Only codes the owner saved exist."""
-    if code not in _zo_site_codes():
-        return PlainTextResponse("not found", status_code=404)
-    return HTMLResponse(zalo_oa_bot.verifier_html(code))
+    """Domain-ownership file Zalo downloads; only codes the owner registered are served."""
+    if code in _zo_site_codes():
+        return HTMLResponse(zalo_oa_bot.verifier_html(code))
+    return PlainTextResponse("not found", status_code=404)
 
 
-# ============================================================
-# WeChat Official Account: customer bots on a WeChat Official Account. WeChat calls one URL for every
-# account; `wechat_bot.handle_webhook` routes by account. No owner control channel here.
-# ============================================================
+# ------------------------------------------------------------------
+# WeChat Official Account customer bots: a single URL for all accounts, dispatched
+# inside `wechat_bot.handle_webhook`.
+# ------------------------------------------------------------------
 def _wc_webhook_url(request: Request) -> str:
-    base = web_security.external_base(
-        request.url.scheme, request.url.netloc,
-        request.headers.get("x-forwarded-proto", ""), request.headers.get("x-forwarded-host", ""))
-    return base + "/wechat/webhook"
+    return _origin_seen_by_platforms(request) + "/wechat/webhook"
 
 
 def _wc_webhook_token() -> str:
-    """The `Token` the owner pastes into WeChat's server configuration. Generated once for the machine, because
-    WeChat checks the URL before any account exists here. Every webhook signature is made with it, so it is kept
-    encrypted (config._SECRET_PATHS). Letters and digits only, 32 long: what WeChat's Token field accepts."""
-    w = cfgmod.read_settings().get("wechat", {}) or {}
-    tok = str(w.get("webhook_token") or "").strip()
-    if not tok:
-        tok = secrets.token_hex(16)
-        cfgmod.update_settings({"wechat": {"webhook_token": tok}})
-    return tok
+    """Machine-wide `Token` for WeChat's server configuration.
+
+    Created on first use because WeChat validates the URL before any account exists. It signs every
+    webhook, so config._SECRET_PATHS keeps it encrypted; 32 hex characters fit WeChat's Token rules."""
+    current = str((cfgmod.read_settings().get("wechat", {}) or {}).get("webhook_token") or "").strip()
+    if current:
+        return current
+    current = secrets.token_hex(16)
+    cfgmod.update_settings({"wechat": {"webhook_token": current}})
+    return current
 
 
 @app.get("/wechat/webhook")
 async def wechat_webhook_verify(request: Request):
-    """WeChat's URL check when the server configuration is saved: echo `echostr` only when the signature matches."""
-    q = request.query_params
-    if wechat_bot.fresh_timestamp(q.get("timestamp")) and wechat_bot.check_signature(
-            _wc_webhook_token(), q.get("signature", ""), q.get("timestamp", ""), q.get("nonce", "")):
-        return PlainTextResponse(str(q.get("echostr") or ""))
+    """URL validation WeChat runs when the server settings are saved; `echostr` comes back only if signed."""
+    params = request.query_params
+    stamp = params.get("timestamp")
+    fresh = wechat_bot.fresh_timestamp(stamp)
+    if fresh and wechat_bot.check_signature(
+        _wc_webhook_token(), params.get("signature", ""), params.get("timestamp", ""), params.get("nonce", "")
+    ):
+        return PlainTextResponse(str(params.get("echostr") or ""))
     return PlainTextResponse("forbidden", status_code=403)
 
 
 @app.post("/wechat/webhook")
 async def wechat_webhook(request: Request):
-    """Inbound WeChat messages. Public URL, so nothing is trusted before the signature check. WeChat wants an
-    answer within 5 seconds and retries otherwise: the route answers "success" at once and the turn runs as a task."""
-    raw = await _read_capped_body(request, wechat_bot.MAX_BODY)
-    if raw is None:
+    """Incoming WeChat messages. Verification and the immediate "success" reply live in wechat_bot
+    (WeChat retries after 5 seconds); the turn itself runs as a background task."""
+    body = await _read_capped_body(request, wechat_bot.MAX_BODY)
+    if body is None:
         return PlainTextResponse("too large", status_code=413)
-    status, body = await wechat_bot.handle_webhook(raw, dict(request.query_params), _wc_webhook_token())
-    return PlainTextResponse(body, status_code=status)
+    status, reply = await wechat_bot.handle_webhook(body, dict(request.query_params), _wc_webhook_token())
+    return PlainTextResponse(reply, status_code=status)
 
 
 def restart_telegram():
-    """Bật lại bot theo cấu hình settings.telegram (tắt bot cũ nếu có)."""
+    """(Re)start the owner's Telegram bot from settings.telegram, stopping any running instance first."""
     global _TG_BOT
-    t = cfgmod.read_settings().get("telegram", {})
+    conf = cfgmod.read_settings().get("telegram", {})
     if _TG_BOT:
         _TG_BOT.stop()
         _TG_BOT = None
-    _TG_SESS.clear()   # xoá mọi phiên hội thoại cũ khi khởi động lại bot
-    if t.get("enabled") and t.get("token"):
-        # `_tg_owner_*`: the shared turn and commands, plus talking to an agent (`@<agent>`, /agent).
-        _TG_BOT = TelegramBot(t["token"], t.get("chat_id", ""), _tg_owner_answer, _tg_owner_command, _tg_callback,
-                              download_dir=_tg_inbox_dir, stt_fn=_stt_nghe, precheck_fn=_tg_owner_precheck)
-        _TG_BOT.start()
-        try:
-            chatbot_runtime.release_admin_token("telegram")   # same as the Zalo admin bot (`restart_zalo_bot`)
-        except Exception as e:  # noqa: BLE001 - the admin bot runs either way
-            print(f"[telegram release] {type(e).__name__}: {e}", file=sys.stderr)
-        return True
-    return False
+    _TG_SESS.clear()  # a restart starts every conversation afresh
+    if not (conf.get("enabled") and conf.get("token")):
+        return False
+    # The `_tg_owner_*` hooks carry the shared owner turn, slash commands and `@<agent>` / /agent talk.
+    _TG_BOT = TelegramBot(
+        conf["token"],
+        conf.get("chat_id", ""),
+        _tg_owner_answer,
+        _tg_owner_command,
+        _tg_callback,
+        download_dir=_tg_inbox_dir,
+        stt_fn=_stt_nghe,
+        precheck_fn=_tg_owner_precheck,
+    )
+    _TG_BOT.start()
+    try:
+        # Mirrors `restart_zalo_bot`: hand the admin token back from any customer bot holding it.
+        chatbot_runtime.release_admin_token("telegram")
+    except Exception as e:  # noqa: BLE001 - the admin bot keeps running regardless
+        print(f"[telegram release] {type(e).__name__}: {e}", file=sys.stderr)
+    return True
 
 
 @app.get("/telegram/status")
 async def telegram_status():
-    t = cfgmod.read_settings().get("telegram", {})
-    running = bool(_TG_BOT and _TG_BOT._task and not _TG_BOT._task.done())
-    return {"enabled": bool(t.get("enabled")), "token_set": bool(t.get("token")),
-            "chat_id": t.get("chat_id", ""), "chat_ids": tg_parse_ids(t.get("chat_id")),
-            "running": running,
-            "status": (_TG_BOT.status if _TG_BOT else "off"),
-            "last_error": (_TG_BOT.last_error if _TG_BOT else ""),
-            # Menu lệnh "/" đặt hụt: bot vẫn chạy, chỉ là gõ "/" không sổ ra danh sách. Tách
-            # khỏi last_error vì vòng poll xoá last_error sau mỗi lượt thành công.
-            "loi_menu_lenh": (getattr(_TG_BOT, "loi_menu_lenh", "") if _TG_BOT else "")}
+    conf = cfgmod.read_settings().get("telegram", {})
+    bot = _TG_BOT
+    alive = bool(bot and bot._task and not bot._task.done())
+    return {
+        "enabled": bool(conf.get("enabled")),
+        "token_set": bool(conf.get("token")),
+        "chat_id": conf.get("chat_id", ""),
+        "chat_ids": tg_parse_ids(conf.get("chat_id")),
+        "running": alive,
+        "status": bot.status if bot else "off",
+        "last_error": bot.last_error if bot else "",
+        # A failed "/" command menu does not stop the bot; it is reported apart from last_error,
+        # which each successful poll wipes.
+        "loi_menu_lenh": getattr(bot, "loi_menu_lenh", "") if bot else "",
+    }
 
 
 @app.post("/telegram/restart")
@@ -36334,210 +36577,225 @@ async def telegram_restart():
     return {"ok": True, "running": restart_telegram()}
 
 
-# ============================================================
-# Bot chuyên trách - chatbot chuyên một lĩnh vực, trả lời KHÁCH
-# Xem bot-chuyen-trach-spec
-# ============================================================
+# ------------------------------------------------------------------
+# Dedicated chatbots: specialist bots that answer the owner's CUSTOMERS
+# (see bot-chuyen-trach-spec).
+# ------------------------------------------------------------------
+def _chatbot_card(bot: dict) -> dict:
+    """One bot record enriched with its live state for the Chatbot page card."""
+    card = dict(bot)
+    bot_id = card["id"]
+    card["status"] = chatbot_runtime.status(bot_id)
+    agent = card.get("agent") or {}
+    agent_brain = agent.get("brain") or "brain"
+    agent_meta, _ = _read_md(_agents_dir(agent_brain) / f"{agent.get('slug')}.md")
+    card["agent_name"] = agent_meta.get("name") or ""
+    # A deleted or renamed agent must show on the card instead of failing quietly.
+    card["agent_missing"] = not bool(agent_meta)
+    # The model the bot really answers with is its agent's (blank = the agent follows the main model);
+    # shown so a model change on the agent is visibly picked up by the bot.
+    card["agent_model"] = _model_cua_agent(agent_brain, agent.get("slug") or "").get("model") or ""
+    # A live poller can still fail every turn (broken model), so surface the latest turn error...
+    card["loi_luot"] = chatbot_log.loi_gan_nhat(bot_id)
+    # ...and, separately, a turn that ran below the configured level; the fixes differ.
+    card["canh_bao_luot"] = chatbot_log.canh_bao_gan_nhat(bot_id)
+    # Groups where someone called the bot without the owner's approval, so silence there is explained.
+    card["nhom_cho"] = chatbot_runtime.nhom_cho(bot_id)
+    # Inbox counters (total, today, unread); a broken store just leaves them out.
+    try:
+        card["hoi_thoai"] = conversations.thong_ke(bot_id=bot_id)
+    except Exception:
+        card["hoi_thoai"] = {}
+    return card
+
+
 @app.get("/chatbots")
 def chatbots_list(brain: str = ""):
-    """Danh sách bot kèm trạng thái SỐNG (không phải trạng thái mong muốn).
+    """Bots with their LIVE state, not just the wanted one.
 
-    Gộp cấu hình với trạng thái thật ngay tại đây: tách hai lời gọi thì giao diện có lúc vẽ
-    'đang chạy' cho một con vừa chết, và 'bot chết âm thầm' đúng là thứ tính năng này phải
-    chống.
+    Config and runtime state are merged in this one call so the page never paints a bot as running
+    right after it died, a silent death being exactly what this view exists to expose.
 
-    `brain` lọc theo brain - trang Chatbot chỉ hiện bot của brain đang mở, đúng như trang
-    Agents và trang Skills. Bỏ trống thì trả TẤT CẢ (bộ giám sát và các lời gọi nội bộ cần
-    thấy hết, chúng không đứng ở brain nào cả).
-    """
-    loc = str(brain or "").strip()
-    out = []
-    for b in chatbot_store.list_bots():
-        # Same brain in any spelling: "brain", "path:<dir>" or the absolute path a bot was saved with.
-        if loc and not brain_ident.same_brain(b.get("brain"), loc):
+    `brain` limits the list to the open brain, like the Agents and Skills pages; blank returns every
+    bot (the watchdog and internal callers belong to no brain)."""
+    only_brain = str(brain or "").strip()
+    cards = []
+    for record in chatbot_store.list_bots():
+        # brain_ident accepts "brain", "path:<dir>" and the absolute path alike.
+        if only_brain and not brain_ident.same_brain(record.get("brain"), only_brain):
             continue
-        b = dict(b)
-        b["status"] = chatbot_runtime.status(b["id"])
-        a = b.get("agent") or {}
-        meta, _ = _read_md(_agents_dir(a.get("brain") or "brain") / f"{a.get('slug')}.md")
-        b["agent_name"] = meta.get("name") or ""
-        b["agent_missing"] = not bool(meta)   # Agent bị xoá/đổi slug -> thẻ phải báo, đừng im
-        # Model bot CHẠY THẬT ra ngoài = model của Agent nó trỏ tới (rỗng = Agent để Mặc định,
-        # tức theo model chính). Thẻ phải nói ra: Bot mượn model của Agent, mà không
-        # hiện thì đổi model cho trợ lý xong không có cách nào biết bot đã đổi theo hay chưa.
-        b["agent_model"] = _model_cua_agent(a.get("brain") or "brain",
-                                            a.get("slug") or "").get("model") or ""
-        # Poller sống KHÔNG có nghĩa là bot trả lời được: model gọi hỏng thì thẻ vẫn chấm xanh
-        # trong khi khách nhận toàn câu xin lỗi. Lấy lỗi của lượt gần nhất lên thẻ luôn.
-        b["loi_luot"] = chatbot_log.loi_gan_nhat(b["id"])
-        # Lượt gần nhất chạy được nhưng KHÔNG đúng mức đã đặt. Không gộp vào `loi_luot`: hai
-        # chuyện sửa khác nhau, gộp lại là thẻ báo sai loại việc.
-        b["canh_bao_luot"] = chatbot_log.canh_bao_gan_nhat(b["id"])
-        # Nhóm có người gọi bot mà chủ chưa cho phép. Không đưa lên đây thì hành vi đúng ("bot
-        # không tự nhận việc trong nhóm lạ") trông hệt hành vi hỏng: gọi tên bot trong nhóm và
-        # không có gì xảy ra, không chỗ nào nói vì sao.
-        b["nhom_cho"] = chatbot_runtime.nhom_cho(b["id"])
-        # Hộp thư hội thoại: vài con số cho thẻ (tổng, hôm nay, chưa đọc). Kho hỏng thì thẻ
-        # chỉ thiếu dòng này chứ không được làm đỏ cả trang Chatbot.
-        try:
-            b["hoi_thoai"] = conversations.thong_ke(bot_id=b["id"])
-        except Exception:
-            b["hoi_thoai"] = {}
-        out.append(b)
-    # Nhãn + cảnh báo rủi ro của từng mức quyền đi kèm luôn: giao diện KHÔNG được giữ bản chép
-    # riêng. Chép riêng thì một hôm server siết thêm một rào mà ô cảnh báo vẫn hứa như cũ, và
-    # chủ bấm đồng ý dựa trên một câu đã sai.
-    # system_tz: what "Follow the system" means in the active-hours timezone picker (Settings, locale.tz).
-    return {"bots": out, "lang_list": lang_registry.cho_giao_dien(), "system_tz": localefmt.ten_tz(), "muc_quyen": [
-        {"id": m, "nhan": chatbot_store.nhan_muc(m),
-         "canh_bao": chatbot_store.canh_bao_muc(m),
-         "can_xac_nhan": m in chatbot_store.MUC_NANG}
-        for m in chatbot_store.MUC_QUYEN
-    ], "kenh": [
-        # Cùng lý do với mức quyền: giao diện KHÔNG giữ bản chép riêng. Danh sách
-        # kênh gắn được bot và năng lực của chúng đọc từ SỔ ĐĂNG KÝ KÊNH (server/channels).
-        k for k in channels.cho_giao_dien() if (k.get("nang_luc") or {}).get("bot")
-    ], "tai_khoan": [
-        # Tài khoản kênh chưa bot nào trực: form tạo bot cho CHỌN thay vì bắt dán token.
-        # Mọi brain thấy MỌI kênh đã nối, cùng luật với thẻ Messenger ở trang Kết nối. Tick kênh của brain khác
-        # vào bot thì kênh sang brain của bot (chatbot_store._nhan_brain_cho_tk), nên hộp thư vẫn đi theo bot trả lời.
-        #
-        # Cộng thêm Zalo cá nhân: kết nối ở trang Kết nối, không thuộc brain nào nên
-        # brain nào cũng thấy. Thiếu dòng này thì người dùng nối Zalo xong mở "Bot mới" và
-        # không thấy kênh nào để chọn.
-        a for a in (channel_accounts.list_accounts() + channel_accounts.tai_khoan_ao())
-        if not chatbot_store.bots_using_account(a["id"])
-    ], "tai_khoan_ban": [
-        # Tài khoản đang do một BOT trực: form Bot mới hiện chúng mờ kèm ổ khoá, ghi rõ bot nào (và brain nào, nếu khác
-        # brain đang mở) đang giữ. Trước đây form giấu hẳn các kênh này, người dùng thấy kênh "biến mất" mà không biết vì sao.
-        # Giao diện tự loại các kênh của chính bot đang sửa.
-        {"id": a["id"], "channel": a.get("channel") or "", "label": a.get("label") or "",
-         "external_id": a.get("external_id") or "", "bot_id": u[0].get("id") or "",
-         "bot_name": u[0].get("name") or "", "bot_brain": u[0].get("brain") or ""}
-        for a in (channel_accounts.list_accounts() + channel_accounts.tai_khoan_ao())
-        for u in [chatbot_store.bots_using_account(a["id"])] if u
-    ]}
+        cards.append(_chatbot_card(record))
+    # Labels and risk warnings for each permission level are served from here so the UI never keeps a
+    # stale copy promising something the server has since tightened.
+    levels = [
+        {
+            "id": level,
+            "nhan": chatbot_store.nhan_muc(level),
+            "canh_bao": chatbot_store.canh_bao_muc(level),
+            "can_xac_nhan": level in chatbot_store.MUC_NANG,
+        }
+        for level in chatbot_store.MUC_QUYEN
+    ]
+    # Bot-capable channels come from the channel registry (server/channels), for the same reason.
+    bot_channels = [entry for entry in channels.cho_giao_dien() if (entry.get("nang_luc") or {}).get("bot")]
+    every_account = channel_accounts.list_accounts() + channel_accounts.tai_khoan_ao()
+    free_accounts = []
+    taken_accounts = []
+    for account in every_account:
+        holders = chatbot_store.bots_using_account(account["id"])
+        if not holders:
+            # Unclaimed accounts, every brain included (personal Zalo belongs to none), so the New bot
+            # form offers a pick instead of asking for a token. Ticking another brain's account moves it
+            # to the bot's brain (chatbot_store._nhan_brain_cho_tk) and the inbox follows the bot.
+            free_accounts.append(account)
+            continue
+        # Accounts another bot holds: shown greyed with a lock and the holder's name/brain instead of
+        # vanishing from the form. The UI drops the ones held by the bot being edited.
+        holder = holders[0]
+        taken_accounts.append({
+            "id": account["id"],
+            "channel": account.get("channel") or "",
+            "label": account.get("label") or "",
+            "external_id": account.get("external_id") or "",
+            "bot_id": holder.get("id") or "",
+            "bot_name": holder.get("name") or "",
+            "bot_brain": holder.get("brain") or "",
+        })
+    return {
+        "bots": cards,
+        "lang_list": lang_registry.cho_giao_dien(),
+        # Meaning of "Follow the system" in the active-hours timezone picker (Settings, locale.tz).
+        "system_tz": localefmt.ten_tz(),
+        "muc_quyen": levels,
+        "kenh": bot_channels,
+        "tai_khoan": free_accounts,
+        "tai_khoan_ban": taken_accounts,
+    }
 
 
 @app.post("/chatbots/verify-token")
 async def chatbots_verify_token(token: str = Form(...), bot_id: str = Form(""),
                                 channel: str = Form("")):
-    """Hỏi nền tảng xem token này là con bot nào (getMe), và chặn trùng.
-
-    việc hỏi đúng nền tảng nằm ở module kênh trong sổ đăng ký (`channels`), và đường
-    này chỉ là bí danh của `POST /channels/verify-token` để giao diện cũ và bookmark cũ chạy.
-    """
+    """Legacy alias of `POST /channels/verify-token`: ask the platform which bot the token is
+    (getMe) and refuse duplicates. Kept for old UI builds and bookmarks."""
     return await channels_routes.verify_token(channel, token, bot_id=bot_id)
 
 
-def _chan_nang_quyen(muc, xac_nhan):
-    """Chặn nâng mức quyền khi chủ chưa xác nhận đã đọc rủi ro. None = cho qua.
+def _risk_ack_needed(level: str, error_text: str, **extra):
+    """400 answer asking the form to confirm a risky permission level, with that level's warnings."""
+    body = {"ok": False, "error": error_text, "can_force": True, **extra, "muc_quyen": level}
+    body["nhan"] = chatbot_store.nhan_muc(level)
+    body["canh_bao"] = chatbot_store.canh_bao_muc(level)
+    return JSONResponse(body, status_code=400)
 
-    Cùng khuôn với `POST /reminders` lúc chưa đấu kênh báo: trả `can_force` kèm LÝ DO cụ thể
-    để giao diện hỏi lại, chứ không im lặng hạ mức. Hạ mức im lặng thì chủ tưởng bot đang làm
-    việc, còn nó thì từ chối mọi công cụ mà không ai biết.
-    """
-    if not chatbot_store.can_xac_nhan(muc, xac_nhan):
-        return None
-    m = str(muc).strip().lower()
-    return JSONResponse({"ok": False, "error": chatbot_store.LOI_CHUA_XAC_NHAN,
-                         "can_force": True, "muc_quyen": m,
-                         "nhan": chatbot_store.nhan_muc(m),
-                         "canh_bao": chatbot_store.canh_bao_muc(m)}, status_code=400)
+
+def _chan_nang_quyen(muc, xac_nhan):
+    """Stop a raise of the permission level the owner has not acknowledged; None lets it through.
+
+    Same pattern as `POST /reminders` without a report channel: `can_force` plus the reason, so the UI
+    asks again. Quietly lowering the level instead would leave a bot refusing every tool unnoticed."""
+    if chatbot_store.can_xac_nhan(muc, xac_nhan):
+        return _risk_ack_needed(str(muc).strip().lower(), chatbot_store.LOI_CHUA_XAC_NHAN)
+    return None
 
 
 def _chan_ngoai_le(raw, cu, xac_nhan):
-    """Same gate as `_chan_nang_quyen`, for per-chat exceptions: an exception that raises a chat to a level
-    needing the risk confirmation answers `can_force` with that level's warnings, so the form asks instead of failing.
-    `xac_nhan` is the exception's OWN flag (`xac_nhan_ngoai_le`), and the answer names it in `co` so a caller knows
-    which flag to resend. A list that does not parse is left to the store, which answers with the reason."""
-    moi, loi = chatbot_store.parse_ngoai_le(raw)
-    if loi or not chatbot_store.can_xac_nhan_ngoai_le(moi, cu, xac_nhan):
+    """The `_chan_nang_quyen` gate for per-chat exceptions. `xac_nhan` is the exceptions' own flag
+    (`xac_nhan_ngoai_le`), named back in `co` so the caller knows what to resend. A list that does not
+    parse passes here; the store rejects it with its own reason."""
+    parsed, problem = chatbot_store.parse_ngoai_le(raw)
+    if problem or not chatbot_store.can_xac_nhan_ngoai_le(parsed, cu, xac_nhan):
         return None
-    m = "full" if any(e["muc_quyen"] == "full" for e in moi) else "auto"
-    return JSONResponse({"ok": False, "error": chatbot_store._loi(chatbot_store.LOI_CHUA_XAC_NHAN_NGOAI_LE),
-                         "can_force": True, "co": "xac_nhan_ngoai_le", "muc_quyen": m,
-                         "nhan": chatbot_store.nhan_muc(m),
-                         "canh_bao": chatbot_store.canh_bao_muc(m)}, status_code=400)
+    level = "auto"
+    if any(entry["muc_quyen"] == "full" for entry in parsed):
+        level = "full"
+    return _risk_ack_needed(
+        level, chatbot_store._loi(chatbot_store.LOI_CHUA_XAC_NHAN_NGOAI_LE), co="xac_nhan_ngoai_le"
+    )
+
+
+def _split_csv_ids(text) -> list:
+    return [part.strip() for part in str(text or "").split(",") if part.strip()]
 
 
 @app.get("/chatbots/chats")
 async def chatbots_chats(account_ids: str = "", bot_id: str = "", q: str = "", limit: int = 60, chon: str = "",
                          chat_type: str = ""):
-    """Các cuộc chat ĐÃ BIẾT (người và nhóm) cho ô "chọn người và nhóm" của form bot.
+    """Known chats (people and groups) for the bot form's picker, named from the inbox store.
 
-    Nguồn là Hộp thư (`conversations`) nên có tên hiển thị thật thay vì id. `account_ids` (cách nhau
-    bằng dấu phẩy) là các tài khoản kênh ĐANG TÍCH trong form, kể cả khi bot chưa tồn tại; `bot_id`
-    thêm hàng chờ duyệt và cờ "đã chọn". Phải đăng ký TRƯỚC mọi route có `{bot_id}` để "chats" không
-    bị coi là id bot.
-
-    `chon` (id cách nhau bằng dấu phẩy) là các cuộc chat form ĐANG TÍCH: `ten` trả tên của chúng (cùng mọi id bot đã
-    lưu) dù ô tìm hay giới hạn trang để chúng ra ngoài danh sách, để form không vẽ chúng thành id trần.
-    """
+    `account_ids` are the accounts ticked in the form (the bot may not exist yet); `bot_id` adds the
+    approval queue and the "chosen" flags; `chon` lists chats ticked in the form whose names are returned
+    in `ten` even when search or paging hides them. Must stay registered before the `{bot_id}` routes."""
     bot = chatbot_store.get_bot(bot_id) if bot_id else None
-    ids = [x.strip() for x in str(account_ids or "").split(",") if x.strip()]
-    if ids:
-        tk = [channel_accounts.get_account(i) for i in ids]
-        tk = [a for a in tk if a]
+    saved = bot or {}
+    ticked = _split_csv_ids(account_ids)
+    if ticked:
+        accounts = [acc for acc in (channel_accounts.get_account(i) for i in ticked) if acc]
     else:
-        tk = list((bot or {}).get("accounts") or [])
-    cho = chatbot_runtime.nhom_cho(bot_id) if bot else []
-    can_ten = [x.strip() for x in str(chon or "").split(",") if x.strip()]
-    can_ten += [str(x) for x in list((bot or {}).get("groups") or []) + list((bot or {}).get("people") or [])]
-    return {"ok": True, "chats": chatbot_cuoc_chat.danh_sach(tk, q, limit, cho, bot, chat_type=chat_type),
-            "ten": chatbot_cuoc_chat.ten_da_chon(tk, can_ten)}
+        accounts = list(saved.get("accounts") or [])
+    waiting = chatbot_runtime.nhom_cho(bot_id) if bot else []
+    to_name = _split_csv_ids(chon)
+    to_name.extend(str(x) for x in list(saved.get("groups") or []) + list(saved.get("people") or []))
+    rows = chatbot_cuoc_chat.danh_sach(accounts, q, limit, waiting, bot, chat_type=chat_type)
+    return {"ok": True, "chats": rows, "ten": chatbot_cuoc_chat.ten_da_chon(accounts, to_name)}
 
 
 @app.get("/chatbots/zalo-labels")
 async def chatbots_zalo_labels(account_ids: str = "", bot_id: str = ""):
-    """Zalo label names (tags the owner set in the Zalo app) of the personal Zalo accounts ticked in the bot form, for
-    "Never answer chats tagged". Same account rules as `/chatbots/chats`; registered before `{bot_id}` routes.
-    `supported` is False when no ticked personal Zalo account could return labels (naota-zalo older than 1.6.0, or
-    signed out), so the form can say why the list is empty."""
+    """Label names the owner set in the Zalo app on the ticked personal Zalo accounts, for "Never answer
+    chats tagged". Account rules match `/chatbots/chats` (and it is registered before `{bot_id}`).
+    `supported` is False when no such account returned labels (naota-zalo before 1.6.0, or signed out)."""
     import zalo_personal_channel
-    bot = chatbot_store.get_bot(bot_id) if bot_id else None
-    ids = [x.strip() for x in str(account_ids or "").split(",") if x.strip()]
-    if not ids:
-        ids = [str((a or {}).get("id") or a) if isinstance(a, dict) else str(a) for a in ((bot or {}).get("accounts") or [])]
-    names, supported = [], False
-    for aid in ids:
-        acc = channel_accounts.get_account(aid) or {}
-        if acc.get("channel") != "zalo_personal":
+
+    account_list = _split_csv_ids(account_ids)
+    if not account_list:
+        bot = chatbot_store.get_bot(bot_id) if bot_id else None
+        for entry in (bot or {}).get("accounts") or []:
+            if isinstance(entry, dict):
+                account_list.append(str((entry or {}).get("id") or entry))
+            else:
+                account_list.append(str(entry))
+    labels = []
+    supported = False
+    for account_id in account_list:
+        if (channel_accounts.get_account(account_id) or {}).get("channel") != "zalo_personal":
             continue
-        for n in await zalo_personal_channel.label_names(aid):
-            if n not in names:
-                names.append(n)
-        supported = supported or bool((zalo_personal_channel._LABELS.get(aid) or {}).get("ok"))
-    return {"ok": True, "labels": names, "supported": supported}
+        for label in await zalo_personal_channel.label_names(account_id):
+            if label not in labels:
+                labels.append(label)
+        if (zalo_personal_channel._LABELS.get(account_id) or {}).get("ok"):
+            supported = True
+    return {"ok": True, "labels": labels, "supported": supported}
+
+
+def _no_such_bot():
+    return _setup_error(localefmt.chu("Không có bot nào id đó", "No bot with that id"), 404)
 
 
 def _chatbots_set_listed(bot_id: str, key: str, chat_id: str, chat_ids: str, on: str):
-    """Shared body of `/chatbots/{bot_id}/groups` and `/people`: allow (or remove) ONE chat (`chat_id`) or MANY at once
-    (`chat_ids`, a JSON list, from the ticked rows of the waiting list on the bot card). One write for the whole batch,
-    then every id leaves the approval queue. The poller is not restarted: `_answer` re-reads the bot record every turn,
-    so a chat allowed here is answered from its next message."""
-    bot = chatbot_store.get_bot(bot_id)
-    if not bot:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có bot nào id đó", "No bot with that id")},
-                            status_code=404)
-    ids, err = chatbot_store.parse_chat_ids(chat_id, chat_ids)
-    if err:
-        return JSONResponse({"ok": False, "error": err}, status_code=400)
-    bat = str(on).strip() not in ("0", "false", "")
-    ok, err = chatbot_store.set_listed(bot_id, key, ids, bat)
-    if not ok:
-        return JSONResponse({"ok": False, "error": err}, status_code=400)
-    # Off the queue whatever the owner chose: allowed means no longer waiting, and ignoring is a decision too. A chat
-    # that was ignored comes back to the queue by itself the next time someone calls the bot there.
-    for cid in ids:
-        chatbot_runtime.bo_nhom_cho(bot_id, cid)
-    return {"ok": True, key: (chatbot_store.get_bot(bot_id) or {}).get(key) or [], "done": len(ids)}
+    """Body shared by `/chatbots/{bot_id}/groups` and `/people`: allow or remove one chat (`chat_id`) or a
+    batch (`chat_ids`, a JSON list ticked from the card's waiting list) in a single write; every id then
+    leaves the approval queue. No poller restart: `_answer` reloads the bot record on each turn."""
+    if not chatbot_store.get_bot(bot_id):
+        return _no_such_bot()
+    ids, problem = chatbot_store.parse_chat_ids(chat_id, chat_ids)
+    if problem:
+        return _setup_error(problem)
+    saved, problem = chatbot_store.set_listed(bot_id, key, ids, _form_switch_on(on))
+    if not saved:
+        return _setup_error(problem)
+    # Allowed or ignored, the owner has decided, so the chat leaves the queue; an ignored chat comes
+    # back on its own the next time someone calls the bot there.
+    for chat in ids:
+        chatbot_runtime.bo_nhom_cho(bot_id, chat)
+    current = (chatbot_store.get_bot(bot_id) or {}).get(key) or []
+    return {"ok": True, key: current, "done": len(ids)}
 
 
 @app.post("/chatbots/{bot_id}/people")
 async def chatbots_people(bot_id: str, chat_id: str = Form(""), chat_ids: str = Form(""), on: str = Form("1")):
-    """Cho phép (hoặc gỡ) người nhắn riêng cho bot: một người (`chat_id`) hoặc nhiều người một lần (`chat_ids`, danh
-    sách JSON). Đôi của `/chatbots/{bot_id}/groups` cho audience `chon`."""
+    """Allow or remove private chatters for the bot, one (`chat_id`) or several (`chat_ids`, JSON list).
+    Counterpart of `/chatbots/{bot_id}/groups` for the `chon` audience."""
     return _chatbots_set_listed(bot_id, "people", chat_id, chat_ids, on)
 
 
@@ -36559,108 +36817,100 @@ async def chatbots_create(name: str = Form(...), agent_slug: str = Form(...),
                           staff_contact: str = Form(""), escalate_private: str = Form(""),
                           quiet_wait_s: str = Form(""), quota_fallback: str = Form(""),
                           reply_delay_s: str = Form(""), auto_order_draft: str = Form("")):
-    # Bot sống TRONG một brain: Agent nó dùng và tài liệu nó đọc là cùng một chỗ. Nhận cả hai
-    # tên tham số và tự bù cho nhau, nên người gọi chỉ cần gửi một cái.
-    br = (brain or agent_brain or "").strip()
-    ack = str(xac_nhan_rui_ro).strip() not in ("", "0", "false")
-    ack_nl = str(xac_nhan_ngoai_le).strip() not in ("", "0", "false")
-    chan = _chan_nang_quyen(muc_quyen, ack) or _chan_ngoai_le(ngoai_le, [], ack_nl)
-    if chan is not None:
-        return chan
-    bid, err = chatbot_store.create_bot({
-        "name": name, "agent_slug": agent_slug, "agent_brain": br, "brain": br,
-        "icon": icon, "token": token, "bot_username": bot_username, "handoff_to": handoff_to,
-        "nguon_tra_loi": nguon_tra_loi, "muc_quyen": muc_quyen, "xac_nhan_rui_ro": ack,
+    # A bot lives in one brain: its agent and its documents share it. Either field name is accepted.
+    home = (brain or agent_brain or "").strip()
+    level_ack = _form_switch_on(xac_nhan_rui_ro)
+    exceptions_ack = _form_switch_on(xac_nhan_ngoai_le)
+    blocked = _chan_nang_quyen(muc_quyen, level_ack)
+    if blocked is None:
+        blocked = _chan_ngoai_le(ngoai_le, [], exceptions_ack)
+    if blocked is not None:
+        return blocked
+    # Field meanings and defaults are enforced by chatbot_store.create_bot / merge_config:
+    # groups can be declared at creation, audience "everyone" needs the same ack as a raised level,
+    # gio_truc is {"tu","den"} HH:MM, nhuong_tay_phut 0 = never yield, ngoai_le a JSON exception list,
+    # skip_labels a JSON list of Zalo labels, reply_delay_s "min-max" seconds, the rest "1"/"0" switches.
+    spec = {
+        "name": name,
+        "agent_slug": agent_slug,
+        "agent_brain": home,
+        "brain": home,
+        "icon": icon,
+        "token": token,
+        "bot_username": bot_username,
+        "handoff_to": handoff_to,
+        "nguon_tra_loi": nguon_tra_loi,
+        "muc_quyen": muc_quyen,
+        "xac_nhan_rui_ro": level_ack,
         "channel": channel,
-        # Tài khoản kênh: chọn tài khoản có sẵn ở tab Tài khoản bot, hoặc dán token mới (ở trên).
-        "account_ids": account_ids, "account_label": account_label,
-        # Nhóm khai được NGAY LÚC TẠO. Bản trước chỉ cho khai ở form Sửa, nên đường đi tự nhiên
-        # nhất ("tạo bot, thả vào nhóm, gọi tên") luôn kết thúc bằng một con bot im lặng.
-        "groups": groups, "reply_when": reply_when,
-        # "Bot trả lời ai": mọi cuộc chat / chat riêng thoải mái nhóm thì chọn / chỉ người
-        # và nhóm đã chọn. Chọn "mọi cuộc chat" đòi cùng ô xác nhận rủi ro với mức quyền nâng, và
-        # rào đó nằm ở KHO (`chatbot_store.can_xac_nhan_doi_tuong`), không chỉ ở đây.
-        "audience": audience, "people": people,
-        # Ngôn ngữ bot trả lời KHÁCH. "auto" = bám theo khách; ghim một mã khi khách của chủ
-        # nói cùng một thứ tiếng. Cố ý KHÔNG thừa hưởng ngôn ngữ của chủ, xem chatbot_store.
+        "account_ids": account_ids,
+        "account_label": account_label,
+        "groups": groups,
+        "reply_when": reply_when,
+        "audience": audience,
+        "people": people,
         "ngon_ngu": ngon_ngu,
-        # Bộ phán xử hội thoại nhóm: JSON, giá trị lạ rơi về phía hẹp nhất (xem merge_config).
         "reply_policy": reply_policy,
-        # Giờ trực: JSON {"tu","den"} HH:MM theo múi giờ cài đặt; rỗng = cả ngày.
         "gio_truc": gio_truc,
-        # Owner yield: minutes, 0 = never yield; blank or invalid = not set (channel default: 10 minutes,
-        # groups stay silent for the whole window as before).
         "nhuong_tay_phut": nhuong_tay_phut,
-        # Per-chat exceptions: JSON list of {chat_id, ten, muc_quyen, cho_giay}; raised levels need the ack.
         "ngoai_le": ngoai_le,
-        "xac_nhan_ngoai_le": ack_nl,
-        # Tự nhận lời mời kết bạn và đọc lời giới thiệu (Zalo cá nhân): "1" = bật, mặc định tắt.
+        "xac_nhan_ngoai_le": exceptions_ack,
         "nhan_ket_ban": nhan_ket_ban,
-        # Zalo labels the bot stays out of (personal Zalo): JSON list of label names.
         "skip_labels": skip_labels,
-        # "Đang soạn tin" in groups once the bot decided to answer (personal Zalo): "0" = off, blank = on.
         "group_typing": group_typing,
-        # Minutes between two owner bells of one chat: 0 = every time, blank = default 10.
         "bell_gap_min": bell_gap_min,
-        # Staff contact: JSON {account_id, chat_id, chat_type, name}; blank = none (staff_requests.py).
         "staff_contact": staff_contact,
-        # Hard private question: stay quiet and ring the owner: "1" / "0", blank = the old rule.
         "escalate_private": escalate_private,
-        # Seconds to wait for a customer to finish typing in a private chat, every channel: blank = 5.
         "quiet_wait_s": quiet_wait_s,
-        # Random reply time, "min-max" seconds: blank = 3 to 10, "0-0" = answer at once.
         "reply_delay_s": reply_delay_s,
-        # Out of quota: answer on the next model of the Models order: "1" / "0", blank = off.
         "quota_fallback": quota_fallback,
-        # A customer settles: fill a draft order by itself: "1" / "0", blank = off.
         "auto_order_draft": auto_order_draft,
-    })
-    if err:
-        return JSONResponse({"ok": False, "error": err}, status_code=400)
-    _rp_sau_khi_luu(bid)
-    return {"ok": True, "id": bid}
+    }
+    new_id, problem = chatbot_store.create_bot(spec)
+    if problem:
+        return _setup_error(problem)
+    _rp_sau_khi_luu(new_id)
+    return {"ok": True, "id": new_id}
 
 
 def _rp_sau_khi_luu(bot_id: str) -> None:
-    """Bot ở chế độ Tự đánh giá thì soạn hồ sơ vai ở nền ngay, khỏi chờ tới tin nhóm đầu tiên."""
+    """For a bot that judges group turns itself, start building its role profile now in the background
+    rather than at the first group message. Failure here never blocks saving the bot."""
     try:
-        bot = chatbot_store.get_bot(bot_id) or {}
-        if bot.get("reply_when") == "auto":
-            chatbot_runtime._RP_CHECKED.pop(bot_id, None)
-            chatbot_runtime._rp_schedule_profile(bot)
-    except Exception as e:      # noqa: BLE001 - soạn hồ sơ hỏng không được làm hỏng việc lưu bot
-        print(f"[reply_policy] lên lịch soạn hồ sơ sau khi lưu lỗi: {type(e).__name__}", file=__import__('sys').stderr)
+        record = chatbot_store.get_bot(bot_id) or {}
+        if record.get("reply_when") != "auto":
+            return
+        chatbot_runtime._RP_CHECKED.pop(bot_id, None)
+        chatbot_runtime._rp_schedule_profile(record)
+    except Exception as e:  # noqa: BLE001
+        print(f"[reply_policy] lên lịch soạn hồ sơ sau khi lưu lỗi: {type(e).__name__}", file=sys.stderr)
 
 
 @app.post("/chatbots/{bot_id}/update")
 async def chatbots_update(bot_id: str, request: Request):
     form = dict(await request.form())
-    # Giữ hai trường brain luôn bằng nhau: Agent và tài liệu của bot ở cùng một chỗ. Sửa lệch
-    # được thì bot trỏ vào Agent nằm ngoài brain nó đọc, và không có gì báo.
-    br = (form.get("brain") or form.get("agent_brain") or "").strip()
-    if br:
-        form["brain"] = form["agent_brain"] = br
-    form["xac_nhan_rui_ro"] = str(form.get("xac_nhan_rui_ro") or "").strip() not in ("", "0", "false")
+    # Both brain fields always move together, or the bot's agent could sit outside the brain it reads.
+    home = (form.get("brain") or form.get("agent_brain") or "").strip()
+    if home:
+        form["brain"] = home
+        form["agent_brain"] = home
+    form["xac_nhan_rui_ro"] = _form_switch_on(form.get("xac_nhan_rui_ro") or "")
     if "muc_quyen" in form:
-        chan = _chan_nang_quyen(form.get("muc_quyen"), form["xac_nhan_rui_ro"])
-        if chan is not None:
-            return chan
+        blocked = _chan_nang_quyen(form.get("muc_quyen"), form["xac_nhan_rui_ro"])
+        if blocked is not None:
+            return blocked
     if "ngoai_le" in form:
-        form["xac_nhan_ngoai_le"] = str(form.get("xac_nhan_ngoai_le") or "").strip() not in ("", "0", "false")
-        chan = _chan_ngoai_le(form.get("ngoai_le"), (chatbot_store.get_bot(bot_id) or {}).get("ngoai_le"),
-                              form["xac_nhan_ngoai_le"])
-        if chan is not None:
-            return chan
-    ok, err = chatbot_store.update_bot(bot_id, form)
-    if not ok:
-        # 404 CHỈ khi thật sự không có bot nào id đó; mọi lý do còn lại (xác nhận rủi ro, slug
-        # Agent hỏng) là 400 - bot có thật, chỉ yêu cầu sai. Bản trước liệt kê ngược lại: mặc
-        # định 404 rồi trừ ra một trường hợp, nên mỗi lý do từ chối mới thêm vào kho lại đi ra
-        # ngoài dưới dạng "không tìm thấy bot", đọc xong không lần được ra lỗi thật.
-        return JSONResponse({"ok": False, "error": err},
-                            status_code=404 if err == chatbot_store.LOI_KHONG_CO_BOT else 400)
-    # Đang chạy mà đổi token/agent/brain thì phải khởi động lại mới ăn. Khởi động lại luôn cho
-    # chắc thay vì đoán trường nào cần: sai ở đây là bot chạy bằng cấu hình cũ mà không ai biết.
+        form["xac_nhan_ngoai_le"] = _form_switch_on(form.get("xac_nhan_ngoai_le") or "")
+        previous = (chatbot_store.get_bot(bot_id) or {}).get("ngoai_le")
+        blocked = _chan_ngoai_le(form.get("ngoai_le"), previous, form["xac_nhan_ngoai_le"])
+        if blocked is not None:
+            return blocked
+    saved, problem = chatbot_store.update_bot(bot_id, form)
+    if not saved:
+        # Only a genuinely unknown id is a 404; every other refusal is a bad request about a real bot.
+        status = 404 if problem == chatbot_store.LOI_KHONG_CO_BOT else 400
+        return JSONResponse({"ok": False, "error": problem}, status_code=status)
+    # Restart a running bot unconditionally: guessing which fields need it risks running on old config.
     if bot_id in chatbot_runtime._RUNNING:
         chatbot_runtime.start_bot(bot_id)
     if "reply_policy" in form:
@@ -36670,72 +36920,74 @@ async def chatbots_update(bot_id: str, request: Request):
 
 @app.post("/chatbots/{bot_id}/enable")
 async def chatbots_enable(bot_id: str, on: str = Form("1")):
-    bat = str(on).strip() not in ("0", "false", "")
-    ok, err = chatbot_store.set_enabled(bot_id, bat)
-    if not ok:
-        return JSONResponse({"ok": False, "error": err}, status_code=400)
-    if bat:
-        thanh, loi = chatbot_runtime.start_bot(bot_id)
-        if not thanh:
-            chatbot_store.set_enabled(bot_id, False)   # bật hụt thì đừng để cấu hình nói dối
-            return JSONResponse({"ok": False, "error": loi}, status_code=400)
-    else:
+    turn_on = _form_switch_on(on)
+    saved, problem = chatbot_store.set_enabled(bot_id, turn_on)
+    if not saved:
+        return _setup_error(problem)
+    if not turn_on:
         chatbot_runtime.stop_bot(bot_id)
+        return {"ok": True, "status": chatbot_runtime.status(bot_id)}
+    started, problem = chatbot_runtime.start_bot(bot_id)
+    if not started:
+        # Keep the stored switch honest when the start failed.
+        chatbot_store.set_enabled(bot_id, False)
+        return _setup_error(problem)
     return {"ok": True, "status": chatbot_runtime.status(bot_id)}
 
 
 @app.post("/chatbots/{bot_id}/groups")
 async def chatbots_groups(bot_id: str, chat_id: str = Form(""), chat_ids: str = Form(""), on: str = Form("1")):
-    """Cho phép (hoặc gỡ) nhóm cho bot ngay trên thẻ: một nhóm (`chat_id`) hoặc nhiều nhóm một lần (`chat_ids`, danh
-    sách JSON, từ các dòng đã tích trong danh sách chờ).
-
-    Đường này tồn tại vì đường cũ dài tới mức không ai đi hết: thả bot vào nhóm, gõ /id, chép
-    id, mở dashboard, bấm Sửa, kéo xuống cuối form, dán vào ô textarea, Lưu. Bỏ sót một bước
-    là bot im, và không có gì nói cho biết đã sót ở đâu.
-    """
+    """Allow or remove groups straight from the bot card: one (`chat_id`) or several ticked rows of the
+    waiting list (`chat_ids`, JSON list). Replaces the long manual path (/id in the group, copy, edit the
+    bot, paste into the form) where any missed step left the bot silent with no hint why."""
     return _chatbots_set_listed(bot_id, "groups", chat_id, chat_ids, on)
 
 
 @app.get("/chatbots/{bot_id}/log")
 async def chatbots_log(bot_id: str, limit: int = 50):
-    """Nhật ký hội thoại khách + danh sách CÂU BOT TRẢ LỜI KHÔNG NỔI.
-
-    Trả cả hai trong một lời gọi: chúng luôn được xem cùng nhau, và mỗi cái đọc lại chính file
-    đó nên tách ra chỉ tốn hai lượt đọc đĩa cho cùng một dữ liệu.
-    """
+    """Customer conversation log plus the questions the bot could not answer, in one call since they
+    are always viewed together and come from the same file."""
     if not chatbot_store.get_bot(bot_id):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có bot nào id đó", "No bot with that id")},
-                            status_code=404)
-    return {"ok": True, "turns": chatbot_log.doc(bot_id, limit),
-            "gaps": chatbot_log.lo_hong(bot_id), "tom_tat": chatbot_log.tom_tat(bot_id)}
+        return _no_such_bot()
+    return {
+        "ok": True,
+        "turns": chatbot_log.doc(bot_id, limit),
+        "gaps": chatbot_log.lo_hong(bot_id),
+        "tom_tat": chatbot_log.tom_tat(bot_id),
+    }
 
 
 @app.post("/chatbots/{bot_id}/delete")
 async def chatbots_delete(bot_id: str):
-    """Xoá bản ghi bot. KHÔNG đụng brain và Agent của nó - xem chatbot_store.delete_bot."""
-    chatbot_runtime.quen_bot(bot_id)   # tắt + dọn hết vết trong RAM (hàng đợi nhóm, bộ đếm)
-    ok, err = chatbot_store.delete_bot(bot_id)
-    if not ok:
-        return JSONResponse({"ok": False, "error": err}, status_code=404)
-    chatbot_log.xoa(bot_id)   # nhật ký của một bot không còn tồn tại thì không ai đọc được nữa
+    """Delete the bot record only; its brain and agent stay (see chatbot_store.delete_bot)."""
+    chatbot_runtime.quen_bot(bot_id)  # stop it and drop its in-memory queues and counters
+    removed, problem = chatbot_store.delete_bot(bot_id)
+    if not removed:
+        return _setup_error(problem, 404)
+    chatbot_log.xoa(bot_id)  # nobody can read the log of a bot that no longer exists
     return {"ok": True}
 
 
-# Hộp thư hội thoại khách (Chatbot V2): kho `conversations` gom tin của bot chuyên trách
-# (Telegram, Zalo Bot) và tài khoản Zalo cá nhân về một chỗ. Đăng ký NGAY SAU khối Chatbot vì
-# cùng một họ: đây là mặt "đọc lại hội thoại" của chính những bot ở trên.
+# Customer conversation inbox (Chatbot V2): the `conversations` store collects messages of the
+# dedicated bots and the personal Zalo accounts. Registered right after the chatbot routes, being
+# the read-back side of the same bots.
 import routes.channels as channels_routes   # noqa: E402
 import routes.conversations as conversations_routes   # noqa: E402
 
-# Kênh và tài khoản kênh: một API cho mọi kênh, đọc sổ đăng ký `channels`.
+
+def _settings_token(section: str) -> str:
+    return str(cfgmod.read_settings().get(section, {}).get("token", "")).strip()
+
+
+# One channel/account API for every channel, driven by the `channels` registry.
 channels_routes.register(app, channels_routes.ChannelsDeps(
     bot_status=chatbot_runtime.status,
-    main_bot_token=lambda: str(cfgmod.read_settings().get("telegram", {}).get("token", "")).strip(),
-    main_zalo_token=lambda: str(cfgmod.read_settings().get("zalo_bot", {}).get("token", "")).strip(),
+    main_bot_token=lambda: _settings_token("telegram"),
+    main_zalo_token=lambda: _settings_token("zalo_bot"),
 ))
-channels_routes._DEPS.restart_bot = chatbot_runtime.start_bot   # đổi token thì poller nạp lại
-# Gỡ tài khoản CUỐI CÙNG của một bot thì bot đó bị tắt: phải dừng poller thật, không thì nó
-# vẫn gọi nền tảng bằng một token vừa bị xoá cho tới lần khởi động lại server.
+# A token change reloads the poller; removing a bot's last account must also stop it for real,
+# or it keeps calling the platform with a deleted token until the server restarts.
+channels_routes._DEPS.restart_bot = chatbot_runtime.start_bot
 channels_routes._DEPS.stop_bot = chatbot_runtime.stop_bot
 conversations_routes.register(app, conversations_routes.ConversationsDeps(
     bot_status=chatbot_runtime.status,
@@ -36754,50 +37006,53 @@ conversations_routes.register(app, conversations_routes.ConversationsDeps(
 
 @app.on_event("startup")
 async def _inbox_live():
-    """Live inbox: push `conversations_changed` to the open pages when a customer chat changes, so
-    the inbox reloads on a change instead of every 5 seconds. See server/inbox_live.py."""
+    """Push `conversations_changed` to open pages whenever a customer chat changes, so the inbox
+    refreshes on change rather than polling every 5 seconds (server/inbox_live.py)."""
     import inbox_live
-    # Held on app.state: the event loop keeps only a weak reference to a task.
-    app.state.inbox_live_task = asyncio.create_task(inbox_live.run(_CHAT_RUNTIME.publish, ui_bridge.has_clients))
+
+    # Keep a strong reference: the loop itself only holds tasks weakly.
+    app.state.inbox_live_task = asyncio.create_task(
+        inbox_live.run(_CHAT_RUNTIME.publish, ui_bridge.has_clients)
+    )
 
 
-# Trang Coding: sổ repo, ràng buộc phiên, worktree, điểm hồi. Không có deps - kho
-# `coding_store` đứng một mình, không cần gì từ main. Chiều phụ thuộc ngược lại thì có:
-# đường chat gọi `coding_store.cwd_cua_phien` để biết engine phải chạy ở thư mục nào.
+# Coding page: repo registry, session bindings, worktrees and checkpoints. `coding_store` needs
+# nothing from main; the chat path calls `coding_store.cwd_cua_phien` for the engine's folder.
 import routes.coding as coding_routes   # noqa: E402
 coding_routes.register(app, coding_routes.CodingDeps(
     brain_keys=_brain_keys,
     resolve_path=lambda b, rel: str(_safe_serve_path(b, rel)),
     brain_root=lambda b: str(_brain_root(b))))
 
-# GitHub inside chat (github-trong-chat-spec): the built-in GitHub connection, repo
-# clones per brain (outside the brain tree) and the repos attached to a conversation.
+# GitHub in chat (github-trong-chat-spec): the built-in connection, per-brain repo clones kept
+# outside the brain tree, and the repos attached to each conversation.
 import routes.github as github_routes   # noqa: E402
 github_routes.register(app, github_routes.GitHubDeps(brain_root=lambda b: str(_brain_root(b))))
 import github_work   # noqa: E402
-# the gate result (and from G3 the PR and CI news) lands in the chat that owns the repo, plus the inbox.
+# Gate results (and later PR and CI news) are delivered to the chat that owns the repo and to the inbox.
 def _github_team(sid: str):
-    """The team whose chat is `sid`, or None (GitHub repos can be attached to a team chat)."""
+    """Team owning chat `sid` (repos can be attached to team chats), or None."""
     try:
-        if not _TEAM_API.exists():
-            return None
-        return _TEAM_API.teams().by_session(sid)
-    except Exception:  # noqa: BLE001 - not a team, or the team store is unavailable
-        return None
+        if _TEAM_API.exists():
+            return _TEAM_API.teams().by_session(sid)
+    except Exception:  # noqa: BLE001 - no team store, or not a team chat
+        pass
+    return None
 
 
 async def _github_notify(sid: str, text: str, ok: bool):
-    """GitHub news of a conversation. A team chat gets it as a system line in the team chat (a plain chat message would
-    show up there with no sender) plus the inbox; any other chat goes through _notify_owner as before."""
+    """Deliver a conversation's GitHub news. Team chats get a system line in the team thread (a normal
+    message would appear without a sender) plus the inbox; other chats go through _notify_owner."""
+    chat_key = f"{WEB_CHAT_PREFIX}{sid}"
     team = await asyncio.to_thread(_github_team, sid)
     if team is None:
-        return await _notify_owner(f"{WEB_CHAT_PREFIX}{sid}", text, label="GitHub", source="github", quiet=bool(ok))
+        return await _notify_owner(chat_key, text, label="GitHub", source="github", quiet=bool(ok))
     try:
-        runner = _TEAM_API.runner()
-        await asyncio.to_thread(runner._post, team, text, author_kind="system", meta={"kind": "github"})
-    except Exception as e:  # noqa: BLE001 - the inbox below still keeps the news
+        poster = _TEAM_API.runner()._post
+        await asyncio.to_thread(poster, team, text, author_kind="system", meta={"kind": "github"})
+    except Exception as e:  # noqa: BLE001 - the inbox copy below still lands
         print(f"[team github notify] {type(e).__name__}: {e}", file=sys.stderr)
-    await _bo_vao_hom_thu(f"{WEB_CHAT_PREFIX}{sid}", text, kind="report", label="GitHub", source="github",
+    await _bo_vao_hom_thu(chat_key, text, kind="report", label="GitHub", source="github",
                           quiet=bool(ok), brain=team.get("brain_id") or "")
     return True, ""
 
@@ -36805,153 +37060,180 @@ async def _github_notify(sid: str, text: str, ok: bool):
 github_work.configure(notify=_github_notify)
 
 
+def _hold_push_task(coro):
+    """Start `coro` as a task held in _PUSH_TASKS until it finishes."""
+    task = asyncio.create_task(coro)
+    _PUSH_TASKS.add(task)
+    task.add_done_callback(_PUSH_TASKS.discard)
+    return task
+
+
 async def _github_start_turn(sid: str, text: str) -> bool:
-    """A fix round runs as the next turn of the same chat: same worktree, same engine. It goes through
-    the follow-up opener the chat's WebSocket handler left in `_NOI_TIEP_WEB` (it waits for the chat to be idle).
-    False when this process has none for the chat (after a restart): github_work then asks the person instead."""
-    team = await asyncio.to_thread(_github_team, str(sid or ""))
+    """Run a fix round as the chat's next turn (same worktree and engine) via the follow-up opener the
+    WebSocket handler registered in `_NOI_TIEP_WEB`, which waits for the chat to go idle. Returns False
+    when no opener exists in this process (e.g. after a restart) so github_work asks the person instead."""
+    chat_id = str(sid or "")
+    team = await asyncio.to_thread(_github_team, chat_id)
     if team is not None:
         return await _github_team_fix(team, text)
-    runner = _NOI_TIEP_WEB.get(str(sid or ""))
-    if runner is None:
+    opener = _NOI_TIEP_WEB.get(chat_id)
+    if opener is None:
         return False
-    t = asyncio.create_task(runner(text, 0))
-    _PUSH_TASKS.add(t)
-    t.add_done_callback(_PUSH_TASKS.discard)
+    _hold_push_task(opener(text, 0))
     return True
 
 
 async def _github_team_fix(team: dict, text: str) -> bool:
-    """A fix round of a team chat's repo is handed to the team as a job, like the owner assigning it: the
-    leader plans, a member fixes in the same worktree, and the job's end pushes again (`_team_job_done`). The same
-    round text never makes a second job (client_msg_id from its hash). False when the team cannot take a job."""
+    """Give a team chat's fix round to the team as a job, as if the owner assigned it: the leader plans,
+    a member fixes in the same worktree, and finishing the job pushes again (`_team_job_done`). A hash of
+    the round text is the client_msg_id, so a repeat never spawns a second job. False if no job was taken."""
     if team.get("status") == "archived":
         return False
-    cmid = "github:" + hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()[:24]
-
-    def _submit():
-        return _TEAM_API.runner().submit(team["team_id"], text, as_job=True, client_msg_id=cmid,
-                                         via={"correlation_id": cmid, "kenh": "github"})
+    digest = hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
+    msg_id = "github:" + digest[:24]
+    origin = {"correlation_id": msg_id, "kenh": "github"}
+    runner = _TEAM_API.runner
     try:
-        sub = await asyncio.to_thread(_submit)
-    except Exception as e:  # noqa: BLE001 - github_work then asks the person instead
+        submitted = await asyncio.to_thread(
+            lambda: runner().submit(team["team_id"], text, as_job=True, client_msg_id=msg_id, via=origin)
+        )
+    except Exception as e:  # noqa: BLE001 - github_work falls back to asking the person
         print(f"[team github fix] {type(e).__name__}: {e}", file=sys.stderr)
         return False
-    if not sub.get("task_id"):
+    if not submitted.get("task_id"):
         return False
-    if sub.get("created"):
+    if submitted.get("created"):
         _TEAM_API.kick()
     return True
 
 
-def _github_session_info(sid: str) -> dict:
-    """Title, the person's latest request, and the engine/model a chat runs on, for the PR, the review and metrics.
-
-    `task` is the latest message the PERSON wrote (not a fix round Naota opened): a chat can hold several jobs, and
-    the chat title only describes the first one."""
-    store = get_store()
-    row = store.get_session(sid) or {}
-    task = ""
+def _latest_person_request(store, sid: str) -> str:
+    """Newest message the person typed in `sid`, skipping the fix rounds Naota itself opened."""
     try:
-        for m in reversed(store.get_messages(sid) or []):
-            if m.get("role") != "user":
+        history = store.get_messages(sid) or []
+        for message in reversed(history):
+            if message.get("role") != "user":
                 continue
-            text = chat_recall.strip_block(str(m.get("content") or "")).strip()
+            text = chat_recall.strip_block(str(message.get("content") or "")).strip()
             if text and not text.startswith("[Naota GitHub]"):
-                task = text
-                break
+                return text
     except Exception:  # noqa: BLE001
-        task = ""
-    main_m = (cfgmod.read_settings().get("model") or {}).get("main") or {}
-    return {"title": row.get("title") or "", "task": task[:2000],
-            "engine": row.get("pinned_provider") or main_m.get("provider") or "",
-            "model": row.get("pinned_model") or main_m.get("model") or ""}
+        pass
+    return ""
+
+
+def _github_session_info(sid: str) -> dict:
+    """Chat title, the person's latest request and the engine/model in use, for PRs, reviews and metrics.
+
+    `task` comes from the latest message (not the title), since one chat can carry several jobs."""
+    store = get_store()
+    session = store.get_session(sid) or {}
+    request_text = _latest_person_request(store, sid)
+    main_model = (cfgmod.read_settings().get("model") or {}).get("main") or {}
+    return {
+        "title": session.get("title") or "",
+        "task": request_text[:2000],
+        "engine": session.get("pinned_provider") or main_model.get("provider") or "",
+        "model": session.get("pinned_model") or main_model.get("model") or "",
+    }
 
 
 def _github_reviewer_spec(provider: str, settings: dict = None) -> dict:
-    """Model and effort a cross review runs on (the model set up, not one never installed). The background model when the reviewer is the background card, else the model and effort picked on
-    that card of the Models page. Before this the review sent an empty model, so an API card fell back to the
-    provider's built-in default: Groq answered 404 for llama-3.3-70b-versatile, a model the owner never chose and Groq
-    had already shut down."""
-    s = settings if settings is not None else cfgmod.read_settings()
-    m = s.get("model", {}) or {}
-    bg = model_routing.background_spec(m)
-    if bg.get("provider") == provider and bg.get("model"):
-        return {"provider": provider, "model": bg["model"],
-                "reasoning": model_routing.level_or_default(bg.get("reasoning"))}
-    pr = model_routing.profile(m, provider)
-    return {"provider": provider, "model": pr.get("model") or "",
-            "reasoning": model_routing.level_or_default(pr.get("reasoning"))}
+    """Model and effort for a cross review on `provider`: the background model when that card is the
+    background one, else what the Models page card has. An empty model used to fall back to the provider's
+    built-in default, which on Groq was a retired model the owner never picked (404)."""
+    conf = cfgmod.read_settings() if settings is None else settings
+    models = conf.get("model", {}) or {}
+    background = model_routing.background_spec(models)
+    if background.get("provider") == provider and background.get("model"):
+        chosen, effort = background["model"], background.get("reasoning")
+    else:
+        card = model_routing.profile(models, provider)
+        chosen, effort = card.get("model") or "", card.get("reasoning")
+    return {"provider": provider, "model": chosen, "reasoning": model_routing.level_or_default(effort)}
 
 
 def _github_reviewer_label(provider: str, model: str = "") -> str:
-    """"groq (openai/gpt-oss-120b)" for the chat line, so the owner sees the exact model that reviewed or failed."""
+    """Chat-line name such as "groq (openai/gpt-oss-120b)", so the owner knows exactly who reviewed."""
     try:
-        mdl = model or _github_reviewer_spec(provider).get("model") or ""
-    except Exception:  # noqa: BLE001 - a label must never break the review
-        mdl = ""
-    return f"{provider} ({mdl})" if mdl else provider
+        shown = model or _github_reviewer_spec(provider).get("model") or ""
+    except Exception:  # noqa: BLE001 - never let a label break the review
+        shown = ""
+    if not shown:
+        return provider
+    return f"{provider} ({shown})"
 
 
 async def _github_review_ask(prompt: str, provider: str, model: str = "") -> str:
-    """Cross review (spec 10): ONE text-only turn on exactly `provider`, no tools, empty folder, like the
-    group-chat judge. The diff comes from someone else's repo, so the reviewer gets nothing it could act with."""
-    base = _reply_policy_sandbox_engine("Bạn là người review code độc lập. Chỉ trả về đúng khuôn JSON được yêu cầu.",
-                                        "gh-review", cwd_name="gh_review_cwd")
+    """Cross review (spec 10): a single text-only turn on exactly `provider`, without tools and in an empty
+    folder, like the group-chat judge, because the diff is someone else's code."""
+    sandbox = _reply_policy_sandbox_engine(
+        "Bạn là người review code độc lập. Chỉ trả về đúng khuôn JSON được yêu cầu.",
+        "gh-review",
+        cwd_name="gh_review_cwd",
+    )
     spec = _github_reviewer_spec(provider)
     if model:
-        spec["model"] = model     # the chat's own model when the chat's engine reviews its own work
-    eng = aux_engine.strip_tools(
-        aux_engine.swap(base, mode="suggest", tag="gh-review", spec=spec, codex_profile=_write_codex_profile), base)
-    eng, info = resonance.pick_text_only_link(eng, base, spec, aux_engine._FallbackChain)
-    if eng is None:
+        spec["model"] = model  # the chat's own engine reviewing its own work keeps the chat's model
+    swapped = aux_engine.swap(sandbox, mode="suggest", tag="gh-review", spec=spec, codex_profile=_write_codex_profile)
+    engine, info = resonance.pick_text_only_link(
+        aux_engine.strip_tools(swapped, sandbox), sandbox, spec, aux_engine._FallbackChain
+    )
+    if engine is None:
         raise RuntimeError(str((info or {}).get("reason") or "reviewer not available"))
-    final = ""
-    async for ev in eng.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    return final
+    answer = ""
+    async for event in engine.query(prompt):
+        kind = event.get("type")
+        if kind == "error":
+            raise RuntimeError(str(event.get("content") or "engine error")[:200])
+        if kind == "final":
+            answer = event.get("content", "") or ""
+    return answer
+
+
+def _reviewer_usable(provider: str, conf: dict, models: dict) -> bool:
+    """True when `provider` can run a text-only review now: available, Claude (with its binary) or an API
+    provider, and not resting out of quota. Unknown quota state counts as usable."""
+    try:
+        available, _reason = aux_engine.availability({"provider": provider}, conf)
+    except Exception:
+        available = False
+    if not available:
+        return False
+    if provider == aux_engine.CLAUDE:
+        if not aux_engine._co_binary(provider):
+            return False
+    elif provider not in aux_engine.API_PROVIDERS:
+        return False
+    try:
+        if _provider_def(provider) and not _route_ready(models, provider):
+            return False  # every key, or the plan, is out of quota for now
+    except Exception:  # noqa: BLE001 - let the review turn report the provider's own error
+        pass
+    return True
 
 
 def _github_reviewers() -> list:
-    """Engines usable as a reviewer right now, in the Models page order.
+    """Providers able to review right now, in Models page order.
 
-    Only engines `_github_review_ask` can really run text-only: Claude (sandboxed, its tool gate)
-    and API providers (`no_tools`). Codex, Grok and Antigravity keep native file and shell tools, so
-    `resonance.pick_text_only_link` refuses them on a stranger's diff; listing them made every review of a Claude
-    author fail on ChatGPT and be skipped. A card resting out of quota is left out as well."""
-    s = cfgmod.read_settings()
-    m = s.get("model", {}) or {}
-    order = []
+    Only Claude (sandboxed behind its tool gate) and API providers (`no_tools`) qualify: Codex, Grok and
+    Antigravity keep native shell and file tools, which `resonance.pick_text_only_link` refuses for a
+    stranger's diff. Cards resting out of quota are skipped too."""
+    conf = cfgmod.read_settings()
+    models = conf.get("model", {}) or {}
+    candidates = []
     try:
-        # The background model leads: after the chat's own engine, it is the model the owner set up
-        # for work done without them.
-        order = [model_routing.background_spec(m)["provider"]]
-        order += [x for x in (model_routing.stored_order(m) or []) if isinstance(x, str)]
+        # After the chat's own engine, the background model is the one the owner chose for unattended work.
+        candidates.append(model_routing.background_spec(models)["provider"])
+        candidates.extend(x for x in (model_routing.stored_order(models) or []) if isinstance(x, str))
     except Exception:
-        order = []
-    order += [aux_engine.CLAUDE, aux_engine.CODEX] + list(aux_engine.API_PROVIDERS)
-    out = []
-    for p in order:
-        if p in out:
-            continue
-        try:
-            ok, _why = aux_engine.availability({"provider": p}, s)
-        except Exception:
-            ok = False
-        if not ok or not (p == aux_engine.CLAUDE or p in aux_engine.API_PROVIDERS):
-            continue
-        if p == aux_engine.CLAUDE and not aux_engine._co_binary(p):
-            continue
-        try:
-            if _provider_def(p) and not _route_ready(m, p):
-                continue   # every key or the plan is resting out of quota
-        except Exception:  # noqa: BLE001 - unknown readiness: let the turn report the provider's own error
-            pass
-        out.append(p)
-    return out
+        candidates = []
+    candidates.extend([aux_engine.CLAUDE, aux_engine.CODEX, *aux_engine.API_PROVIDERS])
+    picked = []
+    for provider in candidates:
+        if provider not in picked and _reviewer_usable(provider, conf, models):
+            picked.append(provider)
+    return picked
 
 
 github_work.configure(start_turn=_github_start_turn, session_info=_github_session_info,
@@ -36962,223 +37244,219 @@ github_routes._DEPS.busy_jobs = github_work.busy_jobs
 
 @app.on_event("startup")
 async def _github_watcher():
-    """watch every pushed commit's CI and PR until it settles (github_work.run_watcher)."""
-    t = asyncio.create_task(github_work.run_watcher())
-    _PUSH_TASKS.add(t)
+    """Follow each pushed commit's CI and PR until they settle (github_work.run_watcher)."""
+    _PUSH_TASKS.add(asyncio.create_task(github_work.run_watcher()))
 
 
 @app.post("/telegram/test")
 async def telegram_test():
-    """Gửi tin test tới TẤT CẢ chat ID trong whitelist - báo rõ ID nào lỗi (vd chưa bấm Start bot)."""
-    t = cfgmod.read_settings().get("telegram", {})
-    ids = tg_parse_ids(t.get("chat_id"))
-    if not t.get("token") or not ids:
+    """Send a test message to EVERY whitelisted chat ID and name the ones that failed (e.g. Start not pressed)."""
+    conf = cfgmod.read_settings().get("telegram", {})
+    targets = tg_parse_ids(conf.get("chat_id"))
+    if not (conf.get("token") and targets):
         return {"ok": False, "error": localefmt.chu("Thiếu token hoặc chat ID (lưu trước đã)",
                                                     "Missing token or chat ID (save them first)")}
     import httpx
-    sent, errs = 0, []
+
+    endpoint = f"https://api.telegram.org/bot{conf['token']}/sendMessage"
+    greeting = "✅ Naota Telegram đã kết nối. Nhắn câu hỏi bất kỳ nhé."
+    delivered = 0
+    failures = []
     try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            for cid in ids:
+        async with httpx.AsyncClient(timeout=15) as client:
+            for chat in targets:
                 try:
-                    r = await c.post(f"https://api.telegram.org/bot{t['token']}/sendMessage",
-                                     json={"chat_id": cid, "text": "✅ Naota Telegram đã kết nối. Nhắn câu hỏi bất kỳ nhé."})
-                    d = r.json()
-                    if d.get("ok"):
-                        sent += 1
-                    else:
-                        errs.append(f"{cid}: {d.get('description', localefmt.chu('lỗi', 'error'))}")
+                    reply = (await client.post(endpoint, json={"chat_id": chat, "text": greeting})).json()
+                    if not reply.get("ok"):
+                        failures.append(f"{chat}: {reply.get('description', localefmt.chu('lỗi', 'error'))}")
+                        continue
+                    delivered += 1
                 except Exception as e:
-                    errs.append(f"{cid}: {type(e).__name__}")
-        return {"ok": sent > 0, "sent": sent, "total": len(ids),
-                "error": "; ".join(errs)[:300]}
+                    failures.append(f"{chat}: {type(e).__name__}")
     except Exception as e:
         return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    return {"ok": delivered > 0, "sent": delivered, "total": len(targets), "error": "; ".join(failures)[:300]}
 
 
-# ============================================================
-# KÊNH CLI - chat qua HTTP (xem cli-spec)
+# ------------------------------------------------------------------
+# CLI channel: chat over plain HTTP (cli-spec)
 #
-# Trước bản này, muốn nói chuyện với Naota chỉ có hai đường: WebSocket /ws (dashboard, cần
-# cookie) và long-polling Telegram. Không có cách nào `curl` một câu hỏi vào, nên cũng không
-# có cách nào cắm Naota vào cron, đường ống Unix hay một CLI.
+# Without it the only ways in were the cookie-bound dashboard WebSocket and Telegram polling, so a
+# question could not be curl'ed in from cron, a Unix pipe or a CLI.
 #
-# Hai endpoint dưới đây KHÔNG có lõi riêng: chúng gọi thẳng `_tg_answer(..., channel="cli")`,
-# tức đúng cái vỏ mà Telegram chạy hằng ngày. Vỏ đó là chỗ duy nhất biết khớp phiên trong kho,
-# ghi bộ nhớ hội thoại, gắn trace runtime và chấm chất lượng. Viết bản thứ hai thì lượt CLI sẽ
-# vắng mặt ở /sessions và ở vòng tự học.
-# ============================================================
+# These endpoints add no new core: they call `_tg_answer(..., channel="cli")`, the same wrapper
+# Telegram uses daily, which alone matches stored sessions, writes conversation memory, attaches the
+# runtime trace and scores quality. A second copy would keep CLI turns out of /sessions and learning.
+# ------------------------------------------------------------------
 
 def _cli_sess_key(session: str) -> str:
-    """Khoá phiên trong RAM cho một terminal. Tiền tố `cli:` để không đụng khoá của Telegram
-    (cùng một map `_TG_SESS`), và để nhìn log là biết lượt đó tới từ đâu."""
-    # Bỏ dấu chấm khỏi tập cho phép: id phiên không cần nó, mà cho phép thì chuỗi ".." đi
-    # thẳng vào khoá và vào nhật ký. Chặn ở đây rẻ hơn tin rằng mọi chỗ dùng khoá đều an toàn.
-    raw = "".join(ch for ch in str(session or "").strip() if ch.isalnum() or ch in "-_")[:64]
-    return "cli:" + (raw or "default")
+    """In-memory session key for one terminal. The `cli:` prefix keeps it apart from Telegram keys in the
+    shared `_TG_SESS` map and makes the origin obvious in logs."""
+    # Dots are not allowed, so ".." can never reach the key or the logs.
+    allowed = [c for c in str(session or "").strip() if c.isalnum() or c in "-_"]
+    cleaned = "".join(allowed)[:64]
+    return "cli:" + (cleaned or "default")
+
+
+def _cli_bad_brain(name: str, field: str) -> str:
+    """Error text when `name` is neither empty, "brain", nor an existing folder; "" when it is fine."""
+    if not name or name == "brain" or os.path.isdir(name):
+        return ""
+    return localefmt.chu(
+        f"Không có brain '{name}': với {field}, brain phải là đường dẫn tới một thư mục brain trên máy chủ.",
+        f"Brain '{name}' not found: with {field}, brain must be the path of a brain folder on the server.",
+    )
 
 
 def _cli_agent(brain: str, session: str, agent: str):
-    """The agent a CLI turn asks for. Returns ({"brain", "slug"}, "") when valid, (None, error) when
-    not, and (None, "") when no agent was asked for.
+    """Resolve the agent a CLI turn names: ({"brain", "slug"}, "") if valid, (None, error) if not,
+    (None, "") if none was named.
 
-    Checked against the RESOLVED brain, and a wrong brain is an ERROR instead of falling back to
-    the default brain as a plain turn does (`_cli_turn`): falling back would let an agent with the
-    same slug in the default brain answer instead, exactly the way around "an agent of another
-    brain is a 400".
-    """
+    Looked up in the RESOLVED brain, and an unknown brain is an error rather than the default brain
+    (unlike a plain `_cli_turn`), so a same-slug agent elsewhere can never answer in its place."""
     slug = str(agent or "").strip()
     if not slug:
         return None, ""
     name = str(brain or "").strip()
-    if name and name != "brain" and not os.path.isdir(name):
-        return None, localefmt.chu(
-            f"Không có brain '{name}': với agent, brain phải là đường dẫn tới một thư mục brain trên máy chủ.",
-            f"Brain '{name}' not found: with agent, brain must be the path of a brain folder on the server.")
-    # No brain sent: check in the session's brain, the brain this turn will run in.
+    problem = _cli_bad_brain(name, "agent")
+    if problem:
+        return None, problem
+    # With no brain given, use the session's brain: that is where the turn will run.
     root = _brain_root(name or _tg_brain(_cli_sess_key(session)))
-    f = _agent_md_path(root, slug)
-    if f is None:
+    found = _agent_md_path(root, slug)
+    if found is None:
         return None, localefmt.chu(f"Brain này không có agent '{slug}'", f"This brain has no agent '{slug}'")
-    # The slug is the REAL file name: the readers further on join `<slug>.md` directly, while
-    # `_agent_md_path` also finds a name in the other Unicode form (NFC/NFD) than the one sent.
-    return {"brain": root, "slug": f.stem}, ""
+    # Return the on-disk stem: `_agent_md_path` also matches the other Unicode normal form (NFC/NFD),
+    # while later readers build `<slug>.md` directly.
+    return {"brain": root, "slug": found.stem}, ""
 
 
 def _cli_project(brain: str, session: str, project: str, agent=None):
-    """The project a CLI turn asks to attach. Returns (project id, "") when valid, ("", error) when
-    not, and ("", "") when none was asked for.
+    """Resolve the project a CLI turn attaches: (id, "") if valid, ("", error) if not, ("", "") if none.
 
-    `project` is a project id or the exact name of one (case does not matter) of the RESOLVED
-    brain, checked like `agent` (`_cli_agent`): a brain that does not exist is an error instead of
-    the default brain, and a project of another brain is an error too, since its files and rules
-    belong there. Not with `agent`: the CLI does not file an agent chat into a project. On the
-    dashboard the assistant's history column does, and that chat's turns then carry
-    the project block (`_agent_project_block`) on every channel, the CLI included.
-    """
-    want = str(project or "").strip()
-    if not want:
+    `project` is an id or an exact (case-insensitive) name in the RESOLVED brain, validated like `agent`.
+    It cannot be combined with `agent`: the CLI never files an agent chat into a project (on the
+    dashboard that happens via the history column, and the project block then follows on every channel)."""
+    wanted = str(project or "").strip()
+    if not wanted:
         return "", ""
     if agent:
-        return "", localefmt.chu("Không dùng được project cùng với agent: lượt agent chạy bằng prompt riêng của agent.",
-                                 "project cannot be combined with agent: an agent turn runs with the agent's own prompt.")
-    name = str(brain or "").strip()
-    if name and name != "brain" and not os.path.isdir(name):
         return "", localefmt.chu(
-            f"Không có brain '{name}': với project, brain phải là đường dẫn tới một thư mục brain trên máy chủ.",
-            f"Brain '{name}' not found: with project, brain must be the path of a brain folder on the server.")
-    key = _brain_key(name or _tg_brain(_cli_sess_key(session)))
+            "Không dùng được project cùng với agent: lượt agent chạy bằng prompt riêng của agent.",
+            "project cannot be combined with agent: an agent turn runs with the agent's own prompt.",
+        )
+    name = str(brain or "").strip()
+    problem = _cli_bad_brain(name, "project")
+    if problem:
+        return "", problem
+    brain_key = _brain_key(name or _tg_brain(_cli_sess_key(session)))
     store = get_store()
 
-    def _in_brain(p) -> bool:
-        return bool(p) and _brain_key(p.get("brain") or "brain") == key
+    def _belongs(item) -> bool:
+        return bool(item) and _brain_key(item.get("brain") or "brain") == brain_key
 
-    p = store.get_project(want)
-    if _in_brain(p):
-        return p["id"], ""
-    same = [x for x in store.list_projects() if _in_brain(x)
-            and str(x.get("name") or "").strip().casefold() == want.casefold()]
-    if len(same) == 1:
-        return same[0]["id"], ""
-    if len(same) > 1:
-        return "", localefmt.chu(f"Brain này có nhiều project tên '{want}': gửi id của project.",
-                                 f"This brain has several projects named '{want}': send the project id.")
-    return "", localefmt.chu(f"Brain này không có project '{want}'", f"This brain has no project '{want}'")
+    direct = store.get_project(wanted)
+    if _belongs(direct):
+        return direct["id"], ""
+    folded = wanted.casefold()
+    named = [
+        item for item in store.list_projects()
+        if _belongs(item) and str(item.get("name") or "").strip().casefold() == folded
+    ]
+    if len(named) > 1:
+        return "", localefmt.chu(f"Brain này có nhiều project tên '{wanted}': gửi id của project.",
+                                 f"This brain has several projects named '{wanted}': send the project id.")
+    if named:
+        return named[0]["id"], ""
+    return "", localefmt.chu(f"Brain này không có project '{wanted}'", f"This brain has no project '{wanted}'")
 
 
 def _cli_agent_prompt(brain, slug, conv_sid="", channel="cli") -> str:
-    """The agent's system prompt for a CLI turn: the very prompt of an agent chat on the dashboard
-    (`_agent_turn_system_prompt`: role, file body, skills, own memory, the Resonance swap, the
-    builder block, the session block, recent feedback and the agent's learned lessons), with the
-    closing channel line naming the CLI instead of the Partners page. Like the dashboard, no
-    CLAUDE.md and no owner memory; the CLI channel block is appended by the engine.
-
-    The owner's Telegram bot reuses it with `channel="telegram"` (see `_tg_owner_answer`)."""
+    """System prompt of an agent turn on the CLI: exactly the dashboard agent-chat prompt
+    (`_agent_turn_system_prompt`), with the closing channel line naming the CLI. No CLAUDE.md or owner
+    memory, as on the dashboard; the engine appends the CLI channel block. `_tg_owner_answer` reuses it
+    with `channel="telegram"`."""
     return _agent_turn_system_prompt(brain, slug, conv_sid, channel=channel)
 
 
 async def _cli_turn(message: str, brain: str, session: str, host: str, progress=None, agent=None,
                     project_id: str = ""):
-    """Một lượt chat của kênh CLI. Trả (out, key) với out là dict (trả lời thật) hoặc str (lỗi).
+    """Run one CLI chat turn. Returns (out, key): `out` is a dict for a real answer or a str for an error.
 
-    `agent`: a valid result of `_cli_agent`; the caller checks it FIRST to answer 400 instead of
-    running the turn.
+    `agent` must already be validated by `_cli_agent` (callers answer 400 first). Agent turns use their
+    own session `<session key>@<slug>`, i.e. their own RAM session, `_TG_SID_MAP` entry and stored
+    conversation, because a shared session kept whichever system prompt the first turn built. `@` cannot
+    survive `_cli_sess_key`, so plain and agent sessions never collide; the reply names the plain key.
 
-    An agent turn runs in its own session, keyed `<session key>@<slug>`: its own RAM session (the
-    API engines build the system prompt only when that session is new, and Claude Code / Codex
-    resume its native thread), its own `_TG_SID_MAP` entry and its own stored conversation. Sharing
-    the plain session made the first turn's prompt stick: a plain turn then `agent=x` ran with
-    Naota's prompt, and `agent=x` then `agent=y` ran with x's. `@` never survives
-    `_cli_sess_key`, so no plain session can collide with an agent one. The reply still names the
-    plain session the client sent.
-
-    `project_id`: a valid result of `_cli_project`, attached to the conversation before the turn."""
+    `project_id` (from `_cli_project`) is attached to the conversation before the turn."""
     key = _cli_sess_key(session)
-    sess = _tg_session(key)
+    ram = _tg_session(key)
     if brain:
-        # Brain do client chọn, ghi vào phiên RAM y như lệnh /brain của Telegram. Không ghi thì
-        # mọi lượt CLI rơi vào brain mặc định, và người dùng nhiều brain sẽ hỏi nhầm kho.
+        # Record the client's brain on the RAM session like Telegram's /brain, or every CLI turn
+        # would land in the default brain.
         try:
             root = _brain_root(brain)
             if os.path.isdir(root):
-                sess["brain"] = root
-        except Exception:  # noqa: BLE001 - brain sai tên thì dùng mặc định, không phá lượt
+                ram["brain"] = root
+        except Exception:  # noqa: BLE001 - a bad name just keeps the default brain
             pass
-    turn_key = key + (f"@{agent['slug']}" if agent else "")
-    meta = {"chat_id": turn_key, "host": (host or "")[:64]}
-    out = await _tg_answer(message, meta=meta, progress=progress, channel="cli", agent=agent,
-                           project_id=project_id)
+    chat_key = f"{key}@{agent['slug']}" if agent else key
+    out = await _tg_answer(
+        message,
+        meta={"chat_id": chat_key, "host": (host or "")[:64]},
+        progress=progress,
+        channel="cli",
+        agent=agent,
+        project_id=project_id,
+    )
     return out, key
 
 
 def _cli_payload(out, key: str) -> dict:
-    """Đóng gói câu trả lời cho client. Lỗi (chuỗi) vẫn trả 200 kèm ok=false: lượt chat lỗi là
-    chuyện thường của một agent, không phải lỗi giao thức HTTP."""
-    if isinstance(out, dict):
-        return {"ok": True, "text": out.get("text") or "", "session": key,
-                "files": list(out.get("files") or []),
-                "ctx_path": out.get("ctx_path") or "legacy"}
-    return {"ok": False, "text": str(out or ""), "session": key, "files": [], "ctx_path": ""}
+    """Client envelope. A failed turn (a string) is still HTTP 200 with ok=false: an agent error is
+    normal chat business, not a protocol failure."""
+    if not isinstance(out, dict):
+        return {"ok": False, "text": str(out or ""), "session": key, "files": [], "ctx_path": ""}
+    return {
+        "ok": True,
+        "text": out.get("text") or "",
+        "session": key,
+        "files": list(out.get("files") or []),
+        "ctx_path": out.get("ctx_path") or "legacy",
+    }
 
 
 def _cli_checks(message: str, brain: str, session: str, agent: str, project: str):
-    """The checks /chat, /chat/stream and /chat/jobs run before a turn starts.
+    """Validation shared by /chat, /chat/stream and /chat/jobs before any turn starts.
 
-    Returns (agent, project_id, None) when the turn may run, or (None, "", a 400 response)."""
-    if not str(message or "").strip():
-        return None, "", JSONResponse({"ok": False, "error": localefmt.chu("message rỗng", "message is empty")},
-                                      status_code=400)
-    ag, error = _cli_agent(brain, session, agent)
-    if error:
-        return None, "", JSONResponse({"ok": False, "error": error}, status_code=400)
-    pid, error = _cli_project(brain, session, project, agent=ag)
-    if error:
-        return None, "", JSONResponse({"ok": False, "error": error}, status_code=400)
-    return ag, pid, None
+    Returns (agent, project_id, None) to proceed or (None, "", 400 response)."""
+    if str(message or "").strip() == "":
+        return None, "", _setup_error(localefmt.chu("message rỗng", "message is empty"))
+    resolved_agent, problem = _cli_agent(brain, session, agent)
+    if problem:
+        return None, "", _setup_error(problem)
+    project_id, problem = _cli_project(brain, session, project, agent=resolved_agent)
+    if problem:
+        return None, "", _setup_error(problem)
+    return resolved_agent, project_id, None
 
 
 @app.post("/chat")
 async def chat_once(message: str = Form(...), brain: str = Form(""),
                     session: str = Form(""), host: str = Form(""), agent: str = Form(""),
                     project: str = Form("")):
-    """Một lượt chat, đồng bộ. Trả câu trả lời cuối cùng.
+    """One synchronous turn; returns the final answer.
 
-    KHÔNG đặt trần thời gian riêng: một lượt agentic có thể chạy vài phút và cắt ngang giữa
-    chừng là mất luôn công đã bỏ ra. Client tự chọn thời gian chờ; muốn thấy tiến độ thì dùng
-    /chat/stream.
+    There is deliberately no server-side timeout: an agentic turn may take minutes and cutting it wastes
+    the work. Clients choose their own wait, or use /chat/stream to watch progress.
 
-    `agent` (optional) = slug of an agent of the chosen brain: the turn runs with that agent's
-    prompt, skills and model, in its own session. An agent missing from the brain, or a brain
-    that does not exist, is a 400.
-
-    `project` (optional) = id or name of a project of the chosen brain: the conversation is
-    attached to it before this turn (and stays there), so its rules apply from the first message.
-    A project missing from the brain, or sent together with `agent`, is a 400.
-    """
-    ag, pid, bad = _cli_checks(message, brain, session, agent, project)
-    if bad is not None:
-        return bad
-    out, key = await _cli_turn(message, brain, session, host, agent=ag, project_id=pid)
+    `agent` (optional): slug of an agent in the chosen brain; the turn uses its prompt, skills and model
+    in a dedicated session. `project` (optional): id or name of a project in that brain, attached to the
+    conversation before the turn. Unknown agent/project/brain, or both together, answer 400."""
+    resolved_agent, project_id, rejection = _cli_checks(message, brain, session, agent, project)
+    if rejection is not None:
+        return rejection
+    out, key = await _cli_turn(message, brain, session, host, agent=resolved_agent, project_id=project_id)
     return _cli_payload(out, key)
 
 
@@ -37186,52 +37464,47 @@ async def chat_once(message: str = Form(...), brain: str = Form(""),
 async def chat_stream(message: str = Form(...), brain: str = Form(""),
                       session: str = Form(""), host: str = Form(""), agent: str = Form(""),
                       project: str = Form("")):
-    """Cùng một lượt, nhưng đẩy tiến độ về ngay khi có (SSE).
+    """The same turn as Server-Sent Events, pushing progress as it happens.
 
-    Gói đi theo ĐÚNG quy ước của WebSocket dashboard (`{"type": ...}`) để client không phải
-    học giao thức thứ hai. Hiện phát `status` (tiến độ, tên tool đang gọi) rồi `response`
-    (câu trả lời cuối). Nói rõ giới hạn thay vì hứa suông: đây KHÔNG phải stream từng chữ -
-    stream từng chữ nằm ở đường WebSocket, và kéo nó ra khỏi vòng đời WebSocket là một việc
-    lớn hơn hẳn, để dành cho bản sau.
+    Packets follow the dashboard WebSocket convention (`{"type": ...}`): `status` updates (progress, tool
+    names) then the final `response`. This is not token streaming, which stays on the WebSocket path.
+    Clients must silently ignore unknown types, since new ones may appear.
 
-    Client PHẢI bỏ qua im lặng mọi `type` nó chưa biết: server thêm loại gói mới là chuyện
-    thường, và một CLI cũ không được vỡ vì điều đó.
+    `agent` and `project` behave as on /chat and are validated before the stream opens (after that the
+    status is already 200)."""
+    resolved_agent, project_id, rejection = _cli_checks(message, brain, session, agent, project)
+    if rejection is not None:
+        return rejection
 
-    `agent` and `project` as on /chat. Checked BEFORE the stream opens: once it is open the status
-    is already 200.
-    """
-    ag, pid, bad = _cli_checks(message, brain, session, agent, project)
-    if bad is not None:
-        return bad
+    outbox: asyncio.Queue = asyncio.Queue()
+    finished = object()
 
-    hang = asyncio.Queue()
+    async def _report(note):
+        await outbox.put({"type": "status", "content": str(note or "")})
 
-    async def _progress(s):
-        await hang.put({"type": "status", "content": str(s or "")})
-
-    async def _chay():
+    async def _work():
         try:
-            out, key = await _cli_turn(message, brain, session, host, progress=_progress, agent=ag,
-                                       project_id=pid)
-            await hang.put({"type": "response", **_cli_payload(out, key)})
-        except Exception as exc:  # noqa: BLE001 - lỗi phải tới được client, không nuốt
-            await hang.put({"type": "error", "content": f"{type(exc).__name__}: {exc}"})
+            try:
+                out, key = await _cli_turn(
+                    message, brain, session, host, progress=_report, agent=resolved_agent, project_id=project_id
+                )
+                packet = {"type": "response", **_cli_payload(out, key)}
+            except Exception as exc:  # noqa: BLE001 - the client must see the failure
+                packet = {"type": "error", "content": f"{type(exc).__name__}: {exc}"}
+            await outbox.put(packet)
         finally:
-            await hang.put(None)
+            await outbox.put(finished)
 
-    async def _phat():
-        viec = asyncio.create_task(_chay())
+    async def _events():
+        worker = asyncio.create_task(_work())
         try:
-            while True:
-                goi = await hang.get()
-                if goi is None:
-                    break
-                yield "data: " + json.dumps(goi, ensure_ascii=False) + "\n\n"
+            while (packet := await outbox.get()) is not finished:
+                yield f"data: {json.dumps(packet, ensure_ascii=False)}\n\n"
         finally:
-            if not viec.done():
-                viec.cancel()
+            if not worker.done():
+                worker.cancel()
 
-    return StreamingResponse(_phat(), media_type="text/event-stream",
+    return StreamingResponse(_events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
@@ -37239,597 +37512,658 @@ _CHAT_JOBS = chat_jobs.ChatJobs(cfgmod.STATE_DIR / "chat_jobs.json")
 
 
 def _chat_job_owner(request: Request) -> str:
-    """Who owns a job: the API token that called, else the signed-in owner (cookie, or a server with
-    no login gate). Jobs never cross owners, so one token cannot read another token's answers."""
-    tid = str(getattr(request.state, "api_token_id", "") or "")
-    if not tid and _bearer(request):
-        # No gate on this server, so the middleware never checked the token: resolve it here so two
-        # tokens still keep their jobs apart.
-        entry = cfgmod.verify_api_token(_bearer(request), duong_dan_router(request))
-        tid = str((entry or {}).get("id") or "")
-    return ("token:" + tid) if tid else "owner"
+    """Job owner: the calling API token, otherwise the signed-in owner (cookie, or no login gate).
+    Jobs are partitioned by owner so one token can never read another token's answers."""
+    token_id = str(getattr(request.state, "api_token_id", "") or "")
+    bearer = _bearer(request)
+    if not token_id and bearer:
+        # Without a login gate the middleware skipped the token; resolve it here to keep tokens apart.
+        entry = cfgmod.verify_api_token(bearer, duong_dan_router(request))
+        token_id = str((entry or {}).get("id") or "")
+    if token_id:
+        return "token:" + token_id
+    return "owner"
 
 
 @app.post("/chat/jobs")
 async def chat_job_start(request: Request, message: str = Form(...), brain: str = Form(""),
                          session: str = Form(""), host: str = Form(""), agent: str = Form(""),
                          project: str = Form("")):
-    """Start a /chat turn in the background and answer at once with `{"ok": true, "job_id"}`.
+    """Queue a /chat turn in the background and reply immediately with `{"ok": true, "job_id"}`.
 
-    Same fields and same 400s as /chat, checked before anything starts. Poll
-    `GET /chat/jobs/{job_id}` for the answer. 429 when this caller already has too many running jobs,
-    409 when this conversation (session plus agent) already has one running.
-    """
-    ag, pid, bad = _cli_checks(message, brain, session, agent, project)
-    if bad is not None:
-        return bad
-    lane = _cli_sess_key(session) + (f"@{ag['slug']}" if ag else "")
+    Accepts the /chat fields with the same 400 checks. Poll `GET /chat/jobs/{job_id}` for the result.
+    429 when the caller already runs too many jobs, 409 when this conversation (session + agent) has one."""
+    resolved_agent, project_id, rejection = _cli_checks(message, brain, session, agent, project)
+    if rejection is not None:
+        return rejection
+    lane = _cli_sess_key(session)
+    if resolved_agent:
+        lane += f"@{resolved_agent['slug']}"
 
-    async def _runner():
-        out, key = await _cli_turn(message, brain, session, host, agent=ag, project_id=pid)
+    async def _job():
+        out, key = await _cli_turn(message, brain, session, host, agent=resolved_agent, project_id=project_id)
         return _cli_payload(out, key)
 
-    job_id, reason = _CHAT_JOBS.start(_chat_job_owner(request), lane, _runner)
-    if reason == "busy_owner":
-        return JSONResponse({"ok": False, "error": localefmt.chu(
-            f"Đang có {chat_jobs.MAX_RUNNING_PER_OWNER} job chạy, chờ một job xong rồi gửi tiếp",
-            f"{chat_jobs.MAX_RUNNING_PER_OWNER} jobs are already running, wait for one to finish")},
-            status_code=429)
-    if reason == "busy_lane":
-        return JSONResponse({"ok": False, "error": localefmt.chu(
+    job_id, refusal = _CHAT_JOBS.start(_chat_job_owner(request), lane, _job)
+    if refusal == "busy_owner":
+        cap = chat_jobs.MAX_RUNNING_PER_OWNER
+        return _setup_error(localefmt.chu(
+            f"Đang có {cap} job chạy, chờ một job xong rồi gửi tiếp",
+            f"{cap} jobs are already running, wait for one to finish",
+        ), 429)
+    if refusal == "busy_lane":
+        return _setup_error(localefmt.chu(
             "Phiên này đang có một job chạy, chờ nó xong rồi gửi tiếp",
-            "This session already has a running job, wait for it to finish")}, status_code=409)
+            "This session already has a running job, wait for it to finish",
+        ), 409)
     return {"ok": True, "job_id": job_id}
 
 
 @app.get("/chat/jobs/{job_id}")
 async def chat_job_status(job_id: str, request: Request):
-    """`{"ok", "job_id", "status": running|done|error, "created_at", "finished_at"}`, plus the /chat payload
-    (`text`, `session`, `files`, `ctx_path`) when done, or `error` when it failed. 404 for an unknown or
-    expired id, and for a job another caller started."""
-    view = _CHAT_JOBS.get(_chat_job_owner(request), job_id)
-    if view is None:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có job này", "No such job")},
-                            status_code=404)
-    return {"ok": True, **view}
+    """Job state `{"ok", "job_id", "status": running|done|error, "created_at", "finished_at"}`, with the
+    /chat payload once done or `error` on failure. Unknown, expired or foreign ids answer 404."""
+    snapshot = _CHAT_JOBS.get(_chat_job_owner(request), job_id)
+    if snapshot is None:
+        return _setup_error(localefmt.chu("Không có job này", "No such job"), 404)
+    return {"ok": True, **snapshot}
 
 
 @app.post("/chat/external")
 async def chat_external(payload: dict = Body(...)):
-    """Save finished turns of the owner's own Claude Code or Codex session into Naota (owner, 20/11/2026).
+    """Import finished turns from the owner's own Claude Code or Codex session (owner request, 20/11/2026).
 
-    Called by `tools/naota-sync/naota_sync.py`, the Claude Code Stop hook and Codex `notify` program, with an API
-    token (scope `chat` is enough). Body: {"source": "claude-code"|"codex", "session": id, "project": folder name,
-    "turns": [{"id", "user", "assistant"}]}, or {"check": true} to test the URL and token without saving anything.
-    Runs no Naota turn: see `chat_bridge.log_transcript`. 409 when the owner is chatting in that conversation right
-    now (the hook keeps the turns and sends them next time)."""
+    Sent by `tools/naota-sync/naota_sync.py` (Claude Code Stop hook / Codex `notify`) with an API token
+    (scope `chat`). Body: {"source": "claude-code"|"codex", "session", "project", "turns": [{"id", "user",
+    "assistant"}]}, or {"check": true} to verify URL and token only. No Naota turn runs
+    (`chat_bridge.log_transcript`). 409 while the owner is chatting in that conversation; the hook retries."""
     if payload.get("check"):
         return {"ok": True, "sources": sorted(chat_bridge.TRANSCRIPT_SOURCES)}
-    out = await chat_bridge.log_transcript(payload.get("source") or "", payload.get("session") or "",
-                                           payload.get("turns"), str(payload.get("project") or ""))
-    if out.get("ok"):
-        return out
-    return JSONResponse(out, status_code=409 if out.get("busy") else 400)
+    logged = await chat_bridge.log_transcript(
+        payload.get("source") or "",
+        payload.get("session") or "",
+        payload.get("turns"),
+        str(payload.get("project") or ""),
+    )
+    if logged.get("ok"):
+        return logged
+    return JSONResponse(logged, status_code=409 if logged.get("busy") else 400)
+
+
+def _tg_bot_alive() -> bool:
+    bot = _TG_BOT
+    return bool(bot and bot._task and not bot._task.done())
 
 
 @app.post("/telegram/send-file")
 async def telegram_send_file(payload: dict = Body(...)):
-    """Gửi 1 file qua Telegram tới chat whitelist. Agent gọi bằng curl từ localhost
-    (miễn đăng nhập qua _AUTH_LOCAL_EXACT - request từ ngoài vẫn bị chặn).
-    Body: {"path": "<đường dẫn tuyệt đối>", "caption": "<mô tả ngắn>", "chat_id": "<id người hỏi>"}.
-    ĐA PHIÊN: có chat_id (và trong whitelist) → gửi ĐÚNG người đang hỏi + dedupe theo phiên họ;
-    thiếu chat_id → gửi chủ bot (ID đầu whitelist) như cũ. Ảnh/tệp Naota tạo trong lượt nay tự đính
-    kèm về đúng người qua auto-attach (collect_turn_files), nên đường curl này ít khi cần cho chat."""
-    path = str((payload or {}).get("path", "")).strip().strip('"')
-    caption = str((payload or {}).get("caption", "")).strip()
-    chat_id = str((payload or {}).get("chat_id", "")).strip()
-    if not (_TG_BOT and _TG_BOT._task and not _TG_BOT._task.done()):
+    """Send one file over Telegram to a whitelisted chat. Agents call it with curl from localhost
+    (exempt from login via _AUTH_LOCAL_EXACT; outside callers stay blocked).
+    Body: {"path": "<absolute path>", "caption": "<short note>", "chat_id": "<asker id>"}.
+    A whitelisted chat_id gets the file and the dedupe of its own session; without one the file goes to
+    the bot owner (first whitelisted id). Files made during a turn are auto-attached anyway
+    (collect_turn_files), so chats rarely need this."""
+    body = payload or {}
+    path = str(body.get("path", "")).strip().strip('"')
+    caption = str(body.get("caption", "")).strip()
+    chat_id = str(body.get("chat_id", "")).strip()
+    if not _tg_bot_alive():
         return {"ok": False, "error": "Bot Telegram chưa chạy (bật ở Settings → Telegram)."}
     if not path:
         return {"ok": False, "error": "Thiếu path"}
-    # chỉ nhận chat_id nằm trong whitelist (chống gửi tới ID lạ); ngoài whitelist → về chủ bot
-    target = chat_id if (chat_id and chat_id in (_TG_BOT.chat_ids or [])) else None
-    ok, err = await _TG_BOT.send_file(path, caption, chat=target)
-    if ok:
-        # ghi nhận vào ĐÚNG phiên để auto-attach cuối lượt không gửi lại file này lần nữa
-        try:
-            sess = _TG_SESS.get(chat_id) if chat_id else None
-            if sess is not None:
-                sess["sent"].add(os.path.normcase(os.path.normpath(os.path.abspath(path))))
-        except Exception:
-            pass
-        # The same record every send path keeps, checked by the end of the turn on any channel.
-        delivery_ledger.note(target or ((_TG_BOT.chat_ids or [""])[0]), files=[path])
-    return {"ok": ok, "error": err}
+    whitelist = _TG_BOT.chat_ids or []
+    # Unknown ids never receive anything: they fall back to the bot owner.
+    recipient = chat_id if chat_id and chat_id in whitelist else None
+    sent, problem = await _TG_BOT.send_file(path, caption, chat=recipient)
+    if not sent:
+        return {"ok": sent, "error": problem}
+    # Mark the file as sent on that session so the end-of-turn auto-attach skips it.
+    try:
+        ram = _TG_SESS.get(chat_id) if chat_id else None
+        if ram is not None:
+            ram["sent"].add(os.path.normcase(os.path.normpath(os.path.abspath(path))))
+    except Exception:
+        pass
+    # Shared delivery record every send path writes; any channel's turn end reads it.
+    delivery_ledger.note(recipient or (_TG_BOT.chat_ids or [""])[0], files=[path])
+    return {"ok": sent, "error": problem}
 
 
-# ============================================================
-# Lệnh "/" hệ thống của khung chat web: /compact /status /memory /plan /goal.
-# Lõi dùng chung với Telegram nằm ở lenh_he_thong.py; phần dưới chỉ là lớp HTTP mỏng.
-# Đặt SAU route cuối cùng có chủ ý: tests/python/route_table.json giữ thứ tự đăng ký route, nên
-# thêm route ở giữa file làm dịch số thứ tự của mọi route đứng sau, và xung đột với mọi PR khác
-# cũng đụng bảng đó.
-# ============================================================
+# ------------------------------------------------------------------
+# Web chat system commands: /compact /status /memory /plan /goal.
+# The core shared with Telegram lives in lenh_he_thong.py; these are thin HTTP wrappers.
+# They sit after the last route on purpose: tests/python/route_table.json records registration
+# order, and a route added mid-file renumbers everything after it and collides with other PRs.
+# ------------------------------------------------------------------
 
-@app.post("/sessions/{session_id}/compact")
-async def sessions_compact(session_id: str):
-    """`/compact` trong khung chat: nén hội thoại NGAY, không đợi ngưỡng tự động.
-
-    Cách nén tuỳ bộ não của phiên (engine API gấp vào tóm tắt, engine gói thuê bao xoay mạch
-    native) - xem `lenh_he_thong.nen_phien`. Từ chối khi phiên đang trả lời: nén giữa chừng là
-    đổi lịch sử ngay dưới chân một lượt đang đọc nó.
-    """
-    st = get_store()
-    row = st.get_session(session_id)
-    if not row:
-        return JSONResponse({"error": localefmt.chu("phiên không tồn tại", "session does not exist")}, status_code=404)
+def _chat_session_busy_or_missing(store, session_id: str):
+    """404 for an unknown session, 409 while it is answering, else None."""
+    if not store.get_session(session_id):
+        return JSONResponse({"error": localefmt.chu("phiên không tồn tại", "session does not exist")},
+                            status_code=404)
     if _CHAT_RUNTIME.get_job(session_id):
         return JSONResponse({"error": localefmt.chu("phiên đang trả lời", "session is still answering"),
                              "ly_do": "dang_chay"}, status_code=409)
-    mcfg = cfgmod.read_settings().get("model", {})
-    prov, kind, api_key, api_model = _chat_provider_for_session(mcfg, row)
-    res = await lenh_he_thong.nen_phien(
-        st, session_id, kind=kind, prov=prov, api_key=api_key, model=api_model,
-        api_stream=_api_stream)
-    res["provider"] = prov
-    res["model"] = api_model or ""
-    return res
+    return None
+
+
+@app.post("/sessions/{session_id}/compact")
+async def sessions_compact(session_id: str):
+    """`/compact` from the chat box: compress the conversation now instead of at the automatic threshold.
+
+    How depends on the session's engine (API engines fold into a summary, subscription engines rotate
+    their native thread), see `lenh_he_thong.nen_phien`. Refused while a turn is reading the history."""
+    chat_db = get_store()
+    blocked = _chat_session_busy_or_missing(chat_db, session_id)
+    if blocked is not None:
+        return blocked
+    session = chat_db.get_session(session_id)
+    models = cfgmod.read_settings().get("model", {})
+    provider, kind, api_key, api_model = _chat_provider_for_session(models, session)
+    result = await lenh_he_thong.nen_phien(
+        chat_db, session_id, kind=kind, prov=provider, api_key=api_key, model=api_model, api_stream=_api_stream
+    )
+    result["provider"] = provider
+    result["model"] = api_model or ""
+    return result
 
 
 _DONG_TEP_CUOI = re.compile(r"(?:\s*\n\U0001F4CE [^\n]*)+\s*$")
 
 
+def _fold_whitespace(value) -> str:
+    return " ".join(str(value or "").split())
+
+
 def _tim_tin_tua_lai(msgs, text: str, nth: int = 0):
-    """The stored user message the Rewind button points at: counted from the END, the (nth+1)-th user message whose
-    typed text equals `text` (whitespace folded). The bubble only knows the typed text; the stored content may carry
-    the context blocks the dashboard puts in front (`share_render.chu_nguoi_go`, the same rule as the bubble's
-    chuNguoiGo) and the attachment lines a message sent mid-turn gets at the end. Equality, not "contains": "ok" must
-    not match a later "ok làm đi", because the dashboard counts `nth` by equality."""
-    gon = lambda s: " ".join(str(s or "").split())
-    can = gon(text)
-    if not can:
+    """Locate the stored user message a Rewind button refers to: scanning from the end, the (nth+1)-th user
+    message whose typed text equals `text` after folding whitespace.
+
+    Stored content can carry the dashboard's leading context blocks (`share_render.chu_nguoi_go`, mirrored by
+    the bubble's chuNguoiGo) and trailing attachment lines, so both are stripped first. Matching is exact,
+    never "contains", because the dashboard counts `nth` by equality ("ok" must not hit "ok làm đi")."""
+    target = _fold_whitespace(text)
+    if not target:
         return None
-    for m in reversed(msgs):
-        if m.get("role") != "user":
+    remaining = nth
+    for message in reversed(msgs):
+        if message.get("role") != "user":
             continue
-        if gon(_DONG_TEP_CUOI.sub("", share_render.chu_nguoi_go(m.get("content") or ""))) != can:
+        typed = share_render.chu_nguoi_go(message.get("content") or "")
+        if _fold_whitespace(_DONG_TEP_CUOI.sub("", typed)) != target:
             continue
-        if nth <= 0:
-            return m
-        nth -= 1
+        if remaining <= 0:
+            return message
+        remaining -= 1
     return None
 
 
 @app.post("/sessions/{session_id}/rewind")
 async def sessions_rewind(session_id: str, text: str = Form(...), nth: int = Form(0)):
-    """Rewind button under a question in the chat: delete that question and everything after it, so the
-    conversation continues from just before it. The dashboard then puts the question back in the composer.
+    """Rewind under a chat question: remove it and every later message so the chat resumes just before it;
+    the dashboard then refills the composer with that question.
 
-    The engines' native threads still hold the deleted turns, so they are dropped like `/compact` drops them: the next
-    turn opens a fresh thread seeded from the remaining transcript. A compaction summary that covers deleted turns is
-    dropped too. Refused while the chat is answering, like `/compact`.
-    """
-    st = get_store()
-    if not st.get_session(session_id):
-        return JSONResponse({"error": localefmt.chu("phiên không tồn tại", "session does not exist")}, status_code=404)
-    if _CHAT_RUNTIME.get_job(session_id):
-        return JSONResponse({"error": localefmt.chu("phiên đang trả lời", "session is still answering"),
-                             "ly_do": "dang_chay"}, status_code=409)
-    tin = _tim_tin_tua_lai(st.get_messages(session_id), text, max(0, int(nth or 0)))
-    if not tin:
+    Native engine threads still contain the removed turns, so they are dropped as `/compact` does and the
+    next turn reseeds from what remains; a compaction summary covering removed turns goes too. Refused
+    while the chat is answering."""
+    chat_db = get_store()
+    blocked = _chat_session_busy_or_missing(chat_db, session_id)
+    if blocked is not None:
+        return blocked
+    anchor = _tim_tin_tua_lai(chat_db.get_messages(session_id), text, max(0, int(nth or 0)))
+    if not anchor:
         return JSONResponse({"error": localefmt.chu("không tìm thấy câu này trong hội thoại đã lưu",
                                                     "this message is not in the saved conversation"),
                              "ly_do": "khong_thay"}, status_code=404)
-    da_xoa = st.rewind_from(session_id, int(tin["id"]))
-    con = [m for m in st.get_messages(session_id)
-           if m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()]
-    sess = st.get_session(session_id) or {}
-    if int(sess.get("compact_count") or 0) > len(con):
-        st.set_compact(session_id, "", 0)
-    mach = st.clear_native_threads(session_id)
-    st.mark_thread_rotated(session_id)
-    st.set_last_input_tokens(session_id, 0)
-    limit_resume.REGISTRY.cancel(session_id)   # a pending quota rerun would answer the deleted question
-    return {"ok": True, "deleted": da_xoa, "remaining": st.count_messages(session_id), "threads": mach}
+    removed = chat_db.rewind_from(session_id, int(anchor["id"]))
+    kept = sum(
+        1 for m in chat_db.get_messages(session_id)
+        if m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()
+    )
+    summary_span = int((chat_db.get_session(session_id) or {}).get("compact_count") or 0)
+    if summary_span > kept:
+        chat_db.set_compact(session_id, "", 0)
+    dropped_threads = chat_db.clear_native_threads(session_id)
+    chat_db.mark_thread_rotated(session_id)
+    chat_db.set_last_input_tokens(session_id, 0)
+    # A queued quota rerun would otherwise answer the question that was just removed.
+    limit_resume.REGISTRY.cancel(session_id)
+    return {
+        "ok": True,
+        "deleted": removed,
+        "remaining": chat_db.count_messages(session_id),
+        "threads": dropped_threads,
+    }
 
 
 @app.get("/slash/status")
 async def slash_status(session_id: str = Query(""), brain: str = Query("brain")):
-    """`/status` trong khung chat: engine + model THẬT của phiên, brain, và phiên có đang chạy không.
+    """`/status` from the chat box: the session's real engine and model, brain, and whether it is running.
 
-    Một endpoint gộp thay vì để trình duyệt tự ráp từ /settings + /sessions/{id}/meta: ở đây
-    mới có `_chat_provider_for_session`, tức đúng luật server dùng để CHẠY lượt kế tiếp (ghim
-    hỏng thì rơi về mặc định chung). Ráp phía client là hai nơi nói hai chuyện khác nhau.
-    """
-    mcfg = cfgmod.read_settings().get("model", {})
-    row = get_store().get_session(session_id) if session_id else None
-    prov, kind, _key, model = _chat_provider_for_session(mcfg, row or {})
-    d = _provider_def(prov) or {}
+    Served as one endpoint because only here does `_chat_provider_for_session` apply the exact rule the
+    next turn will run with (a broken pin falls back to the default); assembling it client-side drifted."""
+    models = cfgmod.read_settings().get("model", {})
+    session = (get_store().get_session(session_id) if session_id else None) or {}
+    provider, kind, _key, model = _chat_provider_for_session(models, session)
+    definition = _provider_def(provider) or {}
+
+    def _count(field: str) -> int:
+        return int(session.get(field) or 0)
+
     return {
-        "provider": prov, "provider_label": d.get("label") or prov, "kind": kind,
+        "provider": provider,
+        "provider_label": definition.get("label") or provider,
+        "kind": kind,
         "model": model or "",
-        "pinned": bool((row or {}).get("pinned_provider")),
+        "pinned": bool(session.get("pinned_provider")),
         "brain": brain_label.display(_brain_root(brain)),
         "session_id": session_id or "",
-        "msg_count": int((row or {}).get("msg_count") or 0),
-        "last_input_tokens": int((row or {}).get("last_input_tokens") or 0),
-        "compact_count": int((row or {}).get("compact_count") or 0),
+        "msg_count": _count("msg_count"),
+        "last_input_tokens": _count("last_input_tokens"),
+        "compact_count": _count("compact_count"),
         "running": bool(session_id and _CHAT_RUNTIME.get_job(session_id)),
         "version": _app_version(),
     }
 
 
 def _doc_muc_luc_bo_nho(brain: str, toi_da: int = 20000) -> dict:
-    """Mục lục bộ nhớ dài hạn của brain: `memory/MEMORY.md` + số file chi tiết trong `facts/`.
+    """The brain's long-term memory index (`memory/MEMORY.md`) plus how many detail files sit in `facts/`.
 
-    Chữ thường `memory/` là cố ý (Linux coi `Memory/` là thư mục khác mà Naota không bao giờ
-    mở - xem CLAUDE.md, mục Long-term memory).
-    """
+    The folder is lowercase on purpose: on Linux `Memory/` is a different folder Naota never reads."""
     root = Path(_brain_root(brain))
-    f = root / "memory" / "MEMORY.md"
+    memory_dir = root / "memory"
+    index_file = memory_dir / "MEMORY.md"
     try:
-        text = f.read_text(encoding="utf-8", errors="replace") if f.is_file() else ""
+        content = index_file.read_text(encoding="utf-8", errors="replace") if index_file.is_file() else ""
     except OSError:
-        text = ""
+        content = ""
     try:
-        so_fact = sum(1 for _ in (root / "memory" / "facts").glob("*.md"))
+        fact_count = len(list((memory_dir / "facts").glob("*.md")))
     except OSError:
-        so_fact = 0
-    return {"text": text[:toi_da], "cat_bot": len(text) > toi_da, "facts": so_fact,
-            "path": "memory/MEMORY.md", "brain": brain_label.display(root)}
+        fact_count = 0
+    return {
+        "text": content[:toi_da],
+        "cat_bot": len(content) > toi_da,
+        "facts": fact_count,
+        "path": "memory/MEMORY.md",
+        "brain": brain_label.display(root),
+    }
 
 
 @app.get("/slash/memory")
 async def slash_memory(brain: str = Query("brain")):
-    """`/memory` trong khung chat: mục lục bộ nhớ dài hạn của brain đang chọn."""
+    """`/memory` from the chat box: the long-term memory index of the selected brain."""
     return await asyncio.to_thread(_doc_muc_luc_bo_nho, brain)
+
+
+def _typed_during_goal(raw: str) -> list:
+    """`them` decoded: a JSON list of what the owner typed while the goal ran; anything else is []."""
+    if not (raw or "").strip():
+        return []
+    try:
+        decoded = json.loads(raw)
+    except ValueError:
+        return []
+    return [str(item) for item in decoded] if isinstance(decoded, list) else []
 
 
 @app.post("/slash/block")
 async def slash_block(kind: str = Form(...), dk: str = Form(""), vong: int = Form(1),
                       toi_da: int = Form(lenh_he_thong.GOAL_MAX_ROUNDS), left: str = Form(""),
                       them: str = Form("")):
-    """Khối chỉ dẫn của `/plan` và `/goal` cho khung chat web.
+    """Instruction block for `/plan` and `/goal` in the web chat.
 
-    Máy chủ là nguồn DUY NHẤT của chữ trong khối (Telegram dùng chung `lenh_he_thong`): trình
-    duyệt xin ở đây chứ không chép chữ sang JS, kẻo hai bản lệch nhau mà không test nào thấy.
-    """
+    The server is the only author of this text (Telegram shares `lenh_he_thong`); the browser fetches it
+    instead of keeping a JS copy that could silently drift."""
     if kind == "plan":
         return {"block": lenh_he_thong.khoi_ke_hoach()}
-    if kind == "goal":
-        if not (dk or "").strip():
-            return JSONResponse({"error": localefmt.chu("thiếu điều kiện của mục tiêu", "missing the goal condition")},
-                                status_code=400)
-        toi_da = max(1, min(int(toi_da), 20))
-        vong = max(1, min(int(vong), toi_da))
-        # 2026-11-16: `them` = JSON list of what the owner typed while the goal ran (folded into the goal).
-        try:
-            _them = json.loads(them) if (them or "").strip() else []
-        except ValueError:
-            _them = []
-        _them = [str(x) for x in _them] if isinstance(_them, list) else []
-        return {"block": lenh_he_thong.khoi_muc_tieu(dk, vong, toi_da, left, _them)}
-    return JSONResponse({"error": localefmt.chu("kind phải là plan hoặc goal", "kind must be plan or goal")},
-                        status_code=400)
+    if kind != "goal":
+        return JSONResponse({"error": localefmt.chu("kind phải là plan hoặc goal", "kind must be plan or goal")},
+                            status_code=400)
+    if not (dk or "").strip():
+        return JSONResponse({"error": localefmt.chu("thiếu điều kiện của mục tiêu", "missing the goal condition")},
+                            status_code=400)
+    ceiling = min(max(int(toi_da), 1), 20)
+    round_no = min(max(int(vong), 1), ceiling)
+    return {"block": lenh_he_thong.khoi_muc_tieu(dk, round_no, ceiling, left, _typed_during_goal(them))}
 
 
-# ============================================================
-# Bộ phán xử hội thoại nhóm. Đặt sau route cuối của file để `route_table.json` chỉ thêm dòng
-# cuối, không dịch số thứ tự các route khác (giảm xung đột giữa các PR chạy song song).
-# ============================================================
+# ------------------------------------------------------------------
+# Group-chat reply judge. Kept after the file's last route so `route_table.json` only grows at
+# the end instead of renumbering, which keeps parallel PRs from colliding.
+# ------------------------------------------------------------------
 def _rp_bot(bot_id: str):
-    bot = chatbot_store.get_bot(bot_id)
-    if not bot:
-        return None, JSONResponse({"ok": False, "error": chatbot_store.LOI_KHONG_CO_BOT}, status_code=404)
-    return bot, None
+    found = chatbot_store.get_bot(bot_id)
+    if found:
+        return found, None
+    return None, JSONResponse({"ok": False, "error": chatbot_store.LOI_KHONG_CO_BOT}, status_code=404)
+
+
+_RP_CASE_FIELDS = ("id", "chat_id", "ts", "text", "correct_verdict", "reason", "source", "weight")
 
 
 @app.get("/chatbots/{bot_id}/reply-policy")
 async def reply_policy_state(bot_id: str, limit: int = Query(100), only_silent: bool = Query(False),
                              chat_id: str = Query("")):
-    """Trạng thái bộ phán xử của một bot: cấu hình, quyết định gần đây (KỂ CẢ lúc bot im), ca đã học, bài học
-    và độ lệch ngưỡng từng cuộc chat. Bot chưa từng bật thì không đụng kho (không sinh file rỗng)."""
-    bot, err = _rp_bot(bot_id)
-    if err:
-        return err
-    cfg = chatbot_reply_policy.normalize_config(bot.get("reply_policy"))
-    out = {"ok": True, "config": cfg, "stats": {"decisions": 0, "silent": 0, "labeled": 0, "cases": 0,
-                                               "cases_bootstrap": 0, "lessons": 0},
-           "decisions": [], "cases": [], "lessons": [], "offsets": [], "role_profile": ""}
-    if not chatbot_reply_policy_store.db_path().exists():
-        return out
-    st_ = chatbot_reply_policy_store
-    out["stats"] = st_.stats(bot_id)
-    out["decisions"] = st_.recent_decisions(bot_id, limit=limit, chat_id=chat_id, only_silent=only_silent)
-    out["cases"] = [{k: c[k] for k in ("id", "chat_id", "ts", "text", "correct_verdict", "reason", "source", "weight")}
-                    for c in st_.list_cases(bot_id, limit=100)]
-    out["lessons"] = st_.list_lessons(bot_id)
-    out["offsets"] = st_.list_offsets(bot_id)
-    prof = st_.get_role_profile(bot_id)
-    out["role_profile"] = (prof or {}).get("generated_text", "")
-    return out
+    """A bot's judge state: config, recent decisions (silent ones included), learned cases, lessons and
+    per-chat threshold offsets. A bot that never used it leaves the store untouched (no empty file)."""
+    bot, missing = _rp_bot(bot_id)
+    if missing:
+        return missing
+    state = {
+        "ok": True,
+        "config": chatbot_reply_policy.normalize_config(bot.get("reply_policy")),
+        "stats": dict.fromkeys(("decisions", "silent", "labeled", "cases", "cases_bootstrap", "lessons"), 0),
+        "decisions": [],
+        "cases": [],
+        "lessons": [],
+        "offsets": [],
+        "role_profile": "",
+    }
+    rp_db = chatbot_reply_policy_store
+    if not rp_db.db_path().exists():
+        return state
+    state["stats"] = rp_db.stats(bot_id)
+    state["decisions"] = rp_db.recent_decisions(bot_id, limit=limit, chat_id=chat_id, only_silent=only_silent)
+    state["cases"] = [
+        {field: case[field] for field in _RP_CASE_FIELDS} for case in rp_db.list_cases(bot_id, limit=100)
+    ]
+    state["lessons"] = rp_db.list_lessons(bot_id)
+    state["offsets"] = rp_db.list_offsets(bot_id)
+    state["role_profile"] = (rp_db.get_role_profile(bot_id) or {}).get("generated_text", "")
+    return state
 
 
 @app.post("/chatbots/{bot_id}/reply-policy/label")
 async def reply_policy_label(bot_id: str, decision_id: int = Form(...), thumb: str = Form(...)):
-    """Chủ bấm 👍 (up) hoặc 👎 (down) trên một quyết định. Nhãn nặng nhất."""
-    bot, err = _rp_bot(bot_id)
-    if err:
-        return err
+    """Owner's thumbs up (up) or down (down) on one decision; the strongest label there is."""
+    bot, missing = _rp_bot(bot_id)
+    if missing:
+        return missing
     profile = chatbot_runtime._rp_profile(bot, with_role=False)
-    label = chatbot_reply_policy.owner_label(chatbot_reply_policy_store, profile, decision_id, thumb)
-    if not label:
-        return JSONResponse({"ok": False, "error": localefmt.chu(
-                                "Không gắn được nhãn (quyết định không thuộc bot này, hoặc nút lạ)",
-                                "Could not apply the label (the decision does not belong to this bot, or "
-                                "the button is unknown)")},
-                            status_code=400)
-    return {"ok": True, "label": label}
+    applied = chatbot_reply_policy.owner_label(chatbot_reply_policy_store, profile, decision_id, thumb)
+    if applied:
+        return {"ok": True, "label": applied}
+    return _setup_error(localefmt.chu(
+        "Không gắn được nhãn (quyết định không thuộc bot này, hoặc nút lạ)",
+        "Could not apply the label (the decision does not belong to this bot, or the button is unknown)",
+    ))
 
 
 @app.post("/chatbots/{bot_id}/reply-policy/cases/{case_id}/delete")
 async def reply_policy_case_delete(bot_id: str, case_id: int):
-    bot, err = _rp_bot(bot_id)
-    if err:
-        return err
-    if not chatbot_reply_policy_store.db_path().exists():
-        return {"ok": True, "deleted": False}
-    return {"ok": True, "deleted": chatbot_reply_policy_store.delete_case(bot_id, case_id)}
+    _bot, missing = _rp_bot(bot_id)
+    if missing:
+        return missing
+    deleted = False
+    if chatbot_reply_policy_store.db_path().exists():
+        deleted = chatbot_reply_policy_store.delete_case(bot_id, case_id)
+    return {"ok": True, "deleted": deleted}
 
 
 @app.post("/chatbots/{bot_id}/reply-policy/forget")
 async def reply_policy_forget(bot_id: str, chat_id: str = Form("")):
-    """Nút "quên hết": xoá ca đã học, ngưỡng, bài học của bot (hoặc riêng một cuộc chat)."""
-    bot, err = _rp_bot(bot_id)
-    if err:
-        return err
+    """"Forget everything": wipe the bot's learned cases, offsets and lessons (or those of one chat)."""
+    _bot, missing = _rp_bot(bot_id)
+    if missing:
+        return missing
     if not chatbot_reply_policy_store.db_path().exists():
         return {"ok": True, "cases": 0, "lessons": 0}
-    res = chatbot_reply_policy_store.forget(bot_id, chat_id)
+    wiped = chatbot_reply_policy_store.forget(bot_id, chat_id)
     try:
-        # Forgotten chat text must leave the brain folder now, not at the next mirror tick.
+        # Forgotten chat text has to leave the brain folder now rather than at the next mirror pass.
         await asyncio.to_thread(learned_mirror.sync_bot, bot_id, True)
     except Exception as e:  # noqa: BLE001
         print(f"[learned mirror] forget {bot_id}: {type(e).__name__}: {e}", file=sys.stderr)
-    return {"ok": True, **res}
+    return {"ok": True, **wiped}
 
 
 @app.get("/voice/brain-models")
 async def voice_brain_models_route(provider: str = ""):
-    """Ô Model của bộ não trả lời nhanh: danh sách model của ĐÚNG một bộ não, để trang
-    Cài đặt không phải chờ `agy models` khi người dùng không chọn Antigravity. Đặt sau route cuối
-    để bảng route chỉ thêm một dòng."""
-    pid = str(provider or "").strip().lower()
-    p = voice_brain.BRAIN_PROVIDERS.get(pid)
-    if not pid or not p:
+    """Model list for ONE fast-reply voice brain, so Settings never waits on `agy models` unless
+    Antigravity is the one chosen. Placed after the last route so the route table only grows."""
+    provider_id = str(provider or "").strip().lower()
+    entry = voice_brain.BRAIN_PROVIDERS.get(provider_id)
+    if not (provider_id and entry):
         return {"ok": False, "error": "unknown provider"}
-    cfg = cfgmod.read_settings()
-    models = await asyncio.to_thread(_voice_brain_models, pid, cfg)
-    v = cfg.get("voice", {}) or {}
-    return {"ok": True, "provider": pid, "models": models, "default_model": p["default_model"],
-            "current": voice_brain.brain_model_for(v, pid)}
+    conf = cfgmod.read_settings()
+    listed = await asyncio.to_thread(_voice_brain_models, provider_id, conf)
+    return {
+        "ok": True,
+        "provider": provider_id,
+        "models": listed,
+        "default_model": entry["default_model"],
+        "current": voice_brain.brain_model_for(conf.get("voice", {}) or {}, provider_id),
+    }
 
 
 @app.post("/share/rename")
 async def share_rename(body: dict = Body(...)):
-    """Đổi tên hiển thị của một link ở trang Chia sẻ. Tên rỗng thì quay về tên tự lấy
-    theo tiêu đề file. Đặt sau route cuối để bảng route chỉ thêm một dòng."""
+    """Rename a link on the Share page (an empty name returns to the file-title default), and/or change
+    its custom address. Placed after the last route so the route table only grows."""
     token = body.get("token") or ""
-    if "slug" in body:
-        # the same dialog edits the custom address. Checked first, so a taken address changes nothing.
+    wants_slug = "slug" in body
+    if wants_slug:
+        # The address is applied first so a taken one leaves everything unchanged.
         try:
             if share_store.set_slug(token, body.get("slug") or "") is None:
                 token = ""
         except ValueError as e:
             return {"ok": False, "error": str(e), "field": "slug"}
-    ban = share_store.rename(token, body.get("nhan") or "") if ("nhan" in body or "slug" not in body) \
-        else share_store.get(token)
-    if not ban:
+    if "nhan" in body or not wants_slug:
+        link = share_store.rename(token, body.get("nhan") or "")
+    else:
+        link = share_store.get(token)
+    if not link:
         return {"ok": False, "error": localefmt.chu("Link không tồn tại hoặc đã bị thu hồi.",
                                                     "The link does not exist or has been revoked.")}
-    return {"ok": True, "token": ban["token"], "nhan": ban.get("nhan") or "", "slug": ban.get("slug") or "",
-            "url": share_store.public_path(ban), "ten": await asyncio.to_thread(_share_ten, ban)}
+    return {
+        "ok": True,
+        "token": link["token"],
+        "nhan": link.get("nhan") or "",
+        "slug": link.get("slug") or "",
+        "url": share_store.public_path(link),
+        "ten": await asyncio.to_thread(_share_ten, link),
+    }
 
 
 @app.post("/chatbots/{bot_id}/try")
 async def chatbot_try(bot_id: str, text: str = Form(""), chat_type: str = Form("private"),
                       mentioned: str = Form(""), user_name: str = Form("")):
-    """Nút Thử bot: chạy một tin giả qua đúng các bước của tin thật, KHÔNG gửi gì ra ngoài và không để
-    lại dấu vết (xem `chatbot_runtime.try_message`). Đặt sau route cuối để bảng route chỉ thêm một dòng."""
-    res = await chatbot_runtime.try_message(bot_id, text, chat_type=chat_type,
-                                            mentioned=_env_like_true(mentioned), user_name=user_name)
-    if res.get("code") == "no_bot":
-        return JSONResponse(res, status_code=404)
-    return res
+    """"Try bot" button: a fake message walks the real pipeline but nothing is sent out and no trace is
+    kept (`chatbot_runtime.try_message`). Placed after the last route so the route table only grows."""
+    outcome = await chatbot_runtime.try_message(
+        bot_id, text, chat_type=chat_type, mentioned=_env_like_true(mentioned), user_name=user_name
+    )
+    if outcome.get("code") == "no_bot":
+        return JSONResponse(outcome, status_code=404)
+    return outcome
 
 
 def _env_like_true(v) -> bool:
-    return str(v or "").strip().lower() in ("1", "true", "yes", "on")
+    return str(v or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 @app.on_event("startup")
 async def _ve_si_claude_creds():
-    """Vòng vệ sĩ ~/.claude/.credentials.json mỗi 5 phút: bản lành thì sao lưu, file hỏng/mất
-    thì phục hồi + hô to. Chống vụ "thi thoảng Claude Code tự đăng xuất" - tiến trình
-    claude bị watchdog giết đúng lúc đang ghi file token là file cụt, CLI coi như chưa đăng
-    nhập. Codex không bị vì token ChatGPT do chính Naota giữ."""
-    async def _vong():
+    """Every 5 minutes, guard ~/.claude/.credentials.json: back up a healthy copy, restore and shout when it
+    is broken or gone. Addresses Claude Code "randomly signing out" when the watchdog kills `claude` mid-write
+    and leaves a truncated token file. Codex is immune since Naota itself holds the ChatGPT token."""
+    async def _guard_forever():
         while True:
             try:
                 import claude_cli as _ccli
+
                 await asyncio.to_thread(_ccli.giu_credentials)
             except Exception:
                 pass
             await asyncio.sleep(300)
-    asyncio.create_task(_vong())
+
+    asyncio.create_task(_guard_forever())
 
 
 @app.on_event("startup")
 async def _soat_secret_hong():
-    """Soi các secret mã hoá không giải mã được (mất/đổi .secret_key) và HÔ TO ngay lúc
-    boot. Trước đây lỗi này chỉ hiện một dòng stderr chung chung của secrets_store rồi
-    chìm giữa log; hậu quả thật: 2FA âm thầm thành fail-open, chủ tưởng nó
-    "tự tắt" sau cập nhật."""
+    """At boot, loudly list encrypted secrets that no longer decrypt (lost or replaced .secret_key).
+    Previously only a vague secrets_store line got buried in the log while 2FA silently failed open."""
     try:
-        hong = cfgmod.secret_paths_hong()
-        if hong:
-            print("=" * 68 + f"\n[secrets] {len(hong)} secret MÃ HOÁ KHÔNG GIẢI MÃ ĐƯỢC "
-                  f"(file .secret_key trong {cfgmod.STATE_DIR} bị mất/đổi?):\n"
-                  + "\n".join(f"  - {p}" for p in hong)
-                  + "\nCác giá trị này cần nhập lại (2FA: đăng nhập bằng mã khôi phục rồi "
-                    "bật lại).\n" + "=" * 68,
-                  file=__import__('sys').stderr)
+        broken = cfgmod.secret_paths_hong()
+        if not broken:
+            return
+        rule = "=" * 68
+        lines = [
+            rule,
+            f"[secrets] {len(broken)} secret MÃ HOÁ KHÔNG GIẢI MÃ ĐƯỢC "
+            f"(file .secret_key trong {cfgmod.STATE_DIR} bị mất/đổi?):",
+            *(f"  - {p}" for p in broken),
+            "Các giá trị này cần nhập lại (2FA: đăng nhập bằng mã khôi phục rồi bật lại).",
+            rule,
+        ]
+        print("\n".join(lines), file=sys.stderr)
     except Exception:
         pass
+
+
+def _block_orphan_voice_cards() -> int:
+    """Block voice background Task cards still marked running; returns how many were blocked."""
+    try:
+        board = tasks_feature.store
+    except Exception:
+        return 0
+    blocked = 0
+    for root in board.board_roots() or []:
+        for card in board.list_tasks(root, limit=500):
+            if str(card.get("created_by")) != "voice" or str(card.get("status")) != "running":
+                continue
+            try:
+                board.block(str(card["id"]), "", "voice_bg", "server khởi động lại nên việc nền không còn chạy")
+            except Exception:
+                continue
+            blocked += 1
+    return blocked
 
 
 @app.on_event("startup")
 async def _don_the_viec_giong_mo_coi():
-    """Thẻ Việc của việc nền GIỌNG còn "đang chạy" sau khi tiến trình chết.
-
-    Việc nền của giọng là một task asyncio sống trong tiến trình, không phải job có worker giữ
-    chỗ, nên không có cơ chế nào nhặt nó lên chạy tiếp. Server khởi động lại giữa chừng là thẻ
-    nằm đó "đang chạy" vĩnh viễn: đúng kiểu kẹt mà đợt này đang đi dọn, chỉ đổi chỗ từ khung
-    chat sang trang Việc. Đánh dấu CHẶN kèm lý do thật để người dùng biết mà giao lại.
-    """
-    # Tên biến đếm KHÔNG được trùng với biến của hàm cha: bộ quét tĩnh (test_bien_chua_gan.py)
-    # coi "hàm con cộng dồn vào biến trùng tên của hàm cha" là dấu hiệu quên `nonlocal`, và đó
-    # là một lỗi có thật từng xảy ra nên chốt ấy đáng giữ. Đặt tên khác cho khỏi mập mờ.
-    def _don():
-        try:
-            store = tasks_feature.store
-        except Exception:
-            return 0
-        dem = 0
-        for root in (store.board_roots() or []):
-            for t in store.list_tasks(root, limit=500):
-                if str(t.get("created_by")) == "voice" and str(t.get("status")) == "running":
-                    try:
-                        store.block(str(t["id"]), "", "voice_bg",
-                                    "server khởi động lại nên việc nền không còn chạy")
-                        dem += 1
-                    except Exception:
-                        pass
-        return dem
+    """Voice background work is an in-process asyncio task with no worker to pick it up again, so a restart
+    leaves its Task card "running" forever. Mark such cards blocked with the real reason so the owner can
+    hand the job out again."""
     try:
-        so_the = await asyncio.to_thread(_don)
-        if so_the:
-            print(f"[voice bg] dọn {so_the} thẻ Việc mồ côi sau khi khởi động lại", file=sys.stderr)
+        count = await asyncio.to_thread(_block_orphan_voice_cards)
     except Exception as e:
         print(f"[voice bg] dọn thẻ mồ côi lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+        return
+    if count:
+        print(f"[voice bg] dọn {count} thẻ Việc mồ côi sau khi khởi động lại", file=sys.stderr)
+
+
+async def _boot_housekeeping() -> None:
+    """Cleanup that must finish before the first chat turn after a restart."""
+    await asyncio.to_thread(_EVIDENCE_STORE.cleanup)
+    # Stored tool results expire on their own clock; drop those that lapsed while the server was down
+    # (during normal running the store sweeps itself on write).
+    import tool_result_store
+
+    await asyncio.to_thread(tool_result_store.sweep)
+    # Phase 9 reconciliation: writes still RUNNING when the process died are never replayed; they become
+    # UNKNOWN and keep their resource lock until resolved.
+    unresolved = await asyncio.to_thread(_CONTEXT_RUNTIME.sweep_stale_writes)
+    if unresolved:
+        print(f"[write ledger] {len(unresolved)} write chuyển UNKNOWN sau restart", file=sys.stderr)
 
 
 @app.on_event("startup")
 async def _warm_mcp_hub():
-    """Làm nóng hub sau khi boot: mở sẵn session MCP (stdio npx lần đầu phải tải package)
-    để tin nhắn/tool call đầu tiên không phải chờ.
+    """Warm the MCP hub after boot so the first message or tool call does not wait for sessions to open
+    (a first stdio npx start has to download its package).
 
-    Bản đầu chỉ gọi thẳng `discover_all("full")`, và chính chỗ đó là bệnh (ca đã gặp:
-    "khi update rất hay bị mất kết nối với các MCP của Naota, đặc biệt là Pancake POS").
-    `discover_all` đi qua vòng dò của LƯỢT CHAT, tức trần 20 giây mỗi nguồn - đúng con số
-    sinh ra để bảo vệ người đang ngồi chờ, nhưng ở đây không có ai chờ cả. Sau một lần cập
-    nhật thì pool rỗng, và với bản Docker cache npm/uv cũng mất theo ảnh cũ, nên nguồn nguội
-    nào cần hơn 20 giây là rơi khỏi vòng đó. Danh sách tool THIẾU ấy được cache, rồi lượt
-    chat đầu tiên (người ta vừa cập nhật xong thì mở app gõ ngay) nhận đúng bản thiếu - mà
-    CLI engine chỉ đọc danh sách MỘT LẦN lúc mở phiên, nên cả phiên chat đó không có nguồn
-    kia. Nhìn từ ngoài: cập nhật xong là mất kết nối, lát sau tự khỏi.
+    Simply calling `discover_all("full")` used to lose sources right after updates (notably Pancake POS):
+    that path applies the chat turn's 20-second per-source limit, meant for a waiting user. After an update
+    the pool is empty (and on Docker the npm/uv caches are gone), so slow sources missed the cut, the short
+    tool list got cached, and CLI engines, which read the list once per session, kept it for the whole chat.
 
-    Nay làm nóng POOL trước bằng trần rộng (`mcp_client.warm_pool`), dò xong mới cache; nguồn
-    nào vẫn nguội thì hẹn lại 2 lượt nữa rồi làm mới cache, chứ không bỏ mặc bản thiếu.
-    """
-    async def _w():
+    Now the pool is warmed first with a generous limit (`mcp_client.warm_pool`) and only then cached; sources
+    still cold are retried twice more and the cache refreshed, instead of keeping the short list."""
+    async def _warm():
         try:
-            await asyncio.to_thread(_EVIDENCE_STORE.cleanup)
-            # Stored tool results (tool_result_store) expire on their own clock; drop the ones that died while
-            # the server was down. During the day the store sweeps itself as it is written to.
-            import tool_result_store
-            await asyncio.to_thread(tool_result_store.sweep)
-            # Phase 9 restart reconciliation: write còn RUNNING sau khi tiến trình chết
-            # KHÔNG được chạy lại; chuyển UNKNOWN và giữ resource lock cho tới khi có
-            # kết luận. Chạy trước khi nhận lượt chat đầu tiên.
-            stale = await asyncio.to_thread(_CONTEXT_RUNTIME.sweep_stale_writes)
-            if stale:
-                print(f"[write ledger] {len(stale)} write chuyển UNKNOWN sau restart",
-                      file=__import__('sys').stderr)
+            await _boot_housekeeping()
             await asyncio.sleep(3)
             if not _hub_enabled():
                 return
-            conns = await asyncio.to_thread(mcp_store.resolved, True)
-            _, lanh = await mcp_client.warm_pool(conns)
+            targets = await asyncio.to_thread(mcp_store.resolved, True)
+            _, cold = await mcp_client.warm_pool(targets)
             await mcp_hub.discover_all("full", force_refresh=True)
-            # Nguồn còn nguội: thường là npx/uvx đang tải package hoặc dịch vụ ngoài đang
-            # chập. Chỉ làm nóng lại ĐÚNG mấy nguồn đó (nguồn đã nóng chỉ tốn một vòng gọi),
-            # rồi làm mới cache để chúng hiện trở lại trong hộp công cụ mà không cần ai gõ
-            # lại câu nào.
-            for cho in (20, 60):
-                if not lanh:
+            # Cold usually means npx/uvx still downloading or a flaky remote: rewarm just those (warm ones cost
+            # one round trip) and refresh the cache so they reappear without anyone asking again.
+            for pause in (20, 60):
+                if not cold:
                     return
-                await asyncio.sleep(cho)
-                con_lai = [c for c in await asyncio.to_thread(mcp_store.resolved, True)
-                           if c["id"] in set(lanh)]
-                if not con_lai:
+                await asyncio.sleep(pause)
+                cold_ids = set(cold)
+                retry = [conn for conn in await asyncio.to_thread(mcp_store.resolved, True) if conn["id"] in cold_ids]
+                if not retry:
                     return
-                _, lanh = await mcp_client.warm_pool(con_lai)
+                _, cold = await mcp_client.warm_pool(retry)
                 await mcp_hub.discover_all("full", force_refresh=True)
-            if lanh:
-                print(f"[hub warmup] {len(lanh)} nguồn MCP vẫn chưa nóng sau 3 lượt - "
-                      "vòng kiểm sức khoẻ sẽ thử tiếp", file=__import__('sys').stderr)
+            if cold:
+                print(f"[hub warmup] {len(cold)} nguồn MCP vẫn chưa nóng sau 3 lượt - "
+                      "vòng kiểm sức khoẻ sẽ thử tiếp", file=sys.stderr)
         except Exception as e:
-            print(f"[hub warmup] {e}", file=__import__('sys').stderr)
-    asyncio.create_task(_w())
+            print(f"[hub warmup] {e}", file=sys.stderr)
+
+    asyncio.create_task(_warm())
+
+
+def _shutdown_step(action) -> None:
+    """Run a shutdown step, ignoring any failure so the remaining steps still run."""
+    try:
+        action()
+    except Exception:
+        pass
 
 
 @app.on_event("shutdown")
 async def _shutdown_mcp_pool():
-    """Đóng các session MCP sống lâu (stdio subprocess, httpx client) khi server tắt."""
-    # 16/11/2026: from here on a chat turn that gets cancelled is a turn this stop cut short, not one that ended:
-    # its row stays in the ledger so the next process answers it again (turn_ledger.py).
+    """Close long-lived MCP sessions (stdio subprocesses, httpx clients) and other workers on shutdown."""
+    # From 16/11/2026 a chat turn cancelled from here on was cut short by this stop rather than finished:
+    # its ledger row stays so the next process answers it again (turn_ledger.py).
     turn_ledger.closing = True
     try:
         await _shutdown_improvement_candidates()
     except Exception:
-        print("[improvement shutdown] candidate_shutdown_incomplete", file=__import__('sys').stderr)
+        print("[improvement shutdown] candidate_shutdown_incomplete", file=sys.stderr)
     try:
         await _shutdown_improvement_trials()
     except Exception:
-        # The service has drained workers before reporting unsettled storage.
-        print("[improvement shutdown] trial_shutdown_incomplete", file=__import__('sys').stderr)
+        # Workers are already drained when the service reports unsettled storage.
+        print("[improvement shutdown] trial_shutdown_incomplete", file=sys.stderr)
     try:
         await tasks_feature.shutdown()
     except Exception as e:
-        print(f"[kanban shutdown] {e}", file=__import__('sys').stderr)
-    try:
-        zalo_personal_channel.stop()
-    except Exception:
-        pass
+        print(f"[kanban shutdown] {e}", file=sys.stderr)
+    _shutdown_step(lambda: zalo_personal_channel.stop())
     for _oc in owner_channels.ALL:
-        try:
-            _oc.stop()
-        except Exception:
-            pass
+        _shutdown_step(lambda channel=_oc: channel.stop())
     try:
         await mcp_client.pool.close_all()
     except Exception:
         pass
-    # Shell của tab Code chạy trong process group RIÊNG (setsid), nên nó KHÔNG chết theo server
-    # - tắt Naota mà bỏ quên là để lại một đàn shell mồ côi giữ cổng và file.
-    try:
-        terminal.KHO.dong_het()
-    except Exception:
-        pass
+    # Code-tab shells run in their own process group (setsid) and survive the server unless closed here,
+    # leaving orphans that hold ports and files.
+    _shutdown_step(lambda: terminal.KHO.dong_het())
 
 
-# Route Cộng hưởng theo trợ lý (A1): đăng ký SAU route cuối để bảng route cũ giữ nguyên thứ tự.
+# Assistant-level Resonance routes (A1), registered after the last route so the old table keeps its order.
 resonance_api.register_agents(app, _RESONANCE_API_DEPS)
-# Route học từ phản hồi (A3): reaction trên tin báo, bài học của trợ lý. Đăng ký SAU route cuối như A1.
+# Learning from feedback (A3): reactions on reports and the assistant's lessons, registered last like A1.
 resonance_api.register_learning(app, _RESONANCE_API_DEPS)
-# A4: xem trước bản nháp chờ chủ brain cho phép (đăng ký cuối, bảng route chỉ thêm ở cuối).
+# A4: preview of drafts waiting for the brain owner's approval (appended at the end of the table).
 resonance_api.register_a4(app, _RESONANCE_API_DEPS)
-# A5: chọn người review cho một trợ lý làm (đăng ký cuối, bảng route chỉ thêm ở cuối).
+# A5: choosing a reviewer for an assistant's work (appended at the end of the table).
 resonance_api.register_a5(app, _RESONANCE_API_DEPS)
 
 
-# ── Nhóm chat team (T1, spec team-chat) ──
+# -- Team chat groups (T1, spec team-chat) --
 import team_api  # noqa: E402
 import team_runner  # noqa: E402
 import team_engine  # noqa: E402
@@ -37837,48 +38171,65 @@ import team_gate  # noqa: E402
 
 
 def _team_recall_block(root, agent_key, query) -> str:
-    """The [RECALLED MEMORY] block of one team member for one turn (agent_recall.py), "" when none."""
+    """[RECALLED MEMORY] block for one team member on one turn (agent_recall.py); "" when there is none."""
     try:
-        reg = _resonance_store().agent_by_key(root, agent_key)
+        member = _resonance_store().agent_by_key(root, agent_key)
     except Exception:  # noqa: BLE001
         return ""
-    if not reg or not reg.get("slug"):
+    slug = (member or {}).get("slug")
+    if not slug:
         return ""
-    return _agent_recall_block(root, reg["slug"], query).rstrip()
+    return _agent_recall_block(root, slug, query).rstrip()
 
 
 def _team_agent_info(root, agent_key, surface=None):
-    """Thành viên theo mã bền: slug hiện tại, tên, lời nhắc hệ thống của agent (vai, bộ nhớ, luật chủ dặn, bài học) và
-    model riêng. None khi mã đã nghỉ, file mất hay chưa có sổ danh tính: bộ chạy coi như thành viên đã rời."""
+    """Resolve a team member by its stable key: current slug, name, system prompt (role, memory, owner rules,
+    lessons) and own model. None when the key is retired, the file is gone or no identity registry exists
+    yet; the runner then treats the member as having left."""
     try:
-        if _RESONANCE_STORE is None and not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file():
+        registry_file = Path(cfgmod.STATE_DIR) / "resonance.sqlite3"
+        if _RESONANCE_STORE is None and not registry_file.is_file():
             return None
-        reg = _resonance_store().agent_by_key(root, agent_key)
+        member = _resonance_store().agent_by_key(root, agent_key)
     except Exception:  # noqa: BLE001
         return None
-    if not reg or reg.get("status") != "active" or not _agent_md_path(root, reg["slug"]):
+    if not member or member.get("status") != "active":
         return None
-    # `surface="team"` only from the team runner: pulse scans and self-review reuse this persona and are not a
-    # surface the owner can choose for a procedure overlay (M5).
-    name, system, model, provider = _workflow_agent_helpers(root, None)[1](reg["slug"], surface, agent_key)
-    role, reasoning = "", AGENT_REASONING_DEFAULT
+    slug = member["slug"]
+    if not _agent_md_path(root, slug):
+        return None
+    # Only the team runner passes surface="team"; pulse scans and self-review reuse the persona but are not
+    # a surface the owner can target with a procedure overlay (M5).
+    persona_of = _workflow_agent_helpers(root, None)[1]
+    name, system, model, provider = persona_of(slug, surface, agent_key)
+    role = ""
+    reasoning = AGENT_REASONING_DEFAULT
     try:
-        meta, _b = _read_md(_agent_md_path(root, reg["slug"]))
+        meta, _body = _read_md(_agent_md_path(root, slug))
         role = str((meta or {}).get("role") or "")
         reasoning = _agent_reasoning(meta)
     except Exception:  # noqa: BLE001
         pass
-    return {"slug": reg["slug"], "name": name, "system": system, "model": model or "", "model_provider": provider or "",
-            "role": role, "reasoning": reasoning}
+    return {
+        "slug": slug,
+        "name": name,
+        "system": system,
+        "model": model or "",
+        "model_provider": provider or "",
+        "role": role,
+        "reasoning": reasoning,
+    }
+
+
+_EFFORT_SETTING_PROVIDERS = ("openai-oauth", "grok-cli", "antigravity-cli")
 
 
 def _team_reasoning(eng, level, prompt, prov: str = ""):
-    """A team turn thinks at the member's own level: Claude Code through its effort flag (or the old keyword),
-    an API engine through its reasoning setting. Engines with neither keep their default. Returns the prompt to send.
+    """Make a team turn think at the member's own level and return the prompt to send.
 
-   : `prov` routes ChatGPT (Codex), Grok Build and Antigravity to their own effort setting. Before, Codex
-    had neither attribute and ran at its default, and Grok/Antigravity got Claude Code's flag mapping."""
-    if prov in ("openai-oauth", "grok-cli", "antigravity-cli"):
+    ChatGPT (Codex), Grok Build and Antigravity use their own effort setting via `prov`; Claude Code uses its
+    effort flag (or the legacy keyword); API engines take `reasoning`; anything else keeps its default."""
+    if prov in _EFFORT_SETTING_PROVIDERS:
         _link_effort(eng, prov, level)
         return prompt
     if hasattr(eng, "effort"):
@@ -37893,265 +38244,293 @@ def _team_reasoning(eng, level, prompt, prov: str = ""):
 
 _TEAM_ENGINE_BUILD_REAL = team_engine.build
 _TEAM_ENGINE_BUILD_TOOLS_REAL = team_engine.build_tools
-# Level of a team Work/Help turn: the same `full` as a private chat with the member (_muc_quyen_luot_chat).
+# Permission level of a team Work/Help turn: `full`, as in a private chat with that member (_muc_quyen_luot_chat).
 TEAM_WORK_MODE = "full"
 
 
 def _codex_config_toml():
-    """The user's own ~/.codex/config.toml as a dict, {} when missing or unreadable."""
+    """Parsed ~/.codex/config.toml of the user, or {} when it is absent or unreadable."""
     try:
         import tomllib
-        p = claude_cli._codex_home() / "config.toml"
-        return tomllib.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
-    except Exception:  # noqa: BLE001 - unreadable config: nothing known
+
+        config_path = claude_cli._codex_home() / "config.toml"
+        if not config_path.is_file():
+            return {}
+        return tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
         return {}
 
 
-def _codex_user_mcp_servers():
-    """Top-level MCP servers in the user's own Codex config besides Naota's hub: Codex would call them without the gate.
+def _servers_except_naota(table) -> list:
+    return sorted(name for name in (table or {}).keys() if name != "naota")
 
-    Only the top level: a restricted Codex process switches each of them off with `-c mcp_servers.<name>.enabled=false`,
-    which merges onto the existing table. A server that lives only under another `[profiles.X]` is not loaded by a
-    Naota run (it uses its own profile), and the same override would create a half entry with no command."""
-    return sorted(n for n in ((_codex_config_toml().get("mcp_servers") or {}).keys()) if n != "naota")
+
+def _codex_user_mcp_servers():
+    """Top-level MCP servers of the user's Codex config other than Naota's hub, which Codex would call
+    without the gate. Only top-level ones: a restricted Codex run disables each with
+    `-c mcp_servers.<name>.enabled=false`, which merges into the existing table, whereas servers living only
+    under some other `[profiles.X]` are never loaded by Naota (it has its own profile)."""
+    return _servers_except_naota(_codex_config_toml().get("mcp_servers"))
 
 
 def _codex_profile_mcp_servers():
-    """MCP servers declared under the profile Naota runs Codex with: an override cannot switch those off safely."""
+    """MCP servers declared in the Codex profile Naota runs with; no override can switch those off safely."""
     try:
-        prof = ((_codex_config_toml().get("profiles") or {}).get(mcp_hub.codex_profile_name()) or {})
+        profiles = _codex_config_toml().get("profiles") or {}
+        ours = profiles.get(mcp_hub.codex_profile_name()) or {}
     except Exception:  # noqa: BLE001
         return []
-    return sorted(n for n in ((prof.get("mcp_servers") or {}).keys()) if n != "naota")
+    return _servers_except_naota(ours.get("mcp_servers"))
 
 
 _CODEX_SERVER_NAME_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
+def _gate_refusal(reason: str) -> dict:
+    return {"ok": False, "approved_actions": False, "reason": reason}
+
+
 def _team_gate_support(provider):
-    """Can a gated Team step run on this provider (team_gate.provider_support), with this machine's real flags."""
+    """Whether a gated Team step can run on `provider` with this machine's real capabilities
+    (team_gate.provider_support)."""
     prov = str(provider or aux_engine.CLAUDE)
     if prov == aux_engine.CLAUDE:
         from claude_sdk_engine import ClaudeSDK
+
         if not ClaudeSDK.pre_tool_hooks_supported():
-            return {"ok": False, "approved_actions": False,
-                    "reason": "bản claude-agent-sdk đang cài chưa có móc PreToolUse nên Naota không chặn được công cụ trước khi chạy"}
+            return _gate_refusal(
+                "bản claude-agent-sdk đang cài chưa có móc PreToolUse nên Naota không chặn được công cụ trước khi chạy"
+            )
     if prov == aux_engine.CODEX:
         if not _hub_enabled():
-            return {"ok": False, "approved_actions": False,
-                    "reason": "MCP Hub đang tắt nên Codex gọi thẳng các kết nối, không qua cổng duyệt của Naota"}
-        # Field report (`node_repl`): the user's own top-level Codex servers are switched off for the
-        # gated step's process (mcp_hub.dat_codex_team_gated), as a restricted workflow step already does, instead
-        # of refusing the whole step. Only a name an override cannot express, or a server under Naota's own profile,
-        # still refuses.
-        extra = [n for n in _codex_user_mcp_servers() if not _CODEX_SERVER_NAME_RE.fullmatch(n)]
-        extra += _codex_profile_mcp_servers()
-        if extra:
-            return {"ok": False, "approved_actions": False,
-                    "reason": ("Codex trên máy này có MCP riêng ngoài Naota (" + ", ".join(extra[:5]) + ") mà Naota không "
-                               "tắt riêng cho lượt này được")}
-    deny = True
+            return _gate_refusal("MCP Hub đang tắt nên Codex gọi thẳng các kết nối, không qua cổng duyệt của Naota")
+        # The user's own top-level Codex servers are switched off for the gated process
+        # (mcp_hub.dat_codex_team_gated) rather than refusing the step (field report: `node_repl`). Only names
+        # an override cannot spell, or servers inside Naota's own profile, still block it.
+        blocking = [name for name in _codex_user_mcp_servers() if not _CODEX_SERVER_NAME_RE.fullmatch(name)]
+        blocking.extend(_codex_profile_mcp_servers())
+        if blocking:
+            return _gate_refusal(
+                "Codex trên máy này có MCP riêng ngoài Naota (" + ", ".join(blocking[:5])
+                + ") mà Naota không tắt riêng cho lượt này được"
+            )
+    grok_can_deny = True
     if prov == aux_engine.GROK_CLI:
         try:
             import grok_cli as _g
-            deny = bool(_g.co_co("--deny"))
+
+            grok_can_deny = bool(_g.co_co("--deny"))
         except Exception:  # noqa: BLE001
-            deny = False
-    return team_gate.provider_support(prov, codex_sandbox=claude_cli.codex_sandbox_cho_mode("auto"), grok_deny=deny,
-                                      api_providers=tuple(aux_engine.API_PROVIDERS))
+            grok_can_deny = False
+    return team_gate.provider_support(
+        prov,
+        codex_sandbox=claude_cli.codex_sandbox_cho_mode("auto"),
+        grok_deny=grok_can_deny,
+        api_providers=tuple(aux_engine.API_PROVIDERS),
+    )
 
 
 def _team_gate_choices(current, settings):
-    """Labels of the connected providers a refused gated step can switch to on THIS machine, `current` left out: on
-    Docker (Codex without its sandbox) the advice must not send the owner back to Codex. Grok Build and Antigravity are
-    refused by team_gate.provider_support everywhere, so they are not probed."""
-    out = []
-    for prov in (aux_engine.CLAUDE, aux_engine.CODEX) + tuple(aux_engine.API_PROVIDERS):
+    """Labels of connected providers a refused gated step could switch to on THIS machine, excluding
+    `current` (on Docker, Codex without a sandbox must not be suggested). Grok Build and Antigravity are
+    refused everywhere by team_gate.provider_support, so they are not probed."""
+    choices = []
+    for prov in (aux_engine.CLAUDE, aux_engine.CODEX, *aux_engine.API_PROVIDERS):
         if prov == current:
             continue
         try:
-            if not _team_gate_support(prov)["ok"] or not aux_engine.availability({"provider": prov}, settings)[0]:
-                continue
-        except Exception:  # noqa: BLE001 - a broken probe only drops that provider from the advice
+            usable = _team_gate_support(prov)["ok"] and aux_engine.availability({"provider": prov}, settings)[0]
+        except Exception:  # noqa: BLE001 - a failing probe just leaves this provider out
             continue
-        out.append(_TG_NHAN_NGAN.get(prov) or {"ollama-local": "Ollama Local"}.get(prov, prov))
-    return out
+        if usable:
+            choices.append(_TG_NHAN_NGAN.get(prov) or {"ollama-local": "Ollama Local"}.get(prov, prov))
+    return choices
 
 
 def _team_record_usage(provider: str, model: str, outcome, *, execution=None, status=None, expected_requests=None) -> None:
-    """Count one team member turn in the usage ledger, like a chat turn (Settings > Usage, usage-events.jsonl).
+    """Log one team member turn in the usage ledger (Settings > Usage, usage-events.jsonl) like a chat turn.
 
-    Team turns used to write nothing there, so a team run on Claude Code or Codex was invisible on the Usage page.
-    API engines are skipped: `_ApiAuxEngine` already records each of their model calls itself, and counting here too
-    would double them. Best effort: a ledger error never fails the turn."""
+    Without this, team runs on Claude Code or Codex never showed on the Usage page. API engines are only
+    logged as an execution event because `_ApiAuxEngine` already records every model call. Errors in the
+    ledger never fail the turn."""
     try:
         prov = str(provider or "")
         if prov in aux_engine.API_PROVIDERS:
-            if execution:
-                usage_store.record(prov, model or "?", None, None, execution=execution,
-                                   event_kind="execution", status=status, expected_requests=expected_requests,
-                                   telemetry_errors=usage_store.telemetry_errors(execution["team_id"],
-                                       execution.get("task_id"), execution.get("execution_id")))
+            if not execution:
+                return
+            problems = usage_store.telemetry_errors(
+                execution["team_id"], execution.get("task_id"), execution.get("execution_id")
+            )
+            usage_store.record(prov, model or "?", None, None, execution=execution, event_kind="execution",
+                               status=status, expected_requests=expected_requests, telemetry_errors=problems)
             return
-        tin, tout = outcome.tokens_in, outcome.tokens_out
-        if not execution and not (tin or tout):
-            return
-        usage_store.record(prov, model or "?", tin, tout, getattr(outcome, "cost_usd", None),
-                           execution=execution, event_kind="cli_fallback", status=status)
+        tokens_in, tokens_out = outcome.tokens_in, outcome.tokens_out
+        if execution or tokens_in or tokens_out:
+            usage_store.record(prov, model or "?", tokens_in, tokens_out, getattr(outcome, "cost_usd", None),
+                               execution=execution, event_kind="cli_fallback", status=status)
     except Exception as e:  # noqa: BLE001
         usage_store.note_telemetry_error(execution)
         print(f"[team usage] {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def _step_plan_account(eng, provider: str) -> str:
-    """Point the engine of a team turn or a workflow step at the plan account that should run now, as a chat turn and
-    background work do.
+    """Aim a team turn's or workflow step's engine at the plan account that should run now, the way chat and
+    background work already do; returns that account id.
 
-    Team turns built their engine without this step until 10/11/2026, so they always ran on account 1 of the card: once
-    account 1 hit its weekly limit every member answered "You've hit your weekly limit" while the card's other account,
-    the one chat was already running on, still had quota (customer report, 10/11/2026). Workflow steps had the same
-    gap. An API engine or a card with one account is left as it is. Returns the account id; choosing an account never
-    stops a turn."""
+    Until 10/11/2026 these engines always used account 1 of the card, so once it hit its weekly limit every
+    member reported the limit while the card's other account (the one chat used) still had quota. API
+    engines and single-account cards are left untouched, and a failure here never stops the turn."""
     try:
-        return plan_accounts.apply(eng, provider, cfgmod.read_settings().get("model") or {})
+        models = cfgmod.read_settings().get("model") or {}
+        return plan_accounts.apply(eng, provider, models)
     except Exception as e:  # noqa: BLE001
         print(f"[plan accounts] step {provider}: {type(e).__name__}: {e}", file=sys.stderr)
         return plan_accounts.MAIN
 
 
 def _step_limit_hit(provider: str, text: str):
-    """(True, reset epoch) when an engine's error text says the subscription plan ran out of quota, else (False, 0).
-    Same detector as a chat turn; only the four plan CLIs have a plan to run out of."""
+    """(True, reset epoch) if the error text says the subscription plan is out of quota, else (False, 0.0).
+    Uses the chat turn's detector; only the plan CLIs have a plan that can run out."""
     hint = _NHA_SANG_ENGINE.get(str(provider or ""), "")
-    if not hint or not str(text or "").strip():
+    if not (hint and str(text or "").strip()):
         return False, 0.0
     try:
-        hit = limit_learner.parse_subscription_limit(text, engine_hint=hint)
-        if hit is not None:
-            return True, float(getattr(hit, "reset_epoch", 0) or 0)
-        if hint == "grok-cli":   # Grok prints no fixed sentence for it, plain quota words count (as in chat)
+        found = limit_learner.parse_subscription_limit(text, engine_hint=hint)
+        if found is not None:
+            return True, float(getattr(found, "reset_epoch", 0) or 0)
+        if hint == "grok-cli":
+            # Grok has no fixed sentence for it, so plain quota wording counts, as in chat.
             import plan_limits
+
             return bool(plan_limits.la_het_han_muc(text)), 0.0
-    except Exception as e:  # noqa: BLE001 - the detector must never turn one failure into two
+    except Exception as e:  # noqa: BLE001 - never turn one failure into two
         print(f"[plan accounts] step limit {provider}: {type(e).__name__}: {e}", file=sys.stderr)
     return False, 0.0
 
 
 def _step_quota_next(provider: str, eng, text: str) -> dict:
-    """The engine of a team turn or a workflow step failed with `text`. When it says the plan account ran out of quota,
-    that account rests (so chat, background work and the next steps skip it too) and the next account of the SAME card
-    that can run comes back as {"id", "status"}; {} when the error is something else or no other account can run.
-    Never another card: these turns run on the model chosen for them, with no fallback chain."""
+    """After a team turn or workflow step failed with `text`: if it was the plan account running out, rest
+    that account (chat, background work and later steps skip it too) and return the next runnable account
+    of the SAME card as {"id", "status"}. {} for any other error or when no other account can run. Never
+    another card: these turns stick to the model chosen for them."""
     prov = str(provider or "")
-    hit, reset = _step_limit_hit(prov, text)
-    if not hit:
+    exhausted, reset_at = _step_limit_hit(prov, text)
+    if not exhausted:
         return {}
-    ran = getattr(eng, "account_id", None)
-    ran = ran if isinstance(ran, str) and ran else plan_accounts.MAIN
-    _note_pin_limit(_NHA_SANG_ENGINE[prov], reset, account=ran)
+    used = getattr(eng, "account_id", None)
+    if not (isinstance(used, str) and used):
+        used = plan_accounts.MAIN
+    _note_pin_limit(_NHA_SANG_ENGINE[prov], reset_at, account=used)
     try:
-        m = cfgmod.read_settings().get("model") or {}
-        if not (plan_accounts.in_use(prov) and plan_accounts.has_extra(m, prov)):
+        models = cfgmod.read_settings().get("model") or {}
+        if not plan_accounts.in_use(prov) or not plan_accounts.has_extra(models, prov):
             return {}
-        nxt = plan_accounts.pick(m, prov)
-        if not nxt or nxt["id"] == ran:
+        successor = plan_accounts.pick(models, prov)
+        if not successor or successor["id"] == used:
             return {}
-        old_no, old_lab = _route_account_no(m, prov, ran)
-        new_no, new_lab = _route_account_no(m, prov, nxt["id"])
-        return {"id": nxt["id"], "status": localefmt.chu(
-            f"Đang dùng {_route_name(prov)} ({new_lab or f'tài khoản {new_no}'}) vì "
-            f"{old_lab or f'tài khoản {old_no}'} hết lượt.",
-            f"Using {_route_name(prov)} ({new_lab or f'account {new_no}'}) because "
-            f"{old_lab or f'account {old_no}'} is out of quota.")}
-    except Exception as e:  # noqa: BLE001 - the turn then reports the provider's own error, as before
+        was_no, was_label = _route_account_no(models, prov, used)
+        now_no, now_label = _route_account_no(models, prov, successor["id"])
+        card = _route_name(prov)
+        message = localefmt.chu(
+            f"Đang dùng {card} ({now_label or f'tài khoản {now_no}'}) vì "
+            f"{was_label or f'tài khoản {was_no}'} hết lượt.",
+            f"Using {card} ({now_label or f'account {now_no}'}) because "
+            f"{was_label or f'account {was_no}'} is out of quota.",
+        )
+        return {"id": successor["id"], "status": message}
+    except Exception as e:  # noqa: BLE001 - the turn falls back to reporting the provider's own error
         print(f"[plan accounts] step next {prov}: {type(e).__name__}: {e}", file=sys.stderr)
         return {}
 
 
 def _agent_spec_available(spec: dict, settings: dict = None) -> tuple:
-    """`aux_engine.availability` for an assistant's own model, plus the signed-out mark (2026-11-12): a plan card known
-    to have lost its sign-in is not usable, so `team_engine.choose_spec` runs the turn on the main model and says so
-    on the message, as it already does for a card with no key or no CLI. The reason is part of that Vietnamese note."""
+    """`aux_engine.availability` for an assistant's own model, also honouring the signed-out mark
+    (2026-11-12): a plan card known to have lost its sign-in is unusable, so `team_engine.choose_spec` runs
+    the turn on the main model and notes why. The reason text is part of that Vietnamese note."""
     prov = str((spec or {}).get("provider") or "")
-    if _signed_out_until(prov):
-        if plan_ban.paused(prov):
-            return False, f"{_route_name(prov)} tạm ngắt vì một tài khoản bị nhà cung cấp khoá, xem trang Models"
-        if prov == "anthropic-cli" and not float(_SIGNED_OUT.get(prov, 0) or 0) > time.time():
-            # The CLI says it is not signed in, which may well be never (see _route_view).
-            return False, f"{_route_name(prov)} chưa đăng nhập, cần đăng nhập ở trang Models"
-        return False, f"{_route_name(prov)} mất đăng nhập, cần đăng nhập lại ở trang Models"
-    return aux_engine.availability(spec, settings)
+    if not _signed_out_until(prov):
+        return aux_engine.availability(spec, settings)
+    card = _route_name(prov)
+    if plan_ban.paused(prov):
+        return False, f"{card} tạm ngắt vì một tài khoản bị nhà cung cấp khoá, xem trang Models"
+    if prov == "anthropic-cli" and not float(_SIGNED_OUT.get(prov, 0) or 0) > time.time():
+        # The CLI reports "not signed in", which may mean it never was (see _route_view).
+        return False, f"{card} chưa đăng nhập, cần đăng nhập ở trang Models"
+    return False, f"{card} mất đăng nhập, cần đăng nhập lại ở trang Models"
 
 
 def _team_main(settings, tools: bool = False) -> dict:
-    """The main model a team turn falls back to when the assistant's own model cannot run: MAIN while it can run,
-    else the first card of the usage order that can, among those this kind of turn supports.
+    """Main model a team turn falls back to when the member's own model cannot run: MAIN if it can run,
+    otherwise the first ready card in the usage order that supports this kind of turn.
 
-    Seen in use: Claude Code (MAIN) and ChatGPT were both signed out, Antigravity was signed in, and team members whose own
-    model was signed out "fell back to the main model", the very Claude Code that could not run. A text-only team turn
-    runs only on Claude Code, ChatGPT or an API card (`team_engine.text_only_supported`); a turn with tools also on
-    Grok Build and Antigravity."""
-    em = _effective_main(settings or {})
-    m = (settings or {}).get("model") or {}
+    Observed: with Claude Code (MAIN) and ChatGPT signed out but Antigravity signed in, members "fell back"
+    to the very Claude Code that could not run. Text-only turns run on Claude Code, ChatGPT or API cards
+    (`team_engine.text_only_supported`); turns with tools also on Grok Build and Antigravity."""
+    conf = settings or {}
+    main_spec = _effective_main(conf)
+    models = conf.get("model") or {}
     try:
-        if _route_ready(m, em["provider"]):
-            return em
-        connected = _routing_connected_ids(settings or {})
-        fits = team_engine.tools_supported if tools else team_engine.text_only_supported
-        for cand in _routing_order(m, connected):
-            if cand != em["provider"] and cand in connected and fits(cand) and _route_ready(m, cand):
-                return {"provider": cand, "model": model_routing.profile(m, cand).get("model") or ""}
-    except Exception as e:  # noqa: BLE001 - the turn then runs on MAIN and reports its own error, as before
+        if _route_ready(models, main_spec["provider"]):
+            return main_spec
+        connected = _routing_connected_ids(conf)
+        supports = team_engine.tools_supported if tools else team_engine.text_only_supported
+        for candidate in _routing_order(models, connected):
+            if candidate == main_spec["provider"] or candidate not in connected:
+                continue
+            if supports(candidate) and _route_ready(models, candidate):
+                return {"provider": candidate, "model": model_routing.profile(models, candidate).get("model") or ""}
+    except Exception as e:  # noqa: BLE001 - run on MAIN and let it report its own error
         print(f"[team] fallback card: {type(e).__name__}: {e}", file=sys.stderr)
-    return em
+    return main_spec
 
 
 def _team_turn_level(info, used, settings) -> str:
-    """Effort of one team turn. The member's own level while it runs on its own model, or on the main model
-    it follows by choice. When its own model cannot run and the turn moved to another card (`choose_spec` note), or the
-    main model it follows is out of quota and the next card stands in, that card's own Models page setting applies."""
-    own = (info or {}).get("reasoning") or AGENT_REASONING_DEFAULT
-    used = used or {}
-    if used.get("source") != "main":
-        return own
-    m = (settings or {}).get("model") or {}
-    prov = str(used.get("provider") or "")
-    if used.get("note") or prov != _effective_main(settings or {}).get("provider"):
-        return _chat_reasoning(m, prov)
-    return own
+    """Reasoning effort for one team turn: the member's own level on its own model or on the main model it
+    deliberately follows. When the turn moved to another card (a `choose_spec` note) or the followed main
+    model is out of quota and another card stands in, that card's Models page setting applies."""
+    own_level = (info or {}).get("reasoning") or AGENT_REASONING_DEFAULT
+    ran_on = used or {}
+    if ran_on.get("source") != "main":
+        return own_level
+    prov = str(ran_on.get("provider") or "")
+    moved = bool(ran_on.get("note")) or prov != _effective_main(settings or {}).get("provider")
+    if not moved:
+        return own_level
+    return _chat_reasoning((settings or {}).get("model") or {}, prov)
 
 
 def _team_quota_next(provider: str, eng, error) -> dict:
-    """`_step_quota_next` for a failed team turn: only an error the ENGINE reported counts, never a tool call the
-    text-only contract refused or an empty answer.
+    """`_step_quota_next` for a failed team turn, counting only errors the ENGINE reported (not a refused
+    tool call under the text-only contract, nor an empty answer).
 
-    2026-11-12: an error that says the plan lost its sign-in marks the card (`_note_signin_lost`). The turn itself is
-    not moved here (a team turn has no fallback chain); run again, by the runner's own retry or by the owner, it is
-    built on the main model while the mark stands (`_agent_spec_available`)."""
-    if not isinstance(error, team_runner.EngineOutcomeError) or error.kind not in ("final_error", "error_event"):
+    Since 2026-11-12 an error showing the plan lost its sign-in marks the card (`_note_signin_lost`). The turn
+    is not moved (no fallback chain); a retry is built on the main model while the mark lasts
+    (`_agent_spec_available`)."""
+    engine_failed = isinstance(error, team_runner.EngineOutcomeError) and error.kind in ("final_error", "error_event")
+    if not engine_failed:
         return {}
-    if _signin_lost_text(provider, error.detail):
-        acc = getattr(eng, "account_id", None)
-        _note_signin_lost(provider, account=acc if isinstance(acc, str) and acc else None, text=error.detail)
-        return {}
-    return _step_quota_next(provider, eng, error.detail)
+    if not _signin_lost_text(provider, error.detail):
+        return _step_quota_next(provider, eng, error.detail)
+    account = getattr(eng, "account_id", None)
+    _note_signin_lost(provider, account=account if isinstance(account, str) and account else None, text=error.detail)
+    return {}
 
 
-# Text a workflow step's engine wrote is held back while it is shorter than this, or while it reads as the provider's
-# out-of-quota sentence: Claude Code prints that sentence as text first, then as the answer.
+# A workflow step's text is withheld while shorter than this, or while it reads like the provider's
+# out-of-quota sentence (Claude Code prints that sentence as text before sending it as the answer).
 PLAN_ROTATION_HOLD_CHARS = 80
 
 
 class _PlanRotation:
-    """The engine of ONE workflow step on a plan card that holds several accounts (10/11/2026).
+    """Engine wrapper for ONE workflow step on a plan card with several accounts (10/11/2026).
 
-    Before, a step always ran on account 1 of the card and stopped the whole run with "the plan is out of quota" while
-    the card's next account still had quota. Now the account that ran out rests, and when the step had not written or
-    called anything yet it runs again at once on the next account of the same card. A step that already called a tool
-    or wrote real text is never run twice: its error comes out as before and the account still rests, so running the
-    workflow again lands on the next account. The provider never changes, so the limits of a gated run stay in place.
+    A step used to run on account 1 only and abort the run with "the plan is out of quota" while another
+    account still had quota. Now the exhausted account rests and, if the step has not yet emitted text or
+    called a tool, it reruns at once on the card's next account. A step that already acted is never rerun:
+    its error surfaces as before and the account still rests, so the next run picks another account. The
+    provider never changes, so a gated run keeps its limits.
 
-    Reads and writes of attributes go to the wrapped engine, so callers use it as the engine it holds."""
+    Attribute reads and writes pass through to the wrapped engine."""
 
     def __init__(self, engine, provider: str):
         object.__setattr__(self, "_engine", engine)
@@ -38164,54 +38543,64 @@ class _PlanRotation:
         setattr(object.__getattribute__(self, "_engine"), name, value)
 
     def _is_limit(self, text: str, whole: bool = False) -> bool:
-        """`whole`: the text is the engine's own error; otherwise it must be nothing but the sentence."""
+        """With `whole` the text is the engine's own error; otherwise it must consist of the quota sentence."""
         return (whole or _het_luot_ap_dao(text)) and _step_limit_hit(self._provider, text)[0]
 
     async def query(self, prompt):
-        eng, prov = object.__getattribute__(self, "_engine"), self._provider
-        hops = 0
+        inner = object.__getattribute__(self, "_engine")
+        provider = self._provider
+        reroutes = 0
         while True:
-            thread = getattr(eng, "session_id", None)
-            held, written, live, nxt = [], "", False, None
-            stream = eng.query(prompt)
-            async for ev in stream:
-                t = (ev or {}).get("type")
-                if t == "text" and not live:
-                    held.append(ev)
-                    written += str(ev.get("content") or "")
-                    if len(written.strip()) < PLAN_ROTATION_HOLD_CHARS or self._is_limit(written):
+            thread_before = getattr(inner, "session_id", None)
+            withheld = []
+            text_seen = ""
+            committed = False
+            switch_to = None
+            events = inner.query(prompt)
+            async for event in events:
+                kind = (event or {}).get("type")
+                if kind == "text" and not committed:
+                    withheld.append(event)
+                    text_seen += str(event.get("content") or "")
+                    undecided = len(text_seen.strip()) < PLAN_ROTATION_HOLD_CHARS or self._is_limit(text_seen)
+                    if undecided:
                         continue
-                elif t in ("final", "error") and not ev.get("resume_failed"):
-                    raw = str(ev.get("content") or "")
-                    if self._is_limit(raw, whole=(t == "error" or bool(ev.get("is_error")))):
-                        nxt = await asyncio.to_thread(_step_quota_next, prov, eng, raw)
-                        if nxt and not live and hops < REROUTE_MAX_HOPS:
+                elif kind in ("final", "error") and not event.get("resume_failed"):
+                    content = str(event.get("content") or "")
+                    engine_error = kind == "error" or bool(event.get("is_error"))
+                    if self._is_limit(content, whole=engine_error):
+                        switch_to = await asyncio.to_thread(_step_quota_next, provider, inner, content)
+                        can_rerun = not committed and reroutes < REROUTE_MAX_HOPS
+                        if switch_to and can_rerun:
                             break
-                        nxt = None
-                if not live:
-                    live = True
-                    for h in held:
-                        if h is not ev:
-                            yield h
-                    held = []
-                yield ev
-            if not nxt:
-                for h in held:      # the engine stopped with no answer: what it wrote is still shown
-                    yield h
+                        switch_to = None
+                if not committed:
+                    # First event that goes out: release what was withheld, in order, before it.
+                    committed = True
+                    for earlier in withheld:
+                        if earlier is not event:
+                            yield earlier
+                    withheld = []
+                yield event
+            if not switch_to:
+                # The stream ended without a reroute; anything still withheld is shown after all.
+                for earlier in withheld:
+                    yield earlier
                 return
             try:
-                await stream.aclose()
-            except Exception:  # noqa: BLE001 - the refused run is over either way
+                await events.aclose()
+            except Exception:  # noqa: BLE001 - the refused run is finished regardless
                 pass
-            hops += 1
-            if hasattr(eng, "session_id"):
-                eng.session_id = thread      # the refused run's thread belongs to the account that ran out
-            await asyncio.to_thread(plan_accounts.use, eng, prov, nxt["id"])
-            print(f"[plan accounts] workflow step: {prov} account out of quota, running again on {nxt['id']}",
-                  file=sys.stderr)
+            reroutes += 1
+            if hasattr(inner, "session_id"):
+                # The refused run's native thread belongs to the exhausted account.
+                inner.session_id = thread_before
+            await asyncio.to_thread(plan_accounts.use, inner, provider, switch_to["id"])
+            print(f"[plan accounts] workflow step: {provider} account out of quota, running again on "
+                  f"{switch_to['id']}", file=sys.stderr)
 
 
-# Events of a step's engine that say nothing yet about whether it could run.
+# Step engine events that do not yet tell whether the step could run.
 _STEP_RUN_QUIET = ("session", "retry")
 
 

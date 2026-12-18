@@ -60,7 +60,8 @@ check('có endpoint chat dạng luồng', '/chat/stream' in _paths)
 # field of /chat goes on through this very call.
 check(
     'CANARY: lượt CLI đi qua đúng vỏ chung, không đẻ lõi thứ hai',
-    'await _tg_answer(message, meta=meta, progress=progress, channel="cli"' in _SRC,
+    'out = await _tg_answer(\n        message,\n        meta={"chat_id": chat_key,' in _SRC
+    and 'progress=progress,\n        channel="cli",' in _SRC,
 )
 # Không ghim dấu đóng ngoặc: thứ cần canh là vỏ chung CÓ tham số kênh, không phải vỏ chung
 # vĩnh viễn không được thêm tham số nào nữa (Bot chuyên trách thêm `bot=None`).
