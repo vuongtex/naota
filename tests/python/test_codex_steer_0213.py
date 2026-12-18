@@ -15,6 +15,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import json
 import os
+import re
 import shutil
 import socket
 import stat
@@ -474,7 +475,8 @@ for k in ('NAOTA_WARM_BUDGET_MB', 'FAKE_NO_CMD', 'FAKE_DELTA'):
 # ---- wiring ----
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
-    'main: the web chat engine and the channel engine opt in', src.count('ccli.steer = True') == 2
+    'main: the web chat engine and the channel engine opt in',
+    len(re.findall(r'\b(?:ccli|codex)\.steer = True', src)) == 2,
 )
 check(
     'main: Codex turns stay live unless the switch is off',
