@@ -23,6 +23,7 @@ Simulated, in order of the owner's five points:
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
 import os
+import re
 import tempfile
 import time
 from pathlib import Path
@@ -457,19 +458,23 @@ check('a normal chat keeps its stamp as before', turn(normal)[0] == 'groq')
 mp = (ROOT / 'dashboard' / 'model-picker.js').read_text(encoding='utf-8')
 check(
     "the composer's model pick no longer rewrites MAIN (which moved the card to the top of the order)",
-    'saveModel({ main:' not in mp,
+    'postModelSettings({ main:' not in mp,
 )
 check(
     "the composer's effort chip saves the window's effort, not MAIN's card",
-    'saveModel({ reasoning: v })' not in mp and 'pinEffort(sid, v)' in mp,
+    'postModelSettings({ reasoning: level })' not in mp and 'postChatEffort(chatId, level)' in mp,
 )
 check(
     "the effort chip no longer rewrites the assistant's file",
-    '/reasoning`, { method: "POST"' not in mp.split('pinEffort')[0],
+    "'/reasoning'" not in mp.split('async function postChatEffort')[0],
 )
 check(
     'a model and an effort picked before the first message are applied when the chat gets its id',
-    'if (pendingEff) { sessionEff = pendingEff; pinEffort(sid, pendingEff);' in mp,
+    re.search(
+        r'if \(draftEffort\) \{\s*chatEffort = draftEffort;\s*postChatEffort\(sid, draftEffort\);',
+        mp,
+    )
+    is not None,
 )
 check(
     'the usage order after every step of this test is the one the owner saved',

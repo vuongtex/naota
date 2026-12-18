@@ -165,7 +165,7 @@ check(
 )
 
 mp = (ROOT / 'dashboard' / 'model-picker.js').read_text(encoding='utf-8')
-check('model bar: đổi model trong phiên là ghim cho phiên', 'pinToSession' in mp)
+check('model bar: đổi model trong phiên là ghim cho phiên', 'postChatModel' in mp)
 check('model bar: vẽ lại khi đổi phiên', 'naota:sessions-changed' in mp)
 check('model bar: chat trống chọn model xong mint id là ghim theo', 'claimPending' in mp)
 check(
