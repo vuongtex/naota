@@ -2,11 +2,11 @@
 
     python tests/run.py prefix_slim
 
-Bối cảnh (đo trên một brain thật): prefix mỗi lượt chat đi từ 38k token
-lên 85k. Bóc ra: Claude Code tự nó ~49k, system prompt Naota 14,4k,
-tool hub 8k, danh sách skill của brain ~5k, CLAUDE.md của brain 5,3k. MEMORY.md chỉ 5,7k
-tức 7% - nên KHÔNG cắt bộ nhớ (thử rồi: rút mô tả xuống 60 ký tự chỉ tiết kiệm 1,4k token,
-đổi khả năng nhớ lấy chừng đó là lỗ).
+Bối cảnh (đo trên một brain thật): prefix mỗi lượt chat đi từ 38k token lên 85k.
+Bóc ra: Claude Code tự nó ~49k, system prompt Naota 14,4k, tool hub 8k, danh
+sách skill của brain ~5k, CLAUDE.md của brain 5,3k. MEMORY.md chỉ 5,7k tức 7% -
+nên KHÔNG cắt bộ nhớ (thử rồi: rút mô tả xuống 60 ký tự chỉ tiết kiệm 1,4k
+token, đổi khả năng nhớ lấy chừng đó là lỗ).
 
 Thủ phạm thật là skill: brain đi từ 7 skill lên 30, prefix nhảy theo đúng nhịp.
 14/30 skill vượt trần 150 ký tự của CHÍNH dự án, dài nhất 1.018.
@@ -17,8 +17,7 @@ Ba việc test này phủ:
    xưa nay đã cắt ở 150 rồi; thân skill vẫn nạp đủ khi được gọi.
 2. Chỉ mục bộ nhớ có TRẦN, và hạ dần theo bậc - rút mô tả trước, bỏ dòng là bậc CUỐI.
 3. CLAUDE.md không còn ôm mẫu file dài (đã dời vào skill naota-builder) nhưng GIỮ NGUYÊN
-   mọi luật an toàn và luật hành vi.
-"""
+   mọi luật an toàn và luật hành vi."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
 import os
@@ -34,13 +33,13 @@ import yaml  # noqa: E402
 import system_sync as ss  # noqa: E402
 import skill_router  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond):
-    print(('  OK   ' if cond else '  FAIL ') + name)
-    if not cond:
-        fails.append(name)
+def expect(label, passed):
+    print(('  OK   ' if passed else '  FAIL ') + label)
+    if not passed:
+        failures.append(label)
 
 
 def desc_of(text):
@@ -54,11 +53,12 @@ def body_of(text):
     return text[m.end() :] if m else text
 
 
-# The mirror's cap is the short form: Naota's own router reads the whole description (skill_finder),
-# while Claude Code lists every mirrored skill with its description at the head of each session.
+# The mirror's cap is the short form: Naota's own router reads the whole
+# description (skill_finder), while Claude Code lists every mirrored skill with
+# its description at the head of each session.
 CAP = skill_router.SKILL_SUMMARY_MAX
-check('mirror cap comes from skill_router (one source of truth)', CAP == 150)
-check(
+expect('mirror cap comes from skill_router (one source of truth)', CAP == 150)
+expect(
     'the mirror uses the short form, not the 1,024 write cap',
     'SKILL_SUMMARY_MAX' in (ROOT / 'server' / 'system_sync.py').read_text(encoding='utf-8'),
 )
@@ -75,22 +75,22 @@ cases = {
 }
 for k, src in cases.items():
     out = ss._cap_desc(src, CAP)
-    check(f"cat duoc kieu '{k}'", out is not None)
+    expect(f"cat duoc kieu '{k}'", out is not None)
     if not out:
         continue
-    check(f"  '{k}': description <= {CAP}", len(desc_of(out)) <= CAP)
-    check(f"  '{k}': than skill NGUYEN VEN", body_of(out).strip() == body_of(src).strip())
-    check(
+    expect(f"  '{k}': description <= {CAP}", len(desc_of(out)) <= CAP)
+    expect(f"  '{k}': than skill NGUYEN VEN", body_of(out).strip() == body_of(src).strip())
+    expect(
         f"  '{k}': group con nguyen",
         desc_of(out)
         and yaml.safe_load(re.match(r'^---\n(.*?)\n---\n', out, re.S).group(1)).get('group') == 'G',
     )
 
-check(
+expect(
     'mo ta ngan thi KHONG dung toi',
     ss._cap_desc('---\nname: E\ndescription: Ngan gon.\ngroup: G\n---\nT', CAP) is None,
 )
-check('khong co frontmatter -> khong dung toi', ss._cap_desc('chi co than', CAP) is None)
+expect('khong co frontmatter -> khong dung toi', ss._cap_desc('chi co than', CAP) is None)
 
 # mirror thật: canonical giữ nguyên, mirror bị cắt, thân file giống hệt
 root = Path(tempfile.mkdtemp(prefix='naota-mirror-'))
@@ -102,17 +102,17 @@ src_text = f"---\nname: Dai dong\ndescription: {'z' * 900}\ngroup: Marketing\n--
 (sk / 'references' / 'them.md').write_text('phu luc', encoding='utf-8')
 ss.mirror_skills(root)
 mir = root / '.claude' / 'skills' / 'dai-dong' / 'SKILL.md'
-check('mirror duoc tao', mir.is_file())
-check(
+expect('mirror duoc tao', mir.is_file())
+expect(
     'canonical GIU NGUYEN chu cua nguoi dung',
     len(desc_of((sk / 'SKILL.md').read_text(encoding='utf-8'))) == 900,
 )
-check('mirror bi cat ve <= tran', len(desc_of(mir.read_text(encoding='utf-8'))) <= CAP)
-check(
+expect('mirror bi cat ve <= tran', len(desc_of(mir.read_text(encoding='utf-8'))) <= CAP)
+expect(
     'mirror giu nguyen than skill',
     body_of(mir.read_text(encoding='utf-8')).strip() == body_of(src_text).strip(),
 )
-check(
+expect(
     'file khac trong package van duoc chep',
     (root / '.claude' / 'skills' / 'dai-dong' / 'references' / 'them.md').is_file(),
 )
@@ -123,52 +123,55 @@ import main  # noqa: E402
 ITEM = '- [Ky uc so {i}](facts/ky-uc-{i}.md) - ' + 'mo ta rat dai de test tran chi muc ' * 4
 mem = '# Bộ nhớ - Index\n\n' + '\n'.join(ITEM.format(i=i) for i in range(60))
 n_all = sum(1 for l in mem.split('\n') if main._MEM_ITEM_RE.match(l))
-check('dung 60 ky uc trong ban thu', n_all == 60)
+expect('dung 60 ky uc trong ban thu', n_all == 60)
 
-check('duoi tran -> giu NGUYEN VAN', main._fit_memory_index(mem, len(mem) + 10) == mem)
+expect('duoi tran -> giu NGUYEN VAN', main._fit_memory_index(mem, len(mem) + 10) == mem)
 
 for cap in (12000, 8000, 5000):
-    got = main._fit_memory_index(mem, cap)
-    kept = sum(1 for l in got.split('\n') if main._MEM_ITEM_RE.match(l))
-    check(f'tran {cap}: khong vuot qua nhieu', len(got) <= cap + 400)
-    check(f'tran {cap}: van giu DU {n_all} ky uc (chi rut mo ta)', kept == n_all)
+    actual = main._fit_memory_index(mem, cap)
+    kept = sum(1 for l in actual.split('\n') if main._MEM_ITEM_RE.match(l))
+    expect(f'tran {cap}: khong vuot qua nhieu', len(actual) <= cap + 400)
+    expect(f'tran {cap}: van giu DU {n_all} ky uc (chi rut mo ta)', kept == n_all)
 
 tiny = main._fit_memory_index(mem, 1200)
 kept = sum(1 for l in tiny.split('\n') if main._MEM_ITEM_RE.match(l))
-check('tran cuc chat: buoc phai bo bot dong', kept < n_all)
-# Duong chi tiep PHAI la `memory/` chu THUONG. Truoc day hai cau nay ghi `Memory/`
-# hoa, tuc chinh loi chi muc rut gon lai day model di vao thu muc ma app KHONG BAO GIO doc -
-# ghi vao do la mat ky uc, im lang. Xem tests/python/test_memory_hoa_thuong.py.
-check(
+expect('tran cuc chat: buoc phai bo bot dong', kept < n_all)
+# Duong chi tiep PHAI la `memory/` chu THUONG. Truoc day hai cau nay ghi
+# `Memory/` hoa, tuc chinh loi chi muc rut gon lai day model di vao thu muc ma
+# app KHONG BAO GIO doc - ghi vao do la mat ky uc, im lang. Xem
+# tests/python/test_memory_hoa_thuong.py.
+expect(
     'bo dong thi PHAI noi ro con bao nhieu + duong doc tiep',
     'not listed here' in tiny and 'memory/MEMORY.md' in tiny,
 )
-check('rut mo ta thi chi duong sang facts/', 'memory/facts/' in main._fit_memory_index(mem, 8000))
+expect('rut mo ta thi chi duong sang facts/', 'memory/facts/' in main._fit_memory_index(mem, 8000))
 # the hidden memories are NAMED, so the model knows what it can still read.
 dropped = [i for i in range(60) if f'(facts/ky-uc-{i}.md)' not in tiny]
-check(
+expect(
     'bo dong thi van NEU TEN file cua ky uc bi an (it nhat ky uc dau tien bi an)',
     dropped and f'ky-uc-{dropped[0]}' in tiny.split('not listed here')[-1],
 )
-check('bo dong: ten ky uc an kem duong doc memory/facts/<tên>.md', 'memory/facts/<name>.md' in tiny)
+expect(
+    'bo dong: ten ky uc an kem duong doc memory/facts/<tên>.md', 'memory/facts/<name>.md' in tiny
+)
 for cap in (1200, 4000):
-    got = main._fit_memory_index(mem * 3, cap)
-    check(f'bo dong: tran {cap} van giu duoi tran ke ca danh sach ten', len(got) <= cap)
-check(
+    actual = main._fit_memory_index(mem * 3, cap)
+    expect(f'bo dong: tran {cap} van giu duoi tran ke ca danh sach ten', len(actual) <= cap)
+expect(
     'CANARY: khong duong chi tiep nao quay lai cach viet Memory/ hoa',
     'Memory/' not in tiny and 'Memory/' not in main._fit_memory_index(mem, 8000),
 )
-check(
+expect(
     'tran doc duoc tu bien moi truong',
     'NAOTA_MEMORY_INDEX_MAX' in SERVER.joinpath('main.py').read_text(encoding='utf-8'),
 )
 
 # ---- 3. CLAUDE.md: gỡ mẫu file, GIỮ luật ----
 md = ROOT.joinpath('CLAUDE.md').read_text(encoding='utf-8')
-check('da go mau frontmatter loop', 'type: loop\nname: <Tên hiển thị tiếng Việt>' not in md)
-check('da go mau plugin.py', 'def register(ctx):' not in md)
-check('da go mau frontmatter agent/workflow', 'type: workflow\nname: <Tên>' not in md)
-check('co tro toi naota-builder', 'naota-builder' in md)
+expect('da go mau frontmatter loop', 'type: loop\nname: <Tên hiển thị tiếng Việt>' not in md)
+expect('da go mau plugin.py', 'def register(ctx):' not in md)
+expect('da go mau frontmatter agent/workflow', 'type: workflow\nname: <Tên>' not in md)
+expect('co tro toi naota-builder', 'naota-builder' in md)
 
 for luat in (
     'mode: full',
@@ -180,7 +183,7 @@ for luat in (
     'notify: false',
     'em dash',
 ):
-    check(f'GIU luat: {luat}', luat in md)
+    expect(f'GIU luat: {luat}', luat in md)
 
 bld = ROOT.joinpath('.claude/skills/naota-builder/SKILL.md').read_text(encoding='utf-8')
 for truong in (
@@ -195,10 +198,10 @@ for truong in (
     'notify: false',
     'owner_chat',
 ):
-    check(f'naota-builder co phu: {truong}', truong in bld)
+    expect(f'naota-builder co phu: {truong}', truong in bld)
 
 print()
-if fails:
-    print(f'FAILED {len(fails)}: ' + '; '.join(fails))
+if failures:
+    print(f'FAILED {len(failures)}: ' + '; '.join(failures))
     sys.exit(1)
 print('PASS - tat ca')

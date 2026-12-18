@@ -1,4 +1,5 @@
-"""Project badges count unread chats across the whole history, not just its first page."""
+"""Project badges count unread chats across the whole history, not just its
+first page."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import tempfile

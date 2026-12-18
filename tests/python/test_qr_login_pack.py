@@ -10,8 +10,7 @@ Guarded here:
    remembers the account id; the same account again is refused (with how to sign in again) and its fresh session
    folder removed; an error event and a cancel end the sign-in and remove the folder; cancel kills the helper's child
    too (npx starts node under it); a data URL that is not a plain base64 image is dropped; a pack nobody consented to,
-   with or without Python, cannot start a sign-in.
-"""
+   with or without Python, cannot start a sign-in."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
@@ -35,17 +34,17 @@ import packs  # noqa: E402
 import qr_login  # noqa: E402
 from plugins_host import _digest_thu_muc  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond, extra=''):
+def expect(label, passed, note=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(extra)[:400] + ']') if extra and not cond else '')
+        ('ok   ' if passed else 'FAIL ')
+        + label
+        + (('  [' + str(note)[:400] + ']') if note and not passed else '')
     )
-    if not cond:
-        fails.append(name)
+    if not passed:
+        failures.append(label)
 
 
 # A stand-in for `naota-whatsapp login --json`: prints the protocol, writes a "session" file into its HOME.
@@ -106,11 +105,11 @@ def connector(mode='ok', **over):
             }
         },
     }
-    for k, v in over.items():
-        if v is None:
-            con.pop(k, None)
+    for key, value in over.items():
+        if value is None:
+            con.pop(key, None)
         else:
-            con[k] = v
+            con[key] = value
     return con
 
 
@@ -162,7 +161,7 @@ for label, over in (
     ('no warnings', {'auth': {'type': 'qr', 'login': {'args': ['a']}}}),
 ):
     write_pack('bad-qr', connector(**over))
-    check(
+    expect(
         f'pack QR connector refused: {label}',
         mcp_catalog.get('demo-qr') is None and pack_error('bad-qr'),
         pack_error('bad-qr'),
@@ -173,75 +172,77 @@ shutil.rmtree(Path(STATE) / 'packs' / 'bad-qr')
 
 write_pack('good-qr', connector())
 con = mcp_catalog.get('demo-qr')
-check(
+expect(
     'pack QR connector with auth.login loads',
     con is not None and con.get('_pack') == 'good-qr',
     pack_error('good-qr'),
 )
-check(
+expect(
     'it starts read-only like every pack connector', (con or {}).get('default_perm') == 'readonly'
 )
 
 # ---- 2. what the dashboard gets ---------------------------------------------------------------------------------
 ui = {c['id']: c for c in mcp_catalog.public_catalog()}
-check(
+expect(
     'dashboard: qr_login true and warnings listed',
     ui['demo-qr']['qr_login'] is True
     and ui['demo-qr']['warnings'] == ['Không chính thức.', 'Có thể bị khoá số.'],
     ui.get('demo-qr'),
 )
-check('dashboard: Zalo keeps its own QR path', ui.get('zalo', {}).get('qr_login') is False)
+expect('dashboard: Zalo keeps its own QR path', ui.get('zalo', {}).get('qr_login') is False)
 real_lang = localefmt.ngon_ngu_giao_dien
 localefmt.ngon_ngu_giao_dien = lambda: 'en'
 try:
     ui_en = {c['id']: c for c in mcp_catalog.public_catalog()}
 finally:
     localefmt.ngon_ngu_giao_dien = real_lang
-check(
+expect(
     "English UI: the pack's own translation replaces name, risk and warnings",
     ui_en['demo-qr']['name'] == 'Demo QR EN'
     and ui_en['demo-qr']['risk'] == 'Original risk EN'
     and ui_en['demo-qr']['warnings'] == ['Unofficial.', 'May be banned.'],
     ui_en.get('demo-qr'),
 )
-check('Vietnamese UI keeps the original text', ui['demo-qr']['name'] == 'Demo QR')
+expect('Vietnamese UI keeps the original text', ui['demo-qr']['name'] == 'Demo QR')
 
 # ---- 3. the sign-in ------------------------------------------------------------------------------------------------
 png = qr_login.qr_png('2@hello')
-check(
+expect(
     'a QR payload becomes a PNG data URL',
     png.startswith('data:image/png;base64,') and len(png) > 200,
 )
 
 r = qr_login.start('demo-qr', '')
-check('sign-in starts', r.get('ok') is True, r)
+expect('sign-in starts', r.get('ok') is True, r)
 st = wait(r['sid'], ('qr', 'scanned', 'done', 'error'))
-check(
+expect(
     "the helper's QR text is shown as a PNG",
     st['state'] in ('qr', 'scanned', 'done')
     and (st['state'] != 'qr' or st['qr'].startswith('data:image/png')),
     st,
 )
 st = wait(r['sid'], ('done', 'error'))
-check('login creates the connection', st['state'] == 'done' and st['conn_id'], st)
+expect('login creates the connection', st['state'] == 'done' and st['conn_id'], st)
 conns = [c for c in mcp_store.resolved(enabled_only=False) if c['connector_id'] == 'demo-qr']
-check('exactly one connection', len(conns) == 1, conns)
+expect('exactly one connection', len(conns) == 1, conns)
 home = ((conns[0].get('config') or {}).get('home_dir') if conns else '') or ''
-check(
+expect(
     'connection remembers the account id',
     conns and conns[0]['config'].get('account_id') == '84900000001',
 )
-check(
+expect(
     'the MCP runs in the HOME the helper signed in to',
     conns and conns[0]['env'].get('HOME') == home and (Path(home) / 'session.json').is_file(),
     conns and conns[0]['env'],
 )
-check('label falls back to the name the helper reported', conns and conns[0]['label'] == 'Thu Test')
+expect(
+    'label falls back to the name the helper reported', conns and conns[0]['label'] == 'Thu Test'
+)
 
 r2 = qr_login.start('demo-qr', 'again')
 st2 = wait(r2['sid'], ('done', 'error'))
 time.sleep(0.5)
-check(
+expect(
     'the same account again is refused, saying how to sign in again',
     st2['state'] == 'error'
     and ('Kết nối' in st2['error'] or 'Connections' in st2['error'])
@@ -250,18 +251,18 @@ check(
     st2,
 )
 dup_homes = [p for p in (Path(STATE) / 'connector-home').iterdir() if 'again' in p.name]
-check("the duplicate's fresh session folder is removed", not dup_homes, dup_homes)
+expect("the duplicate's fresh session folder is removed", not dup_homes, dup_homes)
 
 write_pack('good-qr', connector(mode='error'))
 r3 = qr_login.start('demo-qr', 'err')
 st3 = wait(r3['sid'], ('done', 'error'))
 time.sleep(0.3)
-check(
+expect(
     'an error event ends the sign-in with its message',
     st3['state'] == 'error' and 'phone refused' in st3['error'],
     st3,
 )
-check(
+expect(
     'and its session folder is removed',
     not [p for p in (Path(STATE) / 'connector-home').iterdir() if '-err-' in p.name],
 )
@@ -272,12 +273,12 @@ wait(r4['sid'], ('qr',))
 qr_login.cancel(r4['sid'])
 st4 = wait(r4['sid'], ('error',), 5)
 time.sleep(1.0)
-check(
+expect(
     'cancel stops the helper',
     st4['state'] == 'error' and qr_login._sessions[r4['sid']]['proc'].poll() is not None,
     st4,
 )
-check(
+expect(
     'and removes its session folder',
     not [p for p in (Path(STATE) / 'connector-home').iterdir() if '-hang-' in p.name],
 )
@@ -309,7 +310,7 @@ if os.name != 'nt':
         except OSError:
             return True
 
-    check(
+    expect(
         "cancel also stops the helper's CHILD (what npx starts), not only the launcher",
         child_pid and not alive(child_pid),
         child_pid,
@@ -318,13 +319,13 @@ if os.name != 'nt':
 write_pack('good-qr', connector(mode='badurl'))
 r7 = qr_login.start('demo-qr', 'bad')
 time.sleep(1.5)
-check(
+expect(
     'a data URL that is not a plain base64 image is ignored (it would land in <img src>)',
     qr_login.status(r7['sid'])['qr'] == '',
     qr_login.status(r7['sid']),
 )
 qr_login.cancel(r7['sid'])
-check(
+expect(
     'an endless timeout_s falls back to the default',
     qr_login._timeout({'timeout_s': float('inf')}) == qr_login.DEFAULT_TIMEOUT_S
     and qr_login._timeout({'timeout_s': 5}) == qr_login.MIN_TIMEOUT_S,
@@ -333,7 +334,7 @@ check(
 shutil.rmtree(Path(STATE) / 'packs' / 'good-qr')
 write_pack('nocode-qr', connector(), consent=False)
 r8 = qr_login.start('demo-qr', 'x')
-check(
+expect(
     'a pack dropped in by hand (no consent), even with no Python, cannot start a sign-in',
     r8.get('ok') is False and 'nocode-qr' in r8.get('error', ''),
     r8,
@@ -341,16 +342,16 @@ check(
 shutil.rmtree(Path(STATE) / 'packs' / 'nocode-qr')
 write_pack('code-qr', connector(), consent=False, with_code=True)
 r5 = qr_login.start('demo-qr', 'x')
-check(
+expect(
     'a pack with code nobody agreed to cannot start a sign-in',
     r5.get('ok') is False and 'code-qr' in r5.get('error', ''),
     r5,
 )
-check(
+expect(
     'a connector without auth.login is refused by qr_login',
     qr_login.start('zalo').get('ok') is False,
 )
 
 print()
-print(f'{len(fails)} failed' if fails else 'all passed')
-sys.exit(1 if fails else 0)
+print(f'{len(failures)} failed' if failures else 'all passed')
+sys.exit(1 if failures else 0)

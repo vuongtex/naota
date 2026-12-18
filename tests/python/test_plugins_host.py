@@ -2,9 +2,8 @@
 
     python tests/run.py plugins_host
 
-Không cần pytest, không chạm mạng: chỉ dùng plugin bundled trong system/plugins/.
-Tự cô lập STATE_DIR sang thư mục tạm để không đụng state thật.
-"""
+Không cần pytest, không chạm mạng: chỉ dùng plugin bundled trong
+system/plugins/. Tự cô lập STATE_DIR sang thư mục tạm để không đụng state thật."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
 import asyncio
