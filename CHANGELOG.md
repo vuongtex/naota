@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.160.0] - 2026-12-19
+### Cải thiện
+- Đang làm: lấy quay lại bản trước của gói.
+
 ## [1.159.0] - 2026-12-19
 ### Sửa lỗi
 - **Gửi tin từ khung Bàn với Agent không còn làm bot nghỉ.** Trước đây bấm "Gửi khách" trên thẻ tin Agent soạn thì bot dừng trả lời khách đó như khi bạn tự nhắn. Giờ bot vẫn trực, và tin này được tính là việc Naota làm ở tab Thống kê.
