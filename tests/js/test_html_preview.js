@@ -53,7 +53,9 @@ check("the preview never shares Naota's origin", () => {
 });
 check('both file viewers open .html on the preview', () => {
   const fe = read('file-editor.js');
-  assert.ok(fe.includes('NaotaHtmlPreview.isHtmlPath(ceil)) renderHtmlEditor(b, ceil, d)'));
+  assert.ok(
+    /NaotaHtmlPreview\.isHtmlPath\((\w+)\)\)\s*renderHtmlEditor\(\w+, \1, \w+\)/.test(fe),
+  );
   assert.ok(fe.includes('<div class="jvfe-html mode-preview">'));
   const cs = read('console.js');
   assert.ok(cs.includes('NaotaHtmlPreview.isHtmlPath(rel)) _neHtmlTabs(body, actions, ta, rel)'));
