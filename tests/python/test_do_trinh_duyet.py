@@ -274,7 +274,7 @@ check('có ghi lại vì sao (hai thư mục, hai tên binary)', 'headless_shell
 # 5) Không đụng tới thứ có sẵn của máy
 # ============================================================
 
-check('gỡ chỉ xoá thư mục Naota tải', 'goc = BROWSERS_DIR' in _src)
+check('gỡ chỉ xoá thư mục Naota tải', 'target = BROWSERS_DIR' in _src)
 check(
     'vẫn dò Chrome/Edge có sẵn trên máy trước khi bắt tải',
     '_chrome_he_thong()' in _src[_src.index('def duong_dan_chrome') :],
