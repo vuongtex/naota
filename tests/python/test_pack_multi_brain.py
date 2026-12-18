@@ -178,7 +178,7 @@ check('uninstall tells the Auto registry about every brain', 'for root in roots:
 inst = (ROOT / 'server' / 'pack_install.py').read_text(encoding='utf-8')
 check(
     'install and update go through cai_moi_brain',
-    'pack_vault.cai_moi_brain(pid, dich, brain_root)' in inst,
+    'pack_vault.cai_moi_brain(pack_id, pack_dir, brain_root)' in inst,
 )
 js = (ROOT / 'dashboard' / 'packs.js').read_text(encoding='utf-8')
 check(

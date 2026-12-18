@@ -335,7 +335,7 @@ check(
 # Soi lời GỌI, không soi chữ trong ghi chú: docstring có nhắc `TarFile.extractall` để
 # giải thích vì sao không dùng, và đó chính là thứ nên có trong file.
 check('giải nén thủ công, không gọi extractall', '.extractall(' not in src)
-check('mode do mình đặt, không nghe archive', 'os.chmod(ra, 0o644)' in src)
+check('mode do mình đặt, không nghe archive', 'os.chmod(out_path, 0o644)' in src)
 check('có chốt dấu vân tay giữa lúc xem và lúc cài', 'consent_sha256' in src)
 
 src_r = (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8')
