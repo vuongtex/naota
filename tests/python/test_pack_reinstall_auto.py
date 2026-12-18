@@ -376,7 +376,7 @@ api_src = (SERVER / 'resonance_api.py').read_text(encoding='utf-8')
 routes_src = (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8')
 check(
     'the Auto list goes through the one sync',
-    'agent_presence.sync(store, root, have, packs)' in api_src,
+    'agent_presence.sync(store, root, on_disk, pack_by_slug)' in api_src,
 )
 check(
     'uninstall records origins BEFORE the files go and syncs after',
