@@ -389,7 +389,7 @@ function xongVong(sid, marker) {
   );
   check(
     'console.js: thanh đi theo khung chat sang trang Trò chuyện',
-    /CHAT_NODE_IDS = \[[^\]]*"goalBar"/.test(con),
+    /CHAT_NODE_IDS = \[[^\]]*['"]goalBar['"]/.test(con),
   );
   for (const f of ['dashboard/chat-goal.js', 'tests/js/test_chat_goal.js']) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');

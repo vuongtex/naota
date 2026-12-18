@@ -248,8 +248,8 @@ const COMP = fs.readFileSync(path.join(ROOT, 'dashboard/composer-dictate.js'), '
   );
   check(
     name + ' mic: writes the box live only on a computer, never the final text early',
-    /var (live|liveEl) = !\((D|DOCS|DICTATE)\.isPhoneUA && \2\.isPhoneUA\(\)\);/.test(src) &&
-      /!final && live|final \|\| !live|finalText \|\|\s*!liveEl/.test(src),
+    /var (live|liveEl|liveMode) = !\((D|DOCS|DICTATE|dictate)\.isPhoneUA && \2\.isPhoneUA\(\)\);/.test(src) &&
+      /!final && live|final \|\| !live|finalText \|\|\s*!liveEl|isFinal \|\| !liveMode/.test(src),
   );
 });
 check(
@@ -258,10 +258,11 @@ check(
     TEAMS.indexOf('field0.value = DICTATE.joinText(state.dictBase, wasHeard)') <
       TEAMS.search(/if \(sendImmediately\) \{\s*sendFn\(\);\s*return;\s*\}/),
 );
-const convIdle = CONV.indexOf('if (box && heard) {');
+const convIdle = CONV.indexOf('if (area && heardText) {');
+const convSend = CONV.search(/if \(sendAfter\) \{\s*sendReply\(_conv\);\s*return;\s*\}/);
 check(
   'Chatbot mic: the final words land on idle, before Send-while-recording sends them',
-  convIdle !== -1 && convIdle < CONV.indexOf('if (send) { gui(_conv); return; }'),
+  convIdle !== -1 && convSend !== -1 && convIdle < convSend,
 );
 
 if (fails.length) {

@@ -71,7 +71,7 @@ check('en.json không còn khoá chat.engine_badge', EN['chat.engine_badge'] ===
 check('thanh model vẫn còn trong index.html', /id="modelBar"/.test(HTML));
 check(
   'và trang Trò chuyện vẫn mượn thanh model',
-  /CHAT_NODE_IDS = \[[^\]]*"modelBar"/.test(CONSOLE),
+  /CHAT_NODE_IDS = \[[^\]]*['"]modelBar['"]/.test(CONSOLE),
   (CONSOLE.match(/CHAT_NODE_IDS = \[[^\]]*\]/) || [])[0],
 );
 

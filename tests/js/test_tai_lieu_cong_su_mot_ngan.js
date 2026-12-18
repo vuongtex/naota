@@ -28,7 +28,7 @@ const check = (ten, ok) => {
 check('sessions-ui xuất moTaiLieu', /moTaiLieu: showPartnerDocuments/.test(SU));
 check(
   'nút trên thanh đầu trang Cộng sự mở ngăn có công tắc (tab Trợ lý)',
-  /S\.loai === "agent" && x && window\.NaotaChatSide\.moTaiLieu\) window\.NaotaChatSide\.moTaiLieu\(x\.slug, x\.name\)/.test(
+  /var side = window\.NaotaChatSide;[\s\S]{0,120}if \(view\.loai === 'agent' && member && side\.moTaiLieu\)\s*side\.moTaiLieu\(member\.slug, member\.name\);/.test(
     WS,
   ),
 );
@@ -128,7 +128,7 @@ check(
   'tab Trợ lý: nút là Tài liệu & Đã học; tab Quy trình vẫn là Tài liệu',
   VI['ws.docs_learned'] === 'Tài liệu & Đã học' &&
     EN['ws.docs_learned'] &&
-    /S\.loai === "agent" \? "ws\.docs_learned" : "ws\.files_links"/.test(WS),
+    /view\.loai === 'agent' \? 'ws\.docs_learned' : 'ws\.files_links'/.test(WS),
 );
 check(
   'tab nằm TRÊN công tắc phạm vi: công tắc là lựa chọn bên trong tab Tài liệu',

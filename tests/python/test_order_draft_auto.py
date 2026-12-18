@@ -274,7 +274,7 @@ check(
     and "const flag = (on) => (on ? '1' : '0');" in js,
 )
 cjs = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-check('the panel tells an automatic draft apart', '"ib.od_made_auto"' in cjs)
+check('the panel tells an automatic draft apart', "'ib.od_made_auto'" in cjs)
 for lang in ('vi', 'en'):
     w = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
     check(

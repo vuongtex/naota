@@ -73,7 +73,7 @@ check(
 );
 check(
   'the Partners tag menu offers Reorder tags',
-  ws.indexOf('t("reorder.menu_tags")') >= 0 && ws.indexOf('saveTags("tags_agents"') >= 0,
+  ws.indexOf("t('reorder.menu_tags')") >= 0 && ws.indexOf("saveTags('tags_agents'") >= 0,
 );
 check(
   'the Teams tag menu offers Reorder tags',
@@ -81,7 +81,7 @@ check(
 );
 check(
   'both pages redraw when the order changes',
-  ws.indexOf('"naota:order-changed"') >= 0 && tm.indexOf("'naota:order-changed'") >= 0,
+  ws.indexOf("'naota:order-changed'") >= 0 && tm.indexOf("'naota:order-changed'") >= 0,
 );
 check(
   'reorder-dialog.js runs before the pages that use it',

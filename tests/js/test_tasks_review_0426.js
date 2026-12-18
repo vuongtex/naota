@@ -128,7 +128,10 @@ check(
   'renderKanban and renderSelfImprove left console.js',
   !/function renderKanban|function renderSelfImprove|NaotaKanbanShow/.test(cons + uia),
 );
-check('old ids still open the Tasks page', /kanban: "tasks", selfimprove: "tasks"/.test(cons));
+check(
+  'old ids still open the Tasks page',
+  /kanban: ['"]tasks['"],\s*selfimprove: ['"]tasks['"]/.test(cons),
+);
 
 const keys = [
   'nv.lp.edit',

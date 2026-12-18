@@ -168,7 +168,7 @@ check(
 check(
   'CHAT_NODE_IDS drops attachBar (it lives inside the card) and bgStrip (header status line)',
   consoleJs.indexOf(
-    'const CHAT_NODE_IDS = ["callBar", "chatArea", "goalBar", "modelBar", "hudVoice"];',
+    "const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'modelBar', 'hudVoice'];",
   ) !== -1,
 );
 check(
@@ -195,7 +195,7 @@ check(
 );
 check(
   'workspace locks + and send while the session is not ready',
-  /\["plusBtn", "sendBtn"\]\.forEach/.test(ws),
+  /\['plusBtn', 'sendBtn'\]\.forEach/.test(ws),
 );
 const coding = fs.readFileSync(path.join(ROOT, 'dashboard/coding.js'), 'utf8');
 check(

@@ -386,23 +386,21 @@ check(
 check('9. app.js tells pages whether the socket is up', 'window.NaotaWsOpen = function' in app)
 check(
     '9. the inbox listens for the event',
-    'addEventListener("naota:conversations-changed", onConversationsChanged)' in conv,
+    "addEventListener('naota:conversations-changed', onConversationsChanged)" in conv,
 )
 check(
-    '9. the inbox catches up when the tab comes back', 'addEventListener("visibilitychange"' in conv
+    '9. the inbox catches up when the tab comes back', "addEventListener('visibilitychange'" in conv
 )
 check(
     '9. with the socket up the beat only runs the 60s safety refresh',
-    'SAFETY_MS = 60000' in conv and '(socketUp() ? SAFETY_MS : NHIP)' in conv,
+    'SAFETY_MS = 60000' in conv and '(socketUp() ? SAFETY_MS : TICK_MS)' in conv,
 )
 beat = conv[
-    conv.index('function nhip()') : conv.index(
-        '// ---------------------------------------------------------------- live inbox'
-    )
+    conv.index('function heartbeat()') : conv.index('// ---- live updates pushed by the server')
 ]
 check(
     '9. the beat no longer reloads the list and the chat on every tick',
-    'tai(true);' not in beat and 'taiTin(true);' not in beat,
+    'load(true);' not in beat and 'loadThread(true);' not in beat,
     beat[:400],
 )
 

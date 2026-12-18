@@ -90,11 +90,11 @@ check(
 // ---- 2. Dây nối ----
 check(
   'console.js: thẻ đọc /voice/options?brains=0 (không chờ agy models)',
-  /fetch\("\/voice\/options\?brains=0"/.test(cs),
+  /fetch\('\/voice\/options\?brains=0'/.test(cs),
 );
 check(
   'console.js: mở tab Giọng nói là vẽ lại thẻ',
-  /if \(tab === "voice"\) renderVoiceCard\(\);/.test(cs),
+  /if \(tabName === 'voice'\) renderVoiceCard\(\);/.test(cs),
 );
 check('console.js: không còn hàm thẻ V2 cũ', !/renderVoiceV2Card/.test(cs));
 check(
@@ -185,8 +185,8 @@ check(
 );
 
 // ---- 3. Chạy renderVoiceCard() thật trên DOM giả ----
-const start = cs.indexOf('  const OPENAI_TTS_VOICES');
-const end = cs.indexOf('\n  }\n', cs.indexOf('async function renderVoiceCard()')) + 4;
+const start = cs.indexOf('\tconst OPENAI_TTS_VOICES');
+const end = cs.indexOf('\n\t}\n', cs.indexOf('async function renderVoiceCard()')) + 3;
 const src = cs.slice(start, end);
 
 class El {

@@ -681,13 +681,13 @@ check(
 const js = fs.readFileSync(path.join(__dirname, '..', '..', 'dashboard', 'tasks.js'), 'utf8');
 check(
   'the nav points to the Tasks page',
-  /ids: \["tasks"(, "office")?\]/.test(
+  /ids: \[['"]tasks['"](, ['"]office['"])?\]/.test(
     fs.readFileSync(path.join(__dirname, '..', '..', 'dashboard', 'console.js'), 'utf8'),
   ),
 );
 check(
   'old page ids open the Tasks page',
-  /kanban: "tasks", selfimprove: "tasks"/.test(
+  /kanban: ['"]tasks['"],\s*selfimprove: ['"]tasks['"]/.test(
     fs.readFileSync(path.join(__dirname, '..', '..', 'dashboard', 'console.js'), 'utf8'),
   ),
 );

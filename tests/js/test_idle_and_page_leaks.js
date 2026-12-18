@@ -28,31 +28,31 @@ const con = D('console.js'),
   studio = D('studio.js');
 
 // ───────── the drawer helper no longer leaks the page ─────────
-const neo = (con.match(/function _neoCotTrai\(page, sideEl, slot\)[\s\S]*?\n  \}/) || [''])[0];
+const neo = (con.match(/function _neoCotTrai\(page, \w+, \w+\)[\s\S]*?\n\t\}/) || [''])[0];
 check('found _neoCotTrai', neo.length > 200);
 check(
   'it adds no listener of its own on a MediaQueryList (the browser keeps those, and the page with them)',
   !/matchMedia\([^)]*\)\.addEventListener/.test(neo) && !/\.addListener\(/.test(neo),
 );
 check('it asks for the one shared listener instead', /_watchNarrowOnce\(\);/.test(neo));
-const watch = (con.match(/function _watchNarrowOnce\(\)[\s\S]*?\n  \}/) || [''])[0];
+const watch = (con.match(/function _watchNarrowOnce\(\)[\s\S]*?\n\t\}/) || [''])[0];
 check(
   'the shared listener is added once',
   /if \(_narrowWatchOn\) return;\n\s*_narrowWatchOn = true;/.test(watch),
 );
 check(
   'and it holds no page: it looks the open drawers up when the width changes',
-  /document\.querySelectorAll\('\[data-cot-trai-da-neo="1"\]\.side-open'\)\.forEach\(\(p\) => p\.classList\.remove\("side-open"\)\)/.test(
+  /document\s*\.querySelectorAll\('\[data-cot-trai-da-neo="1"\]\.side-open'\)\s*\.forEach\(\((\w+)\) => \1\.classList\.remove\(['"]side-open['"]\)\)/.test(
     watch,
   ) && !/\bpage\b/.test(watch),
 );
 check(
   'every page that uses the helper is marked for that lookup',
-  /page\.dataset\.cotTraiDaNeo = "1";/.test(neo),
+  /page\.dataset\.cotTraiDaNeo = ['"]1['"];/.test(neo),
 );
 check(
   'the wide-screen clean-up still happens only when the screen stops being narrow',
-  /if \(e\.matches\) return;/.test(watch),
+  /if \((\w+)\.matches\) return;/.test(watch),
 );
 
 // The agent form's two document listeners leave together.
@@ -143,7 +143,7 @@ check(
 );
 check(
   'console.js reports the page the app opened on, right after choosing it',
-  /khoiPhucTrang\(\);\n[\s\S]{0,900}window\.NaotaCockpit\.firstPage\(Alpine\.store\("nav"\)\.active\)/.test(
+  /khoiPhucTrang\(\);\n[\s\S]{0,900}window\.NaotaCockpit\.firstPage\(Alpine\.store\(['"]nav['"]\)\.active\)/.test(
     con,
   ),
 );
@@ -156,7 +156,7 @@ check(
 );
 check(
   'console.js still calls veManChinh whenever the home screen comes into view',
-  /if \(active === "home"\) \{ try \{ if \(window\.NaotaCockpit\) window\.NaotaCockpit\.veManChinh\(\); \} catch \(e\) \{\} \}/.test(
+  /if \((\w+) === ['"]home['"]\) \{\s*try \{\s*if \(window\.NaotaCockpit\) window\.NaotaCockpit\.veManChinh\(\);\s*\} catch (?:\(\w+\) )?\{\}\s*\}/.test(
     con,
   ),
 );

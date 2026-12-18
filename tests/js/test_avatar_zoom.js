@@ -450,13 +450,13 @@ const keepAtOnce = { onDialog: (b) => b.press('ok') };
     ),
   );
   const cr = read('dashboard/chat-render.js');
-  assert(/function moLightbox\(url, ten, ds, viTri, opts\)/.test(cr));
+  assert(/const openOverlay = \(url, label, list, position, options\) =>/.test(cr));
   assert(
-    /if \(note\) note\.textContent = String\(opts\.note\);/.test(cr),
+    /if \(noteEl\) noteEl\.textContent = String\(options\.note\);/.test(cr),
     'the note is plain text, never HTML',
   );
   assert(
-    /closest\("\.nt-lb-bar, \.nt-lb-note"\)/.test(cr),
+    /closest\('\.nt-lb-bar, \.nt-lb-note'\)/.test(cr),
     'tapping the note does not close the viewer',
   );
   const css = read('dashboard/console.css'),

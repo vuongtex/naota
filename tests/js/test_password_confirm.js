@@ -48,8 +48,9 @@ function comparedBeforeEachFetch(body, url, cmpText = 'pass !== pass2', q = '"')
 
 // ---- 1. Account page (console.js) ----
 const accStart = consoleJs.indexOf('async function renderAccount(');
-const accEnd = consoleJs.indexOf('// ---- Security tab', accStart);
-const acc = consoleJs.slice(accStart, accEnd);
+const accEnd = consoleJs.indexOf('async function renderSecurity(', accStart);
+// console.js writes JS strings in single quotes: read them as double so one pattern fits both files.
+const acc = consoleJs.slice(accStart, accEnd).replace(/'/g, '"');
 check('console.js: renderAccount found', accStart > 0 && accEnd > accStart);
 check(
   'Account page: confirm box #acPass2 is a password field',
@@ -72,11 +73,11 @@ check(
 );
 check(
   'Account page: change compares the two before /auth/password',
-  comparedBeforeEachFetch(accSave, '/auth/password'),
+  comparedBeforeEachFetch(accSave, '/auth/password', 'pwd !== pass2'),
 );
 check(
   'Account page: first set compares the two before /auth/setup',
-  accSave.lastIndexOf('pass !== pass2', accSave.indexOf('fetch("/auth/setup"')) >
+  accSave.lastIndexOf('pwd !== pass2', accSave.indexOf('fetch("/auth/setup"')) >
     accSave.indexOf('fetch("/auth/password"'),
 );
 check(

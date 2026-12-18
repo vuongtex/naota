@@ -366,30 +366,31 @@ function wiring() {
   const con = read('dashboard/console.js');
   check(
     'every page draw tells fetch-gop which page it is',
-    /window\.NaotaFetchGop\.pageStart\(id\);/.test(con),
+    /async function renderPage\((\w+)\) \{[\s\S]{0,400}window\.NaotaFetchGop\.pageStart\(\1\);/.test(
+      con,
+    ),
   );
   const pages = /const REDRAW_PAGES = new Set\(\[([^\]]+)\]\)/.exec(con);
   const list = pages ? pages[1] : '';
+  const quoted = (p) => list.includes('"' + p + '"') || list.includes("'" + p + "'");
   check(
     'list and card pages are drawn again when their data changed',
     ['skills', 'mcp', 'channels', 'settings', 'models', 'learn', 'usage', 'webhooks'].every((p) =>
-      list.includes('"' + p + '"'),
+      quoted(p),
     ),
   );
   check(
     'chat pages, the editor and the live Tasks board are not',
-    ['chat', 'workspace', 'teams', 'conversations', 'files', 'tasks'].every(
-      (p) => !list.includes('"' + p + '"'),
-    ),
+    ['chat', 'workspace', 'teams', 'conversations', 'files', 'tasks'].every((p) => !quoted(p)),
   );
   check(
     'a page the owner already clicked or typed on is left as it is',
-    /if \(Alpine\.store\("nav"\)\.active !== id \|\| _pageTouched\) return;/.test(con) &&
-      /\["click", "keydown", "input", "change"\]/.test(con),
+    /if \(Alpine\.store\(['"]nav['"]\)\.active !== (\w+) \|\| _pageTouched\) return;/.test(con) &&
+      /\[['"]click['"], ['"]keydown['"], ['"]input['"], ['"]change['"]\]/.test(con),
   );
   check(
     'signing out clears the kept chats',
-    /await fetch\("\/auth\/logout"[\s\S]{0,200}window\.NaotaChatCache\.clear\(\)/.test(con),
+    /await fetch\(['"]\/auth\/logout['"][\s\S]{0,300}window\.NaotaChatCache\.clear\(\)/.test(con),
   );
   const html = read('dashboard/index.html');
   const at = html.indexOf('/static/chat-cache.js?v=');

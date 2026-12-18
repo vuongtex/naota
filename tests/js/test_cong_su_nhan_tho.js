@@ -158,24 +158,27 @@ function dungVoi(tuDienSan) {
 }
 
 // ---- 2. console.js dựng lại trang Cộng sự khi từ điển về ----
-const i = CON.indexOf('window.addEventListener("naota:i18n", () => {');
-const NGHE = i === -1 ? '' : CON.slice(i, CON.indexOf('\n  });', i));
+const mNghe = /window\.addEventListener\(['"]naota:i18n['"], \(\) => \{/.exec(CON);
+const i = mNghe ? mNghe.index : -1;
+// the listener ends at the first "});" back at its own indentation
+const ind = i === -1 ? '' : CON.slice(CON.lastIndexOf('\n', i) + 1, i);
+const NGHE = i === -1 ? '' : CON.slice(i, CON.indexOf('\n' + ind + '});', i));
 check('tìm thấy bộ nghe naota:i18n của console.js', NGHE.length > 0);
 check(
   'bộ nghe hỏi workspace.js xem khung có dựng khi chưa có từ điển không',
   /NaotaWorkspace\.dungKhiChuaCoTuDien\(\)/.test(NGHE),
 );
-check('chỉ dựng lại khi đang đứng ở trang Cộng sự', /\.active === "workspace"/.test(NGHE));
+check('chỉ dựng lại khi đang đứng ở trang Cộng sự', /\.active === ['"]workspace['"]/.test(NGHE));
 check(
   'dựng lại bằng renderPage (đường tại chỗ đã có, giống lúc đổi brain)',
-  /renderPage\("workspace"\)/.test(NGHE),
+  /renderPage\(['"]workspace['"]\)/.test(NGHE),
 );
 // Lỗi ở đây không được làm hỏng phần còn lại của bộ nghe (đổi ô ngôn ngữ, quét nhãn tĩnh).
 const iw = NGHE.indexOf('dungKhiChuaCoTuDien');
 check(
   'nằm trong try/catch riêng để không chặn phần quét nhãn tĩnh phía sau',
   iw !== -1 &&
-    /try \{[^]*dungKhiChuaCoTuDien[^]*\} catch/.test(NGHE) &&
+    /try \{[^]*dungKhiChuaCoTuDien[^]*\} catch\b/.test(NGHE) &&
     NGHE.indexOf('applyDom') > iw,
 );
 

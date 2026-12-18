@@ -119,12 +119,12 @@ check('bong bóng gắn xử lý ảnh 404 (patchBrokenImages)', /patchBrokenIma
 check('ô ảnh ở thanh đính kèm cũng bấm phóng to được', /nt-img-link chip-thumb/.test(APP));
 check(
   'lightbox đọc data-img-ten thay vì đoán tên từ đường dẫn',
-  /getAttribute\("data-img-ten"\)/.test(RENDER),
+  /getAttribute\('data-img-ten'\)/.test(RENDER),
 );
 check(
   'nút Tải về của lightbox biết cả /upload/raw',
   /\(files\|upload\)\\\/raw/.test(RENDER),
-  RENDER.match(/a\.href = .*/)[0],
+  (RENDER.match(/link\.href = .*/) || [''])[0],
 );
 check('CSS có khung .att-mat', /\.msg-attach \.att-mat\b/.test(CSS));
 check('CSS cho ảnh đính kèm con trỏ zoom-in', /\.att-img\s*\{[^}]*zoom-in/.test(CSS));

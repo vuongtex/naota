@@ -98,7 +98,7 @@ assert.match(
 );
 assert.match(
   con,
-  /CHAT_NODE_IDS = \["callBar", "chatArea"/,
+  /CHAT_NODE_IDS = \[['"]callBar['"], ['"]chatArea['"]/,
   'call bar follows the chat to the Chat page',
 );
 assert.ok(!/\.code === ['"]Space['"]/.test(app), 'Space no longer opens the mic');

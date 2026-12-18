@@ -266,7 +266,7 @@ check(
 )
 check(
     'the Cộng sự button names both',
-    'S.loai === "agent" ? "ws.docs_learned" : "ws.files_links"' in ws,
+    "view.loai === 'agent' ? 'ws.docs_learned' : 'ws.files_links'" in ws,
 )
 used = set(re.findall(r"phrase\('(ags\.[a-z_]+)'\)", ui)) | set(
     re.findall(r"'(ags\.(?:src|where)_[a-z]+)'", ui)

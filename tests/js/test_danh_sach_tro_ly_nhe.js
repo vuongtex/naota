@@ -30,7 +30,7 @@ const check = (name, cond) => {
 // ---- 1. Mọi chỗ lấy DANH SÁCH đều xin bản nhẹ ----
 check(
   'workspace.js (cột trái trang Cộng sự) xin prompt=0',
-  /api\("\/agents\?brain=" \+ b \+ "&prompt=0&system=1"\)/.test(WS),
+  /getJson\('\/agents\?brain=' \+ brainParam \+ '&prompt=0&system=1'\)/.test(WS),
 ); // + Naota Core first
 check(
   'studio.js loadAgents (lưới thẻ) xin prompt=0',

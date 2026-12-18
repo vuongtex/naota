@@ -139,21 +139,21 @@ const ws = read('workspace.js'),
   aj = read('agent-jobs.js');
 check(
   'dragging the list edge past the threshold snaps it to the avatar strip and marks the page',
-  ws.includes('var MINI_W = 72, NGUONG_MINI = 160;') &&
-    ws.includes('if (ben === "left" && w < NGUONG_MINI) return MINI_W;') &&
-    ws.includes('page.classList.toggle("ws-mini", w === MINI_W)'),
+  /var STRIP_PX = 72,\s*STRIP_AT = 160;/.test(ws) &&
+    ws.includes("if (side === 'left' && width < STRIP_AT) return STRIP_PX;") &&
+    ws.includes("pageEl.classList.toggle('ws-mini', width === STRIP_PX)"),
 );
 check(
   'a remembered strip width comes back as the strip; double-click restores the default list',
-  ws.includes('if (v) datBeRong(page, ben, chanBeRong(ben, v, page));') &&
-    ws.includes('datBeRong(page, ben, 0);'),
+  ws.includes('if (stored) applyWidth(pageEl, side, clampWidth(side, stored, pageEl));') &&
+    ws.includes('applyWidth(pageEl, side, 0);'),
 );
 check(
   'hovering an avatar in the strip shows its name card, the card goes with the rows',
   // 2026-11-13: the card goes when the rows are really replaced; a list that is the same again keeps rows and card.
-  ws.includes('hienTheMini(b)') &&
-    ws.includes('b.addEventListener("mouseleave", anTheMini)') &&
-    /if \(host\.__wsHtml === html\) return;\n\s*anTheMini\(\);[^\n]*\n\s*host\.innerHTML = html;/.test(
+  ws.includes('showTip(btn)') &&
+    ws.includes("btn.addEventListener('mouseleave', hideTip)") &&
+    /if \(box\.__wsHtml === html\) return;\n\s*hideTip\(\);[^\n]*\n\s*box\.innerHTML = html;/.test(
       ws,
     ),
 );
@@ -165,7 +165,7 @@ check(
 );
 check(
   "Naota Core's Jobs tab has no Assign button and its own empty line",
-  ws.includes('noAssign: !!item.system,') &&
+  ws.includes('noAssign: !!entry.system,') &&
     aj.includes('if (ui.noAssign) return "";') &&
     vi['ajobs.empty_core'] &&
     en['ajobs.empty_core'],
@@ -195,8 +195,8 @@ check(
 );
 check(
   'the row carries the state for the dot, the hover card says it in words',
-  ws.includes('(jst ? \' data-st="\' + jst + \'"\' : "")') &&
-    ws.includes('stText: tt, st: st') &&
+  ws.includes('var stateAttr = jobState ? ` data-st="${jobState}"` : \'\';') &&
+    /stText: jobText,\s*st: progress,/.test(ws) &&
     // the card is drawn by the shared helper (col-resize.js), used by the Teams page too.
     read('col-resize.js').includes('class="ws-mini-tip-st" data-st="'),
 );

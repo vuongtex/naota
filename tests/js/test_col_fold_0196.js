@@ -163,7 +163,7 @@ check(
   'one card for the app (moved out of workspace.js)',
   crSrc.includes('el.id = "wsMiniTip"') &&
     !ws.includes('the.id = "wsMiniTip"') &&
-    ws.includes('window.NaotaColResize.miniTip.show(b,'),
+    ws.includes('window.NaotaColResize.miniTip.show(btn,'),
 );
 
 // pages
@@ -180,7 +180,7 @@ check(
 );
 check(
   'partners: the right panel folds away when let go narrow, keeping its width',
-  /if \(ben === "right" && tho && tho < NGUONG_AN_PHAI\) \{[\s\S]{0,400}luuBeRong\(ben, chanBeRong\(ben, w0, page\), page\);[\s\S]{0,80}datPhai\(false\);/.test(
+  /if \(side === 'right' && rawWidth && rawWidth < FOLD_RIGHT_AT\) \{[\s\S]{0,400}storeWidth\(side, clampWidth\(side, startWidth, pageEl\), pageEl\);[\s\S]{0,80}setRight\(false\);/.test(
     ws,
   ),
 );

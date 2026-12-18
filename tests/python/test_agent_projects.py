@@ -283,7 +283,9 @@ check(
 )
 check(
     'the Partners page sends the picked project with POST /sessions/new',
-    'window.NaotaProjects.forChannel(ch)' in ws and 'project_id: pid' in ws,
+    'var projects = window.NaotaProjects;' in ws
+    and 'projects.forChannel(channel)' in ws
+    and "project_id: projectId || ''" in ws,
 )
 check(
     "the Partners page bar shows the chat's project chip alone (it has its own paperclip)",

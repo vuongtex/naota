@@ -23,7 +23,9 @@ function check(name, cond) {
   if (!cond) fails.push(name);
 }
 const fn = (src, name) =>
-  (src.match(new RegExp('  function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}')) || [''])[0];
+  (src.match(
+    new RegExp('(?:  |\\t)function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n(?:  |\\t)\\}'),
+  ) || [''])[0];
 // tasks.js is indented with tabs.
 const fnT = (src, name) =>
   (src.match(new RegExp('\\tfunction ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n\\t\\}')) || [''])[0];
@@ -244,17 +246,17 @@ check(
 
 // ───────── Partners: the same list is not drawn again ─────────
 {
-  const list = fn(ws, 'veDanhSach');
-  check('found veDanhSach()', list.length > 500);
-  const iSame = list.indexOf('if (host.__wsHtml === html) return;'),
-    iWrite = list.indexOf('host.innerHTML = html;');
+  const list = fn(ws, 'drawList');
+  check('found drawList()', list.length > 500);
+  const iSame = list.indexOf('if (box.__wsHtml === html) return;'),
+    iWrite = list.indexOf('box.innerHTML = html;');
   check(
     'the list returns before writing when the HTML is what the rows already show',
     iSame > 0 && iWrite > iSame,
   );
   check(
     'it remembers what it wrote',
-    /host\.innerHTML = html;\n\s*host\.__wsHtml = html;/.test(list),
+    /box\.innerHTML = html;\n\s*box\.__wsHtml = html;/.test(list),
   );
   check(
     "the 'Show more' button is part of the compared HTML",
@@ -262,21 +264,22 @@ check(
   );
   check(
     'nothing is bound or measured again for a list that was kept',
-    list.indexOf('noiDanhSach(host);') > iWrite && list.indexOf('watchCardTags(host);') > iWrite,
+    list.indexOf('wireList(box);') > iWrite && list.indexOf('watchChips(box);') > iWrite,
   );
   check(
     'the mini card is only hidden when the rows are really replaced',
-    (list.match(/anTheMini\(\);/g) || []).length === 3 &&
-      list.indexOf('anTheMini();   // the rows are about to be replaced') > iSame,
+    (list.match(/hideTip\(\);/g) || []).length === 3 &&
+      list.lastIndexOf('hideTip();') > iSame &&
+      list.lastIndexOf('hideTip();') < iWrite,
   );
   check(
     'the loading and the empty line forget the remembered list (so a real list after them is drawn)',
-    (list.match(/host\.__wsHtml = null;/g) || []).length === 2,
+    (list.match(/box\.__wsHtml = null;/g) || []).length === 2,
   );
 }
 {
-  const src = fn(ws, 'listSoon');
-  check('found listSoon()', src.length > 60);
+  const src = fn(ws, 'drawListSoon');
+  check('found drawListSoon()', src.length > 60);
   const timers = [];
   let draws = 0;
   const env = {
@@ -292,9 +295,9 @@ check(
   };
   const listSoon = new Function(
     'env',
-    'var active = env.active, S = env.S, veDanhSach = env.veDanhSach, setTimeout = env.setTimeout, listTimer = 0;\n' +
+    'var pageShown = env.active, view = env.S, drawList = env.veDanhSach, setTimeout = env.setTimeout, listDrawTimer = 0;\n' +
       src +
-      '\n  return listSoon;',
+      '\n  return drawListSoon;',
   )(env);
   listSoon();
   listSoon();
@@ -304,27 +307,34 @@ check(
   check('which then happens once', draws === 1);
   listSoon();
   check('a later answer asks again', timers.length === 1);
-  const load = (ws.match(/async function taiDanhSach\(\) \{[\s\S]*?\n  \}/) || [''])[0];
+  // fetchLists starts the three side requests through refreshSideState.
+  const load =
+    (ws.match(/async function fetchLists\(\) \{[\s\S]*?\n\t\}/) || [''])[0] +
+    (ws.match(/function refreshSideState\(\) \{[\s\S]*?\n\t\}/) || [''])[0];
   check(
     'the Auto state, the job counts and the unread marks share that one draw',
-    (load.match(/listSoon\(\);/g) || []).length === 3 &&
-      !/\.then\(function \(ok\) \{ if \(ok && active && S\.loai === "agent"\) veDanhSach\(\); \}\)/.test(
+    /refreshSideState\(\);/.test(load) &&
+      (load.match(/drawListSoon\(\);/g) || []).length === 3 &&
+      !/\.then\(function \(fresh\) \{\s*if \(fresh && pageShown && view\.loai === 'agent'\) drawList\(\);/.test(
         load,
       ),
   );
 }
 check(
   'the default choice is settled before the list is drawn (it used to be drawn, then drawn again with the row lit)',
-  (ws.match(/chonSan\(\); veTrai\(\); chonMacDinh\(\);/g) || []).length === 8 &&
-    !/[^ ]veTrai\(\); chonMacDinh\(\);/.test(
-      ws.replace(/chonSan\(\); veTrai\(\); chonMacDinh\(\);/g, ''),
+  /function reloadView\(\) \{\s*presetChoice\(\);\s*drawLeft\(\);\s*return openDefault\(\);\s*\}/.test(
+    ws,
+  ) &&
+    (ws.match(/reloadView\(\);/g) || []).length === 7 &&
+    !/drawLeft\(\);\s*(return )?openDefault\(\);/.test(
+      ws.replace(/presetChoice\(\);\s*drawLeft\(\);\s*return openDefault\(\);/, ''),
     ),
 );
 {
-  const src = fn(ws, 'chonSan');
+  const src = fn(ws, 'presetChoice');
   const mk = (list, chosen) => {
     const S = { loai: 'agent', chon: { agent: chosen } };
-    new Function('S', 'danhSach', src + '\n  chonSan();')(S, () => list);
+    new Function('view', 'currentList', src + '\n  presetChoice();')(S, () => list);
     return S.chon.agent;
   };
   check(
@@ -343,9 +353,9 @@ check(
 }
 check(
   "the tag fitting is not run a second time by the observer's first report (same column width)",
-  /S\.tagFitW = host\.clientWidth;/.test(fn(ws, 'fitCardTags')) &&
-    /if \(typeof w === "number" && w > 0 && w === S\.tagFitW\) return;\n\s*fitCardTags\(host\);/.test(
-      fn(ws, 'watchCardTags'),
+  /view\.tagFitW = box\.clientWidth;/.test(fn(ws, 'fitChips')) &&
+    /if \(typeof width === 'number' && width > 0 && width === view\.tagFitW\) return;\n\s*fitChips\(box\);/.test(
+      fn(ws, 'watchChips'),
     ),
 );
 

@@ -83,19 +83,23 @@ check(
 // 2. Pages wait for the code they draw with.
 const con = read('dashboard/console.js');
 const map = (con.match(/const NHOM_TRANG = \{([\s\S]*?)\};/) || [])[1] || '';
-check('the Skills page waits for studio.js', /skills: \["congviec"\]/.test(map), map);
+check('the Skills page waits for studio.js', /skills: \[['"]congviec['"]\]/.test(map), map);
 check(
   'the partners page and the Teams page still wait for the same group',
-  /workspace: \["congviec"\]/.test(map) && /teams: \["congviec", "teams"\]/.test(map),
+  /workspace: \[['"]congviec['"]\]/.test(map) &&
+    /teams: \[['"]congviec['"], ['"]teams['"]\]/.test(map),
   map,
 );
-check('the Connections page waits for the Messenger card', /mcp: \["packs"\]/.test(map), map);
+check('the Connections page waits for the Messenger card', /mcp: \[['"]packs['"]\]/.test(map), map);
 check(
   'every page drawn by studio.js is mapped',
   (() => {
-    const pages = JSON.parse((con.match(/const STUDIO_PAGES = (\[[^\]]*\]);/) || [])[1] || '[]');
+    const pages = JSON.parse(
+      ((con.match(/const STUDIO_PAGES = (\[[^\]]*\]);/) || [])[1] || '[]').replace(/'/g, '"'),
+    );
     return (
-      pages.length > 0 && pages.every((p) => new RegExp('\\b' + p + ': \\["congviec"').test(map))
+      pages.length > 0 &&
+      pages.every((p) => new RegExp('\\b' + p + ': \\[[\'"]congviec[\'"]').test(map))
     );
   })(),
 );
@@ -123,7 +127,7 @@ const waits = (src, group, call) => {
   const at = src.search(new RegExp(call));
   if (at < 0) return false;
   const near = src.slice(Math.max(0, at - 900), at + 900);
-  // app.js writes single quotes, console.js and notifications.js double quotes.
+  // app.js and console.js write single quotes, notifications.js double quotes.
   return new RegExp('(NaotaNapCham\\.(goi|cho)|_goiNhom)\\(([\'"])' + group + '\\3').test(near);
 };
 check(
@@ -143,7 +147,7 @@ check(
 );
 check(
   'a partner link in chat loads it first',
-  waits(con, 'congviec', 'NaotaWorkspace\\.openCommand\\(m\\[1\\]'),
+  waits(con, 'congviec', 'NaotaWorkspace\\.openCommand\\(\\w+\\[1\\]'),
 );
 const notif = read('dashboard/notifications.js');
 check(

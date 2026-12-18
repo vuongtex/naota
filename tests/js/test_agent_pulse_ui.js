@@ -480,7 +480,7 @@ function fakeTimers() {
   );
   check(
     'trang Cộng sự: khung #wsPulse dưới Cộng hưởng và gắn NaotaPulse.mount',
-    ws.includes('id="wsPulse"') && ws.includes('NaotaPulse.mount(ph'),
+    ws.includes('id="wsPulse"') && ws.includes('NaotaPulse.mount(pulseBox'),
   );
   check(
     'ngăn Nhóm: dòng thành viên mở ra có nhịp đúng nhóm (only: team:<id>)',

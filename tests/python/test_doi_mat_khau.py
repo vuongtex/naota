@@ -181,7 +181,10 @@ _console = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 _app = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
 _html = (ROOT / 'dashboard' / 'index.html').read_text(encoding='utf-8')
 
-check('trang Tài khoản gọi /auth/password', '"/auth/password"' in _console)
+check(
+    'trang Tài khoản gọi /auth/password',
+    '"/auth/password"' in _console or "'/auth/password'" in _console,
+)
 check('và có ô nhập mật khẩu hiện tại', 'id="acCur"' in _console)
 check('khối tài khoản trong trang Cài đặt cũng gọi /auth/password', "'/auth/password'" in _app)
 check('index.html có ô mật khẩu hiện tại cho khối đó', 'id="setAuthCur"' in _html)

@@ -390,7 +390,7 @@ check(
 const wsJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'workspace.js'), 'utf8');
 check(
   'review #6: đếm việc chỉ khi danh sách trợ lý đang hiện và tab đang mở',
-  /function henDemViec\(\) \{[\s\S]{0,400}S\.loai !== "agent"[\s\S]{0,80}document\.hidden/.test(
+  /function scheduleJobCounts\(\) \{[\s\S]{0,400}view\.loai !== 'agent'[\s\S]{0,80}document\.hidden/.test(
     wsJs,
   ),
 );
@@ -438,8 +438,9 @@ check(
 const consoleJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.js'), 'utf8');
 check(
   'Vị trí file ở trang Cộng sự: mở trang Tệp tin (không còn tab Thư mục)',
-  /if \(workspace\) \{[\s\S]{0,300}window\.NaotaNav\.go\("files"\)/.test(consoleJs) &&
-    !/\[data-rtab="files"\]'\)\?\.click\(\)/.test(consoleJs),
+  /if \(workspace\) \{[\s\S]{0,300}window\.NaotaNav\.go\(['"]files['"]\)/.test(consoleJs) &&
+    !/\[data-rtab="files"\]['"]\)\?\.click\(\)/.test(consoleJs) &&
+    !/\[data-rtab=\\?['"]files\\?['"]\]/.test(consoleJs),
 );
 
 // ───────────── i18n đủ hai thứ tiếng ─────────────

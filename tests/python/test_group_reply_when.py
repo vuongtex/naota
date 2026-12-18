@@ -276,7 +276,7 @@ check(
 js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
 check(
     'panel: the selector saves to this group',
-    '"/conversations/" + convId + "/reply-when"' in js and 'c.reply_when_own || ""' in js,
+    "'/conversations/' + targetId + '/reply-when'" in js and "conv.reply_when_own || ''" in js,
 )
 check("panel: no longer changes the whole bot's reply_when", 'patch.reply_when' not in js)
 for lang in ('vi', 'en'):
