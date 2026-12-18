@@ -365,7 +365,7 @@ check(
     'gói có mã không còn ô gõ lại mã gói',
     'id="pkGo"' not in src_js and 'store.inspect.type_wrong' not in src_js,
 )
-_ic = src_js.index('getElementById("pkCai").onclick')
+_ic = src_js.index("getElementById('pkCai').onclick")
 check('nút Cài không còn chặn vì ô gõ mã', 'pkGo' not in src_js[_ic : _ic + 400])
 # Mặc định của công tắc "bật ngay sau khi cài" đi theo BẬC của gói, từ khi đó:
 #
@@ -377,13 +377,13 @@ check('nút Cài không còn chặn vì ô gõ mã', 'pkGo' not in src_js[_ic : 
 # Phép kiểm cũ soi chuỗi "checked" quanh `id="pkBat"`. Nó vẫn XANH sau khi ô tích đổi thành
 # nút gạt `aria-pressed`, nhưng xanh vì không còn gì để tìm - một canary chết mà không ai
 # biết. Nên chốt thẳng vào biểu thức quyết định.
-_i = src_js.index('id="pkBat"')
-_o = src_js[_i - 40 : _i + 200]
 # lối vào "vừa quét QR Zalo xong, mời cài gói đi kèm" được bật sẵn công tắc (`tuy.batSan`), vì người dùng vừa
 # tự tay đấu đúng dịch vụ đó. Mọi lối vào khác vẫn theo bậc. Hành vi chạy thật nằm ở tests/js/test_cai_goi_di_kem.js.
 check(
     'CANARY: gói CÓ MÃ thì công tắc mặc định tắt (trừ khi lối vào xin bật sẵn)',
-    'const batSan = !coMa || !!tuy.batSan;' in src_js and '(batSan ? "true" : "false")' in _o,
+    'const startOn = !runsCode || !!opts.batSan;' in src_js
+    and "switchButton('pkBat', startOn," in src_js
+    and "aria-pressed=\"${on ? 'true' : 'false'}\"" in src_js,
 )
 check(
     'nói thẳng gói chạy mã thật, không làm mềm',

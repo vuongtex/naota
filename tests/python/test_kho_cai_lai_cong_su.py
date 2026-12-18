@@ -148,12 +148,12 @@ vi = json.loads((DASHBOARD / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 en = json.loads((DASHBOARD / 'i18n' / 'en.json').read_text(encoding='utf-8'))
 check(
     'the card explains why it offers Install again',
-    'tw("store.removed_from_brain")' in src
+    "tw('store.removed_from_brain')" in src
     and 'removed_from_brain' in (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8'),
 )
 check(
     'after install a renamed item is named on screen',
-    'baoDoiTen(d, r)' in src and 'tw("store.installed_renamed.row"' in src,
+    'announceRenames(d, result)' in src and "tw('store.installed_renamed.row'" in src,
 )
 check(
     'both languages carry the new strings',

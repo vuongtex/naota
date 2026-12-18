@@ -68,7 +68,7 @@ check('consent screen reads d.channels', '(d.channels || [])' in js)
 check(
     'consent screen lists the four powers',
     all(
-        f'tw("store.inspect.channel.{k}")' in js for k in ('inbox', 'customers', 'webhook', 'code')
+        f"tw('store.inspect.channel.{k}')" in js for k in ('inbox', 'customers', 'webhook', 'code')
     ),
 )
 

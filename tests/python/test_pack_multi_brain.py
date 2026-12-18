@@ -183,7 +183,7 @@ check(
 js = (ROOT / 'dashboard' / 'packs.js').read_text(encoding='utf-8')
 check(
     'the card offers Install in this brain',
-    'act: "addbrain"' in js and '"/packs/add-to-brain"' in js,
+    "act: 'addbrain'" in js and "'/packs/add-to-brain'" in js,
 )
 for lang in ('vi', 'en'):
     d = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))

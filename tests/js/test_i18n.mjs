@@ -298,7 +298,7 @@ const NGOAI_LE_DU_LIEU = {
       'từ khoá xếp loại nhật ký thay đổi, đơn vị thời gian người dùng gõ, tên danh mục làm khoá lọc, gập dấu',
   },
   'packs.js': {
-    tran: 11,
+    tran: 4,
     vi_sao: 'tên nhóm của kho gói là khoá lọc data-kho-nhom, nhãn hiện ra đã dịch qua tw()',
   },
   'ui-context.js': {
