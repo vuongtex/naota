@@ -1,25 +1,26 @@
-"""Async chat turns: start a /chat turn now, fetch the answer later.
+"""Background chat turns: start a /chat turn now, collect the answer later.
 
-`POST /chat` holds the HTTP request open for the whole turn, often 2 to 5 minutes for an agent with
-skills and web tools. A caller on a serverless host pays for every second of that wait, and a dropped
-connection loses an answer Naota already finished. `POST /chat/jobs` runs the SAME turn as a background
-task and answers at once with a job id; `GET /chat/jobs/{id}` reports the status and, once done, the
-same payload `/chat` returns.
+`POST /chat` keeps the HTTP request open for the full turn, often 2 to 5 minutes for an agent
+using skills and web tools. A caller on a serverless host is billed for that wait, and a dropped
+connection throws away an answer Naota had already finished. `POST /chat/jobs` runs the SAME turn
+as a background task and replies at once with a job id; `GET /chat/jobs/{id}` gives the status
+and, when finished, the same payload `/chat` would have returned.
 
-Rules this module enforces:
-- A job belongs to whoever started it (`owner`: one API token, or the signed-in owner). Another owner
-  reading the id gets nothing, which the route turns into a 404, the same answer as an unknown id.
-- At most `MAX_RUNNING_PER_OWNER` jobs run at once per owner. Without a cap one script could start a
-  hundred agent turns in a second, where `/chat` limited itself by holding one connection per turn.
-- One running job per conversation lane (session plus agent). Two turns writing the same session at
-  once would interleave their history.
-- Finished jobs are kept `JOB_TTL` seconds, and at most `MAX_STORED` of them, in one JSON file under
-  STATE_DIR, so the file cannot grow without bound.
-- A job still marked running after a restart is reported as an error: the task died with the old
-  process, and the caller has to ask again.
+Rules kept here:
+- A job belongs to its starter (`owner`: one API token, or the signed-in owner). Anyone else asking
+  for that id gets nothing, which the route answers as 404, exactly like an unknown id.
+- No owner runs more than `MAX_RUNNING_PER_OWNER` jobs at once. `/chat` was self-limiting through
+  one open connection per turn; without a cap a script could fire a hundred agent turns a second.
+- One running job per conversation lane (session plus agent), since two turns writing one session
+  together would interleave its history.
+- Finished jobs live `JOB_TTL` seconds, `MAX_STORED` at most, in one JSON file under STATE_DIR, so
+  the file stays bounded.
+- A job still marked running after a restart reads as an error: its task died with the old process
+  and the caller must ask again.
 
-No callback URL on purpose: Naota POSTing to an address a caller supplies is a server-side request
-forgery risk that needs its own review (blocked private ranges, signed bodies). Polling covers the need.
+There is deliberately no callback URL: having Naota POST to an address the caller picks is a
+server-side request forgery risk needing its own review (private ranges, signed bodies). Polling
+is enough.
 """
 
 from __future__ import annotations
@@ -36,83 +37,121 @@ from typing import Awaitable, Callable, Optional
 JOB_TTL = 24 * 3600
 MAX_RUNNING_PER_OWNER = 4
 MAX_STORED = 500
-# Identifies this process. A running job stamped with another boot id was cut off by a restart.
+# Marks this process: a running job carrying a different boot id was cut off by a restart.
 BOOT_ID = secrets.token_hex(8)
 
 RESTART_ERROR = 'interrupted by a server restart, send the message again'
 
+_RESULT_FIELDS = ('text', 'session', 'files', 'ctx_path')
+
+Runner = Callable[[], Awaitable[dict]]
+
+
+def _is_running(job: dict) -> bool:
+    return job.get('status') == 'running'
+
+
+def _finished_at(job: dict) -> float:
+    return float(job.get('finished_at') or 0)
+
+
+def _outcome(payload) -> dict:
+    """Turn a `/chat` payload into the fields a finished job stores."""
+    if not isinstance(payload, dict):
+        raise TypeError('runner returned no payload')
+    if payload.get('ok'):
+        return {'status': 'done', 'result': {name: payload.get(name) for name in _RESULT_FIELDS}}
+    # /chat reports a failed turn as 200 with ok=false and the reason in `text`.
+    return {
+        'status': 'error',
+        'error': str(payload.get('text') or 'turn failed'),
+        'result': {'session': payload.get('session') or ''},
+    }
+
 
 class ChatJobs:
-    """The job store plus the background tasks that fill it. One instance per server process."""
+    """Stores the jobs and runs the background tasks that complete them; one per server process."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
         self._lock = threading.Lock()
-        self._jobs: Optional[dict] = None
-        # Strong references: the event loop keeps only weak ones, so an unreferenced task can be
-        # garbage collected mid-turn.
-        self._tasks: set = set()
+        self._jobs = None  # read from the file on first use
+        # The event loop only holds weak references, so keep tasks alive here until they finish.
+        self._tasks = set()
 
-    # ------------------------------------------------------------------ storage
-    def _load(self) -> dict:
-        if self._jobs is not None:
-            return self._jobs
-        jobs = {}
+    # ---- the file ----
+
+    def _read_file(self) -> dict:
         try:
-            if self.path.exists():
-                data = json.loads(self.path.read_text(encoding='utf-8'))
-                if isinstance(data, dict):
-                    jobs = {k: v for k, v in data.items() if isinstance(v, dict)}
+            if not self.path.exists():
+                return {}
+            data = json.loads(self.path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
-            jobs = {}
-        now = time.time()
-        for job in jobs.values():
-            if job.get('status') == 'running' and job.get('boot') != BOOT_ID:
-                job.update(status='error', error=RESTART_ERROR, finished_at=now)
-        self._jobs = jobs
-        self._prune(now)
-        self._save()
-        return jobs
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {job_id: job for job_id, job in data.items() if isinstance(job, dict)}
 
-    def _save(self) -> None:
+    def _loaded(self) -> dict:
+        if self._jobs is None:
+            self._jobs = self._read_file()
+            moment = time.time()
+            cut_off = [
+                job
+                for job in self._jobs.values()
+                if _is_running(job) and job.get('boot') != BOOT_ID
+            ]
+            for job in cut_off:
+                job.update(status='error', error=RESTART_ERROR, finished_at=moment)
+            self._trim(moment)
+            self._persist()
+        return self._jobs
+
+    def _persist(self) -> None:
+        scratch = self.path.with_suffix(self.path.suffix + '.tmp')
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(self.path.suffix + '.tmp')
-            tmp.write_text(json.dumps(self._jobs or {}, ensure_ascii=False), encoding='utf-8')
-            os.replace(tmp, self.path)
+            scratch.parent.mkdir(parents=True, exist_ok=True)
+            scratch.write_text(json.dumps(self._jobs or {}, ensure_ascii=False), encoding='utf-8')
+            os.replace(scratch, self.path)
         except OSError:
-            # The in-memory copy still answers; only a restart would forget these jobs.
+            # Memory still answers; only a restart would lose these jobs.
             pass
 
-    def _prune(self, now: float) -> None:
+    def _trim(self, now: float) -> None:
         jobs = self._jobs or {}
-        for job_id in [
-            k
-            for k, v in jobs.items()
-            if v.get('status') != 'running' and now - float(v.get('finished_at') or 0) > JOB_TTL
-        ]:
+        expired = [
+            job_id
+            for job_id, job in jobs.items()
+            if not _is_running(job) and now - _finished_at(job) > JOB_TTL
+        ]
+        for job_id in expired:
             jobs.pop(job_id, None)
-        finished = sorted(
-            (v.get('finished_at') or 0, k) for k, v in jobs.items() if v.get('status') != 'running'
+        overflow = len(jobs) - MAX_STORED
+        if overflow <= 0:
+            return
+        done = sorted(
+            (job.get('finished_at') or 0, job_id)
+            for job_id, job in jobs.items()
+            if not _is_running(job)
         )
-        excess = len(jobs) - MAX_STORED
-        for _, job_id in finished[: max(0, excess)]:
+        for _when, job_id in done[:overflow]:
             jobs.pop(job_id, None)
 
-    # ------------------------------------------------------------------ public API
-    def start(self, owner: str, lane: str, runner: Callable[[], Awaitable[dict]]):
-        """Start `runner` in the background. Returns (job_id, "") or ("", reason).
+    # ---- public API ----
 
-        `reason` is "busy_owner" (too many running jobs for this owner) or "busy_lane" (this
-        conversation already has a running job). `runner` returns the `/chat` payload dict.
+    def start(self, owner: str, lane: str, runner: Runner):
+        """Run `runner` in the background and return (job_id, "") or ("", reason).
+
+        `reason` is "busy_owner" (this owner already has too many running jobs) or "busy_lane"
+        (this conversation already has one running). `runner` returns the `/chat` payload dict.
         """
         now = time.time()
         with self._lock:
-            jobs = self._load()
-            running = [v for v in jobs.values() if v.get('status') == 'running']
-            if sum(1 for v in running if v.get('owner') == owner) >= MAX_RUNNING_PER_OWNER:
+            jobs = self._loaded()
+            active = [job for job in jobs.values() if _is_running(job)]
+            if len([job for job in active if job.get('owner') == owner]) >= MAX_RUNNING_PER_OWNER:
                 return '', 'busy_owner'
-            if any(v.get('lane') == lane for v in running):
+            if any(job.get('lane') == lane for job in active):
                 return '', 'busy_lane'
             job_id = 'cj_' + secrets.token_urlsafe(16)
             jobs[job_id] = {
@@ -123,68 +162,50 @@ class ChatJobs:
                 'created_at': now,
                 'finished_at': None,
             }
-            self._prune(now)
-            self._save()
+            self._trim(now)
+            self._persist()
         task = asyncio.get_running_loop().create_task(self._run(job_id, runner))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return job_id, ''
 
-    async def _run(self, job_id: str, runner: Callable[[], Awaitable[dict]]) -> None:
+    async def _run(self, job_id: str, runner: Runner) -> None:
         try:
-            payload = await runner()
-            if not isinstance(payload, dict):
-                raise TypeError('runner returned no payload')
-            if payload.get('ok'):
-                update = {
-                    'status': 'done',
-                    'result': {k: payload.get(k) for k in ('text', 'session', 'files', 'ctx_path')},
-                }
-            else:
-                # A failed turn: /chat answers 200 with ok=false and the reason in `text`.
-                update = {
-                    'status': 'error',
-                    'error': str(payload.get('text') or 'turn failed'),
-                    'result': {'session': payload.get('session') or ''},
-                }
+            update = _outcome(await runner())
         except asyncio.CancelledError:
-            update = {'status': 'error', 'error': 'cancelled'}
-            self._finish(job_id, update)
+            self._settle(job_id, {'status': 'error', 'error': 'cancelled'})
             raise
-        except Exception as exc:  # noqa: BLE001 - the caller must see why, not a job stuck on running
+        except Exception as exc:  # noqa: BLE001 - report why rather than leave the job "running"
             update = {'status': 'error', 'error': f'{type(exc).__name__}: {exc}'}
-        self._finish(job_id, update)
+        self._settle(job_id, update)
 
-    def _finish(self, job_id: str, update: dict) -> None:
+    def _settle(self, job_id: str, update: dict) -> None:
         with self._lock:
-            jobs = self._load()
-            job = jobs.get(job_id)
+            job = self._loaded().get(job_id)
             if job is None:
                 return
             job.update(update, finished_at=time.time())
-            self._save()
+            self._persist()
 
     def get(self, owner: str, job_id: str) -> Optional[dict]:
-        """The public view of a job, or None when it does not exist, expired, or is someone else's."""
+        """Public view of a job; None when it is unknown, expired or owned by someone else."""
         with self._lock:
-            jobs = self._load()
-            job = jobs.get(str(job_id or ''))
-            if not job or not secrets.compare_digest(str(job.get('owner') or ''), str(owner or '')):
+            job = self._loaded().get(str(job_id or ''))
+            if not job:
                 return None
-            if (
-                job.get('status') != 'running'
-                and time.time() - float(job.get('finished_at') or 0) > JOB_TTL
-            ):
+            if not secrets.compare_digest(str(job.get('owner') or ''), str(owner or '')):
                 return None
+            if not _is_running(job) and time.time() - _finished_at(job) > JOB_TTL:
+                return None
+            status = job.get('status')
             view = {
                 'job_id': job_id,
-                'status': job.get('status'),
+                'status': status,
                 'created_at': job.get('created_at'),
                 'finished_at': job.get('finished_at'),
             }
-            if job.get('status') == 'done':
-                view.update(job.get('result') or {})
-            elif job.get('status') == 'error':
+            if status == 'error':
                 view['error'] = job.get('error') or ''
+            if status in ('done', 'error'):
                 view.update(job.get('result') or {})
             return view
