@@ -693,7 +693,7 @@ const tokensOf = (h) => (h.match(/data-token="([^"]*)"/g) || []).map((x) => x.sl
       'the router knows the share page',
       /if \(id === "share"\) return renderSharePage\(el\);/.test(consoleSrc),
     );
-    check('ui-actions.js lists the share page', /"pet", "share"\]/.test(ui));
+    check('ui-actions.js lists the share page', /'pet',\s*'share',\s*\]/.test(ui));
     check(
       'ui_targets.py lists the share page and its spoken name',
       /"pet", "share",/.test(py) && /"chia se": "share"/.test(py),

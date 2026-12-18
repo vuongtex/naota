@@ -228,7 +228,7 @@ check(
 );
 check(
   'voice commands know the page',
-  /"logins", "pet", "share"\]/.test(D('ui-actions.js')) &&
+  /'logins',\s*'pet',\s*'share',\s*\]/.test(D('ui-actions.js')) &&
     /"logins", "pet", "share",/.test(R('server/ui_targets.py')),
 );
 check('index.html loads the module', /login-vault\.js\?v=\d+/.test(D('index.html')));
