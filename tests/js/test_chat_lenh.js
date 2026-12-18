@@ -120,7 +120,7 @@ const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard/i18n/en.json'),
   // Khoá của menu nằm ở bảng dữ liệu trong chat-slash.js (không ghép chuỗi lúc chạy), nên
   // test_i18n không thấy chúng: canh ở đây.
   const nguon = fs.readFileSync(path.join(ROOT, 'dashboard/chat-slash.js'), 'utf8');
-  const khoaMenu = [...nguon.matchAll(/(?:nhan|mota): "(lenh\.[a-z0-9_]+)"/g)].map((m) => m[1]);
+  const khoaMenu = [...nguon.matchAll(/(?:label|hint): '(lenh\.[a-z0-9_]+)'/g)].map((m) => m[1]);
   check('menu: 24 khoá tên/mô tả', khoaMenu.length === 24);
   check(
     'menu: khoá nào cũng có trong vi.json',

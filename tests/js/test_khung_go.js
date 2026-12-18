@@ -207,7 +207,7 @@ check(
 const slash = fs.readFileSync(path.join(ROOT, 'dashboard/chat-slash.js'), 'utf8');
 check(
   'the / menu anchors to the card (#hudVoice) and does not cover attachments',
-  slash.indexOf('input.closest(".hud-voice") || input') !== -1,
+  slash.indexOf("input.closest('.hud-voice') || input") !== -1,
 );
 
 // follow-ups.
