@@ -105,7 +105,7 @@ const slider = fs.readFileSync(path.join(ROOT, 'dashboard/effort-slider.js'), 'u
 const html = fs.readFileSync(path.join(ROOT, 'dashboard/index.html'), 'utf8');
 check(
   'the dimmed bolt uses aria-disabled, not disabled',
-  slider.indexOf('setAttribute("aria-disabled"') !== -1 && !/fastBtn\.disabled/.test(slider),
+  /setAttribute\(["']aria-disabled["']/.test(slider) && !/fastBtn\.disabled/.test(slider),
 );
 check(
   'the composer has no bolt button any more',
@@ -121,11 +121,11 @@ check(
 );
 check(
   'particles are drawn only while Fast mode is on',
-  /if \(fastOn\) parts\.forEach/.test(slider),
+  /if \(fastOn\) \{\s*specks\.forEach/.test(slider),
 );
 check(
   'the animation frame repeats only while Fast mode is on',
-  /if \(fastOn && !still\) raf = requestAnimationFrame\(draw\)/.test(slider),
+  /if \(fastOn && !calm\) frame = requestAnimationFrame\(draw\)/.test(slider),
 );
 check(
   'the Effort chip shows a small bolt while Fast mode is on',
