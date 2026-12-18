@@ -120,7 +120,8 @@ check(
 );
 check(
   'server: a bot answer keeps the icon it was sent with',
-  /md\["bot_icon"\] = str\(cfg\.get\("icon"\)\)\[:40\]/.test(RUNTIME),
+  // Either quote style and any name for the event's extra-data dict.
+  /\w+\[(["'])bot_icon\1\] = str\(cfg\.get\((["'])icon\2\)\)\[:40\]/.test(RUNTIME),
 );
 check(
   "server: the chat detail carries the bot's icon for older messages",
