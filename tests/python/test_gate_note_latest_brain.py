@@ -1,11 +1,13 @@
-"""Naota Gate notes open in the brain the owner used last, not in a pinned chat's brain.
+"""Naota Gate notes open in the brain the owner used last, not in a pinned
+chat's brain.
 
     python tests/run.py gate_note_latest_brain -v      (no network)
 
 `chat_bridge` opened the "From <AI>: <name>" conversation in the brain of `list_sessions(limit=1)`. That list puts
-pinned conversations first, so a chat pinned weeks ago in a secondary brain won, and claude.ai notes were written into
-that brain (reported twice, 07/11 and 22/11). `sessions.brain_gan_nhat` is the "open brain" the MCP hub already uses
-for Gate file tools; notes and transcripts now use it too.
+pinned conversations first, so a chat pinned weeks ago in a secondary brain
+won, and claude.ai notes were written into that brain (reported twice, 07/11
+and 22/11). `sessions.brain_gan_nhat` is the "open brain" the MCP hub
+already uses for Gate file tools; notes and transcripts now use it too.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -17,17 +19,18 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='gate-note-brain-')
 
 import chat_bridge as CB  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond, info=None):
+def expect(name, cond, info=None):
     print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else f'  {info!r}'))
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
 class FakeStore:
-    """Pinned chat in the side brain comes first in the list; the brain used last is the main one."""
+    """Pinned chat in the side brain comes first in the list; the brain used
+    last is the main one."""
 
     def __init__(self):
         self.created = []
@@ -54,7 +57,7 @@ CB._ghi_so = lambda d: None
 
 st = FakeStore()
 CB._phien_ghi_chep(st, 'claude.ai', 'Plan')
-check(
+expect(
     "a Gate note opens in the brain used last, not the pinned chat's brain",
     st.created == ['Main Brain'],
     st.created,
@@ -67,7 +70,7 @@ class OldStore(FakeStore):
 
 
 st = OldStore()
-check('an older store without the helper still gets a brain', CB._latest_brain(st) == 'Side Brain')
+expect('an older store without the helper still gets a brain', CB._latest_brain(st) == 'Side Brain')
 
 
 class EmptyStore(FakeStore):
@@ -78,21 +81,22 @@ class EmptyStore(FakeStore):
         return []
 
 
-check(
+expect(
     'no conversation at all falls back to the default brain name',
     CB._latest_brain(EmptyStore()) == 'brain',
 )
 
 src = Path(CB.__file__).read_text(encoding='utf-8')
-# Since the Gate's brain selector both paths go through the owner's default brain for the Gate
-# first; with none picked they still land on `_latest_brain`, checked above.
-check(
+# Since the Gate's brain selector both paths go through the owner's default
+# brain for the Gate first; with none picked they still land on
+# `_latest_brain`, checked above.
+expect(
     'no Gate path picks a brain from the pinned-first list any more',
     src.count('brain=brain or _latest_brain(st)') == 1
     and src.count('brain=_gate_brain(st)') == 1
     and 'return _fixed_brain() or _latest_brain(st)' in src,
 )
 
-if _fails:
-    raise SystemExit(f'{len(_fails)} failed')
+if _failures:
+    raise SystemExit(f'{len(_failures)} failed')
 print('all ok')

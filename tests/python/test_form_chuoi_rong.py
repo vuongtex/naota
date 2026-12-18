@@ -1,8 +1,10 @@
-"""Ô form RỖNG được coi là KHÔNG GỬI - luật của fastapi, ghim lại để không ai bị bất ngờ.
+"""Ô form RỖNG được coi là KHÔNG GỬI - luật của fastapi, ghim lại để không ai
+bị bất ngờ.
 
     python tests/run.py form_chuoi_rong     (KHÔNG mạng)
 
-Bối cảnh: phát hiện khi nâng fastapi 0.115.0 -> 0.141.1: một phép thử đỏ vì gửi
+Bối cảnh: phát hiện khi nâng fastapi 0.115.0 -> 0.141.1: một phép thử đỏ vì
+gửi
 `path=""` không còn vào tới hàm nữa. Truy ra thì đây là thay đổi ngữ nghĩa của fastapi, và
 nó áp cho MỌI endpoint nhận form:
 
@@ -13,19 +15,22 @@ nó áp cho MỌI endpoint nhận form:
 
 Hệ quả có HAI mặt, mặt thứ hai mới đáng sợ:
   1. `Form(...)` (bắt buộc) nhận "" -> 422, không vào hàm. Ồn ào, dễ thấy.
-  2. `Form(<mặc định>)` nhận "" -> hàm nhận chính CÁI MẶC ĐỊNH, không phải "". Im lặng. Với
+  2. `Form(<mặc định>)` nhận "" -> hàm nhận chính CÁI MẶC ĐỊNH, không phải
+     "". Im lặng. Với
      `Form(None)` mà hàm hiểu None là "đừng đụng tới trường này" thì một cú "xoá trắng ô
      này" biến thành "giữ nguyên" - không lỗi, không log, người dùng tưởng đã xoá.
 
-ĐÃ SOI TOÀN BỘ khi nâng, và kết luận là mặt thứ hai KHÔNG chạm Naota hôm nay: cả chín
-chỗ dashboard gửi ô rỗng (`content`, `due`, `endpoint`, `path` của mkdir, `provider`/`model`/
+ĐÃ SOI TOÀN BỘ khi nâng, và kết luận là mặt thứ hai KHÔNG chạm Naota hôm
+nay: cả chín chỗ dashboard gửi ô rỗng (`content`, `due`, `endpoint`, `path`
+của mkdir, `provider`/`model`/
 `brain` của sessions/model, `lang` của /stt, `id` của thu hồi token) đều rơi vào field khai
 `Form("")`, mà mặc định "" thì nhận "" hay nhận mặc định cũng như nhau. Riêng `id` của thu hồi
-token là `Form(...)`, nhưng nó chỉ rỗng khi hàng token không có id, và 422 hay lỗi của hàm thì
-đều là "không thu hồi được".
+token là `Form(...)`, nhưng nó chỉ rỗng khi hàng token không có id, và 422
+hay lỗi của hàm thì đều là "không thu hồi được".
 
-File này ghim LUẬT, để lần sau ai thêm một endpoint `Form(None)` rồi cho dashboard gửi ô rỗng
-vào đó thì còn có chỗ đọc mà hiểu vì sao trường của mình tự về mặc định.
+File này ghim LUẬT, để lần sau ai thêm một endpoint `Form(None)` rồi cho
+dashboard gửi ô rỗng vào đó thì còn có chỗ đọc mà hiểu vì sao trường của
+mình tự về mặc định.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -38,16 +43,16 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-formrong
 from fastapi import FastAPI, Form  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond):
+def expect(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
-# ---- 1. Luật của fastapi, đo trên một app tí hon cho khỏi lẫn với logic của Naota ----
+# == 1. Luật của fastapi, đo trên một app tí hon cho khỏi lẫn với logic của Naota ==
 _app = FastAPI()
 
 
@@ -74,33 +79,34 @@ def _mdc(x: str = Form('MAC_DINH')):
 _c = TestClient(_app)
 
 r = _c.post('/bat-buoc', data={'x': ''})
-check('Form(...) nhận ô rỗng -> 422, KHÔNG vào hàm', r.status_code == 422)
-check(
+expect('Form(...) nhận ô rỗng -> 422, KHÔNG vào hàm', r.status_code == 422)
+expect(
     "và lý do là 'thiếu trường' chứ không phải lỗi khác",
     r.status_code == 422 and r.json()['detail'][0]['type'] == 'missing',
 )
-check(
+expect(
     'Form(...) nhận giá trị thật thì vẫn vào hàm',
     _c.post('/bat-buoc', data={'x': 'co'}).json() == {'x': 'co'},
 )
 
-check(
+expect(
     "Form('') nhận ô rỗng -> hàm nhận '' (mặc định trùng nên KHÔNG đổi hành vi)",
     _c.post('/mac-dinh-rong', data={'x': ''}).json() == {'x': ''},
 )
 
-check(
+expect(
     "Form(None) nhận ô rỗng -> hàm nhận None, KHÔNG phải ''",
     _c.post('/mac-dinh-none', data={'x': ''}).json().get('la_none') is True,
 )
 
-check(
+expect(
     "Form('MAC_DINH') nhận ô rỗng -> hàm nhận 'MAC_DINH', KHÔNG phải ''",
     _c.post('/mac-dinh-chu', data={'x': ''}).json() == {'x': 'MAC_DINH'},
 )
 
-# ---- 2. Chín chỗ dashboard gửi ô rỗng phải rơi vào field khai Form("") ----
-# Canary thật: nó đọc mã nguồn, nên thêm một chỗ gửi rỗng vào field Form(None) là đỏ.
+# ---- 2. Chín chỗ dashboard gửi ô rỗng phải rơi vào field khai Form("")
+# ---- Canary thật: nó đọc mã nguồn, nên thêm một chỗ gửi rỗng vào field
+# Form(None) là đỏ.
 SRC = (SERVER / 'main.py').read_text(encoding='utf-8', errors='replace')
 
 # (đường dẫn endpoint, tên ô mà dashboard gửi rỗng)
@@ -115,7 +121,8 @@ GUI_O_RONG = [
 
 
 def khai_cua(duong, o):
-    """Chuỗi khai tham số `o` trong hàm ngay dưới @app.post(duong). None nếu không thấy."""
+    """Chuỗi khai tham số `o` trong hàm ngay dưới @app.post(duong). None nếu
+    không thấy."""
     m = re.search(
         r'@app\.post\("'
         + re.escape(duong)
@@ -131,14 +138,14 @@ def khai_cua(duong, o):
 
 for duong, o in GUI_O_RONG:
     khai = khai_cua(duong, o)
-    check(f"đọc được khai báo của ô '{o}' ở {duong}", khai is not None)
+    expect(f"đọc được khai báo của ô '{o}' ở {duong}", khai is not None)
     if khai is not None:
-        check(
+        expect(
             f"{duong}: ô '{o}' khai Form(\"\") nên ô rỗng vẫn là '' (đang là {khai})",
             khai == 'Form("")',
         )
 
-if _fails:
-    print('\nFAIL:', len(_fails), _fails)
+if _failures:
+    print('\nFAIL:', len(_failures), _failures)
     raise SystemExit(1)
 print('\nOK - form_chuoi_rong')

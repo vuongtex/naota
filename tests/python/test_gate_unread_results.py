@@ -1,16 +1,25 @@
-"""Naota Gate: finished work the outside AI has not read rides on its next Gate call, whatever the tool.
+"""Naota Gate: finished work the outside AI has not read rides on its next Gate
+call, whatever the tool.
 
     python tests/run.py gate_unread_results -v      (no network)
 
-ChatGPT polls naota_chat_result for about 10 minutes, then stops. Naota finishes later and rings the
-owner's phone, but the owner still had to type "check Naota results" in ChatGPT before it read the answer. Now any Gate
-tool call carries an `unread_results` field with the finished, unread results of that AI, so the next time it touches
-Naota the result reaches it. Runs the real web chat loop (`main._chat_socket`) with a fake OpenRouter and locks:
-1. A finished, unread result rides on another Gate tool's result, once, with id, after_id and a preview.
-2. Another AI never sees it; naota_chat_updates keeps its own full list and gets no extra field.
-3. Running work, and a job still waiting for its own reply, are left out and stay unread.
-4. At most UNREAD_MAX_ITEMS per call, the rest on the next call; never marked read unseen.
-5. A text result (any hub tool) gets one tagged line; an ERROR result keeps its prefix.
+ChatGPT polls naota_chat_result for about 10 minutes, then stops. Naota
+finishes later and rings the owner's phone, but the owner still had to type
+"check Naota results" in ChatGPT before it read the answer. Now any Gate
+tool call carries an `unread_results` field with the finished, unread
+results of that AI, so the next time it touches Naota the result reaches it.
+Runs the real web chat loop (`main._chat_socket`) with a fake OpenRouter and
+locks:
+1. A finished, unread result rides on another Gate tool's result, once, with
+   id, after_id and a preview.
+2. Another AI never sees it; naota_chat_updates keeps its own full list and
+   gets no extra field.
+3. Running work, and a job still waiting for its own reply, are left out and
+   stay unread.
+4. At most UNREAD_MAX_ITEMS per call, the rest on the next call; never
+   marked read unseen.
+5. A text result (any hub tool) gets one tagged line; an ERROR result keeps
+   its prefix.
 6. GATE_INSTRUCTIONS tells the AI to report it first.
 """
 
@@ -32,13 +41,13 @@ import chat_bridge as CB  # noqa: E402
 import mcp_hub  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond, info=None):
+def expect(name, cond, info=None):
     print(('ok   ' if cond else 'FAIL ') + name + ('' if cond or info is None else f'  ({info})'))
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
 class _Resp:
@@ -113,7 +122,8 @@ CB.CHO_DOC_S = 3600.0  # the bell is not what this file tests
 BRAIN = main._brain_key(str(Path(tempfile.mkdtemp(prefix='brain-gate-unread-')).resolve()))
 ss = main.get_store()
 CHATS = [
-    ss.create_session(brain=BRAIN, engine='test', model='test', title=f'Chat {i}') for i in range(5)
+    ss.create_session(brain=BRAIN, engine='test', model='test', title=f'Chat {index}')
+    for index in range(5)
 ]
 
 asyncio.set_event_loop(asyncio.new_event_loop())
@@ -139,7 +149,7 @@ def call(name, args, gate=None, mode='full'):
     return res['result']['content'][0]['text'], res['result']['isError']
 
 
-def wait_done(sid, limit=10.0):
+def wait_finished(sid, limit=10.0):
     async def _wait():
         for _ in range(int(limit / 0.05)):
             if not RUNTIME.get_job(sid):
@@ -151,9 +161,9 @@ def wait_done(sid, limit=10.0):
 
 
 def send_and_finish(sid, text):
-    txt, err = call('naota_chat_send', {'id': sid, 'message': text, 'wait_seconds': 0})
-    sent = json.loads(txt) if not err else {}
-    wait_done(sid)
+    txt, failure = call('naota_chat_send', {'id': sid, 'message': text, 'wait_seconds': 0})
+    sent = json.loads(txt) if not failure else {}
+    wait_finished(sid)
     run(
         asyncio.sleep(1.2)
     )  # past the one-second look that tells a queued message from a finished turn
@@ -162,7 +172,7 @@ def send_and_finish(sid, text):
 
 def send_direct(sid, text):
     r = run(CB.gui(sid, text, 'ChatGPT'))
-    wait_done(sid)
+    wait_finished(sid)
     run(asyncio.sleep(1.2))
     return r
 
@@ -171,48 +181,48 @@ def send_direct(sid, text):
 # 1. A finished, unread result rides on the next Gate call, once
 # ============================================================
 sent = send_and_finish(CHATS[0], 'Write the Tet ad plan.')
-check('send without waiting: started', sent.get('mode') == 'started', sent)
-check('the chat holds unread Gate work', CB.co_viec(CHATS[0]))
+expect('send without waiting: started', sent.get('mode') == 'started', sent)
+expect('the chat holds unread Gate work', CB.co_viec(CHATS[0]))
 
-txt, err = call('naota_chat_find', {'query': 'Chat'}, gate={'source': 'Claude'})
-check(
+txt, failure = call('naota_chat_find', {'query': 'Chat'}, gate={'source': 'Claude'})
+expect(
     "another AI never gets ChatGPT's result",
-    not err and 'unread_results' not in json.loads(txt),
+    not failure and 'unread_results' not in json.loads(txt),
     txt[:200],
 )
 
-txt, err = call('naota_chat_find', {'query': 'Chat'})
-data = json.loads(txt) if not err else {}
+txt, failure = call('naota_chat_find', {'query': 'Chat'})
+data = json.loads(txt) if not failure else {}
 extra = data.get('unread_results') or {}
 items = extra.get('items') or []
-check('an unrelated Gate tool carries unread_results', not err and len(items) == 1, txt[:400])
+expect('an unrelated Gate tool carries unread_results', not failure and len(items) == 1, txt[:400])
 it = items[0] if items else {}
-check(
+expect(
     'the item names the chat, after_id and status done',
     it.get('id') == CHATS[0]
     and it.get('after_id') == sent.get('after_id')
     and it.get('status') == 'done',
     it,
 )
-check("the preview holds Naota's answer", 'Tet ad plan' in it.get('preview', ''), it)
-check(
+expect("the preview holds Naota's answer", 'Tet ad plan' in it.get('preview', ''), it)
+expect(
     'the hint says tell the owner first and how to read it in full',
     'Tell the owner' in extra.get('hint', '') and 'naota_chat_result' in extra.get('hint', ''),
     extra,
 )
-check("the tool's own result is still there", isinstance(data.get('results'), list), list(data))
-check('handed over: the chat holds no unread Gate work', not CB.co_viec(CHATS[0]))
+expect("the tool's own result is still there", isinstance(data.get('results'), list), list(data))
+expect('handed over: the chat holds no unread Gate work', not CB.co_viec(CHATS[0]))
 
-txt, err = call('naota_chat_find', {'query': 'Chat'})
-check(
+txt, failure = call('naota_chat_find', {'query': 'Chat'})
+expect(
     'delivered once: the next call has no unread_results',
-    not err and 'unread_results' not in json.loads(txt),
+    not failure and 'unread_results' not in json.loads(txt),
 )
-txt, err = call(
+txt, failure = call(
     'naota_chat_result', {'id': CHATS[0], 'after_id': sent['after_id'], 'wait_seconds': 0}
 )
-d = json.loads(txt) if not err else {}
-check(
+d = json.loads(txt) if not failure else {}
+expect(
     'the full answer is still one naota_chat_result away',
     d.get('status') == 'done' and 'Tet ad plan' in d.get('answer', ''),
     txt[:300],
@@ -222,9 +232,9 @@ check(
 # 2. naota_chat_updates keeps its own list, without the extra field
 # ============================================================
 sent1 = send_and_finish(CHATS[1], 'Plan the Zalo channel.')
-txt, err = call('naota_chat_updates', {})
-d = json.loads(txt) if not err else {}
-check(
+txt, failure = call('naota_chat_updates', {})
+d = json.loads(txt) if not failure else {}
+expect(
     'naota_chat_updates: full list, no unread_results field',
     'unread_results' not in d and [x.get('id') for x in d.get('items') or []] == [CHATS[1]],
     txt[:300],
@@ -239,55 +249,57 @@ DELAY['s'] = 1.5
 async def _running():
     r = await CB.gui(CHATS[2], 'A long job.', 'ChatGPT')
     await asyncio.sleep(0.3)
-    out = CB.attach_unread('naota_chat_find', json.dumps({'ok': True}), 'ChatGPT')
-    return r, out
+    output = CB.attach_unread('naota_chat_find', json.dumps({'ok': True}), 'ChatGPT')
+    return r, output
 
 
-r, out = run(_running())
-check('running work does not ride along', 'unread_results' not in json.loads(out), out[:200])
-check('and stays unread', CB.co_viec(CHATS[2]))
-wait_done(CHATS[2])
+r, output = run(_running())
+expect('running work does not ride along', 'unread_results' not in json.loads(output), output[:200])
+expect('and stays unread', CB.co_viec(CHATS[2]))
+wait_finished(CHATS[2])
 DELAY['s'] = 0.02
 run(CB.ket_qua(CHATS[2], r['after_id'], 5))
 
 CB._them_viec(
     ss.get_session(CHATS[3]), 10**9, 'ChatGPT'
 )  # a queued message whose own turn has not answered yet
-out = CB.attach_unread('naota_chat_find', json.dumps({'ok': True}), 'ChatGPT')
-check(
+output = CB.attach_unread('naota_chat_find', json.dumps({'ok': True}), 'ChatGPT')
+expect(
     'a job with no reply after its own message does not ride along',
-    'unread_results' not in json.loads(out),
+    'unread_results' not in json.loads(output),
 )
-check('and stays unread for naota_chat_updates', CB.co_viec(CHATS[3]))
+expect('and stays unread for naota_chat_updates', CB.co_viec(CHATS[3]))
 CB._da_doc(CHATS[3], 0)
 
 # ============================================================
 # 4. At most UNREAD_MAX_ITEMS per call, the rest next time
 # ============================================================
 CB.UNREAD_MAX_ITEMS = 2
-for i in (0, 1, 4):
+for index in (0, 1, 4):
     send_direct(
-        CHATS[i], f'Write draft {i}.'
+        CHATS[index], f'Write draft {index}.'
     )  # not through the hub: each hub call would pick up the one before
-first = json.loads(CB.attach_unread('naota_chat_find', '{}', 'ChatGPT')).get('unread_results') or {}
+initial = (
+    json.loads(CB.attach_unread('naota_chat_find', '{}', 'ChatGPT')).get('unread_results') or {}
+)
 second = (
     json.loads(CB.attach_unread('naota_chat_find', '{}', 'ChatGPT')).get('unread_results') or {}
 )
 third = json.loads(CB.attach_unread('naota_chat_find', '{}', 'ChatGPT'))
-ids = [x['id'] for x in first.get('items') or []] + [x['id'] for x in second.get('items') or []]
-check(
+ids = [x['id'] for x in initial.get('items') or []] + [x['id'] for x in second.get('items') or []]
+expect(
     'two on the first call, the third on the next',
-    len(first.get('items') or []) == 2
+    len(initial.get('items') or []) == 2
     and len(second.get('items') or []) == 1
     and sorted(ids) == sorted([CHATS[0], CHATS[1], CHATS[4]]),
     ids,
 )
-check('then nothing', 'unread_results' not in third)
-check(
+expect('then nothing', 'unread_results' not in third)
+expect(
     'every preview is bounded',
     all(
         len(x.get('preview', '')) <= CB.UNREAD_PREVIEW_CHARS + 2
-        for x in (first.get('items') or []) + (second.get('items') or [])
+        for x in (initial.get('items') or []) + (second.get('items') or [])
     ),
 )
 
@@ -295,47 +307,50 @@ check(
 # 5. Text and ERROR results
 # ============================================================
 send_direct(CHATS[4], 'One more.')
-out = CB.attach_unread('pos_report', 'ERROR: the POS is offline', 'ChatGPT')
-check(
+output = CB.attach_unread('pos_report', 'ERROR: the POS is offline', 'ChatGPT')
+expect(
     'an ERROR result keeps its prefix and gets one tagged line',
-    out.startswith('ERROR: the POS is offline') and '\n\n[unread_results] {' in out,
-    out[:300],
+    output.startswith('ERROR: the POS is offline') and '\n\n[unread_results] {' in output,
+    output[:300],
 )
-tail = json.loads(out.split('[unread_results] ', 1)[1]) if '[unread_results] ' in out else {}
-check(
+remainder = (
+    json.loads(output.split('[unread_results] ', 1)[1]) if '[unread_results] ' in output else {}
+)
+expect(
     'the tagged line is JSON with the item',
-    [x['id'] for x in tail.get('items') or []] == [CHATS[4]],
-    tail,
+    [x['id'] for x in remainder.get('items') or []] == [CHATS[4]],
+    remainder,
 )
-check(
+expect(
     'nothing unread: a result is returned unchanged',
     CB.attach_unread('pos_report', 'plain text', 'ChatGPT') == 'plain text',
 )
-check('no source: unchanged', CB.attach_unread('pos_report', 'plain text', '') == 'plain text')
+expect('no source: unchanged', CB.attach_unread('pos_report', 'plain text', '') == 'plain text')
 
-# The review of the PR found the hub attached unread work only to the Gate's chat tools: the line for every other tool
-# sat after the Gate's own return. Call a non-chat tool through the hub itself, the way ChatGPT would.
+# The review of the PR found the hub attached unread work only to the Gate's
+# chat tools: the line for every other tool sat after the Gate's own return.
+# Call a non-chat tool through the hub itself, the way ChatGPT would.
 send_direct(CHATS[4], 'And another.')
 txt, _ = call('naota_list_dir', {'path': '.'})
-check(
+expect(
     'a non-chat Naota tool called through the Gate carries unread_results',
     '[unread_results] {' in txt or '"unread_results"' in txt,
     txt[:300],
 )
-check('and only once', 'unread_results' not in call('naota_list_dir', {'path': '.'})[0])
+expect('and only once', 'unread_results' not in call('naota_list_dir', {'path': '.'})[0])
 
 # ============================================================
 # 6. The instructions, and no dashes
 # ============================================================
-check(
+expect(
     'GATE_INSTRUCTIONS tells the AI to report unread_results first',
     'unread_results' in CB.GATE_INSTRUCTIONS and 'before anything else' in CB.GATE_INSTRUCTIONS,
 )
 for f in ('chat_bridge.py', 'mcp_hub.py'):
     text = (SERVER / f).read_text(encoding='utf-8')
-    check(f'{f}: no em dash or en dash', chr(0x2014) not in text and chr(0x2013) not in text)
-check('no bell rang during this file', BELL == [], BELL)
+    expect(f'{f}: no em dash or en dash', chr(0x2014) not in text and chr(0x2013) not in text)
+expect('no bell rang during this file', BELL == [], BELL)
 
 print()
-print('ALL PASS' if not _fails else f'{len(_fails)} FAIL: {_fails}')
-raise SystemExit(1 if _fails else 0)
+print('ALL PASS' if not _failures else f'{len(_failures)} FAIL: {_failures}')
+raise SystemExit(1 if _failures else 0)
