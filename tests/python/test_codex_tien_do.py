@@ -2,20 +2,24 @@
 
     python tests/run.py codex_tien_do      (KHÔNG mạng, Codex giả)
 
-Khách báo: ra lệnh xong Naota "xử lý một lúc rồi đứng im". Một phần của chuyện đó:
-nhánh Codex chỉ nghe `item.completed`, nên suốt lúc một lệnh dài chạy (cài thư viện, quét file),
-khung chat không có gì mới, chỉ chữ "Naota đang suy nghĩ..." đếm giờ, trông như treo. Đo trên
-Codex 0.160 thật: lệnh `ping` 5 giây có `item.started` ở giây 8,8, `item.completed` ở giây 14.
+Khách báo: ra lệnh xong Naota "xử lý một lúc rồi đứng im". Một phần của chuyện
+đó: nhánh Codex chỉ nghe `item.completed`, nên suốt lúc một lệnh dài chạy (cài
+thư viện, quét file), khung chat không có gì mới, chỉ chữ "Naota đang suy
+nghĩ..." đếm giờ, trông như treo. Đo trên Codex 0.160 thật: lệnh `ping` 5 giây
+có `item.started` ở giây 8,8, `item.completed` ở giây 14.
 
 Điều được ghim:
-  1. CodexCLI phát `progress` ngay lúc `item.started`, TRƯỚC khi bước đó xong; `tool_call` lúc xong
-     vẫn y như cũ (Telegram, việc nền, workflow đọc nó), kèm `id` để ghép cặp.
-  2. Lượt chat web: bước bắt đầu thành khung `tool_call` (bước đang chạy + chip "Chạy lệnh: ..."),
-     bước xong thành `tool_result` (đánh dấu xong), không thành bước đôi.
-  3. Bước không có `item.started` (bản CLI cũ) vẫn hiện như trước, một `tool_call` lúc xong.
+  1. CodexCLI phát `progress` ngay lúc `item.started`, TRƯỚC khi bước đó xong;
+     `tool_call` lúc xong vẫn y như cũ (Telegram, việc nền, workflow đọc nó),
+     kèm `id` để ghép cặp.
+  2. Lượt chat web: bước bắt đầu thành khung `tool_call` (bước đang chạy + chip
+     "Chạy lệnh: ..."), bước xong thành `tool_result` (đánh dấu xong), không
+     thành bước đôi.
+  3. Bước không có `item.started` (bản CLI cũ) vẫn hiện như trước, một
+     `tool_call` lúc xong.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401
 import asyncio
 import json
 import sys
@@ -33,13 +37,13 @@ except Exception:
 _fails = []
 
 
-def check(name, cond, detail=''):
+def check(name, cond, detail='') -> None:
     print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else f'  [{detail!r}]'))
     if not cond:
         _fails.append(name)
 
 
-# ---- 1. CodexCLI: progress tới trước khi bước xong ----
+# == 1. CodexCLI: progress tới trước khi bước xong ==
 cmd = {
     'id': 'item_1',
     'type': 'command_execution',
@@ -64,16 +68,16 @@ cli._build_args = lambda: [sys.executable, '-c', script]
 
 
 async def _gom():
-    t0, out = time.monotonic(), []
-    async for e in cli.query('x'):
-        out.append((round(time.monotonic() - t0, 2), e))
+    started, out = time.monotonic(), []
+    async for ev in cli.query('x'):
+        out.append((round(time.monotonic() - started, 2), ev))
     return out
 
 
 evs = asyncio.run(_gom())
-loai = [e['type'] for _, e in evs]
-prog = [(t, e) for t, e in evs if e['type'] == 'progress']
-tc = [(t, e) for t, e in evs if e['type'] == 'tool_call']
+loai = [ev['type'] for _, ev in evs]
+prog = [(ts, ev) for ts, ev in evs if ev['type'] == 'progress']
+tc = [(ts, ev) for ts, ev in evs if ev['type'] == 'tool_call']
 check(
     'Codex: item.started thành progress',
     len(prog) == 1 and prog[0][1]['name'] == 'command_execution',
@@ -88,7 +92,7 @@ check(
 check(
     'Codex: progress tới TRƯỚC lúc bước xong (không đợi lệnh chạy hết)',
     bool(prog) and bool(tc) and tc[0][0] - prog[0][0] >= 1.0,
-    [(t, e['type']) for t, e in evs],
+    [(ts, ev['type']) for ts, ev in evs],
 )
 check(
     'Codex: tool_call lúc xong vẫn như cũ, kèm cùng id',
@@ -96,7 +100,7 @@ check(
 )
 
 
-# ---- 2. Lượt chat web: bắt đầu = bước đang chạy, xong = đánh dấu xong ----
+# == 2. Lượt chat web: bắt đầu = bước đang chạy, xong = đánh dấu xong ==
 class _CodexTienDo(harness._CodexGia):
     async def query(self, prompt):
         yield {
@@ -116,7 +120,6 @@ class _CodexTienDo(harness._CodexGia):
                 'aggregated_output': 'added 312 packages',
             },
         }
-        # Bản CLI cũ không có item.started: vẫn phải hiện một bước lúc xong.
         yield {
             'type': 'tool_call',
             'name': 'pos_statistics',
@@ -134,32 +137,32 @@ class _CodexTienDo(harness._CodexGia):
 
 
 class _Patch:
-    def __init__(self):
+    def __init__(self) -> None:
         self._undo = []
 
-    def setattr(self, obj, name, value):
+    def setattr(self, obj, name, value) -> None:
         self._undo.append((obj, name, getattr(obj, name)))
         setattr(obj, name, value)
 
-    def undo(self):
+    def undo(self) -> None:
         for obj, name, old in reversed(self._undo):
             setattr(obj, name, old)
 
 
 harness._CodexGia = _CodexTienDo
-mp = _Patch()
+patcher = _Patch()
 try:
     import pathlib
 
-    ws, _store = harness._chay_mot_luot(
-        mp, pathlib.Path(tempfile.mkdtemp(prefix='naota-codex-td-'))
+    sock, _store = harness._chay_mot_luot(
+        patcher, pathlib.Path(tempfile.mkdtemp(prefix='naota-codex-td-'))
     )
 finally:
-    mp.undo()
+    patcher.undo()
 khung = [
-    (g.get('type'), g.get('tool') or g.get('content'))
-    for g in ws.sent
-    if g.get('type') in ('tool_call', 'tool_result')
+    (frame.get('type'), frame.get('tool') or frame.get('content'))
+    for frame in sock.sent
+    if frame.get('type') in ('tool_call', 'tool_result')
 ]
 check(
     'web: bước bắt đầu thành tool_call, xong thành tool_result, không bước đôi',
@@ -171,7 +174,7 @@ check(
     khung[2:] == [('tool_call', 'pos_statistics')],
     khung,
 )
-first = next((g for g in ws.sent if g.get('type') == 'tool_call'), {})
+first = next((frame for frame in sock.sent if frame.get('type') == 'tool_call'), {})
 check(
     'web: bước đang chạy có chi tiết câu lệnh cho chip',
     'npm install' in str(first.get('detail') or ''),
@@ -179,8 +182,11 @@ check(
 )
 check(
     'web: lượt vẫn chạy trọn',
-    any(g.get('type') == 'response' and g.get('content') == 'Xong rồi anh.' for g in ws.sent)
-    and not [g for g in ws.sent if g.get('type') == 'error'],
+    any(
+        frame.get('type') == 'response' and frame.get('content') == 'Xong rồi anh.'
+        for frame in sock.sent
+    )
+    and not [frame for frame in sock.sent if frame.get('type') == 'error'],
 )
 
 print()

@@ -2,13 +2,14 @@
 
     python tests/run.py codex_hub_mode      (no network, no codex binary needed)
 
-The shared Codex profile is written with `X-Naota-Mode: full` (the chat path). Before the change a
-reminder, loop or Kanban job at suggest or auto that ran on Codex reached hub tools at full through
-that profile, while Grok and Antigravity already got the job's level. Now `aux_engine._build_codex`
-adds a per-process `-c` override, the same way the brain header is pinned.
+The shared Codex profile is written with `X-Naota-Mode: full` (the chat path).
+Before the change a reminder, loop or Kanban job at suggest or auto that ran on
+Codex reached hub tools at full through that profile, while Grok and Antigravity
+already got the job's level. Now `aux_engine._build_codex` adds a per-process
+`-c` override, the same way the brain header is pinned.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401
 import os
 import sys
 import tempfile
@@ -27,15 +28,16 @@ import aux_engine  # noqa: E402
 import config as cfgmod  # noqa: E402
 import mcp_hub  # noqa: E402
 
-# The overrides only exist when the profile's `naota` entry is the hub (hub on, profile written): without it they
-# would be a half entry Codex refuses to load (see aux_engine._build_codex).
+# The overrides only exist when the profile's `naota` entry is the hub (hub
+# on, profile written): without it they would be a half entry Codex refuses to
+# load (see aux_engine._build_codex).
 cfgmod.read_settings = lambda: {'mcp': {'hub': True}}
 HUB_PROFILE = lambda: 'naota-test'  # noqa: E731
 
 _fails = []
 
 
-def check(name, cond, them=''):
+def check(name, cond, them='') -> None:
     print(
         ('ok   ' if cond else 'FAIL ')
         + name
@@ -46,24 +48,28 @@ def check(name, cond, them=''):
 
 
 def _mode_overrides(cfg):
-    return [x for x in cfg if str(x).startswith(mcp_hub.CODEX_MODE_KEY + '=')]
+    return [item for item in cfg if str(item).startswith(mcp_hub.CODEX_MODE_KEY + '=')]
 
 
 base = SimpleNamespace(
-    cwd=str(_TMP), tag='dispatch:t1', system_prompt='', naota_vault=str(_TMP), naota_mode='full'
+    cwd=str(_TMP),
+    tag='dispatch:t1',
+    system_prompt='',
+    naota_vault=str(_TMP),
+    naota_mode='full',
 )
 for mode, want in (('suggest', '"suggest"'), ('auto', '"auto"'), ('full', '"full"')):
-    cc = aux_engine._build_codex(
+    engine = aux_engine._build_codex(
         {'provider': 'codex', 'model': ''}, base, mode, 'dispatch:t1', HUB_PROFILE
     )
-    ov = _mode_overrides(cc.extra_config)
+    overrides = _mode_overrides(engine.extra_config)
     check(
         f'CANARY: a {mode} job pins X-Naota-Mode={mode}',
-        ov == [f'{mcp_hub.CODEX_MODE_KEY}={want}'],
-        ov,
+        overrides == [f'{mcp_hub.CODEX_MODE_KEY}={want}'],
+        overrides,
     )
 
-cc = aux_engine._build_codex(
+engine = aux_engine._build_codex(
     {'provider': 'codex'},
     SimpleNamespace(**{**vars(base), 'naota_mode': 'auto'}),
     None,
@@ -72,8 +78,8 @@ cc = aux_engine._build_codex(
 )
 check(
     "no explicit mode: the engine's own naota_mode is used",
-    _mode_overrides(cc.extra_config) == [f'{mcp_hub.CODEX_MODE_KEY}="auto"'],
-    cc.extra_config,
+    _mode_overrides(engine.extra_config) == [f'{mcp_hub.CODEX_MODE_KEY}="auto"'],
+    engine.extra_config,
 )
 
 cfg = []

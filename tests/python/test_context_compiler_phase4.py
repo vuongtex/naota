@@ -14,9 +14,10 @@ from context_compiler import (
 )
 from context_runtime import ObserveRuntime
 
-# Ghim đồng hồ: capsule mang theo giờ thật, nên thời điểm biên soạn cũng là một
-# đầu vào của capsule hash. Không ghim thì hai lần biên soạn rơi hai bên mốc phút sẽ ra hai
-# hash khác nhau và bất biến dưới đây thỉnh thoảng đỏ - loại đỏ tệ nhất vì chạy lại là xanh.
+# Ghim đồng hồ: capsule mang theo giờ thật, nên thời điểm biên soạn cũng là
+# một đầu vào của capsule hash. Không ghim thì hai lần biên soạn rơi hai bên
+# mốc phút sẽ ra hai hash khác nhau và bất biến dưới đây thỉnh thoảng đỏ -
+# loại đỏ tệ nhất vì chạy lại là xanh.
 import context_compiler as _cc
 from datetime import datetime as _dt, timedelta as _td, timezone as _tz
 
@@ -59,12 +60,12 @@ def _registry(tmp_path, extra=0):
             'health': 'healthy',
         },
     }
-    for i in range(extra):
-        name = f'irrelevant_{i:04d}'
-        tools.append(_tool(name, f'Unrelated synthetic capability {i}'))
+    for idx in range(extra):
+        name = f'irrelevant_{idx:04d}'
+        tools.append(_tool(name, f'Unrelated synthetic capability {idx}'))
         route[name] = {
             'source_type': 'plugin',
-            'source_id': f'p{i}',
+            'source_id': f'p{idx}',
             'effect': 'read',
             'required_mode': 'readonly',
             'health': 'healthy',
@@ -94,7 +95,7 @@ def _selected(registry, name='calendar_list'):
     return {'selected': [{'capability_id': item['capability_id'], 'name': item['name']}]}
 
 
-def test_core_contract_is_small_and_provider_independent(tmp_path):
+def test_core_contract_is_small_and_provider_independent(tmp_path) -> None:
     fixture = json.loads(
         (ROOT / 'tests/fixtures/context_compiler_contract.json').read_text(encoding='utf-8')
     )
@@ -115,7 +116,7 @@ def test_core_contract_is_small_and_provider_independent(tmp_path):
         assert all(term in system for term in fixture['required_terms'])
 
 
-def test_fast_capsule_has_source_map_and_is_within_final_budget(tmp_path):
+def test_fast_capsule_has_source_map_and_is_within_final_budget(tmp_path) -> None:
     compiler = ContextCompiler(_registry(tmp_path))
     result = compiler.compile_shadow(_request(), {'selected': []})
     assert result.status == 'compiled'
@@ -124,8 +125,9 @@ def test_fast_capsule_has_source_map_and_is_within_final_budget(tmp_path):
     assert result.trace_report['estimated_input_tokens'] <= result.trace_report['max_input_tokens']
     assert result.trace_report['preflight_decision'] == 'would_allow'
     assert result.trace_report['observe_only'] is True
-    # "time" là món bắt buộc từ khi đó: đường tắt không phát tool nào nên nếu capsule không
-    # mang theo giờ thì model không có cách nào biết bây giờ mấy giờ, và nó sẽ bịa lý do.
+    # "time" là món bắt buộc từ khi đó: đường tắt không phát tool nào nên nếu
+    # capsule không mang theo giờ thì model không có cách nào biết bây giờ mấy
+    # giờ, và nó sẽ bịa lý do.
     assert set(result.capsule.source_map) == {
         'core',
         'identity',
@@ -137,7 +139,7 @@ def test_fast_capsule_has_source_map_and_is_within_final_budget(tmp_path):
     assert result.trace_report['source_map_hash']
 
 
-def test_renderer_adapter_is_counted_after_final_render(tmp_path):
+def test_renderer_adapter_is_counted_after_final_render(tmp_path) -> None:
     class ProviderRenderer(GenericChatRenderer):
         revision = 'provider-demo-v1'
 
@@ -154,22 +156,22 @@ def test_renderer_adapter_is_counted_after_final_render(tmp_path):
     assert expected.input_tokens == result.trace_report['estimated_input_tokens']
 
 
-def test_tool_capsule_uses_exact_selected_schema_only(tmp_path):
+def test_tool_capsule_uses_exact_selected_schema_only(tmp_path) -> None:
     registry = _registry(tmp_path)
     result = ContextCompiler(registry).compile_shadow(_request(), _selected(registry))
     assert result.status == 'compiled'
     assert result.capsule.path == 'tool'
     assert len(result.capsule.capabilities) == 1
-    fn = result.capsule.capabilities[0]['function']
-    assert fn['name'] == 'calendar_list'
-    assert fn['parameters']['required'] == ['date']
+    func = result.capsule.capabilities[0]['function']
+    assert func['name'] == 'calendar_list'
+    assert func['parameters']['required'] == ['date']
     assert 'vault_write' not in json.dumps(result.capsule.rendered_request)
     assert result.trace_report['tool_tokens'] > 0
     assert result.trace_report['selection_reason'] == 'resolver_rank_then_budget_fit'
     assert result.trace_report['estimated_input_tokens'] <= result.trace_report['max_input_tokens']
 
 
-def test_required_items_too_large_returns_explicit_failure_not_silent_trim(tmp_path):
+def test_required_items_too_large_returns_explicit_failure_not_silent_trim(tmp_path) -> None:
     registry = _registry(tmp_path)
     registry.refresh_model_profile(
         'tiny', 'tiny-model', 'api', True, {'max_input_tokens': 120, 'reserved_output_tokens': 50}
@@ -183,7 +185,7 @@ def test_required_items_too_large_returns_explicit_failure_not_silent_trim(tmp_p
     assert result.trace_report['preflight_decision'] == 'would_reject'
 
 
-def test_irrelevant_capabilities_do_not_change_capsule_or_tokens(tmp_path):
+def test_irrelevant_capabilities_do_not_change_capsule_or_tokens(tmp_path) -> None:
     base_registry = _registry(tmp_path / 'base')
     large_registry = _registry(tmp_path / 'large', extra=400)
     base = ContextCompiler(base_registry).compile_shadow(_request(), _selected(base_registry))
@@ -195,7 +197,7 @@ def test_irrelevant_capabilities_do_not_change_capsule_or_tokens(tmp_path):
     assert base.trace_report['selected_count'] == large.trace_report['selected_count'] == 1
 
 
-def test_budget_explains_excluded_schema(tmp_path):
+def test_budget_explains_excluded_schema(tmp_path) -> None:
     registry = _registry(tmp_path)
     huge = _tool(
         'huge_tool',
@@ -203,7 +205,7 @@ def test_budget_explains_excluded_schema(tmp_path):
         {
             'type': 'object',
             'properties': {
-                f'field_{i}': {'type': 'string', 'description': 'z' * 200} for i in range(150)
+                f'field_{idx}': {'type': 'string', 'description': 'z' * 200} for idx in range(150)
             },
         },
     )
@@ -234,23 +236,20 @@ def test_budget_explains_excluded_schema(tmp_path):
     assert result.trace_report['estimated_input_tokens'] <= 700
 
 
-def test_quality_gate_baselines_legacy_output_without_changing_it():
+def test_quality_gate_baselines_legacy_output_without_changing_it() -> None:
     gate = DeterministicQualityGate()
     assert gate.evaluate('q', 'Câu trả lời bình thường', 'dashboard').status == 'pass'
     assert gate.evaluate('q', '', 'dashboard').status == 'fail'
     leaked = gate.evaluate('q', '[NAOTA_ASK] raw control', 'dashboard')
     assert leaked.status == 'revise' and 'control_block_leak' in leaked.reasons
     denied = gate.evaluate(
-        'q',
-        'Em không có tool để đọc lịch',
-        'dashboard',
-        compiler_report={'selected_count': 1},
+        'q', 'Em không có tool để đọc lịch', 'dashboard', compiler_report={'selected_count': 1}
     )
     assert denied.status == 'gather_more'
     assert gate.evaluate('q', 'x' * 9000, 'telegram').status == 'revise'
 
 
-def test_compiler_and_quality_trace_are_metadata_only(tmp_path):
+def test_compiler_and_quality_trace_are_metadata_only(tmp_path) -> None:
     runtime = ObserveRuntime(
         tmp_path / 'runtime',
         settings_reader=lambda: {'context_runtime': {'mode': 'shadow', 'retention_days': 14}},
@@ -270,12 +269,7 @@ def test_compiler_and_quality_trace_are_metadata_only(tmp_path):
     runtime.record_compiler_shadow(trace, report)
     runtime.record_quality_shadow(
         trace,
-        {
-            'status': 'pass',
-            'reason_codes': [],
-            'confidence': 0.9,
-            'response_chars': len(private),
-        },
+        {'status': 'pass', 'reason_codes': [], 'confidence': 0.9, 'response_chars': len(private)},
     )
     runtime.finish(trace)
     runtime.close()
@@ -283,16 +277,17 @@ def test_compiler_and_quality_trace_are_metadata_only(tmp_path):
     assert private.encode() not in raw
     db = sqlite3.connect(tmp_path / 'runtime' / 'runtime.db')
     kinds = [
-        x[0]
-        for x in db.execute(
-            'SELECT event_type FROM runtime_events WHERE task_id=? ORDER BY seq', (trace.task_id,)
+        row[0]
+        for row in db.execute(
+            'SELECT event_type FROM runtime_events WHERE task_id=? ORDER BY seq',
+            (trace.task_id,),
         )
     ]
     assert 'compiler.shadow' in kinds
     assert 'quality.shadow' in kinds
 
 
-def test_tokenizer_counts_final_rendered_payload_and_runtime_calibrates(tmp_path):
+def test_tokenizer_counts_final_rendered_payload_and_runtime_calibrates(tmp_path) -> None:
     tok = HeuristicTokenizer('groq', 'model-a', chars_per_token=3.0)
     estimate = tok.count_request('system', 'user', [{'name': 'tool'}])
     assert estimate.input_tokens >= estimate.system_tokens + estimate.user_tokens
@@ -312,7 +307,7 @@ def test_tokenizer_counts_final_rendered_payload_and_runtime_calibrates(tmp_path
     assert stats['median_abs_pct_error'] >= 0
 
 
-def test_phase4_is_shadow_only_by_construction():
+def test_phase4_is_shadow_only_by_construction() -> None:
     source = (SERVER / 'context_compiler.py').read_text(encoding='utf-8')
     main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
     assert 'def generate(' not in source
@@ -321,11 +316,11 @@ def test_phase4_is_shadow_only_by_construction():
     assert 'await asyncio.to_thread(' in main_source
 
 
-def test_unresolved_conflicts_are_surfaced_not_silently_merged(tmp_path):
+def test_unresolved_conflicts_are_surfaced_not_silently_merged(tmp_path) -> None:
     """`conflicts_with` do memory index ghi ra và trước đây KHÔNG ai đọc.
 
-    Nghĩa là hai fact mâu thuẫn cùng vào prompt mà model không biết chúng mâu thuẫn -
-    nó sẽ chọn đại một bên và nói chắc nịch.
+    Nghĩa là hai fact mâu thuẫn cùng vào prompt mà model không biết chúng mâu
+    thuẫn - nó sẽ chọn đại một bên và nói chắc nịch.
     """
     from context_compiler import ContextItem
 
@@ -376,16 +371,14 @@ def test_unresolved_conflicts_are_surfaced_not_silently_merged(tmp_path):
     )
     assert result.status == 'compiled'
     system = result.capsule.rendered_request['messages'][0]['content']
-    # Cả hai vẫn vào prompt...
     assert '100k' in system and '120k' in system
-    # ...và model được BÁO là chúng mâu thuẫn.
     assert 'CONTRADICT' in system
     assert result.trace_report['unresolved_conflicts'] == [['mem_a', 'mem_b']]
 
 
-def test_quantitative_facts_need_evidence(tmp_path):
-    """Spec 16.2. Con số là thứ người dùng hành động theo - nói số mà không có nguồn
-    là dạng bịa nguy hiểm nhất."""
+def test_quantitative_facts_need_evidence(tmp_path) -> None:
+    """Spec 16.2. Con số là thứ người dùng hành động theo - nói số mà không có
+    nguồn là dạng bịa nguy hiểm nhất."""
     from context_compiler import DeterministicQualityGate
 
     gate = DeterministicQualityGate()
@@ -407,21 +400,16 @@ def test_quantitative_facts_need_evidence(tmp_path):
     )
     assert 'quantitative_fact_without_evidence' not in with_source.reasons
 
-    # Không bắt nhầm số thứ tự trong câu giải thích thuần tuý.
     explaining = gate.evaluate(
         'giải thích', 'Quy trình này gồm 3 bước chính.', 'dashboard', expected_evidence_ref=ref
     )
     assert 'quantitative_fact_without_evidence' not in explaining.reasons
 
-    # Và bước KHÔNG đòi evidence thì không soát - tránh bắt nhầm chat thường.
     chat = gate.evaluate('giải thích', 'Lãi suất thường quanh 8%/năm.', 'dashboard')
     assert 'quantitative_fact_without_evidence' not in chat.reasons
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không gọi pytest.
-    # Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 - test "xanh" mà chưa
-    # từng chạy một assertion nào.
     import sys
 
     try:

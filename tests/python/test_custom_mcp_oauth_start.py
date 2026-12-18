@@ -1,6 +1,6 @@
-"""Failed custom MCP OAuth attempts report the auth mode left in storage."""
+"""Scope: failed custom MCP OAuth attempts report the auth mode left in storage."""
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401
 import asyncio
 import os
 import tempfile
@@ -17,14 +17,14 @@ class Request:
     url = SimpleNamespace(scheme='http', netloc='localhost:7777')
     headers = {}
 
-    def __init__(self, conn_id):
+    def __init__(self, conn_id) -> None:
         self.conn_id = conn_id
 
     async def json(self):
         return {'id': self.conn_id}
 
 
-async def check():
+async def check() -> None:
     for has_token, expected_auth in ((False, 'header'), (True, 'oauth')):
         conn_id, error = mcp_store.add_connection(
             'custom', {'label': 'OAuth test', 'url': 'https://mcp.example/mcp', 'auth': 'oauth'}
@@ -44,8 +44,9 @@ async def check():
         assert mcp_store.get_connection(conn_id)['auth'] == expected_auth
 
 
-async def check_enable_after_sign_in():
-    """A sign-in link sent from chat leaves the connection off; the callback switches it on and tells that chat."""
+async def check_enable_after_sign_in() -> None:
+    """A sign-in link sent from chat leaves the connection off; the callback
+    switches it on and tells that chat."""
     conn_id, error = mcp_store.add_connection(
         'custom', {'label': 'Chat sign-in', 'url': 'https://mcp.example/a', 'auth': 'oauth'}
     )
@@ -72,7 +73,6 @@ async def check_enable_after_sign_in():
     assert mcp_store.get_connection(conn_id)['enabled'] is True
     assert notify.await_count == 1 and notify.await_args.args[0] == 'web:abc', notify.await_args
 
-    # Without `after`, a connection the owner switched off stays off after a re-sign-in.
     mcp_store.update_connection(conn_id, {'enabled': False})
     notify.reset_mock()
     with (

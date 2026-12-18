@@ -1,11 +1,15 @@
-"""Codex chat turns take the owner's messages mid-way (codex_steer.py, `codex app-server` + `turn/steer`).
+"""Codex chat turns take the owner's messages mid-way (codex_steer.py, `codex
+app-server` + `turn/steer`).
 
 Two layers:
-1. Always: a fake `codex` (a Python script speaking the app-server JSON-RPC and the `exec --json` stream) drives
-   CodexCLI.query. Covers the steer handed over while a command runs, the profile passed as `-c` instead of `-p`,
-   model/sandbox/approval in thread/start, a refused steer put back for the next turn, the fallback to `codex exec`
-   when the turn cannot start on app-server, and when the path is used at all.
-2. When the real Codex CLI is installed: the same steer against a fake OpenAI Responses endpoint, end to end.
+1. Always: a fake `codex` (a Python script speaking the app-server JSON-RPC and
+   the `exec --json` stream) drives CodexCLI.query. Covers the steer handed over
+   while a command runs, the profile passed as `-c` instead of `-p`,
+   model/sandbox/approval in thread/start, a refused steer put back for the next
+   turn, the fallback to `codex exec` when the turn cannot start on app-server,
+   and when the path is used at all.
+2. When the real Codex CLI is installed: the same steer against a fake OpenAI
+   Responses endpoint, end to end.
 
 Run:
     python tests/run.py codex_steer
@@ -37,14 +41,14 @@ from claude_cli import CodexCLI  # noqa: E402
 fails = []
 
 
-def check(name, cond):
+def check(name, cond) -> None:
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
         fails.append(name)
 
 
-# ---- pure helpers ----
-ov = []
+# == pure helpers ==
+opts = []
 codex_steer._flatten(
     '',
     {
@@ -56,14 +60,14 @@ codex_steer._flatten(
             }
         }
     },
-    ov,
+    opts,
 )
 check(
     'profile flattens into -c overrides, header names unquoted',
-    'mcp_servers.naota.url="http://h/mcp"' in ov
-    and 'mcp_servers.naota.startup_timeout_sec=20' in ov
-    and 'mcp_servers.naota.http_headers.Authorization="Bearer x\\"y"' in ov
-    and 'mcp_servers.naota.http_headers.X-Naota-Mode="full"' in ov,
+    'mcp_servers.naota.url="http://h/mcp"' in opts
+    and 'mcp_servers.naota.startup_timeout_sec=20' in opts
+    and 'mcp_servers.naota.http_headers.Authorization="Bearer x\\"y"' in opts
+    and 'mcp_servers.naota.http_headers.X-Naota-Mode="full"' in opts,
 )
 try:
     codex_steer._flatten('', {'a.b': 1}, [])
@@ -114,7 +118,7 @@ check(
     ei['type'] == 'file_change' and ei['changes'][0] == {'path': '/b/x.md', 'kind': 'add'},
 )
 
-# ---- when the path is used ----
+# == when the path is used ==
 cli0 = CodexCLI.__new__(CodexCLI)
 cli0.steer = True
 check('not outside a chat turn', not codex_steer.wanted(cli0))
@@ -128,7 +132,7 @@ check('NAOTA_CODEX_STEER=0 turns it off', not codex_steer.wanted(cli0))
 del os.environ[codex_steer.ENV_SWITCH]
 si.INBOX.close('w0', token=tok)
 
-# ---- a fake codex ----
+# == a fake codex ==
 FAKE = r"""#!/usr/bin/env python3
 import json, os, sys, threading, time
 argv = sys.argv[1:]
@@ -210,7 +214,6 @@ fake = TMP / 'codex'
 fake.write_text(FAKE.replace('#!/usr/bin/env python3', '#!' + sys.executable), encoding='utf-8')
 fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
 if os.name == 'nt':
-    # Windows cannot start a shebang script (WinError 193): run the same fake through a .cmd, as npm installs codex.
     (TMP / 'codex.cmd').write_text(f'@"{sys.executable}" "{fake}" %*\r\n', encoding='utf-8')
     fake = TMP / 'codex.cmd'
 os.environ['FAKE_ARGV'] = str(TMP / 'argv.jsonl')
@@ -221,21 +224,25 @@ os.environ['FAKE_ARGV'] = str(TMP / 'argv.jsonl')
 )
 
 
-def new_cli(**kw):
-    c = CodexCLI(cwd=str(TMP), tag='chat:t:1', model='gpt-5.5')
-    c.cli_path = str(fake)
-    c.steer = True
-    c.profile = 'naota'
-    c.transport = 'ws'
-    for k, v in kw.items():
-        setattr(c, k, v)
-    return c
+def new_cli(**options):
+    ch = CodexCLI(cwd=str(TMP), tag='chat:t:1', model='gpt-5.5')
+    ch.cli_path = str(fake)
+    ch.steer = True
+    ch.profile = 'naota'
+    ch.transport = 'ws'
+    for key, value in options.items():
+        setattr(ch, key, value)
+    return ch
 
 
 def argv_log():
-    p = TMP / 'argv.jsonl'
-    rows = [json.loads(x) for x in p.read_text(encoding='utf-8').splitlines()] if p.exists() else []
-    p.unlink(missing_ok=True)
+    log_path = TMP / 'argv.jsonl'
+    rows = (
+        [json.loads(line) for line in log_path.read_text(encoding='utf-8').splitlines()]
+        if log_path.exists()
+        else []
+    )
+    log_path.unlink(missing_ok=True)
     return rows
 
 
@@ -243,9 +250,9 @@ async def drive(cli, sid, steer_text=None, steer_on='progress'):
     tok = si.INBOX.open(sid)
     evs = []
     try:
-        async for ev in cli.query('làm báo cáo'):
-            evs.append(ev)
-            if steer_text and ev['type'] == steer_on:
+        async for event in cli.query('làm báo cáo'):
+            evs.append(event)
+            if steer_text and event['type'] == steer_on:
                 si.INBOX.put(sid, steer_text)
     finally:
         left = si.INBOX.close(sid, token=tok)
@@ -257,8 +264,8 @@ si.INBOX.on_read = lambda sid, ids: reads.append(sid)
 
 evs, left = asyncio.run(drive(new_cli(), 'web:a', 'kết thúc bằng BANANA'))
 rows = argv_log()
-types = [e['type'] for e in evs]
-final = next((e for e in evs if e['type'] == 'final'), {})
+types = [ev['type'] for ev in evs]
+final = next((ev for ev in evs if ev['type'] == 'final'), {})
 check(
     'app-server: session, progress, tool_call, text, final in order',
     types[0] == 'session'
@@ -280,14 +287,16 @@ check(
     and 'mcp_servers.naota.url="http://127.0.0.1:7777/hub/mcp"' in argv
     and 'mcp_servers.naota.http_headers.X-Naota-Mode="full"' in argv,
 )
-tstart = next((r['thread/start'] for r in rows if isinstance(r, dict) and 'thread/start' in r), {})
+tstart = next(
+    (row['thread/start'] for row in rows if isinstance(row, dict) and 'thread/start' in row), {}
+)
 check(
     'app-server: model, sandbox and approval go in thread/start',
     tstart.get('model') == 'gpt-5.5'
     and tstart.get('sandbox') == 'danger-full-access'
     and tstart.get('approvalPolicy') == 'never',
 )
-tc = next((e for e in evs if e['type'] == 'tool_call'), {})
+tc = next((ev for ev in evs if ev['type'] == 'tool_call'), {})
 check(
     "app-server: a command reads like exec's (label, output)",
     tc.get('item', {}).get('type') == 'command_execution'
@@ -310,12 +319,11 @@ check(
     (final.get('usage_telemetry') or {}).get('usage_event_count') == 2,
 )
 
-# no steer: same answer without BANANA, no leftovers
 evs, left = asyncio.run(drive(new_cli(), 'web:b'))
 argv_log()
 check(
     'app-server: a turn with nothing sent meanwhile',
-    any(e.get('content') == 'DONE' for e in evs if e['type'] == 'final'),
+    any(ev.get('content') == 'DONE' for ev in evs if ev['type'] == 'final'),
 )
 
 # A lead-in before the command: shown live, left out of the answer, with or without `phase`.
@@ -323,58 +331,55 @@ for mode in ('phase', 'nophase'):
     os.environ['FAKE_LEADIN'] = mode
     evs, left = asyncio.run(drive(new_cli(), 'web:lead-' + mode))
     argv_log()
-    final = next((e for e in evs if e['type'] == 'final'), {})
-    shown = ''.join(e.get('content') or '' for e in evs if e['type'] == 'text')
+    final = next((ev for ev in evs if ev['type'] == 'final'), {})
+    shown = ''.join(ev.get('content') or '' for ev in evs if ev['type'] == 'text')
     check(
         f'app-server ({mode}): the lead-in is shown live but not in the answer',
         final.get('content') == 'DONE' and 'Em tra danh sách' in shown,
     )
 del os.environ['FAKE_LEADIN']
 
-# Codex refuses the steer (its turn just ended): the message is put back and runs as the next turn
 os.environ['FAKE_REFUSE_STEER'] = '1'
 evs, left = asyncio.run(drive(new_cli(), 'web:c', 'thêm bảng'))
 del os.environ['FAKE_REFUSE_STEER']
 argv_log()
 check(
     'refused steer: the message comes back as a leftover for the next turn',
-    [i['text'] for i in left] == ['thêm bảng'],
+    [queued['text'] for queued in left] == ['thêm bảng'],
 )
 
-# fallback: a missing profile, and a dead thread, both end up on `codex exec`
 evs, left = asyncio.run(drive(new_cli(profile='khong-co'), 'web:d'))
 rows = argv_log()
 check(
     'fallback: an unreadable profile runs the turn on exec',
-    any(e.get('content') == 'EXEC PATH' for e in evs if e['type'] == 'final')
-    and all('app-server' not in r for r in rows if isinstance(r, list))
-    and any('exec' in r for r in rows if isinstance(r, list)),
+    any(ev.get('content') == 'EXEC PATH' for ev in evs if ev['type'] == 'final')
+    and all('app-server' not in row for row in rows if isinstance(row, list))
+    and any('exec' in row for row in rows if isinstance(row, list)),
 )
 evs, left = asyncio.run(drive(new_cli(session_id='dead'), 'web:e'))
 rows = argv_log()
 check(
     'fallback: a thread app-server cannot resume runs on exec',
-    any(e.get('content') == 'EXEC PATH' for e in evs if e['type'] == 'final')
-    and any(isinstance(r, list) and r[-1:] == ['app-server'] for r in rows)
-    and any(isinstance(r, list) and 'exec' in r for r in rows),
+    any(ev.get('content') == 'EXEC PATH' for ev in evs if ev['type'] == 'final')
+    and any(isinstance(row, list) and row[-1:] == ['app-server'] for row in rows)
+    and any(isinstance(row, list) and 'exec' in row for row in rows),
 )
 
 
-# outside a chat turn (a workflow, a loop): exec, as before
 async def no_turn():
-    c = new_cli()
-    return [e async for e in c.query('x')]
+    ch = new_cli()
+    return [ev async for ev in ch.query('x')]
 
 
 evs = asyncio.run(no_turn())
 rows = argv_log()
 check(
     'background work stays on exec',
-    any(e.get('content') == 'EXEC PATH' for e in evs if e['type'] == 'final')
-    and not any(isinstance(r, list) and 'app-server' in r for r in rows),
+    any(ev.get('content') == 'EXEC PATH' for ev in evs if ev['type'] == 'final')
+    and not any(isinstance(row, list) and 'app-server' in row for row in rows),
 )
 
-# ---- streamed text, instructions once, a warm process for the next turn ----
+# == streamed text, instructions once, a warm process for the next turn ==
 import warm_pool  # noqa: E402
 
 os.environ['NAOTA_WARM_BUDGET_MB'] = '500'
@@ -385,34 +390,34 @@ os.environ['FAKE_DELTA'] = '1'
 async def turns(*clis):
     out = []
     prev = None
-    for i, kw in enumerate(clis):
-        c = new_cli(**kw)
-        if prev is not None and 'session_id' not in kw:
-            c.session_id = prev.session_id
-        out.append((await drive(c, f'web:w{i}'))[0])
-        prev = c
-    st = warm_pool.POOL.status()
+    for queued, options in enumerate(clis):
+        ch = new_cli(**options)
+        if prev is not None and 'session_id' not in options:
+            ch.session_id = prev.session_id
+        out.append((await drive(ch, f'web:w{queued}'))[0])
+        prev = ch
+    stats = warm_pool.POOL.status()
     await warm_pool.POOL.close_all()
-    return out, st
+    return out, stats
 
 
-(r1, r2), st = asyncio.run(
+(r1, r2), stats = asyncio.run(
     turns(
         {'instructions': 'LUAT NAOTA', 'warm_key': 'conv-w'},
         {'instructions': 'LUAT NAOTA', 'warm_key': 'conv-w'},
     )
 )
 rows = argv_log()
-spawns = [r for r in rows if isinstance(r, list) and r[-1:] == ['app-server']]
-tstart = [r['thread/start'] for r in rows if isinstance(r, dict) and 'thread/start' in r]
-tturns = [r['turn/start'] for r in rows if isinstance(r, dict) and 'turn/start' in r]
+spawns = [row for row in rows if isinstance(row, list) and row[-1:] == ['app-server']]
+tstart = [row['thread/start'] for row in rows if isinstance(row, dict) and 'thread/start' in row]
+tturns = [row['turn/start'] for row in rows if isinstance(row, dict) and 'turn/start' in row]
 check(
     'deltas: the answer arrives piece by piece and is not sent again as a block',
-    [e['content'] for e in r1 if e['type'] == 'text'] == ['DO', 'NE'],
+    [ev['content'] for ev in r1 if ev['type'] == 'text'] == ['DO', 'NE'],
 )
 check(
     'deltas: final still carries the whole answer',
-    any(e.get('content') == 'DONE' for e in r1 if e['type'] == 'final'),
+    any(ev.get('content') == 'DONE' for ev in r1 if ev['type'] == 'final'),
 )
 check(
     'instructions go once, as developerInstructions of thread/start',
@@ -420,23 +425,24 @@ check(
 )
 check(
     'the message itself no longer carries the instructions',
-    len(tturns) == 2 and all('LUAT NAOTA' not in json.dumps(t['input']) for t in tturns),
+    len(tturns) == 2 and all('LUAT NAOTA' not in json.dumps(turn['input']) for turn in tturns),
 )
 check(
     'warm: the second turn runs on the same process (one spawn, no resume, two turns)',
-    len(spawns) == 1 and not any(isinstance(r, dict) and 'thread/resume' in r for r in rows),
+    len(spawns) == 1 and not any(isinstance(row, dict) and 'thread/resume' in row for row in rows),
 )
 check(
     'warm: the second turn says it was warm and has its own answer',
-    any(e.get('warm') for e in r2 if e['type'] == 'session')
-    and any(e.get('content') == 'DONE' for e in r2 if e['type'] == 'final'),
+    any(ev.get('warm') for ev in r2 if ev['type'] == 'session')
+    and any(ev.get('content') == 'DONE' for ev in r2 if ev['type'] == 'final'),
 )
 check(
-    'warm: the pool held one codex slot and served one hit', st['hits'] == 1 and st['admitted'] == 1
+    'warm: the pool held one codex slot and served one hit',
+    stats['hits'] == 1 and stats['admitted'] == 1,
 )
 
-(r1,), st = asyncio.run(turns({'instructions': 'LUAT NAOTA', 'session_id': 'old-thread'}))
-tturns = [r['turn/start'] for r in argv_log() if isinstance(r, dict) and 'turn/start' in r]
+(r1,), stats = asyncio.run(turns({'instructions': 'LUAT NAOTA', 'session_id': 'old-thread'}))
+tturns = [row['turn/start'] for row in argv_log() if isinstance(row, dict) and 'turn/start' in row]
 check(
     'a thread from before the change (rules only in its first message) still gets them in front of the message',
     len(tturns) == 1
@@ -447,67 +453,71 @@ check(
     codex_steer.carries_instructions('th1') and not codex_steer.carries_instructions('old-thread'),
 )
 
-(r1, r2), st = asyncio.run(
+(r1, r2), stats = asyncio.run(
     turns({'warm_key': 'conv-m'}, {'warm_key': 'conv-m', 'model': 'gpt-5.4'})
 )
-spawns = [r for r in argv_log() if isinstance(r, list) and r[-1:] == ['app-server']]
+spawns = [row for row in argv_log() if isinstance(row, list) and row[-1:] == ['app-server']]
 check(
     'warm: another model is another fingerprint, so the turn opens a new process', len(spawns) == 2
 )
 
 del os.environ['FAKE_NO_CMD']
-(r1,), st = asyncio.run(turns({'warm_key': 'conv-c'}))
+(r1,), stats = asyncio.run(turns({'warm_key': 'conv-c'}))
 argv_log()
 check(
     'a turn that ran a shell command hands its process back (adoption on POSIX, Stop on Windows)',
-    st['slots'] == [] and any(e['type'] == 'final' for e in r1),
+    stats['slots'] == [] and any(ev['type'] == 'final' for ev in r1),
 )
 
 os.environ['NAOTA_WARM_BUDGET_MB'] = '0'
 os.environ['FAKE_NO_CMD'] = '1'
-(r1,), st = asyncio.run(turns({'warm_key': 'conv-z'}))
+(r1,), stats = asyncio.run(turns({'warm_key': 'conv-z'}))
 argv_log()
-check('budget 0 turns the pool off', st['slots'] == [] and any(e['type'] == 'final' for e in r1))
-for k in ('NAOTA_WARM_BUDGET_MB', 'FAKE_NO_CMD', 'FAKE_DELTA'):
-    os.environ.pop(k, None)
+check(
+    'budget 0 turns the pool off',
+    stats['slots'] == [] and any(ev['type'] == 'final' for ev in r1),
+)
+for key in ('NAOTA_WARM_BUDGET_MB', 'FAKE_NO_CMD', 'FAKE_DELTA'):
+    os.environ.pop(key, None)
 
-# ---- wiring ----
+# == wiring ==
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
-    'main: the web chat engine and the channel engine opt in', src.count('ccli.steer = True') == 2
+    'main: the web chat engine and the channel engine opt in',
+    src.count('ccli.steer = True') == 2,
 )
 check(
     'main: Codex turns stay live unless the switch is off',
     'if not codex_steer.enabled():' in src
     and '(prov == "openai-oauth" and not codex_steer.enabled())' in src,
 )
-for f in ('codex_steer.py',):
+for fname in ('codex_steer.py',):
     check(
-        f'no long dashes in {f}',
-        not any(c in (SERVER / f).read_text(encoding='utf-8') for c in '–—'),
+        f'no long dashes in {fname}',
+        not any(ch in (SERVER / fname).read_text(encoding='utf-8') for ch in '–\u2014'),
     )
 
 
-# ---- the real Codex CLI against a fake Responses endpoint ----
-def real_codex():
+# == the real Codex CLI against a fake Responses endpoint ==
+def real_codex() -> None:
     exe = shutil.which('codex')
     if not exe:
         print('skip real Codex CLI: not installed')
         return
     try:
         ver = subprocess.run([exe, '--version'], capture_output=True, text=True, timeout=20).stdout
-    except Exception as e:
-        print(f'skip real Codex CLI: {e}')
+    except Exception as ev:
+        print(f'skip real Codex CLI: {ev}')
         return
     requests = []
 
     class H(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
 
-        def log_message(self, *a):
+        def log_message(self, *a) -> None:
             pass
 
-        def do_GET(self):
+        def do_GET(self) -> None:
             body = b'{"data": [], "models": []}'
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
@@ -515,23 +525,24 @@ def real_codex():
             self.end_headers()
             self.wfile.write(body)
 
-        def do_POST(self):
+        def do_POST(self) -> None:
             req = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
             requests.append(req)
             inp = req.get('input') or []
-            tools = [t.get('name') or t.get('type') for t in req.get('tools') or []]
+            tools = [turn.get('name') or turn.get('type') for turn in req.get('tools') or []]
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Connection', 'close')
             self.end_headers()
 
-            def sse(ev):
-                self.wfile.write(f"event: {ev['type']}\ndata: {json.dumps(ev)}\n\n".encode())
+            def sse(event) -> None:
+                self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
 
             sse({'type': 'response.created', 'response': {'id': f'r{len(requests)}'}})
-            if not any(i.get('type') == 'function_call_output' for i in inp):
+            if not any(queued.get('type') == 'function_call_output' for queued in inp):
                 name = next(
-                    (t for t in ('exec_command', 'shell_command', 'shell') if t in tools), 'shell'
+                    (turn for turn in ('exec_command', 'shell_command', 'shell') if turn in tools),
+                    'shell',
                 )
                 args = (
                     {'cmd': 'sleep 3; echo A'}
@@ -573,18 +584,18 @@ def real_codex():
             )
             self.wfile.flush()
 
-    s = socket.socket()
-    s.bind(('127.0.0.1', 0))
-    port = s.getsockname()[1]
-    s.close()
+    sock = socket.socket()
+    sock.bind(('127.0.0.1', 0))
+    port = sock.getsockname()[1]
+    sock.close()
     srv = ThreadingHTTPServer(('127.0.0.1', port), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     os.environ['FAKE_KEY'] = 'x'
-    c = CodexCLI(cwd=str(TMP), tag='chat:real:1', model='gpt-5.5')
-    c.cli_path = exe
-    c.steer = True
-    c.transport = 'ws'
-    c.extra_config = [
+    ch = CodexCLI(cwd=str(TMP), tag='chat:real:1', model='gpt-5.5')
+    ch.cli_path = exe
+    ch.steer = True
+    ch.transport = 'ws'
+    ch.extra_config = [
         'model_provider="fake"',
         f'model_providers.fake.base_url="http://127.0.0.1:{port}/v1"',
         'model_providers.fake.name="fake"',
@@ -592,18 +603,23 @@ def real_codex():
         'model_providers.fake.env_key="FAKE_KEY"',
     ]
     try:
-        evs, left = asyncio.run(asyncio.wait_for(drive(c, 'web:real', 'kết thúc bằng BANANA'), 120))
+        evs, left = asyncio.run(
+            asyncio.wait_for(drive(ch, 'web:real', 'kết thúc bằng BANANA'), 120)
+        )
     finally:
         srv.shutdown()
-    final = next((e for e in evs if e['type'] == 'final'), {})
-    print(f"real Codex CLI {ver.strip()}: {[e['type'] for e in evs]}")
+    final = next((ev for ev in evs if ev['type'] == 'final'), {})
+    print(f"real Codex CLI {ver.strip()}: {[ev['type'] for ev in evs]}")
     check(
         'real Codex CLI: a message sent while a command runs joins the same turn',
         'BANANA' in final.get('content', '') and left == [] and len(requests) == 2,
     )
     check(
         "real Codex CLI: the command reads like exec's",
-        any(e['type'] == 'tool_call' and e['item'].get('type') == 'command_execution' for e in evs),
+        any(
+            ev['type'] == 'tool_call' and ev['item'].get('type') == 'command_execution'
+            for ev in evs
+        ),
     )
 
 

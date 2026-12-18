@@ -1,14 +1,17 @@
-"""ChatGPT knows its effort ladder right after a restart: Codex's own models cache is read as a fallback.
+"""ChatGPT knows its effort ladder right after a restart: Codex's own models cache
+is read as a fallback.
 
     python tests/run.py codex_models_cache        (no network, no Codex binary)
 
-`codex_models.efforts_for` only knew a model's ladder after `model/list` ran in this
-process, so after every restart a bot or a background job set to a rarer level (xhigh, minimal, ultra) ran at Codex's
-default until someone opened the Models page. Codex writes the same ladders to `models_cache.json` in its home; that file
-is now read when the live list has not run, re-read only when it changes, and never raises.
+`codex_models.efforts_for` only knew a model's ladder after `model/list` ran in
+this process, so after every restart a bot or a background job set to a rarer
+level (xhigh, minimal, ultra) ran at Codex's default until someone opened the
+Models page. Codex writes the same ladders to `models_cache.json` in its home;
+that file is now read when the live list has not run, re-read only when it
+changes, and never raises.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+import _paths  # noqa: F401
 import json
 import os
 import sys
@@ -23,7 +26,7 @@ import codex_models as cm  # noqa: E402
 _fails = []
 
 
-def check(name, cond, extra=''):
+def check(name, cond, extra='') -> None:
     print(('ok   ' if cond else 'FAIL ') + name + (f'  [{extra}]' if extra and not cond else ''))
     if not cond:
         _fails.append(name)
@@ -32,12 +35,12 @@ def check(name, cond, extra=''):
 CACHE = HOME / 'models_cache.json'
 
 
-def write(data, text=None):
+def write(data, text=None) -> None:
     CACHE.write_text(text if text is not None else json.dumps(data), encoding='utf-8')
 
 
 def levels(*names):
-    return [{'effort': n, 'description': f'{n} effort'} for n in names]
+    return [{'effort': effort, 'description': f'{effort} effort'} for effort in names]
 
 
 cm._EFFORTS.clear()
@@ -87,7 +90,6 @@ check(
 )
 cm._EFFORTS.clear()
 
-# Cached by mtime: same size and same mtime is not parsed again; a new mtime is.
 before = CACHE.stat()
 text = CACHE.read_text(encoding='utf-8').replace('"xhigh"', '"xhigg"')
 CACHE.write_text(text, encoding='utf-8')
@@ -110,13 +112,13 @@ for label, raw in (
     ('binary noise', '\x00\x01\x02'),
 ):
     write(None, raw)
-    st = CACHE.stat()
-    os.utime(CACHE, ns=(st.st_atime_ns, st.st_mtime_ns + 7_000_000_000))
+    stat = CACHE.stat()
+    os.utime(CACHE, ns=(stat.st_atime_ns, stat.st_mtime_ns + 7_000_000_000))
     try:
         got = cm.efforts_for('gpt-5.5')
         check(f'{label}: no ladder, no exception', got == [], got)
-    except Exception as e:  # noqa: BLE001
-        check(f'{label}: no ladder, no exception', False, f'{type(e).__name__}: {e}')
+    except Exception as exc:  # noqa: BLE001
+        check(f'{label}: no ladder, no exception', False, f'{type(exc).__name__}: {exc}')
 
 CACHE.unlink()
 check('the cache file removed: unknown again', cm.efforts_for('gpt-5.5') == [])

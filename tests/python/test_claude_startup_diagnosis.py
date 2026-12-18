@@ -4,16 +4,18 @@
 
 No network, no engine spawn.
 
-Case (a customer bot on a Zalo personal account): every reply died after
-exactly 5 minutes with "Claude Code không khởi động xong trong trần cho phép ...". Two lies in
-that message, both covered here:
+Case (a customer bot on a Zalo personal account): every reply died after exactly
+5 minutes with "Claude Code không khởi động xong trong trần cho phép ...". Two
+lies in that message, both covered here:
 
-  1. "trần cho phép" instead of "300s". `ap_tran_khoi_dong` writes the SDK env var itself on the
-     first turn, so from the second turn it sees the var, assumes the USER set it and returns
-     None, and the error text lost its number.
-  2. "almost always a data source (MCP)" was a guess. Naota never looked at what `claude` printed
-     and never recorded whether `claude` reached the hub at all, so the message could not tell
-     "hub too slow" from "claude never got that far (login, network, update)".
+  1. "trần cho phép" instead of "300s". `ap_tran_khoi_dong` writes the SDK env
+     var itself on the first turn, so from the second turn it sees the var,
+     assumes the USER set it and returns None, and the error text lost its
+     number.
+  2. "almost always a data source (MCP)" was a guess. Naota never looked at what
+     `claude` printed and never recorded whether `claude` reached the hub at
+     all, so the message could not tell "hub too slow" from "claude never got
+     that far (login, network, update)".
 
 The hub-side trace lives in `hub_trace`, the diagnosis in `claude_sdk_engine`.
 """
@@ -30,7 +32,7 @@ import time
 _fails = []
 
 
-def check(name, cond):
+def check(name, cond) -> None:
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
         _fails.append(name)
@@ -41,12 +43,13 @@ import hub_trace  # noqa: E402
 import mcp_hub  # noqa: E402
 
 TIMEOUT = Exception('Control request timeout: initialize')
-# The dashboard card cuts last_error at 160 characters (dashboard/chatbots.js), so the verdict
-# has to be inside that window or the owner never sees it.
+# The dashboard card cuts last_error at 160 characters
+# (dashboard/chatbots.js), so the verdict has to be inside that window or the
+# owner never sees it.
 UI_CUT = 160
 
 
-def _clean_env():
+def _clean_env() -> None:
     os.environ.pop('NAOTA_CLAUDE_INIT_TIMEOUT', None)
     os.environ.pop('CLAUDE_CODE_STREAM_CLOSE_TIMEOUT', None)
 
@@ -62,12 +65,15 @@ def hub(called=True, init_s=None, list_s=None, pending=None, pending_s=0.0):
 
 
 def diag(hub_summary=None, attached=True, stderr=None):
-    return {'hub_attached': attached, 'hub': hub_summary or hub(), 'stderr': stderr or []}
+    return {
+        'hub_attached': attached,
+        'hub': hub_summary or hub(),
+        'stderr': stderr or [],
+    }
 
 
-# ============================================================
-# 1. The number survives the second turn
-# ============================================================
+# ------------------------------------ 1. The number survives the second turn
+# ------------------------------------
 _clean_env()
 first = eng.ap_tran_khoi_dong()
 second = eng.ap_tran_khoi_dong()  # what the second chat turn really gets
@@ -87,41 +93,39 @@ _clean_env()
 check("nothing known at all still reads fine, never 'None'", 'None' not in eng.loi_de_hieu(TIMEOUT))
 
 
-# ============================================================
-# 2. hub_trace: did claude reach the hub, and how long did it take?
-# ============================================================
-t0 = time.time()
+# ------------------------------------ 2. hub_trace: did claude reach the hub,
+# and how long did it take? ------------------------------------
+started = time.time()
 check('tools/call is not tracked', hub_trace.begin('tools/call') is None)
-check('nothing recorded yet -> not called', hub_trace.since(t0)['called'] is False)
+check('nothing recorded yet -> not called', hub_trace.since(started)['called'] is False)
 
 ev_init = hub_trace.begin('initialize')
 hub_trace.end(ev_init)
 ev_list = hub_trace.begin('tools/list')
-s = hub_trace.since(t0)
-check('initialize recorded with a duration', s['called'] and s['init_s'] is not None)
+trace = hub_trace.since(started)
+check('initialize recorded with a duration', trace['called'] and trace['init_s'] is not None)
 check(
     'tools/list still running is reported as pending',
-    s['list_s'] is None and s['pending'] == 'tools/list',
+    trace['list_s'] is None and trace['pending'] == 'tools/list',
 )
 hub_trace.end(ev_list)
-s = hub_trace.since(t0)
+trace = hub_trace.since(started)
 check(
     'finished tools/list gets its duration, nothing pending',
-    s['list_s'] is not None and s['pending'] is None,
+    trace['list_s'] is not None and trace['pending'] is None,
 )
 check(
     'requests older than the turn start are ignored',
     hub_trace.since(time.time() + 1)['called'] is False,
 )
 
-# the real hub entry point feeds the trace
-t1 = time.time()
+finished = time.time()
 asyncio.run(
     mcp_hub._handle_one_traced(
         {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {}}, 'full'
     )
 )
-check('mcp_hub records an initialize request', hub_trace.since(t1)['called'])
+check('mcp_hub records an initialize request', hub_trace.since(finished)['called'])
 _hub_src = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
 _body = _hub_src.split('async def tra_loi_jsonrpc')[1].split('# ====')[0]
 check(
@@ -130,11 +134,13 @@ check(
 )
 
 
-# ============================================================
-# 3. The message states the culprit, verdict first
-# ============================================================
+# ------------------------------------ 3. The message states the culprit,
+# verdict first ------------------------------------
 m_never = eng.loi_de_hieu(TIMEOUT, 300.0, diag(hub(called=False)))
-check('never reached the hub: says so inside the visible window', 'chưa hề gọi' in m_never[:UI_CUT])
+check(
+    'never reached the hub: says so inside the visible window',
+    'chưa hề gọi' in m_never[:UI_CUT],
+)
 check(
     'never reached the hub: does NOT send the owner to switch off MCP sources',
     'tắt nó đi' not in m_never and 'trang Kết nối' not in m_never,
@@ -172,13 +178,15 @@ m_none = eng.loi_de_hieu(TIMEOUT, 300.0, diag(attached=False))
 check('no hub in this run: says so', 'không đấu' in m_none[:UI_CUT])
 
 m_err = eng.loi_de_hieu(
-    TIMEOUT, 300.0, diag(hub(called=False), stderr=['x' * 500, 'Error: not logged in'])
+    TIMEOUT,
+    300.0,
+    diag(hub(called=False), stderr=['x' * 500, 'Error: not logged in']),
 )
 check('what claude printed is shown', 'Error: not logged in' in m_err)
 check('an over-long stderr line is cut', 'x' * 200 not in m_err)
 check('the whole message stays short enough to read', len(m_err) < 800)
 
-for ten, s in (
+for ten, trace in (
     ('never', m_never),
     ('slow', m_slow),
     ('pending', m_pend),
@@ -186,10 +194,10 @@ for ten, s in (
     ('no hub', m_none),
     ('stderr', m_err),
 ):
-    check(f"'{ten}' message has no em/en dash", '\u2014' not in s and '\u2013' not in s)
+    check(f"'{ten}' message has no em/en dash", '\u2014' not in trace and '\u2013' not in trace)
     check(
         f"'{ten}' message no longer claims 'gần như luôn là do nguồn dữ liệu'",
-        'Gần như luôn' not in s,
+        'Gần như luôn' not in trace,
     )
 
 check(
@@ -198,28 +206,27 @@ check(
 )
 
 
-# ============================================================
-# 4. Engine: collect stderr, build the diagnosis, hand it over
-# ============================================================
-e = eng.ClaudeSDK(tag='t')
+# ------------------------------------ 4. Engine: collect stderr, build the
+# diagnosis, hand it over ------------------------------------
+eng_a = eng.ClaudeSDK(tag='t')
 buf = io.StringIO()
 with contextlib.redirect_stderr(buf):
-    e._on_stderr('hello from claude\n')
-check('stderr line is kept in the tail', e._stderr_tail[-1] == 'hello from claude')
+    eng_a._on_stderr('hello from claude\n')
+check('stderr line is kept in the tail', eng_a._stderr_tail[-1] == 'hello from claude')
 check('stderr line is still echoed to the server log', 'hello from claude' in buf.getvalue())
-for i in range(100):
+for idx in range(100):
     with contextlib.redirect_stderr(io.StringIO()):
-        e._on_stderr(f'line {i}')
-check('the tail is bounded', len(e._stderr_tail) <= 40)
+        eng_a._on_stderr(f'line {idx}')
+check('the tail is bounded', len(eng_a._stderr_tail) <= 40)
 
-e2 = eng.ClaudeSDK(tag='t')
-t2 = time.time()
-ev = hub_trace.begin('initialize')
-hub_trace.end(ev)
-e2._stderr_tail.append('boom')
-d = e2._startup_diagnosis(t2)
-check('diagnosis carries the hub summary', d['hub']['called'] is True)
-check('diagnosis carries the stderr tail', d['stderr'] == ['boom'])
+eng_b = eng.ClaudeSDK(tag='t')
+began_b = time.time()
+span = hub_trace.begin('initialize')
+hub_trace.end(span)
+eng_b._stderr_tail.append('boom')
+diag_b = eng_b._startup_diagnosis(began_b)
+check('diagnosis carries the hub summary', diag_b['hub']['called'] is True)
+check('diagnosis carries the stderr tail', diag_b['stderr'] == ['boom'])
 
 _src = (SERVER / 'claude_sdk_engine.py').read_text(encoding='utf-8')
 _query = _src.split('async def query')[1]

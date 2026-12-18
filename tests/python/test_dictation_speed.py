@@ -2,16 +2,22 @@
 
     python tests/run.py dictation_speed
 
-Owner, 2026-11-13: "phần đang viết lại câu cho đúng nó rất chậm" and "phần chép lời real time thì nó lại thường bị
-sai". No network: the models are fakes. Pins:
-  - the word rules give the same answer as before, much faster (similar_from never changes a result);
-  - an everyday group of words is not turned into a name ("đã viết" is not "Naota", "cần và" is not "Canva");
-  - the names of the MCP connections reach the model's prompt but never the fuzzy rules;
-  - the quick API key is asked with thinking turned down and room for the whole sentence, per vendor;
+Owner, 2026-11-13: "phần đang viết lại câu cho đúng nó rất chậm" and "phần chép
+lời real time thì nó lại thường bị sai". No network: the models are fakes. Pins:
+  - the word rules give the same answer as before, much faster (similar_from
+    never changes a result);
+  - an everyday group of words is not turned into a name ("đã viết" is not
+    "Naota", "cần và" is not "Canva");
+  - the names of the MCP connections reach the model's prompt but never the
+    fuzzy rules;
+  - the quick API key is asked with thinking turned down and room for the whole
+    sentence, per vendor;
   - an answer cut at the token limit is refused, not taken as the sentence;
-  - a long dictation keeps every word, in the rewrite and in POST /stt/fix (it used to be cut at 2000 characters);
+  - a long dictation keeps every word, in the rewrite and in POST /stt/fix (it
+    used to be cut at 2000 characters);
   - all the tries together stay inside the time the browser waits;
-  - main.py lowers the thinking of the CLI that rewrites (Claude Code flag, Codex config).
+  - main.py lowers the thinking of the CLI that rewrites (Claude Code flag,
+    Codex config).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -33,21 +39,21 @@ client = TestClient(main.app, base_url='http://127.0.0.1')
 _fails = []
 
 
-def check(name, cond):
+def check(name, cond) -> None:
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
         _fails.append(name)
 
 
-# ---- similar_from: the cheap answer for pairs that cannot reach the floor, the exact one for the rest ----
+# == similar_from: the cheap answer for pairs that cannot reach the floor, the exact one for the rest ==
 random.seed(3)
 letters = 'davitkgsnmore'
 same = True
 for _ in range(3000):
     a = ''.join(random.choice(letters) for _ in range(random.randint(1, 9)))
-    b = ''.join(random.choice(letters) for _ in range(random.randint(1, 9)))
-    full = nghe_sua.do_giong(a, b)
-    got = nghe_sua.similar_from(a, b, 0.8)
+    word = ''.join(random.choice(letters) for _ in range(random.randint(1, 9)))
+    full = nghe_sua.do_giong(a, word)
+    got = nghe_sua.similar_from(a, word, 0.8)
     if (full >= 0.8 and got != full) or (full < 0.8 and got != 0.0):
         same = False
         break
@@ -58,7 +64,7 @@ check(
     and nghe_sua.similar_from('', 'davit', 0.8) == 0.0,
 )
 
-# ---- speed ----
+# == speed ==
 SPOKEN = (
     'phần nhận voice khi mà ấn tạm dừng ấy nó rất chậm và khi mà ấn dừng ghi để sửa nó rất chậm và ngay cả cái '
     'phần nhận voice này thì nó thường xuyên bị sai ví dụ anh đọc ravist OS thì nó bị sai em giúp anh tối ưu '
@@ -82,15 +88,15 @@ BIG = (
         'TikTok Ads',
     ]
     + nghe_sua.fix_vocabulary({})
-    + ['Từ khoá %d' % i for i in range(60)]
+    + ['Từ khoá %d' % idx for idx in range(60)]
 )[:90]
-t0 = time.perf_counter()
+started = time.perf_counter()
 nghe_sua.sua(' '.join([SPOKEN] * 5), BIG)
-took = time.perf_counter() - t0
+took = time.perf_counter() - started
 print(f'     (400 words, 90 terms: {took * 1000:.0f} ms; it took about 17800 ms before)')
 check('rules: a 400-word dictation with 90 terms takes well under two seconds', took < 2.0)
 
-# ---- everyday words are not names ----
+# == everyday words are not names ==
 TV = nghe_sua.fix_vocabulary({'voice': {'hotwords': 'Canva, Pancake'}})
 KEEP = [
     'em làm rồi đã viết xong',
@@ -99,8 +105,8 @@ KEEP = [
     'ừ đã việc gì đâu',
     'anh thấy cần va chạm ít thôi',
 ]
-for t in KEEP:
-    check(f'everyday words stay: {t!r}', nghe_sua.sua(t, TV) == t)
+for item in KEEP:
+    check(f'everyday words stay: {item!r}', nghe_sua.sua(item, TV) == item)
 check(
     'a misheard name is still fixed: Nauta ơi',
     nghe_sua.sua('Nauta ơi, mở lịch', TV) == 'Naota ơi, mở lịch',
@@ -114,7 +120,7 @@ check(
     nghe_sua.sua('mở Naota giúp anh', TV) == 'mở Naota giúp anh',
 )
 
-# ---- the MCP names go to the prompt, not to the rules ----
+# == the MCP names go to the prompt, not to the rules ==
 real_labels = voice_ear._mcp_labels
 voice_ear._mcp_labels = lambda: ['Canva', 'Webcake MCP']
 seen = []
@@ -140,7 +146,7 @@ check(
 )
 voice_ear._mcp_labels = real_labels
 
-# ---- the quick key's request ----
+# == the quick key's request ==
 body = transcript_fix.quick_api_body('groq', 'openai/gpt-oss-120b', 'sys', 'p', 'một ' * 100)
 check(
     'Groq gpt-oss: thinking low, room for the sentence and the thinking',
@@ -177,12 +183,12 @@ check(
 )
 
 
-# ---- an answer cut at the token limit is refused ----
+# == an answer cut at the token limit is refused ==
 class FakeResponse:
-    def __init__(self, data):
+    def __init__(self, data) -> None:
         self._data = data
 
-    def raise_for_status(self):
+    def raise_for_status(self) -> None:
         pass
 
     def json(self):
@@ -192,7 +198,7 @@ class FakeResponse:
 class FakeClient:
     answer = None
 
-    def __init__(self, *a, **k):
+    def __init__(self, *a, **k) -> None:
         pass
 
     async def __aenter__(self):
@@ -229,7 +235,7 @@ check(
 )
 transcript_fix.httpx.AsyncClient = real_client
 
-# ---- a long dictation keeps every word ----
+# == a long dictation keeps every word ==
 LONG = ' '.join(
     ['anh nói một đoạn dài về việc tối ưu tốc độ của phần chép lời'] * 160
 )  # about 9800 characters
@@ -255,20 +261,20 @@ check(
 MID = ' '.join(['anh nói một đoạn dài về việc tối ưu tốc độ'] * 70)  # about 3000 characters
 transcript_fix._ASK = echo
 transcript_fix._rewrite_cache.clear()
-r = client.post('/stt/fix', json={'text': MID, 'final': True, 'context': []})
+reply = client.post('/stt/fix', json={'text': MID, 'final': True, 'context': []})
 check(
     'POST /stt/fix no longer cuts at 2000 characters',
-    len(MID) > 2000 and r.json().get('text') == MID,
+    len(MID) > 2000 and reply.json().get('text') == MID,
 )
-r = client.post('/stt/fix', json={'text': MID})
-check('POST /stt/fix without final: a long text keeps every word', r.json().get('text') == MID)
+reply = client.post('/stt/fix', json={'text': MID})
+check('POST /stt/fix without final: a long text keeps every word', reply.json().get('text') == MID)
 
 
-# ---- the whole rewrite stays inside the browser's wait ----
+# == the whole rewrite stays inside the browser's wait ==
 order = []
 
 
-async def hangs(*a, **k):
+async def hangs(*a, **k) -> None:
     order.append('quick')
     await asyncio.sleep(30)
 
@@ -283,7 +289,7 @@ transcript_fix._ask_quick_api = hangs
 real_budget = transcript_fix.BUDGET_S
 transcript_fix.BUDGET_S = 1.5
 transcript_fix._rewrite_cache.clear()
-t0 = time.monotonic()
+started = time.monotonic()
 res = asyncio.run(
     transcript_fix.rewrite_transcript(
         {'model': {'main': {'provider': 'anthropic-cli'}, 'groq_api_key': 'gk'}},
@@ -291,7 +297,7 @@ res = asyncio.run(
         [],
     )
 )
-spent = time.monotonic() - t0
+spent = time.monotonic() - started
 transcript_fix.BUDGET_S = real_budget
 check(
     'a quick key that hangs is cut at the budget, the CLI is not started too late, the words stay',
@@ -303,40 +309,40 @@ check("the budget fits inside the browser's 25-second wait", transcript_fix.BUDG
 
 transcript_fix._ASK, transcript_fix._ask_quick_api = real_ask, real_quick
 
-# ---- main.py: the CLI that rewrites thinks at the lowest level ----
+# == main.py: the CLI that rewrites thinks at the lowest level ==
 src = open(os.path.join(SERVER, 'main.py'), encoding='utf-8').read()
-fn = src[
+func = src[
     src.index('async def _transcript_rewrite_ask') : src.index(
         'transcript_fix.wire(ask=_transcript_rewrite_ask)'
     )
 ]
 check(
     'Claude Code rewrites at effort low, only where the CLI has the flag',
-    'claude_cli.co_co("--effort")' in fn and 'sandbox.effort = "low"' in fn,
+    'claude_cli.co_co("--effort")' in func and 'sandbox.effort = "low"' in func,
 )
-check('Codex links of the rewrite get a low effort', '_rewrite_low_effort_codex(engine)' in fn)
+check('Codex links of the rewrite get a low effort', '_rewrite_low_effort_codex(engine)' in func)
 
 
 class CodexCLI:  # same class name as the real engine
-    def __init__(self):
+    def __init__(self) -> None:
         self.model = 'gpt-5.5-codex'
         self.extra_config = ['model_reasoning_effort=high', 'other=1']
 
 
 real_effort = main._codex_effort
 main._codex_effort = lambda model, level: 'low' if level == 'low' else ''
-cx = CodexCLI()
-main._rewrite_low_effort_codex(cx)
+cli = CodexCLI()
+main._rewrite_low_effort_codex(cli)
 check(
     'Codex: its effort becomes low, other config kept',
-    cx.extra_config == ['other=1', 'model_reasoning_effort=low'],
+    cli.extra_config == ['other=1', 'model_reasoning_effort=low'],
 )
 main._codex_effort = lambda model, level: ''
-cx = CodexCLI()
-main._rewrite_low_effort_codex(cx)
+cli = CodexCLI()
+main._rewrite_low_effort_codex(cli)
 check(
     'Codex model without a low level: left at its own',
-    cx.extra_config == ['model_reasoning_effort=high', 'other=1'],
+    cli.extra_config == ['model_reasoning_effort=high', 'other=1'],
 )
 main._codex_effort = real_effort
 main._rewrite_low_effort_codex(

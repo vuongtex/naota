@@ -2,12 +2,13 @@
 
     python tests/python/test_cli_sub_doc_stream.py
 
-`_cli_sub_doc` turns an Antigravity or Grok turn into `_api_stream` events for every chat path
-without tools (Telegram, dedicated bots, the shortcut). It dropped the engines' `delta` pieces and
-sent the answer only from `final`, so even a one-line reply appeared once the CLI had exited.
+`_cli_sub_doc` turns an Antigravity or Grok turn into `_api_stream` events for
+every chat path without tools (Telegram, dedicated bots, the shortcut). It
+dropped the engines' `delta` pieces and sent the answer only from `final`, so
+even a one-line reply appeared once the CLI had exited.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+import _paths  # noqa: F401
 
 import asyncio
 
@@ -16,26 +17,26 @@ import pytest
 
 
 class FakeCli:
-    def __init__(self, events):
+    def __init__(self, events) -> None:
         self.events = events
 
     async def query(self, prompt):
-        for ev in self.events:
-            yield ev
+        for event in self.events:
+            yield event
 
 
 def run(events):
-    async def go():
-        return [ev async for ev in srv._cli_sub_doc(FakeCli(events), 'hi', 'm')]
+    async def run_it():
+        return [event async for event in srv._cli_sub_doc(FakeCli(events), 'hi', 'm')]
 
-    return asyncio.run(go())
+    return asyncio.run(run_it())
 
 
 def texts(out):
-    return [ev['content'] for ev in out if ev.get('type') == 'text']
+    return [event['content'] for event in out if event.get('type') == 'text']
 
 
-def test_deltas_go_out_as_they_come_and_final_is_not_repeated():
+def test_deltas_go_out_as_they_come_and_final_is_not_repeated() -> None:
     out = run(
         [
             {'type': 'delta', 'content': 'Xin '},
@@ -46,12 +47,12 @@ def test_deltas_go_out_as_they_come_and_final_is_not_repeated():
     assert texts(out) == ['Xin ', 'chào!']
 
 
-def test_final_alone_still_answers():
+def test_final_alone_still_answers() -> None:
     out = run([{'type': 'final', 'content': 'Một câu.'}])
     assert texts(out) == ['Một câu.']
 
 
-def test_final_adds_only_what_the_pieces_did_not_carry():
+def test_final_adds_only_what_the_pieces_did_not_carry() -> None:
     out = run(
         [
             {'type': 'delta', 'content': 'Trả lời.'},
@@ -61,16 +62,16 @@ def test_final_adds_only_what_the_pieces_did_not_carry():
     assert ''.join(texts(out)) == 'Trả lời.\n\n(cảnh báo)'
 
 
-def test_tool_calls_and_errors_still_pass_through():
+def test_tool_calls_and_errors_still_pass_through() -> None:
     out = run(
         [
             {'type': 'tool_call', 'name': 'run_command', 'input': {'CommandLine': 'ls'}},
             {'type': 'error', 'content': 'boom'},
         ]
     )
-    calls = [ev for ev in out if ev.get('type') == 'tool_call']
+    calls = [event for event in out if event.get('type') == 'tool_call']
     assert calls and calls[0]['detail'] == 'ls'
-    assert any(ev.get('type') == 'error' and ev['content'] == 'boom' for ev in out)
+    assert any(event.get('type') == 'error' and event['content'] == 'boom' for event in out)
 
 
 if __name__ == '__main__':
