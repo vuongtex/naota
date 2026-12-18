@@ -281,8 +281,9 @@ finally:
 
 expect(
     'khai tay RAM trên Mac chip Apple không làm mất GPU dùng chung',
-    'if tu_doc.get("gpu_name") == ollama_local.APPLE_GPU:' in MAIN_SRC
-    and 'd["has_gpu"], d["gpu_name"] = True' in MAIN_SRC,
+    'if probed.get("gpu_name") == ollama_local.APPLE_GPU:' in MAIN_SRC
+    and 'specs["has_gpu"] = True' in MAIN_SRC
+    and 'specs["gpu_name"] = probed["gpu_name"]' in MAIN_SRC,
 )
 
 print()

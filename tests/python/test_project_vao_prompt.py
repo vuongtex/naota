@@ -171,7 +171,7 @@ SOURCE_CANARIES = [
     ),
     (
         'CANARY: hàm ước tính KHÔNG gắn project (nó đo prompt chung)',
-        'return build_system_prompt(brain) + channel_context.build_channel_block(',
+        'lambda: build_system_prompt(brain) + channel_block())',
     ),
     (
         'CANARY: đường tiết kiệm chỉ lấy phần hướng dẫn',

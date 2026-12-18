@@ -120,7 +120,8 @@ expect(
     'CANARY: pin_ok dùng chung cách giải nghĩa khoá với đường định tuyến',
     # The check moved into `_pin_health`, shared by /sessions/{id}/meta and the Naota Core card.
     'if spec.get("kind") == "api" and not _provider_key(mcfg, spec):' in main_src
-    and 'sess["pin_ok"], lim_until = _pin_health(' in main_src
+    and 'healthy, limited_until = _pin_health(model_cfg, pinned)' in main_src
+    and 'row["pin_ok"] = healthy' in main_src
     and 'key = mcfg.get(d["key_field"], "") if d and d.get("key_field") else ""' not in main_src,
 )
 
