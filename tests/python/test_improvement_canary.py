@@ -1,7 +1,9 @@
-"""M3 canary: session arms, owner verdicts, two-failure suspension, promotion gate, grants.
+"""M3 canary: session arms, owner verdicts, two-failure suspension, promotion
+gate, grants.
 
-A fake clock drives the 7-day window here. That is a technical check of the rule, never a live
-canary: real promotion needs real days and real owner verdicts.
+A fake clock drives the 7-day window here. That is a technical check of the
+rule, never a live canary: real promotion needs real days and real owner
+verdicts.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -23,7 +25,7 @@ class PureCanaryTests(unittest.TestCase):
     def test_bucket_is_stable_and_allocation_bounds_the_arm(self):
         self.assertEqual(CN.bucket('salt', 's1'), CN.bucket('salt', 's1'))
         self.assertEqual(CN.arm(10, 'salt', ''), 'control')
-        sessions = [f'session-{i}' for i in range(2000)]
+        sessions = [f'session-{index}' for index in range(2000)]
         share = sum(CN.arm(10, 'salt', s) == 'canary' for s in sessions) / len(sessions)
         self.assertGreater(share, 0.06)
         self.assertLess(share, 0.14)
@@ -31,17 +33,17 @@ class PureCanaryTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 CN.allocation(bad)
 
-    def test_observation_needs_seven_days_and_ten_canary_verdicts(self):
+    def test_observation_needs_seven_days_and_label_canary_verdicts(self):
         verdicts = [
-            {'session_id': f's{i}', 'message_id': 1, 'arm': 'canary', 'verdict': 'pass'}
-            for i in range(10)
+            {'session_id': f's{index}', 'message_id': 1, 'arm': 'canary', 'verdict': 'pass'}
+            for index in range(10)
         ]
         self.assertFalse(CN.observation([], verdicts, started_at=0, now=6.9 * DAY)['sufficient'])
         self.assertFalse(CN.observation([], verdicts[:9], started_at=0, now=30 * DAY)['sufficient'])
         self.assertTrue(CN.observation([], verdicts, started_at=0, now=7 * DAY)['sufficient'])
         control = [
-            {'session_id': f'c{i}', 'message_id': 1, 'arm': 'control', 'verdict': 'pass'}
-            for i in range(20)
+            {'session_id': f'c{index}', 'message_id': 1, 'arm': 'control', 'verdict': 'pass'}
+            for index in range(20)
         ]
         self.assertFalse(CN.observation([], control, started_at=0, now=30 * DAY)['sufficient'])
 
@@ -98,13 +100,13 @@ class CanaryBase(base.ActivationBase):
             ).fetchone()[0]
 
     def sessions(self, activation, wanted, count=1):
-        salt, found = self.salt(activation['activation_id']), []
-        for i in range(10_000):
-            session = f'conv-{i}'
+        salt, located = self.salt(activation['activation_id']), []
+        for index in range(10_000):
+            session = f'conv-{index}'
             if CN.arm(activation['canary']['allocation_pct'], salt, session) == wanted:
-                found.append(session)
-                if len(found) == count:
-                    return found
+                located.append(session)
+                if len(located) == count:
+                    return located
         raise AssertionError('no session in arm')
 
     def read(self, session, message=1, agent='ke-toan'):
@@ -166,9 +168,9 @@ class CanaryTests(CanaryBase):
         with self.assertRaises(PermissionError):
             self.verdict(activation, session, 'pass')
         self.read(session)
-        first = self.verdict(activation, session, 'pass')
-        self.assertEqual(first['arm'], 'canary')
-        self.assertEqual(self.verdict(activation, session, 'pass'), first)
+        initial = self.verdict(activation, session, 'pass')
+        self.assertEqual(initial['arm'], 'canary')
+        self.assertEqual(self.verdict(activation, session, 'pass'), initial)
         with self.assertRaisesRegex(IM.ConflictError, 'recorded'):
             self.verdict(activation, session, 'fail', key='second-verdict')
 
@@ -183,9 +185,9 @@ class CanaryTests(CanaryBase):
         self.assertFalse(self.verdict(activation, canary[0], 'fail')['suspended'])
         self.read(canary[1])
         self.assertTrue(self.verdict(activation, canary[1], 'fail')['suspended'])
-        row = self.activations.list(self.owner)[0]
-        self.assertEqual((row['state'], row['reason']), ('suspended', 'canary_regression'))
-        self.assertEqual(row['canary']['state'], 'ended')
+        record = self.activations.list(self.owner)[0]
+        self.assertEqual((record['state'], record['reason']), ('suspended', 'canary_regression'))
+        self.assertEqual(record['canary']['state'], 'ended')
         self.assertEqual(self.read(canary[0], message=9), self.canonical)
 
     def test_promotion_needs_the_full_window_then_serves_everyone(self):
@@ -392,7 +394,7 @@ class CanaryTests(CanaryBase):
         self.assertEqual(self.activations.list(self.owner)[0]['state'], 'active')
 
     def test_schema_twelve_from_eleven_adds_tables_once(self):
-        import improvement_canary_schema as S
+        import improvement_canary_schema as TEXT
 
         IM.ensure(self.store)
         with self.store._Tx(self.store) as connection:
@@ -410,7 +412,7 @@ class CanaryTests(CanaryBase):
                 'improvement_routing_candidates',
             ):
                 connection.execute(f'DROP TABLE IF EXISTS {name}')
-            for name in reversed(S._NAMES):
+            for name in reversed(TEXT._NAMES):
                 kind = (
                     'TABLE'
                     if name
@@ -580,7 +582,7 @@ class AfterReportHookTests(unittest.TestCase):
                 after_report=hook,
             ),
         )
-        response = TestClient(app).post(
+        reply = TestClient(app).post(
             '/improvement-experiments/exp-1/report',
             json={
                 'comparison_id': 'cmp-1',
@@ -588,8 +590,8 @@ class AfterReportHookTests(unittest.TestCase):
                 'event_key': 'report-hook-key',
             },
         )
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()['result']['report_id'], 'icr_' + '1' * 32)
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reply.json()['result']['report_id'], 'icr_' + '1' * 32)
         self.assertEqual(seen, [('brain-root', 'icr_' + '1' * 32)])
 
 

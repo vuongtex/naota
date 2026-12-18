@@ -7,18 +7,18 @@ import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-import test_improvement_trial_service as fixtures
+import test_improvement_trial_service as scaffolds
 import improvement_candidate_api as API
 
 
 class MainCandidateTests(unittest.TestCase):
     def setUp(self):
-        self.main = fixtures.fixtures.H
+        self.main = scaffolds.fixtures.H
         self.assertTrue(
             hasattr(self.main, '_improvement_candidate_operations'),
             'Candidate main wiring is missing',
         )
-        self.f = fixtures.DashboardServiceTests()
+        self.f = scaffolds.DashboardServiceTests()
         self.f.setUp()
         self.addCleanup(self.f.doCleanups)
         self.stack = self.f.stack
@@ -46,7 +46,7 @@ class MainCandidateTests(unittest.TestCase):
             }
         ]
 
-    def test_api_token_is_denied_before_all_nine_route_dependencies(self):
+    def test_api_token_is_rejected_prior_all_nine_route_dependencies(self):
         routes = self.routes()
         self.assertEqual(len(routes), 9)
         with (
@@ -67,13 +67,13 @@ class MainCandidateTests(unittest.TestCase):
                     .replace('{trial_id}', 'invalid')
                     .replace('{experiment_id}', 'invalid')
                 )
-                response = self.client.request(
+                reply = self.client.request(
                     method,
                     path,
                     headers={'Authorization': 'Bearer synthetic-full-token'},
                     content=b'invalid',
                 )
-                self.assertEqual(response.status_code, 403, (path, response.text))
+                self.assertEqual(reply.status_code, 403, (path, reply.text))
         self.assertIsNone(self.main._IMPROVEMENT_CANDIDATE_OPERATIONS)
 
     def test_actual_global_auth_and_csrf_protect_candidate_mutations(self):
@@ -90,14 +90,14 @@ class MainCandidateTests(unittest.TestCase):
             for path, method in self.routes():
                 if method != 'POST':
                     continue
-                response = self.client.post(
+                reply = self.client.post(
                     path,
                     cookies={'naota_session': 'owner-cookie'},
                     headers={'Origin': 'https://foreign.example'},
                     json={},
                 )
-                self.assertEqual(response.status_code, 403, (path, response.text))
-                self.assertEqual(response.json()['blocked'], 'web_security')
+                self.assertEqual(reply.status_code, 403, (path, reply.text))
+                self.assertEqual(reply.json()['blocked'], 'web_security')
         self.assertIsNone(self.main._IMPROVEMENT_CANDIDATE_OPERATIONS)
 
     def test_cold_reads_do_not_initialize_store_operations_or_trial_engine(self):
@@ -118,23 +118,23 @@ class MainCandidateTests(unittest.TestCase):
             ),
         ):
             for path in ('/improvement-candidates', '/improvement-candidate-contexts'):
-                response = self.client.get(path, params={'brain': str(self.f.f.brain)})
-                self.assertIn(response.status_code, (403, 400, 503))
+                reply = self.client.get(path, params={'brain': str(self.f.f.brain)})
+                self.assertIn(reply.status_code, (403, 400, 503))
         self.assertIsNone(self.main._IMPROVEMENT_CANDIDATE_OPERATIONS)
 
-    def test_shutdown_retains_pending_work_and_closes_before_trial_lifetimes(self):
-        async def check():
+    def test_shutdown_retains_pending_work_and_closes_prior_trial_lifetimes(self):
+        async def expect():
             owner = await asyncio.to_thread(self.main._improvement_candidate_operations)
             self.assertIs(
                 owner, await asyncio.to_thread(self.main._improvement_candidate_operations)
             )
             entered, release = asyncio.Event(), asyncio.Event()
-            original = owner.close
+            untouched = owner.close
 
             async def delayed():
                 entered.set()
                 await release.wait()
-                await original()
+                await untouched()
 
             with patch.object(owner, 'close', side_effect=delayed):
                 closing = asyncio.create_task(self.main._shutdown_improvement_candidates())
@@ -151,7 +151,7 @@ class MainCandidateTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.main._improvement_candidate_operations()
 
-        asyncio.run(check())
+        asyncio.run(expect())
         observed = []
 
         async def candidates():

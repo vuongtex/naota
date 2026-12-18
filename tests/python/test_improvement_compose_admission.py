@@ -1,10 +1,11 @@
 """Actual compose Records/Execution ownership; no native/query readiness claim.
 
-Permission fixture is real private two-arm SQL/Fernet/host history with explicitly
-synthetic_storage_fixture cells. Declared verifier True/False controls below test
-only actual reservation/lease/refund; the format2 selector seam tests storage and
-PREPARED ownership, never source qualification, a native ACK or a model call.
-Positive operations and immutable creation events are written by OperationRecords.
+Permission fixture is real private two-arm SQL/Fernet/host history with
+explicitly synthetic_storage_fixture cells. Declared verifier True/False
+controls below test only actual reservation/lease/refund; the format2
+selector seam tests storage and PREPARED ownership, never source
+qualification, a native ACK or a model call. Positive operations and
+immutable creation events are written by OperationRecords.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -65,7 +66,7 @@ class ComposeAdmissionTests(unittest.TestCase):
         self.execution = OperationExecution(
             self.f.f.plans, OwnerTrialService(self.f.f.plan_fixture.host)
         )
-        self.before_counts = self.f.counts_without_exposures()
+        self.prior_tallies = self.f.counts_without_exposures()
 
     def request(self, **changes):
         return {
@@ -87,8 +88,9 @@ class ComposeAdmissionTests(unittest.TestCase):
         principal = self.owner if owner is None else owner
         value = self.request() if request is None else request
         with self.store._Tx(self.store) as connection:
-            # The concrete host checks full source permission, then actual Records
-            # writes metadata/event in this same transaction, not a caller op row.
+            # The concrete host checks full source permission, then actual
+            # Records writes metadata/event in this same transaction, not a
+            # caller op row.
             self.f.service.current(connection, principal, value['compose_authorization_id'])
             return self.records._create_in(
                 connection,
@@ -123,7 +125,7 @@ class ComposeAdmissionTests(unittest.TestCase):
         return reserved, claim
 
     def assert_no_new_call(self):
-        self.assertEqual(self.f.counts_without_exposures(), self.before_counts)
+        self.assertEqual(self.f.counts_without_exposures(), self.prior_tallies)
         with closing(self.store._conn()) as connection:
             self.assertEqual(
                 connection.execute(
@@ -134,7 +136,7 @@ class ComposeAdmissionTests(unittest.TestCase):
 
     def test_actual_pending_records_event_and_only_owned_experiment_mutation_are_accepted(self):
         with closing(self.store._conn()) as connection:
-            before = dict(connection.execute('SELECT * FROM improvement_experiments').fetchone())
+            prior = dict(connection.execute('SELECT * FROM improvement_experiments').fetchone())
         operation = self.create()
         self.assertEqual(
             (
@@ -148,14 +150,14 @@ class ComposeAdmissionTests(unittest.TestCase):
         )
         with closing(self.store._conn()) as connection:
             raw = self.raw_operation(connection, operation['operation_id'])
-            after = dict(connection.execute('SELECT * FROM improvement_experiments').fetchone())
+            later = dict(connection.execute('SELECT * FROM improvement_experiments').fetchone())
             self.assertEqual(
-                after,
-                {**before, 'generation': before['generation'] + 1, 'updated_at': raw['created_at']},
+                later,
+                {**prior, 'generation': prior['generation'] + 1, 'updated_at': raw['created_at']},
             )
             events = [
-                dict(row)
-                for row in connection.execute(
+                dict(record)
+                for record in connection.execute(
                     "SELECT * FROM improvement_events WHERE operation='operation_create'"
                 )
             ]
@@ -167,26 +169,26 @@ class ComposeAdmissionTests(unittest.TestCase):
             }
             self.assertEqual(events[0]['request_hash'], IM._hash(expected_payload))
             self.assertEqual(json.loads(events[0]['result_json']), operation)
-            before_events = self.f.rows('improvement_events')
+            prior_events = self.f.rows('improvement_events')
             with patch.object(
                 ComposeInputs,
                 'build',
                 side_effect=AssertionError('Own operation guard cannot rebuild input'),
             ):
-                current = self.f.service.current(
+                present = self.f.service.current(
                     connection, self.owner, self.saved['authorization_id'], operation=raw
                 )
-                self.assertEqual(current['data']['kind'], 'body_compose_projection')
-                self.assertEqual(IM._hash(current['data']), self.saved['input_hash'])
+                self.assertEqual(present['data']['kind'], 'body_compose_projection')
+                self.assertEqual(IM._hash(present['data']), self.saved['input_hash'])
                 self.execution.guard(self.owner, operation['operation_id'])
-            self.assertEqual(self.f.rows('improvement_events'), before_events)
+            self.assertEqual(self.f.rows('improvement_events'), prior_events)
         with self.assertRaises(DENIED), self.store._Tx(self.store) as connection:
             self.records._create_in(
                 connection,
                 self.owner,
                 self.request(),
                 self.saved['input_hash'],
-                expected_generation=before['generation'] + 1,
+                expected_generation=prior['generation'] + 1,
                 event_key='ordinary-second-compose-refused',
             )
         self.assertEqual(len(self.f.rows('improvement_operations')), 1)
@@ -210,7 +212,10 @@ class ComposeAdmissionTests(unittest.TestCase):
             self.create()
         self.assertEqual(self.f.rows('improvement_operations'), [])
         self.assertFalse(
-            any(row['operation'] == 'operation_create' for row in self.f.rows('improvement_events'))
+            any(
+                record['operation'] == 'operation_create'
+                for record in self.f.rows('improvement_events')
+            )
         )
         self.assert_no_new_call()
 
@@ -230,8 +235,9 @@ class ComposeAdmissionTests(unittest.TestCase):
             with self.assertRaises(DENIED):
                 self.execution._current(connection, self.owner, raw)
             raise RollbackControl()
-        # Intentionally duplicate immutable history is a refusal-only negative.
-        # The real positive operation and its first event came from Records.
+        # Intentionally duplicate immutable history is a refusal-only
+        # negative. The real positive operation and its first event came
+        # from Records.
         with self.assertRaises(RollbackControl), self.store._Tx(self.store) as connection:
             payload = {
                 'request': self.request(),
@@ -350,7 +356,8 @@ class ComposeAdmissionTests(unittest.TestCase):
         operation = self.create()
         reserved, claim = self.reserve_and_claim(operation)
         identifier, token = operation['operation_id'], claim['lease_token']
-        # Fixture DI controls the format only, not registration/model/native ACK.
+        # Fixture DI controls the format only, not registration/model/native
+        # ACK.
         with patch('improvement_native_formats.input_version', return_value=2):
             manifest = self.execution.materialize(
                 self.owner, identifier, expected_generation=claim['generation'], lease_token=token

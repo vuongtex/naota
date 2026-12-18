@@ -11,12 +11,12 @@ from unittest.mock import patch
 import improvement_comparison_results as C
 import improvement_store as IM
 from improvement_claude import ClaudeTrialAdapter
-import test_improvement_experiment_lineage as fixtures
+import test_improvement_experiment_lineage as scaffolds
 
 
 class ComparisonReportTests(unittest.TestCase):
     def setUp(self):
-        self.h = fixtures.LineageTests()
+        self.h = scaffolds.LineageTests()
         self.h.setUp()
         self.addCleanup(self.h.doCleanups)
         self.owner, self.assets, self.store = self.h.owner, self.h.assets, self.h.store
@@ -36,33 +36,33 @@ class ComparisonReportTests(unittest.TestCase):
         )
 
     def test_complete_expected_schedule_is_reported_even_when_no_trials_exist(self):
-        before = (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls'))
+        prior = (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls'))
         with patch.object(
             ClaudeTrialAdapter, 'verify', side_effect=AssertionError('Reports cannot probe native')
         ):
-            saved = self.create()
-        report = self.reports().read(self.owner, saved['report_id'])
+            stored = self.create()
+        report = self.reports().read(self.owner, stored['report_id'])
         self.assertEqual(
             report['result_refs'],
             [[index, None, None] for index in range(self.h.frozen['cell_count'])],
         )
         self.assertFalse(report['summary']['complete'])
         self.assertEqual(report['summary']['expected_cells'], self.h.frozen['cell_count'])
-        self.assertEqual(saved['report_hash'], IM._hash(report))
-        self.assertEqual(saved['generation'], self.h.frozen['generation'] + 1)
+        self.assertEqual(stored['report_hash'], IM._hash(report))
+        self.assertEqual(stored['generation'], self.h.frozen['generation'] + 1)
         self.assertEqual(
-            (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls')), before
+            (self.h.h.count('improvement_trials'), self.h.h.count('agent_calls')), prior
         )
         self.assertEqual(self.h.h.count('improvement_comparison_reports'), 1)
 
-    def test_event_replay_is_cold_after_stop_and_current_source_revocation(self):
-        saved = self.create()
+    def test_event_replay_is_cold_later_stop_and_present_source_revocation(self):
+        stored = self.create()
         self.h.h.plans().select(
             self.owner,
             'association-experiment',
             'keep_base',
             ordinal=None,
-            expected_generation=saved['generation'],
+            expected_generation=stored['generation'],
             event_key='stop-after-incomplete-report',
         )
         self.h.h.host.revoke(
@@ -81,7 +81,7 @@ class ComparisonReportTests(unittest.TestCase):
                 side_effect=AssertionError('Replay cannot observe'),
             ),
         ):
-            self.assertEqual(self.create(), saved)
+            self.assertEqual(self.create(), stored)
         with (
             patch.object(
                 self.h.h.host,
@@ -95,7 +95,7 @@ class ComparisonReportTests(unittest.TestCase):
             ),
         ):
             self.assertFalse(
-                self.reports().read(self.owner, saved['report_id'])['summary']['complete']
+                self.reports().read(self.owner, stored['report_id'])['summary']['complete']
             )
 
     def test_stale_generation_and_cross_brain_cannot_publish_or_read_reports(self):
@@ -103,12 +103,12 @@ class ComparisonReportTests(unittest.TestCase):
             self.create(expected_generation=1)
         self.assertEqual(self.h.h.count('improvement_comparison_reports'), 0)
 
-        saved = self.create()
+        stored = self.create()
         with self.assertRaises(PermissionError):
-            self.reports().read(self.h.h.f.other, saved['report_id'])
+            self.reports().read(self.h.h.f.other, stored['report_id'])
 
     def test_publication_event_failure_rolls_back_report_and_generation(self):
-        before, event = self.h.h.count('improvement_events'), self.assets._event
+        prior, event = self.h.h.count('improvement_events'), self.assets._event
 
         def fail(connection, principal, key, operation, payload, result):
             if operation == 'comparison_report':
@@ -118,7 +118,7 @@ class ComparisonReportTests(unittest.TestCase):
         with patch.object(self.assets, '_event', side_effect=fail), self.assertRaises(OSError):
             self.create()
         self.assertEqual(self.h.h.count('improvement_comparison_reports'), 0)
-        self.assertEqual(self.h.h.count('improvement_events'), before)
+        self.assertEqual(self.h.h.count('improvement_events'), prior)
         with closing(self.store._conn()) as connection:
             self.assertEqual(
                 connection.execute('SELECT generation FROM improvement_experiments').fetchone()[0],
@@ -127,10 +127,10 @@ class ComparisonReportTests(unittest.TestCase):
 
     def test_stop_during_slow_report_preparation_cannot_publish(self):
         reports = self.reports()
-        original, stopped = self.assets.blobs.read, []
+        untouched, stopped = self.assets.blobs.read, []
 
         def stop(brain, digest):
-            raw = original(brain, digest)
+            raw = untouched(brain, digest)
             if digest == self.h.comparison['matrix_blob_hash'] and not stopped:
                 stopped.append(True)
                 self.h.h.h.records().begin_stop(
@@ -197,7 +197,7 @@ class ComparisonReportTests(unittest.TestCase):
         self.assertEqual(self.h.h.count('improvement_comparison_reports'), 0)
 
     def test_cold_existing_reader_needs_no_host_plans_migration_or_native_factory(self):
-        saved = self.create()
+        stored = self.create()
         factory = getattr(C.ComparisonResults, 'from_existing', None)
         self.assertTrue(callable(factory), 'Cold comparison history reader is absent')
         with (
@@ -215,12 +215,12 @@ class ComparisonReportTests(unittest.TestCase):
             ),
         ):
             reader = factory(self.assets)
-            self.assertFalse(reader.read(self.owner, saved['report_id'])['summary']['complete'])
+            self.assertFalse(reader.read(self.owner, stored['report_id'])['summary']['complete'])
             with self.assertRaisesRegex(PermissionError, 'write_unavailable'):
                 reader.create(
                     self.owner,
                     self.h.comparison['id'],
-                    expected_generation=saved['generation'],
+                    expected_generation=stored['generation'],
                     event_key='no-cold-reader-write',
                 )
         self.assertEqual(self.h.h.count('improvement_comparison_reports'), 1)
@@ -233,8 +233,9 @@ class ActualResultReportTests(unittest.IsolatedAsyncioTestCase):
         self.f = ExperimentExecutionTests()
         self.f.setUp()
         # This helper case has no asyncio runner of its own. Its synchronous
-        # resources belong to the actually running outer case, so cleanup errors
-        # must fail this test rather than get swallowed by helper.doCleanups().
+        # resources belong to the actually running outer case, so cleanup
+        # errors must fail this test rather than get swallowed by
+        # helper.doCleanups().
         self.addCleanup(self.cleanup_fixture)
 
     def cleanup_fixture(self):
@@ -277,8 +278,8 @@ class ActualResultReportTests(unittest.IsolatedAsyncioTestCase):
         self,
     ):
         reports = await self.run_baseline()
-        saved = self.create(reports)
-        previous = reports.read(self.f.owner, saved['report_id'])
+        stored = self.create(reports)
+        previous = reports.read(self.f.owner, stored['report_id'])
         exact = next(ref for ref in previous['result_refs'] if ref[1] is not None)
         self.assertFalse(previous['summary']['complete'])
         self.assertEqual(sum(ref[1] is not None for ref in previous['result_refs']), 1)
@@ -291,23 +292,23 @@ class ActualResultReportTests(unittest.IsolatedAsyncioTestCase):
             return reader(*args, **kwargs)
 
         with patch.object(reports.results, 'read', side_effect=explicit):
-            self.assertEqual(reports.read(self.f.owner, saved['report_id']), previous)
+            self.assertEqual(reports.read(self.f.owner, stored['report_id']), previous)
         self.assertTrue(called)
         newer = self.create(
-            reports, generation=saved['generation'], key='report-after-real-reevaluation'
+            reports, generation=stored['generation'], key='report-after-real-reevaluation'
         )
         latest = reports.read(self.f.owner, newer['report_id'])
         self.assertNotEqual(next(ref for ref in latest['result_refs'] if ref[1] is not None), exact)
         self.assertEqual(self.f.executed, 1)
 
-    async def test_result_pointer_change_during_report_read_cannot_publish_mixed_snapshot(self):
+    async def test_outcome_pointer_change_during_report_read_cannot_publish_mixed_snapshot(self):
         reports = await self.run_baseline()
-        reader, changed = reports.results.read, []
+        reader, altered = reports.results.read, []
 
         def replace_pointer(*args, **kwargs):
             result = reader(*args, **kwargs)
-            if not changed:
-                changed.append(True)
+            if not altered:
+                altered.append(True)
                 self.reevaluate()
             return result
 
@@ -319,7 +320,7 @@ class ActualResultReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.f.h.h.count('improvement_comparison_reports'), 0)
         self.assertEqual(self.f.executed, 1)
 
-    async def test_missing_actual_encrypted_artifact_cannot_remain_usable_result_evidence(self):
+    async def test_missing_actual_encrypted_artifact_cannot_remain_usable_outcome_evidence(self):
         reports = await self.run_baseline()
         with closing(self.f.assets.store._conn()) as connection:
             artifact = connection.execute(
@@ -329,8 +330,8 @@ class ActualResultReportTests(unittest.IsolatedAsyncioTestCase):
         path = self.f.assets.blobs._path(self.f.owner.brain_id, artifact)
         self.assertTrue(path.is_relative_to(self.f.assets.blobs.root))
         path.rename(path.with_name(path.name + '.technical-unavailable'))
-        saved = self.create(reports)
-        report = reports.read(self.f.owner, saved['report_id'])
+        stored = self.create(reports)
+        report = reports.read(self.f.owner, stored['report_id'])
         self.assertEqual(report['summary']['integrity']['missing'], self.f.h.frozen['cell_count'])
 
     async def test_missing_real_call_marker_prevents_result_selection(self):
@@ -340,11 +341,11 @@ class ActualResultReportTests(unittest.IsolatedAsyncioTestCase):
                 'UPDATE agent_calls SET engine_at=NULL WHERE id=(SELECT call_id FROM improvement_trial_attempts WHERE trial_id=?)',
                 (self.f.trial['trial_id'],),
             )
-        saved = self.create(reports)
-        report = reports.read(self.f.owner, saved['report_id'])
+        stored = self.create(reports)
+        report = reports.read(self.f.owner, stored['report_id'])
         self.assertTrue(all(ref[1] is None for ref in report['result_refs']))
 
-    async def test_corrupt_result_ciphertext_preserves_an_incomplete_expected_cell(self):
+    async def test_corrupt_outcome_ciphertext_preserves_an_incomplete_expected_cell(self):
         reports = await self.run_baseline()
         with closing(self.f.assets.store._conn()) as connection:
             blob = connection.execute(
@@ -362,20 +363,20 @@ class ActualResultReportTests(unittest.IsolatedAsyncioTestCase):
         for index, target in enumerate(
             (path, self.f.assets.blobs._path(self.f.owner.brain_id, artifact))
         ):
-            original = target.read_bytes()
+            untouched = target.read_bytes()
             try:
                 target.write_text('enc:broken', encoding='ascii')
-                saved = self.create(
+                stored = self.create(
                     reports, generation=generation, key='corrupt-encrypted-evidence-' + str(index)
                 )
-                report = reports.read(self.f.owner, saved['report_id'])
+                report = reports.read(self.f.owner, stored['report_id'])
                 self.assertEqual(
                     report['summary']['integrity']['missing'], self.f.h.frozen['cell_count']
                 )
                 self.assertFalse(report['summary']['complete'])
-                generation = saved['generation']
+                generation = stored['generation']
             finally:
-                target.write_bytes(original)
+                target.write_bytes(untouched)
 
 
 if __name__ == '__main__':

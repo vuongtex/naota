@@ -1,4 +1,5 @@
-"""Real ASGI owner routes and cold metadata, with no live factory on GET/revoke."""
+"""Real ASGI owner routes and cold metadata, with no live factory on
+GET/revoke."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import asyncio
@@ -74,10 +75,10 @@ class ComposeApiTests(controls.ComposeControlsTests):
             value = self.payload()
             if operation in ('compose', 'compose-revoke'):
                 value['authorization_id'] = self.saved['authorization_id']
-            denied = await self.client.post(
+            rejected = await self.client.post(
                 self.base + '/' + operation + '?brain=other', json=value
             )
-            self.assertEqual(denied.status_code, 403, denied.text)
+            self.assertEqual(rejected.status_code, 403, rejected.text)
             self.calls.clear()
             invalid = await self.request(
                 'POST', '/' + operation, json={**value, 'input_hash': 'a' * 64}
@@ -102,8 +103,8 @@ class ComposeApiTests(controls.ComposeControlsTests):
             json=self.payload(event_key='http-explicit-compose-consent'),
         )
         self.assertEqual(consent.status_code, 200, consent.text)
-        saved = consent.json()['result']
-        before = self.service.records.get(self.owner, self.experiment)
+        stored = consent.json()['result']
+        prior = self.service.records.get(self.owner, self.experiment)
         self.live_service_allowed = False
         self.assets.set_policy(
             self.owner, 'off', expected_version=0, event_key='http-off-before-cold-metadata'
@@ -124,15 +125,15 @@ class ComposeApiTests(controls.ComposeControlsTests):
                 ('/compositions', 'compositions'),
                 ('/policy', 'policy'),
             ):
-                response = await self.request('GET', route)
-                self.assertEqual(response.status_code, 200, response.text)
-                self.assertIn(key, response.json())
-                self.assertNotIn(self.owner.brain_id, response.text)
+                reply = await self.request('GET', route)
+                self.assertEqual(reply.status_code, 200, reply.text)
+                self.assertIn(key, reply.json())
+                self.assertNotIn(self.owner.brain_id, reply.text)
             revoked = await self.request(
                 'POST',
                 '/compose-revoke',
                 json=self.payload(
-                    authorization_id=saved['authorization_id'],
+                    authorization_id=stored['authorization_id'],
                     expected_generation=1,
                     event_key='http-cold-revoke-compose',
                 ),
@@ -151,16 +152,16 @@ class ComposeApiTests(controls.ComposeControlsTests):
             )
         self.assertNotIn('service', self.calls)
         self.assertEqual(self.calls.count('write'), 1)
-        self.assertEqual(self.service.records.get(self.owner, self.experiment), before)
+        self.assertEqual(self.service.records.get(self.owner, self.experiment), prior)
         with closing(self.h.store._conn()) as connection:
             connection.execute('UPDATE improvement_schema SET version=7 WHERE id=1')
             connection.commit()
         for route, key in (('/compose-consents', 'consents'), ('/compositions', 'compositions')):
-            response = await self.request('GET', route)
-            self.assertEqual(response.status_code, 200, response.text)
-            self.assertEqual(response.json()[key], [])
+            reply = await self.request('GET', route)
+            self.assertEqual(reply.status_code, 200, reply.text)
+            self.assertEqual(reply.json()[key], [])
         self.calls.clear()
-        response = await self.request(
+        reply = await self.request(
             'POST',
             '/compose-revoke',
             json=self.payload(
@@ -169,18 +170,18 @@ class ComposeApiTests(controls.ComposeControlsTests):
                 event_key='old-schema-cannot-revoke',
             ),
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(reply.status_code, 403)
         self.assertNotIn('write', self.calls)
-        response = await self.request('GET', '/compose-consents?brain=other')
-        self.assertEqual(response.status_code, 403)
+        reply = await self.request('GET', '/compose-consents?brain=other')
+        self.assertEqual(reply.status_code, 403)
 
     async def test_api_actual_publication_and_cold_composition_metadata(self):
         self.synthetic_native()
-        response = await self.request(
+        reply = await self.request(
             'POST', '/compose', json=self.payload(authorization_id=self.saved['authorization_id'])
         )
-        self.assertEqual(response.status_code, 200, response.text)
-        result = response.json()['result']
+        self.assertEqual(reply.status_code, 200, reply.text)
+        result = reply.json()['result']
         self.assertEqual(result['status'], 'keep_base')
         self.calls.clear()
         self.live_service_allowed = False
@@ -194,32 +195,32 @@ class ComposeApiTests(controls.ComposeControlsTests):
             )
             self.assertEqual(replay.status_code, 200, replay.text)
             self.assertEqual(replay.json()['result'], result)
-            response = await self.request('GET', '/compositions')
-        self.assertEqual(response.status_code, 200, response.text)
-        (row,) = response.json()['compositions']
-        self.assertEqual(row['composition_id'], result['composition_id'])
-        self.assertEqual(row['outcome'], 'keep_base')
-        self.assertFalse(row['business_proof'])
+            reply = await self.request('GET', '/compositions')
+        self.assertEqual(reply.status_code, 200, reply.text)
+        (record,) = reply.json()['compositions']
+        self.assertEqual(record['composition_id'], result['composition_id'])
+        self.assertEqual(record['outcome'], 'keep_base')
+        self.assertFalse(record['business_proof'])
         self.assertNotIn('service', self.calls)
         self.assertEqual(self.h.queries, 1)
 
     async def test_api_same_event_joins_live_owner_instead_of_returning_interrupted_start(self):
         self.synthetic_native()
         entered, release = asyncio.Event(), asyncio.Event()
-        start_replayed = threading.Event()
+        begin_replayed = threading.Event()
         from improvement_compose_permissions import ComposePermissions
 
-        original_adapter = self.service.operation_tasks.runner.adapter_factory
-        original_replay = ComposePermissions.replay_control
+        untouched_adapter = self.service.operation_tasks.runner.adapter_factory
+        untouched_replay = ComposePermissions.replay_control
 
         def replay(metadata, *args, **kwargs):
-            result = original_replay(metadata, *args, **kwargs)
+            result = untouched_replay(metadata, *args, **kwargs)
             if result[0] and result[1].get('status') == 'operation_recorded':
-                start_replayed.set()
+                begin_replayed.set()
             return result
 
         def blocking(pin, *, workspace, before_engine_start):
-            inner = original_adapter(
+            inner = untouched_adapter(
                 pin, workspace=workspace, before_engine_start=before_engine_start
             )
 
@@ -244,22 +245,22 @@ class ComposeApiTests(controls.ComposeControlsTests):
         self.service.operation_tasks.runner.adapter_factory = blocking
         data = self.payload(authorization_id=self.saved['authorization_id'])
         with patch.object(ComposePermissions, 'replay_control', replay):
-            first = asyncio.create_task(self.request('POST', '/compose', json=data))
+            initial = asyncio.create_task(self.request('POST', '/compose', json=data))
             await asyncio.wait_for(entered.wait(), 20)
             second = asyncio.create_task(self.request('POST', '/compose', json=data))
             try:
-                self.assertTrue(await asyncio.to_thread(start_replayed.wait, 5))
+                self.assertTrue(await asyncio.to_thread(begin_replayed.wait, 5))
                 await asyncio.sleep(0.05)
-                finished_before_release = second.done()
+                finished_prior_release = second.done()
             finally:
                 release.set()
-            first_response, second_response = await asyncio.gather(first, second)
+            initial_reply, second_reply = await asyncio.gather(initial, second)
         self.assertFalse(
-            finished_before_release, 'An actual live owner must join the identical request'
+            finished_prior_release, 'An actual live owner must join the identical request'
         )
-        self.assertEqual(first_response.status_code, 200, first_response.text)
-        self.assertEqual(second_response.json(), first_response.json())
-        self.assertEqual(first_response.json()['result']['status'], 'keep_base')
+        self.assertEqual(initial_reply.status_code, 200, initial_reply.text)
+        self.assertEqual(second_reply.json(), initial_reply.json())
+        self.assertEqual(initial_reply.json()['result']['status'], 'keep_base')
         self.assertEqual(self.h.queries, 1)
 
     async def test_api_interrupted_start_replay_never_constructs_live_service(self):
@@ -278,13 +279,13 @@ class ComposeApiTests(controls.ComposeControlsTests):
             'read',
             side_effect=AssertionError('Cold interrupted replay cannot decrypt'),
         ):
-            response = await self.request(
+            reply = await self.request(
                 'POST',
                 '/compose',
                 json=self.payload(authorization_id=self.saved['authorization_id']),
             )
-        self.assertEqual(response.status_code, 200, response.text)
-        result = response.json()['result']
+        self.assertEqual(reply.status_code, 200, reply.text)
+        result = reply.json()['result']
         self.assertEqual(
             (result['status'], result['operation_status']), ('operation_recorded', 'pending')
         )

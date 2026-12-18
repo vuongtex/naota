@@ -1,8 +1,8 @@
 """Refusal controls at actual compose SQL and final source boundaries.
 
 All positive consent/operation history comes from the actual owner fixture.
-Injected history/state changes are rollback-only negative controls, never native
-qualification, a provider call or business evidence.
+Injected history/state changes are rollback-only negative controls, never
+native qualification, a provider call or business evidence.
 """
 
 from _paths import ROOT, SERVER  # noqa: F401
@@ -69,8 +69,9 @@ class ComposeAdmissionRaceTests(unittest.TestCase):
                 self.assertRaises(RollbackControl),
                 f.store._Tx(f.store) as connection,
             ):
-                # The existing immutable-state trigger rejects these controls
-                # before the current guard; do not bypass that real boundary.
+                # The existing immutable-state trigger rejects these
+                # controls before the current guard; do not bypass that real
+                # boundary.
                 with self.assertRaises(admission.sqlite3.IntegrityError):
                     connection.execute(mutation)
                 raise RollbackControl()
@@ -85,13 +86,13 @@ class ComposeAdmissionRaceTests(unittest.TestCase):
                 )
         f.execution.guard(f.owner, operation['operation_id'])
 
-    def test_creation_history_mutation_after_full_source_fence_is_refused_by_final_sql_check(self):
+    def test_creation_history_mutation_later_full_source_fence_is_refused_by_final_sql_expect(self):
         f = self.f
         operation = f.create()
-        original = ComposePermissions._fence
+        untouched = ComposePermissions._fence
 
-        def duplicate_after_source(service, connection, principal, before, observed):
-            original(service, connection, principal, before, observed)
+        def duplicate_later_source(service, connection, principal, before, observed):
+            untouched(service, connection, principal, before, observed)
             payload = {
                 'request': f.request(),
                 'input_blob_hash': f.saved['input_hash'],
@@ -107,7 +108,7 @@ class ComposeAdmissionRaceTests(unittest.TestCase):
             )
 
         with self.assertRaises(admission.DENIED), f.store._Tx(f.store) as connection:
-            with patch.object(ComposePermissions, '_fence', duplicate_after_source):
+            with patch.object(ComposePermissions, '_fence', duplicate_later_source):
                 f.f.service.current(
                     connection,
                     f.owner,
@@ -116,8 +117,8 @@ class ComposeAdmissionRaceTests(unittest.TestCase):
                 )
         self.assertFalse(
             any(
-                row['event_key'] == 'late-duplicate-compose-negative'
-                for row in f.f.rows('improvement_events')
+                record['event_key'] == 'late-duplicate-compose-negative'
+                for record in f.f.rows('improvement_events')
             )
         )
         f.execution.guard(f.owner, operation['operation_id'])

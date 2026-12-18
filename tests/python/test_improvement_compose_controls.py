@@ -1,4 +1,5 @@
-"""Actual experiment compose facade; synthetic native packets never prove readiness."""
+"""Actual experiment compose facade; synthetic native packets never prove
+readiness."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import asyncio
@@ -20,7 +21,8 @@ import test_improvement_compositions as publication
 class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.h = publication.CompositionTests()
-        # Register every nested fixture cleanup on this initialized async owner.
+        # Register every nested fixture cleanup on this initialized async
+        # owner.
         self.h.addCleanup = self.addCleanup
         self.h.setUp()
         self.owner, self.assets, self.saved = self.h.owner, self.h.assets, self.h.saved
@@ -44,8 +46,9 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
         )
 
     def synthetic_native(self, *, qualified=True):
-        # Reuse labelled native controls only, then attach its runner to the ONE
-        # actual experiment tasks/execution. No product/reader/current bypass.
+        # Reuse labelled native controls only, then attach its runner to the
+        # ONE actual experiment tasks/execution. No product/reader/current
+        # bypass.
         synthetic = self.h.service(qualified_storage=qualified)
         self.h.execution = self.service.execution
         from improvement_operation_runner import OperationRunner
@@ -73,14 +76,14 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
             ):
                 with self.assertRaises(TrialRequestError):
                     validate({**value, extra: True}, operation)
-            for bad in (True, 0, '1'):
+            for faulty in (True, 0, '1'):
                 with self.assertRaises(TrialRequestError):
-                    validate({**value, 'expected_generation': bad}, operation)
+                    validate({**value, 'expected_generation': faulty}, operation)
         self.assertIs(self.service.composer.execution, self.service.execution)
         self.assertIs(self.service.composer.tasks, self.service.operation_tasks)
 
-    async def test_preview_refs_current_source_and_no_consent_or_native(self):
-        before = len(self.h.rows('improvement_compose_authorizations'))
+    async def test_preview_refs_present_source_and_no_consent_or_native(self):
+        prior = len(self.h.rows('improvement_compose_authorizations'))
         with patch(
             'improvement_operation_adapter.ClaudeOperationAdapter.verify',
             side_effect=AssertionError('Preview cannot probe'),
@@ -96,14 +99,14 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('observations', result)
             self.assertEqual(await self.control('compose-preview'), result)
             protected = self.h.f.f.f.host_files.protected
-            original = protected.read_bytes()
+            untouched = protected.read_bytes()
             try:
-                protected.write_bytes(original + b'\nCurrent owner source drift.\n')
+                protected.write_bytes(untouched + b'\nCurrent owner source drift.\n')
                 with self.assertRaises((PermissionError, IM.ConflictError)):
                     await self.control('compose-preview')
             finally:
-                protected.write_bytes(original)
-        self.assertEqual(len(self.h.rows('improvement_compose_authorizations')), before)
+                protected.write_bytes(untouched)
+        self.assertEqual(len(self.h.rows('improvement_compose_authorizations')), prior)
         self.assertEqual(self.h.rows('improvement_operations'), [])
 
     async def test_consent_authorize_revoke_distinct_generations_and_cold_live_denial(self):
@@ -157,7 +160,7 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((replay['generation'], replay['status']), (2, 'revoked'))
         self.assertEqual(cold.get(self.owner, consent['authorization_id'])['status'], 'revoked')
 
-    async def test_foreign_authorization_path_or_brain_fails_before_native(self):
+    async def test_foreign_authorization_path_or_brain_failures_prior_native(self):
         with patch(
             'improvement_operation_adapter.ClaudeOperationAdapter.verify',
             side_effect=AssertionError('Foreign scope cannot probe'),
@@ -192,19 +195,19 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
         self.synthetic_native()
         self.h.raw = json.dumps(self.h.output(), ensure_ascii=False)
         arguments = {'authorization_id': self.saved['authorization_id']}
-        first, second = await asyncio.gather(
+        initial, second = await asyncio.gather(
             self.control('compose', **arguments), self.control('compose', **arguments)
         )
-        self.assertEqual(first, second)
-        self.assertEqual(first['status'], 'candidate_staged')
+        self.assertEqual(initial, second)
+        self.assertEqual(initial['status'], 'candidate_staged')
         self.assertEqual(self.h.queries, 1)
         with self.assertRaises((PermissionError, ValueError, IM.ConflictError)):
             await self.control('compose', **arguments, event_key='different-owner-compose-event')
-        current = self.service.records.get(self.owner, self.experiment)
+        present = self.service.records.get(self.owner, self.experiment)
         stopped = await self.service.cancel(
             self.owner,
             self.experiment,
-            expected_generation=current['generation'],
+            expected_generation=present['generation'],
             event_key='stop-facade-after-compose',
         )
         self.assertEqual(stopped['current']['phase'], 'cancelled')
@@ -223,7 +226,7 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
                 side_effect=AssertionError('Stopped history cannot observe'),
             ),
         ):
-            self.assertEqual(await self.control('compose', **arguments), first)
+            self.assertEqual(await self.control('compose', **arguments), initial)
         self.assertEqual(self.h.queries, 1)
 
     async def test_default_unknown_publication_is_closed_through_facade(self):
@@ -260,11 +263,11 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
             self.service.composer._begin, self.owner, payload, 'owner-compose-facade'
         )
         self.assertIn('operation_id', begun)
-        current = self.service.records.get(self.owner, self.experiment)
+        present = self.service.records.get(self.owner, self.experiment)
         result = await self.service.cancel(
             self.owner,
             self.experiment,
-            expected_generation=current['generation'],
+            expected_generation=present['generation'],
             event_key='cancel-interrupted-start',
         )
         self.assertEqual(result['current']['phase'], 'cancelled')
@@ -287,10 +290,10 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stop_drains_blocked_preview_and_refuses_its_late_metadata(self):
         entered, release = threading.Event(), threading.Event()
-        original = self.service.composer.permissions.inputs.build
+        untouched = self.service.composer.permissions.inputs.build
 
         def slow(*args, **kwargs):
-            result = original(*args, **kwargs)
+            result = untouched(*args, **kwargs)
             entered.set()
             if not release.wait(15):
                 raise AssertionError('Test did not release preview')
@@ -299,12 +302,12 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.service.composer.permissions.inputs, 'build', side_effect=slow):
             pending = asyncio.create_task(self.control('compose-preview'))
             self.assertTrue(await asyncio.to_thread(entered.wait, 10))
-            current = self.service.records.get(self.owner, self.experiment)
+            present = self.service.records.get(self.owner, self.experiment)
             stopping = asyncio.create_task(
                 self.service.cancel(
                     self.owner,
                     self.experiment,
-                    expected_generation=current['generation'],
+                    expected_generation=present['generation'],
                     event_key='stop-blocked-preview',
                 )
             )
@@ -322,10 +325,10 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
     async def test_stop_drains_direct_composer_authorization_scope_before_operation_exists(self):
         self.synthetic_native()
         entered, release = threading.Event(), threading.Event()
-        original = self.service.composer.permissions.current
+        untouched = self.service.composer.permissions.current
 
         def slow(*args, **kwargs):
-            result = original(*args, **kwargs)
+            result = untouched(*args, **kwargs)
             entered.set()
             if not release.wait(15):
                 raise AssertionError('Test did not release composer admission')
@@ -351,22 +354,22 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
             self.assertTrue(await asyncio.to_thread(entered.wait, 10))
-            current = self.service.records.get(self.owner, self.experiment)
+            present = self.service.records.get(self.owner, self.experiment)
             stopping = asyncio.create_task(
                 self.service.cancel(
                     self.owner,
                     self.experiment,
-                    expected_generation=current['generation'],
+                    expected_generation=present['generation'],
                     event_key='stop-direct-composer-scope',
                 )
             )
-            drained_before_release = await asyncio.to_thread(finish_entered.wait, 2)
+            drained_prior_release = await asyncio.to_thread(finish_entered.wait, 2)
             release.set()
             (outcome,) = await asyncio.gather(pending, return_exceptions=True)
             self.assertIsInstance(outcome, (PermissionError, IM.ConflictError))
             self.assertEqual((await stopping)['current']['phase'], 'cancelled')
             self.assertFalse(
-                drained_before_release,
+                drained_prior_release,
                 'Stop must map authorization scope and retain admission ownership',
             )
         self.assertEqual(self.h.rows('improvement_operations'), [])
@@ -374,11 +377,11 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_close_during_slow_authorize_cannot_create_a_late_grant(self):
         entered, release = threading.Event(), threading.Event()
-        original = self.service.composer.permissions.inputs.build
-        before = len(self.h.rows('improvement_compose_authorizations'))
+        untouched = self.service.composer.permissions.inputs.build
+        prior = len(self.h.rows('improvement_compose_authorizations'))
 
         def slow(*args, **kwargs):
-            result = original(*args, **kwargs)
+            result = untouched(*args, **kwargs)
             entered.set()
             if not release.wait(15):
                 raise AssertionError('Test did not release consent build')
@@ -396,23 +399,23 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(outcome, RuntimeError)
         self.assertEqual(
             len(self.h.rows('improvement_compose_authorizations')),
-            before,
+            prior,
             'Closing a live owner cannot commit consent from its drained worker',
         )
 
     async def test_close_during_final_consent_source_fence_rolls_back_inserted_grant(self):
         inserted, entered, release = threading.Event(), threading.Event(), threading.Event()
-        before = len(self.h.rows('improvement_compose_authorizations'))
+        prior = len(self.h.rows('improvement_compose_authorizations'))
         permissions = self.service.composer.permissions
-        original_event, original_fence = self.assets._event, permissions._fence
+        untouched_event, untouched_fence = self.assets._event, permissions._fence
 
         def event(connection, principal, key, operation, payload, result):
-            original_event(connection, principal, key, operation, payload, result)
+            untouched_event(connection, principal, key, operation, payload, result)
             if operation == 'compose_authorize':
                 inserted.set()
 
         def fence(*args, **kwargs):
-            result = original_fence(*args, **kwargs)
+            result = untouched_fence(*args, **kwargs)
             if inserted.is_set():
                 entered.set()
                 if not release.wait(15):
@@ -434,17 +437,17 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(outcome, RuntimeError)
         self.assertEqual(
             len(self.h.rows('improvement_compose_authorizations')),
-            before,
+            prior,
             'Final source/current revalidation must recheck concrete owner lifetime before committing consent',
         )
 
     async def test_stop_cancels_actual_slow_native_task_and_drains_adapter(self):
         self.synthetic_native()
         entered = asyncio.Event()
-        original = self.service.operation_tasks.runner.adapter_factory
+        untouched = self.service.operation_tasks.runner.adapter_factory
 
         def blocking(pin, *, workspace, before_engine_start):
-            inner = original(pin, workspace=workspace, before_engine_start=before_engine_start)
+            inner = untouched(pin, workspace=workspace, before_engine_start=before_engine_start)
 
             class Adapter:
                 def verify(self):
@@ -469,11 +472,11 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
             self.control('compose', authorization_id=self.saved['authorization_id'])
         )
         await asyncio.wait_for(entered.wait(), 20)
-        current = self.service.records.get(self.owner, self.experiment)
+        present = self.service.records.get(self.owner, self.experiment)
         stopped = await self.service.cancel(
             self.owner,
             self.experiment,
-            expected_generation=current['generation'],
+            expected_generation=present['generation'],
             event_key='stop-slow-native-composer',
         )
         await asyncio.gather(pending, return_exceptions=True)
@@ -486,13 +489,13 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
     async def test_stop_waits_for_late_publication_thread_and_prevents_composition(self):
         self.synthetic_native()
         entered, release, finishing = threading.Event(), threading.Event(), threading.Event()
-        original, finish_stop = self.service.composer._publish, self.service._finish_stop
+        untouched, finish_stop = self.service.composer._publish, self.service._finish_stop
 
         def slow(*args, **kwargs):
             entered.set()
             if not release.wait(20):
                 raise AssertionError('Test did not release publication')
-            return original(*args, **kwargs)
+            return untouched(*args, **kwargs)
 
         def finish(*args, **kwargs):
             finishing.set()
@@ -506,12 +509,12 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
                 self.control('compose', authorization_id=self.saved['authorization_id'])
             )
             self.assertTrue(await asyncio.to_thread(entered.wait, 30))
-            current = self.service.records.get(self.owner, self.experiment)
+            present = self.service.records.get(self.owner, self.experiment)
             stopping = asyncio.create_task(
                 self.service.cancel(
                     self.owner,
                     self.experiment,
-                    expected_generation=current['generation'],
+                    expected_generation=present['generation'],
                     event_key='stop-late-compose-publication',
                 )
             )
@@ -526,13 +529,13 @@ class ComposeControlsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_close_drains_preview_thread_and_refuses_late_result(self):
         entered, release = threading.Event(), threading.Event()
-        original = self.service.composer.permissions.inputs.build
+        untouched = self.service.composer.permissions.inputs.build
 
         def slow(*args, **kwargs):
             entered.set()
             if not release.wait(15):
                 raise AssertionError('Test did not release preview thread')
-            return original(*args, **kwargs)
+            return untouched(*args, **kwargs)
 
         with patch.object(self.service.composer.permissions.inputs, 'build', side_effect=slow):
             pending = asyncio.create_task(self.control('compose-preview'))
