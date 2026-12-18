@@ -25359,61 +25359,58 @@ async def _chat_socket(ws):
 
         async def run_workflow_turn(conv_sid, user_message, brain, turn_tag, runtime_trace, slug,
                                     resume=None, goc_chat=""):
-            """Lượt ở phiên workflow:<slug>. Cùng khung với run_turn (trace, Dừng, turn_done)
-            nhưng thân là _luot_quy_trinh. Lỗi bất ngờ vẫn thành một tin trong chat: luật của
-            trang Cộng sự là chạy quy trình không bao giờ kết thúc trong im lặng."""
-            ws = _TurnFrames(conv_sid, runtime_trace)
-            _trace_token = context_runtime.bind_trace(runtime_trace)
-            _luot_token = turn_context.bind(turn_context.make("dashboard", chat_id=conv_sid, la_chu=True))
+            """A turn in a workflow:<slug> chat. It shares run_turn's frame (trace binding, Stop, `turn_done`)
+            but its body is _luot_quy_trinh. A run that blows up still ends as a message in the chat: on the
+            Partners page a workflow never finishes without saying something."""
+            frames = _TurnFrames(conv_sid, runtime_trace)
+            trace_binding = context_runtime.bind_trace(runtime_trace)
+            identity_binding = turn_context.bind(turn_context.make("dashboard", chat_id=conv_sid, la_chu=True))
+
+            def stamped(kind, **body):
+                # a frame of this chat, with the trace fields the page uses to match it to its turn
+                return {"type": kind, **body, "session_id": conv_sid, **context_runtime.event_fields(runtime_trace)}
+
+            async def quietly(coro):
+                # side notices of a closing run: their failure must not hide the run's own outcome
+                try:
+                    await coro
+                except Exception:
+                    pass
 
             async def emit(frame):
-                await ws.send_text(json.dumps(frame, ensure_ascii=False))
+                await frames.send_text(json.dumps(frame, ensure_ascii=False))
+
             try:
-                _kq = await _luot_quy_trinh(store, conv_sid, user_message, brain, slug, emit, resume=resume)
+                outcome = await _luot_quy_trinh(store, conv_sid, user_message, brain, slug, emit, resume=resume)
                 _CONTEXT_RUNTIME.finish(runtime_trace, "COMPLETED")
-                # Gọi từ khung Trò chuyện bằng lệnh "/" thì kết quả phải quay VỀ khung đó.
+                # Started from the main chat with a "/" command: the result goes back to that chat.
                 try:
-                    await _bao_ve_khung_goc(goc_chat, brain, "workflow", slug, conv_sid, _kq)
-                except Exception as _e:
-                    print(f"[bao khung goc] {type(_e).__name__}: {_e}", file=sys.stderr)
+                    await _bao_ve_khung_goc(goc_chat, brain, "workflow", slug, conv_sid, outcome)
+                except Exception as exc:
+                    print(f"[bao khung goc] {type(exc).__name__}: {exc}", file=sys.stderr)
             except asyncio.CancelledError:
                 _CONTEXT_RUNTIME.finish(runtime_trace, "CANCELLED", "cancelled")
-                _cau = "Đã dừng lần chạy này theo yêu cầu."
-                # Cột phải (và icon quay ở cột trái) sống bằng luồng `wf_event`, KHÔNG đọc tin
-                # chat. Bỏ khung này thì tiến độ đứng mãi ở "Đang chạy - Bước 1/3" cho một lần
-                # chạy vừa bị người dùng dừng: màn hình nói một đằng, sự thật một nẻo.
-                try:
-                    await send_raw({"type": "wf_event", "session_id": conv_sid,
-                                    "event": {"type": "stopped"}})
-                except Exception:
-                    pass
-                try:
-                    await _persist_turn(store, conv_sid, brain, user_message, _cau)
-                except Exception:
-                    pass
-                await send_raw({"type": "system", "content": _cau, "session_id": conv_sid,
-                                **context_runtime.event_fields(runtime_trace)})
-            except Exception as e:
-                _CONTEXT_RUNTIME.note_error(runtime_trace, type(e).__name__)
-                _CONTEXT_RUNTIME.finish(runtime_trace, "FAILED", type(e).__name__)
-                _cau = workflow_chat.tin_loi(None, "", f"{type(e).__name__}: {e}")
-                try:
-                    await _persist_turn(store, conv_sid, brain, user_message, _cau)
-                except Exception:
-                    pass
-                # Hỏng cũng phải báo về khung đã gọi: im lặng khi hỏng là kiểu hỏng tệ nhất,
-                # người dùng ngồi đợi một kết quả không bao giờ tới.
-                try:
-                    await _bao_ve_khung_goc(goc_chat, brain, "workflow", slug, conv_sid, _cau)
-                except Exception:
-                    pass
-                await send_raw({"type": "error", "content": _cau, "session_id": conv_sid,
-                                **context_runtime.event_fields(runtime_trace)})
+                notice = "Đã dừng lần chạy này theo yêu cầu."
+                # The right column (and the spinner on the left) follow the `wf_event` stream, not the chat
+                # messages. Without this frame a run the owner just stopped would show "running, step 1/3" forever.
+                await quietly(send_raw({"type": "wf_event", "session_id": conv_sid,
+                                        "event": {"type": "stopped"}}))
+                await quietly(_persist_turn(store, conv_sid, brain, user_message, notice))
+                await send_raw(stamped("system", content=notice))
+            except Exception as failure:
+                kind = type(failure).__name__
+                _CONTEXT_RUNTIME.note_error(runtime_trace, kind)
+                _CONTEXT_RUNTIME.finish(runtime_trace, "FAILED", kind)
+                notice = workflow_chat.tin_loi(None, "", f"{kind}: {failure}")
+                await quietly(_persist_turn(store, conv_sid, brain, user_message, notice))
+                # A failure reports back to the calling chat too: whoever started it would otherwise wait for a
+                # result that never comes.
+                await quietly(_bao_ve_khung_goc(goc_chat, brain, "workflow", slug, conv_sid, notice))
+                await send_raw(stamped("error", content=notice))
             finally:
-                turn_context.reset(_luot_token)
-                context_runtime.reset_trace(_trace_token)
-                await send_raw({"type": "turn_done", "session_id": conv_sid,
-                                **context_runtime.event_fields(runtime_trace)})
+                turn_context.reset(identity_binding)
+                context_runtime.reset_trace(trace_binding)
+                await send_raw(stamped("turn_done"))
                 _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
 
         async def run_voice_turn(conv_sid, user_message, brain, turn_tag, runtime_trace, conf,
