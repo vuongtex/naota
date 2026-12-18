@@ -3,12 +3,16 @@
     python tests/run.py github_gate      (no network; needs git and bash)
 
 Acceptance criteria covered here:
-  5. A local check that fails means no push (`ok` False with the failing command).
-  6. A diff carrying a token is blocked before commit, and the finding never repeats the secret.
-  7. A diff that adds `@pytest.mark.skip` or edits a workflow is flagged so auto-merge stops.
-Plus: repo rules reach every engine (trimmed, paths listed), CI commands are read from the workflows without the steps
-that must not run on the owner's machine, a missing tool is "skipped" not "passed", and the 400-line diff threshold
-ignores lockfiles.
+  5. A local check that fails means no push (`ok` False with the failing
+     command).
+  6. A diff carrying a token is blocked before commit, and the finding never
+     repeats the secret.
+  7. A diff that adds `@pytest.mark.skip` or edits a workflow is flagged so
+     auto-merge stops.
+Plus: repo rules reach every engine (trimmed, paths listed), CI commands are
+read from the workflows without the steps that must not run on the owner's
+machine, a missing tool is "skipped" not "passed", and the 400-line diff
+threshold ignores lockfiles.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -27,13 +31,13 @@ except Exception:
 
 import github_gate as g  # noqa: E402
 
-_fails = []
+_failures = []
 
 
 def check(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
 def git(args, cwd):
@@ -54,7 +58,7 @@ def repo(files):
     return d
 
 
-# ---- 7.1 Repo rules ----
+# == 7.1 Repo rules ==
 r = repo({'AGENTS.md': 'Rule A\n' * 10, 'CLAUDE.md': 'x' * 9000, 'src/a.py': 'a = 1\n'})
 rules = g.repo_rules(r)
 check('rule files are found', [Path(p).name for p in rules['files']] == ['AGENTS.md', 'CLAUDE.md'])
@@ -64,7 +68,7 @@ check(
 )
 check('a repo without rule files gives nothing', g.repo_rules(tempfile.mkdtemp())['text'] == '')
 
-# ---- 7.2 Commands from workflows ----
+# == 7.2 Commands from workflows ==
 wf = """
 name: CI
 on: [push, pull_request]
@@ -112,9 +116,10 @@ check(
     g.commands_from_workflow('on: [push\njobs: {') == [],
 )
 
-# A job for another OS cannot pass here: a macos-latest install smoke test hung on a Linux VPS and blocked the push of a
-# README change. Such jobs are left to CI, which has the real runner.
-wf_os = """on: [push, pull_request]
+# A job for another OS cannot pass here: a macos-latest install smoke test
+# hung on a Linux VPS and blocked the push of a README change. Such jobs are
+# left to CI, which has the real runner.
+workflow_os = """on: [push, pull_request]
 jobs:
   linux:
     runs-on: ubuntu-latest
@@ -146,20 +151,20 @@ jobs:
     steps:
       - run: echo unknown-runner
 """
-on_linux = [c['run'] for c in g.commands_from_workflow(wf_os, host='linux')]
+on_linux = [c['run'] for c in g.commands_from_workflow(workflow_os, host='linux')]
 check(
     'a Linux machine skips macOS and Windows jobs',
     on_linux == ['make test', 'echo linux-step', 'echo unknown-runner'],
 )
 check('a pwsh step is skipped off Windows', 'Get-ChildItem' not in on_linux)
-on_mac = [c['run'] for c in g.commands_from_workflow(wf_os, host='macos')]
+on_mac = [c['run'] for c in g.commands_from_workflow(workflow_os, host='macos')]
 check(
     'a Mac still runs its own job and the matrix one',
     'bash packaging/macos/bootstrap.sh' in on_mac
     and 'echo matrix-step' in on_mac
     and 'make test' not in on_mac,
 )
-on_win = [c['run'] for c in g.commands_from_workflow(wf_os, host='windows')]
+on_win = [c['run'] for c in g.commands_from_workflow(workflow_os, host='windows')]
 check(
     'Windows runs its own job and the matrix one, not the Ubuntu ones',
     './build.ps1' in on_win and 'echo matrix-step' in on_win and 'make test' not in on_win,
@@ -183,7 +188,7 @@ check(
     'a Python repo with tests gets pytest', any('pytest' in c['run'] for c in g.suggest_checks(r3))
 )
 
-# ---- run_checks and classify ----
+# == run_checks and classify ==
 res = g.run_checks(
     r,
     [
@@ -210,7 +215,7 @@ check(
     slow[0]['status'] == 'fail' and slow[0]['seconds'] < 25,
 )
 
-# ---- 7.3 Secrets ----
+# == 7.3 Secrets ==
 tok = 'ghp_' + 'A1b2C3d4' * 5
 d = f"""diff --git a/config.py b/config.py
 --- a/config.py
@@ -250,7 +255,7 @@ for s in ['sk-ant-' + 'x' * 30, 'AKIA' + 'ABCDEFGHIJKLMNOP', '-----BEGIN OPENSSH
         bool(g.secret_scan(f'diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -0,0 +1 @@\n+{s}\n')),
     )
 
-# ---- 7.4 Cheats ----
+# == 7.4 Cheats ==
 cheat = """diff --git a/tests/test_x.py b/tests/test_x.py
 --- a/tests/test_x.py
 +++ b/tests/test_x.py
@@ -281,13 +286,13 @@ diff --git a/web/app.ts b/web/app.ts
 @@ -0,0 +1 @@
 +// @ts-nocheck
 """
-kinds = {c['kind'] for c in g.cheat_scan(cheat)}
-check('criterion 7: an added skip marker is flagged', 'test skipped' in kinds)
-check('criterion 7: an edited workflow is flagged', 'workflow edited' in kinds)
-check('a deleted test file is flagged', 'test file deleted' in kinds)
-check('a removed test function is flagged', 'test removed' in kinds)
-check('a loosened coverage threshold is flagged', 'coverage threshold changed' in kinds)
-check('a file-wide lint disable is flagged', 'lint disabled for a whole file' in kinds)
+categories = {c['kind'] for c in g.cheat_scan(cheat)}
+check('criterion 7: an added skip marker is flagged', 'test skipped' in categories)
+check('criterion 7: an edited workflow is flagged', 'workflow edited' in categories)
+check('a deleted test file is flagged', 'test file deleted' in categories)
+check('a removed test function is flagged', 'test removed' in categories)
+check('a loosened coverage threshold is flagged', 'coverage threshold changed' in categories)
+check('a file-wide lint disable is flagged', 'lint disabled for a whole file' in categories)
 check(
     'an ordinary code change is not flagged',
     g.cheat_scan(
@@ -307,16 +312,16 @@ check(
     ],
 )
 
-# ---- 7.6 Diff size ----
+# == 7.6 Diff size ==
 big = (
     'diff --git a/package-lock.json b/package-lock.json\n--- a/package-lock.json\n+++ b/package-lock.json\n'
-    + ''.join(f'+l{i}\n' for i in range(900))
+    + ''.join(f'+l{index}\n' for index in range(900))
     + 'diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n'
-    + ''.join(f'+x{i}\n' for i in range(12))
+    + ''.join(f'+x{index}\n' for index in range(12))
 )
 check('lockfile lines do not count toward the diff size', g.diff_size(big) == 12)
 
-# ---- run_gate end to end on a real repo ----
+# == run_gate end to end on a real repo ==
 w = repo({'src/a.py': 'a = 1\n', 'check.sh': "grep -q 'a = 2' src/a.py\n"})
 checks = [{'name': 'check', 'run': 'bash check.sh'}]
 Path(w, 'src/a.py').write_text('a = 3\n', encoding='utf-8')
@@ -346,7 +351,7 @@ git(['checkout', '-q', '--', '.'], w)
 check('the gate leaves no stray changes behind', g.run_gate(w, 'main', [])['empty'] is True)
 
 print()
-if _fails:
-    print(f'FAIL {len(_fails)} test: ' + ', '.join(_fails))
+if _failures:
+    print(f'FAIL {len(_failures)} test: ' + ', '.join(_failures))
     sys.exit(1)
 print('TẤT CẢ PASS')

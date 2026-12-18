@@ -1,15 +1,19 @@
-"""GitHub inside chat: a PRIVATE repo keeps working after its base branch moves.
+"""GitHub inside chat: a PRIVATE repo keeps working after its base branch
+moves.
 
     python tests/run.py github_private_partial_clone      (no network: local fake GitHub over HTTP; needs git)
 
-Naota clones with `--filter=blob:none`, so the clone holds the file contents of what was checked out at clone time and
-nothing newer: a later `git fetch` brings commits and trees only. The first checkout that needs a newer file makes git
-fetch that content by itself, from origin, in the middle of the command. On a private repo that hidden fetch needs
-the token like any other; without it, attaching the repo to a new chat failed with "could not read Username"
-(owner, 12/11/2026).
+Naota clones with `--filter=blob:none`, so the clone holds the file contents
+of what was checked out at clone time and nothing newer: a later `git fetch`
+brings commits and trees only. The first checkout that needs a newer file
+makes git fetch that content by itself, from origin, in the middle of the
+command. On a private repo that hidden fetch needs the token like any other;
+without it, attaching the repo to a new chat failed with "could not read
+Username" (owner, 12/11/2026).
 
-The other GitHub tests use `file://` remotes, which ignore the filter and never ask for a token, so they could not see
-this. Here the remote is served over HTTP and refuses every request that does not carry the token.
+The other GitHub tests use `file://` remotes, which ignore the filter and
+never ask for a token, so they could not see this. Here the remote is served
+over HTTP and refuses every request that does not carry the token.
 
 Covered, each one a checkout Naota runs itself:
   1. Attaching to a new chat after a commit landed on the default branch.
@@ -37,37 +41,37 @@ os.environ['NAOTA_GITHUB_API'] = fake.url
 import github_repos as r  # noqa: E402
 import github_work as w  # noqa: E402
 
-_fails = []
+_failures = []
 
 
 def check(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
 def attempt(fn, *a):
     """ "" when the call went through, the refusal text otherwise."""
     try:
         fn(*a)
-    except r.RepoError as e:
-        return str(e) or 'failed'
+    except r.RepoError as error:
+        return str(error) or 'failed'
     return ''
 
 
 def missing_blobs(clone):
-    out = git(['rev-list', '--objects', '--all', '--missing=print'], clone).stdout
-    return [line for line in out.splitlines() if line.startswith('?')]
+    output = git(['rev-list', '--objects', '--all', '--missing=print'], clone).stdout
+    return [line for line in output.splitlines() if line.startswith('?')]
 
 
 BRAIN = tempfile.mkdtemp(prefix='brain-')
 r.connect(GOOD_TOKEN)
 fake.add_repo('acme/secret', files={'README.md': 'x\n', 'src/a.py': 'a = 1\n'})
 fake.add_branch('acme/secret', 'dev', 'DEV.md', 'only on dev\n')
-url = fake.serve_private('acme/secret')
+address = fake.serve_private('acme/secret')
 
-# ---- the setup really behaves like a private repo on github.com ----
-anon = git(['ls-remote', url], BRAIN, check=False)
+# == the setup really behaves like a private repo on github.com ==
+anon = git(['ls-remote', address], BRAIN, check=False)
 check('the remote refuses a caller without the token', anon.returncode != 0)
 
 r.attach('c1', BRAIN, BRAIN, ['acme/secret'])
@@ -83,10 +87,13 @@ check(
     GOOD_TOKEN not in git(['remote', 'get-url', 'origin'], clone).stdout,
 )
 
-# ---- 1. a commit lands on main, then a second chat attaches the same repo ----
+# == 1. a commit lands on main, then a second chat attaches the same repo ==
 fake.push_to_default('acme/secret', 'NEW.md', 'landed after the clone\n')
-err = attempt(r.attach, 'c2', BRAIN, BRAIN, ['acme/secret'])
-check(f"attaching to a new chat works after the base moved{': ' + err if err else ''}", not err)
+failure = attempt(r.attach, 'c2', BRAIN, BRAIN, ['acme/secret'])
+check(
+    f"attaching to a new chat works after the base moved{': ' + failure if failure else ''}",
+    not failure,
+)
 repos2 = r.session_repos('c2', BRAIN)
 wt2 = Path(repos2[0]['worktree']) if repos2 and repos2[0].get('worktree') else None
 check(
@@ -96,13 +103,13 @@ check(
     and (wt2 / 'NEW.md').read_text() == 'landed after the clone\n',
 )
 
-# ---- 2. "Change branch": the other branch's files were never downloaded ----
-err = attempt(r.set_base, 'c1', BRAIN, 'acme/secret', 'dev')
-check(f"a chat can move onto another base branch{': ' + err if err else ''}", not err)
+# == 2. "Change branch": the other branch's files were never downloaded ==
+failure = attempt(r.set_base, 'c1', BRAIN, 'acme/secret', 'dev')
+check(f"a chat can move onto another base branch{': ' + failure if failure else ''}", not failure)
 wt1 = Path(repo['worktree'])
 check("the worktree then holds that branch's file", (wt1 / 'DEV.md').is_file())
 
-# ---- 3. after a merge the chat's branch restarts from the updated base ----
+# == 3. after a merge the chat's branch restarts from the updated base ==
 fake.push_to_default('acme/secret', 'MERGED.md', 'the merged work\n')
 if wt2:
     head = git(['rev-parse', 'HEAD'], wt2).stdout.strip()
@@ -124,17 +131,20 @@ if wt2:
 else:
     check('the branch restarts from the updated base', False)
 
-# ---- the token still never reaches the disk or the model's shell ----
+# == the token still never reaches the disk or the model's shell ==
 config_text = (Path(clone) / '.git' / 'config').read_text()
 check(
     "the clone's git config holds no token",
     GOOD_TOKEN not in config_text and 'extraheader' not in config_text.lower(),
 )
-check('every request git made carried the token', all(ok for _path, ok in fake.git_requests[1:]))
+check(
+    'every request git made carried the token',
+    all(passed for _path, passed in fake.git_requests[1:]),
+)
 
 fake.close()
 print()
-if _fails:
-    print(f'FAIL {len(_fails)} test: ' + ', '.join(_fails))
+if _failures:
+    print(f'FAIL {len(_failures)} test: ' + ', '.join(_failures))
     sys.exit(1)
 print('TẤT CẢ PASS')
