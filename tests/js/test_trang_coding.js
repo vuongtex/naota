@@ -363,8 +363,8 @@ check(
 check('vẫn dán được đường dẫn dài rồi Enter', /fp-go/.test(FP_MA) && /key !== "Enter"/.test(FP_MA));
 check(
   'a pin error shows IN the picker and keeps it open',
-  /chon: function \(p\) \{ return (?:pin|pinTo)\(p\); \}/.test(CF) &&
-    /return \(d && d\.error\) \|\| tw\("cp\.pin_failed"\)/.test(CF) &&
+  /chon: \(path\) => pinTo\(path\)/.test(CF) &&
+    /return \(reply && reply\.error\) \|\| tr\('cp\.pin_failed'\)/.test(CF) &&
     /if \(loi\) \{ mach\(loi, true\); return; \}/.test(FP_MA),
 );
 check(

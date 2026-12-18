@@ -514,7 +514,8 @@ function makeEnv(o) {
       return (
         /class="cp-pin-open"/.test(cf) &&
         /class="cp-pin-x"/.test(cf) &&
-        /closest\("\.cp-pin-x"\)\) \{\s*pin\(""\)/.test(cf)
+        /closest\('\.cp-pin-x'\)\) \{\s*unpinFromChip\(\)/.test(cf) &&
+        /const unpinFromChip = \(\) => \{\s*pin\(''\)/.test(cf)
       );
     })(),
   );
