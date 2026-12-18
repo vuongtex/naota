@@ -20,273 +20,270 @@ staging sweep (3 days). Now:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import json, os, tempfile, time
+import json
+import os
+import tempfile
+import time
 from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-chat-delete-files-')
 BRAINS = Path(tempfile.mkdtemp(prefix='naota-chat-delete-files-brains-')).resolve()
 os.environ['BRAINS_DIR'] = str(BRAINS)
-BR_val = BRAINS / 'Brain Default'
-(BR_val / 'Naota' / 'loops').mkdir(parents=True)
+BRAIN_DIR = BRAINS / 'Brain Default'
+(BRAIN_DIR / 'Naota' / 'loops').mkdir(parents=True)
 
 import main  # noqa: E402
 import chat_delete_files as C  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-breaks = list()
+fails = []
 
 
-def verify(name, predicate, additional='') -> None:
+def check(name, cond, extra='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
+        ('ok   ' if cond else 'FAIL ')
         + name
-        + (f'  [{str(additional)[:400]}]' if additional and not predicate else '')
+        + (f'  [{str(extra)[:400]}]' if extra and not cond else '')
     )
-    if not predicate:
-        breaks.append(name)
+    if not cond:
+        fails.append(name)
 
 
-STG_val = Path(main.STAGING)
-STG_val.mkdir(parents=True, exist_ok=True)
-current = time.time()
+STG = Path(main.STAGING)
+STG.mkdir(parents=True, exist_ok=True)
+NOW = time.time()
 
 
-def staged_fn(name, data=b'x' * 10, elapsed_age=0.0):
-    pth = STG_val / name
-    pth.write_bytes(data)
-    os.utime(pth, (current - elapsed_age, current - elapsed_age))
-    return pth
+def staged(name, data=b'x' * 10, age=0.0):
+    path = STG / name
+    path.write_bytes(data)
+    os.utime(path, (NOW - age, NOW - age))
+    return path
 
 
-def block_fn(*locations):
+def block(*paths):
     """The block the main chat puts in front of a message with files
     (dashboard/app.js tinDocFile)."""
     return (
         '[File đính kèm để ĐỌC (đường dẫn):\n'
-        + '\n'.join('- ' + str(pth) for pth in locations)
+        + '\n'.join('- ' + str(path) for path in paths)
         + '\nMặc định: chỉ đọc]\n\nxem giúp'
     )
 
 
 # == 1. Which staged files a text points at ==
-a = staged_fn('ảnh căn cước (1).png')
-second = staged_fn('hop dong.pdf')
-ch2 = staged_fn('note.txt')
-outside_val = BR_val / 'Sources' / 'goc.pdf'
-outside_val.parent.mkdir(parents=True)
-outside_val.write_bytes(b'brain file')
-confidential = Path(tempfile.mkdtemp(prefix='naota-chat-delete-files-out-')) / 'secret.txt'
-confidential.write_text('keep me', encoding='utf-8')
+a = staged('ảnh căn cước (1).png')
+pdf = staged('hop dong.pdf')
+note = staged('note.txt')
+outside = BRAIN_DIR / 'Sources' / 'goc.pdf'
+outside.parent.mkdir(parents=True)
+outside.write_bytes(b'brain file')
+secret = Path(tempfile.mkdtemp(prefix='naota-chat-delete-files-out-')) / 'secret.txt'
+secret.write_text('keep me', encoding='utf-8')
 try:
-    os.symlink(confidential, STG_val / 'link.txt')
-    have_ref = True
+    os.symlink(secret, STG / 'link.txt')
+    have_link = True
 except OSError:
-    have_ref = False
+    have_link = False
 
-received = C.files_of([(current, block_fn(a, second, outside_val))], STG_val)
-verify(
+got = C.files_of([(NOW, block(a, pdf, outside))], STG)
+check(
     'the attached-file block: both staged files, names with spaces and accents',
-    set(received) == {a.name, second.name},
-    received,
+    set(got) == {a.name, pdf.name},
+    got,
 )
-verify(
+check(
     'a brain file named in the same block is not a sent file',
-    all(str(outside_val) != val[0] for val in received.values()),
+    all(str(outside) != dest[0] for dest in got.values()),
 )
-received = C.files_of([(current, 'đã đọc xong ' + str(ch2) + '. Còn gì nữa không?')], STG_val)
-verify(
-    'a path inside a sentence is cut back to the real file', set(received) == {'note.txt'}, received
-)
-received = C.files_of(
-    [(current, '{"name": "naota_read_file", "input": {"path": "' + str(second) + '"}}')], STG_val
-)
-verify('a path inside a tool call', set(received) == {'hop dong.pdf'}, received)
-lengthy_end_part = str(ch2) + ' ' + ' '.join(['chữ'] * 30000)
-t0_val = time.time()
-received = C.files_of([(current, lengthy_end_part)], STG_val)
-verify(
+got = C.files_of([(NOW, 'đã đọc xong ' + str(note) + '. Còn gì nữa không?')], STG)
+check('a path inside a sentence is cut back to the real file', set(got) == {'note.txt'}, got)
+got = C.files_of([(NOW, '{"name": "naota_read_file", "input": {"path": "' + str(pdf) + '"}}')], STG)
+check('a path inside a tool call', set(got) == {'hop dong.pdf'}, got)
+long_tail = str(note) + ' ' + ' '.join(['chữ'] * 30000)
+started = time.time()
+got = C.files_of([(NOW, long_tail)], STG)
+check(
     'CANARY: a path followed by a very long sentence neither raises nor stalls',
-    set(received) == {'note.txt'} and time.time() - t0_val < 2.0,
-    (received, time.time() - t0_val),
+    set(got) == {'note.txt'} and time.time() - started < 2.0,
+    (got, time.time() - started),
 )
-verify(
+check(
     'a Windows separator after the folder is read too',
-    any(mat.endswith('\\') for mat in C._roots(STG_val)),
+    any(root.endswith('\\') for root in C._roots(STG)),
 )
-received = C.files_of(
+got = C.files_of(
     [
-        (current, str(STG_val) + '/../' + confidential.name),
-        (current, str(STG_val) + '/missing.png'),
+        (NOW, str(STG) + '/../' + secret.name),
+        (NOW, str(STG) + '/missing.png'),
     ],
-    STG_val,
+    STG,
 )
-verify('CANARY: a path trick or a file that is not there is never taken', received == {}, received)
-if have_ref:
-    verify(
+check('CANARY: a path trick or a file that is not there is never taken', got == {}, got)
+if have_link:
+    check(
         'CANARY: a symlink in staging is never taken',
-        C.files_of([(current, str(STG_val / 'link.txt'))], STG_val) == {},
+        C.files_of([(NOW, str(STG / 'link.txt'))], STG) == {},
     )
-verify('no text, nothing', C.files_of([(current, None), (current, '')], STG_val) == {})
+check('no text, nothing', C.files_of([(NOW, None), (NOW, '')], STG) == {})
 
 # == 2. Names come back ==
-brand_new = staged_fn('image.jpg')  # a new upload, still waiting in some composer
-received = C.files_of([(current - 4 * 86400, block_fn(brand_new))], STG_val)
-verify(
+fresh = staged('image.jpg')  # a new upload, still waiting in some composer
+got = C.files_of([(NOW - 4 * 86400, block(fresh))], STG)
+check(
     'CANARY: a message older than the file never takes it (an earlier image.jpg)',
-    received == {},
-    received,
+    got == {},
+    got,
 )
-found_val = C.files_of([(current, block_fn(brand_new))], STG_val)
-verify('a message written after the upload takes it', set(found_val) == {'image.jpg'}, found_val)
-verify(
+found = C.files_of([(NOW, block(fresh))], STG)
+check('a message written after the upload takes it', set(found) == {'image.jpg'}, found)
+check(
     'an older mention elsewhere does not shield it',
-    C.still_mentioned(found_val, [(current - 4 * 86400, 'image.jpg')]) == set(),
+    C.still_mentioned(found, [(NOW - 4 * 86400, 'image.jpg')]) == set(),
 )
-verify(
+check(
     'a newer mention elsewhere does',
-    C.still_mentioned(found_val, [(current + 5, 'xem image.jpg')]) == {'image.jpg'},
+    C.still_mentioned(found, [(NOW + 5, 'xem image.jpg')]) == {'image.jpg'},
 )
-verify(
+check(
     'open background work (no time) always does',
-    C.still_mentioned(found_val, [(None, 'gửi image.jpg')]) == {'image.jpg'},
+    C.still_mentioned(found, [(None, 'gửi image.jpg')]) == {'image.jpg'},
 )
 
 # == 3. Deleting a chat through the route ==
-caller = TestClient(main.app, base_url='http://127.0.0.1:8080')
+client = TestClient(main.app, base_url='http://127.0.0.1:8080')
 H = {'origin': 'http://127.0.0.1:8080'}
-repo = main.get_store()
+store = main.get_store()
 
 
-def dialog(*strings):
-    sess_id = repo.create_session(brain=str(BR_val))
-    for tmv in strings:
-        repo.append_message(sess_id, 'user', tmv)
-    return sess_id
+def chat(*texts):
+    sid = store.create_session(brain=str(BRAIN_DIR))
+    for text in texts:
+        store.append_message(sid, 'user', text)
+    return sid
 
 
-def remove2(sess_id):
-    ret = caller.post(f'/sessions/{sess_id}/delete', headers=H)
-    return ret.status_code, (ret.json() if ret.status_code == 200 else ret.text)
+def delete(sid):
+    reply = client.post(f'/sessions/{sid}/delete', headers=H)
+    return reply.status_code, (reply.json() if reply.status_code == 200 else reply.text)
 
 
-only_val = staged_fn('chi-o-day.jpg', b'y' * 2048, elapsed_age=5)
-shared_val = staged_fn('dung-chung.png', elapsed_age=5)
-s1_val = dialog(block_fn(only_val, shared_val, outside_val), 'ok')
-s2_val = dialog(block_fn(shared_val))
-program, jdx = remove2(s1_val)
-verify(
+only = staged('chi-o-day.jpg', b'y' * 2048, age=5)
+shared = staged('dung-chung.png', age=5)
+first_dialog = chat(block(only, shared, outside), 'ok')
+second_dialog = chat(block(shared))
+code, status = delete(first_dialog)
+check(
     'the route answers ok and counts the files it removed',
-    program == 200 and jdx.get('ok') and jdx.get('files_removed') == 1,
-    jdx,
+    code == 200 and status.get('ok') and status.get('files_removed') == 1,
+    status,
 )
-verify('the file sent only in this chat is gone', not only_val.exists())
-verify('CANARY: a file another chat still mentions stays', shared_val.exists())
-verify('CANARY: a brain file the chat mentioned stays', outside_val.exists())
-verify('the chat itself is gone', repo.get_session(s1_val) is None)
-program, jdx = remove2(s2_val)
-verify(
+check('the file sent only in this chat is gone', not only.exists())
+check('CANARY: a file another chat still mentions stays', shared.exists())
+check('CANARY: a brain file the chat mentioned stays', outside.exists())
+check('the chat itself is gone', store.get_session(first_dialog) is None)
+code, status = delete(second_dialog)
+check(
     'deleting the last chat that mentions it removes the shared file',
-    not shared_val.exists() and jdx.get('files_removed') == 1,
-    jdx,
+    not shared.exists() and status.get('files_removed') == 1,
+    status,
 )
 
-waiting_val = staged_fn('image.jpg', elapsed_age=0)
-os.utime(waiting_val, (current + 3600, current + 3600))  # uploaded later than the old chat below
-prior_dialog = dialog(block_fn(waiting_val))
-program, jdx = remove2(prior_dialog)
-verify(
+waiting = staged('image.jpg', age=0)
+os.utime(waiting, (NOW + 3600, NOW + 3600))  # uploaded later than the old chat below
+old_chat = chat(block(waiting))
+code, status = delete(old_chat)
+check(
     'CANARY: deleting an old chat leaves a newer upload of the same name',
-    waiting_val.exists() and jdx.get('files_removed') == 0,
-    jdx,
+    waiting.exists() and status.get('files_removed') == 0,
+    status,
 )
 
-preserved = staged_fn('luu-tru.png', elapsed_age=5)
-s3_val = dialog(block_fn(preserved))
-caller.post(f'/sessions/{s3_val}/archive', data={'archived': '1'}, headers=H)
-verify('archiving keeps the files', preserved.exists())
+kept = staged('luu-tru.png', age=5)
+third_dialog = chat(block(kept))
+client.post(f'/sessions/{third_dialog}/archive', data={'archived': '1'}, headers=H)
+check('archiving keeps the files', kept.exists())
 
-for caption, build in (
+for label, make in (
     (
         'an open Kanban task',
         lambda name: main.tasks_feature.store.enqueue(
-            str(BR_val), 'Gửi file cho khách', 'Gửi ' + name + ' cho khách lúc 9h'
+            str(BRAIN_DIR), 'Gửi file cho khách', 'Gửi ' + name + ' cho khách lúc 9h'
         ),
     ),
     (
         'a reminder',
-        lambda name: (BR_val / 'Naota' / 'reminders.json').write_text(
+        lambda name: (BRAIN_DIR / 'Naota' / 'reminders.json').write_text(
             json.dumps([{'text': 'nhắc gửi ' + name}], ensure_ascii=False), encoding='utf-8'
         ),
     ),
     (
         'a loop',
-        lambda name: (BR_val / 'Naota' / 'loops' / 'gui-file.md').write_text(
+        lambda name: (BRAIN_DIR / 'Naota' / 'loops' / 'gui-file.md').write_text(
             '---\nenabled: false\n---\nMỗi sáng gửi ' + name + '\n', encoding='utf-8'
         ),
     ),
 ):
-    name = 'cho-' + caption.split()[-1].lower() + '.pdf'
-    handle = staged_fn(name, elapsed_age=5)
-    sess_id = dialog(block_fn(handle))
-    build(name)
-    program, jdx = remove2(sess_id)
-    verify(
-        f'CANARY: a file {caption} still names stays',
-        program == 200 and handle.exists() and repo.get_session(sess_id) is None,
-        jdx,
+    name = 'cho-' + label.split()[-1].lower() + '.pdf'
+    staged_one = staged(name, age=5)
+    sid = chat(block(staged_one))
+    make(name)
+    code, status = delete(sid)
+    check(
+        f'CANARY: a file {label} still names stays',
+        code == 200 and staged_one.exists() and store.get_session(sid) is None,
+        status,
     )
 
-initial_value_documents_of = C.files_of
+orig_files_of = C.files_of
 C.files_of = lambda *a, **k: (_ for _ in ()).throw(RuntimeError('boom'))
 try:
-    remaining = staged_fn('loi-doc.png', elapsed_age=5)
-    s4_val = dialog(block_fn(remaining))
-    program, jdx = remove2(s4_val)
-    verify(
+    left = staged('loi-doc.png', age=5)
+    fourth_dialog = chat(block(left))
+    code, status = delete(fourth_dialog)
+    check(
         'a failure reading the files never fails the delete, and keeps them',
-        program == 200
-        and jdx.get('ok')
-        and remaining.exists()
-        and repo.get_session(s4_val) is None,
-        jdx,
+        code == 200
+        and status.get('ok')
+        and left.exists()
+        and store.get_session(fourth_dialog) is None,
+        status,
     )
 finally:
-    C.files_of = initial_value_documents_of
+    C.files_of = orig_files_of
 
-initial_value_queued = main._pending_work_texts
+orig_pending = main._pending_work_texts
 main._pending_work_texts = lambda: (_ for _ in ()).throw(OSError('unreadable'))
 try:
-    remaining = staged_fn('loi-viec-nen.png', elapsed_age=5)
-    s5_val = dialog(block_fn(remaining))
-    program, jdx = remove2(s5_val)
-    verify(
+    left = staged('loi-viec-nen.png', age=5)
+    fifth_dialog = chat(block(left))
+    code, status = delete(fifth_dialog)
+    check(
         'background work that cannot be read keeps every file',
-        program == 200 and remaining.exists(),
-        jdx,
+        code == 200 and left.exists(),
+        status,
     )
 finally:
-    main._pending_work_texts = initial_value_queued
+    main._pending_work_texts = orig_pending
 
-swap_val = staged_fn('doi-giua-chung.png', elapsed_age=5)
-received = C.files_of([(current, block_fn(swap_val))], STG_val)
-os.utime(swap_val, (current + 10, current + 10))  # replaced by a new upload between the two steps
-verify(
+swap = staged('doi-giua-chung.png', age=5)
+got = C.files_of([(NOW, block(swap))], STG)
+os.utime(swap, (NOW + 10, NOW + 10))  # replaced by a new upload between the two steps
+check(
     'a file replaced between the two steps is kept',
-    C.remove(received)['files'] == 0 and swap_val.exists(),
+    C.remove(got)['files'] == 0 and swap.exists(),
 )
 
 # == 4. The words ==
-for locale, term in (('vi', 'file đã gửi'), ('en', 'files sent')):
-    entry = json.loads(
-        (ROOT / 'dashboard' / 'i18n' / (locale + '.json')).read_text(encoding='utf-8')
-    )
-    verify(
-        locale + ': the delete confirmation says the sent files go too',
-        term in entry.get('sess.del_ask', ''),
+for lang, word in (('vi', 'file đã gửi'), ('en', 'files sent')):
+    entry = json.loads((ROOT / 'dashboard' / 'i18n' / (lang + '.json')).read_text(encoding='utf-8'))
+    check(
+        lang + ': the delete confirmation says the sent files go too',
+        word in entry.get('sess.del_ask', ''),
         entry.get('sess.del_ask'),
     )
 
-verify(
+check(
     'no em or en dash in the new files',
     not any(
         ch
@@ -296,8 +293,8 @@ verify(
     ),
 )
 
-print('')
-if breaks:
-    print(f'FAIL - test_chat_delete_files: {len(breaks)}')
+print()
+if fails:
+    print(f'FAIL - test_chat_delete_files: {len(fails)}')
     raise SystemExit(1)
 print('ALL PASS')

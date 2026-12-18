@@ -4,141 +4,143 @@ import asyncio
 from chat_runtime import ChatRuntime
 
 
-async def _gather(goal, event) -> None:
-    goal.append(event)
+async def _collect(target, event) -> None:
+    target.append(event)
 
 
-def test_work_outlasts_caller_drop_link_and_reruns_capture() -> None:
-    async def situation() -> None:
-        rt_core = ChatRuntime()
-        release_val = asyncio.Event()
-        received_val = list()
+def test_job_survives_client_disconnect_and_replays_snapshot() -> None:
+    async def scenario() -> None:
+        runtime = ChatRuntime()
+        release = asyncio.Event()
+        received = []
 
-        async def labor() -> None:
-            await release_val.wait()
+        async def work() -> None:
+            await release.wait()
 
-        job_item = asyncio.create_task(labor())
-        rt_core.register_job('sid-1', job_item, 'chat:turn-1')
-        rt_core.add_client('tab-1', lambda event: _gather(received_val, event))
+        task = asyncio.create_task(work())
+        runtime.register_job('sid-1', task, 'chat:turn-1')
+        runtime.add_client('tab-1', lambda event: _collect(received, event))
 
-        await rt_core.publish({'type': 'stream', 'session_id': 'sid-1', 'content': 'dang chay'})
-        rt_core.remove_client('tab-1')
+        await runtime.publish({'type': 'stream', 'session_id': 'sid-1', 'content': 'dang chay'})
+        runtime.remove_client('tab-1')
 
-        assert not job_item.cancelled()
-        assert not job_item.done()
-        assert rt_core.snapshot() == [{'session_id': 'sid-1', 'text': 'dang chay'}]
+        assert not task.cancelled()
+        assert not task.done()
+        assert runtime.snapshot() == [{'session_id': 'sid-1', 'text': 'dang chay'}]
 
-        rejoined = list()
-        rt_core.add_client('tab-2', lambda event: _gather(rejoined, event))
-        await rt_core.publish({'type': 'stream', 'session_id': 'sid-1', 'content': ' tiep'})
-        assert rejoined[-1]['content'] == ' tiep'
-        assert rt_core.snapshot() == [{'session_id': 'sid-1', 'text': 'dang chay tiep'}]
+        reconnected = []
+        runtime.add_client('tab-2', lambda event: _collect(reconnected, event))
+        await runtime.publish({'type': 'stream', 'session_id': 'sid-1', 'content': ' tiep'})
+        assert reconnected[-1]['content'] == ' tiep'
+        assert runtime.snapshot() == [{'session_id': 'sid-1', 'text': 'dang chay tiep'}]
 
-        release_val.set()
-        await job_item
-        rt_core.finish_job('sid-1', job_item)
-        assert rt_core.snapshot() == []
+        release.set()
+        await task
+        runtime.finish_job('sid-1', task)
+        assert runtime.snapshot() == []
 
-    asyncio.run(situation())
+    asyncio.run(scenario())
 
 
-def test_halt_aborts_only_chosen_conv() -> None:
-    async def situation() -> None:
-        rt_core = ChatRuntime()
-        keep_held = asyncio.Event()
+def test_stop_cancels_only_selected_session() -> None:
+    async def scenario() -> None:
+        runtime = ChatRuntime()
+        hold = asyncio.Event()
 
-        async def labor() -> None:
-            await keep_held.wait()
+        async def work() -> None:
+            await hold.wait()
 
-        initial = asyncio.create_task(labor())
-        other2 = asyncio.create_task(labor())
-        rt_core.register_job('sid-1', initial, 'chat:first')
-        rt_core.register_job('sid-2', other2, 'chat:second')
+        first = asyncio.create_task(work())
+        second = asyncio.create_task(work())
+        runtime.register_job('sid-1', first, 'chat:first')
+        runtime.register_job('sid-2', second, 'chat:second')
 
-        assert rt_core.cancel_session('sid-1') == 'chat:first'
+        assert runtime.cancel_session('sid-1') == 'chat:first'
         await asyncio.sleep(0)
-        assert initial.cancelled()
-        assert not other2.done()
+        assert first.cancelled()
+        assert not second.done()
 
-        other2.cancel()
-        await asyncio.gather(other2, return_exceptions=True)
+        second.cancel()
+        await asyncio.gather(second, return_exceptions=True)
 
-    asyncio.run(situation())
+    asyncio.run(scenario())
 
 
-def test_sluggish_screen_gets_flow_parts_collapsed_not_lost() -> None:
+def test_slow_page_gets_stream_pieces_folded_not_dropped() -> None:
     """A page that falls behind while an answer streams token by token is not
     dropped at BACKLOG_MAX; the queued pieces of one answer fold into one event,
     in order, and nothing else is merged."""
     import chat_runtime as cr
 
-    async def situation() -> None:
-        rt_core = ChatRuntime()
-        guard = asyncio.Event()
-        received2 = list()
-        lost = list()
+    async def scenario() -> None:
+        runtime = ChatRuntime()
+        gate = asyncio.Event()
+        got = []
+        dropped = []
 
-        async def sluggish(event) -> None:
-            await guard.wait()
-            received2.append(event)
+        async def slow(event) -> None:
+            await gate.wait()
+            got.append(event)
 
-        rt_core.add_client('phone', sluggish, lambda: lost.append(True))
-        num = cr.BACKLOG_MAX * 3
-        prior_await_for = cr.SEND_WAIT_S
+        runtime.add_client('phone', slow, lambda: dropped.append(True))
+        total = cr.BACKLOG_MAX * 3
+        old_wait = cr.SEND_WAIT_S
         cr.SEND_WAIT_S = 0.001
         try:
-            for idx in range(num):
-                await rt_core.publish(
+            for idx in range(total):
+                await runtime.publish(
                     {'type': 'stream', 'session_id': 's', 'content': 'ab', 'tts': False}
                 )
-            await rt_core.publish({'type': 'tool_call', 'session_id': 's', 'tool': 'Bash'})
-            await rt_core.publish(
+            await runtime.publish({'type': 'tool_call', 'session_id': 's', 'tool': 'Bash'})
+            await runtime.publish(
                 {'type': 'stream', 'session_id': 's', 'content': 'Z', 'tts': False}
             )
-            await rt_core.publish(
+            await runtime.publish(
                 {'type': 'stream', 'session_id': 'other', 'content': 'Q', 'tts': False}
             )
         finally:
-            cr.SEND_WAIT_S = prior_await_for
-        guard.set()
+            cr.SEND_WAIT_S = old_wait
+        gate.set()
         for _ in range(50):
             await asyncio.sleep(0)
-        assert not lost
-        assert [exc['type'] for exc in received2] == [
+        assert not dropped
+        assert [msg['type'] for msg in got] == [
             'stream',
             'stream',
             'tool_call',
             'stream',
             'stream',
         ]
-        assert received2[0]['content'] + received2[1]['content'] == 'ab' * num
+        assert got[0]['content'] + got[1]['content'] == 'ab' * total
         assert (
-            received2[3]['content'] == 'Z'
-            and received2[4]['content'] == 'Q'
-            and received2[4]['session_id'] == 'other'
+            got[3]['content'] == 'Z'
+            and got[4]['content'] == 'Q'
+            and got[4]['session_id'] == 'other'
         )
 
-    asyncio.run(situation())
+    asyncio.run(scenario())
 
 
-def test_collapsing_never_edits_an_signal_another_screen_holds() -> None:
+def test_folding_never_edits_an_event_another_page_holds() -> None:
     from collections import deque
     from chat_runtime import _xep_hang
 
-    initial = {'type': 'stream', 'session_id': 's', 'content': 'a'}
-    alternate_screen = deque([initial])
-    this_screen = deque([initial])
-    _xep_hang(this_screen, {'type': 'stream', 'session_id': 's', 'content': 'b'})
-    assert this_screen[-1]['content'] == 'ab'
-    assert initial['content'] == 'a' and alternate_screen[0]['content'] == 'a'
-    _xep_hang(this_screen, {'type': 'stream', 'session_id': 's', 'content': 'c', 'tts': True})
-    assert len(this_screen) == 2  # different fields: kept apart
+    first = {'type': 'stream', 'session_id': 's', 'content': 'a'}
+    other_page = deque([first])
+    this_page = deque([first])
+    _xep_hang(this_page, {'type': 'stream', 'session_id': 's', 'content': 'b'})
+    assert this_page[-1]['content'] == 'ab'
+    assert first['content'] == 'a' and other_page[0]['content'] == 'a'
+    _xep_hang(this_page, {'type': 'stream', 'session_id': 's', 'content': 'c', 'tts': True})
+    assert len(this_page) == 2  # different fields: kept apart
 
 
 if __name__ == '__main__':
+    import sys
+
     try:
-        import pytest as _pytest_mod
+        import pytest
     except ImportError:
         print('bỏ qua: chưa cài pytest')
-        raise SystemExit(0)
-    raise SystemExit(_pytest_mod.main([__file__, '-q']))
+        sys.exit(0)
+    sys.exit(pytest.main([__file__, '-q']))

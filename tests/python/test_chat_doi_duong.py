@@ -19,7 +19,11 @@ và kiểm hàm chọn đường kế tiếp, lượt Telegram, cùng dây nối
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import asyncio, json, os, sys, tempfile
+import asyncio
+import json
+import os
+import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -33,28 +37,28 @@ import plan_accounts  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 from sessions import SessionStore  # noqa: E402
 
-_breaks = list()
-ceiling = "You've hit your usage limit. Upgrade to Pro or try again later."
+_fails = []
+LIMIT = "You've hit your usage limit. Upgrade to Pro or try again later."
 
 
-def verify(name, predicate, add='') -> None:
-    print(
-        ('ok   ' if predicate else 'FAIL ') + name + (f'  [{add}]' if not predicate and add else '')
-    )
-    if not predicate:
-        _breaks.append(name)
+def check(name, cond, them='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + (f'  [{them}]' if not cond and them else ''))
+    if not cond:
+        _fails.append(name)
 
 
 class _WSGia:
-    cookies = dict()
+    cookies = {}
 
     def __init__(self, payload) -> None:
         self._payload = json.dumps(payload)
-        self.sent = list()
+        self.sent = []
 
-    async def accept(self) -> None: ...
+    async def accept(self) -> None:
+        pass
 
-    async def close(self, code=None) -> None: ...
+    async def close(self, code=None) -> None:
+        pass
 
     async def send_text(self, value) -> None:
         self.sent.append(json.loads(value))
@@ -64,33 +68,33 @@ class _WSGia:
             value, self._payload = self._payload, None
             return value
         for _ in range(400):
-            if any(gen_item.get('type') == 'turn_done' for gen_item in self.sent):
+            if any(frame.get('type') == 'turn_done' for frame in self.sent):
                 break
             await asyncio.sleep(0.02)
         raise WebSocketDisconnect()
 
 
-def _codex_gia_fn(kich_ban_val):
+def _codex_gia(kich_ban):
     """CodexCLI giả: tài khoản 1 (không có codex_home) chạy `kich_ban`, tài khoản 2
     trả lời trọn."""
-    chay_val = list()
+    chay = []
 
     class _CodexGia:
         def __init__(self, cwd=None, model=None, tag=None, instructions=None) -> None:
             self.session_id = None
             self.profile = None
-            self.extra_config = list()
+            self.extra_config = []
             self.codex_home = None
 
         def is_available(self):
             return True
 
         async def query(self, prompt):
-            account_item = 'acc2' if self.codex_home else 'main'
-            chay_val.append(account_item)
-            if account_item == 'main':
-                for ev_val in kich_ban_val:
-                    yield ev_val
+            acc = 'acc2' if self.codex_home else 'main'
+            chay.append(acc)
+            if acc == 'main':
+                for event in kich_ban:
+                    yield event
                 return
             yield {'type': 'text', 'content': 'Tài khoản 2 trả lời đây.'}
             yield {
@@ -100,10 +104,10 @@ def _codex_gia_fn(kich_ban_val):
                 'tokens_out': 5,
             }
 
-    return _CodexGia, chay_val
+    return _CodexGia, chay
 
 
-def _mcfg_fn():
+def _mcfg():
     return {
         'order': ['openai-oauth'],
         'main': {'provider': 'openai-oauth', 'model': 'gpt-5.6-luna'},
@@ -116,197 +120,193 @@ def _mcfg_fn():
     }
 
 
-def _dang_nhap_acc2_fn() -> None:
-    directory = plan_accounts.home('openai-oauth', 'acc2')
-    (directory / 'auth.json').write_text(
+def _dang_nhap_acc2() -> None:
+    folder = plan_accounts.home('openai-oauth', 'acc2')
+    (folder / 'auth.json').write_text(
         json.dumps({'tokens': {'access_token': 'x', 'refresh_token': 'y'}}), encoding='utf-8'
     )
 
 
-def _xoa_nghi_fn() -> None:
+def _xoa_nghi() -> None:
     model_routing.clear_rest('openai-oauth', 'main')
     model_routing.clear_rest('openai-oauth', 'acc2')
     main._PIN_LIMITED.pop('openai-oauth', None)
 
 
-def _chay_mot_luot_fn(mapping, tmpdir, kich_ban_val, sess_id):
-    _xoa_nghi_fn()
-    _dang_nhap_acc2_fn()
-    rt_core = ChatRuntime()
-    repo = SessionStore(tmpdir / f'{sess_id}.db')
+def _chay_mot_luot(patcher, tmpdir, kich_ban, sid):
+    _xoa_nghi()
+    _dang_nhap_acc2()
+    runtime = ChatRuntime()
+    store = SessionStore(tmpdir / f'{sid}.db')
     sock = _WSGia(
-        {'message': 'Tóm tắt giúp anh doanh thu tuần này', 'brain': 'brain', 'session_id': sess_id}
+        {'message': 'Tóm tắt giúp anh doanh thu tuần này', 'brain': 'brain', 'session_id': sid}
     )
-    codex_val, chay_val = _codex_gia_fn(kich_ban_val)
-    mcfg_val = _mcfg_fn()
-    mapping.setattr(main, '_CHAT_RUNTIME', rt_core)
-    mapping.setattr(main, 'get_store', lambda: repo)
-    mapping.setattr(main.cfgmod, 'gate_active', lambda: False)
-    mapping.setattr(main.cfgmod, 'read_settings', lambda: {'model': mcfg_val})
-    mapping.setattr(
+    codex, chay = _codex_gia(kich_ban)
+    mcfg = _mcfg()
+    patcher.setattr(main, '_CHAT_RUNTIME', runtime)
+    patcher.setattr(main, 'get_store', lambda: store)
+    patcher.setattr(main.cfgmod, 'gate_active', lambda: False)
+    patcher.setattr(main.cfgmod, 'read_settings', lambda: {'model': mcfg})
+    patcher.setattr(
         main, '_chat_provider', lambda _cfg: ('openai-oauth', 'oauth', '', 'gpt-5.6-luna')
     )
-    mapping.setattr(main, '_routing_connected_ids', lambda _s: ['openai-oauth'])
-    mapping.setattr(main, '_reasoning_level', lambda _cfg: 'off')
-    mapping.setattr(main, '_codex_safe_model', lambda m: m or 'gpt-5.6-luna')
-    mapping.setattr(main, 'build_system_prompt', lambda *a, **k: 'system')
-    mapping.setattr(main.channel_context, 'build_channel_block', lambda *a, **k: '')
-    mapping.setattr(main, 'claude_engine', lambda **_kw: SimpleNamespace(session_id=None))
-    mapping.setattr(main, 'CodexCLI', codex_val)
-    mapping.setattr(main, '_apply_codex_hub', lambda *a, **k: None)
-    mapping.setattr(main.openai_oauth, 'write_codex_auth', lambda *a, **k: None)
-    mapping.setattr(main, '_schedule_registry_discovery_shadow', lambda *a, **k: None)
-    mapping.setattr(main, 'log_conversation', lambda *a, **k: None)
-    mapping.setattr(main.usage_store, 'record', lambda *a, **k: None)
+    patcher.setattr(main, '_routing_connected_ids', lambda _s: ['openai-oauth'])
+    patcher.setattr(main, '_reasoning_level', lambda _cfg: 'off')
+    patcher.setattr(main, '_codex_safe_model', lambda m: m or 'gpt-5.6-luna')
+    patcher.setattr(main, 'build_system_prompt', lambda *a, **k: 'system')
+    patcher.setattr(main.channel_context, 'build_channel_block', lambda *a, **k: '')
+    patcher.setattr(main, 'claude_engine', lambda **_kw: SimpleNamespace(session_id=None))
+    patcher.setattr(main, 'CodexCLI', codex)
+    patcher.setattr(main, '_apply_codex_hub', lambda *a, **k: None)
+    patcher.setattr(main.openai_oauth, 'write_codex_auth', lambda *a, **k: None)
+    patcher.setattr(main, '_schedule_registry_discovery_shadow', lambda *a, **k: None)
+    patcher.setattr(main, 'log_conversation', lambda *a, **k: None)
+    patcher.setattr(main.usage_store, 'record', lambda *a, **k: None)
 
-    async def khong_lam_gi_fn(*_a, **_k) -> None:
+    async def khong_lam_gi(*_a, **_k) -> None:
         return
 
-    mapping.setattr(main, '_schedule_cancel_action', khong_lam_gi_fn)
-    mapping.setattr(main.learn_feature, 'enqueue', khong_lam_gi_fn)
+    patcher.setattr(main, '_schedule_cancel_action', khong_lam_gi)
+    patcher.setattr(main.learn_feature, 'enqueue', khong_lam_gi)
 
-    async def chay_luot_fn() -> None:
+    async def chay_luot() -> None:
         await main.websocket_endpoint(sock)
         for _ in range(60):
-            if rt_core.get_job(sess_id) is None:
+            if runtime.get_job(sid) is None:
                 break
             await asyncio.sleep(0.02)
 
-    asyncio.run(chay_luot_fn())
-    main.limit_resume.REGISTRY.cancel(sess_id)
-    return sock, repo, chay_val
+    asyncio.run(chay_luot())
+    main.limit_resume.REGISTRY.cancel(sid)
+    return sock, store, chay
 
 
-def _cua_fn(sock, loai_val):
-    return [gen_item for gen_item in sock.sent if gen_item.get('type') == loai_val]
+def _cua(sock, loai):
+    return [frame for frame in sock.sent if frame.get('type') == loai]
 
 
-def main_test_fn(mapping, scratch) -> None:
+def main_test(patcher, tmp) -> None:
     # == 1. hết lượt trước chữ nào: chạy lại ngay bằng tài khoản 2 ==
-    sock, repo, chay_val = _chay_mot_luot_fn(
-        mapping, scratch, [{'type': 'error', 'content': ceiling}], 'phien-a'
+    sock, store, chay = _chay_mot_luot(
+        patcher, tmp, [{'type': 'error', 'content': LIMIT}], 'phien-a'
     )
-    verify(
+    check(
         'tài khoản 1 chạy trước, rồi tài khoản 2 chạy lại đúng lượt đó',
-        chay_val == ['main', 'acc2'],
-        str(chay_val),
+        chay == ['main', 'acc2'],
+        str(chay),
     )
-    doi_val = _cua_fn(sock, 'reroute')
-    verify('có MỘT dòng báo đổi đường', len(doi_val) == 1, str(doi_val))
-    if doi_val:
-        ch2 = doi_val[0].get('content') or ''
-        verify(
+    doi = _cua(sock, 'reroute')
+    check('có MỘT dòng báo đổi đường', len(doi) == 1, str(doi))
+    if doi:
+        text = doi[0].get('content') or ''
+        check(
             'dòng báo nói rõ đang dùng gì và vì sao',
-            'ChatGPT' in ch2 and '2' in ch2 and '1' in ch2,
-            ch2,
+            'ChatGPT' in text and '2' in text and '1' in text,
+            text,
         )
-        verify('dòng báo không có gạch ngang dài', '\u2014' not in ch2 and '–' not in ch2)
-    verify(
+        check('dòng báo không có gạch ngang dài', '\u2014' not in text and '–' not in text)
+    check(
         'người dùng không thấy bong bóng lỗi hết lượt',
-        not _cua_fn(sock, 'error'),
-        str(_cua_fn(sock, 'error')),
+        not _cua(sock, 'error'),
+        str(_cua(sock, 'error')),
     )
-    verify('không có thẻ hẹn chạy lại', not _cua_fn(sock, 'resume'))
-    response_obj = [
-        gen_item
-        for gen_item in _cua_fn(sock, 'response')
-        if (gen_item.get('content') or '').strip()
-    ]
-    verify(
+    check('không có thẻ hẹn chạy lại', not _cua(sock, 'resume'))
+    resp = [frame for frame in _cua(sock, 'response') if (frame.get('content') or '').strip()]
+    check(
         'câu trả lời là của tài khoản 2',
-        len(response_obj) == 1 and response_obj[0]['content'] == 'Tài khoản 2 trả lời đây.',
+        len(resp) == 1 and resp[0]['content'] == 'Tài khoản 2 trả lời đây.',
     )
-    verify(
+    check(
         'không có khung response rỗng nào lọt ra',
-        all((gen_item.get('content') or '').strip() for gen_item in _cua_fn(sock, 'response')),
+        all((frame.get('content') or '').strip() for frame in _cua(sock, 'response')),
     )
-    tin_val = repo.get_messages('phien-a')
-    verify(
+    tin = store.get_messages('phien-a')
+    check(
         'kho phiên chỉ có câu hỏi và câu trả lời thật (không lưu câu báo hết lượt)',
-        [(m['role'], m['content']) for m in tin_val]
+        [(m['role'], m['content']) for m in tin]
         == [
             ('user', 'Tóm tắt giúp anh doanh thu tuần này'),
             ('assistant', 'Tài khoản 2 trả lời đây.'),
         ],
-        str([(m['role'], m['content'][:30]) for m in tin_val]),
+        str([(m['role'], m['content'][:30]) for m in tin]),
     )
-    verify('tài khoản 1 đang nghỉ', model_routing.resting_until('openai-oauth', 'main') > 0)
-    verify(
+    check('tài khoản 1 đang nghỉ', model_routing.resting_until('openai-oauth', 'main') > 0)
+    check(
         'thẻ ChatGPT không bị tính là hết lượt (còn tài khoản 2)',
         not main._pin_limited_until('openai-oauth'),
     )
     i_doi = (
-        next(idx for idx, gen_item in enumerate(sock.sent) if gen_item.get('type') == 'reroute')
-        if doi_val
+        next(idx for idx, frame in enumerate(sock.sent) if frame.get('type') == 'reroute')
+        if doi
         else -1
     )
     i_rep = next(
-        (idx for idx, gen_item in enumerate(sock.sent) if gen_item.get('type') == 'response'), -1
+        (idx for idx, frame in enumerate(sock.sent) if frame.get('type') == 'response'), -1
     )
-    verify('dòng đổi đường tới trước câu trả lời', 0 <= i_doi < i_rep)
+    check('dòng đổi đường tới trước câu trả lời', 0 <= i_doi < i_rep)
     # each run of the turn tells the model chip where it runs (route frame).
-    rf = _cua_fn(sock, 'route')
-    verify(
+    rf = _cua(sock, 'route')
+    check(
         'mỗi lần chạy có một khung route, lần chạy lại mang cờ rerouted',
-        [bool(gen_item.get('rerouted')) for gen_item in rf] == [False, True],
+        [bool(frame.get('rerouted')) for frame in rf] == [False, True],
         str(rf),
     )
-    verify(
+    check(
         'khung route: cùng thẻ ChatGPT (chỉ đổi tài khoản) nên không phải dự phòng',
         all(
-            gen_item.get('provider') == 'openai-oauth' and gen_item.get('fallback') is False
-            for gen_item in rf
+            frame.get('provider') == 'openai-oauth' and frame.get('fallback') is False
+            for frame in rf
         ),
         str(rf),
     )
     i_rf2 = (
-        [idx for idx, gen_item in enumerate(sock.sent) if gen_item.get('type') == 'route'][-1]
+        [idx for idx, frame in enumerate(sock.sent) if frame.get('type') == 'route'][-1]
         if rf
         else -1
     )
-    verify('khung route của lần chạy lại tới sau dòng đổi đường', i_doi < i_rf2 < i_rep)
+    check('khung route của lần chạy lại tới sau dòng đổi đường', i_doi < i_rf2 < i_rep)
 
     # == 2. viết dở rồi hết lượt: giữ câu dở, thẻ Chạy lại, không tự chạy ==
-    sock, repo, chay_val = _chay_mot_luot_fn(
-        mapping,
-        scratch,
+    sock, store, chay = _chay_mot_luot(
+        patcher,
+        tmp,
         [
             {'type': 'text', 'content': 'Doanh thu tuần này đạt '},
-            {'type': 'error', 'content': ceiling},
+            {'type': 'error', 'content': LIMIT},
         ],
         'phien-b',
     )
-    verify('viết dở: không chạy lại bằng đường khác', chay_val == ['main'], str(chay_val))
-    verify('viết dở: không có dòng đổi đường', not _cua_fn(sock, 'reroute'))
-    verify('viết dở: câu báo hết lượt vẫn hiện', bool(_cua_fn(sock, 'error')))
-    resp2 = _cua_fn(sock, 'resume')
-    verify(
+    check('viết dở: không chạy lại bằng đường khác', chay == ['main'], str(chay))
+    check('viết dở: không có dòng đổi đường', not _cua(sock, 'reroute'))
+    check('viết dở: câu báo hết lượt vẫn hiện', bool(_cua(sock, 'error')))
+    res = _cua(sock, 'resume')
+    check(
         'viết dở: có thẻ Chạy lại (partial, không tự chạy)',
-        len(resp2) == 1 and resp2[0].get('reason') == 'partial' and resp2[0].get('auto') is False,
-        str(resp2),
+        len(res) == 1 and res[0].get('reason') == 'partial' and res[0].get('auto') is False,
+        str(res),
     )
-    tin_val = repo.get_messages('phien-b')
-    verify(
+    tin = store.get_messages('phien-b')
+    check(
         'viết dở: câu trả lời dở được lưu',
-        bool(tin_val)
-        and tin_val[-1]['role'] == 'assistant'
-        and tin_val[-1]['content'].startswith('Doanh thu tuần này'),
+        bool(tin)
+        and tin[-1]['role'] == 'assistant'
+        and tin[-1]['content'].startswith('Doanh thu tuần này'),
     )
 
     # == 3. gọi công cụ rồi hết lượt: không bao giờ chạy lại bằng đường khác ==
-    sock, repo, chay_val = _chay_mot_luot_fn(
-        mapping,
-        scratch,
+    sock, store, chay = _chay_mot_luot(
+        patcher,
+        tmp,
         [
             {'type': 'tool_call', 'name': 'zalo_send_message', 'input': {}},
-            {'type': 'error', 'content': ceiling},
+            {'type': 'error', 'content': LIMIT},
         ],
         'phien-c',
     )
-    verify('đã gọi công cụ: không chạy lại', chay_val == ['main'], str(chay_val))
-    verify('đã gọi công cụ: không có dòng đổi đường', not _cua_fn(sock, 'reroute'))
-    verify('đã gọi công cụ: câu báo hết lượt hiện ra', bool(_cua_fn(sock, 'error')))
-    _xoa_nghi_fn()
+    check('đã gọi công cụ: không chạy lại', chay == ['main'], str(chay))
+    check('đã gọi công cụ: không có dòng đổi đường', not _cua(sock, 'reroute'))
+    check('đã gọi công cụ: câu báo hết lượt hiện ra', bool(_cua(sock, 'error')))
+    _xoa_nghi()
 
     # == 4. hàm chọn đường kế tiếp ==
     m = {
@@ -314,39 +314,39 @@ def main_test_fn(mapping, scratch) -> None:
         'groq_api_key': 'gsk_test',
         'profiles': {'groq': {'model': 'llama-4', 'reasoning': 'off'}},
     }
-    mapping.setattr(
+    patcher.setattr(
         main, '_routing_connected_ids', lambda _s: ['openai-oauth', 'groq', 'anthropic-cli']
     )
     main._PIN_LIMITED['openai-oauth'] = 9e12
     nxt = main._chat_next_route(m, 'openai-oauth')
-    verify(
+    check(
         'hết thẻ ChatGPT thì sang thẻ kế trong Thứ tự dùng (Groq)',
         bool(nxt) and nxt['route'][0] == 'groq' and nxt['route'][3] == 'llama-4',
         str(nxt),
     )
-    verify(
+    check(
         'dòng báo: Đang dùng Groq vì ChatGPT hết lượt',
         bool(nxt) and 'Groq' in nxt['status'] and 'ChatGPT' in nxt['status'],
         str(nxt.get('status')),
     )
     nxt2 = main._chat_next_route(m, 'groq', 'gsk_test', nxt['tried'])
-    verify(
+    check(
         'đường đã thử trong lượt không được chọn lại',
         bool(nxt2) and nxt2['route'][0] == 'anthropic-cli',
         str(nxt2.get('route')),
     )
     nxt3 = main._chat_next_route(m, 'anthropic-cli', '', nxt2['tried'])
-    verify('hết đường thì trả rỗng (lượt dừng và báo như cũ)', nxt3 == {}, str(nxt3))
+    check('hết đường thì trả rỗng (lượt dừng và báo như cũ)', nxt3 == {}, str(nxt3))
     main._PIN_LIMITED.pop('openai-oauth', None)
 
     # == 5. Telegram: nhận ra câu hết lượt và cho tài khoản đó nghỉ ==
     model_routing.clear_rest('groq', '-')
     m2 = {'groq_api_key': 'gsk_test'}
-    verify(
+    check(
         'Telegram: câu 429 của nhà API là hết lượt',
         main._tg_quota_out('⚠ Error 429: rate limit reached', 'groq', 'api', 'gsk_test', m2),
     )
-    verify(
+    check(
         'Telegram: lỗi thường không phải hết lượt',
         not main._tg_quota_out(
             '⚠ Engine không trả về nội dung nào.', 'groq', 'api', 'gsk_test', m2
@@ -354,74 +354,66 @@ def main_test_fn(mapping, scratch) -> None:
     )
 
     # == 6. dây nối trong mã nguồn ==
-    code_text = (SERVER / 'main.py').read_text(encoding='utf-8')
-    rt_obj = code_text[
-        code_text.index('        async def run_turn(') : code_text.index(
-            '        async def run_workflow_turn('
-        )
+    src = (SERVER / 'main.py').read_text(encoding='utf-8')
+    rt_src = src[
+        src.index('        async def run_turn(') : src.index('        async def run_workflow_turn(')
     ]
-    verify(
+    check(
         'run_turn cho phép tối đa 3 lần đổi đường',
-        '_hops_left=3,' in rt_obj and '_hops_left=3 - _hop' in rt_obj,
+        '_hops_left=3,' in rt_src and '_hops_left=3 - _hop' in rt_src,
     )
-    verify(
+    check(
         'run_turn gửi khung reroute trước khi chạy lại',
-        rt_obj.index('"type": "reroute"') < rt_obj.index('_route=_nxt["route"]'),
+        rt_src.index('"type": "reroute"') < rt_src.index('_route=_nxt["route"]'),
     )
-    delta = code_text[
-        code_text.index('        async def _do_turn(') : code_text.index(
-            '        async def run_turn('
-        )
-    ]
-    verify(
+    delta = src[src.index('        async def _do_turn(') : src.index('        async def run_turn(')]
+    check(
         '_do_turn chỉ đổi đường khi chưa có chữ hay công cụ nào',
         'ws.untouched()' in delta and '_hops_left > 0' in delta,
     )
-    verify(
+    check(
         'quyết định đổi đường nằm TRƯỚC chỗ lưu câu báo và hẹn chạy lại',
         delta.index('_chat_next_route(') < delta.index('_persist_limit_notice(store, conv_sid'),
     )
-    verify('lượt không đổi đường thì nhả các khung đã giữ', 'await ws.flush()' in delta)
-    telegram = code_text[
-        code_text.index('async def _tg_answer(text') : code_text.index(
-            'async def _tg_answer_engine('
-        )
+    check('lượt không đổi đường thì nhả các khung đã giữ', 'await ws.flush()' in delta)
+    telegram = src[
+        src.index('async def _tg_answer(text') : src.index('async def _tg_answer_engine(')
     ]
     # 2026-11-12: the loop also hops on a lost sign-in
     # (tests/python/test_signin_loss_route.py), where a bot hops too. A
     # customer bot hops on quota only with its own switch on
     # (tests/python/test_bot_quota_fallback.py).
-    verify(
+    check(
         'Telegram: bot chuyên trách chỉ đổi đường khi hết lượt nếu bật công tắc, đã gọi công cụ thì không ai đổi đường',
         'if (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_quota_out(' in telegram
         and 'not _hop_acted[0] and len(_tried) < REROUTE_MAX_HOPS' in telegram,
     )
 
 
-def test_dialog_doi_duong(monkeypatch, tmp_path) -> None:
-    main_test_fn(monkeypatch, tmp_path)
-    assert not _breaks, _breaks
+def test_chat_doi_duong(monkeypatch, tmp_path) -> None:
+    main_test(monkeypatch, tmp_path)
+    assert not _fails, _fails
 
 
 if __name__ == '__main__':
 
     class _Patch:
         def __init__(self) -> None:
-            self._undo = list()
+            self._undo = []
 
         def setattr(self, obj, name, value) -> None:
             self._undo.append((obj, name, getattr(obj, name)))
             setattr(obj, name, value)
 
         def undo(self) -> None:
-            for obj, name, prior in reversed(self._undo):
-                setattr(obj, name, prior)
+            for obj, name, old in reversed(self._undo):
+                setattr(obj, name, old)
 
-    mapping = _Patch()
-    scratch = Path(tempfile.mkdtemp(prefix='naota-doiduong-run-'))
+    patcher = _Patch()
+    tmp = Path(tempfile.mkdtemp(prefix='naota-doiduong-run-'))
     try:
-        main_test_fn(mapping, scratch)
+        main_test(patcher, tmp)
     finally:
-        mapping.undo()
-    print(('\nFAILED: ' + ', '.join(_breaks)) if _breaks else '\nAll passed')
-    raise SystemExit(1 if _breaks else 0)
+        patcher.undo()
+    print(('\nFAILED: ' + ', '.join(_fails)) if _fails else '\nAll passed')
+    sys.exit(1 if _fails else 0)

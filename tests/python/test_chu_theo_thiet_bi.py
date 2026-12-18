@@ -12,32 +12,32 @@ hỏng:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-chu-'))
 import lang_registry  # noqa: E402
 import localefmt  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(ten_val, good, chi_tiet='') -> None:
-    print(f"{'ok  ' if good else 'FAIL'} {ten_val}" + ('' if good else f'  [{chi_tiet}]'))
-    if not good:
-        _breaks.append(ten_val)
+def check(ten, cond, chi_tiet='') -> None:
+    print(f"{'ok  ' if cond else 'FAIL'} {ten}" + ('' if cond else f'  [{chi_tiet}]'))
+    if not cond:
+        _fails.append(ten)
 
 
 BAN = {'vi': 'Xin chào', 'en': 'Hello'}
-verify('chon_ban_dich: đúng ngôn ngữ', lang_registry.chon_ban_dich('vi', BAN) == 'Xin chào')
-verify(
-    'chon_ban_dich: mã đủ (en-US) vẫn nhận', lang_registry.chon_ban_dich('en-US', BAN) == 'Hello'
-)
-verify(
+check('chon_ban_dich: đúng ngôn ngữ', lang_registry.chon_ban_dich('vi', BAN) == 'Xin chào')
+check('chon_ban_dich: mã đủ (en-US) vẫn nhận', lang_registry.chon_ban_dich('en-US', BAN) == 'Hello')
+check(
     'chon_ban_dich: thứ tiếng chưa có -> tiếng Anh',
     lang_registry.chon_ban_dich('ja', BAN) == 'Hello',
 )
-verify(
+check(
     'chon_ban_dich: thiếu bản tiếng Anh -> bản còn lại, không rỗng',
     lang_registry.chon_ban_dich('ja', {'vi': 'Chỉ có tiếng Việt'}) == 'Chỉ có tiếng Việt',
 )
@@ -45,102 +45,102 @@ verify(
 # Không cookie: giữ đúng hành vi cũ (ui_lang của máy, mặc định tiếng Việt).
 # Đây là điều giữ cho hàng trăm test cũ đang soi chữ tiếng Việt khỏi đỏ, và
 # cho Telegram khỏi đổi ngôn ngữ.
-verify('không cookie -> mặc định của máy', localefmt.chu('Đã lưu', 'Saved') == 'Đã lưu')
+check('không cookie -> mặc định của máy', localefmt.chu('Đã lưu', 'Saved') == 'Đã lưu')
 
-cred = localefmt.dat_ngon_ngu_yeu_cau('en')
-verify('cookie en -> tiếng Anh', localefmt.chu('Đã lưu', 'Saved') == 'Saved')
-verify('biến được thay', localefmt.chu('Đã lưu {n} mục', 'Saved {n} items', n=3) == 'Saved 3 items')
-verify(
+tok = localefmt.dat_ngon_ngu_yeu_cau('en')
+check('cookie en -> tiếng Anh', localefmt.chu('Đã lưu', 'Saved') == 'Saved')
+check('biến được thay', localefmt.chu('Đã lưu {n} mục', 'Saved {n} items', n=3) == 'Saved 3 items')
+check(
     'chữ có ngoặc nhọn mà không truyền biến thì giữ nguyên',
     localefmt.chu('{a}', '{json}') == '{json}',
 )
-verify(
+check(
     'thiếu biến thì trả chữ thô, không ném lỗi',
     localefmt.chu('{n} mục', '{n} items') == '{n} items',
 )
-localefmt.bo_ngon_ngu_yeu_cau(cred)
-verify('gỡ cookie xong quay về mặc định', localefmt.chu('Đã lưu', 'Saved') == 'Đã lưu')
+localefmt.bo_ngon_ngu_yeu_cau(tok)
+check('gỡ cookie xong quay về mặc định', localefmt.chu('Đã lưu', 'Saved') == 'Đã lưu')
 
-cred = localefmt.dat_ngon_ngu_yeu_cau('rác')
-verify('cookie rác -> coi như không có', localefmt.ngon_ngu_giao_dien() == lang_registry.MAC_DINH)
-localefmt.bo_ngon_ngu_yeu_cau(cred)
+tok = localefmt.dat_ngon_ngu_yeu_cau('rác')
+check('cookie rác -> coi như không có', localefmt.ngon_ngu_giao_dien() == lang_registry.MAC_DINH)
+localefmt.bo_ngon_ngu_yeu_cau(tok)
 
 try:
     from fastapi.testclient import TestClient
     import main
 
-    hits_val = [ret for ret in main.app.routes if getattr(ret, 'path', '') == '/__test_chu']
-    if not hits_val:
+    hits = [route for route in main.app.routes if getattr(route, 'path', '') == '/__test_chu']
+    if not hits:
 
         @main.app.get('/__test_chu')
         def _test_chu():
             return {'chu': localefmt.chu('Xin chào', 'Hello')}
 
-    ch2 = TestClient(main.app, base_url='http://localhost')
-    verify(
-        'app: không cookie -> tiếng Việt', ch2.get('/__test_chu').json().get('chu') == 'Xin chào'
+    client = TestClient(main.app, base_url='http://localhost')
+    check(
+        'app: không cookie -> tiếng Việt', client.get('/__test_chu').json().get('chu') == 'Xin chào'
     )
-    ch2.cookies.set('naota_lang', 'en')
-    verify(
+    client.cookies.set('naota_lang', 'en')
+    check(
         'app: cookie naota_lang=en -> tiếng Anh',
-        ch2.get('/__test_chu').json().get('chu') == 'Hello',
+        client.get('/__test_chu').json().get('chu') == 'Hello',
     )
-    ch2.cookies.set('naota_lang', 'vi')
-    verify(
+    client.cookies.set('naota_lang', 'vi')
+    check(
         'app: cookie naota_lang=vi -> tiếng Việt',
-        ch2.get('/__test_chu').json().get('chu') == 'Xin chào',
+        client.get('/__test_chu').json().get('chu') == 'Xin chào',
     )
     # Nguồn của ui_lang: dashboard tự ghi theo trình duyệt thì đánh dấu
     # "tu_dong", người chọn thì "chon". Thiết bị khác chỉ bị áp giá trị người
     # CHỌN (console.js), không thì người ghé đầu tiên quyết định ngôn ngữ của
     # mọi người.
-    ch2.post('/settings', data={'section': 'locale', 'data': '{"ui_lang":"en","tu_dong":true}'})
-    lc = ch2.get('/settings').json()['locale']
-    verify(
+    client.post('/settings', data={'section': 'locale', 'data': '{"ui_lang":"en","tu_dong":true}'})
+    lc = client.get('/settings').json()['locale']
+    check(
         'app: ui_lang tự ghi -> nguồn tu_dong',
         lc.get('ui_lang') == 'en' and lc.get('ui_lang_nguon') == 'tu_dong',
         lc,
     )
-    ch2.post('/settings', data={'section': 'locale', 'data': '{"ui_lang":"vi"}'})
-    lc = ch2.get('/settings').json()['locale']
-    verify(
+    client.post('/settings', data={'section': 'locale', 'data': '{"ui_lang":"vi"}'})
+    lc = client.get('/settings').json()['locale']
+    check(
         'app: ui_lang người chọn -> nguồn chon',
         lc.get('ui_lang') == 'vi' and lc.get('ui_lang_nguon') == 'chon',
         lc,
     )
 except Exception as exc:  # noqa: BLE001
-    verify('app: nạp được main để thử middleware', False, f'{type(exc).__name__}: {exc}')
+    check('app: nạp được main để thử middleware', False, f'{type(exc).__name__}: {exc}')
 
 import glob  # noqa: E402
 import fastyaml  # noqa: E402
 import plugins_host  # noqa: E402
 
 _thieu = [
-    handle
-    for handle in glob.glob(str(ROOT / 'system' / 'plugins' / '*' / 'plugin.yaml'))
+    path
+    for path in glob.glob(str(ROOT / 'system' / 'plugins' / '*' / 'plugin.yaml'))
     if not (lambda m: m.get('name_en') and m.get('description_en'))(
-        fastyaml.safe_load(open(handle, encoding='utf-8').read()) or {}
+        fastyaml.safe_load(open(path, encoding='utf-8').read()) or {}
     )
 ]
-verify('mọi plugin đi kèm app có name_en + description_en', not _thieu, _thieu[:3])
-_mat = {'name': 'Thời gian & ngày', 'name_en': 'Date & time'}
-verify(
+check('mọi plugin đi kèm app có name_en + description_en', not _thieu, _thieu[:3])
+_meta = {'name': 'Thời gian & ngày', 'name_en': 'Date & time'}
+check(
     'plugin: không cookie -> tên gốc',
-    plugins_host._theo_ngon_ngu(_mat, 'name', _mat['name']) == 'Thời gian & ngày',
+    plugins_host._theo_ngon_ngu(_meta, 'name', _meta['name']) == 'Thời gian & ngày',
 )
-cred = localefmt.dat_ngon_ngu_yeu_cau('en')
-verify(
+tok = localefmt.dat_ngon_ngu_yeu_cau('en')
+check(
     'plugin: cookie en -> name_en',
-    plugins_host._theo_ngon_ngu(_mat, 'name', _mat['name']) == 'Date & time',
+    plugins_host._theo_ngon_ngu(_meta, 'name', _meta['name']) == 'Date & time',
 )
-verify(
+check(
     'plugin: thiếu bản dịch -> tên gốc',
     plugins_host._theo_ngon_ngu({'name': 'X'}, 'name', 'X') == 'X',
 )
-localefmt.bo_ngon_ngu_yeu_cau(cred)
+localefmt.bo_ngon_ngu_yeu_cau(tok)
 
-print('')
-if _breaks:
-    print(f'THẤT BẠI {len(_breaks)}: {_breaks}')
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'THẤT BẠI {len(_fails)}: {_fails}')
+    sys.exit(1)
 print('OK - test_chu_theo_thiet_bi: tất cả pass')

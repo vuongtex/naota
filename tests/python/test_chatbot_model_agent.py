@@ -19,7 +19,9 @@ Dáng đã chốt, cùng luật rơi-về với ghim phiên web và ghim kênh T
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, sys, tempfile
+import os
+import sys
+import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-botmodel-'))
 # Brain RIÊNG cho test: mặc định BRAINS_DIR trỏ vào `brains/` thật của repo,
@@ -28,138 +30,138 @@ os.environ.setdefault('BRAINS_DIR', tempfile.mkdtemp(prefix='naota-botbrain-'))
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
 import config as cfgmod  # noqa: E402
 import main  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate, add='') -> None:
+def check(name, cond, them='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (('  [' + str(add) + ']') if add and not predicate else '')
+        ('ok   ' if cond else 'FAIL ')
+        + name
+        + (('  [' + str(them) + ']') if them and not cond else '')
     )
-    if not predicate:
-        _breaks.append(label)
+    if not cond:
+        _fails.append(name)
 
 
-def _mcfg(main_prov='anthropic-cli', main_llm='sonnet', **fields):
-    text_s = cfgmod.read_settings()
-    text_s['model']['main'] = {'provider': main_prov, 'model': main_llm}
-    for key_name, val in fields.items():
-        text_s['model'][key_name] = val
-    cfgmod.write_settings(text_s)
+def _mcfg(main_prov='anthropic-cli', main_model='sonnet', **keys):
+    settings = cfgmod.read_settings()
+    settings['model']['main'] = {'provider': main_prov, 'model': main_model}
+    for setting, value in keys.items():
+        settings['model'][setting] = value
+    cfgmod.write_settings(settings)
     return cfgmod.read_settings()['model']
 
 
-knowledge = 'brain'
-AG_val = main._agents_dir(knowledge)
-AG_val.mkdir(parents=True, exist_ok=True)
+BRAIN = 'brain'
+AGENTS_DIR = main._agents_dir(BRAIN)
+AGENTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _viet_worker(short_id, llm=None, supplier=None) -> None:
-    fm = ['---', 'name: ' + short_id, 'role: bán hàng']
-    if llm is not None:
-        fm.append('model: ' + llm)
-    if supplier is not None:
-        fm.append('model_provider: ' + supplier)
+def _viet_agent(slug, model=None, provider=None) -> None:
+    fm = ['---', 'name: ' + slug, 'role: bán hàng']
+    if model is not None:
+        fm.append('model: ' + model)
+    if provider is not None:
+        fm.append('model_provider: ' + provider)
     fm += ['---', '', 'Thân prompt.']
-    (AG_val / f'{short_id}.md').write_text('\n'.join(fm), encoding='utf-8')
+    (AGENTS_DIR / f'{slug}.md').write_text('\n'.join(fm), encoding='utf-8')
 
 
-def _robot(short_id, knowledge2=knowledge):
+def _bot(slug, brain=BRAIN):
     return {
         'id': 'b1',
         'slug': 'shop',
-        'brain': knowledge2,
-        'agent': {'brain': knowledge2, 'slug': short_id},
+        'brain': brain,
+        'agent': {'brain': brain, 'slug': slug},
     }
 
 
 # == 1. Agent chọn model -> bot chạy đúng model đó ==
-_viet_worker('ag-codex', llm='gpt-5.6-codex', supplier='openai-oauth')
-mat = _mcfg('anthropic-cli', 'sonnet')
-prov, category, _field, llm = main._chat_provider_bot(mat, _robot('ag-codex'))
-verify(
+_viet_agent('ag-codex', model='gpt-5.6-codex', provider='openai-oauth')
+bot = _mcfg('anthropic-cli', 'sonnet')
+prov, kind, _key, model = main._chat_provider_bot(bot, _bot('ag-codex'))
+check(
     'agent chọn Codex -> bot chạy Codex, không phải model chính',
-    prov == 'openai-oauth' and llm == 'gpt-5.6-codex',
-    (prov, llm),
+    prov == 'openai-oauth' and model == 'gpt-5.6-codex',
+    (prov, model),
 )
-verify('model chính KHÔNG bị đụng tới', main._chat_provider(mat)[0] == 'anthropic-cli')
+check('model chính KHÔNG bị đụng tới', main._chat_provider(bot)[0] == 'anthropic-cli')
 
 # == 2. Agent để Mặc định -> theo model chính ==
-_viet_worker('ag-mac-dinh')
-prov, _key_name, _field, llm = main._chat_provider_bot(mat, _robot('ag-mac-dinh'))
-verify(
+_viet_agent('ag-mac-dinh')
+prov, _name, _key, model = main._chat_provider_bot(bot, _bot('ag-mac-dinh'))
+check(
     'agent để Mặc định -> bot theo model chính',
-    (prov, llm) == main._chat_provider(mat)[0::3],
-    (prov, llm),
+    (prov, model) == main._chat_provider(bot)[0::3],
+    (prov, model),
 )
 
 # == 3. Agent CŨ chỉ lưu tên model ==
-_viet_worker('ag-cu', llm='gpt-5.6-codex')
-prov, _key_name, _field, llm = main._chat_provider_bot(mat, _robot('ag-cu'))
-verify(
+_viet_agent('ag-cu', model='gpt-5.6-codex')
+prov, _name, _key, model = main._chat_provider_bot(bot, _bot('ag-cu'))
+check(
     'agent cũ (không có model_provider) vẫn suy ra đúng nhà',
-    prov == 'openai-oauth' and llm == 'gpt-5.6-codex',
-    (prov, llm),
+    prov == 'openai-oauth' and model == 'gpt-5.6-codex',
+    (prov, model),
 )
 
 # == 4. Nhà API chưa có key -> lui về model chính, không chết lượt ==
-_viet_worker('ag-or', llm='meta-llama/llama-3-70b', supplier='openrouter')
-mat = _mcfg('anthropic-cli', 'sonnet', openrouter_key='')
-prov, _key_name, _field, llm = main._chat_provider_bot(mat, _robot('ag-or'))
-verify(
+_viet_agent('ag-or', model='meta-llama/llama-3-70b', provider='openrouter')
+bot = _mcfg('anthropic-cli', 'sonnet', openrouter_key='')
+prov, _name, _key, model = main._chat_provider_bot(bot, _bot('ag-or'))
+check(
     'agent trỏ nhà API chưa cắm key -> lui về model chính',
-    prov == 'anthropic-cli' and llm == 'sonnet',
-    (prov, llm),
+    prov == 'anthropic-cli' and model == 'sonnet',
+    (prov, model),
 )
-mat = _mcfg('anthropic-cli', 'sonnet', openrouter_key='sk-test')
-prov, _key_name, field, llm = main._chat_provider_bot(mat, _robot('ag-or'))
-verify(
+bot = _mcfg('anthropic-cli', 'sonnet', openrouter_key='sk-test')
+prov, _name, key, model = main._chat_provider_bot(bot, _bot('ag-or'))
+check(
     'cắm key vào thì bot chạy đúng nhà đó',
-    prov == 'openrouter' and llm == 'meta-llama/llama-3-70b' and field == 'sk-test',
-    (prov, llm, field),
+    prov == 'openrouter' and model == 'meta-llama/llama-3-70b' and key == 'sk-test',
+    (prov, model, key),
 )
 
 # == 5. Agent bị xoá / bot chưa trỏ agent nào -> model chính ==
-prov, _key_name, _field, llm = main._chat_provider_bot(mat, _robot('khong-ton-tai'))
-verify(
+prov, _name, _key, model = main._chat_provider_bot(bot, _bot('khong-ton-tai'))
+check(
     'agent đã bị xoá -> bot vẫn trả lời bằng model chính',
-    prov == 'anthropic-cli' and llm == 'sonnet',
-    (prov, llm),
+    prov == 'anthropic-cli' and model == 'sonnet',
+    (prov, model),
 )
-prov, _key_name, _field, llm = main._chat_provider_bot(mat, {'id': 'b2', 'brain': knowledge})
-verify(
+prov, _name, _key, model = main._chat_provider_bot(bot, {'id': 'b2', 'brain': BRAIN})
+check(
     'bot chưa trỏ agent nào -> model chính',
-    prov == 'anthropic-cli' and llm == 'sonnet',
-    (prov, llm),
+    prov == 'anthropic-cli' and model == 'sonnet',
+    (prov, model),
 )
 
 # == 6. CANARY: lượt của bot phải đi qua _chat_provider_bot ==
-code_text = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
-verify(
+SRC = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+check(
     'CANARY: _tg_answer dùng _chat_provider_bot cho bot chuyên trách',
-    '_chat_provider_bot(mcfg, bot) if bot' in code_text,
+    '_chat_provider_bot(mcfg, bot) if bot' in SRC,
 )
-verify(
+check(
     'CANARY: không còn nhánh cũ lấy thẳng model chính cho bot',
-    '(_chat_provider(mcfg) if bot' not in code_text,
+    '(_chat_provider(mcfg) if bot' not in SRC,
 )
 
 # == 7. Thẻ trang Chatbot phải biết bot đang chạy model nào ==
 # Đổi hành vi mà không hiện ra thì chọn model cho trợ lý xong không cách nào
 # biết bot đã theo hay chưa - đúng loại "hỏng lặng lẽ" mà repo này canh.
-verify(
+check(
     'CANARY: /chatbots trả thêm agent_model cho thẻ',
-    'b["agent_model"] = _model_cua_agent(' in code_text,
+    'b["agent_model"] = _model_cua_agent(' in SRC,
 )
 
-print('')
-if _breaks:
-    print('THAT BAI ' + str(len(_breaks)) + ': ' + ', '.join(_breaks))
-    raise SystemExit(1)
+print()
+if _fails:
+    print('THAT BAI ' + str(len(_fails)) + ': ' + ', '.join(_fails))
+    sys.exit(1)
 print('OK - test_chatbot_model_agent: tat ca pass')

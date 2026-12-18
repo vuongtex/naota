@@ -29,30 +29,33 @@ mở toang:
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
-import asyncio, os, sys, tempfile
+import asyncio
+import os
+import sys
+import tempfile
 
-_condition = tempfile.mkdtemp(prefix='naota-mucquyen-')
-os.environ['NAOTA_STATE_DIR'] = _condition
+_STATE = tempfile.mkdtemp(prefix='naota-mucquyen-')
+os.environ['NAOTA_STATE_DIR'] = _STATE
 
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
 import chatbot_store  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label2, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label2)
-    if not predicate:
-        _breaks.append(label2)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
-if _condition not in str(chatbot_store.STORE_PATH):
+if _STATE not in str(chatbot_store.STORE_PATH):
     print(f'FAIL kho không nằm trong thư mục tạm: {chatbot_store.STORE_PATH}. DỪNG.')
-    raise SystemExit(1)
+    sys.exit(1)
 
 
 # ------------------------------------ 1. Kho: mặc định Chỉ đọc, nâng mức thì
@@ -60,19 +63,19 @@ if _condition not in str(chatbot_store.STORE_PATH):
 bid, why = chatbot_store.create_bot(
     {'name': 'Bot mặc định', 'agent_slug': 'cskh', 'brain': 'shop', 'token': '1:AA'}
 )
-verify(
+check(
     'tạo bot không nói gì về quyền -> Chỉ đọc',
     bool(bid) and chatbot_store.get_bot(bid)['muc_quyen'] == 'suggest',
 )
 
-broken, why = chatbot_store.create_bot(
+bad, why = chatbot_store.create_bot(
     {'name': 'Bot ghi', 'agent_slug': 'cskh', 'brain': 'shop', 'muc_quyen': 'auto'}
 )
-verify('tạo bot mức Được ghi mà chưa xác nhận -> TỪ CHỐI', broken is None and why)
-broken, why = chatbot_store.create_bot(
+check('tạo bot mức Được ghi mà chưa xác nhận -> TỪ CHỐI', bad is None and why)
+bad, why = chatbot_store.create_bot(
     {'name': 'Bot full', 'agent_slug': 'cskh', 'brain': 'shop', 'muc_quyen': 'full'}
 )
-verify('tạo bot mức Toàn quyền mà chưa xác nhận -> TỪ CHỐI', broken is None and why)
+check('tạo bot mức Toàn quyền mà chưa xác nhận -> TỪ CHỐI', bad is None and why)
 
 bid2, _ = chatbot_store.create_bot(
     {
@@ -84,83 +87,83 @@ bid2, _ = chatbot_store.create_bot(
         'token': '2:BB',
     }
 )
-verify(
+check(
     'có xác nhận thì tạo được mức Được ghi',
     bool(bid2) and chatbot_store.get_bot(bid2)['muc_quyen'] == 'auto',
 )
 
 # Đây mới là đường hay đi hơn: bot sống nhiều tháng ở Chỉ đọc rồi một hôm được
 # nâng lên. Thiếu rào ở update thì cái gate lúc tạo chỉ là trang trí.
-good, why = chatbot_store.update_bot(bid, {'muc_quyen': 'full'})
-verify('NÂNG mức qua bản vá mà chưa xác nhận -> TỪ CHỐI', good is False and why)
-verify('và bot vẫn ở mức cũ', chatbot_store.get_bot(bid)['muc_quyen'] == 'suggest')
+ok, why = chatbot_store.update_bot(bid, {'muc_quyen': 'full'})
+check('NÂNG mức qua bản vá mà chưa xác nhận -> TỪ CHỐI', ok is False and why)
+check('và bot vẫn ở mức cũ', chatbot_store.get_bot(bid)['muc_quyen'] == 'suggest')
 
-good, _ = chatbot_store.update_bot(bid, {'muc_quyen': 'full', 'xac_nhan_rui_ro': True})
-verify('có xác nhận thì nâng được', good and chatbot_store.get_bot(bid)['muc_quyen'] == 'full')
+ok, _ = chatbot_store.update_bot(bid, {'muc_quyen': 'full', 'xac_nhan_rui_ro': True})
+check('có xác nhận thì nâng được', ok and chatbot_store.get_bot(bid)['muc_quyen'] == 'full')
 
 # HẠ mức thì không đòi gì cả: hạ quyền luôn an toàn, bắt xác nhận chỉ làm chủ
 # ngại bấm đúng lúc họ đang muốn dập một sự cố.
-good, _ = chatbot_store.update_bot(bid, {'muc_quyen': 'suggest'})
-verify(
+ok, _ = chatbot_store.update_bot(bid, {'muc_quyen': 'suggest'})
+check(
     'HẠ mức xuống Chỉ đọc thì không đòi xác nhận',
-    good and chatbot_store.get_bot(bid)['muc_quyen'] == 'suggest',
+    ok and chatbot_store.get_bot(bid)['muc_quyen'] == 'suggest',
 )
 
 # Giá trị lạ GIỮ NGUYÊN mức cũ chứ không rơi về mặc định: bot đang Toàn quyền
 # mà một bản vá gõ sai chữ lại lặng lẽ hạ nó xuống thì chủ tưởng bot vẫn làm
 # việc, còn nó thì từ chối mọi tool.
 chatbot_store.update_bot(bid2, {'muc_quyen': 'toan-quyen-luon'})
-verify('mức lạ bị bỏ qua, giữ nguyên mức cũ', chatbot_store.get_bot(bid2)['muc_quyen'] == 'auto')
+check('mức lạ bị bỏ qua, giữ nguyên mức cũ', chatbot_store.get_bot(bid2)['muc_quyen'] == 'auto')
 
 # Bản ghi tạo trước đây không có khoá này. Thiếu nó mà đọc bằng .get() thì ra
 # None, và None rơi vào nhánh mặc định của NGƯỜI GỌI chứ không phải nhánh mình
 # chọn.
-_unparsed = chatbot_store._load()
-for second in _unparsed['bots']:
-    second.pop('muc_quyen', None)
-chatbot_store._save(_unparsed)
-verify(
+_raw = chatbot_store._load()
+for listed_bot in _raw['bots']:
+    listed_bot.pop('muc_quyen', None)
+chatbot_store._save(_raw)
+check(
     'bản ghi CŨ (chưa có khoá) đọc ra vẫn là Chỉ đọc',
-    all(xval['muc_quyen'] == 'suggest' for xval in chatbot_store.list_bots()),
+    all(bot_row['muc_quyen'] == 'suggest' for bot_row in chatbot_store.list_bots()),
 )
 chatbot_store.update_bot(bid2, {'muc_quyen': 'auto', 'xac_nhan_rui_ro': True})
 
 
 # ------------------------------------ 2. Cảnh báo: nói ra cái MẤT ĐƯỢC, không
 # phải "hãy cẩn thận" ------------------------------------
-verify(
+check(
     'mức Chỉ đọc không có cảnh báo nào (nó không lấy đi gì)',
     chatbot_store.canh_bao_muc('suggest') == [],
 )
-for mat in ('auto', 'full'):
-    cb_val = chatbot_store.canh_bao_muc(mat)
-    verify(f"mức '{mat}' có danh sách cảnh báo", len(cb_val) >= 3)
-    verify(f"mức '{mat}' có nhãn tiếng Việt", bool(chatbot_store.MUC_NHAN.get(mat)))
+for level in ('auto', 'full'):
+    warning = chatbot_store.canh_bao_muc(level)
+    check(f"mức '{level}' có danh sách cảnh báo", len(warning) >= 3)
+    check(f"mức '{level}' có nhãn tiếng Việt", bool(chatbot_store.MUC_NHAN.get(level)))
 
-_complete = ' '.join(chatbot_store.canh_bao_muc('full')).lower()
-verify(
+_full = ' '.join(chatbot_store.canh_bao_muc('full')).lower()
+check(
     'cảnh báo Toàn quyền kể ra loại thao tác mất được',
-    'gửi đi' in _complete and 'thanh toán' in _complete and 'xoá' in _complete,
+    'gửi đi' in _full and 'thanh toán' in _full and 'xoá' in _full,
 )
-verify('cảnh báo Toàn quyền nói rõ ai là người điều khiển', 'người nhắn cho nó' in _complete)
-verify('cảnh báo Toàn quyền nói rõ không hoàn tác được', 'hoàn tác' in _complete)
+check('cảnh báo Toàn quyền nói rõ ai là người điều khiển', 'người nhắn cho nó' in _full)
+check('cảnh báo Toàn quyền nói rõ không hoàn tác được', 'hoàn tác' in _full)
 
 # Toàn quyền = kênh admin (theo quyết định). Cảnh báo phải nói ĐÚNG cái trao
 # đi: lệnh máy, mọi file kể cả brain khác, mọi kết nối của chủ. Câu cũ "không
 # chạy lệnh máy, không thấy brain khác" giờ là lời nói dối, và chủ đọc nó
 # TRƯỚC khi bấm đồng ý.
-verify('cảnh báo Toàn quyền nói thẳng là quyền của kênh admin', 'kênh admin' in _complete)
-verify(
+check('cảnh báo Toàn quyền nói thẳng là quyền của kênh admin', 'kênh admin' in _full)
+check(
     'và kể ra lệnh máy, mọi file kể cả brain khác, mọi kết nối',
-    'chạy lệnh' in _complete and 'bộ não khác' in _complete and 'kết nối' in _complete,
+    'chạy lệnh' in _full and 'bộ não khác' in _full and 'kết nối' in _full,
 )
-verify(
+check(
     'KHÔNG còn hứa rào lệnh máy hay bộ não khác ở mức Toàn quyền',
-    'không chạy lệnh máy' not in _complete and 'không thấy bộ não khác' not in _complete,
+    'không chạy lệnh máy' not in _full and 'không thấy bộ não khác' not in _full,
 )
-verify('chỉ cách giảm rủi ro: chỉ cho người tin cậy nhắn', 'bot trả lời ai' in _complete)
+check('chỉ cách giảm rủi ro: chỉ cho người tin cậy nhắn', 'bot trả lời ai' in _full)
 _auto = ' '.join(chatbot_store.canh_bao_muc('auto')).lower()
-verify(
+check(
     'cảnh báo Được ghi nói rõ vẫn CHẶN nhóm thao tác ra ngoài',
     'không gửi đi' in _auto and 'không thanh toán' in _auto,
 )
@@ -182,29 +185,29 @@ for nganh in (
     'POS',
     'shop',
 ):
-    verify(
+    check(
         f"CANARY: cảnh báo KHÔNG kể tên việc của một ngành - '{nganh}'",
         all(
-            nganh.lower() not in ' '.join(chatbot_store.canh_bao_muc(mat)).lower()
-            for mat in chatbot_store.MUC_QUYEN
+            nganh.lower() not in ' '.join(chatbot_store.canh_bao_muc(level)).lower()
+            for level in chatbot_store.MUC_QUYEN
         ),
     )
 # Hai rào giữ nguyên ở mức Được ghi. Không nói ra thì chủ ngại nâng mức một
 # cách vô cớ; nói sai thì chủ tin vào một rào không tồn tại. (Toàn quyền thì
 # KHÔNG còn hai rào này, xem ngay trên.)
-for mat in ('auto',):
-    tmv = ' '.join(chatbot_store.canh_bao_muc(mat)).lower()
-    verify(
-        f"mức '{mat}' nhắc hai rào giữ nguyên (bộ não khác + lệnh máy)",
-        'bộ não khác' in tmv and 'lệnh máy' in tmv,
+for level in ('auto',):
+    text = ' '.join(chatbot_store.canh_bao_muc(level)).lower()
+    check(
+        f"mức '{level}' nhắc hai rào giữ nguyên (bộ não khác + lệnh máy)",
+        'bộ não khác' in text and 'lệnh máy' in text,
     )
 
-verify(
+check(
     'KHÔNG có em dash trong cảnh báo',
     all(
-        '\u2014' not in text_s
-        for mat in chatbot_store.MUC_QUYEN
-        for text_s in chatbot_store.canh_bao_muc(mat)
+        '\u2014' not in line
+        for level in chatbot_store.MUC_QUYEN
+        for line in chatbot_store.canh_bao_muc(level)
     ),
 )
 
@@ -214,7 +217,7 @@ verify(
 import main  # noqa: E402
 import mcp_hub  # noqa: E402
 
-robot = {
+BOT = {
     'id': 'bot_x',
     'name': 'Bot',
     'brain': 'brain-bot',
@@ -222,12 +225,12 @@ robot = {
     '_tai_lieu': {'co': True, 'khoi': '### Giá\n\n185.000đ', 'nguon': ['gia.md']},
 }
 
-_da_goi_val = dict()
+_da_goi = {}
 
 
-async def _find_gia(mode='full', vault_root=None, **kw):
-    _da_goi_val['mode'] = mode
-    _da_goi_val['vault_root'] = str(vault_root or '')
+async def _discover_gia(mode='full', vault_root=None, **kw):
+    _da_goi['mode'] = mode
+    _da_goi['vault_root'] = str(vault_root or '')
     return (
         [
             {
@@ -241,37 +244,37 @@ async def _find_gia(mode='full', vault_root=None, **kw):
     )
 
 
-mcp_hub.discover_all = _find_gia
+mcp_hub.discover_all = _discover_gia
 
-_goi_val = list()
+_goi = []
 
 
-def _flow_khong_utility(prov, key, model, messages, reasoning='off'):
-    _goi_val.append({'prov': prov, 'co_tool': False, 'messages': [dict(mat) for mat in messages]})
+def _stream_khong_tool(prov, key, model, messages, reasoning='off'):
+    _goi.append({'prov': prov, 'co_tool': False, 'messages': [dict(level) for level in messages]})
 
-    async def _producer():
+    async def _gen():
         yield {'type': 'text', 'content': 'Chào anh chị.'}
         yield {'type': 'usage', 'input': 10, 'output': 5}
 
-    return _producer()
+    return _gen()
 
 
-def _lam_flow_co_utility(prov):
-    def _callable_obj(*a, **kw):
-        _goi_val.append({'prov': prov, 'co_tool': True})
+def _lam_stream_co_tool(prov):
+    def _stub(*a, **kw):
+        _goi.append({'prov': prov, 'co_tool': True})
 
-        async def _producer():
+        async def _gen():
             yield {'type': 'tool_call', 'name': 'naota_doc_file'}
             yield {'type': 'text', 'content': 'Em làm xong rồi ạ.'}
             yield {'type': 'usage', 'input': 20, 'output': 7}
 
-        return _producer()
+        return _gen()
 
-    return _callable_obj
+    return _stub
 
 
-main._api_stream = _flow_khong_utility
-for _ten_val in (
+main._api_stream = _stream_khong_tool
+for _ten in (
     'openrouter_chat_with_mcp',
     'openai_chat_with_mcp',
     'gemini_chat_with_mcp',
@@ -285,24 +288,24 @@ for _ten_val in (
     'muse_chat_with_mcp',
     'responses_with_mcp',
 ):
-    setattr(main.engine, _ten_val, _lam_flow_co_utility(_ten_val))
+    setattr(main.engine, _ten, _lam_stream_co_tool(_ten))
 main.openai_oauth.valid_creds = lambda: {'access_token': 'tok', 'account_id': 'acc'}
 # Gói Claude Code KHÔNG đi qua engine.*_chat_with_mcp nữa: Nó dựng engine
 # Claude Code thật (đường mượn token OAuth đã gỡ - xem server/claude_auth.py).
 # Giả ở đúng tầng đó. Rào an toàn của nhánh này được canh riêng ở
 # test_chatbot_cach_ly.py mục "bốn lớp".
-main._claude_sub_stream_tools = _lam_flow_co_utility('_claude_sub_stream_tools')
+main._claude_sub_stream_tools = _lam_stream_co_tool('_claude_sub_stream_tools')
 # Antigravity: the bot's hub tools in an isolated `agy acp` session. Its
 # layers are tested in test_agy_bot_isolated.py; faked here at the same level
 # as Claude Code's.
-main._antigravity_bot_stream = _lam_flow_co_utility('_antigravity_bot_stream')
+main._antigravity_bot_stream = _lam_stream_co_tool('_antigravity_bot_stream')
 
 
 # Mức Toàn quyền đi ĐƯỜNG CỦA KÊNH ADMIN. Giả đúng các tầng của đường đó:
 # engine API qua `_api_stream_mcp`, bốn engine CLI/gói thuê bao qua object
 # engine của chúng. Mỗi lượt ghi lại prompt để kiểm vai Agent có mặt.
-async def _interface_mcp_admin(prov, key, model, messages, reasoning='off', brain=None, **kw):
-    _goi_val.append(
+async def _api_mcp_admin(prov, key, model, messages, reasoning='off', brain=None, **kw):
+    _goi.append(
         {
             'prov': prov,
             'co_tool': True,
@@ -313,10 +316,10 @@ async def _interface_mcp_admin(prov, key, model, messages, reasoning='off', brai
         }
     )
 
-    async def _gen_item():
+    async def _last_call():
         yield {'type': 'text', 'content': 'Em làm xong rồi ạ.'}
 
-    return _gen_item()
+    return _last_call()
 
 
 class _EngineAdminGia:
@@ -331,14 +334,14 @@ class _EngineAdminGia:
         # here (claude_cli.CodexCLI). Since the default level became "high" a
         # turn with no settings reaches that code, as it does on a real
         # machine.
-        self.extra_config = list()
+        self.extra_config = []
         self.effort = None
 
     def is_available(self):
         return True
 
     async def query(self, prompt):
-        _goi_val.append(
+        _goi.append(
             {
                 'prov': 'cli',
                 'co_tool': True,
@@ -351,13 +354,13 @@ class _EngineAdminGia:
         yield {'type': 'final', 'content': 'Em làm xong rồi ạ.'}
 
 
-main._api_stream_mcp = _interface_mcp_admin
+main._api_stream_mcp = _api_mcp_admin
 main.grok_cli.GrokCLI = _EngineAdminGia
 main.antigravity_cli.AntigravityCLI = _EngineAdminGia
 main.CodexCLI = _EngineAdminGia
 main.claude_engine = lambda **kw: _EngineAdminGia(**kw)
-for _handle in ('_apply_grok_hub', '_apply_antigravity_hub', '_apply_codex_hub', '_apply_mcp'):
-    setattr(main, _handle, lambda *a, **kw: None)
+for _attr in ('_apply_grok_hub', '_apply_antigravity_hub', '_apply_codex_hub', '_apply_mcp'):
+    setattr(main, _attr, lambda *a, **kw: None)
 main.openai_oauth.write_codex_auth = lambda *a, **kw: None
 
 
@@ -382,49 +385,49 @@ def chay(prov, kind, bot, sess=None, hoi='giá bao nhiêu'):
     )
 
 
-_goi_val.clear()
-ret = chay('openrouter', 'api', {**robot, 'muc_quyen': 'suggest'})
-verify(
+_goi.clear()
+outcome = chay('openrouter', 'api', {**BOT, 'muc_quyen': 'suggest'})
+check(
     'mức Chỉ đọc -> đi đường KHÔNG tool',
-    isinstance(ret, dict) and _goi_val and _goi_val[-1]['co_tool'] is False,
+    isinstance(outcome, dict) and _goi and _goi[-1]['co_tool'] is False,
 )
 
 # Fail-closed, và đây là mục quan trọng nhất cả file: mọi giá trị KHÔNG nằm
 # trong danh sách đã khai đều phải rơi về đường không tool, không phải "khác
 # suggest thì mở".
-for xau_val in (None, '', 'sugest', 'toan_quyen', 'FULL ', 'auto ', 1, True, 'readonly'):
-    _goi_val.clear()
-    chay('openrouter', 'api', {**robot, 'muc_quyen': xau_val})
-    mo_val = bool(_goi_val) and _goi_val[-1]['co_tool']
+for xau in (None, '', 'sugest', 'toan_quyen', 'FULL ', 'auto ', 1, True, 'readonly'):
+    _goi.clear()
+    chay('openrouter', 'api', {**BOT, 'muc_quyen': xau})
+    has_tool = bool(_goi) and _goi[-1]['co_tool']
     # "FULL " và "auto " có khoảng trắng thừa: mã chuẩn hoá bằng
     # strip().lower() nên chúng HỢP LỆ và mở tool. Giữ chúng trong danh sách
     # để ai đó bỏ strip() thì test đỏ ngay.
-    nen_mo_val = str(xau_val).strip().lower() in chatbot_store.MUC_NANG
-    verify(f"mức lạ {xau_val!r} -> {'có' if nen_mo_val else 'KHÔNG'} tool", mo_val is nen_mo_val)
+    nen_mo = str(xau).strip().lower() in chatbot_store.MUC_NANG
+    check(f"mức lạ {xau!r} -> {'có' if nen_mo else 'KHÔNG'} tool", has_tool is nen_mo)
 
 # Bản ghi thiếu hẳn khoá (bot tạo trước đây, đọc thẳng từ file cũ chứ không qua _public).
-_goi_val.clear()
-_khong_khoa_val = {key_name: val for key_name, val in robot.items()}
-chay('openrouter', 'api', _khong_khoa_val)
-verify('bản ghi THIẾU HẲN khoá muc_quyen -> không tool', _goi_val[-1]['co_tool'] is False)
+_goi.clear()
+_khong_khoa = {field: value for field, value in BOT.items()}
+chay('openrouter', 'api', _khong_khoa)
+check('bản ghi THIẾU HẲN khoá muc_quyen -> không tool', _goi[-1]['co_tool'] is False)
 
 
 # ------------------------------------ 4. Mức đi thẳng xuống hub, cắm vào ĐÚNG
 # brain của bot ------------------------------------
-for mat in ('auto',):
-    _goi_val.clear()
-    _da_goi_val.clear()
-    ret = chay('openrouter', 'api', {**robot, 'muc_quyen': mat})
-    verify(
-        f"mức '{mat}' -> đi đường CÓ tool",
-        isinstance(ret, dict) and _goi_val[-1]['co_tool'] is True,
+for level in ('auto',):
+    _goi.clear()
+    _da_goi.clear()
+    outcome = chay('openrouter', 'api', {**BOT, 'muc_quyen': level})
+    check(
+        f"mức '{level}' -> đi đường CÓ tool",
+        isinstance(outcome, dict) and _goi[-1]['co_tool'] is True,
     )
-    verify(
-        f"mức '{mat}' truyền THẲNG xuống hub, không qua bảng dịch", _da_goi_val.get('mode') == mat
+    check(
+        f"mức '{level}' truyền THẲNG xuống hub, không qua bảng dịch", _da_goi.get('mode') == level
     )
-    verify(
-        f"mức '{mat}' cắm hub vào brain của BOT",
-        _da_goi_val.get('vault_root') == str(main._brain_root('brain-bot')),
+    check(
+        f"mức '{level}' cắm hub vào brain của BOT",
+        _da_goi.get('vault_root') == str(main._brain_root('brain-bot')),
     )
 
 
@@ -435,43 +438,45 @@ for mat in ('auto',):
 # Anthropic API sai khoá), Claude Code tắt kết nối claude.ai, ChatGPT đi vòng
 # tool tự dựng. Giờ mọi bộ não chạy ĐÚNG nhánh engine của kênh admin, giữ vai
 # Agent.
-_le_val = list()
+_leftovers = []
 for prov, kind in [(entry['id'], entry['kind']) for entry in main.PROVIDER_DEFS]:
-    _goi_val.clear()
-    ret = chay(prov, kind, {**robot, 'muc_quyen': 'full'})
-    gen_item = _goi_val[-1] if _goi_val else {}
-    if not (gen_item.get('duong') == 'admin' and isinstance(ret, dict) and ret.get('text')):
-        _le_val.append(prov)
-    elif not (gen_item.get('prompt') or '').startswith(
+    _goi.clear()
+    outcome = chay(prov, kind, {**BOT, 'muc_quyen': 'full'})
+    last_call = _goi[-1] if _goi else {}
+    if not (
+        last_call.get('duong') == 'admin' and isinstance(outcome, dict) and outcome.get('text')
+    ):
+        _leftovers.append(prov)
+    elif not (last_call.get('prompt') or '').startswith(
         main.BOT_FULL_HEAD
-    ) or 'YOUR ROLE IN THIS CHAT' not in (gen_item.get('prompt') or ''):
-        _le_val.append(prov + ' (thiếu vai Agent)')
-    elif str(gen_item.get('brain') or '') not in ('brain-bot', str(main._brain_root('brain-bot'))):
-        _le_val.append(prov + f" (sai brain: {gen_item.get('brain')})")
-verify(
+    ) or 'YOUR ROLE IN THIS CHAT' not in (last_call.get('prompt') or ''):
+        _leftovers.append(prov + ' (thiếu vai Agent)')
+    elif str(last_call.get('brain') or '') not in ('brain-bot', str(main._brain_root('brain-bot'))):
+        _leftovers.append(prov + f" (sai brain: {last_call.get('brain')})")
+check(
     f'cả {len(main.PROVIDER_DEFS)} bộ não ở mức Toàn quyền chạy đường kênh admin, giữ vai Agent, brain của bot',
-    _le_val == [],
+    _leftovers == [],
 )
-if _le_val:
-    print('     lệch: ' + ', '.join(_le_val))
-_goi_val.clear()
-ret = chay('openrouter', 'api', {**robot, 'muc_quyen': 'full', '_anh': ['/tmp/anh-khach.jpg']})
-verify(
+if _leftovers:
+    print('     lệch: ' + ', '.join(_leftovers))
+_goi.clear()
+outcome = chay('openrouter', 'api', {**BOT, 'muc_quyen': 'full', '_anh': ['/tmp/anh-khach.jpg']})
+check(
     'Toàn quyền: ảnh khách gửi tới engine dưới dạng đường dẫn để mở bằng công cụ',
-    '/tmp/anh-khach.jpg' in str((_goi_val[-1] if _goi_val else {}).get('hoi')),
+    '/tmp/anh-khach.jpg' in str((_goi[-1] if _goi else {}).get('hoi')),
 )
 # A full-access bot's first "Xin chào" was answered as Naota greeting the owner. Its prompt now opens with
 # the bot's identity, and the message carries the customer label the narrow paths have had.
-_goi_val.clear()
-chay('openrouter', 'api', {**robot, 'muc_quyen': 'full'}, hoi='Xin chào')
-_gen_item = _goi_val[-1] if _goi_val else {}
-verify(
+_goi.clear()
+chay('openrouter', 'api', {**BOT, 'muc_quyen': 'full'}, hoi='Xin chào')
+_last_call = _goi[-1] if _goi else {}
+check(
     'Toàn quyền: tin của khách mang nhãn tin khách',
-    (main.chatbot_runtime.customer_label() + '\nXin chào') in str(_gen_item.get('hoi')),
+    (main.chatbot_runtime.customer_label() + '\nXin chào') in str(_last_call.get('hoi')),
 )
-verify(
+check(
     'Toàn quyền: prompt mở đầu bằng danh tính của bot, không phải Naota',
-    str(_gen_item.get('prompt') or '').startswith(main.BOT_FULL_HEAD)
+    str(_last_call.get('prompt') or '').startswith(main.BOT_FULL_HEAD)
     and 'You are not Naota here' in main.BOT_FULL_HEAD,
 )
 
@@ -486,40 +491,40 @@ verify(
 # đúng cách lỗi chủ báo đã lọt qua. Giờ nó được tách riêng và phải nói thật
 # với chủ. Antigravity has a narrow path (`_antigravity_bot_stream`), so it
 # joins the loop above.
-_CLI_KHONG_HEP_val = ('grok-cli',)
-_thieu_val = list()
+_CLI_KHONG_HEP = ('grok-cli',)
+_thieu = []
 for prov, kind in [
     (entry['id'], entry['kind'])
     for entry in main.PROVIDER_DEFS
-    if entry['id'] not in _CLI_KHONG_HEP_val
+    if entry['id'] not in _CLI_KHONG_HEP
 ]:
-    _goi_val.clear()
-    ret = chay(prov, kind, {**robot, 'muc_quyen': 'auto'})
-    if not (_goi_val and _goi_val[-1]['co_tool'] and isinstance(ret, dict) and ret.get('text')):
-        _thieu_val.append(prov)
-verify(f'mọi bộ não có đường hẹp đều gọi được tool ở mức Được ghi', _thieu_val == [])
-if _thieu_val:
-    print('     bị bỏ lại: ' + ', '.join(_thieu_val))
+    _goi.clear()
+    outcome = chay(prov, kind, {**BOT, 'muc_quyen': 'auto'})
+    if not (_goi and _goi[-1]['co_tool'] and isinstance(outcome, dict) and outcome.get('text')):
+        _thieu.append(prov)
+check(f'mọi bộ não có đường hẹp đều gọi được tool ở mức Được ghi', _thieu == [])
+if _thieu:
+    print('     bị bỏ lại: ' + ', '.join(_thieu))
 _ao = {'anthropic_chat_with_mcp': main.engine.anthropic_chat_with_mcp}
 main.engine.anthropic_chat_with_mcp = lambda *a, **kw: (_ for _ in ()).throw(
     AssertionError('gọi sai engine')
 )
-main._grok_sub_stream = main._antigravity_sub_stream = lambda *a, **kw: _flow_khong_utility(
+main._grok_sub_stream = main._antigravity_sub_stream = lambda *a, **kw: _stream_khong_tool(
     'cli', '', '', []
 )
-for prov in _CLI_KHONG_HEP_val:
-    _goi_val.clear()
-    ret = chay(prov, 'cli', {**robot, 'muc_quyen': 'auto'})
-    cb_val = (ret or {}).get('canh_bao') if isinstance(ret, dict) else ''
-    verify(
+for prov in _CLI_KHONG_HEP:
+    _goi.clear()
+    outcome = chay(prov, 'cli', {**BOT, 'muc_quyen': 'auto'})
+    warning = (outcome or {}).get('canh_bao') if isinstance(outcome, dict) else ''
+    check(
         f'{prov} ở mức Được ghi: vẫn trả lời, KHÔNG gọi nhầm Anthropic API',
-        isinstance(ret, dict)
-        and ret.get('text')
-        and not any(gen_item.get('co_tool') for gen_item in _goi_val),
+        isinstance(outcome, dict)
+        and outcome.get('text')
+        and not any(last_call.get('co_tool') for last_call in _goi),
     )
-    verify(
+    check(
         f'{prov} ở mức Được ghi: nói thật với chủ và chỉ đường ra (Toàn quyền)',
-        bool(cb_val) and 'Toàn quyền' in cb_val,
+        bool(warning) and 'Toàn quyền' in warning,
     )
 main.engine.anthropic_chat_with_mcp = _ao['anthropic_chat_with_mcp']
 
@@ -534,40 +539,41 @@ main.engine.anthropic_chat_with_mcp = _ao['anthropic_chat_with_mcp']
 # **nâng mức quyền không được phép LẤY ĐI năng lực đã có.** Bot chạy tốt ở mức
 # Chỉ đọc thì nâng lên Được ghi, xấu nhất, phải vẫn chạy như mức Chỉ đọc - kèm
 # một câu nói rõ cho chủ, chứ không được chết.
-def _lam_flow_rong(prov):
-    def _callable_obj(*a, **kw):
-        _goi_val.append({'prov': prov, 'co_tool': True})
+def _lam_stream_rong(prov):
+    def _stub(*a, **kw):
+        _goi.append({'prov': prov, 'co_tool': True})
 
-        async def _producer():
+        async def _gen():
             yield {
                 'type': 'error',
                 'content': 'ChatGPT trả về rỗng (backend Codex chưa hỗ trợ tool).',
             }
 
-        return _producer()
+        return _gen()
 
-    return _callable_obj
+    return _stub
 
 
-for _ten_val in ('openrouter_chat_with_mcp', 'responses_with_mcp'):
-    setattr(main.engine, _ten_val, _lam_flow_rong(_ten_val))
+for _ten in ('openrouter_chat_with_mcp', 'responses_with_mcp'):
+    setattr(main.engine, _ten, _lam_stream_rong(_ten))
 
-_goi_val.clear()
-ret = chay('openai-oauth', 'oauth', {**robot, 'muc_quyen': 'auto'})
-verify(
-    'engine không gọi nổi tool -> bot VẪN trả lời được', isinstance(ret, dict) and ret.get('text')
+_goi.clear()
+outcome = chay('openai-oauth', 'oauth', {**BOT, 'muc_quyen': 'auto'})
+check(
+    'engine không gọi nổi tool -> bot VẪN trả lời được',
+    isinstance(outcome, dict) and outcome.get('text'),
 )
-verify(
+check(
     'và lượt đó chạy lại bằng stream KHÔNG tool',
-    len(_goi_val) == 2 and _goi_val[0]['co_tool'] is True and _goi_val[1]['co_tool'] is False,
+    len(_goi) == 2 and _goi[0]['co_tool'] is True and _goi[1]['co_tool'] is False,
 )
 # Trả lời được nhưng chạy THIẾU QUYỀN so với mức chủ đặt. Im lặng ở đây là
 # kiểu hỏng tệ nhất: chủ tưởng bot đang làm việc thật, còn nó chỉ đang nói
 # chuyện.
-_cb = (ret or {}).get('canh_bao') or ''
-verify('và kèm cảnh báo cho chủ, không im lặng hạ mức', bool(_cb))
-verify('cảnh báo nói rõ mức đang chạy khác mức đã đặt', 'Chỉ đọc' in _cb and 'Được ghi' in _cb)
-verify('cảnh báo nói luôn việc cần làm', 'trang Models' in _cb or 'hạ mức' in _cb)
+_cb = (outcome or {}).get('canh_bao') or ''
+check('và kèm cảnh báo cho chủ, không im lặng hạ mức', bool(_cb))
+check('cảnh báo nói rõ mức đang chạy khác mức đã đặt', 'Chỉ đọc' in _cb and 'Được ghi' in _cb)
+check('cảnh báo nói luôn việc cần làm', 'trang Models' in _cb or 'hạ mức' in _cb)
 
 # Cảnh báo phải đi tới THẺ BOT, không chỉ nằm trong biến. Và phải tách khỏi
 # `loi` - `loi` kéo theo bộ đếm bí rồi kéo theo gọi người trực, trong khi đây
@@ -575,67 +581,73 @@ verify('cảnh báo nói luôn việc cần làm', 'trang Models' in _cb or 'h�
 import chatbot_log  # noqa: E402
 
 chatbot_log.ghi('bot_cb', {'hoi': 'x', 'dap': 'y', 'canh_bao': 'chạy thiếu quyền'})
-verify(
+check(
     'nhật ký giữ cảnh báo tách khỏi lỗi',
     chatbot_log.canh_bao_gan_nhat('bot_cb') == 'chạy thiếu quyền'
     and chatbot_log.loi_gan_nhat('bot_cb') == '',
 )
-verify(
+check(
     'lượt có cảnh báo KHÔNG bị tính là bí (không gọi người trực oan)',
     chatbot_log.doc('bot_cb')[0].get('bi') is False,
 )
-verify(
+check(
     'thẻ bot nhận được cảnh báo lượt gần nhất',
     'b["canh_bao_luot"] = chatbot_log.canh_bao_gan_nhat(b["id"])'
     in (SERVER / 'main.py').read_text(encoding='utf-8'),
 )
 
-main._api_stream = _flow_hong_luon = lambda *a, **kw: _producer_rong()
+main._api_stream = _stream_hong_luon = lambda *a, **kw: _gen_rong()
 
 
-def _producer_rong():
-    async def _gen_item():
+def _gen_rong():
+    async def _last_call():
         yield {'type': 'error', 'content': 'hết quota'}
 
-    return _gen_item()
+    return _last_call()
 
 
-ret = chay('openai-oauth', 'oauth', {**robot, 'muc_quyen': 'auto'})
-verify(
-    'gãy cả hai đường -> mới báo hỏng, và nói đúng lý do', isinstance(ret, str) and 'quota' in ret
+outcome = chay('openai-oauth', 'oauth', {**BOT, 'muc_quyen': 'auto'})
+check(
+    'gãy cả hai đường -> mới báo hỏng, và nói đúng lý do',
+    isinstance(outcome, str) and 'quota' in outcome,
 )
-main._api_stream = _flow_khong_utility
-for _ten_val in ('openrouter_chat_with_mcp', 'responses_with_mcp'):
-    setattr(main.engine, _ten_val, _lam_flow_co_utility(_ten_val))
+main._api_stream = _stream_khong_tool
+for _ten in ('openrouter_chat_with_mcp', 'responses_with_mcp'):
+    setattr(main.engine, _ten, _lam_stream_co_tool(_ten))
 
 
 # Hub không trả tool nào (chưa đấu nguồn nào, hoặc hub tắt): bot vẫn phải TRẢ
 # LỜI được thay vì im. Nhưng lượt đó là "chỉ chat", nên nó phải đi đúng stream
 # không tool chứ không gọi vòng tool rỗng - vòng tool rỗng thì engine API nào
 # cũng có con báo lỗi schema.
-async def _find_rong(mode='full', vault_root=None, **kw):
+async def _discover_rong(mode='full', vault_root=None, **kw):
     return [], {}
 
 
-mcp_hub.discover_all = _find_rong
-_goi_val.clear()
-ret = chay('openrouter', 'api', {**robot, 'muc_quyen': 'auto'})
-verify('hub không có tool nào -> bot vẫn trả lời được', isinstance(ret, dict) and ret.get('text'))
-verify('và lượt đó rơi về stream không tool', _goi_val[-1]['co_tool'] is False)
-verify(
+mcp_hub.discover_all = _discover_rong
+_goi.clear()
+outcome = chay('openrouter', 'api', {**BOT, 'muc_quyen': 'auto'})
+check(
+    'hub không có tool nào -> bot vẫn trả lời được',
+    isinstance(outcome, dict) and outcome.get('text'),
+)
+check('và lượt đó rơi về stream không tool', _goi[-1]['co_tool'] is False)
+check(
     'chưa đấu nguồn nào cũng phải cảnh báo, đừng để chủ tưởng bot đang làm việc',
-    bool((ret or {}).get('canh_bao')),
+    bool((outcome or {}).get('canh_bao')),
 )
 
 
-async def _find_no(mode='full', vault_root=None, **kw) -> None:
+async def _discover_no(mode='full', vault_root=None, **kw) -> None:
     raise RuntimeError('hub sập')
 
 
-mcp_hub.discover_all = _find_no
-ret = chay('openrouter', 'api', {**robot, 'muc_quyen': 'auto'})
-verify('hub nổ -> bot vẫn trả lời, không gãy lượt', isinstance(ret, dict) and ret.get('text'))
-mcp_hub.discover_all = _find_gia
+mcp_hub.discover_all = _discover_no
+outcome = chay('openrouter', 'api', {**BOT, 'muc_quyen': 'auto'})
+check(
+    'hub nổ -> bot vẫn trả lời, không gãy lượt', isinstance(outcome, dict) and outcome.get('text')
+)
+mcp_hub.discover_all = _discover_gia
 
 
 # ------------------------------------ 6. Nhật ký ghi lại mức lượt đó CHẠY
@@ -644,12 +656,12 @@ mcp_hub.discover_all = _find_gia
 import chatbot_log  # noqa: E402
 
 chatbot_log.ghi('bot_test_muc', {'hoi': 'x', 'dap': 'y', 'muc_quyen': 'full'})
-verify(
+check(
     'nhật ký giữ mức quyền của từng lượt',
     chatbot_log.doc('bot_test_muc')[0].get('muc_quyen') == 'full',
 )
 chatbot_log.ghi('bot_test_muc2', {'hoi': 'x', 'dap': 'y'})
-verify(
+check(
     'lượt không khai mức -> ghi là Chỉ đọc',
     chatbot_log.doc('bot_test_muc2')[0].get('muc_quyen') == 'suggest',
 )
@@ -657,30 +669,30 @@ verify(
 
 # ------------------------------------ 7. Route: chặn nâng quyền, và trả về ĐỦ
 # thứ giao diện cần để hỏi lại ------------------------------------
-_code_text = (SERVER / 'main.py').read_text(encoding='utf-8')
-verify(
+_SRC = (SERVER / 'main.py').read_text(encoding='utf-8')
+check(
     'route tạo bot nhận mức quyền + xác nhận',
-    'muc_quyen: str = Form("")' in _code_text and 'xac_nhan_rui_ro: str = Form("")' in _code_text,
+    'muc_quyen: str = Form("")' in _SRC and 'xac_nhan_rui_ro: str = Form("")' in _SRC,
 )
-verify(
+check(
     'route trả can_force kèm lý do, không im lặng hạ mức',
-    '"can_force": True' in _code_text and 'chatbot_store.canh_bao_muc(m)' in _code_text,
+    '"can_force": True' in _SRC and 'chatbot_store.canh_bao_muc(m)' in _SRC,
 )
-verify(
+check(
     'danh sách bot kèm luôn nhãn + cảnh báo từng mức (giao diện không chép cứng)',
-    '"muc_quyen": [' in _code_text and 'chatbot_store.nhan_muc(m)' in _code_text,
+    '"muc_quyen": [' in _SRC and 'chatbot_store.nhan_muc(m)' in _SRC,
 )
 # 404 CHỈ dành cho "không có bot nào id đó". Mọi lý do từ chối khác (xác nhận
 # rủi ro, slug Agent hỏng) là 400 - bot có thật, chỉ yêu cầu sai. Liệt kê
 # ngược lại (mặc định 404, trừ ra một trường hợp) thì mỗi lý do mới thêm vào
 # kho lại đi ra ngoài dưới dạng "không tìm thấy bot".
-verify(
+check(
     'rào xác nhận trả 400 chứ không phải 404',
-    'status_code=404 if err == chatbot_store.LOI_KHONG_CO_BOT else 400' in _code_text,
+    'status_code=404 if err == chatbot_store.LOI_KHONG_CO_BOT else 400' in _SRC,
 )
 
-print('')
-if _breaks:
-    print(f'ĐỎ {len(_breaks)} mục: ' + ', '.join(_breaks))
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'ĐỎ {len(_fails)} mục: ' + ', '.join(_fails))
+    sys.exit(1)
 print('Tất cả xanh.')

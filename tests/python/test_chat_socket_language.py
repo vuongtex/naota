@@ -10,56 +10,57 @@ ui_lang: Vietnamese on an English page.
 """
 
 import _paths  # noqa: F401
-import os, tempfile
+import os
+import tempfile
 from pathlib import Path
 
-condition = tempfile.mkdtemp(prefix='naota-ws-lang-')
-os.environ['NAOTA_STATE_DIR'] = condition
-os.environ['BRAINS_DIR'] = str(Path(condition) / 'brains')
-os.environ['NAOTA_SESSIONS_DB'] = str(Path(condition) / 'sessions.db')
+state = tempfile.mkdtemp(prefix='naota-ws-lang-')
+os.environ['NAOTA_STATE_DIR'] = state
+os.environ['BRAINS_DIR'] = str(Path(state) / 'brains')
+os.environ['NAOTA_SESSIONS_DB'] = str(Path(state) / 'sessions.db')
 
 import main  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 
-def _channel_sock_tongue(monkeypatch, cookie_jar: dict, screen_ui_locale: str) -> dict:
+def _socket_language(monkeypatch, cookies: dict, ui_lang: str) -> dict:
     patch_attr = monkeypatch.setattr
-    observed = dict()
+    seen = {}
 
-    async def stub_dialog_channel_sock(ws) -> None:
-        observed['lang'] = main.localefmt.ngon_ngu_giao_dien()
-        observed['note'] = main._missing_file_links_note(['notes/missing.md'])
+    async def fake_chat_socket(ws) -> None:
+        seen['lang'] = main.localefmt.ngon_ngu_giao_dien()
+        seen['note'] = main._missing_file_links_note(['notes/missing.md'])
         await ws.send_text('{}')
 
-    patch_attr(main, '_chat_socket', stub_dialog_channel_sock)
+    patch_attr(main, '_chat_socket', fake_chat_socket)
     patch_attr(main.cfgmod, 'gate_active', lambda: False)
-    patch_attr(main.localefmt, '_cau_hinh', lambda: {'ui_lang': screen_ui_locale})
-    caller = TestClient(main.app)
-    for key_name, val in cookie_jar.items():
-        caller.cookies.set(key_name, val)
-    with caller.websocket_connect(
+    patch_attr(main.localefmt, '_cau_hinh', lambda: {'ui_lang': ui_lang})
+    client = TestClient(main.app)
+    for key, value in cookies.items():
+        client.cookies.set(key, value)
+    with client.websocket_connect(
         'ws://127.0.0.1/ws'
     ) as ws:  # a loopback host passes the WebSocket guard
         ws.receive_text()
-    return observed
+    return seen
 
 
-def test_an_english_screen_gets_english_on_a_vietnamese_host_box(monkeypatch) -> None:
-    observed = _channel_sock_tongue(monkeypatch, {'naota_lang': 'en'}, 'vi')
-    assert observed['lang'] == 'en'
-    assert 'Files page' in observed['note'] and 'Tệp tin' not in observed['note']
+def test_an_english_page_gets_english_on_a_vietnamese_machine(monkeypatch) -> None:
+    seen = _socket_language(monkeypatch, {'naota_lang': 'en'}, 'vi')
+    assert seen['lang'] == 'en'
+    assert 'Files page' in seen['note'] and 'Tệp tin' not in seen['note']
 
 
-def test_a_vietnamese_screen_gets_vietnamese_on_an_english_host_box(monkeypatch) -> None:
-    observed = _channel_sock_tongue(monkeypatch, {'naota_lang': 'vi'}, 'en')
-    assert observed['lang'] == 'vi' and 'Tệp tin' in observed['note']
+def test_a_vietnamese_page_gets_vietnamese_on_an_english_machine(monkeypatch) -> None:
+    seen = _socket_language(monkeypatch, {'naota_lang': 'vi'}, 'en')
+    assert seen['lang'] == 'vi' and 'Tệp tin' in seen['note']
 
 
-def test_no_biscuit_obeys_the_host_box(monkeypatch) -> None:
-    assert _channel_sock_tongue(monkeypatch, {}, 'en')['lang'] == 'en'
-    assert _channel_sock_tongue(monkeypatch, {}, 'vi')['lang'] == 'vi'
+def test_no_cookie_follows_the_machine(monkeypatch) -> None:
+    assert _socket_language(monkeypatch, {}, 'en')['lang'] == 'en'
+    assert _socket_language(monkeypatch, {}, 'vi')['lang'] == 'vi'
 
 
-def test_the_tongue_does_not_seep_former_the_channel_sock(monkeypatch) -> None:
-    _channel_sock_tongue(monkeypatch, {'naota_lang': 'en'}, 'vi')
+def test_the_language_does_not_leak_past_the_socket(monkeypatch) -> None:
+    _socket_language(monkeypatch, {'naota_lang': 'en'}, 'vi')
     assert main.localefmt._UI_YEU_CAU.get() == ''
