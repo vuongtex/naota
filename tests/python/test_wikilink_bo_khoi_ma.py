@@ -108,11 +108,11 @@ check(
 js = open(os.path.join(ROOT, 'dashboard', 'graph.js'), encoding='utf-8').read()
 check(
     'addOrUpdate dựng tập node có thật trước khi nối',
-    'const coNode = new Set(d.nodes.map(x => x.id));' in js,
+    'const existing = new Set(data.nodes.map((other) => other.id));' in js,
 )
 check(
     'đầu dây trỏ vào hư không thì BỎ QUA, không đẩy vào đồ thị',
-    re.search(r'if \(!coNode\.has\(tid\)\) return;', js) is not None,
+    re.search(r'if \(!existing\.has\(targetId\)\) continue;', js) is not None,
 )
 
 print(('\n%d FAIL' % len(_fails)) if _fails else '\nTat ca OK')
