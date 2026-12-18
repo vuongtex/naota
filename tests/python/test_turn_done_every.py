@@ -83,7 +83,7 @@ check('the bell has the switch', 'notificationPushEvery' in noti and 'turn_done'
 check('server saves the switch', '["turn_done"] = "all" if' in main)
 check(
     'a short turn pushes when the switch is on',
-    'return _bao_luot_xong_ngan(conv_sid, text)' in main,
+    'return _bao_luot_xong_ngan(conv_sid, answer)' in main,
 )
 
 if fails:

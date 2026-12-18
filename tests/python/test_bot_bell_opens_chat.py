@@ -149,7 +149,7 @@ check(
 )
 check(
     "the bell's channel reaches the inbox",
-    'channel=channel))' in main_src and 'kenh = str(channel or "") if not sid else ""' in main_src,
+    'channel=channel, level="urgent")' in main_src and 'kenh = str(channel or "") if not sid else ""' in main_src,
 )
 
 # ---- 5. dashboard --------------------------------------------------------------------------------------
