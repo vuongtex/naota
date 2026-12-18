@@ -212,7 +212,7 @@ check('tat_ca() KHÔNG lọc (nó phục vụ khu Đã gỡ)', '_da_go()' not in
 src_off = (SERVER / 'core_off.py').read_text(encoding='utf-8')
 check(
     'sổ đã gỡ nằm ở STATE_DIR, không sửa vào cây code',
-    'STORE = STATE_DIR / "core-off.json"' in src_off,
+    'STORE = STATE_DIR / "core-off.json"' in src_off or "STORE = STATE_DIR / 'core-off.json'" in src_off,
 )
 check(
     'ghi bằng tmp + replace (một lần ghi bị cắt không được làm hỏng file)',

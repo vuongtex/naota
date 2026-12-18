@@ -22,7 +22,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const sw = read('dashboard/sw.js');
 check(
   'push and notification click are still there',
-  /addEventListener\("push"/.test(sw) && /addEventListener\("notificationclick"/.test(sw),
+  /addEventListener\(["']push["']/.test(sw) && /addEventListener\(["']notificationclick["']/.test(sw),
 );
 
 // Run sw.js in a fake worker: a cache store, a network we control.
