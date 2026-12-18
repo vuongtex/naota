@@ -34,20 +34,19 @@ check(
 );
 check(
   'nút trong Cài đặt trợ lý (trang Cộng sự) cũng đi đường đó, đứng sẵn ở phạm vi trợ lý',
-  /opts\.host && window\.NaotaChatSide && window\.NaotaChatSide\.moTaiLieu\)\s*\n\s*window\.NaotaChatSide\.moTaiLieu\(a\.slug, a\.name \|\| a\.slug, "agent"\)/.test(
-    ST,
-  ),
+  /const side = window\.NaotaChatSide;\s*const title = agent\.name \|\| agent\.slug;/.test(ST) &&
+    /if \(inWorkspace && side && side\.moTaiLieu\) side\.moTaiLieu\(agent\.slug, title, 'agent'\);/.test(
+      ST,
+    ) &&
+    /wireAssetsButton\(box, agent, !!host\);/.test(ST),
 );
 check(
   'Studio (không có cuộc liên quan) vẫn mở ngăn riêng của trợ lý',
-  /window\.NaotaChatSide\.moKhungAgent\(a\.slug/.test(ST),
+  /else if \(side && side\.moKhungAgent\) side\.moKhungAgent\(agent\.slug, title\);/.test(ST),
 );
 
 // ---- 2. Công tắc ----
-check(
-  'khung ngăn kéo có chỗ cho công tắc',
-  SU.includes('<div class="pd-scope" hidden></div>'),
-);
+check('khung ngăn kéo có chỗ cho công tắc', SU.includes('<div class="pd-scope" hidden></div>'));
 check(
   'paintDrawer vẽ công tắc mỗi lần',
   /paintScopeSwitch\(\);/.test(SU.split('function paintDrawer()')[1] || ''),
@@ -70,7 +69,9 @@ check(
 );
 check(
   'mở cuộc/trợ lý kiểu cũ (không từ Cộng sự) cũng tắt công tắc',
-  /if \(!keepPartner\) partnerContext = null;[\s\S]*if \(!keepPartner\) partnerContext = null;/.test(SU),
+  /if \(!keepPartner\) partnerContext = null;[\s\S]*if \(!keepPartner\) partnerContext = null;/.test(
+    SU,
+  ),
 );
 check(
   'chưa có cuộc thì nút Chỉ cuộc này bị khoá, không bấm ra lỗi',
@@ -78,10 +79,7 @@ check(
     /const chatCount = hasChat \? docCountOf\(chatDocs\) : null;/.test(SU) &&
     /chatSub,\s*chatCount,\s*!hasChat,?\s*\)/.test(SU),
 );
-check(
-  'nhớ phạm vi lần trước',
-  /localStorage\.setItem\(SCOPE_STORAGE_KEY, scope\)/.test(SU),
-);
+check('nhớ phạm vi lần trước', /localStorage\.setItem\(SCOPE_STORAGE_KEY, scope\)/.test(SU));
 check('mặc định là của trợ lý', /=== 'cuoc' \? 'cuoc' : 'agent'/.test(SU));
 check(
   'nạp phạm vi kia song song để công tắc có số ngay',

@@ -56,15 +56,12 @@ check(
 );
 
 // The agent form's two document listeners leave together.
-const drop = (studio.match(/function dropPopListeners\(\) \{[\s\S]*?\n    \}/) || [''])[0];
+const drop = (studio.match(/function detachListeners\(\) \{[\s\S]*?\n\t\t\}/) || [''])[0];
 check(
   'the agent form drops its click and keydown listeners together',
-  /removeEventListener\("click", ngoaiKhung\)/.test(drop) &&
-    /removeEventListener\("keydown", escKhung\)/.test(drop) &&
-    (
-      studio.match(/if \(!mPop \|\| !mPop\.isConnected\) \{ dropPopListeners\(\); return; \}/g) ||
-      []
-    ).length === 2,
+  /removeEventListener\('click', onOutsideClick\)/.test(drop) &&
+    /removeEventListener\('keydown', onEscape\)/.test(drop) &&
+    (studio.match(/if \(!pop\.isConnected\) return detachListeners\(\);/g) || []).length === 2,
 );
 
 // ───────── no frame is asked for while nothing moves ─────────
@@ -104,9 +101,8 @@ check(
 // long as it stayed parked. It now schedules nothing and is woken by the two things that can end a park.
 check(
   'a parked starfield schedules nothing where it can be woken; the look-again timer is only the fallback',
-  /if \(parkWatch\) sleeping = true;\n\s*else setTimeout\(wakeFn, STARS_PARKED_MS\);/.test(
-    star,
-  ) && (star.match(/setTimeout\(wakeFn, STARS_PARKED_MS\)/g) || []).length === 1,
+  /if \(parkWatch\) sleeping = true;\n\s*else setTimeout\(wakeFn, STARS_PARKED_MS\);/.test(star) &&
+    (star.match(/setTimeout\(wakeFn, STARS_PARKED_MS\)/g) || []).length === 1,
 );
 check(
   'the tab coming back and in-console leaving <body> both end a park',
@@ -138,8 +134,9 @@ check(
 );
 check(
   'the home screen asks for it: on the first page and on every later visit',
-  /veManChinh\(\) \{\s*graphReady\(\);\s*if \(cockpitPending\) refreshMainPane\(\);\s*\}/.test(app) &&
-    /firstPage\(sessId\) \{\s*if \(sessId === 'home'\) graphReady\(\);\s*\}/.test(app),
+  /veManChinh\(\) \{\s*graphReady\(\);\s*if \(cockpitPending\) refreshMainPane\(\);\s*\}/.test(
+    app,
+  ) && /firstPage\(sessId\) \{\s*if \(sessId === 'home'\) graphReady\(\);\s*\}/.test(app),
 );
 check(
   'console.js reports the page the app opened on, right after choosing it',

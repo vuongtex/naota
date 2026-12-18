@@ -113,7 +113,7 @@ for path, needle in (
         'dashboard/console.js',
         'const prof = (id) => (R.profiles || {})[id] || { model: "", reasoning: "high" };',
     ),
-    ('dashboard/studio.js', 'const curReason = (a && a.reasoning) || "high";'),
+    ('dashboard/studio.js', "const current = (agent && agent.reasoning) || 'high';"),
 ):
     check(f'{path} falls back to high', needle in (ROOT / path).read_text(encoding='utf-8'))
 

@@ -1028,21 +1028,22 @@ check(
 const studio = fs.readFileSync(path.join(root, 'dashboard', 'studio.js'), 'utf8');
 check(
   'studio.js editAgent nhan host + onSaved',
-  /function editAgent\(a, opts\)/.test(studio) &&
-    /opts\.host/.test(studio) &&
-    /opts\.onSaved/.test(studio),
+  /function editAgent\(agent, options\)/.test(studio) &&
+    /const settings = options \|\| \{\};/.test(studio) &&
+    /settings\.host/.test(studio) &&
+    /settings\.onSaved/.test(studio),
 );
 // Bảng chạy của Studio: bước đã báo lỗi thì TẮT vòng quay của chính nó. Trước đây chỉ
 // `step_done` mới thay được .rs-spin, mà bước hỏng thì không bao giờ có step_done nữa (server
 // dừng ngay), nên bước ấy quay mãi trong khi cả lần chạy đã kết thúc.
 {
   const nhanh = studio.slice(
-    studio.indexOf('d.type === "step_error"'),
-    studio.indexOf('d.type === "step_model"'),
+    studio.indexOf('\t\t\tstep_error(event) {'),
+    studio.indexOf('\t\t\tstep_model(event) {'),
   );
   check(
     'studio.js: step_error thay .rs-spin bang dau bao loi',
-    /querySelector\("\.rs-spin"\)/.test(nhanh) && /rs-fail/.test(nhanh),
+    /querySelector\('\.rs-spin'\)/.test(nhanh) && /rs-fail/.test(nhanh),
   );
   const css = fs.readFileSync(path.join(root, 'dashboard', 'style.css'), 'utf8');
   check('co kieu cho dau bao loi cua buoc', /\.rs-fail \{/.test(css));
@@ -1106,9 +1107,13 @@ check(
   const render = fs.readFileSync(path.join(root, 'dashboard', 'chat-render.js'), 'utf8');
   check(
     'app.js nho khung Tro chuyen da goi cong su',
-    /agentOriginals\[activeSid\] = startSid;/.test(app) && /origin_chat: originalAgentText,/.test(app),
+    /agentOriginals\[activeSid\] = startSid;/.test(app) &&
+      /origin_chat: originalAgentText,/.test(app),
   );
-  check('chi bao MOT lan: gui xong thi quen khung goc di', /delete agentOriginals\[chatId\];/.test(app));
+  check(
+    'chi bao MOT lan: gui xong thi quen khung goc di',
+    /delete agentOriginals\[chatId\];/.test(app),
+  );
   check(
     'server nhan origin_chat va truyen xuong hai duong chay',
     /payload\.get\("origin_chat"\)/.test(mainPy) && /goc_chat=_goc/.test(mainPy),
@@ -1174,7 +1179,8 @@ check(
   const css2 = fs.readFileSync(path.join(root, 'dashboard', 'console.css'), 'utf8');
   check(
     'co kieu cho che do gon cua cot lich su',
-    /\.cside-gon \.cside-pane \{/.test(css2) && /columnEl\.classList\.toggle\('cside-gon', compact\)/.test(sess),
+    /\.cside-gon \.cside-pane \{/.test(css2) &&
+      /columnEl\.classList\.toggle\('cside-gon', compact\)/.test(sess),
   );
 }
 
@@ -1559,7 +1565,9 @@ check(
   );
   check(
     'CANARY: ham trang tri nem loi thi KHONG lam cut danh sach',
-    /const deco = \(rowDecorator && attempt\(\(\) => rowDecorator\(chat\), null\)\) \|\| \{\};/.test(ss),
+    /const deco = \(rowDecorator && attempt\(\(\) => rowDecorator\(chat\), null\)\) \|\| \{\};/.test(
+      ss,
+    ),
   );
 }
 

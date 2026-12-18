@@ -404,12 +404,15 @@ const keepAtOnce = { onDialog: (b) => b.press('ok') };
   );
   const studio = read('dashboard/studio.js');
   assert(
-    /\{title: \(\) => box\.querySelector\("#agName"\)\.value\}/.test(studio),
+    /const nameNow = \{ title: \(\) => box\.querySelector\('#agName'\)\.value \};/.test(studio) &&
+      /window\.NaotaAvatar\.picker\([\s\S]{0,80}?, nameNow\);/.test(studio),
     'the agent panel passes its name',
   );
   const teams = read('dashboard/teams.js');
   assert(
-    /OWNER_NAMES\.test\(teamObj\.avatar_image\)\s*\)\s*faceEl = avatarUi\.zoomButtonHtml\(faceEl\)/.test(teams),
+    /OWNER_NAMES\.test\(teamObj\.avatar_image\)\s*\)\s*faceEl = avatarUi\.zoomButtonHtml\(faceEl\)/.test(
+      teams,
+    ),
     'team: only an uploaded picture',
   );
   assert(
@@ -431,7 +434,9 @@ const keepAtOnce = { onDialog: (b) => b.press('ok') };
     'team: cancel says nothing',
   );
   assert(
-    /var node = function \(selector\) \{\s*var boxEl = document\.querySelector\('\.tm-ava-set'\)/.test(teams),
+    /var node = function \(selector\) \{\s*var boxEl = document\.querySelector\('\.tm-ava-set'\)/.test(
+      teams,
+    ),
     'team: the status line is looked up again after a redraw',
   );
   const pet = read('dashboard/pet.js');

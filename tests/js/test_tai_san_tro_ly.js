@@ -55,7 +55,10 @@ check(
   ),
 );
 // CANARY: không có bản ngăn kéo thứ hai cho trang Cộng sự.
-check('CANARY: chỉ có MỘT hàm vẽ ngăn kéo', (SU.match(/function paintDrawer\(/g) || []).length === 1);
+check(
+  'CANARY: chỉ có MỘT hàm vẽ ngăn kéo',
+  (SU.match(/function paintDrawer\(/g) || []).length === 1,
+);
 check(
   'CANARY: không dựng pane riêng cho trợ lý',
   !/function paneAgentFile/.test(SU) && !/function paneAgentLink/.test(SU),
@@ -68,11 +71,15 @@ check(
 // nên thiếu `brain` là mọi thao tác rơi vào brain mặc định - im lặng và sai.
 check(
   'có chỗ gắn trường đi kèm theo chế độ',
-  /function extraFields\(\) \{\s*return inAssistantMode\(\) \? \{ brain: activeBrain\(\) \} : \{\};\s*\}/.test(SU),
+  /function extraFields\(\) \{\s*return inAssistantMode\(\) \? \{ brain: activeBrain\(\) \} : \{\};\s*\}/.test(
+    SU,
+  ),
 );
 check(
   'và mọi lời gọi ghi đi qua postAsset (đã gộp sẵn trường đó)',
-  /function postAsset\(suffix, additions\)[\s\S]{0,220}postForm\(assetBase\(\) \+ suffix, payload\)/.test(SU),
+  /function postAsset\(suffix, additions\)[\s\S]{0,220}postForm\(assetBase\(\) \+ suffix, payload\)/.test(
+    SU,
+  ),
 );
 [
   'attachFile',
@@ -82,14 +89,10 @@ check(
   'attachLink',
   'toggleLinkPin',
   'detachLink',
-].forEach(
-  (fn) => {
-    const than = (SU.match(new RegExp('async function ' + fn + '\\([\\s\\S]*?\\n\\t\\}')) || [
-      '',
-    ])[0];
-    check(fn + ' ghi qua postAsset', /postAsset\(/.test(than), than.slice(0, 80));
-  },
-);
+].forEach((fn) => {
+  const than = (SU.match(new RegExp('async function ' + fn + '\\([\\s\\S]*?\\n\\t\\}')) || [''])[0];
+  check(fn + ' ghi qua postAsset', /postAsset\(/.test(than), than.slice(0, 80));
+});
 
 // ============================================================
 // 3. Chữ trên màn hình nói ĐÚNG thứ đang thao tác
@@ -149,7 +152,9 @@ check(
 );
 check(
   'chip số file/link chỉ nạp lại cho project',
-  /function refreshChipCounts\(\) \{\s*if \(drawerMode === 'project'\) fetchProjects\(\);\s*\}/.test(SU),
+  /function refreshChipCounts\(\) \{\s*if \(drawerMode === 'project'\) fetchProjects\(\);\s*\}/.test(
+    SU,
+  ),
 );
 check(
   'đổi ngôn ngữ giữa chừng thì mở lại ĐÚNG chế độ trợ lý',
@@ -165,11 +170,16 @@ check('trang Cộng sự gọi được ngăn kéo của trợ lý', /moKhungAge
 check('trình sửa trợ lý có nút mở khung tài liệu', /id="agAssets"/.test(ST));
 check(
   'nút gọi đúng cầu nối, không dựng khung riêng',
-  /window\.NaotaChatSide\.moKhungAgent\(a\.slug, a\.name \|\| a\.slug\)/.test(ST),
+  /const side = window\.NaotaChatSide;\s*const title = agent\.name \|\| agent\.slug;/.test(ST) &&
+    /side\.moKhungAgent\(agent\.slug, title\)/.test(ST),
 );
 // Trợ lý chưa lưu thì chưa có slug để gắn vào. Ẩn nút đi thì người dùng tưởng không có chức
 // năng; để nút bấm được thì bấm vào không có gì xảy ra. Đứng im kèm một câu là đường thứ ba.
-check('trợ lý chưa lưu thì nút đứng im', /a && a\.slug \? "" : " disabled"/.test(ST));
+check(
+  'trợ lý chưa lưu thì nút đứng im',
+  /const saved = !!\(agent && agent\.slug\);/.test(ST) &&
+    /id="agAssets"\$\{saved \? '' : ' disabled'\}/.test(ST),
+);
 check('và nói rõ vì sao', /Lưu trợ lý/.test(VI['studio.assets_new'] || ''));
 check('có kiểu cho hàng tài liệu trong form', /\.agent-editor \.ag-assets \{/.test(CSS));
 
