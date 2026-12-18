@@ -75,7 +75,7 @@ check(
 const srcSlider = fs.readFileSync(path.join(ROOT, 'dashboard/effort-slider.js'), 'utf8');
 check(
   'the slider has role=slider and arrow keys',
-  srcSlider.indexOf('"slider"') !== -1 && srcSlider.indexOf('ArrowRight') !== -1,
+  /["']slider["']/.test(srcSlider) && srcSlider.indexOf('ArrowRight') !== -1,
 );
 check('respects reduced motion', srcSlider.indexOf('prefers-reduced-motion') !== -1);
 check(
@@ -103,7 +103,7 @@ check(
       picker,
     ),
 );
-const drawBody = (srcSlider.match(/function draw\(t\) \{[\s\S]*?\n    \}\n/) || [''])[0];
+const drawBody = (srcSlider.match(/function draw\(t\) \{[\s\S]*?\n\t\t\}\n/) || [''])[0];
 check(
   'the animation frame does not re-read styles or media queries',
   drawBody && !/getComputedStyle|matchMedia|reduced\(\)/.test(drawBody),
@@ -111,7 +111,7 @@ check(
 );
 check(
   'the canvas is only resized when the track size changes',
-  /if \(cv\.width !== W \|\| cv\.height !== H\)/.test(srcSlider),
+  /if \(canvas\.width !== pxW \|\| canvas\.height !== pxH\)/.test(srcSlider),
 );
 check(
   'a cancelled touch drag stops dragging',

@@ -516,7 +516,7 @@ async def run_request(
     """Check what the host materialised before any engine exists; model output is only data."""
     import improvement_cases as cases
     import improvement_sandbox as sandbox
-    import improvement_store as store
+    from improvement_store import _hash, _json
     import improvement_claude as claude_trial
 
     payload = cases._frozen(payload)
@@ -529,7 +529,7 @@ async def run_request(
     manifest = sandbox.TrialWorkspace(Path(payload['workspace_root'])).validate(receipt)
     pin = payload['config_pin']
     _require(
-        store._hash(pin) == manifest['engine_config_hash'], 'trial_configuration_drift', ValueError
+        _hash(pin) == manifest['engine_config_hash'], 'trial_configuration_drift', ValueError
     )
     native = native_session is not None
     native_input = manifest['version'] in (4, 5)
@@ -557,7 +557,7 @@ async def run_request(
         reply = await read_control()
         wanted = {'type': 'engine_start_ack', **trial}
         if native:
-            acknowledged = store._json(reply) == store._json(wanted)
+            acknowledged = _json(reply) == _json(wanted)
         else:
             acknowledged = reply == wanted
         _require(acknowledged, 'trial_engine_start_not_acknowledged', ValueError)
@@ -579,7 +579,7 @@ async def run_request(
         model=pin['model'],
     )
     engine.trial_profile = profile
-    prompt = _trial_prompt(case, store._json)
+    prompt = _trial_prompt(case, _json)
     if native and technical:
         profile.bind_qualification_runtime(native_session, user_prompt=prompt)
     elif native:

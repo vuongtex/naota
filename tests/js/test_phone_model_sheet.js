@@ -215,14 +215,14 @@ check(
 const es = fs.readFileSync(path.join(D, 'effort-slider.js'), 'utf8');
 check(
   'Recommended sits in the head beside the level',
-  /<span class="eff-val"><\/span>' \+\s*(?:\/\/[^\n]*\n\s*)*\(opt\.locked \? "" : '<span class="eff-rec"><\/span>'\)/.test(
+  /<span class="eff-val"><\/span>' \+\s*(?:\/\/[^\n]*\n\s*)*\(locked \? '' : '<span class="eff-rec"><\/span>'\)/.test(
     es,
   ),
 );
 check(
   'no Recommended row under the track any more',
   !es.includes('<div class="eff-rec">') &&
-    /rec\.hidden = value !== "medium";/.test(es) &&
+    /recommended\.hidden = value !== 'medium';/.test(es) &&
     css.includes('.eff-rec[hidden] { display: none; }'),
 );
 
