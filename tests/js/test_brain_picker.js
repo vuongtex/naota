@@ -45,7 +45,8 @@ check('the native select stays the source of truth', () => {
 check("brains-ui keeps the server's order, Brain Default included", () => {
   const src = read('brains-ui.js');
   assert.ok(
-    src.includes('const opt = b.is_default && defOpt ? defOpt : document.createElement("option");'),
+    src.includes('const reuse = brain.is_default && defaultOption;') &&
+      src.includes("const opt = reuse ? defaultOption : document.createElement('option');"),
   );
   assert.ok(src.includes('opt.dataset.notes'));
 });
@@ -83,7 +84,7 @@ check('the delete form says what a delete would stop', () => {
 });
 check('brains-ui exposes setDefault and posts it to the server', () => {
   const src = read('brains-ui.js');
-  assert.ok(src.includes('post("/brains/default", { brain: value })'));
+  assert.ok(src.includes("post('/brains/default', { brain: value })"));
   assert.ok(/window\.NaotaBrains = \{[^}]*setDefault/.test(src));
 });
 if (process.exitCode) process.exit(process.exitCode);
