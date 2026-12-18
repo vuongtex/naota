@@ -147,9 +147,9 @@ check(
 const noti = read('dashboard/notifications.js');
 check(
   'the inbox tells the status line what it loaded',
-  /new CustomEvent\("naota:inbox", \{ detail: \{ items: state\.thu \} \}\)/.test(noti),
+  /new CustomEvent\('naota:inbox', \{ detail: \{ items: state\.thu \} \}\)/.test(noti),
 );
-const ref = (noti.match(/var m = (\/\^\(\?:appt\|task\|habit\):[^;]+\/)\.exec/) || [])[1];
+const ref = (noti.match(/var match = (\/\^\(\?:appt\|task\|habit\):[^;]+\/)\.exec/) || [])[1];
 const re = ref ? new Function('return ' + ref)() : null;
 check(
   'a reminder from Mine names its task (#task=m:<id>)',
@@ -161,12 +161,14 @@ check(
 );
 check(
   'a reminder from Mine opens the Tasks page, not Naota Core',
-  /var my = myTaskRef\(item\);\s*if \(my\) \{/.test(noti) &&
-    noti.indexOf('var my = myTaskRef(item);') < noti.indexOf('hoiCore("inbox", item.id)'),
+  /var task = taskRefOf\(item\);\s*if \(task\) \{/.test(noti) &&
+    noti.indexOf('var task = taskRefOf(item);') < noti.indexOf("askCore('inbox', item.id)"),
 );
 check(
   'it opens the task once the lazy Tasks page has its data',
-  /nv\.ready\(\) && typeof nv\.openItem === "function"/.test(noti),
+  /tasks\.ready\(\);\s*if \(!ready \|\| typeof tasks\.openItem !== 'function'\) return false;/.test(
+    noti,
+  ),
 );
 
 const strip = read('dashboard/background-strip.js');

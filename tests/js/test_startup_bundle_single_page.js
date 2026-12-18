@@ -123,7 +123,9 @@ const waits = (src, group, call) => {
   const at = src.search(new RegExp(call));
   if (at < 0) return false;
   const near = src.slice(Math.max(0, at - 900), at + 900);
-  return new RegExp('(NaotaNapCham\\.(goi|cho)|_goiNhom)\\("' + group + '"').test(near);
+  return new RegExp(
+    '(NaotaNapCham\\.(goi|cho)|_goiNhom|whenLoaded)\\(["\']' + group + '["\']',
+  ).test(near);
 };
 check(
   'a /agent or /workflow command in the main chat loads the partners page first',
@@ -147,11 +149,11 @@ check(
 const notif = read('dashboard/notifications.js');
 check(
   'a notice about a partner loads it first',
-  waits(notif, 'congviec', 'NaotaWorkspace\\.openCommand\\(cs\\.loai'),
+  waits(notif, 'congviec', 'NaotaWorkspace\\.openCommand\\(partner\\.kind'),
 );
 check(
   'asking Naota Core about a notice loads it first',
-  waits(notif, 'congviec', 'NaotaWorkspace\\.openCommand\\("agent", "naota-core"'),
+  waits(notif, 'congviec', "NaotaWorkspace\\.openCommand\\('agent', 'naota-core'"),
 );
 check(
   'the mascot menu loads it first',

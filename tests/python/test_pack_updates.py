@@ -124,8 +124,8 @@ check(
 nj = (ROOT / 'dashboard' / 'notifications.js').read_text(encoding='utf-8')
 check(
     'pressing the notice opens the Naota Store on the packs with an update',
-    'item.channel === "store:updates"' in nj
-    and 'window.NaotaPacks.moKho("all", "", "", "", true)' in nj,
+    "item.channel === 'store:updates'" in nj
+    and "window.NaotaPacks.moKho('all', '', '', '', true)" in nj,
 )
 pj = (ROOT / 'dashboard' / 'packs.js').read_text(encoding='utf-8')
 check(

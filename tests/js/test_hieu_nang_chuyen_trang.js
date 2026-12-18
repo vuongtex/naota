@@ -361,12 +361,12 @@ function switchListeners() {
   // Inbox: no read POST and no reload when nothing of this chat is unread.
   const noti = read('dashboard/notifications.js');
   const fn = noti.slice(
-    noti.indexOf('  function coThuChuaDocCua('),
-    noti.indexOf('  async function docThu('),
+    noti.indexOf('\tfunction mayHaveUnreadFor('),
+    noti.indexOf('\tasync function sendInboxRead('),
   );
   const ctx = vm.createContext({ state: { thuTai: false, thuChuaDoc: 0, thu: [] } });
   vm.runInContext(fn, ctx);
-  const has = (sid) => vm.runInContext('coThuChuaDocCua(' + JSON.stringify(sid) + ')', ctx);
+  const has = (sid) => vm.runInContext('mayHaveUnreadFor(' + JSON.stringify(sid) + ')', ctx);
   check('inbox not loaded yet: mark read to be safe', has('x') === true);
   ctx.state.thuTai = true;
   check('nothing unread: no inbox round trip', has('x') === false);
@@ -376,7 +376,7 @@ function switchListeners() {
   check('unread for this chat: marked read', has('y') === true);
   ctx.state.thuChuaDoc = 5;
   check('more unread than the list holds: marked read to be safe', has('x') === true);
-  check('docPhien goes through that check', /if \(!coThuChuaDocCua\(sid\)\) return;/.test(noti));
+  check('docPhien goes through that check', /if \(!mayHaveUnreadFor\(sid\)\) return;/.test(noti));
   const gop = require(path.join(ROOT, 'dashboard', 'fetch-gop.js'));
   check(
     'the model bar and the project chip share one meta request',

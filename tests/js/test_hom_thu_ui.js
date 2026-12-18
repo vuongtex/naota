@@ -46,11 +46,11 @@ check(
   html.indexOf('id="notiFilterBtn"') !== -1 && html.indexOf('id="notiFilterMenu"') !== -1,
 );
 check('tiêu đề panel có ô đếm chưa đọc', html.indexOf('id="notificationCount"') !== -1);
-check('thư riêng lấy từ /inbox', noti.indexOf('fetch("/inbox?limit=') !== -1);
-check('tin chung vẫn lấy từ /notifications như cũ', noti.indexOf('fetch("/notifications"') !== -1);
+check('thư riêng lấy từ /inbox', noti.indexOf("fetch('/inbox?limit=") !== -1);
+check('tin chung vẫn lấy từ /notifications như cũ', noti.indexOf("fetch('/notifications',") !== -1);
 check(
   'chấm đỏ trên chuông đếm CẢ HAI tầng',
-  /var tong = unread\.length \+ state\.thuChuaDoc/.test(noti),
+  /var total = unreadNews\(\)\.length \+ state\.thuChuaDoc/.test(noti),
 );
 
 // ---- 2. Bấm thư = quay về hội thoại cũ ----
@@ -61,18 +61,21 @@ check(
 check('CANARY: KHÔNG mở hội thoại mới khi đọc thư', noti.indexOf('NaotaSessions.new()') === -1);
 check(
   'thư không gắn hội thoại thì mở trong Naota Core (chép sang đó một lần, kèm nguồn)',
-  /if \(!item\.session_id\) \{ closePanel\(\); hoiCore\("inbox", item\.id\); return; \}/.test(noti),
+  /hidePanel\(\);\s*if \(!item\.session_id\) \{\s*askCore\('inbox', item\.id\);\s*return;\s*\}/.test(
+    noti,
+  ),
 );
 
 // ---- 3. Đã-đọc nằm ở server ----
-check('đánh dấu đã đọc gọi /inbox/read', noti.indexOf('fetch("/inbox/read"') !== -1);
+check('đánh dấu đã đọc gọi /inbox/read', noti.indexOf("postJson('/inbox/read', body)") !== -1);
 check(
   'CANARY: đọc tất cả ở tab thư riêng đi qua API, không chỉ tô lại màu',
-  /docThu\(\{ all: true \}\)/.test(noti),
+  /sendInboxRead\(\{ all: true \}\)/.test(noti),
 );
 check(
   'mở một hội thoại thì thư của nó tự đánh dấu đã đọc (chống đếm hai lần)',
-  /docThu\(\{ session_id: sid \}\)/.test(noti) && /window\.NaotaInbox\.docPhien\(id\)/.test(app),
+  /sendInboxRead\(\{ session_id: sid \}\)/.test(noti) &&
+    /window\.NaotaInbox\.docPhien\(id\)/.test(app),
 );
 check(
   'server có đủ ba lối đánh dấu (một mẩu / cả hội thoại / tất cả)',
@@ -108,7 +111,8 @@ check(
 );
 check(
   'nút hỏng thì GIỮ lý do trên màn hình, không vẽ đè bằng ghi chú mặc định',
-  /veNutPush\(r\.ok \? "" : \(r\.error/.test(noti) && /async function veNutPush\(loi\)/.test(noti),
+  /drawPushBox\(result\.ok \? '' : result\.error/.test(noti) &&
+    /async function drawPushBox\(errorText\)/.test(noti),
 );
 
 // ---- 5b. Đẩy tới MỌI thiết bị, và nói rõ máy nào hỏng ----
@@ -122,7 +126,7 @@ check(
 // khoá đó phải thật sự in số ra ({count}) chứ không phải một câu "đã gửi" chung chung.
 check(
   "báo đủ mấy máy nhận được chứ không nói 'đã gửi' chung chung",
-  /window\.t\("noti\.push_test_ok", \{ count: r\.so/.test(noti) &&
+  /window\.t\('noti\.push_test_ok', \{ count: result\.so/.test(noti) &&
     /\{count\}/.test(VI['noti.push_test_ok'] || '') &&
     /thiết bị/.test(VI['noti.push_test_ok'] || ''),
 );
@@ -171,7 +175,7 @@ check(
 
 // ---- 7. Đường về từ thông báo hệ điều hành ----
 check('push mang tham số mo_thu để về đúng mẩu thư', main.indexOf('mo_thu=') !== -1);
-check('client đọc mo_thu rồi mở đúng thư đó', noti.indexOf('get("mo_thu")') !== -1);
+check('client đọc mo_thu rồi mở đúng thư đó', noti.indexOf("get('mo_thu')") !== -1);
 check('xoá tham số khỏi URL để F5 không mở lại', /history\.replaceState/.test(noti));
 
 // ---- 7b. Thư của TRỢ LÝ / QUY TRÌNH mở ở trang Cộng sự ----
@@ -188,7 +192,7 @@ check(
 check('client nhận ra thư của cộng sự qua kênh', /\^\(agent\|workflow\):\(\.\+\)\$/.test(noti));
 check(
   'thư của cộng sự mở bằng trang Cộng sự, kèm ĐÚNG mã hội thoại',
-  /NaotaWorkspace\.openCommand\(cs\.loai, cs\.slug, item\.session_id\)/.test(noti),
+  /NaotaWorkspace\.openCommand\(partner\.kind, partner\.slug, item\.session_id\)/.test(noti),
 );
 check(
   'CANARY: thư thường vẫn mở bằng NaotaSessions.open như cũ',
@@ -209,14 +213,14 @@ check(
 {
   const vm = require('node:vm');
   const doan = noti.slice(
-    noti.indexOf('  function congSuCuaThu(item)'),
-    noti.indexOf('  async function guiPhanHoi(item, axis)'),
+    noti.indexOf('\tfunction partnerOf(item)'),
+    noti.indexOf('\tasync function sendReaction(item, axis)'),
   );
   const goi = [];
   const ctx = {
-    docThu: () => ({ then: () => {} }),
-    render() {},
-    closePanel() {},
+    sendInboxRead: () => ({ then: () => {} }),
+    redraw() {},
+    hidePanel() {},
     window: {
       NaotaWorkspace: { openCommand: (loai, slug, sid) => goi.push(['ws', loai, slug, sid]) },
       NaotaSessions: { open: (sid) => goi.push(['chat', sid]) },
@@ -227,7 +231,7 @@ check(
   vm.createContext(ctx);
   vm.runInContext(doan, ctx);
 
-  ctx.moThu({ id: '1', session_id: 's-cs', channel: 'workflow:gui-zalo' });
+  ctx.openInboxItem({ id: '1', session_id: 's-cs', channel: 'workflow:gui-zalo' });
   check(
     'CHẠY THẬT: thư của quy trình đi thẳng sang trang Cộng sự',
     JSON.stringify(goi) === JSON.stringify([['ws', 'workflow', 'gui-zalo', 's-cs']]),
@@ -235,7 +239,7 @@ check(
   );
 
   goi.length = 0;
-  ctx.moThu({ id: '2', session_id: 's-thuong', channel: 'web' });
+  ctx.openInboxItem({ id: '2', session_id: 's-thuong', channel: 'web' });
   check(
     'CHẠY THẬT: thư thường vẫn về khung chat chính',
     goi.some((x) => x[0] === 'chat' && x[1] === 's-thuong'),
@@ -243,7 +247,7 @@ check(
   );
 
   goi.length = 0;
-  ctx.moThu({ id: '3', session_id: 's-cu' });
+  ctx.openInboxItem({ id: '3', session_id: 's-cu' });
   check(
     'CANARY: thư CŨ (chưa có trường kênh) vẫn mở như trước, không rơi vào khoảng không',
     goi.some((x) => x[0] === 'chat' && x[1] === 's-cu'),
@@ -252,7 +256,7 @@ check(
 
   goi.length = 0;
   ctx.window.NaotaWorkspace = null;
-  ctx.moThu({ id: '4', session_id: 's-cs2', channel: 'agent:ke-toan' });
+  ctx.openInboxItem({ id: '4', session_id: 's-cs2', channel: 'agent:ke-toan' });
   check(
     'CANARY: chưa nạp module Cộng sự thì lui về khung chat chứ không nuốt cú bấm',
     goi.some((x) => x[0] === 'chat' && x[1] === 's-cs2'),

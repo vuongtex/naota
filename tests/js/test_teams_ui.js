@@ -2013,7 +2013,7 @@ const notiJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'notifications.js'),
 check(
   'hộp thư nhận ra thư của nhóm (kênh team:) và mở nhóm đó ở trang Nhóm, trước nhánh mở khung chat chính',
   /\/\^team:\(\.\+\)\$\/\.exec/.test(notiJs) &&
-    /window\.NaotaTeams\.open\(nhom\)/.test(notiJs) &&
+    /window\.NaotaTeams\.open\(teamId\)/.test(notiJs) &&
     notiJs.indexOf('NaotaTeams.open(') <
       notiJs.indexOf('window.NaotaSessions.open(item.session_id)'),
 );
