@@ -18,6 +18,9 @@ NATIVE_GATES = frozenset(
 )
 
 _DOMAIN_MARKER = 'execution_domain'
+# Error codes the callers match on.
+_NOT_A_REPORT = 'invalid_product_report'
+_FOREIGN_DOMAIN = 'non_product_execution_domain'
 
 
 def require_product_report(report: object) -> None:
@@ -26,6 +29,6 @@ def require_product_report(report: object) -> None:
     # counts as a report.
     if type(report) is dict:
         if _DOMAIN_MARKER in report:
-            raise PermissionError('non_product_execution_domain')
+            raise PermissionError(_FOREIGN_DOMAIN)
         return
-    raise ValueError('invalid_product_report')
+    raise ValueError(_NOT_A_REPORT)
