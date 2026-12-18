@@ -10,9 +10,11 @@ không có danh tính)". A 5am reminder "wake the marketing team" ran, failed th
 check, and the team never started.
 
 Pinned here, with no model and no network:
-  1. hub on + hub profile: the background Codex carries the key of the bound reminder turn, and that key resolves to a
-     turn the team dispatch check accepts (kenh=reminder, also kenh=kanban)
-  2. hub off: no override (the profile has no hub entry, an override would be a broken half-entry)
+  1. hub on + hub profile: the background Codex carries the key of the bound
+     reminder turn, and that key resolves to a turn the team dispatch check
+     accepts (kenh=reminder, also kenh=kanban)
+  2. hub off: no override (the profile has no hub entry, an override would be a
+     broken half-entry)
   3. no profile: no override
   4. no bound turn: no override, so a job nobody scheduled still cannot dispatch
 """

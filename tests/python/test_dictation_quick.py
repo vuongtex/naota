@@ -4,12 +4,17 @@
 
 The rewrite was too slow, while ChatGPT and Claude transcribe with their own
 model and are fast on stop. No network: the models are fakes. Pins:
-  - `quick` (the ear heard the text) never starts the main brain's subscription CLI;
-  - with no model that answers in a second, `quick` gives the word rules back at once;
-  - a main brain on an API key still polishes in `quick`, and so does the quick API key;
-  - without `quick` (the browser's own words) the CLI stays the last resort, as before;
+  - `quick` (the ear heard the text) never starts the main brain's subscription
+    CLI;
+  - with no model that answers in a second, `quick` gives the word rules back at
+    once;
+  - a main brain on an API key still polishes in `quick`, and so does the quick
+    API key;
+  - without `quick` (the browser's own words) the CLI stays the last resort, as
+    before;
   - POST /stt/fix passes `quick` on;
-  - a Gemini key is an ear of the dashboard mic: after the others, first for a Gemini main brain, heard by gemini_nghe.
+  - a Gemini key is an ear of the dashboard mic: after the others, first for a
+    Gemini main brain, heard by gemini_nghe.
 """
 
 import _paths  # noqa: F401

@@ -152,7 +152,7 @@ try:
 
     # == the pinned engine reads NAOTA_CLAUDE_CLI first: that is where the fix reaches it ==
     def driver_cli_location():
-        """Scope: exactly what the pinned ClaudeSDK._options does with cli_path."""
+        """Exactly what the pinned ClaudeSDK._options does with cli_path."""
         cc.use_native_claude_for_sdk()
         ch = (os.environ.get('NAOTA_CLAUDE_CLI') or '').strip() or (cc.tim_binary('claude') or '')
         return ch if ch and '_bundled' not in ch.replace('\\', '/') else ''

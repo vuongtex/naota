@@ -10,8 +10,10 @@ chừng thì dừng, có nút "Chạy lại". Đã gọi công cụ thì không 
 
 File này đẩy lượt THẬT qua `main.websocket_endpoint` với một Codex CLI giả có
 hai tài khoản:
-  1. tài khoản 1 hết lượt ngay từ đầu -> lượt chạy lại bằng tài khoản 2, người dùng không thấy lỗi;
-  2. tài khoản 1 viết dở rồi hết lượt -> giữ câu trả lời dở, có thẻ "Chạy lại" (không tự chạy);
+  1. tài khoản 1 hết lượt ngay từ đầu -> lượt chạy lại bằng tài khoản 2, người
+     dùng không thấy lỗi;
+  2. tài khoản 1 viết dở rồi hết lượt -> giữ câu trả lời dở, có thẻ "Chạy lại"
+     (không tự chạy);
   3. tài khoản 1 gọi công cụ rồi hết lượt -> không chạy lại bằng đường khác;
 và kiểm hàm chọn đường kế tiếp, lượt Telegram, cùng dây nối trong mã nguồn.
 """

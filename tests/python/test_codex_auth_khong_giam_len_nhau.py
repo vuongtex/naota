@@ -9,11 +9,10 @@ trong settings.json, ta có hai bên cùng ôm MỘT refresh_token. OpenAI huỷ
 ngay khi nó được dùng, nên:
 
     Naota ghi RT vào auth.json
-        -> Codex CLI chạy, tự refresh bằng RT đó, OpenAI cấp RT-moi và huỷ RT
-        -> settings.json của Naota vẫn giữ RT (đã chết)
-        -> lượt sau Naota refresh -> hỏng -> valid_creds trả access token HẾT HẠN
-        -> write_codex_auth ghi cặp token CHẾT đè lên RT-moi
-        -> cả Naota lẫn Codex CLI cùng mất phiên
+        -> Codex CLI chạy, tự refresh bằng RT đó, OpenAI cấp RT-moi và huỷ RT ->
+        settings.json của Naota vẫn giữ RT (đã chết) -> lượt sau Naota refresh
+        -> hỏng -> valid_creds trả access token HẾT HẠN -> write_codex_auth ghi
+        cặp token CHẾT đè lên RT-moi -> cả Naota lẫn Codex CLI cùng mất phiên
 
 Đúng câu lỗi vụ mà repo đã ghi lại: "your refresh token was already used. Please
 log out and sign in again" (xem CHANGELOG và test_connect_health.py).
@@ -46,7 +45,7 @@ def verify(label, predicate, additional=None) -> None:
 
 
 def _jwt_fn(claims_val):
-    """Scope: JWT giả - chỉ phần payload là thật, đủ cho _decode_jwt_claims đọc."""
+    """JWT giả - chỉ phần payload là thật, đủ cho _decode_jwt_claims đọc."""
     content = base64.urlsafe_b64encode(json.dumps(claims_val).encode()).rstrip(b'=').decode()
     return 'x.' + content + '.y'
 

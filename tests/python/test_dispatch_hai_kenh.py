@@ -4,18 +4,23 @@
 
 Đánh số theo đúng phụ lục để đối chiếu:
 
-  (3)  Telegram không phục hồi khi Codex resume thất bại - mất sạch ngữ cảnh, không dựng lại.
-  (4)  `_codex_safe_model` ép model hợp lệ nhưng KHÔNG ghi lại, và không báo user model đã đổi.
-  (5)  Sự kiện `error` đầu tiên huỷ cả lượt Telegram, kể cả khi luồng còn hồi phục được.
+  (3) Telegram không phục hồi khi Codex resume thất bại - mất sạch ngữ cảnh,
+  không dựng lại. (4) `_codex_safe_model` ép model hợp lệ nhưng KHÔNG ghi lại,
+  và không báo user model đã đổi. (5) Sự kiện `error` đầu tiên huỷ cả lượt
+  Telegram, kể cả khi luồng còn hồi phục được.
        Dashboard coi lỗi là không chí mạng.
-  (6)  `compact_mem` chạy trong đường request - phiên dài phải chờ một vòng tóm tắt xong
+  (6) `compact_mem` chạy trong đường request - phiên dài phải chờ một vòng tóm
+  tắt xong
        mới thấy câu trả lời.
-  (8)  Dashboard: khung `response` của nhánh Claude nằm TRONG handler `final`, không có
+  (8) Dashboard: khung `response` của nhánh Claude nằm TRONG handler `final`,
+  không có
        `final` thì không có `response` - bong bóng chat treo mãi.
-  (9)  Nhánh Codex truyền `written=[]` cho `collect_turn_files`, trong khi nhánh Claude có
-       thu đường dẫn Write/NotebookEdit. File Codex ghi ra chỉ được đính kèm nếu đường dẫn
-       tình cờ xuất hiện trong câu trả lời.
-  (10) Không có bản tương ứng của `store.clear_codex_thread_id`: đổi provider sang Claude rồi
+  (9) Nhánh Codex truyền `written=[]` cho `collect_turn_files`, trong khi nhánh
+  Claude có
+       thu đường dẫn Write/NotebookEdit. File Codex ghi ra chỉ được đính kèm nếu
+       đường dẫn tình cờ xuất hiện trong câu trả lời.
+  (10) Không có bản tương ứng của `store.clear_codex_thread_id`: đổi provider
+  sang Claude rồi
        quay lại là resume một luồng Codex chưa hề thấy các lượt ở giữa.
 
 Lỗi 3, 4, 5, 6, 9, 10 test bằng cách gọi THẲNG `_tg_answer` thật với engine giả
@@ -104,7 +109,7 @@ class KhoGia:
 
 
 def lap_gia_fn(prov, category, key, model, *, that_gather=False):
-    """Scope: thay phụ thuộc ngoài của _tg_answer bằng bản giả. Trả (kho, usage)."""
+    """Thay phụ thuộc ngoài của _tg_answer bằng bản giả. Trả (kho, usage)."""
     kho_val, consumption = KhoGia(), []
     main.get_store = lambda: kho_val
     main._chat_provider = lambda mcfg: (prov, category, key, model)
@@ -142,7 +147,7 @@ def loi_text_fn(kq_val):
 # ------------------------------------ (3) Codex resume hỏng -> dựng lại ngữ
 # cảnh từ kho phiên ------------------------------------
 class CodexResumeHong:
-    """Scope: lần query đầu (đang resume) chết vì rollout mất; lần sau phải chạy được."""
+    """Lần query đầu (đang resume) chết vì rollout mất; lần sau phải chạy được."""
 
     def __init__(self, **kw) -> None:
         self.cwd = kw.get('cwd')

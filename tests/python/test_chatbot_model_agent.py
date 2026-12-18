@@ -9,10 +9,13 @@ lý xong bật bot lên là nó chạy một model khác hẳn, không có dấu
 thấy điều đó.
 
 Dáng đã chốt, cùng luật rơi-về với ghim phiên web và ghim kênh Telegram:
-  - Agent có chọn model  -> bot chạy đúng model đó.
-  - Agent để "Mặc định"  -> bot theo model chính (không đổi gì cho người đang dùng).
-  - Agent cũ chỉ lưu tên model (chưa có model_provider) -> suy nhà từ chính tên model.
-  - Nhà đã gỡ / key đã xoá -> lui về model chính, KHÔNG để bot chết câm trước mặt khách.
+  - Agent có chọn model -> bot chạy đúng model đó.
+  - Agent để "Mặc định" -> bot theo model chính (không đổi gì cho người đang
+    dùng).
+  - Agent cũ chỉ lưu tên model (chưa có model_provider) -> suy nhà từ chính tên
+    model.
+  - Nhà đã gỡ / key đã xoá -> lui về model chính, KHÔNG để bot chết câm trước
+    mặt khách.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401

@@ -10,10 +10,14 @@ carries `default_tools_approval_mode = "approve"`; the hub itself still enforces
 X-Naota-Mode.
 
 Checked here without a Codex binary:
-  - the profile still parses as TOML, the key sits in the `naota` server table next to its `url`, headers unchanged;
-  - the app-server path (codex_steer.profile_overrides) passes the key as a `-c` override;
-  - an extra ChatGPT account's folder (plan_accounts.prepare) gets a copy that carries it, replacing an older copy;
-  - the chat channel block tells the model not to "fix" a refusal by editing ~/.codex/config.toml.
+  - the profile still parses as TOML, the key sits in the `naota` server table
+    next to its `url`, headers unchanged;
+  - the app-server path (codex_steer.profile_overrides) passes the key as a `-c`
+    override;
+  - an extra ChatGPT account's folder (plan_accounts.prepare) gets a copy that
+    carries it, replacing an older copy;
+  - the chat channel block tells the model not to "fix" a refusal by editing
+    ~/.codex/config.toml.
 When a real Codex is installed (PATH or NAOTA_CODEX_BIN), it must still load the
 profile (`codex -p <name> mcp list`).
 

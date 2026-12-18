@@ -8,9 +8,12 @@ Claude Code đang chạy, mỗi lần ghi thêm một dòng, là cả file bị 
 được: quét đầy đủ mất 27 giây, và trang thì CHỜ quét xong mới vẽ.
 
 File này khoá lại phần khó nhất của cách đọc tiếp - đếm cho ĐÚNG:
-  - đọc tiếp phải ra đúng bằng quét lại trọn file, không thiếu và không đếm trùng;
-  - dòng cuối chưa ghi xong (chưa có \\n) không được tính, và khi nó ghi xong thì tính ĐÚNG MỘT LẦN;
-  - file teo lại (log bị dọn/xoay vòng) thì quét lại trọn, không cộng nhầm lên số cũ.
+  - đọc tiếp phải ra đúng bằng quét lại trọn file, không thiếu và không đếm
+    trùng;
+  - dòng cuối chưa ghi xong (chưa có \\n) không được tính, và khi nó ghi xong
+    thì tính ĐÚNG MỘT LẦN;
+  - file teo lại (log bị dọn/xoay vòng) thì quét lại trọn, không cộng nhầm lên
+    số cũ.
 
 Chạy:
     python tests/run.py chi_so_token_doc_tiep
@@ -71,7 +74,7 @@ def ghi_fn(rows, variant='a') -> None:
 
 
 def ghi_tho_fn(text_val) -> None:
-    """Scope: ghi thẳng, KHÔNG thêm xuống dòng - dựng cảnh dòng cuối đang ghi dở."""
+    """Ghi thẳng, KHÔNG thêm xuống dòng - dựng cảnh dòng cuối đang ghi dở."""
     with open(journal, 'a', encoding='utf-8', newline='\n') as handle:
         handle.write(text_val)
     st_val = os.stat(journal)

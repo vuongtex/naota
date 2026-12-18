@@ -6,12 +6,15 @@ A file dropped into a chat box lands in the staging folder and the message
 carries its path. Deleting the chat used to leave the file there until the
 staging sweep (3 days). Now:
 
-  1. The pure part: which staged files a chat's text points at. The main chat's "[File đính kèm ...]" block, a path
-     with spaces, one inside a sentence or a tool call, a very long run of words after it. Never a file outside
-     staging, a path trick, a symlink, or a file that is not there.
-  2. Names come back: an old message never takes a newer file of the same name, and an old mention never shields one.
-  3. Deleting a chat deletes its sent files, keeps one another chat still mentions, keeps one an open Kanban task, a
-     reminder or a loop names, keeps every brain file it mentions, and keeps everything when the chat is only
+  1. The pure part: which staged files a chat's text points at. The main chat's
+     "[File đính kèm ...]" block, a path with spaces, one inside a sentence or a
+     tool call, a very long run of words after it. Never a file outside staging,
+     a path trick, a symlink, or a file that is not there.
+  2. Names come back: an old message never takes a newer file of the same name,
+     and an old mention never shields one.
+  3. Deleting a chat deletes its sent files, keeps one another chat still
+     mentions, keeps one an open Kanban task, a reminder or a loop names, keeps
+     every brain file it mentions, and keeps everything when the chat is only
      archived. A failure anywhere keeps the files and never fails the delete.
   4. The delete confirmation says the files go too, in both languages.
 """

@@ -4,14 +4,20 @@
 
 Owner, 2026-11-13: "phần đang viết lại câu cho đúng nó rất chậm" and "phần chép
 lời real time thì nó lại thường bị sai". No network: the models are fakes. Pins:
-  - the word rules give the same answer as before, much faster (similar_from never changes a result);
-  - an everyday group of words is not turned into a name ("đã viết" is not "Naota", "cần và" is not "Canva");
-  - the names of the MCP connections reach the model's prompt but never the fuzzy rules;
-  - the quick API key is asked with thinking turned down and room for the whole sentence, per vendor;
+  - the word rules give the same answer as before, much faster (similar_from
+    never changes a result);
+  - an everyday group of words is not turned into a name ("đã viết" is not
+    "Naota", "cần và" is not "Canva");
+  - the names of the MCP connections reach the model's prompt but never the
+    fuzzy rules;
+  - the quick API key is asked with thinking turned down and room for the whole
+    sentence, per vendor;
   - an answer cut at the token limit is refused, not taken as the sentence;
-  - a long dictation keeps every word, in the rewrite and in POST /stt/fix (it used to be cut at 2000 characters);
+  - a long dictation keeps every word, in the rewrite and in POST /stt/fix (it
+    used to be cut at 2000 characters);
   - all the tries together stay inside the time the browser waits;
-  - main.py lowers the thinking of the CLI that rewrites (Claude Code flag, Codex config).
+  - main.py lowers the thinking of the CLI that rewrites (Claude Code flag,
+    Codex config).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401

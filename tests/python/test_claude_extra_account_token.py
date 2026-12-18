@@ -8,13 +8,20 @@ accounts on the "Add an account" button the same way). Their old sign-in
 like account 1's.
 
 Covered here:
-  1. the token is kept in the account's folder, encrypted, readable by this user only, and goes with the folder;
-  2. the account counts as signed in, and the card's row gets the token's dates (account 1's from the card's token);
-  3. a turn on an extra account runs on that account's token, never account 1's; one without a token runs on its folder;
-  4. `claude auth status` for an extra account asks with its own token, never the server's;
-  5. END TO END through the API: Add an account -> the link -> the code -> the token is in the folder and the account
-     is on the card; a browser that finishes without a code is caught by the poll; cancelling stops the command;
-  6. a week before an extra account's token ends, one bell notice a day names that account.
+  1. the token is kept in the account's folder, encrypted, readable by this user
+     only, and goes with the folder;
+  2. the account counts as signed in, and the card's row gets the token's dates
+     (account 1's from the card's token);
+  3. a turn on an extra account runs on that account's token, never account 1's;
+     one without a token runs on its folder;
+  4. `claude auth status` for an extra account asks with its own token, never
+     the server's;
+  5. END TO END through the API: Add an account -> the link -> the code -> the
+     token is in the folder and the account is on the card; a browser that
+     finishes without a code is caught by the poll; cancelling stops the
+     command;
+  6. a week before an extra account's token ends, one bell notice a day names
+     that account.
 """
 
 import _paths  # noqa: F401

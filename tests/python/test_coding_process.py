@@ -4,9 +4,11 @@
 
 Dev server và lệnh build dài không thể chạy tiền cảnh trong một lượt chat. Phải
 giữ:
-  - Dừng là dừng CẢ NHÓM (dev server hay đẻ tiến trình con; giết mỗi cha là để con mồ côi).
+  - Dừng là dừng CẢ NHÓM (dev server hay đẻ tiến trình con; giết mỗi cha là để
+    con mồ côi).
   - Có trần số tiến trình mỗi phiên.
-  - Xoá phiên thì mọi tiến trình nền của nó chết theo, thư mục trạng thái bị dọn.
+  - Xoá phiên thì mọi tiến trình nền của nó chết theo, thư mục trạng thái bị
+    dọn.
   - Phiên này không thấy, không dừng được tiến trình của phiên khác.
 """
 

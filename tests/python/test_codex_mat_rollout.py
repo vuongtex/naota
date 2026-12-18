@@ -9,17 +9,19 @@ Lỗi đã gặp: chuyển máy/VPS xong, chat Codex cũ lỗi mãi với
 
 trong khi chat mới cùng model chạy tốt. Hai chỗ hở, cả hai đều đúng như issue
 chỉ ra:
-  1. `_looks_like_codex_resume_error` trả False cho câu này (nó tìm "not found", "failed to
-     resume", mà câu là "no rollout found", "resume failed").
-  2. Lỗi chỉ có trên stderr (Codex thoát trước khi phát sự kiện JSON nào) đi thẳng thành `error`
-     không có cờ `resume_failed`, nên caller không kích hoạt dựng lại từ lịch sử SQLite.
+  1. `_looks_like_codex_resume_error` trả False cho câu này (nó tìm "not found",
+     "failed to resume", mà câu là "no rollout found", "resume failed").
+  2. Lỗi chỉ có trên stderr (Codex thoát trước khi phát sự kiện JSON nào) đi
+     thẳng thành `error` không có cờ `resume_failed`, nên caller không kích hoạt
+     dựng lại từ lịch sử SQLite.
 
 Điều được ghim (đúng các ca issue đề nghị):
   - câu lỗi của issue, cả qua stderr lẫn sự kiện JSON, được gắn `resume_failed`;
   - chỉ khi lượt này THẬT SỰ resume (có thread cũ), chat mới thì không;
-  - lỗi đăng nhập, hạn mức, mạng, model không bị coi là mất rollout (tránh chạy lại vô ích).
-  Việc dựng lại đúng một lần nằm ở caller (`_consume_codex`, `_nuot_codex`): lượt dựng lại không
-  còn thread cũ nên không thể lặp.
+  - lỗi đăng nhập, hạn mức, mạng, model không bị coi là mất rollout (tránh chạy
+    lại vô ích).
+  Việc dựng lại đúng một lần nằm ở caller (`_consume_codex`, `_nuot_codex`):
+  lượt dựng lại không còn thread cũ nên không thể lặp.
 """
 
 import _paths  # noqa: F401

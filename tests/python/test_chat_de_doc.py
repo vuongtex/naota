@@ -16,9 +16,10 @@ hỏng giọng đọc không còn cơ sở.
 
 Ba lớp phải cùng đổi, thiếu một lớp là hành vi quay về cũ ở đúng đường đó:
   1. CLAUDE.md - luật gốc nạp vào mọi lượt của mọi engine.
-  2. `channel_context.build_channel_block("dashboard")` - khối kênh, đứng CUỐI system prompt
-     nên nó là tiếng nói to nhất khi model chọn cách trình bày.
-  3. `context_compiler` - đường tiết kiệm token không đi qua CLAUDE.md, chỉ có capsule.
+  2. `channel_context.build_channel_block("dashboard")` - khối kênh, đứng CUỐI
+     system prompt nên nó là tiếng nói to nhất khi model chọn cách trình bày.
+  3. `context_compiler` - đường tiết kiệm token không đi qua CLAUDE.md, chỉ có
+     capsule.
 
 Và một luật ngược chiều, quan trọng ngang phần trên: nới cho web KHÔNG được nới
 sang kênh chữ thuần. Telegram và Zalo không vẽ được bảng, terminal thì không

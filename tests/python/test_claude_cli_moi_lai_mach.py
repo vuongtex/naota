@@ -9,8 +9,8 @@ bootstrap_prompt khi `_cli_xoay_mach` (xoay mạch chủ động vì vượt ng�
 trong khi mạch còn trống ở BA ca khác:
 
   1. Đường tắt (fast path) vừa trả lời xong thì dọn liên kết mạch
-     (set_cli_session_id(conv_sid, "")) và TIN rằng lượt sau dựng lại từ SQLite -
-     comment tại chỗ đó ghi rõ như vậy, nhưng nhánh Claude Code không hề làm.
+     (set_cli_session_id(conv_sid, "")) và TIN rằng lượt sau dựng lại từ SQLite
+     - comment tại chỗ đó ghi rõ như vậy, nhưng nhánh Claude Code không hề làm.
   2. Lượt trước đứt trước sự kiện `final` nên chưa kịp lưu session id.
   3. Update/restart làm rollout cũ của CLI biến mất.
 

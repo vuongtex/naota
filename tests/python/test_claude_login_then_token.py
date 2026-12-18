@@ -6,9 +6,12 @@ Both are kept, the full sign-in first and the token after. One sign-in cannot
 give both: a setup-token carries `user:inference` only, the claude.ai connectors
 need the full login (`user:mcp_servers`). So the card chains the two
 (tests/js/test_claude_login_then_token.js), and the server:
-  1. tells the card whether it can (`auth_login_first`): not on a Mac (Keychain login), not without a pseudo-terminal;
-  2. knows when a connector-capable login runs with no token behind it (`backup_missing`);
-  3. rings the bell once per sign-in about it, a while after the sign-in (the owner may still be on step 2).
+  1. tells the card whether it can (`auth_login_first`): not on a Mac (Keychain
+     login), not without a pseudo-terminal;
+  2. knows when a connector-capable login runs with no token behind it
+     (`backup_missing`);
+  3. rings the bell once per sign-in about it, a while after the sign-in (the
+     owner may still be on step 2).
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401

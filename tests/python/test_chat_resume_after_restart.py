@@ -37,7 +37,7 @@ def verify(name, predicate, additional='') -> None:
 
 
 def prior_startup(session_id=None) -> None:
-    """Scope: make rows look like they were written by a process that is gone."""
+    """Make rows look like they were written by a process that is gone."""
     if session_id:
         TL._conn().execute("UPDATE turns SET boot='gone' WHERE session_id=?", (session_id,))
     else:

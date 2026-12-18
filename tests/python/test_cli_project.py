@@ -9,18 +9,21 @@ new stored session that was in no project at all.
 
 What is pinned, through the real /chat endpoint and the real non-WebSocket shell
 (`_tg_answer`), with only the model engines faked:
-  1. An API engine on the CLI or Telegram sees the project's rules on the turn after the
-     conversation was put in the project. Before, the system prompt was built once per RAM session
-     (`sess["or"]`), so a project attached later never reached the model until a restart.
+  1. An API engine on the CLI or Telegram sees the project's rules on the turn
+     after the conversation was put in the project. Before, the system prompt
+     was built once per RAM session (`sess["or"]`), so a project attached later
+     never reached the model until a restart.
   2. The Claude Code engine sees them too (it already did; kept as a guard).
-  3. `project` on POST /chat and /chat/stream attaches the conversation before the first turn, by
-     id or name of a project of the resolved brain; a project of another brain, a brain that does
-     not exist, an unknown project and `project` with `agent` are a 400 and no turn runs.
-  4. A rotation after 12 h idle (or 200 messages) keeps the project; a deleted project is not
-     revived; a conversation in no project stays in none.
-  5. The fast path (whose capsule has no project block) is skipped for a project with rules, and
-     still offered to a conversation without one.
-  6. `naota --project X "..."` sends the `project` field; without it no field is sent.
+  3. `project` on POST /chat and /chat/stream attaches the conversation before
+     the first turn, by id or name of a project of the resolved brain; a project
+     of another brain, a brain that does not exist, an unknown project and
+     `project` with `agent` are a 400 and no turn runs.
+  4. A rotation after 12 h idle (or 200 messages) keeps the project; a deleted
+     project is not revived; a conversation in no project stays in none.
+  5. The fast path (whose capsule has no project block) is skipped for a project
+     with rules, and still offered to a conversation without one.
+  6. `naota --project X "..."` sends the `project` field; without it no field is
+     sent.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401

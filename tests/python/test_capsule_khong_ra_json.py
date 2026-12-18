@@ -5,14 +5,9 @@
 Lỗi đã gặp ở khung chat trên điện thoại, chỗ đáng lẽ là lời chào thì hiện
 nguyên:
 
-    {
-    "channel": "dashboard",
-    "language": "match_user",
-    "must_report_missing_evidence": true,
-    "no_false_action_claim": true,
-    "type": "text",
-    "content": "Chào anh Nguyen Van A!"
-    }
+    { "channel": "dashboard", "language": "match_user",
+    "must_report_missing_evidence": true, "no_false_action_claim": true, "type":
+    "text", "content": "Chào anh Nguyen Van A!" }
 
 Nguyên nhân: capsule nhét thẳng object đó vào prompt dưới nhãn `Output contract:
 {...}`. Đặt một object JSON ngay trước chỗ model phải trả lời thì model yếu hiểu

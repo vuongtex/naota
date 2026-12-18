@@ -65,7 +65,7 @@ def test_nhan_dien_datum_da_bi_thay(tmp_path) -> None:
 
 
 def test_replaced_by_by_rong_khong_tinh_la_da_thay(tmp_path) -> None:
-    """Scope: frontmatter có khoá nhưng bỏ trống thì chưa ai thay thế nó cả."""
+    """Frontmatter có khoá nhưng bỏ trống thì chưa ai thay thế nó cả."""
     _datum(tmp_path, 'a', replaced_by_by='""')
     assert not _da_bi_thay(tmp_path / 'memory' / 'facts' / 'a.md')
 
@@ -94,7 +94,7 @@ def test_go_dong_cua_datum_da_bi_thay(tmp_path) -> None:
 
 
 def test_khong_bao_gio_xoa_document_datum(tmp_path) -> None:
-    """Scope: chỉ gỡ dòng mục lục. File vẫn nằm đó, vẫn đọc được, git vẫn hoàn tác được."""
+    """Chỉ gỡ dòng mục lục. File vẫn nằm đó, vẫn đọc được, git vẫn hoàn tác được."""
     feature_val = _feature_fn(tmp_path)
     _datum(tmp_path, 'gia-cu', replaced_by_by='gia-moi')
     idx_val = _index_fn(tmp_path, '- [Giá cũ](facts/gia-cu.md) - bảng giá 2025')

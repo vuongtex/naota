@@ -9,9 +9,11 @@ saw none of Naota's tools.
 
 Checks:
   1. Without CODEX_HOME the profile goes to <home>/.codex, as before.
-  2. With CODEX_HOME set, the profile goes there, and codex_profile() really writes it there.
-  3. The folder matches claude_cli.codex_env (what every Codex spawn gets) and plan_accounts.default_home (the
-     folder an extra ChatGPT account copies its profile from).
+  2. With CODEX_HOME set, the profile goes there, and codex_profile() really
+     writes it there.
+  3. The folder matches claude_cli.codex_env (what every Codex spawn gets) and
+     plan_accounts.default_home (the folder an extra ChatGPT account copies its
+     profile from).
 """
 
 import _paths  # noqa: F401

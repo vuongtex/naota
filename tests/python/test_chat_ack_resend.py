@@ -9,10 +9,13 @@ the socket die while the page still saw it OPEN, so the message went nowhere and
 the resync redrew the chat without it.
 
 Pinned here:
-  1. The server answers `chat_ack` once it has stored a message that carries `client_msg_id`.
-  2. The same `client_msg_id` again (the page resends on the next socket) is acked as `dup` and starts no second turn.
-  3. The page holds each typed message until its ack, resends it from `hello`, drops a socket that gave no ack, and
-     keeps showing a held message when the chat is redrawn from the server.
+  1. The server answers `chat_ack` once it has stored a message that carries
+     `client_msg_id`.
+  2. The same `client_msg_id` again (the page resends on the next socket) is
+     acked as `dup` and starts no second turn.
+  3. The page holds each typed message until its ack, resends it from `hello`,
+     drops a socket that gave no ack, and keeps showing a held message when the
+     chat is redrawn from the server.
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401

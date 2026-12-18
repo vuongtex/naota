@@ -12,14 +12,19 @@ to look at) and kept it MAIN, the app's default, while the Models page asked the
 CLI and drew OpenRouter as MAIN.
 
 Covered here:
-  1. the CLI's own word (`claude_cli.last_signed_in`): none, fresh, stale, unknown;
-  2. routing skips Claude Code when the CLI says it is not signed in; an API key or a long-lived token saved in
-     Naota keeps it in;
-  3. the status bar's light follows the card a turn runs on (`connect_health.chat_route`);
-  4. the saved MAIN stands aside to the first card that can run, keeps that memory over MAIN's model saves, gives
-     the top back once Claude Code signs in, and forgets it when the owner puts another card on top;
-  5. the composer chip says "not signed in", never "lost its sign-in", for a Claude Code that never was;
-  6. a channel turn that fell through to Claude Code never posts its "Not logged in" line as an answer.
+  1. the CLI's own word (`claude_cli.last_signed_in`): none, fresh, stale,
+     unknown;
+  2. routing skips Claude Code when the CLI says it is not signed in; an API key
+     or a long-lived token saved in Naota keeps it in;
+  3. the status bar's light follows the card a turn runs on
+     (`connect_health.chat_route`);
+  4. the saved MAIN stands aside to the first card that can run, keeps that
+     memory over MAIN's model saves, gives the top back once Claude Code signs
+     in, and forgets it when the owner puts another card on top;
+  5. the composer chip says "not signed in", never "lost its sign-in", for a
+     Claude Code that never was;
+  6. a channel turn that fell through to Claude Code never posts its "Not logged
+     in" line as an answer.
 """
 
 import _paths  # noqa: F401

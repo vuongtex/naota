@@ -10,13 +10,14 @@ message again (it keeps it in localStorage until `chat_ack`), which failed the
 same way: the socket died every 3 seconds, forever.
 
 Pinned here:
-  1. A message that raises gets a rejected `chat_ack` (the page stops resending it), an error and `turn_done` for its
-     chat, and the same socket goes on to take the next message.
+  1. A message that raises gets a rejected `chat_ack` (the page stops resending
+     it), an error and `turn_done` for its chat, and the same socket goes on to
+     take the next message.
   2. A frame that is not JSON is skipped instead of closing the socket.
-  3. The page gives a message back to the input box after a few sockets that never acked it, so no server bug can
-     make it resend forever.
-  4. A socket refused at the handshake makes the page ask /auth/status: an expired login shows the sign-in screen
-     instead of "Mất kết nối" forever.
+  3. The page gives a message back to the input box after a few sockets that
+     never acked it, so no server bug can make it resend forever.
+  4. A socket refused at the handshake makes the page ask /auth/status: an
+     expired login shows the sign-in screen instead of "Mất kết nối" forever.
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401

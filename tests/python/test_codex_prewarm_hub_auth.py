@@ -11,8 +11,9 @@ process then got 401 from /hub/mcp and the next chat turn ran without a single
 Naota tool.
 
 Pinned here, with no Codex binary and no network:
-  1. argv built from a real hub profile + vault override + turn key: the prewarm keeps `Authorization`,
-     `X-Naota-Mode` and `X-Naota-Vault` as they were, and only the `X-Naota-Turn` argument carries the lane key
+  1. argv built from a real hub profile + vault override + turn key: the prewarm
+     keeps `Authorization`, `X-Naota-Mode` and `X-Naota-Vault` as they were, and
+     only the `X-Naota-Turn` argument carries the lane key
   2. argv without a turn key (hub turn off): no lane, argv unchanged
 """
 

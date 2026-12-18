@@ -11,10 +11,12 @@ the session really `workspace-write`; the reporter checked it with codex-cli
 0.162.1.
 
 Pinned here (Windows is simulated, CI runs on Linux):
-  1. Windows + a sandbox: both the `codex exec` argv and the `codex app-server` argv carry the override
+  1. Windows + a sandbox: both the `codex exec` argv and the `codex app-server`
+     argv carry the override
   2. full access (no sandbox): no override
   3. not Windows: no override, argv as before
-  4. a `[windows] sandbox` already in config.toml of that Codex home is kept (no override that would beat it)
+  4. a `[windows] sandbox` already in config.toml of that Codex home is kept (no
+     override that would beat it)
 """
 
 import _paths  # noqa: F401

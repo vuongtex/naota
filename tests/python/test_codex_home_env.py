@@ -10,13 +10,16 @@ leaves Codex blind while Naota (which reads USERPROFILE/HOME) still sees the
 ChatGPT sign-in. Naota now hands Codex an explicit CODEX_HOME on every spawn.
 
 Checks:
-  1. codex_env sets CODEX_HOME to <home>/.codex and creates it (Codex canonicalizes it).
+  1. codex_env sets CODEX_HOME to <home>/.codex and creates it (Codex
+     canonicalizes it).
   2. A CODEX_HOME the user set is left alone.
   3. Naota not knowing home either adds nothing.
-  4. CodexCLI.query really passes it: a fake Codex that fails exactly like the customer's
-     without CODEX_HOME answers normally.
-  5. The home-directory failure shows a plain-language message, raw Codex lines kept.
-  6. Every Codex spawn site (models list, ChatGPT Live app-server) gets the same env.
+  4. CodexCLI.query really passes it: a fake Codex that fails exactly like the
+     customer's without CODEX_HOME answers normally.
+  5. The home-directory failure shows a plain-language message, raw Codex lines
+     kept.
+  6. Every Codex spawn site (models list, ChatGPT Live app-server) gets the same
+     env.
 """
 
 import _paths  # noqa: F401

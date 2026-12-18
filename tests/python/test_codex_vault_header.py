@@ -8,10 +8,12 @@ phiên đó thuộc brain khác.
 Vì sao header không tới, đọc thẳng từ mã nguồn Codex:
   - `-c key=value`: khoá được tách bằng `path.split('.')` và giữ NGUYÊN dấu nháy
     (codex-rs/config/src/overrides.rs, apply_toml_override). Khoá cũ
-    `mcp_servers.naota.http_headers."X-Naota-Vault"` cho ra header tên `"X-Naota-Vault"`.
-  - rmcp-client dựng header bằng `HeaderName::from_bytes` và `HeaderValue::from_str`; tên có
-    dấu nháy hay giá trị ngoài ASCII đều bị BỎ QUA kèm một dòng warn
-    (codex-rs/rmcp-client/src/utils.rs, build_default_headers).
+    `mcp_servers.naota.http_headers."X-Naota-Vault"` cho ra header tên
+    `"X-Naota-Vault"`.
+  - rmcp-client dựng header bằng `HeaderName::from_bytes` và
+    `HeaderValue::from_str`; tên có dấu nháy hay giá trị ngoài ASCII đều bị BỎ
+    QUA kèm một dòng warn (codex-rs/rmcp-client/src/utils.rs,
+    build_default_headers).
 
 Phép thử này mô phỏng đúng hai bước đó thay vì chỉ kiểm chuỗi override có mặt
 trong argv, vì phép kiểm cũ (`test_tool_reliability`) vẫn XANH suốt thời gian
@@ -60,7 +62,7 @@ def codex_doc_replace(replace2):
 
 
 def heading_toi_duoc_center(replace2):
-    """Scope: (tên, giá trị) nếu rmcp-client chịu gửi header này, None nếu nó bị bỏ qua."""
+    """(tên, giá trị) nếu rmcp-client chịu gửi header này, None nếu nó bị bỏ qua."""
     duong_val, gia_tri_val = codex_doc_replace(replace2)
     if duong_val[:3] != ['mcp_servers', 'naota', 'http_headers'] or len(duong_val) != 4:
         return None

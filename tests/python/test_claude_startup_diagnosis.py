@@ -8,12 +8,14 @@ Case (a customer bot on a Zalo personal account): every reply died after exactly
 5 minutes with "Claude Code không khởi động xong trong trần cho phép ...". Two
 lies in that message, both covered here:
 
-  1. "trần cho phép" instead of "300s". `ap_tran_khoi_dong` writes the SDK env var itself on the
-     first turn, so from the second turn it sees the var, assumes the USER set it and returns
-     None, and the error text lost its number.
-  2. "almost always a data source (MCP)" was a guess. Naota never looked at what `claude` printed
-     and never recorded whether `claude` reached the hub at all, so the message could not tell
-     "hub too slow" from "claude never got that far (login, network, update)".
+  1. "trần cho phép" instead of "300s". `ap_tran_khoi_dong` writes the SDK env
+     var itself on the first turn, so from the second turn it sees the var,
+     assumes the USER set it and returns None, and the error text lost its
+     number.
+  2. "almost always a data source (MCP)" was a guess. Naota never looked at what
+     `claude` printed and never recorded whether `claude` reached the hub at
+     all, so the message could not tell "hub too slow" from "claude never got
+     that far (login, network, update)".
 
 The hub-side trace lives in `hub_trace`, the diagnosis in `claude_sdk_engine`.
 """

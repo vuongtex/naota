@@ -28,35 +28,44 @@ def verify(label, predicate) -> None:
         _breaks.append(label)
 
 
+class _StdinPipe:
+    """Parses every JSON line written by the client and hands it to the fake process."""
+
+    def __init__(self, owner) -> None:
+        self._owner = owner
+
+    def write(self, chunk) -> None:
+        for raw_line in chunk.splitlines():
+            if not raw_line.strip():
+                continue
+            request = json.loads(raw_line)
+            self._owner.sent.append(request)
+            for answer in self._owner._handler(request) or ():
+                self._owner.emit(answer)
+
+    def flush(self) -> None:
+        return None
+
+
+class _StdoutPipe:
+    def __init__(self, owner) -> None:
+        self._owner = owner
+
+    def readline(self):
+        item = self._owner._out.get()
+        if item is None:
+            return ''
+        return json.dumps(item) + '\n'
+
+
 class FakeProc:
-    """Scope: tiến trình giả: ghi vào stdin thì `handler` quyết định trả gì qua stdout."""
+    """A fake Codex process: whatever is written to stdin, `handler` decides what comes back."""
 
     def __init__(self, argv, handler) -> None:
-        self.argv = argv
-        self.sent = []
+        self.argv, self._handler = argv, handler
+        self.sent, self.returncode = [], None
         self._out = queue.Queue()
-        self._handler = handler
-        self.returncode = None
-        process_handle = self
-
-        class _In:
-            def write(self, s) -> None:
-                for text_line in s.splitlines():
-                    if text_line.strip():
-                        msg = json.loads(text_line)
-                        process_handle.sent.append(msg)
-                        for reply_val in process_handle._handler(msg) or []:
-                            process_handle.emit(reply_val)
-
-            def flush(self) -> None:
-                pass
-
-        class _Out:
-            def readline(self):
-                entry = process_handle._out.get()
-                return '' if entry is None else json.dumps(entry) + '\n'
-
-        self.stdin, self.stdout = _In(), _Out()
+        self.stdin, self.stdout = _StdinPipe(self), _StdoutPipe(self)
 
     def emit(self, msg) -> None:
         self._out.put(msg)
@@ -84,22 +93,22 @@ def fallback_handler(msg):
         return [
             {'id': msg['id'], 'error': {'code': -32600, 'message': 'thread không hỗ trợ realtime'}}
         ]
-    return []
+    return list()
 
 
-procs_val = []
+spawned = []
 
 
-def factory_fn(argv, **kw):
-    p = FakeProc(argv, fallback_handler)
-    procs_val.append(p)
-    return p
+def spawn_fake(argv, **kw):
+    fake = FakeProc(argv, fallback_handler)
+    spawned.append(fake)
+    return fake
 
 
 async def main() -> None:
-    backend = codex_realtime.AppServer('codex-fake', popen_factory=factory_fn)
+    backend = codex_realtime.AppServer('codex-fake', popen_factory=spawn_fake)
     await backend.ensure_started()
-    p = procs_val[-1]
+    p = spawned[-1]
     verify(
         'dòng lệnh bật cờ realtime và chạy app-server',
         p.argv[1:] == ['-c', 'features.realtime_conversation=true', 'app-server'],
@@ -139,7 +148,7 @@ async def main() -> None:
     )
     received = await asyncio.wait_for(que.get(), 2)
     verify('thông báo đúng thread vào đúng hàng đợi', received['params']['delta'] == 'chào')
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.06)
     verify('thông báo thread khác không lọt vào', que.empty())
 
     p.emit(
@@ -149,7 +158,7 @@ async def main() -> None:
             'params': {'threadId': 'th-1'},
         }
     )
-    await asyncio.sleep(0.1)
+    await asyncio.sleep(0.12)
     blocked = [mat for mat in p.sent if mat.get('id') == 99]
     verify('yêu cầu duyệt quyền từ server bị từ chối', bool(blocked) and 'error' in blocked[0])
 
@@ -157,12 +166,12 @@ async def main() -> None:
     p.emit(
         {'method': 'thread/realtime/transcript/delta', 'params': {'threadId': 'th-1', 'delta': 'y'}}
     )
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.06)
     verify('huỷ đăng ký thì không nhận nữa', que.empty())
 
     q2_val = backend.subscribe('th-2')
     queued = asyncio.ensure_future(backend.request('im/lang', {}, timeout=5))
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.06)
     p.die()
     try:
         await asyncio.wait_for(queued, 2)
@@ -174,7 +183,7 @@ async def main() -> None:
     verify('alive = False sau khi chết', backend.alive is False)
 
     codex_realtime._SERVER = backend
-    codex_realtime._popen_factory = factory_fn
+    codex_realtime._popen_factory = spawn_fake
     codex_realtime._find_cli = lambda: 'codex-fake'
     brand_new = await codex_realtime.get_app_server()
     verify(
@@ -183,8 +192,8 @@ async def main() -> None:
     )
     again_val = await codex_realtime.get_app_server()
     verify('get_app_server dùng lại bản đang sống', again_val is brand_new)
-    codex_realtime._find_cli = lambda: None
     codex_realtime._SERVER = None
+    codex_realtime._find_cli = lambda: None
     try:
         await codex_realtime.get_app_server()
         verify('không có Codex CLI thì báo lỗi dễ hiểu', False)
