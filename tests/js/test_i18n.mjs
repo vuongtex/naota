@@ -316,7 +316,7 @@ const NGOAI_LE_DU_LIEU = {
     vi_sao: 'regex phân loại câu người dùng nói (chờ, gọi, lệnh, chưa nói xong)',
   },
   'voice-turn.js': {
-    tran: 13,
+    tran: 10,
     vi_sao: 'danh sách từ người dùng nói: bảo chờ, bảo dừng, tiểu từ, liên từ',
   },
 };
