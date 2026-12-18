@@ -388,9 +388,9 @@ check(
 src = inspect.getsource(tasks)
 check(
     "a Kanban job is scored by route, after its acceptance check, which runs outside the job's own rung",
-    'job_scorecard.run(f"kanban:' in src
+    "job_scorecard.run(f'kanban:" in src
     and 'settle=False' in src
-    and 'if how in ("ai", "heuristic"):' in src
+    and "if how in ('ai', 'heuristic') or (how == 'empty' and not verdict):" in src
     and 'job_scorecard.settle(score)' in src,
 )
 

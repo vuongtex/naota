@@ -400,7 +400,7 @@ check(
 tasks_src = (SERVER / 'tasks.py').read_text(encoding='utf-8')
 check(
     'a blocked Kanban job tells the desk its chat',
-    'chat=str(task.get("chat_id") or "")' in tasks_src,
+    "chat=str(task.get('chat_id') or '')" in tasks_src,
 )
 js = (ROOT / 'dashboard' / 'tasks.js').read_text(encoding='utf-8')
 check(
