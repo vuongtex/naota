@@ -27,9 +27,12 @@ check(
 const CB = src('dashboard/chatbots.js');
 check(
   'kênh đã có bot: chip Zalo trên thẻ bot là nút nhập tin cũ (thẻ kênh không hiện ở mục Kênh chưa có bot)',
-  /\(k\.nang_luc \|\| \{\}\)\.nhap_lich_su/.test(CB) &&
+  /const canImportHistory = \(channel\) => !!\(channel\.nang_luc \|\| \{\}\)\.nhap_lich_su/.test(
+    CB,
+  ) &&
+    /if \(canImportHistory\(channel\)\)/.test(CB) &&
     /cb-kenh-nhap-cu/.test(CB) &&
-    /NaotaConversations\.nhapTinCu/.test(CB) &&
+    /conversations\(\) && conversations\(\)\.nhapTinCu/.test(CB) &&
     /nhapTinCu: nhapTinCu/.test(CV),
 );
 check('bấm là hỏi lại trước khi chạy', /confirm\(window\.t\("ht\.xn_nhap_cu"/.test(CV));

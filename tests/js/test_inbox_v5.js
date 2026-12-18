@@ -294,7 +294,7 @@ check(
 check(
   "'Open the settings of bot X' asks the Bot tab to open that bot, which says so when it lives in another brain",
   /naota:chatbot-open", \{ detail: \{ bot_id: c\.bot_id \} \}/.test(CV) &&
-    /addEventListener\("naota:chatbot-open"/.test(CB) &&
+    /addEventListener\('naota:chatbot-open'/.test(CB) &&
     /ib\.bot_other_brain/.test(CB),
 );
 check(
