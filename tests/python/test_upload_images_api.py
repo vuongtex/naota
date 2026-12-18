@@ -204,7 +204,7 @@ check(
 src_iv = (Path(SERVER) / 'image_vision.py').read_text(encoding='utf-8')
 check(
     'describe_images reads through that door',
-    'read_reference_image(p, vault_root, allow_outside=_owner_upload)' in src_iv,
+    'read_reference_image(wanted, vault_root, allow_outside=_owner_upload)' in src_iv,
 )
 
 # ============================================================

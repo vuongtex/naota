@@ -310,7 +310,7 @@ check(
 )
 check(
     'engine: id chết bị bỏ ngay trong vòng đọc sự kiện',
-    'elif ev.get("resume_failed"):\n                        self.session_id = None'
+    "elif event.get('resume_failed'):\n                        self.session_id = None"
     in (ROOT / 'server' / 'claude_sdk_engine.py').read_text(encoding='utf-8'),
 )
 check(
