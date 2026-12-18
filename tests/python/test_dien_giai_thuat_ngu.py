@@ -14,22 +14,23 @@ phải chặn mọi chỗ sửa đổi nghĩa như trước.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, tempfile
+import os
+import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-diengiai-'))
 
 import voice_brain as vb  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label)
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
-NHAN_val = [
+NHAN = [
     (
         'tìm hiểu cho anh Minh cơ ford plat form của clap Play',
         'tìm hiểu cho anh Workers for Platforms của Cloudflare',
@@ -41,12 +42,10 @@ NHAN_val = [
     ('xin chào Naôta', 'xin chào Naota'),
     ('xem đơn trên pan cake', 'xem đơn trên Pancake'),
 ]
-for cu_val, moi_val in NHAN_val:
-    verify(
-        f'nhận: {cu_val!r} -> {moi_val!r}', vb.safe_transcript_rewrite(cu_val, moi_val) == moi_val
-    )
+for old, moi in NHAN:
+    check(f'nhận: {old!r} -> {moi!r}', vb.safe_transcript_rewrite(old, moi) == moi)
 
-CHAN_val = [
+CHAN = [
     ('mở trang việc', 'mở trang Webhook'),  # từng LỌT: so mặt chữ được 0,67
     ('mở trang kênh', 'mở trang Canva'),
     ('mở lịch', 'mở Slack'),
@@ -60,12 +59,10 @@ CHAN_val = [
     ('nhắn cho Lan', 'nhắn cho Lane'),
     ('đừng gửi', 'don send'),
 ]
-for cu_val, moi_val in CHAN_val:
-    verify(
-        f'chặn: {cu_val!r} -> {moi_val!r}', vb.safe_transcript_rewrite(cu_val, moi_val) == cu_val
-    )
+for old, moi in CHAN:
+    check(f'chặn: {old!r} -> {moi!r}', vb.safe_transcript_rewrite(old, moi) == old)
 
-verify(
+check(
     'chặn: viết lại gần hết câu',
     vb.safe_transcript_rewrite(
         'anh đi chợ mua rau về nấu cơm', 'and she chose more roll voter comb'
@@ -74,22 +71,20 @@ verify(
 )
 
 # == Đường lùi: bộ não chính nhận câu gốc KÈM lời dặn, không kèm câu bị chặn ==
-gen_item = vb.GHI_CHU_CAU_NGHE
-verify(
+note = vb.GHI_CHU_CAU_NGHE
+check(
     'lời dặn: không giải thích chuyện nghe nhầm',
-    'KHÔNG giải thích' in gen_item and 'em hiểu X là Y' in gen_item,
+    'KHÔNG giải thích' in note and 'em hiểu X là Y' in note,
 )
-verify('lời dặn: việc ra ngoài vẫn hỏi xác nhận', 'xác nhận' in gen_item)
-verify('lời dặn: không có dấu gạch dài', chr(0x2014) not in gen_item)
-code_text = (SERVER / 'main.py').read_text(encoding='utf-8')
-khoi = code_text[
-    code_text.index('async def _giu_cau_goc():') : code_text.index('async def _ap_dien_giai(')
-]
-verify(
+check('lời dặn: việc ra ngoài vẫn hỏi xác nhận', 'xác nhận' in note)
+check('lời dặn: không có dấu gạch dài', chr(0x2014) not in note)
+src = (SERVER / 'main.py').read_text(encoding='utf-8')
+khoi = src[src.index('async def _giu_cau_goc():') : src.index('async def _ap_dien_giai(')]
+check(
     'main: _giu_cau_goc gửi câu GỐC kèm GHI_CHU_CAU_NGHE cho bộ não chính',
     'original_message + "\\n\\n" + voice_brain.GHI_CHU_CAU_NGHE' in khoi,
 )
-verify(
+check(
     'main: _giu_cau_goc KHÔNG đưa câu bộ não giọng hiểu (có thể đổi nghĩa) cho bộ não chính',
     'nghe'
     not in khoi.replace('câu vừa nghe', '')
@@ -97,7 +92,7 @@ verify(
     .replace('GHI_CHU_CAU_NGHE', ''),
 )
 
-if _breaks:
-    print('\nFAIL:', len(_breaks), _breaks)
+if _fails:
+    print('\nFAIL:', len(_fails), _fails)
     raise SystemExit(1)
 print('\nOK - dien_giai_thuat_ngu')

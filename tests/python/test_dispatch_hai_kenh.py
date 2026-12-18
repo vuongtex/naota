@@ -31,29 +31,34 @@ text đã stream để còn cái mà trả khi luồng đứt giữa chừng.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
-import ast, asyncio, os, sys, tempfile, time
+import ast
+import asyncio
+import os
+import sys
+import tempfile
+import time
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dispatch-'))
 
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
 import channel_context  # noqa: E402
 import main  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label)
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
-knowledge = tempfile.mkdtemp(prefix='naota-dispatch-brain-')
-_THAT_val = channel_context.collect_turn_files  # bản THẬT (lỗi 9 cần chạy bộ lọc thật)
+BRAIN = tempfile.mkdtemp(prefix='naota-dispatch-brain-')
+_THAT = channel_context.collect_turn_files  # bản THẬT (lỗi 9 cần chạy bộ lọc thật)
 
 
 class KhoGia:
@@ -62,8 +67,8 @@ class KhoGia:
 
     def get_or_create(self, session_id, *, brain, engine, model):
         sid = session_id or f'sid-{len(self.sessions) + 1}'
-        record2 = self.sessions.setdefault(sid, {'id': sid, 'msg_count': 0})
-        record2.update({'engine': engine, 'updated_at': time.time()})
+        row = self.sessions.setdefault(sid, {'id': sid, 'msg_count': 0})
+        row.update({'engine': engine, 'updated_at': time.time()})
         return sid
 
     def create_session(self, *, brain=None, engine=None, model=None, channel='web', **kw):
@@ -86,59 +91,66 @@ class KhoGia:
         return self.sessions.get(sid)
 
     def get_messages(self, sid):
-        return [{'role': ret, 'content': ch2} for s, ret, ch2 in self.messages if s == sid]
+        return [
+            {'role': msg_role, 'content': msg_content}
+            for s, msg_role, msg_content in self.messages
+            if s == sid
+        ]
 
     def append_message(self, sid, role, content, tool_calls=None):
         self.messages.append((sid, role, content))
-        record2 = self.sessions.setdefault(sid, {'id': sid, 'msg_count': 0})
-        record2['msg_count'] = record2.get('msg_count', 0) + 1
-        record2['updated_at'] = time.time()
+        row = self.sessions.setdefault(sid, {'id': sid, 'msg_count': 0})
+        row['msg_count'] = row.get('msg_count', 0) + 1
+        row['updated_at'] = time.time()
         return len(self.messages)
 
     def auto_title(self, sid, first_user_message) -> None:
         return
 
-    def set_cli_session_id(self, sid, v) -> None: ...
+    def set_cli_session_id(self, sid, v) -> None:
+        pass
 
-    def set_codex_thread_id(self, sid, v) -> None: ...
+    def set_codex_thread_id(self, sid, v) -> None:
+        pass
 
-    def clear_codex_thread_id(self, sid) -> None: ...
+    def clear_codex_thread_id(self, sid) -> None:
+        pass
 
 
-def lap_gia_fn(prov, category, key, model, *, that_gather=False):
+def lap_gia(prov, kind, key, model, *, that_collect=False):
     """Thay phụ thuộc ngoài của _tg_answer bằng bản giả. Trả (kho, usage)."""
-    kho_val, consumption = KhoGia(), []
-    main.get_store = lambda: kho_val
-    main._chat_provider = lambda mcfg: (prov, category, key, model)
+    kho, usage = KhoGia(), []
+    main.get_store = lambda: kho
+    main._chat_provider = lambda mcfg: (prov, kind, key, model)
     main._reasoning_level = lambda mcfg: 'off'
-    main._tg_brain = lambda chat_id: knowledge
-    main._brain_root = lambda b: knowledge
+    main._tg_brain = lambda chat_id: BRAIN
+    main._brain_root = lambda b: BRAIN
     main.build_system_prompt = lambda b: 'SYS'
     main._apply_mcp = lambda cli, mode='full', brain=None: None
     main._apply_codex_hub = lambda ccli, root: None
     main.openai_oauth.write_codex_auth = lambda: None
-    main.usage_store.record = lambda *a, **k: consumption.append(a)
+    main.usage_store.record = lambda *a, **k: usage.append(a)
     main.log_conversation = lambda brain, u, j: None
-    main.channel_context.collect_turn_files = _THAT_val if that_gather else (lambda *a, **k: [])
+    main.channel_context.collect_turn_files = _THAT if that_collect else (lambda *a, **k: [])
 
-    async def _khong_lich_fn(message, brain) -> None:
+    async def _khong_lich(message, brain) -> None:
         return
 
-    main._schedule_cancel_action = _khong_lich_fn
+    main._schedule_cancel_action = _khong_lich
 
-    async def _enqueue_fn(brain, conv_sid, user, assistant) -> None:
+    async def _enqueue(brain, conv_sid, user, assistant) -> None:
         return
 
-    main.learn_feature.enqueue = _enqueue_fn
-    return kho_val, consumption
+    main.learn_feature.enqueue = _enqueue
+    return kho, usage
 
 
-def chay(text_val, dialog='1'):
-    return asyncio.run(main._tg_answer(text_val, {'chat_id': dialog}))
+def chay(text, chat='1'):
+    return asyncio.run(main._tg_answer(text, {'chat_id': chat}))
 
 
-def loi_text_fn(kq_val):
-    return kq_val.get('text') if isinstance(kq_val, dict) else str(kq_val)
+def loi_text(result):
+    return result.get('text') if isinstance(result, dict) else str(result)
 
 
 # ------------------------------------ (3) Codex resume hỏng -> dựng lại ngữ
@@ -151,8 +163,8 @@ class CodexResumeHong:
         self.model = kw.get('model')
         self.instructions = kw.get('instructions')
         self.session_id = 'thread-cu'  # phiên đã có thread -> lượt này là resume
-        self.extra_config = list()
-        self.prompts = list()
+        self.extra_config = []
+        self.prompts = []
 
     def is_available(self):
         return True
@@ -172,10 +184,10 @@ class CodexResumeHong:
         }
 
 
-kho_val, consumption = lap_gia_fn('openai-oauth', 'oauth', '', 'gpt-5.5')
+kho, usage = lap_gia('openai-oauth', 'oauth', '', 'gpt-5.5')
 main._codex_safe_model = lambda m: 'gpt-5.5'
 main._TG_SESS.clear()
-_cx = CodexResumeHong(cwd=knowledge, model='gpt-5.5', instructions='SYS')
+_cx = CodexResumeHong(cwd=BRAIN, model='gpt-5.5', instructions='SYS')
 main._TG_SESS['1'] = {
     'cli': None,
     'codex': _cx,
@@ -184,17 +196,15 @@ main._TG_SESS['1'] = {
     'sent': set(),
     'brain': None,
 }
-kho_val.messages.append(('sid-1', 'user', 'câu hỏi cũ'))
-kho_val.messages.append(('sid-1', 'assistant', 'câu trả lời cũ'))
+kho.messages.append(('sid-1', 'user', 'câu hỏi cũ'))
+kho.messages.append(('sid-1', 'assistant', 'câu trả lời cũ'))
 main._TG_SESS['1']['sid'] = 'sid-1'
-kho_val.sessions['sid-1'] = {'id': 'sid-1'}
+kho.sessions['sid-1'] = {'id': 'sid-1'}
 
 kq3 = chay('doanh thu hôm nay?')
-verify(
-    '(3) resume hỏng: vẫn ra được câu trả lời, không bỏ cuộc', '250k' in (loi_text_fn(kq3) or '')
-)
-verify('(3) resume hỏng: có thử lại lần hai', len(_cx.prompts) == 2)
-verify(
+check('(3) resume hỏng: vẫn ra được câu trả lời, không bỏ cuộc', '250k' in (loi_text(kq3) or ''))
+check('(3) resume hỏng: có thử lại lần hai', len(_cx.prompts) == 2)
+check(
     '(3) resume hỏng: lần hai mang theo ngữ cảnh dựng từ kho phiên',
     len(_cx.prompts) == 2
     and 'KHÔI PHỤC NGỮ CẢNH' in _cx.prompts[1]
@@ -210,17 +220,17 @@ class CodexOk:
         self.model = kw.get('model')
         self.instructions = kw.get('instructions')
         self.session_id = None
-        self.extra_config = list()
-        self.prompts = list()
-        self.tools = list()
+        self.extra_config = []
+        self.prompts = []
+        self.tools = []
 
     def is_available(self):
         return True
 
     async def query(self, prompt):
         self.prompts.append(prompt)
-        for ev_val in self.tools:
-            yield ev_val
+        for event in self.tools:
+            yield event
         yield {
             'type': 'final',
             'content': 'Xong.',
@@ -230,23 +240,23 @@ class CodexOk:
         }
 
 
-kho_val, consumption = lap_gia_fn('openai-oauth', 'oauth', '', 'gpt-4o')
+kho, usage = lap_gia('openai-oauth', 'oauth', '', 'gpt-4o')
 main._codex_safe_model = lambda m: 'gpt-5.5'
 main.CodexCLI = lambda **kw: CodexOk(**kw)
 main._TG_SESS.clear()
-_ghi_val = list()
-main._set_main_model = lambda s, p, m: _ghi_val.append((p, m))
-main.cfgmod.write_settings = lambda s: _ghi_val.append(('write', None))
+_ghi = []
+main._set_main_model = lambda s, p, m: _ghi.append((p, m))
+main.cfgmod.write_settings = lambda s: _ghi.append(('write', None))
 
 kq4 = chay('chào')
-t4 = loi_text_fn(kq4) or ''
-verify(
+t4 = loi_text(kq4) or ''
+check(
     '(4) model không hợp lệ: GHI LẠI model đã ép vào Settings',
-    any(gen_item[0] == 'openai-oauth' and gen_item[1] == 'gpt-5.5' for gen_item in _ghi_val)
-    and ('write', None) in _ghi_val,
+    any(call[0] == 'openai-oauth' and call[1] == 'gpt-5.5' for call in _ghi)
+    and ('write', None) in _ghi,
 )
-verify('(4) model không hợp lệ: BÁO cho user là đã đổi', 'gpt-4o' in t4 and 'gpt-5.5' in t4)
-verify('(4) vẫn giữ nguyên câu trả lời thật', 'Xong.' in t4)
+check('(4) model không hợp lệ: BÁO cho user là đã đổi', 'gpt-4o' in t4 and 'gpt-5.5' in t4)
+check('(4) vẫn giữ nguyên câu trả lời thật', 'Xong.' in t4)
 
 
 # ------------------------------------ (5) Lỗi giữa lượt KHÔNG được huỷ cả
@@ -271,14 +281,14 @@ class CLIChapChon:
         }
 
 
-kho_val, consumption = lap_gia_fn('anthropic-cli', 'cli', '', 'opus')
+kho, usage = lap_gia('anthropic-cli', 'cli', '', 'opus')
 main.claude_engine = lambda **kw: CLIChapChon(**kw)
 main._TG_SESS.clear()
 kq5 = chay('doanh thu?')
-t5 = loi_text_fn(kq5) or ''
-verify('(5) lỗi giữa lượt: KHÔNG nuốt mất câu trả lời', '250k' in t5)
-verify('(5) lỗi giữa lượt: vẫn nói cho user biết là có lỗi', 'một tool lỗi vặt' in t5)
-verify('(5) lỗi giữa lượt: vẫn ghi Mức dùng', len(consumption) == 1)
+t5 = loi_text(kq5) or ''
+check('(5) lỗi giữa lượt: KHÔNG nuốt mất câu trả lời', '250k' in t5)
+check('(5) lỗi giữa lượt: vẫn nói cho user biết là có lỗi', 'một tool lỗi vặt' in t5)
+check('(5) lỗi giữa lượt: vẫn ghi Mức dùng', len(usage) == 1)
 
 
 class CLIChetHan:
@@ -292,55 +302,55 @@ class CLIChetHan:
         yield {'type': 'error', 'content': 'hết hạn đăng nhập'}
 
 
-kho_val, consumption = lap_gia_fn('anthropic-cli', 'cli', '', 'opus')
+kho, usage = lap_gia('anthropic-cli', 'cli', '', 'opus')
 main.claude_engine = lambda **kw: CLIChetHan(**kw)
 main._TG_SESS.clear()
 kq5b = chay('doanh thu?')
-verify(
+check(
     '(5) lỗi mà không có chữ nào: vẫn báo lỗi',
-    'hết hạn đăng nhập' in loi_text_fn(kq5b) and not isinstance(kq5b, dict),
+    'hết hạn đăng nhập' in loi_text(kq5b) and not isinstance(kq5b, dict),
 )
 
 
 # ------------------------------------ (6) compact_mem phải chạy NỀN, không
 # chặn câu trả lời ------------------------------------
-kho_val, consumption = lap_gia_fn('openrouter', 'api', 'sk-x', 'x/y')
+kho, usage = lap_gia('openrouter', 'api', 'sk-x', 'x/y')
 main._TG_SESS.clear()
 _nen = {'xong': False}
 
 
-async def _interface_gia(
+async def _api_gia(
     prov, key, model, messages, reasoning='off', brain=None, force_lazy=False, mode='full', **kw
 ):  # owner_sid, owner_chat, coding_row
-    async def _producer():
+    async def _gen():
         yield {'type': 'text', 'content': 'Trả lời nhanh.'}
         yield {'type': 'usage', 'input': 10, 'output': 5}
 
-    return _producer()
+    return _gen()
 
 
-async def _shrink_cham(msgs, prov, key, model, streamer):
+async def _compact_cham(msgs, prov, key, model, streamer):
     await asyncio.sleep(0.15)
     _nen['xong'] = True
     return list(msgs) + [{'role': 'system', 'content': 'TÓM TẮT'}]
 
 
-main._api_stream_mcp = _interface_gia
-main.compaction.compact_mem = _shrink_cham
+main._api_stream_mcp = _api_gia
+main.compaction.compact_mem = _compact_cham
 
 
-async def _do_6_fn():
-    kq_val = await main._tg_answer('tổng kết', {'chat_id': '1'})
+async def _do_6():
+    result = await main._tg_answer('tổng kết', {'chat_id': '1'})
     som = _nen['xong']  # lúc user đã có câu trả lời, nén xong chưa?
     await asyncio.sleep(0.4)  # nhường cho task nền chạy nốt
-    return kq_val, som, _nen['xong']
+    return result, som, _nen['xong']
 
 
-kq6_val, som6_val, sau6_val = asyncio.run(_do_6_fn())
-verify('(6) trả lời user TRƯỚC khi nén xong (không chặn đường request)', som6_val is False)
-verify('(6) nhưng việc nén vẫn chạy tới nơi ở nền', sau6_val is True)
-verify('(6) câu trả lời không bị ảnh hưởng', 'Trả lời nhanh.' in (loi_text_fn(kq6_val) or ''))
-verify(
+kq6, som6, sau6 = asyncio.run(_do_6())
+check('(6) trả lời user TRƯỚC khi nén xong (không chặn đường request)', som6 is False)
+check('(6) nhưng việc nén vẫn chạy tới nơi ở nền', sau6 is True)
+check('(6) câu trả lời không bị ảnh hưởng', 'Trả lời nhanh.' in (loi_text(kq6) or ''))
+check(
     '(6) kết quả nén được áp vào lịch sử phiên',
     any((m.get('content') == 'TÓM TẮT') for m in (main._TG_SESS['1']['or'] or [])),
 )
@@ -348,113 +358,113 @@ verify(
 
 # ------------------------------------ (9) File Codex ghi ra phải được đính
 # kèm, không cần nhắc trong câu trả lời ------------------------------------
-verify(
+check(
     '(9) có hàm gom đường dẫn từ payload tool call',
     callable(getattr(channel_context, 'candidate_paths_from_tool', None)),
 )
 
 if callable(getattr(channel_context, 'candidate_paths_from_tool', None)):
-    gom_val = channel_context.candidate_paths_from_tool
-    verify(
+    gom = channel_context.candidate_paths_from_tool
+    check(
         "(9) gom: lấy path trong trường 'changes' của bản vá",
         '/a/b/note.md'
-        in gom_val({'type': 'file_change', 'changes': [{'path': '/a/b/note.md', 'kind': 'add'}]}),
+        in gom({'type': 'file_change', 'changes': [{'path': '/a/b/note.md', 'kind': 'add'}]}),
     )
-    verify(
+    check(
         "(9) gom: lấy path trong 'arguments' dạng chuỗi JSON",
         'D:\\x\\y.png'
-        in gom_val({'type': 'function_call', 'arguments': '{"file_path": "D:\\\\x\\\\y.png"}'}),
+        in gom({'type': 'function_call', 'arguments': '{"file_path": "D:\\\\x\\\\y.png"}'}),
     )
-    verify(
+    check(
         '(9) gom: lấy path tương đối trong lệnh shell',
         any(
             p.endswith('attachments/anh.png')
-            for p in gom_val(
-                {'type': 'command_execution', 'command': 'cp tmp.png attachments/anh.png'}
-            )
+            for p in gom({'type': 'command_execution', 'command': 'cp tmp.png attachments/anh.png'})
         ),
     )
-    verify(
+    check(
         '(9) gom: payload không có path thì trả rỗng',
-        gom_val({'type': 'command_execution', 'command': 'ls -la'}) == [],
+        gom({'type': 'command_execution', 'command': 'ls -la'}) == [],
     )
-    verify('(9) gom: payload rác không nổ', gom_val(None) == [] and gom_val('abc') == [])
+    check('(9) gom: payload rác không nổ', gom(None) == [] and gom('abc') == [])
 
-kho_val, consumption = lap_gia_fn('openai-oauth', 'oauth', '', 'gpt-5.5', that_gather=True)
+kho, usage = lap_gia('openai-oauth', 'oauth', '', 'gpt-5.5', that_collect=True)
 main._codex_safe_model = lambda m: 'gpt-5.5'
 main._TG_SESS.clear()
-_f9_val = os.path.join(knowledge, 'bao-cao-thang-6.md')
-with open(_f9_val, 'w', encoding='utf-8') as handle:
-    handle.write('# Báo cáo\n')
-os.utime(_f9_val, (time.time(), time.time()))
-_cx9_val = CodexOk(cwd=knowledge, model='gpt-5.5', instructions='SYS')
-_cx9_val.tools = [
+_report_path = os.path.join(BRAIN, 'bao-cao-thang-6.md')
+with open(_report_path, 'w', encoding='utf-8') as fh:
+    fh.write('# Báo cáo\n')
+os.utime(_report_path, (time.time(), time.time()))
+_cx9 = CodexOk(cwd=BRAIN, model='gpt-5.5', instructions='SYS')
+_cx9.tools = [
     {
         'type': 'tool_call',
         'name': 'apply_patch',
-        'item': {'type': 'file_change', 'changes': [{'path': _f9_val, 'kind': 'update'}]},
+        'item': {'type': 'file_change', 'changes': [{'path': _report_path, 'kind': 'update'}]},
     }
 ]
-main.CodexCLI = lambda **kw: _cx9_val
+main.CodexCLI = lambda **kw: _cx9
 kq9 = chay('viết báo cáo giúp anh')
-verify(
+check(
     '(9) file Codex vừa ghi được tự đính kèm dù không nhắc trong câu trả lời',
     isinstance(kq9, dict)
-    and any(os.path.normcase(p) == os.path.normcase(_f9_val) for p in (kq9.get('files') or [])),
+    and any(
+        os.path.normcase(p) == os.path.normcase(_report_path) for p in (kq9.get('files') or [])
+    ),
 )
 
 # Bản vá trên chỉ có tác dụng thật nếu CodexCLI CHỊU đẩy payload thô lên. Nó
 # nằm trong một async generator có spawn tiến trình nên không gọi thẳng được;
 # soi bằng AST.
-_cc_val = ast.parse((SERVER / 'claude_cli.py').read_text(encoding='utf-8', errors='replace'))
-_yields_val = [
-    num
-    for num in ast.walk(_cc_val)
-    if isinstance(num, ast.Yield) and isinstance(num.value, ast.Dict)
+_tree = ast.parse((SERVER / 'claude_cli.py').read_text(encoding='utf-8', errors='replace'))
+_yields = [
+    tree_node
+    for tree_node in ast.walk(_tree)
+    if isinstance(tree_node, ast.Yield) and isinstance(tree_node.value, ast.Dict)
 ]
 
 
-def _khoa_fn(entry):
-    return {k.value for k in entry.keys if isinstance(k, ast.Constant)}
+def _khoa(node):
+    return {k.value for k in node.keys if isinstance(k, ast.Constant)}
 
 
-def _la_fn(entry, ten_val):
-    for k, v in zip(entry.keys, entry.values):
+def _calls_name(node, ten):
+    for k, v in zip(node.keys, node.values):
         if (
             isinstance(k, ast.Constant)
             and k.value == 'type'
             and isinstance(v, ast.Constant)
-            and v.value == ten_val
+            and v.value == ten
         ):
             return True
     return False
 
 
-verify(
+check(
     '(9) CodexCLI đính payload thô vào sự kiện tool_call',
-    any(_la_fn(yval.value, 'tool_call') and 'item' in _khoa_fn(yval.value) for yval in _yields_val),
+    any(_calls_name(stmt.value, 'tool_call') and 'item' in _khoa(stmt.value) for stmt in _yields),
 )
-verify(
+check(
     '(9) CodexCLI cũng đẩy item lạ (vd bản vá file) lên cho caller moi đường dẫn',
-    any(_la_fn(yval.value, 'item') and 'item' in _khoa_fn(yval.value) for yval in _yields_val),
+    any(_calls_name(stmt.value, 'item') and 'item' in _khoa(stmt.value) for stmt in _yields),
 )
 
 
 # ------------------------------------ (10) Đổi provider sang Claude rồi quay
 # lại: KHÔNG resume luồng Codex cũ ------------------------------------
-kho_val, consumption = lap_gia_fn('openai-oauth', 'oauth', '', 'gpt-5.5')
+kho, usage = lap_gia('openai-oauth', 'oauth', '', 'gpt-5.5')
 main._codex_safe_model = lambda m: 'gpt-5.5'
-_cx10_val = CodexOk(cwd=knowledge, model='gpt-5.5', instructions='SYS')
-main.CodexCLI = lambda **kw: _cx10_val
+_cx10 = CodexOk(cwd=BRAIN, model='gpt-5.5', instructions='SYS')
+main.CodexCLI = lambda **kw: _cx10
 main._TG_SESS.clear()
 chay('lượt codex')
-_cx10_val.session_id = 'thread-1'  # Codex đã mở thread cho phiên này
+_cx10.session_id = 'thread-1'  # Codex đã mở thread cho phiên này
 
-lap_gia_fn('anthropic-cli', 'cli', '', 'opus')
+lap_gia('anthropic-cli', 'cli', '', 'opus')
 main.claude_engine = lambda **kw: CLIChapChon(**kw)
 chay('lượt claude chen vào')
 
-verify(
+check(
     '(10) lượt Claude chen vào -> liên kết thread Codex bị xoá',
     not (
         main._TG_SESS.get('1', {}).get('codex')
@@ -466,63 +476,66 @@ verify(
 # ------------------------------------ (8) Dashboard: khung `response` không
 # được nằm trong vòng lặp sự kiện ------------------------------------
 tree = ast.parse((SERVER / 'main.py').read_text(encoding='utf-8', errors='replace'))
-do_round = next(
+do_turn = next(
     (
-        num
-        for num in ast.walk(tree)
-        if isinstance(num, (ast.FunctionDef, ast.AsyncFunctionDef)) and num.name == '_do_turn'
+        tree_node
+        for tree_node in ast.walk(tree)
+        if isinstance(tree_node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and tree_node.name == '_do_turn'
     ),
     None,
 )
-verify('(8) tìm thấy _do_turn', do_round is not None)
+check('(8) tìm thấy _do_turn', do_turn is not None)
 
-if do_round is not None:
+if do_turn is not None:
     # `cli.query(...)`, or `claude_warm.query(cli, ...)` (the same turn on a warm process).
-    vong_val = [
-        num
-        for num in ast.walk(do_round)
-        if isinstance(num, ast.AsyncFor)
-        and isinstance(num.iter, ast.Call)
-        and isinstance(num.iter.func, ast.Attribute)
-        and num.iter.func.attr == 'query'
-        and isinstance(num.iter.func.value, ast.Name)
+    vong = [
+        tree_node
+        for tree_node in ast.walk(do_turn)
+        if isinstance(tree_node, ast.AsyncFor)
+        and isinstance(tree_node.iter, ast.Call)
+        and isinstance(tree_node.iter.func, ast.Attribute)
+        and tree_node.iter.func.attr == 'query'
+        and isinstance(tree_node.iter.func.value, ast.Name)
         and (
-            num.iter.func.value.id == 'cli'
+            tree_node.iter.func.value.id == 'cli'
             or (
-                num.iter.func.value.id == 'claude_warm'
-                and num.iter.args
-                and isinstance(num.iter.args[0], ast.Name)
-                and num.iter.args[0].id == 'cli'
+                tree_node.iter.func.value.id == 'claude_warm'
+                and tree_node.iter.args
+                and isinstance(tree_node.iter.args[0], ast.Name)
+                and tree_node.iter.args[0].id == 'cli'
             )
         )
     ]
-    verify('(8) tìm thấy vòng lặp sự kiện của nhánh Claude', len(vong_val) == 1)
-    if len(vong_val) == 1:
+    check('(8) tìm thấy vòng lặp sự kiện của nhánh Claude', len(vong) == 1)
+    if len(vong) == 1:
         chuoi = [
-            num.value
-            for num in ast.walk(vong_val[0])
-            if isinstance(num, ast.Constant) and isinstance(num.value, str)
+            tree_node.value
+            for tree_node in ast.walk(vong[0])
+            if isinstance(tree_node, ast.Constant) and isinstance(tree_node.value, str)
         ]
-        verify(
+        check(
             '(8) khung `response` KHÔNG nằm trong vòng lặp (không có `final` vẫn phải có `response`)',
             'response' not in chuoi,
         )
         cong_don = [
-            num
-            for num in ast.walk(vong_val[0])
-            if isinstance(num, ast.AugAssign) and isinstance(num.op, ast.Add)
+            tree_node
+            for tree_node in ast.walk(vong[0])
+            if isinstance(tree_node, ast.AugAssign) and isinstance(tree_node.op, ast.Add)
         ]
-        verify(
+        check(
             '(8) vòng lặp có tích luỹ phần text đã stream để làm phương án dự phòng',
             len(cong_don) >= 1,
         )
-    n_response_obj = sum(
-        1 for num in ast.walk(do_round) if isinstance(num, ast.Constant) and num.value == 'response'
+    n_resp = sum(
+        1
+        for tree_node in ast.walk(do_turn)
+        if isinstance(tree_node, ast.Constant) and tree_node.value == 'response'
     )
-    verify('(8) mỗi nhánh engine vẫn gửi đúng khung response của nó', n_response_obj >= 4)
+    check('(8) mỗi nhánh engine vẫn gửi đúng khung response của nó', n_resp >= 4)
 
-print('')
-if _breaks:
-    print(f'FAIL {len(_breaks)} test: ' + ', '.join(_breaks))
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'FAIL {len(_fails)} test: ' + ', '.join(_fails))
+    sys.exit(1)
 print('TẤT CẢ PASS')
