@@ -188,7 +188,7 @@ for (const [ten, o] of [
   const idx = fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'index.js'), 'utf8');
   check(
     'index.js fetch từ điển với cache: no-cache (luôn hỏi lại server, 304 là rẻ)',
-    /fetch\("\/static\/i18n\/" \+ ma \+ "\.json", \{ cache: "no-cache" \}\)/.test(idx),
+    /fetch\((["'])\/static\/i18n\/\1 \+ ma \+ (["'])\.json\2, \{ cache: (["'])no-cache\3 \}\)/.test(idx),
   );
   check(
     'applyDom KHÔNG ghi đè khi thiếu bản dịch (giữ chữ có sẵn thay vì in mã khoá)',
@@ -226,7 +226,10 @@ for (const [ten, o] of [
 // Và quét MỌI file .js trong dashboard/ thay vì một danh sách chép tay: file mới thêm vào sau
 // này tự động được canh, không phải nhớ ghi tên vào đây (chuyện không ai nhớ).
 {
-  const TEN_HAM = /(?<![\w.$])(?:window\.)?(?:graphTw|dich|tw|t)\(\s*"([a-z0-9_.]+)"/g;
+  // Khoá viết nháy kép, nháy đơn (dashboard nay qua prettier nên phần lớn là nháy đơn) hay chuỗi
+  // mẫu không có ${} đều phải bắt. Chỉ bắt nháy kép thì mọi khoá nháy đơn lọt lưới mà test vẫn xanh.
+  // Sau dấu nháy đóng phải là `,` hoặc `)`: `t('improve.' + key)` là tiền tố ghép, không phải khoá.
+  const TEN_HAM = /(?<![\w.$])(?:window\.)?(?:graphTw|dich|tw|t)\(\s*(["'`])([a-z0-9_.]+)\1(?=\s*[,)])/g;
   const thuMuc = path.join(ROOT, 'dashboard');
   const cacFile = fs
     .readdirSync(thuMuc)
@@ -234,12 +237,14 @@ for (const [ten, o] of [
     .sort();
   const thieuJs = [];
   let soKhoa = 0;
+  let soKhoaNhayDon = 0;
   for (const f of cacFile) {
     const src = fs.readFileSync(path.join(thuMuc, f), 'utf8');
     for (const m of src.matchAll(TEN_HAM)) {
-      if (!m[1].includes('.')) continue; // "ok", "vi" ... là tham số thường, không phải khoá
+      if (!m[2].includes('.')) continue; // "ok", "vi" ... là tham số thường, không phải khoá
       soKhoa++;
-      if (!(m[1] in vi)) thieuJs.push(`${f}:${m[1]}`);
+      if (m[1] === "'") soKhoaNhayDon++;
+      if (!(m[2] in vi)) thieuJs.push(`${f}:${m[2]}`);
     }
   }
   check(
@@ -252,9 +257,11 @@ for (const [ten, o] of [
   // Và canary riêng cho nhánh hàm rào: chỉ đếm tổng thì xoá mất `tw|dich|graphTw` vẫn xanh.
   const raoDemDuoc = ['chat-render.js', 'dataview.js', 'graph.js'].every((f) => {
     const src = fs.readFileSync(path.join(thuMuc, f), 'utf8');
-    return [...src.matchAll(TEN_HAM)].some((m) => m[1].includes('.'));
+    return [...src.matchAll(TEN_HAM)].some((m) => m[2].includes('.'));
   });
   check('quét được cả khoá gọi qua hàm rào tw()/dich()/graphTw()', raoDemDuoc);
+  // Canary cho nhánh nháy đơn: regex lùi về chỉ nhận nháy kép thì số này về 0.
+  check('quét được cả khoá viết nháy đơn', soKhoaNhayDon > 0, `${soKhoaNhayDon} khoá nháy đơn`);
 }
 
 // ---- 6. CHỐT CHẶN THOÁI LUI ----
