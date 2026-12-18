@@ -39,7 +39,7 @@ check(
 );
 check(
   'webhook cards in chat open the Webhooks page',
-  /if \(kind === "webhook"\) return "webhooks";/.test(viec),
+  /if \(kind === 'webhook'\) return 'webhooks';/.test(viec),
 );
 check(
   'the Scheduled page no longer mounts webhooks',

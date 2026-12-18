@@ -550,9 +550,15 @@ function sourceCanaries() {
   const folderChip = readText('dashboard/composer-folder.js');
   check(
     'the folder chip next to it has the same X',
-    /class="cp-pin-open"/.test(folderChip) &&
-      /class="cp-pin-x"/.test(folderChip) &&
-      /closest\("\.cp-pin-x"\)\) \{\s*pin\(""\)/.test(folderChip),
+    (() => {
+      const cf = fs.readFileSync(path.join(ROOT, 'dashboard/composer-folder.js'), 'utf8');
+      return (
+        /class="cp-pin-open"/.test(cf) &&
+        /class="cp-pin-x"/.test(cf) &&
+        /closest\('\.cp-pin-x'\)\) \{\s*unpinFromChip\(\)/.test(cf) &&
+        /const unpinFromChip = \(\) => \{\s*pin\(''\)/.test(cf)
+      );
+    })(),
   );
   check('no em dash in the script', SRC.indexOf(String.fromCharCode(0x2014)) < 0);
 }
