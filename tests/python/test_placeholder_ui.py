@@ -1,19 +1,19 @@
-"""Quy ước chữ trong ô nhập: placeholder phải viết hoa chữ đầu và không viết tắt.
+"""Quy ước chữ trong ô nhập: placeholder phải viết hoa chữ đầu và không viết
+tắt.
 
 Vì sao canh bằng test: placeholder nằm rải khắp index.html, dashboard/*.js và
-system/mcp-catalog.json (mỗi connector một bộ trường riêng). Người thêm connector
-mới chỉ nhìn quanh vài dòng gần đó, không thấy được cả hệ, nên chỉ vài tuần là
-lại lẫn lộn "vd 123456789" với "Ví dụ: 123456789".
+system/mcp-catalog.json (mỗi connector một bộ trường riêng). Người thêm
+connector mới chỉ nhìn quanh vài dòng gần đó, không thấy được cả hệ, nên chỉ vài
+tuần là lại lẫn lộn "vd 123456789" với "Ví dụ: 123456789".
 
 Hai luật:
 1. Ký tự đầu phải là CHỮ HOA. Chuỗi mẫu kỹ thuật (key, URL, lệnh) thì không viết
    hoa ruột được - viết hoa là sai giá trị - nên thêm tiền tố "Ví dụ: ".
 2. Không viết tắt "vd"/"VD", phải viết đủ "Ví dụ".
 
-Chưa canh được: placeholder dựng động trong ternary (`placeholder="${a ? "x" : "y"}"`).
-Quét bỏ qua chúng vì phần bắt được chỉ là mảnh biểu thức, không phải chữ hiển thị.
-Số này rất ít, phải tự nhớ khi sửa.
-"""
+Chưa canh được: placeholder dựng động trong ternary (`placeholder="${a ? "x" :
+"y"}"`). Quét bỏ qua chúng vì phần bắt được chỉ là mảnh biểu thức, không phải
+chữ hiển thị. Số này rất ít, phải tự nhớ khi sửa."""
 
 import re
 
@@ -38,13 +38,13 @@ RUT = [
 
 VIET_TAT = re.compile(r'\bvd\b', re.I)
 
-fails = []
+failures = []
 
 
-def check(name: str, condition: bool) -> None:
-    print(('PASS: ' if condition else 'FAIL: ') + name)
-    if not condition:
-        fails.append(name)
+def expect(label: str, passed: bool) -> None:
+    print(('PASS: ' if passed else 'FAIL: ') + label)
+    if not passed:
+        failures.append(label)
 
 
 def _dong_cua(text, vi_tri):
@@ -61,13 +61,13 @@ def quet():
                 s = m.group(1)
                 if not s.strip():
                     continue
-                # Placeholder đã vào từ điển i18n: chỗ bắt được là biểu thức
-                # `' + esc(tw("khoa")) + '` chứ không còn là chữ. Tra ngược khoá ra chữ
-                # THẬT rồi soát nó - bỏ qua như nhánh dưới thì luật này lặng lẽ thôi phủ
-                # đúng những ô nhập vừa được dịch, tức là hở đúng chỗ vừa đụng vào.
-                # Chú ý: bộ bắt ở trên dừng ngay ở dấu nháy MỞ của khoá, nên phần bắt
-                # được chỉ là "' + esc(tw(". Phải soi tiếp một đoạn mã sau chỗ khớp mới
-                # thấy tên khoá.
+                # Placeholder đã vào từ điển i18n: chỗ bắt được là biểu thức `'
+                # + esc(tw("khoa")) + '` chứ không còn là chữ. Tra ngược khoá ra
+                # chữ THẬT rồi soát nó - bỏ qua như nhánh dưới thì luật này lặng
+                # lẽ thôi phủ đúng những ô nhập vừa được dịch, tức là hở đúng
+                # chỗ vừa đụng vào. Chú ý: bộ bắt ở trên dừng ngay ở dấu nháy MỞ
+                # của khoá, nên phần bắt được chỉ là "' + esc(tw(". Phải soi
+                # tiếp một đoạn mã sau chỗ khớp mới thấy tên khoá.
                 mk = None
                 if 'tw(' in s or 't(' in s or 'esc(' in s:
                     mk = KHOA_I18N.search(text, m.start(), m.start() + 400)
@@ -90,14 +90,14 @@ def quet():
 
 tinh, loi = quet()
 
-check(f'tìm thấy placeholder để soát (đang có {len(tinh)} chuỗi)', len(tinh) > 40)
-check(f'mọi placeholder viết hoa chữ đầu và không viết tắt (thấy {len(loi)} lỗi)', not loi)
+expect(f'tìm thấy placeholder để soát (đang có {len(tinh)} chuỗi)', len(tinh) > 40)
+expect(f'mọi placeholder viết hoa chữ đầu và không viết tắt (thấy {len(loi)} lỗi)', not loi)
 for ten, dong, vi_sao, s in loi[:20]:
     print(f'      {ten}:{dong} - {vi_sao} | {s[:70]}')
 
 # Tiền tố dùng cho chuỗi mẫu kỹ thuật phải viết ĐỦ, không rơi lại thành "VD:".
-check('tiền tố ví dụ viết đủ chữ', all(not s.startswith(('VD:', 'Vd:', 'vd:')) for s in tinh))
+expect('tiền tố ví dụ viết đủ chữ', all(not s.startswith(('VD:', 'Vd:', 'vd:')) for s in tinh))
 
-if fails:
-    raise SystemExit(f'\nFAIL - test_placeholder_ui: {len(fails)} lỗi')
+if failures:
+    raise SystemExit(f'\nFAIL - test_placeholder_ui: {len(failures)} lỗi')
 print('\nOK - test_placeholder_ui: tất cả pass')

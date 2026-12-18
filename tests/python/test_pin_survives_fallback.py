@@ -2,11 +2,12 @@
 
     python tests/run.py pin_survives_fallback     (no network)
 
-While the card a chat is pinned to rests (its plan is out of quota or signed out), the turn runs on the main model.
-The stamp that anchors every dashboard chat on its model then wrote that fallback into the chat as its new pin, so
-once the quota came back the chat stayed on the fallback model. Stamping is still right for a new chat and for a
-broken pin (card gone, key removed, card disconnected); it is never right for a card that only rests.
-"""
+While the card a chat is pinned to rests (its plan is out of quota or signed
+out), the turn runs on the main model. The stamp that anchors every dashboard
+chat on its model then wrote that fallback into the chat as its new pin, so once
+the quota came back the chat stayed on the fallback model. Stamping is still
+right for a new chat and for a broken pin (card gone, key removed, card
+disconnected); it is never right for a card that only rests."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os
@@ -20,13 +21,13 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-pinfb-')
 from sessions import SessionStore  # noqa: E402
 import main  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond, extra=''):
-    print(('ok   ' if cond else 'FAIL ') + name + (f'  [{extra}]' if extra and not cond else ''))
-    if not cond:
-        _fails.append(name)
+def expect(label, passed, note=''):
+    print(('ok   ' if passed else 'FAIL ') + label + (f'  [{note}]' if note and not passed else ''))
+    if not passed:
+        _failures.append(label)
 
 
 # Every card counts as signed in, so a fallback can land on the next card of the usage order.
@@ -67,18 +68,18 @@ def stamp(mcfg, row):
 reset()
 main._PIN_LIMITED['anthropic-cli'] = time.time() + 3600
 route, st = stamp(GROQ_MAIN, PIN_CLAUDE)
-check('pinned card out of quota: the turn runs on the main model', route[0] == 'groq', route)
-check('pinned card out of quota: the pin is NOT replaced by the fallback', st is None, st)
+expect('pinned card out of quota: the turn runs on the main model', route[0] == 'groq', route)
+expect('pinned card out of quota: the pin is NOT replaced by the fallback', st is None, st)
 
 reset()
 main._SIGNED_OUT['anthropic-cli'] = time.time() + 3600
 route, st = stamp(GROQ_MAIN, PIN_CLAUDE)
-check('pinned card signed out: the turn runs on the main model', route[0] == 'groq', route)
-check('pinned card signed out: the pin stays', st is None, st)
+expect('pinned card signed out: the turn runs on the main model', route[0] == 'groq', route)
+expect('pinned card signed out: the pin stays', st is None, st)
 
 reset()
 route, st = stamp(GROQ_MAIN, PIN_CLAUDE)
-check(
+expect(
     'healthy pin: the turn runs on the pin and nothing is written',
     route[0] == 'anthropic-cli' and st is None,
     (route, st),
@@ -87,30 +88,30 @@ check(
 # ---- 2. Stamping still works where it is meant to ----
 reset()
 route, st = stamp(GROQ_MAIN, {})
-check('new chat: stamped with the model it runs on', st == ('groq', 'qwen3-32b'), st)
+expect('new chat: stamped with the model it runs on', st == ('groq', 'qwen3-32b'), st)
 
 route, st = stamp(GROQ_MAIN, PIN_BROKEN)
-check(
+expect(
     'broken pin (key removed): replaced by the main model that really runs',
     st == ('groq', 'qwen3-32b'),
     st,
 )
 
 route, st = stamp(GROQ_MAIN, {'pinned_provider': 'no-such-provider', 'pinned_model': 'm'})
-check('broken pin (provider gone): replaced by the main model', st == ('groq', 'qwen3-32b'), st)
+expect('broken pin (provider gone): replaced by the main model', st == ('groq', 'qwen3-32b'), st)
 
 route, st = stamp(
     dict(GROQ_MAIN, openrouter_key='sk-or', openrouter_model='a/b'),
     {'pinned_provider': 'openrouter', 'pinned_model': ''},
 )
-check(
+expect(
     'pin on the right card, model filled in: stamped as before',
     st == ('openrouter', 'a/b'),
     (route, st),
 )
 
 route, st = stamp(OPENROUTER_MAIN, {})
-check(
+expect(
     'main card broken too: the card that runs is stamped (nothing else to anchor on)',
     route[0] == 'groq' and st == ('groq', 'qwen3-32b'),
     (route, st),
@@ -120,10 +121,10 @@ check(
 reset()
 main._PIN_LIMITED['anthropic-cli'] = time.time() + 3600
 route, st = stamp(CLAUDE_MAIN, {})
-check('main card out of quota: a new chat runs on the next card', route[0] == 'groq', route)
-check('main card out of quota: a new chat is NOT stamped with the fallback', st is None, st)
+expect('main card out of quota: a new chat runs on the next card', route[0] == 'groq', route)
+expect('main card out of quota: a new chat is NOT stamped with the fallback', st is None, st)
 route, st = stamp(CLAUDE_MAIN, PIN_BROKEN)
-check(
+expect(
     'broken pin while the main card rests: the fallback is not stamped either',
     route[0] == 'groq' and st is None,
     (route, st),
@@ -147,15 +148,15 @@ with tempfile.TemporaryDirectory() as td:
     r1 = turn(GROQ_MAIN)
     r2 = turn(GROQ_MAIN)
     row = store.get_session(sid)
-    check('two turns during the rest run on the fallback', r1[0] == r2[0] == 'groq', (r1, r2))
-    check(
+    expect('two turns during the rest run on the fallback', r1[0] == r2[0] == 'groq', (r1, r2))
+    expect(
         "the stored pin is still the owner's choice",
         (row['pinned_provider'], row['pinned_model']) == ('anthropic-cli', 'opus'),
         row,
     )
     reset()  # the quota came back
     r3 = turn(GROQ_MAIN)
-    check(
+    expect(
         'after the reset the chat is back on its pinned model',
         r3[0] == 'anthropic-cli' and r3[3] == 'opus',
         r3,
@@ -172,14 +173,14 @@ with tempfile.TemporaryDirectory() as td:
         return route
 
     turn2(CLAUDE_MAIN)
-    check(
+    expect(
         "new chat during the main card's rest stays unpinned",
         not store.get_session(sid2).get('pinned_provider'),
     )
     reset()
     r = turn2(CLAUDE_MAIN)
     row = store.get_session(sid2)
-    check(
+    expect(
         'first turn back on the main card stamps the main model',
         r[0] == 'anthropic-cli'
         and (row['pinned_provider'], row['pinned_model']) == ('anthropic-cli', 'opus'),
@@ -189,18 +190,18 @@ with tempfile.TemporaryDirectory() as td:
 # ---- 5. Wiring ----
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 ws = src[src.index('async def websocket_endpoint(') :]
-check(
+expect(
     'the dashboard stamp goes through _pin_to_stamp',
     '_stamp = _pin_to_stamp(mcfg, _prow, prov, api_model)' in ws
     and 'store.set_pinned_model(conv_sid, *_stamp)' in ws,
 )
 j = ws.index('_set_main_model(_fix, "openai-oauth", actual_model)')
-check(
+expect(
     "Codex self-heal fixes the chat's pin only when that pin is ChatGPT",
     '(_row0.get("pinned_provider") or "").strip() == "openai-oauth"' in ws[j - 1200 : j],
     ws[j - 1200 : j],
 )
-check(
+expect(
     'Codex self-heal writes the main model only when ChatGPT IS the main model, else only its own card',
     '_effective_main(_fix)["provider"] == "openai-oauth"' in ws[j - 200 : j]
     and 'model_routing.set_profile(_fix.setdefault("model", {}), "openai-oauth", model=actual_model)'
@@ -213,14 +214,14 @@ for f in (SERVER / 'main.py', Path(__file__)):
         if f.name == 'main.py'
         else txt
     )
-    check(
+    expect(
         f'no em or en dash in the new code ({f.name})',
         chr(0x2014) not in new and chr(0x2013) not in new,
     )
 
 reset()
 print()
-if _fails:
-    print(f'FAIL - test_pin_survives_fallback: {len(_fails)}: {_fails}')
+if _failures:
+    print(f'FAIL - test_pin_survives_fallback: {len(_failures)}: {_failures}')
     sys.exit(1)
 print('OK - test_pin_survives_fallback: all pass')

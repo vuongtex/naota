@@ -2,12 +2,12 @@
 
     python tests/run.py plan_limit_local_time      (no network)
 
-Before this fix the wording matched no pattern, so the chat showed the raw UTC clock with no
-reset card and no auto re-run. The reset card already converts reset_epoch to the viewer's local
-time, so recognising the sentence is enough there. The server hint now formats the time in the
-owner's configured time zone (localefmt.tz) instead of the OS clock (a VPS usually runs UTC), and
-adds the date when the reset falls on another day.
-"""
+Before this fix the wording matched no pattern, so the chat showed the raw UTC
+clock with no reset card and no auto re-run. The reset card already converts
+reset_epoch to the viewer's local time, so recognising the sentence is enough
+there. The server hint now formats the time in the owner's configured time zone
+(localefmt.tz) instead of the OS clock (a VPS usually runs UTC), and adds the
+date when the reset falls on another day."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
 import os
@@ -29,13 +29,13 @@ import limit_learner  # noqa: E402
 import localefmt  # noqa: E402
 import model_limits  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond, extra=''):
-    print(('ok   ' if cond else 'FAIL ') + name + (f'  [{extra}]' if extra and not cond else ''))
-    if not cond:
-        fails.append(name)
+def check(label, passed, note=''):
+    print(('ok   ' if passed else 'FAIL ') + label + (f'  [{note}]' if note and not passed else ''))
+    if not passed:
+        failures.append(label)
 
 
 def utc(*a) -> float:
@@ -79,7 +79,7 @@ hint = model_limits.subscription_blocked_hint(lim, now=NOW)
 check('same-day reset shows the clock only', 'tầm 17:20,' in hint or 'tầm 17:20)' in hint, hint)
 
 print()
-if fails:
-    print(f'FAIL: {len(fails)} check(s)')
+if failures:
+    print(f'FAIL: {len(failures)} check(s)')
     sys.exit(1)
 print('All checks passed.')

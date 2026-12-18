@@ -1,12 +1,13 @@
-"""Bản mới nhất lấy số LỚN HƠN giữa VERSION và CHANGELOG.md trên GitHub (main._latest_remote_version).
+"""Bản mới nhất lấy số LỚN HƠN giữa VERSION và CHANGELOG.md trên GitHub
+(main._latest_remote_version).
 
     python tests/run.py phien_ban_moi_nhat
 
-Vì sao file này tồn tại: raw.githubusercontent.com đệm MỖI FILE riêng 5 phút. Ngay
-sau khi phát hành một bản, trang Cập nhật trên VPS: khung trên (đọc VERSION, còn số cũ) báo
-"Đang dùng bản mới nhất" và KHÔNG có nút cập nhật, trong khi danh sách bên dưới (đọc
-CHANGELOG.md, đã mới) báo "Có bản mới". Không chạm mạng: httpx giả.
-"""
+Vì sao file này tồn tại: raw.githubusercontent.com đệm MỖI FILE riêng 5 phút.
+Ngay sau khi phát hành một bản, trang Cập nhật trên VPS: khung trên (đọc
+VERSION, còn số cũ) báo "Đang dùng bản mới nhất" và KHÔNG có nút cập nhật, trong
+khi danh sách bên dưới (đọc CHANGELOG.md, đã mới) báo "Có bản mới". Không chạm
+mạng: httpx giả."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -18,13 +19,13 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-banmoi-'
 import httpx  # noqa: E402
 import main  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        _fails.append(name)
+def expect(label, passed):
+    print(('ok   ' if passed else 'FAIL ') + label)
+    if not passed:
+        _failures.append(label)
 
 
 GH = {'VERSION': '0.64.66\n', 'CHANGELOG': None, 'loi_version': False}
@@ -85,16 +86,16 @@ try:
         }
     )
     d = asyncio.run(main.version_info())
-    check(
+    expect(
         'VERSION cũ + CHANGELOG mới: có bản mới', d['update_available'] and d['latest'] == '0.64.67'
     )
-    check('không báo lỗi khi đã có số từ CHANGELOG', d['error'] is None)
+    expect('không báo lỗi khi đã có số từ CHANGELOG', d['error'] is None)
 
     # ---- 2. Ngược lại: VERSION mới, CHANGELOG còn trong cache cũ ----
     dat_lai()
     GH.update({'VERSION': '0.64.67\n', 'CHANGELOG': _changelog('0.64.66')})
     d = asyncio.run(main.version_info())
-    check(
+    expect(
         'VERSION mới + CHANGELOG cũ: vẫn có bản mới',
         d['update_available'] and d['latest'] == '0.64.67',
     )
@@ -103,7 +104,7 @@ try:
     dat_lai()
     GH.update({'VERSION': '0.64.66\n', 'CHANGELOG': _changelog('0.64.66', '0.64.65')})
     d = asyncio.run(main.version_info())
-    check(
+    expect(
         'hai nguồn bằng bản đang cài: không báo bản mới',
         not d['update_available'] and d['latest'] == '0.64.66',
     )
@@ -112,7 +113,7 @@ try:
     dat_lai()
     GH.update({'loi_version': True, 'CHANGELOG': _changelog('0.64.67')})
     d = asyncio.run(main.version_info())
-    check(
+    expect(
         'VERSION lỗi mạng: lấy từ CHANGELOG, bỏ lỗi',
         d['latest'] == '0.64.67' and d['error'] is None,
     )
@@ -122,7 +123,7 @@ try:
     dat_lai()
     GH.update({'loi_version': True, 'CHANGELOG': None})
     d = asyncio.run(main.version_info())
-    check(
+    expect(
         'cả hai hỏng: không có bản mới, có lỗi',
         not d['update_available'] and d['latest'] is None and d['error'],
     )
@@ -134,28 +135,28 @@ try:
     asyncio.run(main.version_info())
     n1 = DEM['changelog']
     asyncio.run(main.version_info())
-    check(
+    expect(
         'bấm Kiểm tra lại liền tay: không tải lại CHANGELOG (cache còn mới)',
         DEM['changelog'] == n1 == 1,
     )
     main._CL_REMOTE['at'] -= 120  # cache đã cũ hơn một phút
     GH['CHANGELOG'] = _changelog('0.64.67', '0.64.66')
     d = asyncio.run(main.version_info())
-    check(
+    expect(
         'cache cũ hơn 1 phút mà VERSION chưa thấy mới: tải lại CHANGELOG, ra bản mới',
         DEM['changelog'] == 2 and d['latest'] == '0.64.67' and d['update_available'],
     )
 
     # ---- 7. Nút cập nhật dùng CÙNG nguồn khi ghi phiên bản đích ----
     src = (SERVER / 'main.py').read_text(encoding='utf-8')
-    check(
+    expect(
         'main.py không còn tự đọc VERSION ở chỗ khác ngoài _latest_remote_version',
         src.count('/main/VERSION') == 1,
     )
 finally:
     httpx.AsyncClient, main._read_version = _goc_client, _goc_ver
 
-if _fails:
-    print('\nFAIL:', len(_fails), _fails)
+if _failures:
+    print('\nFAIL:', len(_failures), _failures)
     raise SystemExit(1)
 print('\nOK - phien_ban_moi_nhat')

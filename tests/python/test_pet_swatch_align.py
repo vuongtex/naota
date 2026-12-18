@@ -1,27 +1,29 @@
-"""The custom colour dot sits in line with the other swatches wherever the look editor is drawn.
+"""The custom colour dot sits in line with the other swatches wherever the look
+editor is drawn.
 
     python tests/run.py pet_swatch_align      (no network)
 
-The rainbow dot sat lower than the black and
-white swatches. The look editor (pet.js editorHtml) is drawn inside forms that style every <label>: the agent
-editor's .editor-box (block, 12px top margin, 13px), .ws-form (8px) and .cb-form (12px). The custom swatch, the
-colour-code row and the tab-icon switch are <label>s, so they took those margins and the code row lost its flex.
-Measured in Chromium before the fix: 12px lower in .editor-box, 8px in .ws-form; 0px after.
+The rainbow dot sat lower than the black and white swatches. The look editor
+(pet.js editorHtml) is drawn inside forms that style every <label>: the agent
+editor's .editor-box (block, 12px top margin, 13px), .ws-form (8px) and .cb-form
+(12px). The custom swatch, the colour-code row and the tab-icon switch are
+<label>s, so they took those margins and the code row lost its flex. Measured in
+Chromium before the fix: 12px lower in .editor-box, 8px in .ws-form; 0px after.
 
-This test keeps the scoped reset in place and checks it outranks each form rule that would move it.
-"""
+This test keeps the scoped reset in place and checks it outranks each form rule
+that would move it."""
 
 import re
 
 from _paths import ROOT  # noqa: E402,F401
 
-_fails = []
+_failures = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        _fails.append(name)
+def expect(label, passed):
+    print(('ok   ' if passed else 'FAIL ') + label)
+    if not passed:
+        _failures.append(label)
 
 
 CSS = '\n'.join(
@@ -42,30 +44,30 @@ def specificity(selector):
     return (classes, elements)
 
 
-check(
+expect(
     'the custom swatch and the code row are still <label>s (the reason for this reset)',
     '<label class="pet-swatch pet-swatch-custom"' in PET_JS and '<label class="pet-hex">' in PET_JS,
 )
 
 swatch = rule('.pet-editor .pet-swatch-custom')
-check('custom swatch inside the editor has no margin', 'margin: 0' in swatch)
+expect('custom swatch inside the editor has no margin', 'margin: 0' in swatch)
 hexrow = rule('.pet-editor .pet-hex')
-check(
+expect(
     'colour-code row inside the editor stays a flex row with its own margin and 16px text',
     'display: flex' in hexrow and 'margin: 10px 0 0' in hexrow and 'font-size: 16px' in hexrow,
 )
-check('the swatch row centres its items', 'align-items: center' in rule('.pet-picker'))
+expect('the swatch row centres its items', 'align-items: center' in rule('.pet-picker'))
 
 for form in ('.editor-box label', '.ws-form label', '.cb-form label'):
-    check(
+    expect(
         f"'.pet-editor .pet-swatch-custom' outranks '{form}'",
         specificity('.pet-editor .pet-swatch-custom') > specificity(form),
     )
-    check(
+    expect(
         f"'.pet-editor .pet-hex' outranks '{form}'",
         specificity('.pet-editor .pet-hex') > specificity(form),
     )
 
-if _fails:
-    raise SystemExit(f'\nFAIL - test_pet_swatch_align: {len(_fails)}: {_fails}')
+if _failures:
+    raise SystemExit(f'\nFAIL - test_pet_swatch_align: {len(_failures)}: {_failures}')
 print('\nOK - test_pet_swatch_align: all pass')
