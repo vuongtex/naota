@@ -336,11 +336,11 @@ check(
     and '+ _dm_lessons_prompt(brain, _persona[1], conv_sid))' in src
     # Both also carry the project of the chat (an assistant's chat can sit in a project).
     and '+ _agent_project_block(_persona[1], conv_sid)\n' in src
-    and 'return (_agent_chat_prompt(brain, slug, channel, conv_sid)'
-    '\n            + _agent_project_block(slug, conv_sid)'
-    '\n            + _session_block(conv_sid)'
-    '\n            + _dm_feedback_prompt(brain, slug, conv_sid)'
-    '\n            + _dm_lessons_prompt(brain, slug, conv_sid))'
+    and 'parts = (\n        _agent_chat_prompt(brain, slug, channel, conv_sid),'
+    '\n        _agent_project_block(slug, conv_sid),'
+    '\n        _session_block(conv_sid),'
+    '\n        _dm_feedback_prompt(brain, slug, conv_sid),'
+    '\n        _dm_lessons_prompt(brain, slug, conv_sid),'
     in src,
 )
 

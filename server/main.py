@@ -15514,548 +15514,651 @@ async def usage_insights(period: str = "this_month", refresh: int = 0):
 
 
 def _tool_result_insight():
-    """One line for the Usage page from the hub's own meter (mcp_hub.result_size_stats): how much of what the
-    connected sources returned in the last 7 days a model actually had to read. None when there is nothing to say."""
-    st = mcp_hub.result_size_stats(7)
-    if not st.get("calls") or int(st.get("raw_chars") or 0) < 50_000:
+    """Usage-page hint built from the hub meter (mcp_hub.result_size_stats): over the past week,
+    how much tool output the connected sources produced and how much of it a model had to read.
+    Returns None when there is nothing worth saying."""
+    stats = mcp_hub.result_size_stats(7)
+    if not stats.get("calls") or int(stats.get("raw_chars") or 0) < 50_000:
         return None
-    raw, sent = int(st["raw_chars"]), int(st["sent_chars"])
-    vi = localefmt.ngon_ngu_giao_dien() == "vi"
+    produced = int(stats["raw_chars"])
+    read_by_model = int(stats["sent_chars"])
+    dotted = localefmt.ngon_ngu_giao_dien() == "vi"
 
-    def num(n):
-        text = f"{int(n):,}"
-        return text.replace(",", ".") if vi else text
-    heavy = (st.get("by_tool") or [{}])[0]
-    name = " ".join(x for x in (str(heavy.get("source") or ""), str(heavy.get("tool") or "")) if x)
-    if not st.get("shaping_on"):
-        if not st.get("over_cap"):
+    def grouped(value):
+        digits = f"{int(value):,}"
+        if dotted:
+            return digits.replace(",", ".")
+        return digits
+
+    top = (stats.get("by_tool") or [{}])[0]
+    heaviest = " ".join(
+        part for part in (str(top.get("source") or ""), str(top.get("tool") or "")) if part
+    )
+
+    if stats.get("shaping_on"):
+        if stats.get("saved_pct", 0) < 5:
             return None
-        return {"level": "warn",
-                "title": localefmt.chu("Làm gọn kết quả tool đang tắt", "Tool result shaping is off"),
-                "detail": localefmt.chu(
-                    f"7 ngày qua có {num(st['over_cap'])} kết quả tool vượt 8.000 ký tự, model phải nhận nguyên "
-                    f"hoặc bị cắt. Nặng nhất: {name}.",
-                    f"In the last 7 days {num(st['over_cap'])} tool results were over 8,000 characters; the model "
-                    f"got them whole or cut. Heaviest: {name}.")}
-    if st.get("saved_pct", 0) < 5:
-        return None
-    return {"level": "info",
-            "title": localefmt.chu(f"Kết quả tool: giữ {st['saved_pct']}% ngoài hội thoại",
-                                   f"Tool results: {st['saved_pct']}% kept out of the conversation"),
+        pct = stats["saved_pct"]
+        tokens = grouped(stats["saved_tokens_est"])
+        return {
+            "level": "info",
+            "title": localefmt.chu(
+                f"Kết quả tool: giữ {pct}% ngoài hội thoại",
+                f"Tool results: {pct}% kept out of the conversation",
+            ),
             "detail": localefmt.chu(
-                f"7 ngày qua các nguồn trả về {num(raw)} ký tự, model chỉ phải đọc {num(sent)} (ước khoảng "
-                f"{num(st['saved_tokens_est'])} token). Bản đầy đủ vẫn được cất để tra lại. Nặng nhất: {name}.",
-                f"In the last 7 days the sources returned {num(raw)} characters and the model read {num(sent)} "
-                f"(about {num(st['saved_tokens_est'])} tokens saved). Full copies stay stored. Heaviest: {name}.")}
+                f"7 ngày qua các nguồn trả về {grouped(produced)} ký tự, model chỉ phải đọc "
+                f"{grouped(read_by_model)} (ước khoảng {tokens} token). Bản đầy đủ vẫn được cất "
+                f"để tra lại. Nặng nhất: {heaviest}.",
+                f"In the last 7 days the sources returned {grouped(produced)} characters and the "
+                f"model read {grouped(read_by_model)} (about {tokens} tokens saved). Full copies "
+                f"stay stored. Heaviest: {heaviest}.",
+            ),
+        }
+
+    oversized = stats.get("over_cap")
+    if not oversized:
+        return None
+    return {
+        "level": "warn",
+        "title": localefmt.chu("Làm gọn kết quả tool đang tắt", "Tool result shaping is off"),
+        "detail": localefmt.chu(
+            f"7 ngày qua có {grouped(oversized)} kết quả tool vượt 8.000 ký tự, model phải nhận "
+            f"nguyên hoặc bị cắt. Nặng nhất: {heaviest}.",
+            f"In the last 7 days {grouped(oversized)} tool results were over 8,000 characters; "
+            f"the model got them whole or cut. Heaviest: {heaviest}.",
+        ),
+    }
 
 
 @app.post("/usage/refresh")
 async def usage_refresh():
-    """Quét tăng dần 3 nguồn, trả số file/event xử lý lần này."""
+    """Run one incremental scan of the three usage sources and return what it processed."""
     return await _usage_refresh_once()
 
 
-# ---- Trang Mức dùng: khối trả lời "tôi tốn bao nhiêu, và có đáng không" ---------------
-# Chi phí cố định mỗi lượt của từng mức tiết kiệm. Đo bằng prompt THẬT nên tốn ~20ms cộng một
-# vòng quét kho tool - rẻ với một lần mở trang, nhưng vòng lặp nền hỏi mỗi 10 phút thì không.
-# Nhớ đệm theo brain, hết hạn sau 10 phút để brain to dần lên thì con số cũng đi theo.
+# ---- Usage page header: "what am I spending, and is it worth it" ----------------------
+# The fixed per-turn cost of each saving preset is measured from the real prompt (about 20 ms
+# plus a pass over the tool catalogue). Cheap for a page load, too much for a background loop
+# that asks every 10 minutes, so the result is kept per brain for 10 minutes.
 _PHI_MUC_CACHE: dict = {}
-_PHI_MUC_TTL = 600.0
+_PRESET_COST_TTL = 600.0
 
 
-async def _phi_moi_muc(brain: str = "brain") -> dict:
-    """{muc_id: token_co_dinh_moi_luot}. Rỗng nếu chưa đo được (đừng bịa)."""
-    khoa = str(brain or "brain")
-    o = _PHI_MUC_CACHE.get(khoa)
-    if o and time.time() - o[0] < _PHI_MUC_TTL:
-        return o[1]
+async def _preset_turn_costs(brain: str = "brain") -> dict:
+    """Map preset id -> fixed tokens per turn. Empty when nothing could be measured yet."""
+    key = str(brain or "brain")
+    cached = _PHI_MUC_CACHE.get(key)
+    if cached and time.time() - cached[0] < _PRESET_COST_TTL:
+        return cached[1]
     try:
-        uoc = await _uoc_tinh_tiet_kiem(khoa)
-    except Exception:  # noqa: BLE001 - phần thông tin, không được làm sập trang
-        return (o[1] if o else {})
-    phi = {k: int((v or {}).get("token_moi_request") or 0)
-           for k, v in ((uoc or {}).get("muc") or {}).items()}
-    # The price per turn for the running tally, where the estimate gives one (see _uoc_tinh_tiet_kiem).
-    phi.update({k: int(v or 0) for k, v in ((uoc or {}).get("phi_tinh_cong_don") or {}).items()})
-    _PHI_MUC_CACHE[khoa] = (time.time(), phi)
-    return phi
+        estimate = await _uoc_tinh_tiet_kiem(key) or {}
+    except Exception:  # noqa: BLE001 - informational only, the page must still load
+        return cached[1] if cached else {}
+    costs = {}
+    for preset, info in (estimate.get("muc") or {}).items():
+        costs[preset] = int((info or {}).get("token_moi_request") or 0)
+    # Where the estimate carries a separate running-tally price per turn, that one wins.
+    for preset, value in (estimate.get("phi_tinh_cong_don") or {}).items():
+        costs[preset] = int(value or 0)
+    _PHI_MUC_CACHE[key] = (time.time(), costs)
+    return costs
 
 
-def _tien_cache(by_model: list, prices: dict) -> float:
-    """Nhờ cache, đã KHÔNG phải trả bao nhiêu USD.
+def _cache_savings_usd(by_model: list, prices: dict) -> float:
+    """Dollars NOT paid thanks to prompt caching.
 
-    Token đọc lại từ cache vẫn bị tính tiền, nhưng rẻ hơn token vào bình thường nhiều lần.
-    Phần chênh đó là tiền thật không phải trả. Tính theo ĐÚNG bảng giá của từng model rồi
-    cộng lại, chứ không lấy một giá bình quân - opus và haiku chênh nhau gần 20 lần.
-
-    Đây là cách nói lại "cache hit 80%" bằng đơn vị người ta quan tâm. Phần trăm là ngôn ngữ
-    của người viết code; tiền là ngôn ngữ của người trả tiền.
+    A cached read is still billed, only far below a fresh input token; that gap is real money
+    kept. It is priced per model from the price table and summed, never with one blended
+    rate, because the cheapest and dearest models differ about twentyfold. This turns a
+    "cache hit 80%" figure into the unit the person paying actually cares about.
     """
-    tong = 0.0
-    for x in by_model or []:
-        cr = int(x.get("cache_read") or 0)
-        if cr <= 0:
+    saved = 0.0
+    for row in by_model or []:
+        cached_tokens = int(row.get("cache_read") or 0)
+        if cached_tokens <= 0:
             continue
-        khoa = up_parsers._khoa_gia(str(x.get("key") or ""), prices)
-        if not khoa:
+        price_key = up_parsers._khoa_gia(str(row.get("key") or ""), prices)
+        if not price_key:
             continue
-        p = prices[khoa]
-        chenh = max(0.0, float(p.get("in") or 0) - float(p.get("cache_read") or 0))
-        tong += cr * chenh / 1_000_000.0
-    return round(tong, 4)
+        price = prices[price_key]
+        gap = float(price.get("in") or 0) - float(price.get("cache_read") or 0)
+        saved += cached_tokens * max(0.0, gap) / 1_000_000.0
+    return round(saved, 4)
 
 
-def _cau_mo_dau(d: dict) -> str:
-    """Một câu tiếng người tóm tắt cả trang. Không bảng, không phần trăm trần trụi.
+def _plan_verdict(times: float) -> str:
+    """Closing clause for the plan sentence. Praise only a real win, and say so plainly when
+    the plan costs more than the API would; a page that only flatters stops being believed."""
+    if times >= 1.2:
+        return localefmt.chu(
+            f", tức gói đang lời {times:g} lần.",
+            f", so the plan is paying off {times:g} times over.",
+        )
+    if times >= 0.8:
+        return localefmt.chu(
+            ", tức gói đang hoà vốn so với giá API.",
+            ", so the plan is breaking even against API prices.",
+        )
+    if times > 0:
+        return localefmt.chu(
+            ", tức với nhịp dùng này thì gói đang đắt hơn trả theo API.",
+            ", so at this pace the plan costs more than paying per API call.",
+        )
+    return "."
 
-    Vì sao câu này đáng có: sáu ô số ngang hàng nhau bắt người đọc tự ghép nghĩa, và con số
-    to nhất trên trang ("chi phí quy đổi") lại là con số KHÔNG phải tiền thật - đọc lướt thì
-    y như một hoá đơn. Một câu nói thẳng ai trả gì cho cái gì thì không đọc nhầm được.
+
+def _usage_headline(view: dict) -> str:
+    """One plain sentence summing up the page, with no table and no bare percentages.
+
+    Six equal number tiles make the reader assemble the meaning, and the biggest of them (the
+    API-priced equivalent) is not money actually spent, so a quick glance reads it as a bill.
+    Saying who paid what for what cannot be misread.
     """
-    t = d.get("tien") or {}
-    goi = t.get("goi") or {}
-    that = float((t.get("that") or {}).get("usd") or 0)
-    quy = float((t.get("quy_doi") or {}).get("usd") or 0)
-    ky = d.get("ten_ky") or localefmt.chu("Kỳ này", "This period")
-    ve = []
-    if goi.get("so_duoc"):
-        lan = goi.get("roi_lan") or 0
-        # Nói đủ cả ba ca. Chỉ khoe khi thật sự lời, và dám nói khi gói đang đắt hơn API -
-        # một trang chỉ biết khen thì lần sau không ai tin nó nữa.
-        if lan >= 1.2:
-            ket = localefmt.chu(f", tức gói đang lời {lan:g} lần.",
-                                f", so the plan is paying off {lan:g} times over.")
-        elif lan >= 0.8:
-            ket = localefmt.chu(", tức gói đang hoà vốn so với giá API.",
-                                ", so the plan is breaking even against API prices.")
-        elif lan > 0:
-            ket = localefmt.chu(", tức với nhịp dùng này thì gói đang đắt hơn trả theo API.",
-                                ", so at this pace the plan costs more than paying per API call.")
-        else:
-            ket = "."
-        ve.append(localefmt.chu(f"{ky} bạn trả ${goi['gia_thang_usd']:g} tiền gói, "
-                                f"lượng việc đã chạy nếu tính theo giá API đáng ${quy:,.0f}",
-                                f"{ky} you paid ${goi['gia_thang_usd']:g} for the plan, "
-                                f"and the work done would be worth ${quy:,.0f} at API prices") + ket)
-    elif quy > 0:
-        ve.append(localefmt.chu(f"{ky} lượng việc đã chạy quy theo giá API là khoảng ${quy:,.2f}.",
-                                f"{ky} the work done comes to about ${quy:,.2f} at API prices."))
-    if that > 0:
-        ve.append(localefmt.chu(f"Tiền mặt thật đã tiêu: ${that:,.2f}.",
-                                f"Real cash spent: ${that:,.2f}."))
+    money = view.get("tien") or {}
+    plan = money.get("goi") or {}
+    cash = float((money.get("that") or {}).get("usd") or 0)
+    equivalent = float((money.get("quy_doi") or {}).get("usd") or 0)
+    period = view.get("ten_ky") or localefmt.chu("Kỳ này", "This period")
+    sentences = []
+    if plan.get("so_duoc"):
+        price = plan["gia_thang_usd"]
+        opener = localefmt.chu(
+            f"{period} bạn trả ${price:g} tiền gói, "
+            f"lượng việc đã chạy nếu tính theo giá API đáng ${equivalent:,.0f}",
+            f"{period} you paid ${price:g} for the plan, "
+            f"and the work done would be worth ${equivalent:,.0f} at API prices",
+        )
+        sentences.append(opener + _plan_verdict(plan.get("roi_lan") or 0))
+    elif equivalent > 0:
+        sentences.append(localefmt.chu(
+            f"{period} lượng việc đã chạy quy theo giá API là khoảng ${equivalent:,.2f}.",
+            f"{period} the work done comes to about ${equivalent:,.2f} at API prices.",
+        ))
+    if cash > 0:
+        sentences.append(localefmt.chu(
+            f"Tiền mặt thật đã tiêu: ${cash:,.2f}.",
+            f"Real cash spent: ${cash:,.2f}.",
+        ))
     else:
-        ve.append(localefmt.chu("Chưa có nhánh nào tính tiền theo token, nên tiền mặt thật là $0.",
-                                "Nothing is billed per token yet, so real cash spent is $0."))
-    tk = d.get("tiet_kiem") or {}
-    if tk.get("token"):
-        ve.append(localefmt.chu(f"Chế độ tiết kiệm đã tránh được {_fmt_tok_vn(tk['token'])} token.",
-                                f"Saving mode avoided {_fmt_tok_en(tk['token'])} tokens."))
-    return " ".join(ve)
+        sentences.append(localefmt.chu(
+            "Chưa có nhánh nào tính tiền theo token, nên tiền mặt thật là $0.",
+            "Nothing is billed per token yet, so real cash spent is $0.",
+        ))
+    avoided = (view.get("tiet_kiem") or {}).get("token")
+    if avoided:
+        sentences.append(localefmt.chu(
+            f"Chế độ tiết kiệm đã tránh được {_tokens_vi(avoided)} token.",
+            f"Saving mode avoided {_tokens_en(avoided)} tokens.",
+        ))
+    return " ".join(sentences)
 
 
-def _fmt_tok_vn(n) -> str:
-    n = int(n or 0)
-    if n >= 1_000_000_000:
-        return f"{n / 1_000_000_000:.1f} tỉ"
-    if n >= 1_000_000:
-        return f"{n / 1_000_000:.1f} triệu"
-    if n >= 1_000:
-        return f"{n / 1_000:.0f} nghìn"
-    return str(n)
+def _scaled_tokens(value, units) -> str:
+    """Shorten a token count with the first matching (threshold, format) unit."""
+    count = int(value or 0)
+    for threshold, pattern in units:
+        if count >= threshold:
+            return pattern.format(count / threshold)
+    return str(count)
 
 
-def _fmt_tok_en(n) -> str:
-    """Bản tiếng Anh của `_fmt_tok_vn`, cho chữ hiện trên màn hình giao diện tiếng Anh."""
-    n = int(n or 0)
-    if n >= 1_000_000_000:
-        return f"{n / 1_000_000_000:.1f}B"
-    if n >= 1_000_000:
-        return f"{n / 1_000_000:.1f}M"
-    if n >= 1_000:
-        return f"{n / 1_000:.0f}K"
-    return str(n)
+def _tokens_vi(value) -> str:
+    return _scaled_tokens(value, (
+        (1_000_000_000, "{:.1f} tỉ"),
+        (1_000_000, "{:.1f} triệu"),
+        (1_000, "{:.0f} nghìn"),
+    ))
 
 
-_TEN_KY = {"today": "Hôm nay", "yesterday": "Hôm qua", "this_week": "Tuần này",
-           "last_week": "Tuần trước", "this_month": "Tháng này", "last_month": "Tháng trước",
-           "last_3_months": "3 tháng qua", "this_year": "Năm nay"}
-_TEN_KY_EN = {"today": "Today", "yesterday": "Yesterday", "this_week": "This week",
-              "last_week": "Last week", "this_month": "This month", "last_month": "Last month",
-              "last_3_months": "Past 3 months", "this_year": "This year"}
+def _tokens_en(value) -> str:
+    """English counterpart of `_tokens_vi` for screens shown in English."""
+    return _scaled_tokens(value, (
+        (1_000_000_000, "{:.1f}B"),
+        (1_000_000, "{:.1f}M"),
+        (1_000, "{:.0f}K"),
+    ))
+
+
+_PERIOD_NAMES = {
+    "today": ("Hôm nay", "Today"),
+    "yesterday": ("Hôm qua", "Yesterday"),
+    "this_week": ("Tuần này", "This week"),
+    "last_week": ("Tuần trước", "Last week"),
+    "this_month": ("Tháng này", "This month"),
+    "last_month": ("Tháng trước", "Last month"),
+    "last_3_months": ("3 tháng qua", "Past 3 months"),
+    "this_year": ("Năm nay", "This year"),
+}
+
+
+def _period_name_vi(period: str) -> str:
+    return _PERIOD_NAMES.get(period, ("Kỳ này", ""))[0]
+
+
+def _period_name_en(period: str) -> str:
+    return _PERIOD_NAMES.get(period, ("", "This period"))[1]
+
+
+def _api_and_plan_cost(summary: dict) -> tuple:
+    """(cash, equivalent): spend on the API-key path, which leaves the wallet per token, and
+    the API-priced value of everything that ran on flat subscription plans."""
+    latest = {row["key"]: row for row in summary.get("by_provider") or []}
+    cash = float((latest.pop("api", None) or {}).get("cost") or 0)
+    equivalent = sum(float(row.get("cost") or 0) for row in latest.values())
+    return cash, equivalent
 
 
 @app.get("/usage/tong-quan")
 async def usage_tong_quan(period: str = "this_month", brain: str = "brain", refresh: int = 0):
-    """Khối ĐẦU trang Mức dùng: tiền thật vs tiền quy đổi, trần gói, tiết kiệm, dự báo.
+    """Top block of the Usage page: real cash against API-priced value, plan ceiling, savings,
+    forecast.
 
-    Tách khỏi `/usage/summary` có chủ ý. Endpoint kia là số liệu thô theo chiều (model, dự
-    án, provider) - đúng thứ cần khi đã biết mình muốn soi gì. Còn đây trả lời ba câu hỏi
-    người ta mở trang ra để hỏi: tháng này tốn bao nhiêu tiền THẬT, gói có đáng tiền không,
-    và sắp chạm trần chưa. Trộn hai thứ vào một endpoint thì mỗi lần đổi chip kỳ lại kéo theo
-    một vòng đo prompt và hai truy vấn cửa sổ trượt.
+    Deliberately apart from `/usage/summary`, which returns raw numbers per dimension for
+    someone who already knows what to inspect. This one answers what people open the page to
+    ask (what did this month really cost, is the plan worth it, am I near the cap) without
+    making every period chip pay for a prompt measurement and two sliding-window queries.
     """
     if refresh:
         await _usage_refresh_once()
     try:
-        s = await asyncio.to_thread(usage_index.summary, period=period)
+        summary = await asyncio.to_thread(usage_index.summary, period=period)
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
 
-    k = s.get("kpi") or {}
-    mcfg = cfgmod.read_settings().get("model", {}) or {}
-    prices = up_parsers.load_prices()
+    kpi = summary.get("kpi") or {}
+    settings = cfgmod.read_settings()
+    model_cfg = settings.get("model", {}) or {}
+    runtime_cfg = settings.get("context_runtime") or {}
+    range_start, range_end = (summary.get("range") or ["", ""])[:2]
 
-    # --- Tiền: TÁCH BẠCH tiền mặt và tiền quy đổi. Đây là chỗ dễ nói dối nhất của cả trang.
-    # Nhánh API key thì mỗi token là tiền mặt ra khỏi ví. Gói thuê bao thì đã trả trọn gói,
-    # token không sinh thêm hoá đơn nào - con số quy đổi chỉ để biết gói có đáng tiền không.
-    theo_prov = {x["key"]: x for x in (s.get("by_provider") or [])}
-    tien_that = round(float((theo_prov.get("api") or {}).get("cost") or 0), 4)
-    tien_quy_doi = round(sum(float(v.get("cost") or 0)
-                             for kk, v in theo_prov.items() if kk != "api"), 2)
-    # Gia goi la tien MOT THANG, nen chi so sanh duoc voi so lieu CUA MOT THANG. Bam chip
-    # "Hom nay" roi lay chi phi mot ngay chia cho tien goi ca thang thi ra "goi dang lo 10
-    # lan" - va do la dong chu to nhat tren trang, doc dau tien. Ky khong phai thang thi
-    # khong so, chu khong so bua.
-    gia_goi = float(mcfg.get("gia_goi_thang_usd") or 0)
-    ky_thang = period in ("this_month", "last_month")
-    goi = {"gia_thang_usd": gia_goi, "so_duoc": bool(gia_goi > 0 and ky_thang),
-           "roi_lan": round(tien_quy_doi / gia_goi, 1) if (gia_goi > 0 and ky_thang) else 0}
-
-    orb = None
-    try:
-        orb = await _openrouter_credits(mcfg)
-    except Exception:  # noqa: BLE001
-        orb = None
-
-    # --- Cửa sổ trượt 5 giờ. Nhà cung cấp gói tính hạn mức theo cửa sổ vài giờ chứ không
-    # theo ngày, nên "hôm nay dùng bao nhiêu" không trả lời được câu "tôi sắp bị chặn chưa".
-    try:
-        cs5 = await asyncio.to_thread(usage_index.cua_so, 5.0)
-        dinh5 = await asyncio.to_thread(usage_index.dinh_cua_so, 5.0)
-    except Exception:  # noqa: BLE001
-        cs5, dinh5 = {}, {}
-    tran_5h = int(mcfg.get("tran_5h") or 0)
-    # Chưa khai trần thì so với ĐỈNH của chính người dùng: mức cao nhất từng chạm mà chưa bị
-    # chặn là một cận dưới THẬT của hạn mức, và nó riêng cho từng tài khoản. Kém chính xác
-    # hơn một con số chính thức, nhưng có thật - hơn hẳn việc bịa một hạn mức mặc định.
-    moc_so = tran_5h or int(dinh5.get("tokens") or 0)
-    cua_so = {**cs5, "dinh": int(dinh5.get("tokens") or 0), "dinh_luc": dinh5.get("hour") or "",
-              "tran_khai": tran_5h,
-              "moc_so_sanh": moc_so,
-              "ty_le": round(int(cs5.get("tokens") or 0) / moc_so, 4) if moc_so > 0 else 0}
-
-    # --- Tiết kiệm: đối chứng ngược, chạy được cho MỌI kỳ (xem usage_saving).
-    phi = await _phi_moi_muc(brain)
-    muc_nay = current_preset(cfgmod.read_settings().get("context_runtime") or {})
-    gia_1m, nguon_gia = _gia_input_1m(_ten_model_chinh(mcfg), mcfg)
-    luot_naota = await asyncio.to_thread(usage_index.luot_theo_ngay, period)
-    tk = usage_saving.tiet_kiem(luot_naota, phi, muc_nay, gia_1m_usd=gia_1m)
-    tk["nguon_gia"] = nguon_gia
-    tk["nhan_muc"] = (RUNTIME_PRESETS.get(muc_nay) or {}).get("nhan") or muc_nay
-
-    # --- Ngân sách + dự báo
-    # Tran tien la tran THANG. Doi chieu no voi chi phi cua ky dang chon la so mot ngay voi
-    # tran mot thang: bam chip "Hom nay" thi o ngan sach bao "con nguyen 30$" du thang nay da
-    # tieu het. Nen o nay LUON doc so cua thang, khong theo chip.
-    tien_that_thang = await _tien_that_thang()
-    db = usage_saving.du_bao(k.get("tokens") or 0, tien_that,
-                             (s.get("range") or ["", ""])[0], (s.get("range") or ["", ""])[1],
-                             period)
-    du_bao_thang = float(db.get("cost") or 0) if (period == "this_month" and db.get("co")) else 0.0
-    ns = usage_saving.ngan_sach(tien_that_thang, float(mcfg.get("ngan_sach_thang_usd") or 0),
-                                du_bao_thang)
-    ns["tu_phanh"] = bool(mcfg.get("tu_phanh"))
-    ns["dang_phanh"] = usage_saving.dang_phanh()
-
-    usd_cache = _tien_cache(s.get("by_model") or [], prices)
-    d = {
-        "period": period, "range": s.get("range"),
-        "ten_ky": localefmt.chu(_TEN_KY.get(period, "Kỳ này"), _TEN_KY_EN.get(period, "This period")),
-        "engine": _engine_runtime_view(cfgmod.read_settings().get("context_runtime") or {}),
-        "tien": {
-            "that": {"usd": tien_that, "usd_thang": tien_that_thang, "openrouter": orb},
-            "quy_doi": {"usd": tien_quy_doi},
-            "goi": goi,
-        },
-        "ngan_sach": ns,
-        "tiet_kiem": tk,
-        "cua_so": cua_so,
-        "cache": {"ty_le": k.get("cache_hit") or 0, "token": k.get("cache_read") or 0,
-                  "usd": usd_cache},
-        "du_bao": db,
-        "luot": {"so_luot": k.get("turns") or 0, "moi_luot": k.get("avg_per_turn") or 0},
-        "nhip_engine": await asyncio.to_thread(usage_index.nhip_engine, period),
-        "bao_cao_tuan": mcfg.get("bao_cao_tuan") or "",
-        "moc": usage_saving.doc_moc((s.get("range") or ["", ""])[0],
-                                    (s.get("range") or ["", ""])[1]),
+    # Money: keep cash and equivalent strictly apart, the easiest place on this page to lie.
+    # An API key turns every token into cash; a subscription is already paid in full, so its
+    # equivalent only tells whether the plan earns its price.
+    cash, equivalent = _api_and_plan_cost(summary)
+    cash = round(cash, 4)
+    equivalent = round(equivalent, 2)
+    # The plan price is per MONTH, so it is only compared on a monthly period. Dividing one
+    # day's usage by a whole month's fee would print "the plan is losing 10x" as the largest
+    # line on the page; outside a month we do not compare at all.
+    plan_price = float(model_cfg.get("gia_goi_thang_usd") or 0)
+    comparable = plan_price > 0 and period in ("this_month", "last_month")
+    plan = {
+        "gia_thang_usd": plan_price,
+        "so_duoc": bool(comparable),
+        "roi_lan": round(equivalent / plan_price, 1) if comparable else 0,
     }
-    d["cau"] = _cau_mo_dau(d)
-    return d
+
+    try:
+        openrouter = await _openrouter_credits(model_cfg)
+    except Exception:  # noqa: BLE001
+        openrouter = None
+
+    # Five-hour sliding window: plan vendors meter by windows of a few hours, not by day, so
+    # "how much today" cannot answer "am I about to be blocked".
+    try:
+        window = await asyncio.to_thread(usage_index.cua_so, 5.0)
+        peak = await asyncio.to_thread(usage_index.dinh_cua_so, 5.0)
+    except Exception:  # noqa: BLE001
+        window, peak = {}, {}
+    declared_cap = int(model_cfg.get("tran_5h") or 0)
+    peak_tokens = int(peak.get("tokens") or 0)
+    # With no declared cap, compare against the user's own peak: the highest level reached
+    # without being blocked is a real lower bound of their limit, unlike an invented default.
+    yardstick = declared_cap or peak_tokens
+    window_view = dict(window)
+    window_view.update({
+        "dinh": peak_tokens,
+        "dinh_luc": peak.get("hour") or "",
+        "tran_khai": declared_cap,
+        "moc_so_sanh": yardstick,
+        "ty_le": round(int(window.get("tokens") or 0) / yardstick, 4) if yardstick > 0 else 0,
+    })
+
+    # Savings: a reverse counterfactual that works for any period (see usage_saving).
+    costs = await _preset_turn_costs(brain)
+    preset = current_preset(runtime_cfg)
+    price_1m, price_source = _gia_input_1m(_ten_model_chinh(model_cfg), model_cfg)
+    turns_by_day = await asyncio.to_thread(usage_index.luot_theo_ngay, period)
+    savings = usage_saving.tiet_kiem(turns_by_day, costs, preset, gia_1m_usd=price_1m)
+    savings["nguon_gia"] = price_source
+    savings["nhan_muc"] = (RUNTIME_PRESETS.get(preset) or {}).get("nhan") or preset
+
+    # Budget and forecast. The cash cap is monthly, so the budget tile always reads the
+    # month's spend; following the chip would show "$30 left" on "Today" after the month
+    # was already spent.
+    month_cash = await _month_cash_spent()
+    forecast = usage_saving.du_bao(kpi.get("tokens") or 0, cash, range_start, range_end, period)
+    month_forecast = 0.0
+    if period == "this_month" and forecast.get("co"):
+        month_forecast = float(forecast.get("cost") or 0)
+    budget = usage_saving.ngan_sach(
+        month_cash, float(model_cfg.get("ngan_sach_thang_usd") or 0), month_forecast
+    )
+    budget["tu_phanh"] = bool(model_cfg.get("tu_phanh"))
+    budget["dang_phanh"] = usage_saving.dang_phanh()
+
+    cache_usd = _cache_savings_usd(summary.get("by_model") or [], up_parsers.load_prices())
+    view = {
+        "period": period,
+        "range": summary.get("range"),
+        "ten_ky": localefmt.chu(_period_name_vi(period), _period_name_en(period)),
+        "engine": _engine_runtime_view(runtime_cfg),
+        "tien": {
+            "that": {"usd": cash, "usd_thang": month_cash, "openrouter": openrouter},
+            "quy_doi": {"usd": equivalent},
+            "goi": plan,
+        },
+        "ngan_sach": budget,
+        "tiet_kiem": savings,
+        "cua_so": window_view,
+        "cache": {
+            "ty_le": kpi.get("cache_hit") or 0,
+            "token": kpi.get("cache_read") or 0,
+            "usd": cache_usd,
+        },
+        "du_bao": forecast,
+        "luot": {"so_luot": kpi.get("turns") or 0, "moi_luot": kpi.get("avg_per_turn") or 0},
+        "nhip_engine": await asyncio.to_thread(usage_index.nhip_engine, period),
+        "bao_cao_tuan": model_cfg.get("bao_cao_tuan") or "",
+        "moc": usage_saving.doc_moc(range_start, range_end),
+    }
+    view["cau"] = _usage_headline(view)
+    return view
+
+
+def _form_text(value) -> str:
+    """A form field as text. Calling the endpoint function directly (tests, other server code)
+    leaves the defaults as Form(...) objects; treat those as blank instead of storing their repr."""
+    if isinstance(value, str):
+        return value.strip()
+    return ""
+
+
+def _form_number(value, current, cast=float):
+    """Parse a non-negative number from a form field; blank or junk keeps `current`."""
+    text = _form_text(value).replace(",", "")
+    if not text:
+        return current
+    try:
+        parsed = cast(float(text))
+    except (TypeError, ValueError):
+        return current
+    return max(cast(0), parsed)
+
+
+_SWITCH_ON = ("1", "true", "on", "yes", "co", "có")
+_REPORT_OFF = ("0", "off", "tat", "tắt", "khong", "không")
 
 
 @app.post("/usage/ngan-sach")
 async def usage_ngan_sach(gia_goi_thang_usd: str = Form(""), ngan_sach_thang_usd: str = Form(""),
                           tran_5h: str = Form(""), tu_phanh: str = Form(""),
                           bao_cao_tuan: str = Form("")):
-    """Bốn con số Naota KHÔNG tự biết được: giá gói, trần tiền tháng, trần cửa sổ 5h, tự phanh.
+    """Save the numbers Naota cannot learn by itself: plan price, monthly cash cap, five-hour
+    cap, auto-brake, and where the weekly report goes.
 
-    Trường bỏ trống = giữ nguyên. Gửi "0" mới là xoá. Phân biệt hai cái đó quan trọng: giao
-    diện chỉ gửi ô người dùng vừa sửa, gửi thiếu mà bị hiểu là 0 thì bấm lưu một ô là mất ba
-    ô kia.
+    A blank field keeps its value and only an explicit "0" clears it: the page sends just the
+    field that was edited, so reading a missing field as zero would wipe the others.
     """
     cfg = cfgmod.read_settings()
-    m = cfg.setdefault("model", {})
-    truoc = float(m.get("ngan_sach_thang_usd") or 0)
+    model_cfg = cfg.setdefault("model", {})
+    old_cap = float(model_cfg.get("ngan_sach_thang_usd") or 0)
 
-    def _chu(x) -> str:
-        # Gọi thẳng hàm endpoint (test, hoặc code khác trong server) thì tham số mặc định vẫn
-        # là object Form(...) chứ không phải chuỗi. Không chặn ở đây là ghi nguyên cái repr
-        # của nó vào settings.json.
-        return x.strip() if isinstance(x, str) else ""
-
-    def _so(raw, cu, kieu=float):
-        raw = _chu(raw).replace(",", "")
-        if not raw:
-            return cu
-        try:
-            return max(kieu(0), kieu(float(raw)))
-        except (TypeError, ValueError):
-            return cu
-
-    m["gia_goi_thang_usd"] = _so(gia_goi_thang_usd, float(m.get("gia_goi_thang_usd") or 0))
-    m["ngan_sach_thang_usd"] = _so(ngan_sach_thang_usd, float(m.get("ngan_sach_thang_usd") or 0))
-    m["tran_5h"] = _so(tran_5h, int(m.get("tran_5h") or 0), int)
-    if _chu(tu_phanh):
-        m["tu_phanh"] = _chu(tu_phanh).lower() in ("1", "true", "on", "yes", "co", "có")
-    if _chu(bao_cao_tuan):
-        v = _chu(bao_cao_tuan)
-        m["bao_cao_tuan"] = "" if v.lower() in ("0", "off", "tat", "tắt", "khong", "không") else v
+    model_cfg["gia_goi_thang_usd"] = _form_number(
+        gia_goi_thang_usd, float(model_cfg.get("gia_goi_thang_usd") or 0))
+    model_cfg["ngan_sach_thang_usd"] = _form_number(ngan_sach_thang_usd, old_cap)
+    model_cfg["tran_5h"] = _form_number(tran_5h, int(model_cfg.get("tran_5h") or 0), int)
+    brake = _form_text(tu_phanh)
+    if brake:
+        model_cfg["tu_phanh"] = brake.lower() in _SWITCH_ON
+    report = _form_text(bao_cao_tuan)
+    if report:
+        model_cfg["bao_cao_tuan"] = "" if report.lower() in _REPORT_OFF else report
     cfgmod.write_settings(cfg)
-    if m["ngan_sach_thang_usd"] != truoc:
-        usage_saving.ghi_moc("ngan_sach", f"${m['ngan_sach_thang_usd']:g}", f"${truoc:g}",
-                             "Đổi trần tiền tháng")
 
-    # ĐỦ ĐIỀU KIỆN MỚI HẸN LỊCH. Hai thứ vừa bật đều hẹn giờ báo về cho người dùng: cảnh báo
-    # ngân sách và báo cáo tuần. Chưa đấu kênh nào thì tới giờ chúng chạy xong rồi rơi vào hư
-    # không, và người dùng tưởng Naota quên. Không chặn (họ có thể sắp đấu), nhưng phải NÓI.
-    canh_bao = []
-    co_ngoai, ly_do = _kenh_con_thieu()
-    if not co_ngoai and (m.get("bao_cao_tuan") or m["ngan_sach_thang_usd"] > 0):
-        canh_bao.append(localefmt.chu(
-            "Chưa đấu Telegram hoặc Zalo (" + (ly_do or "chưa bật kênh nào") +
-            ") nên báo cáo và cảnh báo ngân sách chỉ nằm trong hòm thư trên "
+    new_cap = model_cfg["ngan_sach_thang_usd"]
+    if new_cap != old_cap:
+        usage_saving.ghi_moc("ngan_sach", f"${new_cap:g}", f"${old_cap:g}", "Đổi trần tiền tháng")
+
+    # Both things just switched on deliver to the user on a timer (budget alert, weekly
+    # report). With no outside channel wired they would finish into nothing and the user would
+    # think Naota forgot. Saving is not blocked, since a channel may come next, but we say so.
+    warnings = []
+    has_channel, missing_reason = _kenh_con_thieu()
+    if not has_channel and (model_cfg.get("bao_cao_tuan") or new_cap > 0):
+        reason = missing_reason or ""
+        warnings.append(localefmt.chu(
+            "Chưa đấu Telegram hoặc Zalo (" + (reason or "chưa bật kênh nào")
+            + ") nên báo cáo và cảnh báo ngân sách chỉ nằm trong hòm thư trên "
             "dashboard, không tới được điện thoại.",
-            "Telegram or Zalo is not connected (" + (ly_do or "no channel is on") +
-            "), so reports and budget alerts stay in the dashboard inbox "
-            "and cannot reach your phone."))
-    if m["ngan_sach_thang_usd"] > 0 and not m.get("tu_phanh"):
-        canh_bao.append(localefmt.chu(
+            "Telegram or Zalo is not connected (" + (reason or "no channel is on")
+            + "), so reports and budget alerts stay in the dashboard inbox "
+            "and cannot reach your phone.",
+        ))
+    if new_cap > 0 and not model_cfg.get("tu_phanh"):
+        warnings.append(localefmt.chu(
             "Tự phanh đang tắt, nên chạm trần Naota chỉ nhắc chứ không dừng tiêu tiền.",
-            "Auto-brake is off, so when the cap is hit Naota only reminds you and does not stop spending."))
+            "Auto-brake is off, so when the cap is hit Naota only reminds you and does not stop spending.",
+        ))
 
-    await _kiem_ngan_sach(nhac=False)     # đặt lại phanh ngay, đừng đợi vòng lặp nền
-    return {"ok": True, "gia_goi_thang_usd": m["gia_goi_thang_usd"],
-            "ngan_sach_thang_usd": m["ngan_sach_thang_usd"], "tran_5h": m["tran_5h"],
-            "tu_phanh": bool(m.get("tu_phanh")), "bao_cao_tuan": m.get("bao_cao_tuan") or "",
-            "canh_bao": canh_bao, "dang_phanh": usage_saving.dang_phanh()}
+    # Re-evaluate the brake now instead of waiting for the background loop, without a reminder.
+    await _kiem_ngan_sach(nhac=False)
+    return {
+        "ok": True,
+        "gia_goi_thang_usd": model_cfg["gia_goi_thang_usd"],
+        "ngan_sach_thang_usd": new_cap,
+        "tran_5h": model_cfg["tran_5h"],
+        "tu_phanh": bool(model_cfg.get("tu_phanh")),
+        "bao_cao_tuan": model_cfg.get("bao_cao_tuan") or "",
+        "canh_bao": warnings,
+        "dang_phanh": usage_saving.dang_phanh(),
+    }
 
 
 @app.get("/usage/bao-cao")
 async def usage_bao_cao(period: str = "this_week"):
-    """Báo cáo token dạng CHỮ, đọc được trên Telegram/Zalo. Dùng cho bản đẩy hàng tuần."""
-    return {"text": await _bao_cao_token(period)}
+    """Plain-text token report that reads well on Telegram or Zalo (used by the weekly push)."""
+    return {"text": await _token_report_text(period)}
 
 
-async def _tien_that_thang() -> float:
-    """USD tiền MẶT đã tiêu tháng này (chỉ nhánh dùng API key). Lỗi -> 0, không chặn."""
+async def _month_cash_spent() -> float:
+    """Cash spent this month on the API-key path. Any failure reads as 0 rather than blocking."""
     try:
-        s = await asyncio.to_thread(usage_index.summary, period="this_month")
+        summary = await asyncio.to_thread(usage_index.summary, period="this_month")
     except Exception:  # noqa: BLE001
         return 0.0
-    for x in s.get("by_provider") or []:
-        if x.get("key") == "api":
-            return round(float(x.get("cost") or 0), 4)
-    return 0.0
+    api_rows = [row for row in summary.get("by_provider") or [] if row.get("key") == "api"]
+    if not api_rows:
+        return 0.0
+    return round(float(api_rows[0].get("cost") or 0), 4)
+
+
+def _budget_message(state: dict, spent: float, cap: float, braking: bool) -> str:
+    if state["muc_do"] == "het":
+        follow_up = (
+            "Naota đã tự chuyển việc nền sang đường không tốn tiền."
+            if braking
+            else "Tự phanh đang tắt nên việc nền vẫn tiêu tiền như thường."
+        )
+        return f"Ngân sách API tháng này đã hết: tiêu ${spent:.2f} trên trần ${cap:.2f}.\n" + follow_up
+    return (
+        f"Ngân sách API tháng này đã dùng {state['ty_le'] * 100:.0f}%: "
+        f"${spent:.2f} trên trần ${cap:.2f}. Còn ${state['con']:.2f}."
+    )
 
 
 async def _kiem_ngan_sach(nhac: bool = True) -> dict:
-    """Đối chiếu tiền mặt tháng này với trần người dùng đặt: bật/tắt phanh, và nhắc một lần.
+    """Compare this month's cash with the user's cap: set or release the brake, remind once.
 
-    Gọi từ hai chỗ: vòng lặp nền (mỗi 10 phút) và ngay sau khi người dùng đổi trần. `nhac`
-    tắt ở lần thứ hai vì đổi trần xong mà bị nhắn ngay một tin cảnh báo thì như bị mắng.
-
-    Nhắc ĐÚNG MỘT LẦN mỗi mốc mỗi tháng (dấu lưu trong nhật ký mốc). Nhắc lại mỗi 10 phút
-    suốt nửa tháng cuối là cách nhanh nhất để người ta tắt thông báo, và tắt rồi thì lần
-    sau thật sự vượt trần cũng không ai biết.
+    Called by the background loop every 10 minutes and right after the cap is edited; the
+    second caller passes nhac=False, since a warning straight after saving reads as a scolding.
+    Each level is announced once per month (the mark lives in the milestone log): repeating it
+    every 10 minutes teaches people to mute alerts, and then a real overrun goes unseen.
     """
-    mcfg = cfgmod.read_settings().get("model", {}) or {}
-    tran = float(mcfg.get("ngan_sach_thang_usd") or 0)
-    if tran <= 0:
+    model_cfg = cfgmod.read_settings().get("model", {}) or {}
+    cap = float(model_cfg.get("ngan_sach_thang_usd") or 0)
+    if cap <= 0:
         usage_saving.dat_phanh(False, "")
         return {"co": False}
-    da = await _tien_that_thang()
-    ns = usage_saving.ngan_sach(da, tran)
-    bat_phanh = bool(mcfg.get("tu_phanh")) and ns.get("muc_do") == "het"
-    usage_saving.dat_phanh(bat_phanh,
-                           f"đã tiêu ${da:.2f} trên trần ${tran:.2f} tháng này" if bat_phanh else "")
-    if nhac and ns.get("muc_do") in ("sap_het", "het"):
-        khoa = f"{ns['muc_do']}"
-        if not usage_saving.da_nhac_chua(khoa):
-            usage_saving.ghi_moc("ngan_sach", khoa, "", f"Nhắc ngân sách: {khoa}")
-            if ns["muc_do"] == "het":
-                tin = (f"Ngân sách API tháng này đã hết: tiêu ${da:.2f} trên trần ${tran:.2f}.\n"
-                       + ("Naota đã tự chuyển việc nền sang đường không tốn tiền."
-                          if bat_phanh else
-                          "Tự phanh đang tắt nên việc nền vẫn tiêu tiền như thường."))
-            else:
-                tin = (f"Ngân sách API tháng này đã dùng {ns['ty_le'] * 100:.0f}%: "
-                       f"${da:.2f} trên trần ${tran:.2f}. Còn ${ns['con']:.2f}.")
-            try:
-                # kind="system": Naota TỰ nói, không phải trả lời câu ai hỏi. Đúng nhãn mà
-                # inbox.py đặt tên sẵn cho ca này ("cảnh báo hết hạn mức"), và nhãn đó là thứ
-                # người dùng đọc trên thẻ thư để biết tin này từ đâu ra.
-                await _notify_owner("", tin, kind="system", source="cost",
-                                    level="urgent" if ns["muc_do"] == "het" else "important")
-            except Exception:  # noqa: BLE001 - không gửi được thì thôi, đừng làm hỏng vòng lặp
-                pass
-    return ns
+    spent = await _month_cash_spent()
+    state = usage_saving.ngan_sach(spent, cap)
+    level = state.get("muc_do")
+    braking = bool(model_cfg.get("tu_phanh")) and level == "het"
+    brake_reason = f"đã tiêu ${spent:.2f} trên trần ${cap:.2f} tháng này" if braking else ""
+    usage_saving.dat_phanh(braking, brake_reason)
+    if not nhac or level not in ("sap_het", "het"):
+        return state
+    mark = f"{level}"
+    if usage_saving.da_nhac_chua(mark):
+        return state
+    usage_saving.ghi_moc("ngan_sach", mark, "", f"Nhắc ngân sách: {mark}")
+    try:
+        # kind="system": Naota speaks on its own, not answering anyone. inbox.py names this case
+        # already, and that label is what tells the reader where the card came from.
+        await _notify_owner(
+            "", _budget_message(state, spent, cap, braking), kind="system", source="cost",
+            level="urgent" if level == "het" else "important",
+        )
+    except Exception:  # noqa: BLE001 - a failed send must not break the loop
+        pass
+    return state
 
 
-_NGAN_SACH_LAST = [0.0]        # mốc lần kiểm ngân sách gần nhất (nhịp riêng 10 phút)
+_NGAN_SACH_LAST = [0.0]        # last budget check time (the check has its own 10-minute beat)
 
 
 async def _bao_cao_tuan_neu_toi_gio() -> bool:
-    """Sáng thứ Hai thì đẩy báo cáo token tuần trước về đúng người. Tắt mặc định.
+    """On Monday morning push last week's token report to whoever asked for it (off by default).
 
-    Vì sao đẩy chứ không đợi người ta mở trang: trang Mức dùng chỉ hữu ích khi có người nhớ
-    mở nó ra, mà thứ người ta cần biết ("tuần rồi tiêu gấp đôi vì một cái loop") lại đúng là
-    thứ không ai nghĩ tới việc đi kiểm. Naota đã có sẵn đường nhắn chủ động, dùng nó.
-
-    Dấu đã-gửi lưu trong nhật ký mốc theo tuần ISO, nên máy khởi động lại giữa sáng thứ Hai
-    cũng không gửi hai lần.
+    Pushed rather than waiting for a page visit: the thing worth knowing ("last week cost double
+    because of one loop") is exactly what nobody thinks to check. The sent mark is stored per
+    ISO week in the milestone log, so a restart on Monday morning does not send twice.
     """
-    from datetime import datetime, timedelta, timezone
-    mcfg = cfgmod.read_settings().get("model", {}) or {}
-    dich = str(mcfg.get("bao_cao_tuan") or "").strip()
-    if not dich:
+    target = str((cfgmod.read_settings().get("model", {}) or {}).get("bao_cao_tuan") or "").strip()
+    if not target:
         return False
-    gio = localefmt.now()
-    if gio.weekday() != 0 or gio.hour < 8:
+    now = localefmt.now()
+    if now.weekday() != 0 or now.hour < 8:
         return False
-    tuan = f"tuan-{gio.isocalendar()[0]}-{gio.isocalendar()[1]}"
-    if usage_saving.da_nhac_chua(tuan, gio):
+    iso_year, iso_week = now.isocalendar()[:2]
+    mark = f"tuan-{iso_year}-{iso_week}"
+    if usage_saving.da_nhac_chua(mark, now):
         return False
-    usage_saving.ghi_moc("ngan_sach", tuan, "", "Đã gửi báo cáo token tuần")
+    usage_saving.ghi_moc("ngan_sach", mark, "", "Đã gửi báo cáo token tuần")
     try:
-        # An account-level report with no brain: kind system (the bell and the owner's own Telegram).
-        await _notify_owner("" if dich == "auto" else dich, await _bao_cao_token("last_week"), kind="system",
-                            source="cost", level="info")
-    except Exception as e:  # noqa: BLE001 - gửi hỏng thì thôi, đừng giết vòng lặp nền
+        # Account-level report tied to no brain: kind system (the bell and the owner's Telegram).
+        await _notify_owner(
+            "" if target == "auto" else target, await _token_report_text("last_week"),
+            kind="system", source="cost", level="info",
+        )
+    except Exception as e:  # noqa: BLE001 - a failed send must not kill the background loop
         print(f"[bao cao tuan] {type(e).__name__}: {e}", file=sys.stderr)
     return True
 
 
-async def _bao_cao_token(period: str = "this_week") -> str:
-    """Báo cáo token bằng VĂN NÓI, cho kênh chữ thuần (Telegram/Zalo).
+async def _token_report_text(period: str = "this_week") -> str:
+    """Token report in plain spoken lines for text-only channels (Telegram, Zalo).
 
-    Không bảng, không markdown nặng: kênh nhận là chỗ chữ chạy một cột. Nội dung chọn theo
-    đúng thứ hành động được - tiêu bao nhiêu tiền thật, cái gì ngốn nhất, có gì bất thường -
-    chứ không đổ hết mọi chiều số liệu ra.
+    No tables and little markup, since the receiving side is a single column of text. Only
+    what can be acted on: real cash, the biggest consumers, anything unusual.
     """
     try:
-        s = await asyncio.to_thread(usage_index.summary, period=period)
+        summary = await asyncio.to_thread(usage_index.summary, period=period)
     except Exception as e:  # noqa: BLE001
         return f"Chưa dựng được báo cáo token: {type(e).__name__}."
-    k = s.get("kpi") or {}
-    ten = _TEN_KY.get(period, "Kỳ này")
-    mcfg = cfgmod.read_settings().get("model", {}) or {}
-    theo_prov = {x["key"]: x for x in (s.get("by_provider") or [])}
-    that = float((theo_prov.get("api") or {}).get("cost") or 0)
-    quy = sum(float(v.get("cost") or 0) for kk, v in theo_prov.items() if kk != "api")
+    kpi = summary.get("kpi") or {}
+    model_cfg = cfgmod.read_settings().get("model", {}) or {}
+    cash, equivalent = _api_and_plan_cost(summary)
 
-    d = [f"BÁO CÁO TOKEN - {ten.lower()}",
-         f"Tổng {_fmt_tok_vn(k.get('tokens'))} token qua {k.get('turns') or 0} lượt."]
-    if k.get("delta_pct") is not None:
-        chieu = "tăng" if k["delta_pct"] >= 0 else "giảm"
-        d.append(f"So kỳ trước {chieu} {abs(k['delta_pct']):.0f}%.")
-    d.append(f"Tiền mặt thật: ${that:,.2f}."
-             + (f" Quy theo giá API thì phần gói thuê bao đáng ${quy:,.0f}." if quy > 0 else ""))
+    lines = [
+        f"BÁO CÁO TOKEN - {_period_name_vi(period).lower()}",
+        f"Tổng {_tokens_vi(kpi.get('tokens'))} token qua {kpi.get('turns') or 0} lượt.",
+    ]
+    delta = kpi.get("delta_pct")
+    if delta is not None:
+        direction = "tăng" if delta >= 0 else "giảm"
+        lines.append(f"So kỳ trước {direction} {abs(delta):.0f}%.")
+    cash_line = f"Tiền mặt thật: ${cash:,.2f}."
+    if equivalent > 0:
+        cash_line += f" Quy theo giá API thì phần gói thuê bao đáng ${equivalent:,.0f}."
+    lines.append(cash_line)
 
-    tran = float(mcfg.get("ngan_sach_thang_usd") or 0)
-    if tran > 0:
-        da = await _tien_that_thang()
-        d.append(f"Ngân sách tháng: đã dùng ${da:,.2f} trên ${tran:,.2f}.")
+    cap = float(model_cfg.get("ngan_sach_thang_usd") or 0)
+    if cap > 0:
+        lines.append(f"Ngân sách tháng: đã dùng ${await _month_cash_spent():,.2f} trên ${cap:,.2f}.")
 
-    phi = await _phi_moi_muc("brain")
-    muc_nay = current_preset(cfgmod.read_settings().get("context_runtime") or {})
-    tk = usage_saving.tiet_kiem(await asyncio.to_thread(usage_index.luot_theo_ngay, period),
-                                phi, muc_nay)
-    if tk.get("token"):
-        d.append(f"Chế độ tiết kiệm tránh được {_fmt_tok_vn(tk['token'])} token "
-                 f"({tk.get('phan_tram') or 0}% mỗi lượt).")
+    costs = await _preset_turn_costs("brain")
+    preset = current_preset(cfgmod.read_settings().get("context_runtime") or {})
+    turns_by_day = await asyncio.to_thread(usage_index.luot_theo_ngay, period)
+    savings = usage_saving.tiet_kiem(turns_by_day, costs, preset)
+    if savings.get("token"):
+        lines.append(
+            f"Chế độ tiết kiệm tránh được {_tokens_vi(savings['token'])} token "
+            f"({savings.get('phan_tram') or 0}% mỗi lượt)."
+        )
 
-    top_m = (s.get("by_model") or [])[:1]
-    top_p = (s.get("by_project") or [])[:1]
-    if top_m:
-        d.append(f"Model ngốn nhất: {top_m[0]['key']} ({_fmt_tok_vn(top_m[0]['tokens'])}).")
-    if top_p:
-        d.append(f"Nơi ngốn nhất: {top_p[0]['key']} ({_fmt_tok_vn(top_p[0]['tokens'])}).")
-    nen = next((x["tokens"] for x in (s.get("by_activity") or []) if x["key"] == "background"), 0)
-    if nen and k.get("tokens"):
-        d.append(f"Việc chạy nền chiếm {nen / k['tokens'] * 100:.0f}% token.")
+    for label, rows in (("Model ngốn nhất", summary.get("by_model")),
+                        ("Nơi ngốn nhất", summary.get("by_project"))):
+        if rows:
+            lines.append(f"{label}: {rows[0]['key']} ({_tokens_vi(rows[0]['tokens'])}).")
+    background = 0
+    for row in summary.get("by_activity") or []:
+        if row["key"] == "background":
+            background = row["tokens"]
+            break
+    if background and kpi.get("tokens"):
+        lines.append(f"Việc chạy nền chiếm {background / kpi['tokens'] * 100:.0f}% token.")
 
     try:
-        cho = await asyncio.to_thread(usage_index.insights, period=period)
+        hints = await asyncio.to_thread(usage_index.insights, period=period)
     except Exception:  # noqa: BLE001
-        cho = []
-    for i in (cho or [])[:2]:
-        d.append(f"- {i.get('title')}: {i.get('detail')}")
-    return "\n".join(d)
+        hints = []
+    lines.extend(f"- {hint.get('title')}: {hint.get('detail')}" for hint in (hints or [])[:2])
+    return "\n".join(lines)
 
 
-# Engine của workflow chỉ chạy được CLI (Claude hoặc Codex). Router có thể khai model
-# của provider API, nhưng ở đây không với tới được, nên chỉ nhận đúng hai họ này.
-# Dự trù output cho một bước workflow. Bảo thủ: thà loại một model sát trần còn hơn
-# route vào rồi tràn cửa sổ giữa chừng.
-_ROUTER_STEP_OUTPUT_RESERVE = 4000
+# A workflow step runs on a CLI engine (Claude Code or Codex) only. The router may name a model of
+# an API provider, which this engine cannot reach, so only these provider ids map to a family.
+# The output reserve is deliberately generous: better to skip a model close to its window than to
+# route a step there and overflow it halfway.
+_STEP_OUTPUT_TOKENS = 4000
 
-_WORKFLOW_ROUTABLE_PROVIDERS = {
-    "cli": "claude", "claude": "claude", "anthropic-cli": "claude",
-    "codex": "codex", "openai-oauth": "codex",
+_STEP_ENGINE_FAMILY = {
+    "cli": "claude",
+    "claude": "claude",
+    "anthropic-cli": "claude",
+    "codex": "codex",
+    "openai-oauth": "codex",
 }
 
 
 def _route_step_model(router, prompt, agent_model, session_id):
-    """Chọn model cho MỘT bước. Không route được thì giữ nguyên model của agent.
+    """(model, reason) for ONE step. When routing cannot help, the agent keeps its own model.
 
-    Guard quan trọng: router có thể trỏ sang provider mà engine workflow không gọi
-    được. Im lặng dùng model đó là chạy sai model so với thứ đã quyết.
-
-    Phải truyền KÍCH THƯỚC prompt thật, nếu không bộ lọc cửa sổ context vô hiệu và
-    một prompt dài vẫn lọt vào model cửa sổ nhỏ.
+    The router may pick a provider the workflow engine cannot call; silently running that would
+    use a different model than the one decided, so such picks are refused. The prompt's real size
+    is passed along, otherwise the context-window filter does nothing and a long prompt still
+    lands on a small-window model.
     """
     if router is None:
         return agent_model, ""
-    # Cùng heuristic ký tự/token với phần còn lại của runtime; ước lượng bảo thủ.
-    estimated = max(1, int(len(str(prompt or "")) / 3) + 1)
+    # Same chars-per-token rule as the rest of the runtime, rounded up to stay on the safe side.
+    input_tokens = max(1, int(len(str(prompt or "")) / 3) + 1)
     try:
-        decision = router.route(
-            model_router.RoutingRequest(
-                step_kind="model_step",
-                requires=model_router.requirements_for(
-                    "model_step", needs_tools=True),
-                risk="none",
-                estimated_input_tokens=estimated,
-                reserved_output_tokens=_ROUTER_STEP_OUTPUT_RESERVE,
-            ),
-            session_id or "workflow",
-            current_model=agent_model or "",
+        request = model_router.RoutingRequest(
+            step_kind="model_step",
+            requires=model_router.requirements_for("model_step", needs_tools=True),
+            risk="none",
+            estimated_input_tokens=input_tokens,
+            reserved_output_tokens=_STEP_OUTPUT_TOKENS,
         )
+        decision = router.route(request, session_id or "workflow", current_model=agent_model or "")
     except Exception:
         return agent_model, ""
     if decision.action != "route":
         return agent_model, decision.reason
-    family = _WORKFLOW_ROUTABLE_PROVIDERS.get(decision.provider)
+    family = _STEP_ENGINE_FAMILY.get(decision.provider)
     if family is None:
         return agent_model, "provider_not_reachable_from_workflow_engine"
     if family == "codex" and not _is_codex_model(decision.model):
@@ -16063,408 +16166,459 @@ def _route_step_model(router, prompt, agent_model, session_id):
     return decision.model, decision.reason
 
 
-# Verdict of a workflow verify agent. FAIL-CLOSED: before, an engine error became
-# '{"pass":true,"reason":"verify lỗi, tạm chấp nhận"}' and an unreadable answer defaulted to
-# pass, so a verifier told to answer "ĐẠT / CHƯA ĐẠT" in words may well have been read as a
-# pass every time.
-_VERDICT_NO_RE = re.compile(r"(CHƯA\s+ĐẠT|KHÔNG\s+ĐẠT|KHÔNG\s+QUA|\bFAIL(ED)?\b|\bNOT\s+PASS)", re.IGNORECASE)
-_VERDICT_YES_RE = re.compile(r"(\bĐẠT\b|\bPASS(ED)?\b)", re.IGNORECASE)
+# Reading a verify agent's answer FAILS CLOSED. An engine error used to become a synthetic pass and
+# an unreadable answer defaulted to pass, so a verifier asked to answer in words could be read as
+# "passed" every single time.
+_VERDICT_FAIL_RE = re.compile(
+    r"(CHƯA\s+ĐẠT|KHÔNG\s+ĐẠT|KHÔNG\s+QUA|\bFAIL(ED)?\b|\bNOT\s+PASS)", re.IGNORECASE
+)
+_VERDICT_PASS_RE = re.compile(r"(\bĐẠT\b|\bPASS(ED)?\b)", re.IGNORECASE)
+_PASS_SPELLINGS = ("true", "pass", "yes", "đạt", "1")
+
+
+def _embedded_json_object(text: str):
+    """The widest {...} span of `text` parsed as JSON, or {} when there is none or it is broken."""
+    found = re.search(r"\{.*\}", text, re.DOTALL)
+    if not found:
+        return {}
+    try:
+        return json.loads(found.group(0))
+    except json.JSONDecodeError:
+        return {}
 
 
 def _workflow_verdict(v_out: str, v_error: str = "") -> tuple[bool, str, str]:
-    """(passed, reason, fixes) from a verify agent's answer. Anything unclear is a FAIL."""
-    # Error first: a verify agent that errored cannot certify anything, even when the engine
-    # streamed a readable "pass" before failing (partial output + error used to be accepted).
+    """(passed, reason, fixes) read from a verify agent's answer. Anything unclear fails."""
+    # An errored verifier certifies nothing, even if a readable "pass" streamed before the error.
     if v_error:
         return False, f"Agent kiểm chứng lỗi, không kết luận được: {v_error[:200]}", ""
-    text = v_out or ""
-    vm = re.search(r"\{.*\}", text, re.DOTALL)
-    verdict = {}
-    if vm:
-        try:
-            verdict = json.loads(vm.group(0))
-        except json.JSONDecodeError:
-            verdict = {}
-    if isinstance(verdict, dict) and "pass" in verdict:
-        raw = verdict.get("pass")
-        if isinstance(raw, bool):
-            passed = raw
-        else:
-            passed = str(raw).strip().lower() in ("true", "pass", "yes", "đạt", "1")
-        return passed, str(verdict.get("reason") or ""), str(verdict.get("fixes") or "")
-    # No JSON: accept only an unambiguous word verdict, negatives first ("CHƯA ĐẠT" contains "ĐẠT").
-    if _VERDICT_NO_RE.search(text):
-        return False, text.strip()[:300], ""
-    if _VERDICT_YES_RE.search(text):
-        return True, text.strip()[:300], ""
+    answer = v_out or ""
+    parsed = _embedded_json_object(answer)
+    if isinstance(parsed, dict) and "pass" in parsed:
+        flag = parsed.get("pass")
+        if not isinstance(flag, bool):
+            flag = str(flag).strip().lower() in _PASS_SPELLINGS
+        return flag, str(parsed.get("reason") or ""), str(parsed.get("fixes") or "")
+    # Words only: accept a clear verdict, and look for the negative ones first, since the
+    # Vietnamese "not passed" phrase contains the word for "passed".
+    excerpt = answer.strip()[:300]
+    if _VERDICT_FAIL_RE.search(answer):
+        return False, excerpt, ""
+    if _VERDICT_PASS_RE.search(answer):
+        return True, excerpt, ""
     return False, "Agent kiểm chứng không trả kết luận đọc được (cần JSON có trường pass).", ""
 
 
 def _verify_failed_message(step_no, agent_name, attempts, reason) -> str:
-    why = (": " + str(reason).strip()[:300]) if str(reason or "").strip() else ""
+    detail = str(reason or "").strip()
+    suffix = ": " + str(reason).strip()[:300] if detail else ""
     return localefmt.chu(
-        f"Bước {step_no} ({agent_name}) chưa qua kiểm chứng sau {attempts} lượt{why}. "
+        f"Bước {step_no} ({agent_name}) chưa qua kiểm chứng sau {attempts} lượt{suffix}. "
         "Quy trình dừng ở đây, không chạy tiếp các bước sau.",
-        f"Step {step_no} ({agent_name}) still failed its check after {attempts} tries{why}. "
-        "The workflow stopped here and did not run the steps after it.")
+        f"Step {step_no} ({agent_name}) still failed its check after {attempts} tries{suffix}. "
+        "The workflow stopped here and did not run the steps after it.",
+    )
+
+
+def _node_step_index(node) -> int:
+    """Position of a graph node in the declared step list: Studio places text by this index."""
+    meta = node.metadata or {}
+    return int(meta.get("legacy_index", meta.get("declared_index", 0)) or 0)
+
+
+async def _collect_verifier(verifier, prompt) -> tuple:
+    """(answer, error) of one verify-agent call."""
+    answer = ""
+    error = ""
+    async for event in verifier.query(prompt):
+        kind = event["type"]
+        if kind == "final":
+            answer = event.get("content") or answer
+        elif kind == "error":
+            error = event.get("content") or error or "engine error"
+    return answer, error
 
 
 async def _run_workflow_step(node, prompt, mk, agent_sysprompt, sink, router=None,
                              session_id="", log_run=None, learn=None):
-    """Chạy ĐÚNG một bước theo đúng ngữ nghĩa runner cũ: agent, kiểm chứng, retry.
+    """Run exactly one graph step with the linear runner's meaning: agent, check, retry.
 
-    Dùng chung cho cả hai đường. `sink` nhận event để đường graph đẩy ra SSE y như cũ.
-    `log_run(slug, task, out)`: ghi nhật ký lượt chạy vào memory/agents/<slug>/runs/.
-    Trước đây chỉ runner cũ ghi - bật canary graph là nhật ký lặng lẽ biến mất.
+    Events go to `sink` so the graph path streams the same SSE as before. `log_run(slug, task,
+    out)` writes the run log under memory/agents/<slug>/runs/; the old runner was the only one
+    that logged, so the graph path once lost every run log silently.
     """
-    agent_name, sysprompt, agent_model, agent_prov = agent_sysprompt(node.agent, "workflow")
-    # Studio định vị chỗ đổ chữ bằng CHỈ SỐ bước, không phải id node. Thiếu `i` thì
-    # event vẫn phát ra nhưng giao diện lặng lẽ vứt đi - người xem thấy bước chạy và
-    # bước xong mà không thấy chữ nào.
-    index = int((node.metadata or {}).get("legacy_index",
-                (node.metadata or {}).get("declared_index", 0)) or 0)
-    routed_model, route_reason = _route_step_model(router, prompt, agent_model, session_id)
-    if routed_model != agent_model:
-        await sink({"type": "step_model", "i": index, "node": node.id,
-                    "model": routed_model, "reason": route_reason})
-        agent_model = routed_model
-        # Router chỉ chọn trong nhà Claude/Codex (_WORKFLOW_ROUTABLE_PROVIDERS), nên provider
-        # agent lưu sẵn đã hết đúng với model vừa đổi. Bỏ đi để _agent_model_provider suy lại
-        # từ chính model mới, thay vì ép model Claude chạy qua nhà người dùng chọn lúc trước.
-        agent_prov = ""
-    # The passages of the step agent's own memory that match its task (agent_recall.py).
-    _recall = getattr(agent_sysprompt, "recall", None)
-    cur_prompt = ((await asyncio.to_thread(_recall, node.agent, prompt)) if _recall else "") + prompt
-    out = ""
+    agent_name, system_text, model, provider = agent_sysprompt(node.agent, "workflow")
+    # Studio finds where to stream text by the step INDEX, not by node id; an event without `i`
+    # is still sent but dropped by the page, so the step shows no text at all.
+    step_i = _node_step_index(node)
+    where = {"i": step_i, "node": node.id}
+    picked, why = _route_step_model(router, prompt, model, session_id)
+    if picked != model:
+        await sink({"type": "step_model", **where, "model": picked, "reason": why})
+        model = picked
+        # The router only picks Claude or Codex models, so the agent's stored provider no longer
+        # matches; clearing it lets _agent_model_provider derive the provider from the new model.
+        provider = ""
+    # Passages of the agent's own memory that match this task (agent_recall.py).
+    recall = getattr(agent_sysprompt, "recall", None)
+    recalled = await asyncio.to_thread(recall, node.agent, prompt) if recall else ""
+    current = recalled + prompt
+    extra_tools = tuple((node.metadata or {}).get("tools") or ())
+    output = ""
     verified = None
     attempt = 0
     reason = ""
-    step_extra = tuple((node.metadata or {}).get("tools") or ())
     while True:
-        out = ""
-        loi_engine = ""
-        # `_step_run` builds the engine itself: a plan card that lost its sign-in runs the step again elsewhere.
-        async for ev in _step_run(
-                lambda: mk(sysprompt, agent_model, agent_prov, step_extra,
-                           **_step_reasoning_kw(agent_sysprompt, node.agent)), cur_prompt):
-            if ev["type"] == "text":
-                await sink({"type": "step_text", "i": index, "node": node.id,
-                            "content": ev["content"]})
-            elif ev["type"] == "tool_call":
-                await sink({"type": "step_tool", "i": index, "node": node.id,
-                            "tool": ev["name"]})
-            elif ev["type"] == "final":
-                out = ev.get("content") or out
-            elif ev["type"] == "error":
-                loi_engine = ev["content"] or loi_engine
-                await sink({"type": "step_error", "i": index, "node": node.id,
-                            "content": ev["content"]})
-        # HẾT LƯỢT GÓI THUÊ BAO: nhà cung cấp không báo như một lỗi, nó in nguyên văn câu tiếng
-        # Anh ra đúng chỗ câu trả lời ("You've hit your session limit - resets 12pm (UTC)").
-        # Không soi ở đây thì bước coi như xong, câu tiếng Anh đó thành KẾT QUẢ của quy trình,
-        # và agent kiểm chứng còn bị gọi để đốt thêm một lượt của đúng cái gói vừa hết. Runner
-        # cũ đã chặn từ trước; đường graph dùng chung hàm chặn ấy để hai đường không lệch
-        # nhau - nguyên tắc ghi ở _workflow_agent_helpers.
-        loi_het_luot = _loi_het_luot_cua_buoc(out, loi_engine, agent_prov, agent_name)
-        if loi_het_luot:
-            await sink({"type": "step_error", "i": index, "node": node.id,
-                        "content": loi_het_luot})
-            return {"output": "", "error": loi_het_luot, "agent_name": agent_name}
+        output = ""
+        engine_error = ""
+
+        def build_engine():
+            return mk(system_text, model, provider, extra_tools,
+                      **_step_reasoning_kw(agent_sysprompt, node.agent))
+
+        # `_step_run` builds the engine itself, so a plan card that lost its sign-in retries elsewhere.
+        async for ev in _step_run(build_engine, current):
+            kind = ev["type"]
+            if kind == "final":
+                output = ev.get("content") or output
+            elif kind == "text":
+                await sink({"type": "step_text", **where, "content": ev["content"]})
+            elif kind == "tool_call":
+                await sink({"type": "step_tool", **where, "tool": ev["name"]})
+            elif kind == "error":
+                engine_error = ev["content"] or engine_error
+                await sink({"type": "step_error", **where, "content": ev["content"]})
+        # A used-up subscription is not reported as an error: the vendor writes its English
+        # notice where the answer goes. Unchecked, that notice became the workflow's result and the
+        # verifier burned one more turn of the exhausted plan. Both runners share this check.
+        exhausted = _loi_het_luot_cua_buoc(output, engine_error, provider, agent_name)
+        if exhausted:
+            await sink({"type": "step_error", **where, "content": exhausted})
+            return {"output": "", "error": exhausted, "agent_name": agent_name}
         if not node.verify_agent:
             break
-        v_name, v_body, v_model, v_prov = agent_sysprompt(node.verify_agent, "workflow")
-        await sink({"type": "step_verify", "i": index, "node": node.id,
-                    "agent": v_name, "attempt": attempt})
-        v_sys, v_prompt = verify_rubric.step_verifier(v_body, prompt, out)   # the six criteria (verify_rubric.py)
-        vcli = mk(v_sys, v_model, v_prov, **_step_reasoning_kw(agent_sysprompt, node.verify_agent))
-        v_out = ""
-        v_err = ""
-        async for ev in vcli.query(v_prompt):
-            if ev["type"] == "final":
-                v_out = ev.get("content") or v_out
-            elif ev["type"] == "error":
-                v_err = ev.get("content") or v_err or "engine error"
-        passed, reason, fixes = _workflow_verdict(v_out, v_err)
-        await sink({"type": "step_verify_result", "i": index, "node": node.id, "passed": passed,
+        checker_name, checker_body, checker_model, checker_provider = agent_sysprompt(
+            node.verify_agent, "workflow")
+        await sink({"type": "step_verify", **where, "agent": checker_name, "attempt": attempt})
+        # The six criteria live in verify_rubric.py.
+        check_system, check_prompt = verify_rubric.step_verifier(checker_body, prompt, output)
+        checker = mk(check_system, checker_model, checker_provider,
+                     **_step_reasoning_kw(agent_sysprompt, node.verify_agent))
+        check_answer, check_error = await _collect_verifier(checker, check_prompt)
+        passed, reason, fixes = _workflow_verdict(check_answer, check_error)
+        await sink({"type": "step_verify_result", **where, "passed": passed,
                     "reason": reason, "attempt": attempt})
         if log_run:
-            # Agent kiểm chứng cũng là agent đang LÀM VIỆC - nó nhìn thấy cả nhiệm vụ
-            # lẫn kết quả bị chê, là agent học được nhiều nhất mà trước giờ mất dấu.
-            log_run(node.verify_agent, f"[kiểm chứng bước của {agent_name}] {prompt}", v_out)
+            # The verifier is a working agent too: it saw the task and the rejected result.
+            log_run(node.verify_agent, f"[kiểm chứng bước của {agent_name}] {prompt}", check_answer)
         verified = passed
         if passed or attempt >= node.max_retries:
             break
         attempt += 1
-        await sink({"type": "step_retry", "i": index, "node": node.id, "attempt": attempt})
-        cur_prompt = verify_rubric.step_retry(prompt, out, reason, fixes)
+        await sink({"type": "step_retry", **where, "attempt": attempt})
+        current = verify_rubric.step_retry(prompt, output, reason, fixes)
     if learn:
-        out = learn(node.agent, out)   # bóc NAOTA_LESSON + ghi bộ nhớ TRƯỚC khi out chảy tiếp
+        # Strip NAOTA_LESSON lines into memory before the output flows on.
+        output = learn(node.agent, output)
     if log_run:
-        log_run(node.agent, prompt, out)
+        log_run(node.agent, prompt, output)
+    tries = attempt + 1
     if verified is False:
-        # Still failing after the last retry: the node FAILS instead of passing its output on.
-        msg = _verify_failed_message(index + 1, agent_name, attempt + 1, reason)
-        await sink({"type": "step_error", "i": index, "node": node.id, "content": msg})
-        return {"output": "", "error": msg, "verified": False, "attempts": attempt + 1,
+        # Still failing after the last retry: the node fails instead of passing its output on.
+        message = _verify_failed_message(step_i + 1, agent_name, tries, reason)
+        await sink({"type": "step_error", **where, "content": message})
+        return {"output": "", "error": message, "verified": False, "attempts": tries,
                 "agent_name": agent_name}
-    return {"output": out, "verified": verified, "attempts": attempt + 1,
-            "agent_name": agent_name}
+    return {"output": output, "verified": verified, "attempts": tries, "agent_name": agent_name}
 
 
-# Native tools a workflow step may add to a gated background run with `tools:`. Read-only web
-# lookups only; Bash and Task are never granted this way.
+# Native tools a step may add to a gated background run through `tools:`: read-only web lookups.
+# Bash and Task are never granted this way.
 _STEP_NATIVE_TOOLS = ("WebFetch", "WebSearch")
 
 
 def _step_grant(extra_tools):
-    """(allowlist additions, natives) for the `tools:` one step declares.
+    """(allowlist additions, native tools) for the `tools:` list one step declares.
 
-    Lower-case names are plugin tools (naota_generate_image...), granted one by one through
-    plugins_host.grant_patterns; the tool's own min_mode is still checked against the run's
-    mode at call time, so a step can never lift the level. Upper-case names are native Claude
-    tools, of which only _STEP_NATIVE_TOOLS are accepted."""
-    natives, plugin = [], []
-    for name in extra_tools or ():
-        name = str(name or "").strip()
-        if name in _STEP_NATIVE_TOOLS:
-            natives.append(name)
-        elif name[:1].islower():
-            plugin.append(name)
-    return plugins_host.grant_patterns(plugin) + natives, natives
+    Lower-case names are plugin tools, granted one by one through plugins_host.grant_patterns;
+    each tool's own min_mode is still checked against the run's mode when called, so a step
+    cannot raise its level. Upper-case names are native Claude tools, and only the read-only
+    web ones above are accepted."""
+    natives = []
+    plugins = []
+    for raw in extra_tools or ():
+        tool = str(raw or "").strip()
+        if tool in _STEP_NATIVE_TOOLS:
+            natives.append(tool)
+        elif tool[:1].islower():
+            plugins.append(tool)
+    return plugins_host.grant_patterns(plugins) + natives, natives
+
+
+def _owner_rule_note() -> str:
+    """How an assistant records a lasting rule its owner states (NAOTA_RULE)."""
+    return (
+        "\n# Luật chủ dặn: khi CHỦ nói rõ một luật lâu dài cho vai này (\"từ giờ\", \"luôn\", "
+        "\"đừng bao giờ\", vd \"nhắn Zalo thì không dùng markdown\"), làm theo ngay VÀ kết thúc "
+        "câu trả lời bằng một dòng riêng `NAOTA_RULE: <luật một câu, giữ nguyên ý chủ>`. Naota ghi "
+        f"vào mục `{agent_rules.OWNER_RULES_HEADER}` của file bộ nhớ trên, mục này không bao giờ "
+        "bị tự xoá. CHỈ dùng cho lời chủ dặn; bài học bạn tự rút ra thì vẫn là NAOTA_LESSON. "
+        "Luật đã có trong mục đó thì đừng phát lại.\n"
+    )
 
 
 def _workflow_agent_helpers(brain, tools, mode=None):
-    """Trả (_mk, _agent_sysprompt) dùng CHUNG cho runner cũ và đường graph Phase 10.
+    """(make_engine, agent_prompt, log_run, learn) shared by the linear runner and the graph path.
 
-    Tương đương giữa hai đường phải đến từ việc dùng chung code, không phải từ việc
-    chép cho giống. Mọi thay đổi ở đây tự động áp cho cả hai.
+    The two paths behave alike because they run this same code, not because one was copied
+    from the other; a change here applies to both.
 
-    `mode`: permission level of the run, e.g. the Kanban job's execution_mode. A GATED run (tools is not None) checks
-    the plugin tools a step declares against it (None = "auto"); an UNGATED one gets the hub at it (None = "full").
+    `mode` is the run's permission level (e.g. a Kanban job's execution_mode). A GATED run
+    (tools is not None) checks the plugin tools a step declares against it, defaulting to "auto";
+    an UNGATED run gets the hub at that level, defaulting to "full".
     """
     vault_root = str(_brain_root(brain))
-    gated_mode = str(mode or "auto") if str(mode or "auto") in ("suggest", "auto") else "auto"
-    # Level of an UNGATED run (tools is None): Kanban passes its execution_mode ("full" there); a run started from chat
-    # passes nothing and is the owner's own, so "full", as a chat turn.
+    requested = str(mode or "auto")
+    gated_mode = requested if requested in ("suggest", "auto") else "auto"
+    # Ungated: Kanban passes its execution_mode ("full" there); a run started from chat passes
+    # nothing and belongs to the owner, so it runs at "full" like a chat turn.
     ungated_mode = str(mode or "full").strip().lower()
     if ungated_mode not in ("suggest", "auto", "full"):
         ungated_mode = "suggest"
+    gated = tools is not None
 
-    def _mk(sysprompt, model=None, provider="", extra_tools=(), reasoning=""):
-        # An interactive step whose agent pins no model runs on the owner's MAIN model, like a chat turn
-        #: before this it always fell back to Claude, whatever brain was picked
-        # on the Models page. A pinned agent keeps its pin; the gated background run (tools is not None) stays on
-        # Claude Code by design, see the comment further down, with two exceptions: an agent set to ChatGPT runs on
-        # Codex under the step's own tool list (2026-11-12, the branch right below), one set to Ollama on Ollama under
-        # that list (`_gated_ollama_step`).
+    def effort(reasoning):
+        return reasoning if reasoning in engine.REASONING_LEVELS else "off"
+
+    def reroute_signed_out(prov):
+        """(model, provider) a chat turn would use right now, or None to keep the signed-out card.
+
+        Since 2026-11-12 an ungated step whose card lost its sign-in runs where a chat turn runs
+        (`_chat_provider`: MAIN, or the next usable card) instead of failing every run until the
+        owner signs in again. Nothing saved changes."""
+        try:
+            choice = _chat_provider(cfgmod.read_settings().get("model", {}) or {})
+            if choice[0] and choice[0] != prov:
+                print(f"[workflow] {prov} is signed out: this step runs on {choice[0]}", file=sys.stderr)
+                return str(choice[3] or ""), choice[0]
+        except Exception as e:  # noqa: BLE001 - the step then reports the provider's own error
+            print(f"[workflow] signed-out route {prov}: {type(e).__name__}: {e}", file=sys.stderr)
+        return None
+
+    def gated_codex(model, system_text, extra_tools, reasoning):
+        """Gated step of an agent set to ChatGPT (owner, 2026-11-12): Codex with its rail.
+
+        Read-only sandbox, no native shell, web, sub-agent or app tools, and the hub answers only
+        the step's own tool list at the run's level (`workflow_codex`). None when that cannot be
+        built (no Codex CLI, no hub profile, a tool the list cannot express); the step then takes
+        the gated Claude Code path every such step used before."""
+        try:
+            import workflow_codex
+            granted, _natives = _step_grant(extra_tools)
+            codex = workflow_codex.build(
+                cwd=vault_root, model=_codex_safe_model(model) if model else None,
+                instructions=system_text, allowed=list(tools) + granted, mode=gated_mode,
+                apply_hub=_apply_codex_hub, extra_servers=_codex_user_mcp_servers())
+        except ValueError as e:
+            print(f"[workflow] restricted ChatGPT step runs on Claude Code instead: {e}", file=sys.stderr)
+            return None
+        openai_oauth.write_codex_auth()
+        _apply_step_reasoning(codex, reasoning, codex=True)
+        return codex
+
+    def open_codex(model, system_text, reasoning):
+        """Ungated ChatGPT step: the Codex CLI with the Naota hub, on the normal service tier."""
+        openai_oauth.write_codex_auth()
+        codex = CodexCLI(cwd=vault_root, tag="workflow", model=_codex_safe_model(model),
+                         instructions=system_text)
+        _apply_codex_hub(codex, vault_root)
+        # Steps run in the background, so fast mode never applies to them.
+        codex.extra_config[:] = [
+            item for item in codex.extra_config if not str(item).startswith("service_tier=")
+        ]
+        codex.extra_config.append('service_tier="default"')
+        _apply_step_reasoning(codex, reasoning, codex=True)
+        return codex
+
+    def gated_ollama(prov, model, system_text, granted, reasoning):
+        """Gated step of an agent set to Ollama (local or cloud) runs on Ollama, not on Claude Code.
+
+        The rail moves with it: the hub answers only the step's own tools
+        (`workflow_codex.hub_allowlist`, Read -> naota_read_file...) at the run's level, there is
+        no terminal and no fallback chain, so an unreachable Ollama fails the step with its own
+        error. A grant the list cannot express refuses the step rather than widening it."""
+        import workflow_codex
+        runner = aux_engine._ApiAuxEngine(prov, str(model or ""), system_prompt=system_text,
+                                          vault_root=vault_root, mode=gated_mode, tag="workflow",
+                                          reasoning=effort(reasoning), terminal=False)
+        try:
+            runner.tool_allowlist = workflow_codex.hub_allowlist(granted)
+        except ValueError as e:
+            runner.tool_allowlist = []
+            runner.refuse = localefmt.chu(
+                f"Bước này chạy Ollama nhưng xin một công cụ Ollama không dùng được an toàn ({e}).",
+                f"This step runs on Ollama but asks for a tool Ollama cannot use safely ({e}).")
+        runner.max_wall_s = aux_engine.bg_max_wall_s()
+        return runner
+
+    def claude_step(prov, model, system_text, extra_tools, reasoning):
+        """The Claude Code engine of a step, fenced when gated, hub-connected when not."""
+        granted, natives = _step_grant(extra_tools) if gated else ([], [])
+        allowed = list(tools) + granted if gated else None
+        claude = claude_engine(system_prompt=system_text, cwd=vault_root, tag="workflow",
+                               allowed_tools=allowed)
+        # Only a real Claude Code model goes into this engine. Another vendor's model name here
+        # used to run Claude silently on a name it does not know.
+        own_model = model if prov == "anthropic-cli" else ""
+        claude.model = own_model or _aux_model() or None
+        _apply_step_reasoning(claude, reasoning)
+        if not gated:
+            # Ungated (a workflow from chat, a Kanban `wf:` job at full): the Naota hub at the
+            # run's level, as on the Codex branch. With only naota_vault set, plugins worked but no
+            # MCP registered in Naota did, and the step stopped at its acceptance check.
+            _apply_mcp(claude, mode=ungated_mode, brain=vault_root)
+            claude.naota_vault = vault_root
+            return claude
+        empty_mcp = _empty_mcp_file()
+        if empty_mcp:
+            claude.mcp_config = empty_mcp
+            claude.mcp_strict = True
+        claude.disallowed_tools = [
+            name for name in ("Bash", "WebFetch", "WebSearch", "Task") if name not in natives
+        ]
+        if plugins_host.granted_plugin_tools(allowed):
+            # A granted plugin tool needs the brain (images land in attachments/) and the level
+            # to check its min_mode against.
+            claude.naota_vault = vault_root
+            claude.naota_mode = gated_mode
+        # Shared wall-clock cap of background forks (env NAOTA_BG_MAX_WALL_S, unlimited by
+        # default): a step scanning real data may run past 300 s like a scheduled job.
+        claude.max_wall_s = aux_engine.bg_max_wall_s()
+        return claude
+
+    def make_engine(sysprompt, model=None, provider="", extra_tools=(), reasoning=""):
+        # An interactive step whose agent pins nothing runs on the owner's MAIN model, like a chat
+        # turn (it used to fall back to Claude whatever brain was chosen). A pinned agent keeps its
+        # pin. Gated runs stay on Claude Code by design except two vendors that bring their own
+        # rail: ChatGPT (Codex, 2026-11-12) and Ollama.
         from_main = False
-        if tools is None and not str(model or "").strip() and not str(provider or "").strip():
+        if not gated and not str(model or "").strip() and not str(provider or "").strip():
             main_spec = _effective_main(cfgmod.read_settings())
             model = str(main_spec.get("model") or "")
             provider = str(main_spec.get("provider") or "")
             from_main = True
         prov = _agent_model_provider(model, provider)
         signed_out = bool(_signed_out_until(prov))
-        if signed_out and tools is None:
-            # 2026-11-12: this step's card (the agent's own model, or MAIN) is known to have lost its sign-in. An
-            # ungated step then runs where a chat turn would run right now (`_chat_provider`: MAIN, or the next card
-            # of the usage order that can run), with that card's own model, instead of failing on every run until the
-            # owner signs in again. Nothing saved changes; the agent's model is used again once its card is back.
+        if signed_out and not gated:
+            moved = reroute_signed_out(prov)
+            if moved is not None:
+                model, provider = moved
+                from_main = True
+                prov = _agent_model_provider(model, provider)
+                signed_out = False
+        if prov == "openai-oauth":
+            if gated and not signed_out:
+                codex = gated_codex(model, sysprompt, extra_tools, reasoning)
+                if codex is not None:
+                    # The ChatGPT account with quota; the next one when it runs out.
+                    return _step_engine(codex, "openai-oauth")
+            elif not gated and (model or from_main) and find_codex_cli():
+                return _step_engine(open_codex(model, sysprompt, reasoning), "openai-oauth")
+        if gated and prov in ("ollama", "ollama-local"):
+            granted = list(tools) + _step_grant(extra_tools)[0]
+            return gated_ollama(prov, model, sysprompt, granted, reasoning)
+        claude = claude_step(prov, model, sysprompt, extra_tools, reasoning)
+        # A gated background step must stay on Claude Code: its safety rail is that CLI's own
+        # allowed/disallowed tools, which another vendor's engine (tools via the hub) cannot carry.
+        # This is the behaviour promised in docs/07; ChatGPT and Ollama above are the exceptions.
+        if not gated and prov not in ("anthropic-cli", "openai-oauth"):
+            # Other vendors borrow the background engine builder instead of a second copy:
+            # aux_engine.swap handles keys, availability, hub tools and the fallback chain. It
+            # runs after naota_vault and the system prompt are set because it reads them back.
             try:
-                route = _chat_provider(cfgmod.read_settings().get("model", {}) or {})
-                if route[0] and route[0] != prov:
-                    print(f"[workflow] {prov} is signed out: this step runs on {route[0]}", file=sys.stderr)
-                    model, provider, from_main = str(route[3] or ""), route[0], True
-                    prov, signed_out = _agent_model_provider(model, provider), False
-            except Exception as e:  # noqa: BLE001 - the step then reports the provider's own error, as before
-                print(f"[workflow] signed-out route {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-        if prov == "openai-oauth" and tools is not None and not signed_out:
-            # Gated background step of an agent set to ChatGPT (owner decision 2026-11-12, from PR #1333): run it on
-            # Codex instead of silently on Claude Code. The safety rail moves with it: read-only sandbox, no native
-            # shell, web, sub-agent or app tools, and the Naota hub answers only the step's own tool list at the
-            # run's level (`workflow_codex`). Checked on Codex CLI 0.167.2: with these overrides the request carries
-            # no exec, web or multi-agent tool.
-            # When that environment cannot be built (no Codex CLI, no hub profile, a tool the list cannot express)
-            # the step falls back to the gated Claude Code path below, which is what every such step ran on before,
-            # so a workflow that works today keeps working. The same while ChatGPT is known to be signed out
-            # (`signed_out`, 2026-11-12).
-            try:
-                import workflow_codex
-                allowed, _ = _step_grant(extra_tools)
-                cc = workflow_codex.build(
-                    cwd=vault_root, model=_codex_safe_model(model) if model else None,
-                    instructions=sysprompt, allowed=list(tools) + allowed, mode=gated_mode,
-                    apply_hub=_apply_codex_hub, extra_servers=_codex_user_mcp_servers())
-            except ValueError as e:
-                print(f"[workflow] restricted ChatGPT step runs on Claude Code instead: {e}", file=sys.stderr)
-            else:
-                openai_oauth.write_codex_auth()
-                _apply_step_reasoning(cc, reasoning, codex=True)
-                return _step_engine(cc, "openai-oauth")   # the ChatGPT account with quota, the next one when it runs out
-        if prov == "openai-oauth" and (model or from_main) and tools is None and find_codex_cli():
-            openai_oauth.write_codex_auth()
-            cc = CodexCLI(cwd=vault_root, tag="workflow", model=_codex_safe_model(model),
-                          instructions=sysprompt)
-            _apply_codex_hub(cc, vault_root)
-            # Fast mode: workflow steps run in the background, so force the normal tier.
-            cc.extra_config[:] = [x for x in cc.extra_config if not str(x).startswith("service_tier=")]
-            cc.extra_config.append('service_tier="default"')
-            _apply_step_reasoning(cc, reasoning, codex=True)
-            return _step_engine(cc, "openai-oauth")   # the ChatGPT account with quota, the next one when it runs out
-        if prov in ("ollama", "ollama-local") and tools is not None:
-            return _gated_ollama_step(prov, model, sysprompt, list(tools) + _step_grant(extra_tools)[0], reasoning)
-        allowed, natives = (_step_grant(extra_tools) if tools is not None else ([], []))
-        gated_tools = (list(tools) + allowed) if tools is not None else None
-        c = claude_engine(system_prompt=sysprompt, cwd=vault_root, tag="workflow",
-                          allowed_tools=gated_tools)
-        # Chỉ gán `model` vào engine Claude khi model ĐÚNG LÀ của Claude Code. Model của nhà
-        # khác mà nhét vào đây là Claude nhận một tên nó không hiểu (bug cũ: agent
-        # chọn Gemini/OpenRouter vẫn chạy Claude, im lặng, không ai biết).
-        c.model = ((model if prov == "anthropic-cli" else "") or _aux_model() or None)
-        _apply_step_reasoning(c, reasoning)
-        if tools is not None:
-            _mcpf = _empty_mcp_file()
-            if _mcpf:
-                c.mcp_config = _mcpf
-                c.mcp_strict = True
-            c.disallowed_tools = [x for x in ["Bash", "WebFetch", "WebSearch", "Task"]
-                                  if x not in natives]
-            if plugins_host.granted_plugin_tools(gated_tools):
-                # A plugin tool is granted (the step's `tools:`, or a Kanban "image" job's own
-                # list): the plugin needs the brain (images land in its attachments/) and the
-                # level to check min_mode.
-                c.naota_vault = vault_root
-                c.naota_mode = gated_mode
-            # Trần chung cho fork nền (mặc định không giới hạn, env NAOTA_BG_MAX_WALL_S): một bước
-            # workflow quét dữ liệu thật cũng có thể chạy quá 300s như việc lịch/Kanban.
-            c.max_wall_s = aux_engine.bg_max_wall_s()
-        else:
-            # An ungated step (a workflow run from chat, or a Kanban `wf:` job at `full`) gets the Naota hub at
-            # the run's level, like the Codex branch above (_apply_codex_hub) and like route `auto`. Before, only
-            # naota_vault was set: in-process plugins worked, every MCP registered in Naota did not, so the agent
-            # reported "missing tool" and the job stopped at its acceptance check.
-            _apply_mcp(c, mode=ungated_mode, brain=vault_root)
-            c.naota_vault = vault_root
-        # `tools is not None` = workflow chạy NỀN ở chế độ giới hạn công cụ. Ở đó agent luôn
-        # phải là Claude Code, y như nhánh Codex ngay trên: giới hạn an toàn nằm ở
-        # allowed_tools + disallowed_tools của chính CLI đó, engine nhà khác lấy tool từ hub
-        # nên không mang theo được rào ấy. Đây là hành vi đã hứa trong docs/07, không phải
-        # bỏ sót - đổi nó là nới quyền cho việc chạy nền mà không ai yêu cầu.
-        # Since 2026-11-12 ChatGPT is an exception (branch at the top of this function): its rail is the hub allowlist
-        # plus the read-only Codex sandbox. Ollama is the other one: the hub allowlist and no terminal.
-        # Every other provider still runs gated steps on Claude Code.
-        if tools is None and prov not in ("anthropic-cli", "openai-oauth"):
-            # Nhà khác Claude/Codex: mượn ĐÚNG bộ dựng engine của việc nền thay vì viết bản
-            # thứ hai - aux_engine.swap lo cả key, khả dụng, tool qua hub và chuỗi dự phòng
-            # (nhà đã chọn chết giữa chừng thì lùi về Claude/bộ não chính, không chết lặng).
-            # Gọi SAU khi đã gắn naota_vault/system_prompt vì _build_* đọc lại từ engine này.
-            try:
-                # The assistant's own effort goes with its model. Before, a spec without `reasoning` ran the
-                # assistant's first link at "off" whatever level it set (aux_engine.swap); the fallback links still
-                # take the effort set on their own card.
-                return aux_engine.swap(c, tag="workflow", codex_profile=_write_codex_profile,
+                return aux_engine.swap(claude, tag="workflow", codex_profile=_write_codex_profile,
                                        spec={"provider": prov, "model": (model or ""),
-                                             "reasoning": reasoning if reasoning in engine.REASONING_LEVELS else "off"})
+                                             "reasoning": effort(reasoning)})
             except Exception as e:
-                print(f"[agent engine] {prov}: {type(e).__name__}: {e}", file=__import__('sys').stderr)
-        # Claude Code runs this step (the agent's own choice, a gated background run, or a card that could not be
-        # built): on the Claude account that has quota. Only the account moves, never the provider.
-        return _step_engine(c, "anthropic-cli")
+                print(f"[agent engine] {prov}: {type(e).__name__}: {e}", file=sys.stderr)
+        # Claude Code runs it, on whichever Claude account has quota; only the account moves.
+        return _step_engine(claude, "anthropic-cli")
 
-    def _gated_ollama_step(prov, model, sysprompt, granted, reasoning):
-        """A gated background step of an agent set to Ollama (local or cloud) runs on Ollama, not silently on
-        Claude Code. The rail moves with it, as on the ChatGPT branch: the hub answers only the step's own tools
-        (`workflow_codex.hub_allowlist`, Read -> naota_read_file...) at the run's level, there is no terminal, and there is
-        no fallback chain: Ollama down or unreachable makes the step fail with its own error. A grant the list cannot
-        express refuses the step instead of widening it."""
-        import workflow_codex
-        oe = aux_engine._ApiAuxEngine(prov, str(model or ""), system_prompt=sysprompt, vault_root=vault_root,
-                                      mode=gated_mode, tag="workflow",
-                                      reasoning=reasoning if reasoning in engine.REASONING_LEVELS else "off",
-                                      terminal=False)
-        try:
-            oe.tool_allowlist = workflow_codex.hub_allowlist(granted)
-        except ValueError as e:
-            oe.tool_allowlist = []
-            oe.refuse = localefmt.chu(f"Bước này chạy Ollama nhưng xin một công cụ Ollama không dùng được an toàn ({e}).",
-                                      f"This step runs on Ollama but asks for a tool Ollama cannot use safely ({e}).")
-        oe.max_wall_s = aux_engine.bg_max_wall_s()
-        return oe
+    def agent_prompt(aslug, surface=None, agent_key=None, session_created_at=None, skill_served=False):
+        """(name, system prompt, model, provider) of one agent.
 
-    def _agent_sysprompt(aslug, surface=None, agent_key=None, session_created_at=None, skill_served=False):
-        """`surface` (dm, team, kanban, workflow): where this prompt runs, known by the host. Only with it can an
-        owner-applied procedure overlay (M5) be added; `agent_key`/`session_created_at` narrow it (see
-        _agent_procedure_block)."""
-        ameta, abody = _read_md(_agents_dir(brain) / f"{aslug}.md")
-        amem = _agent_memory(brain, aslug)
-        # A large memory becomes its rules plus a map (agent_recall.py); the rest is searched per message.
-        _recall = _agent_recall_prepare(brain, aslug, amem, ameta)
-        if _recall is not None:
-            amem = _recall.memory_text
-        # Khối bộ nhớ + luật tự bồi đắp chèn VÔ ĐIỀU KIỆN (kể cả khi amem rỗng): điều
-        # kiện `if amem` cũ là bẫy con-gà-quả-trứng - agent chưa có ký ức thì không bao
-        # giờ được bảo là mình CÓ bộ nhớ, nên không bao giờ tạo được ký ức đầu tiên.
-        # Đây là cơ chế "tự thông minh lên LÚC DÙNG": agent tự đúc
-        # bài học ngay trong lượt chạy, KHÔNG có job nền nào quét hàng loạt.
-        mem_path = _brain_memory_dir(brain) / "agents" / aslug / "MEMORY.md"
-        sysprompt = (
-            f"Bạn là agent **{ameta.get('name', aslug)}**.\nVai trò: {ameta.get('role','')}\n{abody}\n\n"
-            f"Skills khả dụng: {', '.join(ameta.get('skills', []) or []) or '(không)'}. Dùng skill khi cần.\n"
-            + _agent_assets_block(brain, ameta)
-            + f"\n# Bộ nhớ của bạn (file: {mem_path}):\n{amem or '(chưa có ký ức nào)'}\n"
-            + (_AGENT_RECALL_NOTE.replace("{slug}", aslug) if (_recall is not None and _recall.indexed) else "")
-            + _AGENT_LESSON_RULE.replace("{cap}", str(_BAI_HOC_TRAN))
-            + "\n# Luật chủ dặn: khi CHỦ nói rõ một luật lâu dài cho vai này (\"từ giờ\", \"luôn\", "
-              "\"đừng bao giờ\", vd \"nhắn Zalo thì không dùng markdown\"), làm theo ngay VÀ kết thúc "
-              "câu trả lời bằng một dòng riêng `NAOTA_RULE: <luật một câu, giữ nguyên ý chủ>`. Naota ghi "
-              f"vào mục `{agent_rules.OWNER_RULES_HEADER}` của file bộ nhớ trên, mục này không bao giờ "
-              "bị tự xoá. CHỈ dùng cho lời chủ dặn; bài học bạn tự rút ra thì vẫn là NAOTA_LESSON. "
-              "Luật đã có trong mục đó thì đừng phát lại.\n"
-            + _AGENT_TOOLKIT_BLOCK
-            + (_agent_procedure_block(brain, aslug, surface, agent_key, session_created_at, skill_served) if surface else "")
-            + "\nLàm việc trong vault. Tập trung hoàn thành nhiệm vụ, trả kết quả rõ ràng, ngắn gọn."
-        )
-        return (ameta.get("name", aslug), sysprompt,
-                (ameta.get("model") or "").strip() or None,
-                (ameta.get("model_provider") or "").strip())
+        `surface` (dm, team, kanban, workflow) says where the prompt runs; only with it can an
+        owner-applied procedure overlay be added, narrowed by `agent_key`/`session_created_at`."""
+        meta, body = _read_md(_agents_dir(brain) / f"{aslug}.md")
+        memory = _agent_memory(brain, aslug)
+        # A large memory becomes its rules plus a map; the rest is searched per message.
+        recall = _agent_recall_prepare(brain, aslug, memory, meta)
+        if recall is not None:
+            memory = recall.memory_text
+        # The memory block and the learning rule go in even when memory is empty: an agent never
+        # told it HAS a memory never writes its first lesson. Learning happens during real work,
+        # never in a background sweep.
+        memory_file = _brain_memory_dir(brain) / "agents" / aslug / "MEMORY.md"
+        display = meta.get("name", aslug)
+        skills = ", ".join(meta.get("skills", []) or []) or "(không)"
+        pieces = [
+            f"Bạn là agent **{display}**.\nVai trò: {meta.get('role', '')}\n{body}\n\n",
+            f"Skills khả dụng: {skills}. Dùng skill khi cần.\n",
+            _agent_assets_block(brain, meta),
+            f"\n# Bộ nhớ của bạn (file: {memory_file}):\n{memory or '(chưa có ký ức nào)'}\n",
+        ]
+        if recall is not None and recall.indexed:
+            pieces.append(_AGENT_RECALL_NOTE.replace("{slug}", aslug))
+        pieces += [
+            _LESSON_RULE.replace("{cap}", str(_BAI_HOC_TRAN)),
+            _owner_rule_note(),
+            _TOOLKIT_RULES,
+        ]
+        if surface:
+            pieces.append(_agent_procedure_block(brain, aslug, surface, agent_key,
+                                                 session_created_at, skill_served))
+        pieces.append("\nLàm việc trong vault. Tập trung hoàn thành nhiệm vụ, trả kết quả rõ ràng, ngắn gọn.")
+        return (display, "".join(pieces),
+                (meta.get("model") or "").strip() or None,
+                (meta.get("model_provider") or "").strip())
 
-    def _own_reasoning(aslug):
+    def own_reasoning(aslug):
         try:
             return _agent_own_reasoning(_read_md(_agents_dir(brain) / f"{aslug}.md")[0])
-        except Exception:  # noqa: BLE001 - an unreadable assistant file means "no level set"
+        except Exception:  # noqa: BLE001 - an unreadable file means "no level set"
             return ""
-    # Read by _step_reasoning_kw at the step call sites. An attribute, not a fifth return value: the 4-tuple of
-    # _agent_sysprompt is unpacked in a dozen places (chat, team, Kanban) that have their own reasoning rule.
-    _agent_sysprompt.own_reasoning = _own_reasoning
-    # The [RECALLED MEMORY] block of one agent for one task (agent_recall.py), read by the graph step
-    # runner, which knows the task but not the brain.
-    _agent_sysprompt.recall = lambda aslug, query: _agent_recall_block(brain, aslug, query)
 
-    def _log_run(aslug, task, out):
+    # Attributes rather than extra return values: the 4-tuple of agent_prompt is unpacked in many
+    # places (chat, team, Kanban) that have their own rules. `own_reasoning` is read by
+    # _step_reasoning_kw; `recall` gives the graph step runner, which knows the task but not the
+    # brain, the recalled-memory block of one agent for one task.
+    agent_prompt.own_reasoning = own_reasoning
+    agent_prompt.recall = lambda aslug, query: _agent_recall_block(brain, aslug, query)
+
+    def log_run(aslug, task, out):
         _log_agent_run(brain, aslug, task, out)
 
-    def _learn(aslug, out):
-        """Bóc NAOTA_LESSON khỏi output, ghi vào bộ nhớ agent, trả output ĐÃ SẠCH
-        (marker không được chảy vào {{prev}} của bước sau hay lên UI)."""
-        # NAOTA_RULE ở đây (bước workflow, việc nền) KHÔNG có chủ đang nói chuyện trực tiếp nên
-        # không đủ căn cứ là luật chủ dặn: bóc khỏi output, chỉ giữ làm bài học khi qua cổng bằng chứng
-        # (_rules_without_owner). Đường chat với chủ (_ket_luot_agent) bóc NAOTA_RULE TRƯỚC khi gọi tới đây.
+    def learn(aslug, out):
+        """Strip NAOTA_LESSON lines from a step's output into the agent's memory; return the clean
+        output so no marker reaches {{prev}} of the next step or the screen."""
+        # A NAOTA_RULE in a background step has no owner speaking behind it, so it is not an owner
+        # rule: it survives only as a lesson that passes the evidence gate. The owner chat path
+        # (_ket_luot_agent) strips NAOTA_RULE before it gets here.
         rules, out = agent_rules.extract_rules(out or "")
-        lessons, sach = _boc_bai_hoc(out or "")
+        lessons, clean = _boc_bai_hoc(out or "")
         lessons = lessons + _rules_without_owner(rules, f"workflow {aslug}")
-        if not lessons:
-            return sach   # a lesson line the gate dropped leaves the output too, never only the stored ones
-        if memory_control.learning_enabled(_brain_memory_dir(brain)):   # off = strip, do not write
+        # Learning switched off means strip but do not write.
+        if lessons and memory_control.learning_enabled(_brain_memory_dir(brain)):
             _ghi_bai_hoc(brain, aslug, lessons)
-        return sach
+        return clean
 
-    return _mk, _agent_sysprompt, _log_run, _learn
+    return make_engine, agent_prompt, log_run, learn
 
 
-# How an agent learns while it works (after Harness2, github.com/google-research/harness2): a lesson names the situation
-# it applies to, the operation to perform, and what THIS run showed. `lesson_format` drops a line without evidence, so
-# the rule says so: a guess the model is told will be discarded is a guess it stops writing.
-_AGENT_LESSON_RULE = (
+# How an agent learns while it works (after Harness2, github.com/google-research/harness2): a
+# lesson names its situation, the action, and what THIS run showed. `lesson_format` discards a
+# line without evidence, and the rule says so, since a model told guesses are dropped stops guessing.
+_LESSON_RULE = (
     "\n# Learning while you work\n"
     "When this task taught you something REUSABLE for this role (a better way to work, a mistake to avoid, a fact about "
     "the owner's setup you checked), end your answer with at most 2 separate lines, each exactly:\n"
@@ -16484,13 +16638,14 @@ _AGENT_LESSON_RULE = (
 )
 
 
-# Khối chèn vào prompt của MỌI agent (chat trực tiếp lẫn bước workflow). Sinh ra từ một cuộc
-# chat thật: agent "Biên tập viên" từ chối đẩy file lên Drive vì "ngoài phạm vi Biên
-# tập viên", bảo chủ "tự copy lệnh sang agent Đăng tải"; khi chủ nới prompt thì nó BỊA rằng đã
-# "bàn giao cho chuyên viên dang_tai" (không có agent nào tên vậy, không gọi tool nào) và hẹn
-# "có kết quả em báo lại ngay". Vai chuyên môn chỉ là CÁCH LÀM, không phải hàng rào công cụ:
-# agent chạy trên cùng hub tool với Naota. Ba luật dưới chốt đúng ba lỗi đó.
-_AGENT_TOOLKIT_BLOCK = (
+# Added to the prompt of EVERY agent, in chat and in workflow steps. It comes from a real chat: a
+# specialist agent refused to upload a file because it was "outside its role", told the owner to
+# copy the command to another agent, then invented a hand-over to a colleague that does not exist
+# and promised to report back. A role is a way of working, not a fence around tools: agents share
+# Naota's hub. The three rules below close exactly those three failures.
+_TWO_WAYS_LINE = ("Chỉ hai lối đúng: làm xong ngay trong lượt và trả kết quả thật, hoặc giao việc nền / nhắc hẹn rồi "
+                  "nói rõ đã giao gì, kết quả về đâu. Không làm được cả hai thì nói thẳng là chưa làm.")
+_TOOLKIT_RULES = (
     "\n# Công cụ và giới hạn thật của bạn\n"
     "- Vai trò ở trên là CHUYÊN MÔN CHÍNH, không phải hàng rào. Bạn có TOÀN BỘ bộ công cụ của "
     "Naota qua hub: đọc/ghi file trong brain (`naota_read_file`, `naota_write_file`, "
@@ -16508,79 +16663,84 @@ _AGENT_TOOLKIT_BLOCK = (
     "hồi\". Thiếu kết nối (ví dụ chưa nối Drive) thì kiểm tra bằng `naota_connections` trước, "
     "rồi nói đúng cái đang thiếu.\n"
     "- Lượt trả lời của bạn KẾT THÚC khi bạn nói xong, không ai đánh thức bạn làm nốt. Không hẹn "
-    "\"có kết quả em báo lại\", \"sếp chờ em chút\". " + "Chỉ hai lối đúng: làm xong ngay trong lượt và "
-    "trả kết quả thật, hoặc giao việc nền / nhắc hẹn rồi nói rõ đã giao gì, kết quả về đâu. "
-    "Không làm được cả hai thì nói thẳng là chưa làm.\n"
+    "\"có kết quả em báo lại\", \"sếp chờ em chút\". " + _TWO_WAYS_LINE + "\n"
     # 2026-11-15 (owner): asked to improve, an assistant may change itself and the whole system, with undo.
     "- CHỦ bảo cải tiến (chính bạn, trợ lý khác, skill, quy trình, cả Naota): làm luôn bằng `naota_improve` "
     "(op=save có sao lưu cho file của bạn agents/<slug>.md, skill, workflow, bộ nhớ; op=source để sửa mã nguồn "
     "Naota qua GitHub; op=update để máy lên bản mới), rồi báo đổi gì và mã hoàn tác. Không ai yêu cầu thì "
     "không tự sửa, chỉ đề xuất.\n"
 )
-# Câu "chỉ hai lối" ở trên ĐÚNG khi trợ lý chưa bật Cộng hưởng. Bật rồi thì có lối thứ ba (naota_goal); để nguyên câu
-# cũ là bảo model rằng lối đó không tồn tại (review A1 tích hợp, P1-1). Thay đúng câu đó, chỉ trong phiên trò chuyện.
-_AGENT_HAI_LOI = ("Chỉ hai lối đúng: làm xong ngay trong lượt và trả kết quả thật, hoặc giao việc nền / nhắc hẹn rồi "
-                  "nói rõ đã giao gì, kết quả về đâu. Không làm được cả hai thì nói thẳng là chưa làm.")
-_AGENT_BA_LOI = ("Ba lối đúng: làm xong ngay trong lượt và trả kết quả thật; giao việc nền / nhắc hẹn rồi nói rõ đã "
-                 "giao gì, kết quả về đâu; hoặc, khi chủ giao trách nhiệm theo đuổi tới khi đạt, lập mục tiêu bằng "
-                 "naota_goal rồi nói rõ Naota làm tiếp ở nền trong hạn mức và kết quả tự về khung chat này. Không "
-                 "làm được lối nào thì nói thẳng là chưa làm.")
+# "Two ways" is true while Resonance is off for the assistant. Once on, a third way exists
+# (naota_goal), and leaving the old line would tell the model it does not; the chat prompt swaps
+# exactly that line, in conversations only.
+_THREE_WAYS_LINE = ("Ba lối đúng: làm xong ngay trong lượt và trả kết quả thật; giao việc nền / nhắc hẹn rồi nói rõ đã "
+                    "giao gì, kết quả về đâu; hoặc, khi chủ giao trách nhiệm theo đuổi tới khi đạt, lập mục tiêu bằng "
+                    "naota_goal rồi nói rõ Naota làm tiếp ở nền trong hạn mức và kết quả tự về khung chat này. Không "
+                    "làm được lối nào thì nói thẳng là chưa làm.")
+
+
+def _owner_channel_phrase(channel) -> str:
+    """Where the owner is talking from, as the closing line of an assistant's chat prompt says it."""
+    if channel == "cli":
+        return "through the Naota CLI (a terminal or HTTP /chat)"
+    if channel == "telegram":
+        return "on Telegram"
+    if channel == "inbox":
+        return ("in the \"Bàn với Agent\" panel of the Conversations page (Hội thoại) on the Naota dashboard, right "
+                "next to the chat with one customer you answer through the chatbot")
+    if channel == "voice":
+        return ("in a voice call on the Naota dashboard (your chat on the Partners page, Cộng sự); what you write is "
+                "read aloud, so keep it short and use no tables")
+    return "on the Naota dashboard (the Partners page, Cộng sự)"
 
 
 def _agent_chat_prompt(brain, slug, channel="dashboard", conv_sid="", skill_served=False) -> str:
-    """System prompt khi CHỦ chat trực tiếp với một trợ lý ở trang Cộng sự.
+    """System prompt for the OWNER chatting directly with one assistant (Partners page).
 
-    Là ĐÚNG prompt mà workflow dùng cho trợ lý đó (vai, thân file, kỹ năng, bộ nhớ riêng, luật
-    NAOTA_LESSON), cộng một câu nói rõ đây là trò chuyện chứ không phải một bước quy trình.
-    Cố ý KHÔNG nối CLAUDE.md, bộ nhớ của chủ hay khối kênh: người dùng đang muốn nói chuyện với
-    "Người viết", không phải với Naota đội mũ Người viết.
+    It is the very prompt a workflow uses for that assistant (role, file body, skills, own memory,
+    NAOTA_LESSON rule) plus a line saying this is a conversation, not a workflow step. CLAUDE.md,
+    the owner's memory and the channel block are left out on purpose: the owner wants to talk to
+    that assistant, not to Naota wearing its hat.
 
-    `channel`: "dashboard" (the Partners page), "cli" (POST /chat with `agent`), "telegram" (the
-    owner's bot, `@<agent>` or /agent) or "voice" (a voice call from the partner's chat,
-    `_voice_ask_naota`). Only the closing line that tells the agent where the owner is talking from changes; the CLI and Telegram engines append their own channel block after this
-    prompt.
+    `channel`: "dashboard" (Partners page), "cli" (POST /chat with `agent`), "telegram" (`@<agent>`
+    or /agent on the owner's bot), "inbox" (the Conversations page panel) or "voice" (a voice call
+    from the partner chat, `_voice_ask_naota`). Only the closing line changes; the CLI and
+    Telegram engines append their own channel block after this prompt.
     """
     if not (_agents_dir(brain) / f"{slug}.md").exists():
         raise FileNotFoundError(slug)
-    _mk, _agent_sysprompt, _log, _learn = _workflow_agent_helpers(brain, None)
-    pin = _dm_session_pin(conv_sid)
-    # A conversation keeps the procedure it began with (M5, I10): it dates from its pin, else its session row.
-    # `skill_served`: only the dashboard turn on an in-process API engine reads the skill overlay (M6 bundles).
-    _name, sysprompt, _model, _prov = _agent_sysprompt(slug, "dm", (pin or {}).get("agent_key"),
-                                                       _dm_session_started(conv_sid, pin), skill_served)
-    # Cộng hưởng theo quyền của LƯỢT (ngữ cảnh lượt do host gắn): trợ lý đang bật thì có dòng gợi ý và câu ba lối;
-    # tắt, hay không có lượt, thì prompt y như trước A1.
+    agent_prompt = _workflow_agent_helpers(brain, None)[1]
+    pin = _dm_session_pin(conv_sid) or {}
+    # A conversation keeps the procedure it started with: dated from its pin, else its session row.
+    # `skill_served`: only a dashboard turn on an in-process API engine reads the skill overlay.
+    name, prompt, _model, _provider = agent_prompt(
+        slug, "dm", pin.get("agent_key"), _dm_session_started(conv_sid, pin or None), skill_served)
+    # Resonance follows the TURN's permission: with it on, the hint line and the "three ways" rule;
+    # off, or outside a turn, the prompt is exactly what it was before.
     if _resonance_turn_enabled(brain):
-        sysprompt = (sysprompt.replace(_AGENT_HAI_LOI, _AGENT_BA_LOI)
-                     + "\n# Resonance (on for you)\n- " + _RESONANCE_GOAL_HINT + "\n")
-    # Written in English (docs/quy-uoc-dev.md, prompt text), when the inbox panel joined the channels.
-    where = ("through the Naota CLI (a terminal or HTTP /chat)" if channel == "cli"
-             else "on Telegram" if channel == "telegram"
-             else "in the \"Bàn với Agent\" panel of the Conversations page (Hội thoại) on the Naota dashboard, right "
-                  "next to the chat with one customer you answer through the chatbot" if channel == "inbox"
-             else "in a voice call on the Naota dashboard (your chat on the Partners page, Cộng sự); what you write is "
-                  "read aloud, so keep it short and use no tables" if channel == "voice"
-             else "on the Naota dashboard (the Partners page, Cộng sự)")
-    # the dashboard chat id, so a chat_id/owner_chat the model passes names this chat. An agent DM never had
-    # the channel block or the `[Phiên chat: ...]` header, so its jobs used to report to Naota Core.
-    # A voice call runs in that same dashboard chat, so its jobs report there too.
-    phien = (f" This chat is `web:{conv_sid}`: background jobs (`naota_task`), reminders and recurring jobs "
-             "(`naota_schedule`) created here report their results back to this very chat; reminders and recurring "
-             "jobs run in your own role when they are due."
-             if channel in ("dashboard", "voice", "inbox") and conv_sid else "")
-    return (sysprompt + _agent_builder_block(brain) + _agent_identity_block(_name)
-            + f"\n\n# Channel: you are talking directly with your owner {where}. "
-            "Answer as in a conversation, in the language the owner is using; no task-style report unless you were "
-            "given a specific job." + phien
-            + (_DM_REACT_HINT if channel == "dashboard" and conv_sid else ""))
+        prompt = prompt.replace(_TWO_WAYS_LINE, _THREE_WAYS_LINE)
+        prompt += "\n# Resonance (on for you)\n- " + _RESONANCE_GOAL_HINT + "\n"
+    # Give the chat id, so a chat_id/owner_chat the model passes names this chat (a voice call runs
+    # in the same dashboard chat). Without it an assistant's jobs reported to Naota Core.
+    this_chat = ""
+    if conv_sid and channel in ("dashboard", "voice", "inbox"):
+        this_chat = (f" This chat is `web:{conv_sid}`: background jobs (`naota_task`), reminders and recurring jobs "
+                     "(`naota_schedule`) created here report their results back to this very chat; reminders and "
+                     "recurring jobs run in your own role when they are due.")
+    closing = (f"\n\n# Channel: you are talking directly with your owner {_owner_channel_phrase(channel)}. "
+               "Answer as in a conversation, in the language the owner is using; no task-style report unless you "
+               "were given a specific job." + this_chat)
+    if channel == "dashboard" and conv_sid:
+        closing += _DM_REACT_HINT
+    return prompt + _agent_builder_block(brain) + _agent_identity_block(name) + closing
 
 
 def _agent_identity_block(name) -> str:
-    """Who the assistant is in a chat with the owner: a partner inside Naota, not a bare model.
+    """Who the assistant is when talking to its owner: a partner inside Naota, not a bare model.
 
-    The assistant prompt opens with its name and role but never said where it lives. On Codex an assistant asked
-    "who are you" answered that it was ChatGPT and an API engine's own "you run on model
-    X" fact pulled the same way. Answering with the engine stays right when the owner asks which MODEL it runs on."""
+    The prompt opened with name and role but never said where the assistant lives, so on Codex it
+    answered "who are you" with ChatGPT, and an API engine's "you run on model X" pulled the same
+    way. Naming the engine is still right when the owner asks which MODEL is running."""
     return (
         "\n# Bạn là ai\n"
         f"- Bạn là {name}, một cộng sự (trợ lý chuyên trách) trong NAOTA, hệ trợ lý AI cá nhân của chủ. Naota là "
@@ -16592,150 +16752,178 @@ def _agent_identity_block(name) -> str:
 
 
 def _background_agent_prompt(brain, slug) -> str:
-    """system prompt of a reminder or loop made in a partner chat, so it does its job AS that assistant (role,
-    file body, assets, memory, owner rules) instead of as plain Naota. No procedure overlay: that belongs to a surface
-    the host knows (dm, team, workflow). Raises FileNotFoundError when the assistant file is gone; the caller then
-    runs the job as Naota."""
+    """Prompt of a reminder or loop created in a partner chat, so the job runs AS that assistant
+    (role, body, assets, memory, owner rules) rather than as plain Naota. There is no procedure
+    overlay, which belongs to a surface the host knows. FileNotFoundError when the assistant file
+    is gone; the caller then runs the job as Naota."""
     if not (_agents_dir(brain) / f"{slug}.md").is_file():
         raise FileNotFoundError(slug)
-    _mk, _agent_sysprompt, _log, _learn = _workflow_agent_helpers(brain, None)
-    return (_agent_sysprompt(slug)[1] + _agent_builder_block(brain)
+    base = _workflow_agent_helpers(brain, None)[1](slug)[1]
+    return (base + _agent_builder_block(brain)
             + "\n\n# Kênh: đây là việc nền chủ đã hẹn từ khung chat với bạn, không có ai ngồi cạnh. "
             "Kết quả bạn viết sẽ được gửi về khung chat đó.")
 
 
 def _finish_background_agent_run(brain, slug, task, out) -> str:
-    """after a background run as an assistant: NAOTA_LESSON lines go to its memory and the run to its log, like
-    a workflow step; the cleaned text is what gets posted."""
-    _mk, _agent_sysprompt, _log, _learn = _workflow_agent_helpers(brain, None)
-    clean = _learn(slug, out)
+    """After a background run as an assistant: lessons go to its memory and the run to its log, as
+    for a workflow step. Returns the cleaned text that gets posted."""
+    _make, _prompt, log_run, learn = _workflow_agent_helpers(brain, None)
+    cleaned = learn(slug, out)
     try:
-        _log(slug, task, clean)
-    except Exception as _e:  # noqa: BLE001 - the log is a bonus
-        print(f"[agent bg log] {slug}: {type(_e).__name__}: {_e}", file=sys.stderr)
-    return clean
+        log_run(slug, task, cleaned)
+    except Exception as e:  # noqa: BLE001 - the run log is optional
+        print(f"[agent bg log] {slug}: {type(e).__name__}: {e}", file=sys.stderr)
+    return cleaned
+
+
+def _resonance_store_present() -> bool:
+    """Whether the identity store is open or exists on disk; reads must not create it."""
+    return _RESONANCE_STORE is not None or (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file()
 
 
 def _dm_session_pin(conv_sid):
-    """The session -> agent pin of a private chat, or None (no session yet, no identity store, any error)."""
+    """The session-to-agent pin of a private chat; None without a session, a store, or on error."""
     if not conv_sid:
         return None
     try:
-        if _RESONANCE_STORE is None and not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file():
+        if not _resonance_store_present():
             return None
         return _resonance_store().session_pin(conv_sid)
-    except Exception as _e:  # noqa: BLE001
-        print(f"[dm session pin] {type(_e).__name__}: {_e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f"[dm session pin] {type(e).__name__}: {e}", file=sys.stderr)
         return None
 
 
 def _dm_session_started(conv_sid, pin=None):
-    """When a private chat began: its agent pin, else its session row; None for a session not stored yet."""
+    """When a private chat began: from its pin, else its session row; None if not stored yet."""
     if pin and pin.get("created_at"):
         return pin["created_at"]
     if not conv_sid:
         return None
     try:
-        row = get_store().get_session(conv_sid)
-        return float(row["created_at"]) if row and row.get("created_at") else None
-    except Exception as _e:  # noqa: BLE001
-        print(f"[dm session start] {type(_e).__name__}: {_e}", file=sys.stderr)
+        row = get_store().get_session(conv_sid) or {}
+        started = row.get("created_at")
+        return float(started) if started else None
+    except Exception as e:  # noqa: BLE001
+        print(f"[dm session start] {type(e).__name__}: {e}", file=sys.stderr)
         return None
 
 
-def _agent_overlay(brain, slug, surface, agent_key=None, session_created_at=None, skill_served=False) -> tuple:
-    """M5: (overlay id, prompt block) of this assistant's owner-applied procedure on this surface, or ("", "").
+def _read_if_file(path) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
 
-    The key is the caller's (session pin, team member, Kanban job) or the slug's live identity; never registered here.
-    Any failure keeps the canonical prompt: an overlay is an improvement, never a reason for a turn to fail."""
+
+def _agent_overlay(brain, slug, surface, agent_key=None, session_created_at=None, skill_served=False) -> tuple:
+    """(overlay id, prompt block) of the owner-applied procedure for this assistant on this
+    surface, or ("", "").
+
+    The key comes from the caller (session pin, team member, Kanban job) or the slug's live
+    identity and is never registered here. Any failure keeps the canonical prompt: an overlay
+    improves a turn, it is never a reason for one to fail."""
     try:
         import improvement_agent
         root = _brain_key(brain)
-        path = _agent_md_path(root, slug)
-        key = agent_key or (_agent_jobs_key(root, slug) if path is not None else None)
-        if path is None or not key:
+        agent_file = _agent_md_path(root, slug)
+        if agent_file is None:
             return "", ""
-        mem = _brain_memory_dir(brain) / "agents" / slug / "MEMORY.md"
+        key = agent_key or _agent_jobs_key(root, slug)
+        if not key:
+            return "", ""
+        memory_file = _brain_memory_dir(brain) / "agents" / slug / "MEMORY.md"
+
+        def reconcile():
+            owner = resonance_store.Principal("owner", "owner", str(Path(root).resolve(strict=True)))
+            return _improvement_agents().reconcile(owner)
+
         return improvement_agent.effective_overlay(
-            root, key, surface, agent_text=path.read_text(encoding="utf-8"),
-            memory_text=mem.read_text(encoding="utf-8") if mem.is_file() else "", session_created_at=session_created_at,
-            skill_served=skill_served, on_drift=lambda: _improvement_agents().reconcile(resonance_store.Principal(
-                "owner", "owner", str(Path(root).resolve(strict=True)))))
-    except Exception as _e:  # noqa: BLE001
-        print(f"[agent procedure] {slug}: {type(_e).__name__}: {_e}", file=sys.stderr)
+            root, key, surface, agent_text=agent_file.read_text(encoding="utf-8"),
+            memory_text=_read_if_file(memory_file), session_created_at=session_created_at,
+            skill_served=skill_served, on_drift=reconcile)
+    except Exception as e:  # noqa: BLE001
+        print(f"[agent procedure] {slug}: {type(e).__name__}: {e}", file=sys.stderr)
         return "", ""
 
 
 def _agent_procedure_block(brain, slug, surface, agent_key=None, session_created_at=None, skill_served=False) -> str:
-    return _agent_overlay(brain, slug, surface, agent_key, session_created_at, skill_served)[1]
+    _overlay_id, block = _agent_overlay(brain, slug, surface, agent_key, session_created_at, skill_served)
+    return block
 
 
 def _stage_learned_procedure(brain, slug, text, source="learn"):
-    """learn.py seam (M5, spec 8.3): procedure id when the assistant has an active overlay, else None (live write as
-    before). A store failure for an enrolled assistant refuses rather than writing live."""
+    """Seam for learn.py: the procedure id when the assistant has an active overlay, else None
+    (the caller writes live as before). For an enrolled assistant a store failure refuses rather
+    than falling back to a live write."""
     try:
         if _improvement_read_store() is None:
             return None
-        principal = resonance_store.Principal("owner", "owner", str(Path(_brain_root(brain)).resolve(strict=True)))
-        service = _improvement_agents()
-        if not service.enrolled(principal, slug):
+        owner = resonance_store.Principal("owner", "owner", str(Path(_brain_root(brain)).resolve(strict=True)))
+        procedures = _improvement_agents()
+        if not procedures.enrolled(owner, slug):
             return None
-    except Exception as _e:  # noqa: BLE001 - enrollment unknown: the overlay cannot be served either
-        print(f"[agent procedure stage] {slug}: {type(_e).__name__}: {_e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 - enrollment unknown, so no overlay can be served either
+        print(f"[agent procedure stage] {slug}: {type(e).__name__}: {e}", file=sys.stderr)
         return None
     try:
-        staged = service.stage_learned(principal, slug, text, source=source)
+        staged = procedures.stage_learned(owner, slug, text, source=source)
     except ValueError:
         raise
-    except Exception as _e:  # noqa: BLE001 - enrolled but the candidate could not be stored: never write live
-        print(f"[agent procedure stage] {slug}: {type(_e).__name__}: {_e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 - enrolled but not stored: never write live
+        print(f"[agent procedure stage] {slug}: {type(e).__name__}: {e}", file=sys.stderr)
         raise ValueError("agent_procedure_unavailable") from None
-    return staged["procedure_id"] if staged else None
+    if not staged:
+        return None
+    return staged["procedure_id"]
 
 
 def _improvement_agents():
     import improvement_agent
-    return improvement_agent.AgentProcedures(_improvement_write_store(), agent_key=_improvement_agent_key,
-                                             read_agent=_improvement_read_agent)
+    return improvement_agent.AgentProcedures(
+        _improvement_write_store(),
+        agent_key=_improvement_agent_key,
+        read_agent=_improvement_read_agent,
+    )
 
 
 def _agent_review_proposals(agent_key):
-    """Open self-review ideas of one assistant (agent_review proposals): drafts for the owner's procedure text."""
+    """Open self-review ideas of one assistant: drafts for the owner's procedure text."""
     try:
         store = _pulse_store()
-        return agent_review.open_proposals(store, agent_key) if store is not None and agent_key else []
-    except Exception as _e:  # noqa: BLE001
-        print(f"[agent review proposals] {type(_e).__name__}: {_e}", file=sys.stderr)
+        if store is None or not agent_key:
+            return []
+        return agent_review.open_proposals(store, agent_key)
+    except Exception as e:  # noqa: BLE001
+        print(f"[agent review proposals] {type(e).__name__}: {e}", file=sys.stderr)
         return []
 
 
 def _improvement_agent_key(root, slug, register):
-    return (_agent_jobs_key(root, slug, register=register) or "") if _agent_md_path(root, slug) is not None else ""
+    if _agent_md_path(root, slug) is None:
+        return ""
+    return _agent_jobs_key(root, slug, register=register) or ""
 
 
 def _improvement_read_agent(root, slug):
-    path = _agent_md_path(root, slug)
-    if path is None:
+    agent_file = _agent_md_path(root, slug)
+    if agent_file is None:
         raise FileNotFoundError("agent_unavailable")
-    mem = _brain_memory_dir(root) / "agents" / slug / "MEMORY.md"
-    return path.read_text(encoding="utf-8"), (mem.read_text(encoding="utf-8") if mem.is_file() else "")
+    memory_file = _brain_memory_dir(root) / "agents" / slug / "MEMORY.md"
+    return agent_file.read_text(encoding="utf-8"), _read_if_file(memory_file)
 
 
 def _agent_builder_block(brain) -> str:
-    """Where and how to build agents, workflows and skills, for a chat with an assistant.
+    """Where and how to create agents, workflows and skills, for a chat with an assistant.
 
-    `_agent_chat_prompt` leaves CLAUDE.md and the "LỚP AGENTIC" block out on purpose, and those were the only places
-    that named these paths. Claude Code still found its way (it runs inside the brain folder and loads the
-    naota-builder skill natively), but an API engine only knows what the prompt says: asked to create an agent or
-    give one a model, it answered that it could not. Every line here is a hub tool or
-    a vault path every engine reaches.
+    `_agent_chat_prompt` leaves out CLAUDE.md and the "LỚP AGENTIC" block, the only places that
+    named these paths. Claude Code still coped (it runs in the brain folder and loads the
+    naota-builder skill natively), but an API engine knows only what the prompt says and replied
+    that it could not create an agent. Every line here is a hub tool or a vault path any engine reaches.
     """
-    root = _brain_root(brain)
+    loops_dir = Path(_brain_root(brain)) / "Naota" / "loops"
     return (
         "\n# Tạo năng lực mới khi chủ nhờ (mọi engine, kể cả engine API)\n"
         f"- Trước khi tạo, nạp mẫu chuẩn: `naota_use_skill` name=naota-builder, rồi ghi bằng `naota_write_file` "
         f"đường dẫn TUYỆT ĐỐI: agent `{_agents_dir(brain)}/<slug>.md`, workflow `{_workflows_dir(brain)}/<slug>.md`, "
-        f"skill `{_skills_dir(brain)}/<slug>/SKILL.md`, loop `{Path(root) / 'Naota' / 'loops'}/<slug>.md`.\n"
+        f"skill `{_skills_dir(brain)}/<slug>/SKILL.md`, loop `{loops_dir}/<slug>.md`.\n"
         "- Tạo trợ lý kèm model riêng, hay đổi model của trợ lý đang có: tool `naota_team` op=create_agent / "
         "op=set_agent_model (slug, model, model_provider). Chưa thấy tool thì tìm bằng `naota_search_tools`.\n"
         "- Nhắc hẹn, việc định kỳ: `naota_schedule`. Đừng nói là không tạo được khi các tool trên có sẵn.\n"
@@ -16743,134 +16931,152 @@ def _agent_builder_block(brain) -> str:
 
 
 def _dm_feedback_prompt(brain, slug, conv_sid) -> str:
-    """T2 (thiết kế 4.3): khối "Phản hồi gần đây của chủ" cho lượt `agent:<slug>`, CHỈ của agent này (ngữ cảnh
-    `dm:<agent_key>`, mọi phiên chat riêng của agent gộp chung). Mã agent tra theo ghim của phiên, không thì dòng sống
-    của slug; chưa có kho resonance.sqlite3 thì không tạo kho chỉ để đọc. Lỗi thì rỗng, không làm hỏng lượt."""
+    """The "recent feedback from the owner" block of an `agent:<slug>` turn, for this assistant
+    only (context `dm:<agent_key>`, all its private chats together). The key comes from the
+    session pin, else the slug's live row; no store is created just to read. Empty on error."""
     try:
-        if _RESONANCE_STORE is None and not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file():
+        if not _resonance_store_present():
             return ""
-        rs = _resonance_store()
-        pin = rs.session_pin(conv_sid) if conv_sid else None
-        key = pin["agent_key"] if pin else ((rs.agent(_brain_key(brain), slug) or {}).get("agent_key") or "")
+        store = _resonance_store()
+        pin = store.session_pin(conv_sid) if conv_sid else None
+        if pin:
+            key = pin["agent_key"]
+        else:
+            key = (store.agent(_brain_key(brain), slug) or {}).get("agent_key") or ""
         if not key:
             return ""
         return feedback_projector.dm_feedback_block(get_store(), key)
-    except Exception as _e:   # noqa: BLE001
-        print(f"[dm feedback block] {type(_e).__name__}: {_e}", file=sys.stderr)
+    except Exception as e:   # noqa: BLE001
+        print(f"[dm feedback block] {type(e).__name__}: {e}", file=sys.stderr)
         return ""
 
 
 def _agent_turn_system_prompt(brain, slug, conv_sid, channel="dashboard") -> str:
-    """System prompt của một lượt chat riêng với trợ lý (`agent:<slug>`): prompt trợ lý, khối project của cuộc (nếu
-    có), khối phiên, và khối phản hồi reaction gần đây của chủ cho ĐÚNG trợ lý này (T2), và bài học phạm vi chat
-    riêng + chung (T3 phần L).
+    """System prompt of one private turn with an assistant (`agent:<slug>`): its chat prompt, the
+    chat's project block, the session block, the owner's recent reactions to THIS assistant, and
+    its private plus shared lessons.
 
-    `channel` as in `_agent_chat_prompt`: the CLI agent turn (`_cli_agent_prompt`) uses this same composition."""
-    return (_agent_chat_prompt(brain, slug, channel, conv_sid)
-            + _agent_project_block(slug, conv_sid)
-            + _session_block(conv_sid)
-            + _dm_feedback_prompt(brain, slug, conv_sid)
-            + _dm_lessons_prompt(brain, slug, conv_sid))
+    `channel` as in `_agent_chat_prompt`; the CLI agent turn uses this same composition."""
+    parts = (
+        _agent_chat_prompt(brain, slug, channel, conv_sid),
+        _agent_project_block(slug, conv_sid),
+        _session_block(conv_sid),
+        _dm_feedback_prompt(brain, slug, conv_sid),
+        _dm_lessons_prompt(brain, slug, conv_sid),
+    )
+    return "".join(parts)
 
 
 def _agent_project_block(slug, conv_sid) -> str:
-    """The project of a private chat with an assistant, for its turn. "" when the chat is in no project.
+    """The project of a private chat with an assistant, for its turn; "" outside any project.
 
-    One assistant works on several projects: the assistant's history column picks a project, and a chat
-    made there is born in it. The assistant keeps its own prompt (role, voice, memory, lessons); the project adds what
-    a chat of Naota in that project already gets: the owner's instructions, the attached documents, and what was learnt
-    about the project. The GitHub repos of the project already reach the chat (`_inherited_repos`)."""
+    One assistant serves several projects: a chat opened from a project in its history column
+    belongs to it. The assistant keeps its own prompt; the project adds what a Naota chat in it
+    already gets (owner instructions, attached documents, what was learnt). Its GitHub repos
+    already reach the chat through `_inherited_repos`."""
     if not conv_sid:
         return ""
     try:
-        pid = (get_store().get_session(conv_sid) or {}).get("project_id") or ""
-        p = get_store().get_project(pid) if pid else None
+        project_id = (get_store().get_session(conv_sid) or {}).get("project_id") or ""
+        project = get_store().get_project(project_id) if project_id else None
     except Exception as e:  # noqa: BLE001 - a store hiccup only leaves the project out of this turn
         print(f"[agent project] {type(e).__name__}: {e}", file=sys.stderr)
         return ""
-    if not p:
+    if not project:
         return ""
-    name = str(p.get("name") or "").strip()
-    head = (f"\n\n# Project of this chat: {name}\n"
-            f"The owner put this chat in their project \"{name}\". You stay yourself, with your own role and voice; the "
-            "project's instructions below are the owner's rules for this work and apply on top of your role. Facts, "
-            f"decisions and documents about the project go to the project (`naota_project` project=\"{pid}\"); "
-            f"`agent=\"{slug}\"` is only for documents you use across every project.")
-    return head + _project_block(pid) + _project_learned_block(pid)
+    title = str(project.get("name") or "").strip()
+    intro = (f"\n\n# Project of this chat: {title}\n"
+             f"The owner put this chat in their project \"{title}\". You stay yourself, with your own role and voice; "
+             "the project's instructions below are the owner's rules for this work and apply on top of your role. "
+             f"Facts, decisions and documents about the project go to the project (`naota_project` "
+             f"project=\"{project_id}\"); `agent=\"{slug}\"` is only for documents you use across every project.")
+    return intro + _project_block(project_id) + _project_learned_block(project_id)
 
 
 def _dm_lessons_prompt(brain, slug, conv_sid) -> str:
-    """T3 phần L (thiết kế 8.1): bài học `dm:<agent_key>` và `*` của trợ lý cho lượt chat riêng (mọi phiên), kèm câu nói
-    NAOTA_LESSON giờ ghi vào kho chat riêng. Không bao giờ nạp bài học của nhóm. Lỗi thì chỉ còn câu luật."""
+    """The `dm:<agent_key>` and shared lessons of an assistant for a private turn, with the rule
+    saying NAOTA_LESSON now lands in the private store. Team lessons never come in. On error only
+    the rule remains."""
+    lessons = ""
     try:
         key = _dm_agent_key(brain, slug, conv_sid)
-        block = agent_lessons.prompt_block(_resonance_store(), key, f"dm:{key}") if key else ""
-    except Exception as _e:   # noqa: BLE001
-        print(f"[dm lessons block] {type(_e).__name__}: {_e}", file=sys.stderr)
-        block = ""
-    # 2026-11-13: in a private chat the assistant also keeps its own documents in order (tool naota_project
-    # agent=<slug>). Here, in the block both compositions share (`_agent_turn_system_prompt` and the dashboard turn),
-    # so the dashboard, the CLI and Telegram turns stay identical.
-    return (agent_lessons.DM_LESSON_RULE + (("\n" + block + "\n") if block else "")
-            + project_context.AGENT_GUIDE.format(slug=slug))
+        if key:
+            lessons = agent_lessons.prompt_block(_resonance_store(), key, f"dm:{key}")
+    except Exception as e:   # noqa: BLE001
+        print(f"[dm lessons block] {type(e).__name__}: {e}", file=sys.stderr)
+        lessons = ""
+    # Since 2026-11-13 an assistant also keeps its own documents in order (naota_project
+    # agent=<slug>). It sits in this block, shared by every composition, so dashboard, CLI and
+    # Telegram turns stay identical.
+    middle = "\n" + lessons + "\n" if lessons else ""
+    return agent_lessons.DM_LESSON_RULE + middle + project_context.AGENT_GUIDE.format(slug=slug)
 
 
 def _dm_agent_key(brain, slug, conv_sid="", register=False):
-    """Mã bền của trợ lý cho ngữ cảnh chat riêng `dm:<agent_key>`: ghim của phiên, không thì dòng sống của slug. `register`:
-    chưa có thì cấp mã (KHÔNG bật Auto), như reaction chat riêng. Không tra được: ""."""
+    """Lasting key of an assistant for the private context `dm:<agent_key>`: the session pin,
+    else the slug's live row. With `register`, a missing key is issued (Auto stays off), as for a
+    private reaction. "" when it cannot be found."""
     try:
-        if not register and _RESONANCE_STORE is None and not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file():
+        if not register and not _resonance_store_present():
             return ""
-        rs = _resonance_store()
-        pin = rs.session_pin(conv_sid) if conv_sid else None
+        store = _resonance_store()
+        pin = store.session_pin(conv_sid) if conv_sid else None
         if pin and pin.get("agent_key"):
             return pin["agent_key"]
-        row = rs.agent(_brain_key(brain), slug)
+        root = _brain_key(brain)
+        row = store.agent(root, slug)
         if row and row.get("status") == "active":
             return row["agent_key"]
-        if register and _agent_md_path(_brain_key(brain), slug) is not None:
-            return rs.agent_register(resonance_store.Principal("owner", "owner", _brain_key(brain)), slug)["agent_key"]
-    except Exception as _e:  # noqa: BLE001
-        print(f"[dm agent key] {slug}: {type(_e).__name__}: {_e}", file=sys.stderr)
+        if register and _agent_md_path(root, slug) is not None:
+            owner = resonance_store.Principal("owner", "owner", root)
+            return store.agent_register(owner, slug)["agent_key"]
+    except Exception as e:  # noqa: BLE001
+        print(f"[dm agent key] {slug}: {type(e).__name__}: {e}", file=sys.stderr)
     return ""
 
 
-def _strip_dm_react(text):
-    """(text without the assistant's emoji marker, the first known emoji name or "") (the assistant may
-    put an emoji on the owner's message it answers). The prompt asks for `<!-- NAOTA_REACT: love -->` at the very end, a
-    block the chat and the speaker already hide while it streams. A model may still write it as a bare line, in
-    backticks, inline after a sentence, with `<love>` or the emoji itself: every form is removed (from the marker to the
-    end of its line), valid or not, so none reaches the owner, the session or the memory."""
-    t = str(text or "")
-    if "NAOTA_REACT" not in t:
-        return t, ""
-    picked = []
+def _reaction_name_in(marker: str) -> str:
+    """The known reaction a NAOTA_REACT marker names, by emoji or by word; "" when none."""
+    for name, emoji in reaction_values.REACTION_EMOJI.items():
+        if emoji in marker or emoji.replace("\ufe0f", "") in marker:
+            return name
+    word = re.search(r"NAOTA_REACT:\W*([A-Za-z_]+)", marker)
+    candidate = word.group(1).lower() if word else ""
+    return candidate if candidate in reaction_values.REACTIONS else ""
 
-    def _take(m):
-        if not picked:
-            raw = m.group(0)
-            for name, emoji in reaction_values.REACTION_EMOJI.items():
-                if emoji in raw or emoji.replace("\ufe0f", "") in raw:
-                    picked.append(name)
-                    break
-            else:
-                w = re.search(r"NAOTA_REACT:\W*([A-Za-z_]+)", raw)
-                v = w.group(1).lower() if w else ""
-                if v in reaction_values.REACTIONS:
-                    picked.append(v)
+
+def _strip_dm_react(text):
+    """(text without the assistant's emoji marker, first known reaction name or "").
+
+    The prompt asks for `<!-- NAOTA_REACT: love -->` at the very end, a block the chat and the
+    speaker already hide while streaming. Models still write it as a bare line, in backticks,
+    inline after a sentence, as `<love>` or as the emoji itself; every form is cut from the marker
+    to the end of its line, valid or not, so none reaches the owner, the session or the memory."""
+    source = str(text or "")
+    if "NAOTA_REACT" not in source:
+        return source, ""
+    found = []
+
+    def remove(match):
+        if not found:
+            name = _reaction_name_in(match.group(0))
+            if name:
+                found.append(name)
         return ""
-    t = _DM_REACT_BLOCK_RE.sub(_take, t)
-    t = _DM_REACT_LINE_RE.sub(_take, t)     # a line of its own goes with its line break
-    t = _DM_REACT_RE.sub(_take, t)          # inline, after a sentence: from the marker to the end of the line
-    clean = re.sub(r"[ \t]+\n", "\n", t)
-    clean = re.sub(r"\n{3,}", "\n\n", clean).strip()
-    return clean, (picked[0] if picked else "")
+
+    # Order matters: the HTML block, then a line of its own with its line break, then the inline
+    # form from the marker to the end of the line.
+    for pattern in (_DM_REACT_BLOCK_RE, _DM_REACT_LINE_RE, _DM_REACT_RE):
+        source = pattern.sub(remove, source)
+    source = re.sub(r"[ \t]+\n", "\n", source)
+    source = re.sub(r"\n{3,}", "\n\n", source).strip()
+    return source, (found[0] if found else "")
 
 
 _DM_REACT_BLOCK_RE = re.compile(r"<!--\s*NAOTA_REACT:[\s\S]*?-->")
 _DM_REACT_LINE_RE = re.compile(r"^[ \t]*`?NAOTA_REACT:[^\n]*\n?", re.MULTILINE)
 _DM_REACT_RE = re.compile(r"[ \t]*`?NAOTA_REACT:[^\n]*")
-# The block the assistant writes to react, told in its chat prompt (dashboard only: the one surface that shows the chip).
+# How the assistant reacts, told in its chat prompt (dashboard only, the one surface showing the chip).
 _DM_REACT_HINT = ("\n# Emoji on the owner's message\n- Like a person pressing on a message, you may put ONE emoji on the "
                   "owner's message you are answering: end your answer with `<!-- NAOTA_REACT: <name> -->`, the name one "
                   "of " + ", ".join(reaction_values.REACTIONS) + ". Only when a person in your role would (thanks, praise, "
@@ -16879,286 +17085,338 @@ _DM_REACT_HINT = ("\n# Emoji on the owner's message\n- Like a person pressing on
 
 
 def _ket_luot_agent(brain, slug, user_message, final_text, conv_sid="", react_out=None) -> str:
-    """Cuối một lượt chat với trợ lý: bóc NAOTA_LESSON vào kho bài học PHẠM VI CHAT RIÊNG (`dm:<agent_key>`, T3 phần L,
-    thiết kế 8.1: không còn vào MEMORY.md để bài học riêng không rò vào lượt nhóm), ghi luật chủ dặn như cũ, ghi nhật ký
-    chạy của trợ lý (memory/agents/<slug>/runs), trả về text SẠCH để lưu phiên và hiện lên chat.
+    """End of a chat turn with an assistant; returns the CLEAN text to store and show.
 
-    the `NAOTA_REACT: <name>` line is stripped too; its emoji goes into `react_out` (a list) when the caller
-    gives one, and the caller puts it on the owner's message once the answer is saved (`_dm_agent_react`)."""
-    final_text, _react = _strip_dm_react(final_text)
-    if _react and isinstance(react_out, list):
-        react_out.append(_react)
-    _mk, _agent_sysprompt, _log, _learn = _workflow_agent_helpers(brain, None)
-    if (user_message or "").strip():
-        _pulse_wake_dm(brain, slug)   # T3: chủ nhắn trực tiếp trợ lý thì thức lại nhịp chat riêng (5.2)
+    NAOTA_LESSON lines go to the private lesson store (`dm:<agent_key>`), no longer to MEMORY.md,
+    so private lessons cannot leak into team turns. Owner rules are recorded as before and the
+    run goes to the assistant's log (memory/agents/<slug>/runs). The `NAOTA_REACT: <name>` line is
+    stripped as well; its reaction is appended to `react_out` (a list) when given, and the caller
+    puts it on the owner's message once the answer is saved (`_dm_agent_react`)."""
+    final_text, reaction = _strip_dm_react(final_text)
+    if reaction and isinstance(react_out, list):
+        react_out.append(reaction)
+    log_run = _workflow_agent_helpers(brain, None)[2]
+    owner_spoke = bool((user_message or "").strip())
+    if owner_spoke:
+        _pulse_wake_dm(brain, slug)   # the owner writing to the assistant wakes its private beat
     rules, text = agent_rules.extract_rules(final_text or "")
-    if rules and (user_message or "").strip():
+    if rules and owner_spoke:
         _ghi_luat_chu(brain, slug, rules)
         rules = []
-    # No owner message in the turn: the NAOTA_RULE has nothing behind it, so it is kept only as a lesson that passes the
-    # evidence check, as on the workflow and team paths (_rules_without_owner).
-    lessons, sach = _boc_bai_hoc(text)
+    # With no owner message the NAOTA_RULE has nothing behind it: it is kept only as a lesson that
+    # passes the evidence check, as on the workflow and team paths.
+    lessons, clean = _boc_bai_hoc(text)
     lessons = list(lessons) + _rules_without_owner(rules, f"dm {slug}")
     if lessons and not memory_control.learning_enabled(_brain_memory_dir(brain)):
         lessons = []   # learning is off for this brain; the lines are still stripped from the answer
     if lessons:
-        key = _dm_agent_key(brain, slug, conv_sid, register=True)
-        if key:
-            # M5 (spec 15.2): a lesson learned while a procedure overlay shaped this conversation names it.
-            overlay_id = _agent_overlay(brain, slug, "dm", key, _dm_session_started(conv_sid, _dm_session_pin(conv_sid)))[0]
-            try:
-                agent_lessons.record_self_lessons(_resonance_store(), agent_key=key, context_ref=f"dm:{key}",
-                                                  lessons_=lessons,
-                                                  source_refs=([f"session:{conv_sid}"] if conv_sid else [])
-                                                  + ([f"overlay:{overlay_id}"] if overlay_id else []))
-            except Exception as _e:  # noqa: BLE001
-                print(f"[dm lessons] {slug}: {type(_e).__name__}: {_e}", file=sys.stderr)
-            memory_control.note_change(_brain_memory_dir(brain))   # "em sẽ nhớ" is backed by a lesson
-        else:
-            print(f"[dm lessons] {slug}: không tra được mã trợ lý, bỏ {len(lessons)} bài học", file=sys.stderr)
-    _log(slug, user_message or "", sach or "")
-    return sach
+        _store_dm_lessons(brain, slug, conv_sid, lessons)
+    log_run(slug, user_message or "", clean or "")
+    return clean
+
+
+def _store_dm_lessons(brain, slug, conv_sid, lessons) -> None:
+    key = _dm_agent_key(brain, slug, conv_sid, register=True)
+    if not key:
+        print(f"[dm lessons] {slug}: không tra được mã trợ lý, bỏ {len(lessons)} bài học", file=sys.stderr)
+        return
+    # A lesson learned while a procedure overlay shaped this conversation names that overlay.
+    started = _dm_session_started(conv_sid, _dm_session_pin(conv_sid))
+    overlay_id = _agent_overlay(brain, slug, "dm", key, started)[0]
+    refs = [f"session:{conv_sid}"] if conv_sid else []
+    if overlay_id:
+        refs.append(f"overlay:{overlay_id}")
+    try:
+        agent_lessons.record_self_lessons(_resonance_store(), agent_key=key, context_ref=f"dm:{key}",
+                                          lessons_=lessons, source_refs=refs)
+    except Exception as e:  # noqa: BLE001
+        print(f"[dm lessons] {slug}: {type(e).__name__}: {e}", file=sys.stderr)
+    memory_control.note_change(_brain_memory_dir(brain))   # a promise to remember is backed by a lesson
 
 
 def _graph_owner_stop(canary, graph, result):
-    """The event that ends a graph run whose failed steps ALL still failed their check after the last
-    retry, or None.
+    """The event that ends a graph run whose failed steps ALL still failed their check after the
+    last retry, or None.
 
-    The linear runner ends such a run with `error` + `needs_input`: the owner can answer it (say what is missing, or
-    loosen the check). The graph runner ended it with `done` and an empty result, so a Kanban job read the step's own
-    `step_error` as an engine failure (retried in silence, or blocked with no question) and the run history said
-    "done". A step that broke for another reason (engine error, timeout, plan limit) is not the owner's to answer, and
-    a runtime stop (checkpoint, revision) is not a failed step: those runs keep their old ending."""
-    if getattr(result, "status", "") not in ("FAILED", "STOPPED") \
-            or getattr(result, "stop_reason", "") in agent_runtime._RUNTIME_TERMINAL_REASONS:
+    The linear runner ends such a run with `error` + `needs_input`, which the owner can answer
+    (say what is missing, or loosen the check). The graph runner used to end it with `done` and
+    an empty result, so a Kanban job took the step's `step_error` for an engine failure and the
+    history said "done". A step broken for another reason (engine error, timeout, plan limit) is
+    not the owner's to answer, and a runtime stop (checkpoint, revision) is not a failed step;
+    those runs keep their old ending."""
+    if getattr(result, "status", "") not in ("FAILED", "STOPPED"):
         return None
-    try:
-        state = canary.load_state(result.task_id) if getattr(result, "task_id", "") else None
-    except Exception:  # noqa: BLE001 - no state to read: the run keeps its old ending
-        state = None
-    failed = [(nid, item) for nid, item in ((state or {}).get("nodes") or {}).items()
-              if isinstance(item, dict) and item.get("status") == "FAILED"]
-    if not failed or any(item.get("verified") is not False or not item.get("error") for _, item in failed):
+    if getattr(result, "stop_reason", "") in agent_runtime._RUNTIME_TERMINAL_REASONS:
         return None
-    nid, item = failed[0]
-    event = {"type": "error", "needs_input": True, "content": str(item["error"])}
-    node = graph.node(nid) if graph is not None else None
+    state = None
+    if getattr(result, "task_id", ""):
+        try:
+            state = canary.load_state(result.task_id)
+        except Exception:  # noqa: BLE001 - nothing to read: the run keeps its old ending
+            state = None
+    failed = [
+        (node_id, item)
+        for node_id, item in ((state or {}).get("nodes") or {}).items()
+        if isinstance(item, dict) and item.get("status") == "FAILED"
+    ]
+    if not failed:
+        return None
+    for _node_id, item in failed:
+        if item.get("verified") is not False or not item.get("error"):
+            return None
+    first_id, first = failed[0]
+    event = {"type": "error", "needs_input": True, "content": str(first["error"])}
+    node = graph.node(first_id) if graph is not None else None
     if node is not None:
-        meta = node.metadata or {}
-        event.update(i=int(meta.get("legacy_index", meta.get("declared_index", 0)) or 0), node=nid,
-                     agent=str(node.agent or ""))
+        event.update(i=_node_step_index(node), node=first_id, agent=str(node.agent or ""))
     return event
 
 
 async def _graph_run_events(queue, task, canary, graph, end: dict):
-    """The events of one graph run from its queue, in order, with its `done` held back until the end is known.
+    """Events of one graph run read from its queue in order, with `done` held back until the end
+    is known.
 
-    A run that stopped on a step still failing its check ends with the `_graph_owner_stop` event in place
-    of that `done`, as the linear runner does. `end["result"]` holds the run's result once the queue is closed."""
-    held = None
+    A run that stopped on a step still failing its check ends with the `_graph_owner_stop` event
+    instead of that `done`, as the linear runner does. Once the queue closes, `end["result"]`
+    holds the run's result."""
+    pending_done = None
     while True:
         event = await queue.get()
         if event is None:
             break
-        if held is not None:
-            yield held
-            held = None
+        if pending_done is not None:
+            yield pending_done
+            pending_done = None
         if event.get("type") == "done":
-            held = event
-            continue
-        yield event
+            pending_done = event
+        else:
+            yield event
     end["result"] = await task
-    stop = _graph_owner_stop(canary, graph, end["result"])
-    if stop is not None:
-        yield stop
-    elif held is not None:
-        yield held
+    owner_stop = _graph_owner_stop(canary, graph, end["result"])
+    if owner_stop is not None:
+        yield owner_stop
+    elif pending_done is not None:
+        yield pending_done
+
+
+async def _run_capability_node(brain, node, approved) -> dict:
+    """Run one capability node of a workflow through the hub, behind `workflow_capability_guard`.
+
+    Its arguments are STATIC, written by the workflow's author rather than generated by a model,
+    which makes this path one notch safer than model-chosen tool calls; a writing node still goes
+    through the same write ledger, keeping duplicate protection and the UNKNOWN state."""
+    try:
+        _tools, routes = await mcp_hub.discover_all("full", vault_root=_brain_root(brain))
+    except Exception as exc:
+        return {"output": "", "error": f"discover_failed:{type(exc).__name__}"}
+    entry = (routes or {}).get(node.capability_name or node.capability_id)
+    refusal = workflow_capability_guard(node, entry, approved)
+    if refusal:
+        return {"output": "", "error": refusal}
+    try:
+        returned = await entry["call"](dict(node.arguments or {}))
+    except Exception as exc:
+        return {"output": "", "error": f"capability_error:{type(exc).__name__}"}
+    text = str(returned)
+    if text.startswith("ERROR:"):
+        return {"output": "", "error": "capability_returned_error"}
+    return {"output": text[:20000]}
+
+
+def _graph_node_runner(helpers, sink, run_session):
+    """The model-step executor a graph run hands to the runtime, bound to one run's helpers."""
+    make_engine, agent_prompt, log_run, learn = helpers
+
+    async def run_node(node, prompt):
+        if node.kind != "model_step":
+            # Only model steps run here; capability and sub-workflow nodes belong to the runtime,
+            # and writing nodes already stopped to ask before reaching this point.
+            return {"output": "", "error": f"node_kind_not_executable:{node.kind}"}
+        return await _run_workflow_step(
+            node, prompt, make_engine, agent_prompt, sink,
+            router=model_router.ModelRouter(cfgmod.read_settings),
+            session_id=run_session, log_run=log_run, learn=learn)
+
+    return run_node
+
+
+_PLAN_STEP_SCHEMA_DESCRIPTION = "Đề xuất thêm bước để đạt mục tiêu. Chỉ dùng agent/capability đã cấp."
+_PLAN_STEP_SYSTEM = (
+    "Bạn lập thêm bước cho một agent đang chạy dở. CHỈ dùng agent và capability "
+    "trong danh sách đã cấp. Không đủ căn cứ để làm thêm thì trả mảng rỗng - "
+    "đó là câu trả lời hợp lệ và tốt hơn việc bịa ra việc."
+)
+
+
+def _extra_steps_tool(agents, capabilities) -> dict:
+    """Function schema the replanning model answers with; enums limit it to what was granted."""
+    step = {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": ["model_step", "capability"]},
+            "agent": {"type": "string", "enum": agents or ["-"]},
+            "capability": {"type": "string", "enum": capabilities or ["-"]},
+            "task": {"type": "string", "maxLength": 2000},
+            "depends_on": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["kind"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "function",
+        "function": {
+            "name": "submit_extra_steps",
+            "description": _PLAN_STEP_SCHEMA_DESCRIPTION,
+            "parameters": {
+                "type": "object",
+                "properties": {"steps": {"type": "array", "maxItems": 3, "items": step}},
+                "required": ["steps"],
+                "additionalProperties": False,
+            },
+        },
+    }
+
+
+async def _plan_extra_steps(objective, summary, granted) -> list:
+    """Ask a model which further steps would reach the goal, WITHIN what was granted.
+
+    The granted agents and capabilities are listed in the prompt only so the model guesses less;
+    the prompt is not the fence. Every proposal is checked again by CapabilityGrant in code, and
+    one node beyond the grant blocks the whole batch."""
+    agents = list(granted.get("agents") or [])
+    capabilities = list(granted.get("capabilities") or [])
+    if not agents and not capabilities:
+        return []
+    unfinished = {
+        node_id: info
+        for node_id, info in (summary.get("nodes") or {}).items()
+        if (info or {}).get("status") != "COMPLETED"
+    }
+    brief = json.dumps({
+        "objective": objective,
+        "granted_agents": agents,
+        "granted_capabilities": capabilities,
+        "allows_write": bool(granted.get("allows_write")),
+        "nodes_not_completed": unfinished,
+    }, ensure_ascii=False)
+    messages = [
+        {"role": "system", "content": _PLAN_STEP_SYSTEM},
+        {"role": "user", "content": brief[:8000]},
+    ]
+    provider, kind, api_key, api_model = _chat_provider(cfgmod.read_settings().get("model", {}))
+    if kind != "api" or not api_key:
+        # Replanning needs a controlled tool call; CLI engines do not take this path.
+        return []
+    try:
+        planned = await engine.single_tool_plan(
+            provider, api_key, api_model, messages, "off", _extra_steps_tool(agents, capabilities))
+    except Exception:
+        return []
+    if planned.get("status") != "ok":
+        return []
+    proposed = (planned.get("arguments") or {}).get("steps") or []
+    return [item for item in proposed if isinstance(item, dict)][:3]
+
+
+# Trace status per graph result. ESCALATED and STOPPED are deliberate stops, not runtime failures.
+_GRAPH_TRACE_STATUS = {
+    "COMPLETED": "COMPLETED",
+    "WAITING_USER": "WAITING_USER",
+    "ESCALATED": "COMPLETED_WITH_ERROR",
+    "STOPPED": "COMPLETED_WITH_ERROR",
+}
 
 
 async def execute_workflow_graph(brain, slug, input="", tools=None, session_id="", mode=None):
-    """Đường Phase 10: cùng engine, cùng prompt, khác ở chỗ CÓ trạng thái.
+    """Phase 10 path: same engines and prompts as the linear runner, but WITH saved state.
 
-    Yield đúng bộ event mà dashboard đang nghe, cộng thêm `node` để trace theo đồ thị.
-    Không admitted thì trả None để caller dùng runner cũ.
+    Yields the event set the dashboard already listens to, plus `node` for graph tracing. Yields
+    nothing when the run is not admitted, so the caller falls back to the linear runner.
     """
     graph = load_workflow_graph(brain, slug)
     if graph is None:
         return
-    trace = _CONTEXT_RUNTIME.start_turn(session_id or f"wf:{slug}", _brain_root(brain), "workflow")
+    run_session = session_id or f"wf:{slug}"
+    trace = _CONTEXT_RUNTIME.start_turn(run_session, _brain_root(brain), "workflow")
     canary = _get_workflow_canary(brain)
-    admission = canary.prepare(trace, graph, session_id or f"wf:{slug}")
+    admission = canary.prepare(trace, graph, run_session)
     if admission.action != "execute":
         _CONTEXT_RUNTIME.finish(trace, "COMPLETED", admission.reason)
         return
-    mk, agent_sysprompt, log_run, learn = _workflow_agent_helpers(brain, tools, mode)
-    agent_policy = agent_runtime.AgentPolicy.from_settings(cfgmod.read_settings() or {})
-    agent_admitted = graph.allows_replan and agent_policy.admits(
-        graph.slug, session_id or f"wf:{slug}")[0]
+    helpers = _workflow_agent_helpers(brain, tools, mode)
+    policy = agent_runtime.AgentPolicy.from_settings(cfgmod.read_settings() or {})
+    replanning = graph.allows_replan and policy.admits(graph.slug, run_session)[0]
     queue: asyncio.Queue = asyncio.Queue()
 
     async def sink(event):
         await queue.put(event)
 
-    async def node_executor(node, prompt):
-        if node.kind != "model_step":
-            # Phase 10 chỉ tự chạy model step. Node capability/workflow con do tầng
-            # runtime quyết định; node ghi đã dừng hỏi trước khi tới đây.
-            return {"output": "", "error": f"node_kind_not_executable:{node.kind}"}
-        return await _run_workflow_step(
-            node, prompt, mk, agent_sysprompt, sink,
-            router=model_router.ModelRouter(cfgmod.read_settings),
-            session_id=session_id or f"wf:{slug}", log_run=log_run, learn=learn)
+    run_node = _graph_node_runner(helpers, sink, run_session)
 
-    async def capability_runner(node, approved):
-        """Node capability của workflow.
-
-        Tham số là TĨNH, do người viết workflow khai trong file - không phải do model
-        sinh - nên đường này an toàn hơn Phase 9 một bậc. Nhưng node ghi vẫn phải đi
-        qua đúng sổ ghi của Phase 9 để giữ chống chạy trùng và trạng thái UNKNOWN.
-        """
-        try:
-            tools, route = await mcp_hub.discover_all(
-                "full", vault_root=_brain_root(brain))
-        except Exception as exc:
-            return {"output": "", "error": f"discover_failed:{type(exc).__name__}"}
-        entry = (route or {}).get(node.capability_name or node.capability_id)
-        blocked = workflow_capability_guard(node, entry, approved)
-        if blocked:
-            return {"output": "", "error": blocked}
-        try:
-            result = await entry["call"](dict(node.arguments or {}))
-        except Exception as exc:
-            return {"output": "", "error": f"capability_error:{type(exc).__name__}"}
-        text = str(result)
-        if text.startswith("ERROR:"):
-            return {"output": "", "error": "capability_returned_error"}
-        return {"output": text[:20000]}
-
-    async def planner(objective, summary, granted):
-        """Hỏi model xem nên làm thêm bước nào, TRONG đúng quyền đã cấp.
-
-        Model chỉ được chọn từ danh sách agent/capability đã cấp - danh sách đó đi
-        vào chính prompt. Nhưng prompt KHÔNG phải hàng rào: mọi đề xuất vẫn bị
-        CapabilityGrant kiểm lại trong code, và một node vượt quyền chặn cả lô.
-        Ở đây prompt chỉ để model đỡ đoán mò, không để thay phép kiểm.
-        """
-        agents = list(granted.get("agents") or [])
-        caps = list(granted.get("capabilities") or [])
-        if not agents and not caps:
-            return []
-        failed = {k: v for k, v in (summary.get("nodes") or {}).items()
-                  if (v or {}).get("status") != "COMPLETED"}
-        spec = {"type": "function", "function": {
-            "name": "submit_extra_steps",
-            "description": "Đề xuất thêm bước để đạt mục tiêu. Chỉ dùng agent/capability đã cấp.",
-            "parameters": {
-                "type": "object",
-                "properties": {"steps": {
-                    "type": "array", "maxItems": 3,
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "kind": {"type": "string", "enum": ["model_step", "capability"]},
-                            "agent": {"type": "string", "enum": agents or ["-"]},
-                            "capability": {"type": "string", "enum": caps or ["-"]},
-                            "task": {"type": "string", "maxLength": 2000},
-                            "depends_on": {"type": "array", "items": {"type": "string"}},
-                        },
-                        "required": ["kind"], "additionalProperties": False,
-                    }}},
-                "required": ["steps"], "additionalProperties": False,
-            }}}
-        messages = [
-            {"role": "system", "content":
-             "Bạn lập thêm bước cho một agent đang chạy dở. CHỈ dùng agent và capability "
-             "trong danh sách đã cấp. Không đủ căn cứ để làm thêm thì trả mảng rỗng - "
-             "đó là câu trả lời hợp lệ và tốt hơn việc bịa ra việc."},
-            {"role": "user", "content": json.dumps({
-                "objective": objective,
-                "granted_agents": agents, "granted_capabilities": caps,
-                "allows_write": bool(granted.get("allows_write")),
-                "nodes_not_completed": failed,
-            }, ensure_ascii=False)[:8000]},
-        ]
-        mcfg = cfgmod.read_settings().get("model", {})
-        prov, kind, api_key, api_model = _chat_provider(mcfg)
-        if kind != "api" or not api_key:
-            # Planner cần tool-call có kiểm soát; engine CLI không đi đường này.
-            return []
-        try:
-            planned = await engine.single_tool_plan(
-                prov, api_key, api_model, messages, "off", spec)
-        except Exception:
-            return []
-        if planned.get("status") != "ok":
-            return []
-        steps = (planned.get("arguments") or {}).get("steps")
-        return [x for x in (steps or []) if isinstance(x, dict)][:3]
+    async def run_capability(node, approved):
+        return await _run_capability_node(brain, node, approved)
 
     async def drive():
         try:
-            if agent_admitted:
-                runner = agent_runtime.AgentRunner(
-                    canary, cfgmod.read_settings, _QUALITY_GATE)
-                agent_result = await runner.run(
-                    trace, graph, input or "", session_id or f"wf:{slug}",
-                    node_executor, planner, sink,
-                    capability_runner=capability_runner)
-                # Giữ nguyên trạng thái thật. Gộp "đang chờ người duyệt" hay "đã
-                # chuyển lại cho người" thành FAILED là ghi sai vào trace: chúng là
-                # kết cục BÌNH THƯỜNG, không phải hỏng.
-                return workflow_runtime.WorkflowRunResult(
-                    agent_result.status, agent_result.output,
-                    agent_result.stop_reason, agent_result.task_id,
-                    pending_node_id=agent_result.output_node_id)
-            return await canary.run(trace, graph, input or "", session_id or f"wf:{slug}",
-                                    node_executor, sink,
-                                    capability_runner=capability_runner)
+            if not replanning:
+                return await canary.run(trace, graph, input or "", run_session, run_node, sink,
+                                        capability_runner=run_capability)
+            runner = agent_runtime.AgentRunner(canary, cfgmod.read_settings, _QUALITY_GATE)
+            outcome = await runner.run(trace, graph, input or "", run_session, run_node,
+                                       _plan_extra_steps, sink, capability_runner=run_capability)
+            # Keep the real status: waiting for approval or handed back to a person are NORMAL
+            # endings, and folding them into FAILED would write a lie into the trace.
+            return workflow_runtime.WorkflowRunResult(
+                outcome.status, outcome.output, outcome.stop_reason, outcome.task_id,
+                pending_node_id=outcome.output_node_id)
         finally:
             await queue.put(None)
 
-    task = asyncio.create_task(drive())
     end: dict = {}
-    async for event in _graph_run_events(queue, task, canary, graph, end):
+    async for event in _graph_run_events(queue, asyncio.create_task(drive()), canary, graph, end):
         yield event
     result = end["result"]
-    # ESCALATED và STOPPED là dừng có chủ đích, không phải lỗi runtime.
-    _CONTEXT_RUNTIME.finish(
-        trace,
-        {"COMPLETED": "COMPLETED", "WAITING_USER": "WAITING_USER",
-         "ESCALATED": "COMPLETED_WITH_ERROR", "STOPPED": "COMPLETED_WITH_ERROR"}.get(
-            result.status, "FAILED"),
-        result.stop_reason)
+    _CONTEXT_RUNTIME.finish(trace, _GRAPH_TRACE_STATUS.get(result.status, "FAILED"), result.stop_reason)
     if result.status == "WAITING_USER":
         yield {"type": "wait_user", "node": result.pending_node_id,
                "task_id": result.task_id, "reason": result.stop_reason}
 
 
+def _prepare_vault_skills(vault_root) -> None:
+    """Workflow agents run with cwd=brain and, in the background, an empty MCP set, so only the
+    native skills under .claude/skills load. Make sure migration and mirroring happened (cheap,
+    idempotent); failures are ignored."""
+    try:
+        system_sync.ensure_synced(vault_root)
+        system_sync.mirror_skills(vault_root)
+    except Exception:
+        pass
+
+
 async def _execute_workflow_raw(brain, slug, input="", tools=None, session_id="", mode=None):
-    """Chạy workflow nhiều agent tuần tự, YIELD event dict (KHÔNG bọc SSE). Dùng CHUNG cho:
-      - /workflows/run  : user bấm ở Studio (full quyền, stream SSE).
-      - dispatcher Kanban: chạy nền không người xem → truyền tools=SAFE_FILE_TOOLS để agent
-        CHỈ thao tác file (không đụng MCP tiền/đơn) + cô lập MCP (strict rỗng). Task cần hành
-        động ra ngoài → dừng ở review cho người duyệt, KHÔNG tự làm.
-    tools=None → full (như cũ). list → giới hạn tool + cô lập MCP (an toàn nền)."""
-    wf_file = _workflows_dir(brain) / f"{slug}.md"
-    if not wf_file.exists():
+    """Run a multi-agent workflow step by step and YIELD event dicts (no SSE wrapping). Used by:
+      - /workflows/run: the owner pressing Run in Studio (full permissions, streamed as SSE);
+      - the Kanban dispatcher: unattended, with tools=SAFE_FILE_TOOLS so agents only touch files
+        and the MCP set is isolated (strict, empty); a job needing outside action stops for review.
+    tools=None means full access; a list limits tools and isolates MCP for background safety."""
+    workflow_file = _workflows_dir(brain) / f"{slug}.md"
+    if not workflow_file.exists():
         yield {"type": "error", "content": "workflow not found"}
         return
-    # Phase 10 canary: mặc định allocation 0 nên vòng lặp cũ vẫn là đường duy nhất.
-    # Lỗi ở đường mới không được cướp lượt chạy - rơi về runner cũ.
-    emitted = False
+    # Phase 10 canary, allocation 0 by default, so the linear loop is normally the only path. A
+    # failure on the graph path must not take the run: fall back to the linear runner.
+    streamed = False
     try:
         async for event in execute_workflow_graph(brain, slug, input, tools, session_id, mode):
-            emitted = True
+            streamed = True
             yield event
-        if emitted:
+        if streamed:
             return
-    except Exception as _wf_exc:
-        print(f"[workflow graph] {type(_wf_exc).__name__}", file=__import__('sys').stderr)
-        if emitted:
-            # Đã phát event ra client rồi thì chạy lại bằng runner cũ là CHẠY HAI LẦN.
-            # Báo lỗi và dừng, để người dùng quyết định chạy lại.
+    except Exception as exc:
+        print(f"[workflow graph] {type(exc).__name__}", file=sys.stderr)
+        if streamed:
+            # Events already reached the client: rerunning on the linear path would do the work
+            # twice. Report and stop; the owner decides whether to run again.
             yield {"type": "error",
                    "content": localefmt.chu(
                        "Workflow dừng giữa chừng ở đường mới. Không tự chạy lại "
@@ -17166,286 +17424,282 @@ async def _execute_workflow_raw(brain, slug, input="", tools=None, session_id=""
                        "The workflow stopped halfway on the new path. It will not rerun by itself "
                        "to avoid doing the work twice; run it again if needed.")}
             return
-    meta, _ = _read_md(wf_file)
+    meta, _body = _read_md(workflow_file)
     steps = meta.get("steps", []) or []
-    vault_root = str(_brain_root(brain))
-    try:
-        # Agent workflow chạy cwd=brain, agent nền có MCP rỗng → chỉ nạp skill NATIVE từ
-        # .claude/skills. Đảm bảo đã migrate + mirror trước khi spawn (idempotent, rẻ).
-        system_sync.ensure_synced(vault_root)
-        system_sync.mirror_skills(vault_root)
-    except Exception:
-        pass
-
-    _mk, _agent_sysprompt, _log, _learn = _workflow_agent_helpers(brain, tools, mode)
+    _prepare_vault_skills(str(_brain_root(brain)))
+    make_engine, agent_prompt, log_run, learn = _workflow_agent_helpers(brain, tools, mode)
 
     yield {"type": "start", "workflow": meta.get("name", slug), "steps": len(steps)}
-    prev = ""
+    previous = ""
     for i, step in enumerate(steps):
         agent_slug = step.get("agent", "")
-        task = step.get("task", "")
         verify_slug = (step.get("verify_agent") or "").strip()
-        max_retries = int(step.get("max_retries", 1) or 0)
-        step_extra = workflow_graph.step_tools(step)
-        agent_name, sysprompt, agent_model, agent_prov = _agent_sysprompt(agent_slug, "workflow")
-        task_f = task.replace("{{input}}", input or "").replace("{{prev}}", prev or "")
-        yield {"type": "step_start", "i": i, "agent": agent_name, "agent_slug": agent_slug, "task": task_f}
+        retries = int(step.get("max_retries", 1) or 0)
+        extra_tools = workflow_graph.step_tools(step)
+        agent_name, system_text, model, provider = agent_prompt(agent_slug, "workflow")
+        task_text = step.get("task", "").replace("{{input}}", input or "").replace("{{prev}}", previous or "")
+        at = {"i": i}
+        yield {"type": "step_start", **at, "agent": agent_name, "agent_slug": agent_slug, "task": task_text}
 
-        # The passages of the step agent's own memory that match its task (agent_recall.py).
-        cur_prompt = await asyncio.to_thread(_agent_recall_block, brain, agent_slug, task_f) + task_f
-        out = ""
+        # Passages of the agent's own memory that match this task (agent_recall.py).
+        recalled = await asyncio.to_thread(_agent_recall_block, brain, agent_slug, task_text)
+        current = recalled + task_text
+        output = ""
         verified = None
         attempt = 0
         reason = ""
-        loi_buoc = ""      # bước này HỎNG vì sao. "" = bước chạy được.
-        step_limit: dict = {}   # Reset point when the step stopped on an exhausted plan
+        failure = ""            # why this step broke; "" while it works
+        plan_reset: dict = {}   # reset point when the step hit an exhausted plan
         while True:
-            out = ""
-            loi_engine = ""
-            # áp model agent đã chọn. `_step_run` builds the engine itself: a plan card that lost its sign-in runs the
-            # step again elsewhere (2026-11-12).
-            async for ev in _step_run(
-                    lambda: _mk(sysprompt, agent_model, agent_prov, step_extra,
-                                **_step_reasoning_kw(_agent_sysprompt, agent_slug)), cur_prompt):
-                if ev["type"] == "text":
-                    yield {"type": "step_text", "i": i, "content": ev["content"]}
-                elif ev["type"] == "tool_call":
-                    yield {"type": "step_tool", "i": i, "tool": ev["name"]}
-                elif ev["type"] == "final":
-                    out = ev.get("content") or out
-                elif ev["type"] == "error":
-                    loi_engine = ev["content"] or loi_engine
-                    yield {"type": "step_error", "i": i, "content": ev["content"]}
+            output = ""
+            engine_error = ""
 
-            # Chốt "bước này hỏng hay không" NGAY ĐÂY, trước cả vòng kiểm chứng. Trước đây
-            # engine báo lỗi xong vẫn chảy thẳng xuống `step_done` ở cuối, nên một bước chết
-            # vẫn hiện tích xanh "Đã hoàn tất" ở cột phải và câu lỗi thô thành kết quả quy
-            # trình. Đưa câu "hết lượt gói" cho agent kiểm chứng còn tệ hơn: đốt thêm một lượt
-            # của đúng cái gói vừa hết để hỏi một câu vô nghĩa.
-            loi_buoc = _loi_het_luot_cua_buoc(out, loi_engine, agent_prov, agent_name) or loi_engine
-            if loi_buoc:
-                step_limit = _step_subscription_limit(out, loi_engine, agent_prov)
+            def build_engine():
+                return make_engine(system_text, model, provider, extra_tools,
+                                   **_step_reasoning_kw(agent_prompt, agent_slug))
+
+            # The agent's own model; `_step_run` builds the engine itself, so a plan card that
+            # lost its sign-in runs the step again elsewhere (2026-11-12).
+            async for ev in _step_run(build_engine, current):
+                kind = ev["type"]
+                if kind == "final":
+                    output = ev.get("content") or output
+                elif kind == "text":
+                    yield {"type": "step_text", **at, "content": ev["content"]}
+                elif kind == "tool_call":
+                    yield {"type": "step_tool", **at, "tool": ev["name"]}
+                elif kind == "error":
+                    engine_error = ev["content"] or engine_error
+                    yield {"type": "step_error", **at, "content": ev["content"]}
+
+            # Decide right here, before any check, whether the step broke. An engine error used to
+            # flow on to `step_done`, so a dead step showed a green tick and its raw error became
+            # the workflow's result; asking a verifier about a used-up plan wasted one more turn.
+            failure = _loi_het_luot_cua_buoc(output, engine_error, provider, agent_name) or engine_error
+            if failure:
+                plan_reset = _step_subscription_limit(output, engine_error, provider)
                 break
-
             if not verify_slug:
                 break
 
-            # --- KIỂM CHỨNG bằng agent KHÁC (giả định kết quả SAI) ---
-            v_name, v_body, v_model, v_prov = _agent_sysprompt(verify_slug, "workflow")
-            yield {"type": "step_verify", "i": i, "agent": v_name, "attempt": attempt}
-            v_sys, v_prompt = verify_rubric.step_verifier(v_body, task_f, out)   # same text as the graph path
-            vcli = _mk(v_sys, v_model, v_prov,   # agent kiểm chứng cũng dùng model của nó
-                       **_step_reasoning_kw(_agent_sysprompt, verify_slug))
-            v_out = ""
-            v_err = ""
-            async for ev in vcli.query(v_prompt):
-                if ev["type"] == "final":
-                    v_out = ev.get("content") or v_out
-                elif ev["type"] == "error":
-                    v_err = ev.get("content") or v_err or "engine error"
-            passed, reason, fixes = _workflow_verdict(v_out, v_err)
-            yield {"type": "step_verify_result", "i": i, "passed": passed, "reason": reason, "attempt": attempt}
-            _log(verify_slug, f"[kiểm chứng bước của {agent_name}] {task_f}", v_out)
+            # Check by ANOTHER agent that assumes the result is wrong, on its own model.
+            checker_name, checker_body, checker_model, checker_provider = agent_prompt(verify_slug, "workflow")
+            yield {"type": "step_verify", **at, "agent": checker_name, "attempt": attempt}
+            # Same rubric text as the graph path.
+            check_system, check_prompt = verify_rubric.step_verifier(checker_body, task_text, output)
+            checker = make_engine(check_system, checker_model, checker_provider,
+                                  **_step_reasoning_kw(agent_prompt, verify_slug))
+            check_answer, check_error = await _collect_verifier(checker, check_prompt)
+            passed, reason, fixes = _workflow_verdict(check_answer, check_error)
+            yield {"type": "step_verify_result", **at, "passed": passed, "reason": reason, "attempt": attempt}
+            log_run(verify_slug, f"[kiểm chứng bước của {agent_name}] {task_text}", check_answer)
             verified = passed
-            if passed or attempt >= max_retries:
+            if passed or attempt >= retries:
                 break
             attempt += 1
-            yield {"type": "step_retry", "i": i, "attempt": attempt}
-            # Evaluator-optimizer (cookbook Anthropic): lượt sau THẤY kết quả cũ + phản hồi
-            # để CẢI THIỆN tiếp, không làm lại từ đầu (làm lại mù dễ lặp đúng lỗi cũ).
-            cur_prompt = verify_rubric.step_retry(task_f, out, reason, fixes)
+            yield {"type": "step_retry", **at, "attempt": attempt}
+            # Evaluator-optimizer: the next attempt SEES the previous result and the feedback and
+            # improves it, instead of a blind redo that tends to repeat the same mistake.
+            current = verify_rubric.step_retry(task_text, output, reason, fixes)
 
-        # Bước hỏng thì DỪNG CẢ LẦN CHẠY ở đây: không `step_done` (bước hỏng không phải bước
-        # xong), không `done` (kết quả hỏng không phải kết quả), và không đẩy `out` sang
-        # {{prev}} cho bước sau nhai lại một câu báo lỗi. Sự kiện `error` mang theo `i` và
-        # `agent` để khung chat nói được HỎNG Ở BƯỚC NÀO, AI CHẠY (workflow_chat.tin_loi).
-        if loi_buoc:
-            # `step_error` TRƯỚC rồi mới tới `error`. Nhánh hết lượt về theo đường câu trả lời
-            # nên chưa hề phát step_error nào, mà đó mới là sự kiện ghi lý do vào ĐÚNG DÒNG
-            # BƯỚC của kho lần chạy (_ghi_lich_su) và là thứ bảng chạy của Studio chờ để tắt
-            # vòng quay của bước. Thiếu nó thì bước đó lưu lại với error rỗng và quay mãi.
-            # Không sợ đếm hai lần: workflow_chat.chay và workspace.js chỉ ghi đè cùng một ô,
-            # còn tasks.py gộp step_error và error vào chung một biến.
-            if loi_buoc != loi_engine:
-                yield {"type": "step_error", "i": i, "content": loi_buoc}
-            err_ev = {"type": "error", "i": i, "agent": agent_name, "content": loi_buoc}
-            if step_limit:
-                err_ev["limit"] = step_limit   # The Kanban queue waits for this reset
-            yield err_ev
+        if failure:
+            # A broken step ends the WHOLE run: no `step_done`, no `done`, and nothing handed on
+            # as {{prev}}. `error` carries `i` and `agent` so the chat can say which step broke and
+            # who ran it. A `step_error` comes first when the engine sent none (the exhausted-plan
+            # case): it records the reason on the step row of the run store and stops Studio's
+            # spinner for that step. Consumers overwrite one field, so nothing is counted twice.
+            if failure != engine_error:
+                yield {"type": "step_error", **at, "content": failure}
+            closing = {"type": "error", **at, "agent": agent_name, "content": failure}
+            if plan_reset:
+                closing["limit"] = plan_reset   # the Kanban queue waits for this reset
+            yield closing
             return
+        # Lessons leave the text (and go to memory) before it is logged or becomes {{prev}}.
+        output = learn(agent_slug, output)
         if verified is False:
-            # Still failing its check after the last retry. Before, the step was marked
-            # done and its output flowed on as {{prev}}, and the run ended "done" (a run seen in practice:
-            # verified=False, run done). The verdict did
-            # not even reach the next step. Stop here and hand the run to a person.
-            out = _learn(agent_slug, out)
-            _log(agent_slug, task_f, out)
-            msg = _verify_failed_message(i + 1, agent_name, attempt + 1, reason)
-            yield {"type": "step_error", "i": i, "content": msg}
-            yield {"type": "error", "i": i, "agent": agent_name, "content": msg,
-                   "needs_input": True}
+            # Still failing its check after the last retry. The step used to count as done and the
+            # run ended "done" with the verdict lost. Stop and hand the run to a person.
+            log_run(agent_slug, task_text, output)
+            message = _verify_failed_message(i + 1, agent_name, attempt + 1, reason)
+            yield {"type": "step_error", **at, "content": message}
+            yield {"type": "error", **at, "agent": agent_name, "content": message, "needs_input": True}
             return
-        out = _learn(agent_slug, out)   # bóc NAOTA_LESSON + ghi bộ nhớ trước khi out thành {{prev}}
-        prev = out
-        yield {"type": "step_done", "i": i, "agent": agent_name, "output": out, "verified": verified}
-        _log(agent_slug, task_f, out)
-    yield {"type": "done", "result": prev}
+        previous = output
+        yield {"type": "step_done", **at, "agent": agent_name, "output": output, "verified": verified}
+        log_run(agent_slug, task_text, output)
+    yield {"type": "done", "result": previous}
 
 
 async def _ghi_lich_su(gen, *, brain, slug, name, input, source, session_id, run_id=None):
-    """Bọc luồng sự kiện của một lần chạy workflow để ghi kho lịch sử (workflow_runs).
+    """Wrap the event stream of one workflow run and record it in the run history (workflow_runs).
 
-    Không nuốt, không đổi sự kiện nào; chỉ gắn thêm `run_id` vào sự kiện `start`. Đặt ở đây
-    (chứ không ở từng chỗ gọi) để trang Cộng sự, Kanban, nhắc hẹn và loop đều được ghi mà
-    không ai phải nhớ. `run_id` truyền vào khi chạy TIẾP một lần đang chờ duyệt: cập nhật
-    đúng bản ghi cũ thay vì đẻ bản mới.
-
-    Luồng bị đóng giữa chừng (người dùng dừng, client rớt) thì `finally` chốt bản ghi là
-    lỗi "dừng giữa chừng", không để nó kẹt ở "đang chạy" mãi.
+    No event is swallowed or changed; only `start` gains a `run_id`. Wrapping here, not at each
+    caller, records Partners, Kanban, reminders and loops alike without anyone remembering to.
+    `run_id` is given when CONTINUING a run that waited for approval, to update its record
+    instead of creating a new one. A stream closed halfway (stopped, client gone) is closed as an
+    error in `finally` so it never stays "running" for ever.
     """
     import workflow_runs
-    st = workflow_runs.get_store()
-    rid = run_id or st.bat_dau(brain=brain, slug=slug, name=name, input=input or "",
-                               source=source or "other", session_id=session_id or "")
-    ket = None
+    history = workflow_runs.get_store()
+    record_id = run_id or history.bat_dau(brain=brain, slug=slug, name=name, input=input or "",
+                                          source=source or "other", session_id=session_id or "")
+    outcome = None
     try:
         async for ev in gen:
-            t = ev.get("type")
-            if t == "start":
-                ev = dict(ev, run_id=rid)
-            elif t == "step_start":
-                _aslug = str(ev.get("agent_slug") or "")
-                _akey = ""
-                if _aslug:
-                    try:   # the assistant's lasting key: a later assistant reusing the slug does not inherit the run
-                        _akey = await asyncio.to_thread(_agent_jobs_key, brain, _aslug) or ""
-                    except Exception:  # noqa: BLE001
-                        _akey = ""
-                st.ghi_buoc(rid, int(ev.get("i", 0)), agent=ev.get("agent", ""), task=ev.get("task", ""),
-                            agent_slug=_aslug, agent_key=_akey)
-            elif t == "step_done":
-                st.ghi_buoc(rid, int(ev.get("i", 0)), output=ev.get("output", ""), verified=ev.get("verified"))
-            elif t == "step_error":
-                st.ghi_buoc(rid, int(ev.get("i", 0)), error=ev.get("content", ""))
-            elif t == "wait_user":
-                ket = "waiting"
-                st.ket_thuc(rid, "waiting", task_id=str(ev.get("task_id") or ""))
-            elif t == "error":
-                ket = "error"
-                st.ket_thuc(rid, "error", error=str(ev.get("content") or ""))
-            elif t == "done":
-                ket = "done"
-                st.ket_thuc(rid, "done", output=str(ev.get("result") or ""))
-                try:  # a finished run is a workflow episode for automatic learning
-                    await asyncio.to_thread(_auto_learner().observe_workflow, _brain_key(brain), slug, rid,
-                                            input or "", str(ev.get("result") or ""), session_id or "", source or "")
-                except Exception as _e:  # noqa: BLE001
-                    print(f"[auto-learning workflow] {type(_e).__name__}: {_e}", file=sys.stderr)
+            kind = ev.get("type")
+            step_no = int(ev.get("i", 0)) if kind in ("step_start", "step_done", "step_error") else 0
+            if kind == "start":
+                ev = dict(ev, run_id=record_id)
+            elif kind == "step_start":
+                agent_slug = str(ev.get("agent_slug") or "")
+                agent_key = await _lasting_agent_key(brain, agent_slug)
+                history.ghi_buoc(record_id, step_no, agent=ev.get("agent", ""), task=ev.get("task", ""),
+                                 agent_slug=agent_slug, agent_key=agent_key)
+            elif kind == "step_done":
+                history.ghi_buoc(record_id, step_no, output=ev.get("output", ""), verified=ev.get("verified"))
+            elif kind == "step_error":
+                history.ghi_buoc(record_id, step_no, error=ev.get("content", ""))
+            elif kind == "wait_user":
+                outcome = "waiting"
+                history.ket_thuc(record_id, "waiting", task_id=str(ev.get("task_id") or ""))
+            elif kind == "error":
+                outcome = "error"
+                history.ket_thuc(record_id, "error", error=str(ev.get("content") or ""))
+            elif kind == "done":
+                outcome = "done"
+                result_text = str(ev.get("result") or "")
+                history.ket_thuc(record_id, "done", output=result_text)
+                await _observe_workflow_episode(brain, slug, record_id, input, result_text, session_id, source)
             yield ev
     finally:
-        if ket is None:
+        if outcome is None:
             try:
-                st.ket_thuc(rid, "error", error="dừng giữa chừng")
+                history.ket_thuc(record_id, "error", error="dừng giữa chừng")
             except Exception:
                 pass
 
 
-def close_cut_workflow_runs() -> list:
-    """Workflow runs the last restart cut short (owner, 16/11/2026: work in flight must not be lost by an update).
+async def _lasting_agent_key(brain, agent_slug) -> str:
+    """The assistant's lasting key, so a later assistant reusing the slug does not inherit runs."""
+    if not agent_slug:
+        return ""
+    try:
+        return await asyncio.to_thread(_agent_jobs_key, brain, agent_slug) or ""
+    except Exception:  # noqa: BLE001
+        return ""
 
-    A run that was `running` when the process died used to say "running" for ever. It is closed with the reason. What
-    happens next depends on who started it:
-    - Kanban, a reminder, a loop or a webhook: that scheduler runs its job again by itself (the Kanban job goes back
-      to the queue, the reminder is still due, the loop is still overdue), which starts a new run.
-    - The owner, in the workflow's chat (source "web"): it is NOT run again from the start, because the steps that had
-      finished may have sent or posted something and a workflow run has no once-only record of its own. The chat gets
-      one stored line saying where the run stopped, and Run starts it again."""
+
+async def _observe_workflow_episode(brain, slug, record_id, input, result_text, session_id, source) -> None:
+    """A finished run is a workflow episode for automatic learning."""
+    try:
+        await asyncio.to_thread(_auto_learner().observe_workflow, _brain_key(brain), slug, record_id,
+                                input or "", result_text, session_id or "", source or "")
+    except Exception as e:  # noqa: BLE001
+        print(f"[auto-learning workflow] {type(e).__name__}: {e}", file=sys.stderr)
+
+
+def close_cut_workflow_runs() -> list:
+    """Close the workflow runs the last restart cut short (owner, 16/11/2026: an update must not
+    lose work in flight).
+
+    A run still `running` when the process died used to say so for ever; it is now closed with the
+    reason. What follows depends on who started it:
+    - Kanban, a reminder, a loop or a webhook: that scheduler runs the job again by itself, which
+      starts a new run.
+    - The owner in the workflow chat (source "web"): NOT rerun from the start, since finished
+      steps may have sent or posted something and a run has no once-only record. The chat gets one
+      stored line saying where it stopped, and Run starts it again."""
     import workflow_runs
-    rows = workflow_runs.get_store().close_cut(_PROCESS_STARTED, localefmt.chu(
-        "Máy chủ khởi động lại giữa chừng", "The server restarted in the middle of this run"))
-    for r in rows:
-        if r.get("source") != "web" or not r.get("session_id"):
-            continue
-        done = sum(1 for b in (r.get("steps") or []) if b.get("output"))
-        name = str(r.get("name") or r.get("slug") or "")
-        try:
-            get_store().append_message(str(r["session_id"]), "assistant", localefmt.chu(
-                f"Máy chủ khởi động lại khi quy trình \"{name}\" đang chạy (đã xong {done} bước). Naota không tự chạy "
-                "lại từ đầu, vì các bước đã xong có thể đã gửi hoặc đăng gì đó. Bấm Chạy để chạy lại.",
-                f"The server restarted while the workflow \"{name}\" was running ({done} steps done). Naota did not "
-                "run it again from the start, because the finished steps may have sent or posted something. "
-                "Press Run to run it again."))
-        except Exception as ex:  # noqa: BLE001 - the chat of the run is gone: the history row still tells it
-            print(f"[workflow cut note] {type(ex).__name__}: {ex}", file=sys.stderr)
-    return rows
+    reason = localefmt.chu("Máy chủ khởi động lại giữa chừng", "The server restarted in the middle of this run")
+    closed = workflow_runs.get_store().close_cut(_PROCESS_STARTED, reason)
+    for run in closed:
+        if run.get("source") == "web" and run.get("session_id"):
+            _note_cut_run_in_chat(run)
+    return closed
+
+
+def _note_cut_run_in_chat(run) -> None:
+    finished = len([step for step in (run.get("steps") or []) if step.get("output")])
+    label = str(run.get("name") or run.get("slug") or "")
+    note = localefmt.chu(
+        f"Máy chủ khởi động lại khi quy trình \"{label}\" đang chạy (đã xong {finished} bước). Naota không tự chạy "
+        "lại từ đầu, vì các bước đã xong có thể đã gửi hoặc đăng gì đó. Bấm Chạy để chạy lại.",
+        f"The server restarted while the workflow \"{label}\" was running ({finished} steps done). Naota did not "
+        "run it again from the start, because the finished steps may have sent or posted something. "
+        "Press Run to run it again.")
+    try:
+        get_store().append_message(str(run["session_id"]), "assistant", note)
+    except Exception as ex:  # noqa: BLE001 - the chat is gone; the history row still tells it
+        print(f"[workflow cut note] {type(ex).__name__}: {ex}", file=sys.stderr)
 
 
 @app.on_event("startup")
 async def _close_cut_workflow_runs():
     try:
         await asyncio.to_thread(close_cut_workflow_runs)
-    except Exception as ex:  # noqa: BLE001 - never keep the server from starting
+    except Exception as ex:  # noqa: BLE001 - this must never keep the server from starting
         print(f"[workflow cut runs] {type(ex).__name__}: {ex}", file=sys.stderr)
 
 
-# Sources that run a workflow with nobody pressing a button. A workflow switched off is not run
-# from these; Studio and the workflow chat (source "web") still run it, since there the owner
-# asked for this one run in person, typically to try it out before switching it on.
+# Sources that start a workflow with nobody pressing a button. A switched-off workflow is not run
+# from these; Studio and the workflow chat ("web") still run it, since the owner asked for that
+# one run in person, usually to try it before switching it on.
 _WORKFLOW_UNATTENDED_SOURCES = ("kanban", "reminder", "loop", "webhook")
 
 
 async def execute_workflow(brain, slug, input="", tools=None, session_id="", source="other",
                            input_luu=None, mode=None):
-    """Chạy workflow và GHI LỊCH SỬ. Mọi chỗ gọi (trang Cộng sự, Kanban, nhắc hẹn) đi qua đây.
-    `source`: web | kanban | reminder | loop | other, chỉ để lọc khi đọc lại.
+    """Run a workflow AND record its history; every caller (Partners, Kanban, reminders) comes here.
+    `source` (web | kanban | reminder | loop | other) is only for filtering the history later.
 
-    `input_luu`: câu GHI VÀO LỊCH SỬ khi khác thứ đưa cho động cơ. Ngữ cảnh tự động (tài liệu
-    người dùng gắn vào cuộc, nội dung file đã ghim) phải tới được động cơ, nhưng nó không phải
-    lời người dùng gõ: lưu nguyên vào cột `input` là dòng lịch sử chạy và bảng lần chạy hiện
-    nguyên khối tài liệu thay cho câu yêu cầu. None = lưu đúng thứ đã đưa cho động cơ."""
-    wf_file = _workflows_dir(brain) / f"{slug}.md"
-    if not wf_file.exists():
+    `input_luu`: the text to RECORD when it differs from what the engine receives. Automatic
+    context (documents attached to the chat, pinned file contents) must reach the engine but is
+    not what the user typed; stored as-is, the history would show a wall of documents instead of
+    the request. None records exactly what the engine got."""
+    workflow_file = _workflows_dir(brain) / f"{slug}.md"
+    if not workflow_file.exists():
         yield {"type": "error", "content": "workflow not found"}
         return
-    meta, _ = _read_md(wf_file)
+    meta, _body = _read_md(workflow_file)
+    title = meta.get("name", slug)
     if source in _WORKFLOW_UNATTENDED_SOURCES and workflow_graph.workflow_status(meta) != "active":
-        # Before, the status label was never read here, so a workflow the owner had
-        # switched off still ran from Kanban or a reminder.
+        # The status was never read here before, so a workflow the owner had switched off still
+        # ran from Kanban or a reminder.
         yield {"type": "error", "needs_input": True,
                "content": localefmt.chu(
-                   f"Quy trình '{meta.get('name', slug)}' đang tắt nên không chạy nền. "
+                   f"Quy trình '{title}' đang tắt nên không chạy nền. "
                    "Bật nó ở trang Cộng sự rồi chạy lại việc này.",
-                   f"The workflow '{meta.get('name', slug)}' is switched off, so it does not "
+                   f"The workflow '{title}' is switched off, so it does not "
                    "run in the background. Switch it on in Studio, then rerun this job.")}
         return
-    async for ev in _ghi_lich_su(
-            _execute_workflow_raw(brain, slug, input, tools, session_id, mode),
-            brain=_brain_key(brain), slug=slug, name=meta.get("name", slug),
-            input=input if input_luu is None else input_luu,
-            source=source, session_id=session_id):
+    recorded_input = input if input_luu is None else input_luu
+    events = _execute_workflow_raw(brain, slug, input, tools, session_id, mode)
+    async for ev in _ghi_lich_su(events, brain=_brain_key(brain), slug=slug, name=title,
+                                 input=recorded_input, source=source, session_id=session_id):
         yield ev
 
 
 def workflow_capability_guard(node, route_entry, approved: bool) -> str:
-    """Hàng rào cuối trước khi chạy một node capability. Rỗng = cho chạy.
+    """Last fence before a capability node runs; "" means it may run.
 
-    Tách ra thành hàm gọi được là có chủ đích: tầng workflow_runtime đã dừng ở node
-    ghi trước khi tới đây, nên đây là LỚP THỨ HAI và không bao giờ được chạm tới ở
-    luồng bình thường. Một hàng rào không kiểm được là hàng rào không tin được.
+    A callable on purpose: workflow_runtime already stops at writing nodes before this point, so
+    this is a SECOND layer that normal runs never reach, and a fence nobody can test is a fence
+    nobody can trust.
     """
     if not route_entry or not callable(route_entry.get("call")):
         return "capability_route_missing"
     effect = str(route_entry.get("effect") or "read")
-    if effect not in ("none", "read", "write"):
-        return f"effect_not_allowed:{effect}"
-    if effect == "write" and not approved:
-        return "write_without_approval"
-    return ""
+    if effect == "write":
+        return "" if approved else "write_without_approval"
+    if effect in ("none", "read"):
+        return ""
+    return f"effect_not_allowed:{effect}"
 
 
 async def _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tools=None,
                                        session_id="", mode=None):
-    """Duyệt xong thì chạy tiếp workflow đang dừng. Yield event như /workflows/run."""
+    """Continue a paused workflow once its node was approved; events as for /workflows/run."""
     graph = load_workflow_graph(brain, slug)
     if graph is None:
         yield {"type": "error", "content": "workflow not found"}
@@ -17456,55 +17710,32 @@ async def _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tool
                                                          "This task was not found or cannot be resumed.")}
         return
     canary = _get_workflow_canary(brain)
-    mk, agent_sysprompt, log_run, learn = _workflow_agent_helpers(brain, tools, mode)
+    helpers = _workflow_agent_helpers(brain, tools, mode)
     queue: asyncio.Queue = asyncio.Queue()
 
     async def sink(event):
         await queue.put(event)
 
-    async def node_executor(node, prompt):
-        if node.kind != "model_step":
-            return {"output": "", "error": f"node_kind_not_executable:{node.kind}"}
-        return await _run_workflow_step(
-            node, prompt, mk, agent_sysprompt, sink,
-            router=model_router.ModelRouter(cfgmod.read_settings),
-            session_id=session_id or f"wf:{slug}", log_run=log_run, learn=learn)
+    run_node = _graph_node_runner(helpers, sink, session_id or f"wf:{slug}")
 
-    async def capability_runner(node, approved):
-        try:
-            _tools, route = await mcp_hub.discover_all("full", vault_root=_brain_root(brain))
-        except Exception as exc:
-            return {"output": "", "error": f"discover_failed:{type(exc).__name__}"}
-        entry = (route or {}).get(node.capability_name or node.capability_id)
-        blocked = workflow_capability_guard(node, entry, approved)
-        if blocked:
-            return {"output": "", "error": blocked}
-        try:
-            result = await entry["call"](dict(node.arguments or {}))
-        except Exception as exc:
-            return {"output": "", "error": f"capability_error:{type(exc).__name__}"}
-        text = str(result)
-        return ({"output": "", "error": "capability_returned_error"}
-                if text.startswith("ERROR:") else {"output": text[:20000]})
+    async def run_capability(node, approved):
+        return await _run_capability_node(brain, node, approved)
 
     async def drive():
         try:
-            return await canary.resume(
-                trace, task_id, graph, node_executor, sink,
-                confirmed_node_id=str(node_id or ""),
-                confirmation_code=str(code or ""),
-                capability_runner=capability_runner)
+            return await canary.resume(trace, task_id, graph, run_node, sink,
+                                       confirmed_node_id=str(node_id or ""),
+                                       confirmation_code=str(code or ""),
+                                       capability_runner=run_capability)
         finally:
             await queue.put(None)
 
-    task = asyncio.create_task(drive())
     end: dict = {}
-    async for event in _graph_run_events(queue, task, canary, graph, end):
+    async for event in _graph_run_events(queue, asyncio.create_task(drive()), canary, graph, end):
         yield event
     result = end["result"]
-    _CONTEXT_RUNTIME.finish(
-        trace, "COMPLETED" if result.status == "COMPLETED" else "COMPLETED_WITH_ERROR",
-        result.stop_reason)
+    finished = "COMPLETED" if result.status == "COMPLETED" else "COMPLETED_WITH_ERROR"
+    _CONTEXT_RUNTIME.finish(trace, finished, result.stop_reason)
     if result.status == "WAITING_USER":
         yield {"type": "wait_user", "node": result.pending_node_id,
                "task_id": task_id, "reason": result.stop_reason}
@@ -17512,136 +17743,141 @@ async def _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tool
 
 async def execute_workflow_resume(brain, slug, task_id, node_id, code, tools=None,
                                   session_id="", source="other", mode=None):
-    """Chạy tiếp lần đang chờ duyệt, ghi vào ĐÚNG bản ghi lịch sử đang `waiting`."""
+    """Continue a run waiting for approval, recording into the SAME `waiting` history row."""
     import workflow_runs
-    cu = workflow_runs.get_store().tim_theo_task(task_id)
-    wf_file = _workflows_dir(brain) / f"{slug}.md"
-    meta, _ = _read_md(wf_file) if wf_file.exists() else ({}, "")
-    async for ev in _ghi_lich_su(
-            _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tools, session_id, mode),
-            brain=_brain_key(brain), slug=slug, name=meta.get("name", slug), input=(cu or {}).get("input", ""),
-            source=source, session_id=session_id or (cu or {}).get("session_id", ""),
-            run_id=(cu or {}).get("id")):
+    waiting = workflow_runs.get_store().tim_theo_task(task_id) or {}
+    workflow_file = _workflows_dir(brain) / f"{slug}.md"
+    meta = _read_md(workflow_file)[0] if workflow_file.exists() else {}
+    events = _execute_workflow_resume_raw(brain, slug, task_id, node_id, code, tools, session_id, mode)
+    async for ev in _ghi_lich_su(events, brain=_brain_key(brain), slug=slug, name=meta.get("name", slug),
+                                 input=waiting.get("input", ""), source=source,
+                                 session_id=session_id or waiting.get("session_id", ""),
+                                 run_id=waiting.get("id")):
         yield ev
+
+
+def _sse_stream(events):
+    """Wrap an async event iterator as a server-sent-events response."""
+    async def lines():
+        async for ev in events:
+            yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(lines(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.get("/workflows/resume")
 async def resume_workflow(task_id: str = Query(...), node: str = Query(...),
                           code: str = Query(...), slug: str = Query(...),
                           brain: str = Query("brain")):
-    """Duyệt một node đang chờ rồi chạy tiếp. Mã sai thì workflow đứng yên."""
-    def sse(obj):
-        return f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
-
-    async def gen():
-        async for ev in execute_workflow_resume(brain, slug, task_id, node, code):
-            yield sse(ev)
-
-    return StreamingResponse(gen(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    """Approve a waiting node and continue. A wrong code leaves the workflow where it is."""
+    return _sse_stream(execute_workflow_resume(brain, slug, task_id, node, code))
 
 
 @app.get("/workflows/runs")
 def workflow_runs_list(brain: str = Query("brain"), slug: str = Query(""), limit: int = Query(20)):
-    """Lịch sử chạy quy trình, mới nhất trước, bản gọn (không kèm kết quả đầy đủ)."""
+    """Workflow run history, newest first, in short form (without full results)."""
     import workflow_runs
-    return {"runs": workflow_runs.get_store().gan_nhat(
-        _brain_key(brain), slug=slug or None, limit=max(1, min(int(limit or 20), 100)))}
+    capped = min(max(int(limit or 20), 1), 100)
+    rows = workflow_runs.get_store().gan_nhat(_brain_key(brain), slug=slug or None, limit=capped)
+    return {"runs": rows}
 
 
 @app.get("/workflows/runs/{run_id}")
 def workflow_runs_get(run_id: str):
     import workflow_runs
-    r = workflow_runs.get_store().lay(run_id)
-    if not r:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return r
+    record = workflow_runs.get_store().lay(run_id)
+    if record:
+        return record
+    return JSONResponse({"error": "not found"}, status_code=404)
 
 
 @app.get("/workflows/run")
 async def run_workflow(slug: str = Query(...), brain: str = Query("brain"), input: str = Query("")):
-    """Chạy workflow (user bấm ở Studio) - stream tiến độ qua SSE, full quyền."""
+    """Run a workflow from Studio with full permissions, streaming progress as SSE."""
     if not (_workflows_dir(brain) / f"{slug}.md").exists():
         return JSONResponse({"error": "workflow not found"}, status_code=404)
+    return _sse_stream(execute_workflow(brain, slug, input))
 
-    def sse(obj):
-        return f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"
 
-    async def gen():
-        async for ev in execute_workflow(brain, slug, input):
-            yield sse(ev)
+# Starter agents. They come already in the "Nội dung" group, so a new brain shows a meaningful
+# group column at once instead of three agents under "Chung" that make grouping look broken.
+_STARTER_AGENTS = (
+    ("Researcher", "Chuyên nghiên cứu, tìm tư liệu và tổng hợp nguồn đáng tin cậy.", ["deep-research"],
+     "Bạn tìm 5-7 nguồn chất lượng, trích dẫn rõ ràng, tổng hợp insight chính."),
+    ("Writer", "Chuyên viết bài chuẩn SEO và hấp dẫn từ tư liệu nghiên cứu.", ["salepage-16-buoc"],
+     "Bạn viết bài có cấu trúc, hook mạnh, dùng tư liệu được cung cấp."),
+    ("Kiểm chứng viên", "Đánh giá độc lập - luôn giả định kết quả SAI và phải chứng minh.", [],
+     "Bạn KHÔNG tạo nội dung, chỉ ĐÁNH GIÁ. Mặc định kết quả đang sai/thiếu. "
+     "Kiểm tra thực tế: có bám nhiệm vụ không, có bịa/thiếu dẫn chứng không, có lỗi rõ ràng không. "
+     "Khắt khe nhưng công bằng."),
+)
 
-    return StreamingResponse(gen(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 @app.post("/studio/seed")
 async def studio_seed(brain: str = Form("brain")):
-    """Tạo bộ Agent + Workflow mẫu để bắt đầu."""
-    a = _agents_dir(brain)
-    # Bộ mẫu ĐẶT SẴN nhóm "Nội dung": brain mới mở ra là thấy ngay cột nhóm có nghĩa, thay vì
-    # ba agent nằm trong "Chung" khiến người dùng tưởng tính năng nhóm chưa chạy.
-    examples = [
-        {"name": "Researcher", "role": "Chuyên nghiên cứu, tìm tư liệu và tổng hợp nguồn đáng tin cậy.",
-         "skills": ["deep-research"], "prompt": "Bạn tìm 5-7 nguồn chất lượng, trích dẫn rõ ràng, tổng hợp insight chính."},
-        {"name": "Writer", "role": "Chuyên viết bài chuẩn SEO và hấp dẫn từ tư liệu nghiên cứu.",
-         "skills": ["salepage-16-buoc"], "prompt": "Bạn viết bài có cấu trúc, hook mạnh, dùng tư liệu được cung cấp."},
-        {"name": "Kiểm chứng viên", "role": "Đánh giá độc lập - luôn giả định kết quả SAI và phải chứng minh.",
-         "skills": [], "prompt": "Bạn KHÔNG tạo nội dung, chỉ ĐÁNH GIÁ. Mặc định kết quả đang sai/thiếu. "
-                                 "Kiểm tra thực tế: có bám nhiệm vụ không, có bịa/thiếu dẫn chứng không, có lỗi rõ ràng không. "
-                                 "Khắt khe nhưng công bằng."},
-    ]
-    for ex in examples:
-        slug = _ascii_slug(ex["name"])
-        meta = {"type": "agent", "name": ex["name"], "slug": slug, "role": ex["role"],
-                "skills": ex["skills"], "model": "sonnet", "updated": _today()}
-        agent_tags.write_tags(meta, ["Nội dung"])     # agent dùng tag (agent-tags)
-        _write_md(a / f"{slug}.md", meta, ex["prompt"])
-    wf_meta = {"type": "workflow", "name": "Research → Write (có kiểm chứng)", "slug": "research-and-write",
-               "status": "active", "group": "Nội dung",
-               "description": "Nghiên cứu → viết bài → kiểm chứng độc lập, tự sửa nếu chưa đạt.",
-               "steps": [
-                   {"agent": "researcher", "task": "Nghiên cứu kỹ chủ đề: {{input}}. Tìm nguồn, tổng hợp insight chính."},
-                   {"agent": "writer", "task": "Viết một bài hoàn chỉnh về '{{input}}' dựa trên nghiên cứu sau:\n{{prev}}",
-                    "verify_agent": "kiem-chung-vien", "max_retries": 2},
-               ], "updated": _today()}
-    _write_md(_workflows_dir(brain) / "research-and-write.md", wf_meta, wf_meta["description"])
+    """Create a starter set of agents and one workflow to begin with."""
+    agents_folder = _agents_dir(brain)
+    for title, role, skills, prompt in _STARTER_AGENTS:
+        agent_slug = _ascii_slug(title)
+        meta = {"type": "agent", "name": title, "slug": agent_slug, "role": role,
+                "skills": list(skills), "model": "sonnet", "updated": _today()}
+        agent_tags.write_tags(meta, ["Nội dung"])   # agents are grouped by tag (agent-tags)
+        _write_md(agents_folder / f"{agent_slug}.md", meta, prompt)
+    research = {"agent": "researcher",
+                "task": "Nghiên cứu kỹ chủ đề: {{input}}. Tìm nguồn, tổng hợp insight chính."}
+    writing = {"agent": "writer",
+               "task": "Viết một bài hoàn chỉnh về '{{input}}' dựa trên nghiên cứu sau:\n{{prev}}",
+               "verify_agent": "kiem-chung-vien", "max_retries": 2}
+    workflow = {"type": "workflow", "name": "Research → Write (có kiểm chứng)", "slug": "research-and-write",
+                "status": "active", "group": "Nội dung",
+                "description": "Nghiên cứu → viết bài → kiểm chứng độc lập, tự sửa nếu chưa đạt.",
+                "steps": [research, writing], "updated": _today()}
+    _write_md(_workflows_dir(brain) / "research-and-write.md", workflow, workflow["description"])
     return {"ok": True}
 
 
 # ============================================================
-# LOOP TỰ CẢI THIỆN (Beta) - Discovery + Scheduling, an toàn (chỉ thao tác file vault)
+# SELF-IMPROVING LOOPS (Beta): discovery and scheduling, limited to vault file work
 # ============================================================
-# An toàn: loop CHỈ được dùng các tool file dưới đây → không thể gọi MCP tạo đơn/đốt tiền.
+# A loop may only use the file tools below, so it can never call an MCP that places orders or spends money.
 SAFE_FILE_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "LS"]
 READONLY_TOOLS = ["Read", "Glob", "Grep", "LS"]
 
-# Vòng tự cải thiện đã TÁCH sang module self_improve.py - giờ là MULTI-LOOP: N loop định
-# nghĩa bằng file <vault>/Naota/loops/<slug>.md, state ở <vault>/Naota/loop-state.json,
-# thực thi TUẦN TỰ (1 lock). main.py chỉ tiêm helper + giữ shim mỏng cho code cũ.
-# Endpoints /loops/* (mới) + /loop/* (shim legacy) nằm trong router của self_improve.
+# The loops live in self_improve.py: any number of loops, one file each under
+# <vault>/Naota/loops/<slug>.md, state in <vault>/Naota/loop-state.json, run one at a time under a
+# single lock. Its router serves /loops/* and the legacy /loop/*; main.py only injects helpers
+# and keeps thin shims for older code.
 import self_improve
 
 
 _SECURITY_ALERT_TEXT = {
     "login_new_network": ("Đăng nhập Naota từ một mạng mới", "Naota sign-in from a new network"),
-    "login_recovery_code": ("Có người đăng nhập Naota bằng MÃ KHÔI PHỤC 2FA", "Someone signed in to Naota with a 2FA RECOVERY CODE"),
+    "login_recovery_code": ("Có người đăng nhập Naota bằng MÃ KHÔI PHỤC 2FA",
+                            "Someone signed in to Naota with a 2FA RECOVERY CODE"),
     "setup": ("Tài khoản quản trị Naota vừa được tạo", "The Naota admin account was just created"),
     "username_changed": ("Tên đăng nhập Naota vừa bị đổi", "The Naota username was just changed"),
     "password_changed": ("Mật khẩu Naota vừa bị đổi", "The Naota password was just changed"),
     "2fa_enabled": ("Xác thực 2 lớp vừa được BẬT", "Two-factor authentication was just turned ON"),
     "2fa_disabled": ("Xác thực 2 lớp vừa bị TẮT", "Two-factor authentication was just turned OFF"),
-    "2fa_recovery_regenerated": ("Bộ mã khôi phục 2FA vừa được tạo lại", "The 2FA recovery codes were just regenerated"),
+    "2fa_recovery_regenerated": ("Bộ mã khôi phục 2FA vừa được tạo lại",
+                                 "The 2FA recovery codes were just regenerated"),
     "token_created": ("Một token API mới vừa được tạo", "A new API token was just created"),
     "login_disabled": ("Yêu cầu đăng nhập vừa bị tắt", "The login requirement was just turned off"),
-    "env_account_created": ("Tài khoản admin được tạo từ biến môi trường", "Admin account created from the environment"),
-    "env_account_reset": ("Tài khoản admin được đặt lại từ biến môi trường (Redeploy)", "Admin account reset from the environment (redeploy)"),
+    "env_account_created": ("Tài khoản admin được tạo từ biến môi trường",
+                            "Admin account created from the environment"),
+    "env_account_reset": ("Tài khoản admin được đặt lại từ biến môi trường (Redeploy)",
+                          "Admin account reset from the environment (redeploy)"),
     "env_2fa_reset": ("2FA được gỡ bằng NAOTA_RESET_2FA", "2FA removed with NAOTA_RESET_2FA"),
-    "auth_changed_outside": ("CẢNH BÁO: file cài đặt bị sửa tài khoản từ BÊN NGOÀI Naota. Mọi phiên đã bị đăng xuất.",
-                             "WARNING: the account in the settings file was changed OUTSIDE Naota. Every session was signed out."),
-    "setup_blocked": ("CẢNH BÁO: có người thử tạo tài khoản mới khi mật khẩu của chủ đang bị mất. Naota đã chặn.",
-                      "WARNING: someone tried to create a new account while the owner's password was missing. Naota refused."),
-    "account_clear_blocked": ("CẢNH BÁO: một lần lưu cài đặt định xoá mật khẩu của chủ. Naota đã giữ lại mật khẩu.",
-                              "WARNING: a settings save tried to erase the owner's password. Naota kept the password."),
+    "auth_changed_outside": (
+        "CẢNH BÁO: file cài đặt bị sửa tài khoản từ BÊN NGOÀI Naota. Mọi phiên đã bị đăng xuất.",
+        "WARNING: the account in the settings file was changed OUTSIDE Naota. Every session was signed out."),
+    "setup_blocked": (
+        "CẢNH BÁO: có người thử tạo tài khoản mới khi mật khẩu của chủ đang bị mất. Naota đã chặn.",
+        "WARNING: someone tried to create a new account while the owner's password was missing. Naota refused."),
+    "account_clear_blocked": (
+        "CẢNH BÁO: một lần lưu cài đặt định xoá mật khẩu của chủ. Naota đã giữ lại mật khẩu.",
+        "WARNING: a settings save tried to erase the owner's password. Naota kept the password."),
     "github_connected": ("GitHub vừa được kết nối vào Naota", "GitHub was just connected to Naota"),
     "github_changed": ("Tài khoản GitHub của Naota vừa bị đổi sang tài khoản khác",
                        "The GitHub account of Naota was just switched to another account"),
@@ -17650,768 +17886,799 @@ _SECURITY_ALERT_TEXT = {
 
 
 def _security_alert_text(ev: dict) -> str:
-    """The owner's notice for one security event: what happened, from where, and what to do if it was not them."""
-    vi, en = _SECURITY_ALERT_TEXT.get(ev.get("event", ""), (ev.get("event", ""), ev.get("event", "")))
-    head = localefmt.chu(vi, en)
-    bits = [f"[{localefmt.chu('Bảo mật', 'Security')}] {head}."]
-    when = localefmt.format_ts(ev.get("ts") or time.time(), "%d/%m %H:%M")
-    where = " · ".join(x for x in (when, ev.get("ip", ""), _ua_short(ev.get("ua", "")), ev.get("detail", "")) if x)
-    if where:
-        bits.append(where)
-    bits.append(localefmt.chu("Không phải anh/chị? Mở Tài khoản > Bảo mật để đăng xuất thiết bị lạ và đổi mật khẩu.",
-                              "Not you? Open Account > Security to sign out unknown devices and change the password."))
-    return "\n".join(bits)
+    """The owner's notice for one security event: what happened, from where, and what to do if it
+    was not them."""
+    code = ev.get("event", "")
+    vi_text, en_text = _SECURITY_ALERT_TEXT.get(code, (code, code))
+    lines = [f"[{localefmt.chu('Bảo mật', 'Security')}] {localefmt.chu(vi_text, en_text)}."]
+    stamp = localefmt.format_ts(ev.get("ts") or time.time(), "%d/%m %H:%M")
+    origin = [stamp, ev.get("ip", ""), _ua_short(ev.get("ua", "")), ev.get("detail", "")]
+    context = " · ".join(part for part in origin if part)
+    if context:
+        lines.append(context)
+    lines.append(localefmt.chu(
+        "Không phải anh/chị? Mở Tài khoản > Bảo mật để đăng xuất thiết bị lạ và đổi mật khẩu.",
+        "Not you? Open Account > Security to sign out unknown devices and change the password."))
+    return "\n".join(lines)
+
+
+# (marker, name) pairs, first match wins. Browser markers are matched case-insensitively.
+_UA_BROWSERS = (("edg/", "Edge"), ("opr/", "Opera"), ("zalo", "Zalo"), ("chrome/", "Chrome"),
+                ("firefox/", "Firefox"), ("safari/", "Safari"), ("curl/", "curl"), ("python", "Python"))
+_UA_SYSTEMS = (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+               ("Mac OS", "macOS"), ("Linux", "Linux"))
 
 
 def _ua_short(ua: str) -> str:
-    """A readable device name from a user agent: "Chrome · Windows". Only for notices; the full string is logged."""
-    ua = str(ua or "")
-    if not ua:
+    """A readable device name from a user agent, e.g. "Chrome · Windows". Notices only; the full
+    string is what gets logged."""
+    agent = str(ua or "")
+    if not agent:
         return ""
-    br = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Zalo", "Zalo"), ("Chrome/", "Chrome"),
-                               ("Firefox/", "Firefox"), ("Safari/", "Safari"), ("curl/", "curl"),
-                               ("python", "Python")) if k.lower() in ua.lower()), "")
-    os_ = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
-                                ("Mac OS", "macOS"), ("Linux", "Linux")) if k in ua), "")
-    return " · ".join(x for x in (br, os_) if x) or ua[:40]
+    lowered = agent.lower()
+    browser = next((name for marker, name in _UA_BROWSERS if marker in lowered), "")
+    system = next((name for marker, name in _UA_SYSTEMS if marker in agent), "")
+    label = " · ".join(part for part in (browser, system) if part)
+    return label or agent[:40]
 
 
 async def _loop_notify(text: str, source: str = "loop", level: str = "important") -> None:
-    """A restricted system notice: a loop paused itself, the AI engine is down.
+    """A restricted system notice (a loop paused itself, the AI engine is down).
 
-    It used to go to EVERY Telegram id on the allow-list. It is the owner's business only, so it now lands in the
-    bell (kind system) and on the owner's own Telegram when that is known (`_owner_telegram_id`).
-    `source` and `level` place it for Naota Core's rules (a loop pausing itself: job, important)."""
+    It once went to EVERY allowed Telegram id. It concerns the owner only, so it lands in the bell
+    (kind system) and on the owner's own Telegram when known (`_owner_telegram_id`). `source` and
+    `level` place it under Naota Core's rules."""
     try:
         await _notify_owner("", text, kind="system", source=source, level=level)
     except Exception as e:
-        print(f"[loop notify] {e}", file=__import__('sys').stderr)
+        print(f"[loop notify] {e}", file=sys.stderr)
+
+
+def _allowed_target(chat_id, allowed) -> tuple:
+    """(target, refusal): the one chat a bot may write to. An empty or unlisted id is refused; it
+    used to fan out to every allowed id."""
+    target = str(chat_id or "").strip()
+    if not target:
+        return "", "Chưa có chat_id đích"
+    if allowed and target not in allowed:
+        return "", "Chat này không nằm trong danh sách được phép"
+    return target, ""
+
+
+async def _post_bot_message(url, payload, *, cap: int, verbose: bool) -> tuple:
+    """POST one message to a bot API answering {"ok": ...}. Returns (ok, error).
+
+    `cap` limits the API's own description; `verbose` adds the exception text to a send error."""
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            try:
+                response = await client.post(url, json=payload)
+                reply = response.json() if response.content else {}
+            except Exception as e:
+                return False, (f"{type(e).__name__}: {e}" if verbose else type(e).__name__)[:200]
+            if reply.get("ok"):
+                return True, ""
+            return False, str(reply.get("description") or f"HTTP {response.status_code}")[:cap][:200]
+    except Exception as e:
+        return False, f"{type(e).__name__}: {e}"
 
 
 async def _tg_send_to(chat_id, text) -> tuple:
-    """Gửi 1 tin tới ĐÚNG chat_id (dùng cho nhắc hẹn). chat_id rỗng hoặc không nằm trong
-    whitelist → không gửi (trước đây gửi cho mọi ID whitelist). Trả (ok, error).
+    """Send one message to EXACTLY this chat (used by reminders). An empty or unlisted id sends
+    nothing; it used to go to every allowed id. Returns (ok, error).
 
-    Nhắc hẹn đặt TỪ Zalo mang chat_id có tiền tố `zalo:` - rẽ sang bot Zalo ngay tại đây. Tên
-    hàm giữ nguyên vì nó là cửa duy nhất `reminders.py` biết; đổi tên chỉ để đúng chính tả là
-    phải sửa cả một tầng không liên quan.
-    """
-    cid_raw = str(chat_id or "").strip()
-    if cid_raw.startswith(ZALO_CHAT_PREFIX):
-        return await _zalo_send_to(cid_raw[len(ZALO_CHAT_PREFIX):], text)
-    _oc, _raw = owner_channels.by_prefix(cid_raw)
-    if _oc:
-        return await _oc.send_to(_raw, text)
+    A reminder set from Zalo carries a `zalo:` id and is turned over to the Zalo bot here, other
+    prefixed channels to their owner channel. The name stays because it is the single door
+    reminders.py knows."""
+    raw = str(chat_id or "").strip()
+    if raw.startswith(ZALO_CHAT_PREFIX):
+        return await _zalo_send_to(raw[len(ZALO_CHAT_PREFIX):], text)
+    other, other_id = owner_channels.by_prefix(raw)
+    if other:
+        return await other.send_to(other_id, text)
     tg = cfgmod.read_settings().get("telegram", {})
     token = tg.get("token")
-    ids = tg_parse_ids(tg.get("chat_id"))
+    allowed = tg_parse_ids(tg.get("chat_id"))
     if not (tg.get("enabled") and token):
         return False, "Bot Telegram chưa bật"
-    cid = str(chat_id or "").strip()
-    # only the named chat. An empty or unlisted one used to fan out to every allowed id.
-    targets = [cid] if (cid and (not ids or cid in ids)) else []
-    if not targets:
-        return False, "Chưa có chat_id đích" if not cid else "Chat này không nằm trong danh sách được phép"
-    import httpx
-    ok_any, errs = False, []
-    try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            for t in targets:
-                try:
-                    r = await c.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                                     json={"chat_id": t, "text": text})
-                    d = r.json() if r.content else {}
-                    if d.get("ok"):
-                        ok_any = True
-                    else:
-                        errs.append(str(d.get("description") or f"HTTP {r.status_code}")[:80])
-                except Exception as e:
-                    errs.append(type(e).__name__)
-    except Exception as e:
-        return False, f"{type(e).__name__}: {e}"
-    return ok_any, "; ".join(e for e in errs if e)[:200]
+    target, refusal = _allowed_target(chat_id, allowed)
+    if not target:
+        return False, refusal
+    return await _post_bot_message(f"https://api.telegram.org/bot{token}/sendMessage",
+                                   {"chat_id": target, "text": text}, cap=80, verbose=False)
 
 
 def khoi_viec(viec) -> str:
-    """Khối ẩn <!-- NAOTA_VIEC: {...} --> cho dashboard vẽ THẺ việc nền (dashboard/chat-viec.js).
+    """Hidden <!-- NAOTA_VIEC: {...} --> block from which the dashboard draws a background-job
+    CARD (dashboard/chat-viec.js).
 
-    Nằm ngay trong nội dung lưu vào kho phiên nên F5 hay mở lại hội thoại vẫn vẽ đúng thẻ.
-    `strip_control_blocks` bóc nó cho Telegram/Zalo/hòm thư như mọi khối NAOTA_* khác."""
+    It is stored inside the message itself, so a reload or reopened chat draws the same card;
+    `strip_control_blocks` removes it for Telegram, Zalo and the inbox like every NAOTA_* block.
+    `acceptance_check` "unverified" turns the green "done" into a warning; `at` is when the result
+    came, shown on a folded reminder card."""
     if not isinstance(viec, dict):
         return ""
-    # `acceptance_check`: "unverified" turns the card's green "done" into a warning in dashboard/chat-viec.js.
-    # `at`: when the result came, for the time on a folded reminder card.
-    gon = {k: str(viec.get(k) or "")[:200]
-           for k in ("kind", "status", "title", "id", "call", "acceptance_check", "at") if viec.get(k)}
-    if not gon:
+    fields = {}
+    for name in ("kind", "status", "title", "id", "call", "acceptance_check", "at"):
+        if viec.get(name):
+            fields[name] = str(viec.get(name))[:200]
+    if not fields:
         return ""
-    return "<!-- NAOTA_VIEC: " + json.dumps(gon, ensure_ascii=False).replace("-->", "- ->") + " -->"
+    payload = json.dumps(fields, ensure_ascii=False).replace("-->", "- ->")
+    return f"<!-- NAOTA_VIEC: {payload} -->"
 
 
 def _resonance_card(card) -> tuple:
-    """Khối NAOTA_RESONANCE gắn vào tin của push_to_chat (Resonance M4), cùng biên nhận báo cáo nếu khối mang khoá.
+    """(goal block, report receipt or None) for a message sent by push_to_chat.
 
-    Chỉ nhận đúng khuôn khối đó, không cho chuỗi tuỳ ý lọt vào kho phiên. Khối mang khoá báo cáo thì trả
-    {"key", "goal_id"} để kho phiên ghi biên nhận CÙNG giao dịch với tin: đối soát outbox chỉ tin biên nhận này,
-    không tin chuỗi khoá xuất hiện trong nội dung (review M4 vòng 2)."""
-    c = str(card or "").strip()
-    if not c or not resonance.GOAL_BLOCK_RE.fullmatch(c):
+    Only the exact NAOTA_RESONANCE block shape is accepted, so no arbitrary string reaches the
+    session store. A block carrying a report key also returns {"key", "goal_id"}, so the receipt is
+    written in the SAME transaction as the message: outbox reconciliation trusts that receipt, never
+    a key that merely appears in the text."""
+    block = str(card or "").strip()
+    if not block or not resonance.GOAL_BLOCK_RE.fullmatch(block):
         return "", None
-    blk = (resonance.parse_goal_blocks(c) or [{}])[0]
-    if blk.get("report") and blk.get("goal_id"):
-        return c, {"key": str(blk["report"]), "goal_id": str(blk["goal_id"])}
-    return c, None
+    first = (resonance.parse_goal_blocks(block) or [{}])[0]
+    if not (first.get("report") and first.get("goal_id")):
+        return block, None
+    return block, {"key": str(first["report"]), "goal_id": str(first["goal_id"])}
+
+
+def _is_receipt_block(value) -> bool:
+    """A memory receipt (memory_receipt.receipt_block) or change receipt (change_receipt), nothing else."""
+    text = str(value)
+    return text.startswith(("<!-- NAOTA_NHO: ", "<!-- NAOTA_DOI: ")) and text.endswith(" -->")
 
 
 async def push_to_chat(session_id, text, viec=None, card="", nho="") -> bool:
-    """Đẩy MỘT tin của Naota vào đúng phiên chat web, ngoài luồng hỏi-đáp thường.
+    """Post ONE Naota message into a given web chat session, outside the normal question/answer.
 
-    Vì sao cần: việc Kanban / loop / nhắc hẹn chạy nền xong thì lượt chat đã kết thúc từ lâu,
-    không còn chỗ nào để trả lời. Trước đây kết quả CHỈ đi Telegram, nên người dùng ngồi
-    trên web giao việc xong là im lặng tuyệt đối - không trạng thái, không hồi âm (đúng lỗi
-    đã gặp). Ghi vào kho phiên TRƯỚC rồi mới bắn WebSocket: ghi trước thì đóng tab hay
-    F5 xong mở lại vẫn thấy, bắn sau chỉ để ai đang mở thấy NGAY.
+    Background work (Kanban, loops, reminders) ends long after the chat turn closed, so there is no
+    reply left to write into; results used to go only to Telegram, leaving a dashboard user with no
+    status and no answer at all. The message is stored first, so a closed tab or reload still shows
+    it, and only then broadcast so whoever has the chat open sees it at once.
     """
-    sid = str(session_id or "").strip()
-    clean = channel_context.strip_control_blocks(text or "").strip()
-    if not sid or not clean:
+    target = str(session_id or "").strip()
+    body = channel_context.strip_control_blocks(text or "").strip()
+    if not target or not body:
         return False
-    # `viec`: kết quả việc nền mang loại, trạng thái, tên việc để khung chat vẽ thành
-    # thẻ thay cho bong bóng chữ trơn. Gắn SAU khi bóc khối, không thì chính nó bị bóc mất.
+    # Cards go on AFTER stripping: `viec` = job card, `nho` = memory/change receipt, `card` = goal card.
     if isinstance(viec, dict) and not viec.get("at"):
         viec = dict(viec, at=int(time.time()))
-    _k = khoi_viec(viec)
-    if _k:
-        clean = _k + "\n" + clean
-    # `card` (Resonance M4): thẻ mục tiêu, gắn SAU khi bóc như thẻ việc. Xem _resonance_card.
-    # `nho`: the memory receipt block from memory_receipt.receipt_block, nothing else (dashboard/chat-nho.js).
-    # or the change receipt block from change_receipt.receipt_block (dashboard/chat-doi.js).
-    if nho and (str(nho).startswith("<!-- NAOTA_NHO: ") or str(nho).startswith("<!-- NAOTA_DOI: ")) \
-            and str(nho).endswith(" -->"):
-        clean = clean + "\n" + str(nho)
-    card, report = _resonance_card(card)
-    if card:
-        clean = clean + "\n" + card
-    mid = None
+    job_card = khoi_viec(viec)
+    if job_card:
+        body = job_card + "\n" + body
+    if nho and _is_receipt_block(nho):
+        body = body + "\n" + str(nho)
+    goal_card, receipt = _resonance_card(card)
+    if goal_card:
+        body = body + "\n" + goal_card
+    message_id = None
     try:
-        if not report:
-            mid = get_store().append_message(sid, "assistant", clean)
-        else:
-            mid = get_store().append_message(sid, "assistant", clean, report=report)
+        extra = {"report": receipt} if receipt else {}
+        message_id = get_store().append_message(target, "assistant", body, **extra)
     except Exception as e:
         print(f"[push_to_chat] lưu phiên lỗi: {type(e).__name__}: {e}", file=sys.stderr)
     try:
-        # Mã tin và hash nội dung: bong bóng đẩy về (tin báo goal, kết quả việc nền) có ngay hàng sáu cảm xúc,
-        # không phải đợi F5. Tin báo goal không còn hàng Hữu ích / Chưa ổn của A3 (quyết định của chủ).
-        ev = {"type": "push", "content": clean, "session_id": sid}
-        if mid is not None:
-            ev["message_id"] = int(mid)
-            ev["content_sha"] = sessions.content_sha(clean)
-        await _CHAT_RUNTIME.publish(ev)
+        # With the message id and content hash the pushed bubble gets its reaction row at once,
+        # without waiting for a reload.
+        event = {"type": "push", "content": body, "session_id": target}
+        if message_id is not None:
+            event["message_id"] = int(message_id)
+            event["content_sha"] = sessions.content_sha(body)
+        await _CHAT_RUNTIME.publish(event)
     except Exception as e:
         print(f"[push_to_chat] bắn WebSocket lỗi: {type(e).__name__}: {e}", file=sys.stderr)
     return True
 
 
-WEB_CHAT_PREFIX = "web:"   # owner_chat của việc giao từ dashboard: "web:<mã phiên chat>"
+WEB_CHAT_PREFIX = "web:"   # owner_chat of work handed over from the dashboard: "web:<chat session id>"
 
-# Kết quả của một cộng sự gửi NGƯỢC về khung Trò chuyện đã gọi nó. Cắt ở đây chứ không đẩy
-# nguyên: bản đầy đủ nằm sẵn trong hội thoại của cộng sự và link ngay bên trên trỏ tới đó,
-# nên khung Trò chuyện chỉ cần đủ để đọc lướt mà biết việc đã xong hay hỏng.
+# A partner's result sent BACK to the chat that called it is cut here: the full text stays in the
+# partner's own conversation, linked just above, so the calling chat only needs enough to see at
+# a glance whether the work succeeded.
 TRAN_BAO_KHUNG_GOC = 2000
 
 
-def _ten_cong_su(brain, loai: str, slug: str) -> str:
-    """Tên người-đọc-được của một trợ lý / quy trình. Không tra ra thì trả slug."""
+def _partner_display_name(brain, kind: str, slug: str) -> str:
+    """Readable name of an assistant or workflow; the slug when it cannot be found."""
     try:
-        # Chỉ cần cái TÊN, nên xin bản nhẹ: kéo theo prompt của mọi trợ lý để đọc một tên là
-        # đọc cả trăm KB rồi vứt đi.
-        ds = (agents_index(brain, kem_prompt=False) if loai == "agent"
-              else workflows_index(brain))
-        for x in ds:
-            if x.get("slug") == slug:
-                return str(x.get("name") or slug)
+        # Only the name is needed, so ask for the light index without every assistant's prompt.
+        if kind == "agent":
+            entries = agents_index(brain, kem_prompt=False)
+        else:
+            entries = workflows_index(brain)
+        match = next((entry for entry in entries if entry.get("slug") == slug), None)
+        if match is not None:
+            return str(match.get("name") or slug)
     except Exception:
         pass
     return slug
 
 
-async def _bao_ve_khung_goc(goc_sid: str, brain, loai: str, slug: str, conv_sid: str,
+async def _bao_ve_khung_goc(origin_sid: str, brain, kind: str, slug: str, conv_sid: str,
                             text: str) -> bool:
-    """Cộng sự chạy xong sau một lệnh "/" gõ ở khung Trò chuyện: đẩy kết quả NGƯỢC về đúng
-    khung đó, kèm link mở lại cuộc hội thoại đã làm việc.
+    """After a "/" command typed in the Chat panel, post the partner's result BACK to that chat,
+    with a link reopening the conversation where the work happened.
 
-    Vì sao cần: gõ "/quy-trinh" ở khung Trò chuyện là trang nhảy hẳn sang Cộng sự và mọi thứ
-    diễn ra ở đó. Quay lại khung cũ thì nó vẫn y nguyên như lúc rời đi, không một dòng nào nói
-    rằng mình vừa sai một quy trình đi làm việc, càng không có kết quả. Yêu cầu đặt ra:
-    kết quả phải về khung đã gọi, hoặc chí ít là đường dẫn tới chỗ có nó. Đây làm cả hai.
-
-    Link "#cs=..." do chat-render.js dựng thành nút bấm được (mở đúng cộng sự + đúng phiên).
+    Typing "/workflow" in Chat jumps to the Partners page and everything happens there; coming
+    back, the original chat looked untouched, with no word that a workflow was sent off and no
+    result. This brings both the result and the way to it. chat-render.js turns the "#cs=..." link
+    into a button opening the right partner and session.
     """
-    goc = str(goc_sid or "").strip()
-    than = str(text or "").strip()
-    if not goc or not than or goc == conv_sid:
+    origin = str(origin_sid or "").strip()
+    body = str(text or "").strip()
+    if not origin or not body or origin == conv_sid:
         return False
-    if len(than) > TRAN_BAO_KHUNG_GOC:
-        than = than[:TRAN_BAO_KHUNG_GOC].rstrip() + "\n\n... (còn nữa, mở hội thoại bên trên để đọc đủ)"
-    nhan = "Trợ lý" if loai == "agent" else "Quy trình"
-    ten = _ten_cong_su(brain, loai, slug)
-    link = f"#cs={loai}:{slug}:{conv_sid}"
-    dau = f"**{nhan} {ten}** vừa chạy xong việc bạn giao từ đây. [Mở hội thoại]({link})"
-    return await push_to_chat(goc, dau + "\n\n" + than)
+    if len(body) > TRAN_BAO_KHUNG_GOC:
+        body = body[:TRAN_BAO_KHUNG_GOC].rstrip() + "\n\n... (còn nữa, mở hội thoại bên trên để đọc đủ)"
+    role = "Trợ lý" if kind == "agent" else "Quy trình"
+    name = _partner_display_name(brain, kind, slug)
+    header = (f"**{role} {name}** vừa chạy xong việc bạn giao từ đây. "
+              f"[Mở hội thoại](#cs={kind}:{slug}:{conv_sid})")
+    return await push_to_chat(origin, header + "\n\n" + body)
 
 
 async def _zalo_send_to(chat_id, text) -> tuple:
-    """Gửi 1 tin Zalo tới ĐÚNG chat_id. Trả (ok, error). Đối xứng với `_tg_send_to`."""
-    z = cfgmod.read_settings().get("zalo_bot", {})
-    token = z.get("token")
-    ids = tg_parse_ids(z.get("chat_id"))
-    if not (z.get("enabled") and token):
+    """Send one Zalo message to EXACTLY this chat. Returns (ok, error); the twin of `_tg_send_to`."""
+    bot = cfgmod.read_settings().get("zalo_bot", {})
+    token = bot.get("token")
+    allowed = tg_parse_ids(bot.get("chat_id"))
+    if not (bot.get("enabled") and token):
         return False, "Bot Zalo chưa bật"
-    cid = str(chat_id or "").strip()
-    # only the named chat. An empty or unlisted one used to fan out to every allowed id.
-    targets = [cid] if (cid and (not ids or cid in ids)) else []
-    if not targets:
-        return False, "Chưa có chat_id đích" if not cid else "Chat này không nằm trong danh sách được phép"
-    import httpx
-    ok_any, errs = False, []
-    url = f"https://bot-api.zaloplatforms.com/bot{token}/sendMessage"
-    try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            for t in targets:
-                try:
-                    r = await c.post(url, json={"chat_id": t, "text": text[:1900]})
-                    d = r.json() if r.content else {}
-                    if d.get("ok"):
-                        ok_any = True
-                    else:
-                        errs.append(str(d.get("description") or f"HTTP {r.status_code}")[:120])
-                except Exception as e:
-                    errs.append(f"{type(e).__name__}: {e}")
-    except Exception as e:
-        return False, f"{type(e).__name__}: {e}"
-    return ok_any, "; ".join(errs)[:200]
+    target, refusal = _allowed_target(chat_id, allowed)
+    if not target:
+        return False, refusal
+    return await _post_bot_message(f"https://bot-api.zaloplatforms.com/bot{token}/sendMessage",
+                                   {"chat_id": target, "text": text[:1900]}, cap=120, verbose=True)
 
 
-_PUSH_TASKS = set()   # giữ tham chiếu task đẩy đang bay (xem chú thích trong _bo_vao_hom_thu)
+_PUSH_TASKS = set()   # strong references to push tasks in flight (see _bo_vao_hom_thu)
 
-# Việc nền do bộ não giọng giao (Voice V3, "tách nói khỏi làm"). Giữ ref mạnh vì asyncio chỉ
-# giữ ref YẾU tới task đang chờ: thả trôi là có thể bị gom rác giữa chừng, việc chết lặng.
-# Gom THEO PHIÊN để còn huỷ được đúng việc của khung chat đang nói.
+# Background jobs handed off by the voice brain ("talking apart from doing"). asyncio keeps only a
+# WEAK reference to a pending task, so an unreferenced one can be collected mid-run and die
+# silently. They are grouped PER SESSION so exactly one chat's jobs can be cancelled.
 _VOICE_BG_TASKS: dict = {}
-VOICE_BG_TIMEOUT = 600.0   # giây. Quá hạn thì báo một câu thật, không treo im vô hạn.
+VOICE_BG_TIMEOUT = 600.0   # seconds; past it the user gets a real sentence instead of endless silence
 
 
 def _nho_viec_nen_giong(conv_sid: str, task) -> None:
-    _VOICE_BG_TASKS.setdefault(str(conv_sid), set()).add(task)
+    key = str(conv_sid)
+    _VOICE_BG_TASKS.setdefault(key, set()).add(task)
 
-    def _xong(t):
-        s = _VOICE_BG_TASKS.get(str(conv_sid))
-        if s is None:
+    def forget(done_task):
+        running = _VOICE_BG_TASKS.get(key)
+        if running is None:
             return
-        s.discard(t)
-        if not s:
-            _VOICE_BG_TASKS.pop(str(conv_sid), None)
-    task.add_done_callback(_xong)
+        running.discard(done_task)
+        if not running:
+            _VOICE_BG_TASKS.pop(key, None)
+
+    task.add_done_callback(forget)
 
 
 def huy_viec_nen_giong(conv_sid: str) -> int:
-    """Huỷ MỌI việc nền của một phiên nói. Trả về số việc đã huỷ.
+    """Cancel EVERY background job of one voice session and return how many were cancelled.
 
-    Đường huỷ trong `_voice_bg_task` lo phần còn lại: gạch tên khỏi sổ, đóng thẻ Việc sang
-    CHẶN kèm lý do, và đẩy một câu về khung chat. Nên ở đây chỉ cần cancel.
-    Live handoffs left running after their call ended are in the same registry; their own cancel path
-    (`voice_live_ws._ask_brain`) posts the "stopped" line.
+    The cancel path in `_voice_bg_task` does the rest (unregister, close the job card as BLOCKED
+    with a reason, post a line to the chat). Live handoffs left running after their call ended sit
+    in the same registry, and their own cancel path (`voice_live_ws._ask_brain`) posts "stopped".
     """
-    tasks = list(_VOICE_BG_TASKS.get(str(conv_sid)) or [])
-    n = 0
-    for t in tasks:
-        if not t.done():
-            t.cancel()
-            n += 1
-    return n
+    cancelled = 0
+    for task in list(_VOICE_BG_TASKS.get(str(conv_sid)) or []):
+        if task.done():
+            continue
+        task.cancel()
+        cancelled += 1
+    return cancelled
+
+
+def _start_bell_push(item, decision, sid, push_body, push_if_away) -> None:
+    """Fire the browser push for a filed notice without awaiting it.
+
+    A dead subscription can hold a request for 15 seconds, and ringing must never delay finished
+    work: the inbox entry is already written, the push is only a doorbell. The task is kept in
+    _PUSH_TASKS so the garbage collector cannot drop it midway."""
+    # Tapping the push opens where the content is: the chat that asked, else the inbox.
+    url = f"/?mo_thu={item['id']}"
+    # Two lines: the result, then the next step (the summary or nothing, never a report cut
+    # mid-sentence). "Hide content" shows only that something arrived; the text is read after
+    # opening Naota, where login is checked again.
+    title = item["title"]
+    body = ((item.get("summary") or "") if push_body is None else push_body)[:160]
+    if (cfgmod.read_settings().get("push") or {}).get("preview") == "hidden":
+        title = "Naota"
+        body = localefmt.chu("Bạn có tin mới trong Naota.", "You have a new message in Naota.")
+    push_id = ""
+    if webpush.so_sub() and not (push_if_away and push_presence.watching(sid)):
+        push_id = push_policy.record_push(f"{decision.get('group') or 'other'}|{decision.get('sig') or ''}",
+                                          "bell", label=item["title"], level=decision.get("level") or "")
+    options = {"quiet_if_visible": True, "session_id": sid} if push_if_away else {}
+    task = asyncio.create_task(webpush.gui_het(title, body, url, tag=f"naota-{item['id']}",
+                                               phien_hop_le=_phien_con_hieu_luc(), nid=push_id, **options))
+    _PUSH_TASKS.add(task)
+    task.add_done_callback(_PUSH_TASKS.discard)
 
 
 async def _bo_vao_hom_thu(owner_chat, text, *, kind="answer", label="", source="",
                           quiet=False, brain="", dedup="", routing="", level="", group="", decision=None, viec=None,
                           push_if_away=False, title="", summary="", push_body=None, channel=""):
-    """Để lại MỘT mẩu thư cho mọi kết quả chạy nền, rồi rung chuông đẩy nếu có đăng ký.
+    """File ONE inbox entry for every background result, then ring a push when subscribed.
 
-    Vì sao đặt ở đây chứ không ở từng nơi sinh việc: `_notify_owner` là CỬA DUY NHẤT mà
-    loop, việc Kanban và nhắc hẹn đều đi qua để nói chuyện lại với người dùng. Móc một chỗ
-    này là cả ba có hòm thư, không phải sửa dòng nào bên trong chúng - và nơi nào sau này
-    thêm vào cũng tự có, khỏi nhớ.
+    It lives here and not at each producer because `_notify_owner` is the ONLY door loops, Kanban
+    jobs and reminders use to talk back to the user; hooking it once gives all of them, and any
+    later producer, an inbox. The entry is written whatever channel the message takes: channels
+    (web chat, Telegram, Zalo, push) are doorbells that may miss, the inbox is the durable record.
+    That is also why every error is swallowed: a broken inbox may lose one entry but must never
+    break the reporting itself.
 
-    Hòm thư ghi BẤT KỂ tin đi bằng kênh nào: kênh (chat web / Telegram / Zalo / push) là
-    chuông cửa, hụt cũng không sao; hòm thư là bản ghi bền. Đó cũng là lý do hàm này nuốt
-    mọi lỗi - hòm thư hỏng thì cùng lắm mất một mẩu thư, không được phép làm hỏng việc BÁO.
-
-    `notify_policy.decide` (or the `decision` `_notify_owner` already took) says whether the notice rings
-    (loud), is kept quietly under "Filtered" (quiet), or is not kept at all (drop: the owner turned its group off).
+    `notify_policy.decide` (or the `decision` `_notify_owner` already took) says whether it rings
+    (loud), is kept quietly under "Filtered" (quiet), or is not kept (drop: group turned off).
     """
     try:
-        # Owner, 2026-11-19: a NAOTA_NOTIFY block the run wrote gives the headline; it never shows in the bell itself.
+        # Owner, 2026-11-19: a NAOTA_NOTIFY block written by the run supplies the headline; the
+        # block itself never shows in the bell.
         text, meta = notice_text.split_block(text)
         title = title or meta.get("title") or ""
         summary = summary or meta.get("line") or ""
         if meta and push_body is None:
             push_body = meta.get("line") or ""
         level = _act_level(meta, level, source=source, label=label, title=title)
-        dec = decision or _notify_decide(text, kind=kind, source=source, quiet=quiet, level=level, group=group,
-                                         viec=viec, dedup=dedup, title=title)
-        if dec.get("verdict") == "drop":
+        verdict = decision or _notify_decide(text, kind=kind, source=source, quiet=quiet, level=level,
+                                             group=group, viec=viec, dedup=dedup, title=title)
+        if verdict.get("verdict") == "drop":
             return {"dropped": True, "id": "", "session_id": ""}
-        filtered = dec.get("verdict") != "loud"
+        loud = verdict.get("verdict") == "loud"
+        filtered = not loud
         quiet = filtered
-        cid = str(owner_chat or "").strip()
-        sid = cid[len(WEB_CHAT_PREFIX):] if cid.startswith(WEB_CHAT_PREFIX) else ""
-        # KÊNH của hội thoại đích, đọc từ chính kho phiên. Dashboard cần nó để bấm vào mẩu thư
-        # là về ĐÚNG TRANG: hội thoại "agent:<slug>" / "workflow:<slug>" mở ở trang Cộng sự,
-        # còn lại mở ở khung chat thường. Thiếu nó thì mọi mẩu thư đều đổ vào khung chat của
-        # bộ não chính, và tin gõ tiếp bay vào phiên của trợ lý (đúng lỗi đã chữa cho
-        # đường rời trang). Hỏng thì bỏ qua - kênh là thứ làm ĐẸP đường về, không phải điều
-        # kiện để lưu thư.
-        # `channel`: where a notice with no chat session of its own opens ("chatbot-chat:<id>"
-        # opens that customer chat on the Inbox page). A session's own channel below always wins.
-        kenh = str(channel or "") if not sid else ""
+        target = str(owner_chat or "").strip()
+        sid = target[len(WEB_CHAT_PREFIX):] if target.startswith(WEB_CHAT_PREFIX) else ""
+        # The CHANNEL of the target chat, read from the session store, lets the dashboard open the
+        # entry on the right page ("agent:"/"workflow:" chats on Partners, others in Chat); without
+        # it every entry opened the main brain's chat. It only makes the way back nicer, so a
+        # failure is ignored. `channel` serves an entry with no chat of its own (e.g.
+        # "chatbot-chat:<id>" opens that customer chat); a session's own channel always wins.
+        session_channel = "" if sid else str(channel or "")
         muted = False
         if sid:
             try:
-                kenh = str((get_store().get_session(sid) or {}).get("channel") or "")
-                # a muted partner's report still lands in its chat and the bell, just quietly.
-                if kenh.startswith("agent:") and _partner_muted(get_store().get_session(sid) or {}):
+                session = get_store().get_session(sid) or {}
+                session_channel = str(session.get("channel") or "")
+                # A muted partner's report still lands in its chat and the bell, only quietly.
+                if session_channel.startswith("agent:") and _partner_muted(session):
                     quiet = True
                     muted = True
             except Exception as e:
                 print(f"[inbox] không đọc được kênh của phiên {sid[:8]}: "
                       f"{type(e).__name__}: {e}", file=sys.stderr)
-        # Owner, 2026-11-19: "answers of partners, chats and teams need no notification, a red dot on the menu is
-        # enough". A notice whose content sits in a chat the dashboard marks unread (Chat, Partners, Team) is not filed
-        # in the bell; the chat's own dot and the rail dot (rail-unread.js) are the signal. Only what needs the owner
-        # (urgent and ringing: a question, an approval, a reminder they set, a run that says they must act) still is.
-        hidden = bool(sid and _chat_has_own_dot(sid, kenh)
-                      and not (dec.get("verdict") == "loud" and dec.get("level") == "urgent"))
+        # Owner, 2026-11-19: answers in chats the dashboard marks unread (Chat, Partners, Team)
+        # need no bell entry, the chat's own dot and the rail dot are the signal. Only what needs
+        # the owner (urgent and ringing) still goes to the bell.
+        urgent_ring = loud and verdict.get("level") == "urgent"
+        hidden = bool(sid and _chat_has_own_dot(sid, session_channel) and not urgent_ring)
         if hidden:
             quiet = True
         item = inbox.add(text, kind=kind, session_id=sid, source=source, label=label, title=title,
                          summary=summary or notice_text.summary(text, title or inbox._title_from_text(text)),
-                         read=bool(quiet), channel=kenh, brain=brain, dedup=dedup, routing=routing,
-                         group=dec.get("group") or "", level=dec.get("level") or "", sig=dec.get("sig") or "",
-                         filtered=filtered, why=dec.get("why") or "", hidden=hidden)
+                         read=bool(quiet), channel=session_channel, brain=brain, dedup=dedup, routing=routing,
+                         group=verdict.get("group") or "", level=verdict.get("level") or "",
+                         sig=verdict.get("sig") or "", filtered=filtered, why=verdict.get("why") or "",
+                         hidden=hidden)
     except Exception as e:
         print(f"[inbox] bỏ thư lỗi: {type(e).__name__}: {e}", file=sys.stderr)
         return None
     if item.get("duplicate"):
-        return item   # the same report was already filed: no second bell, no second push
-    if (filtered and not hidden and not muted and dec.get("level") == "important"
-            and dec.get("why") in ("mode", "repeat", "budget") and dec.get("group") != "answer"):
-        # Worth a look but not a buzz: counted in the next digest push (push_policy.py).
+        return item   # this report was filed already: no second bell, no second push
+    digest_worthy = (verdict.get("level") == "important"
+                     and verdict.get("why") in ("mode", "repeat", "budget")
+                     and verdict.get("group") != "answer")
+    if filtered and not hidden and not muted and digest_worthy:
+        # Worth a look, not a buzz: counted in the next digest push (push_policy.py).
         try:
-            push_policy.queue_digest(item.get("id") or "", dec.get("group") or "other", item.get("title") or "")
+            push_policy.queue_digest(item.get("id") or "", verdict.get("group") or "other", item.get("title") or "")
         except Exception as e:  # noqa: BLE001
             print(f"[push policy] digest queue: {type(e).__name__}: {e}", file=sys.stderr)
     if hidden:
-        # Not in the bell: the chat's dot and the rail dot (rail-unread.js) carry it. They refresh now.
+        # Not in the bell; the chat dot and the rail dot carry it, refreshed now.
         try:
             await _CHAT_RUNTIME.publish({"type": "chat_unread", "session_id": sid})
         except Exception as e:  # noqa: BLE001 - the rail dot then shows on its next refresh
             print(f"[inbox] chat_unread WebSocket: {type(e).__name__}: {e}", file=sys.stderr)
-        # An earlier change took the push away together with the bell entry, so a
-        # long answer, a background job's follow-up and a Gate task no longer rang a phone in a pocket, where the red
-        # dot cannot be seen. A chat turn's answer (push_if_away) rings the phone again when the notice would have
-        # rung (loud) or the owner turned on "notify every answer". Still nothing in the bell, and a muted partner
-        # stays quiet.
-        if push_if_away and not muted and (dec.get("verdict") == "loud"
-                                           or turn_done_notice.every_turn(cfgmod.read_settings())):
+        # Losing the bell entry once also took the push away, so a long answer or a background
+        # follow-up no longer reached a phone in a pocket. A chat turn's answer (push_if_away)
+        # rings again when it would have been loud or the owner asked to be told of every answer;
+        # a muted partner stays quiet.
+        if push_if_away and not muted and (loud or turn_done_notice.every_turn(cfgmod.read_settings())):
             _push_chat_answer(sid, text)
         return item
     try:
-        # Ai đang mở dashboard thì chấm đỏ trên chuông phải nhảy NGAY, không đợi lần
-        # tải lại trang sau. Đi chung đường WebSocket sẵn có của khung chat.
+        # Whoever has the dashboard open sees the bell's red dot at once, over the chat WebSocket.
         await _CHAT_RUNTIME.publish({"type": "inbox", "session_id": item["session_id"]})
     except Exception as e:
         print(f"[inbox] bắn WebSocket lỗi: {type(e).__name__}: {e}", file=sys.stderr)
     if quiet:
-        # Tin lặng: đã vào hòm ở dạng ĐÃ ĐỌC nên chuông không nổi chấm đỏ, và cũng không
-        # rung thông báo đẩy. Nội dung thì người dùng đã thấy rồi - nó vừa rơi thẳng vào
-        # khung chat đã giao việc. Vẫn bắn WebSocket ở trên để danh sách chuông đang mở
-        # hiện thêm mẩu này ngay, chỉ là không kêu.
+        # A quiet entry is filed as READ: no red dot and no push, since its content already landed
+        # in the chat that asked. The WebSocket above still lets an open bell list show it.
         return item
     try:
-        # Bấm vào thông báo đẩy phải về ĐÚNG chỗ nội dung nằm: hội thoại đã hỏi nếu có,
-        # còn không thì mở hòm thư. Không có tham số này thì push chỉ mở trang chủ, và
-        # người dùng lại phải tự đi tìm - đúng cái phiền mà hòm thư sinh ra để bỏ.
-        url = f"/?mo_thu={item['id']}"
-        # "hide content" in the bell's settings shows only that something arrived; the text is read after
-        # opening Naota, where login is checked again.
-        # Two lines, the result then the next step. The second line is the summary or nothing,
-        # never the start of the report cut mid-sentence.
-        title, body = item["title"], ((item.get("summary") or "") if push_body is None else push_body)[:160]
-        if (cfgmod.read_settings().get("push") or {}).get("preview") == "hidden":
-            title, body = "Naota", localefmt.chu("Bạn có tin mới trong Naota.", "You have a new message in Naota.")
-        # KHÔNG await: mỗi đăng ký chết là một request chờ tới 15 giây, mà việc rung chuông
-        # không được phép giữ chân cái đã xong. Hòm thư đã ghi rồi - push chỉ là chuông cửa.
-        # Giữ tham chiếu tới task, không thì bộ dọn rác có thể nuốt nó giữa chừng.
-        nid = ""
-        if webpush.so_sub() and not (push_if_away and push_presence.watching(sid)):
-            nid = push_policy.record_push(f"{dec.get('group') or 'other'}|{dec.get('sig') or ''}", "bell",
-                                          label=item["title"], level=dec.get("level") or "")
-        t = asyncio.create_task(
-            webpush.gui_het(title, body, url, tag=f"naota-{item['id']}", phien_hop_le=_phien_con_hieu_luc(), nid=nid,
-                            **({"quiet_if_visible": True, "session_id": sid} if push_if_away else {})))
-        _PUSH_TASKS.add(t)
-        t.add_done_callback(_PUSH_TASKS.discard)
+        _start_bell_push(item, verdict, sid, push_body, push_if_away)
     except Exception as e:
         print(f"[webpush] đẩy lỗi: {type(e).__name__}: {e}", file=sys.stderr)
     return item
 
 
-# Channels of chats that carry their own unread dot on the dashboard (sessions.UNREAD_SQL for chats and partner chats, the
-# team list for teams). A notice about one of them is shown by that dot, not by the bell (2026-11-19).
+# Channels of chats with their own unread dot on the dashboard (sessions.UNREAD_SQL for chats and
+# partner chats, the team list for teams); a notice about one of them shows as that dot, not in the bell.
 _DOT_PREFIXES = ("agent:", "workflow:", "coding:", "team:")
 
 
 def _chat_has_own_dot(sid: str, channel: str) -> bool:
-    ch = str(channel or "")
-    if ch.startswith(_DOT_PREFIXES):
+    name = str(channel or "")
+    if name.startswith(_DOT_PREFIXES):
         return True
-    if ch not in ("web", "dashboard", ""):
-        return False
-    try:
-        return bool(get_store().get_session(sid))
-    except Exception:  # noqa: BLE001 - unsure: keep the notice in the bell
-        return False
+    if name in ("web", "dashboard", ""):
+        try:
+            return bool(get_store().get_session(sid))
+        except Exception:  # noqa: BLE001 - when unsure, the notice stays in the bell
+            return False
+    return False
 
 
 def _act_level(meta: dict, level: str, source: str = "", label: str = "", title: str = "") -> str:
-    """The level a run's NAOTA_NOTIFY block earns (notice_text.split_block). An explicit `level` wins. `act` makes it
-    urgent only with a valid `why` and when the job does not claim it on most runs (push_policy.act_check);
-    otherwise important. No block: `level` unchanged."""
+    """The level a run's NAOTA_NOTIFY block earns (notice_text.split_block); an explicit `level`
+    wins. `act` makes it urgent only with a valid `why` and when the job does not claim it on most
+    runs (push_policy.act_check); otherwise important. Without a block `level` is unchanged."""
     if level or not meta or "act" not in meta:
         return level
+    wants_action = bool(meta.get("act"))
     try:
         key = f"{source}|{notify_policy.signature(label or title or meta.get('title') or '')}"
-        ok = push_policy.act_check(key, bool(meta.get("act")), meta.get("why") or "")
+        earned = push_policy.act_check(key, wants_action, meta.get("why") or "")
     except Exception as e:  # noqa: BLE001 - a broken store never loses the notice
         print(f"[push policy] act check: {type(e).__name__}: {e}", file=sys.stderr)
-        ok = bool(meta.get("act"))
-    if ok:
+        earned = wants_action
+    if earned:
         return "urgent"
-    return "important" if meta.get("act") else level
+    if wants_action:
+        return "important"
+    return level
 
 
 def _notify_decide(text, *, kind="answer", source="", quiet=False, level="", group="", viec=None, dedup="",
                    title="") -> dict:
-    """Naota Core's verdict on one notice (`notify_policy.decide`). Never raises: a broken rule store rings."""
+    """Naota Core's verdict on one notice (`notify_policy.decide`). Never raises: a broken rule
+    store rings."""
     try:
-        g = notify_policy.group_of(source=source, kind=kind, viec=viec, dedup=dedup, group=group)
-        lv = notify_policy.level_of(level=level, quiet=quiet, group=g)
-        dec = notify_policy.decide(g, lv, title or inbox._title_from_text(text))
-        if dec.get("verdict") == "loud" and push_policy.over_budget(dec.get("level") or lv, cfgmod.read_settings()):
-            # Today's buzzes are spent; what is not urgent waits for the digest instead.
-            dec = dict(dec, verdict="quiet", why="budget")
-        return dec
+        notice_group = notify_policy.group_of(source=source, kind=kind, viec=viec, dedup=dedup, group=group)
+        notice_level = notify_policy.level_of(level=level, quiet=quiet, group=notice_group)
+        verdict = notify_policy.decide(notice_group, notice_level, title or inbox._title_from_text(text))
+        over = push_policy.over_budget(verdict.get("level") or notice_level, cfgmod.read_settings()) \
+            if verdict.get("verdict") == "loud" else False
+        if over:
+            # Today's buzzes are spent; anything not urgent waits for the digest.
+            return dict(verdict, verdict="quiet", why="budget")
+        return verdict
     except Exception as e:  # noqa: BLE001
         print(f"[notify policy] decide failed: {type(e).__name__}: {e}", file=sys.stderr)
-        return {"group": group or "other", "level": level or ("info" if quiet else "important"), "sig": "",
-                "verdict": "quiet" if quiet else "loud", "why": ""}
+        return {
+            "group": group or "other",
+            "level": level or ("info" if quiet else "important"),
+            "sig": "",
+            "verdict": "quiet" if quiet else "loud",
+            "why": "",
+        }
 
 
-# Sources whose report the owner scheduled on purpose: always delivered to their chat or channel (see _notify_owner).
+# Reports the owner scheduled on purpose, always delivered to their chat or channel (see _notify_owner).
 _OWNER_SCHEDULED = frozenset({"reminder", "mytask", "habit"})
 
 
 def _owner_telegram_id() -> str:
-    """The owner's own Telegram chat, the only one an untargeted report may go to.
+    """The owner's own Telegram chat, the only place an untargeted report may go.
 
-    Explicit link first: `telegram.owner_chat_id`, set on the Telegram settings card, and only while it is still on
-    the allow-list. Without it, a single allowed id is the owner's beyond doubt. Several ids and no link: nobody;
-    Naota no longer sends to "the first id", which may be a colleague who shares the bot.
+    An explicit link wins: `telegram.owner_chat_id` from the Telegram settings card, while it is
+    still on the allow-list. Otherwise a single allowed id is surely the owner's. Several ids and
+    no link means nobody: "the first id" may be a colleague sharing the bot.
     """
     tg = cfgmod.read_settings().get("telegram", {}) or {}
-    ids = tg_parse_ids(tg.get("chat_id"))
-    own = str(tg.get("owner_chat_id") or "").strip()
-    if own and own in ids:
-        return own
-    return ids[0] if len(ids) == 1 else ""
+    allowed = tg_parse_ids(tg.get("chat_id"))
+    linked = str(tg.get("owner_chat_id") or "").strip()
+    if linked and linked in allowed:
+        return linked
+    if len(allowed) == 1:
+        return allowed[0]
+    return ""
 
 
 def _owner_zalo_target() -> tuple:
-    """`(chat_id, reason)` of the owner's own chat on the owner's Zalo bot, for a notice meant for the owner only
-    (the morning report's Zalo copy). Same rule as `_owner_telegram_id`, without the explicit link Zalo has no card
-    for: the bot must be on with a token and its allow list must hold exactly one id. Several ids or none: no id and
-    the reason ("off", "none", "several"), never "the first id", which may be a colleague who shares the bot."""
-    z = cfgmod.read_settings().get("zalo_bot", {}) or {}
-    if not (z.get("enabled") and z.get("token")):
+    """(chat_id, reason) of the owner's own chat on the owner's Zalo bot, for owner-only notices
+    (the morning report's Zalo copy). Same rule as `_owner_telegram_id` minus the explicit link
+    Zalo has no card for: bot on with a token and exactly one allowed id. Otherwise no id and the
+    reason ("off", "none", "several"), never a guessed first id."""
+    bot = cfgmod.read_settings().get("zalo_bot", {}) or {}
+    if not bot.get("enabled") or not bot.get("token"):
         return "", "off"
-    ids = tg_parse_ids(z.get("chat_id"))
-    if len(ids) == 1:
-        return ids[0], ""
-    return "", ("several" if ids else "none")
+    allowed = tg_parse_ids(bot.get("chat_id"))
+    if not allowed:
+        return "", "none"
+    if len(allowed) > 1:
+        return "", "several"
+    return allowed[0], ""
 
 
 async def _alert_owner_telegram(text: str, *, source: str, level: str = "urgent", group: str = "") -> tuple:
-    """One copy of a "needs you" notice to the owner's own Telegram, for notices whose main route never goes there
-    (a web chat that made the job, a Team notice kept in the bell). A failure must reach the phone even when nobody
-    has the dashboard open. Naota Core's filter still decides: a group the owner turned off or a muted kind is not
-    sent. Returns (sent, reason)."""
-    own = _owner_telegram_id()
-    if not own:
+    """One copy of a "needs you" notice for the owner's own Telegram, for notices whose main route
+    never goes there (a web chat that made the job, a Team notice kept in the bell), so a failure
+    reaches the phone even with no dashboard open. Naota Core's filter still applies: a group the
+    owner turned off or a muted kind is not sent. Returns (sent, reason)."""
+    owner_id = _owner_telegram_id()
+    if not owner_id:
         return False, "no_owner_telegram"
     try:
-        g = notify_policy.group_of(source=source, kind="report", group=group)
-        lv = notify_policy.level_of(level=level, group=g)
-        if notify_policy.decide(g, lv, inbox._title_from_text(text), record=False).get("verdict") != "loud":
+        notice_group = notify_policy.group_of(source=source, kind="report", group=group)
+        notice_level = notify_policy.level_of(level=level, group=notice_group)
+        verdict = notify_policy.decide(notice_group, notice_level, inbox._title_from_text(text), record=False)
+        if verdict.get("verdict") != "loud":
             return False, "filtered"
-    except Exception as e:  # noqa: BLE001 - a broken rule store rings, like _notify_decide
+    except Exception as e:  # noqa: BLE001 - a broken rule store rings, as in _notify_decide
         print(f"[alert telegram] policy check failed: {type(e).__name__}: {e}", file=sys.stderr)
-    return await _gui_qua_kenh(own, text)
+    return await _gui_qua_kenh(owner_id, text)
 
 
 def _report_route(owner_chat, brain, kind, quiet=False, filtered=False) -> dict:
-    """Where one report goes (Naota Core spec section 6). Pure decision, no sending.
+    """Where one report goes (Naota Core spec section 6). A pure decision; nothing is sent.
 
     - `web:<sid>` of a chat that still exists: that chat, nothing copied to Naota Core.
-    - `web:<sid>` of a deleted chat: the source brain's Naota Core when the brain is known, else a routing error.
-    - an outside channel (Telegram id, `zalo:`, `slack:`...): that channel, plus the source brain's Naota Core so the
-      report can be read and discussed on the dashboard too.
-    - empty: the source brain's Naota Core and the owner's own Telegram (see `_owner_telegram_id`). A system notice
-      has no brain and goes to the bell and the owner's Telegram. A report with neither target nor brain is not
-      guessed: it stays in the bell marked `no_target`.
-    The brain is the one the WORK belongs to, passed by the producer, never the brain open on screen.
+    - `web:<sid>` of a deleted chat: the source brain's Naota Core when the brain is known, else
+      a routing error.
+    - an outside channel (Telegram id, `zalo:`, `slack:`...): that channel, plus the source
+      brain's Naota Core so the report can be read and discussed on the dashboard too.
+    - empty: the source brain's Naota Core and the owner's own Telegram (`_owner_telegram_id`). A
+      system notice has no brain and goes to the bell and the owner's Telegram. With neither target
+      nor brain nothing is guessed: it stays in the bell marked `no_target`.
+    The brain is the one the WORK belongs to, passed by the producer, never the one on screen.
 
-    A notice Naota Core filtered (`filtered`) with no chat of its own stays in the bell only: not copied into
-    Naota Core's chat, not sent to the owner's Telegram. A chat or channel that asked for the work still gets it.
+    A notice Naota Core filtered (`filtered`) with no chat of its own stays in the bell only. A
+    chat or channel that asked for the work still gets it.
     """
-    cid = str(owner_chat or "").strip()
-    bk = ""
+    target = str(owner_chat or "").strip()
+    brain_key = ""
     if brain:
         try:
-            bk = _brain_key(brain)
+            brain_key = _brain_key(brain)
         except Exception:
-            bk = ""
+            brain_key = ""
 
-    def core():
-        return naota_core.default_session(get_store(), bk, same_brain=_cung_brain) if bk else ""
+    def core_chat():
+        if not brain_key:
+            return ""
+        return naota_core.default_session(get_store(), brain_key, same_brain=_cung_brain)
 
-    if cid.startswith(WEB_CHAT_PREFIX):
-        sid = cid[len(WEB_CHAT_PREFIX):]
+    if target.startswith(WEB_CHAT_PREFIX):
+        sid = target[len(WEB_CHAT_PREFIX):]
         try:
             row = get_store().get_session(sid) if sid else None
         except Exception:
             row = None
         if row:
-            return {"chat": sid, "external": "", "brain": bk or str(row.get("brain") or "")}
-        if bk:
-            return {"chat": core(), "external": "", "brain": bk, "lost_origin": True}
-        return {"chat": "", "external": "", "brain": "", "routing": "lost_origin"}
-    own = _owner_telegram_id()
-    # Naota Core is a place to work, not a log. A run that went fine (`quiet`) stays in the bell, where
-    # "Ask Naota Core" can still bring it in; only what needs the owner lands in the chat. A report for an outside
-    # channel is copied in only when that channel is the owner's own, never someone else's who shares the bot.
-    if cid:
-        mine = bool(own) and cid == own
-        return {"chat": core() if (mine and not quiet) else "", "external": cid, "brain": bk}
+            return {"chat": sid, "external": "", "brain": brain_key or str(row.get("brain") or "")}
+        if not brain_key:
+            return {"chat": "", "external": "", "brain": "", "routing": "lost_origin"}
+        return {"chat": core_chat(), "external": "", "brain": brain_key, "lost_origin": True}
+    owner_id = _owner_telegram_id()
+    # Naota Core is a place to work, not a log: a run that went fine (`quiet`) stays in the bell,
+    # where "Ask Naota Core" can still bring it in. A report for an outside channel is copied in
+    # only when that channel is the owner's own, never someone else's sharing the bot.
+    if target:
+        copy_in = bool(owner_id) and target == owner_id and not quiet
+        return {"chat": core_chat() if copy_in else "", "external": target, "brain": brain_key}
     if filtered:
-        return {"chat": "", "external": "", "brain": bk}
+        return {"chat": "", "external": "", "brain": brain_key}
     if kind == "system":
-        return {"chat": "", "external": own, "brain": bk}
-    if bk:
-        return {"chat": "" if quiet else core(), "external": own, "brain": bk}
-    return {"chat": "", "external": "", "brain": "", "routing": "no_target"}
+        return {"chat": "", "external": owner_id, "brain": brain_key}
+    if not brain_key:
+        return {"chat": "", "external": "", "brain": "", "routing": "no_target"}
+    return {"chat": "" if quiet else core_chat(), "external": owner_id, "brain": brain_key}
+
+
+def _strip_notify_block(value):
+    return notice_text.split_block(value)[0] if value else value
+
+
+def _core_citation(item, chat) -> str:
+    """Marker tying a notice copied into Naota Core's chat to its bell item, so an emoji on it there
+    counts as feedback on that notice (`_notice_feedback_from_chat`). Only the chat copy gets it."""
+    try:
+        if item and item.get("id"):
+            channel = (get_store().get_session(chat) or {}).get("channel")
+            if naota_core.is_core_channel(channel):
+                return f"\n<!-- naota-cite:inbox:{item['id']} -->"
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
 
 
 async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
                         quiet=False, ngan="", viec=None, web="", card="", brain="", dedup="",
                         level="", group="", title="", summary="", in_chat=True, buttons=None) -> tuple:
-    """Báo cáo cho NGƯỜI YÊU CẦU loop/task (mặc định của Naota). Quy tắc:
-      - owner_chat dạng "web:<sid>" → đẩy thẳng vào ĐÚNG khung chat web đã giao việc.
-      - owner_chat dạng "zalo:<id>" → gửi qua bot Zalo cho ĐÚNG người đó.
-      - owner_chat là chat_id Telegram trong whitelist → gửi ĐÚNG người đó.
-      - owner_chat rỗng (không rõ ai giao) → Naota Core của brain nguồn (`brain`) và Telegram của CHÍNH chủ
-        (`_owner_telegram_id`); không có brain thì chỉ giữ trong hòm thư, không đoán (`_report_route`).
+    """Report to WHOEVER ASKED for a loop or task (Naota's default):
+      - "web:<sid>": straight into the web chat that handed the work over;
+      - "zalo:<id>": through the Zalo bot to exactly that person;
+      - a Telegram chat id on the allow-list: exactly that person;
+      - empty (nobody known): the source brain's Naota Core (`brain`) and the owner's OWN Telegram
+        (`_owner_telegram_id`); without a brain only the inbox keeps it (`_report_route`).
 
-    Vì sao có nhánh web: người ngồi dashboard giao việc xong thì lượt chat đã đóng, mà kênh
-    báo duy nhất trước đây là Telegram - máy không đấu Telegram thì im lặng tuyệt đối,
-    đúng lỗi "chạy agent không có trạng thái, không có phản hồi". Mượn luôn field chat_id
-    (đã xuyên suốt enqueue → DB → _report) thay vì thêm cột: một việc chỉ sinh ra từ MỘT
-    kênh nên không bao giờ cần mang cả hai.
+    The web branch exists because a dashboard user's turn has closed by the time work finishes,
+    and Telegram used to be the only report channel; without Telegram the user heard nothing. The
+    existing chat_id field (carried from enqueue to the database to the report) is reused: work
+    comes from ONE channel, so it never needs both.
 
-    mọi lượt báo đều để lại một mẩu thư trong HÒM THƯ trước khi thử gửi. Nhờ đó
-    kết quả không còn phụ thuộc vào chuyện người dùng có đang mở đúng hội thoại đó không,
-    hay có đấu Telegram hay không.
+    Every report first leaves an INBOX entry, so a result no longer depends on having the right
+    chat open or on Telegram being wired. `quiet=True` still sends through the channel and only
+    skips what wakes the user (bell dot, browser push); see `_bo_vao_hom_thu` and `TaskRunner._report`.
 
-    `quiet=True` vẫn gửi qua kênh như thường (kết quả vẫn rơi vào khung chat đã giao việc),
-    chỉ bỏ hai thứ GỌI người dùng dậy: chấm đỏ trên chuông và thông báo đẩy của trình duyệt.
-    Dành cho tin đáng lưu mà không đáng làm phiền - xem `_bo_vao_hom_thu` và `TaskRunner._report`.
+    `ngan` is a SHORT version for outside channels only (Telegram, Zalo); the web chat and inbox
+    always get the full text. Cutting everything to 240 characters suited a phone glance but not
+    the chat where the user just handed the work over. `in_chat=False`: bell, push and outside
+    channels only. `buttons`: tap buttons for the report (`channel_context.reply_buttons`), used only
+    by an outside channel that can draw them (the owner's Telegram).
 
-    `ngan`: bản RÚT GỌN chỉ dùng cho kênh NGOÀI (Telegram/Zalo). Khung chat web
-    và hòm thư luôn nhận bản ĐẦY ĐỦ. Lỗi đã gặp: "việc ngầm chạy xong nó không đẩy
-    hết kết quả lên màn chat hiện tại, và nó để luôn ở trang Việc" - đúng vậy, `TaskRunner._report`
-    cắt kết quả còn 240 ký tự cho MỌI kênh. Cắt như thế đúng với Telegram (một cái liếc trên
-    điện thoại) nhưng sai hẳn với khung chat: người ta vừa ngồi đó giao việc, kết quả phải rơi
-    về nguyên vẹn, không phải một mẩu cụt kèm lời mời đi sang trang khác đọc nốt.
-
-    `in_chat=False`: the bell, the push and the outside channels only, no copy in the web chat.
-
-    `buttons`: the tap buttons of the report (`channel_context.reply_buttons` of its raw text). Only an
-    outside channel that can draw them uses them (the owner's Telegram); everywhere else the numbered list stays.
-
-    Trả (ok, error). `ok` là ĐÃ TỚI ĐƯỢC NGƯỜI DÙNG, và hòm thư tính là tới: nó nằm ở
-    server, còn sau F5, thấy được từ máy khác. Nhờ vậy một cái nhắc hẹn trên máy chưa đấu
-    Telegram không còn bị ghi là "failed" trong khi nội dung đang nằm sẵn trong hòm."""
-    # Owner, 2026-11-19: a background run may end with a NAOTA_NOTIFY block (notice_text.py), its own headline for
-    # the bell. Taken out here so no channel ever shows it; `act` in it means the owner has to do something.
+    Returns (ok, error), where ok means the user was REACHED and the inbox counts: it lives on the
+    server, survives reloads and shows on other devices, so a reminder on a machine without
+    Telegram is no longer marked "failed" while its content waits in the inbox."""
+    # Owner, 2026-11-19: a background run may end with a NAOTA_NOTIFY block, its own bell headline.
+    # It is removed here so no channel shows it; `act` in it means the owner has to do something.
     text, meta = notice_text.split_block(text)
-    ngan = notice_text.split_block(ngan)[0] if ngan else ngan
-    web = notice_text.split_block(web)[0] if web else web
+    ngan = _strip_notify_block(ngan)
+    web = _strip_notify_block(web)
     title = title or meta.get("title") or ""
     summary = summary or meta.get("line") or ""
-    # The push's second line: the run's own next step, empty when it wrote one and there is none.
+    # Second line of the push: the run's own next step, empty when it wrote a block without one.
     push_body = (meta.get("line") or "") if meta else None
     level = _act_level(meta, level, source=source, label=label, title=title)
-    # Naota Core's verdict first, so a filtered notice is neither copied to its chat nor sent to Telegram.
-    dec = _notify_decide(text, kind=kind, source=source, quiet=quiet, level=level, group=group, viec=viec, dedup=dedup,
-                         title=title)
-    filtered = dec.get("verdict") != "loud"
-    # Owner, 2026-11-19: what the owner scheduled (a job, a reminder, a task of "Mine") is delivered where it was set to
-    # go whatever the bell decides; the filter only decides whether the bell rings. Before, a scheduled job's report was
-    # "urgent" in the bell on every run, so an hourly job rang 24 times a day.
-    scheduled = source in _OWNER_SCHEDULED
-    route = _report_route(owner_chat, brain, kind, quiet=quiet if scheduled else (quiet or filtered),
-                          filtered=False if scheduled else filtered)
+    # Decide first, so a filtered notice is neither copied to Naota Core nor sent to Telegram.
+    verdict = _notify_decide(text, kind=kind, source=source, quiet=quiet, level=level, group=group,
+                             viec=viec, dedup=dedup, title=title)
+    filtered = verdict.get("verdict") != "loud"
+    # Owner, 2026-11-19: what the owner scheduled is delivered where it was set to go whatever the
+    # bell decides; the filter only decides whether the bell rings (an hourly job once rang 24
+    # times a day).
+    if source in _OWNER_SCHEDULED:
+        route = _report_route(owner_chat, brain, kind, quiet=quiet, filtered=False)
+    else:
+        route = _report_route(owner_chat, brain, kind, quiet=quiet or filtered, filtered=filtered)
     chat = route.get("chat") or ""
-    vao_hom = await _bo_vao_hom_thu(f"{WEB_CHAT_PREFIX}{chat}" if chat else "", text, kind=kind, label=label,
-                                    source=source, quiet=quiet, brain=route.get("brain") or "", dedup=dedup,
-                                    routing=route.get("routing") or "", decision=dec, title=title, summary=summary,
-                                    push_body=push_body)
-    if vao_hom and vao_hom.get("duplicate"):
-        return True, ""   # filed before: a retry must not post or ring a second time
-    if vao_hom and vao_hom.get("dropped") and not chat and not route.get("external"):
-        return True, ""   # the owner turned this group off: nothing to deliver, and that is not a failure
+    external = route.get("external") or ""
+    filed = await _bo_vao_hom_thu(f"{WEB_CHAT_PREFIX}{chat}" if chat else "", text, kind=kind, label=label,
+                                  source=source, quiet=quiet, brain=route.get("brain") or "", dedup=dedup,
+                                  routing=route.get("routing") or "", decision=verdict, title=title,
+                                  summary=summary, push_body=push_body)
+    if filed and filed.get("duplicate"):
+        return True, ""   # filed before: a retry must not post or ring again
+    if filed and filed.get("dropped") and not chat and not external:
+        return True, ""   # the owner turned this group off; nothing to deliver is not a failure
     if route.get("routing"):
-        # No chat and no source brain: kept in the bell for the owner, sent nowhere else (spec 6.4).
+        # No chat and no source brain: kept in the bell only (spec 6.4).
         print(f"[notify] không rõ nơi nhận ({route['routing']}), chỉ giữ trong hòm thư: {str(text)[:80]!r}",
               file=sys.stderr)
-        return bool(vao_hom), ("" if vao_hom else "no_target")
-    ok, err = False, ""
+        return bool(filed), ("" if filed else "no_target")
+    delivered, problem = False, ""
     if chat and in_chat:
-        # in Naota Core's chat the notice carries the bell item's marker, so an emoji on it there is feedback
-        # on this notice (`_notice_feedback_from_chat`). Only the chat copy: the bell and other channels stay clean.
-        mark = ""
-        try:
-            if vao_hom and vao_hom.get("id") and naota_core.is_core_channel((get_store().get_session(chat) or {}).get("channel")):
-                mark = f"\n<!-- naota-cite:inbox:{vao_hom['id']} -->"
-        except Exception:  # noqa: BLE001
-            mark = ""
-        ok, err = await _gui_qua_kenh(f"{WEB_CHAT_PREFIX}{chat}", text + mark, ngan=ngan, viec=viec,
-                                      web=(web + mark) if web else web, card=card)
-    ext = route.get("external") or ""
-    if ext:
-        # Each channel on its own: one that fails does not stop the other or lose the report.
-        ok2, err2 = await _gui_qua_kenh(ext, text, ngan=ngan, viec=viec, web=web, card=card, buttons=buttons)
-        ok, err = (ok or ok2), (err if ok2 else (err2 or err))
-    if ok or not vao_hom:
-        return ok, ("" if ok else err)
-    # Kênh hỏng nhưng hòm thư đã giữ tin: với NGƯỜI DÙNG đây là thành công, nên đừng trả lỗi
-    # lên (nhắc hẹn sẽ bị ghi "failed" trong khi nội dung nằm sẵn trong hòm). Lý do kênh hỏng
-    # vẫn phải còn dấu vết để còn dò được, nên ghi log - và trang Việc đã nói riêng chuyện
-    # "chưa đấu Telegram/Zalo" qua `_kenh_con_thieu`.
-    if err:
-        print(f"[notify] hòm thư đã giữ tin, nhưng kênh ngoài hỏng: {err}", file=sys.stderr)
+        cite = _core_citation(filed, chat)
+        delivered, problem = await _gui_qua_kenh(f"{WEB_CHAT_PREFIX}{chat}", text + cite, ngan=ngan, viec=viec,
+                                                 web=(web + cite) if web else web, card=card)
+    if external:
+        # Each channel on its own: one failing neither stops the other nor loses the report.
+        sent, why = await _gui_qua_kenh(external, text, ngan=ngan, viec=viec, web=web, card=card, buttons=buttons)
+        problem = problem if sent else (why or problem)
+        delivered = delivered or sent
+    if delivered or not filed:
+        return delivered, ("" if delivered else problem)
+    # The channels failed but the inbox holds the message: for the USER that is success, so no
+    # error goes up (a reminder would be marked "failed" while its content sits in the inbox). The
+    # channel's reason is logged for diagnosis; the Tasks page reports a missing Telegram/Zalo
+    # separately through `_kenh_con_thieu`.
+    if problem:
+        print(f"[notify] hòm thư đã giữ tin, nhưng kênh ngoài hỏng: {problem}", file=sys.stderr)
     return True, ""
 
 
-# Trần một tin Telegram là 4096 ký tự; dài hơn là API trả 400 và tin KHÔNG tới, im lặng.
-_TRAN_TIN_TG = 3900
+# A Telegram message is capped at 4096 characters; above it the API answers 400 and nothing arrives.
+_TELEGRAM_TEXT_LIMIT = 3900
 
 
 def _cat_cho_tg(text: str) -> str:
-    """Cắt cho vừa trần Telegram, và NÓI RA là đã cắt.
+    """Trim to fit Telegram and SAY that it was trimmed, otherwise readers think they saw it all.
+    The full result stays in the inbox and on the Tasks page, so the tail only points there."""
+    full = str(text or "")
+    if len(full) <= _TELEGRAM_TEXT_LIMIT:
+        return full
+    return full[:_TELEGRAM_TEXT_LIMIT].rstrip() + "\n\n… (còn nữa - xem đầy đủ trong hòm thư của Naota)"
 
-    Cắt lặng thì người đọc tưởng mình đã đọc hết. Kết quả đầy đủ luôn còn trong hòm thư và
-    trang Việc, nên câu đuôi chỉ cần chỉ đường về đó.
-    """
-    t = str(text or "")
-    if len(t) <= _TRAN_TIN_TG:
-        return t
-    return t[:_TRAN_TIN_TG].rstrip() + "\n\n… (còn nữa - xem đầy đủ trong hòm thư của Naota)"
+
+async def _send_to_web_chat(sid, text, *, viec=None, web="", card="") -> tuple:
+    # `web` is the chat's own version when a job card comes along: the card already shows the
+    # status line and a button to the Tasks page, so those sentences are dropped. A Resonance goal
+    # card takes its own route.
+    if card:
+        posted = await push_to_chat(sid, text, card=card)
+    else:
+        posted = await push_to_chat(sid, (web or text) if viec else text, viec=viec)
+    if posted:
+        return True, ""
+    return False, "Không tìm thấy phiên chat web để báo"
 
 
 async def _gui_qua_kenh(owner_chat, text, *, ngan="", viec=None, web="", card="", buttons=None) -> tuple:
-    """Gửi qua ĐÚNG kênh đã giao việc. Tách khỏi `_notify_owner` để chỗ đó chỉ còn lo việc
-    ghép hai đường (hòm thư + kênh), không lẫn với chi tiết của từng nhà.
+    """Send through EXACTLY the channel that handed the work over. Apart from `_notify_owner` so
+    that one only combines the inbox with a channel, free of each vendor's details.
 
-    Đây cũng là nơi DUY NHẤT biết mỗi kênh chịu được gì, nên bản rút gọn `ngan` được chọn ở
-    đây chứ không ở nơi sinh việc: khung chat web không có trần và người dùng đang ngồi đó -
-    trả về đủ; Telegram/Zalo là một cái liếc trên điện thoại và có trần thật - trả bản gọn.
+    This is the single place that knows what each channel tolerates, so the short `ngan` version is
+    chosen here: the web chat has no limit and the user sits there, so it gets everything;
+    Telegram and Zalo are a glance on a phone with a real cap, so they get the short one.
     """
-    cid = str(owner_chat or "").strip()
-    if cid.startswith(WEB_CHAT_PREFIX):
-        sid = cid[len(WEB_CHAT_PREFIX):]
-        # `web`: bản riêng cho khung chat khi có thẻ việc. Thẻ đã có dòng đầu (trạng
-        # thái, tên việc) và nút mở trang Việc, nên bỏ câu đầu và câu "xem ở trang Việc".
-        if card:
-            # Thẻ mục tiêu (Resonance M4) đi đường riêng; dòng dưới giữ nguyên cho thẻ việc nền.
-            if await push_to_chat(sid, text, card=card):
-                return True, ""
-        elif await push_to_chat(sid, (web or text) if viec else text, viec=viec):
-            return True, ""
-        return False, "Không tìm thấy phiên chat web để báo"
+    target = str(owner_chat or "").strip()
+    if target.startswith(WEB_CHAT_PREFIX):
+        return await _send_to_web_chat(target[len(WEB_CHAT_PREFIX):], text, viec=viec, web=web, card=card)
     text = str(ngan or text or "")
-    # Việc giao TỪ Zalo phải báo VỀ Zalo. Không có nhánh này thì kết quả rơi sang Telegram của
-    # chủ, tức là người giao việc không bao giờ thấy nó, còn chủ thì nhận một báo cáo không
-    # rõ của ai - và máy chưa đấu Telegram thì mất hút hoàn toàn.
-    if cid.startswith(ZALO_CHAT_PREFIX):
-        return await _zalo_send_to(cid[len(ZALO_CHAT_PREFIX):], text)
-    # Work handed over from Slack or WhatsApp reports back there, same reason as Zalo.
-    _oc, _raw = owner_channels.by_prefix(cid)
-    if _oc:
-        return await _oc.send_to(_raw, text)
+    # Work handed over from Zalo reports back to Zalo, and Slack or WhatsApp to themselves; else the
+    # result would land on the owner's Telegram, never seen by whoever asked.
+    if target.startswith(ZALO_CHAT_PREFIX):
+        return await _zalo_send_to(target[len(ZALO_CHAT_PREFIX):], text)
+    other, other_id = owner_channels.by_prefix(target)
+    if other:
+        return await other.send_to(other_id, text)
     tg = cfgmod.read_settings().get("telegram", {})
     token = tg.get("token")
-    ids = tg_parse_ids(tg.get("chat_id"))
-    if not (tg.get("enabled") and token and ids):
+    allowed = tg_parse_ids(tg.get("chat_id"))
+    if not (tg.get("enabled") and token and allowed):
         return False, "Bot Telegram chưa bật hoặc chưa có chat_id"
-    # an explicit id outside the allow-list, or no id at all, is not redirected to "the first id" (that may be
-    # someone else sharing the bot). `_report_route` already put the owner's own id here when it is known.
-    if not cid or cid not in ids:
-        return False, ("Không rõ người nhận Telegram" if not cid else "Chat Telegram này không nằm trong danh sách được phép")
-    target = cid
+    # An id outside the allow-list, or none, is never redirected to "the first id" (maybe someone
+    # else sharing the bot); `_report_route` already put the owner's own id here when known.
+    if not target:
+        return False, "Không rõ người nhận Telegram"
+    if target not in allowed:
+        return False, "Chat Telegram này không nằm trong danh sách được phép"
     payload = {"chat_id": target, "text": _cat_cho_tg(text)}
-    keys = telegram_reply_buttons.keyboard(target, buttons) if buttons else None
-    if keys:
-        # A draft to approve gets tap buttons in place of its numbered list.
-        payload.update(text=_cat_cho_tg(channel_context.drop_button_list(text, buttons)), reply_markup=keys)
+    keyboard = telegram_reply_buttons.keyboard(target, buttons) if buttons else None
+    if keyboard:
+        # A draft to approve gets tap buttons instead of its numbered list.
+        payload["text"] = _cat_cho_tg(channel_context.drop_button_list(text, buttons))
+        payload["reply_markup"] = keyboard
     import httpx
     try:
-        async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
-            d = r.json() if r.content else {}
-            if d.get("ok"):
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
+            reply = response.json() if response.content else {}
+            if reply.get("ok"):
                 return True, ""
-            return False, str(d.get("description") or f"HTTP {r.status_code}")[:200]
+            return False, str(reply.get("description") or f"HTTP {response.status_code}")[:200]
     except Exception as e:
         return False, f"{type(e).__name__}: {e}"
 
 
 def _loop_mcp_allow():
-    """Pattern MCP cho allowlist của loop. Hub bật: mọi tool nằm dưới server 'naota' → 1 pattern;
-    quyền đọc/ghi thật sự do hub chặn theo X-Naota-Mode. Hub tắt: 'mcp__<namespace>' như cũ."""
+    """MCP patterns for a loop's allowlist. With the hub on, every tool sits under the 'naota'
+    server, so one pattern covers it and the hub enforces read/write by X-Naota-Mode; with it off,
+    one 'mcp__<namespace>' per non-OAuth server as before."""
     try:
-        conns = [c for c in mcp_store.list_connections() if c.get("enabled")]
-        if not conns:
+        if not any(conn.get("enabled") for conn in mcp_store.list_connections()):
             return []
         if _hub_enabled():
             return mcp_hub.allow_patterns()
-        return [f"mcp__{r['namespace']}" for r in mcp_store.resolved()
-                if r.get("auth") != "oauth" and r.get("namespace")]
+        return [
+            f"mcp__{entry['namespace']}"
+            for entry in mcp_store.resolved()
+            if entry.get("namespace") and entry.get("auth") != "oauth"
+        ]
     except Exception:
         return []
 
 
 loop_feature = self_improve.register(app, self_improve.LoopDeps(
-    build_system_prompt=_background_system_prompt,   # 2026-11-15: Settings pin or the task's language, not vi
+    # Since 2026-11-15 the prompt follows the Settings pin or the task's language, not always vi.
+    build_system_prompt=_background_system_prompt,
     brain_root=_brain_root,
     aux_model=_aux_model,
     aux_swap=_aux_swap,
@@ -18421,18 +18688,21 @@ loop_feature = self_improve.register(app, self_improve.LoopDeps(
     safe_tools=SAFE_FILE_TOOLS,
     readonly_tools=READONLY_TOOLS,
     notify=_loop_notify,
-    report=_notify_owner,               # báo NGƯỜI YÊU CẦU loop mỗi vòng (rỗng → Naota Core của brain loop)
-    apply_mcp=_apply_mcp,               # loop ĐỌC được dữ liệu thật qua MCP Naota-quản-lý
+    # Each round reports to whoever asked for the loop (empty: Naota Core of the loop's brain).
+    report=_notify_owner,
+    # Loops READ real data through the MCP servers Naota manages.
+    apply_mcp=_apply_mcp,
     mcp_allow_patterns=_loop_mcp_allow,
-    build_agent_prompt=_background_agent_prompt,          # made in a partner chat -> runs as that assistant
+    # A loop made in a partner chat runs as that assistant, on its own model and effort; the
+    # verification run stays on the background model. `_agent_job_spec` is defined further down
+    # (after `_agent_persona`), hence the lambda.
+    build_agent_prompt=_background_agent_prompt,
     finish_agent_run=_finish_background_agent_run,
-    # ...on its own model and effort; the verification run stays on the background model.
-    # A lambda: `_agent_job_spec` is defined further down, after `_agent_persona`.
     agent_job_spec=lambda brain, slug: _agent_job_spec(brain, slug, tag="loop"),
     aux_swap_spec=_aux_swap_spec,
 ))
 
-_LOOP_LOCK = loop_feature.lock   # shim: giữ tên cũ cho code phía dưới (scheduler)
+_LOOP_LOCK = loop_feature.lock   # old name kept for the scheduler code further down
 
 
 def _read_loop_config():
@@ -18444,19 +18714,19 @@ def _write_loop_config(cfg):
 
 
 async def run_loop_cycle(reason="manual"):
-    # Shim: giờ = "chạy loop đến hạn nhất" (multi-loop chọn loop quá hạn lâu nhất)
+    """Legacy entry point: run the most overdue loop."""
     return await loop_feature.run_due(reason)
 
 
 # ============================================================
-# ENGINE TỰ HỌC (learn.py) - rewire sau lượt + auto-Wiki + skill + curator.
-# READ-ONLY fork trả manifest JSON; Python tin cậy ghi; fail-closed qua git.
-# Mặc định enabled=False, mode=dry-run → bật an toàn.
+# SELF-LEARNING ENGINE (learn.py): rewiring after turns, auto-Wiki, skills, curator.
+# A READ-ONLY fork returns a JSON manifest that trusted Python writes, failing closed through git.
+# Off by default (enabled=False, mode=dry-run), so switching it on is safe.
 # ============================================================
 import learn as learn_mod
 
 learn_feature = learn_mod.register(app, learn_mod.LearnDeps(
-    build_system_prompt=_background_system_prompt,   # 2026-11-15: Settings pin or the task's language, not vi
+    build_system_prompt=_background_system_prompt,
     brain_root=_brain_root,
     brain_memory_dir=_brain_memory_dir,
     resolve_subfolder=_resolve_subfolder,
@@ -18472,46 +18742,51 @@ learn_feature = learn_mod.register(app, learn_mod.LearnDeps(
     learning_lessons=lambda brain: _learning_lessons_block(brain),
 ))
 
-# The first knob of Naota Core's loop that is not a model: how many turns worth learning must be queued before an
-# automatic batch. Moved by plain code from how many recent batches learned nothing (learn.min_turns_rule).
+# The first knob of Naota Core's loop that is not a model choice: how many learnable turns queue up
+# before an automatic batch, moved by plain code from how many recent batches learned nothing.
+_LEARN_LIMITS = learn_mod.LearnFeature
 core_loop.register(core_loop.Knob(
-    id="learn.min_turns", title_vi="Số lượt tối thiểu trước một mẻ tự học",
+    id="learn.min_turns",
+    title_vi="Số lượt tối thiểu trước một mẻ tự học",
     title_en="Turns needed before a learning batch",
-    lo=learn_mod.LearnFeature.MIN_TURNS_LO, hi=learn_mod.LearnFeature.MIN_TURNS_HI,
-    default=learn_mod.LearnFeature.MIN_TURNS_DEFAULT,
-    read=learn_feature.min_turns, write=learn_feature.set_min_turns, rule=learn_feature.min_turns_rule))
+    lo=_LEARN_LIMITS.MIN_TURNS_LO,
+    hi=_LEARN_LIMITS.MIN_TURNS_HI,
+    default=_LEARN_LIMITS.MIN_TURNS_DEFAULT,
+    read=learn_feature.min_turns,
+    write=learn_feature.set_min_turns,
+    rule=learn_feature.min_turns_rule,
+))
 
 
 # ============================================================
-# AUTONOMOUS TASK QUEUE + DISPATCHER - tasks.py
-# SQLite giữ lifecycle, dispatcher riêng quét mọi brain, worker chạy độc lập với scheduler
-# nhắc hẹn. Model nền Claude/Codex/API dùng chung aux_engine và cùng policy quyền.
-# Mặc định orchestration=off; người dùng bật auto theo từng brain.
+# AUTONOMOUS TASK QUEUE AND DISPATCHER (tasks.py)
+# SQLite holds the lifecycle; a dedicated dispatcher sweeps every brain and workers run apart
+# from the reminder scheduler. Background Claude/Codex/API models share aux_engine and one
+# permission policy. Orchestration is off by default and switched on per brain.
 # ============================================================
 import tasks as tasks_mod
 
 
 def _background_brains():
-    """Every brain a background scheduler must visit (Kanban dispatcher, reminders): each
-    folder in BRAINS_DIR plus the outside folders registered with the loop scheduler.
+    """Every brain a background scheduler must visit (Kanban dispatcher, reminders): each folder
+    in BRAINS_DIR plus the outside folders registered with the loop scheduler.
 
-    Reminders used to take `loop_feature.scheduler_brains` alone, which only knows the
-    default brain and brains where a loop was once created or toggled. A reminder in a brain
-    with no loop at all was therefore never visited and stayed "due" forever.
+    Reminders once used `loop_feature.scheduler_brains` alone, which knows only the default brain
+    and brains where a loop was created or toggled, so a reminder in a brain without loops was never
+    visited and stayed due for ever.
     """
-    values = []
+    found = []
     try:
-        values.extend(
-            str(p) for p in Path(BRAINS_DIR).iterdir()
-            if p.is_dir() and not p.name.startswith(".")
-        )
+        for entry in Path(BRAINS_DIR).iterdir():
+            if entry.is_dir() and not entry.name.startswith("."):
+                found.append(str(entry))
     except Exception:
         pass
     try:
-        values.extend(loop_feature.scheduler_brains() or [])
+        found += list(loop_feature.scheduler_brains() or [])
     except Exception:
         pass
-    return list(dict.fromkeys(values))
+    return list(dict.fromkeys(found))
 
 
 def _register_outside_brain(brain: str) -> None:
