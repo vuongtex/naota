@@ -1,18 +1,24 @@
-"""Tiến trình MCP stdio sống sót qua một lần server khởi động lại thì bị dọn.
+"""Tiến trình MCP stdio sống sót qua một lần server khởi động lại thì bị
+dọn.
 
     python tests/run.py mcp_mo_coi      (KHÔNG mạng; spawn vài tiến trình python ngủ)
 
-Lỗi đã gặp ở bot "Naota An": bot im trong nhóm Zalo từ 21:09. Tài khoản có HAI tiến trình
-`naota-zalo mcp start`, một từ 20:49 và một do server mở lại lúc 21:10. Zalo chỉ đẩy tin về một
-socket, bot đọc phiên mới, phiên mới gần như không nhận được gì.
+Lỗi đã gặp ở bot "Naota An": bot im trong nhóm Zalo từ 21:09. Tài khoản
+có HAI tiến trình `naota-zalo mcp start`, một từ 20:49 và một do server
+mở lại lúc 21:10. Zalo chỉ đẩy tin về một socket, bot đọc phiên mới,
+phiên mới gần như không nhận được gì.
 
 Điều được ghim:
-  1. Mỗi tiến trình stdio có key được ghi sổ; đóng đúng cách thì xoá khỏi sổ.
-  2. Đời server sau dọn tiến trình đời trước để lại, khi server chủ đã chết.
-  3. KHÔNG dọn khi server chủ còn sống (server khác hoặc lượt test dùng chung STATE_DIR).
-  4. KHÔNG giết một pid đã bị hệ điều hành cấp cho chương trình khác (dòng lệnh không khớp).
-  5. Phiên bị đóng ĐÚNG LÚC tiến trình đang được tạo thì tiến trình đó cũng chết, không mồ côi.
-"""
+  1. Mỗi tiến trình stdio có key được ghi sổ; đóng đúng cách thì
+     xoá khỏi sổ.
+  2. Đời server sau dọn tiến trình đời trước để lại, khi server
+     chủ đã chết.
+  3. KHÔNG dọn khi server chủ còn sống (server khác hoặc lượt
+     test dùng chung STATE_DIR).
+  4. KHÔNG giết một pid đã bị hệ điều hành cấp cho chương trình
+     khác (dòng lệnh không khớp).
+  5. Phiên bị đóng ĐÚNG LÚC tiến trình đang được tạo thì tiến
+     trình đó cũng chết, không mồ côi."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -35,18 +41,19 @@ import mcp_orphans  # noqa: E402
 _fails = []
 
 
-def check(name, cond, them=''):
+def verify(label, predicate, them=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(them) + ']') if them and not cond else '')
+        ('ok   ' if predicate else 'FAIL ')
+        + label
+        + (('  [' + str(them) + ']') if them and not predicate else '')
     )
-    if not cond:
-        _fails.append(name)
+    if not predicate:
+        _fails.append(label)
 
 
 async def _cho_chet_con(proc, giay=10.0):
-    """Our own child: wait through asyncio, which also collects it (no zombie left behind)."""
+    """Our own child: wait through asyncio, which also collects it (no zombie
+    left behind)."""
     try:
         await asyncio.wait_for(proc.wait(), giay)
         return True
@@ -70,30 +77,32 @@ async def _mo(key, tag):
 
 
 async def chay():
-    # ---- 1. ghi sổ và xoá khi đóng đúng cách ----------------------------------------
+    # == 1. ghi sổ và xoá khi đóng đúng cách ==
     s1 = await _mo('zalo-a', 'a')
     so = mcp_orphans._load()
-    check('tiến trình stdio có key được ghi sổ', so.get('zalo-a', {}).get('pid') == s1.proc.pid, so)
+    verify(
+        'tiến trình stdio có key được ghi sổ', so.get('zalo-a', {}).get('pid') == s1.proc.pid, so
+    )
     await s1.close()
-    check(
+    verify(
         'đóng đúng cách thì xoá khỏi sổ', 'zalo-a' not in mcp_orphans._load(), mcp_orphans._load()
     )
 
-    # ---- 2. server chủ đã chết: đời sau dọn -------------------------------------------
+    # == 2. server chủ đã chết: đời sau dọn ==
     s2 = await _mo('zalo-b', 'b')
     so = mcp_orphans._load()
     so['zalo-b'].update(owner='doi-truoc', server_pid=_pid_da_chet())  # như sau một lần crash
     mcp_orphans._save(so)
     mcp_orphans._reset_for_tests()
     da_don = await asyncio.to_thread(mcp_orphans.reap_all)
-    check(
+    verify(
         'CANARY: tiến trình đời trước để lại bị dọn',
         da_don == ['zalo-b'] and await _cho_chet_con(s2.proc),
         da_don,
     )
-    check('và rời khỏi sổ', 'zalo-b' not in mcp_orphans._load())
+    verify('và rời khỏi sổ', 'zalo-b' not in mcp_orphans._load())
 
-    # ---- 3. server chủ CÒN SỐNG: không đụng -------------------------------------------
+    # == 3. server chủ CÒN SỐNG: không đụng ==
     s3 = await _mo('zalo-c', 'c')
     pid3 = s3.proc.pid
     song = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
@@ -105,12 +114,14 @@ async def chay():
     mcp_orphans._save(so)
     mcp_orphans._reset_for_tests()
     da_don = await asyncio.to_thread(mcp_orphans.reap_all)
-    check('server chủ còn sống thì không dọn', da_don == [] and mcp_orphans.pid_alive(pid3), da_don)
-    check('và vẫn giữ trong sổ', 'zalo-c' in mcp_orphans._load())
+    verify(
+        'server chủ còn sống thì không dọn', da_don == [] and mcp_orphans.pid_alive(pid3), da_don
+    )
+    verify('và vẫn giữ trong sổ', 'zalo-c' in mcp_orphans._load())
     song.kill()
     await s3.close()
 
-    # ---- 4. pid bị cấp lại cho chương trình khác: không giết -----------------------------
+    # == 4. pid bị cấp lại cho chương trình khác: không giết ==
     la = subprocess.Popen(
         [sys.executable, '-c', 'import time; time.sleep(60)  # chuong-trinh-khac']
     )
@@ -125,14 +136,14 @@ async def chay():
     mcp_orphans._save(so)
     mcp_orphans._reset_for_tests()
     da_don = await asyncio.to_thread(mcp_orphans.reap_all)
-    check(
+    verify(
         'CANARY: pid giờ chạy lệnh khác thì KHÔNG bị giết',
         da_don == [] and mcp_orphans.pid_alive(la.pid),
         da_don,
     )
     la.kill()
 
-    # ---- 5. đóng đúng lúc tiến trình đang được tạo ------------------------------------
+    # == 5. đóng đúng lúc tiến trình đang được tạo ==
     s5 = mcp_client.McpStdioSession(sys.executable, ['-c', NGU.format('e')], key='zalo-e')
     goc = asyncio.create_subprocess_exec
     sinh = []
@@ -148,17 +159,17 @@ async def chay():
         try:
             await s5.start()
             loi = ''
-        except ConnectionError as e:
-            loi = str(e)
+        except ConnectionError as exc:
+            loi = str(exc)
     finally:
         asyncio.create_subprocess_exec = goc
-    check('phiên đóng giữa lúc tạo tiến trình thì báo lỗi', bool(loi), loi)
-    check(
+    verify('phiên đóng giữa lúc tạo tiến trình thì báo lỗi', bool(loi), loi)
+    verify(
         'CANARY: và tiến trình vừa tạo cũng chết, không thành mồ côi',
         sinh and await _cho_chet_con(sinh[0]),
         sinh,
     )
-    check(
+    verify(
         'không ghi sổ một tiến trình đã giết',
         'zalo-e' not in mcp_orphans._load(),
         mcp_orphans._load(),

@@ -1,17 +1,20 @@
-"""Regression: loop THIẾU 'goal:' trong frontmatter phải mặc định 'custom' (chạy THÂN FILE),
-KHÔNG rơi về 'business' (đọc số liệu MCP, bỏ hết thân file).
+"""Regression: loop THIẾU 'goal:' trong frontmatter phải mặc định
+'custom' (chạy THÂN FILE), KHÔNG rơi về 'business' (đọc số liệu
+MCP, bỏ hết thân file).
 
-Bối cảnh lỗi thật: loop "Nhắc uống thuốc - kiểm tra xác nhận" (không có dòng goal:) bị
-_norm_loop tự gán goal='business', nên _build_prompt bỏ qua thân file "nhắc uống thuốc" và
-đi đọc POS + phân tích kinh doanh. Cả plugin naota_schedule lẫn form web đều mặc định 'custom';
-chỉ parser self_improve._norm_loop còn lệch. Test này chốt parser cùng mặc định 'custom'.
+Bối cảnh lỗi thật: loop "Nhắc uống thuốc - kiểm tra xác nhận"
+(không có dòng goal:) bị _norm_loop tự gán goal='business', nên
+_build_prompt bỏ qua thân file "nhắc uống thuốc" và đi đọc POS +
+phân tích kinh doanh. Cả plugin naota_schedule lẫn form web đều
+mặc định 'custom'; chỉ parser self_improve._norm_loop còn lệch.
+Test này chốt parser cùng mặc định 'custom'.
 
 Chạy tay / CI:
 
     python tests/run.py loop_goal_default
 
-KHÔNG cần Claude CLI/SDK/mạng - chỉ test logic thuần _norm_loop + _build_prompt.
-"""
+KHÔNG cần Claude CLI/SDK/mạng - chỉ test logic thuần _norm_loop
++ _build_prompt."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
 import asyncio
@@ -27,10 +30,10 @@ import self_improve  # noqa: E402
 _fails = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        _fails.append(name)
+def verify(label, predicate):
+    print(('ok   ' if predicate else 'FAIL ') + label)
+    if not predicate:
+        _fails.append(label)
 
 
 _BRAIN_ROOT = tempfile.mkdtemp(prefix='naota-goalbrain-')
@@ -58,40 +61,37 @@ _BIZ_MARKER = 'CẢI THIỆN CHỈ SỐ KINH DOANH'
 _MED_BODY = 'Nhắc anh uống thuốc và kiểm tra đã xác nhận uống chưa.'
 
 
-# ── 1. _norm_loop: mặc định goal ──
-check(
+verify(
     "norm: thiếu goal → 'custom' (KHÔNG phải 'business')",
     feat._norm_loop({'name': 'L'}, _MED_BODY, 'l')['goal'] == 'custom',
 )
-check(
+verify(
     "norm: goal rỗng → 'custom'",
     feat._norm_loop({'name': 'L', 'goal': ''}, _MED_BODY, 'l')['goal'] == 'custom',
 )
-check(
+verify(
     "norm: goal None → 'custom'",
     feat._norm_loop({'name': 'L', 'goal': None}, _MED_BODY, 'l')['goal'] == 'custom',
 )
-check(
+verify(
     "norm: goal 'business' TƯỜNG MINH vẫn giữ 'business'",
     feat._norm_loop({'name': 'L', 'goal': 'business'}, _MED_BODY, 'l')['goal'] == 'business',
 )
-check(
+verify(
     "norm: goal lạ → 'custom'",
     feat._norm_loop({'name': 'L', 'goal': 'linhtinh'}, _MED_BODY, 'l')['goal'] == 'custom',
 )
 
 
-# ── 2. _build_prompt: loop có thân, thiếu goal → prompt bám THÂN FILE, không phải kinh doanh ──
 loop_med = feat._norm_loop({'name': 'Nhắc uống thuốc'}, _MED_BODY, 'nhac-uong-thuoc')
 prompt_med, skip_med = asyncio.run(feat._build_prompt(loop_med))
-check("build: loop thiếu goal KHÔNG bị skip vì 'chưa có số liệu'", skip_med == '')
-check('build: prompt CHỨA nội dung thân file (nhắc uống thuốc)', _MED_BODY in prompt_med)
-check('build: prompt KHÔNG chứa marker kinh doanh', _BIZ_MARKER not in prompt_med)
+verify("build: loop thiếu goal KHÔNG bị skip vì 'chưa có số liệu'", skip_med == '')
+verify('build: prompt CHỨA nội dung thân file (nhắc uống thuốc)', _MED_BODY in prompt_med)
+verify('build: prompt KHÔNG chứa marker kinh doanh', _BIZ_MARKER not in prompt_med)
 
-# ── 3. đối chứng: khai goal:'business' tường minh thì MỚI vào nhánh kinh doanh ──
 loop_biz = feat._norm_loop({'name': 'KD', 'goal': 'business'}, _MED_BODY, 'kd')
 prompt_biz, skip_biz = asyncio.run(feat._build_prompt(loop_biz))
-check(
+verify(
     "build (đối chứng): goal='business' tường minh → prompt có marker kinh doanh",
     _BIZ_MARKER in prompt_biz,
 )

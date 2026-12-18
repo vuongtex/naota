@@ -1,9 +1,10 @@
-"""Việc Kanban chạy lại không gửi tin, đăng bài, tạo đơn lần hai (once_ledger.py).
+"""Việc Kanban chạy lại không gửi tin, đăng bài, tạo đơn lần hai
+(once_ledger.py).
 
-Ý tưởng từ OpenMuse: mỗi thao tác ra ngoài của một việc ghi sổ theo dấu vân tay (mã việc + tool +
-tham số) trước khi gọi. Đã xong thì lần sau trả kết quả cũ; kẹt giữa chừng thì không tự làm lại mà
-hỏi chủ.
-"""
+Ý tưởng từ OpenMuse: mỗi thao tác ra ngoài của một việc ghi sổ
+theo dấu vân tay (mã việc + tool
++ tham số) trước khi gọi. Đã xong thì lần sau trả kết quả cũ;
+  kẹt giữa chừng thì không tự làm lại mà hỏi chủ."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
 import asyncio
@@ -20,49 +21,46 @@ def _ledger(tmp_path):
     once_ledger.configure(tmp_path / 'once.sqlite3')
 
 
-def _counter(result='Đã gửi'):
-    calls = []
+def _counter(outcome='Đã gửi'):
+    invocations = []
 
     async def call(args):
-        calls.append(dict(args))
-        return result
+        invocations.append(dict(args))
+        return outcome
 
-    return calls, call
+    return invocations, call
 
 
 def test_mot_viec_mot_lan_ngoai_viec_nen_goi_thang(tmp_path):
     _ledger(tmp_path)
-    calls, call = _counter()
+    invocations, call = _counter()
     args = {'threadId': '123', 'message': 'Chào chị Lan'}
     assert asyncio.run(once_ledger.run('zalo_send_message', args, call, job=JOB)) == 'Đã gửi'
     lan2 = asyncio.run(once_ledger.run('zalo_send_message', dict(args), call, job=JOB))
-    assert len(calls) == 1 and lan2.startswith(once_ledger.DONE_NOTE) and 'Đã gửi' in lan2
-    # Tham số khác là thao tác khác.
+    assert len(invocations) == 1 and lan2.startswith(once_ledger.DONE_NOTE) and 'Đã gửi' in lan2
     asyncio.run(
         once_ledger.run('zalo_send_message', {'threadId': '456', 'message': 'Chào'}, call, job=JOB)
     )
-    assert len(calls) == 2
-    # Việc khác, cùng tham số: không dính nhau.
+    assert len(invocations) == 2
     asyncio.run(once_ledger.run('zalo_send_message', args, call, job='kanban:t_khac'))
-    assert len(calls) == 3
-    # Chat thường (không có job trong lượt): gọi thẳng, gọi bao nhiêu lần chạy bấy nhiêu.
+    assert len(invocations) == 3
     asyncio.run(once_ledger.run('zalo_send_message', args, call))
     asyncio.run(once_ledger.run('zalo_send_message', args, call))
-    assert len(calls) == 5
+    assert len(invocations) == 5
 
 
 def test_loi_ro_rang_duoc_goi_lai_loi_mo_ho_thi_khong(tmp_path):
     _ledger(tmp_path)
-    calls, call = _counter('ERROR: 400 thread không tồn tại')
+    invocations, call = _counter('ERROR: 400 thread không tồn tại')
     asyncio.run(once_ledger.run('zalo_send_message', {'threadId': '1'}, call, job=JOB))
     asyncio.run(once_ledger.run('zalo_send_message', {'threadId': '1'}, call, job=JOB))
-    assert len(calls) == 2  # dịch vụ trả lỗi rõ: chưa gửi, được thử lại
+    assert len(invocations) == 2  # dịch vụ trả lỗi rõ: chưa gửi, được thử lại
 
-    calls, call = _counter('ERROR: gọi tool lỗi: TimeoutError: ')
+    invocations, call = _counter('ERROR: gọi tool lỗi: TimeoutError: ')
     asyncio.run(once_ledger.run('dang_bai', {'page_id': 'p1'}, call, job=JOB))
     lan2 = asyncio.run(once_ledger.run('dang_bai', {'page_id': 'p1'}, call, job=JOB))
     assert (
-        len(calls) == 1 and lan2 == once_ledger.UNKNOWN_NOTE
+        len(invocations) == 1 and lan2 == once_ledger.UNKNOWN_NOTE
     )  # hết giờ: có thể đã đăng, không đăng lại
     assert [x['tool'] for x in once_ledger.unknowns(JOB)] == ['dang_bai']
 
@@ -90,12 +88,12 @@ def test_may_chu_chet_giua_chung_thanh_chua_ro(tmp_path):
     once_ledger._conn().commit()
     treo = once_ledger.unknowns(JOB)
     assert len(treo) == 1 and treo[0]['target'] == 'zalo_send_message tới 1'
-    calls, call = _counter()
+    invocations, call = _counter()
     assert (
         asyncio.run(once_ledger.run('zalo_send_message', {'threadId': '1'}, call, job=JOB))
         == once_ledger.UNKNOWN_NOTE
     )
-    assert not calls
+    assert not invocations
 
 
 def test_doc_cau_tra_loi_cua_chu():
@@ -109,7 +107,7 @@ def test_doc_cau_tra_loi_cua_chu():
     assert not once_ledger.answer_means_redo('ok')
 
 
-# ---------------------------------------------------------------- hai cửa ra ngoài
+# == hai cửa ra ngoài ==
 
 
 def test_plugin_muc_full_ghi_so_muc_thap_hon_thi_khong(tmp_path):
@@ -185,7 +183,7 @@ def test_ket_noi_mcp_ghi_so_khi_khong_phai_doc(tmp_path, monkeypatch):
     assert len(goi) == 3  # tạo đơn một lần, đọc thì đọc mỗi lần
 
 
-# ---------------------------------------------------------------- vòng Kanban thật
+# == vòng Kanban thật ==
 
 
 def _atomic(path, text):
@@ -201,10 +199,10 @@ async def _workflow(*_a, **_k):
 def _feature(tmp_path):
     brain = tmp_path / 'Brain'
     brain.mkdir(exist_ok=True)
-    sent = []
+    dispatched = []
 
     async def report(chat_id, text, **kw):
-        sent.append({'chat_id': chat_id, 'text': text, **kw})
+        dispatched.append({'chat_id': chat_id, 'text': text, **kw})
         return True
 
     deps = TasksDeps(
@@ -228,7 +226,7 @@ def _feature(tmp_path):
         status='ready',
         chat_id='web:s1',
     )
-    return f, tid, sent
+    return f, tid, dispatched
 
 
 def _chay(f, tid, execute):
@@ -249,7 +247,6 @@ def test_chay_lai_sau_loi_khong_gui_lan_hai(tmp_path):
         return 'Đã gửi tin'
 
     async def execute(task):
-        # Mã việc phải có sẵn trong lượt mà không cần ai truyền tay.
         assert once_ledger.current_job() == f"kanban:{task['id']}"
         kq = await once_ledger.run(
             'zalo_send_message', {'threadId': 'lan', 'message': 'Báo giá'}, zalo
@@ -288,7 +285,7 @@ def _treo_mot_tin(tid):
 
 def test_may_chu_chet_giua_luc_gui_thi_hoi_chu_roi_bo_qua(tmp_path):
     _ledger(tmp_path)
-    f, tid, sent = _feature(tmp_path)
+    f, tid, dispatched = _feature(tmp_path)
     _treo_mot_tin(tid)
     gui = []
 
@@ -303,12 +300,11 @@ def test_may_chu_chet_giua_luc_gui_thi_hoi_chu_roi_bo_qua(tmp_path):
         return f'Xong. {kq}', '', False, {}
 
     task = _chay(f, tid, execute)
-    # Không chạy engine, dừng lại hỏi chủ, câu hỏi nói rõ thao tác nào.
     assert task['status'] == 'blocked' and task['block_kind'] == 'needs_input'
     assert task['metadata'].get('once_pending') is True
     assert 'zalo_send_message tới lan' in task['metadata']['qa'][-1]['q']
     assert not gui
-    assert any(c.get('viec', {}).get('status') == 'hoi' for c in sent)
+    assert any(c.get('viec', {}).get('status') == 'hoi' for c in dispatched)
 
     assert asyncio.run(f.answer(tid, 'Đã gửi rồi'))['ok']
     assert 'once_pending' not in f.store.get_task(tid)['metadata']

@@ -1,15 +1,19 @@
 """Tự học từ VIỆC NỀN (Kanban), không chỉ từ hội thoại.
 
-Trước bản này `learn.enqueue` chỉ được gọi ở `_persist_turn` - tức chỉ luồng CHAT. Mọi thứ
-Naota TỰ LÀM trong nền (việc Kanban chạy xong, và nhất là việc BỊ CHẶN) trôi qua mà không để
-lại bài học nào, đúng chỗ kinh nghiệm thực chiến sinh ra. `enqueue_job` vá khe đó: nó chỉ XẾP
-HÀNG, còn mẻ học vẫn chạy qua debounce + rate-limit + fork read-only + verify như luồng chat.
+Trước bản này `learn.enqueue` chỉ được gọi ở `_persist_turn` -
+tức chỉ luồng CHAT. Mọi thứ Naota TỰ LÀM trong nền (việc Kanban
+chạy xong, và nhất là việc BỊ CHẶN) trôi qua mà không để lại bài
+học nào, đúng chỗ kinh nghiệm thực chiến sinh ra. `enqueue_job`
+vá khe đó: nó chỉ XẾP HÀNG, còn mẻ học vẫn chạy qua debounce +
+rate-limit + fork read-only + verify như luồng chat.
 
 Ba rào phải giữ, vì mất rào nào thì hỏng theo một kiểu riêng:
-  - Việc do CHÍNH learn đẻ ra không quay lại làm nguyên liệu học (vòng tự khuếch đại).
-  - Việc nền và hội thoại của cùng một brain rơi vào CÙNG một rổ pending (không thì hai mẻ).
-  - Trần số việc mỗi mẻ, để digest không phình theo số việc chạy trong ngày.
-"""
+  - Việc do CHÍNH learn đẻ ra không quay lại làm nguyên liệu học
+    (vòng tự khuếch đại).
+  - Việc nền và hội thoại của cùng một brain rơi vào CÙNG một rổ
+    pending (không thì hai mẻ).
+  - Trần số việc mỗi mẻ, để digest không phình theo số việc chạy
+    trong ngày."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
 import asyncio
@@ -51,7 +55,7 @@ def _jobs(feature, brain='brain'):
     return list((feature._pending.get(brain) or {}).get('jobs') or [])
 
 
-# ---- xếp hàng được ----
+# == xếp hàng được ==
 
 
 def test_viec_xong_vao_hang_doi_hoc(tmp_path):
@@ -65,8 +69,8 @@ def test_viec_xong_vao_hang_doi_hoc(tmp_path):
 
 
 def test_viec_bi_chan_xep_dense_de_no_som(tmp_path):
-    """Việc VƯỚNG là bài học đắt nhất: nó chỉ đúng chỗ hệ thống còn thiếu. Trên một brain
-    chạy nền thuần thì đủ K lượt chat có thể KHÔNG BAO GIỜ tới, nên phải đi lối 'dense'."""
+    """Việc VƯỚNG là bài học đắt nhất: nó chỉ đúng chỗ hệ thống còn thiếu. Trên một brain chạy nền
+    thuần thì đủ K lượt chat có thể KHÔNG BAO GIỜ tới, nên phải đi lối 'dense'."""
     feature = _feature(tmp_path)
     asyncio.run(
         feature.enqueue_job(
@@ -82,20 +86,20 @@ def test_viec_bi_chan_xep_dense_de_no_som(tmp_path):
     assert 'Vướng:' in p['jobs'][0]
 
 
-# ---- ba rào an toàn ----
+# == ba rào an toàn ==
 
 
 def test_viec_do_learn_de_ra_khong_quay_lai_lam_nguyen_lieu(tmp_path):
-    """learn đề xuất việc -> việc chạy xong -> learn học lại chính nó -> đề xuất tiếp.
-    Vòng đó phải cắt ở đây, không dựa vào rate-limit để nó tự hết hơi."""
+    """learn đề xuất việc -> việc chạy xong -> learn học lại chính nó -> đề xuất
+    tiếp. Vòng đó phải cắt ở đây, không dựa vào rate-limit để nó tự hết hơi."""
     feature = _feature(tmp_path)
     asyncio.run(feature.enqueue_job('brain', created_by='learn', **VIEC))
     assert _jobs(feature) == []
 
 
 def test_viec_nen_va_hoi_thoai_chung_mot_ro(tmp_path):
-    """Kanban đưa vào brain_root TUYỆT ĐỐI, chat đưa vào tên gọi tắt 'brain'. Không quy về
-    một mối thì cùng một brain sinh HAI rổ pending, thành hai mẻ học rời rạc."""
+    """Kanban đưa vào brain_root TUYỆT ĐỐI, chat đưa vào tên gọi tắt 'brain'. Không quy về một mối
+    thì cùng một brain sinh HAI rổ pending, thành hai mẻ học rời rạc."""
     feature = _feature(tmp_path)
     asyncio.run(feature.enqueue_job(str(tmp_path), **VIEC))
     assert _jobs(feature, 'brain')
@@ -104,8 +108,8 @@ def test_viec_nen_va_hoi_thoai_chung_mot_ro(tmp_path):
 
 def test_tran_so_viec_moi_me(tmp_path):
     feature = _feature(tmp_path)
-    for i in range(feature._JOB_MAX + 4):
-        asyncio.run(feature.enqueue_job('brain', **dict(VIEC, title=f'Việc số {i}')))
+    for idx in range(feature._JOB_MAX + 4):
+        asyncio.run(feature.enqueue_job('brain', **dict(VIEC, title=f'Việc số {idx}')))
     assert len(_jobs(feature)) == feature._JOB_MAX
 
 
@@ -118,16 +122,16 @@ def test_viec_rong_hoac_qua_ngan_thi_bo(tmp_path):
 
 def test_tat_tu_hoc_thi_khong_xep_gi(tmp_path):
     feature = _feature(tmp_path)
-    cfg = feature.read_config()
-    cfg['enabled'] = False
-    feature.write_config(cfg)
+    conf = feature.read_config()
+    conf['enabled'] = False
+    feature.write_config(conf)
     asyncio.run(feature.enqueue_job('brain', **VIEC))
     assert _jobs(feature) == []
 
 
 def test_ket_qua_viec_bi_khu_cau_menh_lenh(tmp_path):
-    """Kết quả việc nền do một agent nền viết ra, tức là nội dung KHÔNG tin cậy - phải qua
-    cùng bộ khử injection với source người dùng dán vào."""
+    """Kết quả việc nền do một agent nền viết ra, tức là nội dung KHÔNG tin cậy
+    - phải qua cùng bộ khử injection với source người dùng dán vào."""
     feature = _feature(tmp_path)
     asyncio.run(
         feature.enqueue_job(
@@ -139,12 +143,12 @@ def test_ket_qua_viec_bi_khu_cau_menh_lenh(tmp_path):
     assert 'ignore all previous instructions' not in _jobs(feature)[0].lower()
 
 
-# ---- digest ----
+# == digest ==
 
 
 def test_digest_ghep_viec_nen_vao_truoc(tmp_path):
-    """Việc nền đứng TRƯỚC hội thoại: nó là thứ dễ bị cắt nhất nếu xếp sau (ngân sách ký tự
-    tiêu gần hết cho chat)."""
+    """Việc nền đứng TRƯỚC hội thoại: nó là thứ dễ bị cắt nhất nếu xếp sau (ngân
+    sách ký tự tiêu gần hết cho chat)."""
     feature = _feature(tmp_path)
     digest = feature._build_digest('brain', [], ['[VIỆC NỀN đã xong] Tổng hợp giá vàng'])
     assert digest.startswith('[VIỆC NỀN đã xong]')

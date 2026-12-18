@@ -1,12 +1,16 @@
-"""An approval answered on the Tasks page runs the workflow on from the step it stopped at.
+"""An approval answered on the Tasks page runs the workflow on from
+the step it stopped at.
 
     python tests/python/test_kanban_workflow_approval_resume.py
 
-Owner, 17/11/2026: "SAO TÔI DUYỆT RỒI MÀ CỨ BÁO DUYỆT LẠI HOÀI VẬY". A workflow job queued on Kanban stops at an
-approval step. Answering it used to start the workflow again from step one with the answer in the brief, and step one
-leads straight back to the same approval step, so every "Duyệt" opened a new run that asked again (six runs of one job
-on one afternoon). A plain approval now resumes the stopped run; a change request still starts again with the answer.
-"""
+Owner, 17/11/2026: "SAO TÔI DUYỆT RỒI MÀ CỨ BÁO DUYỆT LẠI HOÀI
+VẬY". A workflow job queued on Kanban stops at an approval step.
+Answering it used to start the workflow again from step one with
+the answer in the brief, and step one leads straight back to the
+same approval step, so every "Duyệt" opened a new run that asked
+again (six runs of one job on one afternoon). A plain approval
+now resumes the stopped run; a change request still starts again
+with the answer."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -21,12 +25,12 @@ def _atomic(path, text):
     target.write_text(text, encoding='utf-8')
 
 
-def _feature(tmp_path, calls, resume=True, resume_works=True, resume_stops_again=False):
+def _feature(tmp_path, invocations, resume=True, resume_works=True, resume_stops_again=False):
     brain = tmp_path / 'brain'
     brain.mkdir(parents=True, exist_ok=True)
 
     async def _workflow(_brain, slug, input='', tools=None, **_k):
-        calls.append(('run', slug, input))
+        invocations.append(('run', slug, input))
         yield {'type': 'start'}
         yield {'type': 'step_start', 'node': 'content'}
         yield {
@@ -38,12 +42,11 @@ def _feature(tmp_path, calls, resume=True, resume_works=True, resume_stops_again
         }
 
     async def _resume(_brain, slug, task_id, node, code, tools=None, mode=None, source='other'):
-        calls.append(('resume', slug, task_id, node, code))
+        invocations.append(('resume', slug, task_id, node, code))
         if not resume_works:
             yield {'type': 'error', 'content': 'This task was not found or cannot be resumed.'}
             return
         if resume_stops_again:
-            # What the runtime does on a code mismatch: stands still and the wrapper yields wait_user with no code.
             yield {
                 'type': 'wait_user',
                 'node': node,
@@ -71,7 +74,8 @@ def _feature(tmp_path, calls, resume=True, resume_works=True, resume_stops_again
 
 
 async def _stop_at_gate(feature, brain):
-    """Queue a workflow job and run it once: it stops at the approval step, as on the owner's board."""
+    """Queue a workflow job and run it once: it stops at the approval step, as
+    on the owner's board."""
     root = feature._ensure(brain)
     tid = feature.store.enqueue(
         root,
@@ -96,26 +100,26 @@ async def _stop_at_gate(feature, brain):
 
 
 def test_plain_approval_resumes_instead_of_starting_again(tmp_path):
-    calls = []
-    feature, brain = _feature(tmp_path, calls)
+    invocations = []
+    feature, brain = _feature(tmp_path, invocations)
 
     async def go():
         tid = await _stop_at_gate(feature, brain)
-        ok, err = feature.store.answer(tid, 'Duyệt V006.')
-        assert ok and not err
+        ok, failure = feature.store.answer(tid, 'Duyệt V006.')
+        assert ok and not failure
         return await feature._execute(feature.store.get_task(tid))
 
     result, error, needs_input, _meta = asyncio.run(go())
-    assert calls[0][0] == 'run'
-    assert calls[1] == ('resume', 'san-xuat-clip-sky', 'wft_1', 'duyet-content', 'ABC123')
-    assert len(calls) == 2, calls  # never a second fresh run
+    assert invocations[0][0] == 'run'
+    assert invocations[1] == ('resume', 'san-xuat-clip-sky', 'wft_1', 'duyet-content', 'ABC123')
+    assert len(invocations) == 2, invocations  # never a second fresh run
     assert not needs_input and not error
     assert 'chạy xong' in result
 
 
 def test_change_request_still_starts_again_with_the_answer(tmp_path):
-    calls = []
-    feature, brain = _feature(tmp_path, calls)
+    invocations = []
+    feature, brain = _feature(tmp_path, invocations)
 
     async def go():
         tid = await _stop_at_gate(feature, brain)
@@ -123,13 +127,13 @@ def test_change_request_still_starts_again_with_the_answer(tmp_path):
         return await feature._execute(feature.store.get_task(tid))
 
     asyncio.run(go())
-    assert [c[0] for c in calls] == ['run', 'run']
-    assert 'Lập V005 đổi màu cyan' in calls[1][2]
+    assert [c[0] for c in invocations] == ['run', 'run']
+    assert 'Lập V005 đổi màu cyan' in invocations[1][2]
 
 
 def test_resume_that_cannot_pick_up_falls_back_to_the_old_path(tmp_path):
-    calls = []
-    feature, brain = _feature(tmp_path, calls, resume_works=False)
+    invocations = []
+    feature, brain = _feature(tmp_path, invocations, resume_works=False)
 
     async def go():
         tid = await _stop_at_gate(feature, brain)
@@ -137,13 +141,13 @@ def test_resume_that_cannot_pick_up_falls_back_to_the_old_path(tmp_path):
         return await feature._execute(feature.store.get_task(tid))
 
     _result, error, needs_input, _meta = asyncio.run(go())
-    assert [c[0] for c in calls] == ['run', 'resume', 'run']
+    assert [c[0] for c in invocations] == ['run', 'resume', 'run']
     assert needs_input and not error  # the job still waits for the owner, it does not end empty
 
 
 def test_without_resume_wired_the_old_path_is_kept(tmp_path):
-    calls = []
-    feature, brain = _feature(tmp_path, calls, resume=False)
+    invocations = []
+    feature, brain = _feature(tmp_path, invocations, resume=False)
 
     async def go():
         tid = await _stop_at_gate(feature, brain)
@@ -151,12 +155,12 @@ def test_without_resume_wired_the_old_path_is_kept(tmp_path):
         return await feature._execute(feature.store.get_task(tid))
 
     asyncio.run(go())
-    assert [c[0] for c in calls] == ['run', 'run']
+    assert [c[0] for c in invocations] == ['run', 'run']
 
 
 def test_resume_that_stops_again_keeps_the_confirmation_code(tmp_path):
-    calls = []
-    feature, brain = _feature(tmp_path, calls, resume_stops_again=True)
+    invocations = []
+    feature, brain = _feature(tmp_path, invocations, resume_stops_again=True)
 
     async def go():
         tid = await _stop_at_gate(feature, brain)
@@ -164,8 +168,7 @@ def test_resume_that_stops_again_keeps_the_confirmation_code(tmp_path):
         return await feature._execute(feature.store.get_task(tid))
 
     _result, _error, _needs_input, meta = asyncio.run(go())
-    assert [c[0] for c in calls] == ['run', 'resume']
-    # Without the code the next approval would resume with "" and mismatch for ever.
+    assert [c[0] for c in invocations] == ['run', 'resume']
     assert meta['wf_wait'] == {
         'task_id': 'wft_1',
         'node': 'duyet-content',

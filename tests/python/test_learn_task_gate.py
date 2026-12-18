@@ -1,14 +1,16 @@
 """Cửa gác việc learn tự tạo: loại việc worker nền KHÔNG THỂ làm.
 
-Bối cảnh thật: bảng Kanban brain chính có 28 việc, 100% do learn tự tạo, và
-những việc kiểu "cập nhật cookie Facebook", "gửi link Drive vào Zalo nhóm", "theo dõi
-duyệt bài Substack" đều kết thúc archived/cancelled - vì worker nền là headless, chỉ
-thao tác file trong brain, không có tay người dùng, không có trình duyệt đăng nhập, và
-không được gửi ra ngoài. Việc như vậy vào hàng đợi là chắc chắn hỏng: tốn một lượt
-worker, tốn quota, rồi bắn một thông báo "bị chặn" làm phiền chủ.
+Bối cảnh thật: bảng Kanban brain chính có 28 việc, 100% do learn
+tự tạo, và những việc kiểu "cập nhật cookie Facebook", "gửi link
+Drive vào Zalo nhóm", "theo dõi duyệt bài Substack" đều kết thúc
+archived/cancelled - vì worker nền là headless, chỉ thao tác
+file trong brain, không có tay người dùng, không có trình duyệt
+đăng nhập, và không được gửi ra ngoài. Việc như vậy vào hàng đợi
+là chắc chắn hỏng: tốn một lượt worker, tốn quota, rồi bắn một
+thông báo "bị chặn" làm phiền chủ.
 
-Gác ở cửa vào rẻ hơn hẳn chặn lúc chạy (kernel vốn đã chặn external-write mode != full).
-"""
+Gác ở cửa vào rẻ hơn hẳn chặn lúc chạy (kernel vốn đã chặn
+external-write mode != full)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
 import learn
@@ -18,40 +20,42 @@ def _lyDo(title, intent=''):
     return learn.task_infeasible(title, intent)
 
 
-# ---- Việc PHẢI bị loại (ca thật lấy từ bảng Kanban) ----
+# == Việc PHẢI bị loại (ca thật lấy từ bảng Kanban) ==
 
 
 def test_loai_viec_can_tay_nguoi_dung():
-    """Cookie/đăng nhập/OTP: chỉ chủ mới làm được, worker không có trình duyệt đăng nhập."""
+    """Cookie/đăng nhập/OTP: chỉ chủ mới làm được, worker không có trình duyệt
+    đăng nhập."""
     assert _lyDo('Cập nhật cookie Facebook cá nhân (đã hết hạn)')
     assert _lyDo('Xác thực Google Workspace OAuth tài khoản hi@vuong.ai')
     assert _lyDo('Đăng nhập lại Zalo', 'phiên hết hạn cần quét mã QR')
 
 
 def test_loai_viec_gui_ra_ngoai():
-    """Gửi tin/đăng bài: learn luôn tạo task mode auto → kernel chặn ở bước chạy.
-    Chặn sớm ở cửa vào cho khỏi tốn một lượt worker rồi mới báo lỗi."""
+    """Gửi tin/đăng bài: learn luôn tạo task mode auto → kernel chặn ở bước
+    chạy. Chặn sớm ở cửa vào cho khỏi tốn một lượt worker rồi mới báo lỗi."""
     assert _lyDo('Tìm đúng link Drive record coaching chị Nga và gửi vào Zalo nhóm')
     assert _lyDo('Đăng bài tổng hợp lên Facebook Page')
     assert _lyDo('Trả lời bình luận khách trên bài quảng cáo')
 
 
 def test_loai_viec_cho_nguoi_khac_lam():
-    """Theo dõi/chờ duyệt: không có việc gì để worker làm, chỉ là nhắc hẹn trá hình."""
+    """Theo dõi/chờ duyệt: không có việc gì để worker làm, chỉ là nhắc hẹn trá
+    hình."""
     assert _lyDo("Theo dõi duyệt & publish bài Substack 'AI automation'")
     assert _lyDo('Chờ đối tác phản hồi báo giá')
 
 
 def test_loai_viec_dung_cham_ma_nguon_ngoai_brain():
-    """Ca WarriorPlus: sửa code một dự án KHÁC không nằm trong brain - worker cắm đầu
-    tìm shell, tìm GitHub API rồi chặn. Brain không chứa repo đó."""
+    """Ca WarriorPlus: sửa code một dự án KHÁC không nằm trong brain - worker
+    cắm đầu tìm shell, tìm GitHub API rồi chặn. Brain không chứa repo đó."""
     assert _lyDo(
         'Thiết kế credit bonus cho subscription WarriorPlus',
         'Sửa luồng IPN trong repo ShortMason để bonus chỉ cộng ở giao dịch đầu',
     )
 
 
-# ---- Việc PHẢI được đi qua (không gác quá tay) ----
+# == Việc PHẢI được đi qua (không gác quá tay) ==
 
 
 def test_giu_viec_thao_tac_file_trong_brain():
@@ -73,16 +77,18 @@ def test_giu_viec_doc_du_lieu_that():
 
 
 def test_ly_do_la_tieng_viet_ngan():
-    """Lý do đi vào report['blocked'] cho chủ đọc - phải là câu người hiểu, không phải mã."""
+    """Lý do đi vào report['blocked'] cho chủ đọc - phải là câu người hiểu,
+    không phải mã."""
     reason = _lyDo('Cập nhật cookie Facebook cá nhân')
     assert isinstance(reason, str) and 0 < len(reason) <= 120
     assert reason == reason.strip()
 
 
-# ---- Tự tạo việc: TẮT hẳn theo mặc định ----
-# Đã chốt: bảng 28 việc đều do máy tự đẻ, không cái nào chủ thật sự cần.
-# Naota chỉ tạo việc khi được BẢO THẲNG ("giao việc này cho Naota" → POST /kanban/task),
-# không tự suy ra từ hội thoại nữa. Công tắc vẫn còn trong Cài đặt để bật lại nếu muốn.
+# == Tự tạo việc: TẮT hẳn theo mặc định ==
+# Đã chốt: bảng 28 việc đều do máy tự đẻ, không cái nào chủ thật sự cần. Naota
+# chỉ tạo việc khi được BẢO THẲNG ("giao việc này cho Naota" → POST
+# /kanban/task), không tự suy ra từ hội thoại nữa. Công tắc vẫn còn trong Cài
+# đặt để bật lại nếu muốn.
 import json as _json
 from pathlib import Path as _Path
 
@@ -115,8 +121,8 @@ def test_mac_dinh_khong_tu_tao_viec(tmp_path):
 
 
 def test_config_cu_dang_bat_duoc_ha_xuong_mot_lan(tmp_path):
-    """Máy đang chạy có learn_config.json ghi task:true - đổi DEFAULT thôi không đủ vì
-    giá trị đã lưu đè lên default. Phải có migration hạ nó xuống đúng MỘT lần."""
+    """Máy đang chạy có learn_config.json ghi task:true - đổi DEFAULT thôi không đủ vì giá trị đã
+    lưu đè lên default. Phải có migration hạ nó xuống đúng MỘT lần."""
     cfg_path = tmp_path / 'learn_config.json'
     cfg_path.write_text(
         _json.dumps({'capabilities': {'memory': True, 'wiki': True, 'skill': True, 'task': True}}),
@@ -124,26 +130,27 @@ def test_config_cu_dang_bat_duoc_ha_xuong_mot_lan(tmp_path):
     )
     feature = _feature(tmp_path)
     assert feature.read_config()['capabilities']['task'] is False
-    # đã ghi xuống đĩa → lần chạy sau không phải migrate lại
-    saved = _json.loads(cfg_path.read_text(encoding='utf-8'))
-    assert saved['capabilities']['task'] is False
+    stored = _json.loads(cfg_path.read_text(encoding='utf-8'))
+    assert stored['capabilities']['task'] is False
 
 
 def test_bat_lai_bang_tay_thi_ton_trong(tmp_path):
-    """Migration chạy MỘT lần. Sau đó chủ tự bật lại trong Cài đặt thì phải giữ nguyên,
-    không được ép tắt mỗi lần đọc config (nếu không công tắc thành nút chết)."""
+    """Migration chạy MỘT lần. Sau đó chủ tự bật lại trong Cài đặt thì phải giữ nguyên, không được
+    ép tắt mỗi lần đọc config (nếu không công tắc thành nút chết)."""
     feature = _feature(tmp_path)
-    cfg = feature.read_config()  # lần đầu: migrate + ghi cờ
-    cfg['capabilities']['task'] = True  # chủ bật lại
-    feature.write_config(cfg)
+    conf = feature.read_config()  # lần đầu: migrate + ghi cờ
+    conf['capabilities']['task'] = True  # chủ bật lại
+    feature.write_config(conf)
     assert feature.read_config()['capabilities']['task'] is True
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không gọi pytest.
-    # Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 - test "xanh" mà chưa từng
-    # chạy một assertion nào. Bảy file từng ở tình trạng đó, và bốn assertion trong số
-    # chúng đang ĐỎ mà không ai biết.
+    # CI chạy TỪNG FILE như script (`python
+    # tests/python/test_x.py`), không gọi pytest. Thiếu block
+    # này thì file chỉ định nghĩa hàm rồi thoát 0 - test "xanh"
+    # mà chưa từng chạy một assertion nào. Bảy file từng ở tình
+    # trạng đó, và bốn assertion trong số chúng đang ĐỎ mà không
+    # ai biết.
     import sys
 
     try:

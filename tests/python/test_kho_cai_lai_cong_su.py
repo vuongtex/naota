@@ -1,19 +1,24 @@
-"""A Store agent can always come back: rename, delete, uninstall, install again.
+"""A Store agent can always come back: rename, delete, uninstall,
+install again.
 
     python tests/run.py kho_cai_lai_cong_su
 
 No network, no real brain, no real STATE_DIR.
 
-The report: install an agent from the Store, rename it (or delete it) on the Partners page.
-After a delete the Store still said "Installed". After Uninstall + Install the agent never showed up
-again. Two causes, both guarded here end to end through the real installer:
+The report: install an agent from the Store, rename it (or
+delete it) on the Partners page. After a delete the Store still
+said "Installed". After Uninstall
++ Install the agent never showed up again. Two causes, both
+  guarded here end to end through the real installer:
 
-1. Install skipped, without a word, any item whose name the brain already had and the pack's ledger did
-   not know (the user's renamed copy, kept on uninstall by design). Now the pack's copy goes in beside it
-   under a free name and the result names it.
-2. The Store's "installed" state read only the install ledger. A pack that is only brain items, all of
-   them deleted, now reads as not installed, so the card offers Install.
-"""
+1. Install skipped, without a word, any item whose name the
+   brain already had and the pack's ledger did not know (the
+   user's renamed copy, kept on uninstall by design). Now the
+   pack's copy goes in beside it under a free name and the
+   result names it.
+2. The Store's "installed" state read only the install ledger. A
+   pack that is only brain items, all of them deleted, now reads
+   as not installed, so the card offers Install."""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
 import asyncio
@@ -33,14 +38,14 @@ from routes import packs as packs_route  # noqa: E402
 fails = []
 
 
-def check(name, cond, extra=''):
+def verify(label, predicate, additional=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(extra)[:300] + ']') if extra and not cond else '')
+        ('ok   ' if predicate else 'FAIL ')
+        + label
+        + (('  [' + str(additional)[:300] + ']') if additional and not predicate else '')
     )
-    if not cond:
-        fails.append(name)
+    if not predicate:
+        fails.append(label)
 
 
 PID = 'acme.soul'
@@ -85,77 +90,73 @@ brain = Path(tempfile.mkdtemp(prefix='naota-kho-brain-'))
 agents = brain / 'agents'
 
 r = install(brain)
-check('install puts the agent in the brain', r.get('ok') and (agents / 'vu.md').is_file(), r)
-check('and the Store says installed', store_says_installed())
+verify('install puts the agent in the brain', r.get('ok') and (agents / 'vu.md').is_file(), r)
+verify('and the Store says installed', store_says_installed())
 
-# ── Delete on the Partners page ──
 (agents / 'vu.md').unlink()
-check(
+verify(
     'after deleting the agent in the app the Store no longer says installed',
     not store_says_installed(),
 )
 r = install(brain)
-check(
+verify(
     'Install from that card puts it back under its name',
     (agents / 'vu.md').is_file() and not (r.get('vault') or {}).get('doi_ten'),
     r.get('vault'),
 )
-check('and the Store says installed again', store_says_installed())
+verify('and the Store says installed again', store_says_installed())
 
-# ── Rename on the Partners page, uninstall, install again (the reported dead end) ──
 f = agents / 'vu.md'
 f.write_text(
     f.read_text(encoding='utf-8').replace('name: Linh Hồn Vũ', 'name: Bống'), encoding='utf-8'
 )
 g = uninstall()
-check(
+verify(
     'uninstall keeps the renamed copy',
     f.is_file() and (g.get('vault') or {}).get('giu_lai') == ['agents/vu'],
     g,
 )
-check('and the Store no longer lists it as installed', PID not in pack_install.doc_so())
+verify('and the Store no longer lists it as installed', PID not in pack_install.doc_so())
 r = install(brain)
 ren = (r.get('vault') or {}).get('doi_ten') or []
-check(
+verify(
     "install again adds the pack's agent under a new name",
     (agents / 'vu-2.md').is_file() and [x.get('slug') for x in ren] == ['vu-2'],
     r.get('vault'),
 )
-check("the user's renamed agent is untouched", 'name: Bống' in f.read_text(encoding='utf-8'))
-check(
+verify("the user's renamed agent is untouched", 'name: Bống' in f.read_text(encoding='utf-8'))
+verify(
     "the new copy is the pack's original",
     'name: Linh Hồn Vũ' in (agents / 'vu-2.md').read_text(encoding='utf-8'),
 )
-check(
+verify(
     'its frontmatter slug matches its file name',
     'slug: vu-2' in (agents / 'vu-2.md').read_text(encoding='utf-8'),
 )
-check('the Store says installed', store_says_installed())
+verify('the Store says installed', store_says_installed())
 
-# ── A pack with a connector or plugin stays installed whatever happens in the brain ──
-check(
+verify(
     'a pack that brings a connector is never flipped by the brain',
     not packs_route._gone_from_brain(PID, {'connectors': ['x']}, CATALOG),
 )
-check(
+verify(
     'a pack that provides no brain items is never flipped',
     not packs_route._gone_from_brain('acme.none', {}, {'provides': {}}),
 )
 
-# ── The UI says what happened ──
 src = (DASHBOARD / 'packs.js').read_text(encoding='utf-8')
 vi = json.loads((DASHBOARD / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 en = json.loads((DASHBOARD / 'i18n' / 'en.json').read_text(encoding='utf-8'))
-check(
+verify(
     'the card explains why it offers Install again',
     'tw("store.removed_from_brain")' in src
     and 'removed_from_brain' in (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8'),
 )
-check(
+verify(
     'after install a renamed item is named on screen',
     'baoDoiTen(d, r)' in src and 'tw("store.installed_renamed.row"' in src,
 )
-check(
+verify(
     'both languages carry the new strings',
     all(
         k in vi and k in en
@@ -168,10 +169,11 @@ check(
     ),
 )
 
-# ── Workflow delete validates its slug (found during this audit) ──
 main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
-i = main_src.index('async def delete_workflow(')
-check('workflow delete rejects a path-like slug', 'valid_file_slug(slug)' in main_src[i : i + 600])
+idx = main_src.index('async def delete_workflow(')
+verify(
+    'workflow delete rejects a path-like slug', 'valid_file_slug(slug)' in main_src[idx : idx + 600]
+)
 
 if fails:
     raise SystemExit(f'FAIL - test_kho_cai_lai_cong_su: {len(fails)} lỗi: {fails}')

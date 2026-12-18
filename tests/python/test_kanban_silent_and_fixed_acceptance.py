@@ -1,12 +1,16 @@
-"""Kanban jobs: the [SILENT] flag and done-criteria handed in with the job.
+"""Kanban jobs: the [SILENT] flag and done-criteria handed in with
+the job.
 
-- 1483: reminders and webhooks finish quietly when the answer opens or ends with [SILENT]; a Kanban job used to push
-  "[SILENT]" to the chat and the bell on every run, and the acceptance check could fail it as empty.
-- 1481: a job queued by a script with fixed wording had its intent rewritten and its done-criteria invented by the
-  specifier on every run, so the same job passed one day and stuck at acceptance_failed the next.
+- 1483: reminders and webhooks finish quietly when the answer
+  opens or ends with [SILENT]; a Kanban job used to push
+  "[SILENT]" to the chat and the bell on every run, and the
+  acceptance check could fail it as empty.
+- 1481: a job queued by a script with fixed wording had its
+  intent rewritten and its done-criteria invented by the
+  specifier on every run, so the same job passed one day and
+  stuck at acceptance_failed the next.
 
-    python tests/python/test_kanban_silent_and_fixed_acceptance.py
-"""
+    python tests/python/test_kanban_silent_and_fixed_acceptance.py"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -65,12 +69,12 @@ def test_silent_job_is_done_without_a_report_or_an_acceptance_check(tmp_path, an
     async def execute(task):
         return answer, '', False, {}
 
-    async def check(task, result):
+    async def verify(task, result):
         checked.append(result)
         return False, 'empty answer', 'ai'
 
     feature._execute = execute
-    feature._check_acceptance = check
+    feature._check_acceptance = verify
     root = feature._ensure(str(brain))
     tid = feature.store.enqueue(
         root, 'Twice-daily check', 'Look for new orders', capability='files', status='ready'
@@ -94,11 +98,11 @@ def test_a_real_answer_still_reports(tmp_path):
             {},
         )
 
-    async def check(task, result):
+    async def verify(task, result):
         return True, '', 'ai'
 
     feature._execute = execute
-    feature._check_acceptance = check
+    feature._check_acceptance = verify
     root = feature._ensure(str(brain))
     tid = feature.store.enqueue(
         root, 'Order check', 'Look for new orders', capability='files', status='ready'
@@ -152,8 +156,8 @@ def test_without_fixed_acceptance_the_specifier_still_writes_them(tmp_path):
 
 
 def _naota_task_plugin():
-    path = ROOT / 'system' / 'plugins' / 'naota-task' / 'plugin.py'
-    spec = importlib.util.spec_from_file_location('naota_task_plugin_1481', path)
+    location = ROOT / 'system' / 'plugins' / 'naota-task' / 'plugin.py'
+    spec = importlib.util.spec_from_file_location('naota_task_plugin_1481', location)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -161,25 +165,25 @@ def _naota_task_plugin():
 
 def test_naota_task_passes_acceptance_through(tmp_path, monkeypatch):
     plugin = _naota_task_plugin()
-    seen = {}
+    observed = {}
 
     class FakeFeature:
         store = type('S', (), {'get_task': staticmethod(lambda tid: {})})()
 
         def enqueue(self, *a, **k):
-            seen['args'], seen['kwargs'] = a, k
+            observed['args'], observed['kwargs'] = a, k
             return 't_1'
 
         def board_view(self, root):
             return {'orchestration': 'auto'}
 
-        def workflow_catalog(self, root):
+        def workflow_directory_list(self, root):
             return []
 
     monkeypatch.setattr(plugin.tasks_mod, 'current', lambda: FakeFeature())
     monkeypatch.setattr(plugin, '_workflows', lambda f, root: {})
     ctx = type('C', (), {'vault_root': str(tmp_path)})()
-    out = plugin._them(
+    output = plugin._them(
         {
             'title': 'Nightly export',
             'intent': 'x',
@@ -188,14 +192,17 @@ def test_naota_task_passes_acceptance_through(tmp_path, monkeypatch):
         },
         ctx,
     )
-    assert seen['kwargs'].get('acceptance') == ['exports/orders.csv exists', 'count given'], seen
-    assert 'Fixed done-criteria: 2' in out
-    out = plugin._them(
+    assert observed['kwargs'].get('acceptance') == [
+        'exports/orders.csv exists',
+        'count given',
+    ], observed
+    assert 'Fixed done-criteria: 2' in output
+    output = plugin._them(
         {'title': 'Other', 'intent': 'x', 'chat_id': 'web:1', 'acceptance': 'a\nb\n'}, ctx
     )
-    assert seen['kwargs'].get('acceptance') == ['a', 'b'], 'one criterion per line also works'
+    assert observed['kwargs'].get('acceptance') == ['a', 'b'], 'one criterion per line also works'
     plugin._them({'title': 'Plain', 'intent': 'x', 'chat_id': 'web:1'}, ctx)
-    assert 'acceptance' not in seen['kwargs'], 'no criteria, no change to the call'
+    assert 'acceptance' not in observed['kwargs'], 'no criteria, no change to the call'
 
 
 if __name__ == '__main__':

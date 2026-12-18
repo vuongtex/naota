@@ -1,16 +1,18 @@
-"""Tự học SỬA skill đã có tại chỗ (op=update), thay vì chỉ biết tạo mới.
+"""Tự học SỬA skill đã có tại chỗ (op=update), thay vì chỉ biết tạo
+mới.
 
-Trước đây `_promote_sync` chặn thẳng mọi skill trùng slug ("đã tồn tại → không ghi đè"),
-nên một skill vừa lộ ra chỗ sai trong hội thoại thì vòng học không làm gì được: hoặc bỏ qua,
-hoặc đẻ một slug gần giống bên cạnh. Agent và workflow đã có `op=update` với bốn
-rào ép bằng Python; đây là mang đúng khuôn đó sang skill, cộng HAI rào riêng của skill:
+Trước đây `_promote_sync` chặn thẳng mọi skill trùng slug ("đã
+tồn tại → không ghi đè"), nên một skill vừa lộ ra chỗ sai trong
+hội thoại thì vòng học không làm gì được: hoặc bỏ qua, hoặc đẻ
+một slug gần giống bên cạnh. Agent và workflow đã có `op=update`
+với bốn rào ép bằng Python; đây là mang đúng khuôn đó sang
+skill, cộng HAI rào riêng của skill:
 
-  5. Skill HỆ THỐNG do app ship: cấm. Sửa một cái là app ngừng cập nhật đè lên nó, tức mất
-     im lặng một năng lực mặc định.
+  5. Skill HỆ THỐNG do app ship: cấm. Sửa một cái là app ngừng
+     cập nhật đè lên nó, tức mất im lặng một năng lực mặc định.
   6. Skill user đã TẮT: cấm, ở cả nhánh tạo lẫn nhánh sửa.
 
-Rào nào mất thì hỏng theo một kiểu riêng, nên mỗi rào một test.
-"""
+Rào nào mất thì hỏng theo một kiểu riêng, nên mỗi rào một test."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import yaml
@@ -90,7 +92,7 @@ def _fm(fp):
     return yaml.safe_load(y), body.strip()
 
 
-# ---- sửa được, và sửa ĐÚNG CHỖ ----
+# == sửa được, và sửa ĐÚNG CHỖ ==
 
 
 def test_sua_tai_cho_khong_de_ra_ban_sao(tmp_path):
@@ -105,8 +107,8 @@ def test_sua_tai_cho_khong_de_ra_ban_sao(tmp_path):
 
 
 def test_giu_nguyen_thu_cua_chu(tmp_path):
-    """name, group, status, created và MỌI field lạ chủ tự thêm là của CHỦ. Vòng học chỉ
-    được đổi phần chuyên môn, nếu không mỗi lần sửa lại thổi bay lựa chọn của người dùng."""
+    """name, group, status, created và MỌI field lạ chủ tự thêm là của CHỦ. Vòng học chỉ được đổi
+    phần chuyên môn, nếu không mỗi lần sửa lại thổi bay lựa chọn của người dùng."""
     feature = _feature(tmp_path)
     fp = _co_skill(tmp_path, extra_fm='uu_tien: cao\n')
     _chay(feature, tmp_path, [_sk(name='Tên fork tự đặt', group='Nhóm fork tự đặt')])
@@ -114,8 +116,8 @@ def test_giu_nguyen_thu_cua_chu(tmp_path):
     assert fm['name'] == 'Chốt đơn'
     assert fm['group'] == 'Sales'
     assert fm['status'] == 'active'
-    # đọc THÔ: PyYAML tự biến ngày không nháy thành datetime.date, còn thứ phải giữ nguyên
-    # là dòng ghi ra đĩa.
+    # đọc THÔ: PyYAML tự biến ngày không nháy thành
+    # datetime.date, còn thứ phải giữ nguyên là dòng ghi ra đĩa.
     assert 'created: 2026-01-01' in fp.read_text(encoding='utf-8')
     assert fm['model'] == 'sonnet'
     assert fm['uu_tien'] == 'cao'
@@ -123,7 +125,8 @@ def test_giu_nguyen_thu_cua_chu(tmp_path):
 
 
 def test_de_trong_description_la_giu_nguyen_khong_phai_xoa(tmp_path):
-    """description rỗng = skill mất đường route. Fork bỏ trống phải hiểu là "không đụng"."""
+    """description rỗng = skill mất đường route. Fork bỏ trống phải hiểu là
+    "không đụng"."""
     feature = _feature(tmp_path)
     fp = _co_skill(tmp_path)
     _chay(feature, tmp_path, [_sk(description='')])
@@ -140,10 +143,12 @@ def test_ghi_lai_lich_su_sua(tmp_path):
 
 
 def test_description_co_dau_hai_cham_van_doc_lai_duoc(tmp_path):
-    """Đường hỏng HAY GẶP nhất của frontmatter skill (xem chú thích `_skill_frontmatter`):
-    description tiếng Việt có dấu hai chấm, ghi trần thì YAML hiểu thành mapping, router tha
-    lỗi trả {} và skill mất SẠCH frontmatter, im lặng không route được. Nhánh sửa đi qua
-    `dump_fm` chứ không qua `_skill_frontmatter`, nên phải canh riêng."""
+    """Đường hỏng HAY GẶP nhất của frontmatter skill (xem chú thích
+    `_skill_frontmatter`): description tiếng Việt có dấu hai
+    chấm, ghi trần thì YAML hiểu thành mapping, router tha lỗi
+    trả {} và skill mất SẠCH frontmatter, im lặng không route
+    được. Nhánh sửa đi qua `dump_fm` chứ không qua
+    `_skill_frontmatter`, nên phải canh riêng."""
     import skill_router
 
     feature = _feature(tmp_path)
@@ -153,7 +158,7 @@ def test_description_co_dau_hai_cham_van_doc_lai_duoc(tmp_path):
     assert meta.get('description') == 'Chốt đơn: khách đã hỏi giá nhưng chưa chốt'
 
 
-# ---- sáu rào ----
+# == sáu rào ==
 
 
 def test_rao1_khong_co_file_thi_khong_am_tham_tao_moi(tmp_path):
@@ -180,8 +185,8 @@ def test_rao4_learn_lock_la_cam_dung(tmp_path):
 
 
 def test_rao5_skill_he_thong_la_cam(tmp_path):
-    """naota-builder do app ship và tự cập nhật. Sửa nó là bản đó thành của người dùng và app
-    ngừng cập nhật đè lên, mất im lặng một năng lực mặc định."""
+    """naota-builder do app ship và tự cập nhật. Sửa nó là bản đó thành của
+    người dùng và app ngừng cập nhật đè lên, mất im lặng một năng lực mặc định."""
     import system_sync
 
     assert system_sync.is_system_skill('naota-builder')
@@ -201,7 +206,8 @@ def test_rao6_skill_user_da_tat_thi_khong_hoi_sinh(tmp_path):
 
 
 def test_op_create_van_khong_bao_gio_de_skill_da_co(tmp_path):
-    """Nhánh tạo mới giữ nguyên hành vi cũ: gặp slug trùng là dừng, không ghi đè."""
+    """Nhánh tạo mới giữ nguyên hành vi cũ: gặp slug trùng là dừng, không ghi
+    đè."""
     feature = _feature(tmp_path)
     fp = _co_skill(tmp_path)
     rep = _chay(feature, tmp_path, [_sk(op='create')])
@@ -217,7 +223,7 @@ def test_tao_moi_van_chay_binh_thuong(tmp_path):
     assert fm['origin'] == 'naota-learned'
 
 
-# ---- dry-run: chỉ liệt kê, không ghi ----
+# == dry-run: chỉ liệt kê, không ghi ==
 
 
 def test_dry_run_khong_ghi_gi(tmp_path):
@@ -230,7 +236,7 @@ def test_dry_run_khong_ghi_gi(tmp_path):
     assert 'Bước còn thiếu' not in fp.read_text(encoding='utf-8')
 
 
-# ---- prompt phải NÓI ra danh sách skill sửa được ----
+# == prompt phải NÓI ra danh sách skill sửa được ==
 
 
 def test_prompt_liet_ke_skill_da_co_va_dan_nhan_cam(tmp_path):

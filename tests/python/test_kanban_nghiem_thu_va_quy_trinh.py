@@ -1,19 +1,25 @@
-"""Regression set, twelve items. This file pins the
-code fixes so they do not slide back:
+"""Regression set, twelve items. This file pins the code fixes so
+they do not slide back:
 
-- Kanban checks acceptance before Done (a job once went Done with "chưa xong").
-- The block reason is the [[NEEDS_INPUT]] line or the verdict, not the trailing disclaimer
-  (it once showed "Đây là duyệt tự động của worker...").
-- A blocked parent names the jobs waiting on it (a waiting job once sat in Todo silently).
-- Capability "image" grants exactly the image tools; a workflow step can declare `tools:`.
-- naota_task takes `route` (wf:<slug> of a real workflow) and warns on route auto.
-- Workflow verify is fail-closed and a step still failing after its retries stops the run.
-- A switched-off workflow does not run from Kanban; `status: off` (YAML False) reads as off.
+- Kanban checks acceptance before Done (a job once went Done
+  with "chưa xong").
+- The block reason is the [[NEEDS_INPUT]] line or the verdict,
+  not the trailing disclaimer (it once showed "Đây là duyệt tự
+  động của worker...").
+- A blocked parent names the jobs waiting on it (a waiting job
+  once sat in Todo silently).
+- Capability "image" grants exactly the image tools; a workflow
+  step can declare `tools:`.
+- naota_task takes `route` (wf:<slug> of a real workflow) and
+  warns on route auto.
+- Workflow verify is fail-closed and a step still failing after
+  its retries stops the run.
+- A switched-off workflow does not run from Kanban; `status:
+  off` (YAML False) reads as off.
 - Script reminders do not wait on the task-mode lock.
 - Rotated chat threads count as chat on the usage page.
 
-    python tests/python/test_kanban_nghiem_thu_va_quy_trinh.py
-"""
+    python tests/python/test_kanban_nghiem_thu_va_quy_trinh.py"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -59,37 +65,38 @@ def _feature(tmp_path, reports=None):
     return TasksFeature(deps), brain
 
 
-# ---------------------------------------------------------------- block reason
+# == block reason ==
 
 
 def test_reason_is_the_needs_input_line_not_the_trailing_disclaimer():
-    raw = (
+    unparsed = (
         "[[NEEDS_INPUT]] KHÔNG ĐẠT: chữ trên ảnh sai, ghi 'Mẫu S70' thay vì 'Mẫu S07'.\n"
         '## Chi tiết\n- Ảnh gốc thấy: có\n- Ảnh thành phẩm thấy: có\n\n'
         'Đây là duyệt tự động của worker, không phải chủ duyệt.'
     )
-    reason = TasksFeature._needs_input_reason(raw)
+    reason = TasksFeature._needs_input_reason(unparsed)
     assert 'Mẫu S70' in reason and 'duyệt tự động' not in reason
 
 
 def test_reason_prefers_the_verdict_line_when_the_marker_stands_alone():
-    raw = (
+    unparsed = (
         '[[NEEDS_INPUT]]\n# Duyệt ảnh nháp Mẫu S07\n'
         '**Kết luận: KHÔNG ĐẠT** - sai chữ trên ảnh.\n'
         'Đây là duyệt tự động của worker, không phải chủ duyệt.'
     )
-    reason = TasksFeature._needs_input_reason(raw)
+    reason = TasksFeature._needs_input_reason(unparsed)
     assert reason.startswith('Kết luận: KHÔNG ĐẠT') and '**' not in reason
 
 
 def test_reason_still_falls_back_to_the_last_line():
-    raw = '[[NEEDS_INPUT]]\nTôi đã đọc file A.\nTôi đã đọc file B.\nBonus cộng theo gói nào?'
-    assert 'Bonus cộng theo gói nào' in TasksFeature._needs_input_reason(raw)
+    unparsed = '[[NEEDS_INPUT]]\nTôi đã đọc file A.\nTôi đã đọc file B.\nBonus cộng theo gói nào?'
+    assert 'Bonus cộng theo gói nào' in TasksFeature._needs_input_reason(unparsed)
 
 
 def test_marker_counts_only_at_the_start_of_a_line():
-    # Regression: a finished job was blocked because the
-    # worker mentioned the marker inside a sentence saying it was not needed.
+    # Regression: a finished job was blocked because the worker
+    # mentioned the marker inside a sentence saying it was not
+    # needed.
     from tasks import asks_for_input
 
     assert asks_for_input('[[NEEDS_INPUT]] Thiếu ảnh vuông.')
@@ -104,11 +111,11 @@ def test_marker_counts_only_at_the_start_of_a_line():
 
 
 def test_reason_ignores_a_marker_mentioned_mid_sentence():
-    raw = (
+    unparsed = (
         '[[NEEDS_INPUT]] Thiếu ảnh thành phẩm của F10Z.\n'
         'Ghi chú: theo luật thì [[NEEDS_INPUT]] chỉ dùng khi thiếu đầu ra.'
     )
-    assert TasksFeature._needs_input_reason(raw).startswith('Thiếu ảnh thành phẩm')
+    assert TasksFeature._needs_input_reason(unparsed).startswith('Thiếu ảnh thành phẩm')
 
 
 def test_finished_worker_that_mentions_the_marker_is_done(tmp_path):
@@ -141,7 +148,7 @@ def test_finished_worker_that_mentions_the_marker_is_done(tmp_path):
     assert t['status'] == 'done', (t['status'], t.get('block_reason'))
 
 
-# ---------------------------------------------------------------- acceptance
+# == acceptance ==
 
 
 def test_unfinished_admission_is_read_only_from_the_top():
@@ -161,7 +168,6 @@ def _run(feature, task, execute):
             root, task['title'], task['intent'], capability='files', status='ready'
         )
         if task.get('acceptance'):
-            # Same place the specifier writes it.
             with feature.store._lock:
                 feature.store._db.execute(
                     'UPDATE tasks SET metadata_json=? WHERE id=?',
@@ -194,10 +200,10 @@ def test_worker_that_says_it_did_not_finish_is_not_done(tmp_path):
 def test_acceptance_checker_verdict_decides(tmp_path):
     feature, brain = _feature(tmp_path)
     feature._base_cli = lambda *a, **k: object()
-    seen = []
+    observed = []
 
     async def query(cli, prompt):
-        seen.append(prompt)
+        observed.append(prompt)
         return '{"pass": false, "missing": "Không có ảnh vuông nào trong attachments/."}', '', []
 
     feature._query = query
@@ -218,7 +224,7 @@ def test_acceptance_checker_verdict_decides(tmp_path):
     # the first miss goes back to the worker with the checker's reason, not Done.
     assert t['status'] == 'ready' and t['status'] != 'done'
     assert 'ảnh vuông' in t['metadata']['qa'][-1]['q']
-    assert seen and 'Có ảnh vuông 1:1' in seen[0] and 'Đã làm xong bài đăng' in seen[0]
+    assert observed and 'Có ảnh vuông 1:1' in observed[0] and 'Đã làm xong bài đăng' in observed[0]
 
 
 def test_acceptance_pass_marks_done_and_records_how(tmp_path):
@@ -263,7 +269,7 @@ def test_a_checker_that_cannot_run_does_not_rerun_or_block_the_job(tmp_path):
     assert t['metadata'].get('acceptance_check') == 'unverified'
 
 
-# ---------------------------------------------------------------- dependents
+# == dependents ==
 
 
 def test_blocked_parent_names_the_jobs_waiting_on_it(tmp_path):
@@ -285,7 +291,7 @@ def test_blocked_parent_names_the_jobs_waiting_on_it(tmp_path):
     assert 'Bóc lỗi' in text and 'KHÔNG ĐẠT' in text
 
 
-# ---------------------------------------------------------------- image capability
+# == image capability ==
 
 
 def test_image_capability_grants_only_the_image_tools(tmp_path):
@@ -314,7 +320,7 @@ def test_grant_patterns_reject_odd_names():
     ]
 
 
-# ---------------------------------------------------------------- workflow helpers
+# == workflow helpers ==
 
 
 def test_workflow_status_reads_yaml_booleans():
@@ -347,7 +353,7 @@ def test_step_tools_parse():
     assert 'tools' not in g.nodes[1].metadata
 
 
-# ---------------------------------------------------------------- naota_task route
+# == naota_task route ==
 
 
 def _task_plugin():
@@ -403,7 +409,7 @@ def test_kanban_turns_a_needs_input_workflow_error_into_needs_input(tmp_path):
 
     feature, brain = _feature(tmp_path)
     feature.deps.execute_workflow = stopped
-    result, error, needs_input, _ = asyncio.run(
+    outcome, error, needs_input, _ = asyncio.run(
         feature._execute(
             {
                 'route': 'wf:demo',
@@ -414,10 +420,10 @@ def test_kanban_turns_a_needs_input_workflow_error_into_needs_input(tmp_path):
             }
         )
     )
-    assert needs_input and not error and 'Bước 2 chưa qua kiểm chứng' in result
+    assert needs_input and not error and 'Bước 2 chưa qua kiểm chứng' in outcome
 
 
-# ---------------------------------------------------------------- workflow runner (main)
+# == workflow runner (main) ==
 
 
 def _brain(tmp_path, monkeypatch, verify_answers, status='active', step_extra=''):
@@ -439,7 +445,7 @@ def _brain(tmp_path, monkeypatch, verify_answers, status='active', step_extra=''
             f'---\ntype: agent\nname: {slug}\nslug: {slug}\nrole: r\nskills: []\n---\nthân\n',
             encoding='utf-8',
         )
-    calls, engines = [], []
+    invocations, engines = [], []
     answers = list(verify_answers)
 
     class FakeEngine:
@@ -449,20 +455,19 @@ def _brain(tmp_path, monkeypatch, verify_answers, status='active', step_extra=''
             engines.append(self)
 
         async def query(self, prompt):
-            calls.append(prompt)
+            invocations.append(prompt)
             if verify_rubric.STEP_RESULT_HEADING in prompt:  # the verifier's run
                 a = answers.pop(0) if answers else ''
                 if a == '__ERROR__':
                     yield {'type': 'error', 'content': 'engine chết'}
                     return
                 if a.startswith('__ERROR_AFTER__'):
-                    # Engine streams a readable answer, then reports an execution error.
                     yield {'type': 'final', 'content': a[len('__ERROR_AFTER__') :]}
                     yield {'type': 'error', 'content': 'engine chết'}
                     return
                 yield {'type': 'final', 'content': a}
                 return
-            yield {'type': 'final', 'content': f'KQ({len(calls)})'}
+            yield {'type': 'final', 'content': f'KQ({len(invocations)})'}
 
     monkeypatch.setattr(main, 'claude_engine', lambda **k: FakeEngine(**k))
     monkeypatch.setattr(main, '_brain_root', lambda b: str(brain))
@@ -473,7 +478,7 @@ def _brain(tmp_path, monkeypatch, verify_answers, status='active', step_extra=''
     monkeypatch.setattr(main.system_sync, 'ensure_synced', lambda *a, **k: None)
     monkeypatch.setattr(main.system_sync, 'mirror_skills', lambda *a, **k: None)
     monkeypatch.setattr(main.cfgmod, 'read_settings', lambda: copy.deepcopy(cfgmod._DEFAULT))
-    return main, calls, engines
+    return main, invocations, engines
 
 
 def _drain(gen):
@@ -489,7 +494,6 @@ def test_verdict_parsing_is_fail_closed():
     assert main._workflow_verdict('{"pass": true, "reason": "ok"}')[0] is True
     assert main._workflow_verdict('{"pass": "false"}')[0] is False
     assert main._workflow_verdict('', 'engine chết')[0] is False
-    # An execution error wins over any readable verdict that came with it.
     assert main._workflow_verdict('{"pass": true, "reason": "ok"}', 'engine chết')[0] is False
     assert main._workflow_verdict('CỔNG NỘI DUNG: ĐẠT', 'engine chết')[0] is False
     assert main._workflow_verdict('PASS', 'engine chết')[0] is False
@@ -501,20 +505,20 @@ def test_verdict_parsing_is_fail_closed():
 
 def test_step_still_failing_after_retries_stops_the_run(tmp_path, monkeypatch):
     fail = '{"pass": false, "reason": "thiếu giá", "fixes": "thêm giá"}'
-    main, calls, _ = _brain(tmp_path, monkeypatch, [fail, fail])
+    main, invocations, _ = _brain(tmp_path, monkeypatch, [fail, fail])
     events = _drain(main._execute_workflow_raw('brain', 'demo', input='S07'))
-    kinds = [e['type'] for e in events]
+    kinds = [exc['type'] for exc in events]
     assert 'done' not in kinds
-    err = [e for e in events if e['type'] == 'error'][-1]
-    assert err.get('needs_input') and 'thiếu giá' in err['content']
-    assert not any(p.startswith('Đăng') for p in calls), 'bước sau không được chạy'
+    failure = [exc for exc in events if exc['type'] == 'error'][-1]
+    assert failure.get('needs_input') and 'thiếu giá' in failure['content']
+    assert not any(p.startswith('Đăng') for p in invocations), 'bước sau không được chạy'
 
 
 def test_verify_engine_error_is_not_a_pass(tmp_path, monkeypatch):
-    main, calls, _ = _brain(tmp_path, monkeypatch, ['__ERROR__', '__ERROR__'])
+    main, invocations, _ = _brain(tmp_path, monkeypatch, ['__ERROR__', '__ERROR__'])
     events = _drain(main._execute_workflow_raw('brain', 'demo', input='S07'))
-    assert 'done' not in [e['type'] for e in events]
-    results = [e for e in events if e['type'] == 'step_verify_result']
+    assert 'done' not in [exc['type'] for exc in events]
+    results = [exc for exc in events if exc['type'] == 'step_verify_result']
     assert results and all(r['passed'] is False for r in results)
 
 
@@ -522,12 +526,12 @@ def test_verify_engine_error_is_not_a_pass(tmp_path, monkeypatch):
     'answer', ['__ERROR_AFTER__{"pass": true, "reason": "ok"}', '__ERROR_AFTER__ĐẠT']
 )
 def test_verify_pass_with_engine_error_is_not_a_pass_legacy(tmp_path, monkeypatch, answer):
-    main, calls, _ = _brain(tmp_path, monkeypatch, [answer, answer])
+    main, invocations, _ = _brain(tmp_path, monkeypatch, [answer, answer])
     events = _drain(main._execute_workflow_raw('brain', 'demo', input='S07'))
-    assert 'done' not in [e['type'] for e in events]
-    results = [e for e in events if e['type'] == 'step_verify_result']
+    assert 'done' not in [exc['type'] for exc in events]
+    results = [exc for exc in events if exc['type'] == 'step_verify_result']
     assert results and all(r['passed'] is False for r in results)
-    assert not any(p.startswith('Đăng') for p in calls), 'bước sau không được chạy'
+    assert not any(p.startswith('Đăng') for p in invocations), 'bước sau không được chạy'
 
 
 @pytest.mark.parametrize(
@@ -536,7 +540,7 @@ def test_verify_pass_with_engine_error_is_not_a_pass_legacy(tmp_path, monkeypatc
 def test_verify_pass_with_engine_error_is_not_a_pass_graph(tmp_path, monkeypatch, answer):
     from types import SimpleNamespace
 
-    main, calls, engines = _brain(tmp_path, monkeypatch, [answer, answer])
+    main, invocations, engines = _brain(tmp_path, monkeypatch, [answer, answer])
     node = SimpleNamespace(
         id='n1',
         kind='model_step',
@@ -565,27 +569,27 @@ def test_verify_pass_with_engine_error_is_not_a_pass_graph(tmp_path, monkeypatch
 
     res = asyncio.run(go())
     assert res['verified'] is False and res['error'] and not res['output']
-    results = [e for e in events if e['type'] == 'step_verify_result']
+    results = [exc for exc in events if exc['type'] == 'step_verify_result']
     assert results and all(r['passed'] is False for r in results)
-    assert [e for e in events if e['type'] == 'step_error']
+    assert [exc for exc in events if exc['type'] == 'step_error']
 
 
 def test_verify_pass_runs_on(tmp_path, monkeypatch):
-    main, calls, _ = _brain(tmp_path, monkeypatch, ['{"pass": true, "reason": "ok"}'])
+    main, invocations, _ = _brain(tmp_path, monkeypatch, ['{"pass": true, "reason": "ok"}'])
     events = _drain(main._execute_workflow_raw('brain', 'demo', input='S07'))
     assert events[-1]['type'] == 'done'
 
 
 def test_switched_off_workflow_does_not_run_from_kanban(tmp_path, monkeypatch):
-    main, calls, _ = _brain(tmp_path, monkeypatch, [], status='off')  # YAML -> False
+    main, invocations, _ = _brain(tmp_path, monkeypatch, [], status='off')  # YAML -> False
     events = _drain(main.execute_workflow('brain', 'demo', input='x', source='kanban'))
     assert len(events) == 1 and events[0]['type'] == 'error' and events[0].get('needs_input')
-    assert not calls
+    assert not invocations
 
 
 def test_step_tools_reach_a_gated_run(tmp_path, monkeypatch):
     ok = '{"pass": true}'
-    main, calls, engines = _brain(
+    main, invocations, engines = _brain(
         tmp_path,
         monkeypatch,
         [ok],
@@ -600,12 +604,11 @@ def test_step_tools_reach_a_gated_run(tmp_path, monkeypatch):
     assert 'Bash' not in allowed and 'Bash' in writer.disallowed_tools
     assert 'WebSearch' not in writer.disallowed_tools
     assert getattr(writer, 'naota_mode', None) == 'auto'
-    # The verify agent and the next step get nothing extra.
-    for e in engines[1:]:
-        assert not any('naota-plugins' in t for t in e.kw['allowed_tools'])
+    for exc in engines[1:]:
+        assert not any('naota-plugins' in t for t in exc.kw['allowed_tools'])
 
 
-# ---------------------------------------------------------------- reminders
+# == reminders ==
 
 
 def test_script_reminder_does_not_wait_on_the_task_lock():
@@ -618,7 +621,7 @@ def test_script_reminder_does_not_wait_on_the_task_lock():
     assert feat._khoa('task') is feat.lock
 
 
-# ---------------------------------------------------------------- usage page
+# == usage page ==
 
 
 def test_resume_marker_matches_compaction():

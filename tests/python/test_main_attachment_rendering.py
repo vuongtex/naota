@@ -29,7 +29,6 @@ if importlib.util.find_spec('main_attachment_rendering'):
 else:
     R = None
 
-# Literal production source frozen before extraction, independent of the new module.
 LEGACY_SOURCE = r'''
 def _project_block(project_id: str, chi_huong_dan: bool = False) -> str:
     """Khối hướng dẫn + tài liệu của project, để ghép vào system prompt. "" nếu không có gì.
@@ -163,16 +162,16 @@ class AttachmentRenderingTests(unittest.TestCase):
 
     def legacy(self, files, links, loaded, *, reader=None, store=None):
         queues = {}
-        for item, text in zip(files[:15], loaded):
+        for entry, text in zip(files[:15], loaded):
             if (
-                item.get('pinned')
-                and os.path.splitext(item.get('path') or '')[1].lower() in main.PROJECT_GHIM_DUOI
+                entry.get('pinned')
+                and os.path.splitext(entry.get('path') or '')[1].lower() in main.PROJECT_GHIM_DUOI
             ):
-                queues.setdefault(item.get('path') or '', []).append(text)
-        calls = []
+                queues.setdefault(entry.get('path') or '', []).append(text)
+        invocations = []
 
         def read_path(brain, path):
-            calls.append(path)
+            invocations.append(path)
             value = queues[path].pop(0)
 
             def read_text(**kwargs):
@@ -195,9 +194,9 @@ class AttachmentRenderingTests(unittest.TestCase):
             sessions=main.sessions,
         )
         exec(LEGACY_SOURCE, namespace)
-        return namespace, calls
+        return namespace, invocations
 
-    def assert_legacy_lists(self, files, links, loaded):
+    def assert_old_style_lists(self, files, links, loaded):
         namespace, _ = self.legacy(files, links, loaded)
         self.assertEqual(
             R.render_attachment_lists(files, links, loaded, **self.limits),
@@ -205,8 +204,8 @@ class AttachmentRenderingTests(unittest.TestCase):
         )
 
     def test_empty_and_links_only_keep_exact_legacy_output(self):
-        self.assert_legacy_lists([], [], [])
-        self.assert_legacy_lists(
+        self.assert_old_style_lists([], [], [])
+        self.assert_old_style_lists(
             [],
             [
                 {'url': 'https://example.test', 'label': 'Reference', 'pinned': 1},
@@ -223,21 +222,21 @@ class AttachmentRenderingTests(unittest.TestCase):
             {'name': 'Empty', 'path': 'd.md', 'pinned': 1},
             {'name': 'Text', 'path': 'e.TXT', 'pinned': 1},
         ]
-        self.assert_legacy_lists(files, [], [None, None, None, '', 'text\r\n'])
+        self.assert_old_style_lists(files, [], [None, None, None, '', 'text\r\n'])
 
     def test_file_total_and_separate_listing_caps_match_frozen_legacy(self):
-        files = [{'name': str(i), 'path': f'{i}.md', 'pinned': 1} for i in range(18)]
-        links = [{'url': f'https://example.test/{i}', 'pinned': i % 2} for i in range(18)]
-        loaded = [str(i) * 3500 for i in range(18)]
-        self.assert_legacy_lists(files, links, loaded)
-        lines, sections = R.render_attachment_lists(files, links, loaded, **self.limits)
+        files = [{'name': str(idx), 'path': f'{idx}.md', 'pinned': 1} for idx in range(18)]
+        links = [{'url': f'https://example.test/{idx}', 'pinned': idx % 2} for idx in range(18)]
+        loaded = [str(idx) * 3500 for idx in range(18)]
+        self.assert_old_style_lists(files, links, loaded)
+        rows, sections = R.render_attachment_lists(files, links, loaded, **self.limits)
         self.assertEqual(len(sections), 3)
-        self.assertTrue(all('no room left' in line for line in lines[:12]))
-        self.assertEqual(len([line for line in lines if line.startswith('- [link]')]), 15)
+        self.assertTrue(all('no room left' in line for line in rows[:12]))
+        self.assertEqual(len([line for line in rows if line.startswith('- [link]')]), 15)
 
     def test_duplicate_stored_paths_preserve_each_rows_observed_content_and_failure(self):
-        files = [{'name': f'row-{i}', 'path': 'same.md', 'pinned': 1} for i in range(4)]
-        self.assert_legacy_lists(files, [], ['first observation', None, '', 'later observation'])
+        files = [{'name': f'row-{idx}', 'path': 'same.md', 'pinned': 1} for idx in range(4)]
+        self.assert_old_style_lists(files, [], ['first observation', None, '', 'later observation'])
         _, sections = R.render_attachment_lists(
             files, [], ['first observation', None, '', 'later observation'], **self.limits
         )
@@ -247,11 +246,11 @@ class AttachmentRenderingTests(unittest.TestCase):
         )
 
     def test_full_protected_preserves_every_pinned_text_byte_and_all_metadata_beyond_caps(self):
-        files = [{'name': str(i), 'path': f'{i}.md', 'pinned': 1} for i in range(20)]
+        files = [{'name': str(idx), 'path': f'{idx}.md', 'pinned': 1} for idx in range(20)]
         files.append({'name': 'Unpinned', 'path': 'last.md', 'pinned': 0})
-        links = [{'url': f'https://example.test/{i}'} for i in range(20)]
-        loaded = [' \r\n' + str(i) * 7000 + '\r\n ' for i in range(20)] + [None]
-        lines, sections = R.render_attachment_lists(
+        links = [{'url': f'https://example.test/{idx}'} for idx in range(20)]
+        loaded = [' \r\n' + str(idx) * 7000 + '\r\n ' for idx in range(20)] + [None]
+        rows, sections = R.render_attachment_lists(
             files,
             links,
             loaded,
@@ -262,10 +261,10 @@ class AttachmentRenderingTests(unittest.TestCase):
             preserve_full_protected=True,
         )
         self.assertEqual(len(sections), 20)
-        for i, section in enumerate(sections):
-            self.assertEqual(section, f'\n## {i} - {i}.md\n' + loaded[i])
-        self.assertEqual(len(lines), 21)
-        self.assertIn('- [file] Unpinned - last.md', lines)
+        for idx, section in enumerate(sections):
+            self.assertEqual(section, f'\n## {idx} - {idx}.md\n' + loaded[idx])
+        self.assertEqual(len(rows), 21)
+        self.assertIn('- [file] Unpinned - last.md', rows)
         self.assertFalse(any('(clipped)' in section for section in sections))
 
     def test_full_protected_empty_source_is_known_empty_without_budget_message(self):
@@ -290,10 +289,10 @@ class AttachmentRenderingTests(unittest.TestCase):
     def test_actual_main_project_and_session_blocks_match_frozen_scratch_file_oracle(self):
         root = Path(tempfile.mkdtemp(dir=SCRATCH))
         files = []
-        for i in range(19):
-            path = f'{i}.txt'
-            (root / path).write_bytes((' \r\n' + str(i) * 3500 + '\r\n ').encode('utf-8'))
-            files.append({'name': f'Document {i}', 'path': path, 'pinned': 1})
+        for idx in range(19):
+            path = f'{idx}.txt'
+            (root / path).write_bytes((' \r\n' + str(idx) * 3500 + '\r\n ').encode('utf-8'))
+            files.append({'name': f'Document {idx}', 'path': path, 'pinned': 1})
         (root / 'bad.txt').write_bytes(b'invalid:\xff\r\n')
         files[1] = {'name': 'Invalid UTF-8', 'path': 'bad.txt', 'pinned': 1}
         files[2] = {'name': 'Unavailable', 'path': 'missing.txt', 'pinned': 1}
@@ -325,30 +324,30 @@ class AttachmentRenderingTests(unittest.TestCase):
 
     def test_actual_main_reads_every_legacy_row_in_order_even_after_budget_is_spent(self):
         files = [
-            {'name': str(i), 'path': 'same.md' if i < 3 else f'{i}.md', 'pinned': 1}
-            for i in range(18)
+            {'name': str(idx), 'path': 'same.md' if idx < 3 else f'{idx}.md', 'pinned': 1}
+            for idx in range(18)
         ]
-        calls = []
+        invocations = []
 
         def read_path(brain, path):
-            calls.append(path)
-            return SimpleNamespace(read_text=lambda **kwargs: str(len(calls)) * 3500)
+            invocations.append(path)
+            return SimpleNamespace(read_text=lambda **kwargs: str(len(invocations)) * 3500)
 
         namespace, _ = self.legacy(files, [], [], reader=read_path)
         expected = namespace['_liet_ke_tai_lieu']('brain', files, [])
-        expected_calls = calls[:]
-        calls.clear()
+        expected_calls = invocations[:]
+        invocations.clear()
         with patch.object(main, '_safe_serve_path', side_effect=read_path):
             actual = main._liet_ke_tai_lieu('brain', files, [])
         self.assertEqual(actual, expected)
-        self.assertEqual(calls, expected_calls)
-        self.assertEqual(len(calls), 15)
+        self.assertEqual(invocations, expected_calls)
+        self.assertEqual(len(invocations), 15)
 
     def test_actual_main_does_not_retain_all_large_raw_sources_until_rendering(self):
         class TrackedText(str):
             pass
 
-        files = [{'name': str(i), 'path': f'{i}.md', 'pinned': 1} for i in range(15)]
+        files = [{'name': str(idx), 'path': f'{idx}.md', 'pinned': 1} for idx in range(15)]
         references, peaks = [], []
 
         def read_path(brain, path):
@@ -386,7 +385,7 @@ class AttachmentRenderingTests(unittest.TestCase):
             )
 
     def test_project_session_headers_match_frozen_templates_for_each_nonempty_part(self):
-        for lines, sections in (
+        for rows, sections in (
             ([], []),
             (['line'], []),
             ([], ['\nsection']),
@@ -400,14 +399,13 @@ class AttachmentRenderingTests(unittest.TestCase):
                 list_session_links=lambda identifier: [],
             )
             namespace, _ = self.legacy([], [], [], store=store)
-            namespace['_liet_ke_tai_lieu'] = lambda *args: (lines, sections)
-            # Empty session records are false; the production path needs a real brain field.
+            namespace['_liet_ke_tai_lieu'] = lambda *args: (rows, sections)
             store.get_session = lambda identifier: {'brain': 'brain'}
             self.assertEqual(
-                R.render_project_assets(lines, sections), namespace['_project_block']('project')
+                R.render_project_assets(rows, sections), namespace['_project_block']('project')
             )
             self.assertEqual(
-                R.render_session_assets(lines, sections), namespace['_session_block']('session')
+                R.render_session_assets(rows, sections), namespace['_session_block']('session')
             )
 
     def test_pure_module_has_no_io_runtime_or_callback_dependencies(self):
@@ -425,11 +423,11 @@ class AttachmentRenderingTests(unittest.TestCase):
         }
         self.assertFalse(imported - {'__future__', 'os', 'dataclasses'})
         with patch('builtins.open', side_effect=AssertionError('unexpected I/O')):
-            lines, sections = R.render_attachment_lists(
+            rows, sections = R.render_attachment_lists(
                 [{'path': 'x.md', 'pinned': 1}], [], ['raw'], **self.limits
             )
-            self.assertIn('raw', R.render_project_assets(lines, sections))
-            self.assertIn('raw', R.render_session_assets(lines, sections))
+            self.assertIn('raw', R.render_project_assets(rows, sections))
+            self.assertIn('raw', R.render_session_assets(rows, sections))
 
 
 if __name__ == '__main__':

@@ -1,10 +1,12 @@
-"""Evidence-backed lessons (lesson_format, after Harness2's experience library).
+"""Evidence-backed lessons (lesson_format, after Harness2's
+experience library).
 
     python tests/run.py lesson_format     (no network)
 
-A `NAOTA_LESSON` line is stored only when it names the situation, the action and what the run showed. These tests
-pin the parser, the stored form, the dedupe key, and the memory-file merge that moves a confirmed lesson up.
-"""
+A `NAOTA_LESSON` line is stored only when it names the
+situation, the action and what the run showed. These tests pin
+the parser, the stored form, the dedupe key, and the memory-file
+merge that moves a confirmed lesson up."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 
@@ -14,10 +16,10 @@ import lesson_format as LF  # noqa: E402
 
 
 def test_three_labelled_parts_are_parsed():
-    got = LF.parse(
+    received = LF.parse(
         'when: the owner asks for revenue | do: read it from the POS | evidence: my estimate was 12% off'
     )
-    assert got == {
+    assert received == {
         'cue': 'the owner asks for revenue',
         'action': 'read it from the POS',
         'evidence': 'my estimate was 12% off',
@@ -25,13 +27,19 @@ def test_three_labelled_parts_are_parsed():
 
 
 def test_vietnamese_labels_any_case_and_accents():
-    got = LF.parse('Khi: chủ hỏi doanh thu | LÀM: lấy số từ POS | Bằng chứng: số tự tính lệch 12%')
-    assert got and got['cue'] == 'chủ hỏi doanh thu' and got['evidence'] == 'số tự tính lệch 12%'
+    received = LF.parse(
+        'Khi: chủ hỏi doanh thu | LÀM: lấy số từ POS | Bằng chứng: số tự tính lệch 12%'
+    )
+    assert (
+        received
+        and received['cue'] == 'chủ hỏi doanh thu'
+        and received['evidence'] == 'số tự tính lệch 12%'
+    )
     assert LF.parse('khi: chu hoi doanh thu | lam: lay so tu POS | bang chung: so tu tinh lech 12%')
 
 
 def test_a_lesson_without_evidence_is_refused():
-    for raw in (
+    for unparsed in (
         'Chủ thích báo cáo dạng bảng.',
         'when: sending a report | do: use a table',
         'when: sending a report | do: use a table | evidence:',
@@ -41,17 +49,17 @@ def test_a_lesson_without_evidence_is_refused():
         'do: use a table | evidence: the owner rewrote the list as a table',
         'note: x | when: sending a report | do: use a table | evidence: the owner rewrote it',
     ):
-        assert LF.parse(raw) is None, raw
+        assert LF.parse(unparsed) is None, unparsed
     assert LF.accept(['Chủ thích báo cáo dạng bảng.']) == []
 
 
 def test_a_pipe_inside_a_part_stays_in_it_and_colons_are_kept():
-    got = LF.parse(
+    received = LF.parse(
         'when: the report runs at 8:00 | do: check the export first | evidence: the 8:00 run read '
         'an empty file | the 8:05 run did not'
     )
-    assert got['cue'] == 'the report runs at 8:00'
-    assert got['evidence'] == 'the 8:00 run read an empty file | the 8:05 run did not'
+    assert received['cue'] == 'the report runs at 8:00'
+    assert received['evidence'] == 'the 8:00 run read an empty file | the 8:05 run did not'
 
 
 def test_stored_form_and_length_cap():
@@ -66,7 +74,6 @@ def test_stored_form_and_length_cap():
     ]
     assert len(long) <= LF.TEXT_MAX
     assert long.startswith('when: s') and '| do: a' in long and '| evidence: e' in long
-    # What to do survives the longest: the evidence and the situation are shortened first.
     short_cue = LF.accept(['when: short cue | do: ' + 'a' * 120 + ' | evidence: ' + 'e' * 300])[0]
     assert ('a' * 120) in short_cue and len(short_cue) <= LF.TEXT_MAX
 
@@ -93,9 +100,9 @@ def test_a_long_lesson_keeps_one_dedupe_key_whatever_its_evidence():
 
 
 def test_memory_section_moves_a_confirmed_lesson_up_and_keeps_new_evidence():
-    first = 'when: chủ hỏi doanh thu | do: lấy số từ POS | evidence: lần một chủ sửa số'
+    initial = 'when: chủ hỏi doanh thu | do: lấy số từ POS | evidence: lần một chủ sửa số'
     text = agent_rules.merge_bullets(
-        '', '## L', [first, 'bài học khác'], cap=15, key=LF.dedup_text, refresh=True
+        '', '## L', [initial, 'bài học khác'], cap=15, key=LF.dedup_text, refresh=True
     )
     again = 'when: Chủ hỏi doanh thu. | do: lấy số từ POS | evidence: lần hai POS trả số khác'
     text = agent_rules.merge_bullets(text, '## L', [again], cap=15, key=LF.dedup_text, refresh=True)
@@ -110,7 +117,6 @@ def test_owner_rules_merge_is_unchanged():
 
 
 if __name__ == '__main__':
-    # CI runs each file as a script (`python tests/python/test_x.py`), not through pytest.
     import sys
 
     try:

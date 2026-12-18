@@ -1,9 +1,10 @@
 """Self-learning never rewrites an existing memory fact.
 
-A fork returned a fact whose `supersedes` was its own slug. The append-only guard only skipped an
-existing file when `supersedes` was empty, so the file (30 lines of deploy history and lessons) was
-replaced by a one-paragraph summary and its `created` date reset to today.
-"""
+A fork returned a fact whose `supersedes` was its own slug. The
+append-only guard only skipped an existing file when
+`supersedes` was empty, so the file (30 lines of deploy history
+and lessons) was replaced by a one-paragraph summary and its
+`created` date reset to today."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 from pathlib import Path
@@ -95,14 +96,14 @@ def test_new_slug_superseding_old_still_works(tmp_path):
         [
             _fact(
                 slug='odoo-module-v3',
-                body='New fact — replaces the old one.',
+                body='New fact \u2014 replaces the old one.',
                 supersedes='odoo-module',
             )
         ],
     )
     assert 'odoo-module-v3' in rep['facts'], rep
     new_text = (facts / 'odoo-module-v3.md').read_text(encoding='utf-8')
-    assert '—' not in new_text and '–' not in new_text, new_text
+    assert '\u2014' not in new_text and '–' not in new_text, new_text
     old_text = (facts / 'odoo-module.md').read_text(encoding='utf-8')
     assert 'superseded_by: odoo-module-v3' in old_text
     assert '- v2 deploy' in old_text, 'the old file keeps its history'

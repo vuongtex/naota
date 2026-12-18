@@ -1,8 +1,9 @@
-"""Shared rendering preserves legacy output while full protected mode retains raw owner bytes.
+"""Shared rendering preserves legacy output while full protected
+mode retains raw owner bytes.
 
-The legacy oracle is frozen before extraction, not computed through the new renderer.
-All production API dependencies point at disposable fixtures; no application startup.
-"""
+The legacy oracle is frozen before extraction, not computed
+through the new renderer. All production API dependencies point
+at disposable fixtures; no application startup."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import copy
@@ -380,8 +381,8 @@ class MainRenderingTests(unittest.TestCase):
             '_session_block': lambda session_id: '\n<SESSION ASSET REFERENCES>',
             '_naota_core_block': lambda session_id: '\n<CORE ROLE>',
         }
-        for name, value in aliases.items():
-            stack.enter_context(patch.object(main, name, value))
+        for label, value in aliases.items():
+            stack.enter_context(patch.object(main, label, value))
         stack.enter_context(patch.object(main.system_sync, 'ensure_synced', lambda root: None))
         stack.enter_context(patch.object(main.system_sync, 'mirror_skills', lambda root: None))
         stack.enter_context(
@@ -401,15 +402,15 @@ class MainRenderingTests(unittest.TestCase):
         return stack
 
     @staticmethod
-    def legacy_namespace():
+    def old_style_namespace():
         namespace = dict(vars(main))
-        namespace['_MEM_ITEM_RE'] = re.compile(r'^(\s*-\s*\[[^\]]*\]\([^)]*\))\s*[-–—]?\s*(.*)$')
+        namespace['_MEM_ITEM_RE'] = re.compile(r'^(\s*-\s*\[[^\]]*\]\([^)]*\))\s*[-–-]?\s*(.*)$')
         exec(compile(LEGACY_SOURCE, '<frozen-pre-extraction-main>', 'exec'), namespace)
         return namespace
 
     def test_actual_production_main_matches_frozen_legacy_for_all_include_flags(self):
         self.fixture()
-        old = self.legacy_namespace()['build_system_prompt']
+        prior = self.old_style_namespace()['build_system_prompt']
         for memory in (False, True):
             for skills in (False, True):
                 for language in (
@@ -427,7 +428,7 @@ class MainRenderingTests(unittest.TestCase):
                         )
                         self.assertEqual(
                             main.build_system_prompt(str(self.brain), **args),
-                            old(str(self.brain), **args),
+                            prior(str(self.brain), **args),
                         )
 
     def test_actual_production_preserves_block_precedence_and_learning_off_with_memory_disabled(
@@ -458,7 +459,6 @@ class MainRenderingTests(unittest.TestCase):
             sorted(prompt.index(block) for block in blocks),
         )
         without_memory = main.build_system_prompt(str(self.brain), include_memory=False)
-        # #1349: the profile is a behaviour contract and stays; only the brain's memory index is left out.
         self.assertIn('Use anh/em', without_memory)
         self.assertLess(
             without_memory.index('HỒ SƠ NGƯỜI DÙNG'), without_memory.index('GHI NHỚ MỚI ĐANG TẮT')
@@ -467,52 +467,55 @@ class MainRenderingTests(unittest.TestCase):
         self.assertIn('GHI NHỚ MỚI ĐANG TẮT', without_memory)
 
     def test_profile_default_matches_real_profile_api_and_cap(self):
-        raw = ' \r\n' + 'Owner preference. ' * 500 + 'TAIL\r\n '
+        unparsed = ' \r\n' + 'Owner preference. ' * 500 + 'TAIL\r\n '
         with patch.object(
-            memory_control, 'read_profile', return_value=raw.strip()[: memory_control.PROFILE_MAX]
+            memory_control,
+            'read_profile',
+            return_value=unparsed.strip()[: memory_control.PROFILE_MAX],
         ):
-            self.assertEqual(R.render_profile_block(raw), memory_control.profile_block())
+            self.assertEqual(R.render_profile_block(unparsed), memory_control.profile_block())
         self.assertEqual(
             R.render_profile_block('  Rule.\n', profile_max=4), PROFILE_HEADER + 'Rule'
         )
         self.assertEqual(R.render_profile_block('\r\n \t'), '')
 
     def test_full_protected_profile_keeps_leading_crlf_and_tail(self):
-        raw = ' \r\n' + 'Owner preference. ' * 500 + 'TAIL\r\n '
-        full = R.render_profile_block(raw, preserve_full_protected=True)
-        self.assertEqual(full, PROFILE_HEADER + raw)
-        self.assertNotIn('TAIL', R.render_profile_block(raw))
+        unparsed = ' \r\n' + 'Owner preference. ' * 500 + 'TAIL\r\n '
+        full = R.render_profile_block(unparsed, preserve_full_protected=True)
+        self.assertEqual(full, PROFILE_HEADER + unparsed)
+        self.assertNotIn('TAIL', R.render_profile_block(unparsed))
         self.assertEqual(
             R.render_profile_block('Rule'),
             R.render_profile_block('Rule', preserve_full_protected=True),
         )
 
     def test_production_profile_does_not_strip_a_second_time_after_its_cap(self):
-        raw = 'X' * (memory_control.PROFILE_MAX - 1) + ' ' + 'beyond cap'
-        memory_control._profile_path().write_text(raw, encoding='utf-8')
+        unparsed = 'X' * (memory_control.PROFILE_MAX - 1) + ' ' + 'beyond cap'
+        memory_control._profile_path().write_text(unparsed, encoding='utf-8')
         self.assertEqual(
-            memory_control.profile_block(), PROFILE_HEADER + raw[: memory_control.PROFILE_MAX]
+            memory_control.profile_block(), PROFILE_HEADER + unparsed[: memory_control.PROFILE_MAX]
         )
 
     def test_full_protected_mode_preserves_even_whitespace_only_source_bytes(self):
-        raw = ' \r\n\t'
+        unparsed = ' \r\n\t'
         self.assertEqual(
-            R.render_profile_block(raw, preserve_full_protected=True), PROFILE_HEADER + raw
+            R.render_profile_block(unparsed, preserve_full_protected=True),
+            PROFILE_HEADER + unparsed,
         )
         self.assertEqual(
-            R.render_memory_block(raw, memory_cap=1, preserve_full_protected=True),
-            MEMORY_HEADER + raw,
+            R.render_memory_block(unparsed, memory_cap=1, preserve_full_protected=True),
+            MEMORY_HEADER + unparsed,
         )
         self.assertEqual(
             R.render_project_instructions(
-                'P', raw, instructions_max=1, preserve_full_protected=True
+                'P', unparsed, instructions_max=1, preserve_full_protected=True
             ),
-            '\n\n# === HƯỚNG DẪN RIÊNG CỦA PROJECT: P ===\n' + raw,
+            '\n\n# === HƯỚNG DẪN RIÊNG CỦA PROJECT: P ===\n' + unparsed,
         )
 
     def test_memory_default_retains_each_legacy_compaction_stage(self):
         self.fixture()
-        old_fit = self.legacy_namespace()['_fit_memory_index']
+        old_fit = self.old_style_namespace()['_fit_memory_index']
         text = '# Memory\n' + '\n'.join(
             f'- [Owner {i}](facts/owner-{i}.md) - ' + 'long detail ' * 30 for i in range(90)
         )
@@ -525,7 +528,7 @@ class MainRenderingTests(unittest.TestCase):
         self.assertEqual(R.render_memory_block(' \r\n', memory_cap=1), '')
 
     def test_full_protected_memory_never_drops_last_owner_rule(self):
-        raw = (
+        unparsed = (
             '\r\n'
             + '\r\n'.join(
                 f'- [Rule {i}](facts/rule-{i}.md) - ' + 'long detail ' * 30 for i in range(90)
@@ -533,10 +536,10 @@ class MainRenderingTests(unittest.TestCase):
             + '\r\nTAIL OWNER RULE\r\n'
         )
         self.assertEqual(
-            R.render_memory_block(raw, memory_cap=100, preserve_full_protected=True),
-            MEMORY_HEADER + raw,
+            R.render_memory_block(unparsed, memory_cap=100, preserve_full_protected=True),
+            MEMORY_HEADER + unparsed,
         )
-        self.assertNotIn('TAIL OWNER RULE', R.render_memory_block(raw, memory_cap=100))
+        self.assertNotIn('TAIL OWNER RULE', R.render_memory_block(unparsed, memory_cap=100))
         self.assertEqual(
             R.render_memory_block('Rule', memory_cap=100),
             R.render_memory_block('Rule', memory_cap=100, preserve_full_protected=True),
@@ -552,24 +555,24 @@ class MainRenderingTests(unittest.TestCase):
         )
         (self.memory / 'MEMORY.md').write_text(text, encoding='utf-8')
         with patch.object(main, 'MEMORY_INDEX_MAX', 1000):
-            old = self.legacy_namespace()['build_system_prompt']
+            prior = self.old_style_namespace()['build_system_prompt']
             actual = main.build_system_prompt(str(self.brain))
-            self.assertEqual(actual, old(str(self.brain)))
+            self.assertEqual(actual, prior(str(self.brain)))
         self.assertNotIn('PROFILE TAIL', actual)
         self.assertIn('The index is too long', actual)
 
     def test_project_instructions_default_and_full_protected_preserve_contract(self):
-        raw = ' \r\n' + 'Project rule. ' * 500 + 'TAIL\r\n '
+        unparsed = ' \r\n' + 'Project rule. ' * 500 + 'TAIL\r\n '
         header = '\n\n# === HƯỚNG DẪN RIÊNG CỦA PROJECT: Owner Project ===\n'
         self.assertEqual(
-            R.render_project_instructions('Owner Project', raw, instructions_max=100),
-            header + raw.strip()[:100],
+            R.render_project_instructions('Owner Project', unparsed, instructions_max=100),
+            header + unparsed.strip()[:100],
         )
         self.assertEqual(
             R.render_project_instructions(
-                'Owner Project', raw, instructions_max=100, preserve_full_protected=True
+                'Owner Project', unparsed, instructions_max=100, preserve_full_protected=True
             ),
-            header + raw,
+            header + unparsed,
         )
         self.assertEqual(
             R.render_project_instructions('Owner Project', ' \r\n', instructions_max=100), ''
@@ -582,17 +585,19 @@ class MainRenderingTests(unittest.TestCase):
         )
 
     def test_real_project_collector_uses_shared_instructions_without_altering_caps(self):
-        raw = ' Project instruction. ' * 500
+        unparsed = ' Project instruction. ' * 500
 
         class Store:
             def get_project_full(self, identifier):
-                return {'name': 'Owner Project', 'instructions': raw, 'files': [], 'links': []}
+                return {'name': 'Owner Project', 'instructions': unparsed, 'files': [], 'links': []}
 
         with patch.object(main, 'get_store', return_value=Store()):
             self.assertEqual(
                 main._project_block('project-1'),
                 R.render_project_instructions(
-                    'Owner Project', raw, instructions_max=main.sessions.PROJECT_INSTRUCTIONS_MAX
+                    'Owner Project',
+                    unparsed,
+                    instructions_max=main.sessions.PROJECT_INSTRUCTIONS_MAX,
                 ),
             )
 
@@ -611,15 +616,15 @@ class MainRenderingTests(unittest.TestCase):
                 for i in range(30)
             ],
         }
-        old = self.legacy_namespace()['_naota_capability_summary']
+        prior = self.old_style_namespace()['_naota_capability_summary']
         with patch.object(main, '_gather_capabilities', return_value=caps):
-            old.__globals__['_gather_capabilities'] = main._gather_capabilities
-            expected = old(str(self.brain))
-        result = R.render_capability_summary(caps, 'Latest run: Review.')
-        self.assertEqual(result, expected)
-        self.assertIn('Agent-29', result)
-        self.assertNotIn('Agent-30', result)
-        self.assertNotIn('Plugin-1,', result)
+            prior.__globals__['_gather_capabilities'] = main._gather_capabilities
+            expected = prior(str(self.brain))
+        outcome = R.render_capability_summary(caps, 'Latest run: Review.')
+        self.assertEqual(outcome, expected)
+        self.assertIn('Agent-29', outcome)
+        self.assertNotIn('Agent-30', outcome)
+        self.assertNotIn('Plugin-1,', outcome)
         self.assertEqual(R.render_capability_summary({key: [] for key in caps}, 'Latest run'), '')
 
     def test_skill_router_names_every_skill_by_group_without_descriptions(self):
@@ -663,13 +668,13 @@ class MainRenderingTests(unittest.TestCase):
         (self.brain / 'Naota' / 'skill-usage.json').write_text(
             '{"skill-07":{"pinned":true,"use_count":9}}', encoding='utf-8'
         )
-        old = self.legacy_namespace()['_skill_router_block']
+        prior = self.old_style_namespace()['_skill_router_block']
         actual = main._skill_router_block(str(self.brain), str(self.brain), self.skills)
-        self.assertEqual(actual, old(str(self.brain), str(self.brain), self.skills))
+        self.assertEqual(actual, prior(str(self.brain), str(self.brain), self.skills))
         self.assertIn('- G: ' + ', '.join(f'skill-{i:02}' for i in range(8)), actual)
         with patch.object(main.skill_router, 'SKILL_LIST_CHAR_BUDGET', 30):
             cut = main._skill_router_block(str(self.brain), str(self.brain), self.skills)
-            self.assertEqual(cut, old(str(self.brain), str(self.brain), self.skills))
+            self.assertEqual(cut, prior(str(self.brain), str(self.brain), self.skills))
         self.assertIn('skill-00', cut)
         self.assertNotIn('skill-07', cut)
         self.assertIn('…(+5 more skills', cut)
@@ -677,9 +682,9 @@ class MainRenderingTests(unittest.TestCase):
     def test_router_retains_discovery_instructions_when_all_known_skills_are_hidden(self):
         self.fixture()
         with patch.object(main.skill_router, 'SKILL_LIST_CHAR_BUDGET', 0):
-            old = self.legacy_namespace()['_skill_router_block']
+            prior = self.old_style_namespace()['_skill_router_block']
             actual = main._skill_router_block(str(self.brain), str(self.brain), self.skills)
-            self.assertEqual(actual, old(str(self.brain), str(self.brain), self.skills))
+            self.assertEqual(actual, prior(str(self.brain), str(self.brain), self.skills))
         self.assertIn('…(+1 more skills', actual)
         self.assertIn('HOW TO USE', actual)
 
@@ -712,7 +717,7 @@ class MainRenderingTests(unittest.TestCase):
             R.render_profile_block('Rule')
             R.render_memory_block('Memory', memory_cap=100)
             R.render_project_instructions('Project', 'Rule', instructions_max=100)
-            paths = R.render_agentic_paths(
+            locations = R.render_agentic_paths(
                 '/brain', '/brain/agents', '/brain/workflows', '/brain/Naota/loops', '/brain/skills'
             )
             R.render_capability_summary(self.caps)
@@ -720,9 +725,9 @@ class MainRenderingTests(unittest.TestCase):
             R.render_clock_language('clock', 'language')
             R.render_usage_block({'in': 1})
         self.assertEqual(self.caps, before)
-        self.assertIn('Vault root: /brain', paths)
-        self.assertIn('`/brain/workflows/<slug>.md`', paths)
-        self.assertIn('`/brain/skills/<slug>/SKILL.md`', paths)
+        self.assertIn('Vault root: /brain', locations)
+        self.assertIn('`/brain/workflows/<slug>.md`', locations)
+        self.assertIn('`/brain/skills/<slug>/SKILL.md`', locations)
 
 
 if __name__ == '__main__':

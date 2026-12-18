@@ -1,18 +1,25 @@
-"""A Codex job whose writes the sandbox refused is an environment problem, not a question for the owner.
+"""A Codex job whose writes the sandbox refused is an environment
+problem, not a question for the owner.
 
     python tests/run.py kanban_codex_sandbox
 
-The bug: on Windows, Codex quietly ran `--sandbox workspace-write` as `read-only`. A background job at `auto` could not
-write its output, the worker stopped with [[NEEDS_INPUT]] about it, and the job sat in "waiting for your answer" where
-no answer could help. The sandbox itself is fixed in claude_cli (windows.sandbox, see test_codex_windows_sandbox); this
-is the net under it: such a run is blocked as `sandbox`, with what to change, and the owner is not asked anything.
+The bug: on Windows, Codex quietly ran `--sandbox
+workspace-write` as `read-only`. A background job at `auto`
+could not write its output, the worker stopped with
+[[NEEDS_INPUT]] about it, and the job sat in "waiting for your
+answer" where no answer could help. The sandbox itself is fixed
+in claude_cli (windows.sandbox, see test_codex_windows_sandbox);
+this is the net under it: such a run is blocked as `sandbox`,
+with what to change, and the owner is not asked anything.
 
 Pinned here:
-  1. Codex at auto, the question says the write was refused: blocked as `sandbox`, no question stored, not retried
-  2. the same question on another engine, or from Codex at `suggest` (read-only by design): still a question
+  1. Codex at auto, the question says the write was refused:
+     blocked as `sandbox`, no question stored, not retried
+  2. the same question on another engine, or from Codex at
+     `suggest` (read-only by design): still a question
   3. an ordinary Codex question: still a question
-  4. questions that only look alike ("sandbox" of a payment gateway, a view-only Google Sheet): still questions
-"""
+  4. questions that only look alike ("sandbox" of a payment
+     gateway, a view-only Google Sheet): still questions"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -55,8 +62,7 @@ def _feature(tmp_path):
     return TasksFeature(deps), brain
 
 
-def _run(feature, brain, result, provider, mode):
-    # A distinct title each run: the store folds a second identical job into the first one.
+def _run(feature, brain, outcome, provider, mode):
     tid = feature.store.enqueue(
         feature._ensure(str(brain)),
         f'Viết báo cáo {provider} {mode}',
@@ -67,9 +73,9 @@ def _run(feature, brain, result, provider, mode):
 
     async def execute(task):
         return (
-            result,
+            outcome,
             '',
-            '[[NEEDS_INPUT]]' in result,
+            '[[NEEDS_INPUT]]' in outcome,
             {'provider': provider, 'execution_mode': mode},
         )
 
@@ -120,7 +126,8 @@ def test_ordinary_codex_question_still_asks(tmp_path):
 
 
 def test_real_questions_that_only_look_alike_still_ask(tmp_path):
-    """Review of the first draft: "sandbox" alone or "read-only" alone are real questions for the owner."""
+    """Review of the first draft: "sandbox" alone or "read-only" alone are real
+    questions for the owner."""
     md = {'provider': aux_engine.CODEX, 'execution_mode': 'full'}
     assert not sandbox_refused(
         md, '[[NEEDS_INPUT]] Chạy thử trên sandbox của PayOS hay production luôn?'

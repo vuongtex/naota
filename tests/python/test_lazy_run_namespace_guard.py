@@ -1,7 +1,7 @@
-"""Qualified tool calls (`namespace__tool`) in `naota_run_tool` must never silently route to another connector.
+"""Qualified tool calls (`namespace__tool`) in `naota_run_tool`
+must never silently route to another connector.
 
-python tests/python/test_lazy_run_namespace_guard.py
-"""
+python tests/python/test_lazy_run_namespace_guard.py"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -22,13 +22,13 @@ fails = []
 CALLS = []
 
 
-def check(name, cond, extra=''):
+def verify(name, predicate, additional=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
+        ('ok   ' if predicate else 'FAIL ')
         + name
-        + (f'  [{str(extra)[:200]}]' if extra and not cond else '')
+        + (f'  [{str(additional)[:200]}]' if additional and not predicate else '')
     )
-    if not cond:
+    if not predicate:
         fails.append(name)
 
 
@@ -73,28 +73,27 @@ full_route = {
 _tools, route = mcp_hub._lazy_tools_and_route([], {}, pool, full_route, top_k=10)
 run_tool = route['naota_run_tool']['call']
 
-# 1. Bare name with single match still auto-resolves
-out = asyncio.run(run_tool({'name': 'zalo_get_history', 'args': {'limit': 5}}))
-check(
-    'bare name with unique match still auto-routes', out == 'ran:zalo-main__zalo_get_history', out
+output = asyncio.run(run_tool({'name': 'zalo_get_history', 'args': {'limit': 5}}))
+verify(
+    'bare name with unique match still auto-routes',
+    output == 'ran:zalo-main__zalo_get_history',
+    output,
 )
-check(
+verify(
     'bare name dispatched to zalo-main',
     CALLS == [('zalo-main__zalo_get_history', {'limit': 5})],
     CALLS,
 )
 
-# 2. Explicit qualified name for an unavailable account must NOT route to another account
 CALLS.clear()
 out2 = asyncio.run(run_tool({'name': 'shop-a__list_orders', 'args': {'day': 'today'}}))
-check('qualified missing name returns ERROR', out2.startswith('ERROR:'), out2)
-check('qualified missing name suggests available copy', 'shop-b__list_orders' in out2, out2)
-check('qualified missing name never calls other connector', CALLS == [], CALLS)
+verify('qualified missing name returns ERROR', out2.startswith('ERROR:'), out2)
+verify('qualified missing name suggests available copy', 'shop-b__list_orders' in out2, out2)
+verify('qualified missing name never calls other connector', CALLS == [], CALLS)
 
-# 3. Exact qualified name still runs normally
 out3 = asyncio.run(run_tool({'name': 'shop-b__list_orders', 'args': {'day': 'today'}}))
-check('exact qualified name runs normally', out3 == 'ran:shop-b__list_orders', out3)
-check(
+verify('exact qualified name runs normally', out3 == 'ran:shop-b__list_orders', out3)
+verify(
     'exact qualified name dispatched once',
     CALLS == [('shop-b__list_orders', {'day': 'today'})],
     CALLS,

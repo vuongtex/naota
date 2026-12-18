@@ -1,14 +1,20 @@
-"""The MCP pool reuses a live session's tool list instead of asking the server again.
+"""The MCP pool reuses a live session's tool list instead of asking
+the server again.
 
     python tests/run.py mcp_tools_cache      (no network)
 
-A /health/loop report showed `mcp_client _rpc < list_tools` 6 times in half an hour, up to 1.37 s: the hub keeps one
-tool list per mode, plugin set, bot or coding session, and each one refreshed every 60 s by asking every server for its
-whole list again and parsing it on the event loop. Now `SessionPool.list_tools` answers from the live session's last
-list for `_TOOLS_TTL` seconds. Checks: discovery asks once, the health check and the Test button still ask for real,
-and the cache is dropped when the answer is old, the process died, the config changed, the session was replaced, or
-the server said its tools changed (a real stdio server sending notifications/tools/list_changed).
-"""
+A /health/loop report showed `mcp_client _rpc < list_tools` 6
+times in half an hour, up to 1.37 s: the hub keeps one tool list
+per mode, plugin set, bot or coding session, and each one
+refreshed every 60 s by asking every server for its whole list
+again and parsing it on the event loop. Now
+`SessionPool.list_tools` answers from the live session's last
+list for `_TOOLS_TTL` seconds. Checks: discovery asks once, the
+health check and the Test button still ask for real, and the
+cache is dropped when the answer is old, the process died, the
+config changed, the session was replaced, or the server said its
+tools changed (a real stdio server sending
+notifications/tools/list_changed)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -25,25 +31,25 @@ import mcp_client  # noqa: E402
 _fails = []
 
 
-def check(name, cond, extra=''):
+def expect(name, predicate, additional=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
+        ('ok   ' if predicate else 'FAIL ')
         + name
-        + (('  [' + str(extra) + ']') if extra and not cond else '')
+        + (('  [' + str(additional) + ']') if additional and not predicate else '')
     )
-    if not cond:
+    if not predicate:
         _fails.append(name)
 
 
-def conn(i, **kw):
+def conn(idx, **kw):
     c = {
-        'id': f'c{i}',
+        'id': f'c{idx}',
         'connector_id': 'x',
-        'label': f'source {i}',
-        'slug': f's{i}',
-        'namespace': f'ns{i}',
+        'label': f'source {idx}',
+        'slug': f's{idx}',
+        'namespace': f'ns{idx}',
         'transport': 'http',
-        'url': f'http://127.0.0.1:9/{i}',
+        'url': f'http://127.0.0.1:9/{idx}',
         'command': '',
         'args': [],
         'headers': {},
@@ -61,22 +67,27 @@ def conn(i, **kw):
     return c
 
 
-class FakeSession:
-    """Counts real tools/list requests; `live` and `tools_changed` stand for the process and the server's notice."""
+class CountingSession:
+    """Counts real tools/list requests; `live` and `tools_changed` stand for the
+    process and the server's notice."""
 
     def __init__(self):
-        self.lists = 0
-        self.live = True
+        self.list_calls = 0
+        self.process_up = True
         self.tools_changed = False
 
     def alive(self):
-        return self.live
+        return self.process_up
 
     async def list_tools(self):
-        self.lists += 1
+        self.list_calls += 1
         self.tools_changed = False
         return [
-            {'name': f'tool_v{self.lists}', 'description': 'd', 'inputSchema': {'type': 'object'}}
+            {
+                'name': f'tool_v{self.list_calls}',
+                'description': 'd',
+                'inputSchema': {'type': 'object'},
+            }
         ]
 
     async def call_tool(self, name, arguments):
@@ -90,7 +101,7 @@ made = []
 
 
 def make_fake(spec):
-    s = FakeSession()
+    s = CountingSession()
     made.append(s)
     return s
 
@@ -108,8 +119,8 @@ async def fake_scenario():
     tools2, _ = await mcp_client.discover_resolved([c])
     await pool.list_tools(mcp_client._conn_spec(c))
     s = made[0]
-    check('three discoveries in a row ask the server once', s.lists == 1, s.lists)
-    check(
+    expect('three discoveries in a row ask the server once', s.list_calls == 1, s.list_calls)
+    expect(
         'and every one of them gets the tools',
         [t['name'] for t in tools] == ['tool_v1'] and [t['name'] for t in tools2] == ['tool_v1'],
         (tools, tools2),
@@ -118,53 +129,55 @@ async def fake_scenario():
     ent = pool._sessions[spec['key']]
     ent['last'] = time.time() - 100
     await pool.list_tools(spec)
-    check(
+    expect(
         'a cache hit counts as use of the session (the idle sweep keeps it)',
         time.time() - ent['last'] < 5,
     )
 
     await pool.list_tools(spec, fresh=True)
-    check('fresh=True (health check, Test button) reaches the server', s.lists == 2, s.lists)
+    expect(
+        'fresh=True (health check, Test button) reaches the server', s.list_calls == 2, s.list_calls
+    )
 
     ent['tools_at'] = time.time() - mcp_client._TOOLS_TTL - 1
-    got = await pool.list_tools(spec)
-    check(
+    received = await pool.list_tools(spec)
+    expect(
         'an answer older than _TOOLS_TTL is asked again',
-        s.lists == 3 and got[0]['name'] == 'tool_v3',
-        (s.lists, got),
+        s.list_calls == 3 and received[0]['name'] == 'tool_v3',
+        (s.list_calls, received),
     )
 
     s.tools_changed = True
     await pool.list_tools(spec)
-    check('the server said its tools changed: asked again', s.lists == 4, s.lists)
+    expect('the server said its tools changed: asked again', s.list_calls == 4, s.list_calls)
     await pool.list_tools(spec)
-    check('then cached again', s.lists == 4, s.lists)
+    expect('then cached again', s.list_calls == 4, s.list_calls)
 
-    s.live = False
+    s.process_up = False
     await pool.list_tools(spec)
-    check('a dead process is never answered from the cache', s.lists == 5, s.lists)
-    s.live = True
+    expect('a dead process is never answered from the cache', s.list_calls == 5, s.list_calls)
+    s.process_up = True
 
     changed = mcp_client._conn_spec(conn(1, url='http://127.0.0.1:9/other'))
     await pool.list_tools(changed)
-    check(
+    expect(
         'a changed config gets a new session and a real tools/list',
-        len(made) == 2 and made[1].lists == 1,
-        (len(made), made[-1].lists),
+        len(made) == 2 and made[1].list_calls == 1,
+        (len(made), made[-1].list_calls),
     )
 
     pool.invalidate(changed['key'])
     await pool.list_tools(changed)
-    check(
+    expect(
         'after the session is replaced the new one is asked',
-        len(made) == 3 and made[2].lists == 1,
-        (len(made), made[-1].lists),
+        len(made) == 3 and made[2].list_calls == 1,
+        (len(made), made[-1].list_calls),
     )
 
     src = (ROOT / 'server' / 'connect_health.py').read_text(encoding='utf-8')
     hub = (ROOT / 'server' / 'mcp_hub.py').read_text(encoding='utf-8')
-    check('the health check asks the server for real', 'pool.list_tools(spec, fresh=True)' in src)
-    check(
+    expect('the health check asks the server for real', 'pool.list_tools(spec, fresh=True)' in src)
+    expect(
         'the Test button asks the server for real',
         'mcp_client.pool.list_tools(spec, fresh=True)' in hub,
     )
@@ -172,7 +185,7 @@ async def fake_scenario():
 
 asyncio.run(fake_scenario())
 
-# ---- a real stdio server that announces new tools ----
+# == a real stdio server that announces new tools ==
 SERVER_SRC = r"""
 import json, sys
 version = 1
@@ -205,18 +218,18 @@ async def stdio_scenario():
     c = conn(9, transport='stdio', url='', command=sys.executable, args=[str(helper)])
     spec = mcp_client._conn_spec(c)
     try:
-        first = await pool2.list_tools(spec)
+        initial = await pool2.list_tools(spec)
         again = await pool2.list_tools(spec)
-        check('stdio: the second list comes from the cache', again is first, (first, again))
+        expect('stdio: the second list comes from the cache', again is initial, (initial, again))
         await pool2.call_tool(spec, 'add', {})
         after = await pool2.list_tools(spec)
-        check(
+        expect(
             'stdio: after notifications/tools/list_changed the new tool list is fetched',
             [t['name'] for t in after] == ['tool_v2'],
             after,
         )
         cached = await pool2.list_tools(spec)
-        check('stdio: and that new list is cached in turn', cached is after)
+        expect('stdio: and that new list is cached in turn', cached is after)
     finally:
         await pool2.close_all()
 

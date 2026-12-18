@@ -1,16 +1,21 @@
-"""An MCP source that just failed to start answers at once instead of being respawned on every call.
+"""An MCP source that just failed to start answers at once instead
+of being respawned on every call.
 
     python tests/run.py mcp_fast_fail      (no network)
 
-Previously every `tools/call` to a dead source started a fresh session: a hung stdio server waits up to
-90 seconds in `initialize`, and the model usually retries the same tool two or three times, so one loop
-iteration could sit for minutes and pay tokens for turns that could never work. `connect_health` already
-knew the source was down, but only reported it; nothing on the call path read it.
+Previously every `tools/call` to a dead source started a fresh
+session: a hung stdio server waits up to 90 seconds in
+`initialize`, and the model usually retries the same tool two or
+three times, so one loop iteration could sit for minutes and pay
+tokens for turns that could never work. `connect_health` already
+knew the source was down, but only reported it; nothing on the
+call path read it.
 
-The pool now remembers a STARTUP failure (the request was never sent) for `_DOWN_TTL` seconds and answers
-those calls immediately. It does not remember a failure in the middle of a call: the server may only be
-slow, and that case already has its own rule (no resend of a tool that may have taken effect).
-"""
+The pool now remembers a STARTUP failure (the request was never
+sent) for `_DOWN_TTL` seconds and answers those calls
+immediately. It does not remember a failure in the middle of a
+call: the server may only be slow, and that case already has its
+own rule (no resend of a tool that may have taken effect)."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -29,34 +34,39 @@ import mcp_client  # noqa: E402
 _fails = []
 
 
-def check(name, cond, extra=''):
-    print(('ok   ' if cond else 'FAIL ') + name + (('  [' + repr(extra) + ']') if not cond else ''))
-    if not cond:
+def expect(name, predicate, additional=''):
+    print(
+        ('ok   ' if predicate else 'FAIL ')
+        + name
+        + (('  [' + repr(additional) + ']') if not predicate else '')
+    )
+    if not predicate:
         _fails.append(name)
 
 
-class FakeSession:
-    """Session double: `starts` counts how many times the pool had to build and start one."""
+class ScriptedSession:
+    """Session double: `starts` counts how many times the pool had to build and
+    start one."""
 
-    starts = 0
-    init_error = None  # raised by ensure_init (startup failure)
-    call_error = None  # raised by call_tool after a good start (mid-call failure)
+    start_count = 0
+    startup_failure = None  # raised by ensure_init (startup failure)
+    midcall_failure = None  # raised by call_tool after a good start (mid-call failure)
 
     def __init__(self):
-        self._init_done = False
+        self._ready = False
 
     async def ensure_init(self):
-        if self._init_done:
+        if self._ready:
             return
-        FakeSession.starts += 1
-        if FakeSession.init_error:
-            raise FakeSession.init_error
-        self._init_done = True
+        ScriptedSession.start_count += 1
+        if ScriptedSession.startup_failure:
+            raise ScriptedSession.startup_failure
+        self._ready = True
 
     async def call_tool(self, name, arguments):
         await self.ensure_init()
-        if FakeSession.call_error:
-            raise FakeSession.call_error
+        if ScriptedSession.midcall_failure:
+            raise ScriptedSession.midcall_failure
         return {'content': [{'type': 'text', 'text': 'ok'}]}
 
     async def list_tools(self):
@@ -69,8 +79,12 @@ class FakeSession:
 
 def fresh_pool():
     p = mcp_client.SessionPool()
-    p._make = lambda spec: FakeSession()
-    FakeSession.starts, FakeSession.init_error, FakeSession.call_error = 0, None, None
+    p._make = lambda spec: ScriptedSession()
+    (
+        ScriptedSession.start_count,
+        ScriptedSession.startup_failure,
+        ScriptedSession.midcall_failure,
+    ) = 0, None, None
     return p
 
 
@@ -81,64 +95,66 @@ def call(pool, spec=SPEC):
     return asyncio.run(pool.call_tool(spec, 'list_orders', {}))
 
 
-# ---- A startup failure is remembered ----
+# == A startup failure is remembered ==
 pool = fresh_pool()
-FakeSession.init_error = RuntimeError('process closed stdout (ModuleNotFoundError: mcp)')
-first = call(pool)
-starts_after_first = FakeSession.starts
+ScriptedSession.startup_failure = RuntimeError('process closed stdout (ModuleNotFoundError: mcp)')
+initial = call(pool)
+starts_after_first = ScriptedSession.start_count
 second = call(pool)
-check('the first call reports the startup error', str(first).startswith('ERROR'), first)
-check(
+expect('the first call reports the startup error', str(initial).startswith('ERROR'), initial)
+expect(
     'the second call within the window does not start the source again',
-    FakeSession.starts == starts_after_first,
-    (starts_after_first, FakeSession.starts),
+    ScriptedSession.start_count == starts_after_first,
+    (starts_after_first, ScriptedSession.start_count),
 )
-check(
+expect(
     'the fast answer is an error that names the real cause',
     str(second).startswith('ERROR') and 'ModuleNotFoundError' in str(second),
     second,
 )
 
-# ---- The window ends ----
+# == The window ends ==
 mcp_client._DOWN_TTL, saved_ttl = 0, mcp_client._DOWN_TTL
 call(pool)
-check('after the window the source is tried again', FakeSession.starts > starts_after_first)
+expect(
+    'after the window the source is tried again', ScriptedSession.start_count > starts_after_first
+)
 mcp_client._DOWN_TTL = saved_ttl
 
-# ---- Recovery clears the mark ----
+# == Recovery clears the mark ==
 pool = fresh_pool()
-FakeSession.init_error = RuntimeError('process closed stdout')
+ScriptedSession.startup_failure = RuntimeError('process closed stdout')
 call(pool)
-FakeSession.init_error = None
+ScriptedSession.startup_failure = None
 tools = asyncio.run(pool.list_tools(SPEC))  # what the Check button and the health sweep do
-before = FakeSession.starts
+before = ScriptedSession.start_count
 ok = call(pool)
-check(
+expect(
     'a good tools/list (Check button, health sweep) clears the mark', tools and 'ok' in str(ok), ok
 )
 
-# ---- New credentials or config are tried at once ----
+# == New credentials or config are tried at once ==
 pool = fresh_pool()
-FakeSession.init_error = RuntimeError('401 unauthorized')
+ScriptedSession.startup_failure = RuntimeError('401 unauthorized')
 call(pool)
-FakeSession.init_error = None
-before = FakeSession.starts
+ScriptedSession.startup_failure = None
+before = ScriptedSession.start_count
 ok = call(pool, dict(SPEC, env={'POS_TOKEN': 'new'}))
-check(
+expect(
     'a changed spec (new token, new env) is not blocked by the old mark',
-    FakeSession.starts == before + 1 and 'ok' in str(ok),
+    ScriptedSession.start_count == before + 1 and 'ok' in str(ok),
     ok,
 )
 
-# ---- A failure in the middle of a call is not remembered ----
+# == A failure in the middle of a call is not remembered ==
 pool = fresh_pool()
-FakeSession.call_error = TimeoutError('tool did not answer after 120s')
+ScriptedSession.midcall_failure = TimeoutError('tool did not answer after 120s')
 call(pool)
-FakeSession.call_error = None
+ScriptedSession.midcall_failure = None
 ok = call(pool)
-check('a mid-call timeout does not block the next call', 'ok' in str(ok), ok)
+expect('a mid-call timeout does not block the next call', 'ok' in str(ok), ok)
 
-check(
+expect(
     'no em dash in the new source (CLAUDE.md rule)',
     chr(0x2014) not in open(__file__, encoding='utf-8').read(),
 )

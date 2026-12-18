@@ -1,13 +1,16 @@
-"""A failed acceptance check goes back to the worker first, then to the owner as two buttons.
+"""A failed acceptance check goes back to the worker first, then to
+the owner as two buttons.
 
     python -m pytest tests/python/test_kanban_acceptance_fix_round.py
 
-Owner report: a background job whose result failed the acceptance check landed in "Background job needs your
-answer" with a reply box, but the card held no question, only the checker's reason ("section X is numbered
-wrong"). The owner had nothing to answer: the worker missed a criterion. Now the first miss returns the job to its
-worker with the reason, a second miss waits for the owner as `acceptance_failed` with "Fix and run again" and
-"Accept as is".
-"""
+Owner report: a background job whose result failed the
+acceptance check landed in "Background job needs your answer"
+with a reply box, but the card held no question, only the
+checker's reason ("section X is numbered wrong"). The owner had
+nothing to answer: the worker missed a criterion. Now the first
+miss returns the job to its worker with the reason, a second
+miss waits for the owner as `acceptance_failed` with "Fix and
+run again" and "Accept as is"."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -98,10 +101,10 @@ def test_first_miss_goes_back_to_the_worker_with_the_reason(tmp_path):
     feature, brain = _feature(tmp_path, reports)
     tid = _enqueue(feature, brain, ['Sections are numbered 1 to 5'], max_attempts=1)
     _verdicts(feature, [{'pass': False, 'missing': 'Section 3 is numbered 4'}])
-    seen = []
+    observed = []
 
     async def execute(task):
-        seen.append(TasksFeature._hoi_dap(task))
+        observed.append(TasksFeature._hoi_dap(task))
         return 'Wrote report.md.', '', False, {}
 
     t = _run_once(feature, tid, execute)
@@ -110,9 +113,7 @@ def test_first_miss_goes_back_to_the_worker_with_the_reason(tmp_path):
     last = t['metadata']['qa'][-1]
     assert last['kind'] == 'acceptance_fix' and 'Section 3 is numbered 4' in last['q']
     assert t['metadata']['acceptance_fixes'] == 1
-    # Nothing goes to the owner on the first miss.
     assert not reports
-    # The next run reads the checker's reason and the last report.
     block = TasksFeature._hoi_dap(t)
     assert 'CHƯA ĐẠT' in block and 'Section 3 is numbered 4' in block and 'Wrote report.md' in block
 
@@ -140,7 +141,6 @@ def test_second_miss_waits_for_the_owner_without_a_question(tmp_path):
     )
     assert t['block_reason'] == 'Section 5 is missing'
     assert t['metadata']['acceptance_check'] == 'failed'
-    # Not a question: no reply box, no "needs your answer" message.
     assert TasksFeature._cau_hoi_dang_cho(t) == ''
     assert TaskStore.waits_for_owner(t)
     assert len(reports) == 1
@@ -178,7 +178,7 @@ def _failed_job(feature, brain, needs_approval=False):
     s = feature.store
     assert s.claim(tid, 'w')
     meta = {'acceptance': ['a'], 'acceptance_fixes': 1}
-    got = s.acceptance_failed(
+    received = s.acceptance_failed(
         tid,
         'w',
         'Only 2 sections',
@@ -186,7 +186,7 @@ def _failed_job(feature, brain, needs_approval=False):
         metadata=meta,
         needs_approval=needs_approval,
     )
-    assert got['block_kind'] == ACCEPTANCE_FAILED
+    assert received['block_kind'] == ACCEPTANCE_FAILED
     return tid
 
 
@@ -201,7 +201,6 @@ def test_owner_fix_sends_it_back_with_fresh_attempts(tmp_path):
         t['metadata']['qa'][-1]['kind'] == 'acceptance_fix'
         and 'Only 2 sections' in t['metadata']['qa'][-1]['q']
     )
-    # The automatic round is used up: a further miss goes straight back to the owner.
     assert t['metadata']['acceptance_fixes'] == 1
     assert 'acceptance_check' not in t['metadata']
 
@@ -228,8 +227,10 @@ def test_resolve_refuses_other_jobs_and_unknown_choices(tmp_path):
 
 
 def test_owner_fix_with_a_note_reaches_the_redo(tmp_path):
-    # "fix" used to resend only the checker's reason. The owner's note joins the Q&A log as a follow-up,
-    # in the same write as the fix, so the dispatcher can never start the redo without it.
+    # "fix" used to resend only the checker's reason. The
+    # owner's note joins the Q&A log as a follow-up, in the same
+    # write as the fix, so the dispatcher can never start the
+    # redo without it.
     feature, brain = _feature(tmp_path)
     tid = _failed_job(feature, brain)
     r = asyncio.run(
@@ -241,20 +242,21 @@ def test_owner_fix_with_a_note_reaches_the_redo(tmp_path):
     assert fix['kind'] == 'acceptance_fix' and 'Only 2 sections' in fix['q']
     assert note['kind'] == 'followup' and note['a'] == 'Number the sections 1 to 5'
     assert note['progress'] == 'Wrote a.md'
-    events = [e['event_type'] for e in feature.store.list_events(tid, 20)]
+    events = [exc['event_type'] for exc in feature.store.list_events(tid, 20)]
     assert 'acceptance_fix' in events and 'followup' in events
 
-    # The redo itself reads both: the checker's reason and the owner's note.
     _verdicts(feature, [{'pass': True, 'missing': ''}])
-    seen = []
+    observed = []
 
     async def execute(task):
-        seen.append(TasksFeature._hoi_dap(task))
+        observed.append(TasksFeature._hoi_dap(task))
         return 'Wrote a.md with 5 sections.', '', False, {}
 
     done = _run_once(feature, tid, execute)
     assert done['status'] == 'done', done['status']
-    assert 'Only 2 sections' in seen[0] and 'Number the sections 1 to 5' in seen[0], seen
+    assert (
+        'Only 2 sections' in observed[0] and 'Number the sections 1 to 5' in observed[0]
+    ), observed
 
 
 def test_accept_ignores_a_note_and_a_blank_note_adds_nothing(tmp_path):
@@ -287,9 +289,9 @@ def test_old_question_cards_move_to_the_new_state_on_start(tmp_path):
     real_q = 'Bạn muốn gửi cho nhóm nào?'
     assert s.claim(real, 'w2')
     s.ask(real, 'w2', real_q)
-    path = s.path
+    location = s.path
     s.close()
-    again = TaskStore(path)
+    again = TaskStore(location)
     assert again.get_task(tid)['block_kind'] == ACCEPTANCE_FAILED
     assert again.get_task(real)['block_kind'] == 'needs_input'
     again.close()
@@ -327,7 +329,6 @@ def _plugin():
 
 
 def test_chat_tool_accepts_or_fixes_a_failed_job(tmp_path, monkeypatch):
-    # The owner can pick right where the notice landed (Telegram, Zalo, web chat), not only on the Tasks page.
     import tasks as tasks_mod
 
     feature, brain = _feature(tmp_path)
@@ -342,27 +343,24 @@ def test_chat_tool_accepts_or_fixes_a_failed_job(tmp_path, monkeypatch):
     listed = asyncio.run(m._chay({'op': 'list'}, Ctx()))
     assert 'MÁY TỰ KIỂM CHƯA QUA' in listed and 'Only 2 sections' in listed
 
-    # Exactly one job waiting: no id needed.
-    out = asyncio.run(m._chay({'op': 'accept'}, Ctx()))
-    assert out.startswith('Đã chấp nhận kết quả của việc ' + a), out
+    output = asyncio.run(m._chay({'op': 'accept'}, Ctx()))
+    assert output.startswith('Đã chấp nhận kết quả của việc ' + a), output
     assert feature.store.get_task(a)['status'] == 'done'
 
-    # Two waiting: never guess, list them so the model asks back.
     b, c = _failed_job(feature, brain), _failed_job(feature, brain)
-    out = asyncio.run(m._chay({'op': 'fix'}, Ctx()))
-    assert out.startswith('ERROR') and b in out and c in out
-    out = asyncio.run(m._chay({'op': 'fix', 'id': b}, Ctx()))
-    assert out.startswith('Đã trả việc ' + b), out
+    output = asyncio.run(m._chay({'op': 'fix'}, Ctx()))
+    assert output.startswith('ERROR') and b in output and c in output
+    output = asyncio.run(m._chay({'op': 'fix', 'id': b}, Ctx()))
+    assert output.startswith('Đã trả việc ' + b), output
     assert (
         feature.store.get_task(b)['status'] == 'ready'
         and feature.store.get_task(c)['status'] == 'blocked'
     )
-    # A job that is not waiting for a pick is refused.
     assert asyncio.run(m._chay({'op': 'accept', 'id': a}, Ctx())).startswith('ERROR')
 
     # The owner's extra instruction for the redo goes along with "fix".
-    out = asyncio.run(m._chay({'op': 'fix', 'id': c, 'note': 'Keep the intro short'}, Ctx()))
-    assert out.startswith('Đã trả việc ' + c) and 'lời dặn thêm' in out, out
+    output = asyncio.run(m._chay({'op': 'fix', 'id': c, 'note': 'Keep the intro short'}, Ctx()))
+    assert output.startswith('Đã trả việc ' + c) and 'lời dặn thêm' in output, output
     last = feature.store.get_task(c)['metadata']['qa'][-1]
     assert last['kind'] == 'followup' and last['a'] == 'Keep the intro short'
     assert 'Keep the intro short' in TasksFeature._hoi_dap(feature.store.get_task(c))
@@ -370,14 +368,14 @@ def test_chat_tool_accepts_or_fixes_a_failed_job(tmp_path, monkeypatch):
 
 def test_chat_tool_schema_offers_note_and_cancel():
     m = _plugin()
-    seen = {}
+    observed = {}
 
     class Reg:
         def register_tool(self, name, desc, fn, schema=None, **kw):
-            seen[name] = (desc, schema, kw)
+            observed[name] = (desc, schema, kw)
 
     m.register(Reg())
-    desc, schema, kw = seen['naota_task']
+    desc, schema, kw = observed['naota_task']
     props = schema['properties']
     assert 'cancel' in props['op']['enum'] and 'note' in props and 'reason' in props
     assert 'op=cancel' in desc and kw.get('min_mode') == 'safe'

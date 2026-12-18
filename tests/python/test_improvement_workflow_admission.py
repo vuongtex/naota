@@ -30,7 +30,7 @@ async def wrong_input_product(test, subject, snapshot, *, kind, candidate_id=Non
         'input_hash': blob,
     }
     with test.assets.store._Tx(test.assets.store) as connection:
-        row = subject.execution.records._create_in(
+        record = subject.execution.records._create_in(
             connection,
             test.owner,
             request,
@@ -40,13 +40,13 @@ async def wrong_input_product(test, subject, snapshot, *, kind, candidate_id=Non
         )
     await subject.tasks.start(
         test.owner,
-        row['operation_id'],
+        record['operation_id'],
         expected_generation=1,
         event_key='native-wrong-input-' + kind,
     )
-    result = await subject.tasks.join(test.owner, row['operation_id'])
-    test.assertEqual(result['status'], 'completed', result)
-    return row, subject._read_product(test.owner, row['operation_id'])
+    outcome = await subject.tasks.join(test.owner, record['operation_id'])
+    test.assertEqual(outcome['status'], 'completed', outcome)
+    return record, subject._read_product(test.owner, record['operation_id'])
 
 
 class ProposalAdmissionTests(unittest.IsolatedAsyncioTestCase):
@@ -83,11 +83,11 @@ class ProposalAdmissionTests(unittest.IsolatedAsyncioTestCase):
         with closing(self.assets.store._conn()) as connection:
             snapshot = subject.inputs._snapshot(connection, self.owner, 'association-experiment', 3)
         built = subject.inputs.build(self.owner, 'association-experiment', expected_generation=3)
-        row, product = await wrong_input_product(self, subject, snapshot, kind='propose')
+        record, product = await wrong_input_product(self, subject, snapshot, kind='propose')
         begun = {
             'state': snapshot,
             'data': built['data'],
-            'operation_id': row['operation_id'],
+            'operation_id': record['operation_id'],
             'generation': 4,
         }
         payload = {'experiment_id': 'association-experiment', 'expected_generation': 3}
@@ -141,12 +141,12 @@ class SemanticAdmissionTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_reviewer_output_from_unrelated_input_cannot_mint_semantic_receipt(self):
         subject = await self.service()
         snapshot = subject._snapshot(self.owner, self.candidate['candidate_id'], 3)
-        row, product = await wrong_input_product(
+        record, product = await wrong_input_product(
             self, subject, snapshot, kind='semantic', candidate_id=self.candidate['candidate_id']
         )
         begun = {
             'snapshot': snapshot,
-            'operation_id': row['operation_id'],
+            'operation_id': record['operation_id'],
             'generation': 4,
             'experiment_id': 'association-experiment',
         }

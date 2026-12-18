@@ -1,20 +1,26 @@
-"""Một lượt chat phải được LƯU ĐÚNG như nhau ở cả hai kênh (dashboard và Telegram).
+"""Một lượt chat phải được LƯU ĐÚNG như nhau ở cả hai kênh
+(dashboard và Telegram).
 
     python tests/run.py luu_luot_chat        (KHÔNG mạng)
 
 Bối cảnh - phụ lục spec ghi ba lỗ do hai bản dispatch trôi lệch:
 
-  (1) Telegram KHÔNG ghi `usage_store` cho nhánh Claude-CLI và nhánh API. Bảng Mức dùng vì
-      thế báo thiếu mọi cuộc trò chuyện Telegram không đi qua Codex.
-  (2) Telegram KHÔNG `append_message` / `auto_title` / `log_conversation` / `learn.enqueue`.
-      Hội thoại Telegram vắng mặt ở `/sessions`, ở `brain/Memory/conversations`, và ở vòng
-      tự học - lỗ hổng chức năng lớn nhất trong danh sách.
-  (7) Dashboard KHÔNG `strip_control_blocks` trước khi lưu, nên khối `<!-- NAOTA_ASK ... -->`
-      thô lọt vào kho phiên và nhật ký hội thoại - tức lọt vào chính corpus dùng để tự học.
+  (1) Telegram KHÔNG ghi `usage_store` cho nhánh Claude-CLI và
+      nhánh API. Bảng Mức dùng vì thế báo thiếu mọi cuộc trò
+      chuyện Telegram không đi qua Codex.
+  (2) Telegram KHÔNG `append_message` / `auto_title` /
+      `log_conversation` / `learn.enqueue`. Hội thoại Telegram
+      vắng mặt ở `/sessions`, ở `brain/Memory/conversations`, và
+      ở vòng tự học - lỗ hổng chức năng lớn nhất trong danh
+      sách.
+  (7) Dashboard KHÔNG `strip_control_blocks` trước khi lưu, nên
+      khối `<!-- NAOTA_ASK ... -->` thô lọt vào kho phiên và
+      nhật ký hội thoại - tức lọt vào chính corpus dùng để tự
+      học.
 
-Test gọi THẲNG `_tg_answer` thật với engine giả, nên nó đo hành vi chứ không đo hình dạng
-code. Phần AST ở cuối chốt rằng nhánh dashboard cũng đi qua cùng một đường lưu.
-"""
+Test gọi THẲNG `_tg_answer` thật với engine giả, nên nó đo hành
+vi chứ không đo hình dạng code. Phần AST ở cuối chốt rằng nhánh
+dashboard cũng đi qua cùng một đường lưu."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
 import ast
@@ -36,9 +42,9 @@ import main  # noqa: E402
 _fails = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
+def verify(name, predicate):
+    print(('ok   ' if predicate else 'FAIL ') + name)
+    if not predicate:
         _fails.append(name)
 
 
@@ -49,7 +55,7 @@ ASK = (
 )
 
 
-# ---------------------------------------------------------------- kho giả
+# == kho giả ==
 class KhoGia:
     """Đủ mặt các phương thức mà đường lưu một lượt chạm tới."""
 
@@ -65,8 +71,9 @@ class KhoGia:
         return sid
 
     def create_session(self, *, brain=None, engine=None, model=None, channel='web', **kw):
-        # Vỏ Telegram XOAY phiên (nghỉ lâu / đủ dài thì sang phiên mới), nên phiên
-        # mới được mở qua đường này chứ không còn qua get_or_create(None, ...).
+        # Vỏ Telegram XOAY phiên (nghỉ lâu / đủ dài thì sang phiên mới), nên
+        # phiên mới được mở qua đường này chứ không còn qua
+        # get_or_create(None, ...).
         sid = f'sid-{len(self.sessions) + 1}'
         self.sessions[sid] = {
             'id': sid,
@@ -133,7 +140,8 @@ class CLIGia:
 
 
 def lap_gia(prov, kind, key, model):
-    """Thay mọi phụ thuộc ngoài của _tg_answer bằng bản giả. Trả về (kho, usage, log, learn)."""
+    """Thay mọi phụ thuộc ngoài của _tg_answer bằng bản giả. Trả về (kho, usage,
+    log, learn)."""
     kho, usage, nhat_ky, hoc = KhoGia(), [], [], []
 
     main.get_store = lambda: kho
@@ -163,58 +171,56 @@ def lap_gia(prov, kind, key, model):
     return kho, usage, nhat_ky, hoc
 
 
-# ================================================================
-# 1. Telegram - nhánh Claude CLI
-# ================================================================
+# ------------------------------------ 1. Telegram - nhánh Claude CLI
+# ------------------------------------
 kho, usage, nhat_ky, hoc = lap_gia('anthropic-cli', 'cli', '', 'opus')
 kq = asyncio.run(main._tg_answer('doanh thu hôm nay?', {'chat_id': '555'}))
 tra_loi = kq.get('text') if isinstance(kq, dict) else str(kq)
 
-check('cli: có trả lời', '250k' in (tra_loi or ''))
+verify('cli: có trả lời', '250k' in (tra_loi or ''))
 
-# ---- (1) Mức dùng ----
-check('cli: usage_store.record ĐƯỢC gọi', len(usage) == 1)
+# == (1) Mức dùng ==
+verify('cli: usage_store.record ĐƯỢC gọi', len(usage) == 1)
 if usage:
     a, k = usage[0]
-    check("cli: usage ghi đúng nhà cung cấp 'cli'", a and a[0] == 'cli')
-    check('cli: usage ghi đúng token vào/ra (120/45)', 120 in a and 45 in a)
+    verify("cli: usage ghi đúng nhà cung cấp 'cli'", a and a[0] == 'cli')
+    verify('cli: usage ghi đúng token vào/ra (120/45)', 120 in a and 45 in a)
 
-# ---- (2) Kho phiên + tiêu đề + nhật ký + tự học ----
+# == (2) Kho phiên + tiêu đề + nhật ký + tự học ==
 vai = [r for _s, r, _c in kho.messages]
-check('cli: lưu lượt user vào kho phiên', 'user' in vai)
-check('cli: lưu lượt assistant vào kho phiên', 'assistant' in vai)
-check(
+verify('cli: lưu lượt user vào kho phiên', 'user' in vai)
+verify('cli: lưu lượt assistant vào kho phiên', 'assistant' in vai)
+verify(
     'cli: user và assistant CÙNG một phiên',
     len({s for s, _r, _c in kho.messages}) == 1 and len(kho.messages) == 2,
 )
-check('cli: đặt tiêu đề tự động', len(kho.titles) == 1)
-check('cli: ghi nhật ký hội thoại vào Memory', len(nhat_ky) == 1)
-check('cli: đẩy vào hàng đợi tự học', len(hoc) == 1)
+verify('cli: đặt tiêu đề tự động', len(kho.titles) == 1)
+verify('cli: ghi nhật ký hội thoại vào Memory', len(nhat_ky) == 1)
+verify('cli: đẩy vào hàng đợi tự học', len(hoc) == 1)
 
 luu = next((c for _s, r, c in kho.messages if r == 'assistant'), '')
-check('cli: bản lưu KHÔNG còn khối điều khiển thô', 'NAOTA_ASK' not in luu and '<!--' not in luu)
-check('cli: bản lưu vẫn giữ nội dung trả lời', '250k' in luu)
+verify('cli: bản lưu KHÔNG còn khối điều khiển thô', 'NAOTA_ASK' not in luu and '<!--' not in luu)
+verify('cli: bản lưu vẫn giữ nội dung trả lời', '250k' in luu)
 if nhat_ky:
-    check('cli: nhật ký cũng sạch khối điều khiển', 'NAOTA_ASK' not in nhat_ky[0][2])
+    verify('cli: nhật ký cũng sạch khối điều khiển', 'NAOTA_ASK' not in nhat_ky[0][2])
 if hoc:
-    check('cli: corpus tự học cũng sạch khối điều khiển', 'NAOTA_ASK' not in hoc[0][3])
+    verify('cli: corpus tự học cũng sạch khối điều khiển', 'NAOTA_ASK' not in hoc[0][3])
 
-# ---- Phiên Telegram bền qua nhiều lượt (không đẻ phiên mới mỗi tin) ----
+# == Phiên Telegram bền qua nhiều lượt (không đẻ phiên mới mỗi tin) ==
 asyncio.run(main._tg_answer('còn hôm qua?', {'chat_id': '555'}))
-check(
+verify(
     'cli: lượt thứ hai vào ĐÚNG phiên cũ',
     len({s for s, _r, _c in kho.messages}) == 1 and len(kho.messages) == 4,
 )
-check(
+verify(
     'cli: hai chat khác nhau -> hai phiên khác nhau',
     (asyncio.run(main._tg_answer('chào', {'chat_id': '999'})) is not None)
     and len({s for s, _r, _c in kho.messages}) == 2,
 )
 
 
-# ================================================================
-# 2. Telegram - nhánh API (OpenRouter)
-# ================================================================
+# ------------------------------------ 2. Telegram - nhánh API (OpenRouter)
+# ------------------------------------
 kho2, usage2, nhat_ky2, hoc2 = lap_gia('openrouter', 'api', 'sk-test', 'x/y')
 
 
@@ -237,75 +243,73 @@ main._api_stream_mcp = _api_gia
 main.compaction.compact_mem = _compact_gia
 
 kq2 = asyncio.run(main._tg_answer('tổng kết đi', {'chat_id': '777'}))
-check(
+verify(
     'api: có trả lời', 'Xong rồi anh.' in ((kq2.get('text') if isinstance(kq2, dict) else '') or '')
 )
-check('api: usage_store.record ĐƯỢC gọi', len(usage2) == 1)
+verify('api: usage_store.record ĐƯỢC gọi', len(usage2) == 1)
 if usage2:
     a, k = usage2[0]
-    check("api: usage ghi đúng nhà cung cấp 'openrouter'", a and a[0] == 'openrouter')
-    check('api: usage ghi đúng token vào/ra (300/70)', 300 in a and 70 in a)
-    check('api: usage ghi model THẬT do sự kiện meta báo về', 'x/y-thuc' in a)
-check('api: lưu đủ user + assistant vào kho phiên', len(kho2.messages) == 2)
-check('api: ghi nhật ký + tự học', len(nhat_ky2) == 1 and len(hoc2) == 1)
+    verify("api: usage ghi đúng nhà cung cấp 'openrouter'", a and a[0] == 'openrouter')
+    verify('api: usage ghi đúng token vào/ra (300/70)', 300 in a and 70 in a)
+    verify('api: usage ghi model THẬT do sự kiện meta báo về', 'x/y-thuc' in a)
+verify('api: lưu đủ user + assistant vào kho phiên', len(kho2.messages) == 2)
+verify('api: ghi nhật ký + tự học', len(nhat_ky2) == 1 and len(hoc2) == 1)
 
 
-# ================================================================
-# 3. Đường lưu dùng chung: _persist_turn bóc khối điều khiển
-# ================================================================
-check('main._persist_turn tồn tại', callable(getattr(main, '_persist_turn', None)))
+# ------------------------------------ 3. Đường lưu dùng chung: _persist_turn
+# bóc khối điều khiển ------------------------------------
+verify('main._persist_turn tồn tại', callable(getattr(main, '_persist_turn', None)))
 
 if callable(getattr(main, '_persist_turn', None)):
     kho3, _u3, nhat_ky3, hoc3 = lap_gia('anthropic-cli', 'cli', '', 'opus')
     asyncio.run(main._persist_turn(kho3, 'sid-x', BRAIN, 'hỏi gì đó', 'Trả lời.\n\n' + ASK))
     luu3 = next((c for _s, r, c in kho3.messages if r == 'assistant'), '')
-    check(
+    verify(
         '_persist_turn: bóc khối điều khiển trước khi vào kho phiên',
         'NAOTA_ASK' not in luu3 and '<!--' not in luu3,
     )
-    check('_persist_turn: giữ nội dung trả lời', 'Trả lời.' in luu3)
-    check(
+    verify('_persist_turn: giữ nội dung trả lời', 'Trả lời.' in luu3)
+    verify(
         '_persist_turn: hạ khối ASK xuống câu hỏi đọc được',
         'Xem kỳ nào?' in luu3 and '1. Tuần này' in luu3,
     )
-    check('_persist_turn: nhật ký cũng sạch', nhat_ky3 and 'NAOTA_ASK' not in nhat_ky3[0][2])
-    check('_persist_turn: corpus tự học cũng sạch', hoc3 and 'NAOTA_ASK' not in hoc3[0][3])
-    check(
+    verify('_persist_turn: nhật ký cũng sạch', nhat_ky3 and 'NAOTA_ASK' not in nhat_ky3[0][2])
+    verify('_persist_turn: corpus tự học cũng sạch', hoc3 and 'NAOTA_ASK' not in hoc3[0][3])
+    verify(
         '_persist_turn: text rỗng thì KHÔNG lưu gì',
         (asyncio.run(main._persist_turn(kho3, 'sid-x', BRAIN, 'u', '')) is None)
         and len(kho3.messages) == 1,
     )
 
 
-# ================================================================
-# 4. AST - nhánh dashboard phải đi qua ĐÚNG đường lưu đó
-# ================================================================
+# ------------------------------------ 4. AST - nhánh dashboard phải đi qua
+# ĐÚNG đường lưu đó ------------------------------------
 src = (SERVER / 'main.py').read_text(encoding='utf-8', errors='replace')
 tree = ast.parse(src)
 do_turn = next(
     (
-        n
-        for n in ast.walk(tree)
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == '_do_turn'
+        num
+        for num in ast.walk(tree)
+        if isinstance(num, (ast.FunctionDef, ast.AsyncFunctionDef)) and num.name == '_do_turn'
     ),
     None,
 )
-check('tìm thấy _do_turn trong main.py', do_turn is not None)
+verify('tìm thấy _do_turn trong main.py', do_turn is not None)
 
 if do_turn is not None:
     goi = {
-        n.func.id
-        for n in ast.walk(do_turn)
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+        num.func.id
+        for num in ast.walk(do_turn)
+        if isinstance(num, ast.Call) and isinstance(num.func, ast.Name)
     }
     goi |= {
-        n.func.attr
-        for n in ast.walk(do_turn)
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+        num.func.attr
+        for num in ast.walk(do_turn)
+        if isinstance(num, ast.Call) and isinstance(num.func, ast.Attribute)
     }
-    check('_do_turn gọi _persist_turn (dùng chung đường lưu)', '_persist_turn' in goi)
-    check('_do_turn KHÔNG còn tự gọi log_conversation thẳng', 'log_conversation' not in goi)
-    check('_do_turn KHÔNG còn tự gọi auto_title thẳng', 'auto_title' not in goi)
+    verify('_do_turn gọi _persist_turn (dùng chung đường lưu)', '_persist_turn' in goi)
+    verify('_do_turn KHÔNG còn tự gọi log_conversation thẳng', 'log_conversation' not in goi)
+    verify('_do_turn KHÔNG còn tự gọi auto_title thẳng', 'auto_title' not in goi)
 
 print()
 if _fails:

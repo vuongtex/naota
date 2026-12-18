@@ -39,8 +39,9 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         self.f = fixtures.PreparationTests()
         self.f.setUp()
         self.addCleanup(self.f.doCleanups)
-        # Retain the fixture's prohibition on native/auth/model commands while
-        # allowing the real disposable-workspace Windows ACL metadata commands.
+        # Retain the fixture's prohibition on native/auth/model
+        # commands while allowing the real disposable-workspace
+        # Windows ACL metadata commands.
         self.enterContext(
             patch(
                 'subprocess.run',
@@ -56,7 +57,7 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         self.owner, self.assets, self.host = self.f.owner, self.f.assets, self.f.host
         state = self.f.f.f.root / 'workflow-api-usage'
         state.mkdir()
-        for obj, name, value in (
+        for obj, label, value in (
             (execution.US, '_PATH', state / 'usage.json'),
             (execution.US, '_EVENTS_PATH', state / 'events.jsonl'),
             (execution.US, '_TELEMETRY_ERRORS', {}),
@@ -65,7 +66,7 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
             (execution.UI, '_claude_dir', lambda: str(state / 'empty-native')),
             (execution.UI, '_codex_dir', lambda: str(state / 'empty-codex')),
         ):
-            self.enterContext(patch.object(obj, name, value))
+            self.enterContext(patch.object(obj, label, value))
         self.mount()
 
     def mount(self):
@@ -141,16 +142,16 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
                 capability_hash='a' * 64,
             )
             self.assertEqual(response.status_code, 400, (action, response.text))
-            self.assertNotIn('service', [name for name, _ in self.factory_calls])
+            self.assertNotIn('service', [label for label, _ in self.factory_calls])
 
     async def test_preparation_freeze_is_real_cas_and_foreign_brain_cannot_observe_it(self):
         frozen = await self.post(
             'preparation-freeze', expected_generation=1, event_key='http-freeze-real-preparation'
         )
         self.assertEqual(frozen.status_code, 200, frozen.text)
-        saved = frozen.json()['result']
-        self.assertEqual(saved['cell_count'], 1)
-        self.assertEqual(saved['generation'], 2)
+        stored = frozen.json()['result']
+        self.assertEqual(stored['cell_count'], 1)
+        self.assertEqual(stored['generation'], 2)
         replay = await self.post(
             'preparation-freeze', expected_generation=1, event_key='http-freeze-real-preparation'
         )
@@ -227,7 +228,7 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(operations.json()['operations'], [])
         self.assertEqual(missing.status_code, 403)
         self.assertEqual(semantic.status_code, 403)
-        self.assertNotIn('service', [name for name, _ in self.factory_calls])
+        self.assertNotIn('service', [label for label, _ in self.factory_calls])
         self.assertNotIn(
             self.owner.brain_id, preparation.text + operations.text + missing.text + semantic.text
         )
@@ -248,8 +249,9 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(response.status_code, 200, response.text)
         identifier = response.json()['result']['trial_id']
-        # The worker is held before its durable engine marker. Cancellation must
-        # terminate that real owned lifetime, not a mocked start/readiness method.
+        # The worker is held before its durable engine marker.
+        # Cancellation must terminate that real owned lifetime,
+        # not a mocked start/readiness method.
         self.admitted = type('Identity', (), {'trial_id': identifier})()
         await asyncio.wait_for(self.start_entered.wait(), 10)
         stopped = await self.post(
@@ -306,14 +308,14 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         self.start_release.set()
         await self.service.tasks._join(pending)
         self.assertEqual(self.trials.get(self.owner, identifier)['status'], 'completed')
-        complete = await self.post(
+        finished = await self.post(
             'preparation-complete',
             expected_generation=2,
             event_key='http-complete-after-terminal-result',
         )
-        self.assertEqual(complete.status_code, 200, complete.text)
-        self.assertEqual(complete.json()['result']['phase'], 'proposing')
-        self.assertEqual(complete.json()['result']['result_refs'][0]['trial_id'], identifier)
+        self.assertEqual(finished.status_code, 200, finished.text)
+        self.assertEqual(finished.json()['result']['phase'], 'proposing')
+        self.assertEqual(finished.json()['result']['result_refs'][0]['trial_id'], identifier)
         self.assertEqual(self.starts, 1)
         self.assertTrue(self.closed)
 
@@ -357,9 +359,9 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         ):
             response = await self.post('semantic-review', **payload)
         self.assertEqual(response.status_code, 200, response.text)
-        result = response.json()['result']
-        self.assertEqual(result['status'], 'invalid_output')
-        self.assertNotIn('receipt_id', result)
+        outcome = response.json()['result']
+        self.assertEqual(outcome['status'], 'invalid_output')
+        self.assertNotIn('receipt_id', outcome)
         self.assertEqual(self.native_queries, 1)
         generation = self.f.plans.records.get(self.owner, 'association-experiment')['generation']
         self.host.revoke(
@@ -389,7 +391,7 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         ):
             replay = await self.post('semantic-review', **payload)
         self.assertEqual(replay.status_code, 200, replay.text)
-        self.assertEqual(replay.json()['result'], result)
+        self.assertEqual(replay.json()['result'], outcome)
         self.assertEqual(self.native_queries, 1)
 
     async def test_actual_http_proposer_reviewer_owner_decision_and_revoked_cold_history(self):
@@ -631,9 +633,9 @@ class RoleWorkflowApiTests(unittest.IsolatedAsyncioTestCase):
                 release.set()
                 with self.assertRaises(asyncio.CancelledError):
                     await decision
-                result = await stopped
-                self.assertEqual(result.status_code, 200, result.text)
-                self.assertEqual(result.json()['result']['current']['phase'], 'cancelled')
+                outcome = await stopped
+                self.assertEqual(outcome.status_code, 200, outcome.text)
+                self.assertEqual(outcome.json()['result']['current']['phase'], 'cancelled')
                 from contextlib import closing
 
                 with closing(self.assets.store._conn()) as connection:

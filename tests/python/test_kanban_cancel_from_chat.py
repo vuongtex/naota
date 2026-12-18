@@ -2,11 +2,13 @@
 
     python tests/run.py kanban_cancel_from_chat
 
-Before this the chat tool `naota_task` could queue, answer, accept and fix work but not cancel it, so the owner had to
-open the Tasks page. Pinned here: op=cancel goes through the same `TasksFeature.cancel` as the page's button (a running
-job has its worker stopped, any other job moves to cancelled), the owner's reason lands in the job's log, an unknown
-id, a job of another brain and a job that already ended are refused, and the tool is gated exactly like op=fix.
-"""
+Before this the chat tool `naota_task` could queue, answer, accept and
+fix work but not cancel it, so the owner had to open the Tasks page.
+Pinned here: op=cancel goes through the same `TasksFeature.cancel` as
+the page's button (a running job has its worker stopped, any other job
+moves to cancelled), the owner's reason lands in the job's log, an
+unknown id, a job of another brain and a job that already ended are
+refused, and the tool is gated exactly like op=fix."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -38,7 +40,6 @@ def _feature(tmp_path):
     brain.mkdir(exist_ok=True)
     other.mkdir(exist_ok=True)
     deps = TasksDeps(
-        # A real folder is its own brain; anything else ("brain", "") is the default one, like main._brain_root.
         brain_root=lambda b: b if b and Path(b).is_dir() else str(brain),
         atomic_write_text=lambda p, t: None,
         execute_workflow=_no_workflow,
@@ -64,7 +65,7 @@ def _queued(feature, brain, title='Report'):
 
 
 def _log(feature, tid):
-    return [(e['event_type'], e['message']) for e in feature.store.list_events(tid, 50)]
+    return [(exc['event_type'], exc['message']) for exc in feature.store.list_events(tid, 50)]
 
 
 def _plugin():
@@ -83,7 +84,7 @@ def _ctx(vault):
     return Ctx()
 
 
-# ---------------------------------------------------------------- the shared service
+# == the shared service ==
 
 
 def test_cancel_moves_a_queued_job_and_logs_the_reason(tmp_path):
@@ -119,7 +120,6 @@ def test_cancel_refuses_unknown_other_brain_and_finished_jobs(tmp_path):
         assert feature.store.move(tid, final)
         r = asyncio.run(feature.cancel(tid, brain=brain))
         assert not r['ok'] and r['code'] == 'finished' and r['status'] == final, r
-        # A finished result is never turned into "cancelled" (an archived job would come back on the board).
         assert feature.store.get_task(tid)['status'] == final
 
 
@@ -137,18 +137,18 @@ def test_page_route_goes_through_the_shared_cancel(tmp_path):
     done = client.post('/kanban/task/cancel', data={'id': tid, 'brain': 'brain'}).json()
     assert done['ok'] is False and done['error']
 
-    calls = []
+    invocations = []
 
     async def spy(task_id, brain='', reason='', by='owner'):
-        calls.append((task_id, brain, reason, by))
+        invocations.append((task_id, brain, reason, by))
         return {'ok': True, 'cancelled': True, 'stopped': False}
 
     feature.cancel = spy
     client.post('/kanban/task/cancel', data={'id': 'k1', 'brain': ''})
-    assert calls == [('k1', 'brain', '', 'owner')], calls
+    assert invocations == [('k1', 'brain', '', 'owner')], invocations
 
 
-# ---------------------------------------------------------------- the chat tool
+# == the chat tool ==
 
 
 def test_chat_tool_cancels_a_queued_job(tmp_path, monkeypatch):
@@ -157,27 +157,29 @@ def test_chat_tool_cancels_a_queued_job(tmp_path, monkeypatch):
     m = _plugin()
     tid = _queued(feature, brain)
 
-    out = asyncio.run(m._chay({'op': 'cancel'}, _ctx(brain)))
-    assert out.startswith('ERROR') and 'op=list' in out, out
+    output = asyncio.run(m._chay({'op': 'cancel'}, _ctx(brain)))
+    assert output.startswith('ERROR') and 'op=list' in output, output
     assert feature.store.get_task(tid)['status'] == 'ready'
 
-    out = asyncio.run(m._chay({'op': 'cancel', 'id': tid, 'reason': 'khách đổi ý'}, _ctx(brain)))
-    assert out.startswith('Đã huỷ việc ' + tid), out
+    output = asyncio.run(m._chay({'op': 'cancel', 'id': tid, 'reason': 'khách đổi ý'}, _ctx(brain)))
+    assert output.startswith('Đã huỷ việc ' + tid), output
     assert feature.store.get_task(tid)['status'] == 'cancelled'
     assert any('operator cancel (chat): khách đổi ý' in msg for _ev, msg in _log(feature, tid))
 
-    out = asyncio.run(m._chay({'op': 'cancel', 'id': tid}, _ctx(brain)))
-    assert out.startswith('ERROR') and 'đã kết thúc' in out, out
+    output = asyncio.run(m._chay({'op': 'cancel', 'id': tid}, _ctx(brain)))
+    assert output.startswith('ERROR') and 'đã kết thúc' in output, output
 
-    out = asyncio.run(m._chay({'op': 'cancel', 'id': 'khong-co'}, _ctx(brain)))
-    assert out.startswith('ERROR') and 'không có việc khong-co' in out, out
+    output = asyncio.run(m._chay({'op': 'cancel', 'id': 'khong-co'}, _ctx(brain)))
+    assert output.startswith('ERROR') and 'không có việc khong-co' in output, output
 
     theirs = _queued(feature, other)
-    out = asyncio.run(m._chay({'op': 'cancel', 'id': theirs}, _ctx(brain)))
-    assert out.startswith('ERROR') and feature.store.get_task(theirs)['status'] == 'ready', out
+    output = asyncio.run(m._chay({'op': 'cancel', 'id': theirs}, _ctx(brain)))
+    assert (
+        output.startswith('ERROR') and feature.store.get_task(theirs)['status'] == 'ready'
+    ), output
 
-    out = asyncio.run(m._chay({'op': 'cancel', 'id': tid}, _ctx('')))
-    assert out.startswith('ERROR') and 'brain' in out
+    output = asyncio.run(m._chay({'op': 'cancel', 'id': tid}, _ctx('')))
+    assert output.startswith('ERROR') and 'brain' in output
 
 
 def test_chat_tool_stops_a_running_job_with_the_reason(tmp_path, monkeypatch):
@@ -187,23 +189,23 @@ def test_chat_tool_stops_a_running_job_with_the_reason(tmp_path, monkeypatch):
     tid = _queued(feature, brain)
 
     async def go():
-        started = asyncio.Event()
+        launched = asyncio.Event()
 
         async def execute(task):
-            started.set()
+            launched.set()
             await asyncio.sleep(60)
             return 'never', '', False, {}
 
         feature._execute = execute
         assert await feature._claim_and_spawn(tid)
         worker = feature._workers[tid]
-        await asyncio.wait_for(started.wait(), 5)
-        out = await m._chay({'op': 'cancel', 'id': tid, 'reason': 'too slow'}, _ctx(brain))
+        await asyncio.wait_for(launched.wait(), 5)
+        output = await m._chay({'op': 'cancel', 'id': tid, 'reason': 'too slow'}, _ctx(brain))
         await asyncio.gather(worker, return_exceptions=True)
-        return out
+        return output
 
-    out = asyncio.run(go())
-    assert out.startswith('Đã dừng và huỷ việc ' + tid), out
+    output = asyncio.run(go())
+    assert output.startswith('Đã dừng và huỷ việc ' + tid), output
     t = feature.store.get_task(tid)
     assert (
         t['status'] == 'cancelled' and t['block_reason'] == 'worker cancelled (chat): too slow'
@@ -212,7 +214,7 @@ def test_chat_tool_stops_a_running_job_with_the_reason(tmp_path, monkeypatch):
     assert not feature._cancel_reasons
 
 
-# ---------------------------------------------------------------- permission levels
+# == permission levels ==
 
 
 def test_cancel_is_gated_exactly_like_fix():
@@ -241,8 +243,9 @@ def test_cancel_is_gated_exactly_like_fix():
     for mode in ('full', 'auto', 'suggest', 'gated'):
         for bot in (False, True):
             assert outcome('cancel', mode, bot) == outcome('fix', mode, bot), (mode, bot)
-    # The levels themselves: the owner at full or auto may cancel; read-only, an ungated Team step and a customer bot
-    # below full may not.
+    # The levels themselves: the owner at full or auto may cancel;
+    # read-only, an ungated Team step and a customer bot below full may
+    # not.
     assert outcome('cancel', 'full') == (False, True)
     assert outcome('cancel', 'auto') == (False, True)
     assert outcome('cancel', 'suggest') == (True, False) and outcome('cancel', 'gated') == (
@@ -251,7 +254,6 @@ def test_cancel_is_gated_exactly_like_fix():
     )
     assert outcome('cancel', 'auto', bot=True) == (True, False)
     assert outcome('cancel', 'full', bot=True) == (False, True)
-    # Nothing to cap: cancel passes no level on to later work.
     assert plugins_host._cap_job_level('naota_task', {'op': 'cancel', 'id': 'k1'}, 'auto') == (
         {'op': 'cancel', 'id': 'k1'},
         '',

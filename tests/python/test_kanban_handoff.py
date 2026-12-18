@@ -1,17 +1,21 @@
-"""Kanban: steps only the owner can do go to "Left for you" instead of failing the job forever.
+"""Kanban: steps only the owner can do go to "Left for you" instead
+of failing the job forever.
 
-A field report: the specifier wrote done-criteria no
-worker can meet ("uploaded to Drive" for a 67.8 MB file past the hub's 10 MB cap, "92 voice lines listened to",
-"DeepSeek's proof pass is in" which is another job's step). Four finished jobs failed the check on every run, each
-burning a fix run and calling the owner. Now:
+A field report: the specifier wrote done-criteria no worker can
+meet ("uploaded to Drive" for a 67.8 MB file past the hub's 10
+MB cap, "92 voice lines listened to", "DeepSeek's proof pass is
+in" which is another job's step). Four finished jobs failed the
+check on every run, each burning a fix run and calling the
+owner. Now:
 
-- the specifier is told what the worker can reach and splits `acceptance` from a new `handoff` list;
+- the specifier is told what the worker can reach and splits
+  `acceptance` from a new `handoff` list;
 - the worker is told the handoff steps are not its job;
-- the checker can pass a job whose only misses are out of the worker's reach (and explained), moving them to handoff;
+- the checker can pass a job whose only misses are out of the
+  worker's reach (and explained), moving them to handoff;
 - the card and the chat report show "Left for you".
 
-    python tests/python/test_kanban_handoff.py
-"""
+    python tests/python/test_kanban_handoff.py"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -61,13 +65,13 @@ class _Cli:
         yield {'type': 'final', 'content': self.out}
 
 
-def _with_model(feature, monkeypatch, out, seen):
+def _with_model(feature, monkeypatch, out, observed):
     monkeypatch.setattr(aux_engine, 'read_spec', lambda *a, **k: {'provider': 'deepseek'})
     feature._base_cli = lambda *a, **k: _Cli(out)
     orig = feature._query
 
     async def query(cli, prompt):
-        seen.append(prompt)
+        observed.append(prompt)
         return await orig(cli, prompt)
 
     feature._query = query
@@ -86,12 +90,12 @@ def test_clean_lines_and_merge():
     assert clean_lines('not a list') == []
     assert clean_lines(['  a  ', '', 'a', {'x': 1}, 'b\n c']) == ['a', 'b c']
     assert merge_handoff(['a'], ['a', 'b']) == ['a', 'b']
-    assert len(clean_lines([str(i) for i in range(50)])) == 10
+    assert len(clean_lines([str(idx) for idx in range(50)])) == 10
 
 
 def test_specifier_is_told_what_the_worker_can_reach_and_returns_handoff(tmp_path, monkeypatch):
     feature, brain = _feature(tmp_path)
-    seen = []
+    observed = []
     out = json.dumps(
         {
             'intent': 'Make the deck',
@@ -104,7 +108,7 @@ def test_specifier_is_told_what_the_worker_can_reach_and_returns_handoff(tmp_pat
             ],
         }
     )
-    _with_model(feature, monkeypatch, out, seen)
+    _with_model(feature, monkeypatch, out, observed)
     root = feature._ensure(str(brain))
     task = {
         'id': 't1',
@@ -114,14 +118,14 @@ def test_specifier_is_told_what_the_worker_can_reach_and_returns_handoff(tmp_pat
         'idempotency_key': '',
         'execution_mode': 'auto',
     }
-    spec, err = asyncio.run(feature._specify(task))
-    assert not err
+    spec, failure = asyncio.run(feature._specify(task))
+    assert not failure
     assert spec['acceptance'] == ['exports/deck.pptx exists']
     assert spec[HANDOFF] == [
         'Upload exports/deck.pptx (67.8 MB) to the Drive folder',
         'Listen to the 92 lines',
     ]
-    prompt = seen[0]
+    prompt = observed[0]
     assert (
         'Engine: deepseek' in prompt and 'Shell (Bash): no' in prompt
     ), 'engine and shell are in the prompt'
@@ -145,10 +149,10 @@ def test_handoff_reaches_the_job_metadata_and_the_worker_prompt(tmp_path, monkey
     t = _run_once(feature, tid)
     assert t['metadata'].get(HANDOFF) == ['Listen to the 92 lines']
 
-    seen = []
-    _with_model(feature, monkeypatch, 'Done: exports/deck.pptx', seen)
+    observed = []
+    _with_model(feature, monkeypatch, 'Done: exports/deck.pptx', observed)
     asyncio.run(feature._execute(t))
-    assert 'LEFT FOR THE OWNER' in seen[0] and 'Listen to the 92 lines' in seen[0]
+    assert 'LEFT FOR THE OWNER' in observed[0] and 'Listen to the 92 lines' in observed[0]
     assert TasksFeature._card(t)['metadata'].get(HANDOFF) == [
         'Listen to the 92 lines'
     ], 'the card gets the list'
@@ -156,8 +160,8 @@ def test_handoff_reaches_the_job_metadata_and_the_worker_prompt(tmp_path, monkey
 
 def _check(tmp_path, monkeypatch, verdict):
     feature, brain = _feature(tmp_path)
-    seen = []
-    _with_model(feature, monkeypatch, json.dumps(verdict), seen)
+    observed = []
+    _with_model(feature, monkeypatch, json.dumps(verdict), observed)
     task = {
         'id': 't1',
         'brain_root': str(brain),
@@ -168,11 +172,11 @@ def _check(tmp_path, monkeypatch, verdict):
         feature._check_acceptance(
             task, 'Deck at exports/deck.pptx. Upload: 67.8 MB is over the 10 MB cap.'
         )
-    ), seen
+    ), observed
 
 
 def test_checker_passes_when_only_out_of_reach_steps_are_left(tmp_path, monkeypatch):
-    (passed, why, how), seen = _check(
+    (passed, why, how), observed = _check(
         tmp_path,
         monkeypatch,
         {
@@ -184,7 +188,7 @@ def test_checker_passes_when_only_out_of_reach_steps_are_left(tmp_path, monkeypa
     )
     assert (passed, how) == (True, 'ai')
     assert why == 'Upload exports/deck.pptx (67.8 MB) to Drive: over the 10 MB tool cap'
-    assert 'owner_only' in seen[0] and 'WHAT THE WORKER COULD REACH' in seen[0]
+    assert 'owner_only' in observed[0] and 'WHAT THE WORKER COULD REACH' in observed[0]
 
 
 def test_checker_still_fails_real_misses(tmp_path, monkeypatch):
@@ -194,7 +198,6 @@ def test_checker_still_fails_real_misses(tmp_path, monkeypatch):
         {'pass': False, 'missing': 'deck missing', 'owner_only': False, 'handoff': ['x']},
     )
     assert (passed, why, how) == (False, 'deck missing', 'ai')
-    # owner_only without saying what is left is not enough
     (passed, why, how), _ = _check(
         tmp_path / 'b',
         monkeypatch,
@@ -219,11 +222,11 @@ def test_a_job_passed_with_handoff_is_done_and_rings_with_left_for_you(tmp_path)
             {},
         )
 
-    async def check(task, result):
+    async def verify(task, result):
         return True, 'Upload exports/deck.pptx to Drive', 'ai'
 
     feature._execute = execute
-    feature._check_acceptance = check
+    feature._check_acceptance = verify
     root = feature._ensure(str(brain))
     tid = feature.store.enqueue(
         root,

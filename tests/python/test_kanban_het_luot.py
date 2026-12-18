@@ -1,11 +1,12 @@
-"""Việc Kanban vấp "gói thuê bao hết lượt": hoãn tới đúng mốc reset, không đốt lượt thử.
+"""Việc Kanban vấp "gói thuê bao hết lượt": hoãn tới đúng mốc
+reset, không đốt lượt thử.
 
     python tests/python/test_kanban_het_luot.py
 
-Bối cảnh: khung chat đã có limit_resume hẹn đúng giờ, còn
-hàng đợi chỉ có `_is_transient` khớp "429" rồi trả việc về ready ngay -> dispatcher nhặt lại
-sau 5 giây, 3 lượt thử cháy trong vài phút, việc nằm blocked vĩnh viễn dù 47 phút sau gói mở.
-"""
+Bối cảnh: khung chat đã có limit_resume hẹn đúng giờ, còn hàng
+đợi chỉ có `_is_transient` khớp "429" rồi trả việc về ready ngay
+-> dispatcher nhặt lại sau 5 giây, 3 lượt thử cháy trong vài
+phút, việc nằm blocked vĩnh viễn dù 47 phút sau gói mở."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -64,16 +65,12 @@ def test_store_not_before_hoan_viec_va_khong_dot_luot(tmp_path):
     )
     assert t['status'] == 'ready'
     assert abs(float(t['not_before']) - moc) < 1
-    # CANARY: lượt vấp hạn mức KHÔNG tính vào attempts (claim cộng 1, block trả lại 1).
     assert int(t['attempts']) == 0, t['attempts']
     assert 'het luot' in t['block_reason']
-    # Chưa tới giờ thì KHÔNG phải ứng viên, dù status là ready.
     assert store.next_candidate(root) is None
-    # Người dùng tự kéo việc thì bỏ mốc hoãn.
     assert store.move(tid, 'ready', 'operator')
     assert float(store.get_task(tid)['not_before']) == 0
     assert store.next_candidate(root)['id'] == tid
-    # Claim xoá mốc hoãn (không dính sang lần chạy sau).
     assert store.claim(tid, 'w2')
     assert float(store.get_task(tid)['not_before']) == 0
     store.close()
@@ -94,7 +91,6 @@ def test_store_khong_keep_attempt_van_tinh_luot(tmp_path):
         not_before=time.time() + 60,
         keep_attempt=False,
     )
-    # Hết lượt thử -> blocked hẳn, và mốc hoãn không được ghi cho việc đã chặn.
     assert t['status'] == 'blocked'
     assert float(t['not_before']) == 0
     store.close()
@@ -125,7 +121,6 @@ def test_cot_not_before_duoc_them_vao_kho_cu(tmp_path):
     db.commit()
     db.close()
     store = TaskStore(path)
-    # Kho cũ mở được, cột mới có, việc cũ vẫn là ứng viên (not_before mặc định 0).
     assert float(store.get_task('t_cu')['not_before']) == 0
     assert store.next_candidate('/b')['id'] == 't_cu'
     store.close()
@@ -138,7 +133,6 @@ def test_worker_nhan_dien_het_luot_va_hoan_dung_moc(tmp_path, monkeypatch):
     monkeypatch.setattr(aux_engine, 'read_spec', lambda: {'provider': 'antigravity-cli'})
     root = feature._ensure(str(brain))
 
-    # 1. Lỗi rõ ràng kèm mốc reset -> ready, not_before = mốc + trừ hao, KHÔNG tính lượt.
     hit = feature._het_luot("Error: You've hit your session limit · resets in 47 minutes", '')
     assert hit and hit.engine == 'antigravity-cli' and hit.reset_epoch > time.time()
     tid = feature.store.enqueue(root, 'IFRS', 'doc', capability='files', status='ready')
@@ -151,7 +145,6 @@ def test_worker_nhan_dien_het_luot_va_hoan_dung_moc(tmp_path, monkeypatch):
     assert 'Google Antigravity' in t['block_reason'] and 'Tự chạy lại' in t['block_reason']
     assert feature.store.next_candidate(root) is None  # dispatcher không nhặt lại sau 5 giây
 
-    # 2. 429 RESOURCE_EXHAUSTED không nói giờ -> hoãn khoảng cố định, CÓ tính lượt.
     hit2 = feature._het_luot('429 RESOURCE_EXHAUSTED: quota exceeded for quota metric', '')
     assert hit2 and not hit2.reset_epoch
     tid2 = feature.store.enqueue(root, 'Khac', 'lam', capability='files', status='ready')
@@ -165,19 +158,18 @@ def test_worker_nhan_dien_het_luot_va_hoan_dung_moc(tmp_path, monkeypatch):
         <= tasks_mod.LIMIT_UNKNOWN_WAIT_SECONDS + 5
     )
 
-    # 3. Câu hết lượt in ở chỗ KẾT QUẢ (không có error) vẫn nhận ra; bài viết thật có TRÍCH
-    #    câu đó thì không.
+    # 3. Câu hết lượt in ở chỗ KẾT QUẢ (không có error) vẫn nhận ra; bài viết
+    # thật có TRÍCH câu đó thì không.
     assert feature._het_luot('', "You've hit your session limit · resets 12pm (UTC)")
     bai = 'Khi gặp thông báo "You\'ve hit your session limit" thì nên chờ. ' * 12
     assert feature._het_luot('', bai) is None
-    # 4. Lỗi thường không phải hết lượt.
     assert feature._het_luot('TimeoutError: engine', '') is None
     feature.store.close()
 
 
 def test_block_giu_metadata_va_artifacts(tmp_path):
-    """Lỗi đã gặp: `_finish` ghi đè metadata_json bằng thứ được truyền, block() không truyền
-    gì -> điều kiện hoàn thành do specifier viết mất sạch sau một lần thử lại."""
+    """Lỗi đã gặp: `_finish` ghi đè metadata_json bằng thứ được truyền, block() không truyền gì ->
+    điều kiện hoàn thành do specifier viết mất sạch sau một lần thử lại."""
     store = TaskStore(tmp_path / 'q.sqlite3')
     root = str(tmp_path / 'brain')
     Path(root).mkdir()
@@ -202,7 +194,6 @@ def test_block_giu_metadata_va_artifacts(tmp_path):
 def test_muc_chay_giu_full_va_van_kep_muc_khac(tmp_path):
     assert TasksFeature._muc_chay('full', 'auto') == 'full'
     assert TasksFeature._muc_chay('full', 'suggest') == 'full'
-    # specifier không tự nâng quyền được
     assert TasksFeature._muc_chay('suggest', 'auto') == 'suggest'
     assert TasksFeature._muc_chay('auto', 'full') == 'auto'
     assert TasksFeature._muc_chay('auto', 'auto') == 'auto'
@@ -232,7 +223,8 @@ def test_worker_moc_qua_xa_thi_chan_han_kem_ly_do(tmp_path, monkeypatch):
 
 
 class _ErrorFinalCli:
-    """Claude Code ending a failed turn: some work, then a final flagged is_error."""
+    """Claude Code ending a failed turn: some work, then a final flagged
+    is_error."""
 
     def __init__(self, text):
         self.text = text
@@ -266,9 +258,11 @@ def _run_with_engine(tmp_path, monkeypatch, text):
 
 
 def test_error_final_with_unknown_wording_is_never_done(tmp_path, monkeypatch):
-    """Regression: a job that ran out of usage went to Done, its "result" being the
-    provider's message, because tasks._query ignored the final's is_error flag and the wording was
-    one limit_learner did not know. The flag alone must keep it out of Done."""
+    """Regression: a job that ran out of usage went to Done, its
+    "result" being the provider's message, because tasks._query
+    ignored the final's is_error flag and the wording was one
+    limit_learner did not know. The flag alone must keep it out
+    of Done."""
     t = _run_with_engine(
         tmp_path, monkeypatch, 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
     )
@@ -283,7 +277,6 @@ def test_error_final_out_of_extra_usage_waits_for_the_reset(tmp_path, monkeypatc
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không gọi pytest.
     import sys
 
     try:

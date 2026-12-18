@@ -1,12 +1,15 @@
-"""A `wf:` Kanban job whose step hits an exhausted plan waits for the reset instead of burning its attempts.
+"""A `wf:` Kanban job whose step hits an exhausted plan waits for
+the reset instead of burning its attempts.
 
     python tests/python/test_kanban_workflow_limit.py
 
-A workflow step turns "You've hit your limit · resets 4:40am" into a translated sentence before
-the queue sees it. The queue's parser could not read that sentence, and `_is_transient` matched the bare word "reset"
-in it, so the job went straight back to ready with no wait and spent all three attempts in about seven seconds. The
-step now hands the parsed reset point over in its `error` event, and the queue defers the job to that point.
-"""
+A workflow step turns "You've hit your limit · resets 4:40am"
+into a translated sentence before the queue sees it. The queue's
+parser could not read that sentence, and `_is_transient` matched
+the bare word "reset" in it, so the job went straight back to
+ready with no wait and spent all three attempts in about seven
+seconds. The step now hands the parsed reset point over in its
+`error` event, and the queue defers the job to that point."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -110,7 +113,6 @@ def test_step_limit_without_a_reset_time_waits_the_fixed_interval(tmp_path):
 
 
 def test_plan_limit_sentence_is_not_a_transient_network_error():
-    # The bare word "reset" used to make this look like a blip to retry at once.
     assert not TasksFeature._is_transient(TRANSLATED)
     assert TasksFeature._is_transient('ConnectionResetError: connection reset by peer')
     assert TasksFeature._is_transient('TimeoutError: timed out')

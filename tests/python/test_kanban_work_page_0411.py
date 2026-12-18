@@ -1,12 +1,14 @@
-"""Work page upgrade: a lighter board, follow-up notes, checking a job again, repeat-job hints,
-routing a job to an assistant and running small jobs light.
+"""Work page upgrade: a lighter board, follow-up notes, checking a
+job again, repeat-job hints, routing a job to an assistant and
+running small jobs light.
 
     python tests/python/test_kanban_work_page_0411.py
 
-Problem: the Work page was not very useful and often broken. The audit found the board shipped every
-job's full report every 3 seconds, showed the OLDEST finished jobs as History, and hid new jobs once 500 old ones
-piled up; a stopped or finished job could only be retried unchanged.
-"""
+Problem: the Work page was not very useful and often broken. The
+audit found the board shipped every job's full report every 3
+seconds, showed the OLDEST finished jobs as History, and hid new
+jobs once 500 old ones piled up; a stopped or finished job could
+only be retried unchanged."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -64,20 +66,20 @@ def _finish(store, tid, status='done', result='ok', metadata=None):
     return store.block(tid, 'w', 'transient', 'boom', result=result)
 
 
-# ---------------------------------------------------------------- board
+# == board ==
 
 
 def test_history_is_newest_first_and_new_jobs_are_never_hidden(tmp_path):
     feature, brain = _feature(tmp_path)
     root = feature._ensure(brain)
     s = feature.store
-    old = []
-    for i in range(25):
+    prior = []
+    for idx in range(25):
         tid = s.enqueue(
-            root, f'old {i}', 'x', capability='files', status='ready', dedupe_title=False
+            root, f'old {idx}', 'x', capability='files', status='ready', dedupe_title=False
         )
         _finish(s, tid)
-        old.append(tid)
+        prior.append(tid)
     time.sleep(0.01)
     newest = s.enqueue(root, 'newest done', 'x', capability='files', status='ready')
     _finish(s, newest)
@@ -98,12 +100,12 @@ def test_open_jobs_are_not_crowded_out_by_old_finished_ones(tmp_path):
     root = feature._ensure(brain)
     s = feature.store
     lists_cap = 5
-    for i in range(8):
+    for idx in range(8):
         _finish(
             s,
             s.enqueue(
                 root,
-                f'done {i}',
+                f'done {idx}',
                 'x',
                 capability='files',
                 status='ready',
@@ -112,8 +114,8 @@ def test_open_jobs_are_not_crowded_out_by_old_finished_ones(tmp_path):
             ),
         )
     late = s.enqueue(root, 'late low priority', 'x', capability='files', status='ready', priority=3)
-    got = s.board_lists(root, history_limit=3, cap=lists_cap)
-    assert [t['id'] for t in got['open']] == [late]
+    received = s.board_lists(root, history_limit=3, cap=lists_cap)
+    assert [t['id'] for t in received['open']] == [late]
     s.close()
 
 
@@ -142,7 +144,7 @@ def test_card_is_slim_and_unchanged_board_answers_unchanged(tmp_path):
     s.close()
 
 
-# ---------------------------------------------------------------- follow-up
+# == follow-up ==
 
 
 def test_followup_on_a_done_job_requeues_it_with_the_note_and_last_report(tmp_path):
@@ -202,7 +204,7 @@ def test_followup_on_a_blocked_job_runs_it_again(tmp_path):
     s.close()
 
 
-# ---------------------------------------------------------------- check again
+# == check again ==
 
 
 def _verify(feature, brain, tid, verdict):
@@ -237,13 +239,14 @@ def test_verify_marks_checked_or_sends_the_job_back_with_the_reason(tmp_path):
     _finish(s, bad_id, metadata=dict(meta))
     _verify(feature, brain, bad_id, (False, 'Only 2 sections in a.md', 'ai'))
     t = s.get_task(bad_id)
-    # not a question with no question in it. The owner asked for this check, so the job waits for the
-    # owner's pick (fix and run again, or accept as is) instead of an empty reply box.
+    # not a question with no question in it. The owner asked for
+    # this check, so the job waits for the owner's pick (fix and
+    # run again, or accept as is) instead of an empty reply box.
     assert t['status'] == 'blocked' and t['block_kind'] == 'acceptance_failed'
     assert 'Only 2 sections' in t['block_reason'] and t['metadata']['acceptance_check'] == 'failed'
     assert TasksFeature._cau_hoi_dang_cho(t) == ''
-    got, err = s.resolve_acceptance(bad_id, 'fix')
-    assert got and got['status'] == 'ready', err
+    received, failure = s.resolve_acceptance(bad_id, 'fix')
+    assert received and received['status'] == 'ready', failure
     s.close()
 
 
@@ -270,7 +273,7 @@ def test_verify_needs_a_finished_job_with_criteria(tmp_path):
     s.close()
 
 
-# ---------------------------------------------------------------- repeat-job hints
+# == repeat-job hints ==
 
 
 def test_a_job_asked_for_three_times_becomes_a_hint_until_dismissed(tmp_path):
@@ -287,10 +290,10 @@ def test_a_job_asked_for_three_times_becomes_a_hint_until_dismissed(tmp_path):
             created_by='chat',
         )
         _finish(s, tid)
-    for i in range(3):
+    for idx in range(3):
         s.enqueue(
             root,
-            f'Agent job {i} báo cáo doanh thu',
+            f'Agent job {idx} báo cáo doanh thu',
             'x',
             status='ready',
             created_by='agent:x',
@@ -318,7 +321,7 @@ def test_two_similar_jobs_are_not_a_hint(tmp_path):
     s.close()
 
 
-# ---------------------------------------------------------------- routing and light runs
+# == routing and light runs ==
 
 
 class _SpecCli:
@@ -333,7 +336,7 @@ class _SpecCli:
 
 
 def _specify(tmp_path, monkeypatch, out, roster):
-    seen = {}
+    observed = {}
     feature, brain = _feature(tmp_path, roster=lambda root: roster)
     monkeypatch.setattr(aux_engine, 'read_spec', lambda *a, **k: {'provider': 'anthropic-cli'})
 
@@ -344,7 +347,7 @@ def _specify(tmp_path, monkeypatch, out, roster):
     orig_query = feature._query
 
     async def query(cli, prompt):
-        seen['prompt'] = prompt
+        observed['prompt'] = prompt
         return await orig_query(cli, prompt)
 
     feature._query = query
@@ -356,9 +359,9 @@ def _specify(tmp_path, monkeypatch, out, roster):
         'intent': 'viết email',
         'idempotency_key': '',
     }
-    spec, err = asyncio.run(feature._specify(task))
+    spec, failure = asyncio.run(feature._specify(task))
     feature.store.close()
-    return spec, seen.get('prompt', '')
+    return spec, observed.get('prompt', '')
 
 
 ROSTER = [{'slug': 'viet-email', 'name': 'Viết email', 'role': 'Viết email bán hàng', 'key': 'k1'}]
@@ -402,10 +405,10 @@ def test_lighten_only_lowers_effort():
 
 
 def test_routed_job_runs_with_the_assistants_persona(tmp_path):
-    calls = []
+    invocations = []
 
     def persona(root, slug, key):
-        calls.append((slug, key))
+        invocations.append((slug, key))
         return '# VAI'
 
     feature, brain = _feature(tmp_path, persona=persona)
@@ -415,7 +418,7 @@ def test_routed_job_runs_with_the_assistants_persona(tmp_path):
         'idempotency_key': '',
         'metadata': {'agent': {'slug': 'viet-email', 'name': 'Viết email', 'key': 'k1'}},
     }
-    assert feature._persona(task, root) == '# VAI' and calls == [('viet-email', 'k1')]
+    assert feature._persona(task, root) == '# VAI' and invocations == [('viet-email', 'k1')]
     assert feature._persona({'brain_root': root, 'metadata': {}}, root) == ''
     feature.store.close()
 
@@ -442,7 +445,7 @@ def test_a_finished_run_records_how_long_it_took(tmp_path):
     feature.store.close()
 
 
-# ---------------------------------------------------------------- "Naota is asking you" vs "Naota is handling it"
+# == "Naota is asking you" vs "Naota is handling it" ==
 # Why: "Needs you" made low-tech owners anxious about stopped jobs they could not fix, and need not.
 
 
@@ -451,9 +454,9 @@ def _stopped_board(tmp_path):
     root = feature._ensure(brain)
     s = feature.store
     ids = {}
-    for name in ('question', 'permission', 'review', 'technical', 'limit'):
-        ids[name] = s.enqueue(root, name, 'x', capability='files', status='ready', max_attempts=1)
-        assert s.claim(ids[name], 'w')
+    for label in ('question', 'permission', 'review', 'technical', 'limit'):
+        ids[label] = s.enqueue(root, label, 'x', capability='files', status='ready', max_attempts=1)
+        assert s.claim(ids[label], 'w')
     s.ask(ids['question'], 'w', 'Which file?')
     s.block(ids['permission'], 'w', 'capability', 'needs to send for real')
     s.complete(ids['review'], 'w', 'draft', needs_approval=True)
@@ -473,7 +476,6 @@ def test_only_what_the_owner_alone_can_move_on_asks_for_them(tmp_path):
     assert 'không cần làm gì' in tech and 'ConnectionResetError' not in tech
     assert handled['limit']['calm'].startswith('Gói Claude hết lượt')
     assert all(t['waits_for_owner'] for t in ops['attention'])
-    # The raw error is still there for the drawer's technical detail.
     assert 'ConnectionResetError' in handled['technical']['block_reason']
     feature.store.close()
 
@@ -492,10 +494,10 @@ def test_a_technical_pause_is_reported_quietly_and_asks_nothing(tmp_path):
     import tasks as tasks_mod
 
     feature, brain = _feature(tmp_path)
-    sent = []
+    dispatched = []
 
     async def report(chat_id, text, quiet=False, **kw):
-        sent.append({'text': text, 'quiet': quiet})
+        dispatched.append({'text': text, 'quiet': quiet})
         return True
 
     feature.deps.report = report
@@ -524,9 +526,9 @@ def test_a_technical_pause_is_reported_quietly_and_asks_nothing(tmp_path):
         await asyncio.sleep(0.3)
 
     asyncio.run(go())
-    tech = [m for m in sent if 'Sync sheet' in m['text']]
-    perm = [m for m in sent if 'Post the article' in m['text']]
-    assert len(tech) == 1 and len(perm) == 1, sent
+    tech = [m for m in dispatched if 'Sync sheet' in m['text']]
+    perm = [m for m in dispatched if 'Post the article' in m['text']]
+    assert len(tech) == 1 and len(perm) == 1, dispatched
     assert tech[0]['quiet'] is True and 'không cần làm gì' in tech[0]['text']
     assert '⚠' not in tech[0]['text'] and 'cần bạn xem' not in tech[0]['text']
     assert tech[0]['text'].index('không cần làm gì') < tech[0]['text'].index('HTTP 502')

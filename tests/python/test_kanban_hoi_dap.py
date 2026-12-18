@@ -1,9 +1,11 @@
-"""Việc Kanban dừng lại hỏi, chủ trả lời, việc chạy tiếp với câu trả lời.
+"""Việc Kanban dừng lại hỏi, chủ trả lời, việc chạy tiếp với câu
+trả lời.
 
-Trước bản này `[[NEEDS_INPUT]]` chặn được việc nhưng không có chỗ trả lời: bấm Thử lại là chạy
-lại từ đầu mà không ai nói cho worker câu trả lời, nên nó hỏi lại y hệt. Ý tưởng `ask_user` của
-OpenMuse: câu hỏi là một trạng thái của việc, câu trả lời được nạp vào lần chạy sau.
-"""
+Trước bản này `[[NEEDS_INPUT]]` chặn được việc nhưng không có
+chỗ trả lời: bấm Thử lại là chạy lại từ đầu mà không ai nói cho
+worker câu trả lời, nên nó hỏi lại y hệt. Ý tưởng `ask_user` của
+OpenMuse: câu hỏi là một trạng thái của việc, câu trả lời được
+nạp vào lần chạy sau."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
 import asyncio
@@ -46,13 +48,13 @@ def _feature(tmp_path, report):
 
 
 def _sent():
-    calls = []
+    invocations = []
 
     async def report(chat_id, text, **kw):
-        calls.append({'chat_id': chat_id, 'text': text, **kw})
+        invocations.append({'chat_id': chat_id, 'text': text, **kw})
         return True
 
-    return calls, report
+    return invocations, report
 
 
 def _run_once(feature, tid, result):
@@ -81,7 +83,7 @@ def _new_task(feature, brain, chat_id='web:sess-1'):
 
 
 def test_hoi_luu_cau_hoi_va_bao_rieng_mot_lan(tmp_path):
-    calls, report = _sent()
+    invocations, report = _sent()
     feature, brain = _feature(tmp_path, report)
     tid = _new_task(feature, brain)
 
@@ -96,9 +98,8 @@ def test_hoi_luu_cau_hoi_va_bao_rieng_mot_lan(tmp_path):
     assert 'Đã soạn xong báo giá' in qa[0]['progress'] and 'a' not in qa[0]
     assert task['attempts'] == 1
 
-    # Báo RIÊNG về đúng người giao việc, có câu hỏi, có khoá chống trùng theo câu hỏi.
-    assert len(calls) == 1, calls
-    c = calls[0]
+    assert len(invocations) == 1, invocations
+    c = invocations[0]
     assert c['chat_id'] == 'web:sess-1'
     assert 'Gửi cho khách nào' in c['text'] and tid in c['text']
     assert c['viec']['status'] == 'hoi' and c['viec']['id'] == tid
@@ -108,38 +109,38 @@ def test_hoi_luu_cau_hoi_va_bao_rieng_mot_lan(tmp_path):
 
 
 def test_tra_loi_dua_viec_ve_hang_doi_khong_ton_luot_va_nap_vao_prompt(tmp_path):
-    calls, report = _sent()
+    invocations, report = _sent()
     feature, brain = _feature(tmp_path, report)
     tid = _new_task(feature, brain)
     _run_once(feature, tid, 'Đã soạn xong báo giá.\n[[NEEDS_INPUT]] Gửi cho khách nào?')
     before = feature.store.get_task(tid)['attempts']
 
-    out = asyncio.run(feature.answer(tid, 'Gửi chị Lan, qua Zalo', brain=str(brain)))
-    assert out['ok'] and out['status'] == 'ready', out
+    output = asyncio.run(feature.answer(tid, 'Gửi chị Lan, qua Zalo', brain=str(brain)))
+    assert output['ok'] and output['status'] == 'ready', output
     task = feature.store.get_task(tid)
     assert task['status'] == 'ready' and task['block_kind'] == '' and task['block_reason'] == ''
     assert task['metadata']['qa'][-1]['a'] == 'Gửi chị Lan, qua Zalo'
-    assert any(e['event_type'] == 'answered' for e in feature.store.list_events(tid))
+    assert any(exc['event_type'] == 'answered' for exc in feature.store.list_events(tid))
 
-    # Trả lời lần hai cho câu đã trả lời: từ chối, không chạy lại việc thêm lần nữa.
     again = asyncio.run(feature.answer(tid, 'Gửi anh Minh', brain=str(brain)))
     assert not again['ok']
 
-    # Lần chạy kế: lượt thử KHÔNG tăng so với lần chạy đã hỏi, và prompt mang câu hỏi, câu trả
-    # lời cùng phần lần trước đã làm.
+    # Lần chạy kế: lượt thử KHÔNG tăng so với lần chạy đã hỏi,
+    # và prompt mang câu hỏi, câu trả lời cùng phần lần trước đã
+    # làm.
     claimed = feature.store.claim(tid, 'w-2')
     assert claimed['attempts'] == before
-    seen = {}
+    observed = {}
 
     async def query(cli, prompt):
-        seen['prompt'] = prompt
+        observed['prompt'] = prompt
         return 'Đã gửi báo giá cho chị Lan.', '', []
 
     del feature._execute  # bỏ bản giả của _run_once, chạy _execute thật để đọc prompt
     feature._base_cli = lambda *a, **k: type('Cli', (), {})()
     feature._query = query
     asyncio.run(feature._execute(claimed))
-    p = seen['prompt']
+    p = observed['prompt']
     assert 'HỎI ĐÁP VỚI CHỦ' in p
     assert 'Gửi cho khách nào?' in p and 'Gửi chị Lan, qua Zalo' in p
     assert 'Đã soạn xong báo giá' in p and 'KHÔNG làm lại' in p
@@ -147,7 +148,7 @@ def test_tra_loi_dua_viec_ve_hang_doi_khong_ton_luot_va_nap_vao_prompt(tmp_path)
 
 
 def test_hoi_nhieu_lan_giu_lich_su_theo_thu_tu(tmp_path):
-    calls, report = _sent()
+    invocations, report = _sent()
     feature, brain = _feature(tmp_path, report)
     tid = _new_task(feature, brain)
     _run_once(feature, tid, '[[NEEDS_INPUT]] Gửi cho khách nào?')
@@ -162,23 +163,20 @@ def test_hoi_nhieu_lan_giu_lich_su_theo_thu_tu(tmp_path):
     ]
     khoi = TasksFeature._hoi_dap(task)
     assert khoi.index('Chị Lan') < khoi.index('Đã gồm VAT')
-    # Hai câu hỏi khác nhau là hai tin báo, mỗi tin một khoá riêng.
-    keys = [c['dedup'] for c in calls if c.get('viec', {}).get('status') == 'hoi']
+    keys = [c['dedup'] for c in invocations if c.get('viec', {}).get('status') == 'hoi']
     assert len(keys) == 2 and keys[0] != keys[1]
     assert task['attempts'] == 0
 
-    # Worker hỏi lại ĐÚNG câu cũ sau khi đã được trả lời: lượt mới, khoá mới, vẫn báo.
     _run_once(feature, tid, '[[NEEDS_INPUT]] Gửi cho khách nào?')
-    keys = [c['dedup'] for c in calls if c.get('viec', {}).get('status') == 'hoi']
+    keys = [c['dedup'] for c in invocations if c.get('viec', {}).get('status') == 'hoi']
     assert len(keys) == 3 and len(set(keys)) == 3
     feature.store.close()
 
 
 def test_tra_loi_bi_tu_choi_dung_luc(tmp_path):
-    calls, report = _sent()
+    invocations, report = _sent()
     feature, brain = _feature(tmp_path, report)
     tid = _new_task(feature, brain)
-    # Việc chưa hỏi gì thì không nhận câu trả lời.
     assert not asyncio.run(feature.answer(tid, 'gì đó', brain=str(brain)))['ok']
     _run_once(feature, tid, '[[NEEDS_INPUT]] Gửi cho khách nào?')
     assert not asyncio.run(feature.answer(tid, '   ', brain=str(brain)))['ok']
@@ -195,8 +193,8 @@ def test_viec_ket_tu_ban_cu_van_tra_loi_duoc(tmp_path):
     tid = store.enqueue(root, 'Cũ', 'việc cũ', capability='files', status='ready')
     store.claim(tid, 'w')
     store.block(tid, 'w', 'needs_input', 'Thiếu số tài khoản nhận tiền')
-    task, err = store.answer(tid, 'VCB 0123')
-    assert not err and task['status'] == 'ready'
+    task, failure = store.answer(tid, 'VCB 0123')
+    assert not failure and task['status'] == 'ready'
     assert task['metadata']['qa'] == [dict(task['metadata']['qa'][0])]
     assert task['metadata']['qa'][0]['q'] == 'Thiếu số tài khoản nhận tiền'
     assert task['metadata']['qa'][0]['a'] == 'VCB 0123'
@@ -204,9 +202,11 @@ def test_viec_ket_tu_ban_cu_van_tra_loi_duoc(tmp_path):
 
 
 def test_a_failed_acceptance_check_is_not_a_question_for_the_owner(tmp_path):
-    # this used to become a "needs your answer" card holding only the checker's reason.
-    # Now the first miss goes back to the worker, the second waits for the owner's buttons, never a reply box.
-    calls, report = _sent()
+    # this used to become a "needs your answer" card holding
+    # only the checker's reason. Now the first miss goes back to
+    # the worker, the second waits for the owner's buttons,
+    # never a reply box.
+    invocations, report = _sent()
     feature, brain = _feature(tmp_path, report)
     tid = _new_task(feature, brain)
 
@@ -237,7 +237,7 @@ def _plugin():
 def test_tool_naota_task_op_answer(tmp_path, monkeypatch):
     import tasks as tasks_mod
 
-    calls, report = _sent()
+    invocations, report = _sent()
     feature, brain = _feature(tmp_path, report)
     monkeypatch.setattr(tasks_mod, 'current', lambda: feature)
     m = _plugin()
@@ -249,18 +249,14 @@ def test_tool_naota_task_op_answer(tmp_path, monkeypatch):
 
     a = _new_task(feature, brain)
     _run_once(feature, a, '[[NEEDS_INPUT]] Gửi cho khách nào?')
-    # list cho model thấy việc nào đang chờ trả lời và câu hỏi là gì.
     ds = asyncio.run(m._chay({'op': 'list'}, Ctx()))
     assert 'CHỜ TRẢ LỜI: Gửi cho khách nào?' in ds
 
-    # Đúng một việc đang chờ: thiếu id vẫn chuyển đúng việc đó.
-    out = asyncio.run(m._chay({'op': 'answer', 'answer': 'Chị Lan'}, Ctx()))
-    assert out.startswith('Đã chuyển câu trả lời cho việc ' + a), out
+    output = asyncio.run(m._chay({'op': 'answer', 'answer': 'Chị Lan'}, Ctx()))
+    assert output.startswith('Đã chuyển câu trả lời cho việc ' + a), output
     assert feature.store.get_task(a)['metadata']['qa'][-1]['a'] == 'Chị Lan'
-    # Điều phối đang tắt: phải nói thẳng việc chỉ nằm xếp hàng.
-    assert 'AI tự vận hành' in out
+    assert 'AI tự vận hành' in output
 
-    # Hai việc cùng chờ: không đoán, trả danh sách để model hỏi lại.
     b = feature.store.enqueue(
         feature._ensure(str(brain)),
         'Đăng bài',
@@ -273,10 +269,10 @@ def test_tool_naota_task_op_answer(tmp_path, monkeypatch):
     )
     _run_once(feature, b, '[[NEEDS_INPUT]] Đăng lúc mấy giờ?')
     _run_once(feature, c, '[[NEEDS_INPUT]] Ngân sách bao nhiêu?')
-    out = asyncio.run(m._chay({'op': 'answer', 'answer': '8 giờ tối'}, Ctx()))
-    assert out.startswith('ERROR') and b in out and c in out
-    out = asyncio.run(m._chay({'op': 'answer', 'id': b, 'answer': '8 giờ tối'}, Ctx()))
-    assert out.startswith('Đã chuyển'), out
+    output = asyncio.run(m._chay({'op': 'answer', 'answer': '8 giờ tối'}, Ctx()))
+    assert output.startswith('ERROR') and b in output and c in output
+    output = asyncio.run(m._chay({'op': 'answer', 'id': b, 'answer': '8 giờ tối'}, Ctx()))
+    assert output.startswith('Đã chuyển'), output
     assert 'ERROR' in asyncio.run(m._chay({'op': 'answer', 'id': 't_khac', 'answer': 'x'}, Ctx()))
     feature.store.close()
 
