@@ -166,7 +166,7 @@ check(
 check(
   "Naota Core's Jobs tab has no Assign button and its own empty line",
   ws.includes('noAssign: !!entry.system,') &&
-    aj.includes('if (ui.noAssign) return "";') &&
+    aj.includes("if (ui.noAssign) return '';") &&
     vi['ajobs.empty_core'] &&
     en['ajobs.empty_core'],
 );
