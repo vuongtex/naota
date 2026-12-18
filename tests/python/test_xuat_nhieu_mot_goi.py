@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory() as td:
 # ---- 4. Dây nối endpoint + UI ----
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check('/export nhận slug CSV (chọn nhiều)', 'str(slug or "").split(",")' in src)
-check('/export có trần số lượng', 'len(slugs) > 200' in src)
+check('/export có trần số lượng', '1 <= len(slugs) <= 200' in src)
 
 sj = (ROOT / 'dashboard' / 'studio.js').read_text(encoding='utf-8')
 check(

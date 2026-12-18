@@ -12003,260 +12003,278 @@ def _rules_without_owner(rules, where):
     return kept
 
 def _ghi_muc_bo_nho_agent(brain, slug, header, items, cap, key=None, refresh=False):
-    """Ghi bullet vào MỘT mục của memory/agents/<slug>/MEMORY.md (agent_rules.merge_bullets).
+    """Merge bullet lines into one section of memory/agents/<slug>/MEMORY.md.
 
-    Chốt chặn chung cho mọi lần ghi (sự cố đã gặp, luật Zalo không markdown biến mất): mọi dòng
-    nằm ngoài mục Bài học phải còn nguyên sau khi ghi, gồm phần chủ viết tay và mục Luật chủ
-    dặn. Thiếu dù một dòng là KHÔNG ghi, thà mất một bài học còn hơn mất một luật của chủ."""
+    Guard shared by every writer: each line that lives outside the self-learned Lessons section (the owner's
+    hand-written text, the owner rules section) must survive the merge. If even one would vanish the file is left
+    untouched; losing a lesson is cheaper than losing a rule the owner gave."""
     if not items:
         return
     try:
-        f = _brain_memory_dir(brain) / "agents" / slug / "MEMORY.md"
-        f.parent.mkdir(parents=True, exist_ok=True)
-        text = f.read_text(encoding="utf-8") if f.exists() else ""
-        moi = agent_rules.merge_bullets(text, header, items, cap=cap, key=key, refresh=refresh)
-        mat = agent_rules.missing_owner_lines(text, moi, [_BAI_HOC_HEADER])
-        if mat:
-            print(f"[agent-memory] chặn ghi {header} ({slug}): làm rơi {len(mat)} dòng của chủ",
+        memory_file = _brain_memory_dir(brain) / "agents" / slug / "MEMORY.md"
+        memory_file.parent.mkdir(parents=True, exist_ok=True)
+        before = memory_file.read_text(encoding="utf-8") if memory_file.exists() else ""
+        after = agent_rules.merge_bullets(before, header, items, cap=cap, key=key, refresh=refresh)
+        lost = agent_rules.missing_owner_lines(before, after, [_BAI_HOC_HEADER])
+        if lost:
+            print(f"[agent-memory] refused to write {header} for {slug}: {len(lost)} owner line(s) would be lost",
                   file=sys.stderr)
             return
-        _atomic_write_text(f, moi.rstrip() + "\n")
-    except Exception as e:
-        print(f"[agent-memory] ghi bộ nhớ lỗi ({slug}): {e}", file=sys.stderr)
+        _atomic_write_text(memory_file, after.rstrip() + "\n")
+    except Exception as exc:
+        print(f"[agent-memory] could not update memory of {slug}: {exc}", file=sys.stderr)
 
 
 def _ghi_bai_hoc(brain, slug, lessons):
-    """Ghi bài học vào mục tự học của MEMORY.md. Vùng NGOÀI mục là của chủ - giữ nguyên
-    từng ký tự. Trong mục: loại trùng (chuẩn hoá bỏ dấu câu/hoa thường) rồi cắt về
-    _BAI_HOC_TRAN dòng mới nhất.
+    """Store self-learned lessons in their own section; the rest of MEMORY.md belongs to the owner and stays byte for
+    byte. Duplicates (compared after dropping punctuation and case) collapse, and only the newest _BAI_HOC_TRAN
+    lines remain.
 
-    The same situation and action seen again is one lesson: it moves to the newest place with the new evidence, so a
-    lesson that keeps proving true is not pushed out of the window by newer ones."""
-    _ghi_muc_bo_nho_agent(brain, slug, _BAI_HOC_HEADER, lessons, _BAI_HOC_TRAN,
-                          key=lesson_format.dedup_text, refresh=True)
+    A lesson seen again is refreshed in place: it moves to the newest slot with its new evidence, so a lesson that
+    keeps proving true is never pushed out by newer ones."""
+    _ghi_muc_bo_nho_agent(
+        brain, slug, _BAI_HOC_HEADER, lessons, _BAI_HOC_TRAN,
+        key=lesson_format.dedup_text, refresh=True,
+    )
 
 
 def _ghi_luat_chu(brain, slug, rules):
-    """Ghi luật CHỦ dặn vào mục "## Luật chủ dặn": chống trùng, KHÔNG có trần, không bao giờ
-    bị đẩy ra. Trước đây luật của chủ chỉ có đường NAOTA_LESSON, nên trôi khỏi cửa sổ 15
-    dòng sau 15 bài học khác."""
+    """Store the owner's own rules under "## Luật chủ dặn": deduplicated, no cap, never rotated out (they used to ride
+    the NAOTA_LESSON path and slid out of the 15-line window)."""
     _ghi_muc_bo_nho_agent(brain, slug, agent_rules.OWNER_RULES_HEADER, rules, None)
 
 def _agent_run_task_text(task) -> str:
-    """The owner's own request, without the blocks Naota put in front of it.
+    """What the owner actually typed, with Naota's prepended blocks peeled off.
 
-    A chat turn reaches the agent with a recall block ([NHỚ LẠI TỪ CÁC CUỘC TRÒ CHUYỆN TRƯỚC: ...]) and the dashboard's
-    context blocks ([NGỮ CẢNH GIAO DIỆN: ...], open file, attachments) in front. Logged as they were, old chat excerpts
-    landed in agents/<slug>/runs/ and came back as fresh memories. Nothing left after stripping keeps the original."""
-    raw = str(task or "")
+    Chat turns arrive wrapped in a recall block and the dashboard's context blocks (UI context, open file,
+    attachments). Logging them verbatim put old chat excerpts into agents/<slug>/runs/, which later resurfaced as new
+    memories. When peeling leaves nothing, the original text is kept."""
+    original = str(task or "")
+    text = original
     try:
-        clean = raw
-        for _ in range(4):   # the recall block sits in front of the dashboard's blocks, but take either order
-            nxt = share_render.chu_nguoi_go(chat_recall.strip_block(clean.lstrip()))
-            if nxt == clean:
+        # Either block may come first, so peel repeatedly until nothing changes (bounded).
+        for _attempt in range(4):
+            peeled = share_render.chu_nguoi_go(chat_recall.strip_block(text.lstrip()))
+            if peeled == text:
                 break
-            clean = nxt
+            text = peeled
     except Exception:
-        clean = raw
-    return clean or raw
+        text = original
+    return text or original
 
 
 def _log_agent_run(brain, slug, task, out):
-    task = _agent_run_task_text(task)
+    request = _agent_run_task_text(task)
     try:
-        d = _brain_memory_dir(brain) / "agents" / slug / "runs"
-        d.mkdir(parents=True, exist_ok=True)
-        from datetime import datetime, timezone, timedelta
-        now = localefmt.now()
-        with open(d / f"{now.strftime('%Y-%m-%d')}.md", "a", encoding="utf-8") as fh:
-            # Cắt CẢ task: prompt bước workflow sau vòng retry có thể ôm cả kết quả cũ
-            # (out[:8000] nối vào), không cắt là một lượt chạy phình cả chục KB nhật ký.
-            fh.write(f"\n## {now.strftime('%H:%M')}\n**Task:** {task[:2000]}\n\n**Kết quả:** {out[:1500]}\n")
+        runs_dir = _brain_memory_dir(brain) / "agents" / slug / "runs"
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        stamp = localefmt.now()
+        # The task is capped too: a workflow step retried with the previous output appended can be many KB long.
+        entry = (f"\n## {stamp.strftime('%H:%M')}\n"
+                 f"**Task:** {request[:2000]}\n\n"
+                 f"**Kết quả:** {out[:1500]}\n")
+        with open(runs_dir / f"{stamp.strftime('%Y-%m-%d')}.md", "a", encoding="utf-8") as log:
+            log.write(entry)
     except Exception:
         pass
 
-# ---- Agents ----
-# ---- Lõi dùng chung cho route VÀ cho Telegram ----
-# Trước đây khối Telegram gọi THẲNG các route handler như hàm Python thường
-# (await list_agents(brain), await provider_models(provider=pid)...). Chạy được, nhưng
-# là một quả bom hẹn giờ: tham số mặc định của handler là đối tượng fastapi Query, nên
-# ngày nào có người gọi thiếu đối số thì `brain` trở thành một Query object, `_brain_root`
-# nhận vào rồi `os.path.isdir(Query)` ném TypeError. Nay handler chỉ còn là lớp vỏ HTTP
-# mỏng bọc quanh hàm thuần bên dưới, và Telegram gọi thẳng hàm thuần đó.
+# ==== Agents ====
+# Route handlers below are thin HTTP shells over plain functions (agents_index, skills_index, ...). Telegram calls the
+# plain functions: calling a handler directly leaves fastapi Query objects in place of missing arguments, and a Query
+# object passed on as `brain` blows up deep inside path handling.
 
 def agents_index(brain: str, *, kem_prompt: bool = True) -> list:
-    """Danh sách agent của một brain. Lõi thuần, dùng chung cho GET /agents và Telegram.
+    """Every agent of a brain, for GET /agents and Telegram alike.
 
-    `kem_prompt=False` bỏ system prompt ra khỏi từng mục. Đo trên một brain 14 trợ lý:
-    366 KB có prompt, 2.9 KB không - tức 99% số byte là thứ DANH SÁCH không bao giờ hiện.
-    Cột trái trang Cộng sự chỉ cần tên/vai/nhóm/avatar, còn prompt thì chỉ MỘT trợ lý đang
-    mở trong trình sửa mới cần, và nó đi lấy riêng qua GET /agents/get. Trên máy dev chạy
-    localhost thì 366 KB không thấy gì, qua mạng nhà là cả giây trắng cột trái.
-    """
-    out = []
-    for f in sorted(_agents_dir(brain).glob("*.md")):
-        if naota_core.is_core_slug(f.stem):
-            continue   # reserved for the system assistant (GET /agents adds it first)
-        meta, body = _read_md(f)
-        out.append({"slug": f.stem, "name": meta.get("name", f.stem),
-                    "role": meta.get("role", ""), "skills": meta.get("skills", []) or [],
-                    "model": meta.get("model", ""), **_agent_tag_fields(meta),
-                    "model_provider": meta.get("model_provider", ""),
-                    "chatgpt_voice": meta.get("chatgpt_voice", ""),
-                    "pinned": bool(meta.get("pinned")),
-                    "avatar": agent_avatar.for_agent(meta, f.stem)})
+    `kem_prompt=False` leaves out each system prompt. Prompts are almost the whole payload (hundreds of KB on a
+    brain with a dozen assistants) while the Partners list only shows name, role, group and face; the editor fetches
+    the one prompt it needs from GET /agents/get."""
+    rows = []
+    for md in sorted(_agents_dir(brain).glob("*.md")):
+        slug = md.stem
+        if naota_core.is_core_slug(slug):
+            continue  # the system assistant is prepended by GET /agents itself
+        meta, body = _read_md(md)
+        row = {
+            "slug": slug,
+            "name": meta.get("name", slug),
+            "role": meta.get("role", ""),
+            "skills": meta.get("skills", []) or [],
+            "model": meta.get("model", ""),
+            **_agent_tag_fields(meta),
+            "model_provider": meta.get("model_provider", ""),
+            "chatgpt_voice": meta.get("chatgpt_voice", ""),
+            "pinned": bool(meta.get("pinned")),
+            "avatar": agent_avatar.for_agent(meta, slug),
+        }
         if kem_prompt:
-            out[-1]["prompt"] = body
-    # last_chat_at: mốc chat gần nhất với agent này. `moc_cap_nhat_theo_kenh` là hàm của
-    # Task 3 (SessionStore), CHƯA tồn tại nếu Task 2 chạy trước - try/except rơi về {} để
-    # Task 2 tự đứng vững một mình; nhớ quay lại kiểm khi Task 3 xong.
+            row["prompt"] = body
+        rows.append(row)
+    # Last chat time per agent channel; an older session store without this helper just yields zeros.
     try:
-        moc = get_store().moc_cap_nhat_theo_kenh(_brain_keys(brain), "agent:")
+        last_seen = get_store().moc_cap_nhat_theo_kenh(_brain_keys(brain), "agent:")
     except Exception:
-        moc = {}
-    for a in out:
-        a["last_chat_at"] = float(moc.get("agent:" + a["slug"], 0) or 0)
-    return out
+        last_seen = {}
+    for row in rows:
+        row["last_chat_at"] = float(last_seen.get("agent:" + row["slug"], 0) or 0)
+    return rows
 
-# `def` thường chứ không `async def`: bốn route mà tab Cài đặt trợ lý cần
-# (/agents, /agents/get, /skills, /settings) chỉ đọc file và cấu hình đồng bộ. Để `async def`
-# là chúng chạy thẳng trên event loop, nên hễ một lượt chat đang chạy là chúng xếp hàng, quá
-# 12 giây thì trình sửa báo "Không tải được trợ lý này" dù trợ lý vẫn nằm nguyên đó.
-# Còn `def` thì FastAPI chạy ở threadpool, không phải chờ loop.
+# Plain `def` on purpose for the routes the assistant editor loads (/agents, /agents/get, /skills, /settings): they
+# only do synchronous file and config reads, and as `async def` they would queue behind a busy chat turn on the event
+# loop until the editor timed out. FastAPI runs a plain `def` in its threadpool instead.
 @app.get("/agents")
 def list_agents(brain: str = Query("brain"), prompt: int = Query(1), system: int = Query(0)):
-    """`prompt=0` = danh sách NHẸ, không kèm system prompt của từng trợ lý.
+    """`prompt=0` asks for the light list without system prompts.
 
-    Mặc định vẫn kèm: một dashboard cũ còn nằm trong cache trình duyệt vẫn đọc `prompt` từ
-    đây để đổ vào ô sửa, và trả về rỗng cho nó là bấm Lưu một cái mất trắng prompt.
-    """
-    ds = agents_index(brain, kem_prompt=bool(prompt))
-    # `system=1` (the Partners page): Naota Core first. Pickers that need a brain agent FILE (team members,
-    # chatbots, the "/" menu) do not ask for it, so they never offer the system assistant.
-    return {"agents": ([_naota_core_entry(brain)] if system else []) + ds}
+    The default still includes them: an old dashboard cached in a browser fills its editor from this list, and an
+    empty prompt there would be saved over the real one."""
+    agents = agents_index(brain, kem_prompt=bool(prompt))
+    # Only the Partners page passes system=1; pickers that need a real agent file never see Naota Core.
+    head = [_naota_core_entry(brain)] if system else []
+    return {"agents": head + agents}
 
 
 def _naota_core_entry(brain: str) -> dict:
-    """Naota Core's row for GET /agents: always first, with the system flags."""
+    """The Naota Core row of GET /agents (listed first, carries the system flags)."""
     try:
-        moc = get_store().moc_cap_nhat_theo_kenh(_brain_keys(brain), "agent:")
+        last_seen = get_store().moc_cap_nhat_theo_kenh(_brain_keys(brain), "agent:")
     except Exception:
-        moc = {}
+        last_seen = {}
     root = _brain_root(brain)
-    e = naota_core.list_entry(moc.get(naota_core.CHANNEL, 0), root=root)
-    meta = naota_core.read_core(root)[0]
-    e["role"] = naota_core.role_text(meta, localefmt.chu)
-    e["avatar"] = agent_avatar.for_agent(meta, naota_core.SLUG)   # the face picked on its card, else the stable one
-    # the agent editor shows Naota Core's model (its pin, empty = the main model) and its own level.
-    mcfg = cfgmod.read_settings().get("model", {})
-    pin = _core_pin(mcfg)
-    e["model"], e["model_provider"] = pin.get("model") or "", pin.get("provider") or ""
-    e["reasoning"] = _core_reasoning(mcfg)
+    entry = naota_core.list_entry(last_seen.get(naota_core.CHANNEL, 0), root=root)
+    core_meta = naota_core.read_core(root)[0]
+    entry["role"] = naota_core.role_text(core_meta, localefmt.chu)
+    # Face chosen on its card, or the stable default.
+    entry["avatar"] = agent_avatar.for_agent(core_meta, naota_core.SLUG)
+    # The editor shows its pinned model (empty = follows the main model) and its own reasoning level.
+    model_cfg = cfgmod.read_settings().get("model", {})
+    pinned = _core_pin(model_cfg)
+    entry["model"] = pinned.get("model") or ""
+    entry["model_provider"] = pinned.get("provider") or ""
+    entry["reasoning"] = _core_reasoning(model_cfg)
     _core_auto_on(brain)
-    return e
+    return entry
 
 
 _CORE_AUTO_DONE: set = set()
 
 
 def _core_auto_on(brain: str) -> None:
-    """Auto (Resonance) is always on for Naota Core: register it and switch it on, once per brain
-    per process. A missing entry needs nothing from the owner: the brain's Naota Core file is made right here."""
+    """Make sure Auto (Resonance) is registered and on for Naota Core, once per brain per process. The core file is
+    created here if missing, so the owner never has to do anything."""
     try:
-        bkey = _brain_key(brain)
-        if not bkey or bkey in _CORE_AUTO_DONE:
+        brain_key = _brain_key(brain)
+        if not brain_key or brain_key in _CORE_AUTO_DONE:
             return
         naota_core.ensure_file(_brain_root(brain))
-        rs = _resonance_store()
-        owner = resonance_store.Principal("owner", "owner", bkey)
-        live = rs.agent(bkey, naota_core.SLUG)
-        if live is None or not live.get("enabled"):
-            if live is not None and live.get("status") == "missing":
-                rs.agent_confirm(owner, live["agent_key"], True)
-            rs.agent_set_enabled(owner, naota_core.SLUG, True)
-        _CORE_AUTO_DONE.add(bkey)
-    except Exception as e:  # noqa: BLE001 - never fail the Partners page over this
-        print(f"[naota core auto] {type(e).__name__}: {e}", file=sys.stderr)
+        store = _resonance_store()
+        owner = resonance_store.Principal("owner", "owner", brain_key)
+        current = store.agent(brain_key, naota_core.SLUG)
+        already_on = current is not None and current.get("enabled")
+        if not already_on:
+            if current is not None and current.get("status") == "missing":
+                store.agent_confirm(owner, current["agent_key"], True)
+            store.agent_set_enabled(owner, naota_core.SLUG, True)
+        _CORE_AUTO_DONE.add(brain_key)
+    except Exception as exc:  # noqa: BLE001 - the Partners page must load regardless
+        print(f"[naota core auto] {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def _core_refusal() -> JSONResponse:
-    """The one answer to deleting, unpinning or re-tagging Naota Core, or creating a new agent on its slug. Everything
-    else (picture, name, role, instructions, documents, skills, model) is edited like any agent."""
-    return JSONResponse({"ok": False, "code": "system_assistant", "error": localefmt.chu(
+    """Shared 403 for deleting, unpinning or re-tagging Naota Core, or reusing its slug for a new agent. Its picture,
+    name, role, instructions, documents, skills and model stay editable like any agent."""
+    message = localefmt.chu(
         "Naota Core là trợ lý hệ thống: không xoá hay bỏ ghim được. Mọi thứ khác sửa như một trợ lý thường.",
         "Naota Core is the system assistant: it cannot be deleted or unpinned. Everything else is edited like any "
-        "other assistant.")}, status_code=403)
+        "other assistant.",
+    )
+    return JSONResponse({"ok": False, "code": "system_assistant", "error": message}, status_code=403)
 
 
 @app.post("/naota-core/session")
 def naota_core_session(brain: str = Form("brain")):
-    """This brain's default Naota Core chat, made when missing (deleted or archived ones are not revived)."""
-    sid = naota_core.default_session(get_store(), _brain_key(brain), same_brain=_cung_brain)
-    return {"id": sid, "channel": naota_core.CHANNEL}
+    """Return (creating if needed) the brain's default Naota Core chat; deleted or archived ones stay gone."""
+    session_id = naota_core.default_session(get_store(), _brain_key(brain), same_brain=_cung_brain)
+    return {"id": session_id, "channel": naota_core.CHANNEL}
 
 
 @app.get("/naota-core/model")
 def naota_core_model_get():
-    """The Naota Core card's model row: its pin, or the main model it follows, and what really runs."""
+    """Model row of the Naota Core card: the pin (or the main model it follows) and what actually runs."""
     return _core_model_view(cfgmod.read_settings().get("model", {}))
 
 
 @app.post("/naota-core/model")
 async def naota_core_model_set(provider: str = Form(""), model: str = Form("")):
-    """Pin Naota Core to a model from the Agents page (empty provider = follow the main model). Same pin as the model
-    bar of a Core chat, so the two places can never disagree."""
-    prov = (provider or "").strip()
-    if prov and not _provider_def(prov):
-        return JSONResponse({"ok": False, "error": localefmt.chu(f"provider không tồn tại: {prov}",
-                                                                 f"provider does not exist: {prov}")}, status_code=400)
-    await _set_core_pin(prov, model)
-    return {"ok": True, **_core_model_view(cfgmod.read_settings().get("model", {}))}
+    """Pin Naota Core to a model from the Agents page; an empty provider means follow the main model. This writes the
+    same pin as a Core chat's model bar, so both places always agree."""
+    provider_id = (provider or "").strip()
+    if provider_id and not _provider_def(provider_id):
+        message = localefmt.chu(f"provider không tồn tại: {provider_id}", f"provider does not exist: {provider_id}")
+        return JSONResponse({"ok": False, "error": message}, status_code=400)
+    await _set_core_pin(provider_id, model)
+    view = _core_model_view(cfgmod.read_settings().get("model", {}))
+    return {"ok": True, **view}
 
 
 def _brain_ui_value(brain_key: str) -> str:
-    """The value the dashboard's brain picker uses for a stored brain key: "brain" for the default brain,
-    "path:<dir>" for any other."""
+    """Map a stored brain key to the dashboard picker value: "brain" for the default brain, "path:<dir>" otherwise."""
+    key = str(brain_key or "")
     try:
-        if _cung_brain(str(brain_key or ""), str(_default_brain_dir())):
-            return "brain"
+        is_default = _cung_brain(key, str(_default_brain_dir()))
     except Exception:
-        pass
-    return f"path:{brain_key}" if brain_key else "brain"
+        is_default = False
+    if is_default or not brain_key:
+        return "brain"
+    return f"path:{brain_key}"
 
 
 def _cung_brain(a: str, b: str) -> bool:
-    """Two stored brain keys name the same brain (aliases: "brain", relative or absolute paths)."""
+    """True when two stored brain keys point at one brain ("brain" alias, relative or absolute path)."""
     if a == b:
         return True
     try:
-        return _brain_key(a) == _brain_key(b)
+        same = _brain_key(a) == _brain_key(b)
     except Exception:
-        return False
+        same = False
+    return same
 
 
 @app.get("/agents/get")
 def agent_get(slug: str = Query(...), brain: str = Query("brain")):
-    """Một trợ lý KÈM system prompt. Trình sửa gọi cái này, vì danh sách nay xin bản nhẹ.
+    """One assistant including its system prompt (the editor's source, since the list is fetched without prompts).
 
-    Qua `_agent_md_path` chứ không tự ghép tên file: slug đến từ URL, mà `../../x` ghép thẳng
-    vào đường dẫn là đọc được file ngoài thư mục agents.
-    """
+    The file is resolved through `_agent_md_path` because the slug comes from the URL: joining something like
+    `../../x` by hand would read outside the agents folder."""
     if naota_core.is_core_slug(slug):
-        _cm, _cb = naota_core.read_core(_brain_root(brain))
-        e = _naota_core_entry(brain)
-        # The editor gets the role as stored (saving it unchanged must not swap in the translated line).
-        return {**e, "role": str(_cm.get("role") or e["role"]), "chatgpt_voice": str(_cm.get("chatgpt_voice") or ""), "prompt": _cb}
-    path = _agent_md_path(brain, slug)
-    if not path:
+        core_meta, core_body = naota_core.read_core(_brain_root(brain))
+        entry = _naota_core_entry(brain)
+        # Hand the editor the stored role, not the translated one, so an unchanged save keeps it as is.
+        return {
+            **entry,
+            "role": str(core_meta.get("role") or entry["role"]),
+            "chatgpt_voice": str(core_meta.get("chatgpt_voice") or ""),
+            "prompt": core_body,
+        }
+    md = _agent_md_path(brain, slug)
+    if not md:
         return JSONResponse({"error": localefmt.chu("Không tìm thấy trợ lý", "Assistant not found")}, status_code=404)
-    meta, body = _read_md(path)
-    return {"slug": slug, "name": meta.get("name", slug), "role": meta.get("role", ""),
-            "skills": meta.get("skills", []) or [], "model": meta.get("model", ""),
-            **_agent_tag_fields(meta), "model_provider": meta.get("model_provider", ""),
-            "chatgpt_voice": meta.get("chatgpt_voice", ""),
-            "reasoning": _agent_reasoning(meta),
-            "prompt": body, "pinned": bool(meta.get("pinned")),
-            "avatar": agent_avatar.for_agent(meta, slug)}
+    meta, body = _read_md(md)
+    return {
+        "slug": slug,
+        "name": meta.get("name", slug),
+        "role": meta.get("role", ""),
+        "skills": meta.get("skills", []) or [],
+        "model": meta.get("model", ""),
+        **_agent_tag_fields(meta),
+        "model_provider": meta.get("model_provider", ""),
+        "chatgpt_voice": meta.get("chatgpt_voice", ""),
+        "reasoning": _agent_reasoning(meta),
+        "prompt": body,
+        "pinned": bool(meta.get("pinned")),
+        "avatar": agent_avatar.for_agent(meta, slug),
+    }
+
 
 @app.post("/agents")
 async def save_agent(name: str = Form(...), role: str = Form(""), skills: str = Form(""),
@@ -12267,512 +12285,565 @@ async def save_agent(name: str = Form(...), role: str = Form(""), skills: str = 
                      avatar_eye: str = Form(None), avatar_eye_color: str = Form(None),
                      avatar_eye_size: str = Form(None), avatar_image: str = Form(None), tags: str = Form(None),
                      reasoning: str = Form(None), chatgpt_voice: str = Form(None)):
-    # Trợ lý MỚI đặt tên file không dấu ("Mây Work" -> may-work.md), đúng quy ước slug của Naota. Trước
-    # tên giữ nguyên dấu; các file đó vẫn đọc, sửa, xoá được nhờ skill_router.valid_file_slug.
-    # TẠO MỚI = form không gửi slug. Nhóm chat team (mục 5.1): tạo mới mà slug suy từ tên đã có file thì
-    # KHÔNG ghi đè agent cũ (trước đây ghi đè âm thầm tên, vai, lời nhắc của người khác); trả 409 kèm gợi ý slug trống.
-    creating = not (slug or "").strip()
+    # No slug in the form means "create". The file name comes from the name without accents ("Mây Work" ->
+    # may-work.md); older accented files still work through skill_router.valid_file_slug. Creating onto a file that
+    # already exists is refused with 409 and a free slug, instead of silently replacing someone else's assistant.
+    is_new = not (slug or "").strip()
     slug = slug or _ascii_slug(name)
-    core = naota_core.is_core_slug(slug)
-    if core and creating:
-        return _core_refusal()   # a new agent can never take the system assistant's slug
-    if core:
-        # Naota Core is edited with the same form as any agent. Its file is made first, its model
-        # is Naota Core's pin (the same one as the model chip of its chat) and its level is its own, both in settings.
+    is_core = naota_core.is_core_slug(slug)
+    if is_core and is_new:
+        return _core_refusal()  # the system assistant's slug is never handed to a new agent
+    if is_core:
+        # Naota Core shares the agent form. Its file is ensured first; its model goes to the Core pin (the same pin
+        # as its chat's model chip) and its reasoning level to settings, so neither lands in the file.
         naota_core.ensure_file(_brain_root(brain))
-        mp_core = (model_provider or "").strip()
-        await _set_core_pin(mp_core if (mp_core and (model or "").strip() and _provider_def(mp_core)) else "", model)
+        core_provider = (model_provider or "").strip()
+        keep_provider = bool(core_provider and (model or "").strip() and _provider_def(core_provider))
+        await _set_core_pin(core_provider if keep_provider else "", model)
         if isinstance(reasoning, str) and reasoning in engine.REASONING_LEVELS:
             await asyncio.to_thread(cfgmod.update_settings, {"model": {"core_reasoning": reasoning}})
         model, model_provider, reasoning = "", "", None
-    skills_list = [s.strip() for s in re.split(r"[,\n]", skills) if s.strip()]
-    # `model_provider` nói RÕ model thuộc nhà nào - cùng một tên model có thể có ở hai nhà
-    # (gemini-2.5-pro: Gemini CLI lẫn Gemini API; claude-*: Claude Code lẫn Anthropic API).
-    # Giá trị lạ (client cũ, gõ tay) bị loại về "" để _agent_model_provider suy như agent cũ,
-    # chứ không ghi vào file một nhà mà server không chạy được.
-    mp = (model_provider or "").strip()
-    # Empty = inherit the shared voice; absent = preserve existing preference for old clients.
+    skill_names = [part.strip() for part in re.split(r"[,\n]", skills) if part.strip()]
+    # model_provider pins which vendor a model name belongs to (one name can exist at two vendors). Unknown values
+    # (old clients, hand typed) are stored as "" so _agent_model_provider infers it, never a vendor we cannot run.
+    provider_id = (model_provider or "").strip()
+    # Voice: "" means use the shared voice; not sent (old clients) means keep whatever is stored.
     if isinstance(chatgpt_voice, str):
         chatgpt_voice = chatgpt_voice.strip()
         if chatgpt_voice and chatgpt_voice not in voice_live.CHATGPT_VOICES:
             return JSONResponse({"ok": False, "error": "Unsupported ChatGPT Live voice"}, status_code=400)
-    path = _agents_dir(brain) / f"{slug}.md"
-    tags = tags if isinstance(tags, str) else None
-    group = group if isinstance(group, str) else None
-    # A NEW assistant left on "Default" gets a model that fits its work, from the cards this machine
-    # runs. Editing an assistant later and choosing "Default" keeps "Default".
-    auto_model = {}
-    if creating and not core and not (model or "").strip():
+    md_path = _agents_dir(brain) / f"{slug}.md"
+    # Called directly (tests, internal code) the defaults are Form objects, not None: treat them as not sent.
+    if not isinstance(tags, str):
+        tags = None
+    if not isinstance(group, str):
+        group = None
+    # A brand new assistant left on "Default" is given a model suited to its job, chosen from what this machine
+    # runs. Picking "Default" again on a later edit leaves it on "Default".
+    picked_model = {}
+    if is_new and not is_core and not (model or "").strip():
         try:
-            tag_list = (agent_tags.parse_list(tags) or []) if tags else []
+            guessed_tags = (agent_tags.parse_list(tags) or []) if tags else []
         except agent_tags.TagError:
-            tag_list = []   # the save below refuses the tags with its own message
-        auto_model = await asyncio.to_thread(
-            _auto_agent_model, {"name": name, "slug": slug, "role": role, "group": group or "", "tags": tag_list,
-                                "skills": skills_list,
-                                "reasoning": reasoning if isinstance(reasoning, str) else ""}, prompt or "")
-    # Gọi thẳng hàm (test, mã nội bộ) mà không truyền thì đây là đối tượng Form(None) chứ không phải None: coi như không gửi.
-    avatar_image = avatar_image if isinstance(avatar_image, str) else None
+            guessed_tags = []  # the locked save below rejects bad tags with its own message
+        profile = {
+            "name": name,
+            "slug": slug,
+            "role": role,
+            "group": group or "",
+            "tags": guessed_tags,
+            "skills": skill_names,
+            "reasoning": reasoning if isinstance(reasoning, str) else "",
+        }
+        picked_model = await asyncio.to_thread(_auto_agent_model, profile, prompt or "")
+    if not isinstance(avatar_image, str):
+        avatar_image = None
 
-    def _luu():
-        # ĐỌC `previous` rồi GHI trong CÙNG một khoá với các đường tag (/capability/meta, đổi tên, xoá tag),
-        # và chạy ở worker. Đọc ngoài khoá rồi mới khoá lúc ghi thì một thao tác thêm/bỏ tag chen giữa sẽ
-        # bị snapshot cũ của form ghi đè.
+    def _next_free_slug() -> str:
+        suffix = 2
+        while (_agents_dir(brain) / f"{slug}-{suffix}.md").is_file():
+            suffix += 1
+        return f"{slug}-{suffix}"
+
+    def _resolve_tags(previous):
+        # The editor has no tag box (tags are set from the Partners list): no `tags` keeps the current set untouched,
+        # over-limit ones included; JSON `tags` replaces it. An old client's `group` never collapses many tags into one.
+        wanted = agent_tags.parse_list(tags)
+        if wanted is not None and group is not None:
+            raise agent_tags.TagError("group_and_tags")
+        if wanted is not None:
+            return agent_tags.normalize_tags(wanted)
+        current = agent_tags.tags_of(previous)
+        if group is not None:
+            return agent_tags.from_old_group(current, group)
+        return current
+
+    def _save_locked():
+        # Read the previous file and write the new one under the same lock the tag routes use, in a worker thread,
+        # so a tag change made in between is never overwritten by this form's stale snapshot.
         with _AGENT_META_LOCK:
-            if creating and path.is_file():
-                n = 2
-                while (_agents_dir(brain) / f"{slug}-{n}.md").is_file():
-                    n += 1
-                return JSONResponse({"ok": False, "code": "slug_taken", "suggest": f"{slug}-{n}", "error": localefmt.chu(
+            if is_new and md_path.is_file():
+                message = localefmt.chu(
                     f"Đã có trợ lý mang tên tệp {slug}. Đổi tên trợ lý mới, hoặc sửa trợ lý đang có.",
-                    f"An assistant with file name {slug} already exists. Rename the new one, or edit the existing one.")},
-                    status_code=409)
-            previous = _read_md(path)[0] if path.is_file() else None
+                    f"An assistant with file name {slug} already exists. Rename the new one, or edit the existing one.",
+                )
+                return JSONResponse(
+                    {"ok": False, "code": "slug_taken", "suggest": _next_free_slug(), "error": message},
+                    status_code=409,
+                )
+            previous = _read_md(md_path)[0] if md_path.is_file() else None
             try:
-                avatar = agent_avatar.for_save(previous, slug, avatar_shape, avatar_palette,
-                                               avatar_color, avatar_eye, avatar_eye_color,
-                                               avatar_eye_size, avatar_image)
+                avatar = agent_avatar.for_save(
+                    previous, slug, avatar_shape, avatar_palette, avatar_color,
+                    avatar_eye, avatar_eye_color, avatar_eye_size, avatar_image,
+                )
             except ValueError as exc:
                 return JSONResponse({"error": str(exc)}, status_code=400)
-            # GIỮ mọi khoá frontmatter KHÔNG nằm trong form. Trước đây meta được dựng lại từ đầu, nên
-            # mỗi lần bấm Lưu trong trình sửa là xoá sạch những khoá do chỗ khác ghi - `pinned` (ghim ở
-            # trang Cộng sự) mất ngay lần sửa kế tiếp, và mọi khoá tương lai cũng vậy.
-            # TAG (agent-tags): form sửa trợ lý KHÔNG có ô tag (gắn tag ở cột trái
-            # trang Cộng sự), nên không gửi `tags` nghĩa là GIỮ NGUYÊN tag đang có (kể cả tag cũ vượt giới
-            # hạn, không cắt); gửi `tags` (JSON) là thay cả tập. Client cũ còn gửi `group` thì theo luật
-            # tương thích: không bao giờ thay nhiều tag bằng một.
             try:
-                moi_tags = agent_tags.parse_list(tags)
-                if moi_tags is not None and group is not None:
-                    raise agent_tags.TagError("group_and_tags")
-                hien = agent_tags.tags_of(previous)
-                if moi_tags is not None:
-                    hien = agent_tags.normalize_tags(moi_tags)
-                elif group is not None:
-                    hien = agent_tags.from_old_group(hien, group)
-            except agent_tags.TagError as e:
-                return _loi_tag(str(e), 409 if str(e) == "stale_client" else 400)
+                final_tags = _resolve_tags(previous)
+            except agent_tags.TagError as exc:
+                code = str(exc)
+                return _loi_tag(code, 409 if code == "stale_client" else 400)
+            # Start from the stored frontmatter so keys this form does not know (pinned, future keys) survive a save.
             meta = dict(previous or {})
             if isinstance(reasoning, str) and reasoning in engine.REASONING_LEVELS:
                 meta["reasoning"] = reasoning
-            meta.update({"type": "agent", "name": name, "slug": slug, "role": role,
-                         "skills": skills_list, "model": model, "avatar": avatar,
-                         "model_provider": mp if mp in AGENT_PROVIDERS else "",
-                         "updated": _today()})  # "" = mặc định theo CLI
+            meta["type"] = "agent"
+            meta["name"] = name
+            meta["slug"] = slug
+            meta["role"] = role
+            meta["skills"] = skill_names
+            meta["model"] = model
+            meta["avatar"] = avatar
+            meta["model_provider"] = provider_id if provider_id in AGENT_PROVIDERS else ""  # "" = CLI default
+            meta["updated"] = _today()
             if isinstance(chatgpt_voice, str):
                 meta["chatgpt_voice"] = chatgpt_voice
-            if core:
-                meta["system"] = True   # still the system assistant after any edit
-            if auto_model:
-                meta.update(auto_model)
-            agent_tags.write_tags(meta, hien)
-            _write_md(path, meta, (prompt.strip() or role))
-            out = {"ok": True, "slug": slug, "tags": hien}
-            if auto_model:
-                out["auto_model"] = auto_model
-            return out
+            if is_core:
+                meta["system"] = True  # an edit never demotes the system assistant
+            if picked_model:
+                meta.update(picked_model)
+            agent_tags.write_tags(meta, final_tags)
+            _write_md(md_path, meta, prompt.strip() or role)
+            reply = {"ok": True, "slug": slug, "tags": final_tags}
+            if picked_model:
+                reply["auto_model"] = picked_model
+            return reply
 
-    return await asyncio.to_thread(_luu)
+    return await asyncio.to_thread(_save_locked)
 
 @app.post("/agents/delete")
 async def delete_agent(slug: str = Form(...), brain: str = Form("brain")):
-    # slug ghép thẳng vào tên file: phải hợp lệ, không thì `../x` xoá được file ngoài thư mục agents.
+    # The slug becomes a file name, so it is validated first; otherwise `../x` could remove a file elsewhere.
     if not skill_router.valid_file_slug(slug):
         return JSONResponse({"ok": False, "error": "slug không hợp lệ"}, status_code=400)
     if naota_core.is_core_slug(slug):
         return _core_refusal()
-    def _xoa():
-        # Tìm và xoá file TRONG khoá ghi agent, ở worker (R5): thao tác tag hay form đang giữ khoá thì xoá
-        # đợi nó ghi xong rồi mới xoá; thao tác tới sau thấy file đã mất và không tạo lại. Đợi khoá ở
-        # worker nên event loop không bị chặn (R4).
-        # Nhóm chat team (review T1, R3): xoá trong khoá chấp nhận đầu ra của bộ chạy nhóm, nên một lượt nhóm đang về
-        # không thể ghi bài học vào agent vừa bị xoá.
+
+    def _remove_file():
+        # Look up and unlink under the agent write lock, in a worker: a pending tag or form write finishes first, and
+        # whatever comes later finds no file and does not recreate it. The team guard is held as well, so a team turn
+        # being applied cannot write a lesson into the agent that is going away.
         with _TEAM_API.guard(), _AGENT_META_LOCK:
-            f = _agent_file(brain, slug)
-            if f:
-                f.unlink()
-    await asyncio.to_thread(_xoa)
+            target = _agent_file(brain, slug)
+            if target:
+                target.unlink()
+
+    await asyncio.to_thread(_remove_file)
     try:
         await asyncio.to_thread(_clear_agent_chat_pins, brain, slug)
-    except Exception as e:  # noqa: BLE001 - a pin left behind only applies if the name is used again
-        print(f"[agent chat pin] {type(e).__name__}: {e}", file=sys.stderr)
-    # A1: xoá qua host thì mã Cộng hưởng của agent này nghỉ hẳn. Tạo lại cùng tên là agent MỚI, phải bật lại; mục
-    # tiêu và phiên cũ giữ mã cũ. Chưa có kho thì không tạo kho chỉ để ghi việc này.
+    except Exception as exc:  # noqa: BLE001 - a stale pin only matters if the name is reused
+        print(f"[agent chat pin] {type(exc).__name__}: {exc}", file=sys.stderr)
+    # Retire the agent's Resonance key: a new agent with the same name is a different agent and must be switched on
+    # again, while old goals and sessions keep the old key. No store yet means nothing to retire (none is created).
     try:
-        if _RESONANCE_STORE is not None or (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file():
-            gone = _resonance_store().agent_retire(resonance_store.Principal("owner", "owner", _brain_key(brain)), slug)
-            if gone:
-                # T3 (6.3): xoá agent thì mọi tín hiệu hữu ích của mã đó thành `void` (không để lại tác động).
-                agent_pulse.void_agent(_resonance_store(), gone["agent_key"])
-            # Nhóm chat team (spec 11.4): mã nghỉ thì thành viên thành `agent_gone` ở mọi nhóm của brain, xử lý như bỏ
-            # thành viên. Chưa có kho nhóm thì không tạo kho.
-            if gone and _TEAM_API.exists():
-                # Cùng khoá chấp nhận, áp dụng đầu ra của bộ chạy nhóm (review T1 R3, R7), ở luồng phụ.
-                def _gone(root=_brain_key(brain), key=gone["agent_key"]):
+        store_exists = _RESONANCE_STORE is not None or (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file()
+        if store_exists:
+            brain_key = _brain_key(brain)
+            owner = resonance_store.Principal("owner", "owner", brain_key)
+            retired = _resonance_store().agent_retire(owner, slug)
+            if retired:
+                # Its useful-signal records become void so they leave no effect behind.
+                agent_pulse.void_agent(_resonance_store(), retired["agent_key"])
+            if retired and _TEAM_API.exists():
+                # Every team of the brain now sees this member as agent_gone (treated like a removal), applied under
+                # the team guard in a worker thread. No team store means none is created.
+                def _mark_gone(root=brain_key, agent_key=retired["agent_key"]):
                     with _TEAM_API.guard():
-                        _TEAM_API.teams().mark_agent_gone(root, key)
-                await asyncio.to_thread(_gone)
-    except Exception as e:  # noqa: BLE001
-        print(f"[resonance agent retire] {type(e).__name__}: {e}", file=sys.stderr)
+                        _TEAM_API.teams().mark_agent_gone(root, agent_key)
+
+                await asyncio.to_thread(_mark_gone)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resonance agent retire] {type(exc).__name__}: {exc}", file=sys.stderr)
     return {"ok": True}
 
 
-# ── Tài liệu & link của MỘT trợ lý ───────────────────────────────────────────
-#
-# Cùng hình dạng route với project (`/projects/{id}/files...`) và với cuộc trò chuyện
-# (`/sessions/{id}/assets/...`) - CỐ Ý: dashboard vẽ cả ba bằng MỘT ngăn kéo, nên ba bộ API
-# mà lệch nhau về hình dạng là chỗ nào trên client cũng phải rẽ nhánh.
-#
-# Khác một điểm: trợ lý là file trong brain, nên `brain` phải đi theo mọi lời gọi (project
-# và hội thoại nằm trong DB nên server tự tra ra brain của chúng). Đường dẫn file vẫn qua
-# `_safe_path` TRƯỚC khi ghi, y như bên project.
+# ==== Documents and links attached to one assistant ====
+# The routes mirror projects (`/projects/{id}/files...`) and chats (`/sessions/{id}/assets/...`) on purpose: the
+# dashboard draws all three with one drawer. The difference is that an assistant is a file in a brain, so every call
+# carries `brain`. Paths are still checked by `_safe_path` before anything is written.
 
 def _agent_md_path(brain: str, slug: str):
-    """Path file trợ lý, hoặc None nếu slug không hợp lệ / chưa có file.
+    """The assistant's file, or None for an invalid slug or a missing file.
 
-    `valid_slug` là bắt buộc chứ không phải cho đẹp: slug ở đây đến từ URL, mà đường đi tiếp
-    là ghép thẳng vào tên file - một slug kiểu `../../x` là ghi đè file ngoài thư mục agents.
-    """
-    if not skill_router.valid_file_slug(slug):
-        return None
-    return _agent_file(brain, slug)
+    The slug arrives from the URL and is joined into a file name, so validating it is what stops `../../x` from
+    reaching outside the agents folder."""
+    if skill_router.valid_file_slug(slug):
+        return _agent_file(brain, slug)
+    return None
 
 
 def _agent_file(brain: str, slug: str):
-    """File `<slug>.md` của trợ lý, hoặc None. Thử cả hai dạng Unicode của tên có dấu: macOS lưu tên file
-    dạng tách dấu (NFD), còn slug tới từ trình duyệt là dạng dựng sẵn (NFC), hai chuỗi trông y hệt mà
-    so khác nhau."""
+    """`<slug>.md` of the assistant, or None. Accented names are tried in both Unicode forms: macOS stores file names
+    decomposed (NFD) while the browser sends composed text (NFC), and the two look alike but compare unequal."""
     import unicodedata
-    # Naota Core: a real file in every brain, made from the platform definition when missing.
+
     if naota_core.is_core_slug(slug):
+        # Every brain has a real Naota Core file, created from the platform definition on demand.
         return naota_core.ensure_file(_brain_root(brain))
-    d = _agents_dir(brain)
-    for dang in dict.fromkeys((slug, unicodedata.normalize("NFC", slug), unicodedata.normalize("NFD", slug))):
-        f = d / f"{dang}.md"
-        if f.is_file():
-            return f
+    folder = _agents_dir(brain)
+    spellings = [slug]
+    for form in ("NFC", "NFD"):
+        variant = unicodedata.normalize(form, slug)
+        if variant not in spellings:
+            spellings.append(variant)
+    for spelling in spellings:
+        candidate = folder / f"{spelling}.md"
+        if candidate.is_file():
+            return candidate
     return None
 
 
 def _agent_assets_sua(brain: str, slug: str, doi):
-    """Đọc trợ lý, để `doi(meta)` sửa danh sách, ghi lại. Trả (ket_qua, loi_JSONResponse).
+    """Load the assistant, let `doi(meta)` return (new_meta, result), write it back. Returns (result, error response).
 
-    Gom một chỗ vì cả sáu route thêm/gỡ/ghim đều làm đúng ba bước này; chép sáu lần thì lần
-    thứ bảy sẽ quên bước ghi hoặc quên giữ phần thân file.
-    """
-    # Tìm, đọc, ghi trong khoá ghi agent và ở worker (nơi gọi dùng asyncio.to_thread): xoá agent đang
-    # đợi khoá thì không bị lần ghi này tạo lại file, và thêm/bỏ tag cùng lúc không bị ghi đè (R5).
+    All the add/remove/pin routes share these steps, done under the agent write lock and meant for a worker thread:
+    a delete waiting on the lock is not undone by this write, and a concurrent tag edit is not overwritten."""
     with _AGENT_META_LOCK:
-        f = _agent_md_path(brain, slug)
-        if not f:
+        md = _agent_md_path(brain, slug)
+        if not md:
             return None, JSONResponse({"error": "not found"}, status_code=404)
-        meta, body = _read_md(f)
+        meta, body = _read_md(md)
         try:
-            meta_moi, ket_qua = doi(meta)
-        except ValueError as e:
-            return None, JSONResponse({"error": str(e)}, status_code=400)
-        _write_md(f, meta_moi, body)
-        return ket_qua, None
+            new_meta, result = doi(meta)
+        except ValueError as exc:
+            return None, JSONResponse({"error": str(exc)}, status_code=400)
+        _write_md(md, new_meta, body)
+    return result, None
 
 
 def _agent_add_doc(brain: str, slug: str, rel: str, name: str = ""):
-    """Attach a brain file to an Agent's Documents (`chatbot_runtime.learn_from_owner`). The same path twice keeps the one
-    entry. Raises when the Agent is gone or the path leaves the brain."""
-    found = _asset_target(brain, rel)
-    if not found or found[2]:
+    """Attach a brain file to an Agent's Documents (used by chatbot_runtime.learn_from_owner). Adding a path twice keeps
+    a single entry. Raises ValueError when the agent is gone or the path is outside the brain."""
+    target = _asset_target(brain, rel)
+    if not target or target[2]:
         raise ValueError("no such file")
-    _id, loi = _agent_assets_sua(brain, slug, lambda m: agent_assets.them_file(m, found[0], name or found[1]))
-    if loi is not None:
+    stored, real_name = target[0], target[1]
+    _unused, error = _agent_assets_sua(
+        brain, slug, lambda meta: agent_assets.them_file(meta, stored, name or real_name))
+    if error is not None:
         raise ValueError("agent not found or full")
+
+
+def _form_flag_on(value) -> bool:
+    return str(value).strip() in ("1", "true", "True", "on")
 
 
 @app.get("/agents/{slug}/assets")
 async def agent_assets_list(slug: str, brain: str = Query("brain")):
-    f = _agent_md_path(brain, slug)
-    if not f:
+    md = _agent_md_path(brain, slug)
+    if not md:
         return JSONResponse({"error": "not found"}, status_code=404)
-    meta, _body = _read_md(f)
-    kho = agent_assets.doc(meta)
-    return {"ok": True, "slug": slug, "name": meta.get("name", slug),
-            "files": kho["files"], "links": kho["links"], "repos": agent_assets.repos(meta)}
+    meta = _read_md(md)[0]
+    attached = agent_assets.doc(meta)
+    return {
+        "ok": True,
+        "slug": slug,
+        "name": meta.get("name", slug),
+        "files": attached["files"],
+        "links": attached["links"],
+        "repos": agent_assets.repos(meta),
+    }
 
 
 @app.post("/agents/{slug}/assets/files")
 async def agent_assets_add_file(slug: str, path: str = Form(...), name: str = Form(""),
                                 brain: str = Form("brain")):
+    # The path is checked before it reaches the frontmatter, so nothing outside the brain is ever stored. Folders are
+    # accepted (stored with a trailing "/"); the empty path, i.e. the browse ceiling itself, is refused by the check.
     try:
-        # Kiểm đường dẫn TRƯỚC khi ghi vào frontmatter: không có bước này thì lưu được một
-        # path trèo ra ngoài brain rồi mới vỡ lúc nạp nội dung vào prompt.
-        # 2026-11-12: a folder is accepted too (`_asset_target`), stored with a trailing "/". The empty path, which
-        # resolves to the browse ceiling itself, is still refused there.
-        found = _asset_target(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if not found:
+        target = _asset_target(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    if not target:
         return _asset_missing()
-    stored, real_name, is_dir = found
-    fid, loi = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda m: agent_assets.them_file(m, stored, name or real_name))
-    return loi or {"ok": True, "id": fid, "dir": is_dir}
+    stored, real_name, is_dir = target
+    new_id, error = await asyncio.to_thread(
+        _agent_assets_sua, brain, slug, lambda meta: agent_assets.them_file(meta, stored, name or real_name))
+    if error:
+        return error
+    return {"ok": True, "id": new_id, "dir": is_dir}
 
 
 @app.post("/agents/{slug}/assets/files/{file_id}/delete")
 async def agent_assets_del_file(slug: str, file_id: str, brain: str = Form("brain")):
-    """GỠ KHỎI TRỢ LÝ, KHÔNG xoá file trên đĩa (xem agent_assets.go_file)."""
-    ok, loi = await asyncio.to_thread(_agent_assets_sua, brain, slug, lambda m: agent_assets.go_file(m, file_id))
-    return loi or {"ok": bool(ok)}
+    """Detach the file from the assistant; the file on disk stays (see agent_assets.go_file)."""
+    removed, error = await asyncio.to_thread(
+        _agent_assets_sua, brain, slug, lambda meta: agent_assets.go_file(meta, file_id))
+    return error or {"ok": bool(removed)}
 
 
 @app.post("/agents/{slug}/assets/files/{file_id}/pin")
 async def agent_assets_pin_file(slug: str, file_id: str, pinned: str = Form("1"),
                                 brain: str = Form("brain")):
-    on = str(pinned).strip() in ("1", "true", "True", "on")
-    ok, loi = await asyncio.to_thread(_agent_assets_sua, brain, slug, lambda m: agent_assets.ghim_file(m, file_id, on))
-    return loi or {"ok": bool(ok), "pinned": on}
+    want = _form_flag_on(pinned)
+    changed, error = await asyncio.to_thread(
+        _agent_assets_sua, brain, slug, lambda meta: agent_assets.ghim_file(meta, file_id, want))
+    return error or {"ok": bool(changed), "pinned": want}
 
 
 @app.post("/agents/{slug}/assets/links")
 async def agent_assets_add_link(slug: str, url: str = Form(...), label: str = Form(""),
                                 brain: str = Form("brain")):
-    u = (url or "").strip()
-    # Chỉ nhận http/https, cùng rào với link của project: `javascript:` hay `file:` lọt vào
-    # danh sách là thành một liên kết bấm được ngay trong giao diện.
-    if not re.match(r"^https?://", u, re.I):
-        return JSONResponse({"error": localefmt.chu("URL phải bắt đầu bằng http:// hoặc https://", "The URL must start with http:// or https://")},
-                            status_code=400)
-    lid, loi = await asyncio.to_thread(_agent_assets_sua, brain, slug, lambda m: agent_assets.them_link(m, u, label))
-    return loi or {"ok": True, "id": lid}
+    link = (url or "").strip()
+    # Same rule as project links: only http(s), so `javascript:` or `file:` never becomes a clickable entry.
+    if re.match(r"^https?://", link, re.I) is None:
+        message = localefmt.chu("URL phải bắt đầu bằng http:// hoặc https://",
+                                "The URL must start with http:// or https://")
+        return JSONResponse({"error": message}, status_code=400)
+    new_id, error = await asyncio.to_thread(
+        _agent_assets_sua, brain, slug, lambda meta: agent_assets.them_link(meta, link, label))
+    return error or {"ok": True, "id": new_id}
 
 
 @app.post("/agents/{slug}/assets/describe")
 async def agent_assets_describe(slug: str, kind: str = Form(...), ref: str = Form(...), description: str = Form(""),
                                 brain: str = Form("brain")):
-    """One line saying what an attached file (`ref` its stored path) or link (`ref` its URL) holds (2026-11-13).
-    Stored in the assistant's file, next to the document, so it travels with the assistant."""
-    refused = _project_text_refused(description)
-    if refused:
-        return refused
-    ok, loi = await asyncio.to_thread(
-        _agent_assets_sua, brain, slug, lambda m: agent_assets.describe(m, kind, ref, description))
-    if loi:
-        return loi
-    return {"ok": True} if ok else JSONResponse({"error": "not found"}, status_code=404)
+    """Save a one-line note on what an attached file (`ref` = stored path) or link (`ref` = URL) contains. It lives in
+    the assistant's file beside the entry, so it moves with the assistant."""
+    blocked = _project_text_refused(description)
+    if blocked:
+        return blocked
+    found, error = await asyncio.to_thread(
+        _agent_assets_sua, brain, slug, lambda meta: agent_assets.describe(meta, kind, ref, description))
+    if error:
+        return error
+    if not found:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return {"ok": True}
 
 
 @app.post("/agents/{slug}/assets/links/{link_id}/delete")
 async def agent_assets_del_link(slug: str, link_id: str, brain: str = Form("brain")):
-    ok, loi = await asyncio.to_thread(_agent_assets_sua, brain, slug, lambda m: agent_assets.go_link(m, link_id))
-    return loi or {"ok": bool(ok)}
+    removed, error = await asyncio.to_thread(
+        _agent_assets_sua, brain, slug, lambda meta: agent_assets.go_link(meta, link_id))
+    return error or {"ok": bool(removed)}
 
 
 @app.post("/agents/{slug}/assets/links/{link_id}/pin")
 async def agent_assets_pin_link(slug: str, link_id: str, pinned: str = Form("1"),
                                 brain: str = Form("brain")):
-    on = str(pinned).strip() in ("1", "true", "True", "on")
-    ok, loi = await asyncio.to_thread(_agent_assets_sua, brain, slug, lambda m: agent_assets.ghim_link(m, link_id, on))
-    return loi or {"ok": bool(ok), "pinned": on}
+    want = _form_flag_on(pinned)
+    changed, error = await asyncio.to_thread(
+        _agent_assets_sua, brain, slug, lambda meta: agent_assets.ghim_link(meta, link_id, want))
+    return error or {"ok": bool(changed), "pinned": want}
 
 
 def _repo_names_form(raw: str) -> list:
-    """Comma separated full names, as the repo picker sends them (team-github.js)."""
-    return [x.strip() for x in str(raw or "").split(",") if x.strip()]
+    """Split the repo picker's comma separated full names (team-github.js)."""
+    names = []
+    for piece in str(raw or "").split(","):
+        piece = piece.strip()
+        if piece:
+            names.append(piece)
+    return names
 
 
 async def _repos_prepare(brain: str, have: list, names: list):
-    """The list to store for a project or an assistant: the names kept as they are, the new ones checked and cloned
-    (github_repos.prepare) so their chats only add a worktree. Returns (names, error JSONResponse or None)."""
+    """Build the repo list to store for a project or assistant: names already attached stay as they are, new ones are
+    validated and cloned (github_repos.prepare) so chats only need to add a worktree. Returns (names, error or None)."""
     import github_repos
-    low = {h.lower() for h in have}
-    new = [n for n in names if n.lower() not in low]
+
+    known = {existing.lower() for existing in have}
+    kept = [n for n in names if n.lower() in known]
+    added = [n for n in names if n.lower() not in known]
     try:
-        fixed = await asyncio.to_thread(github_repos.prepare, brain, str(_brain_root(brain)), new)
-    except github_repos.RepoError as e:
-        return None, JSONResponse({"ok": False, "error": str(e)}, status_code=400)
-    return [n for n in names if n.lower() in low] + fixed, None
+        cloned = await asyncio.to_thread(github_repos.prepare, brain, str(_brain_root(brain)), added)
+    except github_repos.RepoError as exc:
+        return None, JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    return kept + cloned, None
 
 
 def _agent_repo_rows(brain: str, slug: str):
-    """The assistant's repo rows, or None when there is no such assistant. Reads its file: call it in a thread."""
-    f = _agent_md_path(brain, slug)
-    return agent_assets.repos(_read_md(f)[0]) if f else None
+    """Repo rows of the assistant, or None if it does not exist. Reads the file, so run it in a thread."""
+    md = _agent_md_path(brain, slug)
+    if not md:
+        return None
+    return agent_assets.repos(_read_md(md)[0])
 
 
 @app.post("/agents/{slug}/assets/repos")
 async def agent_assets_set_repos(slug: str, repos: str = Form(""), brain: str = Form("brain")):
-    """Set the assistant's GitHub repos (2026-11-15). Each private chat with it gets them on its next turn, on the
-    chat's own branch. Removing one only takes it off the list: chats that have it keep it."""
-    have = await asyncio.to_thread(_agent_repo_rows, brain, slug)
-    if have is None:
+    """Replace the assistant's GitHub repos. Each private chat with it picks them up on its next turn, on the chat's own
+    branch; removing one only drops it from the list, chats that already have it keep it."""
+    current = await asyncio.to_thread(_agent_repo_rows, brain, slug)
+    if current is None:
         return JSONResponse({"error": "not found"}, status_code=404)
-    names = _repo_names_form(repos)
-    if len(names) > agent_assets.REPOS_MAX:
-        return JSONResponse({"ok": False, "error": localefmt.chu(
-            f"Mỗi trợ lý chỉ gắn được tối đa {agent_assets.REPOS_MAX} repository",
-            f"Each assistant can have at most {agent_assets.REPOS_MAX} repositories")}, status_code=400)
-    final, err = await _repos_prepare(brain, [r["full_name"] for r in have], names)
-    if err:
-        return err
-    change, loi = await asyncio.to_thread(_agent_assets_sua, brain, slug, lambda m: agent_assets.set_repos(m, final))
-    if loi:
-        return loi
+    wanted = _repo_names_form(repos)
+    limit = agent_assets.REPOS_MAX
+    if len(wanted) > limit:
+        message = localefmt.chu(f"Mỗi trợ lý chỉ gắn được tối đa {limit} repository",
+                                f"Each assistant can have at most {limit} repositories")
+        return JSONResponse({"ok": False, "error": message}, status_code=400)
+    final, problem = await _repos_prepare(brain, [row["full_name"] for row in current], wanted)
+    if problem:
+        return problem
+    changes, error = await asyncio.to_thread(
+        _agent_assets_sua, brain, slug, lambda meta: agent_assets.set_repos(meta, final))
+    if error:
+        return error
     rows = await asyncio.to_thread(_agent_repo_rows, brain, slug)
-    return {"ok": True, "repos": rows or [], **(change or {})}
+    return {"ok": True, "repos": rows or [], **(changes or {})}
 
 
-# ---- Skills ----
+# ==== Skills ====
 
 def skills_index(brain: str) -> list:
-    """Chỉ mục skill của một brain (kèm cờ hệ thống + telemetry dùng).
-    Lõi thuần, dùng chung cho GET /skills và Telegram."""
-    # NGUỒN SKILL: canonical <brain>/skills/<slug>/SKILL.md, fallback đọc .claude/skills (legacy +
-    # bản mirror) và .agents (rất cũ). Dùng skill_router (CHUNG với engine) → hiển thị == thực thi.
-    # NHÓM = field `group` trong frontmatter (mặc định "Chung"). Skill TẮT = <base>/.disabled/<slug>.
-    root = _brain_root(brain)
-    sys_slugs = system_sync.system_skill_slugs()   # skill HỆ THỐNG (đi theo phiên bản app)
-    usage = skill_usage.read_usage(root)           # telemetry (tín hiệu DƯƠNG một chiều)
-    now = time.time()
+    """Skill catalogue of a brain with the system flag and usage telemetry; shared by GET /skills and Telegram.
 
-    def _mtime(p):
+    Skills are read through skill_router, the same reader the engine uses, so what is listed is what runs:
+    <brain>/skills/<slug>/SKILL.md first, then the legacy .claude/skills mirror and the very old .agents folder.
+    The group is the `group` frontmatter key ("Chung" by default); a disabled skill sits in <base>/.disabled/<slug>."""
+    root = _brain_root(brain)
+    system_slugs = system_sync.system_skill_slugs()  # skills that ship with the app version
+    usage = skill_usage.read_usage(root)  # one-way positive signal only
+    checked_at = time.time()
+
+    def _modified(path):
         try:
-            return Path(p).stat().st_mtime
+            return Path(path).stat().st_mtime
         except OSError:
             return None
 
-    # Danh sách trên trang Kỹ năng đi theo NGÔN NGỮ GIAO DIỆN, không theo ngôn ngữ trả lời:
-    # đây là chữ trên màn hình. Skill nào chưa có bản dịch thì hiện nguyên bản gốc.
-    _ui = localefmt.ngon_ngu_giao_dien()
-    out = []
-    for s in skill_router.list_skills(root, _ui):
-        rec = usage.get(s["slug"])
-        if not isinstance(rec, dict):   # sidecar tay-sửa hỏng dạng: {"slug": "khong-phai-dict"}
-            rec = {}
+    def _count(record) -> int:
         try:
-            use_count = int(rec.get("use_count", 0) or 0)
-        except (TypeError, ValueError):  # vd use_count: "abc" - coi như chưa đếm được, không sập trang
-            use_count = 0
-        out.append({**s,
-                    "system": s["slug"] in sys_slugs,
-                    "use_count": use_count,
-                    "last_used_at": rec.get("last_used_at"),
-                    "pinned": bool(rec.get("pinned", False)),
-                    # stale = "chưa thấy dùng + đủ già". CHỈ để hiển thị tham khảo: skill nạp
-                    # native qua .claude/skills không đi qua bộ đếm nên use=0 KHÔNG có nghĩa
-                    # là vô dụng. Không có gì tự tắt dựa trên cờ này.
-                    "stale": skill_usage.is_stale(rec, _mtime(s["path"]), now)})
-    return out
+            return int(record.get("use_count", 0) or 0)
+        except (TypeError, ValueError):  # a hand-edited non-number counts as zero instead of breaking the page
+            return 0
 
-@app.get("/skills")  # def thường, xem ghi chú ở list_agents
+    # Names and descriptions follow the interface language (this is screen text), falling back to the original.
+    rows = []
+    for skill in skill_router.list_skills(root, localefmt.ngon_ngu_giao_dien()):
+        record = usage.get(skill["slug"])
+        if not isinstance(record, dict):  # a damaged sidecar entry
+            record = {}
+        rows.append({
+            **skill,
+            "system": skill["slug"] in system_slugs,
+            "use_count": _count(record),
+            "last_used_at": record.get("last_used_at"),
+            "pinned": bool(record.get("pinned", False)),
+            # "stale" = no recorded use and old enough. Display only: skills loaded natively from .claude/skills
+            # bypass the counter, so zero uses does not mean useless, and nothing is switched off because of it.
+            "stale": skill_usage.is_stale(record, _modified(skill["path"]), checked_at),
+        })
+    return rows
+
+@app.get("/skills")  # plain def, see the note above list_agents
 def list_skills(brain: str = Query("brain")):
     return {"skills": skills_index(brain)}
 
 
 def _skills_dir(brain):
-    """Thư mục skill CANONICAL của brain: <brain>/skills (phẳng, cùng hướng agents/workflows).
-    Bản mirror sang <brain>/.claude/skills (cho Claude Code native) do system_sync.mirror_skills lo."""
+    """Canonical skill folder of the brain (<brain>/skills, flat like agents and workflows). The .claude/skills copy
+    used by native Claude Code is maintained by system_sync.mirror_skills."""
     return skill_router.skills_base(_brain_root(brain), canonical=True)
+
+
+def _invalid_slug_response():
+    return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "invalid slug")}, status_code=400)
+
+
+def _skill_missing_response():
+    return JSONResponse({"error": localefmt.chu("Không tìm thấy skill", "Skill not found")}, status_code=404)
 
 
 @app.post("/skills/toggle")
 async def skill_toggle(slug: str = Form(...), enabled: str = Form(...), brain: str = Form("brain")):
-    """Bật/tắt skill = di chuyển folder giữa <brain>/skills/<slug> và <brain>/skills/.disabled/<slug>.
-    Đồng bộ bản mirror .claude/skills (bật→copy, tắt→gỡ) để Claude native cwd=brain khớp trạng thái.
-    CẢ HAI nhánh đều gọi lại mirror_skills (không chỉ nhánh bật) - xem lý do ở comment trong nhánh
-    tắt bên dưới, đây là chỗ vá lỗi nghiêm trọng (tắt rồi bật lại làm mất mirror vĩnh viễn)."""
-    want = enabled in ("1", "true", "True", "on")
-    if not skill_router.valid_slug(slug):   # chống traversal: slug 1 đoạn, dùng cho rmtree/rename bên dưới
-        return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "invalid slug")}, status_code=400)
+    """Enable or disable a skill by moving its folder between <brain>/skills/<slug> and skills/.disabled/<slug>, then
+    bring the .claude/skills mirror in line (enable copies, disable removes) so native Claude in the brain agrees.
+
+    Both directions call mirror_skills again. Disabling must refresh it too: a rename keeps mtime and size, so without
+    a refresh in the disabled state, re-enabling restores the exact tree signature the mirror cache remembered and the
+    copy removed here would never come back until a restart (see the off/on sequence in test_system_sync.py)."""
+    turn_on = enabled in ("1", "true", "True", "on")
+    if not skill_router.valid_slug(slug):  # single segment only: it is used for rmtree and rename below
+        return _invalid_slug_response()
     root = _brain_root(brain)
     try:
-        system_sync.migrate_brain(root)   # brain cũ: kéo skill legacy .claude/skills → skills/ trước
+        system_sync.migrate_brain(root)  # pull legacy .claude/skills into skills/ on old brains first
     except Exception:
         pass
-    sk = _skills_dir(brain)
-    dis = sk / ".disabled"
-    src = (dis / slug) if want else (sk / slug)
-    dst = (sk / slug) if want else (dis / slug)
-    if not src.is_dir():
-        return {"ok": True} if dst.is_dir() else JSONResponse({"error": localefmt.chu("Không tìm thấy skill", "Skill not found")}, status_code=404)
+    base = _skills_dir(brain)
+    active = base / slug
+    parked = base / ".disabled" / slug
+    source, target = (parked, active) if turn_on else (active, parked)
+    if not source.is_dir():
+        if target.is_dir():
+            return {"ok": True}  # already in the requested state
+        return _skill_missing_response()
     try:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        if dst.exists():
-            shutil.rmtree(dst)
-        src.rename(dst)
-        mirror_slug = Path(root) / ".claude" / "skills" / slug
-        if want:
-            system_sync.mirror_skills(root)      # bật → tạo/cập nhật bản mirror cho Claude native
-        else:
-            if mirror_slug.is_dir():
-                shutil.rmtree(mirror_slug)       # tắt → gỡ mirror để native không còn nạp
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            shutil.rmtree(target)
+        source.rename(target)
+        if not turn_on:
+            native_copy = Path(root) / ".claude" / "skills" / slug
+            if native_copy.is_dir():
+                shutil.rmtree(native_copy)  # native Claude must stop loading it
             await asyncio.to_thread(_improvement_suspend_skill, brain, slug)
-            # Gọi lại mirror_skills NGAY ở đây, không chỉ chờ lượt gọi tự nhiên kế tiếp (CRITICAL 1
-            # đã vá): rename ở trên vừa đổi cây <root>/skills nên chữ ký của nó đã đổi, và lệnh này
-            # ép cache ghi nhận đúng chữ ký-đã-tắt NGAY LẬP TỨC. Thiếu dòng này: `rename` giữ nguyên
-            # st_mtime_ns/st_size, nên BẬT lại sau đó (rename ngược) làm chữ ký quay về Y HỆT giá
-            # trị cache còn nhớ từ TRƯỚC KHI TẮT (vì tắt chưa từng gọi mirror_skills để cache thấy
-            # trạng thái tắt ở giữa) → tầng 1 tưởng "cây không đổi gì" → bỏ qua → bản mirror vừa
-            # rmtree ở trên KHÔNG BAO GIỜ được tạo lại, cho tới khi khởi động lại tiến trình. Xem
-            # test_system_sync.py (chuỗi tắt->bật).
-            system_sync.mirror_skills(root)
-    except Exception as e:
-        return JSONResponse({"error": str(e)}, status_code=500)
+        system_sync.mirror_skills(root)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
     return {"ok": True}
 
 
 @app.get("/skills/get")
 def skill_get(slug: str = Query(...), brain: str = Query("brain")):
     if not skill_router.valid_slug(slug):
-        return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "invalid slug")}, status_code=400)
+        return _invalid_slug_response()
     root = _brain_root(brain)
-    smd = skill_router.resolve_skill_file(root, slug)   # canonical → .claude → .agents (bản BẬT)
-    if not smd:
-        for base in ("skills", ".claude/skills"):        # cho phép xem/sửa cả skill đang TẮT
-            cand = Path(root) / base / ".disabled" / slug / "SKILL.md"
-            if cand.is_file():
-                smd = cand
-                break
-    if not smd or not smd.is_file():
-        return JSONResponse({"error": localefmt.chu("Không tìm thấy skill", "Skill not found")}, status_code=404)
-    meta, body = _read_md(smd)
-    return {"slug": slug, "name": meta.get("name", slug), "description": meta.get("description", ""),
-            "group": meta.get("group") or "Chung", "body": body}
+    skill_md = skill_router.resolve_skill_file(root, slug)  # enabled copies, canonical first
+    if not skill_md:
+        # Disabled skills can still be opened and edited.
+        candidates = (Path(root) / base / ".disabled" / slug / "SKILL.md" for base in ("skills", ".claude/skills"))
+        skill_md = next((c for c in candidates if c.is_file()), None)
+    if not skill_md or not skill_md.is_file():
+        return _skill_missing_response()
+    meta, body = _read_md(skill_md)
+    return {
+        "slug": slug,
+        "name": meta.get("name", slug),
+        "description": meta.get("description", ""),
+        "group": meta.get("group") or "Chung",
+        "body": body,
+    }
 
 
 @app.post("/skills")
 async def save_skill(name: str = Form(...), description: str = Form(""), group: str = Form("Chung"),
                      body: str = Form(""), slug: str = Form(""), brain: str = Form("brain")):
-    """Tạo/cập nhật skill → CANONICAL <brain>/skills/<slug>/SKILL.md. group vào frontmatter để gom
-    nhóm. Sau khi ghi, mirror sang .claude/skills để Claude native (cwd=brain) thấy ngay."""
+    """Create or update <brain>/skills/<slug>/SKILL.md (group goes to the frontmatter), then refresh the .claude/skills
+    mirror so native Claude in the brain sees it immediately."""
     slug = (slug or _ascii_slug(name)).strip()
     if not skill_router.valid_slug(slug):
         return JSONResponse({"error": localefmt.chu("Tên skill không hợp lệ", "Invalid skill name")}, status_code=400)
-    # Ép trần description NGAY, trước khi tạo bất cứ thư mục nào -> request bị từ chối không
-    # để lại folder skill rỗng trên đĩa. Router cắt ở SKILL_DESC_MAX nên vượt trần = mất chữ
-    # im lặng; chặn ở đây tốt hơn là ghi bừa rồi để runtime cắt.
-    desc_err = skill_router.validate_description(description)
-    if desc_err:
-        return JSONResponse({"error": desc_err}, status_code=400)
+    # The router truncates descriptions at SKILL_DESC_MAX, so an over-long one is refused here, before any folder is
+    # created, rather than silently cut at runtime.
+    description_error = skill_router.validate_description(description)
+    if description_error:
+        return JSONResponse({"error": description_error}, status_code=400)
     root = _brain_root(brain)
     try:
-        system_sync.migrate_brain(root)   # brain cũ: chuẩn hoá về skills/ trước khi ghi
+        system_sync.migrate_brain(root)  # normalise an old brain to skills/ before writing
     except Exception:
         pass
-    sk = _skills_dir(brain)
-    # SỬA skill đang TẮT thì GIỮ nguyên trạng thái tắt (ghi lại vào .disabled), không tự bật lên
-    # + không để lại bản mồ côi. Skill MỚI (chưa có ở đâu) → ghi vào vị trí BẬT (mặc định bật).
-    disabled_dir = sk / ".disabled" / slug
-    d = disabled_dir if disabled_dir.is_dir() else (sk / slug)
-    d.mkdir(parents=True, exist_ok=True)
+    base = _skills_dir(brain)
+    # Editing a disabled skill keeps it disabled (and leaves no orphan copy); a new skill starts enabled.
+    parked = base / ".disabled" / slug
+    folder = parked if parked.is_dir() else base / slug
+    folder.mkdir(parents=True, exist_ok=True)
+    skill_md = folder / "SKILL.md"
     meta = {"name": name, "description": description, "group": (group or "Chung").strip()}
-    # GIỮ LẠI các bản dịch (`description_en`, `name_en`...) của skill đang có. Form chỉ gửi lên
-    # bản gốc, nên ghi đè trắng meta là mỗi lần user bấm Lưu lại xoá sạch bản dịch mà không ai
-    # thấy - skill hệ thống sẽ tụt về mô tả tiếng Việt cho người dùng tiếng Anh.
-    cu, _ = _read_md(d / "SKILL.md")
-    for k, v in (cu or {}).items():
-        if skill_router.la_khoa_ngon_ngu(k) and k not in meta:
-            meta[k] = v
-    _write_md(d / "SKILL.md", meta, body or f"# {name}\n\n{description}")
+    # The form only sends the original language; translated keys (name_en, description_en, ...) are carried over so a
+    # save does not quietly drop them.
+    stored_meta = _read_md(skill_md)[0] or {}
+    for key, value in stored_meta.items():
+        if key not in meta and skill_router.la_khoa_ngon_ngu(key):
+            meta[key] = value
+    _write_md(skill_md, meta, body or f"# {name}\n\n{description}")
     try:
-        system_sync.mirror_skills(root)   # bật → cập nhật mirror; tắt (.disabled) → mirror bỏ qua
+        system_sync.mirror_skills(root)  # disabled skills are skipped by the mirror
     except Exception:
         pass
     return {"ok": True, "slug": slug}
@@ -12781,44 +12852,48 @@ async def save_skill(name: str = Form(...), description: str = Form(""), group: 
 @app.post("/skills/delete")
 async def delete_skill(slug: str = Form(...), brain: str = Form("brain")):
     if system_sync.is_system_skill(slug):
-        return JSONResponse({"error": localefmt.chu(
-            "Skill hệ thống của NAOTA - không xoá được (đi theo "
-            "phiên bản app, xoá cũng tự cài lại khi cập nhật). Muốn ngừng dùng "
-            "thì TẮT skill (bỏ tích).",
-            "This is a NAOTA system skill and cannot be deleted (it ships with "
-            "the app version and would reinstall itself on update). To stop using it, "
-            "turn the skill OFF (untick it).")}, status_code=400)
+        message = localefmt.chu(
+            "Skill hệ thống của NAOTA - không xoá được (đi theo phiên bản app, xoá cũng tự cài lại khi cập nhật). "
+            "Muốn ngừng dùng thì TẮT skill (bỏ tích).",
+            "This is a NAOTA system skill and cannot be deleted (it ships with the app version and would reinstall "
+            "itself on update). To stop using it, turn the skill OFF (untick it).",
+        )
+        return JSONResponse({"error": message}, status_code=400)
     if not skill_router.valid_slug(slug):
-        return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "invalid slug")}, status_code=400)
+        return _invalid_slug_response()
     root = Path(_brain_root(brain))
-    # Xoá ở MỌI nơi: canonical (bật+tắt) + bản mirror .claude (bật+tắt) + legacy .agents.
-    targets = [root / "skills" / slug, root / "skills" / ".disabled" / slug,
-               root / ".claude" / "skills" / slug, root / ".claude" / "skills" / ".disabled" / slug,
-               root / ".agents" / slug]
-    found = False
-    for d in targets:
-        if d.is_dir():
-            try:
-                shutil.rmtree(d)
-                found = True
-            except Exception as e:
-                return JSONResponse({"error": str(e)}, status_code=500)
-    if found:
-        await asyncio.to_thread(_improvement_suspend_skill, brain, slug)
-    return {"ok": True} if found else JSONResponse({"error": localefmt.chu("Không tìm thấy skill", "Skill not found")}, status_code=404)
+    # Every place a copy may live: canonical (on and off), the .claude mirror (on and off), legacy .agents.
+    locations = []
+    for base in (root / "skills", root / ".claude" / "skills"):
+        locations += [base / slug, base / ".disabled" / slug]
+    locations.append(root / ".agents" / slug)
+    removed_any = False
+    for folder in locations:
+        if not folder.is_dir():
+            continue
+        try:
+            shutil.rmtree(folder)
+        except Exception as exc:
+            return JSONResponse({"error": str(exc)}, status_code=500)
+        removed_any = True
+    if not removed_any:
+        return _skill_missing_response()
+    await asyncio.to_thread(_improvement_suspend_skill, brain, slug)
+    return {"ok": True}
 
 
 @app.post("/skills/group")
 async def skill_set_group(slug: str = Form(...), group: str = Form(...), brain: str = Form("brain")):
-    """Đổi nhóm 1 skill (chỉ cập nhật field group, giữ nguyên body)."""
+    """Move one skill to another group: only the `group` key changes, the body is kept."""
     if not skill_router.valid_slug(slug):
-        return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "invalid slug")}, status_code=400)
-    smd = skill_router.resolve_skill_file(_brain_root(brain), slug)
-    if not smd or not smd.is_file():
+        return _invalid_slug_response()
+    root = _brain_root(brain)
+    skill_md = skill_router.resolve_skill_file(root, slug)
+    if not skill_md or not skill_md.is_file():
         return JSONResponse({"error": localefmt.chu("Không tìm thấy", "Not found")}, status_code=404)
-    meta, body = _read_md(smd)
+    meta, body = _read_md(skill_md)
     meta["group"] = (group or "Chung").strip()
-    _write_md(smd, meta, body)
+    _write_md(skill_md, meta, body)
     try:
         system_sync.mirror_skills(_brain_root(brain))
     except Exception:
@@ -12827,720 +12902,769 @@ async def skill_set_group(slug: str = Form(...), group: str = Form(...), brain: 
 
 
 # ============================================================
-# Quản lý File (File Manager) - duyệt / đọc / sửa / tải / xoá file.
-# TRẦN duyệt (_files_ceiling): mặc định localhost = ổ đĩa chứa brain (out được ra root để
-# đọc/sửa data ngoài vault); public bind (VPS/login) = khoá trong brain. Chỉnh bằng
-# NAOTA_FILES_ROOT. Điểm vào mặc định LUÔN là brain. _safe_path chặn vượt trần (chống ../).
+# File Manager: browse, read, edit, download and delete files.
+# Browse ceiling (_files_ceiling): on localhost it is the drive holding the brain, so data outside the vault can be
+# reached; on a public bind (VPS, login) it is the brain itself. NAOTA_FILES_ROOT overrides it. Browsing always starts
+# at the brain, and _safe_path refuses anything above the ceiling (no ../ escapes).
 # ============================================================
 _TEXT_EXTS = {".md", ".txt", ".json", ".yaml", ".yml", ".csv", ".js", ".ts", ".py",
               ".html", ".css", ".toml", ".ini", ".log", ".sh", ".bat", ".xml", ".svg", ".env"}
 
 
 def _files_ceiling(brain: str) -> Path:
-    """Ranh giới trên của File Manager (không cho 'Lên' quá đây). Brain LUÔN nằm trong trần.
-    NAOTA_FILES_ROOT: `brain`/`vault` = khoá trong brain | `drive`/`root` = ổ đĩa chứa brain |
-    <đường dẫn tuyệt đối> = trần tuỳ ý (phải chứa brain). KHÔNG đặt: localhost → ổ đĩa (chủ máy
-    tin cậy), bind public → khoá brain (fail-closed, tránh hở cả ổ đĩa qua web)."""
-    broot = Path(_brain_root(brain)).resolve()
-    env = os.getenv("NAOTA_FILES_ROOT", "").strip()
-    ceil = None
-    if env:
-        low = env.lower()
-        if low in ("brain", "vault"):
-            ceil = broot
-        elif low in ("drive", "root"):
-            ceil = Path(broot.anchor or broot)
-        else:
-            cand = Path(env).expanduser()
-            if cand.is_dir():
-                ceil = cand.resolve()
-    elif not cfgmod.require_login():
-        ceil = Path(broot.anchor or broot)      # localhost = chủ máy → tới ổ đĩa
-    if ceil is None:
-        ceil = broot                            # public / cấu hình lạ → khoá brain
+    """Highest folder the File Manager may reach; the brain is always inside it.
+
+    NAOTA_FILES_ROOT: `brain`/`vault` = the brain only, `drive`/`root` = the drive holding the brain, an absolute path
+    = that folder (it must contain the brain). Unset: localhost gets the drive (the owner's own machine), a public bind
+    gets the brain only, so a whole drive is never exposed over the web."""
+    brain_dir = Path(_brain_root(brain)).resolve()
+    drive = Path(brain_dir.anchor or brain_dir)
+    setting = os.getenv("NAOTA_FILES_ROOT", "").strip()
+    ceiling = None
+    if not setting:
+        if not cfgmod.require_login():
+            ceiling = drive
+    elif setting.lower() in ("brain", "vault"):
+        ceiling = brain_dir
+    elif setting.lower() in ("drive", "root"):
+        ceiling = drive
+    else:
+        custom = Path(setting).expanduser()
+        if custom.is_dir():
+            ceiling = custom.resolve()
+    if ceiling is None:
+        return brain_dir  # public bind or an unusable setting
     try:
-        broot.relative_to(ceil)                 # brain phải trong trần, else fallback brain
+        brain_dir.relative_to(ceiling)
     except ValueError:
-        ceil = broot
-    return ceil
+        return brain_dir  # the ceiling must contain the brain
+    return ceiling
 
 
 def _files_root(brain: str) -> Path:
-    """Trần duyệt hiện hành (mọi path tương đối tính từ đây). Alias giữ tên cũ cho call site."""
+    """Current browse ceiling; every relative File Manager path starts here (kept as an alias for old call sites)."""
     return _files_ceiling(brain)
 
 
 def _kept_files(brain: str) -> set:
-    """Absolute paths of the files attached to a project or to a chat, for one brain.
+    """Absolute paths of every file attached to a project or a chat in this brain.
 
-    The media sweeper never deletes these (an attached file is meant to stay), and the Browser page's Downloads panel
-    labels them "in use". The stored paths are relative, so each is joined with both the browse ceiling and the
-    brain root: an extra candidate that does not exist is harmless, a missing one would lose a real file.
-    """
+    The media sweeper never deletes these, and the Browser page's Downloads panel marks them as in use. Stored paths
+    are relative, so each one is joined with both the browse ceiling and the brain root: a spare candidate that does
+    not exist costs nothing, a missing one could cost a real file."""
     try:
-        rel = get_store().all_project_file_paths() | get_store().all_session_file_paths()
-    except Exception:  # noqa: BLE001 - no store yet: nothing is attached
+        store = get_store()
+        relative = store.all_project_file_paths() | store.all_session_file_paths()
+    except Exception:  # noqa: BLE001 - no store yet means nothing is attached
         return set()
-    out = set()
-    for r in rel:
-        for base in (str(_files_root(brain)), _brain_root(brain)):
-            out.add(os.path.join(base, r.replace("\\", "/")))
-    return out
+    if not relative:
+        return set()
+    bases = (str(_files_root(brain)), _brain_root(brain))
+    return {os.path.join(base, rel.replace("\\", "/")) for rel in relative for base in bases}
+
+
+def _clean_rel(rel: str) -> str:
+    return (rel or "").strip().replace("\\", "/").lstrip("/")
+
+
+def _path_within(folder: Path, target: Path) -> bool:
+    return target == folder or folder in target.parents
+
+
+def _outside_error() -> ValueError:
+    return ValueError(localefmt.chu("Đường dẫn ngoài phạm vi cho phép", "The path is outside the allowed area"))
 
 
 def _safe_path(brain: str, rel: str) -> Path:
-    """Resolve rel TRONG trần duyệt; ném ValueError nếu vượt ra ngoài (chống ../)."""
-    root = _files_root(brain)
-    rel = (rel or "").strip().replace("\\", "/").lstrip("/")
-    target = (root / rel).resolve()
-    if target != root and root not in target.parents:
-        raise ValueError(localefmt.chu("Đường dẫn ngoài phạm vi cho phép", "The path is outside the allowed area"))
-    return target
+    """Resolve `rel` under the browse ceiling; ValueError if it climbs out (../)."""
+    ceiling = _files_root(brain)
+    resolved = (ceiling / _clean_rel(rel)).resolve()
+    if not _path_within(ceiling, resolved):
+        raise _outside_error()
+    return resolved
 
 
 def _safe_serve_path(brain: str, rel: str) -> Path:
-    """Resolve rel để PHỤC VỤ/ĐỌC file, chấp nhận CẢ HAI quy ước đường dẫn:
-    - tương đối TRẦN duyệt (File Manager, path lấy từ /files/list) → thử trước;
-    - tương đối GỐC BRAIN/vault (link & ảnh trong chat, do AI ghi theo CLAUDE.md) → dự phòng.
-    Lý do: khi trần duyệt nằm CAO hơn gốc brain (vd localhost = tới ổ đĩa), đường dẫn vault kiểu
-    'videos/x.mp4' nếu chỉ tính theo trần sẽ thành 'D:/videos/x.mp4' → 404. Cả hai nhánh đều bị
-    KHOÁ trong trần (chống ../). CHỈ dùng cho endpoint CHỈ-ĐỌC (raw/read/download) - KHÔNG dùng cho
-    ghi/xoá/đổi tên để tránh mơ hồ khi tạo file mới."""
-    root = _files_root(brain)
-    rel = (rel or "").strip().replace("\\", "/").lstrip("/")
-    ceil_target = (root / rel).resolve()
-    ceil_in = ceil_target == root or root in ceil_target.parents
-    if ceil_in and ceil_target.exists():
-        return ceil_target
-    broot = Path(_brain_root(brain)).resolve()
-    if broot != root:                                   # chỉ khi trần KHÁC gốc brain
-        brain_target = (broot / rel).resolve()
-        if (brain_target == broot or broot in brain_target.parents) and brain_target.exists():
-            return brain_target                         # đường dẫn vault, vẫn nằm trong gốc brain
-    if not ceil_in:
-        raise ValueError(localefmt.chu("Đường dẫn ngoài phạm vi cho phép", "The path is outside the allowed area"))
-    return ceil_target                                  # không thấy: trả theo trần để 404 nhất quán
+    """Resolve `rel` for reading or serving, accepting two path conventions.
+
+    First relative to the browse ceiling (paths from /files/list), then relative to the brain root (links and images
+    the AI writes in chat). When the ceiling sits above the brain (localhost: the whole drive), a vault path such as
+    'videos/x.mp4' would otherwise resolve against the drive and 404. Both are confined to the ceiling. Read-only
+    endpoints only: writes, deletes and renames use _safe_path so a new file never has two meanings."""
+    ceiling = _files_root(brain)
+    rel = _clean_rel(rel)
+    from_ceiling = (ceiling / rel).resolve()
+    allowed = _path_within(ceiling, from_ceiling)
+    if allowed and from_ceiling.exists():
+        return from_ceiling
+    brain_dir = Path(_brain_root(brain)).resolve()
+    if brain_dir != ceiling:
+        from_brain = (brain_dir / rel).resolve()
+        if _path_within(brain_dir, from_brain) and from_brain.exists():
+            return from_brain
+    if not allowed:
+        raise _outside_error()
+    return from_ceiling  # missing either way: answer relative to the ceiling so the 404 is consistent
 
 
 def _files_rel(root: Path, p: Path) -> str:
-    """Đường dẫn POSIX của p tương đối so với trần root ('' nếu p == root)."""
-    return "" if p == root else str(p.relative_to(root)).replace("\\", "/")
+    """POSIX path of `p` relative to the ceiling `root` ('' for the ceiling itself)."""
+    if p == root:
+        return ""
+    return str(p.relative_to(root)).replace("\\", "/")
 
 
 @app.get("/files/list")
 def files_list(brain: str = Query("brain"), path: str = Query(None), subdirs: int = Query(0)):
-    """`subdirs=1`: each folder row says whether it holds folders of its own (`dirs`), so a folder picker can
-    show a ">" to go inside it. Off by default: the file browser does not need it."""
-    root = _files_root(brain)
-    broot = Path(_brain_root(brain)).resolve()
+    """`subdirs=1` adds `dirs` to each folder row (does it hold folders?) so a folder picker can draw a ">" to enter
+    it. The file browser does not ask for it."""
+    ceiling = _files_root(brain)
+    brain_dir = Path(_brain_root(brain)).resolve()
+    # No path = start at the brain; "" = the ceiling; anything else is relative to the ceiling. The read-only resolver
+    # also accepts brain-relative paths, which is how links written in chat are formed.
     try:
-        # path VẮNG (None) = điểm vào mặc định = BRAIN; path="" = trần (ổ đĩa); còn lại = tương đối trần.
-        # Dùng _safe_serve_path (chỉ-đọc) nên chấp CẢ quy ước tương đối GỐC BRAIN - link trong chat
-        # do AI ghi theo lối đó, trước đây rơi hết vào nhánh lỗi bên dưới.
-        d = broot if path is None else _safe_serve_path(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    # Trỏ trúng một FILE, hoặc trúng chỗ KHÔNG CÓ GÌ, thì đừng trả về một câu lỗi trên nền rỗng.
-    # Người dùng vừa bấm một link trong chat: đích của họ ở đây chứ không phải chữ "Không phải thư
-    # mục" giữa màn hình trắng. Mở thư mục CHA - hoặc tổ tiên gần nhất
-    # còn tồn tại - rồi nói rõ đích là gì:
-    #   focus   = tên file mà đường dẫn trỏ trúng (client soi sáng + mở thẳng ra sửa)
-    #   missing = đường dẫn đã hỏi nhưng không có (client tự đi tìm theo tên, không dấu cũng khớp)
-    focus, missing = "", ""
-    if not d.is_dir():
-        if d.is_file():
-            focus, d = d.name, d.parent
-        else:
-            missing = (path or "").replace("\\", "/").strip("/")
-            leo = d.parent
-            while not leo.is_dir() and root in leo.parents:
-                leo = leo.parent
-            # Leo hết đường mà chỉ tới TRẦN (trên localhost trần là cả ổ đĩa) thì về nhà brain:
-            # đổ nguyên ổ đĩa ra vì một link gõ sai là câu trả lời tệ hơn cả câu lỗi cũ.
-            if not leo.is_dir() or (leo == root and root != broot):
-                leo = broot if broot.is_dir() else root
-            d = leo
-    items = []
-    for p in sorted(d.iterdir(), key=lambda x: (x.is_file(), x.name.lower())):
+        folder = brain_dir if path is None else _safe_serve_path(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    # A link clicked in chat may point at a file or at nothing. Instead of an error on an empty page, open the parent
+    # (or the nearest existing ancestor) and tell the client what was asked for:
+    #   focus   = the file the path named (highlighted and opened for editing)
+    #   missing = the path that does not exist (the client then searches by name, accents optional)
+    focus = ""
+    missing = ""
+    if folder.is_file():
+        focus = folder.name
+        folder = folder.parent
+    elif not folder.is_dir():
+        missing = (path or "").replace("\\", "/").strip("/")
+        ancestor = folder.parent
+        while ceiling in ancestor.parents and not ancestor.is_dir():
+            ancestor = ancestor.parent
+        # Climbing all the way up to a ceiling above the brain (the whole drive on localhost) would dump the drive for
+        # a mistyped link, so land at the brain instead.
+        if not ancestor.is_dir() or (ancestor == ceiling and ceiling != brain_dir):
+            ancestor = brain_dir if brain_dir.is_dir() else ceiling
+        folder = ancestor
+    entries = []
+    for child in sorted(folder.iterdir(), key=lambda c: (c.is_file(), c.name.lower())):
         try:
-            st = p.stat()
-            row = {"name": p.name, "type": "dir" if p.is_dir() else "file",
-                   "size": st.st_size if p.is_file() else 0, "mtime": st.st_mtime, "ext": p.suffix.lower()}
-            if subdirs and row["type"] == "dir":
-                row["dirs"] = _co_thu_muc_con(p)
-            items.append(row)
+            info = child.stat()
+            is_dir = child.is_dir()
+            entry = {
+                "name": child.name,
+                "type": "dir" if is_dir else "file",
+                "size": info.st_size if child.is_file() else 0,
+                "mtime": info.st_mtime,
+                "ext": child.suffix.lower(),
+            }
+            if subdirs and is_dir:
+                entry["dirs"] = _co_thu_muc_con(child)
+            entries.append(entry)
         except (PermissionError, OSError):
             continue
-    return {"root": brain_label.display(root) or str(root), "path": _files_rel(root, d),
-            "home": _files_rel(root, broot),                       # brain = 'nhà' (nút ⌂)
-            "parent": None if d == root else _files_rel(root, d.parent),   # None = đã ở trần → ẩn Lên
-            "focus": focus, "missing": missing,
-            "items": items}
+    return {
+        "root": brain_label.display(ceiling) or str(ceiling),
+        "path": _files_rel(ceiling, folder),
+        "home": _files_rel(ceiling, brain_dir),  # the brain is "home" (the house button)
+        "parent": _files_rel(ceiling, folder.parent) if folder != ceiling else None,  # None hides "Up"
+        "focus": focus,
+        "missing": missing,
+        "items": entries,
+    }
 
 
 @app.get("/files/tree-prefs")
 async def files_tree_prefs(brain: str = Query("brain")):
-    """The folders this brain's Vault tree pins to the top (`pinned`) and unfolds on load (`open`), as paths relative
-    to the brain root (vault_tree_prefs.py). Folders that are gone are left out."""
-    def _read():
-        return vault_tree_prefs.read(cfgmod.read_settings(), _brain_root(brain))
-    return {"ok": True, **(await asyncio.to_thread(_read))}
+    """Folders the brain's Vault tree pins on top (`pinned`) and expands on load (`open`), brain-relative
+    (vault_tree_prefs.py). Folders that no longer exist are dropped."""
+    prefs = await asyncio.to_thread(lambda: vault_tree_prefs.read(cfgmod.read_settings(), _brain_root(brain)))
+    return {"ok": True, **prefs}
 
 
 @app.post("/files/tree-prefs")
 async def files_tree_prefs_save(brain: str = Form("brain"), pinned: str = Form("[]"),
                                 open_dirs: str = Form("[]", alias="open")):
-    """Save both lists of the Vault tree for this brain. Each is a JSON list of brain-relative folder paths; the
-    whole pair is replaced, so the client sends what it shows."""
+    """Replace both Vault tree lists of this brain. Each is a JSON list of brain-relative folders; the client sends
+    exactly what it shows."""
     try:
-        raw = {"pinned": json.loads(pinned or "[]"), "open": json.loads(open_dirs or "[]")}
+        lists = {"pinned": json.loads(pinned or "[]"), "open": json.loads(open_dirs or "[]")}
     except json.JSONDecodeError:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Danh sách thư mục không hợp lệ", "Invalid folder list")},
-                            status_code=400)
-    root = _brain_root(brain)
-    await asyncio.to_thread(cfgmod.update_settings, vault_tree_prefs.patch(root, raw))
-    return {"ok": True, **vault_tree_prefs.clean(raw)}
+        message = localefmt.chu("Danh sách thư mục không hợp lệ", "Invalid folder list")
+        return JSONResponse({"ok": False, "error": message}, status_code=400)
+    patch = vault_tree_prefs.patch(_brain_root(brain), lists)
+    await asyncio.to_thread(cfgmod.update_settings, patch)
+    return {"ok": True, **vault_tree_prefs.clean(lists)}
 
 
 _AN_THU_MUC = (".", "node_modules", "__pycache__")
 
 
 def _co_thu_muc_con(p: Path, tran: int = 400) -> bool:
-    """Does this folder hold a visible folder? Stops at the first one and after `tran` entries (a huge flat folder
-    must not slow the list down; past the cap it answers no and the person can still search)."""
+    """True if the folder contains at least one visible subfolder. Gives up (False) after `tran` entries so a huge
+    flat folder cannot slow the listing; search still finds what is inside."""
+    hidden_prefix, skipped = _AN_THU_MUC[0], _AN_THU_MUC[1:]
     try:
-        with os.scandir(p) as it:
-            for i, e in enumerate(it):
-                if i >= tran:
+        with os.scandir(p) as scan:
+            for seen, entry in enumerate(scan):
+                if seen >= tran:
                     return False
-                if e.name.startswith(_AN_THU_MUC[0]) or e.name in _AN_THU_MUC[1:]:
+                if entry.name.startswith(hidden_prefix) or entry.name in skipped:
                     continue
                 try:
-                    if e.is_dir():
-                        return True
+                    found = entry.is_dir()
                 except OSError:
-                    continue
+                    found = False
+                if found:
+                    return True
     except OSError:
-        return False
+        pass
     return False
 
 
 def _fold_accents(s: str) -> str:
-    """Bỏ dấu tiếng Việt + thường hoá để so khớp tên file không phân biệt dấu (đ -> d)."""
+    """Lower-case text with Vietnamese accents removed (đ -> d), for accent-insensitive name matching."""
     import unicodedata
-    s = unicodedata.normalize("NFD", s or "")
-    s = "".join(ch for ch in s if not unicodedata.combining(ch))
-    return s.replace("đ", "d").replace("Đ", "D").lower()
+
+    decomposed = unicodedata.normalize("NFD", s or "")
+    bare = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return bare.replace("đ", "d").replace("Đ", "D").lower()
+
+
+# Folders never walked by brain-wide scans (search, broken-note check).
+_SCAN_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".obsidian", ".trash", ".venv", ".pytest_cache"}
+
+
+def _walk_brain(start: Path):
+    """os.walk over the brain that prunes hidden and heavy folders in place."""
+    for dirpath, dirnames, filenames in os.walk(start):
+        dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in _SCAN_SKIP_DIRS]
+        yield dirpath, dirnames, filenames
+
+
+def _content_snippet(path: Path, needle: str):
+    """(line number, snippet) of the first case-insensitive hit of `needle` in a text file up to 1 MB, else None."""
+    try:
+        if path.stat().st_size > 1_000_000:
+            return None
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except (OSError, ValueError):
+        return None
+    at = text.lower().find(needle)
+    if at < 0:
+        return None
+    line = text.count("\n", 0, at) + 1
+    piece = text[max(0, at - 40):at + 80]
+    return line, piece.replace("\n", " ").replace("\r", " ").strip()
 
 
 @app.get("/files/search")
 async def files_search(brain: str = Query("brain"), q: str = Query(""), limit: int = Query(50),
                        mode: str = Query("all"), include_dirs: bool = False, only_dirs: bool = False):
-    """Tìm note trong GỐC BRAIN (KHÔNG phải trần duyệt - tránh quét cả ổ đĩa trên localhost).
-    `mode=name` khớp TÊN file (mọi loại, không phân biệt dấu tiếng Việt), `mode=content` tìm
-    trong NỘI DUNG file text, còn `mode=all` giữ hành vi cũ là tìm cả hai; bỏ file >1MB
-    và thư mục ẩn/nặng. Path trả về tính theo TRẦN (giống /files/list) để mở bằng cùng quy ước.
-    Walk chạy trong threadpool để không chặn event loop FastAPI."""
+    """Search the brain root (not the browse ceiling, which on localhost would mean the whole drive).
+
+    `mode=name` matches file names of any type, accents optional; `mode=content` searches inside text files; `mode=all`
+    (the default) does both. Files over 1 MB and hidden or heavy folders are skipped. Returned paths are relative to
+    the ceiling, like /files/list. The walk runs in the threadpool so the event loop stays free."""
     from starlette.concurrency import run_in_threadpool
+
     q = (q or "").strip()
     if not q:
         return {"items": [], "q": q}
     mode = (mode or "all").strip().lower()
     if mode not in ("name", "content", "all"):
         mode = "all"
-    root = _files_root(brain)                        # trần (để tính path trả về, khớp /files/list)
-    broot = Path(_brain_root(brain)).resolve()       # phạm vi quét = gốc brain
-    ql = q.lower()
-    qf = _fold_accents(q)                            # bản không dấu (khớp tên kể cả gõ thiếu dấu)
     try:
         limit = max(1, min(int(limit), 200))
     except (TypeError, ValueError):
         limit = 50
-    SKIP_DIRS = {".git", "node_modules", "__pycache__", ".obsidian", ".trash", ".venv", ".pytest_cache"}
-    # 2026-11-12: several words match a name that holds all of them, in any order and with anything between: typing
-    # "bảng giá" finds `bang-gia-dich-vu.md`. One word, or the words as typed, match as before.
-    words = qf.split()
+    ceiling = _files_root(brain)  # returned paths match /files/list
+    brain_dir = Path(_brain_root(brain)).resolve()  # what is actually walked
+    lowered = q.lower()
+    folded = _fold_accents(q)
+    # Several words match a name containing all of them in any order ("bảng giá" finds bang-gia-dich-vu.md).
+    words = folded.split()
+    by_name = mode in ("name", "all")
+    by_content = mode in ("content", "all")
+    want_dirs = (include_dirs or only_dirs) and by_name
 
-    def _name_hit(name: str) -> bool:
-        if ql in name.lower():
+    def _name_matches(name: str) -> bool:
+        if lowered in name.lower():
             return True
-        folded = _fold_accents(name)
-        return qf in folded or (len(words) > 1 and all(w in folded for w in words))
+        bare = _fold_accents(name)
+        if folded in bare:
+            return True
+        return len(words) > 1 and all(word in bare for word in words)
 
-    def _walk():
-        out = []
-        for dirpath, dirnames, filenames in os.walk(broot):
-            dirnames[:] = [dn for dn in dirnames if not dn.startswith(".") and dn not in SKIP_DIRS]
-            if (include_dirs or only_dirs) and mode in ("name", "all"):
-                for dn in sorted(dirnames):
-                    if len(out) >= limit:
-                        return out
-                    if not _name_hit(dn):
+    def _collect():
+        hits = []
+        for dirpath, dirnames, filenames in _walk_brain(brain_dir):
+            if want_dirs:
+                for name in sorted(dirnames):
+                    if len(hits) >= limit:
+                        return hits
+                    if not _name_matches(name):
                         continue
                     try:
-                        rel = _files_rel(root, Path(dirpath) / dn)
+                        rel = _files_rel(ceiling, Path(dirpath) / name)
                     except ValueError:
                         continue
-                    out.append({"path": rel, "name": dn, "type": "dir", "ext": "",
-                                "snippet": "", "line": 0, "match": "name"})
-            if only_dirs:          # folder picker: files must not use up the limit
-                continue
-            for fn in sorted(filenames):
-                if len(out) >= limit:
-                    return out
-                p = Path(dirpath) / fn
-                ext = p.suffix.lower()
-                name_hit = mode in ("name", "all") and _name_hit(fn)
-                content_hit = False
-                snippet, line_no = "", 0
-                if mode in ("content", "all") and ext in _TEXT_EXTS:
-                    try:
-                        if p.stat().st_size <= 1_000_000:
-                            txt = p.read_text(encoding="utf-8", errors="ignore")
-                            idx = txt.lower().find(ql)
-                            if idx >= 0:
-                                content_hit = True
-                                line_no = txt.count("\n", 0, idx) + 1
-                                a = max(0, idx - 40)
-                                snippet = txt[a:idx + 80].replace("\n", " ").replace("\r", " ").strip()
-                    except (OSError, ValueError):
-                        pass
-                if name_hit or content_hit:
-                    try:
-                        rel = _files_rel(root, p)
-                    except ValueError:
-                        continue
-                    out.append({"path": rel, "name": fn, "ext": ext, "snippet": snippet,
-                                "line": line_no,
-                                "match": "content" if (mode == "content" or (mode == "all" and content_hit)) else "name"})
-        return out
+                    hits.append({"path": rel, "name": name, "type": "dir", "ext": "",
+                                 "snippet": "", "line": 0, "match": "name"})
+            if only_dirs:
+                continue  # folder picker: files must not eat into the limit
+            for name in sorted(filenames):
+                if len(hits) >= limit:
+                    return hits
+                file_path = Path(dirpath) / name
+                ext = file_path.suffix.lower()
+                found_in_text = _content_snippet(file_path, lowered) if by_content and ext in _TEXT_EXTS else None
+                if found_in_text is None and not (by_name and _name_matches(name)):
+                    continue
+                try:
+                    rel = _files_rel(ceiling, file_path)
+                except ValueError:
+                    continue
+                line, snippet = found_in_text or (0, "")
+                kind = "content" if mode == "content" or found_in_text is not None else "name"
+                hits.append({"path": rel, "name": name, "ext": ext, "snippet": snippet,
+                             "line": line, "match": kind})
+        return hits
 
-    items = await run_in_threadpool(_walk)
+    items = await run_in_threadpool(_collect)
     return {"items": items, "q": q, "mode": mode}
 
 
-# --- Chữa file .md bị bản cũ làm hỏng ------------------------------------------------------
-# Bản cũ lưu note .md qua trình sửa trực quan là phá frontmatter (`---` thành `* * *`)
-# và dồn dấu gạch chéo (`1.` -> `1\.` -> `1\\.`). Nay đã bịt đường đó, nhưng file đã hỏng thì
-# phải chữa. Luật nhận dạng nằm trong md_repair.py - chỉ sửa thứ mà CHỈ lỗi đó tạo ra được.
-_MD_HONG_MAX_FILE = 1_000_000        # cùng ngưỡng với tìm theo nội dung
-_MD_HONG_MAX_HIT = 500               # đủ để một brain rất to vẫn liệt được, không phình vô hạn
+# ---- Repairing .md notes damaged by an old editor ----
+# An old visual editor rewrote frontmatter (`---` became `* * *`) and stacked escapes (`1.` -> `1\.` -> `1\\.`). That
+# path is closed now, but files already damaged need repair. Detection lives in md_repair.py and only matches what
+# that bug alone could produce.
+_MD_HONG_MAX_FILE = 1_000_000  # same size limit as content search
+_MD_HONG_MAX_HIT = 500  # enough to list a very large brain without growing without bound
 
 
 def _quet_md_hong(brain: str, chi_path: set = None):
-    """Đi khắp GỐC BRAIN tìm file .md hỏng. Trả về [{path, name, van_de, mo_ta}] (path theo TRẦN,
-    giống /files/list). chi_path (tương đối trần) = chỉ soi đúng mấy file đó."""
-    root = _files_root(brain)
-    broot = Path(_brain_root(brain)).resolve()
-    SKIP_DIRS = {".git", "node_modules", "__pycache__", ".obsidian", ".trash", ".venv", ".pytest_cache"}
-    out = []
-    for dirpath, dirnames, filenames in os.walk(broot):
-        dirnames[:] = [dn for dn in dirnames if not dn.startswith(".") and dn not in SKIP_DIRS]
-        for fn in sorted(filenames):
-            if not fn.lower().endswith(".md") or len(out) >= _MD_HONG_MAX_HIT:
+    """Walk the brain root for damaged .md files: [{path, name, van_de, mo_ta}], paths relative to the ceiling like
+    /files/list. `chi_path` (ceiling-relative) limits the check to those files."""
+    ceiling = _files_root(brain)
+    brain_dir = Path(_brain_root(brain)).resolve()
+    damaged = []
+    for dirpath, _dirs, filenames in _walk_brain(brain_dir):
+        for name in sorted(filenames):
+            if len(damaged) >= _MD_HONG_MAX_HIT:
+                return damaged
+            if not name.lower().endswith(".md"):
                 continue
-            p = Path(dirpath) / fn
+            note = Path(dirpath) / name
             try:
-                rel = _files_rel(root, p)
+                rel = _files_rel(ceiling, note)
             except ValueError:
                 continue
             if chi_path is not None and rel not in chi_path:
                 continue
             try:
-                if p.stat().st_size > _MD_HONG_MAX_FILE:
+                if note.stat().st_size > _MD_HONG_MAX_FILE:
                     continue
-                txt = p.read_text(encoding="utf-8")
+                text = note.read_text(encoding="utf-8")
             except (OSError, ValueError, UnicodeDecodeError):
                 continue
-            van_de = md_repair.tim_van_de(txt)
-            if van_de:
-                out.append({"path": rel, "name": fn, "van_de": van_de,
-                            "mo_ta": md_repair.mo_ta_van_de(van_de)})
-    return out
+            problems = md_repair.tim_van_de(text)
+            if problems:
+                damaged.append({"path": rel, "name": name, "van_de": problems,
+                                "mo_ta": md_repair.mo_ta_van_de(problems)})
+    return damaged
 
 
-# Dấu "brain này đã soi xong và sạch" - xem `files_md_hong` để biết vì sao phải nhớ.
+# Remembers which brains were checked and found clean (see files_md_hong for why).
 _MD_HONG_DAU = cfgmod.STATE_DIR / "md_hong_da_soi.json"
+
+
+def _md_hong_marks() -> dict:
+    try:
+        marks = json.loads(_MD_HONG_DAU.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return marks if isinstance(marks, dict) else {}
 
 
 def _md_hong_da_sach(broot: str) -> bool:
     try:
-        d = json.loads(_MD_HONG_DAU.read_text(encoding="utf-8"))
-        return bool((d or {}).get(str(broot), {}).get("sach"))
-    except (OSError, ValueError):
+        return bool(_md_hong_marks().get(str(broot), {}).get("sach"))
+    except (AttributeError, ValueError):
         return False
 
 
 def _md_hong_ghi_sach(broot: str, sach: bool) -> None:
     try:
-        d = {}
-        try:
-            d = json.loads(_MD_HONG_DAU.read_text(encoding="utf-8")) or {}
-        except (OSError, ValueError):
-            d = {}
-        if not isinstance(d, dict):
-            d = {}
-        d[str(broot)] = {"sach": bool(sach), "ts": time.time()}
-        _atomic_write_text(_MD_HONG_DAU, json.dumps(d, ensure_ascii=False, indent=1))
-    except Exception as e:
-        print(f"[md-hong] không ghi được dấu đã soi: {type(e).__name__}: {e}", file=sys.stderr)
+        marks = _md_hong_marks()
+        marks[str(broot)] = {"sach": bool(sach), "ts": time.time()}
+        _atomic_write_text(_MD_HONG_DAU, json.dumps(marks, ensure_ascii=False, indent=1))
+    except Exception as exc:
+        print(f"[md-hong] could not save the checked mark: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 
 @app.get("/files/resolve")
 def files_resolve(brain: str = Query("brain"), path: str = Query("")):
-    """ABSOLUTE path of a file already in the brain, for the composer "+" menu item "Pick a file from
-    the brain". `path` is relative to the browse ceiling, as /files/search returns it. Only a
-    real file inside the brain root is accepted (blocks `..`, absolute paths, symlinks pointing out)."""
+    """Absolute path of a file already inside the brain, for the composer's "Pick a file from the brain" item. `path` is
+    ceiling-relative as /files/search returns it; only a real file under the brain root passes (no `..`, absolute
+    paths or symlinks leading out)."""
     rel = (path or "").strip().replace("\\", "/")
     if not rel or rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
         return JSONResponse({"ok": False, "error": "path"}, status_code=400)
-    root = Path(_files_root(brain)).resolve()
-    broot = Path(_brain_root(brain)).resolve()
+    ceiling = Path(_files_root(brain)).resolve()
+    brain_dir = Path(_brain_root(brain)).resolve()
     try:
-        p = (root / rel).resolve(strict=True)
+        target = (ceiling / rel).resolve(strict=True)
     except (OSError, RuntimeError):
         return JSONResponse({"ok": False, "error": "not_found"}, status_code=400)
-    if not p.is_file() or (p != broot and broot not in p.parents):
+    if not target.is_file() or not _path_within(brain_dir, target):
         return JSONResponse({"ok": False, "error": "outside"}, status_code=400)
-    kind = "image" if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp") else "file"
-    return {"ok": True, "path": str(p), "name": p.name, "size": p.stat().st_size, "kind": kind}
+    is_image = target.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp")
+    return {"ok": True, "path": str(target), "name": target.name, "size": target.stat().st_size,
+            "kind": "image" if is_image else "file"}
 
 @app.get("/files/md-hong")
 async def files_md_hong(brain: str = Query("brain"), force: str = Query("")):
-    """CHỈ SOI, không ghi gì: liệt kê file .md còn dấu vết hỏng của bản cũ.
+    """Read-only: list .md files still carrying the old editor's damage.
 
-    SOI ĐÚNG MỘT LẦN cho mỗi brain. Vòng soi này ĐỌC TOÀN BỘ file .md của brain, mà dashboard
-    gọi nó mỗi lần mở trang Tệp tin - brain vài nghìn note trên ổ đĩa VPS là hàng chục MB đọc
-    lại từ đầu mỗi lần mở, tranh cả đĩa lẫn thread với cái tìm kiếm người dùng vừa gõ. Đó là
-    lý do có ca báo "cây thư mục load rất lâu và chậm".
-
-    Soi xong mà SẠCH thì ghi dấu và thôi hẳn: thứ nó đi tìm là vết hỏng do bản cũ để
-    lại, mà bản đó không còn tồn tại, nên brain đã sạch một lần thì không thể tự bẩn lại. Còn
-    vết hỏng thì KHÔNG ghi dấu - lần mở sau vẫn mời chữa, đúng như cũ.
-
-    `force=1` soi lại từ đầu (chép vault cũ từ máy khác vào thì dùng đường này)."""
+    Each brain is checked once. The check reads every note, and the dashboard calls it whenever the Files page opens;
+    on a VPS brain with thousands of notes that meant tens of MB re-read each time, fighting the user's own search for
+    disk and threads (the "folder tree loads very slowly" reports). A clean result is remembered for good, because the
+    damage came from an editor that no longer exists. A dirty result is not remembered, so the repair offer returns.
+    `force=1` re-checks from scratch (for a vault copied in from another machine)."""
     from starlette.concurrency import run_in_threadpool
-    broot = str(Path(_brain_root(brain)).resolve())
-    if str(force or "").strip() not in ("1", "true", "on") and _md_hong_da_sach(broot):
+
+    brain_key = str(Path(_brain_root(brain)).resolve())
+    forced = str(force or "").strip() in ("1", "true", "on")
+    if not forced and _md_hong_da_sach(brain_key):
         return {"items": [], "cham_nguong": False, "bo_qua": "da-soi-sach"}
-    items = await run_in_threadpool(_quet_md_hong, brain)
-    _md_hong_ghi_sach(broot, not items)
-    return {"items": items, "cham_nguong": len(items) >= _MD_HONG_MAX_HIT}
+    damaged = await run_in_threadpool(_quet_md_hong, brain)
+    _md_hong_ghi_sach(brain_key, not damaged)
+    return {"items": damaged, "cham_nguong": len(damaged) >= _MD_HONG_MAX_HIT}
 
 
 @app.post("/files/md-hong/sua")
 async def files_md_hong_sua(brain: str = Form("brain"), paths: str = Form("")):
-    """Chữa thật. `paths` = JSON list đường dẫn (theo trần); bỏ trống = chữa mọi file soi thấy.
-
-    Ghi bằng _atomic_write_text nên không có cảnh file bị cắt nửa chừng. Brain có bật sao lưu
-    git thì mọi thay đổi vẫn lần lại được như mọi lần sửa khác."""
+    """Repair for real. `paths` is a JSON list of ceiling-relative paths; empty repairs everything the check finds.
+    Writes are atomic, and a brain with git backup keeps every change traceable like any other edit."""
     from starlette.concurrency import run_in_threadpool
-    chi = None
+
+    only = None
     if (paths or "").strip():
         try:
-            chi = {str(x).replace("\\", "/").strip("/") for x in json.loads(paths)}
+            only = {str(item).replace("\\", "/").strip("/") for item in json.loads(paths)}
         except (ValueError, TypeError):
-            return JSONResponse({"error": localefmt.chu("Danh sách đường dẫn không đọc được", "Could not read the path list")}, status_code=400)
+            message = localefmt.chu("Danh sách đường dẫn không đọc được", "Could not read the path list")
+            return JSONResponse({"error": message}, status_code=400)
 
-    def _lam():
-        da_sua, loi = [], []
-        for it in _quet_md_hong(brain, chi):
+    def _repair_all():
+        fixed, failed = [], []
+        for hit in _quet_md_hong(brain, only):
             try:
-                f = _safe_path(brain, it["path"])
-                moi, van_de = md_repair.sua(f.read_text(encoding="utf-8"))
-                _atomic_write_text(f, moi)
-                da_sua.append({"path": it["path"], "name": it["name"], "van_de": van_de})
-            except (OSError, ValueError, UnicodeDecodeError) as e:
-                loi.append({"path": it["path"], "name": it["name"], "loi": str(e)})
-        return da_sua, loi
+                note = _safe_path(brain, hit["path"])
+                repaired, problems = md_repair.sua(note.read_text(encoding="utf-8"))
+                _atomic_write_text(note, repaired)
+            except (OSError, ValueError, UnicodeDecodeError) as exc:
+                failed.append({"path": hit["path"], "name": hit["name"], "loi": str(exc)})
+                continue
+            fixed.append({"path": hit["path"], "name": hit["name"], "van_de": problems})
+        return fixed, failed
 
-    da_sua, loi = await run_in_threadpool(_lam)
-    return {"ok": True, "da_sua": da_sua, "loi": loi}
+    fixed, failed = await run_in_threadpool(_repair_all)
+    return {"ok": True, "da_sua": fixed, "loi": failed}
 
 
 @app.get("/files/read")
 def files_read(brain: str = Query("brain"), path: str = Query(...)):
     try:
-        f = _safe_serve_path(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if not f.is_file():
+        target = _safe_serve_path(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    if not target.is_file():
         return JSONResponse({"error": localefmt.chu("Không tìm thấy file", "File not found")}, status_code=404)
-    if f.stat().st_size > 2_000_000:
-        return JSONResponse({"error": localefmt.chu("File quá lớn để xem (>2MB) - hãy tải về", "File too large to view (>2MB) - download it instead")}, status_code=413)
+    if target.stat().st_size > 2_000_000:
+        message = localefmt.chu("File quá lớn để xem (>2MB) - hãy tải về",
+                                "File too large to view (>2MB) - download it instead")
+        return JSONResponse({"error": message}, status_code=413)
     try:
-        text = f.read_text(encoding="utf-8")
+        text = target.read_text(encoding="utf-8")
     except Exception:
-        return JSONResponse({"error": localefmt.chu("File nhị phân - không xem được dạng văn bản", "Binary file - cannot be shown as text")}, status_code=415)
-    # `abs` để trình sửa ghim được file đang mở vào khung chat: engine cần ĐƯỜNG DẪN THẬT
-    # mới mở được file, mà đường dẫn tương đối ở đây tính theo TRẦN DUYỆT chứ không theo gốc
-    # brain (hai cái khác nhau khi trần cao hơn brain) nên client tự ghép là ghép sai.
-    return {"path": path, "name": f.name, "content": text, "abs": str(f),
-            "editable": f.suffix.lower() in _TEXT_EXTS, "ext": f.suffix.lower()}
+        message = localefmt.chu("File nhị phân - không xem được dạng văn bản", "Binary file - cannot be shown as text")
+        return JSONResponse({"error": message}, status_code=415)
+    ext = target.suffix.lower()
+    # `abs` lets the editor pin the open file to the chat: the engine needs the real path, and the relative one here
+    # is ceiling-based (not brain-based), so a client-side join would be wrong whenever the two differ.
+    return {"path": path, "name": target.name, "content": text, "abs": str(target),
+            "editable": ext in _TEXT_EXTS, "ext": ext}
 
 
 def _name_taken_response():
-    """409 for a create or a rename whose target name already belongs to another file. `code` lets the dashboard tell
-    this apart from any other failure and ask for another name."""
-    return JSONResponse({"ok": False, "code": "exists", "error": localefmt.chu(
-        "Đã có tệp hoặc thư mục tên này. Hãy đặt tên khác.",
-        "A file or folder with this name already exists. Choose another name.")}, status_code=409)
+    """409 when a create or rename targets a name another entry already uses; `code` lets the dashboard ask for a
+    different name instead of showing a generic failure."""
+    message = localefmt.chu("Đã có tệp hoặc thư mục tên này. Hãy đặt tên khác.",
+                            "A file or folder with this name already exists. Choose another name.")
+    return JSONResponse({"ok": False, "code": "exists", "error": message}, status_code=409)
 
 
 @app.post("/files/write")
 async def files_write(brain: str = Form("brain"), path: str = Form(...), content: str = Form(""),
                       create: str = Form("")):
-    """Save a file. With `create=1` the call only ever makes a NEW file: an existing name is refused with 409 and
-    its content is left alone. "New file" in the dashboard used to send an empty save, which replaced the whole
-    content of a file that happened to carry the same name."""
+    """Save a file. `create=1` only ever makes a new file and answers 409 for a taken name, leaving that file alone
+    (the dashboard's "New file" once sent a plain empty save that wiped a same-named file)."""
     try:
-        f = _safe_path(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    if create.strip().lower() in ("1", "true", "yes", "on"):
-        # Mode "x" is O_CREAT | O_EXCL: the file system picks one winner, so two requests for the same name at the
-        # same moment cannot both pass a check-then-write.
-        if f.is_dir():   # Windows reports a folder of that name as "permission denied", not as "exists"
-            return _name_taken_response()
-        try:
-            with open(f, "x", encoding="utf-8", newline="") as fh:
-                fh.write(content)
-        except FileExistsError:
-            return _name_taken_response()
-        except OSError as e:
-            return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+        target = _safe_path(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if create.strip().lower() not in ("1", "true", "yes", "on"):
+        _atomic_write_text(target, content)
         return {"ok": True}
-    _atomic_write_text(f, content)
+    # Windows reports an existing folder as "permission denied" rather than "exists", so check it explicitly.
+    if target.is_dir():
+        return _name_taken_response()
+    # Exclusive create ("x") lets the file system pick a single winner between two simultaneous requests.
+    try:
+        with open(target, "x", encoding="utf-8", newline="") as handle:
+            handle.write(content)
+    except FileExistsError:
+        return _name_taken_response()
+    except OSError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
     return {"ok": True}
 
 
 @app.post("/files/mkdir")
 async def files_mkdir(brain: str = Form("brain"), path: str = Form(""), name: str = Form(...)):
+    wanted = f"{path.rstrip('/')}/{_sanitize_filename(name)}".lstrip("/")
     try:
-        d = _safe_path(brain, (path.rstrip("/") + "/" + _sanitize_filename(name)).lstrip("/"))
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    d.mkdir(parents=True, exist_ok=True)
+        folder = _safe_path(brain, wanted)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    folder.mkdir(parents=True, exist_ok=True)
     return {"ok": True}
 
 
 @app.post("/files/delete")
 async def files_delete(brain: str = Form("brain"), path: str = Form(...)):
     try:
-        p = _safe_path(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if p == _files_root(brain) or p == Path(_brain_root(brain)).resolve():
-        return JSONResponse({"error": localefmt.chu("Không thể xoá thư mục gốc / brain", "Cannot delete the root / brain folder")}, status_code=400)
+        target = _safe_path(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    protected = (_files_root(brain), Path(_brain_root(brain)).resolve())
+    if target in protected:
+        message = localefmt.chu("Không thể xoá thư mục gốc / brain", "Cannot delete the root / brain folder")
+        return JSONResponse({"error": message}, status_code=400)
     try:
-        if p.is_dir():
-            shutil.rmtree(p)
-        elif p.exists():
-            p.unlink()
-    except Exception as e:
-        return JSONResponse({"error": str(e)}, status_code=500)
-    await asyncio.to_thread(_tree_prefs_follow, brain, p, None)
+        if target.is_dir():
+            shutil.rmtree(target)
+        elif target.exists():
+            target.unlink()
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    await asyncio.to_thread(_tree_prefs_follow, brain, target, None)
     return {"ok": True}
 
 
 @app.post("/files/rename")
 async def files_rename(brain: str = Form("brain"), path: str = Form(...), newname: str = Form(...)):
     try:
-        p = _safe_path(brain, path)
-        parent_rel = str(Path(path).parent).replace("\\", "/")
-        dst = _safe_path(brain, (("" if parent_rel == "." else parent_rel) + "/" + _sanitize_filename(newname)).lstrip("/"))
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if not p.exists():
+        source = _safe_path(brain, path)
+        folder_rel = str(Path(path).parent).replace("\\", "/")
+        if folder_rel == ".":
+            folder_rel = ""
+        target = _safe_path(brain, f"{folder_rel}/{_sanitize_filename(newname)}".lstrip("/"))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    if not source.exists():
         return JSONResponse({"error": localefmt.chu("Không tìm thấy", "Not found")}, status_code=404)
-    # Path.rename replaces an existing file without a word on Linux and macOS, so a rename onto a taken name
-    # destroyed that other file. The same file under a new letter case (a.md -> A.md on a
-    # case-insensitive disk) is still a plain rename.
-    if dst.exists() and not _same_file(p, dst):
+    # On Linux and macOS Path.rename silently replaces an existing file, so a taken name is refused here. Renaming a
+    # file to a different letter case on a case-insensitive disk is the same file and still allowed.
+    if target.exists() and not _same_file(source, target):
         return _name_taken_response()
     try:
-        p.rename(dst)
-    except FileExistsError:   # Windows refuses by itself when the name got taken after the check above
+        source.rename(target)
+    except FileExistsError:  # Windows refuses on its own if the name was taken after the check
         return _name_taken_response()
-    except OSError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
-    await asyncio.to_thread(_tree_prefs_follow, brain, p, dst)
+    except OSError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+    await asyncio.to_thread(_tree_prefs_follow, brain, source, target)
     return {"ok": True}
 
 
 def _same_file(a: Path, b: Path) -> bool:
     try:
-        return os.path.samefile(a, b)
+        same = os.path.samefile(a, b)
     except OSError:
-        return False
+        same = False
+    return same
 
 
 def _tree_prefs_follow(brain: str, old: Path, new) -> None:
-    """A folder pinned or open by default in the Vault tree keeps that after a rename and loses it on delete
-    (vault_tree_prefs.moved). Never fails the file operation that just succeeded."""
+    """Carry a Vault tree pin or default-open flag over to the renamed folder, or drop it on delete
+    (vault_tree_prefs.moved). Errors are logged only: the file operation already succeeded."""
     try:
-        change = vault_tree_prefs.moved(cfgmod.read_settings(), _brain_root(brain), old, new)
-        if change:
-            cfgmod.update_settings(change)
-    except Exception as e:
-        print(f"[vault_tree_prefs] could not follow {old} -> {new}: {e}", file=sys.stderr)
+        update = vault_tree_prefs.moved(cfgmod.read_settings(), _brain_root(brain), old, new)
+        if update:
+            cfgmod.update_settings(update)
+    except Exception as exc:
+        print(f"[vault_tree_prefs] could not follow {old} -> {new}: {exc}", file=sys.stderr)
 
 
-# Tên LOGIC của thư mục -> (regex nhận diện, tên tạo mới nếu chưa có). Có bảng này để client
-# KHÔNG phải đoán tên thật: brain đặt "05 - Attachments" mà frontend gửi chuỗi cứng
-# "attachments" thì server đẻ ra một thư mục thứ hai, và file đi lạc khỏi chỗ người dùng nhìn.
+# Logical folder name -> (regex for the real folder, name to create when none exists). The client sends the logical
+# name and the server finds the brain's real one ("05 - Attachments"), instead of creating a second folder.
 _THU_MUC_LOGIC = {
     "sources": (r"^(\d+\s*[-_.]\s*)?sources$", "Sources"),
     "attachments": (r"^(\d+\s*[-_.]\s*)?attachments$", "Attachments"),
-    # Images inserted into a note (dashboard/note-images.js). NOT shared with attachments/: media_gc
-    # treats attachments/ as a cache and deletes files older than 30 days, while a note points here.
+    # Images placed in notes (dashboard/note-images.js). Kept apart from attachments/, which media_gc treats as a cache
+    # and prunes after 30 days, while notes link here permanently.
     "images": (r"^(\d+\s*[-_.]\s*)?images$", "images"),
 }
-# Note images are embedded and shown inline, so the "images" folder takes raster formats only.
-# SVG can carry script and is never stored there.
+# Raster formats only for note images: they render inline, and SVG may carry script.
 _NOTE_IMAGE_EXTS = {".webp", ".jpg", ".jpeg", ".png", ".gif", ".avif", ".bmp"}
 
 
 @app.post("/files/upload")
 async def files_upload(file: UploadFile = File(...), brain: str = Form("brain"),
                        path: str = Form(""), folder: str = Form("")):
-    """Tải file vào brain. Đưa `folder` (tên logic) thì server tự tìm đúng thư mục thật;
-    không thì dùng `path` như cũ (tương đối TRẦN duyệt)."""
+    """Upload into the brain. A logical `folder` lets the server pick the real folder; otherwise `path` (relative to
+    the browse ceiling) is used as before."""
     if folder:
-        mau = _THU_MUC_LOGIC.get(folder.strip().lower())
-        if not mau:
+        logical = folder.strip().lower()
+        rule = _THU_MUC_LOGIC.get(logical)
+        if not rule:
             return JSONResponse({"error": localefmt.chu("Thư mục không hợp lệ", "Invalid folder")}, status_code=400)
-        if folder.strip().lower() == "images" and \
-                os.path.splitext(_sanitize_filename(file.filename))[1].lower() not in _NOTE_IMAGE_EXTS:
-            return JSONResponse({"error": localefmt.chu(
-                "Ảnh trong note chỉ nhận WebP, JPG, PNG, GIF, AVIF hoặc BMP",
-                "Note images accept only WebP, JPG, PNG, GIF, AVIF or BMP")}, status_code=400)
-        d = Path(_resolve_subfolder(_brain_root(brain), *mau))
+        is_note_image = logical == "images"
+        if is_note_image:
+            ext = os.path.splitext(_sanitize_filename(file.filename))[1].lower()
+            if ext not in _NOTE_IMAGE_EXTS:
+                message = localefmt.chu("Ảnh trong note chỉ nhận WebP, JPG, PNG, GIF, AVIF hoặc BMP",
+                                        "Note images accept only WebP, JPG, PNG, GIF, AVIF or BMP")
+                return JSONResponse({"error": message}, status_code=400)
+        target_dir = Path(_resolve_subfolder(_brain_root(brain), *rule))
+        # The client stores and opens uploads by ceiling-relative path, so that is what comes back (an absolute server
+        # path must never land in the project database). Note images differ: the path is embedded in the note and
+        # resolved from the brain root, so it is brain-relative and survives moving the brain to another machine.
         try:
-            # Client lưu và mở file bằng đường dẫn tương đối TRẦN duyệt, nên phải quy về đó -
-            # trả đường tuyệt đối là đẩy một đường dẫn máy chủ vào cơ sở dữ liệu project.
-            # Note images are the exception: the path is EMBEDDED in the note (![[images/a.webp]])
-            # and the renderer resolves it from the BRAIN ROOT, so it must be brain-root relative.
-            # Locally the browse ceiling can be a whole drive; relative to that, the note would get
-            # "Users/.../images/a.webp" and break as soon as the brain moves or changes machine.
-            if folder.strip().lower() == "images":
-                rel_dir = d.resolve().relative_to(Path(_brain_root(brain)).resolve()).as_posix()
+            if is_note_image:
+                rel_dir = target_dir.resolve().relative_to(Path(_brain_root(brain)).resolve()).as_posix()
             else:
-                rel_dir = d.relative_to(_files_root(brain)).as_posix()
+                rel_dir = target_dir.relative_to(_files_root(brain)).as_posix()
         except ValueError:
-            return JSONResponse({"error": localefmt.chu("Thư mục nằm ngoài phạm vi duyệt", "The folder is outside the browsable area")}, status_code=400)
+            message = localefmt.chu("Thư mục nằm ngoài phạm vi duyệt", "The folder is outside the browsable area")
+            return JSONResponse({"error": message}, status_code=400)
     else:
         try:
-            d = _safe_path(brain, path)
-        except ValueError as e:
-            return JSONResponse({"error": str(e)}, status_code=400)
+            target_dir = _safe_path(brain, path)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
         rel_dir = (path or "").strip().replace("\\", "/").strip("/")
-    d.mkdir(parents=True, exist_ok=True)
-    dest = _unique_path(str(d), _sanitize_filename(file.filename))
+    target_dir.mkdir(parents=True, exist_ok=True)
+    destination = _unique_path(str(target_dir), _sanitize_filename(file.filename))
     try:
-        await _save_upload_stream(file, dest)
-    except Exception as e:
-        return JSONResponse({"error": localefmt.chu(f"Ghi file thất bại: {e}", f"Writing the file failed: {e}")}, status_code=500)
-    ten = os.path.basename(dest)
-    # Trả luôn đường dẫn ĐÃ DÙNG: caller khỏi phải ghép lại và khỏi đoán sai tên thư mục.
-    return {"ok": True, "name": ten, "dir": rel_dir,
-            "path": (rel_dir + "/" + ten) if rel_dir else ten}
+        await _save_upload_stream(file, destination)
+    except Exception as exc:
+        message = localefmt.chu(f"Ghi file thất bại: {exc}", f"Writing the file failed: {exc}")
+        return JSONResponse({"error": message}, status_code=500)
+    stored_name = os.path.basename(destination)
+    # Return the path actually used so callers never rebuild it or guess the folder name.
+    full = f"{rel_dir}/{stored_name}" if rel_dir else stored_name
+    return {"ok": True, "name": stored_name, "dir": rel_dir, "path": full}
 
 
 @app.get("/files/download")
 async def files_download(brain: str = Query("brain"), path: str = Query(...)):
     try:
-        f = _safe_serve_path(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if f.is_dir():
-        return await zip_dir_response(brain, path)   # trỏ vào thư mục → tự nén .zip
-    if not f.is_file():
-        return JSONResponse({"error": localefmt.chu("Không tìm thấy file", "File not found")}, status_code=404)
-    return FileResponse(str(f), filename=f.name)
+        target = _safe_serve_path(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    if target.is_dir():
+        return await zip_dir_response(brain, path)  # a folder is sent as a .zip
+    if target.is_file():
+        return FileResponse(str(target), filename=target.name)
+    return JSONResponse({"error": localefmt.chu("Không tìm thấy file", "File not found")}, status_code=404)
 
 
-# Trần an toàn khi nén thư mục: trên localhost trần duyệt có thể là CẢ Ổ ĐĨA, một cú bấm nhầm
-# ở thư mục gốc sẽ nén hàng trăm nghìn file. Dừng SỚM ngay khi vượt, không nén nửa vời.
-_ZIP_MAX_BYTES = 2 * 1024 * 1024 * 1024      # 2GB dữ liệu thô
-_ZIP_MAX_FILES = 20000                       # 20 nghìn file
+# Folder zipping limits: on localhost the ceiling can be a whole drive, and one misclick at the top would pack
+# hundreds of thousands of files. The scan stops as soon as a limit is crossed; nothing half-built is served.
+_ZIP_MAX_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB of raw data
+_ZIP_MAX_FILES = 20000
 
 
 class _ZipTooBig(Exception):
-    """Thư mục vượt trần _ZIP_MAX_* - dừng nén, báo người dùng chọn thư mục con."""
+    """The folder is over a _ZIP_MAX_* limit; zipping stops and the user is asked to pick a subfolder."""
 
 
 def _zip_add(zf, p: Path, arcname: str, tick=None):
-    """zf.write(p, arcname), read in 1 MB pieces so tick(n) hears how many raw bytes went in.
-
-    The same entry zf.write makes: the file's own time and mode (ZipInfo.from_file), the archive's compression. Only
-    the copying differs, and that is what lets the dashboard show a real percentage for one big file as well."""
+    """Same entry as zf.write(p, arcname) (the file's own time and mode, the archive's compression), but copied in
+    1 MB pieces with tick(n) after each, so the dashboard can show real progress even for one large file."""
     import zipfile
-    zinfo = zipfile.ZipInfo.from_file(p, arcname)
-    zinfo.compress_type = zf.compression
-    setattr(zinfo, "compress_level" if hasattr(zinfo, "compress_level") else "_compresslevel", zf.compresslevel)
-    with open(p, "rb") as fsrc, zf.open(zinfo, "w") as fdst:
-        while True:
-            buf = fsrc.read(1024 * 1024)
-            if not buf:
-                break
-            fdst.write(buf)
+
+    info = zipfile.ZipInfo.from_file(p, arcname)
+    info.compress_type = zf.compression
+    level_field = "compress_level" if hasattr(info, "compress_level") else "_compresslevel"
+    setattr(info, level_field, zf.compresslevel)
+    chunk = 1024 * 1024
+    with open(p, "rb") as source, zf.open(info, "w") as sink:
+        for piece in iter(lambda: source.read(chunk), b""):
+            sink.write(piece)
             if tick is not None:
-                tick(len(buf))
+                tick(len(piece))
 
 
 def _zip_scan(src: Path, zf=None, tick=None):
-    """Duyệt src, đếm (số file, tổng byte); nếu zf khác None thì ghi luôn vào zip đó.
-    Bỏ qua symlink để không đi vòng ra ngoài trần duyệt. Ném _ZipTooBig khi vượt trần.
-    Chạy trong threadpool (I/O nặng) - KHÔNG gọi thẳng trên event loop.
-    tick(n): called with the raw bytes of each piece written, for the progress the dashboard shows."""
-    files = total = 0
+    """Walk `src` and return (file count, total bytes); with `zf`, also write each file into that archive.
+
+    Symlinks are skipped so the walk never leaves the ceiling. Raises _ZipTooBig past a limit. Heavy I/O: run it in
+    the threadpool, never on the event loop. tick(n) receives the raw bytes of each written piece."""
+    count = 0
+    total = 0
+    top = Path(src.name)
     for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
-        dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
+        dirnames[:] = [name for name in dirnames if not os.path.islink(os.path.join(dirpath, name))]
         if zf is not None:
-            rel_dir = Path(dirpath).relative_to(src)
-            arc_dir = src.name if str(rel_dir) == "." else (Path(src.name) / rel_dir).as_posix()
-            zf.writestr(arc_dir + "/", b"")          # giữ cả thư mục rỗng
-        for fn in filenames:
-            p = Path(dirpath) / fn
-            if p.is_symlink():
+            inner = Path(dirpath).relative_to(src)
+            folder_entry = src.name if str(inner) == "." else (top / inner).as_posix()
+            zf.writestr(folder_entry + "/", b"")  # keeps empty folders in the archive
+        for name in filenames:
+            item = Path(dirpath) / name
+            if item.is_symlink():
                 continue
             try:
-                size = p.stat().st_size
+                size = item.stat().st_size
             except OSError:
-                continue                              # file bị khoá/biến mất giữa chừng: bỏ qua
-            files += 1
+                continue  # locked or vanished mid-walk
+            count += 1
             total += size
-            if files > _ZIP_MAX_FILES or total > _ZIP_MAX_BYTES:
+            if count > _ZIP_MAX_FILES or total > _ZIP_MAX_BYTES:
                 raise _ZipTooBig()
-            if zf is not None:
-                try:
-                    _zip_add(zf, p, (Path(src.name) / p.relative_to(src)).as_posix(), tick)
-                except (OSError, ValueError):
-                    continue
-    return files, total
+            if zf is None:
+                continue
+            try:
+                _zip_add(zf, item, (top / item.relative_to(src)).as_posix(), tick)
+            except (OSError, ValueError):
+                continue
+    return count, total
 
 
-# token -> raw bytes zipped so far, while that .zip is being built. The dashboard reads it twice a second
-# to draw a real percentage (/files/zip?progress=1). An entry lives only as long as its zipping does.
+# token -> raw bytes zipped so far for an archive being built; the dashboard polls it (/files/zip?progress=1) to show
+# a real percentage. An entry exists only while its zip is in progress.
 _ZIP_DONE: dict = {}
 
 
 def _zip_dir_sync(src: Path, dst: str, token: str = ""):
-    """Nén CẢ thư mục src vào file zip dst. Trả (số file, tổng byte thô). With a token, counts the bytes in _ZIP_DONE."""
+    """Zip the whole folder `src` into `dst`; returns (file count, raw bytes). A token makes progress visible in
+    _ZIP_DONE for the duration."""
     import zipfile
 
-    def tick(n):
-        _ZIP_DONE[token] = _ZIP_DONE.get(token, 0) + n
+    def _count_bytes(amount):
+        _ZIP_DONE[token] = _ZIP_DONE.get(token, 0) + amount
 
-    with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+    with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         if not token:
-            return _zip_scan(src, zf)
+            return _zip_scan(src, archive)
         _ZIP_DONE[token] = 0
         try:
-            return _zip_scan(src, zf, tick)
+            return _zip_scan(src, archive, _count_bytes)
         finally:
             _ZIP_DONE.pop(token, None)
 
@@ -13549,61 +13673,69 @@ def _rm_quiet(p):
     try:
         os.unlink(p)
     except OSError:
-        pass
+        return
 
 
 def _zip_too_big_msg():
-    return localefmt.chu(f"Thư mục quá lớn để nén (trần {_ZIP_MAX_FILES:,} file hoặc "
-                         f"{_ZIP_MAX_BYTES // (1024 ** 3)}GB). Hãy tải từng thư mục con.",
-                         f"Folder too large to compress (limit {_ZIP_MAX_FILES:,} files or "
-                         f"{_ZIP_MAX_BYTES // (1024 ** 3)}GB). Download the subfolders one by one.")
+    files = f"{_ZIP_MAX_FILES:,}"
+    gigabytes = _ZIP_MAX_BYTES // (1024 ** 3)
+    return localefmt.chu(
+        f"Thư mục quá lớn để nén (trần {files} file hoặc {gigabytes}GB). Hãy tải từng thư mục con.",
+        f"Folder too large to compress (limit {files} files or {gigabytes}GB). Download the subfolders one by one.",
+    )
 
 
 async def zip_dir_response(brain: str, path: str, probe: bool = False, token: str = ""):
-    """Lõi thuần của /files/zip (route handler KHÔNG được gọi nhau như hàm thường, xem
-    test_handler_khong_goi_truc_tiep). Trả JSON đo khi probe=True, còn lại trả file .zip.
+    """Plain core of /files/zip (handlers must not call each other, see test_handler_khong_goi_truc_tiep). With
+    `probe` it only measures and answers JSON; otherwise it answers the .zip.
 
-    Zip dựng ra file TẠM trong threadpool (không chặn event loop) rồi gửi; file tạm xoá
-    sau khi gửi xong qua BackgroundTask.
-
-    token: the whole .zip is built before the first byte goes out, and a page cannot see a download
-    start. The dashboard sends a short token and shows a "zipping" note; the .zip answers with a cookie named after
-    that token, readable by the page, and the note leaves when the cookie shows up (dashboard/folder-download.js).
-    While the .zip is built, the bytes done are counted under the same token for the note's percentage."""
+    The archive is built into a temp file in the threadpool, sent, then removed by a BackgroundTask. Since the whole
+    archive exists before the first byte leaves, a page cannot tell when the download begins: the dashboard passes a
+    short token, shows a "zipping" note with a percentage read from the bytes counted under that token, and hides it
+    when a page-readable cookie named after the token arrives with the file (dashboard/folder-download.js)."""
     import tempfile
     from starlette.background import BackgroundTask
     from starlette.concurrency import run_in_threadpool
+
     try:
-        d = _safe_serve_path(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if not d.is_dir():
+        folder = _safe_serve_path(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    if not folder.is_dir():
         return JSONResponse({"error": localefmt.chu("Không phải thư mục", "Not a folder")}, status_code=404)
-    name = (d.name or "brain") + ".zip"
+    archive_name = f"{folder.name or 'brain'}.zip"
+
+    def too_big():
+        return JSONResponse({"error": _zip_too_big_msg()}, status_code=413)
+
     if probe:
         try:
-            files, total = await run_in_threadpool(_zip_scan, d, None)
+            count, total = await run_in_threadpool(_zip_scan, folder, None)
         except _ZipTooBig:
-            return JSONResponse({"error": _zip_too_big_msg()}, status_code=413)
-        except Exception as e:
-            return JSONResponse({"error": localefmt.chu(f"Không đọc được thư mục: {e}", f"Could not read the folder: {e}")}, status_code=500)
-        return {"ok": True, "files": files, "bytes": total, "name": name}
-    token = token if isinstance(token, str) and _ZIP_TOKEN_RE.fullmatch(token) else ""
-    fd, tmp = tempfile.mkstemp(prefix="naota-zip-", suffix=".zip")
-    os.close(fd)
+            return too_big()
+        except Exception as exc:
+            message = localefmt.chu(f"Không đọc được thư mục: {exc}", f"Could not read the folder: {exc}")
+            return JSONResponse({"error": message}, status_code=500)
+        return {"ok": True, "files": count, "bytes": total, "name": archive_name}
+    valid_token = isinstance(token, str) and _ZIP_TOKEN_RE.fullmatch(token)
+    token = token if valid_token else ""
+    handle, temp_path = tempfile.mkstemp(prefix="naota-zip-", suffix=".zip")
+    os.close(handle)
     try:
-        await run_in_threadpool(_zip_dir_sync, d, tmp, token)
+        await run_in_threadpool(_zip_dir_sync, folder, temp_path, token)
     except _ZipTooBig:
-        _rm_quiet(tmp)
-        return JSONResponse({"error": _zip_too_big_msg()}, status_code=413)
-    except Exception as e:
-        _rm_quiet(tmp)
-        return JSONResponse({"error": localefmt.chu(f"Nén thất bại: {e}", f"Compression failed: {e}")}, status_code=500)
-    resp = FileResponse(tmp, media_type="application/zip", filename=name,
-                        background=BackgroundTask(_rm_quiet, tmp))
+        _rm_quiet(temp_path)
+        return too_big()
+    except Exception as exc:
+        _rm_quiet(temp_path)
+        message = localefmt.chu(f"Nén thất bại: {exc}", f"Compression failed: {exc}")
+        return JSONResponse({"error": message}, status_code=500)
+    response = FileResponse(temp_path, media_type="application/zip", filename=archive_name,
+                            background=BackgroundTask(_rm_quiet, temp_path))
     if token:
-        resp.set_cookie("jvdl_" + token, "1", max_age=60, path="/", samesite="lax")   # a marker only, no secret
-    return resp
+        # Only a "download started" marker for the page; it carries no secret.
+        response.set_cookie("jvdl_" + token, "1", max_age=60, path="/", samesite="lax")
+    return response
 
 
 _ZIP_TOKEN_RE = re.compile(r"[a-z0-9]{4,16}")
@@ -13612,677 +13744,696 @@ _ZIP_TOKEN_RE = re.compile(r"[a-z0-9]{4,16}")
 @app.get("/files/zip")
 async def files_zip(brain: str = Query("brain"), path: str = Query(""), probe: int = Query(0), t: str = Query(""),
                     progress: int = Query(0)):
-    """Tải CẢ một thư mục về máy dưới dạng .zip (File Manager + cây file: nút ⤓).
+    """Download a whole folder as .zip (download button in the File Manager and the file tree).
 
-    probe=1 chỉ ĐO trước (số file, dung lượng) và trả JSON - dashboard hỏi trước để báo
-    lỗi tử tế / xin xác nhận khi thư mục nặng, thay vì để trình duyệt tải về một trang lỗi."""
+    `probe=1` measures first (file count, size) and returns JSON, so the dashboard can explain a refusal or ask for
+    confirmation on a heavy folder instead of the browser saving an error page. `progress=1` reports the raw bytes
+    zipped so far for token `t`, or null when no such zip is running."""
     if isinstance(progress, int) and progress:
-        # How far the .zip of token t is: raw bytes written so far, or null when no such zipping is running.
-        return {"done": _ZIP_DONE.get(t) if isinstance(t, str) else None}
+        done = _ZIP_DONE.get(t) if isinstance(t, str) else None
+        return {"done": done}
     return await zip_dir_response(brain, path, probe=bool(probe), token=t)
 
 
-# Types a browser runs script in when opened as a page (security fix, 2026-11-05 audit). A customer can send the shop's
-# bot a file named x.html that lands in inbox/khach/, and /files/raw served it inline on the dashboard's own origin with
-# no sandbox: opened by the owner (or by a link that carries their cookie), its script ran with the owner's session and
-# could reach /chat, /files/write and the terminal. These types now get the same CSP sandbox as a /s/ share link, an
-# opaque origin. PDF and images stay as before: Chrome refuses to draw a PDF in a sandboxed document.
+# Media types a browser executes script in when opened as a page. A customer could send the shop bot an x.html that
+# landed in inbox/khach/, and /files/raw used to serve it inline on the dashboard origin without a sandbox, so its
+# script ran with the owner's session (chat, file writes, terminal). Such types now get the same CSP sandbox as a /s/
+# share link (an opaque origin). PDF and images are unchanged, since Chrome will not render a PDF in a sandbox.
 _LOAI_CHAY_SCRIPT = ("text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml")
 
 
 def _csp_neu_chay_script(resp, media_type: str):
-    """Add the share sandbox to an inline response whose type can run script. Returns the response."""
-    mt = str(media_type or "").split(";")[0].strip().lower()
-    if mt in _LOAI_CHAY_SCRIPT or mt.endswith("+xml"):
+    """Attach the share sandbox CSP to an inline response whose type can run script; returns the response."""
+    base_type = str(media_type or "").split(";")[0].strip().lower()
+    scriptable = base_type in _LOAI_CHAY_SCRIPT or base_type.endswith("+xml")
+    if scriptable:
         resp.headers["Content-Security-Policy"] = share_render.CSP_HTML
     return resp
 
 
 def raw_file_response(brain: str, path: str, dl: bool = False):
-    """Lõi thuần của /files/raw (route handler KHÔNG được gọi nhau như hàm thường, xem
-    test_handler_khong_goi_truc_tiep). Trả file inline, hoặc ép tải khi dl=True."""
+    """Plain core of /files/raw (handlers must not call each other, see test_handler_khong_goi_truc_tiep): the file
+    inline, or as a forced download when `dl` is true."""
     try:
-        f = _safe_serve_path(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if not f.is_file():
+        target = _safe_serve_path(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    if not target.is_file():
         return JSONResponse({"error": localefmt.chu("Không tìm thấy file", "File not found")}, status_code=404)
     if dl:
-        return FileResponse(str(f), filename=f.name)   # ép tải (giữ tên, kể cả tên tiếng Việt)
-    mt, _ = mimetypes.guess_type(f.name)
-    # inline WITH the file name: a browser that cannot show the type (.xlsx) saves it, and with a bare "inline"
-    # it named the file after the last URL segment ("raw", no extension). Starlette writes a non-ASCII name as
-    # RFC 5987 filename*=utf-8''..., so an accented name stays a valid header.
-    resp = FileResponse(str(f), media_type=mt or "application/octet-stream", filename=f.name,
-                        content_disposition_type="inline")   # hiển thị trong trình duyệt, không ép tải
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    return _csp_neu_chay_script(resp, mt)
+        return FileResponse(str(target), filename=target.name)  # attachment, original (accented) name kept
+    guessed = mimetypes.guess_type(target.name)[0]
+    # Inline but still named: a type the browser cannot display (.xlsx) gets saved under its real name instead of
+    # "raw". Starlette encodes non-ASCII names per RFC 5987, so the header stays valid.
+    response = FileResponse(str(target), media_type=guessed or "application/octet-stream", filename=target.name,
+                            content_disposition_type="inline")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return _csp_neu_chay_script(response, guessed)
 
 
 @app.get("/files/raw")
 async def files_raw(brain: str = Query("brain"), path: str = Query(...), dl: int = Query(0)):
-    """Phục vụ file THÔ để XEM INLINE trong trình duyệt: ảnh hiện trong <img>, pdf mở thẳng trên
-    tab, mọi file khác có URL tĩnh để mở/tải. Khác /files/download (luôn ép tải về): mặc định
-    inline; truyền dl=1 để ép tải. Cùng rào chống traversal (_safe_serve_path)."""
+    """Serve a file as-is for viewing in the browser (images in <img>, PDFs in a tab, a stable URL for anything else).
+    Unlike /files/download it is inline unless `dl=1`. Same traversal guard (_safe_serve_path)."""
     return raw_file_response(brain, path, dl=bool(dl))
 
 
 _LOCAL_OPEN_MSG = {
-    "not_absolute": ("Đây không phải đường dẫn đầy đủ tới một file trên máy.", "This is not a full path to a file on this computer."),
-    "outside": ("Chỉ mở được file trong thư mục người dùng của máy này.", "Only files inside this computer's home folder can be opened."),
-    "missing": ("Không tìm thấy file. Có thể nó đã bị đổi tên, chuyển chỗ hoặc xoá.", "File not found. It may have been renamed, moved or deleted."),
+    "not_absolute": ("Đây không phải đường dẫn đầy đủ tới một file trên máy.",
+                     "This is not a full path to a file on this computer."),
+    "outside": ("Chỉ mở được file trong thư mục người dùng của máy này.",
+                "Only files inside this computer's home folder can be opened."),
+    "missing": ("Không tìm thấy file. Có thể nó đã bị đổi tên, chuyển chỗ hoặc xoá.",
+                "File not found. It may have been renamed, moved or deleted."),
 }
 
 
 def _local_open_here(request: Request) -> bool:
-    """The browser sits on the machine that runs Naota: no tunnel, no proxy, not inside Docker."""
-    return _direct_local_request(request) and not os.path.exists("/.dockerenv")
+    """True when the browser runs on the very machine serving Naota (no tunnel, no proxy, not in Docker)."""
+    if os.path.exists("/.dockerenv"):
+        return False
+    return _direct_local_request(request)
 
 
 @app.get("/files/open-local")
 async def files_open_local_available(request: Request):
-    """Whether a click on a file outside the brain can open it for THIS browser. The chat asks once per page and
-    draws such links only on a yes: on a VPS, through a tunnel or in Docker the path stays the plain text it was,
-    instead of a link that can only answer "not on this computer"."""
-    return {"available": _local_open_here(request) and local_open.can_launch()}
+    """Can a click on a file outside the brain open it for this browser? The chat asks once per page and only turns
+    such paths into links on yes; on a VPS, behind a tunnel or in Docker they stay plain text."""
+    available = _local_open_here(request) and local_open.can_launch()
+    return {"available": available}
 
 
 @app.post("/files/open-local")
 async def files_open_local(request: Request, path: str = Form(...), brain: str = Form("brain")):
-    """Open a file OUTSIDE the brain (a full path Naota wrote in chat) with the owner's own app.
+    """Open a file outside the brain (a full path written in chat) with the owner's own app, like a double click.
 
-    Asks the OS to open it, like a double click in Finder; nothing is served over HTTP, so it is
-    only offered to a browser on this very machine: through a tunnel or proxy, or inside Docker, the
-    file would open on a screen nobody is looking at. Rules on what a click may open or only reveal
-    live in local_open.py."""
+    Nothing travels over HTTP; the OS is asked to open it. That only makes sense for a browser on this machine,
+    otherwise the file would pop up on a screen nobody watches. What may be opened or only revealed is decided in
+    local_open.py."""
     if not _local_open_here(request):
-        return JSONResponse({"error": localefmt.chu(
-            "Link này chỉ mở được khi bạn dùng Naota ngay trên máy đang chạy nó.",
-            "This link only opens when you use Naota on the computer that runs it.")}, status_code=403)
-    roots = [Path.home()]
+        message = localefmt.chu("Link này chỉ mở được khi bạn dùng Naota ngay trên máy đang chạy nó.",
+                                "This link only opens when you use Naota on the computer that runs it.")
+        return JSONResponse({"error": message}, status_code=403)
+    allowed_roots = [Path.home()]
     try:
-        roots.append(Path(_brain_root(brain)))
+        allowed_roots.append(Path(_brain_root(brain)))
     except Exception:  # noqa: BLE001
         pass
     try:
-        target = local_open.resolve_target(path, roots)
-    except local_open.LocalOpenError as e:
-        vi, en = _LOCAL_OPEN_MSG.get(e.code, _LOCAL_OPEN_MSG["missing"])
-        return JSONResponse({"error": localefmt.chu(vi, en), "code": e.code},
-                            status_code=404 if e.code == "missing" else 400)
+        target = local_open.resolve_target(path, allowed_roots)
+    except local_open.LocalOpenError as exc:
+        text_vi, text_en = _LOCAL_OPEN_MSG.get(exc.code) or _LOCAL_OPEN_MSG["missing"]
+        status = 404 if exc.code == "missing" else 400
+        return JSONResponse({"error": localefmt.chu(text_vi, text_en), "code": exc.code}, status_code=status)
     action = local_open.plan(target)
     try:
         local_open.launch(action, target)
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"error": localefmt.chu("Không mở được file: ", "Could not open the file: ") + str(e)},
-                            status_code=500)
+    except Exception as exc:  # noqa: BLE001
+        prefix = localefmt.chu("Không mở được file: ", "Could not open the file: ")
+        return JSONResponse({"error": prefix + str(exc)}, status_code=500)
     return {"ok": True, "action": action, "path": str(target)}
 
 
-# ---- Forgot the current password: Account page help (owner request 2026-11-20) ----
-# The dashboard needs the current password before it changes one, so the way back starts on the machine itself. On a
-# desktop install the Account page reveals the reset script in Explorer / Finder; everywhere else it shows the steps.
+# ---- "Forgot your current password?" help on the Account page ----
+# Changing the password needs the current one, so recovery starts on the machine itself: a desktop install reveals
+# the reset script in Explorer or Finder, any other install shows the steps.
 _RESET_SCRIPTS = {"windows": "reset-auth.bat", "mac": "reset-auth.command"}
 
 
 def _reset_kind() -> str:
     if os.path.exists("/.dockerenv"):
         return "docker"
-    if sys.platform.startswith("win"):
+    platform = sys.platform
+    if platform.startswith("win"):
         return "windows"
-    if sys.platform == "darwin":
-        return "mac"
-    return "linux"
+    return "mac" if platform == "darwin" else "linux"
 
 
 def _reset_script(kind: str):
-    """The reset script for this install, or None when it cannot do the job: not a desktop install, the file is
-    missing, or settings.json lives somewhere the script does not look (it reads <repo>/server unless told)."""
-    name = _RESET_SCRIPTS.get(kind)
-    if not name:
+    """This install's reset script, or None if it cannot help: not a desktop install, the file is missing, or
+    settings.json is not where the script looks (<repo>/server unless told otherwise)."""
+    file_name = _RESET_SCRIPTS.get(kind)
+    if not file_name:
         return None
-    root = Path(__file__).resolve().parent.parent
-    script = root / name
+    repo = Path(__file__).resolve().parent.parent
+    candidate = repo / file_name
     try:
-        same_state = Path(cfgmod.SETTINGS_PATH).resolve() == (root / "server" / "settings.json").resolve()
+        settings_match = Path(cfgmod.SETTINGS_PATH).resolve() == (repo / "server" / "settings.json").resolve()
     except Exception:  # noqa: BLE001
-        same_state = False
-    return script if script.is_file() and same_state else None
+        settings_match = False
+    if settings_match and candidate.is_file():
+        return candidate
+    return None
 
 
 @app.get("/auth/reset-help")
 async def auth_reset_help(request: Request):
-    """What the Account page offers under "Forgot your current password?": `can_open` = a button that reveals the
-    reset script on this computer, otherwise the steps for `kind` (docker, linux, or a desktop seen from afar)."""
+    """What to show under "Forgot your current password?": `can_open` means a button that reveals the reset script on
+    this computer; otherwise the page shows the steps for `kind` (docker, linux, or a desktop reached remotely)."""
     kind = _reset_kind()
-    script = _reset_script(kind)
-    return {"kind": kind, "file": _RESET_SCRIPTS.get(kind, ""),
-            "can_open": bool(script) and _local_open_here(request) and local_open.can_launch()}
+    can_open = bool(_reset_script(kind)) and _local_open_here(request) and local_open.can_launch()
+    return {"kind": kind, "file": _RESET_SCRIPTS.get(kind, ""), "can_open": can_open}
 
 
 @app.post("/auth/reset-help/open")
 async def auth_reset_help_open(request: Request):
-    """Show the reset script selected in Explorer / Finder. Only REVEALS it: running it stays a deliberate double
-    click on the machine, so an unattended signed-in browser cannot change the password without the current one."""
+    """Reveal (select) the reset script in Explorer or Finder. It is never run from here: running it stays a deliberate
+    double click on the machine, so a signed-in browser left open cannot change the password without the current one."""
     if not _local_open_here(request):
-        return JSONResponse({"error": localefmt.chu(
-            "Chỉ mở được khi bạn dùng Naota ngay trên máy đang chạy nó.",
-            "This only works when you use Naota on the computer that runs it.")}, status_code=403)
+        message = localefmt.chu("Chỉ mở được khi bạn dùng Naota ngay trên máy đang chạy nó.",
+                                "This only works when you use Naota on the computer that runs it.")
+        return JSONResponse({"error": message}, status_code=403)
     script = _reset_script(_reset_kind())
     if not script:
-        return JSONResponse({"error": localefmt.chu("Không tìm thấy file đặt lại mật khẩu trên máy này.",
-                                                    "The password reset file is not on this computer.")},
-                            status_code=404)
+        message = localefmt.chu("Không tìm thấy file đặt lại mật khẩu trên máy này.",
+                                "The password reset file is not on this computer.")
+        return JSONResponse({"error": message}, status_code=404)
     try:
         local_open.launch("reveal", script)
-    except Exception as e:  # noqa: BLE001
-        return JSONResponse({"error": localefmt.chu("Không mở được thư mục: ", "Could not open the folder: ") + str(e)},
-                            status_code=500)
+    except Exception as exc:  # noqa: BLE001
+        prefix = localefmt.chu("Không mở được thư mục: ", "Could not open the folder: ")
+        return JSONResponse({"error": prefix + str(exc)}, status_code=500)
     return {"ok": True, "file": script.name, "folder": str(script.parent)}
 
 
-# ---- CHIA SẺ CÔNG KHAI một file (nút Chia sẻ trong trình sửa) ----
-# Người cầm link KHÔNG đăng nhập, nên đây là mặt tiền công khai duy nhất chạm vào file trong
-# brain. Ba điều giữ nó lành:
-#   1. token 144 bit, không đoán được (share_store);
-#   2. CHỈ ĐỌC, và chỉ đọc đúng file đã chia sẻ cộng tài nguyên quanh nó (_share_asset);
-#   3. mọi trang trả về đều mang header cách ly (share_render.CSP_*), nên nội dung không với
-#      được cookie đăng nhập của người mở.
+# ---- Public sharing of one file (Share button in the editor) ----
+# Whoever holds the link is not signed in, so this is the only public door onto brain files. It stays safe because:
+#   1. tokens are 144 random bits (share_store), impossible to guess;
+#   2. it is read-only, limited to the shared file and the resources around it (_share_asset);
+#   3. every page carries isolation headers (share_render.CSP_*), so content cannot reach the visitor's login cookie.
 
 
 def _share_chan(ban) -> str:
-    """Dòng chân trang: nói rõ đây là file được chia sẻ, để người xem biết mình đang xem gì."""
+    """Footer line telling the reader what they are looking at."""
     if share_store.is_conversation(ban):
         return localefmt.chu("Đoạn hội thoại được chia sẻ từ NAOTA", "A conversation shared from NAOTA")
-    ten = os.path.basename(str(ban.get("path") or "")) or "file"
-    return share_render.esc(ten) + localefmt.chu(" · được chia sẻ từ NAOTA", " · shared from NAOTA")
+    file_name = os.path.basename(str(ban.get("path") or "")) or "file"
+    suffix = localefmt.chu(" · được chia sẻ từ NAOTA", " · shared from NAOTA")
+    return share_render.esc(file_name) + suffix
 
 
 def _share_file(ban):
-    """File THẬT mà token trỏ tới. None nếu nó đã bị xoá hoặc đổi tên. Link hội thoại không có file."""
+    """The real file behind a share token; None once it was deleted or renamed, and always None for a conversation."""
     if share_store.is_conversation(ban):
         return None
     try:
-        f = _safe_serve_path(ban.get("brain") or "brain", ban.get("path") or "")
+        target = _safe_serve_path(ban.get("brain") or "brain", ban.get("path") or "")
     except ValueError:
         return None
-    return f if f.is_file() else None
+    if not target.is_file():
+        return None
+    return target
 
 
 def _ung_vien_tai_nguyen(duong_dan_file: str, p: str):
-    """Các chỗ CÓ THỂ chứa tấm ảnh `p` được nhắc trong file `duong_dan_file`, theo thứ tự thử.
+    """Where image `p`, referenced inside the file `duong_dan_file`, may live, in the order to try.
 
-    Cùng một thứ tự với `ungVienAnh` trong dashboard/chat-render.js, và cùng một lý do:
-
-      1. THEO THƯ MỤC CỦA CHÍNH FILE .md - cách Obsidian, VS Code và GitHub hiểu một đường dẫn
-         tương đối, tức cái người viết note mong đợi. Trước bản này cả hai phía chỉ phân giải
-         theo GỐC BRAIN, nên note nằm trong thư mục con mà viết ![](anh.jpg) là ảnh không bao
-         giờ hiện.
-      2. THEO GỐC BRAIN - hành vi cũ, giữ để note đang trỏ kiểu đó vẫn chạy.
-      3. attachments/<tên file> - nơi Naota tự cất ảnh nó sinh ra.
-
-    Hàng rào phạm vi KHÔNG đổi: mỗi ứng viên vẫn phải qua đủ hai cổng của _share_asset, nên
-    thêm ứng viên ở đây không mở rộng thêm thứ gì đọc được.
-    """
-    raw = (p or "").replace("\\", "/").strip().lstrip("/")
-    if raw.startswith("./"):
-        raw = raw[2:]
-    if not raw:
+    Mirrors `ungVienAnh` in dashboard/chat-render.js:
+      1. next to the note itself, the way Obsidian, VS Code and GitHub read a relative path (a note in a subfolder
+         writing ![](anh.jpg) used to show nothing because only the brain root was tried);
+      2. from the brain root, the older behaviour that existing notes rely on;
+      3. attachments/<file name>, where Naota stores the images it generates.
+    Each candidate still has to pass both gates of _share_asset, so more candidates expose nothing new."""
+    ref = (p or "").replace("\\", "/").strip().lstrip("/")
+    if ref.startswith("./"):
+        ref = ref[2:]
+    if not ref:
         return []
-    thu_muc = posixpath.dirname((duong_dan_file or "").replace("\\", "/"))
-    ra = []
-    for ban_sao in (posixpath.normpath(posixpath.join(thu_muc, raw)) if thu_muc else None,
-                    posixpath.normpath(raw),
-                    "attachments/" + posixpath.basename(raw)):
-        # normpath để lại ".." khi đường dẫn vượt lên trên gốc; bỏ hẳn ứng viên đó thay vì
-        # đưa một đường dẫn nửa vời cho _safe_serve_path.
-        if not ban_sao or ban_sao.startswith("..") or ban_sao in ra:
+    note_dir = posixpath.dirname((duong_dan_file or "").replace("\\", "/"))
+    options = []
+    if note_dir:
+        options.append(posixpath.normpath(posixpath.join(note_dir, ref)))
+    options.append(posixpath.normpath(ref))
+    options.append("attachments/" + posixpath.basename(ref))
+    unique = []
+    for option in options:
+        # normpath keeps a leading ".." when the path climbs above the root: such a candidate is dropped outright.
+        if option.startswith("..") or option in unique:
             continue
-        ra.append(ban_sao)
-    return ra
+        unique.append(option)
+    return unique
 
 
 def _share_private_zone(x, brain_root) -> bool:
-    """inbox/ (files customers and the owner's Telegram send), memory/, or any dot folder, relative to the brain.
+    """True for inbox/ (customer and Telegram uploads), memory/, or anything inside a dot folder of the brain.
 
-    Vá bảo mật 2026-11-05: a note shared from the brain root made "its folder" the whole brain, so the token served
-    every image or audio file in it, inbox photos named by sequential message id included. 2026-11-10: shared by
-    `_share_asset` and `_share_sibling`; the sibling route of a shared .html page had been left without it."""
+    Security fix: a note shared from the brain root made the whole brain "its folder", so the token served every image
+    or audio file, inbox photos with sequential names included. Used by both _share_asset and _share_sibling (the
+    sibling route of a shared .html page once lacked it)."""
     try:
         parts = Path(x).resolve().relative_to(brain_root).parts
     except (ValueError, OSError):
         return False
-    return bool(parts) and (parts[0].lower() in ("inbox", "memory") or any(s.startswith(".") for s in parts[:-1]))
+    if not parts:
+        return False
+    if parts[0].lower() in ("inbox", "memory"):
+        return True
+    return any(segment.startswith(".") for segment in parts[:-1])
 
 
 def _share_asset(ban, p: str):
-    """File TÀI NGUYÊN kèm theo (ảnh trong .md, css/js cạnh file .html).
+    """A resource that belongs with a shared file (images in a .md, css/js beside an .html).
 
-    HAI hàng rào cùng lúc, và cần cả hai:
-
-    1. VỊ TRÍ: trong thư mục chứa file được chia sẻ (kể cả thư mục con), hoặc trong
-       `attachments` của brain - nơi Naota cất ảnh theo quy ước.
-    2. LOẠI FILE: phải nằm trong `DUOI_TAI_NGUYEN`, tức chỉ ảnh, css, js, phông, âm thanh,
-       phim. Không tài liệu.
-
-    Thiếu hàng rào thứ hai thì có một lỗ thật, và test_share_link.py đã bắt được nó lúc vừa
-    viết xong: file .md chia sẻ nằm ngay GỐC BRAIN thì "thư mục chứa nó" chính là cả brain,
-    nên một token lẻ đọc được mọi ghi chú khác trong đó. Bó theo LOẠI FILE đóng cửa ấy lại mà
-    vẫn giữ nguyên hai nhu cầu thật: .md cần ảnh, trang .html cần css/js của nó.
-    """
-    goc = _share_file(ban)
-    if goc is None:
+    Two gates, both required:
+      1. place: inside the shared file's folder (subfolders included) or the brain's `attachments`, where Naota keeps
+         images;
+      2. type: listed in `DUOI_TAI_NGUYEN` (images, css, js, fonts, audio, video), never documents.
+    Without the type gate a .md shared from the brain root would expose every other note through its token
+    (test_share_link.py caught exactly that). The pair still covers the real needs: notes need their images, pages
+    their css/js."""
+    shared = _share_file(ban)
+    if shared is None:
         return None
     brain = ban.get("brain") or "brain"
-    thu_muc = goc.parent
-    dinh_kem = (Path(_brain_root(brain)).resolve() / "attachments")
+    home = shared.parent
+    brain_dir = Path(_brain_root(brain)).resolve()
+    attachments = brain_dir / "attachments"
+    shared_is_private = _share_private_zone(shared, brain_dir)
 
-    goc_brain = Path(_brain_root(brain)).resolve()
-
-    def _vung_rieng(x) -> bool:
-        return _share_private_zone(x, goc_brain)
-
-    def _qua_cong(f) -> bool:
-        """Đúng hai hàng rào ở trên, hỏi cho MỘT ứng viên (cộng vùng riêng của brain, trừ khi chính file chia sẻ nằm ở đó)."""
-        if not f.is_file() or f.suffix.lower() not in share_render.DUOI_TAI_NGUYEN:
+    def _allowed(candidate) -> bool:
+        if not candidate.is_file():
             return False
-        if _vung_rieng(f) and not _vung_rieng(goc):
+        if candidate.suffix.lower() not in share_render.DUOI_TAI_NGUYEN:
             return False
-        if thu_muc in f.parents or f.parent == thu_muc:
+        # A private zone of the brain is off limits unless the shared file itself lives there.
+        if not shared_is_private and _share_private_zone(candidate, brain_dir):
+            return False
+        if candidate.parent == home or home in candidate.parents:
             return True
-        return dinh_kem.is_dir() and (dinh_kem == f.parent or dinh_kem in f.parents)
+        if not attachments.is_dir():
+            return False
+        return candidate.parent == attachments or attachments in candidate.parents
 
-    for ung_vien in _ung_vien_tai_nguyen(str(ban.get("path") or ""), p or ""):
+    for rel in _ung_vien_tai_nguyen(str(ban.get("path") or ""), p or ""):
         try:
-            f = _safe_serve_path(brain, ung_vien)
+            candidate = _safe_serve_path(brain, rel)
         except ValueError:
             continue
-        if _qua_cong(f):
-            return f
+        if _allowed(candidate):
+            return candidate
     return None
 
 
 def _share_tin_toi_moc(ban) -> list:
-    """Tin của hội thoại được chia sẻ, dừng ở MỐC lúc bấm chia sẻ (xem share_store: ảnh chụp,
-    không phải bản sống). Link cũ không có mốc thì lấy hết."""
-    tin = get_store().get_messages(str(ban.get("session_id") or ""))
-    moc = ban.get("moc")
-    if isinstance(moc, (list, tuple)) and len(moc) == 2:
-        try:
-            ts_moc, id_moc = float(moc[0]), int(moc[1])
-            tin = [m for m in tin if (float(m.get("ts") or 0), int(m.get("id") or 0)) <= (ts_moc, id_moc)]
-        except (TypeError, ValueError):
-            pass
-    return tin
+    """Messages of a shared conversation up to the cut-off taken when it was shared (a snapshot, see share_store).
+    Old links without a cut-off show everything."""
+    messages = get_store().get_messages(str(ban.get("session_id") or ""))
+    cutoff = ban.get("moc")
+    if not isinstance(cutoff, (list, tuple)) or len(cutoff) != 2:
+        return messages
+    try:
+        limit = (float(cutoff[0]), int(cutoff[1]))
+        return [m for m in messages if (float(m.get("ts") or 0), int(m.get("id") or 0)) <= limit]
+    except (TypeError, ValueError):
+        return messages
 
 
 def _share_trang_hoi_thoai(ban, addr: str = ""):
-    """Trang xem công khai của một hội thoại. `addr`: the address the reader used (slug or token)."""
-    sid = str(ban.get("session_id") or "")
-    sess = get_store().get_session(sid)
-    if not sess:
-        return HTMLResponse(share_render.trang_loi(localefmt.chu("Hội thoại đã bị xoá.", "The conversation was deleted.")),
-                            status_code=404)
-    tin = share_render.tin_cong_khai(_share_tin_toi_moc(ban))
-    ten = _share_ten(ban)
-    meta = localefmt.chu(f"{len(tin)} tin nhắn", f"{len(tin)} messages")
-    trang = share_render.trang_hoi_thoai(
-        ten, tin, "/s/" + (addr or ban["token"]) + "/asset", meta, _share_chan(ban),
-        nhan_nguoi=localefmt.chu("Người hỏi", "Question"), nhan_naota="Naota")
-    return HTMLResponse(trang, headers={"Content-Security-Policy": share_render.CSP_TINH,
-                                        "X-Content-Type-Options": "nosniff",
-                                        "Referrer-Policy": "no-referrer"})
+    """Public page of a shared conversation; `addr` is the address the reader used (slug or token)."""
+    session = get_store().get_session(str(ban.get("session_id") or ""))
+    if not session:
+        gone = localefmt.chu("Hội thoại đã bị xoá.", "The conversation was deleted.")
+        return HTMLResponse(share_render.trang_loi(gone), status_code=404)
+    messages = share_render.tin_cong_khai(_share_tin_toi_moc(ban))
+    subtitle = localefmt.chu(f"{len(messages)} tin nhắn", f"{len(messages)} messages")
+    asset_base = f"/s/{addr or ban['token']}/asset"
+    page = share_render.trang_hoi_thoai(
+        _share_ten(ban), messages, asset_base, subtitle, _share_chan(ban),
+        nhan_nguoi=localefmt.chu("Người hỏi", "Question"), nhan_naota="Naota",
+    )
+    headers = {
+        "Content-Security-Policy": share_render.CSP_TINH,
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+    }
+    return HTMLResponse(page, headers=headers)
 
 
 def _share_anh_hoi_thoai(ban, p: str):
-    """Ảnh trong một hội thoại được chia sẻ: CHỈ ảnh và tài nguyên trình bày nằm trong `attachments`
-    của brain - nơi Naota cất ảnh nó tạo ra. Không ghi chú, không file nào khác của brain."""
+    """An image inside a shared conversation: only presentation resources under the brain's `attachments` (where
+    Naota stores what it generates). No notes, no other brain files."""
     brain = str(ban.get("brain") or "brain")
-    dinh_kem = Path(_brain_root(brain)).resolve() / "attachments"
-    raw = (p or "").replace("\\", "/").strip().lstrip("/")
-    for ung_vien in (raw, "attachments/" + raw.split("/")[-1]):
+    attachments = Path(_brain_root(brain)).resolve() / "attachments"
+    ref = (p or "").replace("\\", "/").strip().lstrip("/")
+    for rel in (ref, "attachments/" + ref.split("/")[-1]):
         try:
-            f = _safe_serve_path(brain, ung_vien)
+            candidate = _safe_serve_path(brain, rel)
         except ValueError:
             continue
-        if (f.is_file() and f.suffix.lower() in share_render.DUOI_TAI_NGUYEN
-                and dinh_kem.is_dir() and dinh_kem in f.parents):
-            return f
+        if not candidate.is_file() or candidate.suffix.lower() not in share_render.DUOI_TAI_NGUYEN:
+            continue
+        if attachments.is_dir() and attachments in candidate.parents:
+            return candidate
     return None
 
 
 def _share_visitor_ip(request: Request) -> str:
-    """The reader's address, for the visitor hash only (never stored raw). Behind a tunnel or a reverse proxy on this
-    machine or the private network every request comes from the proxy, so its forwarding header names the reader."""
-    host = request.client.host if request.client else ""
+    """Reader address for the visitor hash only (never stored as is). When the direct peer is loopback or private,
+    a tunnel or proxy is in front and its forwarding header names the real reader."""
+    peer = request.client.host if request.client else ""
     try:
-        behind = ipaddress.ip_address(host).is_loopback or ipaddress.ip_address(host).is_private
+        address = ipaddress.ip_address(peer)
+        proxied = address.is_loopback or address.is_private
     except ValueError:
-        behind = False
-    if behind:
-        cf = (request.headers.get("cf-connecting-ip") or "").strip()
-        if cf:
-            return cf
-        xff = request.headers.get("x-forwarded-for", "")
-        if xff:
-            return xff.split(",")[-1].strip()
-    return host
+        proxied = False
+    if not proxied:
+        return peer
+    cloudflare = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cloudflare:
+        return cloudflare
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[-1].strip()
+    return peer
 
 
 def _share_count_view(request: Request, ban) -> None:
-    """One view of a public share page. What counts and what does not: share_stats."""
+    """Record one view of a public share page (share_stats decides what counts)."""
     try:
         if request.method != "GET":
             return
-        ua = request.headers.get("user-agent", "")
+        agent = request.headers.get("user-agent", "")
         purpose = (request.headers.get("sec-purpose") or request.headers.get("purpose") or "").lower()
-        if "prefetch" in purpose or share_stats.is_bot(ua):
+        if "prefetch" in purpose or share_stats.is_bot(agent):
             return
-        if cfgmod.gate_active() and cfgmod.valid_session(request.cookies.get("naota_session", "")):
-            return          # the owner checking their own link
-        share_stats.record_view(ban["token"], share_stats.visitor_key(_share_visitor_ip(request), ua))
-    except Exception as e:  # noqa: BLE001 - a counter must never break the page
-        print(f"[share] view count: {type(e).__name__}: {e}", file=sys.stderr)
+        owner_viewing = cfgmod.gate_active() and cfgmod.valid_session(request.cookies.get("naota_session", ""))
+        if owner_viewing:
+            return
+        visitor = share_stats.visitor_key(_share_visitor_ip(request), agent)
+        share_stats.record_view(ban["token"], visitor)
+    except Exception as exc:  # noqa: BLE001 - counting must never break the page
+        print(f"[share] view count: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def _share_addr(token: str, ban) -> str:
-    """The address the reader used (slug or random token), so redirects and asset links keep it."""
-    t = str(token or "").strip()
-    return t if t and (t == ban.get("token") or t.lower() == ban.get("slug")) else str(ban.get("token") or "")
+    """Keep the address the reader came through (custom slug or random token) for redirects and asset links."""
+    used = str(token or "").strip()
+    if used and (used == ban.get("token") or used.lower() == ban.get("slug")):
+        return used
+    return str(ban.get("token") or "")
 
 
 @app.post("/share/create")
 async def share_create(body: dict = Body(...)):
-    """Bật chia sẻ cho một file. Gọi lại trên cùng file thì trả đúng link cũ, không đẻ link mới."""
-    nhan = str(body.get("nhan") or "").strip()
-    if not nhan:
-        # link mới tự lấy tên theo TIÊU ĐỀ file, không có thì tên
-        # thư mục của index.html hoặc tên file. Sửa lại được ở trang Chia sẻ (/share/rename).
-        nhan = _share_ten_tu_dong({"brain": body.get("brain") or "brain", "path": body.get("path") or ""})
+    """Turn sharing on for a file; asking again for the same file returns the existing link."""
+    brain = body.get("brain") or "brain"
+    rel = body.get("path") or ""
+    label = str(body.get("nhan") or "").strip()
+    if not label:
+        # Default name: the file's title, else the folder of an index.html or the file name (renamable later).
+        label = _share_ten_tu_dong({"brain": brain, "path": rel})
     try:
-        ban = share_store.create(body.get("brain") or "brain", body.get("path") or "", nhan)
-    except ValueError as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
-    # Trả ĐƯỜNG DẪN TƯƠNG ĐỐI, để trình duyệt tự ghép với location.origin. Dựng URL tuyệt đối ở
-    # đây nghĩa là tin vào header Host, thứ mà chính repo này đã ghi chú là không được tin.
-    return {"ok": True, "token": ban["token"], "path": share_store.public_path(ban)}
+        link = share_store.create(brain, rel, label)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    # A relative path; the browser prefixes location.origin. Building an absolute URL would mean trusting Host.
+    return {"ok": True, "token": link["token"], "path": share_store.public_path(link)}
 
 
 @app.post("/share/revoke")
 async def share_revoke(body: dict = Body(...)):
-    """Thu hồi. Sau lệnh này link cũ trả 404 cho tất cả mọi người (custom address included)."""
+    """Revoke a link: from now on it (and its custom address) answers 404 to everyone."""
     token = str(body.get("token") or "")
-    ok = share_store.remove(token)
-    if ok:
+    removed = share_store.remove(token)
+    if removed:
         share_stats.forget(token)
-    return {"ok": ok}
+    return {"ok": removed}
 
 
 @app.get("/share/of")
 async def share_of(brain: str = Query("brain"), path: str = Query(...)):
-    """File này đã có link chưa? Nút Chia sẻ hỏi câu này để biết mình đang bật hay tắt."""
-    ban = share_store.for_file(brain, path)
-    return {"ok": True, "share": ({"token": ban["token"], "path": share_store.public_path(ban)}
-                                  if ban else None)}
+    """Is this file shared? The Share button asks to know whether it shows on or off."""
+    link = share_store.for_file(brain, path)
+    if not link:
+        return {"ok": True, "share": None}
+    return {"ok": True, "share": {"token": link["token"], "path": share_store.public_path(link)}}
 
 
 def _share_ten_tu_dong(ban) -> str:
-    """Tên tự đặt của một link: tiêu đề file, không có thì tên dự phòng (share_render).
-    Link hội thoại: tiêu đề của hội thoại."""
+    """Automatic link name: the file's title or a fallback (share_render); a conversation uses its title."""
     if share_store.is_conversation(ban):
-        sess = get_store().get_session(str(ban.get("session_id") or "")) or {}
-        return str(sess.get("title") or "").strip()[:120] or localefmt.chu("Hội thoại", "Conversation")
-    f = _share_file(ban)
-    return (share_render.tieu_de_file(f) if f else "") or share_render.ten_du_phong(ban.get("path") or "")
+        session = get_store().get_session(str(ban.get("session_id") or "")) or {}
+        title = str(session.get("title") or "").strip()[:120]
+        return title or localefmt.chu("Hội thoại", "Conversation")
+    target = _share_file(ban)
+    title = share_render.tieu_de_file(target) if target else ""
+    return title or share_render.ten_du_phong(ban.get("path") or "")
 
 
 def _share_ten(ban) -> str:
-    """Tên hiển thị: tên đã đặt (tự lúc tạo hoặc người dùng sửa), link cũ chưa có tên thì tự lấy."""
-    return str(ban.get("nhan") or "").strip() or _share_ten_tu_dong(ban)
+    """Display name: the stored one (set at creation or by the user); older unnamed links get the automatic one."""
+    stored = str(ban.get("nhan") or "").strip()
+    return stored or _share_ten_tu_dong(ban)
 
 
 @app.get("/share/list")
 async def share_list(brain: str = Query("")):
-    ds = share_store.list_links(brain)
-    # Link tạo trước đây chưa có tên: đọc đầu file lấy tiêu đề. Luồng phụ vì có thể là vài
-    # trăm file; kho không bị ghi đè (tên vẫn theo file cho tới khi người dùng đặt tên).
-    ten = await asyncio.to_thread(lambda: [_share_ten(b) for b in ds])
-    # `stats`: views, unique visitors, last view, the last 7 days and a 14-day chart (share_stats).
-    return {"ok": True, "items": [{"token": b["token"], "brain": b.get("brain"),
-                                   "path": b.get("path"), "tao_luc": b.get("tao_luc"),
-                                   "loai": b.get("loai") or "file", "session_id": b.get("session_id") or "",
-                                   "ten": t, "slug": b.get("slug") or "", "url": share_store.public_path(b),
-                                   "token_url": "/s/" + b["token"], "stats": share_stats.summary(b["token"])}
-                                  for b, t in zip(ds, ten)]}
+    links = share_store.list_links(brain)
+    # Older links may lack a name, which means reading the head of possibly hundreds of files: done off the loop, and
+    # nothing is written back (the name keeps following the file until the user sets one).
+    names = await asyncio.to_thread(lambda: [_share_ten(link) for link in links])
+    rows = []
+    for link, name in zip(links, names):
+        token = link["token"]
+        rows.append({
+            "token": token,
+            "brain": link.get("brain"),
+            "path": link.get("path"),
+            "tao_luc": link.get("tao_luc"),
+            "loai": link.get("loai") or "file",
+            "session_id": link.get("session_id") or "",
+            "ten": name,
+            "slug": link.get("slug") or "",
+            "url": share_store.public_path(link),
+            "token_url": "/s/" + token,
+            # views, unique visitors, last view, last 7 days, 14-day chart
+            "stats": share_stats.summary(token),
+        })
+    return {"ok": True, "items": rows}
 
 
-# 2026-11-13: the four public routes below are plain `def`, so FastAPI runs them on a worker thread. Each one looks
-# the link up, checks the file and reads or serves it; as `async def` all of that ran on the event loop, and readers
-# of a shared page froze the whole server whenever the disk stalled (GET /health/loop on the owner's VPS).
+def _share_error_page(text_vi: str, text_en: str):
+    return HTMLResponse(share_render.trang_loi(localefmt.chu(text_vi, text_en)), status_code=404)
+
+
+def _share_link_gone():
+    return _share_error_page("Link không tồn tại hoặc đã bị thu hồi.", "This link does not exist or has been revoked.")
+
+
+def _share_file_gone():
+    return _share_error_page("File đã bị xoá hoặc đổi tên.", "The file was deleted or renamed.")
+
+
+def _share_not_found_json():
+    return JSONResponse({"error": "not found"}, status_code=404)
+
+
+def _share_inline_file(target: Path, media_type: str):
+    """A shared file served inline inside the share sandbox."""
+    response = FileResponse(str(target), media_type=media_type)
+    response.headers["Content-Disposition"] = "inline"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = share_render.CSP_HTML
+    return response
+
+
+# The public /s/ routes below are plain `def` so FastAPI runs them on worker threads: each looks up the link, checks
+# the file and serves it, and on the event loop a stalled disk would freeze the whole server for every reader.
 @app.get("/s/{token}")
 def share_xem(token: str, request: Request):
-    """TRANG XEM công khai. Không cần đăng nhập - xem chú thích đầu khối. `token` may be the link's custom address."""
-    ban = share_store.get(token)
-    if not ban:
-        return HTMLResponse(share_render.trang_loi(localefmt.chu("Link không tồn tại hoặc đã bị thu hồi.", "This link does not exist or has been revoked.")),
-                            status_code=404)
-    addr = _share_addr(token, ban)
-    if share_store.is_conversation(ban):
-        resp = _share_trang_hoi_thoai(ban, addr)
-        if resp.status_code == 200:
-            _share_count_view(request, ban)
-        return resp
-    f = _share_file(ban)
-    if f is None:
-        return HTMLResponse(share_render.trang_loi(localefmt.chu("File đã bị xoá hoặc đổi tên.", "The file was deleted or renamed.")), status_code=404)
-    duoi = f.suffix.lower()
-    goc_asset = "/s/" + addr + "/asset"
-    chan = _share_chan(ban)
-    if duoi in share_render.DUOI_HTML:
-        # Trang .html sống ở `/s/<token>/` (CÓ dấu gạch cuối) chứ không phải `/s/<token>`.
-        # Lý do là cách trình duyệt phân giải đường dẫn tương đối: trang mở ở `/s/abc` mà
-        # gọi fetch("data.json") thì trình duyệt xin `/s/data.json`, không có gì ở đó; mở ở
-        # `/s/abc/` thì xin `/s/abc/data.json`, đúng route `_share_sibling` phục vụ file cạnh
-        # trang. Link đã gửi đi vẫn là `/s/<token>` nên chuyển hướng thay vì bắt gửi lại.
-        return RedirectResponse(url="/s/" + addr + "/", status_code=307)
-    if duoi in share_render.DUOI_XEM_THANG:
-        _share_count_view(request, ban)
-        resp = FileResponse(str(f), media_type=mimetypes.guess_type(f.name)[0]
-                            or "application/octet-stream")
-        resp.headers["Content-Disposition"] = "inline"
-        resp.headers["X-Content-Type-Options"] = "nosniff"
-        resp.headers["Content-Security-Policy"] = share_render.CSP_HTML
-        return resp
+    """Public viewer page, no sign-in (see the block comment above). `token` may also be the link's custom address."""
+    link = share_store.get(token)
+    if not link:
+        return _share_link_gone()
+    addr = _share_addr(token, link)
+    if share_store.is_conversation(link):
+        page = _share_trang_hoi_thoai(link, addr)
+        if page.status_code == 200:
+            _share_count_view(request, link)
+        return page
+    target = _share_file(link)
+    if target is None:
+        return _share_file_gone()
+    ext = target.suffix.lower()
+    if ext in share_render.DUOI_HTML:
+        # Pages live at `/s/<token>/` with the trailing slash: a relative fetch("data.json") from `/s/abc` would ask
+        # for `/s/data.json`, while from `/s/abc/` it reaches `/s/abc/data.json`, which _share_sibling serves. Links
+        # already sent out use the bare form, hence a redirect.
+        return RedirectResponse(url=f"/s/{addr}/", status_code=307)
+    if ext in share_render.DUOI_XEM_THANG:
+        _share_count_view(request, link)
+        return _share_inline_file(target, mimetypes.guess_type(target.name)[0] or "application/octet-stream")
     try:
-        noi = f.read_text(encoding="utf-8", errors="replace")
+        text = target.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return HTMLResponse(share_render.trang_loi(localefmt.chu("Không đọc được file.", "Could not read the file.")), status_code=404)
-    if duoi in share_render.DUOI_MD:
-        trang = share_render.trang_markdown(f.stem, noi, goc_asset, chan)
+        return _share_error_page("Không đọc được file.", "Could not read the file.")
+    footer = _share_chan(link)
+    if ext in share_render.DUOI_MD:
+        page = share_render.trang_markdown(target.stem, text, f"/s/{addr}/asset", footer)
     else:
-        trang = share_render.trang_van_ban(f.name, noi, chan)
-    _share_count_view(request, ban)
-    # Trang này do CHÍNH server dựng và không có một dòng script nào, nên cách ly chặt hơn.
-    return HTMLResponse(trang, headers={"Content-Security-Policy": share_render.CSP_TINH,
-                                        "X-Content-Type-Options": "nosniff",
-                                        "Referrer-Policy": "no-referrer"})
+        page = share_render.trang_van_ban(target.name, text, footer)
+    _share_count_view(request, link)
+    # Built by the server itself with no script at all, so the stricter isolation applies.
+    headers = {
+        "Content-Security-Policy": share_render.CSP_TINH,
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+    }
+    return HTMLResponse(page, headers=headers)
 
 
 @app.get("/s/{token}/raw")
 def share_raw(token: str, dl: int = Query(0)):
-    """File gốc, để tải về hoặc để trang .html nhúng thẳng."""
-    ban = share_store.get(token)
-    if not ban:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    f = _share_file(ban)
-    if f is None:
-        return JSONResponse({"error": "not found"}, status_code=404)
+    """The original file, as a download or for an .html page to embed directly."""
+    link = share_store.get(token)
+    target = _share_file(link) if link else None
+    if target is None:
+        return _share_not_found_json()
     if dl:
-        return FileResponse(str(f), filename=f.name)
-    resp = FileResponse(str(f), media_type=mimetypes.guess_type(f.name)[0] or "text/plain")
-    resp.headers["Content-Disposition"] = "inline"
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    resp.headers["Content-Security-Policy"] = share_render.CSP_HTML
-    return resp
+        return FileResponse(str(target), filename=target.name)
+    return _share_inline_file(target, mimetypes.guess_type(target.name)[0] or "text/plain")
 
 
 @app.get("/s/{token}/asset")
 def share_asset(token: str, p: str = Query(...)):
-    """Ảnh và tài nguyên kèm theo. Phạm vi bó hẹp, xem _share_asset."""
-    ban = share_store.get(token)
-    if not ban:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    f = _share_anh_hoi_thoai(ban, p) if share_store.is_conversation(ban) else _share_asset(ban, p)
-    if f is None:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    resp = FileResponse(str(f), media_type=mimetypes.guess_type(f.name)[0]
-                        or "application/octet-stream")
-    resp.headers["Content-Disposition"] = "inline"
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    resp.headers["Content-Security-Policy"] = share_render.CSP_HTML
-    return resp
+    """Images and resources that go with a shared item; scope is narrow (see _share_asset)."""
+    link = share_store.get(token)
+    if not link:
+        return _share_not_found_json()
+    if share_store.is_conversation(link):
+        target = _share_anh_hoi_thoai(link, p)
+    else:
+        target = _share_asset(link, p)
+    if target is None:
+        return _share_not_found_json()
+    return _share_inline_file(target, mimetypes.guess_type(target.name)[0] or "application/octet-stream")
 
 
 def _share_sibling(ban, p: str):
-    """File CẠNH trang .html được chia sẻ mà app đó xin bằng đường dẫn tương đối (data.json,
-    style.css, trang2.html, con/bang.csv...). None = không phục vụ.
+    """A file next to a shared .html page that the page requests by relative path (data.json, style.css, page2.html,
+    sub/table.csv...). None means refuse.
 
-    Chỉ tồn tại cho file chia sẻ là .html: ghi chú .md lấy ảnh qua `/asset` với hai hàng rào
-    riêng, không đi đường này. Ba hàng rào ở đây:
-
-    1. VỊ TRÍ: đường dẫn tương đối tính từ THƯ MỤC CHỨA TRANG, thu gọn tại chỗ; leo lên trên
-       (`..` còn sót sau normpath) hay đi vào thư mục ẩn (`.git`, `.claude`) là bỏ. File thật
-       phải nằm trong thư mục đó hoặc thư mục con của nó.
-    2. LOẠI FILE: tài nguyên trình bày (DUOI_TAI_NGUYEN) luôn được; FILE DỮ LIỆU và trang phụ
-       (DUOI_DU_LIEU) chỉ được khi trang .html nằm trong MỘT THƯ MỤC RIÊNG, không phải gốc
-       brain. Trang ở gốc brain thì "thư mục chứa nó" là cả kho ghi chú, mở .md/.txt/.json ở
-       đó là một token lẻ đọc được mọi ghi chú - đúng lỗ mà DUOI_TAI_NGUYEN được viết ra để
-       đóng. App đọc dữ liệu thì cất vào một thư mục riêng (apps/ten-app/) là đủ.
-    3. Trang được chia sẻ phải còn tồn tại (token trỏ tới file đã xoá thì mọi thứ cạnh nó
-       cũng đóng theo).
-    """
-    goc = _share_file(ban)
-    if goc is None or goc.suffix.lower() not in share_render.DUOI_HTML:
+    Only shared .html pages have siblings; notes get their images from `/asset`. Gates:
+      1. place: the path is resolved from the page's folder; anything still climbing up (`..` after normpath) or
+         entering a hidden folder (`.git`, `.claude`) is refused, and the real file must sit in that folder tree;
+      2. type: presentation resources (DUOI_TAI_NGUYEN) always pass; data files and extra pages (DUOI_DU_LIEU) pass
+         only when the page has a folder of its own. A page at the brain root would otherwise open every note through
+         one token, the very hole DUOI_TAI_NGUYEN exists to close; an app that reads data keeps it in its own folder
+         (apps/app-name/);
+      3. the shared page must still exist (a deleted page closes everything next to it)."""
+    page = _share_file(ban)
+    if page is None or page.suffix.lower() not in share_render.DUOI_HTML:
         return None
-    raw = (p or "").replace("\\", "/").strip().lstrip("/")
-    if not raw:
+    ref = (p or "").replace("\\", "/").strip().lstrip("/")
+    if not ref:
         return None
-    thu_muc_rel = posixpath.dirname(str(ban.get("path") or "").replace("\\", "/"))
-    ung_vien = posixpath.normpath(posixpath.join(thu_muc_rel, raw) if thu_muc_rel else raw)
-    if ung_vien.startswith("..") or ung_vien.startswith("/"):
+    page_dir_rel = posixpath.dirname(str(ban.get("path") or "").replace("\\", "/"))
+    joined = posixpath.join(page_dir_rel, ref) if page_dir_rel else ref
+    wanted = posixpath.normpath(joined)
+    if wanted.startswith(("..", "/")):
         return None
-    if any(phan.startswith(".") for phan in ung_vien.split("/") if phan):
+    if any(segment.startswith(".") for segment in wanted.split("/") if segment):
         return None
     brain = ban.get("brain") or "brain"
     try:
-        f = _safe_serve_path(brain, ung_vien)
+        target = _safe_serve_path(brain, wanted)
     except ValueError:
         return None
-    if not f.is_file():
+    if not target.is_file():
         return None
-    thu_muc = goc.parent
-    if not (f.parent == thu_muc or thu_muc in f.parents):
+    page_dir = page.parent
+    if target.parent != page_dir and page_dir not in target.parents:
         return None
-    # A page shared from the brain root has the whole brain as "its folder": the private zones stay closed to it, unless
-    # the shared page itself lives in one (same rule as _share_asset).
-    goc_brain_rieng = Path(_brain_root(brain)).resolve()
-    if _share_private_zone(f, goc_brain_rieng) and not _share_private_zone(goc, goc_brain_rieng):
+    # Same private-zone rule as _share_asset: closed unless the shared page itself lives in one.
+    brain_dir = Path(_brain_root(brain)).resolve()
+    if _share_private_zone(target, brain_dir) and not _share_private_zone(page, brain_dir):
         return None
-    duoi = f.suffix.lower()
-    if duoi in share_render.DUOI_TAI_NGUYEN:
-        return f
-    if duoi in share_render.DUOI_DU_LIEU:
-        goc_brain = Path(_brain_root(brain)).resolve()
-        if thu_muc == goc_brain:
-            return None
-        return f
+    ext = target.suffix.lower()
+    if ext in share_render.DUOI_TAI_NGUYEN:
+        return target
+    if ext in share_render.DUOI_DU_LIEU and page_dir != brain_dir:
+        return target
     return None
 
 
 @app.get("/s/{token}/")
 def share_xem_html(token: str, request: Request):
-    """Trang .html chia sẻ, ở địa chỉ có dấu gạch cuối (xem share_xem vì sao)."""
-    ban = share_store.get(token)
-    if not ban:
-        return HTMLResponse(share_render.trang_loi(localefmt.chu("Link không tồn tại hoặc đã bị thu hồi.", "This link does not exist or has been revoked.")),
-                            status_code=404)
-    addr = _share_addr(token, ban)
-    if share_store.is_conversation(ban):
+    """A shared .html page, served at the trailing-slash address (share_xem explains why)."""
+    link = share_store.get(token)
+    if not link:
+        return _share_link_gone()
+    addr = _share_addr(token, link)
+    if share_store.is_conversation(link):
         return RedirectResponse(url="/s/" + addr, status_code=307)
-    f = _share_file(ban)
-    if f is None:
-        return HTMLResponse(share_render.trang_loi(localefmt.chu("File đã bị xoá hoặc đổi tên.", "The file was deleted or renamed.")), status_code=404)
-    if f.suffix.lower() not in share_render.DUOI_HTML:
+    target = _share_file(link)
+    if target is None:
+        return _share_file_gone()
+    if target.suffix.lower() not in share_render.DUOI_HTML:
         return RedirectResponse(url="/s/" + addr, status_code=307)
-    # Nội dung của NGƯỜI DÙNG, có script: phục vụ nguyên văn nhưng trong hộp cách ly.
+    # The user's own content, scripts included: served verbatim, but inside the sandbox.
     try:
-        noi = f.read_text(encoding="utf-8", errors="replace")
+        html = target.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return HTMLResponse(share_render.trang_loi(localefmt.chu("Không đọc được file.", "Could not read the file.")), status_code=404)
-    # Thứ DUY NHẤT được thêm vào trang của người dùng: bản vá kho lưu trữ. Hộp cách ly cho
-    # trang gốc "null", mà gốc null thì localStorage ném SecurityError ngay dòng đầu chạm vào
-    # nó và giết cả script - trang trắng dù dữ liệu đã tải xong. Xem share_render.
-    noi = share_render.chen_polyfill_luu_tru(noi)
-    _share_count_view(request, ban)
-    return HTMLResponse(noi, headers={"Content-Security-Policy": share_render.CSP_HTML,
-                                      "X-Content-Type-Options": "nosniff",
-                                      "Referrer-Policy": "no-referrer",
-                                      "Cache-Control": "no-cache"})
+        return _share_error_page("Không đọc được file.", "Could not read the file.")
+    # The single addition to the user's page: a storage shim. The sandbox gives the page a "null" origin, where touching
+    # localStorage throws SecurityError and kills the script, leaving a blank page (see share_render).
+    html = share_render.chen_polyfill_luu_tru(html)
+    _share_count_view(request, link)
+    headers = {
+        "Content-Security-Policy": share_render.CSP_HTML,
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-cache",
+    }
+    return HTMLResponse(html, headers=headers)
 
 
 @app.get("/s/{token}/{p:path}")
 def share_sibling(token: str, p: str):
-    """File cạnh trang .html chia sẻ, theo đường dẫn tương đối app đó xin. Phạm vi: _share_sibling.
+    """A file beside a shared .html page, by the relative path the page asked for (scope: _share_sibling).
 
-    Header `Access-Control-Allow-Origin: *` là BẮT BUỘC chứ không phải cho rộng rãi: trang chạy
-    trong hộp cách ly `sandbox` không có `allow-same-origin`, nên với trình duyệt nó có origin
-    "null" và mọi fetch() của nó là yêu cầu chéo nguồn. Thiếu header này thì file vẫn tải về
-    nhưng trình duyệt chặn không cho script đọc, app hiện trống trơn mà Network tab lại xanh.
-    Không có gì để lộ thêm: cùng file đó ai có link cũng xin được bằng cách gõ thẳng URL.
-    """
-    ban = share_store.get(token)
-    if not ban:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    f = _share_sibling(ban, p)
-    if f is None:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    duoi = f.suffix.lower()
-    kieu = share_render.KIEU_DU_LIEU.get(duoi) or mimetypes.guess_type(f.name)[0] \
-        or "application/octet-stream"
-    resp = FileResponse(str(f), media_type=kieu)
-    resp.headers["Content-Disposition"] = "inline"
-    resp.headers["X-Content-Type-Options"] = "nosniff"
-    resp.headers["Content-Security-Policy"] = share_render.CSP_HTML
-    resp.headers["Access-Control-Allow-Origin"] = "*"
-    resp.headers["Cache-Control"] = "no-cache"
-    return resp
+    `Access-Control-Allow-Origin: *` is required, not generous: the sandbox has no `allow-same-origin`, so the page's
+    origin is "null" and each of its fetch() calls is cross-origin. Without the header the browser downloads the file
+    but hides it from the script, and the app stays empty while the Network tab looks fine. Nothing extra leaks: anyone
+    holding the link can request the same file by typing its URL."""
+    link = share_store.get(token)
+    target = _share_sibling(link, p) if link else None
+    if target is None:
+        return _share_not_found_json()
+    ext = target.suffix.lower()
+    media_type = (share_render.KIEU_DU_LIEU.get(ext) or mimetypes.guess_type(target.name)[0]
+                  or "application/octet-stream")
+    response = _share_inline_file(target, media_type)
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.get("/brains/{brain_name}/{path:path}")
 async def brain_file_compat(brain_name: str, path: str, dl: int = Query(0)):
-    """Tương thích link file cũ do chat/AI đã xuất dạng ``/brains/<tên>/<path>``.
+    """Keeps old ``/brains/<name>/<path>`` file links working.
 
-    Route chuẩn vẫn là /files/raw. Link cũ đã nằm trong lịch sử chat hoặc đã được copy ra ngoài
-    không thể sửa lại, nên server ánh xạ tên brain trực tiếp sang đúng thư mục con của BRAINS_DIR.
-    Chỉ nhận đúng một thư mục con thật (không symlink/không traversal), rồi dùng lại toàn bộ rào
-    _safe_serve_path của /files/raw.
-    """
-    safe_name = _safe_brain_name(brain_name)
-    if not safe_name or safe_name != str(brain_name or "").strip():
+    /files/raw is the real route, but links of this shape already sit in chat history or were copied elsewhere. The
+    name must map to exactly one real subfolder of BRAINS_DIR (no symlink, no traversal); after that the /files/raw
+    guard (_safe_serve_path) applies unchanged."""
+    cleaned = _safe_brain_name(brain_name)
+    if not cleaned or cleaned != str(brain_name or "").strip():
         return JSONResponse({"error": localefmt.chu("Tên brain không hợp lệ", "Invalid brain name")}, status_code=400)
-    base = Path(BRAINS_DIR).resolve()
-    root = (base / safe_name).resolve()
-    if root.parent != base or not root.is_dir():
+    brains_dir = Path(BRAINS_DIR).resolve()
+    brain_dir = (brains_dir / cleaned).resolve()
+    if brain_dir.parent != brains_dir or not brain_dir.is_dir():
         return JSONResponse({"error": localefmt.chu("Không tìm thấy brain", "Brain not found")}, status_code=404)
-    return raw_file_response(str(root), path, dl=bool(dl))
+    return raw_file_response(str(brain_dir), path, dl=bool(dl))
 
 
 # ============================================================
-# Dataview lite + tick task (cảm hứng obsidian-dataview / obsidian-tasks).
-# /files/mdindex quét note .md trong GỐC BRAIN thành chỉ mục (frontmatter, tag, task
-# kèm ký hiệu ngày/độ ưu tiên kiểu obsidian-tasks) - dashboard tự chạy truy vấn client.
-# /files/taskcheck lật một dòng "- [ ]" <-> "- [x]" ghi thẳng vào file (tick là lưu).
+# Light Dataview and task ticking (in the spirit of obsidian-dataview and obsidian-tasks).
+# /files/mdindex indexes the brain's .md notes (frontmatter, tags, tasks with obsidian-tasks date and priority marks)
+# and the dashboard runs queries on that index client-side. /files/taskcheck flips one "- [ ]" <-> "- [x]" line in
+# place (a tick is a save).
 # ============================================================
+
+
 _MD_TASK_RE = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+\[( |x|X)\]\s+(.*)$")
 _MD_TAG_RE = re.compile(r"(?<![\w#])#([A-Za-zÀ-ỹ][\w\-/À-ỹ]*)")
 _TASK_DATE_KEYS = {"📅": "due", "⏳": "scheduled", "🛫": "start", "✅": "done", "➕": "created"}
@@ -14291,84 +14442,89 @@ _TASK_FIELD_RE = re.compile(r"(📅|⏳|🛫|✅|➕)\s*(\d{4}-\d{2}-\d{2})")
 
 
 def _md_task_fields(text):
-    """Bóc ký hiệu obsidian-tasks khỏi text task: ngày (📅 hạn, ⏳ dự kiến, 🛫 bắt đầu,
-    ✅ xong, ➕ tạo) + độ ưu tiên (🔺⏫🔼🔽⏬; không có = 3). Trả (text sạch, dict field)."""
+    """Strip obsidian-tasks marks from a task's text: dates (📅 due, ⏳ scheduled, 🛫 start, ✅ done, ➕ created) and
+    priority (🔺⏫🔼🔽⏬, 3 when absent). Returns (clean text, fields)."""
     fields = {"priority": 3}
-
-    def _take(m):
-        fields[_TASK_DATE_KEYS[m.group(1)]] = m.group(2)
-        return ""
-
-    clean = _TASK_FIELD_RE.sub(_take, text)
-    for emo, p in _TASK_PRIO.items():
-        if emo in clean:
-            fields["priority"] = p
-            clean = clean.replace(emo, "")
-    return " ".join(clean.split()), fields
+    for match in _TASK_FIELD_RE.finditer(text):
+        fields[_TASK_DATE_KEYS[match.group(1)]] = match.group(2)
+    remaining = _TASK_FIELD_RE.sub("", text)
+    for mark, level in _TASK_PRIO.items():
+        if mark not in remaining:
+            continue
+        fields["priority"] = level
+        remaining = remaining.replace(mark, "")
+    return " ".join(remaining.split()), fields
 
 
 def _json_safe_fm(v):
-    """Đưa giá trị YAML frontmatter về dạng JSON-serializable (date -> chuỗi ISO)."""
+    """Make a YAML frontmatter value JSON-serialisable (dates become ISO strings, unknown types strings)."""
     import datetime as _dt
-    if isinstance(v, dict):
-        return {str(k): _json_safe_fm(x) for k, x in v.items()}
-    if isinstance(v, (list, tuple)):
-        return [_json_safe_fm(x) for x in v]
+
+    if v is None or isinstance(v, (str, int, float, bool)):
+        return v
     if isinstance(v, (_dt.datetime, _dt.date)):
         return v.isoformat()
-    if isinstance(v, (str, int, float, bool)) or v is None:
-        return v
+    if isinstance(v, dict):
+        return {str(key): _json_safe_fm(item) for key, item in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_json_safe_fm(item) for item in v]
     return str(v)
 
 
+def _frontmatter_tags(meta) -> set:
+    declared = meta.get("tags") or meta.get("tag")
+    if isinstance(declared, str):
+        declared = [piece for piece in re.split(r"[,\s]+", declared) if piece]
+    if not isinstance(declared, list):
+        return set()
+    return {"#" + str(tag).lstrip("#") for tag in declared}
+
+
 def _scan_note_md(text):
-    """Bóc (frontmatter, tags, tasks) từ nội dung MỘT file .md. Bỏ qua nội dung nằm
-    trong code fence ``` để không nhặt nhầm task/tag trong ví dụ code. Số dòng của task
-    tính theo FILE GỐC (1-based) để /files/taskcheck lật đúng dòng."""
-    fm, body = {}, text
-    parts = fastyaml.split_frontmatter(text)
-    if parts:
+    """Pull (frontmatter, tags, tasks) out of one .md file. Lines inside ``` fences are ignored so code examples do not
+    produce tasks or tags. Task line numbers are 1-based in the whole file, so /files/taskcheck flips the right line."""
+    meta = {}
+    body = text
+    split = fastyaml.split_frontmatter(text)
+    if split:
         try:
-            meta = fastyaml.safe_load(parts[0])
-            if isinstance(meta, dict):
-                fm = _json_safe_fm(meta)
+            loaded = fastyaml.safe_load(split[0])
         except Exception:
-            fm = {}
-        body = parts[1]
-    fm_lines = text[: len(text) - len(body)].count("\n") if body is not text else 0
-    tags = set()
-    fmt = fm.get("tags") or fm.get("tag")
-    if isinstance(fmt, str):
-        fmt = [t for t in re.split(r"[,\s]+", fmt) if t]
-    if isinstance(fmt, list):
-        for t in fmt:
-            tags.add("#" + str(t).lstrip("#"))
+            loaded = None
+        if isinstance(loaded, dict):
+            meta = _json_safe_fm(loaded)
+        body = split[1]
+    header_lines = 0 if body is text else text[: len(text) - len(body)].count("\n")
+    tags = _frontmatter_tags(meta)
     tasks = []
-    in_fence = False
-    for i, line in enumerate(body.split("\n")):
+    fenced = False
+    for offset, line in enumerate(body.split("\n")):
         if line.lstrip().startswith("```"):
-            in_fence = not in_fence
+            fenced = not fenced
             continue
-        if in_fence:
+        if fenced:
             continue
-        for tg in _MD_TAG_RE.finditer(line):
-            tags.add("#" + tg.group(1))
-        tm = _MD_TASK_RE.match(line)
-        if tm:
-            raw_text = tm.group(4).rstrip("\r").strip()
-            clean, fields = _md_task_fields(raw_text)
-            task = {"line": fm_lines + i + 1, "raw": line.rstrip("\r"), "text": clean,
-                    "checked": tm.group(3).lower() == "x",
-                    "tags": ["#" + t.group(1) for t in _MD_TAG_RE.finditer(raw_text)]}
-            task.update(fields)
-            tasks.append(task)
-    return fm, sorted(tags), tasks
+        tags.update("#" + found.group(1) for found in _MD_TAG_RE.finditer(line))
+        task_match = _MD_TASK_RE.match(line)
+        if not task_match:
+            continue
+        task_text = task_match.group(4).rstrip("\r").strip()
+        clean, fields = _md_task_fields(task_text)
+        task = {
+            "line": header_lines + offset + 1,
+            "raw": line.rstrip("\r"),
+            "text": clean,
+            "checked": task_match.group(3).lower() == "x",
+            "tags": ["#" + found.group(1) for found in _MD_TAG_RE.finditer(task_text)],
+        }
+        task.update(fields)
+        tasks.append(task)
+    return meta, sorted(tags), tasks
 
 
-# Cache chỉ mục TĂNG DẦN theo mtime: giữa 2 lần gọi thường chỉ 1-2 note đổi, nên chỉ
-# parse lại file có (mtime, size) khác lần trước; còn lại dùng bản đã parse trong RAM.
-# Vault vài nghìn note: lần đầu tốn như cũ, từ lần hai chỉ còn chi phí walk + stat.
-_MDINDEX_CACHE = {}   # str(broot) -> { rel: {"mtime","size","entry"} }
+# Incremental index cache keyed on (mtime, size): between two calls usually only a note or two changed, so only those
+# are parsed again. A vault of thousands of notes pays the full parse once; later calls cost a walk plus stats.
+_MDINDEX_CACHE = {}  # str(brain root) -> {rel: {"mtime", "size", "entry"}}
 _MDINDEX_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".obsidian", ".trash",
                       ".venv", ".pytest_cache", ".claude", ".agents"}
 _MDINDEX_CAP = 20000
@@ -14377,259 +14533,271 @@ _MDINDEX_CAP = 20000
 from typing import List as _List, Optional as _Optional
 
 
+def _mdindex_sources(broot: Path, prefixes):
+    """Folders to walk: the brain root, or each existing prefix folder inside it (None if none qualifies)."""
+    if not prefixes:
+        return [broot]
+    folders = []
+    for prefix in prefixes:
+        folder = (broot / prefix).resolve()
+        if (folder == broot or broot in folder.parents) and folder.is_dir():
+            folders.append(folder)
+    return folders or None
+
+
+def _mdindex_entry(rel: str, mtime, text: str) -> dict:
+    meta, tags, tasks = _scan_note_md(text)
+    folder, _sep, name = rel.rpartition("/")
+    return {"path": rel, "name": name, "folder": folder, "mtime": mtime, "fm": meta, "tags": tags, "tasks": tasks}
+
+
 def _mdindex_collect(broot: Path, prefixes):
-    """Quét (tăng dần) chỉ mục note .md của MỘT brain. Trả (files, etag). Dùng chung cho
-    endpoint /files/mdindex lẫn prewarm lúc khởi động (để lượt mở dashboard đầu tiên
-    không phải trả giá parse cả vault)."""
+    """Incrementally index one brain's .md notes; returns (files, etag). Shared by /files/mdindex and the startup
+    prewarm, so the first dashboard visit does not pay for parsing the whole vault."""
     cache = _MDINDEX_CACHE.setdefault(str(broot), {})
-    bases = []
-    if prefixes:
-        for pre in prefixes:
-            cand = (broot / pre).resolve()
-            if (cand == broot or broot in cand.parents) and cand.is_dir():
-                bases.append(cand)
-        if not bases:
-            return [], "empty"
-    else:
-        bases = [broot]
-    seen = {}                       # rel -> (mtime, size), cũng là dedupe khi base lồng nhau
-    for base in bases:
-        for dirpath, dirnames, filenames in os.walk(base):
-            dirnames[:] = [dn for dn in dirnames
-                           if not dn.startswith(".") and dn not in _MDINDEX_SKIP_DIRS]
-            for fn in filenames:
-                if not fn.lower().endswith(".md") or len(seen) >= _MDINDEX_CAP:
+    sources = _mdindex_sources(broot, prefixes)
+    if sources is None:
+        return [], "empty"
+    stats = {}  # rel -> (mtime, size); also dedupes nested prefixes
+    for source in sources:
+        for dirpath, dirnames, filenames in os.walk(source):
+            dirnames[:] = [name for name in dirnames if not name.startswith(".") and name not in _MDINDEX_SKIP_DIRS]
+            for name in filenames:
+                if len(stats) >= _MDINDEX_CAP or not name.lower().endswith(".md"):
                     continue
-                p = Path(dirpath) / fn
+                note = Path(dirpath) / name
                 try:
-                    st = p.stat()
+                    info = note.stat()
                 except OSError:
                     continue
-                if st.st_size > 1_000_000:
-                    continue
-                rel = str(p.relative_to(broot)).replace("\\", "/")
-                seen[rel] = (st.st_mtime, st.st_size)
-    etag = '"' + hashlib.md5(
-        ("|".join(sorted(prefixes)) + "\n" +
-         "\n".join(sorted(r + "\x00" + repr(ms) for r, ms in seen.items()))
-         ).encode("utf-8", "ignore")).hexdigest() + '"'
-    out = []
-    for rel in sorted(seen):
-        mtime, size = seen[rel]
-        c = cache.get(rel)
-        if c is None or c["mtime"] != mtime or c["size"] != size:
+                if info.st_size <= 1_000_000:
+                    rel = str(note.relative_to(broot)).replace("\\", "/")
+                    stats[rel] = (info.st_mtime, info.st_size)
+    fingerprint = "|".join(sorted(prefixes)) + "\n" + "\n".join(
+        sorted(f"{rel}\x00{state!r}" for rel, state in stats.items()))
+    etag = '"' + hashlib.md5(fingerprint.encode("utf-8", "ignore")).hexdigest() + '"'
+    files = []
+    for rel in sorted(stats):
+        mtime, size = stats[rel]
+        cached = cache.get(rel)
+        fresh = cached is not None and cached["mtime"] == mtime and cached["size"] == size
+        if not fresh:
             try:
-                txt = (broot / rel).read_text(encoding="utf-8", errors="ignore")
+                text = (broot / rel).read_text(encoding="utf-8", errors="ignore")
             except (OSError, ValueError):
                 continue
-            fm, tags, tasks = _scan_note_md(txt)
-            c = {"mtime": mtime, "size": size,
-                 "entry": {"path": rel, "name": rel.rsplit("/", 1)[-1],
-                           "folder": rel.rsplit("/", 1)[0] if "/" in rel else "",
-                           "mtime": mtime, "fm": fm, "tags": tags, "tasks": tasks}}
-            cache[rel] = c
-        out.append(c["entry"])
-    if not prefixes:                # walk toàn brain mới biết chắc file nào đã xoá
-        for rel in [r for r in cache if r not in seen]:
+            cached = {"mtime": mtime, "size": size, "entry": _mdindex_entry(rel, mtime, text)}
+            cache[rel] = cached
+        files.append(cached["entry"])
+    if not prefixes:
+        # Only a walk of the whole brain proves which notes were deleted.
+        for rel in [known for known in cache if known not in stats]:
             cache.pop(rel, None)
-    return out, etag
+    return files, etag
 
 
 @app.get("/files/mdindex")
 async def files_mdindex(brain: str = Query("brain"),
                         path: _Optional[_List[str]] = Query(None),
                         if_none_match: _Optional[str] = Header(None)):
-    """Chỉ mục note .md trong GỐC BRAIN cho khối ```dataview trên dashboard. `path` =
-    tiền tố thư mục (tương đối gốc brain) để thu hẹp phạm vi quét, truyền được NHIỀU
-    lần (?path=A&path=B) - dataview.js tự suy từ mệnh đề FROM. Trả kèm `etag` (đặt cả
-    header ETag); client gửi lại qua If-None-Match, không có gì đổi thì nhận 304 rỗng
-    thay vì cả cục JSON. Client tự lọc/sắp xếp trên chỉ mục."""
-    from starlette.concurrency import run_in_threadpool
-    broot = Path(_brain_root(brain)).resolve()
-    root = _files_root(brain)
-    if path is None:
-        prefixes = []
-    elif isinstance(path, str):
-        prefixes = [path]
-    else:
-        prefixes = list(path)
-    prefixes = [p.strip().replace("\\", "/").strip("/") for p in prefixes if p and p.strip("/ ")]
+    """Index of the brain's .md notes for ```dataview blocks in the dashboard; the client filters and sorts it.
 
-    files, etag = await run_in_threadpool(_mdindex_collect, broot, prefixes)
+    `path` narrows the walk to brain-relative folder prefixes and may repeat (?path=A&path=B; dataview.js derives it
+    from FROM). The `etag` is also sent as the ETag header; when the client's If-None-Match still matches, an empty
+    304 replaces the whole JSON."""
+    from starlette.concurrency import run_in_threadpool
+
+    brain_dir = Path(_brain_root(brain)).resolve()
+    ceiling = _files_root(brain)
+    if path is None:
+        requested = []
+    elif isinstance(path, str):
+        requested = [path]
+    else:
+        requested = list(path)
+    prefixes = [item.strip().replace("\\", "/").strip("/") for item in requested if item and item.strip("/ ")]
+    files, etag = await run_in_threadpool(_mdindex_collect, brain_dir, prefixes)
     if if_none_match and if_none_match == etag:
         return Response(status_code=304, headers={"ETag": etag})
-    return JSONResponse({"home": _files_rel(root, broot), "files": files, "etag": etag,
-                         "capped": len(files) >= _MDINDEX_CAP},
-                        headers={"ETag": etag})
+    payload = {"home": _files_rel(ceiling, brain_dir), "files": files, "etag": etag,
+               "capped": len(files) >= _MDINDEX_CAP}
+    return JSONResponse(payload, headers={"ETag": etag})
 
 
 @app.on_event("startup")
 async def _prewarm_mdindex():
-    """Hâm nóng chỉ mục dataview cho MỌI brain ngay sau khi boot (thread nền, không chặn
-    startup): lượt mở dashboard/note đầu tiên khỏi phải ngồi chờ parse cả vault."""
+    """Build the dataview index of every brain in a background thread right after boot (startup is not blocked), so
+    the first note or dashboard visit does not wait for a full parse."""
     import threading
 
-    def _warm():
+    def _warm_all():
         try:
-            base = Path(BRAINS_DIR)
-            if not base.is_dir():
+            brains_dir = Path(BRAINS_DIR)
+            if not brains_dir.is_dir():
                 return
-            for p in sorted(base.iterdir()):
-                if p.is_dir() and not p.name.startswith("."):
-                    try:
-                        _mdindex_collect(p.resolve(), [])
-                    except Exception as e:
-                        print(f"[mdindex prewarm] {p.name}: {e}", file=__import__('sys').stderr)
-        except Exception as e:
-            print(f"[mdindex prewarm] {e}", file=__import__('sys').stderr)
+            for folder in sorted(brains_dir.iterdir()):
+                if not folder.is_dir() or folder.name.startswith("."):
+                    continue
+                try:
+                    _mdindex_collect(folder.resolve(), [])
+                except Exception as exc:
+                    print(f"[mdindex prewarm] {folder.name}: {exc}", file=sys.stderr)
+        except Exception as exc:
+            print(f"[mdindex prewarm] {exc}", file=sys.stderr)
 
-    threading.Thread(target=_warm, daemon=True, name="mdindex-prewarm").start()
+    threading.Thread(target=_warm_all, daemon=True, name="mdindex-prewarm").start()
 
 
 @app.post("/files/taskadd")
 async def files_taskadd(brain: str = Form("brain"), text: str = Form(...),
                         due: str = Form(""), path: str = Form("")):
-    """Thêm MỘT dòng task "- [ ] ..." vào cuối file (nút "+ Việc" trên khối dataview/tasks).
-    `path` bỏ trống thì rơi về hộp thư việc mặc định: "<thư mục Dashboard>/Task Inbox.md".
-    Đây là chỗ DUY NHẤT sinh ra file đó - brain mới không còn được rải sẵn nó nữa. `due` dạng YYYY-MM-DD thì gắn "📅 due" kiểu obsidian-tasks."""
+    """Append one "- [ ] ..." line to a file (the "+ Task" button on dataview/tasks blocks). Without `path` it goes to
+    the default inbox "<Dashboard folder>/Task Inbox.md", the only place that file is ever created (new brains no
+    longer ship it). A YYYY-MM-DD `due` adds an obsidian-tasks "📅 date"."""
     text = " ".join((text or "").split())
     if not text:
         return JSONResponse({"error": localefmt.chu("Nội dung việc trống", "The task text is empty")}, status_code=400)
-    broot = Path(_brain_root(brain)).resolve()
+    brain_dir = Path(_brain_root(brain)).resolve()
     rel = (path or "").strip().replace("\\", "/").strip("/")
-    if rel:
-        target = (broot / rel).resolve()
-        if target != broot and broot not in target.parents:
-            return JSONResponse({"error": localefmt.chu("Đường dẫn ngoài phạm vi cho phép", "The path is outside the allowed area")}, status_code=400)
-        if target.suffix.lower() not in (".md", ".txt"):
-            return JSONResponse({"error": localefmt.chu("Chỉ thêm task vào file .md/.txt", "Tasks can only be added to .md/.txt files")}, status_code=400)
+    if not rel:
+        dashboard = _resolve_subfolder(str(brain_dir), r"^(\d+\s*[-_.]\s*)?dashboard$", "00 - Dashboard")
+        target = Path(dashboard) / "Task Inbox.md"
     else:
-        dash = _resolve_subfolder(str(broot), r"^(\d+\s*[-_.]\s*)?dashboard$", "00 - Dashboard")
-        target = Path(dash) / "Task Inbox.md"
-    line = "- [ ] " + text
-    if re.match(r"^\d{4}-\d{2}-\d{2}$", (due or "").strip()) and "📅" not in text:
-        line += " 📅 " + due.strip()
+        target = (brain_dir / rel).resolve()
+        if not _path_within(brain_dir, target):
+            return JSONResponse({"error": str(_outside_error())}, status_code=400)
+        if target.suffix.lower() not in (".md", ".txt"):
+            message = localefmt.chu("Chỉ thêm task vào file .md/.txt", "Tasks can only be added to .md/.txt files")
+            return JSONResponse({"error": message}, status_code=400)
+    new_line = "- [ ] " + text
+    due_date = (due or "").strip()
+    if "📅" not in text and re.match(r"^\d{4}-\d{2}-\d{2}$", due_date):
+        new_line = f"{new_line} 📅 {due_date}"
     try:
         if target.exists():
-            old = target.read_text(encoding="utf-8")
-            body = old.rstrip("\n") + ("\n" if old.strip() else "") + line + "\n"
+            existing = target.read_text(encoding="utf-8")
+            separator = "\n" if existing.strip() else ""
+            content = existing.rstrip("\n") + separator + new_line + "\n"
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            body = TASKINBOX_SEED + "\n" + line + "\n"
-        _atomic_write_text(target, body)
-    except Exception as e:
-        return JSONResponse({"error": str(e)}, status_code=500)
-    rel_out = str(target.relative_to(broot)).replace("\\", "/")
-    return {"ok": True, "path": rel_out, "line": len(body.split("\n")) - 1, "raw": line}
+            content = f"{TASKINBOX_SEED}\n{new_line}\n"
+        _atomic_write_text(target, content)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+    return {
+        "ok": True,
+        "path": str(target.relative_to(brain_dir)).replace("\\", "/"),
+        "line": content.count("\n"),
+        "raw": new_line,
+    }
+
+
+def _find_task_line(lines: list, line: int, expected: str):
+    """Index of the task line to flip: the given 1-based line if it is a task matching `expected` (when given),
+    otherwise the single task line equal to `expected`; None when neither holds."""
+    if 1 <= line <= len(lines):
+        candidate = lines[line - 1]
+        if _MD_TASK_RE.match(candidate) and (not expected or candidate.strip() == expected):
+            return line - 1
+    if not expected:
+        return None
+    matches = [i for i, text in enumerate(lines) if _MD_TASK_RE.match(text) and text.strip() == expected]
+    return matches[0] if len(matches) == 1 else None
 
 
 @app.post("/files/taskcheck")
 async def files_taskcheck(brain: str = Form("brain"), path: str = Form(...),
                           line: int = Form(...), checked: int = Form(...),
                           expect: str = Form("")):
-    """Tick/untick MỘT dòng task trong file: lật "[ ]" <-> "[x]" rồi lưu ngay. Rào an
-    toàn: dòng đích phải đúng là dòng task và khớp `expect`; file đã đổi thì tìm lại
-    dòng theo nội dung, không thấy DUY NHẤT thì trả 409 để client tải lại. Task kiểu
-    obsidian-tasks (có 📅/⏳/🛫/🔁) khi tick xong tự gắn "✅ YYYY-MM-DD", untick thì gỡ
-    - giống plugin Tasks; checklist thường thì giữ nguyên chữ."""
+    """Tick or untick one task line ("[ ]" <-> "[x]") and save at once. The target must really be a task line matching
+    `expect`; if the file changed, the line is looked up again by content and anything but a single match answers 409
+    so the client reloads. obsidian-tasks style tasks (with 📅/⏳/🛫/🔁) gain "✅ YYYY-MM-DD" when ticked and lose it
+    when unticked, like the Tasks plugin; plain checklist text is left as is."""
     try:
-        f = _safe_serve_path(brain, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if not f.is_file() or f.suffix.lower() not in (".md", ".txt"):
+        note = _safe_serve_path(brain, path)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    if not note.is_file() or note.suffix.lower() not in (".md", ".txt"):
         return JSONResponse({"error": localefmt.chu("Không tìm thấy file task", "Task file not found")}, status_code=404)
     try:
-        text = f.read_text(encoding="utf-8")
+        content = note.read_text(encoding="utf-8")
     except Exception:
         return JSONResponse({"error": localefmt.chu("Không đọc được file", "Could not read the file")}, status_code=415)
-    lines = text.split("\n")
-    exp = (expect or "").strip()
-    idx = None
-    if 1 <= line <= len(lines) and _MD_TASK_RE.match(lines[line - 1]) and \
-            (not exp or lines[line - 1].strip() == exp):
-        idx = line - 1
-    elif exp:
-        hits = [i for i, ln in enumerate(lines) if _MD_TASK_RE.match(ln) and ln.strip() == exp]
-        if len(hits) == 1:
-            idx = hits[0]
-    if idx is None:
-        return JSONResponse({"error": localefmt.chu("File đã thay đổi - tải lại rồi tick lại giúp nhé", "The file has changed - reload, then tick it again")},
-                            status_code=409)
-    m = _MD_TASK_RE.match(lines[idx])
-    want = bool(int(checked))
-    cr = "\r" if lines[idx].endswith("\r") else ""
-    body = m.group(4).rstrip("\r")
-    if want:
-        if re.search(r"[📅⏳🛫🔁]", body) and "✅" not in body:
-            body = body.rstrip() + " ✅ " + _today()
-    else:
-        body = re.sub(r"\s*✅\s*\d{4}-\d{2}-\d{2}", "", body).rstrip()
-    lines[idx] = m.group(1) + m.group(2) + " [" + ("x" if want else " ") + "] " + body + cr
-    _atomic_write_text(f, "\n".join(lines))
-    return {"ok": True, "line": idx + 1, "raw": lines[idx].rstrip("\r"), "checked": want}
+    lines = content.split("\n")
+    index = _find_task_line(lines, line, (expect or "").strip())
+    if index is None:
+        message = localefmt.chu("File đã thay đổi - tải lại rồi tick lại giúp nhé",
+                                "The file has changed - reload, then tick it again")
+        return JSONResponse({"error": message}, status_code=409)
+    parts = _MD_TASK_RE.match(lines[index])
+    done = bool(int(checked))
+    line_end = "\r" if lines[index].endswith("\r") else ""
+    task_text = parts.group(4).rstrip("\r")
+    if not done:
+        task_text = re.sub(r"\s*✅\s*\d{4}-\d{2}-\d{2}", "", task_text).rstrip()
+    elif "✅" not in task_text and re.search(r"[📅⏳🛫🔁]", task_text):
+        task_text = f"{task_text.rstrip()} ✅ {_today()}"
+    box = "[x]" if done else "[ ]"
+    lines[index] = f"{parts.group(1)}{parts.group(2)} {box} {task_text}{line_end}"
+    _atomic_write_text(note, "\n".join(lines))
+    return {"ok": True, "line": index + 1, "raw": lines[index].rstrip("\r"), "checked": done}
 
 
-# ---- Workflows ----
+# ==== Workflows ====
 def workflows_index(brain: str) -> list:
-    """Danh sách workflow của một brain. Lõi thuần, dùng chung cho GET /workflows và Telegram."""
-    out = []
-    for f in sorted(_workflows_dir(brain).glob("*.md")):
-        meta, _ = _read_md(f)
-        out.append({"slug": f.stem, "name": meta.get("name", f.stem),
-                    "status": workflow_graph.workflow_status(meta),
-                    "description": meta.get("description", ""),
-                    "group": _nhom_cua(meta),
-                    "pinned": bool(meta.get("pinned")),
-                    "steps": meta.get("steps", []) or []})
-    # Mốc chạy gần nhất để trang Cộng sự/Studio biết workflow nào còn "sống": đọc một lần
-    # cho CẢ danh sách (moc_moi_nhat_theo_slug group theo brain) thay vì N lần lay() riêng lẻ.
+    """Every workflow of a brain, for GET /workflows and Telegram alike."""
+    rows = []
+    for md in sorted(_workflows_dir(brain).glob("*.md")):
+        meta = _read_md(md)[0]
+        rows.append({
+            "slug": md.stem,
+            "name": meta.get("name", md.stem),
+            "status": workflow_graph.workflow_status(meta),
+            "description": meta.get("description", ""),
+            "group": _nhom_cua(meta),
+            "pinned": bool(meta.get("pinned")),
+            "steps": meta.get("steps", []) or [],
+        })
+    # Latest run per workflow, read once for the whole list, so the Partners/Studio pages can tell which are alive.
     try:
         import workflow_runs
-        moc = workflow_runs.get_store().moc_moi_nhat_theo_slug(_brain_key(brain))
+
+        last_runs = workflow_runs.get_store().moc_moi_nhat_theo_slug(_brain_key(brain))
     except Exception:
-        moc = {}
-    for w in out:
-        w["last_run_at"] = float(moc.get(w["slug"], 0) or 0)
-    return out
+        last_runs = {}
+    for row in rows:
+        row["last_run_at"] = float(last_runs.get(row["slug"], 0) or 0)
+    return rows
 
 def _get_workflow_canary(brain):
-    """Dựng mới theo TỪNG brain.
+    """A fresh canary per brain, never a shared one: its graph loader is bound to `brain`, and a global instance would
+    load sub-workflows from another brain. It holds only references and does no I/O, so building it is free."""
+    def _load(slug):
+        return load_workflow_graph(brain, slug)
 
-    KHÔNG được cache toàn cục: graph_loader đóng gói `brain`, nên một instance dùng
-    chung sẽ nạp workflow con của brain khác - đúng kiểu rò rỉ xuyên brain mà spec
-    bắt phải chặn. Object này thuần tham chiếu, không I/O, nên dựng mới là miễn phí.
-    """
-    return workflow_runtime.WorkflowCanary(
-        _CONTEXT_RUNTIME, cfgmod.read_settings,
-        graph_loader=lambda slug: load_workflow_graph(brain, slug),
-    )
+    return workflow_runtime.WorkflowCanary(_CONTEXT_RUNTIME, cfgmod.read_settings, graph_loader=_load)
 
 
 def workflow_manifests(brain: str) -> list[dict]:
-    """WorkflowSource của Phase 10: manifest + hợp đồng, KHÔNG kèm thân prompt của node.
-
-    Workflow hỏng định nghĩa thì bỏ qua đúng workflow đó, không làm hỏng cả nguồn.
-    """
-    out = []
-    root = _workflows_dir(brain)
-    for f in sorted(root.glob("*.md")):
+    """Workflow source for the orchestrator: each workflow's manifest and contract, without node prompt bodies. A
+    workflow with a broken definition is skipped on its own instead of failing the whole source."""
+    manifests = []
+    for md in sorted(_workflows_dir(brain).glob("*.md")):
         try:
-            meta, _ = _read_md(f)
-            graph = workflow_graph.compile_workflow(meta, f.stem)
-        except (workflow_graph.WorkflowContractError, Exception):
+            graph = workflow_graph.compile_workflow(_read_md(md)[0], md.stem)
+        except Exception:
             continue
-        out.append(workflow_graph.manifest_of(graph, relative_path=f.name))
-    return out
+        manifests.append(workflow_graph.manifest_of(graph, relative_path=md.name))
+    return manifests
 
 
 def load_workflow_graph(brain: str, slug: str):
-    """Đọc một workflow thành đồ thị đã kiểm tra hợp lệ; None nếu thiếu hoặc sai."""
-    path = _workflows_dir(brain) / f"{slug}.md"
-    if not path.exists():
+    """A workflow compiled into a validated graph, or None when it is missing or invalid."""
+    md = _workflows_dir(brain) / f"{slug}.md"
+    if not md.exists():
         return None
     try:
-        meta, _ = _read_md(path)
-        return workflow_graph.compile_workflow(meta, slug)
+        return workflow_graph.compile_workflow(_read_md(md)[0], slug)
     except Exception:
         return None
 
@@ -14644,36 +14812,45 @@ async def save_workflow(name: str = Form(...), description: str = Form(""), step
                         group: str = Form(NHOM_MAC_DINH)):
     slug = slug or _ascii_slug(name)
     try:
-        steps_list = json.loads(steps)
+        parsed_steps = json.loads(steps)
     except Exception:
-        steps_list = []
-    # Giữ khoá frontmatter lạ, cùng lý do với save_agent ở trên (vd `pinned`).
-    _wf_path = _workflows_dir(brain) / f"{slug}.md"
-    meta = dict(_read_md(_wf_path)[0] or {}) if _wf_path.is_file() else {}
-    meta.update({"type": "workflow", "name": name, "slug": slug, "status": status,
-                 "group": (group or "").strip() or NHOM_MAC_DINH,
-                 "description": description, "steps": steps_list, "updated": _today()})
-    _write_md(_wf_path, meta, description)
+        parsed_steps = []
+    md = _workflows_dir(brain) / f"{slug}.md"
+    # Unknown frontmatter keys (e.g. `pinned`) survive, for the same reason as in save_agent.
+    meta = dict(_read_md(md)[0] or {}) if md.is_file() else {}
+    meta["type"] = "workflow"
+    meta["name"] = name
+    meta["slug"] = slug
+    meta["status"] = status
+    meta["group"] = (group or "").strip() or NHOM_MAC_DINH
+    meta["description"] = description
+    meta["steps"] = parsed_steps
+    meta["updated"] = _today()
+    _write_md(md, meta, description)
     return {"ok": True, "slug": slug}
 
 @app.post("/workflows/toggle")
 async def toggle_workflow(slug: str = Form(...), brain: str = Form("brain")):
-    f = _workflows_dir(brain) / f"{slug}.md"
-    if not f.exists():
+    md = _workflows_dir(brain) / f"{slug}.md"
+    if not md.exists():
         return {"ok": False, "error": "not found"}
-    meta, body = _read_md(f)
-    # Normalised first: a hand-written `status: off` reaches here as the boolean False.
-    meta["status"] = "off" if workflow_graph.workflow_status(meta) == "active" else "active"
-    _write_md(f, meta, body)
+    meta, body = _read_md(md)
+    # workflow_status normalises first: a hand-written `status: off` arrives as boolean False.
+    is_active = workflow_graph.workflow_status(meta) == "active"
+    meta["status"] = "off" if is_active else "active"
+    _write_md(md, meta, body)
     return {"ok": True, "status": meta["status"]}
 
-# ---- Sửa MỘT PHẦN frontmatter của agent/workflow (ghim, đổi nhóm) ----
-# Vì sao có đường riêng thay vì dùng POST /agents và POST /workflows: hai endpoint đó nhận
-# TOÀN BỘ nội dung (prompt, skills, steps...) và ghi lại cả file. Muốn ghim một agent mà phải
-# gửi lại nguyên prompt của nó là mời gọi mất dữ liệu - client cũ, form thiếu một field, hay
-# một lỗi mạng giữa đường là agent bị ghi lại thiếu. Đường này ĐỌC file, sửa đúng khoá được
-# nêu, rồi ghi lại; khoá nào không gửi thì không đụng tới.
+# ---- Partial frontmatter edits for an agent or workflow (pin, group, tags) ----
+# POST /agents and POST /workflows take the whole definition and rewrite the file, so pinning through them would mean
+# resending the full prompt, and an old client, a missing field or a dropped connection could save a truncated agent.
+# This route reads the file, changes only the keys it was given, and writes it back.
 _META_KIND = {"agent": _agents_dir, "workflow": _workflows_dir}
+
+
+def _capability_missing(kind, slug):
+    message = localefmt.chu(f"không thấy {kind} '{slug}'", f"{kind} '{slug}' not found")
+    return JSONResponse({"ok": False, "error": message}, status_code=404)
 
 
 @app.post("/capability/meta")
@@ -14682,324 +14859,340 @@ async def capability_meta(kind: str = Form(...), slug: str = Form(...),
                           pinned: str = Form(None), group: str = Form(None),
                           tags: str = Form(None), add_tags: str = Form(None),
                           remove_tags: str = Form(None)):
-    """Ghim / bỏ ghim và chuyển nhóm cho một agent hoặc workflow; gắn và bỏ tag cho agent.
+    """Pin or unpin and regroup an agent or workflow; add or remove an agent's tags.
 
-    `pinned`: "1"/"true" = ghim, "0"/"false" = bỏ ghim, không gửi = không đụng.
-    `group` (workflow): tên nhóm mới, rỗng = về nhóm mặc định. Không gửi = không đụng.
-    Agent (agent-tags): `add_tags`/`remove_tags` (JSON danh sách) thêm hay bỏ đúng
-    các tag đó trên tập hiện có; `tags` thay cả tập (`[]` = bỏ hết). `group` của client cũ theo luật
-    tương thích (agent nhiều tag thì 409, không thay nhiều tag bằng một).
-    """
-    if (kind or "").strip() == "agent" and naota_core.is_core_slug(slug):
+    `pinned`: "1"/"true" pins, "0"/"false" unpins, absent leaves it. `group` (workflow): the new group, empty = the
+    default group, absent leaves it. Agents: `add_tags`/`remove_tags` (JSON lists) edit the current set, `tags`
+    replaces it (`[]` clears). An old client's `group` follows the compatibility rule (409 for an agent with several
+    tags, never collapsing many into one)."""
+    kind_name = (kind or "").strip()
+    is_agent = kind_name == "agent"
+    if is_agent and naota_core.is_core_slug(slug):
         return _core_refusal()
-    thu_muc = _META_KIND.get((kind or "").strip())
-    if not thu_muc:
-        return JSONResponse({"ok": False, "error": localefmt.chu("kind phải là agent hoặc workflow", "kind must be agent or workflow")},
-                            status_code=400)
-    f = thu_muc(brain) / f"{slug}.md"
-    if not f.is_file():
-        return JSONResponse({"ok": False, "error": localefmt.chu(f"không thấy {kind} '{slug}'", f"{kind} '{slug}' not found")},
-                            status_code=404)
-    # Gọi THẲNG hàm này từ Python (test, Telegram) thì tham số không truyền vẫn là object
-    # `Form(...)` chứ không phải None - truthy, nên nhánh "không gửi thì không đụng" bên dưới
-    # sẽ hiểu sai. Quy về None ngay: chỉ CHUỖI mới là giá trị người dùng gửi.
-    pinned = pinned if isinstance(pinned, str) else None
-    group = group if isinstance(group, str) else None
-    tags, add_tags, remove_tags = (x if isinstance(x, str) else None for x in (tags, add_tags, remove_tags))
-    la_agent = (kind or "").strip() == "agent"
-    try:
-        thay = agent_tags.parse_list(tags)
-        them = agent_tags.parse_list(add_tags)
-        bo = agent_tags.parse_list(remove_tags)
-        co_tag = any(x is not None for x in (thay, them, bo))
-        if co_tag and not la_agent:
-            raise agent_tags.TagError("tags_not_for_kind")
-        if co_tag and group is not None:
-            raise agent_tags.TagError("group_and_tags")
-    except agent_tags.TagError as e:
-        return _loi_tag(str(e))
+    folder_of = _META_KIND.get(kind_name)
+    if not folder_of:
+        message = localefmt.chu("kind phải là agent hoặc workflow", "kind must be agent or workflow")
+        return JSONResponse({"ok": False, "error": message}, status_code=400)
+    md = folder_of(brain) / f"{slug}.md"
+    if not md.is_file():
+        return _capability_missing(kind, slug)
+    # A direct Python call (tests, Telegram) leaves Form objects in unsent parameters, and they are truthy; only real
+    # strings count as sent.
+    def _sent(value):
+        return value if isinstance(value, str) else None
 
-    def _sua(meta):
+    pinned, group = _sent(pinned), _sent(group)
+    tags, add_tags, remove_tags = _sent(tags), _sent(add_tags), _sent(remove_tags)
+    try:
+        replace_with = agent_tags.parse_list(tags)
+        to_add = agent_tags.parse_list(add_tags)
+        to_remove = agent_tags.parse_list(remove_tags)
+        touches_tags = replace_with is not None or to_add is not None or to_remove is not None
+        if touches_tags and not is_agent:
+            raise agent_tags.TagError("tags_not_for_kind")
+        if touches_tags and group is not None:
+            raise agent_tags.TagError("group_and_tags")
+    except agent_tags.TagError as exc:
+        return _loi_tag(str(exc))
+
+    def _apply(meta):
         if pinned is not None:
-            bat = str(pinned).strip().lower() in ("1", "true", "yes", "on")
-            if bat:
+            if str(pinned).strip().lower() in ("1", "true", "yes", "on"):
                 meta["pinned"] = True
             else:
-                meta.pop("pinned", None)      # bỏ ghim thì XOÁ khoá, không để lại `pinned: false`
-        if la_agent:
-            # Đọc tag NGAY TRONG khoá ghi: hai tab thêm/bỏ khác tag cùng lúc đều được giữ. Mọi thao
-            # tác chạm agent (kể cả ghim) ghi dạng chuẩn, nên file cũ chỉ có `group` chuyển đúng một lần.
-            hien = agent_tags.tags_of(meta)
-            if co_tag:
-                hien = agent_tags.apply_ops(hien, replace=thay, add=them, remove=bo)
+                meta.pop("pinned", None)  # unpinning removes the key instead of storing `pinned: false`
+        if is_agent:
+            # Tags are read inside the write lock so two tabs editing different tags both win. Any agent edit (even a
+            # pin) writes the canonical form, so an old `group`-only file is converted exactly once.
+            current = agent_tags.tags_of(meta)
+            if touches_tags:
+                current = agent_tags.apply_ops(current, replace=replace_with, add=to_add, remove=to_remove)
             elif group is not None:
-                hien = agent_tags.from_old_group(hien, group)
-            agent_tags.write_tags(meta, hien)
+                current = agent_tags.from_old_group(current, group)
+            agent_tags.write_tags(meta, current)
         elif group is not None:
             meta["group"] = (group or "").strip() or NHOM_MAC_DINH
         meta["updated"] = _today()
 
     try:
-        if la_agent:
-            # Đọc, sửa, ghi (và đợi khoá) ở worker: không chặn event loop khi đĩa chậm (R4). File bị xoá
-            # trong lúc đợi khoá thì không ghi (R5).
-            meta = await asyncio.to_thread(_sua_meta_agent, f, _sua)
+        if is_agent:
+            # Read, edit, write (and wait for the lock) in a worker so a slow disk never blocks the loop; a file deleted
+            # while waiting is not written back.
+            meta = await asyncio.to_thread(_sua_meta_agent, md, _apply)
         else:
-            # Workflow giữ đúng như trước: sửa ngay trên event loop như mọi route workflow khác
-            # (lưu, bật/tắt, xoá), nên không có worker nào chen được giữa chúng.
-            meta = _sua_meta_file(f, _sua)
+            # Workflows are edited on the loop like every other workflow route, so no worker can interleave.
+            meta = _sua_meta_file(md, _apply)
     except AgentGoneError:
-        return JSONResponse({"ok": False, "error": localefmt.chu(f"không thấy {kind} '{slug}'", f"{kind} '{slug}' not found")},
-                            status_code=404)
-    except agent_tags.TagError as e:
-        return _loi_tag(str(e), 409 if str(e) == "stale_client" else 400)
-    except ValueError as e:
-        return JSONResponse({"ok": False, "code": str(e), "error": localefmt.chu(
+        return _capability_missing(kind, slug)
+    except agent_tags.TagError as exc:
+        code = str(exc)
+        return _loi_tag(code, 409 if code == "stale_client" else 400)
+    except ValueError as exc:
+        message = localefmt.chu(
             "Phần đầu file (frontmatter) đang hỏng, chưa ghi gì. Sửa file trước rồi thử lại.",
-            "The file header (frontmatter) is broken; nothing was saved. Fix the file and try again.")},
-            status_code=422)
-    out = {"ok": True, "slug": slug, "pinned": bool(meta.get("pinned"))}
-    out.update(_agent_tag_fields(meta) if la_agent else {"group": _nhom_cua(meta)})
-    return out
+            "The file header (frontmatter) is broken; nothing was saved. Fix the file and try again.",
+        )
+        return JSONResponse({"ok": False, "code": str(exc), "error": message}, status_code=422)
+    reply = {"ok": True, "slug": slug, "pinned": bool(meta.get("pinned"))}
+    if is_agent:
+        reply.update(_agent_tag_fields(meta))
+    else:
+        reply["group"] = _nhom_cua(meta)
+    return reply
 
 
 def _doi_tag_hang_loat(brain, sua_tags) -> dict:
-    """Áp `sua_tags(tags) -> (tags mới, có đổi)` lên mọi agent của MỘT brain. Ghi từng file; file nào
-    lỗi thì ghi vào `failed` và làm tiếp file khác. `ok` chỉ đúng khi không file nào lỗi."""
+    """Run `sua_tags(tags) -> (new tags, changed)` over every agent of one brain. Files are written one by one; a
+    failure is listed under `failed` and the rest continue. `ok` only when nothing failed."""
     changed, failed = [], []
-    for f in sorted(_agents_dir(brain).glob("*.md")):
-        try:
-            done = {}
+    for md in sorted(_agents_dir(brain).glob("*.md")):
+        outcome = {"changed": False}
 
-            def _sua(m):
-                moi, doi = sua_tags(agent_tags.tags_of(m))
-                if doi:
-                    agent_tags.write_tags(m, moi)
-                    m["updated"] = _today()
-                done["doi"] = doi
-            # Đọc và quyết định trong cùng khoá ghi; file không đổi thì không ghi lại (xem _ghi_neu_doi).
-            _sua_meta_agent(f, _sua, chi_ghi_khi=lambda: done.get("doi"))
-            if done.get("doi"):
-                changed.append(f.stem)
+        def _edit(meta, outcome=outcome):
+            new_tags, did_change = sua_tags(agent_tags.tags_of(meta))
+            if did_change:
+                agent_tags.write_tags(meta, new_tags)
+                meta["updated"] = _today()
+            outcome["changed"] = did_change
+
+        try:
+            # Decide inside the same write lock; an unchanged file is not rewritten (see _ghi_neu_doi).
+            _sua_meta_agent(md, _edit, chi_ghi_khi=lambda: outcome["changed"])
         except AgentGoneError:
-            # Agent bị xoá sau lúc liệt kê: không còn gì để đổi, không phải lỗi, và không tạo lại (R5).
+            continue  # deleted after listing: nothing to change, not an error, and not recreated
+        except Exception as exc:  # noqa: BLE001
+            failed.append({"slug": md.stem, "error": f"{type(exc).__name__}: {exc}"[:200]})
             continue
-        except Exception as e:  # noqa: BLE001
-            failed.append({"slug": f.stem, "error": f"{type(e).__name__}: {e}"[:200]})
+        if outcome["changed"]:
+            changed.append(md.stem)
     return {"ok": not failed, "changed": changed, "failed": failed}
+
+
+def _tag_batch_reply(result: dict, vi: str, en: str):
+    if not result["ok"]:
+        result["error"] = localefmt.chu(vi, en)
+    return JSONResponse(result, status_code=200 if result["ok"] else 500)
 
 
 @app.post("/agents/tags/rename")
 async def agent_tag_rename(brain: str = Form("brain"), from_tag: str = Form(...), to_tag: str = Form(...)):
-    """Đổi tên một tag trên mọi agent của brain đang có nó; giữ các tag khác. Tên đích đã là tag của
-    agent đó thì gộp, không nhân đôi. `merged`: tên đích đã có trong brain trước khi đổi."""
+    """Rename a tag on every agent of the brain that has it, keeping their other tags. An agent that already has the
+    target tag gets one copy, not two. `merged` says the target already existed in the brain."""
     try:
-        # Tên NGUỒN so theo khoá, không áp giới hạn độ dài (đổi được cả tag cũ dài); tên ĐÍCH là tên mới.
-        s, d = agent_tags.clean_tag(from_tag), agent_tags.normalize_tag(to_tag)
-        if not s or not d:
+        # The source is matched by key with no length limit (old long tags can be renamed); the target is a new name.
+        source = agent_tags.clean_tag(from_tag)
+        target = agent_tags.normalize_tag(to_tag)
+        if not source or not target:
             raise agent_tags.TagError("bad_tags")
-    except agent_tags.TagError as e:
-        return _loi_tag(str(e))
+    except agent_tags.TagError as exc:
+        return _loi_tag(str(exc))
 
-    def _doi():
-        # Quét, đọc, ghi từng file (và đợi khoá) ở worker: đổi tên trên nhiều agent không chặn event loop (R4).
-        da_co = {}
-        for a in agents_index(brain, kem_prompt=False):
-            for x in a["tags"]:
-                da_co.setdefault(agent_tags.tag_key(x), x)
-        kd, ks = agent_tags.tag_key(d), agent_tags.tag_key(s)
-        merged = kd in da_co and kd != ks
-        # Gộp vào tag đã có thì dùng CÁCH VIẾT của tag đó (gõ "nội dung" gộp vào "Nội dung" là thành
-        # "Nội dung"), để mọi agent cùng một cách viết và thông báo nói đúng tên đang hiện.
-        dich = da_co[kd] if merged else d
-        out = _doi_tag_hang_loat(brain, lambda cur: agent_tags.rename(cur, s, dich))
-        out.update({"tag": dich, "tag_key": agent_tags.tag_key(dich), "merged": merged})
-        return out
+    def _rename_everywhere():
+        # Listing, reading and writing (lock waits included) happen in a worker so the loop stays free.
+        spelling = {}
+        for agent in agents_index(brain, kem_prompt=False):
+            for existing in agent["tags"]:
+                spelling.setdefault(agent_tags.tag_key(existing), existing)
+        target_key = agent_tags.tag_key(target)
+        merged = target_key in spelling and target_key != agent_tags.tag_key(source)
+        # Merging into an existing tag keeps that tag's spelling, so all agents agree and the message names what shows.
+        final = spelling[target_key] if merged else target
+        result = _doi_tag_hang_loat(brain, lambda current: agent_tags.rename(current, source, final))
+        result["tag"] = final
+        result["tag_key"] = agent_tags.tag_key(final)
+        result["merged"] = merged
+        return result
 
-    out = await asyncio.to_thread(_doi)
-    if not out["ok"]:
-        out["error"] = localefmt.chu("Đổi tên chưa xong: có agent không ghi được.",
-                                     "Rename incomplete: some agents could not be saved.")
-    return JSONResponse(out, status_code=200 if out["ok"] else 500)
+    result = await asyncio.to_thread(_rename_everywhere)
+    return _tag_batch_reply(result, "Đổi tên chưa xong: có agent không ghi được.",
+                            "Rename incomplete: some agents could not be saved.")
 
 
 @app.post("/agents/tags/delete")
 async def agent_tag_delete(brain: str = Form("brain"), tag: str = Form(...)):
-    """Gỡ một tag khỏi mọi agent của brain. Không xoá agent, phiên chat, mục tiêu hay đội."""
+    """Remove a tag from every agent of the brain. Agents, chats, goals and teams are not deleted."""
     try:
-        k = agent_tags.tag_key(tag)
-        if not k:
+        key = agent_tags.tag_key(tag)
+        if not key:
             raise agent_tags.TagError("bad_tags")
-    except agent_tags.TagError as e:
-        return _loi_tag(str(e))
+    except agent_tags.TagError as exc:
+        return _loi_tag(str(exc))
 
-    def _bo(cur):
-        moi = [x for x in cur if agent_tags.tag_key(x) != k]
-        return moi, moi != cur
-    out = await asyncio.to_thread(_doi_tag_hang_loat, brain, _bo)   # I/O ở worker (R4)
-    if not out["ok"]:
-        out["error"] = localefmt.chu("Xoá tag chưa xong: có agent không ghi được.",
-                                     "Tag removal incomplete: some agents could not be saved.")
-    return JSONResponse(out, status_code=200 if out["ok"] else 500)
+    def _without(current):
+        kept = [item for item in current if agent_tags.tag_key(item) != key]
+        return kept, kept != current
+
+    result = await asyncio.to_thread(_doi_tag_hang_loat, brain, _without)  # file I/O in a worker
+    return _tag_batch_reply(result, "Xoá tag chưa xong: có agent không ghi được.",
+                            "Tag removal incomplete: some agents could not be saved.")
 
 
 @app.post("/workflows/delete")
 async def delete_workflow(slug: str = Form(...), brain: str = Form("brain")):
-    # The slug goes straight into a file name: without this check `../x` deleted any .md outside the
-    # workflows folder (found while auditing the Store uninstall path).
+    # The slug is joined into a file name; unchecked, `../x` could remove any .md outside the workflows folder.
     if not skill_router.valid_file_slug(slug):
         return JSONResponse({"ok": False, "error": localefmt.chu("slug không hợp lệ", "invalid slug")}, status_code=400)
-    f = _workflows_dir(brain) / f"{slug}.md"
-    if f.exists():
-        f.unlink()
+    md = _workflows_dir(brain) / f"{slug}.md"
+    if md.exists():
+        md.unlink()
     return {"ok": True}
 
-# ---- Xuất / Nhập năng lực (chia sẻ agent/skill/workflow qua file .zip) ----
+# ---- Export / import of capabilities (agents, skills, workflows shared as .zip) ----
 def _app_version() -> str:
+    version_file = PROJECT_ROOT / "VERSION"
     try:
-        return (PROJECT_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+        text = version_file.read_text(encoding="utf-8")
     except Exception:
         return ""
+    return text.strip()
 
 
 @app.get("/export")
 async def export_capability(kind: str = Query(...), slug: str = Query(...),
                             brain: str = Query("brain"), deps: int = Query(1)):
-    """Xuất agent/skill/workflow (kèm phụ thuộc nếu deps=1) thành gói .zip để tải về, chia sẻ.
+    """Package an agent, skill or workflow (plus its dependencies when deps=1) as a downloadable .zip.
 
-    `slug` nhận MỘT slug hoặc NHIỀU slug cách nhau bằng dấu phẩy (chọn nhiều / chọn tất
-    cả trên trang Studio) - nhiều cái vẫn ra một gói duy nhất, nhập lại một phát."""
+    `slug` may list several comma separated slugs (multi-select or select-all on the Studio page); they still come out
+    as one bundle that imports in one go."""
     if kind not in ("agent", "skill", "workflow"):
-        return JSONResponse({"error": localefmt.chu("kind phải là agent/skill/workflow", "kind must be agent/skill/workflow")}, status_code=400)
-    slugs = [s.strip() for s in str(slug or "").split(",") if s.strip()]
-    if not slugs or len(slugs) > 200:
-        return JSONResponse({"error": localefmt.chu("slug rỗng hoặc quá nhiều (tối đa 200)", "slug is empty or there are too many (max 200)")}, status_code=400)
-    hop_le = skill_router.valid_slug if kind == "skill" else skill_router.valid_file_slug
-    xau = [s for s in slugs if not hop_le(s)]
-    if xau:
-        return JSONResponse({"error": localefmt.chu(f"slug không hợp lệ: {', '.join(xau[:5])}", f"invalid slug: {', '.join(xau[:5])}")}, status_code=400)
-    data, fname = share_bundle.build_bundle(
-        kind, slugs if len(slugs) > 1 else slugs[0],
+        message = localefmt.chu("kind phải là agent/skill/workflow", "kind must be agent/skill/workflow")
+        return JSONResponse({"error": message}, status_code=400)
+    slugs = [part.strip() for part in str(slug or "").split(",") if part.strip()]
+    if not 1 <= len(slugs) <= 200:
+        message = localefmt.chu("slug rỗng hoặc quá nhiều (tối đa 200)", "slug is empty or there are too many (max 200)")
+        return JSONResponse({"error": message}, status_code=400)
+    is_valid = skill_router.valid_slug if kind == "skill" else skill_router.valid_file_slug
+    rejected = [item for item in slugs if not is_valid(item)]
+    if rejected:
+        shown = ", ".join(rejected[:5])
+        message = localefmt.chu(f"slug không hợp lệ: {shown}", f"invalid slug: {shown}")
+        return JSONResponse({"error": message}, status_code=400)
+    selection = slugs[0] if len(slugs) == 1 else slugs
+    payload, file_name = share_bundle.build_bundle(
+        kind, selection,
         agents_dir=_agents_dir(brain), workflows_dir=_workflows_dir(brain),
         skills_root=_skills_dir(brain), include_deps=bool(deps),
-        system_slugs=system_sync.system_skill_slugs(), app_version=_app_version())
-    if not data:
-        return JSONResponse({"error": localefmt.chu(f"Không tìm thấy {kind} '{slug}' để xuất", f"{kind} '{slug}' not found for export")}, status_code=404)
-    return Response(content=data, media_type="application/zip",
-                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+        system_slugs=system_sync.system_skill_slugs(), app_version=_app_version(),
+    )
+    if not payload:
+        message = localefmt.chu(f"Không tìm thấy {kind} '{slug}' để xuất", f"{kind} '{slug}' not found for export")
+        return JSONResponse({"error": message}, status_code=404)
+    disposition = f'attachment; filename="{file_name}"'
+    return Response(content=payload, media_type="application/zip", headers={"Content-Disposition": disposition})
 
 
 @app.post("/import")
 async def import_capability(file: UploadFile = File(...), brain: str = Form("brain"),
                             overwrite: str = Form("0")):
-    """Nhập gói .zip (hoặc file .md lẻ cho agent/workflow) vào brain. Trùng slug thì bỏ qua trừ khi
-    tick ghi đè. Có rào chống zip-slip + giới hạn dung lượng ở share_bundle."""
-    data = await file.read()
-    if not data:
+    """Import a .zip bundle (or a single .md agent/workflow) into the brain. Existing slugs are skipped unless
+    overwrite is ticked; share_bundle guards against zip-slip and oversized content."""
+    payload = await file.read()
+    if not payload:
         return JSONResponse({"error": localefmt.chu("File rỗng", "Empty file")}, status_code=400)
-    if len(data) > 25 * 1024 * 1024:
+    if len(payload) > 25 * 1024 * 1024:
         return JSONResponse({"error": localefmt.chu("File quá lớn (>25MB)", "File too large (>25MB)")}, status_code=413)
     root = _brain_root(brain)
-    res = share_bundle.import_bundle(
-        data, file.filename,
+    result = share_bundle.import_bundle(
+        payload, file.filename,
         agents_dir=_agents_dir(brain), workflows_dir=_workflows_dir(brain),
         skills_root=_skills_dir(brain),
-        overwrite=(overwrite in ("1", "true", "True", "on")))
-    if any(str(k).startswith("skill:") for k in res.get("imported", [])):
+        overwrite=overwrite in ("1", "true", "True", "on"),
+    )
+    brought_skill = any(str(item).startswith("skill:") for item in result.get("imported", []))
+    if brought_skill:
         try:
-            system_sync.mirror_skills(root)   # skill mới → mirror sang .claude cho Claude native
+            system_sync.mirror_skills(root)  # new skills reach native Claude through the .claude mirror
         except Exception:
             pass
     try:
         rebuild_naota_index(root)
     except Exception:
         pass
-    return {"ok": not res.get("errors"), **res}
+    return {"ok": not result.get("errors"), **result}
 
 
 @app.get("/usage")
 async def usage_stats():
-    """Token/chi phí Naota TỰ ĐO theo nhà cung cấp (hôm nay + tổng). Kèm số dư THẬT của OpenRouter
-    nếu có key (provider duy nhất lộ số dư qua API); các provider còn lại API không cho lấy hạn mức."""
-    out = usage_store.summary()
-    out["daily"] = usage_store.daily(14)   # chuỗi 14 ngày cho đồ thị trang Mức dùng
+    """Tokens and cost Naota measured itself, per provider (today and total), plus OpenRouter's real balance when a
+    key is set; it is the only provider whose API exposes one."""
+    report = usage_store.summary()
+    report["daily"] = usage_store.daily(14)  # 14-day series for the Usage page chart
     try:
-        out["openrouter"] = await _openrouter_credits(cfgmod.read_settings().get("model", {}) or {})
+        model_cfg = cfgmod.read_settings().get("model", {}) or {}
+        report["openrouter"] = await _openrouter_credits(model_cfg)
     except Exception:
-        out["openrouter"] = None
-    return out
+        report["openrouter"] = None
+    return report
 
 
 async def _openrouter_credits(mcfg: dict):
-    """Số dư THẬT của OpenRouter, hoặc None. Provider duy nhất lộ số dư qua API.
-
-    Tách ra làm hàm riêng vì cả `/usage` lẫn `/usage/tong-quan` đều cần: đây là con số tiền
-    mặt duy nhất trên cả trang không phải ước lượng từ bảng giá.
-    """
-    key = (mcfg or {}).get("openrouter_key")
-    if not key:
+    """OpenRouter's real balance, or None. Used by both /usage and /usage/tong-quan, since it is the one money figure
+    on that page not estimated from a price table."""
+    api_key = (mcfg or {}).get("openrouter_key")
+    if not api_key:
         return None
     import httpx
+
     async with httpx.AsyncClient(timeout=8) as client:
-        r = await client.get("https://openrouter.ai/api/v1/credits",
-                             headers={"Authorization": f"Bearer {key}"})
-    if r.status_code != 200:
+        reply = await client.get("https://openrouter.ai/api/v1/credits",
+                                 headers={"Authorization": f"Bearer {api_key}"})
+    if reply.status_code != 200:
         return None
-    d = (r.json() or {}).get("data") or {}
-    tc, tu = d.get("total_credits"), d.get("total_usage")
-    if tc is None or tu is None:
+    data = (reply.json() or {}).get("data") or {}
+    granted, spent = data.get("total_credits"), data.get("total_usage")
+    if granted is None or spent is None:
         return None
-    return {"total": round(float(tc), 4), "used": round(float(tu), 4),
-            "remaining": round(float(tc) - float(tu), 4)}
+    granted, spent = float(granted), float(spent)
+    return {"total": round(granted, 4), "used": round(spent, 4), "remaining": round(granted - spent, 4)}
 
 
-# ---- Dashboard Token (index log thô Claude + Codex + nhánh API) -----------------------
-# Một khoá cho MỌI lượt quét. refresh() xoá sạch dòng cũ của từng file rồi chèn lại, nên hai
-# lượt quét chạy chồng nhau là chèn trùng - và trang báo gấp đôi số token. Mở hai tab, hay
-# một tab gọi cả /usage/summary lẫn /usage/tong-quan song song, là đủ để dính.
+# ---- Token dashboard (indexes raw Claude and Codex logs plus the API path) ----
+# One lock for every refresh: refresh() deletes a file's old rows and inserts them again, so two overlapping refreshes
+# insert duplicates and the page reports double the tokens. Two tabs, or one tab calling /usage/summary and
+# /usage/tong-quan together, were enough to trigger it.
 _USAGE_REFRESH_LOCK = asyncio.Lock()
 
 
 async def _usage_refresh_once() -> dict:
-    """Quét tăng dần, tuần tự hoá. Lỗi thì nuốt: số liệu cũ vẫn hơn một trang lỗi."""
+    """Serialised incremental refresh. Failures are logged and swallowed: stale numbers beat an error page."""
     try:
         async with _USAGE_REFRESH_LOCK:
             return await asyncio.to_thread(usage_index.refresh)
-    except Exception as e:  # noqa: BLE001
-        print(f"[usage refresh] {type(e).__name__}: {e}", file=sys.stderr)   # swallowed, never silent
+    except Exception as exc:  # noqa: BLE001
+        print(f"[usage refresh] {type(exc).__name__}: {exc}", file=sys.stderr)
         return {}
 
 
 @app.get("/usage/summary")
 async def usage_summary(period: str = "this_month", provider: str = "", project: str = "", refresh: int = 1):
-    """Báo cáo token theo kỳ: KPI + breakdown + timeseries, kèm so kỳ trước. refresh=1 (mặc
-    định) quét tăng dần trước khi trả (rẻ khi index đã ấm)."""
+    """Token report for a period: KPIs, breakdowns and a time series compared with the previous period. By default it
+    refreshes incrementally first (cheap once the index is warm)."""
     if refresh:
         await _usage_refresh_once()
+    # The sqlite query runs off the loop too: tens of milliseconds on the loop stall every request, Docker's
+    # healthcheck included.
     try:
-        # to_thread như refresh ngay trên: summary() truy vấn sqlite, đo được 46,7ms. Chạy
-        # thẳng trên event loop là chặn MỌI request khác, kể cả healthcheck 4 giây của Docker.
         return await asyncio.to_thread(
             usage_index.summary, period=period, provider=provider or None, project=project or None)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
 
 
 @app.get("/usage/insights")
 async def usage_insights(period: str = "this_month", refresh: int = 0):
-    """Danh sách đề xuất hành động cho kỳ. Mặc định KHÔNG refresh (UI đã refresh ở /usage/summary)."""
+    """Suggested actions for a period. No refresh by default (the page already refreshed through /usage/summary)."""
     if refresh:
         await _usage_refresh_once()
     try:
         items = await asyncio.to_thread(usage_index.insights, period=period)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
     try:
         extra = await asyncio.to_thread(_tool_result_insight)
-        if extra:
-            items = list(items or []) + [extra]
     except Exception:  # noqa: BLE001 - one extra line must never take the whole list down
-        pass
+        extra = None
+    if extra:
+        items = list(items or []) + [extra]
     return {"items": items}
 
 
