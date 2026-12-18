@@ -184,7 +184,7 @@ check(
 // biet cai nao cua minh Bon thu phai giu:
 check(
   'kho tai khoan co truong brain rieng, khong suy tu bot',
-  SRV.includes('"brain": a.get("brain") or ""') &&
+  SRV.includes("'brain': account.get('brain') or ''") &&
     ACC.includes('def list_accounts(channel: str = "", brain: str = "")'),
 );
 check(
@@ -223,7 +223,7 @@ check(
   SRC.includes('window.t("ht.tk_chua_brain")') &&
     SRC.includes('window.t("ht.tk_bot_brain_khac", { brain: tenBrain(botBr) })') &&
     /_tkMoiBrain \|\| brTK !== brNay/.test(SRC) &&
-    SRV.includes('"bot_brain": (b or {}).get("brain") or ""'),
+    SRV.includes("'bot_brain': owner.get('brain') or ''"),
 );
 check(
   'CANARY: khong con dan brain vo dieu kien vao sau ten bot',
@@ -256,7 +256,7 @@ check(
 check(
   'server tat bot thi giao dien noi ra',
   /if \(r && r\.bot_tat\) alert\(window\.t\("ht\.da_tat_bot"/.test(SRC) &&
-    SRV.includes('bot_tat = b.get("name") or ""'),
+    SRV.includes("switched_off = bot.get('name') or ''"),
 );
 // CANARY: duong cut cu. Tab Chatbot chi nap bot cua brain dang mo, nen nhay sang do de sua
 // mot con bot o brain khac luon ket thuc bang "doi brain roi thu lai" ma khong noi brain nao.
