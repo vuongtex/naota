@@ -131,7 +131,7 @@ const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard/i18n/en.json'),
     khoaMenu.every((k) => k in en),
   );
   const lenhJs = fs.readFileSync(path.join(ROOT, 'dashboard/chat-lenh.js'), 'utf8');
-  const khoaDung = [...lenhJs.matchAll(/tw\("(lenh\.[a-z0-9_]+)"/g)].map((m) => m[1]);
+  const khoaDung = [...lenhJs.matchAll(/tw\(['"](lenh\.[a-z0-9_]+)['"]/g)].map((m) => m[1]);
   const thieu = [...new Set(khoaDung)].filter((k) => !(k in vi) || !(k in en));
   check(
     'chat-lenh.js: khoá nào dùng cũng có ở cả vi lẫn en (' + new Set(khoaDung).size + ' khoá)',

@@ -529,7 +529,7 @@ check(
     'bell: only Useful / Not needed on a notice (its ... menu), sent to /inbox/react; no emoji there (they go on it in Naota Core)',
     'b("needed", "bell"' in js
     and 'b("not_needed", "bell-off"' in js
-    and '"/inbox/react"' in js
+    and "postJson('/inbox/react', body)" in js
     and 'NaotaReactions' not in js
     and 'data-react-v' not in js
     and 'noti-emo' not in js,
@@ -545,7 +545,7 @@ check(
 keys = set()
 import re  # noqa: E402
 
-for m in re.finditer(r'"(noti\.[a-z_]*[a-z])"', js):
+for m in re.finditer(r'["\'](noti\.[a-z_]*[a-z])["\']', js):
     keys.add(m.group(1))
 keys |= {f'noti.grp_{g}' for g in NP.GROUPS} | {f'noti.mode_{m}' for m in NP.MODES}
 miss = sorted(k for k in keys if k not in vi or k not in en)

@@ -11,6 +11,7 @@ one back. "Xem thêm" is gone: the list loads more by itself.
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
 import os
+import re
 import sys
 import tempfile
 import time

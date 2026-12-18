@@ -58,13 +58,16 @@ check(
 );
 
 // one list with a filter; "Read all" reads what the filter shows, and dims when that is empty.
-const ma = noti.slice(noti.indexOf('function markAll()'), noti.indexOf('var NEED = '));
+const ma = noti.slice(
+  noti.indexOf('function readAllShown()'),
+  noti.indexOf('function markInboxRead('),
+);
 check(
   'Read all reads what the filter shows',
-  /if \(f === "all"\)/.test(ma) &&
-    /docThu\(\{ all: true \}\)/.test(ma) &&
-    /docThu\(\{ ids: ids \}\)/.test(ma) &&
-    /guiDaDoc\(\{ all: true \}\)/.test(ma) &&
+  /if \(filter === 'all'\)/.test(ma) &&
+    /sendInboxRead\(\{ all: true \}\)/.test(ma) &&
+    /sendInboxRead\(\{ ids: ids \}\)/.test(ma) &&
+    /sendNewsRead\(\{ all: true \}\)/.test(ma) &&
     !/return;/.test(ma),
 );
 const panel = read('dashboard/bell-panel.js');
