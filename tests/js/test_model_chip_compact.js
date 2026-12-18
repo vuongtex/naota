@@ -156,9 +156,7 @@ check(
   'scroll hold: a forced jump still goes, and it catches up when the hold ends',
   stayed &&
     hc.area.scrollTop === 2300 &&
-    /st\.wait = null;\s*toBottom\(\);/.test(
-      fs.readFileSync(path.join(D, 'chat-scroll.js'), 'utf8'),
-    ),
+    /retry = null;\s*toBottom\(\);/.test(fs.readFileSync(path.join(D, 'chat-scroll.js'), 'utf8')),
 );
 const dash = String.fromCharCode(0x2014),
   en = String.fromCharCode(0x2013);
