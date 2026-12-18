@@ -1,31 +1,27 @@
-"""Names in code are English: no NEW Vietnamese function, class, variable,
-parameter or file name.
+"""Code names are English: no NEW Vietnamese function, class, variable, parameter or file name.
 
     python tests/python/test_english_identifiers.py            # check
     python tests/python/test_english_identifiers.py --update   # rewrite the baseline (only to DROP names, see below)
 
-Naota is an international project, so every new function and variable is
-English. The rule lives in
-`docs/quy-uoc-dev.md` ("Ngôn ngữ của commit, PR và code"); this test is what makes it hard.
+Naota is an international project, so every new function and variable is named in English. The
+rule is written in `docs/quy-uoc-dev.md` ("Ngôn ngữ của commit, PR và code"); this test is what
+enforces it.
 
 How it works:
-- Every name defined in `server/`, `tools/`, `cli/` (Python: functions,
-  classes, parameters, assigned variables) and in
-  `dashboard/` (JS: functions, `var`/`let`/`const`, object methods), plus every file name there, is split into words
-(snake_case and camelCase). A name with a word from `VI_WORDS` (Vietnamese
-syllables that are not English words) is Vietnamese.
-- Names already in the code on 2026-11-22 are listed in
-  `english_identifiers_baseline.json`. They may stay until a PR touches
-  their cluster (rename them then, with every caller and test). Any OTHER
-  Vietnamese name is red.
-- Renaming never needs the baseline: a name that is gone simply no longer
-  matches. Do NOT add a new name to the baseline to get green; write it in
-  English. `--update` exists to shrink the file after a big rename.
+- Every name defined under `server/`, `tools/`, `cli/` (Python: functions, classes, parameters,
+  assigned variables) and `dashboard/` (JS: functions, `var`/`let`/`const`, object methods),
+  plus every file name there, is split into words (snake_case and camelCase). A name holding a
+  word from `VI_WORDS` (Vietnamese syllables that are not also English words) is Vietnamese.
+- Names already present on 2026-11-22 are listed in `english_identifiers_baseline.json`. They may
+  stay until a PR touches their area (then rename them, callers and tests included). Any OTHER
+  Vietnamese name fails.
+- Renaming never needs the baseline: a name that is gone simply stops matching. Do NOT add a new
+  name to the baseline to turn green; name it in English. `--update` exists to shrink the file
+  after a large rename.
 
-What is NOT a name and stays as it is: text shown on screen (i18n), regexes
-that match what users type, keys stored in settings or JSON that other
-machines read (contracts, renamed only with a migration path), and content
-in the brain.
+Not names, and left alone: text shown on screen (i18n), regexes matching what users type, keys
+stored in settings or JSON that other machines read (contracts, renamed only with a migration
+path), and content inside the brain.
 """
 
 from __future__ import annotations
@@ -43,12 +39,11 @@ PY_DIRS = ('server', 'tools', 'cli')
 JS_DIRS = ('dashboard',)
 SKIP_PARTS = {'__pycache__', 'vendor', 'node_modules', 'i18n', 'fonts', 'third_party', '.git'}
 
-# Vietnamese syllables (written without diacritics, as they appear in names)
-# that are not English words or common abbreviations. Kept to unambiguous
-# ones: "tin", "doc", "so", "ten", "con", "co", "ban", "lay", "bang", "may"
-# are English too (as are "hang", "lan", "loc", "den", "doi", "bat", "hop",
-# "lien", "thu", "du", "gan", "chi", "sang", "da", "tim", "mau", "dap"), so
-# they are left out rather than risk flagging an English name.
+# Vietnamese syllables, written without diacritics as they appear in names, that are not English
+# words or common abbreviations. Only unambiguous ones are listed: "tin", "doc", "so", "ten",
+# "con", "co", "ban", "lay", "bang", "may" are English as well (so are "hang", "lan", "loc",
+# "den", "doi", "bat", "hop", "lien", "thu", "du", "gan", "chi", "sang", "da", "tim", "mau",
+# "dap"), so they stay out rather than risk flagging an English name.
 VI_WORDS = frozenset(
     """
     anh bao bien binh bo buoc giac kien cach canh cau chay chen chieu chinh cho chon chu chua chuan chuyen cua cuoc cuoi dang
@@ -60,41 +55,36 @@ VI_WORDS = frozenset(
 """.split()
 )
 
-_CAMEL = re.compile(r'[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+')
+# Detector self-test: these must be caught...
+KNOWN_VIETNAMESE = (
+    'ghi_tin_bot',
+    'veTin',
+    'renderTinKhach',
+    '_su_kien_bot',
+    'lop_nguoi',
+    'don_ao_giac_stt',
+    'chenTin',
+)
+# ...and these, including ones built from syllables shared with English, must not be.
+KNOWN_ENGLISH = (
+    'record_bot_message',
+    'renderMessage',
+    'senderName',
+    'isGenericName',
+    'conversation_id',
+    'doc_text',
+    'tin_can',
+    'so_far',
+    'ten_items',
+    'bot_icon',
+    'zalo_delivery',
+    'lay_out',
+    'contentType',
+    'maxRetries',
+)
 
-
-def words(name: str) -> list:
-    output = []
-    for part in re.split(r'[_\-.\s]+', name):
-        output.extend(w.lower() for w in _CAMEL.findall(part))
-    return output
-
-
-def is_vietnamese(name: str) -> bool:
-    return any(w in VI_WORDS for w in words(name))
-
-
-def _skip(p: Path) -> bool:
-    return any(part in SKIP_PARTS for part in p.relative_to(ROOT).parts)
-
-
-def python_names(src: str) -> set:
-    try:
-        tree = ast.parse(src)
-    except SyntaxError:
-        return set()
-    names = set()
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            names.add(node.name)
-        elif isinstance(node, ast.arg):
-            names.add(node.arg)
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-            names.add(node.id)
-    return names
-
-
-_JS_DEF = re.compile(
+_CAMEL_PARTS = re.compile(r'[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+')
+_JS_DEFINITION = re.compile(
     r'\bfunction\s+([A-Za-z_$][\w$]*)'  # function name(
     r'|\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)'  # var name
     r'|^\s*([A-Za-z_$][\w$]*)\s*:\s*function\b',  # name: function
@@ -103,31 +93,83 @@ _JS_DEF = re.compile(
 _JS_COMMENT = re.compile(r"/\*[\s\S]*?\*/|(?<![:\\\"'])//[^\n]*")
 
 
+def words(name: str) -> list:
+    """Lower-case words of a name, split on separators and on camelCase boundaries."""
+    found = []
+    for chunk in re.split(r'[_\-.\s]+', name):
+        found.extend(word.lower() for word in _CAMEL_PARTS.findall(chunk))
+    return found
+
+
+def is_vietnamese(name: str) -> bool:
+    return any(word in VI_WORDS for word in words(name))
+
+
+def _skip(path: Path) -> bool:
+    return any(part in SKIP_PARTS for part in path.relative_to(ROOT).parts)
+
+
+def python_names(src: str) -> set:
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return set()
+    defined = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defined.add(node.name)
+        elif isinstance(node, ast.arg):
+            defined.add(node.arg)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            defined.add(node.id)
+    return defined
+
+
 def js_names(src: str) -> set:
-    src = _JS_COMMENT.sub('', src)
-    return {next(g for g in m.groups() if g) for m in _JS_DEF.finditer(src)}
+    without_comments = _JS_COMMENT.sub('', src)
+    return {
+        next(group for group in match.groups() if group)
+        for match in _JS_DEFINITION.finditer(without_comments)
+    }
+
+
+def source_files():
+    """(path, name reader) for every scanned file outside the skipped folders."""
+    for folder in PY_DIRS:
+        for path in (ROOT / folder).rglob('*.py'):
+            yield path, python_names
+    for folder in JS_DIRS:
+        for path in (ROOT / folder).rglob('*.js'):
+            yield path, js_names
 
 
 def scan() -> dict:
-    """{relative file: sorted Vietnamese names}; a Vietnamese file name is
-    listed as "<file>"."""
-    located = {}
-    files = [(p, python_names) for d in PY_DIRS for p in (ROOT / d).rglob('*.py')]
-    files += [(p, js_names) for d in JS_DIRS for p in (ROOT / d).rglob('*.js')]
-    for path, reader in files:
+    """Map each relative file to its sorted Vietnamese names; a Vietnamese file name is "<file>"."""
+    by_file = {}
+    for path, read_names in source_files():
         if _skip(path):
             continue
-        rel = path.relative_to(ROOT).as_posix()
-        faulty = {
-            count
-            for count in reader(path.read_text(encoding='utf-8', errors='replace'))
-            if is_vietnamese(count)
-        }
+        text = path.read_text(encoding='utf-8', errors='replace')
+        flagged = {name for name in read_names(text) if is_vietnamese(name)}
         if is_vietnamese(path.stem):
-            faulty.add('<file>')
-        if faulty:
-            located[rel] = sorted(faulty)
-    return located
+            flagged.add('<file>')
+        if flagged:
+            by_file[path.relative_to(ROOT).as_posix()] = sorted(flagged)
+    return by_file
+
+
+def name_count(by_file):
+    return sum(len(names) for names in by_file.values())
+
+
+def names_missing_from_baseline(by_file, baseline):
+    unlisted = {}
+    for path, names in by_file.items():
+        allowed = set(baseline.get(path, []))
+        fresh = [name for name in names if name not in allowed]
+        if fresh:
+            unlisted[path] = fresh
+    return unlisted
 
 
 def main() -> int:
@@ -135,66 +177,39 @@ def main() -> int:
 
     def expect(name, cond, detail=''):
         print(
-            ('ok   ' if cond else 'FAIL ') + name + (('  ' + detail) if detail and not cond else '')
+            ('ok   ' if cond else 'FAIL ') + name + ('  ' + detail if detail and not cond else '')
         )
         if not cond:
             failures.append(name)
 
-    # The detector itself: it must catch Vietnamese and leave English alone.
-    for vi in (
-        'ghi_tin_bot',
-        'veTin',
-        'renderTinKhach',
-        '_su_kien_bot',
-        'lop_nguoi',
-        'don_ao_giac_stt',
-        'chenTin',
-    ):
-        expect(f"detector: '{vi}' is Vietnamese", is_vietnamese(vi))
-    for en in (
-        'record_bot_message',
-        'renderMessage',
-        'senderName',
-        'isGenericName',
-        'conversation_id',
-        'doc_text',
-        'tin_can',
-        'so_far',
-        'ten_items',
-        'bot_icon',
-        'zalo_delivery',
-        'lay_out',
-        'contentType',
-        'maxRetries',
-    ):
-        expect(f"detector: '{en}' is English", not is_vietnamese(en))
+    for name in KNOWN_VIETNAMESE:
+        expect(f"detector: '{name}' is Vietnamese", is_vietnamese(name))
+    for name in KNOWN_ENGLISH:
+        expect(f"detector: '{name}' is English", not is_vietnamese(name))
 
-    located = scan()
+    by_file = scan()
     if '--update' in sys.argv:
         BASELINE.write_text(
-            json.dumps(located, ensure_ascii=False, indent=0, sort_keys=True) + '\n',
+            json.dumps(by_file, ensure_ascii=False, indent=0, sort_keys=True) + '\n',
             encoding='utf-8',
         )
-        print(
-            f'baseline written: {sum(len(value) for value in located.values())} names in {len(located)} files'
-        )
+        print(f'baseline written: {name_count(by_file)} names in {len(by_file)} files')
         return 0
-    base = json.loads(BASELINE.read_text(encoding='utf-8')) if BASELINE.exists() else {}
-    expect('the baseline exists', bool(base))
-    new = {
-        f: [count for count in names if count not in set(base.get(f, []))]
-        for f, names in located.items()
-    }
-    new = {f: value for f, value in new.items() if value}
-    detail = '; '.join(f"{f}: {', '.join(value[:12])}" for f, value in sorted(new.items()))
+
+    baseline = json.loads(BASELINE.read_text(encoding='utf-8')) if BASELINE.exists() else {}
+    expect('the baseline exists', bool(baseline))
+    unlisted = names_missing_from_baseline(by_file, baseline)
+    detail = '; '.join(
+        f'{path}: {", ".join(names[:12])}' for path, names in sorted(unlisted.items())
+    )
     expect(
         'no new Vietnamese names (write functions, variables, parameters and files in English)',
-        not new,
+        not unlisted,
         detail + '  -> rename in English (docs/quy-uoc-dev.md). Never add them to the baseline.',
     )
     expect(
         'CANARY: the scan really sees the code (old names are still found)',
-        sum(len(value) for value in located.values()) > 50,
+        name_count(by_file) > 50,
     )
 
     if failures:
