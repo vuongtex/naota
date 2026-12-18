@@ -2,16 +2,16 @@
 
     python tests/run.py mine_owner_only
 
-Field report: "đang bị nhầm thông báo với giao việc, giao việc là tạo nhiệm vụ còn thông báo thì không đưa vào giao
-việc". A webhook (a new POS order) and a customer bot (a new Messenger customer) told the owner about events by adding
+Field report: "đang bị nhầm thông báo với giao việc, giao việc là tạo nhiệm vụ
+còn thông báo thì không đưa vào giao việc". A webhook (a new POS order) and a
+customer bot (a new Messenger customer) told the owner about events by adding
 "Xử lý đơn mới..." items to the Mine tab with `naota_mytask`. Guarded:
 
   1. The owner's own live turn (dashboard, the owner's channel) adds, edits and ticks as before; so does a turn with no
      identity at all (the owner's chat on an engine that cannot carry the turn yet).
   2. A customer bot, a Kanban job, a reminder, a webhook run, a team step: every op that changes the list is refused
      with a line telling the model to put the news in its final answer; nothing is written. Listing still works.
-  3. A webhook run (reminders._run_task with no turn) binds a background turn, so it is never taken for the owner.
-"""
+  3. A webhook run (reminders._run_task with no turn) binds a background turn, so it is never taken for the owner."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -23,25 +23,25 @@ import my_tasks  # noqa: E402
 import plugins_host  # noqa: E402
 import turn_context  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond, extra=''):
-    print(('ok   ' if cond else 'FAIL ') + name + (f'  {extra}' if extra and not cond else ''))
-    if not cond:
-        fails.append(name)
+def check(label, passed, note=''):
+    print(('ok   ' if passed else 'FAIL ') + label + (f'  {note}' if note and not passed else ''))
+    if not passed:
+        failures.append(label)
 
 
 VAULT = Path(tempfile.mkdtemp(prefix='naota-mine-owner-'))
 
 
-def atomic_write(path, text):
+def write_atomically(path, text):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(text, encoding='utf-8')
 
 
 feat = my_tasks.MyTasks(
-    my_tasks.MyTasksDeps(brain_root=lambda b: str(b), atomic_write_text=atomic_write)
+    my_tasks.MyTasksDeps(brain_root=lambda b: str(b), atomic_write_text=write_atomically)
 )
 my_tasks._FEATURE = feat
 spec = importlib.util.spec_from_file_location(
@@ -123,7 +123,8 @@ seen = []
 
 
 class _Stop(BaseException):
-    """Stops the run right after the system prompt is asked for, before any engine is built."""
+    """Stops the run right after the system prompt is asked for, before any
+    engine is built."""
 
 
 class _Deps:
@@ -209,7 +210,7 @@ check(
     seen,
 )
 
-if fails:
-    print(f'\nFAIL - test_mine_owner_only: {len(fails)} failed')
+if failures:
+    print(f'\nFAIL - test_mine_owner_only: {len(failures)} failed')
     raise SystemExit(1)
 print('\nOK - test_mine_owner_only: all pass')

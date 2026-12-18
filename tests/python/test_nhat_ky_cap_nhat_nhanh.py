@@ -1,11 +1,12 @@
 """Trang Nhật ký cập nhật phải NHẸ và có cache.
 
-Bối cảnh (trang này load chậm và có vẻ bị lỗi):
-CHANGELOG.md đã phình lên 939 KB / 680 phiên bản. Bản cũ của `changelog_index`, MỖI lời gọi,
-đọc cả file cục bộ rồi parse, TẢI thêm 939 KB nữa từ raw.githubusercontent.com, parse tiếp,
-rồi trả về 923 KB JSON - không một lớp cache nào. Trang Cập nhật lại gọi nó HAI lần nối đuôi,
-nên đo được trên máy cục bộ là ~2,2 giây và 1,8 MB chỉ để vẽ 20 dòng. Trên VPS đi xa GitHub
-thì đủ lâu để người dùng tưởng trang hỏng, mà không có lỗi nào hiện ra cả.
+Bối cảnh (trang này load chậm và có vẻ bị lỗi): CHANGELOG.md đã phình lên 939 KB
+/ 680 phiên bản. Bản cũ của `changelog_index`, MỖI lời gọi, đọc cả file cục bộ
+rồi parse, TẢI thêm 939 KB nữa từ raw.githubusercontent.com, parse tiếp, rồi trả
+về 923 KB JSON - không một lớp cache nào. Trang Cập nhật lại gọi nó HAI lần nối
+đuôi, nên đo được trên máy cục bộ là ~2,2 giây và 1,8 MB chỉ để vẽ 20 dòng. Trên
+VPS đi xa GitHub thì đủ lâu để người dùng tưởng trang hỏng, mà không có lỗi nào
+hiện ra cả.
 
 Ba điều file này khoá lại:
   1. `/changelog` trả THEO TRANG (mặc định 20 bản), kèm `total` tính trên danh sách đầy đủ.
@@ -13,8 +14,7 @@ Ba điều file này khoá lại:
   3. GitHub hỏng KHÔNG làm trang trắng: vẫn trả phần nhật ký của bản đang cài.
 
 Chạy:
-    python tests/run.py nhat_ky_cap_nhat_nhanh
-"""
+    python tests/run.py nhat_ky_cap_nhat_nhanh"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
 import asyncio
@@ -27,13 +27,13 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-changelog-test-')
 
 import main  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        fails.append(name)
+def expect(label, passed):
+    print(('ok   ' if passed else 'FAIL ') + label)
+    if not passed:
+        failures.append(label)
 
 
 # ── CHANGELOG giả: 50 bản, bản đang cài là 0.5.0 nên 0.5.1 là "chưa cài" ─────
@@ -91,33 +91,33 @@ async def chay():
 
     # ── 1. Trả theo trang ────────────────────────────────────────────────────
     d = await main.changelog_index(limit=20, offset=0)
-    check('trang đầu chỉ trả 20 bản, không trả cả kho', len(d['releases']) == 20)
-    check('total vẫn là số bản ĐẦY ĐỦ', d['total'] == 51)
-    check('bản mới nhất đứng đầu', d['releases'][0]['version'] == '0.5.1')
-    check('latest tính trên danh sách đầy đủ', d['latest'] == '0.5.1')
-    check('biết là có bản mới chưa cài', d['update_available'] is True)
-    check('đánh dấu bản chưa cài', d['releases'][0]['installed'] is False)
-    check('đánh dấu bản đang chạy', any(r.get('is_current') for r in d['releases']))
+    expect('trang đầu chỉ trả 20 bản, không trả cả kho', len(d['releases']) == 20)
+    expect('total vẫn là số bản ĐẦY ĐỦ', d['total'] == 51)
+    expect('bản mới nhất đứng đầu', d['releases'][0]['version'] == '0.5.1')
+    expect('latest tính trên danh sách đầy đủ', d['latest'] == '0.5.1')
+    expect('biết là có bản mới chưa cài', d['update_available'] is True)
+    expect('đánh dấu bản chưa cài', d['releases'][0]['installed'] is False)
+    expect('đánh dấu bản đang chạy', any(r.get('is_current') for r in d['releases']))
 
     d2 = await main.changelog_index(limit=20, offset=20)
-    check(
+    expect(
         'trang hai lấy đúng đoạn tiếp theo',
         len(d2['releases']) == 20 and d2['releases'][0]['version'] != d['releases'][0]['version'],
     )
-    check('trang hai vẫn báo đúng total', d2['total'] == 51)
-    check('trang hai nhớ offset đã hỏi', d2['offset'] == 20)
+    expect('trang hai vẫn báo đúng total', d2['total'] == 51)
+    expect('trang hai nhớ offset đã hỏi', d2['offset'] == 20)
 
     d3 = await main.changelog_index(limit=0)
-    check('limit=0 vẫn lấy được tất cả', len(d3['releases']) == 51)
+    expect('limit=0 vẫn lấy được tất cả', len(d3['releases']) == 51)
 
     # ── 2. Cache: gọi lại thì không đụng mạng ────────────────────────────────
-    check('lần đầu có ra mạng đúng một lần', _dem['mang'] == 1)
+    expect('lần đầu có ra mạng đúng một lần', _dem['mang'] == 1)
     for _ in range(5):
         await main.changelog_index(limit=20)
-    check('gọi thêm 5 lần nữa KHÔNG ra mạng lần nào', _dem['mang'] == 1)
+    expect('gọi thêm 5 lần nữa KHÔNG ra mạng lần nào', _dem['mang'] == 1)
 
     await main.changelog_index(limit=20, refresh=True)
-    check('refresh=True mới ép tải lại', _dem['mang'] == 2)
+    expect('refresh=True mới ép tải lại', _dem['mang'] == 2)
 
     # ── 3. Payload phải nhỏ ──────────────────────────────────────────────────
     d = await main.changelog_index(limit=20)
@@ -125,7 +125,7 @@ async def chay():
     day_du = len(
         json.dumps(await main.changelog_index(limit=0), ensure_ascii=False).encode('utf-8')
     )
-    check(f'một trang nhẹ hơn hẳn cả kho ({kich_thuoc} < {day_du})', kich_thuoc * 2 < day_du)
+    expect(f'một trang nhẹ hơn hẳn cả kho ({kich_thuoc} < {day_du})', kich_thuoc * 2 < day_du)
 
 
 asyncio.run(chay())
@@ -143,9 +143,9 @@ async def chay_mat_mang():
     _HttpxGia.AsyncClient = _ClientHong
     try:
         d = await main.changelog_index(limit=20)
-        check('mất mạng vẫn trả nhật ký của bản đang cài', len(d['releases']) == 20)
-        check('mất mạng thì nêu lỗi ra chứ không giấu', bool(d['error']))
-        check('mất mạng thì không bịa ra bản mới', d['update_available'] is False)
+        expect('mất mạng vẫn trả nhật ký của bản đang cài', len(d['releases']) == 20)
+        expect('mất mạng thì nêu lỗi ra chứ không giấu', bool(d['error']))
+        expect('mất mạng thì không bịa ra bản mới', d['update_available'] is False)
     finally:
         _HttpxGia.AsyncClient = _Client
 
@@ -153,5 +153,7 @@ async def chay_mat_mang():
 asyncio.run(chay_mat_mang())
 
 print('')
-print(('ĐỎ: ' + ', '.join(fails)) if fails else 'OK - test_nhat_ky_cap_nhat_nhanh: tất cả pass')
-sys.exit(1 if fails else 0)
+print(
+    ('ĐỎ: ' + ', '.join(failures)) if failures else 'OK - test_nhat_ky_cap_nhat_nhanh: tất cả pass'
+)
+sys.exit(1 if failures else 0)
