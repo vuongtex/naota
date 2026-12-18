@@ -199,12 +199,12 @@ check(
 check(
   'co cong tac xem MOI brain, de tim lai tai khoan gan nham cho',
   /_tkMoiBrain \? "&tat_ca=1" : ""/.test(SRC) &&
-    KN.includes('t("ht.tk_xem_moi_brain")') &&
+    KN.includes("tr('ht.tk_xem_moi_brain')") &&
     /class="kn-allbr-cb"/.test(KN),
 );
 check(
   'hang loc noi ro dang xem brain nao (danh sach ngan di phai co ly do)',
-  KN.includes('t("ht.tk_loc_brain", { brain: C.brainName() })') &&
+  KN.includes("tr('ht.tk_loc_brain', { brain: ctx.brainName() })") &&
     SRC.includes('brainName: function () { return tenBrain(brain()); }') &&
     VI['ht.tk_loc_brain'].includes('{brain}'),
 );
