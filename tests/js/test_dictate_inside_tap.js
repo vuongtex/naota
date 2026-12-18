@@ -173,7 +173,7 @@ function fresh() {
   const EN = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard/i18n/en.json'), 'utf8'));
   check(
     'iPhone gets its own mic-blocked note',
-    /ios \? "dict\.denied_ios" : "dict\.denied"/.test(CD),
+    /ios \? 'dict\.denied_ios' : 'dict\.denied'/.test(CD),
   );
   check(
     "that note names Safari's aA menu in both languages",
