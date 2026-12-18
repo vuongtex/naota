@@ -201,10 +201,13 @@ check(
     and 'THƯ MỤC LÀM VIỆC' in runner._docs(dict(team, session_id=sid, brain_id=main._brain_key(b))),
 )
 src = (ROOT / 'server' / 'team_runner.py').read_text(encoding='utf-8')
+_ctx = src.find('self._context(team, agent_key, role, task, step, authority_pin=pin)')
+_docs_at = src.find('self._docs(team, tool_turn)', _ctx)
+_gap = src.find("'\\n\\n'", _docs_at)
+_body = src.find('body,', _gap)
 check(
     '_prepare puts it between the team context and the message',
-    'self._context(team, agent_key, role, task, step, authority_pin=pin)\n' in src
-    and '+ self._docs(team, tool_turn) + "\\n\\n" + body' in src,
+    -1 < _ctx < _docs_at < _gap < _body and _body - _ctx < 600,
 )
 # a Work/Help turn can open the files and the folder itself, so its block says so instead of "cannot open".
 tblk = main._team_docs_block(dict(team, session_id=sid, brain_id=main._brain_key(b)), tools=True)
