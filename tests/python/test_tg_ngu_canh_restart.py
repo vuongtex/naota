@@ -341,12 +341,13 @@ _ham = _src[_i : _src.index('_TG_MOI_LAI_MAX')]
 # test_viec_nen_giong_dung_khung_chat).
 check(
     'in lý do mỗi lần mở phiên mới',
-    'mở phiên mới' in _ham and '{ly_do}' in _ham and "channel or 'telegram'" in _ham,
+    'mở phiên mới' in _ham and '{reason}' in _ham and 'where = channel or "telegram"' in _ham
+    and '[{where}] mở phiên mới' in _ham,
 )
 for _ten, _dau in (
     ('phiên cũ đã bị xoá', 'không còn trong kho'),
     ('brain lệch (kèm cả hai giá trị)', 'brain của bản ghi'),
-    ('nghỉ lâu / quá dài', 'nghỉ {nghi / 3600:.1f} tiếng'),
+    ('nghỉ lâu / quá dài', 'nghỉ {idle / 3600:.1f} tiếng'),
 ):
     check('lý do nêu được ca ' + _ten, _dau in _ham)
 

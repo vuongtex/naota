@@ -27011,258 +27011,275 @@ def sessions_assets(session_id: str, brain: str = Query(""), kind: str = Query("
             "counts": {"images": images, "files": len(ra_file) - images, "links": len(ra_link)}}
 
 
+# Fields of an asset row that the search box of the Info tab looks into.
+_ASSET_SEARCH_FIELDS = ("name", "label", "brain_path", "url", "description")
+
+
 def _assets_matching(rows: list, query: str) -> list:
-    """The rows whose name, label, path, url or description holds every word of `query` (no accents, any case)."""
-    words = [w for w in sessions.SessionStore.fold_text(query or "").split() if w]
-    if not words:
-        return list(rows)
+    """Keep the asset rows that contain every word of `query` in their searchable fields, ignoring accents and case."""
     fold = sessions.SessionStore.fold_text
-    out = []
-    for r in rows:
-        hay = fold(" ".join(str(r.get(k) or "") for k in ("name", "label", "brain_path", "url", "description")))
-        if all(w in hay for w in words):
-            out.append(r)
-    return out
+    needles = fold(query or "").split()
+    if not needles:
+        return list(rows)
+
+    def _covers(row) -> bool:
+        text = fold(" ".join(str(row.get(field) or "") for field in _ASSET_SEARCH_FIELDS))
+        return all(needle in text for needle in needles)
+    return list(filter(_covers, rows))
+
+
+def _session_brain_name(row: dict) -> str:
+    """The brain a stored chat belongs to, "brain" when the row leaves it blank."""
+    return (row.get("brain") or "brain").strip() or "brain"
+
+
+def _mentioned_file_row(key, seen, brain_dir: Path, browse_top):
+    """(first mention, row) for one file the chat's messages point at, or None when it should not be listed.
+
+    A markdown link stays listed after its file is gone; a bare path only counts while the file is on disk."""
+    as_link, as_bare = seen.linked.get(key), seen.bare.get(key)
+    target = (as_link or as_bare)["p"]
+    on_disk = target.is_file()
+    if not on_disk:
+        as_bare = None
+    if not (as_link or as_bare):
+        return None
+    try:
+        info = target.stat() if on_disk else None
+    except OSError:
+        on_disk, info = False, None
+    mentions = [m for m in (as_link, as_bare) if m]
+    # Label and image flag come from whichever mention was written first, as a reader of the messages would see it.
+    link_came_first = bool(as_link) and not (as_bare and as_bare["first"] <= as_link["first"])
+    row = {
+        "path": _files_rel(browse_top, target),       # relative to the browse ceiling, what NaotaOpenNoteAt expects
+        "brain_path": _files_rel(brain_dir, target),  # relative to the brain root, what the reader is shown
+        "name": target.name,
+        "label": as_link["label"] if link_came_first else "",
+        "image": as_link["image"] if link_came_first else False,
+        "exists": on_disk,
+        "size": info.st_size if info else 0,
+        "ts": max(m["last"] for m in mentions)[0],
+        "manual": False,
+        "_real": str(target),
+    }
+    return min(m["first"] for m in mentions), row
 
 
 def _session_asset_lists(session_id: str, brain: str = ""):
-    """(brain, files, links) of one conversation, every row (no cap), or None when there is no such conversation.
+    """All files and links of one chat as (brain, files, links), with no cap; None for an unknown chat.
 
-    Files: the ones the owner attached first, then the ones found in the messages, newest first. Links the same."""
+    Entries attached by hand lead each list; after them come the ones found in the messages, newest first."""
     store = get_store()
-    sess = store.get_session(session_id)
-    if not sess:
+    row = store.get_session(session_id)
+    if not row:
         return None
-    b = (brain or sess.get("brain") or "brain").strip() or "brain"
-    broot = Path(_brain_root(b)).resolve()
-    ceil = _files_root(b)
+    brain_name = (brain or row.get("brain") or "brain").strip() or "brain"
+    brain_dir = Path(_brain_root(brain_name)).resolve()
+    browse_top = _files_root(brain_name)
 
-    # What the messages mention is kept between calls and only new messages are read (session_assets_scan.py,
-    # 2026-11-12): the Info tab of a team asks this on every open, and reading a long team again each time took
-    # seconds of pure Python that slowed every other request. Whether a file exists is still asked here, every call.
-    seen = session_assets_scan.mentions(store, session_id, broot, _ts_trong_brain)
+    # session_assets_scan remembers what earlier messages mention and reads only the new ones, since the Info tab of a
+    # long team chat asks on every open. File existence is still checked on every call, below.
+    seen = session_assets_scan.mentions(store, session_id, brain_dir, _ts_trong_brain)
+    ranked = []
+    for key in set(seen.linked) | set(seen.bare):
+        made = _mentioned_file_row(key, seen, brain_dir, browse_top)
+        if made:
+            ranked.append(made)
+    ranked.sort(key=lambda pair: (-(pair[1]["ts"] or 0), pair[0]))
+    found_files = [entry for _, entry in ranked]
+    by_recency = sorted(seen.links.values(), key=lambda hit: (-(hit["ts"] or 0), hit["first"]))
+    found_links = [{"url": hit["url"], "ts": hit["ts"], "vai": hit["role"], "manual": False} for hit in by_recency]
 
-    ra_file = []
-    for k in set(seen.linked) | set(seen.bare):
-        lk, br = seen.linked.get(k), seen.bare.get(k)
-        rp = (lk or br)["p"]
-        co = rp.is_file()
-        if not co:
-            br = None             # a bare path counts only while its file exists
-        if not lk and not br:
-            continue
+    # Hand-attached entries are merged in at read time, the guesses are never overwritten. On a clash the hand-attached
+    # copy wins: only it carries the id the unpin and remove buttons need.
+    hand_files, hand_links = _manual_session_assets(session_id, row)
+    claimed = {os.path.normcase(entry["_real"]) for entry in hand_files}
+    files = hand_files + [entry for entry in found_files
+                          if os.path.normcase(entry.get("_real") or "") not in claimed]
+    claimed_urls = {entry["url"] for entry in hand_links}
+    links = hand_links + [entry for entry in found_links if entry["url"] not in claimed_urls]
+    for entry in files:
+        entry.pop("_real", None)
+    return brain_name, files, links
+
+
+def _manual_file_row(entry: dict, brain_name: str, brain_dir: Path, notes: dict) -> dict:
+    """List row for one document the owner attached to a chat by hand, plus `_real`, the resolved path used to dedupe."""
+    stored = entry.get("path") or ""
+    is_folder = stored.endswith("/")          # a whole folder is stored with a trailing slash
+    target, present = None, False
+    try:
+        # A read path, so the browse ceiling applies (`_safe_serve_path`): it may sit above the brain root, and paths
+        # saved against either one have to resolve.
+        target = Path(_safe_serve_path(brain_name, stored))
+        present = target.is_dir() if is_folder else target.is_file()
+    except Exception:
+        target = None
+    fallback_name = entry.get("name") or stored.replace("\\", "/").rstrip("/").split("/")[-1]
+    shown = stored
+    if target:
         try:
-            st = rp.stat() if co else None
-        except OSError:
-            co, st = False, None
-        # The label is the one of the FIRST mention, as when the messages were read in order: a bare path named
-        # before the link leaves the row without a label.
-        first_is_link = bool(lk) and (not br or lk["first"] < br["first"])
-        ra_file.append({
-            "path": _files_rel(ceil, rp),                 # theo TRẦN: đúng khuôn NaotaOpenNoteAt nhận
-            "brain_path": _files_rel(broot, rp),          # theo GỐC BRAIN: để hiện cho người đọc
-            "name": rp.name,
-            "label": lk["label"] if first_is_link else "",
-            "image": lk["image"] if first_is_link else False,
-            "exists": co,
-            "size": st.st_size if st else 0,
-            "ts": max(x["last"] for x in (lk, br) if x)[0],
-            "manual": False,
-            "_that": str(rp),
-            "_first": min(x["first"] for x in (lk, br) if x),
-        })
-    ra_file.sort(key=lambda x: (-(x["ts"] or 0), x["_first"]))
-    for f in ra_file:
-        f.pop("_first", None)
-    ra_link = [{"url": l["url"], "ts": l["ts"], "vai": l["role"], "manual": False}
-               for l in sorted(seen.links.values(), key=lambda x: (-(x["ts"] or 0), x["first"]))]
-
-    # ── Phần NGƯỜI DÙNG tự gắn ────────────────────────────────────────────────
-    # Trộn lúc ĐỌC chứ không ghi đè: máy vẫn đoán như cũ, người vẫn thêm được thứ máy không
-    # đoán ra. Trùng nhau thì bản TỰ GẮN thắng - chỉ nó mới có id để gỡ và ghim, nên để bản
-    # đoán được thắng là người dùng thấy file mình vừa thêm mà không bấm gỡ được.
-    tay_file, tay_link = _cuoc_tai_lieu_tay(session_id, sess)
-    da_co = {os.path.normcase(f["_that"]) for f in tay_file}
-    ra_file = tay_file + [f for f in ra_file
-                          if os.path.normcase(f.get("_that") or "") not in da_co]
-    url_tay = {l["url"] for l in tay_link}
-    ra_link = tay_link + [l for l in ra_link if l["url"] not in url_tay]
-    for f in ra_file:
-        f.pop("_that", None)
-    return b, ra_file, ra_link
-
-
-def _cuoc_tai_lieu_tay(session_id: str, sess: dict):
-    """Tài liệu & link người dùng TỰ GẮN vào cuộc này, đã dựng đúng khuôn hàng của danh sách.
-
-    Trả về (files, links). Mỗi file mang thêm `_that` = đường dẫn thật đã giải, để bên gọi
-    khử trùng với danh sách máy đoán rồi mới bỏ đi trước khi trả cho giao diện.
-
-    Brain lấy từ PHIÊN chứ không phải tham số `brain` của URL (khác nhánh máy tự dò ở trên).
-    Đường dẫn ở đây được rào `_safe_path` duyệt theo brain của phiên lúc GẮN, nên giải nó
-    theo một brain khác là ra một file khác hoặc ra không có gì.
-
-    File đã dời/xoá vẫn Ở LẠI danh sách với `exists: false`, đúng luật của link markdown:
-    gắn tay là một cử chỉ cố ý, im lặng bỏ đi thì người dùng tưởng thao tác của mình bị nuốt.
-    """
-    store = get_store()
-    notes = store.session_asset_notes(session_id)   # 2026-11-13: one-line descriptions
-    brain = (sess.get("brain") or "brain").strip() or "brain"
-    broot = Path(_brain_root(brain)).resolve()
-    ra_f = []
-    for f in store.list_session_files(session_id):
-        duong = f.get("path") or ""
-        is_dir = duong.endswith("/")           # 2026-11-12: a whole folder, stored with a trailing "/"
-        rp, co = None, False
-        try:
-            # `_safe_serve_path` (không phải `_safe_path`): đây là đường ĐỌC, và trần duyệt có
-            # thể cao hơn gốc brain nên đường dẫn lưu theo trần lẫn theo gốc đều phải giải
-            # được. Cùng lý do như chỗ nạp file ghim của project.
-            rp = Path(_safe_serve_path(brain, duong))
-            co = rp.is_dir() if is_dir else rp.is_file()
-        except Exception:
-            rp = None
-        ten = f.get("name") or duong.replace("\\", "/").rstrip("/").split("/")[-1]
-        # Trần duyệt có thể CAO hơn gốc brain, nên file gắn tay chưa chắc nằm trong gốc brain.
-        # `_files_rel` ném ValueError ở đúng ca đó; rơi về đường dẫn đã lưu là đủ để hiện.
-        try:
-            hien = _files_rel(broot, rp) if rp else duong
+            shown = _files_rel(brain_dir, target)
         except ValueError:
-            hien = duong
-        if is_dir and hien and not hien.endswith("/"):
-            hien += "/"                        # the slash is what tells a folder from a file with no extension
-        ra_f.append({
-            "id": f.get("id"),
-            "path": duong,
-            "brain_path": hien,
-            "name": rp.name if rp else ten,
-            "label": ten,
-            "image": not is_dir and os.path.splitext(duong)[1].lower() in IMG_EXTS,
-            "dir": is_dir,
-            "exists": co,
-            "size": 0,
-            "ts": f.get("added_at") or 0,
-            "pinned": bool(f.get("pinned")),
-            "manual": True,
-            "description": (notes.get(("file", duong)) or {}).get("description", ""),
-            "_that": str(rp) if rp else duong,
-        })
-    ra_l = [{
-        "id": l.get("id"),
-        "url": l.get("url") or "",
-        "label": l.get("label") or "",
-        "ts": l.get("added_at") or 0,
-        "vai": "",
-        "pinned": bool(l.get("pinned")),
+            shown = stored                    # outside the brain root (ceiling above it): show what was saved
+    if is_folder and shown and not shown.endswith("/"):
+        shown += "/"                          # the slash tells a folder from an extensionless file
+    return {
+        "id": entry.get("id"),
+        "path": stored,
+        "brain_path": shown,
+        "name": target.name if target else fallback_name,
+        "label": fallback_name,
+        "image": (not is_folder) and os.path.splitext(stored)[1].lower() in IMG_EXTS,
+        "dir": is_folder,
+        "exists": present,
+        "size": 0,
+        "ts": entry.get("added_at") or 0,
+        "pinned": bool(entry.get("pinned")),
         "manual": True,
-        "description": (notes.get(("link", l.get("url") or "")) or {}).get("description", ""),
-    } for l in store.list_session_links(session_id)]
-    return ra_f, ra_l
+        "description": (notes.get(("file", stored)) or {}).get("description", ""),
+        "_real": str(target) if target else stored,
+    }
 
 
-# ── Thêm/gỡ/ghim tài liệu & link của MỘT cuộc trò chuyện ─────────────────────
-#
-# Brain LẤY TỪ PHIÊN (`sess["brain"]`), tuyệt đối không nhận từ client - y hệt luật của route
-# project: phiên thuộc đúng một brain và đường dẫn chỉ có nghĩa trong brain đó.
+def _manual_session_assets(session_id: str, sess: dict):
+    """(files, links) the owner attached to this chat by hand, shaped like the rows of the asset lists.
 
-def _cuoc_or_404(session_id: str):
-    s = get_store().get_session(session_id)
-    return s, (None if s else JSONResponse({"error": "not found"}, status_code=404))
+    The brain is the chat's own, never the one in the URL: the stored paths were checked against it when attached.
+    A file that has since moved or been deleted stays listed with `exists: false`, since dropping it silently would
+    look like the owner's action was lost."""
+    store = get_store()
+    notes = store.session_asset_notes(session_id)   # one-line descriptions keyed by (kind, ref)
+    brain_name = _session_brain_name(sess)
+    brain_dir = Path(_brain_root(brain_name)).resolve()
+    files = [_manual_file_row(entry, brain_name, brain_dir, notes) for entry in store.list_session_files(session_id)]
+    links = []
+    for entry in store.list_session_links(session_id):
+        url = entry.get("url") or ""
+        links.append({
+            "id": entry.get("id"),
+            "url": url,
+            "label": entry.get("label") or "",
+            "ts": entry.get("added_at") or 0,
+            "vai": "",
+            "pinned": bool(entry.get("pinned")),
+            "manual": True,
+            "description": (notes.get(("link", url)) or {}).get("description", ""),
+        })
+    return files, links
+
+
+# Attaching, removing and pinning the documents and links of ONE chat. The brain always comes from the stored chat and
+# never from the client, as with projects: a path only means something inside the brain the chat belongs to.
+
+def _session_or_404(session_id: str):
+    """(chat row, None) or (None, a 404 response)."""
+    row = get_store().get_session(session_id)
+    if row:
+        return row, None
+    return None, JSONResponse({"error": "not found"}, status_code=404)
+
+
+# Form values the pin switches send for "on".
+_PIN_ON_VALUES = ("1", "true", "True", "on")
+
+
+def _form_flag_on(value) -> bool:
+    return str(value).strip() in _PIN_ON_VALUES
+
+
+def _assets_full_reply(vi_what: str, en_what: str):
+    """400 answer for a chat that already holds the most documents or links it may have."""
+    cap = sessions.SESSION_ASSETS_MAX
+    text = localefmt.chu(f"Cuộc này đã gắn đủ {cap} {vi_what}", f"This chat already has the maximum of {cap} {en_what}")
+    return JSONResponse({"error": text}, status_code=400)
+
+
+def _http_url_refusal(url: str):
+    """400 answer unless `url` is http(s). Anything else (`javascript:`, `file:`) would show up as a clickable link."""
+    if re.match(r"^https?://", url, re.I):
+        return None
+    return JSONResponse({"error": localefmt.chu("URL phải bắt đầu bằng http:// hoặc https://",
+                                                "URL must start with http:// or https://")}, status_code=400)
 
 
 @app.post("/sessions/{session_id}/assets/files")
 def sessions_add_file(session_id: str, path: str = Form(...), name: str = Form("")):
-    sess, err = _cuoc_or_404(session_id)
-    if err:
-        return err
-    b = (sess.get("brain") or "brain").strip() or "brain"
+    row, missing = _session_or_404(session_id)
+    if missing:
+        return missing
     try:
-        # 2026-11-12: a file or a whole folder (`_asset_target`; a folder is stored with a trailing "/"). The EMPTY
-        # path, which resolves to the browse ceiling itself, is still refused there.
-        found = _asset_target(b, path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if not found:
+        target = _asset_target(_session_brain_name(row), path)   # a file or a folder; never the empty path
+    except ValueError as bad:
+        return JSONResponse({"error": str(bad)}, status_code=400)
+    if not target:
         return _asset_missing()
-    stored, real_name, is_dir = found
-    fid = get_store().add_session_file(session_id, stored, name or real_name)
-    if not fid:
-        return JSONResponse(
-            {"error": localefmt.chu(f"Cuộc này đã gắn đủ {sessions.SESSION_ASSETS_MAX} tài liệu",
-                                    f"This chat already has the maximum of {sessions.SESSION_ASSETS_MAX} documents")},
-            status_code=400)
-    return {"ok": True, "id": fid, "dir": is_dir}
+    stored, real_name, is_folder = target
+    new_id = get_store().add_session_file(session_id, stored, name or real_name)
+    if new_id:
+        return {"ok": True, "id": new_id, "dir": is_folder}
+    return _assets_full_reply("tài liệu", "documents")
 
 
 @app.post("/sessions/{session_id}/assets/describe")
 def sessions_describe_asset(session_id: str, kind: str = Form(...), ref: str = Form(...), description: str = Form("")):
-    """One line saying what a document attached to this chat holds (2026-11-13). A team keeps its documents in its chat,
-    so this is also where a team document gets its description. Only a document attached by hand has a row to describe."""
-    sess, err = _cuoc_or_404(session_id)
-    if err:
-        return err
-    refused = _project_text_refused(description)
-    if refused:
-        return refused
-    if not get_store().set_session_asset_note(session_id, kind, ref, description, source="owner"):
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return {"ok": True}
+    """Save the owner's one-line description of a document or link attached to this chat by hand. Team documents live in
+    the team's chat, so they are described here too."""
+    _row, missing = _session_or_404(session_id)
+    if missing:
+        return missing
+    refusal = _project_text_refused(description)
+    if refusal:
+        return refusal
+    saved = get_store().set_session_asset_note(session_id, kind, ref, description, source="owner")
+    return {"ok": True} if saved else JSONResponse({"error": "not found"}, status_code=404)
 
 
 @app.post("/sessions/{session_id}/assets/files/{file_id}/delete")
 def sessions_del_file(session_id: str, file_id: str):
-    """GỠ KHỎI CUỘC, KHÔNG xoá file trên đĩa. File nằm trong brain và có đời sống riêng."""
-    sess, err = _cuoc_or_404(session_id)
-    if err:
-        return err
-    return {"ok": get_store().remove_session_file(session_id, file_id)}
+    """Detach a document from the chat. The file itself stays on disk, it belongs to the brain."""
+    _row, missing = _session_or_404(session_id)
+    return missing or {"ok": get_store().remove_session_file(session_id, file_id)}
 
 
 @app.post("/sessions/{session_id}/assets/files/{file_id}/pin")
 def sessions_pin_file(session_id: str, file_id: str, pinned: str = Form("1")):
-    sess, err = _cuoc_or_404(session_id)
-    if err:
-        return err
-    on = str(pinned).strip() in ("1", "true", "True", "on")
-    return {"ok": get_store().set_session_file_pinned(session_id, file_id, on), "pinned": on}
+    _row, missing = _session_or_404(session_id)
+    if missing:
+        return missing
+    want = _form_flag_on(pinned)
+    return {"ok": get_store().set_session_file_pinned(session_id, file_id, want), "pinned": want}
 
 
 @app.post("/sessions/{session_id}/assets/links")
 def sessions_add_link(session_id: str, url: str = Form(...), label: str = Form("")):
-    sess, err = _cuoc_or_404(session_id)
-    if err:
-        return err
-    u = (url or "").strip()
-    # Chỉ nhận http/https, cùng lý do như route link của project: không rào thì `javascript:`
-    # hay `file:` lọt vào danh sách rồi hiện thành liên kết bấm được ngay trong giao diện.
-    if not re.match(r"^https?://", u, re.I):
-        return JSONResponse({"error": localefmt.chu("URL phải bắt đầu bằng http:// hoặc https://",
-                                                    "URL must start with http:// or https://")},
-                            status_code=400)
-    lid = get_store().add_session_link(session_id, u, label)
-    if not lid:
-        return JSONResponse(
-            {"error": localefmt.chu(f"Cuộc này đã gắn đủ {sessions.SESSION_ASSETS_MAX} link",
-                                    f"This chat already has the maximum of {sessions.SESSION_ASSETS_MAX} links")},
-            status_code=400)
-    return {"ok": True, "id": lid}
+    _row, missing = _session_or_404(session_id)
+    if missing:
+        return missing
+    clean = (url or "").strip()
+    refusal = _http_url_refusal(clean)
+    if refusal:
+        return refusal
+    new_id = get_store().add_session_link(session_id, clean, label)
+    if new_id:
+        return {"ok": True, "id": new_id}
+    return _assets_full_reply("link", "links")
 
 
 @app.post("/sessions/{session_id}/assets/links/{link_id}/delete")
 def sessions_del_link(session_id: str, link_id: str):
-    sess, err = _cuoc_or_404(session_id)
-    if err:
-        return err
-    return {"ok": get_store().remove_session_link(session_id, link_id)}
+    _row, missing = _session_or_404(session_id)
+    return missing or {"ok": get_store().remove_session_link(session_id, link_id)}
 
 
 @app.post("/sessions/{session_id}/assets/links/{link_id}/pin")
 def sessions_pin_link(session_id: str, link_id: str, pinned: str = Form("1")):
-    sess, err = _cuoc_or_404(session_id)
-    if err:
-        return err
-    on = str(pinned).strip() in ("1", "true", "True", "on")
-    return {"ok": get_store().set_session_link_pinned(session_id, link_id, on), "pinned": on}
+    _row, missing = _session_or_404(session_id)
+    if missing:
+        return missing
+    want = _form_flag_on(pinned)
+    return {"ok": get_store().set_session_link_pinned(session_id, link_id, want), "pinned": want}
 
 
 @app.post("/sessions/{session_id}/rename")
@@ -27271,15 +27288,10 @@ def sessions_rename(session_id: str, title: str = Form(...)):
     return {"ok": True}
 
 
-@app.post("/sessions/{session_id}/delete")
-async def sessions_delete(session_id: str):
-    store = get_store()
-    # The files sent in this chat go with it (chat_delete_files). Read them while the messages still exist.
-    own_files = await asyncio.to_thread(_chat_files_before_delete, store, session_id)
-    store.delete(session_id)
-    warm_pool.POOL.forget(session_id)   # its warm engine process and prewarm recipe go with it
-    # terminal của engine API giữ tiến trình nền, thư mục và biến môi trường theo phiên,
-    # kho mốc khôi phục giữ ref theo phiên. Phiên mất thì dọn theo, kẻo dev server chạy mãi.
+async def _drop_session_side_state(session_id: str) -> None:
+    """Clean what other parts keep per chat once the chat itself is gone. Every step is best effort."""
+    # The API engines' terminal keeps background processes, a folder and env vars per chat, and the checkpoint store
+    # keeps refs per chat; left behind, a dev server would run forever.
     try:
         import coding_terminal
         import coding_checkpoint
@@ -27287,338 +27299,364 @@ async def sessions_delete(session_id: str):
         await asyncio.to_thread(coding_checkpoint.don_phien, session_id)
     except Exception:
         pass
-    # the chat's GitHub worktrees go with it, except one still holding unsaved or unpushed work.
+    # GitHub worktrees of the chat go too, except one that still holds unsaved or unpushed work.
     try:
         import github_repos
         import github_store
         await asyncio.to_thread(github_repos.forget_session, session_id)
         await asyncio.to_thread(github_store.store().delete_session, session_id)
-    except Exception as e:  # noqa: BLE001
-        print(f"[github forget] {type(e).__name__}: {e}", file=sys.stderr)
-    # Phase 8 state is a disposable projection; purge it with the source transcript.
+    except Exception as exc:  # noqa: BLE001
+        print(f"[github forget] {type(exc).__name__}: {exc}", file=sys.stderr)
+    # The adaptive context state is only a projection of the transcript, so it goes with it.
     if _ADAPTIVE_CONTEXT is not None:
         try:
             _ADAPTIVE_CONTEXT.state.delete(session_id)
         except Exception:
             pass
-    gone = await asyncio.to_thread(chat_delete_files.remove_unused, store, own_files, STAGING, _pending_work_texts)
-    if gone.get("files"):
-        print(f"[chat delete] {session_id}: removed {gone['files']} sent files, {gone['bytes'] // 1024} KB", file=sys.stderr)
-    return {"ok": True, "files_removed": gone.get("files", 0)}
+
+
+@app.post("/sessions/{session_id}/delete")
+async def sessions_delete(session_id: str):
+    store = get_store()
+    # Files sent in this chat are deleted with it, so collect them while its messages can still be read.
+    sent = await asyncio.to_thread(_chat_files_before_delete, store, session_id)
+    store.delete(session_id)
+    warm_pool.POOL.forget(session_id)   # drops its warm engine process and prewarm recipe
+    await _drop_session_side_state(session_id)
+    removed = await asyncio.to_thread(chat_delete_files.remove_unused, store, sent, STAGING, _pending_work_texts)
+    count = removed.get("files", 0)
+    if removed.get("files"):
+        print(f"[chat delete] {session_id}: removed {removed['files']} sent files, {removed['bytes'] // 1024} KB",
+              file=sys.stderr)
+    return {"ok": True, "files_removed": count}
 
 
 def _chat_files_before_delete(store, session_id: str) -> dict:
-    """{name: (path, mtime)} of the staged files a chat's messages point at, read before the chat is deleted. {} on any
-    error: the files then stay for the staging sweep, never fail the delete."""
+    """Staged files the chat's messages refer to, as {name: (path, mtime)}, read just before the delete. Any failure
+    gives {}: those files are then left for the staging sweep and the delete still goes through."""
     try:
-        return chat_delete_files.files_of(store.message_texts(session_id), STAGING)
-    except Exception as e:  # noqa: BLE001
-        print(f"[chat delete] reading the sent files failed: {type(e).__name__}: {e}", file=sys.stderr)
+        texts = store.message_texts(session_id)
+        return chat_delete_files.files_of(texts, STAGING)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[chat delete] reading the sent files failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return {}
 
 
 def _pending_work_texts() -> list:
-    """Texts of background work that may still use a file sent in a chat: Kanban tasks not finished, and every brain's
-    reminders and loops. Raises when one cannot be read, so the chat delete keeps every file rather than guess."""
-    out = list(tasks_feature.store.open_task_texts())
-    for brain in _background_brains():
-        naota = Path(brain) / "Naota"
-        reminders = naota / "reminders.json"
-        if reminders.is_file():
-            out.append(reminders.read_text(encoding="utf-8", errors="replace"))
-        loops = naota / "loops"
-        if loops.is_dir():
-            out.extend(f.read_text(encoding="utf-8", errors="replace") for f in sorted(loops.glob("*.md")) if f.is_file())
-    return out
+    """Text of every piece of background work that could still need a file sent in a chat: unfinished Kanban tasks
+    plus the reminders and loops of every brain. A read error propagates, so the delete keeps all files instead."""
+    collected = list(tasks_feature.store.open_task_texts())
+    for root in _background_brains():
+        naota_dir = Path(root) / "Naota"
+        candidates = [naota_dir / "reminders.json"]
+        loop_dir = naota_dir / "loops"
+        if loop_dir.is_dir():
+            candidates += sorted(loop_dir.glob("*.md"))
+        collected += [item.read_text(encoding="utf-8", errors="replace") for item in candidates if item.is_file()]
+    return collected
+
+
+def _form_switch(value) -> bool:
+    """A history-menu switch sent as a form field: anything but "0", "false" or blank means on."""
+    return str(value).strip() not in ("0", "false", "")
 
 
 @app.post("/sessions/{session_id}/pin")
 def sessions_pin(session_id: str, pinned: str = Form("1")):
-    """Ghim hội thoại lên đầu danh sách (hoặc bỏ ghim khi pinned=0)."""
-    get_store().set_pinned(session_id, str(pinned).strip() not in ("0", "false", ""))
+    """Pin a chat to the top of the history list; pinned=0 unpins it."""
+    get_store().set_pinned(session_id, _form_switch(pinned))
     return {"ok": True}
 
 
 @app.post("/sessions/{session_id}/archive")
 def sessions_archive(session_id: str, archived: str = Form("1")):
-    """Archive a chat (history menu): it leaves the list but keeps every message, so Naota still remembers
-    it and search still finds it. archived=0 brings it back. A new message from a person also brings it back
-    (SessionStore.append_message)."""
-    on = str(archived).strip() not in ("0", "false", "")
-    get_store().archive(session_id, on)
-    return {"ok": True, "archived": on}
+    """Archive a chat from the history menu, or bring it back with archived=0. Its messages are all kept, so memory and
+    search still see it, and a new message from a person unarchives it by itself (SessionStore.append_message)."""
+    hide = _form_switch(archived)
+    get_store().archive(session_id, hide)
+    return {"ok": True, "archived": hide}
 
 
 @app.post("/sessions/{session_id}/unread")
 def sessions_unread(session_id: str):
-    """"Mark as unread" from the history menu: the red dot comes back until the chat is opened again."""
-    return {"ok": True, "unread": get_store().mark_unread(session_id)}
+    """History menu "Mark as unread": the red dot stays until the chat is opened again."""
+    flagged = get_store().mark_unread(session_id)
+    return {"ok": True, "unread": flagged}
 
 
 @app.post("/sessions/{session_id}/read")
 async def sessions_read(session_id: str):
-    """The owner has this chat on screen: its replies so far are read, so the red dot on its row in every
-    history list goes out. Other open tabs hear `session_read` and clear the same dot."""
+    """The owner is looking at this chat, so its replies count as read. When the chat was unread, a `session_read`
+    event tells the other open tabs to clear the dot on its history row as well."""
     store = get_store()
 
-    def _do():
-        was = store.is_unread(session_id)
+    def _consume() -> bool:
+        had_unread = store.is_unread(session_id)
         store.mark_read(session_id)
-        return was
-    was = await asyncio.to_thread(_do)
-    if was:
+        return had_unread
+    had_unread = await asyncio.to_thread(_consume)
+    if had_unread:
         try:
             await _CHAT_RUNTIME.publish({"type": "session_read", "session_id": session_id})
-        except Exception as e:  # noqa: BLE001 - the dot then clears on the next list refresh
-            print(f"[sessions] session_read WebSocket: {type(e).__name__}: {e}", file=sys.stderr)
-    return {"ok": True, "was_unread": was}
+        except Exception as exc:  # noqa: BLE001 - other tabs then clear the dot on their next list refresh
+            print(f"[sessions] session_read WebSocket: {type(exc).__name__}: {exc}", file=sys.stderr)
+    return {"ok": True, "was_unread": had_unread}
+
+
+def _route_view_logged(model_cfg: dict, row: dict):
+    """(True, `_route_view(...)`), or (False, None) after logging a failure; the chip then shows the chosen model."""
+    try:
+        return True, _route_view(model_cfg, row)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[route view] {type(exc).__name__}: {exc}", file=sys.stderr)
+        return False, None
 
 
 @app.get("/chat/route")
 async def chat_route():
-    """Where the first turn of a new chat would run: the model bar of an empty chat asks this, so its
-    chip shows a fallback card while the main one is out of quota. A chat with a session reads `route` from its meta."""
-    def _view():
-        try:
-            return _route_view(cfgmod.read_settings().get("model", {}), {})
-        except Exception as e:  # noqa: BLE001 - the chip then shows the chosen model, as before
-            print(f"[route view] {type(e).__name__}: {e}", file=sys.stderr)
-            return {}
-    return await asyncio.to_thread(_view)
+    """The model the first turn of a brand new chat would run on, for the model bar of an empty chat (it shows a
+    fallback card while the main one is out of quota). Existing chats get the same thing as `route` in their meta."""
+    def _compute():
+        worked, view = _route_view_logged(cfgmod.read_settings().get("model", {}), {})
+        return view if worked else {}
+    return await asyncio.to_thread(_compute)
 
 
 @app.get("/sessions/{session_id}/meta")
 async def sessions_meta(session_id: str):
-    """Performance: asked on every chat open; its reads run in a worker thread, off the event loop."""
+    """Asked each time a chat opens, so the reads happen on a worker thread rather than the event loop."""
     return await asyncio.to_thread(_sessions_meta_sync, session_id)
 
 
-def _sessions_meta_sync(session_id: str):
-    """Row phiên KHÔNG kèm messages - cho model bar hỏi 'phiên này ghim model gì' mà
-    không phải kéo cả hội thoại về (GET /sessions/{id} trả nguyên cả messages).
-
-    Kèm `pin_ok`: ghim còn dùng được không (provider còn tồn tại + còn key). Server
-    rơi về mặc định chung khi ghim hỏng, nên UI mà cứ vẽ 'ghim' theo DB là hai tầng
-    nói hai chuyện khác nhau - cờ này để thanh model nói đúng sự thật."""
-    sess = get_store().get_session(session_id)
-    if not sess:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    if naota_core.is_core_channel(sess.get("channel")):
-        # a Naota Core chat shows the pin of Naota Core, not an old stamp of this one chat.
-        _cp = _core_pin(cfgmod.read_settings().get("model", {}))
-        sess["pinned_provider"], sess["pinned_model"] = _cp.get("provider") or None, _cp.get("model") or None
-    else:
-        # An assistant's chat the owner never picked a model in shows the assistant's current model, or
-        # the assistant's chat pin. `pin_source` tells the chip which one it is.
-        _ar = _agent_chat_row(sess, cfgmod.read_settings().get("model", {}))
-        sess["pinned_provider"], sess["pinned_model"] = _ar.get("pinned_provider") or None, _ar.get("pinned_model") or None
-        if _ar.get("pin_source") is not None:
-            sess["pin_source"] = _ar["pin_source"]
-    pp = (sess.get("pinned_provider") or "").strip()
-    if pp:
-        sess["pin_ok"], lim_until = _pin_health(cfgmod.read_settings().get("model", {}), pp)
-        if lim_until:
-            sess["pin_limited_until"] = lim_until
-    # an assistant's chat tells the model bar whose reasoning level it shows and changes.
-    _p = workflow_chat.persona_cua_phien(sess)
-    if _p and _p[0] == "agent":
-        # Always an assistant's chat for the model bar: before, an agent file it could not read here (another
-        # spelling of the brain) left `agent_slug` out, and the level chip of that chat changed the MAIN chat's level.
-        sess["agent_slug"], sess["agent_reasoning"] = _p[1], AGENT_REASONING_DEFAULT
-        try:
-            _m = _read_md(_agents_dir(sess.get("brain") or "brain") / f"{_p[1]}.md")[0]
-            sess["agent_reasoning"] = _agent_reasoning(_m)
-        except Exception:  # noqa: BLE001
-            pass
-        # The level pinned for chatting with this assistant wins over its settings, in the chip too.
-        _lv = _agent_chat_level(cfgmod.read_settings().get("model", {}), sess)
-        if _lv:
-            sess["agent_reasoning"], sess["agent_reasoning_pinned"] = _lv, True
-    elif naota_core.is_core_channel(sess.get("channel")):
-        # a Naota Core chat is an assistant's chat for the level chip too, with its own level.
-        sess["agent_slug"] = naota_core.SLUG
-        sess["agent_reasoning"] = _core_reasoning(cfgmod.read_settings().get("model", {}))
-    # the model the next turn of this chat really runs on, so the chip is right on opening a chat
-    # (a fallback card while the chosen one is out of quota) and goes back by itself once the quota returns.
+def _meta_agent_reasoning(row: dict, slug: str, model_cfg: dict) -> None:
+    """Fill the reasoning fields of an assistant's chat: the level in its agent file, unless a level was pinned for
+    chatting with it, which wins in the chip as it does in the turn."""
+    # Always marked as an assistant's chat, even when its file cannot be read here (a different spelling of the
+    # brain): without `agent_slug` the chip would change the MAIN chat's level instead.
+    row["agent_slug"] = slug
+    row["agent_reasoning"] = AGENT_REASONING_DEFAULT
     try:
-        sess["route"] = _route_view(cfgmod.read_settings().get("model", {}), sess)
-    except Exception as e:  # noqa: BLE001 - the chip then shows the chosen model, as before
-        print(f"[route view] {type(e).__name__}: {e}", file=sys.stderr)
-    return sess
+        front = _read_md(_agents_dir(row.get("brain") or "brain") / f"{slug}.md")[0]
+        row["agent_reasoning"] = _agent_reasoning(front)
+    except Exception:  # noqa: BLE001
+        pass
+    pinned_level = _agent_chat_level(model_cfg, row)
+    if pinned_level:
+        row["agent_reasoning"] = pinned_level
+        row["agent_reasoning_pinned"] = True
+
+
+def _sessions_meta_sync(session_id: str):
+    """A chat's row WITHOUT its messages, for the model bar (GET /sessions/{id} would bring the whole conversation).
+
+    On top of the row: the pin that really applies (Naota Core and assistant chats have their own), `pin_ok` and
+    `pin_limited_until` because the server quietly falls back when a pin is broken, the reasoning level of an assistant
+    chat, and `route`, the card the next turn runs on (a fallback while the chosen one is out of quota)."""
+    row = get_store().get_session(session_id)
+    if not row:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    model_cfg = cfgmod.read_settings().get("model", {})
+    core_chat = naota_core.is_core_channel(row.get("channel"))
+    if core_chat:
+        # Naota Core chats show Naota Core's pin, never an older stamp left on the chat.
+        core = _core_pin(model_cfg)
+        row["pinned_provider"] = core.get("provider") or None
+        row["pinned_model"] = core.get("model") or None
+    else:
+        # A chat with an assistant the owner never picked a model in shows the assistant's model or its chat pin;
+        # `pin_source` tells the chip which.
+        shown = _agent_chat_row(row, model_cfg)
+        row["pinned_provider"] = shown.get("pinned_provider") or None
+        row["pinned_model"] = shown.get("pinned_model") or None
+        if shown.get("pin_source") is not None:
+            row["pin_source"] = shown["pin_source"]
+    pinned = (row.get("pinned_provider") or "").strip()
+    if pinned:
+        healthy, limited_until = _pin_health(model_cfg, pinned)
+        row["pin_ok"] = healthy
+        if limited_until:
+            row["pin_limited_until"] = limited_until
+    persona = workflow_chat.persona_cua_phien(row)
+    if persona and persona[0] == "agent":
+        _meta_agent_reasoning(row, persona[1], model_cfg)
+    elif core_chat:
+        # Naota Core is an assistant for the level chip too, with a level of its own.
+        row["agent_slug"] = naota_core.SLUG
+        row["agent_reasoning"] = _core_reasoning(model_cfg)
+    worked, view = _route_view_logged(model_cfg, row)
+    if worked:
+        row["route"] = view
+    return row
 
 
 @app.post("/agents/{slug}/reasoning")
 async def agent_set_reasoning(slug: str, level: str = Form(...), brain: str = Form("brain")):
-    """Set one assistant's reasoning level, from its settings or the model bar of its chat. Only this key of
-    the frontmatter changes, under the same lock as the other agent writes."""
+    """Change one assistant's reasoning level (its settings or the model bar of its chat). Only the `reasoning` key of
+    the frontmatter is rewritten, under the lock every agent write takes."""
     if not skill_router.valid_file_slug(slug):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Trợ lý không hợp lệ", "Invalid assistant")}, status_code=400)
+        return JSONResponse({"ok": False, "error": localefmt.chu("Trợ lý không hợp lệ", "Invalid assistant")},
+                            status_code=400)
     if level not in engine.REASONING_LEVELS:
         return JSONResponse({"ok": False, "error": localefmt.chu("Mức suy luận không hợp lệ", "Invalid reasoning level")},
                             status_code=400)
+    done = {"ok": True, "slug": slug, "reasoning": level}
     if naota_core.is_core_slug(slug):
-        # Naota Core keeps its level in settings (no agent file of its own), apart from the main chat's `reasoning`.
+        # Naota Core has no agent file: its level lives in settings, separate from the main chat's `reasoning`.
         await asyncio.to_thread(cfgmod.update_settings, {"model": {"core_reasoning": level}})
-        return {"ok": True, "slug": slug, "reasoning": level}
-    path = _agents_dir(brain) / f"{slug}.md"
+        return done
+    agent_file = _agents_dir(brain) / f"{slug}.md"
 
-    def _luu():
+    def _write_level():
         with _AGENT_META_LOCK:
-            if not path.is_file():
+            if not agent_file.is_file():
                 return JSONResponse({"ok": False, "error": localefmt.chu("Không tìm thấy trợ lý", "Assistant not found")},
                                     status_code=404)
-            meta, body = _read_md(path)
-            meta = dict(meta or {})
-            meta["reasoning"] = level
-            _write_md(path, meta, body)
-            return {"ok": True, "slug": slug, "reasoning": level}
-    return await asyncio.to_thread(_luu)
+            front, body = _read_md(agent_file)
+            _write_md(agent_file, {**(front or {}), "reasoning": level}, body)
+            return done
+    return await asyncio.to_thread(_write_level)
 
 
 async def _pin_chat_model(session_id: str, provider: str, model: str, brain=None, agent_pin: bool = False,
                           lift_lock: bool = True) -> dict:
-    """Pin one chat's model, what the chat's model bar does (empty provider = follow the main model again). Shared by
-    POST /sessions/{id}/model and Naota Gate (chat_bridge: the outside AI picks the model for the chat it writes in).
-    A failure comes back as {"ok": False, "status", "error"}.
+    """Pin the model of one chat, as its model bar does; an empty provider goes back to following the main model.
+    Used by POST /sessions/{id}/model and by Naota Gate, where an outside AI picks the model of the chat it writes in.
+    Failures come back as {"ok": False, "status", "error"}.
 
-    A Naota Core chat pins Naota Core as a whole (`model.core_provider/core_model`), see `_core_pin`.
-    `agent_pin` (the owner's own pick on the chip) in a partner's chat also sets that partner's chat pin, so
-    its next chats open on it; an empty provider clears both, back to the model in the partner's settings. Background
-    work keeps the partner's own model either way."""
-    prov = (provider or "").strip()
-    if prov and not _provider_def(prov):
-        return {"ok": False, "status": 400, "error": localefmt.chu(f"provider không tồn tại: {prov}",
-                                                                   f"provider does not exist: {prov}")}
-    if prov:
-        # Picking a model in the chat bar means "use this one": its old quota mark goes. An outside AI picking it through
-        # Naota Gate (`lift_lock=False`) never lifts a pause the provider's lock set (plan_ban): only the owner does.
-        _clear_pin_limit(prov, lift_lock=lift_lock)
-    _row = get_store().get_session(session_id)
-    if _row and naota_core.is_core_channel(_row.get("channel")):
-        _cp = await _set_core_pin(prov, model)
-        if (_row.get("pinned_provider") or "").strip():
-            get_store().set_pinned_model(session_id, "", "")   # an older stamp of this chat must not show as a pin
-        return {"ok": True, "pinned_provider": _cp["provider"] or None, "pinned_model": _cp["model"] or None, "scope": "core"}
-    if not get_store().set_pinned_model(session_id, prov, model, brain=brain, by_owner=bool(prov)):
+    In a Naota Core chat the pin is Naota Core's as a whole (`model.core_provider/core_model`, see `_core_pin`). With
+    `agent_pin` (the owner's own choice on the chip) in an assistant's chat, the assistant's chat pin follows too, so
+    its next chats open on it; an empty provider clears both and the assistant's settings apply again. Background work
+    of the assistant always keeps the model in its settings."""
+    chosen = (provider or "").strip()
+    if chosen:
+        if not _provider_def(chosen):
+            return {"ok": False, "status": 400, "error": localefmt.chu(f"provider không tồn tại: {chosen}",
+                                                                       f"provider does not exist: {chosen}")}
+        # Choosing a model means "use this one", so its old quota mark is dropped. A pause set by the provider's lock
+        # (plan_ban) is lifted only by the owner: Naota Gate passes lift_lock=False.
+        _clear_pin_limit(chosen, lift_lock=lift_lock)
+    row = get_store().get_session(session_id)
+    if row and naota_core.is_core_channel(row.get("channel")):
+        core = await _set_core_pin(chosen, model)
+        if (row.get("pinned_provider") or "").strip():
+            get_store().set_pinned_model(session_id, "", "")   # an old stamp on this chat must not look like a pin
+        return {"ok": True, "pinned_provider": core["provider"] or None, "pinned_model": core["model"] or None,
+                "scope": "core"}
+    if not get_store().set_pinned_model(session_id, chosen, model, brain=brain, by_owner=bool(chosen)):
         return {"ok": False, "status": 404, "error": localefmt.chu("phiên không tồn tại", "session does not exist")}
-    out = {"ok": True, "pinned_provider": prov or None, "pinned_model": (model or "").strip() or None}
-    persona = workflow_chat.persona_cua_phien(_row) if (_row and agent_pin) else None
-    if persona and persona[0] == "agent":
-        abrain = _row.get("brain") or brain or "brain"
-        if prov:
-            await asyncio.to_thread(_set_agent_chat_pin, abrain, persona[1], prov, model)
-        else:
-            # "Follow the assistant's settings" brings back its model AND its thinking level, in this
-            # window and in every chat with it that has no pick of its own.
-            await asyncio.to_thread(_clear_agent_chat_pins, abrain, persona[1])
-            await asyncio.to_thread(get_store().set_pinned_reasoning, session_id, "")
-        out["scope"] = "agent"
-    return out
+    result = {"ok": True, "pinned_provider": chosen or None, "pinned_model": (model or "").strip() or None}
+    if not (row and agent_pin):
+        return result
+    persona = workflow_chat.persona_cua_phien(row)
+    if not persona or persona[0] != "agent":
+        return result
+    agent_brain = row.get("brain") or brain or "brain"
+    if chosen:
+        await asyncio.to_thread(_set_agent_chat_pin, agent_brain, persona[1], chosen, model)
+    else:
+        # Following the assistant's settings again restores its model AND its thinking level, here and in every chat
+        # with it that made no choice of its own.
+        await asyncio.to_thread(_clear_agent_chat_pins, agent_brain, persona[1])
+        await asyncio.to_thread(get_store().set_pinned_reasoning, session_id, "")
+    result["scope"] = "agent"
+    return result
+
+
+def _optional_brain_key(brain: str):
+    """The brain key of a form field, or None when the field is blank."""
+    return _brain_key(brain) if (brain or "").strip() else None
 
 
 @app.post("/sessions/{session_id}/model")
 async def sessions_set_model(session_id: str, provider: str = Form(""),
                              model: str = Form(""), brain: str = Form("")):
-    """Ghim model riêng cho phiên (provider rỗng = gỡ ghim, quay về mặc định chung).
+    """Pin a model for this chat only; an empty provider removes the pin.
 
-    Có `brain` thì tạo hàng nếu phiên chưa tồn tại - dashboard mint id phía client nên
-    user có thể đổi model trước cả tin nhắn đầu tiên (cùng khuôn /sessions/{id}/project).
-    CHỦ Ý không đi qua _set_main_model: hàm đó ghi mốc nhật ký usage cho việc đổi bộ não
-    TOÀN CỤC, ghim theo phiên mà đi qua đó là rác hoá biểu đồ token."""
-    out = await _pin_chat_model(session_id, provider, model,
-                                brain=_brain_key(brain) if (brain or "").strip() else None, agent_pin=True)
-    if not out.get("ok"):
-        return JSONResponse({"error": out["error"]}, status_code=out["status"])
-    return out
+    With `brain` the row is created when missing, because the dashboard makes chat ids itself and the model can be
+    changed before the first message is sent. This does not go through _set_main_model on purpose: that one logs a
+    usage mark for switching the GLOBAL brain, and a per-chat pin there would litter the token chart."""
+    outcome = await _pin_chat_model(session_id, provider, model, brain=_optional_brain_key(brain), agent_pin=True)
+    if outcome.get("ok"):
+        return outcome
+    return JSONResponse({"error": outcome["error"]}, status_code=outcome["status"])
 
 
 @app.post("/sessions/{session_id}/reasoning")
 async def sessions_set_reasoning(session_id: str, level: str = Form(""), brain: str = Form("")):
-    """Ghim mức suy nghĩ cho MỘT cửa sổ chat (rỗng = gỡ, theo lại cài đặt). "khi chat riêng với agent
-    thì phải sử dụng model và mức suy nghĩ theo cửa sổ chat của chat đó", và các cửa sổ không nhảy chéo sang nhau. Không
-    đụng cài đặt chung, thẻ model hay file của trợ lý."""
-    lv = (level or "").strip()
-    if lv and lv not in engine.REASONING_LEVELS:
+    """Pin the thinking level of ONE chat window (empty clears it and the settings apply again), so windows never pick
+    up each other's level. Global settings, the model card and the assistant's file stay untouched."""
+    wanted = (level or "").strip()
+    if wanted and wanted not in engine.REASONING_LEVELS:
         return JSONResponse({"error": localefmt.chu("mức suy nghĩ không hợp lệ", "invalid reasoning level")},
                             status_code=400)
-    ok = await asyncio.to_thread(get_store().set_pinned_reasoning, session_id, lv,
-                                 brain=_brain_key(brain) if (brain or "").strip() else None)
-    if not ok:
+    saved = await asyncio.to_thread(get_store().set_pinned_reasoning, session_id, wanted, brain=_optional_brain_key(brain))
+    if not saved:
         return JSONResponse({"error": localefmt.chu("phiên không tồn tại", "session does not exist")}, status_code=404)
-    out = {"ok": True, "pinned_reasoning": lv or None}
-    #: in a chat with an assistant the level picked also becomes
-    # that assistant's chat level, so its next chats open on it. Its background work keeps the level in its settings.
+    result = {"ok": True, "pinned_reasoning": wanted or None}
+    # In an assistant's chat the level also becomes that assistant's chat level for its next chats; its background
+    # work keeps the level in its settings.
     row = get_store().get_session(session_id) or {}
     persona = workflow_chat.persona_cua_phien(row)
     if persona and persona[0] == "agent":
-        await asyncio.to_thread(_set_agent_chat_reasoning, row.get("brain") or brain or "brain", persona[1], lv)
-        out["scope"] = "agent"
-    return out
+        await asyncio.to_thread(_set_agent_chat_reasoning, row.get("brain") or brain or "brain", persona[1], wanted)
+        result["scope"] = "agent"
+    return result
 
 
 @app.post("/sessions/{session_id}/project")
 def sessions_set_project(session_id: str, project_id: str = Form(""),
                                brain: str = Form("")):
-    """Xếp hội thoại vào project (project_id rỗng = gỡ khỏi nhóm).
+    """Put a chat into a project, or take it out with an empty project_id.
 
-    Có `brain` thì tạo hàng nếu hội thoại chưa kịp tồn tại: dashboard mint id ở phía client
-    ngay lúc bấm gửi, nên đây là cách duy nhất để chat mới tạo trong lúc đang mở một project
-    rơi đúng vào project đó ngay từ tin nhắn đầu. Xem sessions.set_project.
-    """
-    pid = (project_id or "").strip()
+    With `brain` a missing row is created: the dashboard makes the chat id when Send is pressed, so this is how a new
+    chat started inside an open project lands in it from its first message (see sessions.set_project)."""
+    target = (project_id or "").strip()
     store = get_store()
-    if pid and not store.get_project(pid):
+    if target and not store.get_project(target):
         return JSONResponse({"error": localefmt.chu("project không tồn tại", "project does not exist")}, status_code=404)
-    if not store.set_project(session_id, pid,
-                             brain=_brain_key(brain) if (brain or "").strip() else None):
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return {"ok": True}
+    if store.set_project(session_id, target, brain=_optional_brain_key(brain)):
+        return {"ok": True}
+    return JSONResponse({"error": "not found"}, status_code=404)
 
 
 # ============================================================
-# Project = nhóm hội thoại người dùng tự gom. Xoá project chỉ GỠ NHÃN, không xoá hội thoại.
+# Projects are groups of chats the owner makes. Deleting one only removes the label; the chats stay.
 # ============================================================
 @app.get("/projects")
 def projects_list(brain: str = Query(None), skip: str = Query(""), channel: str = Query(""), bots: int = Query(0)):
-    """`ungrouped_unread`: unread chats in no project, the dot on "Chưa xếp nhóm" (2026-11-20). `skip`: chats still
-    running or open on screen, left out of every unread count (_unread_skip).
+    """Projects of a brain, plus `ungrouped_unread` (unread chats outside every project, the dot on "Chưa xếp nhóm")
+    and the state of the auto-project switch. `skip` lists chats still running or open on screen, which no unread count
+    includes (_unread_skip).
 
-    `channel` / `bots` (one assistant working on several projects):
-    the counts of ONE history column on the Partners page, the same pair `GET /sessions` takes, so the number next to a
-    project is the number of that assistant's chats the column shows once it is picked."""
-    store = get_store()
-    ids = _unread_skip(skip)
-    ch = (channel or "").strip() or None
-    also = _agent_history_channels(brain, ch) if (ch and bots) else []
+    `channel` and `bots` scope the counts to ONE history column of the Partners page, the same pair `GET /sessions`
+    takes, so a project's number matches what that assistant's column lists once the project is picked."""
     import project_match
-    return {"projects": store.list_projects(brain=brain, skip=ids, channel=ch, also_channels=also),
-            "ungrouped_unread": store.count_unread(brain=_brain_keys(brain), project="none", skip=ids,
-                                                   channel=ch, also_channels=also),
-            # The "Put chats in projects by themselves" switch of the project menu.
-            "auto_project": project_match.auto_on()}
+    store = get_store()
+    hidden = _unread_skip(skip)
+    column = (channel or "").strip() or None
+    extra = _agent_history_channels(brain, column) if (column and bots) else []
+    groups = store.list_projects(brain=brain, skip=hidden, channel=column, also_channels=extra)
+    loose = store.count_unread(brain=_brain_keys(brain), project="none", skip=hidden, channel=column,
+                               also_channels=extra)
+    return {"projects": groups, "ungrouped_unread": loose, "auto_project": project_match.auto_on()}
 
 
 @app.post("/projects")
 def projects_create(name: str = Form(...), icon: str = Form(""),
                           brain: str = Form("brain")):
-    if not (name or "").strip():
-        return JSONResponse({"error": localefmt.chu("thiếu tên project", "missing project name")}, status_code=400)
-    pid = get_store().create_project(name, icon=icon, brain=brain or "brain")
-    return {"ok": True, "id": pid}
+    if (name or "").strip():
+        return {"ok": True, "id": get_store().create_project(name, icon=icon, brain=brain or "brain")}
+    return JSONResponse({"error": localefmt.chu("thiếu tên project", "missing project name")}, status_code=400)
 
 
 @app.get("/projects/{project_id}")
 def projects_get(project_id: str):
-    """Project ĐẦY ĐỦ: hướng dẫn + danh sách file + link. Chỉ gọi khi mở khung project.
-
-    Route riêng chứ không nhồi vào `GET /projects`: danh sách bên trái vẽ lại mỗi lần đổi
-    brain/bộ lọc/tạo hội thoại, kéo theo hướng dẫn của từng project mỗi lượt là trả giá cho
-    thứ không ai nhìn. Ở đó chỉ cần `file_count`/`link_count`/`has_instructions`.
-    """
-    p = get_store().get_project_full(project_id)
-    if not p:
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return {"ok": True, "project": p}
+    """A whole project (instructions, files, links), fetched only when its panel opens. `GET /projects` stays light
+    with counts and a has-instructions flag, since the sidebar redraws it on every brain, filter or new chat."""
+    full = get_store().get_project_full(project_id)
+    if full:
+        return {"ok": True, "project": full}
+    return JSONResponse({"error": "not found"}, status_code=404)
 
 
 @app.post("/projects/{project_id}/update")
@@ -27631,97 +27669,90 @@ def projects_update(project_id: str, name: str = Form(None), icon: str = Form(No
     return {"ok": True}
 
 
-# ── Tài liệu & link của project ───────────────────────────────────────────────
-#
-# Brain LẤY TỪ PROJECT (`p["brain"]`), tuyệt đối không nhận từ client. Project thuộc đúng một
-# brain, và đường dẫn file chỉ có nghĩa trong brain đó; cho client khai brain là mở đường cho
-# một project trỏ sang file của brain khác - phá đúng cái rào `_safe_path` đang giữ.
+# Documents and links of a project. The brain is ALWAYS the project's own (`p["brain"]`), never one the client names:
+# a file path only means something in that brain, and trusting the client would let a project reach into another
+# brain's files past the `_safe_path` fence.
 
 def _proj_or_404(project_id: str):
-    p = get_store().get_project(project_id)
-    return p, (None if p else JSONResponse({"error": "not found"}, status_code=404))
+    """(project row, None) or (None, a 404 response)."""
+    found = get_store().get_project(project_id)
+    if found:
+        return found, None
+    return None, JSONResponse({"error": "not found"}, status_code=404)
 
 
 @app.post("/projects/{project_id}/files")
 def projects_add_file(project_id: str, path: str = Form(...), name: str = Form("")):
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
+    project, missing = _proj_or_404(project_id)
+    if missing:
+        return missing
     try:
-        # Kiểm đường dẫn TRƯỚC khi ghi DB. Kho không biết brain nào nên không tự kiểm được;
-        # bỏ bước này là lưu được một path trèo ra ngoài brain rồi mới vỡ lúc đọc.
-        # 2026-11-12: a file or a whole folder (`_asset_target`; a folder is stored with a trailing "/").
-        found = _asset_target(p.get("brain") or "brain", path)
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    if not found:
+        # The path is checked before anything is stored, the store has no idea which brain it is in. A file or a whole
+        # folder is accepted (a folder is stored with a trailing "/").
+        target = _asset_target(project.get("brain") or "brain", path)
+    except ValueError as bad:
+        return JSONResponse({"error": str(bad)}, status_code=400)
+    if not target:
         return _asset_missing()
-    stored, real_name, is_dir = found
-    fid = get_store().add_project_file(project_id, stored, name or real_name)
-    if not fid:
-        return JSONResponse({"error": localefmt.chu("thiếu đường dẫn", "missing path")}, status_code=400)
-    return {"ok": True, "id": fid, "dir": is_dir}
+    stored, real_name, is_folder = target
+    new_id = get_store().add_project_file(project_id, stored, name or real_name)
+    if new_id:
+        return {"ok": True, "id": new_id, "dir": is_folder}
+    return JSONResponse({"error": localefmt.chu("thiếu đường dẫn", "missing path")}, status_code=400)
 
 
 @app.post("/projects/{project_id}/files/{file_id}/delete")
 def projects_del_file(project_id: str, file_id: str):
-    """GỠ KHỎI PROJECT, KHÔNG xoá file trên đĩa. File nằm trong brain và có đời sống riêng."""
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    return {"ok": get_store().remove_project_file(project_id, file_id)}
+    """Detach a document from the project. The file stays on disk, it belongs to the brain."""
+    _project, missing = _proj_or_404(project_id)
+    return missing or {"ok": get_store().remove_project_file(project_id, file_id)}
 
 
 @app.post("/projects/{project_id}/files/{file_id}/pin")
 def projects_pin_file(project_id: str, file_id: str, pinned: str = Form("1")):
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    on = str(pinned).strip() in ("1", "true", "True", "on")
-    return {"ok": get_store().set_project_file_pinned(project_id, file_id, on), "pinned": on}
+    _project, missing = _proj_or_404(project_id)
+    if missing:
+        return missing
+    want = _form_flag_on(pinned)
+    return {"ok": get_store().set_project_file_pinned(project_id, file_id, want), "pinned": want}
 
 
 @app.post("/projects/{project_id}/links")
 def projects_add_link(project_id: str, url: str = Form(...), label: str = Form("")):
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    u = (url or "").strip()
-    # Chỉ nhận http/https. Không rào thì `javascript:` hay `file:` lọt vào danh sách rồi hiện
-    # thành liên kết bấm được ngay trong giao diện.
-    if not re.match(r"^https?://", u, re.I):
-        return JSONResponse({"error": localefmt.chu("URL phải bắt đầu bằng http:// hoặc https://",
-                                                    "URL must start with http:// or https://")},
-                            status_code=400)
-    lid = get_store().add_project_link(project_id, u, label)
-    return {"ok": True, "id": lid}
+    _project, missing = _proj_or_404(project_id)
+    if missing:
+        return missing
+    clean = (url or "").strip()
+    refusal = _http_url_refusal(clean)
+    if refusal:
+        return refusal
+    return {"ok": True, "id": get_store().add_project_link(project_id, clean, label)}
 
 
 @app.post("/projects/{project_id}/links/{link_id}/delete")
 def projects_del_link(project_id: str, link_id: str):
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    return {"ok": get_store().remove_project_link(project_id, link_id)}
+    _project, missing = _proj_or_404(project_id)
+    return missing or {"ok": get_store().remove_project_link(project_id, link_id)}
 
 
 @app.post("/projects/{project_id}/repos")
 async def projects_set_repos(project_id: str, repos: str = Form("")):
-    """Set the project's GitHub repos (2026-11-15), the same comma separated "set" the repo picker sends for a chat.
-    Every chat of the project gets them on its next turn, each on its own branch (github_repos.seed_session). A repo
-    removed here stays on the chats that already have it. The brain is the project's, never the client's."""
-    p, err = await asyncio.to_thread(_proj_or_404, project_id)
-    if err:
-        return err
-    names = _repo_names_form(repos)
-    if len(names) > sessions.PROJECT_REPOS_MAX:
+    """Replace the project's GitHub repos with the comma separated set the repo picker sends. Each chat of the project
+    picks them up on its next turn, on a branch of its own (github_repos.seed_session); a repo dropped here stays on
+    chats that already have it. The brain is the project's, never one the client sends."""
+    project, missing = await asyncio.to_thread(_proj_or_404, project_id)
+    if missing:
+        return missing
+    wanted = _repo_names_form(repos)
+    cap = sessions.PROJECT_REPOS_MAX
+    if len(wanted) > cap:
         return JSONResponse({"ok": False, "error": localefmt.chu(
-            f"Mỗi project chỉ gắn được tối đa {sessions.PROJECT_REPOS_MAX} repository",
-            f"Each project can have at most {sessions.PROJECT_REPOS_MAX} repositories")}, status_code=400)
-    have = await asyncio.to_thread(_project_repo_names_of, project_id)
-    final, bad = await _repos_prepare(p.get("brain") or "brain", have, names)
-    if bad:
-        return bad
+            f"Mỗi project chỉ gắn được tối đa {cap} repository",
+            f"Each project can have at most {cap} repositories")}, status_code=400)
+    current = await asyncio.to_thread(_project_repo_names_of, project_id)
+    final, refusal = await _repos_prepare(project.get("brain") or "brain", current, wanted)
+    if refusal:
+        return refusal
     change, rows = await asyncio.to_thread(_project_repos_store, project_id, final)
     return {"ok": True, "repos": rows, **change}
 
@@ -27731,1129 +27762,1144 @@ def _project_repo_names_of(project_id: str) -> list:
 
 
 def _project_repos_store(project_id: str, names: list):
-    """Write the project's repo list and read it back (sqlite: call it in a thread). Returns (change, rows)."""
+    """Save the project's repo list, then read it back; returns (change, rows). Blocking sqlite, so run in a thread."""
     store = get_store()
-    return store.set_project_repos(project_id, names), store.list_project_repos(project_id)
+    change = store.set_project_repos(project_id, names)
+    return change, store.list_project_repos(project_id)
 
 
-# ── What Naota learnt about a project (2026-11-13) ────────────────────────────
+# ── Notes Naota keeps about a project ─────────────────────────────────────────
 #
-# The same rows the tool `naota_project` writes while Naota works. Here the OWNER is the one typing, so a note saved
-# or edited through these routes is theirs (`source="owner"`): it is listed first and never dropped to make room.
-# The two scans of `project_context.blocked_reason` still run: a pasted key must not ride on every turn of a project.
+# These routes edit the same rows the `naota_project` tool writes during work, but here the owner is typing, so each
+# saved or edited note is marked `source="owner"`: owner notes are listed first and are never evicted for space. Both
+# scans of `project_context.blocked_reason` still apply, so a pasted secret cannot ride along on every project turn.
 
 def _project_text_refused(text: str):
-    why = project_context.blocked_reason(text) if (text or "").strip() else ""
-    if not why:
-        return None
-    return JSONResponse({"error": localefmt.chu("Không lưu, vì nội dung " + why,
-                                                "Not saved: the text looks like a secret or an injected command")},
-                        status_code=400)
+    """400 answer when the text looks like a secret or an injected command, else None. Blank text is never refused."""
+    reason = project_context.blocked_reason(text) if (text or "").strip() else ""
+    if reason:
+        return JSONResponse({"error": localefmt.chu("Không lưu, vì nội dung " + reason,
+                                                    "Not saved: the text looks like a secret or an injected command")},
+                            status_code=400)
+    return None
 
 
 @app.post("/projects/{project_id}/notes")
 def projects_add_note(project_id: str, text: str = Form(...), kind: str = Form("fact")):
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    refused = _project_text_refused(text)
-    if refused:
-        return refused
-    res = get_store().add_project_note(project_id, text, kind=kind, source="owner")
-    if not res["id"]:
-        return JSONResponse({"error": localefmt.chu(
-            f"Chưa lưu được: ghi chú trống, hoặc project đã đủ {sessions.PROJECT_NOTES_CAP} ghi chú của bạn",
-            f"Not saved: the note is empty, or the project already holds {sessions.PROJECT_NOTES_CAP} of your notes")},
-            status_code=400)
-    return {"ok": True, "id": res["id"], "created": res["created"]}
+    _project, missing = _proj_or_404(project_id)
+    if missing:
+        return missing
+    refusal = _project_text_refused(text)
+    if refusal:
+        return refusal
+    saved = get_store().add_project_note(project_id, text, kind=kind, source="owner")
+    if saved["id"]:
+        return {"ok": True, "id": saved["id"], "created": saved["created"]}
+    cap = sessions.PROJECT_NOTES_CAP
+    return JSONResponse({"error": localefmt.chu(
+        f"Chưa lưu được: ghi chú trống, hoặc project đã đủ {cap} ghi chú của bạn",
+        f"Not saved: the note is empty, or the project already holds {cap} of your notes")}, status_code=400)
 
 
 @app.post("/projects/{project_id}/notes/{note_id}/update")
 def projects_update_note(project_id: str, note_id: str, text: str = Form(None), kind: str = Form(None)):
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    refused = _project_text_refused(text or "")
-    if refused:
-        return refused
-    return {"ok": get_store().update_project_note(project_id, note_id, text=text, kind=kind, source="owner")}
+    _project, missing = _proj_or_404(project_id)
+    if missing:
+        return missing
+    refusal = _project_text_refused(text or "")
+    if refusal:
+        return refusal
+    changed = get_store().update_project_note(project_id, note_id, text=text, kind=kind, source="owner")
+    return {"ok": changed}
 
 
 @app.post("/projects/{project_id}/notes/{note_id}/delete")
 def projects_del_note(project_id: str, note_id: str):
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    return {"ok": get_store().remove_project_note(project_id, note_id)}
+    _project, missing = _proj_or_404(project_id)
+    return missing or {"ok": get_store().remove_project_note(project_id, note_id)}
 
 
 @app.post("/projects/{project_id}/describe")
 def projects_describe_asset(project_id: str, kind: str = Form(...), ref: str = Form(...),
                             description: str = Form("")):
-    """One line saying what an attached file (`kind=file`, `ref` its stored path) or link (`kind=link`, `ref` its URL)
-    holds. An empty description removes it."""
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    refused = _project_text_refused(description)
-    if refused:
-        return refused
-    if not get_store().set_project_asset_note(project_id, kind, ref, description, source="owner"):
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return {"ok": True}
+    """Save a one-line description of an attached file (`kind=file`, `ref` = stored path) or link (`kind=link`,
+    `ref` = URL). An empty description deletes it."""
+    _project, missing = _proj_or_404(project_id)
+    if missing:
+        return missing
+    refusal = _project_text_refused(description)
+    if refusal:
+        return refusal
+    if get_store().set_project_asset_note(project_id, kind, ref, description, source="owner"):
+        return {"ok": True}
+    return JSONResponse({"error": "not found"}, status_code=404)
 
 
 @app.post("/projects/{project_id}/links/{link_id}/pin")
 def projects_pin_link(project_id: str, link_id: str, pinned: str = Form("1")):
-    p, err = _proj_or_404(project_id)
-    if err:
-        return err
-    on = str(pinned).strip() in ("1", "true", "True", "on")
-    return {"ok": get_store().set_project_link_pinned(project_id, link_id, on), "pinned": on}
+    _project, missing = _proj_or_404(project_id)
+    if missing:
+        return missing
+    want = _form_flag_on(pinned)
+    return {"ok": get_store().set_project_link_pinned(project_id, link_id, want), "pinned": want}
 
 
 @app.post("/projects/{project_id}/pin")
 def projects_pin(project_id: str, pinned: str = Form("1")):
-    """Ghim project lên đầu danh sách bên trái (pinned=0 để bỏ ghim).
+    """Pin a project to the top of the sidebar, or unpin it with pinned=0.
 
-    Khác hai route ghim kia (`.../files/{id}/pin`, `.../links/{id}/pin`): hai cái đó quyết
-    định file/link có được NẠP SẴN vào prompt hay không, còn cái này thuần tuý là thứ tự
-    hiển thị, không đụng gì tới thứ Naota đọc.
-    """
+    Purely display order. The file and link pins above are different: they decide what is preloaded into the prompt."""
     store = get_store()
     if not store.get_project(project_id):
         return JSONResponse({"error": "not found"}, status_code=404)
-    on = str(pinned).strip() in ("1", "true", "True", "on")
-    return {"ok": store.set_project_pinned(project_id, on), "pinned": on}
+    want = _form_flag_on(pinned)
+    return {"ok": store.set_project_pinned(project_id, want), "pinned": want}
 
 
 @app.post("/projects/{project_id}/delete")
 def projects_delete(project_id: str):
     store = get_store()
-    if not store.get_project(project_id):
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return {"ok": True, "detached": store.delete_project(project_id)}
+    if store.get_project(project_id):
+        return {"ok": True, "detached": store.delete_project(project_id)}
+    return JSONResponse({"error": "not found"}, status_code=404)
 
 
 # ============================================================
-# OLLAMA TRÊN MÁY NHÀ
+# OLLAMA ON THE OWNER'S OWN MACHINE
 # ============================================================
-# Mọi endpoint ở đây đọc địa chỉ/khoá TỪ SETTINGS chứ không nhận qua query: địa chỉ nội bộ
-# nằm trong URL là nó nằm luôn trong log truy cập của mọi proxy trên đường đi.
+# The address and key are always read from settings, never taken from the query string: an internal address in a URL
+# ends up in the access log of every proxy on the way.
 
-def _ol_cfg():
-    m = cfgmod.read_settings().get("model", {}) or {}
-    return (m.get("ollama_local_endpoint") or "").strip(), (m.get("ollama_local_key") or "").strip()
-
-
-def _ol_luu(patch: dict):
-    """Ghi vài trường vào settings.model. Kho này không có hàm merge sẵn, mọi chỗ đều theo
-    lối đọc - sửa - ghi, nên gói lại một chỗ cho ba endpoint dưới khỏi lặp."""
-    cfg = cfgmod.read_settings()
-    m = dict(cfg.get("model") or {})
-    m.update(patch)
-    cfg["model"] = m
-    cfgmod.write_settings(cfg)
+def _ollama_local_model_cfg() -> dict:
+    return cfgmod.read_settings().get("model", {}) or {}
 
 
-def _ol_specs_luu():
-    m = cfgmod.read_settings().get("model", {}) or {}
-    d = m.get("ollama_local_specs") or {}
-    return dict(d) if isinstance(d, dict) else {}
+def _ollama_local_conn():
+    """(endpoint, key) of the local Ollama, both stripped, from settings."""
+    model_cfg = _ollama_local_model_cfg()
+    endpoint = (model_cfg.get("ollama_local_endpoint") or "").strip()
+    secret = (model_cfg.get("ollama_local_key") or "").strip()
+    return endpoint, secret
 
 
-def _ol_specs_hien_dung(endpoint: str) -> dict:
-    """Cấu hình máy để gợi ý model.
+def _ollama_local_save(changes: dict) -> None:
+    """Merge a few keys into settings.model with a read, update, write cycle shared by the endpoints below."""
+    settings = cfgmod.read_settings()
+    settings["model"] = {**(settings.get("model") or {}), **changes}
+    cfgmod.write_settings(settings)
 
-    Thứ tự: KHAI TAY trước, rồi mới tới tự dò. Người dùng khai tay là họ biết một điều bộ dò
-    không biết - máy bị giới hạn trong container, hay họ muốn chừa RAM cho việc khác. Để auto
-    đè lên khai tay thì ô nhập kia thành ô trang trí: gõ vào rồi không thấy gì đổi.
 
-    Tự dò chỉ chạy khi CHẮC CHẮN cùng máy (xem ollama_local.same_host). Ollama không có
-    endpoint nào trả RAM/GPU của máy nó đang chạy, nên với một địa chỉ ở xa thì ngoài hỏi
-    người dùng ra không còn đường nào.
-    """
-    d = _ol_specs_luu()
-    if d.get("source") == "manual" and (d.get("ram_gb") or 0) > 0:
-        return d
-    if ollama_local.same_host(endpoint):
-        return ollama_local.detect_specs()
-    return {"source": "unknown", "ram_gb": 0, "has_gpu": False, "vram_gb": 0}
+def _ollama_local_saved_specs() -> dict:
+    stored = _ollama_local_model_cfg().get("ollama_local_specs") or {}
+    return dict(stored) if isinstance(stored, dict) else {}
+
+
+def _ollama_local_effective_specs(endpoint: str) -> dict:
+    """The machine profile used to suggest models.
+
+    Specs the owner typed win over detection: they know things a probe cannot (a container limit, RAM kept free for
+    other work), and an input that detection silently overrides would be decoration. Detection only runs when the
+    endpoint is surely this same machine (ollama_local.same_host), since Ollama has no API that reports RAM or GPU of
+    its host; for a remote address asking the owner is the only way."""
+    saved = _ollama_local_saved_specs()
+    if saved.get("source") == "manual" and (saved.get("ram_gb") or 0) > 0:
+        return saved
+    if not ollama_local.same_host(endpoint):
+        return {"source": "unknown", "ram_gb": 0, "has_gpu": False, "vram_gb": 0}
+    return ollama_local.detect_specs()
+
+
+def _ollama_local_suggested_endpoint(gateway: str) -> str:
+    """The address to offer in the connect box: this machine's real one. Run directly it is 127.0.0.1; inside Docker it
+    is the detected bridge gateway (a hard coded 172.17.0.1 is wrong for nearly every compose install). Docker with no
+    gateway found gives "", so the page asks instead of prefilling an address that would only fail."""
+    if gateway:
+        return f"http://{gateway}:{ollama_local.CONG_MAC_DINH}"
+    if _deploy_mode() == "docker":
+        return ""
+    return ollama_local.GOI_Y_ENDPOINT
 
 
 @app.get("/ollama-local/status")
 async def ollama_local_status():
-    ep, key = _ol_cfg()
-    # Địa chỉ GỢI Ý phải là địa chỉ THẬT của máy này, không phải một ví dụ chung chung:
-    #   - chạy thẳng trên máy   -> chính nó, 127.0.0.1
-    #   - chạy trong Docker     -> cổng bridge DÒ ĐƯỢC (xem deploy_info.docker_gateway; viết
-    #                              cứng 172.17.0.1 là sai với gần như mọi bản cài bằng compose)
-    # Dò không ra thì trả rỗng để giao diện biết mà hỏi người dùng, thay vì điền sẵn một địa
-    # chỉ sai rồi để họ bấm Kết nối và nhận lỗi không hiểu vì sao.
-    cong = deploy_info.docker_gateway()
-    goi_y = (f"http://{cong}:{ollama_local.CONG_MAC_DINH}" if cong
-             else (ollama_local.GOI_Y_ENDPOINT if _deploy_mode() != "docker" else ""))
-    ra = {"endpoint": ep, "deploy_mode": _deploy_mode(), "host_platform": _host_platform(),
-          "same_host": ollama_local.same_host(ep), "goi_y_endpoint": goi_y,
-          "docker_gateway": cong,
-          "reachable": False, "error": None, "installed_count": 0}
-    if not ep:
-        return ra
-    p = await ollama_local.probe(ep, key)
-    ra.update({"reachable": p["reachable"], "error": p["error"],
-               "installed_count": len(p["models"])})
-    return ra
+    endpoint, secret = _ollama_local_conn()
+    gateway = deploy_info.docker_gateway()
+    report = {
+        "endpoint": endpoint,
+        "deploy_mode": _deploy_mode(),
+        "host_platform": _host_platform(),
+        "same_host": ollama_local.same_host(endpoint),
+        "goi_y_endpoint": _ollama_local_suggested_endpoint(gateway),
+        "docker_gateway": gateway,
+        "reachable": False,
+        "error": None,
+        "installed_count": 0,
+    }
+    if endpoint:
+        probe = await ollama_local.probe(endpoint, secret)
+        report["reachable"] = probe["reachable"]
+        report["error"] = probe["error"]
+        report["installed_count"] = len(probe["models"])
+    return report
 
 
-def _ol_quen_danh_sach(ca_catalog: bool):
-    """Quên danh sách model của máy Ollama vừa rời.
+def _ollama_local_forget_models(drop_catalog: bool) -> None:
+    """Forget the model list of the Ollama machine just left behind.
 
-    Ô chọn model nhớ danh sách live 10 phút (`_PROV_MODELS_CACHE`) và ghi bản gần nhất vào
-    catalog để lúc MẤT MẠNG tạm thời vẫn có gì đó mà chọn. Đổi hay gỡ địa chỉ thì không phải
-    mất mạng - đó là một máy khác, hoặc không còn máy nào. Giữ danh sách cũ là ô chọn bày
-    model của một máy không còn nối, chọn vào là chat chết. Đổi địa chỉ chỉ cần bỏ cache
-    (catalog sẽ bị đè ngay ở lần lấy sau); gỡ hẳn thì bỏ cả catalog.
-    """
+    The picker caches the live list for 10 minutes (`_PROV_MODELS_CACHE`) and keeps the last one in the catalog so a
+    short network drop still leaves something to pick. A changed or removed address is not a drop though: it is
+    another machine or none at all, and offering the old models would lead to dead chats. A changed address only needs
+    the cache gone (the catalog is overwritten on the next fetch); a removed one loses the catalog entry as well."""
     _PROV_MODELS_CACHE.pop("ollama-local", None)
-    if not ca_catalog:
-        return
-    cfg = cfgmod.read_settings()
-    cat = (cfg.get("model") or {}).get("catalog") or {}
-    if "ollama-local" in cat:
-        cat.pop("ollama-local", None)
-        cfgmod.write_settings(cfg)
+    if drop_catalog:
+        settings = cfgmod.read_settings()
+        catalog = (settings.get("model") or {}).get("catalog") or {}
+        if "ollama-local" in catalog:
+            del catalog["ollama-local"]
+            cfgmod.write_settings(settings)
 
 
 @app.post("/ollama-local/endpoint")
 async def ollama_local_set_endpoint(endpoint: str = Form(""), key: str = Form(None)):
-    """Lưu địa chỉ rồi dò luôn. Chuỗi rỗng = gỡ kết nối."""
-    ep = (endpoint or "").strip()
-    if not ep:
-        _ol_luu({"ollama_local_endpoint": "", "ollama_local_key": ""})
-        _ol_quen_danh_sach(ca_catalog=True)
+    """Save the address and probe it straight away. An empty string disconnects."""
+    typed = (endpoint or "").strip()
+    if not typed:
+        _ollama_local_save({"ollama_local_endpoint": "", "ollama_local_key": ""})
+        _ollama_local_forget_models(drop_catalog=True)
         return {"ok": True, "endpoint": "", "reachable": False}
     try:
-        ep = ollama_local.chuan_hoa_endpoint(ep)
-    except ollama_local.LoiEndpoint as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    patch = {"ollama_local_endpoint": ep}
+        address = ollama_local.chuan_hoa_endpoint(typed)
+    except ollama_local.LoiEndpoint as bad:
+        return JSONResponse({"error": str(bad)}, status_code=400)
+    changes = {"ollama_local_endpoint": address}
     if key is not None:
-        patch["ollama_local_key"] = key.strip()
-    _ol_luu(patch)
-    _ol_quen_danh_sach(ca_catalog=False)
-    p = await ollama_local.probe(ep, (key or "").strip() or _ol_cfg()[1])
-    # Ollama KHÔNG có mật khẩu. Trỏ sang một IP công khai là hợp lệ (máy khác qua Internet),
-    # nhưng nó cũng có nghĩa cả Internet gọi được model đó, nên phải nói ngay lúc kết nối chứ
-    # không để trong một đoạn hướng dẫn phía trên mà ai cũng lướt qua.
-    return {"ok": True, "endpoint": ep, "reachable": p["reachable"], "error": p["error"],
-            "canh_bao_cong_khai": ollama_local.la_ip_cong_khai(ep)}
+        changes["ollama_local_key"] = key.strip()
+    _ollama_local_save(changes)
+    _ollama_local_forget_models(drop_catalog=False)
+    probe = await ollama_local.probe(address, (key or "").strip() or _ollama_local_conn()[1])
+    # Ollama has no password. A public IP is a valid target (a machine across the Internet), but it also means anyone
+    # can call that model, so the warning comes with the connect result rather than in help text nobody reads.
+    return {"ok": True, "endpoint": address, "reachable": probe["reachable"], "error": probe["error"],
+            "canh_bao_cong_khai": ollama_local.la_ip_cong_khai(address)}
+
+
+def _compat_refusal(vi: str, en: str) -> dict:
+    return {"ok": False, "error": localefmt.chu(vi, en)}
+
+
+def _bad_key_refusal(status) -> dict:
+    return _compat_refusal(f"API key không hợp lệ (HTTP {status}). Chưa lưu gì.",
+                           f"Invalid API key (HTTP {status}). Nothing was saved.")
+
+
+async def _compat_try_model(url: str, headers: dict, model: str, missing_hint: tuple):
+    """Send one 1-token request for `model` to `url`, the check for a gateway that lists no models. None when the key
+    and the model are accepted, otherwise the refusal to return. `missing_hint` is the (vi, en) advice shown after
+    "No API found" when the address answers with a 404 or a web page."""
+    import httpx
+    body = {"model": model, "max_tokens": 1, "messages": [{"role": "user", "content": "ping"}]}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45, connect=15)) as client:
+            reply = await client.post(url, headers=headers, json=body)
+    except Exception as exc:
+        return _compat_refusal(f"Không gọi được {url} ({type(exc).__name__}). Kiểm tra lại Base URL.",
+                               f"Could not reach {url} ({type(exc).__name__}). Check the Base URL.")
+    code = reply.status_code
+    if code in (401, 403):
+        return _bad_key_refusal(code)
+    # Some gateways answer any unknown path with their website and a 200; only JSON is the API. Saving on such a page
+    # used to show "Connected" for an address no chat turn could use.
+    if code == 404 or (code == 200 and _is_web_page(reply)):
+        return _compat_refusal(f"Không thấy API ở {url}. " + missing_hint[0], f"No API found at {url}. " + missing_hint[1])
+    if code in (200, 429, 529):   # 429 and 529 still mean key and model were accepted, the gateway is busy
+        return None
+    return _compat_refusal(f"Cổng trả HTTP {code} khi thử model {model}: {reply.text[:160]}",
+                           f"The gateway returned HTTP {code} for model {model}: {reply.text[:160]}")
 
 
 @app.post("/provider/openai-compat/connect")
 async def openai_compat_connect(request: Request):
-    """Add or edit one gateway of the Advanced API key card (OpenAI-compatible route), AFTER checking it.
+    """Check, then add or edit, one gateway of the Advanced API key card (the OpenAI-compatible route).
 
-    the Advanced card runs on the OpenAI format, so the seller's own list ({base}/models) fills the
-    model picker and nobody has to type a model name. The URL is typed by the owner, so saving blind would show
-    "Connected" with a wrong key: Naota calls {base}/models first, and for a seller with no list it sends one tiny
-    /chat/completions request (max_tokens 1) with the model typed in the box that then opens.
-    `id` edits that gateway, `add` appends one; a page from before (neither) edits the only gateway it knows.
-    A blank key reuses the saved one, for the same gateway and URL only; a gateway may have no key at all (a server
-    on the owner's own machine)."""
-    import httpx
+    The card speaks the OpenAI format, so the seller's own {base}/models list fills the picker and nobody types model
+    names. The owner types the URL, so saving unchecked could show "Connected" with a wrong key: Naota first asks for
+    {base}/models, and when the seller lists nothing it sends one tiny /chat/completions call (max_tokens 1) with the
+    model typed in the box that then appears. `id` edits that gateway and `add` appends a new one; an older page sending
+    neither edits the only gateway there is. A blank key reuses the saved one, but only for the same gateway and URL; a
+    gateway may also have no key at all (a server on the owner's machine)."""
     data = await request.json()
     base = adv_keys.norm_base(adv_keys.OPENAI, data.get("base"))
     if not base.lower().startswith(("http://", "https://")):
-        return {"ok": False, "error": localefmt.chu("Base URL phải bắt đầu bằng http:// hoặc https://",
-                                                    "Base URL must start with http:// or https://")}
-    typed_in = data.get("models")
-    if isinstance(typed_in, str):
-        typed_in = re.split(r"[,\n]+", typed_in)
-    typed = _gop_giu_thu_tu([str(x).strip() for x in (typed_in or []) if str(x).strip()])
-    m = cfgmod.read_settings().get("model") or {}
-    gid = str(data.get("id") or "").strip()
-    gws = adv_keys.gateways(m, adv_keys.OPENAI)
-    if not gid and not data.get("add") and len(gws) == 1:
-        gid = gws[0]["id"]
-    old = next((g for g in gws if g["id"] == gid), None)
-    if gid and not old:
-        return {"ok": False, "error": localefmt.chu("Không tìm thấy key này nữa, tải lại trang.",
-                                                    "This key is gone, reload the page.")}
-    # A blank input reuses the secret only for the same endpoint. Reusing it for another URL
-    # would send that secret to the new host during the validation request below.
+        return _compat_refusal("Base URL phải bắt đầu bằng http:// hoặc https://",
+                               "Base URL must start with http:// or https://")
+    raw_models = data.get("models")
+    if isinstance(raw_models, str):
+        raw_models = re.split(r"[,\n]+", raw_models)
+    typed = _gop_giu_thu_tu([str(item).strip() for item in (raw_models or []) if str(item).strip()])
+    known = adv_keys.gateways(cfgmod.read_settings().get("model") or {}, adv_keys.OPENAI)
+    target_id = str(data.get("id") or "").strip()
+    if not target_id and not data.get("add") and len(known) == 1:
+        target_id = known[0]["id"]
+    previous = next((gw for gw in known if gw["id"] == target_id), None)
+    if target_id and previous is None:
+        return _compat_refusal("Không tìm thấy key này nữa, tải lại trang.", "This key is gone, reload the page.")
+    # A blank key box reuses the saved secret only for the very same URL: for a new host the check below would
+    # hand that secret to it.
     key = str(data.get("key") or "").strip()
-    if not key and old and base == old["base"]:
-        key = old["key"]
-    headers = {"Authorization": f"Bearer {key or 'none'}"}
-    got = await _openai_list_models(base, key)
-    if got["status"] in (401, 403):
-        return {"ok": False, "error": localefmt.chu(f"API key không hợp lệ (HTTP {got['status']}). Chưa lưu gì.",
-                                                    f"Invalid API key (HTTP {got['status']}). Nothing was saved.")}
-    live, why = sorted(got["ids"]), got["why"]
+    if not key and previous and base == previous["base"]:
+        key = previous["key"]
+    listing = await _openai_list_models(base, key)
+    if listing["status"] in (401, 403):
+        return _bad_key_refusal(listing["status"])
+    live = sorted(listing["ids"])
     if live:
-        base = got["base"]   # the list was under {base}/v1: that is the address chat needs too
-    if not live:
-        if not typed:
-            if not got["status"]:
-                return {"ok": False, "error": localefmt.chu(f"Không gọi được {base}/models ({why}). Kiểm tra lại Base URL.",
-                                                            f"Could not reach {base}/models ({why}). Check the Base URL.")}
-            # The box for model names stays hidden until a seller turns out to list none (same rule as Claude
-            # Compatible): this reply opens it.
-            return {"ok": False, "need_models": True, "suggest": [],
-                    "error": localefmt.chu(
-                        "Cổng này không tự báo danh sách model. Gõ tên model bên bán cho dùng ở ô vừa hiện ra, rồi bấm "
-                        "Kết nối lại. Nếu bên bán có danh sách model, kiểm tra Base URL đã có /v1 chưa "
-                        "(ví dụ https://integrate.api.nvidia.com/v1).",
-                        "This gateway does not list its models. Type the model the seller gave you in the box that "
-                        "just appeared, then press Connect again. If the seller does list models, check that the Base "
-                        "URL ends with /v1 (for example https://integrate.api.nvidia.com/v1).")}
-        url = base + "/chat/completions"
-        payload = {"model": typed[0], "max_tokens": 1, "messages": [{"role": "user", "content": "ping"}]}
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(45, connect=15)) as c:
-                r = await c.post(url, headers=headers, json=payload)
-        except Exception as e:
-            return {"ok": False, "error": localefmt.chu(f"Không gọi được {url} ({type(e).__name__}). Kiểm tra lại Base URL.",
-                                                        f"Could not reach {url} ({type(e).__name__}). Check the Base URL.")}
-        if r.status_code in (401, 403):
-            return {"ok": False, "error": localefmt.chu(f"API key không hợp lệ (HTTP {r.status_code}). Chưa lưu gì.",
-                                                        f"Invalid API key (HTTP {r.status_code}). Nothing was saved.")}
-        # A gateway whose website answers every unknown path with a page says 200 here too: only a JSON reply is
-        # the API. Saving on that page made the card "Connected" with an address no chat turn could use.
-        if r.status_code == 404 or (r.status_code == 200 and _is_web_page(r)):
-            return {"ok": False, "error": localefmt.chu(f"Không thấy API ở {url}. Base URL phải tính tới /v1, "
-                                                        "ví dụ https://api.example.com/v1.",
-                                                        f"No API found at {url}. The Base URL must include /v1, "
-                                                        "for example https://api.example.com/v1.")}
-        if r.status_code not in (200, 429, 529):   # 429/529: key and model accepted, the gateway is only busy
-            return {"ok": False, "error": localefmt.chu(f"Cổng trả HTTP {r.status_code} khi thử model {typed[0]}: {r.text[:160]}",
-                                                        f"The gateway returned HTTP {r.status_code} for model {typed[0]}: {r.text[:160]}")}
-    ids = _gop_giu_thu_tu(typed, live)
+        base = listing["base"]   # the list answered under {base}/v1, which chat needs as well
+    elif not typed:
+        if not listing["status"]:
+            why = listing["why"]
+            return _compat_refusal(f"Không gọi được {base}/models ({why}). Kiểm tra lại Base URL.",
+                                   f"Could not reach {base}/models ({why}). Check the Base URL.")
+        # The model names box only shows once a seller turns out to list nothing (as for Claude Compatible); this
+        # answer is what opens it.
+        return {"ok": False, "need_models": True, "suggest": [],
+                "error": localefmt.chu(
+                    "Cổng này không tự báo danh sách model. Gõ tên model bên bán cho dùng ở ô vừa hiện ra, rồi bấm "
+                    "Kết nối lại. Nếu bên bán có danh sách model, kiểm tra Base URL đã có /v1 chưa "
+                    "(ví dụ https://integrate.api.nvidia.com/v1).",
+                    "This gateway does not list its models. Type the model the seller gave you in the box that "
+                    "just appeared, then press Connect again. If the seller does list models, check that the Base "
+                    "URL ends with /v1 (for example https://integrate.api.nvidia.com/v1).")}
+    else:
+        refusal = await _compat_try_model(base + "/chat/completions", {"Authorization": f"Bearer {key or 'none'}"},
+                                          typed[0], ("Base URL phải tính tới /v1, ví dụ https://api.example.com/v1.",
+                                                     "The Base URL must include /v1, for example "
+                                                     "https://api.example.com/v1."))
+        if refusal:
+            return refusal
+    models = _gop_giu_thu_tu(typed, live)
     label = str(data.get("label") or "").strip()
     with cfgmod._SETTINGS_LOCK:
-        cfg = cfgmod.read_settings()
-        m = cfg.setdefault("model", {})
-        if old and adv_keys.update(m, adv_keys.OPENAI, old["id"], label=label or None, base=base, key=key, models=ids):
-            g_id = old["id"]
-        else:
-            g_id = adv_keys.add(m, adv_keys.OPENAI, label, base, key, ids)["id"]
-        cfgmod.write_settings(cfg)
+        settings = cfgmod.read_settings()
+        section = settings.setdefault("model", {})
+        edited = previous and adv_keys.update(section, adv_keys.OPENAI, previous["id"], label=label or None,
+                                              base=base, key=key, models=models)
+        saved_id = previous["id"] if edited else adv_keys.add(section, adv_keys.OPENAI, label, base, key, models)["id"]
+        cfgmod.write_settings(settings)
     _PROV_MODELS_CACHE.pop("openai-compat", None)
-    return {"ok": True, "models": len(ids), "listed": bool(live), "id": g_id}
+    return {"ok": True, "models": len(models), "listed": bool(live), "id": saved_id}
 
 
-# ---- Muse: a card on the Models page, connected by pasting a Muse account's cookie ----
-# The accounts and their cookies live in Muse Gateway (server/muse.py); these routes only relay the owner's clicks to
-# its admin API and keep two things in settings: whether the card is connected (`muse_on`) and, for a gateway on
-# another machine or container, its address and admin key.
+# ---- Muse: a Models page card connected by pasting the cookie of a Muse account ----
+# Accounts and cookies are held by Muse Gateway (server/muse.py). These routes pass the owner's clicks on to its admin
+# API and keep only two things in settings: whether the card is on (`muse_on`) and, when the gateway runs on another
+# machine or container, its address and admin key.
 def _muse_settings(**fields) -> dict:
-    """Write `model.<field>` values under the settings lock and return the new model section."""
+    """Store `model.<field>` values while holding the settings lock; returns a copy of the updated model section."""
     with cfgmod._SETTINGS_LOCK:
-        cfg = cfgmod.read_settings()
-        m = cfg.setdefault("model", {})
-        m.update(fields)
-        cfgmod.write_settings(cfg)
-        return dict(m)
+        settings = cfgmod.read_settings()
+        section = settings.setdefault("model", {})
+        section.update(fields)
+        cfgmod.write_settings(settings)
+        return dict(section)
+
+
+def _muse_model_section() -> dict:
+    return cfgmod.read_settings().get("model") or {}
+
+
+def _muse_typed_models(raw, saved_section: dict):
+    """The model names typed on the card, validated; None when they equal the saved ones. Raises GatewayError."""
+    names, rejected = muse.parse_models(raw)
+    too_many = [name for name in rejected if muse.valid_model_name(name)]
+    malformed = [name for name in rejected if name not in too_many]
+    if malformed:
+        listed = ", ".join(malformed)
+        raise muse.GatewayError(localefmt.chu(f"Tên model không hợp lệ: {listed}", f"Not a valid model name: {listed}"))
+    if too_many:
+        cap, listed = muse.MAX_TYPED_MODELS, ", ".join(too_many)
+        raise muse.GatewayError(localefmt.chu(f"Chỉ lưu được tối đa {cap} model, hãy bớt: {listed}",
+                                              f"At most {cap} models can be saved, remove: {listed}"))
+    return None if names == muse.typed_models(saved_section) else names
 
 
 def _muse_gateway_fields(data: dict) -> dict:
-    """The gateway address and key from a form, checked: {} when the form left both empty. A blank key keeps the saved
-    one for the same address only: the key must never follow a new address the owner typed."""
-    m = cfgmod.read_settings().get("model") or {}
-    out = {}
-    raw_base = str(data.get("base") or "").strip()
-    new_base = muse.clean_base(raw_base) if raw_base else ""
-    if "base" in data and new_base != str(m.get("muse_base") or ""):
-        out["muse_base"] = new_base
-        out["muse_key"] = ""
-    key = str(data.get("key") or "").strip()
-    if key and not key.startswith("••••"):
-        out["muse_key"] = key
+    """Checked gateway fields from a form, {} when nothing changes. A new address clears the saved key: a blank key box
+    keeps the old key for the old address only, it never follows an address the owner just typed."""
+    saved = _muse_model_section()
+    changes = {}
+    typed_base = str(data.get("base") or "").strip()
+    if "base" in data:
+        base = muse.clean_base(typed_base) if typed_base else ""
+        if base != str(saved.get("muse_base") or ""):
+            changes.update(muse_base=base, muse_key="")
+    typed_key = str(data.get("key") or "").strip()
+    if typed_key and not typed_key.startswith("••••"):
+        changes["muse_key"] = typed_key
     if "models" in data:
-        names, bad = muse.parse_models(data.get("models"))
-        over = [b for b in bad if muse.valid_model_name(b)]
-        invalid = [b for b in bad if b not in over]
-        if invalid:
-            raise muse.GatewayError(localefmt.chu(f"Tên model không hợp lệ: {', '.join(invalid)}",
-                                                  f"Not a valid model name: {', '.join(invalid)}"))
-        if over:
-            n = muse.MAX_TYPED_MODELS
-            raise muse.GatewayError(localefmt.chu(f"Chỉ lưu được tối đa {n} model, hãy bớt: {', '.join(over)}",
-                                                  f"At most {n} models can be saved, remove: {', '.join(over)}"))
-        if names != muse.typed_models(m):
-            out["muse_models"] = names
-    return out
+        names = _muse_typed_models(data.get("models"), saved)
+        if names is not None:
+            changes["muse_models"] = names
+    return changes
+
+
+def _muse_apply_fields(fields: dict) -> dict:
+    """Save `fields` when there are any, and return the model section the gateway calls should use."""
+    return _muse_settings(**fields) if fields else _muse_model_section()
 
 
 @app.get("/provider/muse/status")
 async def muse_status():
-    """The gateway's accounts and whether it answers, fresh (the card draws a cached copy first)."""
-    m = cfgmod.read_settings().get("model") or {}
-    return await asyncio.to_thread(muse.view, m)
+    """Fresh view of the gateway: its accounts and whether it answers (the card first draws a cached copy)."""
+    return await asyncio.to_thread(muse.view, _muse_model_section())
 
 
 @app.post("/provider/muse/gateway")
 async def muse_gateway(request: Request):
-    """Save the gateway's address and admin key (a gateway in another container: http://muse:8080), then check it."""
+    """Store the gateway's address and admin key (for one in another container, e.g. http://muse:8080), then check it."""
     data = await request.json()
     if data.get("reset"):
-        m = _muse_settings(muse_base="", muse_key="")
+        section = _muse_settings(muse_base="", muse_key="")
     else:
         try:
             fields = _muse_gateway_fields(data)
-        except muse.GatewayError as e:
-            return {"ok": False, "error": str(e)}
-        m = _muse_settings(**fields) if fields else (cfgmod.read_settings().get("model") or {})
+        except muse.GatewayError as bad:
+            return {"ok": False, "error": str(bad)}
+        section = _muse_apply_fields(fields)
         if "muse_models" in fields:
-            _PROV_MODELS_CACHE.pop(muse.PROVIDER, None)   # the picker shows the new names right away
-    v = await asyncio.to_thread(muse.view, m)
-    return {"ok": v["ok"], "error": v["error"], "base": v["base"], "key_from": v["key_from"]}
+            _PROV_MODELS_CACHE.pop(muse.PROVIDER, None)   # so the picker lists the new names at once
+    view = await asyncio.to_thread(muse.view, section)
+    return {key: view[key] for key in ("ok", "error", "base", "key_from")}
 
 
 @app.post("/provider/muse/connect")
 async def muse_connect(request: Request):
-    """Connect the Muse card with one account from a pasted cookie, the gateway's address and key first when the
-    form carries them. Without a cookie it reconnects to the accounts the gateway already has (after Disconnect)."""
+    """Turn the Muse card on with one account from a pasted cookie, saving the gateway address and key first when the
+    form has them. With no cookie it reconnects the accounts the gateway already holds (after a Disconnect)."""
     data = await request.json()
     label = str(data.get("label") or "").strip()[:60]
     cookie = str(data.get("cookie") or "").strip()
     try:
-        fields = _muse_gateway_fields(data)
-        m = _muse_settings(**fields) if fields else (cfgmod.read_settings().get("model") or {})
+        section = _muse_apply_fields(_muse_gateway_fields(data))
         if cookie:
-            r = await asyncio.to_thread(muse.add_account, m, label, cookie)
+            added = await asyncio.to_thread(muse.add_account, section, label, cookie)
+        elif await asyncio.to_thread(muse.accounts, section):
+            added = {"ok": True, "error": ""}
         else:
-            if not await asyncio.to_thread(muse.accounts, m):
-                return {"ok": False, "error": localefmt.chu("Dán cookie của một tài khoản Muse.",
-                                                            "Paste the cookie of a Muse account.")}
-            r = {"ok": True, "error": ""}
-    except muse.GatewayError as e:
-        return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": localefmt.chu("Dán cookie của một tài khoản Muse.",
+                                                        "Paste the cookie of a Muse account.")}
+    except muse.GatewayError as bad:
+        return {"ok": False, "error": str(bad)}
     _muse_settings(muse_on=True)
-    _PROV_MODELS_CACHE.pop(muse.PROVIDER, None)   # a stale "no models" must not outlive the connection
-    if r["ok"]:
+    _PROV_MODELS_CACHE.pop(muse.PROVIDER, None)   # an old "no models" must not survive the new connection
+    if added["ok"]:
         return {"ok": True, "error": ""}
-    return {"ok": True, "warn": localefmt.chu(f"Đã thêm, nhưng tài khoản chưa chạy được: {r['error']}",
-                                              f"Added, but the account does not work yet: {r['error']}")}
+    problem = added["error"]
+    return {"ok": True, "warn": localefmt.chu(f"Đã thêm, nhưng tài khoản chưa chạy được: {problem}",
+                                              f"Added, but the account does not work yet: {problem}")}
+
+
+def _muse_disconnect_card() -> None:
+    """The last Muse account is gone: switch the card off, drop it from the fallback order and move the main model
+    back to Claude Code when Muse was the main one."""
+    with cfgmod._SETTINGS_LOCK:
+        settings = cfgmod.read_settings()
+        section = settings.setdefault("model", {})
+        section["muse_on"] = False
+        model_routing.drop_from_order(section, muse.PROVIDER)
+        if _effective_main(settings).get("provider") == muse.PROVIDER:
+            _set_main_model(settings, "anthropic-cli", section.get("claude_model") or "opus")
+        cfgmod.write_settings(settings)
 
 
 @app.post("/provider/muse/account")
 async def muse_account(request: Request):
-    """One account of the Muse card: op = add (label, cookie), on, off, cookie (a fresh cookie), remove. Removing the
-    last account disconnects the card, as for any card on this page."""
+    """Act on one account of the Muse card. op: add (label, cookie), on, off, cookie (replace it) or remove. Removing
+    the last account disconnects the card, like any other card on the page."""
     data = await request.json()
     op = str(data.get("op") or "").strip().lower()
-    aid = str(data.get("id") or "").strip()
-    m = cfgmod.read_settings().get("model") or {}
-    warn = ""
+    account = str(data.get("id") or "").strip()
+    section = _muse_model_section()
+    problem = ""
     try:
         if op == "add":
-            r = await asyncio.to_thread(muse.add_account, m, str(data.get("label") or ""), str(data.get("cookie") or ""))
-            warn = "" if r["ok"] else r["error"]
-        elif op in ("on", "off") and aid:
-            await asyncio.to_thread(muse.set_enabled, m, aid, op == "on")
-        elif op == "cookie" and aid:
-            r = await asyncio.to_thread(muse.replace_cookie, m, aid, str(data.get("cookie") or ""))
-            warn = "" if r["ok"] else r["error"]
-        elif op == "remove" and aid:
-            await asyncio.to_thread(muse.remove_account, m, aid)
-            if not await asyncio.to_thread(muse.accounts, m):
-                with cfgmod._SETTINGS_LOCK:
-                    cfg = cfgmod.read_settings()
-                    mm = cfg.setdefault("model", {})
-                    mm["muse_on"] = False
-                    model_routing.drop_from_order(mm, muse.PROVIDER)
-                    if _effective_main(cfg).get("provider") == muse.PROVIDER:
-                        _set_main_model(cfg, "anthropic-cli", mm.get("claude_model") or "opus")
-                    cfgmod.write_settings(cfg)
+            done = await asyncio.to_thread(muse.add_account, section, str(data.get("label") or ""),
+                                           str(data.get("cookie") or ""))
+            problem = done["error"] if not done["ok"] else ""
+        elif account and op in ("on", "off"):
+            await asyncio.to_thread(muse.set_enabled, section, account, op == "on")
+        elif account and op == "cookie":
+            done = await asyncio.to_thread(muse.replace_cookie, section, account, str(data.get("cookie") or ""))
+            problem = done["error"] if not done["ok"] else ""
+        elif account and op == "remove":
+            await asyncio.to_thread(muse.remove_account, section, account)
+            if not await asyncio.to_thread(muse.accounts, section):
+                _muse_disconnect_card()
         else:
             return {"ok": False, "error": localefmt.chu("Thao tác không hợp lệ.", "Unknown action.")}
-    except muse.GatewayError as e:
-        return {"ok": False, "error": str(e)}
-    out = {"ok": True, "error": ""}
-    if warn:
-        out["warn"] = localefmt.chu(f"Tài khoản chưa chạy được: {warn}", f"The account does not work yet: {warn}")
-    return out
+    except muse.GatewayError as bad:
+        return {"ok": False, "error": str(bad)}
+    reply = {"ok": True, "error": ""}
+    if problem:
+        reply["warn"] = localefmt.chu(f"Tài khoản chưa chạy được: {problem}", f"The account does not work yet: {problem}")
+    return reply
+
+
+async def _anthropic_compat_listed(base: str, headers: dict):
+    """(model ids, refusal) from {base}/v1/models. Most such gateways have no list, so any failure is just []."""
+    import httpx
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            reply = await client.get(base + "/v1/models", headers=headers)
+        if reply.status_code in (401, 403):
+            return [], _bad_key_refusal(reply.status_code)
+        if reply.status_code == 200:
+            return _model_ids(reply.json()), None
+    except Exception:
+        pass
+    return [], None
 
 
 @app.post("/provider/anthropic-compat/connect")
 async def anthropic_compat_connect(request: Request):
-    """Save the base URL, key and model names of an Anthropic-compatible gateway, AFTER
-    checking them.
+    """Check, then save, the base URL, key and model names of one Anthropic-compatible gateway.
 
-    Same rule as OpenAI Compatible: the URL is typed by the owner, so saving blind would show
-    "Connected" with a wrong key. The check differs because most such gateways have no
-    /v1/models: when the list is missing, Naota sends one tiny /v1/messages request (max_tokens 1)
-    with the first typed model instead. A blank key reuses the saved one, for the same URL only."""
-    import httpx
+    As with OpenAI Compatible the owner types the URL, so nothing is saved unchecked. The check is different because
+    most of these gateways have no /v1/models: without a list Naota sends one tiny /v1/messages call (max_tokens 1)
+    with the first typed model. A blank key reuses the saved one, for the same URL only."""
     data = await request.json()
-    raw = str(data.get("base") or "").strip()
-    base = engine.normalize_anthropic_compat_base(raw)
+    base = engine.normalize_anthropic_compat_base(str(data.get("base") or "").strip())
     if not base.lower().startswith(("http://", "https://")):
-        return {"ok": False, "error": localefmt.chu("Base URL phải bắt đầu bằng http:// hoặc https://",
-                                                    "Base URL must start with http:// or https://")}
-    typed_in = data.get("models")
-    if isinstance(typed_in, str):
-        typed_in = re.split(r"[,\n]+", typed_in)
-    typed = _gop_giu_thu_tu([str(x).strip() for x in (typed_in or []) if str(x).strip()])
-    cfg = cfgmod.read_settings()
-    m = cfg.setdefault("model", {})
-    # Claude Compatible keeps a list of gateways: `id` edits one, `add` appends one. A page from before
-    # (no `id`, no list yet) edits the one gateway it knows.
-    gid = str(data.get("id") or "").strip()
-    gws = adv_keys.gateways(m, adv_keys.ANTHROPIC)
-    if not gid and not data.get("add") and len(gws) == 1:
-        gid = gws[0]["id"]
-    old = next((g for g in gws if g["id"] == gid), None)
-    if gid and not old:
-        return {"ok": False, "error": localefmt.chu("Không tìm thấy key này nữa, tải lại trang.",
-                                                    "This key is gone, reload the page.")}
-    # A blank input reuses the secret only for the same gateway: reusing it for another URL would
-    # send that secret to the new host during the check below.
-    old_base = old["base"] if old else ""
+        return _compat_refusal("Base URL phải bắt đầu bằng http:// hoặc https://",
+                               "Base URL must start with http:// or https://")
+    raw_models = data.get("models")
+    if isinstance(raw_models, str):
+        raw_models = re.split(r"[,\n]+", raw_models)
+    typed = _gop_giu_thu_tu([str(item).strip() for item in (raw_models or []) if str(item).strip()])
+    # Claude Compatible holds a list of gateways: `id` edits one, `add` appends one, and an older page sending neither
+    # edits the single gateway there is.
+    known = adv_keys.gateways(cfgmod.read_settings().setdefault("model", {}), adv_keys.ANTHROPIC)
+    target_id = str(data.get("id") or "").strip()
+    if not target_id and not data.get("add") and len(known) == 1:
+        target_id = known[0]["id"]
+    previous = next((gw for gw in known if gw["id"] == target_id), None)
+    if target_id and previous is None:
+        return _compat_refusal("Không tìm thấy key này nữa, tải lại trang.", "This key is gone, reload the page.")
+    # The saved secret is reused for the same gateway URL only; the check below would send it to any new host.
     key = str(data.get("key") or "").strip()
-    if not key and old and base == old_base:
-        key = old["key"]
+    if not key and previous and base == previous["base"]:
+        key = previous["key"]
     if not key:
-        return {"ok": False, "error": localefmt.chu("Cần API key bên bán đưa cho bạn.",
-                                                    "Enter the API key the seller gave you.")}
+        return _compat_refusal("Cần API key bên bán đưa cho bạn.", "Enter the API key the seller gave you.")
     headers = engine.anthropic_headers(key, compat=True)
-    live = []
-    try:
-        async with httpx.AsyncClient(timeout=20) as c:
-            r = await c.get(base + "/v1/models", headers=headers)
-        if r.status_code in (401, 403):
-            return {"ok": False, "error": localefmt.chu(f"API key không hợp lệ (HTTP {r.status_code}). Chưa lưu gì.",
-                                                        f"Invalid API key (HTTP {r.status_code}). Nothing was saved.")}
-        if r.status_code == 200:
-            live = _model_ids(r.json())
-    except Exception:
-        live = []   # no list is normal here; the message check below decides
+    live, refusal = await _anthropic_compat_listed(base, headers)
+    if refusal:
+        return refusal
+    if not live and not typed:
+        # The model box is hidden up front; only a gateway without a list needs names, so this answer opens it
+        # (need_models) with the usual Claude names offered (suggest), and any other name can still be typed.
+        return {"ok": False, "need_models": True, "suggest": list(_provider_def("anthropic-api")["default_models"]),
+                "error": localefmt.chu(
+                    "Cổng này không tự báo danh sách model. Chọn hoặc gõ model bên bán cho dùng ở ô vừa hiện ra, rồi bấm Kết nối lại.",
+                    "This gateway does not list its models. Pick or type the model the seller gave you in the box "
+                    "that just appeared, then press Connect again.")}
     if not live:
-        if not typed:
-            # The card
-            # no longer shows the model box up front. Only a gateway with no list needs names, so this reply opens the
-            # box (need_models) with the usual Claude names to pick from (suggest), still free to type another.
-            return {"ok": False, "need_models": True, "suggest": list(_provider_def("anthropic-api")["default_models"]),
-                    "error": localefmt.chu(
-                        "Cổng này không tự báo danh sách model. Chọn hoặc gõ model bên bán cho dùng ở ô vừa hiện ra, rồi bấm Kết nối lại.",
-                        "This gateway does not list its models. Pick or type the model the seller gave you in the box "
-                        "that just appeared, then press Connect again.")}
-        url = base + "/v1/messages"
-        payload = {"model": typed[0], "max_tokens": 1, "messages": [{"role": "user", "content": "ping"}]}
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(45, connect=15)) as c:
-                r = await c.post(url, headers=headers, json=payload)
-        except Exception as e:
-            return {"ok": False, "error": localefmt.chu(f"Không gọi được {url} ({type(e).__name__}). Kiểm tra lại Base URL.",
-                                                        f"Could not reach {url} ({type(e).__name__}). Check the Base URL.")}
-        if r.status_code in (401, 403):
-            return {"ok": False, "error": localefmt.chu(f"API key không hợp lệ (HTTP {r.status_code}). Chưa lưu gì.",
-                                                        f"Invalid API key (HTTP {r.status_code}). Nothing was saved.")}
-        if r.status_code == 404 or (r.status_code == 200 and _is_web_page(r)):   # a web page is not the API
-            return {"ok": False, "error": localefmt.chu(f"Không thấy API ở {url}. Kiểm tra Base URL bên bán đưa, "
-                                                        "thường có dạng https://ten-mien.com hoặc https://ten-mien.com/anthropic.",
-                                                        f"No API found at {url}. Check the Base URL the seller gave you, "
-                                                        "usually https://domain.com or https://domain.com/anthropic.")}
-        # 429/529: the key and the model were accepted, the gateway is only busy right now.
-        if r.status_code not in (200, 429, 529):
-            return {"ok": False, "error": localefmt.chu(f"Cổng trả HTTP {r.status_code} khi thử model {typed[0]}: {r.text[:160]}",
-                                                        f"The gateway returned HTTP {r.status_code} for model {typed[0]}: {r.text[:160]}")}
-    ids = _gop_giu_thu_tu(typed, live)
+        refusal = await _compat_try_model(base + "/v1/messages", headers, typed[0], (
+            "Kiểm tra Base URL bên bán đưa, thường có dạng https://ten-mien.com hoặc https://ten-mien.com/anthropic.",
+            "Check the Base URL the seller gave you, usually https://domain.com or https://domain.com/anthropic."))
+        if refusal:
+            return refusal
+    models = _gop_giu_thu_tu(typed, live)
     label = str(data.get("label") or "").strip()
-    # Each gateway keeps its own model names: a seller's list, or the names typed for a seller that lists none.
+    # Every gateway keeps its own names: what the seller listed, or what was typed for a seller that lists none.
     with cfgmod._SETTINGS_LOCK:
-        cfg = cfgmod.read_settings()
-        m = cfg.setdefault("model", {})
-        if old and adv_keys.update(m, adv_keys.ANTHROPIC, old["id"], label=label or None, base=base, key=key, models=ids):
-            g_id = old["id"]
-        else:
-            g_id = adv_keys.add(m, adv_keys.ANTHROPIC, label, base, key, ids)["id"]
-        cfgmod.write_settings(cfg)
+        settings = cfgmod.read_settings()
+        section = settings.setdefault("model", {})
+        edited = previous and adv_keys.update(section, adv_keys.ANTHROPIC, previous["id"], label=label or None,
+                                              base=base, key=key, models=models)
+        saved_id = previous["id"] if edited else adv_keys.add(section, adv_keys.ANTHROPIC, label, base, key,
+                                                               models)["id"]
+        cfgmod.write_settings(settings)
     _PROV_MODELS_CACHE.pop("anthropic-compat", None)
-    return {"ok": True, "models": len(ids), "listed": bool(live), "id": g_id}
+    return {"ok": True, "models": len(models), "listed": bool(live), "id": saved_id}
 
 
 @app.get("/ollama-local/specs")
 async def ollama_local_get_specs():
-    ep, _ = _ol_cfg()
-    return {"specs": _ol_specs_hien_dung(ep), "same_host": ollama_local.same_host(ep)}
+    endpoint = _ollama_local_conn()[0]
+    return {"specs": _ollama_local_effective_specs(endpoint), "same_host": ollama_local.same_host(endpoint)}
 
 
 @app.post("/ollama-local/specs")
 async def ollama_local_set_specs(ram_gb: float = Form(0), has_gpu: str = Form("0"),
                                  vram_gb: float = Form(0)):
-    d = {"source": "manual", "ram_gb": max(0.0, float(ram_gb or 0)),
-         "has_gpu": str(has_gpu).strip() in ("1", "true", "True", "on"),
-         "vram_gb": max(0.0, float(vram_gb or 0))}
-    # Mac chip Apple không có VRAM rời: ô VRAM để 0 nên trang gửi has_gpu=0, khai tay RAM xong là MẤT luôn GPU. Ollama chạy
-    # ngay trên máy này và chip là Apple thì giữ GPU dùng chung.
-    ep, _ = _ol_cfg()
-    if not d["vram_gb"] and ollama_local.same_host(ep):
-        tu_doc = await asyncio.to_thread(ollama_local.detect_specs)
-        if tu_doc.get("gpu_name") == ollama_local.APPLE_GPU:
-            d["has_gpu"], d["gpu_name"] = True, tu_doc["gpu_name"]
-    _ol_luu({"ollama_local_specs": d})
-    return {"ok": True, "specs": d}
+    specs = {
+        "source": "manual",
+        "ram_gb": max(0.0, float(ram_gb or 0)),
+        "has_gpu": _form_flag_on(has_gpu),
+        "vram_gb": max(0.0, float(vram_gb or 0)),
+    }
+    # Apple silicon has no separate VRAM, so the page sends has_gpu=0 with VRAM left at 0 and typing the RAM would
+    # lose the GPU. When Ollama runs on this very machine and its chip is Apple's, keep the shared GPU.
+    endpoint = _ollama_local_conn()[0]
+    if not specs["vram_gb"] and ollama_local.same_host(endpoint):
+        probed = await asyncio.to_thread(ollama_local.detect_specs)
+        if probed.get("gpu_name") == ollama_local.APPLE_GPU:
+            specs["has_gpu"] = True
+            specs["gpu_name"] = probed["gpu_name"]
+    _ollama_local_save({"ollama_local_specs": specs})
+    return {"ok": True, "specs": specs}
+
+
+def _ollama_missing_address() -> str:
+    return localefmt.chu("Chưa đặt địa chỉ Ollama", "Ollama address is not set")
 
 
 @app.get("/ollama-local/installed")
 async def ollama_local_installed():
-    ep, key = _ol_cfg()
-    if not ep:
-        return {"ok": False, "models": [], "error": localefmt.chu("Chưa đặt địa chỉ Ollama",
-                                                                  "Ollama address is not set")}
-    p = await ollama_local.probe(ep, key)
-    if not p["reachable"]:
-        return {"ok": False, "models": [], "error": p["error"]}
-    dang_nap = {(m.get("name") or "") for m in await ollama_local.running_models(ep, key)}
-    ten_ds = [(m.get("name") or m.get("model") or "") for m in p["models"]]
-    # Hỏi SONG SONG: `/api/show` là một lượt gọi cho mỗi model, xếp hàng thì màn hình đứng
-    # bằng đúng số model nhân thời gian mạng. Hỏng thì trả [] và chat_duoc lui về đoán tên.
-    kn_ds = await asyncio.gather(*[ollama_local.kha_nang(ep, t, key) for t in ten_ds],
-                                 return_exceptions=True)
-    ra = []
-    for m, ten, kn in zip(p["models"], ten_ds, kn_ds):
-        kn = kn if isinstance(kn, list) else []
-        ra.append({"name": ten,
-                   "size_gb": round(float(m.get("size") or 0) / (1024 ** 3), 1),
-                   "modified_at": m.get("modified_at") or "",
-                   # Chốt Ở SERVER: nơi này biết Ollama trả lời gì, giao diện thì không.
-                   "chat_duoc": ollama_local.chat_duoc(ten, kn),
-                   "loaded": ten in dang_nap})
-    ra.sort(key=lambda x: x["name"])
-    return {"ok": True, "models": ra}
+    endpoint, secret = _ollama_local_conn()
+    if not endpoint:
+        return {"ok": False, "models": [], "error": _ollama_missing_address()}
+    probe = await ollama_local.probe(endpoint, secret)
+    if not probe["reachable"]:
+        return {"ok": False, "models": [], "error": probe["error"]}
+    in_memory = {(item.get("name") or "") for item in await ollama_local.running_models(endpoint, secret)}
+    names = [(item.get("name") or item.get("model") or "") for item in probe["models"]]
+    # `/api/show` costs one call per model, so they all go at once; asked one after another the screen would wait the
+    # sum of them. A failed one counts as [] and chat_duoc falls back to guessing from the name.
+    abilities = await asyncio.gather(*(ollama_local.kha_nang(endpoint, name, secret) for name in names),
+                                     return_exceptions=True)
+    rows = []
+    for item, name, found in zip(probe["models"], names, abilities):
+        rows.append({
+            "name": name,
+            "size_gb": round(float(item.get("size") or 0) / 1024 ** 3, 1),
+            "modified_at": item.get("modified_at") or "",
+            # Decided here, where Ollama's answer is known; the page cannot tell.
+            "chat_duoc": ollama_local.chat_duoc(name, found if isinstance(found, list) else []),
+            "loaded": name in in_memory,
+        })
+    return {"ok": True, "models": sorted(rows, key=lambda row: row["name"])}
+
+
+async def _ollama_local_installed_names() -> set:
+    """Names of the models the configured Ollama has, empty when no address is set."""
+    endpoint, secret = _ollama_local_conn()
+    if not endpoint:
+        return set()
+    probe = await ollama_local.probe(endpoint, secret)
+    return {(item.get("name") or "") for item in probe["models"]}
+
+
+def _ollama_catalog_reply(models: list, have: set, **extra) -> dict:
+    """Mark each catalog entry installed or not and add where the catalog came from."""
+    for entry in models:
+        entry["installed"] = entry["name"] in have
+    library = ollama_catalog.thu_vien()
+    return {"ok": True, **extra, "models": models, "catalog_source": library.get("source"),
+            "fetched_at": library.get("fetched_at")}
 
 
 @app.get("/ollama-local/recommended")
 async def ollama_local_recommended():
-    ep, key = _ol_cfg()
-    specs = _ol_specs_hien_dung(ep)
-    da_cai = set()
-    if ep:
-        p = await ollama_local.probe(ep, key)
-        da_cai = {(m.get("name") or "") for m in p["models"]}
-    ds = ollama_catalog.goi_y(specs)
-    for m in ds:
-        m["installed"] = m["name"] in da_cai
-    tv = ollama_catalog.thu_vien()
-    return {"ok": True, "specs": specs, "models": ds,
-            "catalog_source": tv.get("source"), "fetched_at": tv.get("fetched_at")}
+    specs = _ollama_local_effective_specs(_ollama_local_conn()[0])
+    have = await _ollama_local_installed_names()
+    return _ollama_catalog_reply(ollama_catalog.goi_y(specs), have, specs=specs)
 
 
 @app.get("/ollama-local/search")
 async def ollama_local_search(q: str = Query(""), capability: str = Query(""),
                               sort: str = Query("pho-bien"), limit: int = Query(40)):
-    ep, key = _ol_cfg()
-    da_cai = set()
-    if ep:
-        p = await ollama_local.probe(ep, key)
-        da_cai = {(m.get("name") or "") for m in p["models"]}
-    ds = [dict(m) for m in ollama_catalog.tim(q, capability, sort)][:max(1, min(int(limit), 200))]
-    for m in ds:
-        m["installed"] = m["name"] in da_cai
-    tv = ollama_catalog.thu_vien()
-    return {"ok": True, "models": ds, "catalog_source": tv.get("source"),
-            "fetched_at": tv.get("fetched_at")}
+    have = await _ollama_local_installed_names()
+    keep = max(1, min(int(limit), 200))
+    found = [dict(entry) for entry in ollama_catalog.tim(q, capability, sort)][:keep]
+    return _ollama_catalog_reply(found, have)
+
+
+def _sse_line(payload: dict) -> str:
+    return "data: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
 
 
 @app.post("/ollama-local/pull")
 async def ollama_local_pull(model: str = Form(...)):
-    """Tải model, đẩy tiến độ về dashboard bằng SSE.
+    """Download a model, streaming progress to the dashboard as server-sent events.
 
-    HUỶ TẢI = dashboard đóng EventSource. Ollama không có endpoint huỷ, và tài liệu ghi lần
-    pull sau tiếp tục từ chỗ dở theo digest - nên không có gì phải dọn, cũng không mất phần đã
-    tải. Vì vậy KHÔNG có endpoint /pull/cancel như spec phác: một endpoint không làm gì cả
-    là một lời hứa suông trong API.
-    """
-    ep, key = _ol_cfg()
-    ten = (model or "").strip()
-    if not ep or not ten:
+    Cancelling is the dashboard closing its EventSource. Ollama has no cancel call and a later pull resumes from the
+    same digest, so nothing needs cleaning and nothing downloaded is lost; a /pull/cancel route that did nothing
+    would only be an empty promise in the API."""
+    endpoint, secret = _ollama_local_conn()
+    name = (model or "").strip()
+    if not (endpoint and name):
         return JSONResponse({"error": localefmt.chu("Thiếu địa chỉ Ollama hoặc tên model",
                                                     "Missing Ollama address or model name")}, status_code=400)
 
-    async def phat():
+    async def _events():
         try:
-            async for mo in ollama_local.pull_stream(ep, ten, key):
-                yield "data: " + json.dumps(mo, ensure_ascii=False) + "\n\n"
-        except Exception as e:
-            yield "data: " + json.dumps({"status": "error", "error": str(e)[:200]},
-                                        ensure_ascii=False) + "\n\n"
-        yield "data: " + json.dumps({"status": "__done__"}) + "\n\n"
+            async for step in ollama_local.pull_stream(endpoint, name, secret):
+                yield _sse_line(step)
+        except Exception as exc:
+            yield _sse_line({"status": "error", "error": str(exc)[:200]})
+        yield _sse_line({"status": "__done__"})
 
-    return StreamingResponse(phat(), media_type="text/event-stream",
+    return StreamingResponse(_events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/ollama-local/delete")
 async def ollama_local_delete(model: str = Form(...)):
-    ep, key = _ol_cfg()
-    if not ep:
-        return JSONResponse({"error": localefmt.chu("Chưa đặt địa chỉ Ollama", "Ollama address is not set")},
-                            status_code=400)
-    r = await ollama_local.delete_model(ep, (model or "").strip(), key)
-    return r if r.get("ok") else JSONResponse(r, status_code=502)
+    endpoint, secret = _ollama_local_conn()
+    if not endpoint:
+        return JSONResponse({"error": _ollama_missing_address()}, status_code=400)
+    outcome = await ollama_local.delete_model(endpoint, (model or "").strip(), secret)
+    if outcome.get("ok"):
+        return outcome
+    return JSONResponse(outcome, status_code=502)
 
 
 @app.get("/runtime/prompt-size")
 async def runtime_prompt_size(brain: str = Query("brain")):
-    """Bảng phân bổ ký tự của system prompt cho brain này. Xem `do_phan_bo_prompt`.
+    """How the system prompt of this brain splits into characters per block (see `do_phan_bo_prompt`).
 
-    Tách riêng khỏi `/runtime/diagnostics` để gọi được một mình: phép đo này lắp lại prompt
-    thật nên nó là phép nặng nhất trong trang chẩn đoán, còn người đang gọt prompt thì muốn
-    đo lại liên tục mà không phải kéo theo cả ảnh chụp runtime.
-    """
+    Kept apart from `/runtime/diagnostics` so it can be called alone: it rebuilds the real prompt, the heaviest thing on
+    the diagnostics page, and someone trimming a prompt wants to measure again and again without the whole snapshot."""
     return do_phan_bo_prompt(brain)
+
+
+def _canary_summaries(runtime_cfg: dict) -> dict:
+    """Per canary path: allocation, policy version and rule COUNTS only. The rules themselves hold real account
+    limits and stay out of the page."""
+    summaries = {}
+    for path_name, entry in runtime_cfg.items():
+        if not (isinstance(entry, dict) and "allocation_basis_points" in entry):
+            continue
+        quota_rules = entry.get("quota_profiles") or entry.get("models") or []
+        allowed = entry.get("capability_profiles") or entry.get("allowed_slugs") or []
+        summaries[path_name] = {
+            "allocation_basis_points": entry.get("allocation_basis_points", 0),
+            "policy_version": entry.get("policy_version", ""),
+            "quota_rules": len(quota_rules),
+            "allowlist": len(allowed),
+        }
+    return summaries
 
 
 @app.get("/runtime/diagnostics")
 async def runtime_diagnostics(hours: float = Query(24.0), limit: int = Query(200),
                               brain: str = Query("brain")):
-    """Spec mục 27: trang chẩn đoán cho admin.
+    """The admin diagnostics page (spec section 27): where the tokens go.
 
-    Chỉ trả metadata đã có sẵn trong runtime.db. Không objective (đang mã hoá),
-    không actor hash, không excerpt evidence, không arguments. Trang này để trả lời
-    "token đi đâu", không phải để đọc lại hội thoại.
-    """
+    Only metadata already in runtime.db comes back: no objective (it is encrypted), no actor hash, no evidence
+    excerpts, no arguments. This page answers "where did the tokens go", it is not a way to reread conversations."""
     snapshot = _CONTEXT_RUNTIME.diagnostics_snapshot(limit=limit, hours=hours)
-    settings = cfgmod.read_settings().get("context_runtime") or {}
-    canaries = {}
-    for key, value in settings.items():
-        if isinstance(value, dict) and "allocation_basis_points" in value:
-            canaries[key] = {
-                "allocation_basis_points": value.get("allocation_basis_points", 0),
-                "policy_version": value.get("policy_version", ""),
-                # Đếm thôi, không trả nội dung rule: chúng chứa hạn mức tài khoản thật.
-                "quota_rules": len(value.get("quota_profiles") or value.get("models") or []),
-                "allowlist": len(value.get("capability_profiles")
-                                 or value.get("allowed_slugs") or []),
-            }
-    registry = {}
+    runtime_cfg = cfgmod.read_settings().get("context_runtime") or {}
     try:
         registry = _CAPABILITY_REGISTRY.integrity_check()
     except Exception as exc:
         registry = {"error": type(exc).__name__}
     try:
         prompt_size = do_phan_bo_prompt(brain)
-    except Exception as exc:   # noqa: BLE001 - một khối hỏng không được làm mất cả trang
+    except Exception as exc:   # noqa: BLE001 - one broken block must not take the whole page down
         prompt_size = {"loi": type(exc).__name__}
-    return {**snapshot, "canaries": canaries, "registry": registry,
-            # Ký tự cố định đi kèm MỌI lượt chat, tách theo khối. Trang này sinh ra để trả
-            # lời "token đi đâu", mà phần đi đều đặn nhất thì trước đây không có ở đây.
-            "prompt_size": prompt_size,
-            # Provider đã tra được hạn mức gợi ý - để trang Chẩn đoán dựng ô chọn thay vì
-            # bắt người vận hành nhớ tên provider nào có preset.
-            "quota_presets": model_limits.known_providers(),
-            # Token đã đốt trong 60 giây qua, gộp MỌI nguồn. Đây là thứ trả lời được câu
-            # "sao canary bị chặn trong khi tôi có chat gì đâu": loop nền vừa ăn hết hạn mức.
-            "tpm_window": quota_scheduler.snapshot(60),
-            # Hạn mức Naota TỰ HỌC từ lỗi nhà cung cấp trả về. Khác quota_presets ở chỗ
-            # đây là số thật của tài khoản này, do chính nhà cung cấp nói ra.
-            "learned_limits": limit_learner.snapshot(),
-            # Mức tiết kiệm token đang chọn + danh sách mức, để giao diện vẽ ba nút thay
-            # vì bắt người dùng tự hiểu 10 đường canary và đơn vị basis point.
-            "preset": current_preset(settings),
-            "presets": [{"id": k, **_preset_chu(k, v)}
-                        for k, v in RUNTIME_PRESETS.items()],
-            # Mức đang chạy là do NGƯỜI DÙNG chọn, hay chỉ là mặc định của bản đã cài? Hai
-            # thứ đó trông y hệt nhau trên màn hình mà ý nghĩa ngược nhau: cái sau sẽ đi lên
-            # theo bản cập nhật, cái trước thì không. Nói ra để người dùng biết mình đang ở
-            # đâu, và biết rằng bấm một mức là ghim lại.
-            "preset_nguon": str((settings.get("preset_choice") or {}).get("source") or ""),
-            "preset_mac_dinh": cfgmod.PRESET_MAC_DINH,
-            # Bộ não đang chạy có ăn được phần tiết kiệm này không. Câu hỏi đầu tiên của
-            # người dùng khi mở trang, mà trước đây trang không trả lời được: bảng canary
-            # chỉ hiện allocation, còn việc engine của họ có nằm trong provider_kinds hay
-            # không thì phải SSH đọc settings.json mới biết.
-            "engine_hien_tai": _engine_runtime_view(settings),
-            # Mỗi mức tiết kiệm được bao nhiêu phần trăm. Không có con số này thì ba nút chỉ
-            # là ba cái tên, người dùng bấm mà không biết đổi được gì.
-            "uoc_tinh": await _uoc_tinh_tiet_kiem(brain),
-            # Và con số ĐO ĐƯỢC từ chính các lượt đã chạy, đáng tin hơn hẳn ước lượng.
-            "do_duoc": _do_duoc_tiet_kiem(snapshot.get("tasks") or [],
-                                          snapshot.get("window_hours") or 24,
-                                          cfgmod.read_settings().get("model", {}) or {}),
-            # Lý do LẶP LẠI nhiều nhất khiến lượt không đi được đường tắt. Đây là câu trả lời
-            # cho "sao chưa lần nào thấy chữ Tức thì" - thứ trước đây chỉ đoán được.
-            "vi_sao": _vi_sao_chua_di_tat(snapshot.get("tasks") or [])}
+    turns = snapshot.get("tasks") or []
+    estimate = await _uoc_tinh_tiet_kiem(brain)
+    measured = _do_duoc_tiet_kiem(turns, snapshot.get("window_hours") or 24,
+                                  cfgmod.read_settings().get("model", {}) or {})
+    extra = {
+        "canaries": _canary_summaries(runtime_cfg),
+        "registry": registry,
+        # Fixed characters that ride along with every chat turn, block by block: the steadiest token cost there is.
+        "prompt_size": prompt_size,
+        # Providers with known suggested limits, so the page offers a picker instead of making the operator remember.
+        "quota_presets": model_limits.known_providers(),
+        # Tokens burnt over the last 60 seconds from every source: why a canary was blocked while nobody chatted
+        # (a background loop ate the quota).
+        "tpm_window": quota_scheduler.snapshot(60),
+        # Limits Naota learnt from provider errors: this account's real numbers, unlike the presets.
+        "learned_limits": limit_learner.snapshot(),
+        # The saving level in use and the list of levels, so the page shows three buttons rather than ten canary paths
+        # in basis points.
+        "preset": current_preset(runtime_cfg),
+        "presets": [{"id": level, **_preset_text(level, spec)} for level, spec in RUNTIME_PRESETS.items()],
+        # Whether the level was picked by the owner or is only the installed default. They look the same but the
+        # default moves with updates and a pick does not, so the page says which one it is.
+        "preset_nguon": str((runtime_cfg.get("preset_choice") or {}).get("source") or ""),
+        "preset_mac_dinh": cfgmod.PRESET_MAC_DINH,
+        # Whether the running engine can use these savings at all, the first question on opening the page.
+        "engine_hien_tai": _engine_runtime_view(runtime_cfg),
+        # Estimated percent saved per level, so the three buttons mean something.
+        "uoc_tinh": estimate,
+        # The saving measured on the turns that actually ran, more trustworthy than the estimate.
+        "do_duoc": measured,
+        # The most frequent reason turns did not take the shortcut ("why do I never see Instant").
+        "vi_sao": _vi_sao_chua_di_tat(turns),
+    }
+    return {**snapshot, **extra}
 
 
 def _ctx_frame(trace, tokens_in, tokens_cache=0) -> dict:
-    """Cho khung chat biết lượt vừa rồi đi đường nào và tốn bao nhiêu token vào.
+    """The small note under an answer: which context path the turn took and how many input tokens it used.
 
-    Vì sao cần: trước đây không có cách nào biết một lượt đã đi đường tiết kiệm hay lặng lẽ
-    tụt về đường cũ - phải đợi tới lúc nhà cung cấp báo vượt hạn mức mới lộ ra, mà lúc đó thì
-    đã muộn. Một dòng nhỏ dưới câu trả lời biến thứ vô hình thành thứ nhìn thấy được.
-
-    Không có trace thì coi như đường cũ: nói "chưa rõ" ở đây chỉ làm người đọc phân vân, mà
-    đường cũ đúng là thứ chạy khi runtime chưa gắn vào."""
+    Without it nobody could tell whether a turn took the saving path or quietly fell back to the old one until the
+    provider complained about limits. No trace means the old path, which is what runs when the runtime is not wired in,
+    so the note says "legacy" rather than an unhelpful "unknown"."""
     try:
-        path = str(getattr(trace, "execution_path", "") or "")
-    except Exception:  # noqa: BLE001 - phần hiển thị, không được phá lượt chat
-        path = ""
-    tin = max(0, int(tokens_in or 0))
-    out = {"ctx_path": path if path and path != "unassigned" else "legacy", "ctx_in": tin}
-    # phần đọc lại từ cache. `ctx_in` là TỔNG mọi vòng gọi model trong lượt, gồm cả phần cache rẻ hơn nhiều,
-    # nên một câu chào trên Claude Code hiện "60k token" và người dùng tưởng mình vừa tiêu 60k token mới.
-    ca = max(0, min(int(tokens_cache or 0), tin))
-    if ca:
-        out["ctx_cache"] = ca
-    return out
+        taken = str(getattr(trace, "execution_path", "") or "")
+    except Exception:  # noqa: BLE001 - display only, must never break the chat turn
+        taken = ""
+    total_in = max(0, int(tokens_in or 0))
+    frame = {"ctx_path": "legacy" if taken in ("", "unassigned") else taken, "ctx_in": total_in}
+    # `ctx_in` adds up every model call of the turn, cached reads included, so a greeting on Claude Code showed "60k"
+    # and looked like 60k new tokens. The cached share is reported apart, never more than the total.
+    cached = min(max(0, int(tokens_cache or 0)), total_in)
+    if cached:
+        frame["ctx_cache"] = cached
+    return frame
+
+
+def _saving_level_notes(kind: str, fast_hop: bool) -> tuple:
+    """(saving note, max note) for the estimate table, worded for the kind of brain in use."""
+    if kind == "api":
+        saving = localefmt.chu(
+            "Thay bộ luật dài bằng bản rút gọn, vẫn giữ luật của kênh chat; nhớ và skill chỉ "
+            "nạp phần liên quan.",
+            "Replaces the long rules with a short version and keeps the chat channel rules; "
+            "memory and skills load only what is relevant.")
+    else:
+        saving = localefmt.chu(
+            "Gói thuê bao không tính tiền theo token nên giữ nguyên bộ luật; mức này chỉ nạp "
+            "phần liên quan của bộ nhớ và skill. Brain càng nhiều ghi nhớ và skill thì càng bớt.",
+            "A subscription plan is not billed per token, so the full rules stay; this level "
+            "loads only the relevant memory and skills. The more memories and skills a brain "
+            "has, the more it saves.")
+    if fast_hop:
+        top = localefmt.chu(
+            "Như trên, và câu hỏi đơn giản đi thẳng không kèm mô tả công cụ. "
+            "Câu cần tra cứu vẫn đi đường đầy đủ, nên không phải lượt nào "
+            "cũng thấy khác.",
+            "As above, and simple questions go straight through without tool "
+            "descriptions. Questions that need a lookup still take the full "
+            "route, so not every turn looks different.")
+    else:
+        top = localefmt.chu(
+            "Đường tắt cho câu hỏi đơn giản chưa mở cho loại bộ não đang "
+            "chạy, nên bấm mức này cũng chỉ bằng mức Tối ưu.",
+            "The shortcut for simple questions is not open for the kind of "
+            "brain in use, so this level is the same as Optimized.")
+    return saving, top
 
 
 async def _uoc_tinh_tiet_kiem(brain: str = "brain") -> dict:
-    """Mỗi mức tiết kiệm được bao nhiêu PHẦN TRĂM token mỗi request.
+    """Estimated percentage of tokens per request each saving level saves, measured on the REAL prompt of this brain.
 
-    Đo trên prompt THẬT của brain đang chọn, không phải con số quảng cáo. Người dùng bấm một
-    mức mà không biết nó đổi được gì thì bấm cũng như không - đó là lý do trang này bị chê
-    "không hiểu dùng như nào".
+    Three figures:
+      - Off: the whole CLAUDE.md, memory index, skill block and tool descriptions.
+      - Optimized: the small capsule plus the base the compiler keeps, plus tool descriptions.
+      - Max: a simple question goes with the capsule alone; everything else goes as Optimized.
 
-    Ba con số:
-      - Tắt: gửi nguyên CLAUDE.md + chỉ mục bộ nhớ + khối skill + mô tả tool.
-      - Tối ưu: the small capsule PLUS the base the compiler keeps (see below), with tool descriptions.
-      - Siêu tiết kiệm: a simple question goes straight with the capsule alone; others go as Tối ưu.
+    The base of Optimized (`source_fallback_contract`, always sent by adaptive_context_runtime.prepare) depends on the
+    brain: an API engine sends `build_adaptive_source_prompt` (no CLAUDE.md) plus the whole channel block, while a
+    subscription engine keeps CLAUDE.md on purpose (`_subscription_system_prompt`) and drops only the memory index and
+    skill block. Leaving that base out once claimed 84% savings on Claude Code, where a real turn sent about as much as
+    Off, and the running tally (`usage_saving.tiet_kiem`) multiplied the error by every turn. Memory and skills loaded
+    per question vary and are not counted.
 
-    2026-11-18 (token saving, phase 3): the old figure for Tối ưu was capsule + tools and left out the base
-    (`source_fallback_contract`) that Phase 8 always sends with it (adaptive_context_runtime.prepare). That base
-    depends on the kind of brain: an API engine sends `build_adaptive_source_prompt` (no CLAUDE.md) plus the WHOLE
-    channel block; a subscription engine keeps CLAUDE.md ON PURPOSE (see `_subscription_system_prompt`) and drops
-    only the memory index and the skill block. The page said Tối ưu saved 84% on Claude Code too, while a real turn
-    sent about as much as Tắt, and the running tally (`usage_saving.tiet_kiem`) multiplied that by every turn.
-    Memory and skill parts loaded per question change with the question and are not counted here.
-
-    Dùng CHÍNH hệ số ký tự-trên-token mà runtime đang dùng để ước lượng, để con số ở đây và
-    con số ở chỗ khác không đá nhau. Đây là ƯỚC LƯỢNG: bộ đếm token thật của từng nhà cung
-    cấp khác nhau, và tiếng Việt có dấu tốn hơn tiếng Anh. Giao diện phải nói rõ là ước lượng.
-    """
-    # Gọi thẳng hàm endpoint trong test thì tham số mặc định vẫn là object Query(...) chứ
-    # không phải chuỗi. Không chặn ở đây là cả bảng ước tính im lặng trả rỗng, và test đi qua
-    # endpoint chỉ đo được cái vỏ.
+    The characters-per-token ratio is the runtime's own, so the figures agree with the rest of the app. It stays an
+    ESTIMATE (every provider counts tokens its own way, accented Vietnamese costs more), and the page says so."""
+    # Called directly (tests), the default is still the Query(...) object rather than a string; without this guard the
+    # whole table would silently come back empty.
     if not isinstance(brain, str) or not brain.strip():
         brain = "brain"
     try:
-        cfg = cfgmod.read_settings().get("context_runtime") or {}
-        ratio = max(1.0, float(cfg.get("estimate_chars_per_token") or 3.0))
-    except Exception:  # noqa: BLE001 - phần thông tin, không được làm sập trang
+        runtime_cfg = cfgmod.read_settings().get("context_runtime") or {}
+        ratio = max(1.0, float(runtime_cfg.get("estimate_chars_per_token") or 3.0))
+    except Exception:  # noqa: BLE001 - informational, must not break the page
         ratio = 3.0
 
-    def tok(text: str) -> int:
+    def tokens_of(text) -> int:
         return int(math.ceil(len(str(text or "")) / ratio))
 
-    def _dung_prompt_cu() -> str:
-        return build_system_prompt(brain) + channel_context.build_channel_block(
+    def channel_block() -> str:
+        return channel_context.build_channel_block(
             "dashboard", {"session_id": "uoc-tinh"}, telegram_running=bool(_TG_BOT),
             port=_naota_port(), brain_root=_brain_root(brain))
 
     try:
-        # build_system_prompt quét cây skill và đọc file, khoảng 18ms - đẩy sang thread để
-        # trang chẩn đoán không chặn vòng lặp sự kiện.
-        cu = tok(await asyncio.to_thread(_dung_prompt_cu))
+        # build_system_prompt walks the skill tree and reads files (about 18 ms), so it runs on a thread.
+        full_prompt = await asyncio.to_thread(lambda: build_system_prompt(brain) + channel_block())
     except Exception:  # noqa: BLE001
         return {}
-    # Loại bộ não đang chạy: quyết định phần nền mức Tối ưu còn gửi, và mức Siêu tiết kiệm có đường tắt không.
-    # ĐỌC cấu hình thật, KHÔNG gõ cứng (lý do ở chỗ tính fast_hop bên dưới).
+    full = tokens_of(full_prompt)
+    # The kind of brain in use decides what base Optimized still sends and whether Max has a shortcut at all. Read
+    # from the real settings, never assumed (see fast_hop below).
     try:
-        _st = cfgmod.read_settings()
-        _prov, _kind, _k, _m = _chat_provider(_st.get("model", {}) or {})
-        _kinds_tat = [str(x) for x in (((_st.get("context_runtime") or {}).get("canary") or {})
-                                       .get("provider_kinds") or ["api"])]
-    except Exception:  # noqa: BLE001 - phần thông tin, không được làm sập trang
-        _kind, _kinds_tat = "api", ["api"]
+        settings = cfgmod.read_settings()
+        kind = _chat_provider(settings.get("model", {}) or {})[1]
+        canary = (settings.get("context_runtime") or {}).get("canary") or {}
+        shortcut_kinds = [str(item) for item in (canary.get("provider_kinds") or ["api"])]
+    except Exception:  # noqa: BLE001 - informational, must not break the page
+        kind, shortcut_kinds = "api", ["api"]
     try:
-        cc = context_compiler
-        vien = tok(cc.CORE_CONTRACT
-                   + "Runtime identity: provider=x; model=y. "
-                   + cc.ContextCompiler._channel_contract("dashboard")
-                   + cc.ContextCompiler._profile_section(cc.owner_profile())   # #1349: the capsule carries it too
-                   + cc.dong_ho()
-                   + cc.ContextCompiler._output_contract_text("dashboard"))
+        compiler = context_compiler
+        builder = compiler.ContextCompiler
+        capsule = tokens_of(compiler.CORE_CONTRACT
+                            + "Runtime identity: provider=x; model=y. "
+                            + builder._channel_contract("dashboard")
+                            + builder._profile_section(compiler.owner_profile())   # the capsule carries the profile
+                            + compiler.dong_ho()
+                            + builder._output_contract_text("dashboard"))
     except Exception:  # noqa: BLE001
         return {}
 
-    def _dung_nen() -> str:
-        """The base Tối ưu still sends after the capsule, built as `_phase8_base` (API) and
-        `_subscription_system_prompt` (subscription) build it, with memory and skills loaded per question."""
-        kenh = channel_context.build_channel_block(
-            "dashboard", {"session_id": "uoc-tinh"}, telegram_running=bool(_TG_BOT),
-            port=_naota_port(), brain_root=_brain_root(brain))
-        if _kind == "api":
-            return build_adaptive_source_prompt(brain) + kenh
-        return build_system_prompt(brain, include_memory=False, include_skills=False) + kenh
+    def kept_base() -> str:
+        """What Optimized still sends besides the capsule, built the way `_phase8_base` (API) and
+        `_subscription_system_prompt` (subscription) build it, memory and skills being loaded per question."""
+        if kind == "api":
+            return build_adaptive_source_prompt(brain) + channel_block()
+        return build_system_prompt(brain, include_memory=False, include_skills=False) + channel_block()
 
     try:
-        nen = tok(await asyncio.to_thread(_dung_nen))
+        base = tokens_of(await asyncio.to_thread(kept_base))
     except Exception:  # noqa: BLE001
         return {}
     try:
-        # discover_all trả danh sách ĐÃ qua tầng lazy - tức đúng thứ được gửi đi thật, không
-        # phải kho tool đầy đủ. Lấy nhầm bản đầy đủ là thổi phồng con số tiết kiệm.
-        spec, _route = await mcp_hub.discover_all(mode="full", vault_root=_brain_root(brain))
-        cong_cu = tok(json.dumps(spec, ensure_ascii=False))
-    except Exception:  # noqa: BLE001 - thiếu tool thì tính phần còn lại, đừng bỏ cả bảng
-        cong_cu = 0
+        # discover_all gives the list after the lazy layer, i.e. what really gets sent; the full catalog would inflate
+        # the saving.
+        tool_spec, _routes = await mcp_hub.discover_all(mode="full", vault_root=_brain_root(brain))
+        tools = tokens_of(json.dumps(tool_spec, ensure_ascii=False))
+    except Exception:  # noqa: BLE001 - without tools, count the rest rather than drop the table
+        tools = 0
 
-    goc = max(1, cu + cong_cu)
+    baseline = max(1, full + tools)
 
-    def muc(token_moi_request: int) -> int:
-        return max(0, min(99, round((1 - token_moi_request / goc) * 100)))
+    def percent_saved(per_request: int) -> int:
+        return max(0, min(99, round((1 - per_request / baseline) * 100)))
 
-    # Đường tắt của mức "Siêu tiết kiệm" (fast path) CHỈ chạy trên engine dùng API key: nó
-    # nằm trong nhánh `kind == "api"` của _do_turn, và provider_kinds mặc định của nó cũng
-    # chỉ có "api". Với gói thuê bao (Claude Code, ChatGPT) thì mức đó y hệt mức Tối ưu.
-    # Vẫn khoe "giảm 96%" cho họ là hứa một con số không bao giờ tới - đúng kiểu knob xoay
-    # mà đèn không sáng. Nên đo xong thì kiểm luôn xem bộ não đang chạy có ăn được không.
-    # ĐỌC cấu hình thật, KHÔNG gõ cứng. Bản trước viết `fast_hop = _kind == "api"` vì lúc đó
-    # đường tắt mới chỉ chạy trên engine API key. Về sau nó mở cho cả gói ChatGPT, mà dòng
-    # gõ cứng này không ai nhớ sửa - nên trang vẫn dán nhãn "không áp cho bộ não đang dùng"
-    # lên đúng mức vừa được mở, và người dùng bấm vào rồi tưởng mình bấm nhầm. Đọc thẳng
-    # provider_kinds của đường tắt thì lần sau mở thêm bộ não nào, trang tự đúng theo.
-    fast_hop = _kind in _kinds_tat
-    saving_token = vien + nen + cong_cu
-    max_token = vien if fast_hop else saving_token
+    # The Max shortcut only runs where its provider_kinds allow (API keys by default, later also the ChatGPT plan).
+    # This reads that list instead of hard coding "api": a hard coded check once kept labelling a freshly opened level
+    # as "not for your brain".
+    fast_hop = kind in shortcut_kinds
+    optimized = capsule + base + tools
+    maximum = capsule if fast_hop else optimized
+    saving_note, max_note = _saving_level_notes(kind, fast_hop)
+    levels = {
+        "off": {"token_moi_request": baseline, "phan_tram": 0, "ap_dung": True,
+                "ghi_chu": localefmt.chu("Gửi nguyên bộ luật, bộ nhớ và danh sách skill mỗi lượt.",
+                                         "Sends the full rules, memory and skill list every turn.")},
+        "saving": {"token_moi_request": optimized, "phan_tram": percent_saved(optimized), "ap_dung": True,
+                   "ghi_chu": saving_note},
+        "max": {"token_moi_request": maximum, "phan_tram": percent_saved(maximum), "ap_dung": fast_hop,
+                "ghi_chu": max_note},
+    }
     return {
         "chu_ky_ky_tu_tren_token": ratio,
         "la_uoc_luong": True,
-        "kind_bo_nao": _kind,
-        "chi_tiet": {"claude_md_va_bo_nho": cu, "capsule": vien, "nen_giu_lai": nen, "mo_ta_cong_cu": cong_cu},
-        # Cost per turn for the running saving tally (usage_saving.tiet_kiem). Only SIMPLE questions take the
-        # shortcut of the max level; the rest go the Optimized route, and how many do is not known here. Counting
-        # every turn at the shortcut price is what made the tally overstate, so it counts the max level at the
-        # Optimized price: the measured section of the page shows what the shortcut really saved.
-        "phi_tinh_cong_don": {"off": goc, "saving": saving_token, "max": saving_token},
-        "muc": {
-            "off": {"token_moi_request": goc, "phan_tram": 0, "ap_dung": True,
-                    "ghi_chu": localefmt.chu("Gửi nguyên bộ luật, bộ nhớ và danh sách skill mỗi lượt.",
-                                             "Sends the full rules, memory and skill list every turn.")},
-            "saving": {"token_moi_request": saving_token, "phan_tram": muc(saving_token),
-                       "ap_dung": True,
-                       "ghi_chu": (localefmt.chu(
-                           "Thay bộ luật dài bằng bản rút gọn, vẫn giữ luật của kênh chat; nhớ và skill chỉ "
-                           "nạp phần liên quan.",
-                           "Replaces the long rules with a short version and keeps the chat channel rules; "
-                           "memory and skills load only what is relevant.")
-                                   if _kind == "api" else
-                                   localefmt.chu(
-                           "Gói thuê bao không tính tiền theo token nên giữ nguyên bộ luật; mức này chỉ nạp "
-                           "phần liên quan của bộ nhớ và skill. Brain càng nhiều ghi nhớ và skill thì càng bớt.",
-                           "A subscription plan is not billed per token, so the full rules stay; this level "
-                           "loads only the relevant memory and skills. The more memories and skills a brain "
-                           "has, the more it saves."))},
-            "max": {"token_moi_request": max_token, "phan_tram": muc(max_token),
-                    "ap_dung": fast_hop,
-                    "ghi_chu": (localefmt.chu(
-                                    "Như trên, và câu hỏi đơn giản đi thẳng không kèm mô tả công cụ. "
-                                    "Câu cần tra cứu vẫn đi đường đầy đủ, nên không phải lượt nào "
-                                    "cũng thấy khác.",
-                                    "As above, and simple questions go straight through without tool "
-                                    "descriptions. Questions that need a lookup still take the full "
-                                    "route, so not every turn looks different.")
-                                if fast_hop else
-                                localefmt.chu(
-                                    "Đường tắt cho câu hỏi đơn giản chưa mở cho loại bộ não đang "
-                                    "chạy, nên bấm mức này cũng chỉ bằng mức Tối ưu.",
-                                    "The shortcut for simple questions is not open for the kind of "
-                                    "brain in use, so this level is the same as Optimized.")),
-                    },
-        },
+        "kind_bo_nao": kind,
+        "chi_tiet": {"claude_md_va_bo_nho": full, "capsule": capsule, "nen_giu_lai": base, "mo_ta_cong_cu": tools},
+        # Per-turn cost for the running tally (usage_saving.tiet_kiem). Only simple questions take the Max shortcut and
+        # how many do is unknown here, so Max is counted at the Optimized price; pricing every turn at the shortcut
+        # overstated the tally. The measured section shows what the shortcut really saved.
+        "phi_tinh_cong_don": {"off": baseline, "saving": optimized, "max": optimized},
+        "muc": levels,
     }
 
 
-# Giá THAM KHẢO của 1 TRIỆU token ĐẦU VÀO, đơn vị USD. Chỉ để quy đổi phần token tiết kiệm
-# được ra một con số tiền cho dễ hình dung - "giảm 38%" không nói lên điều gì với người đang
-# trả tiền, còn "khoảng 40 nghìn một tháng" thì có.
+# REFERENCE price in USD for one million INPUT tokens, only to turn saved tokens into money ("about 40k a month" says
+# more than "38% less"). Prices change every few months, so the page calls it an estimate and the owner can set their
+# own figure in settings.model.gia_input_1m.
 #
-# Đây là con số THAM KHẢO và sẽ cũ đi: giá của các nhà cung cấp đổi vài tháng một lần. Nên
-# giao diện phải nói rõ là ước lượng, và người dùng đặt được số của chính mình qua
-# settings.model.gia_input_1m (USD cho 1 triệu token vào) để đè lên bảng này.
-#
-# Khớp theo CHUỖI CON của tên model, dài trước ngắn sau, nên "claude-opus-5" ăn mục "opus-5"
-# chứ không rơi về mục "opus" trần, càng không rơi về mức mặc định.
-#
-# Dòng Claude khai theo TỪNG BẢN chứ không gộp một mục "opus": Anthropic đã hạ giá dòng Opus
-# từ 15$ xuống 5$ mỗi triệu token đầu vào kể từ 4.5, còn Fable thì ĐẮT HƠN Opus (10$). Gộp
-# một mục là khai vống chi phí của người chạy Opus 5 lên gấp ba, và khai hụt của người chạy
-# Fable đi ba lần - cả hai đều rơi thẳng vào con số tiền trên trang Mức dùng. Mục "opus" trần
-# giữ lại cho các bản 4.1 trở về trước, vẫn đúng giá của chúng.
+# Keys match as SUBSTRINGS of the model name, longest first, so "claude-opus-5" takes "opus-5" rather than the bare
+# "opus" or the fallback. Claude is priced per generation: Opus dropped from $15 to $5 from 4.5 on, Fable costs more
+# ($10), and one shared "opus" row would be off threefold either way. The bare "opus" row covers 4.1 and earlier.
 _GIA_INPUT_1M = {
-    "fable": 10.0, "mythos": 10.0,
-    "opus-5": 5.0, "opus-4-8": 5.0, "opus-4-7": 5.0, "opus-4-6": 5.0, "opus-4-5": 5.0,
-    "opus": 15.0, "sonnet-5": 2.0, "sonnet": 3.0, "haiku": 1.0,
-    "gpt-6.3-astra": 8.0, "gpt-6.2-astra": 8.0,
-    "gpt-5-mini": 0.25, "gpt-5": 1.25, "gpt-4o-mini": 0.15, "gpt-4o": 2.5, "o3": 2.0,
-    "gemini-2.5-pro": 1.25, "gemini-2.5-flash": 0.30, "gemini": 0.30,
-    # Same numbers and sources as usage_pricing.json (its "_gemini" note). Without these rows Gemini 3 and 4 fell to the
-    # bare "gemini" row (0.30), so Gemini 4 read 5-13 times cheaper than it is.
-    "gemini-3": 2.0, "gemini-3.5-flash-lite": 0.30, "gemini-4": 4.0, "gemini-4-hydrogen": 1.5,
-    "deepseek": 0.30, "llama": 0.10, "qwen": 0.20, "mistral": 0.20, "grok": 2.0,
+    # Anthropic
+    "fable": 10.0,
+    "mythos": 10.0,
+    "opus-5": 5.0,
+    "opus-4-8": 5.0,
+    "opus-4-7": 5.0,
+    "opus-4-6": 5.0,
+    "opus-4-5": 5.0,
+    "opus": 15.0,
+    "sonnet-5": 2.0,
+    "sonnet": 3.0,
+    "haiku": 1.0,
+    # OpenAI
+    "gpt-6.3-astra": 8.0,
+    "gpt-6.2-astra": 8.0,
+    "gpt-5-mini": 0.25,
+    "gpt-5": 1.25,
+    "gpt-4o-mini": 0.15,
+    "gpt-4o": 2.5,
+    "o3": 2.0,
+    # Google, the same figures as the "_gemini" note of usage_pricing.json. Without the 3 and 4 rows those models fell
+    # to the bare "gemini" price and looked 5 to 13 times cheaper than they are.
+    "gemini-2.5-pro": 1.25,
+    "gemini-2.5-flash": 0.30,
+    "gemini": 0.30,
+    "gemini-3": 2.0,
+    "gemini-3.5-flash-lite": 0.30,
+    "gemini-4": 4.0,
+    "gemini-4-hydrogen": 1.5,
+    # Others
+    "deepseek": 0.30,
+    "llama": 0.10,
+    "qwen": 0.20,
+    "mistral": 0.20,
+    "grok": 2.0,
 }
-_GIA_INPUT_MAC_DINH = 3.0     # không đoán được model thì lấy mức phổ biến tầm trung
-# Mọi con số tiền trên trang Mức dùng đều để nguyên USD. Trước đây có thêm một lớp quy đổi ra
-# đồng bằng tỉ giá gõ cứng, và lớp đó chỉ tạo ra một con số thứ ba để sai: giá của mọi nhà
-# cung cấp đều niêm yết bằng USD, còn tỉ giá thì trôi và không ai đi cập nhật hằng số đó.
+# Unknown model: a common mid-range price. Every money figure on the Usage page stays in USD, the currency every
+# provider lists in; an older conversion with a hard coded exchange rate only added a third number to get wrong.
+_INPUT_PRICE_FALLBACK_USD = 3.0
 
 
 def _ten_model_chinh(mcfg: dict) -> str:
-    """Tên model chính đang chạy, lấy từ ĐÚNG chỗ nó nằm.
+    """Name of the main model in use, read from where it really lives.
 
-    `settings["model"]` KHÔNG có khoá `"model"` - tên model nằm ở `main.model`, và với cấu
-    hình cũ thì ở `claude_model` / `openrouter_model`. Đọc `mcfg.get("model")` luôn ra rỗng,
-    nên mọi phép quy đổi tiền rơi về đơn giá mặc định 3$ bất kể người dùng đang chạy Opus
-    (15$) hay Haiku (1$). Sai im lặng: con số vẫn hiện ra, chỉ là sai vài lần.
-    """
-    m = mcfg or {}
-    # Thứ tự có chủ ý:
-    #   1. `main.model` - chỗ trang Models ghi vào, đúng nhất khi có.
-    #   2. khoá `model` phẳng - KHÔNG tồn tại trong settings thật, nhưng vài chỗ trong server
-    #      gọi hàm này với một dict tự dựng kiểu {"model": "..."} để hỏi giá của một model cụ
-    #      thể. Bỏ qua nó là lặng lẽ trả lời về một model khác với model được hỏi.
-    #   3. `_chat_provider` - bộ giải mà chính đường chat dùng, hiểu cả cấu hình cũ (`engine`).
-    #   4. các khoá cũ, chỉ khi ba bước trên đều câm.
-    # Bước 4 phải nằm SAU bước 3: `openrouter_model` có sẵn giá trị "openai/gpt-4o-mini" ngay
-    # trong cấu hình xuất xưởng, kể cả khi engine đang là anthropic-cli chạy Opus. Dò tay
-    # trước là lấy $0,15 thay cho $15 - lệch 100 lần, theo hướng khai thấp phần tiết kiệm.
-    ten = ((m.get("main") or {}).get("model") or "").strip()
-    if ten:
-        return ten
-    ten = str(m.get("model") or "").strip()
-    if ten:
-        return ten
+    `settings["model"]` has no `"model"` key: the name sits in `main.model`, or in `claude_model` / `openrouter_model`
+    for older setups. Reading the wrong key gave "" and every price fell back to $3, Opus and Haiku alike."""
+    section = mcfg or {}
+    # Order matters. 1) `main.model`, written by the Models page. 2) A flat `model` key: absent from real settings, but
+    # some callers pass {"model": "..."} to ask the price of one specific model. 3) `_chat_provider`, the resolver chat
+    # itself uses, which understands older `engine` setups. 4) The legacy keys, last: `openrouter_model` ships with
+    # "openai/gpt-4o-mini" even when the engine is Claude Code on Opus, and reading it earlier priced $15 as $0.15.
+    pinned = ((section.get("main") or {}).get("model") or "").strip()
+    if pinned:
+        return pinned
+    flat = str(section.get("model") or "").strip()
+    if flat:
+        return flat
     try:
-        _prov, _kind, _key, model = _chat_provider(m)
-        if str(model or "").strip():
-            return str(model).strip()
-    except Exception:  # noqa: BLE001 - phần thông tin, rơi về cách dò tay bên dưới
-        pass
-    for khoa in ("claude_model", "openrouter_model"):
-        v = str(m.get(khoa) or "").strip()
-        if v:
-            return v
+        resolved = str(_chat_provider(section)[3] or "").strip()
+    except Exception:  # noqa: BLE001 - informational, fall through to the legacy keys
+        resolved = ""
+    if resolved:
+        return resolved
+    for legacy in ("claude_model", "openrouter_model"):
+        name = str(section.get(legacy) or "").strip()
+        if name:
+            return name
     return ""
 
 
 def _gia_input_1m(model: str, settings_model: dict = None) -> tuple:
-    """(giá USD cho 1 triệu token vào, nguồn của con số đó)."""
+    """(USD per million input tokens, where that figure came from: "tay" typed by the owner, "bang" the table above,
+    "mac_dinh" the fallback)."""
     try:
-        tay = float((settings_model or {}).get("gia_input_1m") or 0)
-        if tay > 0:
-            return tay, "tay"
+        typed = float((settings_model or {}).get("gia_input_1m") or 0)
     except (TypeError, ValueError):
-        pass
-    m = str(model or "").lower()
-    for khoa in sorted(_GIA_INPUT_1M, key=len, reverse=True):
-        if khoa in m:
-            return _GIA_INPUT_1M[khoa], "bang"
-    return _GIA_INPUT_MAC_DINH, "mac_dinh"
+        typed = 0
+    if typed > 0:
+        return typed, "tay"
+    lowered = str(model or "").lower()
+    match = next((key for key in sorted(_GIA_INPUT_1M, key=len, reverse=True) if key in lowered), None)
+    if match is None:
+        return _INPUT_PRICE_FALLBACK_USD, "mac_dinh"
+    return _GIA_INPUT_1M[match], "bang"
 
 
 def _do_duoc_tiet_kiem(tasks: list, window_hours: float = 24.0,
                        settings_model: dict = None) -> dict:
-    """Tiết kiệm ĐO ĐƯỢC từ chính các lượt đã chạy, không phải ước lượng.
+    """The saving MEASURED on turns that already ran, in tokens the provider actually billed.
 
-    Con số này đáng tin hơn hẳn phần ước lượng vì nó là token nhà cung cấp thật sự tính. Đổi
-    lại, nó chỉ có khi đã chạy cả hai đường trong cùng cửa sổ thời gian - nên giao diện phải
-    chịu được ca "chưa đủ dữ liệu" thay vì hiện 0% một cách vô nghĩa.
-
-    Ngoài phần trăm, trả thêm SỐ TOKEN thật đã tiết kiệm và quy đổi ra tiền. Phần trăm một
-    mình không trả lời được câu người dùng thật sự muốn hỏi: "cái công tắc này đáng bao
-    nhiêu?". Cách tính token tiết kiệm: mỗi lượt đi đường mới đáng lẽ tốn bằng trung bình của
-    đường cũ, nên phần chênh nhân số lượt là phần không phải trả.
-    """
-    cu, moi = [], []
-    for t in tasks or []:
-        n = int(t.get("actual_input_tokens") or t.get("estimated_input_tokens") or 0)
-        if n <= 0:
+    It only exists once both paths ran in the same window, so the page must handle "not enough data" instead of
+    showing a meaningless 0%. Besides the percentage it gives the tokens saved and their price, which is what the owner
+    really asks ("what is this switch worth?"): each turn on the new path would have cost the old path's average, so
+    the gap times the number of new turns is what was not paid."""
+    legacy_turns, saving_turns = [], []
+    for turn in tasks or []:
+        used = int(turn.get("actual_input_tokens") or turn.get("estimated_input_tokens") or 0)
+        if used <= 0:
             continue
-        duong = str(t.get("execution_path") or "")
-        if duong in ("legacy", "unassigned"):
-            cu.append(n)
-        elif duong in ("sources", "fast"):
-            moi.append(n)
-    out = {"so_luot_cu": len(cu), "so_luot_moi": len(moi),
-           "tb_cu": round(sum(cu) / len(cu)) if cu else 0,
-           "tb_moi": round(sum(moi) / len(moi)) if moi else 0,
-           "phan_tram": 0, "du_du_lieu": bool(cu and moi),
-           "token_tiet_kiem": 0, "gio_do": round(float(window_hours or 24), 1),
-           "token_thang": 0, "tien": {}}
-    if not (out["du_du_lieu"] and out["tb_cu"] > 0):
-        return out
-    out["phan_tram"] = max(0, min(99, round((1 - out["tb_moi"] / out["tb_cu"]) * 100)))
-    chenh = max(0, out["tb_cu"] - out["tb_moi"])
-    out["token_tiet_kiem"] = chenh * out["so_luot_moi"]
-    # Chiếu ra một tháng theo đúng nhịp của cửa sổ vừa đo. Là PHÉP CHIẾU chứ không phải số đã
-    # xảy ra, nên giao diện phải gọi nó là "theo nhịp này" chứ đừng ghi như một hoá đơn.
-    gio = max(1.0, float(out["gio_do"]))
-    out["token_thang"] = round(out["token_tiet_kiem"] * (24 * 30 / gio))
-    gia, nguon = _gia_input_1m(_ten_model_chinh(settings_model or {}), settings_model)
-    out["tien"] = {
-        "gia_1m_usd": gia, "nguon_gia": nguon,
-        "usd": round(out["token_tiet_kiem"] / 1_000_000 * gia, 4),
-        "usd_thang": round(out["token_thang"] / 1_000_000 * gia, 2),
+        route = str(turn.get("execution_path") or "")
+        if route in ("legacy", "unassigned"):
+            legacy_turns.append(used)
+        elif route in ("sources", "fast"):
+            saving_turns.append(used)
+
+    def average(values: list) -> int:
+        return round(sum(values) / len(values)) if values else 0
+
+    old_avg, new_avg = average(legacy_turns), average(saving_turns)
+    report = {"so_luot_cu": len(legacy_turns), "so_luot_moi": len(saving_turns),
+              "tb_cu": old_avg, "tb_moi": new_avg,
+              "phan_tram": 0, "du_du_lieu": bool(legacy_turns and saving_turns),
+              "token_tiet_kiem": 0, "gio_do": round(float(window_hours or 24), 1),
+              "token_thang": 0, "tien": {}}
+    if not report["du_du_lieu"] or old_avg <= 0:
+        return report
+    report["phan_tram"] = max(0, min(99, round((1 - new_avg / old_avg) * 100)))
+    saved = max(0, old_avg - new_avg) * len(saving_turns)
+    report["token_tiet_kiem"] = saved
+    # A projection to a month at the pace of the measured window, not something that happened: the page words it as
+    # "at this pace", never as a bill.
+    hours = max(1.0, float(report["gio_do"]))
+    report["token_thang"] = round(saved * (24 * 30 / hours))
+    price, source = _gia_input_1m(_ten_model_chinh(settings_model or {}), settings_model)
+    report["tien"] = {
+        "gia_1m_usd": price,
+        "nguon_gia": source,
+        "usd": round(saved / 1_000_000 * price, 4),
+        "usd_thang": round(report["token_thang"] / 1_000_000 * price, 2),
     }
-    return out
+    return report
 
 
 def _vi_sao_chua_di_tat(tasks: list) -> dict:
-    """Gộp lý do của những lượt KHÔNG đi đường tắt, xếp theo số lần.
+    """The reasons turns did NOT take the shortcut, counted, most frequent first (top 3).
 
-    Vì sao cần con số gộp trong khi bảng "Lượt gần nhất" đã ghi lý do từng lượt: một lý do
-    lặp lại 18 trên 20 lượt là một CÁI HỎNG, còn cùng lý do đó xuất hiện 2 lần là chuyện
-    bình thường. Bảng từng dòng không phân biệt nổi hai ca đó, và người dùng đã phải nói bằng
-    lời "chưa lần nào thấy chữ Tức thì" thay vì chỉ vào một con số. Đó là lúc trang chẩn đoán
-    thua: người dùng biết có gì đó sai mà trang không nói được sai ở đâu.
-    """
-    dem: dict[str, int] = {}
-    tong = 0
-    for t in tasks or []:
-        if str(t.get("execution_path") or "") == "fast":
+    The recent-turns table already shows each reason, but one reason on 18 of 20 turns is a fault while the same
+    reason twice is normal, and a row-by-row table cannot tell those apart."""
+    tally: dict[str, int] = {}
+    for turn in tasks or []:
+        if str(turn.get("execution_path") or "") == "fast":
             continue
-        ly = str(t.get("ly_do") or "").strip()
-        if not ly:
-            continue
-        tong += 1
-        dem[ly] = dem.get(ly, 0) + 1
-    top = sorted(dem.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
-    return {"tong": tong, "top": [{"ma": k, "so_lan": v} for k, v in top]}
+        reason = str(turn.get("ly_do") or "").strip()
+        if reason:
+            tally[reason] = tally.get(reason, 0) + 1
+    ranked = sorted(tally.items(), key=lambda item: (-item[1], item[0]))
+    return {"tong": sum(tally.values()), "top": [{"ma": code, "so_lan": count} for code, count in ranked[:3]]}
+
+
+def _engine_paths_summary(label: str, fitting: list, other: list) -> str:
+    """One sentence on which saving paths the running brain can use."""
+    if fitting:
+        head = localefmt.chu(f"{label} đang ăn được {len(fitting)} mảng tiết kiệm.",
+                             f"{label} benefits from {len(fitting)} saving path(s).")
+        if not other:
+            return head
+        return head + localefmt.chu(f" {len(other)} mảng khác không áp cho loại bộ não này.",
+                                    f" {len(other)} other path(s) do not apply to this kind of brain.")
+    if other:
+        return localefmt.chu(f"Đã bật {len(other)} mảng nhưng không mảng nào áp cho {label}, "
+                             "nên thực tế chưa tiết kiệm được gì.",
+                             f"{len(other)} path(s) on, but none applies to {label}, "
+                             "so nothing is actually being saved yet.")
+    return localefmt.chu("Chưa bật mảng nào, nên mọi lượt vẫn đi đường cũ. Chọn một mức ở trên.",
+                         "No saving path is on, so every turn still takes the old route. "
+                         "Pick a level above.")
 
 
 def _engine_runtime_view(settings: dict) -> dict:
-    """Bộ não đang dùng ăn được những đường tiết kiệm nào. Cho trang Tiết kiệm token.
-
-    Mọi lỗi nuốt về một khối "chưa biết": đây là phần THÔNG TIN của trang chẩn đoán, không
-    được phép làm chính trang chẩn đoán sập."""
+    """Which saving paths the brain in use can benefit from, for the token saving page. Any error turns into an
+    "unknown" block: this is information on a diagnostics page and must never take the page down."""
     try:
-        prov, kind, _key, model = _chat_provider(cfgmod.read_settings().get("model", {}) or {})
-        label = (_provider_def(prov) or {}).get("label") or prov
-        thue_bao = kind in ("cli", "oauth")
-        hop, khong = [], []
-        for name, value in (settings or {}).items():
-            if not (isinstance(value, dict) and "allocation_basis_points" in value):
+        provider, kind, _secret, model = _chat_provider(cfgmod.read_settings().get("model", {}) or {})
+        label = (_provider_def(provider) or {}).get("label") or provider
+        on_plan = kind in ("cli", "oauth")
+        fitting, other = [], []
+        for path_name, entry in (settings or {}).items():
+            if not isinstance(entry, dict) or "allocation_basis_points" not in entry:
                 continue
-            if int(value.get("allocation_basis_points") or 0) <= 0:
+            if int(entry.get("allocation_basis_points") or 0) <= 0:
                 continue
-            kinds = [str(x) for x in (value.get("provider_kinds") or ["api"])]
-            (hop if kind in kinds else khong).append(name)
-        if not (hop or khong):
-            giai_thich = localefmt.chu("Chưa bật mảng nào, nên mọi lượt vẫn đi đường cũ. Chọn một mức ở trên.",
-                                       "No saving path is on, so every turn still takes the old route. "
-                                       "Pick a level above.")
-        elif hop:
-            giai_thich = (localefmt.chu(f"{label} đang ăn được {len(hop)} mảng tiết kiệm.",
-                                        f"{label} benefits from {len(hop)} saving path(s).")
-                          + (localefmt.chu(f" {len(khong)} mảng khác không áp cho loại bộ não này.",
-                                           f" {len(khong)} other path(s) do not apply to this kind of brain.")
-                             if khong else ""))
-        else:
-            giai_thich = localefmt.chu(f"Đã bật {len(khong)} mảng nhưng không mảng nào áp cho {label}, "
-                                       "nên thực tế chưa tiết kiệm được gì.",
-                                       f"{len(khong)} path(s) on, but none applies to {label}, "
-                                       "so nothing is actually being saved yet.")
-        return {"provider": prov, "nhan": label, "kind": kind, "model": model or "",
-                "loai": localefmt.chu("Gói thuê bao", "Subscription plan") if thue_bao else "API key",
-                # Cờ máy đọc: `loai` là nhãn tiếng Việt, giao diện không được so chuỗi với nó.
-                "thue_bao": bool(thue_bao),
-                "duong_hop": sorted(hop), "duong_khong_hop": sorted(khong),
-                "giai_thich": giai_thich}
-    except Exception:   # noqa: BLE001 - xem docstring
+            allowed = [str(item) for item in (entry.get("provider_kinds") or ["api"])]
+            (fitting if kind in allowed else other).append(path_name)
+        return {"provider": provider, "nhan": label, "kind": kind, "model": model or "",
+                "loai": localefmt.chu("Gói thuê bao", "Subscription plan") if on_plan else "API key",
+                # Machine-readable twin of `loai`, which is a translated label the page must not compare against.
+                "thue_bao": bool(on_plan),
+                "duong_hop": sorted(fitting), "duong_khong_hop": sorted(other),
+                "giai_thich": _engine_paths_summary(label, fitting, other)}
+    except Exception:   # noqa: BLE001 - see docstring
         return {"provider": "", "nhan": "", "kind": "", "model": "", "loai": "",
                 "thue_bao": False, "duong_hop": [], "duong_khong_hop": [],
                 "giai_thich": localefmt.chu("Chưa đọc được cấu hình bộ não.",
@@ -28861,285 +28907,242 @@ def _engine_runtime_view(settings: dict) -> dict:
 
 
 def _shrink_messages(messages: list, target_tokens: int) -> list:
-    """Co danh sách message xuống dưới `target_tokens`, giữ thứ cần nhất.
+    """Cut a message list down under `target_tokens`, giving things up from least to most needed: old history first,
+    then the tail of the system prompt. The current user question always stays, an answer without it is useless.
 
-    Thứ tự hy sinh, từ bỏ được nhất tới không bỏ được:
-      1. Lịch sử hội thoại cũ (bỏ từ cũ nhất).
-      2. Phần đuôi của system prompt.
-    KHÔNG bao giờ bỏ câu hỏi hiện tại của người dùng - bỏ nó thì có trả lời cũng vô nghĩa.
-
-    target_tokens <= 0 nghĩa là không biết hạn mức: vẫn co bằng cách bỏ lịch sử, vì đó là
-    thứ duy nhất chắc chắn giúp được mà không làm hỏng câu trả lời.
-    """
+    target_tokens <= 0 means the limit is unknown: history still goes, the one cut that surely helps without
+    hurting the answer."""
     if not messages:
         return messages
-    system = [m for m in messages if m.get("role") == "system"]
-    rest = [m for m in messages if m.get("role") != "system"]
-    last_user = rest[-1:] if rest else []
-    kept = system + last_user           # bỏ sạch lịch sử, giữ prompt lõi + câu hỏi
+    prompts = [msg for msg in messages if msg.get("role") == "system"]
+    others = [msg for msg in messages if msg.get("role") != "system"]
+    kept = prompts + others[-1:]        # every bit of history dropped: core prompt plus the question
     if target_tokens <= 0:
         return kept
-    # Vẫn quá thì cắt bớt đuôi system prompt. Ước lượng thô là đủ: đây đã là đường cứu hộ.
-    budget_chars = max(1000, int(target_tokens) * 3)
-    total = sum(len(str(m.get("content") or "")) for m in kept)
-    if total <= budget_chars or not system:
+    # Still too big: trim the end of the system prompt. A rough size is fine, this is already the rescue path.
+    allowance = max(1000, int(target_tokens) * 3)
+    excess = sum(len(str(msg.get("content") or "")) for msg in kept) - allowance
+    if excess <= 0 or not prompts:
         return kept
-    over = total - budget_chars
-    trimmed = []
-    for m in kept:
-        if m.get("role") == "system" and over > 0:
-            body = str(m.get("content") or "")
-            cut = min(over, max(0, len(body) - 500))
-            if cut > 0:
-                over -= cut
-                body = body[:len(body) - cut] + "\n[... đã rút gọn để vừa hạn mức ...]"
-            trimmed.append({**m, "content": body})
-        else:
-            trimmed.append(m)
-    return trimmed
+    result = []
+    for msg in kept:
+        if msg.get("role") != "system" or excess <= 0:
+            result.append(msg)
+            continue
+        text = str(msg.get("content") or "")
+        drop = min(excess, max(0, len(text) - 500))
+        if drop > 0:
+            excess -= drop
+            text = text[:len(text) - drop] + "\n[... đã rút gọn để vừa hạn mức ...]"
+        result.append({**msg, "content": text})
+    return result
 
 
+# Names of the limit kinds a provider reports, in the Vietnamese the chat answer uses (it goes into the history).
 _LIMIT_KIND_LABEL = {
-    "tpm": "token mỗi phút", "tpd": "token mỗi ngày",
-    "rpm": "số lượt mỗi phút", "rpd": "số lượt mỗi ngày",
-    "context": "cửa sổ ngữ cảnh", "rate": "nhịp gọi",
+    "tpm": "token mỗi phút",
+    "tpd": "token mỗi ngày",
+    "rpm": "số lượt mỗi phút",
+    "rpd": "số lượt mỗi ngày",
+    "context": "cửa sổ ngữ cảnh",
+    "rate": "nhịp gọi",
 }
-# Bản tiếng Anh cho dòng trạng thái trên màn hình (khung `naota_autoshrink`). Câu trả lời
-# `_limit_autoshrink_message` vẫn dùng bản tiếng Việt ở trên vì nó vào lịch sử hội thoại.
+# English names for the on-screen status line (the `naota_autoshrink` frame).
 _LIMIT_KIND_LABEL_EN = {
-    "tpm": "tokens per minute", "tpd": "tokens per day",
-    "rpm": "requests per minute", "rpd": "requests per day",
-    "context": "context window", "rate": "request rate",
+    "tpm": "tokens per minute",
+    "tpd": "tokens per day",
+    "rpm": "requests per minute",
+    "rpd": "requests per day",
+    "context": "context window",
+    "rate": "request rate",
 }
 
 
 def _limit_autoshrink_message(provider: str, model: str, hit: dict) -> str:
-    """Câu nói khi nhà cung cấp chặn vì hạn mức. Lời khuyên phải khớp ĐÚNG loại hạn mức.
+    """What to tell the owner when a provider refuses a turn over a limit, with advice that fits THAT kind of limit.
 
-    Bản trước gộp mọi thứ thành "request quá lớn, rút gọn yêu cầu đi". Với gói Groq - siết
-    bốn chiều cùng lúc và cả bốn đều mở đầu bằng "Rate limit reached" - lời khuyên đó sai với
-    ba trong bốn trường hợp, và người dùng thấy đúng câu này:
-
-        "groq báo request quá lớn ... Lượt này cần khoảng 0 token, trong khi groq giới hạn
-         12,000 token mỗi phút."
-
-    Con số 0 là vì không đọc được gì từ lỗi; con 12.000 thì lấy từ BẢNG TRA SẴN trong code
-    chứ không phải từ Groq. Ghép hai thứ đó lại thành một câu nghe như đã hiểu chuyện là kiểu
-    hỏng tệ nhất: nó vừa sai, vừa che mất bằng chứng để lần ra cái sai.
-
-    Nguyên tắc bây giờ: biết tới đâu nói tới đó, không biết thì đưa nguyên văn lời nhà cung
-    cấp ra chứ không bịa một câu cho tròn.
-    """
+    One generic "request too large, shorten it" was wrong for three of Groq's four limits (all of them start with
+    "Rate limit reached"), and once printed "needs about 0 tokens" next to a limit taken from a built-in table rather
+    than from Groq: a confident sentence that was wrong and hid the evidence. Now it says only what is known, and when
+    nothing could be read it quotes the provider word for word."""
     limit = int(hit.get("limit") or 0)
     requested = int(hit.get("requested") or 0)
     used = int(hit.get("used") or 0)
     remedy = str(hit.get("remedy") or "")
-    nhan = _LIMIT_KIND_LABEL.get(str(hit.get("kind") or ""), "hạn mức")
-    raw = str(hit.get("raw") or "").strip()
-    cho = float(hit.get("retry_after") or 0)
-
+    wait_s = float(hit.get("retry_after") or 0)
     if not limit:
-        # Không đọc được con số nào. Đây là lúc TUYỆT ĐỐI không được nói như thể đã hiểu.
-        loi = f'\n\n{provider} nói nguyên văn: "{raw}"' if raw else ""
-        if remedy == "wait" and cho:
-            return (f"{provider} đang chặn nhịp gọi, bảo chờ {cho:.0f} giây. "
-                    f"Bạn hỏi lại sau chừng đó là được.{loi}")
+        # No figure could be read, so never talk as if the cause were understood.
+        raw = str(hit.get("raw") or "").strip()
+        quoted = f'\n\n{provider} nói nguyên văn: "{raw}"' if raw else ""
+        if remedy == "wait" and wait_s:
+            return (f"{provider} đang chặn nhịp gọi, bảo chờ {wait_s:.0f} giây. "
+                    f"Bạn hỏi lại sau chừng đó là được.{quoted}")
         return (f"{provider} từ chối lượt này vì hạn mức, nhưng không nói rõ hạn mức nào nên "
-                f"Naota chưa biết phải làm gì để qua.{loi}")
-
-    dau = f"{provider} báo vượt {nhan}: hạn mức {limit:,}"
+                f"Naota chưa biết phải làm gì để qua.{quoted}")
+    kind_name = _LIMIT_KIND_LABEL.get(str(hit.get("kind") or ""), "hạn mức")
+    parts = [f"{provider} báo vượt {kind_name}: hạn mức {limit:,}"]
     if used:
-        dau += f", đã dùng {used:,}"
+        parts.append(f", đã dùng {used:,}")
     if requested:
-        dau += f", lượt này xin thêm {requested:,}"
-    dau += ". "
-
+        parts.append(f", lượt này xin thêm {requested:,}")
+    parts.append(". ")
+    lead = "".join(parts)
     if remedy == "wait_long":
-        # Cửa sổ NGÀY. Rút gọn hoàn toàn vô ích ở đây - nói thẳng ra thay vì để người dùng
-        # ngồi cắt câu hỏi cho ngắn rồi vẫn lỗi.
-        return (dau + "Đây là hạn mức theo NGÀY nên rút gọn câu hỏi không giúp gì cả. "
+        # A daily window: shortening the question cannot help, so say so plainly.
+        return (lead + "Đây là hạn mức theo NGÀY nên rút gọn câu hỏi không giúp gì cả. "
                 "Phải chờ sang ngày mới, hoặc đổi tạm sang bộ não khác ở trang Models, "
                 "hoặc nâng gói với nhà cung cấp.")
     if remedy == "wait":
-        khi_nao = f" khoảng {cho:.0f} giây nữa" if cho else " một lát"
-        return (dau + f"Cửa sổ hiện tại đã đầy vì các lượt trước, hỏi lại{khi_nao} là được. "
+        when = f" khoảng {wait_s:.0f} giây nữa" if wait_s else " một lát"
+        return (lead + f"Cửa sổ hiện tại đã đầy vì các lượt trước, hỏi lại{when} là được. "
                 "Rút gọn câu hỏi không giúp vì hạn mức này đếm theo thời gian.")
-    return (dau + "Naota đã tự rút gọn ngữ cảnh và thử lại một lần nhưng vẫn không vừa. "
-            + model_limits.blocked_hint(provider, model, requested or limit,
-                                        _configured_api_providers()))
+    hint = model_limits.blocked_hint(provider, model, requested or limit, _configured_api_providers())
+    return lead + "Naota đã tự rút gọn ngữ cảnh và thử lại một lần nhưng vẫn không vừa. " + hint
 
 
 def _configured_api_providers() -> tuple:
-    """Provider API mà người dùng ĐÃ cắm khoá - để gợi ý đường lui CÓ THẬT.
+    """Labels of the API providers the owner has put a key in, so a suggested fallback really exists.
 
-    Chỉ đọc SỰ TỒN TẠI của khoá, không đọc giá trị. Đây là phần phụ của một câu báo lỗi nên
-    mọi trục trặc đều nuốt về rỗng: gợi ý sai còn đỡ hơn làm hỏng chính câu báo lỗi."""
+    Only whether a key is present is looked at, never its value. Part of an error message, so any trouble gives ()."""
     try:
-        mcfg = (cfgmod.read_settings() or {}).get("model") or {}
-    except Exception:   # noqa: BLE001 - xem docstring
+        section = (cfgmod.read_settings() or {}).get("model") or {}
+    except Exception:   # noqa: BLE001 - see docstring
         return ()
-    out = []
-    for pdef in PROVIDER_DEFS:
-        field = pdef.get("key_field")
-        if field and str(mcfg.get(field) or "").strip():
-            out.append(pdef["label"])
-    return tuple(out)
+    return tuple(pdef["label"] for pdef in PROVIDER_DEFS
+                 if pdef.get("key_field") and str(section.get(pdef["key_field"]) or "").strip())
 
 
 def _fallback_brain_labels(engine_hint: str = "") -> tuple:
-    """Every other card a turn could move to while one plan is out of quota: API keys AND signed-in plan cards.
+    """Every other card a turn could move to while one plan is out of quota, API keys and signed-in plans alike.
 
-    `_configured_api_providers` alone counts API keys only, so an owner with ChatGPT signed in was told "no other
-    brain is connected" when Antigravity ran out. The plan that just ran out is left
-    out. A broken check falls back to the API list: this only words an error message."""
+    API keys alone told an owner with ChatGPT signed in that "no other brain is connected" when Antigravity ran out.
+    The plan that just ran out is not listed. If the check breaks, the API list is still returned: this only words an
+    error message."""
     labels = list(_configured_api_providers())
     try:
-        failed = _LIMIT_ENGINE_PROVIDER.get(str(engine_hint or ""), "")
-        for pid in _routing_connected_ids(cfgmod.read_settings()):
-            d = _provider_def(pid) or {}
-            if pid == failed or d.get("kind") == "api":
+        exhausted = _LIMIT_ENGINE_PROVIDER.get(str(engine_hint or ""), "")
+        for card in _routing_connected_ids(cfgmod.read_settings()):
+            if card == exhausted:
                 continue
-            if d.get("label") and d["label"] not in labels:
-                labels.append(d["label"])
+            spec = _provider_def(card) or {}
+            name = spec.get("label")
+            if spec.get("kind") != "api" and name and name not in labels:
+                labels.append(name)
     except Exception:  # noqa: BLE001 - see docstring
         pass
     return tuple(labels)
 
 
 def _subscription_limit_event(raw: str, engine_hint: str):
-    """(câu người dùng hiểu, SubscriptionLimit) cho lỗi "gói thuê bao hết lượt"; ("", None) nếu
-    không phải loại lỗi này. Khung chat cần cả hai: câu chữ để hiện, mốc reset để hẹn chạy lại."""
+    """For an "out of plan quota" error: (a sentence the owner understands, the SubscriptionLimit). ("", None) for any
+    other error. The chat needs both, the sentence to show and the reset time to schedule a retry."""
     try:
         hit = limit_learner.parse_subscription_limit(raw, engine_hint=engine_hint)
         if not hit:
             return "", None
-        return model_limits.subscription_blocked_hint(
-            hit, _fallback_brain_labels(getattr(hit, "engine", "") or engine_hint)), hit
-    except Exception:   # noqa: BLE001 - không được để câu báo lỗi tự nó nổ
+        alternatives = _fallback_brain_labels(getattr(hit, "engine", "") or engine_hint)
+        return model_limits.subscription_blocked_hint(hit, alternatives), hit
+    except Exception:   # noqa: BLE001 - the error message itself must never blow up
         return "", None
 
 
-# Nhà chạy agent (AGENT_PROVIDERS) -> tên engine mà limit_learner hiểu. Nhà không có trong
-# bảng (API key thuần) thì để rỗng: gói thuê bao chỉ là chuyện của bốn nhà dưới đây, gán bừa
-# một cái tên là câu báo lỗi nói sai tên gói người dùng phải đi gia hạn.
-# Bảng thật nằm ở limit_learner.ENGINE_HINT_BY_PROVIDER để hàng đợi Kanban (tasks.py) dùng
-# chung; tên cũ giữ lại cho các chỗ gọi trong file này.
+# Agent provider (AGENT_PROVIDERS) to the engine name limit_learner understands. Plain API key providers have none:
+# plan quotas only concern the subscription engines, and a guessed name would tell the owner to renew the wrong plan.
+# The table lives in limit_learner so the Kanban queue (tasks.py) shares it; this name serves callers in this file.
 _NHA_SANG_ENGINE = limit_learner.ENGINE_HINT_BY_PROVIDER
 
 
-# Tên cũ, giữ cho test và chỗ gọi; giá trị thật ở limit_learner.
-_TRAN_OUT_HET_LUOT = limit_learner.DOMINATES_MAX_CHARS
-_DAU_DONG_HET_LUOT = limit_learner.DOMINATES_LINE_START
-
-
 def _het_luot_ap_dao(raw: str) -> bool:
-    """Câu báo hết lượt có CHIẾM output này không, hay chỉ được trích trong một bài viết?
+    """Whether a quota notice DOMINATES this output rather than being quoted inside a piece of writing.
 
-    Đây là hàng rào chống chính cái loại hỏng mà bản vá hết lượt sinh ra để dập. Một agent viết
-    bài hoàn toàn có thể viết: Khi gặp thông báo "You have reached your session limit" thì nên
-    chờ. Nhận nhầm câu đó là bước bị vứt nguyên bài viết thật (không có step_done nên không
-    sang {{prev}}) và người dùng bị báo là hết gói trong khi gói vẫn còn - tệ hơn hẳn lỗi cũ.
-
-    Ba điều kiện, phải đúng cả: output ngắn (bài thật thì dài hơn nhiều), câu báo mở đầu dòng
-    của nó HOẶC chiếm quá nửa dòng đó. Câu nhà cung cấp in ra luôn thoả; câu trích giữa một câu
-    văn thì không. Thân hàm nay ở `limit_learner.subscription_dominates` để việc Kanban dùng
-    chung một bộ nhận dạng (tasks.py không import được main).
-    """
+    An agent may well write 'when you see "You have reached your session limit", wait'. Taking that for a real notice
+    would throw away a finished article (no step_done, so nothing reaches {{prev}}) and tell the owner the plan ran out
+    while it did not. The check (short output, notice opening its line or filling most of it) lives in
+    `limit_learner.subscription_dominates` so the Kanban code, which cannot import main, uses the same one."""
     return limit_learner.subscription_dominates(raw or "")
 
 
-def _step_subscription_limit(out: str, loi: str, provider: str) -> dict:
-    """The reset point of a workflow step that stopped on an exhausted plan, for the Kanban queue. {} = not that.
+def _plan_limit_candidates(out: str, loi: str):
+    """The texts of a workflow step worth checking for a plan-quota notice. The step's answer counts only when the
+    notice dominates it (see `_het_luot_ap_dao`); the error text always counts."""
+    if _het_luot_ap_dao(out or ""):
+        yield out or ""
+    yield loi or ""
 
-    The step's `error` event carries only the translated sentence, which the queue's own parser cannot
-    read, so a `wf:` job retried at once and burnt its three attempts in seconds instead of waiting for the reset.
-    Same detection as `_loi_het_luot_cua_buoc`, so both agree on what counts as an exhausted plan."""
+
+def _step_subscription_limit(out: str, loi: str, provider: str) -> dict:
+    """Reset details of a workflow step that stopped on an exhausted plan, for the Kanban queue; {} when it did not.
+
+    The step's `error` event only carries the translated sentence, which the queue cannot parse, so a `wf:` job retried
+    straight away and spent its three attempts in seconds instead of waiting. It uses the same detection as
+    `_loi_het_luot_cua_buoc`, so both agree on what an exhausted plan is."""
     hint = _NHA_SANG_ENGINE.get(str(provider or "").strip(), "")
-    for raw, must_dominate in ((out, True), (loi, False)):
-        if must_dominate and not _het_luot_ap_dao(raw or ""):
+    for text in _plan_limit_candidates(out, loi):
+        limit = _subscription_limit_event(text, hint)[1]
+        if not limit:
             continue
-        _msg, lim = _subscription_limit_event(raw or "", hint)
-        if lim:
-            return {"engine": str(getattr(lim, "engine", "") or hint),
-                    "reset_epoch": float(getattr(lim, "reset_epoch", 0) or 0),
-                    "reset_text": str(getattr(lim, "reset_text", "") or ""),
-                    "scope": str(getattr(lim, "scope", "") or "")}
+        return {
+            "engine": str(getattr(limit, "engine", "") or hint),
+            "reset_epoch": float(getattr(limit, "reset_epoch", 0) or 0),
+            "reset_text": str(getattr(limit, "reset_text", "") or ""),
+            "scope": str(getattr(limit, "scope", "") or ""),
+        }
     return {}
 
 
 def _loi_het_luot_cua_buoc(out: str, loi: str, provider: str, agent_name: str) -> str:
-    """Câu tiếng Việt khi một BƯỚC workflow dừng vì gói thuê bao hết lượt. "" = không phải.
+    """The sentence shown when a workflow STEP stopped because its plan ran out of quota; "" otherwise.
 
-    Vì sao phải soi cả `out` chứ không chỉ `loi`: nhà cung cấp thường KHÔNG báo hết lượt như
-    một lỗi, mà in nguyên văn câu tiếng Anh ra đúng chỗ câu trả lời ("You've hit your session
-    limit - resets 12pm (UTC)"). Không soi `out` thì bước coi như chạy xong, và người dùng đọc
-    được câu tiếng Anh đó như thể nó là KẾT QUẢ của quy trình - đúng cái đã xảy ra.
-
-    Dùng lại bộ nhận dạng của khung chat (`_subscription_limit_event`) chứ không viết bộ thứ
-    hai: hai bộ nhận dạng thì mẫu câu mới chỉ được thêm vào một chỗ."""
+    The answer is checked too, not only the error: providers often print the notice where the answer goes ("You've hit
+    your session limit - resets 12pm (UTC)") instead of failing, and the step then looked finished with that English
+    line as the workflow's result. The chat's own detector is reused so a new notice pattern is added in one place."""
     hint = _NHA_SANG_ENGINE.get(str(provider or "").strip(), "")
-    for raw, phai_ap_dao in ((out, True), (loi, False)):
-        if phai_ap_dao and not _het_luot_ap_dao(raw or ""):
+    for text in _plan_limit_candidates(out, loi):
+        sentence = _subscription_limit_event(text, hint)[0]
+        if not sentence:
             continue
-        noi, _lim = _subscription_limit_event(raw or "", hint)
-        if not noi:
-            continue
-        ten = str(agent_name or "").strip()
-        if ten:
-            noi += (f" Bước này chạy bằng trợ lý \"{ten}\", nên muốn chạy tiếp ngay thì trỏ "
-                    "riêng trợ lý đó sang model khác ở trang Models.")
-        return noi
+        helper = str(agent_name or "").strip()
+        if helper:
+            sentence += (f" Bước này chạy bằng trợ lý \"{helper}\", nên muốn chạy tiếp ngay thì trỏ "
+                         "riêng trợ lý đó sang model khác ở trang Models.")
+        return sentence
     return ""
 
 
 def _subscription_limit_message(raw: str, engine_hint: str) -> str:
-    """Đổi lỗi thô "gói thuê bao hết lượt" thành câu người dùng hiểu. "" nếu không phải.
+    """Turn a raw "plan out of quota" error into a sentence the owner understands; "" for other errors.
 
-    Vì sao cần: Claude Code và Codex in ra nguyên văn câu tiếng Anh của nhà cung cấp, có khi
-    còn là dạng máy đọc ("Claude AI usage limit reached|1730000000"). Đẩy thẳng chuỗi đó ra
-    khung chat là người dùng thấy một lỗi lạ mà không biết phải làm gì - đúng cái kiểu hỏng
-    mà dải đỏ "mở terminal gõ /login" từng mắc.
-
-    Ranh giới: KHÔNG tự đổi engine hộ. Chuyển sang một bộ não khác là tiêu hạn mức của một
-    tài khoản khác, có khi mất tiền thật - đó là quyết định của người dùng. Việc của câu này
-    là nói rõ hết lượt tới bao giờ và bộ não nào đang sẵn sàng.
-    """
-    return _subscription_limit_event(raw, engine_hint)[0]
+    Claude Code and Codex print the provider's English line as is, sometimes in a machine form ("Claude AI usage
+    limit reached|1730000000"), which tells the owner nothing. This never switches engine by itself: another brain
+    spends another account's quota, maybe real money, and that is the owner's call. It only says until when the plan
+    is out and which brains are ready."""
+    sentence, _limit = _subscription_limit_event(raw, engine_hint)
+    return sentence
 
 
 def _canary_keys() -> set:
-    """Tên các đường canary hợp lệ, lấy từ CHÍNH _DEFAULT chứ không chép tay.
-
-    Chép tay thì thêm phase mới là danh sách lệch, và endpoint sẽ từ chối một đường có
-    thật với lý do 'không tồn tại'. Nguồn sự thật duy nhất là cấu hình mặc định."""
-    rt = (cfgmod._DEFAULT.get("context_runtime") or {})
-    return {k for k, v in rt.items()
-            if isinstance(v, dict) and "allocation_basis_points" in v}
+    """Names of the valid canary paths, taken from _DEFAULT itself so a new phase never needs a second list (a hand
+    kept list would make the endpoint reject a real path as unknown)."""
+    defaults = cfgmod._DEFAULT.get("context_runtime") or {}
+    return {name for name, entry in defaults.items() if isinstance(entry, dict) and "allocation_basis_points" in entry}
 
 
 def _canary_inert_reason(entry: dict) -> str:
-    """Vì sao đặt allocation > 0 cho đường này sẽ KHÔNG có tác dụng gì. "" nếu ổn.
+    """Why giving this path an allocation above 0 would do NOTHING; "" when it would work.
 
-    Thiết kế fail-closed: thiếu quota profile hoặc allowlist rỗng thì mọi task đều rơi về
-    legacy. Cộng với việc canary không báo lỗi khi rơi về legacy (đúng theo thiết kế), kết
-    quả là người vận hành bật knob lên rồi ngồi đợi một thứ không bao giờ xảy ra. Chặn ở
-    đây để cái im lặng đó thành một câu nói ra được.
-
-    Chỉ soát trường mà đường đó THẬT SỰ CÓ. Hai ca đã cắn:
-      - fast path không gọi tool nên không có `capability_profiles`;
-      - ba canary Phase 8 (memory, lazy_skill, conversation_state) không có
-        `quota_profiles` riêng vì chúng đọc ké từ `context_sources`/`canary`.
-    Đòi trường mà đường đó không có nghĩa là từ chối oan một cấu hình hợp lệ, và người vận
-    hành nhận một lý do SAI - còn khó hiểu hơn là không chặn."""
-    has_quota_field = "quota_profiles" in entry or "models" in entry
-    if has_quota_field and not (entry.get("quota_profiles") or entry.get("models")):
+    The paths fail closed: with no quota profile or an empty allowlist every task falls back to legacy, silently by
+    design, and an operator would wait for something that never happens. Only fields the path really has are checked:
+    the fast path calls no tools so it has no `capability_profiles`, and the three Phase 8 canaries (memory, lazy_skill,
+    conversation_state) borrow their quota from `context_sources`/`canary`. Demanding a field a path lacks would reject
+    a valid setup with a wrong reason."""
+    quotas = entry.get("quota_profiles") or entry.get("models")
+    if ("quota_profiles" in entry or "models" in entry) and not quotas:
         return localefmt.chu("chưa khai quota profile (rolling_tpm, context_window, giá) nên fail-closed "
                              "sẽ cho mọi task rơi về legacy",
                              "no quota profile declared (rolling_tpm, context_window, price), so "
                              "fail-closed will send every task to legacy")
-    has_allowlist_field = "capability_profiles" in entry or "allowed_slugs" in entry
-    if has_allowlist_field and not (entry.get("capability_profiles")
-                                    or entry.get("allowed_slugs")):
+    allowed = entry.get("capability_profiles") or entry.get("allowed_slugs")
+    if ("capability_profiles" in entry or "allowed_slugs" in entry) and not allowed:
         return localefmt.chu("allowlist rỗng nên fail-closed sẽ cho mọi task rơi về legacy",
                              "the allowlist is empty, so fail-closed will send every task to legacy")
     return ""
@@ -29147,92 +29150,79 @@ def _canary_inert_reason(entry: dict) -> str:
 
 def canary_set_decision(path: str, allocation_basis_points, entry: dict, allow_inert: bool,
                         mode: str = "canary"):
-    """Quyết định cho POST /runtime/canary. Hàm THUẦN, trả (status_code, payload).
+    """The decision behind POST /runtime/canary as a PURE function returning (status_code, payload); status 0 means the
+    write may go ahead.
 
-    Tách khỏi endpoint vì hai lý do. Một, đây là hàng rào duy nhất chặn việc bật một đường
-    chắc chắn vô tác dụng, mà hàng rào không kiểm được là hàng rào không tin được. Hai, gọi
-    thẳng một hàm FastAPI trong test thì tham số mặc định vẫn là object `Form(...)` (truthy),
-    nên test đi qua endpoint chỉ đo được cái vỏ chứ không đo được quyết định.
-    status_code 0 nghĩa là cho phép ghi."""
-    keys = _canary_keys()
-    if path not in keys:
+    Kept apart from the endpoint because it is the only fence against switching on a path that cannot work, and a
+    fence must be testable; calling the FastAPI handler directly in a test leaves `Form(...)` defaults in place."""
+    valid = _canary_keys()
+    if path not in valid:
         return 400, {"ok": False, "error": localefmt.chu(f"đường canary '{path}' không tồn tại",
                                                          f"canary path '{path}' does not exist"),
-                     "hop_le": sorted(keys)}
+                     "hop_le": sorted(valid)}
     try:
-        bp = int(allocation_basis_points)
+        points = int(allocation_basis_points)
     except (TypeError, ValueError):
         return 400, {"ok": False, "error": localefmt.chu("allocation_basis_points phải là số",
                                                          "allocation_basis_points must be a number")}
-    if not 0 <= bp <= 10000:
+    if points < 0 or points > 10000:
         return 400, {"ok": False,
                      "error": localefmt.chu("allocation_basis_points phải trong khoảng 0..10000 "
                                             "(10000 = 100 phần trăm)",
                                             "allocation_basis_points must be between 0 and 10000 "
                                             "(10000 = 100 percent)")}
-    # Tắt về 0 LUÔN được phép: đường lui phải rẻ hơn đường tiến, nếu không thì người vận
-    # hành sẽ ngại thử.
-    if bp > 0 and not allow_inert:
-        # `mode` là điều kiện TRÙM: mọi canary đều đòi mode canary/on, nên còn ở shadow thì
-        # đặt allocation bao nhiêu cũng vô nghĩa. Bản đầu của rào này soát quota mà QUÊN
-        # mode, nên nó để lọt đúng cái kiểu hỏng nó sinh ra để chặn: người vận hành bật lên,
-        # endpoint trả ok, và không có gì chạy.
-        if str(mode or "").strip().casefold() not in ("canary", "on"):
-            return 409, {"ok": False, "can_force": True,
-                         "error": localefmt.chu(f"context_runtime.mode đang là '{mode}', mọi canary chỉ "
-                                                "chạy khi mode là 'canary' hoặc 'on'",
-                                                f"context_runtime.mode is '{mode}', and every canary only "
-                                                "runs when mode is 'canary' or 'on'"),
-                         "goi_y": localefmt.chu("đổi mode sang canary trước (POST /runtime/mode), "
-                                                "hoặc gửi lại với allow_inert=true nếu cố ý",
-                                                "switch mode to canary first (POST /runtime/mode), "
-                                                "or resend with allow_inert=true if intended")}
-        reason = _canary_inert_reason(entry)
-        if reason:
-            # Cùng quy ước với POST /reminders: trả can_force kèm lý do thay vì âm thầm làm.
-            return 409, {"ok": False, "can_force": True, "error": reason,
-                         "goi_y": localefmt.chu("khai quota profile trước, hoặc gửi lại với "
-                                                "allow_inert=true nếu cố ý bật để quan sát",
-                                                "declare a quota profile first, or resend with "
-                                                "allow_inert=true if you mean to turn it on just to observe")}
-    return 0, {"ok": True, "allocation_basis_points": bp}
+    # Going back to 0 is always allowed: retreat has to be cheaper than advance or nobody dares to try.
+    if points == 0 or allow_inert:
+        return 0, {"ok": True, "allocation_basis_points": points}
+    # `mode` comes first: every canary needs mode canary or on, so in shadow no allocation does anything. The first
+    # version of this fence checked quotas but forgot the mode, letting through exactly what it was built to stop.
+    if str(mode or "").strip().casefold() not in ("canary", "on"):
+        return 409, {"ok": False, "can_force": True,
+                     "error": localefmt.chu(f"context_runtime.mode đang là '{mode}', mọi canary chỉ "
+                                            "chạy khi mode là 'canary' hoặc 'on'",
+                                            f"context_runtime.mode is '{mode}', and every canary only "
+                                            "runs when mode is 'canary' or 'on'"),
+                     "goi_y": localefmt.chu("đổi mode sang canary trước (POST /runtime/mode), "
+                                            "hoặc gửi lại với allow_inert=true nếu cố ý",
+                                            "switch mode to canary first (POST /runtime/mode), "
+                                            "or resend with allow_inert=true if intended")}
+    inert = _canary_inert_reason(entry)
+    if inert:
+        # Same convention as POST /reminders: say why and offer can_force rather than act silently.
+        return 409, {"ok": False, "can_force": True, "error": inert,
+                     "goi_y": localefmt.chu("khai quota profile trước, hoặc gửi lại với "
+                                            "allow_inert=true nếu cố ý bật để quan sát",
+                                            "declare a quota profile first, or resend with "
+                                            "allow_inert=true if you mean to turn it on just to observe")}
+    return 0, {"ok": True, "allocation_basis_points": points}
 
 
 _RUNTIME_MODES = cfgmod.RUNTIME_MODES
 
-# Đường canary nào ĐỌC hạn mức ở chỗ nào. Mặc định là đọc của chính mình; ba đường Phase 8 thì
-# không có `quota_profiles` riêng mà đọc ké `context_sources` (xem AdaptiveContextCanary._quota).
-#
-# Vì sao phải viết ra thành bảng: vòng khai hạn mức của /runtime/preset duyệt theo TÊN ĐƯỜNG và
-# bỏ qua đường nào không có sẵn khoá `quota_profiles` - tức là bỏ qua đúng ba đường Phase 8. Kết
-# quả: bấm mức "Tiết kiệm" thì allocation lên 10000, mode sang canary, mà _quota() vẫn trả None
-# nên MỌI lượt rơi về legacy. Knob xoay, đèn không sáng - đúng lỗi người dùng đã báo.
+# Where each canary path reads its quota. By default its own entry; the three Phase 8 paths have no `quota_profiles`
+# and borrow those of `context_sources` (AdaptiveContextCanary._quota). Written down as a table because the quota
+# filling of /runtime/preset walks path NAMES and skips paths without a `quota_profiles` key, which used to skip
+# exactly these three: the Saving level turned allocation and mode on while _quota() stayed None and every turn went
+# legacy.
 QUOTA_OWNER_OF = {
     "conversation_state_canary": "context_sources",
     "memory_canary": "context_sources",
     "lazy_skill_canary": "context_sources",
 }
 
-# Ba MỨC tiết kiệm token, thay cho việc bắt người dùng tự hiểu 10 đường canary và đơn vị
-# basis point. Người dùng chỉ cần biết "tiết kiệm ít hay nhiều", còn bên dưới bật đường nào
-# là việc của Naota.
-#
-# Chỉ đưa vào đây những đường CHẠY ĐƯỢC với cấu hình mặc định. readonly_canary,
-# orchestrator_canary, write_canary... đều đòi allowlist capability mà mặc định rỗng, nên
-# bật chúng chỉ tạo cảm giác đã bật trong khi mọi lượt vẫn rơi về đường cũ.
-#
-# `mode` và `duong` KHÔNG gõ ở đây mà lấy từ `cfgmod.PRESET_DUONG`. Vì sao: `_ap_muc_mac_dinh`
-# bên config phải biết mức xuất xưởng bật những đường nào, mà config không import được main.
-# Chép bảng ra hai chỗ thì tới lúc thêm một đường vào mức nào đó, chỗ nâng mặc định vẫn nâng
-# theo bảng cũ - lệch âm thầm, đúng kiểu lỗi không ai phát hiện cho tới khi hoá đơn token nói.
-def _muc(key: str, nhan: str, mo_ta: str) -> dict:
-    p = cfgmod.PRESET_DUONG[key]
-    return {"nhan": nhan, "mo_ta": mo_ta, "mode": p["mode"], "duong": dict(p["duong"])}
+
+# The three token saving LEVELS, so the owner picks "how much to save" instead of ten canary paths in basis points.
+# Only paths that work with the default setup belong here (readonly, orchestrator, write... need an allowlist that is
+# empty by default). `mode` and `duong` come from `cfgmod.PRESET_DUONG`, which config needs too and cannot import from
+# main; a second copy of that table would drift the next time a path joins a level.
+def _preset_entry(level: str, label: str, summary: str) -> dict:
+    paths = cfgmod.PRESET_DUONG[level]
+    return {"nhan": label, "mo_ta": summary, "mode": paths["mode"], "duong": dict(paths["duong"])}
 
 
-# Bản tiếng Anh của nhãn và mô tả ba mức, cho màn hình. RUNTIME_PRESETS dựng lúc nạp module,
-# lúc đó chưa có request nào để biết người đang nhìn đọc thứ tiếng gì, nên chọn bản lúc TRẢ VỀ
-# qua `_preset_chu`. Nhật ký mốc (`usage_saving.ghi_moc`) vẫn ghi bản tiếng Việt.
+# English label and description of each level. RUNTIME_PRESETS is built at import time, before any request says which
+# language the viewer reads, so the language is picked when answering (`_preset_text`). The milestone log
+# (`usage_saving.ghi_moc`) keeps the Vietnamese text.
 _RUNTIME_PRESETS_EN = {
     "off": ("Off", "Full mode: sends everything to the model every turn. "
                    "Safest, uses the most tokens."),
@@ -29244,225 +29234,196 @@ _RUNTIME_PRESETS_EN = {
 }
 
 
-def _preset_chu(key: str, v: dict) -> dict:
-    """Nhãn + mô tả của một mức, đúng ngôn ngữ giao diện của người đang nhìn."""
-    en = _RUNTIME_PRESETS_EN.get(key) or (v["nhan"], v["mo_ta"])
-    return {"nhan": localefmt.chu(v["nhan"], en[0]), "mo_ta": localefmt.chu(v["mo_ta"], en[1])}
+def _preset_text(level: str, preset: dict) -> dict:
+    """Label and description of a level in the viewer's language."""
+    label_en, summary_en = _RUNTIME_PRESETS_EN.get(level) or (preset["nhan"], preset["mo_ta"])
+    return {"nhan": localefmt.chu(preset["nhan"], label_en), "mo_ta": localefmt.chu(preset["mo_ta"], summary_en)}
 
 
 RUNTIME_PRESETS = {
-    # Nhắc tên "Đầy đủ" ngay trong mô tả để nối với nhãn chế độ hiện dưới mỗi câu trả lời và
-    # trong bảng đo. Nút thì tên "Tắt" (tắt phần tiết kiệm), còn thứ đang chạy khi tắt thì tên
-    # "Đầy đủ" - không buộc hai tên đó lại là người dùng thấy hai thứ khác nhau.
-    "off": _muc("off", "Tắt",
-                "Chế độ Đầy đủ: gửi mọi thứ cho model mỗi lượt. "
-                "An toàn nhất, tốn token nhất."),
-    "saving": _muc("saving", "Tối ưu",
-                   "Chỉ gửi phần liên quan tới câu hỏi: nhớ có chọn lọc, skill nạp khi cần. "
-                   "Giảm mạnh token mỗi lượt, hợp với model bị siết hạn mức."),
-    "max": _muc("max", "Siêu tiết kiệm",
-                "Như mức Tiết kiệm, cộng thêm đường tắt cho câu hỏi đơn giản không cần "
-                "tra cứu gì. Nhanh và rẻ nhất, nhưng mới nhất nên ít được thử nhất."),
+    # The Off description names "Đầy đủ" (Full), the mode label shown under each answer and in the measurements: the
+    # button switches the saving off, and what then runs is called Full; without the link they read as two things.
+    "off": _preset_entry("off", "Tắt",
+                         "Chế độ Đầy đủ: gửi mọi thứ cho model mỗi lượt. "
+                         "An toàn nhất, tốn token nhất."),
+    "saving": _preset_entry("saving", "Tối ưu",
+                            "Chỉ gửi phần liên quan tới câu hỏi: nhớ có chọn lọc, skill nạp khi cần. "
+                            "Giảm mạnh token mỗi lượt, hợp với model bị siết hạn mức."),
+    "max": _preset_entry("max", "Siêu tiết kiệm",
+                         "Như mức Tiết kiệm, cộng thêm đường tắt cho câu hỏi đơn giản không cần "
+                         "tra cứu gì. Nhanh và rẻ nhất, nhưng mới nhất nên ít được thử nhất."),
 }
 
 
-def _ky_ten_muc(runtime_cfg: dict, level: str) -> dict:
-    """Đóng dấu "chính người dùng đã chọn mức này" vào config.
+def _stamp_preset_choice(runtime_cfg: dict, level: str) -> dict:
+    """Record in the config that the OWNER chose this level.
 
-    Đây là thứ duy nhất phân biệt được "cố ý chọn Tắt" với "chưa ai chọn gì, mặc định cũ
-    đóng băng lại trong settings.json". Thiếu nó thì mọi lần nâng mặc định về sau đều phải
-    chọn giữa hai cái sai: giẫm lên quyết định của người dùng, hoặc để mặc định mới không bao
-    giờ tới được máy đã cài. Xem `config._ap_muc_mac_dinh`.
-
-    Gọi từ MỌI endpoint đổi mức tiết kiệm, kể cả đổi tay từng đường: người vào tận phần Nâng
-    cao chỉnh allocation rõ ràng là người có ý kiến riêng, đừng nâng của họ lên sau lưng.
-    """
+    It is the only way to tell "deliberately chose Off" from "nobody chose, an old default frozen in settings.json";
+    without it every later default bump must either override the owner or never reach existing installs (see
+    `config._ap_muc_mac_dinh`). Every endpoint that changes the saving level calls it, hand edits of one path too:
+    whoever goes into Advanced has an opinion of their own."""
     from datetime import datetime, timezone
-    dau = {"level": str(level or ""), "source": "user",
-           "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    runtime_cfg["preset_choice"] = dau
-    return dau
+    stamp = {"level": str(level or ""), "source": "user",
+             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    runtime_cfg["preset_choice"] = stamp
+    return stamp
 
 
 def current_preset(runtime_cfg: dict) -> str:
-    """Cấu hình hiện tại khớp mức nào. "custom" nếu người dùng tự chỉnh tay khác cả ba."""
-    cfg = runtime_cfg or {}
-    mode = str(cfg.get("mode") or "").casefold()
-    on = {k: int((v or {}).get("allocation_basis_points") or 0)
-          for k, v in cfg.items()
-          if isinstance(v, dict) and "allocation_basis_points" in v}
-    bat = {k for k, v in on.items() if v > 0}
-    for name, preset in RUNTIME_PRESETS.items():
-        want = set(preset["duong"])
-        if bat != want:
+    """The level the current config matches, or "custom" when hand edits match none of them."""
+    section = runtime_cfg or {}
+    mode = str(section.get("mode") or "").casefold()
+    switched_on = {name for name, entry in section.items()
+                   if isinstance(entry, dict) and "allocation_basis_points" in entry
+                   and int((entry or {}).get("allocation_basis_points") or 0) > 0}
+    for level, preset in RUNTIME_PRESETS.items():
+        if switched_on != set(preset["duong"]):
             continue
-        # Mức off không quan tâm mode là gì, vì không đường nào bật thì mode vô nghĩa.
-        if name == "off" or mode in ("canary", "on"):
-            return name
+        # Off ignores the mode: with nothing switched on the mode means nothing.
+        if level == "off" or mode in ("canary", "on"):
+            return level
     return "custom"
 
 
 @app.get("/runtime/muc")
 async def runtime_muc(brain: str = Query("brain")):
-    """Đúng những gì trang Mức dùng cần để vẽ khối chọn mức tiết kiệm. Không hơn.
+    """Exactly what the Usage page needs to draw the saving level picker, and nothing more.
 
-    Tách khỏi `/runtime/diagnostics` có chủ ý. Endpoint kia sinh ra cho người vận hành soi
-    máy: nó gánh theo bảng canary tính bằng phần vạn, cửa sổ token 60 giây, hạn mức tự học,
-    danh sách task kèm execution_path, kết quả integrity_check của registry. Không thứ nào
-    trong đó trả lời được câu hỏi của người dùng cuối - *"tôi nên bấm mức nào"* - mà mỗi thứ
-    đều tốn một lượt đọc runtime.db hoặc một vòng quét registry.
-
-    Người dùng cần đúng bốn thứ: có những mức nào, đang ở mức nào, mỗi mức tiết kiệm bao
-    nhiêu, và thực tế 24 giờ qua đo được bao nhiêu. Trang Mức dùng gọi endpoint này sau mỗi
-    lần đổi mức, nên nó phải rẻ.
-    """
-    settings = cfgmod.read_settings().get("context_runtime") or {}
-    tasks = []
+    Separate from `/runtime/diagnostics` on purpose: that one serves operators (canary tables in basis points, the
+    60 second token window, learnt limits, task lists, the registry check), none of which tells an owner which level to
+    press, and each costs a runtime.db read or a registry scan. The owner needs four things: the levels, the current
+    one, what each saves and what was measured in the last 24 hours. The page calls this after every change, so it
+    must stay cheap."""
+    runtime_cfg = cfgmod.read_settings().get("context_runtime") or {}
     try:
-        tasks = (_CONTEXT_RUNTIME.diagnostics_snapshot(limit=200, hours=24.0) or {}).get("tasks") or []
-    except Exception as exc:  # noqa: BLE001 - không đọc được trace thì vẫn phải vẽ được nút
+        snapshot = _CONTEXT_RUNTIME.diagnostics_snapshot(limit=200, hours=24.0) or {}
+        turns = snapshot.get("tasks") or []
+    except Exception as exc:  # noqa: BLE001 - the buttons must still draw without traces
         print(f"[runtime/muc] đọc trace hỏng: {type(exc).__name__}: {exc}", file=sys.stderr)
+        turns = []
+    chosen_by_owner = str((runtime_cfg.get("preset_choice") or {}).get("source") or "") == "user"
     return {
-        "muc": current_preset(settings),
-        "danh_sach": [{"id": k, **_preset_chu(k, v)}
-                      for k, v in RUNTIME_PRESETS.items()],
-        # Người dùng đã tự chọn mức, hay đây chỉ là mặc định của bản đã cài? Hai thứ trông y
-        # hệt nhau trên màn hình mà ý nghĩa ngược nhau: cái sau còn đi lên theo bản cập nhật.
-        "tu_chon": str((settings.get("preset_choice") or {}).get("source") or "") == "user",
+        "muc": current_preset(runtime_cfg),
+        "danh_sach": [{"id": level, **_preset_text(level, preset)} for level, preset in RUNTIME_PRESETS.items()],
+        # Picked by the owner, or only the installed default? The default still moves with updates.
+        "tu_chon": chosen_by_owner,
         "uoc_tinh": await _uoc_tinh_tiet_kiem(brain),
-        "do_duoc": _do_duoc_tiet_kiem(tasks, 24.0, cfgmod.read_settings().get("model", {}) or {}),
-        # Cần để nói ĐÚNG về phần quy đổi tiền: người dùng gói thuê bao không trả theo token,
-        # nên con số tiền với họ là mức quy đổi chứ không phải tiền mặt tiết kiệm được.
-        "engine": _engine_runtime_view(settings),
+        "do_duoc": _do_duoc_tiet_kiem(turns, 24.0, cfgmod.read_settings().get("model", {}) or {}),
+        # Needed to word the money part right: a subscription plan is not billed per token, so the amount is a
+        # conversion for them, not cash saved.
+        "engine": _engine_runtime_view(runtime_cfg),
     }
+
+
+def _preset_fill_quotas(runtime_cfg: dict, preset: dict, provider: str, kind: str, model) -> list:
+    """Add the suggested quota profiles of the provider in use to every path of the level that reads quotas, and
+    return warnings for paths left without any. Without this, picking a level switched on a path that fails closed:
+    the knob moved and nothing happened."""
+    suggested = [model_limits.as_quota_profile(item) for item in model_limits.suggest_profiles(provider, model or "")]
+    warnings = []
+    for owner in sorted({QUOTA_OWNER_OF.get(path, path) for path in preset["duong"]}):
+        entry = dict(runtime_cfg.get(owner) or {})
+        if "quota_profiles" not in entry:
+            continue
+        # Append what is missing rather than "write only when empty": after switching brains the old brain's profiles
+        # matched nothing (`_quota` filters by provider), and the level silently stopped while the page said it ran.
+        existing = [item for item in (entry.get("quota_profiles") or []) if isinstance(item, dict)]
+        known_ids = {str(item.get("id") or "") for item in existing}
+        missing = [item for item in suggested if str(item.get("id") or "") not in known_ids]
+        if missing:
+            entry["quota_profiles"] = existing + missing
+            runtime_cfg[owner] = entry
+            continue
+        # Usable limits already there, or a subscription plan: plans have no token quota to declare and Phase 8 uses
+        # context_runtime.subscription_context, so a warning would be false and teach the owner to ignore warnings.
+        if existing or suggested or kind in ("cli", "oauth"):
+            continue
+        warnings.append(localefmt.chu(
+            f"Chưa có bảng hạn mức sẵn cho '{provider}', nên Naota biên soạn ngữ cảnh theo trần "
+            "mặc định (context_runtime.api_context). Vẫn tiết kiệm được ngay; sau lần đầu "
+            "nhà cung cấp báo vượt hạn mức, Naota dùng đúng con số thật của họ.",
+            f"There is no built-in limit table for '{provider}' yet, so Naota builds the context "
+            "under the default ceiling (context_runtime.api_context). It still saves right "
+            "away; the first time the provider reports a limit hit, Naota uses their real "
+            "numbers."))
+    return warnings
 
 
 @app.post("/runtime/preset")
 async def runtime_preset_set(level: str = Form(...)):
-    """Đặt mức tiết kiệm token. Một thao tác thay cho việc chỉnh mode + 10 allocation.
-
-    Trả về ĐÚNG những gì đã đổi, để giao diện nói được "đã bật cái gì" thay vì im lặng.
-    """
-    key = str(level or "").strip().casefold()
-    preset = RUNTIME_PRESETS.get(key)
+    """Set the token saving level: one action instead of the mode plus ten allocations. The answer lists exactly what
+    changed, so the page can say what was switched on."""
+    chosen = str(level or "").strip().casefold()
+    preset = RUNTIME_PRESETS.get(chosen)
     if not preset:
         return JSONResponse({"ok": False, "error": localefmt.chu(f"mức '{level}' không có",
                                                                  f"level '{level}' does not exist"),
                              "hop_le": list(RUNTIME_PRESETS)}, status_code=400)
-    cfg = cfgmod.read_settings()
-    runtime_cfg = cfg.setdefault("context_runtime", {})
-    # Đóng mốc TRƯỚC khi đổi, để còn biết mức cũ là gì. Nhật ký mốc là thứ duy nhất cho phép
-    # tính đúng tiết kiệm của một kỳ có đổi mức giữa chừng: không có nó thì phải lấy mức hôm
-    # nay áp ngược cho cả tháng, và người vừa bật tiết kiệm hôm qua sẽ được khoe một con số
-    # tiết kiệm của cả tháng mà họ chưa từng nhận.
-    _muc_cu = current_preset(runtime_cfg)
-    if _muc_cu != key:
-        usage_saving.ghi_moc("muc", key, _muc_cu,
-                             f"Đổi chế độ tiết kiệm sang {preset['nhan']}")
+    settings = cfgmod.read_settings()
+    runtime_cfg = settings.setdefault("context_runtime", {})
+    # Log the milestone BEFORE changing anything, while the old level is still known: the log is what lets a period
+    # with a mid-way change be counted right, instead of crediting a whole month to a level switched on yesterday.
+    previous = current_preset(runtime_cfg)
+    if previous != chosen:
+        usage_saving.ghi_moc("muc", chosen, previous, f"Đổi chế độ tiết kiệm sang {preset['nhan']}")
     runtime_cfg["mode"] = preset["mode"]
-    # Ký tên TRƯỚC khi ghi: từ đây trở đi mức này là quyết định của người dùng, không bản
-    # cập nhật nào được nâng nó lên sau lưng.
-    _ky_ten_muc(runtime_cfg, key)
-
-    # Đường nào cần hạn mức mà chưa khai thì TỰ KHAI cho provider đang dùng. Không làm bước
-    # này thì bấm một mức sẽ bật một đường fail-closed: knob xoay được, đèn không sáng - đúng
-    # cái người dùng đã phàn nàn là "ấn vào đặt thì không có gì diễn ra".
-    canh_bao = []
-    prov, kind_hien_tai, _key, model = _chat_provider(cfg.get("model", {}) or {})
-    goi_y = [model_limits.as_quota_profile(x)
-             for x in model_limits.suggest_profiles(prov, model or "")]
-    for name in sorted({QUOTA_OWNER_OF.get(n, n) for n in preset["duong"]}):
-        entry = dict(runtime_cfg.get(name) or {})
-        if "quota_profiles" not in entry:
-            continue
-        # BỔ SUNG chứ không phải "trống thì mới ghi". Bản trước bỏ qua khi danh sách đã có
-        # gì đó, nên người đổi bộ não (đúng thứ Naota mời chào: đổi được bộ não) bị kẹt với
-        # hạn mức của bộ não CŨ: `_quota` lọc theo provider nên không khớp cái nào, và mức
-        # tiết kiệm lặng lẽ ngừng chạy trong khi trang vẫn ghi đang bật.
-        co_san = [x for x in (entry.get("quota_profiles") or []) if isinstance(x, dict)]
-        da_co = {str(x.get("id") or "") for x in co_san}
-        them = [x for x in goi_y if str(x.get("id") or "") not in da_co]
-        if them:
-            entry["quota_profiles"] = co_san + them
-            runtime_cfg[name] = entry
-            continue
-        if co_san or goi_y:
-            continue        # đã có hạn mức dùng được cho bộ não này
-        if kind_hien_tai in ("cli", "oauth"):
-            # Gói thuê bao không có hạn mức token để khai, và cũng không cần: Phase 8 dùng
-            # trần ngữ cảnh ở context_runtime.subscription_context. Cảnh báo ở đây là cảnh
-            # báo oan, sẽ dạy người dùng bỏ qua mọi cảnh báo khác.
-            continue
-        canh_bao.append(
-            localefmt.chu(
-                f"Chưa có bảng hạn mức sẵn cho '{prov}', nên Naota biên soạn ngữ cảnh theo trần "
-                "mặc định (context_runtime.api_context). Vẫn tiết kiệm được ngay; sau lần đầu "
-                "nhà cung cấp báo vượt hạn mức, Naota dùng đúng con số thật của họ.",
-                f"There is no built-in limit table for '{prov}' yet, so Naota builds the context "
-                "under the default ceiling (context_runtime.api_context). It still saves right "
-                "away; the first time the provider reports a limit hit, Naota uses their real "
-                "numbers."))
-
-    da_bat, da_tat = [], []
-    for name in _canary_keys():
-        entry = dict(runtime_cfg.get(name) or {})
-        muon = int(preset["duong"].get(name, 0))
-        truoc = int(entry.get("allocation_basis_points") or 0)
-        entry["allocation_basis_points"] = muon
-        runtime_cfg[name] = entry
-        if muon > 0 and truoc == 0:
-            da_bat.append(name)
-        elif muon == 0 and truoc > 0:
-            da_tat.append(name)
-    cfgmod.write_settings(cfg)
-    return {"ok": True, "level": key, "nhan": _preset_chu(key, preset)["nhan"],
-            "mode": preset["mode"], "da_bat": da_bat, "da_tat": da_tat,
-            "dang_bat": sorted(preset["duong"]), "canh_bao": canh_bao,
+    # Stamped before the write: from now on this level is the owner's decision and no update bumps it behind them.
+    _stamp_preset_choice(runtime_cfg, chosen)
+    provider, kind, _secret, model = _chat_provider(settings.get("model", {}) or {})
+    warnings = _preset_fill_quotas(runtime_cfg, preset, provider, kind, model)
+    turned_on, turned_off = [], []
+    for path in _canary_keys():
+        entry = dict(runtime_cfg.get(path) or {})
+        before = int(entry.get("allocation_basis_points") or 0)
+        after = int(preset["duong"].get(path, 0))
+        entry["allocation_basis_points"] = after
+        runtime_cfg[path] = entry
+        if after > 0 and before == 0:
+            turned_on.append(path)
+        elif after == 0 and before > 0:
+            turned_off.append(path)
+    cfgmod.write_settings(settings)
+    return {"ok": True, "level": chosen, "nhan": _preset_text(chosen, preset)["nhan"],
+            "mode": preset["mode"], "da_bat": turned_on, "da_tat": turned_off,
+            "dang_bat": sorted(preset["duong"]), "canh_bao": warnings,
             "co_hieu_luc_ngay": True}
 
 
 @app.post("/runtime/mode")
 async def runtime_mode_set(mode: str = Form(...)):
-    """Đổi `context_runtime.mode`. Đây là công tắc TRÙM của mọi đường canary.
-
-    Vì sao phải có endpoint riêng: mọi canary đều đòi mode là `canary` hoặc `on`, nên còn ở
-    `shadow` thì đặt allocation bao nhiêu cũng không có gì chạy. Trước khi có nút này, cách
-    duy nhất để đổi là SSH sửa tay settings.json.
-    """
-    value = str(mode or "").strip().casefold()
-    if value not in _RUNTIME_MODES:
+    """Change `context_runtime.mode`, the MASTER switch of every canary path (they all need canary or on; in shadow no
+    allocation does anything). Before this button, editing settings.json over SSH was the only way."""
+    wanted = str(mode or "").strip().casefold()
+    if wanted not in _RUNTIME_MODES:
         return JSONResponse({"ok": False, "error": localefmt.chu(f"mode '{mode}' không hợp lệ",
                                                                  f"invalid mode '{mode}'"),
                              "hop_le": list(_RUNTIME_MODES)}, status_code=400)
-    cfg = cfgmod.read_settings()
-    runtime_cfg = cfg.setdefault("context_runtime", {})
-    runtime_cfg["mode"] = value
-    # Đổi công tắc trùm cũng là một quyết định về mức tiết kiệm: hạ xuống shadow là cố ý tắt
-    # hết. Không ký ở đây thì lần nâng mặc định sau sẽ kéo mode trở lại canary sau lưng.
-    _ky_ten_muc(runtime_cfg, current_preset(runtime_cfg))
-    cfgmod.write_settings(cfg)
-    active = [k for k, v in (cfgmod.read_settings().get("context_runtime") or {}).items()
-              if isinstance(v, dict) and int(v.get("allocation_basis_points") or 0) > 0]
-    return {"ok": True, "mode": value, "duong_dang_bat": active,
-            "luu_y": localefmt.chu("Mode đã sang canary nhưng chưa đường nào có allocation > 0, "
-                                   "nên vẫn chưa có gì đổi.",
-                                   "Mode is now canary but no path has allocation > 0, "
-                                   "so nothing has changed yet.") if value in ("canary", "on") and not active
-                     else ""}
+    settings = cfgmod.read_settings()
+    runtime_cfg = settings.setdefault("context_runtime", {})
+    runtime_cfg["mode"] = wanted
+    # The master switch is a saving decision too (down to shadow means everything off), so it is stamped; otherwise the
+    # next default bump would pull the mode back to canary behind the owner's back.
+    _stamp_preset_choice(runtime_cfg, current_preset(runtime_cfg))
+    cfgmod.write_settings(settings)
+    active = [path for path, entry in (cfgmod.read_settings().get("context_runtime") or {}).items()
+              if isinstance(entry, dict) and int(entry.get("allocation_basis_points") or 0) > 0]
+    note = ""
+    if wanted in ("canary", "on") and not active:
+        note = localefmt.chu("Mode đã sang canary nhưng chưa đường nào có allocation > 0, "
+                             "nên vẫn chưa có gì đổi.",
+                             "Mode is now canary but no path has allocation > 0, "
+                             "so nothing has changed yet.")
+    return {"ok": True, "mode": wanted, "duong_dang_bat": active, "luu_y": note}
 
 
 @app.post("/runtime/quota")
 async def runtime_quota_apply(provider: str = Form(...), model: str = Form(""),
                               paths: str = Form("")):
-    """Khai quota profile cho các đường canary từ bộ hạn mức gợi ý (model_limits).
+    """Fill the quota profiles of canary paths from the suggested limits in model_limits.
 
-    Vì sao cần: fail-closed nghĩa là thiếu quota profile thì mọi task rơi về legacy, nên
-    trước bước này mọi thao tác bật canary đều vô nghĩa. Trước đây cách duy nhất để khai là
-    gõ tay JSON lồng ba tầng vào settings.json.
-
-    `paths` bỏ trống = áp cho MỌI đường canary có trường quota_profiles. Con số là GỢI Ý dựa
-    trên tài liệu công khai, người vận hành phải đối chiếu với gói cước thật của mình.
-    """
+    Paths fail closed, so without profiles switching a canary on did nothing, and the only way to add them was typing
+    three levels of JSON into settings.json. Empty `paths` means every canary path with a quota_profiles field. The
+    numbers are SUGGESTIONS from public docs; the operator must check them against the real plan."""
     suggestions = model_limits.suggest_profiles(provider, model)
     if not suggestions:
         return JSONResponse({
@@ -29476,33 +29437,29 @@ async def runtime_quota_apply(provider: str = Form(...), model: str = Form(""),
                                    "declare quota_profiles for the canary path by hand, or add an "
                                    "entry to server/model_limits.py once you have the official limits"),
         }, status_code=404)
-
-    profiles = [model_limits.as_quota_profile(s) for s in suggestions]
-    wanted = {p.strip() for p in (paths or "").split(",") if p.strip()}
-    keys = _canary_keys()
-    if wanted - keys:
+    profiles = [model_limits.as_quota_profile(item) for item in suggestions]
+    picked = {name.strip() for name in (paths or "").split(",") if name.strip()}
+    valid = _canary_keys()
+    unknown = picked - valid
+    if unknown:
         return JSONResponse({"ok": False, "error": localefmt.chu("có đường canary không tồn tại",
                                                                  "some canary paths do not exist"),
-                             "sai": sorted(wanted - keys), "hop_le": sorted(keys)},
+                             "sai": sorted(unknown), "hop_le": sorted(valid)},
                             status_code=400)
-
-    cfg = cfgmod.read_settings()
-    runtime_cfg = cfg.setdefault("context_runtime", {})
+    settings = cfgmod.read_settings()
+    runtime_cfg = settings.setdefault("context_runtime", {})
     applied = []
-    for key in sorted(keys):
-        if wanted and key not in wanted:
-            continue
-        entry = dict(runtime_cfg.get(key) or {})
-        # Đường nào dùng 'models' (model router) có hình dạng rule khác hẳn - không áp bừa.
-        if "quota_profiles" not in entry:
-            continue
-        entry["quota_profiles"] = profiles
-        runtime_cfg[key] = entry
-        applied.append(key)
-    cfgmod.write_settings(cfg)
+    for path in sorted(picked or valid):
+        entry = dict(runtime_cfg.get(path) or {})
+        # Paths using 'models' (the model router) have rules of a different shape; they are left alone.
+        if "quota_profiles" in entry:
+            entry["quota_profiles"] = profiles
+            runtime_cfg[path] = entry
+            applied.append(path)
+    cfgmod.write_settings(settings)
     return {"ok": True, "provider": provider, "model": model or "(mọi model)",
             "so_rule": len(profiles), "da_ap_cho": applied,
-            "can_doi_chieu": [s.get("source") for s in suggestions if s.get("verify")],
+            "can_doi_chieu": [item.get("source") for item in suggestions if item.get("verify")],
             "luu_y": localefmt.chu("Đây là hạn mức GỢI Ý theo tài liệu công khai. Đối chiếu với gói cước "
                                    "thật của tài khoản trước khi tin vào nó.",
                                    "These are SUGGESTED limits from public documentation. Check them "
@@ -29515,91 +29472,80 @@ async def runtime_canary_set(
     allocation_basis_points: int = Form(...),
     allow_inert: bool = Form(False),
 ):
-    """Đặt allocation cho MỘT đường canary, an toàn hơn sửa tay settings.json.
-
-    Vì sao cần endpoint riêng thay vì bảo người vận hành tự sửa file: knob nằm sâu hai tầng
-    (`context_runtime.<path>.allocation_basis_points`). Endpoint này đọc-sửa-ghi trọn cấu
-    hình nên không bao giờ làm mất field anh em, và nó CHẶN trước khi bật một đường chắc
-    chắn vô tác dụng (xem `_canary_inert_reason`).
-    """
-    cfg = cfgmod.read_settings()
-    runtime_cfg = cfg.get("context_runtime") or {}
-    entry = dict(runtime_cfg.get(path) or {})
-    status, payload = canary_set_decision(path, allocation_basis_points, entry,
-                                          bool(allow_inert),
-                                          str(runtime_cfg.get("mode") or "off"))
+    """Set the allocation of ONE canary path, safer than editing settings.json by hand: the whole config is read,
+    changed and written so no sibling field is lost, and a path that cannot work is refused first
+    (`_canary_inert_reason`)."""
+    settings = cfgmod.read_settings()
+    current = settings.get("context_runtime") or {}
+    entry = dict(current.get(path) or {})
+    status, payload = canary_set_decision(path, allocation_basis_points, entry, bool(allow_inert),
+                                          str(current.get("mode") or "off"))
     if status:
         return JSONResponse(payload, status_code=status)
     entry["allocation_basis_points"] = payload["allocation_basis_points"]
-    rt = cfg.setdefault("context_runtime", {})
-    rt[path] = entry
-    # Người vào tận phần Nâng cao chỉnh từng đường là người có ý kiến riêng. Ký tên để bản
-    # cập nhật sau không nâng cấu hình tay của họ lên theo mặc định mới.
-    _ky_ten_muc(rt, current_preset(rt))
-    cfgmod.write_settings(cfg)
-    # Không cần restart: read_settings cache theo mtime nên lượt kế tiếp đã ăn giá trị mới.
-    after = (cfgmod.read_settings().get("context_runtime") or {}).get(path) or {}
+    runtime_cfg = settings.setdefault("context_runtime", {})
+    runtime_cfg[path] = entry
+    # Tuning a single path in Advanced is an opinion of its own: stamp it so later defaults leave it alone.
+    _stamp_preset_choice(runtime_cfg, current_preset(runtime_cfg))
+    cfgmod.write_settings(settings)
+    # No restart needed: read_settings caches by mtime, so the next turn already sees the new value.
+    saved = (cfgmod.read_settings().get("context_runtime") or {}).get(path) or {}
     return {"ok": True, "path": path,
-            "allocation_basis_points": after.get("allocation_basis_points"),
-            "quota_rules": len(after.get("quota_profiles") or after.get("models") or []),
-            "allowlist": len(after.get("capability_profiles")
-                             or after.get("allowed_slugs") or []),
+            "allocation_basis_points": saved.get("allocation_basis_points"),
+            "quota_rules": len(saved.get("quota_profiles") or saved.get("models") or []),
+            "allowlist": len(saved.get("capability_profiles") or saved.get("allowed_slugs") or []),
             "co_hieu_luc_ngay": True}
 
 
 @app.get("/runtime/tasks/{task_id}")
 async def runtime_task_status(task_id: str):
-    """Phase 7 status tối thiểu; không trả objective, checkpoint ciphertext hay actor hash."""
+    """Minimal Phase 7 status. Never returns the objective, checkpoint ciphertext or actor hash."""
     task = _CONTEXT_RUNTIME.get_task(task_id)
     if not task:
         return JSONResponse({"error": "task_not_found"}, status_code=404)
-    return {
-        "task_id": task["id"], "session_id": task["session_id"],
-        "status": task["status"],
-        "orchestration_status": task.get("orchestration_status") or "",
-        "execution_path": task.get("execution_path") or "",
-        "runtime_version": task.get("runtime_version") or "",
-        "registry_revision": task.get("registry_revision") or "",
-        "policy_version": task.get("canary_policy_version") or "",
-        "updated_at": task.get("updated_at"),
-    }
+    status = {"task_id": task["id"], "session_id": task["session_id"], "status": task["status"]}
+    for field, source in (("orchestration_status", "orchestration_status"), ("execution_path", "execution_path"),
+                          ("runtime_version", "runtime_version"), ("registry_revision", "registry_revision"),
+                          ("policy_version", "canary_policy_version")):
+        status[field] = task.get(source) or ""
+    status["updated_at"] = task.get("updated_at")
+    return status
 
 
 @app.post("/runtime/tasks/{task_id}/resume")
 async def runtime_task_resume(task_id: str):
-    """Resume explicit sau restart; OCC claim ngăn hai request chạy cùng task."""
+    """Resume a task explicitly after a restart; the OCC claim keeps two requests from running the same task."""
     task = _CONTEXT_RUNTIME.get_task(task_id)
     if not task:
         return JSONResponse({"error": "task_not_found"}, status_code=404)
     if task.get("execution_path") != "orchestrator" or task.get("status") != "RUNNING":
         return JSONResponse({"error": "task_not_resumable"}, status_code=409)
-    if _CHAT_RUNTIME.get_job(str(task.get("session_id") or "")):
+    session_id = str(task.get("session_id") or "")
+    if _CHAT_RUNTIME.get_job(session_id):
         return JSONResponse({"error": "session_is_running"}, status_code=409)
-    mcfg = cfgmod.read_settings().get("model", {})
-    provider, kind, api_key, model = _chat_provider(mcfg)
+    model_cfg = cfgmod.read_settings().get("model", {})
+    provider, kind, api_key, model = _chat_provider(model_cfg)
     if kind != "api" or not api_key:
         return JSONResponse({"error": "api_provider_required"}, status_code=409)
+    owner_session = str(task["session_id"])
     try:
         result = await _get_readonly_orchestrator().resume(
-            task_id, str(task["session_id"]), provider, model or "?", api_key,
-            str(mcfg.get("reasoning") or "off"), None, _api_stream,
+            task_id, owner_session, provider, model or "?", api_key,
+            str(model_cfg.get("reasoning") or "off"), None, _api_stream,
         )
     except (ValueError, PermissionError, RuntimeError) as exc:
         return JSONResponse({"error": str(exc)[:160]}, status_code=409)
     if result.tokens_in or result.tokens_out:
-        usage_store.record(
-            provider, result.model or model or "?", result.tokens_in,
-            result.tokens_out, result.cost_usd,
-        )
+        usage_store.record(provider, result.model or model or "?", result.tokens_in, result.tokens_out,
+                           result.cost_usd)
     if result.text:
-        get_store().append_message(str(task["session_id"]), "assistant", result.text)
-    _CONTEXT_RUNTIME.finish(
-        _CONTEXT_RUNTIME.resume_trace(task_id),
-        "COMPLETED" if result.status == "COMPLETED" else "COMPLETED_WITH_ERROR",
-        result.stop_reason if result.status != "COMPLETED" else "",
-    )
+        get_store().append_message(owner_session, "assistant", result.text)
+    completed = result.status == "COMPLETED"
+    _CONTEXT_RUNTIME.finish(_CONTEXT_RUNTIME.resume_trace(task_id),
+                            "COMPLETED" if completed else "COMPLETED_WITH_ERROR",
+                            "" if completed else result.stop_reason)
     return {
-        "ok": result.status == "COMPLETED", "task_id": result.task_id,
+        "ok": completed, "task_id": result.task_id,
         "status": result.status, "stop_reason": result.stop_reason,
         "content": result.text, "model": result.model,
         "model_rounds": result.model_rounds,
@@ -29609,211 +29555,197 @@ async def runtime_task_resume(task_id: str):
 
 
 # ============================================================
-# Telegram bot - nhắn Telegram ↔ Naota (dùng engine theo Settings; CLI thì có cả MCP)
+# Telegram bot: talk to Naota from Telegram (engine from Settings; the CLI engines bring their MCP)
 # ============================================================
 _TG_BOT = None
 
 
 def tool_trace_on(settings=None) -> bool:
-    """Owner chat channels show the tool trail under answers. Off unless the owner turned it on
-    (see bot_gateway._trace_default)."""
-    s = settings if settings is not None else cfgmod.read_settings()
-    return (s.get("chat") or {}).get("tool_trace", False) is True
+    """Whether owner chat channels print the trail of tools used under each answer. Off until the owner turns it on
+    (bot_gateway._trace_default)."""
+    current = cfgmod.read_settings() if settings is None else settings
+    return (current.get("chat") or {}).get("tool_trace", False) is True
 
 
 import bot_gateway  # noqa: E402 - the trail switch below is read by every owner chat channel
 bot_gateway.set_trace_source(tool_trace_on)
-# ĐA PHIÊN theo tài khoản: mỗi chat_id giữ NGỮ CẢNH RIÊNG để không lẫn hội thoại giữa
-# các người dùng chung 1 bot. Map chat_id(str) -> phiên:
-#   {"cli": engine Claude|None,   # session Claude riêng (giữ session_id để resume)
-#    "or":  list|None,        # lịch sử hội thoại engine OpenRouter/API
-#    "last": str|None,        # câu hỏi gần nhất của chat này (cho /retry)
-#    "sent": set,             # path đã gửi qua /telegram/send-file trong lượt (chống gửi trùng)
-#    "brain": str|None}       # brain RIÊNG của phiên (path); None = brain mặc định (theo Settings)
+# One context PER chat id, so people sharing a bot never see each other's conversation. chat_id (str) -> session:
+#   "cli"    the Claude Code engine of this chat or None (keeps its session id for resume)
+#   "or"     message history of the OpenRouter/API engines, or None
+#   "last"   the chat's latest question (for /retry)
+#   "sent"   paths already sent through /telegram/send-file this turn (no double sends)
+#   "brain"  this chat's own brain path; None follows the default brain in Settings
 _TG_SESS = {}
 
-# Map BỀN chat_id -> TÊN brain, sống sót qua restart (khác _TG_SESS bị .clear() mỗi lần bot bật
-# lại). Lưu theo TÊN (không phải path tuyệt đối) để bền qua Docker/local + brain đổi chỗ; đọc mới
-# resolve tên -> path. Ghi STATE_DIR/tg_brain.json (server state, gitignored, xuyên brain).
+# Durable chat_id -> brain NAME, surviving restarts (unlike _TG_SESS, cleared whenever the bot starts). The name, not
+# the absolute path, so it survives Docker vs local and moved brains; it is resolved to a path on read. Stored in
+# STATE_DIR/tg_brain.json (server state, gitignored, shared by every brain).
 _TG_BRAIN_PATH = cfgmod.STATE_DIR / "tg_brain.json"
 
-# Map BỀN chat_id -> id phiên hội thoại, sống sót qua restart. Cùng lý do tồn tại với
-# _TG_BRAIN_MAP ngay trên, và chữa một lỗi đã gặp:
-#
-#   "mỗi lần update bản mới bấm nút update thì bên telegram nó mất hết ký ức, quên sạch mọi
-#    thứ, từ cách xưng hô tới quy trình đặt tên file. Còn ở localhost thì bình thường."
-#
-# Đúng như vậy, và đây là chỗ hỏng: `sess["sid"]` chỉ sống trong `_TG_SESS` (RAM), nên restart
-# là mất liên kết chat -> hội thoại, lượt kế đẻ một phiên TRỐNG. Bản ghi cũ vẫn nằm nguyên
-# trong SQLite, chỉ là không còn ai nối vào. Dashboard không dính vì trình duyệt giữ
-# `session_id` và gửi kèm mỗi request; Telegram thì không có ai giữ hộ.
-#
-# Lý do cũ ghi trong docstring `_tg_conv_sid` ("restart là mạch ngữ cảnh đã mất rồi") chỉ đúng
-# với MẠCH NATIVE của engine CLI. Nó KHÔNG đúng với bản ghi hội thoại: transcript nằm trong
-# SQLite, sống sót qua restart, và đó mới là thứ dựng lại ngữ cảnh - đúng cách dashboard vẫn
-# làm cho cả engine CLI lẫn engine API.
+# Durable chat_id -> conversation id, surviving restarts for the same reason as the brain map. `sess["sid"]` lives only
+# in RAM, so every update used to cut Telegram chats off from their conversation: the next turn opened an EMPTY one and
+# Naota "forgot everything" (forms of address, file naming rules...), while the old transcript sat untouched in SQLite.
+# The dashboard never had this because the browser sends its `session_id` with each request. "A restart loses the
+# context anyway" is true only of the CLI engines' native threads, not of the stored transcript, which is what rebuilds
+# the context for every engine.
 _TG_SID_PATH = cfgmod.STATE_DIR / "tg_sid.json"
 
 
-def _tg_load_sid_map() -> dict:
+def _tg_read_str_map(path) -> dict:
+    """A {str: str} JSON map from disk; {} when the file is missing, unreadable or not a map."""
     try:
-        if _TG_SID_PATH.exists():
-            d = json.loads(_TG_SID_PATH.read_text(encoding="utf-8"))
-            if isinstance(d, dict):
-                return {str(k): str(v) for k, v in d.items()}
+        if not path.exists():
+            return {}
+        loaded = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
-        pass
-    return {}
+        return {}
+    if not isinstance(loaded, dict):
+        return {}
+    return {str(key): str(value) for key, value in loaded.items()}
+
+
+def _tg_write_map(path, data: dict, tag: str) -> None:
+    """Write one of the durable Telegram maps atomically; a failure is logged and otherwise ignored."""
+    try:
+        _atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2))
+    except Exception as exc:
+        print(f"[{tag}] {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def _tg_load_sid_map() -> dict:
+    return _tg_read_str_map(_TG_SID_PATH)
 
 
 _TG_SID_MAP = _tg_load_sid_map()
 
 
 def _tg_save_sid_map() -> None:
-    try:
-        _atomic_write_text(_TG_SID_PATH, json.dumps(_TG_SID_MAP, ensure_ascii=False, indent=2))
-    except Exception as e:
-        import sys
-        print(f"[tg sid map write] {type(e).__name__}: {e}", file=sys.stderr)
+    _tg_write_map(_TG_SID_PATH, _TG_SID_MAP, "tg sid map write")
 
 
-def _tg_nho_sid(sess, sid: str) -> None:
-    """Ghi nhớ chat này đang ở phiên nào, để restart xong còn nối lại."""
+def _tg_remember_sid(sess, sid: str) -> None:
+    """Remember which conversation this chat is in, so it reconnects after a restart."""
     key = str(sess.get("key") or "")
-    if not key or not sid or _TG_SID_MAP.get(key) == sid:
-        return
-    _TG_SID_MAP[key] = sid
-    _tg_save_sid_map()
-
-
-def _tg_quen_sid(sess) -> None:
-    """Bỏ liên kết bền (đổi brain, /reset). Không xoá bản ghi hội thoại, chỉ thôi nối vào nó."""
-    key = str(sess.get("key") or "")
-    if key and _TG_SID_MAP.pop(key, None) is not None:
+    if key and sid and _TG_SID_MAP.get(key) != sid:
+        _TG_SID_MAP[key] = sid
         _tg_save_sid_map()
 
 
-# Bốn engine tự giữ mạch hội thoại trong đối tượng nằm ở `sess`. Gom thành MỘT bảng vì mỗi
-# chỗ tự liệt kê tay là có ngày sót một cái: nhánh đổi provider đã sót `cli` một thời gian, và
-# `antigravity` thì sót ở cả ba chỗ.
+def _tg_quen_sid(sess) -> None:
+    """Drop the durable link (brain change, /reset). The stored conversation stays; it is just no longer continued."""
+    key = str(sess.get("key") or "")
+    if not key:
+        return
+    if _TG_SID_MAP.pop(key, None) is not None:
+        _tg_save_sid_map()
+
+
+# The engines that keep their own conversation thread in an object stored on `sess`, as (engine label, session key).
+# One shared table, because lists written out by hand at each place kept missing one: `cli` was once missing from the
+# provider switch and `antigravity` from all three places.
 _TG_ENGINE_MACH = (("cli", "cli"), ("codex", "codex"), ("grok-cli", "grok"),
                    ("antigravity-cli", "antigravity"))
 
 
 def _tg_ngat_mach(sess, tru=None):
-    """Cắt liên kết mạch native của các engine trong phiên, GIỮ nguyên đối tượng engine.
+    """Detach the native threads of the engines in this session while KEEPING the engine objects.
 
-    `tru` = nhãn engine được tha (dùng khi engine khác vừa chen một lượt: engine ĐANG chạy
-    không việc gì phải mất mạch). Không truyền thì cắt sạch - đúng ý /reset và đổi brain.
-
-    Giữ đối tượng lại vì cwd/instructions vẫn dùng được; lượt sau của engine đó tự mồi lại từ
-    kho phiên (xem `_tg_lich_su_kho`).
-    """
-    for nhan, khoa in _TG_ENGINE_MACH:
-        if nhan == tru or sess.get(khoa) is None:
+    `tru` names an engine to spare: when another engine just took a turn, the one running now has no reason to lose
+    its thread. Without it every thread is cut, which is what /reset and a brain change want. The objects stay because
+    their cwd and instructions are still good; the engine's next turn seeds itself again from the stored conversation
+    (`_tg_lich_su_kho`)."""
+    for label, slot in _TG_ENGINE_MACH:
+        engine_obj = sess.get(slot)
+        if label == tru or engine_obj is None:
             continue
         try:
-            obj = sess[khoa]
-            # Dùng API công khai khi engine có (Claude Code), rơi về gán thẳng cho engine
-            # chưa có - khỏi phải rẽ nhánh theo tên engine ở đây.
-            if hasattr(obj, "reset_session"):
-                obj.reset_session()
+            # The public API when the engine has one (Claude Code), otherwise clear the id directly.
+            if hasattr(engine_obj, "reset_session"):
+                engine_obj.reset_session()
             else:
-                obj.session_id = None
+                engine_obj.session_id = None
         except Exception:
-            sess[khoa] = None
+            sess[slot] = None
 
 
 def _tg_load_brain_map() -> dict:
-    try:
-        if _TG_BRAIN_PATH.exists():
-            d = json.loads(_TG_BRAIN_PATH.read_text(encoding="utf-8"))
-            if isinstance(d, dict):
-                return {str(k): str(v) for k, v in d.items()}
-    except Exception:
-        pass
-    return {}
+    return _tg_read_str_map(_TG_BRAIN_PATH)
 
 
 _TG_BRAIN_MAP = _tg_load_brain_map()
 
 
 def _tg_save_brain_map() -> None:
-    try:
-        _atomic_write_text(_TG_BRAIN_PATH, json.dumps(_TG_BRAIN_MAP, ensure_ascii=False, indent=2))
-    except Exception as e:
-        import sys
-        print(f"[tg brain map write] {type(e).__name__}: {e}", file=sys.stderr)
+    _tg_write_map(_TG_BRAIN_PATH, _TG_BRAIN_MAP, "tg brain map write")
 
 
-# the channels the owner talks to Naota through outside the dashboard (the Admin channels page and the
-# terminal). Their chats show in Naota Core's history on the Partners page; one routed to an agent is stored as
-# `<channel>@<slug>` and shows in that agent's history instead (`_agent_history_channels`).
-# "inbox": the owner talking to a bot's agent about one customer, from the Conversations page
-# (inbox_agent_chat.py). Stored as `inbox@<slug>`, so the discussion shows in that agent's history.
+# Channels the owner talks to Naota through outside the dashboard (the Admin channels page and the terminal). Their
+# chats appear in Naota Core's history on the Partners page; a chat routed to an agent is stored as `<channel>@<slug>`
+# and appears in that agent's history instead (`_agent_history_channels`). "inbox" is the owner discussing one customer
+# with a bot's agent from the Conversations page (inbox_agent_chat.py), stored as `inbox@<slug>`.
 OWNER_TURN_CHANNELS = ("telegram", "zalo", "lark", "discord", "slack", "whatsapp", "cli", "inbox")
 
 
 def _owner_store_channel(channel, agent) -> str:
-    """The channel label an owner turn's conversation is stored under: `<channel>@<slug>` when an agent answers, so
-    the Partners page finds it under that agent; the plain channel otherwise. The turn itself keeps the plain channel
-    (its reply route, the channel block of the prompt and the hooks all need the real one)."""
-    ch = str(channel or "telegram")
+    """Channel label an owner turn's conversation is stored under: `<channel>@<slug>` when an agent answers, so the
+    Partners page lists it under that agent, else the plain channel. The turn itself keeps the plain channel, which its
+    reply route, the channel block of the prompt and the hooks all need."""
+    plain = str(channel or "telegram")
     slug = str((agent or {}).get("slug") or "")
-    return f"{ch}@{slug}" if slug and "@" not in ch else ch
+    if not slug or "@" in plain:
+        return plain
+    return f"{plain}@{slug}"
 
 
 def _agent_sess_key(chat_id, agent) -> str:
-    """Session key of one chat's turns with one agent: `<chat>@<slug>`, or the chat itself without an agent.
+    """Session key for one chat's turns with one agent: `<chat>@<slug>`, or just the chat when no agent answers.
 
-    One session per agent, for the reason given at `_cli_turn`: sharing the plain session made the
-    first turn's prompt stick. Idempotent, because the CLI already sends the suffixed key."""
+    Each agent gets its own session (reason at `_cli_turn`: a shared one kept the first turn's prompt). Applying it
+    twice changes nothing, since the CLI already sends the suffixed key."""
     key = str(chat_id or "default")
     slug = str((agent or {}).get("slug") or "")
-    if not slug or key.endswith("@" + slug):
-        return key
-    return f"{key}@{slug}"
+    suffix = "@" + slug
+    return key if not slug or key.endswith(suffix) else key + suffix
 
 
 def _tg_session(chat_id):
-    """Lấy (tạo nếu chưa có) phiên riêng của 1 chat_id. chat_id rỗng → gộp vào 'default'."""
+    """The session of one chat id, created on first use; an empty chat id shares the "default" one."""
     key = str(chat_id or "default")
-    s = _TG_SESS.get(key)
-    if s is None:
-        s = {
-            "cli": None, "codex": None, "or": None,
-            "last": None, "sent": set(), "brain": None,
-            # Khoá của chính phiên này. `_tg_conv_sid` cần nó để đọc/ghi map BỀN chat -> sid
-            # mà không phải đổi chữ ký ở mọi chỗ gọi (khoá có thể là chat_id, hoặc
-            # "bot:<id>:<chat>" với bot chuyên trách).
-            "key": key,
-        }
-        _TG_SESS[key] = s
-    return s
+    existing = _TG_SESS.get(key)
+    if existing is not None:
+        return existing
+    fresh = {
+        "cli": None, "codex": None, "or": None,
+        "last": None, "sent": set(), "brain": None,
+        # The session's own key (a chat id, or "bot:<id>:<chat>" for a dedicated bot), so `_tg_conv_sid` can use the
+        # durable chat -> conversation map without changing every caller's signature.
+        "key": key,
+    }
+    _TG_SESS[key] = fresh
+    return fresh
 
 
 def _tg_brain(chat_id):
-    """Brain của phiên Telegram này. Ưu tiên: phiên sống (RAM) -> map BỀN (chat đã /brain, kể cả
-    trước restart) -> brain mặc định (Settings/loop). Map bền lưu TÊN brain nên brain đã xoá/đổi
-    tên thì tự dọn entry cũ và rơi về mặc định, không kẹt vào brain không còn."""
+    """The brain of this Telegram chat: the live session's first, then the durable map (a /brain choice made before a
+    restart), then the default brain (Settings/loop). The map stores brain NAMES, so an entry whose brain was deleted
+    or renamed is cleaned up and the default applies instead of a brain that no longer exists."""
     key = str(chat_id or "default")
-    sess = _TG_SESS.get(key) or {}
-    b = sess.get("brain")
-    if b and os.path.isdir(b):
-        return b
+    live = (_TG_SESS.get(key) or {}).get("brain")
+    if live and os.path.isdir(live):
+        return live
     name = _TG_BRAIN_MAP.get(key)
     if name:
-        p = str(Path(BRAINS_DIR) / name)
-        if os.path.isdir(p):
-            return p
-        _TG_BRAIN_MAP.pop(key, None)   # brain đã biến mất → dọn, khỏi kẹt
+        candidate = str(Path(BRAINS_DIR) / name)
+        if os.path.isdir(candidate):
+            return candidate
+        _TG_BRAIN_MAP.pop(key, None)   # that brain is gone: forget it
         _tg_save_brain_map()
     return _read_loop_config().get("brain", "brain")
 
 
 def _tg_set_brain(chat_id, brain_path):
-    """Đổi brain cho 1 phiên Telegram + reset ngữ cảnh (brain khác = bộ nhớ/skill khác,
-    giữ mạch cũ sẽ trộn tri thức 2 vault). Ghi cả phiên sống lẫn map BỀN để sống qua restart."""
+    """Move one Telegram chat to another brain and reset its context, since another brain means other memory and
+    skills and an old thread would mix two vaults. Both the live session and the durable map are updated."""
     sess = _tg_session(chat_id)
     sess["brain"] = str(brain_path)
     try:
@@ -29821,181 +29753,148 @@ def _tg_set_brain(chat_id, brain_path):
         _tg_save_brain_map()
     except Exception:
         pass
-    _tg_ngat_mach(sess)    # cả bốn engine, không riêng Claude Code + Codex như bản cũ
-    sess["or"] = None
-    sess["last"] = None
-    sess["sid"] = None     # brain khác = hội thoại khác → mở phiên mới trong kho, đừng trộn
-    _tg_quen_sid(sess)     # ...và cắt cả liên kết BỀN, kẻo restart xong lại nối về brain cũ
+    _tg_ngat_mach(sess)    # every engine's thread, not only Claude Code and Codex
+    sess.update({"or": None, "last": None, "sid": None})   # another brain is another conversation
+    _tg_quen_sid(sess)     # and the durable link too, or a restart would reconnect to the old brain's chat
 
 
 def _tg_chat_busy(chat) -> bool:
-    """Chat này đang có lượt trả lời chạy dở không (đa phiên: _current là dict theo chat)."""
-    cur = getattr(_TG_BOT, "_current", None)
-    if not isinstance(cur, dict):
+    """Whether an answer is still being produced for this chat (`_current` maps chat -> running task)."""
+    running = getattr(_TG_BOT, "_current", None)
+    if not isinstance(running, dict) or not chat:
         return False
-    t = cur.get(str(chat)) if chat else None
-    return bool(t and not t.done())
+    job = running.get(str(chat))
+    return bool(job and not job.done())
 
 
 def _naota_port() -> int:
+    raw = os.getenv("NAOTA_PORT", "7777")
     try:
-        return int(os.getenv("NAOTA_PORT", "7777"))
+        return int(raw)
     except ValueError:
         return 7777
 
 
 def _tg_compact_bg(sess, prov, api_key, api_model):
-    """Đẩy vòng nén lịch sử in-memory của phiên Telegram sang chạy NỀN.
+    """Compact a Telegram session's in-memory history in the BACKGROUND rather than in the request.
 
-    Trước đây `compact_mem` được await thẳng trong đường request: phiên đủ dài là user phải
-    ngồi chờ xong một vòng tóm tắt (một request LLM nữa) rồi mới thấy câu trả lời của mình.
-    Dashboard vốn đã nén nền qua `compaction.maybe_compact`; đây là bản tương ứng.
-
-    Chỉ ÁP kết quả khi lịch sử chưa đổi kể từ lúc bắt đầu nén. Có lượt chen vào giữa thì bản
-    nén đã lỗi thời - đè vào là nuốt mất lượt vừa nói; bỏ đi, lượt sau nén lại.
-    """
-    msgs = sess.get("or")
-    if not msgs or sess.get("dang_nen"):
+    Awaiting `compact_mem` inline made a long session wait for an extra summarising LLM call before every answer; the
+    dashboard already compacts in the background (`compaction.maybe_compact`) and this is the Telegram equivalent. The
+    result is applied only if the history did not change meanwhile: a turn that slipped in would otherwise be
+    swallowed, so a stale result is dropped and the next turn compacts again."""
+    history = sess.get("or")
+    if not history or sess.get("compacting"):
         return
-    n = len(msgs)
-    sess["dang_nen"] = True
+    size_at_start = len(history)
+    sess["compacting"] = True
 
-    async def _chay():
+    async def _run():
         try:
-            moi = await compaction.compact_mem(list(msgs), prov, api_key, api_model, _api_stream)
-            if sess.get("or") is msgs and len(msgs) == n:
-                sess["or"] = moi
-        except Exception as _e:
-            print(f"[compact_mem nền] {_e}", file=__import__('sys').stderr)
+            shorter = await compaction.compact_mem(list(history), prov, api_key, api_model, _api_stream)
+            if sess.get("or") is history and len(history) == size_at_start:
+                sess["or"] = shorter
+        except Exception as exc:
+            print(f"[compact_mem nền] {exc}", file=sys.stderr)
         finally:
-            sess["dang_nen"] = False
+            sess["compacting"] = False
 
     try:
-        asyncio.create_task(fast_mode.normal(_chay()))
-    except Exception as _e:
-        sess["dang_nen"] = False
-        print(f"[compact_mem nền] {_e}", file=__import__('sys').stderr)
+        asyncio.create_task(fast_mode.normal(_run()))
+    except Exception as exc:
+        sess["compacting"] = False
+        print(f"[compact_mem nền] {exc}", file=sys.stderr)
 
 
-# ---- XOAY phiên Telegram: nghỉ lâu hoặc đủ dài thì sang phiên mới ----
-# Trên dashboard người dùng tự bấm "+ Hội thoại mới" nên phiên không bao giờ dài mãi. Trên
-# Telegram thì gần như KHÔNG AI gõ /reset, nên một Chat ID gắn với một phiên là phiên đó dài
-# vô tận chừng nào server chưa restart. Mở nó ra đọc là kéo về cả nghìn tin: openStoredSession
-# (dashboard/app.js) vẽ TOÀN BỘ sess.messages, không phân trang - nút "Xem thêm" ở thanh bên
-# chỉ phân trang DANH SÁCH hội thoại chứ không phân trang tin trong một cuộc.
+# ---- Rotating Telegram conversations: a long pause or a long conversation starts a new one ----
+# On the dashboard people press "+ New conversation", but almost nobody types /reset on Telegram, so one chat id stayed
+# in one conversation for as long as the server ran. Opening it pulled in thousands of messages: openStoredSession
+# (dashboard/app.js) draws every message and the "Show more" button only pages the LIST of conversations. Rotation
+# turns one endless conversation into many finite ones, which that button already handles.
 #
-# Xoay phiên biến một phiên vô hạn thành nhiều phiên hữu hạn, nên phần đọc không phải sửa gì:
-# cái tăng lên là SỐ hội thoại, đúng thứ nút "Xem thêm" đã lo sẵn.
-#
-# QUAN TRỌNG: xoay chỉ xoay BẢN GHI. Ngữ cảnh engine (sess['cli'] của Claude CLI, thread Codex,
-# sess['or'] của nhánh API vốn đã có compact_mem lo cửa sổ) KHÔNG bị đụng tới, nên người dùng
-# Telegram không hề thấy Naota quên gì - chỉ dashboard là thấy hội thoại chia thành khúc đọc được.
-_TG_CONV_IDLE_S = 12 * 3600      # nghỉ quá ngần này → lượt kế mở phiên mới
-_TG_CONV_MAX_MSGS = 200          # ~100 lượt hỏi-đáp/phiên → mở phiên mới dù đang chat liên tục
-_TG_CONV_ARCHIVE_DAYS = 30       # phiên Telegram nguội quá ngần này → tự cất vào kho lưu
+# Only the STORED record rotates. The engine context (Claude CLI's sess['cli'], the Codex thread, sess['or'] of the API
+# path with its own compact_mem) is untouched, so on Telegram nothing is forgotten; only the dashboard sees chunks.
+_TG_CONV_IDLE_S = 12 * 3600      # a pause longer than this opens a new conversation on the next turn
+_TG_CONV_MAX_MSGS = 200          # about 100 exchanges: a new conversation even while chatting non-stop
+_TG_CONV_ARCHIVE_DAYS = 30       # conversations idle this long are archived
 
 
 def _tg_conv_sid(store, sess, brain, engine_label, model, channel="telegram"):
-    """Phiên kho cho lượt này, tự xoay theo hai ngưỡng trên.
+    """The stored conversation for this turn, rotated by the two limits above.
 
-    `channel` là KÊNH THẬT của lượt, và phải được truyền vào: vỏ `_tg_answer` phục vụ bốn kênh
-    (Telegram, Zalo, CLI, bot chuyên trách), nhưng trước đây hàm này đóng cứng
-    `channel="telegram"` cho MỌI bản ghi nó mở. Hậu quả nhìn thấy ở thanh Lịch sử: hội thoại
-    Zalo, hội thoại gõ từ terminal và việc nền của giọng nói đều đeo nhãn "TG"
-    - sai nhãn, còn bộ lọc theo kênh và
-    nhãn riêng `bot:<slug>` thì không bao giờ khớp được cái gì.
+    `channel` is the turn's REAL channel: the `_tg_answer` shell serves Telegram, Zalo, the CLI and dedicated bots, and
+    a hard coded "telegram" once labelled them all "TG" in History so channel filters and `bot:<slug>` labels never
+    matched.
 
-    sess['sid'] chỉ sống trong RAM, nên sau restart phải hỏi lại map BỀN `_TG_SID_MAP` (lý do
-    đầy đủ ở chú thích `_TG_SID_PATH`) mới nối được vào đúng bản ghi cũ. Trước đây chỗ này
-    CỐ Ý mở phiên mới sau restart với lý do "restart là mạch ngữ cảnh đã mất rồi" - lý do đó
-    chỉ đúng với MẠCH NATIVE của engine CLI; bản ghi hội thoại thì nằm trong SQLite và còn
-    nguyên, nên người dùng Telegram đang trả giá bằng việc mất sạch ngữ cảnh mỗi lần cập nhật.
-
-    Nối lại xong vẫn đi qua ĐÚNG hai ngưỡng xoay bên dưới: sid khôi phục mà đã nguội quá 12
-    tiếng hoặc đã dài quá 200 tin thì vẫn sang khúc mới. Khôi phục không phải là được miễn
-    luật xoay. Đổi brain và /reset gọi `_tg_quen_sid` nên xoá luôn cả liên kết bền.
-    """
+    `sess['sid']` lives in RAM only, so after a restart the durable `_TG_SID_MAP` (see `_TG_SID_PATH`) reconnects the
+    chat to its old record. A reconnected id still goes through the rotation limits: idle over 12 hours or longer than
+    200 messages still starts a new chunk. A brain change and /reset call `_tg_quen_sid`, which drops the link too."""
+    where = channel or "telegram"
     sid = sess.get("sid") or _TG_SID_MAP.get(str(sess.get("key") or ""))
-    ly_do = "chưa có phiên nào cho chat này"
-    # The project of the session a rotation retires: the next chunk is the same conversation, so it
-    # stays in that project. Only a rotation carries it, never a missing record or a brain change.
+    reason = "chưa có phiên nào cho chat này"
+    # A rotated-out conversation hands its project to the next chunk (it is the same conversation). A missing record
+    # or a brain change never carries it.
     carry_project = ""
-    if sid:
-        row = store.get_session(sid)
-        if not row:
-            ly_do = f"bản ghi {sid[:8]} không còn trong kho (đã xoá trên dashboard?)"
-            sid = None      # user đã xoá hội thoại đó trên dashboard → đừng hồi sinh id cũ
-        elif (row.get("brain") or "") and row["brain"] not in _brain_keys(brain):
-            # Brain đổi lúc server tắt (Settings, hoặc brain bị đổi tên). Nối tiếp thì
-            # `get_or_create` lặng lẽ ghi đè cột brain của bản ghi cũ, tức trộn hội thoại của
-            # hai bộ não vào một chỗ. Thà mở khúc mới.
-            #
-            # `_brain_keys` chứ không `_brain_key`: cột này từng được mỗi kênh ghi một kiểu cho
-            # CÙNG một brain (xem docstring của nó), nên so bằng dấu bằng là mọi phiên Telegram
-            # có từ trước bản chuẩn hoá đều bị coi là "khác brain" và bị bỏ - MỖI LƯỢT một
-            # phiên mới, đúng cái hỏng mà khối ngay dưới đang canh. Cột rỗng cũng tha, vì rỗng
-            # là không biết chứ không phải là khác.
-            ly_do = (f"brain của bản ghi {sid[:8]} là {row.get('brain')!r}, "
-                     f"lượt này là {_brain_key(brain)!r}")
-            sid = None
-        else:
-            # Chỉ xoay khi có BẰNG CHỨNG phiên đã cũ/đã dài. Thiếu số liệu thì giữ nguyên,
-            # kẻo một cột rỗng bất ngờ làm mỗi lượt đẻ một phiên.
-            nghi = time.time() - float(row.get("updated_at") or time.time())
-            so_tin = int(row.get("msg_count") or 0)
-            if nghi >= _TG_CONV_IDLE_S or so_tin >= _TG_CONV_MAX_MSGS:
-                ly_do = f"phiên cũ nghỉ {nghi / 3600:.1f} tiếng, dài {so_tin} tin"
-                carry_project = str(row.get("project_id") or "")
-                sid = None      # nghỉ lâu / đã dài → sang khúc mới
-    if sid:
-        # an agent chat opened before it carried its agent (`telegram`, not `telegram@<slug>`) moves to
-        # the agent's label now, so it shows in that agent's history without waiting for the next rotation.
-        base = str(channel or "").split("@", 1)[0]
-        if channel and base and base != channel and str(row.get("channel") or "") == base:
+    row = store.get_session(sid) if sid else None
+    if sid and not row:
+        reason = f"bản ghi {sid[:8]} không còn trong kho (đã xoá trên dashboard?)"   # deleted on the dashboard
+    elif row and (row.get("brain") or "") and row["brain"] not in _brain_keys(brain):
+        # The brain changed while the server was down (Settings, or a renamed brain). Continuing would let
+        # `get_or_create` quietly rewrite the record's brain and mix two brains' conversations, so start a new chunk.
+        # `_brain_keys`, not `_brain_key`: channels once wrote different spellings of the same brain, and a strict
+        # comparison opened a new conversation on EVERY turn. An empty column means unknown, not different.
+        reason = (f"brain của bản ghi {sid[:8]} là {row.get('brain')!r}, "
+                  f"lượt này là {_brain_key(brain)!r}")
+        row = None
+    elif row:
+        # Rotate only on EVIDENCE of age or length; missing figures keep the conversation, or an unexpectedly empty
+        # column would open one conversation per turn.
+        idle = time.time() - float(row.get("updated_at") or time.time())
+        count = int(row.get("msg_count") or 0)
+        if idle >= _TG_CONV_IDLE_S or count >= _TG_CONV_MAX_MSGS:
+            reason = f"phiên cũ nghỉ {idle / 3600:.1f} tiếng, dài {count} tin"
+            carry_project = str(row.get("project_id") or "")
+            row = None
+    if row:
+        # An agent chat opened before it carried its agent (`telegram` instead of `telegram@<slug>`) moves to the agent's
+        # label now, so it shows in that agent's history without waiting for a rotation.
+        plain = str(channel or "").split("@", 1)[0]
+        if channel and plain and plain != channel and str(row.get("channel") or "") == plain:
             try:
-                store.relabel_channel(sid, base, channel)
-            except Exception as e:  # noqa: BLE001 - a label must never cost the turn
-                print(f"[{channel} relabel] {type(e).__name__}: {e}", file=__import__('sys').stderr)
-        # Còn dùng tiếp: đồng bộ engine/model vì người dùng có thể vừa đổi bằng /model.
-        sess["sid"] = store.get_or_create(sid, brain=_brain_key(brain), engine=engine_label,
-                                          model=model)
-        _tg_nho_sid(sess, sess["sid"])
+                store.relabel_channel(sid, plain, channel)
+            except Exception as exc:  # noqa: BLE001 - a label must never cost the turn
+                print(f"[{channel} relabel] {type(exc).__name__}: {exc}", file=sys.stderr)
+        # Still in use: refresh engine and model, which /model may just have changed.
+        sess["sid"] = store.get_or_create(sid, brain=_brain_key(brain), engine=engine_label, model=model)
+        _tg_remember_sid(sess, sess["sid"])
         return sess["sid"]
-    # `_brain_key`: Telegram cầm ĐƯỜNG DẪN brain, dashboard gửi tên gọi tắt "brain" - ghi
-    # nguyên văn thì hai bên lệch khoá và thanh bên không thấy hội thoại Telegram đâu.
-    sess["sid"] = store.create_session(brain=_brain_key(brain), engine=engine_label, model=model,
-                                       channel=channel or "telegram")
-    _tg_nho_sid(sess, sess["sid"])
+    # `_brain_key`: Telegram holds a brain PATH while the dashboard sends the short name, and storing either as is made
+    # the sidebar miss Telegram conversations.
+    sess["sid"] = store.create_session(brain=_brain_key(brain), engine=engine_label, model=model, channel=where)
+    _tg_remember_sid(sess, sess["sid"])
     if carry_project:
         try:
-            if store.get_project(carry_project):   # a project deleted meanwhile is not revived
+            if store.get_project(carry_project):   # a project deleted in the meantime is not brought back
                 store.set_project(sess["sid"], carry_project)
-        except Exception as e:  # noqa: BLE001 - losing the label must not lose the turn
-            print(f"[{channel or 'telegram'} project carry] {type(e).__name__}: {e}",
-                  file=__import__('sys').stderr)
-    # VÌ SAO mở phiên mới - in ra mỗi lần, vì đây là thứ không tài nào đoán được từ giao diện:
-    # ở Lịch sử chỉ thấy một loạt hội thoại ngắn mà không biết chúng bị cắt ra bởi luật nghỉ
-    # 12 tiếng, bởi brain lệch, hay bởi liên kết bền không ghi được.
-    print(f"[{channel or 'telegram'}] mở phiên mới {sess['sid'][:8]} cho chat "
-          f"{sess.get('key')}: {ly_do}", file=__import__('sys').stderr)
-    # Dọn theo nhịp XOAY (hiếm, cỡ vài ngày một lần) chứ không mỗi lượt - đủ để thanh bên
-    # không ngập dần vì các khúc cũ. Dọn ĐÚNG kênh vừa xoay, không phải cứ thế quét Telegram.
+        except Exception as exc:  # noqa: BLE001 - losing the label must not lose the turn
+            print(f"[{where} project carry] {type(exc).__name__}: {exc}", file=sys.stderr)
+    # Log WHY a new conversation started: History only shows a run of short conversations, with no hint whether the
+    # 12 hour rule, a brain mismatch or a failed durable link cut them.
+    print(f"[{where}] mở phiên mới {sess['sid'][:8]} cho chat {sess.get('key')}: {reason}", file=sys.stderr)
+    # Archive on rotation (rare, every few days), never on each turn, and only the channel that rotated.
     try:
-        n = store.archive_stale(channel or "telegram",
-                                time.time() - _TG_CONV_ARCHIVE_DAYS * 86400)
-        if n:
-            print(f"[{channel or 'telegram'}] cất {n} phiên nguội quá {_TG_CONV_ARCHIVE_DAYS} "
-                  f"ngày vào kho lưu", file=__import__('sys').stderr)
-    except Exception as e:
-        print(f"[{channel or 'telegram'} archive] {type(e).__name__}: {e}",
-              file=__import__('sys').stderr)
+        archived = store.archive_stale(where, time.time() - _TG_CONV_ARCHIVE_DAYS * 86400)
+        if archived:
+            print(f"[{where}] cất {archived} phiên nguội quá {_TG_CONV_ARCHIVE_DAYS} ngày vào kho lưu",
+                  file=sys.stderr)
+    except Exception as exc:
+        print(f"[{where} archive] {type(exc).__name__}: {exc}", file=sys.stderr)
     return sess["sid"]
 
 
-# Số TIN (không phải lượt) mồi lại tối đa khi dựng lịch sử từ transcript: ~10 lượt hỏi-đáp, đủ
-# để "cái đó", "như lần trước" còn nghĩa, mà không thổi phồng lượt đầu sau mỗi lần restart. Phần
-# cũ hơn đi theo bản tóm tắt nén của phiên. (Bot chuyên trách không có bản tóm tắt nên có trần
-# riêng, rộng hơn: BOT_HISTORY_MAX_MESSAGES bên dưới.)
+# Most stored MESSAGES (not turns) replayed when the history is rebuilt from the transcript: about 10 exchanges, enough
+# for "that one" or "like last time" to make sense without bloating the first turn after each restart. Older parts
+# travel in the conversation's compacted summary. (Dedicated bots have no summary and their own, wider cap:
+# BOT_HISTORY_MAX_MESSAGES below.)
 _TG_MOI_LAI_MAX = 20
 
 

@@ -65,7 +65,7 @@ main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check('main.py wires the switch', 'bot_gateway.set_trace_source(tool_trace_on)' in main_src)
 check(
     'default off, only an explicit true turns it on',
-    '(s.get("chat") or {}).get("tool_trace", False) is True' in main_src,
+    '(current.get("chat") or {}).get("tool_trace", False) is True' in main_src,
 )
 check(
     'the settings route saves it',

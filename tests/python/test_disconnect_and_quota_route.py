@@ -178,7 +178,7 @@ check(
 check(
     "pinning a chat, making a card MAIN and reordering lift the chosen card's mark",
     '_clear_pin_limit(prov)' in src
-    and '_clear_pin_limit(prov, lift_lock=lift_lock)' in src
+    and '_clear_pin_limit(chosen, lift_lock=lift_lock)' in src
     and '_clear_pin_limit(ids[0])' in src,
 )
 
