@@ -49,7 +49,7 @@ const RAO = {
   'ui-actions.js': 'tw',
   'reactions.js': 'tw',
   'chat-reactions.js': 'tw',
-  'editor-cmds.js': 'dich',
+  'editor-cmds.js': 'translateKey',
   'graph.js': 'graphTw',
 };
 
@@ -128,7 +128,7 @@ delete global.window;
 const thieu = [];
 for (const [ten, ham] of Object.entries(RAO)) {
   const src = fs.readFileSync(path.join(D, ten), 'utf8');
-  const re = new RegExp(`(?<![\\w.$])${ham}\\(\\s*"([a-z0-9_.]+)"`, 'g');
+  const re = new RegExp(`(?<![\\w.$])${ham}\\(\\s*["']([a-z0-9_.]+)["']`, 'g');
   for (const m of src.matchAll(re)) {
     if (m[1].includes('.') && !(m[1] in VI)) thieu.push(`${ten}:${m[1]}`);
   }
