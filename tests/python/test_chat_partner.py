@@ -328,7 +328,7 @@ check('the turn carries the partner for the doc tools', '_luot["bot_partner"]' i
 doc_src = (SERVER / 'chatbot_doc_tools.py').read_text(encoding='utf-8')
 check("the doc tools list that partner's documents", 't.get("bot_partner")' in doc_src)
 iac_src = (SERVER / 'inbox_agent_chat.py').read_text(encoding='utf-8')
-check('the route exists', '@app.post("/conversations/{conv_id}/partner")' in iac_src)
+check('the route exists', "@app.post('/conversations/{conv_id}/partner')" in iac_src)
 js = (ROOT / 'dashboard' / 'inbox-agent-chat.js').read_text(encoding='utf-8')
 check(
     'panel: a Change button and a search list outside the redrawn head',

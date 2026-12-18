@@ -68,9 +68,15 @@ check("CANARY: không còn tên cũ 'Tối đa'", 'Tối đa' not in _nhan.value
 # Đây chính là yêu cầu: trong mức dùng, chế độ tiết kiệm nằm ngay trên đầu
 # tiên. Soi THỨ TỰ GHÉP CHUỖI thật, không soi định nghĩa hàm - hàm có thể tồn tại mà
 # không bao giờ được ghép vào trang.
-check('có khối chọn mức trong trang Mức dùng', 'function mucHtml(' in _USAGE)
-_i_ghep = _USAGE.find('mucHtml(state.muc) + bar1')
-check('CANARY: khối chọn mức ghép TRƯỚC thanh lọc kỳ và mọi con số', _i_ghep != -1)
+check('có khối chọn mức trong trang Mức dùng', 'function levelStripHtml(' in _USAGE)
+_i_ghep = _USAGE.find('const parts = [')
+check(
+    'CANARY: khối chọn mức ghép TRƯỚC thanh lọc kỳ và mọi con số',
+    _i_ghep != -1
+    and _USAGE.find('levelStripHtml(view.levels),', _i_ghep)
+    < _USAGE.find('filterBarHtml(),', _i_ghep)
+    < _USAGE.find('statCardsHtml(', _i_ghep),
+)
 check(
     'và có tiêu đề người đọc hiểu',
     'usage.muc.strip' in _USAGE and 'Chế độ tiết kiệm token' in _VI.get('usage.muc.strip', ''),
@@ -222,8 +228,13 @@ check(
 
 # Giao diện phải THẬT SỰ vẽ con số đó ra, không chỉ định nghĩa biến rồi bỏ đó.
 _nut = _USAGE[_USAGE.find('data-muc="') :][:900]
-check('CANARY: nút mức có ghép phần trăm vào', 'pct' in _nut and 'm.phan_tram' in _USAGE)
-check('CANARY: và ghép token mỗi lượt vào', 'tok' in _nut and 'm.token_moi_request' in _USAGE)
+check(
+    'CANARY: nút mức có ghép phần trăm vào', 'saving +' in _nut and 'estimate.phan_tram' in _USAGE
+)
+check(
+    'CANARY: và ghép token mỗi lượt vào',
+    'perTurn +' in _nut and 'estimate.token_moi_request' in _USAGE,
+)
 check('có CSS cho hai thứ đó', '.tk-muc-pct{' in _USAGE and '.tk-muc-tok{' in _USAGE)
 check('giao diện đọc đúng trường API trả về', 'd.uoc_tinh' in _USAGE)
 
@@ -266,7 +277,7 @@ for _f in ('d.muc', 'd.danh_sach', 'd.tu_chon', 'd.uoc_tinh', 'd.do_duoc'):
     check(f"giao diện đọc '{_f}'", _f in _USAGE)
 check(
     'giao diện gọi đúng endpoint gọn',
-    '"/runtime/muc"' in _USAGE and '/runtime/diagnostics' not in _USAGE,
+    "'/runtime/muc'" in _USAGE and '/runtime/diagnostics' not in _USAGE,
 )
 
 
@@ -361,7 +372,10 @@ check(
 )
 
 # Giao diện phải VẼ RA, và phải nói đúng mức tin cậy của từng con số.
-check('giao diện vẽ khối quy đổi tiền', 'tk-tien' in _USAGE and 'function tienHtml(' in _USAGE)
+check(
+    'giao diện vẽ khối quy đổi tiền',
+    'tk-tien' in _USAGE and 'function savingsMoneyBlock(' in _USAGE,
+)
 check(
     'giao diện đọc đủ ba trường mới',
     'token_tiet_kiem' in _USAGE and 'token_thang' in _USAGE and 'usd_thang' in _USAGE,
