@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.159.0] - 2026-12-19
+### Improved
+- In progress: porting gửi từ thẻ Bàn với Agent giữ bot trực.
+
 ## [1.158.0] - 2026-12-18
 ### Improved
 - **NAOTA source code rewritten in its own house style.** Nothing changes for you: every feature works exactly as before.
