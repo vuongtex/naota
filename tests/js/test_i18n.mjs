@@ -1,390 +1,428 @@
-/* i18n giao diện: từ điển phải khớp nhau, và mã chạy của dashboard KHÔNG được lấm lại tiếng Việt.
+/* Dashboard translation guard.
  *
  *     python tests/run.py i18n
  *
- * Vì sao có mục 6 (chốt chặn thoái lui). Việc dịch hơn 3.500 chuỗi giao diện kéo dài qua nhiều
- * lượt sửa tính năng khác. Không có chốt chặn thì chuyện xảy ra gần như chắc chắn: một lượt sửa
- * tính năng vội nhúng thẳng một chuỗi tiếng Việt vào file vừa dọn, không ai để ý, và vài tháng
- * sau cả file lấm lại như cũ.
+ * Two jobs. First, the Vietnamese and English dictionaries must stay in step (same keys, same
+ * {placeholders}, plain text, really translated). Second, and the reason this file exists at all:
+ * runnable dashboard code must not drift back to Vietnamese literals. Moving 3,500+ strings into
+ * the dictionaries took many rounds, and every unrelated feature fix is a chance to paste a
+ * Vietnamese string straight into a file that was already clean. Without a guard nobody notices,
+ * and a few months later the file is as dirty as before.
  *
- * Trước đây test chỉ canh một danh sách file ĐÃ tuyên bố dọn xong (`I18N_MIGRATED`). Từ khi
- * mọi chữ hiện ra trong `dashboard/*.js` đã về từ điển, chiều canh đảo lại: MỌI file đều phải
- * sạch, trừ những file nằm trong `NGOAI_LE_DU_LIEU` vì tiếng Việt còn lại ở đó là DỮ LIỆU
- * (câu người dùng nói, lời dặn gửi AI, khoá lọc), và file ngoại lệ cũng bị khoá trần số dòng.
+ * The guard used to watch only an opt-in list of migrated files. Now every file under dashboard/
+ * must be clean, except the ones in NGOAI_LE_DU_LIEU, where the Vietnamese left is DATA (phrases
+ * people say or type, instructions sent to the AI, filter keys). Those files get an exact line
+ * budget instead of a free pass.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const I18N = path.join(ROOT, 'dashboard', 'i18n');
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const DASHBOARD = path.join(REPO, 'dashboard');
 
-let loi = 0;
-function check(ten, ok, chi_tiet = '') {
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${ten}${ok ? '' : '  ' + chi_tiet}`);
-  if (!ok) loi++;
+const readText = (...parts) => fs.readFileSync(path.join(REPO, ...parts), 'utf8');
+const readDictionary = (name) => JSON.parse(readText('dashboard', 'i18n', name));
+
+let failures = 0;
+function check(label, passed, detail = '') {
+  const status = passed ? 'ok  ' : 'FAIL';
+  console.log(`${status} ${label}${passed ? '' : '  ' + detail}`);
+  if (!passed) failures++;
 }
 
-const doc = (f) => JSON.parse(fs.readFileSync(path.join(I18N, f), 'utf8'));
-const vi = doc('vi.json');
-const en = doc('en.json');
+// Short previews for failure messages: the first few offending keys or snippets.
+const preview = (items, limit, sep = ', ') => items.slice(0, limit).join(sep);
+const keysOf = (pairs) => pairs.map(([key]) => key);
 
-// ---- 1. Khớp key ----
-const kVi = Object.keys(vi).sort();
-const kEn = Object.keys(en).sort();
-const thieu = kVi.filter((k) => !(k in en));
-const thua = kEn.filter((k) => !(k in vi));
-
-check('vi.json không rỗng', kVi.length > 20);
-// Thiếu key ở bản dịch KHÔNG phải lỗi chết người (nó suy biến về tiếng Việt), nhưng vẫn báo
-// để người dịch biết còn nợ gì. Ở giai đoạn này giữ mức cảnh báo cứng cho gọn.
-check('en.json không thiếu key nào của vi.json', thieu.length === 0, thieu.slice(0, 8).join(', '));
-// Key THỪA thì nguy hiểm hơn: nó nghĩa là bản dịch đang giữ một key đã bị xoá khỏi nguồn,
-// hoặc gõ sai tên key - cả hai đều là chữ chết không bao giờ hiện ra.
-check('en.json không có key lạ ngoài vi.json', thua.length === 0, thua.slice(0, 8).join(', '));
-
-// ---- 2. Từ điển là DỮ LIỆU, không phải HTML ----
-const coThe = (o) => Object.entries(o).filter(([, v]) => /<[a-z/!]/i.test(String(v)));
-check(
-  'vi.json không chứa thẻ HTML',
-  coThe(vi).length === 0,
-  coThe(vi)
-    .map(([k]) => k)
-    .join(', '),
-);
-check(
-  'en.json không chứa thẻ HTML',
-  coThe(en).length === 0,
-  coThe(en)
-    .map(([k]) => k)
-    .join(', '),
-);
-
-// ---- 3. Chỗ điền {ten} phải khớp giữa hai bản ----
-const chua = (v) => (String(v).match(/\{(\w+)\}/g) || []).sort().join(',');
-const lechChua = kVi.filter((k) => k in en && chua(vi[k]) !== chua(en[k]));
-check('chỗ điền {ten} khớp giữa vi và en', lechChua.length === 0, lechChua.slice(0, 6).join(', '));
-
-// ---- 4. Không em dash (luật toàn dự án) ----
-for (const [ten, o] of [
+const vi = readDictionary('vi.json');
+const en = readDictionary('en.json');
+const dictionaries = [
   ['vi.json', vi],
   ['en.json', en],
-]) {
-  const em = Object.entries(o).filter(([, v]) => String(v).includes('—'));
-  check(`${ten} không dùng em dash`, em.length === 0, em.map(([k]) => k).join(', '));
-}
+];
+const viKeys = Object.keys(vi).sort();
+const enKeys = Object.keys(en).sort();
 
-// ---- 5. Bản tiếng Anh phải THẬT SỰ được dịch ----
-// Chép nguyên tiếng Việt sang en.json thì test khớp key vẫn xanh mà người dùng vẫn thấy
-// tiếng Việt. Bắt bằng dấu riêng của tiếng Việt; tên riêng ("Naota", "Telegram") không có dấu
-// nên không dính.
+// Every runnable .js directly under dashboard/ (vendor/ is third party and lives in a subfolder).
+const dashboardScripts = fs
+  .readdirSync(DASHBOARD)
+  .filter((name) => name.endsWith('.js'))
+  .sort();
+
+// Letters only Vietnamese uses. Brand names like "Naota" or "Telegram" carry none of them.
 const DAU_VIET = /[ăđơưảãạằắẳẵặầấẩẫậẻẽẹềếểễệỉĩịỏõọồốổỗộờớởỡợủũụừứửữựỳỷỹỵ]/i;
-const chuaDich = Object.entries(en).filter(([, v]) => DAU_VIET.test(String(v)));
-check(
-  'en.json không còn chuỗi tiếng Việt',
-  chuaDich.length === 0,
-  chuaDich
-    .map(([k]) => k)
-    .slice(0, 6)
-    .join(', '),
-);
 
-// ---- 6. XƯNG HÔ: dùng "bạn", không dùng "anh" ----
-// Naota phục vụ NHIỀU NGƯỜI, không phải một người. Xưng "anh" với người dùng là đoán giới
-// tính và đoán quan hệ, và đoán sai với phần lớn người đọc. Điều này đã được nói rõ sau khi thấy chữ "anh" trong chính mấy chuỗi vừa thêm.
-//
-// Chỉ bắt "anh" đứng RIÊNG làm đại từ. "tiếng Anh", "nước Anh", "giọng Anh" là tên ngôn ngữ
-// và quốc gia, hoàn toàn hợp lệ - bắt cả chúng thì test thành thứ phải đi vòng qua.
-const XUNG_HO_SAI = /(?<![\p{L}])[Aa]nh(?![\p{L}])/u;
-const NGOAI_LE = /(tiếng|nước|người|giọng)\s+[Aa]nh|[Aa]nh\s+ngữ|toàn\s+Anh/iu;
-for (const [ten, o] of [
-  ['vi.json', vi],
-  ['en.json', en],
-]) {
-  const xau = Object.entries(o).filter(([, v]) => {
-    const chuoi = String(v);
-    return XUNG_HO_SAI.test(chuoi.replace(NGOAI_LE, ''));
-  });
+/* ---------- Part 1: the two dictionaries agree ---------- */
+{
+  const missingInEn = viKeys.filter((key) => !(key in en));
+  const strayInEn = enKeys.filter((key) => !(key in vi));
+
+  check('vi.json has real content', viKeys.length > 20);
+  // A missing translation only falls back to Vietnamese, so it is not fatal, but it is still
+  // reported hard so the translator sees what is owed.
+  check('en.json has every key of vi.json', missingInEn.length === 0, preview(missingInEn, 8));
+  // An extra key is worse: either a key deleted from the source or a typo, and both are text
+  // that can never appear on screen.
+  check('en.json has no key unknown to vi.json', strayInEn.length === 0, preview(strayInEn, 8));
+}
+
+/* ---------- Part 2: entries are plain text, never markup ---------- */
+{
+  const withMarkup = (dict) =>
+    Object.entries(dict).filter(([, text]) => /<[a-z/!]/i.test(String(text)));
   check(
-    `${ten} xưng "bạn" chứ không xưng "anh" với người dùng`,
-    xau.length === 0,
-    xau.map(([k]) => k).join(', '),
+    'vi.json holds no HTML tags',
+    withMarkup(vi).length === 0,
+    keysOf(withMarkup(vi)).join(', '),
+  );
+  check(
+    'en.json holds no HTML tags',
+    withMarkup(en).length === 0,
+    keysOf(withMarkup(en)).join(', '),
   );
 }
 
-// ---- 6b. index.html: chữ tiếng Việt tĩnh PHẢI mang data-i18n ----
-// Quét xong thì mọi text node / thuộc tính title-placeholder-aria có dấu Việt trong
-// index.html đều đã gắn khoá từ điển. Chốt lại để một dòng HTML thêm sau không lặng lẽ
-// đứng ngoài bản dịch. Ngoại lệ là TÊN RIÊNG và chỗ JS tự quản.
-//
-// Vì sao có ID_JS_TU_QUAN: nút nào mang nhãn HAI TRẠNG THÁI thì nhãn phải do JS đặt, và gắn
-// thêm data-i18n tĩnh là hỏng - applyDom() quét lại DOM mỗi lần đổi ngôn ngữ nên nó ghi đè
-// nhãn động bằng nhãn tĩnh, tức nút nói sai đúng một nửa thời gian.
-//   - themeToggle: theme.js đặt title theo tông sáng/tối.
-//   - sslToggle:   branding.js đặt "Bật SSL" hay "Kích hoạt lại" theo trạng thái chứng chỉ.
+/* ---------- Part 3: {placeholder} names line up ---------- */
 {
-  const html = fs
-    .readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8')
-    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, '');
-  const NGOAI_LE_TEXT = ['by NAOTA', '1.10×'];
-  const ID_JS_TU_QUAN = ['themeToggle', 'sslToggle'];
-  const tuQuan = (attrs) => ID_JS_TU_QUAN.some((id) => attrs.includes('id="' + id + '"'));
-  const chuaGan = [];
-  for (const m of html.matchAll(/<([a-zA-Z0-9]+)((?:[^<>"]|"[^"]*")*)>([^<>]*)/g)) {
-    const [, , attrs, text] = m;
-    if (
+  const placeholderSignature = (text) => (String(text).match(/\{(\w+)\}/g) || []).sort().join(',');
+  const mismatched = viKeys.filter(
+    (key) => key in en && placeholderSignature(vi[key]) !== placeholderSignature(en[key]),
+  );
+  check(
+    '{ten} placeholders match between vi and en',
+    mismatched.length === 0,
+    preview(mismatched, 6),
+  );
+}
+
+/* ---------- Part 4: no em dash (project-wide rule) ---------- */
+const EM_DASH = '\u2014';
+for (const [fileName, dict] of dictionaries) {
+  const offenders = Object.entries(dict).filter(([, text]) => String(text).includes(EM_DASH));
+  check(`${fileName} has no em dash`, offenders.length === 0, keysOf(offenders).join(', '));
+}
+
+/* ---------- Part 5: the English file is actually English ---------- */
+// Copying Vietnamese into en.json keeps the key check green while users still read Vietnamese.
+// Vietnamese-only letters give it away.
+{
+  const untranslated = Object.entries(en).filter(([, text]) => DAU_VIET.test(String(text)));
+  check(
+    'en.json contains no Vietnamese text',
+    untranslated.length === 0,
+    preview(keysOf(untranslated), 6),
+  );
+}
+
+/* ---------- Part 6: address the reader as "bạn", never "anh" ---------- */
+// Naota serves many people. Calling the reader "anh" guesses gender and relationship, and the
+// guess is wrong for most readers; this came up after "anh" slipped into freshly added strings.
+// Only the standalone pronoun counts. Language and country names ("tiếng Anh", "nước Anh",
+// "giọng Anh") are fine and are blanked out before testing, so nobody has to dodge the rule.
+{
+  const PRONOUN_ANH = /(?<![\p{L}])[Aa]nh(?![\p{L}])/u;
+  const COUNTRY_OR_LANGUAGE = /(tiếng|nước|người|giọng)\s+[Aa]nh|[Aa]nh\s+ngữ|toàn\s+Anh/iu;
+  const usesAnh = (text) => PRONOUN_ANH.test(String(text).replace(COUNTRY_OR_LANGUAGE, ''));
+  for (const [fileName, dict] of dictionaries) {
+    const offenders = Object.entries(dict).filter(([, text]) => usesAnh(text));
+    check(
+      `${fileName} speaks to the reader as "bạn", not "anh"`,
+      offenders.length === 0,
+      keysOf(offenders).join(', '),
+    );
+  }
+}
+
+/* ---------- Part 6b: static Vietnamese in index.html carries data-i18n ---------- */
+// Every Vietnamese text node and title/placeholder/aria value in index.html is tied to a
+// dictionary key. This keeps a newly added HTML line from silently staying untranslated.
+// Exempt: proper names, and the buttons in SELF_LABELLED_IDS. Those show a TWO-STATE label set by
+// JS; a static data-i18n would be wrong because applyDom() re-scans the DOM on every language
+// switch and would overwrite the live label, leaving the button wrong half of the time.
+//   themeToggle: theme.js sets its title for light or dark.
+//   sslToggle:   branding.js sets "Bật SSL" or "Kích hoạt lại" from the certificate state.
+{
+  const markup = readText('dashboard', 'index.html').replace(
+    /<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g,
+    '',
+  );
+  const NAME_TEXTS = ['by NAOTA', '1.10×'];
+  const SELF_LABELLED_IDS = ['themeToggle', 'sslToggle'];
+  const isSelfLabelled = (attrs) =>
+    SELF_LABELLED_IDS.some((id) => attrs.includes('id="' + id + '"'));
+
+  const TAG_THEN_TEXT = /<([a-zA-Z0-9]+)((?:[^<>"]|"[^"]*")*)>([^<>]*)/g;
+  const untaggedText = [];
+  for (const [, , attrs, text] of markup.matchAll(TAG_THEN_TEXT)) {
+    const needsKey =
       DAU_VIET.test(text) &&
       !attrs.includes('data-i18n') &&
-      !tuQuan(attrs) &&
-      !NGOAI_LE_TEXT.some((x) => text.includes(x))
-    ) {
-      chuaGan.push(text.trim().slice(0, 50));
+      !isSelfLabelled(attrs) &&
+      !NAME_TEXTS.some((name) => text.includes(name));
+    if (needsKey) untaggedText.push(text.trim().slice(0, 50));
+  }
+  check(
+    'index.html: each Vietnamese text node has data-i18n',
+    untaggedText.length === 0,
+    preview(untaggedText, 5, ' | '),
+  );
+
+  // Attribute name -> the companion attribute that ties it to the dictionary.
+  const ATTRIBUTE_PAIRS = [
+    ['title', 'data-i18n-title'],
+    ['placeholder', 'data-i18n-ph'],
+    ['aria-label', 'data-i18n-aria'],
+  ];
+  const OPENING_TAG = /<[a-zA-Z0-9]+((?:[^<>"]|"[^"]*")*)>/g;
+  const untaggedAttributes = [];
+  for (const [, attrs] of markup.matchAll(OPENING_TAG)) {
+    if (isSelfLabelled(attrs)) continue; // JS owns these labels, see SELF_LABELLED_IDS
+    for (const [attribute, companion] of ATTRIBUTE_PAIRS) {
+      const found = attrs.match(new RegExp('(?<![-\\w])' + attribute + '="([^"]*)"'));
+      if (found && DAU_VIET.test(found[1]) && !attrs.includes(companion)) {
+        untaggedAttributes.push(`${attribute}=${found[1].slice(0, 40)}`);
+      }
     }
   }
   check(
-    'index.html: text node tiếng Việt nào cũng có data-i18n',
-    chuaGan.length === 0,
-    chuaGan.slice(0, 5).join(' | '),
+    'index.html: each Vietnamese title/placeholder/aria has data-i18n-*',
+    untaggedAttributes.length === 0,
+    preview(untaggedAttributes, 5, ' | '),
   );
 
-  const attrChuaGan = [];
-  for (const m of html.matchAll(/<[a-zA-Z0-9]+((?:[^<>"]|"[^"]*")*)>/g)) {
-    const a = m[1];
-    if (tuQuan(a)) continue; // nhãn/title do JS đặt theo trạng thái - xem ID_JS_TU_QUAN
-    for (const [att, can] of [
-      ['title', 'data-i18n-title'],
-      ['placeholder', 'data-i18n-ph'],
-      ['aria-label', 'data-i18n-aria'],
-    ]) {
-      const mm = a.match(new RegExp('(?<![-\\w])' + att + '="([^"]*)"'));
-      if (mm && DAU_VIET.test(mm[1]) && !a.includes(can))
-        attrChuaGan.push(`${att}=${mm[1].slice(0, 40)}`);
-    }
-  }
+  // A misspelled key is worse than none: applyDom puts the wrong key itself on screen, and no
+  // other test would notice.
+  const KEY_ATTRIBUTE = /data-i18n(?:-title|-ph|-aria)?="([^"]+)"/g;
+  const unknownKeys = [...markup.matchAll(KEY_ATTRIBUTE)]
+    .map((match) => match[1])
+    .filter((key) => !(key in vi));
   check(
-    'index.html: title/placeholder/aria tiếng Việt nào cũng có data-i18n-*',
-    attrChuaGan.length === 0,
-    attrChuaGan.slice(0, 5).join(' | '),
-  );
-
-  // Khoá nhắc trong HTML phải TỒN TẠI trong vi.json - gõ sai tên khoá là chữ trên màn hình
-  // bị applyDom thay bằng chính cái khoá sai đó, và không test nào khác nhìn thấy.
-  const khoaThieu = [];
-  for (const m of html.matchAll(/data-i18n(?:-title|-ph|-aria)?="([^"]+)"/g)) {
-    if (!(m[1] in vi)) khoaThieu.push(m[1]);
-  }
-  check(
-    'mọi khoá data-i18n trong index.html đều có trong vi.json',
-    khoaThieu.length === 0,
-    khoaThieu.slice(0, 6).join(', '),
+    'every data-i18n key in index.html exists in vi.json',
+    unknownKeys.length === 0,
+    preview(unknownKeys, 6),
   );
 }
 
-// ---- 6c. Từ điển KHÔNG được sống sót qua bản cập nhật ----
-// vi.json được fetch không có ?v=, nên thiếu chốt là trình duyệt cache heuristic giữ bản cũ:
-// code mới gọi khoá mới, màn hình in nguyên mã khoá kiểu `models.st_connected`. Ba tầng chắn,
-// mỗi tầng một canary:
+/* ---------- Part 6c: a stale dictionary must not outlive an update ---------- */
+// vi.json is fetched without ?v=, so without these guards the browser's heuristic cache keeps an
+// old copy: new code asks for a new key and the screen shows the raw key, e.g.
+// `models.st_connected`. Three layers, one canary each.
 {
-  const idx = fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'index.js'), 'utf8');
+  const loader = readText('dashboard', 'i18n', 'index.js');
   check(
-    'index.js fetch từ điển với cache: no-cache (luôn hỏi lại server, 304 là rẻ)',
-    /fetch\("\/static\/i18n\/" \+ ma \+ "\.json", \{ cache: "no-cache" \}\)/.test(idx),
+    'index.js fetches dictionaries with cache: no-cache (always revalidate, a 304 is cheap)',
+    /fetch\("\/static\/i18n\/" \+ ma \+ "\.json", \{ cache: "no-cache" \}\)/.test(loader),
   );
   check(
-    'applyDom KHÔNG ghi đè khi thiếu bản dịch (giữ chữ có sẵn thay vì in mã khoá)',
-    idx.includes('v === el.getAttribute(attr) ? null : v'),
-  );
-
-  const mainPy = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
-  check(
-    'server đóng dấu Cache-Control: no-cache cho /static/i18n/*.json',
-    mainPy.includes('startswith("/static/i18n/")') &&
-      mainPy.includes('resp.headers["Cache-Control"] = "no-cache"'),
+    'applyDom leaves existing text alone when a translation is missing (no raw key shown)',
+    loader.includes('v === el.getAttribute(attr) ? null : v'),
   );
 
-  // i18n/index.js nạp qua ?v= immutable 1 năm - sửa nội dung file mà quên bump là client cũ
-  // giữ bản cũ VĨNH VIỄN. Bản sửa cache này nằm trong v=2, nên v phải >= 2 từ đây trở đi.
-  const html = fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8');
-  const mV = html.match(/\/static\/i18n\/index\.js\?v=(\d+)/);
+  const server = readText('server', 'main.py');
   check(
-    'index.html nạp i18n/index.js với v >= 2',
-    mV && parseInt(mV[1], 10) >= 2,
-    mV ? mV[0] : 'không thấy',
+    'server sends Cache-Control: no-cache for /static/i18n/*.json',
+    server.includes('startswith("/static/i18n/")') &&
+      server.includes('resp.headers["Cache-Control"] = "no-cache"'),
+  );
+
+  // i18n/index.js itself is served immutable for a year behind ?v=. Changing it without a bump
+  // leaves old clients on the old copy forever; this cache fix shipped as v=2, so v >= 2 from now.
+  const version = readText('dashboard', 'index.html').match(/\/static\/i18n\/index\.js\?v=(\d+)/);
+  check(
+    'index.html loads i18n/index.js with v >= 2',
+    version && parseInt(version[1], 10) >= 2,
+    version ? version[0] : 'không thấy',
   );
 }
 
-// ---- 6d. Mọi khoá t("...") trong JS phải TỒN TẠI trong vi.json ----
-// Bản đối xứng của kiểm tra 6b (bên đó lo index.html): gọi một khoá chưa khai là applyDom/t()
-// rơi về chính cái khoá, và không test nào khác nhìn thấy cho tới khi người dùng thấy.
-//
-// Phải quét CẢ HÀM RÀO, không chỉ `t(`. Module nào được require() trong test node (chat-render,
-// dataview, file-editor, chat-ask, background-strip, chat-acts, task-suggest, chat-slash,
-// editor-cmds, graph) không gọi window.t thẳng mà bọc qua một hàm rào riêng - `tw()`, `dich()`
-// hay `graphTw()` - để chạy được cả ngoài trình duyệt. Regex cũ chỉ bắt `t(`, mà sau chữ t của
-// `tw(` là chữ w chứ không phải dấu ngoặc, nên phần lớn khoá của mấy file đó lọt lưới im lặng.
-//
-// Và quét MỌI file .js trong dashboard/ thay vì một danh sách chép tay: file mới thêm vào sau
-// này tự động được canh, không phải nhớ ghi tên vào đây (chuyện không ai nhớ).
+/* ---------- Part 6d: every key used from JS exists in vi.json ---------- */
+// The JS mirror of 6b. An undeclared key makes t() fall back to the key itself, and nothing but a
+// user would see it.
+// The scan covers the wrapper functions too, not just t(). Modules that node tests require()
+// (chat-render, dataview, file-editor, chat-ask, background-strip, chat-acts, task-suggest,
+// chat-slash, editor-cmds, graph) cannot call window.t directly, so they go through a wrapper:
+// tw(), dich() or graphTw(). A pattern that only knows t( misses them, because after the t of tw(
+// comes a w, not a bracket. Scanning the whole folder means new files are covered automatically.
 {
-  const TEN_HAM = /(?<![\w.$])(?:window\.)?(?:graphTw|dich|tw|t)\(\s*"([a-z0-9_.]+)"/g;
-  const thuMuc = path.join(ROOT, 'dashboard');
-  const cacFile = fs
-    .readdirSync(thuMuc)
-    .filter((f) => f.endsWith('.js'))
-    .sort();
-  const thieuJs = [];
-  let soKhoa = 0;
-  for (const f of cacFile) {
-    const src = fs.readFileSync(path.join(thuMuc, f), 'utf8');
-    for (const m of src.matchAll(TEN_HAM)) {
-      if (!m[1].includes('.')) continue; // "ok", "vi" ... là tham số thường, không phải khoá
-      soKhoa++;
-      if (!(m[1] in vi)) thieuJs.push(`${f}:${m[1]}`);
+  const TRANSLATE_CALL = /(?<![\w.$])(?:window\.)?(?:graphTw|dich|tw|t)\(\s*"([a-z0-9_.]+)"/g;
+  // Plain arguments such as "ok" or "vi" have no dot; dictionary keys always do.
+  const keysCalledIn = (name) =>
+    [...readText('dashboard', name).matchAll(TRANSLATE_CALL)]
+      .map((match) => match[1])
+      .filter((key) => key.includes('.'));
+
+  let keysSeen = 0;
+  const undeclared = [];
+  for (const name of dashboardScripts) {
+    for (const key of keysCalledIn(name)) {
+      keysSeen++;
+      if (!(key in vi)) undeclared.push(`${name}:${key}`);
     }
   }
   check(
-    'mọi khoá t(...)/tw(...) trong JS đều có trong vi.json',
-    thieuJs.length === 0,
-    thieuJs.slice(0, 6).join(', '),
+    'every t(...)/tw(...) key in JS exists in vi.json',
+    undeclared.length === 0,
+    preview(undeclared, 6),
   );
-  // Canary cho chính vòng quét: regex hỏng thì nó lặng lẽ quét 0 khoá và báo xanh mãi mãi.
-  check('vòng quét THẬT SỰ thấy khoá trong JS (regex chưa hỏng)', soKhoa > 500, `${soKhoa} khoá`);
-  // Và canary riêng cho nhánh hàm rào: chỉ đếm tổng thì xoá mất `tw|dich|graphTw` vẫn xanh.
-  const raoDemDuoc = ['chat-render.js', 'dataview.js', 'graph.js'].every((f) => {
-    const src = fs.readFileSync(path.join(thuMuc, f), 'utf8');
-    return [...src.matchAll(TEN_HAM)].some((m) => m[1].includes('.'));
+  // Canary for the scan itself: a broken pattern finds zero keys and stays green forever.
+  check(
+    'the scan really finds keys in JS (pattern not broken)',
+    keysSeen > 500,
+    `${keysSeen} khoá`,
+  );
+  // A total alone would stay green if the tw|dich|graphTw branch were dropped, so look at files
+  // that only use the wrappers.
+  const wrappersSeen = ['chat-render.js', 'dataview.js', 'graph.js'].every(
+    (name) => keysCalledIn(name).length > 0,
+  );
+  check('keys called through tw()/dich()/graphTw() are found too', wrappersSeen);
+}
+
+/* ---------- Part 7: no Vietnamese back in runnable code ---------- */
+// Every .js directly under dashboard/, plus i18n/index.js, must keep its runnable code free of
+// Vietnamese. Files listed here are the exception: what remains in them is data the feature needs
+// (phrases users say or type, text sent to the AI, filter keys). Translating that would break the
+// feature, since people still say "naota ơi" with the interface in English.
+//
+// `tran` is the number of such lines measured today, and it works as a ratchet in BOTH directions:
+//   more lines: someone put on-screen text into a data file. Move it to the dictionary.
+//   fewer lines: also red, until the budget is lowered to the new count. Leaving slack would
+//     reopen exactly that room for an on-screen string to slip in unnoticed.
+//   zero lines: remove the file from the table; from then on it must be fully clean.
+//
+// Folding accents like `.replace(/[đĐ]/g, "d")` needs no entry: writing the letters as escapes
+// keeps the behaviour and the file clean (chat-render.js, studio.js and others already do so).
+const NGOAI_LE_DU_LIEU = Object.fromEntries(
+  [
+    [
+      'app.js',
+      12,
+      'context blocks sent to the AI (attached files, the open file) and the prefixes that strip them from the bubble',
+    ],
+    [
+      'chat-slash.js',
+      5,
+      'the instruction that tells the AI to use a skill, plus accent folding of skill names',
+    ],
+    [
+      'console.js',
+      8,
+      'keywords that classify the changelog, time units people type, category names used as filter keys, accent folding',
+    ],
+    [
+      'packs.js',
+      11,
+      'store group names are the data-kho-nhom filter keys; the visible labels already go through tw()',
+    ],
+    [
+      'ui-context.js',
+      4,
+      'the [NGỮ CẢNH GIAO DIỆN: ...] block for the AI; the server reads these exact labels',
+    ],
+    ['voice-adaptive-ui.js', 1, 'pattern that picks out the spoken wake phrase "naota ơi"'],
+    [
+      'voice-chunker.js',
+      1,
+      'Vietnamese conjunctions used to split sentences for the reading voice',
+    ],
+    [
+      'voice-lang.js',
+      2,
+      'Vietnamese letters used to recognise the language of the text being read',
+    ],
+    [
+      'voice-turn-policy.js',
+      5,
+      'patterns that sort what the user says (wait, call, command, not finished yet)',
+    ],
+    [
+      'voice-turn.js',
+      13,
+      'spoken word lists: asking to wait, asking to stop, particles, conjunctions',
+    ],
+  ].map(([fileName, tran, vi_sao]) => [fileName, { tran, vi_sao }]),
+);
+
+// Comments are welcome to explain things in Vietnamese (a house habit here); only runnable code
+// has to be clean. Block comments become empty lines rather than vanishing, so the reported line
+// numbers still match the file.
+function runnableVietnameseLines(source) {
+  const withoutBlockComments = source.replace(/\/\*[\s\S]*?\*\//g, (block) =>
+    block.replace(/[^\n]/g, ''),
+  );
+  const found = [];
+  withoutBlockComments.split('\n').forEach((line, index) => {
+    if (line.trim().startsWith('//')) return;
+    // Trailing comments are cut too. The "not after a colon" condition keeps a URL such as
+    // "https://..." intact, where the two slashes are data and not a comment.
+    const code = line.replace(/(^|[^:])\/\/.*$/, '$1');
+    if (DAU_VIET.test(code)) found.push([index + 1, code]);
   });
-  check('quét được cả khoá gọi qua hàm rào tw()/dich()/graphTw()', raoDemDuoc);
+  return found;
 }
 
-// ---- 6. CHỐT CHẶN THOÁI LUI ----
-// MỌI file .js ngay dưới dashboard/ (và i18n/index.js) phải sạch tiếng Việt trong mã chạy. Quét
-// cả thư mục thay vì một danh sách chép tay: file mới thêm sau này tự động bị canh, không phải
-// nhớ ghi tên vào đây (chuyện không ai nhớ). vendor/ là mã bên thứ ba nên không quét.
-//
-// NGOAI_LE_DU_LIEU: file mà tiếng Việt còn lại là DỮ LIỆU chứ không phải chữ hiện ra - regex và
-// danh sách từ khớp câu người Việt GÕ hoặc NÓI, lời dặn gửi cho AI, tên nhóm dùng làm khoá lọc.
-// Dịch mấy thứ đó là làm hỏng tính năng: người dùng vẫn nói "naota ơi" dù giao diện đang tiếng
-// Anh. Mỗi file ghi kèm `tran` = số dòng mã chạy có dấu Việt ĐO ĐƯỢC hôm nay.
-//
-// Trần là bánh cóc HAI CHIỀU, không phải mức trần lỏng:
-//   - vượt trần: có người vừa nhúng chữ hiện ra vào file dữ liệu. Đưa chữ đó vào từ điển.
-//   - dưới trần: cũng đỏ, đòi hạ trần xuống đúng số mới. Chừa khe là để ngỏ đúng chỗ đó cho một
-//     chuỗi giao diện lọt vào sau này mà test vẫn xanh.
-//   - về 0: bỏ hẳn file khỏi bảng, từ đó nó chịu luật sạch hoàn toàn như mọi file khác.
-//
-// Gập dấu kiểu `.replace(/[đĐ]/g, "d")` không cần vào bảng: viết ký tự bằng mã `đĐ`
-// là giữ nguyên hành vi mà file vẫn sạch (chat-render.js, studio.js... đã làm vậy).
-const NGOAI_LE_DU_LIEU = {
-  'app.js': {
-    tran: 12,
-    vi_sao:
-      'khối ngữ cảnh gửi cho AI (file đính kèm, FILE ĐANG MỞ) và tiền tố để bóc chúng khỏi bong bóng',
-  },
-  'chat-slash.js': { tran: 5, vi_sao: 'lời dặn dùng skill gửi cho AI, và gập dấu tên skill' },
-  'console.js': {
-    tran: 8,
-    vi_sao:
-      'từ khoá xếp loại nhật ký thay đổi, đơn vị thời gian người dùng gõ, tên danh mục làm khoá lọc, gập dấu',
-  },
-  'packs.js': {
-    tran: 11,
-    vi_sao: 'tên nhóm của kho gói là khoá lọc data-kho-nhom, nhãn hiện ra đã dịch qua tw()',
-  },
-  'ui-context.js': {
-    tran: 4,
-    vi_sao: 'khối [NGỮ CẢNH GIAO DIỆN: ...] gửi cho AI, server đọc đúng các nhãn này',
-  },
-  'voice-adaptive-ui.js': { tran: 1, vi_sao: 'regex bóc lời gọi "naota ơi" người dùng nói' },
-  'voice-chunker.js': { tran: 1, vi_sao: 'liên từ tiếng Việt để cắt câu cho giọng đọc' },
-  'voice-lang.js': {
-    tran: 2,
-    vi_sao: 'Vietnamese letters used to recognise the language of the text being read',
-  },
-  'voice-turn-policy.js': {
-    tran: 5,
-    vi_sao: 'regex phân loại câu người dùng nói (chờ, gọi, lệnh, chưa nói xong)',
-  },
-  'voice-turn.js': {
-    tran: 13,
-    vi_sao: 'danh sách từ người dùng nói: bảo chờ, bảo dừng, tiểu từ, liên từ',
-  },
-};
-
-// Bỏ chú thích trước khi soi: giải thích bằng tiếng Việt trong chú thích là chuyện TỐT và là quy
-// ước của repo này. Chỉ mã chạy mới phải sạch. Chú thích được thay bằng dòng TRỐNG chứ không xoá
-// hẳn, để số dòng báo lỗi khớp đúng số dòng trong file.
-function dongVietTrongMaChay(src) {
-  return (
-    src
-      .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ''))
-      .split('\n')
-      .map((d) => (d.trim().startsWith('//') ? '' : d))
-      // Chú thích CUỐI DÒNG cũng phải bóc. Điều kiện "không đứng sau dấu hai chấm" là để
-      // không cắt nhầm giữa một URL ("https://..."), chỗ mà hai dấu gạch chéo là dữ liệu
-      // chứ không phải chú thích.
-      .map((d) => d.replace(/(^|[^:])\/\/.*$/, '$1'))
-      .map((d, i) => [i + 1, d])
-      .filter(([, d]) => DAU_VIET.test(d))
-  );
-}
 {
-  const thuMuc = path.join(ROOT, 'dashboard');
-  const cacFile = fs
-    .readdirSync(thuMuc)
-    .filter((f) => f.endsWith('.js'))
-    .sort();
-  const quet = [...cacFile.map((f) => ['dashboard/' + f, f]), ['dashboard/i18n/index.js', null]];
-  let soDongDuLieu = 0;
-  for (const [rel, ten] of quet) {
-    const dinh = dongVietTrongMaChay(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
-    const mau = dinh
-      .slice(0, 3)
-      .map(([n, d]) => `${n}: ${d.trim().slice(0, 60)}`)
-      .join(' | ');
-    const ngoaiLe = ten && NGOAI_LE_DU_LIEU[ten];
-    if (!ngoaiLe) {
+  const targets = dashboardScripts.map((name) => ['dashboard/' + name, name]);
+  targets.push(['dashboard/i18n/index.js', null]);
+
+  let dataLineTotal = 0;
+  for (const [relPath, name] of targets) {
+    const hits = runnableVietnameseLines(readText(relPath));
+    const sample = preview(
+      hits.map(([lineNo, code]) => `${lineNo}: ${code.trim().slice(0, 60)}`),
+      3,
+      ' | ',
+    );
+    const allowance = name && NGOAI_LE_DU_LIEU[name];
+    if (!allowance) {
       check(
-        `${rel} không còn chuỗi tiếng Việt trong mã chạy`,
-        dinh.length === 0,
-        `${dinh.length} dòng (chữ hiện ra thì đưa vào vi.json/en.json) ${mau}`,
+        `${relPath} has no Vietnamese in runnable code`,
+        hits.length === 0,
+        `${hits.length} dòng (chữ hiện ra thì đưa vào vi.json/en.json) ${sample}`,
       );
       continue;
     }
-    soDongDuLieu += dinh.length;
+    dataLineTotal += hits.length;
     check(
-      `${rel}: tiếng Việt còn lại chỉ là dữ liệu, không vượt trần ${ngoaiLe.tran} dòng`,
-      dinh.length <= ngoaiLe.tran,
-      `${dinh.length} dòng - dòng mới là chữ hiện ra thì đưa vào từ điển. ${mau}`,
+      `${relPath}: remaining Vietnamese is data only, at most ${allowance.tran} lines`,
+      hits.length <= allowance.tran,
+      `${hits.length} dòng - dòng mới là chữ hiện ra thì đưa vào từ điển. ${sample}`,
     );
+    let advice = `chỉ còn ${hits.length} dòng: hạ tran xuống ${hits.length}`;
+    if (hits.length === 0) advice = 'đã sạch hẳn: bỏ file khỏi NGOAI_LE_DU_LIEU';
     check(
-      `${rel}: trần ${ngoaiLe.tran} khớp số đo, không chừa khe`,
-      dinh.length >= ngoaiLe.tran,
-      dinh.length === 0
-        ? 'đã sạch hẳn: bỏ file khỏi NGOAI_LE_DU_LIEU'
-        : `chỉ còn ${dinh.length} dòng: hạ tran xuống ${dinh.length}`,
+      `${relPath}: budget ${allowance.tran} equals the measured count, no slack`,
+      hits.length >= allowance.tran,
+      advice,
     );
   }
-  // Bảng ngoại lệ không được giữ tên file đã đổi tên hoặc đã xoá: dòng chết làm người đọc tưởng
-  // file đó còn được miễn.
-  const chet = Object.keys(NGOAI_LE_DU_LIEU).filter((f) => !cacFile.includes(f));
-  check('NGOAI_LE_DU_LIEU chỉ nhắc file có thật', chet.length === 0, chet.join(', '));
-  check(
-    'mỗi ngoại lệ đều ghi lý do',
-    Object.values(NGOAI_LE_DU_LIEU).every((x) => String(x.vi_sao || '').length > 10),
+
+  // A renamed or deleted file must leave the table, or readers think it is still exempt.
+  const staleEntries = Object.keys(NGOAI_LE_DU_LIEU).filter(
+    (name) => !dashboardScripts.includes(name),
   );
-  // Canary cho chính vòng quét: regex hay bộ bóc chú thích hỏng thì nó lặng lẽ thấy 0 dòng và
-  // báo xanh mãi mãi. File giọng nói CHẮC CHẮN còn chữ Việt, nên phải đếm được chúng.
   check(
-    'vòng quét THẬT SỰ thấy tiếng Việt trong file dữ liệu (bộ quét chưa hỏng)',
-    cacFile.length > 40 && soDongDuLieu > 30,
-    `${cacFile.length} file, ${soDongDuLieu} dòng`,
+    'NGOAI_LE_DU_LIEU names only files that exist',
+    staleEntries.length === 0,
+    staleEntries.join(', '),
+  );
+  check(
+    'every exception states its reason',
+    Object.values(NGOAI_LE_DU_LIEU).every((entry) => String(entry.vi_sao || '').length > 10),
+  );
+  // Canary for the scanner: a broken pattern or comment stripper finds nothing and stays green.
+  // The voice files certainly still hold Vietnamese, so they must be counted.
+  check(
+    'the scan really finds Vietnamese in the data files (scanner not broken)',
+    dashboardScripts.length > 40 && dataLineTotal > 30,
+    `${dashboardScripts.length} file, ${dataLineTotal} dòng`,
   );
 }
 
 console.log('');
-if (loi) {
-  console.log(`ĐỎ ${loi} mục`);
+if (failures) {
+  console.log(`ĐỎ ${failures} mục`);
   process.exit(1);
 }
 console.log('Tất cả xanh.');
