@@ -334,10 +334,10 @@ check(
     'panel: a Change button and a search list outside the redrawn head',
     'ag-swap' in js
     and '<div class="ag-pick" hidden></div>' in js
-    and '"/partner"' in js
-    and 'AP.filterItems(items, q)' in js,
+    and "'/partner'" in js
+    and 'picker.filterItems(others, query)' in js,
 )
-check('panel: the no-match line names what was typed', 't("cb2.ag_none_q", { q: q.trim() })' in js)
+check('panel: the no-match line names what was typed', "tr('cb2.ag_none_q', { q: trimmed })" in js)
 for lang in ('vi', 'en'):
     d = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
     check(

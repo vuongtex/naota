@@ -169,7 +169,7 @@ check(
 )
 check(
     "the draft's buttons are scrolled into view",
-    'addEventListener("focusin"' in js_chat and '.ag-sendc, .ag-copy' in js_chat,
+    "addEventListener('focusin'" in js_chat and '.ag-sendc, .ag-copy' in js_chat,
 )
 
 # ---- the memory receipt lists this turn's memories only.
