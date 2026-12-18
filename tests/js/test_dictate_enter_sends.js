@@ -68,17 +68,17 @@ const conv = read('dashboard/conversations.js');
 check(
   'inbox: a document Enter listener is set up when the mic starts',
   /function watchDictEnter\(\)/.test(conv) &&
-    /watchDictEnter\(\);\n\s*paintMic\(\);\n\s*dict\.start\(\);/.test(conv),
+    /watchDictEnter\(\);\n\s*paintMic\(\);\n\s*session\.start\(\);/.test(conv),
 );
 check(
-  'inbox: it accepts the page, the reply box and the mic, then calls gui',
-  /tag === "BODY" \|\| tag === "HTML" \|\| tg === replyBox\(\)/.test(conv) &&
-    /contains\("ib-mic"\)/.test(conv) &&
-    /e\.preventDefault\(\); e\.stopPropagation\(\);\n\s*gui\(_conv\);/.test(conv),
+  'inbox: it accepts the page, the reply box and the mic, then calls sendReply',
+  /tagName === 'BODY' \|\|\s*tagName === 'HTML' \|\|\s*target === replyBox\(\)/.test(conv) &&
+    /contains\('ib-mic'\)/.test(conv) &&
+    /evt\.preventDefault\(\);\s*evt\.stopPropagation\(\);\n\s*sendReply\(_conv\);/.test(conv),
 );
 check(
-  'inbox: gui while recording still waits for the last words',
-  /if \(dictOn\(c\)\) \{ _dictSend = true;/.test(conv),
+  'inbox: sendReply while recording still waits for the last words',
+  /if \(dictOn\(conv\)\) \{\s*_dictSend = true;/.test(conv),
 );
 
 // ───────────── Team chat ─────────────

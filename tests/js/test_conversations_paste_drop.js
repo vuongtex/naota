@@ -32,12 +32,12 @@ function check(name, cond, more) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // ---- 1. The reply box of a customer chat ----
-const start = conv.indexOf('  function grabFile(f) {');
-const end = conv.indexOf('  function addFiles(c, list) {');
+const start = conv.indexOf('\tfunction grabFile(file) {');
+const end = conv.indexOf('\tfunction addFiles(conv, incoming) {');
 check('conversations.js has its own paste and drop code', start > 0 && end > start);
 check(
   'the compose wiring hands the reply box to it',
-  /plusIn\.onchange = function \(\) \{ addFiles\(c, plusIn\.files\); \};\s*(\/\/[^\n]*\s*)?wireFileDrop\(c, box\.querySelector\("\.ht-compose"\)\);/.test(
+  /fileInput\.onchange = function \(\) \{\s*addFiles\(conv, fileInput\.files\);\s*\};\s*(\/\/[^\n]*\s*)?wireFileDrop\(conv, threadEl\.querySelector\('\.ht-compose'\)\);/.test(
     conv,
   ),
 );

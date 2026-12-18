@@ -3,7 +3,7 @@
        node tests/js/test_deep_link_conv.js
 
    A report listing customers who wait for an answer should carry a button that opens that
-   customer's chat. Runs console.js's deepLinkConv, chat-render.js's link rule and conversations.js's moTu. */
+   customer's chat. Runs console.js's deepLinkConv, chat-render.js's link rule and conversations.js's openFrom. */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -85,18 +85,18 @@ const cut = (src, head) => {
   );
   check('console.js exposes NaotaOpenConv', /window\.NaotaOpenConv = openConvLink/.test(CONSOLE));
 
-  // conversations.js moTu with conv: selects that chat and clears the filters
-  const moSrc = cut(CONV, '  function moTu(opts) {');
+  // conversations.js openFrom with conv: selects that chat and clears the filters
+  const moSrc = cut(CONV, '\tfunction openFrom(options) {');
   const c2 = {
-    _cho: null,
+    _pendingOpen: null,
     _chon: 0,
     _msgs: [1],
     _conv: {},
-    _dauVetTin: 'x',
-    _vetMeta: 'x',
+    _threadSig: 'x',
+    _headSig: 'x',
     _tab: '',
     TABS: ['inbox', 'bot'],
-    chuanTab: (x) => x,
+    normalizeTab: (x) => x,
     _host: null,
     document: { body: { contains: () => false } },
     went: '',
@@ -111,13 +111,13 @@ const cut = (src, head) => {
   c2.window = { Alpine: c2.Alpine };
   vm.createContext(c2);
   vm.runInContext(
-    "var _cho=this._cho,_chon=0,_msgs=[1],_conv={},_dauVetTin='x',_vetMeta='x',_tab='',_host=null;" +
+    "var _pendingOpen=this._pendingOpen,_chon=0,_msgs=[1],_conv={},_threadSig='x',_headSig='x',_tab='',_host=null;" +
       moSrc +
-      "\nmoTu({tab:'inbox', conv: 42}); this.r = {chon:_chon, cho:_cho, msgs:_msgs.length, conv:_conv, tab:_tab};",
+      "\nopenFrom({tab:'inbox', conv: 42}); this.r = {chon:_chon, cho:_pendingOpen, msgs:_msgs.length, conv:_conv, tab:_tab};",
     c2,
   );
   check(
-    'CANARY: moTu opens that conversation with no filter left',
+    'CANARY: openFrom opens that conversation with no filter left',
     c2.r.chon === 42 &&
       JSON.stringify(c2.r.cho) === '{}' &&
       c2.r.msgs === 0 &&

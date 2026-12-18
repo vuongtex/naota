@@ -248,8 +248,8 @@ const COMP = fs.readFileSync(path.join(ROOT, 'dashboard/composer-dictate.js'), '
   );
   check(
     name + ' mic: writes the box live only on a computer, never the final text early',
-    /var live = !\(D\.isPhoneUA && D\.isPhoneUA\(\)\);/.test(src) &&
-      /!final && live|final \|\| !live/.test(src),
+    /var (live|liveMode) = !\((D|dictate)\.isPhoneUA && \2\.isPhoneUA\(\)\);/.test(src) &&
+      /!final && live|final \|\| !live|isFinal \|\| !liveMode/.test(src),
   );
 });
 check(
@@ -258,10 +258,11 @@ check(
     TEAMS.indexOf('inp0.value = D.joinText(S.dictBase, heard)') <
       TEAMS.indexOf('if (sendNow) { send(); return; }'),
 );
-const convIdle = CONV.indexOf('if (box && heard) {');
+const convIdle = CONV.indexOf('if (area && heardText) {');
+const convSend = CONV.search(/if \(sendAfter\) \{\s*sendReply\(_conv\);\s*return;\s*\}/);
 check(
   'Chatbot mic: the final words land on idle, before Send-while-recording sends them',
-  convIdle !== -1 && convIdle < CONV.indexOf('if (send) { gui(_conv); return; }'),
+  convIdle !== -1 && convSend !== -1 && convIdle < convSend,
 );
 
 if (fails.length) {

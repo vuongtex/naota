@@ -49,13 +49,13 @@ check(
 // Chatbot v5: the tab counts the chats that NEED YOU (server who_counts), not unread ones.
 check(
   "the Conversations tab shows the 'Needs you' count as its badge",
-  /var canBan = t === "inbox" && _whoCounts \? \(_whoCounts\.you_total != null \? _whoCounts\.you_total : _whoCounts\.you\) : 0;/.test(
+  /var needsWork =\s*tab === 'inbox' && _whoCounts\s*\? _whoCounts\.you_total != null\s*\? _whoCounts\.you_total\s*: _whoCounts\.you\s*: 0;/.test(
     CV,
   ) && /'<span class="ht-badge" title="'/.test(CV),
 );
 check(
   'số liệu vẫn được nạp (who_counts cho lọc nhanh và huy hiệu)',
-  /_whoCounts = d\.who_counts/.test(CV) && /_stats = /.test(CV),
+  /_whoCounts = data\.who_counts/.test(CV) && /_stats = /.test(CV),
 );
 
 // ---- 2. đầu trang: tiêu đề cùng hàng với tab ----
@@ -67,7 +67,7 @@ check(
 );
 check(
   'tiêu đề lấy từ từ điển của trang (page.conversations.label)',
-  /window\.t\("page\.conversations\.label"\)/.test(CV) &&
+  /window\.t\('page\.conversations\.label'\)/.test(CV) &&
     VI['page.conversations.label'] === 'Chatbot',
 );
 check(

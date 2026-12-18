@@ -22,7 +22,7 @@ const check = (name, cond) => {
 
 check(
   'nút chỉ hiện khi kênh có năng lực nhập tin cũ và là tài khoản (không phải bot)',
-  /nl\.nhap_lich_su && a\.kind === "account"/.test(CV) && /ht-acc-nhap-cu/.test(CV),
+  /caps\.nhap_lich_su && account\.kind === 'account'/.test(CV) && /ht-acc-nhap-cu/.test(CV),
 );
 const CB = src('dashboard/chatbots.js');
 check(
@@ -30,16 +30,16 @@ check(
   /\(k\.nang_luc \|\| \{\}\)\.nhap_lich_su/.test(CB) &&
     /cb-kenh-nhap-cu/.test(CB) &&
     /NaotaConversations\.nhapTinCu/.test(CB) &&
-    /nhapTinCu: nhapTinCu/.test(CV),
+    /nhapTinCu: importHistory/.test(CV),
 );
-check('bấm là hỏi lại trước khi chạy', /confirm\(window\.t\("ht\.xn_nhap_cu"/.test(CV));
+check('bấm là hỏi lại trước khi chạy', /confirm\(\s*window\.t\('ht\.xn_nhap_cu'/.test(CV));
 check(
   'gọi đúng endpoint import-history kèm kênh',
-  /\/import-history"/.test(CV) && /fd\(\{ channel: a\.channel \}\)/.test(CV),
+  /\/import-history'/.test(CV) && /fd\(\{ channel: account\.channel \}\)/.test(CV),
 );
 check(
   'khoá nút trong lúc chạy, trả lại khi xong',
-  /nut\.disabled = true/.test(CV) && /nut\.disabled = false/.test(CV),
+  /btn\.disabled = true/.test(CV) && /btn\.disabled = false/.test(CV),
 );
 check(
   'báo kết quả: số tin, chạm trần',

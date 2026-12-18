@@ -21,8 +21,8 @@ function check(name, cond) {
   if (!cond) fails.push(name);
 }
 
-const i0 = CV.indexOf('  var GENERIC_NAMES = ');
-const i1 = CV.indexOf('  // One message of the open chat.', i0);
+const i0 = CV.indexOf('\tvar GENERIC_NAMES = ');
+const i1 = CV.indexOf('\t// One message row.', i0);
 check('the sender helpers exist before renderMessage', i0 !== -1 && i1 !== -1);
 const window = { t: (k) => vi[k] || k };
 const esc = (s) =>
@@ -101,8 +101,8 @@ check(
 
 check(
   'renderMessage puts the label in the line under the bubble',
-  /var whoHtml = senderHtml\(t, side, who\);/.test(CV) &&
-    /'<div class="ht-msg-h">' \+ whoHtml/.test(CV),
+  /var senderMarkup = senderHtml\(msg, align, senderLabel\);/.test(CV) &&
+    /'<div class="ht-msg-h">' \+\s*senderMarkup/.test(CV),
 );
 check(
   'no Vietnamese names left in the message renderer',

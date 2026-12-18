@@ -10,6 +10,7 @@ Yêu cầu: thêm nút ghim ở tất cả các màn có lịch sử hội tho�
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -188,25 +189,29 @@ check(
 )
 check(
     'bấm ghim gọi đúng endpoint rồi tải lại danh sách',
-    '"/conversations/" + id + "/pin"' in js
-    and 'tai(true);' in js[js.index('async function ghim') :],
+    "'/conversations/' + convId + '/pin'" in js
+    and 'load(true);' in js[js.index('async function togglePin') :],
 )
 check(
     'bấm ghim không mở cuộc chat',
-    'closest(".ht-pin")) { e.stopPropagation(); ghim(x); return; }' in js,
+    re.search(
+        r"closest\('\.ht-pin'\)\) \{\s*evt\.stopPropagation\(\);\s*togglePin\(row\);\s*return;\s*\}",
+        js,
+    )
+    is not None,
 )
 css = (ROOT / 'dashboard' / 'console.css').read_text(encoding='utf-8')
 # Pinning moved into the row's "..." menu; only a PINNED row still draws its pin (click to unpin), so
 # unpinned rows stay clean like Zalo's. The pin no longer hides until hover.
 check(
     'only a pinned row draws the pin, always visible',
-    '(c.pinned ? \'<span class="ht-pin on"' in js
+    re.search(r"\(conv\.pinned\s*\? '<span class=\"ht-pin on\"", js) is not None
     and '.ht-pin { flex: none;' in css
     and '.ht-item:hover .ht-pin' not in css,
 )
 check(
     'the row menu offers pin and unpin',
-    '"/conversations/" + id + "/pin"' in js[js.index('async function runRowAction') :],
+    "'/conversations/' + convId + '/pin'" in js[js.index('async function runRowAction') :],
 )
 
 if _fails:
