@@ -159,7 +159,7 @@ check(
 bp = (ROOT / 'dashboard' / 'brain-picker.js').read_text(encoding='utf-8')
 check(
     'mỗi dòng trong khung chọn não có nút Đổi tên',
-    'actBtn("rename", "pencil"' in bp and 'root.NaotaBrains.rename(edit.value, edit.text)' in bp,
+    "actBtn('rename', 'pencil'" in bp and 'api.rename(form.value, form.text)' in bp,
 )
 import json  # noqa: E402
 
