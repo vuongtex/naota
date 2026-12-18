@@ -1712,13 +1712,13 @@ antigravity_cli.find_antigravity_cli = _that_find
 _sdk = (ROOT / 'server' / 'claude_sdk_engine.py').read_text(encoding='utf-8')
 check(
     'CANARY: đặt cli_path cho SDK (không thì SDK tự chọn bản Bun đóng gói)',
-    '"cli_path" in fields' in _sdk and 'kw["cli_path"]' in _sdk,
+    "'cli_path' in fields" in _sdk and "kw['cli_path']" in _sdk,
 )
 check(
     'dùng tim_binary chứ không shutil.which (tiến trình nền trên macOS có PATH tối giản)',
-    'tim_binary' in _sdk.split('"cli_path" in fields')[1][:800],
+    'tim_binary' in _sdk.split("'cli_path' in fields")[1][:800],
 )
-check('CANARY: chặn PATH trỏ nhầm về chính binary đóng gói', '"_bundled" not in' in _sdk)
+check('CANARY: chặn PATH trỏ nhầm về chính binary đóng gói', "'_bundled' not in" in _sdk)
 check('có cửa thoát NAOTA_CLAUDE_CLI cho máy cài chỗ lạ', 'NAOTA_CLAUDE_CLI' in _sdk)
 
 

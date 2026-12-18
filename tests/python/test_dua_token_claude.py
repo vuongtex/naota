@@ -142,7 +142,7 @@ check("engine gọi cổng xếp hàng trước khi chạy claude",
 check("CANARY: chỉ tha khi file credentials VẪN còn token",
       "la_loi_tranh_lam_moi" in _ma and "con_dang_nhap()" in _ma)
 check("cuộc đua KHÔNG thắp đèn đỏ mất đăng nhập",
-      "if dua_token:\n                connect_health.engine_run_ok" in _ma)
+      "if race_only:\n            connect_health.engine_run_ok" in _ma)
 check("và câu trả về nói rõ phiên không mất", "Phiên KHÔNG mất" in _ma)
 
 _aux = (ROOT / "server" / "aux_engine.py").read_text(encoding="utf-8")

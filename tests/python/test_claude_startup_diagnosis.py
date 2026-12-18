@@ -229,10 +229,10 @@ check(
 )
 check(
     'query() hands the diagnosis to loi_de_hieu',
-    re.search(r'loi_de_hieu\(e, tran_init, \w+\)', _query) is not None,
+    re.search(r'loi_de_hieu\(exc, init_limit, \w+\)', _query) is not None,
 )
 check('query() writes the full detail to the server log', '[claude init timeout]' in _query)
-check('options register the stderr collector', 'kw["stderr"] = self._on_stderr' in _src)
+check('options register the stderr collector', "kw['stderr'] = self._on_stderr" in _src)
 
 
 if _fails:

@@ -222,7 +222,7 @@ voice = (SERVER / 'voice_brain.py').read_text(encoding='utf-8')
 src = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
 check(
     'chat engine (pinned source) reads NAOTA_CLAUDE_CLI before PATH',
-    'os.environ.get("NAOTA_CLAUDE_CLI")' in eng and '"_bundled" not in' in eng,
+    "os.environ.get('NAOTA_CLAUDE_CLI')" in eng and "'_bundled' not in" in eng,
 )
 check(
     'the one factory that builds ClaudeSDK applies the fix first',
