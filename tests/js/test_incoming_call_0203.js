@@ -104,10 +104,10 @@ check(
 const tasks = fs.readFileSync(path.join(D, 'tasks.js'), 'utf8');
 check(
   'Tasks page has the Call me box',
-  tasks.includes('box("call", "nv.f.call")') &&
-    tasks.includes('call: !!f.call') &&
-    tasks.includes('call: f.call ? "true" : "false"') &&
-    tasks.includes('call: raw.call ? "1" : ""'),
+  tasks.includes("box('call', 'nv.f.call')") &&
+    tasks.includes('call: !!file.call') &&
+    tasks.includes("call: file.call ? 'true' : 'false'") &&
+    tasks.includes("call: raw.call ? '1' : ''"),
 );
 
 if (fails) {

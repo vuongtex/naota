@@ -117,7 +117,7 @@ check(
 );
 check(
   'tasks.js xuất NaotaTasks.show và ready',
-  /window\.NaotaTasks = \{[^}]*show: show, ready:/.test(tasksJs),
+  /window\.NaotaTasks = \{[^}]*show: showJob,\s*ready:/.test(tasksJs),
 );
 check(
   'open_task mở trang Nhiệm vụ rồi gọi NaotaTasks.show',

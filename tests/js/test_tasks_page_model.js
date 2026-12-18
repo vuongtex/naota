@@ -693,11 +693,11 @@ check(
 );
 check(
   'the page asks which chatbot made which job',
-  /getJSON\("\/tasks\/bots\?brain=" \+ enc\)/.test(js),
+  /fetchJson\(`\/tasks\/bots\?brain=\$\{enc\}`\)/.test(js),
 );
 check(
   'the page exposes mount and unmount',
-  /window\.NaotaTasks = \{ mount: mount, unmount: unmount/.test(js),
+  /window\.NaotaTasks = \{\s*mount: mountPage,\s*unmount: unmountPage,/.test(js),
 );
 
 // ---- unverified acceptance honesty on done and review Kanban cards ----
@@ -757,7 +757,7 @@ vm.createContext(rCtx);
 vm.runInContext(
   js.replace(
     'window.NaotaTasks = {',
-    'window._t = { chip: chip, row: row, detailHtml: detailHtml, setAi: function (a) { S = { ai: a, sel: null, hidden: {} }; } };\n  window.NaotaTasks = {',
+    'window._t = { chip: chipHtml, row: itemRowHtml, detailHtml: detailPaneHtml, setAi: function (a) { state = { ai: a, sel: null, hidden: {} }; } };\n  window.NaotaTasks = {',
   ),
   rCtx,
 );

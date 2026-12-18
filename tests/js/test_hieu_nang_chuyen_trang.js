@@ -392,15 +392,15 @@ function pages() {
   const tasks = read('dashboard/tasks.js');
   check(
     'the Tasks page keeps what it showed when it closes',
-    /function unmount\(\) \{\s*if \(!S\) return;\s*keepLast\(\);/.test(tasks),
+    /function unmountPage\(\) \{\s*if \(!state\) return;\s*rememberView\(\);/.test(tasks),
   );
   check(
     'the Tasks page draws that at once on return, then refreshes',
-    /if \(useLast\(\)\) \{[^\n]*render\(\);/.test(tasks) && /await load\(\);/.test(tasks),
+    /if \(restoreView\(\)\) \{\s*try \{\s*fixView\(\);\s*draw\(\);/.test(tasks) && /await refreshData\(\);/.test(tasks),
   );
   check(
     'a load that lands after the page closed writes nothing',
-    /if \(!S \|\| S !== st\) return;/.test(tasks),
+    /if \(!state \|\| state !== asked\) return;/.test(tasks),
   );
   const teams = read('dashboard/teams.js');
   check(
