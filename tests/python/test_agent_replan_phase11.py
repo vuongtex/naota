@@ -60,7 +60,7 @@ BASE_WORKFLOW = {
 }
 
 
-class _FakeGate:
+class _Gate:
     def __init__(self, pass_after=1):
         self.calls = 0
         self.pass_after = pass_after
@@ -131,7 +131,7 @@ def _drive(wf_runner, turn_trace, wf_graph, executor, plan_fn, tmp_path, call_lo
 
 
 def test_replan_cannot_introduce_an_ungranted_capability(tmp_path):
-    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_FakeGate(pass_after=99))
+    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_Gate(pass_after=99))
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
     wf_canary.prepare(turn_trace, wf_graph, 'sid-agent')
@@ -160,7 +160,7 @@ def test_replan_cannot_introduce_an_ungranted_capability(tmp_path):
 
 
 def test_replan_cannot_introduce_a_write_when_none_was_granted(tmp_path):
-    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_FakeGate(pass_after=99))
+    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_Gate(pass_after=99))
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     assert not wf_graph.write_node_ids
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
@@ -190,7 +190,7 @@ def test_replan_cannot_introduce_a_write_when_none_was_granted(tmp_path):
 
 
 def test_replan_cannot_summon_an_ungranted_agent(tmp_path):
-    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_FakeGate(pass_after=99))
+    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_Gate(pass_after=99))
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
     wf_canary.prepare(turn_trace, wf_graph, 'sid-agent')
@@ -216,7 +216,7 @@ def test_replan_cannot_add_node_kinds_the_author_did_not_write(tmp_path):
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     for node_kind in ('workflow_call', 'wait_user', 'compensation'):
         obs_runtime, wf_canary, wf_runner, _ = _build_stack(
-            tmp_path / node_kind, gate=_FakeGate(pass_after=99)
+            tmp_path / node_kind, gate=_Gate(pass_after=99)
         )
         turn_trace = obs_runtime.start_turn(f'sid-{node_kind}', str(tmp_path), 'dashboard')
         wf_canary.prepare(turn_trace, wf_graph, f'sid-{node_kind}')
@@ -242,7 +242,7 @@ def test_replan_cannot_add_node_kinds_the_author_did_not_write(tmp_path):
 
 
 def test_one_bad_node_stops_the_whole_round(tmp_path):
-    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_FakeGate(pass_after=99))
+    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_Gate(pass_after=99))
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
     wf_canary.prepare(turn_trace, wf_graph, 'sid-agent')
@@ -271,7 +271,7 @@ def test_one_bad_node_stops_the_whole_round(tmp_path):
 
 
 def test_valid_replan_runs_only_the_new_nodes(tmp_path):
-    gate = _FakeGate(pass_after=2)
+    gate = _Gate(pass_after=2)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
@@ -304,7 +304,7 @@ def test_valid_replan_runs_only_the_new_nodes(tmp_path):
 
 
 def test_replan_can_reuse_capabilities_already_granted(tmp_path):
-    gate = _FakeGate(pass_after=2)
+    gate = _Gate(pass_after=2)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
@@ -332,7 +332,7 @@ def test_replan_can_reuse_capabilities_already_granted(tmp_path):
 
 
 def test_replan_rounds_are_bounded(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(
         tmp_path, _make_settings(rounds=2), gate=gate
     )
@@ -355,7 +355,7 @@ def test_replan_rounds_are_bounded(tmp_path):
 
 
 def test_total_node_budget_is_bounded(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(
         tmp_path, _make_settings(rounds=8, total=3), gate=gate
     )
@@ -376,7 +376,7 @@ def test_total_node_budget_is_bounded(tmp_path):
 
 
 def test_too_many_nodes_in_one_replan_is_refused(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(
         tmp_path, _make_settings(per_replan=2), gate=gate
     )
@@ -396,7 +396,7 @@ def test_too_many_nodes_in_one_replan_is_refused(tmp_path):
 
 
 def test_repeated_failure_signature_escalates(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(
         tmp_path, _make_settings(rounds=8, repeat=2), gate=gate
     )
@@ -421,7 +421,7 @@ def test_repeated_failure_signature_escalates(tmp_path):
 
 
 def test_planner_with_nothing_to_add_stops_cleanly(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
@@ -434,7 +434,7 @@ def test_planner_with_nothing_to_add_stops_cleanly(tmp_path):
 
 
 def test_planner_exception_does_not_break_the_run(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
@@ -449,7 +449,7 @@ def test_planner_exception_does_not_break_the_run(tmp_path):
 
 
 def test_replan_dependency_must_point_at_an_existing_node(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-agent', str(tmp_path), 'dashboard')
@@ -497,7 +497,7 @@ def test_defaults_do_not_admit_any_agent(tmp_path):
 
 
 def test_runtime_stop_reasons_do_not_trigger_a_replan(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-term', str(tmp_path), 'dashboard')
@@ -528,7 +528,7 @@ def test_runtime_stop_reasons_do_not_trigger_a_replan(tmp_path):
 
 
 def test_a_failed_replan_does_not_erase_earlier_good_work(tmp_path):
-    gate = _FakeGate(pass_after=99)
+    gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(
         tmp_path, _make_settings(rounds=1), gate=gate
     )
@@ -565,7 +565,7 @@ def test_a_failed_replan_does_not_erase_earlier_good_work(tmp_path):
 
 
 def test_output_provenance_points_at_the_newest_node_when_replan_works(tmp_path):
-    gate = _FakeGate(pass_after=2)
+    gate = _Gate(pass_after=2)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-prov', str(tmp_path), 'dashboard')
@@ -803,7 +803,7 @@ def test_planner_proposals_still_go_through_the_permission_check(tmp_path, monke
     )
     assert proposed, 'planner cứ trả về, việc chặn là của tầng dưới'
 
-    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_FakeGate(pass_after=99))
+    obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_Gate(pass_after=99))
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     turn_trace = obs_runtime.start_turn('sid-rogue', str(tmp_path), 'dashboard')
     wf_canary.prepare(turn_trace, wf_graph, 'sid-rogue')
