@@ -99,7 +99,7 @@ check(
 )
 check(
     'the updater installs requirements with --prefer-binary',
-    '"requirements.txt", "-q", "--prefer-binary"]' in UPDATER,
+    "'requirements.txt', '-q', '--prefer-binary')" in UPDATER,
 )
 
 for name, text in (('install.ps1', INSTALL_PS1), ('setup.bat', SETUP_BAT)):
