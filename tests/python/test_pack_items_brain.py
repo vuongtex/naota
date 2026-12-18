@@ -119,17 +119,17 @@ js = (ROOT / 'dashboard' / 'packs.js').read_text(encoding='utf-8')
 check(
     'the dashboard sends the open brain to both routes',
     js.count('brainQuery(') >= 5
-    and '"/packs/uninstall-plan?id=" + encodeURIComponent(pid) + brainQuery("&")' in js,
+    and "`/packs/uninstall-plan?id=${encodeURIComponent(packId)}${brainQuery('&')}`" in js,
 )
 check(
     'the uninstall confirmation names the brain and warns when it is another one',
-    'tw("store.rm.vault_in", { count: xoa.length, brain: esc(vaultBrain) })' in js
-    and 'tw("store.rm.vault_other")' in js
+    "tw('store.rm.vault_in', { count, brain: escapeHtml(brainName) })" in js
+    and "tw('store.rm.vault_other')" in js
     and 'other_brain' in js,
 )
 check(
     'the card says where the items are',
-    'tw("store.items_other_brain", { brain: esc(g.items_brain) })' in js,
+    "tw('store.items_other_brain', { brain: escapeHtml(pack.items_brain) })" in js,
 )
 for lang in ('vi', 'en'):
     d = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))

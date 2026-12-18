@@ -298,7 +298,7 @@ const NGOAI_LE_DU_LIEU = {
       'từ khoá xếp loại nhật ký thay đổi, đơn vị thời gian người dùng gõ, tên danh mục làm khoá lọc, gập dấu',
   },
   'packs.js': {
-    tran: 11,
+    tran: 4,
     vi_sao: 'tên nhóm của kho gói là khoá lọc data-kho-nhom, nhãn hiện ra đã dịch qua tw()',
   },
   'ui-context.js': {
@@ -316,7 +316,7 @@ const NGOAI_LE_DU_LIEU = {
     vi_sao: 'regex phân loại câu người dùng nói (chờ, gọi, lệnh, chưa nói xong)',
   },
   'voice-turn.js': {
-    tran: 13,
+    tran: 10,
     vi_sao: 'danh sách từ người dùng nói: bảo chờ, bảo dừng, tiểu từ, liên từ',
   },
 };

@@ -130,9 +130,9 @@ check(
 pj = (ROOT / 'dashboard' / 'packs.js').read_text(encoding='utf-8')
 check(
     "moKho can open on the 'has an update' group",
-    'function moKho(loai, tuTrang, nhanTrang, tim, onlyUpdates)' in pj
+    'function moKho(kind, fromPage, fromLabel, query, onlyUpdates)' in pj
     and '_openUpdatesNext = !!onlyUpdates' in pj
-    and '_kho.nhom = onlyUpdates ? "Có bản mới" : "Tất cả"' in pj,
+    and 'store.group = onlyUpdates ? GROUP_UPDATES : GROUP_ALL' in pj,
 )
 import json  # noqa: E402
 

@@ -573,7 +573,7 @@ def _plugin_gan_nhan():
         verify(f'plugin_tools gắn {truong}', truong in khoi)
     verify(
         'LoadedPlugin mang description của manifest',
-        '"description"' in s.split('__slots__')[1][:200],
+        "'description'" in s.split('__slots__')[1][:200],
     )
 
 
