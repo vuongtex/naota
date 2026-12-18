@@ -92,7 +92,7 @@ check(
 
 # `_api` phải THẬT SỰ gắn dấu, nếu không hàm trên chỉ đúng trên giấy.
 _src = (ROOT / 'server' / 'zalo_bot.py').read_text(encoding='utf-8')
-check('CANARY: _api gắn loi_mang cho nhánh ngoại lệ', '"loi_mang": True' in _src)
+check('CANARY: _api gắn loi_mang cho nhánh ngoại lệ', "'loi_mang': True" in _src)
 
 
 # ============================================================

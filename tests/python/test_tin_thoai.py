@@ -345,8 +345,9 @@ check('kêu khuôn lạ đúng MỘT lần (không spam log mỗi tin)', b._da_b
 # Ảnh Zalo vẫn đi đường cũ (tải về đĩa, báo path) - không được sửa lây.
 check(
     'ảnh Zalo vẫn dùng _lay_url với bộ khoá của ảnh',
-    '_lay_url(msg, ("photo_url", "photo", "image_url", "url", "file_url"))'
-    in (ROOT / 'server' / 'zalo_bot.py').read_text(encoding='utf-8'),
+    "_PHOTO_FIELDS = ('photo_url', 'photo', 'image_url', 'url', 'file_url')"
+    in (ROOT / 'server' / 'zalo_bot.py').read_text(encoding='utf-8')
+    and '_lay_url(msg, _PHOTO_FIELDS)' in (ROOT / 'server' / 'zalo_bot.py').read_text(encoding='utf-8'),
 )
 
 # Sticker giữ nguyên hành vi cũ.
