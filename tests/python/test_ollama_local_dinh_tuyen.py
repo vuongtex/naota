@@ -112,7 +112,7 @@ SRC = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: pin_ok dùng chung cách giải nghĩa khoá với đường định tuyến',
     # The check moved into `_pin_health`, shared by /sessions/{id}/meta and the Naota Core card.
-    'ok = bool(d) and (d.get("kind") != "api" or bool(_provider_key(mcfg, d)))' in SRC
+    'if spec.get("kind") == "api" and not _provider_key(mcfg, spec):' in SRC
     and 'sess["pin_ok"], lim_until = _pin_health(' in SRC
     and 'key = mcfg.get(d["key_field"], "") if d and d.get("key_field") else ""' not in SRC,
 )

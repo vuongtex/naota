@@ -312,9 +312,9 @@ fn = src[
 ]
 check(
     'Claude Code rewrites at effort low, only where the CLI has the flag',
-    'claude_cli.co_co("--effort")' in fn and 'base.effort = "low"' in fn,
+    'claude_cli.co_co("--effort")' in fn and 'sandbox.effort = "low"' in fn,
 )
-check('Codex links of the rewrite get a low effort', '_rewrite_low_effort_codex(cli)' in fn)
+check('Codex links of the rewrite get a low effort', '_rewrite_low_effort_codex(engine)' in fn)
 
 
 class CodexCLI:  # same class name as the real engine
