@@ -18790,53 +18790,55 @@ def _background_brains():
 
 
 def _register_outside_brain(brain: str) -> None:
-    """Remember a brain folder that lives OUTSIDE BRAINS_DIR so `_background_brains` keeps
-    visiting it after a restart. Folders inside BRAINS_DIR are listed anyway, so they are not
-    written to the loop scheduler's registry."""
+    """Add a brain kept outside BRAINS_DIR to the loop scheduler's registry, so the
+    background sweep still finds it after a restart. Brains directly under BRAINS_DIR
+    are discovered by listing that folder and never need registering."""
     try:
-        root = Path(_brain_root(brain)).resolve()
-        base = Path(BRAINS_DIR).resolve()
-        if root.parent == base and not root.name.startswith("."):
+        folder = Path(_brain_root(brain)).resolve()
+        if folder.parent == Path(BRAINS_DIR).resolve() and folder.name[:1] != ".":
             return
-        loop_feature.register_brain(str(root))
+        loop_feature.register_brain(str(folder))
     except Exception:
-        pass
+        return
 
 
-tasks_feature = tasks_mod.register(app, tasks_mod.TasksDeps(
+_tasks_wiring = dict(
     brain_root=_brain_root,
-    atomic_write_text=_atomic_write_text,
-    execute_workflow=execute_workflow,
-    execute_workflow_resume=execute_workflow_resume,   # 17/11/2026: an approval answered on the Tasks page runs on
     workflows_dir=_workflows_dir,
-    build_system_prompt=_background_system_prompt,   # 2026-11-15: Settings pin or the task's language, not vi
+    atomic_write_text=_atomic_write_text,
+    # Running a workflow, and resuming one after an approval is answered on the Tasks page.
+    execute_workflow=execute_workflow,
+    execute_workflow_resume=execute_workflow_resume,
+    # Background prompt honours the Settings language pin (or the task's own language).
+    build_system_prompt=_background_system_prompt,
     aux_model=_aux_model,
     aux_swap=_aux_swap,
+    apply_mcp=_apply_mcp,
+    mcp_allow_patterns=_loop_mcp_allow,
     safe_tools=SAFE_FILE_TOOLS,
     state_dir=cfgmod.STATE_DIR,
     scheduler_brains=_background_brains,
-    apply_mcp=_apply_mcp,
-    mcp_allow_patterns=_loop_mcp_allow,
-    report=_notify_owner,               # báo NGƯỜI YÊU CẦU task khi chạy xong (rỗng → Naota Core của brain việc)
-))
+    # Finished tasks are reported to whoever asked; with nobody recorded, to the brain's Naota Core chat.
+    report=_notify_owner,
+)
+tasks_feature = tasks_mod.register(app, tasks_mod.TasksDeps(**_tasks_wiring))
 
-# Nối learn → Kanban: engine học đề xuất việc nền → enqueue vào backlog.
-# Gate ở learn.py (cap "task" mặc định off + chỉ enqueue khi allow_write); dedup ở tasks.enqueue.
+# Two-way link between self-learning and the Kanban board:
+#  - learn -> Kanban: work the learning engine proposes lands in the backlog. learn.py decides
+#    whether it may (the "task" capability is off by default); tasks.enqueue drops duplicates.
+#  - Kanban -> learn: a background job that finishes or gets stuck is queued for learning, so
+#    lessons come from what Naota actually did, not only from what was said in chat.
 learn_feature.deps.enqueue_task = tasks_feature.enqueue
-
-# Nối ngược Kanban → learn: việc nền chạy xong (hoặc vướng) thì xếp vào hàng đợi tự học.
-# Không có nhánh này thì Naota chỉ học được từ những gì NÓI trong chat, còn những gì nó TỰ LÀM
-# trong nền - phần kinh nghiệm thực chiến - trôi qua không để lại bài học nào.
 tasks_feature.deps.learn_hook = learn_feature.enqueue_job
 
 
 # ============================================================
-# NHẮC HẸN TỪ CHAT (reminders.py) - "30 phút nữa nhắc anh...", "8h30 sáng mai...".
-# Naota tự đặt qua POST /reminders (localhost), scheduler nền đánh thức đúng giờ → bắn Telegram.
-# mode notify = nhắn lại · mode task = chạy engine (đọc MCP, ghi nháp) rồi báo. KHÔNG tiền/đơn.
+# Reminders set from chat (reminders.py), e.g. "in 30 minutes remind me...", "8:30 tomorrow".
+# Naota books them through POST /reminders on localhost; the background scheduler wakes up on
+# time and reports. notify mode just sends the text back, task mode runs an engine first.
 # ============================================================
 import reminders as reminders_mod
-import webhook_lazy  # the webhook routes; the platform itself loads at startup (keeps `import main` light)
+import webhook_lazy  # route table only; the webhook platform itself is loaded at startup
 import incident_desk as incident_desk_mod
 import sentinel
 import change_receipt
@@ -18847,621 +18849,742 @@ import cache_keepwarm
 
 
 def _notify_ready() -> tuple:
-    """(sẵn_sàng, lý_do): Naota có đường BÁO kết quả cho người dùng hay chưa. Nhắc hẹn và việc
-    nền chỉ có giá trị khi tới giờ nó nói được với ai đó - chưa đấu kênh nào thì việc chạy xong
-    rồi kết quả rơi vào hư không, người dùng tưởng Naota quên. Dùng để chặn ngay lúc TẠO.
+    """(ready, reason) for the gate that runs when a reminder or background job is created.
 
-    ĐỦ MỘT kênh là đủ. Zalo cũng tính: người dùng chỉ đấu Zalo mà bị chặn tạo nhắc
-    hẹn với lý do "bot Telegram chưa bật" là một câu vừa sai vừa không sửa được, và nó đẩy họ
-    đi cài một app họ không cần.
-
-    HÒM THƯ là kênh mặc định và nó luôn có, nên rào này gần như không còn chặn ai:
-    kết quả bao giờ cũng có chỗ đậu ở server, mở dashboard là thấy. Vẫn giữ hàm (và vẫn liệt
-    kê kênh còn thiếu) vì Telegram/Zalo mới là đường tới được ĐIỆN THOẠI lúc không mở
-    dashboard - thiếu chúng không phải lỗi, nhưng là điều đáng nói ra ở trang Việc.
+    The gate used to refuse creation until a Telegram/Zalo bot was set up, because a result
+    with nowhere to go looks like Naota forgot. The server inbox now always receives results,
+    so there is always a destination and the answer is always "ready". Which phone channels
+    are still missing is reported separately by `_kenh_con_thieu`, for display only.
     """
     return True, ""
 
 
 def _kenh_con_thieu() -> tuple:
-    """(có_kênh_ngoài, mô_tả_thiếu) - phần soi Telegram/Zalo tách ra khỏi `_notify_ready`.
-    Dùng để HIỂN THỊ chứ không để chặn."""
+    """(has_phone_channel, what_is_missing). Used by the Tasks page to explain why results
+    will not reach a phone yet; it never blocks anything. One working channel is enough."""
     try:
-        cfg = cfgmod.read_settings()
+        settings = cfgmod.read_settings()
     except Exception:
-        return True, ""      # không đọc được cấu hình thì đừng dựng rào, cứ để tạo
-    thieu = []
-    for khoa, ten in (("telegram", "Telegram"), ("zalo_bot", "Zalo")):
-        c = cfg.get(khoa, {}) or {}
-        if not c.get("enabled"):
-            thieu.append(localefmt.chu(f"bot {ten} chưa bật", f"{ten} bot is not enabled"))
-        elif not c.get("token"):
-            thieu.append(localefmt.chu(f"bot {ten} chưa có token", f"{ten} bot has no token"))
-        elif not tg_parse_ids(c.get("chat_id")):
-            thieu.append(localefmt.chu(f"bot {ten} chưa có Chat ID được phép",
-                                       f"{ten} bot has no allowed Chat ID"))
+        return True, ""  # unreadable settings: say nothing rather than raise a false alarm
+    problems = []
+    for key, label in (("telegram", "Telegram"), ("zalo_bot", "Zalo")):
+        bot_cfg = settings.get(key, {}) or {}
+        if bot_cfg.get("enabled") and bot_cfg.get("token") and tg_parse_ids(bot_cfg.get("chat_id")):
+            return True, ""
+        if not bot_cfg.get("enabled"):
+            vi, en = f"bot {label} chưa bật", f"{label} bot is not enabled"
+        elif not bot_cfg.get("token"):
+            vi, en = f"bot {label} chưa có token", f"{label} bot has no token"
         else:
+            vi, en = f"bot {label} chưa có Chat ID được phép", f"{label} bot has no allowed Chat ID"
+        problems.append(localefmt.chu(vi, en))
+    for channel in owner_channels.ALL:
+        gap = channel.missing()
+        if not gap:
             return True, ""
-    for _oc in owner_channels.ALL:
-        _m = _oc.missing()
-        if not _m:
-            return True, ""
-        thieu.append(_m)
-    return False, localefmt.chu(" và ", " and ").join(thieu)
+        problems.append(gap)
+    return False, localefmt.chu(" và ", " and ").join(problems)
 
 
 def _notify_live_warn() -> str:
-    """Cấu hình đủ nhưng bot Telegram ĐANG lỗi thật (token bị thu hồi, 409 poll trùng...) thì
-    việc tới giờ vẫn chạy mà tin không đi được. KHÔNG dùng để chặn tạo việc (lỗi có thể thoáng
-    qua và tự khỏi), chỉ để nói ra ở trang Việc. Rỗng = không có gì đáng báo."""
+    """Text describing a reporting bot that is configured but failing right now (revoked
+    token, a second poller, ...). Shown on the Tasks page only: such errors can clear by
+    themselves, so they never block creating work. Empty string when all is well."""
+
+    def tail(err) -> str:
+        return (err or "")[:160]
+
     try:
-        loi = []
-        if _TG_BOT and _TG_BOT.status in ("error", "conflict"):
-            loi.append(localefmt.chu(
-                f"bot Telegram đang lỗi ({_TG_BOT.status}): {(_TG_BOT.last_error or '')[:160]}",
-                f"Telegram bot error ({_TG_BOT.status}): {(_TG_BOT.last_error or '')[:160]}"))
-        if _ZALO_BOT and _ZALO_BOT.status == "error":
-            loi.append(localefmt.chu(f"bot Zalo đang lỗi: {(_ZALO_BOT.last_error or '')[:160]}",
-                                     f"Zalo bot error: {(_ZALO_BOT.last_error or '')[:160]}"))
-        for _oc in owner_channels.ALL:
-            if _oc.bot and _oc.bot.status == "error":
-                loi.append(localefmt.chu(f"{_oc.label} đang lỗi: {(_oc.bot.last_error or '')[:160]}",
-                                         f"{_oc.label} error: {(_oc.bot.last_error or '')[:160]}"))
-        return "; ".join(loi)
+        warnings = []
+        tg = _TG_BOT
+        if tg and tg.status in ("error", "conflict"):
+            warnings.append(
+                localefmt.chu(
+                    f"bot Telegram đang lỗi ({tg.status}): {tail(tg.last_error)}",
+                    f"Telegram bot error ({tg.status}): {tail(tg.last_error)}",
+                )
+            )
+        zb = _ZALO_BOT
+        if zb and zb.status == "error":
+            warnings.append(
+                localefmt.chu(
+                    f"bot Zalo đang lỗi: {tail(zb.last_error)}",
+                    f"Zalo bot error: {tail(zb.last_error)}",
+                )
+            )
+        for channel in owner_channels.ALL:
+            bot = channel.bot
+            if bot and bot.status == "error":
+                warnings.append(
+                    localefmt.chu(
+                        f"{channel.label} đang lỗi: {tail(bot.last_error)}",
+                        f"{channel.label} error: {tail(bot.last_error)}",
+                    )
+                )
+        return "; ".join(warnings)
     except Exception:
         return ""
 
 
 async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", notice=None, in_chat=True,
                         buttons=None) -> tuple:
-    """Đường BÁO của nhắc hẹn. Cùng chữ ký (chat_id, text) -> (ok, err) như `_tg_send_to` cũ,
-    nhưng đi qua `_notify_owner` nên nhắc hẹn được đúng ba thứ mà trước đây nó không có:
-    hòm thư ở server, đẩy về khung chat web khi chat_id là "web:<sid>", và thông báo đẩy.
-    Trước bản này nhắc hẹn là thứ DUY NHẤT còn gọi thẳng Telegram - đó cũng là lý do
-    reminders.py phải chặn không cho tạo khi chưa đấu bot."""
-    n = notice if isinstance(notice, dict) else {}
-    # Owner, 2026-11-19: a scheduled job's run is a result ("job"), a plain reminder stays "reminder" (reminders._bell_notice).
-    return await _notify_owner(chat_id, text, kind="report", source="reminder",
-                               viec=viec, web=web, brain=brain, dedup=dedup,
-                               level=str(n.get("level") or ""), group=str(n.get("group") or ""),
-                               title=str(n.get("title") or ""), summary=str(n.get("summary") or ""),
-                               in_chat=in_chat, buttons=buttons)
+    """Reporting path for reminders: (chat_id, text) -> (ok, err).
+
+    Routed through `_notify_owner`, so a reminder gets the server inbox, delivery into the
+    web chat for "web:<sid>" ids, and push notifications, like every other report. The run of
+    a scheduled job counts as a "report"; reminders._bell_notice decides the bell wording.
+    """
+    meta = notice if isinstance(notice, dict) else {}
+
+    def field(name: str) -> str:
+        return str(meta.get(name) or "")
+
+    return await _notify_owner(
+        chat_id, text, kind="report", source="reminder",
+        viec=viec, web=web, brain=brain, dedup=dedup,
+        level=field("level"), group=field("group"), title=field("title"), summary=field("summary"),
+        in_chat=in_chat, buttons=buttons,
+    )
 
 
 async def _voice_note_rel(brain, text) -> str:
-    """a reminder that reads its result aloud: the mp3 path inside the brain, "" on failure."""
-    res = await voice_note.make(_brain_root(brain), text)
-    return res.get("rel_path", "") if res.get("ok") else ""
+    """Speak a reminder result into an mp3 inside the brain; its relative path, or ""."""
+    made = await voice_note.make(_brain_root(brain), text)
+    if not made.get("ok"):
+        return ""
+    return made.get("rel_path", "")
 
 
 async def _send_voice_file(chat_id, path, brain) -> tuple:
-    """The voice note as an audio message where the channel needs the file itself. Telegram: the asking chat, or the
-    owner's own chat when the reminder has none (same rule as _report_route). The web chat plays the link already."""
-    cid = str(chat_id or "").strip()
-    if cid.startswith("zalo:"):
-        return await _zalo_send_file_to(cid[len("zalo:"):], path)
-    if cid.startswith("web:") or _TG_BOT is None:
+    """Deliver the voice note as a file on channels that need the file itself.
+
+    "zalo:<id>" goes to the Zalo bot. Telegram gets it in the asking chat, falling back to
+    the owner's own chat (as _report_route does). The web chat already plays the link."""
+    target = str(chat_id or "").strip()
+    if target.startswith("zalo:"):
+        return await _zalo_send_file_to(target[len("zalo:"):], path)
+    if _TG_BOT is None or target.startswith("web:"):
         return False, "no file channel"
-    cid = cid or _owner_telegram_id()
-    if not cid:
-        return False, "no Telegram chat"
-    return await _TG_BOT.send_file(path, chat=cid)
+    target = target or _owner_telegram_id()
+    if target:
+        return await _TG_BOT.send_file(path, chat=target)
+    return False, "no Telegram chat"
 
 
 async def _zalo_send_file_to(chat_id, path) -> tuple:
-    """One image to ONE chat of the owner's Zalo bot (a scheduled report that comes as a picture). Same gate as
-    `_zalo_send_to`: bot on, and only a chat on its allow-list. Zalo Bot has `sendPhoto` and nothing else, so a
-    file that is not an image comes back as (False, reason) from `ZaloBot.send_file`, never silently dropped."""
-    z = cfgmod.read_settings().get("zalo_bot", {})
-    ids = tg_parse_ids(z.get("chat_id"))
-    cid = str(chat_id or "").strip()
-    if not (z.get("enabled") and z.get("token")):
+    """Send one image (a scheduled report rendered as a picture) to one chat of the owner's
+    Zalo bot. Same rules as `_zalo_send_to`: the bot must be on and the chat allow-listed.
+    Zalo Bot can only send photos; ZaloBot.send_file answers (False, reason) for anything else."""
+    zcfg = cfgmod.read_settings().get("zalo_bot", {})
+    target = str(chat_id or "").strip()
+    if not zcfg.get("enabled") or not zcfg.get("token"):
         return False, localefmt.chu("Bot Zalo chưa bật", "The Zalo bot is off")
-    if not cid or (ids and cid not in ids):
+    allowed = tg_parse_ids(zcfg.get("chat_id"))
+    if not target or (allowed and target not in allowed):
         return False, localefmt.chu("Chat Zalo này không nằm trong danh sách được phép",
                                     "This Zalo chat is not on the allow-list")
-    bot = _ZALO_BOT or zalo_bot.ZaloBot(z["token"], "", None)
-    return await bot.send_file(path, chat=cid)
+    sender = _ZALO_BOT or zalo_bot.ZaloBot(zcfg["token"], "", None)
+    return await sender.send_file(path, chat=target)
 
 
 import my_tasks as my_tasks_mod
 import gcal_read
 
 
-async def _habit_coach_ask(prompt: str) -> str:
-    """Habit coach: one text-only turn on the background model, like the page watch summary."""
+async def _sandbox_text_turn(prompt: str, system: str, tag: str, cwd_name: str) -> str:
+    """One text-only turn on the owner's background model, inside the judge's sandbox: an
+    empty working folder, every tool stripped, no MCP. Used wherever the prompt carries text
+    Naota did not write (a customer's chat, a web page, an error message), so nothing in it
+    can make the model act. Raises when no engine is ready, and under the test switch
+    NAOTA_NO_REAL_JUDGE_ENGINE=1 (same switch as the group judge)."""
     if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
         raise RuntimeError("NAOTA_NO_REAL_JUDGE_ENGINE")
-    cli = _reply_policy_sandbox_engine("You write short, warm habit lines as Naota's star mascot. Answer with JSON only.",
-                                       "habit-coach", cwd_name="habit_coach_cwd")
-    base = cli
-    cli = aux_engine.strip_tools(_aux_swap(cli, mode="suggest", tag="habit-coach"), base)
-    if not cli.is_available():
+    sandboxed = _reply_policy_sandbox_engine(system, tag, cwd_name=cwd_name)
+    engine = aux_engine.strip_tools(_aux_swap(sandboxed, mode="suggest", tag=tag), sandboxed)
+    if not engine.is_available():
         raise RuntimeError("background engine not ready")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    return final
+    answer = ""
+    async for event in engine.query(prompt):
+        kind = event.get("type")
+        if kind == "error":
+            raise RuntimeError(str(event.get("content") or "engine error")[:200])
+        if kind == "final":
+            answer = event.get("content", "") or ""
+    return answer
 
 
-# The owner's own tasks for the Tasks page, tab "Mine": one JSON store per brain.
-my_tasks_feature = my_tasks_mod.register(app, my_tasks_mod.MyTasksDeps(
-    brain_root=_brain_root, atomic_write_text=_atomic_write_text,
-    # Habit reminders go out like a reminder's report: inbox, Telegram, push.
-    scheduler_brains=_background_brains,
-    # timed tasks, appointments and the morning list of "Mine" go as source "mytask" (group Reminders).
-    # `ngan` is the plain line for Telegram and Zalo; the web chat and the bell get the links under it.
-    notify=lambda chat_id, text, brain="", dedup="", source="habit", ngan="": _notify_owner(
-        chat_id, text, kind="report", source=source, brain=brain, dedup=dedup, ngan=ngan),
-    tz=reminders_mod.VN_TZ,
-    # habit lines written by Core, and read-only Google Calendar events.
-    ask=_habit_coach_ask, calendar=gcal_read.events,
-    # The header countdown names the brain an appointment lives in, as the brain picker spells it.
-    brain_ui=_brain_ui_value))
+async def _habit_coach_ask(prompt: str) -> str:
+    """Habit coach line for the "Mine" tab, written by the background model."""
+    return await _sandbox_text_turn(
+        prompt,
+        "You write short, warm habit lines as Naota's star mascot. Answer with JSON only.",
+        "habit-coach",
+        "habit_coach_cwd",
+    )
+
+
+def _my_task_notice(chat_id, text, brain="", dedup="", source="habit", ngan=""):
+    """Report hook of the "Mine" tab: habits, timed tasks, appointments and the morning list
+    go out like a reminder's report (inbox, Telegram, push). `ngan` is the short plain line
+    for Telegram/Zalo; the web chat and the bell also get the links under it."""
+    return _notify_owner(chat_id, text, kind="report", source=source, brain=brain, dedup=dedup, ngan=ngan)
+
+
+# "Mine" tab of the Tasks page: the owner's own tasks and habits, one JSON store per brain.
+my_tasks_feature = my_tasks_mod.register(
+    app,
+    my_tasks_mod.MyTasksDeps(
+        brain_root=_brain_root,
+        atomic_write_text=_atomic_write_text,
+        scheduler_brains=_background_brains,
+        notify=_my_task_notice,
+        tz=reminders_mod.VN_TZ,
+        ask=_habit_coach_ask,
+        calendar=gcal_read.events,  # Google Calendar events, read only
+        brain_ui=_brain_ui_value,  # header countdown names the brain as the brain picker does
+    ),
+)
+
+
 async def _scout_run(vault_root: str, prompt: str, tag: str, wall_s: int) -> dict:
-    """Run ONE read-only scout on the background model (scout.py) and return its report.
+    """Run one read-only scout (scout.py) on the background model; returns its report.
 
-    Built exactly like a reminder at the `suggest` level, the one background path that is already read-only by
-    construction: an allowlist of read tools plus the Naota hub, the hub enforcing `suggest` (no write, no outside
-    action, whatever the prompt says), then the engine the owner chose for background work. The scout gets its own
-    short system prompt instead of the brain's full one: it needs to know how to read, not who Naota is."""
+    Same construction as a `suggest`-level reminder, which is read-only by design: read tools
+    plus the Naota hub, with the hub enforcing `suggest` whatever the prompt asks, then the
+    owner's background engine. The scout gets scout.py's short system prompt, not the brain's
+    full one, since it only needs to know how to look things up."""
     import scout as scout_mod
-    tools = list(READONLY_TOOLS)
+
+    allowed = list(READONLY_TOOLS)
     try:
-        tools += list(_loop_mcp_allow() or [])
-    except Exception:  # noqa: BLE001 - no connection yet: the scout can still read files
+        allowed.extend(_loop_mcp_allow() or [])
+    except Exception:  # noqa: BLE001 - no connections yet; files are still readable
         pass
-    root = vault_root if vault_root and os.path.isdir(vault_root) else _brain_root("brain")
-    cli = claude_engine(system_prompt=scout_mod.SYSTEM_PROMPT, cwd=root, tag=tag, allowed_tools=tools)
-    _apply_mcp(cli, mode="suggest", brain=root)
-    cli = _aux_swap(cli, mode="suggest", tag=tag)
-    cli.max_wall_s = int(wall_s)
-    if not cli.is_available():
+    workdir = vault_root if (vault_root and os.path.isdir(vault_root)) else _brain_root("brain")
+    engine = claude_engine(system_prompt=scout_mod.SYSTEM_PROMPT, cwd=workdir, tag=tag, allowed_tools=allowed)
+    _apply_mcp(engine, mode="suggest", brain=workdir)
+    engine = _aux_swap(engine, mode="suggest", tag=tag)
+    engine.max_wall_s = int(wall_s)
+    if not engine.is_available():
         return {"text": "", "error": "the background engine is not ready (Models page)"}
     spec = aux_engine.read_spec(tag=tag)
-    out, err, usage = "", "", {"input": 0, "output": 0}
-    async for ev in cli.query(prompt):
-        kind = ev.get("type")
-        if kind == "final":
-            out = ev.get("content", "") or out
-            usage["input"] += int(ev.get("tokens_in") or 0)
-            usage["output"] += int(ev.get("tokens_out") or 0)
-        elif kind == "usage":
-            usage["input"] += int(ev.get("input") or 0)
-            usage["output"] += int(ev.get("output") or 0)
+    report, failure = "", ""
+    tokens_in = tokens_out = 0
+    async for event in engine.query(prompt):
+        kind = event.get("type")
+        if kind == "usage":
+            tokens_in += int(event.get("input") or 0)
+            tokens_out += int(event.get("output") or 0)
+        elif kind == "final":
+            report = event.get("content", "") or report
+            tokens_in += int(event.get("tokens_in") or 0)
+            tokens_out += int(event.get("tokens_out") or 0)
         elif kind == "error":
-            err = str(ev.get("content") or "") or err
-    label = " ".join(x for x in (str(spec.get("provider") or ""), str(spec.get("model") or "")) if x)
-    return {"text": out, "error": err, "model": label, "usage": usage}
+            failure = str(event.get("content") or "") or failure
+    model_label = " ".join(part for part in (str(spec.get("provider") or ""), str(spec.get("model") or "")) if part)
+    return {
+        "text": report,
+        "error": failure,
+        "model": model_label,
+        "usage": {"input": tokens_in, "output": tokens_out},
+    }
 
 
-import scout as _scout_mod   # noqa: E402 - the hub lists naota_scout only once a runner exists
+import scout as _scout_mod   # noqa: E402 - naota_scout shows up in the hub only after a runner is set
 _scout_mod.configure(_scout_run)
 
 
-reminders_feature = reminders_mod.register(app, reminders_mod.RemindersDeps(
-    brain_root=_brain_root,
-    atomic_write_text=_atomic_write_text,
-    send_telegram=_bao_nhac_hen,
-    notify_ready=_notify_ready,
-    build_system_prompt=_background_system_prompt,   # 2026-11-15: Settings pin or the task's language, not vi
-    aux_model=_aux_model,
-    aux_swap=_aux_swap,
-    safe_tools=SAFE_FILE_TOOLS,
-    readonly_tools=READONLY_TOOLS,
-    scheduler_brains=_background_brains,
-    register_brain=_register_outside_brain,
-    apply_mcp=_apply_mcp,                 # nhắc mode 'task' ĐỌC được dữ liệu thật qua MCP
-    mcp_allow_patterns=_loop_mcp_allow,
-    make_voice=lambda brain, text: _voice_note_rel(brain, text),
-    send_file=lambda chat_id, path, brain: _send_voice_file(chat_id, path, brain),
-    build_agent_prompt=_background_agent_prompt,          # made in a partner chat -> runs as that assistant
-    finish_agent_run=_finish_background_agent_run,
-    # ...on its own model and effort. A lambda: `_agent_job_spec` is defined further down.
-    agent_job_spec=lambda brain, slug: _agent_job_spec(brain, slug, tag="reminder"),
-    aux_swap_spec=_aux_swap_spec,
-))
+reminders_feature = reminders_mod.register(
+    app,
+    reminders_mod.RemindersDeps(
+        brain_root=_brain_root,
+        atomic_write_text=_atomic_write_text,
+        register_brain=_register_outside_brain,
+        scheduler_brains=_background_brains,
+        send_telegram=_bao_nhac_hen,
+        notify_ready=_notify_ready,
+        # Settings language pin, or the reminder's own language.
+        build_system_prompt=_background_system_prompt,
+        aux_model=_aux_model,
+        aux_swap=_aux_swap,
+        aux_swap_spec=_aux_swap_spec,
+        safe_tools=SAFE_FILE_TOOLS,
+        readonly_tools=READONLY_TOOLS,
+        # task-mode reminders read real data through the MCP hub
+        apply_mcp=_apply_mcp,
+        mcp_allow_patterns=_loop_mcp_allow,
+        make_voice=lambda brain, text: _voice_note_rel(brain, text),
+        send_file=lambda chat_id, path, brain: _send_voice_file(chat_id, path, brain),
+        # A reminder made in a partner chat runs as that assistant, with its own model and
+        # effort (lambda because _agent_job_spec is defined later in this file).
+        build_agent_prompt=_background_agent_prompt,
+        finish_agent_run=_finish_background_agent_run,
+        agent_job_spec=lambda brain, slug: _agent_job_spec(brain, slug, tag="reminder"),
+    ),
+)
+
+
+def _webhook_brain_visible(brain) -> bool:
+    """A webhook's brain is usable when it is the default brain or its folder still exists.
+    A deleted folder must never silently fall back to the default brain's tools or plugins."""
+    return not brain or brain == "brain" or os.path.isdir(brain)
 
 
 async def _webhook_run_workflow(brain, slug, prompt, level):
-    """Webhook target "workflow": same permission ladder as a reminder (suggest reads, auto adds
-    file writes, full has every tool), and the same event handling as a Kanban `wf:` route."""
-    tools = None if level == "full" else (SAFE_FILE_TOOLS if level == "auto" else READONLY_TOOLS)
-    result, error, needs_input = "", "", False
+    """Webhook action "workflow". Permissions follow the reminder ladder (suggest: read only,
+    auto: plus file writes, full: every tool); events are read like a Kanban `wf:` route.
+    Returns (result, error, needs_input)."""
     if turn_context.current() is None:
-        # A webhook runs as a background job, never as the owner's chat (owner-only tools such as the Mine tab read the
-        # turn to tell them apart). Same as reminders._run_task for the webhook "task" action.
-        tok = turn_context.bind(turn_context.make("background"))
+        # Always a background turn, never the owner's chat: owner-only tools (the Mine tab)
+        # check the turn kind. reminders._run_task does the same for the "task" action.
+        token = turn_context.bind(turn_context.make("background"))
         try:
             return await _webhook_run_workflow(brain, slug, prompt, level)
         finally:
-            turn_context.reset(tok)
-    async for ev in execute_workflow(_brain_root(brain), slug, prompt, tools, source="webhook", mode=level):
-        kind = ev.get("type")
+            turn_context.reset(token)
+    if level == "full":
+        allowed = None
+    elif level == "auto":
+        allowed = SAFE_FILE_TOOLS
+    else:
+        allowed = READONLY_TOOLS
+    answer, failure, waiting = "", "", False
+    async for event in execute_workflow(_brain_root(brain), slug, prompt, allowed, source="webhook", mode=level):
+        kind = event.get("type")
         if kind == "done":
-            result = ev.get("result") or result
-        elif tasks_mod.workflow_stops_for_owner(ev):
-            # A stop for the owner. The step error just before it is the same stop told to the step's row.
-            needs_input, error = True, ""
-            result = (result + "\n" if result else "") + str(
-                ev.get("content") or ev.get("reason") or ev.get("prompt") or ev.get("node") or "")
+            answer = event.get("result") or answer
+        elif tasks_mod.workflow_stops_for_owner(event):
+            # Paused for the owner; the step error right before it describes the same pause.
+            waiting, failure = True, ""
+            why = str(event.get("content") or event.get("reason") or event.get("prompt") or event.get("node") or "")
+            answer = f"{answer}\n{why}" if answer else why
         elif kind in ("error", "step_error"):
-            error = ev.get("content") or error
-    return result, error, needs_input
+            failure = event.get("content") or failure
+    return answer, failure, waiting
 
 
 async def _webhook_call_tool(brain, level, name, args):
-    """M4: a webhook `tool` action through the hub dispatcher, at the webhook's level: the same permission guard,
-    connection limits, rate limit and audit as any background run. No model is involved."""
-    if brain and brain != "brain" and not os.path.isdir(brain):
-        # The hook's brain folder is gone: never fall back to the default brain's tools and files.
+    """Webhook action "tool": one direct call through the hub dispatcher at the hook's level,
+    with the usual permission guard, connection limits, rate limit and audit. No model."""
+    if not _webhook_brain_visible(brain):
         return "ERROR: the webhook's brain folder no longer exists"
     _, route = await mcp_hub.discover_all(level, vault_root=str(_brain_root(brain)), include_plugins=True)
-    if name not in route and mcp_hub._LAZY_RUN in route:
-        # Lazy menu on: the tool is behind naota_run_tool, which calls the same guarded route.
-        return str(await mcp_client.call_route(route, mcp_hub._LAZY_RUN, {"name": name, "args": args or {}}))
-    return str(await mcp_client.call_route(route, name, args or {}))
+    payload = args or {}
+    lazy = mcp_hub._LAZY_RUN
+    if name not in route and lazy in route:
+        # Lazy tool menu: the tool sits behind naota_run_tool, which uses the same guarded route.
+        return str(await mcp_client.call_route(route, lazy, {"name": name, "args": payload}))
+    return str(await mcp_client.call_route(route, name, payload))
 
 
 async def _webhook_list_tools(brain, level):
-    """The tools a webhook may run directly, the hub's full list at the hook's level (no lazy tier)."""
-    if brain and brain != "brain" and not os.path.isdir(brain):
+    """Every hub tool a webhook may call directly at its level (the full list, no lazy tier)."""
+    if not _webhook_brain_visible(brain):
         return []
-    specs, _ = await mcp_hub.discover_all(level, vault_root=str(_brain_root(brain)), include_plugins=True,
-                                          tool_allowlist=("*",))
-    return specs
+    found, _ = await mcp_hub.discover_all(
+        level, vault_root=str(_brain_root(brain)), include_plugins=True, tool_allowlist=("*",)
+    )
+    return found
 
 
 async def _webhook_send(chat_id, text, viec=None, web="", brain="", dedup=""):
-    return await _notify_owner(chat_id, text, kind="report", source="webhook",
-                               viec=viec, web=web, brain=brain, dedup=dedup)
+    return await _notify_owner(
+        chat_id, text, source="webhook", kind="report", viec=viec, web=web, brain=brain, dedup=dedup
+    )
 
 
-webhook_feature = webhook_lazy.register(app, dict(
-    state_dir=lambda: cfgmod.STATE_DIR,
-    run_task=lambda brain, text, level: reminders_feature._run_task(
-        brain, text, level, intro=__import__("webhook_triggers").TASK_INTRO),
-    run_workflow=_webhook_run_workflow,
-    send=_webhook_send,
-    base_url=lambda request: web_security.external_base(
-        request.url.scheme, request.url.netloc,
-        request.headers.get("x-forwarded-proto", ""), request.headers.get("x-forwarded-host", "")),
-    workflow_exists=lambda brain, slug: (_workflows_dir(brain) / f"{slug}.md").is_file(),
-    atomic_write_text=_atomic_write_text,
-    # M3: a webhook action can name a plugin's webhook handler; only plugins visible to that hook's brain are found.
-    # A brain folder that is gone gives None (bundled, pack and global plugins only), never the default brain's plugins.
-    plugin_handler=lambda brain, slug, name: plugins_host.find_webhook_handler(
-        (str(_brain_root(brain)) if (not brain or brain == "brain" or os.path.isdir(brain)) else None), slug, name),
-    call_tool=_webhook_call_tool,
-    list_tools=_webhook_list_tools,
-    brain_exists=lambda brain: (not brain or brain == "brain" or os.path.isdir(brain)),
-))
+def _webhook_task(brain, text, level):
+    """Webhook action "task": a one-off background run, introduced as coming from a webhook."""
+    import webhook_triggers
+
+    return reminders_feature._run_task(brain, text, level, intro=webhook_triggers.TASK_INTRO)
+
+
+def _webhook_base_url(request):
+    """Public base URL of this server as the caller sees it (proxy headers honoured)."""
+    headers = request.headers
+    return web_security.external_base(
+        request.url.scheme,
+        request.url.netloc,
+        headers.get("x-forwarded-proto", ""),
+        headers.get("x-forwarded-host", ""),
+    )
+
+
+def _webhook_plugin_handler(brain, slug, name):
+    """A plugin's webhook handler as seen from the hook's brain. A missing brain folder looks
+    only at bundled, pack and global plugins (vault None), never the default brain's."""
+    vault = str(_brain_root(brain)) if _webhook_brain_visible(brain) else None
+    return plugins_host.find_webhook_handler(vault, slug, name)
+
+
+webhook_feature = webhook_lazy.register(
+    app,
+    {
+        "state_dir": lambda: cfgmod.STATE_DIR,
+        "atomic_write_text": _atomic_write_text,
+        "run_task": _webhook_task,
+        "run_workflow": _webhook_run_workflow,
+        "workflow_exists": lambda brain, slug: (_workflows_dir(brain) / f"{slug}.md").is_file(),
+        "send": _webhook_send,
+        "base_url": _webhook_base_url,
+        "plugin_handler": _webhook_plugin_handler,
+        "call_tool": _webhook_call_tool,
+        "list_tools": _webhook_list_tools,
+        "brain_exists": _webhook_brain_visible,
+    },
+)
 
 
 # ============================================================
-# theo dõi trang web không tốn token (web_watch.py). Mỗi lượt canh chỉ tải trang và so chữ;
-# chỉ khi có chuyện mới mới báo, và chỉ gọi AI khi chủ bật "tóm tắt bằng AI" cho mục đó.
+# Page watches (web_watch.py) cost no tokens: each check downloads the page and compares its
+# text. The owner hears only about real changes, and a model is used only when the owner
+# turned on the AI summary for that watch.
 # ============================================================
 import web_watch
 
 
 async def _watch_send(chat_id, text, viec=None, web="", brain="", dedup=""):
-    # what the owner set a watch up to hear about is urgent, like a reminder; a watch that stopped working
-    # (signed out, paused) is an important connection notice.
-    failed = str((viec or {}).get("status") or "") == "blocked"
-    return await _notify_owner(chat_id, text, kind="report", source="watch",
-                               viec=viec, web=web, brain=brain, dedup=dedup,
-                               group="connection" if failed else "job", level="important" if failed else "urgent")
+    # A change the owner asked to hear about rings like a reminder ("urgent"); a watch that
+    # stopped working (signed out, paused) is an "important" connection notice instead.
+    broken = str((viec or {}).get("status") or "") == "blocked"
+    group, level = ("connection", "important") if broken else ("job", "urgent")
+    return await _notify_owner(
+        chat_id, text, kind="report", source="watch", viec=viec, web=web, brain=brain, dedup=dedup,
+        group=group, level=level,
+    )
 
 
 async def _watch_summarize(prompt: str) -> str:
-    """Tóm tắt một thay đổi: model nền, CHỈ CHỮ, thư mục rỗng, không MCP (nội dung trang là dữ liệu lạ)."""
-    if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
-        raise RuntimeError("NAOTA_NO_REAL_JUDGE_ENGINE")
-    cli = _reply_policy_sandbox_engine("Bạn tóm tắt ngắn một thay đổi trên trang web cho chủ shop. Chỉ trả lời "
-                                       "bằng chữ, 1-3 câu.", "web-watch-summary", cwd_name="web_watch_cwd")
-    base = cli
-    cli = aux_engine.strip_tools(_aux_swap(cli, mode="suggest", tag="web-watch-summary"), base)
-    if not cli.is_available():
-        raise RuntimeError("background engine not ready")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    return final
+    """One to three sentences on what changed on a watched page (page text is untrusted)."""
+    return await _sandbox_text_turn(
+        prompt,
+        "Bạn tóm tắt ngắn một thay đổi trên trang web cho chủ shop. Chỉ trả lời bằng chữ, 1-3 câu.",
+        "web-watch-summary",
+        "web_watch_cwd",
+    )
 
 
 async def _customer_profile_ask(prompt: str) -> str:
-    """One turn of the BACKGROUND model for a customer profile (`customer_profile.py`): text only, empty folder, no
-    MCP. The prompt holds a stranger's chat messages, so the engine is the judge's sandbox: whatever a message says,
-    the model has nothing to act with."""
-    if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
-        raise RuntimeError("NAOTA_NO_REAL_JUDGE_ENGINE")
-    cli = _reply_policy_sandbox_engine(customer_profile.SYSTEM_PROMPT, "customer-profile",
-                                       cwd_name="customer_profile_cwd")
-    base = cli
-    cli = aux_engine.strip_tools(_aux_swap(cli, mode="suggest", tag="customer-profile"), base)
-    if not cli.is_available():
-        raise RuntimeError("background engine not ready")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    return final
+    """Customer profile writer (customer_profile.py). The prompt quotes a stranger's chat,
+    hence the sandbox: whatever a message says, the model has nothing to act with."""
+    return await _sandbox_text_turn(
+        prompt, customer_profile.SYSTEM_PROMPT, "customer-profile", "customer_profile_cwd"
+    )
 
 
 async def _order_draft_ask(prompt: str) -> str:
-    """One turn of the BACKGROUND model that fills a draft order from a chat (`order_draft.py`): text only, empty
-    folder, no MCP, same sandbox as the customer profile, because the prompt holds a customer's messages."""
+    """Fill a draft order from a customer's chat (order_draft.py), in the same sandbox as the
+    customer profile because the prompt quotes the customer."""
     import order_draft
-    if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
-        raise RuntimeError("NAOTA_NO_REAL_JUDGE_ENGINE")
-    cli = _reply_policy_sandbox_engine(order_draft.SYSTEM_PROMPT, "order-draft", cwd_name="order_draft_cwd")
-    base = cli
-    cli = aux_engine.strip_tools(_aux_swap(cli, mode="suggest", tag="order-draft"), base)
-    if not cli.is_available():
-        raise RuntimeError("background engine not ready")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    return final
+
+    return await _sandbox_text_turn(prompt, order_draft.SYSTEM_PROMPT, "order-draft", "order_draft_cwd")
 
 
 async def _order_pos_specs(brain):
-    """The tools of the chat's brain at the owner's level (full): the owner taps "Gửi sang POS" for one approved draft
-    order (order_push.py picks the order-creating ones). Same list a webhook's direct tool sees."""
+    """Hub tools of the chat's brain at the owner's (full) level, for "Gửi sang POS" on an
+    approved draft order; order_push.py picks the order-creating ones from this list."""
     return await _webhook_list_tools(brain, "full")
 
 
 async def _order_pos_call(brain, name, args):
-    """One direct call of the POS's order tool for the owner's approved draft: through the hub dispatcher, with its
-    permission guard, connection limits and audit, no model."""
+    """Call the POS order tool once for an approved draft: hub dispatcher, its guard, limits
+    and audit included, no model."""
     return await _webhook_call_tool(brain, "full", name, args)
 
 
-watch_feature = web_watch.register(app, web_watch.WebWatchDeps(
-    state_dir=lambda: cfgmod.STATE_DIR,
-    brain_root=lambda b: str(Path(_brain_root(b)).resolve()),
-    send=_watch_send,
-    summarize=_watch_summarize,
-    channels=_kenh_con_thieu,
-))
+watch_feature = web_watch.register(
+    app,
+    web_watch.WebWatchDeps(
+        state_dir=lambda: cfgmod.STATE_DIR,
+        brain_root=lambda name: str(Path(_brain_root(name)).resolve()),
+        summarize=_watch_summarize,
+        send=_watch_send,
+        channels=_kenh_con_thieu,
+    ),
+)
 
-# stats for both tabs of the Tasks page (task_stats.py): what Naota did next to what the owner did.
+# Numbers for both tabs of the Tasks page (task_stats.py): Naota's work beside the owner's.
 import task_stats  # noqa: E402
 
 
 def _stats_agent_names(brain: str) -> dict:
+    """slug -> display name of every agent in the brain; {} when the index cannot be read."""
     try:
-        return {a.get("slug"): a.get("name") or a.get("slug") for a in agents_index(brain, kem_prompt=False) if a.get("slug")}
+        names = {}
+        for agent in agents_index(brain, kem_prompt=False):
+            slug = agent.get("slug")
+            if slug:
+                names[slug] = agent.get("name") or slug
+        return names
     except Exception:
         return {}
 
 
-# which chatbot made a job (bot_jobs.py), so the Tasks page and its stats show a bot's jobs under it.
+# Which chatbot created a job (bot_jobs.py), so the Tasks page and its numbers group it under that bot.
 import bot_jobs  # noqa: E402
 
-bot_jobs_feature = bot_jobs.register(app, bot_jobs.BotJobsDeps(
-    brain_root=_brain_root, list_bots=chatbot_store.list_bots, turns=chatbot_log._nap,
-    task_store=lambda: tasks_feature.store, loops=loop_feature.list_loops), tz=reminders_mod.VN_TZ)
+bot_jobs_feature = bot_jobs.register(
+    app,
+    bot_jobs.BotJobsDeps(
+        brain_root=_brain_root,
+        list_bots=chatbot_store.list_bots,
+        turns=chatbot_log._nap,
+        loops=loop_feature.list_loops,
+        task_store=lambda: tasks_feature.store,
+    ),
+    tz=reminders_mod.VN_TZ,
+)
 
-task_stats_feature = task_stats.register(app, task_stats.TaskStatsDeps(
-    brain_root=_brain_root, my_tasks=lambda: my_tasks_feature, task_store=lambda: tasks_feature.store,
-    tz=reminders_mod.VN_TZ, agent_names=_stats_agent_names, bot_jobs=bot_jobs_feature.map))
+task_stats_feature = task_stats.register(
+    app,
+    task_stats.TaskStatsDeps(
+        brain_root=_brain_root,
+        task_store=lambda: tasks_feature.store,
+        my_tasks=lambda: my_tasks_feature,
+        agent_names=_stats_agent_names,
+        bot_jobs=bot_jobs_feature.map,
+        tz=reminders_mod.VN_TZ,
+    ),
+)
 
-# login vault (login_vault.py). The owner's sign-in cookies, encrypted, reused by naota_login and by
-# page watches. Its routes need a real dashboard session: an API token can neither read nor add a sign-in.
-# A sign-in can also go into the Playwright browser (browser_login.py); switching one off or deleting
-# it takes it out of that browser again.
+# Login vault (login_vault.py): the owner's sign-in cookies, stored encrypted, reused by
+# naota_login and by page watches. Its routes demand a real dashboard session, so an API token
+# can neither read nor add a sign-in. A sign-in may also be loaded into the Playwright browser
+# (browser_login.py); disabling or deleting it removes it from that browser as well.
 import browser_login  # noqa: E402
 import login_vault  # noqa: E402
 
-login_vault.register(app, login_vault.LoginVaultDeps(
-    state_dir=lambda: cfgmod.STATE_DIR,
-    has_session=lambda r: cfgmod.valid_session(r.cookies.get("naota_session", "")),
-    fetch=web_watch.fetch,
-    forget_browser=browser_login.forget,
-))
+
+def _vault_has_session(request) -> bool:
+    return cfgmod.valid_session(request.cookies.get("naota_session", ""))
+
+
+login_vault.register(
+    app,
+    login_vault.LoginVaultDeps(
+        state_dir=lambda: cfgmod.STATE_DIR,
+        has_session=_vault_has_session,
+        forget_browser=browser_login.forget,
+        fetch=web_watch.fetch,
+    ),
+)
 
 
 # ============================================================
-# a broken background run reaches Naota Core (incident_desk.py), plus the read-only health scan
-# (sentinel.py). Idea from OpenMausBot's team incidents and Sentinel.
+# Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to
+# it, a read-only health scan of every store (sentinel.py). Inspired by the team incidents
+# and Sentinel ideas of OpenMausBot.
 # ============================================================
 async def _incident_ask(prompt: str) -> str:
-    """Triage turn: the background model, TEXT ONLY, empty folder, no MCP (the report quotes error text an outsider
-    may have shaped). Raises when no engine is ready, and in tests (same switch as the group judge)."""
-    if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
-        raise RuntimeError("NAOTA_NO_REAL_JUDGE_ENGINE")
-    cli = _reply_policy_sandbox_engine("Bạn phân loại sự cố của việc nền. Chỉ trả về đúng một dòng JSON được yêu "
-                                       "cầu, không thêm lời dẫn.", "incident-triage", cwd_name="incident_cwd")
-    base = cli
-    cli = aux_engine.strip_tools(_aux_swap(cli, mode="suggest", tag="incident-triage"), base)
-    if not cli.is_available():
-        raise RuntimeError("background engine not ready")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    return final
+    """Incident triage, one JSON line. The report may quote error text shaped by an outsider,
+    so it runs in the text-only sandbox."""
+    return await _sandbox_text_turn(
+        prompt,
+        "Bạn phân loại sự cố của việc nền. Chỉ trả về đúng một dòng JSON được yêu cầu, không thêm lời dẫn.",
+        "incident-triage",
+        "incident_cwd",
+    )
 
 
 async def _incident_post(brain: str, text: str, chat: str = "") -> None:
-    # Empty chat id: the brain's Naota Core chat, the inbox and the owner's Telegram (_report_route).
-    # `chat` is the chat the broken job came from (a partner chat, a Telegram id): the notice goes there, and a
-    # deleted chat falls back to Naota Core (_report_route, lost_origin).
-    # A failure that needs the owner is urgent: Naota Core rings only urgent notices by default, so at "important" a
-    # broken job never reached the owner's Telegram on a fresh install. The owner can still mute the group.
-    await _notify_owner(chat, text, kind="report", source="incident", brain=brain,
-                        level="urgent" if text.startswith("⚠") else "info",
-                        viec={"kind": "incident", "status": "failed" if text.startswith("⚠") else "done",
-                              "title": text[:120], "id": ""})
-    # A job made in a web chat (or someone else's channel) reports its failures there only, so the owner away from
-    # the computer never heard. A failure that needs them also goes to their own Telegram, once.
-    if text.startswith("⚠") and chat and chat != _owner_telegram_id():
-        ok, why = await _alert_owner_telegram(text, source="incident", level="urgent")
-        if not ok and why not in ("no_owner_telegram", "filtered"):
-            print(f"[incident] Telegram copy not sent: {why}", file=sys.stderr)
+    """Deliver an incident notice.
+
+    `chat` is where the broken job came from (a partner chat, a Telegram id); empty means the
+    brain's Naota Core chat plus inbox and the owner's Telegram, and a deleted chat falls back
+    to Naota Core (both handled by _report_route). Notices starting with the warning sign need
+    the owner, so they ring as "urgent": Naota Core only rings for urgent notices by default."""
+    needs_owner = text.startswith("⚠")
+    card = {"kind": "incident", "id": "", "title": text[:120], "status": "failed" if needs_owner else "done"}
+    await _notify_owner(chat, text, source="incident", kind="report", brain=brain,
+                        level="urgent" if needs_owner else "info", viec=card)
+    if not needs_owner or not chat or chat == _owner_telegram_id():
+        return
+    # The job reported to some other chat (web chat, another channel), which the owner may not
+    # be watching: send one extra copy to the owner's own Telegram.
+    sent, reason = await _alert_owner_telegram(text, source="incident", level="urgent")
+    if not sent and reason not in ("no_owner_telegram", "filtered"):
+        print(f"[incident] Telegram copy not sent: {reason}", file=sys.stderr)
 
 
 async def _incident_retry_kanban(inc: dict) -> tuple:
-    ok = tasks_feature.store.move(str(inc.get("ref") or ""), "ready", "incident retry by Naota Core")
-    return bool(ok), "moved back to ready" if ok else "could not move the job"
+    moved = tasks_feature.store.move(str(inc.get("ref") or ""), "ready", "incident retry by Naota Core")
+    if moved:
+        return True, "moved back to ready"
+    return False, "could not move the job"
 
 
 async def _incident_retry_reminder(inc: dict) -> tuple:
     brain = str(inc.get("brain") or "brain")
-    rem = next((r for r in reminders_feature._load(brain).get("reminders", [])
-                if r.get("id") == inc.get("ref")), None)
-    if rem is None or rem.get("mode") != "task":
+    wanted = inc.get("ref")
+    found = None
+    for item in reminders_feature._load(brain).get("reminders", []):
+        if item.get("id") == wanted:
+            found = item
+            break
+    if found is None or found.get("mode") != "task":
         return False, "reminder not found"
-    run = dict(rem)
-    if rem.get("last_slot") and not rem.get("retry_of"):
-        # Re-run the firing that failed, not the next one: same once-only ledger key, so an outside
-        # action that already went through is not sent twice, and a retry number past the automatic
-        # ones so it gets its own inbox entry and schedules no further retries.
-        run["retry_of"] = rem["last_slot"]
-        run["retry_count"] = len(reminders_mod.RETRY_DELAYS_S) + 1
-    reminders_feature._chay_nen(brain, run)
+    job = dict(found)
+    if found.get("last_slot") and not found.get("retry_of"):
+        # Replay the firing that failed rather than the next one. Reusing its slot keeps the
+        # once-only ledger key, so an outside action that already happened is not repeated; a
+        # retry number beyond the automatic ones gives it its own inbox entry and no more retries.
+        job["retry_of"] = found["last_slot"]
+        job["retry_count"] = len(reminders_mod.RETRY_DELAYS_S) + 1
+    reminders_feature._chay_nen(brain, job)
     return True, "reminder fired again"
 
 
-incident_desk = incident_desk_mod.IncidentDesk(incident_desk_mod.IncidentDeps(
-    state_dir=lambda: cfgmod.STATE_DIR,
-    ask=_incident_ask,
-    post=_incident_post,
-    retry={"kanban": _incident_retry_kanban, "reminder": _incident_retry_reminder},
-    enabled=lambda: bool((cfgmod.read_settings().get("incidents") or {}).get("enabled", True)),
-    atomic_write_text=_atomic_write_text,
-))
-for _feat in (tasks_feature, loop_feature, reminders_feature, webhook_feature):
-    _feat.deps.incident_hook = incident_desk.report
+def _incidents_enabled() -> bool:
+    section = cfgmod.read_settings().get("incidents") or {}
+    return bool(section.get("enabled", True))
+
+
+incident_desk = incident_desk_mod.IncidentDesk(
+    incident_desk_mod.IncidentDeps(
+        state_dir=lambda: cfgmod.STATE_DIR,
+        atomic_write_text=_atomic_write_text,
+        enabled=_incidents_enabled,
+        ask=_incident_ask,
+        post=_incident_post,
+        retry={"reminder": _incident_retry_reminder, "kanban": _incident_retry_kanban},
+    )
+)
+for _feature_with_incidents in (tasks_feature, loop_feature, reminders_feature, webhook_feature):
+    _feature_with_incidents.deps.incident_hook = incident_desk.report
 
 
 @app.get("/incidents")
 async def incidents_list(brain: str = "", limit: int = 50):
-    return {"ok": True, "incidents": incident_desk.list(brain, limit)}
+    rows = incident_desk.list(brain, limit)
+    return {"ok": True, "incidents": rows}
 
 
 @app.post("/incidents/resolve")
 async def incidents_resolve(payload: dict = Body(None)):
-    return {"ok": incident_desk.resolve(str((payload or {}).get("id") or ""))}
+    incident_id = str((payload or {}).get("id") or "")
+    return {"ok": incident_desk.resolve(incident_id)}
 
 
 @app.get("/sentinel/scan")
 async def sentinel_scan(hours: float = 24):
-    """Read-only health scan of every store (no model). Same code as `python tools/sentinel.py`."""
-    brains = []
+    """Health scan of every store, read only and model free (same as `python tools/sentinel.py`)."""
+    folders = []
     try:
-        for b in (await asyncio.to_thread(_list_brains_sync)).get("brains", []):
-            if b.get("path"):
-                brains.append(Path(b["path"]))
+        listing = await asyncio.to_thread(_list_brains_sync)
+        folders = [Path(item["path"]) for item in listing.get("brains", []) if item.get("path")]
     except Exception:
-        pass
-    hours = max(1.0, min(float(hours or 24), 24 * 14))
-    return await asyncio.to_thread(sentinel.scan, cfgmod.STATE_DIR, brains, None, hours * 3600)
+        folders = []
+    window_h = min(max(float(hours or 24), 1.0), 24 * 14)
+    return await asyncio.to_thread(sentinel.scan, cfgmod.STATE_DIR, folders, None, window_h * 3600)
 
 
-# keep the prompt cache of a Claude Code chat warm across a short break. OFF unless switched on.
+# Keep a Claude Code chat's prompt cache warm through a short pause. Off until switched on.
 def _keepwarm_cfg() -> dict:
     return dict(cfgmod.read_settings().get("cache_keepwarm") or {})
 
 
+def _keepwarm_window() -> int:
+    return int(_keepwarm_cfg().get("window_min") or cache_keepwarm.DEFAULT_WINDOW_MIN)
+
+
 _KEEPWARM = cache_keepwarm.KeepWarm(
     enabled=lambda: bool(_keepwarm_cfg().get("enabled", False)),
-    window_min=lambda: int(_keepwarm_cfg().get("window_min") or cache_keepwarm.DEFAULT_WINDOW_MIN),
-    busy=lambda sid: luot_dang_chay.has_turn(f"{WEB_CHAT_PREFIX}{sid}"),
+    window_min=_keepwarm_window,
+    busy=lambda sid: luot_dang_chay.has_turn(WEB_CHAT_PREFIX + sid),
 )
 
 
 def _cold_cache_decision(store, conv_sid: str, context_tokens, row: dict, keepwarm: bool = False) -> dict:
-    """The cold-cache rule for one subscription chat turn (compaction.cold_cache_rotates).
+    """Apply compaction.cold_cache_rotates to one subscription chat turn.
 
-    Returns {} to keep the native thread, or {"idle_min", "saving"} when the thread should be re-seeded from the
-    transcript because its cache has gone cold. Idle time runs from the newest assistant message, or from the last
-    warm keep-warm ping when `keepwarm` (only Claude Code chats have keep-warm windows). Env `NAOTA_COLD_ROTATE=0`
-    switches the rule off for a machine that wants the old behaviour; there is no setting on screen, by design.
-    Never raises: any failure keeps the thread."""
+    {} keeps the native thread. {"idle_min", "saving"} means the cache has gone cold and the
+    thread should be re-seeded from the transcript. Idle time counts from the newest assistant
+    reply, or from the last successful keep-warm ping when `keepwarm` is set (only Claude Code
+    chats have those). NAOTA_COLD_ROTATE=0 turns the rule off on a machine; on purpose there is
+    no on-screen setting. Any error keeps the thread."""
     if str(os.environ.get("NAOTA_COLD_ROTATE", "1")).strip().lower() in ("0", "false", "off", "no"):
         return {}
+    meta = row or {}
     try:
-        last_reply, chars = store.reply_activity(conv_sid)
-        last = max(float(last_reply or 0), _KEEPWARM.last_warm(conv_sid) if keepwarm else 0.0)
-        if last <= 0:
+        replied_at, chars = store.reply_activity(conv_sid)
+        warmed_at = _KEEPWARM.last_warm(conv_sid) if keepwarm else 0.0
+        since = max(float(replied_at or 0), warmed_at)
+        if since <= 0:
             return {}
-        idle = time.time() - last
-        if not compaction.cold_cache_rotates(context_tokens, idle, chars, msg_count=(row or {}).get("msg_count"),
-                                             rotated_at=(row or {}).get("thread_rotated_msg")):
+        idle_s = time.time() - since
+        rotate = compaction.cold_cache_rotates(
+            context_tokens, idle_s, chars,
+            msg_count=meta.get("msg_count"), rotated_at=meta.get("thread_rotated_msg"),
+        )
+        if not rotate:
             return {}
-        return {"idle_min": int(idle // 60), "saving": compaction.cold_cache_saving(context_tokens, chars)}
-    except Exception as e:  # noqa: BLE001
-        print(f"[cold-cache] {type(e).__name__}: {e}", file=sys.stderr)
+        return {"idle_min": int(idle_s // 60), "saving": compaction.cold_cache_saving(context_tokens, chars)}
+    except Exception as exc:  # noqa: BLE001
+        print(f"[cold-cache] {type(exc).__name__}: {exc}", file=sys.stderr)
         return {}
 
 
 def _cold_cache_note(cold: dict, context_tokens) -> str:
-    """The progress line shown in the chat when the cold-cache rule opened a new thread."""
-    hours = max(1, round((cold.get("idle_min") or 0) / 60))
+    """Chat progress line explaining that a cold cache made Naota open a new thread."""
+    idle_h = max(1, round((cold.get("idle_min") or 0) / 60))
+    size = f"{int(context_tokens or 0):,}"
+    saved = f"{int(cold.get('saving') or 0):,}"
     return localefmt.chu(
-        f"⚙ Chat đã nghỉ khoảng {hours} giờ nên bộ nhớ đệm đã nguội. Naota mở mạch mới từ bản ghi hội thoại "
-        f"thay vì đọc lại cả mạch {int(context_tokens or 0):,} token (đỡ khoảng {int(cold.get('saving') or 0):,} token).",
-        f"⚙ The chat was idle for about {hours} h, so its cache went cold. Naota started a new thread from the saved "
-        f"conversation instead of re-reading the whole {int(context_tokens or 0):,}-token thread "
-        f"(about {int(cold.get('saving') or 0):,} tokens saved).")
+        f"⚙ Chat đã nghỉ khoảng {idle_h} giờ nên bộ nhớ đệm đã nguội. Naota mở mạch mới từ bản ghi hội thoại "
+        f"thay vì đọc lại cả mạch {size} token (đỡ khoảng {saved} token).",
+        f"⚙ The chat was idle for about {idle_h} h, so its cache went cold. Naota started a new thread from the saved "
+        f"conversation instead of re-reading the whole {size}-token thread "
+        f"(about {saved} tokens saved).",
+    )
 
 
 async def _cold_cache_rotate(ws, store, conv_sid: str, runtime_trace, engine: str, context_tokens, row: dict,
                              keepwarm: bool = False) -> bool:
-    """Apply the cold-cache rule to one subscription lane: decide, mark the rotation, record why, and tell the chat.
-    Returns True when the caller must drop its native thread id (each lane clears its own column). Kept out of the
-    turn handler so the lanes stay short (tests/python/test_claude_cli_moi_lai_mach.py reads the Claude lane by size)."""
+    """Cold-cache handling for one subscription lane: decide, mark the thread rotated, log the
+    reason and tell the chat. True means the caller drops its native thread id (each lane owns
+    its column). Lives outside the turn handler so the lanes stay short: the Claude lane's size
+    is checked by tests/python/test_claude_cli_moi_lai_mach.py."""
     cold = await asyncio.to_thread(_cold_cache_decision, store, conv_sid, context_tokens, row, keepwarm)
     if not cold:
         return False
     await asyncio.to_thread(store.mark_thread_rotated, conv_sid)
-    _CONTEXT_RUNTIME.record_runtime_event(
-        runtime_trace, "thread.rotated",
-        {"engine": engine, "reason": "cold_cache", "last_input_tokens": int(context_tokens or 0),
-         "idle_min": cold.get("idle_min", 0), "expected_saving": cold.get("saving", 0)})
-    await ws.send_text(json.dumps({"type": "tool_call", "tool": "naota_nen_mach",
-                                   "content": _cold_cache_note(cold, context_tokens)}))
+    event = {
+        "engine": engine,
+        "reason": "cold_cache",
+        "last_input_tokens": int(context_tokens or 0),
+        "idle_min": cold.get("idle_min", 0),
+        "expected_saving": cold.get("saving", 0),
+    }
+    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "thread.rotated", event)
+    notice = {"type": "tool_call", "tool": "naota_nen_mach", "content": _cold_cache_note(cold, context_tokens)}
+    await ws.send_text(json.dumps(notice))
     return True
 
 
 @app.get("/cache-keepwarm")
 async def cache_keepwarm_get():
-    return {"ok": True, "window_min": int(_keepwarm_cfg().get("window_min") or cache_keepwarm.DEFAULT_WINDOW_MIN),
-            **_KEEPWARM.status()}
+    state = dict(_KEEPWARM.status())
+    return {"ok": True, "window_min": _keepwarm_window(), **state}
 
 
 @app.post("/cache-keepwarm")
 async def cache_keepwarm_set(payload: dict = Body(None)):
-    p = payload or {}
-    cur = _keepwarm_cfg()
-    if "enabled" in p:
-        cur["enabled"] = bool(p.get("enabled"))
-    if p.get("window_min") is not None:
-        cur["window_min"] = max(30, min(int(p.get("window_min") or 120), cache_keepwarm.MAX_WINDOW_MIN))
-    cfgmod.update_settings({"cache_keepwarm": cur})
-    return {"ok": True, **cur}
+    body = payload or {}
+    saved = _keepwarm_cfg()
+    if "enabled" in body:
+        saved["enabled"] = bool(body.get("enabled"))
+    if body.get("window_min") is not None:
+        wanted = int(body.get("window_min") or 120)
+        saved["window_min"] = min(max(wanted, 30), cache_keepwarm.MAX_WINDOW_MIN)
+    cfgmod.update_settings({"cache_keepwarm": saved})
+    return {"ok": True, **saved}
 
 
 def schedules_run_here() -> bool:
-    """False when the owner switched scheduled work off on THIS machine. The flag lives in settings.json, which
-    never syncs, while reminders and loops sync to every machine through the brain repo: without it, a reminder
-    fires once on each machine running Naota."""
+    """Whether scheduled work may fire on this machine. Reminders and loops travel to every
+    machine with the brain repo, but settings.json does not, so the per-machine switch lives
+    there; otherwise one reminder would fire once on every machine running Naota."""
     return not cfgmod.read_settings().get("schedules_off_here")
 
 
@@ -19472,294 +19595,303 @@ async def schedules_this_machine_get():
 
 @app.post("/schedules/this-machine")
 async def schedules_this_machine_set(runs: str = Form("1")):
-    cfgmod.update_settings({"schedules_off_here": runs.strip().lower() not in ("1", "true", "on", "yes")})
+    turned_on = runs.strip().lower() in ("1", "true", "on", "yes")
+    cfgmod.update_settings({"schedules_off_here": not turned_on})
     return {"ok": True, "runs": schedules_run_here()}
 
 
 @app.get("/viec/all")
 async def viec_all():
-    """Performance: the whole scan reads loop files of every brain, so it runs in a worker thread; on the
-    event loop it held up every other request while the Tasks page opened or polled."""
+    """Tasks page overview. Reading every brain's loop files is slow, so it runs in a worker
+    thread; on the event loop it used to stall every other request while the page polled."""
     return await asyncio.to_thread(_viec_all_sync)
 
 
 def _viec_all_sync():
-    """Gộp MỌI brain cho trang Việc: mỗi brain kèm loop + nhắc hẹn đang chờ, mỗi item gắn
-    brain_name/brain_path để nút thao tác (bật/tắt/xoá/chuyển/huỷ) nhắm ĐÚNG brain của chính
-    item, không phải brain đang chọn ở sidebar. Quét list_brains() (KHÔNG chỉ brain đã đăng ký)
-    để thấy cả việc nằm ở brain chưa từng mở trên dashboard - đây là gốc của cái rối 'tạo qua
-    Telegram vào brain mặc định, tìm ở brain khác không thấy'."""
+    """Loops and pending reminders of EVERY brain, for the Tasks page.
+
+    Each item carries brain_name/brain_path, so its buttons (toggle, delete, move, cancel) act
+    on the brain the item lives in, not on the brain picked in the sidebar. Brains are found by
+    listing the folder (not only the registered ones), so work created by Telegram in a brain
+    never opened on the dashboard still shows up."""
     loop_feature.ensure_migrated()
 
-    def _brain_viec(name: str, path: str, is_default: bool) -> dict:
-        try:
-            st_all = loop_feature.read_state(path)
-            loops = []
-            for lp in loop_feature.list_loops(path):
-                v = loop_feature.loop_view(path, lp, st_all)
-                v["brain_name"], v["brain_path"] = name, path
-                loops.append(v)
-        except Exception:
-            loops = []
-        try:
-            rems = []
-            for v in reminders_feature.live_views(path):
-                v["brain_name"], v["brain_path"] = name, path
-                rems.append(v)
-        except Exception:
-            rems = []
-        if loops or rems:
-            loop_feature.register_brain(path)   # brain có việc → scheduler nền quét
-        return {"name": name, "path": path, "is_default": is_default,
-                "loops": loops, "reminders": rems}
+    def tag(view: dict, name: str, path: str) -> dict:
+        view["brain_name"], view["brain_path"] = name, path
+        return view
 
-    # Liệt kê thư mục brain RẺ - KHÔNG dùng list_brains() vì nó đếm note bằng rglob("*.md") quét
-    # CẢ cây mỗi brain (vault lớn = vài giây). Trang Việc không cần số note; đếm làm /viec/all chậm
-    # tới mức reverse proxy trên VPS cắt giữa chừng (504) → dashboard báo "không tải được". Đây là
-    # gốc lỗi VPS khách không hiện mà VPS nhẹ hơn vẫn hiện.
-    base = Path(BRAINS_DIR)
+    def collect(name: str, path: str, is_default: bool) -> dict:
+        try:
+            states = loop_feature.read_state(path)
+            loops = [tag(loop_feature.loop_view(path, lp, states), name, path)
+                     for lp in loop_feature.list_loops(path)]
+        except Exception:
+            loops = []
+        try:
+            pending = [tag(view, name, path) for view in reminders_feature.live_views(path)]
+        except Exception:
+            pending = []
+        if loops or pending:
+            loop_feature.register_brain(path)  # has work, so the background scheduler must visit it
+        return {"name": name, "path": path, "is_default": is_default, "loops": loops, "reminders": pending}
+
+    # The folder is listed directly instead of calling list_brains(): that one counts notes with a
+    # recursive glob over every vault, which on a large brain took seconds and made a VPS reverse
+    # proxy cut /viec/all with a 504, so the Tasks page failed to load. Note counts are not needed here.
+    brains_dir = Path(BRAINS_DIR)
     try:
-        base.mkdir(parents=True, exist_ok=True)
+        brains_dir.mkdir(parents=True, exist_ok=True)
     except Exception:
         pass
     try:
-        default_resolved = _default_brain_dir().resolve()
+        default_dir = _default_brain_dir().resolve()
     except Exception:
-        default_resolved = None
-    out = []
-    seen = set()
+        default_dir = None
     try:
-        brain_dirs = sorted((p for p in base.iterdir() if p.is_dir() and not p.name.startswith(".")),
-                            key=lambda x: x.name.lower())
+        folders = [p for p in brains_dir.iterdir() if p.is_dir() and not p.name.startswith(".")]
+        folders.sort(key=lambda p: p.name.lower())
     except Exception:
-        brain_dirs = []
-    for p in brain_dirs:
-        path = str(p)
+        folders = []
+    listed = []
+    known = set()
+    for folder in folders:
+        is_default = False
         try:
-            rp = p.resolve()
-            seen.add(str(rp))
-            is_def = default_resolved is not None and rp == default_resolved
+            real = folder.resolve()
+            known.add(str(real))
+            is_default = default_dir is not None and real == default_dir
         except Exception:
-            is_def = False
-        out.append(_brain_viec(brain_label.display(p), path, is_def))
+            is_default = False
+        listed.append(collect(brain_label.display(folder), str(folder), is_default))
 
-    # Gộp thêm brain đã ĐĂNG KÝ với scheduler nhưng KHÔNG nằm trong BRAINS_DIR (folder ngoài, hoặc
-    # brain legacy trong loop_config). Trước đây chỉ quét list_brains() nên loop tạo qua chat vào
-    # brain ngoài VẪN CHẠY (scheduler quét) mà KHÔNG hiện ở tab Việc → đúng triệu chứng đã gặp.
+    # Brains registered with the scheduler but living outside BRAINS_DIR (an outside folder, or a
+    # legacy brain from loop_config). Their loops run, so they must be visible too; to avoid
+    # clutter an outside brain is shown only when it actually has work.
     try:
-        extra = loop_feature.scheduler_brains()
+        registered = loop_feature.scheduler_brains()
     except Exception:
-        extra = []
-    for bident in extra:
+        registered = []
+    for ident in registered:
         try:
-            ep = _brain_root(bident)
-            rp = str(Path(ep).resolve())
+            folder = _brain_root(ident)
+            real = str(Path(folder).resolve())
         except Exception:
             continue
-        if rp in seen or not os.path.isdir(ep):
+        if real in known or not os.path.isdir(folder):
             continue
-        seen.add(rp)
-        v = _brain_viec(brain_label.display(ep), ep, False)
-        if v["loops"] or v["reminders"]:   # brain ngoài chỉ hiện khi thực sự có việc (tránh rác)
-            out.append(v)
+        known.add(real)
+        entry = collect(brain_label.display(folder), folder, False)
+        if entry["loops"] or entry["reminders"]:
+            listed.append(entry)
 
-    ready, why = reminders_feature.notify_status()
-    co_ngoai, thieu = _kenh_con_thieu()
-    return {"brains": out, "running": loop_feature.lock.locked(),
-            "running_slug": loop_feature._running[1] if loop_feature._running else "",
-            # "ok" gần như luôn true: hòm thư là kênh mặc định và nó luôn có, nên
-            # kết quả không còn rơi vào hư không. Cái CÒN đáng nói là chưa đấu Telegram/Zalo -
-            # lúc đó kết quả vẫn về hòm thư, chỉ là không tới được ĐIỆN THOẠI khi không mở
-            # dashboard. Đó là một ghi chú, không phải báo động, nên tách hẳn khỏi "error".
-            # "warn" là trường hợp KHÁC nữa: cấu hình đủ nhưng bot đang lỗi thật (token bị thu
-            # hồi, 409...) - không chặn tạo việc (lỗi có thể thoáng qua) nhưng phải nói ra.
-            "notify": {"ok": ready, "error": why, "warn": _notify_live_warn(),
-                       "kenh_ngoai": bool(co_ngoai), "thieu_kenh_ngoai": thieu}}
+    ready, reason = reminders_feature.notify_status()
+    has_phone, missing = _kenh_con_thieu()
+    running = loop_feature._running
+    # notify.ok is nearly always true now that the inbox always receives results. A missing
+    # Telegram/Zalo is only a note (results do not reach the phone), so it has its own keys
+    # instead of "error". "warn" is a configured bot that is failing right now: shown, never blocking.
+    notify = {
+        "ok": ready,
+        "error": reason,
+        "warn": _notify_live_warn(),
+        "kenh_ngoai": bool(has_phone),
+        "thieu_kenh_ngoai": missing,
+    }
+    return {
+        "brains": listed,
+        "running": loop_feature.lock.locked(),
+        "running_slug": running[1] if running else "",
+        "notify": notify,
+    }
 
 
 # ============================================================
-# VIỆC NỀN CỦA MỘT KHUNG CHAT - dải trạng thái sống trong khung chat
+# Background work of one chat: the live status strip inside the chat window.
 #
-# Lỗi thật đã gặp: "có agent chạy ngầm thì anh cũng không biết là nó đang
-# chạy thật hay không, không giống Claude nếu đang chạy ngầm thì vẫn có báo ở đầu hội thoại".
-# Đúng: trước bản này khung chat KHÔNG hiện một chữ nào về việc nền. Muốn biết phải tự mở
-# trang Việc, mà người dùng thì không có lý do nào để nghĩ là phải mở.
-#
-# Ba kho khác nhau nên phải gom ở đây, không nằm sẵn chỗ nào: việc Kanban (sqlite), loop
-# (file .md trong brain), nhắc hẹn (reminders.json). Cả ba đều tự báo kết quả về khung chat
-# qua `_notify_owner`, nên cả ba đều đáng hiện.
+# Reported by the owner: with an agent working in the background there was no way to tell
+# whether it was really running; the chat said nothing, and nobody thinks of opening the
+# Tasks page. The strip fixes that. Its data comes from three separate stores gathered here:
+# Kanban jobs (sqlite), loops (.md files in the brain) and reminders (reminders.json). All
+# three report back to the chat through `_notify_owner`, so all three belong in the strip.
 # ============================================================
 def _viec_nen_view(brain: str, chat_id: str = "") -> dict:
-    """Khung nhìn việc nền còn sống của một brain, đánh dấu việc thuộc đúng khung chat này."""
+    """Live background work of one brain, with the items that belong to this chat marked."""
     root = _brain_root(brain)
-    try:
-        tasks = tasks_feature.store.list_tasks(root)
-    except Exception:
-        tasks = []
-    try:
-        orchestration = tasks_feature.store.board_mode(root)
-    except Exception:
-        orchestration = "off"
-    try:
-        st_all = loop_feature.read_state(root)
-        loops = [loop_feature.loop_view(root, lp, st_all)
-                 for lp in loop_feature.list_loops(root)]
-    except Exception:
-        loops = []
-    try:
-        rems = reminders_feature.pending_views(root)
-    except Exception:
-        rems = []
-    running_slug = ""
-    try:
-        running_slug = loop_feature._running[1] if loop_feature._running else ""
-    except Exception:
-        pass
-    # Việc nền do bộ não GIỌNG giao: sổ đánh theo mã phiên chat, còn dải trạng thái gọi tới đây
-    # bằng "web:<mã phiên>", nên bóc tiền tố ra mới tra được.
-    vsid = chat_id[len(WEB_CHAT_PREFIX):] if str(chat_id or "").startswith(WEB_CHAT_PREFIX) else ""
-    try:
-        voice_tasks = voice_brain.pending_tasks(vsid) if vsid else []
-    except Exception:
-        voice_tasks = []
-    try:
-        jobs = tien_trinh_nen.dang_chay(brain_root=root)
-    except Exception:
-        jobs = []
+
+    def attempt(read, fallback):
+        try:
+            return read()
+        except Exception:
+            return fallback
+
+    def loop_views():
+        states = loop_feature.read_state(root)
+        return [loop_feature.loop_view(root, lp, states) for lp in loop_feature.list_loops(root)]
+
+    def running_loop():
+        current = loop_feature._running
+        return current[1] if current else ""
+
+    tasks = attempt(lambda: tasks_feature.store.list_tasks(root), [])
+    orchestration = attempt(lambda: tasks_feature.store.board_mode(root), "off")
+    loops = attempt(loop_views, [])
+    pending = attempt(lambda: reminders_feature.pending_views(root), [])
+    running_slug = attempt(running_loop, "")
+    # Jobs handed out by the voice brain are keyed by the bare chat session id, while the
+    # strip asks with "web:<session id>", so the prefix comes off first.
+    voice_sid = chat_id[len(WEB_CHAT_PREFIX):] if str(chat_id or "").startswith(WEB_CHAT_PREFIX) else ""
+    voice_tasks = attempt(lambda: voice_brain.pending_tasks(voice_sid), []) if voice_sid else []
+    jobs = attempt(lambda: tien_trinh_nen.dang_chay(brain_root=root), [])
     return background_status.active_view(
-        tasks, loops, rems, chat_id=chat_id,
-        orchestration=orchestration, running_loop=running_slug,
-        voice_tasks=voice_tasks, jobs=jobs,
+        tasks,
+        loops,
+        pending,
+        chat_id=chat_id,
+        orchestration=orchestration,
+        running_loop=running_slug,
+        voice_tasks=voice_tasks,
+        jobs=jobs,
     )
 
 
 @app.get("/background")
 def background_active(brain: str = Query("brain"), chat_id: str = Query("")):
-    """Việc nền đang sống, cho dải trạng thái trong khung chat.
+    """Live background work for the chat's status strip.
 
-    `chat_id`: "web:<mã phiên>" khi gọi từ dashboard. Việc khớp chat_id được đánh dấu `mine`
-    để dải trạng thái nói được "việc CỦA hội thoại này" thay vì gộp chung với việc của người
-    khác - gộp chung thì lại đúng chỗ mù mà endpoint này sinh ra để lấp.
-    """
+    `chat_id` is "web:<session id>" from the dashboard. Matching items come back with `mine`
+    set, so the strip can speak about this conversation's work rather than lumping it together
+    with everyone else's (the very blind spot this endpoint exists to remove)."""
     try:
-        return {"ok": True, **_viec_nen_view(brain, chat_id)}
-    except Exception as e:
-        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=500)
+        view = _viec_nen_view(brain, chat_id)
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, status_code=500)
+    return {"ok": True, **view}
 
 
-# ---- Tiến trình nền engine bỏ lại (tien_trinh_nen) ----
+# ---- Commands an engine leaves running after its turn (tien_trinh_nen) ----
 #
-# Lỗi đã gặp: "Đang render nền, xong mình ghép tiếng và gửi video" rồi im; video
-# xong mà mãi sau mới có ai biết. Hết lượt, nhóm tiến trình của engine còn sống nghĩa là
-# engine đã bỏ lại lệnh chạy ngầm: nhận theo dõi, xong thì báo về và (nếu cần) tự làm tiếp.
+# Seen in the wild: the engine said it was rendering in the background and would send the
+# video when done, then went quiet; the video finished and nobody knew for a long time. If the
+# engine's process group is still alive when the turn ends, it left work running: Naota adopts
+# it, reports when it ends and, when asked to, carries on with the next step.
 
-# Lượt nối tiếp của khung chat web cần chạy như một lượt chat thường của server, mà hàm dựng
-# lượt nằm TRONG handler WebSocket (closure). Mỗi lần một phiên chạy lượt, handler đó để lại một
-# cách mở lượt nối tiếp ở đây. Closure vẫn chạy được sau khi socket đóng (limit_resume dựa đúng
-# vào điều này). Máy chủ khởi động lại thì sổ rỗng: khi đó chỉ báo và mời nhắn "làm tiếp".
+# A follow-up turn of a web chat must run like any server chat turn, but the turn builder lives
+# inside the WebSocket handler (a closure). Each time a session runs a turn, its handler stores
+# here a way to start a follow-up; the closure still works after the socket closes (limit_resume
+# relies on the same thing). After a server restart this map is empty: then Naota only reports
+# and suggests typing "làm tiếp".
 _NOI_TIEP_WEB: dict = {}
-# Độ sâu của lượt nối tiếp ĐANG chạy theo phiên, để chuỗi nối tiếp có trần.
+# Depth of the follow-up currently running, per session, so a chain of follow-ups has a ceiling.
 _DO_SAU_NOI_TIEP: dict = {}
 
 
 def _link_file_trong_brain(brain_root: str, path: str) -> str:
-    """Đường dẫn file -> link markdown khung chat mở được (tương đối với brain), hoặc `path`."""
+    """A markdown link the chat can open (relative to the brain); `path` in backticks otherwise."""
     try:
-        p = Path(path).resolve()
-        rel = p.relative_to(Path(brain_root).resolve())
-        return f"[{p.name}]({rel.as_posix()})"
+        target = Path(path).resolve()
+        inside = target.relative_to(Path(brain_root).resolve()).as_posix()
     except Exception:
         return f"`{path}`"
+    return f"[{target.name}]({inside})"
 
 
 async def _nhan_nuoi_tien_trinh(tag: str, brain: str, owner_chat: str, final_text: str,
                                 do_sau: int = 0, tu_lam_tiep: bool = True) -> str:
-    """Hết lượt: engine còn để lại lệnh chạy ngầm thì nhận theo dõi. Trả câu báo cho khung chat
-    (rỗng = không có gì chạy ngầm). Không bao giờ ném: lỗi ở đây không được làm hỏng lượt."""
+    """At the end of a turn, adopt whatever the engine left running in the background.
+
+    Returns the line to show in the chat ("" when nothing was left). Never raises: a failure
+    here must not spoil the turn."""
     try:
-        # Còn nhóm sống thì đợi một nhịp ân hạn: tiến trình phụ của engine (MCP stdio) hay nán
-        # lại vài trăm mili giây rồi mới thoát; nhận nuôi ngay là báo nhầm. Không có gì sống
-        # thì không đợi, lượt thường không chậm thêm chút nào.
-        # An engine that answered before exiting (Antigravity) is waited for first, so its own
-        # shutdown is never taken for left-behind work. The answer is already on screen by now.
+        # An engine that answers before exiting (Antigravity) is waited for first, so its own
+        # shutdown is not mistaken for leftover work; the answer is already on screen anyway.
         await asyncio.to_thread(tien_trinh_nen.wait_engine_exit, tag)
         if tien_trinh_nen.co_nhom_song(tag):
+            # Helper processes (MCP stdio servers) linger a few hundred milliseconds before
+            # exiting; give them a grace period. Turns that left nothing pay no delay.
             await asyncio.sleep(2.0)
-        hua = bool(background_status.detect_promise(final_text or ""))
-        ds = tien_trinh_nen.nhan_nuoi_theo_tag(tag, _brain_root(brain), owner_chat,
-                                               hua=hua, do_sau=do_sau)
-    except Exception as e:
-        print(f"[tien trinh nen] nhận theo dõi lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+        promised = bool(background_status.detect_promise(final_text or ""))
+        adopted = tien_trinh_nen.nhan_nuoi_theo_tag(tag, _brain_root(brain), owner_chat,
+                                                     hua=promised, do_sau=do_sau)
+    except Exception as exc:
+        print(f"[tien trinh nen] nhận theo dõi lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
         return ""
-    if not ds:
+    if not adopted:
         return ""
-    # No personal pronoun: this line does not know how the user and Naota address
-    # each other, and a fixed "mình" reads as Naota forgetting the user's own choice.
-    dong = ["Đang theo dõi việc chạy nền của lượt này:"]
-    for v in ds:
-        dong.append(f"- `{v['mo_ta']}`")
-    tiep = next((v.get("sau_khi_xong") for v in ds if v.get("sau_khi_xong")), "")
-    if tu_lam_tiep and tiep:
-        dong.append(f"\nXong sẽ tự báo về đây rồi làm tiếp: {tiep}")
-    elif tu_lam_tiep and any(v.get("noi_tiep") for v in ds):
-        dong.append("\nXong sẽ tự báo về đây rồi làm nốt phần đã hẹn, không cần hỏi lại.")
+    next_step = ""
+    for item in adopted:
+        if item.get("sau_khi_xong"):
+            next_step = item["sau_khi_xong"]
+            break
+    if tu_lam_tiep and next_step:
+        closing = f"Xong sẽ tự báo về đây rồi làm tiếp: {next_step}"
+    elif tu_lam_tiep and any(item.get("noi_tiep") for item in adopted):
+        closing = "Xong sẽ tự báo về đây rồi làm nốt phần đã hẹn, không cần hỏi lại."
     else:
-        dong.append("\nXong sẽ tự báo về đây, không cần hỏi lại.")
-    return "\n".join(dong)
+        closing = "Xong sẽ tự báo về đây, không cần hỏi lại."
+    # Worded without a personal pronoun: this line cannot know how the user and Naota address
+    # each other, and a fixed "mình" would ignore the user's own choice.
+    listing = "\n".join(f"- `{item['mo_ta']}`" for item in adopted)
+    return f"Đang theo dõi việc chạy nền của lượt này:\n{listing}\n\n{closing}"
 
 
 async def _khi_tien_trinh_xong(v: dict) -> None:
-    """Một việc chạy nền vừa kết thúc: báo đúng người (khung chat + hòm thư + thông báo đẩy),
-    rồi mở lượt nối tiếp nếu lượt trước đã dặn hoặc đã hứa."""
+    """A background command just ended: tell the right person (chat, inbox, push), then start
+    a follow-up turn when the earlier turn asked for one or promised it."""
     owner = str(v.get("chat_id") or "")
     root = str(v.get("brain_root") or "")
-    trang = str(v.get("trang_thai") or "xong")
-    tl = tien_trinh_nen.thoi_luong(float(v.get("ket_thuc") or time.time()) - float(v.get("bat_dau") or time.time()))
-    mo_ta = str(v.get("mo_ta") or "tiến trình nền")
-    files = [_link_file_trong_brain(root, f) for f in (v.get("file_moi") or [])]
-    if trang == "huy":
-        dau, st = f"Đã dừng việc chạy nền sau {tl}.", "cancelled"
-    elif trang == "bo_theo_doi":
-        dau, st = (f"Việc chạy nền vẫn chưa xong sau {tl}, Naota ngừng theo dõi để khỏi treo mãi. "
-                   "Nó vẫn đang chạy trên máy."), "timeout"
+    now = time.time()
+    took = tien_trinh_nen.thoi_luong(float(v.get("ket_thuc") or now) - float(v.get("bat_dau") or now))
+    what = str(v.get("mo_ta") or "tiến trình nền")
+    new_files = list(v.get("file_moi") or [])
+    outcome = str(v.get("trang_thai") or "xong")
+    if outcome == "huy":
+        status, opening = "cancelled", f"Đã dừng việc chạy nền sau {took}."
+    elif outcome == "bo_theo_doi":
+        status = "timeout"
+        opening = (f"Việc chạy nền vẫn chưa xong sau {took}, Naota ngừng theo dõi để khỏi treo mãi. "
+                   "Nó vẫn đang chạy trên máy.")
     else:
-        dau, st = f"Việc chạy nền đã xong sau {tl}.", "done"
-    than = [dau, f"`{mo_ta}`"]
-    if files:
-        than.append("File mới trong thư mục làm việc:\n" + "\n".join(f"- {x}" for x in files))
-    sid = owner[len(WEB_CHAT_PREFIX):] if owner.startswith(WEB_CHAT_PREFIX) else ""
-    do_sau = int(v.get("do_sau") or 0)
-    muon_tiep = st == "done" and bool(v.get("noi_tiep"))
-    runner = _NOI_TIEP_WEB.get(sid) if sid else None
-    se_tiep = muon_tiep and runner is not None and do_sau < tien_trinh_nen.TRAN_NOI_TIEP
-    loi_dan = str(v.get("sau_khi_xong") or "")
-    if se_tiep:
-        than.append("Sẽ làm tiếp phần còn lại ngay bây giờ.")
-    elif muon_tiep:
-        than.append("Nhắn \"làm tiếp\" để làm nốt" + (f": {loi_dan}" if loi_dan else " phần đã hẹn."))
-    text = "\n\n".join(than)
+        status, opening = "done", f"Việc chạy nền đã xong sau {took}."
+    parts = [opening, f"`{what}`"]
+    if new_files:
+        links = "\n".join(f"- {_link_file_trong_brain(root, f)}" for f in new_files)
+        parts.append(f"File mới trong thư mục làm việc:\n{links}")
+    session = owner[len(WEB_CHAT_PREFIX):] if owner.startswith(WEB_CHAT_PREFIX) else ""
+    depth = int(v.get("do_sau") or 0)
+    instruction = str(v.get("sau_khi_xong") or "")
+    wants_more = status == "done" and bool(v.get("noi_tiep"))
+    start_followup = _NOI_TIEP_WEB.get(session) if session else None
+    continuing = wants_more and start_followup is not None and depth < tien_trinh_nen.TRAN_NOI_TIEP
+    if continuing:
+        parts.append("Sẽ làm tiếp phần còn lại ngay bây giờ.")
+    elif wants_more:
+        parts.append(f"Nhắn \"làm tiếp\" để làm nốt: {instruction}" if instruction
+                     else "Nhắn \"làm tiếp\" để làm nốt phần đã hẹn.")
+    job_id = str(v.get("id") or "")
     try:
-        await _notify_owner(owner, text, kind="answer", label="Việc chạy nền", source="job",
-                            viec={"kind": "job", "status": st, "title": mo_ta[:120],
-                                  "id": str(v.get("id") or "")},
-                            brain=root, dedup=f"job:{v.get('id') or ''}:{st}")
-    except Exception as e:
-        print(f"[tien trinh nen] báo lỗi: {type(e).__name__}: {e}", file=sys.stderr)
-    if not se_tiep:
+        await _notify_owner(
+            owner, "\n\n".join(parts), kind="answer", label="Việc chạy nền", source="job",
+            viec={"kind": "job", "status": status, "title": what[:120], "id": job_id},
+            brain=root, dedup=f"job:{job_id}:{status}",
+        )
+    except Exception as exc:
+        print(f"[tien trinh nen] báo lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
+    if not continuing:
         return
-    nhac = [f"{turn_done_notice.FOLLOWUP_HEAD} {mo_ta} (chạy {tl})."]
-    if files:
-        nhac.append("File mới: " + ", ".join(v.get("file_moi") or []))
-    nhac.append("Làm tiếp: " + (loi_dan or "hoàn tất phần việc đã hẹn với người dùng ở lượt trước, "
-                                "tự kiểm tra kết quả rồi gửi kết quả cuối cùng vào khung chat này."))
-    # KHÔNG await: lượt nối tiếp có thể phải đợi phiên rảnh tới 10 phút, mà hàm này đang chạy
-    # trong vòng theo dõi chung của mọi việc nền. Giữ tham chiếu kẻo bộ dọn rác nuốt task.
+    prompt_lines = [f"{turn_done_notice.FOLLOWUP_HEAD} {what} (chạy {took})."]
+    if new_files:
+        prompt_lines.append("File mới: " + ", ".join(new_files))
+    prompt_lines.append("Làm tiếp: " + (instruction or "hoàn tất phần việc đã hẹn với người dùng ở lượt trước, "
+                                         "tự kiểm tra kết quả rồi gửi kết quả cuối cùng vào khung chat này."))
+    # Not awaited: the follow-up may wait up to ten minutes for the session to be free, and this
+    # callback runs inside the shared watcher of all background jobs. The task is kept referenced
+    # so the garbage collector cannot drop it.
     try:
-        t = asyncio.create_task(runner("\n".join(nhac), do_sau + 1))
-        _PUSH_TASKS.add(t)
-        t.add_done_callback(_PUSH_TASKS.discard)
-    except Exception as e:
-        print(f"[tien trinh nen] lượt nối tiếp lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+        followup = asyncio.create_task(start_followup("\n".join(prompt_lines), depth + 1))
+        _PUSH_TASKS.add(followup)
+        followup.add_done_callback(_PUSH_TASKS.discard)
+    except Exception as exc:
+        print(f"[tien trinh nen] lượt nối tiếp lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 tien_trinh_nen.dat_khi_xong(_khi_tien_trinh_xong)
@@ -19767,367 +19899,399 @@ tien_trinh_nen.dat_khi_xong(_khi_tien_trinh_xong)
 
 @app.on_event("startup")
 async def _khoi_dong_tien_trinh_nen():
-    """Việc chạy nền sống sót qua lần khởi động lại (engine chạy session riêng): theo dõi tiếp."""
+    """Background commands outlive a server restart (the engine ran them in their own session):
+    resume watching them."""
     try:
         tien_trinh_nen.khoi_dong()
-    except Exception as e:
-        print(f"[tien trinh nen] khởi động lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[tien trinh nen] khởi động lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 async def _bao_luot_dai_xong(conv_sid: str, brain, turn_tag: str, user_message: str, final_text,
                              elapsed: float) -> bool:
-    """A dashboard chat turn that ran long (or a background job's follow-up) just ended: leave its answer in the bell,
-    which rings the phone. The answer is already in the chat; this only tells the owner it is there
-    (turn_done_notice.py). True when a notice was filed."""
-    text = str(final_text or "")
-    if not turn_done_notice.should_notify(elapsed, user_message, text):
-        return _bao_luot_xong_ngan(conv_sid, text)
+    """End of a long dashboard turn (or of a background job's follow-up): file the answer in
+    the bell, which also rings the phone. The chat already shows the answer; the bell only says
+    it is there (turn_done_notice.py). Returns True when a notice was filed."""
+    answer = str(final_text or "")
+    if not turn_done_notice.should_notify(elapsed, user_message, answer):
+        # Short turn: at most a push, and only under "notify every answer".
+        return _bao_luot_xong_ngan(conv_sid, answer)
+    # The owner has this chat open somewhere and can see the answer: a bell copy is noise.
     if push_presence.watching(conv_sid):
-        return False   # the owner is reading this chat on some device: the answer is on screen, a bell copy is clutter
-    import chat_bridge as _cb
-    if _cb.co_viec(conv_sid):
-        return False   # work an outside AI sent: chat_bridge rings once, and only if that AI did not read the answer
-    body = turn_done_notice.notice_text(channel_context.strip_control_blocks(text))
-    if not body:
         return False
-    item = await _bo_vao_hom_thu(f"{WEB_CHAT_PREFIX}{conv_sid}", body, kind="answer",
-                                 label=turn_done_notice.label(elapsed, user_message), source="job",
-                                 brain=_brain_key(brain), dedup=f"turn:{turn_tag}", push_if_away=True)
-    return bool(item)
+    import chat_bridge
+
+    # Work sent by an outside AI: chat_bridge rings once itself, only if that AI did not read it.
+    if chat_bridge.co_viec(conv_sid):
+        return False
+    summary = turn_done_notice.notice_text(channel_context.strip_control_blocks(answer))
+    if not summary:
+        return False
+    filed = await _bo_vao_hom_thu(
+        WEB_CHAT_PREFIX + conv_sid, summary, kind="answer", source="job",
+        label=turn_done_notice.label(elapsed, user_message), brain=_brain_key(brain),
+        dedup=f"turn:{turn_tag}", push_if_away=True,
+    )
+    return bool(filed)
 
 
 def _bao_luot_xong_ngan(conv_sid: str, final_text: str) -> bool:
-    """A short dashboard turn ended and the owner turned on "notify every answer" (push.turn_done = "all"): push only,
-    no bell entry. The phone stays quiet when a tab in front of the owner shows this chat (sw.js asks the tab).
-    True when a push was scheduled."""
+    """End of a short dashboard turn when the owner chose "notify every answer"
+    (push.turn_done = "all"): a push, never a bell entry. True when a push was scheduled.
+    A missed push must never fail the turn, so nothing is raised."""
     try:
-        if not turn_done_notice.every_turn(cfgmod.read_settings()) or not conv_sid:
+        if not conv_sid or not turn_done_notice.every_turn(cfgmod.read_settings()):
             return False
-        import chat_bridge as _cb
-        if _cb.co_viec(conv_sid):
+        import chat_bridge
+
+        if chat_bridge.co_viec(conv_sid):
             return False
         return _push_chat_answer(conv_sid, final_text)
-    except Exception as e:  # noqa: BLE001 - a missed doorbell never fails the turn
-        print(f"[turn push] {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[turn push] {type(exc).__name__}: {exc}", file=sys.stderr)
         return False
 
 
+def _chat_push_title(conv_sid: str) -> str:
+    """The chat's own name for a push title (shortened), "Naota" when it has none."""
+    try:
+        name = str((get_store().get_session(conv_sid) or {}).get("title") or "").strip()
+    except Exception:  # noqa: BLE001
+        name = ""
+    return notice_text.short_name(name, 60) if name else "Naota"
+
+
 def _push_chat_answer(conv_sid: str, final_text: str) -> bool:
-    """Push "Naota has answered" for one dashboard chat, with no bell entry. The phone stays quiet when a tab in front
-    of the owner shows this chat (sw.js asks the tab). Shared by a short turn under "notify every answer" and by a
-    chat answer whose bell entry is hidden (`_bo_vao_hom_thu`). True when a push was scheduled. Never raises."""
+    """Push "Naota has answered" for one dashboard chat, without a bell entry.
+
+    Used by short turns under "notify every answer" and by chat answers whose bell entry is
+    hidden (`_bo_vao_hom_thu`). The phone stays quiet when a visible tab shows the chat (sw.js
+    asks the tab). True when a push was scheduled; never raises."""
     try:
         if not conv_sid or not webpush.so_sub():
             return False
-        body = turn_done_notice.push_line(channel_context.strip_control_blocks(str(final_text or "")))
-        if not body:
+        line = turn_done_notice.push_line(channel_context.strip_control_blocks(str(final_text or "")))
+        if not line:
             return False
-        # Chat answers pass the bell's filter too (group "answer": the owner's mode, a kind Naota Core
-        # muted because the owner kept ignoring it), ring once per chat per 10 minutes, and count in today's budget.
-        dec = notify_policy.decide("answer", "important", "chat answer", record=False)
-        if dec.get("verdict") != "loud":
+        # Answers go through the bell's filter too (group "answer": the owner's mode, or a mute
+        # Naota Core set because the owner kept ignoring them).
+        verdict = notify_policy.decide("answer", "important", "chat answer", record=False).get("verdict")
+        if verdict != "loud":
             return False
         settings = cfgmod.read_settings()
-        if (push_presence.watching(conv_sid) or push_policy.chat_throttled(conv_sid)
-                or push_policy.over_budget("important", settings)):
+        # Someone is reading the chat, it rang in the last 10 minutes, or today's budget is spent.
+        if push_presence.watching(conv_sid):
             return False
-        # Two lines that say something: the chat's name, then the answer's first line that reports.
-        title = ""
-        try:
-            title = str((get_store().get_session(conv_sid) or {}).get("title") or "").strip()
-        except Exception:  # noqa: BLE001
-            title = ""
-        title = notice_text.short_name(title, 60) if title else "Naota"
+        if push_policy.chat_throttled(conv_sid) or push_policy.over_budget("important", settings):
+            return False
+        heading = _chat_push_title(conv_sid)
         if (settings.get("push") or {}).get("preview") == "hidden":
-            title, body = "Naota", localefmt.chu("Naota đã trả lời xong.", "Naota has answered.")
-        nid = push_policy.record_push(push_policy.ANSWER_KEY, "answer", label=title, sid=conv_sid)
-        # Not awaited: a dead subscription waits up to 15 s and the turn is already over. One notice per chat: a newer
-        # answer replaces the older one (tag).
-        t = asyncio.create_task(webpush.gui_het(
-            title, body, f"/?mo_phien={conv_sid}", tag=f"naota-turn-{conv_sid[:24]}",
-            phien_hop_le=_phien_con_hieu_luc(), quiet_if_visible=True, session_id=conv_sid, nid=nid))
-        _PUSH_TASKS.add(t)
-        t.add_done_callback(_PUSH_TASKS.discard)
+            heading = "Naota"
+            line = localefmt.chu("Naota đã trả lời xong.", "Naota has answered.")
+        nid = push_policy.record_push(push_policy.ANSWER_KEY, "answer", label=heading, sid=conv_sid)
+        # Fire and forget: a dead subscription can take 15 s and the turn is over already. The
+        # tag makes a newer answer replace the older notice of the same chat.
+        sending = asyncio.create_task(
+            webpush.gui_het(
+                heading,
+                line,
+                "/?mo_phien=" + conv_sid,
+                tag=f"naota-turn-{conv_sid[:24]}",
+                phien_hop_le=_phien_con_hieu_luc(),
+                quiet_if_visible=True,
+                session_id=conv_sid,
+                nid=nid,
+            )
+        )
+        _PUSH_TASKS.add(sending)
+        sending.add_done_callback(_PUSH_TASKS.discard)
         return True
-    except Exception as e:  # noqa: BLE001 - a missed doorbell never fails the turn
-        print(f"[turn push] {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[turn push] {type(exc).__name__}: {exc}", file=sys.stderr)
         return False
 
 
 async def _canh_bao_hua_suong(brain: str, chat_id: str, final_text: str,
                               runtime_trace=None) -> str:
-    """Dòng sự thật khi Naota hứa "xong em báo" mà lượt đó KHÔNG có việc nền nào.
+    """A line of fact for when Naota promised to report back but the turn queued no work.
 
-    Trả về chuỗi cảnh báo (rỗng = không cần cảnh báo). Người gọi quyết định dán vào đâu:
-    dashboard đẩy thành một bong bóng riêng (câu trả lời đã stream xong từ lâu), Telegram nối
-    thẳng vào cuối tin nhắn.
-
-    KHÔNG chặn và KHÔNG sửa câu trả lời của model - chỉ nói thêm sự thật ở dưới.
-    """
-    mau = background_status.detect_promise(final_text or "")
-    if not mau:
+    Returns the warning ("" when none is needed); the caller picks where it goes (its own
+    bubble on the dashboard, since the answer finished streaming long ago; appended to the
+    message on Telegram). The model's answer itself is never blocked or edited."""
+    matched = background_status.detect_promise(final_text or "")
+    if not matched:
         return ""
     try:
         view = _viec_nen_view(brain, chat_id)
     except Exception:
-        return ""    # không đọc được kho việc thì im, thà thiếu cảnh báo còn hơn cảnh báo sai
+        return ""  # không đọc được kho việc: better no warning than a wrong one
     if background_status.has_pending_work(view):
         return ""
+    mode = view.get("orchestration") or ""
     try:
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "promise.unbacked", {
-            "pattern": mau, "orchestration": view.get("orchestration") or "",
-            "background_count": view.get("count", 0),
-        })
+        _CONTEXT_RUNTIME.record_runtime_event(
+            runtime_trace,
+            "promise.unbacked",
+            {"pattern": matched, "orchestration": mode, "background_count": view.get("count", 0)},
+        )
     except Exception:
         pass
-    return background_status.promise_note(view.get("orchestration") or "")
+    return background_status.promise_note(mode)
 
 
-# ---- Link file trong câu trả lời: đưa về ĐÚNG đường dẫn mà khung chat mở được ----
+# ---- File links in an answer: rewrite them to a path the chat can open ----
 #
-# Lỗi đã gặp: "tạo file trong đoạn chat nhưng sai link, ấn vào không ra file
-# cũ"; file "đã viết" mà mở thư mục không thấy; đếm bài chưa hoàn thiện lúc 3 lúc 5. Cả ba
-# cùng một gốc: Claude Code trong chat chạy với cwd = GỐC PROJECT (/app trong Docker) chứ không
-# phải thư mục brain, nên đường dẫn tương đối mà model ghi/đọc rơi ra ngoài brain - và trong
-# Docker thì /app bay theo mỗi lần dựng lại container. cwd đã sửa ở nhánh chat (xem chỗ dựng
-# engine); ba hàm dưới là LƯỚI cho phần còn lại: model vẫn có thể dẫn link bằng đường dẫn
-# tuyệt đối của máy (khung chat không mở được), hoặc dẫn tới một file không hề tồn tại.
+# Reported: a file created in chat had a link that opened nothing, a file "written" was not in
+# the folder, a count of drafts changed between 3 and 5. Same root cause: Claude Code in chat
+# ran with the project root as cwd (/app in Docker, rebuilt with every container) instead of
+# the brain, so relative paths landed outside the brain. The chat cwd is fixed where the engine
+# is built; the helpers below are the safety net for links the model still writes as absolute
+# machine paths (which the chat cannot open) or to files that do not exist.
 #
-# Nguyên tắc: chỉ ĐỔI CÁCH VIẾT của link, không đổi câu chữ; và KHÔNG BỊA - link nào không thấy
-# file thì nói ra trong một dòng riêng, thà thừa một dòng còn hơn một cái link câm.
+# Rules: only the way a link is written changes, never the wording; nothing is invented, and
+# a link with no file behind it is reported on its own line rather than left silently dead.
 _LINK_BO_QUA = ("#", "mailto:", "data:", "tel:", "blob:", "/files/raw", "/files/download")
-# `agents/x.md#L66-L75`: an IDE-style line suffix CLI engines put on file links. The file is
-# `agents/x.md`; checked with the suffix on, a real file was reported missing. `#L66`, `#L66-L75`, `#L66-75` and a
-# column (`#L66C3`) count, in any case; a heading anchor such as `#lien-he` does not.
-_LINE_SUFFIX_RE = re.compile(r"#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$", re.IGNORECASE)
+# IDE-style line suffix that CLI engines append to file links: `agents/x.md#L66-L75` names the
+# file `agents/x.md`, and checking with the suffix on reported a real file as missing. Accepted,
+# in any case: `#L66`, `#L66-L75`, `#L66-75` and a column `#L66C3`. Heading anchors (`#lien-he`) are not.
+_LINE_SUFFIX_RE = re.compile(r"#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$", re.I)
 _BACKTICK_RE = re.compile(r"`([^`\n]+)`")
-# `file:///brains/Brain%20Default/wiki/x.md`, `file://localhost/...`, `file:/C:/...`. Harness của
-# Antigravity dặn model "dùng link markdown kiểu GitHub với giao thức file://" (bug đã gặp:
-# bấm link wiki vừa ingest thì 404), nên dạng này sẽ còn về đều; gỡ giao thức rồi xử lý như
-# đường dẫn tuyệt đối bình thường.
-_FILE_URI_RE = re.compile(r"^file:(?://[^/\\]*)?(?=[/\\])", re.IGNORECASE)
+# file URIs: `file:///brains/Brain%20Default/wiki/x.md`, `file://localhost/...`, `file:/C:/...`.
+# Antigravity's harness tells the model to write GitHub-style links with file://, so they keep
+# coming; the scheme is removed and the rest handled as an ordinary absolute path.
+_FILE_URI_RE = re.compile(r"^file:(?://[^/\\]*)?(?=[/\\])", re.I)
+_PERCENT_RE = re.compile(r"%[0-9a-fA-F]{2}")
+_DRIVE_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
 
-# `/C:/Users/x` (or `\C:\x`): models often write a Windows path with a leading slash, URL style. Neither
-# Windows nor POSIX pathlib reads that as drive C, so the link was reported as missing.
+# `/C:/Users/x` or `\C:\x`: a Windows path written URL style. Neither Windows nor POSIX pathlib
+# reads it as drive C, so such links were reported missing.
 _GACH_TRUOC_O_DIA_RE = re.compile(r"^[/\\](?=[A-Za-z]:[/\\])")
+
+# Bare paths in prose, as (pattern, includes_leading_slash). Order matters: Windows drive paths
+# first, and the POSIX pattern refuses a "/" right after ":", or it would cut `/Users/...` out of
+# `C:/Users/...` and resolve it against the current drive (splicing a link into the middle).
+_BARE_SLASHED_DRIVE_RE = re.compile(r"(?<![`\[(/\\\w:])[/\\]([A-Za-z]:[\\/][^\s`\"'()\[\]<>|*?:]+)")
+_BARE_DRIVE_RE = re.compile(r"(?<![`\[(/\\\w])([A-Za-z]:[\\/][^\s`\"'()\[\]<>|*?:]+)")
+_BARE_POSIX_RE = re.compile(r"(?<![`\[(/\w:])(/[^\s`\"'()\[\]<>|*?:]+)")
+_BARE_FILE_URI_RE = re.compile(r"(?<![`\[(<\w])file:(?://[^/\s]*)?/[^\s`\"'<>()\[\]]+", re.I)
 
 
 def _bo_gach_truoc_o_dia(t: str) -> str:
-    """`/C:/x` -> `C:/x`; anything else unchanged."""
+    """Drop the stray slash of `/C:/x` (giving `C:/x`); other text is returned as is."""
     return _GACH_TRUOC_O_DIA_RE.sub("", t, count=1)
 
 
-def _go_file_uri(t: str):
-    """`file:///a/b` → `/a/b` (đã giải mã %xx, `/C:/x` → `C:/x`). Không phải file URI → None."""
-    t = str(t or "").strip()
-    if not _FILE_URI_RE.match(t):
-        return None
-    duong = _FILE_URI_RE.sub("", t, count=1)
+def _decode_percent(path: str) -> str:
+    """Undo %xx escapes when there are any; on a decoding error keep the text."""
+    if not _PERCENT_RE.search(path):
+        return path
     try:
-        duong = urllib.parse.unquote(duong)
+        return urllib.parse.unquote(path)
+    except Exception:
+        return path
+
+
+def _is_absolute_link(path: str) -> bool:
+    return path.startswith(("/", "~")) or _DRIVE_PATH_RE.match(path) is not None
+
+
+def _go_file_uri(t: str):
+    """`file:///a/b` -> `/a/b`, percent-decoded, `/C:/x` turned into `C:/x`. None for anything
+    that is not a file URI."""
+    text = str(t or "").strip()
+    if _FILE_URI_RE.match(text) is None:
+        return None
+    path = _FILE_URI_RE.sub("", text, count=1)
+    try:
+        path = urllib.parse.unquote(path)
     except Exception:
         pass
-    duong = duong.replace("\\", "/")
-    if re.match(r"^/[A-Za-z]:/", duong):
-        duong = duong[1:]
-    return duong
+    path = path.replace("\\", "/")
+    if re.match(r"^/[A-Za-z]:/", path):
+        return path[1:]
+    return path
 
 
 def _files_vua_ghi(brain_root: str, ung_vien, t0: float) -> list:
-    """Từ đường dẫn moi được trong tool call → danh sách file CÓ THẬT, NẰM TRONG brain và VỪA
-    ĐỔI trong lượt (mtime >= t0). Tương đối thì ghép với gốc brain (cwd của lượt chat)."""
-    ra, seen = [], set()
+    """Narrow paths pulled from the turn's tool calls down to real files inside the brain that
+    changed during the turn (mtime at least t0, with 2 s of slack). Relative paths are taken
+    from the brain root, which is the chat turn's cwd."""
     try:
-        broot = Path(brain_root).resolve()
+        root = Path(brain_root).resolve()
     except Exception:
-        return ra
-    for c in (ung_vien or []):
+        return []
+    cutoff = float(t0) - 2
+    found, already = [], set()
+    for candidate in ung_vien or []:
         try:
-            pp = Path(str(c).replace("\\", "/"))
-            if not pp.is_absolute():
-                pp = broot / pp
-            pp = pp.resolve()
-            if pp in seen or not pp.is_file():
+            path = Path(str(candidate).replace("\\", "/"))
+            path = (path if path.is_absolute() else root / path).resolve()
+            if path in already or not path.is_file():
                 continue
-            pp.relative_to(broot)          # ngoài brain → ValueError → bỏ
-            if pp.stat().st_mtime < float(t0) - 2:
+            path.relative_to(root)  # raises ValueError outside the brain, which skips it
+            if path.stat().st_mtime < cutoff:
                 continue
-            seen.add(pp)
-            ra.append(str(pp))
         except Exception:
             continue
-    return ra
+        already.add(path)
+        found.append(str(path))
+    return found
 
 
 def _link_muc_tieu_moi(brain_root: str, raw: str, files_written=None):
-    """Cách viết MỚI cho một target link, hoặc None nếu giữ nguyên.
+    """New spelling for one link target, or None to leave it as written.
 
-    - Tuyệt đối (POSIX/Windows, kể cả %20) mà nằm TRONG brain → tương đối theo gốc brain.
-    - Tuyệt đối ngoài brain, URL, anchor, link /files/raw → không đụng.
-    - Tương đối mà không có file, nhưng trùng TÊN với một file vừa ghi trong lượt → trỏ sang
-      file đó (model hay dẫn sai thư mục nhưng đúng tên file).
+    - An absolute path (POSIX or Windows, %20 included) inside the brain becomes relative to
+      the brain root.
+    - Absolute paths outside the brain, URLs, anchors and /files/raw links are not touched.
+    - A relative path with no file behind it, whose file name matches a file written during the
+      turn, is pointed at that file (models often get the folder wrong but the name right).
     """
-    t = str(raw or "").strip().strip("<>").strip()
-    file_uri = _go_file_uri(t)
-    if file_uri is not None:
-        t = file_uri
-    elif not t or "://" in t or t.lower().startswith(_LINK_BO_QUA):
+    original = str(raw).strip()
+    target = str(raw or "").strip().strip("<>").strip()
+    from_uri = _go_file_uri(target)
+    if from_uri is not None:
+        target = from_uri
+    elif not target or "://" in target or target.lower().startswith(_LINK_BO_QUA):
         return None
-    if re.search(r"%[0-9a-fA-F]{2}", t):
-        try:
-            t = urllib.parse.unquote(t)
-        except Exception:
-            pass
-    t = _bo_gach_truoc_o_dia(t)
+    target = _bo_gach_truoc_o_dia(_decode_percent(target))
     try:
-        broot = Path(brain_root).resolve()
+        root = Path(brain_root).resolve()
     except Exception:
         return None
-    tuyet_doi = t.startswith("/") or t.startswith("~") or re.match(r"^[A-Za-z]:[\\/]", t) is not None
-    if tuyet_doi:
+    if _is_absolute_link(target):
         try:
-            cand = Path(t.replace("\\", "/")).expanduser().resolve()
-            rel = cand.relative_to(broot).as_posix()
+            relative = Path(target.replace("\\", "/")).expanduser().resolve().relative_to(root).as_posix()
         except Exception:
-            # Ngoài brain: khung chat không mở được, để nguyên. Riêng `file:///wiki/x.md` (model
-            # viết đường tương đối theo brain nhưng vẫn khoác giao thức) thì thử theo gốc brain.
-            if file_uri is None:
+            # Outside the brain: the chat cannot open it, so leave it. Except `file:///wiki/x.md`,
+            # a brain-relative path dressed up as a URI: try it against the brain root.
+            if from_uri is None:
                 return None
-            rel = t.lstrip("/")
-            if not rel or not (broot / rel).exists():
+            relative = target.lstrip("/")
+            if not relative or not (root / relative).exists():
                 return None
-        return rel if rel != str(raw).strip() else None
-    rel = re.sub(r"^(\./)+", "", t.replace("\\", "/")).lstrip("/")
-    if not rel or (broot / rel).exists():
-        return (rel if rel != str(raw).strip() and re.search(r"%[0-9a-fA-F]{2}", str(raw)) else None)
-    base = rel.rsplit("/", 1)[-1].lower()
-    for f in (files_written or []):
+        return None if relative == original else relative
+    relative = re.sub(r"^(\./)+", "", target.replace("\\", "/")).lstrip("/")
+    if not relative or (root / relative).exists():
+        if relative != original and _PERCENT_RE.search(str(raw)):
+            return relative
+        return None
+    wanted = relative.rsplit("/", 1)[-1].lower()
+    for written in files_written or []:
         try:
-            fp = Path(str(f)).resolve()
-            if fp.name.lower() == base:
-                return fp.relative_to(broot).as_posix()
+            path = Path(str(written)).resolve()
+            if path.name.lower() == wanted:
+                return path.relative_to(root).as_posix()
         except Exception:
             continue
     return None
 
 
 def _chuan_hoa_link_file(brain_root: str, text: str, files_written=None) -> str:
-    """Viết lại link/ảnh markdown, đường dẫn trong backtick và đường dẫn tuyệt đối trần trong
-    câu trả lời về dạng khung chat mở được (tương đối theo gốc brain). Không thấy gì để đổi
-    thì trả nguyên văn."""
+    """Rewrite markdown links and images, backticked paths and bare absolute paths in an
+    answer into the brain-relative form the chat can open. Text with nothing to change comes
+    back unchanged."""
     if not text or not brain_root:
         return text
     try:
-        broot = Path(brain_root).resolve()
+        root = Path(brain_root).resolve()
     except Exception:
         return text
 
-    def _md(m):
-        raw = channel_context._md_link_target(m)
-        moi = _link_muc_tieu_moi(brain_root, raw, files_written)
-        if moi is None:
-            return m.group(0)
-        return f"{m.group(1)}[{m.group(2)}]({moi})"
+    def fix_markdown(match):
+        better = _link_muc_tieu_moi(brain_root, channel_context._md_link_target(match), files_written)
+        if better is None:
+            return match.group(0)
+        return f"{match.group(1)}[{match.group(2)}]({better})"
 
-    ra = channel_context._MD_LINK_RE.sub(_md, text)
+    def fix_backticked(match):
+        inner = match.group(1).strip()
+        # Backticks also hold commands and tool names: only touch what looks like an absolute path.
+        looks_like_path = inner.startswith("/") or _DRIVE_PATH_RE.match(inner) or _go_file_uri(inner) is not None
+        if not looks_like_path:
+            return match.group(0)
+        better = _link_muc_tieu_moi(brain_root, inner, files_written)
+        return f"`{better}`" if better else match.group(0)
 
-    def _bt(m):
-        raw = m.group(1).strip()
-        # Chỉ đụng tới thứ trông như đường dẫn TUYỆT ĐỐI (backtick còn chứa lệnh, tên tool...).
-        if not (raw.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", raw) or _go_file_uri(raw) is not None):
-            return m.group(0)
-        moi = _link_muc_tieu_moi(brain_root, raw, files_written)
-        return f"`{moi}`" if moi else m.group(0)
-
-    ra = _BACKTICK_RE.sub(_bt, ra)
-
-    # Đường dẫn tuyệt đối TRẦN (không backtick, không link) nằm trong brain → bọc backtick
-    # dạng tương đối để khung chat biến thành link bấm được. Chỉ khi resolve được vào brain,
-    # nên không đụng nhầm chữ thường.
-    def _tran(m):
-        raw = m.group(1).rstrip(".,;:!?…")
-        duoi = m.group(1)[len(raw):]
+    def bare_relative(path: str):
         try:
-            rel = Path(raw).resolve().relative_to(broot).as_posix()
+            relative = Path(path).resolve().relative_to(root).as_posix()
         except Exception:
-            return m.group(0)
-        if not (broot / rel).exists():
-            return m.group(0)
-        return m.group(0)[:m.start(1) - m.start(0)] + f"`{rel}`" + duoi
+            return None
+        return relative if (root / relative).exists() else None
 
-    def _tran_gach(m):
-        # `/C:/Users/...` written bare: same as `_tran`, but the leading slash goes too.
-        raw = m.group(1).rstrip(".,;:!?…")
-        duoi = m.group(1)[len(raw):]
-        try:
-            rel = Path(raw.replace("\\", "/")).resolve().relative_to(broot).as_posix()
-        except Exception:
-            return m.group(0)
-        if not (broot / rel).exists():
-            return m.group(0)
-        return f"`{rel}`" + duoi
+    def fix_bare(match):
+        # A bare absolute path inside the brain becomes a backticked relative path, which the
+        # chat turns into a link. Only paths that really resolve into the brain are touched.
+        whole = match.group(1)
+        path = whole.rstrip(".,;:!?…")
+        relative = bare_relative(path)
+        if relative is None:
+            return match.group(0)
+        lead = match.group(0)[: match.start(1) - match.start(0)]
+        return f"{lead}`{relative}`{whole[len(path):]}"
 
-    # Windows: `C:\...` và `C:/...`. Chạy TRƯỚC mẫu `/...`, và mẫu đó không nhận dấu `/` đứng
-    # sau `:`, kẻo nó cắt `/Users/...` ra khỏi `C:/Users/...` rồi resolve theo ổ của thư mục
-    # hiện hành (đúng ổ thì còn chèn link vào giữa, thành `C:` + `bai-1.txt`).
-    ra = re.sub(r"(?<![`\[(/\\\w:])[/\\]([A-Za-z]:[\\/][^\s`\"'()\[\]<>|*?:]+)", _tran_gach, ra)
-    ra = re.sub(r"(?<![`\[(/\\\w])([A-Za-z]:[\\/][^\s`\"'()\[\]<>|*?:]+)", _tran, ra)
-    ra = re.sub(r"(?<![`\[(/\w:])(/[^\s`\"'()\[\]<>|*?:]+)", _tran, ra)
+    def fix_bare_slashed(match):
+        # Same as fix_bare for `/C:/Users/...`, and the stray leading slash is dropped too.
+        whole = match.group(1)
+        path = whole.rstrip(".,;:!?…")
+        relative = bare_relative(path.replace("\\", "/"))
+        if relative is None:
+            return match.group(0)
+        return f"`{relative}`{whole[len(path):]}"
 
-    def _uri_tran(m):
-        moi = _link_muc_tieu_moi(brain_root, m.group(0), files_written)
-        if not moi or "://" in moi or not (broot / moi).exists():
-            return m.group(0)
-        return f"`{moi}`"
+    def fix_bare_uri(match):
+        better = _link_muc_tieu_moi(brain_root, match.group(0), files_written)
+        if not better or "://" in better or not (root / better).exists():
+            return match.group(0)
+        return f"`{better}`"
 
-    ra = re.sub(r"(?<![`\[(<\w])file:(?://[^/\s]*)?/[^\s`\"'<>()\[\]]+", _uri_tran, ra, flags=re.IGNORECASE)
-    return ra
+    result = channel_context._MD_LINK_RE.sub(fix_markdown, text)
+    result = _BACKTICK_RE.sub(fix_backticked, result)
+    result = _BARE_SLASHED_DRIVE_RE.sub(fix_bare_slashed, result)
+    result = _BARE_DRIVE_RE.sub(fix_bare, result)
+    result = _BARE_POSIX_RE.sub(fix_bare, result)
+    return _BARE_FILE_URI_RE.sub(fix_bare_uri, result)
 
 
 def _missing_file_links(brain_root: str, text: str) -> list:
-    """Markdown link and image targets in an answer that point at no file (at most 5). URLs, anchors and /files/raw
-    links are skipped. A relative target is looked up from the brain root.
+    """Link and image targets of an answer that lead to no file (at most 5). URLs, anchors and
+    /files/raw links are ignored; relative targets are resolved from the brain root.
 
-    An absolute path outside the brain that exists is NOT missing: an engine reviewing a project on the machine
-    links its real files (Antigravity is told to write `file:///` links), and the note said they "may not have been
-    written", which read as Naota having made the paths up. Such a link is left as written (`_link_muc_tieu_moi`)."""
+    An existing absolute path outside the brain is not "missing": an engine reviewing a project
+    on the machine links its real files (Antigravity writes file:/// links), and flagging them
+    read as if Naota had invented the paths. `_link_muc_tieu_moi` leaves such links alone."""
     if not text or not brain_root:
         return []
     try:
-        broot = Path(brain_root).resolve()
+        root = Path(brain_root).resolve()
     except Exception:
         return []
-    missing, seen = [], set()
+    missing = []
     for target in channel_context.markdown_targets(text):
         raw = str(target.get("raw") or "").strip().strip("<>")
-        file_uri = _go_file_uri(raw)
-        if file_uri is not None:
-            raw = file_uri
+        from_uri = _go_file_uri(raw)
+        if from_uri is not None:
+            raw = from_uri
         elif not raw or "://" in raw or raw.lower().startswith(_LINK_BO_QUA):
             continue
-        path_only = _LINE_SUFFIX_RE.sub("", raw)
-        # Only what LOOKS like a file path (a folder or an extension). `[Models](models)` or `[see](part-2)` is a
-        # word, not a file: calling it missing is a false alarm.
-        if "/" not in path_only and "\\" not in path_only and not re.search(r"\.[A-Za-z0-9]{1,6}$", path_only):
+        bare = _LINE_SUFFIX_RE.sub("", raw)
+        # Only something shaped like a file path (has a folder or an extension); `[Models](models)`
+        # or `[see](part-2)` is a word, and calling it missing would be a false alarm.
+        has_folder = "/" in bare or "\\" in bare
+        if not has_folder and not re.search(r"\.[A-Za-z0-9]{1,6}$", bare):
             continue
-        t = path_only
-        if re.search(r"%[0-9a-fA-F]{2}", t):
-            try:
-                t = urllib.parse.unquote(t)
-            except Exception:
-                pass
-        t = _bo_gach_truoc_o_dia(t)
+        path = _bo_gach_truoc_o_dia(_decode_percent(bare))
         try:
-            if t.startswith("/") or t.startswith("~") or re.match(r"^[A-Za-z]:[\\/]", t):
-                candidate = Path(t.replace("\\", "/")).expanduser().resolve()
+            if _is_absolute_link(path):
+                where = Path(path.replace("\\", "/")).expanduser().resolve()
             else:
-                candidate = (broot / re.sub(r"^(\./)+", "", t.replace("\\", "/")).lstrip("/")).resolve()
-            exists = candidate.exists()
+                where = (root / re.sub(r"^(\./)+", "", path.replace("\\", "/")).lstrip("/")).resolve()
+            present = where.exists()
         except Exception:
-            exists = False
-        if not exists and raw not in seen:
-            seen.add(raw)
+            present = False
+        if not present and raw not in missing:
             missing.append(raw)
         if len(missing) >= 5:
             break
@@ -20135,277 +20299,318 @@ def _missing_file_links(brain_root: str, text: str) -> list:
 
 
 def _missing_file_links_note(missing: list) -> str:
-    """The line of fact when an answer links to files that are not there. No blame, no guessed cause: it says what was
-    not found and where to check, in the language of whoever reads it (the chat page's, see websocket_endpoint)."""
-    names = ", ".join(f"`{x}`" for x in missing[:5])
+    """Plain statement that an answer links to files that are not there: what was not found
+    and where to look, no blame and no guessed cause, in the reader's language (the chat
+    page's, see websocket_endpoint)."""
+    listed = ", ".join(f"`{name}`" for name in missing[:5])
     return localefmt.chu(
-        "⚠ Câu trả lời có dẫn link tới file không tìm thấy: " + names + ". Có thể file được ghi ở chỗ khác hoặc chưa "
+        f"⚠ Câu trả lời có dẫn link tới file không tìm thấy: {listed}. Có thể file được ghi ở chỗ khác hoặc chưa "
         "được ghi thật. Kiểm tra ở trang Tệp tin trước khi tin vào link đó.",
-        "⚠ The answer links to files that were not found: " + names + ". They may have been saved somewhere else, "
-        "or not saved at all. Check the Files page before relying on those links.")
+        f"⚠ The answer links to files that were not found: {listed}. They may have been saved somewhere else, "
+        "or not saved at all. Check the Files page before relying on those links.",
+    )
 
 
 @app.get("/lint")
 async def lint(brain: str = Query("brain")):
-    """LINT - health-check Wiki (chỉ đọc, không sửa). Trả danh sách 8 loại vấn đề."""
-    cli = claude_engine(system_prompt=SYSTEM_PROMPT, cwd=_brain_root(brain), tag="lint",
-                    allowed_tools=READONLY_TOOLS)
-    _mcpf = _empty_mcp_file()
-    if _mcpf:
-        cli.mcp_config = _mcpf; cli.mcp_strict = True
-    cli.disallowed_tools = ["Bash", "WebFetch", "WebSearch", "Task"]
-    if not cli.is_available():
+    """Wiki health check, read only: Claude lists problems of 8 kinds and fixes nothing."""
+    engine = claude_engine(system_prompt=SYSTEM_PROMPT, cwd=_brain_root(brain), tag="lint",
+                           allowed_tools=READONLY_TOOLS)
+    no_servers = _empty_mcp_file()
+    if no_servers:
+        engine.mcp_config = no_servers
+        engine.mcp_strict = True
+    engine.disallowed_tools = ["Bash", "WebFetch", "WebSearch", "Task"]
+    if not engine.is_available():
         return {"ok": False, "error": claude_cli.cau_thieu_cli("claude", "Claude")}
-    prompt = (
+    instructions = (
         "LINT - quét folder Wiki của vault, tìm 8 loại vấn đề: mâu thuẫn, stale claim, orphan page, "
         "missing page, broken wikilink, trùng lặp, gap (vùng kiến thức mỏng), open-question chưa lấp.\n"
         "CHỈ liệt kê DANH SÁCH CHECK ngắn gọn theo nhóm (không tự sửa). Mỗi mục 1 dòng. Tiếng Việt. "
         "Nếu Wiki sạch thì nói rõ."
     )
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev["type"] == "final":
-            final = ev.get("content", "")
-        elif ev["type"] == "error":
-            return {"ok": False, "error": ev["content"][:200]}
-    return {"ok": True, "report": final}
+    report = ""
+    async for event in engine.query(instructions):
+        if event["type"] == "error":
+            return {"ok": False, "error": event["content"][:200]}
+        if event["type"] == "final":
+            report = event.get("content", "")
+    return {"ok": True, "report": report}
 
 
 # ============================================================
-# Trang Việc = loop (việc bền, chạy engine theo chu kỳ) + nhắc hẹn (việc phù du, 1 lần).
-# KHÔNG có registry tay và KHÔNG có endpoint gộp: dashboard đọc thẳng hai nguồn thật là
-# GET /loops và GET /reminders. Tab Lịch cũ (5 route /automations*) đã xoá vì nó chưa từng
-# có executor - _scheduler_loop không đọc nó. Xem spec hợp nhất việc định kỳ.
+# The Tasks page shows two real sources and nothing else: loops (lasting work an engine runs on
+# a cycle, GET /loops) and reminders (one-off work, GET /reminders). There is no hand-kept
+# registry and no merged endpoint. The old Schedule tab and its five /automations* routes were
+# removed: nothing ever executed them (_scheduler_loop never read that file).
 # ============================================================
 
 
 # ============================================================
-# NAOTA INDEX - chỉ mục tầng vận hành (agents/skills/workflows/loops/plugins).
-# Song song wiki/index.md: để MỌI engine (Claude/Codex/OpenRouter) đọc 1 chỗ là hiểu Naota
-# có năng lực gì. SINH TỪ FILE (không sửa tay) → không bao giờ lệch. Ghi Naota/index.md CHỈ KHI
-# nội dung đổi (change-gated → không churn git). Bản LIVE gọn được chèn vào system prompt.
+# Naota index: the operations-layer counterpart of wiki/index.md, listing agents, skills,
+# workflows, loops and plugins so any engine learns in one read what this brain can do. It is
+# generated from the files (never edited by hand, so it cannot drift) and Naota/index.md is
+# written only when its content changes, to keep git quiet. A compact live version goes into
+# the system prompt.
 # ============================================================
 def _gather_capabilities(brain: str, skills=None) -> dict:
-    """skills: kết quả skill_router.list_skills(root) đã quét sẵn, để nơi gọi chia sẻ được
-    một lần quét thay vì mỗi hàm tự đi lại cả cây. None = tự quét (đường cũ, vẫn đúng)."""
+    """Everything the brain can do, by kind. `skills` is a list_skills() result the caller
+    already has, so one tree walk can be shared; None walks the tree here.
+
+    Note: a test executes this function alone with a tiny namespace, so it may only rely on
+    globals inside try blocks or on the paths that test does not take."""
     root = Path(_brain_root(brain))
-    caps = {"agents": [], "skills": [], "workflows": [], "loops": [], "plugins": []}
-    ad = _agents_dir(brain)
-    if ad.is_dir():
-        for f in sorted(ad.glob("*.md")):
-            m, _ = _read_md(f)
-            caps["agents"].append({"slug": f.stem, "name": m.get("name", f.stem), "role": m.get("role", ""),
-                                   "model": m.get("model", ""), "tags": agent_tags.tags_of(m),
-                                   "skills": m.get("skills", []) or []})
-    wd = _workflows_dir(brain)
-    if wd.is_dir():
-        for f in sorted(wd.glob("*.md")):
-            m, _ = _read_md(f)
-            steps = m.get("steps", []) or []
-            caps["workflows"].append({"slug": f.stem, "name": m.get("name", f.stem),
-                                      "status": workflow_graph.workflow_status(m), "description": m.get("description", ""),
-                                      "group": _nhom_cua(m),
-                                      "agents": [s.get("agent") for s in steps if isinstance(s, dict)],
-                                      "n_steps": len(steps)})
-    # Skill: canonical <root>/skills + fallback .claude/skills + .agents (qua skill_router, de-dup).
-    caps["skills"] = [{"slug": s["slug"], "name": s["name"], "description": s["description"],
-                       "group": s["group"], "enabled": s["enabled"]}
-                      for s in (skills if skills is not None else skill_router.list_skills(root))]
+    found = {"agents": [], "skills": [], "workflows": [], "loops": [], "plugins": []}
+    agents_dir = _agents_dir(brain)
+    if agents_dir.is_dir():
+        for path in sorted(agents_dir.glob("*.md")):
+            meta, _ = _read_md(path)
+            found["agents"].append({
+                "slug": path.stem,
+                "name": meta.get("name", path.stem),
+                "role": meta.get("role", ""),
+                "model": meta.get("model", ""),
+                "tags": agent_tags.tags_of(meta),
+                "skills": meta.get("skills", []) or [],
+            })
+    flows_dir = _workflows_dir(brain)
+    if flows_dir.is_dir():
+        for path in sorted(flows_dir.glob("*.md")):
+            meta, _ = _read_md(path)
+            steps = meta.get("steps", []) or []
+            found["workflows"].append({
+                "slug": path.stem,
+                "name": meta.get("name", path.stem),
+                "status": workflow_graph.workflow_status(meta),
+                "description": meta.get("description", ""),
+                "group": _nhom_cua(meta),
+                "agents": [step.get("agent") for step in steps if isinstance(step, dict)],
+                "n_steps": len(steps),
+            })
+    # Skills from <root>/skills plus the .claude/skills and .agents fallbacks, de-duplicated by skill_router.
+    scanned = skill_router.list_skills(root) if skills is None else skills
+    found["skills"] = [
+        {key: entry[key] for key in ("slug", "name", "description", "group", "enabled")}
+        for entry in scanned
+    ]
     try:
-        st = loop_feature.read_state(brain)
-        for lp in loop_feature.list_loops(brain):
-            caps["loops"].append({"slug": lp["slug"], "name": lp["name"], "enabled": lp["enabled"],
-                "mode": lp["mode"], "interval_min": lp["interval_min"], "goal": lp["goal"],
-                "paused": bool(st.get(lp["slug"], {}).get("auto_paused_reason"))})
+        loop_states = loop_feature.read_state(brain)
+        for loop in loop_feature.list_loops(brain):
+            slug = loop["slug"]
+            found["loops"].append({
+                "slug": slug,
+                "name": loop["name"],
+                "enabled": loop["enabled"],
+                "mode": loop["mode"],
+                "interval_min": loop["interval_min"],
+                "goal": loop["goal"],
+                "paused": bool(loop_states.get(slug, {}).get("auto_paused_reason")),
+            })
     except Exception:
         pass
-    # Tool thật sự hiện với brain này. `describe` chỉ đọc manifest nên không biết `visible_fn` (ví dụ naota_goal
-    # chỉ hiện ở brain đã bật Resonance); liệt kê tool đang bị giấu là mời bộ não gọi một tool không tồn tại.
+    # Only tools this brain can actually see. describe() reads manifests and knows nothing of a
+    # tool's visible_fn (naota_goal, for one, appears only where Resonance is on); listing a
+    # hidden tool would invite the model to call something that does not exist.
     try:
-        _visible = {t["fn"] for t in plugins_host.plugin_tools("full", str(root))[0]}
+        visible = {tool["fn"] for tool in plugins_host.plugin_tools("full", str(root))[0]}
     except Exception:
-        _visible = None
+        visible = None
     try:
-        for p in plugins_host.describe(str(root)):
-            tools = p["tools"]
-            if _visible is not None and p["loaded"] and tools:
-                tools = [t for t in tools if t in _visible]
+        for plugin in plugins_host.describe(str(root)):
+            tools = plugin["tools"]
+            if visible is not None and plugin["loaded"] and tools:
+                tools = [name for name in tools if name in visible]
                 if not tools:
                     continue
-            caps["plugins"].append({"slug": p["slug"], "name": p["name"], "source": p["source"],
-                "description": p["description"], "enabled": p["enabled"], "loaded": p["loaded"],
-                "gated": p["gated"], "min_mode": p["min_mode"], "tools": tools,
-                "hooks": p["hooks"], "error": p["error"]})
+            row = {key: plugin[key] for key in ("slug", "name", "source", "description", "enabled", "loaded",
+                                                "gated", "min_mode")}
+            row.update(tools=tools, hooks=plugin["hooks"], error=plugin["error"])
+            found["plugins"].append(row)
     except Exception:
         pass
-    return caps
+    return found
 
 
 def _render_naota_index(caps: dict) -> str:
-    n_on_loops = sum(1 for l in caps["loops"] if l["enabled"])
-    n_on_wf = sum(1 for w in caps["workflows"] if w["status"] == "active")
+    agents, skills = caps["agents"], caps["skills"]
+    flows, loops = caps["workflows"], caps["loops"]
     plugins = caps.get("plugins", [])
-    n_on_plugins = sum(1 for p in plugins if p.get("loaded"))
-    L = ["# Naota Index (tầng vận hành)", "",
-         "> Tự sinh từ file - ĐỪNG sửa tay. Chỉ mục mọi năng lực của Naota trong brain này để bất kỳ "
-         "AI/engine đọc 1 chỗ là hiểu Naota làm được gì. Song song `wiki/index.md` (tri thức).", "",
-         f"**Tổng quan:** {len(caps['agents'])} agents · {len(caps['skills'])} skills · "
-         f"{len(caps['workflows'])} workflows ({n_on_wf} bật) · {len(caps['loops'])} loops ({n_on_loops} bật) · "
-         f"{len(plugins)} plugins ({n_on_plugins} chạy)", ""]
-    # Cả ba loại năng lực xếp theo NHÓM (field `group`). Brain dùng lâu có vài chục agent và
-    # workflow; một danh sách phẳng dài dằng dặc thì chính AI đọc chỉ mục này cũng khó dò ra
-    # cái cần, và người đọc lại càng khó. Chỉ hiện tiêu đề nhóm khi thực sự có nhiều hơn một
-    # nhóm - brain mới toàn "Chung" thì thêm một tầng tiêu đề chỉ tổ rườm.
-    def _theo_nhom(items):
-        by = {}
-        for it in items:
-            by.setdefault(it.get("group") or NHOM_MAC_DINH, []).append(it)
-        return by
+    active_flows = len([flow for flow in flows if flow["status"] == "active"])
+    active_loops = len([loop for loop in loops if loop["enabled"]])
+    running_plugins = len([plugin for plugin in plugins if plugin.get("loaded")])
+    empty = "_(chưa có)_"
+    out = [
+        "# Naota Index (tầng vận hành)",
+        "",
+        "> Tự sinh từ file - ĐỪNG sửa tay. Chỉ mục mọi năng lực của Naota trong brain này để bất kỳ "
+        "AI/engine đọc 1 chỗ là hiểu Naota làm được gì. Song song `wiki/index.md` (tri thức).",
+        "",
+        f"**Tổng quan:** {len(agents)} agents · {len(skills)} skills · "
+        f"{len(flows)} workflows ({active_flows} bật) · {len(loops)} loops ({active_loops} bật) · "
+        f"{len(plugins)} plugins ({running_plugins} chạy)",
+        "",
+    ]
 
-    def _do_nhom(items, dong):
-        by = _theo_nhom(items)
-        nhieu_nhom = len(by) > 1
-        for g in sorted(by):
-            if nhieu_nhom:
-                L.append(f"### {g}")
-            for it in by[g]:
-                L.append(dong(it))
+    # Skills and workflows are listed by group: an old brain has dozens of them and a long flat
+    # list is hard to scan, for the model reading the index as much as for a person.
+    def grouped(items) -> dict:
+        groups = {}
+        for item in items:
+            groups.setdefault(item.get("group") or NHOM_MAC_DINH, []).append(item)
+        return groups
 
-    L.append("## Agents")
-    if caps["agents"]:
-        # Agent gắn NHIỀU tag, nên không chia theo tag: chia thì agent hai tag hiện hai lần.
-        # Mỗi agent một dòng, tag ghi ngay trên dòng đó.
-        for a in caps["agents"]:
-            mdl = f" · model {a['model']}" if a["model"] else ""
-            sk = f" · skills: {', '.join(a['skills'])}" if a["skills"] else ""
-            tg = f" · tags: {', '.join(a.get('tags') or [])}" if a.get("tags") else ""
-            L.append(f"- **{a['name']}** (`{a['slug']}`) - {a['role']}{mdl}{sk}{tg}")
-    else:
-        L.append("_(chưa có)_")
-    L.append("\n## Skills")
-    if caps["skills"]:
-        by_group = _theo_nhom(caps["skills"])
-        for g in sorted(by_group):
-            L.append(f"### {g}")
-            for s in by_group[g]:
-                off = "" if s["enabled"] else " · [TẮT]"
-                L.append(f"- **{s['name']}** (`{s['slug']}`){off} - {s['description']}")
-    else:
-        L.append("_(chưa có)_")
-    L.append("\n## Workflows")
-    if caps["workflows"]:
-        def _dong_wf(w):
-            return (f"- **{w['name']}** (`{w['slug']}`) - {w['status']} · {w['n_steps']} bước "
-                    f"[{' -> '.join(x for x in w['agents'] if x)}]"
-                    + (f" · {w['description']}" if w["description"] else ""))
-        _do_nhom(caps["workflows"], _dong_wf)
-    else:
-        L.append("_(chưa có)_")
-    L.append("\n## Loops")
-    if caps["loops"]:
-        for l in caps["loops"]:
-            stt = "⚠ tự tạm dừng" if l["paused"] else ("bật" if l["enabled"] else "tắt")
-            L.append(f"- **{l['name']}** (`{l['slug']}`) - {stt} · {l['goal']}/{l['mode']} · mỗi {l['interval_min']} phút")
-    else:
-        L.append("_(chưa có)_")
+    out.append("## Agents")
+    # An agent can carry several tags, so agents are not split by tag (that would list one
+    # agent several times): one line each, with its tags on that line.
+    for agent in agents:
+        extras = ""
+        if agent["model"]:
+            extras += f" · model {agent['model']}"
+        if agent["skills"]:
+            extras += f" · skills: {', '.join(agent['skills'])}"
+        if agent.get("tags"):
+            extras += f" · tags: {', '.join(agent.get('tags') or [])}"
+        out.append(f"- **{agent['name']}** (`{agent['slug']}`) - {agent['role']}{extras}")
+    if not agents:
+        out.append(empty)
+
+    out.append("\n## Skills")
+    skill_groups = grouped(skills)
+    for group in sorted(skill_groups):
+        out.append(f"### {group}")
+        for skill in skill_groups[group]:
+            state = "" if skill["enabled"] else " · [TẮT]"
+            out.append(f"- **{skill['name']}** (`{skill['slug']}`){state} - {skill['description']}")
+    if not skills:
+        out.append(empty)
+
+    out.append("\n## Workflows")
+    flow_groups = grouped(flows)
+    for group in sorted(flow_groups):
+        # A group heading only helps when there is more than one group; a new brain has just "Chung".
+        if len(flow_groups) > 1:
+            out.append(f"### {group}")
+        for flow in flow_groups[group]:
+            chain = " -> ".join(name for name in flow["agents"] if name)
+            about = f" · {flow['description']}" if flow["description"] else ""
+            out.append(f"- **{flow['name']}** (`{flow['slug']}`) - {flow['status']} · {flow['n_steps']} bước "
+                       f"[{chain}]{about}")
+    if not flows:
+        out.append(empty)
+
+    out.append("\n## Loops")
+    for loop in loops:
+        if loop["paused"]:
+            state = "⚠ tự tạm dừng"
+        else:
+            state = "bật" if loop["enabled"] else "tắt"
+        out.append(f"- **{loop['name']}** (`{loop['slug']}`) - {state} · {loop['goal']}/{loop['mode']} "
+                   f"· mỗi {loop['interval_min']} phút")
+    if not loops:
+        out.append(empty)
+
     if plugins:
-        L.append("\n## Plugins (tool/hook native cho mọi engine)")
-        for p in plugins:
-            if p.get("loaded"):
-                stt = "chạy"
-            elif p.get("gated"):
-                stt = "⚠ tắt bằng env NAOTA_ENABLE_USER_PLUGINS=false"
-            elif p.get("error"):
-                stt = "⚠ lỗi"
-            else:
-                stt = "tắt"
-            extra = []
-            if p.get("tools"):
-                extra.append("tools: " + ", ".join(p["tools"]))
-            if p.get("hooks"):
-                extra.append("hooks: " + ", ".join(p["hooks"]))
-            tail = (" · " + " · ".join(extra)) if extra else ""
-            L.append(f"- **{p['name']}** (`{p['slug']}`) - {p['source']}/{stt}{tail}"
-                     + (f" · {p['description']}" if p.get("description") else ""))
-    # Cờ sức khoẻ (mini-LINT tầng vận hành)
-    agent_slugs = {a["slug"] for a in caps["agents"]}
-    used = {ag for w in caps["workflows"] for ag in w["agents"] if ag}
-    missing = sorted({ag for w in caps["workflows"] for ag in w["agents"] if ag and ag not in agent_slugs})
-    orphan = sorted(s for s in agent_slugs if s not in used)
-    flags = []
-    if missing:
-        flags.append(f"- Workflow trỏ agent KHÔNG tồn tại: {', '.join(missing)}")
-    if orphan:
-        flags.append(f"- Agent chưa workflow nào dùng: {', '.join(orphan)}")
-    dis_sk = [s["slug"] for s in caps["skills"] if not s["enabled"]]
-    if dis_sk:
-        flags.append(f"- Skill đang tắt: {', '.join(dis_sk)}")
-    paused = [l["slug"] for l in caps["loops"] if l["paused"]]
-    if paused:
-        flags.append(f"- Loop tự tạm dừng (cần xem): {', '.join(paused)}")
-    p_gated = [p["slug"] for p in plugins if p.get("gated")]
-    if p_gated:
-        flags.append(f"- Plugin bật nhưng máy này tắt plugin người dùng (NAOTA_ENABLE_USER_PLUGINS=false): {', '.join(p_gated)}")
-    p_err = [p["slug"] for p in plugins if p.get("error")]
-    if p_err:
-        flags.append(f"- Plugin lỗi nạp: {', '.join(p_err)}")
-    if flags:
-        L.append("\n## Cờ sức khoẻ")
-        L.extend(flags)
-    return "\n".join(L) + "\n"
+        out.append("\n## Plugins (tool/hook native cho mọi engine)")
+    for plugin in plugins:
+        if plugin.get("loaded"):
+            state = "chạy"
+        elif plugin.get("gated"):
+            state = "⚠ tắt bằng env NAOTA_ENABLE_USER_PLUGINS=false"
+        else:
+            state = "⚠ lỗi" if plugin.get("error") else "tắt"
+        details = ""
+        if plugin.get("tools"):
+            details += " · tools: " + ", ".join(plugin["tools"])
+        if plugin.get("hooks"):
+            details += " · hooks: " + ", ".join(plugin["hooks"])
+        if plugin.get("description"):
+            details += f" · {plugin['description']}"
+        out.append(f"- **{plugin['name']}** (`{plugin['slug']}`) - {plugin['source']}/{state}{details}")
+
+    # Health flags: a small lint of the operations layer.
+    agent_slugs = {agent["slug"] for agent in agents}
+    referenced = {name for flow in flows for name in flow["agents"] if name}
+    health = []
+    unknown = sorted(name for name in referenced if name not in agent_slugs)
+    if unknown:
+        health.append(f"- Workflow trỏ agent KHÔNG tồn tại: {', '.join(unknown)}")
+    unused = sorted(slug for slug in agent_slugs if slug not in referenced)
+    if unused:
+        health.append(f"- Agent chưa workflow nào dùng: {', '.join(unused)}")
+    checks = (
+        ("- Skill đang tắt: ", [skill["slug"] for skill in skills if not skill["enabled"]]),
+        ("- Loop tự tạm dừng (cần xem): ", [loop["slug"] for loop in loops if loop["paused"]]),
+        ("- Plugin bật nhưng máy này tắt plugin người dùng (NAOTA_ENABLE_USER_PLUGINS=false): ",
+         [plugin["slug"] for plugin in plugins if plugin.get("gated")]),
+        ("- Plugin lỗi nạp: ", [plugin["slug"] for plugin in plugins if plugin.get("error")]),
+    )
+    for prefix, slugs in checks:
+        if slugs:
+            health.append(prefix + ", ".join(slugs))
+    if health:
+        out.append("\n## Cờ sức khoẻ")
+        out += health
+    return "\n".join(out) + "\n"
+
+
+def _naota_index_path(brain) -> Path:
+    return Path(_brain_root(brain)) / "Naota" / "index.md"
 
 
 def rebuild_naota_index(brain: str) -> dict:
-    """Dựng lại Naota/index.md từ file. Chỉ ghi KHI nội dung đổi (chống churn git)."""
+    """Regenerate Naota/index.md from the files; the file is written only when it changes, so git stays quiet."""
     try:
-        content = _render_naota_index(_gather_capabilities(brain))
-        idx = Path(_brain_root(brain)) / "Naota" / "index.md"
-        old = idx.read_text(encoding="utf-8") if idx.exists() else ""
-        if old != content:
-            idx.parent.mkdir(parents=True, exist_ok=True)
-            _atomic_write_text(idx, content)
-            return {"ok": True, "written": True}
-        return {"ok": True, "written": False}
-    except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        fresh = _render_naota_index(_gather_capabilities(brain))
+        target = _naota_index_path(brain)
+        current = target.read_text(encoding="utf-8") if target.exists() else ""
+        if current == fresh:
+            return {"ok": True, "written": False}
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(target, fresh)
+        return {"ok": True, "written": True}
+    except Exception as exc:
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
 
 def _ops_index_signature(root: str) -> str:
-    return ops_index_watch.brain_signature(root, _agents_dir(root), _workflows_dir(root),
-                                           plugins_host.vault_plugins_dir(root))
+    plugin_dir = plugins_host.vault_plugins_dir(root)
+    return ops_index_watch.brain_signature(root, _agents_dir(root), _workflows_dir(root), plugin_dir)
 
 
 _OPS_INDEX_WATCH = ops_index_watch.IndexWatcher(
-    signature_of=_ops_index_signature, rebuild=rebuild_naota_index,
-    shared_signature=plugins_host.shared_signature)
+    signature_of=_ops_index_signature,
+    shared_signature=plugins_host.shared_signature,
+    rebuild=rebuild_naota_index,
+)
 
 
 def _ops_index_brains() -> list:
-    """Every brain whose Naota/index.md the scheduler keeps current, as resolved roots (one entry per brain).
+    """Resolved roots of every brain whose Naota/index.md the scheduler keeps fresh, once each.
 
-    The folders in BRAINS_DIR that are real brains (they have Naota/), plus the brains the loop scheduler knows,
-    which may live outside BRAINS_DIR. Before, only the second list was swept, so a brain with no loop kept
-    the index from the day it was created."""
-    cands = []
+    That is every real brain under BRAINS_DIR (a folder with Naota/ inside) plus the brains the
+    loop scheduler knows, which may live elsewhere. Sweeping only the latter used to leave a
+    brain without loops stuck with the index from the day it was made."""
+    candidates = []
     try:
-        cands += [str(p) for p in sorted(Path(BRAINS_DIR).iterdir())
-                  if p.is_dir() and not p.name.startswith(".") and (p / "Naota").is_dir()]
+        for folder in sorted(Path(BRAINS_DIR).iterdir()):
+            if folder.is_dir() and not folder.name.startswith(".") and (folder / "Naota").is_dir():
+                candidates.append(str(folder))
     except OSError:
         pass
     try:
-        cands += [_brain_root(b) for b in loop_feature.scheduler_brains()]
+        candidates.extend(_brain_root(ident) for ident in loop_feature.scheduler_brains())
     except Exception:
         pass
-    out, seen = [], set()
-    for c in cands:
+    roots = []
+    for candidate in candidates:
         try:
-            rp = str(Path(c).resolve())
+            resolved = str(Path(candidate).resolve())
         except OSError:
             continue
-        if rp not in seen and os.path.isdir(rp):
-            seen.add(rp)
-            out.append(rp)
-    return out
+        if resolved in roots or not os.path.isdir(resolved):
+            continue
+        roots.append(resolved)
+    return roots
 
 
 def _ops_index_sweep() -> list:
@@ -20413,713 +20618,779 @@ def _ops_index_sweep() -> list:
 
 
 def _dong_lan_chay_gan_nhat(brain) -> str:
-    """Một dòng cho system prompt: lần chạy quy trình gần nhất của brain, rỗng nếu chưa có.
-    Nhờ dòng này, hỏi "quy trình chạy gần nhất ra sao" ở khung chat chính là Naota biết ngay
-    có gì để tra và tra bằng tool nào."""
+    """System prompt line about the brain's latest workflow run ("" when there is none), so a
+    question like "how did the last workflow go" is answered with the right tool straight away."""
     try:
-        import workflow_runs
         from datetime import datetime
-        ds = workflow_runs.get_store().gan_nhat(_brain_key(brain), limit=1)
+
+        import workflow_runs
+
+        latest = workflow_runs.get_store().gan_nhat(_brain_key(brain), limit=1)
     except Exception:
         return ""
-    if not ds:
+    if not latest:
         return ""
-    r = ds[0]
+    run = latest[0]
     try:
-        # Docker chạy giờ UTC chứ không phải giờ Việt Nam, nên phải gắn múi giờ người dùng đã
-        # chọn (localefmt) - dùng datetime.fromtimestamp trần là lệch đúng offset VN lúc deploy.
-        luc = datetime.fromtimestamp(float(r["started_at"]), tz=localefmt.now().tzinfo).strftime("%H:%M %d/%m")
+        # Docker runs on UTC, so the owner's chosen time zone (localefmt) is applied explicitly;
+        # a naive fromtimestamp would be off by the zone offset of the deployment.
+        started = datetime.fromtimestamp(float(run["started_at"]), tz=localefmt.now().tzinfo)
+        when = started.strftime("%H:%M %d/%m")
     except Exception:
-        luc = "?"
-    return (f"Lần chạy quy trình gần nhất: {r['name']} lúc {luc} ({r['nhan']}). "
+        when = "?"
+    return (f"Lần chạy quy trình gần nhất: {run['name']} lúc {when} ({run['nhan']}). "
             "Chi tiết hay các lần khác: tool naota_workflow (op=runs, op=show).")
 
 
 def _naota_capability_summary(brain: str, skills=None, with_last_run: bool = True) -> str:
-    """Render the live summary from capabilities loaded by the production caller.
+    """Compact capability summary for the system prompt ("" for an empty brain or on error).
 
-    with_last_run=False (stable prompt): the latest workflow run moves to `_turn_facts_header`."""
+    with_last_run=False is the stable-prompt variant: the latest workflow run is then reported
+    by `_turn_facts_header` instead."""
     try:
-        capabilities = _gather_capabilities(brain, skills)
+        found = _gather_capabilities(brain, skills)
     except Exception:
         return ""
-    if not any(capabilities.values()):
+    if not any(found.values()):
         return ""
-    return main_prompt_rendering.render_capability_summary(
-        capabilities, _dong_lan_chay_gan_nhat(brain) if with_last_run else "")
+    last_run = _dong_lan_chay_gan_nhat(brain) if with_last_run else ""
+    return main_prompt_rendering.render_capability_summary(found, last_run)
 
 
 def _skill_router_block(brain: str, root: str, skills=None) -> str:
-    """ROUTER SKILL đa-engine (chèn vào system prompt của MỌI engine): every enabled skill named by slug, by group,
-    and the two ways to load one (tool naota_use_skill, or the SKILL.md file by its ABSOLUTE path, because the cwd of
-    Claude/Codex can be /app). Engine-independent: this is what makes skills work on ChatGPT/Codex too.
+    """Skill router for the system prompt of every engine: each enabled skill by slug and
+    group, plus the two ways to load one (tool naota_use_skill, or SKILL.md by absolute path,
+    since the Claude/Codex cwd may be /app). This is what makes skills work on any engine.
 
-    Names only, in a fixed order (main_prompt_rendering.render_skill_router). Descriptions reach the
-    model through the turn's suggestions (_skill_turn_head) and the skill search, so no description is cut
-    and no skill is left out of the list for want of room. skills: the skill tree already scanned (list_skills),
-    filtered here instead of scanned again - see _gather_capabilities. None = scan (the old path)."""
-    metas = ([s for s in skills if s.get("enabled")] if skills is not None
-             else skill_router.list_enabled_meta(root))
-    if not metas:
+    Only names, in a fixed order (main_prompt_rendering.render_skill_router); descriptions reach
+    the model through the turn's suggestions (_skill_turn_head) and skill search, so none is cut
+    and no skill drops off the list for lack of room. `skills` is an already scanned tree
+    (list_skills), filtered here; None scans again."""
+    if skills is None:
+        enabled = skill_router.list_enabled_meta(root)
+    else:
+        enabled = [entry for entry in skills if entry.get("enabled")]
+    if not enabled:
         return ""
-    skills_dir = skill_router.skills_base(root, canonical=True)
     return main_prompt_rendering.render_skill_router(
-        metas, skills_dir=skills_dir, char_budget=skill_router.SKILL_LIST_CHAR_BUDGET)
+        enabled,
+        skills_dir=skill_router.skills_base(root, canonical=True),
+        char_budget=skill_router.SKILL_LIST_CHAR_BUDGET,
+    )
 
 
 @app.get("/naota/index")
 def naota_index(brain: str = Query("brain")):
-    """Dựng lại + trả nội dung Naota/index.md (chỉ mục tầng vận hành)."""
+    """Rebuild Naota/index.md and return it, with a count per kind."""
     rebuild_naota_index(brain)
-    idx = Path(_brain_root(brain)) / "Naota" / "index.md"
-    return {"ok": True, "content": idx.read_text(encoding="utf-8") if idx.exists() else "",
-            "counts": {k: len(v) for k, v in _gather_capabilities(brain).items()}}
+    target = _naota_index_path(brain)
+    counts = {kind: len(rows) for kind, rows in _gather_capabilities(brain).items()}
+    text = target.read_text(encoding="utf-8") if target.exists() else ""
+    return {"ok": True, "content": text, "counts": counts}
 
 
 # ============================================================
-# PLUGINS - tool/hook native cho MỌI engine (port ý tưởng plugin của Hermes).
-# Plugin = thư mục Python (plugin.yaml + plugin.py với register(ctx)) thả vào 1 trong 3 nơi:
-#   - bundled  <project>/system/plugins/<slug>/     (ship theo app, tin cậy)
-#   - user     <NAOTA_STATE_DIR>/plugins/<slug>/    (TOÀN CỤC - chung MỌI brain; nơi cài mặc định)
-#   - vault    <brain>/plugins/<slug>/              (riêng 1 brain)
-# user + vault run real code: loaded by default; NAOTA_ENABLE_USER_PLUGINS=false opts out (old alias *_VAULT_*).
+# Plugins: native tools and hooks shared by every engine (after the Hermes plugin idea).
+# A plugin is a Python folder (plugin.yaml plus plugin.py with register(ctx)) in one of:
+#   - bundled  <project>/system/plugins/<slug>/   shipped with the app, trusted
+#   - user     <NAOTA_STATE_DIR>/plugins/<slug>/  global to every brain, the default install place
+#   - vault    <brain>/plugins/<slug>/            one brain only
+# User and vault plugins run real code. They load by default; NAOTA_ENABLE_USER_PLUGINS=false
+# turns them off (the older *_VAULT_* name still works).
 # ============================================================
 @app.post("/image/generate")
 async def image_generate(prompt: str = Form(...), aspect_ratio: str = Form("square"),
                          quality: str = Form("medium"), brain: str = Form("brain"),
                          images: str = Form("")):
-    """Tạo ảnh bằng gói ChatGPT (OAuth) → lưu vào attachments/ của vault. Cho UI/gọi trực tiếp;
-    engine LLM dùng tool naota_generate_image (plugin image-chatgpt). Trả rel_path để nhúng ![](...).
+    """Make an image with the signed-in ChatGPT plan and save it under the vault's attachments/.
+    For the UI and direct calls; engines use naota_generate_image (plugin image-chatgpt).
+    Returns rel_path for embedding.
 
-    `images`: đường dẫn ảnh MẪU trong brain, phân tách bằng dấu phẩy hoặc xuống dòng - có ảnh
-    thì ChatGPT nhìn thấy ảnh thật để sửa/dựng theo thay vì vẽ từ mô tả suông."""
-    ds = [x.strip() for x in re.split(r"[,\n]", images or "") if x.strip()]
-    res = await image_gen.generate_chatgpt(prompt, aspect_ratio, quality,
-                                           vault_root=_brain_root(brain), images=ds)
-    return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+    `images`: reference images inside the brain, comma or newline separated, so ChatGPT works
+    from the real pictures instead of a description."""
+    references = [part.strip() for part in re.split(r"[,\n]", images or "") if part.strip()]
+    result = await image_gen.generate_chatgpt(prompt, aspect_ratio, quality,
+                                              vault_root=_brain_root(brain), images=references)
+    return JSONResponse(result, status_code=200 if result.get("ok") else 400)
 
 
 @app.get("/plugins")
 async def plugins_list(brain: str = Query("brain")):
-    """Liệt kê MỌI plugin (bundled + vault) kèm trạng thái bật/nạp/gated/lỗi. KHÔNG chạy code plugin."""
+    """All plugins (bundled, user, vault) with enabled/loaded/gated/error state. Runs no plugin code."""
     root = _brain_root(brain)
-    items = plugins_host.describe(root)
-    return {"ok": True, "user_gate": plugins_host._env_user_enabled(),
-            "zip_max_mb": plugin_zip_routes.MAX_UPLOAD // 1024 // 1024,
-            "global_dir": str(plugins_host.global_plugins_dir()),
-            "vault_dir": str(plugins_host.vault_plugins_dir(root) or ""), "plugins": items}
+    return {
+        "ok": True,
+        "user_gate": plugins_host._env_user_enabled(),
+        "zip_max_mb": plugin_zip_routes.MAX_UPLOAD // (1024 * 1024),
+        "global_dir": str(plugins_host.global_plugins_dir()),
+        "vault_dir": str(plugins_host.vault_plugins_dir(root) or ""),
+        "plugins": plugins_host.describe(root),
+    }
 
 
-@app.post("/plugins/toggle")
-async def plugins_toggle(slug: str = Form(...), enabled: str = Form(...), brain: str = Form("brain")):
-    """Bật/tắt 1 plugin. Bundled → ghi STATE_DIR/plugins.json (không đụng file app); vault → ghi
-    frontmatter plugin.yaml. Làm mới cache hub để tool xuất hiện/biến mất ngay."""
-    if not plugins_host.valid_slug(slug):
-        return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "Invalid slug")}, status_code=400)
-    want = enabled in ("1", "true", "True", "on")
-    res = plugins_host.set_enabled(slug, want, _brain_root(brain))
-    if not res.get("ok"):
-        return JSONResponse({"error": res.get("error", localefmt.chu("lỗi", "error"))}, status_code=400)
-    mcp_hub.invalidate_cache()   # tool builtin/plugin nằm trong route cache của hub → phải làm mới
-    try:
-        rebuild_naota_index(brain)
-    except Exception:
-        pass
-    return res
-
-
-@app.post("/plugins/remove")
-async def plugins_remove(slug: str = Form(...), removed: str = Form("1"),
-                         brain: str = Form("brain")):
-    """GỠ hoặc CÀI LẠI một plugin, kể cả plugin đi kèm app.
-
-    Khác nút Tắt ở Ý ĐỊNH, và giao diện hiện hai trạng thái đó khác nhau: tắt là "tạm không
-    dùng, vẫn để đó nhìn", gỡ là "tôi không cần thứ này" nên thẻ rời khỏi danh sách chính.
-
-    KHÔNG xoá file trong `system/plugins/`: cây code read-only trên Docker nên xoá là EACCES,
-    còn trên bản native thì `git pull` sau đó mọc lại - một thứ "đã xoá" mà tự quay về thì tệ
-    hơn một thứ đang tắt. Lựa chọn ghi vào `STATE_DIR/plugins.json` nên sống qua cập nhật, và
-    cài lại chỉ mất một cú bấm."""
-    if not plugins_host.valid_slug(slug):
-        return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "Invalid slug")}, status_code=400)
-    res = plugins_host.set_removed(slug, removed in ("1", "true", "True", "on"))
-    if not res.get("ok"):
-        return JSONResponse({"error": res.get("error", localefmt.chu("lỗi", "error"))}, status_code=400)
+def _plugin_change_done(result: dict, brain: str):
+    """Shared tail of toggle/remove: report a failure, or refresh the hub and the index."""
+    if not result.get("ok"):
+        message = result.get("error", localefmt.chu("lỗi", "error"))
+        return JSONResponse({"error": message}, status_code=400)
+    # Plugin and builtin tools sit in the hub's route cache, which must be refreshed.
     mcp_hub.invalidate_cache()
     try:
         rebuild_naota_index(brain)
     except Exception:
         pass
-    return res
+    return result
 
 
-# Mốc lần dọn media gần nhất. Dùng list 1 phần tử để hàm lồng bên trong _scheduler_loop
-# gán được mà không cần `global`. Khởi tạo 0.0 -> chạy ngay ở tick đầu sau khi server lên.
+def _bad_plugin_slug():
+    return JSONResponse({"error": localefmt.chu("slug không hợp lệ", "Invalid slug")}, status_code=400)
+
+
+@app.post("/plugins/toggle")
+async def plugins_toggle(slug: str = Form(...), enabled: str = Form(...), brain: str = Form("brain")):
+    """Switch a plugin on or off. Bundled ones are recorded in STATE_DIR/plugins.json (app files
+    stay untouched), vault ones in their plugin.yaml frontmatter. The hub cache is refreshed so
+    the tools appear or vanish at once."""
+    if not plugins_host.valid_slug(slug):
+        return _bad_plugin_slug()
+    turn_on = enabled in ("1", "true", "True", "on")
+    return _plugin_change_done(plugins_host.set_enabled(slug, turn_on, _brain_root(brain)), brain)
+
+
+@app.post("/plugins/remove")
+async def plugins_remove(slug: str = Form(...), removed: str = Form("1"),
+                         brain: str = Form("brain")):
+    """Remove or reinstall a plugin, bundled ones included.
+
+    Different intent from switching off, and shown differently: off means "not now, keep it in
+    sight", removed means "I do not need this", so the card leaves the main list. Files under
+    `system/plugins/` are never deleted: the code tree is read only on Docker (EACCES), and on a
+    native install `git pull` would bring them back, which is worse than a plugin that is off.
+    The choice lives in `STATE_DIR/plugins.json`, survives updates, and reinstalling is one click."""
+    if not plugins_host.valid_slug(slug):
+        return _bad_plugin_slug()
+    drop = removed in ("1", "true", "True", "on")
+    return _plugin_change_done(plugins_host.set_removed(slug, drop), brain)
+
+
+# Time of the last media cleanup. A one-item list so the helper nested in _scheduler_loop can
+# update it without `global`; 0.0 makes the first tick after startup run it.
 _MEDIA_GC_LAST = [0.0]
+
+
+def _boot_step(label: str, action, show_type: bool = True) -> None:
+    """Run one startup step; a failure is logged as "[label] ..." and startup goes on."""
+    try:
+        action()
+    except Exception as exc:
+        detail = f"{type(exc).__name__}: {exc}" if show_type else str(exc)
+        print(f"[{label}] {detail}", file=sys.stderr)
+
+
+async def _scheduler_step(label: str, step) -> None:
+    """Await one part of a scheduler tick; a failure is logged and the tick moves on."""
+    try:
+        await step()
+    except Exception as exc:
+        print(f"[{label}] {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def _drop_legacy_zalo_listener() -> None:
+    """Remove the old Zalo listener for good. It used to switch the Zalo MCP connector off to
+    keep the socket to itself, so after an upgrade the connector is switched back on (when it
+    was on before) and the listener settings are deleted; otherwise a connected account would
+    still hide the zalo_* tools from the model."""
+    settings = cfgmod.read_settings()
+    listener = settings.pop("zalo_listener", None)
+    if not isinstance(listener, dict):
+        return
+    connector_id = str(listener.get("conn_id") or "")
+    if connector_id and listener.get("conn_was_enabled"):
+        mcp_store.update_connection(connector_id, {"enabled": True})
+    cfgmod.write_settings(settings)
+    mcp_hub.invalidate_cache()
+
+
+def _engine_down_notice(text):
+    # No AI engine means nothing works at all: urgent.
+    return _loop_notify(text, source="engine", level="urgent")
+
+
+def _connections_down_notice(text):
+    # Connections that broke after a restart: important, not urgent.
+    return _loop_notify(text, source="connections", level="important")
+
+
+def _chat_route_now():
+    return _chat_provider(cfgmod.read_settings().get("model") or {})[0]
+
+
+def _start_connect_health() -> None:
+    """Health lights of the brain and connections. Each outage reaches the owner's bell and
+    Telegram once. The light follows the card a chat turn actually runs on, and each round asks
+    Claude Code whether it is signed in, so a MAIN that is not steps aside (and comes back)
+    without anyone opening the Models page."""
+    connect_health.on_engine_down = _engine_down_notice
+    connect_health.on_connections_down = _connections_down_notice
+    connect_health.on_claude_token_soon = _claude_token_soon
+    connect_health.on_probe = _claude_probe_checks
+    connect_health.chat_route = _chat_route_now
+    connect_health.on_round = lambda: _routing_main_fix(ask_claude=True)
+    connect_health.start()
+
+
+def _bootstrap_admin_from_env() -> None:
+    """Account setup from environment variables on a public deploy (admin password, 2FA reset)."""
+    admin_user = os.getenv("NAOTA_ADMIN_USER", "admin")
+    outcome = cfgmod.provision_admin_from_env()
+    if outcome == "created":
+        print("[auth] Đã tạo tài khoản admin từ NAOTA_ADMIN_PASSWORD (env).", file=sys.stderr)
+        security_log.record("env_account_created", user=admin_user, source="env")
+    elif outcome == "reset":
+        print("[auth] NAOTA_ADMIN_PASSWORD/NAOTA_ADMIN_USER đổi so với lần trước: đã đặt lại "
+              "tài khoản admin theo env (giữ 2FA, huỷ các phiên cũ).", file=sys.stderr)
+        security_log.record("env_account_reset", user=admin_user, source="env",
+                            detail="2FA kept, all sessions ended")
+    if cfgmod.reset_2fa_from_env() == "reset":
+        print("[auth] NAOTA_RESET_2FA: đã TẮT xác thực 2 lớp và huỷ mọi phiên. Đăng nhập lại, bật 2FA mới, "
+              "rồi xoá biến NAOTA_RESET_2FA.", file=sys.stderr)
+        security_log.record("env_2fa_reset", source="env", detail="2FA turned off, all sessions ended")
+    if str(os.getenv("NAOTA_ADMIN_PASSWORD", "") or "").strip():
+        print("[auth] Nhắc: NAOTA_ADMIN_PASSWORD vẫn nằm trong biến môi trường dạng chữ thường. Tài khoản đã "
+              "được đặt, có thể xoá biến này rồi khởi động lại (tài khoản không bị ảnh hưởng).", file=sys.stderr)
+    # The old setup code is gone; delete a leftover .setup_token so no unused key sits in the state folder.
+    cfgmod.clear_setup_token()
+
+
+async def _security_alert_watch() -> None:
+    """Every 10 s: re-check the account block (so an outside edit is caught even with no
+    dashboard open) and send alert-level security events (security_log.EVENTS) to the owner's
+    bell, web push and Telegram."""
+    while True:
+        try:
+            await asyncio.sleep(10)
+            await asyncio.to_thread(cfgmod.auth_guard_check)
+            for event in security_log.drain_alerts():
+                await _loop_notify(_security_alert_text(event), source="security", level="urgent")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            print(f"[security alert] {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+async def _tick_loops() -> None:
+    # At most one due loop per tick (the most overdue), run one at a time under the global lock.
+    if schedules_run_here():
+        await loop_feature.tick()
+
+
+async def _tick_reminders() -> None:
+    if schedules_run_here():
+        await reminders_feature.tick()
+    await my_tasks_feature.tick()  # habit reminders of the Mine tab
+    asyncio.create_task(_KEEPWARM.tick())  # prompt-cache keep-warm, off unless switched on
+
+
+async def _tick_budget() -> None:
+    """Token budget and the weekly report, every 10 minutes rather than every tick: each check
+    is a month-wide sqlite query, and running it every 30 s would make the money meter itself
+    the heaviest thing on the server."""
+    if time.time() - _NGAN_SACH_LAST[0] < 600:
+        return
+    _NGAN_SACH_LAST[0] = time.time()
+    # Naota Core's improvement loop: each knob's rule reads its counters once, in a worker
+    # thread, and moves its knob at most once a day.
+    _MAIN_LOOP[0] = asyncio.get_running_loop()
+    await asyncio.to_thread(_improve_tick)
+    await _kiem_ngan_sach(nhac=True)
+    await _bao_cao_tuan_neu_toi_gio()
+
+
+async def _tick_backup() -> None:
+    """Two-way GitHub sync of the whole brains folder once its interval has passed."""
+    backup = cfgmod.read_settings().get("backup", {}) or {}
+    if not (backup.get("enabled") and backup_github.ready(backup) and git_brain.has_git()):
+        return
+    every_s = max(1, int(backup.get("interval_hours", 6))) * 3600
+    if time.time() - float(backup.get("last_backup", 0)) >= every_s:
+        await asyncio.to_thread(_do_backup)
+
+
+async def _tick_ops_index() -> None:
+    # Only brains whose agents/skills/workflows/loops/plugins changed on disk (a stat-only
+    # signature, see ops_index_watch), a few per tick.
+    await asyncio.to_thread(_ops_index_sweep)
+
+
+def _whole_mb(size: int) -> int:
+    return size // (1024 * 1024)
+
+
+async def _tick_media_gc() -> None:
+    """Every 6 hours, clear expired media: attachments/ and inbox/ are a cache, not knowledge.
+
+    A disk walk, so it runs in a worker thread (done on the event loop it once left the
+    container unhealthy until Traefik dropped the route). The time mark is set before the
+    work, so a failure waits for the next window instead of retrying in a hot loop."""
+    if time.time() - _MEDIA_GC_LAST[0] < 6 * 3600:
+        return
+    _MEDIA_GC_LAST[0] = time.time()
+    settings = cfgmod.read_settings()
+    media = settings.get("media", {}) or {}
+    if media.get("enabled", True):
+        max_age = int(media.get("max_age_days", 30))
+        max_mb = int(media.get("max_mb", 300))
+        # With image sync on, attachments are something the owner wants to KEEP (a delete would
+        # also spread to every machine), so only inbox/ is cleared; inbox never syncs.
+        keep_images = bool((settings.get("backup", {}) or {}).get("sync_images"))
+        for brain_dir in loop_feature.scheduler_brains():
+            # Documents attached to a project or to a conversation are meant to last and are never
+            # cleared by age (their rows would point at nothing). Relative paths are tried against
+            # both the browse ceiling and the brain root: an extra candidate is harmless, a missing
+            # one loses a real file. The Browser page's downloads (attachments/browser/) are the
+            # owner's to delete from that page: never swept, never counted against the cap.
+            keep = _kept_files(brain_dir) | set(browser_downloads.kept_dirs(brain_dir))
+            swept = await asyncio.to_thread(media_gc.sweep, brain_dir, max_age, max_mb,
+                                            None, not keep_images, keep)
+            if swept.get("files"):
+                print(f"[media gc] {brain_dir}: dọn {swept['files']} tệp, {_whole_mb(swept['bytes'])}MB")
+        # Staging is one shared folder in STATE_DIR, not per brain: swept once.
+        staged = await asyncio.to_thread(media_gc.sweep_staging, str(STAGING), int(media.get("staging_days", 3)))
+        if staged.get("files"):
+            print(f"[media gc] staging: dọn {staged['files']} tệp, {_whole_mb(staged['bytes'])}MB")
+    # The Browser page's "Auto clean files older than 30 days" switch (off by default).
+    browser_days = int(((settings.get("browser") or {}).get("auto_clean_days")) or 0)
+    if browser_days <= 0:
+        return
+    for brain_dir in loop_feature.scheduler_brains():
+        cleaned = await asyncio.to_thread(browser_downloads.cleanup, brain_dir, browser_days,
+                                          _kept_files(brain_dir), False)
+        if cleaned.get("deleted"):
+            print(f"[browser downloads] {brain_dir}: auto clean removed {cleaned['deleted']} files")
+
+
+async def _tick_purge_trash() -> None:
+    # Trash left by deleted connections rides along with the media window rather than having a
+    # loop of its own: one more background loop is one more thing to drift while debugging.
+    removed = await asyncio.to_thread(purge.gc_trash)
+    if removed:
+        print(f"[purge gc] dọn {removed} thư mục quá {purge.TRASH_DAYS} ngày")
+
+
+def _spawn_background_ticks() -> None:
+    """Ticks that own their busy flag and run as separate tasks, so they never hold this loop."""
+    # Reply-policy self review keeps its own 30-minute pace inside tick().
+    # Resonance (M3): due schedules are read in code; steps that need a model run in the background.
+    # If no brain has Resonance on there is no store and it returns at once.
+    if not _RESONANCE_TICK_BUSY[0]:
+        asyncio.create_task(_resonance_tick())
+    # Layer-3 adaptive pulse (T3): its own coroutine and flag; projects the pending feedback
+    # outbox (T2), then claims due schedules by CAS; a model turn runs in its own task.
+    if not _PULSE_TICK_BUSY[0]:
+        asyncio.create_task(_pulse_tick())
+    # Learning from chat: judging runs in a worker thread; daily caps live in auto_learning.
+    if not _AUTO_LEARNING_BUSY[0]:
+        asyncio.create_task(_auto_learning_tick())
+    # Automatic background model for MAIN's provider, redone when its model list changes (mostly a
+    # settings read per tick), plus the same picks for new assistants when it was chosen by hand.
+    if not _AUTO_BG_BUSY[0] and os.environ.get("NAOTA_AUTO_BACKGROUND_PAUSED") != "1":
+        asyncio.create_task(_auto_background_tick())
+        asyncio.create_task(_agent_picks_tick())
+
+
+async def _scheduler_loop() -> None:
+    """The 30-second background heartbeat. Learning batches are never started here, only by an
+    owner chat turn (learn.enqueue), so no model is called while nobody chats; the Kanban step
+    only wakes its own dispatcher and never awaits a model run."""
+    while True:
+        try:
+            await asyncio.sleep(30)
+            await _scheduler_step("loop tick", _tick_loops)
+            await _scheduler_step("learn tick", learn_feature.curator_tick)
+            await _scheduler_step("kanban tick", tasks_feature.tick)
+            await _scheduler_step("reminders tick", _tick_reminders)
+            await _scheduler_step("reply_policy review tick", chatbot_reply_policy_review.tick)
+            _spawn_background_ticks()
+            await _scheduler_step("ngan sach tick", _tick_budget)
+            await _scheduler_step("backup tick", _tick_backup)
+            await _scheduler_step("naota index tick", _tick_ops_index)
+            await _scheduler_step("media gc", _tick_media_gc)
+            await _scheduler_step("purge gc", _tick_purge_trash)
+        except Exception as exc:
+            print(f"[scheduler] {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def _disable_incompatible_packs() -> None:
+    # A pack may declare `compat.app`, but `git pull` / `git reset --hard` never run the
+    # installer again, so without this startup scan the range would only count at first install.
+    import pack_install
+
+    for pack in pack_install.quet_tuong_thich():
+        print(f"[packs] đã tắt gói '{pack['id']}': {pack['reason']}")
+
+
+def _start_owner_channel(channel) -> None:
+    channel.wire(
+        answer=_tg_answer,
+        command=_tg_command,
+        stt=_stt_nghe,
+        brain_root_for=lambda key: _brain_root(_tg_brain(key)),
+        read_settings=cfgmod.read_settings,
+        update_settings=cfgmod.update_settings,
+    )
+    channel.restart()  # Slack / WhatsApp control channel, when configured
+
+
+def _fill_account_brains() -> None:
+    """Migration: channel accounts made before the `brain` field get it from the bot that serves
+    them; with no such bot it stays empty (shown in every brain) instead of a guess. Done here
+    because only main sees both stores (channel_accounts cannot import chatbot_store: cycle)."""
+
+    def brain_of(account_id):
+        bots = chatbot_store.bots_using_account(account_id)
+        return (bots[0].get("brain") or "") if bots else ""
+
+    filled = channel_accounts.dien_brain_con_thieu(brain_of)
+    if filled:
+        print(f"[channel_accounts] điền brain cho {filled} tài khoản cũ")
+
+
+def _trim_old_group_chats() -> None:
+    """Migration run once (marked in the store): group chats keep only their latest 100
+    messages in the inbox, with a file backup before trimming. Started on a thread because the
+    VACUUM afterwards can take seconds on a large store."""
+    trimmed = conversations.cat_nhom_cu()
+    if trimmed.get("da_xoa") or trimmed.get("loi"):
+        print("[conversations] cắt nhóm cũ: " + json.dumps(trimmed, ensure_ascii=False))
+    # Ciphertext of end-to-end encrypted Zalo chats stored before `zalo_e2ee` becomes a sentence.
+    relabeled = conversations.relabel_e2ee()
+    if relabeled.get("messages"):
+        print("[conversations] zalo e2ee: " + json.dumps(relabeled, ensure_ascii=False))
+
+
+def _start_group_trim() -> None:
+    import threading  # not imported at the top of main.py
+
+    threading.Thread(target=_trim_old_group_chats, daemon=True, name="cat-nhom-cu").start()
+
+
+def _chatbot_bell(text, channel=""):
+    # A failed bot turn: the customer got nothing, so the owner hears it in the bell. Urgent,
+    # since a customer is waiting for a person or got no answer at all. `channel` is
+    # "chatbot-chat:<id>", so the bell opens that customer chat.
+    return _bo_vao_hom_thu("", text, kind="system", source="chatbot", label=localefmt.chu("Chatbot", "Chatbot"),
+                           channel=channel, level="urgent")
+
+
+def _draft_order_bell(text, cid):
+    return _bo_vao_hom_thu("", text, kind="system", source="chatbot",
+                           label=localefmt.chu("Đơn nháp", "Draft order"), dedup=f"order-draft-{cid}")
+
+
+def _morning_report_notice(text, day):
+    return _notify_owner("", text, kind="system", source="reminder",
+                         label=localefmt.chu("Báo cáo sáng", "Morning report"))
+
+
+def _start_chatbots() -> None:
+    """Wire and start the dedicated chatbots and their helpers. Wiring happens here rather than
+    each module importing main, since an import cycle is invisible to byte-compiling and only
+    breaks at startup (see the "Import thật main" CI step)."""
+    chatbot_runtime.wire(
+        answer=_tg_answer,
+        brain_root=_brain_root,
+        read_agent=lambda b, slug: _read_md(_agents_dir(b) / f"{slug}.md"),
+        read_agent_memory=_agent_memory,
+        session_probe=_manual_session_probe,
+        session_undo=_manual_session_undo,
+        transcribe=_stt_nghe,  # what is said in a customer's video, same Groq key as voice messages
+        # A photo staff send from the Zalo OA app or Page inbox is read by a connected brain, so the
+        # bot can answer about the quote in it.
+        describe=lambda paths, caption, chat_id="": _bot_xem_ho(paths, caption, "", "", chat_id),
+        admin_tokens=_admin_bot_tokens,  # never poll the token of a running admin bot
+        agent_add_doc=_agent_add_doc,  # replies the owner confirmed join the Agent's Documents
+        notify=_chatbot_bell,
+    )
+    chatbot_reply_policy.wire(ask=_reply_policy_ask)
+    chatbot_reply_policy_review.wire(
+        ask=_reply_policy_review_ask,
+        notify=_reply_policy_notify,
+        write_feedback=_reply_policy_write_feedback,
+        get_bot=chatbot_store.get_bot,
+    )
+    # When a private chat goes quiet, the background model notes what the bot should remember
+    # about that customer (the Info panel note); the bot reads it on later turns.
+    customer_profile.wire(ask=_customer_profile_ask, get_bot=chatbot_store.get_bot,
+                          is_notice=chatbot_runtime.engine_notice)
+    customer_profile.start()
+    # Bots with "auto draft order" ticked fill a draft order once a customer settles in a private
+    # chat (order_draft.py part C) and leave one note in the bell.
+    import order_draft
+
+    order_draft.auto_wire(ask=_order_draft_ask, list_bots=chatbot_store.list_bots, notify=_draft_order_bell)
+    order_draft.auto_start()
+    # One-tap morning report (morning_report.py): yesterday's inbox numbers at the owner's chosen
+    # time, to the bell and Telegram; off until ticked on the Stats tab. With "with POS sales",
+    # yesterday's sales come from the main brain's order-reading tool at the hub's read-only
+    # level (writing tools are not even listed). With "also send to Zalo", a copy goes through
+    # the owner's Zalo bot when its allow list names exactly one person.
+    import morning_report
+
+    morning_report.wire(
+        notify=_morning_report_notice,
+        pos_specs=lambda: _webhook_list_tools("", "suggest"),
+        pos_call=lambda name, args: _webhook_call_tool("", "suggest", name, args),
+        zalo_target=_owner_zalo_target,
+        zalo_send=_zalo_send_to,
+    )
+    morning_report.start()
+    # A brain that can see looks once at a customer's profile picture, and the inbox's "View
+    # profile" finds the picture of a chat whose channel did not provide it.
+    customer_avatar.wire(look=_customer_avatar_look, profile=_customer_avatar_profile,
+                         can_look=lambda: bool(_mat_muon_ung_vien("", "")))
+    synced = chatbot_runtime.sync_all()
+    if synced.get("errors"):
+        print(f"[chatbot] bật lỗi: {synced['errors']}", file=sys.stderr)
+
+
+def _start_personal_zalo() -> None:
+    """Personal Zalo reader of the conversation inbox. Cheap while no account is enabled (it
+    only reads settings each round), so enabling one on the Conversations page works at once.
+    Group join requests, and a bot's private reply to a commenter that failed, reach the owner
+    through the background-work path: inbox plus the owner's Telegram."""
+    zalo_personal_channel.NOTIFY_OWNER = _notify_owner
+    messenger_bot.NOTIFY_OWNER = _notify_owner
+    zalo_personal_channel.start()
 
 
 @app.on_event("startup")
 async def _start_scheduler():
-    # Bootstrap bảo mật cho deploy public: (1) tạo admin từ env nếu có; (2) nếu vẫn chưa có admin
-    # mà đang public → in MÃ THIẾT LẬP ra log để chính chủ tạo tài khoản (chống kẻ chỉ-có-URL chiếm admin).
-    import sys as _sys
-    _migrate_legacy_brain()   # dữ liệu brain cũ → <BRAINS_DIR>/Brain Default (không mất data)
-    _ensure_default_brain()   # brain mặc định có sẵn cấu trúc chuẩn (ghi được trên mount /brains)
-    _sync_system_all_brains() # năng lực hệ thống → mọi brain (update theo phiên bản app)
-    # gỡ hẳn listener Zalo cũ. Nó từng tự tắt connector MCP để giữ riêng socket,
-    # nên khi nâng cấp phải bật trả connector về rồi xoá cấu hình listener; nếu không user
-    # nối tài khoản rồi mà model vẫn không thấy các tool zalo_* để gửi trực tiếp.
+    """Server startup: brains and migrations, security bootstrap for public deploys (an admin
+    from env; no one who only knows the URL can claim the account), background loops, channels
+    and bots."""
+    _migrate_legacy_brain()  # old brain data moves to <BRAINS_DIR>/Brain Default, nothing lost
+    _ensure_default_brain()  # the default brain has the standard layout (writable on a /brains mount)
+    _sync_system_all_brains()  # system capabilities to every brain, following the app version
+    _boot_step("zalo mcp migrate", _drop_legacy_zalo_listener, show_type=False)
     try:
-        _legacy_cfg = cfgmod.read_settings()
-        _legacy_zalo = _legacy_cfg.pop("zalo_listener", None)
-        if isinstance(_legacy_zalo, dict):
-            _legacy_conn = str(_legacy_zalo.get("conn_id") or "")
-            if _legacy_conn and _legacy_zalo.get("conn_was_enabled"):
-                mcp_store.update_connection(_legacy_conn, {"enabled": True})
-            cfgmod.write_settings(_legacy_cfg)
-            mcp_hub.invalidate_cache()
-    except Exception as e:
-        print(f"[zalo mcp migrate] {e}", file=_sys.stderr)
-    try:
-        _record_boot_version(_read_version())   # duy trì last_good/previous cho tính năng lùi bản
+        _record_boot_version(_read_version())  # keeps last_good/previous for rolling back
     except Exception:
         pass
-    cfgmod.apply_tool_env()   # secret Cài đặt (key ElevenLabs...) → env cho tool ngoài (video-use)
-    try:
-        loop_feature.ensure_migrated()   # loop_config.json cũ → Naota/loops/vong-lap-goc.md (1 lần)
-    except Exception as e:
-        print(f"[loops migrate] {e}", file=_sys.stderr)
-    try:
-        # Dispatcher có vòng lặp riêng, không chặn cron/nhắc hẹn khi một worker chạy lâu.
-        tasks_feature.start()
-    except Exception as e:
-        print(f"[kanban start] {e}", file=_sys.stderr)
-    try:
-        watch_feature.start()      # vòng canh trang web (web_watch.py), không gọi model
-    except Exception as e:
-        print(f"[web watch start] {e}", file=_sys.stderr)
-    try:
-        # Đèn báo não → chuông và Telegram của chủ, chỉ 1 lần mỗi đợt chết.
-        # the AI engine down is urgent (nothing works); connections broken after a restart are important.
-        connect_health.on_engine_down = lambda text: _loop_notify(text, source="engine", level="urgent")
-        connect_health.on_connections_down = lambda text: _loop_notify(text, source="connections", level="important")
-        connect_health.on_claude_token_soon = _claude_token_soon
-        connect_health.on_probe = _claude_probe_checks
-        # The bar's light follows the card a chat turn runs on, and every round asks Claude Code whether it
-        # is signed in, so a MAIN that is not stands aside (and comes back) without anyone opening the Models page.
-        connect_health.chat_route = lambda: _chat_provider(cfgmod.read_settings().get("model") or {})[0]
-        connect_health.on_round = lambda: _routing_main_fix(ask_claude=True)
-        connect_health.start()   # vòng check sức khoẻ kết nối + probe đèn báo não
-    except Exception as e:
-        print(f"[connect health start] {e}", file=_sys.stderr)
-    try:
-        # Account block edited while Naota was stopped: caught here, before the env reset below re-stamps the file.
-        cfgmod.auth_guard_check(grace=0)
-    except Exception as e:
-        print(f"[auth guard] {e}", file=_sys.stderr)
-    try:
-        _env_admin = cfgmod.provision_admin_from_env()
-        if _env_admin == "created":
-            print("[auth] Đã tạo tài khoản admin từ NAOTA_ADMIN_PASSWORD (env).", file=_sys.stderr)
-            security_log.record("env_account_created", user=os.getenv("NAOTA_ADMIN_USER", "admin"), source="env")
-        elif _env_admin == "reset":
-            print("[auth] NAOTA_ADMIN_PASSWORD/NAOTA_ADMIN_USER đổi so với lần trước: đã đặt lại "
-                  "tài khoản admin theo env (giữ 2FA, huỷ các phiên cũ).", file=_sys.stderr)
-            security_log.record("env_account_reset", user=os.getenv("NAOTA_ADMIN_USER", "admin"), source="env",
-                                detail="2FA kept, all sessions ended")
-        if cfgmod.reset_2fa_from_env() == "reset":
-            print("[auth] NAOTA_RESET_2FA: đã TẮT xác thực 2 lớp và huỷ mọi phiên. Đăng nhập lại, bật 2FA mới, "
-                  "rồi xoá biến NAOTA_RESET_2FA.", file=_sys.stderr)
-            security_log.record("env_2fa_reset", source="env", detail="2FA turned off, all sessions ended")
-        if str(os.getenv("NAOTA_ADMIN_PASSWORD", "") or "").strip():
-            print("[auth] Nhắc: NAOTA_ADMIN_PASSWORD vẫn nằm trong biến môi trường dạng chữ thường. Tài khoản đã "
-                  "được đặt, có thể xoá biến này rồi khởi động lại (tài khoản không bị ảnh hưởng).", file=_sys.stderr)
-        # Mã thiết lập đã bỏ: dọn file .setup_token còn sót từ bản cũ, để không còn
-        # một "chìa khoá" nằm trong thư mục state mà không ai dùng tới.
-        cfgmod.clear_setup_token()
-    except Exception as e:
-        print(f"[auth bootstrap] {e}", file=_sys.stderr)
-    async def _security_alert_loop():
-        """Security events of level alert (security_log.EVENTS) to the owner: bell, web push, own Telegram.
-        Also re-checks the account block every few seconds, so an outside edit is reported even when nobody
-        has the dashboard open."""
-        while True:
-            try:
-                await asyncio.sleep(10)
-                await asyncio.to_thread(cfgmod.auth_guard_check)
-                for ev in security_log.drain_alerts():
-                    await _loop_notify(_security_alert_text(ev), source="security", level="urgent")
-            except asyncio.CancelledError:
-                raise
-            except Exception as se:  # noqa: BLE001
-                print(f"[security alert] {type(se).__name__}: {se}", file=_sys.stderr)
-    asyncio.create_task(_security_alert_loop())
-    async def _scheduler_loop():
-        while True:
-            try:
-                await asyncio.sleep(30)
-                # 1) Multi-loop tự cải thiện: mỗi tick chọn TỐI ĐA 1 loop đến hạn
-                #    (quá hạn lâu nhất), chạy tuần tự qua lock toàn cục.
-                try:
-                    if schedules_run_here():
-                        await loop_feature.tick()
-                except Exception as lpe:
-                    print(f"[loop tick] {type(lpe).__name__}: {lpe}", file=__import__('sys').stderr)
-                # 2) Curator định kỳ. A learning batch is never started here: only an owner chat turn starts one
-                #    (learn.enqueue), so the plan is not called while nobody is chatting.
-                try:
-                    await learn_feature.curator_tick()
-                except Exception as le:
-                    print(f"[learn tick] {type(le).__name__}: {le}", file=__import__('sys').stderr)
-                # 3) Kanban: chỉ đánh thức dispatcher riêng. Không await model run tại đây.
-                try:
-                    await tasks_feature.tick()
-                except Exception as te:
-                    print(f"[kanban tick] {type(te).__name__}: {te}", file=__import__('sys').stderr)
-                # 3b) Nhắc hẹn từ chat: tới giờ → bắn Telegram (mode task: chạy engine rồi báo)
-                try:
-                    if schedules_run_here():
-                        await reminders_feature.tick()
-                    await my_tasks_feature.tick()   # habit reminders
-                    # prompt-cache keep-warm (off unless switched on, see cache_keepwarm.py).
-                    asyncio.create_task(_KEEPWARM.tick())
-                except Exception as rte:
-                    print(f"[reminders tick] {type(rte).__name__}: {rte}", file=__import__('sys').stderr)
-                # 3b2) Bộ phán xử tự soát: tick() tự giữ nhịp 30 phút, đo các lần soát cũ rồi khởi tối đa
-                #      một lần soát mới chạy NỀN (create_task), nên không giữ chân vòng lặp này.
-                try:
-                    await chatbot_reply_policy_review.tick()
-                except Exception as rpe:
-                    print(f"[reply_policy review tick] {type(rpe).__name__}: {rpe}", file=__import__('sys').stderr)
-                # 3b3) Hệ thống cộng hưởng (M3): đọc lịch tới hạn bằng code; bước cần gọi model chạy NỀN, không giữ
-                #      chân vòng lặp này. Chưa brain nào bật Resonance thì không có kho, thoát ngay.
-                if not _RESONANCE_TICK_BUSY[0]:
-                    asyncio.create_task(_resonance_tick())
-                # 3b4) Nhịp thích nghi lớp 3 (T3): coroutine RIÊNG, cờ bận riêng (không nằm trong _resonance_tick).
-                #      Mỗi nhịp chiếu outbox phản hồi còn chờ (T2) rồi nhận lịch tới hạn bằng CAS; lượt cần model
-                #      chạy ở tác vụ riêng sau khi giữ chỗ sổ lượt chung.
-                if not _PULSE_TICK_BUSY[0]:
-                    asyncio.create_task(_pulse_tick())
-                # 3b5) Automatic learning from chat: judging and learning runs in a worker thread, own busy
-                #      flag; hard daily caps live in auto_learning.
-                if not _AUTO_LEARNING_BUSY[0]:
-                    asyncio.create_task(_auto_learning_tick())
-                # 3b6) Automatic background model: picks for MAIN's provider, re-made when its model list changed.
-                #      A settings read on most ticks; the main brain is asked only when the list really changed.
-                if not _AUTO_BG_BUSY[0] and os.environ.get("NAOTA_AUTO_BACKGROUND_PAUSED") != "1":
-                    asyncio.create_task(_auto_background_tick())
-                    # The same picks for new assistants when the background model was picked by hand.
-                    asyncio.create_task(_agent_picks_tick())
-                # 3c) Ngân sách token + báo cáo tuần. Nhịp RIÊNG 10 phút chứ không theo 30s:
-                #     mỗi lượt kiểm là một truy vấn sqlite cả tháng, chạy 30 giây một lần thì
-                #     chính cái đồng hồ đo tiền lại thành thứ tốn tài nguyên nhất.
-                try:
-                    if time.time() - _NGAN_SACH_LAST[0] >= 600:
-                        _NGAN_SACH_LAST[0] = time.time()
-                        # Naota Core's improvement loop: every knob's rule looks at its counters once. Plain code, in
-                        # a worker thread; a rule moves its knob at most once a day.
-                        _MAIN_LOOP[0] = asyncio.get_running_loop()
-                        await asyncio.to_thread(_improve_tick)
-                        await _kiem_ngan_sach(nhac=True)
-                        await _bao_cao_tuan_neu_toi_gio()
-                except Exception as nse:
-                    print(f"[ngan sach tick] {type(nse).__name__}: {nse}", file=__import__('sys').stderr)
-                # 4) Đồng bộ GitHub tự động (2 CHIỀU): đủ interval → kéo về + hoà nhập + đẩy lên
-                try:
-                    bcfg = cfgmod.read_settings().get("backup", {}) or {}
-                    if bcfg.get("enabled") and backup_github.ready(bcfg) and git_brain.has_git():
-                        interval = max(1, int(bcfg.get("interval_hours", 6))) * 3600
-                        if time.time() - float(bcfg.get("last_backup", 0)) >= interval:
-                            await asyncio.to_thread(_do_backup)   # 1 lần: toàn bộ thư mục brains, 2 chiều
-                except Exception as be:
-                    print(f"[backup tick] {type(be).__name__}: {be}", file=__import__('sys').stderr)
-                # 5) Naota index: every brain, but only the ones whose agents/skills/workflows/loops/plugins
-                #    changed on disk (stat-only signature, see ops_index_watch), a few per tick.
-                try:
-                    await asyncio.to_thread(_ops_index_sweep)
-                except Exception as ie:
-                    print(f"[naota index tick] {type(ie).__name__}: {ie}", file=__import__('sys').stderr)
-                # 6) Dọn media quá hạn: attachments/ + inbox/ là VÙNG CACHE chứ không phải
-                #    tri thức. Nhịp riêng 6 TIẾNG (không theo nhịp 30s của vòng lặp) vì đây là
-                #    quét đĩa, và to_thread vì quét đồng bộ trong event loop từng làm container
-                #    unhealthy tới mức Traefik gỡ route. Đặt mốc TRƯỚC khi chạy: lỡ có hỏng thì
-                #    đợi lượt sau chứ không quay vòng nóng.
-                try:
-                    if time.time() - _MEDIA_GC_LAST[0] >= 6 * 3600:
-                        _MEDIA_GC_LAST[0] = time.time()
-                        _scfg = cfgmod.read_settings()
-                        mcfg = _scfg.get("media", {}) or {}
-                        if mcfg.get("enabled", True):
-                            tuoi = int(mcfg.get("max_age_days", 30))
-                            tran = int(mcfg.get("max_mb", 300))
-                            # Bật đồng bộ ảnh -> KHÔNG dọn attachments nữa (ảnh giờ là thứ
-                            # người dùng muốn GIỮ; dọn xong lệnh xoá lan sang mọi máy qua
-                            # sync). inbox vẫn dọn - nó không bao giờ được sync.
-                            _giu_anh = bool((_scfg.get("backup", {}) or {}).get("sync_images"))
-                            # Tài liệu đang gắn vào một project KHÔNG được dọn theo tuổi: người
-                            # dùng gắn nó vào để dùng lâu dài, xoá đi là để lại một hàng trong
-                            # khung Project trỏ vào hư không. Đường dẫn lưu ở dạng tương đối
-                            # nên ghép với CẢ trần duyệt lẫn gốc brain - thừa một ứng viên
-                            # không tồn tại thì vô hại, thiếu một cái là mất file thật.
-                            # Cùng luật cho tài liệu người dùng gắn tay vào một CUỘC TRÒ
-                            # CHUYỆN: gắn vào là để dùng lâu dài, dọn mất thì khung "Trong
-                            # cuộc trò chuyện này" còn lại một hàng trỏ vào hư không.
-                            for _mb in loop_feature.scheduler_brains():
-                                # The Browser page's downloads (attachments/browser/) are the owner's to delete,
-                                # from that page: never swept here, never counted against the size cap.
-                                _giu_file = _kept_files(_mb) | set(browser_downloads.kept_dirs(_mb))
-                                kq = await asyncio.to_thread(media_gc.sweep, _mb, tuoi, tran,
-                                                             None, not _giu_anh, _giu_file)
-                                if kq.get("files"):
-                                    print(f"[media gc] {_mb}: dọn {kq['files']} tệp, "
-                                          f"{kq['bytes'] // (1024 * 1024)}MB")
-                            # Staging KHÔNG theo brain: nó là một thư mục dùng chung trong
-                            # STATE_DIR, nên quét đúng một lần ngoài vòng lặp brain.
-                            kqs = await asyncio.to_thread(media_gc.sweep_staging, str(STAGING),
-                                                          int(mcfg.get("staging_days", 3)))
-                            if kqs.get("files"):
-                                print(f"[media gc] staging: dọn {kqs['files']} tệp, "
-                                      f"{kqs['bytes'] // (1024 * 1024)}MB")
-                        # The Browser page's "Auto clean files older than 30 days" switch (off by default).
-                        _bdays = int(((_scfg.get("browser") or {}).get("auto_clean_days")) or 0)
-                        if _bdays > 0:
-                            for _mb in loop_feature.scheduler_brains():
-                                kb = await asyncio.to_thread(browser_downloads.cleanup, _mb, _bdays,
-                                                             _kept_files(_mb), False)
-                                if kb.get("deleted"):
-                                    print(f"[browser downloads] {_mb}: auto clean removed {kb['deleted']} files")
-                except Exception as me:
-                    print(f"[media gc] {type(me).__name__}: {me}", file=__import__('sys').stderr)
-                # Dọn thùng rác của việc xoá kết nối. Đi ghép vào nhịp 6 giờ của media gc chứ
-                # không tự dựng một vòng riêng: nó chỉ là một lần quét thư mục, mà mỗi vòng
-                # nền thêm vào là thêm một thứ có thể chạy lệch nhau lúc gỡ lỗi.
-                try:
-                    n_rac = await asyncio.to_thread(purge.gc_trash)
-                    if n_rac:
-                        print(f"[purge gc] dọn {n_rac} thư mục quá {purge.TRASH_DAYS} ngày")
-                except Exception as pe:
-                    print(f"[purge gc] {type(pe).__name__}: {pe}", file=__import__('sys').stderr)
-            except Exception as e:
-                print(f"[scheduler] {type(e).__name__}: {e}", file=__import__('sys').stderr)
+    cfgmod.apply_tool_env()  # secrets from Settings (ElevenLabs key...) to env for outside tools
+    _boot_step("loops migrate", loop_feature.ensure_migrated, show_type=False)  # old loop_config.json, once
+    # The Kanban dispatcher has its own loop, so a long worker never holds up cron or reminders.
+    _boot_step("kanban start", tasks_feature.start, show_type=False)
+    _boot_step("web watch start", watch_feature.start, show_type=False)  # page watches, no model calls
+    _boot_step("connect health start", _start_connect_health, show_type=False)
+    # The account block edited while Naota was stopped is caught here, before the env reset
+    # below stamps the file again.
+    _boot_step("auth guard", lambda: cfgmod.auth_guard_check(grace=0), show_type=False)
+    _boot_step("auth bootstrap", _bootstrap_admin_from_env, show_type=False)
+    asyncio.create_task(_security_alert_watch())
     asyncio.create_task(_scheduler_loop())
-    try:
-        # Gói khai `compat.app` nhưng `git pull` / `git reset --hard` không bao giờ chạy lại
-        # trình cài, nên không có lượt quét này thì dải đó chỉ có tác dụng ở lần cài đầu.
-        import pack_install
-        for x in pack_install.quet_tuong_thich():
-            print(f"[packs] đã tắt gói '{x['id']}': {x['reason']}")
-    except Exception as e:
-        print(f"[packs compat] {type(e).__name__}: {e}", file=__import__('sys').stderr)
-    try:
-        restart_telegram()   # bật bot Telegram nếu đã cấu hình
-    except Exception as e:
-        print(f"[telegram start] {e}", file=__import__('sys').stderr)
-    try:
-        restart_zalo_bot()   # bật bot Zalo nếu đã cấu hình
-    except Exception as e:
-        print(f"[zalo start] {e}", file=__import__('sys').stderr)
-    for _oc in owner_channels.ALL:
-        try:
-            _oc.wire(answer=_tg_answer, command=_tg_command, stt=_stt_nghe,
-                     brain_root_for=lambda key: _brain_root(_tg_brain(key)),
-                     read_settings=cfgmod.read_settings, update_settings=cfgmod.update_settings)
-            _oc.restart()   # Slack / WhatsApp control channel, if configured
-        except Exception as e:
-            print(f"[{_oc.key} start] {type(e).__name__}: {e}", file=__import__('sys').stderr)
-    try:
-        # DI TRÚ: tài khoản kênh có trước bản này chưa có trường `brain`. Suy từ con bot
-        # đang trực nó; không bot nào trực thì để rỗng (= hiện ở mọi brain) chứ không đoán đại.
-        # Làm ở đây vì chỉ main mới thấy được cả hai kho - `channel_accounts` không import ngược
-        # `chatbot_store` được (vòng import).
-        def _brain_cua_tk(aid):
-            ds = chatbot_store.bots_using_account(aid)
-            return (ds[0].get("brain") or "") if ds else ""
-        n = channel_accounts.dien_brain_con_thieu(_brain_cua_tk)
-        if n:
-            print(f"[channel_accounts] điền brain cho {n} tài khoản cũ")
-    except Exception as e:
-        print(f"[channel_accounts brain] {type(e).__name__}: {e}", file=__import__('sys').stderr)
-    try:
-        # DI TRÚ: nhóm chat chỉ giữ 100 tin gần nhất trong Hộp thư. Chạy MỘT lần (có dấu trong kho), sao lưu file trước khi cắt, và ở
-        # luồng nền vì VACUUM sau khi cắt có thể mất vài giây trên kho lớn.
-        def _cat_nhom_cu_nen():
-            kq = conversations.cat_nhom_cu()
-            if kq.get("da_xoa") or kq.get("loi"):
-                print("[conversations] cắt nhóm cũ: " + json.dumps(kq, ensure_ascii=False))
-            # Ciphertext of end-to-end encrypted Zalo chats stored before `zalo_e2ee` becomes a sentence.
-            e2ee = conversations.relabel_e2ee()
-            if e2ee.get("messages"):
-                print("[conversations] zalo e2ee: " + json.dumps(e2ee, ensure_ascii=False))
-        import threading as _threading      # main.py không import threading ở đầu file
-        _threading.Thread(target=_cat_nhom_cu_nen, daemon=True, name="cat-nhom-cu").start()
-    except Exception as e:
-        print(f"[conversations cắt nhóm] {type(e).__name__}: {e}", file=__import__('sys').stderr)
-    # A model reading zalo_get_history hears its voice messages with the same ears (zalo_voice_history).
+    _boot_step("packs compat", _disable_incompatible_packs)
+    _boot_step("telegram start", restart_telegram, show_type=False)  # when configured
+    _boot_step("zalo start", restart_zalo_bot, show_type=False)  # when configured
+    for channel in owner_channels.ALL:
+        _boot_step(f"{channel.key} start", lambda: _start_owner_channel(channel))
+    _boot_step("channel_accounts brain", _fill_account_brains)
+    _boot_step("conversations cắt nhóm", _start_group_trim)
+    # zalo_get_history hears voice messages with the same ears (zalo_voice_history).
     import zalo_voice_history
+
     zalo_voice_history.HEAR = _stt_nghe
-    try:
-        # Bot chuyên trách: nối bộ giám sát rồi bật những con đang để BẬT. Nối ở đây chứ không
-        # để module tự import main - vòng import là thứ byte-compile không thấy, chỉ chết lúc
-        # khởi động (xem bước "Import thật main" trong CI).
-        chatbot_runtime.wire(answer=_tg_answer, brain_root=_brain_root,
-                             read_agent=lambda b, slug: _read_md(_agents_dir(b) / f"{slug}.md"),
-                             read_agent_memory=_agent_memory,
-                             session_probe=_manual_session_probe, session_undo=_manual_session_undo,
-                             # hear what is said in a video a customer sends (same Groq key as voice messages).
-                             transcribe=_stt_nghe,
-                             # 2026-11-18: a photo a staff member sends from the Zalo OA app / Page inbox is read by a
-                             # connected brain, so the bot can answer about the quote in it.
-                             describe=lambda paths, caption, chat_id="": _bot_xem_ho(paths, caption, "", "", chat_id),
-                             # A dedicated bot never polls the token of a running admin bot.
-                             admin_tokens=_admin_bot_tokens,
-                             # The file of replies the owner confirmed joins the Agent's Documents.
-                             agent_add_doc=_agent_add_doc,
-                             # Lượt bot hỏng: khách không nhận gì, chủ nghe ở chuông thông báo.
-                             # urgent: a customer is waiting for a person, or got no answer at all.
-                             #: `channel` = "chatbot-chat:<id>", the bell opens that customer chat.
-                             notify=lambda text, channel="": _bo_vao_hom_thu("", text, kind="system", source="chatbot",
-                                                                             label=localefmt.chu("Chatbot", "Chatbot"),
-                                                                             level="urgent", channel=channel))
-        chatbot_reply_policy.wire(ask=_reply_policy_ask)
-        chatbot_reply_policy_review.wire(ask=_reply_policy_review_ask, notify=_reply_policy_notify,
-                                         write_feedback=_reply_policy_write_feedback, get_bot=chatbot_store.get_bot)
-        # 2026-11-12: after a private chat goes quiet, the background model writes down what the bot should remember
-        # about that customer (the note of the Info panel), and the bot reads it on later turns.
-        customer_profile.wire(ask=_customer_profile_ask, get_bot=chatbot_store.get_bot,
-                              is_notice=chatbot_runtime.engine_notice)
-        customer_profile.start()
-        # 2026-12-15: a bot whose owner ticked "auto draft order" fills a draft order once a customer settles in a
-        # private chat (order_draft.py part C), and leaves one note in the bell.
-        import order_draft
-        order_draft.auto_wire(ask=_order_draft_ask, list_bots=chatbot_store.list_bots,
-                              notify=lambda text, cid: _bo_vao_hom_thu("", text, kind="system", source="chatbot",
-                                                                       label=localefmt.chu("Đơn nháp", "Draft order"),
-                                                                       dedup=f"order-draft-{cid}"))
-        order_draft.auto_start()
-        # 2026-12-16: the one-tap morning report (morning_report.py, radar weapon 3): yesterday's inbox numbers at the
-        # time the owner picked, to the bell and the owner's Telegram. Off until the owner ticks it on the Stats tab.
-        import morning_report
-        morning_report.wire(notify=lambda text, day: _notify_owner(
-            "", text, kind="system", source="reminder", label=localefmt.chu("Báo cáo sáng", "Morning report")),
-            # 2026-12-17 part B: yesterday's POS sales, read with the main brain's order-reading tool at the hub's
-            # read-only level (a writing tool is never even listed). Only when the owner ticked "with POS sales".
-            pos_specs=lambda: _webhook_list_tools("", "suggest"),
-            pos_call=lambda name, args: _webhook_call_tool("", "suggest", name, args),
-            # 2026-12-18 part C: a copy to the owner's own Zalo through the owner's Zalo bot, only when "also send to
-            # Zalo" is ticked and the bot's allow list names exactly one person.
-            zalo_target=_owner_zalo_target, zalo_send=_zalo_send_to)
-        morning_report.start()
-        # A brain that can see looks once at a customer's profile picture (the borrowed-eyes brains), and
-        # the inbox's "View profile" lookup finds the picture of a chat whose channel did not give it.
-        customer_avatar.wire(look=_customer_avatar_look, profile=_customer_avatar_profile,
-                             can_look=lambda: bool(_mat_muon_ung_vien("", "")))
-        kq = chatbot_runtime.sync_all()
-        if kq.get("errors"):
-            print(f"[chatbot] bật lỗi: {kq['errors']}", file=__import__('sys').stderr)
-    except Exception as e:
-        print(f"[chatbot start] {type(e).__name__}: {e}", file=__import__('sys').stderr)
-    try:
-        # Hộp thư hội thoại: vòng đọc Zalo cá nhân. Chạy nhẹ khi chưa bật tài khoản nào (chỉ
-        # đọc cấu hình mỗi nhịp), để bật từ trang Hội thoại là có tác dụng ngay.
-        # Người xin vào nhóm Zalo báo chủ qua đúng cửa của việc nền: hòm thư + Telegram của chủ.
-        zalo_personal_channel.NOTIFY_OWNER = _notify_owner
-        # A bot's private message to a commenter that did not go out rings the owner the same way.
-        messenger_bot.NOTIFY_OWNER = _notify_owner
-        zalo_personal_channel.start()
-    except Exception as e:
-        print(f"[zalo-personal start] {type(e).__name__}: {e}", file=__import__('sys').stderr)
+    _boot_step("chatbot start", _start_chatbots)
+    _boot_step("zalo-personal start", _start_personal_zalo)
 
 
-_BROWSE_MD_CAP = 500        # trần đếm .md cho mỗi thư mục con
-_BROWSE_HERE_CAP = 1000     # trần đếm .md ngay tại thư mục đang đứng
-_BROWSE_DEPTH = 8           # tầng sâu tối đa khi đếm
-# Trần THỜI GIAN cho việc đếm, vì trần số file .md không đủ: một cây khổng lồ mà gần như không
-# có file .md thì không bao giờ chạm trần đó. Ca thật: chọn ổ C trên Windows là hộp
-# treo ở "Đang tải..." mãi, vì riêng C:\Windows có hàng trăm nghìn mục (đo 20 giây vẫn chưa
-# quét xong) mà chỉ vài file .md. Hết giờ thì trả số đếm được tới lúc đó (cận dưới, giống
-# hệt khi chạm trần số), hoặc bỏ hẳn nhãn nếu chưa kịp đếm.
-_BROWSE_DIR_BUDGET_S = 0.5      # mỗi thư mục con
-_BROWSE_HERE_BUDGET_S = 1.0     # thư mục đang đứng (here_md)
-_BROWSE_TOTAL_BUDGET_S = 4.0    # cả danh sách thư mục con cộng lại
+_BROWSE_MD_CAP = 500  # most .md files counted per subfolder
+_BROWSE_HERE_CAP = 1000  # most .md files counted in the folder being viewed
+_BROWSE_DEPTH = 8  # deepest level the counter descends to
+# Time limits for counting, because a file cap alone is not enough: a huge tree with almost no
+# .md files never reaches it. Real case: picking drive C on Windows left the dialog on
+# "Đang tải..." forever, since C:\Windows alone holds hundreds of thousands of entries (still
+# not done after 20 s) and only a few .md files. When time runs out the count so far is
+# returned (a lower bound, as with the cap), or the label is left out if nothing was counted.
+_BROWSE_DIR_BUDGET_S = 0.5  # per subfolder
+_BROWSE_HERE_BUDGET_S = 1.0  # the folder being viewed (here_md)
+_BROWSE_TOTAL_BUDGET_S = 4.0  # all subfolders of one listing together
 
 
 def _count_md(root: str, cap: int, deadline: float | None = None) -> int:
-    """Đếm file .md dưới root, có TRẦN THẬT: chạm cap là dừng ngay, không đi nốt cây.
+    """Count .md files under root, stopping the moment `cap` is reached.
 
-    Bản cũ dùng `glob.glob(..., recursive=True)[:500]` - lát cắt chỉ áp lên KẾT QUẢ nên
-    glob vẫn quét hết cây trước rồi mới cắt. Trên VPS (/home ôm cả brains lẫn dự án khác)
-    một lần duyệt thư mục quét tới mức khoá cứng event loop, healthcheck bị bỏ đói, Docker
-    gắn unhealthy và Traefik gỡ route: cả trang thành 404 dù app vẫn sống.
+    An earlier version sliced the result of a recursive glob, which still walked the whole tree
+    first; on a VPS whose /home held brains and other projects that froze the event loop long
+    enough for the healthcheck to starve, Docker to mark the app unhealthy and Traefik to drop
+    the route (the whole site became 404 while the app was alive).
 
-    Không đi theo symlink (symlink trỏ ngược lên cha làm glob recursive lặp vô tận), có
-    trần độ sâu, và lỗi quyền ở một nhánh không giết cả lần đếm.
-
-    `deadline` (mốc time.monotonic()) là trần thời gian: quá mốc thì dừng và trả số đã đếm.
-    Xem _BROWSE_DIR_BUDGET_S để biết vì sao trần số file thôi là chưa đủ."""
-    n = 0
-    stack = [(root, 0)]
-    while stack:
+    Symlinks are not followed (one pointing back to a parent loops forever), depth is limited,
+    and an unreadable branch is skipped rather than ending the count. `deadline`, a
+    time.monotonic() value, caps the time as well; see _BROWSE_DIR_BUDGET_S for why."""
+    total = 0
+    pending = [(root, 0)]
+    while pending:
         if deadline is not None and time.monotonic() >= deadline:
-            return n
-        cur, depth = stack.pop()
+            break
+        folder, level = pending.pop()
         try:
-            with os.scandir(cur) as it:
-                for entry in it:
+            with os.scandir(folder) as entries:
+                for entry in entries:
                     try:
-                        if entry.is_dir(follow_symlinks=False):
-                            if depth < _BROWSE_DEPTH and not entry.name.startswith((".", "$")):
-                                stack.append((entry.path, depth + 1))
-                        elif entry.name.endswith(".md"):
-                            n += 1
-                            if n >= cap:
-                                return n
+                        if not entry.is_dir(follow_symlinks=False):
+                            if entry.name.endswith(".md"):
+                                total += 1
+                                if total >= cap:
+                                    return total
+                        elif level < _BROWSE_DEPTH and entry.name[:1] not in (".", "$"):
+                            pending.append((entry.path, level + 1))
                     except OSError:
-                        continue        # entry hỏng (symlink gãy, mất quyền) → bỏ qua
+                        continue  # broken entry (dangling symlink, no permission)
         except OSError:
-            continue                    # thư mục không đọc được → bỏ qua, đừng bỏ cả cây
-    return n
+            continue  # unreadable folder: skip just this branch, not the whole tree
+    return total
 
 
 def _la_repo(path: str) -> bool:
-    """Thư mục này có phải repo git không. CHỈ 1 lần os.path.exists, không gọi `git`.
+    """Whether the folder is a git repository, by one existence check (git is never run).
 
-    Dùng cho trang Coding: người ta chọn thư mục để làm việc, nên cái đáng biết khi lướt danh
-    sách là "cái nào là repo", chứ không phải nó có bao nhiêu file .md. `.git` là file (chứ
-    không phải thư mục) trong một worktree phụ, nên đừng dùng isdir."""
+    The Coding page shows this while browsing: people pick a folder to work in, so "which one
+    is a repo" matters more than an .md count. In a secondary worktree `.git` is a file, so a
+    directory check would miss it."""
     try:
         return os.path.exists(os.path.join(path, ".git"))
     except OSError:
         return False
 
 
-def _browse_sync(path: str, dem_md: bool = True) -> dict:
-    """Phần chạm đĩa của /browse. Tách hẳn ra để chạy trong thread, KHÔNG trên event loop.
+def _browse_error(message, path) -> dict:
+    return {"error": message, "path": path, "parent": None, "dirs": []}
 
-    `dem_md=False` bỏ hẳn phần đếm .md. Người chọn thư mục CODE không quan tâm con số đó, mà
-    đếm nó lại là quét cả cây (node_modules, .venv) chỉ để in một nhãn vô nghĩa."""
+
+def _browse_sync(path: str, dem_md: bool = True) -> dict:
+    """Disk work of /browse, kept apart so it runs in a thread and never on the event loop.
+
+    `dem_md=False` skips counting .md files: someone picking a CODE folder does not care, and
+    counting would walk node_modules and .venv just to print a meaningless label."""
     import string
 
     if not path:
         if os.name == "nt":
-            drives = [f"{d}:\\" for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
-            return {"path": "", "parent": None,
-                    "dirs": [{"name": d, "path": d, "md": None, "git": False} for d in drives]}
+            roots = [f"{letter}:\\" for letter in string.ascii_uppercase if os.path.exists(f"{letter}:\\")]
+            listing = [{"name": drive, "path": drive, "md": None, "git": False} for drive in roots]
+            return {"path": "", "parent": None, "dirs": listing}
         path = os.path.expanduser("~")
-
     if not os.path.isdir(path):
-        return {"error": localefmt.chu("Không phải thư mục", "Not a folder"), "path": path, "parent": None, "dirs": []}
-
+        return _browse_error(localefmt.chu("Không phải thư mục", "Not a folder"), path)
     try:
-        dirs = []
-        het_gio = time.monotonic() + _BROWSE_TOTAL_BUDGET_S
+        subfolders = []
+        stop_at = time.monotonic() + _BROWSE_TOTAL_BUDGET_S
         for name in sorted(os.listdir(path), key=str.lower):
-            if name.startswith(".") or name.startswith("$"):
+            if name[:1] in (".", "$"):
                 continue
-            full = os.path.join(path, name)
-            if os.path.isdir(full):
-                md = None
-                con_lai = het_gio - time.monotonic()
-                if dem_md and con_lai > 0:
-                    # Hết ngân sách tổng thì các thư mục còn lại không có nhãn (md=None):
-                    # danh sách thư mục vẫn hiện đủ, chỉ thiếu con số phụ.
-                    try:
-                        md = _count_md(full, _BROWSE_MD_CAP,
-                                       deadline=time.monotonic() + min(_BROWSE_DIR_BUDGET_S, con_lai))
-                    except Exception:
-                        md = 0
-                dirs.append({"name": name, "path": full, "md": md, "git": _la_repo(full)})
-                if len(dirs) >= 300:
-                    break               # đủ hiển thị rồi, đừng đếm tiếp cho phần bị cắt
+            child = os.path.join(path, name)
+            if not os.path.isdir(child):
+                continue
+            count = None
+            left = stop_at - time.monotonic()
+            # Once the overall budget is spent the remaining folders get no label (md=None);
+            # the list itself stays complete.
+            if dem_md and left > 0:
+                try:
+                    count = _count_md(child, _BROWSE_MD_CAP,
+                                      deadline=time.monotonic() + min(_BROWSE_DIR_BUDGET_S, left))
+                except Exception:
+                    count = 0
+            subfolders.append({"name": name, "path": child, "md": count, "git": _la_repo(child)})
+            if len(subfolders) >= 300:
+                break  # enough to show; do not count folders that would be cut anyway
         parent = os.path.dirname(path.rstrip("\\/")) or None
-        if os.name == "nt" and parent and len(parent) <= 2:
-            parent = ""  # về danh sách ổ đĩa
-        here_md = (_count_md(path, _BROWSE_HERE_CAP,
-                             deadline=time.monotonic() + _BROWSE_HERE_BUDGET_S)
-                   if dem_md else None)
-        return {"path": path, "parent": parent, "here_md": here_md,
-                "git": _la_repo(path), "dirs": dirs}
+        if parent and os.name == "nt" and len(parent) <= 2:
+            parent = ""  # back to the list of drives
+        here = None
+        if dem_md:
+            here = _count_md(path, _BROWSE_HERE_CAP, deadline=time.monotonic() + _BROWSE_HERE_BUDGET_S)
+        return {"path": path, "parent": parent, "here_md": here, "git": _la_repo(path), "dirs": subfolders}
     except PermissionError:
-        return {"error": localefmt.chu("Không có quyền truy cập", "Access denied"), "path": path, "parent": None, "dirs": []}
-    except Exception as e:
-        return {"error": str(e), "path": path, "parent": None, "dirs": []}
+        return _browse_error(localefmt.chu("Không có quyền truy cập", "Access denied"), path)
+    except Exception as exc:
+        return _browse_error(str(exc), path)
 
 
 @app.get("/browse")
 async def browse(path: str = Query("", description="Thư mục cần liệt kê; rỗng = ổ đĩa/gốc"),
                  md: int = Query(1, description="1 = đếm file .md (chọn brain); 0 = bỏ đếm (chọn thư mục code)")):
-    """Duyệt thư mục. Mặc định đếm số file .md trong mỗi folder con (để chọn brain).
+    """List a folder. By default each subfolder carries its .md count (for picking a brain);
+    `md=0` returns only names plus the `git` flag, which is what the Coding page uses.
 
-    `md=0` bỏ phần đếm và chỉ trả tên thư mục kèm cờ `git` - trang Coding dùng đường này.
-
-    Quét đĩa đẩy sang thread: dù thư mục có to tới đâu, event loop vẫn phục vụ được
-    healthcheck và các request khác. Xem _count_md để biết vì sao (sự cố 404 trên VPS)."""
+    The disk walk happens in a thread so the event loop keeps serving the healthcheck and other
+    requests whatever the folder size (see _count_md for the VPS 404 incident)."""
     return await asyncio.to_thread(_browse_sync, path, bool(md))
 
 
 @app.get("/browse/starts")
 async def browse_starts(brain: str = Query("", description="Brain đang mở; rỗng = brain mặc định")):
-    """Vài ĐIỂM XUẤT PHÁT cho hộp chọn thư mục, thay cho việc mở thẳng ở thư mục nhà.
+    """Starting points for the folder picker, instead of opening straight in the home folder.
 
-    Vì sao cần: trên VPS, thư mục nhà thường chỉ có file ẩn, mà /browse lọc hết file ẩn, nên hộp
-    duyệt mở ra TRỐNG TRƠN. Người dùng không đi tới đâu được và phải quay về gõ tay đường dẫn,
-    tức là mất đúng cái mà hộp duyệt sinh ra để tránh.
+    On a VPS the home folder usually holds only hidden files, which /browse filters out, so the
+    picker opened empty and people had to type the path by hand. These places cover most real
+    needs: the open brain (to edit its skills/agents/scripts), the folder holding every brain,
+    and the home folder (where code usually lives). Windows also gets its drive letters, since
+    home there does not lead to D: or E:.
 
-    Ba chỗ dưới đây phủ gần hết nhu cầu thật: bộ não đang mở (sửa skills/agents/scripts trong
-    đó), thư mục CHA chứa mọi bộ não (các brain nằm cạnh nhau), và thư mục nhà (nơi người ta
-    hay để mã nguồn). Trên Windows kèm luôn danh sách ổ đĩa vì "thư mục nhà" ở đó không dẫn ra
-    ổ D, ổ E.
-
-    Chỉ trả về chỗ CÓ THẬT và không trùng nhau: một dòng bấm vào chỉ để nhận lỗi còn tệ hơn là
-    không có dòng nào."""
+    Only places that exist, each once: an entry that only leads to an error is worse than none."""
     import string
 
-    def _them(ds, ten, duong_dan, ghi_chu=""):
-        try:
-            p = os.path.abspath(str(duong_dan or ""))
-        except Exception:
-            return
-        if not p or not os.path.isdir(p):
-            return
-        if any(os.path.normcase(x["duong_dan"]) == os.path.normcase(p) for x in ds):
-            return
-        ds.append({"ten": ten, "duong_dan": p, "ghi_chu": ghi_chu, "git": _la_repo(p)})
+    def scan() -> dict:
+        places: list[dict] = []
 
-    def _quet():
-        ds: list[dict] = []
-        goc = _brain_root(brain)
-        _them(ds, os.path.basename(goc.rstrip("\\/")) or goc, goc, "brain")
-        _them(ds, os.path.basename(str(BRAINS_DIR).rstrip("\\/")) or str(BRAINS_DIR),
-              BRAINS_DIR, "brains")
-        _them(ds, "~", os.path.expanduser("~"), "home")
+        def add(label, where, note=""):
+            try:
+                folder = os.path.abspath(str(where or ""))
+            except Exception:
+                return
+            if not folder or not os.path.isdir(folder):
+                return
+            key = os.path.normcase(folder)
+            if any(os.path.normcase(place["duong_dan"]) == key for place in places):
+                return
+            places.append({"ten": label, "duong_dan": folder, "ghi_chu": note, "git": _la_repo(folder)})
+
+        brain_dir = _brain_root(brain)
+        add(os.path.basename(brain_dir.rstrip("\\/")) or brain_dir, brain_dir, "brain")
+        brains_home = str(BRAINS_DIR)
+        add(os.path.basename(brains_home.rstrip("\\/")) or brains_home, BRAINS_DIR, "brains")
+        add("~", os.path.expanduser("~"), "home")
         if os.name == "nt":
-            for d in string.ascii_uppercase:
-                _them(ds, f"{d}:\\", f"{d}:\\", "drive")
-        return {"diem": ds}
+            for letter in string.ascii_uppercase:
+                add(f"{letter}:\\", f"{letter}:\\", "drive")
+        return {"diem": places}
 
-    return await asyncio.to_thread(_quet)
+    return await asyncio.to_thread(scan)
 
 
 @app.get("/path/exists")
 async def path_exists(path: str = Query("", description="Đường dẫn tuyệt đối cần kiểm tra")):
-    """Kiểm tra RẺ (chỉ os.path) 1 đường dẫn có còn là thư mục không. Dùng cho dropdown chọn
-    brain dọn folder ngoài (📁) đã bị xoá khỏi ổ đĩa khỏi localStorage. Read-only, không liệt kê
-    nội dung (khác /browse) nên nhẹ, gọi được cho nhiều entry lúc nạp trang."""
-    p = (path or "").strip()
-    if not p:
-        return {"path": p, "exists": False, "is_dir": False}
+    """Cheap check (os.path only) whether a path is still a folder. The brain dropdown uses it to
+    forget outside folders (📁) deleted from disk out of localStorage. Read only and no listing
+    (unlike /browse), so it can be called for many entries while the page loads."""
+    target = (path or "").strip()
+    if not target:
+        return {"path": target, "exists": False, "is_dir": False}
     try:
-        return {"path": p, "exists": os.path.exists(p), "is_dir": os.path.isdir(p)}
+        exists, is_dir = os.path.exists(target), os.path.isdir(target)
     except Exception:
-        # Lỗi truy cập (path lạ/ổ đĩa rút) → coi như KHÔNG xác định được, báo exists=None để
-        # frontend GIỮ entry (không tự xoá khi chưa chắc chắn là đã mất).
-        return {"path": p, "exists": None, "is_dir": None}
+        # Odd path or a removed drive: unknown (None) rather than gone, so the page keeps the
+        # entry instead of deleting it on a guess.
+        return {"path": target, "exists": None, "is_dir": None}
+    return {"path": target, "exists": exists, "is_dir": is_dir}
 
 
 @app.get("/config")
 async def config():
-    s = cfgmod.read_settings()
+    workspace = cfgmod.read_settings().get("workspace_name") or os.getenv("WORKSPACE_NAME", "NAOTA")
     return {
-        "workspace_name": s.get("workspace_name") or os.getenv("WORKSPACE_NAME", "NAOTA"),
+        "workspace_name": workspace,
         "user_name": os.getenv("USER_NAME", localefmt.chu("Bạn", "You")),
         "tts_voice": os.getenv("TTS_VOICE", "en-US-EmmaMultilingualNeural"),
         "tts_rate": os.getenv("TTS_RATE", "+5%"),
@@ -21127,252 +21398,264 @@ async def config():
 
 
 # ============================================
-# Phiên bản + cập nhật trong UI
+# App version and in-app updates
 # ============================================
 GITHUB_REPO = "vuongtex/naota"
-_UPDATE_TASKS = set()   # giữ ref mạnh cho asyncio.create_task (tránh GC nuốt mất task)
+_UPDATE_TASKS = set()  # strong references for asyncio.create_task, so the GC cannot drop a task
 
 
 def _read_version() -> str:
     try:
-        p = PROJECT_ROOT / "VERSION"
-        if p.exists():
-            return (p.read_text(encoding="utf-8").strip() or "0.0.0")
+        version_file = PROJECT_ROOT / "VERSION"
+        if version_file.exists():
+            return version_file.read_text(encoding="utf-8").strip() or "0.0.0"
     except Exception:
         pass
     return "0.0.0"
 
 
-# Hai hàm này đã DỜI sang server/deploy_info.py để ollama_local.py dùng được mà không tạo
-# vòng import với main.py. Giữ lại tên cũ làm vỏ mỏng: hàng chục chỗ gọi trong file này và
-# trong updater không phải sửa theo.
+# Both helpers moved to server/deploy_info.py so ollama_local.py can use them without an import
+# cycle through main.py. These thin wrappers keep the old names for the many callers here and in
+# the updater.
 def _deploy_mode() -> str:
-    """docker | windows | native - quyết định cách cập nhật."""
+    """docker | windows | native, which decides how an update is applied."""
     return deploy_info.deploy_mode()
 
 
 def _host_platform() -> str:
-    """windows | mac | linux - nền tảng thật của máy (để UI ghi đúng nhãn, vd Mac
-    cũng là mode 'native' nhưng không có systemd)."""
+    """windows | mac | linux: the real platform, so the UI can label it (a Mac is also the
+    'native' mode, but without systemd)."""
     return deploy_info.host_platform()
 
 
 def _is_git_checkout(root: str) -> bool:
+    import subprocess
+
     try:
-        import subprocess
-        r = subprocess.run(["git", "-C", root, "rev-parse", "--is-inside-work-tree"],
-                           capture_output=True, text=True, timeout=10,
-                           creationflags=winproc.no_window())
-        return r.returncode == 0 and "true" in (r.stdout or "").lower()
+        probe = subprocess.run(
+            ["git", "-C", root, "rev-parse", "--is-inside-work-tree"],
+            capture_output=True, text=True, timeout=10, creationflags=winproc.no_window(),
+        )
     except Exception:
         return False
+    return probe.returncode == 0 and "true" in (probe.stdout or "").lower()
 
 
 async def _watchtower_reachable() -> bool:
-    """True nếu container Watchtower (profile 'update') đang CHẠY và mở cổng API.
-    Chỉ có ý nghĩa ở mode docker (host 'watchtower' trên mạng nội bộ compose). Biến env
-    WATCHTOWER_TOKEN luôn được set sẵn trong compose nên KHÔNG đủ để kết luận - phải dò thật.
-    Dò bằng cách MỞ KẾT NỐI TCP tới cổng, TUYỆT ĐỐI không gửi HTTP: endpoint /v1/update của
-    Watchtower bị kích hoạt update kể cả với GET, nên một request 'thăm dò' sẽ trigger nhầm."""
+    """Whether the Watchtower container is running with its API port open (docker mode only,
+    host 'watchtower' on the compose network). WATCHTOWER_TOKEN is always set by compose, so it
+    proves nothing; the port has to be probed. Only a TCP connection is opened, never an HTTP
+    request: Watchtower's /v1/update starts an update even on GET."""
     return await _watchtower_ly_do() == ""
 
 
 async def _watchtower_ly_do() -> str:
-    """"" = Watchtower đang chạy, tự cập nhật được. Khác rỗng = MÃ LÝ DO vì sao không.
+    """"" when Watchtower runs and self-update works; otherwise a reason code.
 
-    Vì sao cần mã lý do chứ không chỉ True/False: từng có ca báo rằng "một số máy
-    VPS không có nút update, không hiểu vì sao". Cả hai lý do dưới đây đều là HÀNH VI ĐÚNG
-    theo thiết kế, nhưng app trước nay gộp chúng vào một câu chung chung nên nhìn hệt như máy
-    hỏng - và không có cách nào tự biết máy mình thiếu gì.
+    Codes rather than a bool because owners asked why some VPS had no update button. Both cases
+    below are by design, but one vague sentence made them look like a broken machine. Watchtower
+    is enabled in both compose files (VPS and Hostinger), which defines what the codes mean;
+    read this before changing the dashboard wording:
 
-    Watchtower BẬT SẴN trong cả hai file compose (VPS lẫn Hostinger), nên hai mã
-    dưới đây đổi NGHĨA - đọc kỹ trước khi sửa câu chữ ở dashboard theo:
+    - no_token: WATCHTOWER_TOKEN is missing although every Naota compose file sets it, so the
+      stack came from an OLD (or hand-written) compose file. Fix: take the new compose file and
+      redeploy (Redeploy on Hostinger, `docker compose up -d --pull always` on a VPS).
+    - watchtower_off: the token is there but the container cannot be reached. Either the old
+      stack had Watchtower under `profiles: ["update"]`, which `docker compose up -d` does not
+      start, or Watchtower keeps restarting: the `containrrr/watchtower` image of old compose
+      files speaks Docker API 1.25, which new Docker Engines refuse ("client version 1.25 is
+      too old"). It was once misread as a socket permission problem; the `<name>-watchtower`
+      container log is the real evidence. Either way: redeploy with the new compose file.
 
-    - no_token: WATCHTOWER_TOKEN không được set, mà mọi file compose của Naota đều đặt sẵn
-      biến này. Nghĩa là stack đang chạy được deploy từ một file compose CŨ (hoặc một file tự
-      viết). Cách ra: lấy compose mới rồi deploy lại - Hostinger bấm Redeploy, VPS chạy
-      `docker compose up -d --pull always`.
-    - watchtower_off: token có nhưng không nối được tới container. Hai khả năng, và câu trả
-      lời cho cả hai đều là "deploy lại bằng compose mới": stack cũ có Watchtower trong
-      `profiles: ["update"]` nên `docker compose up -d` không bật nó; hoặc Watchtower Restarting
-      mãi. Khả năng sau là cảnh của MỌI máy cài bằng compose bản cũ: image
-      `containrrr/watchtower` nói Docker API 1.25, Docker Engine mới từ chối ("client version
-      1.25 is too old"). Từng bị đoán nhầm là "không đụng được socket" - log container
-      `<tên>-watchtower` mới là bằng chứng.
-
-    Điều KHÔNG đổi: cả hai đều là app CÒN SỐNG, chỉ mất cái nút. Không được vẽ chúng như lỗi.
+    In both cases the app is alive and only the button is missing; never show them as errors.
     """
     if not os.getenv("WATCHTOWER_TOKEN", ""):
         return "no_token"
     import asyncio
-    writer = None
+
     try:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection("watchtower", 8080), timeout=4)
-        return ""     # bắt tay TCP xong = container Watchtower đang lắng nghe
+        _, writer = await asyncio.wait_for(asyncio.open_connection("watchtower", 8080), timeout=4)
     except Exception:
-        return "watchtower_off"   # không phân giải host / connection refused = không chạy
-    finally:
-        if writer is not None:
-            try:
-                writer.close()
-            except Exception:
-                pass
+        return "watchtower_off"  # host not resolvable or connection refused: not running
+    try:
+        writer.close()  # the TCP handshake worked, so Watchtower is listening
+    except Exception:
+        pass
+    return ""
 
 
 async def _latest_remote_version(cur: str = ""):
-    """(bản mới nhất trên nhánh main, lỗi | None), lấy số LỚN HƠN giữa hai nguồn.
+    """(newest version on the main branch, error or None), the higher of two sources.
 
-    Vì sao hai nguồn: raw.githubusercontent.com đệm MỖI FILE riêng 5 phút
-    (Cache-Control max-age=300, thêm ?query cũng không lách được: đã thử, vẫn HIT). Ngay sau
-    một lần phát hành, VERSION có thể còn số cũ trong khi CHANGELOG.md đã mới, hoặc ngược lại.
-    Đã gặp đúng cảnh đó: khung trên báo "đang dùng bản mới nhất (v1.0.0)",
-    danh sách bên dưới lại báo "Có bản mới: v1.0.1", và không có nút cập nhật.
-    Nhật ký đã có cache 10 phút riêng (_cl_remote_releases); VERSION chưa thấy bản mới mà cache
-    đó đã cũ hơn một phút thì tải lại, để bấm "Kiểm tra lại" không phải chờ hết 10 phút.
+    raw.githubusercontent.com caches each file for 5 minutes (max-age=300; a query string does
+    not bypass it, that was tried). Right after a release VERSION may still be old while
+    CHANGELOG.md is new, or the other way round; this once showed "you have the latest
+    (v1.0.0)" above a list saying "New version: v1.0.1", with no update button. The changelog
+    has its own 10-minute cache (_cl_remote_releases); when VERSION shows nothing newer and that
+    cache is more than a minute old it is refreshed, so "Kiểm tra lại" need not wait 10 minutes.
     """
-    latest, err = None, None
+    newest, problem = None, None
     try:
         import httpx
-        url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/VERSION"
+
         async with httpx.AsyncClient(timeout=8) as client:
-            r = await client.get(url)
-            if r.status_code == 200:
-                latest = (r.text or "").strip() or None
-            else:
-                err = localefmt.chu(f"VERSION chưa có trên nhánh main (HTTP {r.status_code})",
-                                    f"VERSION is not on the main branch yet (HTTP {r.status_code})")
-    except Exception as e:
-        err = f"{type(e).__name__}: {e}"
+            reply = await client.get(f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/VERSION")
+        if reply.status_code == 200:
+            newest = (reply.text or "").strip() or None
+        else:
+            code = reply.status_code
+            problem = localefmt.chu(f"VERSION chưa có trên nhánh main (HTTP {code})",
+                                    f"VERSION is not on the main branch yet (HTTP {code})")
+    except Exception as exc:
+        problem = f"{type(exc).__name__}: {exc}"
     try:
-        cu = time.monotonic() - (_CL_REMOTE.get("at") or 0) > 60
-        rels, _ = await _cl_remote_releases(refresh=bool(cu and not _ver_newer(latest, cur)))
-        ban = [r.get("version") for r in (rels or []) if _ver_tuple(r.get("version"))]
-        top = max(ban, key=_ver_tuple) if ban else None
-        if top and (not latest or _ver_newer(top, latest)):
-            latest, err = top, None
+        stale = time.monotonic() - (_CL_REMOTE.get("at") or 0) > 60
+        releases, _ = await _cl_remote_releases(refresh=bool(stale and not _ver_newer(newest, cur)))
+        versions = [item.get("version") for item in (releases or []) if _ver_tuple(item.get("version"))]
+        highest = max(versions, key=_ver_tuple) if versions else None
+        if highest and (not newest or _ver_newer(highest, newest)):
+            newest, problem = highest, None
     except Exception:
         pass
-    return latest, err
+    return newest, problem
 
 
 @app.get("/version")
 async def version_info():
-    # Store packs with a newer version: checked when the owner opens the dashboard (this call draws its
-    # version label), at most once per six hours, in the background. No timer runs it, see pack_updates.
+    # Opening the dashboard draws this version label, which is also when store packs are checked
+    # for newer versions (at most every six hours, in the background). No timer does it; see pack_updates.
     try:
         import pack_updates
+
         asyncio.create_task(pack_updates.on_open())
-    except Exception as pue:
-        print(f"[pack updates] {type(pue).__name__}: {pue}", file=sys.stderr)
-    cur = _read_version()
-    latest, err = await _latest_remote_version(cur)
+    except Exception as exc:
+        print(f"[pack updates] {type(exc).__name__}: {exc}", file=sys.stderr)
+    current = _read_version()
+    newest, problem = await _latest_remote_version(current)
     mode = _deploy_mode()
-    avail = _ver_newer(latest, cur)
-    # docker: chỉ tự cập nhật tại chỗ được nếu Watchtower ĐANG chạy (ping thật). Không có →
-    # frontend chuyển sang hướng dẫn REDEPLOY. native/windows: git pull tự lo.
-    ly_do = await _watchtower_ly_do() if mode == "docker" else ""
-    can = mode in ("native", "windows") or (mode == "docker" and ly_do == "")
-    st = _read_update_state()
-    # self_update_off: mã lý do để UI nói ĐÚNG máy này thiếu gì thay vì một câu chung chung.
-    # Rỗng khi tự cập nhật được - frontend chỉ đọc nó ở nhánh không có nút.
-    return {"current": cur, "latest": latest, "update_available": avail,
-            "mode": mode, "platform": _host_platform(), "can_self_update": can, "error": err,
-            "self_update_off": ly_do, "previous_version": st.get("previous_version")}
+    # Docker updates in place only when Watchtower answers a real probe; otherwise the page shows
+    # redeploy steps. native/windows update with git pull. self_update_off is the reason code that
+    # lets the page say what this machine lacks; it is empty when self-update works.
+    why_not = await _watchtower_ly_do() if mode == "docker" else ""
+    self_update = mode in ("native", "windows") or (mode == "docker" and not why_not)
+    state = _read_update_state()
+    return {
+        "current": current,
+        "latest": newest,
+        "update_available": _ver_newer(newest, current),
+        "mode": mode,
+        "platform": _host_platform(),
+        "can_self_update": self_update,
+        "error": problem,
+        "self_update_off": why_not,
+        "previous_version": state.get("previous_version"),
+    }
 
 
 @app.get("/update/status")
 def update_status():
-    """Trạng thái cập nhật (UI poll để vẽ tiến trình). Đọc update_state.json + ~50 dòng cuối
-    update.log. File sống qua restart nên sau khi server lên lại vẫn báo được kết quả."""
-    st = _read_update_state()
-    tail = ""
+    """Update progress for the UI's polling: update_state.json plus the last ~50 lines of
+    update.log. Both survive a restart, so the result is still reported once the server is back."""
+    state = _read_update_state()
     try:
-        logf = cfgmod.STATE_DIR / "update.log"
-        if logf.exists():
-            lines = logf.read_text(encoding="utf-8", errors="replace").splitlines()
-            tail = "\n".join(lines[-50:])
+        log_file = cfgmod.STATE_DIR / "update.log"
+        last_lines = ""
+        if log_file.exists():
+            last_lines = "\n".join(log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-50:])
     except Exception:
-        tail = ""
-    return {"state": st, "log_tail": tail}
+        last_lines = ""
+    return {"state": state, "log_tail": last_lines}
 
 
 _UPDATE_ACTIVE = {"preparing", "pulling", "installing", "restarting", "health_check", "rolling_back"}
 
 
 def _update_recent(started_at, window_s=900) -> bool:
-    """True nếu lần cập nhật đang dở BẮT ĐẦU gần đây (trong window ~15 phút). Guard chỉ chặn khi
-    THỰC SỰ đang chạy; phase 'đang dở' còn sót từ lần cũ (docker để 'restarting' vĩnh viễn, updater
-    chết giữa chừng, máy reboot) thì coi là cũ và CHO chạy lại. Khớp spec: 'phase đang dở VÀ started_at gần đây'.
-    started_at thiếu/hỏng -> coi là cũ (fail-open, tránh brick nút update)."""
+    """Whether the unfinished update started within the window (~15 minutes).
+
+    The guard blocks only an update that is really running. An in-progress phase left over from
+    an old attempt (docker keeps 'restarting' forever, an updater that died, a reboot) counts as
+    stale and may be retried. A missing or broken started_at is stale too, so the button can
+    never get stuck."""
     if not started_at:
         return False
+    import datetime as dt
+
     try:
-        import datetime as _dt
-        return (_dt.datetime.now() - _dt.datetime.fromisoformat(started_at)).total_seconds() < window_s
+        age = dt.datetime.now() - dt.datetime.fromisoformat(started_at)
     except Exception:
         return False
+    return age.total_seconds() < window_s
 
 
 def _git_head(root: str) -> str:
+    import subprocess
+
     try:
-        import subprocess
-        r = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"],
-                           capture_output=True, text=True, timeout=10,
-                           creationflags=winproc.no_window())
-        return (r.stdout or "").strip() if r.returncode == 0 else ""
+        probe = subprocess.run(
+            ["git", "-C", root, "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=10, creationflags=winproc.no_window(),
+        )
     except Exception:
         return ""
+    if probe.returncode != 0:
+        return ""
+    return (probe.stdout or "").strip()
+
+
+_MANIFEST_TYPES = (
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.docker.distribution.manifest.v2+json",
+    "application/vnd.oci.image.manifest.v1+json",
+)
 
 
 async def _docker_image_published(version: str):
-    """Image `ghcr.io/<repo>:<version>` đã lên GHCR chưa: True/False, None = không hỏi được.
+    """Whether `ghcr.io/<repo>:<version>` exists on GHCR: True/False, None when it cannot be told.
 
-    VERSION trên nhánh main đổi NGAY lúc gộp PR, còn image Docker đóng gói xong sau đó 2 đến 5 phút.
-    Bấm Cập nhật ngay trong khoảng đó thì Watchtower kéo `latest` vẫn là bản cũ, không thay gì, và
-    nút kẹt "Đang cập nhật rồi" 15 phút. Hỏi kho ẩn danh (gói
-    công khai), không cần token; lỗi mạng thì trả None để không chặn oan."""
+    VERSION on main changes the moment a PR merges, but the Docker image is ready 2 to 5 minutes
+    later. Clicking Update in between made Watchtower pull the old `latest`, change nothing, and
+    leave the button stuck on "Đang cập nhật rồi" for 15 minutes. The package is public, so the
+    registry is asked anonymously; a network error gives None so nobody is blocked by mistake."""
     if not version:
         return None
     repo = GITHUB_REPO.lower()
     try:
         import httpx
+
         async with httpx.AsyncClient(timeout=8) as client:
-            tok = (await client.get(f"https://ghcr.io/token?scope=repository:{repo}:pull")).json().get("token")
-            if not tok:
+            grant = await client.get(f"https://ghcr.io/token?scope=repository:{repo}:pull")
+            bearer = grant.json().get("token")
+            if not bearer:
                 return None
-            r = await client.head(f"https://ghcr.io/v2/{repo}/manifests/{version}", headers={
-                "Authorization": f"Bearer {tok}",
-                "Accept": ", ".join(("application/vnd.oci.image.index.v1+json",
-                                     "application/vnd.docker.distribution.manifest.list.v2+json",
-                                     "application/vnd.docker.distribution.manifest.v2+json",
-                                     "application/vnd.oci.image.manifest.v1+json"))})
-        if r.status_code == 200:
-            return True
-        if r.status_code == 404:
-            return False
+            answer = await client.head(
+                f"https://ghcr.io/v2/{repo}/manifests/{version}",
+                headers={"Authorization": f"Bearer {bearer}", "Accept": ", ".join(_MANIFEST_TYPES)},
+            )
     except Exception:
         return None
-    return None
+    return {200: True, 404: False}.get(answer.status_code)
 
 
 async def _watchtower_post(token: str):
-    """POST /v1/update của Watchtower: (mã HTTP, JSON hoặc None). Watchtower trả lời SAU KHI chạy
-    xong (chế độ đồng bộ); nếu nó thay chính container này thì tiến trình chết trước lúc có trả lời."""
+    """POST Watchtower's /v1/update and return (HTTP status, JSON body or None). Watchtower
+    answers only after the run (synchronous mode); when it replaces this very container the
+    process dies before any answer arrives."""
     import httpx
+
     async with httpx.AsyncClient(timeout=180) as client:
-        r = await client.post("http://watchtower:8080/v1/update",
-                              headers={"Authorization": f"Bearer {token}"})
+        reply = await client.post("http://watchtower:8080/v1/update", headers={"Authorization": f"Bearer {token}"})
     try:
-        body = r.json()
+        parsed = reply.json()
     except Exception:
-        body = None
-    return r.status_code, body
+        parsed = None
+    return reply.status_code, parsed
 
 
 def _watchtower_no_update_reason(status: int, body) -> str:
-    """Watchtower đã TRẢ LỜI mà container này vẫn sống, tức là nó không thay bản mới. Trả câu báo
-    cho người dùng; "" khi Watchtower báo đã thay (container mới sắp lên, không có gì để nói)."""
+    """Watchtower answered and this container is still alive, so nothing was replaced. Returns
+    the sentence for the user; "" when Watchtower says it did update (a new container is coming)."""
     if status == 429:
         return localefmt.chu("Watchtower đang bận một lần cập nhật khác. Chờ một phút rồi thử lại.",
                              "Watchtower is busy with another update. Wait a minute and try again.")
@@ -21380,241 +21663,275 @@ def _watchtower_no_update_reason(status: int, body) -> str:
         return localefmt.chu(f"Watchtower báo lỗi (HTTP {status}). Thử lại sau ít phút; vẫn lỗi thì Redeploy.",
                              f"Watchtower reported an error (HTTP {status}). Try again in a few minutes; "
                              "if it still fails, Redeploy.")
-    summary = body.get("summary") if isinstance(body, dict) else None
-    if isinstance(summary, dict):
-        if summary.get("failed"):
-            return localefmt.chu("Watchtower kéo hoặc khởi động bản mới bị lỗi. Thử lại sau ít phút; vẫn lỗi thì Redeploy.",
-                                 "Watchtower failed to pull or start the new version. Try again in a few "
-                                 "minutes; if it still fails, Redeploy.")
-        if summary.get("updated"):
-            return ""
+    outcome = body.get("summary") if isinstance(body, dict) else None
+    failed = isinstance(outcome, dict) and outcome.get("failed")
+    if failed:
+        return localefmt.chu("Watchtower kéo hoặc khởi động bản mới bị lỗi. Thử lại sau ít phút; vẫn lỗi thì Redeploy.",
+                             "Watchtower failed to pull or start the new version. Try again in a few "
+                             "minutes; if it still fails, Redeploy.")
+    if isinstance(outcome, dict) and outcome.get("updated"):
+        return ""
     return localefmt.chu("Watchtower chưa thấy image mới để kéo (bản mới có thể chưa đóng gói xong). Thử lại sau ít phút.",
                          "Watchtower found no new image to pull (the new version may still be building). "
                          "Try again in a few minutes.")
 
 
+def _now_iso() -> str:
+    import datetime as dt
+
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
 async def _watchtower_update(token: str, started_at: str):
-    """Gọi Watchtower rồi, nếu nó trả lời mà không thay container này, nhả trạng thái "restarting"
-    ngay kèm lý do. Trước đây trạng thái đó nằm nguyên 15 phút và mọi lần bấm lại đều bị chặn
-    "Đang cập nhật rồi, chờ chút"."""
-    import sys as _sys
-    import datetime as _dt
+    """Ask Watchtower to update. When it answers without replacing this container, release the
+    "restarting" state right away with the reason; it used to stay for 15 minutes and every new
+    click was refused with "Đang cập nhật rồi, chờ chút"."""
     try:
         status, body = await _watchtower_post(token)
-    except Exception as e:
-        # Mất kết nối thường là vì Watchtower đang dừng chính container này để thay bản mới.
-        print(f"[update] watchtower trigger: {e}", file=_sys.stderr)
+    except Exception as exc:
+        # A dropped connection usually means Watchtower is stopping this container to replace it.
+        print(f"[update] watchtower trigger: {exc}", file=sys.stderr)
         return
     reason = _watchtower_no_update_reason(status, body)
     if not reason:
         return
-    print(f"[update] watchtower trả lời mà không thay container (HTTP {status}, {body}): {reason}", file=_sys.stderr)
-    st = _read_update_state()
-    if st.get("phase") == "restarting" and st.get("started_at") == started_at:
-        _write_update_state({"phase": "idle", "result": "error", "error": reason,
-                             "finished_at": _dt.datetime.now().isoformat(timespec="seconds")})
+    print(f"[update] watchtower trả lời mà không thay container (HTTP {status}, {body}): {reason}", file=sys.stderr)
+    state = _read_update_state()
+    if state.get("phase") != "restarting" or state.get("started_at") != started_at:
+        return
+    _write_update_state({"phase": "idle", "result": "error", "error": reason, "finished_at": _now_iso()})
 
 
 @app.post("/update")
 async def do_update():
-    """Cập nhật lên bản mới nhất. Git checkout (windows/native) → spawn updater.py TÁCH RỜI
-    (stop/pull/pip/start/health/rollback). Docker → Watchtower nếu có, không thì hướng dẫn Redeploy."""
+    """Update to the newest version. A git checkout (windows/native) starts a DETACHED updater.py
+    (stop, pull, pip, start, health check, rollback); Docker goes through Watchtower when it is
+    there and otherwise explains how to redeploy."""
     return await _update_core()
 
 
-async def _update_core():
-    """The body of POST /update, shared with `naota_improve op=update` (a route handler is never called as a plain
-    function, test_handler_khong_goi_truc_tiep). Returns a dict, or a JSONResponse when it refuses."""
-    import sys as _sys
+def _release_update_claim() -> None:
+    _write_update_state({"phase": "idle"})
+
+
+def _refuse_self_built_image(current, newest):
+    official = deploy_info.OFFICIAL_IMAGE
+    message = localefmt.chu(
+        f"Naota này chạy bằng image tự đóng gói, không phải image chính thức, nên kéo lại hay Redeploy "
+        f"vẫn ra đúng bản cũ. Đổi sang image chính thức một lần (dữ liệu, brain và đăng nhập giữ nguyên): "
+        f"trong file compose, sửa dòng image: thành {official}:latest rồi chạy lệnh dưới. "
+        f"Từ đó nút cập nhật dùng được. Tự build từ mã nguồn thì cập nhật bằng ./update.sh. Hướng dẫn đầy đủ: DEPLOY.md, mục Cập nhật.",
+        f"This Naota runs a self-built image, not the official one, so pulling or Redeploying brings back "
+        f"the same old version. Switch to the official image once (data, brains and logins are kept): in "
+        f"the compose file, change the image: line to {official}:latest, then run the "
+        f"command below. After that the Update button works. Building from source? Update with ./update.sh. "
+        f"Full steps: DEPLOY.md, Updating section.",
+    )
+    payload = {"ok": False, "self_built": True, "current": current, "latest": newest, "error": message,
+               "manual": "docker compose up -d --pull always"}
+    return JSONResponse(payload, status_code=400)
+
+
+def _refuse_without_watchtower(current, newest, previous):
+    message = localefmt.chu(
+        "Bản Docker cập nhật bằng REDEPLOY để kéo image mới: trên Hostinger bấm Redeploy trong Docker Manager; trên VPS chạy lệnh dưới. Nếu bản mới lỗi, pin tag phiên bản cũ rồi Redeploy để lùi.",
+        "The Docker version updates by REDEPLOYING to pull the new image: on Hostinger click "
+        "Redeploy in Docker Manager; on a VPS run the command below. If the new version breaks, "
+        "pin the old version tag and Redeploy to roll back.",
+    )
+    payload = {"ok": False, "error": message, "manual": "docker compose up -d --pull always",
+               "current": current, "latest": newest, "previous_version": previous}
+    return JSONResponse(payload, status_code=400)
+
+
+def _refuse_image_not_built(current, newest):
+    message = localefmt.chu(
+        f"Bản v{newest} vừa phát hành, image Docker còn đang đóng gói (thường 2 đến 5 phút "
+        f"sau khi phát hành). Thử lại sau ít phút.",
+        f"v{newest} was just released and its Docker image is still building (usually 2 to 5 "
+        f"minutes after release). Try again in a few minutes.",
+    )
+    payload = {"ok": False, "retry": True, "current": current, "latest": newest, "error": message}
+    return JSONResponse(payload, status_code=409)
+
+
+async def _update_docker(current, newest, previous):
+    # A user's VPS stuck on an old version: an image built on a PC and loaded onto the VPS lives
+    # in no registry, so Redeploy, `--pull always` and Watchtower all bring back the same build.
+    if not deploy_info.image_source():
+        _release_update_claim()
+        return _refuse_self_built_image(current, newest)
+    if not await _watchtower_reachable():
+        _release_update_claim()  # never leave the claim stuck on "preparing"
+        return _refuse_without_watchtower(current, newest, previous)
+    # Released on main but the image is not built yet: calling Watchtower now would pull the same
+    # old image and do nothing, so ask the user to wait.
+    if newest and _ver_newer(newest, current) and await _docker_image_published(newest) is False:
+        _release_update_claim()
+        return _refuse_image_not_built(current, newest)
+    started_at = _now_iso()
+    _write_update_state({
+        "phase": "restarting", "started_at": started_at, "finished_at": None,
+        "old_version": current, "target_version": newest, "old_sha": None,
+        "result": None, "error": None, "stashed": False,
+    })
+    job = asyncio.create_task(_watchtower_update(os.getenv("WATCHTOWER_TOKEN", ""), started_at))
+    _UPDATE_TASKS.add(job)
+    job.add_done_callback(_UPDATE_TASKS.discard)
+    return {"ok": True, "mode": "docker",
+            "message": localefmt.chu("Đang kéo image mới + khởi động lại (~20-40s).",
+                                     "Pulling the new image and restarting (~20-40s).")}
+
+
+def _update_git_checkout(mode, current, newest):
     import subprocess
-    import datetime as _dt
-    now = lambda: _dt.datetime.now().isoformat(timespec="seconds")
 
-    st = _read_update_state()
-    if st.get("phase") in _UPDATE_ACTIVE and _update_recent(st.get("started_at")):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Đang cập nhật rồi, chờ chút.",
-                                                                 "An update is already running, please wait."),
-                             "phase": st.get("phase")}, status_code=409)
-
-    # Claim NGAY sau guard (KHÔNG có await ở giữa → nguyên tử với event loop) để chặn double-click:
-    # request thứ 2 đọc phase="preparing" (thuộc _UPDATE_ACTIVE) sẽ bị 409.
-    _write_update_state({"phase": "preparing", "result": None, "error": None,
-                         "old_version": None, "old_sha": None, "target_version": None,
-                         "started_at": now(), "finished_at": None})
-
-    mode = _deploy_mode()
-    cur = _read_version()
-    latest, _err = await _latest_remote_version(cur)
-
-    if mode == "docker":
-        # (a user's VPS stuck on an old version): an image built on a PC and loaded onto the VPS is in no registry, so
-        # Redeploy, `--pull always` and Watchtower all bring back the same old version. Say what actually updates it.
-        if not deploy_info.image_source():
-            _write_update_state({"phase": "idle"})   # nhả claim
-            return JSONResponse({"ok": False, "self_built": True, "current": cur, "latest": latest,
-                "error": localefmt.chu(
-                    f"Naota này chạy bằng image tự đóng gói, không phải image chính thức, nên kéo lại hay Redeploy "
-                    f"vẫn ra đúng bản cũ. Đổi sang image chính thức một lần (dữ liệu, brain và đăng nhập giữ nguyên): "
-                    f"trong file compose, sửa dòng image: thành {deploy_info.OFFICIAL_IMAGE}:latest rồi chạy lệnh dưới. "
-                    f"Từ đó nút cập nhật dùng được. Tự build từ mã nguồn thì cập nhật bằng ./update.sh. Hướng dẫn đầy đủ: DEPLOY.md, mục Cập nhật.",
-                    f"This Naota runs a self-built image, not the official one, so pulling or Redeploying brings back "
-                    f"the same old version. Switch to the official image once (data, brains and logins are kept): in "
-                    f"the compose file, change the image: line to {deploy_info.OFFICIAL_IMAGE}:latest, then run the "
-                    f"command below. After that the Update button works. Building from source? Update with ./update.sh. "
-                    f"Full steps: DEPLOY.md, Updating section."),
-                "manual": "docker compose up -d --pull always"}, status_code=400)
-        if not await _watchtower_reachable():
-            _write_update_state({"phase": "idle"})   # nhả claim, không kẹt "preparing"
-            return JSONResponse({"ok": False,
-                "error": localefmt.chu(
-                    "Bản Docker cập nhật bằng REDEPLOY để kéo image mới: trên Hostinger bấm Redeploy trong Docker Manager; trên VPS chạy lệnh dưới. Nếu bản mới lỗi, pin tag phiên bản cũ rồi Redeploy để lùi.",
-                    "The Docker version updates by REDEPLOYING to pull the new image: on Hostinger click "
-                    "Redeploy in Docker Manager; on a VPS run the command below. If the new version breaks, "
-                    "pin the old version tag and Redeploy to roll back."),
-                "manual": "docker compose up -d --pull always",
-                "current": cur, "latest": latest,
-                "previous_version": st.get("previous_version")}, status_code=400)
-        # Bản mới đã có trên main nhưng image chưa đóng gói xong: báo chờ, đừng gọi Watchtower
-        # (nó sẽ kéo lại đúng bản cũ rồi không làm gì).
-        if latest and _ver_newer(latest, cur) and await _docker_image_published(latest) is False:
-            _write_update_state({"phase": "idle"})   # nhả claim
-            return JSONResponse({"ok": False, "retry": True, "current": cur, "latest": latest,
-                "error": localefmt.chu(
-                    f"Bản v{latest} vừa phát hành, image Docker còn đang đóng gói (thường 2 đến 5 phút "
-                    f"sau khi phát hành). Thử lại sau ít phút.",
-                    f"v{latest} was just released and its Docker image is still building (usually 2 to 5 "
-                    f"minutes after release). Try again in a few minutes.")}, status_code=409)
-        token = os.getenv("WATCHTOWER_TOKEN", "")
-        started_at = now()
-        _write_update_state({"phase": "restarting", "old_version": cur, "target_version": latest,
-                             "old_sha": None, "result": None, "error": None, "stashed": False,
-                             "started_at": started_at, "finished_at": None})
-        import asyncio
-        t = asyncio.create_task(_watchtower_update(token, started_at))
-        _UPDATE_TASKS.add(t)
-        t.add_done_callback(_UPDATE_TASKS.discard)
-        return {"ok": True, "mode": "docker",
-                "message": localefmt.chu("Đang kéo image mới + khởi động lại (~20-40s).",
-                                         "Pulling the new image and restarting (~20-40s).")}
-
-    # git checkout (windows / native)
     root = str(PROJECT_ROOT)
     if not _is_git_checkout(root):
-        _write_update_state({"phase": "idle"})   # nhả claim, không kẹt "preparing"
-        return JSONResponse({"ok": False,
-            "error": localefmt.chu(
-                "Thư mục cài đặt không phải git checkout → không tự cập nhật được. Cài lại bằng 'git clone' hoặc cập nhật thủ công.",
-                "The install folder is not a git checkout, so it cannot update itself. Reinstall with "
-                "'git clone' or update manually."),
-            "manual": "./update.sh"}, status_code=400)
-    old_sha = _git_head(root)
-    _write_update_state({"phase": "preparing", "old_version": cur, "old_sha": old_sha,
-                         "target_version": latest, "result": None, "error": None, "stashed": False,
-                         "started_at": now(), "finished_at": None})
+        _release_update_claim()
+        message = localefmt.chu(
+            "Thư mục cài đặt không phải git checkout → không tự cập nhật được. Cài lại bằng 'git clone' hoặc cập nhật thủ công.",
+            "The install folder is not a git checkout, so it cannot update itself. Reinstall with "
+            "'git clone' or update manually.",
+        )
+        return JSONResponse({"ok": False, "error": message, "manual": "./update.sh"}, status_code=400)
+    head = _git_head(root)
+    _write_update_state({
+        "phase": "preparing", "started_at": _now_iso(), "finished_at": None,
+        "old_version": current, "old_sha": head, "target_version": newest,
+        "result": None, "error": None, "stashed": False,
+    })
     try:
-        py = _sys.executable
-        updater = str(PROJECT_ROOT / "server" / "updater.py")
-        port = os.getenv("NAOTA_PORT", "7777")
-        args = [py, updater, "--old-sha", old_sha, "--old-version", cur,
-                "--target", latest or "", "--port", str(port),
-                "--server-pid", str(os.getpid())]
+        command = [
+            sys.executable, str(PROJECT_ROOT / "server" / "updater.py"),
+            "--old-sha", head,
+            "--old-version", current,
+            "--target", newest or "",
+            "--port", str(os.getenv("NAOTA_PORT", "7777")),
+            "--server-pid", str(os.getpid()),
+        ]
         if mode == "windows":
-            subprocess.Popen(args, cwd=root, creationflags=0x00000008 | 0x00000200)  # DETACHED|NEW_GROUP
+            detached, new_group = 0x00000008, 0x00000200
+            subprocess.Popen(command, cwd=root, creationflags=detached | new_group)
         else:
-            subprocess.Popen(args, cwd=root, start_new_session=True)
-        return {"ok": True, "mode": mode,
-                "message": localefmt.chu("Đang cập nhật + khởi động lại (theo dõi ở thanh tiến trình).",
-                                         "Updating and restarting (follow the progress bar).")}
-    except Exception as e:
-        _write_update_state({"phase": "error", "result": "error", "error": str(e), "finished_at": now()})
-        return JSONResponse({"ok": False, "error": str(e), "manual": "./update.sh"}, status_code=500)
+            subprocess.Popen(command, cwd=root, start_new_session=True)
+    except Exception as exc:
+        _write_update_state({"phase": "error", "result": "error", "error": str(exc), "finished_at": _now_iso()})
+        return JSONResponse({"ok": False, "error": str(exc), "manual": "./update.sh"}, status_code=500)
+    return {"ok": True, "mode": mode,
+            "message": localefmt.chu("Đang cập nhật + khởi động lại (theo dõi ở thanh tiến trình).",
+                                     "Updating and restarting (follow the progress bar).")}
+
+
+async def _update_core():
+    """Body of POST /update, also used by `naota_improve op=update` (route handlers are never
+    called as plain functions, see test_handler_khong_goi_truc_tiep). Returns a dict, or a
+    JSONResponse when it refuses."""
+    state = _read_update_state()
+    if state.get("phase") in _UPDATE_ACTIVE and _update_recent(state.get("started_at")):
+        busy = localefmt.chu("Đang cập nhật rồi, chờ chút.", "An update is already running, please wait.")
+        return JSONResponse({"ok": False, "error": busy, "phase": state.get("phase")}, status_code=409)
+    # Claimed right after the guard with no await in between (atomic on the event loop), so a
+    # double click reads "preparing", which is in _UPDATE_ACTIVE, and gets 409.
+    _write_update_state({
+        "phase": "preparing", "started_at": _now_iso(), "finished_at": None,
+        "old_version": None, "old_sha": None, "target_version": None,
+        "result": None, "error": None,
+    })
+    mode = _deploy_mode()
+    current = _read_version()
+    newest, _ = await _latest_remote_version(current)
+    if mode == "docker":
+        return await _update_docker(current, newest, state.get("previous_version"))
+    return _update_git_checkout(mode, current, newest)
 
 
 async def _self_upgrade_start() -> dict:
-    """`naota_improve op=update` (2026-11-15): the very same path as the Update button, its answer as a dict."""
-    res = await _update_core()
-    if isinstance(res, dict):
-        return res
+    """`naota_improve op=update`: exactly the Update button's path, its answer as a dict."""
+    outcome = await _update_core()
+    if isinstance(outcome, dict):
+        return outcome
     try:
-        return json.loads(bytes(res.body).decode("utf-8"))
+        return json.loads(bytes(outcome.body).decode("utf-8"))
     except Exception:  # noqa: BLE001
         return {"ok": False, "error": localefmt.chu("Cập nhật không bắt đầu được.", "The update did not start.")}
 
 
 async def _self_upgrade_versions() -> tuple:
-    cur = _read_version()
-    latest, _err = await _latest_remote_version(cur)
-    return cur, latest
+    current = _read_version()
+    newest, _ = await _latest_remote_version(current)
+    return current, newest
 
 
-self_upgrade.wire(start=_self_upgrade_start, versions=_self_upgrade_versions, turn_busy=luot_dang_chay.has_turn)
+self_upgrade.wire(
+    start=_self_upgrade_start,
+    versions=_self_upgrade_versions,
+    turn_busy=luot_dang_chay.has_turn,
+)
 
 
 # ============================================================
-# Tự khởi động cùng máy (autostart) - Windows: ghi HKCU Run key trỏ wscript chạy
-# start-naota.vbs (đã tự tắt bản cũ + chạy NỀN ẩn). Per-user, KHÔNG cần quyền admin.
-# Registry là nguồn sự thật duy nhất - không lưu trùng vào settings.json.
+# Start with Windows (autostart): an HKCU Run entry that runs start-naota.vbs through wscript
+# (which stops an older copy and runs Naota hidden). Per user, no admin rights needed. The
+# registry is the only source of truth; nothing is mirrored into settings.json.
 # ============================================================
 _AUTOSTART_NAME = "Naota"
 _AUTOSTART_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-# Task Manager tab "Startup" KHÔNG xoá mục trong Run key khi người dùng bấm Disable. Nó ghi
-# một cờ 12 byte vào khoá riêng dưới đây, rồi Explorer bỏ qua mục đó lúc đăng nhập.
-#
-# Đây là kiểu hỏng tệ nhất của cả tính năng: Run key còn nguyên nên `/autostart` báo "Bật",
-# người dùng nhìn dashboard thấy đúng, mà mở máy lên thì không có gì chạy và không có một
-# dòng lỗi nào ở đâu cả. Mấy phần mềm "dọn máy, tăng tốc khởi động" cũng tắt bằng đúng cờ này.
-_AUTOSTART_APPROVED_KEY = (
-    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run")
-# Byte đầu: 2 hoặc 6 = đang bật, 3 = đã tắt. Xét theo BIT 0 chứ không so bằng, vì các byte còn
-# lại là dấu thời gian và Windows có dùng vài giá trị khác nhau cho trạng thái bật.
-_AUTOSTART_APPROVED_ON = bytes([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+# Disabling an entry on Task Manager's Startup tab does not delete it from the Run key: Windows
+# stores a 12-byte flag under the key below and Explorer skips the entry at sign-in. That is the
+# worst failure of this feature: the Run key is intact, so /autostart says "on" and the dashboard
+# looks right, yet nothing starts and no error appears anywhere. "PC cleanup / faster boot"
+# tools switch entries off with the same flag.
+_AUTOSTART_APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+# First byte 2 or 6 means enabled, 3 disabled. Bit 0 is what counts (not equality): the other
+# bytes are a timestamp and Windows uses several values for "enabled".
+_AUTOSTART_APPROVED_ON = bytes([2] + [0] * 11)
 
 
 def _autostart_command() -> str:
-    """Lệnh chạy khi đăng nhập Windows: wscript chạy start-naota.vbs ẩn (kill cũ + chạy nền).
-
-    Có thêm /open để server lên xong thì mở luôn dashboard cùng trình
-    duyệt. Lệnh cũ không có /open vẫn chạy được nên KHÔNG tính là đường dẫn cũ, xem _autostart_legacy_command.
-    """
-    return _autostart_legacy_command() + " /open"
+    """Command run at Windows sign-in: wscript runs start-naota.vbs hidden (stops an older copy,
+    runs in the background), and /open opens the dashboard in the browser once the server is
+    up. The older command without /open still works, so it is not treated as a stale path (see
+    _autostart_legacy_command)."""
+    return f"{_autostart_legacy_command()} /open"
 
 
 def _autostart_legacy_command() -> str:
-    """Lệnh cũ (chỉ chạy nền, không mở trình duyệt). Vẫn hợp lệ, bật lại là lên bản có /open."""
-    vbs = str(PROJECT_ROOT / "start-naota.vbs")
-    return f'wscript.exe //nologo "{vbs}"'
+    """The earlier command (background only, no browser). Still valid; switching autostart on
+    again upgrades it to the /open form."""
+    script = PROJECT_ROOT / "start-naota.vbs"
+    return f'wscript.exe //nologo "{script}"'
 
 
 def _autostart_bi_chan(raw) -> bool:
-    """Cờ StartupApproved nói mục này đã bị tắt trong Task Manager?"""
+    """Whether the StartupApproved flag says the entry was disabled in Task Manager."""
+    if not raw:
+        return False
     try:
-        return bool(raw) and bool(raw[0] & 1)
+        return (raw[0] & 1) == 1
     except (TypeError, IndexError):
         return False
 
 
 def _autostart_thieu_gi(root=None) -> list:
-    """Mảnh nào của dây chuyền khởi động không còn trên đĩa.
+    """Pieces of the startup chain missing from disk.
 
-    Thiếu một trong hai là lúc đăng nhập chắc chắn không có gì chạy, mà cũng chẳng có lỗi nào
-    hiện ra: `wscript` im lặng khi không thấy file .vbs, còn `cmd` thì ghi lỗi vào naota.log,
-    một file không ai mở ra xem bao giờ. Kiểm ngay lúc đọc trạng thái thì rẻ hơn nhiều.
-    """
-    goc = Path(root) if root else PROJECT_ROOT
-    thieu = []
-    if not (goc / "start-naota.vbs").is_file():
-        thieu.append("start-naota.vbs")
-    if not (goc / ".venv" / "Scripts" / "python.exe").is_file():
-        thieu.append(r".venv\Scripts\python.exe")
-    return thieu
+    Without either one nothing runs at sign-in and no error shows: `wscript` says nothing when
+    the .vbs is gone and `cmd` writes to naota.log, which nobody reads. Checking while reading
+    the status is far cheaper."""
+    base = Path(root) if root else PROJECT_ROOT
+    required = (
+        ("start-naota.vbs", base / "start-naota.vbs"),
+        (r".venv\Scripts\python.exe", base / ".venv" / "Scripts" / "python.exe"),
+    )
+    return [label for label, path in required if not path.is_file()]
 
 
 def _autostart_ly_do(st: dict) -> str:
-    """Một câu nói thẳng vì sao autostart sẽ KHÔNG chạy, hoặc '' nếu mọi thứ ổn.
+    """One plain sentence on why autostart will NOT run, or "" when all is well.
 
-    Tính ở server chứ không ở dashboard: cùng một trạng thái đang hiện ở hai trang (Tổng quan
-    và Cài đặt), và luật kiểu này viết hai bản thì sớm muộn hai bản nói khác nhau.
-    """
+    Worked out on the server, not in the dashboard: the same status shows on two pages
+    (Overview and Settings), and a rule written twice ends up saying two different things."""
     if not st.get("enabled"):
         return ""
     if st.get("blocked"):
@@ -21622,118 +21939,136 @@ def _autostart_ly_do(st: dict) -> str:
             "Windows đang chặn mục khởi động này (ai đó tắt nó trong Task Manager, thẻ "
             "Startup, hoặc một phần mềm dọn máy đã tắt hộ). Bấm bật lại để gỡ chặn.",
             "Windows is blocking this startup entry (someone disabled it in Task Manager's "
-            "Startup tab, or a cleanup tool turned it off). Turn it on again to unblock it.")
+            "Startup tab, or a cleanup tool turned it off). Turn it on again to unblock it.",
+        )
     if st.get("stale"):
         return localefmt.chu(
             "Thư mục cài đặt đã đổi chỗ nên lệnh khởi động đang trỏ vào đường dẫn cũ. "
             "Bấm bật lại để cập nhật.",
             "The install folder has moved, so the startup command points to the old path. "
-            "Turn it on again to update it.")
-    if st.get("missing"):
-        return localefmt.chu(
-            "Thiếu {ds} trong thư mục cài đặt nên lúc đăng nhập "
-            "sẽ không có gì chạy. Chạy lại setup.bat để dựng lại phần thiếu.",
-            "{ds} is missing from the install folder, so nothing will run at sign-in. "
-            "Run setup.bat again to restore the missing parts.",
-            ds=", ".join(st["missing"]))
-    return ""
+            "Turn it on again to update it.",
+        )
+    if not st.get("missing"):
+        return ""
+    return localefmt.chu(
+        "Thiếu {ds} trong thư mục cài đặt nên lúc đăng nhập "
+        "sẽ không có gì chạy. Chạy lại setup.bat để dựng lại phần thiếu.",
+        "{ds} is missing from the install folder, so nothing will run at sign-in. "
+        "Run setup.bat again to restore the missing parts.",
+        ds=", ".join(st["missing"]),
+    )
+
+
+def _read_registry_value(winreg, key_path: str):
+    """Value of the Naota entry under an HKCU key; FileNotFoundError when key or value is absent."""
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+        value, _ = winreg.QueryValueEx(key, _AUTOSTART_NAME)
+    return value
 
 
 def _autostart_status() -> dict:
-    """Trạng thái ĐẦY ĐỦ của autostart, đủ để nói vì sao nó không chạy.
+    """Full autostart status, enough to say WHY it will not run.
 
-    `enabled` một mình không trả lời được câu hỏi thật của người dùng ("sao mở máy lên không
-    thấy Naota"): Run key còn nguyên vẫn có ba đường chết lặng khác nhau, và cả ba đều được
-    kiểm ở đây - Windows chặn, đường dẫn cũ, hoặc file đã mất.
-    """
+    `enabled` alone cannot answer the real question ("why is Naota not there after boot?"): with
+    the Run entry intact there are still three silent ways to fail, all checked here: Windows
+    blocking it, a stale path, or missing files."""
     if os.name != "nt":
         return {"supported": False, "enabled": False}
     expected = _autostart_command()
-    st = {"supported": True, "enabled": False, "expected": expected,
-          "log": str(PROJECT_ROOT / "server" / "naota.log")}
+    status = {"supported": True, "enabled": False, "expected": expected,
+              "log": str(PROJECT_ROOT / "server" / "naota.log")}
     try:
         import winreg
+
         try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_RUN_KEY) as k:
-                val, _ = winreg.QueryValueEx(k, _AUTOSTART_NAME)
-            st["enabled"] = bool(val)
-            st["command"] = val
-            st["stale"] = bool(val) and val.strip() not in (expected, _autostart_legacy_command())
-            st["opens_browser"] = bool(val) and val.strip() == expected
+            command = _read_registry_value(winreg, _AUTOSTART_RUN_KEY)
+            registered = True
         except FileNotFoundError:
-            pass
-        if st["enabled"]:
+            registered = False
+        if registered:
+            present = bool(command)
+            status["enabled"] = present
+            status["command"] = command
+            known = (expected, _autostart_legacy_command())
+            status["stale"] = present and command.strip() not in known
+            status["opens_browser"] = present and command.strip() == expected
+        if status["enabled"]:
             try:
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_APPROVED_KEY) as k:
-                    raw, _ = winreg.QueryValueEx(k, _AUTOSTART_NAME)
-                st["blocked"] = _autostart_bi_chan(raw)
+                status["blocked"] = _autostart_bi_chan(_read_registry_value(winreg, _AUTOSTART_APPROVED_KEY))
             except FileNotFoundError:
-                st["blocked"] = False     # không có cờ nghĩa là chưa ai tắt
-            st["missing"] = _autostart_thieu_gi()
-    except Exception as e:
-        st["error"] = str(e)
-    st["ly_do"] = _autostart_ly_do(st)
-    st["healthy"] = bool(st["enabled"]) and not st["ly_do"]
-    return st
+                status["blocked"] = False  # no flag at all: nobody has disabled it
+            status["missing"] = _autostart_thieu_gi()
+    except Exception as exc:
+        status["error"] = str(exc)
+    status["ly_do"] = _autostart_ly_do(status)
+    status["healthy"] = bool(status["enabled"]) and not status["ly_do"]
+    return status
+
+
+def _autostart_unblock(winreg) -> None:
+    """Rewriting the Run entry does not clear Task Manager's block, so switching on would still
+    not run. Only an existing flag of THIS entry is flipped; none is created, since a missing
+    flag already means enabled."""
+    access = winreg.KEY_READ | winreg.KEY_SET_VALUE
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_APPROVED_KEY, 0, access) as key:
+            try:
+                flag, _ = winreg.QueryValueEx(key, _AUTOSTART_NAME)
+            except FileNotFoundError:
+                flag = None
+            if _autostart_bi_chan(flag):
+                winreg.SetValueEx(key, _AUTOSTART_NAME, 0, winreg.REG_BINARY, _AUTOSTART_APPROVED_ON)
+    except FileNotFoundError:
+        pass
 
 
 def _autostart_set(enabled: bool) -> dict:
     if os.name != "nt":
         return {"ok": False, "error": localefmt.chu("Chỉ hỗ trợ trên Windows", "Only supported on Windows")}
     try:
+        import threading
         import winreg
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_RUN_KEY) as k:
-            if enabled:
-                winreg.SetValueEx(k, _AUTOSTART_NAME, 0, winreg.REG_SZ, _autostart_command())
-            else:
+
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_RUN_KEY) as run_key:
+            if not enabled:
                 try:
-                    winreg.DeleteValue(k, _AUTOSTART_NAME)
+                    winreg.DeleteValue(run_key, _AUTOSTART_NAME)
                 except FileNotFoundError:
                     pass
+            else:
+                winreg.SetValueEx(run_key, _AUTOSTART_NAME, 0, winreg.REG_SZ, _autostart_command())
         if enabled:
-            # Ghi lại Run key KHÔNG gỡ được cờ chặn của Task Manager, nên bật xong vẫn không
-            # chạy và nút bấm thành ra vô nghĩa. Chỉ lật cờ đã có sẵn của CHÍNH mục này, không
-            # tự tạo mới: không có cờ đã là đang bật rồi.
-            try:
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_APPROVED_KEY,
-                                    0, winreg.KEY_READ | winreg.KEY_SET_VALUE) as k:
-                    try:
-                        raw, _ = winreg.QueryValueEx(k, _AUTOSTART_NAME)
-                    except FileNotFoundError:
-                        raw = None
-                    if _autostart_bi_chan(raw):
-                        winreg.SetValueEx(k, _AUTOSTART_NAME, 0, winreg.REG_BINARY,
-                                          _AUTOSTART_APPROVED_ON)
-            except FileNotFoundError:
-                pass
-        # The watchdog (naota-watchdog.ps1) follows the switch: on keeps Naota up, off must not start it again.
-        import threading as _threading
-        _threading.Thread(target=windows_watchdog.sync, args=(enabled,), daemon=True, name="naota-watchdog").start()
+            _autostart_unblock(winreg)
+        # The watchdog task (naota-watchdog.ps1) follows the switch: on keeps Naota alive, off
+        # must not bring it back.
+        threading.Thread(target=windows_watchdog.sync, args=(enabled,), daemon=True, name="naota-watchdog").start()
         return {"ok": True, "enabled": enabled, **_autostart_status()}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 @app.on_event("startup")
 async def _windows_watchdog_catch_up():
-    """A Windows machine installed before the watchdog existed gets it once it updates, when autostart is
-    on and the owner never removed it by hand. A minute after start, so it never slows the start itself."""
+    """Windows machines installed before the watchdog existed get it after updating, when
+    autostart is on and the owner has not removed it by hand. Runs a minute after start so it
+    never slows the start itself."""
     if os.name != "nt":
         return
 
-    async def later():
+    async def after_a_minute():
         await asyncio.sleep(60)
         try:
-            if _autostart_status().get("enabled"):
-                done = await asyncio.to_thread(windows_watchdog.sync, True)
-                if done == "installed":
-                    print("[watchdog] registered: Naota restarts itself if it dies or hangs", file=sys.stderr)
-                elif done == "repaired":
-                    print("[watchdog] task pointed at an old runner, registered again", file=sys.stderr)
-        except Exception as e:  # noqa: BLE001 - best effort, see windows_watchdog.py
-            print(f"[watchdog] catch-up: {type(e).__name__}: {e}", file=sys.stderr)
+            if not _autostart_status().get("enabled"):
+                return
+            outcome = await asyncio.to_thread(windows_watchdog.sync, True)
+            if outcome == "installed":
+                print("[watchdog] registered: Naota restarts itself if it dies or hangs", file=sys.stderr)
+            elif outcome == "repaired":
+                print("[watchdog] task pointed at an old runner, registered again", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001 - best effort, see windows_watchdog.py
+            print(f"[watchdog] catch-up: {type(exc).__name__}: {exc}", file=sys.stderr)
 
-    asyncio.get_running_loop().create_task(later())
+    asyncio.get_running_loop().create_task(after_a_minute())
 
 
 @app.get("/autostart")
@@ -21743,95 +22078,97 @@ async def autostart_get():
 
 @app.post("/autostart")
 async def autostart_post(enabled: str = Form(...)):
-    on = str(enabled).strip().lower() in ("1", "true", "on", "yes")
-    return _autostart_set(on)
+    return _autostart_set(str(enabled).strip().lower() in ("1", "true", "on", "yes"))
 
 
-# ---- Nhật ký cập nhật (changelog) -------------------------------------------
+# ---- Changelog --------------------------------------------------------------
 _CL_VER_RE = re.compile(r"^##\s+\[?(\d+\.\d+\.\d+)\]?\s*[-:]?\s*(.*)$")
 _CL_SEC_RE = re.compile(r"^###\s+(.+?)\s*$")
 _CL_ITEM_RE = re.compile(r"^[-*]\s+(.+?)\s*$")
 
 
 def _parse_changelog(md: str):
-    """Parse CHANGELOG.md → [{version, date, sections:[{title, items:[...]}]}].
-    Nhận khối '## [x.y.z] - ngày', mục '### Nhóm', dòng '- việc'."""
-    releases, cur, sec = [], None, None
+    """CHANGELOG.md -> [{version, date, sections: [{title, items: [...]}]}], from blocks
+    '## [x.y.z] - date', groups '### Group' and lines '- change'."""
+    releases = []
+    section = None
     for line in (md or "").splitlines():
-        mv = _CL_VER_RE.match(line)
-        if mv:
-            cur = {"version": mv.group(1), "date": (mv.group(2) or "").strip(), "sections": []}
-            releases.append(cur); sec = None; continue
-        if cur is None:
+        heading = _CL_VER_RE.match(line)
+        if heading:
+            releases.append({"version": heading.group(1), "date": (heading.group(2) or "").strip(), "sections": []})
+            section = None
             continue
-        ms = _CL_SEC_RE.match(line)
-        if ms:
-            sec = {"title": ms.group(1).strip(), "items": []}
-            cur["sections"].append(sec); continue
-        mi = _CL_ITEM_RE.match(line)
-        if mi and sec is not None:
-            sec["items"].append(mi.group(1).strip())
+        if not releases:
+            continue
+        group = _CL_SEC_RE.match(line)
+        if group:
+            section = {"title": group.group(1).strip(), "items": []}
+            releases[-1]["sections"].append(section)
+            continue
+        bullet = _CL_ITEM_RE.match(line)
+        if bullet and section is not None:
+            section["items"].append(bullet.group(1).strip())
     return releases
 
 
-def _parse_announcements(raw: str):
-    """Đọc ANNOUNCEMENTS.json an toàn.
+_ANNOUNCE_KINDS = ("community", "marketing", "security")
+_ANNOUNCE_PRIORITIES = ("high", "normal", "low")
 
-    Nội dung từ GitHub là dữ liệu không tin cậy: chỉ giữ text thuần, URL http(s) và
-    một tập kind/action nhỏ. Frontend tiếp tục escape trước khi render.
-    """
+
+def _parse_announcements(raw: str):
+    """Read ANNOUNCEMENTS.json defensively.
+
+    It comes from GitHub, so it is untrusted: only plain text, http(s) URLs and a small set of
+    kinds and actions survive. The dashboard still escapes everything before rendering."""
     try:
         payload = json.loads(raw or "{}")
     except Exception:
         return []
-    rows = payload.get("announcements", []) if isinstance(payload, dict) else payload
-    if not isinstance(rows, list):
+    entries = payload.get("announcements", []) if isinstance(payload, dict) else payload
+    if not isinstance(entries, list):
         return []
 
-    def text(value, limit):
+    def clip(value, limit):
         return str(value or "").strip()[:limit]
 
     today = time.strftime("%Y-%m-%d")
-    out = []
-    for row in rows:
-        if not isinstance(row, dict):
+    accepted = []
+    for entry in entries:
+        if not isinstance(entry, dict):
             continue
-        item_id = text(row.get("id"), 120)
-        title = text(row.get("title"), 180)
-        if not item_id or not title or not re.fullmatch(r"[\w.:-]+", item_id, flags=re.UNICODE):
+        ident, title = clip(entry.get("id"), 120), clip(entry.get("title"), 180)
+        if not (ident and title and re.fullmatch(r"[\w.:-]+", ident, flags=re.UNICODE)):
             continue
-        expires = text(row.get("expires_at"), 32)
+        expires = clip(entry.get("expires_at"), 32)
         if expires and expires[:10] < today:
             continue
-        kind = text(row.get("kind"), 24).lower()
-        if kind not in ("community", "marketing", "security"):
-            kind = "community"
-        priority = text(row.get("priority"), 16).lower()
-        if priority not in ("high", "normal", "low"):
-            priority = "normal"
-        cta_in = row.get("cta") if isinstance(row.get("cta"), dict) else {}
-        cta = {}
-        label = text(cta_in.get("label"), 80)
-        action = text(cta_in.get("action"), 32).lower()
-        url = text(cta_in.get("url"), 500)
+        kind = clip(entry.get("kind"), 24).lower()
+        priority = clip(entry.get("priority"), 16).lower()
+        button_in = entry.get("cta")
+        if not isinstance(button_in, dict):
+            button_in = {}
+        button = {}
+        label = clip(button_in.get("label"), 80)
         if label:
-            cta["label"] = label
+            button["label"] = label
+        action = clip(button_in.get("action"), 32).lower()
         if action == "changelog":
-            cta["action"] = action
-        if re.match(r"^https?://", url, flags=re.I):
-            cta["url"] = url
-        out.append({
-            "id": item_id,
-            "kind": kind,
+            button["action"] = action
+        link = clip(button_in.get("url"), 500)
+        if re.match(r"^https?://", link, flags=re.I):
+            button["url"] = link
+        accepted.append({
+            "id": ident,
+            "kind": kind if kind in _ANNOUNCE_KINDS else "community",
             "title": title,
-            "summary": text(row.get("summary"), 500),
-            "body": text(row.get("body"), 3000),
-            "published_at": text(row.get("published_at"), 32),
+            "summary": clip(entry.get("summary"), 500),
+            "body": clip(entry.get("body"), 3000),
+            "published_at": clip(entry.get("published_at"), 32),
             "expires_at": expires,
-            "priority": priority,
-            "cta": cta,
+            "priority": priority if priority in _ANNOUNCE_PRIORITIES else "normal",
+            "cta": button,
         })
-    return out
+    return accepted
 
 
 def _release_plain(value: str) -> str:

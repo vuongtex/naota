@@ -112,7 +112,7 @@ check(
 check('server saves the switch', '["turn_done"] = "all" if' in main_py)
 check(
     'a short turn pushes when the switch is on',
-    'return _bao_luot_xong_ngan(conv_sid, text)' in main_py,
+    'return _bao_luot_xong_ngan(conv_sid, answer)' in main_py,
 )
 
 if failures:
