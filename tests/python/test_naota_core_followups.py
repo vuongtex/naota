@@ -92,9 +92,9 @@ app = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
 noti = (ROOT / 'dashboard' / 'notifications.js').read_text(encoding='utf-8')
 check(
     'the chat shows whose it is, with a switch button',
-    'function veNhanBrain(ten, uiVal)' in app
-    and 'data.type === "brain_follow"' in app
-    and 'sess.brain_ui !== graphSource.value' in app,
+    'function drawBrainLabel(' in app
+    and "pkt.type === 'brain_follow'" in app
+    and 'session.brain_ui !== graphSource.value' in app,
 )
 check(
     'clicking a bell item of another brain switches the brain first, only on that click',
