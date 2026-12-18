@@ -281,7 +281,7 @@ check(
 src_ch = (SERVER / 'channels' / 'zalo_personal.py').read_text(encoding='utf-8')
 check(
     'bot gửi ảnh thì nhớ số ảnh trước khi gửi',
-    'zc.ghi_da_gui_anh(self.conn_id, thread, len(anh))' in src_ch,
+    'zc.ghi_da_gui_anh(self.conn_id, thread, count)' in src_ch,
 )
 
 print()
