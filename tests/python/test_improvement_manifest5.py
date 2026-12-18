@@ -19,7 +19,7 @@ import test_improvement_read_outcome_broker as broker_fixture
 REVIEWER_RULES = 'Retain exact owner rules.\n'
 
 
-def baseline_manifest(version=5):
+def baseline(version=5):
     """The fixture bundle at the given version, minus its effective view."""
     manifest = broker_fixture.manifest(version)
     manifest.pop('effective_view')
@@ -44,8 +44,8 @@ def _duplicate_first_asset(manifest):
 
 class NativeBaselineManifestTests(unittest.TestCase):
     def test_baseline_five_has_exact_real_bundle_fields_without_effective_view(self):
-        version_one = baseline_manifest(1)
-        native = baseline_manifest()
+        version_one = baseline(1)
+        native = baseline()
         checked = SB._manifest(native)
         self.assertEqual(checked, native)
         # Same fields and content as version 1; only the version number differs ...
@@ -62,7 +62,7 @@ class NativeBaselineManifestTests(unittest.TestCase):
         self.assertEqual(checked['assets'][0]['content'], broker_fixture.SKILL_CONTENT)
 
     def test_baseline_accepts_the_real_multi_asset_bundle_without_single_view_constraint(self):
-        manifest = baseline_manifest()
+        manifest = baseline()
         reviewer = {
             'id': 'agent-revision',
             'path': 'agents/reviewer.md',
@@ -83,7 +83,7 @@ class NativeBaselineManifestTests(unittest.TestCase):
         )
         for extra in invented_fields:
             with self.subTest(extra=extra), self.assertRaises(ValueError):
-                SB._manifest({**baseline_manifest(), **extra})
+                SB._manifest({**baseline(), **extra})
 
     def test_baseline_five_rechecks_every_protected_content_and_fixture_pin(self):
         tampering = [
@@ -97,13 +97,13 @@ class NativeBaselineManifestTests(unittest.TestCase):
             _set_on((), learning_origin='live'),
         ]
         for tamper in tampering:
-            manifest = baseline_manifest()
+            manifest = baseline()
             tamper(manifest)
             with self.subTest(mutate=tamper), self.assertRaises(ValueError):
                 SB._manifest(manifest)
 
     def test_paired_view_brokers_refuse_baseline_and_correlators_cannot_claim_read_use(self):
-        manifest = baseline_manifest()
+        manifest = baseline()
         work_area = {
             'trial_id': 'baseline-trial',
             'attempt': 1,
@@ -118,7 +118,7 @@ class NativeBaselineManifestTests(unittest.TestCase):
     def test_future_or_boolean_versions_remain_unsupported(self):
         for version in (True, False, 0, 6, '5'):
             with self.subTest(version=version), self.assertRaises(ValueError):
-                SB._manifest(baseline_manifest(version))
+                SB._manifest(baseline(version))
 
 
 if __name__ == '__main__':

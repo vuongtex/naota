@@ -75,6 +75,10 @@ class NativeProfileTests(unittest.IsolatedAsyncioTestCase):
         arguments.update(overrides)
         return profile_module.NativeProfileBinding(self.owner, **arguments)
 
+    def frame(self, prompt=WRAPPED_PROMPT):
+        # Other test files borrow this method by name (NativeProfileTests.frame).
+        return user_frame(prompt)
+
     async def connected_binding(self):
         await self.preflight()
         binding = self.binding()
