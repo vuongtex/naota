@@ -109,8 +109,9 @@ os.environ.pop('NAOTA_ZALO_PUSH')
 src_store = (ROOT / 'server' / 'mcp_store.py').read_text(encoding='utf-8')
 check(
     'the variables are set where every caller resolves the connection (stdio zalo only)',
-    'c.get("connector_id") == "zalo" and (c.get("transport") or "http") == "stdio"' in src_store
-    and 'zalo_push.env_for(c["id"])' in src_store,
+    "conn.get('connector_id') == 'zalo' and (conn.get('transport') or 'http') == 'stdio'"
+    in src_store
+    and "zalo_push.env_for(conn['id'])" in src_store,
 )
 
 # ---- 2 to 5. the real read loop, small ticks ---------------------------------------------------------------
