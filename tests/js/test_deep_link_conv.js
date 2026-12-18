@@ -77,7 +77,7 @@ const cut = (src, head) => {
   // chat-render.js turns [text](#ht=id) into an in-app link, and only for a plain number
   check(
     'chat-render renders #ht= as a nt-ht link',
-    /class="nt-ht" href="#ht=' \+ ht\[1\]/.test(RENDER),
+    /class="nt-ht" href="#ht=\$\{inboxMatch\[1\]\}"/.test(RENDER),
   );
   check(
     'chat-render click opens it through NaotaOpenConv',

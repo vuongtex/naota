@@ -38,7 +38,7 @@ const check = (name, cond) => {
   if (!cond) fails.push(name);
 };
 
-// data-vault-path là thứ handler click thật sự đem đi mở file (chat-render.js: moFileVault).
+// data-vault-path là thứ handler click thật sự đem đi mở file (chat-render.js: openBrainFile).
 // Soi ĐÚNG thuộc tính đó, không soi href - href là deep-link cho Ctrl+click, sai ở đó không
 // làm chết cú bấm thường.
 const vaultPath = (md) => {
@@ -130,12 +130,9 @@ check(
 // ============================================================
 // nt-wl-busy chặn mọi cú bấm sau đó, nên một lỗi không ai bắt là link đó chết cho tới khi vẽ
 // lại cả bài - đúng triệu chứng "thi thoảng bấm không mở được file tiếp theo".
-const kh = CR.slice(CR.indexOf('function openWikilink('), CR.indexOf('function moFileVault('));
-check('bóc được khối openWikilink', kh.length > 200);
-check(
-  'CANARY: wkResolve hỏng thì gỡ lớp bận ra',
-  /\.catch\(function \(\) \{[\s\S]*nt-wl-busy/.test(kh),
-);
+const kh = CR.slice(CR.indexOf('const followWikilink = ('), CR.indexOf('const openBrainFile = ('));
+check('bóc được khối followWikilink', kh.length > 200);
+check('CANARY: wkResolve hỏng thì gỡ lớp bận ra', /\.catch\(\(\) => \{[\s\S]*nt-wl-busy/.test(kh));
 
 console.log('');
 if (fails.length) {

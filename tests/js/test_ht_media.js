@@ -239,7 +239,7 @@ check(
 const cr = fs.readFileSync(path.join(__dirname, '../../dashboard/chat-render.js'), 'utf8');
 check(
   'lightbox mở ảnh trang khác không gửi referrer (CDN Zalo chặn)',
-  /img\.referrerPolicy = "no-referrer"/.test(cr),
+  /pic\.referrerPolicy = 'no-referrer'/.test(cr),
 );
 
 console.log();

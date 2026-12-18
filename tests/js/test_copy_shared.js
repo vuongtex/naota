@@ -127,7 +127,7 @@ function fakeDoc(execResult) {
   );
   check(
     'chat-render.js code and artifact copy use the shared helper when present',
-    /window\.NaotaActs && window\.NaotaActs\.copy\) return window\.NaotaActs\.copy\(text\)/.test(
+    /window\.NaotaActs && window\.NaotaActs\.copy\)\s*return window\.NaotaActs\.copy\(text\)/.test(
       render,
     ),
   );

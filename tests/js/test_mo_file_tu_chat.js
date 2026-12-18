@@ -55,7 +55,7 @@ check(
 );
 check(
   'chat-render ưu tiên đúng hàm đó thay vì tự có luật riêng',
-  /function moFileVault[\s\S]{0,400}?window\.NaotaOpenVaultPath/.test(CR),
+  /const openBrainFile = [\s\S]{0,400}?window\.NaotaOpenVaultPath/.test(CR),
 );
 
 // ============================================================
@@ -83,7 +83,7 @@ check(
 // ============================================================
 // 3. Chữ trên link phải đúng việc cú bấm đó LÀM
 // ============================================================
-check('có phân biệt đuôi sửa được khi đặt title', /EDIT_EXT_RE\s*=/.test(CR));
+check('có phân biệt đuôi sửa được khi đặt title', /var EDITABLE_TYPES\s*=/.test(CR));
 check(
   "file sửa được -> 'Mở ra sửa'",
   CR.includes('crender.open_edit') && VI['crender.open_edit'].includes('Mở ra sửa'),
@@ -104,8 +104,11 @@ check(
 // ============================================================
 // 4. Ảnh/pdf/zip vẫn là TẢI VỀ, không lôi vào trình sửa
 // ============================================================
-check('vẫn giữ nhánh tải file cho ảnh/video/pdf/nén', /DOWNLOAD_EXT_RE\s*=/.test(CR));
-check('CANARY: .html KHÔNG bị xếp vào nhóm tải về', !/DOWNLOAD_EXT_RE = [^\n]*\bhtml\b/.test(CR));
+check('vẫn giữ nhánh tải file cho ảnh/video/pdf/nén', /var DOWNLOAD_TYPES\s*=/.test(CR));
+check(
+  'CANARY: .html KHÔNG bị xếp vào nhóm tải về',
+  /var DOWNLOAD_TYPES\s*=/.test(CR) && !/DOWNLOAD_TYPES =\s*[^\n]*\bhtml\b/.test(CR),
+);
 // ảnh đi tới openVaultPath (wikilink [[hinh.png]], deep-link #open=) trước đây rơi
 // xuống openFilesAt, tức là ĐỔI TRANG sang Tệp tin. Ở trang Cộng sự cú bấm đó ném người dùng
 // ra khỏi cuộc trò chuyện đang mở với trợ lý, chỉ để xem một tấm ảnh. Nay mở lightbox tại chỗ.
@@ -120,7 +123,7 @@ check(
 );
 check(
   'lightbox là bản CÓ SẴN của chat-render, không dựng khung xem thứ hai',
-  /window\.NaotaLightbox = \{ open: moLightbox/.test(CR),
+  /window\.NaotaLightbox = \{ open: openOverlay/.test(CR),
 );
 
 console.log();

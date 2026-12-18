@@ -1121,7 +1121,7 @@ check(
   check('link #cs= duoc ve thanh nut bam duoc trong chat', /class="nt-cs"/.test(render));
   check(
     'bam link #cs= mo dung cong su',
-    /window\.NaotaOpenCongSu\(cs\.getAttribute\("data-cs"\)\)/.test(render),
+    /\['a\.nt-cs', 'data-cs', \(\) => window\.NaotaOpenCongSu, \(value\) => value\]/.test(render),
   );
   check(
     'console.js co NaotaOpenCongSu + deep-link #cs=',

@@ -121,14 +121,14 @@ check(
   fileUriPath('file:a.md') === null && fileUriPath('file:') === null,
 );
 check('fileUriPath: /C:/x → C:/x', fileUriPath('file:///C:/x/y.md') === 'C:/x/y.md');
-check('isVaultRel loại file:', /isVaultRel[\s\S]{0,200}file:\|/.test(CR));
+check('isVaultRel loại file:', /isBrainRelative[\s\S]{0,200}file:\|/.test(CR));
 
 // ============================================================
 // 4. console.js: deep-link và chip file đang mở cũng gỡ file://
 // ============================================================
 check(
   'chat-render xuất NaotaFileRef cho console.js gọi lại',
-  /window\.NaotaFileRef = appFileRef/.test(CR),
+  /window\.NaotaFileRef = fileRefFromHref/.test(CR),
 );
 check(
   'openVaultPath gỡ file:// trước khi ghép tiền tố trần',
