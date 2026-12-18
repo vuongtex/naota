@@ -403,11 +403,11 @@ function pages() {
   const teams = read('dashboard/teams.js');
   check(
     'a team opened before draws from the cache',
-    /useTeam\(id\);[\s\S]{0,600}?drawAll\(true\);/.test(teams),
+    /applyTeam\(ident\);[\s\S]{0,600}?renderAll\(true\);/.test(teams),
   );
   check(
     "a 'read' event does not refetch the open team",
-    /d\.type !== "team_read" && d\.team_id === S\.activeId/.test(teams),
+    /data\.type !== 'team_read' && data\.team_id === state\.activeId/.test(teams),
   );
 }
 
@@ -459,13 +459,13 @@ function historyDraw() {
   const teams = read('dashboard/teams.js');
   check(
     'Teams: the three requests leave before the page is drawn',
-    /var loads = Promise\.all\(\[loadTeam\(\), loadQueue\(\), loadMsgs\(false\)\]\);\s*\n\s*drawAll\(true\);\s*\n\s*loads\.then\(/.test(
+    /var loadCount = Promise\.all\(\[fetchTeam\(\), fetchQueue\(\), fetchMessages\(false\)\]\);\s*\n\s*renderAll\(true\);\s*\n\s*loadCount\.then\(/.test(
       teams,
     ),
   );
   check(
     "Teams: the message list is kept out of Alpine's watcher",
-    /box\._x_ignoreMutationObserver = true;/.test(teams) && /A\.mutateDom\(sync\)/.test(teams),
+    /boxEl\._x_ignoreMutationObserver = true;/.test(teams) && /alpine\.mutateDom\(syncFn\)/.test(teams),
   );
 }
 

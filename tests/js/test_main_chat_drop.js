@@ -88,7 +88,7 @@ if (cloneAt > 0 && clearAt > cloneAt) {
 // ---- 4. The Teams page still marks itself, so its own drop keeps working ----
 check(
   'teams.js still marks its page data-localdrop while it renders',
-  /el\.setAttribute\("data-localdrop", ""\)/.test(read('teams.js')),
+  /node\.setAttribute\('data-localdrop', ''\)/.test(read('teams.js')),
 );
 
 if (fails.length) {

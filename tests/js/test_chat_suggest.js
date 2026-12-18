@@ -848,14 +848,14 @@ const pause = () => new Promise((r) => setTimeout(r, WAIT * 4)); // longer than 
   );
   check(
     'Teams: the same limit and dictation rule',
-    /maxHeight: function \(\) \{ return INPUT_MAX_PX; \}/.test(teams) &&
-      /quiet: function \(\) \{ return !!\(S && S\.dictState && S\.dictState !== "idle"\); \}/.test(
+    /maxHeight: function \(\) \{\s*return INPUT_MAX_HEIGHT;\s*\}/.test(teams) &&
+      /quiet: function \(\) \{\s*return !!\(state && state\.dictState && state\.dictState !== 'idle'\);\s*\}/.test(
         teams,
       ),
   );
   check(
     'Teams: the suggestion is told AFTER the box is sized to its text',
-    /grow\(e\.target\);[\s\S]{0,120}teamSuggest\.onInput\(\)/.test(teams),
+    /autoGrow\(ev\.target\);[\s\S]{0,120}suggestTeams\.onInput\(\)/.test(teams),
   );
   const css = fs.readFileSync(path.join(D, 'style.css'), 'utf8');
   check(
@@ -873,25 +873,25 @@ const pause = () => new Promise((r) => setTimeout(r, WAIT * 4)); // longer than 
   );
   check(
     'Teams: attached to .tm-input, the mic row left alone',
-    /window\.NaotaSuggest\.attach\(\{\s*input: function \(\) \{ return S && S\.el \? S\.el\.querySelector\("\.tm-input"\)/.test(
+    /window\.NaotaSuggest\.attach\(\{\s*input: function \(\) \{\s*return state && state\.el \? state\.el\.querySelector\('\.tm-input'\)/.test(
       teams,
     ),
   );
   check(
     'Teams: Tab handled after the @mention list (which also uses Tab)',
-    teams.indexOf('sugKey(e)) return;') < teams.indexOf('teamSuggest.onKeydown(e)'),
+    teams.indexOf('handleSuggestKey(ev))') < teams.indexOf('suggestTeams.onKeydown(ev)'),
   );
   check(
     'Teams: asked after an assistant message',
-    /author_kind === "agent"\) queueNextSug\(/.test(teams),
+    /author_kind === 'agent'\) queueNextSuggestion\(/.test(teams),
   );
   check(
     'Teams: sending and switching team drop it',
-    /stopMic\(\);\s*dropNextSug\(\);/.test(teams) && /keepTeam\(\);\s*dropNextSug\(\);/.test(teams),
+    /endMic\(\);\s*clearNextSuggestion\(\);/.test(teams) && /rememberTeam\(\);\s*clearNextSuggestion\(\);/.test(teams),
   );
   check(
     'Teams: a composer redraw puts it back',
-    teams.includes('if (teamSuggest) teamSuggest.refresh();'),
+    teams.includes('if (suggestTeams) suggestTeams.refresh();'),
   );
   const vi = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'vi.json'), 'utf8'));
   const en = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'en.json'), 'utf8'));

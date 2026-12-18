@@ -91,7 +91,7 @@ check(
 );
 check(
   "the team panel's description uses the same box",
-  /function describeDoc[\s\S]{0,700}NaotaTextEdit/.test(TM),
+  /function explainDoc[\s\S]{0,700}NaotaTextEdit/.test(TM),
 );
 check(
   'the box sits above the project drawer',

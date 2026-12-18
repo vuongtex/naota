@@ -380,13 +380,13 @@ global.window = undefined;
   check(
     "Team chat: the owner's quote is a button that jumps to its source",
     teams.includes('class="tm-quote tm-quote-src" data-quote-src="1"') &&
-      teams.includes('if (d.quoteSrc) return jumpToQuoted(t);'),
+      teams.includes('if (data.quoteSrc) return gotoQuoted(tm);'),
   );
   check(
     'Team chat: looks for the words after "Name: ", in the messages above, and loads older pages',
-    teams.includes('quote: quoteParts(quote).words') &&
-      /J\.before\(box\.querySelectorAll\("\.tm-msg\[data-mid\]"\), self\(\)\)/.test(teams) &&
-      teams.includes('loadOlder: function () { return loadOlder(); },'),
+    teams.includes('quote: splitQuote(quoteObj).words') &&
+      /quoteJump\.before\(boxEl\.querySelectorAll\('\.tm-msg\[data-mid\]'\), selfEl\(\)\)/.test(teams) &&
+      /loadOlder: function \(\) \{\s*return fetchOlder\(\);\s*\},/.test(teams),
   );
   check(
     'quote-jump.js loads before app.js and teams.js',

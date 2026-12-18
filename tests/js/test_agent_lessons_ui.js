@@ -137,7 +137,7 @@ check(
 );
 check(
   'bảng giới hạn của teams.js có nhãn agent_daily_calls, chỉ đúng chỗ chỉnh mới',
-  read('teams.js').includes('agent_daily_calls: "teams.limits.agent_daily_calls"') &&
+  read('teams.js').includes("agent_daily_calls: 'teams.limits.agent_daily_calls'") &&
     vi['teams.limits.agent_daily_calls'].includes(vi['lessons.title']),
 );
 const keys = Array.from(

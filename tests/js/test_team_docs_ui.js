@@ -68,39 +68,39 @@ check(
 );
 check(
   'attachments upload to /upload and go out with the message; sending waits for uploads',
-  tm.includes('fetch("/upload"') &&
-    tm.includes('body.attachments = atts.map(') &&
-    tm.includes('setNote(tw("teams.attach_wait"))'),
+  tm.includes("fetch('/upload'") &&
+    tm.includes('bodyEl.attachments = attachments.map(') &&
+    tm.includes("showNote(tr('teams.attach_wait'))"),
 );
 check(
   "the team folder pins on the team's own conversation (same route as the main chat)",
-  tm.includes('"/coding/session/" + q(sid) + "/pin"') &&
+  tm.includes("'/coding/session/' + qv(sessId) + '/pin'") &&
     tm.includes('window.NaotaPinnedFolder && window.NaotaPinnedFolder.panelFor'),
 );
 check(
   'the team picture opens the info panel',
   tm.includes('class="tm-ava-btn" data-team-info="1"') &&
-    /if \(d\.teamInfo\) return S\.side && S\.tab === "info" \? closeSide\(\) : openSide\("info", t\);/.test(
+    /if \(data\.teamInfo\)\s*return state\.side && state\.tab === 'info' \? hideSidePanel\(\) : showSidePanel\('info', tm\);/.test(
       tm,
     ),
 );
 check(
   'the info panel: members, working folder, pictures, files with Add, links with Add, from the conversation assets',
-  tm.includes('function infoTabHtml(t)') &&
-    tm.includes('"/sessions/" + q(sid) + "/assets?brain="') &&
+  tm.includes('function infoTabMarkup(tm)') &&
+    tm.includes("'/sessions/' + qv(sessId) + '/assets?brain='") &&
     tm.includes('data-info-add-file') &&
     tm.includes('data-info-add-link') &&
     tm.includes('tm-info-imgs') &&
-    tm.includes('teamUrl("/files")'),
+    tm.includes("teamPath('/files')"),
 );
 // 17/11/2026 (owner): the order is Jobs, Info, Team; a team without jobs still opens on Info (test_team_jobs_tab.js).
 check(
   "the side panel's tabs are Jobs, Info, Team",
-  tm.includes('return ["jobs", "info", "team"].map(function (k) {'),
+  /return \['jobs', 'info', 'team'\]\s*\.map\(function \(key\) \{/.test(tm),
 );
 check(
   'files sent with a message show as chips, the stored names line is not repeated',
-  tm.includes('((m.meta || {}).files || [])') && tm.includes('fileChipHtml'),
+  tm.includes('((msg.meta || {}).files || [])') && tm.includes('fileChipHtml'),
 );
 const keys = [
   'teams.tab_info',
@@ -227,20 +227,20 @@ const T = require(path.join(root, 'dashboard', 'teams.js'));
 const tj = read('teams.js');
 check(
   'paste and drop on the team page land in the team, not the hidden main chat',
-  tj.includes('el.setAttribute("data-localdrop", "")') &&
-    tj.includes('el.addEventListener("paste", onPaste)') &&
-    tj.includes('el.addEventListener("drop", onDrop)') &&
-    /e\.preventDefault\(\); e\.stopPropagation\(\);\n\s+attachGrabbed\(files\);/.test(tj),
+  tj.includes("node.setAttribute('data-localdrop', '')") &&
+    tj.includes("node.addEventListener('paste', handlePaste)") &&
+    tj.includes("node.addEventListener('drop', handleDrop)") &&
+    /ev\.preventDefault\(\);\n\s+ev\.stopPropagation\(\);\n\s+attachDropped\(fileList\);/.test(tj),
 );
 check(
   'a long paste shows the shared preview and lets the owner choose, like the main chat',
-  tj.includes('paste.isLong(txt)') &&
-    tj.includes('paste.offer(txt,') &&
+  tj.includes('pasteText.isLong(txtVal)') &&
+    /pasteText\.offer\(\s*txtVal,/.test(tj) &&
     !tj.includes('PASTE_TXT_CHARS'),
 );
 check(
   'pasted bytes are copied while the event runs (phones)',
-  tj.includes('function grabFile(f)') && tj.includes('f.arrayBuffer()'),
+  tj.includes('function takeFile(fileObj)') && tj.includes('fileObj.arrayBuffer()'),
 );
 check(
   'a picture chip shows the picture',
@@ -297,14 +297,14 @@ check(
 );
 check(
   'the toggle flips the strip, and a new team or a single worker starts folded again',
-  tj.includes('if (d.typingToggle) { S.typingOpen = !S.typingOpen; drawTyping(); return; }') &&
-    tj.includes('S.typing = []; S.typingOpen = false;') &&
-    tj.includes('if (typingRows(S.typing).length < 2) S.typingOpen = false;'),
+  /if \(data\.typingToggle\) \{\s*state\.typingOpen = !state\.typingOpen;\s*renderTyping\(\);\s*return;\s*\}/.test(tj) &&
+    /state\.typing = \[\];\s*state\.typingOpen = false;/.test(tj) &&
+    tj.includes('if (typingLines(state.typing).length < 2) state.typingOpen = false;'),
 );
 check(
   'the typing strip sits above the input and follows team_typing events',
   tj.includes('<div class="tm-typing" role="status" aria-live="polite" hidden></div>') &&
-    tj.includes('d.type === "team_typing"'),
+    tj.includes("data.type === 'team_typing'"),
 );
 const sa = T.mentionScan('@all làm nhé', mem, []),
   sx = T.mentionScan('mail@allx @Lan', mem, []);
@@ -315,7 +315,7 @@ check(
 );
 check(
   '@all is offered first in the suggestions and sent as mention_all',
-  tj.includes('agent_key: "*all"') && tj.includes('if (scan.all) body.mention_all = true;'),
+  tj.includes("agent_key: '*all'") && tj.includes('if (scanVal.all) bodyEl.mention_all = true;'),
 );
 const mk = T.markMentions('<p>@Lan xem, <a href="mailto:x@Lan">x</a></p>', mem);
 check(
@@ -418,10 +418,10 @@ check(
 );
 check(
   'a new assistant message appears block by block, one member after another, history at once',
-  tj.includes('{ S.msgs.push(nm); queueReveal(nm); }') &&
-    tj.includes('if (!m || m.author_kind !== "agent" || revealOff()) return;') &&
-    tj.includes('else S.rv.queue.push(Number(m.id));') &&
-    tj.includes('applyReveal(box);') &&
+  /\{\s*state\.msgs\.push\(nameStr\);\s*scheduleReveal\(nameStr\);\s*\}/.test(tj) &&
+    tj.includes("if (!msg || msg.author_kind !== 'agent' || revealDisabled()) return;") &&
+    tj.includes('else state.rv.queue.push(Number(msg.id));') &&
+    tj.includes('runReveal(boxEl);') &&
     css2.includes('.tm-msg.tm-rv-wait { display: none; }') &&
     css2.includes('prefers-reduced-motion'),
 );

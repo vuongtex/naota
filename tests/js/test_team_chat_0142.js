@@ -452,7 +452,7 @@ check(
 check(
   'mở việc nhóm đi đúng nhóm và lọc đúng việc',
   /NaotaTeams\.open\(teamId, taskId\)/.test(ws) &&
-    /function open\(teamId, taskId\)/.test(
+    /function open\(teamIdent, taskIdent\)/.test(
       fs.readFileSync(path.join(ROOT, 'dashboard', 'teams.js'), 'utf8'),
     ),
 );

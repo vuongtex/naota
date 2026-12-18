@@ -280,16 +280,17 @@ const badGateway = () => ({
 
 // ---- 5. Teams page: a late list for an earlier draw or another brain is dropped ----
 {
-  const start = TEAMS.indexOf('function loadTeams(append) {');
-  const body = TEAMS.slice(start, TEAMS.indexOf('\n  }\n', start));
+  const start = TEAMS.indexOf('function fetchTeams(appendRows) {');
+  const body = TEAMS.slice(start, TEAMS.indexOf('\n\t}\n', start));
   check(
-    'teams.js: loadTeams remembers which draw and brain asked',
-    body.includes('var mine = S, forBrain = brain();'),
+    'teams.js: fetchTeams remembers which draw and brain asked',
+    /var stateAtCall = state,\s*brainKey = currentBrain\(\);/.test(body),
   );
   check(
-    'teams.js: loadTeams ignores an answer for another draw or brain',
-    body.includes('if (S !== mine || brain() !== forBrain) return;') &&
-      body.indexOf('if (S !== mine || brain() !== forBrain) return;') < body.indexOf('S.teams ='),
+    'teams.js: fetchTeams ignores an answer for another draw or brain',
+    body.includes('if (state !== stateAtCall || currentBrain() !== brainKey) return;') &&
+      body.indexOf('if (state !== stateAtCall || currentBrain() !== brainKey) return;') <
+        body.indexOf('state.teams ='),
   );
 }
 

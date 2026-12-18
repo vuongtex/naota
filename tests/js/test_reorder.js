@@ -77,11 +77,11 @@ check(
 );
 check(
   'the Teams tag menu offers Reorder tags',
-  tm.indexOf('tw("reorder.menu_tags")') >= 0 && tm.indexOf('saveTags("tags_teams"') >= 0,
+  tm.indexOf("tr('reorder.menu_tags')") >= 0 && tm.indexOf("saveTags('tags_teams'") >= 0,
 );
 check(
   'both pages redraw when the order changes',
-  ws.indexOf('"naota:order-changed"') >= 0 && tm.indexOf('"naota:order-changed"') >= 0,
+  ws.indexOf('"naota:order-changed"') >= 0 && tm.indexOf("'naota:order-changed'") >= 0,
 );
 check(
   'reorder-dialog.js runs before the pages that use it',

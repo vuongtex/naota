@@ -103,9 +103,9 @@ check(
 );
 check(
   'Team remembers the state when Show more is pressed, and forgets it on a team switch',
-  /S\.unclamped\[cm\.getAttribute\("data-mid"\)\] = cu\.classList\.contains\("clamped"\);/.test(
+  /state\.unclamped\[colMark\.getAttribute\('data-mid'\)\] =\s*currentUnit\.classList\.contains\('clamped'\);/.test(
     teamsJs,
-  ) && /S\.unclamped = \{\};/.test(teamsJs),
+  ) && /state\.unclamped = \{\};/.test(teamsJs),
 );
 check(
   'CSS: the Team owner text clamps at ten lines',

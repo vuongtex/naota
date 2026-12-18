@@ -256,11 +256,11 @@ check(
 src = (ROOT / 'dashboard' / 'teams.js').read_text(encoding='utf-8')
 check(
     'the page reads the open team as messages land and on returning to the tab',
-    'readSoon()' in src and '"visibilitychange", onVisible' in src,
+    'readLater()' in src and "'visibilitychange', handleVisible" in src,
 )
 check(
     'the mute switch reuses the pin saver',
-    'function muteTeam(' in src and 'return pinTeamWith(id, on, btn, {' in src,
+    'function toggleMute(' in src and 'return pinTeamWith(ident, isOn, button, {' in src,
 )
 check(
     'app.js hands team_read to the Teams page',

@@ -22,6 +22,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import importlib.util
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -968,13 +969,13 @@ ccss = (ROOT / 'dashboard' / 'console.css').read_text(encoding='utf-8')
 # 19/11/2026: the line sits under the name, inside the row's name column (`.tm-as-main`), and the pencil follows it.
 check(
     "the team panel shows each document's line and a pencil to write it",
-    'descLine(f) + "</span>" + descBtn(f, "file")' in tm
-    and 'descLine(l) + "</span>" + descBtn(l, "link")' in tm
-    and 'if (d.infoDesc) return describeDoc(' in tm
-    and 'assetPost("/describe", f)' in tm
+    re.search(r"describeLine\(fileObj\) \+\s*'</span>' \+\s*describeBtn\(fileObj, 'file'\)", tm)
+    and re.search(r"describeLine\(ln\) \+\s*'</span>' \+\s*describeBtn\(ln, 'link'\)", tm)
+    and 'if (data.infoDesc) return explainDoc(' in tm
+    and "postAsset('/describe', fileObj)" in tm
     and '.tm-info-desc' in ccss,
 )
-check('the team panel escapes the line', 'esc(x.description)' in tm)
+check('the team panel escapes the line', 'escapeHtml(it.description)' in tm)
 
 print()
 if fails:

@@ -44,8 +44,8 @@ check('the main chat asks instead of turning text into a file', () => {
 check('the team chat uses the same dialog', () => {
   const tj = read('teams.js');
   assert.ok(!tj.includes('PASTE_TXT_CHARS'));
-  assert.ok(tj.includes('paste.isLong(txt)') && tj.includes('paste.offer(txt,'));
-  assert.ok(tj.includes('attachFiles([paste.textFile(value)])'));
+  assert.ok(tj.includes('pasteText.isLong(txtVal)') && /pasteText\.offer\(\s*txtVal,/.test(tj));
+  assert.ok(tj.includes('addAttachments([pasteText.textFile(valueText)])'));
 });
 check('chat-paste.js loads before app.js', () => {
   const html = read('index.html');

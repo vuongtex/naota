@@ -116,8 +116,8 @@ function fakeDoc(execResult) {
 
   check(
     'Team copyMsg uses the shared helper and reports success or failure',
-    /var run = A && A\.copy \? A\.copy\(text\) : Promise\.resolve\(false\);/.test(teamsJs) &&
-      /setNote\(tw\(ok \? "teams\.copied" : "common\.copy_fail"\)\)/.test(teamsJs) &&
+    /var runFn = acts && acts\.copy \? acts\.copy\(textVal\) : Promise\.resolve\(false\);/.test(teamsJs) &&
+      /showNote\(tr\(isOk \? 'teams\.copied' : 'common\.copy_fail'\)\)/.test(teamsJs) &&
       !/navigator\.clipboard/.test(teamsJs),
   );
   check(
