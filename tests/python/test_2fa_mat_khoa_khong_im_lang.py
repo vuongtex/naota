@@ -111,7 +111,7 @@ check("tắt xong thì hết hỏng, về 'chưa bật' thật", not cfgmod.totp
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: cổng đăng nhập fail-closed (hỏi mã cả khi khoá hỏng)',
-    'cfgmod.totp_enabled(cfg) or _tfa_hong' in src,
+    'two_factor = key_broken or cfgmod.totp_enabled(cfg)' in src,
 )
 check('/auth/status lộ totp_broken cho UI', '"totp_broken"' in src)
 check('khởi động hô to danh sách secret hỏng', 'secret_paths_hong()' in src)

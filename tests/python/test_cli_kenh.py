@@ -170,12 +170,12 @@ check(
     'CANARY: không cho dùng token để đẻ token', 'Tạo token phải đăng nhập bằng trình duyệt' in _SRC
 )
 check('hàng rào xác thực có nhánh Bearer', '_token_ok(request, path)' in _SRC)
-check('chặn dò được kiểm TRƯỚC khi băm', 'if cfgmod.token_ip_banned(ip):' in _SRC)
+check('chặn dò được kiểm TRƯỚC khi băm', 'if cfgmod.token_ip_banned(caller):' in _SRC)
 # Nhánh token phải nằm SAU nhánh cookie: dashboard gọi hàng chục request mỗi lần mở trang,
 # bắt nó đọc file token mỗi lần là trả giá cho một thứ nó không dùng.
 check(
     'nhánh token đặt sau nhánh cookie',
-    _SRC.index('cfgmod.valid_session(request.cookies')
+    _SRC.index('if not cfgmod.valid_session(cookie):', _SRC.index('async def _auth_guard'))
     < _SRC.index('if not _token_ok(request, path)'),
 )
 

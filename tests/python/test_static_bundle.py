@@ -189,7 +189,7 @@ def test_main_wires_the_bundle_the_warm_up_and_the_precompressed_files():
     assert 'to_thread(static_bundle.apply, html, DASHBOARD_PATH)' in root
     assert root.index('static_bundle.apply') < root.index('id="naota-fresh"')
     assert 'tinh_gon.set_cache_dir(' in src and 'static_bundle.warm' in src
-    assert 'static_bundle.get(rel)' in src and 'tinh_gon.gzip_of' in src
+    assert 'static_bundle.get(str(path).replace(' in src and 'tinh_gon.gzip_of' in src
 
 
 def _handler(path: Path, name: str):
