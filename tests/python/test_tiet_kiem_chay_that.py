@@ -277,7 +277,7 @@ check(
     and 'tk-muc-na' in _USAGE
     and 'không áp cho model đang dùng' in _VI.get('usage.muc.na', ''),
 )
-check('CANARY: và THẬT SỰ gọi khi vẽ nút', 'm.ap_dung === false' in _USAGE)
+check('CANARY: và THẬT SỰ gọi khi vẽ nút', 'estimate.ap_dung === false' in _USAGE)
 check('có CSS cho dấu đó', '.tk-muc-na{' in _USAGE)
 
 
@@ -290,7 +290,8 @@ check('CANARY: giao diện đọc canh_bao từ máy chủ', 'res.j.canh_bao' in
 _i3 = _USAGE.find('res.j.canh_bao')
 check(
     'CANARY: và ghép nó vào đúng thông báo hiện ra',
-    'cb' in _USAGE[_i3 : _i3 + 600] and 'tk-muc-toast' in _USAGE[_i3 : _i3 + 600],
+    'warnings' in _USAGE[_i3 : _i3 + 600]
+    and 'view.levelToast = toastHtml(' in _USAGE[_i3 : _i3 + 600],
 )
 
 print(('\nFAILED: ' + ', '.join(_fails)) if _fails else '\nAll passed')

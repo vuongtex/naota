@@ -142,11 +142,14 @@ asyncio.run(_go())
 # Ba nút nằm ở ĐẦU trang Mức dùng, không còn trang riêng trong rail.
 _usage = (ROOT / 'dashboard' / 'usage.js').read_text(encoding='utf-8')
 check('giao diện có dùng danh sách mức', 'd.danh_sach' in _usage)
-check('giao diện tô đậm mức đang dùng', 'p.id === d.muc ? " on"' in _usage)
-check('có gắn sự kiện bấm mức', 'function bindMuc(' in _usage and '[data-muc]' in _usage)
+check(
+    'giao diện tô đậm mức đang dùng',
+    'const isCurrent = preset.id === d.muc;' in _usage and "(isCurrent ? ' on' : '')" in _usage,
+)
+check('có gắn sự kiện bấm mức', 'function wireLevelPicker(' in _usage and '[data-muc]' in _usage)
 check(
     'bấm xong có phản hồi nhìn thấy được (không im lặng như bản cũ)',
-    'tk-muc-toast' in _usage and 'state.toast' in _usage,
+    'tk-muc-toast' in _usage and 'view.levelToast = toastHtml(' in _usage,
 )
 # Bảng canary thô (allocation tính bằng phần vạn, tên đường, hạn mức, allowlist) đã bỏ hẳn
 # khỏi màn hình chứ không chỉ gập lại: nó là ngôn ngữ của người vận hành máy. Ai cần vẫn có
