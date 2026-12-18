@@ -1,10 +1,12 @@
-"""Messenger: warn when Meta delivers only messages from people with a role on the app or Page.
+"""Messenger: warn when Meta delivers only messages from people with a role on
+the app or Page.
 
     python tests/run.py messenger_delivery_watch      (no network: Graph and the inbox are faked)
 
-Field report: a Meta app without Advanced Access for pages_messaging. Naota received the Page's own echoes and the
-messages of people with a role on the app or Page; ordinary customers' messages never arrived and nobody noticed
-for a day. Guarded:
+Field report: a Meta app without Advanced Access for pages_messaging. Naota
+received the Page's own echoes and the messages of people with a role on the app
+or Page; ordinary customers' messages never arrived and nobody noticed for a
+day. Guarded:
 
   1. The pattern (`DeliveryWatch`): the Page wrote to 3+ people never heard from in 24 hours while someone else's
      messages still arrive, or none arrived for 12+ hours while the Page kept writing. Two silent people, or a Page
@@ -12,8 +14,7 @@ for a day. Guarded:
   2. Wiring: echoes (`_on_staff`) and bot sends (`_send_one`) count as sent, `_on_event` as inbound; the warning shows
      on the bot card (`loi_danh_tinh`) next to the subscribe note, and goes away when an ordinary customer writes.
   3. The inbox rules out a customer who wrote before a restart. The owner's own Messenger channel is never watched.
-     Nothing here ever costs a message.
-"""
+     Nothing here ever costs a message."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -33,13 +34,13 @@ import chatbot_runtime  # noqa: E402
 import conversations  # noqa: E402
 import messenger_bot as mb  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, ok, detail=''):
-    print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else f'  [{detail}]'))
-    if not ok:
-        _fails.append(name)
+def expect(label, passed, note=''):
+    print(('ok   ' if passed else 'FAIL ') + label + ('' if passed else f'  [{note}]'))
+    if not passed:
+        _failures.append(label)
 
 
 H = 3600
@@ -55,7 +56,7 @@ w = mb.DeliveryWatch(now=T0)
 for i, c in enumerate(CUSTOMERS[:3]):
     w.inbound(c, T0 + i)
     w.sent(c, T0 + i + 1)
-check(
+expect(
     'healthy Page: everyone the Page wrote to was heard first',
     w.suspects(T0 + 10) == [],
     w.suspects(T0 + 10),
@@ -66,18 +67,18 @@ w.inbound(TESTER, T0)
 w.sent(TESTER, T0 + 1)
 for i, c in enumerate(CUSTOMERS[:3]):
     w.sent(c, T0 + 10 + i)
-got = w.suspects(T0 + 60)
-check(
+actual = w.suspects(T0 + 60)
+expect(
     "only the tester's messages arrive: the 3 customers are suspects, newest first",
-    got == list(reversed(CUSTOMERS[:3])),
-    got,
+    actual == list(reversed(CUSTOMERS[:3])),
+    actual,
 )
 
 w = mb.DeliveryWatch(now=T0)
 w.inbound(TESTER, T0)
 w.sent(CUSTOMERS[0], T0 + 1)
 w.sent(CUSTOMERS[1], T0 + 2)
-check('two silent people are not enough', w.suspects(T0 + 60) == [])
+expect('two silent people are not enough', w.suspects(T0 + 60) == [])
 
 w = mb.DeliveryWatch(now=T0)
 heard = [f'2400000000020{i}' for i in range(5)]
@@ -86,32 +87,32 @@ for i, p in enumerate(heard):
     w.sent(p, T0 + i + 1)
 for i, c in enumerate(CUSTOMERS[:3]):
     w.sent(c, T0 + 20 + i)
-check('a Page that mostly writes to people it hears from is no warning', w.suspects(T0 + 60) == [])
+expect('a Page that mostly writes to people it hears from is no warning', w.suspects(T0 + 60) == [])
 
 w = mb.DeliveryWatch(now=T0)
 w.inbound(TESTER, T0)
 for i, c in enumerate(CUSTOMERS[:3]):
     w.sent(c, T0 + 1 + i)
-check('sends older than 24 hours drop out of the window', w.suspects(T0 + 25 * H) == [])
+expect('sends older than 24 hours drop out of the window', w.suspects(T0 + 25 * H) == [])
 
 # No message in at all.
 w = mb.DeliveryWatch(now=T0)
 for i, c in enumerate(CUSTOMERS[:3]):
     w.sent(c, T0 + 13 * H + i)
-check(
+expect(
     'nothing in for 13 hours while the Page keeps writing: suspects',
     len(w.suspects(T0 + 13 * H + 10)) == 3,
 )
 w = mb.DeliveryWatch(now=T0)
 for i, c in enumerate(CUSTOMERS[:3]):
     w.sent(c, T0 + 60 + i)
-check(
+expect(
     'nothing in yet, but the watch only started an hour ago: no suspects', w.suspects(T0 + H) == []
 )
 w = mb.DeliveryWatch(now=T0)
 for i, c in enumerate(CUSTOMERS[:3]):
     w.sent(c, T0 + 60 + i)
-check(
+expect(
     'nothing in for 13 hours, but the Page stopped writing 12+ hours ago: no suspects',
     w.suspects(T0 + 13 * H) == [],
 )
@@ -119,7 +120,7 @@ w = mb.DeliveryWatch(now=T0)
 w.inbound(TESTER, T0 + 30 * H)  # more than 24 hours before the sends: nothing is still arriving
 for i, c in enumerate(CUSTOMERS[:3]):
     w.sent(c, T0 + 55 * H + i)
-check(
+expect(
     'a message from more than 24 hours ago does not count as still arriving',
     len(w.suspects(T0 + 55 * H + 10)) == 3 and w.inbound_at == {},
     w.inbound_at,
@@ -134,7 +135,7 @@ w.sent(CUSTOMERS[0], T0 + 3)
 w.exempt(CUSTOMERS[1], T0 + 4)
 w.sent(CUSTOMERS[1], T0 + 5)
 w.sent(CUSTOMERS[2], T0 + 6)
-check(
+expect(
     'private replies to commenters never count as missing messages',
     w.suspects(T0 + 60) == [],
     w.sent_at,
@@ -146,19 +147,19 @@ w.inbound(TESTER, T0)
 for i, c in enumerate(CUSTOMERS[:3]):
     w.sent(c, T0 + 1 + i)
 w.warn()
-check(
+expect(
     'the tester writing again does not end the warning',
     w.inbound(TESTER, T0 + 10) is False and w.warned,
 )
-check('a customer writing ends it', w.inbound(CUSTOMERS[3], T0 + 11) is True and not w.warned)
-check(
+expect('a customer writing ends it', w.inbound(CUSTOMERS[3], T0 + 11) is True and not w.warned)
+expect(
     'and starts over: earlier sends no longer count', w.suspects(T0 + 12) == [] and w.sent_at == {}
 )
 
 big = mb.DeliveryWatch(now=T0)
 for i in range(mb.DELIVERY_MAX_IDS + 50):
     big.sent(str(10**13 + i), T0 + i)
-check('memory stays bounded', len(big.sent_at) <= mb.DELIVERY_MAX_IDS, len(big.sent_at))
+expect('memory stays bounded', len(big.sent_at) <= mb.DELIVERY_MAX_IDS, len(big.sent_at))
 
 # ============================================================
 # 2. Wiring in MessengerBot
@@ -241,33 +242,33 @@ async def wiring():
 
 
 o = asyncio.run(wiring())
-check(
+expect(
     'echoes, bot sends and inbound messages reach the watch',
     o['sent'] == sorted([TESTER] + CUSTOMERS[:3]),
     o['sent'],
 )
-check('echoes still reach the inbox as before', o['staff_events'] == 3, o['staff_events'])
-check(
+expect('echoes still reach the inbox as before', o['staff_events'] == 3, o['staff_events'])
+expect(
     'the warning is set and names the fix',
     'pages_messaging' in o['warning'] and '5.3' in o['warning'] and '3' in o['warning'],
     o['warning'],
 )
-check(
+expect(
     'the bot card shows it next to the subscribe note',
     o['card'].startswith('SUB ') and o['warning'] in o['card'],
     o['card'],
 )
-check(
+expect(
     'the tester writing again keeps the warning',
     o['after_tester'] == o['warning'],
     o['after_tester'],
 )
-check(
+expect(
     "a customer's message clears it, the subscribe note stays",
     o['after_customer'] == ('', 'SUB'),
     o['after_customer'],
 )
-check(
+expect(
     'no em dash or en dash in the warning',
     not any(ch in o['warning'] for ch in '\u2014\u2013'),
     o['warning'],
@@ -281,16 +282,16 @@ async def restart_case():
     await bot._on_event(inbound_ev(TESTER, 'mid.r1'))
     for i, c in enumerate(CUSTOMERS[:3]):
         await bot._on_staff(echo_ev(c, f'r{i}'))
-    got = await bot._check_delivery()
+    actual = await bot._check_delivery()
     stored.clear()
-    return got, bot.delivery_warning, bot.delivery.warned
+    return actual, bot.delivery_warning, bot.delivery.warned
 
 
-got, warning, warned = asyncio.run(restart_case())
-check(
+actual, warning, warned = asyncio.run(restart_case())
+expect(
     'a customer the inbox already heard from is ruled out (2 left: no warning)',
-    got is False and warning == '' and not warned,
-    (got, warning),
+    actual is False and warning == '' and not warned,
+    (actual, warning),
 )
 
 
@@ -304,7 +305,7 @@ async def owner_channel():
 
 
 sent, warning = asyncio.run(owner_channel())
-check(
+expect(
     "the owner's own Messenger channel is never watched",
     sent == {} and warning == '',
     (sent, warning),
@@ -318,7 +319,7 @@ async def private_reply_case():
 
 
 r, exempt = asyncio.run(private_reply_case())
-check(
+expect(
     'a private reply exempts its recipient', r.get('ok') and '24000000000999' in exempt, (r, exempt)
 )
 
@@ -340,12 +341,12 @@ async def never_raises():
 
 
 n_events, sent_ok, checked = asyncio.run(never_raises())
-check(
+expect(
     'a broken watch never costs a message',
     n_events == 1 and sent_ok and checked is False,
     (n_events, sent_ok, checked),
 )
 
 print()
-print('ALL OK' if not _fails else f'{len(_fails)} FAILED: {_fails}')
-sys.exit(1 if _fails else 0)
+print('ALL OK' if not _failures else f'{len(_failures)} FAILED: {_failures}')
+sys.exit(1 if _failures else 0)

@@ -3,17 +3,18 @@
     python tests/run.py memory_index_hai_brain
 
 Lỗi thật: Brain Default và Brain Phụ cùng có
-`memory/facts/cach-lam-viec-chuan.md` và cùng một dòng ở `memory/MEMORY.md`. record_id chỉ
-băm (đường dẫn tương đối | dòng | nội dung), KHÔNG có scope, mà bảng memory_records lại khai
-record_id là khóa chính. rebuild() của brain thứ hai xóa bản ghi cũ theo scope của NÓ rồi
-INSERT, đụng ngay bản ghi cùng id còn nằm đó của brain thứ nhất:
-`sqlite3.IntegrityError: UNIQUE constraint failed: memory_records.record_id`.
+`memory/facts/cach-lam-viec-chuan.md` và cùng một dòng ở `memory/MEMORY.md`.
+record_id chỉ băm (đường dẫn tương đối | dòng | nội dung), KHÔNG có scope, mà
+bảng memory_records lại khai record_id là khóa chính. rebuild() của brain thứ
+hai xóa bản ghi cũ theo scope của NÓ rồi INSERT, đụng ngay bản ghi cùng id còn
+nằm đó của brain thứ nhất: `sqlite3.IntegrityError: UNIQUE constraint failed:
+memory_records.record_id`.
 
-Hệ quả: nguồn bộ nhớ của đường tiết kiệm ở brain đó không dựng được, lượt nào cũng lỗi, và
-không có dòng nào báo cho người dùng. Cách né tạm là đổi tên file ở một brain, tức là bộ nhớ
-chung giữa hai brain bị coi là lỗi. Ba bài kiểm dưới đây khóa lại: cả hai cùng dựng được,
-truy vấn always_on của mỗi scope chỉ trả bản ghi của scope đó, và chỉ mục cũ (v2) tự dựng lại.
-"""
+Hệ quả: nguồn bộ nhớ của đường tiết kiệm ở brain đó không dựng được, lượt nào
+cũng lỗi, và không có dòng nào báo cho người dùng. Cách né tạm là đổi tên file ở
+một brain, tức là bộ nhớ chung giữa hai brain bị coi là lỗi. Ba bài kiểm dưới
+đây khóa lại: cả hai cùng dựng được, truy vấn always_on của mỗi scope chỉ trả
+bản ghi của scope đó, và chỉ mục cũ (v2) tự dựng lại."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import sqlite3
@@ -106,8 +107,9 @@ def test_always_on_cua_moi_scope_chi_tra_ban_ghi_cua_scope_do(tmp_path):
 
 
 def test_chi_muc_cu_v2_tu_dung_lai_khi_len_ban_moi(tmp_path):
-    # Bản vá đổi cách đánh record_id, nên chỉ mục đã dựng bằng bản cũ phải được dựng lại dù
-    # không file nào đổi. Cơ chế là so schema_version; bài này khóa việc số hiệu đã nhích.
+    # Bản vá đổi cách đánh record_id, nên chỉ mục đã dựng bằng bản cũ phải được
+    # dựng lại dù không file nào đổi. Cơ chế là so schema_version; bài này khóa
+    # việc số hiệu đã nhích.
     a = _brain(tmp_path, 'brain-default')
     index = MemoryIndex(tmp_path / 'state')
     assert index.rebuild(a)['rebuilt'] is True
@@ -125,9 +127,9 @@ def test_chi_muc_cu_v2_tu_dung_lai_khi_len_ban_moi(tmp_path):
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không gọi pytest.
-    # Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 - test "xanh" mà chưa
-    # từng chạy một assertion nào.
+    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không gọi
+    # pytest. Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 - test
+    # "xanh" mà chưa từng chạy một assertion nào.
     import sys
 
     try:

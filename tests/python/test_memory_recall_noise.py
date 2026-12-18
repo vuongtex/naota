@@ -1,4 +1,5 @@
-"""Memory recall stops echoing, stops flagging false conflicts, and knows secondary indexes.
+"""Memory recall stops echoing, stops flagging false conflicts, and knows
+secondary indexes.
 
     python tests/run.py memory_recall_noise
 
@@ -8,8 +9,7 @@ Seen in a real brain:
   2. The conflict check grouped records by the label before the first ":"; the facts template's "**Vì sao:**" and
      "**Áp dụng:**" lines made any two recalled facts look like a conflict.
   3. always_on matched any substring of the path: "...-google-business-profile.md" took core slots on every turn.
-  5. learn and the curator only knew MEMORY.md and appended duplicates of memories listed in a secondary index.
-"""
+  5. learn and the curator only knew MEMORY.md and appended duplicates of memories listed in a secondary index."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os
@@ -100,9 +100,9 @@ def test_generic_labels_do_not_make_conflicts(tmp_path):
         'ghé tiệm nên phải trả lời đánh giá trong ngày.\n',
     )
     idx = MemoryIndex(tmp_path / 'state')
-    got = idx.retrieve(brain, 'vì sao phải kiểm chứng và trả lời đánh giá')
-    assert len(got.records) >= 2, got.records
-    assert not got.conflicts, got.conflicts
+    actual = idx.retrieve(brain, 'vì sao phải kiểm chứng và trả lời đánh giá')
+    assert len(actual.records) >= 2, actual.records
+    assert not actual.conflicts, actual.conflicts
 
 
 def test_real_subjects_still_conflict(tmp_path):
@@ -115,9 +115,9 @@ def test_real_subjects_still_conflict(tmp_path):
         brain / 'memory' / 'facts' / 'gia-b.md',
         '---\ntype: business\n---\n- Giá hộp quà: 150 nghìn.\n',
     )
-    got = MemoryIndex(tmp_path / 'state').retrieve(brain, 'giá hộp quà bao nhiêu')
+    actual = MemoryIndex(tmp_path / 'state').retrieve(brain, 'giá hộp quà bao nhiêu')
     assert (
-        got.conflicts
+        actual.conflicts
     ), 'CANARY: two files giving the same subject different values is still a conflict'
 
 

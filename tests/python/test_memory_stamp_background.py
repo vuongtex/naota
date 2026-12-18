@@ -1,17 +1,19 @@
-"""A memory background work writes is not stamped with the source of a chat open at the same time.
+"""A memory background work writes is not stamped with the source of a chat open
+at the same time.
 
     python tests/run.py memory_stamp_background
 
-The problem: after a chat turn, `stamp_new_facts` gave the chat's source to every memory changed since the turn
-began, including one a Kanban job, reminder or loop wrote in the same brain meanwhile. Now such work marks itself
-(`memory_control.background_writer`) and a memory changed while it ran is left without a source.
+The problem: after a chat turn, `stamp_new_facts` gave the chat's source to
+every memory changed since the turn began, including one a Kanban job, reminder
+or loop wrote in the same brain meanwhile. Now such work marks itself
+(`memory_control.background_writer`) and a memory changed while it ran is left
+without a source.
 
 Pinned here:
   1. nothing else running: the chat stamps its memory
   2. a writer at `auto` or `full` in the same brain: a memory changed while it ran is not stamped
   3. a writer in another brain, a `suggest` writer, or one that ended before the change: the chat stamps
-  4. Kanban jobs, reminders and loops run inside a writer span
-"""
+  4. Kanban jobs, reminders and loops run inside a writer span"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os
@@ -23,17 +25,17 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-mem-bg-'
 
 import memory_control as mc  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond, extra=''):
+def check(label, passed, note=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (f'  {str(extra)[:300]}' if extra and not cond else '')
+        ('ok   ' if passed else 'FAIL ')
+        + label
+        + (f'  {str(note)[:300]}' if note and not passed else '')
     )
-    if not cond:
-        fails.append(name)
+    if not passed:
+        failures.append(label)
 
 
 base = Path(tempfile.mkdtemp(prefix='naota-mem-bg-brains-'))
@@ -66,43 +68,43 @@ for mode in ('auto', 'full'):
     mc._WRITER_SPANS.clear()
     with mc.background_writer(str(brain), mode):
         fact('hai-' + mode)
-        got = stamp()
+        actual = stamp()
     check(
         f'2. a {mode} job writing in this brain: its memory is not stamped',
-        'hai-' + mode not in got,
-        got,
+        'hai-' + mode not in actual,
+        actual,
     )
 mc._WRITER_SPANS.clear()
 with mc.background_writer(str(brain), 'auto'):
     fact('sau')
-got = stamp()
+actual = stamp()
 check(
     '2. still unstamped after the job ended, when the change fell inside its run',
-    'sau' not in got,
-    got,
+    'sau' not in actual,
+    actual,
 )
 
 # 3. no overlap
 mc._WRITER_SPANS.clear()
 with mc.background_writer(str(other), 'full'):
     fact('ba')
-    got = stamp()
-check("3. a job in another brain does not hold this brain's memories back", 'ba' in got, got)
+    actual = stamp()
+check("3. a job in another brain does not hold this brain's memories back", 'ba' in actual, actual)
 mc._WRITER_SPANS.clear()
 with mc.background_writer(str(brain), 'suggest'):
     fact('bon')
-    got = stamp()
+    actual = stamp()
 check(
     '3. a suggest job only reads: no span, the chat stamps',
-    'bon' in got and not mc._WRITER_SPANS,
-    got,
+    'bon' in actual and not mc._WRITER_SPANS,
+    actual,
 )
 mc._WRITER_SPANS.clear()
 with mc.background_writer(str(brain), 'auto'):
     pass
 fact('nam', mtime=time.time() + 5)
-got = stamp()
-check('3. a job that ended before the change does not hold it back', 'nam' in got, got)
+actual = stamp()
+check('3. a job that ended before the change does not hold it back', 'nam' in actual, actual)
 
 # 4. wiring
 for rel, needle in (
@@ -124,6 +126,6 @@ for rel, needle in (
 s = (ROOT / 'tests' / 'python' / 'test_memory_stamp_background.py').read_text(encoding='utf-8')
 check('no long dash', chr(0x2014) not in s and chr(0x2013) not in s)
 
-if fails:
-    raise SystemExit(f'{len(fails)} check(s) failed: {fails}')
+if failures:
+    raise SystemExit(f'{len(failures)} check(s) failed: {failures}')
 print('all ok')

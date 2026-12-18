@@ -1,16 +1,17 @@
-"""Comment threads: Reply under one comment, and the commenter's name when the webhook leaves it out.
+"""Comment threads: Reply under one comment, and the commenter's name when the
+webhook leaves it out.
 
     python tests/run.py messenger_comment_reply      (no network: Graph is faked)
 
-The owner: every comment has a Reply button, and a comment thread is named after its customer (Pancake style).
+The owner: every comment has a Reply button, and a comment thread is named after
+its customer (Pancake style).
 
   1. Facebook: a Reply on one comment goes under THAT comment; when Graph refuses it (an old comment, a reply Meta will
      not nest), the answer still goes out under the thread's top comment instead of failing.
   2. Instagram only answers under the top comment: the answer starts with the person's @username (a mention there),
      never twice, and never with a Facebook display name (it has spaces, it would not be a mention).
   3. A comment whose `from` the webhook left out gets its writer's name from Graph, once per person; the Page itself is
-     never taken for a customer.
-"""
+     never taken for a customer."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -26,17 +27,17 @@ except Exception:
 
 import messenger_bot as mb  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond, extra=''):
+def check(label, passed, note=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (('  [' + str(extra) + ']') if extra and not cond else '')
+        ('ok   ' if passed else 'FAIL ')
+        + label
+        + (('  [' + str(note) + ']') if note and not passed else '')
     )
-    if not cond:
-        _fails.append(name)
+    if not passed:
+        _failures.append(label)
 
 
 SENT = []
@@ -148,7 +149,7 @@ check(
 )
 
 print()
-if _fails:
-    print(f'FAIL - test_messenger_comment_reply: {len(_fails)} check(s) failed')
+if _failures:
+    print(f'FAIL - test_messenger_comment_reply: {len(_failures)} check(s) failed')
     sys.exit(1)
 print('OK - test_messenger_comment_reply: all pass')

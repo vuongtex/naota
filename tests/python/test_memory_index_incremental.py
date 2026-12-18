@@ -2,10 +2,10 @@
 
     python -m pytest tests/python/test_memory_index_incremental.py
 
-Before v6 one new memory file re-read and re-chunked every file of the brain and rebuilt the whole link graph, and the
-keyword stage scanned the whole table with LIKE '%term%'. Now only changed files are read and re-chunked, and the
-keyword stage asks the full-text index, which holds the normalized text ("đ" as "d").
-"""
+Before v6 one new memory file re-read and re-chunked every file of the brain and
+rebuilt the whole link graph, and the keyword stage scanned the whole table with
+LIKE '%term%'. Now only changed files are read and re-chunked, and the keyword
+stage asks the full-text index, which holds the normalized text ("đ" as "d")."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -65,8 +65,8 @@ def test_touch_without_change_keeps_records(tmp_path):
     before = idx.integrity_check(brain)['revision']
     f = brain / 'memory' / 'facts' / 'khach-3.md'
     os.utime(f, (time.time() + 5, time.time() + 5))
-    res = idx.rebuild(brain)
-    assert res['changed_sources'] == 0, 'a file touched but not changed is not re-chunked'
+    result = idx.rebuild(brain)
+    assert result['changed_sources'] == 0, 'a file touched but not changed is not re-chunked'
     assert idx.integrity_check(brain)['revision'] == before
 
 
@@ -84,8 +84,8 @@ def test_schema_upgrade_rebuilds_everything(tmp_path):
     db = idx._conn()
     db.execute("UPDATE index_meta SET schema_version='memory-index-v5'")
     db.commit()
-    res = idx.rebuild(brain)
-    assert res['full'] and res['source_count'] == 6
+    result = idx.rebuild(brain)
+    assert result['full'] and result['source_count'] == 6
     assert memory_index.INDEX_SCHEMA_VERSION == 'memory-index-v6'
 
 
@@ -98,9 +98,9 @@ def test_large_memory_stays_fast(tmp_path):
     time.sleep(0.01)
     write_fact(brain, 'moi', 'Ghi nhớ mới: khách sỉ ở Đà Nẵng muốn giao hàng thứ bảy.')
     t = time.time()
-    res = idx.rebuild(brain)
+    result = idx.rebuild(brain)
     one = time.time() - t
-    assert res['changed_sources'] == 1
+    assert result['changed_sources'] == 1
     assert (
         one < full / 3
     ), f'adding one memory took {one:.2f}s against {full:.2f}s for the whole brain'

@@ -13,8 +13,7 @@ Guarded, in order of what would hurt most if it broke:
   4. Instagram off (or not linked) drops its events; Facebook is untouched.
   5. A private reply from an Instagram comment opens the `ig:` chat the person's answer will land in.
   6. The Instagram permissions are asked only when the owner ticks Instagram: a Meta app without the Instagram use
-     case refuses the whole login over them.
-"""
+     case refuses the whole login over them."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -38,13 +37,13 @@ import conversations  # noqa: E402
 import messenger_bot  # noqa: E402
 import messenger_oauth  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, ok, detail=''):
-    print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else f'  [{detail}]'))
-    if not ok:
-        _fails.append(name)
+def expect(label, passed, note=''):
+    print(('ok   ' if passed else 'FAIL ') + label + ('' if passed else f'  [{note}]'))
+    if not passed:
+        _failures.append(label)
 
 
 def run(coro):
@@ -56,7 +55,7 @@ IG = '17841400000000001'
 SECRET = 'c' * 32
 TOKEN = 'EAA' + 't' * 60
 
-aid, err = channel_accounts.create_account(
+aid, error = channel_accounts.create_account(
     {
         'channel': 'messenger',
         'token': f'{PAGE} {TOKEN} {SECRET}',
@@ -65,8 +64,8 @@ aid, err = channel_accounts.create_account(
         'meta': {'bot_name': 'Shop', 'ig_id': IG, 'ig_username': 'shop.vn', 'instagram': 'on'},
     }
 )
-check('an account with a linked Instagram', bool(aid), err)
-check(
+expect('an account with a linked Instagram', bool(aid), error)
+expect(
     'instagram_of reads the link',
     messenger_bot.instagram_of(aid) == {'id': IG, 'username': 'shop.vn', 'on': True},
     messenger_bot.instagram_of(aid),
@@ -90,18 +89,18 @@ def ig_comment(cid, parent='', who='900', text='Giá sao shop?'):
 # ============================================================
 top = messenger_bot.ig_comment_event(ig_comment('c1')['value'], IG)
 rep = messenger_bot.ig_comment_event(ig_comment('c2', parent='c1')['value'], IG)
-check(
+expect(
     'a top-level Instagram comment is its own thread',
     top and top['root_id'] == 'c1' and top['instagram'],
     top,
 )
-check('a reply joins the top-level thread', rep and rep['root_id'] == 'c1', rep)
-check(
+expect('a reply joins the top-level thread', rep and rep['root_id'] == 'c1', rep)
+expect(
     "the account's own comment is skipped",
     messenger_bot.ig_comment_event(ig_comment('c3', who=IG)['value'], IG) is None,
 )
-check('the commenter is named by username', top['from_name'] == 'lan.nguyen', top)
-check(
+expect('the commenter is named by username', top['from_name'] == 'lan.nguyen', top)
+expect(
     'ids: igc: is a comment, ig: is not, both are Instagram, raw ids strip the prefix',
     messenger_bot.is_comment_chat('igc:1')
     and not messenger_bot.is_comment_chat('ig:1')
@@ -116,14 +115,14 @@ check(
 
 
 async def _routing():
-    got = []
+    actual = []
 
     class B:
         async def _safe_comment(self, com):
-            got.append(('c', com))
+            actual.append(('c', com))
 
-        async def _safe_event(self, ev, instagram=False):
-            got.append(('m', instagram, ev))
+        async def _safe_event(self, event, instagram=False):
+            actual.append(('m', instagram, event))
 
     messenger_bot._IG_REGISTRY.clear()
     messenger_bot._REGISTRY.clear()
@@ -170,19 +169,19 @@ async def _routing():
     await asyncio.sleep(0)
     messenger_bot._IG_REGISTRY.clear()
     messenger_bot._REGISTRY.clear()
-    return n, n_fb, got
+    return n, n_fb, actual
 
 
-n, n_fb, got = run(_routing())
-check(
+n, n_fb, actual = run(_routing())
+expect(
     "Instagram comment and message reach the linked Page's bot; echoes, other fields, unknown accounts do not",
-    n == 2 and [g[0] for g in got[:2]] == ['c', 'm'] and got[1][1] is True,
-    (n, got),
+    n == 2 and [g[0] for g in actual[:2]] == ['c', 'm'] and actual[1][1] is True,
+    (n, actual),
 )
-check(
+expect(
     'Facebook Page webhooks still route as before',
-    n_fb == 1 and got[-1][0] == 'm' and got[-1][1] is False,
-    got,
+    n_fb == 1 and actual[-1][0] == 'm' and actual[-1][1] is False,
+    actual,
 )
 
 
@@ -210,15 +209,15 @@ async def _dm_turn():
 
     bot = make_bot(answer)
 
-    async def fake_post(client, path, payload):
+    async def stub_post(client, path, payload):
         calls.append((path, payload))
         return {'ok': True}
 
-    async def fake_name(client, psid, instagram=False):
+    async def stub_name(client, psid, instagram=False):
         return 'Lan' if instagram else '?'
 
-    bot._post_json = fake_post
-    bot._name_of = fake_name
+    bot._post_json = stub_post
+    bot._name_of = stub_name
     try:
         await bot._on_event(
             {'sender': {'id': '900'}, 'message': {'mid': 'm1', 'text': 'Còn hàng không?'}},
@@ -235,7 +234,7 @@ async def _dm_turn():
 
 calls, seen = run(_dm_turn())
 m = seen.get('meta') or {}
-check(
+expect(
     'an Instagram message runs a turn in conversation ig:<user>, named, marked Instagram',
     seen.get('text') == 'Còn hàng không?'
     and m.get('chat_id') == 'ig:900'
@@ -244,7 +243,7 @@ check(
     seen,
 )
 replies = [c for c in calls if (c[1] or {}).get('message')]
-check(
+expect(
     'the answer goes to /<page>/messages with the bare Instagram user id',
     replies
     == [
@@ -270,14 +269,14 @@ async def _comment_turn(mode='reply', ig_on=True):
 
     bot = make_bot(answer)
 
-    async def fake_post(client, path, payload):
+    async def stub_post(client, path, payload):
         calls.append((path, payload))
         return {'ok': True, 'id': 'r1'}
 
     async def fake_post_card(client, chat, post_id='', permalink=''):
         return {'text': 'Áo len mới về' if chat.startswith('igc:') else '?'}
 
-    bot._post_json = fake_post
+    bot._post_json = stub_post
     bot._post_card = fake_post_card
     o_mode, o_ig = messenger_bot.comment_mode, messenger_bot.instagram_of
     messenger_bot.comment_mode = lambda a: mode
@@ -296,7 +295,7 @@ async def _comment_turn(mode='reply', ig_on=True):
 
 calls, seen = run(_comment_turn())
 m = seen.get('meta') or {}
-check(
+expect(
     'an Instagram comment runs in thread igc:<top-level>, told it is a public Instagram comment',
     m.get('chat_id') == 'igc:c1'
     and 'Instagram' in m.get('ghi_chu_dau', '')
@@ -305,13 +304,13 @@ check(
     and m.get('instagram'),
     m,
 )
-check(
+expect(
     'the public answer goes to /<comment>/replies, never /comments',
     calls == [('c1/replies', {'message': 'Dạ 150k ạ'})],
     calls,
 )
 calls, seen = run(_comment_turn(ig_on=False))
-check('Instagram off: comments are dropped', not seen and not calls, (seen, calls))
+expect('Instagram off: comments are dropped', not seen and not calls, (seen, calls))
 
 
 async def _file_refused():
@@ -323,7 +322,7 @@ async def _file_refused():
 
 
 ok, err_ = run(_file_refused())
-check('a file under an Instagram comment is refused in words', not ok and err_, (ok, err_))
+expect('a file under an Instagram comment is refused in words', not ok and err_, (ok, err_))
 
 
 # ============================================================
@@ -357,13 +356,13 @@ conv = conversations.ghi_su_kien(
 )['conversation_id']
 r = TestClient(main.app).post(f'/conversations/{conv}/private-reply', data={'text': 'Em gửi giá ạ'})
 j = r.json()
-check(
+expect(
     'a private reply from an Instagram comment is a Private Reply to that comment',
     r.status_code == 200 and SENT and SENT[0][1].get('recipient') == {'comment_id': 'c1'},
     (j, SENT),
 )
 dm = conversations.conversation_id_of('messenger', aid, 'ig:900')
-check(
+expect(
     "it opens the ig:<user> chat the person's answer lands in",
     dm and j.get('dm_conversation_id') == dm,
     (dm, j),
@@ -374,15 +373,15 @@ check(
 # ============================================================
 q = parse_qs(urlparse(messenger_oauth.login_url('1', 'https://x/cb', 's')).query)
 q_ig = parse_qs(urlparse(messenger_oauth.login_url('1', 'https://x/cb', 's', instagram=True)).query)
-check('no Instagram permission unless asked', 'instagram' not in q['scope'][0], q['scope'])
-check(
+expect('no Instagram permission unless asked', 'instagram' not in q['scope'][0], q['scope'])
+expect(
     'ticked: instagram_basic, instagram_manage_messages, instagram_manage_comments',
     all(s in q_ig['scope'][0].split(',') for s in messenger_oauth.IG_SCOPES),
     q_ig['scope'],
 )
 # Read_insights is its own optional tick, for the same reason (an app without it refuses the login).
 q_in = parse_qs(urlparse(messenger_oauth.login_url('1', 'https://x/cb', 's', insights=True)).query)
-check(
+expect(
     'no read_insights unless asked, ticked alone it adds read_insights and no Instagram',
     'read_insights' not in q['scope'][0].split(',')
     and 'read_insights' not in q_ig['scope'][0].split(',')
@@ -392,7 +391,7 @@ check(
 )
 
 print()
-if _fails:
-    print(f'ĐỎ: {len(_fails)}: ' + '; '.join(_fails))
+if _failures:
+    print(f'ĐỎ: {len(_failures)}: ' + '; '.join(_failures))
     sys.exit(1)
 print('OK - test_messenger_instagram: all pass')
