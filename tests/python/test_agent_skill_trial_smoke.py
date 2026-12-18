@@ -1,4 +1,4 @@
-"""Developer smoke gates never discover auth or query a model in these tests."""
+"""The developer smoke gates never discover auth and never query a model while these tests run."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -39,25 +39,25 @@ class TrialSmokeTests(unittest.TestCase):
             [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=30
         )
 
-    def arguments(self, output=None):
+    def arguments(self, out_dir=None):
         return [
             '--settings',
             str(self.settings),
             '--cli',
             str(self.cli),
             '--output-root',
-            str(output or self.root / 'output'),
+            str(out_dir or self.root / 'output'),
         ]
 
     def test_unverified_binary_is_unavailable_without_auth_query_or_trial_reservation(self):
-        result = self.command(*self.arguments())
-        self.assertEqual(result.returncode, 0, result.stderr)
-        report = json.loads(result.stdout)
-        self.assertEqual(report['status'], 'unavailable')
-        self.assertFalse(report['inference_attempted'])
-        self.assertIsNone(report['trial'])
-        self.assertEqual(report['requested']['model'], 'selected-model')
-        self.assertEqual(report['requested']['reasoning'], 'medium')
+        proc = self.command(*self.arguments())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        parsed = json.loads(proc.stdout)
+        self.assertEqual(parsed['status'], 'unavailable')
+        self.assertFalse(parsed['inference_attempted'])
+        self.assertIsNone(parsed['trial'])
+        self.assertEqual(parsed['requested']['model'], 'selected-model')
+        self.assertEqual(parsed['requested']['reasoning'], 'medium')
         self.assertFalse((self.root / 'output' / 'state' / 'resonance.sqlite3').exists())
         self.assertEqual(self.cli.read_bytes(), b'not a verified executable')
 
@@ -73,85 +73,89 @@ class TrialSmokeTests(unittest.TestCase):
         ):
             with self.subTest(extra=extra):
                 self.assertNotEqual(self.command(*self.arguments(), *extra).returncode, 0)
-        relative = self.arguments()
-        relative[1] = 'settings.json'
-        self.assertNotEqual(self.command(*relative).returncode, 0)
+        rel_args = self.arguments()
+        rel_args[1] = 'settings.json'
+        self.assertNotEqual(self.command(*rel_args).returncode, 0)
         self.assertFalse((self.root / 'output').exists())
 
     def test_existing_output_is_never_reused_or_overwritten(self):
-        output = self.root / 'existing'
-        output.mkdir()
-        marker = output / 'keep.txt'
-        marker.write_text('owned history', encoding='utf-8')
-        result = self.command(*self.arguments(output))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(marker.read_text(encoding='utf-8'), 'owned history')
-        self.assertEqual(list(output.iterdir()), [marker])
+        out_dir = self.root / 'existing'
+        out_dir.mkdir()
+        keep_file = out_dir / 'keep.txt'
+        keep_file.write_text('owned history', encoding='utf-8')
+        proc = self.command(*self.arguments(out_dir))
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(keep_file.read_text(encoding='utf-8'), 'owned history')
+        self.assertEqual(list(out_dir.iterdir()), [keep_file])
 
     def test_sensitive_selection_is_unavailable_and_never_echoed_to_report(self):
-        secret = 'sk-' + 'a' * 40
+        fake_key = 'sk-' + 'a' * 40
         self.settings.write_text(
             json.dumps(
                 {
                     'model': {
-                        'main': {'provider': 'anthropic-cli', 'model': secret},
+                        'main': {'provider': 'anthropic-cli', 'model': fake_key},
                         'reasoning': 'medium',
                     }
                 }
             ),
             encoding='utf-8',
         )
-        result = self.command(*self.arguments())
-        self.assertEqual(result.returncode, 0, result.stderr)
-        report = json.loads(result.stdout)
-        self.assertEqual(report['status'], 'unavailable')
-        self.assertNotIn(secret, result.stdout)
-        self.assertNotIn(secret, (self.root / 'output' / 'report.json').read_text(encoding='utf-8'))
+        proc = self.command(*self.arguments())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        parsed = json.loads(proc.stdout)
+        self.assertEqual(parsed['status'], 'unavailable')
+        self.assertNotIn(fake_key, proc.stdout)
+        self.assertNotIn(
+            fake_key, (self.root / 'output' / 'report.json').read_text(encoding='utf-8')
+        )
 
     @unittest.skipUnless(os.name == 'nt', 'Windows legacy path budget')
     def test_deep_output_is_rejected_before_creation_selection_or_native_verification(self):
-        # The retained developer run failed at this actual output-root depth.
-        units = len(str(self.root).encode('utf-16-le')) // 2
-        output = self.root / ('x' * (153 - units - 1))
-        self.assertEqual(len(str(output).encode('utf-16-le')) // 2, 153)
-        body = """
+        utf16_units = len(str(self.root).encode('utf-16-le')) // 2
+        out_dir = self.root / ('x' * (153 - utf16_units - 1))
+        self.assertEqual(len(str(out_dir).encode('utf-16-le')) // 2, 153)
+        script_body = """
 def forbidden(*args,**kwargs):raise AssertionError('deep output reached selection or native verification')
 smoke._selection_module=forbidden
 smoke._adapter_type=forbidden
 code=smoke.main(ARGS)
 assert code==2
 assert not Path(OUTPUT).exists()
-""".replace('ARGS', repr(self.arguments(output))).replace('OUTPUT', repr(str(output)))
-        report = self.child(body)
-        self.assertEqual(report['reason'], 'smoke_output_path_too_long')
-        self.assertFalse(report['engine_start_marked'])
+""".replace('ARGS', repr(self.arguments(out_dir))).replace('OUTPUT', repr(str(out_dir)))
+        parsed = self.child(script_body)
+        self.assertEqual(parsed['reason'], 'smoke_output_path_too_long')
+        self.assertFalse(parsed['engine_start_marked'])
 
     @unittest.skipUnless(os.name == 'nt', 'Windows UTF-16 path units')
     def test_windows_path_budget_counts_non_bmp_characters_as_two_units(self):
-        body = """
+        script_body = """
 path=Path('C:/'+chr(0x1F600)*60)
 try:smoke._check_output_budget(path)
 except ValueError as error:assert str(error)=='smoke_output_path_too_long'
 else:raise AssertionError('UTF-16 path limit was counted as Unicode code points')
 print(json.dumps({'units':smoke._windows_units('x'+chr(0x1F600))}))
 """
-        report = self.child(body)
-        self.assertEqual(report['units'], 3)
+        parsed = self.child(script_body)
+        self.assertEqual(parsed['units'], 3)
 
-    def child(self, body):
-        bootstrap = (
+    def child(self, script_body):
+        bootstrap_code = (
             'import importlib.util,sys,json; from pathlib import Path; '
             "spec=importlib.util.spec_from_file_location('smoke'," + repr(str(SCRIPT)) + '); '
             'smoke=importlib.util.module_from_spec(spec); spec.loader.exec_module(smoke)\n'
         )
-        result = subprocess.run(
-            [sys.executable, '-c', bootstrap + body], capture_output=True, text=True, timeout=45
+        proc = subprocess.run(
+            [sys.executable, '-c', bootstrap_code + script_body],
+            capture_output=True,
+            text=True,
+            timeout=45,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
 
     def test_supported_dry_run_never_calls_adapter_verify_or_auth_and_retains_pin(self):
-        body = """
+        script_body = """
 from types import SimpleNamespace
 selection=SimpleNamespace(read_selection=lambda path: {'provider':'anthropic-cli','model':'selected-model','reasoning':'medium','auth_mode':'subscription','fast':False},
  create_pin=lambda settings,cli: {'model':'selected-model','reasoning':'medium','cli_hash':'a'*64,'profile_hash':'b'*64})
@@ -161,30 +165,29 @@ smoke._selection_module=lambda: selection
 smoke._adapter_type=lambda: Adapter
 smoke.main(ARGS)
 """.replace('ARGS', repr(self.arguments()))
-        report = self.child(body)
-        self.assertEqual(report['status'], 'dry_run')
-        self.assertEqual(report['pin']['reasoning'], 'medium')
-        self.assertFalse(report['inference_attempted'])
-        self.assertFalse(report['runtime_capability']['verified'])
-        self.assertIsNone(report['trial'])
+        parsed = self.child(script_body)
+        self.assertEqual(parsed['status'], 'dry_run')
+        self.assertEqual(parsed['pin']['reasoning'], 'medium')
+        self.assertFalse(parsed['inference_attempted'])
+        self.assertFalse(parsed['runtime_capability']['verified'])
+        self.assertIsNone(parsed['trial'])
 
     def test_selection_failure_does_not_echo_exception_details(self):
-        body = """
+        script_body = """
 from types import SimpleNamespace
 def denied(path): raise ValueError('PRIVATE SYNTHETIC FAILURE Authorization: Bearer abcdefghijklmnop')
 smoke._selection_module=lambda: SimpleNamespace(read_selection=denied)
 smoke.main(ARGS)
 """.replace('ARGS', repr(self.arguments()))
-        report = self.child(body)
-        self.assertEqual(report['status'], 'unavailable')
-        self.assertNotIn('PRIVATE', json.dumps(report))
-        self.assertNotIn('Bearer', json.dumps(report))
+        parsed = self.child(script_body)
+        self.assertEqual(parsed['status'], 'unavailable')
+        self.assertNotIn('PRIVATE', json.dumps(parsed))
+        self.assertNotIn('Bearer', json.dumps(parsed))
 
     def test_unavailable_preflight_cannot_reserve_even_when_live_branch_is_selected_programmatically(
         self,
     ):
-        # Exercise the gate with only trusted test dependencies; never invoke --live or native auth.
-        body = (
+        script_body = (
             """
 from types import SimpleNamespace
 options=SimpleNamespace(settings=Path(SETTINGS),cli=Path(CLI),output_root=Path(OUTPUT),timeout_seconds=300,live=True)
@@ -203,14 +206,14 @@ smoke.main([])
             .replace('CLI', repr(str(self.cli)))
             .replace('OUTPUT', repr(str(self.root / 'unavailable')))
         )
-        report = self.child(body)
-        self.assertEqual(report['status'], 'unavailable')
-        self.assertEqual(report['runtime_capability']['reason'], 'native_enforcement_unverified')
-        self.assertIsNone(report['trial'])
-        self.assertFalse(report['inference_attempted'])
+        parsed = self.child(script_body)
+        self.assertEqual(parsed['status'], 'unavailable')
+        self.assertEqual(parsed['runtime_capability']['reason'], 'native_enforcement_unverified')
+        self.assertIsNone(parsed['trial'])
+        self.assertFalse(parsed['inference_attempted'])
 
     def _synthetic_body(self):
-        body = (
+        script_body = (
             """
 import asyncio,hashlib
 from types import SimpleNamespace
@@ -284,26 +287,26 @@ print(raw)
             .replace('CLI', repr(str(self.cli)))
             .replace('OUTPUT', repr(str(self.root / 'synthetic')))
         )
-        return body
+        return script_body
 
     def test_real_encrypted_stores_runner_ledger_and_usage_with_no_inference_test_adapter(self):
-        report = self.child(self._synthetic_body())
-        self.assertEqual(report['surface'], 'controlled_synthetic_engine_feasibility')
-        self.assertEqual(report['inference_kind'], 'synthetic_no_inference')
+        parsed = self.child(self._synthetic_body())
+        self.assertEqual(parsed['surface'], 'controlled_synthetic_engine_feasibility')
+        self.assertEqual(parsed['inference_kind'], 'synthetic_no_inference')
 
-    def _main_recovery_body(self, failure):
-        body = self._synthetic_body().split(
+    def _main_recovery_body(self, failure_mode):
+        script_body = self._synthetic_body().split(
             "with patch('subprocess.Popen',side_effect=no_engine):", 1
         )[0]
-        body = body.replace('smoke._prepare_root(options.output_root)\n', '').replace(
+        script_body = script_body.replace('smoke._prepare_root(options.output_root)\n', '').replace(
             'live=False)', 'live=True)'
         )
-        if failure == 'cancel':
-            body = body.replace(
+        if failure_mode == 'cancel':
+            script_body = script_body.replace(
                 "  yield packet(2,'engine_start_requested')",
                 "  yield packet(2,'engine_start_requested')\n  raise asyncio.CancelledError()",
             )
-        body += """
+        script_body += """
 smoke.parser=lambda:SimpleNamespace(parse_args=lambda argv:options)
 smoke._selection_module=lambda:SimpleNamespace(read_selection=lambda path:{'provider':'anthropic-cli','model':'selected-model','reasoning':'medium','auth_mode':'subscription','fast':False},create_pin=lambda *args:dict(pin))
 smoke._adapter_type=lambda:Adapter
@@ -324,18 +327,18 @@ assert (options.output_root/'report.json.enc').is_file()
 assert 'PRIVATE SYNTHETIC FAILURE' not in json.dumps(report)
 ASSERTIONS
 """
-        actions = {
+        action_map = {
             'cancel': 'return original_run(*args,**kwargs)',
             'interrupt': 'original_run(*args,**kwargs)\n raise KeyboardInterrupt()',
             'usage': "import improvement_usage\n def unavailable(*a):raise OSError('PRIVATE SYNTHETIC FAILURE')\n improvement_usage.trial_usage=unavailable\n return original_run(*args,**kwargs)",
         }
-        assertions = {
+        assertion_map = {
             'cancel': "assert report['status']=='cancelled' and code==130\nassert report['trial']['status']=='unknown'\nassert report['ledger'][0]['status']=='interrupted'\nassert report['usage']['tokens_in'] is None and report['usage']['tokens_out'] is None",
             'interrupt': "assert report['status']=='cancelled' and code==130\nassert report['trial']['status']=='completed'\nassert report['ledger'][0]['status']=='ok'\nassert report['usage']['tokens_in']==3 and report['usage']['tokens_out']==2",
             'usage': "assert report['usage'] is None and report['recovery_coverage']=='usage_unavailable'\nassert report['trial']['status']=='unknown'\nassert report['ledger'][0]['status']=='interrupted'",
-        }[failure]
-        return body.replace('__FAILURE_ACTION__', actions[failure]).replace(
-            'ASSERTIONS', assertions
+        }[failure_mode]
+        return script_body.replace('__FAILURE_ACTION__', action_map[failure_mode]).replace(
+            'ASSERTIONS', assertion_map
         )
 
     def test_actual_marked_call_cancellation_writes_recoverable_report_and_nonzero_exit(self):
