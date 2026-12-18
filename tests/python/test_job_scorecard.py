@@ -366,10 +366,11 @@ import tasks  # noqa: E402
 src = inspect.getsource(learn.LearnFeature)
 check(
     "a learning batch is scored: unreadable JSON is the model's fault, an engine that will not start is not",
-    'job_scorecard.run("learn", "learn"' in src
-    and '_score.fail(job_scorecard.CAUSE_MODEL' in src
-    and '_score.fail(job_scorecard.CAUSE_OTHER' in src
-    and '_score.ok()' in src,
+    'from job_scorecard import run as scored' in src
+    and "with scored('learn', 'learn'" in src
+    and 'card.fail(job_scorecard.CAUSE_MODEL' in src
+    and 'card.fail(job_scorecard.CAUSE_OTHER' in src
+    and 'card.ok()' in src,
 )
 src = inspect.getsource(self_improve)
 check(

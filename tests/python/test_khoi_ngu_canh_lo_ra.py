@@ -91,7 +91,8 @@ _src_sessions = (SERVER / 'sessions.py').read_text(encoding='utf-8')
 check('có mẫu riêng cho khối ghim', '_KHOI_GHIM' in _src_sessions)
 check(
     'CANARY: bóc LẶP chứ không phải count=1 một lần (hai khối lồng nhau)',
-    'for _ in range(4):' in _src_sessions.split('def title_from_message')[1][:1600],
+    'for _round in range(4):' in _src_sessions.split('def _peel_prefix_blocks')[1][:1600]
+    and '_peel_prefix_blocks(' in _src_sessions.split('def title_from_message')[1][:1600],
 )
 
 
