@@ -240,7 +240,7 @@ check(
 // máy thật, nên phải có test canh - dò icon THẬT mà mỗi bên gọi rồi so, không đọc chay.
 const mShare = /btn\.innerHTML = ic\("([^"]+)"\)/.exec(feSrc);
 const ecSrc = fs.readFileSync(path.join(ROOT, 'dashboard', 'editor-cmds.js'), 'utf8');
-const mLink = /\{\s*id:\s*"link"[\s\S]{0,200}?btn:\s*\{\s*icon:\s*"([^"]+)"/.exec(ecSrc);
+const mLink = /\{\s*id:\s*["']link["'][\s\S]{0,200}?btn:\s*\{\s*icon:\s*["']([^"']+)["']/.exec(ecSrc);
 check('đọc được icon của nút Chia sẻ', !!mShare, mShare && mShare[1]);
 check('đọc được icon của lệnh Chèn liên kết', !!mLink, mLink && mLink[1]);
 check(

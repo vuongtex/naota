@@ -118,7 +118,7 @@ check('plain text is not a marker', G('') === null && G('x ') === null && G('1 '
 // ============================================================
 const iT = SRC.indexOf('Enter continues list / task lines');
 const H = SRC.slice(iT);
-check('there is a Tab listener', /e\.key !== "Tab"/.test(H));
+check('there is a Tab listener', /e\.key !== 'Tab'/.test(H));
 check(
   'CANARY: Ctrl+Tab / Alt+Tab still belong to the browser and the OS',
   /if \(e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey \|\| yieldKey\(e\)\) return;/.test(H),
@@ -127,17 +127,18 @@ check(
   'Tab yields to the Vietnamese IME and to an open menu',
   /function yieldKey\(e\)/.test(H) &&
     /e\.isComposing \|\| e\.keyCode === 229/.test(H) &&
-    /pop \|\| document\.querySelector\("\.ts-pop"\)/.test(H),
+    /pop \|\| document\.querySelector\('\.ts-pop'\)/.test(H),
 );
 check(
   'CANARY: a sub-item goes INSIDE its parent li, execCommand indent is not used',
-  /above\.appendChild\(sub\)/.test(H) &&
-    !/execCommand\("indent"\)/.test(SRC) &&
-    !/execCommand\("outdent"\)/.test(SRC),
+  /nestedListIn\(above, list\.tagName\)\.appendChild\(li\)/.test(H) &&
+    /owner\.appendChild\(nested\)/.test(H) &&
+    !/execCommand\(["']indent["']\)/.test(SRC) &&
+    !/execCommand\(["']outdent["']\)/.test(SRC),
 );
 check(
   'Shift+Tab takes the items after it down as children, keeping the order',
-  /while \(li\.nextSibling\) sub\.appendChild\(li\.nextSibling\)/.test(H),
+  /var adopted = nestedListIn\(li, list\.tagName\);\s*while \(li\.nextSibling\) adopted\.appendChild\(li\.nextSibling\)/.test(H),
 );
 check(
   'hand-made DOM changes fire input to mark the note edited',
@@ -145,18 +146,18 @@ check(
 );
 check(
   'typed markers only count in plain paragraphs, not in li/code/quotes',
-  /el\.closest\("li,pre,code,blockquote"\)/.test(H),
+  /el\.closest\('li,pre,code,blockquote'\)/.test(H),
 );
 check(
   'a numbered list typed from a number other than 1 keeps its start',
-  /setAttribute\("start"/.test(H),
+  /setAttribute\('start'/.test(H),
 );
-check('INDENT is 4 spaces', /var INDENT = " {4}";/.test(SRC));
+check('INDENT is 4 spaces', /var INDENT = ' {4}';/.test(SRC));
 // Render pane, Tab outside a list: nothing is inserted (non-breaking spaces would end up in the
 // saved markdown), but the key is still swallowed so focus stays in the editor.
 const tabHandler = H.slice(
-  H.indexOf('e.key !== "Tab"'),
-  H.indexOf('}, true);', H.indexOf('e.key !== "Tab"')),
+  H.indexOf("e.key !== 'Tab'"),
+  H.indexOf('},\n\t\t\ttrue,\n\t\t);', H.indexOf("e.key !== 'Tab'")),
 );
 check(
   'CANARY: Tab outside a list inserts no non-breaking spaces',

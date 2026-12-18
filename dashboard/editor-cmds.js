@@ -1,744 +1,1163 @@
-/* editor-cmds.js - BANG LENH DUNG CHUNG cua trinh soan .md (editor cay + khung sua tu chat).
+/* editor-cmds.js - the one command table of the .md editor (file tree editor and the edit
+   panel opened from chat).
 
-   Mot bang CMDS duy nhat nuoi ca ba dau ra, nen them mot lenh la ca ba cho co ngay:
-     1) Nut tren thanh cong cu  (console.js _neBuildToolbar doc bang nay)
-     2) Phim tat               (nghe o tang document, chay ca 2 che do Sua/Nguon)
-     3) Menu go dau "/"        (chi trong ban render dang sua .ne-wys)
+   A single CMDS list drives three things at once, so a new command shows up everywhere:
+     1) its toolbar button        (console.js _neBuildToolbar reads the list)
+     2) its keyboard shortcut     (caught on document, works in both Edit and Source mode)
+     3) its entry in the "/" menu (only inside the editable render pane .ne-wys)
+   The buttons used to be defined inside _neBuildToolbar. They live here so the "/" menu and the
+   shortcuts do not keep a second copy that drifts.
 
-   Truoc day bang nut nam CUNG trong _neBuildToolbar, tach ra day de menu "/" va phim tat
-   khong phai chep lai lan hai roi troi nhau.
+   The editor has two very different modes, so a command has one action for each:
+     wys  the contenteditable render pane, driven through document.execCommand
+     src  the raw markdown textarea, where real characters are typed in
+   ctx.mode() tells which one runs.
 
-   Moi lenh co hai nhanh chay vi editor co hai che do khac han:
-     wys  -> ban render contenteditable, dung document.execCommand
-     src  -> textarea markdown tho, chen ky tu that
-   Nhanh nao chay do ctx.mode() quyet dinh.
-
-   File chay duoc CA duoi node (test require) lan trong trinh duyet: phan DOM boc trong
-   `if (typeof document !== "undefined")`, phan logic thuan de tran de test.
-   Ghi chu: KHONG dung ky tu em dash o bat ky dau. */
+   The file loads in the browser and under node (tests require it). Everything touching the DOM
+   sits inside `if (typeof document !== 'undefined')`; the pure logic stays outside for tests.
+   No em dash character anywhere in this file. */
 (function () {
-  "use strict";
+	'use strict';
 
-  var ic = (typeof window !== "undefined" && window.ic) ? window.ic : function () { return ""; };
+	var ic =
+		typeof window !== 'undefined' && window.ic
+			? window.ic
+			: function () {
+					return '';
+				};
 
-  // Nhan lenh giu KHOA tu dien, dich luc VE chu khong luc dinh nghia bang: file nay nap
-  // truoc khi tu dien ve xong, va con chay duoi node (test require) noi khong co window.
-  function dich(k) {
-    try {
-      if (typeof window !== "undefined" && window.t) return window.t(k);
-      return require("./i18n/vi.json")[k] || k;
-    } catch (e) {}
-    return k;
-  }
-  function nhan(c) { return dich(c && c.label); }
+	// Command labels hold i18n KEYS and are translated when drawn, not when the table is built:
+	// this file loads before the dictionary arrives, and under node there is no window at all.
+	function dich(k) {
+		try {
+			if (typeof window !== 'undefined' && window.t) return window.t(k);
+			var bundled = require('./i18n/vi.json');
+			return bundled[k] || k;
+		} catch (e) {}
+		return k;
+	}
+	function labelOf(command) {
+		return dich(command && command.label);
+	}
 
-  function esc(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  }
+	var HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+	function esc(s) {
+		var text = s == null ? '' : String(s);
+		return text.replace(/[&<>"']/g, function (ch) {
+			return HTML_ENTITIES[ch];
+		});
+	}
 
-  // Mac hien "Cmd", con lai hien "Ctrl". CO Y dung CHU chu khong dung ky hieu Apple: repo cam
-  // ky tu hinh trong giao dien (test_icons.py gac), va chu thi bo doc man hinh doc ra tu te.
-  // Duoi node khong co navigator -> coi nhu khong phai Mac, nho vay nhan phim tat trong test la
-  // chuoi co dinh, khong doi theo may chay test.
-  var MAC = (typeof navigator !== "undefined") &&
-    /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+	// Shortcut labels say "Cmd" on Apple devices and "Ctrl" elsewhere. Words on purpose, not the
+	// Apple symbols: icon glyphs are banned from the UI (test_icons.py) and screen readers read words
+	// properly. Node has no navigator, so tests always see the non-Mac labels whatever runs them.
+	var IS_MAC =
+		typeof navigator !== 'undefined' &&
+		/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 
-  // ---------------------------------------------------------------- thao tac tren 2 che do
-  function exec(ctx, cmd, val) {
-    try { ctx.wys.focus(); document.execCommand(cmd, false, val == null ? null : val); } catch (e) {}
-  }
-  // Boc doan dang chon: **dam**, `code`...
-  function wrapTa(ctx, b, a, ph) {
-    var ta = ctx.ta, s = ta.selectionStart, e = ta.selectionEnd;
-    var sel = ta.value.slice(s, e) || ph || "";
-    ta.value = ta.value.slice(0, s) + b + sel + a + ta.value.slice(e);
-    ta.selectionStart = s + b.length; ta.selectionEnd = s + b.length + sel.length; ta.focus();
-  }
-  // Them tien to vao DAU moi dong dang chon: "# ", "- ", "- [ ] "... ({n} = so thu tu)
-  function lineTa(ctx, prefix) {
-    var ta = ctx.ta, s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
-    var ls = v.lastIndexOf("\n", s - 1) + 1;
-    var block = v.slice(ls, e).split("\n").map(function (ln, i) {
-      return prefix.replace("{n}", i + 1) + ln;
-    }).join("\n");
-    ta.value = v.slice(0, ls) + block + v.slice(e); ta.focus();
-  }
-  function insTa(ctx, t) {
-    var ta = ctx.ta, s = ta.selectionStart;
-    ta.value = ta.value.slice(0, s) + t + ta.value.slice(s);
-    ta.selectionStart = ta.selectionEnd = s + t.length; ta.focus();
-  }
+	// Edits in the two modes
 
-  // Checkbox trong ban render. Dung DUNG khuon ma task-suggest.js sinh ra ("- [ ]" + phim cach)
-  // de hai loi vao ra cung mot thu, luc luu nguoc ve markdown moi khop.
-  var CB_HTML = '<input type="checkbox" class="md-cb" contenteditable="false"> ';
-  function caretEnd(el) {
-    try {
-      var r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
-      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
-    } catch (e) {}
-  }
-  // The li holding the caret in the render pane. SHARED by the checkbox button, Enter and Tab:
-  // one copy per caller would drift apart sooner or later.
-  function liAtCaret(wys) {
-    var s = window.getSelection();
-    var n = s && s.anchorNode;
-    var el = n && (n.nodeType === 1 ? n : n.parentElement);
-    return (el && el.closest && wys && wys.contains(el)) ? el.closest("li") : null;
-  }
-  function wysTask(ctx) {
-    var wys = ctx.wys;
-    try { wys.focus(); } catch (e) {}
-    var li = liAtCaret(wys);
-    // Chua o trong danh sach thi tao danh sach truoc roi moi gan checkbox - lam nguoc lai
-    // thi execCommand nuot mat cai checkbox vua chen.
-    if (!li) {
-      try { document.execCommand("insertUnorderedList"); } catch (e) {}
-      li = liAtCaret(wys);
-    }
-    if (!li) { try { document.execCommand("insertHTML", false, CB_HTML); } catch (e) {} return; }
-    if (li.classList.contains("task-item")) return;      // da la task roi, bam nua khong nhan doi
-    li.classList.add("task-item");
-    li.insertAdjacentHTML("afterbegin", CB_HTML);
-    caretEnd(li);
-  }
+	function exec(ctx, command, value) {
+		try {
+			ctx.wys.focus();
+			document.execCommand(command, false, value == null ? null : value);
+		} catch (e) {}
+	}
 
-  // ---------------------------------------------------------------- lists: Enter and Tab
-  // Pure functions, runnable under node. The key listeners sit at the end of the file, in the DOM part.
-  var INDENT = "    ";   // 4 spaces: the pattern Turndown uses when writing a sub-item to markdown
+	// Put `before` and `after` around the selection (or the placeholder when nothing is selected).
+	function wrapTa(ctx, before, after, placeholder) {
+		var area = ctx.ta;
+		var from = area.selectionStart;
+		var to = area.selectionEnd;
+		var picked = area.value.slice(from, to) || placeholder || '';
+		area.value = area.value.slice(0, from) + before + picked + after + area.value.slice(to);
+		area.selectionStart = from + before.length;
+		area.selectionEnd = from + before.length + picked.length;
+		area.focus();
+	}
 
-  // Read the list marker of ONE markdown line. Returns null when it is not a list line.
-  //   kind    task | ul | ol
-  //   marker  the line's real marker (indent included); the caret must be past it to be in content
-  //   next    the marker for the next line: a task is always UNCHECKED, a number goes up by one
-  // Tasks must be checked BEFORE bullets: "- [ ] x" also matches the "- x" pattern.
-  function parseListLine(line) {
-    var l = String(line == null ? "" : line).replace(/\u00a0/g, " ");
-    var m = /^(\s*)([-*+]) \[([ xX])\](?: (.*))?$/.exec(l);
-    if (m) {
-      return { kind: "task", indent: m[1], content: m[4] || "",
-               marker: m[1] + m[2] + " [" + m[3] + "] ", next: m[1] + m[2] + " [ ] " };
-    }
-    // A space after the marker is required: that keeps "---" (a rule) and "-5" out.
-    m = /^(\s*)([-*+]) (.*)$/.exec(l);
-    if (m) return { kind: "ul", indent: m[1], content: m[3], marker: m[1] + m[2] + " ", next: m[1] + m[2] + " " };
-    m = /^(\s*)(\d{1,9})([.)]) (.*)$/.exec(l);
-    if (m) {
-      return { kind: "ol", indent: m[1], content: m[4], marker: m[1] + m[2] + m[3] + " ",
-               next: m[1] + (parseInt(m[2], 10) + 1) + m[3] + " " };
-    }
-    return null;
-  }
+	// Prefix every selected line ("# ", "- ", "- [ ] "...). "{n}" in the prefix becomes the line number.
+	function lineTa(ctx, prefix) {
+		var area = ctx.ta;
+		var text = area.value;
+		var to = area.selectionEnd;
+		var firstLineStart = text.lastIndexOf('\n', area.selectionStart - 1) + 1;
+		var lines = text.slice(firstLineStart, to).split('\n');
+		var prefixed = [];
+		for (var n = 0; n < lines.length; n++) prefixed.push(prefix.replace('{n}', n + 1) + lines[n]);
+		area.value = text.slice(0, firstLineStart) + prefixed.join('\n') + text.slice(to);
+		area.focus();
+	}
 
-  // True when the line starting at lineStart sits inside a ``` or ~~~ code fence: an odd number
-  // of fence lines comes before it.
-  function insideCodeFence(v, lineStart) {
-    var fences = v.slice(0, lineStart).split("\n").filter(function (ln) {
-      return /^ {0,3}(```|~~~)/.test(ln);
-    });
-    return fences.length % 2 === 1;
-  }
-  // Enter in the raw source textarea. Returns an edit {s, e, text}: replace [s, e) with text, the
-  // caret ends after text. Null = let the browser insert a plain newline.
-  function continueList(value, pos) {
-    var v = String(value == null ? "" : value);
-    if (typeof pos !== "number" || pos !== Math.floor(pos) || pos < 0 || pos > v.length) return null;
-    var ls = v.lastIndexOf("\n", pos - 1) + 1;
-    var le = v.indexOf("\n", pos); if (le < 0) le = v.length;
-    if (insideCodeFence(v, ls)) return null;         // "- a" inside a code block is code, not a list
-    var d = parseListLine(v.slice(ls, le));
-    if (!d) return null;
-    if (pos - ls < d.marker.length) return null;     // caret still inside the marker
-    // A line with only a marker: Enter REMOVES the marker, which is the way out of the list.
-    if (!d.content.trim()) return { s: ls, e: le, text: "" };
-    return { s: pos, e: pos, text: "\n" + d.next };
-  }
+	function insTa(ctx, inserted) {
+		var area = ctx.ta;
+		var at = area.selectionStart;
+		area.value = area.value.slice(0, at) + inserted + area.value.slice(at);
+		area.selectionStart = area.selectionEnd = at + inserted.length;
+		area.focus();
+	}
 
-  // Tab / Shift+Tab in the raw source textarea. Returns {s, e, text, selS, selE}: replace [s, e)
-  // with text, then select [selS, selE). Null = nothing to do.
-  //   - Caret on a list line, or several lines selected: indent/outdent WHOLE lines by 4 spaces.
-  //   - Caret on a plain text line: insert 4 spaces at the caret, like any editor.
-  function indentLines(value, s, e, outdent) {
-    var v = String(value == null ? "" : value);
-    if (typeof s !== "number" || typeof e !== "number" || s < 0 || e > v.length || s > e) return null;
-    var ls = v.lastIndexOf("\n", s - 1) + 1;
-    var e2 = (e > s && v.charAt(e - 1) === "\n") ? e - 1 : e;   // selection ending at the next line start skips that line
-    var le = v.indexOf("\n", e2); if (le < 0) le = v.length;
-    var block = v.slice(ls, le);
-    if (!outdent && s === e && !parseListLine(block)) {
-      return { s: s, e: s, text: INDENT, selS: s + INDENT.length, selE: s + INDENT.length };
-    }
-    var firstDelta = 0, total = 0;
-    var out = block.split("\n").map(function (ln, i) {
-      var d = INDENT.length;
-      if (!outdent) ln = INDENT + ln;
-      else {
-        var m = /^( {1,4}|\t)/.exec(ln);
-        d = m ? -m[1].length : 0;
-        if (m) ln = ln.slice(m[1].length);
-      }
-      if (i === 0) firstDelta = d;
-      total += d;
-      return ln;
-    }).join("\n");
-    if (!total) return null;
-    return { s: ls, e: le, text: out,
-             // A selection starting at the line start keeps the added indent inside the selection.
-             selS: (s === ls && s !== e) ? ls : Math.max(ls, s + firstDelta), selE: Math.max(ls, e + total) };
-  }
+	// A checkbox in the render pane. It has the exact shape task-suggest.js produces ("- [ ]" and a
+	// space), so both ways in give the same markup and saving back to markdown matches.
+	var CB_HTML = '<input type="checkbox" class="md-cb" contenteditable="false"> ';
 
-  // A marker typed at the start of a paragraph in the render pane -> turn that paragraph into a list.
-  // "-", "*", "+" -> bullet; "1." / "3)" -> numbered list starting at that number. Null = not a marker.
-  function typedListMarker(text) {
-    var t = String(text == null ? "" : text).replace(/\u00a0/g, " ");
-    if (/^[-*+] $/.test(t)) return { kind: "ul" };
-    var m = /^(\d{1,9})[.)] $/.exec(t);
-    if (m) return { kind: "ol", start: parseInt(m[1], 10) };
-    return null;
-  }
+	function placeCaret(range) {
+		var selection = window.getSelection();
+		selection.removeAllRanges();
+		selection.addRange(range);
+	}
 
-  // ---------------------------------------------------------------- BANG LENH
-  // key: mo ta to hop phim. Phim mod (Ctrl, hoac Cmd tren Mac) luon bat buoc nen khong ghi lai.
-  //   code   - dung e.code cho phim SO/DAU: giu Alt hoac doi bo go la e.key doi (Mac: Alt+1
-  //            ra "¡"), con e.code van la "Digit1".
-  //   letter - dung e.key cho phim CHU vi nguoi dung nho mat chu, khong nho vi tri.
-  //   show   - chu hien trong nhan phim tat.
-  var CMDS = [
-    // slash:false = KHONG vao menu "/". Dam va nghieng boi chu DANG CHON, khong phai thu
-    // "chen tai cho" nhu ca menu con lai; ma go "/" xong thi dau co gi dang chon. Chung van
-    // giu nut tren thanh cong cu va Ctrl+B / Ctrl+I - hai phim ai cung thuoc san.
-    { id: "bold", label: "ecmd.bold", slash: false, btn: { text: "B", style: "font-weight:700" },
-      key: { letter: "b", show: "B" },
-      wys: function (c) { exec(c, "bold"); },
-      src: function (c) { wrapTa(c, "**", "**", dich("ecmd.ph_bold")); } },
+	function caretEnd(el) {
+		try {
+			var range = document.createRange();
+			range.selectNodeContents(el);
+			range.collapse(false);
+			placeCaret(range);
+		} catch (e) {}
+	}
 
-    { id: "italic", label: "ecmd.italic", slash: false, btn: { text: "I", style: "font-style:italic" },
-      key: { letter: "i", show: "I" },
-      wys: function (c) { exec(c, "italic"); },
-      src: function (c) { wrapTa(c, "*", "*", dich("ecmd.ph_italic")); } },
+	// The li that holds the caret in the render pane. The checkbox button, Enter and Tab all use
+	// this one lookup; separate copies would drift apart.
+	function liAtCaret(wys) {
+		var selection = window.getSelection();
+		var node = selection && selection.anchorNode;
+		var el = node && (node.nodeType === 1 ? node : node.parentElement);
+		if (!el || !el.closest || !wys || !wys.contains(el)) return null;
+		return el.closest('li');
+	}
 
-    { id: "h1", label: "ecmd.h1", kw: "heading tieu de lon", btn: { text: "H1" },
-      key: { alt: true, code: "Digit1", show: "1" },
-      wys: function (c) { exec(c, "formatBlock", "H1"); },
-      src: function (c) { lineTa(c, "# "); } },
+	function wysTask(ctx) {
+		var wys = ctx.wys;
+		try {
+			wys.focus();
+		} catch (e) {}
+		var li = liAtCaret(wys);
+		// Outside a list, make the list first and then add the checkbox. The other way round,
+		// execCommand swallows the checkbox that was just inserted.
+		if (!li) {
+			try {
+				document.execCommand('insertUnorderedList');
+			} catch (e) {}
+			li = liAtCaret(wys);
+		}
+		if (!li) {
+			try {
+				document.execCommand('insertHTML', false, CB_HTML);
+			} catch (e) {}
+			return;
+		}
+		// Already a task: a second press must not add a second box.
+		if (li.classList.contains('task-item')) return;
+		li.classList.add('task-item');
+		li.insertAdjacentHTML('afterbegin', CB_HTML);
+		caretEnd(li);
+	}
 
-    { id: "h2", label: "ecmd.h2", kw: "heading tieu de", btn: { text: "H2" },
-      key: { alt: true, code: "Digit2", show: "2" },
-      wys: function (c) { exec(c, "formatBlock", "H2"); },
-      src: function (c) { lineTa(c, "## "); } },
+	// Lists in the raw source: pure helpers that node can run. The key listeners are further down,
+	// in the DOM part.
 
-    { id: "h3", label: "ecmd.h3", kw: "heading tieu de nho", btn: { text: "H3" },
-      key: { alt: true, code: "Digit3", show: "3" },
-      wys: function (c) { exec(c, "formatBlock", "H3"); },
-      src: function (c) { lineTa(c, "### "); } },
+	// Four spaces, the indent Turndown writes for a nested item.
+	var INDENT = '    ';
 
-    { id: "ul", label: "ecmd.ul", kw: "bullet danh sach list", btn: { text: "•" },
-      key: { shift: true, code: "Digit8", show: "8" },
-      wys: function (c) { exec(c, "insertUnorderedList"); },
-      src: function (c) { lineTa(c, "- "); } },
+	var TASK_LINE = /^(\s*)([-*+]) \[([ xX])\](?: (.*))?$/;
+	// The space after the bullet is required, which keeps "---" (a rule) and "-5" out.
+	var BULLET_LINE = /^(\s*)([-*+]) (.*)$/;
+	var NUMBERED_LINE = /^(\s*)(\d{1,9})([.)]) (.*)$/;
 
-    { id: "ol", label: "ecmd.ol", kw: "so thu tu numbered list", btn: { text: "1." },
-      key: { shift: true, code: "Digit7", show: "7" },
-      wys: function (c) { exec(c, "insertOrderedList"); },
-      src: function (c) { lineTa(c, "{n}. "); } },
+	// Describe the list marker of one markdown line, or return null for a line that is not a list item.
+	//   kind    'task', 'ul' or 'ol'
+	//   marker  the marker as written, indent included; the caret has to be past it to be in the text
+	//   next    the marker for the following line: tasks restart unchecked, numbers count up by one
+	// Tasks are tried before bullets because "- [ ] x" would also pass as the bullet "- x".
+	function parseListLine(line) {
+		var text = String(line == null ? '' : line).replace(/\u00a0/g, ' ');
+		var found = TASK_LINE.exec(text);
+		if (found) {
+			var indent = found[1];
+			var bullet = found[2];
+			return {
+				kind: 'task',
+				indent: indent,
+				content: found[4] || '',
+				marker: indent + bullet + ' [' + found[3] + '] ',
+				next: indent + bullet + ' [ ] ',
+			};
+		}
+		found = BULLET_LINE.exec(text);
+		if (found) {
+			var same = found[1] + found[2] + ' ';
+			return { kind: 'ul', indent: found[1], content: found[3], marker: same, next: same };
+		}
+		found = NUMBERED_LINE.exec(text);
+		if (!found) return null;
+		var number = parseInt(found[2], 10);
+		return {
+			kind: 'ol',
+			indent: found[1],
+			content: found[4],
+			marker: found[1] + found[2] + found[3] + ' ',
+			next: found[1] + (number + 1) + found[3] + ' ',
+		};
+	}
 
-    // Nut MOI: dung ngay sau hai kieu danh sach vi no cung ho danh sach.
-    { id: "task", label: "ecmd.task", kw: "task viec can lam todo o vuong tick",
-      btn: { icon: "list-todo" },
-      key: { shift: true, code: "Digit9", show: "9" },
-      wys: wysTask,
-      src: function (c) { lineTa(c, "- [ ] "); } },
+	// Whether the line starting at `lineStart` is inside a ``` or ~~~ fence, meaning an odd number
+	// of fence lines precede it.
+	function insideCodeFence(text, lineStart) {
+		var fenceCount = 0;
+		var earlier = text.slice(0, lineStart).split('\n');
+		for (var i = 0; i < earlier.length; i++) {
+			if (/^ {0,3}(```|~~~)/.test(earlier[i])) fenceCount++;
+		}
+		return fenceCount % 2 === 1;
+	}
 
-    { id: "quote", label: "ecmd.quote", kw: "blockquote trich", btn: { icon: "quote" },
-      // Ctrl+Shift+. de nho: Shift+. chinh la ky tu ">" cua markdown trich dan.
-      key: { shift: true, code: "Period", show: "." },
-      wys: function (c) { exec(c, "formatBlock", "BLOCKQUOTE"); },
-      src: function (c) { lineTa(c, "> "); } },
+	function isCaretIndex(pos, length) {
+		return typeof pos === 'number' && pos === Math.floor(pos) && pos >= 0 && pos <= length;
+	}
 
-    { id: "code", label: "ecmd.code", kw: "ma nguon inline", btn: { text: "</>" },
-      key: { letter: "e", show: "E" },
-      wys: function (c) { exec(c, "insertHTML", "<code>code</code>"); },
-      src: function (c) { wrapTa(c, "`", "`", "code"); } },
+	// Enter in the source textarea. Gives an edit {s, e, text}: replace [s, e) with text and leave
+	// the caret after it. null means the browser should just insert its own newline.
+	function continueList(value, pos) {
+		var text = String(value == null ? '' : value);
+		if (!isCaretIndex(pos, text.length)) return null;
+		var lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+		var lineEnd = text.indexOf('\n', pos);
+		if (lineEnd < 0) lineEnd = text.length;
+		// Inside a code block "- a" is code, not a list item.
+		if (insideCodeFence(text, lineStart)) return null;
+		var item = parseListLine(text.slice(lineStart, lineEnd));
+		// No list here, or the caret still sits inside the marker.
+		if (!item || pos - lineStart < item.marker.length) return null;
+		// A line holding only a marker: Enter clears the marker, which is how one leaves the list.
+		if (!item.content.trim()) return { s: lineStart, e: lineEnd, text: '' };
+		return { s: pos, e: pos, text: '\n' + item.next };
+	}
 
-    { id: "link", label: "ecmd.link", kw: "lien ket url", btn: { icon: "link" },
-      key: { letter: "k", show: "K" },
-      run: function (c) {
-        var u = prompt("URL:", "https://");
-        if (!u) return;
-        if (c.mode() === "wys") exec(c, "createLink", u); else wrapTa(c, "[", "](" + u + ")", dich("ecmd.ph_text"));
-      } },
+	// Shift whole lines by one indent (or back by up to one). Gives the new block and the change
+	// in length of its first line and of the whole block.
+	function shiftBlock(block, outdent) {
+		var firstChange = 0;
+		var totalChange = 0;
+		var shifted = block.split('\n').map(function (line, index) {
+			var change;
+			if (outdent) {
+				var lead = /^( {1,4}|\t)/.exec(line);
+				change = lead ? -lead[1].length : 0;
+				if (lead) line = line.slice(lead[1].length);
+			} else {
+				change = INDENT.length;
+				line = INDENT + line;
+			}
+			if (index === 0) firstChange = change;
+			totalChange += change;
+			return line;
+		});
+		return { text: shifted.join('\n'), first: firstChange, total: totalChange };
+	}
 
-    // Insert an image (note-images.js compresses it, uploads it to images/ and embeds ![[..]]). No keyboard shortcut:
-    // Ctrl+Shift+I opens devtools everywhere and Cmd+Option+I does on macOS. Toolbar button,
-    // "/image" and paste cover it.
-    { id: "image", label: "ecmd.image", kw: "chen anh hinh image picture photo", btn: { icon: "image" },
-      run: function (c) {
-        var NI = (typeof window !== "undefined") && window.NaotaNoteImages;
-        if (NI && NI.pickFiles) NI.pickFiles(c);
-      } },
+	// Tab and Shift+Tab in the source textarea. Gives {s, e, text, selS, selE}: replace [s, e)
+	// with text, then select [selS, selE). null means there is nothing to do.
+	//   - On a list line, or with several lines selected, whole lines move by 4 spaces.
+	//   - On a plain line with just a caret, 4 spaces are typed at the caret like any editor does.
+	function indentLines(value, s, e, outdent) {
+		var text = String(value == null ? '' : value);
+		if (typeof s !== 'number' || typeof e !== 'number') return null;
+		if (s < 0 || e > text.length || s > e) return null;
+		var lineStart = text.lastIndexOf('\n', s - 1) + 1;
+		// A selection that ends right at the start of a line does not take that line along.
+		var lastChar = e > s && text.charAt(e - 1) === '\n' ? e - 1 : e;
+		var lineEnd = text.indexOf('\n', lastChar);
+		if (lineEnd < 0) lineEnd = text.length;
+		var block = text.slice(lineStart, lineEnd);
+		if (!outdent && s === e && !parseListLine(block)) {
+			var after = s + INDENT.length;
+			return { s: s, e: s, text: INDENT, selS: after, selE: after };
+		}
+		var moved = shiftBlock(block, outdent);
+		if (!moved.total) return null;
+		// When the selection began at the line start, the new indent stays inside it.
+		var keepsLineStart = s === lineStart && s !== e;
+		return {
+			s: lineStart,
+			e: lineEnd,
+			text: moved.text,
+			selS: keepsLineStart ? lineStart : Math.max(lineStart, s + moved.first),
+			selE: Math.max(lineStart, e + moved.total),
+		};
+	}
 
-    { id: "hr", label: "ecmd.hr", kw: "duong ke ngan cach", btn: { text: "―" },
-      wys: function (c) { exec(c, "insertHorizontalRule"); },
-      src: function (c) { insTa(c, "\n---\n"); } },
-  ];
+	// A marker typed at the start of a paragraph in the render pane turns it into a list:
+	// "-", "*" or "+" gives bullets, "1." or "3)" a numbered list starting at that number.
+	// null when the text is not such a marker.
+	function typedListMarker(text) {
+		var typed = String(text == null ? '' : text).replace(/\u00a0/g, ' ');
+		if (/^[-*+] $/.test(typed)) return { kind: 'ul' };
+		var numbered = /^(\d{1,9})[.)] $/.exec(typed);
+		if (!numbered) return null;
+		return { kind: 'ol', start: parseInt(numbered[1], 10) };
+	}
 
-  // ---------------------------------------------------------------- ham thuan (test duoc)
-  function keyLabel(c) {
-    if (!c || !c.key) return "";
-    var p = [MAC ? "Cmd" : "Ctrl"];
-    if (c.key.shift) p.push("Shift");
-    if (c.key.alt) p.push(MAC ? "Opt" : "Alt");
-    p.push(c.key.show);
-    return p.join("+");
-  }
+	// The command table.
+	// key describes the shortcut. The platform modifier (Ctrl, or Cmd on a Mac) is always needed,
+	// so it is not written down.
+	//   code    matched against e.code, for digits and punctuation: with Alt held or another layout
+	//           e.key changes (Alt+1 gives a symbol on a Mac) while e.code stays "Digit1".
+	//   letter  matched against e.key, for letters, because people remember the letter, not its place.
+	//   show    the character shown in the shortcut label.
+	// slash: false keeps a command out of the "/" menu. Bold and italic act on the SELECTED text
+	// instead of inserting at the caret like the rest, and after typing "/" nothing is selected.
+	// They keep their toolbar buttons and Ctrl+B / Ctrl+I, which everybody knows anyway.
+	var CMDS = [
+		{
+			id: 'bold',
+			label: 'ecmd.bold',
+			slash: false,
+			btn: { text: 'B', style: 'font-weight:700' },
+			key: { letter: 'b', show: 'B' },
+			wys: function (ctx) {
+				exec(ctx, 'bold');
+			},
+			src: function (ctx) {
+				wrapTa(ctx, '**', '**', dich('ecmd.ph_bold'));
+			},
+		},
+		{
+			id: 'italic',
+			label: 'ecmd.italic',
+			slash: false,
+			btn: { text: 'I', style: 'font-style:italic' },
+			key: { letter: 'i', show: 'I' },
+			wys: function (ctx) {
+				exec(ctx, 'italic');
+			},
+			src: function (ctx) {
+				wrapTa(ctx, '*', '*', dich('ecmd.ph_italic'));
+			},
+		},
+		heading(1, 'heading tieu de lon'),
+		heading(2, 'heading tieu de'),
+		heading(3, 'heading tieu de nho'),
+		{
+			id: 'ul',
+			label: 'ecmd.ul',
+			kw: 'bullet danh sach list',
+			btn: { text: '•' },
+			key: { shift: true, code: 'Digit8', show: '8' },
+			wys: function (ctx) {
+				exec(ctx, 'insertUnorderedList');
+			},
+			src: function (ctx) {
+				lineTa(ctx, '- ');
+			},
+		},
+		{
+			id: 'ol',
+			label: 'ecmd.ol',
+			kw: 'so thu tu numbered list',
+			btn: { text: '1.' },
+			key: { shift: true, code: 'Digit7', show: '7' },
+			wys: function (ctx) {
+				exec(ctx, 'insertOrderedList');
+			},
+			src: function (ctx) {
+				lineTa(ctx, '{n}. ');
+			},
+		},
+		// Placed right after the two list kinds because a task list is one of the family.
+		{
+			id: 'task',
+			label: 'ecmd.task',
+			kw: 'task viec can lam todo o vuong tick',
+			btn: { icon: 'list-todo' },
+			key: { shift: true, code: 'Digit9', show: '9' },
+			wys: wysTask,
+			src: function (ctx) {
+				lineTa(ctx, '- [ ] ');
+			},
+		},
+		{
+			id: 'quote',
+			label: 'ecmd.quote',
+			kw: 'blockquote trich',
+			btn: { icon: 'quote' },
+			// Ctrl+Shift+. is easy to remember: Shift+. types ">", the markdown quote mark.
+			key: { shift: true, code: 'Period', show: '.' },
+			wys: function (ctx) {
+				exec(ctx, 'formatBlock', 'BLOCKQUOTE');
+			},
+			src: function (ctx) {
+				lineTa(ctx, '> ');
+			},
+		},
+		{
+			id: 'code',
+			label: 'ecmd.code',
+			kw: 'ma nguon inline',
+			btn: { text: '</>' },
+			key: { letter: 'e', show: 'E' },
+			wys: function (ctx) {
+				exec(ctx, 'insertHTML', '<code>code</code>');
+			},
+			src: function (ctx) {
+				wrapTa(ctx, '`', '`', 'code');
+			},
+		},
+		{
+			id: 'link',
+			label: 'ecmd.link',
+			kw: 'lien ket url',
+			btn: { icon: 'link' },
+			key: { letter: 'k', show: 'K' },
+			run: function (ctx) {
+				var url = prompt('URL:', 'https://');
+				if (!url) return;
+				if (ctx.mode() === 'wys') exec(ctx, 'createLink', url);
+				else wrapTa(ctx, '[', '](' + url + ')', dich('ecmd.ph_text'));
+			},
+		},
+		// Image insert: note-images.js compresses the file, uploads it to images/ and embeds
+		// ![[..]]. There is deliberately no shortcut, since Ctrl+Shift+I (and Cmd+Option+I on
+		// macOS) opens the developer tools. The button, "/image" and pasting cover it.
+		{
+			id: 'image',
+			label: 'ecmd.image',
+			kw: 'chen anh hinh image picture photo',
+			btn: { icon: 'image' },
+			run: function (ctx) {
+				var images = typeof window !== 'undefined' && window.NaotaNoteImages;
+				if (images && images.pickFiles) images.pickFiles(ctx);
+			},
+		},
+		{
+			id: 'hr',
+			label: 'ecmd.hr',
+			kw: 'duong ke ngan cach',
+			btn: { text: '―' },
+			wys: function (ctx) {
+				exec(ctx, 'insertHorizontalRule');
+			},
+			src: function (ctx) {
+				insTa(ctx, '\n---\n');
+			},
+		},
+	];
 
-  // Doi phim vua bam -> lenh. Tra null neu khong khop lenh nao.
-  function matchCmd(e) {
-    if (!e || !(e.ctrlKey || e.metaKey)) return null;
-    for (var i = 0; i < CMDS.length; i++) {
-      var c = CMDS[i];
-      if (!c.key) continue;
-      if (!!c.key.shift !== !!e.shiftKey) continue;
-      if (!!c.key.alt !== !!e.altKey) continue;
-      if (c.key.code) { if (e.code !== c.key.code) continue; }
-      else if (c.key.letter) { if (String(e.key || "").toLowerCase() !== c.key.letter) continue; }
-      else continue;
-      return c;
-    }
-    return null;
-  }
+	// The three headings differ only in their level.
+	function heading(level, keywords) {
+		var name = 'H' + level;
+		var hashes = '#'.repeat(level) + ' ';
+		return {
+			id: 'h' + level,
+			label: 'ecmd.h' + level,
+			kw: keywords,
+			btn: { text: name },
+			key: { alt: true, code: 'Digit' + level, show: String(level) },
+			wys: function (ctx) {
+				exec(ctx, 'formatBlock', name);
+			},
+			src: function (ctx) {
+				lineTa(ctx, hashes);
+			},
+		};
+	}
 
-  function bo_dau(s) {
-    return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "")
-      .replace(/\u0111/g, "d").replace(/\u0110/g, "D").toLowerCase();
-  }
-  // Cac lenh duoc bay trong menu "/". Loc san theo slash !== false, nen bo/them mot lenh khoi
-  // menu chi la sua ĐUNG mot chO trong bang CMDS.
-  function menuCmds() {
-    return CMDS.filter(function (c) { return c.slash !== false; });
-  }
-  // Loc menu "/" theo chu vua go. Go khong dau van ra ("tieu de" khop "Tiêu đề 1").
-  function filterCmds(q) {
-    var ds = menuCmds();
-    var t = bo_dau(q).trim();
-    if (!t) return ds;
-    return ds.filter(function (c) {
-      // KHONG tim tren c.label nua: truong do giu MA KHOA i18n ("ecmd.bold"), nen
-      // moi lenh deu chua chuoi "ecmd." va go mot chu bat ky trong {e,c,m,d,.} la khop het,
-      // tuc bo loc mat tac dung. nhan(c) moi la chu that da dich.
-      return (bo_dau(nhan(c)) + " " + c.id + " " + (c.kw || "")).indexOf(t) !== -1;
-    });
-  }
-  // Dau "/" chi mo menu khi no MO DAU mot tu (dau dong hoac sau khoang trang). Nho vay
-  // "12/2026", "và/hoặc", duong dan "a/b" go binh thuong khong bung menu.
-  function slashTrigger(truoc) {
-    return /(^|\s)$/.test(String(truoc == null ? "" : truoc).replace(/ /g, " "));
-  }
+	// Pure helpers (tested under node)
 
-  function run(id, ctx) {
-    var c = null;
-    for (var i = 0; i < CMDS.length; i++) if (CMDS[i].id === id) { c = CMDS[i]; break; }
-    if (!c || !ctx) return false;
-    if (c.run) { c.run(ctx); return true; }
-    if (ctx.mode() === "wys") { if (c.wys) c.wys(ctx); }
-    else if (c.src) c.src(ctx);
-    return true;
-  }
+	function keyLabel(c) {
+		if (!c || !c.key) return '';
+		var parts = [IS_MAC ? 'Cmd' : 'Ctrl'];
+		if (c.key.shift) parts.push('Shift');
+		if (c.key.alt) parts.push(IS_MAC ? 'Opt' : 'Alt');
+		parts.push(c.key.show);
+		return parts.join('+');
+	}
 
-  var api = {
-    CMDS: CMDS, run: run, keyLabel: keyLabel, matchCmd: matchCmd,
-    menuCmds: menuCmds, filterCmds: filterCmds, slashTrigger: slashTrigger, esc: esc,
-    parseListLine: parseListLine, continueList: continueList, indentLines: indentLines, typedListMarker: typedListMarker,
-    // Nhan nut cho thanh cong cu: SVG neu co icon, chu da escape neu la chu thuan.
-    btnHtml: function (c) { return c.btn.icon ? ic(c.btn.icon) : esc(c.btn.text); },
-    btnTitle: function (c) { var k = keyLabel(c); return nhan(c) + (k ? " (" + k + ")" : ""); },
-  };
+	function keyFits(shortcut, e) {
+		if (Boolean(shortcut.shift) !== Boolean(e.shiftKey)) return false;
+		if (Boolean(shortcut.alt) !== Boolean(e.altKey)) return false;
+		if (shortcut.code) return e.code === shortcut.code;
+		if (shortcut.letter) return String(e.key || '').toLowerCase() === shortcut.letter;
+		return false;
+	}
 
-  // ---------------------------------------------------------------- phan DOM
-  if (typeof document !== "undefined") {
-    // Tim khung soan tu event. Lam o tang document nhu task-suggest.js: khong phai goi lap
-    // dat o tung noi mo editor, editor moi nao dung dung lop .ne-wys / .ne-src la co ngay.
-    function ctxTu(target) {
-      if (!target || !target.closest) return null;
-      var wys = target.closest(".ne-wys");
-      if (wys) {
-        var src = wys.parentElement ? wys.parentElement.querySelector(".ne-src textarea") : null;
-        return { mode: function () { return "wys"; }, wys: wys, ta: src };
-      }
-      var ta = target.closest(".ne-src") ? target : null;
-      if (ta && ta.tagName === "TEXTAREA") {
-        var pane = ta.closest(".ne-panes");
-        return { mode: function () { return "source"; }, ta: ta,
-                 wys: pane ? pane.querySelector(".ne-wys") : null };
-      }
-      return null;
-    }
-    // note-images.js SHARES this editor lookup instead of keeping a second copy.
-    api.contextFor = ctxTu;
+	// The command a key press stands for, or null.
+	function matchCmd(e) {
+		if (!e || !(e.ctrlKey || e.metaKey)) return null;
+		for (var i = 0; i < CMDS.length; i++) {
+			if (CMDS[i].key && keyFits(CMDS[i].key, e)) return CMDS[i];
+		}
+		return null;
+	}
 
-    // ----- phim tat -----
-    document.addEventListener("keydown", function (e) {
-      var c = matchCmd(e);
-      if (!c) return;
-      var ctx = ctxTu(e.target);
-      if (!ctx) return;
-      e.preventDefault();
-      e.stopPropagation();
-      run(c.id, ctx);
-    }, true);
+	function foldAccents(s) {
+		return String(s == null ? '' : s)
+			.normalize('NFD')
+			.replace(/[\u0300-\u036f]/g, '')
+			.replace(/\u0111/g, 'd')
+			.replace(/\u0110/g, 'D')
+			.toLowerCase();
+	}
 
-    // ----- menu go "/" (chi trong ban render dang sua) -----
-    var pop = null, mItems = [], mSel = 0, mNode = null, mOff = -1, mCtx = null, mQuery = "";
+	// The commands listed in the "/" menu. Filtering on slash !== false means taking a command out
+	// of the menu is a change in exactly one place, the CMDS table.
+	function menuCmds() {
+		return CMDS.filter(function (c) {
+			return c.slash !== false;
+		});
+	}
 
-    function dongMenu() {
-      if (pop) { pop.remove(); pop = null; }
-      mItems = []; mSel = 0; mNode = null; mOff = -1; mCtx = null; mQuery = "";
-    }
-    function veMenu() {
-      pop.innerHTML = mItems.map(function (c, i) {
-        return '<div class="ec-item' + (i === mSel ? " sel" : "") + '" data-i="' + i + '">' +
-          '<span class="ec-ic">' + api.btnHtml(c) + "</span>" +
-          '<span class="ec-lb">' + esc(nhan(c)) + "</span>" +
-          '<span class="ec-key">' + esc(keyLabel(c)) + "</span></div>";
-      }).join("");
-      // Menu co the dai hon khung -> keo muc dang chon vao tam nhin, khong thi bam mui ten
-      // xuong toi muc khuat la nguoi dung khong con thay minh dang o dau.
-      try {
-        var el = pop.querySelector(".ec-item.sel");
-        if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
-      } catch (e) {}
-    }
-    function moMenu() {
-      if (!pop) {
-        pop = document.createElement("div");
-        pop.className = "ec-pop";
-        document.body.appendChild(pop);
-        pop.addEventListener("mousedown", function (e) { e.preventDefault(); });  // giu caret
-        pop.addEventListener("click", function (e) {
-          var it = e.target.closest(".ec-item");
-          if (it) chon(+it.dataset.i);
-        });
-      }
-      veMenu();
-      try {
-        var s = window.getSelection();
-        var r = s.getRangeAt(0).getBoundingClientRect();
-        var left = r.left || 0, top = r.bottom || 0;
-        if (!left && !top && s.anchorNode) {
-          var el = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
-          if (el && el.getBoundingClientRect) { var b = el.getBoundingClientRect(); left = b.left; top = b.bottom; }
-        }
-        pop.style.left = Math.max(8, Math.min(left, window.innerWidth - 280)) + "px";
-        pop.style.top = Math.min(top + 4, window.innerHeight - 300) + "px";
-      } catch (e) {}
-    }
-    // Xoa doan "/tu-dang-go" roi moi chay lenh, khong thi chu "/" con nam lai trong note.
-    //
-    // Cho chet nguoi: go "/" o mot dong TRONG thi text node chi chua moi dau "/". Xoa xong no
-    // RONG, va Chromium don luon node rong -> range vua dat vao no chet theo, caret roi ve the
-    // boc (.ne-wys). Luc do execCommand("formatBlock") van tra ve true nhung KHONG lam gi ca,
-    // vi no khong biet dang dung o khoi nao. Trieu chung: chon "Tiêu đề 3" xong khong ra gi.
-    // Nen phai bam lai vao node CON SONG: uu tien chinh text node, khong thi khoi cha cua no.
-    function xoaChuSlash() {
-      try {
-        var s = window.getSelection();
-        var het = (s && s.rangeCount && s.anchorNode === mNode) ? s.anchorOffset : mNode.length;
-        var khoi = mNode.parentNode;                 // nhớ khối cha TRƯỚC khi xoá
-        var r = document.createRange();
-        r.setStart(mNode, mOff); r.setEnd(mNode, Math.max(mOff, het));
-        r.deleteContents();
-        var c = document.createRange();
-        if (mNode.isConnected && mNode.parentNode) c.setStart(mNode, Math.min(mOff, mNode.length));
-        else if (khoi && khoi.isConnected) c.selectNodeContents(khoi);
-        else return;
-        c.collapse(true);
-        s.removeAllRanges(); s.addRange(c);
-      } catch (e) {}
-    }
-    function chon(i) {
-      var c = mItems[i], ctx = mCtx;
-      if (!c || !ctx) { dongMenu(); return; }
-      xoaChuSlash();
-      dongMenu();
-      run(c.id, ctx);
-    }
+	// Narrow the "/" menu to what was typed; typing without accents works ("tieu de" finds "Tiêu đề 1").
+	// The search runs over the TRANSLATED label, never c.label: that field is an i18n key
+	// ("ecmd.bold"), so every command would contain "ecmd." and any of those letters would match
+	// everything, which made the filter useless.
+	function filterCmds(q) {
+		var listed = menuCmds();
+		var wanted = foldAccents(q).trim();
+		if (!wanted) return listed;
+		return listed.filter(function (c) {
+			var haystack = foldAccents(labelOf(c)) + ' ' + c.id + ' ' + (c.kw || '');
+			return haystack.indexOf(wanted) !== -1;
+		});
+	}
 
-    // Phim DIEU HUONG da do keydown lo tron ven. Phai chan o day, khong thi moi lan bam mui
-    // ten la keyup chay tiep xuong duoi roi dat lai mSel = 0 -> vet chon bat nguoc len dau,
-    // khong di xuong duoc (loi da gap).
-    var PHIM_DIEU_HUONG = { ArrowDown: 1, ArrowUp: 1, Enter: 1, Tab: 1, Escape: 1 };
+	// "/" opens the menu only at the start of a word (line start or after whitespace), so dates
+	// like "12/2026", "và/hoặc" and paths like "a/b" type normally.
+	function slashTrigger(textBefore) {
+		var text = String(textBefore == null ? '' : textBefore).replace(/\u00a0/g, ' ');
+		return /(^|\s)$/.test(text);
+	}
 
-    document.addEventListener("keyup", function (e) {
-      if (pop && PHIM_DIEU_HUONG[e.key]) return;
-      var ctx = ctxTu(e.target);
-      if (!ctx || ctx.mode() !== "wys") { if (pop) dongMenu(); return; }
-      var s = window.getSelection();
-      if (!s || !s.rangeCount || !s.isCollapsed) { if (pop) dongMenu(); return; }
-      var node = s.anchorNode;
+	function findCmd(id) {
+		for (var i = 0; i < CMDS.length; i++) {
+			if (CMDS[i].id === id) return CMDS[i];
+		}
+		return null;
+	}
 
-      // Menu dang mo ma caret da roi khoi cho cu (nhay sang dong khac, xoa mat dau "/") thi
-      // dong lai. Dong xong VAN xet tiep phim vua go, vi chinh no co the la dau "/" mo menu
-      // MOI o cho moi - tra ve luon thi lan go do bi nuot, phai go "/" hai lan moi ra menu.
-      if (pop && !(node === mNode && mNode.textContent.charAt(mOff) === "/" && s.anchorOffset > mOff)) {
-        dongMenu();
-      }
-      if (!pop) {
-        if (e.key !== "/") return;
-        if (!node || node.nodeType !== 3) return;                 // "/" phai nam trong text node
-        var off = s.anchorOffset - 1;
-        if (off < 0 || node.textContent.charAt(off) !== "/") return;
-        if (!slashTrigger(node.textContent.slice(0, off))) return;
-        mNode = node; mOff = off; mCtx = ctx; mQuery = ""; mItems = filterCmds(""); mSel = 0;
-        moMenu();
-        return;
-      }
-      var q = mNode.textContent.slice(mOff + 1, s.anchorOffset);
-      if (/\s/.test(q)) { dongMenu(); return; }                   // go khoang trang -> thoi tim
-      // Chu go THAT SU doi moi loc lai va nhay ve muc dau. Phim nao khong doi chu (Shift,
-      // Ctrl, mui ten trai/phai...) thi de nguyen vet chon nguoi dung dang nham.
-      if (q === mQuery) return;
-      mQuery = q;
-      mItems = filterCmds(q); mSel = 0;
-      if (!mItems.length) { dongMenu(); return; }
-      veMenu();
-    });
+	function run(id, ctx) {
+		var command = findCmd(id);
+		if (!command || !ctx) return false;
+		if (command.run) {
+			command.run(ctx);
+		} else if (ctx.mode() === 'wys') {
+			if (command.wys) command.wys(ctx);
+		} else if (command.src) {
+			command.src(ctx);
+		}
+		return true;
+	}
 
-    // Dieu huong menu. Capture + stopImmediate de Enter/Esc khong roi xuong editor.
-    document.addEventListener("keydown", function (e) {
-      if (!pop) return;
-      if (e.key === "ArrowDown") { mSel = (mSel + 1) % mItems.length; veMenu(); e.preventDefault(); e.stopImmediatePropagation(); }
-      else if (e.key === "ArrowUp") { mSel = (mSel - 1 + mItems.length) % mItems.length; veMenu(); e.preventDefault(); e.stopImmediatePropagation(); }
-      else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); e.stopImmediatePropagation(); chon(mSel); }
-      else if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); dongMenu(); }
-    }, true);
+	var api = {
+		CMDS: CMDS,
+		run: run,
+		keyLabel: keyLabel,
+		matchCmd: matchCmd,
+		menuCmds: menuCmds,
+		filterCmds: filterCmds,
+		slashTrigger: slashTrigger,
+		esc: esc,
+		parseListLine: parseListLine,
+		continueList: continueList,
+		indentLines: indentLines,
+		typedListMarker: typedListMarker,
+		// What a toolbar button shows: the SVG when it has an icon, else its escaped text.
+		btnHtml: function (c) {
+			return c.btn.icon ? ic(c.btn.icon) : esc(c.btn.text);
+		},
+		btnTitle: function (c) {
+			var shortcut = keyLabel(c);
+			return labelOf(c) + (shortcut ? ' (' + shortcut + ')' : '');
+		},
+	};
 
-    document.addEventListener("mousedown", function (e) {
-      if (pop && !e.target.closest(".ec-pop")) dongMenu();
-    });
+	// The DOM part
+	if (typeof document !== 'undefined') {
+		// Work out which editor an event happened in. Listening on document (as task-suggest.js
+		// does) means no editor needs its own setup: anything using the .ne-wys / .ne-src classes works.
+		function editorContext(target) {
+			if (!target || !target.closest) return null;
+			var wys = target.closest('.ne-wys');
+			if (wys) {
+				var host = wys.parentElement;
+				return {
+					mode: function () {
+						return 'wys';
+					},
+					wys: wys,
+					ta: host ? host.querySelector('.ne-src textarea') : null,
+				};
+			}
+			if (!target.closest('.ne-src') || target.tagName !== 'TEXTAREA') return null;
+			var panes = target.closest('.ne-panes');
+			return {
+				mode: function () {
+					return 'source';
+				},
+				ta: target,
+				wys: panes ? panes.querySelector('.ne-wys') : null,
+			};
+		}
+		// note-images.js uses this same lookup rather than keeping a copy of its own.
+		api.contextFor = editorContext;
 
-    // ----- Enter continues list / task lines, Tab indents, typing "- " makes a list -----
-    // Render pane (.ne-wys): Chromium continues bullets and numbered lists on Enter BY ITSELF, so
-    // only tasks need help (the new li has no checkbox) plus leaving an empty task. In the raw
-    // source pane we do everything ourselves.
+		// Keyboard shortcuts
+		document.addEventListener(
+			'keydown',
+			function (e) {
+				var command = matchCmd(e);
+				if (!command) return;
+				var ctx = editorContext(e.target);
+				if (!ctx) return;
+				e.preventDefault();
+				e.stopPropagation();
+				run(command.id, ctx);
+			},
+			true,
+		);
 
-    // Edit the textarea through execCommand so Ctrl+Z can undo it; a browser that refuses gets the
-    // value written directly plus an "input" event so the dirty mark and autosave still notice.
-    function editTextarea(ta, ed) {
-      try { ta.focus(); } catch (x) {}
-      ta.selectionStart = ed.s; ta.selectionEnd = ed.e;
-      var ok = false;
-      try { ok = document.execCommand("insertText", false, ed.text); } catch (x) {}
-      if (!ok) {
-        ta.value = ta.value.slice(0, ed.s) + ed.text + ta.value.slice(ed.e);
-        ta.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-      var a = ed.selS != null ? ed.selS : ed.s + ed.text.length;
-      var b = ed.selE != null ? ed.selE : a;
-      ta.selectionStart = a; ta.selectionEnd = b;
-    }
-    function markEdited(wys) {
-      try { wys.dispatchEvent(new Event("input", { bubbles: true })); } catch (x) {}
-    }
-    // Moving a node in the DOM pulls the selection range back to the parent node. Remember the
-    // caret by text node (the node survives the move) and put it back afterwards.
-    function saveCaret() {
-      var s = window.getSelection();
-      return (s && s.rangeCount) ? { n: s.anchorNode, o: s.anchorOffset } : null;
-    }
-    function restoreCaret(c) {
-      if (!c || !c.n || !c.n.isConnected) return;
-      try {
-        var r = document.createRange(); r.setStart(c.n, c.o); r.collapse(true);
-        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
-      } catch (x) {}
-    }
-    function isList(el) { return !!el && (el.tagName === "UL" || el.tagName === "OL"); }
-    function checkboxOf(li) {
-      for (var c = li.firstElementChild; c; c = c.nextElementSibling) {
-        if (c.tagName === "INPUT" && c.classList.contains("md-cb")) return c;
-      }
-      return null;
-    }
-    // An li with no text of its own (the checkbox and sub-lists are ignored)
-    function liIsEmpty(li) {
-      var t = "";
-      for (var c = li.firstChild; c; c = c.nextSibling) {
-        if (c.nodeType === 3) t += c.textContent;
-        else if (c.nodeType === 1 && !isList(c) && c.tagName !== "INPUT" && c.tagName !== "BR") t += c.textContent;
-      }
-      return !t.replace(/[\s\u00a0\u200b]/g, "");
-    }
-    function caretAfterCheckbox(li) {
-      var cb = checkboxOf(li);
-      var next = cb && cb.nextSibling;
-      try {
-        var r = document.createRange();
-        if (next && next.nodeType === 3) r.setStart(next, Math.min(1, next.length));
-        else if (cb) r.setStartAfter(cb);
-        else r.setStart(li, 0);
-        r.collapse(true);
-        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
-      } catch (x) {}
-    }
-    // Turn an li into an unchecked task. One that already has a checkbox is left alone (idempotent).
-    function addCheckbox(li) {
-      if (!li || li.tagName !== "LI" || checkboxOf(li)) return false;
-      li.classList.add("task-item");
-      // Chromium copies the old li's classes onto the new one: continuing from a done task would
-      // give the new task the strike-through of a finished one.
-      li.classList.remove("task-done");
-      // Enter mid-line: the text that moves down carries its leading space (Chromium turns it into
-      // nbsp); left in place it saves as "- [ ]  text" with one space too many.
-      var first = li.firstChild;
-      if (first && first.nodeType === 3) first.textContent = first.textContent.replace(/^[ \u00a0]+/, "");
-      li.insertAdjacentHTML("afterbegin", CB_HTML);
-      return true;
-    }
-    // Runs AFTER Chromium split the li. before = the li right above the old li when the key was pressed.
-    function fillNewTask(wys, before) {
-      var li = liAtCaret(wys);
-      if (!li) return;
-      if (addCheckbox(li)) caretAfterCheckbox(li);
-      // Enter at the START of a line: Chromium pushes the new line ABOVE and the caret stays on the
-      // old one. That new line sits between "before" and the li holding the caret.
-      var above = li.previousElementSibling;
-      if (above && above !== before && above.tagName === "LI") addCheckbox(above);
-      markEdited(wys);
-    }
-    // Empty task + Enter: drop the checkbox, then a sub-item moves out one level and a top-level
-    // item becomes a plain paragraph. Returns true when handled (the browser's Enter is blocked).
-    function exitList(li) {
-      var cb = checkboxOf(li);
-      if (cb) { var next = cb.nextSibling; cb.remove(); if (next && next.nodeType === 3 && /^[ \u00a0]$/.test(next.textContent)) next.remove(); }
-      li.classList.remove("task-item", "task-done");
-      if (!li.firstChild) li.appendChild(document.createElement("br"));
-      try { var r = document.createRange(); r.setStart(li, 0); r.collapse(true); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); } catch (x) {}
-      if (outdentLi(li)) return true;
-      var list = li.parentNode;
-      try { document.execCommand(list && list.tagName === "OL" ? "insertOrderedList" : "insertUnorderedList"); } catch (x) {}
-      return true;
-    }
-    // Tab in an li: move it into the sub-list of the li right above. Done by hand rather than with
-    // execCommand's indent because Chromium puts the sub <ul> NEXT TO the <li> (not INSIDE it),
-    // which Turndown does not read as indentation, so the sub-item falls back a level on save.
-    function indentLi(li) {
-      var above = li.previousElementSibling, list = li.parentNode;
-      if (!above || above.tagName !== "LI" || !isList(list)) return false;
-      var c = saveCaret();
-      var sub = above.lastElementChild;
-      if (!isList(sub) || sub.tagName !== list.tagName) {
-        sub = document.createElement(list.tagName);
-        above.appendChild(sub);
-      }
-      sub.appendChild(li);
-      restoreCaret(c);
-      return true;
-    }
-    // Shift+Tab: move the li out one level, right after its parent li. The li items AFTER it in the
-    // same sub-list follow it down as its children, so the top-to-bottom order does not change.
-    function outdentLi(li) {
-      var list = li.parentNode, parentLi = list && list.parentNode;
-      if (!isList(list) || !parentLi || parentLi.tagName !== "LI") return false;
-      var c = saveCaret();
-      if (li.nextElementSibling) {
-        var sub = li.lastElementChild;
-        if (!isList(sub) || sub.tagName !== list.tagName) {
-          sub = document.createElement(list.tagName);
-          li.appendChild(sub);
-        }
-        while (li.nextSibling) sub.appendChild(li.nextSibling);
-      }
-      parentLi.parentNode.insertBefore(li, parentLi.nextSibling);
-      if (!list.firstElementChild) list.remove();
-      restoreCaret(c);
-      return true;
-    }
-    function yieldKey(e) {
-      if (e.isComposing || e.keyCode === 229) return true;     // an IME (e.g. Vietnamese) is committing text
-      if (pop || document.querySelector(".ts-pop")) return true; // the "/" menu or the task suggestion menu
-      return false;
-    }
+		// The "/" menu, only in the editable render pane.
+		// menu.node and menu.at locate the "/" that opened it; menu.typed is the filter text so far.
+		var pop = null;
+		var menu = { items: [], picked: 0, node: null, at: -1, ctx: null, typed: '' };
 
-    document.addEventListener("keydown", function (e) {
-      if (e.key !== "Enter" || e.defaultPrevented) return;
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (pop || document.querySelector(".ts-pop")) return;
-      var ctx = ctxTu(e.target);
-      if (!ctx) return;
-      if (ctx.mode() === "source") {
-        var ta = ctx.ta;
-        if (!ta || ta.selectionStart !== ta.selectionEnd) return;
-        var ed = continueList(ta.value, ta.selectionStart);
-        if (!ed) return;
-        e.preventDefault();
-        editTextarea(ta, ed);
-        return;
-      }
-      var s = window.getSelection();
-      if (!s || !s.isCollapsed) return;
-      var li = liAtCaret(ctx.wys);
-      if (!li || !li.classList.contains("task-item")) return;  // bullet/number: Chromium continues it
-      if (liIsEmpty(li)) { if (exitList(li)) { e.preventDefault(); markEdited(ctx.wys); } return; }
-      var before = li.previousElementSibling, wys = ctx.wys;
-      setTimeout(function () { fillNewTask(wys, before); }, 0);
-    }, true);
+		function closeMenu() {
+			if (pop) {
+				pop.remove();
+				pop = null;
+			}
+			menu = { items: [], picked: 0, node: null, at: -1, ctx: null, typed: '' };
+		}
 
-    document.addEventListener("keydown", function (e) {
-      if (e.key !== "Tab" || e.defaultPrevented) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || yieldKey(e)) return;
-      var ctx = ctxTu(e.target);
-      if (!ctx) return;
-      if (ctx.mode() === "source") {
-        var ta = ctx.ta;
-        if (!ta) return;
-        // Block Tab even with nothing to outdent: by default focus would jump out of the editor.
-        e.preventDefault();
-        var ed = indentLines(ta.value, ta.selectionStart, ta.selectionEnd, e.shiftKey);
-        if (ed) editTextarea(ta, ed);
-        return;
-      }
-      var li = liAtCaret(ctx.wys);
-      if (li) {
-        e.preventDefault();
-        if (e.shiftKey ? outdentLi(li) : indentLi(li)) markEdited(ctx.wys);
-        return;
-      }
-      if (e.shiftKey) return;
-      // Outside a list Tab does nothing: non-breaking spaces would be saved into the markdown
-      // as invisible characters. preventDefault keeps focus in the editor.
-      e.preventDefault();
-    }, true);
+		function menuRow(c, index) {
+			var cls = index === menu.picked ? 'ec-item sel' : 'ec-item';
+			return (
+				'<div class="' +
+				cls +
+				'" data-i="' +
+				index +
+				'">' +
+				'<span class="ec-ic">' +
+				api.btnHtml(c) +
+				'</span>' +
+				'<span class="ec-lb">' +
+				esc(labelOf(c)) +
+				'</span>' +
+				'<span class="ec-key">' +
+				esc(keyLabel(c)) +
+				'</span></div>'
+			);
+		}
 
-    // Typing "- " / "* " / "1. " at the start of a paragraph in the render pane -> a real list.
-    // Without this the paragraph keeps the text "- ", Turndown saves "\- " and Enter cannot continue it.
-    document.addEventListener("keyup", function (e) {
-      if (e.key !== " " || e.isComposing) return;
-      var ctx = ctxTu(e.target);
-      if (!ctx || ctx.mode() !== "wys") return;
-      var s = window.getSelection();
-      if (!s || !s.rangeCount || !s.isCollapsed) return;
-      var n = s.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement);
-      if (!el || !ctx.wys.contains(el) || el.closest("li,pre,code,blockquote")) return;
-      var block = el.closest("p,div,h1,h2,h3,h4,h5,h6");
-      if (!block || block === ctx.wys || !/^(P|DIV)$/.test(block.tagName)) return;
-      if (block.tagName === "DIV" && block.className) return;   // special blocks: frontmatter, code...
-      var mk = typedListMarker(block.textContent);
-      if (!mk) return;
-      block.innerHTML = "<br>";
-      try { var r = document.createRange(); r.setStart(block, 0); r.collapse(true); s.removeAllRanges(); s.addRange(r); } catch (x) {}
-      try { document.execCommand(mk.kind === "ol" ? "insertOrderedList" : "insertUnorderedList"); } catch (x) {}
-      if (mk.kind === "ol" && mk.start !== 1) {
-        var li = liAtCaret(ctx.wys), ol = li && li.parentNode;
-        if (ol && ol.tagName === "OL") ol.setAttribute("start", String(mk.start));
-      }
-      markEdited(ctx.wys);
-    });
+		function drawMenu() {
+			pop.innerHTML = menu.items.map(menuRow).join('');
+			// The menu can be taller than its box: keep the highlighted row in view, otherwise
+			// arrowing down past the edge leaves the user unable to see where they are.
+			try {
+				var current = pop.querySelector('.ec-item.sel');
+				if (current && current.scrollIntoView) current.scrollIntoView({ block: 'nearest' });
+			} catch (e) {}
+		}
 
-    window.NaotaEditorCmds = api;
-  }
+		function createPopup() {
+			pop = document.createElement('div');
+			pop.className = 'ec-pop';
+			document.body.appendChild(pop);
+			// Keep the caret in the editor while clicking the menu.
+			pop.addEventListener('mousedown', function (e) {
+				e.preventDefault();
+			});
+			pop.addEventListener('click', function (e) {
+				var row = e.target.closest('.ec-item');
+				if (row) pickItem(+row.dataset.i);
+			});
+		}
 
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
+		// Where the caret is on screen; an empty line reports a zero box, so its element is used then.
+		function caretPoint(selection) {
+			var box = selection.getRangeAt(0).getBoundingClientRect();
+			var point = { left: box.left || 0, top: box.bottom || 0 };
+			if (point.left || point.top || !selection.anchorNode) return point;
+			var anchor = selection.anchorNode;
+			var el = anchor.nodeType === 1 ? anchor : anchor.parentElement;
+			if (el && el.getBoundingClientRect) {
+				var elBox = el.getBoundingClientRect();
+				point = { left: elBox.left, top: elBox.bottom };
+			}
+			return point;
+		}
+
+		function openMenu() {
+			if (!pop) createPopup();
+			drawMenu();
+			try {
+				var point = caretPoint(window.getSelection());
+				pop.style.left = Math.max(8, Math.min(point.left, window.innerWidth - 280)) + 'px';
+				pop.style.top = Math.min(point.top + 4, window.innerHeight - 300) + 'px';
+			} catch (e) {}
+		}
+
+		// Delete the typed "/word" before running the command, otherwise the "/" stays in the note.
+		//
+		// The trap: typing "/" on an EMPTY line leaves a text node holding only that "/". Once it is
+		// deleted the node is empty, Chromium removes it, the range inside dies with it and the caret
+		// falls back to the wrapper (.ne-wys). formatBlock then still returns true but changes nothing
+		// because it has no block to work on; picking "Heading 3" visibly did nothing. So the caret is
+		// put back on a node that still exists: the text node itself, or else the block around it.
+		function deleteSlashText() {
+			try {
+				var selection = window.getSelection();
+				var slashNode = menu.node;
+				var slashAt = menu.at;
+				var onSlashNode = selection && selection.rangeCount && selection.anchorNode === slashNode;
+				var end = onSlashNode ? selection.anchorOffset : slashNode.length;
+				// Take the parent block BEFORE deleting anything.
+				var parentBlock = slashNode.parentNode;
+				var doomed = document.createRange();
+				doomed.setStart(slashNode, slashAt);
+				doomed.setEnd(slashNode, Math.max(slashAt, end));
+				doomed.deleteContents();
+				var caret = document.createRange();
+				if (slashNode.isConnected && slashNode.parentNode) {
+					caret.setStart(slashNode, Math.min(slashAt, slashNode.length));
+				} else if (parentBlock && parentBlock.isConnected) {
+					caret.selectNodeContents(parentBlock);
+				} else {
+					return;
+				}
+				caret.collapse(true);
+				selection.removeAllRanges();
+				selection.addRange(caret);
+			} catch (e) {}
+		}
+
+		function pickItem(index) {
+			var command = menu.items[index];
+			var ctx = menu.ctx;
+			if (!command || !ctx) {
+				closeMenu();
+				return;
+			}
+			deleteSlashText();
+			closeMenu();
+			run(command.id, ctx);
+		}
+
+		// The keydown handler below fully owns these keys while the menu is open. Letting keyup see
+		// them too reset the highlight to the first row on every arrow press, so it could never
+		// move down (a bug that really happened).
+		var MENU_KEYS = { ArrowDown: 1, ArrowUp: 1, Enter: 1, Tab: 1, Escape: 1 };
+
+		// Whether the caret is still right after the "/" that opened the menu.
+		function stillAfterSlash(node, selection) {
+			return (
+				node === menu.node &&
+				menu.node.textContent.charAt(menu.at) === '/' &&
+				selection.anchorOffset > menu.at
+			);
+		}
+
+		// A "/" just typed at the start of a word opens the menu.
+		function maybeOpenMenu(e, node, selection, ctx) {
+			if (e.key !== '/') return;
+			// The "/" has to be inside a text node.
+			if (!node || node.nodeType !== 3) return;
+			var slashAt = selection.anchorOffset - 1;
+			if (slashAt < 0 || node.textContent.charAt(slashAt) !== '/') return;
+			if (!slashTrigger(node.textContent.slice(0, slashAt))) return;
+			menu = { items: filterCmds(''), picked: 0, node: node, at: slashAt, ctx: ctx, typed: '' };
+			openMenu();
+		}
+
+		document.addEventListener('keyup', function (e) {
+			if (pop && MENU_KEYS[e.key]) return;
+			var ctx = editorContext(e.target);
+			var selection = ctx && ctx.mode() === 'wys' ? window.getSelection() : null;
+			if (!selection || !selection.rangeCount || !selection.isCollapsed) {
+				if (pop) closeMenu();
+				return;
+			}
+			var node = selection.anchorNode;
+			// The caret left the "/" (another line, or the "/" was deleted): close. The key is still
+			// looked at afterwards, since it may itself be a "/" opening a NEW menu at the new spot;
+			// returning here would swallow it and the user would have to type "/" twice.
+			if (pop && !stillAfterSlash(node, selection)) closeMenu();
+			if (!pop) {
+				maybeOpenMenu(e, node, selection, ctx);
+				return;
+			}
+			var typed = menu.node.textContent.slice(menu.at + 1, selection.anchorOffset);
+			// Whitespace ends the search.
+			if (/\s/.test(typed)) {
+				closeMenu();
+				return;
+			}
+			// Filter again (and jump to the top) only when the text really changed. Keys that do not
+			// change it (Shift, Ctrl, left and right arrows...) keep the row the user is aiming at.
+			if (typed === menu.typed) return;
+			menu.typed = typed;
+			menu.items = filterCmds(typed);
+			menu.picked = 0;
+			if (!menu.items.length) {
+				closeMenu();
+				return;
+			}
+			drawMenu();
+		});
+
+		// Moving through the menu. Capture phase and stopImmediatePropagation keep Enter and Esc
+		// away from the editor.
+		document.addEventListener(
+			'keydown',
+			function (e) {
+				if (!pop) return;
+				var count = menu.items.length;
+				if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+					var step = e.key === 'ArrowDown' ? 1 : count - 1;
+					menu.picked = (menu.picked + step) % count;
+					drawMenu();
+					e.preventDefault();
+					e.stopImmediatePropagation();
+				} else if (e.key === 'Enter' || e.key === 'Tab') {
+					e.preventDefault();
+					e.stopImmediatePropagation();
+					pickItem(menu.picked);
+				} else if (e.key === 'Escape') {
+					e.preventDefault();
+					e.stopImmediatePropagation();
+					closeMenu();
+				}
+			},
+			true,
+		);
+
+		document.addEventListener('mousedown', function (e) {
+			if (pop && !e.target.closest('.ec-pop')) closeMenu();
+		});
+
+		// Enter continues list / task lines, Tab indents, typing "- " makes a list.
+		// In the render pane (.ne-wys) Chromium already continues bullets and numbered lists on
+		// Enter, so only tasks need help (the new li lacks a checkbox), plus leaving an empty task.
+		// In the source pane everything is done here.
+
+		// Edit the textarea through execCommand so Ctrl+Z can undo it. When the browser refuses, the
+		// value is written directly and an "input" event fires so the unsaved mark and autosave
+		// still notice.
+		function editTextarea(ta, edit) {
+			try {
+				ta.focus();
+			} catch (x) {}
+			ta.selectionStart = edit.s;
+			ta.selectionEnd = edit.e;
+			var undoable = false;
+			try {
+				undoable = document.execCommand('insertText', false, edit.text);
+			} catch (x) {}
+			if (!undoable) {
+				ta.value = ta.value.slice(0, edit.s) + edit.text + ta.value.slice(edit.e);
+				ta.dispatchEvent(new Event('input', { bubbles: true }));
+			}
+			var selStart = edit.selS != null ? edit.selS : edit.s + edit.text.length;
+			ta.selectionStart = selStart;
+			ta.selectionEnd = edit.selE != null ? edit.selE : selStart;
+		}
+
+		function markEdited(wys) {
+			try {
+				wys.dispatchEvent(new Event('input', { bubbles: true }));
+			} catch (x) {}
+		}
+
+		// Moving a node pulls the selection back onto its parent. The caret is remembered by its text
+		// node, which survives the move, and put back afterwards.
+		function saveCaret() {
+			var selection = window.getSelection();
+			if (!selection || !selection.rangeCount) return null;
+			return { node: selection.anchorNode, offset: selection.anchorOffset };
+		}
+
+		function restoreCaret(saved) {
+			if (!saved || !saved.node || !saved.node.isConnected) return;
+			try {
+				var range = document.createRange();
+				range.setStart(saved.node, saved.offset);
+				range.collapse(true);
+				placeCaret(range);
+			} catch (x) {}
+		}
+
+		function isList(el) {
+			return !!el && (el.tagName === 'UL' || el.tagName === 'OL');
+		}
+
+		function checkboxOf(li) {
+			for (var child = li.firstElementChild; child; child = child.nextElementSibling) {
+				if (child.tagName === 'INPUT' && child.classList.contains('md-cb')) return child;
+			}
+			return null;
+		}
+
+		// An li with no text of its own; its checkbox and nested lists do not count.
+		function liIsEmpty(li) {
+			var ownText = '';
+			for (var child = li.firstChild; child; child = child.nextSibling) {
+				var counts =
+					child.nodeType === 3 ||
+					(child.nodeType === 1 &&
+						!isList(child) &&
+						child.tagName !== 'INPUT' &&
+						child.tagName !== 'BR');
+				if (counts) ownText += child.textContent;
+			}
+			return !ownText.replace(/[\s\u00a0\u200b]/g, '');
+		}
+
+		function caretAfterCheckbox(li) {
+			var box = checkboxOf(li);
+			var following = box && box.nextSibling;
+			try {
+				var range = document.createRange();
+				if (following && following.nodeType === 3) {
+					range.setStart(following, Math.min(1, following.length));
+				} else if (box) {
+					range.setStartAfter(box);
+				} else {
+					range.setStart(li, 0);
+				}
+				range.collapse(true);
+				placeCaret(range);
+			} catch (x) {}
+		}
+
+		function caretAtStart(node) {
+			try {
+				var range = document.createRange();
+				range.setStart(node, 0);
+				range.collapse(true);
+				placeCaret(range);
+			} catch (x) {}
+		}
+
+		// Make an li an unchecked task. An li that already has a checkbox is left as it is.
+		function addCheckbox(li) {
+			if (!li || li.tagName !== 'LI' || checkboxOf(li)) return false;
+			li.classList.add('task-item');
+			// Chromium copies the old li's classes onto the new one, so continuing from a finished task
+			// would hand the new task its strike-through.
+			li.classList.remove('task-done');
+			// Pressing Enter mid-line moves the rest of the text down with its leading space (as nbsp
+			// in Chromium); left there it would save as "- [ ]  text" with an extra space.
+			var leading = li.firstChild;
+			if (leading && leading.nodeType === 3) {
+				leading.textContent = leading.textContent.replace(/^[ \u00a0]+/, '');
+			}
+			li.insertAdjacentHTML('afterbegin', CB_HTML);
+			return true;
+		}
+
+		// Runs AFTER Chromium has split the li. `previous` is the li that sat above the old one when
+		// Enter was pressed.
+		function fillNewTask(wys, previous) {
+			var li = liAtCaret(wys);
+			if (!li) return;
+			if (addCheckbox(li)) caretAfterCheckbox(li);
+			// Enter at the START of a line puts the new line ABOVE and leaves the caret on the old
+			// one, so the new line is whatever sits between `previous` and the caret's li.
+			var lineAbove = li.previousElementSibling;
+			if (lineAbove && lineAbove !== previous && lineAbove.tagName === 'LI') addCheckbox(lineAbove);
+			markEdited(wys);
+		}
+
+		function removeCheckbox(li) {
+			var box = checkboxOf(li);
+			if (!box) return;
+			var following = box.nextSibling;
+			box.remove();
+			var loneSpace =
+				following && following.nodeType === 3 && /^[ \u00a0]$/.test(following.textContent);
+			if (loneSpace) following.remove();
+		}
+
+		// Enter on an empty task: the checkbox goes, then a nested item moves out a level and a
+		// top-level item turns into a normal paragraph. True means handled (browser Enter blocked).
+		function exitList(li) {
+			removeCheckbox(li);
+			li.classList.remove('task-item', 'task-done');
+			if (!li.firstChild) li.appendChild(document.createElement('br'));
+			caretAtStart(li);
+			if (outdentLi(li)) return true;
+			var list = li.parentNode;
+			var numbered = list && list.tagName === 'OL';
+			try {
+				document.execCommand(numbered ? 'insertOrderedList' : 'insertUnorderedList');
+			} catch (x) {}
+			return true;
+		}
+
+		// The last child of `owner` when it is a list of the given tag, otherwise a new one appended.
+		function nestedListIn(owner, tagName) {
+			var nested = owner.lastElementChild;
+			if (isList(nested) && nested.tagName === tagName) return nested;
+			nested = document.createElement(tagName);
+			owner.appendChild(nested);
+			return nested;
+		}
+
+		// Tab in an li: move it into the nested list of the li above. execCommand's indent is not
+		// used because Chromium places the nested <ul> BESIDE the <li> rather than inside it, which
+		// Turndown does not read as nesting, so the item would fall back a level when saved.
+		function indentLi(li) {
+			var above = li.previousElementSibling;
+			var list = li.parentNode;
+			if (!above || above.tagName !== 'LI' || !isList(list)) return false;
+			var saved = saveCaret();
+			nestedListIn(above, list.tagName).appendChild(li);
+			restoreCaret(saved);
+			return true;
+		}
+
+		// Shift+Tab: move the li out a level, right after its parent li. The items after it in the
+		// same nested list come along as its own children, so the order from top to bottom holds.
+		function outdentLi(li) {
+			var list = li.parentNode;
+			var parentLi = list && list.parentNode;
+			if (!isList(list) || !parentLi || parentLi.tagName !== 'LI') return false;
+			var saved = saveCaret();
+			if (li.nextElementSibling) {
+				var adopted = nestedListIn(li, list.tagName);
+				while (li.nextSibling) adopted.appendChild(li.nextSibling);
+			}
+			parentLi.parentNode.insertBefore(li, parentLi.nextSibling);
+			if (!list.firstElementChild) list.remove();
+			restoreCaret(saved);
+			return true;
+		}
+
+		// Keys that belong to someone else right now: an IME (Vietnamese typing) still composing,
+		// or the "/" menu or the task suggestion menu being open.
+		function yieldKey(e) {
+			if (e.isComposing || e.keyCode === 229) return true;
+			return Boolean(pop || document.querySelector('.ts-pop'));
+		}
+
+		function enterInSource(e, ta) {
+			if (!ta || ta.selectionStart !== ta.selectionEnd) return;
+			var edit = continueList(ta.value, ta.selectionStart);
+			if (!edit) return;
+			e.preventDefault();
+			editTextarea(ta, edit);
+		}
+
+		document.addEventListener(
+			'keydown',
+			function (e) {
+				if (e.key !== 'Enter' || e.defaultPrevented) return;
+				var withModifier = e.shiftKey || e.ctrlKey || e.metaKey || e.altKey;
+				if (e.isComposing || e.keyCode === 229 || withModifier) return;
+				if (pop || document.querySelector('.ts-pop')) return;
+				var ctx = editorContext(e.target);
+				if (!ctx) return;
+				if (ctx.mode() === 'source') {
+					enterInSource(e, ctx.ta);
+					return;
+				}
+				var selection = window.getSelection();
+				if (!selection || !selection.isCollapsed) return;
+				var li = liAtCaret(ctx.wys);
+				// Bullets and numbers are continued by Chromium itself.
+				if (!li || !li.classList.contains('task-item')) return;
+				if (liIsEmpty(li)) {
+					if (exitList(li)) {
+						e.preventDefault();
+						markEdited(ctx.wys);
+					}
+					return;
+				}
+				var previous = li.previousElementSibling;
+				var wys = ctx.wys;
+				setTimeout(function () {
+					fillNewTask(wys, previous);
+				}, 0);
+			},
+			true,
+		);
+
+		document.addEventListener(
+			'keydown',
+			function (e) {
+				if (e.key !== 'Tab' || e.defaultPrevented) return;
+				if (e.ctrlKey || e.metaKey || e.altKey || yieldKey(e)) return;
+				var ctx = editorContext(e.target);
+				if (!ctx) return;
+				if (ctx.mode() === 'source') {
+					var ta = ctx.ta;
+					if (!ta) return;
+					// Swallow Tab even with nothing to outdent; otherwise focus leaves the editor.
+					e.preventDefault();
+					var edit = indentLines(ta.value, ta.selectionStart, ta.selectionEnd, e.shiftKey);
+					if (edit) editTextarea(ta, edit);
+					return;
+				}
+				var li = liAtCaret(ctx.wys);
+				if (li) {
+					e.preventDefault();
+					var moved = e.shiftKey ? outdentLi(li) : indentLi(li);
+					if (moved) markEdited(ctx.wys);
+					return;
+				}
+				if (e.shiftKey) return;
+				// Outside a list Tab inserts nothing (non-breaking spaces would land in the saved
+				// markdown as invisible characters); swallowing it keeps focus in the editor.
+				e.preventDefault();
+			},
+			true,
+		);
+
+		// The paragraph the caret is in, when it may become a list: a plain P, or a DIV without a
+		// class (DIVs with a class are special blocks such as frontmatter or code).
+		function plainParagraphAtCaret(wys, selection) {
+			var node = selection.anchorNode;
+			var el = node && (node.nodeType === 1 ? node : node.parentElement);
+			if (!el || !wys.contains(el) || el.closest('li,pre,code,blockquote')) return null;
+			var block = el.closest('p,div,h1,h2,h3,h4,h5,h6');
+			if (!block || block === wys || !/^(P|DIV)$/.test(block.tagName)) return null;
+			if (block.tagName === 'DIV' && block.className) return null;
+			return block;
+		}
+
+		// "- ", "* " or "1. " typed at the start of a render-pane paragraph becomes a real list.
+		// Otherwise the paragraph keeps the literal "- ", Turndown saves it as "\- " and Enter cannot
+		// continue it.
+		document.addEventListener('keyup', function (e) {
+			if (e.key !== ' ' || e.isComposing) return;
+			var ctx = editorContext(e.target);
+			if (!ctx || ctx.mode() !== 'wys') return;
+			var selection = window.getSelection();
+			if (!selection || !selection.rangeCount || !selection.isCollapsed) return;
+			var block = plainParagraphAtCaret(ctx.wys, selection);
+			if (!block) return;
+			var marker = typedListMarker(block.textContent);
+			if (!marker) return;
+			block.innerHTML = '<br>';
+			try {
+				var range = document.createRange();
+				range.setStart(block, 0);
+				range.collapse(true);
+				selection.removeAllRanges();
+				selection.addRange(range);
+			} catch (x) {}
+			try {
+				document.execCommand(marker.kind === 'ol' ? 'insertOrderedList' : 'insertUnorderedList');
+			} catch (x) {}
+			if (marker.kind === 'ol' && marker.start !== 1) {
+				var li = liAtCaret(ctx.wys);
+				var ol = li && li.parentNode;
+				if (ol && ol.tagName === 'OL') ol.setAttribute('start', String(marker.start));
+			}
+			markEdited(ctx.wys);
+		});
+
+		window.NaotaEditorCmds = api;
+	}
+
+	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
