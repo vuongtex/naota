@@ -93,7 +93,7 @@ price_row = next(
     ast.literal_eval(stmt.value)
     for stmt in ast.parse((SERVER / 'main.py').read_text()).body
     if isinstance(stmt, ast.Assign)
-    and any(getattr(tgt, 'id', '') == '_GIA_INPUT_1M' for tgt in stmt.targets)
+    and any(getattr(assign_target, 'id', '') == '_GIA_INPUT_1M' for assign_target in stmt.targets)
 )
 assert price_row['gpt-6.3-astra'] == price_row['gpt-6.2-astra'] == 8.0
 print('PASS: Astra reasoning payloads, cached costs, unknown prices and savings estimates')

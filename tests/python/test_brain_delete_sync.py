@@ -3,7 +3,11 @@ Run with: python tests/run.py brain_delete_sync
 Needs git on PATH. NO real network."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, sys, time, tempfile, subprocess
+import os
+import sys
+import time
+import tempfile
+import subprocess
 from pathlib import Path
 import git_brain as git_brain_mod  # noqa: E402
 

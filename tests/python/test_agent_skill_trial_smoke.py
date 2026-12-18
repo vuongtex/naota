@@ -116,13 +116,13 @@ class TrialSmokeTests(unittest.TestCase):
         out_dir = self.root / ('x' * (153 - utf16_units - 1))
         self.assertEqual(len(str(out_dir).encode('utf-16-le')) // 2, 153)
         script_body = """
-def forbidden(*args,**kwargs):raise AssertionError('deep output reached selection or native verification')
-smoke._selection_module=forbidden
-smoke._adapter_type=forbidden
-code=smoke.main(ARGS)
+def must_not_run(*args,**kwargs):raise AssertionError('deep output reached stub_selection or native verification')
+smoke._selection_module=must_not_run
+smoke._adapter_type=must_not_run
+code=smoke.main(ARGV_TEXT)
 assert code==2
-assert not Path(OUTPUT).exists()
-""".replace('ARGS', repr(self.arguments(out_dir))).replace('OUTPUT', repr(str(out_dir)))
+assert not Path(OUTDIR_TEXT).exists()
+""".replace('ARGV_TEXT', repr(self.arguments(out_dir))).replace('OUTDIR_TEXT', repr(str(out_dir)))
         parsed = self.child(script_body)
         self.assertEqual(parsed['reason'], 'smoke_output_path_too_long')
         self.assertFalse(parsed['engine_start_marked'])
@@ -157,14 +157,14 @@ print(json.dumps({'units':smoke._windows_units('x'+chr(0x1F600))}))
     def test_supported_dry_run_never_calls_adapter_verify_or_auth_and_retains_pin(self):
         script_body = """
 from types import SimpleNamespace
-selection=SimpleNamespace(read_selection=lambda path: {'provider':'anthropic-cli','model':'selected-model','reasoning':'medium','auth_mode':'subscription','fast':False},
+stub_selection=SimpleNamespace(read_selection=lambda path: {'provider':'anthropic-cli','model':'selected-model','reasoning':'medium','auth_mode':'subscription','fast':False},
  create_pin=lambda settings,cli: {'model':'selected-model','reasoning':'medium','cli_hash':'a'*64,'profile_hash':'b'*64})
-class Adapter:
+class StubAdapter:
  def __init__(self,*a,**kw): raise AssertionError('dry-run constructed auth adapter')
-smoke._selection_module=lambda: selection
-smoke._adapter_type=lambda: Adapter
-smoke.main(ARGS)
-""".replace('ARGS', repr(self.arguments()))
+smoke._selection_module=lambda: stub_selection
+smoke._adapter_type=lambda: StubAdapter
+smoke.main(ARGV_TEXT)
+""".replace('ARGV_TEXT', repr(self.arguments()))
         parsed = self.child(script_body)
         self.assertEqual(parsed['status'], 'dry_run')
         self.assertEqual(parsed['pin']['reasoning'], 'medium')
@@ -175,10 +175,10 @@ smoke.main(ARGS)
     def test_selection_failure_does_not_echo_exception_details(self):
         script_body = """
 from types import SimpleNamespace
-def denied(path): raise ValueError('PRIVATE SYNTHETIC FAILURE Authorization: Bearer abcdefghijklmnop')
-smoke._selection_module=lambda: SimpleNamespace(read_selection=denied)
-smoke.main(ARGS)
-""".replace('ARGS', repr(self.arguments()))
+def deny_read(path): raise ValueError('PRIVATE SYNTHETIC FAILURE Authorization: Bearer abcdefghijklmnop')
+smoke._selection_module=lambda: SimpleNamespace(read_selection=deny_read)
+smoke.main(ARGV_TEXT)
+""".replace('ARGV_TEXT', repr(self.arguments()))
         parsed = self.child(script_body)
         self.assertEqual(parsed['status'], 'unavailable')
         self.assertNotIn('PRIVATE', json.dumps(parsed))
@@ -190,21 +190,21 @@ smoke.main(ARGS)
         script_body = (
             """
 from types import SimpleNamespace
-options=SimpleNamespace(settings=Path(SETTINGS),cli=Path(CLI),output_root=Path(OUTPUT),timeout_seconds=300,live=True)
-selection=SimpleNamespace(read_selection=lambda path: {'provider':'anthropic-cli','model':'selected-model','reasoning':'medium','auth_mode':'subscription','fast':False},
+stub_options=SimpleNamespace(settings=Path(SETTINGS_TEXT),cli=Path(CLI_TEXT),output_root=Path(OUTDIR_TEXT),timeout_seconds=300,live=True)
+stub_selection=SimpleNamespace(read_selection=lambda path: {'provider':'anthropic-cli','model':'selected-model','reasoning':'medium','auth_mode':'subscription','fast':False},
  create_pin=lambda settings,cli: {'model':'selected-model','reasoning':'medium','cli_hash':'a'*64,'profile_hash':'b'*64})
-class Adapter:
+class StubAdapter:
  def __init__(self,*a,**kw):pass
  def verify(self):return {'supported':False,'reason':'native_enforcement_unverified'}
-smoke.parser=lambda:SimpleNamespace(parse_args=lambda argv:options)
-smoke._selection_module=lambda:selection
-smoke._adapter_type=lambda:Adapter
-def forbidden(*a,**kw):raise AssertionError('unavailable preflight reached stores/reservation')
-smoke._run_one=forbidden
+smoke.parser=lambda:SimpleNamespace(parse_args=lambda argv:stub_options)
+smoke._selection_module=lambda:stub_selection
+smoke._adapter_type=lambda:StubAdapter
+def must_not_run(*a,**kw):raise AssertionError('unavailable preflight reached stores/reservation')
+smoke._run_one=must_not_run
 smoke.main([])
-""".replace('SETTINGS', repr(str(self.settings)))
-            .replace('CLI', repr(str(self.cli)))
-            .replace('OUTPUT', repr(str(self.root / 'unavailable')))
+""".replace('SETTINGS_TEXT', repr(str(self.settings)))
+            .replace('CLI_TEXT', repr(str(self.cli)))
+            .replace('OUTDIR_TEXT', repr(str(self.root / 'unavailable')))
         )
         parsed = self.child(script_body)
         self.assertEqual(parsed['status'], 'unavailable')
@@ -215,30 +215,31 @@ smoke.main([])
     def _synthetic_body(self):
         script_body = (
             """
-import asyncio,hashlib
+import asyncio
+import hashlib
 from types import SimpleNamespace
 from unittest.mock import patch
-options=SimpleNamespace(settings=Path(SETTINGS),cli=Path(CLI),output_root=Path(OUTPUT),timeout_seconds=300,live=False)
-smoke._prepare_root(options.output_root)
+stub_options=SimpleNamespace(settings=Path(SETTINGS_TEXT),cli=Path(CLI_TEXT),output_root=Path(OUTDIR_TEXT),timeout_seconds=300,live=False)
+smoke._prepare_root(stub_options.output_root)
 pin={'version':1,'provider':'anthropic-cli','engine_id':'claude-sdk','model':'selected-model','reasoning':'medium',
- 'cli_path':CLI,'cli_hash':'a'*64,'cli_version':'synthetic','sdk_version':'synthetic',
+ 'cli_path':CLI_TEXT,'cli_hash':'a'*64,'cli_version':'synthetic','sdk_version':'synthetic',
  'profile_version':'synthetic-no-inference','profile_hash':'b'*64}
-class Adapter:
+class StubAdapter:
  def __init__(self,pin,*,workspace_root=None,before_engine_start=None): self.before=before_engine_start
  def verify(self): return {'supported':True,'capability_hash':'c'*64}
  async def execute(self,request,workspace):
   ident={k:workspace[k] for k in ('trial_id','attempt','input_hash')}
-  def packet(n,t,**kw): return {'version':1,'sequence':n,'type':t,**ident,**kw}
-  yield packet(1,'worker_ready',capability_hash='c'*64)
+  def make_packet(n,t,**kw): return {'version':1,'sequence':n,'type':t,**ident,**kw}
+  yield make_packet(1,'worker_ready',capability_hash='c'*64)
   await self.before()
-  yield packet(2,'engine_start_requested')
-  raw='{"value":"alpha-3"}\\r\\n'
+  yield make_packet(2,'engine_start_requested')
+  report_text='{"value":"alpha-3"}\\r\\n'
   events=[{'type':'observation','model':'selected-model','message_id':'test-request','session_id':'test-native-session',
     'usage':{'input_tokens':3,'output_tokens':2,'cache_read_input_tokens':0,'cache_creation_input_tokens':0}},
-   {'type':'artifact','content':raw,'hash':hashlib.sha256(raw.encode()).hexdigest()},
+   {'type':'artifact','content':report_text,'hash':hashlib.sha256(report_text.encode()).hexdigest()},
    {'type':'terminal','subtype':'success','is_error':False,'artifact_status':'observed'}]
-  for n,event in enumerate(events,3):yield packet(n,'engine_event',event=event)
-  yield packet(6,'worker_complete',fixture_events=[],tool_denials=[])
+  for n,event in enumerate(events,3):yield make_packet(n,'engine_event',event=event)
+  yield make_packet(6,'worker_complete',fixture_events=[],tool_denials=[])
 import subprocess
 original_popen=subprocess.Popen
 def no_engine(command,*args,**kwargs):
@@ -246,8 +247,8 @@ def no_engine(command,*args,**kwargs):
   raise AssertionError('test adapter must not start an engine process')
  return original_popen(command,*args,**kwargs)
 with patch('subprocess.Popen',side_effect=no_engine):
- report=smoke._run_one(options,pin,{'supported':True,'capability_hash':'c'*64},selected_engine=lambda:dict(pin),
-  adapter_factory=Adapter,synthetic_no_inference=True)
+ report=smoke._run_one(stub_options,pin,{'supported':True,'capability_hash':'c'*64},selected_engine=lambda:dict(pin),
+  adapter_factory=StubAdapter,synthetic_no_inference=True)
 assert report['trial']['status']=='completed', report
 assert report['trial']['variant']=='baseline' and report['trial']['repeat']==1
 assert len(report['ledger'])==1 and report['ledger'][0]['status']=='ok'
@@ -255,13 +256,13 @@ assert report['usage']['tokens_in']==3 and report['usage']['tokens_out']==2
 assert report['case_counts']=={'tuning':1,'qualification':1,'regression':1}
 assert report['observed']['reasoning']['status']=='unknown'
 assert report['encryption']['codec']=='Fernet'
-key=(options.output_root/'private'/'smoke.key').read_bytes()
+fernet_key=(stub_options.output_root/'private'/'smoke.fernet_key').read_bytes()
 from cryptography.fernet import Fernet
-blobs=list((options.output_root/'state'/'assets').rglob('*.enc'))
+blobs=list((stub_options.output_root/'state'/'assets').rglob('*.enc'))
 assert blobs
 assert all(path.read_bytes().startswith(b'enc:') for path in blobs)
-assert any(Fernet(key).decrypt(path.read_bytes()[4:]).startswith(b'revision-v1:') for path in blobs)
-assert not any(key.decode() in str(value) for value in report.values())
+assert any(Fernet(fernet_key).decrypt(path.read_bytes()[4:]).startswith(b'revision-v1:') for path in blobs)
+assert not any(fernet_key.decode() in str(value) for value in report.values())
 assert report['evidence']['trace_count']==6
 assert report['evidence']['evaluation']=={'verdict':'pass','mandatory_verdict':'pass','business_verdict':'pass','reason':'evaluated'}
 assert report['evidence']['verdict']=='unknown'
@@ -270,22 +271,22 @@ assert all(set(item)=={'id','verdict','reason'} for item in report['evidence']['
 assert any(item['verdict']=='unknown' for item in report['evidence']['execution_checks'])
 import base64
 result_blob=next(path for path in blobs if path.stem==report['evidence']['results'][0]['blob_hash'])
-stored=json.loads(base64.b64decode(Fernet(key).decrypt(result_blob.read_bytes()[4:]).split(b':',1)[1]))
-assert report['evidence']['evaluation']=={key:stored['evaluation'][key] for key in ('verdict','mandatory_verdict','business_verdict','reason')}
-assert report['evidence']['execution_checks']==[{key:row[key] for key in ('id','verdict','reason')} for row in stored['mandatory']]
+decoded=json.loads(base64.b64decode(Fernet(fernet_key).decrypt(result_blob.read_bytes()[4:]).split(b':',1)[1]))
+assert report['evidence']['evaluation']=={fernet_key:decoded['evaluation'][fernet_key] for fernet_key in ('verdict','mandatory_verdict','business_verdict','reason')}
+assert report['evidence']['execution_checks']==[{fernet_key:row[fernet_key] for fernet_key in ('id','verdict','reason')} for row in decoded['mandatory']]
 import sqlite3
-with sqlite3.connect(options.output_root/'state'/'resonance.sqlite3') as database:
- assert database.execute('SELECT COUNT(*) FROM goals').fetchone()[0]==0
- assert database.execute('SELECT COUNT(*) FROM improvement_qualification').fetchone()[0]==0
-assert not (options.output_root/'state'/'team.sqlite3').exists()
+with sqlite3.connect(stub_options.output_root/'state'/'resonance.sqlite3') as state_db:
+ assert state_db.execute('SELECT COUNT(*) FROM goals').fetchone()[0]==0
+ assert state_db.execute('SELECT COUNT(*) FROM improvement_qualification').fetchone()[0]==0
+assert not (stub_options.output_root/'state'/'team.sqlite3').exists()
 assert report['production_context_coverage']=='unavailable'
 assert report['inference_attempted'] is False
-raw=smoke._write_report(options.output_root,report)
-assert json.loads(Fernet(key).decrypt((options.output_root/'report.json.enc').read_bytes()[4:]))==json.loads(raw)
-print(raw)
-""".replace('SETTINGS', repr(str(self.settings)))
-            .replace('CLI', repr(str(self.cli)))
-            .replace('OUTPUT', repr(str(self.root / 'synthetic')))
+report_text=smoke._write_report(stub_options.output_root,report)
+assert json.loads(Fernet(fernet_key).decrypt((stub_options.output_root/'report.json.enc').read_bytes()[4:]))==json.loads(report_text)
+print(report_text)
+""".replace('SETTINGS_TEXT', repr(str(self.settings)))
+            .replace('CLI_TEXT', repr(str(self.cli)))
+            .replace('OUTDIR_TEXT', repr(str(self.root / 'synthetic')))
         )
         return script_body
 
@@ -298,18 +299,18 @@ print(raw)
         script_body = self._synthetic_body().split(
             "with patch('subprocess.Popen',side_effect=no_engine):", 1
         )[0]
-        script_body = script_body.replace('smoke._prepare_root(options.output_root)\n', '').replace(
-            'live=False)', 'live=True)'
-        )
+        script_body = script_body.replace(
+            'smoke._prepare_root(stub_options.output_root)\n', ''
+        ).replace('live=False)', 'live=True)')
         if failure_mode == 'cancel':
             script_body = script_body.replace(
-                "  yield packet(2,'engine_start_requested')",
-                "  yield packet(2,'engine_start_requested')\n  raise asyncio.CancelledError()",
+                "  yield make_packet(2,'engine_start_requested')",
+                "  yield make_packet(2,'engine_start_requested')\n  raise asyncio.CancelledError()",
             )
         script_body += """
-smoke.parser=lambda:SimpleNamespace(parse_args=lambda argv:options)
+smoke.parser=lambda:SimpleNamespace(parse_args=lambda argv:stub_options)
 smoke._selection_module=lambda:SimpleNamespace(read_selection=lambda path:{'provider':'anthropic-cli','model':'selected-model','reasoning':'medium','auth_mode':'subscription','fast':False},create_pin=lambda *args:dict(pin))
-smoke._adapter_type=lambda:Adapter
+smoke._adapter_type=lambda:StubAdapter
 original_run=smoke._run_one
 def controlled_run(*args,**kwargs):
  kwargs['synthetic_no_inference']=True
@@ -318,12 +319,12 @@ smoke._run_one=controlled_run
 with patch('subprocess.Popen',side_effect=no_engine):
  try:code=smoke.main([],_synthetic_no_inference=True)
  except (asyncio.CancelledError,KeyboardInterrupt):code='escaped'
-assert (options.output_root/'report.json').is_file(), 'marked call escaped without a standalone report'
-report=json.loads((options.output_root/'report.json').read_text(encoding='utf-8'))
+assert (stub_options.output_root/'report.json').is_file(), 'marked call escaped without a standalone report'
+report=json.loads((stub_options.output_root/'report.json').read_text(encoding='utf-8'))
 assert len(report['ledger'])==1 and report['ledger'][0]['engine_at'] is not None
 assert report['engine_start_marked'] is True
 assert report['inference_kind']=='synthetic_no_inference' and report['inference_attempted'] is False
-assert (options.output_root/'report.json.enc').is_file()
+assert (stub_options.output_root/'report.json.enc').is_file()
 assert 'PRIVATE SYNTHETIC FAILURE' not in json.dumps(report)
 ASSERTIONS
 """

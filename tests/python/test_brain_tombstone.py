@@ -2,7 +2,10 @@
 Run with: python tests/run.py brain_tombstone. No network needed."""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, sys, time, tempfile
+import os
+import sys
+import time
+import tempfile
 from pathlib import Path
 import git_brain  # noqa: E402
 

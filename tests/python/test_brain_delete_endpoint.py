@@ -2,7 +2,10 @@
 Run with: python tests/run.py brain_delete_endpoint"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
-import os, sys, asyncio, tempfile
+import os
+import sys
+import asyncio
+import tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='nt-del-state-'))
