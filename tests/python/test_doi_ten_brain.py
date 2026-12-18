@@ -10,6 +10,7 @@ TÊN HIỂN THỊ, lưu trong chính bộ não (`Naota/brain.json`), thư mục 
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -140,8 +141,12 @@ check('ô chọn brain hiện label', '(b.label || b.name) + n' in js)
 lenh = (ROOT / 'dashboard' / 'chat-lenh.js').read_text(encoding='utf-8')
 check(
     'lệnh /brain trong chat nhận cả tên thư mục cũ',
-    'if (!k.hit && !k.nhieu.length) k = khopTen(brains, arg, function (b) { return b.name; });'
-    in lenh,
+    re.search(
+        r'if \(!match\.hit && match\.nhieu\.length === 0\) \{\s*'
+        r'match = khopTen\(brains, arg, function \(b\) \{\s*return b\.name;',
+        lenh,
+    )
+    is not None,
 )
 cs = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 # trang Việc cũ rời console.js; trang Nhiệm vụ (tasks.js) chọn brain để chuyển, sao chép việc.

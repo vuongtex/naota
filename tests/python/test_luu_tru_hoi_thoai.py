@@ -11,6 +11,7 @@ one back. "Xem thêm" is gone: the list loads more by itself.
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -143,8 +144,11 @@ check('đổi tên ngay tại hàng', 'function doiTenTaiDong(s)' in js and 'cla
 check(
     'xuất .md dùng chung với lệnh /export',
     'window.NaotaLenh.xuatHoiThoai(s.id)' in js
-    and 'xuatHoiThoai: xuatHoiThoai'
-    in (ROOT / 'dashboard' / 'chat-lenh.js').read_text(encoding='utf-8'),
+    and bool(re.search(
+        r'^\s*xuatHoiThoai(: xuatHoiThoai)?,$',
+        (ROOT / 'dashboard' / 'chat-lenh.js').read_text(encoding='utf-8'),
+        re.M,
+    )),
 )
 check(
     'chia sẻ link mở đúng hội thoại của hàng', 'moChiaSeHoiThoai(nut || document.body, s.id)' in js
