@@ -119,8 +119,8 @@ for _hong in (
 _src_acr = (ROOT / 'server' / 'adaptive_context_runtime.py').read_text(encoding='utf-8')
 check(
     'CANARY: ngân sách thuê bao chỉ dùng khi provider_kind là cli/oauth',
-    'if quota is None and subscription:' in _src_acr
-    and 'provider_kind or "").strip().casefold() in ("cli", "oauth")' in _src_acr,
+    'if budget is None and on_plan:' in _src_acr
+    and "provider_kind or '').strip().casefold() in ('cli', 'oauth')" in _src_acr,
 )
 
 # ============================================================
@@ -133,14 +133,14 @@ _i = _src_acr.find('quota_reason = context_compiler.quota_block_reason(report)')
 _khoi = _src_acr[_i : _i + 1600]
 check(
     'CANARY: thuê bao vượt ngân sách → về legacy, KHÔNG reject',
-    'if quota_reason and subscription:' in _khoi
-    and '"legacy", "subscription_soft_over_budget"' in _khoi,
+    'if on_plan:' in _khoi
+    and "fallback('subscription_soft_over_budget')" in _khoi,
 )
-check('nhánh reject cho engine API vẫn còn nguyên', '"reject", quota_reason' in _khoi)
+check('nhánh reject cho engine API vẫn còn nguyên', "'reject',\n            quota_reason" in _khoi)
 # Thứ tự quan trọng: xét thuê bao TRƯỚC, nếu không nhánh reject nuốt mất.
 check(
     'xét nhánh thuê bao TRƯỚC nhánh reject',
-    _khoi.find('and subscription:') < _khoi.find('"reject", quota_reason'),
+    -1 < _khoi.find('if on_plan:') < _khoi.find("'reject',\n            quota_reason"),
 )
 
 # ============================================================

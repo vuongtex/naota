@@ -142,15 +142,15 @@ _i = _src.find('quota_reason = context_compiler.quota_block_reason(report)')
 _khoi = _src[_i : _i + 1800]
 check(
     'CANARY: vượt ngân sách SOFT thì về đường cũ, KHÔNG reject',
-    'quota.get("soft")' in _khoi and '"legacy", "self_declared_soft_over_budget"' in _khoi,
+    "budget.get('soft')" in _khoi and "fallback('self_declared_soft_over_budget')" in _khoi,
 )
-check('nhánh reject cho hạn mức THẬT vẫn còn nguyên', '"reject", quota_reason' in _khoi)
+check('nhánh reject cho hạn mức THẬT vẫn còn nguyên', "'reject',\n            quota_reason" in _khoi)
 check(
     'xét nhánh soft TRƯỚC nhánh reject',
-    _khoi.find('quota.get("soft")') < _khoi.find('"reject", quota_reason'),
+    -1 < _khoi.find("budget.get('soft')") < _khoi.find("'reject',\n            quota_reason"),
 )
 # Hạn mức khai tay và hạn mức HỌC ĐƯỢC là số thật, phải xét trước mọi trần tự khai.
-_i2 = _src.find('quota = self._quota(settings, provider, model)')
+_i2 = _src.find('budget = self._quota(settings, provider, model)')
 _thu_tu = _src[_i2 : _i2 + 700]
 check(
     'CANARY: khai tay > học được > trần thuê bao > trần API mặc định',
