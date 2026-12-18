@@ -1,7 +1,9 @@
-"""A scheduled `task` reminder sends the pictures its run made to the chat that asked (#1285).
+"""A scheduled `task` reminder sends the pictures its run made to the chat that
+asked (#1285).
 
-A report drawn as an image (an ads summary on a fixed template) reached the owner's Zalo bot as text only: chat
-replies sent images with `sendPhoto`, the reminder path sent text and nothing else, so the picture stayed in the brain.
+A report drawn as an image (an ads summary on a fixed template) reached the
+owner's Zalo bot as text only: chat replies sent images with `sendPhoto`, the
+reminder path sent text and nothing else, so the picture stayed in the brain.
 
 Contract:
   1. images the answer names AND that were written during this run are sent to the reminder's chat;
@@ -10,8 +12,7 @@ Contract:
   4. a failed image never fails the reminder (the text has gone out);
   5. `zalo:<id>` goes through the Zalo bot's own allow-list (main._zalo_send_file_to).
 
-    python tests/run.py reminder_run_images      (no network)
-"""
+    python tests/run.py reminder_run_images      (no network)"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -27,10 +28,12 @@ import reminders  # noqa: E402
 fails = []
 
 
-def check(name, cond, extra=None):
-    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond or extra is None else f'  [{extra}]'))
-    if not cond:
-        fails.append(name)
+def expect(label, passed, note=None):
+    print(
+        ('ok   ' if passed else 'FAIL ') + label + ('' if passed or note is None else f'  [{note}]')
+    )
+    if not passed:
+        fails.append(label)
 
 
 brain = Path(tempfile.mkdtemp(prefix='naota-rem-img-brain-'))
@@ -75,7 +78,7 @@ async def main():
         )
     )
 
-    async def fake_run(b, text, muc_quyen='', **kw):
+    async def stub_run(b, text, muc_quyen='', **kw):
         # The run writes its pictures now, as a real engine would during the turn.
         for name in ('report.png', 'chart.jpg', 'big.png', 'notes.pdf', 'a.png', 'b.png', 'c.png'):
             (brain / 'attachments' / name).write_bytes(
@@ -83,7 +86,7 @@ async def main():
             )
         return answer['text'], answer['err']
 
-    feat._run_task = fake_run
+    feat._run_task = stub_run
     rem = feat._create(str(brain), 'báo cáo ads', delay_min=1, mode='task', allow_no_channel=True)
 
     answer['text'] = (
@@ -91,17 +94,17 @@ async def main():
         '![cũ](attachments/old.png) [ghi chú](attachments/notes.pdf) ![to](attachments/big.png)'
     )
     await feat._fire(str(brain), dict(rem, chat_id='zalo:777'))
-    check(
+    expect(
         'the text went out first',
         sent and sent[-1][0] == 'zalo:777' and 'Báo cáo hôm nay' in sent[-1][1],
         sent,
     )
-    check(
+    expect(
         'the two pictures of this run are sent to the same chat',
         sorted(files) == [('zalo:777', 'chart.jpg'), ('zalo:777', 'report.png')],
         files,
     )
-    check(
+    expect(
         'an old picture, a PDF and an oversized image are not sent',
         not any(n in ('old.png', 'notes.pdf', 'big.png') for _c, n in files),
         files,
@@ -112,12 +115,12 @@ async def main():
         f'![x](attachments/{n})' for n in ('report.png', 'chart.jpg', 'a.png', 'b.png', 'c.png')
     )
     await feat._fire(str(brain), dict(rem, chat_id='123'))
-    check('at most RUN_IMAGES_MAX pictures per run', len(files) == reminders.RUN_IMAGES_MAX, files)
+    expect('at most RUN_IMAGES_MAX pictures per run', len(files) == reminders.RUN_IMAGES_MAX, files)
 
     files.clear()
     answer['text'], answer['err'] = '', 'engine down'
     await feat._fire(str(brain), dict(rem, chat_id='123'))
-    check('a failed run sends no picture', files == [], files)
+    expect('a failed run sends no picture', files == [], files)
 
     answer['text'], answer['err'] = '![report](attachments/report.png)', ''
     for bad in ((False, 'sendPhoto HTTP 400'), RuntimeError('network')):
@@ -125,7 +128,7 @@ async def main():
         n = len(sent)
         file_result['value'] = bad
         await feat._fire(str(brain), dict(rem, chat_id='zalo:777'))
-        check(
+        expect(
             f'a failed image ({type(bad).__name__}) does not fail the reminder',
             len(sent) == n + 1 and len(files) == 1,
         )
@@ -141,22 +144,22 @@ async def main():
     )
     (brain / 'attachments' / 'report.png').write_bytes(b'fresh')
     await feat._fire(str(brain), dict(note, chat_id='123'))
-    check('a plain `notify` reminder sends no picture', files == [], files)
+    expect('a plain `notify` reminder sends no picture', files == [], files)
 
 
 asyncio.run(main())
 
 src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 fn = src[src.index('async def _send_voice_file(') : src.index('import my_tasks as my_tasks_mod')]
-check(
+expect(
     'a zalo: chat goes to the Zalo bot, not to Telegram',
     'if cid.startswith("zalo:"):' in fn and '_zalo_send_file_to(cid[len("zalo:"):], path)' in fn,
 )
-check(
+expect(
     "the Zalo path keeps the bot's allow-list",
     'if not cid or (ids and cid not in ids):' in fn and 'z.get("enabled") and z.get("token")' in fn,
 )
-check(
+expect(
     'the web chat still gets no file (it shows the embedded image)', 'cid.startswith("web:")' in fn
 )
 

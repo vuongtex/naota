@@ -1,9 +1,12 @@
-"""Listing reminders looks the timezone up once per request, not once per reminder.
+"""Listing reminders looks the timezone up once per request, not once per
+reminder.
 
-Measured on a real brain with 500 stored reminders: GET /reminders took 200 ms (p95 242 ms), and a profile showed 536
-timezone lookups in that one request. Each lookup reads the settings, which decodes the whole settings file again, so
-the cost grew with the number of reminders. The Tasks page waits for exactly this read (it is the slowest of the ten it
-sends together), and /viec/all pays the same through `live_views`.
+Measured on a real brain with 500 stored reminders: GET /reminders took 200 ms
+(p95 242 ms), and a profile showed 536 timezone lookups in that one request.
+Each lookup reads the settings, which decodes the whole settings file again, so
+the cost grew with the number of reminders. The Tasks page waits for exactly
+this read (it is the slowest of the ten it sends together), and /viec/all pays
+the same through `live_views`.
 
 Counted by calls, not by the clock, so a busy CI machine cannot flip the result.
 
@@ -13,8 +16,7 @@ Expected:
   - history items that are not returned are not rendered at all.
 
 Run:
-    python tests/run.py reminders_list_timezone_once
-"""
+    python tests/run.py reminders_list_timezone_once"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
 import os
@@ -31,32 +33,32 @@ from starlette.testclient import TestClient  # noqa: E402
 import localefmt  # noqa: E402
 import reminders  # noqa: E402
 
-fails = []
+failures = []
 brain = Path(tempfile.mkdtemp(prefix='naota-reminders-tz-brain-'))
 B = str(brain)
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        fails.append(name)
+def expect(label, passed):
+    print(('ok   ' if passed else 'FAIL ') + label)
+    if not passed:
+        failures.append(label)
 
 
-def atomic_write(path, text):
+def write_atomically(path, text):
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text, encoding='utf-8')
 
 
-async def fake_send(chat_id, text, viec=None, web='', brain='', dedup=''):
+async def stub_send(chat_id, text, viec=None, web='', brain='', dedup=''):
     return True, ''
 
 
 feature = reminders.RemindersFeature(
     reminders.RemindersDeps(
         brain_root=lambda _brain: B,
-        atomic_write_text=atomic_write,
-        send_telegram=fake_send,
+        atomic_write_text=write_atomically,
+        send_telegram=stub_send,
         build_system_prompt=lambda _brain: '',
         aux_model=lambda: None,
         safe_tools=[],
@@ -130,60 +132,60 @@ client = TestClient(app)
 localefmt.tz = counting_tz
 feature._view = counting_view
 try:
-    res = client.get('/reminders', params={'brain': B})
-    body = res.json()
+    response = client.get('/reminders', params={'brain': B})
+    body = response.json()
     n_list = len(lookups)
-    check('GET /reminders answers 200', res.status_code == 200)
-    check(
+    expect('GET /reminders answers 200', response.status_code == 200)
+    expect(
         f'the timezone is looked up a fixed few times for {len(items)} reminders ({n_list} lookups)',
         1 <= n_list <= 3,
     )
-    check(f'all {PENDING} pending reminders are listed', len(body['pending']) == PENDING)
-    check(f'all {PAUSED} paused reminders are listed', len(body['paused']) == PAUSED)
-    check(
+    expect(f'all {PENDING} pending reminders are listed', len(body['pending']) == PENDING)
+    expect(f'all {PAUSED} paused reminders are listed', len(body['paused']) == PAUSED)
+    expect(
         'the history is cut to the 30 most recent',
         [h['id'] for h in body['history']] == [f'd{i}' for i in range(DONE - 30, DONE)],
     )
-    check(
+    expect(
         f'only what is returned gets rendered ({len(rendered)} rendered, {PENDING + PAUSED + 30} returned)',
         len(rendered) == PENDING + PAUSED + 30,
     )
 
     zone = real_tz()
     first = body['pending'][0]
-    check(
+    expect(
         "a pending reminder keeps its human due time in the owner's timezone",
         first['due_human']
         == datetime.fromtimestamp(first['due_at'], zone).strftime('%H:%M %d/%m/%Y'),
     )
     cron_item = next(p for p in body['pending'] if p['cron'])
-    check(
+    expect(
         'a cron reminder still lists its next runs',
         len(cron_item['next_runs']) == reminders.NEXT_RUNS_SHOWN,
     )
-    check(
+    expect(
         "each next run is at 07:00 in the owner's timezone",
         all(r['human'].startswith('07:00 ') for r in cron_item['next_runs']),
     )
-    check(
+    expect(
         'next runs agree with next_runs() called on its own',
         [r['human'] for r in cron_item['next_runs']]
         == [r['human'] for r in reminders.next_runs(cron_item['cron'])],
     )
-    check('a paused reminder lists no next runs, as before', body['paused'][0]['next_runs'] == [])
-    check('the counts block is unchanged', body['counts'] == {'pending': PENDING})
+    expect('a paused reminder lists no next runs, as before', body['paused'][0]['next_runs'] == [])
+    expect('the counts block is unchanged', body['counts'] == {'pending': PENDING})
 
     del lookups[:]
     live = feature.live_views(B)
-    check(f'live_views returns pending and paused ({len(live)})', len(live) == PENDING + PAUSED)
-    check(
+    expect(f'live_views returns pending and paused ({len(live)})', len(live) == PENDING + PAUSED)
+    expect(
         f'live_views looks the timezone up a fixed few times ({len(lookups)} lookups)',
         1 <= len(lookups) <= 3,
     )
 
     # A view rendered on its own (after an edit, a pause) still works without being handed a timezone.
     one = real_view(items[0])
-    check(
+    expect(
         'a single view without a timezone argument still renders',
         one['due_human'] == first['due_human'] or bool(one['due_human']),
     )
@@ -192,7 +194,7 @@ finally:
     feature._view = real_view
 
 print()
-if fails:
-    print(f'FAIL {len(fails)}: ' + ', '.join(fails))
+if failures:
+    print(f'FAIL {len(failures)}: ' + ', '.join(failures))
     sys.exit(1)
 print('ALL PASS')
