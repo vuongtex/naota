@@ -77,12 +77,10 @@ check(
 # 16. WhatsApp file names
 # ============================================================
 src = Path(SERVER, 'whatsapp_bot.py').read_text(encoding='utf-8')
-khoi = src.split("2026-11-05 audit: the customer's file name", 1)[-1].split(
-    'dest.write_bytes(data)', 1
-)[0]
+khoi = src.split('def _store_download(', 1)[-1].split('target.write_bytes(data)', 1)[0]
 check(
     '16. WhatsApp picks a free name before writing (no overwrite)',
-    'while dest.exists():' in khoi and 'lstrip(".")' in khoi,
+    'while target.exists():' in khoi and ".lstrip('.')" in khoi,
 )
 
 # ============================================================
