@@ -230,7 +230,7 @@ const SRC = fsx.readFileSync(
 check(
   'CANARY: keyup bỏ qua phím điều hướng khi menu đang mở',
   /MENU_KEYS\s*=\s*\{[^}]*ArrowDown[^}]*ArrowUp/.test(SRC) &&
-    /if \(pop && MENU_KEYS\[e\.key\]\) return;/.test(SRC),
+    /if \(popup && MENU_KEYS\[ev\.key\]\) return;/.test(SRC),
 );
 check('CANARY: chỉ đặt lại vệt chọn khi chữ lọc ĐỔI', /if \(typed === menu\.typed\) return;/.test(SRC));
 

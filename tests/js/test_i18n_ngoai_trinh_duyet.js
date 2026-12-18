@@ -49,7 +49,7 @@ const RAO = {
   'ui-actions.js': 'tw',
   'reactions.js': 'tw',
   'chat-reactions.js': 'tw',
-  'editor-cmds.js': 'dich',
+  'editor-cmds.js': 'translateKey',
   'graph.js': 'graphTw',
 };
 
