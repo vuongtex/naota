@@ -71,7 +71,7 @@ const stopBtn = document.getElementById('stopBtn');
 let stopToken = null; // server tag from hello; Stop only ends our own chat
 
 function refreshStopBtn() {
-	const busyNow = isBusyTurn || voiceIo.isSpeaking();
+	const busyNow = isBusyTurn || voice.isSpeaking();
 	// Typed text may still be sent while Naota is working, as an add-on to the turn
 	// in progress. To save room, Stop and the add-on send occupy a single slot:
 	// anything in the box (text or an attachment) turns Stop into send, and clearing
@@ -132,7 +132,7 @@ function stopTurn() {
 	try {
 		endFollow(false);
 	} catch (err) {}
-	voiceIo.stopSpeaking();
+	voice.stopSpeaking();
 	const chatId = activeSid;
 	try {
 		if (window.NaotaLenh) window.NaotaLenh.tamDungVi(chatId);
@@ -282,7 +282,7 @@ function setOrbState(orbMode, labelText, petMood) {
 
 // == Voice ==
 const listenGate = new window.NaotaVoiceAttention.Attention();
-const voiceIo = new NaotaVoice({
+const voice = new NaotaVoice({
 	lang: 'vi-VN',
 	// Leave preserveTranscript off. With it on, the Groq Whisper text was only a
 	// hint and the message sent was always Chrome's, so users who had chosen Groq
@@ -312,7 +312,7 @@ const voiceIo = new NaotaVoice({
 		// Paused on a suspected barge-in and now words arrive: the barge-in is real, so
 		// the director returns stop_tts. Record how much Naota had said aloud before
 		// stopping so the next message carries the interruption point.
-		if (turnTaker.interrupted && txt) turnTaker.setInterruptedAt(voiceIo.lastSpokenPrefix());
+		if (turnTaker.interrupted && txt) turnTaker.setInterruptedAt(voice.lastSpokenPrefix());
 		applyActions(turnTaker.interim(txt));
 	},
 	onTranscript: (txt) => {
@@ -340,7 +340,7 @@ const voiceIo = new NaotaVoice({
 		// mic-keeping loop below keeps reopening it, each time with a blocking dialog
 		// that pops back half a second after OK, leaving the page impossible to use. A
 		// user hit exactly that.
-		if (voiceIo.micHong && voiceIo.micHong()) {
+		if (voice.micHong && voice.micHong()) {
 			stopHandsFree();
 			applyActions(turnTaker.errorMic(failure));
 		} else applyActions(turnTaker.micOff());
@@ -351,7 +351,7 @@ const voiceIo = new NaotaVoice({
 	onBargeStart: () => applyActions(turnTaker.bargeStart()),
 	// After a short sound it is surely a real person: stop fully and open the ear at
 	// once, skipping the wait-for-words window.
-	onBargeConfirm: () => applyActions(turnTaker.bargeConfirmed(voiceIo.lastSpokenPrefix())),
+	onBargeConfirm: () => applyActions(turnTaker.bargeConfirmed(voice.lastSpokenPrefix())),
 	onSpeakStart: () => applyActions(turnTaker.ttsStart()),
 	onSpeakEnd: () => {
 		applyActions(turnTaker.ttsEnd());
@@ -377,11 +377,11 @@ const adaptUi = window.NaotaAdaptiveUI({
 	capable: () => supportsAdaptive,
 	handsFree: () => talkMode,
 	connected: () => !!chatSocket && chatSocket.readyState === WebSocket.OPEN,
-	speaking: () => voiceIo.isSpeaking(),
+	speaking: () => voice.isSpeaking(),
 	managed: (enabled) => {
-		voiceIo.managedEndpoint = enabled && !listenGate.waiting() && !adaptUi.blocked();
+		voice.managedEndpoint = enabled && !listenGate.waiting() && !adaptUi.blocked();
 	},
-	cancelCapture: () => voiceIo.cancelListening(),
+	cancelCapture: () => voice.cancelListening(),
 	draft: nhapGiong,
 	preserve: (txt) => {
 		chatInput.value = [chatInput.value, txt].filter(Boolean).join('\n');
@@ -398,10 +398,10 @@ const adaptUi = window.NaotaAdaptiveUI({
 	},
 	keepAttention: () => listenGate.keepActive(),
 	openAttention: () => listenGate.start(),
-	listen: () => voiceIo.startListening(true),
+	listen: () => voice.startListening(true),
 	stop: () => stopTurn(),
 	interrupt: () => {
-		if ((isBusyTurn || voiceIo._awaitingFirstAudio) && activeSid) {
+		if ((isBusyTurn || voice._awaitingFirstAudio) && activeSid) {
 			adaptiveCarry = adaptiveLive.get(activeSid) || '';
 			if (adaptiveCarry) adaptiveDropped.add(adaptiveCarry);
 			stopTurn();
@@ -424,7 +424,7 @@ const adaptUi = window.NaotaAdaptiveUI({
 	// commitWithEar returns the draft text right away.
 	commit(txt) {
 		const obj = this;
-		voiceIo.commitWithEar(txt).then((run) => obj.send(run || txt));
+		voice.commitWithEar(txt).then((run) => obj.send(run || txt));
 	},
 });
 function drawVoiceReceipt(elm, pkt) {
@@ -506,7 +506,7 @@ function speakChunks(pieces, run) {
 	if (run && run.imLoa) return; // user cut this turn off: show the rest, do not read it
 	(pieces || []).forEach((each) => {
 		if (!each || !each.trim()) return;
-		voiceIo.enqueueSpeak(each);
+		voice.enqueueSpeak(each);
 		if (run) run.spoke = true;
 		turnTaker.noteSpoke();
 	});
@@ -524,8 +524,8 @@ function startChunkClock() {
 			chunkTimer = null;
 			return;
 		}
-		if (!voiceIo.ttsEnabled || adaptUi.holding()) return;
-		speakChunks(voiceChunker.tick(Date.now(), !voiceIo.isSpeaking()), run);
+		if (!voice.ttsEnabled || adaptUi.holding()) return;
+		speakChunks(voiceChunker.tick(Date.now(), !voice.isSpeaking()), run);
 		if (talkMode) applyActions(turnTaker.fillerCheck(Date.now()));
 	}, 150);
 }
@@ -537,7 +537,7 @@ function speakProgress() {
 	// uncounted: progress lines are not part of the answer and do not count toward
 	// words read (text-follows-speech).
 	if (options.length)
-		voiceIo.enqueueSpeak(options[Math.floor(Math.random() * options.length)], { uncounted: true });
+		voice.enqueueSpeak(options[Math.floor(Math.random() * options.length)], { uncounted: true });
 }
 
 // Voice: text appears in step with speech (karaoke), like ChatGPT Voice. In a
@@ -549,7 +549,7 @@ function speakProgress() {
 // due to play stays hidden.
 let followState = null; // { el, text, ask, live, shown, chuaXong }
 function followActive() {
-	return talkMode && voiceIo.ttsEnabled;
+	return talkMode && voice.ttsEnabled;
 }
 function startFollow(elm, txt, askBlock, isLive) {
 	if (!elm) return;
@@ -566,7 +566,7 @@ function startFollow(elm, txt, askBlock, isLive) {
 	drawFollow();
 }
 function followText(str) {
-	return str.live ? str.text : voiceIo._cleanForTTS(str.text);
+	return str.live ? str.text : voice._cleanForTTS(str.text);
 }
 function drawFollow() {
 	const str = followState;
@@ -581,7 +581,7 @@ function drawFollow() {
 			prog && prog.total > 0
 				? Math.round(totalBytes * Math.min(1, prog.played / prog.total))
 				: Math.max(0, str.shown);
-	} else num = voiceIo.visibleWords();
+	} else num = voice.visibleWords();
 	num = Math.max(str.shown, Math.min(num, totalBytes));
 	if (num === str.shown) return;
 	str.shown = num;
@@ -620,9 +620,9 @@ function followTick() {
 		const run = activeSid ? turns[activeSid] : null;
 		isRunning = !!(run && run.running);
 		speakerQuiet =
-			!voiceIo.isSpeaking() &&
-			!voiceIo.isPaused() &&
-			!(voiceIo.speechQueue && voiceIo.speechQueue.length);
+			!voice.isSpeaking() &&
+			!voice.isPaused() &&
+			!(voice.speechQueue && voice.speechQueue.length);
 	}
 	if (!isRunning && speakerQuiet) endFollow(false);
 }
@@ -644,7 +644,7 @@ function refreshOrb() {
 	if (talkMode && listenGate.waiting()) {
 		cssClass = 'waiting';
 		labelText = window.t('app.voice_focus_waiting');
-	} else if (voiceIo.isTranscribing && !voiceIo.isListening && !voiceIo.isSpeaking()) {
+	} else if (voice.isTranscribing && !voice.isListening && !voice.isSpeaking()) {
 		cssClass = 'thinking';
 		labelText = window.t('app.orb_transcribing');
 	} else if (turnTaker.state === 'listening' || turnTaker.state === 'user_speaking') {
@@ -700,7 +700,7 @@ function applyActions(actionList) {
 					bargeTimer = null;
 					endFollow(true);
 				} // freeze where speech stopped
-				voiceIo.stopSpeaking();
+				voice.stopSpeaking();
 				// The turn keeps running to the end without stopping, but the remainder is only
 				// shown, not read aloud; otherwise Naota would talk over what the user just
 				// interjected.
@@ -712,7 +712,7 @@ function applyActions(actionList) {
 				break;
 			}
 			case 'pause_tts':
-				voiceIo.pauseSpeaking();
+				voice.pauseSpeaking();
 				clearTimeout(bargeTimer);
 				bargeTimer = setTimeout(() => {
 					bargeTimer = null;
@@ -720,20 +720,20 @@ function applyActions(actionList) {
 				}, turnTaker.opts.falseInterruptMs);
 				break;
 			case 'resume_tts':
-				voiceIo.resumeSpeaking();
+				voice.resumeSpeaking();
 				break;
 			case 'listen':
-				voiceIo.startListening(true, true);
+				voice.startListening(true, true);
 				break; // hold the paused audio
 			case 'abort_listen':
-				voiceIo._muteRecognition();
+				voice._muteRecognition();
 				break; // close recognition; mic reopens after reading
 			case 'stop_turn':
 				stopTurn();
 				break;
 			case 'flush_deferred':
 				(item.texts || []).forEach((run) => {
-					if (voiceIo.ttsEnabled) voiceIo.enqueueSpeak(run, { uncounted: true });
+					if (voice.ttsEnabled) voice.enqueueSpeak(run, { uncounted: true });
 				});
 				break;
 			case 'speak_filler':
@@ -804,7 +804,7 @@ function dropOldSessionWork() {
 	clearTimeout(offlineQueueTimer);
 	offlineQueueTimer = null;
 	offlineQueue = [];
-	if (callMode !== 'live') voiceIo.cancelListening(); // hands-free loop reopens the mic
+	if (callMode !== 'live') voice.cancelListening(); // hands-free loop reopens the mic
 }
 var callStrip = window.NaotaCallBar
 	? window.NaotaCallBar.create({
@@ -850,12 +850,12 @@ function setMicMuted(isMuted) {
 	callMicMuted = !!isMuted;
 	// The flag lives on voice (voice.muted) and startListening refuses on its own,
 	// so the mic-keeping loop needs no knowledge of it.
-	voiceIo.muted = callMicMuted && callMode !== 'live';
+	voice.muted = callMicMuted && callMode !== 'live';
 	if (callMode === 'live') {
 		try {
 			window.NaotaVoiceLive.setMuted(callMicMuted);
 		} catch (err) {}
-	} else if (callMicMuted) voiceIo.cancelListening();
+	} else if (callMicMuted) voice.cancelListening();
 	if (callStrip) callStrip.setMuted(callMicMuted);
 }
 function hangUp() {
@@ -868,19 +868,19 @@ function hangUp() {
 // moves to the Basic path rather than hanging up, with one notice line (spec
 // section 4). The next call still tries the main path first.
 function fallBackToStandard(spokenSoFar = '', noteKey = 'call.fallback') {
-	if (!voiceIo.isSupported()) {
+	if (!voice.isSupported()) {
 		stopHandsFree();
 		return false;
 	}
 	setVoiceMode(callState.basic_mode || 'standard');
 	flashNote(window.t(noteKey));
 	if (callStrip) callStrip.setEngine(window.t('call.engine_basic'));
-	voiceIo.handsFree = true;
+	voice.handsFree = true;
 	adaptUi.start();
 	// What was about to go to Live is kept: the main model receives it as an
 	// ordinary turn.
 	if (spokenSoFar) sendMessage(spokenSoFar);
-	else voiceIo.startListening();
+	else voice.startListening();
 	return true;
 }
 // ChatGPT Live running out mid-call: the server has rested that account until it
@@ -948,16 +948,16 @@ async function loadVoiceSettings() {
 		const isUpload = !!(earInfo && earInfo.kind === 'upload');
 		if (callInfo && callInfo.voice_mode) callState = callInfo;
 		const modeName = (callInfo && callInfo.voice_mode) || val2.mode || 'standard';
-		if (callMode !== modeName || voiceIo.sttUpload !== isUpload) stopHandsFree();
+		if (callMode !== modeName || voice.sttUpload !== isUpload) stopHandsFree();
 		setVoiceMode(modeName);
-		voiceIo.sttUpload = isUpload;
+		voice.sttUpload = isUpload;
 	} catch (err) {}
 }
 // A call or dictation in a partner's chat is heard by the ear of that partner's
 // own model.
-voiceIo.sttSession = () => activeSid || '';
+voice.sttSession = () => activeSid || '';
 loadVoiceSettings();
-window.NaotaVoiceMode = { refresh: loadVoiceSettings, get: () => callMode, voice: voiceIo };
+window.NaotaVoiceMode = { refresh: loadVoiceSettings, get: () => callMode, voice: voice };
 
 // Live tier: pressing the mic opens a direct speech session instead of Web
 // Speech. Both sides are transcribed into the chat as normal messages, and the
@@ -1170,7 +1170,7 @@ function continueVoiceFocus(txt = '') {
 		adaptUi.resume();
 		return;
 	}
-	if (callMode !== 'live') voiceIo.cancelListening();
+	if (callMode !== 'live') voice.cancelListening();
 	listenGate.start();
 	if (liveAwaitingWake) {
 		liveAwaitingWake = false;
@@ -1178,7 +1178,7 @@ function continueVoiceFocus(txt = '') {
 		wakeVoice.cancelListening();
 		startLive(txt);
 	} else if (callMode !== 'live') {
-		voiceIo.startListening();
+		voice.startListening();
 	}
 	refreshVoiceFocus();
 	refreshOrb();
@@ -1195,12 +1195,12 @@ function voiceFocusTick() {
 				(Date.now() < liveBusyTill ||
 					liveToolCalls > 0 ||
 					(window.NaotaVoiceLive && window.NaotaVoiceLive.isSpeaking()))
-			: isBusyTurn || voiceIo.isSpeaking() || voiceIo.isTranscribing;
+			: isBusyTurn || voice.isSpeaking() || voice.isTranscribing;
 	if (isBusy) listenGate.keepActive();
 	if (listenGate.waiting() && callMode === 'live' && !liveAwaitingWake) {
 		liveAwaitingWake = true;
 		stopLive(); // shut provider BEFORE listening for a wake word
-		wakeVoice.setRecognitionLang(voiceIo.lang);
+		wakeVoice.setRecognitionLang(voice.lang);
 	}
 	if (liveAwaitingWake) {
 		const canListen = wakeVoice.isSupported() && !wakeVoice.micHong();
@@ -1281,7 +1281,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 		brain() {
 			return currentBrainPath();
 		},
-		language: () => (voiceIo.langAuto ? 'auto' : voiceIo.lang),
+		language: () => (voice.langAuto ? 'auto' : voice.lang),
 		onStarted() {
 			voiceBtn.classList.add('recording');
 			applyActions(turnTaker.micOn());
@@ -1511,7 +1511,7 @@ function scheduleCheckIn() {
 }
 function checkBackgroundJobs() {
 	if (!voiceJobCount || !voiceJobMark) return;
-	if (!talkMode || !voiceIo.ttsEnabled) return;
+	if (!talkMode || !voice.ttsEnabled) return;
 	if (!turnTaker.canSpeakNow()) return; // user is speaking or the speaker is busy
 	if (Date.now() - voiceJobMark < scheduleCheckIn()) return;
 	// After two minutes, change tone: admit it is taking a while instead of
@@ -1527,7 +1527,7 @@ function checkBackgroundJobs() {
 	voiceJobMark = Date.now();
 	// uncounted: a check-in belongs to no answer and is excluded from
 	// text-follows-speech counting.
-	voiceIo.enqueueSpeak(options[Math.floor(Math.random() * options.length)], { uncounted: true });
+	voice.enqueueSpeak(options[Math.floor(Math.random() * options.length)], { uncounted: true });
 }
 checkInTimer = setInterval(checkBackgroundJobs, 2000);
 
@@ -2129,12 +2129,12 @@ function onServerMessage(pkt) {
 			// M4, chat-resonance.js) was already drawn in the bubble above, so strip it from
 			// the text that gets spoken.
 			if (window.NaotaResonance) pkt.content = window.NaotaResonance.tach(pkt.content || '').clean;
-			if (voiceIo.ttsEnabled) {
+			if (voice.ttsEnabled) {
 				// Speak the text only, not the hidden NAOTA_VIEC block.
 				const taskCard = window.NaotaViec
 					? window.NaotaViec.tach(pkt.content || '').clean
 					: pkt.content || '';
-				if (turnTaker.canSpeakNow()) voiceIo.enqueueSpeak(taskCard, { uncounted: true });
+				if (turnTaker.canSpeakNow()) voice.enqueueSpeak(taskCard, { uncounted: true });
 				else turnTaker.defer(taskCard);
 			}
 			try {
@@ -2313,7 +2313,7 @@ function onServerMessage(pkt) {
 			// one TTS request per frame sounded choppy. The fast lane sends whole sentences,
 			// which still play immediately here. OpenRouter sends tts:false, so it is spoken
 			// once at the end.
-			if (voiceIo.ttsEnabled && pkt.tts !== false) {
+			if (voice.ttsEnabled && pkt.tts !== false) {
 				speakChunks(voiceChunker.push(pkt.content || '', Date.now()), run);
 				startChunkClock();
 			}
@@ -2453,13 +2453,13 @@ function onServerMessage(pkt) {
 			// When data.tts is false this "response" frame must stay silent (for example the
 			// rewrite after an assistant session's NAOTA_LESSON was stripped), mirroring how
 			// the "stream" branch already honors data.tts.
-			if (voiceIo.ttsEnabled && run && pkt.tts !== false) {
+			if (voice.ttsEnabled && run && pkt.tts !== false) {
 				speakChunks(voiceChunker.flush(), run); // flush the trailing text that never closed a sentence
 				// Set the spoken flag immediately after the call, not just test it: otherwise a
 				// second "response" frame of the same turn (such as a correction) calls speak()
 				// again, interrupting and restarting playback.
 				if (!run.spoke && answerText) {
-					voiceIo.speak(answerText);
+					voice.speak(answerText);
 					run.spoke = true;
 				} // engine sent tts:false: speak once at the end
 			} else voiceChunker.reset();
@@ -2703,9 +2703,9 @@ function sendQueuedFiller() {
 	const chatId = activeSid;
 	if (chatId && turns[chatId] && turns[chatId].running) return;
 	if (
-		voiceIo.isSpeaking() ||
-		voiceIo.isPaused() ||
-		(voiceIo.speechQueue && voiceIo.speechQueue.length)
+		voice.isSpeaking() ||
+		voice.isPaused() ||
+		(voice.speechQueue && voice.speechQueue.length)
 	)
 		return;
 	const run = fillerQueue.join(' '),
@@ -3174,10 +3174,10 @@ function sendMessage(txt, options) {
 			document.getElementById('brainMaxBtn').click();
 		} catch (err) {}
 	}
-	voiceIo.stopSpeaking();
+	voice.stopSpeaking();
 	voiceChunker.reset();
 	endFollow(false); // previous bubble renders fully
-	voiceIo.resetSpokenWords(); // new turn restarts the spoken-word count at 0
+	voice.resetSpokenWords(); // new turn restarts the spoken-word count at 0
 	nhapGiong(''); // draft bubble (text being heard) gives way to real msg
 	// In a Live session, TYPED text is pushed straight into the Live session (same
 	// conversation, Naota answers by voice) instead of opening a separate chat turn.
@@ -5443,7 +5443,7 @@ function readAloud(msgNode, button) {
 	// Pressing the same answer again means stop, even before its first audio arrives
 	// (isSpeaking() is still false at that point).
 	const readingThis = !!(readingMsg && readingMsg.el === msgNode);
-	voiceIo.stopSpeaking();
+	voice.stopSpeaking();
 	if (readingMsg) {
 		clearInterval(readingMsg.hen);
 		drawReadBtn(readingMsg.btn, false);
@@ -5455,7 +5455,7 @@ function readAloud(msgNode, button) {
 		.NaotaVisibleMarkdown(msgNode.dataset.md || (node ? node.innerText : ''))
 		.trim();
 	if (!txt) return;
-	voiceIo.speak(txt, { force: true });
+	voice.speak(txt, { force: true });
 	drawReadBtn(button, true);
 	const owner = { el: msgNode, btn: button };
 	// Detect the end by polling, since the voice queue has no per-request callback.
@@ -5463,7 +5463,7 @@ function readAloud(msgNode, button) {
 	// isSpeaking() is still false.
 	const startedAt = Date.now();
 	owner.hen = setInterval(() => {
-		if (Date.now() - startedAt < 4000 || voiceIo.isSpeaking()) return;
+		if (Date.now() - startedAt < 4000 || voice.isSpeaking()) return;
 		clearInterval(owner.hen);
 		drawReadBtn(button, false);
 		if (readingMsg === owner) readingMsg = null;
@@ -6302,7 +6302,7 @@ function pumpLevel() {
 	let isLive = false;
 	// Redraw only when a level is present or the previous one is still decaying;
 	// silence on both ends leaves the graph nothing to paint.
-	const micLevel = voiceIo.getLevel();
+	const micLevel = voice.getLevel();
 	if (micLevel > 0) isLive = true;
 	if (graphInstance && (micLevel > 0 || (graphInstance.level || 0) > 0.001)) {
 		graphInstance.setLevel(micLevel);
@@ -6317,7 +6317,7 @@ function pumpLevel() {
 		// drains. Safety net: if audio has gone quiet but the director still thinks
 		// speech is running (say the browser swallowed the ended event), force it back
 		// to the true state.
-		if (turnTaker.speaking && !voiceIo.isSpeaking() && !voiceIo.isPaused())
+		if (turnTaker.speaking && !voice.isSpeaking() && !voice.isPaused())
 			applyActions(turnTaker.ttsEnd());
 		if (fillerQueue.length) sendQueuedFiller(); // fallback for the waiting filler if audio events get lost
 	}
@@ -6488,7 +6488,7 @@ function startStarfield() {
 		// The 2D background once rebuilt its gradient and grid at 60 FPS even with the
 		// brain idle. Slow twinkling looks fine at 15 FPS at rest; voice or thinking
 		// raises it to 30 FPS.
-		const level = isAway ? 0 : voiceIo.getLevel();
+		const level = isAway ? 0 : voice.getLevel();
 		const busyNow = !isAway && (level > 0.01 || thinkingOn);
 		// At rest only the twinkle moves, and one twinkle cycle lasts 9 to 69 seconds.
 		// Painting it 15 times a second used roughly half of the home screen's idle
@@ -7347,7 +7347,7 @@ function stopHandsFree() {
 	uploadWait = null;
 	fromVoice = false;
 	talkMode = false;
-	voiceIo.handsFree = false; // stop barge-in watch now, skip the 500 ms loop
+	voice.handsFree = false; // stop barge-in watch now, skip the 500 ms loop
 	voiceBtn.classList.remove('handsfree');
 	// Call: hanging up hides the call bar, resets the mic button to "call", and
 	// makes the next call try the main route again (fallBackToStandard switches mode
@@ -7355,7 +7355,7 @@ function stopHandsFree() {
 	// alone, without a call bar.
 	try {
 		callMicMuted = false;
-		voiceIo.muted = false;
+		voice.muted = false;
 		callSessionId = null;
 		if (callStrip) callStrip.hide();
 		voiceBtn.classList.remove('in-call');
@@ -7372,8 +7372,8 @@ function stopHandsFree() {
 		} // early-connected session (stopLive closes it)
 		callConnected = false; // next call may fall back to Basic if Live won't open
 	} catch (err) {}
-	voiceIo.cancelListening();
-	voiceIo.stopSpeaking();
+	voice.cancelListening();
+	voice.stopSpeaking();
 	stopLive();
 	// Hang-up: stopLive only pauses Live audio so the call can resume after the wait;
 	// release it now.
@@ -7419,7 +7419,7 @@ function warnMicError(failure) {
 	// retry on their own, whereas a dialog blocks the whole page.
 }
 voiceBtn.addEventListener('click', () => {
-	if (callMode !== 'live' && !voiceIo.isSupported()) {
+	if (callMode !== 'live' && !voice.isSupported()) {
 		alert(window.t('app.voice_unsupported'));
 		return;
 	}
@@ -7445,7 +7445,7 @@ voiceBtn.addEventListener('click', () => {
 			if (window.NaotaScreenAwake) window.NaotaScreenAwake.hold();
 		} catch (err) {}
 	}
-	voiceIo.handsFree = talkMode && callMode !== 'live'; // enable now, skip the 500 ms loop
+	voice.handsFree = talkMode && callMode !== 'live'; // enable now, skip the 500 ms loop
 	// Speaker follows the mic: turning listening on means a voice conversation, so
 	// Naota answers aloud; turning it off returns to typing and Naota stays silent.
 	// Phones had no other speaker toggle, so one mic button covers both directions.
@@ -7471,7 +7471,7 @@ voiceBtn.addEventListener('click', () => {
 	}
 	if (talkMode) {
 		adaptUi.start();
-		voiceIo.startListening();
+		voice.startListening();
 	} else {
 		stopHandsFree();
 	}
@@ -7486,7 +7486,7 @@ voiceBtn.addEventListener('click', () => {
 (() => {
 	const endpointMs = parseInt(localStorage.getItem('naota.endpoint') || '1200', 10);
 	turnTaker.opts.minDelay = [500, 800, 1200].includes(endpointMs) ? endpointMs : 1200;
-	voiceIo.bargeEnabled = true;
+	voice.bargeEnabled = true;
 })();
 
 // Resume listening when idle (not processing, not speaking) to keep the mic
@@ -7499,7 +7499,7 @@ setInterval(() => {
 	// listening after the user went back to typing. This loop runs twice a second,
 	// so drift is negligible.
 	voiceFocusTick();
-	voiceIo.handsFree = talkMode && callMode !== 'live' && !listenGate.waiting();
+	voice.handsFree = talkMode && callMode !== 'live' && !listenGate.waiting();
 	// `micHong()` is the second guard (the first is stopHandsFree() in onError). Both
 	// stay because this loop runs twice a second, and one missed tick means another
 	// dialog in the user's face. The `!isBusyTurn` requirement is gone: while
@@ -7512,13 +7512,13 @@ setInterval(() => {
 	if (
 		talkMode &&
 		callMode !== 'live' &&
-		!voiceIo.isListening &&
-		(!voiceIo.isSpeaking() || voiceIo._awaitingFirstAudio) &&
-		!voiceIo.isTranscribing &&
+		!voice.isListening &&
+		(!voice.isSpeaking() || voice._awaitingFirstAudio) &&
+		!voice.isTranscribing &&
 		adaptUi.canListen() &&
-		!(voiceIo.micHong && voiceIo.micHong())
+		!(voice.micHong && voice.micHong())
 	) {
-		voiceIo.startListening(true, !!voiceIo._awaitingFirstAudio); // keep loading audio until new text arrives
+		voice.startListening(true, !!voice._awaitingFirstAudio); // keep loading audio until new text arrives
 	}
 }, 500);
 
@@ -7609,37 +7609,37 @@ if (rateSelect) {
 		rateSelect.value = nearest.toFixed(2);
 	}
 }
-voiceIo.setVoice(currentVoice);
-voiceIo.setRate(rateAsPercent(currentRate));
-voiceIo.setRecognitionLang(speechLang);
+voice.setVoice(currentVoice);
+voice.setRate(rateAsPercent(currentRate));
+voice.setRecognitionLang(speechLang);
 if (voiceSel)
 	voiceSel.addEventListener('change', () => {
-		voiceIo.setVoice(voiceSel.value);
+		voice.setVoice(voiceSel.value);
 		localStorage.setItem('naota.voice', voiceSel.value);
 	});
 if (rateSelect)
 	rateSelect.addEventListener('change', () => {
 		const resp2 = parseFloat(rateSelect.value);
-		voiceIo.setRate(rateAsPercent(resp2));
+		voice.setRate(rateAsPercent(resp2));
 		localStorage.setItem('naota.rate', resp2.toString());
 	});
 window.addEventListener('naota:i18n', () => {
 	const langCode = speechLangForUi();
-	if (langCode === voiceIo.lang && !voiceIo.langAuto) return;
+	if (langCode === voice.lang && !voice.langAuto) return;
 	stopHandsFree();
-	voiceIo.setRecognitionLang(langCode);
+	voice.setRecognitionLang(langCode);
 });
 // "Try it" button on the Voice card (console.js renderVoiceCard) on the Basic
 // call route: reads one sentence in the chosen voice. force: a preview is an
 // explicit action, so it plays even with the speaker off.
-window.NaotaVoiceSample = () => voiceIo.speak(window.t('app.voice_sample'), { force: true });
+window.NaotaVoiceSample = () => voice.speak(window.t('app.voice_sample'), { force: true });
 // Speaker tracks the call: pressing the mic calls (speaker on), hanging up turns
 // it off (quick-settings.js keeps state). The "Read replies aloud" switch in
 // Settings was dropped as a duplicate of the mic button. Resume the AudioContext
 // on the first user interaction so the analyser pulse works.
 function wakeAudio() {
 	try {
-		voiceIo._ensureCtx();
+		voice._ensureCtx();
 	} catch (err) {}
 }
 document.addEventListener('click', wakeAudio, { once: true });
