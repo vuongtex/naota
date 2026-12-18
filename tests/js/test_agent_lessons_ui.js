@@ -194,7 +194,7 @@ check(
 );
 check(
   'cột Cài đặt gắn bảng Nhịp ở bản gọn',
-  /NaotaPulse\.mount\(ph, \{ slug: item\.slug, brain: brain\(\), compact: true \}\)/.test(
+  /NaotaPulse\.mount\(pulseBox, \{ slug: entry\.slug, brain: brainKey\(\), compact: true \}\)/.test(
     read('workspace.js'),
   ) && /o\.compact \? compactHtml\(view, o\) : panelHtml\(view, o\)/.test(read('agent-pulse.js')),
 );

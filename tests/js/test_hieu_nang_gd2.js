@@ -111,8 +111,9 @@ check(
 const ws = read('dashboard/workspace.js');
 check(
   'workspace opens a team and the Store through the loader',
-  /openTeam: function \(teamId, taskId\) \{[\s\S]{0,200}nhom\(\["congviec", "teams"\]/.test(ws) &&
-    (ws.match(/nhom\("packs", function/g) || []).length === 2,
+  /openTeam: function \(teamId, taskId\) \{[\s\S]{0,200}lazyCall\(\['congviec', 'teams'\]/.test(
+    ws,
+  ) && (ws.match(/lazyCall\('packs', function/g) || []).length === 2,
 );
 
 // ───────── nap-cham.js behaviour ─────────

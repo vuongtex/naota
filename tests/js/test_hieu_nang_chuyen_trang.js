@@ -241,43 +241,43 @@ async function chatCache() {
 async function workspace() {
   const src = read('dashboard/workspace.js');
   const section = src.slice(
-    src.indexOf('  async function moPhien('),
-    src.indexOf('  function veLoi('),
+    src.indexOf('\tasync function openChat('),
+    src.indexOf('\tfunction showError('),
   );
   const order = [];
   let current = null;
   const reqs = [];
   const ctx = {
-    opening: 0,
-    ready: false,
-    active: true,
+    openTicket: 0,
+    chatUsable: false,
+    pageShown: true,
     setTimeout,
     clearTimeout,
-    S: { loai: 'agent', sessionCuaPhien: {} },
-    _phienGanNhat: { 'b|agent:a': 's-old' },
-    khoaGanNhat: (x) => 'b|agent:' + x.slug,
-    chatReady(v) {
-      ctx.ready = v;
+    view: { loai: 'agent', sessionCuaPhien: {} },
+    lastChatBy: { 'b|agent:a': 's-old' },
+    lastChatKey: (x) => 'b|agent:' + x.slug,
+    setChatUsable(v) {
+      ctx.chatUsable = v;
     },
-    veGiua() {},
-    vePhai() {
+    drawHeader() {},
+    drawRight() {
       order.push('vePhai');
     },
-    phaiDaVeCho: () => ctx.drawnFor === 'a',
-    veBuoc() {},
-    luuViTri() {},
+    rightDrawnFor: () => ctx.drawnFor === 'a',
+    drawSteps() {},
+    saveSpot() {},
     daDoc() {},
     coTinChuaDoc: () => false,
-    ganCongHuong() {},
-    brain: () => 'b',
-    kenh: (x) => 'agent:' + x.slug,
-    fd: (x) => x,
+    mountAuto() {},
+    brainKey: () => 'b',
+    channelOf: (x) => 'agent:' + x.slug,
+    formOf: (x) => x,
     t: (k) => k,
-    conDangXem: () => true,
-    dangChon: () => ({ slug: 'a' }),
-    tienDoHienTai: () => ({}),
-    veLoi() {},
-    api: (url) => {
+    stillViewing: () => true,
+    selectedItem: () => ({ slug: 'a' }),
+    progressFor: () => ({}),
+    showError() {},
+    getJson: (url) => {
       order.push('api');
       return new Promise((r) => reqs.push(r));
     },
@@ -299,7 +299,7 @@ async function workspace() {
   };
   vm.createContext(ctx);
   vm.runInContext(section, ctx);
-  const p = ctx.moPhien({ slug: 'a' }, false);
+  const p = ctx.openChat({ slug: 'a' }, false);
   const net = order.filter((x) => x !== 'vePhai');
   check(
     "the remembered chat opens before the 'which chat is newest' answer",
@@ -311,17 +311,17 @@ async function workspace() {
     (await p) === true && order.filter((x) => x.indexOf('open:') === 0).length === 1,
   );
   order.length = 0;
-  const p2 = ctx.moPhien({ slug: 'a' }, false);
+  const p2 = ctx.openChat({ slug: 'a' }, false);
   reqs[1]({ sessions: [{ id: 's-new' }] });
   await p2;
   check(
     'a newer chat on the server wins',
-    current === 's-new' && ctx._phienGanNhat['b|agent:a'] === 's-new',
+    current === 's-new' && ctx.lastChatBy['b|agent:a'] === 's-new',
   );
   // New conversation for the partner whose column is already drawn.
   ctx.drawnFor = 'a';
   order.length = 0;
-  const p3 = ctx.moPhien({ slug: 'a' }, true);
+  const p3 = ctx.openChat({ slug: 'a' }, true);
   check(
     'New conversation clears the chat at the click and does not rebuild the right column',
     order[0] === 'blank' && order.indexOf('vePhai') < 0,
@@ -334,7 +334,7 @@ async function workspace() {
   );
   ctx.drawnFor = '';
   order.length = 0;
-  const p4 = ctx.moPhien({ slug: 'a' }, false);
+  const p4 = ctx.openChat({ slug: 'a' }, false);
   check('another partner still gets its right column drawn', order[0] === 'vePhai');
   reqs[3]({ sessions: [{ id: 's-new' }] });
   await p4;
@@ -351,8 +351,8 @@ function switchListeners() {
   const ws = read('dashboard/workspace.js');
   check(
     'job and unread counts are not reread on a switch',
-    /if \(!laDoiPhien\(e\)\) henDemViec\(\);/.test(ws) &&
-      /if \(!laDoiPhien\(e\)\) henUnread\(\);/.test(ws),
+    /if \(!isPlainSwitch\(evt\)\) scheduleJobCounts\(\);/.test(ws) &&
+      /if \(!isPlainSwitch\(evt\)\) scheduleUnread\(\);/.test(ws),
   );
   check(
     'the Jobs tab does not reload on a switch',

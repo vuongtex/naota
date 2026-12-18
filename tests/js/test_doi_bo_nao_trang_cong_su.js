@@ -124,18 +124,28 @@ check(
 );
 
 // ---- 3. Trang Cộng sự dựng lại là dựng LẠI, không nối tiếp brain cũ ----
-const RENDER = WS.slice(WS.indexOf('function render(el, opts)'), WS.indexOf('el.innerHTML ='));
-check('render() cắt mọi moPhien đang chờ mạng', /opening\+\+;/.test(RENDER));
-check('render() quên phiên trước của brain cũ', /_phienTruoc = null;/.test(RENDER));
+// mountPage() resets through resetForMount() before it builds the shell.
+const MOUNT = WS.slice(
+  WS.indexOf('function mountPage(root, options)'),
+  WS.indexOf('root.innerHTML ='),
+);
+const RESET = WS.slice(
+  WS.indexOf('function resetForMount() {'),
+  WS.indexOf('\n\t}\n', WS.indexOf('function resetForMount() {')),
+);
+const RENDER = /resetForMount\(\);/.test(MOUNT) ? RESET : '';
+check('render() cắt mọi moPhien đang chờ mạng', /openTicket\+\+;/.test(RENDER));
+check('render() quên phiên trước của brain cũ', /mainChatBefore = null;/.test(RENDER));
 check(
   'render() quên sổ phiên + tiến độ của brain cũ',
-  /S\.sessionCuaPhien = \{\};/.test(RENDER) && /S\.tienDo = \{\};/.test(RENDER),
+  /view\.sessionCuaPhien = \{\};/.test(RENDER) && /view\.tienDo = \{\};/.test(RENDER),
 );
 check(
   'render() bỏ danh sách cũ và hạ cờ daTai (kẻo bày nhầm màn khởi đầu của brain mới)',
-  /S\.agents = \[\]; S\.workflows = \[\];/.test(RENDER) && /daTai = false;/.test(RENDER),
+  /view\.agents = \[\];\s*view\.workflows = \[\];/.test(RENDER) &&
+    /listLoaded = false;/.test(RENDER),
 );
-check('render() đóng menu nổi còn neo vào body', /dongMenu\(\);/.test(RENDER));
+check('render() đóng menu nổi còn neo vào body', /closeMenu\(\);/.test(RENDER));
 
 // ---- 4. Chọn folder ngoài cũng là ĐỔI BRAIN ----
 // Gán thẳng .value không sinh sự kiện change, nên bản cũ chỉ vẽ lại đồ thị còn khung chat,

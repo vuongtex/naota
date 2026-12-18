@@ -100,7 +100,7 @@ check(
 );
 check(
   'Partners names the answers after the partner',
-  /currentName: function \(\) \{ var x = active \? dangChon\(\) : null;/.test(WS),
+  /currentName: function \(\) \{\s*var member = pageShown \? selectedItem\(\) : null;/.test(WS),
 );
 check(
   'the bar stays at the top while the chat scrolls',

@@ -158,17 +158,21 @@ check(
 // chuyện; trang Cộng sự không mượn nó nữa, nhưng vẫn trả về phòng phiên cũ còn giữ.
 check(
   'cột phải trang Cộng sự có tab Công việc thay Thư mục',
-  /data-rtab="cai"/.test(WS) && /data-rtab="viec"/.test(WS) && !/data-rtab="files"/.test(WS),
+  /data-rtab="\$\{name\}"/.test(WS) &&
+    /tab\('cai', /.test(WS) &&
+    /tab\('viec', /.test(WS) &&
+    !/tab\('files', /.test(WS) &&
+    !/data-rtab="files"/.test(WS),
 );
 check('trang Cộng sự không còn mượn panel Vault', !/NaotaVaultPanel\.borrow\(/.test(WS));
 check(
   'CANARY: rời tab / rời trang Cộng sự đều trả cây Vault về',
-  /function traCayThuMuc\(\)[^\n]*NaotaVaultPanel\.giveBack\(\)/.test(WS) &&
-    /function roi\(\)[\s\S]{0,200}traCayThuMuc\(\)/.test(WS),
+  /function returnVaultTree\(\) \{[\s\S]{0,160}NaotaVaultPanel\.giveBack\(\)/.test(WS) &&
+    /function leavePage\(\)[\s\S]{0,200}returnVaultTree\(\)/.test(WS),
 );
 check(
   'CANARY: vẽ lại cột phải cũng trả cây về trước khi ghi đè',
-  /function vePhai\(item\)[\s\S]{0,600}traCayThuMuc\(\)/.test(WS),
+  /function drawRight\(entry\)[\s\S]{0,600}returnVaultTree\(\)/.test(WS),
 );
 
 // ============================================================

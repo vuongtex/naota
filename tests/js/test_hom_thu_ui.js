@@ -195,14 +195,16 @@ check(
   /NaotaSessions\.open\(item\.session_id\)/.test(noti),
 );
 check(
-  'openCommand nhận mã hội thoại và chuyển tiếp xuống moPhien',
-  /function openCommand\(kind, slug, sid\)/.test(ws) && /moPhien\(item, false, cmd\.sid\)/.test(ws),
+  'openCommand nhận mã hội thoại và chuyển tiếp xuống openChat',
+  /openCommand: requestOpen,/.test(ws) &&
+    /function requestOpen\(kind, slug, sessionId\)/.test(ws) &&
+    /openChat\(entry, false, request\.sid\)/.test(ws),
 );
 check(
-  'moPhien mở ĐÚNG hội thoại được chỉ định, không lấy cuộc gần nhất',
-  /async function moPhien\(item, moiHan, sidChiDinh\)/.test(ws) &&
-    /id = sidChiDinh \|\| null;/.test(ws) &&
-    /if \(!id && !moiHan\)/.test(ws),
+  'openChat mở ĐÚNG hội thoại được chỉ định, không lấy cuộc gần nhất',
+  /async function openChat\(entry, forceNew, pickedSession\)/.test(ws) &&
+    /pickedSession \|\| forceNew\s*\? \{ id: pickedSession \|\| null,/.test(ws) &&
+    /: await findSession\(entry, isCurrent\)/.test(ws),
 );
 
 // Chạy THẬT hàm moThu với DOM giả: regex chỉ nói mã có mặt, không nói nó rẽ đúng nhánh.

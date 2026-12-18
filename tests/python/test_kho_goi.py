@@ -426,9 +426,10 @@ check(
         _has(r"""%s: ['"]%s['"]""" % kv)
         for kv in (('skills', 'skill'), ('plugins', 'tool'), ('mcp', 'connector'))
     )
-    and 'window.NaotaPacks.moKho(S.loai, "workspace",' in src_ws
-    and 'data-loai="agent"' in src_ws
-    and 'data-loai="workflow"' in src_ws,
+    and "window.NaotaPacks.moKho(view.loai, 'workspace'," in src_ws
+    and 'data-loai="${kind}"' in src_ws
+    and "kindTab('agent'," in src_ws
+    and "kindTab('workflow'," in src_ws,
 )
 # Năm bản sao của lưới kho là năm thứ sẽ lệch nhau sau vài tháng. Tab chỉ ĐIỀU HƯỚNG.
 check(

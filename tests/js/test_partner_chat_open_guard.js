@@ -40,8 +40,8 @@ async function openGuard() {
     m && m[1],
   );
   let piece = src.slice(
-    src.indexOf('  async function moPhien('),
-    src.indexOf('  async function chayQuyTrinh()'),
+    src.indexOf('\tasync function openChat('),
+    src.indexOf('\tasync function runWorkflow()'),
   );
   piece = piece
     .replace(/var OPEN_WAIT_MS = \d+;/, 'var OPEN_WAIT_MS = 60;')
@@ -66,33 +66,33 @@ async function openGuard() {
         })),
     };
     const ctx = {
-      opening: 0,
-      ready: false,
-      active: true,
+      openTicket: 0,
+      chatUsable: false,
+      pageShown: true,
       setTimeout,
       clearTimeout,
       Promise,
-      S: {
+      view: {
         loai: 'agent',
         sessionCuaPhien: {},
         el: { querySelector: (s) => (s === '#wsIdentity' ? ident : null) },
       },
-      _phienGanNhat: {},
-      khoaGanNhat: () => 'k',
-      kenh: (x) => 'agent:' + x.slug,
-      brain: () => 'b',
-      conDangXem: () => true,
-      phaiDaVeCho: () => true,
-      vePhai() {},
-      veGiua() {},
-      luuViTri() {},
+      lastChatBy: {},
+      lastChatKey: () => 'k',
+      channelOf: (x) => 'agent:' + x.slug,
+      brainKey: () => 'b',
+      stillViewing: () => true,
+      rightDrawnFor: () => true,
+      drawRight() {},
+      drawHeader() {},
+      saveSpot() {},
       coTinChuaDoc: () => false,
       daDoc() {},
-      ganCongHuong() {},
+      mountAuto() {},
       t: (k) => k,
-      fd: (o) => o,
-      api: async (u) => (u.indexOf('/sessions?') === 0 ? { sessions: [{ id: 's1' }] } : {}),
-      veLoi(msg) {
+      formOf: (o) => o,
+      getJson: async (u) => (u.indexOf('/sessions?') === 0 ? { sessions: [{ id: 's1' }] } : {}),
+      showError(msg) {
         const tag = '<err:' + msg + '>';
         ident.innerHTML += tag;
         errEls.push(tag);
@@ -110,8 +110,8 @@ async function openGuard() {
     };
     Object.assign(ctx, (extra && extra.ctx) || {});
     Object.assign(ctx.window, (extra && extra.window) || {});
-    ctx.chatReady = (v) => {
-      ctx.ready = v;
+    ctx.setChatUsable = (v) => {
+      ctx.chatUsable = v;
     };
     vm.createContext(ctx);
     vm.runInContext(piece, ctx);
@@ -120,11 +120,11 @@ async function openGuard() {
 
   // A chat that never opens: the box stays locked, but the error and Retry show.
   let t = run(() => new Promise(() => {}));
-  t.ctx.moPhien({ slug: 'viet-email' }, false);
+  t.ctx.openChat({ slug: 'viet-email' }, false);
   await wait(150);
   check(
     'an open that hangs shows the slow-open error instead of a silent locked box',
-    t.ctx.ready === false && t.ident.innerHTML.includes('ws.err_session_slow'),
+    t.ctx.chatUsable === false && t.ident.innerHTML.includes('ws.err_session_slow'),
     t.ident.innerHTML,
   );
 
@@ -139,14 +139,14 @@ async function openGuard() {
       };
     });
   });
-  const done = t.ctx.moPhien({ slug: 'viet-email' }, false);
+  const done = t.ctx.openChat({ slug: 'viet-email' }, false);
   await wait(150);
   const shown = t.ident.innerHTML.includes('ws.err_session_slow');
   finish();
   await done;
   check(
     'an open that finishes late unlocks the box and clears the error',
-    shown && t.ctx.ready === true && !t.ident.innerHTML.includes('ws.err_session_slow'),
+    shown && t.ctx.chatUsable === true && !t.ident.innerHTML.includes('ws.err_session_slow'),
     t.ident.innerHTML,
   );
 
@@ -155,18 +155,18 @@ async function openGuard() {
     this._cur = id;
     return Promise.resolve();
   });
-  await t.ctx.moPhien({ slug: 'viet-email' }, false);
+  await t.ctx.openChat({ slug: 'viet-email' }, false);
   await wait(150);
   check(
     'a quick open shows no error',
-    t.ctx.ready === true && t.ident.innerHTML === '',
+    t.ctx.chatUsable === true && t.ident.innerHTML === '',
     t.ident.innerHTML,
   );
 
   // no error while reads are being retried; it shows once the retries are over.
   let retrying = true;
   t = run(() => new Promise(() => {}), { window: { NaotaFetchGop: { retrying: () => retrying } } });
-  t.ctx.moPhien({ slug: 'viet-email' }, false);
+  t.ctx.openChat({ slug: 'viet-email' }, false);
   await wait(150);
   check(
     'while fetch-gop.js retries, the slow-open error waits',
@@ -186,7 +186,7 @@ async function openGuard() {
   t = run(() => new Promise(() => {}), {
     ctx: {
       AbortController,
-      api: (u, opt) => {
+      getJson: (u, opt) => {
         if (u !== '/naota-core/session') return Promise.resolve({});
         sawSignal = !!(opt && opt.signal);
         return new Promise((ok, no) => {
@@ -196,12 +196,12 @@ async function openGuard() {
       },
     },
   });
-  const ended = t.ctx.moPhien({ slug: 'naota-core', system: true }, false);
+  const ended = t.ctx.openChat({ slug: 'naota-core', system: true }, false);
   const res = await Promise.race([ended, wait(400).then(() => 'hung')]);
   check('the Naota Core POST carries a time limit', sawSignal);
   check(
     'a Naota Core POST that hangs ends the open with the error',
-    res === false && t.ident.innerHTML.includes('ws.err_session') && t.ctx.ready === false,
+    res === false && t.ident.innerHTML.includes('ws.err_session') && t.ctx.chatUsable === false,
     { res, html: t.ident.innerHTML },
   );
 

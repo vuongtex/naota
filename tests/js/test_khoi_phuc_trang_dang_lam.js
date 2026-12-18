@@ -102,34 +102,34 @@ navCase({ naota_last_page: 'not-a-page' }, 'home');
   let opened = null;
   const ctx = {
     localStorage,
-    brain: () => 'brain-a',
-    VI_TRI_KEY: 'naota_workspace_view',
-    S: { loai: 'agent', chon: { agent: 'writer', workflow: 'review' }, sessionCuaPhien: {} },
-    _phienTruoc: null,
-    danhSach: () => [{ slug: 'writer' }],
-    dangChon: () => ctx.danhSach().find((x) => x.slug === ctx.S.chon[ctx.S.loai]),
-    veDanhSach() {},
-    moPhien: (...args) => {
+    brainKey: () => 'brain-a',
+    SPOT_STORE: 'naota_workspace_view',
+    view: { loai: 'agent', chon: { agent: 'writer', workflow: 'review' }, sessionCuaPhien: {} },
+    mainChatBefore: null,
+    currentList: () => [{ slug: 'writer' }],
+    selectedItem: () => ctx.currentList().find((x) => x.slug === ctx.view.chon[ctx.view.loai]),
+    drawList() {},
+    openChat: (...args) => {
       opened = args;
     },
     window: { NaotaSessions: { current: () => 'older-chat' } },
   };
   vm.createContext(ctx);
   vm.runInContext(
-    fn(workspaceJs, 'docViTri') +
+    fn(workspaceJs, 'readSpot', '\t') +
       '\n' +
-      fn(workspaceJs, 'luuViTri') +
+      fn(workspaceJs, 'saveSpot', '\t') +
       '\n' +
-      fn(workspaceJs, 'nhoPhienTruoc') +
+      fn(workspaceJs, 'rememberMainChat', '\t') +
       '\n' +
-      fn(workspaceJs, 'chonMacDinh'),
+      fn(workspaceJs, 'openDefault', '\t'),
     ctx,
   );
-  ctx.nhoPhienTruoc();
-  ctx.chonMacDinh();
-  assert.equal(ctx._phienTruoc, 'main-chat');
+  ctx.rememberMainChat();
+  ctx.openDefault();
+  assert.equal(ctx.mainChatBefore, 'main-chat');
   assert.equal(opened[2], 'older-chat');
-  ctx.luuViTri('selected-older');
+  ctx.saveSpot('selected-older');
   assert.deepEqual(JSON.parse(localStorage.data.naota_workspace_view), {
     brain: 'brain-a',
     kind: 'agent',
@@ -137,9 +137,9 @@ navCase({ naota_last_page: 'not-a-page' }, 'home');
     sessionId: 'selected-older',
     mainSessionId: 'main-chat',
   });
-  ctx.S.loai = 'workflow';
-  ctx.danhSach = () => [{ slug: 'review' }];
-  ctx.chonMacDinh();
+  ctx.view.loai = 'workflow';
+  ctx.currentList = () => [{ slug: 'review' }];
+  ctx.openDefault();
   assert.equal(opened[2], null, "another coworker must not open the assistant's conversation");
 }
 

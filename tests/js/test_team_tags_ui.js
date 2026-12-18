@@ -46,8 +46,8 @@ const teams = [
 check(
   'the Partners page draws its filter bar and its tag picker with the shared module',
   ws.includes('window.NaotaTagPicker.barHtml({') &&
-    ws.includes('m.innerHTML = TP.pickerHtml(dongChonTag(item, danhSach()))') &&
-    ws.includes('TP.bind(m, {') &&
+    ws.includes('menuEl.innerHTML = picker.pickerHtml(pickerRows(entry, currentList()))') &&
+    /picker\.bind\(\s*menuEl,\s*\{/.test(ws) &&
     !ws.includes('class="ws-tag-new"'),
 );
 check(

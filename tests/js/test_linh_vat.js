@@ -590,8 +590,8 @@ check(
   );
   check(
     'workspace.js có openTab và phơi ra ngoài',
-    /function openTab\(kind\)/.test(read('dashboard/workspace.js')) &&
-      /openTab: openTab/.test(read('dashboard/workspace.js')),
+    /function requestTab\(kind\)/.test(read('dashboard/workspace.js')) &&
+      /openTab: requestTab/.test(read('dashboard/workspace.js')),
   );
 }
 
