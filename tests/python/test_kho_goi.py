@@ -291,8 +291,8 @@ check('kho fetch ở phía server, không ở trình duyệt', 'CORS' in src_s)
 check('có trần số gói và trần độ dài', 'MAX_GOI' in src_s and 'MAX_MO_TA' in src_s)
 
 src_r = (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8')
-check('có endpoint đọc kho', '@router.get("/packs/store")' in src_r)
-check('có endpoint tải từ địa chỉ', '@router.post("/packs/install-url")' in src_r)
+check('có endpoint đọc kho', "@router.get('/packs/store')" in src_r)
+check('có endpoint tải từ địa chỉ', "@router.post('/packs/install-url')" in src_r)
 i = src_r.index('packs_install_url')
 than = src_r[i : i + 2200]
 check(
@@ -300,7 +300,7 @@ check(
     'pack_install.soi(' in than and 'pack_install.cai(' not in than,
 )
 check('đối chiếu dấu vân tay kho công bố ngay khi tải xong', 'expect_sha256' in than)
-check('cả hai endpoint đều đòi phiên đăng nhập thật', than.count('_DEPS.co_phien(request)') >= 1)
+check('cả hai endpoint đều đòi phiên đăng nhập thật', than.count('_session_refusal(request)') >= 1)
 
 src_js = (DASHBOARD / 'packs.js').read_text(encoding='utf-8')
 check('lưới kho có ô tìm kiếm', 'id="pkQ"' in src_js)

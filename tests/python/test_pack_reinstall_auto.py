@@ -382,7 +382,7 @@ check(
     'uninstall records origins BEFORE the files go and syncs after',
     # Since 16/11/2026 a pack can be in several brains: every one of them, before and after.
     routes_src.index(
-        'for root in roots:\n            await _agents_changed(root)\n        r = await pack_install.go('
+        'for root in roots:\n            await _agents_changed(root)\n        result = await pack_install.go('
     )
     > 0
     and routes_src.count('await _agents_changed(root)') == 4,
