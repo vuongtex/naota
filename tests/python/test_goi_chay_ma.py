@@ -258,7 +258,10 @@ check(
 src_i = (SERVER / 'pack_install.py').read_text(encoding='utf-8')
 check(
     'gỡ gói thì dừng plugin của nó TRƯỚC khi xoá thư mục',
-    src_i.index('plugins_host.unload(slug)') < src_i.index('thu_muc = packs.PACKS_DIR / pid'),
+    (
+        lambda go_src: go_src.index('plugins_host.unload(slug)')
+        < go_src.index('pack_dir = packs.PACKS_DIR / pid')
+    )(src_i.split('async def go(', 1)[1]),
 )
 check('trình cài từ chối gói cướp tên plugin có sẵn', '_slug_bundled()' in src_i)
 check('có quét tương thích lúc khởi động', 'def quet_tuong_thich' in src_i)

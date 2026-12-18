@@ -248,13 +248,12 @@ def test_brain_picker_counts_nodes_and_links_only_when_opened(tmp_path, monkeypa
     )
     assert G.graph_counts([str(b)], max_files=2)['capped'] is True
     js = _read('brain-picker.js')
-    show = js.split('function show() {', 1)[1].split('\n  function close()', 1)[0]
-    assert 'askCounts(sel.value);' in show  # asked when the picker opens...
-    init = js.split('function show() {', 1)[0]
-    assert (
-        'askCounts(' not in init.split('function askCounts(', 1)[0]
-    )  # ...and nowhere at page load
-    assert '"/graph/counts?"' in js
+    show = js.split('function openPanel() {', 1)[1].split('\n\tfunction closePanel()', 1)[0]
+    assert 'requestCounts(select.value);' in show  # asked when the picker opens...
+    before = js.split('function openPanel() {', 1)[0]
+    # ...and nowhere at page load: outside its own body, only the panel's handlers call it
+    assert before.count('requestCounts(') == 1
+    assert "'/graph/counts?'" in js
     route = (SERVER / 'routes' / 'graph.py').read_text(encoding='utf-8')
     assert '@router.get("/graph/counts")' in route and 'await asyncio.to_thread(_counts' in route
     for lang, word in (('vi', 'node'), ('en', 'nodes')):
