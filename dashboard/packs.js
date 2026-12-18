@@ -241,6 +241,14 @@
 
 	// A failure shows one red box saying what went wrong, plus the stage when the server gave one.
 	// `retry` leads back to picking another file; without it the owner has to close and start over.
+	// A server reply that is missing or not ok becomes the error dialog (its own message when it
+	// sent one, else `fallback`). True means the caller should stop there.
+	function reportRefusal(reply, title, fallback, retry) {
+		if (reply && reply.ok) return false;
+		showError(title, (reply && reply.error) || fallback, reply && reply.stage, retry);
+		return true;
+	}
+
 	function showError(title, message, stage, retry) {
 		const stageNote = stage
 			? `<div class="pkm-o-phu">${tw('store.err.stage', { buoc: escapeHtml(stage) })}</div>`
@@ -596,11 +604,7 @@
 	async function installFromUrl(el, url, expectSha, catalogEntry, opts) {
 		showBusy(tw('store.downloading.title'), tw('store.downloading.body'));
 		const d = await postJson('/packs/install-url', { url, expect_sha256: expectSha || '' });
-		if (!d || !d.ok) {
-			const message = (d && d.error) || tw('store.download_failed');
-			showError(tw('store.install_from_store'), message, d && d.stage);
-			return;
-		}
+		if (reportRefusal(d, tw('store.install_from_store'), tw('store.download_failed'))) return;
 		d._tin = catalogEntry || null;
 		showConsent(d, el, null, opts);
 	}
@@ -1438,10 +1442,7 @@
 		const form = new FormData();
 		form.append('file', file);
 		const d = await fetchJson('/packs/inspect', { method: 'POST', body: form });
-		if (!d || !d.ok) {
-			showError(tw('store.from_zip'), (d && d.error) || tw('store.bad_zip'), d && d.stage, retry);
-			return;
-		}
+		if (reportRefusal(d, tw('store.from_zip'), tw('store.bad_zip'), retry)) return;
 		showConsent(d, el, retry);
 	}
 
@@ -1450,7 +1451,7 @@
 	// Same machinery as a pack zip: the drop zone above, `/plugins/inspect` (which applies the pack
 	// zip rules on the server), a confirmation drawn ONLY from that reply, then `/plugins/install`
 	// with the inspected sha256. A full Store pack zip dropped here gets the PACK confirmation and
-	// `/packs/install`, not a second copy of it.
+	// `/packs/install`; there is no separate plugin copy of that screen.
 	const MIN_MODE_KEYS = {
 		readonly: 'cs.pl_mm_readonly',
 		safe: 'cs.pl_mm_safe',
@@ -1481,7 +1482,7 @@
 		};
 	}
 
-	// o = {brain, maxMb, xong(result)}: `xong` redraws the Plugins page after an install.
+	// Options: brain, maxMb, and xong(result), which the Plugins page uses to redraw itself once done.
 	function caiPluginZip(o) {
 		const opts = o || {};
 		const openPicker = () =>
@@ -1506,10 +1507,7 @@
 		form.append('file', file);
 		form.append('brain', opts.brain || 'brain');
 		const d = await fetchJson('/plugins/inspect', { method: 'POST', body: form });
-		if (!d || !d.ok) {
-			showError(title, (d && d.error) || tw('store.bad_zip'), d && d.stage, retry);
-			return;
-		}
+		if (reportRefusal(d, title, tw('store.bad_zip'), retry)) return;
 		if (d.kind !== 'pack') {
 			showPluginConsent(d, opts, retry);
 			return;
@@ -1594,8 +1592,8 @@
 			.map((kind) => (NOTE_BOXES[kind] ? NOTE_BOXES[kind]() : ''))
 			.join('');
 
-		// The replace question sits right under the description: it is what keeps Install disabled,
-		// so it must be visible without scrolling.
+		// Placed straight below the description: Install stays disabled until this is answered, so
+		// the owner has to see it without scrolling.
 		const replaceHtml = view.needsReplace
 			? warnBox(
 					'vang',
