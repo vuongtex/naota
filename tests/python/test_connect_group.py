@@ -5,14 +5,15 @@ Chạy: python tests/run.py connect_group
 """
 
 import _paths  # noqa: F401
-import os, tempfile
+import os
+import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-connect-group-'))
 
 import mcp_catalog  # noqa: E402
 import mcp_store  # noqa: E402
 
-GOOGLE_cluster = {
+GOOGLE_GROUP = {
     'google-workspace',
     'google-tasks',
     'google-calendar',
@@ -20,38 +21,38 @@ GOOGLE_cluster = {
     'google-keep',
     'google-sheets',
 }
-phase_CONNECTORS = {'google-workspace', 'google-tasks', 'google-calendar', 'gmail', 'google-keep'}
+STEP_CONNECTORS = {'google-workspace', 'google-tasks', 'google-calendar', 'gmail', 'google-keep'}
 
 
-def _public_fn():
-    return {ch2['id']: ch2 for ch2 in mcp_catalog.public_catalog()}
+def _public():
+    return {conn['id']: conn for conn in mcp_catalog.public_catalog()}
 
 
 def test_nhom_google_du_thanh_vien() -> None:
-    pc_val = _public_fn()
-    received = {cid for cid, ch2 in pc_val.items() if ch2.get('group') == 'google'}
-    assert received == GOOGLE_cluster
+    public = _public()
+    got = {cid for cid, conn in public.items() if conn.get('group') == 'google'}
+    assert got == GOOGLE_GROUP
     # Google Ads KHÔNG thuộc nhóm (mảng Quảng cáo, mental model khác)
-    assert pc_val['google-ads'].get('group', '') == ''
+    assert public['google-ads'].get('group', '') == ''
 
 
-def test_moi_thanh_vien_nhom_co_cluster_text_line() -> None:
-    pc_val = _public_fn()
-    for cid in GOOGLE_cluster:
-        text_line = pc_val[cid].get('group_line', '')
-        assert text_line, cid
-        assert len(text_line) <= 120, f'{cid}: group_line dài quá ({len(text_line)})'
-        assert '\u2014' not in text_line, f'{cid}: group_line chứa em dash'
+def test_moi_thanh_vien_nhom_co_group_line() -> None:
+    public = _public()
+    for cid in GOOGLE_GROUP:
+        line = public[cid].get('group_line', '')
+        assert line, cid
+        assert len(line) <= 120, f'{cid}: group_line dài quá ({len(line)})'
+        assert '\u2014' not in line, f'{cid}: group_line chứa em dash'
 
 
-def test_cac_adapter_link_bat_buoc_co_phases() -> None:
+def test_cac_connector_bat_buoc_co_steps() -> None:
     # Trước đây danh sách này còn meta-ads-graph và facebook-pages. Hai khuôn
     # đó đã dọn sang repo kho, nên phép kiểm "có steps" đi theo chúng sang
     # `tools/kiem-tra.py` bên ấy - nó chạy trên MỌI gói trong kho, tức phủ
     # rộng hơn hai cái tên ghi cứng ở đây.
-    pc_val = _public_fn()
-    for cid in phase_CONNECTORS:
-        assert pc_val[cid].get('steps'), f'{cid}: thiếu wizard steps'
+    public = _public()
+    for cid in STEP_CONNECTORS:
+        assert public[cid].get('steps'), f'{cid}: thiếu wizard steps'
 
 
 # Trần độ dài của MỘT bước wizard. Con số này là hàng rào chống một bước phình
@@ -62,124 +63,122 @@ def test_cac_adapter_link_bat_buoc_co_phases() -> None:
 # 'Invalid Scopes', 'Miền ứng dụng'). Vì test này CHƯA TỪNG chạy trong CI
 # (thiếu block __main__) nên không ai thấy lúc chúng vượt trần. Cắt bớt để vừa
 # con số cũ là vứt đúng phần cứu người dùng, nên nới trần thay vì cắt chữ.
-phase_TEXT_MAX = 450
+STEP_TEXT_MAX = 450
 
 
-def test_phases_dung_layout() -> None:
+def test_steps_dung_schema() -> None:
     """Soi schema MỌI connector có steps (không chỉ nhóm Google) - thêm connector
     mới có steps là tự động được kiểm."""
-    for ch2 in mcp_catalog.public_catalog():
-        phases = ch2.get('steps') or []
-        if not phases:
+    for conn in mcp_catalog.public_catalog():
+        steps = conn.get('steps') or []
+        if not steps:
             continue
-        cid = ch2['id']
-        assert len(phases) >= 4, f'{cid}: quá ít bước'
-        for idx, text_s in enumerate(phases):
-            assert text_s.get('text', '').strip(), f'{cid} bước {idx}: thiếu text'
+        cid = conn['id']
+        assert len(steps) >= 4, f'{cid}: quá ít bước'
+        for idx, step in enumerate(steps):
+            assert step.get('text', '').strip(), f'{cid} bước {idx}: thiếu text'
             assert (
-                len(text_s['text']) <= phase_TEXT_MAX
-            ), f"{cid} bước {idx}: text dài quá ({len(text_s['text'])}/{phase_TEXT_MAX})"
-            assert '\u2014' not in text_s['text'], f'{cid} bước {idx}: em dash'
-            if text_s.get('link'):
-                assert text_s['link'].startswith('https://'), f'{cid} bước {idx}: link không https'
-                assert text_s.get(
-                    'link_label', ''
-                ).strip(), f'{cid} bước {idx}: có link phải có nhãn'
+                len(step['text']) <= STEP_TEXT_MAX
+            ), f"{cid} bước {idx}: text dài quá ({len(step['text'])}/{STEP_TEXT_MAX})"
+            assert '\u2014' not in step['text'], f'{cid} bước {idx}: em dash'
+            if step.get('link'):
+                assert step['link'].startswith('https://'), f'{cid} bước {idx}: link không https'
+                assert step.get('link_label', '').strip(), f'{cid} bước {idx}: có link phải có nhãn'
             # "domain" là ô copy tên miền cho bản cài VPS - console.js dựng nó
             # bằng domainCopyBox(). Danh sách này viết hồi chỉ có mỗi ô
             # Redirect URI, và vì test chưa từng chạy nên không ai thấy nó đã
             # lạc hậu so với giao diện.
-            assert text_s.get('copy', '') in (
+            assert step.get('copy', '') in (
                 '',
                 'redirect',
                 'domain',
             ), f'{cid} bước {idx}: copy lạ'
 
 
-def test_oauth_byo_co_buoc_redirect_fn() -> None:
+def test_oauth_byo_co_buoc_redirect() -> None:
     """Connector oauth BYO phải có đúng MỘT bước chèn ô copy Redirect URI - thiếu
     là user không biết dán gì, thừa là rối."""
-    pc_val = _public_fn()
+    public = _public()
     for cid in ('google-calendar', 'gmail'):
-        num = sum(1 for text_s in pc_val[cid]['steps'] if text_s.get('copy') == 'redirect')
-        assert num == 1, cid
+        count = sum(1 for step in public[cid]['steps'] if step.get('copy') == 'redirect')
+        assert count == 1, cid
 
 
-def test_phases_che_setup_thi_ref_khong_mat() -> None:
+def test_steps_che_setup_thi_link_khong_mat() -> None:
     """Có steps là khối setup links cũ bị ẩn - mọi link trong setup phải xuất hiện
     lại trong steps, không thì nút bị nuốt mất (từng suýt xảy ra với Facebook)."""
-    for ch2 in mcp_catalog.public_catalog():
-        if not ch2.get('steps'):
+    for conn in mcp_catalog.public_catalog():
+        if not conn.get('steps'):
             continue
-        phase_links = {text_s.get('link') for text_s in ch2['steps'] if text_s.get('link')}
-        for line_item in (ch2.get('setup') or {}).get('links', []):
+        step_links = {step.get('link') for step in conn['steps'] if step.get('link')}
+        for link in (conn.get('setup') or {}).get('links', []):
             assert (
-                line_item['url'] in phase_links
-            ), f"{ch2['id']}: setup link '{line_item['label']}' không có trong steps"
+                link['url'] in step_links
+            ), f"{conn['id']}: setup link '{link['label']}' không có trong steps"
 
 
-def test_public_directory_list_khong_lo_confidential_noi_bo() -> None:
+def test_public_catalog_khong_lo_secret_noi_bo() -> None:
     """steps/group là trường hiển thị - không được kéo theo validate/arg_rules nội
     bộ."""
-    for ch2 in mcp_catalog.public_catalog():
-        assert 'validate' not in ch2 and 'arg_rules' not in ch2
+    for conn in mcp_catalog.public_catalog():
+        assert 'validate' not in conn and 'arg_rules' not in conn
 
 
 # == reuse_client_fields: copy key server-side ==
 
-GOOGLE_giver = {
+GOOGLE_DONOR = {
     'group': 'google',
     'auth': {'fields': [{'key': 'client_id'}, {'key': 'client_secret'}]},
 }
 
 
-def _goal_con():
+def _target_con():
     return {
         'group': 'google',
         'auth': {'fields': [{'key': 'client_id'}, {'key': 'client_secret'}, {'key': 'user_email'}]},
     }
 
 
-def _giver(monkeypatch, secrets_val, con_val=GOOGLE_giver) -> None:
-    monkeypatch.setattr(mcp_store, 'connection_secrets', lambda cid: secrets_val)
-    monkeypatch.setattr(mcp_store, 'donor_connector', lambda cid: con_val)
+def _donor(monkeypatch, secrets, con=GOOGLE_DONOR) -> None:
+    monkeypatch.setattr(mcp_store, 'connection_secrets', lambda cid: secrets)
+    monkeypatch.setattr(mcp_store, 'donor_connector', lambda cid: con)
 
 
-def test_recycle_clone_du_hai_field(monkeypatch) -> None:
-    _giver(
+def test_reuse_copy_du_hai_key(monkeypatch) -> None:
+    _donor(
         monkeypatch,
         {'client_id': 'abc.apps', 'client_secret': 'GOCSPX-x', 'api_key': 'leak-me-not'},
     )
-    output = mcp_store.reuse_client_fields(_goal_con(), {}, 'src1')
-    assert output == {'client_id': 'abc.apps', 'client_secret': 'GOCSPX-x'}
+    out = mcp_store.reuse_client_fields(_target_con(), {}, 'src1')
+    assert out == {'client_id': 'abc.apps', 'client_secret': 'GOCSPX-x'}
 
 
-def test_recycle_khong_de_gia_tri_person_nhap(monkeypatch) -> None:
-    _giver(monkeypatch, {'client_id': 'cu.apps', 'client_secret': 'GOCSPX-cu'})
-    output = mcp_store.reuse_client_fields(_goal_con(), {'client_id': 'moi.apps'}, 'src1')
-    assert output['client_id'] == 'moi.apps'  # user nhập thì giữ
-    assert output['client_secret'] == 'GOCSPX-cu'  # thiếu mới copy
+def test_reuse_khong_de_gia_tri_user_nhap(monkeypatch) -> None:
+    _donor(monkeypatch, {'client_id': 'cu.apps', 'client_secret': 'GOCSPX-cu'})
+    out = mcp_store.reuse_client_fields(_target_con(), {'client_id': 'moi.apps'}, 'src1')
+    assert out['client_id'] == 'moi.apps'  # user nhập thì giữ
+    assert out['client_secret'] == 'GOCSPX-cu'  # thiếu mới copy
 
 
-def test_recycle_chi_clone_field_thuoc_columns_dich(monkeypatch) -> None:
-    _giver(monkeypatch, {'client_id': 'abc', 'client_secret': 'x'})
-    goal = {
+def test_reuse_chi_copy_key_thuoc_fields_dich(monkeypatch) -> None:
+    _donor(monkeypatch, {'client_id': 'abc', 'client_secret': 'x'})
+    target = {
         'group': 'google',
         'auth': {'fields': [{'key': 'api_key'}]},
     }  # đích không nhận client key
-    output = mcp_store.reuse_client_fields(goal, {}, 'src1')
-    assert output == {}
+    out = mcp_store.reuse_client_fields(target, {}, 'src1')
+    assert out == {}
 
 
-def test_recycle_khong_from_thi_giu_nguyen() -> None:
-    columns = {'client_id': 'a'}
-    output = mcp_store.reuse_client_fields(_goal_con(), columns, '')
-    assert output == columns
+def test_reuse_khong_from_thi_giu_nguyen() -> None:
+    fields = {'client_id': 'a'}
+    out = mcp_store.reuse_client_fields(_target_con(), fields, '')
+    assert out == fields
 
 
 # == key family: every Google service lends and borrows, whatever card it sits on ==
 
-GOOGLE_field_group_set = {
+GOOGLE_KEY_FAMILY = {
     'google-workspace',
     'google-tasks',
     'google-calendar',
@@ -192,34 +191,36 @@ GOOGLE_field_group_set = {
 }
 
 
-def test_every_google_adapter_link_is_in_the_google_field_group_set() -> None:
-    pc_val = _public_fn()
-    for cid in GOOGLE_field_group_set:
-        assert pc_val[cid].get('key_family') == 'google', cid
+def test_every_google_connector_is_in_the_google_key_family() -> None:
+    public = _public()
+    for cid in GOOGLE_KEY_FAMILY:
+        assert public[cid].get('key_family') == 'google', cid
 
 
-def test_field_group_set_order_and_who_stays_output() -> None:
-    kf_val = mcp_catalog.key_family
-    assert kf_val({'key_family': 'google', 'group': 'x'}) == 'google'  # explicit wins
-    assert kf_val({'group': 'cloudflare'}) == 'cloudflare'  # then the display group
-    assert kf_val({'auth': {'provider': 'google'}}) == 'google'  # Ads, Analytics, Merchant Center
-    assert kf_val({'auth': {'provider': 'meta'}}) == ''
-    assert kf_val({'auth': {'provider': 'slack'}}) == ''
-    assert kf_val(None) == ''
+def test_key_family_order_and_who_stays_out() -> None:
+    key_family = mcp_catalog.key_family
+    assert key_family({'key_family': 'google', 'group': 'x'}) == 'google'  # explicit wins
+    assert key_family({'group': 'cloudflare'}) == 'cloudflare'  # then the display group
+    assert (
+        key_family({'auth': {'provider': 'google'}}) == 'google'
+    )  # Ads, Analytics, Merchant Center
+    assert key_family({'auth': {'provider': 'meta'}}) == ''
+    assert key_family({'auth': {'provider': 'slack'}}) == ''
+    assert key_family(None) == ''
 
 
-def test_recycle_from_calendar_into_analytics(monkeypatch) -> None:
+def test_reuse_from_calendar_into_analytics(monkeypatch) -> None:
     """The case the owner hit: Analytics sits outside the Google card, and could
     not borrow the key."""
-    _giver(monkeypatch, {'client_id': 'cal.apps', 'client_secret': 'GOCSPX-cal'})
-    output = mcp_store.reuse_client_fields(mcp_catalog.get('google-analytics'), {}, 'calendar-conn')
-    assert output.get('client_id') == 'cal.apps' and output.get('client_secret') == 'GOCSPX-cal'
+    _donor(monkeypatch, {'client_id': 'cal.apps', 'client_secret': 'GOCSPX-cal'})
+    out = mcp_store.reuse_client_fields(mcp_catalog.get('google-analytics'), {}, 'calendar-conn')
+    assert out.get('client_id') == 'cal.apps' and out.get('client_secret') == 'GOCSPX-cal'
 
 
-def test_recycle_declined_across_families(monkeypatch) -> None:
+def test_reuse_refused_across_families(monkeypatch) -> None:
     """The browser only names a connection: a donor of another family must not pour
     its secret in."""
-    _giver(
+    _donor(
         monkeypatch,
         {'client_id': 'meta-app', 'client_secret': 'meta-secret'},
         {'auth': {'provider': 'meta', 'fields': [{'key': 'client_id'}, {'key': 'client_secret'}]}},
@@ -229,21 +230,19 @@ def test_recycle_declined_across_families(monkeypatch) -> None:
     assert mcp_store.reuse_client_fields(mcp_catalog.get('gmail'), {}, 'gone') == {}
 
 
-def test_recycle_service_profile_acct_from_sheets_into_lookup_console(monkeypatch) -> None:
-    sa_val = '{"type": "service_account", "client_email": "bot@x.iam.gserviceaccount.com"}'
-    _giver(
+def test_reuse_service_account_from_sheets_into_search_console(monkeypatch) -> None:
+    sa_json = '{"type": "service_account", "client_email": "bot@x.iam.gserviceaccount.com"}'
+    _donor(
         monkeypatch,
-        {'service_account': sa_val, 'folder_id': 'FOLDER'},
+        {'service_account': sa_json, 'folder_id': 'FOLDER'},
         mcp_catalog.get('google-sheets'),
     )
-    output = mcp_store.reuse_client_fields(
-        mcp_catalog.get('google-search-console'), {}, 'sheets-conn'
-    )
-    assert output == {'service_account': sa_val}  # the folder id is Sheets' own setting, never lent
+    out = mcp_store.reuse_client_fields(mcp_catalog.get('google-search-console'), {}, 'sheets-conn')
+    assert out == {'service_account': sa_json}  # the folder id is Sheets' own setting, never lent
 
 
-def test_giver_adapter_link_reads_the_real_connection() -> None:
-    cid, failure = mcp_store.add_connection(
+def test_donor_connector_reads_the_real_connection() -> None:
+    cid, err = mcp_store.add_connection(
         'google-calendar',
         {
             'label': 'donor test',
@@ -251,7 +250,7 @@ def test_giver_adapter_link_reads_the_real_connection() -> None:
             'fields': {'client_id': 'a', 'client_secret': 'b'},
         },
     )
-    assert cid and not failure
+    assert cid and not err
     try:
         assert (mcp_store.donor_connector(cid) or {}).get('id') == 'google-calendar'
         assert mcp_store.donor_connector('no-such-connection') is None
@@ -261,9 +260,11 @@ def test_giver_adapter_link_reads_the_real_connection() -> None:
 
 
 if __name__ == '__main__':
+    import sys
+
     try:
-        import pytest as _pytest_mod
+        import pytest
     except ImportError:
         print('bỏ qua: chưa cài pytest')
-        raise SystemExit(0)
-    raise SystemExit(_pytest_mod.main([__file__, '-q']))
+        sys.exit(0)
+    sys.exit(pytest.main([__file__, '-q']))

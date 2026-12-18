@@ -18,7 +18,9 @@ model and are fast on stop. No network: the models are fakes. Pins:
 """
 
 import _paths  # noqa: F401
-import asyncio, os, tempfile
+import asyncio
+import os
+import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dictation-quick-'))
 
@@ -28,117 +30,113 @@ import transcript_fix  # noqa: E402
 import voice_ear  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-caller = TestClient(main.app, base_url='http://127.0.0.1')
-_breaks = list()
+client = TestClient(main.app, base_url='http://127.0.0.1')
+_fails = []
 
 
-def verify(label, predicate, additional='') -> None:
-    print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (f'  ({additional})' if additional and not predicate else '')
-    )
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond, extra='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + (f'  ({extra})' if extra and not cond else ''))
+    if not cond:
+        _fails.append(name)
 
 
-CLI_val = {'model': {'main': {'provider': 'anthropic-cli'}}}
-CLI_GROQ_val = {'model': {'main': {'provider': 'anthropic-cli'}, 'groq_api_key': 'gsk'}}
-interface = {'model': {'main': {'provider': 'openrouter', 'model': 'x'}, 'openrouter_key': 'or'}}
+CLI = {'model': {'main': {'provider': 'anthropic-cli'}}}
+CLI_GROQ = {'model': {'main': {'provider': 'anthropic-cli'}, 'groq_api_key': 'gsk'}}
+API = {'model': {'main': {'provider': 'openrouter', 'model': 'x'}, 'openrouter_key': 'or'}}
 HEARD = 'anh kiểm tra giúp em cái phần chép lời trên điện thoại nhé'
 
-real_query_user, real_rapid = transcript_fix._ASK, transcript_fix._ask_quick_api
-invocations = list()
+real_ask, real_quick = transcript_fix._ASK, transcript_fix._ask_quick_api
+calls = []
 
 
-async def stub_main(prompt):
-    invocations.append('main')
+async def fake_main(prompt):
+    calls.append('main')
     return 'Anh kiểm tra giúp em cái phần chép lời trên điện thoại nhé.'
 
 
-async def stub_rapid(pick, prompt, sentence):
-    invocations.append(pick[0])
+async def fake_quick(pick, prompt, sentence):
+    calls.append(pick[0])
     return 'Anh kiểm tra giúp em cái phần chép lời trên điện thoại nhé!'
 
 
-transcript_fix._ASK = stub_main
-transcript_fix._ask_quick_api = stub_rapid
+transcript_fix._ASK = fake_main
+transcript_fix._ask_quick_api = fake_quick
 
 
-def rewrite_fn(cfg, quick):
+def rewrite(cfg, quick):
     transcript_fix._rewrite_cache.clear()
-    invocations.clear()
+    calls.clear()
     return asyncio.run(transcript_fix.rewrite_transcript(cfg, HEARD, ['ngữ cảnh'], quick=quick))
 
 
 try:
     # == the order of the tries ==
-    verify(
+    check(
         'quick, CLI main brain, no key: nothing to ask',
-        transcript_fix.rewrite_tries(CLI_val, quick=True) == [],
+        transcript_fix.rewrite_tries(CLI, quick=True) == [],
     )
-    verify(
+    check(
         'quick, CLI main brain, Groq key: only Groq',
-        transcript_fix.rewrite_tries(CLI_GROQ_val, quick=True) == ['groq'],
+        transcript_fix.rewrite_tries(CLI_GROQ, quick=True) == ['groq'],
     )
-    verify(
+    check(
         'quick, main brain on an API key: the main brain still polishes',
-        transcript_fix.rewrite_tries(interface, quick=True)[0] == 'main',
+        transcript_fix.rewrite_tries(API, quick=True)[0] == 'main',
     )
-    verify(
+    check(
         'not quick, CLI main brain, Groq key: Groq, then the CLI as before',
-        transcript_fix.rewrite_tries(CLI_GROQ_val) == ['groq', 'main'],
+        transcript_fix.rewrite_tries(CLI_GROQ) == ['groq', 'main'],
     )
-    verify(
+    check(
         'not quick, CLI main brain, no key: the CLI',
-        transcript_fix.rewrite_tries(CLI_val) == ['main'],
+        transcript_fix.rewrite_tries(CLI) == ['main'],
     )
 
     # == what really runs ==
-    resp = rewrite_fn(CLI_val, quick=True)
-    verify('quick with only a CLI: the CLI is never started', invocations == [], invocations)
-    verify(
+    res = rewrite(CLI, quick=True)
+    check('quick with only a CLI: the CLI is never started', calls == [], calls)
+    check(
         '... and the words come back as heard, by the rules',
-        resp['source'] == 'rules' and not resp['ai'] and resp['text'].startswith('anh kiểm tra'),
-        resp,
+        res['source'] == 'rules' and not res['ai'] and res['text'].startswith('anh kiểm tra'),
+        res,
     )
-    resp = rewrite_fn(CLI_GROQ_val, quick=True)
-    verify(
+    res = rewrite(CLI_GROQ, quick=True)
+    check(
         'quick with a Groq key: Groq polishes, the CLI is not asked',
-        invocations == ['groq'] and resp['source'] == 'groq',
-        invocations,
+        calls == ['groq'] and res['source'] == 'groq',
+        calls,
     )
-    resp = rewrite_fn(CLI_val, quick=False)
-    verify(
+    res = rewrite(CLI, quick=False)
+    check(
         "the browser's own words: the CLI rewrites them, as before",
-        invocations == ['main'] and resp['source'] == 'main',
-        invocations,
+        calls == ['main'] and res['source'] == 'main',
+        calls,
     )
 
     # == POST /stt/fix passes `quick` on ==
-    observed = dict()
-    real_rewrite_val = transcript_fix.rewrite_transcript
+    seen = {}
+    real_rewrite = transcript_fix.rewrite_transcript
 
-    async def spy_fn(cfg, text, ctx, quick=False):
-        observed['quick'] = quick
+    async def spy(cfg, text, ctx, quick=False):
+        seen['quick'] = quick
         return {'text': text, 'source': 'rules', 'ai': False}
 
-    transcript_fix.rewrite_transcript = spy_fn
+    transcript_fix.rewrite_transcript = spy
     try:
-        caller.post(
+        client.post(
             '/stt/fix', json={'text': 'xin chào', 'final': True, 'quick': True, 'context': []}
         )
-        verify('/stt/fix: quick true reaches the rewrite', observed.get('quick') is True, observed)
-        caller.post('/stt/fix', json={'text': 'xin chào', 'final': True, 'context': []})
-        verify(
+        check('/stt/fix: quick true reaches the rewrite', seen.get('quick') is True, seen)
+        client.post('/stt/fix', json={'text': 'xin chào', 'final': True, 'context': []})
+        check(
             '/stt/fix: a page from before (no quick) gets the full rewrite',
-            observed.get('quick') is False,
-            observed,
+            seen.get('quick') is False,
+            seen,
         )
     finally:
-        transcript_fix.rewrite_transcript = real_rewrite_val
+        transcript_fix.rewrite_transcript = real_rewrite
 finally:
-    transcript_fix._ASK, transcript_fix._ask_quick_api = real_query_user, real_rapid
+    transcript_fix._ASK, transcript_fix._ask_quick_api = real_ask, real_quick
 
 # == the Gemini ear ==
 GEM = {'gemini_api_key': 'AIza'}
@@ -146,68 +144,68 @@ GPT = {'openai_oauth': {'access_token': 'tok'}}
 
 
 def cfg(*parts):
-    mat = dict()
-    for pth in parts:
-        mat.update(pth)
-    return {'model': mat, 'voice': {}}
+    merged = {}
+    for part in parts:
+        merged.update(part)
+    return {'model': merged, 'voice': {}}
 
 
-verify(
+check(
     'a Gemini key is an ear of the dashboard mic',
     voice_ear.availability(cfg(GEM)).get('gemini') is True,
 )
-ret = voice_ear.select_ear(cfg(GEM), 'anthropic-cli')
-verify(
+chosen = voice_ear.select_ear(cfg(GEM), 'anthropic-cli')
+check(
     'only a Gemini key: the Gemini ear, upload kind',
-    ret['provider'] == 'gemini' and ret['kind'] == 'upload',
-    ret,
+    chosen['provider'] == 'gemini' and chosen['kind'] == 'upload',
+    chosen,
 )
-ret = voice_ear.select_ear(cfg(GEM, GPT), 'anthropic-cli')
-verify(
+chosen = voice_ear.select_ear(cfg(GEM, GPT), 'anthropic-cli')
+check(
     'Gemini comes after the ChatGPT plan',
-    ret['provider'] == 'chatgpt' and ret['fallbacks'] == ['gemini'],
-    ret,
+    chosen['provider'] == 'chatgpt' and chosen['fallbacks'] == ['gemini'],
+    chosen,
 )
-ret = voice_ear.select_ear(cfg(GEM, GPT), 'gemini')
-verify(
+chosen = voice_ear.select_ear(cfg(GEM, GPT), 'gemini')
+check(
     'a Gemini main brain hears with its own model first',
-    ret['provider'] == 'gemini' and ret['reason'] == voice_ear.REASON_SAME_VENDOR,
-    ret,
+    chosen['provider'] == 'gemini' and chosen['reason'] == voice_ear.REASON_SAME_VENDOR,
+    chosen,
 )
-verify("'gemini' is not a settings choice: auto picks it", 'gemini' not in voice_ear.CHOICES)
+check("'gemini' is not a settings choice: auto picks it", 'gemini' not in voice_ear.CHOICES)
 
-dispatched = dict()
+sent = {}
 
 
-async def stub_gemini(data, ten_file, api_key, model='', ngon_ngu=None, hotwords=''):
-    dispatched.update(key=api_key, lang=ngon_ngu, hotwords=hotwords)
+async def fake_gemini(data, ten_file, api_key, model='', ngon_ngu=None, hotwords=''):
+    sent.update(key=api_key, lang=ngon_ngu, hotwords=hotwords)
     return {'ok': True, 'text': 'mở trang Models giúp anh', 'model': 'gemini'}
 
 
-real_gemini_val = stt.gemini_nghe
-stt.gemini_nghe = stub_gemini
+real_gemini = stt.gemini_nghe
+stt.gemini_nghe = fake_gemini
 try:
-    output = asyncio.run(
+    out = asyncio.run(
         voice_ear.transcribe_upload(
             cfg(GEM), b'x' * 3000, 'voice.webm', 'auto', '', provider='gemini'
         )
     )
-    verify(
+    check(
         'the Gemini ear hears the upload with the Gemini key',
-        output.get('ok')
-        and dispatched.get('key') == 'AIza'
-        and output.get('text') == 'mở trang Models giúp anh',
-        (output, dispatched),
+        out.get('ok')
+        and sent.get('key') == 'AIza'
+        and out.get('text') == 'mở trang Models giúp anh',
+        (out, sent),
     )
-    verify(
+    check(
         '... with the vocabulary hint, the language left to the model',
-        dispatched.get('lang') == '' and 'Naota' in (dispatched.get('hotwords') or ''),
-        dispatched,
+        sent.get('lang') == '' and 'Naota' in (sent.get('hotwords') or ''),
+        sent,
     )
 finally:
-    stt.gemini_nghe = real_gemini_val
+    stt.gemini_nghe = real_gemini
 
-if _breaks:
-    print(f'\nFAIL - test_dictation_quick: {len(_breaks)}')
+if _fails:
+    print(f'\nFAIL - test_dictation_quick: {len(_fails)}')
     raise SystemExit(1)
 print('\nOK - test_dictation_quick: all pass')

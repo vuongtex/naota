@@ -15,44 +15,43 @@ repairs, not as a generic start failure.
 """
 
 import _paths  # noqa: F401
-import asyncio, os, sys, tempfile
+import asyncio
+import os
+import sys
+import tempfile
 from pathlib import Path
 
-_scratch = Path(tempfile.mkdtemp(prefix='naota-smoke-'))
-os.environ['NAOTA_STATE_DIR'] = str(_scratch / 'state')
-os.environ['HOME'] = str(_scratch / 'home')
-for _entry in ('state', 'home'):
-    (_scratch / _entry).mkdir(parents=True, exist_ok=True)
+_TMP = Path(tempfile.mkdtemp(prefix='naota-smoke-'))
+os.environ['NAOTA_STATE_DIR'] = str(_TMP / 'state')
+os.environ['HOME'] = str(_TMP / 'home')
+for _name in ('state', 'home'):
+    (_TMP / _name).mkdir(parents=True, exist_ok=True)
 
 import connect_health  # noqa: E402
 import mcp_client  # noqa: E402
 import mcp_store  # noqa: E402
 
 HELPER = str(Path(__file__).resolve().parent / '_slow_start_mcp_server.py')
-breaks = list()
+fails = []
 
 
-def verify(label2, predicate, specifics='') -> None:
-    print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label2
-        + (f'  [{specifics}]' if specifics and not predicate else '')
-    )
-    if not predicate:
-        breaks.append(label2)
+def check(name, cond, detail='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + (f'  [{detail}]' if detail and not cond else ''))
+    if not cond:
+        fails.append(name)
 
 
-def link(cid_val, caption, delay_val=0.0, command_val=None):
-    marker_val = _scratch / f'm-{cid_val}'
-    marker_val.mkdir(exist_ok=True)
+def conn(cid, label, delay=0.0, command=None):
+    marker = _TMP / f'm-{cid}'
+    marker.mkdir(exist_ok=True)
     return {
-        'id': cid_val,
+        'id': cid,
         'connector_id': 'custom',
-        'label': caption,
+        'label': label,
         'transport': 'stdio',
         'url': '',
-        'command': command_val or sys.executable,
-        'args': [HELPER, '--delay', str(delay_val), '--marker', str(marker_val)],
+        'command': command or sys.executable,
+        'args': [HELPER, '--delay', str(delay), '--marker', str(marker)],
         'headers': {},
         'env': {},
         'secrets': {},
@@ -64,181 +63,179 @@ def link(cid_val, caption, delay_val=0.0, command_val=None):
     }
 
 
-notices_val = list()
+notices = []
 
 
-async def alert(text) -> None:
-    notices_val.append(text)
+async def notify(text) -> None:
+    notices.append(text)
 
 
-connect_health.on_connections_down = alert
+connect_health.on_connections_down = notify
 connect_health._CHECK_TIMEOUT = 0.5  # one ping; the slow source needs more than that
 
 
 async def main() -> None:
-    good_val = link('good', 'Good source')
-    sluggish = link('slow', 'Slow first start', delay_val=1.2)
-    broken_val = link('broken', 'Broken source', command_val=str(_scratch / 'no-such-binary'))
+    good = conn('good', 'Good source')
+    slow = conn('slow', 'Slow first start', delay=1.2)
+    broken = conn('broken', 'Broken source', command=str(_TMP / 'no-such-binary'))
 
     # == one broken, one slow on its first start, one fine ==
     mcp_store.resolved = lambda enabled_only=True, *a, **k: [
-        dict(good_val),
-        dict(sluggish),
-        dict(broken_val),
+        dict(good),
+        dict(slow),
+        dict(broken),
     ]
-    initial = await connect_health.check_one(dict(sluggish))
-    verify(
+    first = await connect_health.check_one(dict(slow))
+    check(
         "first ping of a source still starting reads as 'starting', not as an error",
-        initial.get('kind') == 'starting' and not initial.get('ok'),
-        initial,
+        first.get('kind') == 'starting' and not first.get('ok'),
+        first,
     )
-    summary = await connect_health.startup_smoke('9.9.9', retry_after=1.5)
-    verify('smoke test checked every enabled source', summary.get('checked') == 3, summary)
-    verify(
+    report = await connect_health.startup_smoke('9.9.9', retry_after=1.5)
+    check('smoke test checked every enabled source', report.get('checked') == 3, report)
+    check(
         'the slow first start got a second chance and is not reported',
-        [handle['id'] for handle in summary.get('failed', [])] == ['broken'],
-        summary.get('failed'),
+        [item['id'] for item in report.get('failed', [])] == ['broken'],
+        report.get('failed'),
     )
-    verify('exactly one notice to the owner', len(notices_val) == 1, notices_val)
-    text = notices_val[0] if notices_val else ''
-    verify(
+    check('exactly one notice to the owner', len(notices) == 1, notices)
+    text = notices[0] if notices else ''
+    check(
         'the notice names the broken source and the version',
         'Broken source' in text and '9.9.9' in text and 'Slow first start' not in text,
         text,
     )
-    verify(
+    check(
         'last_smoke() keeps the report for the Connections page',
-        connect_health.last_smoke().get('failed') == summary.get('failed'),
+        connect_health.last_smoke().get('failed') == report.get('failed'),
     )
     await mcp_client.pool.close_all()
 
     # == everything fine: no notice at all ==
-    notices_val.clear()
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val)]
-    summary = await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    verify(
+    notices.clear()
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good)]
+    report = await connect_health.startup_smoke('9.9.9', retry_after=0.1)
+    check(
         'all sources up: no notice',
-        summary.get('ok') == 1 and not summary.get('failed') and notices_val == [],
-        (summary, notices_val),
+        report.get('ok') == 1 and not report.get('failed') and notices == [],
+        (report, notices),
     )
     await mcp_client.pool.close_all()
 
     # == the same failure on two restarts in a row: one notice, not one per restart ==
-    notices_val.clear()
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val), dict(broken_val)]
+    notices.clear()
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good), dict(broken)]
     await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    verify('broken after a restart that was clean: reported', len(notices_val) == 1, notices_val)
+    check('broken after a restart that was clean: reported', len(notices) == 1, notices)
     await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    verify(
+    check(
         'still the same broken source after the next restart: not reported again',
-        len(notices_val) == 1,
-        notices_val,
+        len(notices) == 1,
+        notices,
     )
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val)]
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good)]
     await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val), dict(broken_val)]
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good), dict(broken)]
     await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    verify('fixed, then broken again: reported again', len(notices_val) == 2, notices_val)
+    check('fixed, then broken again: reported again', len(notices) == 2, notices)
     await mcp_client.pool.close_all()
 
     # == no dedicated hook: the notice goes through the owner hook main.py already wires ==
-    driver_notices = list()
+    engine_notices = []
 
-    async def driver_alert(text) -> None:
-        driver_notices.append(text)
+    async def engine_notify(text) -> None:
+        engine_notices.append(text)
 
     connect_health.on_connections_down = None
-    connect_health.on_engine_down = driver_alert
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val)]
+    connect_health.on_engine_down = engine_notify
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good)]
     await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val), dict(broken_val)]
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good), dict(broken)]
     await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    verify(
+    check(
         'without a dedicated hook the notice uses the owner hook (on_engine_down)',
-        len(driver_notices) == 1 and 'Broken source' in driver_notices[0],
-        driver_notices,
+        len(engine_notices) == 1 and 'Broken source' in engine_notices[0],
+        engine_notices,
     )
-    connect_health.on_connections_down = alert
+    connect_health.on_connections_down = notify
     await mcp_client.pool.close_all()
 
     # == no notifier wired yet: the failure set is not remembered as told, so a later restart ==
-    notices_val.clear()
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val)]
+    notices.clear()
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good)]
     await connect_health.startup_smoke('9.9.9', retry_after=0.1)  # clean start resets the state
-    stored_callback, stored_driver = (
+    saved_hook, saved_engine = (
         connect_health.on_connections_down,
         connect_health.on_engine_down,
     )
     connect_health.on_connections_down = None
     connect_health.on_engine_down = None
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val), dict(broken_val)]
-    summary = await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    verify(
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good), dict(broken)]
+    report = await connect_health.startup_smoke('9.9.9', retry_after=0.1)
+    check(
         'no notifier wired: the report says nothing was sent',
-        summary.get('notified') is False,
-        summary,
+        report.get('notified') is False,
+        report,
     )
-    verify(
+    check(
         'and the failure set is not saved as already reported',
         connect_health._last_notified() == [],
         connect_health._last_notified(),
     )
     connect_health.on_connections_down, connect_health.on_engine_down = (
-        stored_callback,
-        stored_driver,
+        saved_hook,
+        saved_engine,
     )
-    summary = await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    verify(
+    report = await connect_health.startup_smoke('9.9.9', retry_after=0.1)
+    check(
         'next restart with a notifier: the same failure set is reported after all',
-        len(notices_val) == 1
-        and 'Broken source' in notices_val[0]
-        and summary.get('notified') is True,
-        (notices_val, summary.get('notified')),
+        len(notices) == 1 and 'Broken source' in notices[0] and report.get('notified') is True,
+        (notices, report.get('notified')),
     )
-    verify(
+    check(
         'and only then is it saved as reported',
         connect_health._last_notified() == ['broken:spawn'],
         connect_health._last_notified(),
     )
 
     # == a notice that fails to send is not saved as reported either ==
-    notices_val.clear()
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val)]
+    notices.clear()
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good)]
     await connect_health.startup_smoke('9.9.9', retry_after=0.1)
 
-    async def breaking_alert(text) -> None:
+    async def failing_notify(text) -> None:
         raise RuntimeError('channel down')
 
-    connect_health.on_connections_down = breaking_alert
-    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good_val), dict(broken_val)]
-    summary = await connect_health.startup_smoke('9.9.9', retry_after=0.1)
-    verify(
+    connect_health.on_connections_down = failing_notify
+    mcp_store.resolved = lambda enabled_only=True, *a, **k: [dict(good), dict(broken)]
+    report = await connect_health.startup_smoke('9.9.9', retry_after=0.1)
+    check(
         'a notice that failed is not saved as reported',
-        summary.get('notified') is False and connect_health._last_notified() == [],
-        (summary.get('notified'), connect_health._last_notified()),
+        report.get('notified') is False and connect_health._last_notified() == [],
+        (report.get('notified'), connect_health._last_notified()),
     )
-    connect_health.on_connections_down = alert
+    connect_health.on_connections_down = notify
     await mcp_client.pool.close_all()
 
     # == the error text ==
-    failure2 = "RuntimeError: process đóng stdout (Error: Cannot find module 'ajv' | code: 'MODULE_NOT_FOUND')"
-    npx_link = {'command': 'npx', 'args': ['-y', 'mcp-server-gsc@latest']}
-    category, note = connect_health.classify_error(failure2, npx_link)
-    verify(
+    err = "RuntimeError: process đóng stdout (Error: Cannot find module 'ajv' | code: 'MODULE_NOT_FOUND')"
+    npx_conn = {'command': 'npx', 'args': ['-y', 'mcp-server-gsc@latest']}
+    kind, msg = connect_health.classify_error(err, npx_conn)
+    check(
         'MODULE_NOT_FOUND on an npx connector reads as a broken install that Check repairs',
-        category == 'install' and 'Kiểm tra' in note,
-        (category, note),
+        kind == 'install' and 'Kiểm tra' in msg,
+        (kind, msg),
     )
-    verify('and it has an English text for English screens', note in connect_health._EN)
+    check('and it has an English text for English screens', msg in connect_health._EN)
     # npx_cache leaves a folder touched in the last QUIET_SECONDS alone, so a
     # Check right away would repair nothing: the text says to wait first.
-    verify(
+    check(
         'it tells the user to wait about two minutes before Check (the npx quiet window)',
-        'hai phút' in note and 'two minutes' in connect_health._EN.get(note, ''),
-        note,
+        'hai phút' in msg and 'two minutes' in connect_health._EN.get(msg, ''),
+        msg,
     )
-    kind2, _ = connect_health.classify_error(failure2, {'command': 'node', 'args': ['/srv/x.js']})
-    verify(
+    kind2, _ = connect_health.classify_error(err, {'command': 'node', 'args': ['/srv/x.js']})
+    check(
         'not an npx connector: Check cannot repair it, so no such promise',
         kind2 != 'install',
         kind2,
@@ -247,8 +244,8 @@ async def main() -> None:
 
 asyncio.run(main())
 
-print('')
-if breaks:
-    print(f'RED {len(breaks)}: ' + '; '.join(breaks[:4]))
+print()
+if fails:
+    print(f'RED {len(fails)}: ' + '; '.join(fails[:4]))
     raise SystemExit(1)
 print('All green.')
