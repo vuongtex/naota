@@ -221,7 +221,7 @@ finally:
     read_batch._ALLOWED, read_batch.SUB_TIMEOUT_S = real_allowed, real_timeout
 check(
     "the cut is a real wait_for, not httpx's timeout",
-    'asyncio.wait_for(sub.get(p), SUB_TIMEOUT_S)'
+    'asyncio.wait_for(sub.get(path), SUB_TIMEOUT_S)'
     in (ROOT / 'server' / 'read_batch.py').read_text(encoding='utf-8'),
 )
 
