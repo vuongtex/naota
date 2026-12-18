@@ -19,7 +19,7 @@ from improvement_trial_evidence import TrialEvidence
 from improvement_trial_results import TrialResults
 from improvement_claude import TrialProfile
 from improvement_blobs import AssetUnavailable
-import test_improvement_native_trace_checks as N
+import test_improvement_native_trace_checks as COUNT
 import test_improvement_trial_checks as C
 import test_improvement_trial_profile4 as P
 import test_improvement_trials as T
@@ -27,20 +27,20 @@ import test_improvement_native_runner_evidence as R
 
 
 def baseline_trace(workspace, pin, system_prompt, events=None):
-    packets = N.trace('trial', workspace, pin, events, system_prompt)
+    packets = COUNT.trace('trial', workspace, pin, events, system_prompt)
     query = next(
         p['body']
         for p in packets
         if p['body']['type'] == 'dispatch_observed' and p['body']['purpose'] == 'query'
     )
     policy = {
-        **N.query_policy('trial', pin, workspace, system_prompt),
+        **COUNT.query_policy('trial', pin, workspace, system_prompt),
         'tool_policy': 'baseline_inline',
-        'tools': N.TOOLS[:1],
+        'tools': COUNT.TOOLS[:1],
     }
     query['dispatch']['argument_consistency'].update(
         tool_policy='baseline_inline',
-        tools=N.TOOLS[:1],
+        tools=COUNT.TOOLS[:1],
         expected_hash=IM._hash(policy),
         mcp_config_hash=IM._hash({'mcpServers': {'fixture': {'type': 'sdk', 'name': 'fixture'}}}),
     )
@@ -74,7 +74,7 @@ class BaselineRecordChecksTests(unittest.TestCase):
             fixture.request['engine_config'],
             trial_system_prompt(fixture.manifest),
         )
-        fixture.receipt['native_input_delivery'] = N.delivery(
+        fixture.receipt['native_input_delivery'] = COUNT.delivery(
             'trial', fixture.workspace, packets, prompt, fixture.workspace['input_hash']
         )
         self.rebuild()
@@ -147,7 +147,8 @@ class BaselineRecordChecksTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             validate_native_trace(self.packets, **kwargs)
-        # No installation event avoids a different delivery error hiding policy validation.
+        # No installation event avoids a different delivery error hiding
+        # policy validation.
         packets = baseline_trace(
             f.workspace, f.request['engine_config'], trial_system_prompt(f.manifest)
         )
@@ -194,12 +195,12 @@ class BaselineResultTests(unittest.TestCase):
         f.setUp()
         self.addCleanup(f.doCleanups)
         self.f, self.trials, self.owner = f, f.trials, f.owner
-        original = self.trials._materialization
+        untouched = self.trials._materialization
         self.enterContext(
             patch.object(
                 self.trials,
                 '_materialization',
-                side_effect=lambda *a, **kw: {**original(*a, **kw), 'version': 5},
+                side_effect=lambda *a, **kw: {**untouched(*a, **kw), 'version': 5},
             )
         )
         self.row, self.token = f.prepared()
@@ -239,12 +240,12 @@ class BaselineResultTests(unittest.TestCase):
         from claude_agent_sdk import SystemMessage, AssistantMessage, ResultMessage
 
         provisional = baseline_trace(self.workspace, self.pin, self.profile.system_prompt)
-        self.profile._native_binding.delivery = N.delivery(
+        self.profile._native_binding.delivery = COUNT.delivery(
             'trial', self.workspace, provisional, self.prompt, self.workspace['input_hash']
         )
         self.content = '{"value":"baseline 日本語"}\r\n'
         events = self.profile.observe(
-            SystemMessage('init', {'session_id': 'baseline-session', 'tools': N.TOOLS[:1]})
+            SystemMessage('init', {'session_id': 'baseline-session', 'tools': COUNT.TOOLS[:1]})
         )
         events += self.profile.observe(
             AssistantMessage([], model=self.pin['model'], session_id='baseline-session')
@@ -320,7 +321,7 @@ class BaselineResultTests(unittest.TestCase):
             checker_registry={},
         )
 
-    def test_actual_baseline_products_results_and_cold_history_authenticate_all_four_decisions(
+    def test_actual_baseline_products_outcomes_and_cold_history_authenticate_all_four_decisions(
         self,
     ):
         self.prepare_trace()
@@ -340,10 +341,12 @@ class BaselineResultTests(unittest.TestCase):
         self.assertEqual(report['version'], 1)
         self.assertEqual(len(report['native_decisions']), 4)
         with closing(self.trials.store._conn()) as connection:
-            row = connection.execute(
+            record = connection.execute(
                 "SELECT result_json FROM improvement_events WHERE operation='native_image_decision' ORDER BY id DESC LIMIT 1"
             ).fetchone()
-        self.trials.blobs._path(self.owner.brain_id, json.loads(row[0])['blob_hashes'][0]).unlink()
+        self.trials.blobs._path(
+            self.owner.brain_id, json.loads(record[0])['blob_hashes'][0]
+        ).unlink()
         with self.assertRaises(AssetUnavailable):
             self.results.read(self.owner, self.identifier, 1)
 
@@ -358,13 +361,13 @@ class BaselineResultTests(unittest.TestCase):
     def test_final_baseline_publication_rereads_original_decisions(self):
         self.prepare_trace()
         self.stage()
-        import improvement_trial_results as results_module
+        import improvement_trial_results as outcomes_module
 
-        original = results_module.EVAL.evaluate_trial
+        untouched = outcomes_module.EVAL.evaluate_trial
         once = [False]
 
-        def corrupt_after_check(*args, **kwargs):
-            value = original(*args, **kwargs)
+        def corrupt_later_expect(*args, **kwargs):
+            value = untouched(*args, **kwargs)
             if not once[0]:
                 once[0] = True
                 joined = self.validated['joins'][-1]
@@ -383,7 +386,7 @@ class BaselineResultTests(unittest.TestCase):
             return value
 
         with (
-            patch.object(results_module.EVAL, 'evaluate_trial', side_effect=corrupt_after_check),
+            patch.object(outcomes_module.EVAL, 'evaluate_trial', side_effect=corrupt_later_expect),
             self.assertRaises((PermissionError, AssetUnavailable, IM.ConflictError)),
         ):
             self.finish()
@@ -395,14 +398,15 @@ class BaselineRunnerTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         R.RunnerEvidenceCases.setUp(self)
-        # Replace the prior engineering view4 emitter with baseline5 using its
-        # original wrapped materializer, preserving every actual owner check.
-        original = type(self.execution)._materialization.__get__(self.execution)
+        # Replace the prior engineering view4 emitter with baseline5 using
+        # its original wrapped materializer, preserving every actual owner
+        # check.
+        untouched = type(self.execution)._materialization.__get__(self.execution)
         self.enterContext(
             patch.object(
                 self.execution,
                 '_materialization',
-                side_effect=lambda *a, **kw: {**original(*a, **kw), 'version': 5},
+                side_effect=lambda *a, **kw: {**untouched(*a, **kw), 'version': 5},
             )
         )
 
@@ -414,7 +418,7 @@ class BaselineRunnerTests(unittest.IsolatedAsyncioTestCase):
     read = R.RunnerEvidenceCases.read
     call = R.RunnerEvidenceCases.call
     test_closing_global_sequence_and_usage = R.RunnerEvidenceCases.test_active_raw_envelopes_and_closing_terminal_use_original_global_sequence
-    test_repeated_cancel_retains_original_closing_usage = R.RunnerEvidenceCases.test_cancel_waits_for_closing_callback_and_keeps_usage_before_lock_release
+    test_repeated_cancel_retains_untouched_closing_usage = R.RunnerEvidenceCases.test_cancel_waits_for_closing_callback_and_keeps_usage_before_lock_release
     test_revoked_closing_is_late_and_counted = R.RunnerEvidenceCases.test_revoked_closing_batch_is_late_original_writer_history_not_current_success
 
 

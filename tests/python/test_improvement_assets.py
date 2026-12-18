@@ -1,4 +1,5 @@
-"""Canonical source capture is read-only, byte-exact and conservative about ownership."""
+"""Canonical source capture is read-only, byte-exact and conservative about
+ownership."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -96,7 +97,7 @@ class ImprovementAssetTests(unittest.TestCase):
         with self.assertRaises(IA.SourceError):
             self.capture()
 
-    def test_pack_managed_source_is_blocked_even_after_owner_edit(self):
+    def test_pack_managed_source_is_blocked_even_later_owner_edit(self):
         self.pack_state.mkdir(parents=True, exist_ok=True)
         state_file = self.pack_state / f'pack-{self.root.name}.json'
         state_file.write_text(
@@ -119,12 +120,12 @@ class ImprovementAssetTests(unittest.TestCase):
         state_file.unlink()
 
     def test_same_size_timestamp_preserved_edit_has_new_hash(self):
-        first, _ = self.capture()
-        original_stat = self.path.stat()
+        initial, _ = self.capture()
+        untouched_stat = self.path.stat()
         self.path.write_bytes(self.raw.replace(b'Owner', b'Other'))
-        os.utime(self.path, ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns))
+        os.utime(self.path, ns=(untouched_stat.st_atime_ns, untouched_stat.st_mtime_ns))
         second, _ = self.capture()
-        self.assertNotEqual(first.source_hash, second.source_hash)
+        self.assertNotEqual(initial.source_hash, second.source_hash)
 
     def test_oversized_and_invalid_utf8_sources_are_not_truncated(self):
         self.path.write_bytes(b'x' * (IA.MAX_ASSET_BYTES + 1))
@@ -150,11 +151,11 @@ class ImprovementAssetTests(unittest.TestCase):
         (outside / 'SKILL.md').write_bytes(self.raw)
         link = self.root / 'skills' / 'linked'
         if os.name == 'nt':
-            result = subprocess.run(
+            outcome = subprocess.run(
                 ['cmd', '/c', 'mklink', '/J', str(link), str(outside)], capture_output=True
             )
             self.assertEqual(
-                result.returncode, 0, 'A junction is required to verify Windows reparse protection'
+                outcome.returncode, 0, 'A junction is required to verify Windows reparse protection'
             )
         else:
             link.symlink_to(outside, target_is_directory=True)

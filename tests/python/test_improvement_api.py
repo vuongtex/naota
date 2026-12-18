@@ -1,4 +1,5 @@
-"""Owner metadata routes are lazy and isolated from engines, live brains and server startup."""
+"""Owner metadata routes are lazy and isolated from engines, live brains and
+server startup."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -77,26 +78,26 @@ class ImprovementApiTests(unittest.TestCase):
         )
 
     def test_get_default_and_targets_creates_no_state(self):
-        response = self.client.get('/improvement-policy')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()['policy'], {'mode': 'suggest', 'version': 0})
-        self.assertFalse(response.json()['capabilities']['trial'])
-        self.assertFalse(response.json()['capabilities']['activation'])
+        reply = self.client.get('/improvement-policy')
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(reply.json()['policy'], {'mode': 'suggest', 'version': 0})
+        self.assertFalse(reply.json()['capabilities']['trial'])
+        self.assertFalse(reply.json()['capabilities']['activation'])
         self.assertEqual(self.client.get('/improvement-targets').json()['targets'], [])
         self.assertEqual(self.store_calls, 0)
         self.assertFalse(self.database.exists())
 
     def test_capture_history_and_repeated_request_are_safe(self):
-        response = self.capture()
-        self.assertEqual(response.status_code, 200, response.text)
-        result = response.json()['capture']
-        self.assertEqual(result, self.capture().json()['capture'])
-        target_id = result['target_id']
-        response = self.client.get(f'/improvement-targets/{target_id}/revisions')
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.json()['revisions']), 1)
-        self.assertNotIn('Owner body', response.text)
-        self.assertNotIn('.enc', response.text)
+        reply = self.capture()
+        self.assertEqual(reply.status_code, 200, reply.text)
+        outcome = reply.json()['capture']
+        self.assertEqual(outcome, self.capture().json()['capture'])
+        target_id = outcome['target_id']
+        reply = self.client.get(f'/improvement-targets/{target_id}/revisions')
+        self.assertEqual(reply.status_code, 200)
+        self.assertEqual(len(reply.json()['revisions']), 1)
+        self.assertNotIn('Owner body', reply.text)
+        self.assertNotIn('.enc', reply.text)
         cross_brain = self.client.get(
             f'/improvement-targets/{target_id}/revisions', params={'brain': 'other'}
         )
@@ -114,11 +115,11 @@ class ImprovementApiTests(unittest.TestCase):
         self.assertEqual(self.store_calls, 0)
 
     def test_off_and_unsupported_policy_do_not_run_or_capture(self):
-        response = self.client.put(
+        reply = self.client.put(
             '/improvement-policy',
             json={'mode': 'off', 'expected_version': 0, 'event_key': 'policy-off-0001'},
         )
-        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(reply.status_code, 200, reply.text)
         self.assertEqual(self.capture().status_code, 403)
         self.assertEqual(
             self.client.put(
@@ -130,9 +131,9 @@ class ImprovementApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/improvement-targets').json()['targets'], [])
 
     def test_stale_generation_and_unknown_brain_do_not_mutate_default(self):
-        first = self.capture().json()['capture']
+        initial = self.capture().json()['capture']
         stale = self.client.post(
-            f"/improvement-targets/{first['target_id']}/retire",
+            f"/improvement-targets/{initial['target_id']}/retire",
             json={'expected_generation': 42, 'event_key': 'retire-stale-0001'},
         )
         self.assertEqual(stale.status_code, 409)
@@ -150,12 +151,12 @@ class ImprovementApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/improvement-policy').json()['policy']['mode'], 'suggest')
 
     def test_retire_is_explicit_and_idempotent(self):
-        first = self.capture().json()['capture']
-        url = f"/improvement-targets/{first['target_id']}/retire"
+        initial = self.capture().json()['capture']
+        address = f"/improvement-targets/{initial['target_id']}/retire"
         payload = {'expected_generation': 1, 'event_key': 'retire-api-0001'}
-        response = self.client.post(url, json=payload)
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json(), self.client.post(url, json=payload).json())
+        reply = self.client.post(address, json=payload)
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reply.json(), self.client.post(address, json=payload).json())
         self.assertEqual(self.client.get('/improvement-targets').json()['targets'], [])
 
 
@@ -182,9 +183,9 @@ class MainSecurityTests(unittest.TestCase):
             patch.object(main.cfgmod, 'valid_session', return_value=True),
         ):
             client = TestClient(main.app, base_url='http://testserver')
-            response = client.get('/improvement-policy', cookies={'naota_session': 'owner-cookie'})
-            self.assertEqual(response.status_code, 200, response.text)
-            self.assertEqual(response.json()['policy'], {'mode': 'off', 'version': 1})
+            reply = client.get('/improvement-policy', cookies={'naota_session': 'owner-cookie'})
+            self.assertEqual(reply.status_code, 200, reply.text)
+            self.assertEqual(reply.json()['policy'], {'mode': 'off', 'version': 1})
             self.assertEqual(
                 client.get(
                     '/improvement-targets', cookies={'naota_session': 'owner-cookie'}
@@ -208,9 +209,9 @@ class MainSecurityTests(unittest.TestCase):
             patch.object(main.cfgmod, 'valid_session', return_value=True),
         ):
             client = TestClient(main.app, base_url='http://testserver')
-            response = client.get('/improvement-policy', cookies={'naota_session': 'owner-cookie'})
-            self.assertEqual(response.status_code, 200, response.text)
-            self.assertEqual(response.json()['policy'], {'mode': 'suggest', 'version': 0})
+            reply = client.get('/improvement-policy', cookies={'naota_session': 'owner-cookie'})
+            self.assertEqual(reply.status_code, 200, reply.text)
+            self.assertEqual(reply.json()['policy'], {'mode': 'suggest', 'version': 0})
         with sqlite3.connect(database) as connection:
             tables = [
                 r[0]
@@ -232,23 +233,23 @@ class MainSecurityTests(unittest.TestCase):
             ),
             patch.object(main, '_token_ok', return_value=False),
         ):
-            response = client.get('/improvement-policy')
-            self.assertEqual(response.status_code, 401)
-            response = client.put(
+            reply = client.get('/improvement-policy')
+            self.assertEqual(reply.status_code, 401)
+            reply = client.put(
                 '/improvement-policy',
                 headers={'origin': 'https://foreign.example'},
                 cookies={'naota_session': 'owner-cookie'},
                 json={'mode': 'off', 'expected_version': 0, 'event_key': 'csrf-rejected-0001'},
             )
-            self.assertEqual(response.status_code, 403)
-            response = client.get('/improvement-policy', cookies={'naota_session': 'owner-cookie'})
-            self.assertEqual(response.status_code, 200, response.text)
-            response = client.get(
+            self.assertEqual(reply.status_code, 403)
+            reply = client.get('/improvement-policy', cookies={'naota_session': 'owner-cookie'})
+            self.assertEqual(reply.status_code, 200, reply.text)
+            reply = client.get(
                 '/improvement-policy',
                 params={'brain': str(TEST_ROOT / 'missing')},
                 cookies={'naota_session': 'owner-cookie'},
             )
-            self.assertEqual(response.status_code, 404)
+            self.assertEqual(reply.status_code, 404)
 
 
 if __name__ == '__main__':

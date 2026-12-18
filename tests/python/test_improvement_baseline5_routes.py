@@ -83,16 +83,16 @@ class BaselineWorkerTests(unittest.TestCase):
             asyncio.run(run())
         return session
 
-    def test_actual_baseline_worker_binds_private_ack_fixture_only_and_closes_before_complete(self):
+    def test_actual_baseline_worker_binds_private_ack_fixture_only_and_closes_prior_complete(self):
         session = self.execute()
         order = routes.EngineeringSession.order
-        for first, second in (
+        for initial, second in (
             ('static_admission', 'guarded_preflight'),
             ('verified_observation', 'worker_ready'),
             ('accounting_ack', 'user_query'),
             ('runtime_close', 'worker_complete'),
         ):
-            self.assertLess(order.index(first), order.index(second))
+            self.assertLess(order.index(initial), order.index(second))
         self.assertEqual(
             session.events[-2]['event'], {'type': 'artifact', 'content': 'Baseline output\r\n'}
         )
@@ -144,14 +144,14 @@ class BaselineAdapterTests(unittest.IsolatedAsyncioTestCase):
                 calls.append((args, kwargs))
                 yield marker
 
-        async def before():
+        async def prior():
             raise AssertionError('accounting moved outside host')
 
         async def closing(packets):
             pass
 
         adapter = claude.ClaudeTrialAdapter(
-            pin, workspace_root=Path(receipt['path']).parents[1], before_engine_start=before
+            pin, workspace_root=Path(receipt['path']).parents[1], before_engine_start=prior
         )
         adapter._native_boundary = Boundary()
         request = {
@@ -174,7 +174,7 @@ class BaselineAdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls[0][0], ('trial', request, receipt))
         self.assertEqual(calls[0][1]['system_prompt'], trial_system_prompt(manifest))
         self.assertEqual(calls[0][1]['tool_policy'], 'baseline_inline')
-        self.assertIs(calls[0][1]['before_engine_start'], before)
+        self.assertIs(calls[0][1]['before_engine_start'], prior)
         self.assertIs(calls[0][1]['on_closing_observations'], closing)
 
 
@@ -185,7 +185,7 @@ class BaselineParentTests(unittest.IsolatedAsyncioTestCase):
     launch = parent_fixture.NativeParentTests.launch
     records = parent_fixture.NativeParentTests.records
 
-    async def test_actual_parent_keeps_four_durable_allows_and_original_closing_callback(self):
+    async def test_actual_parent_keeps_four_durable_allows_and_untouched_closing_callback(self):
         from improvement_native_decisions import attempt_scope, NativeImageDecisionStore
 
         workspace = {
@@ -197,7 +197,7 @@ class BaselineParentTests(unittest.IsolatedAsyncioTestCase):
         request = {'deadline_at': time.time() + 60, 'capability_hash': 'd' * 64}
         joins, callbacks = [], []
 
-        async def before():
+        async def prior():
             pass
 
         async def closing(packets):
@@ -206,13 +206,14 @@ class BaselineParentTests(unittest.IsolatedAsyncioTestCase):
         async def execution(kind, actual_request, receipt, **options):
             self.assertEqual(kind, 'trial')
             self.assertEqual(actual_request, request)
-            self.assertIs(options['before_engine_start'], before)
+            self.assertIs(options['before_engine_start'], prior)
             self.assertEqual(options['environment'], worker_environment(self.root))
             packets = captures.trace(kind, receipt, self.pin, system_prompt='baseline system')
-            # Existing trace parser is not changed in this route unit. Obtain
-            # engineering joins, then bind baseline policy before actual parent
-            # persistence/current checks. Result consumption is a later unit.
-            result = captures.trace_checks.validate_native_trace(
+            # Existing trace parser is not changed in this route unit.
+            # Obtain engineering joins, then bind baseline policy before
+            # actual parent persistence/current checks. Result consumption
+            # is a later unit.
+            outcome = captures.trace_checks.validate_native_trace(
                 packets,
                 kind=kind,
                 receipt=receipt,
@@ -222,8 +223,8 @@ class BaselineParentTests(unittest.IsolatedAsyncioTestCase):
                 user_prompt='user',
                 data_hash=receipt['input_hash'],
             )
-            nonces = {v['purpose']: v['nonce'] for v in options['invocations']}
-            for joined in result['joins']:
+            nonces = {value['purpose']: value['nonce'] for value in options['invocations']}
+            for joined in outcome['joins']:
                 joined['launch_nonce'] = joined['image']['launch_nonce'] = options['launch_nonce']
                 joined['nonce'] = joined['image']['nonce'] = nonces[joined['purpose']]
                 dispatch = joined['dispatch']
@@ -252,9 +253,9 @@ class BaselineParentTests(unittest.IsolatedAsyncioTestCase):
                 joined['dispatch_hash'] = _hash(dispatch)
                 image = joined['image']
                 material = {
-                    k: v
-                    for k, v in image.items()
-                    if k not in ('version', 'type', 'sequence', 'observation_hash')
+                    key: value
+                    for key, value in image.items()
+                    if key not in ('version', 'type', 'sequence', 'observation_hash')
                 }
                 joined['observation_hash'] = image['observation_hash'] = hashlib.sha256(
                     captures.G.canonical(material, ascii=True)
@@ -281,7 +282,7 @@ class BaselineParentTests(unittest.IsolatedAsyncioTestCase):
                     adapter=self.adapter,
                     workspace_root=self.root,
                     brain_id='brain-a',
-                    before_engine_start=before,
+                    before_engine_start=prior,
                     system_prompt='baseline system',
                     tool_policy='baseline_inline',
                     on_closing_observations=closing,
@@ -310,7 +311,7 @@ class BaselineParentTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(PermissionError):
                 NativeImageDecisionStore(self.store).read(self.owner, joined, scope_hash=self.scope)
 
-    async def test_operation_and_unknown_policy_refuse_before_admission_or_release(self):
+    async def test_operation_and_unknown_policy_refuse_prior_admission_or_release(self):
         async def closing(packets):
             pass
 

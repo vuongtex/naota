@@ -12,13 +12,13 @@ from unittest.mock import patch
 
 import improvement_trial_selection as selection
 import improvement_claude as native
-import test_improvement_trial_selection as fixtures
+import test_improvement_trial_selection as scaffolds
 
 
 class BinaryObservationTests(unittest.TestCase):
-    setUp = fixtures.SelectionTests.setUp
-    write = fixtures.SelectionTests.write
-    pin = fixtures.SelectionTests.pin
+    setUp = scaffolds.SelectionTests.setUp
+    write = scaffolds.SelectionTests.write
+    pin = scaffolds.SelectionTests.pin
 
     def bounded(self, function):
         decorator = getattr(selection, '_bounded_binary_reads', None)
@@ -47,11 +47,11 @@ class BinaryObservationTests(unittest.TestCase):
             self.assertEqual(len(self.reads(read)), 4, 'No cache across view resolutions')
 
     def test_metadata_restored_same_size_edit_is_refused_by_final_full_byte_read(self):
-        identity, old = selection._identity, self.binary.stat()
-        original = identity(old)
+        identity, prior = selection._identity, self.binary.stat()
+        untouched = identity(prior)
 
         def unchanged_metadata(info):
-            return original if info.st_ino == old.st_ino else identity(info)
+            return untouched if info.st_ino == prior.st_ino else identity(info)
 
         @self.bounded
         def load():
@@ -59,7 +59,7 @@ class BinaryObservationTests(unittest.TestCase):
             self.pin()
             raw = self.binary.read_bytes()
             self.binary.write_bytes(b'X' + raw[1:])
-            os.utime(self.binary, ns=(old.st_atime_ns, old.st_mtime_ns))
+            os.utime(self.binary, ns=(prior.st_atime_ns, prior.st_mtime_ns))
             return 'must not escape'
 
         with (
@@ -73,7 +73,7 @@ class BinaryObservationTests(unittest.TestCase):
     def test_permission_denial_on_a_memo_hit_is_not_hidden_until_scope_exit(self):
         real_open = selection.os.open
 
-        def denied(path, *args, **kwargs):
+        def rejected(path, *args, **kwargs):
             if path == self.binary:
                 raise PermissionError('Synthetic read revocation')
             return real_open(path, *args, **kwargs)
@@ -81,7 +81,7 @@ class BinaryObservationTests(unittest.TestCase):
         @self.bounded
         def load():
             self.pin()
-            with patch.object(selection.os, 'open', side_effect=denied):
+            with patch.object(selection.os, 'open', side_effect=rejected):
                 self.pin()
             self.fail('A pin must not escape the permission denial')
 
@@ -103,12 +103,12 @@ class BinaryObservationTests(unittest.TestCase):
     def test_settings_and_profile_are_not_memoized_with_the_binary_digest(self):
         @self.bounded
         def load():
-            first = self.pin()
+            initial = self.pin()
             self.config['model']['main']['model'] = 'new-owner-selected-model'
             self.write()
             native.profile_hash.return_value = 'c' * 64
             second = self.pin()
-            self.assertNotEqual(first['model'], second['model'])
+            self.assertNotEqual(initial['model'], second['model'])
             self.assertEqual(second['profile_hash'], 'c' * 64)
             with (
                 patch.object(
@@ -127,10 +127,10 @@ class BinaryObservationTests(unittest.TestCase):
         @self.bounded
         def load():
             self.pin()
-            first = selection._read_stable(source, 1024, digest=True)[0]
+            initial = selection._read_stable(source, 1024, digest=True)[0]
             source.write_bytes(b'other source')
             second = selection._read_stable(source, 1024, digest=True)[0]
-            self.assertNotEqual(first, second)
+            self.assertNotEqual(initial, second)
             self.assertEqual(second, hashlib.sha256(b'other source').hexdigest())
 
         load()
@@ -171,9 +171,9 @@ class BinaryObservationTests(unittest.TestCase):
             patch.object(selection, '_read_stable', side_effect=tracked),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
-            results = list(pool.map(load, (1, 2)))
+            outcomes = list(pool.map(load, (1, 2)))
         self.assertEqual(sorted(reads.values()), [2, 2])
-        self.assertEqual(results[0], results[1])
+        self.assertEqual(outcomes[0], outcomes[1])
 
     def test_replaced_and_missing_paths_cannot_reuse_a_memo(self):
         @self.bounded

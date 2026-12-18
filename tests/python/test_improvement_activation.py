@@ -1,4 +1,5 @@
-"""M2E manual activation: one owner-chosen assistant scope, pointer-only revert, drift suspends."""
+"""M2E manual activation: one owner-chosen assistant scope, pointer-only
+revert, drift suspends."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -13,7 +14,7 @@ from pathlib import Path
 import improvement_activation as IA
 import improvement_store as IM
 import skill_router as SR
-import test_improvement_comparison_plans as fixtures
+import test_improvement_comparison_plans as scaffolds
 import turn_context
 
 AGENTS = {'ke-toan': 'agent-ke-toan-1', 'ban-hang': 'agent-ban-hang-1'}
@@ -61,7 +62,7 @@ class ApplyEvidenceTests(unittest.TestCase):
 
 class ActivationBase(unittest.TestCase):
     def setUp(self):
-        self.c = fixtures.ComparisonPlanTests()
+        self.c = scaffolds.ComparisonPlanTests()
         self.c.setUp()
         self.addCleanup(self.c.doCleanups)
         self.owner, self.assets, self.store = self.c.owner, self.c.assets, self.c.store
@@ -138,14 +139,14 @@ class ActivationTests(ActivationBase):
             turn_context.reset(token)
 
     def test_apply_is_idempotent_and_one_pointer_per_scope(self):
-        first = self.apply()
-        self.assertEqual(self.apply(), first)
+        initial = self.apply()
+        self.assertEqual(self.apply(), initial)
         with self.assertRaises(IM.ConflictError):
             self.apply(agent='ban-hang')  # same event key, different payload
         with self.assertRaisesRegex(IM.ConflictError, 'scope_busy'):
             self.apply(key='apply-ke-toan-again')
         second = self.apply(agent='ban-hang', key='apply-ban-hang')
-        self.assertNotEqual(second['scope_hash'], first['scope_hash'])
+        self.assertNotEqual(second['scope_hash'], initial['scope_hash'])
 
     def test_revert_moves_pointer_back_and_is_idempotent(self):
         applied = self.apply()
@@ -183,8 +184,8 @@ class ActivationTests(ActivationBase):
             self.activations.reconcile(self.owner),
             [{'activation_id': applied['activation_id'], 'reason': 'canonical_changed'}],
         )
-        row = self.activations.list(self.owner)[0]
-        self.assertEqual((row['state'], row['generation']), ('suspended', 2))
+        record = self.activations.list(self.owner)[0]
+        self.assertEqual((record['state'], record['generation']), ('suspended', 2))
         self.assertEqual(self.skill.read_bytes(), edited)
         with self.assertRaisesRegex(IM.ConflictError, 'base_changed'):
             self.apply(key='apply-after-edit')
@@ -240,7 +241,7 @@ class ActivationTests(ActivationBase):
         with self.assertRaisesRegex(ValueError, 'agent'):
             self.apply(agent='khong-co')
 
-    def test_agent_resolved_only_for_valid_slug_after_cheap_checks(self):
+    def test_agent_resolved_only_for_valid_slug_later_cheap_checks(self):
         calls = []
         self.activations.agent_key = lambda brain, slug: calls.append(slug) or AGENTS.get(slug, '')
         for bad in ('../whatever', 'a/b', '', 'x' * 200):
@@ -275,13 +276,14 @@ class ActivationTests(ActivationBase):
 
     def test_recreated_file_with_identical_bytes_is_a_new_target(self):
         applied = self.apply()
-        before = self.skill.stat()
+        prior = self.skill.stat()
         self.skill.unlink()
         self.skill.write_bytes(self.canonical)
-        after = self.skill.stat()
-        if (before.st_dev, before.st_ino) == (after.st_dev, after.st_ino):
-            # ext4 and others reuse a freed inode at once: identical bytes in the same inode are
-            # indistinguishable from the original, and serving the overlay on that base is harmless.
+        later = self.skill.stat()
+        if (prior.st_dev, prior.st_ino) == (later.st_dev, later.st_ino):
+            # ext4 and others reuse a freed inode at once: identical bytes
+            # in the same inode are indistinguishable from the original, and
+            # serving the overlay on that base is harmless.
             self.skipTest('filesystem reused the inode')
         self.assertEqual(self.seen('ke-toan'), self.canonical)
         self.assertEqual(
@@ -298,7 +300,7 @@ class ActivationTests(ActivationBase):
                 other, applied['activation_id'], expected_generation=1, event_key='revert-foreign'
             )
 
-    def test_rows_cannot_be_rewritten_or_deleted(self):
+    def test_records_cannot_be_rewritten_or_deleted(self):
         applied = self.apply()
         with closing(sqlite3.connect(self.store.path)) as connection:
             for statement in (
@@ -326,7 +328,7 @@ class ActivationTests(ActivationBase):
         self.assertGreaterEqual(IM.SCHEMA_VERSION, 11)
         IM.ensure(self.store)  # idempotent re-open asserts the exact definitions
 
-    def ten(self):
+    def label(self):
         """A released-10 store: version 11 minus the add-only activation objects."""
         import improvement_activation_schema as S
         import improvement_canary_schema as C
@@ -351,8 +353,8 @@ class ActivationTests(ActivationBase):
                     f'DROP TABLE IF EXISTS {name}'
                 )  # their triggers and index go with them
             assert not any(
-                connection.execute('SELECT 1 FROM sqlite_master WHERE name=?', (n,)).fetchone()
-                for n in RS._NAMES
+                connection.execute('SELECT 1 FROM sqlite_master WHERE name=?', (count,)).fetchone()
+                for count in RS._NAMES
             )
             for name in reversed(C._NAMES):
                 kind = (
@@ -389,8 +391,8 @@ class ActivationTests(ActivationBase):
     def history(self):
         with closing(self.store._conn()) as connection:
             names = [
-                row[0]
-                for row in connection.execute(
+                record[0]
+                for record in connection.execute(
                     "SELECT name FROM sqlite_master WHERE type='table' "
                     "AND name LIKE 'improvement_%' AND name NOT IN ('improvement_schema','improvement_activations')"
                 )
@@ -409,11 +411,13 @@ class ActivationTests(ActivationBase):
         )
 
     def test_ten_to_eleven_adds_tables_keeps_history_and_backs_up_once(self):
-        self.ten()
-        before = [tuple(row) for rows in self.history().values() for row in rows]
+        self.label()
+        prior = [tuple(record) for rows in self.history().values() for record in rows]
         IM.ensure(self.store)
         self.assertEqual(IM._schema_version(self.store), IM.SCHEMA_VERSION)
-        self.assertEqual([tuple(row) for rows in self.history().values() for row in rows], before)
+        self.assertEqual(
+            [tuple(record) for rows in self.history().values() for record in rows], prior
+        )
         backups = self.backups()
         self.assertEqual(len(backups), 1)
         with closing(sqlite3.connect(backups[0])) as connection:
@@ -432,8 +436,8 @@ class ActivationTests(ActivationBase):
     def test_interrupted_ten_to_eleven_rolls_back_and_retry_succeeds(self):
         import improvement_activation_schema as S
 
-        self.ten()
-        original = S.assert_installed
+        self.label()
+        untouched = S.assert_installed
         with (
             unittest.mock.patch.object(
                 S, 'assert_installed', side_effect=IM.SchemaError('interrupted')
@@ -448,12 +452,12 @@ class ActivationTests(ActivationBase):
                     "SELECT 1 FROM sqlite_master WHERE name='improvement_activations'"
                 ).fetchone()
             )
-        self.assertIs(S.assert_installed, original)
+        self.assertIs(S.assert_installed, untouched)
         IM.ensure(self.store)
         self.assertEqual(IM._schema_version(self.store), IM.SCHEMA_VERSION)
 
-    def test_partial_activation_objects_on_ten_refuse_before_backup(self):
-        self.ten()
+    def test_partial_activation_objects_on_label_refuse_prior_backup(self):
+        self.label()
         with self.store._Tx(self.store) as connection:
             connection.execute('CREATE TABLE improvement_activations(private TEXT)')
         with self.assertRaises(IM.SchemaError):
@@ -551,7 +555,8 @@ class ActivationConsumerTests(ActivationBase):
 
 
 class ActivationApiTests(ActivationBase):
-    """Owner HTTP routes over the same actual service; stale and foreign requests get typed errors."""
+    """Owner HTTP routes over the same actual service; stale and foreign
+    requests get typed errors."""
 
     def setUp(self):
         super().setUp()
@@ -573,7 +578,7 @@ class ActivationApiTests(ActivationBase):
         self.client = TestClient(app)
 
     def test_http_apply_list_revert_round_trip(self):
-        response = self.client.post(
+        reply = self.client.post(
             '/improvement-activations',
             json={
                 'candidate_id': self.candidate['candidate_id'],
@@ -581,11 +586,12 @@ class ActivationApiTests(ActivationBase):
                 'event_key': 'http-apply-0001',
             },
         )
-        self.assertEqual(response.status_code, 200, response.text)
-        activation = response.json()['activation']
+        self.assertEqual(reply.status_code, 200, reply.text)
+        activation = reply.json()['activation']
         listed = self.client.get('/improvement-activations').json()
         self.assertEqual(
-            [row['activation_id'] for row in listed['activations']], [activation['activation_id']]
+            [record['activation_id'] for record in listed['activations']],
+            [activation['activation_id']],
         )
         self.assertIn('claude_code', listed['coverage']['not_served'])
         stale = self.client.post(
