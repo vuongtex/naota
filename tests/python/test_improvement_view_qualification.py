@@ -1,4 +1,4 @@
-"""Owned final claim denials over real stores; no fabricated eligible selection."""
+"""Owned denials of the final claim over real stores; no invented eligible selection."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -24,7 +24,7 @@ def factory():
     )
 
 
-class ConcreteQualifierTests(unittest.TestCase):
+class SpecificQualifierTests(unittest.TestCase):
     def test_concrete_owned_qualifier_cannot_be_replaced_by_caller_objects(self):
         cls = factory()
         self.assertTrue(callable(cls), 'The concrete owned final qualifier is absent')
@@ -36,10 +36,10 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
     definition = schema_fixtures.ViewQualificationSchemaTests.definition
     unrelated_claim = schema_fixtures.ViewQualificationSchemaTests.unrelated_claim
 
-    def counts_with_claims(self):
-        with closing(self.assets.store._conn()) as connection:
+    def tallies_with_assertions(self):
+        with closing(self.assets.store._conn()) as conn:
             return self.counts() + tuple(
-                connection.execute('SELECT count(*) FROM ' + table).fetchone()[0]
+                conn.execute('SELECT count(*) FROM ' + table).fetchone()[0]
                 for table in (
                     'improvement_qualification',
                     'improvement_qualification_claims',
@@ -55,9 +55,9 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
         return cls(self.f.plans, views)
 
     async def test_real_tuning_comparison_cannot_claim_final_pool_before_private_read(self):
-        subject = self.qualifier()
-        counts, generation = self.counts_with_claims(), self.generation()
-        with self.assets.store._Tx(self.assets.store) as connection:
+        unit = self.qualifier()
+        tallies, epoch = self.tallies_with_assertions(), self.generation()
+        with self.assets.store._Tx(self.assets.store) as conn:
             with (
                 patch.object(
                     self.assets.blobs,
@@ -66,20 +66,18 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
                 ),
                 self.assertRaisesRegex(PermissionError, 'view_final_comparison_required'),
             ):
-                subject._reserve_in(
-                    connection, self.owner, self.comparison['id'], expected_generation=generation
-                )
-        self.assertEqual(self.counts_with_claims(), counts)
+                unit._reserve_in(conn, self.owner, self.comparison['id'], expected_generation=epoch)
+        self.assertEqual(self.tallies_with_assertions(), tallies)
 
     async def test_missing_or_foreign_comparison_has_no_claim_or_plaintext_side_effect(self):
-        subject = self.qualifier()
-        counts, generation = self.counts_with_claims(), self.generation()
+        unit = self.qualifier()
+        tallies, epoch = self.tallies_with_assertions(), self.generation()
         other = Principal('owner', 'owner', self.owner.brain_id + '-ungranted')
-        for principal, identifier in (
+        for principal, ident in (
             (self.owner, 'missing-final-comparison'),
             (other, self.comparison['id']),
         ):
-            with self.assets.store._Tx(self.assets.store) as connection:
+            with self.assets.store._Tx(self.assets.store) as conn:
                 with (
                     patch.object(
                         self.assets.blobs,
@@ -88,15 +86,13 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
                     ),
                     self.assertRaises(PermissionError),
                 ):
-                    subject._reserve_in(
-                        connection, principal, identifier, expected_generation=generation
-                    )
-        self.assertEqual(self.counts_with_claims(), counts)
+                    unit._reserve_in(conn, principal, ident, expected_generation=epoch)
+        self.assertEqual(self.tallies_with_assertions(), tallies)
 
     async def test_reservation_composition_requires_existing_exact_store_transaction(self):
-        subject = self.qualifier()
-        counts = self.counts_with_claims()
-        with closing(self.assets.store._conn()) as connection:
+        unit = self.qualifier()
+        tallies = self.tallies_with_assertions()
+        with closing(self.assets.store._conn()) as conn:
             with (
                 patch.object(
                     self.assets.blobs,
@@ -105,8 +101,8 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
                 ),
                 self.assertRaisesRegex(ValueError, 'case_store_transaction_required'),
             ):
-                subject._reserve_in(
-                    connection,
+                unit._reserve_in(
+                    conn,
                     self.owner,
                     self.comparison['id'],
                     expected_generation=self.generation(),
@@ -121,44 +117,42 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
                 ),
                 self.assertRaisesRegex(ValueError, 'case_store_transaction_mismatch'),
             ):
-                subject._reserve_in(
+                unit._reserve_in(
                     foreign,
                     self.owner,
                     self.comparison['id'],
                     expected_generation=self.generation(),
                 )
-        self.assertEqual(self.counts_with_claims(), counts)
+        self.assertEqual(self.tallies_with_assertions(), tallies)
 
     async def test_consumed_qualification_cannot_be_relabelled_as_regression_while_real_regression_remains_allowed(
         self,
     ):
-        subject, cases = self.qualifier(), CaseStore(self.assets)
-        with closing(self.assets.store._conn()) as connection:
-            subject._regression_aliases(
-                connection, self.owner.brain_id, self.definition()['case_set_id']
-            )
-        claim = self.unrelated_claim()
-        with closing(self.assets.store._conn()) as connection:
-            pins = json.loads(
-                connection.execute(
+        unit, samples = self.qualifier(), CaseStore(self.assets)
+        with closing(self.assets.store._conn()) as conn:
+            unit._regression_aliases(conn, self.owner.brain_id, self.definition()['case_set_id'])
+        assertion = self.unrelated_claim()
+        with closing(self.assets.store._conn()) as conn:
+            anchors = json.loads(
+                conn.execute(
                     'SELECT pins_json FROM improvement_qualification WHERE id=?',
-                    (claim['reservation_id'],),
+                    (assertion['reservation_id'],),
                 ).fetchone()[0]
             )
-            case = json.loads(
-                connection.execute(
+            sample = json.loads(
+                conn.execute(
                     'SELECT case_json FROM improvement_cases WHERE case_set_id=?',
-                    (claim['case_set_id'],),
+                    (assertion['case_set_id'],),
                 ).fetchone()[0]
             )
-        consumed = cases.consume_qualification(
+        consumed = samples.consume_qualification(
             self.owner,
-            claim['reservation_id'],
-            pins,
+            assertion['reservation_id'],
+            anchors,
             event_key='consume-unrelated-qualification-for-regression-alias',
         )
         self.assertEqual(consumed['status'], 'consumed')
-        alias = cases.put_case_set(
+        alias = samples.put_case_set(
             self.owner,
             [
                 {
@@ -166,7 +160,7 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
                     'family_key': 'renamed-consumed-family',
                     'split': 'regression',
                     'task': 'Untrusted relabelled qualification input.',
-                    'snapshot_ids': case['snapshot_ids'],
+                    'snapshot_ids': sample['snapshot_ids'],
                     'answer': {'value': 'technical'},
                     'evaluator_refs': [],
                 }
@@ -174,7 +168,7 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
             177,
             event_key='declare-consumed-qualification-regression-alias',
         )
-        with closing(self.assets.store._conn()) as connection:
+        with closing(self.assets.store._conn()) as conn:
             with (
                 patch.object(
                     self.assets.blobs,
@@ -185,7 +179,7 @@ class ViewQualificationTests(sources.SourceFixture, unittest.IsolatedAsyncioTest
                     PermissionError, 'view_final_regression_qualification_alias'
                 ),
             ):
-                subject._regression_aliases(connection, self.owner.brain_id, alias['case_set_id'])
+                unit._regression_aliases(conn, self.owner.brain_id, alias['case_set_id'])
 
 
 if __name__ == '__main__':

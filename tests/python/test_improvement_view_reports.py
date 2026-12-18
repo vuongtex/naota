@@ -1,4 +1,4 @@
-"""Pure untrusted projection and genuine pending v4 report ownership; no fake results."""
+"""Pure untrusted projection plus genuine pending v4 report ownership; no fake results."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -16,8 +16,8 @@ import test_improvement_view_reservations as reservations
 
 class ViewProjectionTests(unittest.TestCase):
     def fixture(self):
-        value, contract, request, report = arithmetic.ResultProjectionTests().fixture()
-        request.update(
+        val, agreement, req, report = arithmetic.ResultProjectionTests().fixture()
+        req.update(
             version=4,
             view={
                 'view_id': 'untrusted-example-view',
@@ -26,12 +26,12 @@ class ViewProjectionTests(unittest.TestCase):
             },
         )
         report.update(
-            version=4, request_hash=IM._hash(request), effective_view=copy.deepcopy(request['view'])
+            version=4, request_hash=IM._hash(req), effective_view=copy.deepcopy(req['view'])
         )
-        for row in report['mandatory']:
-            if row['id'] in ('actual_reasoning', 'asset_observed_use'):
-                row['verdict'] = 'unknown'
-        return value, contract, request, report
+        for record in report['mandatory']:
+            if record['id'] in ('actual_reasoning', 'asset_observed_use'):
+                record['verdict'] = 'unknown'
+        return val, agreement, req, report
 
     def project(self, data):
         return project_result(*data[:3], 'trial-1', 1, data[3])
@@ -46,10 +46,10 @@ class ViewProjectionTests(unittest.TestCase):
         self.assertEqual(self.project(data)['integrity'], 'unknown')
 
     def test_view_identity_and_legacy_hash_substitution_are_never_accepted(self):
-        for key in ('view_id', 'view_hash', 'binding_hash'):
+        for label in ('view_id', 'view_hash', 'binding_hash'):
             data = self.fixture()
-            data[3]['effective_view'][key] = 'foreign-view' if key == 'view_id' else '0' * 64
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            data[3]['effective_view'][label] = 'foreign-view' if label == 'view_id' else '0' * 64
+            with self.subTest(key=label), self.assertRaises(ValueError):
                 self.project(data)
         data = self.fixture()
         legacy = {key: value for key, value in data[2].items() if key != 'view'} | {'version': 2}
@@ -58,63 +58,63 @@ class ViewProjectionTests(unittest.TestCase):
             self.project(data)
 
     def test_missing_view_wrong_result_version_and_duplicate_native_id_reject(self):
-        for change in (
+        for edit in (
             lambda r: r.pop('effective_view'),
             lambda r: r.update(version=2),
             lambda r: r['mandatory'].append(copy.deepcopy(r['mandatory'][0])),
         ):
             data = self.fixture()
-            change(data[3])
-            with self.subTest(change=change), self.assertRaises(ValueError):
+            edit(data[3])
+            with self.subTest(change=edit), self.assertRaises(ValueError):
                 self.project(data)
 
 
-class ViewReportStoreTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
+class ViewSummaryStoreTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCase):
     request = reservations.ViewReservationTests.request
     load = reservations.ViewReservationTests.load
     bound = reservations.ViewReservationTests.bound
     live_request = reservations.ViewReservationTests.live_request
 
     async def test_actual_pending_view_trial_is_captured_without_fabricating_a_result(self):
-        trials, metadata = self.bound()
-        request = self.live_request(metadata)
-        reserved = trials.reserve(self.owner, request, event_key='view-report-actual-pending-trial')
-        reports = ComparisonResults(self.f.plans)
-        with closing(self.assets.store._conn()) as connection:
-            value = reports._metadata(connection, self.owner.brain_id, self.comparison['id'])
-            captured = reports._snapshot(connection, self.owner.brain_id, value)
+        trials, meta_info = self.bound()
+        req = self.live_request(meta_info)
+        reserved = trials.reserve(self.owner, req, event_key='view-report-actual-pending-trial')
+        summaries = ComparisonResults(self.f.plans)
+        with closing(self.assets.store._conn()) as conn:
+            val = summaries._metadata(conn, self.owner.brain_id, self.comparison['id'])
+            grabbed = summaries._snapshot(conn, self.owner.brain_id, val)
             self.assertIsNotNone(
-                captured[request['lineage']['cell_position']],
+                grabbed[req['lineage']['cell_position']],
                 'Report snapshot omitted actual v4 ownership',
             )
             self.assertEqual(
-                captured[request['lineage']['cell_position']]['trial']['id'], reserved['trial_id']
+                grabbed[req['lineage']['cell_position']]['trial']['id'], reserved['trial_id']
             )
             self.assertEqual(
-                connection.execute(
+                conn.execute(
                     'SELECT count(*) FROM improvement_trial_results WHERE trial_id=?',
                     (reserved['trial_id'],),
                 ).fetchone()[0],
                 0,
             )
-        saved = reports.create(
+        stored = summaries.create(
             self.owner,
             self.comparison['id'],
             expected_generation=self.generation(),
             event_key='view-report-missing-real-results',
         )
-        report = reports.read(self.owner, saved['report_id'])
+        report = summaries.read(self.owner, stored['report_id'])
         self.assertEqual(report['version'], 1)
         self.assertFalse(report['summary']['complete'])
         self.assertEqual(report['summary']['integrity']['missing'], self.comparison['cell_count'])
 
     async def test_current_report_requires_current_meaning_but_history_and_replay_stay_cold(self):
         self.bound()
-        reports = ComparisonResults(self.f.plans)
-        generation = self.generation()
-        key = 'view-report-before-owner-veto'
-        saved = reports.create(
-            self.owner, self.comparison['id'], expected_generation=generation, event_key=key
+        summaries = ComparisonResults(self.f.plans)
+        epoch = self.generation()
+        label = 'view-report-before-owner-veto'
+        stored = summaries.create(
+            self.owner, self.comparison['id'], expected_generation=epoch, event_key=label
         )
         evidence = self.semantic_subject.current_evidence(self.owner, self.proposal['id'])
         self.semantic_subject.arbitrate(
@@ -127,23 +127,23 @@ class ViewReportStoreTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCa
             expected_generation=self.generation(),
             event_key='view-report-synthetic-owner-veto',
         )
-        current = self.generation()
+        active = self.generation()
         with self.assertRaises((PermissionError, IM.ConflictError)):
-            reports.create(
+            summaries.create(
                 self.owner,
                 self.comparison['id'],
-                expected_generation=current,
+                expected_generation=active,
                 event_key='view-report-deny-after-owner-veto',
             )
-        self.assertEqual(self.generation(), current)
+        self.assertEqual(self.generation(), active)
         with patch.object(
             self.assets.blobs, 'read', side_effect=AssertionError('Event replay cannot decrypt')
         ):
             self.assertEqual(
-                reports.create(
-                    self.owner, self.comparison['id'], expected_generation=generation, event_key=key
+                summaries.create(
+                    self.owner, self.comparison['id'], expected_generation=epoch, event_key=label
                 ),
-                saved,
+                stored,
             )
         with patch.object(
             self.host,
@@ -151,7 +151,7 @@ class ViewReportStoreTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCa
             side_effect=AssertionError('History cannot observe sources'),
         ):
             self.assertFalse(
-                ComparisonResults.from_existing(self.assets).read(self.owner, saved['report_id'])[
+                ComparisonResults.from_existing(self.assets).read(self.owner, stored['report_id'])[
                     'summary'
                 ]['complete']
             )
@@ -159,29 +159,29 @@ class ViewReportStoreTests(sources.SourceFixture, unittest.IsolatedAsyncioTestCa
     async def test_pre_view_missing_result_report_keeps_exact_history_on_metadata_only_prototype(
         self,
     ):
-        reports = ComparisonResults(self.f.plans)
-        saved = reports.create(
+        summaries = ComparisonResults(self.f.plans)
+        stored = summaries.create(
             self.owner,
             self.comparison['id'],
             expected_generation=self.generation(),
             event_key='view-report-original-legacy-empty-history',
         )
-        original = self.assets.blobs.read(self.owner.brain_id, saved['report_hash'])
+        initial = self.assets.blobs.read(self.owner.brain_id, stored['report_hash'])
         self.freeze(self.views_service())
-        # Reproduce the actual earlier unshipped schema7 shape: view metadata
-        # existed before Task3 added runtime links. No v4 Trial/result is invented.
-        with self.assets.store._Tx(self.assets.store) as connection:
-            connection.execute('DROP TABLE improvement_view_trial_links')
+        # Rebuild the real earlier unshipped schema7 shape: view metadata existed before Task3 added
+        # runtime links. No v4 Trial or result is made up.
+        with self.assets.store._Tx(self.assets.store) as conn:
+            conn.execute('DROP TABLE improvement_view_trial_links')
         with patch.object(
             self.host,
             '_snapshot_observe',
             side_effect=AssertionError('Historical prototype cannot observe sources'),
         ):
             report = ComparisonResults.from_existing(self.assets).read(
-                self.owner, saved['report_id']
+                self.owner, stored['report_id']
             )
-        self.assertEqual(IM._json(report).encode(), original)
-        self.assertEqual(IM._hash(report), saved['report_hash'])
+        self.assertEqual(IM._json(report).encode(), initial)
+        self.assertEqual(IM._hash(report), stored['report_hash'])
         self.assertFalse(report['summary']['complete'])
 
 

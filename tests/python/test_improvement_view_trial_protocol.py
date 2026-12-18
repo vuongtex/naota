@@ -80,48 +80,48 @@ class ViewTrialProtocolTests(unittest.TestCase):
             self.protocol.validate_request_v4(value)
 
     def test_exact_full_v4_normalization_preserves_both_variants_without_aliasing(self):
-        for variant in ('baseline', 'candidate'):
-            value = request(variant)
-            before = copy.deepcopy(value)
-            normalized = self.protocol.validate_request_v4(value)
-            self.assertEqual(normalized, before)
-            self.assertEqual(normalized['version'], 4)
-            normalized['view']['view_hash'] = '0' * 64
-            self.assertEqual(value, before)
+        for flavor in ('baseline', 'candidate'):
+            val = request(flavor)
+            prior = copy.deepcopy(val)
+            canonicalized = self.protocol.validate_request_v4(val)
+            self.assertEqual(canonicalized, prior)
+            self.assertEqual(canonicalized['version'], 4)
+            canonicalized['view']['view_hash'] = '0' * 64
+            self.assertEqual(val, prior)
 
     def test_closed_view_and_root_fields_never_accept_readiness_or_approval_flags(self):
-        for field in (
+        for column in (
             'allow_unknown',
             'owner_approved',
             'candidate_ready',
             'native_ready',
             'trial_id',
         ):
-            self.reject({**request(), field: True})
-            value = request()
-            value['view'][field] = True
-            self.reject(value)
-        for field in ('view_id', 'view_hash', 'binding_hash'):
-            value = request()
-            del value['view'][field]
-            self.reject(value)
-        value = request()
-        del value['view']
-        self.reject(value)
+            self.reject({**request(), column: True})
+            val = request()
+            val['view'][column] = True
+            self.reject(val)
+        for column in ('view_id', 'view_hash', 'binding_hash'):
+            val = request()
+            del val['view'][column]
+            self.reject(val)
+        val = request()
+        del val['view']
+        self.reject(val)
 
     def test_view_ids_and_hashes_are_exact_bounded_values(self):
-        for bad in ('../view', '', None, True, 'v' * 129):
-            value = request()
-            value['view']['view_id'] = bad
-            self.reject(value)
-        for field in ('view_hash', 'binding_hash'):
-            for bad in ('A' * 64, 'a' * 63, None, True):
-                value = request()
-                value['view'][field] = bad
-                self.reject(value)
+        for faulty in ('../view', '', None, True, 'v' * 129):
+            val = request()
+            val['view']['view_id'] = faulty
+            self.reject(val)
+        for column in ('view_hash', 'binding_hash'):
+            for faulty in ('A' * 64, 'a' * 63, None, True):
+                val = request()
+                val['view'][column] = faulty
+                self.reject(val)
 
     def test_shared_pins_types_and_lineage_keep_existing_exact_validation(self):
-        for changes in (
+        for edits in (
             {'version': True},
             {'version': 2},
             {'version': 3},
@@ -130,43 +130,43 @@ class ViewTrialProtocolTests(unittest.TestCase):
             {'deadline_at': float('inf')},
             {'deadline_at': True},
         ):
-            self.reject({**request(), **changes})
-        for changes in (
+            self.reject({**request(), **edits})
+        for edits in (
             {'cell_position': 4000},
             {'cell_position': True},
             {'arm_ordinal': 4},
             {'arm_hash': 'a' * 64},
         ):
-            value = request()
-            value['lineage'].update(changes)
-            self.reject(value)
+            val = request()
+            val['lineage'].update(edits)
+            self.reject(val)
 
     def test_v4_logical_identity_cannot_collide_with_v2_or_changed_view_binding(self):
-        value = request()
-        projected = {key: child for key, child in value.items() if key != 'view'} | {'version': 2}
-        expected = self.protocol.logical_key_v4(value)
-        self.assertNotEqual(expected, logical_key_v2(projected))
-        for changes in (
+        val = request()
+        mapped = {key: child for key, child in val.items() if key != 'view'} | {'version': 2}
+        wanted = self.protocol.logical_key_v4(val)
+        self.assertNotEqual(wanted, logical_key_v2(mapped))
+        for edits in (
             {'view_id': 'different_view'},
             {'view_hash': 'a' * 64},
             {'binding_hash': 'b' * 64},
         ):
-            changed = copy.deepcopy(value)
-            changed['view'].update(changes)
-            self.assertNotEqual(expected, self.protocol.logical_key_v4(changed))
-        self.assertNotEqual(expected, self.protocol.logical_key_v4(request('candidate')))
-        later = {**value, 'deadline_at': value['deadline_at'] + 1}
-        self.assertEqual(expected, self.protocol.logical_key_v4(later))
-        self.assertNotEqual(IM._hash(value), IM._hash(later))
+            modified = copy.deepcopy(val)
+            modified['view'].update(edits)
+            self.assertNotEqual(wanted, self.protocol.logical_key_v4(modified))
+        self.assertNotEqual(wanted, self.protocol.logical_key_v4(request('candidate')))
+        afterwards = {**val, 'deadline_at': val['deadline_at'] + 1}
+        self.assertEqual(wanted, self.protocol.logical_key_v4(afterwards))
+        self.assertNotEqual(IM._hash(val), IM._hash(afterwards))
 
     def test_qualification_identity_is_shape_only_and_v2_does_not_accept_v4(self):
-        value = {**request('candidate'), 'qualification_id': 'qualified_shape_only'}
-        self.assertEqual(self.protocol.validate_request_v4(value), value)
+        val = {**request('candidate'), 'qualification_id': 'qualified_shape_only'}
+        self.assertEqual(self.protocol.validate_request_v4(val), val)
         with self.assertRaises(ValueError):
-            validate_request_v2(value)
-        projected = {key: child for key, child in value.items() if key != 'view'} | {'version': 2}
-        self.assertEqual(validate_request_v2(projected), projected)
-        self.reject({**value, 'qualification_id': True})
+            validate_request_v2(val)
+        mapped = {key: child for key, child in val.items() if key != 'view'} | {'version': 2}
+        self.assertEqual(validate_request_v2(mapped), mapped)
+        self.reject({**val, 'qualification_id': True})
 
 
 if __name__ == '__main__':
