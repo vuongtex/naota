@@ -9521,23 +9521,24 @@ def _save_telegram_settings(cfg, patch):
 
 
 def _save_push_settings(cfg, patch):
-    if not any(field in patch for field in ("preview", "turn_done", "daily_budget", "digest")):
-        return None  # the section is only created once something in it is saved
-    push = cfg.setdefault("push", {})
+    changes = {}
     if "preview" in patch:
         # "hidden": a notification says something arrived without showing its text.
-        push["preview"] = "hidden" if patch.get("preview") == "hidden" else "full"
+        changes["preview"] = "hidden" if patch.get("preview") == "hidden" else "full"
     if "turn_done" in patch:
         # Since 2026-11-17 "all" rings for every dashboard answer while the owner is not looking at that chat.
-        push["turn_done"] = "all" if patch.get("turn_done") == "all" else "long"
+        changes["turn_done"] = "all" if patch.get("turn_done") == "all" else "long"
     if "daily_budget" in patch:
         # How many buzzes a day before anything not urgent waits for the digest (push_policy.py); 0 = no limit.
         try:
-            push["daily_budget"] = max(0, min(push_policy.BUDGET_MAX, int(patch["daily_budget"])))
+            changes["daily_budget"] = max(0, min(push_policy.BUDGET_MAX, int(patch["daily_budget"])))
         except (TypeError, ValueError):
             pass
     if "digest" in patch:
-        push["digest"] = "off" if patch.get("digest") == "off" else "on"
+        changes["digest"] = "off" if patch.get("digest") == "off" else "on"
+    if changes:
+        # The section is only created once a valid value in it is saved: a bad budget alone leaves it absent.
+        cfg.setdefault("push", {}).update(changes)
     return None
 
 
