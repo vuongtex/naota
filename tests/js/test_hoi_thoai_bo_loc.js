@@ -335,7 +335,7 @@ check(
 // ---- 3. từ điển ----
 const used = new Set();
 [MOD, V5, CV].forEach((t) =>
-  [...t.matchAll(/"((?:ib|ht\.f)[._][a-z_]+)"/g)].forEach((m) =>
+  [...t.matchAll(/["']((?:ib|ht\.f)[._][a-z_]+)["']/g)].forEach((m) =>
     used.add(m[1].replace(/^ht_/, 'ht.')),
   ),
 );

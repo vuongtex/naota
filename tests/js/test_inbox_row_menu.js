@@ -601,7 +601,7 @@ check(
 );
 const keys = new Set();
 [MOD, CV].forEach((t) =>
-  [...t.matchAll(/"(ht\.(?:rm_[a-z_]+|f_st_hidden))"/g)].forEach((m) => keys.add(m[1])),
+  [...t.matchAll(/["'](ht\.(?:rm_[a-z_]+|f_st_hidden))["']/g)].forEach((m) => keys.add(m[1])),
 );
 const missing = [...keys].filter((k) => !VI[k] || !EN[k]);
 check(

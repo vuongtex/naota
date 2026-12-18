@@ -226,7 +226,7 @@ const F = win.NaotaConvFilters;
   [MOD, CV].forEach((t) =>
     [
       ...t.matchAll(
-        /"(ht\.(?:tag_[a-z_]+|f_tag_[a-z]+|f_st_(?:wait|contact)|f_aria_tag|contact_left|resize_list))"/g,
+        /["'](ht\.(?:tag_[a-z_]+|f_tag_[a-z]+|f_st_(?:wait|contact)|f_aria_tag|contact_left|resize_list))["']/g,
       ),
     ].forEach((m) => keys.add(m[1])),
   );
