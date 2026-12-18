@@ -226,7 +226,8 @@ for (const [ten, o] of [
 // Và quét MỌI file .js trong dashboard/ thay vì một danh sách chép tay: file mới thêm vào sau
 // này tự động được canh, không phải nhớ ghi tên vào đây (chuyện không ai nhớ).
 {
-  const TEN_HAM = /(?<![\w.$])(?:window\.)?(?:graphTw|dich|tw|t)\(\s*"([a-z0-9_.]+)"/g;
+  const TEN_HAM =
+    /(?<![\w.$])(?:window\.)?(?:graphTw|dich|tw|t)\(\s*["']([a-z0-9_.]*[a-z0-9_])["']/g;
   const thuMuc = path.join(ROOT, 'dashboard');
   const cacFile = fs
     .readdirSync(thuMuc)
