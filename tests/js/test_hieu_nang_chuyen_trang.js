@@ -97,7 +97,7 @@ async function napCham() {
   const con = read('dashboard/console.js');
   check(
     "pointing at a rail item starts loading that page's code",
-    /closest\("\.rail-item\[data-page\]"\)/.test(con) &&
+    /closest\(['"]\.rail-item\[data-page\]['"]\)/.test(con) &&
       /:data-page="it\.id"/.test(read('dashboard/index.html')),
   );
 }

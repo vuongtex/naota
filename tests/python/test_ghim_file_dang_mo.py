@@ -124,42 +124,51 @@ check('ghim của brain khác bị bỏ khi khôi phục', 'p.brain === currentB
 
 
 # --- console.js: trình sửa nối vào ghim -------------------------------------
-_open = CONSOLE.split('async function openNote(', 1)[1].split('\n  function ', 1)[0]
-check(
-    'openNote ghim file vừa mở',
-    'window.NaotaPin.set({ name: d.name || it.name || rel, rel, abs: d.abs })' in _open,
+_open = CONSOLE.split('async function openNote(', 1)[1].split('\n\tfunction ', 1)[0]
+# d = the server's answer, it = the tree entry (named by the code itself)
+_set = re.search(
+    r'window\.NaotaPin\.set\(\{ name: (\w+)\.name \|\| (\w+)\.name \|\| rel, rel, abs: \1\.abs \}\)',
+    _open,
 )
+check('openNote ghim file vừa mở', _set is not None)
 check(
     'ghim dùng abs từ server chứ không tự ghép đường dẫn',
-    'd.abs' in _open and '_vtHome +' not in _open,
+    _set is not None
+    and re.search(r'\b%s = await \w+\.json\(' % _set.group(1), _open) is not None
+    and '_vtHome +' not in _open,
 )
 
 # Cửa "mở lại" của console.js: nhận path THEO TRẦN DUYỆT (đúng dạng ghim đang giữ). Đi vòng
 # qua NaotaOpenNote sẽ ghép tiền tố trần lần hai → mở hụt file khi trần cao hơn gốc brain.
-check(
-    'console.js mở cửa NaotaOpenNoteAt cho chip ghim gọi',
-    'window.NaotaOpenNoteAt = function (ceilRel, name)' in CONSOLE,
-)
-_at = CONSOLE.split('window.NaotaOpenNoteAt = function (ceilRel, name) {', 1)[1].split('\n  };', 1)[
-    0
-]
+_head = re.search(r'window\.NaotaOpenNoteAt = function \((\w+), (\w+)\) \{', CONSOLE)
+check('console.js mở cửa NaotaOpenNoteAt cho chip ghim gọi', _head is not None)
+_at = CONSOLE[_head.end() :].split('\n\t\t};', 1)[0]
+ceilRel = _head.group(1)  # the path along the browse ceiling, whatever the code calls it
 check('màn hẹp thì trả false để người gọi tự lo đường lui', 'if (isNarrow()) return false;' in _at)
 check(
     'đúng file đang mở sẵn thì KHÔNG nạp lại (giữ chữ đang gõ dở)',
-    '_neOpenRel === ceilRel' in _at
-    and 'openNote(ceilRel' in _at.split('_neOpenRel === ceilRel', 1)[1],
+    '_neOpenRel === ' + ceilRel in _at
+    and 'openNote(' + ceilRel in _at.split('_neOpenRel === ' + ceilRel, 1)[1],
 )
 check('mở lại ở trang Trò chuyện thì trình sửa chiếm chỗ khung chat', '_borrowNoteEditor();' in _at)
 check('openNote nhớ file đang mở để so', '_neOpenRel = rel' in CONSOLE)
-check('đóng trình sửa thì quên file đang mở', '_neOpenRel = "";' in CONSOLE)
+check(
+    'đóng trình sửa thì quên file đang mở',
+    re.search(r"""_neOpenRel = (''|"");""", CONSOLE) is not None,
+)
 
 check(
     'đổi brain thì bỏ ghim (file thuộc brain cũ)',
     re.search(r'_vtCache\.clear\(\);[\s\S]{0,400}?window\.NaotaPin\.clear\(\)', CONSOLE)
     is not None,
 )
-_del = CONSOLE.split('async function _neDeleteCur(', 1)[1].split('\n  function ', 1)[0]
-check('xoá file đang ghim thì bỏ ghim', 'p.rel === rel' in _del and 'NaotaPin.clear()' in _del)
+_del = CONSOLE.split('async function _neDeleteCur(', 1)[1].split('\n\tfunction ', 1)[0]
+_delRel = re.match(r'(\w+)', _del).group(1)  # first parameter: the path being deleted
+check(
+    'xoá file đang ghim thì bỏ ghim',
+    re.search(r'if \((\w+) && \1\.rel === %s\) window\.NaotaPin\.clear\(\)' % _delRel, _del)
+    is not None,
+)
 
 
 # --- Giao diện + tài liệu ---------------------------------------------------

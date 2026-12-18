@@ -126,7 +126,8 @@ check(
 cs = (ROOT / 'dashboard' / 'console.js').read_text(encoding='utf-8')
 check(
     'the owner Telegram field is a select of the allowed ids',
-    '<select class="js-input" id="${id("owner")}">' in cs,
+    '<select class="js-input" id="${id("owner")}">' in cs
+    or '<select class="js-input" id="${id(\'owner\')}">' in cs,
 )
 
 # ---- 3. hard memory block for Claude Code ----

@@ -108,18 +108,21 @@ check('ảnh giữ tên thật ở data-vault-path', /data-vault-path="attachmen
 check('có nhánh riêng cho file không tìm thấy', /_neRenderMissing/.test(CONSOLE));
 check(
   "CANARY: 404 đi nhánh riêng, không rơi vào 'hãy tải về'",
-  /resp\.status === 404.*_neRenderMissing/s.test(
-    CONSOLE.slice(CONSOLE.indexOf('const isMd = ext') - 900, CONSOLE.indexOf('const isMd = ext')),
+  /res\.status === 404.*_neRenderMissing/s.test(
+    CONSOLE.slice(
+      CONSOLE.indexOf("const isMarkdown = suffix === '.md'") - 900,
+      CONSOLE.indexOf("const isMarkdown = suffix === '.md'"),
+    ),
   ),
 );
 check(
   'báo lỗi in ra ĐƯỜNG DẪN đã thử (để còn sửa được link)',
-  /cs\.ne_miss_a[^\n]*<code>\$\{esc\(rel\)\}/.test(CONSOLE) &&
+  /cs\.ne_miss_a[^\n]*<code>\$\{esc\(relPath\)\}/.test(CONSOLE) &&
     VI['cs.ne_miss_a'].includes('Link trỏ tới'),
 );
 check(
   'file nhị phân / quá to VẪN mời tải về',
-  /_neRenderDownload\(body, actions, rel, it\)/.test(CONSOLE),
+  /_neRenderDownload\(inner, acts, rel, entry\)/.test(CONSOLE),
 );
 
 // ============================================================

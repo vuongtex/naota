@@ -191,7 +191,7 @@ check(
 // E. Phân trang trang Kỹ năng - dùng LẠI pager() sẵn có
 // ============================================================
 check('console.js xuất pager ra cho module khác', /window\.NaotaPager = pager;/.test(CONSOLE));
-check('pager nhận được cả Node lẫn chuỗi HTML', /if \(ruot && ruot\.nodeType\)/.test(CONSOLE));
+check('pager nhận được cả Node lẫn chuỗi HTML', /if \((\w+) && \1\.nodeType\)/.test(CONSOLE));
 check(
   'trang Kỹ năng gọi pager dùng chung, không tự viết bản thứ hai',
   /window\.NaotaPager\(box, list, SK_MOI_TRANG, veTrang[,)]/.test(STUDIO),

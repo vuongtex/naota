@@ -517,13 +517,17 @@ check(
 
 // ───────────── chỗ nối ─────────────
 const rail = (consoleJs.match(/const RAIL_ITEMS = \[\s*([\s\S]*?)\]\.map/) || [])[1] || '';
-check('thanh bên có mục teams ngay sau workspace', /"workspace", "teams"/.test(rail), rail);
-check('nhóm Năng lực chứa teams', /ids: \["workspace", "teams"/.test(consoleJs));
+check(
+  'thanh bên có mục teams ngay sau workspace',
+  /['"]workspace['"],\s*['"]teams['"]/.test(rail),
+  rail,
+);
+check('nhóm Năng lực chứa teams', /ids: \[['"]workspace['"], ['"]teams['"]/.test(consoleJs));
 check(
   'icon và tiêu đề trang teams',
-  /teams: "users"/.test(consoleJs) &&
-    consoleJs.includes('"teams"') &&
-    /id === "teams"/.test(consoleJs),
+  /teams: ['"]users['"]/.test(consoleJs) &&
+    /['"]teams['"]/.test(consoleJs) &&
+    /\b\w+ === ['"]teams['"]/.test(consoleJs),
 );
 // teams.js nạp chậm qua nap-cham.js (khối naota-lazy), không còn là thẻ <script>.
 check('index.html nạp teams.js', coNap('teams.js', indexHtml));
@@ -1531,10 +1535,10 @@ check(
 // Trang chiếm trọn chiều cao, khung soạn một hàng ở đáy.
 check(
   'T5 console.js: trang Nhóm dùng cview-flush, body.on-teams; rời trang gỡ cả hai và báo teams.js',
-  /id === "teams"[\s\S]{0,700}el\.classList\.add\("cview-flush"\);\s*document\.body\.classList\.add\("on-teams"\);/.test(
+  /\b(\w+) === ['"]teams['"][\s\S]{0,700}(\w+)\.classList\.add\(['"]cview-flush['"]\);\s*document\.body\.classList\.add\(['"]on-teams['"]\);/.test(
     consoleJs,
   ) &&
-    /_pageLeave = \(\) => \{\s*el\.classList\.remove\("cview-flush"\);\s*document\.body\.classList\.remove\("on-teams"\);/.test(
+    /_pageLeave = \(\) => \{\s*\w+\.classList\.remove\(['"]cview-flush['"]\);\s*document\.body\.classList\.remove\(['"]on-teams['"]\);/.test(
       consoleJs,
     ),
 );

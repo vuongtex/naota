@@ -76,11 +76,12 @@ check(
 );
 check(
   'CANARY: lớp cview-hoi-thoai được bật/tắt ở MỌI lần renderPage, trước khi rẽ nhánh theo trang',
-  /cv\.classList\.toggle\("cview-hoi-thoai", id === "conversations" \|\| id === "chatbots"\)/.test(
+  /(\w+)\.classList\.toggle\(['"]cview-hoi-thoai['"], (\w+) === ['"]conversations['"] \|\| \2 === ['"]chatbots['"]\)/.test(
     CON,
   ) &&
-    CON.indexOf('cv.classList.toggle("cview-hoi-thoai"') <
-      CON.indexOf('if (id === "chat")     return renderChat(el);'),
+    CON.search(/\.classList\.toggle\(['"]cview-hoi-thoai['"]/) <
+      CON.search(/if \((\w+) === ['"]chat['"]\)\s*return renderChat\(\w+\);/) &&
+    CON.search(/if \((\w+) === ['"]chat['"]\)\s*return renderChat\(\w+\);/) > 0,
 );
 check(
   'thân trang không cuộn (từng tab tự cuộn) và đệm gọn hơn',

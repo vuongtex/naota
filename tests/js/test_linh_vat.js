@@ -205,14 +205,14 @@ function trongDanhSach(src, moc, ten) {
   const khoi = src.slice(i, i + 900);
   const het = [khoi.indexOf(']'), khoi.indexOf(')')].filter((x) => x >= 0);
   if (!het.length) return false;
-  return new RegExp('"' + ten + '"').test(khoi.slice(0, Math.min.apply(null, het) + 1));
+  return new RegExp('["\']' + ten + '["\']').test(khoi.slice(0, Math.min.apply(null, het) + 1));
 }
 check('console.js: pet trong RAIL_ITEMS', trongDanhSach(console_js, 'const RAIL_ITEMS', 'pet'));
 // Navigation to the mascot tab is exercised in test_settings_tabs.js.
 check('console.js: pet có trong VIEW_META', trongDanhSach(console_js, 'const VIEW_META', 'pet'));
 check(
   'console.js: renderPage định tuyến pet',
-  /if \(id === "pet"\) return renderPetPage\(el\);/.test(console_js),
+  /if \((\w+) === ['"]pet['"]\) return renderPetPage\(\w+\);/.test(console_js),
 );
 check('ui-actions.js: pet trong PAGES', trongDanhSach(uiActions, 'PAGES', 'pet'));
 check('ui_targets.py: pet trong PAGES', trongDanhSach(uiTargets, 'PAGES', 'pet'));
@@ -227,7 +227,7 @@ check(
 check('console.js: không còn nhóm tro_ly', !/id: "tro_ly"/.test(console_js));
 check(
   'console.js: home và chat nằm trong nhóm Bộ não',
-  /ids: \["home", "chat", "files", "learn"\]/.test(console_js),
+  /ids: \[['"]home['"], ['"]chat['"], ['"]files['"], ['"]learn['"]\]/.test(console_js),
 );
 check(
   'i18n: không còn khoá nhóm tro_ly',
@@ -397,8 +397,8 @@ check(
   );
   check(
     'trang Linh vật dùng bộ chỉnh chung của pet.js',
-    /P\.editorHtml\(cur, OPTS_ED\)/.test(console_js) &&
-      /P\.editorBind\(host\.querySelector\("\[data-pet-editor\]"\), cur, \(patch, tam\) => P\.setCfg\(patch, tam\), OPTS_ED\)/.test(
+    /P\.editorHtml\((\w+), OPTS_ED\)/.test(console_js) &&
+      /P\.editorBind\(\s*host\.querySelector\(['"]\[data-pet-editor\]['"]\),\s*(\w+),\s*\((\w+), (\w+)\) => P\.setCfg\(\2, \3\),\s*OPTS_ED,?\s*\)/.test(
         console_js,
       ),
   );
@@ -408,7 +408,10 @@ check(
       pet,
     ),
   );
-  check('Đặt lại trả màu mắt về đen', /eye: "den", eyeSize: 1, enabled: true/.test(console_js));
+  check(
+    'Đặt lại trả màu mắt về đen',
+    /eye: ['"]den['"],\s*eyeSize: 1,\s*enabled: true/.test(console_js),
+  );
   ['settings.pet_eye', 'pet.eye.den', 'pet.eye.trang'].forEach((k) => {
     check('i18n vi+en có ' + k, typeof vi[k] === 'string' && typeof en[k] === 'string');
   });
@@ -576,7 +579,7 @@ check(
   // ...nhưng đường TẮT linh vật phải còn: nút "Tắt linh vật" ở trang Linh vật gọi setEnabled.
   check(
     'vẫn tắt được linh vật ở trang Linh vật',
-    /setEnabled: setEnabled,/.test(pet) && /P\.setEnabled\(!cur\.enabled\)/.test(console_js),
+    /setEnabled: setEnabled,/.test(pet) && /P\.setEnabled\(!(\w+)\.enabled\)/.test(console_js),
   );
   // Năm mục cao hơn 200px, mà pet đứng được sát mép trên/dưới: phải ghìm menu lại trong màn
   // hình, không thì mục đầu hay mục cuối nằm ngoài màn và không bấm được.
@@ -606,7 +609,10 @@ check(
     'trang Linh vật có nút Lưu và ô trạng thái',
     /id="setPetSave"/.test(console_js) && /id="setPetStatus"/.test(console_js),
   );
-  check('lưu hỏng thì GỌI TÊN khoá không vào được', /r\.lech\.join\(", "\)/.test(console_js));
+  check(
+    'lưu hỏng thì GỌI TÊN khoá không vào được',
+    /\w+\.lech\.join\(['"], ['"]\)/.test(console_js),
+  );
 }
 
 // ---- 10d. Icon trang Linh vật là chính khuôn mặt linh vật ----
@@ -623,7 +629,7 @@ check(
   );
   check(
     'console.js: trang Avatar dùng icon chân dung',
-    /pet: "user-square-rounded",/.test(console_js),
+    /pet: ['"]user-square-rounded['"],/.test(console_js),
   );
 }
 
@@ -674,7 +680,7 @@ check(
     'bộ chỉnh có thanh trượt cỡ mắt',
     /truot\("data-pet-eye-size"/.test(pet) && /settings\.pet_eye_size/.test(pet),
   );
-  check('nút Đặt lại trả cỡ mắt về mặc định', /eyeSize: 1, enabled: true/.test(console_js));
+  check('nút Đặt lại trả cỡ mắt về mặc định', /eyeSize: 1,\s*enabled: true/.test(console_js));
   ['settings.pet_eye_size', 'pet.eyesize.thuong', 'pet.eyesize.to', 'pet.eyesize.rat_to'].forEach(
     (k) => {
       check('khoá dịch ' + k + ' đủ hai thứ tiếng', !!vi[k] && !!en[k]);

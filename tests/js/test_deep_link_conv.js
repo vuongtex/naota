@@ -25,11 +25,15 @@ const check = (name, cond, extra) => {
 };
 const cut = (src, head) => {
   const a = src.indexOf(head);
-  return a < 0 ? '' : src.slice(a, src.indexOf('\n  }\n', a) + 4);
+  if (a < 0) return '';
+  // ends at the first closing brace back at the head's own indentation
+  const ind = src.slice(src.lastIndexOf('\n', a) + 1, a).match(/^\s*/)[0] + head.match(/^\s*/)[0];
+  const end = '\n' + ind + '}\n';
+  return src.slice(a, src.indexOf(end, a) + end.length);
 };
 
 (async () => {
-  const fnSrc = cut(CONSOLE, '  function deepLinkConv(hash) {');
+  const fnSrc = cut(CONSOLE, '\tfunction deepLinkConv(');
   check('console.js has deepLinkConv', !!fnSrc);
   const ctx = {};
   vm.createContext(ctx);
@@ -51,8 +55,8 @@ const cut = (src, head) => {
 
   // runDeepLink hands a #ht= link to openConvLink
   const bootSrc = CONSOLE.slice(CONSOLE.indexOf('function boot()'));
-  const rdStart = bootSrc.indexOf('    let deepHashDone = null;');
-  const rdSrc = bootSrc.slice(rdStart, bootSrc.indexOf('\n    };\n', rdStart) + 7);
+  const rdStart = bootSrc.indexOf('\t\tlet deepHashDone = null;');
+  const rdSrc = bootSrc.slice(rdStart, bootSrc.indexOf('\n\t\t};\n', rdStart) + 5);
   const calls = [];
   const rctx = {
     location: { hash: '#ht=77' },

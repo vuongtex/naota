@@ -1022,8 +1022,9 @@ check(
 const con = fs.readFileSync(path.join(root, 'dashboard', 'console.js'), 'utf8');
 check(
   'console.js co renderWorkspace muon khung chat',
-  /function renderWorkspace\(el\)/.test(con) &&
-    /NaotaWorkspace\.render\(el, \{ borrow: _borrowChatNodes \}\)/.test(con),
+  /function renderWorkspace\((\w+)\) \{[^]*?NaotaWorkspace\.render\(\1, \{ borrow: _borrowChatNodes \}\)/.test(
+    con,
+  ),
 );
 const studio = fs.readFileSync(path.join(root, 'dashboard', 'studio.js'), 'utf8');
 check(

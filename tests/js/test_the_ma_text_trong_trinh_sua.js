@@ -102,11 +102,11 @@ check(
 // ---- 6. Lưu không được làm hỏng: khối code phải có luật turndown trả về fence ----
 check(
   'turndown có luật jvcodewrap (khối code -> fence ``` khi lưu)',
-  CONSOLE.indexOf('addRule("jvcodewrap"') !== -1,
+  /addRule\(['"]jvcodewrap['"]/.test(CONSOLE),
 );
 check(
   'turndown vẫn giữ luật jvartifact (thẻ mermaid/svg/html -> fence)',
-  CONSOLE.indexOf('addRule("jvartifact"') !== -1,
+  /addRule\(['"]jvartifact['"]/.test(CONSOLE),
 );
 
 // ---- 7. cache-bust ----

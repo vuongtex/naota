@@ -82,7 +82,7 @@ check(
   'the Connections page always mounts the GitHub card, first in the connected list',
   consoleJs.indexOf('id="mcpGithub"') !== -1 &&
     consoleJs.indexOf('id="mcpGithub"') < consoleJs.indexOf('id="connList"') &&
-    /NaotaGithubRepos\.mount\(document\.getElementById\("mcpGithub"\)\)/.test(consoleJs),
+    /NaotaGithubRepos\.mount\(document\.getElementById\(['"]mcpGithub['"]\)\)/.test(consoleJs),
 );
 check(
   'the + menu gets a GitHub repo item right after the pinned folder (order 25)',

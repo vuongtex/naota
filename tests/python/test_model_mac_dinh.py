@@ -110,8 +110,9 @@ check(
     'trang Models ghi tên model mặc định ở chip, danh sách và thẻ việc nền',
     'MODEL_DEFAULTS = R.defaults || {};' in JS
     and JS.count('defName(') >= 7
-    and 't("models.mp_default"))'
-    not in JS.replace('MODEL_DEFAULTS[pid] }) : t("models.mp_default")', ''),
+    # the plain "default" text is reached only through defName, never as a bare fallback
+    and len(re.findall(r't\([\'"]models\.mp_default[\'"]\)', JS)) == 1
+    and re.search(r't\([\'"]models\.mp_default[\'"]\)\)', JS) is None,
 )
 check(
     'chip khung chat gọi tên model mặc định khi biết',
@@ -119,7 +120,8 @@ check(
 )
 check(
     'thẻ gói chưa đặt model nói rõ CLI tự chọn theo gói',
-    'PLAN_CLI.indexOf(pid) >= 0 ? t("models.mp_default_cli")' in JS
+    re.search(r'PLAN_CLI\.indexOf\(\w+\) >= 0\s*\?\s*t\([\'"]models\.mp_default_cli[\'"]\)', JS)
+    is not None
     and bool(VI.get('models.mp_default_cli'))
     and bool(EN.get('models.mp_default_cli')),
 )
