@@ -92,7 +92,7 @@ async function napCham() {
   const src = read('dashboard/nap-cham.js');
   check(
     'the Tasks page is among the first groups of the background load',
-    /UU_TIEN = \["congviec", "teams", "nhiemvu"/.test(src),
+    /UU_TIEN = \['congviec', 'teams', 'nhiemvu'/.test(src),
   );
   const con = read('dashboard/console.js');
   check(
