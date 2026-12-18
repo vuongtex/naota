@@ -171,8 +171,9 @@ finally:
 routes = (ROOT / 'server' / 'routes' / 'packs.py').read_text(encoding='utf-8')
 check(
     'the add-to-brain route copies from the installed pack folder, nothing downloaded',
-    '@router.post("/packs/add-to-brain")' in routes
-    and 'pack_vault.cai, pid, thu_muc, root' in routes,
+    "@router.post('/packs/add-to-brain')" in routes
+    and 'place = _vault().cai' in routes
+    and 'asyncio.to_thread(place, pid, pack_dir, root)' in routes,
 )
 check('uninstall tells the Auto registry about every brain', 'for root in roots:' in routes)
 inst = (ROOT / 'server' / 'pack_install.py').read_text(encoding='utf-8')

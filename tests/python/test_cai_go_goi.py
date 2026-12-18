@@ -344,7 +344,8 @@ check(
     not any(L.strip().startswith(('import main', 'from main')) for L in src_r.splitlines()),
 )
 check(
-    'mọi endpoint quản lý gói đòi phiên đăng nhập thật', src_r.count('_DEPS.co_phien(request)') >= 6
+    'mọi endpoint quản lý gói đòi phiên đăng nhập thật', src_r.count('if denied := _session_refusal(request):') >= 6
+    and 'return None if _DEPS.co_phien(request) else _tu_choi()' in src_r
 )
 check(
     'đọc tệp tải lên theo khối, không nạp cả tệp vào RAM rồi mới kiểm',

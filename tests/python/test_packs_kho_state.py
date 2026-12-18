@@ -327,7 +327,7 @@ check(
 
 # Endpoint gói nằm ở routes/packs.py (bóc riêng), main.py chỉ gọi register.
 src_r = (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8')
-check('có endpoint liệt kê gói', '@router.get("/packs")' in src_r)
+check('có endpoint liệt kê gói', "@router.get('/packs')" in src_r)
 check('có endpoint phục vụ ảnh của gói', '/asset/{duong:path}' in src_r)
 check('KHÔNG phục vụ SVG (mở thẳng một tab là chạy script)', '.svg' not in src_r)
 check('gửi kèm nosniff', 'X-Content-Type-Options' in src_r)

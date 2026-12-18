@@ -314,15 +314,15 @@ check(
 )
 
 src_r = (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8')
-check('có endpoint quản lý token', '@router.post("/packs/token")' in src_r)
+check('có endpoint quản lý token', "@router.post('/packs/token')" in src_r)
 i2 = src_r.index('packs_token_list')
 # Chỉ trả TÊN MÁY, không bao giờ trả giá trị token. Soi đúng câu return chứ không quét cả thân
 # hàm: chữ "token" còn nằm trong tên khoá `tokens` của dòng đọc cấu hình.
 _ret = [L.strip() for L in src_r[i2 : i2 + 500].splitlines() if L.strip().startswith('return ')]
 check(
     'liệt kê token KHÔNG bao giờ trả giá trị',
-    'return {"hosts": sorted(kho)}' in _ret
-    and not [L for L in _ret if 'kho[' in L or '.values()' in L or 'kho}' in L],
+    "return {'hosts': sorted(tokens)}" in _ret
+    and not [L for L in _ret if 'tokens[' in L or '.values()' in L or 'tokens}' in L],
 )
 
 # ─────────────── 7. Nhãn nguồn và cảnh báo gói cộng đồng ───────────────
