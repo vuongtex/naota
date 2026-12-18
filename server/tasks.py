@@ -1505,7 +1505,7 @@ class TasksFeature:
             self.store.ask,
             job_id,
             lease_id,
-            self._cau_hoi_ghi_ngoai(pending),
+            _pending_effects_question(pending),
             extra_meta={'once_pending': True},
             **extra,
         )
