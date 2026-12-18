@@ -1,37 +1,29 @@
-"""A stdio MCP server still on its first start (npx downloading) must not
-be killed by a discovery that gives up on it.
+"""A stdio MCP server busy with its first start (npx still downloading) must survive a
+discovery call that stops waiting for it.
 
     python tests/run.py mcp_cold_install_not_killed      (no network; spawns a small Python server)
 
-Failure seen on a VPS (Docker): after a container rebuild the Google
-Search Console connector (`npx -y mcp-server-gsc@latest`) failed on
-every start with MODULE_NOT_FOUND for three and a half days. Its npx
-folder had `node_modules/ajv` and `node_modules/hono` without
-package.json.
+What happened on a Docker VPS: after the container was rebuilt, the Google Search Console
+connector (`npx -y mcp-server-gsc@latest`) died with MODULE_NOT_FOUND on every start for three
+and a half days. Its npx folder held `node_modules/ajv` and `node_modules/hono` with no
+package.json inside.
 
-Chain of cause:
-  1. A rebuild empties the npm cache, so the first `npx -y`
-     start downloads the package. A cold
-     install of mcp-server-gsc measured 19.2 s on that VPS.
-  2. The boot warm-up opens the session with a wide cap (180 s),
-     but any chat turn, Codex job or
-     health check that lists tools at the same time uses the
-     SAME pooled session with the 20 s
-     cap of `tran_dial`.
-  3. When that cap fired, `discover_resolved` invalidated the
-     session: SIGKILL on the whole
-     process tree, npm included, in the middle of extracting
-     packages.
-  4. The next start found the half-extracted folder. npx treats
-     it as installed, Node cannot load
-     `ajv`, and Check only respawns npx on the same folder.
+How it got there:
+  1. The rebuild wiped the npm cache, so the first `npx -y` had to download the package. On that
+     VPS a cold install of mcp-server-gsc took 19.2 s.
+  2. Boot warm-up opens the session with a generous cap (180 s). Any chat turn, Codex job or
+     health check listing tools at the same moment shares that pooled session, but with the
+     20 s cap of `tran_dial`.
+  3. When the short cap ran out, `discover_resolved` invalidated the session, which sends
+     SIGKILL to the whole process tree, npm included, while it was unpacking.
+  4. The next start saw the half unpacked folder, npx took it as installed, Node could not load
+     `ajv`, and every Check just ran npx again on the same broken folder.
 
-This file locks the session side: the handshake runs in its own task, a
-caller that stops waiting leaves the process running, and the next
-caller gets the tools from the same process. It also keeps the reason
-the invalidation exists: a server stuck in the middle of a request after
-its handshake is still thrown away, and a handshake that never answers
-is still bounded."""
+The session side is locked here: the handshake lives in its own task, a caller that gives up
+leaves the process alone, and the next caller is served by that same process. The reason the
+invalidation exists is kept too: a server that hangs inside a request after its handshake is
+still discarded, and a handshake that never answers is still bounded.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
@@ -45,36 +37,36 @@ from pathlib import Path
 _TMP = Path(tempfile.mkdtemp(prefix='naota-cold-install-'))
 os.environ['NAOTA_STATE_DIR'] = str(_TMP / 'state')
 os.environ['HOME'] = str(_TMP / 'home')
-for _d in ('state', 'home'):
-    (_TMP / _d).mkdir(parents=True, exist_ok=True)
+for _folder in ('state', 'home'):
+    (_TMP / _folder).mkdir(parents=True, exist_ok=True)
 
 import mcp_client  # noqa: E402
 
+# A tiny MCP server that sleeps before its handshake and drops marker files as it goes.
 HELPER = str(Path(__file__).resolve().parent / '_slow_start_mcp_server.py')
 fails = []
 
 
-def verify(name, predicate, detail=''):
-    print(
-        ('ok   ' if predicate else 'FAIL ')
-        + name
-        + (f'  [{detail}]' if detail and not predicate else '')
-    )
-    if not predicate:
-        fails.append(name)
+def check(label, passed, detail=''):
+    note = f'  [{detail}]' if detail and not passed else ''
+    print(('ok   ' if passed else 'FAIL ') + label + note)
+    if not passed:
+        fails.append(label)
 
 
-def conn(idx, marker, delay, *additional):
+def slow_source(number, marker_dir, delay, *extra_args):
+    """A stored stdio connection that runs HELPER with the given start delay."""
+    name = f'cold{number}'
     return {
-        'id': f'cold{idx}',
+        'id': name,
         'connector_id': 'custom',
-        'label': f'slow source {idx}',
-        'slug': f'cold{idx}',
-        'namespace': f'cold{idx}',
+        'label': f'slow source {number}',
+        'slug': name,
+        'namespace': name,
         'transport': 'stdio',
         'url': '',
         'command': sys.executable,
-        'args': [HELPER, '--delay', str(delay), '--marker', str(marker), *additional],
+        'args': [HELPER, '--delay', str(delay), '--marker', str(marker_dir), *extra_args],
         'headers': {},
         'env': {},
         'internal': '',
@@ -88,10 +80,20 @@ def conn(idx, marker, delay, *additional):
     }
 
 
-def markers(marker, kind):
-    """Marker files in creation order (pid order breaks when the pid gains a
-    digit)."""
-    return sorted(glob.glob(os.path.join(str(marker), f'{kind}.*')), key=os.path.getmtime)
+def new_marker_dir(label):
+    folder = _TMP / label
+    folder.mkdir()
+    return folder
+
+
+def marker_files(marker_dir, kind):
+    """`kind.<pid>` files sorted by creation time (sorting by pid breaks when pids grow a digit)."""
+    pattern = os.path.join(str(marker_dir), f'{kind}.*')
+    return sorted(glob.glob(pattern), key=os.path.getmtime)
+
+
+def started(marker_dir):
+    return marker_files(marker_dir, 'started')
 
 
 def alive(pid):
@@ -105,246 +107,252 @@ def alive(pid):
         return True
 
 
-def pid_of(location):
-    return int(location.rsplit('.', 1)[1])
+def pid_in(marker_path):
+    return int(marker_path.rsplit('.', 1)[1])
 
 
-async def wait_until(pred, timeout=10.0, step=0.1):
-    """Poll for something that must happen. A fixed short sleep turned red on a loaded CI box: a
-    fresh Python process can need more than a second just to start."""
+def tool_names(tools):
+    return [tool['name'] for tool in tools]
+
+
+async def wait_until(condition, timeout=10.0, step=0.1):
+    """Poll instead of sleeping a fixed time: on a busy CI box a new Python process alone can
+    take over a second to start."""
     deadline = time.time() + timeout
     while time.time() < deadline:
-        if pred():
+        if condition():
             return True
         await asyncio.sleep(step)
-    return bool(pred())
+    return bool(condition())
+
+
+async def stop_waiting_after(awaitable, seconds):
+    """Wait for `awaitable` at most `seconds`, then walk away the way an impatient caller does."""
+    try:
+        await asyncio.wait_for(awaitable, timeout=seconds)
+    except (asyncio.TimeoutError, TimeoutError):
+        pass
+
+
+def pooled_session(connection):
+    spec = mcp_client._conn_spec(connection)
+    return spec, mcp_client.pool._get(spec)[1]
 
 
 async def scenario_warmup_and_chat_turn():
-    """Boot warm-up (wide cap) and a chat turn (short cap) on the same cold
-    source."""
-    marker = _TMP / 'm1'
-    marker.mkdir()
-    c = conn(1, marker, 2.0)
+    """Boot warm-up (long cap) and a chat turn (short cap) hit the same cold source."""
+    marker_dir = new_marker_dir('m1')
+    source = slow_source(1, marker_dir, 2.0)
     os.environ['NAOTA_MCP_WARM_TIMEOUT'] = '15'
     os.environ['NAOTA_MCP_DISCOVER_TIMEOUT'] = '0.4'
-    warm = asyncio.ensure_future(mcp_client.warm_pool([c]))
+    warm_up = asyncio.ensure_future(mcp_client.warm_pool([source]))
     await asyncio.sleep(0.3)
     skipped = set()
-    tools, _ = await mcp_client.discover_resolved([c], bo_qua=skipped)
+    tools, _ = await mcp_client.discover_resolved([source], bo_qua=skipped)
     await asyncio.sleep(0.5)  # the pool closes sessions in the background
-    launched = markers(marker, 'started')
-    verify(
+    spawned = started(marker_dir)
+    check(
         'chat turn during the cold start: source skipped this round, not served half-ready',
         tools == [] and skipped == {'cold1'},
         (tools, skipped),
     )
-    verify(
+    check(
         'the cold process is still alive after the chat turn gave up (this was the bug)',
-        len(launched) == 1 and alive(pid_of(launched[0])),
-        launched,
+        len(spawned) == 1 and alive(pid_in(spawned[0])),
+        spawned,
     )
-    hot, cold = await warm
-    verify(
-        'boot warm-up finishes on that same process', hot == ['cold1'] and cold == [], (hot, cold)
+    warm, cold = await warm_up
+    check(
+        'boot warm-up finishes on that same process',
+        warm == ['cold1'] and cold == [],
+        (warm, cold),
     )
-    tools2, _ = await mcp_client.discover_resolved([c])
-    verify('next chat turn gets the tool', [t['name'] for t in tools2] == ['echo'], tools2)
-    verify(
+    later_tools, _ = await mcp_client.discover_resolved([source])
+    check('next chat turn gets the tool', tool_names(later_tools) == ['echo'], later_tools)
+    check(
         'one spawn in total: no kill-and-respawn loop',
-        len(markers(marker, 'started')) == 1,
-        markers(marker, 'started'),
+        len(started(marker_dir)) == 1,
+        started(marker_dir),
     )
     await mcp_client.pool.close_all()
 
 
 async def scenario_short_caps_only():
-    """No warm-up at all: rounds of short-cap discovery from two callers (a chat turn and a
-    background Codex job), the cold start longer than every single cap."""
-    marker = _TMP / 'm2'
-    marker.mkdir()
-    c = conn(2, marker, 1.5)
+    """No warm-up: a chat turn and a background Codex job keep discovering with short caps, and
+    the cold start outlasts every single one of them."""
+    marker_dir = new_marker_dir('m2')
+    source = slow_source(2, marker_dir, 1.5)
     os.environ['NAOTA_MCP_DISCOVER_TIMEOUT'] = '0.4'
-    names = []
+    seen = []
     deadline = time.time() + 8
     while time.time() < deadline:
-        a, b = await asyncio.gather(
-            mcp_client.discover_resolved([c]), mcp_client.discover_resolved([c])
+        chat, background = await asyncio.gather(
+            mcp_client.discover_resolved([source]), mcp_client.discover_resolved([source])
         )
-        names = [t['name'] for t in a[0]] + [t['name'] for t in b[0]]
-        if 'echo' in names:
+        seen = tool_names(chat[0]) + tool_names(background[0])
+        if 'echo' in seen:
             break
         await asyncio.sleep(0.2)
-    verify(
+    check(
         'short-cap callers only: the source comes up once the download is over',
-        'echo' in names,
-        names,
+        'echo' in seen,
+        seen,
     )
-    verify(
+    check(
         'and it was started exactly once (every round used to kill it again)',
-        len(markers(marker, 'started')) == 1,
-        markers(marker, 'started'),
+        len(started(marker_dir)) == 1,
+        started(marker_dir),
     )
     await mcp_client.pool.close_all()
 
 
 async def scenario_stuck_request_still_discarded():
-    """Reverse side: a server that finished its handshake and then hangs in
-    tools/list is still thrown away, exactly as before."""
-    marker = _TMP / 'm3'
-    marker.mkdir()
-    c = conn(3, marker, 0.0, '--hang-list')
+    """The other side: a server that completed its handshake and then hangs in tools/list is
+    still thrown away, as it always was."""
+    marker_dir = new_marker_dir('m3')
+    source = slow_source(3, marker_dir, 0.0, '--hang-list')
     os.environ['NAOTA_MCP_DISCOVER_TIMEOUT'] = '0.6'
-    spec = mcp_client._conn_spec(c)
-    await mcp_client.pool._get(spec)[1].ensure_init()  # handshake done
+    _, session = pooled_session(source)
+    await session.ensure_init()  # the handshake is over
     skipped = set()
-    tools, _ = await mcp_client.discover_resolved([c], bo_qua=skipped)
-    await wait_until(lambda: not alive(pid_of(markers(marker, 'started')[0])), timeout=10)
-    launched = markers(marker, 'started')
-    verify(
+    tools, _ = await mcp_client.discover_resolved([source], bo_qua=skipped)
+    await wait_until(lambda: not alive(pid_in(started(marker_dir)[0])), timeout=10)
+    spawned = started(marker_dir)
+    check(
         'stuck in tools/list after the handshake: still skipped',
         tools == [] and skipped == {'cold3'},
         (tools, skipped),
     )
-    verify(
+    check(
         'and the stuck process is still killed (the reason the invalidation exists)',
-        len(launched) == 1 and not alive(pid_of(launched[0])),
-        launched,
+        len(spawned) == 1 and not alive(pid_in(spawned[0])),
+        spawned,
     )
-    verify('the pool forgot the stuck session', 'cold3' not in mcp_client.pool._sessions)
+    check('the pool forgot the stuck session', 'cold3' not in mcp_client.pool._sessions)
     await mcp_client.pool.close_all()
 
 
 async def scenario_handshake_still_bounded():
-    """A handshake that never comes is bounded by the session's own budget, not by the caller, and
-    the process that failed it is killed, never handed a second `initialize`."""
-    marker = _TMP / 'm4'
-    marker.mkdir()
-    c = conn(4, marker, 30.0)
+    """A handshake that never arrives is cut by the session's own budget, not the caller's, and
+    the process behind it is killed instead of receiving a second `initialize`."""
+    marker_dir = new_marker_dir('m4')
+    source = slow_source(4, marker_dir, 30.0)
     os.environ['NAOTA_MCP_INIT_TIMEOUT'] = '1'
-    spec = mcp_client._conn_spec(c)
-    sess = mcp_client.pool._get(spec)[1]
-    t0 = time.time()
-    err = None
+    _, session = pooled_session(source)
+    began = time.time()
+    error = None
     try:
-        await sess.ensure_init()
+        await session.ensure_init()
     except Exception as exc:  # noqa: BLE001
-        err = exc
-    took = time.time() - t0
-    initial = markers(marker, 'started')
-    verify(
+        error = exc
+    elapsed = time.time() - began
+    spawned = started(marker_dir)
+    check(
         "a handshake that never answers fails on the session's own timeout",
-        isinstance(err, (asyncio.TimeoutError, TimeoutError)) and took < 5,
-        (type(err).__name__ if err else None, round(took, 2)),
+        isinstance(error, (asyncio.TimeoutError, TimeoutError)) and elapsed < 5,
+        (type(error).__name__ if error else None, round(elapsed, 2)),
     )
-    verify(
+    check(
         'and the session no longer counts as starting',
-        not getattr(sess, 'is_starting', lambda: True)(),
+        not getattr(session, 'is_starting', lambda: True)(),
     )
-    verify(
+    check(
         'the process that failed its handshake is killed, not kept for a second try',
-        len(initial) == 1 and not alive(pid_of(initial[0])),
-        initial,
+        len(spawned) == 1 and not alive(pid_in(spawned[0])),
+        spawned,
     )
-    verify(
-        'the failure is remembered for the health check', bool(getattr(sess, 'last_init_error', ''))
+    check(
+        'the failure is remembered for the health check',
+        bool(getattr(session, 'last_init_error', '')),
     )
-    try:
-        await asyncio.wait_for(sess.ensure_init(), timeout=0.3)
-    except (asyncio.TimeoutError, TimeoutError):
-        pass
-    await wait_until(lambda: len(markers(marker, 'started')) == 2)
-    verify(
+    await stop_waiting_after(session.ensure_init(), 0.3)
+    await wait_until(lambda: len(started(marker_dir)) == 2)
+    check(
         'the next attempt starts a fresh process',
-        len(markers(marker, 'started')) == 2,
-        markers(marker, 'started'),
+        len(started(marker_dir)) == 2,
+        started(marker_dir),
     )
     os.environ.pop('NAOTA_MCP_INIT_TIMEOUT', None)
     await mcp_client.pool.close_all()
 
 
 async def scenario_hung_at_startup_not_kept_forever():
-    """Review finding: a server that hangs at startup must not read as "starting" forever.
-    Discovery keeps it only for its own handshake budget; then it is killed and replaced."""
-    marker = _TMP / 'm6'
-    marker.mkdir()
-    c = conn(6, marker, 60.0)
+    """From review: a server frozen at startup must not look "starting" forever. Discovery keeps
+    it only for its handshake budget, then it is killed and replaced."""
+    marker_dir = new_marker_dir('m6')
+    source = slow_source(6, marker_dir, 60.0)
     os.environ['NAOTA_MCP_INIT_TIMEOUT'] = '1'
     os.environ['NAOTA_MCP_DISCOVER_TIMEOUT'] = '0.3'
-    spec = mcp_client._conn_spec(c)
+    spec = mcp_client._conn_spec(source)
+
+    def earlier_ones_dead(spawned):
+        return len(spawned) >= 2 and all(not alive(pid_in(path)) for path in spawned[:-1])
+
     deadline = time.time() + 20
     while time.time() < deadline:
-        await mcp_client.discover_resolved([c])
+        await mcp_client.discover_resolved([source])
         await asyncio.sleep(0.4)
-        done = markers(marker, 'started')
-        if len(done) >= 2 and all(not alive(pid_of(p)) for p in done[:-1]):
+        if earlier_ones_dead(started(marker_dir)):
             break
-    launched = markers(marker, 'started')
-    verify(
+    spawned = started(marker_dir)
+    check(
         'a server hung at startup is replaced after its handshake budget (not kept for good)',
-        len(launched) >= 2 and all(not alive(pid_of(p)) for p in launched[:-1]),
-        launched,
+        earlier_ones_dead(spawned),
+        spawned,
     )
     init_error = getattr(mcp_client.pool, 'init_error', lambda spec: '')
-    verify('and health no longer calls it a first start', bool(init_error(spec)))
+    check('and health no longer calls it a first start', bool(init_error(spec)))
     os.environ.pop('NAOTA_MCP_INIT_TIMEOUT', None)
     await mcp_client.pool.close_all()
 
 
 async def scenario_deferred_invalidation():
-    """A connection edit (mcp_hub.invalidate_cache) while a source is
-    downloading: the process finishes its install, is closed right after
-    its handshake, and the next use starts fresh (the edit may have
-    changed its credentials)."""
-    marker = _TMP / 'm7'
-    marker.mkdir()
-    c = conn(7, marker, 1.2)
-    spec = mcp_client._conn_spec(c)
-    sess = mcp_client.pool._get(spec)[1]
-    try:
-        await asyncio.wait_for(sess.ensure_init(), timeout=0.2)
-    except (asyncio.TimeoutError, TimeoutError):
-        pass
+    """The owner edits the connection (mcp_hub.invalidate_cache) mid download: the process gets
+    to finish installing, is closed right after its handshake, and the next use starts a new
+    one, since the edit may have changed its credentials."""
+    marker_dir = new_marker_dir('m7')
+    source = slow_source(7, marker_dir, 1.2)
+    spec, session = pooled_session(source)
+    await stop_waiting_after(session.ensure_init(), 0.2)
     try:
         mcp_client.pool.invalidate('cold7', defer_if_starting=True)
-    except TypeError:  # a tree without the fix: plain invalidate
+    except TypeError:  # older code without the fix only knows the plain call
         mcp_client.pool.invalidate('cold7')
     await asyncio.sleep(0.4)
-    initial = markers(marker, 'started')
-    verify(
+    spawned = started(marker_dir)
+    check(
         'connection edit during the download: the downloading process is not killed',
-        len(initial) == 1 and alive(pid_of(initial[0])),
-        initial,
+        len(spawned) == 1 and alive(pid_in(spawned[0])),
+        spawned,
     )
-    await wait_until(
-        lambda: len(markers(marker, 'ready')) == 1 and not mcp_client.pool.is_starting_key('cold7')
-        if hasattr(mcp_client.pool, 'is_starting_key')
-        else len(markers(marker, 'ready')) == 1
-    )
-    verify(
+
+    def handshake_finished():
+        ready_once = len(marker_files(marker_dir, 'ready')) == 1
+        if hasattr(mcp_client.pool, 'is_starting_key'):
+            return ready_once and not mcp_client.pool.is_starting_key('cold7')
+        return ready_once
+
+    await wait_until(handshake_finished)
+    check(
         'it finished its handshake (its install completed)',
-        len(markers(marker, 'ready')) == 1,
-        markers(marker, 'ready'),
+        len(marker_files(marker_dir, 'ready')) == 1,
+        marker_files(marker_dir, 'ready'),
     )
     tools = await mcp_client.pool.list_tools(spec)
     await wait_until(
-        lambda: len(markers(marker, 'started')) == 2
-        and not alive(pid_of(markers(marker, 'started')[0]))
+        lambda: len(started(marker_dir)) == 2 and not alive(pid_in(started(marker_dir)[0]))
     )
-    launched = markers(marker, 'started')
-    verify(
+    spawned = started(marker_dir)
+    check(
         'then the next use runs on a fresh process (the edit applies)',
-        len(launched) == 2
-        and not alive(pid_of(launched[0]))
-        and [t['name'] for t in tools] == ['echo'],
-        (launched, tools),
+        len(spawned) == 2 and not alive(pid_in(spawned[0])) and tool_names(tools) == ['echo'],
+        (spawned, tools),
     )
     await mcp_client.pool.close_all()
 
 
 class _FakeSession:
-    """Stands in for a pooled session: `is_starting` is set by the test, `close`
-    is recorded."""
+    """Pooled session stand in: the test flips `starting`, and `close` is recorded."""
 
     def __init__(self, name):
         self.name = name
@@ -359,97 +367,96 @@ class _FakeSession:
 
 
 async def scenario_stale_session_waits_for_running_tool_call():
-    """A session marked stale (`invalidate(defer_if_starting=True)`) whose
-    handshake is over must not be closed by `_get` while a tool call is
-    still running on it (`ban`): closing a stdio session kills its
-    process tree and the call with it. Once the call ends, the next
-    `_get` closes it and hands out a fresh session."""
+    """A session marked stale by `invalidate(defer_if_starting=True)` whose handshake is done
+    must not be closed by `_get` while a tool call still holds it (`ban`): closing a stdio
+    session kills its process tree and the call along with it. After the call returns, the next
+    `_get` closes it and hands out a new session."""
     pool = mcp_client.SessionPool()
-    made = []
+    created = []
 
-    def fake_make(spec):
-        made.append(_FakeSession(f's{len(made) + 1}'))
-        return made[-1]
+    def make_fake(spec):
+        created.append(_FakeSession(f's{len(created) + 1}'))
+        return created[-1]
 
-    pool._make = fake_make
+    pool._make = make_fake
     spec = {'key': 'fakeban', 'transport': 'http', 'url': 'http://127.0.0.1:9/mcp', 'headers': {}}
-    key, initial = pool._get(spec)
-    initial.starting = True
+    key, first = pool._get(spec)
+    first.starting = True
     release = asyncio.Event()
 
-    async def tool_call(sess):
+    async def long_tool_call(session):
         await release.wait()
         return 'done'
 
-    call = asyncio.create_task(pool._chay(key, initial, tool_call, True))
+    call = asyncio.create_task(pool._chay(key, first, long_tool_call, True))
     await asyncio.sleep(0)
     pool.invalidate(key, defer_if_starting=True)
-    verify('a starting session is only marked stale', pool._sessions[key].get('stale') is True)
-    initial.starting = False  # handshake over, the tool call still holds `ban`
-    _, again = pool._get(spec)
+    check('a starting session is only marked stale', pool._sessions[key].get('stale') is True)
+    first.starting = False  # handshake over, yet the tool call still holds `ban`
+    _, during_call = pool._get(spec)
     await asyncio.sleep(0)
-    verify(
+    check(
         'stale but a tool call is running: _get keeps the same session',
-        again is initial and not initial.closed,
-        (getattr(again, 'name', again), initial.closed),
+        during_call is first and not first.closed,
+        (getattr(during_call, 'name', during_call), first.closed),
     )
-    verify('and the tool call is not cut', not call.done())
+    check('and the tool call is not cut', not call.done())
     release.set()
-    verify('the tool call finishes on that session', await call == 'done')
-    _, fresh = pool._get(spec)
+    check('the tool call finishes on that session', await call == 'done')
+    _, after_call = pool._get(spec)
     await asyncio.sleep(0)
-    verify(
+    check(
         'once the call is over, the next _get closes the stale session',
-        initial.closed,
-        initial.closed,
+        first.closed,
+        first.closed,
     )
-    verify(
+    check(
         'and hands out a fresh one',
-        fresh is not initial and len(made) == 2,
-        (getattr(fresh, 'name', fresh), len(made)),
+        after_call is not first and len(created) == 2,
+        (getattr(after_call, 'name', after_call), len(created)),
     )
 
 
 async def scenario_cancelled_waiter_keeps_handshake():
-    """The mechanism itself: cancelling a waiter does not cancel the handshake
-    task."""
-    marker = _TMP / 'm5'
-    marker.mkdir()
-    c = conn(5, marker, 1.0)
-    spec = mcp_client._conn_spec(c)
-    sess = mcp_client.pool._get(spec)[1]
-    try:
-        await asyncio.wait_for(sess.ensure_init(), timeout=0.3)
-    except (asyncio.TimeoutError, TimeoutError):
-        pass
-    sess_starting = getattr(sess, 'is_starting', lambda: False)
+    """The core mechanism: cancelling one waiter leaves the handshake task running."""
+    marker_dir = new_marker_dir('m5')
+    source = slow_source(5, marker_dir, 1.0)
+    spec, session = pooled_session(source)
+    await stop_waiting_after(session.ensure_init(), 0.3)
+    session_starting = getattr(session, 'is_starting', lambda: False)
     pool_starting = getattr(mcp_client.pool, 'is_starting', lambda spec: False)
-    verify('a waiter that gave up leaves the session starting', sess_starting())
-    verify('the pool reports it as starting', pool_starting(spec))
-    tools = await sess.list_tools()
-    verify(
+    check('a waiter that gave up leaves the session starting', session_starting())
+    check('the pool reports it as starting', pool_starting(spec))
+    tools = await session.list_tools()
+    check(
         'the next waiter gets the tools from the same process',
-        [t['name'] for t in tools] == ['echo'] and len(markers(marker, 'started')) == 1,
+        tool_names(tools) == ['echo'] and len(started(marker_dir)) == 1,
         tools,
     )
-    verify('starting is over once the handshake is done', not pool_starting(spec))
+    check('starting is over once the handshake is done', not pool_starting(spec))
     await mcp_client.pool.close_all()
 
 
+SCENARIOS = (
+    scenario_warmup_and_chat_turn,
+    scenario_short_caps_only,
+    scenario_stuck_request_still_discarded,
+    scenario_handshake_still_bounded,
+    scenario_hung_at_startup_not_kept_forever,
+    scenario_deferred_invalidation,
+    scenario_stale_session_waits_for_running_tool_call,
+    scenario_cancelled_waiter_keeps_handshake,
+)
+
+
 async def main():
-    await scenario_warmup_and_chat_turn()
-    await scenario_short_caps_only()
-    await scenario_stuck_request_still_discarded()
-    await scenario_handshake_still_bounded()
-    await scenario_hung_at_startup_not_kept_forever()
-    await scenario_deferred_invalidation()
-    await scenario_stale_session_waits_for_running_tool_call()
-    await scenario_cancelled_waiter_keeps_handshake()
+    for scenario in SCENARIOS:
+        await scenario()
 
 
 asyncio.run(main())
-for k in ('NAOTA_MCP_WARM_TIMEOUT', 'NAOTA_MCP_DISCOVER_TIMEOUT'):
-    os.environ.pop(k, None)
+for variable in ('NAOTA_MCP_WARM_TIMEOUT', 'NAOTA_MCP_DISCOVER_TIMEOUT'):
+    os.environ.pop(variable, None)
 
 print()
 if fails:
