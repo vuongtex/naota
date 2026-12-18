@@ -326,7 +326,7 @@ rt = ast.get_source_segment(src, fns['run_turn']) or ''
 check(
     'run_turn: đặt lại kết cục engine trước khi chạy lượt', '_engine_outcome_reset(conv_sid)' in rt
 )
-check('run_turn: ngoại lệ được ghi vào kết cục', '_engine_outcome_exception(conv_sid, e)' in rt)
+check('run_turn: ngoại lệ được ghi vào kết cục', '_engine_outcome_exception(conv_sid, failure)' in rt)
 check(
     'run_turn: huỷ được ghi vào kết cục lượt', '_engine_outcome_turn(conv_sid, "cancelled")' in rt
 )

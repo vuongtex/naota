@@ -25210,141 +25210,152 @@ async def _chat_socket(ws):
         async def run_turn(conv_sid, user_message, brain, turn_tag, runtime_trace=None,
                            has_attachments=False, resume_attempt=0, goc_chat="", user_mid=0,
                            user_text=None, effort=""):
-            _trace_token = context_runtime.bind_trace(runtime_trace)
-            # Dashboard = the owner's own surface (signed-in session): no platform sender id.
-            # A1: kèm phiên, id tin và agent của phiên (host phân giải) để tool naota_goal biết ĐÚNG lượt nào gọi.
-            # A4: lượt có trợ lý chụp thứ tự quyền của kho TRƯỚC khi engine chạy (gốc cấp lại sau ảnh chụp này
-            # không vào được lượt này, kể cả lần đầu lượt chạm mục tiêu). Đọc lỗi thì -1: đóng khi lỗi.
-            _ag_luot = _resonance_turn_agent(conv_sid, brain, store.get_session)
-            _luot_turn = turn_context.make(
+            """One chat turn of the dashboard, from the first frame to `turn_done`.
+
+            Order of work: bind the trace and who is speaking, put recalled context in front of the engine's
+            message, run the engine (again on the next route, at most 3 times, when a route ran out of quota
+            before writing anything), then close the turn the same way on every exit: success, Stop or error.
+            Tests exec this body alone with stub globals, so it only reaches names they provide; anything else
+            is imported locally or sits behind a try."""
+
+            def log_failure(tag, exc):
+                import sys as _sys
+                print(f"[{tag}] {type(exc).__name__}: {exc}", file=_sys.stderr)
+
+            def turn_frame(kind, **body):
+                # every frame of this turn names its chat and carries the trace fields
+                return {"type": kind, **body, "session_id": conv_sid, **context_runtime.event_fields(runtime_trace)}
+
+            trace_binding = context_runtime.bind_trace(runtime_trace)
+            # Identity of the turn for the tools it calls: the owner, on the dashboard, in this chat, about this
+            # message (A1). The chat's assistant is resolved by the host, and its authority order is captured right
+            # here, so a grant made after this point never reaches this turn, not even on its first goal (A4). A read
+            # error yields -1, which closes.
+            agent_card = _resonance_turn_agent(conv_sid, brain, store.get_session)
+            card_meta = agent_card or {}
+            identity = turn_context.make(
                 "dashboard", chat_id=conv_sid, la_chu=True, session_id=conv_sid, message_id=user_mid,
-                agent=_ag_luot, authority_seq=(_ag_luot or {}).get("authority_seq"),
-                provider=(_ag_luot or {}).get("provider") or "")
-            # the Partners-page assistant of this chat ("" elsewhere), host-resolved, for naota_schedule. An
-            # extra key like the chatbot turn's `bot_id`: turn_context.py is pinned by the native profile evidence.
-            _luot_turn["assistant"] = _session_assistant(conv_sid, brain, store.get_session)
-            _luot_token = turn_context.bind(_luot_turn)
-            # Ghi vào sổ lượt đang chạy để tool giao việc biết kết quả phải về khung chat này
-            # khi model quên truyền chat_id (luot_dang_chay.py). Kèm id tin và lời người
-            # dùng để tool naota_goal (Resonance) biết đúng tin nhắn nào; 0 thì tool từ chối lập mục tiêu.
-            # `user_text` là ĐÚNG lời người dùng, tách khỏi ghi chú host gắn vào prompt (ghi chú câu
-            # nghe, khối quy trình) và khối ngữ cảnh giao diện, để câu căn cứ không trích nhầm chữ của host.
+                agent=agent_card, authority_seq=card_meta.get("authority_seq"),
+                provider=card_meta.get("provider") or "")
+            # Partners-page assistant of this chat ("" elsewhere), for naota_schedule. Added as an extra key, the way
+            # chatbot turns add `bot_id`, because turn_context.py itself is pinned by the native profile evidence.
+            identity["assistant"] = _session_assistant(conv_sid, brain, store.get_session)
+            identity_binding = turn_context.bind(identity)
+            # What the person actually wrote: the prompt may carry host notes (a heard-speech note, a workflow
+            # block) and the UI context block, and grounding must never quote those as the person's words.
             if user_text is None:
                 user_text = nghe_sua.split_ui_context(user_message)[1]
-            # a few lines from the owner's other chats when they look relevant (chat_recall.py). Rides in front of
-            # the engine's message only: the stored user message, the title and the log keep the person's own words.
+            # Context added in front of the ENGINE's message only; the stored message, the title and the log keep
+            # the person's own words. First lines from the owner's other chats that look related (chat_recall.py)...
             try:
-                if (cfgmod.read_settings().get("recall") or {}).get("enabled", True) and chat_recall.allowed_channel(
-                        (await asyncio.to_thread(store.get_session, conv_sid) or {}).get("channel")):
-                    _hits = await asyncio.to_thread(chat_recall.recall, store, user_text,
-                                                    brain=_brain_keys(brain), current_sid=conv_sid)
-                    if _hits:
-                        user_message = chat_recall.block(_hits) + user_message
-            except Exception as _e:  # noqa: BLE001 - recall is a bonus, never a reason to fail a turn
-                print(f"[recall] {type(_e).__name__}: {_e}", file=sys.stderr)
-            # A chat with an assistant gets the passages of ITS memory that match this message
-            # (agent_recall.py). Same place and same rule as the block above: the engine's message only. Local
-            # imports: tests exec run_turn from its source in a namespace without this module's globals.
+                recall_on = (cfgmod.read_settings().get("recall") or {}).get("enabled", True)
+                if recall_on:
+                    chat_row = await asyncio.to_thread(store.get_session, conv_sid) or {}
+                    if chat_recall.allowed_channel(chat_row.get("channel")):
+                        related = await asyncio.to_thread(chat_recall.recall, store, user_text,
+                                                          brain=_brain_keys(brain), current_sid=conv_sid)
+                        if related:
+                            user_message = chat_recall.block(related) + user_message
+            except Exception as exc:  # noqa: BLE001 - recall only helps; it never fails a turn
+                log_failure("recall", exc)
+            # ...then, in a chat with an assistant, the passages of that assistant's memory matching this message
+            # (agent_recall.py), imported here because the exec'd copies of this body have no such global.
             try:
-                import agent_recall as _agent_recall_mod
-                _rc = await _agent_recall_mod.turn_block(store, conv_sid, brain, user_text)
-                if _rc:
-                    user_message = _rc + user_message
-            except Exception as _e:  # noqa: BLE001
-                import sys as _sys
-                print(f"[agent recall] {type(_e).__name__}: {_e}", file=_sys.stderr)
-            _t0_luot = time.time()
-            _khoa_luot = luot_dang_chay.bat_dau(f"{WEB_CHAT_PREFIX}{conv_sid}", _brain_root(brain),
-                                                msg_id=user_mid, user_text=user_text)
-            # from here on, a message the owner sends goes to this turn (steer_inbox.py).
-            _steer_tok = steer_inbox.INBOX.open(conv_sid, turn_tag)
+                import agent_recall as _assistant_memory
+                memory_block = await _assistant_memory.turn_block(store, conv_sid, brain, user_text)
+                if memory_block:
+                    user_message = memory_block + user_message
+            except Exception as exc:  # noqa: BLE001
+                log_failure("agent recall", exc)
+            started_at = time.time()
+            # The register of running turns (luot_dang_chay.py): work this turn hands out without a chat_id still
+            # reports back to this chat, and naota_goal learns which message (id 0 makes it refuse a goal).
+            running_entry = luot_dang_chay.bat_dau(f"{WEB_CHAT_PREFIX}{conv_sid}", _brain_root(brain),
+                                                   msg_id=user_mid, user_text=user_text)
+            # Messages the owner sends from now on are delivered to this turn (steer_inbox.py).
+            inbox_ticket = steer_inbox.INBOX.open(conv_sid, turn_tag)
             _engine_outcome_reset(conv_sid)
-            # Local import: tests exec run_turn from its source in a namespace without this module's globals.
-            from improvement_task_skill_turn import TaskSkillTurn as _TaskSkillTurn
-            _task_skills = _TaskSkillTurn()
-            try:
-                final_text = await _do_turn(
+            from improvement_task_skill_turn import TaskSkillTurn as _TaskSkillScope
+            skill_scope = _TaskSkillScope()
+
+            async def engine_pass(route=None, tried=(), hops_left=3):
+                return await _do_turn(
                     conv_sid, user_message, brain, turn_tag, runtime_trace, has_attachments,
                     resume_attempt=resume_attempt, user_mid=user_mid, user_text=user_text,
-                    _task_skills=_task_skills, _turn_token=_luot_token, _hops_left=3, effort=effort,
+                    _task_skills=skill_scope, _turn_token=identity_binding,
+                    _route=route, _tried=tried, _hops_left=hops_left, effort=effort,
                 )
-                # the route ran out of quota before writing anything -> same turn again on the next route,
-                # with one line saying why (spec 6.4). _do_turn stops handing over after 3 hops.
-                _hop = 0
-                while getattr(final_text, "reroute", None):
-                    _hop += 1
-                    _nxt = final_text.reroute
+
+            try:
+                answer = await engine_pass()
+                # Quota ran out on this route before a word or a tool came out: the same turn goes to the next
+                # route, after one line saying why (spec 6.4). The engine hands over no more once 3 hops are used.
+                hops_used = 0
+                while True:
+                    detour = getattr(answer, "reroute", None)
+                    if not detour:
+                        break
+                    hops_used += 1
                     _engine_outcome_reset(conv_sid)
-                    _task_skills.close()                    # one task-skill scope per engine run
-                    _task_skills = _TaskSkillTurn()
-                    await send_raw({"type": "reroute", "content": _nxt["status"], "session_id": conv_sid,
-                                    **context_runtime.event_fields(runtime_trace)})
-                    final_text = await _do_turn(
-                        conv_sid, user_message, brain, turn_tag, runtime_trace, has_attachments,
-                        resume_attempt=resume_attempt, user_mid=user_mid, user_text=user_text,
-                        _task_skills=_task_skills, _turn_token=_luot_token,
-                        _route=_nxt["route"], _tried=_nxt["tried"], _hops_left=3 - _hop, effort=effort,
-                    )
-                _resonance_after_turn(conv_sid, brain, user_mid, _t0_luot, runtime_trace)
-                # A long turn (a render the engine waited for, a background job's follow-up) rings the bell when done.
+                    skill_scope.close()                     # each engine run owns one task-skill scope
+                    skill_scope = _TaskSkillScope()
+                    await send_raw(turn_frame("reroute", content=detour["status"]))
+                    answer = await engine_pass(detour["route"], detour["tried"], 3 - hops_used)
+                _resonance_after_turn(conv_sid, brain, user_mid, started_at, runtime_trace)
+                # A turn that ran long (it waited on a render, or followed up a background job) rings the bell.
                 try:
                     await _bao_luot_dai_xong(conv_sid, brain, turn_tag, user_message,
-                                             final_text if isinstance(final_text, str) else "",
-                                             time.time() - _t0_luot)
-                except Exception as _e:  # noqa: BLE001 - a missed bell never fails the turn
-                    print(f"[long turn notice] {type(_e).__name__}: {_e}", file=sys.stderr)
-                # Phiên TRỢ LÝ mở từ một lệnh "/" gõ ở khung Trò chuyện: câu trả lời quay về
-                # đúng khung đó, kèm link mở lại cuộc hội thoại (cùng luật với quy trình).
+                                             answer if isinstance(answer, str) else "",
+                                             time.time() - started_at)
+                except Exception as exc:  # noqa: BLE001 - a missed bell is never a failed turn
+                    log_failure("long turn notice", exc)
+                # An assistant chat opened by a "/" command in the main chat: the answer goes back to that chat,
+                # with a link to reopen this conversation (the workflow rule).
                 if goc_chat:
-                    _p = workflow_chat.persona_cua_phien(await asyncio.to_thread(store.get_session, conv_sid) or {})
-                    if _p:
+                    persona = workflow_chat.persona_cua_phien(
+                        await asyncio.to_thread(store.get_session, conv_sid) or {})
+                    if persona:
                         try:
-                            await _bao_ve_khung_goc(goc_chat, brain, _p[0], _p[1], conv_sid,
-                                                    final_text or "")
-                        except Exception as _e:
-                            print(f"[bao khung goc] {type(_e).__name__}: {_e}", file=sys.stderr)
-                _record_quality_shadow(
-                    runtime_trace, user_message, final_text or "", "dashboard")
-                _CONTEXT_RUNTIME.finish(
-                    runtime_trace,
-                    "COMPLETED_WITH_ERROR" if runtime_trace and runtime_trace.had_error else "COMPLETED",
-                )
+                            await _bao_ve_khung_goc(goc_chat, brain, persona[0], persona[1], conv_sid,
+                                                    answer or "")
+                        except Exception as exc:
+                            log_failure("bao khung goc", exc)
+                _record_quality_shadow(runtime_trace, user_message, answer or "", "dashboard")
+                had_error = bool(runtime_trace and runtime_trace.had_error)
+                _CONTEXT_RUNTIME.finish(runtime_trace, "COMPLETED_WITH_ERROR" if had_error else "COMPLETED")
             except asyncio.CancelledError:
                 _engine_outcome_turn(conv_sid, "cancelled")
                 _CONTEXT_RUNTIME.finish(runtime_trace, "CANCELLED", "cancelled")
-                await send_raw({"type": "system", "content": localefmt.chu("Đã dừng lượt này.", "Stopped this turn."),
-                                "session_id": conv_sid,
-                                **context_runtime.event_fields(runtime_trace)})
-            except Exception as e:
-                _engine_outcome_exception(conv_sid, e)
-                _CONTEXT_RUNTIME.note_error(runtime_trace, type(e).__name__)
-                _CONTEXT_RUNTIME.finish(runtime_trace, "FAILED", type(e).__name__)
-                await send_raw({"type": "error", "content": localefmt.chu(f"Lỗi xử lý: {type(e).__name__}: {e}",
-                                                                          f"Processing error: {type(e).__name__}: {e}"),
-                                "session_id": conv_sid, **context_runtime.event_fields(runtime_trace)})
+                await send_raw(turn_frame("system", content=localefmt.chu("Đã dừng lượt này.", "Stopped this turn.")))
+            except Exception as failure:
+                kind = type(failure).__name__
+                _engine_outcome_exception(conv_sid, failure)
+                _CONTEXT_RUNTIME.note_error(runtime_trace, kind)
+                _CONTEXT_RUNTIME.finish(runtime_trace, "FAILED", kind)
+                await send_raw(turn_frame("error", content=localefmt.chu(f"Lỗi xử lý: {kind}: {failure}",
+                                                                         f"Processing error: {kind}: {failure}")))
             finally:
-                _task_skills.close()
-                luot_dang_chay.ket_thuc(_khoa_luot)
-                _steer_left = steer_inbox.INBOX.close(conv_sid, turn_tag, _steer_tok)
-                if _steer_left:
-                    # Sent while this turn ran but never read by it: the next turn of this chat, right after this one,
-                    # unless Stop ended this turn (`after`: this turn's job, see _start_steer_turn).
-                    asyncio.create_task(_start_steer_turn(conv_sid, [i["text"] for i in _steer_left], brain,
-                                                          [i["id"] for i in _steer_left],
+                skill_scope.close()
+                luot_dang_chay.ket_thuc(running_entry)
+                unread = steer_inbox.INBOX.close(conv_sid, turn_tag, inbox_ticket)
+                if unread:
+                    # Typed while this turn ran but never read by it: they become the next turn of this chat, right
+                    # after this one, unless Stop ended this one (`after` is this turn's job, see _start_steer_turn).
+                    asyncio.create_task(_start_steer_turn(conv_sid, [m["text"] for m in unread], brain,
+                                                          [m["id"] for m in unread],
                                                           after=_CHAT_RUNTIME.get_job(conv_sid)))
-                tien_trinh_nen.bo_tag(turn_tag)   # lượt lỗi/bị dừng không tới bước nhận nuôi
-                turn_context.reset(_luot_token)
-                context_runtime.reset_trace(_trace_token)
-                await send_raw({"type": "turn_done", "session_id": conv_sid,
-                                **context_runtime.event_fields(runtime_trace), **_engine_outcome_pop(conv_sid)})
+                tien_trinh_nen.bo_tag(turn_tag)     # a stopped or failed turn never reaches adoption
+                turn_context.reset(identity_binding)
+                context_runtime.reset_trace(trace_binding)
+                await send_raw({**turn_frame("turn_done"), **_engine_outcome_pop(conv_sid)})
                 _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
-                # Naota Gate: ChatGPT or Claude sent work into this chat and may have stopped waiting for it. The bridge
-                # rings the owner's phone once the outside AI has not picked the answer up (it cannot wake by itself).
+                # Naota Gate: ChatGPT or Claude may have handed this chat a job and stopped waiting. It cannot wake
+                # itself up, so the bridge rings the owner's phone when the answer stays unread.
                 try:
-                    import chat_bridge as _cb
-                    _cb.luot_xong(conv_sid)
-                except Exception as _e:  # noqa: BLE001 - a missed notice never fails the turn
-                    print(f"[gate notice] {type(_e).__name__}: {_e}", file=sys.stderr)
+                    import chat_bridge as _gate_bridge
+                    _gate_bridge.luot_xong(conv_sid)
+                except Exception as exc:  # noqa: BLE001 - a missed notice is never a failed turn
+                    log_failure("gate notice", exc)
 
         async def run_workflow_turn(conv_sid, user_message, brain, turn_tag, runtime_trace, slug,
                                     resume=None, goc_chat=""):

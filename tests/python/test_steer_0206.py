@@ -220,12 +220,12 @@ check(
 )
 check(
     'every chat turn opens and closes the inbox',
-    '_steer_tok = steer_inbox.INBOX.open(conv_sid, turn_tag)' in src
-    and '_steer_left = steer_inbox.INBOX.close(conv_sid, turn_tag, _steer_tok)' in src,
+    'inbox_ticket = steer_inbox.INBOX.open(conv_sid, turn_tag)' in src
+    and 'unread = steer_inbox.INBOX.close(conv_sid, turn_tag, inbox_ticket)' in src,
 )
 check(
     'leftovers run as the next turn',
-    'asyncio.create_task(_start_steer_turn(conv_sid, [i["text"] for i in _steer_left]' in src,
+    'asyncio.create_task(_start_steer_turn(conv_sid, [m["text"] for m in unread]' in src,
 )
 check(
     'one-shot engines (Grok, Antigravity, Codex, the one-call path) say after',

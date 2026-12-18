@@ -332,11 +332,11 @@ def main_test(mp, tmp):
     ]
     check(
         'run_turn cho phép tối đa 3 lần đổi đường',
-        '_hops_left=3,' in rt and '_hops_left=3 - _hop' in rt,
+        'hops_left=3)' in rt and 'engine_pass(detour["route"], detour["tried"], 3 - hops_used)' in rt,
     )
     check(
         'run_turn gửi khung reroute trước khi chạy lại',
-        rt.index('"type": "reroute"') < rt.index('_route=_nxt["route"]'),
+        rt.index('turn_frame("reroute"') < rt.index('engine_pass(detour["route"]'),
     )
     dt = src[src.index('class _TurnFrames:') : src.index('        async def run_turn(')]
     check(
