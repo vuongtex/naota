@@ -122,7 +122,7 @@ check('no section of its own, form in the shared dialog', () => {
     path.join(__dirname, '..', '..', 'dashboard', 'messenger-connect.js'),
     'utf8',
   );
-  assert.ok(src.includes('M.open(M.head(') && !src.includes('class="cview-section msc"'));
+  assert.ok(/\b(\w+)\.open\(\s*\1\.head\(/.test(src) && !src.includes('class="cview-section msc"'));
   assert.ok(!/class="lv-card lv-card-new msc-form"/.test(M.formHtml({ https: true })));
 });
 
@@ -311,17 +311,23 @@ check('card actions are icon buttons that keep their name for hover and screen r
     'utf8',
   );
   check('apps: Facebook, Messenger, Instagram, Threads live; no WhatsApp', () => {
+    global.window = { Icons: { kenh: (c) => '<' + c + '>' } };
+    const h = M.appsHtml();
+    delete global.window;
     assert.ok(
-      src.includes(
-        '[["facebook", true], ["messenger", true], ["instagram", true], ["threads", true]]',
-      ),
+      h.indexOf('<facebook>') < h.indexOf('<messenger>') &&
+        h.indexOf('<messenger>') < h.indexOf('<instagram>') &&
+        h.indexOf('<instagram>') < h.indexOf('<threads>') &&
+        h.indexOf('<facebook>') > 0,
+      h,
     );
-    assert.ok(!/data-msc-wa|"whatsapp"/.test(src));
+    assert.ok(!h.includes(' soon') && (h.match(/class="msc-app"/g) || []).length === 4, h);
+    assert.ok(!/data-msc-wa|["']whatsapp["']/.test(src));
   });
   check('Disconnect goes through the shared account delete, taking the Page off its bot', () => {
     assert.ok(
-      src.includes('"/channels/accounts/" + encodeURIComponent(id) + "/delete"') &&
-        src.includes('f.append("go_khoi_bot", "1")'),
+      /["']\/channels\/accounts\/["'] \+ encodeURIComponent\(id\) \+ ["']\/delete["']/.test(src) &&
+        /\.append\(["']go_khoi_bot["'], ["']1["']\)/.test(src),
     );
   });
 }
@@ -334,7 +340,7 @@ check('Instagram: opt-in tick on the form, sent to the login', () => {
     path.join(__dirname, '..', '..', 'dashboard', 'messenger-connect.js'),
     'utf8',
   );
-  assert.ok(src.includes('instagram: !!(igBox && igBox.checked)'));
+  assert.ok(src.includes('instagram: !!(igTick && igTick.checked)'));
 });
 // Post insights, an opt-in tick of its own.
 check('Post insights: opt-in tick on the form with its (i), sent to the login', () => {
@@ -345,7 +351,7 @@ check('Post insights: opt-in tick on the form with its (i), sent to the login', 
     path.join(__dirname, '..', '..', 'dashboard', 'messenger-connect.js'),
     'utf8',
   );
-  assert.ok(src.includes('insights: !!(insBox && insBox.checked)'));
+  assert.ok(src.includes('insights: !!(insightsTick && insightsTick.checked)'));
 });
 check('Instagram: the Page list names the linked account', () => {
   const h = M.pickHtml([
