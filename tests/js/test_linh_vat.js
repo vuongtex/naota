@@ -612,14 +612,14 @@ check(
 // ---- 10d. Icon trang Linh vật là chính khuôn mặt linh vật ----
 {
   const icons = read('dashboard/icons.js');
-  check('icons.js có icon riêng naota-pet', /"naota-pet":/.test(icons));
+  check('icons.js có icon riêng naota-pet', /'naota-pet':/.test(icons));
   check(
     'naota-pet có vành cam + mắt liếc lên phải',
     /stroke="#F28C28"/.test(icons) && /cy="10\.74"/.test(icons),
   );
   check(
     'bodyOf tra bảng icon riêng trước Lucide',
-    /if \(RIENG\[name\]\) return RIENG\[name\];/.test(icons),
+    /var body = OWN\[name\] \|\| RAW\[name\];/.test(icons),
   );
   check(
     'console.js: trang Avatar dùng icon chân dung',
