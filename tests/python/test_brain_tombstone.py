@@ -56,5 +56,5 @@ left_names = {stone['name'] for stone in git_brain._read_tombstones(str(brain_di
 record('gc giữ mục mới, bỏ mục cũ', left_names == {'Moi'})
 
 print()
-print('TẤT CẢ PASS' if not failed_checks else f'{len(_fails)} FAIL: {_fails}')
+print('TẤT CẢ PASS' if not failed_checks else f'{len(failed_checks)} FAIL: {failed_checks}')
 sys.exit(1 if failed_checks else 0)
