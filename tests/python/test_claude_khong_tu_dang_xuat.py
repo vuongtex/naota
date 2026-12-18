@@ -1,22 +1,21 @@
-"""Claude Code hết "thi thoảng tự đăng xuất": vệ sĩ credentials + kill có ân hạn.
+"""Claude Code no longer signs itself out now and then: a credentials guard plus a graceful kill.
 
-    python tests/run.py claude_khong_tu_dang_xuat     (KHÔNG mạng, KHÔNG cần cài claude)
+    python tests/run.py claude_khong_tu_dang_xuat     (offline, no claude install needed)
 
-Lỗi đã gặp: thi thoảng Claude Code bị đăng xuất phải đăng nhập lại, còn ChatGPT
-thì không bao giờ. Bất đối xứng đó chính là manh mối: token ChatGPT do CHÍNH
-NAOTA giữ và ghi nguyên tử; còn Claude CLI TỰ quản ~/.claude/.credentials.json
-và tự ghi lại mỗi lần refresh OAuth - trong khi Naota chạy nhiều tiến trình
-claude song song VÀ có watchdog SIGKILL tiến trình treo. Kill rơi đúng lúc CLI
-đang ghi file token là file cụt nửa chừng, lượt sau CLI đọc không ra và coi như
-chưa đăng nhập. Repo còn ghi sẵn bài học cùng họ ở connect_health.py: "tự
-refresh làm user bị đăng xuất".
+Symptom: every so often Claude Code was signed out and needed a new login, while ChatGPT
+never was. That difference was the clue. Naota itself holds the ChatGPT token and writes
+it atomically, but the Claude CLI manages ~/.claude/.credentials.json on its own and
+rewrites it at every OAuth refresh, while Naota runs several claude processes at once AND
+has a watchdog that SIGKILLs a hung one. A kill landing mid-write leaves a truncated token
+file; the next run cannot parse it and treats the user as signed out. connect_health.py
+already records a lesson from the same family: refreshing by itself logged users out.
 
-Vá 2 tầng, test ghim cả hai:
-1. _kill_tree: TERM cả nhóm trước, chờ ân hạn cho tiến trình kịp đóng file, lì
-   mới KILL.
-2. giu_credentials: bản lành → sao lưu; file hỏng/mất → phục hồi từ sao lưu + hô
-   to; đăng xuất CHỦ ĐỘNG → xoá sao lưu, không "hồi sinh" phiên người dùng vừa
-   ngắt.
+Two layers of fix, both pinned here:
+1. _kill_tree: send TERM to the whole group first, give it time to close its files, and
+   only KILL what refuses.
+2. giu_credentials: a healthy file is backed up; a broken or missing file is restored from
+   the backup, loudly; a DELIBERATE sign-out deletes the backup so a session the user just
+   ended is never brought back.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -44,7 +43,7 @@ def check(name, cond) -> None:
 
 import claude_cli  # noqa: E402
 
-CRED_LANH = json.dumps(
+HEALTHY_CREDENTIALS = json.dumps(
     {
         'claudeAiOauth': {
             'accessToken': 'sk-ant-test',
@@ -53,88 +52,104 @@ CRED_LANH = json.dumps(
         }
     }
 )
+GRACE_SECONDS = 2.0
 
-_tmp = tempfile.TemporaryDirectory()
-_home = Path(_tmp.name)
-(_home / '.claude').mkdir()
-_that_home = claude_cli._home_dir
-claude_cli._home_dir = lambda: _home
-try:
-    cred_path = _home / '.claude' / '.credentials.json'
-    backup_path = _home / '.claude' / '.credentials.json.naota-bak'
 
-    # == 0. Máy chưa từng đăng nhập (macOS Keychain cũng rơi vào đây) → im lặng ==
+def check_credentials_guard(home):
+    token_file = home / '.claude' / '.credentials.json'
+    backup_file = home / '.claude' / '.credentials.json.naota-bak'
+
+    def stored():
+        return token_file.read_text(encoding='utf-8')
+
+    # Never signed in (macOS keeps it in the Keychain, which also lands here): do nothing.
     check('chưa có file + chưa có sao lưu → không làm gì', claude_cli.giu_credentials() == '')
-    check('không tự đẻ file', not cred_path.exists() and not backup_path.exists())
+    check('không tự đẻ file', not token_file.exists() and not backup_file.exists())
 
-    # == 1. Bản lành → sao lưu ==
-    cred_path.write_text(CRED_LANH, encoding='utf-8')
+    # A healthy file is copied aside, once.
+    token_file.write_text(HEALTHY_CREDENTIALS, encoding='utf-8')
     check('bản lành → sao lưu', claude_cli.giu_credentials() == 'backup')
-    check('bản sao lưu đúng nội dung', backup_path.read_text(encoding='utf-8') == CRED_LANH)
+    check(
+        'bản sao lưu đúng nội dung',
+        backup_file.read_text(encoding='utf-8') == HEALTHY_CREDENTIALS,
+    )
     check('không đổi thì không ghi lại', claude_cli.giu_credentials() == '')
 
-    # == 2. File CỤT NỬA CHỪNG (kill giữa lúc ghi) → phục hồi ==
-    cred_path.write_text(CRED_LANH[: len(CRED_LANH) // 2], encoding='utf-8')  # JSON đứt đôi
+    # Killed halfway through a write: the JSON is cut in two.
+    token_file.write_text(HEALTHY_CREDENTIALS[: len(HEALTHY_CREDENTIALS) // 2], encoding='utf-8')
     check('CANARY: file hỏng → PHỤC HỒI từ sao lưu', claude_cli.giu_credentials() == 'restore')
-    check('nội dung về lại nguyên bản lành', cred_path.read_text(encoding='utf-8') == CRED_LANH)
+    check('nội dung về lại nguyên bản lành', stored() == HEALTHY_CREDENTIALS)
 
-    # == 3. File BIẾN MẤT → phục hồi ==
-    cred_path.unlink()
+    # The file disappears entirely.
+    token_file.unlink()
     check('CANARY: file mất → phục hồi', claude_cli.giu_credentials() == 'restore')
-    check('file sống lại', _cred := cred_path.read_text(encoding='utf-8') == CRED_LANH)
+    check('file sống lại', stored() == HEALTHY_CREDENTIALS)
 
-    # == 4. Đăng xuất TỬ TẾ (JSON lành, không còn token) → tôn trọng, xoá sao lưu ==
-    cred_path.write_text(json.dumps({'claudeAiOauth': {}}), encoding='utf-8')
+    # A clean sign-out (valid JSON, no token left) is respected and the backup removed.
+    token_file.write_text(json.dumps({'claudeAiOauth': {}}), encoding='utf-8')
     check(
         'CANARY: đăng xuất chủ động → xoá sao lưu, KHÔNG hồi sinh',
-        claude_cli.giu_credentials() == 'logout' and not backup_path.exists(),
+        claude_cli.giu_credentials() == 'logout' and not backup_file.exists(),
     )
     check('vòng sau cũng không phục hồi gì', claude_cli.giu_credentials() in ('logout', ''))
-finally:
-    claude_cli._home_dir = _that_home
-    _tmp.cleanup()
 
-# == 5. _kill_tree: TERM trước, KILL sau ==
-if os.name == 'nt':
-    print('ok   (bỏ qua phần kill - Windows dùng taskkill /T)')
-else:
-    ngoan = subprocess.Popen(
-        ['bash', '-c', "trap 'exit 7' TERM; sleep 300 & wait"], start_new_session=True
-    )
+
+def start_in_own_group(script):
+    process = subprocess.Popen(['bash', '-c', script], start_new_session=True)
     time.sleep(0.3)
-    # Buộc vào ÂN HẠN thật thay vì một con số chép tay. Bản cũ chốt 2.5s, mà
-    # ân hạn chỉ 2.0s - tức là ngưỡng ấy nằm NGOÀI ân hạn nên nó xanh kể cả
-    # khi tiến trình ăn trọn ân hạn rồi mới bị KILL, đúng thứ nó sinh ra để
-    # bắt. Thoát tử tế thì vòng chờ nhả ngay ở nhịp 0.1s đầu tiên, nên "dưới
-    # trọn ân hạn" vừa đúng ý vừa dư biên gấp nhiều lần.
-    AN_HAN_S = 2.0
+    return process
+
+
+def check_graceful_kill():
+    polite = start_in_own_group("trap 'exit 7' TERM; sleep 300 & wait")
+    # Measured against the real grace period, not a hand-picked number. An older version
+    # allowed 2.5 s with a 2.0 s grace, i.e. a limit outside the grace, so it stayed green
+    # even when the process used up the whole grace and was then KILLed, exactly the case
+    # it was meant to catch. A clean exit releases on the first 0.1 s tick, so "under the
+    # full grace" is both the intent and a wide margin.
     started = time.time()
-    claude_cli._kill_tree(ngoan, grace_s=AN_HAN_S)
-    mat = time.time() - started
+    claude_cli._kill_tree(polite, grace_s=GRACE_SECONDS)
+    elapsed = time.time() - started
     check(
         'CANARY: tiến trình bắt TERM được thoát TỬ TẾ (kịp đóng file token)',
-        ngoan.poll() is not None and ngoan.returncode == 7,
+        polite.poll() is not None and polite.returncode == 7,
     )
     check(
-        f'và thoát nhanh, KHÔNG cần hết ân hạn {AN_HAN_S}s (thật: {mat:.2f}s)',
-        mat < AN_HAN_S,
+        f'và thoát nhanh, KHÔNG cần hết ân hạn {GRACE_SECONDS}s (thật: {elapsed:.2f}s)',
+        elapsed < GRACE_SECONDS,
     )
 
-    stubborn = subprocess.Popen(['bash', '-c', "trap '' TERM; sleep 300"], start_new_session=True)
-    time.sleep(0.3)
+    stubborn = start_in_own_group("trap '' TERM; sleep 300")
     claude_cli._kill_tree(stubborn, grace_s=0.6)
     time.sleep(0.3)
     check('tiến trình lì vẫn bị KILL sau ân hạn', stubborn.poll() is not None)
 
-# == 6. Dây nối ==
-src = (SERVER / 'main.py').read_text(encoding='utf-8')
-check('server có vòng vệ sĩ định kỳ', 'giu_credentials' in src)
-src_c = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
+
+fake_home_dir = tempfile.TemporaryDirectory()
+fake_home = Path(fake_home_dir.name)
+(fake_home / '.claude').mkdir()
+real_home_lookup = claude_cli._home_dir
+claude_cli._home_dir = lambda: fake_home
+try:
+    check_credentials_guard(fake_home)
+finally:
+    claude_cli._home_dir = real_home_lookup
+    fake_home_dir.cleanup()
+
+if os.name == 'nt':
+    print('ok   (bỏ qua phần kill - Windows dùng taskkill /T)')
+else:
+    check_graceful_kill()
+
+# Wiring in the server code.
+main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
+check('server có vòng vệ sĩ định kỳ', 'giu_credentials' in main_source)
+cli_source = (SERVER / 'claude_cli.py').read_text(encoding='utf-8')
 check(
     'Ngắt trên UI xoá luôn bản sao lưu (tôn trọng ý người dùng)',
-    '_cred_bak_path().unlink' in src_c,
+    '_cred_bak_path().unlink' in cli_source,
 )
-check('mất đăng nhập thật thì log CÓ GIỜ để truy vết', 'ĐÃ ĐĂNG XUẤT' in src_c)
+check('mất đăng nhập thật thì log CÓ GIỜ để truy vết', 'ĐÃ ĐĂNG XUẤT' in cli_source)
 
 if _fails:
     print(f'\nFAIL {len(_fails)} muc: ' + ', '.join(_fails))
