@@ -104,7 +104,7 @@ VOICE_JS = (ROOT / 'dashboard' / 'voice.js').read_text(encoding='utf-8')
 check('voice.js có trần cho một lượt', 'TRAN_LUOT_MS' in VOICE_JS)
 check(
     'quá trần thì chốt ngay, không hẹn tiếp',
-    'if (Date.now() - this._batDauLuot >= NaotaVoice.TRAN_LUOT_MS) { this.stopListening(); return; }'
+    'if (Date.now() - this._batDauLuot >= NaotaVoice.TRAN_LUOT_MS) return this.stopListening();'
     in VOICE_JS,
 )
 APP_JS = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
