@@ -1,9 +1,10 @@
 """Regression: a reminder fires in a brain that has no loop.
 
-The reminder scheduler took its brain list from the loop scheduler, which only knows the
-default brain and brains where a loop was once created or toggled. A notify reminder in a
-brain with no loop stayed "pending" past its time forever, while the same reminder in a
-brain holding one disabled loop fired on the next tick.
+The reminder scheduler took its brain list from the loop scheduler, which only
+knows the default brain and brains where a loop was once created or toggled. A
+notify reminder in a brain with no loop stayed "pending" past its time forever,
+while the same reminder in a brain holding one disabled loop fired on the next
+tick.
 
 Covers:
 - a due reminder in a BRAINS_DIR brain with no loop fires on the next tick;
@@ -12,8 +13,7 @@ Covers:
 - the default brain, reachable both as "brain" and by its path, is ticked once.
 
 Run:
-    python tests/python/test_reminder_brain_without_loop.py
-"""
+    python tests/python/test_reminder_brain_without_loop.py"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
 import asyncio
@@ -31,25 +31,25 @@ os.environ['BRAINS_DIR'] = _BRAINS
 
 import main  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        fails.append(name)
+def expect(label, passed):
+    print(('ok   ' if passed else 'FAIL ') + label)
+    if not passed:
+        failures.append(label)
 
 
 sent = []
 
 
-async def fake_send(chat_id, text, *args, **kwargs):
+async def stub_send(chat_id, text, *args, **kwargs):
     sent.append((chat_id, text))
     return True, ''
 
 
 feature = main.reminders_feature
-feature.deps.send_telegram = fake_send
+feature.deps.send_telegram = stub_send
 feature.deps.make_voice = None
 feature.deps.send_file = None
 
@@ -72,7 +72,7 @@ def make_due(brain, text):
 # A brain inside BRAINS_DIR with no loop folder at all.
 no_loop = Path(_BRAINS) / 'TEST-NoLoop'
 (no_loop / 'Naota').mkdir(parents=True)
-check('setup: the loop-free brain has no loop', not main.loop_feature.list_loops(str(no_loop)))
+expect('setup: the loop-free brain has no loop', not main.loop_feature.list_loops(str(no_loop)))
 
 # A brain folder outside BRAINS_DIR, also with no loop.
 outside = Path(tempfile.mkdtemp(prefix='naota-rem-noloop-outside-'))
@@ -85,19 +85,19 @@ rid_def = make_due('brain', 'drink water')
 asyncio.run(feature.tick())
 asyncio.run(feature.cho_viec_nen())
 
-check(
+expect(
     'a due reminder in a BRAINS_DIR brain without loops fires',
     status_of(str(no_loop), rid_in) != 'pending',
 )
-check(
+expect(
     'a due reminder in an outside brain without loops fires',
     status_of(str(outside), rid_out) != 'pending',
 )
-check(
+expect(
     'a due reminder in the default brain still fires',
     status_of(main._brain_root('brain'), rid_def) != 'pending',
 )
-check(
+expect(
     'each reminder is delivered exactly once',
     sum('call the supplier' in t for _c, t in sent) == 1
     and sum('pay the rent' in t for _c, t in sent) == 1
@@ -105,20 +105,20 @@ check(
 )
 
 roots = {str(Path(main._brain_root(b)).resolve()) for b in main._background_brains()}
-check(
+expect(
     'the outside brain stays on the scheduler list after creating a reminder',
     str(outside.resolve()) in roots,
 )
-check(
+expect(
     'a BRAINS_DIR brain is not written to the loop registry',
     str(no_loop.resolve())
     not in {str(Path(main._brain_root(b)).resolve()) for b in main.loop_feature.scheduler_brains()},
 )
 ticked = [str(Path(main._brain_root(b)).resolve()) for b in feature._tick_brains()]
-check('one tick visits each brain root once', len(ticked) == len(set(ticked)))
+expect('one tick visits each brain root once', len(ticked) == len(set(ticked)))
 
 print()
-if fails:
-    print(f'FAILED {len(fails)}: {fails}')
+if failures:
+    print(f'FAILED {len(failures)}: {failures}')
     sys.exit(1)
 print('all passed')

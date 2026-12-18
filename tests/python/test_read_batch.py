@@ -1,8 +1,10 @@
-"""Batched reads (performance stage 2): POST /batch runs many dashboard reads in one round trip.
+"""Batched reads (performance stage 2): POST /batch runs many dashboard reads in
+one round trip.
 
-pages and chat switches took seconds over the Cloudflare tunnel. Each moment of the app made its
-reads in 3 to 5 waves; the dashboard now learns them and sends them together (dashboard/fetch-gop.js), and this
-route runs them through the app itself and streams each answer back as it finishes.
+pages and chat switches took seconds over the Cloudflare tunnel. Each moment of
+the app made its reads in 3 to 5 waves; the dashboard now learns them and sends
+them together (dashboard/fetch-gop.js), and this route runs them through the app
+itself and streams each answer back as it finishes.
 
   1. Only plain reads run: side-effect GETs, explicit refreshes, unknown paths, /batch itself are left out; at most 40.
   2. The server list and the dashboard list (BATCH_RE in fetch-gop.js) accept the same paths.
@@ -13,8 +15,7 @@ route runs them through the app itself and streams each answer back as it finish
   6. Behind a reverse proxy, a batched read sees the same X-Forwarded-Proto/Host as a direct GET: /messenger/setup
      answers https, so the Facebook sign-in button is not locked. X-Forwarded-For is not passed on.
 
-    python tests/run.py read_batch
-"""
+    python tests/run.py read_batch"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
@@ -37,17 +38,17 @@ except Exception:
 
 import read_batch  # noqa: E402
 
-fails = []
+failures = []
 
 
-def check(name, cond, extra=''):
+def check(label, passed, note=''):
     print(
-        ('ok   ' if cond else 'FAIL ')
-        + name
-        + (f'  [{str(extra)[:300]}]' if extra and not cond else '')
+        ('ok   ' if passed else 'FAIL ')
+        + label
+        + (f'  [{str(note)[:300]}]' if note and not passed else '')
     )
-    if not cond:
-        fails.append(name)
+    if not passed:
+        failures.append(label)
 
 
 # ---- 1. what may run ----------------------------------------------------------------------------------------------------
@@ -97,7 +98,8 @@ check(
 
 # ---- 2. same list on both sides ---------------------------------------------------------------------------------------------
 def samples(pattern):
-    """Concrete paths for one ALLOWED_PATHS entry: each group alternative, wildcards filled in."""
+    """Concrete paths for one ALLOWED_PATHS entry: each group alternative,
+    wildcards filled in."""
     m = re.search(r'\(([^()]*)\)', pattern)
     if m:
         out = []
@@ -158,17 +160,27 @@ def events(text):
 
 
 want = ['/settings', '/brains', '/config', '/workflows/run?slug=x', '/claude/status?refresh=1']
-r = client.post('/batch', json={'paths': want})
-got = events(r.text)
+response = client.post('/batch', json={'paths': want})
+actual = events(response.text)
 check(
     'the route streams server-sent events',
-    r.status_code == 200 and r.headers.get('content-type', '').startswith('text/event-stream'),
-    r.headers,
+    response.status_code == 200
+    and response.headers.get('content-type', '').startswith('text/event-stream'),
+    response.headers,
 )
-check('every allowed read is answered', set(got) == {'/settings', '/brains', '/config'}, list(got))
-same = all(got[p]['s'] == 200 and json.loads(got[p]['b']) == client.get(p).json() for p in got)
+check(
+    'every allowed read is answered',
+    set(actual) == {'/settings', '/brains', '/config'},
+    list(actual),
+)
+same = all(
+    actual[p]['s'] == 200 and json.loads(actual[p]['b']) == client.get(p).json() for p in actual
+)
 check('each answer is exactly what a direct GET answers', same)
-check('its content type comes along', all(got[p]['t'].startswith('application/json') for p in got))
+check(
+    'its content type comes along',
+    all(actual[p]['t'].startswith('application/json') for p in actual),
+)
 check(
     'a body that is not JSON is refused',
     client.post('/batch', content=b'x', headers={'content-type': 'application/json'}).status_code
@@ -183,11 +195,11 @@ check(
 real = cfgmod.gate_active
 cfgmod.gate_active = lambda: True
 try:
-    r = client.post('/batch', json={'paths': ['/settings']})
+    response = client.post('/batch', json={'paths': ['/settings']})
     check(
         'without a session the batch is refused like any route',
-        r.status_code == 401 and 'workspace_name' not in r.text,
-        r.status_code,
+        response.status_code == 401 and 'workspace_name' not in response.text,
+        response.status_code,
     )
 finally:
     cfgmod.gate_active = real
@@ -208,14 +220,14 @@ read_batch._ALLOWED = re.compile(r'^/(settings|batch-test-hang)(\?[^#]*)?$')
 read_batch.SUB_TIMEOUT_S = 0.5
 try:
     t0 = time.monotonic()
-    r = client.post('/batch', json={'paths': ['/settings', '/batch-test-hang']})
+    response = client.post('/batch', json={'paths': ['/settings', '/batch-test-hang']})
     took = time.monotonic() - t0
-    got = events(r.text)
+    actual = events(response.text)
     check('a read that never finishes is cut and the stream ends', took < 5, round(took, 1))
     check(
         'the quick read is still answered, the stuck one is left out',
-        set(got) == {'/settings'},
-        list(got),
+        set(actual) == {'/settings'},
+        list(actual),
     )
 finally:
     read_batch._ALLOWED, read_batch.SUB_TIMEOUT_S = real_allowed, real_timeout
@@ -228,14 +240,14 @@ check(
 # ---- 6. behind a reverse proxy ---------------------------------------------------------------------------------------------
 proxy = {'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'naota.example.com'}
 direct = client.get('/messenger/setup?brain=brain', headers=proxy).json()
-r = client.post(
+response = client.post(
     '/batch',
     json={'paths': ['/messenger/setup?brain=brain', '/threads/setup?brain=brain']},
     headers=proxy,
 )
-got = events(r.text)
-ms = json.loads(got.get('/messenger/setup?brain=brain', {}).get('b') or '{}')
-th = json.loads(got.get('/threads/setup?brain=brain', {}).get('b') or '{}')
+actual = events(response.text)
+ms = json.loads(actual.get('/messenger/setup?brain=brain', {}).get('b') or '{}')
+th = json.loads(actual.get('/threads/setup?brain=brain', {}).get('b') or '{}')
 check(
     'a direct GET behind the proxy answers https',
     direct.get('https') is True,
@@ -267,5 +279,5 @@ for name in ('server/read_batch.py', 'tests/python/test_read_batch.py'):
     check(f'{name} has no long dash', chr(0x2014) not in s and chr(0x2013) not in s)
 
 print()
-print(('FAIL - ' + str(len(fails)) + ' check(s)') if fails else 'PASS - test_read_batch')
-raise SystemExit(1 if fails else 0)
+print(('FAIL - ' + str(len(failures)) + ' check(s)') if failures else 'PASS - test_read_batch')
+raise SystemExit(1 if failures else 0)

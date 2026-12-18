@@ -1,4 +1,5 @@
-"""The reminder store hands a pending job to another assistant (or back to Naota) on update.
+"""The reminder store hands a pending job to another assistant (or back to
+Naota) on update.
 
 Expected:
   - update(agent=<slug>) stores the slug, the view shows it, other fields stay;
@@ -8,8 +9,7 @@ Expected:
   - the /reminders/update route takes an `agent` form field and passes it on.
 
 Run:
-    python tests/python/test_reminder_agent_handoff.py
-"""
+    python tests/python/test_reminder_agent_handoff.py"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
 import inspect
@@ -27,30 +27,30 @@ once_ledger.configure(
     Path(tempfile.mkdtemp(prefix='naota-reminder-agent-ledger-')) / 'ledger.sqlite3'
 )
 
-fails = []
+failures = []
 brain = Path(tempfile.mkdtemp(prefix='naota-reminder-agent-brain-'))
 
 
-def check(name, cond):
-    print(('ok   ' if cond else 'FAIL ') + name)
-    if not cond:
-        fails.append(name)
+def expect(label, passed):
+    print(('ok   ' if passed else 'FAIL ') + label)
+    if not passed:
+        failures.append(label)
 
 
-def atomic_write(path, text):
+def write_atomically(path, text):
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text, encoding='utf-8')
 
 
-async def fake_send(chat_id, text, viec=None, web='', brain='', dedup=''):
+async def stub_send(chat_id, text, viec=None, web='', brain='', dedup=''):
     return True, ''
 
 
 deps = reminders.RemindersDeps(
     brain_root=lambda _brain: str(brain),
-    atomic_write_text=atomic_write,
-    send_telegram=fake_send,
+    atomic_write_text=write_atomically,
+    send_telegram=stub_send,
     build_system_prompt=lambda _brain: '',
     aux_model=lambda: None,
     safe_tools=[],
@@ -69,42 +69,42 @@ rem = feature._create(
     allow_no_channel=True,
 )
 rid = rem['id']
-check('a new job runs as Naota', not rem.get('agent'))
+expect('a new job runs as Naota', not rem.get('agent'))
 
 out = feature.update('b', rid, agent='sales-helper')
-check('agent is stored and shown', out['ok'] and out['reminder']['agent'] == 'sales-helper')
-check(
+expect('agent is stored and shown', out['ok'] and out['reminder']['agent'] == 'sales-helper')
+expect(
     'other fields stay',
     out['reminder']['chat_id'] == 'web:s1' and out['reminder']['cron'] == '0 9 * * *',
 )
 
 out = feature.update('b', rid, label='Care 2')
-check(
+expect(
     'an update without agent keeps the assistant',
     out['ok'] and out['reminder']['agent'] == 'sales-helper',
 )
 
 out = feature.update('b', rid, agent='../etc/passwd')
-check('a path is refused', not out['ok'] and out['error'])
-check('and nothing changed', feature.live_views('b')[0]['agent'] == 'sales-helper')
+expect('a path is refused', not out['ok'] and out['error'])
+expect('and nothing changed', feature.live_views('b')[0]['agent'] == 'sales-helper')
 
-check('AGENT_CLEAR can never be a real slug', reminders.agent_slug(reminders.AGENT_CLEAR) == '')
+expect('AGENT_CLEAR can never be a real slug', reminders.agent_slug(reminders.AGENT_CLEAR) == '')
 out = feature.update('b', rid, agent='none')
-check(
+expect(
     "an assistant named 'none' is assigned, not read as clear",
     out['ok'] and out['reminder']['agent'] == 'none',
 )
 
 out = feature.update('b', rid, agent=reminders.AGENT_CLEAR)
-check('AGENT_CLEAR gives the job back to Naota', out['ok'] and out['reminder']['agent'] == '')
+expect('AGENT_CLEAR gives the job back to Naota', out['ok'] and out['reminder']['agent'] == '')
 
 src = inspect.getsource(reminders.RemindersFeature)
-check(
+expect(
     'the route takes an agent form field',
     'agent: str = Form(None)' in src and 'agent=agent)' in src,
 )
 
-if fails:
-    print(f'\nFAIL - {len(fails)}: {fails}')
+if failures:
+    print(f'\nFAIL - {len(failures)}: {failures}')
     sys.exit(1)
 print('\nOK - test_reminder_agent_handoff')
