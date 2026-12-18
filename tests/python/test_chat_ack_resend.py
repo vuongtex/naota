@@ -1,21 +1,19 @@
-"""A typed message is confirmed by the server, and a resend after a dead socket
-never runs twice.
+"""The server confirms each typed message, and resending one after a dead socket is harmless.
 
     python tests/run.py chat_ack_resend      (no network)
 
-on the phone, type, Enter, it spins, swipe to another app, and on return the
-whole exchange is gone, not even in History; only sometimes. The phone had let
-the socket die while the page still saw it OPEN, so the message went nowhere and
-the resync redrew the chat without it.
+The bug this guards: on a phone, the user types, presses Enter, sees the spinner, switches
+to another app, and on coming back the exchange has vanished, not even in History, and only
+some of the time. The phone had silently killed the socket while the page still believed it
+was OPEN; the message went nowhere and the resync redrew the chat without it.
 
-Pinned here:
-  1. The server answers `chat_ack` once it has stored a message that carries
-     `client_msg_id`.
-  2. The same `client_msg_id` again (the page resends on the next socket) is
-     acked as `dup` and starts no second turn.
-  3. The page holds each typed message until its ack, resends it from `hello`,
-     drops a socket that gave no ack, and keeps showing a held message when the
-     chat is redrawn from the server.
+What is locked in:
+  1. Once a message carrying `client_msg_id` is stored, the server replies `chat_ack`.
+  2. The same `client_msg_id` arriving again (the page resends on its next socket) is acked
+     with `dup` and never starts a second turn.
+  3. The page keeps every typed message until it is acked, resends from `hello`, abandons
+     a socket that never acked, and still shows a pending message when the chat is redrawn
+     from server data.
 """
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
@@ -34,11 +32,13 @@ APP = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
 
 
 class _ScriptedWebSocket:
+    """Delivers a fixed list of client payloads, records replies, then disconnects."""
+
     cookies = {}
 
     def __init__(self, payloads, gap=0.0) -> None:
-        self._payloads = [json.dumps(payload) for payload in payloads]
-        self._gap = gap
+        self._queued = [json.dumps(payload) for payload in payloads]
+        self._delay = gap
         self.sent = []
 
     async def accept(self) -> None:
@@ -51,51 +51,73 @@ class _ScriptedWebSocket:
         self.sent.append(json.loads(value))
 
     async def receive_text(self):
-        if self._payloads:
-            if self._gap:
-                await asyncio.sleep(self._gap)
-            return self._payloads.pop(0)
-        raise WebSocketDisconnect()
+        if not self._queued:
+            raise WebSocketDisconnect()
+        if self._delay:
+            await asyncio.sleep(self._delay)
+        return self._queued.pop(0)
+
+
+async def _do_nothing(*_args, **_kwargs) -> None:
+    return
+
+
+async def _never_compact(*_args, **_kwargs):
+    return False
 
 
 def _stub_turn(monkeypatch, runtime, store, calls) -> None:
-    patch_attr = monkeypatch.setattr
-    patch_attr(main, '_CHAT_RUNTIME', runtime)
-    patch_attr(main, 'get_store', lambda: store)
-    patch_attr(main.cfgmod, 'gate_active', lambda: False)
-    patch_attr(main.cfgmod, 'read_settings', lambda: {'model': {}})
-    patch_attr(main, '_chat_provider', lambda _cfg: ('openrouter', 'api', 'test-key', 'test-model'))
-    patch_attr(main, '_reasoning_level', lambda _cfg: 'off')
-    patch_attr(main, 'build_system_prompt', lambda _brain, **_kw: 'system')
-    patch_attr(main.channel_context, 'build_channel_block', lambda *a, **k: '')
-    patch_attr(main, 'claude_engine', lambda **_kwargs: SimpleNamespace(session_id=None))
-    patch_attr(main, 'log_conversation', lambda *a, **k: None)
-    patch_attr(main.usage_store, 'record', lambda *a, **k: None)
+    """Swap out everything a chat turn touches so only the ack bookkeeping is real."""
 
-    async def nothing(*_args, **_kwargs) -> None:
-        return
-
-    async def no_compact(*_args, **_kwargs):
-        return False
-
-    async def fake_stream(*_args, **_kwargs):
+    async def counting_stream(*_args, **_kwargs):
         calls.append(1)
 
-        async def events():
+        async def one_reply():
             await asyncio.sleep(0.02)
             yield {'type': 'text', 'content': 'answer'}
 
-        return events()
+        return one_reply()
 
-    patch_attr(main, '_schedule_cancel_action', nothing)
-    patch_attr(main, '_api_stream_mcp', fake_stream)
-    patch_attr(main.compaction, 'maybe_compact', no_compact)
-    patch_attr(main.learn_feature, 'enqueue', nothing)
+    provider = ('openrouter', 'api', 'test-key', 'test-model')
+    replacements = [
+        (main, '_CHAT_RUNTIME', runtime),
+        (main, 'get_store', lambda: store),
+        (main.cfgmod, 'gate_active', lambda: False),
+        (main.cfgmod, 'read_settings', lambda: {'model': {}}),
+        (main, '_chat_provider', lambda _cfg: provider),
+        (main, '_reasoning_level', lambda _cfg: 'off'),
+        (main, 'build_system_prompt', lambda _brain, **_kw: 'system'),
+        (main.channel_context, 'build_channel_block', lambda *a, **k: ''),
+        (main, 'claude_engine', lambda **_kwargs: SimpleNamespace(session_id=None)),
+        (main, 'log_conversation', lambda *a, **k: None),
+        (main.usage_store, 'record', lambda *a, **k: None),
+        (main, '_schedule_cancel_action', _do_nothing),
+        (main, '_api_stream_mcp', counting_stream),
+        (main.compaction, 'maybe_compact', _never_compact),
+        (main.learn_feature, 'enqueue', _do_nothing),
+    ]
+    for owner, attribute, replacement in replacements:
+        monkeypatch.setattr(owner, attribute, replacement)
+
+
+def _prepare(monkeypatch, tmp_path):
+    runtime = ChatRuntime()
+    store = SessionStore(tmp_path / 'conversations.db')
+    turn_calls = []
+    _stub_turn(monkeypatch, runtime, store, turn_calls)
+    return runtime, store, turn_calls
+
+
+def _user_message(text, session_id, client_id=None):
+    payload = {'message': text, 'brain': 'brain', 'session_id': session_id}
+    if client_id is not None:
+        payload['client_msg_id'] = client_id
+    return payload
 
 
 async def _wait(cond, limit_s=10.0):
-    end = time.monotonic() + limit_s
-    while time.monotonic() < end:
+    deadline = time.monotonic() + limit_s
+    while time.monotonic() < deadline:
         if cond():
             return True
         await asyncio.sleep(0.01)
@@ -106,75 +128,67 @@ def _acks(sock):
     return [frame for frame in sock.sent if frame.get('type') == 'chat_ack']
 
 
+def _roles(store, session_id):
+    return [stored['role'] for stored in store.get_messages(session_id)]
+
+
 def test_resend_is_acked_once_and_runs_once(monkeypatch, tmp_path) -> None:
     async def scenario() -> None:
-        runtime = ChatRuntime()
-        store = SessionStore(tmp_path / 'conversations.db')
-        calls = []
-        _stub_turn(monkeypatch, runtime, store, calls)
-        msg = {
-            'message': 'hello there',
-            'brain': 'brain',
-            'session_id': 's-ack',
-            'client_msg_id': 'c1',
-        }
+        runtime, store, turn_calls = _prepare(monkeypatch, tmp_path)
+        message = _user_message('hello there', 's-ack', 'c1')
 
-        first = _ScriptedWebSocket([msg])
-        await main.websocket_endpoint(first)
-        acks = _acks(first)
-        assert acks and acks[0]['client_msg_id'] == 'c1' and acks[0]['dup'] is False, first.sent
-        assert await _wait(
-            lambda: runtime.get_job('s-ack') is None and len(store.get_messages('s-ack')) >= 2
-        ), 'turn did not finish'
+        def turn_done():
+            return runtime.get_job('s-ack') is None and len(store.get_messages('s-ack')) >= 2
 
-        second = _ScriptedWebSocket([msg])
-        await main.websocket_endpoint(second)
-        acks = _acks(second)
-        assert acks and acks[0]['dup'] is True and acks[0]['running'] is False, second.sent
+        first_socket = _ScriptedWebSocket([message])
+        await main.websocket_endpoint(first_socket)
+        first_acks = _acks(first_socket)
+        assert (
+            first_acks and first_acks[0]['client_msg_id'] == 'c1' and first_acks[0]['dup'] is False
+        ), first_socket.sent
+        assert await _wait(turn_done), 'turn did not finish'
+
+        # The page reconnects and sends the very same message again.
+        retry_socket = _ScriptedWebSocket([message])
+        await main.websocket_endpoint(retry_socket)
+        retry_acks = _acks(retry_socket)
+        assert (
+            retry_acks and retry_acks[0]['dup'] is True and retry_acks[0]['running'] is False
+        ), retry_socket.sent
         await asyncio.sleep(0.05)
-        roles = [stored['role'] for stored in store.get_messages('s-ack')]
+        roles = _roles(store, 's-ack')
         assert roles == ['user', 'assistant'], roles
-        assert len(calls) == 1, 'the resend ran the turn a second time'
+        assert len(turn_calls) == 1, 'the resend ran the turn a second time'
 
     asyncio.run(scenario())
 
 
 def test_resend_while_running_is_dup_and_running(monkeypatch, tmp_path) -> None:
     async def scenario() -> None:
-        runtime = ChatRuntime()
-        store = SessionStore(tmp_path / 'conversations.db')
-        calls = []
-        _stub_turn(monkeypatch, runtime, store, calls)
-        msg = {
-            'message': 'long job',
-            'brain': 'brain',
-            'session_id': 's-run',
-            'client_msg_id': 'c2',
-        }
-        sock = _ScriptedWebSocket([msg, msg])
-        await main.websocket_endpoint(sock)
-        acks = _acks(sock)
-        assert [a['dup'] for a in acks] == [False, True], sock.sent
+        runtime, store, turn_calls = _prepare(monkeypatch, tmp_path)
+        message = _user_message('long job', 's-run', 'c2')
+        socket = _ScriptedWebSocket([message, message])
+        await main.websocket_endpoint(socket)
+
+        acks = _acks(socket)
+        assert [ack['dup'] for ack in acks] == [False, True], socket.sent
         assert acks[1]['running'] is True
-        assert not [
-            frame for frame in sock.sent if frame.get('type') == 'error'
-        ], 'a resend must not get the busy error'
+        error_frames = [frame for frame in socket.sent if frame.get('type') == 'error']
+        assert not error_frames, 'a resend must not get the busy error'
         assert await _wait(lambda: runtime.get_job('s-run') is None)
-        assert [stored['role'] for stored in store.get_messages('s-run')] == ['user', 'assistant']
-        assert len(calls) == 1
+        assert _roles(store, 's-run') == ['user', 'assistant']
+        assert len(turn_calls) == 1
 
     asyncio.run(scenario())
 
 
 def test_message_without_id_is_unchanged(monkeypatch, tmp_path) -> None:
     async def scenario() -> None:
-        runtime = ChatRuntime()
-        store = SessionStore(tmp_path / 'conversations.db')
-        calls = []
-        _stub_turn(monkeypatch, runtime, store, calls)
-        sock = _ScriptedWebSocket([{'message': 'no id', 'brain': 'brain', 'session_id': 's-old'}])
-        await main.websocket_endpoint(sock)
-        assert not _acks(sock)
+        runtime, store, _ = _prepare(monkeypatch, tmp_path)
+        socket = _ScriptedWebSocket([_user_message('no id', 's-old')])
+        await main.websocket_endpoint(socket)
+        # Older pages send no id; they get no ack but the turn runs as before.
+        assert not _acks(socket)
         assert await _wait(
             lambda: runtime.get_job('s-old') is None and len(store.get_messages('s-old')) >= 2
         )
@@ -182,30 +196,34 @@ def test_message_without_id_is_unchanged(monkeypatch, tmp_path) -> None:
     asyncio.run(scenario())
 
 
-def _fn(name):
-    idx = APP.index(f'function {name}(')
-    return APP[idx : APP.index('\n}\n', idx)]
+def _js_function(name):
+    """Source of a top-level function in app.js, from its header to the closing brace."""
+    start = APP.index(f'function {name}(')
+    return APP[start : APP.index('\n}\n', start)]
 
 
 def test_page_holds_and_resends_until_ack() -> None:
-    send = _fn('sendMessage')
-    assert 'payload.client_msg_id = newSid();' in send and '_trackUnacked(' in send
-    assert '_sendUnacked(_held)' in send and '_dropUnacked(_held.id)' in send
-    assert '_dropDeadSocket()' in _fn('_sendUnacked') and 'ACK_WAIT_MS' in _fn('_sendUnacked')
-    idx = APP.index('if (data.type === "hello") {')
-    hello = APP[idx : APP.index('guiTinDutMang();', idx)]
+    send_body = _js_function('sendMessage')
+    assert 'payload.client_msg_id = newSid();' in send_body and '_trackUnacked(' in send_body
+    assert '_sendUnacked(_held)' in send_body and '_dropUnacked(_held.id)' in send_body
+    resend_body = _js_function('_sendUnacked')
+    assert '_dropDeadSocket()' in resend_body and 'ACK_WAIT_MS' in resend_body
+
+    hello_start = APP.index('if (data.type === "hello") {')
+    hello_branch = APP[hello_start : APP.index('guiTinDutMang();', hello_start)]
+    # Running jobs are restored first, then held messages resent, then the spinner hidden.
     assert (
-        hello.index('(data.running || []).forEach')
-        < hello.index('_resendUnacked();')
-        < hello.index('hideActivity()')
+        hello_branch.index('(data.running || []).forEach')
+        < hello_branch.index('_resendUnacked();')
+        < hello_branch.index('hideActivity()')
     )
     assert 'if (data.type === "chat_ack") { _onChatAck(data); return; }' in APP
-    ack = _fn('_onChatAck')
-    assert '_dropUnacked(d.client_msg_id)' in ack and 'openStoredSession(sid)' in ack
-    assert '_drawUnacked(id, ds);' in _fn('_veLaiPhien')
-    assert '_unackedOverdue()' in _fn('_resumeSauNgu')
-    assert '_unacked.filter(u => u.sid !== sid)' in _fn('stopCurrent')
-    assert 'localStorage.setItem(UNACKED_KEY' in _fn('_saveUnacked')
+    ack_body = _js_function('_onChatAck')
+    assert '_dropUnacked(d.client_msg_id)' in ack_body and 'openStoredSession(sid)' in ack_body
+    assert '_drawUnacked(id, ds);' in _js_function('_veLaiPhien')
+    assert '_unackedOverdue()' in _js_function('_resumeSauNgu')
+    assert '_unacked.filter(u => u.sid !== sid)' in _js_function('stopCurrent')
+    assert 'localStorage.setItem(UNACKED_KEY' in _js_function('_saveUnacked')
 
 
 if __name__ == '__main__':
