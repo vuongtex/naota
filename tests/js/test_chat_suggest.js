@@ -781,7 +781,7 @@ const pause = () => new Promise((r) => setTimeout(r, WAIT * 4)); // longer than 
   // Owner, 2026-11-13, later still: "không cần hiện chữ tab đâu em, và nhớ phải giữ lại các nút khác".
   check(
     'no Tab chip on any screen: not made, not styled, no screen hands over its button row',
-    !SRC.includes('textContent = "Tab"') &&
+    !/textContent = ['"]Tab['"]/.test(SRC) &&
       !/sug-tab/.test(SRC + cssTab) &&
       !/chipHost/.test(SRC + app + teams),
   );
@@ -799,7 +799,7 @@ const pause = () => new Promise((r) => setTimeout(r, WAIT * 4)); // longer than 
       /^\n\.sug-go \{ display: inline-flex;[^}]*pointer-events: auto;[^}]*border: 0; background: none;/.test(
         go,
       ) &&
-      SRC.includes('goEl.title = tw("sug.use");'),
+      SRC.includes("arrowBtn.title = label('sug.use');"),
   );
   check(
     'the > is darker than the grey text and drawn with a heavy stroke',
@@ -905,10 +905,10 @@ const pause = () => new Promise((r) => setTimeout(r, WAIT * 4)); // longer than 
   check(
     "the suggestion layer is placed against the input's own row, which is made a positioned box first",
     draw.includes(
-      'if (host.style && getComputedStyle(host).position === "static") host.style.position = "relative";',
+      "if (row.style && getComputedStyle(row).position === 'static') row.style.position = 'relative';",
     ) &&
-      draw.indexOf('host.style.position = "relative"') <
-        draw.indexOf('ghost.style.top = (el.offsetTop + el.clientTop)'),
+      draw.indexOf("row.style.position = 'relative'") <
+        draw.indexOf('overlay.style.top = box.offsetTop + box.clientTop'),
   );
 
   // A pasted image over the grey suggestion: the attachment strip pushes the box down with no size
@@ -918,7 +918,7 @@ const pause = () => new Promise((r) => setTimeout(r, WAIT * 4)); // longer than 
     'a box pushed down with the same size moves the suggestion too: the observer keys on its place and watches the card',
     /offsetTop/.test(follow) &&
       /offsetLeft/.test(follow) &&
-      /ro\.observe\(el\.parentNode\)/.test(follow),
+      /ro\.observe\(box\.parentNode\)/.test(follow),
   );
 
   if (fails) {
