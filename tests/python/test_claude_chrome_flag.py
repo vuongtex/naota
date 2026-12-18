@@ -5,7 +5,8 @@ default" setting for Chrome and only adds the browser tools with `--chrome`.
 Naota passes the flag for owner chat turns when that setting is on and the CLI
 knows the flag; customer bots and gated background runs never get it.
 
-    python tests/run.py claude_chrome"""
+    python tests/run.py claude_chrome
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json, os, sys, tempfile

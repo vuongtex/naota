@@ -6,7 +6,8 @@ downloaded on the Tools page), so CI without a browser stays green. The Windows
 CI job runs it with the Chrome that windows-latest ships, and fails on a skip.
 With one: the browser starts over the pipe, frames arrive, Vietnamese text lands
 as typed, a cookie set in the private context never reaches the profile on disk,
-and stopping leaves no process behind."""
+and stopping leaves no process behind.
+"""
 
 import _paths  # noqa: F401
 import asyncio, http.server, json, os, struct, threading

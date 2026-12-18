@@ -13,7 +13,8 @@ File này khoá lại phần khó nhất của cách đọc tiếp - đếm cho 
   - file teo lại (log bị dọn/xoay vòng) thì quét lại trọn, không cộng nhầm lên số cũ.
 
 Chạy:
-    python tests/run.py chi_so_token_doc_tiep"""
+    python tests/run.py chi_so_token_doc_tiep
+"""
 
 import _paths  # noqa: F401
 import json, os, sys, tempfile

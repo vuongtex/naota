@@ -1,5 +1,5 @@
-"""Chat Codex cũ mất rollout cục bộ thì dựng lại ngữ cảnh từ lịch sử, không báo
-lỗi mãi.
+"""Chat Codex cũ mất rollout cục bộ thì dựng lại ngữ cảnh từ lịch sử, không báo lỗi
+mãi.
 
     python tests/run.py codex_mat_rollout      (KHÔNG mạng, Codex giả)
 
@@ -19,7 +19,8 @@ chỉ ra:
   - chỉ khi lượt này THẬT SỰ resume (có thread cũ), chat mới thì không;
   - lỗi đăng nhập, hạn mức, mạng, model không bị coi là mất rollout (tránh chạy lại vô ích).
   Việc dựng lại đúng một lần nằm ở caller (`_consume_codex`, `_nuot_codex`): lượt dựng lại không
-  còn thread cũ nên không thể lặp."""
+  còn thread cũ nên không thể lặp.
+"""
 
 import _paths  # noqa: F401
 import asyncio, json, sys, tempfile

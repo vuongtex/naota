@@ -136,16 +136,9 @@ def test_collapsing_never_edits_an_signal_another_screen_holds() -> None:
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không
-    # gọi pytest. Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 -
-    # test "xanh" mà chưa từng chạy một assertion nào. Bảy file từng ở tình
-    # trạng đó, và bốn assertion trong số chúng đang ĐỎ mà không ai biết (xem
-    # CHANGELOG 0.13.2).
-    import sys
-
     try:
-        import pytest
+        import pytest as _pytest_mod
     except ImportError:
         print('bỏ qua: chưa cài pytest')
         raise SystemExit(0)
-    raise SystemExit(pytest.main([__file__, '-q']))
+    raise SystemExit(_pytest_mod.main([__file__, '-q']))

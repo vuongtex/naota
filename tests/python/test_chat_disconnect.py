@@ -1,35 +1,36 @@
 import _paths  # noqa: F401
 import asyncio, json, time
-from types import SimpleNamespace
-
-from fastapi import WebSocketDisconnect
 
 import main
 from chat_runtime import ChatRuntime
+from fastapi import WebSocketDisconnect
 from sessions import SessionStore
+from types import SimpleNamespace
 
 
-class _DisconnectingWebSocket:
-    cookies = {}
+class _ClientThatHangsUp:
+    """A websocket peer that sends one message, then drops the connection."""
 
-    def __init__(self, payload) -> None:
-        self._payload = json.dumps(payload)
-        self.sent = []
+    cookies: dict = {}
+
+    def __init__(self, first_message) -> None:
+        self._pending = json.dumps(first_message)
+        self.sent: list = []
 
     async def accept(self) -> None:
-        pass
+        return None
 
     async def close(self, code=None) -> None:
-        pass
+        return None
 
     async def send_text(self, value) -> None:
         self.sent.append(json.loads(value))
 
     async def receive_text(self):
-        if self._payload is not None:
-            value, self._payload = self._payload, None
-            return value
-        raise WebSocketDisconnect()
+        if self._pending is None:
+            raise WebSocketDisconnect()
+        taken, self._pending = self._pending, None
+        return taken
 
 
 def test_live_socket_drop_link_does_not_abort_round(monkeypatch, tmp_path) -> None:
@@ -38,7 +39,7 @@ def test_live_socket_drop_link_does_not_abort_round(monkeypatch, tmp_path) -> No
     async def situation() -> None:
         rt_core = ChatRuntime()
         repo = SessionStore(tmp_path / 'conversations.db')
-        sock = _DisconnectingWebSocket(
+        sock = _ClientThatHangsUp(
             {
                 'message': 'lam tiep khi dong tab',
                 'brain': 'brain',
@@ -64,26 +65,26 @@ def test_live_socket_drop_link_does_not_abort_round(monkeypatch, tmp_path) -> No
         patch_attr(main, 'log_conversation', lambda *a, **k: None)
         patch_attr(main.usage_store, 'record', lambda *a, **k: None)
 
-        async def no_timetable(*_args, **_kwargs) -> None:
-            return None
+        async def skip_cancel_schedule(*_args, **_kwargs) -> None:
+            pass
 
-        async def no_shrink(*_args, **_kwargs):
+        async def skip_compaction(*_args, **_kwargs):
             return False
 
-        async def no_study(*_args, **_kwargs) -> None:
-            return None
+        async def skip_learning(*_args, **_kwargs) -> None:
+            ...
 
         async def stub_flow(*_args, **_kwargs):
             async def frames():
-                await asyncio.sleep(0.03)
+                await asyncio.sleep(0.030)
                 yield {'type': 'text', 'content': 'ket qua nen'}
 
             return frames()
 
-        patch_attr(main, '_schedule_cancel_action', no_timetable)
+        patch_attr(main, '_schedule_cancel_action', skip_cancel_schedule)
         patch_attr(main, '_api_stream_mcp', stub_flow)
-        patch_attr(main.compaction, 'maybe_compact', no_shrink)
-        patch_attr(main.learn_feature, 'enqueue', no_study)
+        patch_attr(main.compaction, 'maybe_compact', skip_compaction)
+        patch_attr(main.learn_feature, 'enqueue', skip_learning)
 
         await main.websocket_endpoint(sock)
 
@@ -98,19 +99,19 @@ def test_live_socket_drop_link_does_not_abort_round(monkeypatch, tmp_path) -> No
         # lần "CI chập chờn" không ai lần ra. Trần rộng KHÔNG làm test chậm
         # đi: xong sớm là thoát sớm. Và nó vẫn bắt được lỗi thật - việc nền
         # chết hẳn thì hết 10 giây vẫn không xong, test đỏ kèm lý do.
-        async def cho_xong_fn(dieu_kien_val, tran_s_val=10.0):
-            het_val = time.monotonic() + tran_s_val
-            while time.monotonic() < het_val:
-                if dieu_kien_val():
+        async def wait_until(is_done, ceiling_s=10.0):
+            give_up_at = time.monotonic() + ceiling_s
+            while time.monotonic() < give_up_at:
+                if is_done():
                     return True
-                await asyncio.sleep(0.01)
-            return dieu_kien_val()
+                await asyncio.sleep(0.010)
+            return is_done()
 
-        xong_val = await cho_xong_fn(
+        finished = await wait_until(
             lambda: rt_core.get_job('session-background') is None
             and len(repo.get_messages('session-background')) >= 2
         )
-        assert xong_val, 'việc nền không chạy xong trong 10 giây'
+        assert finished, 'việc nền không chạy xong trong 10 giây'
 
         notes = repo.get_messages('session-background')
         assert [mat['role'] for mat in notes] == ['user', 'assistant']
@@ -126,11 +127,9 @@ if __name__ == '__main__':
     # test "xanh" mà chưa từng chạy một assertion nào. Bảy file từng ở tình
     # trạng đó, và bốn assertion trong số chúng đang ĐỎ mà không ai biết (xem
     # CHANGELOG).
-    import sys
-
     try:
-        import pytest
+        import pytest as _pytest_mod
     except ImportError:
         print('bỏ qua: chưa cài pytest')
         raise SystemExit(0)
-    raise SystemExit(pytest.main([__file__, '-q']))
+    raise SystemExit(_pytest_mod.main([__file__, '-q']))

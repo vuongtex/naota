@@ -13,7 +13,8 @@ hai tài khoản:
   1. tài khoản 1 hết lượt ngay từ đầu -> lượt chạy lại bằng tài khoản 2, người dùng không thấy lỗi;
   2. tài khoản 1 viết dở rồi hết lượt -> giữ câu trả lời dở, có thẻ "Chạy lại" (không tự chạy);
   3. tài khoản 1 gọi công cụ rồi hết lượt -> không chạy lại bằng đường khác;
-và kiểm hàm chọn đường kế tiếp, lượt Telegram, cùng dây nối trong mã nguồn."""
+và kiểm hàm chọn đường kế tiếp, lượt Telegram, cùng dây nối trong mã nguồn.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, json, os, sys, tempfile
@@ -70,8 +71,8 @@ class _WSGia:
 
 
 def _codex_gia_fn(kich_ban_val):
-    """CodexCLI giả: tài khoản 1 (không có codex_home) chạy `kich_ban`, tài
-    khoản 2 trả lời trọn."""
+    """CodexCLI giả: tài khoản 1 (không có codex_home) chạy `kich_ban`, tài khoản 2
+    trả lời trọn."""
     chay_val = []
 
     class _CodexGia:

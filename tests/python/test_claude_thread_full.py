@@ -11,7 +11,8 @@ lost thread: the session id goes, the result is not an answer, and the caller
 primes a new thread from the saved history (the path a lost thread already
 took). It never reaches a customer as a reply. claude_sdk_engine.py is pinned by
 the native qualification evidence, so this lives in claude_thread_full.py, a
-wrapper on its `map_message`."""
+wrapper on its `map_message`.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 

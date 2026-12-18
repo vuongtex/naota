@@ -1,5 +1,4 @@
-"""A completed Claude response must not wait forever for the CLI result
-envelope."""
+"""Scope: A completed Claude response must not wait forever for the CLI result envelope."""
 
 import _paths  # noqa: F401
 import asyncio, os, tempfile

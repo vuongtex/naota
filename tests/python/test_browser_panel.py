@@ -9,7 +9,8 @@ the page size per mode, the addresses a page can never reach, the frame flow
 stops), the cookie hand-over with the Cookies vault, downloads that only ever
 delete under attachments/browser/, and the rule that every endpoint needs a real
 dashboard sign-in. test_browser_panel_smoke.py runs a real Chromium when one is
-installed."""
+installed.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio, base64, json, os, struct, time
@@ -469,10 +470,10 @@ def _stored_fn(val, lid_val):
 def test_each_web_site_gets_only_its_own_auth_in_and_persisting_back_keeps_the_alternate_web_sites(
     tmp_path,
 ) -> None:
-    """Shop 1 holds shopee.vn; Shop 2 holds shopee.vn and zalo.me. Shopee is
-    picked from Shop 1, so Shop 2's Shopee cookie must not reach the browser,
-    and saving back must neither give Shop 1 Shop 2's session nor strip Shop 2
-    of the site it was not linked for."""
+    """Shop 1 holds shopee.vn; Shop 2 holds shopee.vn and zalo.me. Shopee is picked
+    from Shop 1, so Shop 2's Shopee cookie must not reach the browser, and
+    saving back must neither give Shop 1 Shop 2's session nor strip Shop 2 of
+    the site it was not linked for."""
     val = _archive(tmp_path)
     single = val.create_from_cookies(
         'Shop 1', lv.from_browser([_ck_fn('SPC_EC', 'SHOP1', '.shopee.vn')])
@@ -617,8 +618,8 @@ def test_on_win_the_web_client_rests_in_a_work_that_ends_with_naota(tmp_path, mo
 def test_on_win_a_begin_that_breaks_earlier_devtools_is_worded_and_purged_up(
     tmp_path, monkeypatch
 ) -> None:
-    """Windows waits for DevToolsActivePort by the clock (a cold first start
-    took over ten seconds on a CI runner). A browser that exits first, or never
+    """Windows waits for DevToolsActivePort by the clock (a cold first start took
+    over ten seconds on a CI runner). A browser that exits first, or never
     writes the port, ends as a worded start_failed with its stderr, the job
     closed and its folders gone, never as a bare CdpError, and the cause itself
     is in the owner's language."""
@@ -686,8 +687,8 @@ def test_the_work_aids_do_nothing_disabled_win() -> None:
 
 
 class SlowNavConn(FakeConn):
-    """Page.navigate answers only once `release` is set, like a site that is
-    slow to respond."""
+    """Page.navigate answers only once `release` is set, like a site that is slow
+    to respond."""
 
     def __init__(self) -> None:
         super().__init__()

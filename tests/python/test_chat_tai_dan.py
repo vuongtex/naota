@@ -8,13 +8,15 @@ khựng vài giây rồi hay đứng lưng chừng thay vì rơi xuống câu tr
 
 Hai chỗ dễ làm sai, và test này canh đúng hai chỗ đó:
 
-1. `limit` PHẢI không bắt buộc. Rất nhiều đường khác trong server vẫn gọi get_messages để
-   dựng ngữ cảnh cho engine; đổi mặc định thành "chỉ 30 tin cuối" là im lặng cắt trí nhớ
-   của Naota giữa cuộc mà không ai thấy lỗi nào.
+1. `limit` PHẢI không bắt buộc. Rất nhiều đường khác trong server vẫn gọi
+   get_messages để dựng ngữ cảnh cho engine; đổi mặc định thành "chỉ 30 tin
+   cuối" là im lặng cắt trí nhớ của Naota giữa cuộc mà không ai thấy lỗi nào.
 
-2. Con trỏ phải là CẶP (ts, id) chứ không chỉ mỗi id. Thứ tự hiển thị là `ORDER BY ts, id`,
-   mà tin ghi bù (bot, việc nền) có id lớn trong khi mốc giờ nhỏ. Con trỏ chỉ có id sẽ nhảy
-   cóc qua vài tin hoặc trả lại tin đã hiện - cả hai đều lặng thinh."""
+2. Con trỏ phải là CẶP (ts, id) chứ không chỉ mỗi id. Thứ tự hiển thị là `ORDER
+   BY ts, id`, mà tin ghi bù (bot, việc nền) có id lớn trong khi mốc giờ nhỏ.
+   Con trỏ chỉ có id sẽ nhảy cóc qua vài tin hoặc trả lại tin đã hiện - cả hai
+   đều lặng thinh.
+"""
 
 import _paths  # noqa: F401
 import os, sys, tempfile

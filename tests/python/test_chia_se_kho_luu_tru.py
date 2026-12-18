@@ -14,15 +14,17 @@ như mọi trang dashboard do AI viết đều làm.
 
 Ba điểm đáng canh, vì cả ba đều có cách làm sai trông hợp lý hơn:
 
-1. CHỖ CHÈN. Bản vá phải chạy TRƯỚC mọi script của trang. Nhét trước `<!doctype>` là trình
-   duyệt rơi vào chế độ quirks và bố cục của người ta vỡ - đổi một lỗi lấy một lỗi khác.
+1. CHỖ CHÈN. Bản vá phải chạy TRƯỚC mọi script của trang. Nhét trước
+   `<!doctype>` là trình duyệt rơi vào chế độ quirks và bố cục của người ta vỡ -
+   đổi một lỗi lấy một lỗi khác.
 
-2. CHỈ VÁ KHI CẦN. Trang mở ở nơi có kho thật thì phải giữ kho thật, không thì dữ liệu người
-   ta đã lưu bỗng biến mất sau một bản cập nhật.
+2. CHỈ VÁ KHI CẦN. Trang mở ở nơi có kho thật thì phải giữ kho thật, không thì
+   dữ liệu người ta đã lưu bỗng biến mất sau một bản cập nhật.
 
-3. KHÔNG NỚI LỚP CÁCH LY. Cách "dễ" là thêm `allow-same-origin` vào CSP; làm thế là gỡ đúng
-   cái chốt khiến Naota dám phục vụ HTML người dùng viết trên cùng tên miền với dashboard.
-   Test này khoá chuyện đó lại."""
+3. KHÔNG NỚI LỚP CÁCH LY. Cách "dễ" là thêm `allow-same-origin` vào CSP; làm thế
+   là gỡ đúng cái chốt khiến Naota dám phục vụ HTML người dùng viết trên cùng
+   tên miền với dashboard. Test này khoá chuyện đó lại.
+"""
 
 import _paths  # noqa: F401
 import os, tempfile

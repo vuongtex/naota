@@ -1,5 +1,5 @@
-"""Claude Code installed but not signed in never stands in front of a card that
-can run.
+"""Claude Code installed but not signed in never stands in front of a card that can
+run.
 
     python tests/run.py claude_not_signed_in_route     (no network, no real CLI)
 
@@ -19,7 +19,8 @@ Covered here:
   4. the saved MAIN stands aside to the first card that can run, keeps that memory over MAIN's model saves, gives
      the top back once Claude Code signs in, and forgets it when the owner puts another card on top;
   5. the composer chip says "not signed in", never "lost its sign-in", for a Claude Code that never was;
-  6. a channel turn that fell through to Claude Code never posts its "Not logged in" line as an answer."""
+  6. a channel turn that fell through to Claude Code never posts its "Not logged in" line as an answer.
+"""
 
 import _paths  # noqa: F401
 import asyncio, json, os, sys, tempfile, time
@@ -49,8 +50,8 @@ def verify(name, predicate, additional='') -> None:
 
 
 def _term(connected_val, elapsed_age=0.0, unrecognized=False) -> None:
-    """What `claude auth status` last said about account 1, as auth_status
-    leaves it in its cache."""
+    """What `claude auth status` last said about account 1, as auth_status leaves
+    it in its cache."""
     if connected_val is None and not unrecognized:
         claude_cli.auth_quen_cache()
         return

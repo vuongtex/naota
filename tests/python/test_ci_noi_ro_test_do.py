@@ -28,7 +28,8 @@ outside packages `import main` loads, which is better still when the goal allows
 it.
 
 Test này ghim cả hai, vì cả hai đều là loại rất dễ bị lặng lẽ rút gọn lại lúc
-dọn code."""
+dọn code.
+"""
 
 from _paths import ROOT  # noqa: E402,F401
 import re

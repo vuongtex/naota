@@ -253,14 +253,9 @@ def test_damaged_catalog_reg_is_quarantined_and_regenerated(tmp_path) -> None:
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không
-    # gọi pytest. Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 -
-    # test "xanh" mà chưa từng chạy một assertion nào.
-    import sys
-
     try:
-        import pytest
+        import pytest as _pytest_mod
     except ImportError:
         print('bỏ qua: chưa cài pytest')
         raise SystemExit(0)
-    raise SystemExit(pytest.main([__file__, '-q']))
+    raise SystemExit(_pytest_mod.main([__file__, '-q']))

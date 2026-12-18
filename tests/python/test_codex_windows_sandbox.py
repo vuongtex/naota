@@ -1,5 +1,5 @@
-"""On Windows, Codex gets `windows.sandbox` so `--sandbox workspace-write`
-really allows writes.
+"""On Windows, Codex gets `windows.sandbox` so `--sandbox workspace-write` really
+allows writes.
 
     python tests/run.py codex_windows_sandbox
 
@@ -14,7 +14,8 @@ Pinned here (Windows is simulated, CI runs on Linux):
   1. Windows + a sandbox: both the `codex exec` argv and the `codex app-server` argv carry the override
   2. full access (no sandbox): no override
   3. not Windows: no override, argv as before
-  4. a `[windows] sandbox` already in config.toml of that Codex home is kept (no override that would beat it)"""
+  4. a `[windows] sandbox` already in config.toml of that Codex home is kept (no override that would beat it)
+"""
 
 import _paths  # noqa: F401
 import os, tempfile

@@ -7,7 +7,8 @@ giữ:
   - Dừng là dừng CẢ NHÓM (dev server hay đẻ tiến trình con; giết mỗi cha là để con mồ côi).
   - Có trần số tiến trình mỗi phiên.
   - Xoá phiên thì mọi tiến trình nền của nó chết theo, thư mục trạng thái bị dọn.
-  - Phiên này không thấy, không dừng được tiến trình của phiên khác."""
+  - Phiên này không thấy, không dừng được tiến trình của phiên khác.
+"""
 
 import _paths  # noqa: F401
 import os, sys, tempfile, time
@@ -76,9 +77,9 @@ time.sleep(0.5)
 
 
 def thanh_vien_song_fn(pgid_val):
-    """Tiến trình còn CHẠY trong nhóm (bỏ qua zombie: trong container, init
-    không phải lúc nào cũng gặt con mồ côi, nhưng zombie là đã chết). Dùng
-    /proc; máy không có /proc thì None."""
+    """Tiến trình còn CHẠY trong nhóm (bỏ qua zombie: trong container, init không
+    phải lúc nào cũng gặt con mồ côi, nhưng zombie là đã chết). Dùng /proc; máy
+    không có /proc thì None."""
     if not Path('/proc').is_dir():
         return None
     ra_val = []

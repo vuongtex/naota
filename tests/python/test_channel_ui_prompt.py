@@ -1,5 +1,5 @@
-"""Khối kênh web dặn model về naota_ui / naota_app_*, và tiêu đề hội thoại lột
-khối ngữ cảnh UI.
+"""Khối kênh web dặn model về naota_ui / naota_app_*, và tiêu đề hội thoại lột khối
+ngữ cảnh UI.
 
     python tests/run.py channel_ui_prompt
 
@@ -7,7 +7,8 @@ Voice V1 chỉ thêm prompt ở khối KÊNH WEB (dashboard). Telegram không nh
 dòng điều khiển dashboard: ở đó không có dashboard nào để mở, dặn thêm chỉ tốn
 token và dễ khiến model gọi nhầm. Khối `[NGỮ CẢNH GIAO DIỆN: ...]` do dashboard
 chèn trước câu hỏi phải bị lột khỏi tiêu đề hội thoại, cùng cách với khối FILE
-ĐANG MỞ (bug lặp lại nếu quên)."""
+ĐANG MỞ (bug lặp lại nếu quên).
+"""
 
 import _paths  # noqa: F401
 import os, tempfile

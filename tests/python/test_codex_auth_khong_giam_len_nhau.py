@@ -19,7 +19,8 @@ ngay khi nó được dùng, nên:
 log out and sign in again" (xem CHANGELOG và test_connect_health.py).
 
 Test này chạy THẬT openai_oauth với CODEX_HOME trỏ vào thư mục tạm, không chạm
-mạng."""
+mạng.
+"""
 
 import _paths  # noqa: F401
 import base64, json, os, sys, tempfile, time

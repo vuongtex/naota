@@ -7,7 +7,8 @@ An Auto goal whose background engine was ChatGPT (Codex) never ran:
 `aux_engine.strip_tools` only wiped Codex's MCP, so Codex kept its shell. The
 group turn already had a tested text-only recipe for Codex (team_engine). That
 recipe now lives in `claude_cli` and is shared: `strip_tools` applies it, and
-the Resonance gate accepts a Codex link only while `codex_is_text_only` holds."""
+the Resonance gate accepts a Codex link only while `codex_is_text_only` holds.
+"""
 
 from _paths import ROOT, SERVER  # noqa: F401
 import copy, os, tempfile, types

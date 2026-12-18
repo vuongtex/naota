@@ -1,5 +1,5 @@
-"""Claude Code phải MỒI LẠI từ SQLite ở MỌI ca mạch trống, không riêng ca xoay
-chủ động.
+"""Claude Code phải MỒI LẠI từ SQLite ở MỌI ca mạch trống, không riêng ca xoay chủ
+động.
 
     python tests/run.py moi_lai_mach
 
@@ -17,7 +17,8 @@ trong khi mạch còn trống ở BA ca khác:
 Codex (9063) và Gemini (8914) đều mồi "khi không có mạch"; Claude Code là nhánh
 duy nhất gate theo "vừa xoay". Test này khoá bất biến CẤU TRÚC: điều kiện
 bootstrap của nhánh anthropic-cli phải là "mạch trống", để cả ba ca trên cùng
-được cứu."""
+được cứu.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import re, sys

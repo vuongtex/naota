@@ -6,7 +6,8 @@ The shared Codex profile is written with `X-Naota-Mode: full` (the chat path).
 Before the change a reminder, loop or Kanban job at suggest or auto that ran on
 Codex reached hub tools at full through that profile, while Grok and Antigravity
 already got the job's level. Now `aux_engine._build_codex` adds a per-process
-`-c` override, the same way the brain header is pinned."""
+`-c` override, the same way the brain header is pinned.
+"""
 
 import _paths  # noqa: F401
 import os, sys, tempfile

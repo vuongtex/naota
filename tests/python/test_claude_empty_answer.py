@@ -7,7 +7,8 @@ trả về - thử lại hoặc đổi model)". Claude Code had ended the turn c
 without writing any text (no tool call, no error): the model sometimes stops
 after its thinking alone. Naota now asks once more in the same thread; an error
 or a plan limit is never retried, and an answer that has words is never asked
-again."""
+again.
+"""
 
 import _paths  # noqa: F401
 import json, os, tempfile, time

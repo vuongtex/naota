@@ -1,7 +1,8 @@
 """Test khối B UX Kết nối: nhóm Google một cửa + wizard steps + dùng lại key
 client.
 
-Chạy: python tests/run.py connect_group"""
+Chạy: python tests/run.py connect_group
+"""
 
 import _paths  # noqa: F401
 import os, tempfile
@@ -65,8 +66,8 @@ phase_TEXT_MAX = 450
 
 
 def test_phases_dung_layout() -> None:
-    """Soi schema MỌI connector có steps (không chỉ nhóm Google) - thêm
-    connector mới có steps là tự động được kiểm."""
+    """Soi schema MỌI connector có steps (không chỉ nhóm Google) - thêm connector
+    mới có steps là tự động được kiểm."""
     for ch2 in mcp_catalog.public_catalog():
         phases = ch2.get('steps') or []
         if not phases:
@@ -96,8 +97,8 @@ def test_phases_dung_layout() -> None:
 
 
 def test_oauth_byo_co_buoc_redirect_fn() -> None:
-    """Connector oauth BYO phải có đúng MỘT bước chèn ô copy Redirect URI -
-    thiếu là user không biết dán gì, thừa là rối."""
+    """Connector oauth BYO phải có đúng MỘT bước chèn ô copy Redirect URI - thiếu
+    là user không biết dán gì, thừa là rối."""
     pc_val = _public_fn()
     for cid in ('google-calendar', 'gmail'):
         num = sum(1 for text_s in pc_val[cid]['steps'] if text_s.get('copy') == 'redirect')
@@ -105,9 +106,8 @@ def test_oauth_byo_co_buoc_redirect_fn() -> None:
 
 
 def test_phases_che_setup_thi_ref_khong_mat() -> None:
-    """Có steps là khối setup links cũ bị ẩn - mọi link trong setup phải xuất
-    hiện lại trong steps, không thì nút bị nuốt mất (từng suýt xảy ra với
-    Facebook)."""
+    """Có steps là khối setup links cũ bị ẩn - mọi link trong setup phải xuất hiện
+    lại trong steps, không thì nút bị nuốt mất (từng suýt xảy ra với Facebook)."""
     for ch2 in mcp_catalog.public_catalog():
         if not ch2.get('steps'):
             continue
@@ -119,8 +119,8 @@ def test_phases_che_setup_thi_ref_khong_mat() -> None:
 
 
 def test_public_directory_list_khong_lo_confidential_noi_bo() -> None:
-    """steps/group là trường hiển thị - không được kéo theo validate/arg_rules
-    nội bộ."""
+    """steps/group là trường hiển thị - không được kéo theo validate/arg_rules nội
+    bộ."""
     for ch2 in mcp_catalog.public_catalog():
         assert 'validate' not in ch2 and 'arg_rules' not in ch2
 
@@ -217,8 +217,8 @@ def test_recycle_from_calendar_into_analytics(monkeypatch) -> None:
 
 
 def test_recycle_declined_across_families(monkeypatch) -> None:
-    """The browser only names a connection: a donor of another family must not
-    pour its secret in."""
+    """The browser only names a connection: a donor of another family must not pour
+    its secret in."""
     _giver(
         monkeypatch,
         {'client_id': 'meta-app', 'client_secret': 'meta-secret'},
@@ -261,16 +261,9 @@ def test_giver_adapter_link_reads_the_real_connection() -> None:
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không
-    # gọi pytest. Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 -
-    # test "xanh" mà chưa từng chạy một assertion nào. Bảy file từng ở tình
-    # trạng đó, và bốn assertion trong số chúng đang ĐỎ mà không ai biết (xem
-    # CHANGELOG).
-    import sys
-
     try:
-        import pytest
+        import pytest as _pytest_mod
     except ImportError:
         print('bỏ qua: chưa cài pytest')
         raise SystemExit(0)
-    raise SystemExit(pytest.main([__file__, '-q']))
+    raise SystemExit(_pytest_mod.main([__file__, '-q']))

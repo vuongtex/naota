@@ -4,7 +4,8 @@
 
 Không cần API key, không chạm mạng (api_stream giả). Phủ: trim_history giữ run
 system dẫn đầu, migration cột compact cho DB cũ, seed_messages chèn tóm tắt,
-maybe_compact nén đúng ngưỡng + gộp tóm tắt cũ + không phá khi provider lỗi."""
+maybe_compact nén đúng ngưỡng + gộp tóm tắt cũ + không phá khi provider lỗi.
+"""
 
 import _paths  # noqa: F401
 import asyncio, os, sqlite3, sys, tempfile
@@ -210,9 +211,9 @@ async def prepare_tests_fn() -> None:
 
 
 async def memory_tests() -> None:
-    """compact_mem: nén lịch sử IN-MEMORY (phiên Telegram) - phần cũ vào tóm
-    tắt, KHÔNG cắt câm. Đây là cùng lớp lỗi mất ngữ cảnh đã vá cho dashboard,
-    nhưng cho nhánh giữ sess['or'] in RAM."""
+    """compact_mem: nén lịch sử IN-MEMORY (phiên Telegram) - phần cũ vào tóm tắt,
+    KHÔNG cắt câm. Đây là cùng lớp lỗi mất ngữ cảnh đã vá cho dashboard, nhưng
+    cho nhánh giữ sess['or'] in RAM."""
     top_sys = {'role': 'system', 'content': 'SYS+ident'}
 
     memory_invocations = []

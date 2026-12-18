@@ -24,7 +24,8 @@ lỗi này làm chính tính năng tiết kiệm token sinh ra rác. Bật lên 
 thà đừng bật.
 
 Object vẫn giữ nguyên trong CompileResult.output_contract cho trace đọc; chỉ
-phần ĐƯA CHO MODEL đổi sang lời. Máy đọc dữ liệu, model đọc chữ."""
+phần ĐƯA CHO MODEL đổi sang lời. Máy đọc dữ liệu, model đọc chữ.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os, sys, tempfile

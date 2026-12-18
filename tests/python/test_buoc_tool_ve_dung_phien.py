@@ -1,5 +1,4 @@
-"""Lượt Antigravity có gọi công cụ thì khung `tool_call` phải tới được khung
-chat.
+"""Lượt Antigravity có gọi công cụ thì khung `tool_call` phải tới được khung chat.
 
     python tests/run.py buoc_tool_ve_dung_phien
 
@@ -20,7 +19,8 @@ Gốc rễ thật nằm sâu hơn một tầng, ở bộ đọc sự kiện củ
 Giữ file này lại vì nó khoá NGUYÊN chuỗi cho đúng engine người dùng đang chạy:
 engine nhả sự kiện tool -> nhánh antigravity trong `_do_turn` -> khung ra
 WebSocket -> đủ trường để dashboard dựng được mạch bước. Một khâu đứt ở bất kỳ
-đâu trong chuỗi đó là test này đỏ."""
+đâu trong chuỗi đó là test này đỏ.
+"""
 
 import _paths  # noqa: F401
 import asyncio, json, os, sys, tempfile
@@ -50,8 +50,8 @@ def verify(name, predicate, add='') -> None:
 
 
 class _WSGia:
-    """Giống _WSGia của test_luot_chat_codex: ở lại nghe tới khi lượt chốt rồi
-    mới ngắt."""
+    """Giống _WSGia của test_luot_chat_codex: ở lại nghe tới khi lượt chốt rồi mới
+    ngắt."""
 
     cookies = {}
 
@@ -80,8 +80,8 @@ class _WSGia:
 
 
 class _AgyGia:
-    """Đủ bề mặt mà nhánh antigravity-cli trong _do_turn đụng tới, và CÓ gọi
-    công cụ."""
+    """Đủ bề mặt mà nhánh antigravity-cli trong _do_turn đụng tới, và CÓ gọi công
+    cụ."""
 
     def __init__(self, cwd=None, model=None, tag=None, instructions=None) -> None:
         self.session_id = None

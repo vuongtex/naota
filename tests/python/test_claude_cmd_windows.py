@@ -1,5 +1,5 @@
-"""Windows: the Claude Agent SDK must never be handed npm's claude.cmd shim. Run
-by hand / CI:
+"""Windows: the Claude Agent SDK must never be handed npm's claude.cmd shim. Run by
+hand / CI:
 
     python tests/run.py claude_cmd_windows
 
@@ -14,7 +14,8 @@ layout, native installer), the placeholder stub is skipped, a shim-only machine
 lets the SDK use its bundled binary, nothing changes off Windows, and both SDK
 call sites go through the one helper.
 
-Touches no network."""
+Touches no network.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os, sys, tempfile

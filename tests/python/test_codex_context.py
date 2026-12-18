@@ -3,7 +3,8 @@
 Chạy:
     python tests/run.py codex_context
 
-Không gọi mạng, không cần đăng nhập ChatGPT/Codex."""
+Không gọi mạng, không cần đăng nhập ChatGPT/Codex.
+"""
 
 import _paths  # noqa: F401
 import asyncio, json, os, sqlite3, sys, tempfile

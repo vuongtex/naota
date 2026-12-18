@@ -14,7 +14,8 @@ Pinned here, with no model and no network:
      turn the team dispatch check accepts (kenh=reminder, also kenh=kanban)
   2. hub off: no override (the profile has no hub entry, an override would be a broken half-entry)
   3. no profile: no override
-  4. no bound turn: no override, so a job nobody scheduled still cannot dispatch"""
+  4. no bound turn: no override, so a job nobody scheduled still cannot dispatch
+"""
 
 import _paths  # noqa: F401
 import os, tempfile

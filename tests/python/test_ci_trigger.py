@@ -2,16 +2,19 @@
 
 Ba dòng trong đó không phải chuyện thẩm mỹ, mỗi dòng bịt một khe hở KHÁC nhau:
 
-- `push` nghe `claude/**`: phiên Claude Code luôn đẩy commit lên nhánh TRƯỚC rồi mới mở PR.
-  Lúc đẩy thì chưa có PR nên `pull_request` không bắt, mà mở PR sau đó có lúc GitHub không
-  sinh run cho commit đã nằm sẵn. Thiếu dòng này là quay lại cảnh phải vào tab Actions bấm
-  tay mỗi lần, và có lần sót thật (0.49.x).
-- `pull_request`: PR từ fork KHÔNG sinh sự kiện `push` ở repo gốc. Repo đang có hơn 100 fork
-  nên bỏ dòng này là đóng CI với mọi đóng góp bên ngoài - đúng nhóm PR cần soi nhất.
-- `workflow_dispatch`: lối thoát để chạy lại một commit cũ mà không phải đẩy commit rác.
+- `push` nghe `claude/**`: phiên Claude Code luôn đẩy commit lên nhánh TRƯỚC rồi
+  mới mở PR. Lúc đẩy thì chưa có PR nên `pull_request` không bắt, mà mở PR sau
+  đó có lúc GitHub không sinh run cho commit đã nằm sẵn. Thiếu dòng này là quay
+  lại cảnh phải vào tab Actions bấm tay mỗi lần, và có lần sót thật (0.49.x).
+- `pull_request`: PR từ fork KHÔNG sinh sự kiện `push` ở repo gốc. Repo đang có
+  hơn 100 fork nên bỏ dòng này là đóng CI với mọi đóng góp bên ngoài - đúng nhóm
+  PR cần soi nhất.
+- `workflow_dispatch`: lối thoát để chạy lại một commit cũ mà không phải đẩy
+  commit rác.
 
 Test này KHÔNG parse YAML bằng thư viện ngoài (CI chỉ cài requirements.txt +
-pytest), chỉ đọc thô khối `on:` - đủ để bắt việc xoá nhầm."""
+pytest), chỉ đọc thô khối `on:` - đủ để bắt việc xoá nhầm.
+"""
 
 import re  # noqa: E402
 from _paths import ROOT  # noqa: E402,F401

@@ -15,7 +15,8 @@ lies in that message, both covered here:
      and never recorded whether `claude` reached the hub at all, so the message could not tell
      "hub too slow" from "claude never got that far (login, network, update)".
 
-The hub-side trace lives in `hub_trace`, the diagnosis in `claude_sdk_engine`."""
+The hub-side trace lives in `hub_trace`, the diagnosis in `claude_sdk_engine`.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, contextlib, io, os, re, sys, time

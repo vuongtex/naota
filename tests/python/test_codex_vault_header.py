@@ -1,5 +1,4 @@
-"""Hồi quy: header X-Naota-Vault mà Naota gắn cho Codex phải THẬT SỰ tới được
-hub.
+"""Hồi quy: header X-Naota-Vault mà Naota gắn cho Codex phải THẬT SỰ tới được hub.
 
 Sự cố: dashboard đang ở brain "My Second Brain", lệnh xem trước đơn TTS lại chạy
 trên brain "Minh Thư Trần". Kết nối không có lỗi gì (mcp_store là toàn cục). Hub
@@ -18,7 +17,8 @@ Phép thử này mô phỏng đúng hai bước đó thay vì chỉ kiểm chu�
 trong argv, vì phép kiểm cũ (`test_tool_reliability`) vẫn XANH suốt thời gian
 header không hề tới hub.
 
-    python tests/run.py codex_vault_header"""
+    python tests/run.py codex_vault_header
+"""
 
 import _paths  # noqa: F401
 import os, re, sys, tempfile
@@ -60,8 +60,7 @@ def codex_doc_replace(replace2):
 
 
 def heading_toi_duoc_center(replace2):
-    """(tên, giá trị) nếu rmcp-client chịu gửi header này, None nếu nó bị bỏ
-    qua."""
+    """Scope: (tên, giá trị) nếu rmcp-client chịu gửi header này, None nếu nó bị bỏ qua."""
     duong_val, gia_tri_val = codex_doc_replace(replace2)
     if duong_val[:3] != ['mcp_servers', 'naota', 'http_headers'] or len(duong_val) != 4:
         return None

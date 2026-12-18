@@ -7,17 +7,21 @@ Không cần pytest, không chạm mạng, không đụng kho gói thật.
 Một tệp zip từ người lạ là dữ liệu thù địch cho tới khi chứng minh ngược lại.
 Test này canh ba nhóm việc:
 
-1. **Luật zip.** Traversal, đường dẫn tuyệt đối, symlink, bit thực thi, zip bomb, tên nhạy cảm.
-   Mỗi luật ở đây từng là lỗ thật ở đâu đó chứ không phải phòng xa. Đáng chú ý nhất là symlink:
-   `zipfile` KHÔNG tự chặn, nên một member tên `plugin.py` trỏ tới `.secret_key` sẽ được mọi
-   endpoint đọc tệp phục vụ lại nguyên vẹn.
+1. **Luật zip.** Traversal, đường dẫn tuyệt đối, symlink, bit thực thi, zip
+   bomb, tên nhạy cảm. Mỗi luật ở đây từng là lỗ thật ở đâu đó chứ không phải
+   phòng xa. Đáng chú ý nhất là symlink: `zipfile` KHÔNG tự chặn, nên một member
+   tên `plugin.py` trỏ tới `.secret_key` sẽ được mọi endpoint đọc tệp phục vụ
+   lại nguyên vẹn.
 
-2. **Luồng hai bước.** `soi()` mở tệp và kiểm nhưng KHÔNG đặt gì vào kho; `cai()` chỉ nhận khi
-   người gọi đưa lại đúng `sha256` đã hiện ra. Ràng buộc đó làm cái người dùng đọc trên màn
-   hình phải chính là cái được cài, không có khe nào để nội dung đổi ở giữa.
+2. **Luồng hai bước.** `soi()` mở tệp và kiểm nhưng KHÔNG đặt gì vào kho;
+   `cai()` chỉ nhận khi người gọi đưa lại đúng `sha256` đã hiện ra. Ràng buộc đó
+   làm cái người dùng đọc trên màn hình phải chính là cái được cài, không có khe
+   nào để nội dung đổi ở giữa.
 
-3. **Gỡ sạch.** Thư mục gói biến mất, sổ cài đặt bỏ hàng, và kết nối tạo từ connector của gói
-   bị xoá THEO - để lại một hàng kết nối chết vẫn là để lại credential của nó trên đĩa."""
+3. **Gỡ sạch.** Thư mục gói biến mất, sổ cài đặt bỏ hàng, và kết nối tạo từ
+   connector của gói bị xoá THEO - để lại một hàng kết nối chết vẫn là để lại
+   credential của nó trên đĩa.
+"""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
 import asyncio, io, json, shutil, sys, tempfile, zipfile

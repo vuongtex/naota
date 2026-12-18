@@ -15,7 +15,8 @@ Covered here:
   3. saving, removing, and Disconnect on the card (which also forgets it);
   4. an extra Claude account never runs on account 1's token;
   5. `claude auth status` is asked with the token, and the engine light counts it (red once it expired);
-  6. claude_setup_token against a fake `claude`: the link, the code, the token caught even when wrapped, a refused code."""
+  6. claude_setup_token against a fake `claude`: the link, the code, the token caught even when wrapped, a refused code.
+"""
 
 import _paths  # noqa: F401
 import asyncio, json, os, stat, sys, tempfile, time

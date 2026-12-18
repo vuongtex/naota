@@ -6,7 +6,8 @@ An HTTP middleware (`_ngon_ngu_thiet_bi`) sets each request's interface language
 from the `naota_lang` cookie, but a FastAPI HTTP middleware never runs for a
 WebSocket. So every line the chat socket wrote itself (the missing-file note,
 the empty-promise note, "Stopped this turn", errors) followed the machine's
-ui_lang: Vietnamese on an English page."""
+ui_lang: Vietnamese on an English page.
+"""
 
 import _paths  # noqa: F401
 import os, tempfile

@@ -7,13 +7,16 @@ Trước đây Cloudflare chỉ có trong Naota Store (gói `naota.cloudflare`, 
 `system/mcp-catalog.json`, gom một thẻ nhóm.
 
 Test canh ba điều:
-1. Lõi có đủ hai cách (dán token và đăng nhập OAuth), cùng nhóm, công cụ `execute` vẫn ở nhóm
-   nguy hiểm, mặc định Chỉ đọc.
-2. Máy đã cài gói Cloudflare từ kho trước bản này không bị báo lỗi đỏ "id đã có trong kho": gói
-   được lõi khai `thay_goi` thì id đó im lặng nhường cho lõi, kết nối cũ chạy tiếp theo bản lõi.
-3. Lối nhường đó KHÔNG mở cho gói khác: một gói lạ khai id `cloudflare` vẫn bị từ chối như cũ.
+1. Lõi có đủ hai cách (dán token và đăng nhập OAuth), cùng nhóm, công cụ
+   `execute` vẫn ở nhóm nguy hiểm, mặc định Chỉ đọc.
+2. Máy đã cài gói Cloudflare từ kho trước bản này không bị báo lỗi đỏ "id đã có
+   trong kho": gói được lõi khai `thay_goi` thì id đó im lặng nhường cho lõi,
+   kết nối cũ chạy tiếp theo bản lõi.
+3. Lối nhường đó KHÔNG mở cho gói khác: một gói lạ khai id `cloudflare` vẫn bị
+   từ chối như cũ.
 
-Không cần pytest, không chạm mạng, không đụng `STATE_DIR/packs` thật."""
+Không cần pytest, không chạm mạng, không đụng `STATE_DIR/packs` thật.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os, sys, tempfile

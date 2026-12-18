@@ -11,7 +11,8 @@ Locked here: one notice listing only the sources that still fail after a second
 chance; a source that was merely slow to start (first download) is not reported;
 nothing is sent when all is well; a source still starting reads as "starting",
 not as an error; Node's MODULE_NOT_FOUND reads as a broken install that Check
-repairs, not as a generic start failure."""
+repairs, not as a generic start failure.
+"""
 
 import _paths  # noqa: F401
 import asyncio, os, sys, tempfile

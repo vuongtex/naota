@@ -23,7 +23,8 @@ Ba lớp phải cùng đổi, thiếu một lớp là hành vi quay về cũ ở
 Và một luật ngược chiều, quan trọng ngang phần trên: nới cho web KHÔNG được nới
 sang kênh chữ thuần. Telegram và Zalo không vẽ được bảng, terminal thì không
 render gì cả. Bốn check cuối canh đúng chỗ đó, vì đây là kiểu hồi quy dễ lọt
-nhất khi ai đó đi nới luật trình bày."""
+nhất khi ai đó đi nới luật trình bày.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os, re, tempfile

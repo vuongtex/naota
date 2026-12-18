@@ -1,5 +1,5 @@
-"""A channel turn on Antigravity CLI or Grok Build sends the files it made (a
-voice note, an image).
+"""A channel turn on Antigravity CLI or Grok Build sends the files it made (a voice
+note, an image).
 
     python tests/run.py channel_turn_files      (NO network, fake engines)
 
@@ -9,7 +9,8 @@ the other channels send them after the reply. The Antigravity CLI and Grok Build
 branches returned `"files": []`, so a voice note made with `naota_voice_note`
 reached the brain's attachments/voice/ and the stored reply, but never the
 owner's Telegram. Also guards that a voice note follows the `voice.rate` saved
-in settings (voice_note._edge always spoke at "+0%")."""
+in settings (voice_note._edge always spoke at "+0%").
+"""
 
 import _paths  # noqa: F401
 import asyncio, os, sys, tempfile, types

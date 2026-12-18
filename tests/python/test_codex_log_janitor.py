@@ -6,7 +6,8 @@ Covered: logs past 7 days go, recent ones stay; over the 3 GB cap the oldest go
 first; a log written in the last hour is never touched; only `rollout-*` files
 inside sessions/ and archived_sessions/ are touched (config, logins, databases,
 symlinks never); empty day folders are pruned; every ChatGPT account folder is
-covered; dry run; settings."""
+covered; dry run; settings.
+"""
 
 import _paths  # noqa: F401
 import os, sys, tempfile, time

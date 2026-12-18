@@ -159,8 +159,8 @@ def test_verify_single_oauth_chua_dang_nhap_bao_do_khong_dial() -> None:
 
 
 def test_verify_single_adapter_link_ao_luon_song() -> None:
-    """Connector ảo (không url/command, tool do plugin phục vụ) không được báo
-    đỏ oan."""
+    """Connector ảo (không url/command, tool do plugin phục vụ) không được báo đỏ
+    oan."""
     connect_health._state.clear()
     group_pool = _FakePool(raise_error=RuntimeError('would explode'))
     entry_rec = asyncio.run(connect_health.check_one(_link(url='', command=''), group_pool))
@@ -244,7 +244,8 @@ def test_toggle_driver_bat_voi_loi_reload_credential_codex(monkeypatch) -> None:
     máy chạy OpenRouter vẫn bị nagging 'bộ não claude mất đăng nhập'. Không đặt
     provider thì mặc định là claude, và đèn codex vừa bật đã bị lọc mất - test
     cũ thiếu đúng chỗ này nên đỏ, mà nó chưa từng chạy trong CI (thiếu block
-    __main__) nên không ai biết."""
+    __main__) nên không ai biết.
+    """
     monkeypatch.setattr(connect_health, 'engines_in_use', lambda: {'codex'})
     for unparsed in (
         'Codex: Your access token could not be refreshed because your refresh token '
@@ -264,8 +265,8 @@ def test_toggle_driver_khong_bat_voi_ket_qua_thuong() -> None:
 
 
 def test_alert_dung_mot_lan_moi_dot_chet() -> None:
-    """Chết báo Telegram MỘT lần; chết tiếp không spam; hồi sinh rồi chết lại
-    thì báo lại."""
+    """Chết báo Telegram MỘT lần; chết tiếp không spam; hồi sinh rồi chết lại thì
+    báo lại."""
     _reset_engines_fn()
     invocations = []
     connect_health.on_engine_down = lambda text: invocations.append(text)
@@ -296,10 +297,10 @@ def test_inspect_khong_de_den_do_do_luot_chay(monkeypatch) -> None:
 
 
 def test_inspect_interface_field_khong_doi_phien_dang_nhap(monkeypatch) -> None:
-    """Chọn chạy Claude bằng API KEY thì không có 'phiên đăng nhập CLI' nào để
-    mất - probe không được báo đỏ 'Chưa đăng nhập' dù máy chưa từng đăng nhập
-    Claude Code. Vụ: user kết nối đủ ở trang Models mà banner 'Chưa kết nối
-    Model AI' vẫn treo."""
+    """Chọn chạy Claude bằng API KEY thì không có 'phiên đăng nhập CLI' nào để mất
+    - probe không được báo đỏ 'Chưa đăng nhập' dù máy chưa từng đăng nhập Claude
+    Code. Vụ: user kết nối đủ ở trang Models mà banner 'Chưa kết nối Model AI'
+    vẫn treo."""
     _reset_engines_fn()
     import config as _cfg
 
@@ -325,11 +326,11 @@ def test_inspect_interface_field_khong_doi_phien_dang_nhap(monkeypatch) -> None:
 
 
 def test_banner_chi_soi_main_llm(monkeypatch) -> None:
-    """Banner 'Chưa kết nối Model AI' chỉ nói về MAIN MODEL. Model việc nền
-    KHÔNG được soi vào đây - kể cả khi trỏ hẳn một model Claude cụ thể (haiku
-    theo gợi ý 'model rẻ đỡ hạn mức' của chính UI): Việc nền có _FallbackChain
-    nên Claude chết thì nó tự chạy bằng bộ não chat, Naota vẫn dùng được. Vụ bắt
-    oan hai lần đều ở đúng khe này (máy Main Codex, việc nền còn trỏ Claude)."""
+    """Banner 'Chưa kết nối Model AI' chỉ nói về MAIN MODEL. Model việc nền KHÔNG
+    được soi vào đây - kể cả khi trỏ hẳn một model Claude cụ thể (haiku theo gợi
+    ý 'model rẻ đỡ hạn mức' của chính UI): Việc nền có _FallbackChain nên Claude
+    chết thì nó tự chạy bằng bộ não chat, Naota vẫn dùng được. Vụ bắt oan hai
+    lần đều ở đúng khe này (máy Main Codex, việc nền còn trỏ Claude)."""
     import config as _cfg
 
     for aux in (
@@ -357,9 +358,9 @@ def test_banner_chi_soi_main_llm(monkeypatch) -> None:
 
 
 def test_inspect_codex_theo_credential_oauth(monkeypatch) -> None:
-    """Main Model là gói ChatGPT thì đèn codex phải CÓ THẬT: chưa/mất kết nối
-    OAuth → đỏ, có token → xanh. Trước đây đèn này không tồn tại (không probe,
-    flag không ai gọi) nên ngắt ChatGPT thật cũng không banner nào báo."""
+    """Main Model là gói ChatGPT thì đèn codex phải CÓ THẬT: chưa/mất kết nối OAuth
+    → đỏ, có token → xanh. Trước đây đèn này không tồn tại (không probe, flag
+    không ai gọi) nên ngắt ChatGPT thật cũng không banner nào báo."""
     _reset_engines_fn()
     import config as _cfg
 
@@ -380,9 +381,9 @@ def test_inspect_codex_theo_credential_oauth(monkeypatch) -> None:
 
 
 def test_khong_bao_telegram_cho_bo_nao_khong_phai_main_fn(monkeypatch) -> None:
-    """Lượt chạy việc nền bằng Claude phát hiện mất đăng nhập trên máy Main
-    Codex: đèn được ghi nhưng KHÔNG bắn Telegram 'Naota chưa dùng được' - câu đó
-    sai với người dùng đó (việc nền đã tự chạy tiếp bằng bộ não chat)."""
+    """Lượt chạy việc nền bằng Claude phát hiện mất đăng nhập trên máy Main Codex:
+    đèn được ghi nhưng KHÔNG bắn Telegram 'Naota chưa dùng được' - câu đó sai
+    với người dùng đó (việc nền đã tự chạy tiếp bằng bộ não chat)."""
     _reset_engines_fn()
     import config as _cfg
 
@@ -401,9 +402,9 @@ def test_khong_bao_telegram_cho_bo_nao_khong_phai_main_fn(monkeypatch) -> None:
 
 
 def test_driver_rejoined_xoa_ca_den_do_do_luot_chay(monkeypatch) -> None:
-    """Vừa đăng nhập lại / đổi cấu hình ở trang Models thì bằng chứng lỗi cũ (kể
-    cả đèn đỏ source=run) đã lỗi thời: đèn phải xanh NGAY, không chờ vòng probe
-    10 phút."""
+    """Vừa đăng nhập lại / đổi cấu hình ở trang Models thì bằng chứng lỗi cũ (kể cả
+    đèn đỏ source=run) đã lỗi thời: đèn phải xanh NGAY, không chờ vòng probe 10
+    phút."""
     _reset_engines_fn()
     import config as _cfg
 
@@ -470,16 +471,9 @@ def test_inspect_apple_doc_keychain_khong_bao_do_oan(tmp_path, monkeypatch) -> N
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không
-    # gọi pytest. Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 -
-    # test "xanh" mà chưa từng chạy một assertion nào. Bảy file từng ở tình
-    # trạng đó, và bốn assertion trong số chúng đang ĐỎ mà không ai biết (xem
-    # CHANGELOG).
-    import sys
-
     try:
-        import pytest
+        import pytest as _pytest_mod
     except ImportError:
         print('bỏ qua: chưa cài pytest')
         raise SystemExit(0)
-    raise SystemExit(pytest.main([__file__, '-q']))
+    raise SystemExit(_pytest_mod.main([__file__, '-q']))

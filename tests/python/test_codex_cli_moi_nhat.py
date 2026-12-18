@@ -3,7 +3,8 @@
     python tests/run.py codex_cli_moi_nhat
 
 The CLI supplies the model catalog, so a stale binary can hide newer models.
-Versions are mocked to keep the test independent of a real Codex installation."""
+Versions are mocked to keep the test independent of a real Codex installation.
+"""
 
 import _paths  # noqa: F401
 import os, sys, tempfile

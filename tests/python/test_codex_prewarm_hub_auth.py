@@ -13,7 +13,8 @@ Naota tool.
 Pinned here, with no Codex binary and no network:
   1. argv built from a real hub profile + vault override + turn key: the prewarm keeps `Authorization`,
      `X-Naota-Mode` and `X-Naota-Vault` as they were, and only the `X-Naota-Turn` argument carries the lane key
-  2. argv without a turn key (hub turn off): no lane, argv unchanged"""
+  2. argv without a turn key (hub turn off): no lane, argv unchanged
+"""
 
 import _paths  # noqa: F401
 import asyncio, os, tempfile
@@ -50,8 +51,8 @@ class _Stop(Exception):
 
 
 def _argv_of_prewarm_fn(params):
-    """Run the recipe's opener with `_spawn` stubbed out: returns the argv it
-    would start, or None."""
+    """Run the recipe's opener with `_spawn` stubbed out: returns the argv it would
+    start, or None."""
     observed = {}
 
     def stub_launch(argv, cwd, acct_home, tag='') -> None:

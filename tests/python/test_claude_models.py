@@ -9,7 +9,8 @@ không đọc token OAuth của Claude Code nữa (Anthropic cấm dùng token g
 Free/Pro/Max ngoài Claude Code và Claude.ai - xem server/claude_auth.py). Nguồn
 duy nhất còn lại cho danh sách live là `anthropic_api_key`. Mục 3 dưới đây là
 canary chống hồi quy: hễ có ai đưa lại đường đọc credential vào module này thì
-test đỏ."""
+test đỏ.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
 import asyncio, sys

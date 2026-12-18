@@ -20,7 +20,8 @@ What is pinned, through the real /chat endpoint and the real non-WebSocket shell
      revived; a conversation in no project stays in none.
   5. The fast path (whose capsule has no project block) is skipped for a project with rules, and
      still offered to a conversation without one.
-  6. `naota --project X "..."` sends the `project` field; without it no field is sent."""
+  6. `naota --project X "..."` sends the `project` field; without it no field is sent.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, os, sys, tempfile, time

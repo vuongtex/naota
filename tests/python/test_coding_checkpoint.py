@@ -8,7 +8,8 @@ Bốn lời hứa:
   - Mỗi lượt tối đa một mốc cho mỗi thư mục.
   - Hoàn tác an toàn trả lại file model đã đụng, GIỮ file người dùng tự sửa sau lần cuối model
     làm việc, và chụp trạng thái hiện tại trước khi trả (hoàn tác được cả lần hoàn tác).
-  - Thư mục quá lớn hay là gốc ổ đĩa thì không chụp, và nói lý do thay vì treo."""
+  - Thư mục quá lớn hay là gốc ổ đĩa thì không chụp, và nói lý do thay vì treo.
+"""
 
 import _paths  # noqa: F401
 import os, shutil, subprocess, sys, tempfile, time

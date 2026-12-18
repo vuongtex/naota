@@ -16,7 +16,8 @@ Pinned here:
   3. The page gives a message back to the input box after a few sockets that never acked it, so no server bug can
      make it resend forever.
   4. A socket refused at the handshake makes the page ask /auth/status: an expired login shows the sign-in screen
-     instead of "Mất kết nối" forever."""
+     instead of "Mất kết nối" forever.
+"""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
 import asyncio, json
@@ -108,11 +109,9 @@ def test_created_text_is_in_both_tongues() -> None:
 
 
 if __name__ == '__main__':
-    import sys
-
     try:
-        import pytest
+        import pytest as _pytest_mod
     except ImportError:
         print('skipped: pytest is not installed')
         raise SystemExit(0)
-    raise SystemExit(pytest.main([__file__, '-q']))
+    raise SystemExit(_pytest_mod.main([__file__, '-q']))

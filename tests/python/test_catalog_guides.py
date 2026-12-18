@@ -1,5 +1,5 @@
-"""Lint cách TRÌNH BÀY hướng dẫn connector trong system/mcp-catalog.json. Chạy
-tay / CI:
+"""Lint cách TRÌNH BÀY hướng dẫn connector trong system/mcp-catalog.json. Chạy tay
+/ CI:
 
     python tests/run.py catalog_guides
 
@@ -9,7 +9,8 @@ Vì sao có file này: guide được render vào <div class="conn-guide"> với
 `white-space: pre-line`, nghĩa là xuống dòng trong JSON hiện đúng thành xuống
 dòng trên giao diện. Trước đây cả 23 guide đều là MỘT đoạn chạy dài không ngắt,
 đọc trên modal hẹp rất mệt và các bước (1)(2)(3) chen ngang giữa dòng. Test này
-giữ cho lỗi đó không quay lại."""
+giữ cho lỗi đó không quay lại.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
 import json, os, re, sys

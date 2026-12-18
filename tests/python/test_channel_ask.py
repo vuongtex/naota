@@ -3,7 +3,8 @@
     python tests/run.py channel_ask
 
 KHÔNG mạng. Phủ: NAOTA_ASK xuống danh sách đánh số, NAOTA_METRICS biến mất sạch
-(hồi quy cho lỗi rò sang Telegram), JSON hỏng không nuốt câu trả lời."""
+(hồi quy cho lỗi rò sang Telegram), JSON hỏng không nuốt câu trả lời.
+"""
 
 import _paths  # noqa: F401
 import os, sys, tempfile

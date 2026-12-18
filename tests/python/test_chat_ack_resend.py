@@ -12,7 +12,8 @@ Pinned here:
   1. The server answers `chat_ack` once it has stored a message that carries `client_msg_id`.
   2. The same `client_msg_id` again (the page resends on the next socket) is acked as `dup` and starts no second turn.
   3. The page holds each typed message until its ack, resends it from `hello`, drops a socket that gave no ack, and
-     keeps showing a held message when the chat is redrawn from the server."""
+     keeps showing a held message when the chat is redrawn from the server.
+"""
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
 import asyncio, json, time
@@ -207,11 +208,9 @@ def test_screen_holds_and_resends_until_receipt() -> None:
 
 
 if __name__ == '__main__':
-    import sys
-
     try:
-        import pytest
+        import pytest as _pytest_mod
     except ImportError:
         print('skipped: pytest is not installed')
         raise SystemExit(0)
-    raise SystemExit(pytest.main([__file__, '-q']))
+    raise SystemExit(_pytest_mod.main([__file__, '-q']))

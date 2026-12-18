@@ -1,9 +1,10 @@
-"""Regression: model ChatGPT của Naota phải đến từ Codex app-server, không từ
-list ghim cứng.
+"""Regression: model ChatGPT của Naota phải đến từ Codex app-server, không từ list
+ghim cứng.
 
     python tests/run.py codex_models
 
-Không chạy Codex thật và không chạm mạng."""
+Không chạy Codex thật và không chạm mạng.
+"""
 
 import _paths  # noqa: F401
 import json, sys

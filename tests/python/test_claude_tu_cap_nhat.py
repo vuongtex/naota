@@ -7,7 +7,8 @@ Lỗi thật: Naota chưa cập nhật model mới (vd Sonnet 5.5) dù tưởng 
 binary. Claude Code chỉ tự cập nhật khi người ta mở nó gõ tay, còn Naota gọi nó
 chạy ngầm, nên máy đứng ở 2.1.232 suốt sáu tuần. Bản Docker kẹt theo kiểu khác:
 cache gha giữ nguyên lớp `npm install -g @anthropic-ai/claude-code@latest` vì
-chuỗi lệnh không đổi."""
+chuỗi lệnh không đổi.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, os, subprocess, sys, tempfile, time
@@ -39,8 +40,8 @@ class _R:
 
 
 def _gia_chay(ban_truoc_val, ban_sau_val, rc_refresh=0, ra_refresh='Successfully updated'):
-    """Giả `claude --version` / `claude update`: sau lệnh update thì --version
-    ra bản mới."""
+    """Giả `claude --version` / `claude update`: sau lệnh update thì --version ra
+    bản mới."""
     trang_val = {'da_update': False, 'lenh': []}
 
     def _chay_fn(cmd, timeout):
@@ -181,8 +182,8 @@ class _Stop(BaseException):
 
 
 def _drive_cycle(passes_val, on_succeed):
-    """Run the startup loop for `passes` hourly passes; on_pass(i) runs before
-    pass i+1."""
+    """Run the startup loop for `passes` hourly passes; on_pass(i) runs before pass
+    i+1."""
     runs_val, job_items = [], []
     real_nap, real_job_item = asyncio.sleep, asyncio.create_task
     retain = (

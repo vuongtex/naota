@@ -1,5 +1,5 @@
-"""Signing in to Claude in the browser, with no code to paste, finishes the
-Models card on its own.
+"""Signing in to Claude in the browser, with no code to paste, finishes the Models
+card on its own.
 
     python tests/run.py claude_login_browser      (no network: a fake `claude` stands in for the CLI)
 
@@ -9,7 +9,8 @@ says "You're all set up for Claude Code" and shows NO code. The CLI saves the
 login and exits, but the card kept waiting for a code and asked
 `/claude/status`, whose 90 s cache still said "signed out", so the owner had to
 reload the page (seen on Windows). The card now asks `/claude/login-poll`, which
-reads the sign-in process itself."""
+reads the sign-in process itself.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os, stat, sys, tempfile, time

@@ -5,7 +5,8 @@
 `_cli_sub_doc` turns an Antigravity or Grok turn into `_api_stream` events for
 every chat path without tools (Telegram, dedicated bots, the shortcut). It
 dropped the engines' `delta` pieces and sent the answer only from `final`, so
-even a one-line reply appeared once the CLI had exited."""
+even a one-line reply appeared once the CLI had exited.
+"""
 
 import _paths  # noqa: F401
 

@@ -16,7 +16,8 @@ Checks:
   4. CodexCLI.query really passes it: a fake Codex that fails exactly like the customer's
      without CODEX_HOME answers normally.
   5. The home-directory failure shows a plain-language message, raw Codex lines kept.
-  6. Every Codex spawn site (models list, ChatGPT Live app-server) gets the same env."""
+  6. Every Codex spawn site (models list, ChatGPT Live app-server) gets the same env.
+"""
 
 import _paths  # noqa: F401
 import asyncio, os, sys, tempfile

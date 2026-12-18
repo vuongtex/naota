@@ -7,7 +7,8 @@ other CLI engines rely on never saw what it left running. The engine now carries
 an environment mark (tien_trinh_nen.ENV_MARK); these tests rebuild the real
 process layout with real processes.
 
-    python tests/run.py claude_bg_adopt"""
+    python tests/run.py claude_bg_adopt
+"""
 
 import os, subprocess, sys, tempfile, time
 

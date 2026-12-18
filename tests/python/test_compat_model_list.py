@@ -1,5 +1,5 @@
-"""The model list of the two gateway cards (OpenAI Compatible, Claude
-Compatible) always has something to pick.
+"""The model list of the two gateway cards (OpenAI Compatible, Claude Compatible)
+always has something to pick.
 
     python tests/run.py compat_model_list     (a fake gateway on 127.0.0.1, no outside network)
 
@@ -7,14 +7,21 @@ A user's picker showed "Could not load the model list" under OpenAI Compatible
 (13/11/2026) with no reason and no way out. Running both cards against fake
 gateways found these, each pinned below:
 
-1. A gateway that answers its list in another envelope (a bare list, {"models": [...]}, rows named by "name")
-   connected fine but read as "no list" afterwards.
-2. A Base URL typed without /v1 never found the list that sits at {base}/v1/models, and a machine that saved such an
-   address before Naota checked addresses had an empty picker for good.
-3. A model name the owner typed vanished from the picker as soon as the gateway listed other models.
-4. The reason shown was a raw exception, or a sentence with the placeholder "{base}" left in it.
-5. Remembering a list wrote back settings read BEFORE the gateway was asked, undoing a key saved meanwhile.
-6. A gateway whose website answers every path with a page (HTTP 200) passed the connect check with a wrong address."""
+1. A gateway that answers its list in another envelope (a bare list, {"models":
+   [...]}, rows named by "name") connected fine but read as "no list"
+   afterwards.
+2. A Base URL typed without /v1 never found the list that sits at
+   {base}/v1/models, and a machine that saved such an address before Naota
+   checked addresses had an empty picker for good.
+3. A model name the owner typed vanished from the picker as soon as the gateway
+   listed other models.
+4. The reason shown was a raw exception, or a sentence with the placeholder
+   "{base}" left in it.
+5. Remembering a list wrote back settings read BEFORE the gateway was asked,
+   undoing a key saved meanwhile.
+6. A gateway whose website answers every path with a page (HTTP 200) passed the
+   connect check with a wrong address.
+"""
 
 import _paths  # noqa: F401
 import asyncio, json, os, tempfile, threading

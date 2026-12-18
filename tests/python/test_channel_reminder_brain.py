@@ -1,5 +1,5 @@
-"""Test: recipe curl POST /reminders trong channel_context PHẢI mang field
-'brain' của phiên.
+"""Test: recipe curl POST /reminders trong channel_context PHẢI mang field 'brain'
+của phiên.
 
 Đây là bug "chat bằng brain khác (vd My Second Brain) nhưng nhắc hẹn vẫn rơi vào
 Brain Default": recipe curl cũ bỏ trống brain, mà endpoint /reminders thiếu
@@ -13,7 +13,8 @@ Phủ: có brain_root → recipe /reminders (Telegram + dashboard) chứa 'brain
 path và JSON hợp lệ; path có KHOẢNG TRẮNG vẫn là JSON chuỗi hợp lệ; recipe
 send-file KHÔNG bị chèn brain; thiếu brain_root → không có field brain (giữ
 tương thích) và có ghi chú cảnh báo rơi về Brain Default; có gợi ý dùng tool
-naota_schedule."""
+naota_schedule.
+"""
 
 import _paths  # noqa: F401
 import json, os, re, sys, tempfile

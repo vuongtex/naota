@@ -8,7 +8,8 @@ request, và `localefmt.chu()` chọn bản chữ theo đó. Test này canh ba c
 hỏng:
   - thứ tiếng thứ ba rơi về tiếng Việt thay vì tiếng Anh;
   - request không có cookie (Telegram, script, test cũ) bị đổi sang tiếng Anh;
-  - middleware bị gỡ hoặc đặt sai chỗ nên cookie không tới được endpoint."""
+  - middleware bị gỡ hoặc đặt sai chỗ nên cookie không tới được endpoint.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os, sys, tempfile

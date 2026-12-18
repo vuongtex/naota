@@ -9,7 +9,8 @@ stdin/stdout. Khoá:
   - request khớp đúng id, lỗi JSON-RPC thành AppServerError mang câu lỗi;
   - yêu cầu từ server (duyệt quyền...) bị từ chối ngay, không treo tiến trình;
   - thông báo đi đúng hàng đợi theo threadId; thread chưa đăng ký thì bỏ;
-  - tiến trình chết: request đang chờ ném lỗi, hàng đợi nhận dấu `_exit`, get_app_server dựng lại."""
+  - tiến trình chết: request đang chờ ném lỗi, hàng đợi nhận dấu `_exit`, get_app_server dựng lại.
+"""
 
 import _paths  # noqa: F401
 import asyncio, json, os, queue, tempfile

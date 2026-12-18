@@ -1,5 +1,5 @@
-"""ChatGPT knows its effort ladder right after a restart: Codex's own models
-cache is read as a fallback.
+"""ChatGPT knows its effort ladder right after a restart: Codex's own models cache
+is read as a fallback.
 
     python tests/run.py codex_models_cache        (no network, no Codex binary)
 
@@ -8,7 +8,8 @@ this process, so after every restart a bot or a background job set to a rarer
 level (xhigh, minimal, ultra) ran at Codex's default until someone opened the
 Models page. Codex writes the same ladders to `models_cache.json` in its home;
 that file is now read when the live list has not run, re-read only when it
-changes, and never raises."""
+changes, and never raises.
+"""
 
 import _paths  # noqa: F401
 import json, os, sys, tempfile

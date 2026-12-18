@@ -4,19 +4,22 @@
 
 Bốn thứ file này canh, theo đúng thứ tự rủi ro.
 
-1. **Lượt CLI phải đi qua ĐÚNG vỏ mà Telegram đang chạy.** Vỏ đó (`_tg_answer`) là chỗ duy
-   nhất biết khớp phiên trong kho, ghi bộ nhớ hội thoại, gắn trace runtime và chấm chất
-   lượng. Viết vỏ thứ hai thì lượt CLI vắng mặt ở `/sessions` và ở vòng tự học - đúng lỗ hổng
-   nhánh Telegram từng dính trước đây, chỉ khác là lần này biết trước mà vẫn làm.
+1. **Lượt CLI phải đi qua ĐÚNG vỏ mà Telegram đang chạy.** Vỏ đó (`_tg_answer`)
+   là chỗ duy nhất biết khớp phiên trong kho, ghi bộ nhớ hội thoại, gắn trace
+   runtime và chấm chất lượng. Viết vỏ thứ hai thì lượt CLI vắng mặt ở
+   `/sessions` và ở vòng tự học - đúng lỗ hổng nhánh Telegram từng dính trước
+   đây, chỉ khác là lần này biết trước mà vẫn làm.
 
-2. **Token là cửa MỚI vào một máy chủ đang phơi ra Internet.** Nên: băm khi lưu, so bằng
-   compare_digest, thu hồi là chết ngay, và KHÔNG được dùng token để đẻ token.
+2. **Token là cửa MỚI vào một máy chủ đang phơi ra Internet.** Nên: băm khi lưu,
+   so bằng compare_digest, thu hồi là chết ngay, và KHÔNG được dùng token để đẻ
+   token.
 
-3. **Kênh phải đi tới tận hợp đồng đầu ra.** Thiếu nhánh `cli` thì Naota trả markdown của web
-   và người dùng nhận một đống ký tự gạch dọc trong terminal.
+3. **Kênh phải đi tới tận hợp đồng đầu ra.** Thiếu nhánh `cli` thì Naota trả
+   markdown của web và người dùng nhận một đống ký tự gạch dọc trong terminal.
 
-4. **Luật Unix của CLI.** Câu trả lời ra stdout, mọi thứ khác ra stderr. Hỏng luật đó thì
-   `naota "..." > ghi-chu.md` dính spinner vào giữa nội dung."""
+4. **Luật Unix của CLI.** Câu trả lời ra stdout, mọi thứ khác ra stderr. Hỏng
+   luật đó thì `naota "..." > ghi-chu.md` dính spinner vào giữa nội dung.
+"""
 
 from _paths import ROOT, SERVER, moi_duong_dan  # noqa: E402,F401
 import asyncio, json, os, sys, tempfile

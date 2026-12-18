@@ -22,7 +22,8 @@ Phần dữ liệu (khuôn `n8n` có đúng url_template không, 330 tool của 
 đúng nhóm chưa) đi theo dữ liệu sang repo kho `vuongtex/naota-store`, nơi
 `tools/kiem-tra.py` chạy trên mọi Pull Request. Giữ bản chụp của chúng ở đây chỉ
 là tự trấn an: kho đổi được mà không cần bản Naota mới, nên test ở repo này
-không canh nổi thứ người dùng thật sự cài."""
+không canh nổi thứ người dùng thật sự cài.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
 import json, sys

@@ -9,21 +9,24 @@ Nới quyền cho một con bot đang nói chuyện với NGƯỜI LẠ là thay
 nhất tính năng này từng có, nên file này canh đúng bốn chỗ mà một lần sửa ẩu là
 mở toang:
 
-1. **Fail-closed.** Chỉ đúng hai chữ đã khai mới mở tool. Bản ghi cũ thiếu khoá, file sửa tay
-   gõ sai, giá trị None - tất cả rơi về Chỉ đọc. Viết ngược lại ("khác suggest thì mở tool")
-   là một lỗi chính tả trong chatbots.json cũng đủ cấp tool cho bot đang chat với khách.
+1. **Fail-closed.** Chỉ đúng hai chữ đã khai mới mở tool. Bản ghi cũ thiếu khoá,
+   file sửa tay gõ sai, giá trị None - tất cả rơi về Chỉ đọc. Viết ngược lại
+   ("khác suggest thì mở tool") là một lỗi chính tả trong chatbots.json cũng đủ
+   cấp tool cho bot đang chat với khách.
 
-2. **Nâng mức phải CÓ Ý THỨC.** Cùng lý do "bot mới luôn tắt": từ lúc bấm xong, mọi câu khách
-   nhắn đều chạy ở mức mới. Rào nằm ở KHO chứ không chỉ ở route, vì route chỉ là một trong
-   nhiều đường vào.
+2. **Nâng mức phải CÓ Ý THỨC.** Cùng lý do "bot mới luôn tắt": từ lúc bấm xong,
+   mọi câu khách nhắn đều chạy ở mức mới. Rào nằm ở KHO chứ không chỉ ở route,
+   vì route chỉ là một trong nhiều đường vào.
 
-3. **Mức đi thẳng xuống hub, đúng brain của bot.** `muc_quyen` thành `mode` của hub mà không
-   qua bảng dịch nào, và `vault_root` là brain CỦA BOT. Sai một trong hai là hoặc cấp nhầm
-   quyền, hoặc mở toang brain của chủ.
+3. **Mức đi thẳng xuống hub, đúng brain của bot.** `muc_quyen` thành `mode` của
+   hub mà không qua bảng dịch nào, và `vault_root` là brain CỦA BOT. Sai một
+   trong hai là hoặc cấp nhầm quyền, hoặc mở toang brain của chủ.
 
-4. **Cả tám bộ não đều có tool.** Lời hứa gốc của Naota: đổi bộ não thì năng lực không đổi.
-   Cấp tool cho sáu engine API rồi bỏ hai gói thuê bao lại là kiểu hỏng im lặng tệ nhất - chủ
-   đặt Toàn quyền, bot vẫn lễ phép trả lời, và không làm gì cả."""
+4. **Cả tám bộ não đều có tool.** Lời hứa gốc của Naota: đổi bộ não thì năng lực
+   không đổi. Cấp tool cho sáu engine API rồi bỏ hai gói thuê bao lại là kiểu
+   hỏng im lặng tệ nhất - chủ đặt Toàn quyền, bot vẫn lễ phép trả lời, và không
+   làm gì cả.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path
 import asyncio, os, sys, tempfile

@@ -13,7 +13,8 @@ staging sweep (3 days). Now:
   3. Deleting a chat deletes its sent files, keeps one another chat still mentions, keeps one an open Kanban task, a
      reminder or a loop names, keeps every brain file it mentions, and keeps everything when the chat is only
      archived. A failure anywhere keeps the files and never fails the delete.
-  4. The delete confirmation says the files go too, in both languages."""
+  4. The delete confirmation says the files go too, in both languages.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json, os, tempfile, time

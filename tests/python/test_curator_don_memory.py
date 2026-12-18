@@ -9,7 +9,8 @@ Hai loại được gỡ, cả hai đều có bằng chứng cứng: fact đã b
 trỏ vào file không còn tồn tại. Cố ý KHÔNG gỡ theo TUỔI - "chủ làm nước mắm
 truyền thống" mười năm sau vẫn đúng, y như lập luận một chiều của `skill_usage`.
 
-Và không bao giờ xoá file fact: chỉ gỡ dòng mục lục."""
+Và không bao giờ xoá file fact: chỉ gỡ dòng mục lục.
+"""
 
 import _paths  # noqa: F401
 
@@ -93,8 +94,7 @@ def test_go_dong_cua_datum_da_bi_thay(tmp_path) -> None:
 
 
 def test_khong_bao_gio_xoa_document_datum(tmp_path) -> None:
-    """Chỉ gỡ dòng mục lục. File vẫn nằm đó, vẫn đọc được, git vẫn hoàn tác
-    được."""
+    """Scope: chỉ gỡ dòng mục lục. File vẫn nằm đó, vẫn đọc được, git vẫn hoàn tác được."""
     feature_val = _feature_fn(tmp_path)
     _datum(tmp_path, 'gia-cu', replaced_by_by='gia-moi')
     idx_val = _index_fn(tmp_path, '- [Giá cũ](facts/gia-cu.md) - bảng giá 2025')
@@ -111,8 +111,8 @@ def test_go_dong_tro_vao_document_da_xoa(tmp_path) -> None:
 
 
 def test_khong_go_theo_tuoi_fn(tmp_path) -> None:
-    """Fact cũ mà vẫn đúng thì phải ở lại. Vắng tín hiệu không phải bằng chứng
-    vô dụng."""
+    """Fact cũ mà vẫn đúng thì phải ở lại. Vắng tín hiệu không phải bằng chứng vô
+    dụng."""
     feature_val = _feature_fn(tmp_path)
     _datum(tmp_path, 'nghe-nghiep')
     idx_val = _index_fn(tmp_path, '- [Nghề](facts/nghe-nghiep.md) - làm nước mắm truyền thống')
@@ -154,8 +154,8 @@ def test_chuan_hoa_gach_dai_cu_fn(tmp_path) -> None:
 
 
 def test_rebuild_index_khong_keo_lai_datum_da_bi_thay(tmp_path) -> None:
-    """Không có rào này thì hai vòng curator đá nhau mãi: một bên gỡ, một bên
-    thêm lại."""
+    """Không có rào này thì hai vòng curator đá nhau mãi: một bên gỡ, một bên thêm
+    lại."""
     feature_val = _feature_fn(tmp_path)
     _datum(tmp_path, 'gia-cu', replaced_by_by='gia-moi')
     _datum(tmp_path, 'gia-moi')
@@ -175,11 +175,9 @@ def test_rebuild_index_van_bo_sung_datum_binh_thuong_con_thieu(tmp_path) -> None
 
 
 if __name__ == '__main__':
-    import sys
-
     try:
-        import pytest
+        import pytest as _pytest_mod
     except ImportError:
         print('bỏ qua: chưa cài pytest')
         raise SystemExit(0)
-    raise SystemExit(pytest.main([__file__, '-q']))
+    raise SystemExit(_pytest_mod.main([__file__, '-q']))

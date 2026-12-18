@@ -11,7 +11,8 @@ lời real time thì nó lại thường bị sai". No network: the models are f
   - an answer cut at the token limit is refused, not taken as the sentence;
   - a long dictation keeps every word, in the rewrite and in POST /stt/fix (it used to be cut at 2000 characters);
   - all the tries together stay inside the time the browser waits;
-  - main.py lowers the thinking of the CLI that rewrites (Claude Code flag, Codex config)."""
+  - main.py lowers the thinking of the CLI that rewrites (Claude Code flag, Codex config).
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, os, random, tempfile, time

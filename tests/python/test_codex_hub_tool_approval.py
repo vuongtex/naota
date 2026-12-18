@@ -1,5 +1,4 @@
-"""Bug: Codex refused every Naota hub tool call whenever Naota put it in a
-sandbox.
+"""Bug: Codex refused every Naota hub tool call whenever Naota put it in a sandbox.
 
 Naota never runs Codex interactively: `codex exec --ask-for-approval never`,
 app-server `approvalPolicy: "never"`. Under a sandbox (read-only for suggest
@@ -18,7 +17,8 @@ Checked here without a Codex binary:
 When a real Codex is installed (PATH or NAOTA_CODEX_BIN), it must still load the
 profile (`codex -p <name> mcp list`).
 
-    python tests/run.py codex_hub_tool_approval"""
+    python tests/run.py codex_hub_tool_approval
+"""
 
 import _paths  # noqa: F401
 import json, os, shutil, subprocess, sys, tempfile, time, tomllib

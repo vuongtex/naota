@@ -10,7 +10,8 @@ voice_brain.safe_transcript_rewrite chặn (cụm 5 tiếng vượt trần 4; "K
 ngắn; so mặt chữ tiếng Anh với tiếng Việt), lượt quay về câu gốc, bộ não chính
 trả lời mở đầu "Em hiểu 'cave' là KV..." còn bong bóng vẫn chữ sai. Yêu cầu: có
 bộ định tuyến điền đúng ngữ cảnh vào khung chat, không cần giải thích. Rào vẫn
-phải chặn mọi chỗ sửa đổi nghĩa như trước."""
+phải chặn mọi chỗ sửa đổi nghĩa như trước.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import os, tempfile

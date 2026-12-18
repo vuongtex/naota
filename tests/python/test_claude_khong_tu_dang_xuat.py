@@ -1,5 +1,4 @@
-"""Claude Code hết "thi thoảng tự đăng xuất": vệ sĩ credentials + kill có ân
-hạn.
+"""Claude Code hết "thi thoảng tự đăng xuất": vệ sĩ credentials + kill có ân hạn.
 
     python tests/run.py claude_khong_tu_dang_xuat     (KHÔNG mạng, KHÔNG cần cài claude)
 
@@ -13,9 +12,12 @@ chưa đăng nhập. Repo còn ghi sẵn bài học cùng họ ở connect_healt
 refresh làm user bị đăng xuất".
 
 Vá 2 tầng, test ghim cả hai:
-1. _kill_tree: TERM cả nhóm trước, chờ ân hạn cho tiến trình kịp đóng file, lì mới KILL.
-2. giu_credentials: bản lành → sao lưu; file hỏng/mất → phục hồi từ sao lưu + hô to;
-   đăng xuất CHỦ ĐỘNG → xoá sao lưu, không "hồi sinh" phiên người dùng vừa ngắt."""
+1. _kill_tree: TERM cả nhóm trước, chờ ân hạn cho tiến trình kịp đóng file, lì
+   mới KILL.
+2. giu_credentials: bản lành → sao lưu; file hỏng/mất → phục hồi từ sao lưu + hô
+   to; đăng xuất CHỦ ĐỘNG → xoá sao lưu, không "hồi sinh" phiên người dùng vừa
+   ngắt.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json, os, subprocess, sys, tempfile, time

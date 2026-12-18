@@ -9,7 +9,8 @@ the server stopped sat in the chat with no answer and no notice. Now the turn is
 on disk while it runs (turn_ledger.py) and the first page back after the restart
 runs it again. It is not run again when it had already done something outside,
 or when restarts cut the same question too many times: the chat then gets one
-stored line saying why."""
+stored line saying why.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, json, os, tempfile, time

@@ -2,14 +2,18 @@
 app-server` + `turn/steer`).
 
 Two layers:
-1. Always: a fake `codex` (a Python script speaking the app-server JSON-RPC and the `exec --json` stream) drives
-   CodexCLI.query. Covers the steer handed over while a command runs, the profile passed as `-c` instead of `-p`,
-   model/sandbox/approval in thread/start, a refused steer put back for the next turn, the fallback to `codex exec`
-   when the turn cannot start on app-server, and when the path is used at all.
-2. When the real Codex CLI is installed: the same steer against a fake OpenAI Responses endpoint, end to end.
+1. Always: a fake `codex` (a Python script speaking the app-server JSON-RPC and
+   the `exec --json` stream) drives CodexCLI.query. Covers the steer handed over
+   while a command runs, the profile passed as `-c` instead of `-p`,
+   model/sandbox/approval in thread/start, a refused steer put back for the next
+   turn, the fallback to `codex exec` when the turn cannot start on app-server,
+   and when the path is used at all.
+2. When the real Codex CLI is installed: the same steer against a fake OpenAI
+   Responses endpoint, end to end.
 
 Run:
-    python tests/run.py codex_steer"""
+    python tests/run.py codex_steer
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio, json, os, shutil, socket, stat, subprocess, sys, tempfile, threading

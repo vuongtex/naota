@@ -22,7 +22,8 @@ Lỗi 3, 4, 5, 6, 9, 10 test bằng cách gọi THẲNG `_tg_answer` thật vớ
 (đo hành vi). Lỗi 8 nằm trong hàm lồng bên trong `@app.websocket("/ws")` nên
 không gọi thẳng được - test bằng AST, khẳng định đúng hai điều tạo nên lỗi:
 khung `response` KHÔNG nằm trong vòng lặp sự kiện, và vòng lặp có tích luỹ phần
-text đã stream để còn cái mà trả khi luồng đứt giữa chừng."""
+text đã stream để còn cái mà trả khi luồng đứt giữa chừng.
+"""
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
 import ast, asyncio, os, sys, tempfile, time

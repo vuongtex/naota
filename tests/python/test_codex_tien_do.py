@@ -13,7 +13,8 @@ có `item.started` ở giây 8,8, `item.completed` ở giây 14.
      vẫn y như cũ (Telegram, việc nền, workflow đọc nó), kèm `id` để ghép cặp.
   2. Lượt chat web: bước bắt đầu thành khung `tool_call` (bước đang chạy + chip "Chạy lệnh: ..."),
      bước xong thành `tool_result` (đánh dấu xong), không thành bước đôi.
-  3. Bước không có `item.started` (bản CLI cũ) vẫn hiện như trước, một `tool_call` lúc xong."""
+  3. Bước không có `item.started` (bản CLI cũ) vẫn hiện như trước, một `tool_call` lúc xong.
+"""
 
 import _paths  # noqa: F401
 import asyncio, json, sys, tempfile, time

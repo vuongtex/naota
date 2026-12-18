@@ -8,10 +8,14 @@ job's follow-up and a Gate task stopped ringing a phone in a pocket, where no
 red dot can be seen. With "notify every answer" on, a short answer rang and a
 long one did not.
 
-- a chat turn's answer (push_if_away) pushes when the notice would have rung, or when "notify every answer" is on;
-- it still leaves nothing in the bell, names its chat (the device showing that chat stays quiet) and opens it on a tap;
+- a chat turn's answer (push_if_away) pushes when the notice would have rung, or
+  when "notify every answer" is on;
+- it still leaves nothing in the bell, names its chat (the device showing that
+  chat stays quiet) and opens it on a tap;
 - the default (only urgent notices ring, switch off) is unchanged: no push;
-- a job result reported into a chat (no push_if_away) and a muted partner stay as that change left them: no push."""
+- a job result reported into a chat (no push_if_away) and a muted partner stay
+  as that change left them: no push.
+"""
 
 import _paths  # noqa: F401
 import asyncio, os, tempfile
