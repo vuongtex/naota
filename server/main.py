@@ -25118,6 +25118,42 @@ async def _run_chat_turn(t):
     return await _turn_wrap_up(t)
 
 
+def _chat_greeting(conn_tag):
+    """First frame a chat page gets on connect: its stop tag, what the server speaks, which turns are running now,
+    and which turns wait for a plan to reopen (so a reloaded page can redraw the "runs again by itself" card)."""
+    return {
+        "type": "hello",
+        "stop_tag": conn_tag,
+        "capabilities": ["adaptive_voice_v1"],
+        "running": _CHAT_RUNTIME.snapshot(),
+        "resumes": limit_resume.REGISTRY.snapshot(),
+    }
+
+
+async def _chat_report_failure(send_client, payload, exc):
+    """A frame from a chat page raised inside the receive loop. The stack goes to the server log; the page hears
+    back so it does not hang: a typed message is acked as rejected (no resend), and a message that never started
+    a turn ends with the reason on screen."""
+    import traceback
+    action = str(payload.get("action") or "chat")[:30]
+    print(f"[chat socket] action={action!r} failed: "
+          f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}", file=sys.stderr, flush=True)
+    sid = str(payload.get("session_id") or "")
+    client_mid = str(payload.get("client_msg_id") or "").strip()[:64]
+    if sid and client_mid:
+        await send_client({"type": "chat_ack", "session_id": sid, "client_msg_id": client_mid,
+                           "dup": False, "rejected": True})
+    if not (sid and payload.get("message")) or _CHAT_RUNTIME.get_job(sid):
+        return
+    kind = type(exc).__name__
+    await send_client({"type": "error", "session_id": sid, "content": localefmt.chu(
+        f"Máy chủ gặp lỗi khi nhận tin này ({kind}), Naota chưa chạy nó. Gửi lại sau ít phút, "
+        "nếu vẫn lỗi thì báo nhà phát triển kèm nhật ký máy chủ.",
+        f"The server hit an error taking this message ({kind}), Naota did not run it. Send it "
+        "again in a few minutes, and report it with the server log if it keeps failing.")})
+    await send_client({"type": "turn_done", "session_id": sid})
+
+
 async def _chat_socket(ws):
     """Vòng nhận tin của khung chat, tách khỏi `websocket_endpoint` chỉ để server
     tự gọi được nó: Naota Gate (`chat_bridge`) đưa tin của ChatGPT/Claude vào hội thoại bằng
@@ -25149,36 +25185,13 @@ async def _chat_socket(ws):
         asyncio.ensure_future(_real_ws.close(code=1011))
 
     _CHAT_RUNTIME.add_client(client_id, send_client, _drop_client)
-    await send_client({
-        "type": "hello",
-        "stop_tag": conn_tag,
-        "capabilities": ["adaptive_voice_v1"],
-        "running": _CHAT_RUNTIME.snapshot(),
-        # Lượt đang chờ gói thuê bao mở lại hạn mức, để F5 xong thẻ "tự chạy lại" còn dựng được.
-        "resumes": limit_resume.REGISTRY.snapshot(),
-    })
+    await send_client(_chat_greeting(conn_tag))
 
     async def send_raw(obj):
         await _CHAT_RUNTIME.publish(voice_turn_protocol.frame(obj))
 
     async def _message_failed(payload, exc):
-        """A message from this page raised (see the receive loop). Log it with its stack, then tell the page: a typed
-        message is acked as rejected so the page stops sending it again, and its turn ends with the error shown."""
-        import traceback
-        print(f"[chat socket] action={str(payload.get('action') or 'chat')[:30]!r} failed: "
-              f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}", file=sys.stderr, flush=True)
-        sid = str(payload.get("session_id") or "")
-        cmid = str(payload.get("client_msg_id") or "").strip()[:64]
-        if cmid and sid:
-            await send_client({"type": "chat_ack", "session_id": sid, "client_msg_id": cmid,
-                               "dup": False, "rejected": True})
-        if payload.get("message") and sid and not _CHAT_RUNTIME.get_job(sid):
-            await send_client({"type": "error", "session_id": sid, "content": localefmt.chu(
-                f"Máy chủ gặp lỗi khi nhận tin này ({type(exc).__name__}), Naota chưa chạy nó. Gửi lại sau ít phút, "
-                "nếu vẫn lỗi thì báo nhà phát triển kèm nhật ký máy chủ.",
-                f"The server hit an error taking this message ({type(exc).__name__}), Naota did not run it. Send it "
-                "again in a few minutes, and report it with the server log if it keeps failing.")})
-            await send_client({"type": "turn_done", "session_id": sid})
+        await _chat_report_failure(send_client, payload, exc)
 
     try:
         async def _do_turn(conv_sid, user_message, brain, turn_tag, runtime_trace=None,
