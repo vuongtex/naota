@@ -10,26 +10,65 @@ Permission check: `mcp_catalog.allowed(connector, connection perm, run mode, too
 mode arrives in the X-Naota-Mode header (CLI engines) or as an argument (API engines).
 """
 
-import asyncio, contextlib, contextvars, fnmatch, hashlib, json, os, re, sys, threading, time
+import asyncio
+import contextlib
+import contextvars
+import fnmatch
+import hashlib
+import json
+import os
+import re
 import secrets as _secrets  # mints and compares the hub token
+import sys
+import threading
+import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from fastapi.responses import Response, JSONResponse
+import agent_recall
+import chatbot_doc_tools
+import code_mode
+import coding_files
 
 # NAOTA modules, grouped by area
-import config, default_brain, hub_trace, kept, localefmt, scout
-import mcp_catalog, mcp_client, mcp_store, secret_guard, team_gate, code_mode
-import chatbot_doc_tools, coding_files, doc_text, job_recipes
-import once_ledger, turn_ledger, delivery_ledger, send_receipt, order_receipt, zalo_sent_ledger
-import agent_recall, wiki_recall, main_prompt_rendering, section_select
-import skill_finder, skill_router, skill_usage
-import tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools
-import turn_context, zalo_voice_history
+import config
+import default_brain
+import delivery_ledger
+import doc_text
+import hub_trace
+import job_recipes
+import kept
+import localefmt
+import main_prompt_rendering
+import mcp_catalog
+import mcp_client
+import mcp_store
+import once_ledger
+import order_receipt
+import scout
+import secret_guard
+import section_select
+import send_receipt
+import skill_finder
+import skill_router
+import skill_usage
+import team_gate
+import tool_finder
+import tool_images
+import tool_pins
+import tool_result_reuse
+import tool_result_shaper
+import tool_result_tools
+import turn_context
+import turn_ledger
+import wiki_recall
+import zalo_sent_ledger
+import zalo_voice_history
 from config import STATE_DIR
+from fastapi.responses import JSONResponse, Response
 
 _TOKEN_PATH = STATE_DIR / '.hub_token'
 _AUDIT_PATH = STATE_DIR / 'mcp_audit.jsonl'
@@ -93,7 +132,7 @@ def _fresh_token_on_disk() -> str:
 
 def hub_token() -> str:
     global _mem_token
-    try:  # any error: handled, then returns
+    try:
         return _TOKEN.get() or _fresh_token_on_disk()
     except Exception as exc:
         print(f'[hub] token: {exc}', file=sys.stderr)
@@ -103,7 +142,7 @@ def hub_token() -> str:
 
 def hub_port() -> int:
     raw_port = os.getenv('NAOTA_PORT', '7777')
-    try:  # ValueError: returns 7777
+    try:
         return int(raw_port)
     except ValueError:
         return 7777
@@ -120,7 +159,7 @@ def hide_hub_token(text: str) -> str:
     still return those files, but never the key to the whole hub."""
     if not text or not isinstance(text, str):
         return text
-    try:  # any error: returns text
+    try:
         secret = hub_token()
     except Exception:  # noqa: BLE001
         return text
@@ -139,7 +178,7 @@ def vault_header_refused(p: 'str | Path') -> bool:
     dot folders) are refused, since the hub would otherwise read session stores or write files
     the server loads as Python. Brains under BRAINS_DIR stay valid even when BRAINS_DIR lives
     inside the state directory; BRAINS_DIR itself is not a brain."""
-    try:  # OSError, ValueError: returns True
+    try:
         target = Path(p).resolve()
         state_root = Path(STATE_DIR).resolve()
     except (OSError, ValueError):
@@ -154,7 +193,7 @@ def vault_header_refused(p: 'str | Path') -> bool:
         under_brains = target == brains_root or brains_root in target.parents
         if brains_root != state_root and under_brains and brains_inside_state:
             return target == brains_root
-    try:  # ValueError, IndexError: returns True
+    try:
         first_part = target.relative_to(state_root).parts[0].lower()
     except (ValueError, IndexError):
         return True
@@ -212,7 +251,7 @@ _AUDIT_ROTATE_BYTES = 5_000_000
 
 
 def _audit_append(rec) -> None:
-    try:  # any error: logged, then carries on
+    try:
         if _AUDIT_PATH.exists() and _AUDIT_PATH.stat().st_size > _AUDIT_ROTATE_BYTES:
             _AUDIT_PATH.replace(_AUDIT_PATH.with_suffix('.jsonl.1'))
         line = json.dumps(rec, ensure_ascii=False)
@@ -232,7 +271,7 @@ def _scrubbed_lines(raw_lines, conn_id, drop):
     kept_lines = []
     hits = 0
     for raw in raw_lines:
-        try:  # json.JSONDecodeError: handled below
+        try:
             entry = json.loads(raw)
         except json.JSONDecodeError:
             kept_lines.append(raw)  # a broken line is not ours to judge
@@ -256,7 +295,7 @@ def audit_scrub(conn_id: str, drop: bool = False) -> int:
     file and replace, because `_audit_append` writes without a lock."""
     if not conn_id or not _AUDIT_PATH.exists():
         return 0
-    try:  # OSError: handled, then returns
+    try:
         raw_lines = _AUDIT_PATH.read_text(encoding='utf-8').splitlines()
     except OSError as exc:
         print(f'[hub audit] doc de don: {exc}', file=sys.stderr)
@@ -265,7 +304,7 @@ def audit_scrub(conn_id: str, drop: bool = False) -> int:
     if hits == 0:
         return 0
     body = '\n'.join(remaining) + '\n' if remaining else ''
-    try:  # OSError: handled, then returns
+    try:
         staging = _AUDIT_PATH.with_suffix('.jsonl.tmp')
         staging.write_text(body, encoding='utf-8')
         staging.replace(_AUDIT_PATH)
@@ -276,13 +315,13 @@ def audit_scrub(conn_id: str, drop: bool = False) -> int:
 
 
 def audit_tail(limit=50, conn_id=None) -> list:
-    try:  # any error: returns []
+    try:
         if not _AUDIT_PATH.exists():
             return []
         newest_first = reversed(_AUDIT_PATH.read_text(encoding='utf-8').splitlines())
         picked = []
         for raw in newest_first:
-            try:  # json.JSONDecodeError: skips the item
+            try:
                 entry = json.loads(raw)
             except json.JSONDecodeError:
                 continue
@@ -338,7 +377,7 @@ def _fold_size_line(entry, totals, per_source):
 
 
 def _chars_per_token() -> float:
-    try:  # any error: returns 3.0
+    try:
         runtime = config.read_settings().get('context_runtime') or {}
         return float(runtime.get('estimate_chars_per_token') or 3.0)
     except Exception:  # noqa: BLE001
@@ -359,12 +398,12 @@ def result_size_stats(days: int = 7, top: int = 10):
     per_source = {}
     oldest = ''
     for log_file in (_SIZES_PATH.with_suffix('.jsonl.1'), _SIZES_PATH):
-        try:  # OSError: skips the item
+        try:
             if not log_file.exists():
                 continue
             with log_file.open('r', encoding='utf-8') as handle:
                 for raw in handle:
-                    try:  # ValueError: skips the item
+                    try:
                         entry = json.loads(raw)
                     except ValueError:
                         continue
@@ -426,7 +465,7 @@ _SIZES_PATH = STATE_DIR / 'tool_result_sizes.jsonl'
 def _sizes_append(rec) -> None:
     """Append one size line (how big a result was, how much a model got). Kept apart from the
     audit log so that log stays about who called what. A meter never fails a tool call."""
-    try:  # any error: logged, then carries on
+    try:
         if _SIZES_PATH.exists() and _SIZES_PATH.stat().st_size > _AUDIT_ROTATE_BYTES:
             _SIZES_PATH.replace(_SIZES_PATH.with_suffix('.jsonl.1'))
         line = json.dumps(rec, ensure_ascii=False)
@@ -717,7 +756,7 @@ def _outside_plugin_call(fn: str, call):
 
 def _ambient_enabled() -> bool:
     """Whether hints about the Claude account's own connectors are on (mcp.ambient_hint)."""
-    try:  # any error: returns True
+    try:
         mcp_settings = config.read_settings().get('mcp', {})
         return bool(mcp_settings.get('ambient_hint', True))
     except Exception:
@@ -734,7 +773,7 @@ def _ambient_refresh() -> None:
     """Reload the account MCP list (`claude mcp list`). Slow, so it only ever runs on a background
     thread; any failure (no CLI, timeout) leaves an empty list."""
     found = []
-    try:  # any error: logged, then carries on
+    try:
         import claude_cli as claude_cli_mod
 
         for item in claude_cli_mod.mcp_native_list() or []:
@@ -792,7 +831,7 @@ _native_cache = {}
 def _file_signature(paths) -> tuple:
     stamps = []
     for path in paths:
-        try:  # OSError: logged, then carries on
+        try:
             info = path.stat()
         except OSError:
             stamps.append((str(path), 0, 0))
@@ -823,7 +862,7 @@ def _native_servers(kind: str) -> list:
     Cached against each file's mtime and size; the `naota` entry and disabled servers are skipped;
     unreadable files give nothing."""
     list_files, key, source = _NATIVE_SOURCES[kind]
-    try:  # any error: returns []
+    try:
         paths = [Path(item) for item in list_files()]
     except Exception:
         return []
@@ -834,7 +873,7 @@ def _native_servers(kind: str) -> list:
     collected = []
     taken = set()
     for path in filter(Path.is_file, paths):
-        try:  # any error: handled below
+        try:
             declared = _servers_in_config(path, kind, key)
         except Exception as exc:
             print(f'[hub {kind} ambient] {path}: {type(exc).__name__}: {exc}', file=sys.stderr)
@@ -920,7 +959,7 @@ def _ambient_servers() -> list:
     stale = time.time() - state['ts'] > _AMBIENT_TTL
     if stale and not state['refreshing']:
         state['refreshing'] = True
-        try:  # any error: falls back to a default
+        try:
             threading.Thread(target=_ambient_refresh, daemon=True).start()
         except Exception:
             state['refreshing'] = False
@@ -965,7 +1004,7 @@ def _match_ambient(ambient, query) -> list:
 
 def _trong_goc(root, p) -> 'Path | None':
     """`p` resolved under `root`, or None when it escapes. Never raises."""
-    try:  # OSError, ValueError: returns None
+    try:
         base = Path(root).resolve()
         candidate = (base / str(p or '')).resolve()
     except (OSError, ValueError):
@@ -994,7 +1033,7 @@ def _ten_goc(workspace_root) -> str:
 
 def _first_with_parent(candidates):
     for candidate in candidates:
-        try:  # OSError: skips the item
+        try:
             if candidate.parent.is_dir():
                 return candidate
         except OSError:
@@ -1042,7 +1081,7 @@ def _vung_nhan_file() -> 'Path | None':
 
     Everything dropped or pasted into the dashboard chat (files, images, long pasted text saved as
     `van-ban-dan-*.txt`) lands here first. It sits outside the vault, so `_safe_path` cannot see it."""
-    try:  # any error: returns None
+    try:
         staging = Path(STATE_DIR) / '.staging'
         return staging.resolve()
     except Exception:
@@ -1054,7 +1093,7 @@ def _own_upload(path: 'str | Path') -> bool:
     upload_root = _vung_nhan_file()
     if not path or not upload_root:
         return False
-    try:  # OSError, ValueError: returns False
+    try:
         resolved = Path(str(path)).resolve()
     except (OSError, ValueError):
         return False
@@ -1066,7 +1105,7 @@ def owner_upload(path: 'str | Path') -> bool:
 
     Tools not built per chat (plugins such as naota_describe_image) ask this before opening an
     uploaded file. Customer bots, background jobs and calls outside any turn get False."""
-    try:  # any error: returns False
+    try:
         active_turn = turn_context.current() or {}
     except Exception:  # noqa: BLE001
         return False
@@ -1091,7 +1130,7 @@ def _safe_read_path(vault_root, p, cho_phep_staging=False, workspace_root=None) 
     vault file always wins over an upload with the same name."""
     vault_hit = None
     refusal = None
-    try:  # ValueError: falls back to a default
+    try:
         vault_hit = _safe_path(vault_root, p, workspace_root=workspace_root)
         if vault_hit.exists():
             return vault_hit
@@ -1101,7 +1140,7 @@ def _safe_read_path(vault_root, p, cho_phep_staging=False, workspace_root=None) 
     requested = str(p or '').strip().replace('\\', '/')
     if upload_root and requested:
         for option in _upload_candidates(upload_root, requested):
-            try:  # OSError: skips the item
+            try:
                 resolved = option.resolve()
             except OSError:
                 continue
@@ -1135,7 +1174,7 @@ _ACCOUNT_ONLY_REASON = (
 
 def _health_snapshot() -> dict:
     # imported here: connect_health imports mcp_client and mcp_store
-    try:  # any error: returns {}
+    try:
         import connect_health as health
 
         return health.snapshot()
@@ -1272,7 +1311,7 @@ def _all_roots(vault_root, workspace_root) -> list:
 
 def _relative_to_any(path, bases):
     for base in bases:
-        try:  # ValueError, TypeError, OSError: skips the item
+        try:
             return Path(path).resolve().relative_to(Path(base).resolve())
         except (ValueError, TypeError, OSError):
             continue
@@ -1321,7 +1360,7 @@ def _skill_folder_line(root, asset) -> str:
     Such skills name scripts/, references/ or rules/ relative to their folder, and Claude Code's
     own loader states where that folder is; engines here get the same line. A skill that is only
     its SKILL.md gets nothing."""
-    try:  # OSError, ValueError, TypeError: returns ''
+    try:
         relative = Path(str(asset.relative_path))
         if relative.is_absolute() or '..' in relative.parts or relative.name != 'SKILL.md':
             return ''
@@ -1377,7 +1416,7 @@ class _BuiltinKit:
         sid = getattr(session_ctx, 'session_id', '') if workspace_root else ''
         self.coding_sid = str(sid or '') if workspace_root else ''
         self.roots = [str(Path(root).resolve()) for root in _goc_lam_viec(workspace_root)]
-        try:  # OSError, ValueError: falls back to a default
+        try:
             vault_text = str(Path(vault_root).resolve()) if vault_root else ''
         except (OSError, ValueError):
             vault_text = ''
@@ -1411,7 +1450,7 @@ class _BuiltinKit:
         return resolved == anchor or anchor in resolved.parents
 
     def in_workspace(self, path) -> bool:
-        try:  # OSError, ValueError: returns False
+        try:
             resolved = Path(path).resolve()
         except (OSError, ValueError):
             return False
@@ -1422,7 +1461,7 @@ class _BuiltinKit:
         return bool(self.coding_sid) and self.in_workspace(path)
 
     def root_of(self, path) -> str:
-        try:  # OSError, ValueError: returns ''
+        try:
             resolved = Path(path).resolve()
         except (OSError, ValueError):
             return ''
@@ -1439,7 +1478,7 @@ class _BuiltinKit:
             root = self.root_of(path)
         if not self.coding_sid or not root:
             return ''
-        try:  # any error: returns ''
+        try:
             import coding_checkpoint as checkpoints
 
             return checkpoints.tao_neu_can(self.coding_sid, root, reason)
@@ -1502,7 +1541,7 @@ class _BuiltinKit:
         requested = params.get('path')
         start_line = params.get('offset')
         line_count = params.get('limit')
-        try:  # ValueError: returns a fallback
+        try:
             path = _safe_read_path(
                 self.vault_root,
                 requested,
@@ -1587,7 +1626,7 @@ class _BuiltinKit:
             return None, _READONLY_WRITE_REFUSAL
         params = args or {}
         # an error sentence instead of a raised ValueError, so a text tool loop survives it
-        try:  # ValueError: returns a fallback
+        try:
             path = _safe_path(
                 self.vault_root, params.get('path'), workspace_root=self.workspace_root
             )
@@ -1663,7 +1702,7 @@ class _BuiltinKit:
         params = args or {}
         default_root = self.roots[0] if self.roots else str(self.vault_root)
         requested = str(params.get('path') or '').strip()
-        try:  # ValueError: handled, then returns
+        try:
             if requested:
                 target = _safe_path(self.vault_root, requested, workspace_root=self.workspace_root)
             else:
@@ -1707,9 +1746,10 @@ class _BuiltinKit:
         section_wanted = str(params.get('section') or '').strip()
         whole_wanted = bool(params.get('full'))
         task_text = str(params.get('task') or '').strip()
-        from improvement_task_skill_scope import ScopeUnavailable, current
-        from improvement_blobs import AssetUnavailable
         import sqlite3
+
+        from improvement_blobs import AssetUnavailable
+        from improvement_task_skill_scope import ScopeUnavailable, current
 
         vault_root = self.vault_root
         unavailable = (ScopeUnavailable, AssetUnavailable, OSError, sqlite3.Error)
@@ -1726,7 +1766,7 @@ class _BuiltinKit:
             if task_scope is not None and current(vault_root) is not task_scope:
                 raise ScopeUnavailable('task_skill_scope_changed')
 
-        try:  # unavailable: returns a fallback
+        try:
             task_scope, asset = await asyncio.to_thread(load_asset)
             ensure_same_scope(task_scope)
         except unavailable:
@@ -1774,7 +1814,7 @@ class _BuiltinKit:
                 await asyncio.to_thread(
                     learner.note_skill_use_hook, vault_root, session, asset.slug
                 )
-        try:  # unavailable: returns a fallback
+        try:
             ensure_same_scope(task_scope)
         except unavailable:
             return 'ERROR: task_skill_scope_unavailable'
@@ -1830,7 +1870,7 @@ class _BuiltinKit:
 
     async def run_command(self, args):
         params = args or {}
-        try:  # any error: returns a fallback
+        try:
             import run_command as shell_runner
         except Exception as exc:  # pragma: no cover
             return f'ERROR: không nạp được run_command: {type(exc).__name__}: {exc}'
@@ -2208,7 +2248,7 @@ _LOCAL_GROUP_DESC = {
 
 
 def _positive_int(value, fallback) -> int:
-    try:  # TypeError, ValueError: returns fallback
+    try:
         return max(1, int(value))
     except (TypeError, ValueError):
         return fallback
@@ -2217,7 +2257,7 @@ def _positive_int(value, fallback) -> int:
 def _lazy_config() -> tuple:
     """(mode, threshold, top_k) from the mcp.* settings; mode is 'auto', True or False.
     Unreadable settings give ('auto', 40, 8)."""
-    try:  # any error: falls back to a default
+    try:
         section = config.read_settings().get('mcp') or {}
     except Exception:
         section = {}
@@ -2231,7 +2271,7 @@ def _lazy_char_budget() -> int:
 
     Counting tools alone misjudges cost: one tool can be huge (naota_use_skill grows with the
     skills) while ten compact ones are cheap. Default 6000 characters (about 1.7k tokens)."""
-    try:  # TypeError, ValueError, AttributeError: returns 6000
+    try:
         section = config.read_settings().get('mcp') or {}
         return max(500, int(section.get('lazy_char_budget', 6000)))
     except (TypeError, ValueError, AttributeError):
@@ -2240,7 +2280,7 @@ def _lazy_char_budget() -> int:
 
 def _pool_chars(pool: list) -> int:
     """Characters the pool's schemas would cost if shown directly."""
-    try:  # TypeError, ValueError: returns 0
+    try:
         return sum(len(json.dumps(spec, ensure_ascii=False)) for spec in pool)
     except (TypeError, ValueError):
         return 0
@@ -2314,7 +2354,7 @@ def _gateway_apps(pool) -> dict:
         grouped.setdefault(_group_of(spec), []).append(spec)
     connected = {}
     for group, members in grouped.items():
-        try:  # any error: falls back to a default
+        try:
             info = tool_finder.gateway_info(members)
         except Exception:
             info = None
@@ -2461,7 +2501,7 @@ _MO_TA_LIET_KE = 90
 
 def _tool_chars(t: dict) -> int:
     """What a tool costs when shown directly: name, description and schema."""
-    try:  # TypeError, ValueError: returns 0
+    try:
         schema_text = json.dumps(t.get('schema') or {}, ensure_ascii=False)
         return len(str(t.get('fn') or '')) + len(str(t.get('description') or '')) + len(schema_text)
     except (TypeError, ValueError):
@@ -2631,7 +2671,7 @@ def _lazy_run_args(args):
         given = encoded
     if isinstance(given, str):
         # some models wrap the arguments in a JSON string
-        try:  # ValueError, TypeError: returns a fallback
+        try:
             given = json.loads(given)
         except (ValueError, TypeError):
             return None, (
@@ -3045,7 +3085,7 @@ def _with_turn_tools(tools, route, mode):
     They are never cached, since cached lists are shared by every turn of a mode and brain. The
     tool decides from the bound turn and the bot record (offered only at full level, checked
     again when called) and its outside actions are marked like a plugin's."""
-    try:  # any error: handled below
+    try:
         import staff_requests
 
         extra = staff_requests.turn_tool((mode or 'full').strip().lower())
@@ -3066,7 +3106,7 @@ def _with_turn_tools(tools, route, mode):
 
 
 def _reply_language() -> str:
-    try:  # any error: returns ''
+    try:
         import localefmt
 
         return localefmt.ngon_ngu_tra_loi()
@@ -3245,7 +3285,7 @@ def _schedule_refresh(key, redial) -> None:
     _refreshing.add(key)
 
     async def refresh():
-        try:  # any error: logged, then carries on
+        try:
             await redial()
         except Exception as exc:  # noqa: BLE001
             # the next caller simply dials again
@@ -3253,7 +3293,7 @@ def _schedule_refresh(key, redial) -> None:
         finally:
             _refreshing.discard(key)
 
-    try:  # RuntimeError: logged, then carries on
+    try:
         asyncio.get_running_loop().create_task(refresh())
     except RuntimeError:
         _refreshing.discard(key)
@@ -3370,7 +3410,7 @@ async def _discover_all_cached(
     _add_data_tools(tools_spec, route, query_route, query_specs, vault_root, mode, for_bot)
     # plugin tools (bundled and vault) for every engine, then pre/post tool hooks if any plugin
     # registered one (no overhead otherwise)
-    try:  # any error: logged, then carries on
+    try:
         import plugins_host
 
         if include_plugins:
@@ -3560,7 +3600,7 @@ def _single_socket_unchanged() -> set:
     the spec they have now. Restarting them means a fresh Zalo login and missed messages; a real
     change (new spec, disabled, re-login) still restarts them elsewhere."""
     survivors = set()
-    try:  # any error: handled, then returns
+    try:
         for resolved in mcp_store.resolved(enabled_only=True):
             one_socket = (resolved.get('connector') or {}).get('isolate_home')
             if (resolved.get('transport') or '') == 'stdio' and one_socket:
@@ -3604,7 +3644,7 @@ def _brains_dir() -> Path:
 def _brain_duy_nhat() -> str:
     """The only brain on this machine, or '' when there are none or several (nothing to confuse
     it with, e.g. a fresh install before its first chat)."""
-    try:  # OSError: returns ''
+    try:
         folders = [
             entry
             for entry in sorted(_brains_dir().iterdir())
@@ -3615,7 +3655,7 @@ def _brain_duy_nhat() -> str:
     if len(folders) != 1:
         return ''
     only = folders[0]
-    try:  # OSError: returns str(only)
+    try:
         return str(only.resolve())
     except OSError:
         return str(only)
@@ -3638,7 +3678,7 @@ def _brain_tu_phien(ung: object) -> str:
         candidate = Path(stored).expanduser()
         if not candidate.is_absolute():
             return ''
-    try:  # OSError: returns ''
+    try:
         if not candidate.is_dir():
             return ''
         return str(candidate.resolve())
@@ -3657,7 +3697,7 @@ def _brain_dang_mo() -> tuple:
     if moment - _BRAIN_CACHE['ts'] < _BRAIN_TTL:
         return _BRAIN_CACHE['root'], _BRAIN_CACHE['nguon']
     found, origin = '', ''
-    try:  # any error: logged, then carries on
+    try:
         import sessions
 
         latest = _brain_tu_phien(sessions.get_store().brain_gan_nhat())
@@ -3718,7 +3758,7 @@ _NGUON_CHU = {
 
 def _ten_hien_brain(vault_root: 'str | Path') -> str:
     """The brain's display name (brain_label), or its folder name when that fails."""
-    try:  # any error: returns Path(vault_root).name
+    try:
         import brain_label
 
         return brain_label.display(vault_root)
@@ -4077,7 +4117,7 @@ async def handle_http(request) -> Response:
     tool_allowlist = None
     raw_allowlist = request.headers.get('x-naota-tool-allowlist')
     if raw_allowlist is not None:
-        try:  # ValueError, TypeError: returns a fallback
+        try:
             tool_allowlist = _parse_allowlist(raw_allowlist)
         except (ValueError, TypeError):
             return JSONResponse({'error': 'invalid_tool_allowlist'}, status_code=400)
@@ -4092,7 +4132,7 @@ async def handle_http(request) -> Response:
     # CLI engines also load skills natively, so these requests see canonical skills only
     import improvement_activation as activation
 
-    try:  # cleanup always runs
+    try:
         with activation.cli_transport():
             return await tra_loi_jsonrpc(
                 request,
@@ -4113,7 +4153,7 @@ async def _handle_one_traced(msg, *args, **kwargs) -> 'dict | None':
     startup timeout can tell "never reached the hub" from "answered late" (hub_trace)."""
     method = msg.get('method') if isinstance(msg, dict) else None
     trace = hub_trace.begin(method)
-    try:  # cleanup always runs
+    try:
         return await _handle_one(msg, *args, **kwargs)
     finally:
         hub_trace.end(trace)
@@ -4149,13 +4189,13 @@ async def tra_loi_jsonrpc(
     docs_only = (mode or '').strip().lower() == chatbot_doc_tools.MODE
     if docs_only and vault_nguon != 'header':
         vault_root = None
-    try:  # any error: returns a fallback
+    try:
         body = await request.json()
     except Exception:
         return JSONResponse(_rpc_error(None, -32700, 'parse error'), status_code=400)
     shared = (mode, include_plugins, include_ambient, vault_root, vault_nguon, vault_header_hong)
     options = dict(for_bot=for_bot, gate=gate, **_allowlist_kwargs(tool_allowlist))
-    try:  # any error: handled, then returns
+    try:
         if not isinstance(body, list):
             single = await _handle_one_traced(body, *shared, **options)
             if single is None:
@@ -4179,7 +4219,7 @@ async def tra_loi_jsonrpc(
 
 
 def _has_connections() -> bool:
-    try:  # any error: returns False
+    try:
         return any(item.get('enabled') for item in mcp_store.list_connections())
     except Exception:
         return False
@@ -4247,7 +4287,7 @@ def antigravity_config_path(mode='full', vault_root=None):
     mode = (mode or 'full').strip().lower()
     headers = _engine_headers(mode, 'antigravity')
     suffix = _brain_suffix_and_header(vault_root, headers)
-    try:  # any error: handled below
+    try:
         import antigravity_cli as agy_cli
 
         entry = agy_cli.hub_entry(hub_url(), headers)
@@ -4330,7 +4370,7 @@ def codex_profile(mode='full'):
     """Write ~/.codex/<profile>.config.toml with the hub entry, so `codex exec -p <profile>` sees
     every Naota tool. Written even with no connections: the hub always has built-in plugins."""
     target = codex_profile_path()
-    try:  # any error: handled, then returns
+    try:
         content = _codex_profile_text(mode)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding='utf-8')
@@ -4361,7 +4401,7 @@ def encode_vault_header(vault: str) -> str:
 
 def resolved_vault_path(vault_root: 'str | Path') -> str:
     """The brain folder as an absolute path, or the value as given when it cannot be resolved."""
-    try:  # any error: returns str(vault_root)
+    try:
         absolute = Path(vault_root).expanduser().resolve()
     except Exception:
         return str(vault_root)
@@ -4486,7 +4526,7 @@ def _walk_path(obj, path: str):
             continue
         if not isinstance(node, list):
             return None
-        try:  # ValueError, IndexError: returns None
+        try:
             node = node[int(step)]
         except (ValueError, IndexError):
             return None
@@ -4508,7 +4548,7 @@ def _extract_label(text: str, paths) -> str:
     """The account or shop name found in a validate tool's result text."""
     document = None
     for candidate in filter(None, _json_candidates(text)):
-        try:  # json.JSONDecodeError, ValueError: skips the item
+        try:
             document = json.loads(candidate)
             break
         except (json.JSONDecodeError, ValueError):
@@ -4538,7 +4578,7 @@ def _missing_scope_note(conn_id) -> str:
     """A sentence naming exactly which scopes an OAuth connection lacks, or '' when unknown."""
     if not conn_id:
         return ''
-    try:  # any error: logged, then carries on
+    try:
         import oauth_mcp as oauth
 
         report = oauth.scope_report(conn_id)
@@ -4664,7 +4704,7 @@ def _check_result(ok, error='', tools=0, label='', **extra) -> dict:
 def _scope_check_error(conn_id) -> str:
     """'' or the Test error for an OAuth token missing scopes. Checked before dialling, because the
     validate tool touches only a corner of the service and would pass anyway."""
-    try:  # any error: handled, then returns
+    try:
         import oauth_mcp as oauth
 
         report = oauth.scope_report(conn_id)
@@ -4734,7 +4774,7 @@ async def validate_connection(conn_id) -> dict:
         if scope_error:
             return _check_result(False, scope_error)
     spec = mcp_client._conn_spec(conn)
-    try:  # any error: handled, then returns
+    try:
         spec['headers'].update(await mcp_client._oauth_headers(conn))
         # the Test button goes all the way to the server
         tools = await mcp_client.pool.list_tools(spec, fresh=True)

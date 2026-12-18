@@ -16,24 +16,55 @@ bot; now the caller hears one sentence, once, and the group shows up on the bot 
 
 from __future__ import annotations
 
-import asyncio, functools, hashlib, itertools, json, os, random, re, secrets, sys, time
+import asyncio
+import functools
+import hashlib
+import itertools
+import json
+import os
+import random
+import re
+import secrets
+import sys
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
+# What one reply carries: markers, files, photos, receipts.
+import bot_gateway
+import bot_images
+import bot_linked_docs
+import bot_need_human
+import bot_private_reply
+import bot_reaction
+import bot_split
+
 # Channels and transports.
-import channel_accounts, channels, conversations, delivery_ledger
+import channel_accounts
+import channels
+import chat_files
 
 # The bot's own records, logs and judge.
-import chatbot_doc_tools, chatbot_grounding, chatbot_log, chatbot_reply_policy, chatbot_reply_policy_store
-import chatbot_store, chatbot_tu_dong, limit_learner, signin_loss, staff_requests
-
-# What one reply carries: markers, files, photos, receipts.
-import bot_gateway, bot_images, bot_linked_docs, bot_need_human, bot_private_reply, bot_reaction, bot_split
-import chat_files, order_receipt, send_receipt, vision_input
+import chatbot_doc_tools
+import chatbot_grounding
+import chatbot_log
+import chatbot_reply_policy
+import chatbot_reply_policy_store
+import chatbot_store
+import chatbot_tu_dong
+import conversations
 
 # Shared helpers.
-import customer_avatar, localefmt
+import customer_avatar
 import customer_profile as customer_profile_writer  # module; this file has its own `customer_profile()` reader
+import delivery_ledger
+import limit_learner
+import localefmt
+import order_receipt
+import send_receipt
+import signin_loss
+import staff_requests
+import vision_input
 
 # Shapes passed around this module (plain dicts, named for the reader).
 BotRecord = Dict[str, Any]  # a bot from chatbot_store, plus the "_" keys a turn adds
@@ -917,7 +948,8 @@ async def video_cho_bot(meta: Optional[TurnMeta], root: Path, cfg: BotRecord) ->
 
     Frames go next to the customer's photos. An unusable video still produces a note, so the model admits it
     could not watch it rather than pretending."""
-    from video_vision import look, look_file, note as video_note
+    from video_vision import look, look_file
+    from video_vision import note as video_note
 
     link = str(meta.get('video_url') or '')
     local = str(meta.get('video_path') or '')
