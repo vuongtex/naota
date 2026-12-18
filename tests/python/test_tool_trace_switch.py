@@ -69,7 +69,7 @@ check(
 )
 check(
     'the settings route saves it',
-    'cfg.setdefault("chat", {})["tool_trace"] = bool(patch["tool_trace"])' in main_src,
+    'for switch in ("suggest_next", "plan_tool", "tool_trace", "auto_project"):' in main_src,
 )
 
 # ---- 3. every channel ----------------------------------------------------------------------------------

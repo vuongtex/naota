@@ -386,7 +386,7 @@ def test_main_wiring():
     src = (SERVER / 'main.py').read_text(encoding='utf-8')
     # the default brain folder, "is this brain a folder" and the resolved brain path
     assert '_DEFAULT_BRAIN_DIR = kept.Value(' in src and 'return _DEFAULT_BRAIN_DIR.get()' in src
-    assert 'return brain if _BRAIN_IS_DIR.get(brain) else str(_default_brain_dir())' in src
+    assert 'if brain and brain != "brain" and _BRAIN_IS_DIR.get(brain):\n        return brain' in src
     assert 'return kept.resolved(root)' in src
     # a brain created, deleted or made the default through Naota is seen at once
     assert src.count('_brain_paths_changed()') >= 4
@@ -402,7 +402,7 @@ def test_main_wiring():
         assert f'\ndef {name}(' in src and f'async def {name}(' not in src, name
     # the health probe answers from memory, and the values are read once on a worker thread at start-up
     health = src.split('async def health(request: Request):', 1)[1].split('\n\n\n', 1)[0]
-    assert 'cli = _HEALTH_CLI.get()' in health and 'find_claude_cli()' not in health
+    assert 'cli_path = _HEALTH_CLI.get()' in health and 'find_claude_cli()' not in health
     prime = src.split('async def _prime_kept_values():', 1)[1].split('\n\n\n', 1)[0]
     assert 'await asyncio.wait_for(asyncio.to_thread(run), timeout=10)' in prime
 
