@@ -413,7 +413,7 @@ def test_connection_health_reads_on_worker_threads():
     assert 'await asyncio.to_thread(probe_engines)' in loop
     assert 'await startup_smoke(await asyncio.to_thread(_app_version))' in loop
     assert 'for conn in await asyncio.to_thread(mcp_store.resolved, True):' in src
-    assert 'await asyncio.to_thread(_oauth_facts, oauth_mcp, conn["id"])' in src
+    assert "await asyncio.to_thread(_oauth_facts, oauth_mcp, conn['id'])" in src
     assert 'await asyncio.to_thread(_last_notified)' in src
     assert 'await asyncio.to_thread(_save_notified, fingerprint)' in src
 

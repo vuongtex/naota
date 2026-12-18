@@ -163,7 +163,7 @@ async def fake_scenario():
 
     src = (ROOT / 'server' / 'connect_health.py').read_text(encoding='utf-8')
     hub = (ROOT / 'server' / 'mcp_hub.py').read_text(encoding='utf-8')
-    check('the health check asks the server for real', 'pool.list_tools(spec, fresh=True)' in src)
+    check('the health check asks the server for real', 'active.list_tools(spec, fresh=True)' in src)
     check(
         'the Test button asks the server for real',
         'mcp_client.pool.list_tools(spec, fresh=True)' in hub,
