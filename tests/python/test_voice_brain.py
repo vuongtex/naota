@@ -486,8 +486,8 @@ async def main():
     check(
         'main: việc nền có khoá phiên riêng để chạy song song, xong thì push_to_chat',
         'f"voice:{conv_sid}:{uuid.uuid4().hex[:8]}"' in src5
-        and '_voice_ask_naota(request, conv_sid, brain, key=khoa_mach, call_lang=call_lang)' in src5
-        and 'await push_to_chat(conv_sid, out' in src5
+        and '_voice_ask_naota(request, conv_sid, brain, key=engine_key, call_lang=call_lang)' in src5
+        and 'await push_to_chat(conv_sid, result' in src5
         and 'meta={"chat_id": circuit, "call_lang": call_lang}' in src5,
     )
     check(

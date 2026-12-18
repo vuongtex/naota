@@ -25687,87 +25687,86 @@ async def _chat_socket(ws):
             _nho_viec_nen_giong(conv_sid, asyncio.create_task(_voice_bg_task(ask, conv_sid, brain, call_lang=call_lang)))
 
         async def _voice_bg_task(request, conv_sid, brain, call_lang=""):
-            """Một việc nền do bộ não giọng giao: chạy bộ não chính rồi đẩy kết quả vào khung chat.
+            """A background job handed out by the voice brain: the main brain works on it, then the result is
+            pushed into the chat.
 
-            Khoá phiên RIÊNG cho mỗi việc (`voice:<sid>:<id>`) để hai việc giao liên tiếp chạy
-            song song thật, không xếp hàng sau nhau; yêu cầu đã tự đứng được nên không cần mạch
-            chung. Kết quả ghi vào kho phiên web (push_to_chat) nên bộ não giọng thấy ở lượt sau.
+            Each job runs on its OWN engine key (`voice:<sid>:<id>`), so two jobs asked back to back really run
+            side by side instead of queueing; the request already stands on its own and needs no shared thread.
+            The result goes into the web chat history (push_to_chat), where the voice brain sees it next turn.
             """
-            # Mọi đường ra đều PHẢI báo về khung chat. Bản trước để `await push_to_chat` NGOÀI
-            # try/finally, nên việc bị huỷ (đổi bộ não, tắt phiên) là chết lặng: người dùng
-            # ngồi đợi một kết quả không bao giờ tới và không có gì nói cho họ biết.
-            # Kèm hạn giờ: bộ não chính treo (engine CLI không thoát, mạng đứng) thì trước đây
-            # task nằm đó vĩnh viễn, `note_task_done` cũng không chạy nên hàng đợi báo "đang
-            # chạy" mãi mãi. Thà báo một câu thật còn hơn im lặng vô hạn.
-            # Một THẺ THẬT trên trang Việc cho mỗi việc nền của giọng. Trước đó loại
-            # việc này chỉ sống trong bộ nhớ tiến trình: xong là bay hơi, không để lại dấu, và
-            # trong lúc chạy người dùng không nhìn thấy nó ở đâu để biết còn sống hay đã chết
-            # (yêu cầu: việc ngầm chạy thì cập nhật vào trang việc).
+            # Every way out MUST report to the chat. An earlier version awaited push_to_chat outside try/finally,
+            # so a cancelled job (brain switched, chat closed) died silently while the owner waited for a result
+            # that never came. There is also a time limit: a hung main brain (a CLI engine that never exits, a
+            # stalled network) used to sit there forever, note_task_done never ran and the queue said "running"
+            # for good. One honest sentence beats endless silence.
             #
-            # Thẻ tạo thẳng ở trạng thái `running` nên bộ điều phối KHÔNG bao giờ nhặt lên chạy
-            # lần nữa: `next_candidate` chỉ lấy triage/ready, còn `reclaim_stale` chỉ đụng thẻ
-            # có hạn giữ chỗ (claim_expires_at > 0), mà thẻ này chưa từng được ai giữ chỗ.
+            # Each job is also a REAL card on the Tasks page, so it shows while it runs and leaves a trace once it
+            # is done (it used to live only in process memory). The card is created as `running`, which keeps the
+            # orchestrator from ever picking it up again: next_candidate takes only triage/ready, and
+            # reclaim_stale only touches cards with a claim (claim_expires_at > 0), which this one never had.
+            chat_key = f"{WEB_CHAT_PREFIX}{conv_sid}"
             tid = ""
             try:
                 tid = tasks_feature.store.enqueue(
                     _brain_root(brain), title=str(request)[:160], intent=str(request),
                     status="running", created_by="voice",
-                    chat_id=f"{WEB_CHAT_PREFIX}{conv_sid}",
+                    chat_id=chat_key,
                 )
-            except Exception as e:
-                print(f"[voice bg] không tạo được thẻ Việc: {type(e).__name__}: {e}", file=sys.stderr)
+            except Exception as exc:
+                print(f"[voice bg] không tạo được thẻ Việc: {type(exc).__name__}: {exc}", file=sys.stderr)
 
-            def _dong_the(ket_qua: str, hong: str = "") -> None:
-                """Đóng thẻ khi việc xong. Hỏng thì để trạng thái CHẶN chứ không phải xong: thẻ
-                xanh cho một việc thất bại là nói dối ngay trên màn hình."""
+            def close_card(outcome: str, failure: str = "") -> None:
+                """Close the job's card. A failed job leaves it BLOCKED with the reason, never done: a green card
+                for a job that failed would be a lie on screen."""
                 if not tid:
                     return
                 try:
-                    if hong:
-                        tasks_feature.store.block(tid, "", "voice_bg", hong[:2000], result=ket_qua[:20000])
-                    else:
-                        tasks_feature.store.complete(tid, "", ket_qua[:20000])
-                except Exception as e:
-                    print(f"[voice bg] không đóng được thẻ Việc: {type(e).__name__}: {e}", file=sys.stderr)
+                    if not failure:
+                        tasks_feature.store.complete(tid, "", outcome[:20000])
+                        return
+                    tasks_feature.store.block(tid, "", "voice_bg", failure[:2000], result=outcome[:20000])
+                except Exception as exc:
+                    print(f"[voice bg] không đóng được thẻ Việc: {type(exc).__name__}: {exc}", file=sys.stderr)
 
-            # Khoá MẠCH ENGINE của riêng việc này (dùng một lần, để hai việc chạy song song
-            # không xếp hàng chung một mạch). Nó KHÔNG phải khoá của cuộc trò chuyện - lượt
-            # vẫn ghim vào khung chat đang nói qua `conv_sid`.
-            khoa_mach = f"voice:{conv_sid}:{uuid.uuid4().hex[:8]}"
-            _khoa_luot = luot_dang_chay.bat_dau(f"{WEB_CHAT_PREFIX}{conv_sid}", _brain_root(brain))
-            out = ""
-            # Trạng thái cho thẻ việc trong khung chat (dashboard/chat-viec.js).
-            viec = {"kind": "voice", "status": "done", "title": str(request)[:160], "id": tid}
+            # A one-off ENGINE key for this job alone, so two jobs never queue on one engine thread. It is not the
+            # chat's key: the turn stays pinned to the chat being spoken in through `conv_sid`.
+            engine_key = f"voice:{conv_sid}:{uuid.uuid4().hex[:8]}"
+            running_entry = luot_dang_chay.bat_dau(chat_key, _brain_root(brain))
+            empty_note = "(việc nền xong nhưng không có nội dung)"
+            result = ""
+            # what the job's card in the chat shows (dashboard/chat-viec.js)
+            card_state = {"kind": "voice", "status": "done", "title": str(request)[:160], "id": tid}
             try:
-                out = await asyncio.wait_for(
-                    _voice_ask_naota(request, conv_sid, brain, key=khoa_mach, call_lang=call_lang),
+                result = await asyncio.wait_for(
+                    _voice_ask_naota(request, conv_sid, brain, key=engine_key, call_lang=call_lang),
                     timeout=VOICE_BG_TIMEOUT,
                 )
             except asyncio.TimeoutError:
-                out = (f"Chạy quá {int(VOICE_BG_TIMEOUT // 60)} phút mà chưa xong nên em dừng lại. "
-                       "Anh thử giao lại, hoặc hỏi thẳng ở khung chat để chạy trực tiếp.")
-                viec["status"] = "timeout"
-                _dong_the(out, hong="quá hạn giờ")
+                minutes = int(VOICE_BG_TIMEOUT // 60)
+                result = (f"Chạy quá {minutes} phút mà chưa xong nên em dừng lại. "
+                          "Anh thử giao lại, hoặc hỏi thẳng ở khung chat để chạy trực tiếp.")
+                card_state["status"] = "timeout"
+                close_card(result, failure="quá hạn giờ")
             except asyncio.CancelledError:
                 voice_brain.note_task_done(conv_sid, request)
-                _dong_the("", hong="bị dừng giữa chừng")
+                close_card("", failure="bị dừng giữa chừng")
                 await push_to_chat(conv_sid, "Đã dừng giữa chừng, chưa có kết quả.",
-                                   viec=dict(viec, status="cancelled"))
+                                   viec=dict(card_state, status="cancelled"))
                 raise
-            except Exception as e:
-                out = f"Chưa làm được việc này. Lỗi gặp phải: {e or type(e).__name__}"
-                viec["status"] = "failed"
-                _dong_the(out, hong=f"{type(e).__name__}: {e}")
+            except Exception as exc:
+                result = f"Chưa làm được việc này. Lỗi gặp phải: {exc or type(exc).__name__}"
+                card_state["status"] = "failed"
+                close_card(result, failure=f"{type(exc).__name__}: {exc}")
             else:
-                _dong_the(out or "(việc nền xong nhưng không có nội dung)")
+                close_card(result or empty_note)
             finally:
                 voice_brain.note_task_done(conv_sid, request)
-                luot_dang_chay.ket_thuc(_khoa_luot)
-                # Khoá dùng một lần thì phiên RAM của nó cũng phải chết theo. `_TG_SESS` chỉ
-                # được dọn khi bot Telegram khởi động lại, nên nói chuyện cả buổi là cả trăm
-                # khoá chết nằm lại, mỗi khoá còn ôm một đối tượng engine CLI.
-                _TG_SESS.pop(khoa_mach, None)
-            await push_to_chat(conv_sid, out or "(việc nền xong nhưng không có nội dung)", viec=viec)
+                luot_dang_chay.ket_thuc(running_entry)
+                # The one-off key's in-memory session must go with it: `_TG_SESS` is only cleared when the
+                # Telegram bot restarts, so an afternoon of talking would leave a hundred dead keys, each holding
+                # a CLI engine object.
+                _TG_SESS.pop(engine_key, None)
+            await push_to_chat(conv_sid, result or empty_note, viec=card_state)
 
         async def _start_steer_turn(conv_sid, texts, brain, ids, after=None, client_ids=()):
             """Messages sent while a turn was running that it never read (a one-shot CLI engine, or it was

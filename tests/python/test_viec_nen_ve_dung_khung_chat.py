@@ -74,7 +74,7 @@ check(
 bg = MAIN[MAIN.index('async def _voice_bg_task(') : MAIN.index('async def _start_resumed_turn(')]
 check(
     'việc nền giọng cũng ghi và gạch sổ',
-    'luot_dang_chay.bat_dau(' in bg and 'luot_dang_chay.ket_thuc(_khoa_luot)' in bg,
+    'luot_dang_chay.bat_dau(' in bg and 'luot_dang_chay.ket_thuc(running_entry)' in bg,
 )
 
 # ---- 2. Tool naota_task tự điền chat_id ----
