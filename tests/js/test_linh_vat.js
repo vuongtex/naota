@@ -40,26 +40,26 @@ function check(name, cond) {
 // ---- 1. Trạng thái: app.js bắn gì thì pet.js phải đỡ được cái đó ----
 check(
   'app.js đẩy trạng thái orb sang pet',
-  /NaotaPet\.setState\(petState \|\| state \|\| "idle"\)/.test(app),
+  /NaotaPet\.setState\(petMood \|\| orbMode \|\| 'idle'\)/.test(app),
 );
 // pet tách "ĐÃ BẮT ĐƯỢC giọng" (user_speaking) khỏi "đang chờ nghe", orb thì không.
 check(
   'mic bắt được giọng thì pet sang hearing',
-  /setOrbState\(cls, label, cls === "listening" && turn\.state === "user_speaking" \? "hearing" : cls\)/.test(
+  /setOrbState\(\s*cssClass,\s*labelText,\s*cssClass === 'listening' && turnTaker\.state === 'user_speaking' \? 'hearing' : cssClass,?\s*\)/.test(
     app,
   ),
 );
 check(
   'app.js báo pet: gật khi có chữ, viết khi chữ chảy về, vui khi xong',
-  /petReact\("nghe"\)/.test(app) &&
-    /petReact\("viet"\)/.test(app) &&
-    /petReact\("xong"\)/.test(app),
+  /petReaction\('nghe'\)/.test(app) &&
+    /petReaction\('viet'\)/.test(app) &&
+    /petReaction\('xong'\)/.test(app),
 );
 // ORB_LABEL trong app.js là NGUỒN của mọi lớp trạng thái. Đọc thẳng từ đó thay vì chép lại:
 // chép là tạo ra chỗ thứ ba để lệch.
-const orbBlock = app.slice(app.indexOf('const ORB_LABEL = {'));
+const orbBlock = app.slice(app.indexOf('const ORB_TEXT = {'));
 const orbClasses = [
-  ...orbBlock.slice(0, orbBlock.indexOf('\n};')).matchAll(/:\s*\["([a-z_]*)"/g),
+  ...orbBlock.slice(0, orbBlock.indexOf('\n};')).matchAll(/:\s*\['([a-z_]*)'/g),
 ].map((m) => m[1] || 'idle');
 check('đọc được danh sách lớp orb từ app.js (' + orbClasses.length + ')', orbClasses.length >= 8);
 const petStates = pet.slice(pet.indexOf('var STATES = {'));
@@ -320,32 +320,32 @@ check(
 // và trạng thái "ĐANG KẾT NỐI LẠI" nằm trên orb - orb thì bị ẩn hẳn ở trang Trò chuyện.
 check(
   'socket đứt thì GIỮ tin lại, không return trần',
-  /if \(!ws \|\| ws\.readyState !== WebSocket\.OPEN\) \{[^\n]*giuTinKhiDutMang\(msg\); return; \}/.test(
+  /if \(!chatSocket \|\| chatSocket\.readyState !== WebSocket\.OPEN\) \{\s*if \(options && options\.adaptive\) \{[^}]*\}\s*holdWhileOffline\(note\);\s*return;\s*\}/.test(
     app,
   ),
 );
-check('không còn nhánh vứt tin lặng lẽ', !/WebSocket\.OPEN\) return;/.test(app));
+check('không còn nhánh vứt tin lặng lẽ', !/WebSocket\.OPEN\)\s*return;/.test(app));
 check(
   'nối lại được thì gửi hàng đợi',
-  /guiTinDutMang\(\);/.test(app) && /turn\.wsUp\(\)\);[\s\S]{0,80}baoDutMang\(false\);/.test(app),
+  /flushOffline\(\);/.test(app) && /turnTaker\.wsUp\(\)\);[\s\S]{0,80}showOffline\(false\);/.test(app),
 );
 check(
   'chờ mãi không nối lại thì TRẢ CHỮ về ô nhập',
-  /function traTinDutMang\(\)[\s\S]{0,400}chatInput\.value = ds\.concat/.test(app),
+  /function returnOffline\(\)[\s\S]{0,400}chatInput\.value = list\.concat/.test(app),
 );
 check(
   'hàng đợi có trần, không phình vô hạn',
-  /if \(_tinDutMang\.length >= 5\) _tinDutMang\.shift\(\);/.test(app),
+  /if \(offlineQueue\.length >= 5\) offlineQueue\.shift\(\);/.test(app),
 );
 check(
   'mất mạng được báo NGAY TRONG khung chat (orb bị ẩn ở trang Trò chuyện)',
-  /function baoDutMang\(dut\)/.test(app) &&
-    /showActivity\(Icons\.warn\(window\.t\("app\.ws_mat_ket_noi"\)\)\)/.test(app),
+  /function showOffline\(isOffline\)/.test(app) &&
+    /showActivity\(Icons\.warn\(window\.t\('app\.ws_mat_ket_noi'\)\)\)/.test(app),
 );
 check('chờ một nhịp mới báo, khỏi nhấp nháy khi iOS ẩn trang', /\}, 2500\);/.test(app));
 check(
-  'ws.onclose gọi baoDutMang',
-  /ws\.onclose = \(e?\) => \{[\s\S]{0,320}baoDutMang\(true\);/.test(app),
+  'chatSocket.onclose gọi showOffline',
+  /chatSocket\.onclose = \((?:ev)?\) => \{[\s\S]{0,320}showOffline\(true\);/.test(app),
 );
 ['app.ws_mat_ket_noi', 'app.ws_giu_tin', 'app.ws_tra_tin'].forEach((k) => {
   check('i18n vi+en có ' + k, typeof vi[k] === 'string' && typeof en[k] === 'string');

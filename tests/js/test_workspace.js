@@ -1007,7 +1007,7 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
 const app = fs.readFileSync(path.join(root, 'dashboard', 'app.js'), 'utf8');
 check(
   'app.js chuyen wf_event sang NaotaWorkspace',
-  /data\.type === "wf_event"/.test(app) && /NaotaWorkspace\.onWfEvent\(/.test(app),
+  /pkt\.type === 'wf_event'/.test(app) && /NaotaWorkspace\.onWfEvent\(/.test(app),
 );
 const html = fs.readFileSync(path.join(root, 'dashboard', 'index.html'), 'utf8');
 // Dò theo ĐƯỜNG DẪN "/static/<ten>.js" chứ không theo tên trần: tên trần còn nằm trong hàng
@@ -1094,7 +1094,7 @@ check(
   );
   check(
     'app.js goi NaotaWorkspace.onTurnDone o khung turn_done',
-    /data\.type === "turn_done"[\s\S]{0,900}NaotaWorkspace\.onTurnDone\(sid\)/.test(app),
+    /pkt\.type === 'turn_done'[\s\S]{0,900}NaotaWorkspace\.onTurnDone\(chatId\)/.test(app),
   );
 }
 
@@ -1106,9 +1106,9 @@ check(
   const render = fs.readFileSync(path.join(root, 'dashboard', 'chat-render.js'), 'utf8');
   check(
     'app.js nho khung Tro chuyen da goi cong su',
-    /_gocCongSu\[savedSessionId\] = goc;/.test(app) && /origin_chat: _goc,/.test(app),
+    /agentOriginals\[activeSid\] = startSid;/.test(app) && /origin_chat: originalAgentText,/.test(app),
   );
-  check('chi bao MOT lan: gui xong thi quen khung goc di', /delete _gocCongSu\[sid\];/.test(app));
+  check('chi bao MOT lan: gui xong thi quen khung goc di', /delete agentOriginals\[chatId\];/.test(app));
   check(
     'server nhan origin_chat va truyen xuong hai duong chay',
     /payload\.get\("origin_chat"\)/.test(mainPy) && /goc_chat=_goc/.test(mainPy),

@@ -90,7 +90,7 @@ check(
 );
 check(
   'app.js attaches held repos after the pin, before the first turn',
-  /_pinWait = \(_pinWait \|\| Promise\.resolve\(\)\)\.then\(\(\) => window\.NaotaGithubRepos\.claimPending/.test(
+  /pinPending = \(pinPending \|\| Promise\.resolve\(\)\)\.then\(\s*\(\) => window\.NaotaGithubRepos\.claimPending/.test(
     app,
   ),
 );

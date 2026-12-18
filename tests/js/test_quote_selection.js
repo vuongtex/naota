@@ -51,8 +51,9 @@ check('no element: nothing', A.selectedIn(null, win(sel('x', inside))) === '');
 
 check(
   'main chat quote uses the shared helper',
-  /const chon = window\.NaotaActs\.selectedIn\(msgEl\);/.test(app) &&
-    !/sel\.getRangeAt\(0\)\.commonAncestorContainer/.test(app),
+  /const selected = window\.NaotaActs\.selectedIn\(msgNode\);/.test(app) &&
+    !/sel\.getRangeAt\(0\)\.commonAncestorContainer/.test(app) &&
+    !/selection\.getRangeAt\(0\)\.commonAncestorContainer/.test(app),
 );
 check(
   'Team reply reads the selection in the message before redrawing',

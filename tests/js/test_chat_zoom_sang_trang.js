@@ -109,7 +109,8 @@ check(
 // - canary giữ đúng Ý ĐỊNH gốc: mốc phân biệt là body.on-chat, không phải .chat-zoomed.
 check(
   'CANARY: ô nhập trang chat cao hơn, mốc bám body.on-chat (không phải .chat-zoomed)',
-  /classList\.contains\("on-chat"\)\s*\?\s*Math\.round\(window\.innerHeight \* 0\.4\)/.test(APP) &&
+  /classList\.contains\('on-chat'\)\s*\?\s*Math\.round\(window\.innerHeight \* 0\.4\)/.test(APP) &&
+    APP.indexOf("classList.contains('chat-zoomed')") === -1 &&
     APP.indexOf('classList.contains("chat-zoomed")') === -1,
 );
 

@@ -68,14 +68,14 @@ check(
 );
 
 // ---- 2. app.js: the stored time on each drawn message, the pin a jump can stop ----
-const draw = fnSource(APP, 'veTinDaLuu');
+const draw = fnSource(APP, 'drawStoredMsg');
 check(
   'each stored user and assistant message drawn carries its time',
-  /appendUserMessage\([^\n]*\);\n\s*stampTs\(el, m\);/.test(draw) &&
-    /appendNaotaMessage\([^\n]*\);\n\s*stampTs\(el, m\);/.test(draw),
+  /appendUserMessage\([^\n]*\);\n\s*addTimestamp\(elm, msg\);/.test(draw) &&
+    /addAssistantMessage\([^\n]*\);\n\s*addTimestamp\(elm, msg\);/.test(draw),
 );
 {
-  const stampTs = new Function(fnSource(APP, 'stampTs') + '; return stampTs;')();
+  const stampTs = new Function(fnSource(APP, 'addTimestamp') + '; return addTimestamp;')();
   const el = { dataset: {} };
   stampTs(el, { ts: 1765432100.123456 });
   check(
@@ -90,13 +90,13 @@ check(
 }
 check(
   'NaotaSessions exposes older() and hold() for the jump',
-  /older: loadOlderPage, hold: \(\) => \{ _pinStop = sessionOpenSeq; chatScroll\.setStuck\(false\); \}/.test(
+  /older: fetchOlderPage,\s*hold: \(\) => \{\s*pinStopAt = openCounter;\s*scrollCtl\.setStuck\(false\);\s*\}/.test(
     APP,
   ),
 );
 check(
   'a tapped quote loads older pages through the same function',
-  /loadOlder: loadOlderPage,/.test(APP),
+  /loadOlder: fetchOlderPage,/.test(APP),
 );
 
 // ghimDay run with a fake animation frame queue.
@@ -107,13 +107,13 @@ function pinRig(seq) {
   const ghimDay = new Function(
     'env',
     'chatArea',
-    'scrollBottom',
+    'stickToBottom',
     'requestAnimationFrame',
-    'let sessionOpenSeq = env.seq; ' +
-      (APP.match(/let _pinStop = [^;]+;/) || ['let _pinStop = 0;'])[0] +
-      ' env.stop = (t) => { _pinStop = t; };\n' +
-      fnSource(APP, 'ghimDay') +
-      '\nreturn ghimDay;',
+    'let openCounter = env.seq; ' +
+      (APP.match(/let pinStopAt = [^;]+;/) || ['let pinStopAt = 0;'])[0] +
+      ' env.stop = (t) => { pinStopAt = t; };\n' +
+      fnSource(APP, 'pinBottom') +
+      '\nreturn pinBottom;',
   )(
     env,
     { addEventListener() {}, removeEventListener() {} },

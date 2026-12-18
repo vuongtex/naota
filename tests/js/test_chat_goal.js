@@ -373,13 +373,13 @@ function xongVong(sid, marker) {
   const con = fs.readFileSync(path.join(ROOT, 'dashboard/console.js'), 'utf8');
   check(
     'app.js: nút Dừng tạm dừng mục tiêu chứ không xoá',
-    app.includes('window.NaotaLenh.tamDungVi(sid)') &&
-      !app.includes('window.NaotaLenh.dungMucTieu(); } catch (e) {}   // Dừng'),
+    app.includes('window.NaotaLenh.tamDungVi(chatId)') &&
+      !/window\.NaotaLenh\.dungMucTieu\(\);\s*\}\s*catch \(\w+\) \{\}\s*\/\/ Stop/.test(app),
   );
   check(
     'app.js: turn_done của chat nền cũng báo cho /goal',
-    app.includes('if (window.NaotaLenh) window.NaotaLenh.hetLuot(sid);') &&
-      !app.includes('isActive && window.NaotaLenh) window.NaotaLenh.hetLuot'),
+    app.includes('if (window.NaotaLenh) window.NaotaLenh.hetLuot(chatId);') &&
+      !/&& window\.NaotaLenh\) window\.NaotaLenh\.hetLuot/.test(app),
   );
   check(
     'index.html: thanh mục tiêu ẩn sẵn, nạp chat-goal.js trước chat-lenh.js',

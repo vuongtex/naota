@@ -817,34 +817,34 @@ const pause = () => new Promise((r) => setTimeout(r, WAIT * 4)); // longer than 
     'the > never wraps onto a line of its own',
     cssTab.includes('.sug-ghost-tail { white-space: nowrap; }'),
   );
-  const kd = app.slice(app.indexOf('chatInput.addEventListener("keydown"'));
+  const kd = app.slice(app.indexOf("chatInput.addEventListener('keydown'"));
   check(
     'main chat: Tab is checked before Enter sends',
-    kd.indexOf('chatSuggest.onKeydown(e)') < kd.indexOf('enterSends'),
+    kd.indexOf('suggestCtl.onKeydown(ev)') < kd.indexOf('enterSends'),
   );
-  const done = app.slice(app.indexOf('data.type === "turn_done"'));
+  const done = app.slice(app.indexOf("} else if (pkt.type === 'turn_done') {"));
   check(
     'main chat: a suggestion is asked when a turn ends, not during a voice call',
-    /chatSuggest\.request\(/.test(done.slice(0, 6000)) &&
+    /suggestCtl\s*\.request\(/.test(done.slice(0, 6000)) &&
       done.slice(0, 6000).includes('!handsFreeActive()'),
   );
   check(
     'main chat: sending drops the suggestion',
     app
       .slice(app.indexOf('function sendMessage('), app.indexOf('function sendMessage(') + 300)
-      .includes('dropSuggest()'),
+      .includes('hideSuggest()'),
   );
-  check('main chat: typing shows or hides it', app.includes('chatSuggest.onInput()'));
+  check('main chat: typing shows or hides it', app.includes('suggestCtl.onInput()'));
   check(
     "main chat: the grey rest may grow the box up to the screen's own limit, and stays out of dictation",
-    /maxHeight: \(\) => chatInputCap\(\)/.test(app) &&
+    /maxHeight: \(\) => capChatInput\(\)/.test(app) &&
       /quiet: \(\) => handsFreeActive\(\)/.test(app) &&
-      app.includes('Math.min(chatInput.scrollHeight, chatInputCap())'),
+      app.includes('Math.min(chatInput.scrollHeight, capChatInput())'),
   );
-  const inp = app.slice(app.indexOf('chatInput.addEventListener("input"'));
+  const inp = app.slice(app.indexOf("chatInput.addEventListener('input'"));
   check(
     'main chat: the suggestion is told AFTER the box is sized to its text',
-    inp.indexOf('chatInput.style.height = Math.min') < inp.indexOf('chatSuggest.onInput()'),
+    inp.indexOf('chatInput.style.height = Math.min') < inp.indexOf('suggestCtl.onInput()'),
   );
   check(
     'Teams: the same limit and dictation rule',

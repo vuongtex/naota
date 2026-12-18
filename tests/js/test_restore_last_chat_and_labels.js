@@ -28,10 +28,10 @@ function functionSource(src, name) {
     opened = 0;
   const ctx = {
     localStorage: { getItem: (k) => (k === 'naota.session.v1' ? saved : null), setItem() {} },
-    SESSION_KEY: 'naota.session.v1',
-    convo: [],
-    savedSessionId: null,
-    _tinCu: null,
+    LAST_SESSION_KEY: 'naota.session.v1',
+    chatLog: [],
+    activeSid: null,
+    oldestMsgEl: null,
     graphSource: {
       value: 'brain',
       addEventListener: (name, fn) => {
@@ -40,36 +40,36 @@ function functionSource(src, name) {
     },
     currentBrainPath: () => selected,
     window: { NaotaResume: null },
-    datMoiTinCu() {},
-    notifySessions() {},
-    syncActiveUI() {},
-    resetChatView() {
+    showOlderPrompt() {},
+    announceSessions() {},
+    syncBusyUi() {},
+    clearChatView() {
       resets++;
     },
-    openStoredSession() {
+    loadSession() {
       opened++;
     },
-    capNhatManChinh() {},
-    tatRanhTay() {},
-    _trangGiuKhungChat: () => false,
+    refreshMainPane() {},
+    stopHandsFree() {},
+    pageKeepsChat: () => false,
   };
   vm.createContext(ctx);
   const brainBlock = app.slice(
-    app.indexOf('let _lastBrain = currentBrainPath();'),
+    app.indexOf('let prevBrainPath = currentBrainPath();'),
     app.indexOf(
-      '\n// ============================================\n// Realtime graph watch',
-      app.indexOf('let _lastBrain = currentBrainPath();'),
+      '\n// == Realtime graph watch',
+      app.indexOf('let prevBrainPath = currentBrainPath();'),
     ),
   );
-  vm.runInContext(brainBlock + '\n' + functionSource(app, 'restoreSession'), ctx);
-  ctx.restoreSession();
-  assert.equal(ctx.savedSessionId, 'last-viewed');
+  vm.runInContext(brainBlock + '\n' + functionSource(app, 'reloadSession'), ctx);
+  ctx.reloadSession();
+  assert.equal(ctx.activeSid, 'last-viewed');
   selected = 'vault/other';
   ctx.graphSource.value = 'path:vault/other';
   onChange();
   assert.equal(resets, 0, 'late brain restoration erased the last viewed chat');
   assert.equal(opened, 0, 'last viewed chat was already restored locally');
-  assert.equal(ctx.savedSessionId, 'last-viewed');
+  assert.equal(ctx.activeSid, 'last-viewed');
   selected = 'brain';
   ctx.graphSource.value = 'brain';
   onChange();

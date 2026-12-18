@@ -71,8 +71,8 @@ check(
 );
 check(
   "app.js applies the server's Edge voice to this browser on load",
-  /v\.edge_voice && v\.edge_voice !== vs\.value/.test(app) &&
-    /vs\.dispatchEvent\(new Event\("change"\)\)/.test(app),
+  /val2\.edge_voice &&\s*val2\.edge_voice !== voiceSelect\.value/.test(app) &&
+    /voiceSelect\.dispatchEvent\(new Event\('change'\)\)/.test(app),
 );
 check('console.js saves the Edge voice on the server', /edge_voice: val\.slice\(5\)/.test(cs));
 

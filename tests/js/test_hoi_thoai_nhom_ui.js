@@ -223,11 +223,11 @@ check(
 // Phải gọi NGAY tại chỗ mint id: đó là nơi duy nhất biết "id này vừa sinh ra".
 check(
   'CANARY: app.js gọi claim ngay khi mint id hội thoại mới',
-  /savedSessionId = newSid\(\);[\s\S]{0,400}NaotaProjects\.claim\(savedSessionId\)/.test(APP),
+  /activeSid = newSid\(\);[\s\S]{0,400}NaotaProjects\.claim\(activeSid\)/.test(APP),
 );
 check(
   'claim bọc try/catch (thiếu module không được làm hỏng đường gửi tin)',
-  /try \{ if \(window\.NaotaProjects\) (_projClaim = )?window\.NaotaProjects\.claim/.test(APP),
+  /try \{\s*if \(window\.NaotaProjects\) (projectClaim = )?window\.NaotaProjects\.claim/.test(APP),
 );
 // 2026-11-15: the first message waits for the claim, so the project's GitHub repos (and instructions) reach the very
 // first turn: the server reads the chat's project when the turn starts (main._seed_chat_repos).
@@ -237,7 +237,7 @@ check(
 );
 check(
   'tin đầu tiên chờ claim cùng lúc với ghim thư mục và repo',
-  /_pinWait = Promise\.all\(\[_before\.catch\(\(\) => \{\}\), _projClaim\.catch\(\(\) => \{\}\)\]\)/.test(
+  /pinPending = Promise\.all\(\[prevPinWait\.catch\(ignoreError\), projectClaim\.catch\(ignoreError\)\]\)/.test(
     APP,
   ),
 );

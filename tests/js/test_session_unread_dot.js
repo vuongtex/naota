@@ -71,7 +71,7 @@ check(
 );
 check(
   'app.js relays the session_read socket event',
-  /data\.type === "session_read"[\s\S]{0,200}new CustomEvent\("naota:session-read", \{ detail: data \}\)/.test(
+  /pkt\.type === 'session_read'[\s\S]{0,200}new CustomEvent\('naota:session-read', \{ detail: pkt \}\)/.test(
     APP,
   ),
 );

@@ -286,7 +286,7 @@ check(
 );
 check(
   'CANARY: app.js bỏ qua drop rơi vào vùng thả riêng',
-  /closest\("\[data-localdrop\]"\)/.test(APP) && /if \(inLocalDrop\(e\)\) return;/.test(APP),
+  /closest\('\[data-localdrop\]'\)/.test(APP) && /if \(isLocalDrop\(ev\)\) return;/.test(APP),
 );
 check(
   'và ô .pd-drop không còn bắt drop lần thứ hai (thả trúng nút là tải lên hai lần)',

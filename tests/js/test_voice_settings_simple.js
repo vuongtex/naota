@@ -99,29 +99,31 @@ check(
 check('console.js: không còn hàm thẻ V2 cũ', !/renderVoiceV2Card/.test(cs));
 check(
   'app.js: ngôn ngữ nghe theo ngôn ngữ giao diện',
-  /function recLangTheoGiaoDien\(\)/.test(app) &&
-    /const recNow = recLangTheoGiaoDien\(\);/.test(app),
+  /function speechLangForUi\(\)/.test(app) &&
+    /const speechLang = speechLangForUi\(\);/.test(app),
 );
 check(
   'app.js: đổi ngôn ngữ giao diện thì đổi ngôn ngữ nghe',
-  /addEventListener\("naota:i18n", \(\) => \{\s*\n\s*const lang = recLangTheoGiaoDien\(\);/.test(
+  /addEventListener\('naota:i18n', \(\) => \{\s*\n\s*const langCode = speechLangForUi\(\);/.test(
     app,
   ),
 );
 check(
   'app.js: ngắt lời bằng giọng luôn bật',
-  /voice\.bargeEnabled = true;/.test(app) && !/getItem\("naota\.bargeIn"\)/.test(app),
+  /voiceIo\.bargeEnabled = true;/.test(app) &&
+    !/getItem\("naota\.bargeIn"\)/.test(app) &&
+    !/getItem\('naota\.bargeIn'\)/.test(app),
 );
 check(
   'app.js: im lặng rồi gửi mặc định 1,2 giây, giữ mức cũ hợp lệ',
-  /turn\.opts\.minDelay = \[500, 800, 1200\]\.includes\(ep\) \? ep : 1200;/.test(app) &&
-    /minDelay: parseInt\(localStorage\.getItem\("naota\.endpoint"\) \|\| "1200", 10\) \|\| 1200,/.test(
+  /turnTaker\.opts\.minDelay = \[500, 800, 1200\]\.includes\(endpointMs\) \? endpointMs : 1200;/.test(app) &&
+    /minDelay: parseInt\(localStorage\.getItem\('naota\.endpoint'\) \|\| '1200', 10\) \|\| 1200,/.test(
       app,
     ),
 );
 check(
   'app.js: nút Nghe thử của đường Cơ bản đi qua window.NaotaVoiceSample',
-  /window\.NaotaVoiceSample = \(\) => voice\.speak\(/.test(app),
+  /window\.NaotaVoiceSample = \(\) => voiceIo\.speak\(/.test(app),
 );
 check(
   'công tắc Tập trung đã gỡ (im 30 giây thì ngắt, nói là nối lại)',

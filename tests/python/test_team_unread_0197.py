@@ -264,7 +264,7 @@ check(
 )
 check(
     'app.js hands team_read to the Teams page',
-    'data.type === "team_read"' in (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8'),
+    "pkt.type === 'team_read'" in (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8'),
 )
 for name in (
     'server/team_store.py',

@@ -206,7 +206,7 @@ global.fetch = function (url, init) {
   const APP = fs.readFileSync(path.join(ROOT, 'dashboard', 'app.js'), 'latin1');
   check(
     'app.js đổi gói WS resonance_agents thành sự kiện',
-    APP.includes('"resonance_agents"') && APP.includes('naota:resonance-agents-changed'),
+    APP.includes("'resonance_agents'") && APP.includes('naota:resonance-agents-changed'),
   );
   const SRC = fs.readFileSync(path.join(ROOT, 'dashboard', 'resonance-agent.js'), 'utf8');
   check(

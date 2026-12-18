@@ -529,7 +529,7 @@ check(
 check('index.html nạp teams.js', coNap('teams.js', indexHtml));
 check(
   'app.js chuyển gói team_message, team_state thành sự kiện trang',
-  appJs.includes('"team_message"') && appJs.includes('naota:team-event'),
+  appJs.includes("'team_message'") && appJs.includes('naota:team-event'),
 );
 // nhóm đang mở bị xoá (công cụ naota_team hay tab khác): khung chat đóng về trống, báo bằng chữ, không giữ nhóm ma.
 check(

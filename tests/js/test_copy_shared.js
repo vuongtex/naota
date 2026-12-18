@@ -122,7 +122,7 @@ function fakeDoc(execResult) {
   );
   check(
     'main chat copyText goes through the shared helper',
-    /function copyText\(s\) \{ return window\.NaotaActs\.copy\(s\); \}/.test(app) &&
+    /function copyText\(str\) \{\s*return window\.NaotaActs\.copy\(str\);\s*\}/.test(app) &&
       !/function copyFallback/.test(app),
   );
   check(

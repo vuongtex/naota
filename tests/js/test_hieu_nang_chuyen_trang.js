@@ -120,14 +120,15 @@ async function chatCache() {
   const answers = {};
   const drawn = [];
   const ctx = {
-    TIN_MOI_LUOT: 30,
-    savedSessionId: null,
-    convo: [],
-    handsFree: false,
-    sessionOpenSeq: 0,
+    MSGS_PER_PAGE: 30,
+    activeSid: null,
+    chatLog: [],
+    talkMode: false,
+    openCounter: 0,
     currentBrainPath: () => 'b',
-    tatRanhTay() {},
-    boViecPhienCu() {},
+    stopHandsFree() {},
+    dropOldSessionWork() {},
+    ignoreError() {},
     Date,
     Map,
     JSON,
@@ -135,9 +136,9 @@ async function chatCache() {
     encodeURIComponent,
     setTimeout,
     clearTimeout,
-    _OPEN_SLOW_MS: 8000,
-    _hideOpenNotice() {},
-    _showOpenNotice() {}, // the slow/failed line: test_chat_open_notice.js
+    OPEN_SLOW_MS: 8000,
+    clearOpenNotice() {},
+    showOpenNoticeLine() {}, // the slow/failed line: test_chat_open_notice.js
     fetch: (url) => {
       fetches++;
       const id = decodeURIComponent(url.split('/')[2].split('?')[0]);
@@ -148,42 +149,42 @@ async function chatCache() {
   };
   vm.createContext(ctx);
   [
-    '_PHIEN_CACHE_MAX',
-    '_PHIEN_CACHE_TTL',
-    '_PREFETCH_TUOI',
-    '_phienCache',
-    '_phienDangTai',
+    'SESSION_CACHE_LIMIT',
+    'SESSION_CACHE_AGE',
+    'PREFETCH_FRESH_MS',
+    'sessionCache',
+    'sessionLoads',
   ].forEach((n) => vm.runInContext(constLine(n), ctx));
-  vm.runInContext('var _phienMoLuc = null; var _keptChatsLoading = null;', ctx);
+  vm.runInContext('var openedSnapshot = null; var keptChatsPromise = null;', ctx);
   [
-    '_urlPhien',
-    '_ghiCachePhien',
-    '_docCachePhien',
-    '_vanTayPhien',
-    '_taiPhien',
-    'prefetchSession',
-    '_quenPhienNeuDoi',
-    'openStoredSession',
+    'sessionUrl',
+    'writeSessionCache',
+    'readSessionCache',
+    'sessionFingerprint',
+    'fetchSession',
+    'warmSession',
+    'forgetSessionIfChanged',
+    'loadSession',
   ].forEach((n) => vm.runInContext(fnSrc(n), ctx));
   // The real drawing is the DOM; here it records what was drawn and plays its bookkeeping.
-  ctx._veLaiPhien = (id, sess, ticket, capNhat) => {
+  ctx.repaintSession = (id, sess, ticket, capNhat) => {
     drawn.push({ id, n: sess.messages.length, capNhat });
-    ctx.savedSessionId = id;
-    ctx.convo = sess.messages.slice();
-    vm.runInContext('_phienMoLuc = { id: savedSessionId, len: convo.length };', ctx);
+    ctx.activeSid = id;
+    ctx.chatLog = sess.messages.slice();
+    vm.runInContext('openedSnapshot = { id: activeSid, len: chatLog.length };', ctx);
   };
   const msg = (id, sha) => ({ id, role: 'assistant', content: 'x', content_sha: sha, ts: id });
   answers.A = { brain: 'b', has_more: false, messages: [msg(1, 'a'), msg(2, 'b')] };
   answers.B = { brain: 'b', has_more: false, messages: [msg(3, 'c')] };
 
-  await ctx.openStoredSession('A');
+  await ctx.loadSession('A');
   check(
     'first open of a chat draws once, from the server',
     drawn.length === 1 && drawn[0].id === 'A' && fetches === 1,
   );
-  await ctx.openStoredSession('B');
+  await ctx.loadSession('B');
   drawn.length = 0;
-  const p = ctx.openStoredSession('A');
+  const p = ctx.loadSession('A');
   check(
     'opening a chat seen before draws it at once, before the server answers',
     drawn.length === 1 && drawn[0].id === 'A',
@@ -192,48 +193,48 @@ async function chatCache() {
   check('a server answer equal to what is on screen redraws nothing', drawn.length === 1);
   answers.B.messages.push(msg(4, 'd'));
   drawn.length = 0;
-  await ctx.openStoredSession('B');
+  await ctx.loadSession('B');
   check(
     'a newer server answer redraws the chat once more',
     drawn.length === 2 && drawn[1].n === 2 && drawn[1].capNhat === true,
   );
   // Leaving a chat that grew (the owner sent a message) asks for its new copy at once (it used to be
   // dropped, so going back to the chat being taught always waited for the server).
-  ctx.convo.push(msg(5, 'e'));
+  ctx.chatLog.push(msg(5, 'e'));
   answers.B.messages.push(msg(5, 'e'));
   fetches = 0;
-  await ctx.openStoredSession('A');
+  await ctx.loadSession('A');
   await tick();
   await tick();
   check(
     'a chat that grew while open is fetched again when left, and its copy kept',
     fetches === 2 &&
-      ctx._phienCache.has('B') &&
-      ctx._phienCache.get('B').sess.messages.length === 3,
+      ctx.sessionCache.has('B') &&
+      ctx.sessionCache.get('B').sess.messages.length === 3,
   );
   // Prefetch: one request, shared by the click that follows.
   answers.C = { brain: 'b', has_more: false, messages: [msg(6, 'f')] };
   fetches = 0;
-  ctx.prefetchSession('C');
-  ctx.prefetchSession('C');
-  await ctx.openStoredSession('C');
+  ctx.warmSession('C');
+  ctx.warmSession('C');
+  await ctx.loadSession('C');
   check('a hover prefetch and the click after it make one request', fetches === 1);
-  check('NaotaSessions exposes prefetch', /prefetch: prefetchSession/.test(APP));
+  check('NaotaSessions exposes prefetch', /prefetch: warmSession/.test(APP));
   // A chat made a moment ago: drawn empty at once, nothing asked.
   fetches = 0;
   drawn.length = 0;
-  await ctx.openStoredSession('NEW', null, { empty: true });
+  await ctx.loadSession('NEW', null, { empty: true });
   check(
     'a just-created chat opens empty without a request',
     fetches === 0 && drawn.length === 1 && drawn[0].id === 'NEW' && drawn[0].n === 0,
   );
   check(
     'NaotaSessions exposes blank (clear the view at the click)',
-    /blank: blankChat/.test(APP) && /function blankChat\(\)/.test(APP),
+    /blank: clearChat/.test(APP) && /function clearChat\(\)/.test(APP),
   );
   check(
     'a switch tells listeners its reason',
-    /notifySessions\("open"\)/.test(APP) && /detail: \{ reason: reason \|\| "" \}/.test(APP),
+    /announceSessions\('open'\)/.test(APP) && /detail: \{ reason: why2 \|\| '' \}/.test(APP),
   );
 }
 
@@ -416,7 +417,7 @@ function historyDraw() {
   const css = read('dashboard/style.css');
   check(
     'bubbles drawn from history skip the fade-in',
-    /if \(\(_dangDungLoat \|\| _dangChenCu\) && el && el\.classList\) el\.classList\.add\("msg-tinh"\);/.test(
+    /if \(\(buildingBatch \|\| insertingOlder\) && elm && elm\.classList\) elm\.classList\.add\('msg-tinh'\);/.test(
       APP,
     ) && /\.msg\.msg-tinh \{ animation: none; \}/.test(css),
   );
@@ -430,17 +431,17 @@ function historyDraw() {
   );
   check(
     "building a chat or a page of older messages runs outside Alpine's watcher",
-    (APP.match(/ngoaiAlpine\(\(\) => ds\.forEach/g) || []).length === 2,
+    (APP.match(/outsideAlpine\(\(\) =>\s*list\.forEach/g) || []).length === 2,
   );
-  // ngoaiAlpine falls back to a plain call when Alpine is missing, and uses mutateDom when it is there.
+  // outsideAlpine falls back to a plain call when Alpine is missing, and uses mutateDom when it is there.
   const fn = APP.slice(
-    APP.indexOf('function ngoaiAlpine('),
-    APP.indexOf('\n}', APP.indexOf('function ngoaiAlpine(')) + 2,
+    APP.indexOf('function outsideAlpine('),
+    APP.indexOf('\n}', APP.indexOf('function outsideAlpine(')) + 2,
   );
   const seen = [];
   const ctx = vm.createContext({ window: {} });
   vm.runInContext(fn, ctx);
-  check('without Alpine the build still runs', vm.runInContext('ngoaiAlpine(() => 7)', ctx) === 7);
+  check('without Alpine the build still runs', vm.runInContext('outsideAlpine(() => 7)', ctx) === 7);
   ctx.window.Alpine = {
     mutateDom: (f) => {
       seen.push('paused');
@@ -449,12 +450,12 @@ function historyDraw() {
   };
   check(
     'with Alpine the build runs inside mutateDom',
-    vm.runInContext('ngoaiAlpine(() => 8)', ctx) === 8 && seen.length === 1,
+    vm.runInContext('outsideAlpine(() => 8)', ctx) === 8 && seen.length === 1,
   );
   check(
     'the chat view asks for messages without tool calls',
-    /\?limit=\$\{TIN_MOI_LUOT\}&tools=0`/.test(APP) &&
-      /\/messages\?limit=\$\{TIN_MOI_LUOT\}&tools=0`/.test(APP),
+    /\?limit=\$\{MSGS_PER_PAGE\}&tools=0`/.test(APP) &&
+      /\/messages\?limit=\$\{MSGS_PER_PAGE\}&tools=0`/.test(APP),
   );
   const teams = read('dashboard/teams.js');
   check(

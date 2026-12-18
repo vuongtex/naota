@@ -113,7 +113,7 @@ check(
 // nằm ở trang Nhiệm vụ), server có nhánh ui_result.
 check(
   'app.js xử lý frame ui_action',
-  /data\.type === "ui_action"/.test(app) && /NaotaUiActions\.handle\(/.test(app),
+  /pkt\.type === 'ui_action'/.test(app) && /NaotaUiActions\.handle\(/.test(app),
 );
 check(
   'tasks.js xuất NaotaTasks.show và ready',

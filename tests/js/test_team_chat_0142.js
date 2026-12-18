@@ -624,7 +624,7 @@ check(
 );
 
 // ───────────── nối dây ─────────────
-check('app.js chuyển gói team_replies cho trang Nhóm', /data\.type === "team_replies"/.test(appJs));
+check('app.js chuyển gói team_replies cho trang Nhóm', /pkt\.type === 'team_replies'/.test(appJs));
 check(
   'chữ của dòng trạng thái tối thiểu 16px, nút Thử lại cao 44px',
   /\.tm-reply \{[^}]*font-size: 16px/.test(css) &&

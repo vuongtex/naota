@@ -460,28 +460,28 @@ check(
     _MAIN.count('**_ctx_frame(runtime_trace, _ctx_in, _ctx_cache)') >= 3,
 )
 check('có cộng dồn token vào của lượt', _MAIN.count('_ctx_in +=') >= 3)
-check('giao diện có hàm vẽ dòng đó', 'function _renderCtxLine(' in _APP and 'msg-ctx' in _APP)
-# Định nghĩa hàm cũng chứa "_renderCtxLine(msgEl, data" nên phải soi lời GỌI có dấu chấm phẩy,
+check('giao diện có hàm vẽ dòng đó', 'function drawContextLine(' in _APP and 'msg-ctx' in _APP)
+# Định nghĩa hàm cũng chứa "drawContextLine(msgNode, pkt" nên phải soi lời GỌI có dấu chấm phẩy,
 # không thì gỡ lời gọi đi mà test vẫn xanh (đã kiểm ngược, mutation này từng lọt).
-check('CANARY: và THẬT SỰ gọi khi lượt kết thúc', '_renderCtxLine(msgEl, data);' in _APP)
+check('CANARY: và THẬT SỰ gọi khi lượt kết thúc', 'drawContextLine(msgNode, pkt);' in _APP)
 check(
     'CSS cho dòng đó có thật',
     '.msg-ctx' in (ROOT / 'dashboard' / 'style.css').read_text(encoding='utf-8'),
 )
-check('bấm vào dòng đó thì sang trang Mức dùng', 'usageGoto = "usage"' in _APP)
+check('bấm vào dòng đó thì sang trang Mức dùng', "usageGoto = 'usage'" in _APP)
 
 # ============================================================
 # 7. Panel Mức dùng cũng phải nói được chuyện này
 # ============================================================
-check('panel Mức dùng có dòng tiết kiệm', '_usageSavingRow' in _APP)
+check('panel Mức dùng có dòng tiết kiệm', 'buildSavingRow' in _APP)
 check(
     'nó nêu tên mức đang dùng',
-    'window.t("app.saving_label")} <b>' in _APP and 'Tiết kiệm:' in _VI.get('app.saving_label', ''),
+    "window.t('app.saving_label')} <b>" in _APP and 'Tiết kiệm:' in _VI.get('app.saving_label', ''),
 )
 # Ưu tiên số ĐO ĐƯỢC, chưa có mới dùng ước lượng - và phải nói rõ cái nào là cái nào.
 check(
     'CANARY: ưu tiên số đo thật hơn ước lượng',
-    _APP.find('dod.du_du_lieu') < _APP.find('uoc.phan_tram'),
+    _APP.find('achieved.du_du_lieu') < _APP.find('estimate.phan_tram'),
 )
 check(
     "phân biệt rõ 'đo thật' với 'ước lượng'",
@@ -494,7 +494,7 @@ check(
 # cho chính cái panel đo giá.
 check(
     'CANARY: có cache để không gọi lại sau mỗi lượt chat',
-    '_savingCache' in _APP and '60000' in _APP,
+    'savingRowCache' in _APP and '60000' in _APP,
 )
 
 # ============================================================
@@ -507,20 +507,20 @@ check(
 # đó là cái kết đúng: hai bảng chép tay của cùng một tập tên là hai chỗ để lệch nhau, mà
 # lệch thì người dùng không nối được dòng dưới câu trả lời với chỗ chỉnh mức.
 _TEN = {'legacy': 'Đầy đủ', 'sources': 'Tối ưu', 'fast': 'Tức thì'}
-check('có bảng dịch tên chế độ ở khung chat', 'CTX_PATH_LABEL' in _APP)
+check('có bảng dịch tên chế độ ở khung chat', 'CONTEXT_PATH_LABELS' in _APP)
 check('CANARY: không còn bảng thứ hai để lệch', 'DUONG_LABEL' not in _CONSOLE)
-_bang_chat = _APP.split('CTX_PATH_LABEL = {')[1].split('};')[0]
+_bang_chat = _APP.split('CONTEXT_PATH_LABELS = {')[1].split('};')[0]
 for _k, _v in _TEN.items():
     _khoa = f'app.ctx_{_k}'
     check(
         f"khung chat gọi '{_k}' là '{_v}'",
-        f'{_k}: "{_khoa}"' in _bang_chat and _VI.get(_khoa) == _v,
+        f"{_k}: '{_khoa}'" in _bang_chat and _VI.get(_khoa) == _v,
     )
 for _k in ('readonly', 'orchestrator', 'write', 'workflow', 'bot'):
     _khoa = f'app.ctx_{_k}'
     check(
         f"và có tên tiếng Việt cho '{_k}'",
-        f'{_k}: "{_khoa}"' in _bang_chat and len(_VI.get(_khoa, '')) > 2,
+        f"{_k}: '{_khoa}'" in _bang_chat and len(_VI.get(_khoa, '')) > 2,
     )
 
 

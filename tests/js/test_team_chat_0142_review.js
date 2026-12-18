@@ -324,7 +324,7 @@ check(
 // ───────────── kết nối lại: tải lại nhóm đang mở ─────────────
 check(
   'socket nối lại phát team_resync',
-  /if \(_daChao\) \{ try \{ window\.dispatchEvent\(new CustomEvent\("naota:team-event", \{ detail: \{ type: "team_resync" \} \}\)\)/.test(
+  /if \(greetedOnce\) \{\s*try \{\s*window\.dispatchEvent\(\s*new CustomEvent\('naota:team-event', \{ detail: \{ type: 'team_resync' \} \}\),?\s*\);/.test(
     appJs,
   ),
 );

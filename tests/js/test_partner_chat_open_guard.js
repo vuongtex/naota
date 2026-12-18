@@ -213,14 +213,14 @@ async function openGuard() {
 // ---- app.js: Retry does not join a load stuck in flight --------------------------------------------------------
 function staleLoad() {
   const app = read('dashboard/app.js');
-  const start = app.indexOf('function _taiPhien(');
+  const start = app.indexOf('function fetchSession(');
   const fn = app.slice(app.lastIndexOf('\n', start) + 1, app.indexOf('\n}', start) + 2);
   let now = 1000000,
     fetches = 0;
   const ctx = {
-    _phienDangTai: new Map(),
-    _urlPhien: (id) => '/sessions/' + id,
-    _ghiCachePhien() {},
+    sessionLoads: new Map(),
+    sessionUrl: (id) => '/sessions/' + id,
+    writeSessionCache() {},
     Date: { now: () => now },
     fetch: () => {
       fetches++;
@@ -229,21 +229,21 @@ function staleLoad() {
   };
   vm.createContext(ctx);
   vm.runInContext(fn, ctx);
-  const a = ctx._taiPhien('s1');
-  const b = ctx._taiPhien('s1');
+  const a = ctx.fetchSession('s1');
+  const b = ctx.fetchSession('s1');
   check(
     'two loads of one chat at the same moment share one request',
     a === b && fetches === 1,
     fetches,
   );
   now += 11 * 1000;
-  const c = ctx._taiPhien('s1');
+  const c = ctx.fetchSession('s1');
   check(
     'a load stuck in flight for 10 s is not handed out again',
     c !== a && fetches === 2,
     fetches,
   );
-  check('the new load is the one kept in flight', ctx._phienDangTai.get('s1') === c);
+  check('the new load is the one kept in flight', ctx.sessionLoads.get('s1') === c);
 }
 
 // ---- freshness.js: a new version drops the old batch lists ------------------------------------------------------------

@@ -97,9 +97,9 @@ check(
 
 check(
   'main chat uses the shared rule and button',
-  /const isLong = window\.NaotaActs\.isLongText\(text\);/.test(app) &&
+  /const longText = window\.NaotaActs\.isLongText\(txt\);/.test(app) &&
     /window\.NaotaActs\.clampButtonHtml\(false\)/.test(app) &&
-    !/u\.classList\.toggle\("clamped"\)/.test(app),
+    !/\.classList\.toggle\(['"]clamped['"]\)/.test(app),
 );
 check(
   'Team remembers the state when Show more is pressed, and forgets it on a team switch',

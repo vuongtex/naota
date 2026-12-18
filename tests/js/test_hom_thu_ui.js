@@ -72,7 +72,7 @@ check(
 );
 check(
   'mở một hội thoại thì thư của nó tự đánh dấu đã đọc (chống đếm hai lần)',
-  /docThu\(\{ session_id: sid \}\)/.test(noti) && /window\.NaotaInbox\.docPhien\(id\)/.test(app),
+  /docThu\(\{ session_id: sid \}\)/.test(noti) && /window\.NaotaInbox\.docPhien\(sessId\)/.test(app),
 );
 check(
   'server có đủ ba lối đánh dấu (một mẩu / cả hội thoại / tất cả)',
@@ -82,10 +82,10 @@ check(
 );
 
 // ---- 4. Chấm đỏ cập nhật sống qua WebSocket ----
-check("app.js xử lý sự kiện 'inbox' từ WebSocket", /data\.type === "inbox"/.test(app));
+check("app.js xử lý sự kiện 'inbox' từ WebSocket", /pkt\.type === 'inbox'/.test(app));
 check(
   'thư của hội thoại ĐANG mở thì đánh dấu đọc luôn, còn lại chỉ làm tươi chuông',
-  /sid === savedSessionId\) window\.NaotaInbox\.docPhien\(sid\)/.test(app),
+  /chatId === activeSid\) window\.NaotaInbox\.docPhien\(chatId\)/.test(app),
 );
 
 // ---- 5. Thông báo đẩy: không tự ý xin quyền ----

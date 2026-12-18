@@ -376,12 +376,12 @@ app = (DASHBOARD / 'app.js').read_text(encoding='utf-8')
 conv = (DASHBOARD / 'conversations.js').read_text(encoding='utf-8')
 check(
     '9. app.js routes the server event to the page',
-    'data.type === "conversations_changed"' in app
-    and '"naota:conversations-changed", { detail: data }' in app,
+    "pkt.type === 'conversations_changed'" in app
+    and "'naota:conversations-changed', { detail: pkt }" in app,
 )
 check(
     '9. app.js asks for a full reload after a reconnect',
-    '"naota:conversations-changed", { detail: { ids: [], all: true } }' in app,
+    "'naota:conversations-changed', { detail: { ids: [], all: true } }" in app,
 )
 check('9. app.js tells pages whether the socket is up', 'window.NaotaWsOpen = function' in app)
 check(
