@@ -1,4 +1,4 @@
-"""Owned baseline5 profile and original SDK write; no CLI/provider/account call."""
+"""Owned baseline5 profile plus the original SDK write; no CLI, provider or account call."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -22,10 +22,10 @@ import test_improvement_native_profile as native
 
 class TrialProfileFiveTests(unittest.TestCase):
     def installation(self):
-        value = baseline_fixture.baseline()
+        val = baseline_fixture.baseline()
         text = 'Retain exact authorized owner rules. Café 日本語.\n'
-        value['assets'][0].update(content=text, hash=hashlib.sha256(text.encode()).hexdigest())
-        with patch.object(legacy, 'make_manifest', return_value=value):
+        val['assets'][0].update(content=text, hash=hashlib.sha256(text.encode()).hexdigest())
+        with patch.object(legacy, 'make_manifest', return_value=val):
             return legacy.NativeSkillProfileTests.installation(self, 5)
 
     bind = view.TrialProfileFourTests.bind
@@ -40,33 +40,33 @@ class TrialProfileFiveTests(unittest.TestCase):
         self.assertFalse(hasattr(profile, 'create_client'))
 
     def test_five_owned_factory_keeps_fixture_only_inventory_and_exact_frozen_environment(self):
-        profile, engine, manifest, workspace = self.installation()
-        binding, environment = self.bind(profile)
-        policy = binding.arguments['query_policy']
-        self.assertEqual(policy['tool_policy'], 'baseline_inline')
-        self.assertEqual(policy['tools'], [view.F.FIXTURE])
+        profile, engine, listing, sandbox = self.installation()
+        binding, surroundings = self.bind(profile)
+        rulebook = binding.arguments['query_policy']
+        self.assertEqual(rulebook['tool_policy'], 'baseline_inline')
+        self.assertEqual(rulebook['tools'], [view.F.FIXTURE])
         self.assertEqual(
             binding.arguments['identity'],
-            {key: workspace[key] for key in ('trial_id', 'attempt', 'input_hash')},
+            {key: sandbox[key] for key in ('trial_id', 'attempt', 'input_hash')},
         )
-        self.assertEqual(binding.arguments['data_hash'], workspace['input_hash'])
-        options = profile.options(engine)
-        self.assertEqual(options.allowed_tools, [view.F.FIXTURE])
-        self.assertEqual(set(options.mcp_servers), {'fixture'})
-        self.assertEqual(options.env, environment)
-        environment['HOME'] = 'caller mutation'
-        self.assertNotEqual(options.env['HOME'], environment['HOME'])
-        self.assertIs(profile.create_client(options), binding)
+        self.assertEqual(binding.arguments['data_hash'], sandbox['input_hash'])
+        settings = profile.options(engine)
+        self.assertEqual(settings.allowed_tools, [view.F.FIXTURE])
+        self.assertEqual(set(settings.mcp_servers), {'fixture'})
+        self.assertEqual(settings.env, surroundings)
+        surroundings['HOME'] = 'caller mutation'
+        self.assertNotEqual(settings.env['HOME'], surroundings['HOME'])
+        self.assertIs(profile.create_client(settings), binding)
         with self.assertRaises(ValueError):
             self.bind(profile)
-        self.assertNotIn('effective_view', manifest)
+        self.assertNotIn('effective_view', listing)
 
     def test_five_receipt_binds_missing_delivery_as_none_without_inventing_asset_read_or_reasoning(
         self,
     ):
         from claude_agent_sdk import SystemMessage
 
-        profile, engine, manifest, _ = self.installation()
+        profile, engine, listing, _ = self.installation()
         self.bind(profile)
         profile.options(engine)
         profile.observe(
@@ -74,16 +74,16 @@ class TrialProfileFiveTests(unittest.TestCase):
                 'init', {'tools': [view.F.FIXTURE], 'session_id': 'engineering-baseline-session'}
             )
         )
-        receipt = profile.installation_receipt('engineering-baseline-session')
-        self.assertEqual(receipt['version'], 5)
-        self.assertEqual(set(receipt), view.BASE | {'native_input_delivery'})
-        self.assertIsNone(receipt['native_input_delivery'])
-        self.assertIsNone(receipt['actual_reasoning'])
-        self.assertEqual(receipt['coverage']['reasoning'], 'unknown')
-        self.assertEqual(receipt['asset_revisions'][0]['observed_use'], 'unknown')
-        self.assertEqual(receipt['bundle_hash'], manifest['bundle_hash'])
-        self.assertNotIn('effective_view', receipt)
-        self.assertNotIn('read_outcome_proofs', receipt)
+        voucher = profile.installation_receipt('engineering-baseline-session')
+        self.assertEqual(voucher['version'], 5)
+        self.assertEqual(set(voucher), view.BASE | {'native_input_delivery'})
+        self.assertIsNone(voucher['native_input_delivery'])
+        self.assertIsNone(voucher['actual_reasoning'])
+        self.assertEqual(voucher['coverage']['reasoning'], 'unknown')
+        self.assertEqual(voucher['asset_revisions'][0]['observed_use'], 'unknown')
+        self.assertEqual(voucher['bundle_hash'], listing['bundle_hash'])
+        self.assertNotIn('effective_view', voucher)
+        self.assertNotIn('read_outcome_proofs', voucher)
 
     @unittest.skipUnless(
         os.name == 'nt', 'query dispatch pins a Windows absolute CLI path and creation flags'
@@ -94,29 +94,29 @@ class TrialProfileFiveTests(unittest.TestCase):
 
         profile, engine, _, _ = self.installation()
         binding, _ = self.bind(profile)
-        options = replace(profile.options(engine), permission_prompt_tool_name='stdio')
-        argv = SubprocessCLITransport(prompt='', options=options)._build_command()
-        policy = binding.arguments['query_policy']
-        result = validate_query_dispatch(
+        settings = replace(profile.options(engine), permission_prompt_tool_name='stdio')
+        argv = SubprocessCLITransport(prompt='', options=settings)._build_command()
+        rulebook = binding.arguments['query_policy']
+        outcome = validate_query_dispatch(
             argv,
             command_line=subprocess.list2cmdline(argv),
             executable=None,
             cwd=engine.cwd,
             creationflags=0x08000006,
-            expected=policy,
+            expected=rulebook,
         )
-        self.assertEqual(result['tool_policy'], 'baseline_inline')
-        self.assertEqual(result['tools'], [view.F.FIXTURE])
-        changed = list(argv)
-        changed[changed.index('--allowedTools') + 1] += ',mcp__skill__skill_asset_read'
+        self.assertEqual(outcome['tool_policy'], 'baseline_inline')
+        self.assertEqual(outcome['tools'], [view.F.FIXTURE])
+        modified = list(argv)
+        modified[modified.index('--allowedTools') + 1] += ',mcp__skill__skill_asset_read'
         with self.assertRaises(ValueError):
             validate_query_dispatch(
-                changed,
-                command_line=subprocess.list2cmdline(changed),
+                modified,
+                command_line=subprocess.list2cmdline(modified),
                 executable=None,
                 cwd=engine.cwd,
                 creationflags=0x08000006,
-                expected=policy,
+                expected=rulebook,
             )
 
 
@@ -154,18 +154,19 @@ class NativeBaselineBindingTests(unittest.IsolatedAsyncioTestCase):
         await self.connect(client._custom_transport)
         self.assertIsNone(binding.completed_delivery)
         await client._custom_transport.write(self.frame())
-        proof = binding.completed_delivery
-        self.assertEqual(proof['kind'], 'trial')
+        evidence = binding.completed_delivery
+        self.assertEqual(evidence['kind'], 'trial')
         self.assertEqual(
-            proof['identity'], {'trial_id': 'baseline-owned', 'attempt': 1, 'input_hash': 'b' * 64}
+            evidence['identity'],
+            {'trial_id': 'baseline-owned', 'attempt': 1, 'input_hash': 'b' * 64},
         )
-        self.assertEqual(proof['data_hash'], 'b' * 64)
+        self.assertEqual(evidence['data_hash'], 'b' * 64)
         self.assertEqual(
-            proof['user_frame_hash'], hashlib.sha256(self.frame().encode()).hexdigest()
+            evidence['user_frame_hash'], hashlib.sha256(self.frame().encode()).hexdigest()
         )
-        self.assertEqual(proof['coverage']['provider_acceptance'], 'unknown')
-        self.assertEqual(proof['coverage']['native_read_ack'], 'unknown')
-        self.assertEqual(proof['coverage']['comprehension'], 'unknown')
+        self.assertEqual(evidence['coverage']['provider_acceptance'], 'unknown')
+        self.assertEqual(evidence['coverage']['native_read_ack'], 'unknown')
+        self.assertEqual(evidence['coverage']['comprehension'], 'unknown')
 
     async def test_operation_cannot_select_the_baseline_trial_policy(self):
         from improvement_native_profile import NativeProfileBinding

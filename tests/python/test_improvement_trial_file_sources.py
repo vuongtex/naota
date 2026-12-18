@@ -1,4 +1,4 @@
-"""Actual scratch brain files; no connector, model, shell or production credential access."""
+"""Real scratch brain files; no connector, model, shell or production credential is touched."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -21,7 +21,7 @@ else:
     files = None
 
 
-class BrainFileFixtureTests(unittest.TestCase):
+class BrainFileHarnessTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(files, 'Concrete owner brain file source provider is not implemented')
         self.directory = tempfile.TemporaryDirectory()
@@ -49,57 +49,57 @@ class BrainFileFixtureTests(unittest.TestCase):
         )
 
     def test_inventory_is_only_metadata_and_current_content_is_lossless(self):
-        inventory = self.observe()
-        self.assertEqual(len(inventory), 1)
-        entry = inventory[0]
-        digest = hashlib.sha256(self.raw).hexdigest()
-        self.assertEqual(entry['source_version'], digest)
-        self.assertEqual((entry['source_hash'], entry['fixture_hash']), (digest, digest))
-        self.assertEqual(entry['redaction'], 'none')
-        self.assertIs(entry['sufficient_source'], True)
-        self.assertEqual(len(entry['identity']), 64)
-        self.assertEqual(len(entry['permission_id']), 64)
-        self.assertIs(type(entry['permission_version']), int)
-        self.assertGreater(entry['permission_version'], 0)
-        self.assertNotIn(self.raw.decode(), str(inventory))
-        capture = self.provider.capture(self.owner, self.ref, expected_entry=entry)
+        stock = self.observe()
+        self.assertEqual(len(stock), 1)
+        item = stock[0]
+        checksum = hashlib.sha256(self.raw).hexdigest()
+        self.assertEqual(item['source_version'], checksum)
+        self.assertEqual((item['source_hash'], item['fixture_hash']), (checksum, checksum))
+        self.assertEqual(item['redaction'], 'none')
+        self.assertIs(item['sufficient_source'], True)
+        self.assertEqual(len(item['identity']), 64)
+        self.assertEqual(len(item['permission_id']), 64)
+        self.assertIs(type(item['permission_version']), int)
+        self.assertGreater(item['permission_version'], 0)
+        self.assertNotIn(self.raw.decode(), str(stock))
+        capture = self.provider.capture(self.owner, self.ref, expected_entry=item)
         self.assertEqual(set(capture), {'raw', 'fixture', 'manifest'})
         self.assertEqual(capture['raw'], self.raw)
         self.assertEqual(capture['fixture'], self.raw)
         self.assertNotIn('grant_hash', capture['manifest'])
         self.assertNotIn('captured_at', capture['manifest'])
         self.assertEqual(capture['manifest']['freshness'], 'current')
-        self.assertEqual(capture['manifest']['source_version'], digest)
+        self.assertEqual(capture['manifest']['source_version'], checksum)
 
     def test_frozen_revalidation_needs_no_initial_metadata_and_never_resnapshots(self):
-        inventory = self.observe()
-        fresh_provider = files.BrainFileFixtures()
-        self.assertEqual(self.observe(provider=fresh_provider, frozen=inventory), inventory)
+        stock = self.observe()
+        pristine_supplier = files.BrainFileFixtures()
+        self.assertEqual(self.observe(provider=pristine_supplier, frozen=stock), stock)
         self.assertEqual(
-            fresh_provider.capture(self.owner, self.ref, expected_entry=inventory[0])['raw'],
+            pristine_supplier.capture(self.owner, self.ref, expected_entry=stock[0])['raw'],
             self.raw,
         )
         self.path.write_bytes(b'owner edited current input')
         with self.assertRaises(IM.ConflictError):
-            self.observe(provider=fresh_provider, frozen=inventory)
+            self.observe(provider=pristine_supplier, frozen=stock)
         with self.assertRaises(IM.ConflictError):
-            fresh_provider.capture(self.owner, self.ref, expected_entry=inventory[0])
+            pristine_supplier.capture(self.owner, self.ref, expected_entry=stock[0])
 
     def test_same_content_file_replacement_and_root_replacement_invalidate_identity(self):
-        frozen = self.observe()
-        alternate = self.path.with_name('replacement.txt')
-        alternate.write_bytes(self.raw)
-        os.replace(alternate, self.path)
+        locked = self.observe()
+        alt = self.path.with_name('replacement.txt')
+        alt.write_bytes(self.raw)
+        os.replace(alt, self.path)
         with self.assertRaises(IM.ConflictError):
-            self.observe(frozen=frozen)
-        frozen = self.observe()
-        archived = self.root.with_name('old-brain')
-        self.root.rename(archived)
+            self.observe(frozen=locked)
+        locked = self.observe()
+        shelved = self.root.with_name('old-brain')
+        self.root.rename(shelved)
         self.root.mkdir()
         (self.root / 'reports').mkdir()
         self.path.write_bytes(self.raw)
         with self.assertRaises(IM.ConflictError):
-            self.observe(frozen=frozen)
+            self.observe(frozen=locked)
 
     def test_owner_principal_and_absolute_canonical_brain_root_are_required(self):
         invalid = (
@@ -118,7 +118,7 @@ class BrainFileFixtureTests(unittest.TestCase):
                 self.observe(owner=principal)
 
     def test_foreign_brain_and_different_owner_cannot_reuse_a_frozen_grant(self):
-        frozen = self.observe()
+        locked = self.observe()
         other = self.root.with_name('other-brain')
         (other / 'reports').mkdir(parents=True)
         (other / 'reports' / 'input.txt').write_bytes(self.raw)
@@ -127,10 +127,10 @@ class BrainFileFixtureTests(unittest.TestCase):
             Principal('owner', 'owner', str(other)),
         ):
             with self.assertRaises(IM.ConflictError):
-                self.observe(owner=owner, frozen=frozen)
+                self.observe(owner=owner, frozen=locked)
 
     def test_no_root_hash_identity_or_permission_can_be_supplied_as_initial_metadata(self):
-        for key in (
+        for label in (
             'root',
             'source_hash',
             'identity',
@@ -139,20 +139,20 @@ class BrainFileFixtureTests(unittest.TestCase):
             'grant_hash',
         ):
             with self.assertRaises(ValueError):
-                files.BrainFileFixtures({self.ref: {**self.metadata, key: 'client-assertion'}})
+                files.BrainFileFixtures({self.ref: {**self.metadata, label: 'client-assertion'}})
 
     def test_snapshot_version_is_explicitly_unsupported_and_metadata_must_be_aware(self):
-        for key, value in (
+        for label, val in (
             ('freshness_policy', 'snapshot_version'),
             ('timezone', 'invalid/timezone'),
             ('cutoff', '2026-09-30'),
             ('schema', ''),
         ):
             with self.assertRaises(ValueError):
-                files.BrainFileFixtures({self.ref: {**self.metadata, key: value}})
+                files.BrainFileFixtures({self.ref: {**self.metadata, label: val}})
 
     def test_unsafe_hidden_and_secret_paths_are_denied_before_file_read(self):
-        paths = (
+        locations = (
             '../outside.txt',
             '/outside.txt',
             'reports\\input.txt',
@@ -172,50 +172,50 @@ class BrainFileFixtureTests(unittest.TestCase):
             'reports/CON.txt',
             'reports/input.txt:stream',
         )
-        for path in paths:
-            ref = 'brain-file:' + path
-            with self.subTest(path=path), self.assertRaises((PermissionError, ValueError)):
-                provider = files.BrainFileFixtures({ref: self.metadata})
-                provider(self.owner, [ref])
+        for location in locations:
+            ref = 'brain-file:' + location
+            with self.subTest(path=location), self.assertRaises((PermissionError, ValueError)):
+                supplier = files.BrainFileFixtures({ref: self.metadata})
+                supplier(self.owner, [ref])
         for ref in ('file:reports/input.txt', self.ref + '?token=synthetic', 'brain-file:'):
             with self.assertRaises((PermissionError, ValueError)):
                 files.BrainFileFixtures({ref: self.metadata})(self.owner, [ref])
 
     def test_missing_tombstoned_parent_and_unreadable_file_invalidate_frozen_inventory(self):
-        frozen = self.observe()
-        parent = self.path.parent
-        parent.rename(parent.with_name('tombstone'))
+        locked = self.observe()
+        enclosing = self.path.parent
+        enclosing.rename(enclosing.with_name('tombstone'))
         with self.assertRaises((PermissionError, ValueError)):
-            self.observe(frozen=frozen)
-        parent.with_name('tombstone').rename(parent)
+            self.observe(frozen=locked)
+        enclosing.with_name('tombstone').rename(enclosing)
         with patch.object(files, '_read_stable', side_effect=PermissionError('synthetic denial')):
             with self.assertRaises(PermissionError):
-                self.observe(frozen=frozen)
+                self.observe(frozen=locked)
 
     def test_mode_change_and_acl_projection_change_revoke_the_frozen_permission(self):
-        frozen = self.observe()
+        locked = self.observe()
         mode = self.path.stat().st_mode
         try:
             self.path.chmod(mode & ~0o222)
             with self.assertRaises(IM.ConflictError):
-                self.observe(frozen=frozen)
+                self.observe(frozen=locked)
         finally:
             self.path.chmod(mode)
-        frozen = self.observe()
-        original = files._acl_hash
+        locked = self.observe()
+        initial = files._acl_hash
 
         def acl(path):
-            return 'e' * 64 if path == self.path else original(path)
+            return 'e' * 64 if path == self.path else initial(path)
 
         with patch.object(files, '_acl_hash', side_effect=acl):
             with self.assertRaises(IM.ConflictError):
-                self.observe(frozen=frozen)
+                self.observe(frozen=locked)
         with patch.object(files, '_acl_hash', side_effect=OSError('synthetic ACL read failure')):
             with self.assertRaises(PermissionError):
-                self.observe(frozen=frozen)
+                self.observe(frozen=locked)
 
     def test_link_or_junction_on_root_parent_or_file_is_rejected(self):
-        original = files.Path.lstat
+        initial = files.Path.lstat
 
         class Reparse:
             st_file_attributes = 0x400
@@ -226,166 +226,166 @@ class BrainFileFixtureTests(unittest.TestCase):
             def __getattr__(self, name):
                 return getattr(self.value, name)
 
-        for target in (self.root, self.path.parent, self.path):
+        for goal in (self.root, self.path.parent, self.path):
 
             def lstat(path, *args, **kwargs):
-                info = original(path, *args, **kwargs)
-                return Reparse(info) if path == target else info
+                details = initial(path, *args, **kwargs)
+                return Reparse(details) if path == goal else details
 
             with patch.object(files.Path, 'lstat', lstat):
                 with self.assertRaises((PermissionError, ValueError)):
                     self.observe()
 
     def test_hard_linked_input_is_denied_even_with_a_safe_relative_name(self):
-        linked = self.path.with_name('linked.txt')
+        tied = self.path.with_name('linked.txt')
         try:
-            os.link(self.path, linked)
-        except OSError as error:
-            self.skipTest('Scratch filesystem cannot create a hard link: ' + type(error).__name__)
+            os.link(self.path, tied)
+        except OSError as problem:
+            self.skipTest('Scratch filesystem cannot create a hard link: ' + type(problem).__name__)
         with self.assertRaises(PermissionError):
             self.observe()
 
     def test_edit_after_bounded_read_cannot_return_stale_inventory_or_capture(self):
-        frozen = self.observe()
-        original = files._read_stable
+        locked = self.observe()
+        initial = files._read_stable
 
-        def edited(path, *args, **kwargs):
-            result = original(path, *args, **kwargs)
+        def amended(path, *args, **kwargs):
+            outcome = initial(path, *args, **kwargs)
             self.path.write_bytes(b'changed after read completed')
-            return result
+            return outcome
 
-        with patch.object(files, '_read_stable', side_effect=edited):
+        with patch.object(files, '_read_stable', side_effect=amended):
             with self.assertRaises(IM.ConflictError):
-                self.observe(frozen=frozen)
+                self.observe(frozen=locked)
         self.path.write_bytes(self.raw)
-        frozen = self.observe()
-        with patch.object(files, '_read_stable', side_effect=edited):
+        locked = self.observe()
+        with patch.object(files, '_read_stable', side_effect=amended):
             with self.assertRaises(IM.ConflictError):
-                self.provider.capture(self.owner, self.ref, expected_entry=frozen[0])
+                self.provider.capture(self.owner, self.ref, expected_entry=locked[0])
 
     def test_later_capture_cannot_hide_an_earlier_members_current_content_or_acl_drift(self):
         other_ref = 'brain-file:reports/second.txt'
-        other_path = self.path.with_name('second.txt')
-        other_path.write_bytes(b'second authorized source')
-        provider = files.BrainFileFixtures({self.ref: self.metadata, other_ref: self.metadata})
-        refs = [self.ref, other_ref]
-        frozen = provider(self.owner, refs)
-        original_capture, original_acl = provider._capture, files._acl_hash
-        revoked = False
+        other_location = self.path.with_name('second.txt')
+        other_location.write_bytes(b'second authorized source')
+        supplier = files.BrainFileFixtures({self.ref: self.metadata, other_ref: self.metadata})
+        pointers = [self.ref, other_ref]
+        locked = supplier(self.owner, pointers)
+        initial_capture, initial_acl = supplier._capture, files._acl_hash
+        withdrawn = False
 
         def acl(path):
-            return 'e' * 64 if revoked and path == self.path else original_acl(path)
+            return 'e' * 64 if withdrawn and path == self.path else initial_acl(path)
 
-        for drift in ('current_content', 'acl'):
+        for skew in ('current_content', 'acl'):
             self.path.write_bytes(self.raw)
-            revoked = False
-            frozen = provider(self.owner, refs)
+            withdrawn = False
+            locked = supplier(self.owner, pointers)
 
             def capture(principal, ref, metadata):
-                nonlocal revoked
-                result = original_capture(principal, ref, metadata)
+                nonlocal withdrawn
+                outcome = initial_capture(principal, ref, metadata)
                 if ref == other_ref:
-                    if drift == 'current_content':
+                    if skew == 'current_content':
                         self.path.write_bytes(b'earlier member changed during later capture')
                     else:
-                        revoked = True
-                return result
+                        withdrawn = True
+                return outcome
 
             with (
-                self.subTest(drift=drift),
-                patch.object(provider, '_capture', side_effect=capture),
+                self.subTest(drift=skew),
+                patch.object(supplier, '_capture', side_effect=capture),
                 patch.object(files, '_acl_hash', side_effect=acl),
             ):
                 with self.assertRaises(IM.ConflictError):
-                    provider(self.owner, refs, frozen_inventory=frozen)
+                    supplier(self.owner, pointers, frozen_inventory=locked)
 
     def test_root_replacement_after_later_capture_cannot_return_a_frozen_inventory(self):
         other_ref = 'brain-file:reports/second.txt'
-        other_path = self.path.with_name('second.txt')
-        other_path.write_bytes(b'second authorized source')
-        provider = files.BrainFileFixtures({self.ref: self.metadata, other_ref: self.metadata})
-        refs = [self.ref, other_ref]
-        frozen = provider(self.owner, refs)
-        original_capture = provider._capture
-        replaced = False
+        other_location = self.path.with_name('second.txt')
+        other_location.write_bytes(b'second authorized source')
+        supplier = files.BrainFileFixtures({self.ref: self.metadata, other_ref: self.metadata})
+        pointers = [self.ref, other_ref]
+        locked = supplier(self.owner, pointers)
+        initial_capture = supplier._capture
+        swapped = False
 
         def capture(principal, ref, metadata):
-            nonlocal replaced
-            result = original_capture(principal, ref, metadata)
-            if ref == other_ref and not replaced:
-                replaced = True
+            nonlocal swapped
+            outcome = initial_capture(principal, ref, metadata)
+            if ref == other_ref and not swapped:
+                swapped = True
                 self.root.rename(self.root.with_name('replaced-brain'))
                 (self.root / 'reports').mkdir(parents=True)
                 self.path.write_bytes(self.raw)
-                other_path.write_bytes(b'second authorized source')
-            return result
+                other_location.write_bytes(b'second authorized source')
+            return outcome
 
-        with patch.object(provider, '_capture', side_effect=capture):
+        with patch.object(supplier, '_capture', side_effect=capture):
             with self.assertRaises(IM.ConflictError):
-                provider(self.owner, refs, frozen_inventory=frozen)
-        self.assertTrue(replaced)
+                supplier(self.owner, pointers, frozen_inventory=locked)
+        self.assertTrue(swapped)
 
     def test_credentials_binary_invalid_utf8_and_oversized_input_are_rejected_without_echo(self):
-        credential = 'api_key=sk-' + 'x' * 40
+        login = 'api_key=sk-' + 'x' * 40
         for content in (
-            credential.encode(),
+            login.encode(),
             b'\xff\xfe',
             b'NUL\x00binary',
             b'x' * (files.MAX_ASSET_BYTES + 1),
         ):
             self.path.write_bytes(content)
-            with self.assertRaises((PermissionError, ValueError)) as error:
+            with self.assertRaises((PermissionError, ValueError)) as problem:
                 self.observe()
-            self.assertNotIn(credential, str(error.exception))
+            self.assertNotIn(login, str(problem.exception))
 
     def test_capture_rejects_any_changed_expected_entry_and_does_not_return_unpinned_bytes(self):
-        entry = self.observe()[0]
-        for key, value in (
+        item = self.observe()[0]
+        for label, val in (
             ('source_ref', 'brain-file:other.txt'),
             ('source_hash', 'f' * 64),
             ('identity', 'e' * 64),
             ('permission_id', 'a' * 64),
-            ('permission_version', entry['permission_version'] + 1),
+            ('permission_version', item['permission_version'] + 1),
             ('schema', 'other-schema'),
             ('redaction', 'changed'),
             ('freshness_policy', 'snapshot_version'),
         ):
-            expected = {**entry, key: value}
+            wanted = {**item, label: val}
             with (
-                self.subTest(field=key),
+                self.subTest(field=label),
                 self.assertRaises((IM.ConflictError, ValueError, PermissionError)),
             ):
-                self.provider.capture(self.owner, self.ref, expected_entry=expected)
+                self.provider.capture(self.owner, self.ref, expected_entry=wanted)
 
     def test_initial_metadata_is_detached_and_frozen_scope_must_match_refs_exactly(self):
         self.metadata['schema'] = 'caller-mutated'
         self.assertEqual(self.observe()[0]['schema'], 'text/plain')
-        frozen = self.observe()
-        for refs, inventory in (
-            ([], frozen),
-            ([self.ref, self.ref], frozen),
+        locked = self.observe()
+        for pointers, stock in (
+            ([], locked),
+            ([self.ref, self.ref], locked),
             ([self.ref], []),
-            (['brain-file:other.txt'], frozen),
-            ([self.ref], [*frozen, {**frozen[0], 'identity': 'f' * 64}]),
+            (['brain-file:other.txt'], locked),
+            ([self.ref], [*locked, {**locked[0], 'identity': 'f' * 64}]),
         ):
             with self.assertRaises((ValueError, PermissionError)):
-                self.observe(refs=refs, frozen=inventory)
+                self.observe(refs=pointers, frozen=stock)
         with self.assertRaises(PermissionError):
             self.observe(provider=files.BrainFileFixtures())
 
     def test_observation_and_capture_open_files_read_only(self):
-        original = files.os.open
-        forbidden = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
+        initial = files.os.open
+        barred = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
 
         def opening(path, flags, *args, **kwargs):
-            self.assertEqual(flags & forbidden, 0)
-            return original(path, flags, *args, **kwargs)
+            self.assertEqual(flags & barred, 0)
+            return initial(path, flags, *args, **kwargs)
 
-        before = self.path.read_bytes()
+        prior = self.path.read_bytes()
         with patch.object(files.os, 'open', side_effect=opening):
-            entry = self.observe()[0]
-            self.provider.capture(self.owner, self.ref, expected_entry=entry)
-        self.assertEqual(self.path.read_bytes(), before)
+            item = self.observe()[0]
+            self.provider.capture(self.owner, self.ref, expected_entry=item)
+        self.assertEqual(self.path.read_bytes(), prior)
 
 
 if __name__ == '__main__':

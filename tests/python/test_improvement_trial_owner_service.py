@@ -1,4 +1,4 @@
-"""Synthetic preflight/worker lifetimes retain actual admitted SQLite trials."""
+"""Synthetic preflight and worker lifetimes keep the genuinely admitted SQLite trials alive."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -13,7 +13,7 @@ import improvement_store as IM
 import improvement_trial_service as S
 
 
-class OwnerServiceTests(unittest.IsolatedAsyncioTestCase):
+class OwnerSvcTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.assertTrue(
             hasattr(S, 'OwnerTrialService'), 'Process-owned owner trial service is missing'
@@ -46,20 +46,20 @@ class OwnerServiceTests(unittest.IsolatedAsyncioTestCase):
             return_value={'supported': True, 'capability_hash': 'c' * 64},
         ).start()
         self.addCleanup(patch.stopall)
-        self.worker_entered = asyncio.Event()
+        self.worker_joined = asyncio.Event()
         self.worker_release = asyncio.Event()
         self.thread_release = threading.Event()
 
         async def hold(principal, identifier, *, on_claimed):
-            current = await asyncio.to_thread(self.service.trials.get, principal, identifier)
-            claimed = await asyncio.to_thread(
+            active = await asyncio.to_thread(self.service.trials.get, principal, identifier)
+            asserted = await asyncio.to_thread(
                 self.service.trials.claim,
                 principal,
                 identifier,
-                expected_generation=current['generation'],
+                expected_generation=active['generation'],
             )
-            on_claimed(claimed)
-            self.worker_entered.set()
+            on_claimed(asserted)
+            self.worker_joined.set()
             await self.worker_release.wait()
 
         self.run = patch.object(self.service.tasks.runner, 'run', side_effect=hold).start()
@@ -74,74 +74,74 @@ class OwnerServiceTests(unittest.IsolatedAsyncioTestCase):
             else:
                 await self.service.close()
 
-    async def thread_entered(self, event):
+    async def strand_joined(self, event):
         self.assertTrue(await asyncio.to_thread(event.wait, 5), 'Synthetic preflight did not enter')
 
-    def gate_preflight(self):
-        entered = threading.Event()
+    def checkpoint_preflight(self):
+        joined = threading.Event()
 
-        def verify():
-            entered.set()
+        def confirm():
+            joined.set()
             if not self.thread_release.wait(5):
                 raise AssertionError('Test preflight gate timed out')
             return {'supported': True, 'capability_hash': 'c' * 64}
 
-        self.verify.side_effect = verify
-        return entered
+        self.verify.side_effect = confirm
+        return joined
 
     def calls(self):
-        with closing(self.assets.store._conn()) as connection:
-            return [dict(row) for row in connection.execute('SELECT * FROM agent_calls')]
+        with closing(self.assets.store._conn()) as conn:
+            return [dict(row) for row in conn.execute('SELECT * FROM agent_calls')]
 
     async def test_concurrent_same_event_joins_one_preflight_and_one_actual_trial(self):
-        entered = self.gate_preflight()
-        first = asyncio.create_task(self.service.start(self.owner, self.data))
-        await self.thread_entered(entered)
+        joined = self.checkpoint_preflight()
+        leading = asyncio.create_task(self.service.start(self.owner, self.data))
+        await self.strand_joined(joined)
         second = asyncio.create_task(self.service.start(self.owner, dict(self.data)))
         await asyncio.sleep(0)
         self.thread_release.set()
-        left, right = await asyncio.gather(first, second)
+        left, right = await asyncio.gather(leading, second)
         self.assertEqual(left['trial_id'], right['trial_id'])
         self.assertEqual(self.verify.call_count, 1)
-        await asyncio.wait_for(self.worker_entered.wait(), 5)
+        await asyncio.wait_for(self.worker_joined.wait(), 5)
         self.assertEqual(self.run.call_count, 1)
         self.assertEqual(len(self.calls()), 1)
 
     async def test_conflicting_inflight_payload_is_rejected_before_another_probe(self):
-        entered = self.gate_preflight()
-        first = asyncio.create_task(self.service.start(self.owner, self.data))
-        await self.thread_entered(entered)
+        joined = self.checkpoint_preflight()
+        leading = asyncio.create_task(self.service.start(self.owner, self.data))
+        await self.strand_joined(joined)
         with self.assertRaises(IM.ConflictError):
             await self.service.start(self.owner, {**self.data, 'repeat': 2})
         self.assertEqual(self.verify.call_count, 1)
         self.thread_release.set()
-        await first
+        await leading
 
     async def test_repeated_http_cancellation_retains_the_committed_request(self):
-        entered = self.gate_preflight()
-        response = asyncio.create_task(self.service.start(self.owner, self.data))
-        await self.thread_entered(entered)
-        response.cancel()
+        joined = self.checkpoint_preflight()
+        reply = asyncio.create_task(self.service.start(self.owner, self.data))
+        await self.strand_joined(joined)
+        reply.cancel()
         await asyncio.sleep(0)
-        response.cancel()
+        reply.cancel()
         self.thread_release.set()
         with self.assertRaises(asyncio.CancelledError):
-            await response
-        await asyncio.wait_for(self.worker_entered.wait(), 5)
+            await reply
+        await asyncio.wait_for(self.worker_joined.wait(), 5)
         self.assertEqual(len(self.calls()), 1)
         self.assertEqual(self.run.call_count, 1)
 
     async def test_shutdown_waits_for_preflight_then_refunds_without_dispatch(self):
-        entered = self.gate_preflight()
-        response = asyncio.create_task(self.service.start(self.owner, self.data))
-        await self.thread_entered(entered)
+        joined = self.checkpoint_preflight()
+        reply = asyncio.create_task(self.service.start(self.owner, self.data))
+        await self.strand_joined(joined)
         closing = asyncio.create_task(self.service.close())
         await asyncio.sleep(0)
         self.assertFalse(closing.done())
         self.thread_release.set()
-        result = await response
+        outcome = await reply
         await closing
-        self.assertEqual(result['status'], 'not_run')
+        self.assertEqual(outcome['status'], 'not_run')
         self.assertEqual(self.calls()[0]['status'], 'refunded')
         self.assertIsNone(self.calls()[0]['engine_at'])
         self.run.assert_not_called()
@@ -159,114 +159,114 @@ class OwnerServiceTests(unittest.IsolatedAsyncioTestCase):
         self.run.assert_not_called()
 
     async def test_explicit_cancel_commits_then_stops_owned_worker(self):
-        result = await self.service.start(self.owner, self.data)
-        await asyncio.wait_for(self.worker_entered.wait(), 5)
-        current = self.service.trials.get(self.owner, result['trial_id'])
-        cancelled = await self.service.cancel(
+        outcome = await self.service.start(self.owner, self.data)
+        await asyncio.wait_for(self.worker_joined.wait(), 5)
+        active = self.service.trials.get(self.owner, outcome['trial_id'])
+        aborted = await self.service.cancel(
             self.owner,
-            result['trial_id'],
-            expected_generation=current['generation'],
+            outcome['trial_id'],
+            expected_generation=active['generation'],
             event_key='owner-service-cancel',
         )
-        self.assertEqual(cancelled['status'], 'cancelled')
+        self.assertEqual(aborted['status'], 'cancelled')
         self.assertEqual(self.calls()[0]['status'], 'refunded')
         self.assertFalse(self.service.tasks._tasks)
 
     async def test_historical_replay_does_not_probe_or_resume_closed_execution(self):
-        result = await self.service.start(self.owner, self.data)
-        await asyncio.wait_for(self.worker_entered.wait(), 5)
+        outcome = await self.service.start(self.owner, self.data)
+        await asyncio.wait_for(self.worker_joined.wait(), 5)
         await self.service.close()
-        fresh = S.OwnerTrialService(self.f.host)
+        pristine = S.OwnerTrialService(self.f.host)
         try:
             with (
-                patch.object(fresh.tasks.runner, 'run', side_effect=AssertionError('No resume')),
+                patch.object(pristine.tasks.runner, 'run', side_effect=AssertionError('No resume')),
                 patch(
                     'improvement_claude.ClaudeTrialAdapter.verify',
                     side_effect=AssertionError('No native probe'),
                 ),
             ):
-                repeated = await fresh.start(self.owner, self.data)
-            self.assertEqual(repeated['trial_id'], result['trial_id'])
-            self.assertEqual(repeated['status'], 'not_run')
+                recurring = await pristine.start(self.owner, self.data)
+            self.assertEqual(recurring['trial_id'], outcome['trial_id'])
+            self.assertEqual(recurring['status'], 'not_run')
             self.assertEqual(len(self.calls()), 1)
         finally:
-            await fresh.close()
+            await pristine.close()
 
     async def test_close_after_pre_handoff_read_begins_does_not_dispatch_new_worker(self):
-        entered = threading.Event()
-        original = self.service.trials.get
+        joined = threading.Event()
+        initial = self.service.trials.get
 
-        def gated_get(*args, **kwargs):
-            if not entered.is_set():
-                entered.set()
+        def guarded_get(*pos_args, **kw_args):
+            if not joined.is_set():
+                joined.set()
                 if not self.thread_release.wait(5):
                     raise AssertionError('Test handoff gate timed out')
-            return original(*args, **kwargs)
+            return initial(*pos_args, **kw_args)
 
-        with patch.object(self.service.trials, 'get', side_effect=gated_get):
-            response = asyncio.create_task(self.service.start(self.owner, self.data))
-            await self.thread_entered(entered)
+        with patch.object(self.service.trials, 'get', side_effect=guarded_get):
+            reply = asyncio.create_task(self.service.start(self.owner, self.data))
+            await self.strand_joined(joined)
             closing = asyncio.create_task(self.service.close())
             await asyncio.sleep(0)
             self.thread_release.set()
-            result = await response
+            outcome = await reply
             await closing
-        self.assertEqual(result['status'], 'not_run')
+        self.assertEqual(outcome['status'], 'not_run')
         self.run.assert_not_called()
         self.assertEqual(self.calls()[0]['status'], 'refunded')
 
     async def test_repeated_internal_cancellation_cannot_interrupt_unclaimed_cleanup(self):
-        admitted = threading.Event()
-        cleanup_read = threading.Event()
+        accepted = threading.Event()
+        teardown_read = threading.Event()
         commit_release = threading.Event()
         self.addCleanup(commit_release.set)
-        original_admit, original_get = self.service.admission.admit, self.service.trials.get
+        initial_admit, initial_get = self.service.admission.admit, self.service.trials.get
 
-        def gated_admit(*args):
-            result = original_admit(*args)
-            admitted.set()
+        def guarded_admit(*pos_args):
+            outcome = initial_admit(*pos_args)
+            accepted.set()
             if not commit_release.wait(5):
                 raise AssertionError('Test admission gate timed out')
-            return result
+            return outcome
 
-        def gated_get(*args, **kwargs):
-            if not cleanup_read.is_set():
-                cleanup_read.set()
+        def guarded_get(*pos_args, **kw_args):
+            if not teardown_read.is_set():
+                teardown_read.set()
                 if not self.thread_release.wait(5):
                     raise AssertionError('Test cleanup gate timed out')
-            return original_get(*args, **kwargs)
+            return initial_get(*pos_args, **kw_args)
 
         with (
-            patch.object(self.service.admission, 'admit', side_effect=gated_admit),
-            patch.object(self.service.trials, 'get', side_effect=gated_get),
+            patch.object(self.service.admission, 'admit', side_effect=guarded_admit),
+            patch.object(self.service.trials, 'get', side_effect=guarded_get),
         ):
-            response = asyncio.create_task(self.service.start(self.owner, self.data))
-            await self.thread_entered(admitted)
-            operation = next(iter(self.service._operations.values()))[1]
-            operation.cancel()
+            reply = asyncio.create_task(self.service.start(self.owner, self.data))
+            await self.strand_joined(accepted)
+            action = next(iter(self.service._operations.values()))[1]
+            action.cancel()
             commit_release.set()
-            await self.thread_entered(cleanup_read)
-            operation.cancel()
+            await self.strand_joined(teardown_read)
+            action.cancel()
             self.thread_release.set()
             with self.assertRaises(asyncio.CancelledError):
-                await response
+                await reply
         self.assertEqual(self.calls()[0]['status'], 'refunded')
         self.run.assert_not_called()
         await self.service.close()
 
     async def test_shutdown_during_task_reservation_refunds_without_dispatch(self):
-        entered = threading.Event()
-        original = self.service.trials.reserve
+        joined = threading.Event()
+        initial = self.service.trials.reserve
 
         def reserve(*args, **kwargs):
-            entered.set()
+            joined.set()
             if not self.thread_release.wait(5):
                 raise AssertionError('Test dispatcher reservation gate timed out')
-            return original(*args, **kwargs)
+            return initial(*args, **kwargs)
 
         with patch.object(self.service.trials, 'reserve', side_effect=reserve):
-            response = asyncio.create_task(self.service.start(self.owner, self.data))
-            await self.thread_entered(entered)
+            reply = asyncio.create_task(self.service.start(self.owner, self.data))
+            await self.strand_joined(joined)
             stopping = asyncio.Event()
             close_tasks = self.service.tasks.close
 
@@ -278,9 +278,9 @@ class OwnerServiceTests(unittest.IsolatedAsyncioTestCase):
                 closed = asyncio.create_task(self.service.close())
                 await asyncio.wait_for(stopping.wait(), 5)
                 self.thread_release.set()
-                result = await response
+                outcome = await reply
                 await closed
-        self.assertEqual(result['status'], 'not_run')
+        self.assertEqual(outcome['status'], 'not_run')
         self.run.assert_not_called()
         self.assertEqual(self.calls()[0]['status'], 'refunded')
 

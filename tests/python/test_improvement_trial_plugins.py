@@ -1,4 +1,4 @@
-"""Observe actual prewarmed plugin metadata without invoking any plugin callback."""
+"""Reads prewarmed plugin metadata as it really is, without calling any plugin callback."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -42,18 +42,18 @@ class PluginProjectionTests(unittest.TestCase):
         self.brain = self.root / 'brain'
         self.bundled = self.root / 'bundled'
         self.state = self.root / 'state'
-        for directory in (self.brain, self.bundled, self.state):
-            directory.mkdir()
+        for folder in (self.brain, self.bundled, self.state):
+            folder.mkdir()
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
-        for obj, key, value in (
+        for obj, label, val in (
             (H, 'BUNDLED_DIR', self.bundled),
             (H, 'GLOBAL_DIR', self.state / 'plugins'),
             (H, '_STATE_PATH', self.state / 'plugins.json'),
             (packs, 'PACKS_DIR', self.state / 'packs'),
             (packs, 'LEDGER', self.state / 'packs.json'),
         ):
-            self.stack.enter_context(patch.object(obj, key, value))
+            self.stack.enter_context(patch.object(obj, label, val))
         self.stack.enter_context(
             patch.dict(
                 os.environ,
@@ -93,9 +93,9 @@ class PluginProjectionTests(unittest.TestCase):
             'vault': self.brain / 'plugins',
             'legacy': self.brain / 'Naota' / 'plugins',
         }[source]
-        path = base / slug
-        path.mkdir(parents=True, exist_ok=True)
-        manifest = {
+        location = base / slug
+        location.mkdir(parents=True, exist_ok=True)
+        listing = {
             'name': 'Alpha',
             'description': 'base description',
             'enabled': enabled,
@@ -103,7 +103,7 @@ class PluginProjectionTests(unittest.TestCase):
             'hooks': [],
             'min_mode': 'safe',
         }
-        (path / 'plugin.yaml').write_text(json.dumps(manifest) + extra, encoding='utf-8')
+        (location / 'plugin.yaml').write_text(json.dumps(listing) + extra, encoding='utf-8')
         if code is None:
             code = "def ping(args, ctx):\n    return 'pong'\ndef register(ctx):\n"
             code += ''.join(
@@ -111,11 +111,11 @@ class PluginProjectionTests(unittest.TestCase):
             )
             if not tools:
                 code += '    pass\n'
-        (path / 'plugin.py').write_text(code, encoding='utf-8')
-        return path
+        (location / 'plugin.py').write_text(code, encoding='utf-8')
+        return location
 
     def warm(self):
-        # Explicit setup may load trusted scratch plugin code; capture itself must never do so.
+        # Explicit setup may load trusted scratch plugin code; the capture step itself never may.
         H.plugin_tools('full', str(self.brain))
 
     def capture(self, settings_ui=None):
@@ -148,15 +148,15 @@ class PluginProjectionTests(unittest.TestCase):
         self.plugin()
         self.plugin('off', enabled=False)
         self.warm()
-        visible = {item['fn'] for item in H.plugin_tools('full', str(self.brain))[0]}
-        expected = []
+        exposed = {item['fn'] for item in H.plugin_tools('full', str(self.brain))[0]}
+        wanted = []
         for row in H.describe(str(self.brain)):
             tools = row['tools']
             if row['loaded'] and tools:
-                tools = [name for name in tools if name in visible]
+                tools = [name for name in tools if name in exposed]
                 if not tools:
                     continue
-            expected.append(
+            wanted.append(
                 {
                     key: tools if key == 'tools' else row[key]
                     for key in (
@@ -174,19 +174,19 @@ class PluginProjectionTests(unittest.TestCase):
                     )
                 }
             )
-        value = self.capture()
-        self.assertEqual(value['plugins'], expected)
-        self.assertEqual(value['visible_tools'], sorted(visible))
-        self.assertNotIn('pong', json.dumps(value))
-        self.assertNotIn('complete', value)
+        val = self.capture()
+        self.assertEqual(val['plugins'], wanted)
+        self.assertEqual(val['visible_tools'], sorted(exposed))
+        self.assertNotIn('pong', json.dumps(val))
+        self.assertNotIn('complete', val)
 
     def test_empty_absence_observed_without_creating_anything(self):
         self.warm()
-        before = sorted(str(path) for path in self.root.rglob('*'))
-        value = self.capture()
-        self.assertEqual(value['plugins'], [])
-        self.assertTrue(any(not row['present'] for row in value['directories']))
-        self.assertEqual(before, sorted(str(path) for path in self.root.rglob('*')))
+        prior = sorted(str(path) for path in self.root.rglob('*'))
+        val = self.capture()
+        self.assertEqual(val['plugins'], [])
+        self.assertTrue(any(not row['present'] for row in val['directories']))
+        self.assertEqual(prior, sorted(str(path) for path in self.root.rglob('*')))
 
     def test_unwarmed_or_stale_cache_is_unsupported_without_loading(self):
         self.plugin()
@@ -198,9 +198,9 @@ class PluginProjectionTests(unittest.TestCase):
             self.capture()
 
     def test_source_same_stat_edit_disagrees_with_loaded_code(self):
-        path = self.plugin()
+        location = self.plugin()
         self.warm()
-        file = path / 'plugin.py'
+        file = location / 'plugin.py'
         info = file.stat()
         file.write_text(file.read_text().replace('pong', 'evil'), encoding='utf-8')
         os.utime(file, ns=(info.st_atime_ns, info.st_mtime_ns))
@@ -220,28 +220,28 @@ class PluginProjectionTests(unittest.TestCase):
         self.plugin('beta', source='user', tools=('user_tool',))
         self.plugin('alpha', source='legacy', tools=('legacy_tool',))
         self.warm()
-        value = self.capture()
+        val = self.capture()
         self.assertEqual(
-            [(row['slug'], row['source']) for row in value['plugins']],
+            [(row['slug'], row['source']) for row in val['plugins']],
             [('alpha', 'vault'), ('beta', 'user')],
         )
-        self.assertEqual(value['layout'], 'Naota/plugins')
+        self.assertEqual(val['layout'], 'Naota/plugins')
         (self.brain / 'plugins').mkdir()
         with self.assertRaisesRegex(ValueError, 'runtime_stale'):
             self.capture()
 
     def test_locale_uses_actual_request_then_nonsecret_settings(self):
-        path = self.plugin()
-        manifest = json.loads((path / 'plugin.yaml').read_text())
-        manifest.update(name_en='English', description_en='English description')
-        (path / 'plugin.yaml').write_text(json.dumps(manifest), encoding='utf-8')
+        location = self.plugin()
+        listing = json.loads((location / 'plugin.yaml').read_text())
+        listing.update(name_en='English', description_en='English description')
+        (location / 'plugin.yaml').write_text(json.dumps(listing), encoding='utf-8')
         self.warm()
         self.assertEqual(self.capture({'ui_lang': 'en-US'})['plugins'][0]['name'], 'English')
         token = H.localefmt.dat_ngon_ngu_yeu_cau('vi')
         try:
-            value = self.capture({'ui_lang': 'en'})
-            self.assertEqual(value['plugins'][0]['name'], 'Alpha')
-            self.assertEqual(value['plugins'][0]['description'], 'base description')
+            val = self.capture({'ui_lang': 'en'})
+            self.assertEqual(val['plugins'][0]['name'], 'Alpha')
+            self.assertEqual(val['plugins'][0]['description'], 'base description')
         finally:
             H.localefmt.bo_ngon_ngu_yeu_cau(token)
 
@@ -260,12 +260,12 @@ class PluginProjectionTests(unittest.TestCase):
 
     def test_agent_missing_or_nonowner_turn_rejected(self):
         self.warm()
-        for value in (
+        for val in (
             turn_context.make('dashboard', la_chu=False),
             turn_context.make('telegram', la_chu=True),
             turn_context.make('dashboard', la_chu=True, agent={'key': 'agent-1'}),
         ):
-            token = turn_context.bind(value)
+            token = turn_context.bind(val)
             try:
                 with self.assertRaisesRegex(ValueError, 'unsupported_plugin_surface'):
                     self.capture()
@@ -282,25 +282,25 @@ class PluginProjectionTests(unittest.TestCase):
             turn_context.reset(token)
 
     def test_real_bundled_goal_owner_profile_matches_actual_main_capability_branch(self):
-        actual = ROOT / 'system' / 'plugins'
-        self.stack.enter_context(patch.object(H, 'BUNDLED_DIR', actual))
+        observed = ROOT / 'system' / 'plugins'
+        self.stack.enter_context(patch.object(H, 'BUNDLED_DIR', observed))
         disabled = [
             directory.name
-            for directory in actual.iterdir()
+            for directory in observed.iterdir()
             if directory.is_dir() and directory.name not in ('datetime-vn', 'naota-goal')
         ]
         H._STATE_PATH.write_text(json.dumps({'disabled': disabled}), encoding='utf-8')
-        # Another enabled agent makes the OUTSIDE-turn predicate true. The
-        # selected ordinary owner turn must still hide Goal without consulting it.
+        # A second enabled agent turns the OUTSIDE-turn predicate true. The chosen ordinary owner turn
+        # must still hide Goal without consulting it.
         import resonance_store as RS
 
         self.stack.enter_context(patch.object(RS, 'STATE_DIR', self.state))
         self.stack.enter_context(patch.object(H.localefmt.cfgmod, 'STATE_DIR', self.state))
         store = RS.GoalStore(self.state / 'resonance.sqlite3')
-        enabled = store.agent_set_enabled(
+        on = store.agent_set_enabled(
             RS.Principal('owner', 'owner-1', str(self.brain)), 'another-agent', True
         )
-        self.assertTrue(enabled['enabled'])
+        self.assertTrue(on['enabled'])
         self.warm()
         module = sys.modules['naota_plugin_bundled_naota_goal']
         token = turn_context.bind(None)
@@ -325,34 +325,34 @@ class PluginProjectionTests(unittest.TestCase):
             compile(ast.Module(body=[node], type_ignores=[]), str(SERVER / 'main.py'), 'exec'),
             namespace,
         )
-        expected = namespace['_gather_capabilities']('unused', skills=[])['plugins']
-        before = sorted(str(path) for path in self.state.rglob('*'))
+        wanted = namespace['_gather_capabilities']('unused', skills=[])['plugins']
+        prior = sorted(str(path) for path in self.state.rglob('*'))
         with patch.object(
             RS, 'GoalStore', side_effect=AssertionError('capture constructed GoalStore')
         ):
-            value = self.capture()
-        self.assertEqual(value['plugins'], expected)
-        self.assertNotIn('naota_goal', value['visible_tools'])
-        self.assertNotIn('naota-goal', [row['slug'] for row in value['plugins']])
-        self.assertEqual(before, sorted(str(path) for path in self.state.rglob('*')))
+            val = self.capture()
+        self.assertEqual(val['plugins'], wanted)
+        self.assertNotIn('naota_goal', val['visible_tools'])
+        self.assertNotIn('naota-goal', [row['slug'] for row in val['plugins']])
+        self.assertEqual(prior, sorted(str(path) for path in self.state.rglob('*')))
 
     def test_edited_goal_callback_not_accepted_as_known_predicate(self):
-        # Test a source+runtime coherent substitute: matching just name/path is insufficient.
-        path = self.plugin(
+        # Use a substitute that is coherent in source and runtime: matching only name or path is not enough.
+        location = self.plugin(
             'naota-goal',
             tools=('naota_goal',),
             code="def _visible(root):\n    return True\ndef ping(a,c):\n    return 'ok'\ndef register(ctx):\n    ctx.register_tool('naota_goal','desc',ping,visible_fn=_visible)\n",
         )
         H._load_all(str(self.brain))
-        with patch.object(P, '_GOAL_FILE', path / 'plugin.py'):
+        with patch.object(P, '_GOAL_FILE', location / 'plugin.py'):
             with self.assertRaisesRegex(ValueError, 'unsupported_plugin_visibility'):
                 self.capture()
 
     def test_loaded_helper_edit_with_unchanged_host_signature_is_rejected(self):
-        path = self.plugin(
+        location = self.plugin(
             code="from . import helper\ndef ping(a,c):\n    return helper.value()\ndef register(ctx):\n    ctx.register_tool('demo_ping','desc',ping)\n"
         )
-        helper = path / 'helper.py'
+        helper = location / 'helper.py'
         helper.write_text("def value():\n    return 'old'\n", encoding='utf-8')
         self.warm()
         info = helper.stat()
@@ -362,33 +362,33 @@ class PluginProjectionTests(unittest.TestCase):
             self.capture()
 
     def test_typed_source_hashes_include_helpers_without_source_text(self):
-        path = self.plugin()
-        helper = path / 'unused.py'
+        location = self.plugin()
+        helper = location / 'unused.py'
         helper.write_bytes(b'# public helper description\r\n')
         self.warm()
-        value = self.capture()
-        record = next(row for row in value['sources'] if row['relative'].endswith('unused.py'))
+        val = self.capture()
+        record = next(row for row in val['sources'] if row['relative'].endswith('unused.py'))
         self.assertEqual(record['hash'], hashlib.sha256(helper.read_bytes()).hexdigest())
-        self.assertNotIn('public helper description', json.dumps(value))
+        self.assertNotIn('public helper description', json.dumps(val))
         helper.unlink()
-        self.assertNotEqual(value, self.capture())
+        self.assertNotEqual(val, self.capture())
 
     def test_credentials_and_malformed_source_fail_closed(self):
-        path = self.plugin()
+        location = self.plugin()
         self.warm()
-        (path / 'helper.py').write_text("KEY='sk-" + 'A' * 36 + "'", encoding='utf-8')
+        (location / 'helper.py').write_text("KEY='sk-" + 'A' * 36 + "'", encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'credential_bearing'):
             self.capture()
-        (path / 'helper.py').unlink()
-        (path / 'plugin.yaml').write_text('enabled: true\nenabled: false\n', encoding='utf-8')
+        (location / 'helper.py').unlink()
+        (location / 'plugin.yaml').write_text('enabled: true\nenabled: false\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'invalid_plugin_metadata'):
             self.capture()
 
     def test_symlink_source_rejected(self):
-        path = self.plugin()
+        location = self.plugin()
         self.warm()
         try:
-            (path / 'helper.py').symlink_to(path / 'plugin.py')
+            (location / 'helper.py').symlink_to(location / 'plugin.py')
         except OSError:
             self.skipTest('symlink unavailable')
         with self.assertRaises((ValueError, PermissionError)):
@@ -397,32 +397,32 @@ class PluginProjectionTests(unittest.TestCase):
     def test_membership_change_during_observation_fails(self):
         self.plugin()
         self.warm()
-        original = P._Observation.directory
-        count = [0]
+        initial = P._Observation.directory
+        tally = [0]
 
-        def mutate(observation, root, relative):
-            result = original(observation, root, relative)
-            count[0] += 1
-            if count[0] == 1:
+        def alter(observation, root, relative):
+            outcome = initial(observation, root, relative)
+            tally[0] += 1
+            if tally[0] == 1:
                 self.plugin('new', enabled=False)
-            return result
+            return outcome
 
-        with patch.object(P._Observation, 'directory', mutate):
+        with patch.object(P._Observation, 'directory', alter):
             with self.assertRaisesRegex(ValueError, 'stale|changed'):
                 self.capture()
 
     def test_all_default_bundled_capabilities_match_production(self):
         self.stack.enter_context(patch.object(H, 'BUNDLED_DIR', ROOT / 'system' / 'plugins'))
         self.warm()
-        visible = {row['fn'] for row in H.plugin_tools('full', str(self.brain))[0]}
-        expected = []
+        exposed = {row['fn'] for row in H.plugin_tools('full', str(self.brain))[0]}
+        wanted = []
         for row in H.describe(str(self.brain)):
             tools = row['tools']
             if row['loaded'] and tools:
-                tools = [name for name in tools if name in visible]
+                tools = [name for name in tools if name in exposed]
                 if not tools:
                     continue
-            expected.append(
+            wanted.append(
                 {
                     key: tools if key == 'tools' else row[key]
                     for key in (
@@ -440,7 +440,7 @@ class PluginProjectionTests(unittest.TestCase):
                     )
                 }
             )
-        self.assertEqual(self.capture()['plugins'], expected)
+        self.assertEqual(self.capture()['plugins'], wanted)
 
     def test_state_env_enable_and_removal_keep_production_describe_labels(self):
         self.plugin('alpha', enabled=False)
@@ -449,13 +449,13 @@ class PluginProjectionTests(unittest.TestCase):
         H._STATE_PATH.write_text('{"enabled":["alpha"],"removed":["removed"]}', encoding='utf-8')
         os.environ['NAOTA_ENABLE_VAULT_PLUGINS'] = 'off'
         self.warm()
-        value = self.capture()
-        rows = {row['slug']: row for row in value['plugins']}
-        self.assertTrue(rows['alpha']['loaded'])
-        self.assertTrue(rows['beta']['enabled'])
-        self.assertFalse(rows['beta']['loaded'])
-        self.assertTrue(rows['beta']['gated'])
-        self.assertFalse(rows['removed']['enabled'])
+        val = self.capture()
+        records = {row['slug']: row for row in val['plugins']}
+        self.assertTrue(records['alpha']['loaded'])
+        self.assertTrue(records['beta']['enabled'])
+        self.assertFalse(records['beta']['loaded'])
+        self.assertTrue(records['beta']['gated'])
+        self.assertFalse(records['removed']['enabled'])
         os.environ['NAOTA_ENABLE_USER_PLUGINS'] = 'true'
         with self.assertRaisesRegex(ValueError, 'runtime_stale'):
             self.capture()
@@ -465,10 +465,10 @@ class PluginProjectionTests(unittest.TestCase):
     def test_coherent_static_runtime_metadata_change_changes_projection(self):
         self.plugin()
         self.warm()
-        first = self.capture()
+        leading = self.capture()
         lp = H._cache[str(self.brain) + '|True']['plugins'][0]
         lp.tools[0]['description'] = 'New actual runtime description'
-        self.assertNotEqual(first['runtime'], self.capture()['runtime'])
+        self.assertNotEqual(leading['runtime'], self.capture()['runtime'])
         lp.ctx.vault_root = str(self.root / 'foreign')
         with self.assertRaisesRegex(ValueError, 'runtime_source_mismatch'):
             self.capture()
@@ -493,17 +493,17 @@ class PluginProjectionTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             P.PluginCapabilityProjection(host=object(), packs_host=packs, redactor=redact)
 
-        async def bad_redactor(value):
+        async def faulty_redactor(value):
             return value
 
         with self.assertRaises(TypeError):
-            P.PluginCapabilityProjection(host=H, packs_host=packs, redactor=bad_redactor)
+            P.PluginCapabilityProjection(host=H, packs_host=packs, redactor=faulty_redactor)
 
     def test_opaque_or_crossbrain_surface_and_extra_ui_fields_rejected(self):
         self.warm()
-        collector = P.PluginCapabilityProjection(host=H, packs_host=packs, redactor=redact)
+        gatherer = P.PluginCapabilityProjection(host=H, packs_host=packs, redactor=redact)
         with self.assertRaisesRegex(ValueError, 'unsupported_plugin_surface'):
-            collector.capture(
+            gatherer.capture(
                 self.brain,
                 observed_session={'channel': 'web', 'brain': str(self.brain)},
                 settings_ui={'ui_lang': 'vi'},
@@ -512,16 +512,16 @@ class PluginProjectionTests(unittest.TestCase):
             self.capture({'ui_lang': 'vi', 'api_key': 'private'})
 
     def test_hardlinked_code_is_rejected_without_reading_alias(self):
-        path = self.plugin()
+        location = self.plugin()
         self.warm()
-        os.link(path / 'plugin.py', path / 'helper.py')
+        os.link(location / 'plugin.py', location / 'helper.py')
         with self.assertRaisesRegex(ValueError, 'linked_plugin_source'):
             self.capture()
 
     def test_host_semantic_sources_are_typed_dependencies(self):
         self.warm()
-        value = self.capture()
-        names = {Path(row['root']) / row['relative'] for row in value['sources'] if row['present']}
+        val = self.capture()
+        labels = {Path(row['root']) / row['relative'] for row in val['sources'] if row['present']}
         self.assertTrue(
             {
                 SERVER / name
@@ -533,13 +533,13 @@ class PluginProjectionTests(unittest.TestCase):
                     'turn_context.py',
                 )
             }
-            <= names
+            <= labels
         )
 
     def test_yaml_alias_metadata_rejected_without_expanding(self):
-        path = self.plugin()
+        location = self.plugin()
         self.warm()
-        (path / 'plugin.yaml').write_text(
+        (location / 'plugin.yaml').write_text(
             'name: &n Alpha\ndescription: *n\nenabled: true\n', encoding='utf-8'
         )
         with self.assertRaisesRegex(ValueError, 'invalid_plugin_metadata'):

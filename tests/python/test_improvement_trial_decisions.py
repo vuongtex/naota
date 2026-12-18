@@ -1,4 +1,4 @@
-"""Synthetic owner decisions bind protected trial products; no engines or business evidence."""
+"""Synthetic owner decisions bound to protected trial products; no engines, no business evidence."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -21,7 +21,7 @@ else:
     decisions_module = None
 
 
-class OwnerDecisionTests(unittest.TestCase):
+class OwnerRulingTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(
             decisions_module, 'Protected owner decision history is not implemented'
@@ -33,7 +33,7 @@ class OwnerDecisionTests(unittest.TestCase):
         self.decisions = decisions_module.OwnerDecisionStore(self.trials)
 
     def terminal(self):
-        trial, token, raw, _ = self.fixture.product_trace()
+        trial, token, plain, _ = self.fixture.product_trace()
         staged = self.trials.stage_evaluation(
             self.owner,
             trial['trial_id'],
@@ -41,19 +41,19 @@ class OwnerDecisionTests(unittest.TestCase):
             lease_token=token,
         )
         self.fixture.ledger.settle(staged['attempts'][0]['call_id'], 'ok')
-        # Synthetic host fault injection until finish is integrated. This is not a model run.
-        with self.rs._Tx(self.rs) as connection:
-            connection.execute(
+        # Synthetic host fault injection standing in until finish is wired in. Not a model run.
+        with self.rs._Tx(self.rs) as conn:
+            conn.execute(
                 "UPDATE improvement_trials SET status='completed',generation=generation+1 WHERE id=?",
                 (trial['trial_id'],),
             )
-            connection.execute(
+            conn.execute(
                 "UPDATE improvement_trial_attempts SET status='completed',lease_token=NULL,lease_until=NULL "
                 'WHERE trial_id=? AND attempt=1',
                 (trial['trial_id'],),
             )
         self.trial = self.trials.get(self.owner, trial['trial_id'])
-        self.output_hash = fixtures.fixtures.digest(raw.decode('utf-8'))
+        self.output_hash = fixtures.fixtures.digest(plain.decode('utf-8'))
         return self.trial
 
     def record(self, *, principal=None, key='owner-decision-0001', **changes):
@@ -71,30 +71,30 @@ class OwnerDecisionTests(unittest.TestCase):
         )
 
     def count(self):
-        with self.rs._conn() as connection:
-            return connection.execute(
+        with self.rs._conn() as conn:
+            return conn.execute(
                 'SELECT COUNT(*) FROM improvement_trial_owner_decisions'
             ).fetchone()[0]
 
     def test_exact_product_decision_is_typed_and_does_not_change_execution_or_ledger(self):
         trial = self.terminal()
-        calls = self.fixture.ledger.rows()
-        targets = self.fixture.assets.targets(self.owner)
-        result = self.record()
-        self.assertEqual(result['actor'], self.owner.by)
-        self.assertEqual(result['generation'], trial['generation'] + 1)
-        self.assertEqual(result['case_id'], 'case-1')
-        fields_hash = self.fixture.request['pins']['contract_hash']
+        invocations = self.fixture.ledger.rows()
+        goals = self.fixture.assets.targets(self.owner)
+        outcome = self.record()
+        self.assertEqual(outcome['actor'], self.owner.by)
+        self.assertEqual(outcome['generation'], trial['generation'] + 1)
+        self.assertEqual(outcome['case_id'], 'case-1')
+        fields_fingerprint = self.fixture.request['pins']['contract_hash']
         self.assertEqual(
             self.decisions.decisions(self.owner, trial['trial_id'], 1),
-            (IE.OwnerDecision('case-1', 'content', self.output_hash, fields_hash, 'pass'),),
+            (IE.OwnerDecision('case-1', 'content', self.output_hash, fields_fingerprint, 'pass'),),
         )
-        self.assertEqual(result['contract_hash'], fields_hash)
-        current = self.trials.get(self.owner, trial['trial_id'])
-        self.assertEqual(current['status'], 'completed')
-        self.assertEqual(current['attempts'], trial['attempts'])
-        self.assertEqual(self.fixture.ledger.rows(), calls)
-        self.assertEqual(self.fixture.assets.targets(self.owner), targets)
+        self.assertEqual(outcome['contract_hash'], fields_fingerprint)
+        active = self.trials.get(self.owner, trial['trial_id'])
+        self.assertEqual(active['status'], 'completed')
+        self.assertEqual(active['attempts'], trial['attempts'])
+        self.assertEqual(self.fixture.ledger.rows(), invocations)
+        self.assertEqual(self.fixture.assets.targets(self.owner), goals)
 
     def test_foreign_brain_agent_and_fabricated_owner_cannot_read_or_record(self):
         self.terminal()
@@ -116,7 +116,7 @@ class OwnerDecisionTests(unittest.TestCase):
 
     def test_stale_pins_wrong_criterion_and_invalid_identity_leave_no_history(self):
         self.terminal()
-        changes = (
+        edits = (
             {'output_hash': '0' * 64},
             {'contract_hash': '0' * 64},
             {'criterion_id': 'shape'},
@@ -128,9 +128,9 @@ class OwnerDecisionTests(unittest.TestCase):
             {'verdict': 'approved'},
             {'output_hash': 'bad'},
         )
-        for index, changed in enumerate(changes):
-            with self.subTest(changed=changed), self.assertRaises((ValueError, PermissionError)):
-                self.record(key=f'invalid-decision-{index:04d}', **changed)
+        for position, modified in enumerate(edits):
+            with self.subTest(changed=modified), self.assertRaises((ValueError, PermissionError)):
+                self.record(key=f'invalid-decision-{position:04d}', **modified)
         self.assertEqual(self.count(), 0)
         self.assertEqual(
             self.trials.get(self.owner, self.trial['trial_id'])['generation'],
@@ -139,20 +139,20 @@ class OwnerDecisionTests(unittest.TestCase):
 
     def test_live_evaluation_and_nonterminal_attempt_cannot_receive_owner_decisions(self):
         self.terminal()
-        for table, status in (
+        for table, state in (
             ('improvement_trials', 'evaluating'),
             ('improvement_trial_attempts', 'running'),
         ):
-            with self.rs._Tx(self.rs) as connection:
-                connection.execute(
+            with self.rs._Tx(self.rs) as conn:
+                conn.execute(
                     f'UPDATE {table} SET status=? WHERE '
                     + ('id=?' if table == 'improvement_trials' else 'trial_id=?'),
-                    (status, self.trial['trial_id']),
+                    (state, self.trial['trial_id']),
                 )
             with self.assertRaises(IM.ConflictError):
                 self.record()
-            with self.rs._Tx(self.rs) as connection:
-                connection.execute(
+            with self.rs._Tx(self.rs) as conn:
+                conn.execute(
                     f"UPDATE {table} SET status='completed' WHERE "
                     + ('id=?' if table == 'improvement_trials' else 'trial_id=?'),
                     (self.trial['trial_id'],),
@@ -173,51 +173,51 @@ class OwnerDecisionTests(unittest.TestCase):
 
     def test_corrupt_blob_cannot_be_confirmed_from_the_metadata_hash_alone(self):
         self.terminal()
-        path = self.trials.blobs._path(self.owner.brain_id, self.output_hash)
+        location = self.trials.blobs._path(self.owner.brain_id, self.output_hash)
         other = self.trials.blobs.write(self.owner.brain_id, b'Synthetic different product')
-        path.write_bytes(self.trials.blobs._path(self.owner.brain_id, other).read_bytes())
+        location.write_bytes(self.trials.blobs._path(self.owner.brain_id, other).read_bytes())
         with self.assertRaises(AssetUnavailable):
             self.record()
         self.assertEqual(self.count(), 0)
 
     def test_append_only_integer_history_controls_latest_decision(self):
         self.terminal()
-        expected = []
-        for index in range(12):
-            verdict = ('pass', 'fail', 'unknown')[index % 3]
-            result = self.record(
-                key=f'decision-history-{index:04d}',
-                verdict=verdict,
-                expected_generation=self.trial['generation'] + index,
+        wanted = []
+        for position in range(12):
+            ruling = ('pass', 'fail', 'unknown')[position % 3]
+            outcome = self.record(
+                key=f'decision-history-{position:04d}',
+                verdict=ruling,
+                expected_generation=self.trial['generation'] + position,
             )
-            expected.append(verdict)
-            self.assertEqual(result['generation'], self.trial['generation'] + index + 1)
-        history = self.decisions.decisions(self.owner, self.trial['trial_id'], 1)
-        self.assertEqual([item.verdict for item in history], expected)
-        with self.rs._Tx(self.rs) as connection:
+            wanted.append(ruling)
+            self.assertEqual(outcome['generation'], self.trial['generation'] + position + 1)
+        trail = self.decisions.decisions(self.owner, self.trial['trial_id'], 1)
+        self.assertEqual([item.verdict for item in trail], wanted)
+        with self.rs._Tx(self.rs) as conn:
             for statement in (
                 "UPDATE improvement_trial_owner_decisions SET verdict='pass' WHERE id=1",
                 'DELETE FROM improvement_trial_owner_decisions WHERE id=1',
             ):
                 with self.assertRaises(sqlite3.IntegrityError):
-                    connection.execute(statement)
+                    conn.execute(statement)
 
     def test_replay_is_stable_after_later_decisions_and_conflicting_payload_is_rejected(self):
         self.terminal()
-        first = self.record()
+        leading = self.record()
         self.record(
-            key='later-owner-decision', verdict='fail', expected_generation=first['generation']
+            key='later-owner-decision', verdict='fail', expected_generation=leading['generation']
         )
-        self.assertEqual(self.record(), first)
+        self.assertEqual(self.record(), leading)
         with self.assertRaises(IM.ConflictError):
             self.record(verdict='fail')
         self.assertEqual(self.count(), 2)
 
     def test_parallel_identical_replays_create_exactly_one_decision(self):
         self.terminal()
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(lambda _: self.record(), range(2)))
-        self.assertEqual(results[0], results[1])
+        with ThreadPoolExecutor(max_workers=2) as reservoir:
+            outcomes = list(reservoir.map(lambda _: self.record(), range(2)))
+        self.assertEqual(outcomes[0], outcomes[1])
         self.assertEqual(self.count(), 1)
 
     def test_parallel_distinct_decisions_on_one_generation_have_one_winner(self):
@@ -229,15 +229,15 @@ class OwnerDecisionTests(unittest.TestCase):
             except IM.ConflictError:
                 return 'stale'
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(submit, range(2)))
-        self.assertEqual(results.count('stale'), 1)
+        with ThreadPoolExecutor(max_workers=2) as reservoir:
+            outcomes = list(reservoir.map(submit, range(2)))
+        self.assertEqual(outcomes.count('stale'), 1)
         self.assertEqual(self.count(), 1)
 
     def test_event_failure_rolls_back_decision_and_generation_together(self):
         self.terminal()
-        with self.rs._conn() as connection:
-            connection.execute(
+        with self.rs._conn() as conn:
+            conn.execute(
                 'CREATE TRIGGER fail_owner_decision_event BEFORE INSERT ON improvement_events '
                 "WHEN NEW.operation='trial_owner_decision' BEGIN SELECT RAISE(ABORT,'synthetic_failure'); END"
             )
@@ -251,8 +251,8 @@ class OwnerDecisionTests(unittest.TestCase):
 
     def test_generation_update_must_affect_exactly_one_row_or_history_rolls_back(self):
         self.terminal()
-        with self.rs._conn() as connection:
-            connection.execute(
+        with self.rs._conn() as conn:
+            conn.execute(
                 'CREATE TRIGGER ignore_owner_generation BEFORE UPDATE OF generation ON improvement_trials '
                 'BEGIN SELECT RAISE(IGNORE); END'
             )
@@ -264,26 +264,28 @@ class OwnerDecisionTests(unittest.TestCase):
         self,
     ):
         self.terminal()
-        first = self.record()
+        leading = self.record()
         self.trials.blobs._path(self.owner.brain_id, self.output_hash).unlink()
-        self.assertEqual(self.record(), first)
-        history = self.decisions.decisions(self.owner, self.trial['trial_id'], 1)
-        self.assertEqual((history[0].output_hash, history[0].verdict), (self.output_hash, 'pass'))
+        self.assertEqual(self.record(), leading)
+        trail = self.decisions.decisions(self.owner, self.trial['trial_id'], 1)
+        self.assertEqual((trail[0].output_hash, trail[0].verdict), (self.output_hash, 'pass'))
         with self.assertRaises(AssetUnavailable):
-            self.record(key='new-decision-no-blob', expected_generation=first['generation'])
+            self.record(key='new-decision-no-blob', expected_generation=leading['generation'])
         self.assertEqual(self.count(), 1)
 
     def test_absent_schema_reads_and_record_attempts_do_not_initialize_it(self):
         from improvement_blobs import RevisionBlobs
         from resonance_store import GoalStore
 
-        database = GoalStore(self.fixture.root / 'fresh.sqlite3')
-        assets = IM.ImprovementStore(database, RevisionBlobs(self.fixture.root / 'fresh-assets'))
-        service = decisions_module.OwnerDecisionStore(type(self.trials)(assets))
+        datastore = GoalStore(self.fixture.root / 'fresh.sqlite3')
+        resources = IM.ImprovementStore(
+            datastore, RevisionBlobs(self.fixture.root / 'fresh-assets')
+        )
+        svc = decisions_module.OwnerDecisionStore(type(self.trials)(resources))
         with self.assertRaises(PermissionError):
-            service.decisions(self.owner, 'missing-trial', 1)
+            svc.decisions(self.owner, 'missing-trial', 1)
         with self.assertRaises(PermissionError):
-            service.record(
+            svc.record(
                 self.owner,
                 'missing-trial',
                 1,
@@ -294,33 +296,31 @@ class OwnerDecisionTests(unittest.TestCase):
                 expected_generation=1,
                 event_key='missing-schema-decision',
             )
-        self.assertEqual(IM._schema_version(database), 0)
+        self.assertEqual(IM._schema_version(datastore), 0)
 
     def test_actor_is_the_authenticated_owner_even_when_another_owner_appends(self):
         self.terminal()
-        actual = Principal('owner', 'second-owner', self.owner.brain_id)
-        result = self.record(principal=actual)
-        self.assertEqual(result['actor'], 'owner:second-owner')
-        with self.rs._conn() as connection:
-            row = connection.execute(
-                'SELECT actor FROM improvement_trial_owner_decisions'
-            ).fetchone()
-            event = connection.execute(
+        observed = Principal('owner', 'second-owner', self.owner.brain_id)
+        outcome = self.record(principal=observed)
+        self.assertEqual(outcome['actor'], 'owner:second-owner')
+        with self.rs._conn() as conn:
+            row = conn.execute('SELECT actor FROM improvement_trial_owner_decisions').fetchone()
+            occurrence = conn.execute(
                 "SELECT actor FROM improvement_events WHERE operation='trial_owner_decision'"
             ).fetchone()
-        self.assertEqual(row[0], actual.by)
-        self.assertEqual(event[0], actual.by)
+        self.assertEqual(row[0], observed.by)
+        self.assertEqual(occurrence[0], observed.by)
 
     def test_model_answer_and_result_claims_never_become_owner_decisions(self):
-        with self.rs._conn() as connection:
-            case = self.fixture.cases._case(
-                connection,
+        with self.rs._conn() as conn:
+            sample = self.fixture.cases._case(
+                conn,
                 self.owner.brain_id,
                 self.fixture.request['case_set_id'],
                 self.fixture.request['case_id'],
             )
-            snapshot = case['snapshot_ids'][0]
-        forged = {
+            snapshot = sample['snapshot_ids'][0]
+        faked = {
             'case_id': 'forged-case',
             'criterion_id': 'content',
             'output_hash': '0' * 64,
@@ -328,7 +328,7 @@ class OwnerDecisionTests(unittest.TestCase):
             'verdict': 'pass',
             'actor': 'owner',
         }
-        case_set = self.fixture.cases.put_case_set(
+        sample_set = self.fixture.cases.put_case_set(
             self.owner,
             [
                 {
@@ -337,22 +337,22 @@ class OwnerDecisionTests(unittest.TestCase):
                     'split': 'tuning',
                     'task': 'Synthetic untrusted owner claim',
                     'snapshot_ids': [snapshot],
-                    'answer': {'owner_decisions': [forged]},
+                    'answer': {'owner_decisions': [faked]},
                     'evaluator_refs': [],
                 }
             ],
             9,
             event_key='forged-answer-case-set',
         )
-        self.fixture.request['case_set_id'] = case_set['case_set_id']
+        self.fixture.request['case_set_id'] = sample_set['case_set_id']
         self.fixture.request['case_id'] = 'forged-case'
-        self.fixture.request['pins']['case_set_hash'] = case_set['manifest_hash']
+        self.fixture.request['pins']['case_set_hash'] = sample_set['manifest_hash']
         self.terminal()
-        with self.rs._Tx(self.rs) as connection:
-            connection.execute(
+        with self.rs._Tx(self.rs) as conn:
+            conn.execute(
                 'UPDATE improvement_trial_attempts SET result_json=? WHERE trial_id=?',
                 (
-                    json.dumps({'owner_decisions': [forged], 'actor': 'owner'}),
+                    json.dumps({'owner_decisions': [faked], 'actor': 'owner'}),
                     self.trial['trial_id'],
                 ),
             )
