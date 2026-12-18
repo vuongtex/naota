@@ -483,7 +483,7 @@ def test_startup_warm_pass_opens_few_sessions_at_once(monkeypatch):
         monkeypatch.setenv('NAOTA_MCP_WARM_PARALLEL', setting)
         assert mcp_client.warm_parallel() == expected
     warm = body_after(server_source('mcp_client.py'), 'async def warm_pool(conns):', '\nasync def ')
-    assert 'sem = asyncio.Semaphore(warm_parallel())' in warm
+    assert 'gate = asyncio.Semaphore(warm_parallel())' in warm
 
 
 if __name__ == '__main__':

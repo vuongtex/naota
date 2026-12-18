@@ -238,7 +238,7 @@ check(
 
 client_source = (SERVER / 'mcp_client.py').read_text(encoding='utf-8')
 check('discover_resolved probes in parallel with gather', 'asyncio.gather' in client_source)
-check('each source has its own cap through wait_for', 'asyncio.wait_for(_lay()' in client_source)
+check('each source has its own cap through wait_for', 'asyncio.wait_for(ask()' in client_source)
 
 if _fails:
     print(f'\nFAIL - test_khoi_dong_cham: {len(_fails)} lỗi: {_fails}')

@@ -129,7 +129,7 @@ check(
 js_src = (SERVER / 'job_scorecard.py').read_text(encoding='utf-8')
 check(
     'another link answering blames the model only when the chosen one failed',
-    'outcome, cause = "fail", (r.link_cause or CAUSE_OTHER)' in js_src,
+    "outcome = 'fail'\n        cause = r.link_cause or CAUSE_OTHER" in js_src,
 )
 
 # ---- a customer bot's message carries the time.
