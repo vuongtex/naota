@@ -38,8 +38,8 @@ def check(name: str, condition: bool) -> None:
 
 # Khối CSS do branding.js tiêm lúc chạy: nối chuỗi + có chú thích xen giữa, nên gom lại
 # thành một chuỗi phẳng rồi mới soi.
-_inj = BRANDING.split('function _injectDomCss()', 1)[1].split('document.head.appendChild(s);', 1)[0]
-DOM_CSS = ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', _inj))
+_inj = BRANDING.split('var DOMAIN_CSS = [', 1)[1].split('];', 1)[0]
+DOM_CSS = ''.join(re.findall(r"'((?:[^'\\]|\\.)*)'", _inj))
 check('đọc được khối CSS tên miền do branding.js tiêm', '.dom-field{' in DOM_CSS)
 
 

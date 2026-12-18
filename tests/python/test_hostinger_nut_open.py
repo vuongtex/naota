@@ -129,15 +129,15 @@ check(
 js = (ROOT / 'dashboard' / 'branding.js').read_text(encoding='utf-8')
 check(
     'Settings asks the server even with no domain saved',
-    'else { renderDomainStatus({ domain: "" }); checkDomain(); }' in js,
+    "if (!savedDomain) renderDomainStatus({ domain: '' });\n\t\t\trefreshDomain();" in js,
 )
 check(
     'Settings shows the DOMAIN_NAME line with a copy button',
-    'j.suggested_domain' in js and '"DOMAIN_NAME=" + sg' in js,
+    'info.suggested_domain' in js and "'DOMAIN_NAME=' + suggested" in js,
 )
 check(
     'Settings shows the working VPS link, or that the certificate is still coming',
-    'j.auto_url' in js and 'gw.state === "serving"' in js and 'brand.gw_wait_desc' in js,
+    'info.auto_url' in js and "gateway.state === 'serving'" in js and 'brand.gw_wait_desc' in js,
 )
 check(
     '/domain/status returns gateway and auto_url', '"gateway": gateway, "auto_url": auto_url' in src

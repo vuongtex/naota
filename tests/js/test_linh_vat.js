@@ -183,10 +183,10 @@ check(
   /\.rail-brand \.brand-mark \{[\s\S]{0,120}drop-shadow/.test(railCss) &&
     !/\.rail-brand \{[^}]*drop-shadow/.test(railCss),
 );
-check('branding.js báo cho pet khi đổi logo', /NaotaPet\.setLogoRieng\(rieng\)/.test(branding));
+check('branding.js báo cho pet khi đổi logo', /NaotaPet\.setLogoRieng\(custom\)/.test(branding));
 check(
   'branding.js truyền đúng true khi tải lên, false khi khôi phục',
-  /bustLogos\(true\);/.test(branding) && /bustLogos\(false\);/.test(branding),
+  /logoChanged\(true, /.test(branding) && /logoChanged\(false, /.test(branding),
 );
 check(
   'css: chỗ logo mang mặt linh vật thì bỏ quầng sáng cam',
