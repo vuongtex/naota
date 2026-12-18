@@ -234,7 +234,7 @@ check(
     'CANARY: và làm mới cache sau khi nóng (force_refresh)',
     'discover_all("full", force_refresh=True)' in _warm,
 )
-check('CANARY: nguồn còn nguội được hẹn làm nóng lại', 'for cho in (20, 60)' in _warm)
+check('CANARY: nguồn còn nguội được hẹn làm nóng lại', 'for pause in (20, 60)' in _warm)
 
 print()
 if _fails:

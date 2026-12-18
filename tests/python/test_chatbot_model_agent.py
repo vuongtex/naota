@@ -147,7 +147,7 @@ check(
 # Đổi hành vi mà không hiện ra thì chọn model cho trợ lý xong không cách nào biết bot đã theo
 # hay chưa - đúng loại "hỏng lặng lẽ" mà repo này canh.
 check(
-    'CANARY: /chatbots trả thêm agent_model cho thẻ', 'b["agent_model"] = _model_cua_agent(' in SRC
+    'CANARY: /chatbots trả thêm agent_model cho thẻ', 'card["agent_model"] = _model_cua_agent(' in SRC
 )
 
 print()
