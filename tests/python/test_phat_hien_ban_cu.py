@@ -113,13 +113,13 @@ check(
 # ============================================================
 check(
     'freshness.js tự cài crc32, không GỌI crypto.subtle',
-    '0xEDB88320' in FRESH and 'crypto.subtle.digest' not in FRESH,
+    '0xedb88320' in FRESH.lower() and 'crypto.subtle.digest' not in FRESH,
 )
 # Vì sao không dùng crypto.subtle: nó chỉ tồn tại trong ngữ cảnh bảo mật, mà Naota rất hay
 # chạy trên http:// theo IP của VPS - dùng nó là người gác cổng chết lặng đúng lúc cần nhất.
 check(
     'CANARY: có ghi lý do không dùng crypto.subtle (http:// theo IP là ca thật)',
-    'ngữ cảnh bảo mật' in FRESH,
+    'it only exists in a secure context' in FRESH,
 )
 
 
@@ -157,21 +157,21 @@ check(
 # chạy, nghĩa là để nguyên chế độ cache mặc định.
 check(
     'CANARY: tải file KHÔNG ép làm mới (phải đo đúng bản đang chạy)',
-    'cache: "reload"' not in FRESH and 'cache: "no-cache"' not in FRESH,
+    all(f'cache: {q}{mode}{q}' not in FRESH for q in '"\'' for mode in ('reload', 'no-cache')),
 )
-check('nhưng /app-version thì hỏi thẳng máy chủ', 'cache: "no-store"' in FRESH)
+check('nhưng /app-version thì hỏi thẳng máy chủ', "cache: 'no-store'" in FRESH)
 # Tự tải lại là cướp mất câu người dùng đang gõ dở - tệ hơn hẳn cái nó chữa.
 check(
     'CANARY: KHÔNG tự động tải lại trang, chỉ mời',
-    'location.reload()' in FRESH and 'KHÔNG tự tải lại trang' in FRESH,
+    'location.reload()' in FRESH and 'Never reload on its own' in FRESH,
 )
 check('có chống vòng lặp tải lại vô tận', 'naota-fresh-reloaded' in FRESH)
 check('tải lại rồi vẫn cũ thì đổi sang câu chỉ thẳng cách làm', 'Ctrl+Shift+R' in FRESH)
 check(
-    'gọi ĐÚNG TÊN file đang cũ (để còn lần ra tầng cache nào giữ)', 'ds.slice(0, 3).join' in FRESH
+    'gọi ĐÚNG TÊN file đang cũ (để còn lần ra tầng cache nào giữ)', 'names.slice(0, 3).join' in FRESH
 )
-check('đo SAU khi trang dựng xong, không làm chậm lúc mở app', 'addEventListener("load"' in FRESH)
-check('server chưa nhúng khối (bản cũ) thì im lặng, không phá gì', 'if (!m) return;' in FRESH)
+check('đo SAU khi trang dựng xong, không làm chậm lúc mở app', "addEventListener('load'" in FRESH)
+check('server chưa nhúng khối (bản cũ) thì im lặng, không phá gì', 'if (!manifest) return;' in FRESH)
 check('không dùng em dash trong mã nguồn (luật CLAUDE.md)', '—' not in FRESH)
 
 print()
