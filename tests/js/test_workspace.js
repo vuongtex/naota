@@ -1116,7 +1116,7 @@ check(
   );
   check(
     'server nhan origin_chat va truyen xuong hai duong chay',
-    /payload\.get\("origin_chat"\)/.test(mainPy) && /goc_chat=_goc/.test(mainPy),
+    /payload\.get\("origin_chat"\)/.test(mainPy) && /goc_chat=origin_chat/.test(mainPy),
   );
   check(
     'server day ket qua nguoc ve khung goc (ca khi hong)',

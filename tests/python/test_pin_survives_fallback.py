@@ -191,8 +191,8 @@ src = (SERVER / 'main.py').read_text(encoding='utf-8')
 ws = src[src.index('async def websocket_endpoint(') :]
 check(
     'the dashboard stamp goes through _pin_to_stamp',
-    '_stamp = _pin_to_stamp(mcfg, _prow, prov, api_model)' in ws
-    and 'store.set_pinned_model(conv_sid, *_stamp)' in ws,
+    'pin_stamp = _pin_to_stamp(mcfg, session_row, prov, api_model)' in ws
+    and 'store.set_pinned_model(conv_sid, *pin_stamp)' in ws,
 )
 j = ws.index('_set_main_model(settings, "openai-oauth", model)')
 check(

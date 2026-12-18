@@ -607,7 +607,7 @@ _stop_if = next(
 )
 check(
     "the socket's stop action goes through the same Stop as POST /stop",
-    'await _stop_web_chat(_sid)' in (ast.get_source_segment(_SRC, _stop_if) or '')
+    'await _stop_web_chat(chat_sid)' in (ast.get_source_segment(_SRC, _stop_if) or '')
     and 'job_tag = await _stop_web_chat(session_id)' in _SRC,
 )
 _helper = ast.get_source_segment(_SRC, _fn('_stop_web_chat')) or ''

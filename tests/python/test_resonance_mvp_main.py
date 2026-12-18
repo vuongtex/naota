@@ -463,14 +463,14 @@ _direct = [
     )
 ]
 check(
-    'khung chat web (thường và trả lời trong phiên quy trình): run_turn nhận user_mid=_user_mid',
+    'khung chat web (thường và trả lời trong phiên quy trình): run_turn nhận user_mid=stored_mid',
     len(_direct) >= 2
-    and all(ast.unparse(_kw(c, 'user_mid') or ast.Constant(0)) == '_user_mid' for c in _direct),
+    and all(ast.unparse(_kw(c, 'user_mid') or ast.Constant(0)) == 'stored_mid' for c in _direct),
 )
 _vt = _calls(_handler, 'run_voice_turn')
 check(
-    'khung chat web: làn nhanh giọng nói nhận user_mid=_user_mid',
-    len(_vt) == 1 and ast.unparse(_kw(_vt[0], 'user_mid') or ast.Constant(0)) == '_user_mid',
+    'khung chat web: làn nhanh giọng nói nhận user_mid=stored_mid',
+    len(_vt) == 1 and ast.unparse(_kw(_vt[0], 'user_mid') or ast.Constant(0)) == 'stored_mid',
 )
 _follow = _calls(_fns['_start_followup_turn'], 'run_turn')
 check(

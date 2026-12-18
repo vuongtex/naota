@@ -258,9 +258,9 @@ check(
 check('a plain note has no goal line', 'mục tiêu đang theo đuổi' not in si.note_for(['x']))
 check(
     'main.py: goal steer is acked as goal mode and never starts a turn',
-    '_goal = bool(payload.get("goal"))' in src
-    and 'steer_inbox.INBOX.put(_sid, _txt, goal=_goal)' in src
-    and 'elif _goal:\n                        _mode, _id = "goal", 0' in src,
+    'wants_goal = bool(payload.get("goal"))' in src
+    and 'steer_inbox.INBOX.put(chat_sid, steer_text, goal=wants_goal)' in src
+    and 'elif wants_goal:\n                        mode = "goal"' in src,
 )
 
 for f in ('steer_inbox.py',):

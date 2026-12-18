@@ -25945,376 +25945,372 @@ async def _chat_socket(ws):
                 continue
             if not isinstance(payload, dict):
                 continue
-            # One message that fails must not take the socket down with it ("Mất kết nối tới
-            # máy chủ" for hours, a restart did not help). An error here used to end this handler, so the socket
-            # closed, the page reconnected and its `hello` sent the unconfirmed message again: the same error, the
-            # same close, every 3 seconds, and the held message survived F5 and restarts in localStorage. Now the
-            # failure is logged, this page is told the message was not taken, and the socket keeps serving the rest.
+            # A single message that fails must not take the socket with it. An error here once ended this handler:
+            # the socket closed, the page reconnected, its `hello` resent the unconfirmed message, the same error
+            # closed it again every 3 seconds, and the held message outlived F5 and restarts in localStorage, so
+            # the page showed "Mất kết nối tới máy chủ" for hours. Now the failure is logged, the page is told the
+            # message was not taken, and the socket goes on serving everything else.
             try:
                 action = payload.get("action")
                 if action == "reset":
-                    continue                        # client tự quản phiên; reset KHÔNG còn giết lượt nào
+                    continue                        # the page manages its own chats; reset stops no turn any more
                 if action == "typing":
-                    # the owner started typing. Reopen this conversation's engine process if it was closed for
-                    # being idle, so the message lands on a warm one (warm_pool.prewarm; bounded by the same budget).
+                    # The owner started typing: reopen this chat's engine process if it was closed for idling, so the
+                    # message lands on a warm one (warm_pool.prewarm, within the same budget).
                     warm_pool.POOL.prewarm(str(payload.get("session_id") or ""))
                     continue
                 if action == "ping":
-                    # Trang hỏi "còn sống không" sau một quãng im: socket chết mà không đóng thì
-                    # không có pong, trang bỏ socket đó và nối lại. Xem _checkSocket trong app.js.
+                    # The page asks "still alive?" after a quiet spell. A socket that died without closing sends no
+                    # pong, so the page drops it and reconnects (_checkSocket in app.js).
                     await send_client({"type": "pong"})
                     continue
+                if action == "stop":
+                    chat_sid = payload.get("session_id") or ""
+                    job_tag = await _stop_web_chat(chat_sid)
+                    if job_tag:
+                        cancel_all(job_tag)     # end the engine subprocess of exactly that turn
+                    continue
                 if action == "ui_result":
-                    # Dashboard vừa làm xong (hoặc từ chối) một `ui_action` do tool naota_ui bắn
-                    # ra. Giải future đang đợi trong ui_bridge để tool trả lời model ngay trong lượt.
+                    # The dashboard finished (or refused) a `ui_action` sent by the naota_ui tool. Resolving the future
+                    # waiting in ui_bridge lets the tool answer the model within the same turn.
                     ui_bridge.resolve(str(payload.get("id") or ""), bool(payload.get("ok")),
                                       str(payload.get("detail") or ""), skipped=bool(payload.get("skipped")))
                     continue
-                if action == "stop":
-                    _sid = payload.get("session_id") or ""
-                    _tag = await _stop_web_chat(_sid)
-                    if _tag:
-                        cancel_all(_tag)     # giết subprocess engine của đúng lượt đó
-                    continue
                 if action == "steer":
-                    # a message typed while this chat's turn is still running (steer_inbox.py). Stored now as the
-                    # owner's message; the running turn reads it at its next step, or it runs right after the turn ends.
-                    _sid = str(payload.get("session_id") or "").strip()
-                    _txt = str(payload.get("message") or "").strip()[:steer_inbox.MAX_CHARS]
-                    _cid = str(payload.get("client_id") or "")[:40]
-                    # 2026-11-16: typed while a /goal runs. The goal goes on: the round reads it, or the dashboard folds
-                    # it into the next round. Never a turn of its own ("goal" mode): that would race the next round.
-                    _goal = bool(payload.get("goal"))
-                    _row = store.get_session(_sid) if _sid else None
-                    if not _row or not _txt:
+                    # Typed while this chat's turn is still running (steer_inbox.py). It is stored right away as the
+                    # owner's message; the running turn reads it at its next step, or it runs once the turn is over.
+                    chat_sid = str(payload.get("session_id") or "").strip()
+                    steer_text = str(payload.get("message") or "").strip()[:steer_inbox.MAX_CHARS]
+                    page_ref = str(payload.get("client_id") or "")[:40]
+                    # 2026-11-16: typed while a /goal runs. The goal carries on: its round reads the message, or the
+                    # dashboard folds it into the next round. It never becomes a turn of its own ("goal" mode), which
+                    # would race that next round.
+                    wants_goal = bool(payload.get("goal"))
+                    chat_row = store.get_session(chat_sid) if chat_sid else None
+                    if not chat_row or not steer_text:
                         continue
-                    store.append_message(_sid, "user", _txt)
-                    _it = steer_inbox.INBOX.put(_sid, _txt, goal=_goal)
-                    if _it:
-                        _mode, _id = ("live" if steer_inbox.INBOX.live(_sid) else ("goal" if _goal else "after")), _it["id"]
-                    elif _goal:
-                        _mode, _id = "goal", 0
+                    store.append_message(chat_sid, "user", steer_text)
+                    queued = steer_inbox.INBOX.put(chat_sid, steer_text, goal=wants_goal)
+                    steer_id = queued["id"] if queued else 0
+                    if queued:
+                        mode = "live" if steer_inbox.INBOX.live(chat_sid) else ("goal" if wants_goal else "after")
+                    elif wants_goal:
+                        mode = "goal"
                     else:
-                        # The turn just ended (or too many are waiting): this message is its own next turn, unless Stop
-                        # ends the turn it waits behind (`after`, see _start_steer_turn).
-                        _mode, _id = "after", 0
-                        asyncio.create_task(_start_steer_turn(_sid, [_txt], _row.get("brain") or "brain", [],
-                                                              after=_CHAT_RUNTIME.get_job(_sid), client_ids=[_cid]))
-                    await send_client({"type": "steer_ack", "session_id": _sid, "client_id": _cid,
-                                       "steer_id": _id, "mode": _mode})
+                        # The turn just ended (or too many are waiting): this message is its own next turn, unless
+                        # Stop ends the turn it waits behind (`after`, see _start_steer_turn).
+                        mode = "after"
+                        asyncio.create_task(_start_steer_turn(chat_sid, [steer_text], chat_row.get("brain") or "brain",
+                                                              [], after=_CHAT_RUNTIME.get_job(chat_sid),
+                                                              client_ids=[page_ref]))
+                    await send_client({"type": "steer_ack", "session_id": chat_sid, "client_id": page_ref,
+                                       "steer_id": steer_id, "mode": mode})
                     continue
                 if action == "wf_resume":
-                    # Nút Duyệt ở cột phải trang Cộng sự: chạy tiếp lần đang chờ, kết quả về cùng phiên.
-                    _sid = str(payload.get("session_id") or "")
-                    _row = store.get_session(_sid) or {}
-                    _pers = workflow_chat.persona_cua_phien(_row)
-                    if not (_pers and _pers[0] == "workflow"):
-                        await send_raw({"type": "error", "session_id": _sid, "content": localefmt.chu(
-                            "Phiên này không phải phiên quy trình.", "This session is not a workflow session.")})
+                    # The Approve button in the right column of the Partners page: the waiting run goes on, and its
+                    # result comes back to the same chat.
+                    chat_sid = str(payload.get("session_id") or "")
+                    chat_row = store.get_session(chat_sid) or {}
+                    persona = workflow_chat.persona_cua_phien(chat_row)
+                    refusal = None
+                    if not (persona and persona[0] == "workflow"):
+                        refusal = localefmt.chu("Phiên này không phải phiên quy trình.",
+                                                "This session is not a workflow session.")
+                    elif _CHAT_RUNTIME.get_job(chat_sid):
+                        refusal = localefmt.chu("Quy trình đang chạy, đợi xong đã.",
+                                                "The workflow is running, wait for it to finish.")
+                    if refusal:
+                        await send_raw({"type": "error", "session_id": chat_sid, "content": refusal})
                         continue
-                    if _CHAT_RUNTIME.get_job(_sid):
-                        await send_raw({"type": "error", "session_id": _sid, "content": localefmt.chu(
-                            "Quy trình đang chạy, đợi xong đã.", "The workflow is running, wait for it to finish.")})
-                        continue
-                    _node = str(payload.get("node") or "")
-                    _msg = f"Đã duyệt bước \"{_node}\"."
-                    store.append_message(_sid, "user", _msg)
-                    _brain_r = _row.get("brain") or payload.get("brain") or "brain"
-                    _tag = f"chat:{_sid[:12]}:{uuid.uuid4().hex[:8]}"
-                    _trace = _CONTEXT_RUNTIME.start_turn(_sid, _brain_r, "dashboard")
+                    node = str(payload.get("node") or "")
+                    approval = f"Đã duyệt bước \"{node}\"."
+                    store.append_message(chat_sid, "user", approval)
+                    run_brain = chat_row.get("brain") or payload.get("brain") or "brain"
+                    job_tag = f"chat:{chat_sid[:12]}:{uuid.uuid4().hex[:8]}"
+                    trace = _CONTEXT_RUNTIME.start_turn(chat_sid, run_brain, "dashboard")
+                    waiting = {"task_id": str(payload.get("task_id") or ""), "node": node,
+                               "code": str(payload.get("code") or "")}
                     task = asyncio.create_task(run_workflow_turn(
-                        _sid, _msg, _brain_r, _tag, _trace, _pers[1],
-                        resume={"task_id": str(payload.get("task_id") or ""), "node": _node,
-                                "code": str(payload.get("code") or "")}))
-                    _CHAT_RUNTIME.register_job(_sid, task, _tag,
-                        runtime_task_id=_trace.task_id if _trace else "",
-                        runtime_step_id=_trace.step_id if _trace else "")
+                        chat_sid, approval, run_brain, job_tag, trace, persona[1], resume=waiting))
+                    _CHAT_RUNTIME.register_job(chat_sid, task, job_tag,
+                                               runtime_task_id=trace.task_id if trace else "",
+                                               runtime_step_id=trace.step_id if trace else "")
                     continue
                 if action == "resume_now":
-                    # Nút "Chạy lại ngay" trên thẻ hết lượt: không đợi mốc reset.
-                    _sid = payload.get("session_id") or ""
-                    if _CHAT_RUNTIME.get_job(_sid):
-                        await send_raw({"type": "error", "session_id": _sid,
+                    # "Run again now" on an out-of-quota card: no waiting for the reset time.
+                    chat_sid = payload.get("session_id") or ""
+                    if _CHAT_RUNTIME.get_job(chat_sid):
+                        await send_raw({"type": "error", "session_id": chat_sid,
                                         "content": localefmt.chu(
                                             "Phiên này đang trả lời - đợi lượt hiện tại xong đã.",
                                             "This session is still answering - wait for the current turn to finish.")})
-                        continue
-                    if not await limit_resume.REGISTRY.run_now(_sid):
-                        await send_raw({"type": "resume", "session_id": _sid, "state": "gone"})
+                    elif not await limit_resume.REGISTRY.run_now(chat_sid):
+                        await send_raw({"type": "resume", "session_id": chat_sid, "state": "gone"})
                     continue
                 if action == "resume_auto":
-                    # Ô "Tự tiếp tục khi hạn mức reset": đổi cho mục đang chờ VÀ nhớ làm mặc định
-                    # cho những lần sau, giống ô cùng tên của Claude Code.
-                    _sid = payload.get("session_id") or ""
-                    _bat = bool(payload.get("enabled"))
+                    # The "resume when the limit resets" box: changes the waiting item AND becomes the default for
+                    # later ones, like the box of the same name in Claude Code.
+                    chat_sid = payload.get("session_id") or ""
+                    enabled = bool(payload.get("enabled"))
                     try:
-                        _cfg_r = cfgmod.read_settings()
-                        _cfg_r.setdefault("dashboard", {})["auto_resume"] = _bat
-                        cfgmod.write_settings(_cfg_r)
-                    except Exception as _e:
-                        print(f"[resume_auto] {type(_e).__name__}: {_e}", file=sys.stderr)
-                    _item = limit_resume.REGISTRY.set_auto(_sid, _bat)
-                    if _item:
-                        await send_raw({"type": "resume",
-                                        "state": "scheduled" if _item.auto else "off",
-                                        **_item.payload()})
+                        settings = cfgmod.read_settings()
+                        settings.setdefault("dashboard", {})["auto_resume"] = enabled
+                        cfgmod.write_settings(settings)
+                    except Exception as exc:
+                        print(f"[resume_auto] {type(exc).__name__}: {exc}", file=sys.stderr)
+                    item = limit_resume.REGISTRY.set_auto(chat_sid, enabled)
+                    if item:
+                        await send_raw({"type": "resume", "state": "scheduled" if item.auto else "off",
+                                        **item.payload()})
                     continue
-                _answer_receipt = None
+                answer_receipt = None
                 if action == "voice_answer":
-                    _sid = str(payload.get("session_id") or "")
-                    if _CHAT_RUNTIME.get_job(_sid):
-                        await send_client({"type":"voice_busy", "session_id":_sid})
+                    # the page asks for the answer to an utterance already stored: it runs as that message
+                    chat_sid = str(payload.get("session_id") or "")
+                    if _CHAT_RUNTIME.get_job(chat_sid):
+                        await send_client({"type":"voice_busy", "session_id":chat_sid})
                         continue
-                    _answer_receipt = voice_turn_protocol.request_answer(store, _sid, payload.get("message_id"))
-                    if not _answer_receipt:
-                        await send_client({"type":"voice_answer_unavailable", "session_id":_sid})
+                    answer_receipt = voice_turn_protocol.request_answer(store, chat_sid, payload.get("message_id"))
+                    if not answer_receipt:
+                        await send_client({"type":"voice_answer_unavailable", "session_id":chat_sid})
                         continue
-                    payload["message"] = _answer_receipt["content"]
-                    payload["utterance_id"] = _answer_receipt["utterance_id"]
-                    payload["voice"] = True
+                    payload.update(message=answer_receipt["content"], utterance_id=answer_receipt["utterance_id"],
+                                   voice=True)
                 user_message = payload.get("message", "").strip()
                 if not user_message:
                     continue
-                # a message typed on the phone, then the app swiped away, vanished from the chat and from
-                # History. It had gone into a socket the phone had already let die, so the server never got it. The page
-                # now keeps each typed message until `chat_ack` comes back and sends it again on the next socket; the id
-                # makes that resend land once (the turn is not run twice), here and after a server restart.
-                _cmid = str(payload.get("client_msg_id") or "").strip()[:64]
-                _cmid_sid = str(payload.get("session_id") or "")
-                if _cmid and _cmid_sid and store.message_by_client_id(_cmid_sid, _cmid):
-                    await send_client({"type": "chat_ack", "session_id": _cmid_sid, "client_msg_id": _cmid,
-                                       "dup": True, "running": bool(_CHAT_RUNTIME.get_job(_cmid_sid))})
+                # A message typed on the phone just before the app was swiped away used to vanish from the chat and
+                # from History: it went into a socket the phone had already let die. The page now keeps every typed
+                # message until `chat_ack` returns and resends it on the next socket; this id makes the resend land
+                # only once (the turn never runs twice), here and after a server restart.
+                client_msg = str(payload.get("client_msg_id") or "").strip()[:64]
+                claimed_sid = str(payload.get("session_id") or "")
+                if client_msg and claimed_sid and store.message_by_client_id(claimed_sid, client_msg):
+                    await send_client({"type": "chat_ack", "session_id": claimed_sid, "client_msg_id": client_msg,
+                                       "dup": True, "running": bool(_CHAT_RUNTIME.get_job(claimed_sid))})
                     continue
-                _voice_raw = str(payload.get("voice_text") or user_message).strip()
+                heard_raw = str(payload.get("voice_text") or user_message).strip()
                 brain = payload.get("brain", "brain")
-                _cfg_luot = cfgmod.read_settings()
-                mcfg = _cfg_luot.get("model", {})
-                # Tin từ MIC: sửa TÊN nghe nhầm ("Nauta", "Nota", "Nau ta" -> "Naota" và từ vựng
-                # người dùng khai) TRƯỚC khi lưu, bằng so khớp âm tất định của nghe_sua - không phải
-                # AI hay STT phụ. Bản trước gỡ lớp này cùng lúc với việc chặn AI viết lại câu, làm
-                # Naota đáp "anh nói là Nauta". Lớp này không đụng từ phủ định, số,
-                # lệnh (PROTECTED_WORDS), không sửa tên người thứ ba, và báo lại bong bóng kèm chữ thô
-                # nên không âm thầm. Idempotent nên tin gửi lại cùng utterance_id vẫn khớp receipt.
-                _nghe_tho = ""
+                settings = cfgmod.read_settings()
+                mcfg = settings.get("model", {})
+                # From the MIC: misheard NAMES ("Nauta", "Nota", "Nau ta" -> "Naota", plus the owner's own words)
+                # are fixed BEFORE storing, by nghe_sua's deterministic sound matching, not by an AI or a second
+                # STT. Removing this layer together with the block on AI rewrites once made Naota reply "anh nói là
+                # Nauta". It never touches negations, numbers or commands (PROTECTED_WORDS) or a third person's
+                # name, and the bubble shows the raw words too, so nothing changes silently. It is idempotent, so a
+                # resend with the same utterance_id still matches its receipt.
+                raw_speech = ""
                 if payload.get("voice_input", payload.get("voice")):
                     try:
-                        _tv = nghe_sua.fix_vocabulary(_cfg_luot)
-                        _ctx, _speech = nghe_sua.split_ui_context(user_message)
-                        _sua = nghe_sua.sua(_speech, _tv)
-                        if _sua != _speech:
-                            _nghe_tho, user_message = _speech, _ctx + _sua
-                            _voice_raw = nghe_sua.sua(_voice_raw, _tv)
-                    except Exception as e:
-                        print(f"[voice nghe_sua] lỗi, giữ nguyên câu: {type(e).__name__}", file=sys.stderr)
-                # Phiên đã ghim model riêng thì engine_label phải suy từ provider HIỆU LỰC
-                # của phiên, không phải từ mặc định chung - nhãn sai là clear_codex_thread_id
-                # dọn nhầm/không dọn mạch native khi đổi engine.
-                _prow = store.get_session(payload.get("session_id") or "") or {}
-                # a chat belongs to ONE brain. A turn in a chat of brain B sent while brain A
-                # is picked on screen (opened from the bell, a link, another tab) runs on brain B: B's memory, files and
-                # tools. The dashboard is told, so it can say so and switch.
-                if _prow.get("brain") and not _cung_brain(str(_prow["brain"]), _brain_key(brain)):
-                    brain = str(_prow["brain"])
+                        vocabulary = nghe_sua.fix_vocabulary(settings)
+                        ui_block, speech = nghe_sua.split_ui_context(user_message)
+                        fixed = nghe_sua.sua(speech, vocabulary)
+                        if fixed != speech:
+                            raw_speech, user_message = speech, ui_block + fixed
+                            heard_raw = nghe_sua.sua(heard_raw, vocabulary)
+                    except Exception as exc:
+                        print(f"[voice nghe_sua] lỗi, giữ nguyên câu: {type(exc).__name__}", file=sys.stderr)
+                # A chat with its own pinned model takes engine_label from its EFFECTIVE provider, not the global
+                # default: a wrong label makes clear_native_threads drop the wrong native thread, or none.
+                session_row = store.get_session(payload.get("session_id") or "") or {}
+                # A chat belongs to ONE brain. A turn in a chat of brain B, sent while brain A is picked on screen
+                # (opened from the bell, a link, another tab), runs on B: B's memory, files and tools. The page is
+                # told, so it can say so and switch.
+                if session_row.get("brain") and not _cung_brain(str(session_row["brain"]), _brain_key(brain)):
+                    brain = str(session_row["brain"])
                     try:
-                        await send_client({"type": "brain_follow", "session_id": _prow.get("id") or "",
+                        await send_client({"type": "brain_follow", "session_id": session_row.get("id") or "",
                                            "brain_ui": _brain_ui_value(brain),
                                            "brain_name": brain_label.display(_brain_root(brain))})
                     except Exception:
                         pass
-                prov, kind, api_key, api_model = _chat_provider_for_session(mcfg, _prow)
-                engine_label = ("codex" if prov == "openai-oauth"
-                                else "grok-cli" if prov == "grok-cli"
-                                else "antigravity-cli" if prov == "antigravity-cli"
-                                else prov if ((kind == "api" and api_key) or kind == "oauth")
-                                else "cli")
+                prov, kind, api_key, api_model = _chat_provider_for_session(mcfg, session_row)
+                if prov == "openai-oauth":
+                    engine_label = "codex"
+                elif prov in ("grok-cli", "antigravity-cli"):
+                    engine_label = prov
+                elif (kind == "api" and api_key) or kind == "oauth":
+                    engine_label = prov
+                else:
+                    engine_label = "cli"
                 conv_sid = store.get_or_create(
                     payload.get("session_id"), brain=_brain_key(brain), engine=engine_label,
                     model=(api_model or mcfg.get("claude_model")))
-                if payload.get("voice") and payload.get("utterance_id") and not _answer_receipt:
-                    _old_voice = voice_turn_protocol.lookup(store, conv_sid, str(payload["utterance_id"]))
-                    if _old_voice:
-                        if _old_voice['content'] != _voice_raw:
-                            await send_client({"type":"voice_commit_error", "session_id":conv_sid,
-                                               "utterance_id":str(payload['utterance_id']), "content":"Utterance transcript conflict"})
-                        else:
-                            await send_client({"type":"voice_receipt", **_old_voice,
+                if payload.get("voice") and payload.get("utterance_id") and not answer_receipt:
+                    # the same utterance came again: confirm it, or refuse a different transcript under its id
+                    utterance_id = str(payload["utterance_id"])
+                    earlier = voice_turn_protocol.lookup(store, conv_sid, utterance_id)
+                    if earlier:
+                        if earlier['content'] == heard_raw:
+                            await send_client({"type":"voice_receipt", **earlier,
                                                "running":bool(_CHAT_RUNTIME.get_job(conv_sid))})
+                        else:
+                            await send_client({"type":"voice_commit_error", "session_id":conv_sid,
+                                               "utterance_id":utterance_id, "content":"Utterance transcript conflict"})
                         continue
-                # ĐÓNG DẤU model từ tin đầu : mỗi lượt bảo đảm ghim của
-                # phiên == model ĐANG CHẠY THẬT của lượt này. Phủ một lúc ba ca:
-                #   - phiên mới / phiên cũ chưa ghim → đóng dấu model hiệu lực, từ đây đổi
-                #     mặc định chung không bao giờ đổi ngược cuộc đang dở;
-                #   - ghim hỏng (provider mất key, đã rơi về mặc định chung) → thay bằng
-                #     model đang chạy thật, thanh model thôi khoe ghim chết;
-                #   - ghim lành → resolved == ghim, không có gì để ghi (no-op).
-                # A turn that runs on a fallback because a card only RESTS (out of quota, signed out) must
-                # not replace the owner's pin with the fallback model; `_pin_to_stamp` keeps the pin in that case.
+                # STAMP the model from the first message: every turn makes the chat's pin equal the model this turn
+                # REALLY runs on. That covers three cases at once: a new or never-pinned chat gets the effective model
+                # (a later change of the global default no longer flips a chat in progress); a broken pin (its
+                # provider lost its key and fell back to the default) is replaced by the real one, so the model bar
+                # stops showing a dead pin; a healthy pin resolves to itself and nothing is written. A turn running on
+                # a fallback only because a card RESTS (out of quota, signed out) must not swap the owner's pin for
+                # the fallback model; `_pin_to_stamp` keeps the pin then.
                 try:
-                    _stamp = _pin_to_stamp(mcfg, _prow, prov, api_model)
-                    if _stamp:
-                        store.set_pinned_model(conv_sid, *_stamp)
+                    pin_stamp = _pin_to_stamp(mcfg, session_row, prov, api_model)
+                    if pin_stamp:
+                        store.set_pinned_model(conv_sid, *pin_stamp)
                 except Exception:
                     pass
-                # Đổi bộ não giữa chừng: mạch native của MỌI engine khác engine đang chạy lượt
-                # này lập tức thành stale, vì nó không chứa lượt sắp diễn ra. Quay lại engine đó
-                # mà cứ nối tiếp mạch cũ là nó mù đúng đoạn ở giữa, rồi trả lời lạc đề - đúng
-                # điều đã gặp.
-                #
-                # Bản trước chỉ dọn Codex, bỏ sót Claude Code và Gemini CLI. Nay hỏi thẳng kho
-                # phiên để luật nằm ở MỘT chỗ: thêm engine giữ phiên mới thì sửa bảng trong
-                # sessions.py, không phải nhớ thêm một lệnh clear ở đây.
-                _da_don_mach = store.clear_native_threads(conv_sid, keep=engine_label)
-                if _da_don_mach:
+                # A brain switch mid-chat makes the native thread of EVERY engine other than this turn's stale at
+                # once, because it will not contain the turn about to happen. Resuming it later leaves that engine
+                # blind to the part in between, and it answers off topic (seen for real). The session store owns the
+                # rule (sessions.py), so an engine that keeps threads is added there, not with one more clear here.
+                cleared_threads = store.clear_native_threads(conv_sid, keep=engine_label)
+                if cleared_threads:
                     print(f"[chat] đổi engine sang {engine_label!r}, dọn mạch stale: "
-                          f"{', '.join(_da_don_mach)}", file=sys.stderr)
+                          f"{', '.join(cleared_threads)}", file=sys.stderr)
                 if _CHAT_RUNTIME.get_job(conv_sid):
                     if payload.get("voice") and payload.get("utterance_id"):
                         await send_client({"type":"voice_busy", "session_id":conv_sid, "utterance_id":str(payload["utterance_id"])})
-                    else:
-                        if _cmid:
-                            # Answered with the error below: the page stops holding it for a resend.
-                            await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": _cmid,
-                                               "dup": False, "rejected": True})
-                        await send_raw({"type": "error", "content": localefmt.chu(
-                            "Phiên này đang trả lời - đợi lượt hiện tại xong đã.",
-                            "This session is still answering - wait for the current turn to finish."),
-                            "session_id": conv_sid})
+                        continue
+                    if client_msg:
+                        # answered with the error below, so the page stops holding it for a resend
+                        await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": client_msg,
+                                           "dup": False, "rejected": True})
+                    await send_raw({"type": "error", "content": localefmt.chu(
+                        "Phiên này đang trả lời - đợi lượt hiện tại xong đã.",
+                        "This session is still answering - wait for the current turn to finish."),
+                        "session_id": conv_sid})
                     continue
-                # Tin mới thay cho câu hỏi đang chờ hạn mức: bỏ lịch chạy lại, kẻo hai lượt chen
-                # nhau trên cùng một phiên. Muốn hỏi lại câu cũ thì bấm "Gửi lại" ở tin đó.
+                # A new message replaces a question waiting for its quota: drop the scheduled rerun, or two turns
+                # would collide in one chat. To ask the old question again, the owner presses "Gửi lại" on it.
                 if limit_resume.REGISTRY.cancel(conv_sid):
                     await send_raw({"type": "resume", "session_id": conv_sid, "state": "cancelled"})
-                _pending_voice_receipt = None
-                # Id dòng của tin người dùng trong kho phiên (Resonance M2): khoá chống trùng khi lượt này lập mục tiêu.
-                _user_mid = 0
-                _voice_uid = str(payload.get("utterance_id") or "") if payload.get("voice") else ""
-                if _voice_uid:
+                voice_receipt = None
+                # Row id of the owner's message in the session store (Resonance M2): the turn's goal is unique per id.
+                stored_mid = 0
+                utterance = str(payload.get("utterance_id") or "") if payload.get("voice") else ""
+                if not utterance:
+                    if client_msg and store.message_by_client_id(conv_sid, client_msg):
+                        # The same message arrived on another socket while this one was getting ready (no await sits
+                        # between this check and the insert below, so only one copy gets through).
+                        await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": client_msg,
+                                           "dup": True, "running": bool(_CHAT_RUNTIME.get_job(conv_sid))})
+                        continue
+                    stored_mid = store.append_message(conv_sid, "user", user_message, client_msg_id=client_msg or None)
+                    if client_msg:
+                        await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": client_msg,
+                                           "dup": False})
+                else:
                     try:
-                        _receipt = _answer_receipt or voice_turn_protocol.commit(
-                            store, conv_sid, _voice_uid, _voice_raw,
+                        receipt = answer_receipt or voice_turn_protocol.commit(
+                            store, conv_sid, utterance, heard_raw,
                             str(payload.get("response_policy") or "auto"), payload.get("continuation_of"))
                     except ValueError as exc:
                         await send_client({"type":"voice_commit_error", "session_id":conv_sid,
-                                           "utterance_id":_voice_uid, "content":str(exc)})
+                                           "utterance_id":utterance, "content":str(exc)})
                         continue
-                    _pending_voice_receipt = {"type":"voice_receipt", **_receipt,
-                                       "utterance_id":_voice_uid, "session_id":conv_sid,
-                                       "answer_requested": bool(_answer_receipt) or bool(_receipt.get("answer_requested"))}
-                    if not _answer_receipt and (not _receipt["created"] or _receipt["response_policy"] == "ack_only"):
-                        await send_client(_pending_voice_receipt)
+                    answer_requested = bool(answer_receipt) or bool(receipt.get("answer_requested"))
+                    voice_receipt = {"type":"voice_receipt", **receipt, "utterance_id":utterance,
+                                     "session_id":conv_sid, "answer_requested": answer_requested}
+                    # a repeat, or speech meant only to be acknowledged: confirm it and run nothing
+                    if not answer_receipt and (not receipt["created"] or receipt["response_policy"] == "ack_only"):
+                        await send_client(voice_receipt)
                         continue
-                    _user_mid = int(_receipt.get("message_id") or 0)
-                else:
-                    if _cmid and store.message_by_client_id(conv_sid, _cmid):
-                        # The same message came in on another socket while this one was getting ready (no await between
-                        # this check and the insert below, so only one copy can pass).
-                        await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": _cmid,
-                                           "dup": True, "running": bool(_CHAT_RUNTIME.get_job(conv_sid))})
-                        continue
-                    _user_mid = store.append_message(conv_sid, "user", user_message, client_msg_id=_cmid or None)
-                    if _cmid:
-                        await send_client({"type": "chat_ack", "session_id": conv_sid, "client_msg_id": _cmid,
-                                           "dup": False})
-                # Bong bóng đang hiện chữ thô của máy nghe: báo câu đã sửa tên để người dùng thấy
-                # Naota hiểu câu nào, chữ thô hiện nhỏ bên dưới.
-                if _nghe_tho:
+                    stored_mid = int(receipt.get("message_id") or 0)
+                # The bubble still shows the hearing's raw words: send the sentence with fixed names, so the owner
+                # sees what Naota understood, with the raw words small below it.
+                if raw_speech:
                     await send_raw({"type": "user_text", "session_id": conv_sid,
                                     "text": nghe_sua.split_ui_context(user_message)[1],
-                                    "raw": _nghe_tho,
+                                    "raw": raw_speech,
                                     "voice_turn_id": str(payload.get("voice_turn_id") or "")})
                 turn_tag = f"chat:{conv_sid[:12]}:{uuid.uuid4().hex[:8]}"
                 runtime_trace = _CONTEXT_RUNTIME.start_turn(conv_sid, brain, "dashboard")
-                # Để lại cách mở lượt nối tiếp cho phiên này: việc chạy nền mà lượt này bỏ lại xong
-                # thì tien_trinh_nen gọi tới đây để làm nốt (ghép tiếng, kiểm tra, gửi file...).
+                # How to open a follow-up turn in this chat: when background work this turn leaves behind is done,
+                # tien_trinh_nen calls it to finish the job (add audio, check, send the file...).
                 _NOI_TIEP_WEB[conv_sid] = (lambda _t, _d, _s=conv_sid, _b=brain:
                                            _start_followup_turn(_s, _t, _b, _d))
-                # Phiên workflow:<slug>: mỗi tin là một lần chạy quy trình, không phải một lượt
-                # hỏi bộ não chính - rẽ nhánh TRƯỚC cả Voice V2, vì trang Cộng sự không có mic.
-                # Khung Trò chuyện đã GỌI cộng sự này bằng lệnh "/" (dashboard gửi kèm mỗi tin).
-                # Chỉ nhận khi phiên hiện tại là phiên cộng sự, và không tự trỏ về chính nó.
-                _goc = str(payload.get("origin_chat") or "").strip()
-                if _goc == conv_sid:
-                    _goc = ""
-                _pers = workflow_chat.persona_cua_phien(store.get_session(conv_sid) or {})
-                if not _pers:
-                    _goc = ""
-                if _pers and _pers[0] == "workflow":
-                    # Tin nói VỀ chính quy trình ("cập nhật lại workflow...", "gộp bớt bước") đi
-                    # BỘ NÃO CHÍNH để đọc/sửa file quy trình, không nhồi vào `{{input}}` của một
-                    # lần chạy. Nhồi vào là chuyện đã xảy ra: câu "đánh giá lại quy trình 7
-                    # bước, giảm số bước" thành đề bài, quy trình chạy 640 giây rồi trả về một bản
-                    # kiểm duyệt bài viết chẳng liên quan, mà vẫn tiêu hạn mức gói thuê bao.
-                    # Nút "Chạy" ở cột phải gửi cờ `wf_run` nên nó luôn chạy, không bị đoán lại.
-                    _viec, _msg_wf = workflow_chat.quyet_dinh_luot(
+                # The main chat CALLED this partner with a "/" command (the page sends that with every message).
+                # It counts only in a partner's chat, and never pointing back at the same chat.
+                persona = workflow_chat.persona_cua_phien(store.get_session(conv_sid) or {})
+                origin_chat = str(payload.get("origin_chat") or "").strip()
+                if origin_chat == conv_sid or not persona:
+                    origin_chat = ""
+                ticket = {"runtime_task_id": runtime_trace.task_id if runtime_trace else "",
+                          "runtime_step_id": runtime_trace.step_id if runtime_trace else ""}
+                # A workflow:<slug> chat: each message is one run of the workflow, not a question for the main
+                # brain. This branch comes BEFORE Voice V2, since the Partners page has no mic.
+                if persona and persona[0] == "workflow":
+                    # A message ABOUT the workflow itself ("update the workflow...", "merge some steps") goes to the
+                    # MAIN brain, which reads and edits the workflow file, instead of becoming the `{{input}}` of a
+                    # run. That happened: "review the 7-step workflow, cut steps" became the brief, the run took 640
+                    # seconds and returned an unrelated article review, on the plan's quota. The Run button in the
+                    # right column sends `wf_run`, so it always runs and is never second-guessed.
+                    wf_choice, wf_message = workflow_chat.quyet_dinh_luot(
                         user_message, ep_chay=bool(payload.get("wf_run")))
-                    if _viec == "tra_loi":
-                        _ten_wf, _khoi_wf = _khoi_quy_trinh_mo(brain, _pers[1])
-                        # Nói NGAY là lần chạy không khởi động: cột phải vẫn đứng ở tiến độ lần
-                        # chạy trước, nên im lặng thì người dùng ngồi đợi một lần chạy không có.
+                    if wf_choice == "tra_loi":
+                        wf_name, wf_block = _khoi_quy_trinh_mo(brain, persona[1])
+                        # Say AT ONCE that no run starts: the right column still shows the last run's progress, and
+                        # silence would leave the owner waiting for a run that does not exist.
                         await send_raw({"type": "system", "session_id": conv_sid,
-                                        "content": workflow_chat.tin_khong_chay(_ten_wf)})
+                                        "content": workflow_chat.tin_khong_chay(wf_name)})
                         task = asyncio.create_task(run_turn(
-                            conv_sid, _khoi_wf + "\n\n" + _msg_wf,
+                            conv_sid, wf_block + "\n\n" + wf_message,
                             brain, turn_tag, runtime_trace,
                             bool(payload.get("attachments") or payload.get("files")),
-                            goc_chat=_goc, user_mid=_user_mid,
+                            goc_chat=origin_chat, user_mid=stored_mid,
                             user_text=nghe_sua.split_ui_context(user_message)[1]))
                     else:
                         task = asyncio.create_task(run_workflow_turn(
-                            conv_sid, _msg_wf, brain, turn_tag, runtime_trace, _pers[1],
-                            goc_chat=_goc))
-                    _CHAT_RUNTIME.register_job(
-                        conv_sid, task, turn_tag,
-                        runtime_task_id=runtime_trace.task_id if runtime_trace else "",
-                        runtime_step_id=runtime_trace.step_id if runtime_trace else "",
-                    )
-                    if _pending_voice_receipt:
-                        await send_client(_pending_voice_receipt)
+                            conv_sid, wf_message, brain, turn_tag, runtime_trace, persona[1],
+                            goc_chat=origin_chat))
+                    _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, **ticket)
+                    if voice_receipt:
+                        await send_client(voice_receipt)
                     continue
                 has_attachments = bool(payload.get("attachments") or payload.get("files"))
-                # Voice V2: tin đến từ MIC (`voice: true`) và cài đặt ở chế độ Làn nhanh có bộ não
-                # giọng riêng thì đi run_voice_turn; còn lại đi run_turn như cũ.
-                _vconf = None
+                # Voice V2: a message from the MIC (`voice: true`), with the fast lane and its own voice brain set in
+                # Settings, goes to run_voice_turn; everything else to run_turn as before.
+                voice_conf = None
                 if payload.get("voice") and not has_attachments:
                     try:
-                        _vconf = voice_brain.config_from_settings(cfgmod.read_settings())
+                        voice_conf = voice_brain.config_from_settings(cfgmod.read_settings())
                     except Exception:
-                        _vconf = None
-                    _bao_lan_nhanh_bo_qua(_vconf)
-                _turn_row = None
-                if _vconf and _vconf.get("mode") == "fast" and _vconf.get("provider"):
-                    _voice_coro = run_voice_turn(
-                        conv_sid, user_message, brain, turn_tag, runtime_trace, _vconf,
+                        voice_conf = None
+                    _bao_lan_nhanh_bo_qua(voice_conf)
+                ledger_row = None
+                if voice_conf and voice_conf.get("mode") == "fast" and voice_conf.get("provider"):
+                    turn_coro = run_voice_turn(
+                        conv_sid, user_message, brain, turn_tag, runtime_trace, voice_conf,
                         voice_turn_id=str(payload.get("voice_turn_id") or ""),
-                        giu_ban_chep=bool(_voice_uid), user_mid=_user_mid)
-                    task = asyncio.create_task(voice_turn_protocol.run(_voice_coro, store, conv_sid, _voice_uid) if _voice_uid else _voice_coro)
+                        giu_ban_chep=bool(utterance), user_mid=stored_mid)
                 else:
-                    # `effort`: a level for this one message, never saved. _do_turn ignores anything off the ladder. Naota
-                    # Gate used to send it per message; it now pins the chat's effort instead (_gate_pin_effort).
-                    _voice_coro = run_turn(
+                    # `effort` is a level for this one message and is never saved; _do_turn ignores anything off the
+                    # ladder. Naota Gate used to send it per message, it now pins the chat's effort (_gate_pin_effort).
+                    turn_coro = run_turn(
                         conv_sid, user_message, brain, turn_tag, runtime_trace, has_attachments,
-                        goc_chat=_goc, user_mid=_user_mid, effort=str(payload.get("effort") or ""))
-                    task = asyncio.create_task(voice_turn_protocol.run(_voice_coro, store, conv_sid, _voice_uid) if _voice_uid else _voice_coro)
-                    # 16/11/2026: the owner's question goes on disk with its job (`turn=`), so a restart in the middle
-                    # answers it again (the ledger of turns in flight, `_resume_cut_turns`). Passed through the
-                    # runtime, not written here, because tests run this block and `run_turn` on their own with stubs.
-                    _turn_row = {"user_mid": _user_mid, "user_message": user_message, "user_text": None, "brain": brain}
-                _CHAT_RUNTIME.register_job(
-                    conv_sid, task, turn_tag,
-                    runtime_task_id=runtime_trace.task_id if runtime_trace else "",
-                    runtime_step_id=runtime_trace.step_id if runtime_trace else "",
-                    turn=_turn_row,
-                )
-                if _pending_voice_receipt:
-                    await send_client(_pending_voice_receipt)
+                        goc_chat=origin_chat, user_mid=stored_mid, effort=str(payload.get("effort") or ""))
+                    # 16/11/2026: the owner's question is put on disk with its job (`turn=`), so a restart in the
+                    # middle answers it again (the ledger of turns in flight, `_resume_cut_turns`). It goes through
+                    # the runtime rather than being written here, because tests run this block and `run_turn` alone
+                    # with stubs.
+                    ledger_row = {"user_mid": stored_mid, "user_message": user_message, "user_text": None,
+                                  "brain": brain}
+                if utterance:
+                    turn_coro = voice_turn_protocol.run(turn_coro, store, conv_sid, utterance)
+                task = asyncio.create_task(turn_coro)
+                _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, **ticket, turn=ledger_row)
+                if voice_receipt:
+                    await send_client(voice_receipt)
             except (WebSocketDisconnect, asyncio.CancelledError):
                 raise
-            except Exception as _exc:  # noqa: BLE001 - see the comment above the try
-                await _message_failed(payload, _exc)
+            except Exception as failure:  # noqa: BLE001 - see the comment above the try
+                await _message_failed(payload, failure)
     except WebSocketDisconnect:
         pass
     finally:
-        # Chỉ bỏ subscriber; job server tiếp tục chạy và tự lưu kết quả.
+        # Only the subscriber goes; the server's jobs keep running and store their own results.
         _CHAT_RUNTIME.remove_client(client_id)
 
 

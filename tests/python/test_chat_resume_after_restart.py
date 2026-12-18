@@ -418,7 +418,7 @@ run_turn_src = src[
 ]
 check(
     'a question and its rerun write their row where the turn is created, the runtime closes it, shutdown keeps it',
-    'turn=_turn_row,' in src
+    'turn=ledger_row)' in src
     and '_CHAT_RUNTIME.on_start = lambda sid, turn: turn_ledger.begin(' in src
     and 'turn_ledger.begin(sid, int(row["user_mid"]), row["user_message"], row["user_text"], row["brain"])'
     in src
