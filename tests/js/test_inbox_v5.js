@@ -305,7 +305,7 @@ check(
       CV,
     ),
 );
-check('CANARY: no robot icon in the inbox', !/ic\("bot"\)/.test(CV) && !/I\("bot"\)/.test(V5SRC));
+check('CANARY: no robot icon in the inbox', !/ic\("bot"\)/.test(CV) && !/(?:\bI|\bdraw)\(['"]bot['"]\)/.test(V5SRC));
 
 // ---- 5. CSS ----
 check(

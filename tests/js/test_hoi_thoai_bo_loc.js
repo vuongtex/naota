@@ -335,11 +335,11 @@ check(
 // ---- 3. từ điển ----
 const used = new Set();
 [MOD, V5, CV].forEach((t) =>
-  [...t.matchAll(/"((?:ib|ht\.f)[._][a-z_]+)"/g)].forEach((m) =>
+  [...t.matchAll(/["']((?:ib|ht\.f)[._][a-z_]+)["']/g)].forEach((m) =>
     used.add(m[1].replace(/^ht_/, 'ht.')),
   ),
 );
-[...V5.matchAll(/"(ht\.f_[a-z_]+)"/g)].forEach((m) => used.add(m[1]));
+[...V5.matchAll(/["'](ht\.f_[a-z_]+)["']/g)].forEach((m) => used.add(m[1]));
 const keys = [...used].filter((k) => !k.endsWith('_'));
 const thieu = keys.filter((k) => !VI[k] || !EN[k]);
 check(
@@ -348,7 +348,7 @@ check(
   thieu.join(','),
 );
 const htf = new Set(
-  [...V5.matchAll(/"(ht\.f_[a-z_]+)"/g), ...CV.matchAll(/"(ht\.f_[a-z_]+)"/g)].map((m) => m[1]),
+  [...V5.matchAll(/["'](ht\.f_[a-z_]+)["']/g), ...CV.matchAll(/["'](ht\.f_[a-z_]+)["']/g)].map((m) => m[1]),
 );
 check(
   'không khoá ht.f_* nào mồ côi',
