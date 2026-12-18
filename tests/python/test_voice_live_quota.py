@@ -311,7 +311,7 @@ check('the page changes path on a quota frame', 'code === "quota"' in app and 'd
 vl = (ROOT / 'dashboard' / 'voice-live.js').read_text(encoding='utf-8')
 check(
     'voice-live.js passes the error code on',
-    'emit("onError", d.message || "error", d.code || "")' in vl,
+    "notify('onError', d.message || 'error', d.code || '')" in vl,
 )
 
 if _fails:
