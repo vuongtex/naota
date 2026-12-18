@@ -40,7 +40,7 @@ check(
   /fetch\('\/voice\/call'\)/.test(app) &&
     /callMode = modeName;/.test(app) &&
     /fetch\('\/voice\/ear'\)/.test(app) &&
-    /voiceIo\.sttUpload = isUpload;/.test(app),
+    /voice\.sttUpload = isUpload;/.test(app),
 );
 check(
   'app.js: xuất NaotaVoiceMode.refresh cho trang Cài đặt',
@@ -133,7 +133,7 @@ check(
 );
 check(
   'app.js: keep-alive không mở Web Speech khi live',
-  /talkMode &&\s*callMode !== 'live' &&\s*!voiceIo\.isListening/.test(app),
+  /talkMode &&\s*callMode !== 'live' &&\s*!voice\.isListening/.test(app),
 );
 check(
   'app.js: bản ghi Naota khi live ghi vào hội thoại',

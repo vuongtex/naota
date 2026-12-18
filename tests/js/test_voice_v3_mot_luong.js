@@ -51,12 +51,12 @@ check(
 );
 check(
   'response: flush phần đuôi rồi mới xét đọc cả câu (tts:false)',
-  /if \(voiceIo\.ttsEnabled && run && pkt\.tts !== false\) \{\s*speakChunks\(voiceChunker\.flush\(\), run\);[\s\S]*?if \(!run\.spoke && answerText\) \{\s*voiceIo\.speak\(answerText\);\s*run\.spoke = true;\s*\}/.test(
+  /if \(voice\.ttsEnabled && run && pkt\.tts !== false\) \{\s*speakChunks\(voiceChunker\.flush\(\), run\);[\s\S]*?if \(!run\.spoke && answerText\) \{\s*voice\.speak\(answerText\);\s*run\.spoke = true;\s*\}/.test(
     app,
   ),
 );
 check('turn_done: reset chunker', /applyActions\(turnTaker\.turnDone\(\)\);\s*voiceChunker\.reset\(\);/.test(app));
-check('gửi tin mới: reset chunker', /voiceIo\.stopSpeaking\(\);\s*\n\s*voiceChunker\.reset\(\);/.test(app));
+check('gửi tin mới: reset chunker', /voice\.stopSpeaking\(\);\s*\n\s*voiceChunker\.reset\(\);/.test(app));
 check(
   'docCum đánh dấu t.spoke và turn.noteSpoke',
   /if \(run\) run\.spoke = true;\s*\n\s*turnTaker\.noteSpoke\(\);/.test(app),
@@ -65,7 +65,7 @@ check(
 // 2
 check(
   "đồng hồ: tick kèm 'loa đang im' = !voice.isSpeaking()",
-  /voiceChunker\.tick\(Date\.now\(\), !voiceIo\.isSpeaking\(\)\)/.test(app),
+  /voiceChunker\.tick\(Date\.now\(\), !voice\.isSpeaking\(\)\)/.test(app),
 );
 check(
   'câu tiến độ chỉ khi rảnh tay (handsFree)',
@@ -164,12 +164,12 @@ check(
 check(
   'app.js: câu tiến độ và tin nền đọc với uncounted',
   /options\.length\)\]\, \{ uncounted: true \}\)/.test(app) &&
-    /voiceIo\.enqueueSpeak\(run, \{ uncounted: true \}\)/.test(app) &&
-    /voiceIo\.enqueueSpeak\(taskCard, \{ uncounted: true \}\)/.test(app),
+    /voice\.enqueueSpeak\(run, \{ uncounted: true \}\)/.test(app) &&
+    /voice\.enqueueSpeak\(taskCard, \{ uncounted: true \}\)/.test(app),
 );
 check(
   'app.js: lượt mới reset số từ và vẽ đủ bong bóng cũ',
-  /endFollow\(false\);[^\n]*\n\s*voiceIo\.resetSpokenWords\(\);/.test(app),
+  /endFollow\(false\);[^\n]*\n\s*voice\.resetSpokenWords\(\);/.test(app),
 );
 check(
   'app.js: vòng vẽ orb gọi nhipTheoLoi',
@@ -189,7 +189,7 @@ check(
 // Callback behavior is covered by test_voice_focus_app and test_voice_capture_lifecycle.
 check(
   'app.js: gửi tin thì gỡ bong bóng nháp trước',
-  /voiceIo\.resetSpokenWords\(\);[^\n]*\n\s*nhapGiong\(''\);/.test(app),
+  /voice\.resetSpokenWords\(\);[^\n]*\n\s*nhapGiong\(''\);/.test(app),
 );
 check('style.css: có .msg-nhap-giong', /\.msg-nhap-giong \.bubble \{/.test(css));
 

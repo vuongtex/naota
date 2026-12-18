@@ -54,7 +54,7 @@ check(
 );
 check(
   'tin nền: đọc ngay khi rảnh, hoãn khi bận',
-  /turnTaker\.canSpeakNow\(\)\) voiceIo\.enqueueSpeak/.test(app) && /turnTaker\.defer\(/.test(app),
+  /turnTaker\.canSpeakNow\(\)\) voice\.enqueueSpeak/.test(app) && /turnTaker\.defer\(/.test(app),
 );
 check('nghe xong đi qua veTinTuGiong (luật CHỜ/DỪNG)', /txt = drawVoiceMsg\(txt\);/.test(app));
 check('stop_turn bấm hộ nút Dừng', /case 'stop_turn':\s*stopTurn\(\)/.test(app));

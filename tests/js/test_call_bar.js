@@ -115,7 +115,7 @@ assert.match(
   /if \(talkMode && !sawReady\)\s*return callConnected \? reconnectBroken\(wakePhrase, tryNo\) : fallBackToStandard\(\);/,
   'Live that cannot start falls back to Basic only before the call has connected',
 );
-assert.match(app, /voiceIo\.muted = callMicMuted/, 'mute stops the basic path from reopening the mic');
+assert.match(app, /voice\.muted = callMicMuted/, 'mute stops the basic path from reopening the mic');
 assert.match(app, /refreshCallBar\(\);\s*\n\}/, 'orb updates also update the call bar');
 const vi = JSON.parse(read('dashboard/i18n/vi.json'));
 const en = JSON.parse(read('dashboard/i18n/en.json'));

@@ -36,7 +36,7 @@ check('tìm được vòng giữ mic', !!vongGiu);
 check('CANARY: vòng giữ mic KHÔNG còn đòi !isProcessing', !/!isBusyTurn/.test(vongGiu));
 check(
   'vẫn không mở mic trong lúc Naota đang ĐỌC (ngắt lời lo phần đó)',
-  /!voiceIo\.isSpeaking\(\)/.test(vongGiu),
+  /!voice\.isSpeaking\(\)/.test(vongGiu),
 );
 check(
   'vẫn chỉ mở khi đang rảnh tay và không phải bậc Live',
@@ -46,7 +46,7 @@ check('vẫn giữ chốt mic hỏng (không mở lại vô hạn khi mic chết
 
 // Execute the production keepalive body with capture closed before first audio.
 const keepaliveBody = vongGiu.slice(0, vongGiu.lastIndexOf('}, 500);'));
-const keepalive = new Function('talkMode', 'callMode', 'voiceIo', 'adaptUi', keepaliveBody);
+const keepalive = new Function('talkMode', 'callMode', 'voice', 'adaptUi', keepaliveBody);
 const starts = [];
 const pendingVoice = {
   isListening: false,

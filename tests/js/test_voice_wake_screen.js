@@ -131,7 +131,7 @@ const { create } = require('../../dashboard/screen-awake.js');
     'the idle gate is on for Live only',
   );
   assert.ok(
-    !/callMode = callState/.test(app) && !/callMode = modeName;\s*\n\s*voiceIo\.sttUpload/.test(app),
+    !/callMode = callState/.test(app) && !/callMode = modeName;\s*\n\s*voice\.sttUpload/.test(app),
     'every callMode change goes through setVoiceMode',
   );
   assert.ok(!/focus_mode/.test(app), 'app.js no longer reads the removed Focus setting');

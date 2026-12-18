@@ -142,7 +142,7 @@ const api = new Function(
   'nhapGiong',
   "let talkMode = env.handsFree; const activeSid = 's1';" +
     'const turns = { get s1() { return { running: env.running }; } };' +
-    'const voiceIo = { isSpeaking: () => env.speaking, isPaused: () => false, get speechQueue() { return env.queue; } };' +
+    'const voice = { isSpeaking: () => env.speaking, isPaused: () => false, get speechQueue() { return env.queue; } };' +
     nguon +
     '\nreturn { xep: queueTurnFiller, gui: sendQueuedFiller, xem: () => fillerQueue.slice() };',
 )(

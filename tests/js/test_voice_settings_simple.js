@@ -110,7 +110,7 @@ check(
 );
 check(
   'app.js: ngắt lời bằng giọng luôn bật',
-  /voiceIo\.bargeEnabled = true;/.test(app) &&
+  /voice\.bargeEnabled = true;/.test(app) &&
     !/getItem\("naota\.bargeIn"\)/.test(app) &&
     !/getItem\('naota\.bargeIn'\)/.test(app),
 );
@@ -123,7 +123,7 @@ check(
 );
 check(
   'app.js: nút Nghe thử của đường Cơ bản đi qua window.NaotaVoiceSample',
-  /window\.NaotaVoiceSample = \(\) => voiceIo\.speak\(/.test(app),
+  /window\.NaotaVoiceSample = \(\) => voice\.speak\(/.test(app),
 );
 check(
   'công tắc Tập trung đã gỡ (im 30 giây thì ngắt, nói là nối lại)',

@@ -36,7 +36,7 @@ const than = APP.slice(iResp, iErr);
 // ---- 1. Khối TTS phải bỏ qua khi data.tts === false, như nhánh "stream" đã làm ----
 check(
   'CANARY: khối TTS của nhánh response bị chặn bởi data.tts === false',
-  /voiceIo\.ttsEnabled\s*&&\s*run\s*&&\s*pkt\.tts\s*!==\s*false/.test(than),
+  /voice\.ttsEnabled\s*&&\s*run\s*&&\s*pkt\.tts\s*!==\s*false/.test(than),
 );
 
 // ---- 2. Sau lần gọi voice.speak() dự phòng phải set t.spoke = true ngay ----
@@ -44,7 +44,7 @@ check(
 // không quan tâm nó nằm trong khối {..} hay nối bằng "&&" - chỉ cần t.spoke = true đứng
 // SAU lời gọi voice.speak(finalText) trong đúng câu lệnh đó.
 const mSpeak = than.match(
-  /if\s*\(!run\.spoke\s*&&\s*answerText\)\s*\{?\s*voiceIo\.speak\(answerText\);\s*run\.spoke\s*=\s*true;/,
+  /if\s*\(!run\.spoke\s*&&\s*answerText\)\s*\{?\s*voice\.speak\(answerText\);\s*run\.spoke\s*=\s*true;/,
 );
 check(
   'CANARY: sau voice.speak(finalText) dự phòng có set t.spoke = true ngay trong câu đó',

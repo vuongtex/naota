@@ -81,8 +81,8 @@ check(
 );
 check(
   'app.js đồng bộ handsFree sang voice.js (và tắt ngay khi mic hỏng)',
-  /voiceIo\.handsFree = talkMode && callMode !== 'live';/.test(app) &&
-    /function stopHandsFree\(\) \{[\s\S]{0,700}voiceIo\.handsFree = false;/.test(app),
+  /voice\.handsFree = talkMode && callMode !== 'live';/.test(app) &&
+    /function stopHandsFree\(\) \{[\s\S]{0,700}voice\.handsFree = false;/.test(app),
 );
 // TTS abort during opening/listening is covered by test_voice_capture_lifecycle.js.
 

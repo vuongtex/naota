@@ -37,7 +37,7 @@ const context = {
   clearTimeout() {},
   setTimeout: (fn) => fn,
   talkMode: false,
-  voiceIo: {
+  voice: {
     cancelListening() {
       cancelled++;
     },

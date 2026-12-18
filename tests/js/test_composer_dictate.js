@@ -95,7 +95,7 @@ function buttons(state) {
     'env',
     `
     let isBusyTurn = st.processing, queuedFiles = st.atts || [];
-    const voiceIo = { isSpeaking: () => !!st.speaking };
+    const voice = { isSpeaking: () => !!st.speaking };
     const chatInput = { value: st.text || "" };
     const sendBtn = env.sendBtn, voiceBtn = env.voiceBtn, stopBtn = env.stopBtn;
     const document = { getElementById: () => env.dict };

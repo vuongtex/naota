@@ -506,7 +506,7 @@ check(
     /new Voice\(\{/.test(cs) &&
     /if \(main\) \{ try \{ main\.click\(\); \}/.test(cs) &&
     /window\.NaotaVoiceMode\.voice/.test(cs) &&
-    /window\.NaotaVoiceMode = \{ refresh: loadVoiceSettings, get: \(\) => callMode, voice: voiceIo \};/.test(
+    /window\.NaotaVoiceMode = \{ refresh: loadVoiceSettings, get: \(\) => callMode, voice: voice \};/.test(
       APP,
     ),
 );

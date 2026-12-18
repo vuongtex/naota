@@ -83,7 +83,7 @@ const winGia = {
 };
 const api = new Function(
   'talkMode',
-  'voiceIo',
+  'voice',
   'turnTaker',
   'window',
   'setInterval',
