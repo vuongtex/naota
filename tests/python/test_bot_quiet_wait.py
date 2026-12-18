@@ -182,8 +182,11 @@ check('...and no message is lost', all(f'tin {i}' in joined for i in range(8)), 
 zp = (SERVER / 'zalo_personal_channel.py').read_text(encoding='utf-8')
 check(
     'personal Zalo reads the same setting',
-    'chatbot_store.quiet_wait_of(cfg' in zp and 'default=CHO_KHACH_IM' in zp,
+    # The module may import chatbot_store under a local alias.
+    re.search(r'import chatbot_store as (\w+)[\s\S]*?\b\1\.quiet_wait_of\(cfg', zp) is not None
+    or 'chatbot_store.quiet_wait_of(cfg' in zp,
 )
+check('personal Zalo falls back to its own default wait', 'default=CHO_KHACH_IM' in zp)
 rt = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
 check('the runtime gives customer bots the wait', 'poller.quiet_wait_fn = ' in rt)
 main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
