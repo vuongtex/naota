@@ -50,6 +50,8 @@ record('co ten loai va ket qua', 'Quy trình' in last_msg and last_msg.rstrip().
 record('co link mo dung cong su VA dung phien', f'(#cs=workflow:viet-bai:{wf_session})' in last_msg)
 
 
+# With no origin pane (the assistants page was opened directly) nothing is pushed anywhere: pushing
+# at random into some session would drop the result into a conversation the user never started.
 record(
     'khong co khung goc thi khong day',
     asyncio.run(main._bao_ve_khung_goc('', 'brain', 'workflow', 'viet-bai', wf_session, 'X'))
@@ -61,6 +63,8 @@ record(
     is False,
 )
 
+# An origin equal to the session itself would be a loop: the assistant's own session would receive
+# the very message it just produced.
 record(
     'khung goc trung phien dang chay thi khong day',
     asyncio.run(
@@ -70,6 +74,7 @@ record(
 )
 
 
+# A long result is CUT and says so; the full text lives in the conversation that the link above points to.
 long_text = 'x' * (main.TRAN_BAO_KHUNG_GOC + 500)
 asyncio.run(main._bao_ve_khung_goc(origin, 'brain', 'workflow', 'viet-bai', wf_session, long_text))
 last_msg = last_message(origin)

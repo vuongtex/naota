@@ -41,6 +41,9 @@ def record(label: str, passed: bool, detail=None) -> None:
         failed.append(label)
 
 
+# Part 1: the offered list equals the list that really runs. This is the rule against empty promises:
+# if a provider is added to AGENT_PROVIDERS before aux_engine can build an engine for it, this
+# test goes red at once, instead of a user finding an agent that silently runs on another provider.
 usable = {
     aux_engine.CLAUDE,
     aux_engine.CODEX,
@@ -77,28 +80,30 @@ record(
 )
 
 
+# The Studio UI filters on this flag, so it has to match AGENT_PROVIDERS exactly.
 providers = {
-    provider_id['id']: provider_id
-    for provider_id in main._providers_view(main.cfgmod.read_settings())
+    view_entry['id']: view_entry for view_entry in main._providers_view(main.cfgmod.read_settings())
 }
 record(
     'mọi provider đều có cờ agent_ok',
-    all('agent_ok' in provider_id for provider_id in providers.values()),
+    all('agent_ok' in view_entry for view_entry in providers.values()),
 )
 record(
     'agent_ok khớp đúng AGENT_PROVIDERS',
     all(
-        provider_id['agent_ok'] == (prov_id in main.AGENT_PROVIDERS)
-        for prov_id, provider_id in providers.items()
+        view_entry['agent_ok'] == (prov_id in main.AGENT_PROVIDERS)
+        for prov_id, view_entry in providers.items()
     ),
     [
         prov_id
-        for prov_id, provider_id in providers.items()
-        if provider_id['agent_ok'] != (prov_id in main.AGENT_PROVIDERS)
+        for prov_id, view_entry in providers.items()
+        if view_entry['agent_ok'] != (prov_id in main.AGENT_PROVIDERS)
     ],
 )
 
 
+# Part 2: choosing the provider. A saved provider wins; an old agent with none saved is inferred
+# the way it always was (gpt* means Codex, a Claude model means Claude Code).
 record(
     'nhà lưu sẵn thắng phép suy',
     main._agent_model_provider('gpt-5-codex', 'openrouter') == 'openrouter',
@@ -122,6 +127,8 @@ record(
 )
 
 
+# Part 3: the engine builder must run the provider that was chosen. aux_engine.swap is replaced by a
+# recorder, so no real engine is built.
 _swap_real = aux_engine.swap
 labels = {}
 
@@ -175,6 +182,10 @@ try:
     cli3 = make_engine('x', '', '')
     record('để Mặc định thì không ép nhà nào', not labels, labels)
 
+    # Safety rail promised in docs/07: a workflow running in the BACKGROUND with limited tools always
+    # uses Claude Code, even if another provider was chosen. The limit lives in that CLI's own
+    # allowed/disallowed tools, while other providers get their tools from the hub and cannot carry the
+    # limit. The older Codex branch already followed this rule and the newer branches must do the same.
     make_engine_limited, _s2, _l2, _h2 = main._workflow_agent_helpers('brain', ['Read'])
     labels.clear()
     make_engine_limited('x', 'openai/gpt-4o-mini', 'openrouter')
@@ -185,6 +196,7 @@ finally:
     aux_engine.swap = _swap_real
 
 
+# Part 4: the agent file stores the provider and reads it back.
 main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 record('save_agent nhận model_provider', 'model_provider: str = Form("")' in main_src)
 record('chỉ ghi nhà hợp lệ vào file agent', 'mp if mp in AGENT_PROVIDERS else ""' in main_src)
@@ -195,6 +207,10 @@ record(
 record('_agent_sysprompt trả kèm nhà', 'ameta.get("model_provider")' in main_src)
 
 
+# The four places that unpack the tuple and the four places that build an engine must change
+# together, because one that is missed silently loses the chosen provider. Structure is checked at
+# every call site instead of pinning the total number of calls in main.py to the workflow branches,
+# since the private chat uses the same helper.
 import ast
 
 engine_calls = [

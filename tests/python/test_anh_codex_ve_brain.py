@@ -66,9 +66,10 @@ brain_dir = SCRATCH / 'brain'
 brain_dir.mkdir()
 
 
-cu = thread_dir / 'exec-cu.png'
-cu.write_bytes(PNG_BYTES)
-os.utime(cu, (time.time() - 3600, time.time() - 3600))
+# An image from an EARLIER turn in the same thread, and one from another thread; neither may be picked up.
+earlier_png = thread_dir / 'exec-earlier_png.png'
+earlier_png.write_bytes(PNG_BYTES)
+os.utime(earlier_png, (time.time() - 3600, time.time() - 3600))
 other_thread = gen_dir / 'thread-khac'
 other_thread.mkdir()
 (other_thread / 'exec-khac.png').write_bytes(PNG_BYTES)
@@ -143,15 +144,17 @@ record(
 )
 
 
+# Re-running (resume, called twice) must not create duplicate copies.
 moi2, _ = anh_codex.dua_anh_ve_brain(cau, THREAD_ID, started, str(brain_dir))
 record('chạy lại không đẻ bản sao', len(list(attach_dir.iterdir())) == 4)
 record('chạy lại ra đúng câu như lần đầu', moi2 == fresh)
 
 
-van = 'Chào chị, em chưa vẽ gì.'
+# With no image at all the text comes back unchanged.
+plain_text = 'Chào chị, em chưa vẽ gì.'
 record(
     'không có ảnh thì trả nguyên văn',
-    anh_codex.dua_anh_ve_brain(van, '', started, str(brain_dir))[0] == van,
+    anh_codex.dua_anh_ve_brain(plain_text, '', started, str(brain_dir))[0] == plain_text,
 )
 record('thread id lạ (trèo thư mục) bị bỏ qua', anh_codex.anh_moi_cua_thread('../x', 0) == [])
 
@@ -159,6 +162,8 @@ record('thread id lạ (trèo thư mục) bị bỏ qua', anh_codex.anh_moi_cua_
 import main  # noqa: E402
 
 
+# The link checker in main no longer reports a missing file. The odd file stays outside the brain but
+# it exists, so it is not reported either: only a link to no file at all is.
 _bao = main._missing_file_links(str(brain_dir), fresh)
 record("main không còn báo 'không tìm thấy trong brain' cho ảnh Codex", _bao == [], _bao)
 record(
@@ -168,6 +173,7 @@ record(
 )
 
 
+# Full pass through CodexCLI.query with a fake Codex CLI; the cwd is a repo (a Coding page session).
 repo_dir = SCRATCH / 'repo'
 repo_dir.mkdir()
 brain_dir2 = SCRATCH / 'brain2'
@@ -207,6 +213,7 @@ record(
 )
 
 
+# _apply_codex_hub attaches the brain to CodexCLI (dashboard chat, Telegram and workflow paths).
 cc = CodexCLI(cwd=str(repo_dir))
 main._apply_codex_hub(cc, str(brain_dir2))
 record('_apply_codex_hub đặt vault_root', cc.vault_root == str(brain_dir2))

@@ -73,6 +73,7 @@ OK_LINE = {
 ERR_LINE = {'event': 'result', 'result': {'status': 'ERROR', 'error': {'message': 'boom'}}}
 
 
+# Fake agy: prints the given lines, then stays alive for `linger` seconds (its shutdown time).
 def _make_fake(lines, linger):
     body = ''.join(f'print({_line(x)!r}, flush=True)\n' for x in lines)
     return body + f'import time\ntime.sleep({linger})\n'
@@ -132,6 +133,7 @@ def test_success_result_closes_the_turn_before_agy_exits(tmp_path, live_procs):
         ), collected
         assert took < 2.0, f"the turn waited for agy's shutdown ({took:.2f}s)"
         assert live_procs[0].poll() is None, 'agy must be left to exit on its own, not killed'
+        # The step is marked done with agy's own output, and the cached tokens are counted.
 
         assert any(
             evt.get('type') == 'tool_result' and evt.get('content') == 'a.txt' for evt in collected
@@ -161,6 +163,7 @@ def test_agy_that_never_exits_is_stopped_after_the_grace(tmp_path, live_procs):
         asyncio.run(run_turn())
 
 
+# A render started by agy in the background belongs to the owner: only agy itself is stopped.
 def test_the_grace_stops_agy_but_not_the_work_it_started(tmp_path, live_procs):
     pid_path, alive_path = tmp_path / 'child.pid', tmp_path / 'child.alive'
     child = f"import time; time.sleep(1.5); open({str(alive_path)!r}, 'w').write('alive'); time.sleep(30)"
@@ -224,6 +227,8 @@ def test_is_success_result_shapes():
     assert not agy_mod.is_success_result(None)
 
 
+# Nothing noted for a tag means no waiting at all, and the wait is capped. A turn that ends in error
+# drops the note together with the rest of its bookkeeping.
 def test_adoption_waits_for_an_engine_still_exiting(monkeypatch):
     monkeypatch.setattr(tien_trinh_nen, 'POSIX', True)
     gone_flag = threading.Event()

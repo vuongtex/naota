@@ -25,6 +25,7 @@ def _write_bytes(path, payload=b'x'):
     Path(path).write_bytes(payload if isinstance(payload, bytes) else payload.encode('utf-8'))
 
 
+# Recognition and the filter gate.
 def test_la_anh_va_khong_lan_sang_chu():
     assert (
         git_brain.la_anh('a.jpg') and git_brain.la_anh('x/y/B.PNG') and git_brain.la_anh('c.webp')
@@ -32,6 +33,7 @@ def test_la_anh_va_khong_lan_sang_chu():
     assert not git_brain.la_anh('video.mp4') and not git_brain.la_anh('doc.pdf')
     assert not git_brain.la_anh('note.md')
 
+    # svg is TEXT (already synced before this feature), so it is not in the raster image group.
     assert git_brain.la_file_chu('logo.svg') and not git_brain.la_anh('logo.svg')
 
 
@@ -60,6 +62,8 @@ def test_backup_skip_theo_co():
     assert skip_rule('brain/note.md') is False, 'chữ đi qua như cũ'
 
 
+# _sync_mirror: copying and pruning. Trap 1: a machine with image sync OFF does not copy images, and
+# must NEVER delete images another machine already put in the mirror.
 def test_tat_khong_chep_va_khong_xoa_cheo(tmp_path):
     src_dir, mirror_dir = tmp_path / 'brains', tmp_path / 'mirror'
     _write_bytes(src_dir / 'b' / 'attachments' / 'moi.jpg', b'j' * 10)
@@ -100,6 +104,8 @@ def test_bat_anh_qua_tran_bi_bo_va_khong_bi_prune(tmp_path, monkeypatch):
     )
 
 
+# A machine with it ON that deletes an image on disk prunes it from the mirror, so the deletion
+# reaches other machines (as intended).
 def test_bat_xoa_that_thi_lan_di(tmp_path):
     src_dir, mirror_dir = tmp_path / 'brains', tmp_path / 'mirror'
     _write_bytes(src_dir / 'b' / 'note.md', 'chu')
@@ -108,6 +114,7 @@ def test_bat_xoa_that_thi_lan_di(tmp_path):
     assert not (mirror_dir / 'b' / 'attachments' / 'da-xoa.jpg').exists()
 
 
+# _apply_back: the receiving direction.
 def _run_apply(tmp_path, sync_images):
     mirror_dir, brains_dir = tmp_path / 'mirror', tmp_path / 'brains'
     _write_bytes(mirror_dir / 'b' / 'attachments' / 'tu-may-khac.jpg', b'j')
@@ -137,6 +144,9 @@ def test_apply_back_bat_nhan_anh(tmp_path):
     assert report['applied'] == 2
 
 
+# Force-add: the brain's .gitignore (copied into the mirror) blocks images, so they have to be added
+# by name. Raw logs that the ignore file still blocks must NOT be swept in (by-name force, not -f on
+# the whole tree).
 def _run_git(cwd, *args):
     return subprocess.run(['git', '-C', str(cwd), *args], capture_output=True, text=True)
 
@@ -165,6 +175,7 @@ def test_force_add_vuot_gitignore_cua_brain(tmp_path):
     assert 'learn-log' not in (_run_git(mirror_dir, 'diff', '--cached', '--name-only').stdout or '')
 
 
+# Trap 2: with image sync on, media_gc skips attachments but still cleans the inbox.
 def test_media_gc_bo_qua_attachments_khi_giu_anh(tmp_path):
     _write_bytes(tmp_path / 'attachments' / 'cu.jpg', b'j')
     _write_bytes(tmp_path / 'inbox' / 'cu.jpg', b'j')
@@ -188,12 +199,15 @@ def test_media_gc_mac_dinh_van_nhu_cu(tmp_path):
     assert not (tmp_path / 'attachments' / 'cu.jpg').exists()
 
 
+# Config: image sync is OFF by default.
 def test_mac_dinh_tat():
     import config as cfgmod
 
     assert cfgmod._DEFAULT['backup']['sync_images'] is False
 
 
+# CI runs each file as a script, not through pytest; without this block the file would define
+# functions and exit 0 without running a single assertion.
 if __name__ == '__main__':
     import sys
 

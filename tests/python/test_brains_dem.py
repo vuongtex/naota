@@ -43,6 +43,10 @@ def record(name, cond):
 BRAINS_ROOT = Path(main.BRAINS_DIR)
 
 
+# SAFETY STOP, do not remove. This test CREATES fake brains, so if BRAINS_DIR is not a temp folder it
+# would litter the user's REAL brain store. That happened once: a mistyped environment variable name
+# (NAOTA_BRAINS_DIR instead of BRAINS_DIR) dropped 3019 junk files into the real brains/. Dying
+# immediately beats writing in the wrong place.
 if BRAINS_ROOT.resolve() != Path(_BRAINS_DIR).resolve():
     print(
         f'FAIL BRAINS_DIR không trỏ vào thư mục tạm: {BRAINS_ROOT}\n'
@@ -59,6 +63,7 @@ def build_brain(brain_name, note_total, n_an=0, sau=0):
     for idx in range(note_total):
         (brain_dir / 'notes' / f'note-{idx}.md').write_text(f'# ghi chú {idx}\n', encoding='utf-8')
     for idx in range(n_an):
+        # .claude/skills is a mirror Naota generates itself, not the user's notes.
         skill_dir = brain_dir / '.claude' / 'skills' / f'sk-{idx}'
         skill_dir.mkdir(parents=True, exist_ok=True)
         (skill_dir / 'SKILL.md').write_text('---\nname: x\n---\n', encoding='utf-8')
@@ -86,6 +91,7 @@ def drop_count_cache():
         kept_counts.clear()
 
 
+# Part 1: .md files inside system folders are not counted (.claude/skills is a mirror Naota writes itself).
 r = fetch_brains()
 brain_name = {brain_row['name']: brain_row for brain_row in r['brains']}
 
@@ -107,6 +113,7 @@ record(
 tat_ca = len(list((BRAINS_ROOT / 'Brain A').rglob('*.md')))
 record(f'đối chiếu: rglob đếm tất cả là {tat_ca}, tức đã loại đúng 5 file hệ thống', tat_ca == 17)
 
+# Part 2: a depth cap. A file buried too deep is not counted, but it must not break the count either.
 
 record(
     f"Brain B đếm 3 note, file ở tầng 12 nằm ngoài trần độ sâu (được {brain_name['Brain B']['notes']})",
@@ -114,19 +121,29 @@ record(
 )
 
 
-that = main._BRAINS_MD_CAP
+# Part 3: a count cap plus the notes_capped flag.
+saved_cap = main._BRAINS_MD_CAP
 try:
     main._BRAINS_MD_CAP = 5
     r2 = fetch_brains()
-    a = [brain_row for brain_row in r2['brains'] if brain_row['name'] == 'Brain A'][0]
-    brain_row = [brain_row for brain_row in r2['brains'] if brain_row['name'] == 'Brain B'][0]
-    record(f"chạm trần thì dừng đúng ở trần (được {a['notes']}, trần 5)", a['notes'] == 5)
-    record('chạm trần thì gắn cờ notes_capped=True', a['notes_capped'] is True)
-    record('chưa chạm trần thì notes_capped=False', brain_row['notes_capped'] is False)
+    capped_a = [brain_row for brain_row in r2['brains'] if brain_row['name'] == 'Brain A'][0]
+    brain_b = [brain_row for brain_row in r2['brains'] if brain_row['name'] == 'Brain B'][0]
+    record(
+        f"chạm trần thì dừng đúng ở trần (được {capped_a['notes']}, trần 5)", capped_a['notes'] == 5
+    )
+    record('chạm trần thì gắn cờ notes_capped=True', capped_a['notes_capped'] is True)
+    record('chưa chạm trần thì notes_capped=False', brain_b['notes_capped'] is False)
 finally:
-    main._BRAINS_MD_CAP = that
+    main._BRAINS_MD_CAP = saved_cap
 
 
+# Part 4: the event loop keeps breathing during the scan (this is what once caused a site-wide 404 on the VPS).
+# The counting is made SLOW by patching _count_md instead of creating thousands of real files:
+#  - the first version built 3000 files to make the work heavy, and spent 27 seconds just on setup;
+#  - with 800 files BOTH paths were fast (15 and 16 ms), so the measurement proved nothing: it was
+#    green because the work was too light, not because the code was right.
+# A slow disk is the real situation to defend against: a large vault, a network drive, a VPS with
+# blocked I/O.
 _count_that = main._count_md
 DO_TRE_GIA = 0.15
 
@@ -149,6 +166,10 @@ async def do_do_tre(chay):
     await asyncio.sleep(0.05)
     await chay()
 
+    # The loop MUST be yielded to before the heartbeat is cancelled. A synchronous function has no await
+    # point, so `await chay()` runs inline: the heartbeat is blocked the whole time and can only record
+    # its delay AFTER the loop runs again. Cancelling right here would lose the exact measurement we need,
+    # which is why an earlier version reported 16 ms for both paths, a meaningless measurement.
     await asyncio.sleep(0.02)
     t_nhip.cancel()
     try:
@@ -162,6 +183,7 @@ async def _duong_that():
     return await main.list_brains()
 
 
+# Deliberately calls the synchronous version straight on the loop: this is the behaviour from BEFORE the fix.
 async def _duong_dong_bo():
     return main._list_brains_sync()
 
@@ -190,8 +212,11 @@ record(
     f'đường thật KHÔNG khoá loop dù mỗi brain đếm mất {limit_ms:.0f} ms ({tre_async:.0f} ms)',
     tre_async < limit_ms / 2,
 )
+# Control case: without this step the test above could be green because the work was too light and
+# not because the code is right. The synchronous version MUST delay the loop by at least one count.
 
 
+# Part 5: one broken brain does not kill the whole list.
 real_count = main._count_md
 
 
@@ -215,6 +240,10 @@ finally:
     main._count_md = real_count
 
 
+# Part 6: the count is remembered, so a second read does not walk the disk again. Measured on a real
+# machine: /brains took 302 ms (p95 519 ms) because every call counted every brain again, and the
+# dashboard calls it twice while it opens. It is counted by CALLS, not by the clock, so a busy CI
+# machine cannot flip the result.
 call_log = []
 
 
@@ -247,6 +276,7 @@ try:
         == [brain_row['notes'] for brain_row in first['brains']],
     )
 
+    # A new brain is counted at once, without recounting the others.
     build_brain('Brain C', 4)
     before = len(call_log)
     third = fetch_brains()
@@ -259,6 +289,7 @@ try:
         len(call_log) - before == 1,
     )
 
+    # A note written into a known brain shows once the fresh window has passed, never later.
     (BRAINS_ROOT / 'Brain C' / 'notes' / 'extra.md').write_text('# new\n', encoding='utf-8')
     record(
         'inside the window the kept number is served', note_count_of(fetch_brains(), 'Brain C') == 4
@@ -278,6 +309,7 @@ try:
     finally:
         main.time.monotonic = real_monotonic
 
+    # A count that failed is not remembered: the next read tries again instead of showing 0 for a minute.
     def _count_fail_once(scan_root, cap):
         raise OSError('disk hiccup')
 
@@ -287,6 +319,7 @@ try:
     main._count_md = _count_spy
     record('and the next read counts it for real', note_count_of(fetch_brains(), 'Brain A') == 12)
 
+    # Memory stays one number per brain that exists: a deleted brain leaves nothing behind.
     import shutil
 
     shutil.rmtree(BRAINS_ROOT / 'Brain C')

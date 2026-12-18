@@ -35,6 +35,7 @@ def record(label, passed):
         failed.append(label)
 
 
+# Part 1: the assistant's chat prompt tells it where and how to build agents and workflows.
 agents_folder = main._agents_dir('brain')
 agents_folder.mkdir(parents=True, exist_ok=True)
 (agents_folder / 'emma.md').write_text(
@@ -63,6 +64,8 @@ record(
 record('no em dash in the new block', '\u2014' not in main._agent_builder_block('brain'))
 
 
+# Part 2: on an API engine, naota_connections names the connectors of the user's Claude account
+# (they exist but this engine cannot call them), so the assistant can explain what is missing.
 mcp_hub._ambient_cache.update(
     servers=[{'name': 'Composio_MCP', 'url': ''}], ts=10**12, refreshing=False
 )
@@ -106,6 +109,7 @@ record(
 )
 
 
+# Part 3: the naota-builder agent template carries model_provider.
 builder_skill = (ROOT / '.claude' / 'skills' / 'naota-builder' / 'SKILL.md').read_text(
     encoding='utf-8'
 )

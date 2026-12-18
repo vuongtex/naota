@@ -22,6 +22,7 @@ def owner(brain) -> store_mod.Principal:
     return store_mod.Principal('owner', 'owner', str(Path(brain).resolve()))
 
 
+# Creates the agent file if missing and switches Resonance on for it the way a user would.
 def enable(store, brain, slug: str = SLUG) -> dict:
     agents_dir = Path(brain) / 'agents'
     agents_dir.mkdir(parents=True, exist_ok=True)
@@ -37,15 +38,19 @@ def disable(store, brain, slug: str = SLUG):
     return store.agent_set_enabled(owner(brain), slug, False)
 
 
+# Assigns an unassigned goal to an agent, the user's path (compare-and-set on the current revision).
 def assign(store, brain, goal_id: str, agent_key: str):
     g = store.get(owner(brain), goal_id)
     return store.assign_goal(owner(brain), goal_id, agent_key, g.revision)
 
 
+# Context that lets form_goal/revise_goal attach a goal to the agent.
 def ctx(agent: dict) -> dict:
     return {'agent_key': agent['agent_key'], 'agent_version': agent['config_version']}
 
 
+# One chat turn of an agent as run_turn builds it: the turn context carries the agent and the turn
+# ledger holds the user's words.
 @contextlib.contextmanager
 def turn(
     agent: dict,
@@ -57,6 +62,7 @@ def turn(
     store=None,
     seq=None,
 ):
+    # A4: like main.run_turn, an assistant turn snapshots the store's permission order BEFORE the engine runs.
     if seq is None:
         seq = (store or store_mod.GoalStore()).authority_seq()
     ctx_token = turn_context.bind(
@@ -82,6 +88,8 @@ def turn(
         turn_context.reset(ctx_token)
 
 
+# Current code and version of the assistant, as the host pins them to an action intent or an
+# experiment. Every begin_action/begin_experiment of an assistant's goal must carry them.
 def pin(store, brain, slug: str = SLUG) -> dict:
     agent_row = store.agent(str(Path(brain).resolve()), slug) or store.agent(str(brain), slug)
     return {
@@ -90,6 +98,8 @@ def pin(store, brain, slug: str = SLUG) -> dict:
     }
 
 
+# The user presses Allow on the card for the goal's pending scope request (with the newest draft if
+# any), through the same host command. Nothing happens when no request is pending.
 def approve(store, brain, goal_id: str) -> dict:
     import resonance as resonance_mod
 
@@ -110,6 +120,11 @@ def approve(store, brain, goal_id: str) -> dict:
     )
 
 
+# Tests written before A4 assume a goal's deliverable path is workable immediately. Since A4 a new
+# path waits for the user to allow it (D1), so this helper plays the user pressing Allow right after
+# every create, revise or assign, in every store of the test process, including reopened ones. The
+# chat turn that creates a goal still gets no new permission (its root appears after the turn's
+# snapshot), which keeps the permission-order rule honest.
 def preapprove():
     if getattr(store_mod.GoalStore, '_preapproved', False):
         return

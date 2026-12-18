@@ -47,12 +47,14 @@ def record(label, passed, detail=''):
 
 AGY_ID = 'antigravity-cli'
 
+# Extra Antigravity accounts exist only on Linux (file login); the account logic is the same everywhere.
 accounts_mod.available = lambda provider: provider in accounts_mod.KIND
 
 MAIN_MODELS = ['gemini-4-hydrogen-low', 'gemini-4-hydrogen-high']
 SECOND_MODELS = ['gemini-4-neon-high', 'gemini-4-carbon', 'claude-opus-5-5', 'claude-sonnet-5-5']
 
 
+# The scene: account 1 (the machine's login) plus one extra account, signed in.
 cfg = cfg_mod.read_settings()
 accounts_mod.add(cfg['model'], AGY_ID, 'acc_two', 'Two')
 cfg_mod.write_settings(cfg)
@@ -63,6 +65,7 @@ SECOND_HOME = accounts_mod.home(AGY_ID, 'acc_two')
 )
 
 
+# agy, faked: `--help` shows no --output-format (plain `agy models`), and each HOME has its own model list.
 asked_homes = []
 
 
@@ -86,19 +89,22 @@ antigravity_cli.subprocess.run = fake_run
 
 
 def configure_accounts(order=('main', 'acc_two'), main_on=True, two_on=True):
-    c = cfg_mod.read_settings()
+    settings = cfg_mod.read_settings()
     on = {'main': main_on, 'acc_two': two_on}
     accounts_mod.save(
-        c['model'], AGY_ID, [{'id': acct, 'label': '', 'enabled': on[acct]} for acct in order]
+        settings['model'],
+        AGY_ID,
+        [{'id': acct, 'label': '', 'enabled': on[acct]} for acct in order],
     )
-    cfg_mod.write_settings(c)
-    return c['model']
+    cfg_mod.write_settings(settings)
+    return settings['model']
 
 
 class _Engine:
     agy_home = None
 
 
+# Part 1: list_models called with an account's variables must run agy under that HOME.
 asked_homes.clear()
 listed = antigravity_cli.list_models(
     {'HOME': str(SECOND_HOME), accounts_mod.AGY_FILE_STORAGE: 'true'}
@@ -120,8 +126,9 @@ record(
 import main  # noqa: E402
 
 
+# Part 2, the reported scene: the extra account is placed first and the picker must show its models.
 main._PROV_MODELS_CACHE.clear()
-m = configure_accounts(order=('acc_two', 'main'))
+model_cfg = configure_accounts(order=('acc_two', 'main'))
 asked_homes.clear()
 r1 = asyncio.run(main.provider_models_index(AGY_ID))
 record(
@@ -136,12 +143,13 @@ record(
     asked_homes,
 )
 engine = _Engine()
-accounts_mod.apply(engine, AGY_ID, m)
+accounts_mod.apply(engine, AGY_ID, model_cfg)
 record(
     '...the same account a chat turn runs on', engine.agy_home == str(SECOND_HOME), engine.agy_home
 )
 
 
+# Part 3: switching accounts must miss the 10 minute cache.
 configure_accounts(order=('main', 'acc_two'))
 asked_homes.clear()
 index_b = asyncio.run(main.provider_models_index(AGY_ID))
@@ -170,6 +178,7 @@ record(
 )
 
 
+# Part 4: with the extra account switched off, the list goes back to account 1.
 main._PROV_MODELS_CACHE.clear()
 configure_accounts(order=('acc_two', 'main'), two_on=False)
 asked_homes.clear()
@@ -181,9 +190,10 @@ record(
 )
 
 
-c = cfg_mod.read_settings()
-accounts_mod.save(c['model'], AGY_ID, [{'id': 'main', 'label': '', 'enabled': True}])
-cfg_mod.write_settings(c)
+# Part 5: no extra account at all, so everything behaves exactly as before.
+settings = cfg_mod.read_settings()
+accounts_mod.save(settings['model'], AGY_ID, [{'id': 'main', 'label': '', 'enabled': True}])
+cfg_mod.write_settings(settings)
 main._PROV_MODELS_CACHE.clear()
 asked_homes.clear()
 r6 = asyncio.run(main.provider_models_index(AGY_ID))
@@ -194,18 +204,21 @@ record(
 )
 
 
+# Part 6: voice. The model lists and the voice agy follow the same account.
 import voice_brain  # noqa: E402
 
-c = cfg_mod.read_settings()
-accounts_mod.add(c['model'], AGY_ID, 'acc_two', 'Two')
-cfg_mod.write_settings(c)
-m = configure_accounts(order=('acc_two', 'main'))
+settings = cfg_mod.read_settings()
+accounts_mod.add(settings['model'], AGY_ID, 'acc_two', 'Two')
+cfg_mod.write_settings(settings)
+model_cfg = configure_accounts(order=('acc_two', 'main'))
 listed = [model['id'] for model in main._voice_brain_models('antigravity', cfg_mod.read_settings())]
 record("voice model list: the extra account's models", listed == SECOND_MODELS, listed)
 from fastapi.testclient import TestClient  # noqa: E402
 
-d = TestClient(main.app, base_url='http://127.0.0.1').get('/voice/options').json()
-agy_item = next((b for b in d.get('brain_providers') or [] if b.get('id') == 'antigravity'), {})
+options = TestClient(main.app, base_url='http://127.0.0.1').get('/voice/options').json()
+agy_item = next(
+    (b for b in options.get('brain_providers') or [] if b.get('id') == 'antigravity'), {}
+)
 record(
     "/voice/options lists the extra account's models",
     [model['id'] for model in agy_item.get('models') or []] == SECOND_MODELS,

@@ -21,6 +21,7 @@ def record(label, passed):
 brain_dir = Path(tempfile.mkdtemp(prefix='nt-tomb-')).resolve()
 
 
+# Write, then read back the right content in a file with the right name.
 git_brain.write_tombstone(str(brain_dir), 'Minh Thư Trần')
 stone_file = brain_dir / git_brain.TOMBSTONE_DIR / 'Minh Thư Trần.json'
 record('write_tombstone tạo đúng file', stone_file.is_file())
@@ -33,6 +34,7 @@ record(
 )
 
 
+# Clearing removes it.
 git_brain.clear_tombstone(str(brain_dir), 'Minh Thư Trần')
 record('clear_tombstone gỡ file', not stone_file.exists())
 record('read sau clear = rỗng', git_brain._read_tombstones(str(brain_dir)) == [])
@@ -42,6 +44,7 @@ record(
 )
 
 
+# gc_tombstones: expired entries are removed and fresh ones kept.
 git_brain.write_tombstone(str(brain_dir), 'Cu')
 stale_file = brain_dir / git_brain.TOMBSTONE_DIR / 'Cu.json'
 import json

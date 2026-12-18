@@ -17,6 +17,8 @@ import tempfile
 from pathlib import Path
 
 
+# Private-chat lessons now land in the resonance store (T3 part L); point it at a temp folder so the
+# real machine's data is never touched.
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-agent-rules-')
 
 import agent_lessons  # noqa: E402
@@ -61,6 +63,7 @@ def test_guard_catches_a_dropped_owner_line():
         f'- {ZALO_NO_MD_RULE}',
     ]
 
+    # Naota-managed lines may change freely, and owner lines are allowed to move within the file.
     moved = f'## Điều cấm\n- {ZALO_NO_MD_RULE}\n\nBạn là nhân viên.\n\n## Bổ sung (tự học)\n- mới'
     assert agent_rules.missing_owner_lines(old, moved, managed_lines) == []
 
@@ -87,6 +90,7 @@ def test_prompt_teaches_the_rule_marker():
         assert 'NAOTA_RULE' in sp and agent_rules.OWNER_RULES_HEADER in sp
 
 
+# The incident end to end: a rule is given in chat, then 30 lessons follow, and the rule is still there.
 def test_owner_rule_survives_many_lessons():
     with tempfile.TemporaryDirectory() as tmp:
         brain_dir = _make_brain(tmp)
@@ -108,6 +112,9 @@ def test_owner_rule_survives_many_lessons():
         doc_text = _memory_file(brain_dir).read_text(encoding='utf-8')
         assert f'- {ZALO_NO_MD_RULE}' in doc_text, doc_text
 
+        # Design 8.1 (T3 part L): a private chat's NAOTA_LESSON now goes to the lesson store under the scope
+        # `dm:<agent_key>`, not to MEMORY.md, so private lessons cannot leak into team turns. The owner's rule
+        # still stays in MEMORY.md as before.
         assert 'Bài học số' not in doc_text, 'dm lessons no longer go to MEMORY.md'
         agent_key = main._dm_agent_key(brain_dir, 'cham-khach')
         hits = [
@@ -118,16 +125,21 @@ def test_owner_rule_survives_many_lessons():
         ]
         assert any('Bài học số 29' in hit for hit in hits) and len(hits) == 30, hits
 
+        # And the rule reaches the agent's prompt on its next run.
         _mk, sys_prompt, _log, _learn = main._workflow_agent_helpers(brain_dir, tools=None)
         assert ZALO_NO_MD_RULE in sys_prompt('cham-khach')[1]
 
 
+# A NAOTA_RULE from a turn where the owner said nothing is not trusted as the owner's rule: what the
+# agent read there may be a customer message or a web page. It can only be kept as a lesson that
+# passes the evidence check.
 SHAPED_RULE_TEXT = (
     'when: replying on Zalo | do: send plain text, no markdown '
     '| evidence: the customer saw raw asterisks in this run'
 )
 
 
+# A workflow step has no owner talking to it, so a one-sentence rule there is dropped, not kept as a lesson.
 def test_bare_rule_without_owner_message_is_not_stored():
     with tempfile.TemporaryDirectory() as tmp:
         brain_dir = _make_brain(tmp)
@@ -157,6 +169,7 @@ def test_rule_with_evidence_without_owner_message_becomes_a_lesson():
         ), doc_text
 
 
+# A lesson without evidence and a bare rule are both dropped, and neither marker may reach {{prev}} or the UI.
 def test_dropped_lines_never_leak_into_a_step_output():
     with tempfile.TemporaryDirectory() as tmp:
         brain_dir = _make_brain(tmp)
@@ -169,6 +182,8 @@ def test_dropped_lines_never_leak_into_a_step_output():
             assert merged == 'kết quả bước', merged
 
 
+# Private chat path: a turn with no owner message (the assistant's own wake-up) stores a bare rule
+# neither as an owner rule nor as a lesson; one with a situation and evidence is kept as a lesson.
 def test_private_chat_turn_without_owner_message_gates_rules():
     with tempfile.TemporaryDirectory() as tmp:
         brain_dir = _make_brain(tmp)
@@ -223,6 +238,7 @@ def test_memory_write_refuses_to_drop_owner_lines():
         )
         before = mem_text.read_text(encoding='utf-8')
 
+        # Simulates a future bug in the merge step that loses the owner's section; the guard must refuse it.
         orig = agent_rules.merge_bullets
         try:
             agent_rules.merge_bullets = (
@@ -238,6 +254,8 @@ def test_memory_write_refuses_to_drop_owner_lines():
         assert f'- {ZALO_NO_MD_RULE}' in doc_text and '- bài học mới' in doc_text
 
 
+# CI runs each file as a script, not through pytest; without this block the file would define
+# functions and exit 0 without ever running an assertion.
 if __name__ == '__main__':
     import sys
 

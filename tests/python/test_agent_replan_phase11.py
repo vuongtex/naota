@@ -60,6 +60,7 @@ BASE_WORKFLOW = {
 }
 
 
+# Fake quality gate: asks for more rounds until it has seen enough of them.
 class _Gate:
     def __init__(self, pass_after=1):
         self.calls = 0
@@ -85,6 +86,7 @@ def _build_stack(tmp_path, cfg=None, gate=None):
     return obs_runtime, wf_canary, wf_runner, cfg
 
 
+# Records EVERY node that ran, capability nodes included, so tests can assert exactly what executed.
 def _make_executor(call_log, fail_on=()):
     async def run(wf_node, prompt):
         call_log.append(wf_node.id)
@@ -105,6 +107,7 @@ def _capability_runner_for(call_log, fail_on=()):
     return run
 
 
+# Returns the proposed batches one by one; once they run out it proposes nothing.
 def _make_planner(*batches):
     queue = list(batches)
 
@@ -130,6 +133,7 @@ def _drive(wf_runner, turn_trace, wf_graph, executor, plan_fn, tmp_path, call_lo
     )
 
 
+# Group 1: replanning never adds permission. The grant comes from the author's base graph only.
 def test_replan_cannot_introduce_an_ungranted_capability(tmp_path):
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_Gate(pass_after=99))
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
@@ -212,6 +216,7 @@ def test_replan_cannot_summon_an_ungranted_agent(tmp_path):
     assert 'replan_agent_not_granted' in run_result.stop_reason
 
 
+# workflow_call and wait_user are declared by the workflow author; the model cannot add them itself.
 def test_replan_cannot_add_node_kinds_the_author_did_not_write(tmp_path):
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     for node_kind in ('workflow_call', 'wait_user', 'compensation'):
@@ -241,6 +246,7 @@ def test_replan_cannot_add_node_kinds_the_author_did_not_write(tmp_path):
         assert 'replan_node_kind_not_allowed' in run_result.stop_reason
 
 
+# A bad node must not be dropped quietly while the rest of the batch runs.
 def test_one_bad_node_stops_the_whole_round(tmp_path):
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=_Gate(pass_after=99))
     wf_graph = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
@@ -270,6 +276,7 @@ def test_one_bad_node_stops_the_whole_round(tmp_path):
     assert call_log == ['a', 'b'], 'cả lô bị chặn, kể cả node hợp lệ'
 
 
+# Group 2: a valid replan. Old nodes do not run again; only the new ones do.
 def test_valid_replan_runs_only_the_new_nodes(tmp_path):
     gate = _Gate(pass_after=2)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
@@ -331,6 +338,7 @@ def test_replan_can_reuse_capabilities_already_granted(tmp_path):
     assert run_result.status == 'COMPLETED' and call_log == ['a', 'b', 'r1_0']
 
 
+# Group 3: budget and stopping conditions.
 def test_replan_rounds_are_bounded(tmp_path):
     gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(
@@ -395,6 +403,7 @@ def test_too_many_nodes_in_one_replan_is_refused(tmp_path):
     assert run_result.status == 'ESCALATED' and run_result.stop_reason == 'replan_too_many_nodes'
 
 
+# Meeting the same failure several times stops the run instead of retrying forever.
 def test_repeated_failure_signature_escalates(tmp_path):
     gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(
@@ -484,6 +493,7 @@ def test_grant_is_derived_from_the_base_graph_only():
     assert cap_grant.allows_nested_workflow is False
 
 
+# Defaults are off.
 def test_defaults_do_not_admit_any_agent(tmp_path):
     import copy
     import config as config_mod
@@ -496,6 +506,8 @@ def test_defaults_do_not_admit_any_agent(tmp_path):
     assert not admitted and reason == 'mode_not_canary'
 
 
+# A broken checkpoint means "someone else holds the task", not "the result was not good enough", so
+# it must not start a replan.
 def test_runtime_stop_reasons_do_not_trigger_a_replan(tmp_path):
     gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(tmp_path, gate=gate)
@@ -527,6 +539,7 @@ def test_runtime_stop_reasons_do_not_trigger_a_replan(tmp_path):
     assert planned['n'] == 0, 'không được hỏi planner khi runtime đã bảo dừng'
 
 
+# A failing replan round must not turn the previous round's good result into an empty string.
 def test_a_failed_replan_does_not_erase_earlier_good_work(tmp_path):
     gate = _Gate(pass_after=99)
     obs_runtime, wf_canary, wf_runner, _ = _build_stack(
@@ -591,6 +604,8 @@ def test_output_provenance_points_at_the_newest_node_when_replan_works(tmp_path)
     assert run_result.output_node_id == 'r1_0' and run_result.output == 'out-r1_0'
 
 
+# General invariants. Switching the agent flag has to change the revision too, so a resume never
+# mixes up the two modes.
 def test_only_workflows_that_declare_agent_get_replan():
     plain = graph_mod.compile_workflow(BASE_WORKFLOW, 'demo')
     assert plain.allows_replan is False
@@ -600,6 +615,8 @@ def test_only_workflows_that_declare_agent_get_replan():
     assert compiled.revision != plain.revision or compiled.allows_replan
 
 
+# Runs for real through main: with the shipped defaults, a workflow that declares an agent still
+# cannot replan; it falls back to the old runner (no graph events).
 def test_repo_defaults_never_admit_the_agent_path(tmp_path, monkeypatch):
     import copy
     import asyncio as aio
@@ -652,6 +669,8 @@ def test_repo_defaults_never_admit_the_agent_path(tmp_path, monkeypatch):
     assert call_log == ['Tìm x']
 
 
+# Waiting for a person's approval is a NORMAL outcome; writing FAILED into the trace would be wrong.
+# The first node is a model step and the next one is a write, so the run stops and asks there.
 def test_agent_pause_is_not_recorded_as_a_failure(tmp_path, monkeypatch):
     import asyncio as aio
     import copy
@@ -719,6 +738,8 @@ def test_agent_pause_is_not_recorded_as_a_failure(tmp_path, monkeypatch):
     assert recorded == ['WAITING_USER'], f'trace ghi sai trạng thái: {recorded}'
 
 
+# Model-based planner. The granted list goes into the tool schema itself, so the model cannot freely
+# invent names.
 def _planner_stack(tmp_path, monkeypatch, cfg=None):
     import copy
     import config as config_mod
@@ -760,6 +781,7 @@ def test_planner_only_offers_agents_and_capabilities_that_were_granted(tmp_path,
     assert props['kind']['enum'] == ['model_step', 'capability']
 
 
+# A failing model must not break the run, and with no permission granted the model is not asked.
 def test_planner_stays_silent_when_it_cannot_help(tmp_path, monkeypatch):
     main = _planner_stack(tmp_path, monkeypatch)
 
@@ -787,6 +809,7 @@ def test_planner_stays_silent_when_it_cannot_help(tmp_path, monkeypatch):
     assert not called, 'không có quyền thì đừng tốn một model call'
 
 
+# A prompt is not a barrier: a model that invents a name is still stopped by the code.
 def test_planner_proposals_still_go_through_the_permission_check(tmp_path, monkeypatch):
     main = _planner_stack(tmp_path, monkeypatch)
 
@@ -826,6 +849,7 @@ def test_planner_proposals_still_go_through_the_permission_check(tmp_path, monke
     assert 'replan_capability_not_granted' in run_result.stop_reason
 
 
+# Pulls the planner closure out of execute_workflow_graph so a test can call it directly.
 def _extract_planner(main):
     import inspect
 

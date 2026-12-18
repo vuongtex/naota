@@ -26,6 +26,8 @@ def record(name, cond):
         _failures.append(name)
 
 
+# The filter itself: run logs and attachment text are skipped, while agent MEMORY.md, other agent
+# files, a folder merely called `runs`, and a file merely named attachments.md stay in the backup.
 skip_rule = git_brain_mod._backup_skip
 record('run log skipped', skip_rule('b/memory/agents/viet-email/runs/2026-10-18.md'))
 record('run log skipped (capital Memory)', skip_rule('b/Memory/agents/x/runs/2026-10-18.md'))
@@ -92,6 +94,7 @@ RUN_LOG = 'Shop/memory/agents/viet-email/runs/2026-10-18.md'
 ATTACH_TXT = 'Shop/attachments/teams/T1/hop-dong.txt'
 
 
+# A brain WITHOUT .gitignore (learning off): only knowledge goes up.
 a_brains, a_mirror, a_trash = machine('A')
 write_file(Path(a_brains) / 'Shop/wiki/note.md', 'knowledge')
 write_file(Path(a_brains) / 'Shop/memory/agents/viet-email/MEMORY.md', 'lessons')
@@ -114,6 +117,7 @@ record(
 )
 
 
+# An older version (no filter) already pushed raw files to the repo.
 old_brains, Om, Ot = machine('Old')
 write_file(Path(old_brains) / RUN_LOG, 'old machine run log')
 _orig = git_brain_mod._raw_kept_out
@@ -127,6 +131,8 @@ record(
 )
 
 
+# The updated machine A syncs again with its own, different run log. It must neither delete the old
+# machine's raw file from the repo nor overwrite it, and its own local copy is not replaced either.
 write_file(Path(a_brains) / RUN_LOG, 'raw run log, appended')
 write_file(Path(a_brains) / 'Shop/wiki/note2.md', 'more knowledge')
 sync_res = run_sync(a_brains, a_mirror, a_trash)
@@ -144,6 +150,7 @@ record(
 )
 
 
+# The older machine syncs again: nothing it pushed was deleted, so its local copy survives.
 sync_res = run_sync(old_brains, Om, Ot)
 record(
     'old version: local run log still there',
@@ -151,6 +158,7 @@ record(
 )
 
 
+# A fresh updated machine restoring from the repo does not pull the raw files back.
 new_brains, Nm, Nt = machine('New')
 sync_res = run_sync(new_brains, Nm, Nt)
 record(
@@ -160,6 +168,9 @@ record(
 record('new machine: raw run log not restored', not (Path(new_brains) / RUN_LOG).exists())
 
 
+# Deleting a brain on purpose also clears the raw leftovers in the mirror. An older version copied the
+# run log into the mirror; the brain's .gitignore kept it untracked there and the updated version
+# never prunes it, so only the tombstone step can clean it up.
 write_file(Path(a_brains) / 'Gone/wiki/a.md', 'x')
 write_file(Path(a_brains) / 'Gone/memory/agents/x/runs/2026-10-18.md', 'raw')
 git_brain_mod._ensure_gitignore_lines(str(Path(a_brains) / 'Gone'))

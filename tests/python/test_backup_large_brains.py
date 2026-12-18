@@ -29,6 +29,8 @@ def record(name, cond):
         _failures.append(name)
 
 
+# The skip rules for scratch folders. From the PR review: a person may call their own folder Temp,
+# and their notes must stay in the backup, both ways round.
 skip_rule = git_brain_mod._backup_skip
 record('tmp folder: scratch files skipped', skip_rule('Shop/tmp/run-123.json'))
 record('nested temp folder: scratch files skipped', skip_rule('Shop/projects/a/temp/x.png'))
@@ -48,6 +50,7 @@ record('folder named attempts still backed up', not skip_rule('Shop/attempts/a.m
 record('ordinary note still backed up', not skip_rule('Shop/wiki/note.md'))
 
 
+# Regenerated skill copy: a mirror copy of a canonical skill is derived and does not need backing up.
 SCRATCH = Path(tempfile.mkdtemp(prefix='nt-bigsync-')).resolve()
 unit_brains = SCRATCH / 'unit'
 (unit_brains / 'Shop' / 'skills' / 'viet-email').mkdir(parents=True)
@@ -79,6 +82,8 @@ record(
 )
 
 
+# Timeouts: git runs on large folders need minutes, not seconds, and a timeout turns into a readable
+# error that never carries the token.
 record('bulk timeout is several minutes', git_brain_mod.BULK_GIT_TIMEOUT >= 300)
 e = subprocess.TimeoutExpired(cmd=['git', '-C', '/x/brains-backup', 'add', '-A'], timeout=900)
 message = git_brain_mod._timeout_message(e)
@@ -108,6 +113,7 @@ if git_brain_mod.has_git():
 git_brain_mod._sync_brains_locked = _orig_locked
 
 
+# Bell notice on repeated failures: one failure does not ring, the second in a row does.
 class FakeInbox:
     def __init__(self):
         self.added, self.read = [], []
@@ -148,6 +154,8 @@ backup_alert.record(cfg3, {'ok': True}, inbox=ib3, today='2026-11-30')
 record(
     "recovery the next day marks yesterday's notice read", ib3.read == ['backup-failing:2026-11-29']
 )
+# From the PR review: recovery the next day still marks the notice filed the day before, and a sync
+# that found another one running is no failure.
 ib4, cfg4 = FakeInbox(), {}
 backup_alert.record(cfg4, {'ok': False, 'error': 'push: boom'}, inbox=ib4, today='2026-11-29')
 backup_alert.record(
@@ -169,6 +177,7 @@ record(
     '_do_backup hands its result to backup_alert', 'backup_alert.record(cfg["backup"], res)' in body
 )
 
+# Integration: a real sync against a file:// remote.
 if not git_brain_mod.has_git():
     print('SKIP integration: git is not installed')
     sys.exit(1 if _failures else 0)
@@ -244,6 +253,7 @@ record('legacy .claude skill pushed', 'Shop/.claude/skills/legacy/SKILL.md' in r
 record('skill without canonical pushed', 'Shop/.claude/skills/old-skill/SKILL.md' in remote_listing)
 
 
+# The skill moves to skills/ (as Naota's migration does); its .claude copy becomes the regenerated mirror.
 write_file(brains_a / 'Shop' / 'skills' / 'old-skill' / 'SKILL.md', 'canonical v2')
 write_file(brains_a / 'Shop' / '.claude' / 'skills' / 'old-skill' / 'SKILL.md', 'mirror v2')
 write_file(brains_a / 'Shop' / '.claude' / 'skills' / 'old-skill' / 'references' / 'r.md', 'ref')
@@ -267,6 +277,7 @@ record(
 )
 
 
+# A second machine that already has the canonical skill never lets the stale copy overwrite its own mirror.
 B = SCRATCH / 'b'
 brains_b, m2, t2 = B / 'brains', B / 'mirror', B / 'trash'
 write_file(brains_b / 'Shop' / 'skills' / 'old-skill' / 'SKILL.md', 'canonical v2')

@@ -62,26 +62,32 @@ def path_in(rel):
     return str((BRAIN_DIR / rel).resolve())
 
 
-t, files = bot_images.pick('Mẫu đây ạ ![Mẫu A](attachments/a.jpg)\nCòn gì nữa không ạ?', BRAIN_STR)
+# Part 1: the guards of bot_images.pick (what may leave the brain as an image).
+caption_text, image_files = bot_images.pick(
+    'Mẫu đây ạ ![Mẫu A](attachments/a.jpg)\nCòn gì nữa không ạ?', BRAIN_STR
+)
 record(
     'ảnh trong brain: tách ra gửi riêng, kèm chú thích',
-    files == [{'path': path_in('attachments/a.jpg'), 'caption': 'Mẫu A'}],
-    files,
+    image_files == [{'path': path_in('attachments/a.jpg'), 'caption': 'Mẫu A'}],
+    image_files,
 )
-record('và gỡ khỏi câu chữ', t == 'Mẫu đây ạ\nCòn gì nữa không ạ?', t)
-t, files = bot_images.pick('![](attachments/mau%20moi.jpg)', BRAIN_STR)
+record('và gỡ khỏi câu chữ', caption_text == 'Mẫu đây ạ\nCòn gì nữa không ạ?', caption_text)
+caption_text, image_files = bot_images.pick('![](attachments/mau%20moi.jpg)', BRAIN_STR)
 record(
     'tên có khoảng trắng viết dạng %20 vẫn nhận',
-    [fname['path'] for fname in files] == [path_in('attachments/mau moi.jpg')] and t == '',
-    (t, files),
+    [fname['path'] for fname in image_files] == [path_in('attachments/mau moi.jpg')]
+    and caption_text == '',
+    (caption_text, image_files),
 )
-t, files = bot_images.pick('![](<attachments/mau moi.jpg>)', BRAIN_STR)
-record('dạng <đường dẫn có khoảng trắng> vẫn nhận', len(files) == 1, files)
-t, files = bot_images.pick(f'![]({BRAIN_DIR.as_posix()}/attachments/b.png)', BRAIN_STR)
+caption_text, image_files = bot_images.pick('![](<attachments/mau moi.jpg>)', BRAIN_STR)
+record('dạng <đường dẫn có khoảng trắng> vẫn nhận', len(image_files) == 1, image_files)
+caption_text, image_files = bot_images.pick(
+    f'![]({BRAIN_DIR.as_posix()}/attachments/b.png)', BRAIN_STR
+)
 record(
     'đường dẫn tuyệt đối NẰM TRONG brain thì nhận',
-    [fname['path'] for fname in files] == [path_in('attachments/b.png')],
-    files,
+    [fname['path'] for fname in image_files] == [path_in('attachments/b.png')],
+    image_files,
 )
 
 for nhan, cau in (
@@ -93,27 +99,28 @@ for nhan, cau in (
     ('ảnh trên web', '![](https://a.vn/x.jpg)'),
     ('link thường, không phải ảnh', '[xem](attachments/a.jpg)'),
 ):
-    t, files = bot_images.pick('Đây ạ ' + cau, BRAIN_STR)
+    caption_text, image_files = bot_images.pick('Đây ạ ' + cau, BRAIN_STR)
     record(
         f'CANARY: {nhan} thì KHÔNG gửi, và câu chữ giữ nguyên',
-        files == [] and t == 'Đây ạ ' + cau,
-        (t, files),
+        image_files == [] and caption_text == 'Đây ạ ' + cau,
+        (caption_text, image_files),
     )
 
 goc = bot_images.MAX_BYTES
 bot_images.MAX_BYTES = 10
-t, files = bot_images.pick('![](attachments/a.jpg)', BRAIN_STR)
+caption_text, image_files = bot_images.pick('![](attachments/a.jpg)', BRAIN_STR)
 bot_images.MAX_BYTES = goc
-record('ảnh quá cỡ thì không gửi', files == [], files)
+record('ảnh quá cỡ thì không gửi', image_files == [], image_files)
 
 many_refs = ' '.join(
     f'![](attachments/{fname})' for fname in ('a.jpg', 'b.png', 'c.webp', 'd.gif', 'e.jpeg')
 )
-t, files = bot_images.pick(many_refs, BRAIN_STR)
+caption_text, image_files = bot_images.pick(many_refs, BRAIN_STR)
 record(
     'tối đa 4 ảnh mỗi lần, ảnh thứ 5 ở lại trong chữ',
-    len(files) == bot_images.MAX_IMAGES == 4 and t == '![](attachments/e.jpeg)',
-    (t, len(files)),
+    len(image_files) == bot_images.MAX_IMAGES == 4 and caption_text == '![](attachments/e.jpeg)',
+    (caption_text, len(image_files)),
+    # The image cap is 4 unless the machine sets NAOTA_BOT_MAX_IMAGES, clamped to 1..20.
 )
 
 record(
@@ -127,11 +134,21 @@ record(
 )
 _cap = bot_images.MAX_IMAGES
 bot_images.MAX_IMAGES = 5
-t, files = bot_images.pick(many_refs, BRAIN_STR)
+caption_text, image_files = bot_images.pick(many_refs, BRAIN_STR)
 bot_images.MAX_IMAGES = _cap
-record('a raised cap sends the fifth image too', len(files) == 5 and t == '', (t, len(files)))
-t, files = bot_images.pick('![](attachments/a.jpg) ![](attachments/a.jpg)', BRAIN_STR)
-record('cùng một ảnh viết hai lần chỉ gửi một lần', len(files) == 1 and t == '', (t, files))
+record(
+    'a raised cap sends the fifth image too',
+    len(image_files) == 5 and caption_text == '',
+    (caption_text, len(image_files)),
+)
+caption_text, image_files = bot_images.pick(
+    '![](attachments/a.jpg) ![](attachments/a.jpg)', BRAIN_STR
+)
+record(
+    'cùng một ảnh viết hai lần chỉ gửi một lần',
+    len(image_files) == 1 and caption_text == '',
+    (caption_text, image_files),
+)
 
 lien_ket = BRAIN_DIR / 'attachments' / 'tro-ra-ngoai.jpg'
 try:
@@ -140,10 +157,11 @@ try:
 except (OSError, NotImplementedError):
     co_symlink = False
 if co_symlink:
-    t, files = bot_images.pick('![](attachments/tro-ra-ngoai.jpg)', BRAIN_STR)
-    record('CANARY: symlink trong brain trỏ ra ngoài thì không gửi', files == [], files)
+    caption_text, image_files = bot_images.pick('![](attachments/tro-ra-ngoai.jpg)', BRAIN_STR)
+    record('CANARY: symlink trong brain trỏ ra ngoài thì không gửi', image_files == [], image_files)
 
 
+# Part 2: which channels can send a file.
 record(
     'Telegram và Zalo cá nhân gửi được file, Zalo Bot thì chưa',
     bot_images.channel_sends_files('telegram')
@@ -166,6 +184,7 @@ record(
 )
 
 
+# Part 3: a personal Zalo sends real images (fake MCP and CLI).
 CONN = {'id': 'zalo-1', 'label': 'Shop', 'connector_id': 'zalo', 'env': {'HOME': '/state/zalo-1'}}
 CUSTOMER_ID = '8880001'
 SENT_LOG, INBOX_LOG, CLI_LOG = [], [], []

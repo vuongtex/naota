@@ -43,6 +43,7 @@ class _RunResult:
         self.returncode, self.stdout, self.stderr = rc, out, ''
 
 
+# Fakes `agy --version` and `agy update`: after an update, --version reports the new version.
 def _fake_run(ban_truoc, ban_sau, rc_update=0, ra_update='✓ Updated'):
     state = {'da_update': False, 'lenh': []}
 
@@ -59,6 +60,7 @@ def _fake_run(ban_truoc, ban_sau, rc_update=0, ra_update='✓ Updated'):
 _saved = (claude_update._chay, antigravity_cli.find_antigravity_cli, deploy_info.deploy_mode)
 try:
     antigravity_cli.find_antigravity_cli = lambda: '/data/home/.local/bin/agy'
+    # Case 1: a successful update reports the version change.
 
     claude_update._chay, _trace = _fake_run('1.3.5', '1.4.0')
     _result = update_mod.cap_nhat('tu_dong')
@@ -76,6 +78,7 @@ try:
     record('vừa thử xong thì chưa tới hạn chạy lại', not update_mod.den_han())
     record('qua 24 giờ thì tới hạn', update_mod.den_han(time.time() + update_mod.CHU_KY + 1))
 
+    # Case 2: Docker still updates (unlike Claude Code), because agy lives in the folder of the user who runs Naota.
     deploy_info.deploy_mode = lambda: 'docker'
     claude_update._chay, _trace = _fake_run('1.3.5', '1.4.0')
     _result = update_mod.cap_nhat('tu_dong')
@@ -85,6 +88,7 @@ try:
         _result,
     )
 
+    # Case 3: already on the latest version is ok but reports no change.
     claude_update._chay, _ = _fake_run(
         '1.3.5', '1.3.5', ra_update='✓ You are already on the latest version.'
     )
@@ -95,6 +99,7 @@ try:
         _result,
     )
 
+    # Case 4: a failed update does not raise; it keeps the last line the CLI itself printed.
     claude_update._chay, _ = _fake_run(
         '1.3.5',
         '1.3.5',
@@ -108,6 +113,7 @@ try:
         _result,
     )
 
+    # Case 5: no agy installed is reported in words and nothing is run.
     antigravity_cli.find_antigravity_cli = lambda: None
     _result = update_mod.cap_nhat()
     record(
@@ -117,6 +123,8 @@ try:
     )
 
     antigravity_cli.find_antigravity_cli = lambda: '/data/home/.local/bin/agy'
+    # Case 6: a changed version drops the remembered model list, so new models show at once instead of
+    # after the 10 minute cache.
     claude_update._chay, _ = _fake_run('1.3.5', '1.4.0')
     main._PROV_MODELS_CACHE['antigravity-cli'] = {
         'ids': ['gemini-3.8-flash-high'],
@@ -133,6 +141,7 @@ try:
     asyncio.run(main._cap_nhat_agy('tu_dong'))
     record('không đổi bản thì giữ cache', 'antigravity-cli' in main._PROV_MODELS_CACHE)
 
+    # Case 7: it can be switched off, and a loop is started at boot.
     os.environ['NAOTA_AGY_AUTO_UPDATE'] = '0'
     record('NAOTA_AGY_AUTO_UPDATE=0 thì tắt', not update_mod.bat())
     os.environ.pop('NAOTA_AGY_AUTO_UPDATE', None)

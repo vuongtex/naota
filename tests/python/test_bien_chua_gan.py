@@ -28,6 +28,8 @@ def record(name, passed):
         _failures.append(name)
 
 
+# The source trees that really run. tests/ is deliberately NOT in this list: tests like to use scope
+# tricks for brevity, and those only break the test itself, not a user's server.
 CAY_MA = [SERVER, ROOT / 'system' / 'plugins', ROOT / 'tools']
 
 _TEN_SAN = set(dir(builtins)) | {
@@ -42,6 +44,7 @@ _TEN_SAN = set(dir(builtins)) | {
 }
 
 
+# Scanner 1: a nested function does `+=` on a parent function's variable without declaring nonlocal.
 class _Scope:
     def __init__(self, node, parent):
         self.node, self.cha, self.con = node, parent, []
@@ -53,6 +56,11 @@ class _Scope:
             parent.con.append(self)
 
 
+# In Python 3 the loop variable of a list/set/dict comprehension or generator has its OWN scope and
+# does not leak into the enclosing one. Walking into those to collect names makes the scanner invent
+# false positives: a module-level `X = [f(n) for n in ...]` would look like "the module has a
+# variable n", and every function counting with `n += 1` would be flagged for forgetting nonlocal.
+# That exact case happened (git_brain.py).
 _KHONG_VAO = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp, ast.Lambda)
 
 
@@ -143,9 +151,12 @@ def scan_nonlocal(source_text: str, file_name: str) -> list:
     return errors_out
 
 
+# Scanner 2: global names that do not exist.
 def _walk_symtable(symtab, ten_module, file_name, errors_out):
     if symtab.get_type() != 'module':
         for sym in symtab.get_symbols():
+            # is_global and not assigned means the name is only READ as a global. If it is neither in the module
+            # scope nor a builtin, running that code raises NameError.
             if sym.is_global() and not sym.is_assigned():
                 rel_name = sym.get_name()
                 if rel_name not in ten_module and rel_name not in _TEN_SAN:
@@ -164,6 +175,8 @@ def quet_ten_toan_cuc(source_text: str, file_name: str) -> list:
     return errors_out
 
 
+# Part 1, self check of the scanners: each must fire on two code samples that were really broken
+# (a missing nonlocal and an unknown global name), and stay quiet on their fixed versions.
 _MAU_HONG_NONLOCAL = """
 async def _do_turn():
     _ctx_in = 0
@@ -211,6 +224,9 @@ def push_to_chat(x):
 """
 
 
+# A real false positive (git_brain.py): a module-level comprehension variable was taken as a module
+# variable, and every function counting with that same name got reported as missing nonlocal. In
+# Python 3 comprehension variables do not leak out, so that report was wrong.
 _MAU_COMPREHENSION = """
 DS = [str(n) for n in range(3)]
 BO = {k: v for k, v in []}
@@ -237,6 +253,8 @@ record(
 record('và IM khi tên đã được import', quet_ten_toan_cuc(_MAU_LANH_TEN, 'mau') == [])
 
 
+# Local names, parameters and loop variables must not be flagged unfairly: a scanner that cries wolf
+# gets switched off next time, and then the guard rail is gone for good.
 record(
     'không kêu oan biến cục bộ bình thường',
     scan_nonlocal('def f():\n    n = 0\n    for i in [1]:\n        n += i\n    return n', 'm') == []
@@ -245,6 +263,7 @@ record(
 )
 
 
+# Part 2: scan the real source.
 _code_files = []
 for goc in CAY_MA:
     if goc.is_dir():
@@ -274,6 +293,7 @@ record('không hàm con nào cộng dồn vào biến hàm cha mà quên nonloca
 record('không hàm nào dùng tên toàn cục không tồn tại', not _name_errors)
 
 
+# Part 3: pin the two spots that were fixed, so anyone who removes them finds out at once.
 _MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
 record('CANARY: _consume_codex khai nonlocal cả _ctx_in', 'nonlocal final_text, _ctx_in' in _MAIN)
 record(

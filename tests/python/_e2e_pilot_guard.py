@@ -61,6 +61,9 @@ RISKY_ENV_PREFIXES = (
 KEEP = ('CLAUDE_CONFIG_DIR',)
 
 
+# The user's Claude config dir variable is deliberately kept: dropping it would send the process
+# to the default dir, which is a clean profile and not the user's real Naota setup. The auth check
+# reads that same directory from this very environment.
 def clean_env(environ: dict) -> dict:
     return {
         key: val
@@ -89,6 +92,7 @@ def settings_paths(config_dir: Path, project_dir: Path) -> list:
     return out
 
 
+# Reports which risky key NAMES exist, never any value.
 def scan_settings(paths) -> dict:
     files, risky_any = [], False
     for file_path in paths:
@@ -121,6 +125,7 @@ def scan_settings(paths) -> dict:
     return {'files': files, 'risky': risky_any}
 
 
+# Only a Claude subscription login with the first-party provider is accepted.
 def check_auth_status(doc) -> tuple:
     if not isinstance(doc, dict):
         return False, 'không đọc được auth status'
@@ -155,6 +160,8 @@ ANCILLARY_KEYS = (
 )
 
 
+# Admin-set settings the gate cannot evaluate (managed-settings.json and its drop-in folder):
+# their presence is reported and the run stops, listing short descriptions only.
 def managed_sources(config_dir: Path, bases=None, registry=None) -> list:
     hits = []
     if bases is None:
@@ -207,6 +214,8 @@ def _registry_policy_keys() -> list:
     return out
 
 
+# Hooks, plugins, MCP and similar can start their own processes outside what the auth gate can
+# prove. The report names the keys found so the scope of the guarantee is clear.
 def ancillary_sources(paths) -> list:
     out = []
     for file_path in paths:
@@ -226,6 +235,8 @@ def ancillary_sources(paths) -> list:
     return out
 
 
+# Compares the engine the runtime WOULD resolve with the configuration the user approved; keys
+# missing from expected are not checked.
 def check_engines(resolved: dict, expected: dict) -> tuple:
     for engine_role in ('main', 'aux'):
         want = expected.get(engine_role)
@@ -254,6 +265,7 @@ def _date_re(ddmm: str):
     return re.compile(rf'(?<!\d)0?{int(doc)}\s*/\s*0?{int(m)}(?!\d)')
 
 
+# Each line must hold both the person and the deadline (day/month, optionally with year).
 def content_has_triples(text: str, triples) -> list:
     text_lines = str(text or '').lower().splitlines()
     miss = []
@@ -266,12 +278,16 @@ def content_has_triples(text: str, triples) -> list:
     return miss
 
 
+# The review wake-up must fall inside the window on BOTH ends relative to the reference time.
 def review_wake_ok(
     due_at: float, t_ref: float, min_s: float, max_s: float, tol: float = 300
 ) -> bool:
     return (t_ref + min_s - tol) <= float(due_at) <= (t_ref + max_s + tol)
 
 
+# Split the product into units where task, person and deadline are judged together: each table
+# row, list item or line. Whole sections under one heading are NOT merged, otherwise several tasks
+# of one person would borrow a deadline from a different task.
 def _units(text: str) -> list:
     import re
 
@@ -328,6 +344,8 @@ def _has_task(unit: str, item: dict) -> bool:
     return any(all(_norm(key) in unit_text for key in alt) for alt in item['task_keys'])
 
 
+# Only a REVIEW AID, not proof the content is right. A unit mentioning more than one person
+# cannot pin down a task/person/deadline relation, so it stays "unverified" for a human to read.
 def content_contract(text: str, items) -> dict:
     import re
 
@@ -419,6 +437,8 @@ def content_contract(text: str, items) -> dict:
     return {'verdict': overall, 'items': out}
 
 
+# Copy the product file byte for byte out of the pilot temp dir before cleanup, and verify the
+# copy's hash against the source.
 def preserve_artifact(src: Path, target: Path) -> dict:
     import hashlib
     import shutil
@@ -438,6 +458,8 @@ def preserve_artifact(src: Path, target: Path) -> dict:
     }
 
 
+# Chat-turn ledger: reserve BEFORE each send and write to disk at once, so a fresh object (the
+# runner rebuilt) still sees turns already reserved.
 class TurnLedger:
     def __init__(self, path: Path, limit: int):
         self.path, self.limit = Path(path), int(limit)
@@ -487,6 +509,7 @@ def snapshot_files(root: Path, skip=('Naota',)) -> dict:
     return out
 
 
+# Shows what a chat turn wrote to the brain even when the pilot stopped early.
 def snapshot_diff(before_snap: dict, after_snap: dict) -> dict:
     return {
         'added': sorted(key for key in after_snap if key not in before_snap),
@@ -500,6 +523,7 @@ def snapshot_diff(before_snap: dict, after_snap: dict) -> dict:
 SEARCH_TOOLS = ('ToolSearch', 'naota_search_tools')
 
 
+# Tool-search frames only, kept as recorded; no frame found just means the trace did not log one.
 def search_calls(tool_frames) -> list:
     out = []
     for frame in tool_frames or []:

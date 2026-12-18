@@ -34,6 +34,7 @@ def record(label, passed, extra=''):
         _failures.append(label)
 
 
+# Part 1: one failed accept (WinError 64 style) must leave the listening port open and serving.
 async def _serve_through_failed_accept():
     from asyncio import windows_events
 
@@ -90,6 +91,7 @@ else:
     record('accept_guard is a no-op off Windows', accept_guard.install() is False)
 
 
+# Part 2: the `grok --help` probe must run in a worker thread, never on the event loop.
 class _StopBeforeSpawn(Exception):
     pass
 
@@ -128,6 +130,10 @@ record(
 )
 
 
+# Part 3: when an accept FUTURE fails, the guard has to back off like it does for a synchronous
+# failure. It used to accept again immediately; a listener that is itself broken fails every future
+# at once, so that turned into a busy loop burning CPU. These fakes are just enough of the proactor
+# loop for `_start_serving` (accept, call_soon/call_later, transports), so it runs on any platform.
 class _FakeFuture:
     def __init__(self):
         self.exc, self.value, self.callbacks = None, None, []
@@ -237,6 +243,10 @@ record(
 record('the log line is rate limited across those failures', len(_log_lines) == 1, len(_log_lines))
 
 
+# Part 4: the replacement method must take every argument this Python's asyncio passes. An earlier
+# guard stopped every Windows server on Python 3.15 at startup: asyncio's Server._start_serving
+# passes `context=`, the guard's copy did not accept it and raised TypeError. install() now compares
+# signatures before swapping anything.
 import inspect  # noqa: E402
 from asyncio import base_events, proactor_events  # noqa: E402
 
@@ -251,6 +261,7 @@ if _orig_serving is not None:
     )
 
 
+# The exact call asyncio makes on this Python, read from its source instead of assumed.
 _src = inspect.getsource(base_events.Server._start_serving)
 _passes_context = 'context=' in _src
 fake_loop = _FakeLoop()
@@ -298,6 +309,8 @@ record(
 )
 
 
+# install() on a Windows Python whose asyncio has a parameter the guard does not know: the guard
+# stands aside and the stock asyncio method stays in place.
 _saved_platform, _saved_serving = sys.platform, proactor_events.BaseProactorEventLoop._start_serving
 _stderr_buf = __import__('io').StringIO()
 try:
@@ -317,6 +330,8 @@ record(
 record('and says why in one line', 'new_thing' in _stderr_buf.getvalue(), _stderr_buf.getvalue())
 
 
+# install() must never raise, whatever goes wrong inside it: the server should start without the
+# guard rather than not start at all.
 try:
     sys.platform = 'win32'
     proactor_events.BaseProactorEventLoop._start_serving = property(lambda self: None)

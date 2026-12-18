@@ -50,6 +50,7 @@ def chay(coro):
     return asyncio.new_event_loop().run_until_complete(coro)
 
 
+# Part 1: measure length in the unit the operating system counts (bytes), not characters.
 _VI_SENT = 'Đọc và trích xuất bài viết từ URL này giúp mình nhé. '
 _EN_SENT = 'Please read and extract the article from this URL for me. '
 
@@ -60,6 +61,9 @@ record(
 )
 
 
+# This number is what made the bug: measured with len(), 120k Vietnamese characters "fit" under the
+# 120k cap. The chosen size is 100,700 CHARACTERS (under the cap by len()) but about 131,000 BYTES
+# (over the real cap), exactly the gap a Vietnamese conversation falls into.
 _vi_blob = _VI_SENT * 1900
 record(
     f'CANARY: khối tiếng Việt {len(_vi_blob):,} ký tự (LỌT trần nếu đếm ký tự) '
@@ -68,6 +72,7 @@ record(
 )
 
 
+# Part 2: _chon_duong. A long Vietnamese prompt must leave the argv route.
 _HELP_TEXT = (
     'Usage: agy [OPTIONS]\n  -p, --print <PROMPT>\n  --model <M>\n'
     '  --output-format <F>\n  --conversation <ID>\n'
@@ -102,6 +107,8 @@ _real_find = agy_mod.find_antigravity_cli
 agy_mod.find_antigravity_cli = lambda: _agy_cli
 agy_mod._HELP_CACHE.update(path=_agy_cli, text=_HELP_TEXT, ts=float('inf'))
 
+# Measuring stdin costs a real model call, so the answer is pre-seeded and the test does not run the
+# measurement.
 agy_mod._ghi_nho_duong(
     {
         'chu_ky': agy_mod._chu_ky_cli(_agy_cli),
@@ -129,6 +136,8 @@ try:
         _long_route,
     )
 
+    # The threshold has to sit in the right place: the same number of ASCII characters still fits argv.
+    # That proves the measurement follows real bytes and was not simply tightened until the test passed.
     _en_blob = 'x' * len(_vi_blob)
     record(
         f'cùng {len(_en_blob):,} ký tự nhưng ASCII thì vẫn vừa argv (không siết bừa)',
@@ -138,6 +147,10 @@ finally:
     agy_mod.find_antigravity_cli = _real_find
 
 
+# Part 3, safety net: if E2BIG still happens, switch route instead of showing the raw error. The
+# measurement above can still miss in real life, because ARG_MAX is one cap shared by argv AND the
+# environment, so a machine with a big environment fails even when the prompt fits MAX_ARG_STRLEN.
+# The first attempt (prompt in argv) raises E2BIG like the Linux kernel; later attempts run for real.
 _agy_cli_b, _work_b = _fake_agy(_LINES)
 _real_popen = agy_mod.subprocess.Popen
 _attempts = {'n': 0}
@@ -199,6 +212,7 @@ finally:
     agy_mod.find_antigravity_cli = _real_find
 
 
+# Part 4, source canary: nobody may change the cap measurement back to len().
 _agy_src = Path(SERVER, 'antigravity_cli.py').read_text(encoding='utf-8')
 _chooser_src = _agy_src.split('def _chon_duong', 1)[1].split('\n    async def', 1)[0]
 record(

@@ -22,6 +22,7 @@ import time
 import main
 
 
+# A tree big enough that the old scanning method had to walk all of it before it could answer.
 def _deep_tree(root, nhanh: int, moi_nhanh: int):
     for idx in range(nhanh):
         entry = root / f'nhanh{idx}'
@@ -32,6 +33,7 @@ def _deep_tree(root, nhanh: int, moi_nhanh: int):
             (entry / f'note{k}.md').write_text('x', encoding='utf-8')
 
 
+# Reaching the cap means STOP, not walking on through the rest of the tree.
 def test_md_count_cap_really_stops_midway(tmp_path):
     _deep_tree(tmp_path, nhanh=4, moi_nhanh=200)
     count = main._count_md(str(tmp_path), cap=50)
@@ -46,6 +48,7 @@ def test_md_count_exact_under_cap(tmp_path):
     assert main._count_md(str(tmp_path), cap=500) == 2
 
 
+# A symlink pointing back up to its parent makes a recursive glob loop forever, so symlinks are skipped.
 def test_md_count_ignores_symlink_loops(tmp_path):
     child_dir = tmp_path / 'con'
     child_dir.mkdir()
@@ -60,11 +63,16 @@ def test_md_count_ignores_symlink_loops(tmp_path):
     assert time.time() - xong < 5, 'đi theo symlink vòng nên treo'
 
 
+# A directory without permission must not break the whole count.
 def test_md_count_skips_unreadable_dirs(tmp_path):
     (tmp_path / 'a.md').write_text('x', encoding='utf-8')
     assert main._count_md(str(tmp_path / 'khong-ton-tai'), cap=500) == 0
 
 
+# The incident's guard: the part that touches the disk must run OUTSIDE the event loop. Counting
+# heartbeats while a slow scan runs shows it: a really blocked loop counts 0. Requiring more than 2
+# already separates the two cases; requiring more than 5 would only add a condition on machine speed
+# (a 0.01s beat on a heavily loaded CI drifts to tens of ms), a spurious red for no gain.
 def test_browse_never_scans_disk_on_event_loop(monkeypatch):
     def cham_nhung_khong_duoc_khoa(path, dem_md=True):
         time.sleep(0.3)
@@ -73,21 +81,21 @@ def test_browse_never_scans_disk_on_event_loop(monkeypatch):
     monkeypatch.setattr(main, '_browse_sync', cham_nhung_khong_duoc_khoa)
 
     async def scenario():
-        nhip = 0
+        beats = 0
 
-        async def tim():
-            nonlocal nhip
+        async def beat():
+            nonlocal beats
             while True:
-                nhip += 1
+                beats += 1
                 await asyncio.sleep(0.01)
 
-        hb_task = asyncio.create_task(tim())
+        heartbeat_task = asyncio.create_task(beat())
         await asyncio.sleep(0.02)
-        truoc = nhip
+        beats_before = beats
         await main.browse(path='/bat-ky')
-        sau = nhip
-        hb_task.cancel()
-        return sau - truoc
+        beats_after = beats
+        heartbeat_task.cancel()
+        return beats_after - beats_before
 
     assert asyncio.run(scenario()) > 2, 'event loop bị khoá suốt lúc quét thư mục'
 
@@ -100,15 +108,22 @@ def test_browse_huge_tree_still_returns_fast(tmp_path):
     assert len(result['dirs']) == 6
     assert all(entry['md'] <= main._BROWSE_MD_CAP for entry in result['dirs'])
 
+    # 2400 files: the capped version answers almost at once, while the old one (glob the whole tree, then
+    # cut) walks everything and is a whole order of magnitude slower. 8s still separates the two without
+    # depending on how fast the disk is.
     assert elapsed < 8, f'quét mất {elapsed:.1f}s - trần không có tác dụng'
 
 
+# A file-count cap is not enough: a huge tree with almost no .md files (like C:\Windows) never
+# reaches that cap. Past the deadline the count must stop, even if nothing was counted yet.
 def test_md_count_stops_on_deadline(tmp_path):
     _deep_tree(tmp_path, nhanh=4, moi_nhanh=50)
     assert main._count_md(str(tmp_path), cap=500, deadline=time.monotonic() - 1) == 0
     assert main._count_md(str(tmp_path), cap=500, deadline=time.monotonic() + 60) == 200
 
 
+# Real case: choosing the C drive left the picker hanging on "Loading..." because .md files were
+# counted in every folder; folders that run out of time simply lose their number label.
 def test_browse_slow_disk_returns_within_total_cap(tmp_path, monkeypatch):
     for idx in range(20):
         (tmp_path / f'thu-muc-{idx:02d}').mkdir()
@@ -142,6 +157,8 @@ def test_browse_still_returns_right_data(tmp_path):
     assert result['path'] == str(tmp_path)
 
 
+# The path for the Coding page: md=0 skips the .md counting entirely and reports a git flag. Counting
+# per sub-folder is exactly the scan style that once hung the server.
 def test_browse_md0_skips_count_and_flags_git_repo(tmp_path):
     (tmp_path / 'du-an').mkdir()
     (tmp_path / 'du-an' / '.git').mkdir()
@@ -157,6 +174,7 @@ def test_browse_md0_skips_count_and_flags_git_repo(tmp_path):
     assert by_name['thu-muc-thuong']['git'] is False
 
 
+# Hard guarantee: not "count, then throw away" but NOT COUNTING at all.
 def test_browse_md0_never_calls_counter(tmp_path, monkeypatch):
     (tmp_path / 'con').mkdir()
 
@@ -168,6 +186,7 @@ def test_browse_md0_never_calls_counter(tmp_path, monkeypatch):
     assert [entry['name'] for entry in result['dirs']] == ['con']
 
 
+# The brain picker must still see the .md number: adding a new path must not change the old one.
 def test_browse_default_still_counts_md(tmp_path):
     (tmp_path / 'brain-a').mkdir()
     (tmp_path / 'brain-a' / 'note.md').write_text('x', encoding='utf-8')
@@ -176,6 +195,7 @@ def test_browse_default_still_counts_md(tmp_path):
     assert result['here_md'] == 1
 
 
+# In a secondary worktree `.git` is a FILE, not a folder.
 def test_is_repo_recognises_linked_worktree(tmp_path):
     linked_dir = tmp_path / 'wt'
     linked_dir.mkdir()
@@ -195,6 +215,9 @@ def test_browse_is_still_async():
     assert inspect.iscoroutinefunction(main.browse)
 
 
+# CI runs each file as a script, not through pytest. Without this block the file would define
+# functions and exit 0 without running a single assertion. Seven files were once in that state, and
+# four assertions inside them were RED with nobody noticing (see CHANGELOG).
 if __name__ == '__main__':
     import sys
 

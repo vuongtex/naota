@@ -396,6 +396,9 @@ HUB_CFG = {
 }
 
 
+# agy acp reads the HOME mcp_config but not <cwd>/.agents/mcp_config.json (measured on 1.5.15). So
+# Naota hands the workspace entries and this turn's hub entry to the session itself, for a new
+# thread and for a resume alike.
 def test_the_session_gets_this_turn_s_hub_and_the_workspace_servers(tmp_path, env):
     (tmp_path / '.agents').mkdir()
     (tmp_path / '.agents' / 'mcp_config.json').write_text(
@@ -465,6 +468,9 @@ def _turn_key(tmp_path):
     return keys[0]
 
 
+# The owner's dashboard chat on Antigravity used to reach the hub without X-Naota-Turn, so every hub
+# tool read as "no turn". The turn key is valid while the turn runs and for nobody after it, and the
+# warm process keeps the same key for the next turn.
 def test_hub_tools_know_the_owner_turn_and_nobody_between_turns(tmp_path, env):
     import self_upgrade
     import turn_context
@@ -553,6 +559,7 @@ def test_a_hub_tool_named_the_acp_way_shows_its_real_name(tmp_path, env):
     run_async(drive())
 
 
+# Pure parts (no process involved).
 def test_unwrap_mcp_name():
     server_list = agy_acp.server_names(
         type('C', (), {})(), [{'name': 'naota'}, {'name': 'probe_ws'}]
@@ -645,6 +652,7 @@ def test_translate_maps_every_update():
         == []
     )
 
+    # An update for a step that was never announced still shows the step first.
     late = agy_acp.translate(
         {
             'sessionUpdate': 'tool_call_update',

@@ -47,6 +47,8 @@ PINNED_FILES = (
 def test_only_the_agent_files_and_the_scoped_folder_are_documents(tmp_path):
     brain_dir = _brain(tmp_path)
     (tmp_path / 'escape.md').write_text('# Thoát\nngoài brain\n', encoding='utf-8')
+    # memory/ stays an operating folder even when listed, `..` never leaves the brain, and a pinned
+    # `chat_scope` file stays private to its chat.
     shared_docs = grounding.ds_tai_lieu(brain_dir, None, PINNED_FILES)
 
     assert shared_docs == ['sources/bang-gia.md', 'sources/doi-tra.md']
@@ -126,6 +128,7 @@ def test_doc_tools_read_the_bot_of_the_turn_and_fail_closed_without_one(tmp_path
         finally:
             turn_context.reset(tok)
 
+    # A chat the owner handed to another partner reads that partner's documents.
     seen_partners.clear()
     assert 'sources/bang-gia.md' in call_tool('naota_docs_list', {}, 'b1', partner='tu-van')
     assert seen_partners and set(seen_partners) == {'tu-van'}

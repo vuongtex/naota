@@ -12,6 +12,8 @@ import os
 import tempfile
 
 
+# Always a fresh temp dir: this test deletes branding/theme.css, and with an inherited
+# NAOTA_STATE_DIR it would delete a real operator theme.
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-themetest-')
 
 import main  # noqa: E402

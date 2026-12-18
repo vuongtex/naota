@@ -71,6 +71,8 @@ gh_stub.add_repo('tester/read-only', private=True, push=False)
 
 
 record(
+    # Part 1: which token the sync uses. A pasted backup token wins; a backup linked through GitHub uses
+    # the connection's token; a URL without a token of its own borrows the connection.
     'nothing configured: no token, not ready',
     backup_github.effective_token(read_backup()) == ''
     and not backup_github.ready(read_backup())
@@ -104,12 +106,14 @@ record('connection gone and no own token: not ready', not backup_github.ready(re
 github_repos.connect(GOOD_TOKEN)
 
 
+# Part 2: the picker lists only private repos the account can push to.
 repo_names = [r['full_name'] for r in backup_github.repos()]
 record('picker lists the private repo', 'tester/notes-private' in repo_names)
 record('picker hides public repos', 'tester/site-public' not in repo_names)
 record('picker hides repos the account cannot push to', 'tester/read-only' not in repo_names)
 
 
+# Part 3: linking refuses a public repo; on success it stores GitHub's clone URL and default branch.
 record(
     'linking a public repo is refused',
     'public' in expect_raises(backup_github.link, 'tester/site-public').lower()
@@ -138,6 +142,7 @@ record(
 )
 
 
+# Part 4: create makes a private repo and links it; a name already taken links the existing repo.
 linked = backup_github.create('')
 record(
     'create makes a private repo with the default name',
@@ -165,6 +170,7 @@ record("pasted token: no 'give Naota access' page", linked['install_url'] == '')
 gh_stub.can_create = True
 
 
+# Part 5: a real sync on the linked config.
 if git_brain.has_git():
     brains_a = Path(tempfile.mkdtemp(prefix='brains-a-'))
     (brains_a / 'brain' / 'notes').mkdir(parents=True)
@@ -202,6 +208,7 @@ else:
     print('skip  sync (git missing)')
 
 
+# Part 6: unlink forgets the repo and stops auto sync, keeps a pasted token, and never touches GitHub.
 backup_github.unlink()
 cfg = read_backup()
 record(
@@ -212,6 +219,7 @@ record('unlink keeps a pasted token', cfg['token'] == 'github_pat_old')
 record('unlink never touches GitHub', 'tester/' + backup_github.DEFAULT_NAME in gh_stub.repos)
 
 
+# The "Sign in with GitHub" case, where a few steps stay manual.
 config.update_settings({'github': {'source': 'app', 'token': GOOD_TOKEN, 'login': 'tester'}})
 gh_stub.can_create = False
 linked = backup_github.create('brain-three')

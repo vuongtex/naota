@@ -55,6 +55,8 @@ def _agent_prompt(brain, agent_slug):
     return f'SYS-AGENT {agent_slug}'
 
 
+# Records the two background routers: `aux_swap` (the background model) and `aux_swap_spec` (an
+# explicit first link).
 class Recorder:
     def __init__(self):
         self.plain, self.spec, self.asked = [], [], []
@@ -80,6 +82,7 @@ def fake_engine(monkeypatch):
     monkeypatch.setattr(self_improve, 'claude_engine', FakeCli)
 
 
+# Reminders.
 def _reminders(tmp_path, recorder, wired=True):
     async def send(chat_id, text, **kw):
         return True, ''
@@ -139,6 +142,7 @@ def test_reminder_deps_without_the_helpers_keep_the_old_path(tmp_path, fake_engi
     assert recorder.plain == [('full', 'reminder')] and recorder.spec == []
 
 
+# Loops.
 def _loop_feature(tmp_path, recorder):
     return self_improve.LoopFeature(
         self_improve.LoopDeps(
@@ -198,6 +202,7 @@ def test_loop_without_an_assistant_keeps_the_background_model(tmp_path, fake_eng
     assert recorder.spec == [] and recorder.plain == [('suggest', 'loop')] * 2
 
 
+# main.py wiring.
 def test_main_wires_reminders_and_loops_to_the_assistant_helpers(monkeypatch):
     import main
 

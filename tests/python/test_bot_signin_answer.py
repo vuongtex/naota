@@ -34,6 +34,7 @@ from telegram_bot import TelegramBot  # noqa: E402
 _failures = []
 
 
+# Exactly what the bot posted in the owner's screenshot.
 SHOT_TEXT = (
     'Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login to '
     'sign in again, or use claude setup-token and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs'
@@ -66,6 +67,7 @@ def _reset_state():
         store.clear()
 
 
+# Part 1: the strict detector.
 def _detector():
     is_signin = signin_loss.is_signin_answer
     record('CANARY: the sentence in the screenshot is a sign-in failure', is_signin(SHOT_TEXT))
@@ -113,6 +115,7 @@ def _detector():
     record('empty is nothing', not is_signin('') and not is_signin(None))
 
 
+# Part 2: the last gate before every channel.
 def _gate():
     engine_notice_fn = chatbot_runtime.engine_notice
     record(
@@ -143,6 +146,7 @@ def _gate():
     )
 
 
+# Part 3: the bot's own turn.
 def _bot_stream():
     async def stream(text):
         yield {'type': 'meta', 'model': 'sonnet'}
@@ -179,6 +183,7 @@ def _bot_stream():
     )
 
 
+# Part 4: a channel turn.
 def _channel_turns(patcher):
     bot = {
         'id': 'b1',
@@ -238,6 +243,7 @@ def _channel_turns(patcher):
     async def fake_engine(text, meta, progress, *, prov, **_kw):
         call_log.append(prov)
         if prov == CLAUDE_PROV:
+            # What the Claude Code branch of `_tg_answer_engine` returns: the CLI's own sentence as the answer.
             return {'text': SHOT_TEXT, 'files': []}
         return {'text': 'Dạ, shop còn hàng ạ.', 'files': []}
 
@@ -276,6 +282,8 @@ def _channel_turns(patcher):
         main._signed_out_until(CLAUDE_PROV) > 0,
     )
 
+    # No other model is available: the turn fails, and a failed turn is exactly what the bot layer keeps
+    # away from the customer.
     _reset_state()
     call_log.clear()
     connected[:] = [CLAUDE_PROV]
@@ -295,6 +303,7 @@ def _channel_turns(patcher):
         str(result),
     )
 
+    # The owner's own channel gets a plain sentence naming the fix, not the CLI's advice about a terminal.
     _reset_state()
     result = asyncio.run(
         main._tg_answer(
@@ -311,6 +320,7 @@ def _channel_turns(patcher):
     _reset_state()
 
 
+# Part 5: end to end, as in the screenshot.
 class _Resp:
     status_code = 200
     text = ''
@@ -338,6 +348,7 @@ def _end_to_end():
     bell_log = []
 
     async def engine(text, meta, progress, *, channel='', bot=None, **_kw):
+        # The Claude Code branch as it was before this fix: the sentence came back as the answer.
         return {'text': SHOT_TEXT, 'files': []}
 
     brain = tempfile.mkdtemp(prefix='brain-')

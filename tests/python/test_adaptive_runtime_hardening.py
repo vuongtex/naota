@@ -29,12 +29,16 @@ from evidence_store import EvidenceStore, redact
 from memory_index import MemoryIndex
 
 
+# Pin the clock: a capsule carries the real time, so the compile moment is an input of the capsule
+# hash. Unpinned, two compiles on either side of a minute boundary give different hashes and the
+# invariants below fail now and then, the worst kind of failure because a rerun turns it green.
 import context_compiler as _cc
 from datetime import datetime as _dt, timedelta as _td, timezone as _tz
 
 _cc._DONG_HO_NOW = lambda: _dt(2026, 8, 3, 21, 34, tzinfo=_tz(_td(hours=7)))
 
 
+# Phase 0-1. A settings.json of the wrong type once crashed the websocket right in start_turn.
 def test_malformed_settings_never_break_a_turn(tmp_path):
     for bad_setting in (
         'off',
@@ -53,6 +57,7 @@ def test_malformed_settings_never_break_a_turn(tmp_path):
         obs_runtime.close()
 
 
+# A reader that raises must switch the runtime off, not break the turn.
 def test_settings_reader_exception_falls_back_to_off(tmp_path):
     def boom():
         raise RuntimeError('settings unreadable')
@@ -62,6 +67,9 @@ def test_settings_reader_exception_falls_back_to_off(tmp_path):
     assert obs_runtime.start_turn('s', str(tmp_path), 'dashboard') is None
 
 
+# Phase 0-1. A reservation that outlived its TTL mid-stream once swallowed the real usage out of the
+# rolling window. Any later admission runs the reaper and flips the old reservation to EXPIRED,
+# which is what the second start_turn below provokes.
 def test_expired_reservation_still_records_real_usage(tmp_path):
     cfg = {'context_runtime': {'mode': 'canary'}}
     obs_runtime = ObserveRuntime(tmp_path, settings_reader=lambda: cfg)
@@ -83,6 +91,7 @@ def test_expired_reservation_still_records_real_usage(tmp_path):
     assert row == ('CONSUMED', 480, 90)
 
 
+# Evidence rows may only hold encrypted excerpts and paths inside the store.
 def test_evidence_metadata_rejects_plaintext_and_escaping_paths(tmp_path):
     cfg = {'context_runtime': {'mode': 'canary'}}
     obs_runtime = ObserveRuntime(tmp_path, settings_reader=lambda: cfg)
@@ -132,6 +141,7 @@ def test_evidence_metadata_rejects_plaintext_and_escaping_paths(tmp_path):
     obs_runtime.close()
 
 
+# Phase 2-3: capability registry, plugin sources.
 def _registry_with_plugin(tmp_path):
     cap_registry = CapabilityRegistry(tmp_path / 'registry')
     brain = tmp_path / 'brain'
@@ -236,6 +246,8 @@ def _request(tmp_path, items=(), **kwargs):
     return CompileRequest(**base_args)
 
 
+# Phase 4. "compiled" together with a preflight would_reject on task_budget is an internal
+# contradiction, so output tokens are reserved before the compile is declared done.
 def test_task_budget_reserves_output_before_declaring_compiled(tmp_path):
     ctx_compiler = ContextCompiler(CapabilityRegistry(tmp_path / 'registry'))
     request = _request(
@@ -292,6 +304,7 @@ def test_source_map_entry_of_a_required_item_cannot_be_overwritten(tmp_path):
     assert 'core' in refresh_out.trace_report['duplicate_source_ids']
 
 
+# Phase 5-6. The quality gate must tell facts reported by tools from claims the assistant made.
 def test_quality_gate_separates_reported_facts_from_assistant_claims():
     gate = DeterministicQualityGate()
     evidence_ref = 'evidence://task/t/step/s/ev_1'
@@ -332,6 +345,10 @@ def test_vietnamese_deny_signals_are_not_lost_to_unicode_normalization():
         assert not gate_result.eligible, (objective, gate_result.intent_class)
 
 
+# The write-intent word list moved to server/lexicon/<code>.py (one file per language), so this test
+# follows the gate's BEHAVIOUR instead of a private constant. The point is unchanged: "đ" does not
+# decompose under NFKD, so without a hand-made mapping every ASCII pattern containing "d" would
+# miss silently. The English phrases below must be blocked the same way; that used to be a gap.
 def test_write_intent_with_diacritics_stays_on_legacy():
     for phrase in ('Đặt lịch họp ngày mai', 'Đăng bài lên trang'):
         assert (
@@ -454,6 +471,8 @@ def test_redaction_covers_common_credential_shapes():
         assert secret not in dumped, secret
 
 
+# Phase 8. A line reference that drifted once made _read_detail return the wrong fact in place of the
+# right excerpt.
 def test_memory_line_refs_point_at_the_real_source_lines(tmp_path):
     brain = tmp_path / 'brain'
     memory_dir = brain / 'Memory'
@@ -547,6 +566,9 @@ def test_resolver_never_returns_capabilities_outside_the_actor_effects(tmp_path)
     assert not refresh_out.get('selected')
 
 
+# The most important invariant of all nine phases: a default install must not change anyone's
+# behaviour. It is the last barrier against accidentally switching a canary path on by default, so it
+# has to cover every phase (the Phase 10-12 entries included); none may be left out.
 def test_repository_defaults_activate_no_canary_path(tmp_path):
     import copy
     import asyncio
@@ -693,6 +715,9 @@ def test_repository_defaults_activate_no_canary_path(tmp_path):
         )
 
 
+# A miss caused by permissions can only be seen if shadow mode measures with the REAL permission
+# level. The resolver must also really block by mode: a capability that needs more permission is
+# dropped, and a low level never selects a capability that demands a high one.
 def test_shadow_resolve_uses_the_real_permission_mode_not_a_hardcoded_full(tmp_path):
     import inspect
     import main
@@ -754,6 +779,7 @@ def test_shadow_resolve_uses_the_real_permission_mode_not_a_hardcoded_full(tmp_p
         assert item.get('required_mode', 'readonly') == 'readonly'
 
 
+# Spec section 27. Before the diagnostics page, a trace was written every turn that nobody could read.
 def test_diagnostics_answers_where_tokens_went_without_leaking_content(tmp_path):
     import json as _json
     from context_runtime import ObserveRuntime
@@ -789,6 +815,7 @@ def test_diagnostics_answers_where_tokens_went_without_leaking_content(tmp_path)
     assert 'excerpt' not in dumped
 
 
+# A broken diagnostics page must not drag anything else down; it is only for looking.
 def test_diagnostics_survives_a_broken_store(tmp_path):
     from context_runtime import ObserveRuntime
 
@@ -801,6 +828,8 @@ def test_diagnostics_survives_a_broken_store(tmp_path):
     assert isinstance(diag, dict) and 'tasks' in diag
 
 
+# `_safe_payload` takes only scalars, so list-shaped reason_codes used to vanish silently. Counting
+# is per CODE, not per character, and raw content must still never pass through this path.
 def test_list_payloads_are_kept_not_dropped_silently(tmp_path):
     from context_runtime import ObserveRuntime
 
@@ -833,6 +862,8 @@ def test_list_payloads_are_kept_not_dropped_silently(tmp_path):
     assert 'RIÊNG TƯ' not in dumped and 'bí mật' not in dumped
 
 
+# CI runs each file as a script, not through pytest. Without this block the file would only define
+# functions and exit 0, a "green" test that never ran a single assertion.
 if __name__ == '__main__':
     import sys
 

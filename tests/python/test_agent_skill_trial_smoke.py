@@ -13,6 +13,8 @@ from pathlib import Path
 SCRIPT = ROOT / 'tools' / 'run_agent_skill_trial_smoke.py'
 
 
+# Every test here runs the smoke script as a child process against stub adapters, so none of them
+# ever discovers real auth or queries a model.
 class TrialSmokeTests(unittest.TestCase):
     def setUp(self):
         self.assertTrue(SCRIPT.is_file(), 'Controlled synthetic feasibility smoke is missing')
@@ -112,6 +114,8 @@ class TrialSmokeTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == 'nt', 'Windows legacy path budget')
     def test_deep_output_is_rejected_before_creation_selection_or_native_verification(self):
+        # A real developer run failed at exactly this output-root depth: the legacy Windows path budget is
+        # counted in UTF-16 units, so the test builds a directory sitting right at the 153 unit limit.
         utf16_units = len(str(self.root).encode('utf-16-le')) // 2
         out_dir = self.root / ('x' * (153 - utf16_units - 1))
         self.assertEqual(len(str(out_dir).encode('utf-16-le')) // 2, 153)

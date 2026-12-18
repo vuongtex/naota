@@ -62,6 +62,7 @@ def path_at(rel):
     return str((BRAIN_DIR / rel).resolve())
 
 
+# What the owner's engine path gathers in the reported turn: brain files, a /tmp script and draft images.
 WRITTEN_FILES = [
     path_at('nhat-ky-thao-tac.md'),
     path_at('agents/sales.md'),
@@ -73,6 +74,7 @@ WRITTEN_FILES = [
 
 
 out = {'text': 'Dạ', 'files': list(WRITTEN_FILES), 'canh_bao': 'x'}
+# Part 1: drop_engine_files.
 dropped_files = chatbot_runtime.drop_engine_files(out)
 record('engine files are dropped', dropped_files['files'] == [], dropped_files)
 record(
@@ -91,6 +93,7 @@ record(
 )
 
 
+# Part 2: the engine core of main.py (source text and `_tg_ket`).
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 core = src[src.index('async def _tg_answer_engine(') : src.index('async def _tg_help_text(')]
 
@@ -112,6 +115,7 @@ customer = main._tg_ket('Dạ', ['a.jpg'], khach=True)
 record('customer bot: `_tg_ket` carries no file at all', customer['files'] == [], customer)
 
 
+# With no gathered file, an image embedded in the text stays there, so `bot_images.pick` can still send it.
 reply = 'Dạ mẫu đây ạ ![Mẫu A](attachments/a.jpg)'
 kept = channel_context.strip_attached_media(channel_context.strip_control_blocks(reply), [], B)
 record(
@@ -127,6 +131,7 @@ record(
 )
 
 
+# Part 3: end to end on personal Zalo (fake MCP and CLI).
 CONN = {'id': 'zalo-1', 'label': 'Shop', 'connector_id': 'zalo', 'env': {'HOME': '/state/zalo-1'}}
 CUSTOMER_ID = '8880001'
 OWNER_ID = 'u_owner'
@@ -158,6 +163,9 @@ async def _fake_cli(conn, command, positionals=None, options=None, timeout=120):
 
 
 async def _engine(text, meta, progress, *, channel='', bot=None):
+    # Mirrors `main._tg_answer_engine` as it behaved before this fix: only a turn at "full" takes the
+    # owner's engine path, which returned the reply plus every file the turn wrote. Lower levels already
+    # returned no file.
     level = str((bot or {}).get('muc_quyen') or '')
     LEVEL_LOG.append(level)
     return {'text': REPLY_BOX['text'], 'files': list(REPLY_BOX['files']) if level == 'full' else []}
@@ -242,6 +250,7 @@ async def run():
     ok, why = chatbot_runtime.start_bot(new_bot_id)
     record('bot started', ok, why)
 
+    # The reported turn: the owner's full-level chat, a plain text reply, and an engine list full of working files.
     REPLY_BOX.update(text='Dạ em ghi xong nhật ký rồi ạ', files=WRITTEN_FILES)
     INBOX_LOG.append(message('ghi nhật ký giúp em', 'o1', OWNER_ID))
     await read_once()
@@ -258,6 +267,7 @@ async def run():
     record('CANARY: no working file is sent (no send-image at all)', CLI_LOG == [], CLI_LOG)
     record("no 'Gửi Zalo lỗi' line in the bot log", send_errors() == [], send_errors())
 
+    # Only images in the list (a draft in the brain, a preview in /tmp): still nothing leaves.
     clear()
     REPLY_BOX.update(
         text='Dạ vâng ạ', files=[path_at('attachments/draft.png'), str(OUTSIDE_DIR / 'preview.jpg')]
@@ -269,6 +279,7 @@ async def run():
         'and the text still goes out', [msg['text'] for msg in SENT_LOG] == ['Dạ vâng ạ'], SENT_LOG
     )
 
+    # The Agent embeds one image: that image, and only that one, is sent.
     clear()
     REPLY_BOX.update(text='Dạ mẫu đây ạ ![Mẫu A](attachments/a.jpg)', files=WRITTEN_FILES)
     INBOX_LOG.append(message('gửi anh mẫu A', 'o3', OWNER_ID))
@@ -284,6 +295,7 @@ async def run():
         SENT_LOG,
     )
 
+    # A customer chat (the bot's own read-only level) behaves exactly as before.
     clear()
     REPLY_BOX.update(text='Dạ mẫu đây ạ ![Mẫu A](attachments/a.jpg)', files=WRITTEN_FILES)
     INBOX_LOG.append(message('cho xem mẫu', 'k1'))

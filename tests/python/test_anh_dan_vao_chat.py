@@ -39,15 +39,20 @@ def record(label, passed, extra=''):
 main.cfgmod.gate_active = lambda: False
 
 
+# base_url must be an IP: with the login gate off, web_security restricts Host to stop DNS rebinding,
+# and TestClient's default "testserver" is not in the allowlist.
 http = TestClient(main.app, base_url='http://127.0.0.1')
 
 
+# A real 1x1 PNG, not an arbitrary string: the endpoint guesses the MIME type from the file
+# extension, and we want to check that the browser receives image/png, not just a 200.
 _PNG_BYTES = bytes.fromhex(
     '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4'
     '890000000a49444154789c6360000002000100fdff03fa0000000049454e44ae426082'
 )
 
 
+# Part 1: /upload returns a URL to view the file again, not only the path on disk.
 post_resp = http.post('/upload', files={'file': ('anh dán.png', _PNG_BYTES, 'image/png')})
 upload_json = post_resp.json()
 record('/upload nhận ảnh', post_resp.status_code == 200 and upload_json.get('ok'), upload_json)
@@ -63,6 +68,7 @@ record(
     upload_json.get('url'),
 )
 
+# A name with diacritics and a space must be encoded, otherwise the URL breaks at the space.
 record(
     'tên file có dấu được mã hoá trong url',
     ' ' not in str(upload_json.get('url', '')),
@@ -70,6 +76,7 @@ record(
 )
 
 
+# Part 2: /upload/raw serves back exactly that file.
 fetch_resp = http.get(upload_json['url'])
 record('/upload/raw trả về ảnh', fetch_resp.status_code == 200, fetch_resp.status_code)
 record('đúng byte của file đã tải lên', fetch_resp.content == _PNG_BYTES)
@@ -97,6 +104,8 @@ record(
 )
 
 
+# Part 3: after expiry the answer is 404, and that 404 is what lets the dashboard draw the "image
+# lost" frame.
 missing_resp = http.get('/upload/raw?name=khong-he-ton-tai-9f3.png')
 record(
     'file đã dọn -> 404 (không phải 500)', missing_resp.status_code == 404, missing_resp.status_code
@@ -107,6 +116,9 @@ import media_gc  # noqa: E402
 import time  # noqa: E402
 
 
+# Cleanup uses the same media_gc function the live system runs, then checks again, so the test does
+# not just trust an invented name. Moving the mtime back 10 days matches real life (a file sits for a
+# few days before the sweep passes), whereas max_age_days=0 never happens in practice and would prove nothing.
 os.utime(upload_json['staged'], (time.time() - 10 * 86400,) * 2)
 media_gc.sweep_staging(str(main.STAGING), max_age_days=3)
 refetch_resp = http.get(upload_json['url'])
@@ -117,6 +129,7 @@ record(
 )
 
 
+# Part 4: nothing may climb out of the staging folder.
 _attack_names = [
     '../config.json',
     '..%2Fconfig.json',
@@ -136,6 +149,7 @@ for label in _attack_names:
     )
 
 
+# Also at the pure-function layer, so the failure shows up as ValueError and not as a valid path.
 for label in ('../x', 'a/b', '..', '.', '', '  '):
     try:
         main._duong_staging(label)
@@ -144,12 +158,14 @@ for label in ('../x', 'a/b', '..', '.', '', '  '):
         record(f'_duong_staging({label!r}) từ chối đúng', True)
 
 
+# A valid name must still pass, otherwise the guard is too tight.
 _staged_path = main._duong_staging('paste-123.png')
 record(
     '_duong_staging nhận tên thường', _staged_path.parent == main.STAGING.resolve(), _staged_path
 )
 
 
+# Part 5, canary: nobody may remove `url` from /upload.
 _main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 record('CANARY: /upload còn trả trường url', '"url": "/upload/raw?name="' in _main_src)
 record(

@@ -38,6 +38,8 @@ if RUN_MODE not in ('dry', 'real') or not LEDGER_PATH or not Path(LEDGER_PATH).i
     sys.exit(3)
 CALL_CAPS = json.loads(os.environ.get('NAOTA_A5_PILOT_CAPS') or '{}')
 if RUN_MODE == 'dry':
+    # Dry mode must never touch a real model: also disable the judge engine and the team learning
+    # turn, which would otherwise slip past the tripwire. This has to be set before main is imported.
     os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
     os.environ['NAOTA_NO_REAL_REVIEW_ENGINE'] = '1'
     os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
@@ -63,6 +65,7 @@ def role_of(sys_prompt: str) -> str:
 if RUN_MODE == 'dry':
     SCRIPT_PATH = Path(os.environ.get('NAOTA_A5_PILOT_SCRIPT', ''))
 
+    # Reached only through the real path in the dry-tripwire case; touching it is logged and blocked.
     def _trap(sys_prompt, tag='resonance'):
         role_ledger.tripwire(role_of(sys_prompt))
         return None, {'blocked': 'dry_tripwire'}
@@ -87,6 +90,7 @@ if RUN_MODE == 'dry':
                 SCRIPT_PATH.write_text(
                     json.dumps(script_data, ensure_ascii=False), encoding='utf-8'
                 )
+            # A sleep step simulates an engine that hangs longer than the background phase time limit.
             if isinstance(step, dict) and step.get('sleep'):
                 await asyncio.sleep(float(step['sleep']))
                 return
@@ -112,6 +116,8 @@ if RUN_MODE == 'dry':
 else:
     main._resonance_engine = ledger_mod.wrap_factory(main._resonance_engine, role_ledger, role_of)
 
+# Second layer: the host's final verdict for the call that was just built. When the host reports
+# an error, the ledger row is downgraded too.
 resonance_mod.GoalDeps._ask = ledger_mod.wrap_ask(resonance_mod.GoalDeps._ask, role_ledger)
 
 print(f'[a5-pilot] mode={RUN_MODE} caps={CALL_CAPS} sổ đã gắn', file=sys.stderr)

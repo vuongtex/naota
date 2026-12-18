@@ -39,6 +39,9 @@ OTHER_DIR.mkdir(parents=True, exist_ok=True)
 GONE_DIR = str(Path(_STATE_DIR) / 'brains' / 'Deleted')
 
 
+# Part 1: the helper itself. The default brain can be written as the alias, an absolute path, a
+# path: prefix, or with a trailing slash; all are one brain, while a missing path must not be folded
+# into the default.
 record('alias and absolute path are the same brain', brain_ident.same_brain('brain', DEFAULT_DIR))
 record('path: prefix is understood', brain_ident.same_brain(f'path:{DEFAULT_DIR}', 'brain'))
 record('trailing slash is the same brain', brain_ident.same_brain(DEFAULT_DIR + '/', 'brain'))
@@ -53,6 +56,7 @@ record(
 record('main uses the same default brain', brain_ident.default_dir() == main._default_brain_dir())
 
 
+# Part 2: channel accounts filtered by brain.
 acct_abs, _ = channel_accounts.create_account(
     {'channel': 'telegram', 'token': '1:a', 'external_id': 'abs_bot', 'brain': DEFAULT_DIR}
 )
@@ -65,18 +69,19 @@ acct_other, _ = channel_accounts.create_account(
 a_free, _ = channel_accounts.create_account(
     {'channel': 'telegram', 'token': '4:d', 'external_id': 'free_bot'}
 )
-id_set = {a['id'] for a in channel_accounts.list_accounts(brain='brain')}
-record("account saved with the absolute path shows under 'brain'", acct_abs in id_set)
-record("account saved with the alias shows under 'brain'", acct_alias in id_set)
-record('unassigned account still shows everywhere', a_free in id_set)
-record("another brain's account stays hidden", acct_other not in id_set)
-id_set = {a['id'] for a in channel_accounts.list_accounts(brain=str(OTHER_DIR))}
+visible_ids = {account['id'] for account in channel_accounts.list_accounts(brain='brain')}
+record("account saved with the absolute path shows under 'brain'", acct_abs in visible_ids)
+record("account saved with the alias shows under 'brain'", acct_alias in visible_ids)
+record('unassigned account still shows everywhere', a_free in visible_ids)
+record("another brain's account stays hidden", acct_other not in visible_ids)
+visible_ids = {account['id'] for account in channel_accounts.list_accounts(brain=str(OTHER_DIR))}
 record(
     "other brain sees its own account, not the default's",
-    acct_other in id_set and acct_abs not in id_set and acct_alias not in id_set,
+    acct_other in visible_ids and acct_abs not in visible_ids and acct_alias not in visible_ids,
 )
 
 
+# Part 3: GET /chatbots?brain=... through the real endpoint.
 first_bot, create_err = chatbot_store.create_bot(
     {'name': 'Shop bot', 'agent_slug': 'cskh', 'brain': DEFAULT_DIR, 'account_ids': [acct_abs]}
 )
@@ -97,8 +102,12 @@ client = TestClient(app)
 
 
 def bots_for(brain):
-    r = client.get('/chatbots', params={'brain': brain})
-    return {bot['id'] for bot in r.json().get('bots', [])} if r.status_code == 200 else None
+    response = client.get('/chatbots', params={'brain': brain})
+    return (
+        {bot['id'] for bot in response.json().get('bots', [])}
+        if response.status_code == 200
+        else None
+    )
 
 
 listed = bots_for('brain')
@@ -126,6 +135,8 @@ record(
 )
 
 
+# Part 4: the agent-delete guard sees bots whichever way the agent's brain was written. Both bots
+# point at agent "cskh" of the default brain (stored there as the alias "brain").
 record(
     'bots_using_agent matches the alias against an absolute path',
     {bot['id'] for bot in chatbot_store.bots_using_agent(DEFAULT_DIR, 'cskh')}

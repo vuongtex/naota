@@ -348,6 +348,8 @@ def test_sessions_keep_and_clear_the_conversation(tmp_path):
     ), 'another engine ran a turn'
     assert not session_store.get_session(session_id)[sessions.AGY_THREAD_COLUMN]
 
+    # A new column would make the improvement trials refuse the sessions database, because their list of
+    # allowed columns is pinned.
     import improvement_trial_sql_context as trial_sql
 
     assert sessions.AGY_THREAD_COLUMN in trial_sql._SESSION_COLUMNS

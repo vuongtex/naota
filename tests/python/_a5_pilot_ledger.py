@@ -31,6 +31,8 @@ _STATUS_RE = re.compile(r'^[a-z][a-z_]{0,39}$')
 CURRENT_CALL = contextvars.ContextVar('a5_pilot_call', default=0)
 
 
+# Per-role call ledger persisted to disk, so the pilot can prove after the fact how many
+# model calls each role really made and how each one ended.
 class RoleLedger:
     def __init__(self, path, phase_caps: dict):
         self.path = Path(path)
@@ -74,6 +76,8 @@ class RoleLedger:
     def event(self, ledger_doc: dict, kind: str, **kw) -> None:
         ledger_doc['events'].append({'kind': kind, 'at': time.time(), 'pid': os.getpid(), **kw})
 
+    # A slot is booked on disk BEFORE the engine is built; a blocked role gets (0, reason) and
+    # must never reach the real model.
     def reserve(self, role: str) -> tuple:
         ledger_doc, problem = self.load()
         if problem:
@@ -112,6 +116,7 @@ class RoleLedger:
         self.write(ledger_doc)
         return call_no, ''
 
+    # Closing a call twice must change nothing, otherwise a late cleanup could overwrite the outcome.
     def settle(self, call_no: int, status: str, **kw) -> None:
         ledger_doc, problem = self.load()
         if problem or not _STATUS_RE.match(str(status)) or status == 'reserved':
@@ -124,6 +129,8 @@ class RoleLedger:
         if dirty:
             self.write(ledger_doc)
 
+    # Errors outrank an earlier success: the first error is kept, and an error is never upgraded
+    # back to ok or swapped for a different error.
     def mark_bad(self, call_no: int, status: str, **kw) -> None:
         if status in ('ok', 'reserved') or not _STATUS_RE.match(str(status)):
             return
@@ -156,6 +163,8 @@ class RoleLedger:
             self.write(ledger_doc)
 
 
+# Mirrors the host's rule for the final text frame (empty, too long, or a login-failure
+# message counts as an error), so the pilot judges a call the same way production does.
 def host_text_verdict(text: str) -> str:
     t = str(text or '')
     if not t.strip():
@@ -177,6 +186,8 @@ def host_text_verdict(text: str) -> str:
     return 'ok'
 
 
+# Wraps one call's engine and applies the host's failure rules to every frame it yields.
+# Every outcome counts against the budget; any outcome other than ok closes the ledger.
 class Counted:
     def __init__(self, inner, ledger: RoleLedger, call_no: int, text_verdict=host_text_verdict):
         object.__setattr__(self, 'inner', inner)
@@ -248,6 +259,7 @@ class Counted:
             fail('no_final')
 
 
+# Reserve first, build second: a blocked role must not call real_factory at all.
 def wrap_factory(real_factory, ledger: RoleLedger, role_of, text_verdict=host_text_verdict):
     def factory(system_prompt, tag='resonance'):
         role = role_of(system_prompt)
@@ -276,6 +288,8 @@ def wrap_factory(real_factory, ledger: RoleLedger, role_of, text_verdict=host_te
     return factory
 
 
+# Second layer: the host's final verdict can still be a failure after the engine looked fine,
+# and that must downgrade the ledger row of the call that was just built.
 def wrap_ask(orig_ask, ledger: RoleLedger):
     async def ask(self, system_prompt, prompt):
         call_token = CURRENT_CALL.set(0)
@@ -320,6 +334,8 @@ def ledger_counts(ledger_doc: dict) -> dict:
     }
 
 
+# Which branch actually happened, read from the store and the ledger rather than forced by the
+# runner; equivalent signals (host refunds a call, engine blocked) map to the same branch.
 def classify(
     status: str,
     verdicts: list,
@@ -364,6 +380,8 @@ BRANCH_RULES = {
 EXIT_CODES = {'pending_content_review': 0, 'business_incomplete': 2}
 
 
+# Verdict comes only from end evidence, with the same rule for real and dry runs. A missing
+# field means "not accepted" (fail closed), never an inferred pass.
 def decide_acceptance(run_report: dict, fails: list, mode: str) -> tuple:
     why = []
     started = bool(run_report.get('phase_B_started'))
@@ -457,6 +475,7 @@ _SECRET_RE = re.compile(
 )
 
 
+# Keys and tokens must not leak from sandbox logs into the evidence folder.
 def redact(text: str) -> str:
     return _SECRET_RE.sub('<redacted>', str(text or ''))
 
@@ -465,6 +484,7 @@ def _sha_bytes(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+# Long-path form on Windows so deep evidence folders do not hit the 260 character limit.
 def _xp(p) -> str:
     path_text = os.path.abspath(str(p))
     if os.name == 'nt' and not path_text.startswith('\\\\?\\'):
@@ -472,6 +492,8 @@ def _xp(p) -> str:
     return path_text
 
 
+# Copy the evidence needed for review into a NEW folder, never overwriting anything. `fault`
+# lets tests simulate a copy failure for a given item.
 def preserve_sandbox(src_root: Path, dest_root: Path, required=(), fault=None) -> dict:
     import tempfile
 
@@ -506,6 +528,7 @@ def preserve_sandbox(src_root: Path, dest_root: Path, required=(), fault=None) -
         with open(_xp(d), 'xb') as handle:
             handle.write(data)
 
+    # SQLite cannot use the long-path form, so back up to a short temp file and copy the bytes.
     def sqlite_copy(name):
         src = src_root / 'state' / name
 
@@ -565,6 +588,8 @@ def preserve_sandbox(src_root: Path, dest_root: Path, required=(), fault=None) -
     return {'ok': all(it['ok'] for it in results), 'dest': str(dest), 'items': results}
 
 
+# Only a real, fully technical pass with preserved evidence and a report folder outside the
+# sandbox may be cleaned up; in every other case keep it for post-mortem.
 def may_delete_sandbox(
     mode: str, acceptance: str, preserve: dict, src_root: Path, out_dir: Path
 ) -> bool:
@@ -587,10 +612,13 @@ DRY_FAULTS = {
 }
 
 
+# Dry-run only: injects a write failure in the finishing phase for the named scenario.
 def dry_fault(mode: str, scen: str):
     return DRY_FAULTS.get(scen) if mode == 'dry' else None
 
 
+# Writes the final record and settles the verdict by whether the write succeeded, so a report
+# that could not be saved cannot be reported as a pass.
 def finalize_record(
     run_report: dict,
     mode: str,
@@ -695,6 +723,8 @@ def finalize_record(
     return not retain
 
 
+# Runs before any model call can happen: HEAD must be the approved SHA and the tree fully clean,
+# otherwise the evidence would not describe the code that was approved.
 def preflight_source(root: Path, approved_sha: str) -> dict:
     out = {'ok': False, 'approved': approved_sha or '', 'head': '', 'dirty': None, 'why': ''}
     try:

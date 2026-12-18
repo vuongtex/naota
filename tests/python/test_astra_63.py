@@ -89,6 +89,7 @@ assert usage_parsers.cost_or_none('gpt-6.3-unknown', 1_000_000, 1_000_000, price
 assert usage_parsers.cost_or_none('gpt-4o-mini', 1_000_000, 1_000_000, price_table) == 0.75
 
 
+# The savings card on the dashboard has to use the same input rate as the Usage page.
 price_row = next(
     ast.literal_eval(stmt.value)
     for stmt in ast.parse((SERVER / 'main.py').read_text()).body

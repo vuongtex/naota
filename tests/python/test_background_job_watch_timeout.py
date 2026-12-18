@@ -41,6 +41,7 @@ if os.name == 'nt':
 WORK_DIR = tempfile.mkdtemp(prefix='naota-ttn-timeout-wd-')
 
 
+# Fake CLI engine: has its own session, starts `cmdline` in the background, then exits.
 def engine_leaves(cmdline: str) -> int:
     proc = subprocess.Popen(
         ['sh', '-c', '(' + cmdline + ') &\nexit 0'],
@@ -72,6 +73,7 @@ def wait_group_dead(pgid: int, secs: float = 3.0) -> bool:
     return False
 
 
+# Case 1: past the watch time the job can still be stopped, and the stop is reported.
 job = adopt_job('chat:svc:1', 'web:svc', 'sleep 60')
 record('the left-behind process is adopted', bool(job), job)
 timed_out = run_timeout(job)
@@ -93,6 +95,7 @@ record(
 record('nothing is left running', bg_mod.dang_chay('web:svc') == [])
 
 
+# Case 2: a group that is gone after the watch time no longer reads as still running.
 job = adopt_job('chat:gone:1', 'web:gone', 'sleep 60')
 run_timeout(job)
 os.killpg(job['pgid'], 9)
@@ -102,6 +105,7 @@ record('the recent list marks it gone, not still running', states.get(job['id'])
 record('stopping a gone job answers None', bg_mod.huy(job['id']) is None)
 
 
+# Case 3: a live pgid that is no longer the watched group (the number was reused) is never stopped.
 job = adopt_job('chat:reuse:1', 'web:reuse', 'sleep 60')
 run_timeout(job)
 bg_mod._VIEC[job['id']]['ids'] = ['1:0']
@@ -110,6 +114,8 @@ record('that group keeps running', bg_mod.nhom_con_song(job['pgid']))
 os.killpg(job['pgid'], 9)
 
 
+# Case 3b: without /proc (macOS) the fingerprint has no start time, so a reused pgid's leader would
+# match on pid alone; stopping must still be refused.
 job = adopt_job('chat:mac:1', 'web:mac', 'sleep 60')
 run_timeout(job)
 _orig_members = bg_mod._thanh_vien
@@ -126,6 +132,8 @@ os.killpg(job['pgid'], 9)
 wait_group_dead(job['pgid'])
 
 
+# Case 4: a job unwatched before the fingerprint existed is never stopped blindly, and never reported
+# as gone while it is alive.
 job = adopt_job('chat:old:1', 'web:old', 'sleep 60')
 run_timeout(job)
 bg_mod._VIEC[job['id']].pop('ids', None)

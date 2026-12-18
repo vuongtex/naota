@@ -29,6 +29,7 @@ foo_dir.mkdir(parents=True)
 (foo_dir / 'n.md').write_text('hi', encoding='utf-8')
 
 
+# Deleting Foo with a matching confirmation: it goes to the trash plus a tombstone, and leaves the brains list.
 del_foo = asyncio.run(main.delete_brain(name='Foo', confirm='Foo'))
 record('xóa Foo trả ok', isinstance(del_foo, dict) and del_foo.get('ok'))
 record('Foo biến khỏi brains', not foo_dir.exists())
@@ -39,6 +40,7 @@ trash_dir = Path(cfgmod.STATE_DIR) / 'brain-trash'
 record('Foo nằm trong thùng rác', trash_dir.is_dir() and len(list(trash_dir.glob('Foo__*'))) == 1)
 
 
+# The default brain cannot be deleted.
 del_default = asyncio.run(main.delete_brain(name='Brain Default', confirm='Brain Default'))
 record(
     'chặn xóa não mặc định', hasattr(del_default, 'status_code') and del_default.status_code == 400
@@ -47,6 +49,7 @@ record(
 
 bar_dir = BRAINS_DIR / 'Bar'
 bar_dir.mkdir(parents=True)
+# A wrong confirmation blocks the delete.
 del_bad = asyncio.run(main.delete_brain(name='Bar', confirm='sai'))
 record('confirm sai -> chặn, Bar còn nguyên', hasattr(del_bad, 'status_code') and bar_dir.exists())
 
@@ -54,6 +57,9 @@ record('confirm sai -> chặn, Bar còn nguyên', hasattr(del_bad, 'status_code'
 roll_dir = BRAINS_DIR / 'Roll'
 roll_dir.mkdir(parents=True)
 (roll_dir / 'n.md').write_text('hi', encoding='utf-8')
+# Atomicity: if write_tombstone fails AFTER move_to_trash succeeded, the move must be ROLLED BACK (the
+# brain returns to brains). A brain that is gone without a tombstone is the state we refuse, because it
+# can be resurrected by mistake.
 _real_write = git_brain_mod.write_tombstone
 
 
@@ -76,6 +82,7 @@ record(
 )
 
 
+# /brains/new removes the tombstone of the same name (re-creating Foo).
 git_brain_mod.write_tombstone(str(BRAINS_DIR), 'Foo')
 r4 = asyncio.run(main.new_brain(name='Foo'))
 record(

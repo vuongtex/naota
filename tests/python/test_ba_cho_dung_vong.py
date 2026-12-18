@@ -42,6 +42,7 @@ def record(label, passed, extra=''):
         _failures.append(label)
 
 
+# Part 1: a shared SSL context, so each call does not rebuild one on the event loop.
 import httpx  # noqa: E402
 import ssl_shared  # noqa: E402
 
@@ -81,6 +82,7 @@ record(
 )
 
 
+# Part 2: the graph watcher runs on its own thread.
 import main  # noqa: E402
 from routes import graph as graph_routes  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
@@ -94,6 +96,7 @@ vault_dir = tempfile.mkdtemp(prefix='naota-bachodung-vault-')
 note_path = os.path.join(vault_dir, 'moi.md')
 
 
+# Stands in for watchfiles.watch: slow to start (a big brain), then reports one new note.
 def fake_watch(*paths, stop_event=None, watch_filter=None, **kw):
     observed['thread'] = threading.current_thread().name
     time.sleep(0.8)
@@ -108,6 +111,8 @@ def fake_watch(*paths, stop_event=None, watch_filter=None, **kw):
 watchfiles.watch = fake_watch
 
 
+# The watcher is shared and lingers after its last socket (see test_graph_shared_watch.py); 0 here so
+# closing the screen still stops it, as checked below.
 graph_routes._WATCH_LINGER_S = 0
 main.cfgmod.gate_active = lambda: False
 client = TestClient(main.app)

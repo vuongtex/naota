@@ -45,6 +45,7 @@ RESOURCE_URL = 'https://mcp.asana.com/v2'
 REDIRECT_URI = 'https://naota.example/connect/oauth/callback'
 
 
+# Part 1: the catalog card.
 cat = {
     item['id']: item
     for item in json.loads((ROOT / 'system' / 'mcp-catalog.json').read_text(encoding='utf-8'))[
@@ -115,6 +116,7 @@ record(
 )
 
 
+# Part 2: the sign-in flow, run against a fake network.
 class FakeResp:
     def __init__(self, status=200, body=None):
         self.status_code, self._body, self.headers = status, body or {}, {}
@@ -205,6 +207,8 @@ async def flow():
             refresh_posts,
         )
 
+    # Canary: an explicit card without `resource` (Google) must still send none, so adding Asana's
+    # audience binding did not leak into other connectors.
     g, add_err = mcp_store.add_connection(
         'google-calendar', {'fields': {'client_id': 'g-1', 'client_secret': 'g-s'}}
     )

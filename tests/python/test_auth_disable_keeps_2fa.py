@@ -35,12 +35,15 @@ def record(label, passed):
         _failures.append(label)
 
 
+# The browser on the machine itself: loopback address, no forwarding header.
 client = TestClient(main.app, client=('127.0.0.1', 50000), base_url='http://localhost:7777')
 PASSWORD = 'matkhau123'
 TOTP_SECRET = totp.sinh_secret()
 RECOVERY = totp.sinh_ma_khoi_phuc()
 
 
+# A code the server accepts right now: the used-step mark is rewound and the current step returned.
+# Codes are single use, so a test that signs in more than once within 30 seconds needs this.
 def fresh_code():
     step = totp.buoc_hien_tai()
     cfg_mod.totp_set(secret=None, last_step=step - 2)
@@ -67,6 +70,7 @@ def post_disable(**data):
     return client.post('/auth/disable', data=data, headers=data.pop('_headers', None) or {})
 
 
+# Part 1: what the disable call asks for (password, plus the code when 2FA is on).
 set_account_with_2fa()
 resp = post_disable()
 record('no password -> 401', resp.status_code == 401)
@@ -88,9 +92,12 @@ record(
 )
 
 
+# An API token never turns login off, not even a full one: only a browser session may.
 tok = cfg_mod.create_api_token('t', 'full')['token']
 _cookie_jar = dict(client.cookies)
 client.cookies.clear()
+# Part 2: never from a machine reachable from outside (proxy or tunnel headers, a public server, a
+# LAN device).
 resp = client.post(
     '/auth/disable',
     data={'password': PASSWORD, 'code': fresh_code()},
@@ -129,6 +136,7 @@ resp = lan_client.post('/auth/disable', data={'password': PASSWORD, 'code': fres
 record('from another device on the LAN -> 403', resp.status_code == 403 and cfg_mod.auth_enabled())
 
 
+# Part 3: the real thing, and 2FA survives it.
 resp = post_disable(password=PASSWORD, code=fresh_code())
 record('password + code on the machine itself -> ok', resp.json().get('ok') is True)
 settings_now = cfg_mod.read_settings()
@@ -143,6 +151,7 @@ record(
 )
 
 
+# Setting a password again brings 2FA back into force.
 resp = client.post('/auth/setup', data={'username': 'admin', 'password': PASSWORD})
 record('setup again -> ok', resp.json().get('ok') is True)
 record(
@@ -161,11 +170,13 @@ resp = client.post(
     '/auth/login', data={'username': 'admin', 'password': PASSWORD, 'code': fresh_code()}
 )
 record('sign in again with a code', resp.json().get('ok') is True)
+# A recovery code also works, and is spent.
 resp = post_disable(password=PASSWORD, code=RECOVERY[0])
 record('recovery code accepted to turn login off', resp.json().get('ok') is True)
 record('and that recovery code is spent', cfg_mod.totp_recovery_left() == len(RECOVERY) - 1)
 
 
+# NAOTA_ADMIN_PASSWORD creating the account at boot must not drop the kept 2FA either.
 os.environ['NAOTA_ADMIN_PASSWORD'] = 'envpass123'
 record('env admin is created', cfg_mod.provision_admin_from_env() == 'created')
 record(
@@ -175,10 +186,12 @@ record(
 os.environ.pop('NAOTA_ADMIN_PASSWORD', None)
 
 
+# Turning 2FA off for real still works and still wipes it.
 cfg_mod.totp_tat()
 record('totp_tat still turns 2FA off', not cfg_mod.totp_enabled() and cfg_mod.kept_totp() == {})
 
 
+# Part 4: source canaries on the disable route.
 _main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 _route_src = _main_src[_main_src.index('@app.post("/auth/disable")') :]
 _route_src = _route_src[: _route_src.index('\n@app.')]

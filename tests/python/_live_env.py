@@ -26,6 +26,7 @@ from pathlib import Path
 SCRUBBED_FLAG = 'NAOTA_TEST_ENV_SCRUBBED'
 
 
+# Folders that hold the owner's data. Kept only when a test pointed them into the temp folder.
 DATA_DIR_VARS = (
     'NAOTA_STATE_DIR',
     'BRAINS_DIR',
@@ -35,6 +36,7 @@ DATA_DIR_VARS = (
 )
 
 
+# Settings of the deployed machine. A test that needs one sets it itself.
 DEPLOY_SETTINGS = (
     'NAOTA_ADMIN_PASSWORD',
     'NAOTA_ADMIN_USER',

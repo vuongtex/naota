@@ -53,6 +53,7 @@ def make_turn(*items):
     return turn_text
 
 
+# Part 1: the rule. The lead-in bound is the same one Codex uses.
 record("the bound is Codex's", turn_lead_in.LEAD_IN_MAX == claude_cli.CODEX_LEAD_IN_MAX)
 record(
     'a lead-in before a tool call is left out',
@@ -90,6 +91,7 @@ record(
 record('nothing streamed: the final as it is', turn_lead_in.TurnText().answer('Dạ') == 'Dạ')
 
 
+# Parts 2 and 3: real bot turns.
 import chatbot_runtime  # noqa: E402
 
 chatbot_runtime.wire(
@@ -110,6 +112,7 @@ BOT = {
 }
 
 
+# What each fake engine sends in this turn, in its own event shape.
 CLAUDE_FRAMES = [
     {'type': 'text', 'content': LEAD_TEXT},
     {'type': 'tool_call', 'name': 'mcp__naota__naota_calendar', 'input': {}},
@@ -188,6 +191,7 @@ def run_turn(prov, run_level, events, bot=True, sess=None):
     return result, sess
 
 
+# Part 2: a bot with tools below "full", on Claude Code.
 for run_level in ('auto', 'read_docs'):
     result, sess = run_turn('anthropic-cli', run_level, CLAUDE_FRAMES)
     reply_text = result.get('text') if isinstance(result, dict) else result
@@ -204,6 +208,7 @@ for run_level in ('auto', 'read_docs'):
     )
 
 
+# Part 3: a bot at "full", on the owner's engine branches.
 for prov in ('grok-cli', 'antigravity-cli'):
     result, _ = run_turn(prov, 'full', CLI_FRAMES)
     reply_text = result.get('text') if isinstance(result, dict) else result
@@ -226,6 +231,7 @@ record(
 )
 
 
+# Part 4: the owner's own chat and a turn without a tool call.
 result, _ = run_turn('grok-cli', '', CLI_FRAMES, bot=False)
 record(
     "the owner's own chat keeps the whole text",

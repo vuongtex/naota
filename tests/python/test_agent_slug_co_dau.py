@@ -62,6 +62,7 @@ client = TestClient(main.app, base_url='http://127.0.0.1:8080')
 brain_q = quote(str(BRAIN_DIR), safe='')
 
 
+# Read: an assistant whose file name has diacritics must open.
 resp = client.get(f"/agents/get?slug={quote('mây-work')}&brain={brain_q}")
 record(
     'GET /agents/get đọc được trợ lý tên có dấu',
@@ -78,12 +79,14 @@ record(
 )
 
 
+# Export works for the same name.
 resp = client.get(f"/export?kind=agent&slug={quote('mây-work')}&brain={brain_q}&deps=0")
 record(
     'xuất được trợ lý tên có dấu',
     resp.status_code == 200 and resp.content[:2] == b'PK',
     (resp.status_code, resp.text[:120]),
 )
+# Delete works for the same name.
 resp = client.post('/agents/delete', data={'slug': 'mây-work', 'brain': str(BRAIN_DIR)})
 record(
     'xoá được trợ lý tên có dấu',
@@ -92,6 +95,7 @@ record(
 )
 
 
+# Escaping the agents folder is still refused: path separators, empty, leading dash or dot, drive colon.
 for bad_slug in ('../x', 'a/b', '..\\x', 'a\\b', '', '-x', '.hidden', 'x:y'):
     record(f'chặn slug {bad_slug!r}', not skill_router.valid_file_slug(bad_slug))
 record(
@@ -100,6 +104,7 @@ record(
 )
 
 
+# Creating a new assistant: the file name is ASCII, even though the display name has diacritics.
 resp = client.post(
     '/agents', data={'name': 'Đội Mây Work', 'role': 'vai', 'prompt': 'p', 'brain': str(BRAIN_DIR)}
 )

@@ -65,6 +65,8 @@ def run(coro):
     return asyncio.run(coro)
 
 
+# Section 1: the unique index is partial per reason_ref, and a ref can be retried after a call was
+# refunded, interrupted or ended in error.
 ceiling(None)
 work_dir, core_store = fresh_ledger('unique')
 call_ledger = ledger_mod.CallLedger(core_store)
@@ -105,6 +107,7 @@ record(
 )
 
 
+# Section 2: the ceiling counts in exactly one place, never twice (a refunded call counts 0).
 work_dir, core_store = fresh_ledger('count')
 call_ledger = ledger_mod.CallLedger(core_store)
 with core_store._Tx(core_store) as c:
@@ -136,6 +139,7 @@ record(
 )
 
 
+# Section 3: a 20% reserve is held back, and a ceiling of N holds exactly at the edge.
 work_dir, core_store = fresh_ledger('reserve')
 call_ledger = ledger_mod.CallLedger(core_store)
 ceiling(10)
@@ -181,6 +185,7 @@ record(
 ceiling(None)
 
 
+# Section 4: threads and two separate store connections must not be able to exceed the ceiling.
 work_dir, core_store = fresh_ledger('concurrent')
 gs2 = store_mod.GoalStore(work_dir / 'resonance.sqlite3')
 ceiling(25)
@@ -216,6 +221,7 @@ record(
 ceiling(None)
 
 
+# Section 5: team turns through the real runner with a fake engine (no model call).
 class Fake:
     def __init__(self, core_store):
         self.calls, self.seen_rows, self.gs = [], [], core_store
@@ -282,6 +288,7 @@ record(
 )
 
 
+# Full ceiling: the team turn is refunded, its cap is server_ceiling and the engine is never called.
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('turn-cap')
 ceiling(2)
 call_ledger = ledger_mod.CallLedger(core_store)
@@ -313,6 +320,7 @@ record(
 )
 
 
+# A work step is blocked by server_ceiling the same way.
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('step-cap')
 ceiling(0)
 job = runner.submit(team_ctx['team_id'], 'Việc', as_job=True, client_msg_id='j1')
@@ -333,6 +341,7 @@ record(
 ceiling(None)
 
 
+# A failure of the shared store while settling must not break the team turn.
 class BadSettle(ledger_mod.TeamCeiling):
     def settle(self, *a, **k):
         raise RuntimeError('kho chung hỏng')
@@ -359,6 +368,8 @@ row = ledger_mod.CallLedger(core_store).rows()[0]
 record('đối soát sau đó sửa dòng sổ theo lượt nhóm (ok)', row['status'] == 'ok', (turn_out, row))
 
 
+# The shared store failing at RESERVE time while the server has a ceiling: the turn is refunded and
+# the engine is not called.
 class BadReserve(ledger_mod.TeamCeiling):
     def reserve(self, *a, **k):
         raise RuntimeError('kho chung khoá')
@@ -389,6 +400,7 @@ record(
 )
 
 
+# Section 6: reconciliation of missing and surplus mirror rows.
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('reconcile')
 TC = runner.ceiling
 call_ledger = ledger_mod.CallLedger(core_store)
@@ -460,6 +472,8 @@ record(
 )
 
 
+# Section 6b: a team turn is not refunded just by age; there is a 120 second grace window (design
+# 9.1, corrected after the second T1 review round).
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('no-age')
 TC = runner.ceiling
 call_ledger = ledger_mod.CallLedger(core_store)
@@ -533,6 +547,7 @@ record(
 )
 
 
+# Section 7: a restart between reserve and settle.
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('restart')
 TC = runner.ceiling
 a = team_db.reserve_turn(team_ctx['team_id'], None, None, 'lan', 'leader_reply')
@@ -546,6 +561,7 @@ TC.reserve(
 team_db.mark_engine(b, 'fake', 'm')
 TC.mark(b, 'fake', 'm')
 
+# "Process died": reopen the store and let a fresh runner recover.
 gs2 = store_mod.GoalStore(core_store.path)
 tm2 = team_store.TeamStore(team_db.path)
 r2 = TR.TeamRunner(
@@ -574,6 +590,7 @@ record(
 )
 
 
+# Section 8: the life cycle of wake reasons (claim, settle, supersede, retry, remove source).
 work_dir, core_store = fresh_ledger('reasons')
 wake_reasons = ledger_mod.WakeReasons(core_store)
 call_ledger = ledger_mod.CallLedger(core_store)
@@ -634,6 +651,8 @@ record(
 )
 record('dòng sổ lượt chốt ok', call_ledger.get(cl['call_id'])['status'] == 'ok')
 
+# A failure while a newer pending reason exists: the sources move to the pending one, the larger
+# attempt count is kept and the old reason becomes superseded.
 cl2 = wake_reasons.claim(new_pending, try_busy=lambda: True)
 wake_reasons.add_source('ag_a', 'dm:ag_a', 'reaction_review', 'rx:dm:7', 'g7')
 newer_wake = wake_reasons.reasons(agent_key='ag_a', context_ref='dm:ag_a', status='pending')[0][
@@ -654,6 +673,7 @@ record(
 )
 record('lượt lỗi sau mốc engine vẫn tính', call_ledger.get(cl2['call_id'])['status'] == 'error')
 
+# After the maximum number of attempts the reason becomes failed (shown, the owner presses retry).
 for idx in range(5):
     claim_result = wake_reasons.claim(newer_wake, try_busy=lambda: True)
     if claim_result['outcome'] != 'claimed':
@@ -674,6 +694,7 @@ record(
     and wake_reasons.get(newer_wake)['attempt'] == 0,
 )
 
+# A refunded turn (the model was never called) must not cost an attempt.
 claim_result = wake_reasons.claim(newer_wake, try_busy=lambda: True)
 wake_reasons.settle(newer_wake, 'refunded')
 record(
@@ -683,6 +704,7 @@ record(
     and call_ledger.get(claim_result['call_id'])['status'] == 'refunded',
 )
 
+# A full ceiling: the claim is refused without costing an attempt, and the busy lock is released.
 ceiling(0)
 rel = []
 q = wake_reasons.claim(newer_wake, try_busy=lambda: True, release_busy=lambda: rel.append(1))
@@ -731,6 +753,7 @@ record(
 )
 
 
+# Review T2 P2-1: the owner changes or removes a reaction while the review turn is running.
 work_dir, core_store = fresh_ledger('claimed-change')
 wake_reasons = ledger_mod.WakeReasons(core_store)
 r1 = wake_reasons.add_source('ag_c', 'dm:ag_c', 'reaction_review', 'rx:dm:1', 'dm:s:9:owner')
@@ -761,6 +784,8 @@ record(
 )
 
 
+# Review T2 P3: an empty reason settles as truly superseded, and the busy lock does not leak when
+# the store fails.
 work_dir, core_store = fresh_ledger('claim-p3')
 wake_reasons = ledger_mod.WakeReasons(core_store)
 e = wake_reasons.add_source('ag_e', 'dm:ag_e', 'reaction_review', 'rx:dm:50')
@@ -797,6 +822,7 @@ record(
 )
 
 
+# Review T2 P3: an unexpected store error while claiming a reason still releases the busy lock.
 work_dir, core_store = fresh_ledger('claim-leak')
 wake_reasons = ledger_mod.WakeReasons(core_store)
 rid_l = wake_reasons.add_source('ag_l', 'dm:ag_l', 'reaction_review', 'rx:dm:900')
@@ -824,6 +850,7 @@ record(
 )
 
 
+# Review T2 P2-3: A5's path that enables a reviewer records resumed_at.
 work_dir, core_store = fresh_ledger('reviewer-enable')
 own = store_mod.Principal('owner', 'owner', 'brainX')
 mk = core_store.agent_register(own, 'maker')
@@ -850,6 +877,7 @@ record(
 )
 
 
+# Review T2 P1: an upgrade must not count the old team-turn history against the ceiling.
 ceiling(20)
 work_dir = TEMP / 'upgrade-history'
 work_dir.mkdir()
@@ -935,6 +963,8 @@ record('mốc t2_migrated_at ghi một lần, mở lại kho không ghi đè', m
 ceiling(None)
 
 
+# Reconciliation has a row limit per pass and resumes from the previous mark, so it does not load
+# the whole table every 60 seconds.
 core_store, session_store, task_db, team_db, fake_engine, runner, team_ctx = world('batch')
 ids = []
 for idx in range(5):

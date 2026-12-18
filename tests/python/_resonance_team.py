@@ -48,6 +48,8 @@ class Clock:
         return self.t
 
 
+# Fake engine for one role. `script` is the list of replies in order (the last one repeats when it
+# runs out). A dict {"error": ...} emits an error event; "raise" fails while building the engine.
 class Engine:
     def __init__(self, *script):
         self.script, self.queries, self.prompts, self.max_wall_s = (
@@ -99,6 +101,7 @@ async def _notes(goal, note_kind, text, card=''):
     return True
 
 
+# One store, one brain, two enabled assistants, with the maker/reviewer pair the test picks.
 class Team:
     def __init__(self, state: Path, member_name: str, pair: bool = True):
         self.brain = str(Path(tempfile.mkdtemp(prefix=f'brain-a5-{member_name}-')).resolve())
@@ -107,6 +110,8 @@ class Team:
         self.name = member_name
         self.store = store_mod.GoalStore(state / f'{member_name}.sqlite3')
 
+        # Drops the fixed reviewer for NEW goals. These A5 tests rebuild old-style goals (with a team) so the
+        # old review path stays covered; the old behaviour has its own test in test_review_removed_0142.py.
         self.store.attach_reviewer_teams = True
         self.maker = agent_helper.enable(self.store, self.brain, MAKER)
         self.reviewer = agent_helper.enable(self.store, self.brain, REVIEWER)
@@ -143,6 +148,7 @@ class Team:
             notify=_notes,
         )
 
+    # Reopens the store, which simulates a process restart.
     def reopen(self):
         self.store = store_mod.GoalStore(self.state / f'{self.name}.sqlite3')
         self.store.attach_reviewer_teams = True
@@ -209,6 +215,8 @@ class Team:
             agent_helper.approve(self.store, self.brain, g.id)
         return g
 
+    # A chat turn of the maker agent through the real A4 path: edits the goal (new revision, with a
+    # handoff), submits a deliverable, ends the turn, then does the end-of-turn handoff.
     def chat_update(self, g, content, understanding='Bản tóm tắt cuộc họp, bản sửa trong chat'):
         import turn_context
 
@@ -255,6 +263,8 @@ class Team:
     def tick(self):
         return asyncio.run(resonance_mod.tick(self.store, self.clock(), lambda bid: self.deps()))
 
+    # Wakes the scheduler until nothing is due (at most n times); `step` moves the clock each round
+    # so retry backoff can elapse.
     def run(self, g, n=12, step=0.0):
         for _ in range(n):
             wake_list = [x for x in self.store.wakes(self.owner, g.id) if x['kind'] == 'work']

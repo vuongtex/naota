@@ -148,6 +148,7 @@ class ChainTests(unittest.TestCase):
         self.assertEqual(list(aux_engine._COOLDOWN), [])
 
 
+# Stands in for the real plan link: the router recognises a plan link by its class name.
 class CodexCLI(Link):
     def __init__(self, events=None):
         super().__init__(None, events=events)
@@ -160,6 +161,9 @@ class GrokCLI(CodexCLI):
 LIMIT_MSG = "You've hit your usage limit. Upgrade to Pro or try again at 8:42 AM."
 
 
+# Issue 1334: a background job refused for plan quota must turn the usage ring red, as a refused chat
+# turn does. Before, only the chat path recorded it, so background work could run a plan dry while
+# the ring stayed green.
 class PlanLimitTests(unittest.TestCase):
     def setUp(self):
         aux_engine._COOLDOWN.clear()

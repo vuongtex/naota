@@ -24,6 +24,8 @@ class GateClosed(Exception):
     pass
 
 
+# Records check results and owns the cost gate. A technical failure (host or runner) and a
+# contract failure (script mismatch) both close the gate.
 class Checks:
     def __init__(self, echo=print):
         self.log, self.fails, self.contract, self.echo = [], [], [], echo
@@ -46,6 +48,8 @@ class Checks:
             )
 
 
+# The real Naota server of the checkout. start() passes the cost gate before spawning;
+# kill() does not, because stopping must always be allowed.
 class Server:
     def __init__(
         self, *, root, port, base, env0, phase_ceiling, checks, cli='', popen=None, health=None
@@ -128,6 +132,8 @@ class Server:
             time.sleep(2)
 
 
+# One chat turn: cost gate first, then a ledger slot BEFORE sending. An error or a timeout still
+# counts and is never retried; unclear outcomes close the gate instead of resending.
 def chat_turn(checks, ledger, label, send):
     checks.require(f'gửi tin chat {label}')
     if not ledger.reserve(label):
@@ -166,6 +172,7 @@ def chat_turn(checks, ledger, label, send):
     return reply, status
 
 
+# Simulates the user pressing the accept button for one criterion through the API.
 def accept(checks, http, goal_id, view, criterion, tag='pilot3'):
     checks.require(f"bấm Đạt yêu cầu cho {criterion.get('id')}")
     return http(
@@ -200,6 +207,8 @@ def outbox_rows(raw_rows) -> list:
     return collected
 
 
+# The notice for exactly this stage must reach exactly this session; an earlier revision or a
+# different session does not count.
 def stage_notice(rows, session_reports, goal_id, kind, revision) -> tuple:
     wanted = [
         row
@@ -224,6 +233,9 @@ def stage_notice(rows, session_reports, goal_id, kind, revision) -> tuple:
     return True, f'{len(wanted)} tin {kind} của revision {revision} có trong phiên, có biên nhận'
 
 
+# Keep every background output of a goal verbatim so a reviewer can read it later. If any copy
+# fails, or an action reports success but the file is missing, return ok=False so the runner
+# KEEPS the sandbox.
 def preserve_work_outputs(store, principal, goal_id, deliv, out_path, preserve):
     import os as _os
     from pathlib import Path as _P
@@ -293,6 +305,7 @@ def preserve_work_outputs(store, principal, goal_id, deliv, out_path, preserve):
     }, ok
 
 
+# Receipt contract for every background work turn; a missing field is never treated as correct.
 def work_receipt_ok(receipt, expected: dict) -> tuple:
     row = receipt or {}
     engine_state = row.get('engine') or {}
@@ -319,6 +332,8 @@ def work_receipt_ok(receipt, expected: dict) -> tuple:
     return True, 'đúng engine đã duyệt, không gọi công cụ'
 
 
+# Contract for a stage that has a chat adoption note: tells a useless redo apart from real
+# progress.
 def adoption_contract(acts, ceiling_left, expected: dict) -> tuple:
     if not acts:
         return True, 'bản tiếp nhận đủ phần khách quan: không có lượt việc nền viết lại'

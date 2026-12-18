@@ -65,6 +65,9 @@ def check(name, cond, extra=''):
         fails.append(name)
 
 
+# Runs all gathered background work, including work spawned by background work, then waits for the
+# runner's own jobs. With `tolerate`, an error in one job (for example sending to a closed
+# websocket) is swallowed the way a real event loop treats a background task; the errors are returned.
 def drain(tolerate=False):
     collected_errors = []
 
@@ -103,6 +106,8 @@ def new_team(name, members=('lan', 'minh', 'hoa'), leader='lan'):
     return team, {member['slug']: member['agent_key'] for member in team['members']}
 
 
+# Drops gathered background work without running it, for tests that want a job to stay queued
+# (for example a wake-up of the scheduler).
 def discard_spawned():
     while spawned_jobs:
         queued_job = spawned_jobs.pop(0)
@@ -110,6 +115,8 @@ def discard_spawned():
             queued_job.close()
 
 
+# Owner sends a message through the route. `run=False` skips background work: team work stays in the
+# queue and the replies have not run.
 def send(team_id, text, mentions=(), as_job=False, cm=None, run=True):
     resp = c.post(
         f'/teams/{team_id}/messages{Q}',
@@ -134,6 +141,7 @@ def toggle_auto(slug, on):
     return resp.json()
 
 
+# True when the guards are still intact AND no path tried to build a real engine (the guard counts every call).
 def guards_ok():
     return not bench_mod.guards_hold(main) and not bench_mod.REAL_ATTEMPTS
 

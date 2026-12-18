@@ -47,6 +47,7 @@ def finish():
     raise SystemExit(0)
 
 
+# Fake team-turn engine: records every call (role, agent) and answers from a script.
 class FakeTeamEngine:
     def __init__(self):
         self.calls = []
@@ -68,6 +69,7 @@ class FakeTeamEngine:
         return [call for call in self.calls if call['role'] == role]
 
 
+# Fake judge engine. `decide(prompt)` returns raw JSON or raises; by default every person is `silent`.
 class FakeJudgeEngine:
     def __init__(self):
         self.prompts = []
@@ -98,6 +100,7 @@ class FakeJudgeEngine:
         return self.decide(prompt)
 
 
+# Builds batch JSON: by_key maps agent_key to (verdict, score[, wait_for, ask_clarify]).
 def batch(**by_key):
     entries = []
     for k, outcome in by_key.items():
@@ -213,6 +216,8 @@ class World:
     def k(self, agent_slug):
         return self.keys[agent_slug]
 
+    # The owner sends a message through the same path as the route (submit, then run_message), and
+    # waits for all background work.
     def send(self, text, mentions=()):
         self._cm += 1
         holder = {}
@@ -233,6 +238,8 @@ class World:
         asyncio.run(drive())
         return holder['sub']
 
+    # Calls one synchronous runner operation on a worker thread, like the route does, then waits for
+    # the background work it spawned.
     def do(self, fn, *args, **kw):
         holder = {}
 

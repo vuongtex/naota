@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 
+# This file loads server/ without going through _paths.py, so it sets the suite-wide guard itself:
+# no real judge or learning engine may be built before any server module is imported.
 os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
 os.environ['NAOTA_NO_REAL_REVIEW_ENGINE'] = '1'
 
@@ -173,6 +175,8 @@ def test_conversation_state_stays_small_traceable_and_rebuilds(tmp_path):
     assert store.integrity_check()['ok'] is True
 
 
+# Skills are registered lazily: only manifests are indexed, and exactly one skill body is loaded when
+# the request matches it. The unrelated skill's body must not leak into the context.
 def test_skill_source_registers_manifests_only_and_loads_one_body(tmp_path):
     brain = tmp_path / 'brain'
     skill = brain / 'skills' / 'webcake' / 'SKILL.md'
@@ -206,6 +210,7 @@ def test_skill_source_registers_manifests_only_and_loads_one_body(tmp_path):
     assert secret_text in selected.context_item.content
     assert 'EMAIL_BODY' not in selected.context_item.content
 
+    # The tool resolver sees the shared registry but must never treat a skill manifest as executable.
     resolved = DeterministicResolver(caps).resolve('xuất landing page Webcake', str(brain))
     assert resolved['selected_count'] == 0
     assert resolved['filtered'].get('capability_kind')
@@ -248,6 +253,9 @@ def test_compiler_trims_items_to_budget_and_keeps_source_map(tmp_path):
         ('lazy_skill_canary', (True, True)),
     ],
 )
+# Each canary switches on only its own source (conversation state, memory or lazy skills), and the
+# base prompt builder is asked for exactly the matching flags. The skill router stays in the base
+# anyway: it only names skills (stable and cheap), the source adds a body when it is sure.
 def test_three_phase8_canaries_work_independently(tmp_path, feature, expected_flags):
     brain = tmp_path / 'brain'
     _write(brain / 'memory' / 'facts' / 'contact.md', '# Contact\nEmail Acme: hello@acme.test')
@@ -295,6 +303,8 @@ def test_three_phase8_canaries_work_independently(tmp_path, feature, expected_fl
     assert sum(bool(entry) for entry in applied_flags.values()) == 1
 
 
+# Out of the box every canary has 0 allocation, so the legacy path runs and no index database is
+# even created.
 def test_phase8_defaults_are_off_and_open_no_sources(tmp_path):
     ctx_runtime = config._DEFAULT['context_runtime']
     for flag in ('conversation_state_canary', 'memory_canary', 'lazy_skill_canary'):
@@ -327,6 +337,7 @@ def test_phase8_defaults_are_off_and_open_no_sources(tmp_path):
     assert not (tmp_path / 'state' / 'conversation_state.db').exists()
 
 
+# The small adaptive base prompt must not wrap the full CLAUDE.md prompt around itself.
 def test_phase8_small_base_leaves_full_claude_prompt_unwrapped(tmp_path, monkeypatch):
     import main
 
@@ -340,6 +351,7 @@ def test_phase8_small_base_leaves_full_claude_prompt_unwrapped(tmp_path, monkeyp
     assert 'FULL_CLAUDE_MARKER_MUST_NOT_LOAD' not in small_prompt
 
 
+# The adaptive base stays tiny however large the legacy prompt (CLAUDE.md plus memory) grows.
 def test_phase8_small_base_size_ignores_legacy_prompt_growth(tmp_path, monkeypatch):
     import main
 
@@ -356,6 +368,8 @@ def test_phase8_small_base_size_ignores_legacy_prompt_growth(tmp_path, monkeypat
     assert len(adaptive_prompt) < len(legacy_prompt) * 0.05
 
 
+# CI runs each file as a script, not through pytest. Without this block the file would only define
+# functions and exit 0, a "green" test that never ran a single assertion.
 if __name__ == '__main__':
     import sys
 

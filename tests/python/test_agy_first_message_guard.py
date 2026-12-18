@@ -66,6 +66,7 @@ def test_the_line_can_be_moved(monkeypatch):
     )
 
 
+# The real transports (acp and stream-json), driven against the fake agy.
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv('FAKE_AGY_DIR', str(tmp_path / 'agy'))

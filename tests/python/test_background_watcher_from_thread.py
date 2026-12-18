@@ -76,6 +76,7 @@ async def main():
     record('startup remembers the server loop', getattr(bg_mod, '_LOOP', None) is event_loop)
     record('no job yet: no watcher', not loop_watchers(event_loop))
 
+    # Case 1, the hub path: chay_nen in a worker thread, exactly like mcp_hub's _terminal.
     out = await asyncio.to_thread(
         term_mod.chay_nen,
         'sleep 0.6; echo done > out.txt',
@@ -107,6 +108,7 @@ async def main():
     stopped = await wait_until(lambda: not loop_watchers(event_loop), 3)
     record('watcher rests once nothing is running', stopped)
 
+    # Case 2: several threads at once still start a single watcher.
     finished.clear()
     outs = await asyncio.gather(
         *[
@@ -129,6 +131,7 @@ async def main():
         'each of them reported exactly once', len(job_ids) == 3 and len(set(job_ids)) == 3, job_ids
     )
 
+    # Case 3: adopting on the loop itself (nhan_nuoi_theo_tag) still works.
     finished.clear()
     import subprocess
 
@@ -161,6 +164,7 @@ record(
 errs = []
 
 
+# Case 4, fail safe: the server loop is gone and a thread registers a job. It must not crash.
 def from_thread():
     try:
         bg_mod._dam_bao_vong()

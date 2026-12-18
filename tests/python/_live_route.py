@@ -37,6 +37,8 @@ import sessions
 import voice_live
 
 
+# Names the route reads from the `voice_live` module. A missing name stays None, so a route that
+# has not been updated yet fails on behaviour rather than on an AttributeError in this harness.
 _ROUTE_NAMES = (
     'is_followup_ack',
     'is_same_request',
@@ -56,6 +58,7 @@ _ROUTE_NAMES = (
 )
 
 
+# Module-level helpers of main.py that the route calls; compiled together with it.
 _ROUTE_HELPERS = ('_live_call_lang',)
 
 
@@ -75,6 +78,8 @@ def route_tree():
     return ast.Module(body=helper_defs + [route], type_ignores=[])
 
 
+# A ChatGPT-Live-shaped provider. `status_supported=False` makes it behave like the others
+# (Gemini, OpenAI Realtime), which cannot speak a status line on their own.
 class FakeProvider:
     name = 'chatgpt'
     model = ''
@@ -146,6 +151,7 @@ class FakeProvider:
             yield event
 
 
+# A Gemini-3.1-shaped provider: tool calls must be answered at once, results arrive later.
 class DeferringProvider(FakeProvider):
     name = 'gemini'
     transport = 'pcm'
@@ -274,6 +280,7 @@ class LiveRouteMixin:
                 live_settings=lambda c: c, select_call_engine=lambda c: {'engine': 'live'}
             ),
             _voice_after_call=after_call_fake,
+            # On hang-up, handoffs still running are kept and later post their answer to the chat.
             _nho_viec_nen_giong=lambda s, task: kept.append(task),
             VOICE_BG_TIMEOUT=after_call_limit,
         )

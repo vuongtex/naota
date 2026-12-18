@@ -56,6 +56,8 @@ class FakeGitHub:
         self.token = GOOD_TOKEN
 
         self.device = {
+            # Device-flow sign-in: the first poll answers authorization_pending, and `slow_down` follows when
+            # `slow` is set; `deny` ends with access_denied.
             'pending': 1,
             'slow': False,
             'deny': False,
@@ -65,8 +67,11 @@ class FakeGitHub:
             'client_ids': [],
             'polls': 0,
         }
+        # Value served by /user/installations.
         self.installs = 1
 
+        # False makes POST /user/repos answer 403, like a "Sign in with GitHub" token that lacks the
+        # Administration permission.
         self.can_create = True
         self.lock = threading.Lock()
         handler = self._handler()
@@ -107,6 +112,7 @@ class FakeGitHub:
         self.pulls.setdefault(full_name, [])
         return bare_dir
 
+    # A repo with no commit yet, as GitHub creates it when auto_init is off.
     def add_empty_repo(self, full_name, private=True, push=True):
         bare_dir = self.root / (full_name.replace('/', '__') + '.git')
         git(['init', '-q', '--bare', '-b', 'main', str(bare_dir)], self.root)
@@ -122,6 +128,8 @@ class FakeGitHub:
         self.pulls.setdefault(full_name, [])
         return bare_dir
 
+    # Serve the repo the way github.com serves a private one (clone needs credentials); returns the
+    # new clone URL.
     def serve_private(self, full_name):
         repo_state = self.repos[full_name]
         git(['config', 'uploadpack.allowFilter', 'true'], repo_state['bare'])
@@ -196,6 +204,7 @@ class FakeGitHub:
 
         return GitHandler
 
+    # A second branch one commit ahead of the default branch.
     def add_branch(self, full_name, branch, filename='BRANCH.md', text='branch\n'):
         repo_state = self.repos[full_name]
         seed_dir = Path(tempfile.mkdtemp(prefix='fake-branch-'))
@@ -212,6 +221,7 @@ class FakeGitHub:
         r = git(['rev-parse', f'refs/heads/{branch}'], self.repos[full_name]['bare'], check=False)
         return r.stdout.strip() if r.returncode == 0 else ''
 
+    # Simulates someone else landing a commit on the default branch, so the PR base has moved.
     def push_to_default(self, full_name, filename, text):
         repo_state = self.repos[full_name]
         seed_dir = Path(tempfile.mkdtemp(prefix='fake-other-'))
@@ -241,6 +251,7 @@ class FakeGitHub:
             )
         self.checks[commit_sha] = out
 
+    # Merging is done in the bare repo with real git, so tests see real merge results.
     def _merge(self, full_name, pull, verb):
         repo_state = self.repos[full_name]
         seed_dir = Path(tempfile.mkdtemp(prefix='fake-merge-'))
@@ -290,6 +301,7 @@ class FakeGitHub:
         pull['head']['sha'] = head_sha or pull['head']['sha']
         return pull
 
+    # HTTP layer of the fake API.
     def _handler(self):
         stub = self
 

@@ -45,6 +45,7 @@ for n in range(14):
     )
 
 
+# Part 1, the pure core: the kem_prompt flag decides whether each assistant's prompt is included.
 full = main.agents_index(str(BRAIN_DIR))
 slim = main.agents_index(str(BRAIN_DIR), kem_prompt=False)
 record('mặc định vẫn kèm prompt', all('prompt' in agent for agent in full))
@@ -72,6 +73,7 @@ record(
     ),
 )
 
+# Tags travel WITH the light list (the left column filters by tag), so no separate request per agent.
 record(
     'danh sách nhẹ mang tag; file cũ chỉ có group đọc thành đúng một tag',
     all(agent['tags'] == [f"Nhóm {int(agent['slug'].rsplit('-', 1)[1]) % 4}"] for agent in slim),
@@ -84,10 +86,12 @@ record(
 )
 
 
+# Part 2, over HTTP.
 from fastapi.testclient import TestClient  # noqa: E402
 from urllib.parse import quote  # noqa: E402
 
 
+# The base_url must be a host that web_security allows, otherwise every call answers 403.
 client = TestClient(main.app, base_url='http://127.0.0.1:8080')
 brain_q = quote(str(BRAIN_DIR), safe='')
 
@@ -119,6 +123,8 @@ record(
     client.get(f'/agents/get?slug=khong-co-dau&brain={brain_q}').status_code == 404,
 )
 
+# The slug goes from the URL straight into a file name, so this is the door to files outside the
+# agents folder.
 record(
     'slug leo thư mục bị chặn',
     client.get(f'/agents/get?slug=../../../etc/passwd&brain={brain_q}').status_code == 404,

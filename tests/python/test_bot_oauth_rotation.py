@@ -200,6 +200,7 @@ try:
         calls_log == ['chat-assistant', 'chat-main'] and collected[-1]['content'] == 'ok',
     )
 
+    # The real engine wrappers must preserve the exact message and the MCP tool scope.
     orig_engine = engine._responses_with_mcp_account
     captured_calls = []
 
@@ -239,6 +240,7 @@ try:
     finally:
         engine._responses_with_mcp_account = orig_engine
 
+    # An extra auth.json is not the global default credentials slot.
     with tempfile.TemporaryDirectory(prefix='naota-bot-auth-') as dirname:
         cred_dir = Path(dirname)
         auth_path = cred_dir / 'auth.json'

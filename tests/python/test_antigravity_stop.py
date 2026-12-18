@@ -220,6 +220,8 @@ def test_cancel_kills_a_real_windows_child(tmp_path, live_procs):
         asyncio.run(run_turn())
 
 
+# The real Stop order: /stop runs cancel_all(tag) before the cancelled turn unwinds. cancel_all
+# signals the whole process group, so a grandchild spawned by the CLI does not outlive Stop.
 @pytest.mark.skipif(os.name == 'nt', reason='POSIX process groups')
 def test_stop_order_kills_grandchildren(tmp_path):
     pid_path = tmp_path / 'grandchild.pid'
@@ -255,6 +257,8 @@ def test_stop_order_kills_grandchildren(tmp_path):
             claude_cli._kill_tree(parent_proc, grace_s=0.1)
 
 
+# A child that did not start its own session shares Naota's process group, so it gets a plain
+# terminate and never a group signal.
 def test_cancel_all_never_signals_a_shared_group(tmp_path):
     child_proc = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
     with claude_cli._PROC_LOCK:
@@ -270,12 +274,16 @@ def test_cancel_all_never_signals_a_shared_group(tmp_path):
             claude_cli._ACTIVE_PROCS.pop(child_proc, None)
 
 
+# With --print-timeout agy stops itself and prints a partial answer; Naota's own watchdog has to
+# fire later than that.
 def test_watchdog_leaves_room_for_agys_own_print_timeout():
     src = (SERVER / 'antigravity_cli.py').read_text(encoding='utf-8')
     assert 'deadline = (cap + (60 if co_co("--print-timeout") else 0)) if cap > 0 else None' in src
     assert 'stop_requested.wait(deadline)' in src
 
 
+# Heavy agy tool work used to be cut at the old 15 minute default. Unset now means no cap, while
+# `suggest` mode does not auto-approve tools and so keeps its safety net.
 def test_no_turn_cap_by_default_for_full_and_auto(monkeypatch):
     import antigravity_cli
 
