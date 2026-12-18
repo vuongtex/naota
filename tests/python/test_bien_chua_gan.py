@@ -314,7 +314,10 @@ check('không hàm nào dùng tên toàn cục không tồn tại', not _loi_ten
 # 3. Ghim đúng hai chỗ đã sửa - để ai gỡ ra là biết ngay
 # ============================================================
 _MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
-check('CANARY: _consume_codex khai nonlocal cả _ctx_in', 'nonlocal final_text, _ctx_in' in _MAIN)
+check(
+    'CANARY: Codex cộng token vào thuộc tính của lượt, không qua biến nonlocal',
+    't.tokens_in += int(ev.get("tokens_in", 0) or 0)' in _MAIN and 'nonlocal final_text' not in _MAIN,
+)
 check(
     'CANARY: main.py import sys ở mức module',
     any(d.strip() == 'import sys' for d in _MAIN.split('\n')[:60]),

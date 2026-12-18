@@ -194,16 +194,16 @@ check(
     '_stamp = _pin_to_stamp(mcfg, _prow, prov, api_model)' in ws
     and 'store.set_pinned_model(conv_sid, *_stamp)' in ws,
 )
-j = ws.index('_set_main_model(_fix, "openai-oauth", actual_model)')
+j = ws.index('_set_main_model(settings, "openai-oauth", model)')
 check(
     "Codex self-heal fixes the chat's pin only when that pin is ChatGPT",
-    '(_row0.get("pinned_provider") or "").strip() == "openai-oauth"' in ws[j - 1200 : j],
+    '(t.row.get("pinned_provider") or "").strip() == "openai-oauth"' in ws[j - 1200 : j],
     ws[j - 1200 : j],
 )
 check(
     'Codex self-heal writes the main model only when ChatGPT IS the main model, else only its own card',
-    '_effective_main(_fix)["provider"] == "openai-oauth"' in ws[j - 200 : j]
-    and 'model_routing.set_profile(_fix.setdefault("model", {}), "openai-oauth", model=actual_model)'
+    '_effective_main(settings)["provider"] == "openai-oauth"' in ws[j - 200 : j]
+    and 'model_routing.set_profile(settings.setdefault("model", {}), "openai-oauth", model=model)'
     in ws[j : j + 400],
 )
 for f in (SERVER / 'main.py', Path(__file__)):

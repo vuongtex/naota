@@ -224,8 +224,8 @@ check('a chat already in a project is left alone', PM.after_turn(st, root, same,
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'the web chat runs the pass after the change receipt',
-    'project_match.after_turn, store, _project_brain_root(brain)' in src
-    and src.index('project_match.after_turn') > src.index('change_receipt.receipt_block(_doi'),
+    'project_match.after_turn, t.store, _project_brain_root(t.brain)' in src
+    and src.index('project_match.after_turn') > src.index('change_receipt.receipt_block(made'),
 )
 check(
     'the switch is saved from the menu and read by the sidebar',

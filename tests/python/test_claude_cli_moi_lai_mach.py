@@ -43,8 +43,8 @@ check('tìm thấy nhánh anthropic-cli', i0 > 0)
 # The region ends where the lane defines its engine call, right after the seeding code. It used to be a fixed 6000
 # characters, then 7000 (skill suggestions added three lines), and broke each time a line was added near the top of
 # the lane.
-i1 = src.find('async def _consume_claude', i0)
-check('tìm thấy cuối vùng mồi lại (_consume_claude)', i1 > i0)
+i1 = src.find('run.started = time.time()', i0)
+check('tìm thấy cuối vùng mồi lại (lần gọi claude đầu tiên)', i1 > i0)
 vung = src[i0:i1]
 
 # 1. BẤT BIẾN CHÍNH: bootstrap gate theo "không có mạch", không phải "vừa xoay".
@@ -61,28 +61,30 @@ check(
 
 # 2. Xoay mạch vẫn được cứu QUA đường mới: xoay đặt session_id = None nên rơi đúng vào gate.
 check(
-    'xoay mạch đặt cli.session_id = None (rơi vào gate mạch trống)', 'cli.session_id = None' in vung
+    'xoay mạch đặt cli.session_id = None (rơi vào gate mạch trống)',
+    'await _claude_check_thread(t)' in vung
+    and 'cli.session_id = None' in src[src.index('async def _claude_check_thread(') : i0],
 )
 
 # 3. Mồi lại phải bỏ message hiện tại ([:-1]) và mang theo tóm tắt nén nếu có.
 # the history is read in a worker thread (performance stage 3); [:-1] still drops the current message.
 check(
     'transcript mồi bỏ message user hiện tại',
-    'store.get_messages(conv_sid)[:-1]' in vung
-    or '(await asyncio.to_thread(store.get_messages, conv_sid))[:-1]' in vung,
+    'await t.saved_history()' in vung
+    and 'for m in stored[:-1]' in src[src.index('async def saved_history(') :][:600],
 )
-check('mang theo compact_summary khi mồi', 'summary=_row0.get("compact_summary")' in vung)
+check('mang theo compact_summary khi mồi', 'summary=t.row.get("compact_summary")' in vung)
 
 # 4. Đối chiếu ba nhánh: Codex và Grok vốn đã mồi khi không có mạch - giữ nguyên.
 check(
     'Codex vẫn mồi khi không có thread',
     re.search(
-        r'_codex_current if stored_codex_thread else\s*\n\s*compaction\.bootstrap_prompt', src
+        r'current if thread else compaction\.bootstrap_prompt\(history, current, summary=summary\)', src
     ),
 )
 check(
     'Grok vẫn mồi khi không có mạch',
-    re.search(r'_k_cur if _k_mach else compaction\.bootstrap_prompt', src),
+    re.search(r'current if thread else compaction\.bootstrap_prompt\(\s*history, current, summary=t\.row', src),
 )
 
 # 5. bootstrap_prompt với phiên MỚI (chưa có lịch sử) phải trả nguyên prompt - gate mới

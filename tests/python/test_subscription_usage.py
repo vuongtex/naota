@@ -74,13 +74,13 @@ class UsageTests(unittest.TestCase):
     def test_codex_rotation_reads_request_measurement_with_turn_total_fallback(self):
         text = (ROOT / 'server/main.py').read_text(encoding='utf-8')
         start = text.index(
-            '                _codex_do = _row0.get("last_context_provider") == "codex"'
+            '    measured = t.row.get("last_context_provider") == "codex"'
         )
-        end = text.index('                ccli.session_id = stored_codex_thread or None', start)
+        end = text.index('    codex.session_id = thread or None', start)
         block = text[start:end]
         self.assertIn('last_context_input_tokens', block)
         self.assertIn('last_input_tokens', block)  # fallback when nothing was measured
-        self.assertIn('compaction.nen_mach_thue_bao(\n                        _codex_ctx,', block)
+        self.assertIn('if thread and t.thread_full(used):', block)
 
     def test_rotation_stays_on_by_default(self):
         # An earlier change tried to gate every rotation behind an opt-in plus a compact_summary that
@@ -93,8 +93,9 @@ class UsageTests(unittest.TestCase):
             for n in ast.walk(tree)
             if isinstance(n, ast.Call)
             and isinstance(n.func, ast.Attribute)
-            and n.func.attr == 'nen_mach_thue_bao'
+            and n.func.attr in ('nen_mach_thue_bao', 'thread_full')
         ]
+        # the engines rotate through _ChatTurn.thread_full, which wraps compaction.nen_mach_thue_bao
         self.assertGreaterEqual(len(calls), 3)
 
     def test_thread_changes_invalidate_measurement(self):

@@ -350,11 +350,12 @@ check('project without rules: the fast path is still offered', FAST.calls == 2, 
 _src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: the dashboard API Phase 8 base carries the project instructions',
-    '_project_block(_row0.get("project_id") or "", chi_huong_dan=True)' in _src,
+    '(_project_block(project, chi_huong_dan=True) if project else "")' in _src
+    and 'project = t.row.get("project_id") or ""' in _src,
 )
 check(
     'CANARY: both dashboard fast-path offers check the project',
-    _src.count('not _project_has_rules(_row0.get("project_id") or "")') == 2,
+    _src.count('_project_has_rules(t.row.get("project_id") or "")') == 2,
 )
 
 # ============================================================

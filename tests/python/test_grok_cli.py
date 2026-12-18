@@ -494,7 +494,7 @@ check(
     'có nhánh ở _api_stream (thiếu là bot/tóm tắt/đặt tiêu đề rơi xuống anthropic key rỗng)',
     'prov == "grok-cli"' in _MAIN and '_grok_sub_stream(' in _MAIN,
 )
-check('có nhánh chat dashboard', 'elif prov == "grok-cli":' in _MAIN)
+check('có nhánh chat dashboard', 'if t.prov == "grok-cli":' in _MAIN)
 check('có hàm gắn MCP hub riêng', 'def _apply_grok_hub(' in _MAIN)
 check('có nhánh _set_main_model', 'm["engine"] = "grok-cli"' in _MAIN)
 check('có nhánh _provider_models_live', 'grok_cli.list_models' in _MAIN)

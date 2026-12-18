@@ -347,13 +347,13 @@ def test_sessions_keep_and_clear_the_conversation(tmp_path):
 
 def test_main_wires_the_chat_branch():
     src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
-    start = src.index('elif prov == "antigravity-cli":')
-    branch = src[start : src.index('elif prov == "openai-oauth":', start)]
-    assert 'acli.stream_turns = True' in branch and 'acli.warm_key = conv_sid' in branch
-    assert 'acli.resume_prompt' in branch and 'stable=_a_stable' in branch
-    stored_only_when_answered = 'if getattr(acli, "resumable", False) and acli.session_id:'
+    start = src.index('async def _turn_lane_antigravity(t):')
+    branch = src[start : src.index('async def _codex_heal_model(', start)]
+    assert 'agy.stream_turns = True' in branch and 'agy.warm_key = t.sid' in branch
+    assert 'agy.resume_prompt' in branch and 'stable=stable' in branch
+    stored_only_when_answered = 'if getattr(agy, "resumable", False) and agy.session_id:'
     assert stored_only_when_answered in branch, 'only a thread that answered is stored'
-    assert 'compaction.nen_mach_thue_bao(' in branch, "a long thread rotates like Grok's"
+    assert 't.thread_full(' in branch, "a long thread rotates like Grok's"
     assert (
         src.count('warm_pool.POOL.drop_kind(agy_warm.KIND)') >= 2
     ), 'sign-out and reconnect drop warm agy'

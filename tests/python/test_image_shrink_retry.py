@@ -149,20 +149,20 @@ else:
 src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
 check(
     'owner turn: smaller copy before dropping',
-    src.index('vision_input.shrink_images(or_messages, _img_err)')
-    < src.index('vision_input.drop_upload_images(or_messages)'),
+    src.index('vision_input.shrink_images(messages, problem)')
+    < src.index('vision_input.drop_upload_images(messages)'),
 )
 check(
     'owner turn: only once, only for a size error',
-    'if not _img_shrunk and vision_input.is_size_error(_img_err):' in src,
+    'if not shrunk and vision_input.is_size_error(problem):' in src,
 )
 check(
     'owner turn: the shrunk retry still holds image errors',
-    '_hold_img_errors = _img_turn and (_attempt == 1 or (_attempt == 2 and _img_shrunk))' in src,
+    'hold_image_errors = with_images and (attempt == 1 or (attempt == 2 and shrunk))' in src,
 )
 check(
     'owner turn: the limit retry stays at two attempts',
-    'if not _limit_hit or _attempt >= 2:' in src,
+    'if not hit or attempt >= 2:' in src,
 )
 check(
     'both bot paths try smaller before borrowing eyes',

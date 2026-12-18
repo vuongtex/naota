@@ -200,7 +200,7 @@ check(
 )
 check(
     'the turn passes its chat id',
-    'memory_receipt.facts_diff, _mem_snap, _brain_memory_dir(brain), conv_sid' in MAIN_SRC,
+    'memory_receipt.facts_diff, t.mem_before, _brain_memory_dir(t.brain), t.sid' in MAIN_SRC,
 )
 
 tasks_js = (ROOT / 'dashboard/tasks.js').read_text(encoding='utf-8')

@@ -152,11 +152,12 @@ check(
 _src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: đường chat dashboard truyền project_id',
-    'lang=_lang_qd, project_id=_row0.get("project_id") or ""' in _src,
+    'lang=self.lang, project_id=project,' in _src
+    and 'project = self.row.get("project_id") or ""' in _src,
 )
 check(
     'CANARY: engine gói thuê bao cũng truyền',
-    'lang=_lang_qd, project_id=_row0.get("project_id") or "",' in _src,
+    'self._owner_prompt(stable, include_memory=include_memory, include_skills=include_skills)' in _src,
 )
 check(
     'CANARY: kênh Telegram cũng truyền',

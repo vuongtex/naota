@@ -229,7 +229,7 @@ check(
 )
 check(
     'one-shot engines (Grok, Antigravity, Codex, the one-call path) say after',
-    src.count('steer_inbox.INBOX.set_live(conv_sid, False)') == 4,
+    src.count('steer_inbox.INBOX.set_live(t.sid, False)') == 4,
 )
 check(
     'three API loops read pending messages',

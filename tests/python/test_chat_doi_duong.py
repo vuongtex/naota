@@ -338,16 +338,16 @@ def main_test(mp, tmp):
         'run_turn gửi khung reroute trước khi chạy lại',
         rt.index('"type": "reroute"') < rt.index('_route=_nxt["route"]'),
     )
-    dt = src[src.index('        async def _do_turn(') : src.index('        async def run_turn(')]
+    dt = src[src.index('class _TurnFrames:') : src.index('        async def run_turn(')]
     check(
         '_do_turn chỉ đổi đường khi chưa có chữ hay công cụ nào',
-        'ws.untouched()' in dt and '_hops_left > 0' in dt,
+        'not t.ws.untouched()' in dt and 't.hops_left <= 0' in dt,
     )
     check(
         'quyết định đổi đường nằm TRƯỚC chỗ lưu câu báo và hẹn chạy lại',
-        dt.index('_chat_next_route(') < dt.index('_persist_limit_notice(store, conv_sid'),
+        dt.index('_chat_next_route(') < dt.index('_persist_limit_notice(t.store, t.sid'),
     )
-    check('lượt không đổi đường thì nhả các khung đã giữ', 'await ws.flush()' in dt)
+    check('lượt không đổi đường thì nhả các khung đã giữ', 'await t.ws.flush()' in dt)
     tg = src[src.index('async def _tg_answer(text') : src.index('async def _tg_answer_engine(')]
     # 2026-11-12: the loop also hops on a lost sign-in (tests/python/test_signin_loss_route.py), where a bot hops too.
     # A customer bot hops on quota only with its own switch on (tests/python/test_bot_quota_fallback.py).

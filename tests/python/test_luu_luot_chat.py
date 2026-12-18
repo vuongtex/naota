@@ -292,6 +292,15 @@ do_turn = next(
 )
 check('tìm thấy _do_turn trong main.py', do_turn is not None)
 
+# The turn engine: `_do_turn` builds a `_ChatTurn` and hands it to `_run_chat_turn`, whose helpers sit at module
+# level from `class _TurnFrames` down to `_chat_socket`. Walk all of it as one body.
+if do_turn is not None:
+    _first = next(n.lineno for n in tree.body if isinstance(n, ast.ClassDef) and n.name == '_TurnFrames')
+    _last = next(n.lineno for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == '_chat_socket')
+    do_turn = ast.Module(
+        body=[do_turn] + [n for n in tree.body if _first <= n.lineno < _last], type_ignores=[]
+    )
+
 if do_turn is not None:
     goi = {
         n.func.id

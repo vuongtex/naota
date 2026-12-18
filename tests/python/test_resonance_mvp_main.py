@@ -426,7 +426,21 @@ check(
     and ast.unparse(_kw(_resume[0], 'user_mid')) == 'user_mid'
     and ast.unparse(_kw(_resume[0], 'user_text')) == 'user_text',
 )
-_sched = _calls(_fns['_do_turn'], '_start_resumed_turn')
+# The turn engine (_run_chat_turn and its helpers) schedules through `t.start_resumed`, which _do_turn wires
+# to _start_resumed_turn.
+check(
+    '_do_turn wires the resume scheduler into the turn',
+    _kw(_calls(_fns['_do_turn'], '_ChatTurn')[0], 'start_resumed').id == '_start_resumed_turn',
+)
+_sched = [
+    n
+    for n in ast.walk(_tree)
+    if isinstance(n, ast.Call)
+    and isinstance(n.func, ast.Attribute)
+    and n.func.attr == 'start_resumed'
+    and isinstance(n.func.value, ast.Name)
+    and n.func.value.id == 't'
+]
 # two schedules, the out-of-quota card and the half-answer "Run again" card; both carry the original turn.
 check(
     'hẹn chạy lại mang theo id và lời người dùng của lượt gốc',

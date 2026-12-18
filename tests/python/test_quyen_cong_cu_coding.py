@@ -127,7 +127,7 @@ check(
 )
 check(
     'đường chat dashboard truyền dòng phiên và mức quyền của phiên',
-    'coding_row=_row0' in _src_main and '_muc_quyen_luot_chat(_row0, user_message)' in _src_main,
+    'coding_row=t.row' in _src_main and '_muc_quyen_luot_chat(t.row, t.message)' in _src_main,
 )
 check(
     'chỉ phiên trang Coding (kênh coding:) mới nhận ngữ cảnh Coding',

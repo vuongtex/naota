@@ -338,7 +338,7 @@ check(
 cc = ast.get_source_segment(src, fns['_consume_claude']) or ''
 check(
     'nhánh Claude: ghi final và error vào kết cục engine',
-    'elif etype in ("final", "error"):' in cc and '_engine_outcome_note(conv_sid, event)' in cc,
+    'elif etype in ("final", "error"):' in cc and '_engine_outcome_note(t.sid, event)' in cc,
 )
 
 print(f"\n{'FAIL' if _fails else 'OK'}: {len(_fails)} lỗi")

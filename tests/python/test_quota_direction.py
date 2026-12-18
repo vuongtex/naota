@@ -226,8 +226,8 @@ import inspect  # noqa: E402
 import main  # noqa: E402
 
 _ws_src = inspect.getsource(main)
-_i_reject = _ws_src.find('_phase8_plan.action == "reject"')
-_i_use = _ws_src.find('_phase8_plan.system_prompt')
+_i_reject = _ws_src.find('await _gateway_refusal(t, plan.rejection_message, "quota.rejected"')
+_i_use = _ws_src.find('system = (plan.system_prompt if plan.action == "use" and not t.persona')
 check('main có nhánh riêng cho action reject', _i_reject != -1)
 check(
     'nhánh reject đứng TRƯỚC nhánh rơi về legacy',

@@ -130,7 +130,7 @@ with tempfile.TemporaryDirectory() as td:
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: _do_turn định tuyến theo phiên (chỗ thật sự quyết định engine)',
-    '_chat_provider_for_session(mcfg, _row0)' in src,
+    '_chat_provider_for_session(t.mcfg, t.row)' in src,
 )
 check(
     'vòng nhận WS suy engine_label từ provider hiệu lực của phiên',

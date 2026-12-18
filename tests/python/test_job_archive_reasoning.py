@@ -317,7 +317,7 @@ check(
     "an assistant's chat turn uses its own level",
     'return _agent_reasoning(_read_md(_agents_dir(row.get("brain") or "brain") / f"{persona[1]}.md")[0])'
     in src
-    and 'reasoning = _session_reasoning(mcfg,' in src,
+    and 't.reasoning = _session_reasoning(t.mcfg,' in src,
 )
 check("a Naota Core chat turn uses Naota Core's level", 'return _core_reasoning(mcfg or {})' in src)
 
