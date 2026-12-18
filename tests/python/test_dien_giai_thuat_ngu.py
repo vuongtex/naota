@@ -76,10 +76,10 @@ check(
 check('lời dặn: việc ra ngoài vẫn hỏi xác nhận', 'xác nhận' in g)
 check('lời dặn: không có dấu gạch dài', chr(0x2014) not in g)
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
-khoi = src[src.index('async def _giu_cau_goc():') : src.index('async def _ap_dien_giai(')]
+khoi = src[src.index('async def fall_back_to_heard_words():') : src.index('async def accept_rewrite(')]
 check(
     'main: _giu_cau_goc gửi câu GỐC kèm GHI_CHU_CAU_NGHE cho bộ não chính',
-    'original_message + "\\n\\n" + voice_brain.GHI_CHU_CAU_NGHE' in khoi,
+    'as_heard + "\\n\\n" + voice_brain.GHI_CHU_CAU_NGHE' in khoi,
 )
 check(
     'main: _giu_cau_goc KHÔNG đưa câu bộ não giọng hiểu (có thể đổi nghĩa) cho bộ não chính',

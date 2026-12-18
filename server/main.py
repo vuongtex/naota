@@ -25415,107 +25415,117 @@ async def _chat_socket(ws):
 
         async def run_voice_turn(conv_sid, user_message, brain, turn_tag, runtime_trace, conf,
                                  voice_turn_id="", giu_ban_chep=False, user_mid=0):
-            """LÀN NHANH giọng nói (Voice V2, voice-call-spec phụ lục A3).
+            """The FAST voice lane (Voice V2, voice-call-spec appendix A3).
 
-            Tin đến từ mic đi qua bộ não giọng (voice_brain) thay vì bộ não chính: trả lời
-            ngắn trong 1-2 giây. Câu nào cần dữ liệu, tool hay hành động thì bộ não giọng trả
-            dòng `NAOTA_ASK_MAIN:`; khi đó câu chờ được đọc ra loa rồi lượt chuyển sang
-            run_turn như thường, CÙNG phiên, nên kho phiên vẫn một mạch.
+            Words from the mic go to the small voice brain (voice_brain) instead of the main one, so the reply
+            starts within a second or two. When the request needs data, a tool or an action, the voice brain
+            writes a `NAOTA_ASK_MAIN:` line: its holding sentence is spoken, and the request then runs in the
+            background as a job of the SAME chat, so the session history stays one thread.
 
-            Bộ não giọng hỏng (chưa cài agy, hết key, hết giờ) thì rơi về run_turn, không để
-            lượt câm. Chỉ stream từng DÒNG đã khép: dòng marker không bao giờ ra loa.
+            If the voice brain fails (agy missing, no key, timeout) the turn falls back to run_turn instead of
+            going silent. Only finished lines are streamed, so a marker line never reaches the speaker.
             """
-            # "Dừng việc nền đi" là LỆNH, xử NGAY TẠI ĐÂY, không hỏi model.
-            #
-            # Lỗi đã gặp - vòng lặp: bảo "tạm dừng cái việc tìm kiếm ngầm đi nhé" thì
-            # Naota dạ vâng rồi GIAO THÊM một việc nền mới mang nội dung "dừng việc nền đang
-            # chạy"; nói lần nữa lại đẻ thêm một việc nữa. Dặn model thôi thì không đủ chắc,
-            # vì luật của nó là "cần hành động thì giao bộ não chính", mà dừng việc nghe đúng
-            # là một hành động. Nên chốt cứng ở đây: nhận ra câu lệnh là huỷ luôn rồi trả lời,
-            # vừa đúng vừa tức thì (không mất một lượt model nào).
-            if voice_brain.la_lenh_dung_viec(user_message):
-                _n = huy_viec_nen_giong(conv_sid)
-                _cau = (f"Rồi, em dừng {_n} việc nền đang chạy." if _n
-                        else "Hiện không có việc nền nào đang chạy đâu.")
-                await send_raw({"type": "stream", "content": _cau, "session_id": conv_sid, "lane": "voice"})
-                try:
-                    await _persist_turn(store, conv_sid, brain, user_message, _cau)
-                except Exception:
-                    pass
-                await send_raw({"type": "response", "content": _cau, "session_id": conv_sid,
-                                "lane": "voice", "engine": "voice:local", "model": "lenh"})
+            def voice_frame(kind, content):
+                return {"type": kind, "content": content, "session_id": conv_sid, "lane": "voice"}
+
+            async def close_turn(answer, engine, model, **extra):
+                # the voice lane answered on its own: send the reply, then end the turn here
+                await send_raw({**voice_frame("response", answer), "engine": engine, "model": model, **extra})
                 await send_raw({"type": "turn_done", "session_id": conv_sid})
                 _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
+
+            async def save_reply(answer):
+                try:
+                    await _persist_turn(store, conv_sid, brain, user_message, answer)
+                except Exception:
+                    pass
+
+            def stop_background_reply(stopped):
+                # what to say once the chat's background jobs were cancelled (`stopped` of them)
+                if stopped:
+                    return f"Rồi, em dừng {stopped} việc nền đang chạy."
+                return "Hiện không có việc nền nào đang chạy đâu."
+
+            # "Stop the background work" is a COMMAND and is handled right here, without asking a model. Left to
+            # the model it once answered "ok" and queued ANOTHER background job whose task was "stop the running
+            # job", one more per repeat: its rule says an action goes to the main brain, and stopping sounds like
+            # an action. Recognising the command and cancelling at once is both correct and instant.
+            if voice_brain.la_lenh_dung_viec(user_message):
+                answer = stop_background_reply(huy_viec_nen_giong(conv_sid))
+                await send_raw(voice_frame("stream", answer))
+                await save_reply(answer)
+                await close_turn(answer, "voice:local", "lenh")
                 return
 
-            hist = []
+            history = []
             try:
-                hist = [m for m in store.get_messages(conv_sid)
-                        if m.get("role") in ("user", "assistant")][-(voice_brain.HISTORY_N + 1):-1]
-                # Bóc khối ẩn (NAOTA_VIEC của thẻ việc nền...) để model giọng không chép lại nó.
-                hist = [dict(m, content=channel_context.strip_control_blocks(m.get("content") or ""))
-                        for m in hist]
+                said = [m for m in store.get_messages(conv_sid) if m.get("role") in ("user", "assistant")]
+                history = said[-(voice_brain.HISTORY_N + 1):-1]
+                # hidden blocks (the NAOTA_VIEC of a background card...) are removed so the voice model never
+                # repeats them
+                history = [dict(m, content=channel_context.strip_control_blocks(m.get("content") or ""))
+                           for m in history]
             except Exception:
                 pass
-            text, sent_upto, brain_obj = "", 0, None
-            _nghe_xong = False      # đã xét dòng đầu (NAOTA_NGHE) của lượt này chưa
-            _nghe_hop_le = False
-            original_message = user_message
-            # Lời người dùng cho naota_goal: câu gốc, bóc khối ngữ cảnh giao diện (Resonance M2).
-            _loi_goc = nghe_sua.split_ui_context(original_message)[1]
+            reply, spoken_upto, voice_engine = "", 0, None
+            first_line_checked = False   # whether this turn's first line (NAOTA_NGHE) has been looked at
+            transcript_ok = False
+            as_heard = user_message
+            # the person's own words for naota_goal: the heard sentence without the UI context block (Resonance M2)
+            spoken_words = nghe_sua.split_ui_context(as_heard)[1]
 
-            async def _giu_cau_goc():
+            async def fall_back_to_heard_words():
                 await send_raw({"type": "status", "session_id": conv_sid,
                                 "content": localefmt.chu("Naota đang kiểm tra lại câu vừa nghe...",
                                                          "Naota is double-checking what it just heard...")})
-                # Kho phiên và bong bóng giữ câu gốc; chỉ lời gửi bộ não chính kèm ghi chú để
-                # nó tự hiểu từ nghe nhầm mà không giải thích ra (voice_brain.GHI_CHU_CAU_NGHE).
-                await run_turn(conv_sid, original_message + "\n\n" + voice_brain.GHI_CHU_CAU_NGHE,
-                               brain, turn_tag, runtime_trace, user_mid=user_mid, user_text=_loi_goc)
+                # The history and the bubble keep the heard sentence. Only the main brain's copy carries the note
+                # that lets it read past a misheard word quietly (voice_brain.GHI_CHU_CAU_NGHE).
+                await run_turn(conv_sid, as_heard + "\n\n" + voice_brain.GHI_CHU_CAU_NGHE,
+                               brain, turn_tag, runtime_trace, user_mid=user_mid, user_text=spoken_words)
 
-            async def _ap_dien_giai(nghe):
-                """Nhận câu bộ não giọng HIỂU theo ngữ cảnh, nhưng chỉ khi đó là sửa từ nghe nhầm
-                có căn cứ về âm (voice_brain.safe_transcript_rewrite): không thêm bớt ý, không đổi
-                số, phủ định, lệnh, và từ ngắn như "vâng" không thành tên "Vân". Sửa quá tay thì
-                trả False để bộ não chính nhận nguyên văn.
+            async def accept_rewrite(rewritten):
+                """Take the sentence as the voice brain UNDERSTOOD it, but only when it is a sound-based repair of a
+                misheard word (voice_brain.safe_transcript_rewrite): no added or dropped meaning, numbers,
+                negations or commands untouched, and a short word like "vâng" never becomes the name "Vân".
+                Anything beyond that returns False, and the main brain gets the words as heard.
 
-                Bản trước khoá hẳn lớp này, làm Naota mất khả năng hiểu câu theo ngữ cảnh.
-                Nay mở lại có rào: câu đã sửa thay bong bóng kèm chữ thô bên dưới, không
-                âm thầm. Lượt có biên nhận (giu_ban_chep) giữ nguyên bản lưu vì utterance_id đã
-                chốt nội dung; câu diễn giải vẫn dùng để trả lời."""
+                This layer was once switched off entirely, which cost Naota its sense of context; now it is open
+                behind that guard and never silent: the repaired sentence replaces the bubble with the raw words
+                below it. A turn with a receipt (giu_ban_chep) keeps the stored copy, because the utterance_id
+                already fixed its content; the repaired sentence is still what gets answered."""
                 nonlocal user_message
-                nghe = (nghe or "").strip()
-                _, candidate = nghe_sua.split_ui_context(nghe)
-                if not candidate:
+                rewritten = (rewritten or "").strip()
+                proposed = nghe_sua.split_ui_context(rewritten)[1]
+                if not proposed:
                     return False
-                safe = voice_brain.safe_transcript_rewrite(original_message, nghe)
-                _, speech = nghe_sua.split_ui_context(safe)
-                if speech.strip() != candidate.strip():
+                guarded = voice_brain.safe_transcript_rewrite(as_heard, rewritten)
+                guarded_words = nghe_sua.split_ui_context(guarded)[1]
+                if guarded_words.strip() != proposed.strip():
                     return False
-                if safe == user_message:
+                if guarded == user_message:
                     return True
                 if not giu_ban_chep:
                     try:
-                        changed = store.replace_last_message(conv_sid, "user", safe,
-                                                             expected_content=user_message)
+                        replaced = store.replace_last_message(conv_sid, "user", guarded,
+                                                              expected_content=user_message)
                     except Exception:
-                        changed = False
-                    if not changed:
+                        replaced = False
+                    if not replaced:
                         return False
                     await send_raw({"type": "user_text", "session_id": conv_sid,
-                                    "text": speech, "raw": nghe_sua.split_ui_context(user_message)[1],
+                                    "text": guarded_words, "raw": nghe_sua.split_ui_context(user_message)[1],
                                     "voice_turn_id": voice_turn_id})
-                user_message = safe
+                user_message = guarded
                 return True
 
-            # Chỉ đẩy phần ĐỌC ĐƯỢC: câu đã khép hoặc dòng đã khép (voice_brain.split_speakable).
-            # Trình duyệt đọc mỗi khung là một yêu cầu TTS riêng, nên đẩy từng delta vài từ là
-            # nghe giật, cà nhắc (bài học cũ). Dòng marker không bao giờ ra loa.
-            async def _flush(final=False):
-                nonlocal sent_upto
-                chunks, sent_upto = voice_brain.split_speakable(text, sent_upto, final)
-                for chunk in chunks:
-                    await send_raw({"type": "stream", "content": chunk, "session_id": conv_sid, "lane": "voice"})
+            # Only what can be read aloud goes out: finished sentences or lines (voice_brain.split_speakable). The
+            # browser makes one TTS request per frame, so pushing every few-word delta sounds choppy; marker lines
+            # are never spoken.
+            async def speak_ready(final=False):
+                nonlocal spoken_upto
+                pieces, spoken_upto = voice_brain.split_speakable(reply, spoken_upto, final)
+                for piece in pieces:
+                    await send_raw(voice_frame("stream", piece))
 
             try:
                 # A call in a partner's chat speaks with that partner's prompt. The helper logs its own failures;
@@ -25524,201 +25534,157 @@ async def _chat_socket(ws):
             except Exception:  # noqa: BLE001
                 pass
             try:
-                brain_obj = await voice_brain.get_brain(conv_sid, conf)
+                voice_engine = await voice_brain.get_brain(conv_sid, conf)
                 await send_raw({"type": "status", "content": localefmt.chu("Naota đang trả lời nhanh...",
                                                                            "Naota is answering quickly..."),
                                 "session_id": conv_sid})
-                # Đang có việc nền thì dặn bộ não giọng (V3): kết quả tự hiện, đừng bịa, đừng giao lại.
-                _dan = [x for x in (voice_brain.pending_note(conv_sid),
-                                    voice_brain.GHI_CHU_TAT_LOC)
-                        if x]
-                _hoi = "\n\n".join([user_message] + _dan)
-                async for delta in brain_obj.stream(_hoi, hist):
-                    text += delta
-                    # Dòng đầu là NAOTA_NGHE (câu đã diễn giải): bóc ra NGAY khi nó khép, trước
-                    # mọi lần flush, để bong bóng người dùng đổi trước khi loa bắt đầu đọc và
-                    # để mốc sent_upto không bao giờ tính qua dòng đó.
-                    if not _nghe_xong and "\n" in text:
-                        _nghe_xong = True
-                        text, _nghe = voice_brain.tach_nghe_dau(text)
-                        if _nghe:
-                            _nghe_hop_le = await _ap_dien_giai(_nghe)
-                            if not _nghe_hop_le:
-                                await _giu_cau_goc()
+                # With background work running, the voice brain is told so (V3): results show up by themselves,
+                # nothing is to be made up or queued again.
+                notes = [note for note in (voice_brain.pending_note(conv_sid), voice_brain.GHI_CHU_TAT_LOC) if note]
+                prompt = "\n\n".join([user_message] + notes)
+                async for delta in voice_engine.stream(prompt, history):
+                    reply += delta
+                    # The first line is NAOTA_NGHE (the understood sentence). It is taken off as soon as it closes,
+                    # before anything is spoken, so the bubble changes before the speaker starts and spoken_upto
+                    # never counts past it.
+                    if not first_line_checked and "\n" in reply:
+                        first_line_checked = True
+                        reply, rewritten = voice_brain.tach_nghe_dau(reply)
+                        if rewritten:
+                            transcript_ok = await accept_rewrite(rewritten)
+                            if not transcript_ok:
+                                await fall_back_to_heard_words()
                                 return
-                    # Missing/late markers must be validated before any speech or action.
-                    if _nghe_hop_le:
-                        await _flush()
+                    # nothing is spoken or done until the transcript marker has been checked
+                    if transcript_ok:
+                        await speak_ready()
             except asyncio.CancelledError:
                 await send_raw({"type": "system", "content": localefmt.chu("Đã dừng lượt này.", "Stopped this turn."),
                                 "session_id": conv_sid})
                 await send_raw({"type": "turn_done", "session_id": conv_sid})
                 _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
                 return
-            except Exception as e:
-                # Rơi về bộ não chính thì phải NÓI RA NGAY TRONG KHUNG CHAT, không chỉ stderr.
-                # Trước đây chỗ này chỉ gửi một `status`, mà status bị dòng "Naota đang suy
-                # nghĩ..." của run_turn đè lên trong vài mili giây: người dùng bật mic, nói, rồi
-                # chờ hàng chục giây như thể chưa từng có làn nhanh, và không có gì trên màn hình
-                # cho biết vì sao. Bong bóng `system` thì ở lại (như "Đã dừng lượt này."), và lỗi
-                # được nhớ để thẻ Giọng nói ở trang Cài đặt hiện lại (xem /voice/options).
-                print(f"[voice lane] {conf.get('provider')}: {type(e).__name__}: {e} - rơi về bộ não chính",
+            except Exception as exc:
+                # Falling back to the main brain must SHOW in the chat, not only on stderr. A plain `status` used to
+                # be covered within milliseconds by run_turn's "thinking" line, so the owner spoke and then waited
+                # tens of seconds with nothing saying why. A `system` bubble stays (like "Stopped this turn."), and
+                # the error is remembered for the Voice card on the Settings page (see /voice/options).
+                provider = conf.get("provider")
+                print(f"[voice lane] {provider}: {type(exc).__name__}: {exc} - rơi về bộ não chính",
                       file=sys.stderr)
-                voice_brain.ghi_loi_lan_nhanh(conf.get("provider"), e)
+                voice_brain.ghi_loi_lan_nhanh(provider, exc)
                 await send_raw({"type": "system", "session_id": conv_sid,
-                                "content": voice_brain.cau_roi_ve_bo_nao_chinh(conf.get("provider"), e)})
+                                "content": voice_brain.cau_roi_ve_bo_nao_chinh(provider, exc)})
                 await send_raw({"type": "status", "content": localefmt.chu(
-                                    f"Bộ não giọng nói lỗi ({e}), dùng bộ não chính...",
-                                    f"Voice brain error ({e}), using the main brain..."),
+                                    f"Bộ não giọng nói lỗi ({exc}), dùng bộ não chính...",
+                                    f"Voice brain error ({exc}), using the main brain..."),
                                 "session_id": conv_sid})
                 await run_turn(conv_sid, user_message, brain, turn_tag, runtime_trace, user_mid=user_mid)
                 return
-            # Bộ não giọng vừa trả lời trót lọt: lỗi cũ (nếu có) không còn đúng, thôi khoe ở Cài đặt.
+            # the voice brain just answered fine: an earlier error no longer holds, Settings stops showing it
             voice_brain.xoa_loi_lan_nhanh()
-            # Text-only noise guesses may not delete accepted speech. A legacy BO_QUA
-            # without a valid transcript marker falls back to the original below.
-            # Lưới sau: marker không ở dòng đầu, hoặc cả lượt chỉ có một dòng không xuống dòng
-            # (split_speakable đã giữ dòng đó lại, chưa đọc). Bóc nốt, kéo mốc đã đọc về theo nếu
-            # dòng nằm trước mốc để _flush(final) không đọc lặp.
-            if voice_brain.NGHE_MARKER in text:
-                _idx = text.find(voice_brain.NGHE_MARKER)
-                _rest, _nghe = voice_brain.parse_nghe(text)
-                if _idx < sent_upto:
-                    sent_upto = max(0, sent_upto - (len(text) - len(_rest)))
-                text = _rest
-                if _nghe:
-                    _nghe_hop_le = await _ap_dien_giai(_nghe)
-                    if not _nghe_hop_le:
-                        await _giu_cau_goc()
-                        return
-            if not _nghe_hop_le:
-                await _giu_cau_goc()
+            # A text-only noise guess may not delete accepted speech: a legacy BO_QUA with no valid transcript
+            # marker falls back to the heard words below. Second net for the marker: it was not on the first line,
+            # or the whole reply was one unterminated line (split_speakable kept it back). Take it off now, and
+            # pull spoken_upto back by its length when it sat before that point, so the final flush repeats nothing.
+            if voice_brain.NGHE_MARKER in reply:
+                marker_at = reply.find(voice_brain.NGHE_MARKER)
+                rest, rewritten = voice_brain.parse_nghe(reply)
+                if marker_at < spoken_upto:
+                    spoken_upto = max(0, spoken_upto - (len(reply) - len(rest)))
+                reply = rest
+                if rewritten:
+                    transcript_ok = await accept_rewrite(rewritten)
+            if not transcript_ok:
+                await fall_back_to_heard_words()
                 return
-            # ĐƯỜNG TẮT giao diện: mở tab, bung nhóm, cuộn. Không cần dữ liệu gì nên không đánh
-            # thức bộ não chính (lượt đó mang cả ngữ cảnh hội thoại, có lúc hơn 200 nghìn token,
-            # nên "mở trang Models" mất hàng chục giây). Gọi thẳng dashboard ngay tại đây.
-            noi, ui = voice_brain.parse_ui(text)
-            if ui is not None:
-                act, tgt = ui
-                # Bộ não giọng là model NHỎ: nó hay viết nhãn người dùng vừa nói ("công cụ",
-                # "kỹ năng") thay vì id trang. Dashboard chỉ nhận id chuẩn, nên tra bí danh ở
-                # đây - đúng bảng mà tool naota_ui dùng. Tra không ra thì nói thật, đừng bắn
-                # chữ lạ sang trình duyệt rồi nhận câu lỗi khó hiểu.
-                dung = ui_targets.normalize_target(act, tgt)
-                if act in ("open_page", "open_group") and not dung:
-                    res = {"ok": False, "detail": f"không có {'trang' if act == 'open_page' else 'nhóm'} '{tgt}'"}
+            engine_label, engine_model = f"voice:{voice_engine.provider}", voice_engine.model
+            # UI SHORTCUT (open a tab, expand a group, scroll). It needs no data, so the main brain stays asleep:
+            # its turn carries the whole conversation, sometimes over 200 thousand tokens, and "open the Models
+            # page" would take tens of seconds. The dashboard is called straight from here.
+            spoken, ui_action = voice_brain.parse_ui(reply)
+            if ui_action is not None:
+                action, target = ui_action
+                # The voice brain is a SMALL model and tends to write the label the person said ("công cụ",
+                # "kỹ năng") instead of a page id. The dashboard takes only real ids, so aliases are looked up here
+                # in the table naota_ui uses; an unknown one is said plainly instead of sending odd text across.
+                known = ui_targets.normalize_target(action, target)
+                if action in ("open_page", "open_group") and not known:
+                    noun = "trang" if action == "open_page" else "nhóm"
+                    result = {"ok": False, "detail": f"không có {noun} '{target}'"}
                 else:
                     try:
-                        res = await ui_bridge.request(act, dung or tgt, session_id=conv_sid)
-                    except Exception as e:
-                        res = {"ok": False, "detail": f"{type(e).__name__}: {e}"}
-                text = noi or ("Xong." if res.get("ok") else "")
-                if not res.get("ok"):
-                    text = (noi + " " if noi else "") + f"(chưa làm được: {res.get('detail') or 'dashboard không trả lời'})"
-                sent_upto = 0
-                await _flush(final=True)
-                clean = text.strip()
-                try:
-                    await _persist_turn(store, conv_sid, brain, user_message, clean)
-                except Exception:
-                    pass
-                await send_raw({"type": "response", "content": clean, "session_id": conv_sid,
-                                "lane": "voice", "engine": f"voice:{brain_obj.provider}",
-                                "model": brain_obj.model})
-                await send_raw({"type": "turn_done", "session_id": conv_sid})
-                _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
+                        result = await ui_bridge.request(action, known or target, session_id=conv_sid)
+                    except Exception as exc:
+                        result = {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
+                if result.get("ok"):
+                    reply = spoken or "Xong."
+                else:
+                    why = result.get("detail") or "dashboard không trả lời"
+                    reply = (spoken + " " if spoken else "") + f"(chưa làm được: {why})"
+                spoken_upto = 0
+                await speak_ready(final=True)
+                answer = reply.strip()
+                await save_reply(answer)
+                await close_turn(answer, engine_label, engine_model)
                 return
-            filler, ask = voice_brain.parse_marker(text)
+            filler, ask = voice_brain.parse_marker(reply)
             if ask is None:
-                await _flush(final=True)
-                clean = text.strip()
-                try:
-                    await _persist_turn(store, conv_sid, brain, user_message, clean)
-                except Exception:
-                    pass
-                await send_raw({"type": "response", "content": clean, "session_id": conv_sid,
-                                "lane": "voice", "engine": f"voice:{brain_obj.provider}",
-                                "model": brain_obj.model})
-                await send_raw({"type": "turn_done", "session_id": conv_sid})
-                _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
+                await speak_ready(final=True)
+                answer = reply.strip()
+                await save_reply(answer)
+                await close_turn(answer, engine_label, engine_model)
                 return
-            # Cần bộ não chính: V3 TÁCH NÓI KHỎI LÀM (spec mục 14). Trước đây `await run_turn`
-            # ngay tại đây nên phiên bị khoá tới khi bộ não chính xong (hàng chục giây), người
-            # dùng nói gì cũng bị "phiên đang trả lời". Nay lượt giọng KẾT THÚC NGAY sau câu xác
-            # nhận, phiên rảnh để nói tiếp; yêu cầu chạy nền như một việc riêng (nhiều việc song
-            # song được), xong thì push_to_chat đẩy kết quả vào khung chat và loa đọc khi rảnh.
-            # LƯỚI THỨ HAI: model vẫn cố giao một việc để đi DỪNG việc khác. Giao việc để dừng
-            # việc là đẻ thêm đúng thứ người dùng đang muốn bỏ, nên chặn tại đây chứ không chỉ
-            # dựa vào lời dặn trong prompt.
+            # The main brain is needed. V3 SEPARATES TALKING FROM DOING (spec section 14): awaiting run_turn here
+            # used to lock the chat for the main brain's tens of seconds, and anything said meanwhile met "the chat
+            # is answering". Now the voice turn ENDS right after its holding sentence and the request runs as its
+            # own background job (several can run side by side); push_to_chat brings the result into the chat and
+            # the speaker reads it when free.
+            # SECOND NET: the model may still queue a job whose task is to STOP another job, which breeds exactly
+            # what the person wants gone, so it is blocked here rather than trusted to the prompt.
             if voice_brain.la_lenh_dung_viec(ask):
-                _n = huy_viec_nen_giong(conv_sid)
-                _cau = (f"Rồi, em dừng {_n} việc nền đang chạy." if _n
-                        else "Hiện không có việc nền nào đang chạy đâu.")
-                sent_upto = 0
-                await _flush(final=True)
-                await send_raw({"type": "stream", "content": _cau, "session_id": conv_sid, "lane": "voice"})
-                try:
-                    await _persist_turn(store, conv_sid, brain, user_message, _cau)
-                except Exception:
-                    pass
-                await send_raw({"type": "response", "content": _cau, "session_id": conv_sid,
-                                "lane": "voice", "engine": f"voice:{brain_obj.provider}",
-                                "model": brain_obj.model})
-                await send_raw({"type": "turn_done", "session_id": conv_sid})
-                _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
+                answer = stop_background_reply(huy_viec_nen_giong(conv_sid))
+                spoken_upto = 0
+                await speak_ready(final=True)
+                await send_raw(voice_frame("stream", answer))
+                await save_reply(answer)
+                await close_turn(answer, engine_label, engine_model)
                 return
-
-            # LƯỚI THỨ BA: trùng một việc đang chạy, hoặc phiên đã đủ việc nền, thì
-            # KHÔNG giao thêm. Lời dặn "đừng giao lại việc trùng" trong ghi chú gửi model không
-            # đủ chắc: model giọng nghe người dùng nhắc lại hay hỏi tiến độ là giao thêm một
-            # việc y hệt, mỗi lần một thẻ trên trang Việc.
-            _trung = voice_brain.viec_trung(conv_sid, ask)
-            if _trung or voice_brain.day_viec_nen(conv_sid):
-                _cau = ("Việc này em đang làm rồi, xong là kết quả hiện ngay ở đây."
-                        if _trung else
-                        f"Em đang chạy {voice_brain.VIEC_NEN_TOI_DA} việc nền rồi, "
-                        "đợi xong bớt một việc rồi em nhận tiếp nhé.")
-                sent_upto = 0
-                await send_raw({"type": "stream", "content": _cau, "session_id": conv_sid, "lane": "voice"})
-                try:
-                    await _persist_turn(store, conv_sid, brain, user_message, _cau)
-                except Exception:
-                    pass
-                await send_raw({"type": "response", "content": _cau, "session_id": conv_sid,
-                                "lane": "voice", "engine": f"voice:{brain_obj.provider}",
-                                "model": brain_obj.model})
-                await send_raw({"type": "turn_done", "session_id": conv_sid})
-                _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
+            # THIRD NET: the same job is already running, or the chat holds its fill of background work, so
+            # nothing more is queued. A prompt note alone did not hold: hearing a request repeated or a progress
+            # question, the voice model queued an identical job each time, one more card on the Tasks page.
+            duplicate = voice_brain.viec_trung(conv_sid, ask)
+            if duplicate or voice_brain.day_viec_nen(conv_sid):
+                if duplicate:
+                    answer = "Việc này em đang làm rồi, xong là kết quả hiện ngay ở đây."
+                else:
+                    answer = (f"Em đang chạy {voice_brain.VIEC_NEN_TOI_DA} việc nền rồi, "
+                              "đợi xong bớt một việc rồi em nhận tiếp nhé.")
+                await send_raw(voice_frame("stream", answer))
+                await save_reply(answer)
+                await close_turn(answer, engine_label, engine_model)
                 return
-
             if not (filler or "").strip():
                 filler = "Ừ, để xem ngay."
-                await send_raw({"type": "stream", "content": filler, "session_id": conv_sid, "lane": "voice"})
-            await _flush(final=True)
-            clean = filler.strip()
+                await send_raw(voice_frame("stream", filler))
+            await speak_ready(final=True)
+            answer = filler.strip()
             try:
-                # Lưu kèm khối NAOTA_VIEC "giao" để mở lại hội thoại vẫn thấy dòng "Đang làm
-                # nền: ..." dưới câu xác nhận. Trước đây dòng đó chỉ sống trên màn hình.
+                # Stored with the NAOTA_VIEC "giao" block, so a reopened chat still shows the "working in the
+                # background: ..." line under the holding sentence instead of losing it with the screen.
                 await _persist_turn(store, conv_sid, brain, user_message,
-                                    clean + "\n\n" + khoi_viec({"kind": "voice", "status": "giao",
-                                                                "title": str(ask)[:160]}))
+                                    answer + "\n\n" + khoi_viec({"kind": "voice", "status": "giao",
+                                                                 "title": str(ask)[:160]}))
             except Exception:
                 pass
-            await send_raw({"type": "response", "content": clean, "session_id": conv_sid,
-                            "lane": "voice", "engine": f"voice:{brain_obj.provider}",
-                            "model": brain_obj.model, "background": ask})
-            await send_raw({"type": "turn_done", "session_id": conv_sid})
-            _CHAT_RUNTIME.finish_job(conv_sid, asyncio.current_task())
+            await close_turn(answer, engine_label, engine_model, background=ask)
             voice_brain.note_task_start(conv_sid, ask)
-            # GIỮ REF MẠNH. asyncio chỉ giữ tham chiếu YẾU tới task đang chờ, nên một task thả
-            # trôi như `asyncio.create_task(...)` không gán vào đâu có thể bị gom rác ngay giữa
-            # chừng: việc nền chết lặng, không kết quả, không lỗi, không cả `note_task_done`.
-            # Đúng cảnh đã gặp ("có chạy nền nhưng không thấy nó trả về kết quả",
-            # hai việc treo mãi). Repo đã biết bẫy này ở _UPDATE_TASKS / _PUSH_TASKS, riêng chỗ
-            # này bỏ sót.
-            # Bộ não giọng cũng tự viết lại yêu cầu: ghim ngôn ngữ theo câu người dùng đã nói.
-            _call_lang = lang_mod.call_language(user_message)
-            _nho_viec_nen_giong(conv_sid, asyncio.create_task(_voice_bg_task(ask, conv_sid, brain, call_lang=_call_lang)))
+            # The voice brain rewrites the request itself, so the job is pinned to the language the person spoke.
+            # The task is handed to _nho_viec_nen_giong, which keeps a STRONG reference: asyncio holds only a weak
+            # one to a pending task, and a loose create_task() could be garbage collected mid-run, dying with no
+            # result, no error and no note_task_done (two jobs once hung forever that way).
+            call_lang = lang_mod.call_language(user_message)
+            _nho_viec_nen_giong(conv_sid, asyncio.create_task(_voice_bg_task(ask, conv_sid, brain, call_lang=call_lang)))
 
         async def _voice_bg_task(request, conv_sid, brain, call_lang=""):
             """Một việc nền do bộ não giọng giao: chạy bộ não chính rồi đẩy kết quả vào khung chat.
