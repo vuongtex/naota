@@ -150,7 +150,7 @@ const F = win.NaotaConvFilters;
   check('no chips, no +N', F.tagChips([], 2) === '' && F.tagChips(null, 2) === '');
   check(
     'server palette and dashboard palette are the same nine colours',
-    /TAG_COLORS = \("gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"\)/.test(
+    /TAG_COLORS = \((["'])gray\1, \1red\1, \1orange\1, \1yellow\1, \1green\1, \1teal\1, \1blue\1, \1purple\1, \1pink\1\)/.test(
       src('server/conversations.py'),
     ) &&
       JSON.stringify(F.TAG_COLORS) ===

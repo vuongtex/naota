@@ -297,7 +297,7 @@ def test_old_question_cards_move_to_the_new_state_on_start(tmp_path):
 
 def test_route_and_dashboard_are_wired():
     src = (SERVER / 'tasks.py').read_text(encoding='utf-8')
-    assert '"/kanban/task/acceptance"' in src
+    assert "'/kanban/task/acceptance'" in src
     js = (ROOT / 'dashboard' / 'tasks.js').read_text(encoding='utf-8')
     assert 'k === "acceptance_failed"' in js and '/kanban/task/acceptance' in js
     assert 'data-act="accfix"' in js and 'data-act="accok"' in js

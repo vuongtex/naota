@@ -156,9 +156,9 @@ check('không còn câu báo ghim cứng con số 8', 'giới hạn 8 vòng gọ
 # mỗi vòng lặp giữ số vòng trong `_n_vong` để nhắc model chốt việc khi sắp hết vòng.
 check(
     'ba vòng lặp tool đều đọc từ một chỗ',
-    esrc.count('_n_vong = _max_tool_rounds()') == 3
-    and esrc.count('for _vong in range(_n_vong):') == 3,
-    esrc.count('_n_vong = _max_tool_rounds()'),
+    esrc.count('rounds = _max_tool_rounds()') == 3
+    and esrc.count('for round_no in range(rounds):') == 3,
+    esrc.count('rounds = _max_tool_rounds()'),
 )
 
 that_env = os.environ.get('NAOTA_MAX_TOOL_ROUNDS')
