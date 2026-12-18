@@ -429,11 +429,11 @@ check(
 _src_acr = (ROOT / 'server' / 'adaptive_context_runtime.py').read_text(encoding='utf-8')
 check(
     'CANARY: Phase 8 thật sự GHIM tên đường đó',
-    'pin_execution_path(\n                    trace, "sources"' in _src_acr,
+    "pin_execution_path(\n                trace, 'sources'" in _src_acr,
 )
 check(
     'ghim hỏng thì nuốt, không phá lượt chat',
-    'except Exception:  # noqa: BLE001 - ghim hỏng không được phá lượt chat' in _src_acr,
+    'except Exception:  # noqa: BLE001 - a failed pin must not break the chat turn' in _src_acr,
 )
 
 # ============================================================

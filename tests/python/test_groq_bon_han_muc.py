@@ -276,7 +276,8 @@ for _hong in (
 _src_acr = (ROOT / 'server' / 'adaptive_context_runtime.py').read_text(encoding='utf-8')
 check(
     'CANARY: _prepare THẬT SỰ gọi tới ngân sách học được',
-    'quota = self._learned_quota(settings, provider, model)' in _src_acr,
+    'budget = self._learned_quota(settings, provider, model)' in _src_acr
+    and 'budget = self._pick_budget(conf, provider, model, on_plan)' in _src_acr,
 )
 
 # Và sự kiện lỗi phải MANG THEO việc-cần-làm + nguyên văn qua tới tầng trên. Thiếu hai trường
@@ -294,7 +295,7 @@ check(
 )
 
 # Khai tay phải THẮNG hạn mức học được: đó là chủ đích rõ ràng của người vận hành.
-_i = _src_acr.find('quota = self._quota(settings, provider, model)')
+_i = _src_acr.find('budget = self._quota(settings, provider, model)')
 _thu_tu = _src_acr[_i : _i + 400]
 check(
     'CANARY: khai tay xét TRƯỚC hạn mức học được',
