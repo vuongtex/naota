@@ -39,8 +39,7 @@ The characters saved are reported to the tool result meter (shape "sections"), s
 counts them.
 """
 
-from __future__ import annotations
-
+import contextlib
 import contextvars
 import hashlib
 import itertools
@@ -55,7 +54,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-SKILL_MIN_CHARS = 12_000
+SKILL_MIN_CHARS = 12_000  # skills shorter than this always load whole
 # Menu-shaped skills (point 0 above). A name is added only after tests/python/test_section_select.py
 # has checked it request by request.
 MENU_SKILLS = frozenset({'naota-builder'})
@@ -72,7 +71,7 @@ SALT = 'skill-sections-v1'
 LEARN_MIN_TURNS = 2
 # A fetch counts against the selective load before it only within this many seconds.
 OPEN_LOAD_TTL_S = 1800
-LEARN_MAX_KEYS = 500
+LEARN_MAX_KEYS = 500  # skill texts remembered in the learning file, oldest dropped first
 
 # This turn's request; the API engines' tool loops set it from the last user message.
 QUESTION: contextvars.ContextVar = contextvars.ContextVar('naota_turn_question', default='')
@@ -126,8 +125,9 @@ def _is_word_char(char: str) -> bool:
     return char == '_' or unicodedata.category(char)[0] in 'LNM'
 
 
-def _tokens(folded: str) -> list[str]:
-    return [''.join(run) for inside, run in itertools.groupby(folded, key=_is_word_char) if inside]
+def _tokens(text: str) -> list[str]:
+    groups = itertools.groupby(text, key=_is_word_char)
+    return [''.join(chars) for is_word, chars in groups if is_word]
 
 
 def _run_words(run: str) -> list[str]:
@@ -148,14 +148,13 @@ def words(text: str) -> list[str]:
     return found
 
 
-def same_word(a: str, b: str) -> bool:
+def same_word(first: str, second: str) -> bool:
     """Two forms of one word: identical, or one is the other plus an ending of up to three letters
     ("loops", "agente", "цикла", "Schleifen", "döngüyü"), so inflecting languages still match a
     heading written in the plain form."""
-    if a == b:
-        return True
-    shorter, longer = sorted((a, b), key=len)
-    return len(shorter) >= 4 and len(longer) - len(shorter) <= 3 and longer.startswith(shorter)
+    shorter, longer = sorted((first, second), key=len)
+    inflected = len(shorter) >= 4 and len(longer) - len(shorter) <= 3 and longer.startswith(shorter)
+    return first == second or inflected
 
 
 # Inline code, bracketed notes and settings or paths inside a heading.
@@ -176,22 +175,17 @@ def _term_pattern(term: str) -> str:
     return rf'(?<!\w){escaped}(?!\w)'
 
 
-def _table_re(rows: dict[str, str]) -> re.Pattern:
+def _table_re(table: dict[str, str]) -> re.Pattern[str]:
     """Compile a word table: one entry per language, terms separated by "|", folded like the
     text. A term from a spaced script has to stand as a whole word."""
-    patterns = []
-    for terms in rows.values():
-        for raw in terms.split('|'):
-            term = fold(raw.strip())
-            if term:
-                patterns.append(_term_pattern(term))
-    patterns.sort(key=len, reverse=True)
+    folded = (fold(raw.strip()) for entry in table.values() for raw in entry.split('|'))
+    patterns = sorted((_term_pattern(term) for term in folded if term), key=len, reverse=True)
     return re.compile('|'.join(patterns))
 
 
 # Headings that state rules, steps or safety; such a section joins every selection. Only used for
 # skills without a menu container (point 2). Support a new language by adding an entry here.
-RULE_HEADINGS = {
+RULE_HEADINGS: dict[str, str] = {
     'en': (
         'anti-pattern|anti-patterns|antipatterns|checklist|constraint|constraints|gotcha|'
         'gotchas|important|instruction|instructions|limit|limitation|limitations|limits|'
@@ -278,7 +272,7 @@ RULE_HEADINGS = {
 }
 # Point 2b: a line naming something as a precondition holds a "make" word and a "first / missing"
 # word together.
-MAKE_WORDS = {
+MAKE_WORDS: dict[str, str] = {
     'en': 'add|build|create|make|write',
     'vi': 'ghi|thêm|tạo|viết',
     'es': 'añade|crea|crear|cree|escribe',
@@ -299,7 +293,7 @@ MAKE_WORDS = {
     'ja': '作って|作る|作成|追加',
     'th': 'สร้าง|เขียน|เพิ่ม',
 }
-FIRST_WORDS = {
+FIRST_WORDS: dict[str, str] = {
     'en': (
         "before|beforehand|does not exist|doesn't exist|first|missing|not exist|" 'not yet exist'
     ),
@@ -323,12 +317,10 @@ FIRST_WORDS = {
     'th': 'ก่อน|ยังไม่มี|ไม่มี',
 }
 
-_ALWAYS_RE = _table_re(RULE_HEADINGS)
-_MAKE_RE = _table_re(MAKE_WORDS)
-_FIRST_RE = _table_re(FIRST_WORDS)
+_ALWAYS_RE, _MAKE_RE, _FIRST_RE = map(_table_re, (RULE_HEADINGS, MAKE_WORDS, FIRST_WORDS))
 
 
-@dataclass
+@dataclass(slots=True)
 class Unit:
     title: str
     level: int
@@ -352,22 +344,20 @@ def _content_start(lines: list[str]) -> int:
 def _headings(lines: list[str], begin: int) -> list[tuple[int, int, str]]:
     """(line, level, title) of every level-2 and level-3 heading outside code fences."""
     found = []
-    open_fence = None
-    for number in range(begin, len(lines)):
-        line = lines[number]
+    fence_char = None
+    for number, line in enumerate(lines[begin:], begin):
         fence = _CODE_FENCE.match(line)
         if fence:
             marker = fence.group(1)[0]
-            if open_fence is None:
-                open_fence = marker
-            elif marker == open_fence:
-                open_fence = None
-            continue
-        if open_fence is not None:
-            continue
-        heading = _MARKDOWN_HEADING.match(line)
-        if heading and len(heading.group(1)) in (2, 3):
-            found.append((number, len(heading.group(1)), heading.group(2).strip()))
+            if fence_char is None:
+                fence_char = marker
+            elif marker == fence_char:
+                fence_char = None
+        elif fence_char is None:
+            heading = _MARKDOWN_HEADING.match(line)
+            depth = len(heading.group(1)) if heading else 0
+            if depth in (2, 3):
+                found.append((number, depth, heading.group(2).strip()))
     return found
 
 
@@ -384,7 +374,7 @@ def parse(text: str) -> tuple[list[str], int, list[Unit]]:
     preamble_end = next((line for line, level, _t in headings if level == 2), len(lines))
     headings = [heading for heading in headings if heading[0] >= preamble_end]
     starts = [line for line, _level, _title in headings] + [len(lines)]
-    units: list[Unit] = []
+    units = []
     section = -1
     for position, (line, level, title) in enumerate(headings):
         stop = starts[position + 1]
@@ -405,7 +395,7 @@ def parse(text: str) -> tuple[list[str], int, list[Unit]]:
     return lines, preamble_end, units
 
 
-@dataclass
+@dataclass(slots=True)
 class Selection:
     text: str
     full_chars: int
@@ -433,10 +423,8 @@ def select(
 ) -> Selection | None:
     """The sections of `text` this query needs, or None to load all of it (see the module docs)."""
     text = str(text or '')
-    if len(text) < min_chars:
-        return None
     whole_from_now, learned_extra = learned or (False, set())
-    if whole_from_now:
+    if whole_from_now or len(text) < min_chars:
         return None
     lines, preamble_end, units = parse(text)
     candidates = [
@@ -460,11 +448,10 @@ def select(
     }
     winner = max(candidates, key=scores.__getitem__)
     best = scores[winner]
-    if best < MIN_SCORE:
-        return None
     # A task word in the winner's own heading is the one strong signal. Words that merely occur in
     # the text ("lúc", "mỗi", a date) are not enough to drop anything.
-    if not any(same_word(term, word) for term in terms for word in headings[winner]):
+    titled = any(same_word(term, word) for term in terms for word in headings[winner])
+    if best < MIN_SCORE or not titled:
         return None
     picked = {
         index for index in candidates if scores[index] > 0 and scores[index] >= KEEP_RATIO * best
@@ -481,7 +468,7 @@ def select(
     pieces = ['\n'.join(lines[:preamble_end])]
     pieces.extend(_unit_text(lines, units[index]) for index in order)
     body = '\n'.join(piece for piece in pieces if piece)
-    if len(body) >= MAX_SHARE * len(text):
+    if MAX_SHARE * len(text) <= len(body):
         return None
     skipped = [
         (units[index].title, units[index].start + 1, units[index].end)
@@ -491,45 +478,54 @@ def select(
     return Selection(body, len(text), len(body), [units[index].title for index in order], skipped)
 
 
-def _needs(lines: list[str], units: list[Unit], cands: list[int], picked: set[int]) -> set[int]:
+def _asks_to_make_first(line: str) -> bool:
+    folded = fold(line)
+    return bool(_FIRST_RE.search(folded) and _MAKE_RE.search(folded))
+
+
+def _needs(
+    lines: list[str], units: list[Unit], candidates: list[int], picked: set[int]
+) -> set[int]:
     """Candidates some picked part wants made first (point 2b).
 
     That is a line of the picked part holding a "make" word, a "first / missing" word, and the
     subject of another part, which is the first word of that part's heading ("Agent -> ..." ->
     agent).
     """
-    subjects = {}
-    for index in cands:
-        named = head_words(units[index].title) or words(units[index].title)
-        if named:
-            subjects[index] = named[0]
-    required: set[int] = set()
+    named = {
+        index: head_words(units[index].title) or words(units[index].title) for index in candidates
+    }
+    subjects = {index: found[0] for index, found in named.items() if found}
+    required = set()
     for index in picked:
         own_subject = subjects.get(index)
-        for line in lines[units[index].start : units[index].end]:
-            folded = fold(line)
-            if not (_FIRST_RE.search(folded) and _MAKE_RE.search(folded)):
-                continue
+        others = {
+            other: subject
+            for other, subject in subjects.items()
+            if other not in picked and subject != own_subject
+        }
+        span = lines[units[index].start : units[index].end]
+        for line in filter(_asks_to_make_first, span):
             line_words = set(words(line))
-            for other, subject in subjects.items():
-                if other in picked or subject == own_subject:
-                    continue
-                if any(same_word(subject, word) for word in line_words):
-                    required.add(other)
+            required.update(
+                other
+                for other, subject in others.items()
+                if any(same_word(subject, word) for word in line_words)
+            )
     return required
 
 
-def _match(units: list[Unit], title: str) -> Unit | None:
-    wanted = fold(title).strip(' #')
-    if not wanted:
-        return None
-    folded = [(fold(unit.title), unit) for unit in units]
+def _match(units: list[Unit], asked: str) -> Unit | None:
+    wanted = fold(asked).strip(' #')
+    folded = [(fold(unit.title), unit) for unit in units] if wanted else []
     # Exact title first, then a title starting with it, then one containing it.
-    for accepts in (str.__eq__, str.startswith, str.__contains__):
-        for candidate, unit in folded:
-            if accepts(candidate, wanted):
-                return unit
-    return None
+    hits = (
+        unit
+        for accepts in (str.__eq__, str.startswith, str.__contains__)
+        for candidate, unit in folded
+        if accepts(candidate, wanted)
+    )
+    return next(hits, None)
 
 
 def resolve_title(text: str, title: str) -> str | None:
@@ -546,7 +542,7 @@ def find_section(text: str, title: str) -> str | None:
     unit = _match(units, title)
     if unit is None:
         return None
-    if not (unit.level == 2 and unit.has_children):
+    if unit.level != 2 or not unit.has_children:
         return _unit_text(lines, unit)
     later = [other.start for other in units if other.level == 2 and other.start > unit.start]
     return '\n'.join(lines[unit.start : later[0] if later else len(lines)])
@@ -558,28 +554,25 @@ def section_titles(text: str) -> list[str]:
 
 # ---------------------------------------------------------------------------- who gets it
 
-_TRUE_WORDS = frozenset(('1', 'true', 'on', 'yes'))
-_FALSE_WORDS = frozenset(('0', 'false', 'off', 'no'))
+_FLAG_WORDS = {
+    **dict.fromkeys(('1', 'true', 'on', 'yes'), True),
+    **dict.fromkeys(('0', 'false', 'off', 'no'), False),
+}
 
 
-def _flag(value) -> bool | None:
-    word = str(value).strip().lower()
-    if word in _TRUE_WORDS:
-        return True
-    if word in _FALSE_WORDS:
-        return False
-    return None
+def _flag(raw: object) -> bool | None:
+    """True, False, or None when `raw` is neither an on word nor an off word."""
+    return _FLAG_WORDS.get(str(raw).strip().lower())
 
 
 def session_key() -> str:
     """This turn's owner chat session, or "" for no turn, a bot answering a customer, or a
     background job."""
-    try:
+    turn = {}
+    with contextlib.suppress(Exception):
         import turn_context
 
         turn = turn_context.current() or {}
-    except Exception:  # noqa: BLE001
-        return ''
     if not turn.get('la_chu'):
         return ''
     return str(turn.get('session_id') or turn.get('chat_id') or '')
@@ -594,44 +587,41 @@ def _sections_settings():
 
 def _saving_enabled() -> bool:
     """False only when the tool result saving level is set to Off."""
-    try:
+    with contextlib.suppress(Exception):
         import tool_result_shaper
 
         return bool(tool_result_shaper.settings().get('on'))
-    except Exception:  # noqa: BLE001
-        return True
+    return True
 
 
 def _basis_points() -> int:
-    try:
-        block = _sections_settings()
-        if isinstance(block, dict) and block.get('allocation_basis_points') is not None:
-            return max(0, min(10_000, int(block.get('allocation_basis_points'))))
-    except Exception:  # noqa: BLE001
-        pass
+    with contextlib.suppress(Exception):
+        configured = _sections_settings()
+        raw = configured.get('allocation_basis_points') if isinstance(configured, dict) else None
+        if raw is not None:
+            return max(0, min(10_000, int(raw)))
     return DEFAULT_BASIS_POINTS
 
 
 def assigned(key: str) -> bool:
     """Whether this chat session gets selective loading: the canary share plus the switches."""
     forced = _flag(os.getenv('NAOTA_SKILL_SECTIONS', ''))
-    if forced is False or not _saving_enabled() or not key:
+    if forced is False or not key or not _saving_enabled():
         return False
-    if forced is True:
-        return True
-    share = _basis_points()
+    return forced is True or _bucket(key) < _basis_points()
+
+
+def _bucket(key: str) -> int:
+    """Stable 0..9999 slot of a session key, so a session keeps its canary group."""
     seed = f'{SALT}|{key}'.encode('utf-8', errors='replace')
-    bucket = int.from_bytes(hashlib.sha256(seed).digest()[:8], 'big') % 10_000
-    return bucket < share
+    return int.from_bytes(hashlib.sha256(seed).digest()[:8], 'big') % 10_000
 
 
 _OPT_IN_LINE = re.compile(r"^sections:\s*[\"']?select[\"']?\s*$", re.M)
 
 
 def _frontmatter_opts_in(text: str) -> bool:
-    if not text.startswith('---'):
-        return False
-    closing = text.find('\n---', 3)
+    closing = text.find('\n---', 3) if text.startswith('---') else -1
     return closing > 0 and bool(_OPT_IN_LINE.search(text[:closing]))
 
 
@@ -640,12 +630,11 @@ def opted_in(name: str, text: str) -> bool:
     skill = str(name or '')
     if skill in MENU_SKILLS or _frontmatter_opts_in(str(text or '')):
         return True
-    try:
-        block = _sections_settings()
-        listed = block.get('skills') if isinstance(block, dict) else None
-        return isinstance(listed, list) and skill in {str(entry) for entry in listed}
-    except Exception:  # noqa: BLE001
-        return False
+    listed = None
+    with contextlib.suppress(Exception):
+        configured = _sections_settings()
+        listed = configured.get('skills') if isinstance(configured, dict) else None
+    return isinstance(listed, list) and skill in {str(entry) for entry in listed}
 
 
 # ---------------------------------------------------------------------------- learning from use
@@ -655,21 +644,22 @@ _learning_lock = threading.Lock()
 _open_loads: dict[tuple, dict] = {}
 
 
-def _learning_file() -> Path:
-    try:
+def _state_folder() -> Path:
+    with contextlib.suppress(Exception):
         from config import STATE_DIR
 
-        folder = Path(STATE_DIR)
-    except Exception:  # noqa: BLE001
-        folder = Path(os.getenv('NAOTA_STATE_DIR') or '.')
-    return folder / 'section_learning.json'
+        return Path(STATE_DIR)
+    return Path(os.getenv('NAOTA_STATE_DIR') or '.')
+
+
+def _learning_file() -> Path:
+    return _state_folder() / 'section_learning.json'
 
 
 def _read_learning() -> dict:
-    try:
+    stored = None
+    with contextlib.suppress(OSError, ValueError):
         stored = json.loads(_learning_file().read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
     return stored if isinstance(stored, dict) else {}
 
 
@@ -680,12 +670,10 @@ def _write_learning(entries: dict) -> None:
         for name in oldest_first[:overflow]:
             entries.pop(name, None)
     target = _learning_file()
-    try:
-        staging = target.with_suffix('.json.tmp')
+    staging = target.with_suffix('.json.tmp')
+    with contextlib.suppress(OSError):
         staging.write_text(json.dumps(entries, ensure_ascii=False), encoding='utf-8')
         os.replace(staging, target)
-    except OSError:
-        pass
 
 
 def _fresh_entry() -> dict:
@@ -713,53 +701,51 @@ def note_load(kind: str, name: str, key: str, session: str) -> None:
         entry['loads'] = int(entry.get('loads') or 0) + 1
         entry['ts'] = time.time()
         _write_learning(entries)
-        now = time.time()
-        expired = [slot for slot, load in _open_loads.items() if now - load['ts'] > OPEN_LOAD_TTL_S]
-        for slot in expired:
+        moment = time.time()
+        for slot in [s for s, load in _open_loads.items() if moment - load['ts'] > OPEN_LOAD_TTL_S]:
             _open_loads.pop(slot, None)
-        _open_loads[(kind, name, session)] = {
-            'key': key,
-            'titles': set(),
-            'ts': now,
-            'heavy': False,
-        }
+        _open_loads[(kind, name, session)] = dict(key=key, titles=set(), ts=moment, heavy=False)
 
 
 def note_fetch(kind: str, name: str, session: str, title: str) -> None:
     """After a selective load in this session the model asked for more: one section (`title`) or
     everything ("*")."""
+    wanted = '*' if title == '*' else str(title or '').strip()
     with _learning_lock:
         load = _open_loads.get((kind, name, session))
-        if load is None or time.time() - load['ts'] > OPEN_LOAD_TTL_S:
-            return
-        wanted = '*' if title == '*' else str(title or '').strip()
-        if not wanted or wanted in load['titles']:
-            return
-        load['titles'].add(wanted)
-        entries = _read_learning()
-        entry = entries.setdefault(load['key'], _fresh_entry())
-        if wanted != '*':
-            entry['extra'][wanted] = int(entry['extra'].get(wanted) or 0) + 1
-        # One turn counts as heavy once: the whole skill, or a second extra part.
-        if not load['heavy'] and (wanted == '*' or len(load['titles']) >= 2):
-            load['heavy'] = True
-            entry['heavy'] = int(entry.get('heavy') or 0) + 1
-            if entry['heavy'] >= LEARN_MIN_TURNS:
-                entry['full'] = True
-        entry['ts'] = time.time()
-        _write_learning(entries)
+        live = load is not None and time.time() - load['ts'] <= OPEN_LOAD_TTL_S
+        if live and wanted and wanted not in load['titles']:
+            _record_fetch(load, wanted)
+
+
+def _record_fetch(load: dict, wanted: str) -> None:
+    """Count one follow-up fetch of `wanted` against an open selective load (lock held)."""
+    load['titles'].add(wanted)
+    whole = wanted == '*'
+    entries = _read_learning()
+    entry = entries.setdefault(load['key'], _fresh_entry())
+    if not whole:
+        extra = entry['extra']
+        extra[wanted] = int(extra.get(wanted) or 0) + 1
+    # A turn turns heavy at most once: on the whole skill, or on a second extra part.
+    if not load['heavy'] and (whole or len(load['titles']) >= 2):
+        load['heavy'] = True
+        entry['heavy'] = int(entry.get('heavy') or 0) + 1
+        if entry['heavy'] >= LEARN_MIN_TURNS:
+            entry['full'] = True
+    entry['ts'] = time.time()
+    _write_learning(entries)
 
 
 # ---------------------------------------------------------------------------- the callers
 
 
-def _meter(tool: str, sel: Selection) -> None:
-    try:
+def _meter(tool_name: str, chosen: Selection) -> None:
+    """Report the characters saved to the tool result meter; a meter failure never matters."""
+    with contextlib.suppress(Exception):
         import tool_result_reuse
 
-        tool_result_reuse.note_saving('sections', tool, sel.full_chars, sel.sent_chars)
-    except Exception:  # noqa: BLE001
-        pass
+        tool_result_reuse.note_saving('sections', tool_name, chosen.full_chars, chosen.sent_chars)
 
 
 def for_skill(
