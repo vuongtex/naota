@@ -6013,410 +6013,383 @@ async def _execute_write_proposal(plan, provider: str, api_key: str, model: str,
 
 async def _execute_write_confirmation(plan, ws, session_id: str, runtime_trace,
                                       brain, provider: str, model: str):
-    """Vòng 2 của Phase 9: người dùng đã gõ đúng mã, giờ mới chạy write ĐÚNG MỘT lần.
+    """Second round of a guarded write: the owner typed the right code, so run it once.
 
-    Không có model call nào ở vòng này. Tham số đã được duyệt ở vòng trước và được
-    khoá bằng args_hash, nên model không còn cơ hội đổi ý giữa duyệt và chạy.
+    No model is consulted here. The arguments were approved one round earlier and are
+    pinned by their hash, so nothing can change them between approval and execution.
     """
-    invocation = plan.invocation or {}
-    canary = _get_write_path()
-    policy = canary.policy()
-    capability_id = str(invocation.get("capability_id") or "")
-    records = _CAPABILITY_REGISTRY.get_capabilities([capability_id], _brain_root(brain))
-    profile = policy.profile_for(records[0]) if len(records) == 1 else None
-    if (len(records) != 1 or profile is None or
-            records[0].get("capability_revision") != invocation.get("capability_revision")):
-        _CONTEXT_RUNTIME.finish_write_invocation(
-            runtime_trace, str(invocation.get("id") or ""),
-            str(invocation.get("lease_id") or ""), "FAILED_VALIDATION",
-            error_code="capability_changed_since_proposal")
-        text = ("Capability đã thay đổi kể từ lúc Naota đề xuất, nên hành động ghi bị "
-                "huỷ để không chạy nhầm phiên bản cũ. Chưa có gì thay đổi.")
-        await ws.send_text(json.dumps({
-            "type": "response", "content": text, "engine": "naota-gateway",
-            "model": model, "session_id": session_id,
-            **_ctx_frame(runtime_trace, 0),
-        }))
-        return text
+    pending = plan.invocation or {}
+    pending_id = str(pending.get("id") or "")
+    pending_lease = str(pending.get("lease_id") or "")
+    write_path = _get_write_path()
+    write_policy = write_path.policy()
+    cap_id = str(pending.get("capability_id") or "")
+    vault = _brain_root(brain)
+    found = _CAPABILITY_REGISTRY.get_capabilities([cap_id], vault)
+    single = found[0] if len(found) == 1 else None
+    cap_profile = write_policy.profile_for(single) if single is not None else None
 
-    # Đọc lại arguments đã duyệt từ chính lease + args_hash: raw arguments KHÔNG được
-    # lưu ở trace, nên vòng này lấy lại qua evidence store của đề xuất.
-    args = _WRITE_PENDING_ARGS.pop(str(invocation.get("id") or ""), None)
-    if args is None:
-        _CONTEXT_RUNTIME.finish_write_invocation(
-            runtime_trace, str(invocation.get("id") or ""),
-            str(invocation.get("lease_id") or ""), "FAILED_FINAL",
-            error_code="approved_arguments_unavailable")
-        text = ("Naota không còn giữ tham số đã được duyệt (tiến trình đã khởi động lại), "
-                "nên không chạy hành động ghi này. Bạn nhắn lại yêu cầu để Naota đề xuất mới.")
-        await ws.send_text(json.dumps({
-            "type": "response", "content": text, "engine": "naota-gateway",
-            "model": model, "session_id": session_id,
-            **_ctx_frame(runtime_trace, 0),
-        }))
-        return text
+    async def reply(message: str) -> str:
+        frame = {"type": "response", "content": message, "engine": "naota-gateway",
+                 "model": model, "session_id": session_id}
+        frame.update(_ctx_frame(runtime_trace, 0))
+        await ws.send_text(json.dumps(frame))
+        return message
 
+    def close_invocation(state: str, code: str) -> None:
+        _CONTEXT_RUNTIME.finish_write_invocation(
+            runtime_trace, pending_id, pending_lease, state, error_code=code)
+
+    revision_moved = (single is not None and
+                      single.get("capability_revision") != pending.get("capability_revision"))
+    if cap_profile is None or revision_moved:
+        close_invocation("FAILED_VALIDATION", "capability_changed_since_proposal")
+        return await reply(
+            "Capability đã thay đổi kể từ lúc Naota đề xuất, nên hành động ghi bị "
+            "huỷ để không chạy nhầm phiên bản cũ. Chưa có gì thay đổi.")
+
+    # The raw arguments never reach the trace; they wait in process memory keyed by the
+    # invocation id, so a restart in between means they are gone for good.
+    approved = _WRITE_PENDING_ARGS.pop(pending_id, None)
+    if approved is None:
+        close_invocation("FAILED_FINAL", "approved_arguments_unavailable")
+        return await reply(
+            "Naota không còn giữ tham số đã được duyệt (tiến trình đã khởi động lại), "
+            "nên không chạy hành động ghi này. Bạn nhắn lại yêu cầu để Naota đề xuất mới.")
+
+    tool_name = single["name"]
+    target = None
     try:
-        _tools, route = await mcp_hub.discover_all("write", vault_root=_brain_root(brain))
-        route_entry = route.get(records[0]["name"])
+        _found_tools, routing = await mcp_hub.discover_all("write", vault_root=vault)
+        target = routing.get(tool_name)
     except Exception as exc:
-        route_entry = None
         _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write.discovery_failed", {
             "mode": "confirm", "error_type": type(exc).__name__})
-    if not route_entry or not callable(route_entry.get("call")) or \
-            str(route_entry.get("effect") or "") != "write":
-        _CONTEXT_RUNTIME.finish_write_invocation(
-            runtime_trace, str(invocation.get("id") or ""),
-            str(invocation.get("lease_id") or ""), "FAILED_FINAL",
-            error_code="write_route_unavailable")
-        text = "Không còn đường gọi tool ghi này, Naota dừng an toàn. Chưa có gì thay đổi."
-        await ws.send_text(json.dumps({
-            "type": "response", "content": text, "engine": "naota-gateway",
-            "model": model, "session_id": session_id,
-            **_ctx_frame(runtime_trace, 0),
-        }))
-        return text
+    usable = (bool(target) and callable(target.get("call"))
+              and str(target.get("effect") or "") == "write")
+    if not usable:
+        close_invocation("FAILED_FINAL", "write_route_unavailable")
+        return await reply(
+            "Không còn đường gọi tool ghi này, Naota dừng an toàn. Chưa có gì thay đổi.")
 
     await ws.send_text(json.dumps({
-        "type": "tool_call", "tool": records[0]["name"],
-        "content": f"⚙ MCP write (đã xác nhận): {records[0]['name']}",
+        "type": "tool_call", "tool": tool_name,
+        "content": f"⚙ MCP write (đã xác nhận): {tool_name}",
     }))
-    outcome = await canary.execute_confirmed(
-        runtime_trace, invocation, route_entry["call"], args,
-        float(profile.get("timeout_seconds") or 30),
-        str(invocation.get("actor_hash") or ""),
-    )
-    status = outcome.get("status")
-    if status == "UNKNOWN":
-        reconciled = await canary.reconcile_unknown(
-            runtime_trace, invocation, _brain_root(brain), profile)
-        if reconciled.get("status") == "SUCCEEDED":
-            text = ("Kết nối bị gián đoạn giữa chừng nên Naota đã kiểm chứng lại bằng một "
-                    "lệnh đọc: hành động ĐÃ được thực hiện. Naota không chạy lại.")
-        elif reconciled.get("status") == "FAILED_FINAL":
-            text = ("Kết nối bị gián đoạn, Naota kiểm chứng lại bằng lệnh đọc và thấy hành "
-                    "động CHƯA được thực hiện. Nhắn lại nếu muốn Naota làm lại.")
+    deadline = float(cap_profile.get("timeout_seconds") or 30)
+    result = await write_path.execute_confirmed(
+        runtime_trace, pending, target["call"], approved, deadline,
+        str(pending.get("actor_hash") or ""))
+    state = result.get("status")
+    if state == "SUCCEEDED":
+        message = "Đã thực hiện xong hành động ghi."
+        proof = result.get("evidence")
+        if proof is not None:
+            message = f"{message}\n\nNguồn: {proof.ref}"
+    elif state == "FAILED_FINAL":
+        message = ("Tool báo lỗi rõ ràng nên hành động KHÔNG được thực hiện. "
+                   f"Mã lỗi: {result.get('error_code')}.")
+    elif state == "UNKNOWN":
+        verdict = await write_path.reconcile_unknown(runtime_trace, pending, vault, cap_profile)
+        verdict_state = verdict.get("status")
+        if verdict_state == "SUCCEEDED":
+            message = ("Kết nối bị gián đoạn giữa chừng nên Naota đã kiểm chứng lại bằng một "
+                       "lệnh đọc: hành động ĐÃ được thực hiện. Naota không chạy lại.")
+        elif verdict_state == "FAILED_FINAL":
+            message = ("Kết nối bị gián đoạn, Naota kiểm chứng lại bằng lệnh đọc và thấy hành "
+                       "động CHƯA được thực hiện. Nhắn lại nếu muốn Naota làm lại.")
         else:
-            text = ("Kết nối bị gián đoạn và Naota KHÔNG kiểm chứng được là hành động đã "
-                    "chạy hay chưa. Naota tuyệt đối không chạy lại để tránh làm hai lần. "
-                    "Hãy kiểm tra trực tiếp bên hệ thống đích rồi báo lại.")
-    elif status == "SUCCEEDED":
-        evidence = outcome.get("evidence")
-        text = "Đã thực hiện xong hành động ghi."
-        if evidence is not None:
-            text += f"\n\nNguồn: {evidence.ref}"
-    elif status == "FAILED_FINAL":
-        text = ("Tool báo lỗi rõ ràng nên hành động KHÔNG được thực hiện. "
-                f"Mã lỗi: {outcome.get('error_code')}.")
+            message = ("Kết nối bị gián đoạn và Naota KHÔNG kiểm chứng được là hành động đã "
+                       "chạy hay chưa. Naota tuyệt đối không chạy lại để tránh làm hai lần. "
+                       "Hãy kiểm tra trực tiếp bên hệ thống đích rồi báo lại.")
     else:
-        text = ("Naota dừng trước khi gọi tool vì ý định ghi không còn hợp lệ. "
-                f"Mã: {outcome.get('error_code')}.")
+        message = ("Naota dừng trước khi gọi tool vì ý định ghi không còn hợp lệ. "
+                   f"Mã: {result.get('error_code')}.")
     _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.completed", {
-        "status": status, "model_rounds": 0, "tool_calls": 1 if status != "REJECTED" else 0,
-        "capability_id": capability_id,
-        "invocation_id": outcome.get("invocation_id", ""),
+        "status": state,
+        "model_rounds": 0,
+        "tool_calls": 0 if state == "REJECTED" else 1,
+        "capability_id": cap_id,
+        "invocation_id": result.get("invocation_id", ""),
     })
-    await ws.send_text(json.dumps({
-        "type": "response", "content": text, "engine": "naota-gateway",
-        "model": model, "session_id": session_id,
-        **_ctx_frame(runtime_trace, 0),
-    }))
-    return text
+    return await reply(message)
 
 
 def _track_shadow_task(coro) -> None:
-    """Chạy derived refresh/resolve ngoài hot path; lỗi không được ảnh hưởng chat."""
+    """Start background observation work; a failure here must never reach the chat."""
     try:
-        task = asyncio.create_task(coro)
-        _REGISTRY_SHADOW_TASKS.add(task)
-        task.add_done_callback(_REGISTRY_SHADOW_TASKS.discard)
+        job = asyncio.create_task(coro)
     except Exception:
-        try:
+        with contextlib.suppress(Exception):
             coro.close()
-        except Exception:
-            pass
+        return
+    _REGISTRY_SHADOW_TASKS.add(job)
+    job.add_done_callback(_REGISTRY_SHADOW_TASKS.discard)
 
 
 def _schedule_registry_shadow(trace, brain, tools, route, query, provider, model,
                               kind="unknown", actor_mode="full") -> None:
-    """`actor_mode` phải là mức quyền THẬT của lượt đang chạy.
+    """Measure, off the hot path, what the capability resolver would have picked.
 
-    Trước đây nó bị đóng cứng "full". Đường chat dashboard đúng là full nên số đo
-    không sai, nhưng khi nối shadow vào loop hay task nền (mức suggest/auto) thì
-    hằng số đó sẽ im lặng đo bằng quyền cao hơn thực tế, và miss do phân quyền -
-    đúng cái filter mà Phase 9 dựa vào - không bao giờ quan sát được.
+    `actor_mode` must be the real permission level of the running turn. Hard coding
+    "full" would quietly over-grant when this runs for a suggest/auto loop, and misses
+    caused by permissions would then never show up in the numbers.
     """
     if not trace:
         return
 
     from improvement_task_skill_scope import has_binding
     if has_binding():
-        # Frozen task descriptors belong to the private owner, never the global
-        # derived source. Shadow publication is optional observational work.
+        # A frozen task descriptor belongs to its owner, not to the shared derived store,
+        # and this measurement is optional anyway.
         return
+    mode = str(actor_mode or "full")
+    provider_name = provider or "unknown"
+    model_name = model or "unknown"
+    objective = query or ""
 
-    async def _job():
+    async def observe():
+        root = _brain_root(brain)
         try:
-            await asyncio.to_thread(
-                _CAPABILITY_REGISTRY.refresh_tools, _brain_root(brain), tools or [], route or {})
-            await asyncio.to_thread(
-                _CAPABILITY_REGISTRY.refresh_model_profile,
-                provider or "unknown", model or "unknown", kind, True,
-                {"observed": True},
-            )
-            report = await asyncio.to_thread(
-                _CAPABILITY_RESOLVER.resolve, query or "", _brain_root(brain),
-                capability_resolver.ActorPolicy(
-                    mode=str(actor_mode or "full"), channel=trace.channel),
-            )
-            report = dict(report)
-            report["actor_mode"] = str(actor_mode or "full")
-            _CONTEXT_RUNTIME.record_shadow_resolution(trace, report)
-            compiled = await asyncio.to_thread(
-                _CONTEXT_COMPILER.compile_shadow,
-                context_compiler.CompileRequest(
-                    task_id=trace.task_id, step_id=trace.step_id,
-                    objective=query or "", brain=_brain_root(brain), channel=trace.channel,
-                    provider=provider or "unknown", model=model or "unknown", model_kind=kind,
-                ),
-                report,
-            )
-            compiler_report = dict(compiled.trace_report)
-            calibration = _CONTEXT_RUNTIME.token_estimate_stats(provider, model)
-            compiler_report["calibration_samples"] = calibration.get("samples", 0)
-            compiler_report["median_abs_pct_error"] = calibration.get("median_abs_pct_error", 0)
-            _CONTEXT_RUNTIME.record_compiler_shadow(trace, compiler_report)
+            await asyncio.to_thread(_CAPABILITY_REGISTRY.refresh_tools, root, tools or [], route or {})
+            await asyncio.to_thread(_CAPABILITY_REGISTRY.refresh_model_profile,
+                                    provider_name, model_name, kind, True, {"observed": True})
+            policy = capability_resolver.ActorPolicy(mode=mode, channel=trace.channel)
+            resolved = await asyncio.to_thread(_CAPABILITY_RESOLVER.resolve, objective, root, policy)
+            resolved = {**resolved, "actor_mode": mode}
+            _CONTEXT_RUNTIME.record_shadow_resolution(trace, resolved)
+            request = context_compiler.CompileRequest(
+                task_id=trace.task_id, step_id=trace.step_id, objective=objective, brain=root,
+                channel=trace.channel, provider=provider_name, model=model_name, model_kind=kind)
+            compiled = await asyncio.to_thread(_CONTEXT_COMPILER.compile_shadow, request, resolved)
+            stats = _CONTEXT_RUNTIME.token_estimate_stats(provider, model)
+            summary = dict(compiled.trace_report)
+            summary.update(calibration_samples=stats.get("samples", 0),
+                           median_abs_pct_error=stats.get("median_abs_pct_error", 0))
+            _CONTEXT_RUNTIME.record_compiler_shadow(trace, summary)
         except Exception as exc:
-            # Không lưu message lỗi vì có thể chứa path/source; chỉ lưu loại lỗi.
+            # Only the exception class is kept: the message may carry paths or source text.
             _CONTEXT_RUNTIME.record_shadow_resolution(trace, {
                 "policy_version": capability_resolver.RESOLVER_POLICY_VERSION,
                 "registry_revision": trace.registry_revision,
-                "miss_class": f"shadow_error:{type(exc).__name__}",
+                "miss_class": "shadow_error:" + type(exc).__name__,
             })
 
-    _track_shadow_task(_job())
+    _track_shadow_task(observe())
 
 
 def _schedule_registry_discovery_shadow(trace, brain, query, provider, model,
                                         kind="cli", actor_mode="full") -> None:
-    """CLI có tool native nên refresh inventory Hub ở task nền, không chặn lượt chat."""
+    """CLI engines bring their own tools, so the hub inventory is refreshed in the background."""
     if not trace:
         return
 
-    async def _discover_then_shadow():
+    async def refresh_then_observe():
+        vault = _brain_root(brain)
         try:
-            root = _brain_root(brain)
-            await mcp_hub.discover_all("full", vault_root=root, include_ambient=True)
-            tools, route = mcp_hub.registry_inventory(
-                "full", vault_root=root, include_ambient=True)
-            _schedule_registry_shadow(trace, brain, tools, route, query, provider, model,
+            await mcp_hub.discover_all("full", vault_root=vault, include_ambient=True)
+            inventory, routing = mcp_hub.registry_inventory("full", vault_root=vault,
+                                                            include_ambient=True)
+            _schedule_registry_shadow(trace, brain, inventory, routing, query, provider, model,
                                       kind, actor_mode)
         except Exception as exc:
             _CONTEXT_RUNTIME.record_shadow_resolution(trace, {
                 "policy_version": capability_resolver.RESOLVER_POLICY_VERSION,
                 "registry_revision": trace.registry_revision,
-                "miss_class": f"discovery_error:{type(exc).__name__}",
+                "miss_class": "discovery_error:" + type(exc).__name__,
             })
 
-    _track_shadow_task(_discover_then_shadow())
+    _track_shadow_task(refresh_then_observe())
 
 
 def _record_quality_shadow(trace, objective: str, response: str, channel: str) -> None:
-    # Shadow-only: chạy SAU khi câu trả lời đã có. Mọi exception ở đây phải nuốt tại chỗ,
-    # nếu để lọt ra ngoài thì run_turn/_tg sẽ biến một lượt THÀNH CÔNG thành báo lỗi cho user.
+    """Score a finished answer for the diagnostics page only.
+
+    It runs after the reply exists, so every error is swallowed here: letting one escape
+    would turn a successful turn into an error message for the user.
+    """
     if not trace:
         return
     try:
-        report = _CONTEXT_COMPILER.report_for_task(trace.task_id)
-        decision = _QUALITY_GATE.evaluate(
-            objective, response, channel,
-            had_error=bool(trace.had_error), compiler_report=report,
-        )
-        _CONTEXT_RUNTIME.record_quality_shadow(trace, decision.trace_report())
+        verdict = _QUALITY_GATE.evaluate(
+            objective, response, channel, had_error=bool(trace.had_error),
+            compiler_report=_CONTEXT_COMPILER.report_for_task(trace.task_id))
+        _CONTEXT_RUNTIME.record_quality_shadow(trace, verdict.trace_report())
     except Exception as exc:
-        print(f"[quality shadow] {type(exc).__name__}", file=__import__('sys').stderr)
+        print("[quality shadow] " + type(exc).__name__, file=sys.stderr)
 
 
 async def _fast_path_core(plan, provider: str, api_key: str, model: str, reasoning: str,
                           runtime_trace, objective: str = "", im_lang_khi_loi: bool = False,
                           channel: str = "dashboard", gui_stream=None, gui_loi=None):
-    """Lõi đường tắt, KHÔNG dính kênh nào. Trả (text, model, tokens_in).
+    """Channel-neutral single round on the fast path. Returns (text, model, tokens_in).
 
-    Tách ra khỏi `_execute_fast_path` để Telegram dùng lại được. Trước đó toàn bộ hệ Tiết
-    kiệm chỉ nối vào đúng handler WebSocket của dashboard, nên người dùng bấm mức Siêu tiết
-    kiệm rồi nhắn qua Telegram vẫn gửi nguyên CLAUDE.md + MEMORY.md mỗi lượt - trang Cài đặt
-    báo đã bật, mà kênh họ dùng nhiều nhất thì không đi qua dòng code nào của nó.
+    Kept apart from the WebSocket wrapper so Telegram and the other outside channels get
+    the same token savings as the dashboard instead of resending the full context.
 
-    `gui_stream(text)` / `gui_loi(text)` là hai móc gửi tin của kênh; bỏ trống thì lượt chạy
-    im lặng và chỗ gọi tự gửi bản đầy đủ (đúng cách Telegram làm - nó gửi MỘT tin cuối chứ
-    không stream từng mẩu).
+    `gui_stream(text)` and `gui_loi(text)` are the channel's send hooks. Left empty, the
+    round runs silently and the caller delivers the final text itself (Telegram sends one
+    message at the end rather than streaming pieces).
     """
-    actual_model = model or "?"
-    final_text = ""
-    tokens_in = 0
-    tokens_out = 0
+    used_model = model or "?"
+    pieces = []
+    usage_in = usage_out = 0
     _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "fast_path.started", {
-        "provider": provider, "model": actual_model, "model_rounds": 1,
+        "provider": provider,
+        "model": used_model,
+        "model_rounds": 1,
         "capsule_hash": plan.capsule_hash,
         "estimated_input_tokens": plan.estimated_input_tokens,
         "reserved_input_tokens": plan.reserved_input_tokens,
         "reserved_output_tokens": plan.reserved_output_tokens,
         "policy_version": plan.policy_version,
     })
-    gen = _api_stream(provider, api_key, model, list(plan.messages), reasoning)
-    async for ev in gen:
-        if ev["type"] == "meta":
-            actual_model = ev.get("model") or actual_model
-            _CONTEXT_RUNTIME.set_route(runtime_trace, provider, actual_model)
-        elif ev["type"] == "usage":
-            tokens_in += int(ev.get("input") or 0)
-            tokens_out += int(ev.get("output") or 0)
-        elif ev["type"] == "text":
-            final_text += ev["content"]
+    async for event in _api_stream(provider, api_key, model, list(plan.messages), reasoning):
+        kind = event["type"]
+        if kind == "text":
+            pieces.append(event["content"])
             if gui_stream:
-                await gui_stream(ev["content"])
-        elif ev["type"] == "error":
+                await gui_stream(event["content"])
+        elif kind == "usage":
+            usage_in += int(event.get("input") or 0)
+            usage_out += int(event.get("output") or 0)
+        elif kind == "meta":
+            used_model = event.get("model") or used_model
+            _CONTEXT_RUNTIME.set_route(runtime_trace, provider, used_model)
+        elif kind == "error":
             if im_lang_khi_loi:
-                # Nuốt tại chỗ: chỗ gọi sẽ lui về engine đầy đủ và người dùng vẫn có câu trả
-                # lời. Vẫn ghi vào trace để trang chẩn đoán nói được đường tắt đã hỏng vì gì.
+                # Swallowed: the caller falls back to the full engine, so the user still
+                # gets an answer. The trace keeps a note for the diagnostics page.
                 _CONTEXT_RUNTIME.record_runtime_event(
                     runtime_trace, "fast_path.stream_error",
-                    {"provider": provider, "model": actual_model})
+                    {"provider": provider, "model": used_model})
             elif gui_loi:
-                await gui_loi(ev["content"])
-    if im_lang_khi_loi and not final_text.strip():
-        # Về tay không. KHÔNG gửi gói `response`: gửi là khung chat chốt một bong bóng rỗng
-        # rồi lượt lui về engine sẽ chèn thêm bong bóng thứ hai.
+                await gui_loi(event["content"])
+    answer = "".join(pieces)
+    if im_lang_khi_loi and not answer.strip():
+        # Nothing came back. Sending a `response` frame now would leave an empty bubble
+        # and the fallback engine would then add a second one.
         _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "fast_path.empty", {
-            "provider": provider, "model": actual_model})
-        return "", actual_model, 0
-    if tokens_in or tokens_out:
-        usage_store.record(provider, actual_model, tokens_in, tokens_out)
-        _CONTEXT_RUNTIME.consume_quota(
-            runtime_trace, plan.reservation_id, tokens_in, tokens_out
-        )
-    decision = _QUALITY_GATE.evaluate(
-        objective, final_text, channel,
+            "provider": provider, "model": used_model})
+        return "", used_model, 0
+    if usage_in or usage_out:
+        usage_store.record(provider, used_model, usage_in, usage_out)
+        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, usage_in, usage_out)
+    task_id = runtime_trace.task_id if runtime_trace else ""
+    verdict = _QUALITY_GATE.evaluate(
+        objective, answer, channel,
         had_error=bool(runtime_trace and runtime_trace.had_error),
-        compiler_report=_CONTEXT_COMPILER.report_for_task(
-            runtime_trace.task_id if runtime_trace else ""
-        ),
-    )
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "quality.canary", {
-        **decision.trace_report(), "model_rounds": 1,
-    })
+        compiler_report=_CONTEXT_COMPILER.report_for_task(task_id))
+    canary_report = dict(verdict.trace_report())
+    canary_report["model_rounds"] = 1
+    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "quality.canary", canary_report)
     _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "fast_path.completed", {
-        "provider": provider, "model": actual_model, "model_rounds": 1,
-        "response_chars": len(final_text), "quality_status": decision.status,
+        "provider": provider,
+        "model": used_model,
+        "model_rounds": 1,
+        "response_chars": len(answer),
+        "quality_status": verdict.status,
         "channel": channel,
     })
-    return final_text, actual_model, tokens_in
+    return answer, used_model, usage_in
 
 
 async def _execute_fast_path(plan, provider: str, api_key: str, model: str,
                              reasoning: str, ws, session_id: str, runtime_trace,
                              objective: str = "", im_lang_khi_loi: bool = False):
-    """Vỏ WebSocket của đường tắt: stream từng mẩu về khung chat rồi chốt gói `response`."""
-    async def _stream(txt):
-        await ws.send_text(json.dumps({"type": "stream", "content": txt, "tts": False}))
+    """WebSocket wrapper of the fast path: stream pieces to the chat box, then close the turn."""
+    async def push_piece(piece):
+        await ws.send_text(json.dumps({"type": "stream", "content": piece, "tts": False}))
 
-    async def _loi(txt):
-        await ws.send_text(json.dumps({"type": "error", "content": txt}))
+    async def push_error(problem):
+        await ws.send_text(json.dumps({"type": "error", "content": problem}))
 
-    final_text, actual_model, tokens_in = await _fast_path_core(
+    answer, used_model, usage_in = await _fast_path_core(
         plan, provider, api_key, model, reasoning, runtime_trace, objective,
-        im_lang_khi_loi, channel="dashboard", gui_stream=_stream, gui_loi=_loi)
-    if im_lang_khi_loi and not final_text.strip():
-        return "", actual_model
-    # Dòng "đi đường nào, tốn bao nhiêu" phải có ở ĐÂY nữa. Bản cũ gắn nó vào ba nhánh
-    # engine mà quên nhánh này, nên đúng những lượt TIẾT KIỆM NHẤT lại là những lượt duy nhất
-    # không khoe được gì: khung chat để trống dòng đó, và người dùng không có cách nào biết
-    # câu vừa rồi đã đi đường tắt.
-    await ws.send_text(json.dumps({
-        "type": "response", "content": final_text, "engine": provider,
-        "model": actual_model, "session_id": session_id,
-        **_ctx_frame(runtime_trace, tokens_in),
-    }))
-    return final_text, actual_model
+        im_lang_khi_loi, channel="dashboard", gui_stream=push_piece, gui_loi=push_error)
+    if im_lang_khi_loi and not answer.strip():
+        return "", used_model
+    # The closing frame carries the route and token line too, so the cheapest turns can
+    # still show that they took the fast path.
+    closing = {"type": "response", "content": answer, "engine": provider,
+               "model": used_model, "session_id": session_id}
+    closing.update(_ctx_frame(runtime_trace, usage_in))
+    await ws.send_text(json.dumps(closing))
+    return answer, used_model
 
 
 async def _execute_readonly_orchestrator(plan, provider: str, api_key: str, model: str,
                                          reasoning: str, ws, session_id: str,
                                          runtime_trace):
-    """Adapter WebSocket mỏng; state machine, budget và checkpoint nằm trong Phase 7 runtime."""
-    async def emit(event_type: str, payload: dict):
-        if event_type == "started":
-            await ws.send_text(json.dumps({
-                "type": "system",
-                "content": (
-                    f"Orchestrator read-only: tối đa {payload.get('candidate_count', 0)} "
-                    "capability ứng viên, có checkpoint/resume."
-                ),
-                "task_id": payload.get("task_id") or runtime_trace.task_id,
-            }))
-        elif event_type == "plan":
-            await ws.send_text(json.dumps({
-                "type": "system",
-                "content": (
-                    f"Đã lập {payload.get('step_count', 0)} read step cho vòng "
-                    f"{payload.get('cycle', 0)}."
-                ),
-                "task_id": runtime_trace.task_id,
-            }))
-        elif event_type == "tool_call":
-            await ws.send_text(json.dumps({
-                "type": "tool_call", "tool": payload.get("tool") or "read-only",
-                "content": f"⚙ MCP read-only: {payload.get('tool') or 'capability'}",
-                "task_id": runtime_trace.task_id,
-            }))
-        elif event_type == "tool_result":
-            await ws.send_text(json.dumps({
-                "type": "tool_result",
-                "content": f"Evidence đã lưu: {payload.get('evidence_ref') or ''}",
-                "task_id": runtime_trace.task_id,
-            }))
+    """Thin WebSocket adapter; the read-only runtime owns the steps, budget and checkpoints."""
+    turn_task = runtime_trace.task_id
 
-    result = await _get_readonly_orchestrator().run(
-        plan, api_key, reasoning, emit, _api_stream
-    )
-    if result.tokens_in or result.tokens_out:
-        usage_store.record(
-            provider, result.model or model or "?", result.tokens_in,
-            result.tokens_out, result.cost_usd,
-        )
-    if result.status not in ("COMPLETED",):
-        _CONTEXT_RUNTIME.note_error(runtime_trace, result.stop_reason or result.status)
+    def progress_frame(event_type: str, payload: dict):
+        if event_type == "started":
+            limit = payload.get("candidate_count", 0)
+            return {"type": "system",
+                    "content": f"Orchestrator read-only: tối đa {limit} "
+                               "capability ứng viên, có checkpoint/resume.",
+                    "task_id": payload.get("task_id") or turn_task}
+        if event_type == "plan":
+            steps, cycle = payload.get("step_count", 0), payload.get("cycle", 0)
+            return {"type": "system",
+                    "content": f"Đã lập {steps} read step cho vòng {cycle}.",
+                    "task_id": turn_task}
+        if event_type == "tool_call":
+            label = payload.get("tool")
+            return {"type": "tool_call", "tool": label or "read-only",
+                    "content": f"⚙ MCP read-only: {label or 'capability'}",
+                    "task_id": turn_task}
+        if event_type == "tool_result":
+            return {"type": "tool_result",
+                    "content": f"Evidence đã lưu: {payload.get('evidence_ref') or ''}",
+                    "task_id": turn_task}
+        return None
+
+    async def emit(event_type: str, payload: dict):
+        frame = progress_frame(event_type, payload)
+        if frame is not None:
+            await ws.send_text(json.dumps(frame))
+
+    outcome = await _get_readonly_orchestrator().run(plan, api_key, reasoning, emit, _api_stream)
+    used_model = outcome.model or model or "?"
+    if outcome.tokens_in or outcome.tokens_out:
+        usage_store.record(provider, used_model, outcome.tokens_in, outcome.tokens_out,
+                           outcome.cost_usd)
+    if outcome.status != "COMPLETED":
+        _CONTEXT_RUNTIME.note_error(runtime_trace, outcome.stop_reason or outcome.status)
     _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "orchestrator.completed", {
-        "status": result.status, "stop_reason": result.stop_reason,
-        "model_rounds": result.model_rounds, "evidence_count": len(result.evidence_refs),
-        "input_tokens": result.tokens_in, "output_tokens": result.tokens_out,
-        "cost_usd": result.cost_usd,
+        "status": outcome.status,
+        "stop_reason": outcome.stop_reason,
+        "model_rounds": outcome.model_rounds,
+        "evidence_count": len(outcome.evidence_refs),
+        "input_tokens": outcome.tokens_in,
+        "output_tokens": outcome.tokens_out,
+        "cost_usd": outcome.cost_usd,
     })
-    # Buffer final để Quality Gate trong orchestrator chặn false write claim trước khi client thấy.
-    await ws.send_text(json.dumps({
-        "type": "stream", "content": result.text, "tts": False,
-        "task_id": result.task_id,
-    }))
-    await ws.send_text(json.dumps({
-        "type": "response", "content": result.text, "engine": provider,
-        "model": result.model or model or "?", "session_id": session_id,
-        "task_id": result.task_id, "stop_reason": result.stop_reason,
-        "evidence_refs": list(result.evidence_refs),
-        **_ctx_frame(runtime_trace, 0),
-    }))
-    return result.text, result.model or model or "?"
+    # The text was held back until the runtime's quality check passed, so it goes out whole.
+    await ws.send_text(json.dumps({"type": "stream", "content": outcome.text, "tts": False,
+                                   "task_id": outcome.task_id}))
+    closing = {"type": "response", "content": outcome.text, "engine": provider,
+               "model": used_model, "session_id": session_id, "task_id": outcome.task_id,
+               "stop_reason": outcome.stop_reason, "evidence_refs": list(outcome.evidence_refs)}
+    closing.update(_ctx_frame(runtime_trace, 0))
+    await ws.send_text(json.dumps(closing))
+    return outcome.text, used_model
 
 
 async def _execute_readonly_path(plan, provider: str, api_key: str, model: str,
                                  reasoning: str, ws, session_id: str, runtime_trace,
                                  objective: str, actor_id: str):
-    """Hai model round cố định: exact arguments, gateway read, evidence-only synthesis."""
-    actual_model = model or "?"
-    tokens_in = 0
-    tokens_out = 0
+    """Exactly two model rounds: pick arguments, read through the gateway, answer from evidence."""
+    used_model = model or "?"
+    spent_in = spent_out = 0
     lease = plan.lease
     _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.started", {
-        "provider": provider, "model": actual_model, "model_rounds": 2,
+        "provider": provider,
+        "model": used_model,
+        "model_rounds": 2,
         "capability_id": lease.capability_id if lease else "",
         "capability_revision": lease.revision if lease else "",
         "schema_hash": lease.schema_hash if lease else "",
@@ -6425,733 +6398,771 @@ async def _execute_readonly_path(plan, provider: str, api_key: str, model: str,
         "reserved_output_tokens": plan.reserved_output_tokens,
         "policy_version": plan.policy_version,
     })
-    planned = await engine.single_tool_plan(
-        provider, api_key, model, list(plan.messages), reasoning, plan.tool_spec
-    )
-    tokens_in += int(planned.get("input") or 0)
-    tokens_out += int(planned.get("output") or 0)
-    if planned.get("model"):
-        actual_model = planned["model"]
-        _CONTEXT_RUNTIME.set_route(runtime_trace, provider, actual_model)
-    if planned.get("status") != "ok":
+
+    async def stop_early(message: str, failure: dict):
+        """Close the turn on the gateway's behalf after an early, safe stop."""
+        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.failed", failure)
+        frame = {"type": "response", "content": message, "engine": "naota-gateway",
+                 "model": used_model, "session_id": session_id}
+        frame.update(_ctx_frame(runtime_trace, spent_in))
+        await ws.send_text(json.dumps(frame))
+        return message, used_model
+
+    proposal = await engine.single_tool_plan(provider, api_key, model, list(plan.messages),
+                                             reasoning, plan.tool_spec)
+    spent_in += int(proposal.get("input") or 0)
+    spent_out += int(proposal.get("output") or 0)
+    if proposal.get("model"):
+        used_model = proposal["model"]
+        _CONTEXT_RUNTIME.set_route(runtime_trace, provider, used_model)
+    if proposal.get("status") != "ok":
+        problem = proposal.get("error_code")
         if lease:
-            _CONTEXT_RUNTIME.revoke_capability_lease(
-                runtime_trace, lease.lease_id, planned.get("error_code") or "planner_failed"
-            )
-        uncertain = str(planned.get("error_code") or "").startswith("provider_exception:")
-        _CONTEXT_RUNTIME.consume_quota(
-            runtime_trace, plan.reservation_id,
-            max(tokens_in, plan.estimated_input_tokens if uncertain else 0),
-            max(tokens_out, plan.reserved_output_tokens // 2 if uncertain else 0),
-        )
-        final_text = (
+            _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id,
+                                                     problem or "planner_failed")
+        # When the provider itself blew up we cannot know what it billed, so charge a
+        # conservative estimate instead of the zero we observed.
+        provider_crashed = str(problem or "").startswith("provider_exception:")
+        floor_in = plan.estimated_input_tokens if provider_crashed else 0
+        floor_out = plan.reserved_output_tokens // 2 if provider_crashed else 0
+        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id,
+                                       max(spent_in, floor_in), max(spent_out, floor_out))
+        return await stop_early(
             "Model không tạo được arguments đúng contract cho capability read-only. "
-            "Naota đã dừng an toàn, chưa gọi tool và không tự chuyển sang vòng agent cũ."
-        )
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.failed", {
-            "stage": "argument_planner", "error_code": planned.get("error_code") or "unknown",
-            "model_rounds": 1, "tool_calls": 0,
-        })
-        await ws.send_text(json.dumps({
-            "type": "response", "content": final_text, "engine": "naota-gateway",
-            "model": actual_model, "session_id": session_id,
-            **_ctx_frame(runtime_trace, tokens_in),
-        }))
-        return final_text, actual_model
+            "Naota đã dừng an toàn, chưa gọi tool và không tự chuyển sang vòng agent cũ.",
+            {"stage": "argument_planner", "error_code": problem or "unknown",
+             "model_rounds": 1, "tool_calls": 0})
 
     await ws.send_text(json.dumps({
         "type": "tool_call", "tool": lease.capability_name,
         "content": f"⚙ MCP read-only: {lease.capability_name}",
     }))
-    invocation = await _CAPABILITY_EXECUTOR.invoke(
-        runtime_trace, actor_id, lease, planned.get("arguments"), plan.route_call
-    )
-    if invocation.status != "SUCCEEDED" or invocation.evidence is None:
-        _CONTEXT_RUNTIME.consume_quota(
-            runtime_trace, plan.reservation_id, tokens_in, tokens_out
-        )
-        final_text = (
-            "Capability read-only đã dừng an toàn trước vòng tổng hợp. "
-            f"Mã trạng thái: {invocation.error_code or invocation.status}."
-            + (f" Evidence đã lưu: {invocation.evidence.ref}" if invocation.evidence else "")
-        )
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.failed", {
-            "stage": "capability_execute", "error_code": invocation.error_code,
-            "model_rounds": 1, "tool_calls": 1,
-        })
-        await ws.send_text(json.dumps({
-            "type": "response", "content": final_text, "engine": "naota-gateway",
-            "model": actual_model, "session_id": session_id,
-            **_ctx_frame(runtime_trace, tokens_in),
-        }))
-        return final_text, actual_model
+    call = await _CAPABILITY_EXECUTOR.invoke(runtime_trace, actor_id, lease,
+                                             proposal.get("arguments"), plan.route_call)
+    proof = call.evidence
+    if call.status != "SUCCEEDED" or proof is None:
+        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, spent_in, spent_out)
+        message = ("Capability read-only đã dừng an toàn trước vòng tổng hợp. "
+                   f"Mã trạng thái: {call.error_code or call.status}.")
+        if proof:
+            message += f" Evidence đã lưu: {proof.ref}"
+        return await stop_early(message, {"stage": "capability_execute",
+                                          "error_code": call.error_code,
+                                          "model_rounds": 1, "tool_calls": 1})
 
-    evidence = invocation.evidence
-    await ws.send_text(json.dumps({
-        "type": "tool_result", "content": f"Evidence đã lưu: {evidence.ref}",
-    }))
+    await ws.send_text(json.dumps({"type": "tool_result",
+                                   "content": f"Evidence đã lưu: {proof.ref}"}))
     try:
-        evidence_payload = json.loads(invocation.model_payload)
+        model_view = json.loads(call.model_payload)
     except (TypeError, json.JSONDecodeError):
-        evidence_payload = {
-            "evidence_ref": evidence.ref, "source_type": evidence.source_type,
+        model_view = {
+            "evidence_ref": proof.ref,
+            "source_type": proof.source_type,
             "capability_id": lease.capability_id,
             "capability_name": lease.capability_name,
             "capability_revision": lease.revision,
-            "content_hash": evidence.content_hash, "excerpt": evidence.inline_excerpt,
+            "content_hash": proof.content_hash,
+            "excerpt": proof.inline_excerpt,
         }
-    compiled = _CONTEXT_COMPILER.compile_evidence_final(
-        plan.compile_request, evidence_payload
-    )
-    if compiled.status != "compiled" or compiled.capsule is None:
-        _CONTEXT_RUNTIME.consume_quota(
-            runtime_trace, plan.reservation_id, tokens_in, tokens_out
-        )
-        final_text = (
+    final_capsule = _CONTEXT_COMPILER.compile_evidence_final(plan.compile_request, model_view)
+    if final_capsule.status != "compiled" or final_capsule.capsule is None:
+        _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, spent_in, spent_out)
+        return await stop_early(
             "Đã đọc dữ liệu và lưu evidence nhưng capsule tổng hợp vượt policy hiện tại. "
-            f"Bạn có thể dùng lại nguồn này: {evidence.ref}"
-        )
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.failed", {
-            "stage": "final_compile", "error_code": compiled.status,
-            "model_rounds": 1, "tool_calls": 1, "evidence_id": evidence.id,
-        })
-        await ws.send_text(json.dumps({
-            "type": "response", "content": final_text, "engine": "naota-gateway",
-            "model": actual_model, "session_id": session_id,
-            **_ctx_frame(runtime_trace, tokens_in),
-        }))
-        return final_text, actual_model
+            f"Bạn có thể dùng lại nguồn này: {proof.ref}",
+            {"stage": "final_compile", "error_code": final_capsule.status,
+             "model_rounds": 1, "tool_calls": 1, "evidence_id": proof.id})
 
-    final_text = ""
-    engine_failed = False
-    gen = _api_stream(
-        provider, api_key, model,
-        list(compiled.capsule.rendered_request.get("messages") or []), reasoning,
-    )
-    async for ev in gen:
-        if ev["type"] == "meta":
-            actual_model = ev.get("model") or actual_model
-            _CONTEXT_RUNTIME.set_route(runtime_trace, provider, actual_model)
-        elif ev["type"] == "usage":
-            tokens_in += int(ev.get("input") or 0)
-            tokens_out += int(ev.get("output") or 0)
-        elif ev["type"] == "text":
-            final_text += ev["content"]
-        elif ev["type"] == "error":
-            engine_failed = True
+    pieces = []
+    stream_broke = False
+    synthesis = list(final_capsule.capsule.rendered_request.get("messages") or [])
+    async for event in _api_stream(provider, api_key, model, synthesis, reasoning):
+        kind = event["type"]
+        if kind == "text":
+            pieces.append(event["content"])
+        elif kind == "usage":
+            spent_in += int(event.get("input") or 0)
+            spent_out += int(event.get("output") or 0)
+        elif kind == "meta":
+            used_model = event.get("model") or used_model
+            _CONTEXT_RUNTIME.set_route(runtime_trace, provider, used_model)
+        elif kind == "error":
+            stream_broke = True
             _CONTEXT_RUNTIME.note_error(runtime_trace, "readonly_final_engine_error")
+    answer = "".join(pieces) or (
+        "Vòng tổng hợp không trả nội dung, nhưng dữ liệu đọc được đã lưu an toàn tại " + proof.ref)
 
-    if not final_text:
-        final_text = (
-            "Vòng tổng hợp không trả nội dung, nhưng dữ liệu đọc được đã lưu an toàn tại "
-            + evidence.ref
-        )
-
-    if tokens_in or tokens_out:
-        usage_store.record(provider, actual_model, tokens_in, tokens_out)
+    if spent_in or spent_out:
+        usage_store.record(provider, used_model, spent_in, spent_out)
     _CONTEXT_RUNTIME.consume_quota(
         runtime_trace, plan.reservation_id,
-        max(tokens_in, plan.reserved_input_tokens if engine_failed else 0),
-        max(tokens_out, plan.reserved_output_tokens if engine_failed else 0),
-    )
-    # Gate chấm trên text THÔ của model - footer "Nguồn:" chỉ được nối SAU khi chấm,
-    # nếu nối trước thì evidence_ref_missing không bao giờ bắn được (check chết).
-    decision = _QUALITY_GATE.evaluate(
-        objective, final_text, "dashboard", had_error=engine_failed,
-        compiler_report=compiled.trace_report,
-        expected_evidence_ref=evidence.ref, read_only=True,
-    )
-    if evidence.ref not in final_text:
-        final_text += "\n\nNguồn: " + evidence.ref
-    response_blocked = "false_action_claim" in decision.reasons
-    if response_blocked:
-        final_text = (
-            "Bản tổng hợp của model đã bị Quality Gate chặn vì có tuyên bố hành động không phù hợp "
-            "với lease read-only. Dữ liệu gốc vẫn được giữ an toàn tại " + evidence.ref
-        )
-    # Phase 6 buffer vòng cuối để Quality Gate có thể chặn false action trước khi client thấy text.
-    await ws.send_text(json.dumps({
-        "type": "stream", "content": final_text, "tts": False,
-    }))
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "quality.canary", {
-        **decision.trace_report(), "model_rounds": 2,
-        "evidence_id": evidence.id, "response_blocked": response_blocked,
-    })
+        max(spent_in, plan.reserved_input_tokens if stream_broke else 0),
+        max(spent_out, plan.reserved_output_tokens if stream_broke else 0))
+    # Score the model's own words first. Appending the source line before scoring would
+    # make the missing-evidence check impossible to trigger.
+    verdict = _QUALITY_GATE.evaluate(
+        objective, answer, "dashboard", had_error=stream_broke,
+        compiler_report=final_capsule.trace_report,
+        expected_evidence_ref=proof.ref, read_only=True)
+    if proof.ref not in answer:
+        answer = f"{answer}\n\nNguồn: {proof.ref}"
+    blocked = "false_action_claim" in verdict.reasons
+    if blocked:
+        answer = ("Bản tổng hợp của model đã bị Quality Gate chặn vì có tuyên bố hành động "
+                  "không phù hợp với lease read-only. Dữ liệu gốc vẫn được giữ an toàn tại "
+                  + proof.ref)
+    # The last round was buffered so a blocked claim never reaches the screen.
+    await ws.send_text(json.dumps({"type": "stream", "content": answer, "tts": False}))
+    canary_report = dict(verdict.trace_report())
+    canary_report.update(model_rounds=2, evidence_id=proof.id, response_blocked=blocked)
+    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "quality.canary", canary_report)
     _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "readonly_path.completed", {
-        "provider": provider, "model": actual_model, "model_rounds": 2,
-        "tool_calls": 1, "response_chars": len(final_text),
-        "quality_status": decision.status, "evidence_id": evidence.id,
+        "provider": provider,
+        "model": used_model,
+        "model_rounds": 2,
+        "tool_calls": 1,
+        "response_chars": len(answer),
+        "quality_status": verdict.status,
+        "evidence_id": proof.id,
     })
-    await ws.send_text(json.dumps({
-        "type": "response", "content": final_text, "engine": provider,
-        "model": actual_model, "session_id": session_id,
-        **_ctx_frame(runtime_trace, tokens_in),
-    }))
-    return final_text, actual_model
+    closing = {"type": "response", "content": answer, "engine": provider,
+               "model": used_model, "session_id": session_id}
+    closing.update(_ctx_frame(runtime_trace, spent_in))
+    await ws.send_text(json.dumps(closing))
+    return answer, used_model
 
 
 async def _schedule_cancel_action(message: str, brain):
-    """Provider-independent delete bridge for cron/reminders.
+    """Delete a reminder or cron job for any engine, function calling or not.
 
-    The gateway resolves and executes only an unambiguous target. This keeps
-    ChatGPT/Codex and OpenRouter models without function calling equally capable
-    of deleting schedules, while preserving the no-guess safety rule.
+    The gateway acts only when the target is unambiguous, so models without tool calls
+    can cancel schedules too while the never-guess rule still holds.
     """
-    messages = [{"role": "user", "content": message or ""}]
-    if not engine._schedule_cancel_request(messages):
+    conversation = [{"role": "user", "content": message or ""}]
+    if not engine._schedule_cancel_request(conversation):
         return None
     try:
-        vault_root = _brain_root(brain)
-        tools, route = await mcp_hub.discover_all("full", vault_root=vault_root)
-        return await engine.schedule_cancel_gateway(messages, tools, route)
+        tools, route = await mcp_hub.discover_all("full", vault_root=_brain_root(brain))
+        return await engine.schedule_cancel_gateway(conversation, tools, route)
     except Exception as exc:
-        return {
-            "handled": False,
-            "error": f"Không truy cập được kho lịch: {type(exc).__name__}: {exc}",
-            "calls": [],
-        }
+        return {"handled": False, "calls": [],
+                "error": f"Không truy cập được kho lịch: {type(exc).__name__}: {exc}"}
 
 
 def _schedule_cancel_reply(action: dict) -> str:
+    """Turn the gateway outcome into the sentence shown to the owner."""
+    listing = action.get("list_result")
     if action.get("handled"):
         return str(action.get("result") or "Đã huỷ lịch.")
     if action.get("not_found"):
-        return str(action.get("list_result") or "Không có lịch đang chạy để xoá.")
-    if action.get("needs_choice"):
-        return (
-            "Đã đọc danh sách lịch thật nhưng có nhiều mục gần giống nhau nên chưa xoá để tránh nhầm. "
-            "Cho biết đúng tên hoặc ID cần xoá:\n\n" + str(action.get("list_result") or "")
-        )
-    return "⚠ " + str(action.get("error") or "Không thể thao tác lịch.")
+        return str(listing or "Không có lịch đang chạy để xoá.")
+    if not action.get("needs_choice"):
+        return "⚠ " + str(action.get("error") or "Không thể thao tác lịch.")
+    return ("Đã đọc danh sách lịch thật nhưng có nhiều mục gần giống nhau nên chưa xoá để "
+            "tránh nhầm. Cho biết đúng tên hoặc ID cần xoá:\n\n" + str(listing or ""))
+
+
+_API_PROVIDER_LABELS = {
+    "openrouter": "OpenRouter",
+    "openai": "OpenAI",
+    "anthropic-api": "Anthropic API",
+    "openai-oauth": "ChatGPT (OAuth)",
+    "gemini": "Google Gemini",
+    "groq": "Groq",
+    "deepseek": "DeepSeek",
+    "ollama": "Ollama",
+    "openai-compat": "OpenAI Compatible",
+    "anthropic-compat": "Claude Compatible",
+    "muse": "Muse",
+}
 
 
 def _api_label(prov):
-    return {"openrouter": "OpenRouter", "openai": "OpenAI", "anthropic-api": "Anthropic API",
-            "openai-oauth": "ChatGPT (OAuth)", "gemini": "Google Gemini",
-            "groq": "Groq", "deepseek": "DeepSeek", "ollama": "Ollama",
-            "openai-compat": "OpenAI Compatible", "anthropic-compat": "Claude Compatible",
-            "muse": "Muse"}.get(prov, prov)
+    """Display name of an API provider id; unknown ids are shown as they are."""
+    return _API_PROVIDER_LABELS.get(prov, prov)
+
 
 def _reasoning_level(mcfg):
+    """The main chat's thinking level from the model settings, or the shared default."""
     return model_routing.level_or_default((mcfg or {}).get("reasoning"))
 
 
-# Default: medium.
-# Each assistant keeps its own reasoning level in its frontmatter (`reasoning`), used by its chat and its team
-# turns. An assistant that never set one thinks at "medium" there, not at the main chat's level. A workflow step uses
-# the level only when the assistant set one (see _agent_own_reasoning).
-# The default is "high", like every other default level.
+# Assistants keep their own thinking level in frontmatter (`reasoning`) for their chat and
+# team turns. One that never picked a level runs at the shared default below rather than
+# inheriting the main chat's level. Workflow steps are stricter: see _agent_own_reasoning.
 AGENT_REASONING_DEFAULT = model_routing.DEFAULT_LEVEL
 
 
+def _declared_reasoning(meta) -> str:
+    """The `reasoning` value an assistant wrote in its frontmatter, trimmed."""
+    return str((meta or {}).get("reasoning") or "").strip()
+
+
 def _agent_reasoning(meta) -> str:
-    r = str((meta or {}).get("reasoning") or "").strip()
-    return r if r in engine.REASONING_LEVELS else AGENT_REASONING_DEFAULT
+    """Level for an assistant's chat or team turn: its own valid choice, else the default."""
+    chosen = _declared_reasoning(meta)
+    if chosen not in engine.REASONING_LEVELS:
+        return AGENT_REASONING_DEFAULT
+    return chosen
 
 
 def _agent_own_reasoning(meta) -> str:
-    """The level an assistant set for ITSELF in its frontmatter, "" when it set none (or "off"). A workflow step uses
-    this one, not `_agent_reasoning`: a step whose assistant never picked a level keeps the engine's own
-    default as before, instead of every existing workflow dropping to "medium" overnight."""
-    r = str((meta or {}).get("reasoning") or "").strip()
-    return r if r in engine.REASONING_LEVELS and r != "off" else ""
+    """Level the assistant picked for itself, "" when it picked none or picked "off".
+
+    Workflow steps read this instead of `_agent_reasoning`, so a step whose assistant never
+    chose a level keeps running at the engine default rather than suddenly changing depth.
+    """
+    chosen = _declared_reasoning(meta)
+    if chosen == "off" or chosen not in engine.REASONING_LEVELS:
+        return ""
+    return chosen
+
+
+def _set_codex_effort_entry(entries, level) -> None:
+    """Replace any `model_reasoning_effort=` override in a Codex `-c` list with `level`."""
+    entries[:] = [item for item in entries if not str(item).startswith("model_reasoning_effort=")]
+    entries.append(f"model_reasoning_effort={level}")
 
 
 def _apply_step_reasoning(eng, reasoning, codex=False) -> None:
-    """Set a workflow step engine's thinking depth from its assistant's own level. The step's prompt is never
-    touched: an engine that cannot take the level as a real setting just runs at its default."""
+    """Give a workflow step's engine its assistant's own thinking depth.
+
+    The prompt is left alone; an engine that cannot take the level as a real setting simply
+    runs at its default.
+    """
     if not reasoning:
         return
     try:
         if codex:
-            muc = _codex_effort(getattr(eng, "model", "") or "", reasoning)
-            if muc:
-                eng.extra_config[:] = [x for x in eng.extra_config if not str(x).startswith("model_reasoning_effort=")]
-                eng.extra_config.append(f"model_reasoning_effort={muc}")
-        elif _CLI_EFFORT.get(reasoning) and claude_cli.co_co("--effort"):
-            eng.effort = _CLI_EFFORT[reasoning]
-    except Exception as e:  # noqa: BLE001 - the depth setting must never cost the step
-        print(f"[workflow] step reasoning {reasoning}: {type(e).__name__}: {e}", file=sys.stderr)
+            effort = _codex_effort(getattr(eng, "model", "") or "", reasoning)
+            if effort:
+                _set_codex_effort_entry(eng.extra_config, effort)
+            return
+        flag_value = _CLI_EFFORT.get(reasoning)
+        if flag_value and claude_cli.co_co("--effort"):
+            eng.effort = flag_value
+    except Exception as exc:  # noqa: BLE001 - a depth setting is never worth failing the step
+        print(f"[workflow] step reasoning {reasoning}: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def _step_reasoning_kw(agent_sysprompt, slug) -> dict:
-    """Keyword arguments for a step's `mk(...)`: `reasoning` when the assistant set a level, nothing otherwise, so a
-    caller that passes its own plain `mk` (tests, older runners) is called exactly as before."""
-    read = getattr(agent_sysprompt, "own_reasoning", None)
-    r = read(slug) if callable(read) else ""
-    return {"reasoning": r} if r else {}
+    """Extra keyword arguments for a step's `mk(...)` call.
+
+    Only `reasoning`, and only when the assistant chose a level, so a caller passing its own
+    plain `mk` (tests, older runners) is called with exactly the arguments it expects.
+    """
+    lookup = getattr(agent_sysprompt, "own_reasoning", None)
+    level = lookup(slug) if callable(lookup) else ""
+    if not level:
+        return {}
+    return {"reasoning": level}
 
 
 def _core_reasoning(mcfg) -> str:
-    """Naota Core's reasoning level, `model.core_reasoning` in settings. Rule: Naota Core
-    follows the main chat until the owner picks a level for it in its own chat; from then on that level sticks."""
-    r = str((mcfg or {}).get("core_reasoning") or "").strip()
-    return r if r in engine.REASONING_LEVELS else _reasoning_level(mcfg)
+    """Naota Core's level (`model.core_reasoning`).
 
-# Từ khoá kích hoạt extended thinking của Claude Code (engine cli không có flag chuẩn).
-# Bộ từ khoá suy nghĩ của Claude Code. ĐƯỜNG DỰ PHÒNG: bản CLI có cờ `--effort`
-# thì đi bằng cờ đó (xem `_cli_do_sau`), vì hai mức trên cùng ở bảng này ra CÙNG một từ khoá
-# `ultrathink` - tức "Rất cao" và "Tối đa" y hệt nhau, người dùng chọn mà không đổi gì.
-_CLI_THINK_KW = {"low": "think", "medium": "think hard", "high": "think harder",
-                 "xhigh": "ultrathink", "ultra": "ultrathink"}
+    It follows the main chat until the owner picks a level inside Core's own chat; after
+    that the pick sticks.
+    """
+    picked = str((mcfg or {}).get("core_reasoning") or "").strip()
+    if picked in engine.REASONING_LEVELS:
+        return picked
+    return _reasoning_level(mcfg)
 
-# Mức của Naota -> mức của Claude Code (`claude --effort`, cùng thang trong claude-agent-sdk).
-# Trùng khít bốn mức đầu; "ultra" là tên Naota của mức trên cùng, Claude Code gọi là "max".
+
+# Claude Code's own thinking keywords, used only when the installed CLI has no `--effort`
+# flag (see `_cli_do_sau`). Note the two top levels share "ultrathink", which is exactly
+# why the flag is preferred whenever it exists.
+_CLI_THINK_KW = {
+    "low": "think",
+    "medium": "think hard",
+    "high": "think harder",
+    "xhigh": "ultrathink",
+    "ultra": "ultrathink",
+}
+
+# Naota level -> `claude --effort` value (the claude-agent-sdk uses the same ladder). The
+# first four match one to one; Naota's "ultra" is what Claude Code calls "max".
 _CLI_EFFORT = {"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "ultra": "max"}
 
 
 def _cli_think(reasoning, message):
-    """Chèn gợi ý suy nghĩ vào prompt cho engine Claude Code CLI (off = giữ nguyên)."""
-    kw = _CLI_THINK_KW.get(reasoning)
-    if not kw:
-        return message
-    return f"{message}\n\n(Suy nghĩ kỹ trước khi trả lời - {kw})"
+    """Append Claude Code's thinking keyword to the prompt ("off" leaves it untouched)."""
+    keyword = _CLI_THINK_KW.get(reasoning)
+    if keyword:
+        return f"{message}\n\n(Suy nghĩ kỹ trước khi trả lời - {keyword})"
+    return message
 
 
 def _gio_luot_noi_mach(cli, prompt, lang: str = ""):
-    """Gắn giờ gửi tin vào đầu prompt khi lượt này NỐI LẠI phiên Claude Code (`cli.session_id` có giá trị).
+    """Prefix the send time when this turn resumes an existing Claude Code session.
 
-    Claude Code giữ system prompt của lượt đầu phiên khi --resume, nên câu đồng hồ trong system prompt đông cứng
-    (xem context_compiler.dong_ho_ngan). Phiên MỚI không gắn: system prompt của nó vừa dựng, giờ trong đó đúng.
-    Lỗi gì cũng trả nguyên prompt: thiếu dòng giờ không được làm hỏng lượt chat.
+    On `--resume` Claude Code keeps the system prompt of the session's first turn, so the
+    clock line inside it is stale (see context_compiler.dong_ho_ngan). A fresh session was
+    just built and needs nothing. Any failure returns the prompt as is: a missing time line
+    must never break a chat turn.
     """
-    if not getattr(cli, "session_id", None) or not isinstance(prompt, str):
+    resuming = bool(getattr(cli, "session_id", None))
+    if not resuming or not isinstance(prompt, str):
         return prompt
     try:
-        return context_compiler.dong_ho_ngan(lang=lang or lang_mod.detect(prompt)[0]) + "\n" + prompt
+        clock = context_compiler.dong_ho_ngan(lang=lang or lang_mod.detect(prompt)[0])
     except Exception:  # noqa: BLE001
         return prompt
+    return f"{clock}\n{prompt}"
 
 
 def _cli_do_sau(cli, reasoning, message):
-    """Đặt độ sâu suy nghĩ cho engine Claude Code, rồi trả prompt để gửi đi.
+    """Set Claude Code's thinking depth for this turn and return the prompt to send.
 
-    Một chỗ duy nhất quyết định đi đường nào, vì hai đường KHÔNG được cộng dồn: truyền cờ
-    `--effort` xong còn nhét thêm "ultrathink" vào prompt là vừa tốn token vừa đẩy model lên
-    một mức khác mức người dùng chọn.
+    Exactly one mechanism is used, never both: passing `--effort` and also adding a keyword
+    would burn tokens and land on a different level than the one chosen.
 
-    - CLI có `--effort` (bản mới): đặt `cli.effort`, prompt giữ NGUYÊN VĂN. Đây là đường đúng -
-      thang của Claude Code trùng khít thang của Naota nên "Rất cao" và "Tối đa" khác nhau
-      thật, và tin nhắn người dùng không bị dính thêm một câu tiếng Việt ở cuối.
-    - CLI cũ: rơi về từ khoá trong prompt như trước, không mất tính năng.
+    - CLI with `--effort`: set `cli.effort` and send the message verbatim. The ladders match,
+      so the two top levels really differ and no extra sentence is glued to the message.
+    - Older CLI: fall back to the keyword appended to the prompt.
     """
-    muc = _CLI_EFFORT.get(reasoning or "")
-    if muc and claude_cli.co_co("--effort"):
-        try:
-            cli.effort = muc
-        except Exception:  # noqa: BLE001 - engine lạ không có thuộc tính này thì rơi về từ khoá
-            return _cli_think(reasoning, message)
-        return message
-    return _cli_think(reasoning, message)
+    flag_value = _CLI_EFFORT.get(reasoning or "")
+    if not flag_value or not claude_cli.co_co("--effort"):
+        return _cli_think(reasoning, message)
+    try:
+        cli.effort = flag_value
+    except Exception:  # noqa: BLE001 - an engine without the attribute uses the keyword
+        return _cli_think(reasoning, message)
+    return message
 
 
-# Câu nhắc suy nghĩ TRUNG TÍNH, cho engine CLI không phải Claude Code.
-#
-# Vì sao không dùng chung `_CLI_THINK_KW`: mấy chữ "think hard" / "ultrathink" trong đó là TỪ
-# KHOÁ RIÊNG của Claude Code, engine khác không hiểu. Nhét chúng vào prompt của Grok hay
-# Antigravity chỉ là dán một chữ lạ vào cuối câu hỏi của người dùng, không đổi được gì. Câu
-# tiếng Việt bên dưới thì model nào cũng đọc được, và nó nói rõ ĐỘ SÂU muốn có.
+# Neutral depth hints for CLI engines other than Claude Code. The keywords in _CLI_THINK_KW
+# mean something only to Claude Code; any model can read these sentences, and they state the
+# depth wanted in plain words.
 _GOI_SUY_NGHI = {
     "low": "Trả lời gọn, không cần cân nhắc nhiều.",
     "medium": "Suy nghĩ kỹ trước khi trả lời.",
     "high": "Suy nghĩ thật kỹ, cân nhắc vài hướng rồi mới trả lời.",
     "xhigh": "Suy nghĩ rất kỹ: liệt kê các hướng có thể, tự phản biện, rồi mới trả lời.",
-    "ultra": ("Dồn công sức tối đa: liệt kê các hướng có thể, tự phản biện từng hướng, "
-              "kiểm lại kết luận một lượt nữa rồi mới trả lời."),
+    "ultra": "Dồn công sức tối đa: liệt kê các hướng có thể, tự phản biện từng hướng, "
+             "kiểm lại kết luận một lượt nữa rồi mới trả lời.",
 }
 
-# Thang effort dùng khi nói chuyện với CLI ngoài Claude Code, xếp từ nhẹ tới nặng. Tên lấy
-# theo thang chung của các nhà cung cấp để `co_effort` đối chiếu thẳng với `--help` của CLI.
-_THANG_EFFORT = ("low", "medium", "high", "xhigh", "max")
-_BAC_NAOTA = {"low": 0, "medium": 1, "high": 2, "xhigh": 3, "ultra": 4}
+# Effort names other CLIs understand, lightest first; `co_effort` matches them against the
+# CLI's `--help`. Each Naota level maps to its position on this ladder.
+_EFFORT_LADDER = ("low", "medium", "high", "xhigh", "max")
+_LADDER_POSITION = {level: rank for rank, level in
+                    enumerate(("low", "medium", "high", "xhigh", "ultra"))}
 
 
 def _nhac_suy_nghi(reasoning, message):
-    """Chèn câu nhắc độ sâu vào prompt (off hoặc mức lạ = giữ nguyên)."""
-    cau = _GOI_SUY_NGHI.get(reasoning or "")
-    return f"{message}\n\n({cau})" if cau else message
+    """Append the neutral depth hint to the prompt ("off" or an unknown level: untouched)."""
+    hint = _GOI_SUY_NGHI.get(reasoning or "")
+    if not hint:
+        return message
+    return f"{message}\n\n({hint})"
 
 
 def _co_effort_lui(mod, reasoning):
-    """Cờ effort cao nhất mà bản CLI này THẬT SỰ khai, tính từ mức người dùng chọn lùi xuống.
+    """Highest effort flag the installed CLI really declares, at or below the chosen level.
 
-    Lùi dần là để giữ đúng thứ tự: nếu `ultra` (max) không được khai mà `xhigh` thì có, ultra
-    phải ra xhigh chứ không được rơi thẳng về câu nhắc trong prompt - rơi như thế là nấc TRÊN
-    lại yếu hơn nấc dưới, đúng kiểu vô lý mà người dùng không bao giờ đoán ra.
+    Stepping down keeps the order sane: when `max` is missing but `xhigh` exists, "ultra"
+    becomes xhigh instead of dropping to a prompt hint, which would make the top level weaker
+    than the one under it.
     """
-    i = _BAC_NAOTA.get(reasoning or "")
-    if i is None:
+    top = _LADDER_POSITION.get(reasoning or "")
+    if top is None:
         return []
-    for muc in reversed(_THANG_EFFORT[:i + 1]):
-        co = mod.co_effort(muc)
-        if co:
-            return co
+    for rank in range(top, -1, -1):
+        flag = mod.co_effort(_EFFORT_LADDER[rank])
+        if flag:
+            return flag
     return []
 
 
+def _model_names_its_effort(mod, model) -> bool:
+    """True when the engine module says this model carries its depth in its own name."""
+    check = getattr(mod, "model_khoa_effort", None)
+    return bool(check and check(model))
+
+
 def _cli_do_sau_khac(cli, mod, reasoning, message):
-    """Độ sâu suy nghĩ cho Grok Build / Antigravity: cờ thật nếu có, không thì câu nhắc.
+    """Thinking depth for Grok Build / Antigravity: a real flag when one exists, else a hint.
 
-    `mod` là module của engine (`grok_cli` / `antigravity_cli`) - chính nó giữ `co_effort`, và
-    chính nó biết bản CLI trên máy này khai những gì. Hai đường KHÔNG cộng dồn, cùng lý do đã
-    ghi ở `_cli_do_sau`.
+    `mod` is the engine module (`grok_cli` / `antigravity_cli`); it owns `co_effort` and knows
+    what the local CLI declares. As in `_cli_do_sau`, the two mechanisms never stack.
 
-    Chốt chặn ĐẦU TIÊN cho ca "model tự mang mức nghĩ trong tên" (Antigravity:
-    `gemini-3.8-flash-medium`): với model đó, cờ `--effort` đúng cú pháp vẫn làm CLI thoát mã 1
-    kèm "conflicts with --effort", mất trọn lượt chat. Nên hỏi module trước.
-
-    Such a model gets the message untouched: picking
-    `gemini-4-hydrogen-high` already picked the depth, and the old fallback that appended the
-    "think it through" line on top tripled its thinking tokens (428 -> 1,492) and pushed the first
-    word from 5.4 s to 11.6 s, even for an owner who chose -low or -medium to go fast.
+    A model whose name already carries its depth (an Antigravity id ending in -low/-medium/
+    -high) is checked first and gets the message untouched: such a CLI exits with a
+    "conflicts with --effort" error when the flag is added, and a prompt hint on top of the
+    chosen variant multiplied its thinking tokens and doubled the wait for the first word.
     """
-    khoa = getattr(mod, "model_khoa_effort", None)
-    if khoa and khoa(getattr(cli, "model", "") or ""):
+    if _model_names_its_effort(mod, getattr(cli, "model", "") or ""):
         return message
-    co = _co_effort_lui(mod, reasoning)
-    if co:
-        try:
-            cli.effort = co[1]
-        except Exception:  # noqa: BLE001 - engine lạ thì rơi về câu nhắc, không phá lượt chat
-            return _nhac_suy_nghi(reasoning, message)
-        return message
-    return _nhac_suy_nghi(reasoning, message)
+    flag = _co_effort_lui(mod, reasoning)
+    if not flag:
+        return _nhac_suy_nghi(reasoning, message)
+    try:
+        cli.effort = flag[1]
+    except Exception:  # noqa: BLE001 - an unfamiliar engine falls back to the hint
+        return _nhac_suy_nghi(reasoning, message)
+    return message
 
 
 def _link_effort(eng, prov, level) -> bool:
-    """Set the effort of one Codex / Grok Build / Antigravity engine built for background or team work.
-    Same rules as a chat turn: Codex takes the level from its model's own ladder (`_codex_effort`), Grok Build and
-    Antigravity the highest flag their CLI declares at or below it, and an Antigravity model whose name carries its
-    level gets nothing. True when a level was set; the engine otherwise keeps its default."""
+    """Set the effort of a Codex / Grok Build / Antigravity engine built for background work.
+
+    Same rules as a chat turn: Codex reads its model's own ladder (`_codex_effort`); Grok
+    Build and Antigravity get the highest declared flag at or below the level; an Antigravity
+    model naming its own depth gets nothing. Returns True when a level was applied.
+    """
     level = str(level or "")
-    if not level or level == "off":
+    if level in ("", "off"):
         return False
     model = str(getattr(eng, "model", "") or "")
     if prov == "openai-oauth":
-        muc = _codex_effort(model, level)
-        cfg = getattr(eng, "extra_config", None)
-        if not muc or cfg is None:
+        effort = _codex_effort(model, level)
+        entries = getattr(eng, "extra_config", None)
+        if not effort or entries is None:
             return False
-        cfg[:] = [x for x in cfg if not str(x).startswith("model_reasoning_effort=")]
-        cfg.append(f"model_reasoning_effort={muc}")
+        _set_codex_effort_entry(entries, effort)
         return True
-    mod = grok_cli if prov == "grok-cli" else antigravity_cli if prov == "antigravity-cli" else None
-    if mod is None or not hasattr(eng, "effort"):
+    module = {"grok-cli": grok_cli, "antigravity-cli": antigravity_cli}.get(prov)
+    if module is None or not hasattr(eng, "effort") or _model_names_its_effort(module, model):
         return False
-    khoa = getattr(mod, "model_khoa_effort", None)
-    if khoa and khoa(model):
+    flag = _co_effort_lui(module, level)
+    if not flag:
         return False
-    co = _co_effort_lui(mod, level)
-    if not co:
-        return False
-    eng.effort = co[1]
+    eng.effort = flag[1]
     return True
 
 
 def _cli_fast(cli):
-    """Fast mode for Claude Code: `settings='{"fastMode": true}'` on the SDK options
-    when this turn has the bolt on and the model supports it (Opus 5.5, Opus 5, Opus 4.8).
-    Keeps the repo CLAUDE.md excluded (claude_cli.naota_claude_settings)."""
+    """Fast mode for Claude Code through the SDK `settings` option.
+
+    Applied when this turn has the bolt on and the model supports it; the settings still
+    keep the repository CLAUDE.md excluded (claude_cli.naota_claude_settings).
+    """
     try:
-        cli.fast_settings = claude_cli.naota_claude_settings(
-            fast_mode.claude_sdk_settings(getattr(cli, "model", "") or "", fast_mode.current()))
-    except Exception:  # noqa: BLE001 - an engine without this attribute just runs at the normal tier
-        pass
+        wanted = fast_mode.claude_sdk_settings(getattr(cli, "model", "") or "", fast_mode.current())
+        cli.fast_settings = claude_cli.naota_claude_settings(wanted)
+    except Exception:  # noqa: BLE001 - without the attribute the turn runs at the normal tier
+        return
 
 
 def _cli_chrome(cli, owner=True):
-    """Claude in Chrome tools for an owner chat turn, when the owner turned it on in Claude Code. Customer bots
-    never get them; set every turn because the engine object outlives the turn."""
-    try:
-        import claude_chrome
-        on = bool(owner) and claude_chrome.default_on()
-    except Exception:  # noqa: BLE001 - never break a turn over the browser tools
-        on = False
-    cli.chrome = on
+    """Expose the Claude in Chrome tools on owner turns when the owner enabled them.
+
+    Customer bots never get them. Set on every turn because the engine object outlives it.
+    """
+    enabled = False
+    if owner:
+        try:
+            import claude_chrome
+            enabled = claude_chrome.default_on()
+        except Exception:  # noqa: BLE001 - browser tools are never worth a failed turn
+            enabled = False
+    cli.chrome = enabled
 
 
 def _codex_fast(cli):
-    """Fast mode for Codex CLI: `-c service_tier=...`, replacing any earlier tier entry.
+    """Fast mode for Codex CLI: one `-c service_tier=...` entry, replacing earlier ones.
 
-    On asks for `priority` when the model declares it. Off forces `default`, because some Codex
-    models default to `priority` and the user's config.toml may set it (owner approved)."""
+    On requests `priority` when the model offers it; off forces `default`, since some models
+    default to priority and the user's config.toml may also set it.
+    """
     try:
         model = getattr(cli, "model", "") or ""
-        override = fast_mode.codex_override(model, fast_mode.current(), codex_models.tiers_for(model))
-        extra = [x for x in (cli.extra_config or []) if not str(x).startswith("service_tier=")]
-        if override:
-            extra.append(override)
-        cli.extra_config[:] = extra
-    except Exception:  # noqa: BLE001 - never break a turn over the speed tier
-        pass
+        tier = fast_mode.codex_override(model, fast_mode.current(), codex_models.tiers_for(model))
+        kept_entries = [item for item in (cli.extra_config or [])
+                        if not str(item).startswith("service_tier=")]
+        if tier:
+            kept_entries.append(tier)
+        cli.extra_config[:] = kept_entries
+    except Exception:  # noqa: BLE001 - the speed tier is never worth a failed turn
+        return
 
 
-# The three levels every Codex model with reasoning accepts. The `model/list` ladder lives in RAM only, so after each
-# restart, until someone opens the Models page, a background bot fell back to the config.toml default (measured
-# 10/11/2026: a bot set to medium ran at high). With no ladder known yet, these three are still passed as they are;
-# the rarer levels (minimal, xhigh, ultra) keep waiting for the real ladder..
+# Levels every reasoning Codex model accepts. The real ladder (`model/list`) lives only in
+# memory, so right after a restart a background bot would otherwise fall back to the
+# config.toml default. These three are passed even before the ladder is known; the rarer
+# ones (minimal, xhigh, ultra) wait for it.
 _CODEX_COMMON_EFFORTS = ("low", "medium", "high")
 
 
 def _codex_effort(model, reasoning) -> str:
-    """Naota level -> the Codex effort to pass for this model, "" = pass nothing. From the model's own ladder when it
-    is known; one of the three common levels when no ladder has been read yet."""
-    model, reasoning = str(model or ""), str(reasoning or "")
+    """Codex effort to pass for this model and Naota level; "" means pass nothing."""
+    model = str(model or "")
+    reasoning = str(reasoning or "")
     try:
-        level = codex_models.muc_cho(model, reasoning)
+        mapped = codex_models.muc_cho(model, reasoning)
     except Exception:  # noqa: BLE001 - a failed lookup must not break the turn
         return ""
-    if level or reasoning not in _CODEX_COMMON_EFFORTS:
-        return level
+    if mapped or reasoning not in _CODEX_COMMON_EFFORTS:
+        return mapped
     try:
-        ladder_unknown = not codex_models.efforts_for(model)
+        ladder_known = bool(codex_models.efforts_for(model))
     except Exception:  # noqa: BLE001
-        ladder_unknown = False
-    return reasoning if ladder_unknown else ""
+        ladder_known = True
+    return "" if ladder_known else reasoning
 
 
 def _codex_do_sau(cli, reasoning, message):
-    """Độ sâu suy nghĩ cho Codex CLI: `-c model_reasoning_effort=<mức>`.
+    """Thinking depth for Codex CLI as `-c model_reasoning_effort=<level>`.
 
-    Mức KHÔNG do Naota chọn theo một bảng chép tay mà lấy từ thang chính Codex khai cho đúng
-    model đang chạy (`model/list` -> `supported_reasoning_efforts`), nên không bao giờ gửi một
-    giá trị model không hiểu. Chưa hỏi được danh sách model lần nào thì ba nấc phổ thông vẫn
-    được truyền (`_codex_effort`); nấc khác thì lượt chạy bằng mặc định của Codex, kèm câu nhắc
-    trong prompt cho đỡ phí.
+    The value comes from the ladder Codex itself declares for the running model, so it is
+    never something the model rejects. Without a usable value the turn runs at Codex's
+    default and the prompt gets the neutral hint instead.
     """
-    muc = _codex_effort(getattr(cli, "model", "") or "", reasoning)
-    if not muc:
+    effort = _codex_effort(getattr(cli, "model", "") or "", reasoning)
+    if not effort:
         return _nhac_suy_nghi(reasoning, message)
-    override = f"model_reasoning_effort={muc}"
-    if override not in cli.extra_config:
-        cli.extra_config.append(override)
+    entry = "model_reasoning_effort=" + effort
+    if entry not in cli.extra_config:
+        cli.extra_config.append(entry)
     return message
 
 
 def _toml_str(s):
-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    """A TOML basic string literal with backslashes and quotes escaped."""
+    escaped = str(s).replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def _codex_server_block(name: str, url, headers: dict) -> list:
+    """TOML lines describing one HTTP MCP server for a Codex profile."""
+    block = [f"[mcp_servers.{name}]", f"url = {_toml_str(url)}", "startup_timeout_sec = 20"]
+    if headers:
+        block.append(f"[mcp_servers.{name}.http_headers]")
+        block.extend(f"{_toml_str(key)} = {_toml_str(value)}" for key, value in headers.items())
+    block.append("")
+    return block
 
 
 def _write_codex_profile():
-    """Ghi ~/.codex/<profile>.config.toml → `codex exec -p <profile>` thấy MCP của Naota.
-    Hub bật (mặc định): 1 entry hub - Codex dùng được MỌI transport (cả stdio/internal) + đa tài
-    khoản + quyền. Hub tắt: per-server http như cũ. Trả tên profile nếu có server, None nếu rỗng.
+    """Write the Codex profile file so `codex exec -p <profile>` sees Naota's MCP servers.
 
-    Tên profile lấy từ `mcp_hub.codex_profile_name()` (gắn cổng khi cổng khác mặc định) để nhiều
-    bản Naota chạy chung một $HOME không ghi đè profile của nhau - xem chú thích ở hàm đó."""
+    With the hub on (the default) the profile holds one hub entry, which gives Codex every
+    transport, several accounts and the permission levels. With the hub off it lists each
+    HTTP server directly. Returns the profile name, or None when there is nothing to list.
+    The name comes from `mcp_hub.codex_profile_name()`, which includes the port when it is
+    not the default so several Naota installs under one $HOME keep separate profiles.
+    """
     if _hub_enabled():
         return mcp_hub.codex_profile("full")
-    # Hub off: deliberately NO `default_tools_approval_mode` here (unlike mcp_hub.codex_profile). These servers
-    # are called straight from Codex, with no hub to enforce X-Naota-Mode, so Codex's own approval check is the only
-    # thing that keeps a sandboxed suggest/auto job from outside actions. A job at full runs Codex with no sandbox,
-    # where Codex asks no approval, so it still reaches them.
-    path = mcp_hub.codex_profile_path()
-    lines, seen = [], set()
-    for s in mcp_store.servers_for_client():
-        name = re.sub(r"[^A-Za-z0-9_]", "_", (s.get("name") or "").strip())
-        url = s.get("url")
-        headers = s.get("headers") or {}
-        if not name or not url or name in seen:
-            continue
-        seen.add(name)
-        lines.append(f"[mcp_servers.{name}]")
-        lines.append(f"url = {_toml_str(url)}")
-        lines.append("startup_timeout_sec = 20")
-        if headers:
-            lines.append(f"[mcp_servers.{name}.http_headers]")
-            for hk, hv in headers.items():
-                lines.append(f"{_toml_str(hk)} = {_toml_str(hv)}")
-        lines.append("")
+    # No `default_tools_approval_mode` on purpose: without the hub nothing enforces the
+    # permission header, so Codex's own approval prompt is what keeps a sandboxed
+    # suggest/auto job away from outside actions. A full job runs unsandboxed and is not asked.
+    target = mcp_hub.codex_profile_path()
+    toml_lines = []
+    written = set()
+    for server in mcp_store.servers_for_client():
+        name = re.sub(r"[^A-Za-z0-9_]", "_", (server.get("name") or "").strip())
+        url = server.get("url")
+        if name and url and name not in written:
+            written.add(name)
+            toml_lines.extend(_codex_server_block(name, url, server.get("headers") or {}))
     try:
-        if seen:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("\n".join(lines), encoding="utf-8")
-            return mcp_hub.codex_profile_name()
-        if path.exists():
-            path.unlink()
-    except Exception as e:
-        print(f"[codex profile] {e}", file=__import__('sys').stderr)
+        if not written:
+            if target.exists():
+                target.unlink()
+            return None
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("\n".join(toml_lines), encoding="utf-8")
+        return mcp_hub.codex_profile_name()
+    except Exception as exc:
+        print(f"[codex profile] {exc}", file=sys.stderr)
     return None
 
 
+def _hub_headers(mode: str, root, engine_name: str) -> dict:
+    """Headers a CLI engine sends to Naota's MCP hub.
+
+    Every engine sends the same set, so the hub applies one permission rule to all of them.
+    X-Naota-Engine lets the hub name the servers from that engine's own user config
+    (mcp_hub._ambient_kind).
+    """
+    return {
+        "Authorization": f"Bearer {mcp_hub.hub_token()}",
+        "X-Naota-Mode": mode,
+        "X-Naota-Engine": engine_name,
+        "X-Naota-Vault": mcp_hub.vault_header_value(root),
+    }
+
+
 def _apply_grok_hub(cli, vault_root=None, mode="full"):
-    """Gắn MCP hub của Naota vào tiến trình `grok`, khoá theo đúng brain đang mở.
+    """Point the `grok` process at Naota's MCP hub, scoped to the open brain.
 
-    Cùng khuôn `_apply_gemini_hub` ngay trên, và cùng lý do: Grok đọc `[mcp_servers.*]` từ
-    `config.toml` của THƯ MỤC LÀM VIỆC, mà Naota luôn chạy nó với cwd = gốc brain - nên ghi
-    file ngay trong brain vừa đúng chỗ vừa cô lập sẵn từng brain. Không đụng
-    `~/.grok/config.toml`: đó là cấu hình cá nhân người dùng dùng cho mọi thứ chạy bằng `grok`.
+    Grok reads `[mcp_servers.*]` from the config.toml of its working directory, and Naota
+    always runs it from the brain root, so writing the file inside the brain is both the
+    right place and isolated per brain. The user's personal `~/.grok/config.toml` is never
+    touched.
 
-    Header y hệt bốn engine kia (`Bearer hub_token` + X-Naota-Mode + X-Naota-Vault) nên hub áp
-    đúng một bộ luật quyền cho cả năm.
-
-    Hình dạng entry lấy từ `grok_cli.hub_entry` chứ KHÔNG viết tay ở đây - Grok dùng khoá `url`,
-    Gemini CLI dùng `httpUrl`, `agy` dùng `serverUrl`. Ba engine ba khoá khác nhau, và lần
-    trước chép nhầm khoá giữa hai file là bộ não chạy mấy bản mà không có lấy một tool nào.
+    The entry shape comes from `grok_cli.hub_entry`: each CLI names the URL key differently
+    (Grok `url`, `agy` `serverUrl`), and a key copied across engines once left a brain with
+    no Naota tools at all.
     """
     root = vault_root or getattr(cli, "cwd", None)
     if not root:
         return cli
-    hub = None
+    entry = None
     if _hub_enabled():
-        # X-Naota-Engine: the hub then names the MCP servers in the user's own grok config (mcp_hub._ambient_kind).
-        headers = {"Authorization": f"Bearer {mcp_hub.hub_token()}", "X-Naota-Mode": mode,
-                   "X-Naota-Engine": "grok"}
-        headers["X-Naota-Vault"] = mcp_hub.vault_header_value(root)
-        hub = grok_cli.hub_entry(mcp_hub.hub_url(), headers)
-    grok_cli.ghi_mcp_settings(root, hub)
+        entry = grok_cli.hub_entry(mcp_hub.hub_url(), _hub_headers(mode, root, "grok"))
+    grok_cli.ghi_mcp_settings(root, entry)
     return cli
 
 
 def _apply_antigravity_hub(cli, vault_root=None, mode="full"):
-    """Gắn MCP hub của Naota vào tiến trình `agy`.
+    """Point the `agy` process at Naota's MCP hub.
 
-    Header y hệt ba engine kia (`Bearer hub_token` + X-Naota-Mode + X-Naota-Vault) nên hub áp
-    đúng một bộ luật quyền cho cả bốn. Hai chỗ KHÁC hẳn `_apply_gemini_hub`, và cả hai là lý do
-    bộ não này chạy suốt mấy bản mà không có lấy một tool nào của Naota:
-
-    - **Hình dạng entry** dựng bằng `antigravity_cli.hub_entry()` chứ không viết tay ở đây.
-      `agy` đọc khoá `serverUrl`; `httpUrl` (khoá của Gemini CLI) bị nó bỏ qua không một tiếng
-      động. Để hình dạng entry trong module engine là để nó không trôi theo file Gemini lần nữa.
-    - **Chỗ đặt file** là cấu hình HOME của `agy`, không phải trong brain - xem khối chú thích ở
-      `antigravity_cli.ghi_mcp_settings`. Đổi lại là file dùng chung, nên khi bản CLI có cờ nhận
-      file cấu hình riêng thì gắn thêm một file per-brain để hai brain chạy cùng lúc không giẫm
-      lên header của nhau (đối xứng `mcp_hub.codex_vault_override` bên Codex).
+    Two details differ from the other engines:
+    - The entry is built by `antigravity_cli.hub_entry()`. `agy` reads `serverUrl` and
+      silently ignores any other key, so the shape lives in the engine module.
+    - The settings file sits in `agy`'s HOME config, not in the brain (see
+      `antigravity_cli.ghi_mcp_settings`). Because that file is shared, a per-brain config
+      is added when the CLI accepts one, so two brains running at once keep their own
+      headers (the Codex counterpart is `mcp_hub.codex_vault_override`).
     """
     root = vault_root or getattr(cli, "cwd", None)
     if not root:
         return cli
-    hub = None
+    entry = None
     if _hub_enabled():
-        # X-Naota-Engine: the hub then names the MCP servers in the user's own antigravity config (mcp_hub._ambient_kind).
-        headers = {"Authorization": f"Bearer {mcp_hub.hub_token()}", "X-Naota-Mode": mode,
-                   "X-Naota-Engine": "antigravity"}
-        headers["X-Naota-Vault"] = mcp_hub.vault_header_value(root)
-        hub = antigravity_cli.hub_entry(mcp_hub.hub_url(), headers)
-    antigravity_cli.ghi_mcp_settings(root, hub)
-    cli.hub_entry = hub      # agy acp gets it on the session, not from the shared HOME file (agy_acp.mcp_servers)
+        entry = antigravity_cli.hub_entry(mcp_hub.hub_url(),
+                                          _hub_headers(mode, root, "antigravity"))
+    antigravity_cli.ghi_mcp_settings(root, entry)
+    # `agy acp` receives the entry on the session itself rather than from the shared HOME file.
+    cli.hub_entry = entry
     try:
-        cli.mcp_config = mcp_hub.antigravity_config_path(mode, root) if hub else None
-    except Exception as e:
-        print(f"[antigravity hub] config riêng: {e}", file=__import__('sys').stderr)
+        cli.mcp_config = mcp_hub.antigravity_config_path(mode, root) if entry else None
+    except Exception as exc:
+        print(f"[antigravity hub] config riêng: {exc}", file=sys.stderr)
     return cli
 
 
 def _apply_codex_hub(cli, vault_root=None):
-    """Gắn profile MCP và brain hiện tại vào riêng tiến trình Codex."""
+    """Attach the MCP profile and the current brain to this Codex process only."""
     cli.profile = _write_codex_profile()
-    # Ảnh Codex tự vẽ về đúng brain, kể cả phiên trang Coding đang chạy trong repo (anh_codex).
+    # Images Codex draws land in this brain, even for a Coding session working in a repo.
     cli.vault_root = vault_root
-    if _hub_enabled():
-        # THAY override brain cũ chứ không nối thêm: engine Telegram giữ một CodexCLI qua nhiều
-        # lượt, và nối thêm thì đổi brain qua lại để Codex dùng giá trị brain đứng sau.
+    hub_on = _hub_enabled()
+    if hub_on:
+        # Replace the previous brain override rather than appending: a Telegram engine keeps
+        # one CodexCLI across turns, and stacked overrides would let the last one win.
         mcp_hub.dat_codex_vault(cli.extra_config, vault_root)
-    # Profile is the hub entry only when the hub is on: then each query adds the turn's key.
-    cli.hub_turn = _hub_enabled()
+    # Only a hub profile needs the per-turn key added to each query.
+    cli.hub_turn = hub_on
     return cli
+
+
+def _strict_mcp_setting() -> bool:
+    """The owner's "use only Naota's MCP servers" switch."""
+    return bool(cfgmod.read_settings().get("mcp", {}).get("strict"))
 
 
 def _apply_mcp(cli, mode="full", brain=None):
-    """Gắn MCP do Naota quản lý vào 1 engine Claude (registry rỗng → không đổi gì, dùng MCP sẵn của máy).
-    Hub bật: config 1 entry trỏ hub kèm X-Naota-Mode - deny/perm/audit chặn TẠI hub (lớp cứng),
-    không cần --disallowedTools. Hub tắt: per-server + --disallowedTools như cũ."""
+    """Attach Naota-managed MCP servers to a Claude engine.
+
+    Hub on: one config entry pointing at the hub with X-Naota-Mode, so deny lists,
+    permissions and auditing are enforced at the hub. Hub off: the per-server config plus
+    --disallowedTools. An empty registry changes nothing and the machine's own MCP is used.
+    """
     try:
-        cli.naota_mode = mode   # engine SDK dùng để enforce min_mode plugin in-process
-        # Brain đang làm việc → engine truyền xuống ctx của plugin. Đặt TƯỜNG MINH, không suy từ
-        # cwd: trước đây chat chạy với cwd=CLAUDE_CWD (gốc project) nên suy từ cwd từng trượt
-        # đúng ở đường chat; nay chat đã chạy cwd=brain, nhưng đặt rõ thì đúng ở MỌI chỗ dựng engine.
+        # The SDK engine enforces plugin min_mode in process with this.
+        cli.naota_mode = mode
+        # The working brain is set explicitly for plugin context rather than guessed from
+        # the cwd, so it is right wherever an engine is built.
         cli.naota_vault = _brain_root(brain) if brain else None
-        if _hub_enabled():
-            # The run's own brain goes to the hub as X-Naota-Vault. Without it the hub guessed
-            # the brain from the most recently used chat, and the hub's file tools of a scheduled job read and wrote
-            # in whichever brain the owner had last chatted in.
-            cli.mcp_config = mcp_hub.claude_config_path(mode, vault_root=cli.naota_vault)
-            # `strict` = chỉ dùng MCP của Naota, bỏ qua config MCP sẵn có của máy. Ở mức FULL
-            # thì cờ này bị bỏ qua, cố ý: connector ambient của tài khoản Claude (Gmail, Google
-            # Drive, Lịch) nằm ngoài registry của Naota và chỉ gọi được bằng tool native, nên
-            # strict ở mức full là mở allowlist ra rồi lại khoá cửa sau. Người bật strict muốn
-            # siết mấy mức DƯỚI; ai đã chủ động chọn Toàn quyền cho một việc thì việc đó phải
-            # thật sự toàn quyền, không thì "Toàn quyền" là một cái nhãn nói dối.
-            cli.mcp_strict = (mode != "full"
-                              and bool(cfgmod.read_settings().get("mcp", {}).get("strict"))
-                              and cli.mcp_config is not None)
-        else:
+        if not _hub_enabled():
             cli.mcp_config = mcp_store.config_path()
-            cli.mcp_strict = bool(cfgmod.read_settings().get("mcp", {}).get("strict")) and cli.mcp_config is not None
-            dis = mcp_store.disallowed_tools()
-            cli.disallowed_tools = dis or None
-    except Exception as e:
-        print(f"[mcp apply] {e}", file=__import__('sys').stderr)
+            cli.mcp_strict = _strict_mcp_setting() and cli.mcp_config is not None
+            cli.disallowed_tools = mcp_store.disallowed_tools() or None
+            return cli
+        # The run's own brain travels as X-Naota-Vault; otherwise the hub's file tools of
+        # a scheduled job would act in whichever brain the owner chatted in last.
+        cli.mcp_config = mcp_hub.claude_config_path(mode, vault_root=cli.naota_vault)
+        # Strict is ignored at full on purpose: the Claude account's own connectors (Gmail,
+        # Drive, Calendar) are reachable only as native tools, and a job the owner gave full
+        # access must really have it. Strict tightens the lower levels only.
+        cli.mcp_strict = (mode != "full" and _strict_mcp_setting()
+                          and cli.mcp_config is not None)
+    except Exception as exc:
+        print(f"[mcp apply] {exc}", file=sys.stderr)
     return cli
 
 
-# ============================================================
-# Settings - đọc/ghi cấu hình (secret bị che khi đọc)
-# ============================================================
+# ------------------------------------------------------------
+# Settings: providers and model sign-ins (secrets are masked when read)
+# ------------------------------------------------------------
 @app.get("/providers")
 async def providers_get():
-    return {"providers": _providers_view(cfgmod.read_settings())}
+    """Provider cards for the Models page."""
+    view = _providers_view(cfgmod.read_settings())
+    return {"providers": view}
 
 
-# ---- ChatGPT OAuth (device-code) - đăng nhập gói ChatGPT thay API key ----
+def _oauth_failure(exc) -> JSONResponse:
+    """400 answer for a ChatGPT sign-in step that raised."""
+    return JSONResponse({"error": f"{type(exc).__name__}: {exc}"}, status_code=400)
+
+
+def _codex_signed_in(result: dict) -> dict:
+    """After a ChatGPT sign-in completes, turn the brain light green straight away."""
+    if result.get("status") == "connected":
+        connect_health.engine_reconnected("codex")
+        _plan_main_signed_in("openai-oauth")
+    return result
+
+
+# ChatGPT plan sign-in through the device code flow, as an alternative to an API key.
 @app.post("/oauth/openai/start")
 def oauth_openai_start():
     try:
         return openai_oauth.start_device()
-    except Exception as e:
-        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=400)
+    except Exception as exc:
+        return _oauth_failure(exc)
 
 
 @app.post("/oauth/openai/poll")
 def oauth_openai_poll():
-    d = openai_oauth.poll()
-    if d.get("status") == "connected":
-        # Vừa đăng nhập ChatGPT xong: đèn báo não phải xanh NGAY, không chờ vòng probe.
-        connect_health.engine_reconnected("codex")
-        _plan_main_signed_in("openai-oauth")
-    return d
+    return _codex_signed_in(openai_oauth.poll())
 
 
-# Browser OAuth (Authorization Code + PKCE) - cho Workspace chặn device-code.
+# Browser sign-in (authorization code with PKCE) for workspaces that block the device code.
 @app.post("/oauth/openai/browser/start")
 def oauth_openai_browser_start():
     try:
         return openai_oauth.start_browser()
-    except Exception as e:
-        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=400)
+    except Exception as exc:
+        return _oauth_failure(exc)
 
 
 @app.post("/oauth/openai/browser/finish")
 async def oauth_openai_browser_finish(request: Request):
     try:
-        body = await request.json()
+        payload = await request.json() or {}
     except Exception:
-        body = {}
-    callback = (body or {}).get("callback") or (body or {}).get("url") or ""
-    d = openai_oauth.finish_browser(callback)
-    if d.get("status") == "connected":
-        connect_health.engine_reconnected("codex")   # đăng nhập xong đèn xanh ngay
-        _plan_main_signed_in("openai-oauth")
-    return d
+        payload = {}
+    redirect = payload.get("callback") or payload.get("url") or ""
+    return _codex_signed_in(openai_oauth.finish_browser(redirect))
 
 
 @app.post("/oauth/openai/disconnect")
 def oauth_openai_disconnect():
-    cfg = cfgmod.read_settings()
-    # the card leaves the usage order; the next card becomes MAIN when it was MAIN.
-    model_routing.drop_from_order(cfg["model"], "openai-oauth")
-    if _effective_main(cfg).get("provider") == "openai-oauth":   # đang là MAIN (thẻ duy nhất) → về Claude Code CLI
-        _set_main_model(cfg, "anthropic-cli", cfg["model"].get("claude_model") or "opus")
+    settings = cfgmod.read_settings()
+    model_cfg = settings["model"]
+    # The card leaves the usage order; if it was the main card the next one takes over.
+    model_routing.drop_from_order(model_cfg, "openai-oauth")
+    if _effective_main(settings).get("provider") != "openai-oauth":
+        _sync_legacy_engine(model_cfg)
     else:
-        _sync_legacy_engine(cfg["model"])
-    cfgmod.write_settings(cfg)
+        # It was the only card: fall back to Claude Code CLI.
+        _set_main_model(settings, "anthropic-cli", model_cfg.get("claude_model") or "opus")
+    cfgmod.write_settings(settings)
     openai_oauth.disconnect()
-    warm_pool.POOL.drop_kind("codex")   # a warm app-server keeps the login it started with
-    _routing_main_fix()   # back on a Claude Code that is not signed in, the next card that can run is MAIN
-    try:
-        connect_health.probe_engines()   # ngắt chủ động → đèn đổi ngay theo Main Model mới
-    except Exception:
-        pass
+    # A warm app-server would keep the login it started with.
+    warm_pool.POOL.drop_kind("codex")
+    # If the fallback Claude Code is not signed in either, the next runnable card becomes main.
+    _routing_main_fix()
+    with contextlib.suppress(Exception):
+        # Refresh the brain light now that the main model changed.
+        connect_health.probe_engines()
     return {"ok": True}
 
 
@@ -7160,379 +7171,449 @@ def oauth_openai_status():
     return openai_oauth.status()
 
 
-# ---- Claude Code auth (provider anthropic-cli) - connect/disconnect như OAuth ----
+def _claude_status_extras(status: dict, refresh) -> None:
+    """Fill the Claude Code card's extra fields; every value comes from a file or memory."""
+    status["cap_nhat"] = claude_update.doc_trang_thai()
+    status["cap_nhat_docker"] = deploy_info.deploy_mode() == "docker"
+    status["auto_update"] = claude_update.bat()
+    status["auto_update_env_off"] = claude_update.env_off()
+    status["sdk"] = sdk_update.status()
+    # Which credentials turns use, and the long-lived token's dates (never the token itself).
+    status["auth_mode"] = claude_auth.che_do()
+    status["auth_token"] = claude_auth.token_info()
+    # Whether `claude setup-token` can run from the card here; Windows has no pseudo-terminal.
+    status["auth_token_auto"] = claude_setup_token.supported()
+    if not status.get("cli_missing"):
+        try:
+            # A CLI too old to sign in is flagged so Connect Claude can update it first.
+            version = claude_update.cli_version(fresh=bool(refresh))
+            status["cli_version"] = version
+            status["cli_outdated"] = claude_update.older_than(version, claude_update.MIN_SIGNIN)
+            status["cli_min"] = claude_update.MIN_SIGNIN
+        except Exception as exc:  # noqa: BLE001
+            print(f"[claude status] version: {type(exc).__name__}: {exc}", file=sys.stderr)
+    try:
+        # A token cannot load claude.ai connectors; a full login with that scope can.
+        runs_on = claude_auth.runs_on()
+        status["auth_runs_on"] = runs_on
+        status["auth_connectors"] = runs_on == "login"
+        status["auth_login_first"] = claude_auth.login_then_token()
+    except Exception as exc:  # noqa: BLE001 - the card still renders without these
+        print(f"[claude status] connectors: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+# Claude Code sign-in (provider anthropic-cli), connected and disconnected like an OAuth card.
 @app.get("/claude/status")
 def claude_status(refresh: bool = False):
-    """Trạng thái đăng nhập Claude Code. `refresh=1` = bỏ qua bản nhớ, hỏi lại CLI.
+    """Claude Code sign-in state; `refresh=1` skips the remembered answer and asks the CLI.
 
-    Nút "Kiểm tra lại" trên thẻ truyền refresh=1; còn lúc vẽ trang thì đọc bản nhớ, khỏi đẻ một
-    tiến trình Node mỗi lần mở trang Models.
+    Only the card's "check again" button refreshes; drawing the page reads memory so opening
+    the Models page does not spawn a Node process each time.
     """
-    d = claude_auth_status(bo_qua_cache=bool(refresh))
-    # "Kiểm tra lại" xác nhận CLI đang đăng nhập → tắt ngay đèn 'chưa kết nối Model AI'
-    # (kể cả đèn đỏ do lượt chạy cũ bật), đừng bắt người dùng chờ vòng probe 10 phút.
-    if refresh and d.get("connected"):
+    raw = claude_auth_status(bo_qua_cache=bool(refresh))
+    if refresh and raw.get("connected"):
+        # A confirmed sign-in clears the "no AI model connected" light without waiting
+        # for the periodic probe.
         connect_health.engine_reconnected("claude")
-    # The CLI just gave its word (or the cache still holds a fresh one), so a MAIN Claude Code that is not
-    # signed in steps aside, or one that is takes its place back, as soon as the Models page opens.
+    # With a fresh answer in hand, a signed-out main Claude Code steps aside, or a signed-in
+    # one takes its place back.
     _routing_main_fix()
-    # Lần tự cập nhật gần nhất, để thẻ nói được "đang ở bản nào, xét lần cuối khi nào". Đọc
-    # file trạng thái chứ không chạy `claude --version`: trang Models vẽ thẻ này mỗi lần mở.
-    d = dict(d)
-    d["cap_nhat"] = claude_update.doc_trang_thai()
-    d["cap_nhat_docker"] = deploy_info.deploy_mode() == "docker"
-    # The daily-update switch on the card: its state, and whether the env var forces it off.
-    d["auto_update"] = claude_update.bat()
-    d["auto_update_env_off"] = claude_update.env_off()
-    # 2026-11-10: the Claude Agent SDK package follows the same switch (sdk_update.py). A file read, no subprocess.
-    d["sdk"] = sdk_update.status()
-    # Which credentials the turns run with, and the long-lived token's dates (never the token).
-    d["auth_mode"] = claude_auth.che_do()
-    d["auth_token"] = claude_auth.token_info()
-    # Whether this machine can run `claude setup-token` from the card. The card drew its
-    # Connect button from this field, but only the provider list carried it, so Windows (no pseudo-terminal) got a
-    # button that could only fail with "This machine cannot get the token automatically".
-    d["auth_token_auto"] = claude_setup_token.supported()
-    if not d.get("cli_missing"):
-        try:   # a CLI too old to sign in: the card says so, and Connect Claude updates it first
-            d["cli_version"] = claude_update.cli_version(fresh=bool(refresh))   # Check again reads it anew
-            d["cli_outdated"] = claude_update.older_than(d["cli_version"], claude_update.MIN_SIGNIN)
-            d["cli_min"] = claude_update.MIN_SIGNIN
-        except Exception as e:  # noqa: BLE001
-            print(f"[claude status] version: {type(e).__name__}: {e}", file=sys.stderr)
-    # A token cannot load claude.ai connectors, a login with their scope can (claude_auth.login_first).
-    try:
-        d["auth_runs_on"] = claude_auth.runs_on()
-        d["auth_connectors"] = d["auth_runs_on"] == "login"
-        # Connect Claude signs in fully first, then adds the token as the backup.
-        d["auth_login_first"] = claude_auth.login_then_token()
-    except Exception as e:  # noqa: BLE001 - the card still draws without the line
-        print(f"[claude status] connectors: {type(e).__name__}: {e}", file=sys.stderr)
-    return d
+    status = dict(raw)
+    _claude_status_extras(status, refresh)
+    return status
 
 
 async def _cap_nhat_claude(ly_do: str, target: str = "") -> dict:
-    """Chạy `claude update` ở worker, rồi báo model nào MỚI hiện ra nhờ bản vừa lên.
+    """Run `claude update` off the event loop and report which models the new build adds.
 
-    Performance: `list_models` regex-scans the whole `claude` binary (about 200 MB) the first time and
-    after every update. On the event loop that froze the server for 3 s (measured), so it runs in a worker thread."""
-    cu = set(await asyncio.to_thread(claude_cli.list_models) or [])
-    kq = await asyncio.to_thread(claude_update.cap_nhat, ly_do, target)
-    if kq.get("doi"):
+    Listing models scans the whole binary (about 200 MB) after each update, which froze the
+    server for seconds when done on the loop, so both steps run in worker threads.
+    """
+    known = set(await asyncio.to_thread(claude_cli.list_models) or [])
+    outcome = await asyncio.to_thread(claude_update.cap_nhat, ly_do, target)
+    if outcome.get("doi"):
         _PROV_MODELS_CACHE.pop("anthropic-cli", None)
         try:
-            ds = (await provider_models_index("anthropic-cli", refresh=True)).get("models") or []
+            listing = await provider_models_index("anthropic-cli", refresh=True)
+            current = listing.get("models") or []
         except Exception:
-            ds = await asyncio.to_thread(claude_cli.list_models) or []
-        kq["model_moi"] = [x for x in ds if x not in cu and x.startswith("claude-")]
-        print(f"[claude update] {kq.get('truoc')} -> {kq.get('sau')} ({ly_do}); model mới: "
-              f"{', '.join(kq['model_moi']) or 'không có'}", file=sys.stderr)
-    elif not kq.get("ok") and not kq.get("docker"):
-        print(f"[claude update] không cập nhật được ({ly_do}): {kq.get('error')}", file=sys.stderr)
-    return kq
+            current = await asyncio.to_thread(claude_cli.list_models) or []
+        added = [name for name in current if name.startswith("claude-") and name not in known]
+        outcome["model_moi"] = added
+        print(f"[claude update] {outcome.get('truoc')} -> {outcome.get('sau')} ({ly_do}); "
+              f"model mới: {', '.join(added) or 'không có'}", file=sys.stderr)
+    elif not (outcome.get("ok") or outcome.get("docker")):
+        print(f"[claude update] không cập nhật được ({ly_do}): {outcome.get('error')}",
+              file=sys.stderr)
+    return outcome
 
 
 async def _update_codex(reason: str, target: str = "") -> dict:
-    """Update Codex on a worker thread, then read the ChatGPT plan's model list again and name the models that are new.
+    """Update Codex off the event loop, then reread the ChatGPT plan's model list.
 
-    The list is Codex's own answer (codex_models), so a Codex that moved can show models the card did not have, or a
-    list where there was none ("0 model")."""
-    before = set((_PROV_MODELS_CACHE.get("openai-oauth") or {}).get("ids") or [])
-    res = await asyncio.to_thread(codex_update.update, reason, target)
-    if res.get("changed") or (res.get("ok") and not before):
+    The list is Codex's own answer (codex_models), so an update can reveal models the card
+    lacked, or a list where there was none.
+    """
+    known = set((_PROV_MODELS_CACHE.get("openai-oauth") or {}).get("ids") or [])
+    outcome = await asyncio.to_thread(codex_update.update, reason, target)
+    if outcome.get("changed") or (outcome.get("ok") and not known):
         _PROV_MODELS_CACHE.pop("openai-oauth", None)
         try:
-            ids = (await provider_models_index("openai-oauth", refresh=True)).get("models") or []
-        except Exception as e:  # noqa: BLE001 - the update itself still counts; the card reads the list again
-            print(f"[codex update] model list after the update: {type(e).__name__}: {e}", file=sys.stderr)
-            ids = []
-        res["new_models"] = [x for x in ids if x not in before] if before else []
-        res["models"] = len(ids)
-    print(f"[codex update] {res.get('from') or '?'} -> {res.get('to') or '?'} ({reason})"
-          + (f": {res.get('error')}" if res.get("error") else ""), file=sys.stderr)
-    return res
+            current = (await provider_models_index("openai-oauth", refresh=True)).get("models") or []
+        except Exception as exc:  # noqa: BLE001 - the update still counts; the card rereads later
+            print(f"[codex update] model list after the update: {type(exc).__name__}: {exc}",
+                  file=sys.stderr)
+            current = []
+        outcome["new_models"] = [name for name in current if name not in known] if known else []
+        outcome["models"] = len(current)
+    line = f"[codex update] {outcome.get('from') or '?'} -> {outcome.get('to') or '?'} ({reason})"
+    if outcome.get("error"):
+        line += f": {outcome.get('error')}"
+    print(line, file=sys.stderr)
+    return outcome
 
 
-# The update the Models page started by itself when it opened: one task per CLI, so a page opened twice
-# (two tabs, a refresh) does not start a second `npm install` on top of the first.
+# Updates started by the Models page when it opens, one task per CLI, so two tabs or a
+# refresh never start a second `npm install` over the first.
 _CLI_UPDATE_TASKS: dict = {}
 
 
 def _cli_update_running(name: str) -> bool:
-    task = _CLI_UPDATE_TASKS.get(name)
-    return bool(task and not task.done())
+    """True while the page-open update of this CLI is still in progress."""
+    pending = _CLI_UPDATE_TASKS.get(name)
+    return pending is not None and not pending.done()
 
 
 def _start_cli_update(name: str, target: str) -> None:
+    """Start the background update of one CLI unless it is already running."""
     if _cli_update_running(name):
         return
-    coro = _cap_nhat_claude("page_open", target) if name == "claude" else _update_codex("page_open", target)
-    _CLI_UPDATE_TASKS[name] = asyncio.create_task(coro)
+    if name == "claude":
+        job = _cap_nhat_claude("page_open", target)
+    else:
+        job = _update_codex("page_open", target)
+    _CLI_UPDATE_TASKS[name] = asyncio.create_task(job)
 
 
 @app.get("/cli/updates")
 async def cli_updates_status(auto: bool = Query(False), fresh: bool = Query(False)):
-    """Claude Code and Codex for the Models page: installed version, newest on npm, the switch, the last try.
+    """Installed and newest versions of Claude Code and Codex, with the switch and last attempt.
 
-    `auto=1` (the page opening) also starts the update of a CLI whose switch is on when npm has a newer version
-    (cli_updates.auto_due). The answer then says `running`, and the page asks again every few seconds until it is
-    done. `fresh=1` asks npm again instead of the answer remembered for ten minutes."""
-    infos = {}
-    for name, read in (("claude", cli_updates.claude_info), ("codex", cli_updates.codex_info)):
+    `auto=1` (sent when the page opens) also starts the update of a CLI whose switch is on
+    and that has a newer npm release (cli_updates.auto_due); the answer then says `running`
+    and the page polls until it is done. `fresh=1` asks npm again instead of using the
+    ten-minute memory.
+    """
+    readers = {"claude": cli_updates.claude_info, "codex": cli_updates.codex_info}
+    report = {}
+    for name, reader in readers.items():
         try:
-            info = await asyncio.to_thread(read, fresh)
-        except Exception as e:  # noqa: BLE001 - one CLI that cannot be read does not hide the other
-            print(f"[cli updates] {name}: {type(e).__name__}: {e}", file=sys.stderr)
+            info = await asyncio.to_thread(reader, fresh)
+        except Exception as exc:  # noqa: BLE001 - one unreadable CLI must not hide the other
+            print(f"[cli updates] {name}: {type(exc).__name__}: {exc}", file=sys.stderr)
             info = {"found": False}
-        if auto and not _cli_update_running(name) and cli_updates.auto_due(info, info.get("last") or {}):
+        due = cli_updates.auto_due(info, info.get("last") or {})
+        if auto and not _cli_update_running(name) and due:
             _start_cli_update(name, info.get("latest") or "")
         info["running"] = _cli_update_running(name)
-        infos[name] = info
-    return infos
+        report[name] = info
+    return report
 
 
 @app.post("/codex/update")
 async def codex_update_now():
-    """The update button on the ChatGPT card: update Codex now and read the model list again."""
+    """Update button on the ChatGPT card: update Codex now, then reread the model list."""
     info = await asyncio.to_thread(cli_updates.codex_info, True)
     if not info.get("found"):
-        return {"ok": False, "error": localefmt.chu("Chưa thấy Codex CLI trên máy.",
-                                                    "Codex CLI was not found on this machine.")}
-    task = _CLI_UPDATE_TASKS.get("codex")
-    if task and not task.done():
-        return await asyncio.shield(task)   # the page-open update is already on it: its answer is this press's answer
+        missing = localefmt.chu("Chưa thấy Codex CLI trên máy.",
+                                "Codex CLI was not found on this machine.")
+        return {"ok": False, "error": missing}
+    if _cli_update_running("codex"):
+        # The page-open update is already on it; its answer is this press's answer.
+        return await asyncio.shield(_CLI_UPDATE_TASKS["codex"])
     return await _update_codex("manual", info.get("latest") or "")
 
 
 @app.post("/claude/update")
 async def claude_update_now():
-    """Nút "Cập nhật Claude Code" trên trang Models: chạy ngay, không chờ vòng hằng ngày.
+    """"Update Claude Code" button on the Models page: run now instead of waiting for the day.
 
-    2026-11-10: the same press also looks for a newer Claude Agent SDK (sdk_update.py); its result rides along under
-    `sdk` and never changes whether the Claude Code update itself counts as done."""
-    task = _CLI_UPDATE_TASKS.get("claude")
-    if task and not task.done():
-        kq = await asyncio.shield(task)   # the page-open update is already running
+    The same press also checks for a newer Claude Agent SDK; that result rides along under
+    `sdk` and never decides whether the Claude Code update itself succeeded.
+    """
+    if _cli_update_running("claude"):
+        outcome = await asyncio.shield(_CLI_UPDATE_TASKS["claude"])
     else:
-        kq = await _cap_nhat_claude("tay", await asyncio.to_thread(
-            npm_latest.latest, claude_update.NPM_PACKAGE))
-    kq = dict(kq or {})
-    kq["sdk"] = await _update_sdk("manual")
-    return kq
+        newest = await asyncio.to_thread(npm_latest.latest, claude_update.NPM_PACKAGE)
+        outcome = await _cap_nhat_claude("tay", newest)
+    answer = dict(outcome or {})
+    answer["sdk"] = await _update_sdk("manual")
+    return answer
 
 
 async def _update_sdk(reason: str) -> dict:
-    """One SDK update attempt on a worker thread (pip and a check process: minutes, never on the event loop)."""
+    """One Claude Agent SDK update attempt in a worker thread (pip plus a check: minutes)."""
     try:
-        r = await asyncio.to_thread(sdk_update.update, reason)
-    except Exception as e:  # noqa: BLE001 - reported, never a broken request or a dead loop
-        r = {"ok": False, "error": f"{type(e).__name__}: {e}"}
-    if r.get("changed"):
-        print(f"[sdk update] claude-agent-sdk {r.get('from')} -> {r.get('to')} ({reason}); in use after the next restart",
-              file=sys.stderr)
-    elif not r.get("ok") and not r.get("docker"):
-        print(f"[sdk update] not updated ({reason}): {r.get('error')}", file=sys.stderr)
-    return {**r, **{k: v for k, v in sdk_update.status().items() if k in ("installed", "loaded", "restart_needed")}}
+        outcome = await asyncio.to_thread(sdk_update.update, reason)
+    except Exception as exc:  # noqa: BLE001 - reported, never a failed request or a dead loop
+        outcome = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    if outcome.get("changed"):
+        print(f"[sdk update] claude-agent-sdk {outcome.get('from')} -> {outcome.get('to')} "
+              f"({reason}); in use after the next restart", file=sys.stderr)
+    elif not (outcome.get("ok") or outcome.get("docker")):
+        print(f"[sdk update] not updated ({reason}): {outcome.get('error')}", file=sys.stderr)
+    merged = dict(outcome)
+    for key, value in sdk_update.status().items():
+        if key in ("installed", "loaded", "restart_needed"):
+            merged[key] = value
+    return merged
 
 
 @app.on_event("startup")
 async def _widen_io_pool():
-    """Performance: a bigger pool for `asyncio.to_thread` / `io_offload.run_io`.
+    """Give `asyncio.to_thread` / `io_offload.run_io` a larger thread pool.
 
-    Python's default pool is min(32, CPUs + 4) threads: 5 or 6 on a small VPS. Team reads, the team scheduler,
-    agent turns and page reads all borrow from it, so one busy agent left a page click waiting for a free
-    thread, which is the "sometimes instant, sometimes 1-2 seconds" the owner saw. The work is I/O (SQLite,
-    files), not CPU, so more threads cost little memory and no speed. Must be the FIRST startup hook."""
-    import concurrent.futures
-    n = max(32, (os.cpu_count() or 1) * 4)
+    The stock pool is min(32, CPUs + 4), only five or six threads on a small VPS, and team
+    reads, the team scheduler, agent turns and page reads all share it. One busy agent could
+    leave a page click waiting for a free thread. The work is SQLite and file I/O, so extra
+    threads are cheap. This must stay the first startup hook.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    size = max(32, 4 * (os.cpu_count() or 1))
     try:
-        asyncio.get_running_loop().set_default_executor(
-            concurrent.futures.ThreadPoolExecutor(max_workers=n, thread_name_prefix="naota-io"))
-    except Exception as e:  # noqa: BLE001 - the stock pool still works, only smaller
-        print(f"[io pool] kept the default pool: {type(e).__name__}: {e}", file=sys.stderr)
+        pool = ThreadPoolExecutor(max_workers=size, thread_name_prefix="naota-io")
+        asyncio.get_running_loop().set_default_executor(pool)
+    except Exception as exc:  # noqa: BLE001 - the smaller stock pool still works
+        print(f"[io pool] kept the default pool: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 @app.on_event("startup")
 async def _reply_lang_to_profile():
-    """Once per start: a reply language still pinned in Settings moves into the profile (see the function)."""
+    """At each start, move a reply language still pinned in Settings into the profile."""
     await asyncio.to_thread(migrate_reply_lang_to_profile)
+
+
+def _kept_value_readers() -> tuple:
+    """Everything the event loop asks for from the first request on (see kept.py)."""
+    return (
+        cfgmod.read_settings,
+        _default_brain_dir,
+        packs.signature,
+        mcp_catalog.load,
+        mcp_hub.hub_token,
+        mcp_hub._store_mtime,
+        lambda: plugins_host.shared_signature(),
+        channel_accounts._load,
+        chatbot_store._load,
+        _HEALTH_CLI.get,
+    )
 
 
 @app.on_event("startup")
 async def _prime_kept_values():
-    """Read once, on a worker thread, what the event loop asks for from its first request on (kept.py): the settings
-    signature, the default brain folder, the pack and plugin signatures, the MCP catalog, the hub token, the bot and
-    channel stores, the `claude` path of GET /health. Without it the first request after a restart reads each of them
-    on the event loop, and right after an update is exactly when the disk is slowest. Waits ten seconds at most; a
-    slower disk finishes the reads behind the server's back."""
-    def run():
-        for read in (cfgmod.read_settings, _default_brain_dir, packs.signature, mcp_catalog.load, mcp_hub.hub_token,
-                     mcp_hub._store_mtime, lambda: plugins_host.shared_signature(), channel_accounts._load,
-                     chatbot_store._load, _HEALTH_CLI.get):
+    """Warm the in-memory values in a worker thread before the first request needs them.
+
+    Otherwise the first request after a restart reads each of them on the event loop, right
+    when the disk is slowest after an update. The wait is capped at ten seconds; on a slower
+    disk the reads simply finish in the background.
+    """
+    def warm_all():
+        for reader in _kept_value_readers():
             try:
-                read()
-            except Exception as e:  # noqa: BLE001 - the first caller reads it instead
-                print(f"[kept] prime: {type(e).__name__}: {e}", file=sys.stderr)
+                reader()
+            except Exception as exc:  # noqa: BLE001 - the first caller reads it instead
+                print(f"[kept] prime: {type(exc).__name__}: {exc}", file=sys.stderr)
+
     try:
-        await asyncio.wait_for(asyncio.to_thread(run), timeout=10)
-    except Exception as e:  # noqa: BLE001 - a timeout: the thread goes on, the server starts
-        print(f"[kept] prime not finished at start-up: {type(e).__name__}", file=sys.stderr)
+        await asyncio.wait_for(asyncio.to_thread(warm_all), timeout=10)
+    except Exception as exc:  # noqa: BLE001 - on timeout the thread continues, the server starts
+        print(f"[kept] prime not finished at start-up: {type(exc).__name__}", file=sys.stderr)
 
 
 @app.on_event("startup")
 async def _warm_shared_ssl():
-    """Build the one SSL context every httpx client shares (ssl_shared.py) on a worker thread, so not even the first
-    client loads the certificate bundle on the event loop."""
+    """Build the shared SSL context (ssl_shared.py) off the loop, so no client loads certificates on it."""
     await asyncio.to_thread(ssl_shared.warm)
 
 
 @app.on_event("startup")
 async def _usage_ledger_compact_on_start():
-    """2026-11-13: drop the Team replay snapshots earlier versions kept in usage.json (usage_store._TEAM_SNAPSHOTS).
+    """Shrink usage.json by dropping Team replay snapshots older builds stored in it.
 
-    A Team that worked a lot left tens of thousands of them, and every model call re-read and rewrote that file on the
-    event loop: open pages lost their connection while a Team was busy. On a worker thread, so a file of many megabytes
-    is small again before the first turn reads it."""
+    A busy Team could leave tens of thousands of them, and every model call reread and
+    rewrote the file on the event loop. Done in a worker before the first turn reads it.
+    """
     try:
-        dropped = await asyncio.to_thread(usage_store.compact)
-        if dropped:
-            print(f"[usage] usage.json: removed {dropped} team snapshots kept by an earlier version", file=sys.stderr)
-    except Exception as e:  # noqa: BLE001 - the first record() does the same clean-up
-        print(f"[usage] compact failed: {type(e).__name__}: {e}", file=sys.stderr)
+        removed = await asyncio.to_thread(usage_store.compact)
+    except Exception as exc:  # noqa: BLE001 - the first record() performs the same clean-up
+        print(f"[usage] compact failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    if removed:
+        print(f"[usage] usage.json: removed {removed} team snapshots kept by an earlier version",
+              file=sys.stderr)
 
 
 @app.on_event("startup")
 async def _routing_migrate_on_start():
-    """move the settings to the usage-order layout once (model-routing-spec, part 4)."""
-    def _run():
+    """Move the settings to the usage-order layout once (model-routing spec, part 4)."""
+    def migrate():
         with cfgmod._SETTINGS_LOCK:
-            cfg = cfgmod.read_settings()
-            moved = _routing_migrate(cfg)
-            raised = model_routing.raise_default_reasoning(cfg.setdefault("model", {}))
+            settings = cfgmod.read_settings()
+            moved = _routing_migrate(settings)
+            raised = model_routing.raise_default_reasoning(settings.setdefault("model", {}))
             if moved or raised:
-                cfgmod.write_settings(cfg)
+                cfgmod.write_settings(settings)
             if moved:
                 print("[routing] settings moved to the usage order", file=sys.stderr)
             if raised:
-                print(f"[routing] default reasoning raised to {model_routing.DEFAULT_LEVEL} once", file=sys.stderr)
-        # Uses the CLI's word only when one is cached; the CLI itself is asked on the health round, off the busy start.
+                print(f"[routing] default reasoning raised to {model_routing.DEFAULT_LEVEL} once",
+                      file=sys.stderr)
+        # Relies on a cached CLI answer only; the CLI itself is asked later by the health round.
         _routing_main_fix()
+
     try:
-        await asyncio.to_thread(_run)
-    except Exception as e:  # noqa: BLE001 - routing still works on the old fields until the next start
-        print(f"[routing] migration failed: {type(e).__name__}: {e}", file=sys.stderr)
+        await asyncio.to_thread(migrate)
+    except Exception as exc:  # noqa: BLE001 - routing keeps using the old fields until next start
+        print(f"[routing] migration failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+async def _daily_claude_pass(in_docker: bool) -> None:
+    """Claude Code part of the hourly update pass."""
+    if in_docker or not claude_update.bat():
+        return
+    if claude_update.den_han() and claude_cli.find_claude_cli():
+        await _cap_nhat_claude("tu_dong")
+
+
+async def _daily_codex_pass() -> None:
+    """Codex part of the hourly update pass: update only when npm has something newer."""
+    if not (codex_update.enabled() and codex_update.due() and claude_cli.find_codex_cli()):
+        return
+    info = await asyncio.to_thread(cli_updates.codex_info, True)
+    if info.get("newer") and not _cli_update_running("codex"):
+        await _update_codex("auto", info.get("latest") or "")
+    elif info.get("latest"):
+        # Nothing newer: note the look so the next one is tomorrow, not in an hour.
+        codex_update.mark_checked()
+
+
+async def _daily_sdk_pass(in_docker: bool) -> None:
+    """Claude Agent SDK part of the hourly update pass."""
+    if not in_docker and sdk_update.enabled() and sdk_update.due():
+        await _update_sdk("auto")
 
 
 @app.on_event("startup")
 async def _tu_cap_nhat_claude():
-    """Mỗi giờ xem đã tới hạn chưa; tới hạn (24 giờ) thì chạy `claude update` một lần.
+    """Every hour, run each CLI update that has come due (once per 24 hours).
 
-    Không có vòng này thì máy chỉ dùng Claude qua Naota kẹt ở bản CLI cũ mãi, và model mới
-    (Sonnet 5.5) không bao giờ hiện trong trình chọn. Chờ 2 phút sau khi khởi
-    động cho server nhẹ tay đã.
+    Without it a machine that uses Claude only through Naota stays on an old CLI forever and
+    new models never reach the picker. The first pass waits two minutes after start-up.
+    The on/off switches are read on every pass, so the Models page toggle works without a
+    restart. In Docker, Claude Code and the SDK ship with the image and are skipped, while
+    Codex can still update into ~/.local.
     """
-    # The on/off switch (settings model.claude_auto_update, env override) is read on every pass
-    # below, not here: turning it off on the Models page must stop the next run without a restart,
-    # and turning it back on must not need one either.
-    # Docker: Claude Code and the SDK come with the image, but Codex can update into ~/.local
-    # (codex_update), so the loop runs there too and skips the first two.
-    docker = deploy_info.deploy_mode() == "docker"
+    in_docker = deploy_info.deploy_mode() == "docker"
+    passes = (
+        ("[claude update] vòng tự cập nhật lỗi", lambda: _daily_claude_pass(in_docker)),
+        ("[codex update] daily pass failed", _daily_codex_pass),
+        ("[sdk update] daily pass failed", lambda: _daily_sdk_pass(in_docker)),
+    )
 
-    async def _vong():
+    async def hourly():
         await asyncio.sleep(120)
         while True:
-            try:
-                if not docker and claude_update.bat() and claude_update.den_han() and claude_cli.find_claude_cli():
-                    await _cap_nhat_claude("tu_dong")
-            except Exception as e:
-                print(f"[claude update] vòng tự cập nhật lỗi: {type(e).__name__}: {e}",
-                      file=sys.stderr)
-            try:
-                # Codex too, on the same pass: only when npm has a newer version, else just note the look.
-                if codex_update.enabled() and codex_update.due() and claude_cli.find_codex_cli():
-                    info = await asyncio.to_thread(cli_updates.codex_info, True)
-                    if info.get("newer") and not _cli_update_running("codex"):
-                        await _update_codex("auto", info.get("latest") or "")
-                    elif info.get("latest"):
-                        codex_update.mark_checked()   # nothing newer: look again tomorrow, not every hour
-            except Exception as e:  # noqa: BLE001
-                print(f"[codex update] daily pass failed: {type(e).__name__}: {e}", file=sys.stderr)
-            try:
-                if not docker and sdk_update.enabled() and sdk_update.due():
-                    await _update_sdk("auto")
-            except Exception as e:  # noqa: BLE001
-                print(f"[sdk update] daily pass failed: {type(e).__name__}: {e}", file=sys.stderr)
+            for label, run_pass in passes:
+                try:
+                    await run_pass()
+                except Exception as exc:  # noqa: BLE001 - one CLI never stops the others
+                    print(f"{label}: {type(exc).__name__}: {exc}", file=sys.stderr)
             await asyncio.sleep(3600)
-    asyncio.create_task(_vong())
+
+    asyncio.create_task(hourly())
 
 
 @app.get("/antigravity/status")
 def antigravity_status():
-    """Trạng thái Antigravity CLI cho trang Models."""
-    d = antigravity_cli.auth_status()
-    d["cli_path"] = antigravity_cli.find_antigravity_cli() or ""
-    d["cai_lenh"] = antigravity_cli.lenh_cai()
-    d["tu_cai"] = cli_autoinstall.state("agy")
-    d["huong_dan"] = antigravity_cli.login_huong_dan()
-    d["cap_nhat"] = agy_update.doc_trang_thai()
-    return d
+    """Antigravity CLI card on the Models page."""
+    status = antigravity_cli.auth_status()
+    status.update(
+        cli_path=antigravity_cli.find_antigravity_cli() or "",
+        cai_lenh=antigravity_cli.lenh_cai(),
+        tu_cai=cli_autoinstall.state("agy"),
+        huong_dan=antigravity_cli.login_huong_dan(),
+        cap_nhat=agy_update.doc_trang_thai(),
+    )
+    return status
 
 
 async def _cap_nhat_agy(ly_do: str) -> dict:
-    """Chạy `agy update` ở worker; bản đổi thì bỏ danh sách model đang nhớ để model mới hiện ngay."""
-    kq = await asyncio.to_thread(agy_update.cap_nhat, ly_do)
-    if kq.get("doi"):
+    """Run `agy update` in a worker; a new build drops the cached model list so new models show."""
+    outcome = await asyncio.to_thread(agy_update.cap_nhat, ly_do)
+    if outcome.get("doi"):
         _PROV_MODELS_CACHE.pop("antigravity-cli", None)
-        print(f"[agy update] {kq.get('truoc')} -> {kq.get('sau')} ({ly_do})", file=sys.stderr)
-    elif not kq.get("ok"):
-        print(f"[agy update] không cập nhật được ({ly_do}): {kq.get('error')}", file=sys.stderr)
-    return kq
+        print(f"[agy update] {outcome.get('truoc')} -> {outcome.get('sau')} ({ly_do})",
+              file=sys.stderr)
+    elif not outcome.get("ok"):
+        print(f"[agy update] không cập nhật được ({ly_do}): {outcome.get('error')}",
+              file=sys.stderr)
+    return outcome
 
 
 @app.on_event("startup")
 async def _tu_cap_nhat_agy():
-    """Mỗi giờ xem đã tới hạn chưa; tới hạn (24 giờ) thì chạy `agy update` một lần.
+    """Every hour, run `agy update` once it is due (every 24 hours).
 
-    Chạy cả trong Docker: container cài `agy` một lần vào thư mục người dùng trên ổ dữ liệu, nên
-    không có vòng này thì nó đứng ở bản lúc cài mãi mãi, và model mới (Gemini 4 Argon)
-    không bao giờ hiện trong trình chọn. Chờ 3 phút sau khi khởi động, lệch với vòng của Claude.
+    This also runs in Docker: the container installs `agy` once into the user folder on the
+    data disk, so without it the CLI would stay at its install version for good. Starts three
+    minutes after boot, offset from the Claude pass.
     """
     if not agy_update.bat():
         return
 
-    async def _vong():
+    async def hourly():
         await asyncio.sleep(180)
         while True:
             try:
                 if agy_update.den_han() and antigravity_cli.find_antigravity_cli():
                     await _cap_nhat_agy("tu_dong")
-            except Exception as e:
-                print(f"[agy update] vòng tự cập nhật lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+            except Exception as exc:
+                print(f"[agy update] vòng tự cập nhật lỗi: {type(exc).__name__}: {exc}",
+                      file=sys.stderr)
             await asyncio.sleep(3600)
-    asyncio.create_task(_vong())
+
+    asyncio.create_task(hourly())
 
 
-# ---- Old Codex session logs (codex_log_janitor) ----
+# Background tasks of the Codex session log cleanup (codex_log_janitor).
 _CODEX_LOG_TASKS: set = set()
 
 
 async def _codex_log_sweep(dry_run: bool = False) -> dict:
-    """One cleanup of the Codex session logs. The token statistics are read from those files, so they are refreshed
-    first; when that refresh fails the run is skipped rather than lose a day of statistics."""
+    """Clean the Codex session logs once.
+
+    Token statistics are read from those logs, so they are refreshed first; if that refresh
+    fails the cleanup is skipped instead of losing a day of numbers.
+    """
     import codex_log_janitor
-    if not dry_run and not await _usage_refresh_once():
-        return {"skipped": "usage statistics could not be refreshed", "removed": 0, "freed": 0}
-    return await asyncio.to_thread(lambda: codex_log_janitor.sweep(dry_run=dry_run))
+    if not dry_run:
+        refreshed = await _usage_refresh_once()
+        if not refreshed:
+            return {"skipped": "usage statistics could not be refreshed", "removed": 0, "freed": 0}
+    return await asyncio.to_thread(codex_log_janitor.sweep, dry_run=dry_run)
 
 
 @app.on_event("startup")
 async def _codex_log_janitor_start():
-    """Once a day, delete Codex session logs older than 7 days and keep each account's logs under 3 GB
-    (NAOTA_CODEX_LOG_DAYS, NAOTA_CODEX_LOG_MAX_GB; NAOTA_CODEX_LOG_CLEANUP=0 turns it off). Starts 7 minutes after
-    start-up, apart from the worktree cleanup."""
+    """Daily cleanup of Codex session logs: older than 7 days goes, each account stays under 3 GB.
+
+    Tuned by NAOTA_CODEX_LOG_DAYS and NAOTA_CODEX_LOG_MAX_GB, disabled by
+    NAOTA_CODEX_LOG_CLEANUP=0. The first run is seven minutes after start-up, away from the
+    worktree cleanup.
+    """
     import codex_log_janitor
 
-    async def _loop():
+    async def daily():
         await asyncio.sleep(420)
         while True:
             try:
@@ -7540,537 +7621,615 @@ async def _codex_log_janitor_start():
                     await _codex_log_sweep()
             except asyncio.CancelledError:
                 raise
-            except Exception as e:  # noqa: BLE001
-                print(f"[codex logs] loop: {type(e).__name__}: {e}", file=sys.stderr)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[codex logs] loop: {type(exc).__name__}: {exc}", file=sys.stderr)
             await asyncio.sleep(codex_log_janitor.INTERVAL_SECONDS)
-    _CODEX_LOG_TASKS.add(asyncio.create_task(_loop()))
+
+    _CODEX_LOG_TASKS.add(asyncio.create_task(daily()))
 
 
 @app.get("/codex/logs")
 async def codex_logs_status():
-    """Size of the Codex session logs per ChatGPT account, the cleanup settings, and the last cleanup."""
+    """Codex session log size per ChatGPT account, plus the last cleanup report."""
     import codex_log_janitor
-    return {"ok": True, "usage": await asyncio.to_thread(codex_log_janitor.usage),
-            "last": codex_log_janitor.last_report()}
+    sizes = await asyncio.to_thread(codex_log_janitor.usage)
+    return {"ok": True, "usage": sizes, "last": codex_log_janitor.last_report()}
 
 
 @app.post("/codex/logs/clean")
 async def codex_logs_clean(payload: dict = Body(None)):
-    """Run the Codex log cleanup now with the settings in force. `dry_run` only lists what would go."""
-    return {"ok": True, "report": await _codex_log_sweep(dry_run=bool((payload or {}).get("dry_run")))}
+    """Run the Codex log cleanup now; `dry_run` only lists what would be removed."""
+    preview = bool((payload or {}).get("dry_run"))
+    return {"ok": True, "report": await _codex_log_sweep(dry_run=preview)}
 
 
 @app.post("/antigravity/check")
 async def antigravity_check(brain: str = "brain"):
-    """Chạy thử MỘT lượt thật, VÀ soát lại xem hub MCP đã vào cấu hình của `agy` chưa.
+    """Run one real turn and confirm the MCP hub landed in `agy`'s configuration.
 
-    Không dùng lại kết quả `agy models` đã nhớ trong RAM: nó chỉ nói tài khoản còn sống, chưa
-    nói luồng chat có chạy không - mà đúng chỗ đó là chỗ Gemini CLI gãy hồi Google ngắt hạng
-    cá nhân. Nút này phải trả lời được câu "chat được chưa", nên chạy thật một lượt.
-
-    Phần `mcp` thêm vào canh đúng hạng lỗi đã ba lần lọt lưới: cấu hình ghi thành công
-    nhưng SAI CHỖ hoặc SAI KHOÁ, `agy` chạy trơn tru mà không có lấy một tool nào của Naota, và
-    không ở đâu có một câu lỗi để lần ra. Ghi lại cấu hình rồi ĐỌC LẠI chính file đó.
+    The remembered `agy models` answer only proves the account is alive, not that chat works,
+    so this button runs a real turn. The `mcp` part rewrites the config and reads that same
+    file back: a config written to the wrong place or under the wrong key leaves `agy`
+    running smoothly with no Naota tools and no error anywhere.
     """
     root = _brain_root(brain)
     try:
         _apply_antigravity_hub(_types.SimpleNamespace(cwd=root), root)
-    except Exception as e:
-        print(f"[antigravity check] ghi cấu hình MCP: {e}", file=__import__('sys').stderr)
-    d = await asyncio.to_thread(antigravity_cli.kiem_tra_nhanh)
+    except Exception as exc:
+        print(f"[antigravity check] ghi cấu hình MCP: {exc}", file=sys.stderr)
+    report = await asyncio.to_thread(antigravity_cli.kiem_tra_nhanh)
     try:
-        mcp = antigravity_cli.trang_thai_mcp(root)
-        mcp["hub_bat"] = _hub_enabled()
-        d["mcp"] = mcp
-    except Exception as e:
-        d["mcp"] = {"ok": False, "files": [], "thieu": [], "loi": f"{type(e).__name__}: {e}"}
-    return d
+        hub_state = antigravity_cli.trang_thai_mcp(root)
+        hub_state["hub_bat"] = _hub_enabled()
+    except Exception as exc:
+        hub_state = {"ok": False, "files": [], "thieu": [], "loi": f"{type(exc).__name__}: {exc}"}
+    report["mcp"] = hub_state
+    return report
 
 
 @app.get("/grok/status")
 def grok_status():
-    """Trạng thái bộ não Grok Build cho trang Models, kèm phần chẩn đoán.
+    """Grok Build card on the Models page, with a diagnosis block.
 
-    `chan_doan` chỉ có TÊN file và TÊN khoá, không bao giờ có giá trị - giá trị trong
-    `~/.grok/auth.json` chính là thứ đăng nhập được vào tài khoản xAI của người dùng.
+    The diagnosis lists file and key names only, never values: the values in
+    `~/.grok/auth.json` are what signs in to the user's xAI account.
     """
-    d = grok_cli.auth_status()
-    d["cli_path"] = grok_cli.find_grok_cli() or ""
-    d["cai_lenh"] = grok_cli.lenh_cai()
-    d["tu_cai"] = cli_autoinstall.state("grok")
-    d["huong_dan"] = grok_cli.login_huong_dan()
+    status = grok_cli.auth_status()
+    status.update(
+        cli_path=grok_cli.find_grok_cli() or "",
+        cai_lenh=grok_cli.lenh_cai(),
+        tu_cai=cli_autoinstall.state("grok"),
+        huong_dan=grok_cli.login_huong_dan(),
+    )
     try:
-        d["chan_doan"] = grok_cli.chan_doan()
-    except Exception as e:
-        d["chan_doan"] = {"loi": f"{type(e).__name__}: {e}"}
-    return d
+        status["chan_doan"] = grok_cli.chan_doan()
+    except Exception as exc:
+        status["chan_doan"] = {"loi": f"{type(exc).__name__}: {exc}"}
+    return status
 
 
-# ---- Extra accounts on a subscription plan card (plan_accounts) ----
-# Account 1 keeps its own card controls above. An extra account signs in into its own folder: ChatGPT through
-# Naota's device-code flow (tokens written to that folder's auth.json), Grok through `grok login --device-auth`,
-# Claude Code through `claude setup-token` (a link, then a code pasted back; since 2026-11-22 a long-lived token kept in
-# the account's folder). One sign-in runs at a time.
+# Extra accounts on a subscription plan card (plan_accounts). Account 1 keeps the card's own
+# controls; each extra account signs in into its own folder: ChatGPT through Naota's device
+# code flow, Grok through `grok login --device-auth`, Claude Code through
+# `claude setup-token` (a link, then a pasted code, kept as a long-lived token). Only one
+# sign-in runs at a time.
 _PLAN_LOGIN: dict = {}
 
 
 def _plan_login_ok(provider: str, account_id: str) -> dict:
-    """Finish an extra account's sign-in: remember it, put it at the end of the card's list."""
-    p = _PLAN_LOGIN.pop(account_id, None) or {}
-    folder = plan_accounts.home(provider, account_id)
-    plan_accounts.mark_signed_in(provider, folder)
+    """Complete an extra account's sign-in and append it to the card's account list."""
+    pending = _PLAN_LOGIN.pop(account_id, None) or {}
+    plan_accounts.mark_signed_in(provider, plan_accounts.home(provider, account_id))
     with cfgmod._SETTINGS_LOCK:
-        cfg = cfgmod.read_settings()
-        plan_accounts.add(cfg["model"], provider, account_id, p.get("label", ""))
+        settings = cfgmod.read_settings()
+        plan_accounts.add(settings["model"], provider, account_id, pending.get("label", ""))
         model_routing.clear_rest(provider, account_id)
-        cfgmod.write_settings(cfg)
+        cfgmod.write_settings(settings)
     return {"ok": True, "connected": True, "account_id": account_id}
 
 
+def _plan_login_file(kind: str, folder):
+    """Login file an extra account writes on success, or None when there is none yet."""
+    if kind == "grok":
+        return grok_cli._doc_phien(folder)[0]
+    if kind == "agy":
+        return plan_accounts.agy_token_file(folder)
+    # Extra Claude accounts sign in with a token; an older login left .credentials.json.
+    for name in (plan_accounts._CLAUDE_TOKEN, ".credentials.json"):
+        candidate = Path(folder) / name
+        if candidate.exists():
+            return candidate
+    return None
+
+
 def _plan_login_fresh(provider: str, account_id: str, folder) -> bool:
-    """A sign-in counts only when its login file was written after the sign-in started. "Sign in again" keeps the old
-    (expired) file in the folder, and seeing it must not finish the new sign-in at once."""
-    since = float((_PLAN_LOGIN.get(account_id) or {}).get("ts") or 0) - 2
+    """True only when the login file was written after this sign-in started.
+
+    "Sign in again" leaves the old, expired file in place, and finding it must not end the
+    new sign-in immediately.
+    """
+    started = float((_PLAN_LOGIN.get(account_id) or {}).get("ts") or 0)
     try:
         kind = plan_accounts.KIND[provider]
-        if kind == "grok":
-            f = grok_cli._doc_phien(folder)[0]
-        elif kind == "agy":
-            f = plan_accounts.agy_token_file(folder)
-        else:
-            f = Path(folder) / plan_accounts._CLAUDE_TOKEN    # Extra accounts sign in with a token
-            if not f.exists():
-                f = Path(folder) / ".credentials.json"
-            if not f.exists():
-                return sys.platform == "darwin"   # macOS keeps Claude's token in the Keychain: no file to date
-        return bool(f) and Path(f).stat().st_mtime >= since
+        login_file = _plan_login_file(kind, folder)
+        if login_file is None and kind not in ("grok", "agy"):
+            # macOS keeps Claude's credentials in the Keychain, so there is no file to date.
+            return sys.platform == "darwin"
+        if not login_file:
+            return False
+        return Path(login_file).stat().st_mtime >= started - 2
     except Exception:  # noqa: BLE001
         return False
 
 
+async def _request_dict_lenient(request: Request) -> dict:
+    """The request body as a dict; anything unreadable becomes {}."""
+    try:
+        parsed = await request.json()
+    except Exception:  # noqa: BLE001
+        return {}
+    return parsed
+
+
+def _plan_error(vi: str, en: str, status: int) -> JSONResponse:
+    """A localized `{ok: false}` answer with an HTTP error status."""
+    return JSONResponse({"ok": False, "error": localefmt.chu(vi, en)}, status)
+
+
+def _agy_terminal_command(provider: str, folder) -> str:
+    """Shell line that runs `agy` with an extra account's HOME and file storage."""
+    import shlex
+    binary = antigravity_cli.find_antigravity_cli() or "agy"
+    env = plan_accounts.env_for(provider, folder)
+    assignments = [f"{key}={shlex.quote(value)}" for key, value in env.items()]
+    return " ".join(assignments) + " " + shlex.quote(binary)
+
+
+async def _plan_claude_start(provider: str, account_id: str, folder, ready: dict) -> dict:
+    """Start an extra Claude Code account's sign-in.
+
+    Like account 1 it uses a long-lived token from `claude setup-token`, run with the
+    account's folder, so it is never signed out midway. Where that cannot run (Windows has no
+    pseudo-terminal) the account uses `claude auth login` into its folder instead.
+    """
+    env = plan_accounts.env_for(provider, folder)
+    if claude_setup_token.supported():
+        started = await asyncio.to_thread(claude_setup_token.start, find_claude_cli(), env)
+    else:
+        _PLAN_LOGIN[account_id]["via"] = "login"
+        started = await asyncio.to_thread(auth_login_ui_start, env)
+    if not started.get("ok"):
+        _PLAN_LOGIN.pop(account_id, None)
+        return started
+    reply = {"ok": True, "account_id": account_id, "url": started.get("url", ""), "code": "",
+             "needs_code": True}
+    return _claude_signin_started(reply, ready)
+
+
 @app.post("/plan-accounts/login-start")
 async def plan_account_login_start(request: Request):
-    """Start signing in an extra account. Body {provider, label, account_id?}; account_id re-signs an account."""
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        body = {}
-    prov = str(body.get("provider") or "")
-    if not plan_accounts.supported(prov):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Thẻ này không thêm được tài khoản.",
-                                                                 "This card cannot hold another account.")}, 400)
-    aid = str(body.get("account_id") or "") or model_routing.new_account_id()
-    if aid == plan_accounts.MAIN:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Tài khoản 1 đăng nhập ở phần trên của thẻ.",
-                                                                 "Account 1 signs in at the top of the card.")}, 400)
+    """Begin an extra account's sign-in. Body {provider, label, account_id?}; an id re-signs it."""
+    body = await _request_dict_lenient(request)
+    provider = str(body.get("provider") or "")
+    if not plan_accounts.supported(provider):
+        return _plan_error("Thẻ này không thêm được tài khoản.",
+                           "This card cannot hold another account.", 400)
+    account_id = str(body.get("account_id") or "") or model_routing.new_account_id()
+    if account_id == plan_accounts.MAIN:
+        return _plan_error("Tài khoản 1 đăng nhập ở phần trên của thẻ.",
+                           "Account 1 signs in at the top of the card.", 400)
+    kind = plan_accounts.KIND[provider]
     ready = {}
-    if plan_accounts.KIND[prov] == "claude":
-        # Before the account's folder is made, so a sign-in that waits for `claude update` (the page asks
-        # again every few seconds) leaves nothing behind. Strict where it will be `claude auth login` (no pty).
+    if kind == "claude":
+        # Checked before the folder exists, so a sign-in waiting on `claude update` (the page
+        # keeps asking) leaves nothing behind. Strict where `claude auth login` will be used.
         ready = await asyncio.to_thread(_claude_signin_ready, not claude_setup_token.supported())
         if not ready.get("ok"):
             return ready
-    folder = plan_accounts.home(prov, aid)
+    folder = plan_accounts.home(provider, account_id)
     if not folder:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không tạo được thư mục cho tài khoản.",
-                                                                 "Could not create the account's folder.")}, 500)
-    plan_accounts.prepare(prov, folder)
-    _PLAN_LOGIN[aid] = {"provider": prov, "label": str(body.get("label") or "")[:60], "ts": time.time()}
-    kind = plan_accounts.KIND[prov]
+        return _plan_error("Không tạo được thư mục cho tài khoản.",
+                           "Could not create the account's folder.", 500)
+    plan_accounts.prepare(provider, folder)
+    _PLAN_LOGIN[account_id] = {"provider": provider, "label": str(body.get("label") or "")[:60],
+                               "ts": time.time()}
     if kind == "agy":
-        # agy signs in on a keyboard screen in a terminal, so the page gives the command to paste into Naota's
-        # Terminal page (same user as Naota): agy with this account's HOME and file storage.
-        import shlex
-        cli = antigravity_cli.find_antigravity_cli() or "agy"
-        cmd = " ".join(f"{k}={shlex.quote(v)}" for k, v in plan_accounts.env_for(prov, folder).items()) + " " + shlex.quote(cli)
-        return {"ok": True, "account_id": aid, "url": "", "code": "", "needs_code": False, "terminal": cmd}
+        # agy signs in through a keyboard screen, so the page hands over a command to paste
+        # into Naota's Terminal page, which runs as the same user as Naota.
+        return {"ok": True, "account_id": account_id, "url": "", "code": "",
+                "needs_code": False, "terminal": _agy_terminal_command(provider, folder)}
     if kind == "codex":
         try:
-            d = await asyncio.to_thread(openai_oauth.start_device_for, aid)
-        except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": str(e)}
-        return {"ok": True, "account_id": aid, "url": d.get("verification_uri", ""), "code": d.get("user_code", ""),
-                "needs_code": False}
+            device = await asyncio.to_thread(openai_oauth.start_device_for, account_id)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "account_id": account_id, "url": device.get("verification_uri", ""),
+                "code": device.get("user_code", ""), "needs_code": False}
     if kind == "grok":
-        d = await asyncio.to_thread(grok_cli.login_start, 30.0, folder)
-        if not d.get("ok"):
-            return d
-        if d.get("xong") and _plan_login_fresh(prov, aid, folder):
-            return _plan_login_ok(prov, aid)
-        return {"ok": True, "account_id": aid, "url": d.get("url", ""), "code": d.get("code", ""), "needs_code": False}
-    # Claude Code: a long-lived token from `claude setup-token`, like account 1, so the account is never
-    # signed out midway. The command runs with the account's folder; the token is kept in that folder.
-    # Where `setup-token` cannot run from here (Windows: no pseudo-terminal) the account signs in with
-    # `claude auth login` into its folder, as, instead of failing.
-    if claude_setup_token.supported():
-        d = await asyncio.to_thread(claude_setup_token.start, find_claude_cli(), plan_accounts.env_for(prov, folder))
-    else:
-        _PLAN_LOGIN[aid]["via"] = "login"
-        d = await asyncio.to_thread(auth_login_ui_start, plan_accounts.env_for(prov, folder))
-    if not d.get("ok"):
-        _PLAN_LOGIN.pop(aid, None)
-        return d
-    return _claude_signin_started({"ok": True, "account_id": aid, "url": d.get("url", ""), "code": "",
-                                   "needs_code": True}, ready)
+        flow = await asyncio.to_thread(grok_cli.login_start, 30.0, folder)
+        if not flow.get("ok"):
+            return flow
+        if flow.get("xong") and _plan_login_fresh(provider, account_id, folder):
+            return _plan_login_ok(provider, account_id)
+        return {"ok": True, "account_id": account_id, "url": flow.get("url", ""),
+                "code": flow.get("code", ""), "needs_code": False}
+    return await _plan_claude_start(provider, account_id, folder, ready)
 
 
 def _plan_claude_via_login(aid: str) -> bool:
-    """Whether this extra Claude account signs in with `claude auth login` (no pseudo-terminal here) rather than
-    `claude setup-token`."""
-    return (_PLAN_LOGIN.get(aid) or {}).get("via") == "login"
+    """True when this extra Claude account uses `claude auth login` instead of `setup-token`."""
+    pending = _PLAN_LOGIN.get(aid) or {}
+    return pending.get("via") == "login"
 
 
 def _plan_claude_token_done(prov: str, aid: str, token: str) -> dict:
-    """An extra Claude account's `setup-token` printed its token: keep it in the account's folder, finish the sign-in."""
+    """Store the token `setup-token` printed for an extra Claude account and finish its sign-in."""
     folder = plan_accounts.home(prov, aid)
-    if not claude_auth.valid_token(token) or not plan_accounts.save_claude_token(folder, claude_auth.clean_token(token)):
+    saved = (claude_auth.valid_token(token)
+             and plan_accounts.save_claude_token(folder, claude_auth.clean_token(token)))
+    if not saved:
         return {"ok": False, "error": localefmt.chu("Không lưu được token của tài khoản này.",
                                                     "Could not save this account's token.")}
     claude_setup_token.stop()
-    warm_pool.POOL.drop_kind("claude")   # a warm `claude` keeps the credentials it started with
+    # A warm `claude` process would keep the credentials it started with.
+    warm_pool.POOL.drop_kind("claude")
     return _plan_login_ok(prov, aid)
+
+
+def _sign_in_unfinished(detail: dict) -> dict:
+    """`{ok: false}` with the step's own error or the generic "not finished" text."""
+    fallback = localefmt.chu("Đăng nhập chưa xong.", "Sign-in not finished.")
+    return {"ok": False, "error": detail.get("error") or fallback}
 
 
 @app.post("/plan-accounts/login-code")
 async def plan_account_login_code(request: Request):
     """Claude Code only: the code shown after signing in on the web. Body {provider, account_id, code}."""
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        body = {}
-    prov, aid = str(body.get("provider") or ""), str(body.get("account_id") or "")
-    if prov != "anthropic-cli" or aid not in _PLAN_LOGIN:
+    body = await _request_dict_lenient(request)
+    provider = str(body.get("provider") or "")
+    account_id = str(body.get("account_id") or "")
+    if provider != "anthropic-cli" or account_id not in _PLAN_LOGIN:
         return {"ok": False, "error": localefmt.chu("Chưa bắt đầu đăng nhập.", "Sign-in has not started.")}
-    if _plan_claude_via_login(aid):
-        d = await asyncio.to_thread(auth_login_ui_code, str(body.get("code") or ""))
-        if d.get("ok") and _plan_login_fresh(prov, aid, plan_accounts.home(prov, aid)):
-            return _plan_login_ok(prov, aid)
-        return {"ok": False, "error": d.get("error") or localefmt.chu("Đăng nhập chưa xong.", "Sign-in not finished.")}
-    d = await asyncio.to_thread(claude_setup_token.send_code, str(body.get("code") or ""))
-    if d.get("ok"):
-        return _plan_claude_token_done(prov, aid, claude_setup_token.take_token() or d.get("token") or "")
-    return {"ok": False, "error": d.get("error") or localefmt.chu("Đăng nhập chưa xong.", "Sign-in not finished.")}
+    code = str(body.get("code") or "")
+    if not _plan_claude_via_login(account_id):
+        sent = await asyncio.to_thread(claude_setup_token.send_code, code)
+        if not sent.get("ok"):
+            return _sign_in_unfinished(sent)
+        token = claude_setup_token.take_token() or sent.get("token") or ""
+        return _plan_claude_token_done(provider, account_id, token)
+    sent = await asyncio.to_thread(auth_login_ui_code, code)
+    if sent.get("ok") and _plan_login_fresh(provider, account_id,
+                                            plan_accounts.home(provider, account_id)):
+        return _plan_login_ok(provider, account_id)
+    return _sign_in_unfinished(sent)
+
+
+def _plan_login_waiting() -> dict:
+    """Poll answer for a sign-in that has not finished yet."""
+    return {"ok": True, "connected": False}
+
+
+async def _poll_claude_extra(provider: str, account_id: str, folder) -> dict:
+    """Poll step for an extra Claude account; a browser on this machine needs no code."""
+    if _plan_claude_via_login(account_id):
+        state = await asyncio.to_thread(claude_cli.auth_login_ui_poll)
+        if state.get("connected") and _plan_login_fresh(provider, account_id, folder):
+            return _plan_login_ok(provider, account_id)
+    else:
+        state = await asyncio.to_thread(claude_setup_token.poll)
+        if state.get("token"):
+            token = claude_setup_token.take_token() or state["token"]
+            return _plan_claude_token_done(provider, account_id, token)
+    if state.get("ended"):
+        return {"ok": False, "connected": False, "error": state.get("error", "")}
+    return _plan_login_waiting()
 
 
 @app.get("/plan-accounts/login-poll")
 async def plan_account_login_poll(provider: str = "", account_id: str = ""):
-    """Has the extra account finished signing in? ChatGPT and Grok finish on the web, without a code."""
-    if not plan_accounts.supported(provider) or account_id not in _PLAN_LOGIN:
+    """Has the extra account finished signing in? ChatGPT and Grok finish on the web without a code."""
+    if account_id not in _PLAN_LOGIN or not plan_accounts.supported(provider):
         return {"ok": False, "connected": False,
                 "error": localefmt.chu("Chưa bắt đầu đăng nhập.", "Sign-in has not started.")}
     folder = plan_accounts.home(provider, account_id)
     kind = plan_accounts.KIND[provider]
     if kind == "codex":
-        d = await asyncio.to_thread(openai_oauth.poll_for, account_id, folder)
-        if d.get("status") == "connected":
+        state = await asyncio.to_thread(openai_oauth.poll_for, account_id, folder)
+        if state.get("status") == "connected":
             return _plan_login_ok(provider, account_id)
-        return {"ok": d.get("status") != "error", "connected": False, "error": d.get("error", "")}
+        return {"ok": state.get("status") != "error", "connected": False,
+                "error": state.get("error", "")}
     if kind == "grok":
-        d = await asyncio.to_thread(grok_cli.login_trang_thai, folder)
-        if d.get("connected") and _plan_login_fresh(provider, account_id, folder):
+        state = await asyncio.to_thread(grok_cli.login_trang_thai, folder)
+        if state.get("connected") and _plan_login_fresh(provider, account_id, folder):
             return _plan_login_ok(provider, account_id)
-        return {"ok": True, "connected": False, "error": "" if d.get("dang_cho") else d.get("error", "")}
+        # Grok's answer always carries `error`, left empty while the flow is still waiting.
+        return {"ok": True, "connected": False,
+                "error": "" if state.get("dang_cho") else state.get("error", "")}
     if kind == "agy":
         if plan_accounts.agy_token_file(folder) and _plan_login_fresh(provider, account_id, folder):
             return _plan_login_ok(provider, account_id)
-        return {"ok": True, "connected": False}
-    if _plan_claude_via_login(account_id):
-        # `claude auth login` into the account's folder (Windows): a browser on this machine finishes it without a code.
-        d = await asyncio.to_thread(claude_cli.auth_login_ui_poll)
-        if d.get("connected") and _plan_login_fresh(provider, account_id, folder):
-            return _plan_login_ok(provider, account_id)
-        if d.get("ended"):
-            return {"ok": False, "connected": False, "error": d.get("error", "")}
-        return {"ok": True, "connected": False}
-    # Claude: a browser on the machine running Naota finishes `setup-token` without a code; its token is kept then.
-    d = await asyncio.to_thread(claude_setup_token.poll)
-    if d.get("token"):
-        return _plan_claude_token_done(provider, account_id, claude_setup_token.take_token() or d["token"])
-    if d.get("ended"):
-        return {"ok": False, "connected": False, "error": d.get("error", "")}
-    return {"ok": True, "connected": False}
+        return _plan_login_waiting()
+    return await _poll_claude_extra(provider, account_id, folder)
+
+
+def _stop_claude_login_process() -> None:
+    """Kill a running `claude auth login` child, if any."""
+    try:
+        child = claude_cli._LOGIN.get("proc")
+        if child and child.poll() is None:
+            claude_cli._kill_tree(child)
+    except Exception:  # noqa: BLE001
+        return
 
 
 @app.post("/plan-accounts/login-cancel")
 async def plan_account_login_cancel(request: Request):
-    """Stop a sign-in that was started and not finished; a never-finished account's empty folder goes too."""
-    try:
-        body = await request.json()
-    except Exception:  # noqa: BLE001
-        body = {}
-    prov, aid = str(body.get("provider") or ""), str(body.get("account_id") or "")
-    p = _PLAN_LOGIN.pop(aid, None)
-    if p and plan_accounts.supported(prov):
-        m = cfgmod.read_settings().get("model") or {}
-        if not any(a["id"] == aid for a in plan_accounts.accounts(m, prov)):
-            plan_accounts.remove_folder(prov, aid)
-        if plan_accounts.KIND[prov] == "grok":
-            grok_cli.logout_huy_tien_trinh()
-        elif plan_accounts.KIND[prov] == "claude":
-            claude_setup_token.stop()
-            try:
-                proc = claude_cli._LOGIN.get("proc")
-                if proc and proc.poll() is None:
-                    claude_cli._kill_tree(proc)
-            except Exception:  # noqa: BLE001
-                pass
+    """Abort an unfinished sign-in; the empty folder of a never-finished account goes too."""
+    body = await _request_dict_lenient(request)
+    provider = str(body.get("provider") or "")
+    account_id = str(body.get("account_id") or "")
+    pending = _PLAN_LOGIN.pop(account_id, None)
+    if not pending or not plan_accounts.supported(provider):
+        return {"ok": True}
+    model_cfg = cfgmod.read_settings().get("model") or {}
+    known_ids = {account["id"] for account in plan_accounts.accounts(model_cfg, provider)}
+    if account_id not in known_ids:
+        plan_accounts.remove_folder(provider, account_id)
+    kind = plan_accounts.KIND[provider]
+    if kind == "grok":
+        grok_cli.logout_huy_tien_trinh()
+    elif kind == "claude":
+        claude_setup_token.stop()
+        _stop_claude_login_process()
     return {"ok": True}
 
 
 @app.post("/grok/login-start")
 async def grok_login_start():
-    """Bước 1: mở vòng device code, trả link + mã để người dùng mở trên máy của họ.
+    """Step 1: open the device-code flow and return the link and code for the user.
 
-    Chỉ có MỘT bước, không có `login-code` đối xứng như Gemini: `grok login --device-auth` tự
-    đứng hỏi máy chủ tới khi người dùng bấm xong trên web, nên Naota không nhận lại mã nào cả.
-    Giao diện gọi tiếp `/grok/login-poll` để biết đã xong chưa.
+    There is no matching code step: `grok login --device-auth` keeps asking the server until
+    the user finishes on the web, so the page simply polls `/grok/login-poll`.
     """
     global _GROK_MAIN_LOGIN_PENDING
     _GROK_MAIN_LOGIN_PENDING = True
     return await asyncio.to_thread(grok_cli.login_start)
 
 
-# set by login-start, so only a sign-in started here (not a page merely asking) lifts the quota mark.
+# Set by login-start, so only a sign-in begun here (not a page that merely polls) clears
+# the out-of-quota mark.
 _GROK_MAIN_LOGIN_PENDING = False
 
 
 @app.get("/grok/login-poll")
 def grok_login_poll():
-    """Bước 2: vòng đăng nhập tới đâu rồi. Giao diện hỏi lặp lại cái này sau login-start."""
+    """Step 2: how far the sign-in has got; the page repeats this after login-start."""
     global _GROK_MAIN_LOGIN_PENDING
-    d = grok_cli.login_trang_thai()
-    if d.get("connected") and _GROK_MAIN_LOGIN_PENDING:
+    state = grok_cli.login_trang_thai()
+    if _GROK_MAIN_LOGIN_PENDING and state.get("connected"):
         _GROK_MAIN_LOGIN_PENDING = False
         _plan_main_signed_in("grok-cli")
-    return d
+    return state
 
 
 @app.post("/grok/logout")
 async def grok_logout():
-    """Ngắt tài khoản xAI khỏi máy này (`grok logout`).
+    """Sign the xAI account out of this machine with `grok logout`.
 
-    Khác thẻ `agy` - ở đó không có nút Ngắt vì token nằm trong keyring không đụng tới được.
-    Grok có lệnh đăng xuất chính chủ nên nút này làm đúng việc nó hứa.
+    Unlike `agy`, whose token sits in the keyring out of reach, Grok has its own sign-out
+    command, so this button does what it says.
     """
-    out = await asyncio.to_thread(grok_cli.logout)
-    # the card leaves the usage order (the next card becomes MAIN when it was MAIN).
+    result = await asyncio.to_thread(grok_cli.logout)
+
+    def leave_order():
+        # The card leaves the usage order; if it was main the next card takes over.
+        with cfgmod._SETTINGS_LOCK:
+            settings = cfgmod.read_settings()
+            model_cfg = settings["model"]
+            if "grok-cli" not in model_routing.stored_order(model_cfg):
+                return
+            model_routing.drop_from_order(model_cfg, "grok-cli")
+            _sync_legacy_engine(model_cfg)
+            cfgmod.write_settings(settings)
+
     try:
-        def _drop():
-            with cfgmod._SETTINGS_LOCK:
-                cfg = cfgmod.read_settings()
-                if "grok-cli" in model_routing.stored_order(cfg["model"]):
-                    model_routing.drop_from_order(cfg["model"], "grok-cli")
-                    _sync_legacy_engine(cfg["model"])
-                    cfgmod.write_settings(cfg)
-        await asyncio.to_thread(_drop)
-    except Exception as e:  # noqa: BLE001 - the logout itself already happened
-        print(f"[routing] grok logout: {type(e).__name__}: {e}", file=sys.stderr)
-    return out
+        await asyncio.to_thread(leave_order)
+    except Exception as exc:  # noqa: BLE001 - the sign-out itself already happened
+        print(f"[routing] grok logout: {type(exc).__name__}: {exc}", file=sys.stderr)
+    return result
 
 
 def _drop_card(provider: str) -> None:
-    """A card the owner disconnected leaves the usage order; MAIN moves on, or back to Claude Code when it was alone."""
+    """Take a disconnected card out of the usage order; main moves on, or to Claude Code if alone."""
     with cfgmod._SETTINGS_LOCK:
-        cfg = cfgmod.read_settings()
-        m = cfg["model"]
-        model_routing.drop_from_order(m, provider)
-        if _effective_main(cfg).get("provider") == provider:
-            _set_main_model(cfg, "anthropic-cli", m.get("claude_model") or "opus")
+        settings = cfgmod.read_settings()
+        model_cfg = settings["model"]
+        model_routing.drop_from_order(model_cfg, provider)
+        was_main = _effective_main(settings).get("provider") == provider
+        if was_main:
+            _set_main_model(settings, "anthropic-cli", model_cfg.get("claude_model") or "opus")
         else:
-            _sync_legacy_engine(m)
-        cfgmod.write_settings(cfg)
+            _sync_legacy_engine(model_cfg)
+        cfgmod.write_settings(settings)
+
+
+def _forget_agy_session() -> None:
+    """Drop everything remembered about the Antigravity sign-in and its model list."""
+    antigravity_cli.forget_status()
+    # A warm agy process would keep the sign-in it started with.
+    warm_pool.POOL.drop_kind(agy_warm.KIND)
+    _PROV_MODELS_CACHE.pop("antigravity-cli", None)
 
 
 @app.post("/antigravity/logout")
 async def antigravity_logout():
-    """Disconnect the Antigravity card ("the Antigravity card has no Disconnect button").
+    """Disconnect the Antigravity card.
 
-    The Google session sits in the OS keyring, out of Naota's reach, so this does what it honestly can: run the CLI's
-    own sign-out when the binary lists one, and in any case switch the card off in Naota, so no chat, background job
-    or fallback runs on it until the owner taps "Connect again"."""
-    out = await asyncio.to_thread(antigravity_cli.logout)
+    The Google session lives in the OS keyring, beyond Naota's reach, so this runs the CLI's
+    own sign-out when the binary has one, and always switches the card off in Naota so no
+    chat, background job or fallback uses it until the owner taps "Connect again".
+    """
+    result = await asyncio.to_thread(antigravity_cli.logout)
+
+    def switch_off():
+        _drop_card("antigravity-cli")
+        cfgmod.update_settings({"model": {antigravity_cli._OFF_KEY: True}})
+
     try:
-        def _save():
-            _drop_card("antigravity-cli")
-            cfgmod.update_settings({"model": {antigravity_cli._OFF_KEY: True}})
-        await asyncio.to_thread(_save)
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
-    antigravity_cli.forget_status()
-    warm_pool.POOL.drop_kind(agy_warm.KIND)   # a warm agy keeps the sign-in it started with
-    _PROV_MODELS_CACHE.pop("antigravity-cli", None)
+        await asyncio.to_thread(switch_off)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    _forget_agy_session()
     _PIN_LIMITED.pop("antigravity-cli", None)
-    try:
+    with contextlib.suppress(Exception):
         connect_health.probe_engines()
-    except Exception:
-        pass
-    return {"ok": True, "cli_logout": bool(out.get("cli_logout")), "error": out.get("error", "")}
+    return {"ok": True, "cli_logout": bool(result.get("cli_logout")), "error": result.get("error", "")}
 
 
 @app.post("/antigravity/reconnect")
 async def antigravity_reconnect():
-    """Switch the Antigravity card back on and ask `agy` again whether it is signed in."""
+    """Switch the Antigravity card back on and ask `agy` afresh whether it is signed in."""
     await asyncio.to_thread(cfgmod.update_settings, {"model": {antigravity_cli._OFF_KEY: False}})
-    antigravity_cli.forget_status()
-    warm_pool.POOL.drop_kind(agy_warm.KIND)   # a warm agy keeps the sign-in it started with
-    _PROV_MODELS_CACHE.pop("antigravity-cli", None)
-    d = await asyncio.to_thread(antigravity_cli.auth_status, True)
-    return {"ok": True, "connected": bool(d.get("connected")), "error": d.get("error", "")}
+    _forget_agy_session()
+    state = await asyncio.to_thread(antigravity_cli.auth_status, True)
+    return {"ok": True, "connected": bool(state.get("connected")), "error": state.get("error", "")}
 
 
 @app.post("/routing/retry")
 async def routing_retry(provider: str = Form(...)):
-    """"Use again now" on a card the page shows as out of quota: its mark goes and the next turn tries it."""
-    if not _provider_def(provider):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có nhà này", "No such provider")},
-                            status_code=400)
-    return {"ok": True, "lifted": await asyncio.to_thread(_clear_pin_limit, provider)}
+    """"Use again now" on a card shown as out of quota: clear the mark so the next turn tries it."""
+    if _provider_def(provider):
+        cleared = await asyncio.to_thread(_clear_pin_limit, provider)
+        return {"ok": True, "lifted": cleared}
+    return JSONResponse({"ok": False, "error": localefmt.chu("Không có nhà này", "No such provider")},
+                        status_code=400)
 
 
 @app.post("/grok/check")
 async def grok_check(brain: str = "brain"):
-    """Chạy thử MỘT lượt thật, VÀ soát lại xem hub MCP đã vào cấu hình của `grok` chưa.
+    """Run one real turn and confirm the MCP hub landed in `grok`'s configuration.
 
-    Cùng lý do với `/antigravity/check`: `auth.json` còn nằm đó không có nghĩa là còn dùng
-    được, và quyền dùng Grok Build gắn vào GÓI (SuperGrok / X Premium+) chứ không vào binary -
-    đúng hạng chuyện đã làm Gemini CLI chết lặng khi Google ngắt hạng cá nhân. Câu hỏi "chat
-    được chưa" chỉ trả lời được bằng cách chat thật một lượt.
-
-    Phần `mcp` ghi lại cấu hình rồi ĐỌC LẠI chính file đó, canh hạng lỗi đã ba lần lọt lưới với
-    `agy`: ghi thành công nhưng sai chỗ hoặc sai khoá thì CLI chạy trơn tru mà không có lấy một
-    tool nào của Naota, và không ở đâu có một câu lỗi để lần ra.
+    A present `auth.json` does not prove the account still works, and Grok Build access
+    belongs to the plan (SuperGrok / X Premium+), not the binary, so only a real turn answers
+    "can I chat?". The `mcp` part rewrites the config and reads the same file back, and the
+    diagnosis is attached because the status error tells the user to check again for detail.
     """
     root = _brain_root(brain)
     try:
         _apply_grok_hub(_types.SimpleNamespace(cwd=root), root)
-    except Exception as e:
-        print(f"[grok check] ghi cấu hình MCP: {e}", file=__import__('sys').stderr)
-    d = await asyncio.to_thread(grok_cli.kiem_tra_nhanh)
+    except Exception as exc:
+        print(f"[grok check] ghi cấu hình MCP: {exc}", file=sys.stderr)
+    report = await asyncio.to_thread(grok_cli.kiem_tra_nhanh)
     try:
-        mcp = grok_cli.trang_thai_mcp(root)
-        mcp["hub_bat"] = _hub_enabled()
-        d["mcp"] = mcp
-    except Exception as e:
-        d["mcp"] = {"co_naota": False, "loi": f"{type(e).__name__}: {e}"}
-    # Kèm chẩn đoán: câu lỗi của `auth_status` bảo người dùng "bấm Kiểm tra lại để xem chi
-    # tiết", nên nút đó phải THẬT SỰ có chi tiết, không thì lại là một vòng bấm vô ích nữa.
+        hub_state = grok_cli.trang_thai_mcp(root)
+        hub_state["hub_bat"] = _hub_enabled()
+    except Exception as exc:
+        hub_state = {"co_naota": False, "loi": f"{type(exc).__name__}: {exc}"}
+    report["mcp"] = hub_state
     try:
-        d["chan_doan"] = grok_cli.chan_doan()
-    except Exception as e:
-        d["chan_doan"] = {"loi": f"{type(e).__name__}: {e}"}
-    return d
+        report["chan_doan"] = grok_cli.chan_doan()
+    except Exception as exc:
+        report["chan_doan"] = {"loi": f"{type(exc).__name__}: {exc}"}
+    return report
 
 
-# Không có endpoint đăng nhập cho `agy`, và đó là quyết định có lý do. Bản trước lái
-# luồng đăng nhập của CLI qua một pseudo-terminal: chạy được trên Linux nhưng đẻ ra một ô
-# terminal nhỏ trên trang mà bấm vào không ăn, còn Windows thì không có PTY nên luôn tắc. Người
-# dùng `agy` đều là dân code sẵn terminal trong tay, nên gõ một lệnh gọn hơn hẳn một luồng UI
-# nửa vời. Thẻ Models chỉ đưa lệnh và nút Kiểm tra lại.
+# `agy` deliberately has no sign-in endpoint. Driving its login through a pseudo-terminal
+# gave a tiny unresponsive terminal on Linux and never worked on Windows, and `agy` users
+# have a terminal at hand anyway, so the Models card shows the command and a re-check button.
 
 
 @app.post("/claude/login")
 def claude_login():
-    warm_pool.POOL.drop_kind("claude")   # a warm `claude` keeps the login it started with
+    # A warm `claude` process would keep the login it started with.
+    warm_pool.POOL.drop_kind("claude")
     return claude_auth_login()
 
 
 def _claude_signin_ready(strict: bool = True) -> dict:
-    """Every Claude sign-in (account 1, extra accounts, link or token) first brings an older CLI up
-    (claude_update.ensure_for_signin). The update runs in the background: {ok: False, updating: True} until it
-    is done, and the card asks again. `strict` (a `claude auth login`): a CLI that stays too old stops the sign-in, which
-    could only fail; `setup-token` goes on, it works on older versions."""
-    d = claude_update.ensure_for_signin(find_claude_cli(), strict=strict)
-    if d.get("updated"):
-        _PROV_MODELS_CACHE.pop("anthropic-cli", None)   # a newer CLI may know newer models
+    """Bring an outdated CLI up to date before any Claude sign-in (claude_update.ensure_for_signin).
+
+    The update runs in the background; until it finishes the answer is {ok: False, updating:
+    True} and the card asks again. With `strict` (a `claude auth login`) a CLI that stays too
+    old stops the sign-in, which could only fail; `setup-token` works on older builds.
+    """
+    readiness = claude_update.ensure_for_signin(find_claude_cli(), strict=strict)
+    if readiness.get("updated"):
+        # A newer binary may list newer models, and a warm process is still the old one.
+        _PROV_MODELS_CACHE.pop("anthropic-cli", None)
         claude_cli.auth_quen_cache()
-        warm_pool.POOL.drop_kind("claude")   # a warm `claude` is still the old binary
-    return d
+        warm_pool.POOL.drop_kind("claude")
+    return readiness
 
 
 def _claude_signin_started(d: dict, ready: dict) -> dict:
-    """The sign-in's answer, plus the update that ran before it, so the card can say so."""
-    if ready.get("updated") and d.get("ok"):
-        return {**d, "cli_updated": {"from": ready.get("from", ""), "to": ready.get("to", "")}}
-    return d
+    """The sign-in answer, plus a note of the CLI update that preceded it, for the card."""
+    if not (d.get("ok") and ready.get("updated")):
+        return d
+    note = {"from": ready.get("from", ""), "to": ready.get("to", "")}
+    return {**d, "cli_updated": note}
 
 
 @app.post("/claude/login-start")
 def claude_login_start():
-    """Đăng nhập Claude NGAY TRÊN UI: trả link để user mở (chạy được trên VPS headless)."""
+    """Sign Claude in from the page itself: returns a link to open (works on a headless VPS)."""
     ready = _claude_signin_ready(strict=True)
-    if not ready.get("ok"):
-        return ready
-    return _claude_signin_started(auth_login_ui_start(), ready)
+    if ready.get("ok"):
+        return _claude_signin_started(auth_login_ui_start(), ready)
+    return ready
 
 
 @app.post("/claude/login-code")
 def claude_login_code(code: str = Form("")):
-    """Nhận code user dán sau khi mở link đăng nhập."""
-    d = auth_login_ui_code(code)
-    if d.get("ok"):
+    """The code the user pastes after opening the sign-in link."""
+    outcome = auth_login_ui_code(code)
+    if outcome.get("ok"):
         _claude_main_signed_in()
-    return d
+    return outcome
 
 
 def _claude_main_signed_in():
-    """The main Claude account just signed in, by a pasted code or in the browser on its own."""
+    """Bookkeeping after the main Claude account signs in, by pasted code or in a local browser."""
     claude_cli._LOGIN["finalized"] = True
-    try:   # The "no backup token" bell counts from this sign-in, and may ring once for it
-        cfg = cfgmod.read_settings()
-        claude_auth.backup_state_reset(cfg.setdefault("model", {}), since=time.time())
-        cfgmod.write_settings(cfg)
-    except Exception as e:  # noqa: BLE001 - the sign-in itself already succeeded
-        print(f"[claude login] backup state: {type(e).__name__}: {e}", file=sys.stderr)
-    warm_pool.POOL.drop_kind("claude")   # a warm `claude` keeps the login it started with
-    # Vừa đăng nhập xong: đèn báo não phải xanh NGAY, không chờ vòng probe 10 phút
-    # (banner 'chưa kết nối Model AI' treo sau khi đã kết nối là lỗi đã gặp).
+    try:
+        # The "no backup token" reminder counts from this sign-in and may fire once for it.
+        settings = cfgmod.read_settings()
+        claude_auth.backup_state_reset(settings.setdefault("model", {}), since=time.time())
+        cfgmod.write_settings(settings)
+    except Exception as exc:  # noqa: BLE001 - the sign-in itself already succeeded
+        print(f"[claude login] backup state: {type(exc).__name__}: {exc}", file=sys.stderr)
+    # A warm process keeps its old login; the brain light turns green without waiting for a probe.
+    warm_pool.POOL.drop_kind("claude")
     connect_health.engine_reconnected("claude")
     _plan_main_signed_in("anthropic-cli")
 
 
 @app.get("/claude/login-poll")
 def claude_login_poll():
-    """Has the sign-in from /claude/login-start finished without a code? On a machine with a browser the CLI opens
-    the sign-in itself and gets the answer over localhost; the web page then only says "You're all set up" and shows
-    no code to paste. The card asks here every few seconds while it shows the code box."""
-    if (claude_cli._LOGIN.get("env") or {}).get("CLAUDE_CONFIG_DIR"):
-        return {"ok": True, "waiting": False, "connected": False}   # an extra account's sign-in, polled elsewhere
-    d = claude_cli.auth_login_ui_poll()
-    if d.get("connected") and not claude_cli._LOGIN.get("finalized"):
+    """Did the /claude/login-start sign-in finish without a code?
+
+    With a browser on this machine the CLI completes the sign-in over localhost and the web
+    page shows no code at all, so the card polls here while its code box is open.
+    """
+    login_env = claude_cli._LOGIN.get("env") or {}
+    if login_env.get("CLAUDE_CONFIG_DIR"):
+        # This is an extra account's sign-in, which is polled through plan-accounts.
+        return {"ok": True, "waiting": False, "connected": False}
+    state = claude_cli.auth_login_ui_poll()
+    if state.get("connected") and not claude_cli._LOGIN.get("finalized"):
         _claude_main_signed_in()
-    return d
+    return state
 
 
 @app.post("/claude/logout")
 def claude_logout():
-    d = claude_auth_logout()
-    # Disconnect on the card means Claude Code stops here: a long-lived token would keep it signed in.
+    result = claude_auth_logout()
+    # Disconnect means Claude Code stops here, and a long-lived token would keep it signed in.
     _claude_token_forget()
-    warm_pool.POOL.drop_kind("claude")   # a warm `claude` keeps the login it started with
-    try:
-        connect_health.probe_engines()   # ngắt chủ động → đèn phải đổi ngay, khỏi chờ vòng quét
-    except Exception:
-        pass
-    return d
+    warm_pool.POOL.drop_kind("claude")
+    with contextlib.suppress(Exception):
+        # Refresh the brain light right away instead of at the next scan.
+        connect_health.probe_engines()
+    return result
 
 
-# ---- Long-lived Claude Code token (2026-11-22, claude_auth.TOKEN) ----
-# Owner's report: the plan's sign-in "reached its time limit and cannot be renewed" and every bot and job stopped. A
-# token from `claude setup-token` lives a year and is Anthropic's own answer for unattended runs. The card gets one by
-# running the command (claude_setup_token: link, then the code the page shows) or takes one pasted.
+# Long-lived Claude Code token (claude_auth.TOKEN). A plan sign-in can hit its time limit and
+# stop every bot and job; a `claude setup-token` token lasts a year and is Anthropic's own
+# answer for unattended runs. The card obtains one by running the command (a link, then the
+# code the page shows) or accepts one pasted in.
 def _claude_token_save(raw) -> dict:
-    tok = claude_auth.clean_token(raw)
-    if not claude_auth.valid_token(tok):
+    """Validate and store a long-lived token, then switch Claude Code to it."""
+    token = claude_auth.clean_token(raw)
+    if not claude_auth.valid_token(token):
         return {"ok": False, "error": localefmt.chu(
             "Đây không phải token dài hạn của Claude. Token đúng bắt đầu bằng sk-ant-oat01-.",
             "This is not a long-lived Claude token. A real one starts with sk-ant-oat01-.")}
-    cfg = cfgmod.read_settings()
-    m = cfg.setdefault("model", {})
-    m["claude_oauth_token"] = tok
-    m["claude_oauth_token_at"] = int(time.time())
-    m["claude_auth"] = claude_auth.TOKEN
-    claude_auth.backup_state_reset(m)
-    cfgmod.write_settings(cfg)
+    settings = cfgmod.read_settings()
+    model_cfg = settings.setdefault("model", {})
+    model_cfg.update(claude_oauth_token=token, claude_oauth_token_at=int(time.time()),
+                     claude_auth=claude_auth.TOKEN)
+    claude_auth.backup_state_reset(model_cfg)
+    cfgmod.write_settings(settings)
     claude_cli.auth_quen_cache()
     warm_pool.POOL.drop_kind("claude")
     connect_health.engine_reconnected("claude")
@@ -8079,79 +8238,99 @@ def _claude_token_save(raw) -> dict:
     return {"ok": True, "token": claude_auth.token_info()}
 
 
+def _ddmmyyyy(timestamp) -> str:
+    """A Unix time as a local day/month/year string."""
+    return time.strftime("%d/%m/%Y", time.localtime(int(timestamp or 0)))
+
+
+def _important_notice(text: str, dedup: str) -> None:
+    """One important bell notice from the engine, collapsed by `dedup`."""
+    inbox.add(text, kind="system", source="engine", level="important", dedup=dedup)
+
+
 def _claude_token_soon(info: dict) -> None:
-    """A week before the long-lived token ends (Anthropic gives a year): one bell notice a day with the one step to
-    take. Called by connect_health's probe, which runs every few minutes."""
+    """Daily bell notice during the last week of the long-lived token's year.
+
+    Called from connect_health's engine probe, which runs every few minutes; the dedup key
+    keeps it to one notice per day.
+    """
     try:
-        day = time.strftime("%d/%m/%Y", time.localtime(int(info.get("expires_at") or 0)))
-        inbox.add(localefmt.chu(
-            f"Token dài hạn của Claude hết hạn ngày {day}. Vào trang Models, thẻ Claude Code, bấm Lấy token mới "
-            "(đăng nhập claude.ai một lần) để bot và việc nền không bị dừng.",
-            f"The long-lived Claude token expires on {day}. On the Models page, Claude Code card, click Get a new "
-            "token (one claude.ai sign-in) so bots and background work do not stop."),
-            kind="system", source="engine", level="important",
-            dedup=f"claude-token-soon:{time.strftime('%Y-%m-%d')}")
-    except Exception as e:  # noqa: BLE001
-        print(f"[claude token] reminder: {type(e).__name__}: {e}", file=sys.stderr)
+        day = _ddmmyyyy(info.get("expires_at"))
+        _important_notice(localefmt.chu(
+            f"Token dài hạn của Claude hết hạn ngày {day}. Vào trang Models, thẻ Claude Code, "
+            "bấm Lấy token mới (đăng nhập claude.ai một lần) để bot và việc nền không bị dừng.",
+            f"The long-lived Claude token expires on {day}. On the Models page, Claude Code card, "
+            "click Get a new token (one claude.ai sign-in) so bots and background work do not stop."),
+            "claude-token-soon:" + time.strftime("%Y-%m-%d"))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[claude token] reminder: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def _claude_account_tokens_soon() -> None:
-    """The same reminder for each EXTRA Claude account signed in with a long-lived token: a week before
-    it ends, one bell notice a day per account, naming it."""
-    m = cfgmod.read_settings().get("model") or {}
-    for i, a in enumerate(plan_accounts.accounts(m, "anthropic-cli")):
-        if a["id"] == plan_accounts.MAIN:
+    """The same daily reminder for each extra Claude account whose token ends within the week."""
+    model_cfg = cfgmod.read_settings().get("model") or {}
+    for position, account in enumerate(plan_accounts.accounts(model_cfg, "anthropic-cli"), start=1):
+        if account["id"] == plan_accounts.MAIN:
             continue
-        ti = plan_accounts.claude_token_info(plan_accounts.home("anthropic-cli", a["id"], create=False))
-        if not ti.get("token_expires_at") or ti.get("token_expired") \
-                or int(ti.get("token_days_left", 999)) > connect_health.TOKEN_REMIND_DAYS:
+        folder = plan_accounts.home("anthropic-cli", account["id"], create=False)
+        token = plan_accounts.claude_token_info(folder)
+        expires_at = token.get("token_expires_at")
+        if not expires_at or token.get("token_expired"):
             continue
-        name = a.get("label") or localefmt.chu(f"tài khoản {i + 1}", f"account {i + 1}")
-        day = time.strftime("%d/%m/%Y", time.localtime(int(ti["token_expires_at"])))
-        inbox.add(localefmt.chu(
-            f"Token của tài khoản Claude {name} hết hạn ngày {day}. Vào trang Models, thẻ Claude Code, mở tài khoản đó "
-            "và bấm Đăng nhập lại (đăng nhập claude.ai một lần) để tài khoản không bị dừng.",
-            f"The token of Claude account {name} expires on {day}. On the Models page, Claude Code card, open that "
-            "account and click Sign in again (one claude.ai sign-in) so it does not stop."),
-            kind="system", source="engine", level="important",
-            dedup=f"claude-token-soon:{a['id']}:{time.strftime('%Y-%m-%d')}")
+        if int(token.get("token_days_left", 999)) > connect_health.TOKEN_REMIND_DAYS:
+            continue
+        name = account.get("label") or localefmt.chu(f"tài khoản {position}", f"account {position}")
+        day = _ddmmyyyy(expires_at)
+        _important_notice(localefmt.chu(
+            f"Token của tài khoản Claude {name} hết hạn ngày {day}. Vào trang Models, thẻ Claude "
+            "Code, mở tài khoản đó và bấm Đăng nhập lại (đăng nhập claude.ai một lần) để tài "
+            "khoản không bị dừng.",
+            f"The token of Claude account {name} expires on {day}. On the Models page, Claude "
+            "Code card, open that account and click Sign in again (one claude.ai sign-in) so it "
+            "does not stop."),
+            f"claude-token-soon:{account['id']}:{time.strftime('%Y-%m-%d')}")
 
 
 def _claude_backup_soon() -> None:
-    """Connect Claude signs in fully first and adds the token second (owner). An owner who stopped after
-    step 1 runs on a login with nothing behind it: one bell notice per sign-in, a while after it, says how to add the
-    token. Called by connect_health's probe, which runs every few minutes. Settings are written only when the state
-    changes (first seen missing, notice sent), never on a plain probe."""
-    cfg = cfgmod.read_settings()
-    m = cfg.get("model") or {}
-    if not claude_auth.login_then_token() or not claude_auth.backup_missing(cfg) or m.get(claude_auth.BACKUP_REMINDED):
+    """Remind once per sign-in when Claude Code runs on a login with no backup token.
+
+    Connect Claude signs in first and adds the token second; an owner who stopped after the
+    first step has nothing to fall back on. Called from the engine probe. Settings are only
+    written when the state changes (first seen missing, notice sent).
+    """
+    settings = cfgmod.read_settings()
+    model_cfg = settings.get("model") or {}
+    if not claude_auth.login_then_token():
         return
-    if not m.get(claude_auth.BACKUP_SINCE):   # a login from before this check (or made in a terminal): count from now
-        cfg.setdefault("model", {})[claude_auth.BACKUP_SINCE] = int(time.time())
-        cfgmod.write_settings(cfg)
+    if not claude_auth.backup_missing(settings) or model_cfg.get(claude_auth.BACKUP_REMINDED):
         return
-    key = claude_auth.backup_remind_key(cfg)
-    if not key:
+    if not model_cfg.get(claude_auth.BACKUP_SINCE):
+        # A login older than this check, or made in a terminal: start counting now.
+        settings.setdefault("model", {})[claude_auth.BACKUP_SINCE] = int(time.time())
+        cfgmod.write_settings(settings)
         return
-    cfg.setdefault("model", {})[claude_auth.BACKUP_REMINDED] = True
-    cfgmod.write_settings(cfg)
-    inbox.add(localefmt.chu(
-        "Claude Code đang chạy bằng phiên đăng nhập claude.ai mà chưa có token dự phòng. Phiên này hết hạn là bot và "
-        "việc nền dừng lại. Vào trang Models, thẻ Claude Code, bấm Lấy token dự phòng (claude.ai đã đăng nhập sẵn, chỉ "
-        "cần bấm Authorize).",
-        "Claude Code runs on its claude.ai sign-in with no backup token. When that sign-in runs out, bots and "
-        "background work stop. On the Models page, Claude Code card, click Get the backup token (claude.ai is already "
-        "signed in, just click Authorize)."),
-        kind="system", source="engine", level="important", dedup=key)
+    reminder_key = claude_auth.backup_remind_key(settings)
+    if not reminder_key:
+        return
+    settings.setdefault("model", {})[claude_auth.BACKUP_REMINDED] = True
+    cfgmod.write_settings(settings)
+    _important_notice(localefmt.chu(
+        "Claude Code đang chạy bằng phiên đăng nhập claude.ai mà chưa có token dự phòng. Phiên "
+        "này hết hạn là bot và việc nền dừng lại. Vào trang Models, thẻ Claude Code, bấm Lấy "
+        "token dự phòng (claude.ai đã đăng nhập sẵn, chỉ cần bấm Authorize).",
+        "Claude Code runs on its claude.ai sign-in with no backup token. When that sign-in runs "
+        "out, bots and background work stop. On the Models page, Claude Code card, click Get "
+        "the backup token (claude.ai is already signed in, just click Authorize)."),
+        reminder_key)
 
 
 def _claude_probe_checks() -> None:
-    """connect_health.on_probe: every check of the Claude card's own that runs with the engine probe."""
-    for fn in (_claude_account_tokens_soon, _claude_backup_soon):
+    """connect_health.on_probe hook: the Claude card's own checks, each isolated from the other."""
+    for check in (_claude_account_tokens_soon, _claude_backup_soon):
         try:
-            fn()
-        except Exception as e:  # noqa: BLE001 - one missed notice never stops the other
-            print(f"[claude probe] {fn.__name__}: {type(e).__name__}: {e}", file=sys.stderr)
+            check()
+        except Exception as exc:  # noqa: BLE001 - one missed notice never blocks the next
+            print(f"[claude probe] {check.__name__}: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 @app.post("/claude/token")
@@ -8161,97 +8340,105 @@ def claude_token_save(token: str = Form("")):
 
 
 def _claude_token_forget() -> bool:
-    """Forget the long-lived token and leave token mode. True when there was one."""
+    """Drop the long-lived token and leave token mode; True when a token was stored."""
     claude_setup_token.stop()
-    cfg = cfgmod.read_settings()
-    m = cfg.setdefault("model", {})
-    had = bool(m.get("claude_oauth_token"))
-    if not had and claude_auth.che_do(cfg) != claude_auth.TOKEN:
+    settings = cfgmod.read_settings()
+    model_cfg = settings.setdefault("model", {})
+    had_token = bool(model_cfg.get("claude_oauth_token"))
+    on_token = claude_auth.che_do(settings) == claude_auth.TOKEN
+    if not (had_token or on_token):
         return False
-    m["claude_oauth_token"] = ""
-    m["claude_oauth_token_at"] = 0
-    claude_auth.backup_state_reset(m)
-    if claude_auth.che_do(cfg) == claude_auth.TOKEN:
-        m["claude_auth"] = claude_auth.SUBSCRIPTION
-    cfgmod.write_settings(cfg)
+    model_cfg["claude_oauth_token"] = ""
+    model_cfg["claude_oauth_token_at"] = 0
+    claude_auth.backup_state_reset(model_cfg)
+    if claude_auth.che_do(settings) == claude_auth.TOKEN:
+        model_cfg["claude_auth"] = claude_auth.SUBSCRIPTION
+    cfgmod.write_settings(settings)
     claude_cli.auth_quen_cache()
-    return had
+    return had_token
 
 
 @app.delete("/claude/token")
 def claude_token_remove():
-    """Forget the token; Claude Code goes back to the machine's own sign-in."""
-    had = _claude_token_forget()
+    """Forget the token; Claude Code returns to the machine's own sign-in."""
+    removed = _claude_token_forget()
     warm_pool.POOL.drop_kind("claude")
-    try:
+    with contextlib.suppress(Exception):
         connect_health.probe_engines()
-    except Exception:  # noqa: BLE001
-        pass
-    return {"ok": True, "removed": had}
+    return {"ok": True, "removed": removed}
 
 
 @app.post("/claude/token/start")
 def claude_token_start():
-    """Run `claude setup-token` and hand back its sign-in link."""
+    """Run `claude setup-token` and return its sign-in link."""
     ready = _claude_signin_ready(strict=False)
-    if not ready.get("ok"):
-        return ready
-    return _claude_signin_started(claude_setup_token.start(find_claude_cli()), ready)
+    if ready.get("ok"):
+        return _claude_signin_started(claude_setup_token.start(find_claude_cli()), ready)
+    return ready
 
 
 @app.post("/claude/token/code")
 def claude_token_code(code: str = Form("")):
-    """The code the sign-in page showed: typed into the command, and the token it prints is saved."""
-    d = claude_setup_token.send_code(code)
-    if not d.get("ok"):
-        return d
-    return _claude_token_save(claude_setup_token.take_token() or d.get("token") or "")
+    """Feed the sign-in page's code to the command and store the token it prints."""
+    sent = claude_setup_token.send_code(code)
+    if sent.get("ok"):
+        return _claude_token_save(claude_setup_token.take_token() or sent.get("token") or "")
+    return sent
 
 
 @app.get("/claude/token/poll")
 def claude_token_poll():
-    """The command may finish without a code (a browser on the machine running Naota answers it): save the token."""
-    d = claude_setup_token.poll()
-    if d.get("token"):
-        return _claude_token_save(claude_setup_token.take_token() or d["token"])
-    return {"ok": not d.get("ended"), **{k: v for k, v in d.items() if k != "token"}}
+    """The command can finish without a code when a local browser answers it; then store the token."""
+    state = claude_setup_token.poll()
+    if state.get("token"):
+        return _claude_token_save(claude_setup_token.take_token() or state["token"])
+    visible = {key: value for key, value in state.items() if key != "token"}
+    return {"ok": not state.get("ended"), **visible}
 
 
-# ---- MCP do Naota quản lý (engine Claude Code) ----
+# MCP servers managed by Naota (Claude Code engine).
 @app.get("/mcp/list")
 async def mcp_list():
-    return {"servers": mcp_store.list_servers(),
-            "strict": bool(cfgmod.read_settings().get("mcp", {}).get("strict"))}
+    return {"servers": mcp_store.list_servers(), "strict": _strict_mcp_setting()}
+
+
+def _after_mcp_registry_change(profile: bool = True) -> None:
+    """After an MCP registry change: drop the hub cache and, usually, rewrite the Codex profile."""
+    mcp_hub.invalidate_cache()
+    if profile:
+        _write_codex_profile()
 
 
 @app.post("/mcp/add")
 async def mcp_add(request: Request):
     data = await request.json()
-    if not (data.get("name") or "").strip():
-        return JSONResponse({"ok": False, "error": localefmt.chu("Thiếu tên server", "Missing server name")}, status_code=400)
+    name = (data.get("name") or "").strip()
+    if not name:
+        return JSONResponse({"ok": False, "error": localefmt.chu("Thiếu tên server", "Missing server name")},
+                            status_code=400)
+    uses_oauth = (data.get("auth") or "header") == "oauth"
     codex_ok = False
-    if (data.get("auth") or "header") == "oauth":
-        # Đăng ký native để Claude Code tự lo OAuth (cần xác thực 1 lần trong terminal: claude → /mcp)
-        res = mcp_native_add(data["name"].strip(), (data.get("url") or "").strip(),
-                             data.get("transport", "http"), None, data.get("client_id") or None)
-        if not res.get("ok"):
-            return JSONResponse({"ok": False, "error": res.get("error") or res.get("out") or localefmt.chu("native add lỗi", "native add failed")}, status_code=400)
-        # Đối xứng cho engine ChatGPT: server OAuth không đi qua hub được (CLI tự lo OAuth) nên
-        # đăng ký thêm vào kho MCP gốc của Codex (best-effort - chưa cài codex thì bỏ qua).
-        # User xác thực 1 lần bằng `codex mcp login <tên>`.
+    if uses_oauth:
+        url = (data.get("url") or "").strip()
+        # Registered natively so Claude Code handles OAuth itself (one `/mcp` sign-in in a terminal).
+        native = mcp_native_add(name, url, data.get("transport", "http"), None,
+                                data.get("client_id") or None)
+        if not native.get("ok"):
+            problem = (native.get("error") or native.get("out")
+                       or localefmt.chu("native add lỗi", "native add failed"))
+            return JSONResponse({"ok": False, "error": problem}, status_code=400)
+        # OAuth servers cannot go through the hub, so they are also added to Codex's own MCP
+        # list when Codex is installed; the user signs in once with `codex mcp login <name>`.
         if find_codex_cli():
-            codex_ok = bool(codex_mcp_native_add(data["name"].strip(),
-                                                 url=(data.get("url") or "").strip()).get("ok"))
-    sid = mcp_store.add_server(data)
-    mcp_hub.invalidate_cache()
-    _write_codex_profile()
-    return {"ok": True, "id": sid, "oauth": (data.get("auth") or "header") == "oauth",
-            "codex": codex_ok}
+            codex_ok = bool(codex_mcp_native_add(name, url=url).get("ok"))
+    new_id = mcp_store.add_server(data)
+    _after_mcp_registry_change()
+    return {"ok": True, "id": new_id, "oauth": uses_oauth, "codex": codex_ok}
 
 
 @app.post("/mcp/probe")
 async def mcp_probe_route(request: Request):
-    """The "Add MCP" form asks before saving whether a URL opens freely, wants a sign-in or wants an API key."""
+    """Before saving, the "Add MCP" form asks whether a URL is open, wants a sign-in or an API key."""
     data = await request.json()
     import mcp_probe
     return await mcp_probe.probe_mcp(data.get("url"), data.get("key") or "")
@@ -8260,119 +8447,140 @@ async def mcp_probe_route(request: Request):
 @app.post("/mcp/update")
 async def mcp_update(request: Request):
     data = await request.json()
-    ok = mcp_store.update_server(data.get("id"), data)
-    mcp_hub.invalidate_cache()
-    return {"ok": ok}
+    updated = mcp_store.update_server(data.get("id"), data)
+    _after_mcp_registry_change(profile=False)
+    return {"ok": updated}
 
 
 @app.post("/mcp/delete")
 async def mcp_delete(request: Request):
     data = await request.json()
-    s = next((x for x in mcp_store.list_servers() if x["id"] == data.get("id")), None)
-    if s and s.get("auth") == "oauth" and s.get("name"):
-        mcp_native_remove(s["name"])
+    target_id = data.get("id")
+    server = next((row for row in mcp_store.list_servers() if row["id"] == target_id), None)
+    if server and server.get("auth") == "oauth" and server.get("name"):
+        mcp_native_remove(server["name"])
         if find_codex_cli():
-            codex_mcp_native_remove(s["name"])   # gỡ cả bản đã đăng ký vào kho gốc Codex
-    ok = mcp_store.delete_server(data.get("id"))
-    mcp_hub.invalidate_cache()
-    _write_codex_profile()
-    return {"ok": ok}
+            # Also remove the copy registered in Codex's own MCP list.
+            codex_mcp_native_remove(server["name"])
+    deleted = mcp_store.delete_server(target_id)
+    _after_mcp_registry_change()
+    return {"ok": deleted}
 
 
 @app.post("/mcp/toggle")
 async def mcp_toggle(request: Request):
     data = await request.json()
-    en = mcp_store.toggle_server(data.get("id"))
-    mcp_hub.invalidate_cache()
-    _write_codex_profile()
-    return {"ok": en is not None, "enabled": en}
+    enabled = mcp_store.toggle_server(data.get("id"))
+    _after_mcp_registry_change()
+    return {"ok": enabled is not None, "enabled": enabled}
 
 
 @app.post("/mcp/strict")
 async def mcp_strict(request: Request):
     data = await request.json()
-    cfg = cfgmod.read_settings()
-    cfg.setdefault("mcp", {})["strict"] = bool(data.get("strict"))
-    cfgmod.write_settings(cfg)
+    settings = cfgmod.read_settings()
+    settings.setdefault("mcp", {})["strict"] = bool(data.get("strict"))
+    cfgmod.write_settings(settings)
     return {"ok": True}
 
 
 @app.get("/mcp/ambient")
 def mcp_ambient():
-    """MCP sẵn của từng CLI - chỉ hiển thị. servers = Claude Code (đồng bộ claude.ai);
-    codex_servers = kho MCP gốc của Codex (~/.codex/config.toml, user tự `codex mcp add`).
-    Engine ChatGPT nạp kho gốc đó vì profile naota chỉ phủ THÊM lên config gốc."""
+    """Each CLI's own MCP servers, for display only.
+
+    `servers` is Claude Code's list (synced from claude.ai); `codex_servers` is Codex's own
+    list in ~/.codex/config.toml, which the ChatGPT engine also loads because Naota's profile
+    only layers on top of it.
+    """
     return {"servers": mcp_native_list(), "codex_servers": codex_mcp_native_list()}
 
 
 @app.get("/mcp/native-status")
 def mcp_native_status_ep(name: str = Query(...), engine: str = Query("claude")):
-    return codex_mcp_native_status(name) if engine == "codex" else mcp_native_status(name)
+    if engine != "codex":
+        return mcp_native_status(name)
+    return codex_mcp_native_status(name)
 
 
 @app.post("/mcp/oauth-auth")
 async def mcp_oauth_auth(request: Request):
-    """Mở terminal xác thực OAuth MCP (chỉ máy local). Mặc định: chạy claude rồi user gõ /mcp.
-    Body {"engine":"codex","name":...}: chạy `codex mcp login <tên>` cho kho gốc Codex."""
-    try:
-        data = await request.json()
-    except Exception:
-        data = {}
-    if (data or {}).get("engine") == "codex":
-        return codex_mcp_open_login_terminal((data or {}).get("name") or "")
-    return mcp_open_auth_terminal()
+    """Open a terminal for an MCP OAuth sign-in (local machine only).
+
+    By default it runs claude for the user to type /mcp; with {"engine": "codex", "name": ...}
+    it runs `codex mcp login <name>` for Codex's own list.
+    """
+    data = await _request_dict_lenient(request) or {}
+    if data.get("engine") != "codex":
+        return mcp_open_auth_terminal()
+    return codex_mcp_open_login_terminal(data.get("name") or "")
 
 
-# ============================================================
-# KHO KẾT NỐI (connector catalog + đa tài khoản) + MCP HUB
-# ============================================================
+# ------------------------------------------------------------
+# Connector catalog (several accounts per connector) and the MCP hub
+# ------------------------------------------------------------
 @app.post("/hub/mcp")
 async def hub_mcp(request: Request):
-    """Endpoint MCP hub - Claude Code/Codex đấu vào đây (auth bằng Bearer hub_token riêng).
+    """The MCP hub endpoint Claude Code and Codex connect to, with its own bearer token.
 
-    Security fix (2026-11-10): only a caller on this machine is answered. Every engine reaches the hub at
-    `mcp_hub.hub_url()`, which is always 127.0.0.1, so nothing legitimate arrives through a tunnel, a reverse proxy or
-    the LAN. Before this the bearer alone opened the hub from the Internet, and the bearer is a long-lived value that
-    engine configs keep on disk (some inside a brain). The bearer check in `handle_http` stays as the second lock."""
-    if not _direct_local_request(request):
-        return JSONResponse({"error": "forbidden", "detail": "the hub only answers this machine"}, status_code=403)
-    return await mcp_hub.handle_http(request)
+    Only callers on this machine are served: every engine reaches the hub through
+    `mcp_hub.hub_url()`, which is always 127.0.0.1, so nothing legitimate arrives through a
+    tunnel, a reverse proxy or the LAN. The bearer check in `handle_http` remains the second
+    lock, since that long-lived value sits in engine configs on disk.
+    """
+    if _direct_local_request(request):
+        return await mcp_hub.handle_http(request)
+    return JSONResponse({"error": "forbidden", "detail": "the hub only answers this machine"},
+                        status_code=403)
 
 
 @app.get("/connect/catalog")
 def connect_catalog():
-    """Kho kết nối cho giao diện, kèm phần người dùng đã GỠ và kết nối đã mồ côi.
+    """The connector catalog for the page, plus connectors the owner removed and orphaned links.
 
-    `catalog` đã TRỪ cái đã gỡ (lọc trong `mcp_catalog.load`), còn `removed` là danh sách để vẽ
-    khu "Đã gỡ" có nút Cài lại - nên nó phải đọc từ `tat_ca()` chứ không phải `load()`.
+    `catalog` already excludes removed connectors (filtered in `mcp_catalog.load`), so the
+    "Removed" area with its reinstall buttons is built from `tat_ca()`, the full list.
+    Plain `def`: it reads the catalog, the connection store and the pack ledger several times,
+    which as `async def` would all run on the event loop whenever the page opened.
+    """
+    everything = mcp_catalog.tat_ca()
 
-    A plain `def` since 2026-11-13: it reads the catalog file twice, the connection store three times and the pack
-    ledger, which as `async def` all ran on the event loop each time the Connections page opened."""
-    tat_ca = mcp_catalog.tat_ca()
-    da_go = core_off.da_go("connectors")
-    return {"catalog": mcp_catalog.public_catalog(), "connections": mcp_store.list_connections(),
-            "removed": sorted(
-                ({"id": i, "name": (tat_ca.get(i) or {}).get("name") or i,
-                  "icon": (tat_ca.get(i) or {}).get("icon") or "plug",
-                  "category": (tat_ca.get(i) or {}).get("category") or "Khác"}
-                 for i in da_go), key=lambda x: x["name"]),
-            "orphans": mcp_store.orphans(), "companions": _companion_packs(),
-            "strict": bool(cfgmod.read_settings().get("mcp", {}).get("strict")), "hub": _hub_enabled()}
+    def removed_entry(connector_id):
+        meta = everything.get(connector_id) or {}
+        return {"id": connector_id,
+                "name": meta.get("name") or connector_id,
+                "icon": meta.get("icon") or "plug",
+                "category": meta.get("category") or "Khác"}
+
+    removed = [removed_entry(cid) for cid in core_off.da_go("connectors")]
+    removed.sort(key=lambda entry: entry["name"])
+    return {
+        "catalog": mcp_catalog.public_catalog(),
+        "connections": mcp_store.list_connections(),
+        "removed": removed,
+        "orphans": mcp_store.orphans(),
+        "companions": _companion_packs(),
+        "strict": _strict_mcp_setting(),
+        "hub": _hub_enabled(),
+    }
 
 
 def _companion_packs() -> list:
-    """See `pack_install.companion_packs`. A hint on the Connect page must never break the page."""
+    """Packs worth suggesting next to the connected connectors (pack_install.companion_packs).
+
+    Only a hint, so any failure yields an empty list rather than a broken page.
+    """
     try:
         import pack_install
-        return pack_install.companion_packs(
-            mcp_catalog.load(), {c.get("connector_id") for c in mcp_store.list_connections()})
-    except Exception as e:      # noqa: BLE001
-        print(f"[connect] companion packs: {type(e).__name__}: {e}", file=sys.stderr)
+        linked = {row.get("connector_id") for row in mcp_store.list_connections()}
+        return pack_install.companion_packs(mcp_catalog.load(), linked)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[connect] companion packs: {type(exc).__name__}: {exc}", file=sys.stderr)
         return []
 
 
-# The Naota Gate card of the Connections page: the brain the Gate uses when an outside AI
-# names none (claude.ai cannot send a header). The rules live in gate_brain.py; the card is dashboard/gate-brain.js.
+# Naota Gate card on the Connections page: which brain the Gate uses when an outside AI does
+# not name one (claude.ai cannot send a header). Rules in gate_brain.py, card in
+# dashboard/gate-brain.js.
 @app.get("/gate/brains")
 def gate_brains_get():
     import gate_brain
@@ -8381,491 +8589,576 @@ def gate_brains_get():
 
 @app.post("/gate/default-brain")
 async def gate_default_brain_set(request: Request):
-    """Body {"brain": "<brain folder>"}; "" means "Brain used last", the behaviour before the selector."""
+    """Body {"brain": "<brain folder>"}; "" restores "the brain used last"."""
     import gate_brain
     try:
         data = await request.json()
     except Exception:  # noqa: BLE001
         data = None
-    if not isinstance(data, dict) or not isinstance(data.get("brain", ""), str):
+    valid = isinstance(data, dict) and isinstance(data.get("brain", ""), str)
+    if not valid:
         return JSONResponse({"ok": False, "error": localefmt.chu("Dữ liệu không hợp lệ", "Invalid data")},
                             status_code=400)
-    ok, err = await asyncio.to_thread(gate_brain.set_default, data.get("brain") or "")
-    if not ok:
-        return JSONResponse({"ok": False, "error": err}, status_code=400)
-    return {"ok": True, "default": gate_brain.configured_folder()}
+    saved, problem = await asyncio.to_thread(gate_brain.set_default, data.get("brain") or "")
+    if saved:
+        return {"ok": True, "default": gate_brain.configured_folder()}
+    return JSONResponse({"ok": False, "error": problem}, status_code=400)
 
 
-# Trang Gói: xem, cài từ .zip, bật tắt, gỡ. Router riêng vì main.py đã quá dài; xem
-# server/routes/packs.py. Lời gọi phải nằm ĐÚNG chỗ này - route_table.json khoá thứ tự.
+def _has_browser_session(request) -> bool:
+    """True when the request carries a real signed-in browser session."""
+    return cfgmod.valid_session(request.cookies.get("naota_session", ""))
+
+
+def _refresh_hub_and_codex():
+    """Drop the hub cache and rewrite the Codex profile after packs or tools change."""
+    return mcp_hub.invalidate_cache(), _write_codex_profile()
+
+
+# Packs page (view, install from .zip, toggle, remove) lives in server/routes/packs.py. The
+# register call must stay exactly here: route_table.json pins the route order.
 import routes.packs as packs_routes   # noqa: E402
 
 packs_routes.register(app, packs_routes.PacksDeps(
-    # Trang này đòi PHIÊN THẬT, không phụ thuộc `gate_active()`: hàm đó trả False trên bản
-    # local chưa đặt mật khẩu, mà cài một gói là chạy mã lạ trong tiến trình server. Và cố ý
-    # KHÔNG nhận API token - token dành cho tự động hoá, còn "tự động cài gói" là thứ không
-    # nên có đường tồn tại.
-    co_phien=lambda r: cfgmod.valid_session(r.cookies.get("naota_session", "")),
-    lam_moi_hub=lambda: (mcp_hub.invalidate_cache(), _write_codex_profile()),
-    # Lambda chứ không truyền thẳng `_brain_root`: hàm đó định nghĩa ở phía DƯỚI trong
-    # main.py, mà lời gọi register phải nằm đúng chỗ này để giữ thứ tự route. Lambda hoãn
-    # việc tra tên tới lúc thật sự gọi, khi đó hàm đã tồn tại.
+    # A real session is required even on a local install without a password, because
+    # installing a pack runs foreign code in the server. API tokens are refused on purpose:
+    # automated pack installation should not exist as a path.
+    co_phien=_has_browser_session,
+    lam_moi_hub=_refresh_hub_and_codex,
+    # Wrapped in lambdas: these helpers are defined further down in main.py, and the name is
+    # only looked up when the route actually calls it.
     brain_root=lambda b: _brain_root(b),
     agents_changed=lambda root: _pack_agents_changed(root),
 ))
 
-# Công cụ TUỲ CHỌN (trình duyệt cho Naota tự kiểm thử giao diện). Đăng ký NGAY SAU trang Gói vì
-# cùng một họ: cả hai đều mang thứ mới về máy, nên dùng chung đúng một luật xác thực.
+# Optional tools (a browser Naota can use to test its own pages) register right after the
+# packs page: both bring new things onto the machine, so they share one authentication rule.
 import routes.tools as tools_routes   # noqa: E402
 
 tools_routes.register(app, tools_routes.ToolsDeps(
-    co_phien=lambda r: cfgmod.valid_session(r.cookies.get("naota_session", "")),
-    lam_moi_hub=lambda: (mcp_hub.invalidate_cache(), _write_codex_profile()),
+    co_phien=_has_browser_session,
+    lam_moi_hub=_refresh_hub_and_codex,
 ))
 
-# ---- Đường HTTP của plugin ----
-#
-# Lõi chỉ CHUYỂN request; luật nằm ở plugins_host (ai được mở đường, đường nào công khai, đường
-# nào không cookie). Sinh ra để "Naota trong ChatGPT" (nay là Naota Gate) rời lõi thành một gói trong kho, nhưng cố
-# ý làm chung: webhook của dịch vụ ngoài là cùng một nhu cầu.
+# Plugin HTTP routes. The core only forwards the request; plugins_host decides who may open a
+# route, which routes are public and which run without cookies. Built for Naota Gate, and
+# equally used by outside services' webhooks.
 _EXT_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 
 
+def _without_cookies(request: Request) -> Request:
+    """A copy of the request with every Cookie header removed."""
+    scope = dict(request.scope)
+    scope["headers"] = [(name, value) for name, value in request.scope.get("headers", [])
+                        if name.lower() != b"cookie"]
+    return Request(scope, request.receive)
+
+
+def _plugin_reply(result):
+    """Map a plugin handler's return value to an HTTP response."""
+    if isinstance(result, Response):
+        return result
+    if isinstance(result, (dict, list)):
+        return JSONResponse(result)
+    if isinstance(result, str):
+        return HTMLResponse(result)
+    return Response(status_code=204)
+
+
 async def _goi_plugin_http(request: Request, lp, handler, bo_cookie: bool):
+    """Call one plugin HTTP handler, sync or async, and turn its result into a response."""
     if bo_cookie:
-        # Gỡ cookie ở đây chứ không tin plugin tự lờ đi: đây là đường đã được miễn CSRF, nên
-        # nếu còn cookie thì một trang lạ gọi vào sẽ mang theo phiên của chủ.
-        scope = dict(request.scope)
-        scope["headers"] = [(k, v) for k, v in request.scope.get("headers", [])
-                            if k.lower() != b"cookie"]
-        request = Request(scope, request.receive)
+        # Stripped here rather than trusting the plugin to ignore it: these routes skip the
+        # CSRF check, so a leftover cookie would let a foreign page act with the owner's session.
+        request = _without_cookies(request)
     try:
         if asyncio.iscoroutinefunction(handler):
-            kq = await handler(request, lp.ctx)
+            result = await handler(request, lp.ctx)
         else:
-            kq = await asyncio.to_thread(handler, request, lp.ctx)
-    except Exception as e:
-        print(f"[plugin-http] {lp.slug}: {type(e).__name__}: {e}", file=__import__('sys').stderr)
-        return JSONResponse({"error": localefmt.chu(f"plugin {lp.slug} lỗi: {type(e).__name__}", f"plugin {lp.slug} failed: {type(e).__name__}")}, status_code=500)
-    if isinstance(kq, Response):
-        return kq
-    if isinstance(kq, (dict, list)):
-        return JSONResponse(kq)
-    if isinstance(kq, str):
-        return HTMLResponse(kq)
-    return Response(status_code=204)
+            result = await asyncio.to_thread(handler, request, lp.ctx)
+    except Exception as exc:
+        failure = type(exc).__name__
+        print(f"[plugin-http] {lp.slug}: {failure}: {exc}", file=sys.stderr)
+        return JSONResponse({"error": localefmt.chu(f"plugin {lp.slug} lỗi: {failure}",
+                                                    f"plugin {lp.slug} failed: {failure}")},
+                            status_code=500)
+    return _plugin_reply(result)
 
 
 @app.api_route("/ext/{slug}", methods=_EXT_METHODS, include_in_schema=False)
 @app.api_route("/ext/{slug}/{rest:path}", methods=_EXT_METHODS, include_in_schema=False)
 async def plugin_http(request: Request, slug: str, rest: str = ""):
-    tr = plugins_host.tim_http(slug, rest, request.method)
-    if not tr:
+    match = plugins_host.tim_http(slug, rest, request.method)
+    if not match:
         return JSONResponse({"error": "not_found"}, status_code=404)
-    lp, r = tr
-    # Đường không công khai: đòi PHIÊN TRÌNH DUYỆT thật. Hàng rào phía trước đã cho token API
-    # qua, nhưng một token rò ra không được mở trang cài đặt của plugin.
-    if (not r["public"] and cfgmod.gate_active()
-            and not cfgmod.valid_session(request.cookies.get("naota_session", ""))):
-        return JSONResponse({"error": localefmt.chu("Trang này phải đăng nhập bằng trình duyệt.", "This page requires signing in from a browser.")}, status_code=401)
-    return await _goi_plugin_http(request, lp, r["handler"], r["no_cookie"])
+    plugin, route = match
+    # Non-public routes need a real browser session: the outer gate lets API tokens through,
+    # but a leaked token must not open a plugin's settings page.
+    needs_session = not route["public"] and cfgmod.gate_active()
+    if needs_session and not _has_browser_session(request):
+        return JSONResponse({"error": localefmt.chu("Trang này phải đăng nhập bằng trình duyệt.",
+                                                    "This page requires signing in from a browser.")},
+                            status_code=401)
+    return await _goi_plugin_http(request, plugin, route["handler"], route["no_cookie"])
 
 
 @app.get("/.well-known/{rest:path}", include_in_schema=False)
 async def plugin_well_known(request: Request, rest: str):
-    tr = plugins_host.tim_well_known(rest.split("/", 1)[0])
-    if not tr:
+    first_segment = rest.split("/", 1)[0]
+    match = plugins_host.tim_well_known(first_segment)
+    if not match:
         return JSONResponse({"error": "not_found"}, status_code=404)
-    lp, handler = tr
-    return await _goi_plugin_http(request, lp, handler, True)
+    plugin, handler = match
+    return await _goi_plugin_http(request, plugin, handler, True)
+
 
 @app.post("/connect/core-toggle")
 async def connect_core_toggle(request: Request):
-    """Gỡ hoặc cài lại một connector CÓ SẴN của Naota.
+    """Remove or reinstall one of Naota's built-in connectors.
 
-    "Gỡ" ở đây KHÔNG xoá file trong `system/`: cây code là read-only trên Docker và bị ghi đè
-    bởi `git pull` trên bản native, nên lựa chọn phải sống ở STATE_DIR mới qua được một lần cập
-    nhật. Chi tiết trong `server/core_off.py`.
-
-    Gỡ khuôn KHÔNG xoá kết nối đã đấu theo nó - kết nối là dữ liệu của người dùng. Chúng thành
-    mồ côi, `mcp_store.resolved` từ chối dựng dial spec cho chúng, và trả về đây để giao diện
-    hỏi lại một câu trước khi gỡ."""
+    Removing never deletes files under `system/` (read-only in Docker, overwritten by
+    `git pull` natively); the choice is kept in STATE_DIR so it survives updates (see
+    `server/core_off.py`). Connections made from the connector are the user's data and stay:
+    they become orphans that `mcp_store.resolved` refuses to dial, and are listed here so the
+    page can ask once before removing.
+    """
     data = await request.json()
-    cid = (data.get("id") or "").strip()
-    off = bool(data.get("off"))
-    if cid not in mcp_catalog.tat_ca():
-        return JSONResponse({"ok": False, "error": localefmt.chu("Không có connector này trong kho", "This connector is not in the catalog")},
+    connector_id = (data.get("id") or "").strip()
+    turn_off = bool(data.get("off"))
+    if connector_id not in mcp_catalog.tat_ca():
+        return JSONResponse({"ok": False, "error": localefmt.chu("Không có connector này trong kho",
+                                                                 "This connector is not in the catalog")},
                             status_code=400)
-    anh_huong = [{"id": c["id"], "label": c.get("label") or c["id"]}
-                 for c in mcp_store.list_connections() if c.get("connector_id") == cid]
-    # XEM TRƯỚC, không đụng gì. Giao diện hỏi lại người dùng TRƯỚC khi gỡ, nên nó cần biết cái
-    # gì sắp dừng - mà đường duy nhất để biết trước đây là gọi thẳng rồi đọc lỗi 409, tức là
-    # với connector KHÔNG có kết nối nào thì lần gọi đó đã gỡ xong trước khi kịp hỏi ai.
+    affected = [{"id": row["id"], "label": row.get("label") or row["id"]}
+                for row in mcp_store.list_connections() if row.get("connector_id") == connector_id]
+    # A dry run that changes nothing, so the page can show what would stop before asking.
     if data.get("plan"):
-        return {"ok": True, "plan": True, "connections": anh_huong,
-                "off": core_off.la_da_go("connectors", cid)}
-    if off and anh_huong and not data.get("confirm"):
-        return JSONResponse({"ok": False, "need_confirm": True, "connections": anh_huong},
+        return {"ok": True, "plan": True, "connections": affected,
+                "off": core_off.la_da_go("connectors", connector_id)}
+    if turn_off and affected and not data.get("confirm"):
+        return JSONResponse({"ok": False, "need_confirm": True, "connections": affected},
                             status_code=409)
     try:
-        core_off.dat("connectors", cid, off)
-    except (OSError, ValueError) as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
-    mcp_hub.invalidate_cache()
-    _write_codex_profile()
-    return {"ok": True, "off": off, "orphans": mcp_store.orphans()}
+        core_off.dat("connectors", connector_id, turn_off)
+    except (OSError, ValueError) as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+    _after_mcp_registry_change()
+    return {"ok": True, "off": turn_off, "orphans": mcp_store.orphans()}
+
+
+def _local_browser_blocker(request: Request):
+    """Why a connector whose OAuth needs a browser on this machine cannot sign in from here.
+
+    Such connectors (workspace-mcp, with a callback fixed at localhost:8000) break with a
+    refused connection when Naota is opened through a public domain or runs in Docker without
+    port 8000 published. Returns a `can_force` answer, or None when nothing is in the way.
+    """
+    public_base = web_security.external_base(
+        request.url.scheme, request.url.netloc,
+        request.headers.get("x-forwarded-proto", ""),
+        request.headers.get("x-forwarded-host", ""))
+    if not web_security.host_kieu_local(public_base):
+        return {"ok": False, "can_force": True, "error": localefmt.chu(
+            "Kết nối này chạy OAuth trên CHÍNH MÁY cài Naota (Google sẽ chuyển về "
+            "localhost:8000), mà bạn đang mở Naota qua domain public - đăng nhập Google "
+            "sẽ đứt giữa chừng với lỗi không kết nối được. Trên VPS hãy dùng thẻ Lịch "
+            "và Gmail riêng (hai thẻ đó đăng nhập ngay trong dashboard). Nếu máy chạy "
+            "Naota có màn hình và bạn sẽ bấm đồng ý trên đó, bấm Kết nối lần nữa.",
+            "This connection runs OAuth on the SAME MACHINE Naota is installed on (Google "
+            "redirects back to localhost:8000), but you are opening Naota through a public "
+            "domain, so the Google sign-in will break halfway with a connection error. On a "
+            "VPS, use the separate Calendar and Gmail cards (those two sign in right inside "
+            "the dashboard). If the machine running Naota has a screen and you will click "
+            "Allow there, click Connect again.")}
+    if _deploy_mode() != "docker":
+        return None
+    # Inside a container Naota cannot see the host's port mapping, so it explains the
+    # published-port requirement (docker-compose.google.yml) once.
+    return {"ok": False, "can_force": True, "error": localefmt.chu(
+        "Naota đang chạy trong Docker. Sau khi bấm đồng ý, Google chuyển trình duyệt về "
+        "localhost:8000 trên máy bạn, nên container phải mở cổng 8000 (chỉ cho chính máy này). "
+        "Làm một lần trong thư mục Naota: docker compose -f docker-compose.yml -f "
+        "docker-compose.google.yml up -d. Đã làm rồi thì bấm Kết nối lần nữa.",
+        "Naota is running in Docker. After you click Allow, Google sends the browser back to "
+        "localhost:8000 on your computer, so the container must publish port 8000 (to this "
+        "computer only). Do it once in the Naota folder: docker compose -f docker-compose.yml -f "
+        "docker-compose.google.yml up -d. If you already did, click Connect again.")}
 
 
 @app.post("/connect/add")
 async def connect_add(request: Request):
-    """Thêm tài khoản cho 1 connector trong kho: lưu tạm → VALIDATE ngay (gọi tool xác minh,
-    tự lấy tên shop làm label) → key sai thì xoá, không lưu rác."""
+    """Add an account to a catalog connector, verify it at once, and keep nothing that fails.
+
+    Verification calls the connector's check tool and, when available, takes the shop name
+    as the label; a wrong key deletes the half-made connection.
+    """
     data = await request.json()
-    con_id = (data.get("connector_id") or "").strip()
-    # Connector cần trình duyệt TRÊN MÁY CHẠY NAOTA (workspace-mcp: OAuth callback cứng
-    # localhost:8000) mà user đang mở dashboard qua domain public → luồng đăng nhập Google
-    # chắc chắn đứt ở ERR_CONNECTION_REFUSED. Chặn kèm lời giải thích + đường
-    # thay thế; can_force để ca đặc biệt (đấu sẵn từ xa, sang máy bấm đồng ý sau) vẫn đi được.
-    if (mcp_catalog.get(con_id) or {}).get("needs_local_browser") and not data.get("force"):
-        host_thay = web_security.external_base(
-            request.url.scheme, request.url.netloc,
-            request.headers.get("x-forwarded-proto", ""),
-            request.headers.get("x-forwarded-host", ""))
-        if not web_security.host_kieu_local(host_thay):
-            return {"ok": False, "can_force": True, "error": localefmt.chu(
-                    "Kết nối này chạy OAuth trên CHÍNH MÁY cài Naota (Google sẽ chuyển về "
-                    "localhost:8000), mà bạn đang mở Naota qua domain public - đăng nhập Google "
-                    "sẽ đứt giữa chừng với lỗi không kết nối được. Trên VPS hãy dùng thẻ Lịch "
-                    "và Gmail riêng (hai thẻ đó đăng nhập ngay trong dashboard). Nếu máy chạy "
-                    "Naota có màn hình và bạn sẽ bấm đồng ý trên đó, bấm Kết nối lần nữa.",
-                    "This connection runs OAuth on the SAME MACHINE Naota is installed on (Google "
-                    "redirects back to localhost:8000), but you are opening Naota through a public "
-                    "domain, so the Google sign-in will break halfway with a connection error. On a "
-                    "VPS, use the separate Calendar and Gmail cards (those two sign in right inside "
-                    "the dashboard). If the machine running Naota has a screen and you will click "
-                    "Allow there, click Connect again.")}
-        if _deploy_mode() == "docker":
-            # Naota in Docker on the same computer. Google sends the browser back to localhost:8000 on that
-            # computer, which reaches the sign-in listener only when the container publishes port 8000
-            # (docker-compose.google.yml). Naota cannot see the host's port mapping from inside, so it says it once.
-            return {"ok": False, "can_force": True, "error": localefmt.chu(
-                    "Naota đang chạy trong Docker. Sau khi bấm đồng ý, Google chuyển trình duyệt về "
-                    "localhost:8000 trên máy bạn, nên container phải mở cổng 8000 (chỉ cho chính máy này). "
-                    "Làm một lần trong thư mục Naota: docker compose -f docker-compose.yml -f "
-                    "docker-compose.google.yml up -d. Đã làm rồi thì bấm Kết nối lần nữa.",
-                    "Naota is running in Docker. After you click Allow, Google sends the browser back to "
-                    "localhost:8000 on your computer, so the container must publish port 8000 (to this "
-                    "computer only). Do it once in the Naota folder: docker compose -f docker-compose.yml -f "
-                    "docker-compose.google.yml up -d. If you already did, click Connect again.")}
-    # Dùng lại key OAuth client của connection khác (vd Gmail dùng lại key đã tạo cho
-    # Calendar) - copy server-side, secrets không bao giờ về browser.
-    fields_in = mcp_store.reuse_client_fields(
-        mcp_catalog.get(con_id), data.get("fields") or {}, (data.get("reuse_from") or "").strip())
-    # Bước ĐỔI CREDENTIAL (nếu connector khai auth.exchange): vd Google Keep đổi App Password
-    # thành master token ngay tại đây, để người dùng khỏi phải mở terminal. Hàm này LUÔN xoá các
-    # field khai trong `drop` (như app_password) nên thứ đó không bao giờ xuống tới mcp_store.
-    # Apify/Google verification performs network I/O; keep the event loop responsive.
-    fields, ex_err = await asyncio.to_thread(
-        cred_exchange.run, mcp_catalog.get(con_id), fields_in)
-    if ex_err:
-        return {"ok": False, "error": ex_err}
-    cid, err = mcp_store.add_connection(con_id, {
-        "label": (data.get("label") or "").strip(), "fields": fields})
-    if err:
-        return {"ok": False, "error": err}
-    val = await mcp_hub.validate_connection(cid)
-    if not val.get("ok"):
-        mcp_store.delete_connection(cid)
-        return {"ok": False, "error": val.get("error") or localefmt.chu("Không kết nối được", "Could not connect")}
-    if val.get("label") and not (data.get("label") or "").strip():
-        mcp_store.update_connection(cid, {"label": val["label"]})
-    mcp_hub.invalidate_cache()
-    _write_codex_profile()
-    if _api_gateway_connector(cid):
-        # A custom API connection reads its API's own description in the background (api_map.py): the card answers
-        # now, and the account menu shows the endpoint count once the map is in.
+    connector_id = (data.get("connector_id") or "").strip()
+    connector = mcp_catalog.get(connector_id)
+    if (connector or {}).get("needs_local_browser") and not data.get("force"):
+        blocker = _local_browser_blocker(request)
+        if blocker:
+            return blocker
+    # OAuth client fields may be copied from another connection on the server side (Gmail
+    # reusing the Calendar key); secrets never travel back to the browser.
+    submitted = mcp_store.reuse_client_fields(
+        connector, data.get("fields") or {}, (data.get("reuse_from") or "").strip())
+    # A connector declaring auth.exchange swaps credentials here (Google Keep turns an app
+    # password into a master token) and always drops the declared fields. It does network
+    # I/O, hence the worker thread.
+    fields, exchange_error = await asyncio.to_thread(
+        cred_exchange.run, mcp_catalog.get(connector_id), submitted)
+    if exchange_error:
+        return {"ok": False, "error": exchange_error}
+    typed_label = (data.get("label") or "").strip()
+    conn_id, add_error = mcp_store.add_connection(connector_id, {"label": typed_label, "fields": fields})
+    if add_error:
+        return {"ok": False, "error": add_error}
+    verdict = await mcp_hub.validate_connection(conn_id)
+    if not verdict.get("ok"):
+        mcp_store.delete_connection(conn_id)
+        return {"ok": False,
+                "error": verdict.get("error") or localefmt.chu("Không kết nối được", "Could not connect")}
+    if verdict.get("label") and not typed_label:
+        mcp_store.update_connection(conn_id, {"label": verdict["label"]})
+    _after_mcp_registry_change()
+    if _api_gateway_connector(conn_id):
+        # A custom API connection maps its API description in the background (api_map.py);
+        # the account menu shows the endpoint count once that is done.
         import api_map
-        _track_shadow_task(api_map.import_for_connection(cid, new=True))
-    c = mcp_store.get_connection(cid) or {}
-    return {"ok": True, "id": cid, "label": c.get("label"), "tools": val.get("tools", 0)}
+        _track_shadow_task(api_map.import_for_connection(conn_id, new=True))
+    stored = mcp_store.get_connection(conn_id) or {}
+    return {"ok": True, "id": conn_id, "label": stored.get("label"), "tools": verdict.get("tools", 0)}
 
 
-# Connection ids whose API map is being refreshed now: one refresh at a time per connection.
+# Connections whose API map is refreshing right now, so each runs one refresh at a time.
 _API_MAP_REFRESHING: set = set()
 
 
 def _api_gateway_connector(conn_id) -> bool:
-    """Is this connection made with the custom API card (catalog `internal` http_api), so it has an API map?"""
+    """True for a connection built with the custom API card (catalog `internal` http_api)."""
     conn = mcp_store.get_connection(str(conn_id or "").strip())
-    return bool(conn) and mcp_catalog.is_api_gateway(mcp_catalog.get(conn.get("connector_id")))
+    if not conn:
+        return False
+    return bool(mcp_catalog.is_api_gateway(mcp_catalog.get(conn.get("connector_id"))))
 
 
 def _api_map_after_update(cid: str, before: dict) -> None:
-    """A custom API connection got a new base URL or docs link: read the description again. On another host it is a
-    new API, so the key format inferred for the old one stops applying now and the import may infer a new one."""
+    """Re-read a custom API's description after its base URL or docs link changed.
+
+    A different host means a different API, so the key format inferred for the old one is
+    dropped and the new import may infer another.
+    """
     import api_map
     import http_api_mcp
-    after = mcp_store.connection_secrets(cid) or {}
+    previous = before or {}
+    current = mcp_store.connection_secrets(cid) or {}
 
-    def same(k):
-        return str((before or {}).get(k) or "").strip() == str(after.get(k) or "").strip()
+    def unchanged(field):
+        return str(previous.get(field) or "").strip() == str(current.get(field) or "").strip()
 
-    if same("base_url") and same("docs_url"):
+    if unchanged("base_url") and unchanged("docs_url"):
         return
-    new_host = http_api_mcp._base(before or {})[1] != http_api_mcp._base(after)[1]
-    if new_host:
+    host_moved = http_api_mcp._base(previous)[1] != http_api_mcp._base(current)[1]
+    if host_moved:
         api_map.stop_applying(cid)
-    _track_shadow_task(api_map.import_for_connection(cid, new=new_host))
+    _track_shadow_task(api_map.import_for_connection(cid, new=host_moved))
 
 
 def _not_api_gateway() -> dict:
-    return {"ok": False, "error": localefmt.chu("Kết nối này không phải thẻ API tuỳ chỉnh.",
-                                                "This connection is not a custom API connection.")}
+    """Answer for API-map calls on a connection that is not a custom API card."""
+    message = localefmt.chu("Kết nối này không phải thẻ API tuỳ chỉnh.",
+                            "This connection is not a custom API connection.")
+    return {"ok": False, "error": message}
 
 
 @app.get("/connect/api-map")
 async def connect_api_map(id: str = ""):
-    """The API map's status for the account menu: endpoint count, verified count, host the key goes to, key format
-    hint. Never a secret (api_map.status holds none)."""
+    """API map status for the account menu: endpoints, verified ones, key host, key hint. No secrets."""
     import api_map
-    if not _api_gateway_connector(id):
-        return _not_api_gateway()
-    return {"ok": True, **await asyncio.to_thread(api_map.status, id.strip())}
+    if _api_gateway_connector(id):
+        summary = await asyncio.to_thread(api_map.status, id.strip())
+        return {"ok": True, **summary}
+    return _not_api_gateway()
 
 
 @app.post("/connect/api-map/refresh")
 async def connect_api_map_refresh(request: Request):
-    """Read the API's description again. On an existing connection the inferred key format stays a hint."""
+    """Re-read the API description; for an existing connection the key format stays a hint."""
     import api_map
     data = await request.json()
-    cid = str(data.get("id") or "").strip()
-    if not _api_gateway_connector(cid):
+    conn_id = str(data.get("id") or "").strip()
+    if not _api_gateway_connector(conn_id):
         return _not_api_gateway()
-    if cid in _API_MAP_REFRESHING:
-        return {"ok": False, "busy": True, "error": localefmt.chu("Đang làm mới bản đồ API của kết nối này.",
-                                                                  "This connection's API map is being refreshed.")}
-    _API_MAP_REFRESHING.add(cid)
+    if conn_id in _API_MAP_REFRESHING:
+        return {"ok": False, "busy": True,
+                "error": localefmt.chu("Đang làm mới bản đồ API của kết nối này.",
+                                       "This connection's API map is being refreshed.")}
+    _API_MAP_REFRESHING.add(conn_id)
     try:
-        return await api_map.import_for_connection(cid, new=False)
+        return await api_map.import_for_connection(conn_id, new=False)
     finally:
-        _API_MAP_REFRESHING.discard(cid)
+        _API_MAP_REFRESHING.discard(conn_id)
 
 
 @app.post("/connect/test")
 async def connect_test(request: Request):
     data = await request.json()
-    cid = (data.get("id") or "").strip()
-    res = await mcp_hub.validate_connection(cid)
-    # Cập nhật luôn đèn sức khoẻ: không thì test xanh mà chip vẫn đỏ tới vòng quét sau (600s).
-    # A key the real call just turned down stays red: pinging again would only list tools, which some servers do for
-    # anyone (Google Maps), and paint the chip green next to the red Test result.
+    conn_id = (data.get("id") or "").strip()
+    verdict = await mcp_hub.validate_connection(conn_id)
+    # Update the health chip too, or it would stay red after a green test until the next
+    # sweep. A key the real call refused stays red: a plain ping only lists tools, which some
+    # servers allow with any key, and would paint the chip green beside a failed test.
     try:
-        if not await connect_health.note_key_check(cid, res):
-            await connect_health.check_by_id(cid)
-    except Exception as e:
-        print(f"[connect test] health: {type(e).__name__}: {e}", file=sys.stderr)
-    return res
+        refused = await connect_health.note_key_check(conn_id, verdict)
+        if not refused:
+            await connect_health.check_by_id(conn_id)
+    except Exception as exc:
+        print(f"[connect test] health: {type(exc).__name__}: {exc}", file=sys.stderr)
+    return verdict
 
 
 @app.get("/connect/health")
 async def connect_health_all():
-    """Sức khoẻ mọi connection (vòng nền connect_health cập nhật) + đèn báo não (engines).
-    Connection chưa check thì vắng mặt - UI hiểu là 'chưa rõ' (chấm vàng)."""
+    """Health of every connection (kept by connect_health's sweep) plus the engine lights.
+
+    A connection never checked is simply absent, which the page shows as unknown.
+    """
     return {"health": connect_health.snapshot(), "engines": connect_health.engines_snapshot()}
 
 
 @app.post("/connect/health/check")
 async def connect_health_check(request: Request):
-    """Ép check ngay một connection (nút test/refresh trên chip tài khoản)."""
+    """Check one connection now (the test/refresh button on an account chip)."""
     data = await request.json()
-    cid = (data.get("id") or "").strip()
-    # A person asked (Save and check after a new key, a check after editing): when the card declares a real call
-    # (`validate`), make it. The ping alone lists tools, which some servers do with any key (Google Maps), so a wrong
-    # new key would close the dialog as a success. The 600 s sweep stays on the ping and costs nothing.
-    con = mcp_catalog.get((mcp_store.get_connection(cid) or {}).get("connector_id")) or {}
-    if (con.get("validate") or {}).get("tool"):
-        failed = await connect_health.note_key_check(cid, await mcp_hub.validate_connection(cid))
-        if failed:
-            return {**failed, "ok": False}
-    rec = await connect_health.check_by_id(cid)
-    return {"ok": rec.get("ok", False), **rec}
+    conn_id = (data.get("id") or "").strip()
+    # A person asked, so when the card declares a real `validate` call, make it: a ping only
+    # lists tools, which some servers allow with any key, and a wrong new key would pass. The
+    # periodic sweep keeps using the free ping.
+    connector_id = (mcp_store.get_connection(conn_id) or {}).get("connector_id")
+    connector = mcp_catalog.get(connector_id) or {}
+    if (connector.get("validate") or {}).get("tool"):
+        refused = await connect_health.note_key_check(conn_id, await mcp_hub.validate_connection(conn_id))
+        if refused:
+            return {**refused, "ok": False}
+    record = await connect_health.check_by_id(conn_id)
+    return {"ok": record.get("ok", False), **record}
+
+
+def _substack_failure(vi: str, en: str) -> dict:
+    """A localized failure answer for the Substack user id lookup."""
+    return {"ok": False, "error": localefmt.chu(vi, en)}
+
+
+def _substack_handle(raw: str) -> str:
+    """Pull a Substack handle out of a pasted profile link, `@handle` or bare handle."""
+    found = re.search(r"@([A-Za-z0-9_-]+)", raw) or re.search(r"substack\.com/([A-Za-z0-9_-]+)", raw)
+    candidate = found.group(1) if found else raw
+    return candidate.lstrip("@").strip().strip("/")
+
+
+def _substack_publications(profile: dict) -> list:
+    """Distinct publication links of a Substack profile, custom domain first."""
+    listed = []
+    urls = set()
+    for membership in profile.get("publicationUsers") or []:
+        publication = membership.get("publication") or {}
+        domain = publication.get("custom_domain")
+        subdomain = publication.get("subdomain")
+        if domain:
+            link = f"https://{domain}"
+        elif subdomain:
+            link = f"https://{subdomain}.substack.com"
+        else:
+            continue
+        if link in urls:
+            continue
+        urls.add(link)
+        listed.append({"name": publication.get("name") or subdomain or "", "url": link})
+    return listed
 
 
 @app.get("/connect/substack/resolve-uid")
 async def connect_substack_resolve_uid(q: str = Query("")):
-    """Tra User ID (+ gợi ý Publication URL) của một tài khoản Substack từ handle hoặc URL trang
-    Hồ sơ. Substack đã đổi URL Hồ sơ sang dạng substack.com/@handle (không còn dãy số), nên trợ lý
-    lấy nhanh ở trang Docs gọi endpoint này - server hỏi API CÔNG KHAI của Substack (không cần đăng
-    nhập Substack, không đụng secret) rồi trả về id. Endpoint vẫn sau auth guard (cần session Naota)."""
-    import re
+    """Find a Substack account's user id (and publication links) from a handle or profile link.
+
+    Profile links now look like substack.com/@handle without the number, so the Docs page
+    helper calls this route, which asks Substack's public API (no Substack sign-in, no
+    secrets). The route still sits behind Naota's own sign-in.
+    """
     raw = (q or "").strip()
-    m = re.search(r"/profile/(\d{3,})", raw)   # URL /profile/<id>-name kiểu cũ: số chính là user_id
-    if m:
-        return {"ok": True, "user_id": int(m.group(1)), "name": "", "publications": []}
-    m = re.search(r"@([A-Za-z0-9_-]+)", raw) or re.search(r"substack\.com/([A-Za-z0-9_-]+)", raw)
-    handle = (m.group(1) if m else raw).lstrip("@").strip().strip("/")
+    legacy = re.search(r"/profile/(\d{3,})", raw)
+    if legacy:
+        # Old /profile/<id>-name links carry the user id directly.
+        return {"ok": True, "user_id": int(legacy.group(1)), "name": "", "publications": []}
+    handle = _substack_handle(raw)
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", handle):
-        return {"ok": False, "error": localefmt.chu(
+        return _substack_failure(
             "Handle không hợp lệ. Dán link trang Hồ sơ (vd substack.com/@ten) hoặc chính handle.",
-            "Invalid handle. Paste the Profile page link (e.g. substack.com/@name) or the handle itself.")}
-    # Substack đứng sau Cloudflare - chặn httpx theo TLS fingerprint (403), nhưng để curl qua.
-    # Dùng curl (có sẵn cả trên Windows lẫn Docker image); handle đã validate + truyền dạng argv
-    # riêng (không qua shell) nên không có nguy cơ chèn lệnh/SSRF.
-    import shutil
-    curl = shutil.which("curl") or "curl"
-    url = f"https://substack.com/api/v1/user/{handle}/public_profile"
+            "Invalid handle. Paste the Profile page link (e.g. substack.com/@name) or the handle itself.")
+    # Cloudflare rejects httpx by its TLS fingerprint but lets curl through. curl ships with
+    # Windows and the Docker image; the validated handle goes in its own argv slot with no
+    # shell, so neither command injection nor SSRF is possible.
+    endpoint = f"https://substack.com/api/v1/user/{handle}/public_profile"
+    command = [shutil.which("curl") or "curl", "-s", "--max-time", "12", "-A", "Mozilla/5.0",
+               "-H", "accept: application/json", endpoint]
     try:
-        proc = await asyncio.create_subprocess_exec(
-            curl, "-s", "--max-time", "12", "-A", "Mozilla/5.0", "-H", "accept: application/json", url,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        child = await asyncio.create_subprocess_exec(
+            *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             **winproc.kwargs_no_window())
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout=15)
-    except Exception as e:
-        return {"ok": False, "error": localefmt.chu(
-            f"Không gọi được Substack ({type(e).__name__}). Dùng Cách B (Console) nếu vẫn lỗi.",
-            f"Could not reach Substack ({type(e).__name__}). Use Method B (Console) if it keeps failing.")}
+        body, _stderr = await asyncio.wait_for(child.communicate(), timeout=15)
+    except Exception as exc:
+        failure = type(exc).__name__
+        return _substack_failure(
+            f"Không gọi được Substack ({failure}). Dùng Cách B (Console) nếu vẫn lỗi.",
+            f"Could not reach Substack ({failure}). Use Method B (Console) if it keeps failing.")
     try:
-        d = json.loads(out.decode("utf-8", "replace"))
+        profile = json.loads(body.decode("utf-8", "replace"))
     except Exception:
-        return {"ok": False, "error": localefmt.chu(
+        return _substack_failure(
             f"Không đọc được hồ sơ '{handle}'. Kiểm tra lại handle, hoặc dùng Cách B (Console).",
-            f"Could not read the profile '{handle}'. Check the handle, or use Method B (Console).")}
-    if isinstance(d, dict) and d.get("error"):
-        return {"ok": False, "error": localefmt.chu(
-            f"Substack: {d.get('error')} - kiểm tra lại handle '{handle}'.",
-            f"Substack: {d.get('error')} - check the handle '{handle}'.")}
-    uid = d.get("id")
-    if not uid:
-        return {"ok": False, "error": localefmt.chu("Hồ sơ Substack không trả về id.", "The Substack profile returned no id.")}
-    pubs, seen = [], set()
-    for pu in (d.get("publicationUsers") or []):
-        p = pu.get("publication") or {}
-        cd, sub = p.get("custom_domain"), p.get("subdomain")
-        url = f"https://{cd}" if cd else (f"https://{sub}.substack.com" if sub else "")
-        if url and url not in seen:
-            seen.add(url)
-            pubs.append({"name": p.get("name") or sub or "", "url": url})
-    return {"ok": True, "user_id": uid, "name": d.get("name") or "", "handle": handle, "publications": pubs}
+            f"Could not read the profile '{handle}'. Check the handle, or use Method B (Console).")
+    if isinstance(profile, dict) and profile.get("error"):
+        reason = profile.get("error")
+        return _substack_failure(f"Substack: {reason} - kiểm tra lại handle '{handle}'.",
+                                 f"Substack: {reason} - check the handle '{handle}'.")
+    user_id = profile.get("id")
+    if not user_id:
+        return _substack_failure("Hồ sơ Substack không trả về id.", "The Substack profile returned no id.")
+    return {"ok": True, "user_id": user_id, "name": profile.get("name") or "", "handle": handle,
+            "publications": _substack_publications(profile)}
 
 
 @app.post("/connect/update")
 async def connect_update(request: Request):
     data = await request.json()
-    # "Change key" form of a Google connection: borrow the key of another connection of the same family, copied
-    # here on the server (reuse_client_fields checks the family). The browser only names the donor.
-    reuse_from = (data.get("reuse_from") or "").strip()
-    if reuse_from and data.get("id"):
+    # The "change key" form of a Google connection may borrow another same-family
+    # connection's key; the browser only names the donor and the copy happens here.
+    donor = (data.get("reuse_from") or "").strip()
+    if donor and data.get("id"):
         own = mcp_store.get_connection(data.get("id")) or {}
-        data = dict(data, fields=mcp_store.reuse_client_fields(
-            mcp_catalog.get(own.get("connector_id")), data.get("fields") or {}, reuse_from))
-    cid = str(data.get("id") or "").strip()
-    gateway = _api_gateway_connector(cid)
-    before = (mcp_store.connection_secrets(cid) or {}) if gateway else {}
-    ok = mcp_store.update_connection(data.get("id"), data)
+        borrowed = mcp_store.reuse_client_fields(
+            mcp_catalog.get(own.get("connector_id")), data.get("fields") or {}, donor)
+        data = {**data, "fields": borrowed}
+    conn_id = str(data.get("id") or "").strip()
+    is_gateway = _api_gateway_connector(conn_id)
+    previous = (mcp_store.connection_secrets(conn_id) or {}) if is_gateway else {}
+    updated = mcp_store.update_connection(data.get("id"), data)
     mcp_hub.invalidate_cache()
-    if ok and gateway:
-        _api_map_after_update(cid, before)
-    return {"ok": ok}
+    if updated and is_gateway:
+        _api_map_after_update(conn_id, previous)
+    return {"ok": updated}
 
 
 @app.post("/connect/toggle")
 async def connect_toggle(request: Request):
     data = await request.json()
-    en = mcp_store.toggle_connection(data.get("id"))
-    mcp_hub.invalidate_cache()
-    _write_codex_profile()
-    return {"ok": en is not None, "enabled": en}
+    enabled = mcp_store.toggle_connection(data.get("id"))
+    _after_mcp_registry_change()
+    return {"ok": enabled is not None, "enabled": enabled}
 
 
 @app.get("/connect/purge-plan")
 async def connect_purge_plan(id: str = Query("")):
-    """Xoá kết nối này thì mất những gì. Hộp xác nhận trên giao diện vẽ từ đúng kết quả này.
+    """What deleting this connection would remove; the confirmation dialog is drawn from it.
 
-    Tách khỏi việc xoá để lời cảnh báo không bao giờ trôi lệch khỏi việc thật sự làm: viết rời
-    hai chỗ là kiểu chắc chắn lệch sau vài tháng sửa đổi."""
+    Kept next to the deletion itself (purge.py) so the warning can never drift from what the
+    delete really does.
+    """
     return purge.plan_connection((id or "").strip())
 
 
 @app.post("/connect/delete")
 async def connect_delete(request: Request):
-    """Xoá kết nối VÀ mọi dấu vết nó để lại. Toàn bộ việc dọn nằm ở `server/purge.py`.
+    """Delete a connection and every trace it left; all clean-up lives in `server/purge.py`.
 
-    Trước đây chỗ này gọi bốn hàm dọn rồi coi như xong, và bỏ sót ba thứ: tiến trình con
-    stdio sống thêm 15 phút (xoá hàng trước nên `invalidate_cache` không còn tìm ra phiên để
-    đóng), thư mục `connector-home` chứa phiên đăng nhập không ai xoá, và sổ năng lực chỉ xoá
-    mềm. Đừng thêm bước dọn mới vào đây - thêm vào `purge.py`, để chỉ có MỘT chỗ biết một kết
-    nối có thể để lại những gì."""
+    Add new clean-up steps there, not here, so exactly one place knows what a connection can
+    leave behind (child processes, its connector-home folder, capability records...).
+    """
     data = await request.json()
-    cid = (data.get("id") or "").strip()
-    bao_cao = await purge.purge_connection(
-        cid,
-        mode=("hard" if data.get("hard") else "trash"),
+    report = await purge.purge_connection(
+        (data.get("id") or "").strip(),
+        mode="hard" if data.get("hard") else "trash",
         purge_audit=bool(data.get("purge_audit")),
     )
-    if bao_cao.get("ok"):
+    if report.get("ok"):
         _write_codex_profile()
-    return bao_cao
+    return report
 
 
 @app.post("/connect/relogin")
 async def connect_relogin(request: Request):
-    """Vứt token mà connector tự cache ngoài Naota (workspace-mcp) mà GIỮ nguyên kết nối.
+    """Throw away a token the connector caches outside Naota (workspace-mcp), keeping the connection.
 
-    Vì sao cần một nút riêng: với connector loại này, nút Kết nối lại chỉ lưu lại Client ID/Secret
-    chứ không đụng được token - server con đã có credential trên đĩa nên không bao giờ mở lại màn
-    đăng nhập Google. Token cấp thiếu quyền thì thiếu mãi. Dọn kho token xong, lần gọi tool kế
-    tiếp server tự mở trình duyệt xin lại quyền theo đúng bộ hiện hành."""
+    Reconnecting such a connector only re-saves the client id and secret; the child server
+    already holds credentials on disk and never reopens Google's sign-in, so a token granted
+    too few scopes would stay that way. After clearing it, the next tool call opens the
+    browser to ask for the current scopes.
+    """
     data = await request.json()
-    cid = (data.get("id") or "").strip()
-    if not cid:
-        return JSONResponse({"ok": False, "error": localefmt.chu("Thiếu id kết nối", "Missing connection id")}, status_code=400)
-    done = mcp_store.forget_cred_dir_by_id(cid)
-    mcp_client.pool.invalidate(cid)   # giết tiến trình con đang giữ token cũ trong RAM
+    conn_id = (data.get("id") or "").strip()
+    if not conn_id:
+        return JSONResponse({"ok": False, "error": localefmt.chu("Thiếu id kết nối", "Missing connection id")},
+                            status_code=400)
+    cleared = mcp_store.forget_cred_dir_by_id(conn_id)
+    # Kill the child process that still holds the old token in memory.
+    mcp_client.pool.invalidate(conn_id)
     mcp_hub.invalidate_cache()
-    connect_health.forget(cid)
-    return {"ok": True, "cleared": done,
-            "message": (localefmt.chu(
-                "Đã xoá đăng nhập Google cũ. Nhờ Naota làm một việc bất kỳ với nguồn này, "
-                "trình duyệt trên máy chạy Naota sẽ mở để bạn cấp lại quyền.",
-                "The old Google sign-in was removed. Ask Naota to do anything with this source and "
-                "the browser on the machine running Naota will open so you can grant access again.")
-                        if done else
-                        localefmt.chu("Kết nối này không tự giữ token riêng, hoặc chưa từng đăng nhập.",
-                                      "This connection keeps no token of its own, or was never signed in."))}
+    connect_health.forget(conn_id)
+    if cleared:
+        message = localefmt.chu(
+            "Đã xoá đăng nhập Google cũ. Nhờ Naota làm một việc bất kỳ với nguồn này, "
+            "trình duyệt trên máy chạy Naota sẽ mở để bạn cấp lại quyền.",
+            "The old Google sign-in was removed. Ask Naota to do anything with this source and "
+            "the browser on the machine running Naota will open so you can grant access again.")
+    else:
+        message = localefmt.chu("Kết nối này không tự giữ token riêng, hoặc chưa từng đăng nhập.",
+                                "This connection keeps no token of its own, or was never signed in.")
+    return {"ok": True, "cleared": cleared, "message": message}
 
 
 @app.post("/connect/default")
 async def connect_default(request: Request):
     data = await request.json()
-    return {"ok": mcp_store.set_default(data.get("id"))}
+    changed = mcp_store.set_default(data.get("id"))
+    return {"ok": changed}
 
 
 @app.get("/connect/audit")
 async def connect_audit(limit: int = Query(80), id: str = Query("")):
-    return {"entries": mcp_hub.audit_tail(limit=min(int(limit or 80), 500), conn_id=(id or None))}
+    capped = min(int(limit or 80), 500)
+    return {"entries": mcp_hub.audit_tail(limit=capped, conn_id=id or None)}
 
 
 @app.get("/connect/result-stats")
 async def connect_result_stats(days: int = Query(7)):
-    """How large tool results were and how much of them the model was handed (tool_result_shaper)."""
+    """Sizes of tool results and how much of them reached the model (tool_result_shaper)."""
     return await asyncio.to_thread(mcp_hub.result_size_stats, days)
 
 
-# ---- Zalo: đăng nhập QR ngay trong UI ----
+def _blank_to_none(value):
+    """A trimmed string, or None when nothing is left."""
+    return (value or "").strip() or None
+
+
+def _qr_state_seen(state: dict) -> dict:
+    """Refresh the MCP wiring once a QR sign-in reports it is done."""
+    if state.get("state") == "done":
+        _after_mcp_registry_change()
+    return state
+
+
+# Zalo QR sign-in inside the page.
 @app.post("/connect/zalo/start")
 async def connect_zalo_start(request: Request):
     data = await request.json()
-    return zalo_login.start(label=(data.get("label") or "").strip() or None,
-                            conn_id=(data.get("conn_id") or "").strip() or None)
+    return zalo_login.start(label=_blank_to_none(data.get("label")),
+                            conn_id=_blank_to_none(data.get("conn_id")))
 
 
 @app.get("/connect/zalo/status")
 async def connect_zalo_status(sid: str = Query(...)):
-    st = zalo_login.status(sid)
-    if st.get("state") == "done":
-        mcp_hub.invalidate_cache()
-        _write_codex_profile()
-    return st
+    return _qr_state_seen(zalo_login.status(sid))
 
 
 @app.post("/connect/zalo/cancel")
@@ -8874,21 +9167,17 @@ async def connect_zalo_cancel(request: Request):
     return zalo_login.cancel(data.get("sid"))
 
 
-# ---- QR sign-in declared by a connector (`auth.login`, e.g. a Store pack) ----
+# QR sign-in declared by a connector itself (`auth.login`, for example a Store pack).
 @app.post("/connect/qr/start")
 async def connect_qr_start(request: Request):
     data = await request.json()
-    return await asyncio.to_thread(qr_login.start, str(data.get("connector_id") or "").strip(),
-                                   (data.get("label") or "").strip() or None)
+    connector_id = str(data.get("connector_id") or "").strip()
+    return await asyncio.to_thread(qr_login.start, connector_id, _blank_to_none(data.get("label")))
 
 
 @app.get("/connect/qr/status")
 async def connect_qr_status(sid: str = Query(...)):
-    st = qr_login.status(sid)
-    if st.get("state") == "done":
-        mcp_hub.invalidate_cache()
-        _write_codex_profile()
-    return st
+    return _qr_state_seen(qr_login.status(sid))
 
 
 @app.post("/connect/qr/cancel")
@@ -8897,131 +9186,159 @@ async def connect_qr_cancel(request: Request):
     return qr_login.cancel(str(data.get("sid") or ""))
 
 
-# ---- OAuth chuẩn MCP: Naota tự giữ token, không cần terminal ----
+def _pending_oauth_connection(connector_id: str):
+    """An unfinished OAuth connection of this connector (no token yet), if one exists."""
+    for row in mcp_store.list_connections():
+        if row.get("connector_id") != connector_id or row.get("auth") != "oauth":
+            continue
+        if not oauth_mcp.status(row["id"]).get("connected"):
+            return row
+    return None
+
+
+def _oauth_open_failed(result: dict) -> str:
+    """Error text when the provider's sign-in page could not be opened."""
+    return result.get("error") or localefmt.chu("Không mở được trang đăng nhập.",
+                                                "Could not open the sign-in page.")
+
+
+# Standard MCP OAuth: Naota keeps the token itself, no terminal needed.
 @app.post("/connect/oauth/start")
 async def connect_oauth_start(request: Request):
     data = await request.json()
     conn_id = data.get("id")
-    # fields: client_id/secret user tự khai (BYO) cho provider không DCR (vd Google). Rỗng với Meta.
-    fields = {k: v for k, v in (data.get("fields") or {}).items() if v}
-    # Dùng lại key client từ connection Google khác (copy server-side, xem reuse_client_fields)
-    fields = mcp_store.reuse_client_fields(
-        mcp_catalog.get((data.get("connector_id") or "").strip()), fields,
-        (data.get("reuse_from") or "").strip())
-    if not conn_id and data.get("connector_id"):
-        # Tái dùng connection oauth dở dang (chưa có token) của connector này -
-        # tránh mỗi lần bấm nút lại đẻ 1 connection mồ côi.
-        pend = next((c for c in mcp_store.list_connections()
-                     if c.get("connector_id") == data["connector_id"] and c.get("auth") == "oauth"
-                     and not oauth_mcp.status(c["id"]).get("connected")), None)
-        if pend:
-            conn_id = pend["id"]
-            if fields:   # cập nhật lại client_id/secret nếu user nhập mới ở lần bấm này
-                mcp_store.update_connection(conn_id, {"fields": fields})
+    connector_id = data.get("connector_id")
+    # Client id/secret the user brings for providers without dynamic registration (Google);
+    # empty for Meta. They may also be copied server-side from another Google connection.
+    supplied = {key: value for key, value in (data.get("fields") or {}).items() if value}
+    supplied = mcp_store.reuse_client_fields(
+        mcp_catalog.get((connector_id or "").strip()), supplied, (data.get("reuse_from") or "").strip())
+    if conn_id:
+        if supplied:
+            mcp_store.update_connection(conn_id, {"fields": supplied})
+    elif connector_id:
+        # Reuse this connector's unfinished OAuth connection so repeated clicks do not leave
+        # orphans behind; refresh its client fields if new ones were typed this time.
+        pending = _pending_oauth_connection(connector_id)
+        if pending is None:
+            conn_id, add_error = mcp_store.add_connection(connector_id, {
+                "label": (data.get("label") or "").strip(), "auth": "oauth", "fields": supplied})
+            if add_error:
+                return {"ok": False, "error": add_error}
         else:
-            conn_id, err = mcp_store.add_connection(data["connector_id"],
-                {"label": (data.get("label") or "").strip(), "auth": "oauth", "fields": fields})
-            if err:
-                return {"ok": False, "error": err}
-    elif conn_id and fields:
-        mcp_store.update_connection(conn_id, {"fields": fields})
-    # Địa chỉ quay về NHƯ NGƯỜI DÙNG THẤY: sau reverse proxy (VPS https) phải theo
-    # X-Forwarded-Proto/Host, không thì dựng ra http://... và Meta/Google từ chối.
-    redirect = web_security.external_base(
+            conn_id = pending["id"]
+            if supplied:
+                mcp_store.update_connection(conn_id, {"fields": supplied})
+    # The return address as the user sees it: behind a reverse proxy it must follow
+    # X-Forwarded-Proto/Host, or providers reject an http:// callback.
+    base = web_security.external_base(
         request.url.scheme, request.url.netloc,
         request.headers.get("x-forwarded-proto", ""),
-        request.headers.get("x-forwarded-host", "")) + "/connect/oauth/callback"
-    # `enable`: the card's Sign in button on a connection left off while it waited for a sign-in (naota_add_mcp).
-    res = await oauth_mcp.start_auth(conn_id, redirect, after={"enable": True} if data.get("enable") else None)
-    # start_auth FAIL (vd Meta MCP beta allowlist từ chối DCR) mà connection chưa từng có
-    # token → XOÁ ngay, đừng để "xác chưa đăng nhập" nằm lại trên trang Kết nối như tài
-    # khoản thật (vụ Meta Ads xoá rồi cứ mọc lại mỗi lần bấm thử nút Kết nối).
-    if not res.get("ok") and conn_id and not oauth_mcp.status(conn_id).get("connected"):
-        # Kết nối TỰ THÊM (form URL) do người dùng gõ tay: xoá là mất luôn thứ họ vừa nhập.
-        # Trả về auth=header để nút "Kết nối lại" lại mở form Sửa như cũ.
+        request.headers.get("x-forwarded-host", ""))
+    # `enable`: the Sign in button of a connection left off until it signs in (naota_add_mcp).
+    follow_up = {"enable": True} if data.get("enable") else None
+    result = await oauth_mcp.start_auth(conn_id, base + "/connect/oauth/callback", after=follow_up)
+    if not result.get("ok") and conn_id and not oauth_mcp.status(conn_id).get("connected"):
+        # A connection that never got a token is removed so no signed-out shell lingers on
+        # the page. A hand-typed custom URL connection is kept instead, switched back to
+        # header auth, so "Reconnect" reopens the edit form with what the user typed.
         if (mcp_store.get_connection(conn_id) or {}).get("connector_id") == "custom":
             mcp_store.update_connection(conn_id, {"auth": "header"})
             mcp_hub.invalidate_cache()
-            return {"ok": False, "id": conn_id, "auth": "header",
-                    "error": res.get("error") or localefmt.chu("Không mở được trang đăng nhập.", "Could not open the sign-in page.")}
+            return {"ok": False, "id": conn_id, "auth": "header", "error": _oauth_open_failed(result)}
         oauth_mcp.forget(conn_id)
         connect_health.forget(conn_id)
         mcp_store.delete_connection(conn_id)
         mcp_hub.invalidate_cache()
-        return {"ok": False, "error": res.get("error") or localefmt.chu("Không mở được trang đăng nhập.", "Could not open the sign-in page.")}
-    res["id"] = conn_id
-    if not res.get("ok") and conn_id:
-        res["auth"] = (mcp_store.get_connection(conn_id) or {}).get("auth")
-    return res
+        return {"ok": False, "error": _oauth_open_failed(result)}
+    result["id"] = conn_id
+    if conn_id and not result.get("ok"):
+        result["auth"] = (mcp_store.get_connection(conn_id) or {}).get("auth")
+    return result
 
 
 async def _report_sign_in(conn_id, after):
-    """Tell the chat that asked for a connection (naota_add_mcp) that the sign-in went through and what now works.
-    Never raises: the browser tab already shows success, a lost notice must not turn it into an error page."""
+    """Tell the chat that requested a connection (naota_add_mcp) that the sign-in worked.
+
+    Never raises: the browser tab already shows success, and a lost notice must not turn it
+    into an error page.
+    """
     try:
-        c = mcp_store.get_connection(conn_id) or {}
-        val = await mcp_hub.validate_connection(conn_id)
-        name = c.get("label") or conn_id
-        if val.get("ok"):
+        conn = mcp_store.get_connection(conn_id) or {}
+        verdict = await mcp_hub.validate_connection(conn_id)
+        name = conn.get("label") or conn_id
+        level = conn.get("perm") or "readonly"
+        if verdict.get("ok"):
+            count = verdict.get("tools", 0)
             text = localefmt.chu(
-                f"Đã đăng nhập xong '{name}': kết nối đang bật, thấy {val.get('tools', 0)} tool, "
-                f"mức quyền {c.get('perm') or 'readonly'}. Xem ở trang Kết nối.",
-                f"Signed in to '{name}': the connection is on with {val.get('tools', 0)} tools, "
-                f"permission level {c.get('perm') or 'readonly'}. See the Connections page.")
+                f"Đã đăng nhập xong '{name}': kết nối đang bật, thấy {count} tool, "
+                f"mức quyền {level}. Xem ở trang Kết nối.",
+                f"Signed in to '{name}': the connection is on with {count} tools, "
+                f"permission level {level}. See the Connections page.")
         else:
             text = localefmt.chu(
-                f"Đã đăng nhập '{name}' nhưng thử kết nối vẫn lỗi: {val.get('error') or 'không rõ lý do'}. "
-                "Xem ở trang Kết nối.",
-                f"Signed in to '{name}' but the connection test still fails: {val.get('error') or 'unknown reason'}. "
-                "See the Connections page.")
-        await _notify_owner(after["chat"], text, kind="answer", label=localefmt.chu("Kết nối", "Connections"),
+                f"Đã đăng nhập '{name}' nhưng thử kết nối vẫn lỗi: "
+                f"{verdict.get('error') or 'không rõ lý do'}. Xem ở trang Kết nối.",
+                f"Signed in to '{name}' but the connection test still fails: "
+                f"{verdict.get('error') or 'unknown reason'}. See the Connections page.")
+        await _notify_owner(after["chat"], text, kind="answer",
+                            label=localefmt.chu("Kết nối", "Connections"),
                             source="connect", brain=str(after.get("brain") or ""))
-    except Exception as e:
-        print(f"[oauth report] {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:
+        print(f"[oauth report] {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+async def _name_new_account(result: dict) -> None:
+    """Name a freshly signed-in account the way the paste-key flow does.
+
+    Only on the first sign-in and while the label is still a default, so a name the user
+    chose survives a re-sign-in. The email from Google's id_token beats a validate call.
+    """
+    conn_id = result.get("conn_id")
+    conn = mcp_store.get_connection(conn_id) or {}
+    connector = mcp_catalog.get(conn.get("connector_id")) or {}
+    default_labels = ("", None, connector.get("name"), conn.get("connector_id"))
+    if not conn_id or not result.get("first_auth", True) or conn.get("label") not in default_labels:
+        return
+    label = result.get("email") or ""
+    if not label:
+        label = (await mcp_hub.validate_connection(conn_id)).get("label") or ""
+    if label:
+        mcp_store.update_connection(conn_id, {"label": label})
 
 
 async def _finish_oauth(state, code, error="", error_description=""):
-    """Turn a provider's answer into a saved sign-in, and everything that follows it (switch on, health light, name,
-    the chat that asked). Shared by the browser callback and the pasted address of a loopback sign-in."""
-    # nhà cung cấp báo lỗi ở bước xin quyền (vd invalid_scope của Higgsfield/Clerk) thì không có code; đọc lỗi thật.
-    # invalid_scope có cách gỡ: oauth_mcp bỏ phạm vi bị từ chối và trả trang đăng nhập mới, chuyển thẳng sang đó.
-    res = await oauth_mcp.handle_callback(state, code, error, error_description)
+    """Turn a provider's answer into a saved sign-in plus everything after it.
+
+    Shared by the browser callback and the pasted address of a loopback sign-in: switch the
+    connection on, refresh its light, name it, and tell the chat that asked. A provider error
+    at the consent step (such as invalid_scope) arrives without a code; oauth_mcp may answer
+    with a `retry_url` that drops the refused scope, which is returned as is.
+    """
+    result = await oauth_mcp.handle_callback(state, code, error, error_description)
     mcp_hub.invalidate_cache()
-    if res.get("retry_url"):
-        return res
-    after = res.get("after") or {}
-    if res.get("ok") and after.get("enable") and res.get("conn_id"):
-        # A sign-in link sent in chat (naota_add_mcp) left the connection off until the token arrived: switch it on.
-        mcp_store.update_connection(res["conn_id"], {"enabled": True})
+    if result.get("retry_url"):
+        return result
+    if not result.get("ok"):
+        return result
+    after = result.get("after") or {}
+    if after.get("enable") and result.get("conn_id"):
+        # A sign-in link sent in chat left the connection off until the token arrived.
+        mcp_store.update_connection(result["conn_id"], {"enabled": True})
         mcp_hub.invalidate_cache()
-    if res.get("ok"):
-        _write_codex_profile()
-        # Vừa có token: kiểm lại đèn ngay, không thì chip vẫn báo "Kết nối lại" tới vòng quét
-        # nền kế tiếp (600s) dù kết nối đã chạy được.
-        try:
-            await connect_health.check_by_id(res.get("conn_id"))
-        except Exception as e:
-            print(f"[oauth health] {type(e).__name__}: {e}", file=sys.stderr)
-        # Tự đặt tên tài khoản như flow dán key (vd lấy tên tài khoản ads từ Meta) -
-        # chỉ ở lần đăng nhập ĐẦU và khi label còn là tên mặc định (đăng nhập lại giữ tên user
-        # đã đặt, kể cả khi trùng tên connector); lỗi thì bỏ qua, không phá trang báo thành công.
-        try:
-            cid = res.get("conn_id")
-            c = mcp_store.get_connection(cid) or {}
-            con = mcp_catalog.get(c.get("connector_id")) or {}
-            if (cid and res.get("first_auth", True)
-                    and c.get("label") in ("", None, con.get("name"), c.get("connector_id"))):
-                label = res.get("email") or ""   # email từ id_token (Google) chắc chắn hơn validate
-                if not label:
-                    val = await mcp_hub.validate_connection(cid)
-                    label = val.get("label") or ""
-                if label:
-                    mcp_store.update_connection(cid, {"label": label})
-        except Exception as e:
-            print(f"[oauth label] {e}")
-        if after.get("chat"):
-            await _report_sign_in(res.get("conn_id"), after)
-    return res
+    _write_codex_profile()
+    try:
+        # Recheck the light now rather than at the next background sweep.
+        await connect_health.check_by_id(result.get("conn_id"))
+    except Exception as exc:
+        print(f"[oauth health] {type(exc).__name__}: {exc}", file=sys.stderr)
+    try:
+        await _name_new_account(result)
+    except Exception as exc:
+        print(f"[oauth label] {exc}")
+    if after.get("chat"):
+        await _report_sign_in(result.get("conn_id"), after)
+    return result
 
 
 @app.get("/connect/oauth/callback")
