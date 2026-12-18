@@ -115,10 +115,8 @@ def test_an_early_splash_never_uncovers_bare_keys():
     # not arrived, arrived, no i18n module, no window, a broken module: only the first keeps the splash.
     assert got == [False, True, True, True, True]
     splash = _read('boot-splash.js')
-    assert (
-        'if (loaderVisible(document.querySelectorAll(".pg-loading")) || !wordsReady(window)) quietSince = 0;'
-        in splash
-    )
+    assert "return loaderVisible(document.querySelectorAll('.pg-loading')) || !wordsReady(window);" in splash
+    assert 'if (busy()) calmSince = 0;' in splash
     strip = _read('background-strip.js')
     assert (
         "window.addEventListener('naota:i18n', () => {\n\t\tif (lastData) draw(lastData);\n\t});"
@@ -155,7 +153,7 @@ def test_endless_chat_list_line_does_not_hold_the_splash():
     full MAX_MS on every reload. It is marked to be skipped."""
     js = _read('sessions-ui.js')
     assert '<div class="cside-more pg-loading" data-boot-skip>' in js
-    assert 'n.closest("[data-boot-skip]")' in _read('boot-splash.js')
+    assert "n.closest('[data-boot-skip]')" in _read('boot-splash.js')
 
 
 def test_waiting_screens_share_the_loading_look():

@@ -243,9 +243,9 @@ check(
 doi = (ROOT / 'dashboard/chat-doi.js').read_text(encoding='utf-8')
 check(
     'the line draws Undo for a chat put in a project and Add for a suggestion',
-    '"chat_project"' in doi
+    "'chat_project'" in doi
     and 'doi-proj' in doi
-    and '"/sessions/" + encodeURIComponent(id) + "/project"' in doi,
+    and "'/sessions/' + encodeURIComponent(id) + '/project'" in doi,
 )
 for lang in ('vi', 'en'):
     d = json.loads((ROOT / f'dashboard/i18n/{lang}.json').read_text(encoding='utf-8'))
