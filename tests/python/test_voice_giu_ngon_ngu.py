@@ -70,7 +70,7 @@ class CallLanguage(unittest.TestCase):
         self.assertIn('channel_default=_ngon_ngu_cuoc_goi(meta),', src)
         # 2026-11-15 (owner): Zalo owner chats no longer default to Vietnamese; they follow whoever writes.
         self.assertNotIn('"vi" if channel == "zalo"', src)
-        self.assertIn('meta={"chat_id": key, "call_lang": call_lang}', src)
+        self.assertIn('meta={"chat_id": circuit, "call_lang": call_lang}', src)
 
 
 class HandoffCarriesSpeech(unittest.TestCase):

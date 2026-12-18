@@ -281,7 +281,7 @@ check(
 _pt = inspect.getsource(main._persist_turn)
 check(
     'turn_saved được CHỜ gửi xong trong _persist_turn (không create_task), nên luôn đi trước turn_done',
-    'await _CHAT_RUNTIME.publish({"type": "turn_saved"' in _pt,
+    'await _CHAT_RUNTIME.publish(saved_frame)' in _pt and '"type": "turn_saved"' in _pt,
 )
 _body = inspect.getsource(main)
 _rt = _body.index('async def run_turn(')
