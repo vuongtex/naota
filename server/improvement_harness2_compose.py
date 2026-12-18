@@ -18,17 +18,15 @@ Verbatim definitions extracted from pinned upstream prompts.py. Attribution,
 source hashes and modifications: third_party/harness2/COMPOSE-PROVENANCE.json.
 No benchmark, executor, provider, filesystem or canonical state is imported.
 """
-
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from types import MappingProxyType
 
-
 def _tidy(text: str) -> str:
     """Collapse blank runs left by an empty optional slot."""
-    return re.sub(r'\n{3,}', '\n\n', text).strip() + '\n'
+    return re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
 
 
 ANSWER_FREE = """\
@@ -56,12 +54,12 @@ regression: it costs context and buys nothing."""
 
 
 def _work(bp: BenchPrompts) -> str:
-    return f'# THE WORK\n\n{bp.work.strip()}'
+    return f"# THE WORK\n\n{bp.work.strip()}"
 
 
 def _lens(bp: BenchPrompts) -> str:
     body = bp.domain_guidance.strip()
-    return f'# DOMAIN AND TASK LENS\n\n{body}' if body else ''
+    return f"# DOMAIN AND TASK LENS\n\n{body}" if body else ""
 
 
 @dataclass(frozen=True)
@@ -78,7 +76,7 @@ def _st(surface: SurfaceSpec | str) -> _SurfaceText:
     name = surface if isinstance(surface, str) else surface.name
     got = _SURFACE_TEXTS.get(name)
     if got is None:
-        raise ValueError(f'no prompt surface for {name!r}; known: {sorted(_SURFACE_TEXTS)}')
+        raise ValueError(f"no prompt surface for {name!r}; known: {sorted(_SURFACE_TEXTS)}")
     return got
 
 
@@ -87,39 +85,39 @@ def compose_round(bp: BenchPrompts, surface: SurfaceSpec | str, *, t: int, k: in
     st = _st(surface)
     final = t >= k
     return _tidy(
-        '\n\n'.join(
+        "\n\n".join(
             [
-                f'You are composing checkpoint {t} of {k} in a sequential adaptation loop.',
+                f"You are composing checkpoint {t} of {k} in a sequential adaptation loop.",
                 _work(bp),
                 _lens(bp),
-                '# WHAT YOU HAVE\n\n'
-                'The rollouts under the unmodified harness (the shared evidence, which does not change '
+                "# WHAT YOU HAVE\n\n"
+                "The rollouts under the unmodified harness (the shared evidence, which does not change "
                 "between rounds), this round's INV and DOM candidates with their rollouts, and every "
                 "earlier round's candidates, checkpoints and trajectories. The previous checkpoint's "
                 "own rollout is this round's on-policy evidence: it shows what the harness you are "
-                'editing actually does.'
+                "editing actually does."
                 + (
-                    '\n\nThis is the FIRST round, so the only evidence is the base rollouts and this '
+                    "\n\nThis is the FIRST round, so the only evidence is the base rollouts and this "
                     "round's two candidates."
                     if t == 1
-                    else ''
+                    else ""
                 ),
-                '# YOUR JOB\n\n'
+                "# YOUR JOB\n\n"
                 + (
-                    'Compose THE FINAL harness, from the WHOLE history rather than just this round.\n'
+                    "Compose THE FINAL harness, from the WHOLE history rather than just this round.\n"
                     if final
-                    else f'Compose checkpoint {t}, which the next round will build on.\n'
+                    else f"Compose checkpoint {t}, which the next round will build on.\n"
                 )
-                + 'All of these are valid:\n'
-                '- MERGE across rounds -- including a candidate REJECTED earlier, if a later rollout '
-                'now argues for it.\n'
-                '- REPRODUCE an earlier checkpoint verbatim, if that state was simply the best one '
-                'and later rounds drifted away from it.\n'
+                + "All of these are valid:\n"
+                "- MERGE across rounds -- including a candidate REJECTED earlier, if a later rollout "
+                "now argues for it.\n"
+                "- REPRODUCE an earlier checkpoint verbatim, if that state was simply the best one "
+                "and later rounds drifted away from it.\n"
                 "- ADOPT this round's best candidate.\n"
-                '- KEEP_BASE.\n\n'
+                "- KEEP_BASE.\n\n"
                 + _KEEP_BASE
-                + '\n\nHere `KEEP_BASE` means keep the CURRENT checkpoint in `context/harness/` '
-                'unchanged; it does not restore the original harness. In `<notes>`, identify which '
+                + "\n\nHere `KEEP_BASE` means keep the CURRENT checkpoint in `context/harness/` "
+                "unchanged; it does not restore the original harness. In `<notes>`, identify which "
                 "rounds' edits survive and which were dropped or restored.",
                 ANSWER_FREE,
                 EVIDENCE_BOUNDARY,
@@ -131,13 +129,9 @@ def compose_round(bp: BenchPrompts, surface: SurfaceSpec | str, *, t: int, k: in
 
 # Naota adapter glue: upstream _build_surface_texts is intentionally excluded.
 # Static registry cannot select upstream Codex/OpenCode hooks/guardrail surfaces.
-_SURFACE_TEXTS = MappingProxyType(
-    {
-        'naota_body': _SurfaceText(
-            surface_md='# AUTHORIZED SURFACE\n\nOnly the supplied skill body region. Preserve frontmatter, routing, owner meanings, references and permissions. Return the host closed JSON contract; no commands, file access, system/guardrail/plugin edits, memory, jobs or activation.',
-            inv='',
-            dom='',
-            tts_surface='',
-        ),
-    }
-)
+_SURFACE_TEXTS = MappingProxyType({
+    "naota_body": _SurfaceText(
+        surface_md="# AUTHORIZED SURFACE\n\nOnly the supplied skill body region. Preserve frontmatter, routing, owner meanings, references and permissions. Return the host closed JSON contract; no commands, file access, system/guardrail/plugin edits, memory, jobs or activation.",
+        inv="", dom="", tts_surface=""),
+})
+

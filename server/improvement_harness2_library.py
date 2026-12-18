@@ -26,13 +26,13 @@ from improvement_harness2_tree import SurfaceSpec
 
 
 def slug(task_id: str) -> str:
-    return task_id.replace('/', '__')
+    return task_id.replace("/", "__")
 
 
 def has_experience(experience: dict | None) -> bool:
     return isinstance(experience, dict) and all(
         isinstance(experience.get(key), str) and experience[key].strip()
-        for key in ('cue', 'lesson', 'evidence')
+        for key in ("cue", "lesson", "evidence")
     )
 
 
@@ -40,7 +40,7 @@ def domain_dir(domain: str) -> str:
     """One directory name for a domain, never a path: only separators and the whitespace
     around them collapse, so a domain without one maps to itself.
     """
-    return re.sub(r'\s*[/\\]\s*', '__', domain).strip() or 'unknown'
+    return re.sub(r"\s*[/\\]\s*", "__", domain).strip() or "unknown"
 
 
 @dataclass
@@ -57,24 +57,24 @@ class Library:
 
     @property
     def index(self) -> Path:
-        return self.dir / 'INDEX.md'
+        return self.dir / "INDEX.md"
 
     def entry_dir(self, task_id: str) -> Path:
-        return self.dir / 'harnesses' / slug(task_id)
+        return self.dir / "harnesses" / slug(task_id)
 
     def exists(self) -> bool:
         return self.index.is_file()
 
     def context_dir(self) -> Path | None:
         """The directory handed to an improver session, or None when this domain is empty."""
-        return self.dir if self.exists() and any(self.dir.rglob('EXPERIENCE.md')) else None
+        return self.dir if self.exists() and any(self.dir.rglob("EXPERIENCE.md")) else None
 
     def entries(self) -> list[str]:
-        d = self.dir / 'harnesses'
+        d = self.dir / "harnesses"
         return sorted(p.name for p in d.iterdir() if p.is_dir()) if d.is_dir() else []
 
     def tree_of(self, task_id: str) -> harness_tree.Tree:
-        return harness_tree.read_tree(self.surface, self.entry_dir(task_id) / 'harness')
+        return harness_tree.read_tree(self.surface, self.entry_dir(task_id) / "harness")
 
     def forget(self, task_ids: Sequence[str]) -> None:
         """Drop the entries for these tasks and rebuild INDEX.md; unknown tasks are ignored."""
@@ -97,9 +97,9 @@ class Library:
         task_id: str,
         harness: harness_tree.Tree,
         *,
-        why: str = '',
-        label: str = '',
-        run_id: str = '',
+        why: str = "",
+        label: str = "",
+        run_id: str = "",
         experience: dict | None = None,
     ) -> Path | None:
         """Store one adopted harness plus why it was adopted, and rebuild INDEX.md from disk.
@@ -109,93 +109,93 @@ class Library:
         if not has_experience(experience):
             return None
         context.assert_tree_has_no_grader_verdicts(harness)
-        context.assert_tree_has_no_grader_verdicts({'EXPERIENCE.md': str(experience) + why})
+        context.assert_tree_has_no_grader_verdicts({"EXPERIENCE.md": str(experience) + why})
         d = self.entry_dir(task_id)
 
-        shutil.rmtree(d / 'harness', ignore_errors=True)
-        (d / 'harness').mkdir(parents=True, exist_ok=True)
-        harness_tree.write_tree(self.surface, harness, d / 'harness', stubs=False)
+        shutil.rmtree(d / "harness", ignore_errors=True)
+        (d / "harness").mkdir(parents=True, exist_ok=True)
+        harness_tree.write_tree(self.surface, harness, d / "harness", stubs=False)
 
         exp = experience or {}
         lines = [
-            f'# {task_id}',
-            '',
-            f'- adopted: `{label}`' + (f'  (run `{run_id}`)' if run_id else ''),
-            f'- components: {_inventory(self.surface, harness)}',
-            '',
+            f"# {task_id}",
+            "",
+            f"- adopted: `{label}`" + (f"  (run `{run_id}`)" if run_id else ""),
+            f"- components: {_inventory(self.surface, harness)}",
+            "",
         ]
         if why.strip():
-            lines += ['## Why this was chosen', why.strip(), '']
-        if exp.get('edits'):
-            lines += ['## What each edit did', str(exp['edits']).strip(), '']
-        if exp.get('lesson'):
-            lines += ['## Transferable lesson']
+            lines += ["## Why this was chosen", why.strip(), ""]
+        if exp.get("edits"):
+            lines += ["## What each edit did", str(exp["edits"]).strip(), ""]
+        if exp.get("lesson"):
+            lines += ["## Transferable lesson"]
             lines += [
-                f'- **{f}**: {str(exp[f]).strip()}'
-                for f in ('cue', 'lesson', 'evidence', 'confidence')
+                f"- **{f}**: {str(exp[f]).strip()}"
+                for f in ("cue", "lesson", "evidence", "confidence")
                 if exp.get(f)
             ]
-            lines += ['']
-        (d / 'EXPERIENCE.md').write_text('\n'.join(lines), encoding='utf-8')
+            lines += [""]
+        (d / "EXPERIENCE.md").write_text("\n".join(lines), encoding="utf-8")
         self.rebuild_index()
         return d
 
     def rebuild_index(self) -> Path:
         """Regenerate INDEX.md from what is on disk."""
         rows = [
-            f'# Library — {self.domain}',
-            '',
-            'Each entry is an earlier task in THIS domain whose harness was chosen, stored '
-            'with its FULL component tree and why it was picked. Browse this index, then '
-            'open the entries that look relevant to the matter in front of you.',
-            '',
+            f"# Library — {self.domain}",
+            "",
+            "Each entry is an earlier task in THIS domain whose harness was chosen, stored "
+            "with its FULL component tree and why it was picked. Browse this index, then "
+            "open the entries that look relevant to the matter in front of you.",
+            "",
         ]
         names = self.entries()
         if not names:
-            rows.append('_(empty — this is the first task in this domain)_')
+            rows.append("_(empty — this is the first task in this domain)_")
         for name in names:
-            ed = self.dir / 'harnesses' / name
-            cue = _field(ed / 'EXPERIENCE.md', 'cue')
-            tree = harness_tree.read_tree(self.surface, ed / 'harness')
+            ed = self.dir / "harnesses" / name
+            cue = _field(ed / "EXPERIENCE.md", "cue")
+            tree = harness_tree.read_tree(self.surface, ed / "harness")
             rows += [
-                f'## `harnesses/{name}/`',
-                f'- harness: `harnesses/{name}/harness/` — {_inventory(self.surface, tree)}',
-                f'- why:     `harnesses/{name}/EXPERIENCE.md`',
+                f"## `harnesses/{name}/`",
+                f"- harness: `harnesses/{name}/harness/` — {_inventory(self.surface, tree)}",
+                f"- why:     `harnesses/{name}/EXPERIENCE.md`",
             ]
             if cue:
-                rows.append(f'- cue:     {cue}')
-            rows.append('')
+                rows.append(f"- cue:     {cue}")
+            rows.append("")
         self.dir.mkdir(parents=True, exist_ok=True)
-        self.index.write_text('\n'.join(rows), encoding='utf-8')
+        self.index.write_text("\n".join(rows), encoding="utf-8")
         return self.index
 
 
 def _inventory(surface: SurfaceSpec, tree: harness_tree.Tree) -> str:
     """A one-line census of the components actually in this harness."""
-    st: dict[str, int] = {'skills': 0, 'sub_agents': 0, 'scripts': 0}
-    skill_prefix = surface.skill_dir + '/'
-    plugin_prefix = None if surface.plugin_dir is None else surface.plugin_dir + '/'
+    st: dict[str, int] = {"skills": 0, "sub_agents": 0, "scripts": 0}
+    skill_prefix = surface.skill_dir + "/"
+    plugin_prefix = None if surface.plugin_dir is None else surface.plugin_dir + "/"
     hooks_file = surface.hooks_file
     for rel in tree:
-        if rel.startswith(skill_prefix) and rel.endswith('SKILL.md'):
-            st['skills'] += 1
-        elif rel.startswith('sub_agents/'):
-            st['sub_agents'] += 1
-        elif rel.startswith('scripts/'):
-            st['scripts'] += 1
+        if rel.startswith(skill_prefix) and rel.endswith("SKILL.md"):
+            st["skills"] += 1
+        elif rel.startswith("sub_agents/"):
+            st["sub_agents"] += 1
+        elif rel.startswith("scripts/"):
+            st["scripts"] += 1
         elif plugin_prefix is not None and rel.startswith(plugin_prefix):
-            st['plugins'] = st.get('plugins', 0) + 1
+            st["plugins"] = st.get("plugins", 0) + 1
         elif rel == hooks_file:
-            st['hooks'] = st.get('hooks', 0) + 1
+            st["hooks"] = st.get("hooks", 0) + 1
     on = len(harness_tree.always_on_text(surface, tree))
-    bits = [f'{v} {k}' for k, v in st.items() if v] or ['always-on edits only']
+    bits = [f"{v} {k}" for k, v in st.items() if v] or ["always-on edits only"]
     return f"{', '.join(bits)}; {on:,} always-on chars"
 
 
 def _field(path: Path, name: str) -> str:
     if not path.is_file():
-        return ''
-    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
-        if line.startswith(f'- **{name}**:'):
-            return line.split(':', 1)[1].strip()
-    return ''
+        return ""
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith(f"- **{name}**:"):
+            return line.split(":", 1)[1].strip()
+    return ""
