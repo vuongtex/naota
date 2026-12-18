@@ -149,7 +149,7 @@ _aux = (ROOT / "server" / "aux_engine.py").read_text(encoding="utf-8")
 # Việc nền KHÔNG gửi lại được, nên nó vẫn phải coi lượt này là hỏng và nhảy sang bộ não kế
 # tiếp. Đọc CỜ chứ không khớp chữ: câu người đọc đã viết lại thành tiếng Việt dễ hiểu, khớp
 # chữ là gãy ngay lần sửa câu tiếp theo.
-check("việc nền nhảy mắt kế tiếp khi gặp cuộc đua", 'ev.get("dua_token")' in _aux)
+check("việc nền nhảy mắt kế tiếp khi gặp cuộc đua", "ev.get('dua_token')" in _aux)
 check("CANARY: đọc cờ, không khớp chữ tiếng Việt",
       "Phiên KHÔNG mất" not in _aux)
 
