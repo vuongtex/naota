@@ -172,11 +172,11 @@ check(
 const strip = read('dashboard/background-strip.js');
 check(
   'a stalled job shows a warning triangle instead of the dot',
-  /var mark = stall \? WARN_SVG/.test(strip),
+  /const mark = stalled \? WARN_SVG : DOT;/.test(strip),
 );
 check(
   'the pop-up has a one-press switch for self-driving',
-  /fetch\("\/kanban\/orchestration"/.test(strip) && /fd\.append\("mode", "auto"\)/.test(strip),
+  /fetch\('\/kanban\/orchestration'/.test(strip) && /form\.append\('mode', 'auto'\)/.test(strip),
 );
 check("the pill keeps a short form for the countdown's chip", /class="bg-pill-short"/.test(strip));
 

@@ -121,11 +121,11 @@ def test_an_early_splash_never_uncovers_bare_keys():
     )
     strip = _read('background-strip.js')
     assert (
-        'window.addEventListener("naota:i18n", function () { if (lastData) render(lastData); });'
+        "window.addEventListener('naota:i18n', () => {\n\t\tif (lastData) draw(lastData);\n\t});"
         in strip
     )
     assert re.search(
-        r'function render\(d\) \{\n\s*var e = el\(\);\n\s*if \(!e\) return;\n\s*lastData = d;',
+        r'function draw\(answer\) \{\n\s*const box = host\(\);\n\s*if \(!box\) return;\n\s*lastData = answer;',
         strip,
     )
 

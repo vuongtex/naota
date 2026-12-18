@@ -149,7 +149,7 @@ check(
 // 3. The fallbacks of other modules now write a hash that works
 // ============================================================
 for (const [file, want] of [
-  ['background-strip.js', 'location.hash = "#p=kanban"'],
+  ['background-strip.js', "location.hash = '#p=kanban'"],
   ['chat-viec.js', 'location.hash = "#p=" + trang'],
   ['composer-plus.js', 'location.hash = "#p=" + id'],
   ['teams.js', 'location.hash = "#p=mcp"'],
@@ -159,7 +159,7 @@ for (const [file, want] of [
   check(file + ': the nav-store fallback writes #p=', src.includes(want));
   check(
     file + ': no bare page hash left (#kanban, #mcp, "#" + id)',
-    !/location\.hash = "#(?!p=)/.test(src),
+    !/location\.hash = ["']#(?!p=)/.test(src),
   );
 }
 

@@ -154,7 +154,8 @@ check(
 );
 check(
   'bấm ra ngoài hay Esc thì đóng khung chi tiết',
-  SRC.indexOf('ev.key === "Escape"') !== -1 && SRC.indexOf('!e.contains(ev.target)') !== -1,
+  SRC.indexOf("ev.key !== 'Escape'") !== -1 &&
+    /box\.contains\(ev\.target\)\) return;\s*setPopOpen\(false\)/.test(SRC),
 );
 check('không còn hàng chip dàn ngang trên khung nhập', SRC.indexOf('class="bg-chips"') === -1);
 
