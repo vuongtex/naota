@@ -364,11 +364,11 @@ for lane, marker in (
     ('Codex', '_codex_sk = await _turn_skills('),
     ('API engines', '_api_sk = await _turn_skills('),
     ('Claude Code', '_cc_sk = await _turn_skills('),
-    ('channels', '_text_engine = (_ch_sk'),
+    ('channels', 'engine_prompt = skill_head + "\\n\\n" + text'),
 ):
     check(f'the {lane} lane puts the suggestions at the head of the turn', marker in src)
 check(
-    'the channel API lane keeps the plain message in its history', '_u_msg["content"] = text' in src
+    'the channel API lane keeps the plain message in its history', 'question["content"] = turn.text' in src
 )
 
 # ---- 10. Phase 8 lazy skill source ----

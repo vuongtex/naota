@@ -174,7 +174,7 @@ finally:
 _src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: nhánh /model hỏi danh sách thật TRƯỚC mấy luật đoán',
-    _src.index('_tg_provider_cho_model(a, m)') < _src.index('if "/" in a:'),
+    _src.index('_tg_provider_cho_model(wanted, model_cfg)') < _src.index('if "/" in wanted:'),
     '',
 )
 

@@ -82,8 +82,8 @@ check(
 )
 check(
     'Telegram: bot của khách KHÔNG nhận ngữ cảnh (terminal không thuộc về người lạ)',
-    '_chu_tg = not bot' in _src
-    and 'owner_sid=(str(conv_sid or f"{channel}-{chat_id}") if _chu_tg else "")' in _src,
+    'owner = not turn.bot' in _src
+    and 'owner_sid=str(turn.conv_sid or f"{turn.channel}-{turn.chat_id}") if owner else ""' in _src,
 )
 check(
     'lượt /plan ở khung chat thường bị hạ xuống suggest',

@@ -133,7 +133,7 @@ check(
     'dashboard chat turn calls _cli_chrome',
     '_cli_fast(cli)\n                _cli_chrome(cli)\n' in src,
 )
-check('channel turn calls _cli_chrome only for the owner', '_cli_chrome(cli, owner=not bot)' in src)
+check('channel turn calls _cli_chrome only for the owner', '_cli_chrome(cli, owner=not turn.bot)' in src)
 
 print(f"\n{'ALL OK' if not fails else str(len(fails)) + ' FAIL'}")
 sys.exit(1 if fails else 0)

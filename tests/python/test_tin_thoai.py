@@ -416,7 +416,7 @@ check(
     'cfgmod.read_settings()' in _fn,
 )
 # the voice message goes through every ear in turn (Groq first), see test_nghe_khong_can_groq.py.
-check('hàm nghe gọi đúng module stt', 'stt.listen_any(' in _fn and '{"groq": key' in _fn)
+check('hàm nghe gọi đúng module stt', 'stt.listen_any(' in _fn and '"groq": model_cfg.get("groq_api_key")' in _fn)
 
 
 if _fails:

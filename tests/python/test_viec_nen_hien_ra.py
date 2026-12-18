@@ -220,7 +220,8 @@ check(
 )
 check(
     'telegram: đính chính nối vào cuối tin nhắn (tin chưa gửi đi)',
-    'out["text"] = (out.get("text") or "") + "\\n\\n" + _canh_bao' in MAIN,
+    '_append_note(out, await _canh_bao_hua_suong(brain, str(chat_id or ""), out.get("text") or "", runtime_trace))'
+    in MAIN,
 )
 check(
     'bot chuyên trách KHÔNG bị dán đính chính nội bộ',

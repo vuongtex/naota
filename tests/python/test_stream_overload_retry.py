@@ -218,7 +218,8 @@ check(
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'a customer bot hops on overload only when the owner allowed the next model',
-    'elif (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_busy_out(out):' in src,
+    'bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)' in src
+    and 'elif bot_may_hop and _tg_busy_out(out):' in src,
 )
 check('no em dash in this file', chr(0x2014) not in open(__file__, encoding='utf-8').read())
 

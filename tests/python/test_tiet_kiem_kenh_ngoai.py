@@ -339,7 +339,7 @@ _SRC = (SERVER / 'main.py').read_text(encoding='utf-8')
 _than = _SRC[_SRC.index('async def _tg_answer_engine') :]
 check(
     'lượt kênh ngoài truyền BIẾN channel xuống đường tắt',
-    '_FAST_PATH.prepare, runtime_trace, text, _brain_root(brain), channel, prov' in _than,
+    '_FAST_PATH.prepare, runtime_trace, text, root, channel, prov' in _than,
 )
 check(
     'lượt kênh ngoài truyền BIẾN channel xuống Phase 8',

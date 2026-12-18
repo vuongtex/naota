@@ -60,16 +60,16 @@ check(
 # ---- 2. wiring in the engine core ----
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 core = src[src.index('async def _tg_answer_engine(') : src.index('async def _tg_help_text(')]
-# Five replies (Antigravity CLI and Grok Build joined Codex, Claude Code and the API engines).
+# Every branch (Codex, Claude Code, the API engines, Antigravity CLI and Grok Build) replies through one helper.
 check(
     'every reply of the engine core marks a full-access bot as a customer turn',
-    core.count('_tg_ket(') == 5 and core.count('khach=_bot_full)') == 5,
-    core.count('khach=_bot_full)'),
+    core.count('_tg_ket(') == 1 and core.count('khach=turn.bot_full)') == 1 and core.count('return _engine_reply(') == 4,
+    core.count('return _engine_reply('),
 )
-i = core.index('_set_main_model(_fix, "openai-oauth", actual_model)')
+i = core.index('_set_main_model(settings, "openai-oauth", model)')
 check(
     "the Codex model self-heal never writes the owner's main model for a bot (nor an agent turn)",
-    'if not _bot_full and not agent:' in core[i - 400 : i],
+    'owner_model = not turn.bot_full and not turn.agent\n        if owner_model:' in core[i - 400 : i],
     core[i - 400 : i],
 )
 # the dashboard WebSocket path had the same overwrite. A session with a pinned model (an agent chat pins its

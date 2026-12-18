@@ -160,7 +160,7 @@ check(
 )
 check(
     'CANARY: kênh Telegram cũng truyền',
-    'build_system_prompt(brain, lang=_lang_qd, project_id=_pid,' in _src,
+    'build_system_prompt(brain, lang=lang, project_id=project_id,' in _src,
 )
 # Chỗ thứ tư trong spec là hàm ƯỚC TÍNH của trang chẩn đoán (session_id "uoc-tinh" - phiên
 # giả). Nó đo prompt CHUNG chứ không đo một cuộc cụ thể, nên cố ý KHÔNG truyền project_id:
@@ -171,7 +171,7 @@ check(
 )
 check(
     'CANARY: đường tiết kiệm chỉ lấy phần hướng dẫn',
-    '_project_block(_pid, chi_huong_dan=True)' in _src,
+    '_project_block(project_id, chi_huong_dan=True)' in _src,
 )
 
 print()

@@ -353,8 +353,9 @@ def main_test(mp, tmp):
     # A customer bot hops on quota only with its own switch on (tests/python/test_bot_quota_fallback.py).
     check(
         'Telegram: bot chuyên trách chỉ đổi đường khi hết lượt nếu bật công tắc, đã gọi công cụ thì không ai đổi đường',
-        'if (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_quota_out(' in tg
-        and 'not _hop_acted[0] and len(_tried) < REROUTE_MAX_HOPS' in tg,
+        'bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)' in tg
+        and 'if bot_may_hop and _tg_quota_out(' in tg
+        and 'not tool_ran and len(tried) < REROUTE_MAX_HOPS' in tg,
     )
 
 

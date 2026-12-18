@@ -234,9 +234,11 @@ check(
 )
 check(
     'main: one-shot engines and the fast path say after on channels (Codex only with its switch off)',
-    eng_src.count('steer_inbox.INBOX.set_live(steer_inbox.current_sid(), False)') == 2
-    and 'if prov in ("grok-cli", "antigravity-cli") or (prov == "openai-oauth" and not codex_steer.enabled()):'
-    in eng_src,
+    eng_src.count('steer_inbox.INBOX.set_live(steer_inbox.current_sid(), False)') == 1
+    and 'one_shot = prov in ("grok-cli", "antigravity-cli")' in eng_src
+    and 'if one_shot or (prov == "openai-oauth" and not codex_steer.enabled()):' in eng_src
+    and 'steer_inbox.INBOX.set_live(steer_inbox.current_sid(), False)   # a single model call'
+    in src[src.index('async def _channel_fast_path(') :],
 )
 gw = (SERVER / 'bot_gateway.py').read_text(encoding='utf-8')
 check('gateway: no long dashes', not any(c in gw for c in '–—'))

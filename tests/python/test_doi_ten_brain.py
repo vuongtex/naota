@@ -107,7 +107,7 @@ check(
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'Telegram /brain khớp cả tên mới lẫn tên thư mục',
-    'return [x.lower() for x in (b.get("label") or "", b["name"]) if x]' in src,
+    'return [name.lower() for name in (entry.get("label") or "", entry["name"]) if name]' in src,
 )
 check(
     'không còn chỗ hiện tên brain bằng Path(_brain_root(...)).name',

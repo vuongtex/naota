@@ -68,11 +68,14 @@ check(
     'vỏ chung nhận tham số kênh',
     'async def _tg_answer(text, meta=None, progress=None, channel="telegram"' in _SRC,
 )
-check('trace runtime gắn đúng kênh', 'conv_sid or f"{channel}:{chat_id}", brain, channel)' in _SRC)
+check(
+    'trace runtime gắn đúng kênh',
+    'trace_key = conv_sid or f"{channel}:{chat_id}"' in _SRC
+    and '_CONTEXT_RUNTIME.start_turn(trace_key, brain, channel)' in _SRC,
+)
 check(
     'chấm chất lượng cũng theo kênh',
-    '(out.get("text") or "") if isinstance(out, dict) else str(out or ""),\n            channel,'
-    in _SRC,
+    '_record_quality_shadow(runtime_trace, text, answer_text, channel)' in _SRC,
 )
 # Bật cờ telegram_running cho lượt CLI là dạy Naota công thức gửi file qua Telegram trong khi
 # người hỏi đang ngồi ở terminal - nó sẽ hứa gửi rồi không ai nhận được gì.

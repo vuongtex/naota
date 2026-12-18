@@ -191,7 +191,10 @@ check(
     and 'reasoning = _bot_turn_reasoning(mcfg, prov, bot, agent)' in src
     and src.count('fast_mode.use(mcfg.get("fast") is True') >= 2,
 )
-check('Codex call sites apply the tier right after the effort', src.count('_codex_fast(ccli)') >= 2)
+check(
+    'Codex call sites apply the tier right after the effort',
+    '_codex_fast(ccli)' in src and '_codex_do_sau(runner, turn.reasoning, turn.prompt)\n    _codex_fast(runner)' in src,
+)
 check('Claude Code call sites apply fast right after the effort', src.count('_cli_fast(cli)') >= 2)
 check(
     "customer chatbots do not inherit the owner's bolt",
