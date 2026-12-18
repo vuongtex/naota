@@ -146,8 +146,8 @@ check(
 check(
   "'waiting for you' opens the Needs you list, by mouse or keyboard",
   /role="button" tabindex="0" data-go="you"/.test(tiles) &&
-    /C\.goWho\(g\.dataset\.go\)/.test(ST) &&
-    /e\.key === "Enter" \|\| e\.key === " "/.test(ST),
+    /inbox\.goWho\(tile\.dataset\.go\)/.test(ST) &&
+    /e\.key !== 'Enter' && e\.key !== ' '/.test(ST),
 );
 const bars = S.barsHtml(
   'By channel',
@@ -209,8 +209,8 @@ check(
 );
 check(
   'account: remembered in this browser, sent as account=, the per-channel list replaced by the per-account one',
-  /localStorage\.setItem\(ACC_KEY, _acc\)/.test(ST) &&
-    /"&account=" \+ encodeURIComponent\(_acc\)/.test(ST) &&
+  /writeStored\(ACC_KEY, account\)/.test(ST) &&
+    /'&account=' \+ encodeURIComponent\(account\)/.test(ST) &&
     /accountsHtml\(accs\)/.test(ST) &&
     !/ib\.st_by_ch"/.test(ST),
 );
@@ -220,9 +220,10 @@ check(
 );
 check(
   'period: the date range picker (quick ranges or days on the calendar), remembered in this browser, sent as from/to',
-  /window\.NaotaDateRange\.open\(rb, _range/.test(ST) &&
-    /localStorage\.setItem\(KEY/.test(ST) &&
-    /\/conversations\/insights\?" \+ \(d \? "from=" \+ d\.from \+ "&to=" \+ d\.to/.test(ST) &&
+  /window\.NaotaDateRange\.open\(rangeBtn, period/.test(ST) &&
+    /writeStored\(KEY, JSON\.stringify\(period\)\)/.test(ST) &&
+    /days \? 'from=' \+ days\.from \+ '&to=' \+ days\.to/.test(ST) &&
+    /'\/conversations\/insights\?' \+/.test(ST) &&
     /aria-haspopup="dialog"/.test(ST),
 );
 
