@@ -17,77 +17,78 @@ Checks:
 """
 
 import _paths  # noqa: F401
-import os, tempfile
+import os
+import tempfile
 from pathlib import Path
 
-scratch = Path(tempfile.mkdtemp(prefix='naota-codex-profile-home-'))
-os.environ.setdefault('NAOTA_STATE_DIR', str(scratch / 'state'))
+TMP = Path(tempfile.mkdtemp(prefix='naota-codex-profile-home-'))
+os.environ.setdefault('NAOTA_STATE_DIR', str(TMP / 'state'))
 os.environ.pop('CODEX_HOME', None)
-base_dir = scratch / 'home'
-base_dir.mkdir()
-os.environ['USERPROFILE'] = str(base_dir)
-os.environ['HOME'] = str(base_dir)
+HOME = TMP / 'home'
+HOME.mkdir()
+os.environ['USERPROFILE'] = str(HOME)
+os.environ['HOME'] = str(HOME)
 
 import claude_cli  # noqa: E402
 import mcp_hub  # noqa: E402
 import plan_accounts  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate, additional='') -> None:
+def check(name, cond, extra='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (('  [' + str(additional) + ']') if additional and not predicate else '')
+        ('ok   ' if cond else 'FAIL ')
+        + name
+        + (('  [' + str(extra) + ']') if extra and not cond else '')
     )
-    if not predicate:
-        _breaks.append(label)
+    if not cond:
+        _fails.append(name)
 
 
-label = mcp_hub.codex_profile_name() + '.config.toml'
+name = mcp_hub.codex_profile_name() + '.config.toml'
 
 # == 1. default: <home>/.codex ==
-verify(
+check(
     'no CODEX_HOME: profile in <home>/.codex',
-    mcp_hub.codex_profile_path() == base_dir / '.codex' / label,
+    mcp_hub.codex_profile_path() == HOME / '.codex' / name,
     mcp_hub.codex_profile_path(),
 )
 
 # == 2. CODEX_HOME set: profile follows it ==
-custom = scratch / 'install' / 'engines' / 'data' / 'codex-home'
+custom = TMP / 'install' / 'engines' / 'data' / 'codex-home'
 os.environ['CODEX_HOME'] = str(custom)
-verify(
+check(
     'CODEX_HOME set: profile in CODEX_HOME',
-    mcp_hub.codex_profile_path() == custom / label,
+    mcp_hub.codex_profile_path() == custom / name,
     mcp_hub.codex_profile_path(),
 )
 written = mcp_hub.codex_profile('full')
-verify('codex_profile() writes the file into CODEX_HOME', written and (custom / label).is_file())
-verify('nothing is written to ~/.codex any more', not (base_dir / '.codex' / label).exists())
-text = (custom / label).read_text(encoding='utf-8') if (custom / label).is_file() else ''
-verify('the written profile carries the hub entry', '[mcp_servers.naota]' in text)
+check('codex_profile() writes the file into CODEX_HOME', written and (custom / name).is_file())
+check('nothing is written to ~/.codex any more', not (HOME / '.codex' / name).exists())
+text = (custom / name).read_text(encoding='utf-8') if (custom / name).is_file() else ''
+check('the written profile carries the hub entry', '[mcp_servers.naota]' in text)
 
 # == 3. same folder as every Codex spawn and as the extra-account copy source ==
-verify(
+check(
     'same folder as codex_env',
     Path(claude_cli.codex_env()['CODEX_HOME']) == mcp_hub.codex_home_dir(),
 )
-verify(
+check(
     'same folder as plan_accounts.default_home',
     plan_accounts.default_home('openai-oauth') == mcp_hub.codex_home_dir(),
     plan_accounts.default_home('openai-oauth'),
 )
 os.environ['CODEX_HOME'] = '  '
-verify(
+check(
     'a blank CODEX_HOME is ignored',
-    mcp_hub.codex_home_dir() == base_dir / '.codex',
+    mcp_hub.codex_home_dir() == HOME / '.codex',
     mcp_hub.codex_home_dir(),
 )
 os.environ.pop('CODEX_HOME', None)
 
-print('')
-if _breaks:
-    print(f'{len(_breaks)} FAILED')
+print()
+if _fails:
+    print(f'{len(_fails)} FAILED')
     raise SystemExit(1)
 print('all ok')

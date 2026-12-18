@@ -3,7 +3,8 @@
 from _paths import ROOT
 import os
 from pathlib import Path
-import shutil, subprocess
+import shutil
+import subprocess
 
 docker = (ROOT / 'Dockerfile').read_text(encoding='utf-8')
 workflow = (ROOT / '.github/workflows/docker-publish.yml').read_text(encoding='utf-8')
@@ -14,16 +15,16 @@ assert 'CODEX_CLI_VERSION=${{ env.CODEX_CLI_VERSION }}' in workflow
 
 # Execute the actual installer function with an already installed codex. The
 # old early return would skip npm entirely in this scenario.
-bash_val = shutil.which('bash')
-if not bash_val and os.name == 'nt':
-    candidate_val = Path('C:/Program Files/Git/bin/bash.exe')
-    if candidate_val.exists():
-        bash_val = str(candidate_val)
-assert bash_val, 'bash required for installer regression'
-origin = (ROOT / 'install.sh').read_text(encoding='utf-8')
-function_val = origin[origin.index('cai_them_cli() {') :]
-function_val = function_val[: function_val.index('\n}') + 2]
-program_text = (
+bash = shutil.which('bash')
+if not bash and os.name == 'nt':
+    candidate = Path('C:/Program Files/Git/bin/bash.exe')
+    if candidate.exists():
+        bash = str(candidate)
+assert bash, 'bash required for installer regression'
+source = (ROOT / 'install.sh').read_text(encoding='utf-8')
+function = source[source.index('cai_them_cli() {') :]
+function = function[: function.index('\n}') + 2]
+script = (
     """
 set -e
 log() { :; }
@@ -33,18 +34,18 @@ codex() { echo old-cli; }
 npm() { echo "NPM:$*" >&2; }
 SUDO=""
 """
-    + function_val
+    + function
     + '\ncai_them_cli @openai/codex@latest codex "Codex CLI"\n'
 )
 # npm's output is redirected by the installer; record calls in a shell
 # variable through a file descriptor that isn't redirected.
-program_text = program_text.replace('echo "NPM:$*" >&2', 'echo "NPM:$*" >&3')
-outcome = subprocess.run(
-    [bash_val, '-c', 'exec 3>&1\n' + program_text], capture_output=True, text=True, timeout=15
+script = script.replace('echo "NPM:$*" >&2', 'echo "NPM:$*" >&3')
+result = subprocess.run(
+    [bash, '-c', 'exec 3>&1\n' + script], capture_output=True, text=True, timeout=15
 )
-assert outcome.returncode == 0, outcome.stderr
-assert 'NPM:install -g @openai/codex@latest' in outcome.stdout, outcome.stdout
+assert result.returncode == 0, result.stderr
+assert 'NPM:install -g @openai/codex@latest' in result.stdout, result.stdout
 for filename in ('install.sh', 'update.sh'):
-    outcome = subprocess.run([bash_val, '-n', str(ROOT / filename)], capture_output=True, text=True)
-    assert outcome.returncode == 0, outcome.stderr
+    result = subprocess.run([bash, '-n', str(ROOT / filename)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 print('ok: release cache key, installed CLI upgrade, shell syntax')

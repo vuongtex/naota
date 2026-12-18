@@ -18,7 +18,9 @@ Pinned here, with no Codex binary and no network:
 """
 
 import _paths  # noqa: F401
-import asyncio, os, tempfile
+import asyncio
+import os
+import tempfile
 from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-prewarm-'))
@@ -26,17 +28,17 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-pr
 import codex_steer  # noqa: E402
 import turn_context  # noqa: E402
 
-breaks = list()
+fails = []
 
 
-def verify(label, predicate, additional='') -> None:
+def check(name, cond, extra='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (f'  {str(additional)[:400]}' if additional and not predicate else '')
+        ('ok   ' if cond else 'FAIL ')
+        + name
+        + (f'  {str(extra)[:400]}' if extra and not cond else '')
     )
-    if not predicate:
-        breaks.append(label)
+    if not cond:
+        fails.append(name)
 
 
 class _Cli:
@@ -47,33 +49,34 @@ class _Cli:
     instructions = ''
 
 
-class _Stop(Exception): ...
+class _Stop(Exception):
+    pass
 
 
-def _argv_of_prewarm_fn(params):
+def _argv_of_prewarm(args):
     """Run the recipe's opener with `_spawn` stubbed out: returns the argv it would
     start, or None."""
-    observed = dict()
+    seen = {}
 
-    def stub_launch(argv, cwd, acct_home, tag='') -> None:
-        observed['argv'] = list(argv)
+    def fake_spawn(argv, cwd, acct_home, tag='') -> None:
+        seen['argv'] = list(argv)
         raise _Stop()
 
-    real_val = codex_steer._spawn
-    codex_steer._spawn = stub_launch
+    real = codex_steer._spawn
+    codex_steer._spawn = fake_spawn
     try:
-        opener_val = codex_steer._recipe(_Cli(), params, None, 'thread-1')
+        opener = codex_steer._recipe(_Cli(), args, None, 'thread-1')
         try:
-            asyncio.run(opener_val())
+            asyncio.run(opener())
         except _Stop:
-            ...
+            pass
     finally:
-        codex_steer._spawn = real_val
-    return observed.get('argv')
+        codex_steer._spawn = real
+    return seen.get('argv')
 
 
-base_dir = Path(tempfile.mkdtemp(prefix='naota-codex-prewarm-home-'))
-(base_dir / 'naota.config.toml').write_text(
+home = Path(tempfile.mkdtemp(prefix='naota-codex-prewarm-home-'))
+(home / 'naota.config.toml').write_text(
     '[mcp_servers.naota]\n'
     'url = "http://127.0.0.1:7777/hub/mcp"\n'
     'startup_timeout_sec = 20\n'
@@ -82,50 +85,50 @@ base_dir = Path(tempfile.mkdtemp(prefix='naota-codex-prewarm-home-'))
     '"X-Naota-Mode" = "full"\n',
     encoding='utf-8',
 )
-persona = codex_steer.profile_overrides('naota', base_dir)
-auth_param = next((first for first in persona if '.http_headers.Authorization=' in first), None)
-verify('the flattened profile carries the hub Bearer', auth_param is not None, persona)
+profile = codex_steer.profile_overrides('naota', home)
+auth_arg = next((line for line in profile if '.http_headers.Authorization=' in line), None)
+check('the flattened profile carries the hub Bearer', auth_arg is not None, profile)
 
-archive_param = 'mcp_servers.naota.http_headers.X-Naota-Vault="/brains/Test"'
-round_param = f'{turn_context.CODEX_HEADER_KEY}="turn-key-of-the-last-turn"'
-
-
-def _program_service_argv(replaces):
-    output = ['codex']
-    for ch in replaces:
-        output += ['-c', ch]
-    return output + ['app-server']
+vault_arg = 'mcp_servers.naota.http_headers.X-Naota-Vault="/brains/Test"'
+turn_arg = f'{turn_context.CODEX_HEADER_KEY}="turn-key-of-the-last-turn"'
 
 
-params = _program_service_argv(persona + [archive_param, round_param])
+def _app_server_argv(overrides):
+    out = ['codex']
+    for item in overrides:
+        out += ['-c', item]
+    return out + ['app-server']
 
-argv = _argv_of_prewarm_fn(params)
-verify('1. the prewarm starts a process', argv is not None)
+
+args = _app_server_argv(profile + [vault_arg, turn_arg])
+
+argv = _argv_of_prewarm(args)
+check('1. the prewarm starts a process', argv is not None)
 argv = argv or []
-verify('1. the hub Bearer survives the prewarm', auth_param in argv, argv)
-verify(
+check('1. the hub Bearer survives the prewarm', auth_arg in argv, argv)
+check(
     '1. the hub mode header survives',
-    any(first.endswith('X-Naota-Mode="full"') for first in argv),
+    any(line.endswith('X-Naota-Mode="full"') for line in argv),
     argv,
 )
-verify('1. the vault header survives', archive_param in argv, argv)
-round_params = [first for first in argv if first.startswith(turn_context.CODEX_HEADER_KEY + '=')]
-verify('1. exactly one turn header', len(round_params) == 1, round_params)
-verify(
+check('1. the vault header survives', vault_arg in argv, argv)
+turn_args = [line for line in argv if line.startswith(turn_context.CODEX_HEADER_KEY + '=')]
+check('1. exactly one turn header', len(turn_args) == 1, turn_args)
+check(
     '1. the turn header carries a fresh lane key',
-    round_params and round_params[0] != round_param,
-    round_params,
+    turn_args and turn_args[0] != turn_arg,
+    turn_args,
 )
-verify(
+check(
     '1. argv keeps its length (one swap, nothing dropped)',
-    len(argv) == len(params),
-    (len(argv), len(params)),
+    len(argv) == len(args),
+    (len(argv), len(args)),
 )
 
-params_no_round = _program_service_argv(persona + [archive_param])
-argv2_val = _argv_of_prewarm_fn(params_no_round) or []
-verify('2. without a turn key the argv is unchanged', argv2_val == params_no_round, argv2_val)
+args_no_turn = _app_server_argv(profile + [vault_arg])
+argv2 = _argv_of_prewarm(args_no_turn) or []
+check('2. without a turn key the argv is unchanged', argv2 == args_no_turn, argv2)
 
-if breaks:
-    raise SystemExit(f'{len(breaks)} check(s) failed: {breaks}')
+if fails:
+    raise SystemExit(f'{len(fails)} check(s) failed: {fails}')
 print('all ok')

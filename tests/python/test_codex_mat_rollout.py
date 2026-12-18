@@ -25,29 +25,32 @@ chỉ ra:
 """
 
 import _paths  # noqa: F401
-import asyncio, json, sys, tempfile
+import asyncio
+import json
+import sys
+import tempfile
 
 from claude_cli import CodexCLI, _looks_like_codex_resume_error
 
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
-_breaks = list()
-
-
-def verify(label, predicate, specifics='') -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label + ('' if predicate else f'  [{specifics!r}]'))
-    if not predicate:
-        _breaks.append(label)
+_fails = []
 
 
-ISSUE_val = 'thread/resume failed: no rollout found for thread id 0199-abc (code -32600)'
+def check(name, cond, detail='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else f'  [{detail!r}]'))
+    if not cond:
+        _fails.append(name)
+
+
+ISSUE = 'thread/resume failed: no rollout found for thread id 0199-abc (code -32600)'
 
 # == 1. Bộ nhận diện ==
-verify('câu lỗi của issue là mất rollout', _looks_like_codex_resume_error(ISSUE_val))
-verify('mẫu cũ vẫn nhận', _looks_like_codex_resume_error('Failed to resume: thread not found'))
+check('câu lỗi của issue là mất rollout', _looks_like_codex_resume_error(ISSUE))
+check('mẫu cũ vẫn nhận', _looks_like_codex_resume_error('Failed to resume: thread not found'))
 for khac in (
     'Authentication token expired',
     '401 Unauthorized: please log in again before resuming the thread',
@@ -56,59 +59,59 @@ for khac in (
     'model gpt-9 not found',
     "Codex lỗi (exit 1):\nerror: unexpected argument '--foo' found",
 ):
-    verify(f'không coi là mất rollout: {khac[:50]!r}', not _looks_like_codex_resume_error(khac))
+    check(f'không coi là mất rollout: {khac[:50]!r}', not _looks_like_codex_resume_error(khac))
 
 
 # == 2. Qua CodexCLI với tiến trình giả ==
-def chay_fn(err_stream_text, conv_id, stdout_frames=()):
-    rows = ['import json, sys']
-    rows += [f'print(json.dumps({json.dumps(ev)}), flush=True)' for ev in stdout_frames]
-    rows += [f'sys.stderr.write({json.dumps(err_stream_text + chr(10))})', 'sys.exit(1)']
-    cli_val = CodexCLI(cwd=tempfile.gettempdir())
-    cli_val.session_id = conv_id
-    cli_val.cli_path = sys.executable
-    cli_val._build_args = lambda: [sys.executable, '-c', '\n'.join(rows)]
+def chay(stderr_text, session_id, stdout_events=()):
+    lines = ['import json, sys']
+    lines += [f'print(json.dumps({json.dumps(ev)}), flush=True)' for ev in stdout_events]
+    lines += [f'sys.stderr.write({json.dumps(stderr_text + chr(10))})', 'sys.exit(1)']
+    cli = CodexCLI(cwd=tempfile.gettempdir())
+    cli.session_id = session_id
+    cli.cli_path = sys.executable
+    cli._build_args = lambda: [sys.executable, '-c', '\n'.join(lines)]
 
-    async def gom_fn():
-        return [exc async for exc in cli_val.query('tiếp tục')]
+    async def gom():
+        return [frame async for frame in cli.query('tiếp tục')]
 
-    return [exc for exc in asyncio.run(gom_fn()) if exc.get('type') == 'error']
+    return [frame for frame in asyncio.run(gom()) if frame.get('type') == 'error']
 
 
-loi_val = chay_fn(ISSUE_val, '0199-abc')
-verify(
+loi = chay(ISSUE, '0199-abc')
+check(
     'stderr-only: lỗi mất rollout gắn resume_failed',
-    len(loi_val) == 1 and loi_val[0].get('resume_failed') is True,
-    loi_val,
+    len(loi) == 1 and loi[0].get('resume_failed') is True,
+    loi,
 )
-verify(
+check(
     'stderr-only: vẫn giữ câu lỗi gốc để chẩn đoán',
-    bool(loi_val) and 'no rollout found' in loi_val[0]['content'],
+    bool(loi) and 'no rollout found' in loi[0]['content'],
 )
 
-loi_val = chay_fn(ISSUE_val, None)
-verify(
+loi = chay(ISSUE, None)
+check(
     'chat mới (không resume) thì không gắn cờ',
-    len(loi_val) == 1 and not loi_val[0].get('resume_failed'),
-    loi_val,
+    len(loi) == 1 and not loi[0].get('resume_failed'),
+    loi,
 )
 
-loi_val = chay_fn('Error: 401 Unauthorized. Please log in.', '0199-abc')
-verify(
+loi = chay('Error: 401 Unauthorized. Please log in.', '0199-abc')
+check(
     'stderr-only: lỗi đăng nhập không gắn cờ',
-    len(loi_val) >= 1 and not any(exc.get('resume_failed') for exc in loi_val),
-    loi_val,
+    len(loi) >= 1 and not any(frame.get('resume_failed') for frame in loi),
+    loi,
 )
 
-loi_val = chay_fn('', '0199-abc', stdout_frames=[{'type': 'error', 'message': ISSUE_val}])
-verify(
+loi = chay('', '0199-abc', stdout_events=[{'type': 'error', 'message': ISSUE}])
+check(
     'sự kiện JSON: lỗi mất rollout gắn resume_failed',
-    any(exc.get('resume_failed') for exc in loi_val),
-    loi_val,
+    any(frame.get('resume_failed') for frame in loi),
+    loi,
 )
 
-print('')
-if _breaks:
-    print(f'ĐỎ {len(_breaks)} mục: ' + ', '.join(_breaks))
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'ĐỎ {len(_fails)} mục: ' + ', '.join(_fails))
+    sys.exit(1)
 print('Tất cả xanh.')

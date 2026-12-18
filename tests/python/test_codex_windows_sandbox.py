@@ -20,7 +20,8 @@ Pinned here (Windows is simulated, CI runs on Linux):
 """
 
 import _paths  # noqa: F401
-import os, tempfile
+import os
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,88 +30,85 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-codex-wi
 import claude_cli  # noqa: E402
 import codex_steer  # noqa: E402
 
-breaks = list()
-replace = 'windows.sandbox="unelevated"'
+fails = []
+OVERRIDE = 'windows.sandbox="unelevated"'
 
 
-def verify(label, predicate, additional='') -> None:
+def check(name, cond, extra='') -> None:
     print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label
-        + (f'  {str(additional)[:400]}' if additional and not predicate else '')
+        ('ok   ' if cond else 'FAIL ')
+        + name
+        + (f'  {str(extra)[:400]}' if extra and not cond else '')
     )
-    if not predicate:
-        breaks.append(label)
+    if not cond:
+        fails.append(name)
 
 
-def has_replace(argv_val):
-    return any(first == '-c' and second == replace for first, second in zip(argv_val, argv_val[1:]))
+def has_override(argv):
+    return any(flag == '-c' and value == OVERRIDE for flag, value in zip(argv, argv[1:]))
 
 
-def build_cli(sandbox_val, base_dir):
-    cli_val = claude_cli.CodexCLI(
-        cwd=tempfile.mkdtemp(prefix='naota-codex-win-cwd-'), tag='bg-test'
-    )
-    cli_val.sandbox = sandbox_val
-    cli_val.codex_home = str(base_dir)
-    cli_val.transport = 'ws'
-    return cli_val
+def make_cli(sandbox, home):
+    cli = claude_cli.CodexCLI(cwd=tempfile.mkdtemp(prefix='naota-codex-win-cwd-'), tag='bg-test')
+    cli.sandbox = sandbox
+    cli.codex_home = str(home)
+    cli.transport = 'ws'
+    return cli
 
 
-empty_base_dir = Path(tempfile.mkdtemp(prefix='naota-codex-win-home-'))
-(empty_base_dir / 'config.toml').write_text('model = "gpt-5"\n', encoding='utf-8')
+empty_home = Path(tempfile.mkdtemp(prefix='naota-codex-win-home-'))
+(empty_home / 'config.toml').write_text('model = "gpt-5"\n', encoding='utf-8')
 
 with patch.object(claude_cli, '_windows', lambda: True):
-    cli_val = build_cli('workspace-write', empty_base_dir)
-    exec_argv_val = cli_val._build_args()
-    program_argv = codex_steer._args(cli_val, None)
-    verify('1. codex exec carries windows.sandbox', has_replace(exec_argv_val), exec_argv_val)
-    verify(
+    cli = make_cli('workspace-write', empty_home)
+    exec_argv = cli._build_args()
+    app_argv = codex_steer._args(cli, None)
+    check('1. codex exec carries windows.sandbox', has_override(exec_argv), exec_argv)
+    check(
         '1. the override sits before the exec subcommand',
-        has_replace(exec_argv_val[: exec_argv_val.index('exec')]),
-        exec_argv_val,
+        has_override(exec_argv[: exec_argv.index('exec')]),
+        exec_argv,
     )
-    verify(
+    check(
         '1. --sandbox workspace-write is still passed',
-        'workspace-write' in exec_argv_val,
-        exec_argv_val,
+        'workspace-write' in exec_argv,
+        exec_argv,
     )
-    verify('1. codex app-server carries windows.sandbox', has_replace(program_argv), program_argv)
-    verify(
+    check('1. codex app-server carries windows.sandbox', has_override(app_argv), app_argv)
+    check(
         '1. read-only gets it too',
-        has_replace(build_cli('read-only', empty_base_dir)._build_args()),
+        has_override(make_cli('read-only', empty_home)._build_args()),
     )
 
-    complete = build_cli(None, empty_base_dir)
-    verify(
+    full = make_cli(None, empty_home)
+    check(
         '2. full access: no override',
-        not has_replace(complete._build_args())
-        and not has_replace(codex_steer._args(complete, None)),
+        not has_override(full._build_args()) and not has_override(codex_steer._args(full, None)),
     )
 
     chosen = Path(tempfile.mkdtemp(prefix='naota-codex-win-home2-'))
     (chosen / 'config.toml').write_text('[windows]\nsandbox = "elevated"\n', encoding='utf-8')
-    preserved = build_cli('workspace-write', chosen)
-    verify(
+    kept = make_cli('workspace-write', chosen)
+    check(
         '4. config.toml choice kept (exec)',
-        not has_replace(preserved._build_args()),
-        preserved._build_args(),
+        not has_override(kept._build_args()),
+        kept._build_args(),
     )
-    verify(
+    check(
         '4. config.toml choice kept (app-server)',
-        not has_replace(codex_steer._args(preserved, None)),
+        not has_override(codex_steer._args(kept, None)),
     )
-    no_conf = build_cli('workspace-write', Path(tempfile.mkdtemp(prefix='naota-codex-win-home3-')))
-    verify('4. no config.toml at all: override added', has_replace(no_conf._build_args()))
+    no_cfg = make_cli('workspace-write', Path(tempfile.mkdtemp(prefix='naota-codex-win-home3-')))
+    check('4. no config.toml at all: override added', has_override(no_cfg._build_args()))
 
 with patch.object(claude_cli, '_windows', lambda: False):
-    cli_val = build_cli('workspace-write', empty_base_dir)
-    verify('3. Linux/macOS: no override (exec)', not has_replace(cli_val._build_args()))
-    verify(
+    cli = make_cli('workspace-write', empty_home)
+    check('3. Linux/macOS: no override (exec)', not has_override(cli._build_args()))
+    check(
         '3. Linux/macOS: no override (app-server)',
-        not has_replace(codex_steer._args(cli_val, None)),
+        not has_override(codex_steer._args(cli, None)),
     )
 
-if breaks:
-    raise SystemExit(f'{len(breaks)} check(s) failed: {breaks}')
+if fails:
+    raise SystemExit(f'{len(fails)} check(s) failed: {fails}')
 print('all ok')

@@ -12,44 +12,41 @@ changes, and never raises.
 """
 
 import _paths  # noqa: F401
-import json, os, sys, tempfile
+import json
+import os
+import sys
+import tempfile
 from pathlib import Path
 
-base_dir = Path(tempfile.mkdtemp(prefix='naota-codex-home-'))
-os.environ['CODEX_HOME'] = str(base_dir)
+HOME = Path(tempfile.mkdtemp(prefix='naota-codex-home-'))
+os.environ['CODEX_HOME'] = str(HOME)
 
 import codex_models as cm  # noqa: E402
 
-_breaks = list()
+_fails = []
 
 
-def verify(label2, predicate, additional='') -> None:
-    print(
-        ('ok   ' if predicate else 'FAIL ')
-        + label2
-        + (f'  [{additional}]' if additional and not predicate else '')
-    )
-    if not predicate:
-        _breaks.append(label2)
+def check(name, cond, extra='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + (f'  [{extra}]' if extra and not cond else ''))
+    if not cond:
+        _fails.append(name)
 
 
-CACHE_val = base_dir / 'models_cache.json'
+CACHE = HOME / 'models_cache.json'
 
 
-def write_fn(content_data, text_val=None) -> None:
-    CACHE_val.write_text(
-        text_val if text_val is not None else json.dumps(content_data), encoding='utf-8'
-    )
+def write(data, text=None) -> None:
+    CACHE.write_text(text if text is not None else json.dumps(data), encoding='utf-8')
 
 
-def levels_fn(*labels):
-    return [{'effort': num, 'description': f'{num} effort'} for num in labels]
+def levels(*names):
+    return [{'effort': effort, 'description': f'{effort} effort'} for effort in names]
 
 
 cm._EFFORTS.clear()
-verify('no cache file and no live list: the ladder is unknown', cm.efforts_for('gpt-5.5') == [])
+check('no cache file and no live list: the ladder is unknown', cm.efforts_for('gpt-5.5') == [])
 
-write_fn(
+write(
     {
         'fetched_at': '2026-11-26T08:00:00Z',
         'client_version': '0.170.0',
@@ -57,30 +54,30 @@ write_fn(
             {
                 'slug': 'gpt-5.5',
                 'display_name': 'GPT-5.5',
-                'supported_reasoning_levels': levels_fn('low', 'medium', 'high', 'xhigh'),
+                'supported_reasoning_levels': levels('low', 'medium', 'high', 'xhigh'),
             },
             {
                 'slug': 'gpt-5.5-mini',
-                'supported_reasoning_levels': levels_fn('minimal', 'low', 'medium'),
+                'supported_reasoning_levels': levels('minimal', 'low', 'medium'),
             },
             {'slug': 'no-levels', 'supported_reasoning_levels': []},
             'not a model',
         ],
     }
 )
-verify(
+check(
     "the ladder comes from Codex's own cache right after a restart",
     cm.efforts_for('gpt-5.5') == ['low', 'medium', 'high', 'xhigh'],
     cm.efforts_for('gpt-5.5'),
 )
-verify(
+check(
     "so a rarer level is passed through: ultra maps to the model's top rung",
     cm.muc_cho('gpt-5.5', 'ultra') == 'xhigh',
 )
-verify(
+check(
     'minimal is known for the model that has it', cm.muc_cho('gpt-5.5-mini', 'minimal') == 'minimal'
 )
-verify(
+check(
     'a model without levels, or not in the cache, stays unknown',
     cm.efforts_for('no-levels') == []
     and cm.efforts_for('gpt-9') == []
@@ -88,46 +85,46 @@ verify(
 )
 
 cm._EFFORTS['gpt-5.5'] = ['low', 'high']
-verify(
+check(
     'the live model/list answer wins over the cache', cm.efforts_for('gpt-5.5') == ['low', 'high']
 )
 cm._EFFORTS.clear()
 
-earlier = CACHE_val.stat()
-text_val = CACHE_val.read_text(encoding='utf-8').replace('"xhigh"', '"xhigg"')
-CACHE_val.write_text(text_val, encoding='utf-8')
-os.utime(CACHE_val, ns=(earlier.st_atime_ns, earlier.st_mtime_ns))
-verify(
+before = CACHE.stat()
+text = CACHE.read_text(encoding='utf-8').replace('"xhigh"', '"xhigg"')
+CACHE.write_text(text, encoding='utf-8')
+os.utime(CACHE, ns=(before.st_atime_ns, before.st_mtime_ns))
+check(
     'an unchanged file (same mtime and size) is not parsed again',
     cm.efforts_for('gpt-5.5')[-1] == 'xhigh',
 )
-os.utime(CACHE_val, ns=(earlier.st_atime_ns, earlier.st_mtime_ns + 5_000_000_000))
-verify(
+os.utime(CACHE, ns=(before.st_atime_ns, before.st_mtime_ns + 5_000_000_000))
+check(
     'a changed file is read again',
     cm.efforts_for('gpt-5.5')[-1] == 'xhigg',
     cm.efforts_for('gpt-5.5'),
 )
 
-for caption, unparsed in (
+for label, raw in (
     ('half-written JSON', '{"models": [{"slug": "gpt-5.5", "supported_'),
     ('a list at the top', '[1, 2, 3]'),
     ('models not a list', '{"models": {"slug": "gpt-5.5"}}'),
     ('binary noise', '\x00\x01\x02'),
 ):
-    write_fn(None, unparsed)
-    st_val = CACHE_val.stat()
-    os.utime(CACHE_val, ns=(st_val.st_atime_ns, st_val.st_mtime_ns + 7_000_000_000))
+    write(None, raw)
+    stat = CACHE.stat()
+    os.utime(CACHE, ns=(stat.st_atime_ns, stat.st_mtime_ns + 7_000_000_000))
     try:
-        received = cm.efforts_for('gpt-5.5')
-        verify(f'{caption}: no ladder, no exception', received == [], received)
+        got = cm.efforts_for('gpt-5.5')
+        check(f'{label}: no ladder, no exception', got == [], got)
     except Exception as exc:  # noqa: BLE001
-        verify(f'{caption}: no ladder, no exception', False, f'{type(exc).__name__}: {exc}')
+        check(f'{label}: no ladder, no exception', False, f'{type(exc).__name__}: {exc}')
 
-CACHE_val.unlink()
-verify('the cache file removed: unknown again', cm.efforts_for('gpt-5.5') == [])
-os.environ['CODEX_HOME'] = str(base_dir / 'missing-folder')
-verify('a Codex home that does not exist: unknown, no exception', cm.efforts_for('gpt-5.5') == [])
+CACHE.unlink()
+check('the cache file removed: unknown again', cm.efforts_for('gpt-5.5') == [])
+os.environ['CODEX_HOME'] = str(HOME / 'missing-folder')
+check('a Codex home that does not exist: unknown, no exception', cm.efforts_for('gpt-5.5') == [])
 
-print('')
-print(f'RED {len(_breaks)}: ' + '; '.join(_breaks) if _breaks else 'GREEN: all passed')
-raise SystemExit(1 if _breaks else 0)
+print()
+print(f'RED {len(_fails)}: ' + '; '.join(_fails) if _fails else 'GREEN: all passed')
+sys.exit(1 if _fails else 0)

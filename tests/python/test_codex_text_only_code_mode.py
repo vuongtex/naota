@@ -15,9 +15,9 @@ class FakeCodex:
         self.profile, self.hub_turn, self.sandbox = 'naota', True, 'workspace-write'
 
 
-cc_val = team_engine.codex_text_only(FakeCodex())
+engine = team_engine.codex_text_only(FakeCodex())
 for feat in ('code_mode', 'code_mode_only', 'code_mode_host'):
-    assert f'features.{feat}=false' in cc_val.extra_config, (feat, cc_val.extra_config)
-assert 'features.code_mode=true' not in cc_val.extra_config, cc_val.extra_config
-assert cc_val.profile is None and not cc_val.hub_turn and cc_val.sandbox == 'read-only'
+    assert f'features.{feat}=false' in engine.extra_config, (feat, engine.extra_config)
+assert 'features.code_mode=true' not in engine.extra_config, engine.extra_config
+assert engine.profile is None and not engine.hub_turn and engine.sandbox == 'read-only'
 print('ALL PASS')

@@ -20,7 +20,11 @@ có `item.started` ở giây 8,8, `item.completed` ở giây 14.
 """
 
 import _paths  # noqa: F401
-import asyncio, json, sys, tempfile, time
+import asyncio
+import json
+import sys
+import tempfile
+import time
 
 import test_luot_chat_codex as harness  # dựng WebSocket giả + đẩy một lượt qua websocket_endpoint
 from claude_cli import CodexCLI
@@ -28,69 +32,69 @@ from claude_cli import CodexCLI
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
-    ...
+    pass
 
-_breaks = list()
+_fails = []
 
 
-def verify(name, predicate, specifics='') -> None:
-    print(('ok   ' if predicate else 'FAIL ') + name + ('' if predicate else f'  [{specifics!r}]'))
-    if not predicate:
-        _breaks.append(name)
+def check(name, cond, detail='') -> None:
+    print(('ok   ' if cond else 'FAIL ') + name + ('' if cond else f'  [{detail!r}]'))
+    if not cond:
+        _fails.append(name)
 
 
 # == 1. CodexCLI: progress tới trước khi bước xong ==
-cmd_val = {
+cmd = {
     'id': 'item_1',
     'type': 'command_execution',
     'command': 'npm install',
     'status': 'in_progress',
 }
-done_val = dict(cmd_val, status='completed', aggregated_output='added 312 packages')
-program_text = '\n'.join(
+done = dict(cmd, status='completed', aggregated_output='added 312 packages')
+script = '\n'.join(
     [
         'import json, time',
         f"print(json.dumps({json.dumps({'type': 'thread.started', 'thread_id': 't1'})}), flush=True)",
-        f"print(json.dumps({json.dumps({'type': 'item.started', 'item': cmd_val})}), flush=True)",
+        f"print(json.dumps({json.dumps({'type': 'item.started', 'item': cmd})}), flush=True)",
         'time.sleep(1.2)',
-        f"print(json.dumps({json.dumps({'type': 'item.completed', 'item': done_val})}), flush=True)",
+        f"print(json.dumps({json.dumps({'type': 'item.completed', 'item': done})}), flush=True)",
         f"print(json.dumps({json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': 'xong'}})}), flush=True)",
         f"print(json.dumps({json.dumps({'type': 'turn.completed', 'usage': {}})}), flush=True)",
     ]
 )
-cli_val = CodexCLI(cwd=tempfile.gettempdir())
-cli_val.cli_path = sys.executable
-cli_val._build_args = lambda: [sys.executable, '-c', program_text]
+cli = CodexCLI(cwd=tempfile.gettempdir())
+cli.cli_path = sys.executable
+cli._build_args = lambda: [sys.executable, '-c', script]
 
 
-async def _gom_fn():
-    t0_val, output = time.monotonic(), []
-    async for exc in cli_val.query('x'):
-        output.append((round(time.monotonic() - t0_val, 2), exc))
-    return output
+async def _gom():
+    started, out = time.monotonic(), []
+    async for ev in cli.query('x'):
+        out.append((round(time.monotonic() - started, 2), ev))
+    return out
 
 
-evs_val = asyncio.run(_gom_fn())
-loai = [exc['type'] for _, exc in evs_val]
-prog = [(tmv, exc) for tmv, exc in evs_val if exc['type'] == 'progress']
-tc = [(tmv, exc) for tmv, exc in evs_val if exc['type'] == 'tool_call']
-verify(
+evs = asyncio.run(_gom())
+loai = [ev['type'] for _, ev in evs]
+prog = [(ts, ev) for ts, ev in evs if ev['type'] == 'progress']
+tc = [(ts, ev) for ts, ev in evs if ev['type'] == 'tool_call']
+check(
     'Codex: item.started thành progress',
     len(prog) == 1 and prog[0][1]['name'] == 'command_execution',
     loai,
 )
-verify(
+check(
     'Codex: progress mang câu lệnh và id',
     bool(prog)
     and prog[0][1]['item'].get('command') == 'npm install'
     and prog[0][1]['id'] == 'item_1',
 )
-verify(
+check(
     'Codex: progress tới TRƯỚC lúc bước xong (không đợi lệnh chạy hết)',
     bool(prog) and bool(tc) and tc[0][0] - prog[0][0] >= 1.0,
-    [(tmv, exc['type']) for tmv, exc in evs_val],
+    [(ts, ev['type']) for ts, ev in evs],
 )
-verify(
+check(
     'Codex: tool_call lúc xong vẫn như cũ, kèm cùng id',
     len(tc) == 1 and tc[0][1]['name'] == 'command_execution' and tc[0][1]['id'] == 'item_1',
 )
@@ -134,59 +138,59 @@ class _CodexTienDo(harness._CodexGia):
 
 class _Patch:
     def __init__(self) -> None:
-        self._undo = list()
+        self._undo = []
 
     def setattr(self, obj, name, value) -> None:
         self._undo.append((obj, name, getattr(obj, name)))
         setattr(obj, name, value)
 
     def undo(self) -> None:
-        for obj, name, prior in reversed(self._undo):
-            setattr(obj, name, prior)
+        for obj, name, old in reversed(self._undo):
+            setattr(obj, name, old)
 
 
 harness._CodexGia = _CodexTienDo
-mapping = _Patch()
+patcher = _Patch()
 try:
     import pathlib
 
-    sock, _repo = harness._chay_mot_luot(
-        mapping, pathlib.Path(tempfile.mkdtemp(prefix='naota-codex-td-'))
+    sock, _store = harness._chay_mot_luot(
+        patcher, pathlib.Path(tempfile.mkdtemp(prefix='naota-codex-td-'))
     )
 finally:
-    mapping.undo()
-khung_val = [
-    (gen_item.get('type'), gen_item.get('tool') or gen_item.get('content'))
-    for gen_item in sock.sent
-    if gen_item.get('type') in ('tool_call', 'tool_result')
+    patcher.undo()
+khung = [
+    (frame.get('type'), frame.get('tool') or frame.get('content'))
+    for frame in sock.sent
+    if frame.get('type') in ('tool_call', 'tool_result')
 ]
-verify(
+check(
     'web: bước bắt đầu thành tool_call, xong thành tool_result, không bước đôi',
-    khung_val[:2] == [('tool_call', 'command_execution'), ('tool_result', 'added 312 packages')],
-    khung_val,
+    khung[:2] == [('tool_call', 'command_execution'), ('tool_result', 'added 312 packages')],
+    khung,
 )
-verify(
+check(
     'web: bước không có item.started vẫn hiện một tool_call',
-    khung_val[2:] == [('tool_call', 'pos_statistics')],
-    khung_val,
+    khung[2:] == [('tool_call', 'pos_statistics')],
+    khung,
 )
-initial = next((gen_item for gen_item in sock.sent if gen_item.get('type') == 'tool_call'), {})
-verify(
+first = next((frame for frame in sock.sent if frame.get('type') == 'tool_call'), {})
+check(
     'web: bước đang chạy có chi tiết câu lệnh cho chip',
-    'npm install' in str(initial.get('detail') or ''),
-    initial,
+    'npm install' in str(first.get('detail') or ''),
+    first,
 )
-verify(
+check(
     'web: lượt vẫn chạy trọn',
     any(
-        gen_item.get('type') == 'response' and gen_item.get('content') == 'Xong rồi anh.'
-        for gen_item in sock.sent
+        frame.get('type') == 'response' and frame.get('content') == 'Xong rồi anh.'
+        for frame in sock.sent
     )
-    and not [gen_item for gen_item in sock.sent if gen_item.get('type') == 'error'],
+    and not [frame for frame in sock.sent if frame.get('type') == 'error'],
 )
 
-print('')
-if _breaks:
-    print(f'ĐỎ {len(_breaks)} mục: ' + ', '.join(_breaks))
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'ĐỎ {len(_fails)} mục: ' + ', '.join(_fails))
+    sys.exit(1)
 print('Tất cả xanh.')

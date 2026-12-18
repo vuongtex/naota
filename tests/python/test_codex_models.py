@@ -7,35 +7,38 @@ Không chạy Codex thật và không chạm mạng.
 """
 
 import _paths  # noqa: F401
-import json, sys
+import json
+import sys
 
 import codex_models as cm  # noqa: E402
 
 
-_breaks = list()
+_fails = []
 
 
-def verify(label, predicate) -> None:
-    print(('ok   ' if predicate else 'FAIL ') + label)
-    if not predicate:
-        _breaks.append(label)
+def check(name, cond) -> None:
+    print(('ok   ' if cond else 'FAIL ') + name)
+    if not cond:
+        _fails.append(name)
 
 
 class _Input:
     def __init__(self) -> None:
-        self.lines = list()
+        self.lines = []
 
     def write(self, value) -> None:
         self.lines.append(value)
 
-    def flush(self) -> None: ...
+    def flush(self) -> None:
+        pass
 
-    def close(self) -> None: ...
+    def close(self) -> None:
+        pass
 
 
 class _Output:
     def __init__(self, messages) -> None:
-        self.lines = iter(json.dumps(xval) + '\n' for xval in messages)
+        self.lines = iter(json.dumps(line) + '\n' for line in messages)
 
     def readline(self):
         return next(self.lines, '')
@@ -60,13 +63,13 @@ class _Proc:
         self.returncode = -9
 
 
-spawned_val = dict()
+spawned = {}
 
 
-def _stub_popen(argv, **kwargs):
-    spawned_val['argv'] = argv
-    spawned_val['kwargs'] = kwargs
-    process_handle = _Proc(
+def _fake_popen(argv, **kwargs):
+    spawned['argv'] = argv
+    spawned['kwargs'] = kwargs
+    proc = _Proc(
         [
             {'id': 0, 'result': {'userAgent': 'Codex/test'}},
             {'method': 'notice', 'params': {}},
@@ -99,43 +102,43 @@ def _stub_popen(argv, **kwargs):
             },
         ]
     )
-    spawned_val['proc'] = process_handle
-    return process_handle
+    spawned['proc'] = proc
+    return proc
 
 
-outcome = cm.list_models(timeout=2, cli_path='codex-test', popen_factory=_stub_popen)
-verify('spawn đúng app-server', spawned_val['argv'] == ['codex-test', 'app-server'])
-verify('default live được đưa lên đầu', outcome['models'] == ['gpt-new', 'gpt-old'])
-verify('không lộ model hidden hoặc trùng', 'gpt-hidden' not in outcome['models'])
-verify(
+result = cm.list_models(timeout=2, cli_path='codex-test', popen_factory=_fake_popen)
+check('spawn đúng app-server', spawned['argv'] == ['codex-test', 'app-server'])
+check('default live được đưa lên đầu', result['models'] == ['gpt-new', 'gpt-old'])
+check('không lộ model hidden hoặc trùng', 'gpt-hidden' not in result['models'])
+check(
     'giữ metadata effort từ Codex',
-    outcome['items'][0]['supported_reasoning_efforts'] == ['low', 'max'],
+    result['items'][0]['supported_reasoning_efforts'] == ['low', 'max'],
 )
-verify(
+check(
     'trả nguồn và default rõ ràng',
-    outcome['source'] == 'codex-app-server' and outcome['default_model'] == 'gpt-new',
+    result['source'] == 'codex-app-server' and result['default_model'] == 'gpt-new',
 )
 
-dispatched = [json.loads(xval) for xval in spawned_val['proc'].stdin.lines]
-verify(
+sent = [json.loads(line) for line in spawned['proc'].stdin.lines]
+check(
     'handshake initialize trước model/list',
-    [xval.get('method') for xval in dispatched] == ['initialize', 'initialized', 'model/list'],
+    [line.get('method') for line in sent] == ['initialize', 'initialized', 'model/list'],
 )
-verify(
+check(
     'picker chỉ hỏi model đang hiển thị',
-    dispatched[-1]['params']['includeHidden'] is False and dispatched[-1]['params']['limit'] == 100,
+    sent[-1]['params']['includeHidden'] is False and sent[-1]['params']['limit'] == 100,
 )
-verify('subprocess luôn được dừng', spawned_val['proc'].returncode == 0)
+check('subprocess luôn được dừng', spawned['proc'].returncode == 0)
 
-broken = cm.list_models(
+bad = cm.list_models(
     timeout=2,
     cli_path='codex-test',
     popen_factory=lambda *a, **k: _Proc([{'id': 0, 'error': {'message': 'old CLI'}}]),
 )
-verify('CLI cũ/lỗi trả None để caller fallback', broken is None)
+check('CLI cũ/lỗi trả None để caller fallback', bad is None)
 
-print('')
-if _breaks:
-    print(f'{len(_breaks)} test HỎNG: ' + ', '.join(_breaks))
-    raise SystemExit(1)
+print()
+if _fails:
+    print(f'{len(_fails)} test HỎNG: ' + ', '.join(_fails))
+    sys.exit(1)
 print('Tất cả test codex_models đã qua.')
