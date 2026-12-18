@@ -113,7 +113,7 @@ for rel, needle in (
     ),
     (
         'server/self_improve.py',
-        'memory_control.background_writer(self.deps.brain_root(brain), loop.get("mode")',
+        "memory_control.background_writer(\n                    self.deps.brain_root(brain), loop.get('mode')",
     ),
 ):
     check(
