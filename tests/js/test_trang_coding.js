@@ -332,11 +332,11 @@ check(
 );
 check(
   'hộp duyệt đứng trên chính endpoint /browse đã có, không đẻ endpoint mới',
-  /fetch\("\/browse\?/.test(FP_MA),
+  /fetch\(\s*'\/browse\?/.test(FP_MA),
 );
 check(
   'and asks for md=0: picking a code folder must not count .md files',
-  /md=" \+ \(o\.demMd \? "1" : "0"\)/.test(FP_MA) && /demMd: false/.test(CF),
+  /var countFlag = opts\.demMd \? '1' : '0'/.test(FP_MA) && /'\/browse\?md=' \+ countFlag/.test(FP_MA) && /demMd: false/.test(CF),
 );
 check(
   'server có đường md=0 và báo thư mục nào là repo git',
@@ -358,14 +358,14 @@ check(
 );
 check(
   'bấm lên trên và bấm vào thư mục con đều duyệt tiếp',
-  /duyet\(d\.parent\)/.test(FP_MA) && /duyet\(x\.path\)/.test(FP_MA),
+  /navigate\(parent\)/.test(FP_MA) && /navigate\(entry\.path\)/.test(FP_MA),
 );
-check('vẫn dán được đường dẫn dài rồi Enter', /fp-go/.test(FP_MA) && /key !== "Enter"/.test(FP_MA));
+check('vẫn dán được đường dẫn dài rồi Enter', /fp-go/.test(FP_MA) && /key !== 'Enter'/.test(FP_MA));
 check(
   'a pin error shows IN the picker and keeps it open',
   /chon: function \(p\) \{ return (?:pin|pinTo)\(p\); \}/.test(CF) &&
     /return \(d && d\.error\) \|\| tw\("cp\.pin_failed"\)/.test(CF) &&
-    /if \(loi\) \{ mach\(loi, true\); return; \}/.test(FP_MA),
+    /if \(problem\) \{\s*setHint\(problem, true\);\s*\} else \{\s*close\(\);/.test(FP_MA),
 );
 check(
   'chữ của hộp duyệt có ở cả hai từ điển',
@@ -375,11 +375,12 @@ check(
 // ẩn, nên hộp hiện ra TRỐNG TRƠN và người dùng lại phải gõ tay đường dẫn (đã được báo).
 check(
   'chưa gắn gì thì hộp mở ở màn ĐIỂM XUẤT PHÁT, không đổ thẳng vào thư mục nhà',
-  /function veDiem\(\)/.test(FP_MA) && /return p \? taiThuMuc\(p\) : veDiem\(\)/.test(FP_MA),
+  /function showStarts\(\)/.test(FP_MA) &&
+    /if \(!target\) return showStarts\(\);\s*return browseFolder\(target\);/.test(FP_MA),
 );
 check(
   'điểm xuất phát lấy từ server, có brain đang mở',
-  /fetch\("\/browse\/starts\?brain=/.test(FP_MA) && /brain: brain\(\)/.test(CD_MA),
+  /fetch\('\/browse\/starts\?brain='/.test(FP_MA) && /brain: brain\(\)/.test(CD_MA),
 );
 check(
   'server trả điểm xuất phát: bộ não, thư mục chứa các bộ não, thư mục nhà',
@@ -403,7 +404,7 @@ check(
 );
 check(
   'không lấy được điểm nào thì vẫn duyệt thư mục nhà như bản trước',
-  /if \(!ds2\.length\) return taiThuMuc\(""\)/.test(FP_MA),
+  /if \(starts\.length === 0\) return browseFolder\(''\)/.test(FP_MA),
 );
 check('có đường VỀ màn điểm xuất phát khi đã duyệt sâu', /data-nha/.test(FP_MA));
 check(
