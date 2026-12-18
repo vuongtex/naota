@@ -111,7 +111,7 @@ check(
     items[0].get('service_tiers') == ['priority'] and items[1].get('service_tiers') == [],
     items,
 )
-codex_models._nho_tiers(items)
+codex_models._remember_tiers(items)
 check(
     'tiers_for reads the cache',
     codex_models.tiers_for('gpt-x') == ['priority'] and codex_models.tiers_for('gpt-y') == [],
