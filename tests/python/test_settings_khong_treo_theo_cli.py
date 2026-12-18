@@ -146,7 +146,12 @@ with fake_agy_probe(crashing_probe):
 # Reading the source is enough here (importing main.py is heavy): the risk to guard is someone
 # switching auth_status_nen back to auth_status inside _providers_view, and a text check sees that.
 main_py = server_source('main.py')
-providers_view = main_py.split('def _providers_view', 1)[1].split('\ndef ', 1)[0]
+# _providers_view reads sign-in state through its helpers _card_signed_in and _card_extras, which sit
+# right above it, so the span checked runs from the first helper to the end of _providers_view.
+providers_view = main_py[main_py.index('def _card_signed_in(') :]
+providers_view = providers_view[: providers_view.index('def _providers_view')] + (
+    providers_view.split('def _providers_view', 1)[1].split('\ndef ', 1)[0]
+)
 check(
     'CANARY: _providers_view chỉ dùng auth_status_nen cho agy, không gọi bản chặn',
     'antigravity_cli.auth_status_nen()' in providers_view

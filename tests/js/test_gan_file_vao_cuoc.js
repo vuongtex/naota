@@ -179,7 +179,7 @@ check(
 // Đường dẫn rỗng giải ra chính thư mục trần, mà thư mục thì "có tồn tại": it stays refused (`if rel and ...`).
 check(
   'a file or a real folder is taken, the empty path (the ceiling itself) is not',
-  /if rel and target\.is_dir\(\):\n\s+return rel \+ "\/", target\.name, True\n\s+if target\.is_file\(\):/.test(
+  /if rel and target\.is_dir\(\):\n\s+return f"\{rel\}\/", target\.name, True\n\s+if not target\.is_file\(\):/.test(
     targetPY,
   ),
 );
@@ -210,7 +210,7 @@ check(
 check(
   'có khối tài liệu của cuộc ghép vào system prompt',
   /def _session_block\(session_id: str\) -> str:/.test(PY) &&
-    /base \+= _session_block\(session_id\)/.test(PY),
+    /prompt = _append_optional\(prompt, _session_block, session_id\)/.test(PY),
 );
 // Hai khối chép đôi thì trần token trôi lệch, mà trần trôi lệch là kiểu hỏng không ai thấy
 // cho tới lúc hoá đơn hoặc lỗi quá hạn mức xuất hiện.
