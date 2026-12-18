@@ -1,18 +1,21 @@
-"""What a chat turn did to the brain's memory, shown under the answer.
+"""Show under an answer what a chat turn did to the brain's memory.
 
-The memory list left the settings column; memory is handled in chat. Two things keep that honest:
+Memory is no longer listed in the settings column; it is managed from chat. Two checks keep that
+trustworthy:
 
-- **A receipt.** A turn that saved, changed or forgot a memory gets one small line under the answer: "Đã nhớ: ... ·
-  Hoàn tác". People see what Naota keeps at the moment it keeps it, and undo it with one tap. The line is a hidden
-  block (`<!-- NAOTA_NHO: {...} -->`) in a message stored through `push_to_chat`, so a refresh draws it again
-  (dashboard/chat-nho.js).
-- **No empty claims.** An answer that says "đã nhớ", "đã quên", "đã thu hồi" while nothing changed in the brain's
-  memory and no memory tool wrote anything gets one line of fact under it, the same way an empty "xong em báo" does
-  (`background_status`). Weak models say "done" without calling the tool; this catches it.
+- **A receipt.** When a turn saves, changes or forgets a memory, one short line appears under the
+  answer ("Đã nhớ: ... · Hoàn tác"), so the owner sees what Naota keeps right when it keeps it and
+  can undo it with one tap. The line is a hidden block (`<!-- NAOTA_NHO: {...} -->`) inside a
+  message stored by `push_to_chat`, so a refresh draws it again (dashboard/chat-nho.js).
+- **No hollow claims.** An answer saying "đã nhớ", "đã quên" or "đã thu hồi" while the memory did
+  not change and no memory tool wrote anything gets one factual line underneath, just like a hollow
+  "xong em báo" (`background_status`). Weak models report success without calling the tool.
 
-The truth comes from the files: a snapshot of `memory/` before the turn and one after. `memory_control.note_change`
-covers what lives outside those files (agent lessons in the lesson store).
+The files are the source of truth: one snapshot of `memory/` before the turn, one after.
+`memory_control.note_change` covers writes kept outside those files (agent lessons in the lesson
+store).
 """
+
 from __future__ import annotations
 
 import json
@@ -28,165 +31,198 @@ import lexicon
 import localefmt
 import memory_control as MC
 
-SKIP_DIRS = ("conversations", "runs")      # chat logs and run logs change every turn: not memory
+SKIP_DIRS = ('conversations', 'runs')  # chat and run logs change every turn and are not memory
 MAX_ITEMS = 5
+
+_FACTS = 'facts/'
+_KEPT_SUFFIXES = ('.md', '.json')
+_ACTS = ('new', 'updated', 'forgot')
+_FIELD_MAX = 120
+_CHAT_SOURCE_ID = re.compile(r'\(([0-9A-Za-z_-]{6,})\)\s*$')
 
 
 def _walk(mem: Path):
+    """(relative posix path, path) of every memory file, skipping the log folders."""
     if not mem.is_dir():
         return
-    # os.walk with the skipped folders pruned: rglob stepped into conversations/ (one log a day, forever) and stat-ed
-    # every file only to drop it, which on a synced drive is the slow part.
-    for dirpath, dirnames, filenames in os.walk(mem):
-        base = Path(dirpath)
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
-        for name in sorted(filenames):
-            p = base / name
-            if p.suffix not in (".md", ".json") or not p.is_file():
-                continue
-            yield p.relative_to(mem).as_posix(), p
+    # Pruning os.walk avoids what rglob did: descend into conversations/ (a log per day, forever)
+    # and stat every file just to discard it, which is the slow part on a synced drive.
+    for folder, subfolders, names in os.walk(mem):
+        subfolders[:] = sorted(sub for sub in subfolders if sub not in SKIP_DIRS)
+        here = Path(folder)
+        for name in sorted(names):
+            path = here / name
+            if path.suffix in _KEPT_SUFFIXES and path.is_file():
+                yield path.relative_to(mem).as_posix(), path
+
+
+def _mtimes(mem: Path, only_facts: bool = False) -> Dict[str, int]:
+    stamps = {}
+    for rel, path in _walk(mem):
+        if only_facts and not _is_fact(rel):
+            continue
+        try:
+            stamps[rel] = path.stat().st_mtime_ns
+        except OSError:
+            pass
+    return stamps
+
+
+def _is_fact(rel: str) -> bool:
+    return rel.startswith(_FACTS) and rel.endswith('.md')
+
+
+def _slug_of(rel: str) -> str:
+    return rel[len(_FACTS) : -len('.md')]
 
 
 def snapshot(mem_dir) -> dict:
-    """{files: {relpath: mtime}, t0}. Cheap: one stat per file of the memory folder."""
+    """{files: {relpath: mtime}, titles, t0}; cheap, one stat per memory file."""
     mem = Path(mem_dir)
-    files = {}
-    for rel, p in _walk(mem):
-        try:
-            files[rel] = p.stat().st_mtime_ns
-        except OSError:
-            continue
-    titles = MC._index_titles(mem)
-    return {"files": files, "titles": titles, "t0": time.time()}
+    return {'files': _mtimes(mem), 'titles': MC._index_titles(mem), 't0': time.time()}
 
 
 def _title(mem: Path, slug: str, titles: Dict[str, str]) -> str:
-    if titles.get(slug):
-        return titles[slug]
+    known = titles.get(slug)
+    if known:
+        return known
     try:
-        _meta, body = MC._split((mem / "facts" / f"{slug}.md").read_text(encoding="utf-8"))
-        first = next((ln.strip() for ln in body.splitlines() if ln.strip()), "")
-        return first[:80] or slug
+        text = (mem / 'facts' / f'{slug}.md').read_text(encoding='utf-8')
     except OSError:
         return slug
+    body = MC._split(text)[1]
+    for line in body.splitlines():
+        if line.strip():
+            return line.strip()[:80] or slug
+    return slug
 
 
 def _someone_elses(mem: Path, rel: str, mtime_ns: int, chat: str) -> bool:
-    """A memory another chat or background work wrote while this turn ran (the receipt
-    listed memories other chats had just saved). Its `source` names its chat ("chat <date> (<first 8 of the id>)");
-    one with no source counts as someone else's when a background writer of the brain ran as it changed."""
+    """True for a memory written by another chat or by background work while this turn ran.
+
+    Its `source` names the chat it came from ("chat <date> (<first 8 of the id>)"). A memory with
+    no such source counts as someone else's when a background writer of the brain ran as it changed.
+    """
     try:
-        meta = MC._read((mem / rel).read_text(encoding="utf-8"))[0] or {}
+        meta = MC._read((mem / rel).read_text(encoding='utf-8'))[0] or {}
     except (OSError, ValueError):
         meta = {}
-    src = str(meta.get("source") or "")
-    m = re.search(r"\(([0-9A-Za-z_-]{6,})\)\s*$", src) if src.startswith("chat ") else None
-    if m and chat:
-        return not str(chat).startswith(m.group(1))
+    source = str(meta.get('source') or '')
+    found = _CHAT_SOURCE_ID.search(source) if source.startswith('chat ') else None
+    if found and chat:
+        return not str(chat).startswith(found.group(1))
     try:
         return bool(MC.background_at(str(mem), mtime_ns / 1e9))
-    except Exception:  # noqa: BLE001 - unknown means "this turn's": the old behaviour
+    except Exception:  # noqa: BLE001 - unknown is treated as this turn's, as before
         return False
 
 
-def facts_diff(snap: Optional[dict], mem_dir, chat: str = "") -> List[dict]:
-    """Memories saved (new), changed (updated) or forgotten during the turn: [{slug, title, act}]. `chat`: this turn's
-    chat id, so a memory another chat wrote meanwhile is not listed as this turn's."""
+def facts_diff(snap: Optional[dict], mem_dir, chat: str = '') -> List[dict]:
+    """Memories saved (new), changed (updated) or forgotten during the turn: [{slug, title, act}].
+
+    `chat` is this turn's chat id, so a memory some other chat wrote meanwhile is not listed.
+    """
     if not snap:
         return []
     mem = Path(mem_dir)
-    before = {k: v for k, v in snap.get("files", {}).items() if k.startswith("facts/") and k.endswith(".md")}
-    now = {}
-    for rel, p in _walk(mem):
-        if rel.startswith("facts/") and rel.endswith(".md"):
-            try:
-                now[rel] = p.stat().st_mtime_ns
-            except OSError:
-                continue
+    before = {rel: stamp for rel, stamp in snap.get('files', {}).items() if _is_fact(rel)}
+    after = _mtimes(mem, only_facts=True)
     titles = MC._index_titles(mem)
-    out = []
-    for rel in sorted(now):
-        slug = rel[len("facts/"):-3]
-        if (rel not in before or now[rel] != before[rel]) and _someone_elses(mem, rel, now[rel], chat):
+    items = []
+    for rel in sorted(after):
+        if rel in before and after[rel] == before[rel]:
             continue
-        if rel not in before:
-            out.append({"slug": slug, "title": _title(mem, slug, titles), "act": "new"})
-        elif now[rel] != before[rel]:
-            out.append({"slug": slug, "title": _title(mem, slug, titles), "act": "updated"})
-    for rel in sorted(set(before) - set(now)):
-        slug = rel[len("facts/"):-3]
-        out.append({"slug": slug, "title": (snap.get("titles") or {}).get(slug) or slug, "act": "forgot"})
-    return out[:MAX_ITEMS]
+        if _someone_elses(mem, rel, after[rel], chat):
+            continue
+        slug = _slug_of(rel)
+        act = 'updated' if rel in before else 'new'
+        items.append({'slug': slug, 'title': _title(mem, slug, titles), 'act': act})
+    old_titles = snap.get('titles') or {}
+    for rel in sorted(set(before) - set(after)):
+        slug = _slug_of(rel)
+        items.append({'slug': slug, 'title': old_titles.get(slug) or slug, 'act': 'forgot'})
+    return items[:MAX_ITEMS]
 
 
 def changed(snap: Optional[dict], mem_dir) -> bool:
-    """Anything in the brain's memory changed during the turn (files, or a write noted by the memory tools)."""
+    """Whether anything in the memory changed during the turn (files, or a write the tools noted)."""
     if not snap:
-        return True        # no snapshot: cannot tell, so never accuse
+        return True  # without a snapshot nothing can be proven, so never accuse
     mem = Path(mem_dir)
-    now = {}
-    for rel, p in _walk(mem):
-        try:
-            now[rel] = p.stat().st_mtime_ns
-        except OSError:
-            continue
-    if now != snap.get("files", {}):
+    if _mtimes(mem) != snap.get('files', {}):
         return True
-    return MC.changed_since(mem, float(snap.get("t0") or 0))
+    return MC.changed_since(mem, float(snap.get('t0') or 0))
 
 
-# ── the receipt ───────────────────────────────────────────────────────────────
+# ---- the receipt ----
+
 
 def receipt_block(items: List[dict], brain_key: str) -> str:
-    gon = [{"slug": str(i.get("slug") or "")[:120], "title": str(i.get("title") or "")[:120],
-            "act": i.get("act") if i.get("act") in ("new", "updated", "forgot") else "updated"} for i in items]
-    data = {"brain": str(brain_key or ""), "items": gon}
-    return "<!-- NAOTA_NHO: " + json.dumps(data, ensure_ascii=False).replace("-->", "- ->") + " -->"
+    entries = []
+    for item in items:
+        act = item.get('act')
+        entries.append(
+            {
+                'slug': str(item.get('slug') or '')[:_FIELD_MAX],
+                'title': str(item.get('title') or '')[:_FIELD_MAX],
+                'act': act if act in _ACTS else 'updated',
+            }
+        )
+    payload = json.dumps({'brain': str(brain_key or ''), 'items': entries}, ensure_ascii=False)
+    # A literal "-->" inside the JSON would end the HTML comment early.
+    return '<!-- NAOTA_NHO: ' + payload.replace('-->', '- ->') + ' -->'
 
 
 def receipt_text(items: List[dict]) -> str:
-    """Plain line under the hidden block: what a channel without the block (or a screen reader) shows."""
-    parts = []
-    for i in items:
-        if i.get("act") == "new":
-            parts.append(localefmt.chu("Đã nhớ: ", "Remembered: ") + str(i.get("title") or ""))
-        elif i.get("act") == "forgot":
-            parts.append(localefmt.chu("Đã quên: ", "Forgot: ") + str(i.get("title") or ""))
+    """The visible line under the hidden block, for channels without it and for screen readers."""
+    lines = []
+    for item in items:
+        act = item.get('act')
+        if act == 'new':
+            label = localefmt.chu('Đã nhớ: ', 'Remembered: ')
+        elif act == 'forgot':
+            label = localefmt.chu('Đã quên: ', 'Forgot: ')
         else:
-            parts.append(localefmt.chu("Đã cập nhật: ", "Updated: ") + str(i.get("title") or ""))
-    return " · ".join(parts)
+            label = localefmt.chu('Đã cập nhật: ', 'Updated: ')
+        lines.append(label + str(item.get('title') or ''))
+    return ' · '.join(lines)
 
 
-# ── empty claims ──────────────────────────────────────────────────────────────
+# ---- hollow claims ----
+
 
 def _patterns(text: str):
-    lex = lexicon.get(lang_registry.chuan_hoa("") or lang_mod.detect(text or "")[0])
-    if lex is not None:
-        return lex.MEMORY_CLAIM
-    out = []
-    for ma in lexicon.ma_list():
-        mod = lexicon.get(ma)
-        if mod is not None:
-            out.extend(mod.MEMORY_CLAIM)
-    return tuple(out)
+    language = lang_registry.chuan_hoa('') or lang_mod.detect(text or '')[0]
+    chosen = lexicon.get(language)
+    if chosen is not None:
+        return chosen.MEMORY_CLAIM
+    merged = []
+    for code in lexicon.ma_list():
+        module = lexicon.get(code)
+        if module is not None:
+            merged.extend(module.MEMORY_CLAIM)
+    return tuple(merged)
 
 
 def detect_claim(text: str) -> str:
-    """Name of the "I remembered / forgot / revoked it" pattern in an answer, or ""."""
-    import background_status as BS   # same normalisation and code stripping as the empty-promise check
-    raw = str(text or "")
+    """Name of the "I remembered / forgot / revoked it" pattern found in an answer, or ""."""
+    import background_status as BS  # same normalising and code stripping as the promise check
+
+    raw = str(text or '')
     if not raw.strip():
-        return ""
-    norm = BS._norm(BS._INLINE_CODE.sub(" ", BS._CODE_FENCE.sub(" ", raw)))
+        return ''
+    without_code = BS._INLINE_CODE.sub(' ', BS._CODE_FENCE.sub(' ', raw))
+    normalised = BS._norm(without_code)
     for name, pattern in _patterns(raw):
-        if pattern.search(norm):
+        if pattern.search(normalised):
             return name
-    return ""
+    return ''
 
 
 def claim_note() -> str:
     return localefmt.chu(
-        "⚠ Câu trả lời trên nói đã nhớ hoặc đã quên, nhưng trí nhớ của brain này không đổi gì. Nhắn lại "
-        "\"nhớ giúp: ...\" hoặc \"quên ...\" để làm thật.",
-        "⚠ I just said I remembered or forgot something, but this brain's memory did not change. Say \"remember: ...\" "
-        "or \"forget ...\" again and I will really do it.")
+        '⚠ Câu trả lời trên nói đã nhớ hoặc đã quên, nhưng trí nhớ của brain này không đổi gì. Nhắn lại '
+        '"nhớ giúp: ..." hoặc "quên ..." để làm thật.',
+        "⚠ I just said I remembered or forgot something, but this brain's memory did not change. "
+        'Say "remember: ..." or "forget ..." again and I will really do it.',
+    )
