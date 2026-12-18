@@ -1,96 +1,116 @@
-/* Ô tìm hội thoại ở cột trái không được để trình duyệt tự điền.
+/* The conversation search box in the left column must not be autofilled by the browser.
 
        node tests/js/test_chat_search_no_autofill.js
 
-   Lỗi: ô <input class="cside-search"> không có type, nên Chrome coi đó là ô tên
-   đăng nhập và tự điền tên đã lưu cho trang Naota. Ô tìm bắt sự kiện input, lọc danh sách theo
-   chữ đó, và mỗi dòng hiện đoạn trích chứa chữ ấy thay cho tên hội thoại. Người dùng không gõ
-   gì nên tưởng tên hội thoại bị hỏng.
+   The bug: <input class="cside-search"> had no type, so Chrome treated it as a username
+   field and filled in the login it had saved for the Naota site. The search box reacts
+   to input, filters the list by that text, and each row then shows a matching excerpt
+   in place of the conversation title. The user had typed nothing, so it looked as if
+   the conversation names were broken.
 
-   Sửa: ô mang type="search", autocomplete="off", tên riêng, cờ bỏ qua của các trình quản lý mật
-   khẩu; và handler xoá giá trị nếu ô đang ở trạng thái :autofill (lưới cuối, vì trình quản lý
-   mật khẩu của Chrome không nghe autocomplete="off"). */
+   The fix: the box gets type="search", autocomplete="off", its own name and the
+   opt-out flags that password managers honour; and the handler empties the value when
+   the box is in the :autofill state. That last step is the safety net, because Chrome's
+   own password manager ignores autocomplete="off". */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const SRC = fs.readFileSync(
+const sessionsUiJs = fs.readFileSync(
   path.join(__dirname, '..', '..', 'dashboard', 'sessions-ui.js'),
   'utf8',
 );
 
-let fails = [];
-function check(name, cond) {
-  console.log((cond ? 'ok   ' : 'FAIL ') + name);
-  if (!cond) fails.push(name);
+const failedChecks = [];
+function check(label, passed) {
+  console.log((passed ? 'ok   ' : 'FAIL ') + label);
+  if (!passed) failedChecks.push(label);
 }
 
-function grab(name) {
-  const start = SRC.indexOf('function ' + name + '(');
-  if (start < 0) return '';
-  let depth = 0,
-    i = SRC.indexOf('{', start);
-  for (; i < SRC.length; i++) {
-    if (SRC[i] === '{') depth++;
-    else if (SRC[i] === '}' && --depth === 0) break;
+// Return the full text of `function fnName(...) {...}` by counting braces, or '' if absent.
+function extractFunction(fnName) {
+  const from = sessionsUiJs.indexOf('function ' + fnName + '(');
+  if (from < 0) return '';
+  let nesting = 0;
+  let cursor = sessionsUiJs.indexOf('{', from);
+  while (cursor < sessionsUiJs.length) {
+    const char = sessionsUiJs[cursor];
+    if (char === '{') nesting++;
+    else if (char === '}' && --nesting === 0) break;
+    cursor++;
   }
-  return SRC.slice(start, i + 1);
+  return sessionsUiJs.slice(from, cursor + 1);
 }
 
-const ctx = {};
-vm.createContext(ctx);
-vm.runInContext(grab('chatSearchAttrs') + '\n' + grab('isAutofilled'), ctx);
-
-const attrs = ctx.chatSearchAttrs();
-check('ô tìm có type="search"', /\btype="search"/.test(attrs));
-check('ô tìm có autocomplete="off"', /\bautocomplete="off"/.test(attrs));
-check('ô tìm có name riêng, không giống tên đăng nhập', /\bname="naota-chat-q"/.test(attrs));
-check(
-  'có cờ bỏ qua của trình quản lý mật khẩu',
-  /data-lpignore="true"/.test(attrs) && /data-1p-ignore/.test(attrs),
+const sandbox = vm.createContext({});
+vm.runInContext(
+  extractFunction('chatSearchAttrs') + '\n' + extractFunction('isAutofilled'),
+  sandbox,
 );
 
-// Cả hai chỗ dựng ô tìm (trang Trò chuyện và cột lịch sử gọn của cộng sự) đều phải gắn bộ thuộc tính.
-const builds = SRC.match(/<input class="cside-search"[^\n]*/g) || [];
-check('có đủ hai chỗ dựng ô tìm', builds.length === 2);
+// The attribute string the search box is built with.
+const searchAttrs = sandbox.chatSearchAttrs();
+check('search box has type="search"', /\btype="search"/.test(searchAttrs));
+check('search box has autocomplete="off"', /\bautocomplete="off"/.test(searchAttrs));
 check(
-  'cả hai chỗ đều gắn chatSearchAttrs()',
-  builds.every((l) => l.includes('chatSearchAttrs()')),
+  'search box has its own name, unlike a login field',
+  /\bname="naota-chat-q"/.test(searchAttrs),
+);
+check(
+  'password-manager opt-out flags are present',
+  /data-lpignore="true"/.test(searchAttrs) && /data-1p-ignore/.test(searchAttrs),
 );
 
-// isAutofilled: nhận cả :autofill chuẩn lẫn :-webkit-autofill, và không ném lỗi khi trình duyệt
-// không hiểu một trong hai bộ chọn.
-function fakeEl(on) {
+// Both places that build a search box (the Chat page and the compact history column of
+// a teammate) must use that attribute set.
+const searchInputLines = sessionsUiJs.match(/<input class="cside-search"[^\n]*/g) || [];
+check('exactly two places build a search box', searchInputLines.length === 2);
+check(
+  'both of them insert chatSearchAttrs()',
+  searchInputLines.every((line) => line.includes('chatSearchAttrs()')),
+);
+
+// isAutofilled has to recognise both the standard :autofill and :-webkit-autofill, and
+// must not throw when the browser does not understand one of them.
+const knownSelectors = [':autofill', ':-webkit-autofill'];
+function fakeInput(matchingSelector) {
   return {
-    matches(sel) {
-      if (!["':autofill'", "':-webkit-autofill'"].includes("'" + sel + "'"))
-        throw new Error('bad selector');
-      if (sel === on) return true;
-      if (on === 'throw-std' && sel === ':autofill') throw new Error('unsupported');
+    matches(selector) {
+      if (!knownSelectors.includes(selector)) throw new Error('bad selector');
+      if (selector === matchingSelector) return true;
+      if (matchingSelector === 'throw-std' && selector === ':autofill') {
+        throw new Error('unsupported');
+      }
       return false;
     },
   };
 }
-check('nhận :autofill', ctx.isAutofilled(fakeEl(':autofill')) === true);
-check('nhận :-webkit-autofill', ctx.isAutofilled(fakeEl(':-webkit-autofill')) === true);
-check('ô người dùng gõ thì không coi là tự điền', ctx.isAutofilled(fakeEl(null)) === false);
+const autofillCases = [
+  ['detects :autofill', ':autofill', true],
+  ['detects :-webkit-autofill', ':-webkit-autofill', true],
+  ['a box the user typed in is not treated as autofilled', null, false],
+  ['a browser without :autofill support still does not throw', 'throw-std', false],
+];
+for (const [label, matchingSelector, expected] of autofillCases) {
+  check(label, sandbox.isAutofilled(fakeInput(matchingSelector)) === expected);
+}
+
+// The handler clears autofilled text before searching, and listens to change as well,
+// since Chrome fires both events when it autofills.
+const wiringSource = extractFunction('noiODoTimVaNutMoi');
 check(
-  'trình duyệt không hiểu :autofill vẫn không ném lỗi',
-  ctx.isAutofilled(fakeEl('throw-std')) === false,
+  'handler listens to both input and change',
+  /searchEl\.oninput = searchEl\.onchange = function/.test(wiringSource),
+);
+const clearOffset = wiringSource.indexOf('isAutofilled(searchEl)) searchEl.value = ""');
+const queryOffset = wiringSource.indexOf('var q = searchEl.value.trim()');
+check(
+  'autofilled text is cleared BEFORE the query is read',
+  clearOffset > 0 && queryOffset > clearOffset,
 );
 
-// Handler: xoá chữ tự điền trước khi tìm, và nghe cả change (Chrome phát cả hai khi tự điền).
-const wire = grab('noiODoTimVaNutMoi');
-check(
-  'handler nghe cả input lẫn change',
-  /searchEl\.oninput = searchEl\.onchange = function/.test(wire),
-);
-const iClear = wire.indexOf('isAutofilled(searchEl)) searchEl.value = ""');
-const iSearch = wire.indexOf('var q = searchEl.value.trim()');
-check('xoá chữ tự điền TRƯỚC khi đọc từ khoá để tìm', iClear > 0 && iSearch > iClear);
-
-if (fails.length) {
-  console.error('\n' + fails.length + ' FAIL');
+if (failedChecks.length) {
+  console.error('\n' + failedChecks.length + ' FAIL');
   process.exit(1);
 }
-console.log('\nOK - ô tìm hội thoại không bị trình duyệt tự điền');
+console.log('\nOK - conversation search box is safe from browser autofill');
