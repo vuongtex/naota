@@ -123,8 +123,8 @@ os.environ.pop('NAOTA_NAME')
 src = (ROOT / 'server' / 'routes' / 'domain.py').read_text(encoding='utf-8')
 check(
     '/domain/status returns suggested_domain only while no domain is set',
-    '"suggested_domain": suggested' in src
-    and 'if not custom and route_domain in ("", "localhost"):' in src,
+    "'suggested_domain': suggested" in src
+    and "if not custom and route_domain in ('', 'localhost'):" in src,
 )
 js = (ROOT / 'dashboard' / 'branding.js').read_text(encoding='utf-8')
 check(
@@ -140,7 +140,8 @@ check(
     'j.auto_url' in js and 'gw.state === "serving"' in js and 'brand.gw_wait_desc' in js,
 )
 check(
-    '/domain/status returns gateway and auto_url', '"gateway": gateway, "auto_url": auto_url' in src
+    '/domain/status returns gateway and auto_url',
+    "'gateway': gateway," in src and "'auto_url': auto_url," in src,
 )
 
 # ---- 3. the names the gateway serves, and its status file ----
