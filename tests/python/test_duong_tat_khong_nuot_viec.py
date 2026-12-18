@@ -2,10 +2,11 @@
 
     python tests/run.py duong_tat_khong_nuot_viec
 
-Ca thật đã đo được (đã đo trên một brain thật). Mức "Siêu tiết kiệm" là mặc định
-xuất xưởng tức `canary.allocation_basis_points = 10000`: MỌI lượt chat đều đi qua
-cổng này. Đường tắt cố ý không phát tool, không đọc ký ức, không đọc lịch sử hội thoại - nên
-mỗi lượt nó nhận nhầm là một lượt Naota trả lời như thể không có bộ não.
+Ca thật đã đo được (đã đo trên một brain thật). Mức "Siêu tiết kiệm" là mặc
+định xuất xưởng tức `canary.allocation_basis_points = 10000`: MỌI lượt chat
+đều đi qua cổng này. Đường tắt cố ý không phát tool, không đọc ký ức, không
+đọc lịch sử hội thoại - nên mỗi lượt nó nhận nhầm là một lượt Naota trả lời
+như thể không có bộ não.
 
 Ba lượt trong cùng một hội thoại, ba kiểu hỏng khác nhau, cùng một gốc:
 
@@ -21,9 +22,10 @@ Ba lượt trong cùng một hội thoại, ba kiểu hỏng khác nhau, cùng m
         -> resolver hard-filter kind `workflow`/`skill` khỏi `ranked`, nên điểm của chúng
            KHÔNG tới được cổng. Gọi đúng tên một workflow của chính mình vẫn đi tắt.
 
-Luật chốt ở đây: trỏ vào BỘ NÃO (dữ liệu, dự án, ghi chú), trỏ vào NĂNG LỰC CỦA NAOTA
-(workflow, skill, agent, plugin), hoặc trỏ vào LƯỢT TRƯỚC (câu nối) thì đi đường đầy đủ. Trả
-giá bằng token, không trả giá bằng một câu trả lời rỗng.
+Luật chốt ở đây: trỏ vào BỘ NÃO (dữ liệu, dự án, ghi chú), trỏ vào NĂNG LỰC
+CỦA NAOTA (workflow, skill, agent, plugin), hoặc trỏ vào LƯỢT TRƯỚC (câu
+nối) thì đi đường đầy đủ. Trả giá bằng token, không trả giá bằng một câu trả
+lời rỗng.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -68,8 +70,8 @@ def _settings(allocation=10_000):
 def _stack(tmp_path, workflows=(), skills=()):
     """Sổ đăng ký nạp workflow/skill TRƯỚC khi ghim revision vào trace.
 
-    Nạp sau thì `prepare` trả `registry_revision_changed` và ca kiểm chứng đi nhầm nhánh -
-    xanh vì lý do khác, không phải vì cổng làm đúng việc.
+    Nạp sau thì `prepare` trả `registry_revision_changed` và ca kiểm chứng
+    đi nhầm nhánh - xanh vì lý do khác, không phải vì cổng làm đúng việc.
     """
     settings = _settings()
     brain = tmp_path / 'brain'
@@ -88,7 +90,7 @@ def _stack(tmp_path, workflows=(), skills=()):
     return brain, registry, resolver, runtime, trace, canary
 
 
-# --- 1. Trỏ vào bộ não / năng lực của Naota thì không được đi tắt --------------------
+# == 1. Trỏ vào bộ não / năng lực của Naota thì không được đi tắt ==
 
 BAI_DUANMAU = (
     'viết cho tôi bài viết chuyên sâu với tiêu đề " Cà Phê Muối Là Gì? Tìm Hiểu Đặc Điểm Và '
@@ -116,7 +118,7 @@ def test_cau_tro_vao_bo_nao_va_nang_luc_khong_di_tat():
         assert not gate.classify(prompt, lang='en').eligible, prompt
 
 
-# --- 2. Câu nối tiếp lượt trước thì không được đi tắt --------------------------------
+# == 2. Câu nối tiếp lượt trước thì không được đi tắt ==
 
 
 def test_cau_noi_tiep_luot_truoc_khong_di_tat():
@@ -133,7 +135,7 @@ def test_cau_noi_tiep_luot_truoc_khong_di_tat():
         assert not gate.classify(prompt, lang='en').eligible, prompt
 
 
-# --- 3. Câu tự chứa thật thì VẪN đi tắt (không được siết quá tay) --------------------
+# == 3. Câu tự chứa thật thì VẪN đi tắt (không được siết quá tay) ==
 
 
 def test_cau_tu_chua_van_di_tat():
@@ -148,9 +150,9 @@ def test_cau_tu_chua_van_di_tat():
         assert gate.classify(prompt, lang='en').eligible, prompt
 
 
-# --- 4. Gọi đúng tên workflow/skill của chính mình thì phải nhường đường thường ------
+# == 4. Gọi đúng tên workflow/skill của chính mình thì phải nhường đường thường ==
 
-_WF = [
+_WORKFLOW = [
     {
         'slug': 'dat-tieu-de-hap-dan',
         'name': 'Đặt tiêu đề hấp dẫn',
@@ -161,7 +163,7 @@ _WF = [
 
 def test_resolver_bao_ra_diem_cua_thu_bi_hard_filter(tmp_path):
     """`ranked` không có workflow/skill, nên cổng phải đọc được điểm bị chặn ở chỗ khác."""
-    _brain, _reg, resolver, _rt, _tr, _cn = _stack(tmp_path, workflows=_WF)
+    _brain, _reg, resolver, _rt, _tr, _cn = _stack(tmp_path, workflows=_WORKFLOW)
     ra = resolver.resolve(
         'đặt tiêu đề hấp dẫn cho bài này',
         str(tmp_path / 'brain'),
@@ -174,11 +176,11 @@ def test_resolver_bao_ra_diem_cua_thu_bi_hard_filter(tmp_path):
 
 
 def test_goi_dung_ten_workflow_thi_khong_di_tat(tmp_path):
-    brain, _reg, _rs, _rt, trace, canary = _stack(tmp_path, workflows=_WF)
+    brain, _reg, _rs, _rt, trace, canary = _stack(tmp_path, workflows=_WORKFLOW)
     gate = FastIntentClassifier()
     objective = 'đặt tiêu đề hấp dẫn cho bài này'
-    # Câu này KHÔNG chứa từ khoá nào của cổng từ vựng - nếu nó tự bị DENY thì ca kiểm chứng
-    # không còn kiểm chứng tầng resolver nữa.
+    # Câu này KHÔNG chứa từ khoá nào của cổng từ vựng - nếu nó tự bị DENY
+    # thì ca kiểm chứng không còn kiểm chứng tầng resolver nữa.
     assert gate.classify(objective, lang='vi').eligible
     plan = canary.prepare(
         trace,

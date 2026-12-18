@@ -57,8 +57,9 @@ def _stack(tmp_path, settings=None):
     compiler = ContextCompiler(registry)
     runtime = ObserveRuntime(tmp_path / 'runtime', settings_reader=lambda: settings)
     trace = runtime.start_turn('session-alpha', str(brain), 'dashboard')
-    # ObserveRuntime singleton production lấy revision của registry production. Test stack dùng
-    # registry cô lập nên pin revision tương ứng vào trace trước admission.
+    # ObserveRuntime singleton production lấy revision của registry
+    # production. Test stack dùng registry cô lập nên pin revision tương ứng
+    # vào trace trước admission.
     trace.registry_revision = registry.revision(brain)
     canary = FastPathCanary(
         registry,
@@ -112,7 +113,9 @@ def test_canary_compiles_small_identity_capsule_and_pins_task(tmp_path):
     task = runtime.get_task(trace.task_id)
     assert task['execution_path'] == 'fast'
     assert task['canary_policy_version'] == 'test-fast-v1'
-    assert any(e['event_type'] == 'quota.admitted' for e in runtime.list_events(trace.task_id))
+    assert any(
+        error['event_type'] == 'quota.admitted' for error in runtime.list_events(trace.task_id)
+    )
 
     runtime.close()
     raw = (tmp_path / 'runtime' / 'runtime.db').read_bytes()
@@ -122,7 +125,7 @@ def test_canary_compiles_small_identity_capsule_and_pins_task(tmp_path):
 
 def test_fast_workload_reduces_total_input_not_just_one_prompt(tmp_path):
     settings = _settings(rolling_tpm=1_000_000)
-    brain, registry, runtime, first_trace, canary = _stack(tmp_path, settings)
+    brain, registry, runtime, initial_trace, canary = _stack(tmp_path, settings)
     prompts = (
         'Giải thích entropy là gì',
         'Viết cho anh 5 tiêu đề về học tập',
@@ -133,7 +136,7 @@ def test_fast_workload_reduces_total_input_not_just_one_prompt(tmp_path):
     fast_total = 0
     for index, prompt in enumerate(prompts):
         trace = (
-            first_trace
+            initial_trace
             if index == 0
             else runtime.start_turn(f'session-{index}', str(brain), 'dashboard')
         )
@@ -142,9 +145,9 @@ def test_fast_workload_reduces_total_input_not_just_one_prompt(tmp_path):
         assert plan.action == 'execute', (prompt, plan.reason)
         fast_total += plan.estimated_input_tokens
 
-    # Baseline dùng fixture TỔNG HỢP đã commit, không đọc brain thật: brains/ nằm
-    # trong .gitignore nên bản cũ luôn đỏ ở CI, và Phase 0 cấm benchmark chạm dữ
-    # liệu người dùng chưa redaction.
+    # Baseline dùng fixture TỔNG HỢP đã commit, không đọc brain thật:
+    # brains/ nằm trong .gitignore nên bản cũ luôn đỏ ở CI, và Phase 0 cấm
+    # benchmark chạm dữ liệu người dùng chưa redaction.
     legacy_system_chars = len((ROOT / 'CLAUDE.md').read_text(encoding='utf-8'))
     legacy_system_chars += len(
         (ROOT / 'tests' / 'fixtures' / 'legacy_memory_baseline.md').read_text(encoding='utf-8')
@@ -153,7 +156,7 @@ def test_fast_workload_reduces_total_input_not_just_one_prompt(tmp_path):
     assert fast_total < conservative_legacy_total * 0.25
 
 
-def test_tool_candidate_and_stale_registry_fall_back_before_model(tmp_path):
+def test_tool_candidate_and_stale_registry_fall_back_prior_model(tmp_path):
     brain, registry, runtime, trace, canary = _stack(tmp_path)
     registry.refresh_tools(
         brain,
@@ -235,18 +238,18 @@ def test_atomic_rolling_quota_admission_rejects_concurrent_overcommit(tmp_path):
         return runtime.admit_quota(trace, 'groq', 'm', 250, 50, 1000, 60)
 
     with ThreadPoolExecutor(max_workers=10) as pool:
-        results = list(pool.map(reserve, traces))
-    assert sum(x.allowed for x in results) == 3
-    assert all(x.reason in ('admitted', 'rolling_tpm') for x in results)
+        outcomes = list(pool.map(reserve, traces))
+    assert sum(x.allowed for x in outcomes) == 3
+    assert all(x.reason in ('admitted', 'rolling_tpm') for x in outcomes)
 
 
 def test_admission_accounts_for_recent_legacy_usage_too(tmp_path):
     """Bất biến: lượt legacy vừa đốt token thì canary phải thấy và trừ đi.
 
-    Từ khi có `quota_scheduler`, mức dùng THẬT đi qua `usage_store.record` chứ không còn
-    đọc từ bảng đặt chỗ nữa (bảng đó nay chỉ giữ phần ĐANG BAY, để khỏi đếm hai lần). Trong
-    production hai lời gọi luôn đi CẶP - có test riêng khoá chuyện đó - nên ở đây gọi đủ
-    cặp để đo đúng đường thật.
+    Từ khi có `quota_scheduler`, mức dùng THẬT đi qua `usage_store.record`
+    chứ không còn đọc từ bảng đặt chỗ nữa (bảng đó nay chỉ giữ phần ĐANG
+    BAY, để khỏi đếm hai lần). Trong production hai lời gọi luôn đi CẶP - có
+    test riêng khoá chuyện đó - nên ở đây gọi đủ cặp để đo đúng đường thật.
     """
     import quota_scheduler
     import usage_store
@@ -303,7 +306,7 @@ def test_phase5_schema_migrates_existing_shadow_database_in_place(tmp_path):
 def test_execution_path_is_pinned_even_if_rollout_config_changes(tmp_path):
     settings = _settings(allocation=0)
     brain, registry, runtime, trace, canary = _stack(tmp_path, settings)
-    first = canary.prepare(
+    initial = canary.prepare(
         trace,
         'Giải thích entropy là gì',
         str(brain),
@@ -322,9 +325,13 @@ def test_execution_path_is_pinned_even_if_rollout_config_changes(tmp_path):
         'llama-3.3',
         'api',
     )
-    assert first.execution_path == 'legacy'
+    assert initial.execution_path == 'legacy'
     assert second.execution_path == 'legacy'
-    events = [e for e in runtime.list_events(trace.task_id) if e['event_type'] == 'canary.decision']
+    events = [
+        error
+        for error in runtime.list_events(trace.task_id)
+        if error['event_type'] == 'canary.decision'
+    ]
     assert len(events) == 1
 
 
@@ -378,9 +385,9 @@ def test_phase5_defaults_remain_non_impacting():
 
 
 if __name__ == '__main__':
-    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không gọi pytest.
-    # Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 - test "xanh" mà chưa
-    # từng chạy một assertion nào.
+    # CI chạy TỪNG FILE như script (`python tests/python/test_x.py`), không
+    # gọi pytest. Thiếu block này thì file chỉ định nghĩa hàm rồi thoát 0 -
+    # test "xanh" mà chưa từng chạy một assertion nào.
     import sys
 
     try:

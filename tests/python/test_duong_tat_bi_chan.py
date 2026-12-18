@@ -2,20 +2,22 @@
 
     python tests/run.py duong_tat_bi_chan
 
-Lỗi đã gặp: chat không thấy chữ Tức thì, có chỗ không hiện gì. Hai
-triệu chứng, hai lỗi khác nhau, và cả hai đều KHÔNG lộ ra trên máy dev.
+Lỗi đã gặp: chat không thấy chữ Tức thì, có chỗ không hiện gì. Hai triệu
+chứng, hai lỗi khác nhau, và cả hai đều KHÔNG lộ ra trên máy dev.
 
-1. ĐƯỜNG TẮT BỊ CHẶN Ở MỌI LƯỢT. Cửa nhận lượt xét `candidate_count > 0` - số ứng viên dò
-   được bằng CHỮ, đếm TRƯỚC khi chấm điểm và TRƯỚC khi lọc quyền. Máy đấu vài trăm tool MCP
-   (Gmail, Drive, Lịch, quảng cáo...) thì gần như câu tiếng Việt nào cũng dò trúng vài tool
-   qua một từ chung, nên điều kiện đó ĐÚNG với mọi lượt và đường tắt không bao giờ chạy. Càng
-   đấu nhiều nguồn càng không tiết kiệm được - ngược hẳn thứ nó hứa. Máy dev có kho tool gần
-   như rỗng nên mọi test đều xanh trong khi máy thật đứng hình.
+1. ĐƯỜNG TẮT BỊ CHẶN Ở MỌI LƯỢT. Cửa nhận lượt xét `candidate_count > 0` -
+   số ứng viên dò được bằng CHỮ, đếm TRƯỚC khi chấm điểm và TRƯỚC khi lọc
+   quyền. Máy đấu vài trăm tool MCP (Gmail, Drive, Lịch, quảng cáo...) thì
+   gần như câu tiếng Việt nào cũng dò trúng vài tool qua một từ chung, nên
+   điều kiện đó ĐÚNG với mọi lượt và đường tắt không bao giờ chạy. Càng đấu
+   nhiều nguồn càng không tiết kiệm được - ngược hẳn thứ nó hứa. Máy dev có
+   kho tool gần như rỗng nên mọi test đều xanh trong khi máy thật đứng hình.
 
-2. NHIỀU NHÁNH TRẢ LỜI KHÔNG GẮN NHÃN. Dòng "chế độ + token" dưới câu trả lời do gói tin
+2. NHIỀU NHÁNH TRẢ LỜI KHÔNG GẮN NHÃN. Dòng "chế độ + token" dưới câu trả
+   lời do gói tin
    `response` mang theo, mà chỉ vài nhánh gắn nó. Nhánh gateway (nhắc hẹn), nhánh tra cứu,
-   nhánh từ chối vì vượt hạn mức... đều gửi câu trả lời trần - và người dùng thấy đúng cái
-   họ mô tả: có lượt hiện, có lượt không hiện gì.
+nhánh từ chối vì vượt hạn mức... đều gửi câu trả lời trần - và người dùng
+thấy đúng cái họ mô tả: có lượt hiện, có lượt không hiện gì.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
@@ -29,27 +31,28 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-duongtat-')
 import config as cfg  # noqa: E402
 import fast_path_runtime as fp  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond):
+def expect(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
 # ============================================================
 # 1. Cửa nhận lượt xét ĐIỂM, không xét số lần dò trúng chữ
 # ============================================================
 _pol = fp.CanaryPolicy.from_settings(cfg.read_settings())
-check('có ngưỡng điểm khớp', 0.0 < _pol.min_resolver_score <= 1.0)
-# Phải nằm trong settings.json để người vận hành chỉnh được. Mã có giá trị dự phòng, nên
-# thiếu khoá này thì hành vi vẫn đúng - chỉ có điều không ai tìm thấy nút mà vặn.
-check(
+expect('có ngưỡng điểm khớp', 0.0 < _pol.min_resolver_score <= 1.0)
+# Phải nằm trong settings.json để người vận hành chỉnh được. Mã có giá trị
+# dự phòng, nên thiếu khoá này thì hành vi vẫn đúng - chỉ có điều không ai
+# tìm thấy nút mà vặn.
+expect(
     'ngưỡng có mặt trong cấu hình mặc định để chỉnh được',
     'min_resolver_score' in ((cfg._DEFAULT['context_runtime'] or {}).get('canary') or {}),
 )
-check(
+expect(
     'ngưỡng đọc được từ cấu hình',
     fp.CanaryPolicy.from_settings(
         {'context_runtime': {'canary': {'min_resolver_score': 0.9}}}
@@ -83,8 +86,8 @@ class _Registry:
 
 
 class _Resolver:
-    """Giả lập máy THẬT: kho vài trăm tool nên câu nào cũng dò trúng, nhưng không cái nào
-    thật sự khớp. `ranked` là danh sách đã chấm điểm."""
+    """Giả lập máy THẬT: kho vài trăm tool nên câu nào cũng dò trúng, nhưng
+    không cái nào thật sự khớp. `ranked` là danh sách đã chấm điểm."""
 
     def __init__(self, diem, so_ung_vien=180):
         self.diem, self.so = diem, so_ung_vien
@@ -157,56 +160,61 @@ def _lam(diem, so_ung_vien=180):
     ), rt
 
 
-# Đây là ca THẬT trên một máy chủ: 180 tool dò trúng, không cái nào khớp thật.
+# Đây là ca THẬT trên một máy chủ: 180 tool dò trúng, không cái nào khớp
+# thật.
 _plan, _rt = _lam(diem=0.05)
-check('CANARY: dò trúng nhiều nhưng điểm thấp thì VẪN đi đường tắt', _plan.action == 'execute')
-check("và lý do không còn là 'mơ hồ'", _plan.reason != 'capability_ambiguous')
+expect('CANARY: dò trúng nhiều nhưng điểm thấp thì VẪN đi đường tắt', _plan.action == 'execute')
+expect("và lý do không còn là 'mơ hồ'", _plan.reason != 'capability_ambiguous')
 
-# Có cái SUÝT khớp thì vẫn phải nhường đường thường - bộ lọc không được nới thành vô dụng.
+# Có cái SUÝT khớp thì vẫn phải nhường đường thường - bộ lọc không được nới
+# thành vô dụng.
 _plan, _ = _lam(diem=0.9)
-check(
+expect(
     'có capability suýt khớp thì nhường đường thường',
     _plan.action == 'legacy' and _plan.reason == 'capability_ambiguous',
 )
 
 # Ngay ở ngưỡng thì phải chặn (>=), không được lọt.
 _plan, _ = _lam(diem=_pol.min_resolver_score)
-check('đúng ngay ngưỡng thì chặn', _plan.reason == 'capability_ambiguous')
+expect('đúng ngay ngưỡng thì chặn', _plan.reason == 'capability_ambiguous')
 
 # Không có ứng viên nào thì đương nhiên đi tắt.
 _plan, _ = _lam(diem=0.0, so_ung_vien=0)
-check('kho tool rỗng thì đi tắt như cũ', _plan.action == 'execute')
+expect('kho tool rỗng thì đi tắt như cũ', _plan.action == 'execute')
 
 # Điểm phải được ghi lại, nếu không thì lần sau lại đoán mò như lần này.
 _plan, _rt = _lam(diem=0.05)
 _ev = dict(_rt.events).get('resolver.canary') or {}
-check('có ghi lại điểm cao nhất để chẩn đoán', 'top_score' in _ev)
-check('và ghi cả ngưỡng đang dùng', 'min_resolver_score' in _ev)
+expect('có ghi lại điểm cao nhất để chẩn đoán', 'top_score' in _ev)
+expect('và ghi cả ngưỡng đang dùng', 'min_resolver_score' in _ev)
 
 
 # ============================================================
 # 2. Mọi nhánh trả lời trong lượt chat phải gắn nhãn chế độ
 # ============================================================
 _src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
-_lines = _src.split('\n')
-_thieu = []
-for i, l in enumerate(_lines):
+_text_lines = _src.split('\n')
+_lacking = []
+for index, l in enumerate(_text_lines):
     if '"type": "response"' not in l:
         continue
-    j = i
-    while j < len(_lines) and not _lines[j].strip().startswith('}))'):
+    j = index
+    while j < len(_text_lines) and not _text_lines[j].strip().startswith('}))'):
         j += 1
-    if j >= len(_lines) or j - i > 10:
+    if j >= len(_text_lines) or j - index > 10:
         continue
-    if '_ctx_frame' not in '\n'.join(_lines[i : j + 1]):
-        _thieu.append(i + 1)
-check(f'CANARY: mọi gói trả lời đều mang nhãn chế độ (thiếu ở dòng {_thieu})', not _thieu)
+    if '_ctx_frame' not in '\n'.join(_text_lines[index : j + 1]):
+        _lacking.append(index + 1)
+expect(f'CANARY: mọi gói trả lời đều mang nhãn chế độ (thiếu ở dòng {_lacking})', not _lacking)
 
 # Và nhãn đó phải nói được đường tắt, nếu không thì gắn cũng bằng thừa.
 _ast = ast.parse(_src)
-check(
+expect(
     'hàm dựng nhãn có thật',
-    any(isinstance(n, ast.FunctionDef) and n.name == '_ctx_frame' for n in ast.walk(_ast)),
+    any(
+        isinstance(count, ast.FunctionDef) and count.name == '_ctx_frame'
+        for count in ast.walk(_ast)
+    ),
 )
 
 
@@ -215,9 +223,9 @@ check(
 # ============================================================
 import main  # noqa: E402
 
-# Lý do nhiều nhất CỐ Ý đứng sau theo bảng chữ cái: xếp nhầm theo tên thay vì theo số lần
-# thì dữ liệu này lộ ra ngay, còn dữ liệu thuận chiều thì hai cách xếp cho cùng kết quả và
-# test đó không canh được gì.
+# Lý do nhiều nhất CỐ Ý đứng sau theo bảng chữ cái: xếp nhầm theo tên thay
+# vì theo số lần thì dữ liệu này lộ ra ngay, còn dữ liệu thuận chiều thì hai
+# cách xếp cho cùng kết quả và test đó không canh được gì.
 _vs = main._vi_sao_chua_di_tat(
     [
         {'execution_path': 'sources', 'ly_do': 'registry_stale'},
@@ -227,25 +235,26 @@ _vs = main._vi_sao_chua_di_tat(
         {'execution_path': 'sources', 'ly_do': ''},
     ]
 )
-check('đếm đúng số lượt không đi tắt', _vs['tong'] == 3)
-check(
+expect('đếm đúng số lượt không đi tắt', _vs['tong'] == 3)
+expect(
     'xếp lý do nhiều nhất lên đầu',
     _vs['top'] and _vs['top'][0]['ma'] == 'registry_stale' and _vs['top'][0]['so_lan'] == 2,
 )
-check('lượt đã đi tắt không bị tính là lý do', all(x['ma'] != 'admitted' for x in _vs['top']))
+expect('lượt đã đi tắt không bị tính là lý do', all(x['ma'] != 'admitted' for x in _vs['top']))
 
-# Khối "vì sao chưa đi tắt" đi cùng trang Tiết kiệm khi trang đó gộp vào Mức dùng.
-# Bảng xếp hạng lý do vẫn được tính và vẫn trả qua `/runtime/diagnostics` cho người vận hành;
-# chỉ là không còn màn hình nào bắt buộc phải vẽ nó cho người dùng cuối.
+# Khối "vì sao chưa đi tắt" đi cùng trang Tiết kiệm khi trang đó gộp vào Mức
+# dùng. Bảng xếp hạng lý do vẫn được tính và vẫn trả qua
+# `/runtime/diagnostics` cho người vận hành; chỉ là không còn màn hình nào
+# bắt buộc phải vẽ nó cho người dùng cuối.
 _main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
-check(
+expect(
     'máy chủ vẫn xếp hạng lý do và trả ra',
     '_vi_sao_chua_di_tat(' in _main_src and '"vi_sao"' in _main_src,
 )
-check('máy chủ có trả khối đó', '"vi_sao"' in _src)
+expect('máy chủ có trả khối đó', '"vi_sao"' in _src)
 
 print()
-if _fails:
-    print(f'THẤT BẠI {len(_fails)}: {_fails}')
+if _failures:
+    print(f'THẤT BẠI {len(_failures)}: {_failures}')
     sys.exit(1)
 print('OK - test_duong_tat_bi_chan: tất cả pass')

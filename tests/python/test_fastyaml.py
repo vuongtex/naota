@@ -3,9 +3,10 @@
     python tests/run.py fastyaml     (KHÔNG mạng)
 
 Đây là lưới an toàn của việc đổi bộ nạp YAML. Đổi bộ nạp là đụng vào đường
-đọc frontmatter của MỌI skill/agent/workflow/plugin/note, nên nhanh mà sai thì hỏng
-diện rộng và im lặng. Test đối chiếu trên chính corpus thật của repo chứ không phải
-ví dụ tự bịa, cộng vài góc hiểm mà hai bộ nạp hay lệch nhau.
+đọc frontmatter của MỌI skill/agent/workflow/plugin/note, nên nhanh mà sai
+thì hỏng diện rộng và im lặng. Test đối chiếu trên chính corpus thật của
+repo chứ không phải ví dụ tự bịa, cộng vài góc hiểm mà hai bộ nạp hay lệch
+nhau.
 """
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - nạp server/ vào sys.path (xem tests/python/_paths.py)
@@ -22,28 +23,30 @@ except Exception:
 import yaml  # noqa: E402  - bộ nạp Python làm CHUẨN đối chiếu
 import fastyaml  # noqa: E402
 
-_fails = []
+_failures = []
 
 
-def check(name, cond):
+def expect(name, cond):
     print(('ok   ' if cond else 'FAIL ') + name)
     if not cond:
-        _fails.append(name)
+        _failures.append(name)
 
 
 def pure(stream):
-    """yaml.safe_load ép dùng bộ nạp Python, không phụ thuộc mặc định của PyYAML."""
+    """yaml.safe_load ép dùng bộ nạp Python, không phụ thuộc mặc định của
+    PyYAML."""
     return yaml.load(stream, Loader=yaml.SafeLoader)
 
 
-# ---- 1. libyaml phải thật sự có mặt, không thì đổi bộ nạp chẳng được gì ----
-# Cố tình để FAIL chứ không cảnh báo suông: nếu môi trường deploy thiếu libyaml thì
-# toàn bộ lý do của thay đổi này biến mất, và ta cần biết ngay chứ không phải đoán.
-check(
+# ---- 1. libyaml phải thật sự có mặt, không thì đổi bộ nạp chẳng được gì
+# ---- Cố tình để FAIL chứ không cảnh báo suông: nếu môi trường deploy thiếu
+# libyaml thì toàn bộ lý do của thay đổi này biến mất, và ta cần biết ngay
+# chứ không phải đoán.
+expect(
     'libyaml có mặt (fastyaml.HAS_C) - nếu FAIL thì mất sạch phần tăng tốc', fastyaml.HAS_C is True
 )
 
-# ---- 2. Đối chiếu trên CORPUS THẬT của repo ----
+# == 2. Đối chiếu trên CORPUS THẬT của repo ==
 CORPUS = []
 for pat, base in (
     (('**/SKILL.md',), ROOT / 'system'),
@@ -78,34 +81,35 @@ for p in CORPUS:
     if raw is None or not raw.strip():
         continue
     try:
-        want = pure(raw)
+        wanted = pure(raw)
     except yaml.YAMLError:
-        # Bộ nạp Python đã chê thì fastyaml chê hay không đều chấp nhận được,
-        # miễn là KHÔNG nổ ra loại lỗi khác. Chỉ ghi nhận, không tính là lệch.
+        # Bộ nạp Python đã chê thì fastyaml chê hay không đều chấp nhận
+        # được, miễn là KHÔNG nổ ra loại lỗi khác. Chỉ ghi nhận, không tính
+        # là lệch.
         try:
             fastyaml.safe_load(raw)
         except yaml.YAMLError:
             pass
-        except Exception as e:
-            py_loi_c_khong.append(f'{p.name}: {type(e).__name__}')
+        except Exception as error:
+            py_loi_c_khong.append(f'{p.name}: {type(error).__name__}')
         continue
-    got = fastyaml.safe_load(raw)
+    received = fastyaml.safe_load(raw)
     n_cmp += 1
-    if got != want:
+    if received != wanted:
         lech.append(p.name)
 
-check(
+expect(
     f'đối chiếu {n_cmp} frontmatter thật trong repo: khớp tuyệt đối'
     + (f' (LỆCH: {lech[:5]})' if lech else ''),
     not lech,
 )
-check(
+expect(
     'file YAML hỏng không đổi loại ngoại lệ'
     + (f' ({py_loi_c_khong[:3]})' if py_loi_c_khong else ''),
     not py_loi_c_khong,
 )
 
-# ---- 3. Góc hiểm: nơi hai bộ nạp hay lệch ----
+# == 3. Góc hiểm: nơi hai bộ nạp hay lệch ==
 GOC_HIEM = {
     'tiếng Việt có dấu': 'name: Viết email cho khách\ndescription: Soạn thư ngỏ\n',
     'chuỗi nhiều dòng dấu |': 'desc: |\n  dòng một\n  dòng hai\n',
@@ -122,43 +126,43 @@ GOC_HIEM = {
     'chuỗi rất dài': 'd: ' + ('x' * 5000) + '\n',
     'frontmatter rỗng': '\n',
 }
-sai = []
-for ten, src in GOC_HIEM.items():
+wrong = []
+for label, src in GOC_HIEM.items():
     try:
-        want = pure(src)
+        wanted = pure(src)
     except yaml.YAMLError:
-        want = '<<YAMLError>>'
+        wanted = '<<YAMLError>>'
     try:
-        got = fastyaml.safe_load(src)
+        received = fastyaml.safe_load(src)
     except yaml.YAMLError:
-        got = '<<YAMLError>>'
-    if got != want:
-        sai.append(f'{ten}: {got!r} != {want!r}')
-check('14 góc hiểm cho kết quả giống nhau' + (f' (SAI: {sai})' if sai else ''), not sai)
+        received = '<<YAMLError>>'
+    if received != wanted:
+        wrong.append(f'{label}: {received!r} != {wanted!r}')
+expect('14 góc hiểm cho kết quả giống nhau' + (f' (SAI: {wrong})' if wrong else ''), not wrong)
 
 
-# ---- 4. Nhánh rơi về bộ nạp Python có chạy thật không ----
-# Giả lập bộ nạp C từ chối một chuỗi mà bộ nạp Python đọc được: fastyaml phải trả về
-# kết quả của bộ nạp Python chứ không ném lỗi ra ngoài.
+# ---- 4. Nhánh rơi về bộ nạp Python có chạy thật không ---- Giả lập bộ nạp
+# C từ chối một chuỗi mà bộ nạp Python đọc được: fastyaml phải trả về kết
+# quả của bộ nạp Python chứ không ném lỗi ra ngoài.
 class _LoaderLuonHong(yaml.SafeLoader):
     def __init__(self, *a, **k):
         raise yaml.YAMLError('giả lập bộ nạp C chê')
 
 
-_that = fastyaml._CLoader
+_actual = fastyaml._CLoader
 try:
     fastyaml._CLoader = _LoaderLuonHong
     ket_qua = fastyaml.safe_load('name: cuu duoc\nn: 3\n')
-    check(
+    expect(
         'bộ nạp C chê thì rơi về bộ nạp Python, không ném ra ngoài',
         ket_qua == {'name': 'cuu duoc', 'n': 3},
     )
 finally:
-    fastyaml._CLoader = _that
+    fastyaml._CLoader = _actual
 
-check('khôi phục lại bộ nạp C sau khi giả lập', fastyaml._CLoader is _that)
+expect('khôi phục lại bộ nạp C sau khi giả lập', fastyaml._CLoader is _actual)
 
-# ---- 5. Không còn ai gọi yaml.safe_load trần trong mã nguồn (ngoài test) ----
+# == 5. Không còn ai gọi yaml.safe_load trần trong mã nguồn (ngoài test) ==
 import re  # noqa: E402
 
 con_sot = []
@@ -167,14 +171,14 @@ for f in sorted(SERVER.glob('*.py')):
         continue
     if re.search(r'(^|[^a-z])yaml\.safe_load', f.read_text(encoding='utf-8', errors='replace')):
         con_sot.append(f.name)
-check(
+expect(
     'không module nguồn nào còn gọi yaml.safe_load trần'
     + (f' (còn: {con_sot})' if con_sot else ''),
     not con_sot,
 )
 
 print()
-if _fails:
-    print(f'FAIL {len(_fails)} test: ' + ', '.join(_fails))
+if _failures:
+    print(f'FAIL {len(_failures)} test: ' + ', '.join(_failures))
     sys.exit(1)
 print('TẤT CẢ PASS')
