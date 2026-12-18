@@ -259,7 +259,7 @@ check(
 repos = (SERVER / 'github_repos.py').read_text(encoding='utf-8')
 check(
     'GitHub status asks git_setup, which also sees a git installed after start-up',
-    '"has_git": git_setup.available()' in repos,
+    "'has_git': git_setup.available()" in repos,
 )
 brain = (SERVER / 'git_brain.py').read_text(encoding='utf-8')
 check('brain backup asks git_setup too', 'git_setup.available()' in brain)
