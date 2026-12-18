@@ -243,8 +243,9 @@ finally:
 
 check(
     'khai tay RAM trên Mac chip Apple không làm mất GPU dùng chung',
-    'if tu_doc.get("gpu_name") == ollama_local.APPLE_GPU:' in src
-    and 'd["has_gpu"], d["gpu_name"] = True' in src,
+    'if probed.get("gpu_name") == ollama_local.APPLE_GPU:' in src
+    and 'specs["has_gpu"] = True' in src
+    and 'specs["gpu_name"] = probed["gpu_name"]' in src,
 )
 
 print()
