@@ -298,7 +298,7 @@ check(
 _ui = (Path(ROOT) / 'dashboard' / 'sessions-ui.js').read_text(encoding='utf-8')
 check(
     'history rows label an admin chat by its app and hide the @<slug> part',
-    'rawCh.split("@")[0]' in _ui and '(kenhLoc && rawCh === kenhLoc) ? ""' in _ui,
+    "channelFilter && channelId === channelFilter ? '' : channelId.split('@')[0];" in _ui,
 )
 
 # ================================================================

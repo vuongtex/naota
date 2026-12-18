@@ -26,21 +26,21 @@ function check(name, cond) {
 
 // ---- 1. The main chat's drop handler is wired ----
 check('index.html still has the drop overlay', /id="dropOverlay"/.test(html));
-check('app.js reads the overlay', /document\.getElementById\("dropOverlay"\)/.test(app));
+check('app.js reads the overlay', /document\.getElementById\('dropOverlay'\)/.test(app));
 for (const ev of ['dragenter', 'dragover', 'dragleave', 'drop']) {
   check(
     'app.js listens for ' + ev + ' on the window',
-    new RegExp('window\\.addEventListener\\("' + ev + '"').test(app),
+    new RegExp("window\\.addEventListener\\('" + ev + "'").test(app),
   );
 }
-const dropSrc = (app.match(/window\.addEventListener\("drop", \(e\) => \{[\s\S]*?\n\}\);/) || [
+const dropSrc = (app.match(/window\.addEventListener\('drop', \(ev\) => \{[\s\S]*?\n\}\);/) || [
   '',
 ])[0];
 check(
   'the drop handler leaves data-localdrop zones alone',
-  /if \(inLocalDrop\(e\)\) return;/.test(dropSrc),
+  /if \(isLocalDrop\(ev\)\) return;/.test(dropSrc),
 );
-check('the drop handler attaches the files like the paperclip', /uploadFile\(f\)/.test(dropSrc));
+check('the drop handler attaches the files like the paperclip', /sendFile\(fileObj\)/.test(dropSrc));
 
 // ---- 2. A page swap does not carry the Teams page's drop mark ----
 const renderSrc = (consoleJs.match(/async function renderPage\(id\) \{[\s\S]*?\n  \}\n/) || [
@@ -88,7 +88,7 @@ if (cloneAt > 0 && clearAt > cloneAt) {
 // ---- 4. The Teams page still marks itself, so its own drop keeps working ----
 check(
   'teams.js still marks its page data-localdrop while it renders',
-  /el\.setAttribute\("data-localdrop", ""\)/.test(read('teams.js')),
+  /node\.setAttribute\('data-localdrop', ''\)/.test(read('teams.js')),
 );
 
 if (fails.length) {

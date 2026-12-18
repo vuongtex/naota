@@ -145,7 +145,8 @@ check(
 );
 check(
   'the bot o trang Chatbot co nut mo hop thu loc theo bot',
-  CB.includes('NaotaConversations.mo({ bot_id: b.id })'),
+  CB.includes('conversations().mo({ bot_id: bot.id })') &&
+    CB.includes('const conversations = () => window.NaotaConversations'),
 );
 // ------------------------------------------------------------------ the tai khoan kenh
 // Lỗi đã gặp khi nhin tab Kenh: "dang bi loi tran ky tu, va dang khong co phan

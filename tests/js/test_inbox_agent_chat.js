@@ -193,7 +193,7 @@ check(
 
 check(
   'the Naota Gate block stays last in the context block list (its label reads it from the end)',
-  /const _KHOI_NGU_CANH = \[[^\]]*"\[CUSTOMER CHAT:", "\[GỬI QUA NAOTA GATE:"\];/.test(
+  /const CONTEXT_BLOCKS = \[[^\]]*'\[CUSTOMER CHAT:',\s*'\[GỬI QUA NAOTA GATE:',?\s*\];/.test(
     read('dashboard/app.js'),
   ),
 );
@@ -506,7 +506,7 @@ check(
     /new Voice\(\{/.test(cs) &&
     /if \(main\) \{ try \{ main\.click\(\); \}/.test(cs) &&
     /window\.NaotaVoiceMode\.voice/.test(cs) &&
-    /window\.NaotaVoiceMode = \{ refresh: napCaiDatGiong, get: \(\) => voiceMode, voice \};/.test(
+    /window\.NaotaVoiceMode = \{ refresh: loadVoiceSettings, get: \(\) => callMode, voice: voice \};/.test(
       APP,
     ),
 );

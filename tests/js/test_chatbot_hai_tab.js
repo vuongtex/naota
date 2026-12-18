@@ -119,19 +119,21 @@ check(
 // ---- 3. chip kênh trên thẻ bot: quản lý kênh không mất ----
 check(
   'chip kênh kiểu bot là NÚT bấm được, gọi NaotaConversations.suaKenh',
-  /if \(k\.kind === "bot"\) \{\s*\n\s*return '<button type="button" class="cb-kenh-chip cb-kenh-sua" data-tk="'/.test(
+  /if \(channel\.kind === 'bot'\) \{[\s\S]{0,200}?return `<button type="button" class="cb-kenh-chip cb-kenh-sua" data-tk="/.test(
     CB,
-  ) && /window\.NaotaConversations && window\.NaotaConversations\.suaKenh/.test(CB),
+  ) &&
+    /const editChannel = conversations\(\) && conversations\(\)\.suaKenh/.test(CB) &&
+    /const conversations = \(\) => window\.NaotaConversations/.test(CB),
 );
 check(
   'chip kênh kiểu tài khoản (Zalo cá nhân) chỉ để đọc',
-  /return '<span class="cb-kenh-chip" title="'/.test(CB),
+  /return `<span class="cb-kenh-chip" title="/.test(CB),
 );
 check(
   "chip 'Thêm kênh' trên thẻ mở form Sửa thẳng ở bước chọn kênh",
   /class="cb-kenh-chip cb-kenh-them"/.test(CB) &&
-    /moForm\(b, \{ buoc: 1 \}\)/.test(CB) &&
-    /var buoc = \(truoc && truoc\.buoc\) \|\| \(sua \? 2 : 1\);/.test(CB),
+    /openBotForm\(bot, \{ buoc: 1 \}\)/.test(CB) &&
+    /step: \(preset && preset\.buoc\) \|\| \(editing \? 2 : 1\),/.test(CB),
 );
 check(
   'sửa kênh: bảng sửa có nút Xoá kênh (kênh kiểu bot) và dùng chung một hàm xoá với thẻ kênh',
@@ -157,19 +159,17 @@ check(
 // ---- 4. form Bot mới: kênh khoá ----
 check(
   'form nạp danh sách kênh đang có bot từ server (tai_khoan_ban)',
-  /_tkBan = d\.tai_khoan_ban \|\| \[\];/.test(CB),
+  /page\.takenAccounts = data\.tai_khoan_ban \|\| \[\];/.test(CB),
 );
 check(
   'dòng khoá ghi tên bot đang giữ, kèm brain khi khác brain đang mở',
   /cb\.tk_khoa/.test(CB) &&
     /cb\.tk_khoa_brain/.test(CB) &&
-    /a\.bot_brain !== brain\(\)/.test(CB) &&
+    /account\.bot_brain !== activeBrain\(\)/.test(CB) &&
     VI['cb.tk_khoa'] &&
     EN['cb.tk_khoa'],
 );
-const khoa = (CB.match(/return '<div class="cb-tk cb-tk-khoa"[\s\S]*?'<\/span><\/div>';/) || [
-  '',
-])[0];
+const khoa = (CB.match(/function lockedAccountRow\([\s\S]*?'<\/span><\/div>'\n/) || [''])[0];
 check(
   'CANARY: dòng khoá KHÔNG có ô tick và KHÔNG mang lớp cb-tk-o (không thì bị đếm là kênh đã chọn)',
   khoa.length > 50 && khoa.indexOf('<input') < 0 && khoa.indexOf('cb-tk-o') < 0,
@@ -177,11 +177,11 @@ check(
 );
 check(
   'kênh của chính bot đang sửa không hiện thành khoá',
-  /_tkBan\.filter\(function \(a\) \{ return !da\[a\.id\]; \}\)/.test(CB),
+  /page\.takenAccounts\s*\.filter\(\(account\) => !ownIds\.has\(account\.id\)\)/.test(CB),
 );
 
 // ---- 5. icon ----
-const dungBot = (s) => /ic\("bot"/.test(s);
+const dungBot = (s) => /ic\(["']bot["']/.test(s);
 check(
   'CANARY: chatbots.js và conversations.js không dùng icon robot',
   !dungBot(CB) && !dungBot(CV),
@@ -189,7 +189,8 @@ check(
 check(
   'icon mới: tai nghe cho tab, người cho Agent',
   /bot: \["ht\.tab_bot", "headset"\]/.test(CV) &&
-    /ic\("user-round"\) \+ ' ' \+ esc\(b\.agent_name/.test(CB),
+    /ic\('user-round'\)\} \$\{escHtml\(agentName\)\}/.test(CB) &&
+    /const agentName = bot\.agent_name \|\|/.test(CB),
 );
 
 // ---- 6. giao diện ----
@@ -208,8 +209,8 @@ check(
 );
 check(
   'mọi khoá mới đều được mã dùng',
-  moi.every((k) => (CV + CB).indexOf('"' + k + '"') > 0),
-  moi.filter((k) => (CV + CB).indexOf('"' + k + '"') < 0).join(','),
+  moi.every((k) => CV.indexOf('"' + k + '"') > 0 || CB.indexOf("'" + k + "'") > 0),
+  moi.filter((k) => CV.indexOf('"' + k + '"') < 0 && CB.indexOf("'" + k + "'") < 0).join(','),
 );
 const cu = ['tab Kênh của bot', 'tab Chatbot', 'Bot channels tab', 'Chatbot tab'];
 check(

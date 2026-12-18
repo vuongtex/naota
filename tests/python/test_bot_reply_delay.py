@@ -325,10 +325,11 @@ check('update accepts the field', 'reply_delay_s' in chatbot_store._PATCHABLE)
 js = (ROOT / 'dashboard' / 'chatbots.js').read_text(encoding='utf-8')
 check(
     'form: two number boxes, checked and saved',
-    'id="cbDelayMin"' in js
-    and 'id="cbDelayMax"' in js
-    and 'reply_delay_s: delay,' in js
-    and 'window.t("cb.reply_delay_sai")' in js,
+    "box('cbDelayMin', 0, '3'" in js
+    and "box('cbDelayMax', 1, '10'" in js
+    and 'reply_delay_s: timing.delay,' in js
+    and "return { error: 'cb.reply_delay_sai' }" in js
+    and 'if (timing.error) return alert(window.t(timing.error));' in js,
 )
 for lang in ('vi', 'en'):
     d = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))

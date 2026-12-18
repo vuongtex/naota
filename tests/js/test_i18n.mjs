@@ -257,6 +257,14 @@ for (const [ten, o] of [
   check('quét được cả khoá gọi qua hàm rào tw()/dich()/graphTw()', raoDemDuoc);
 }
 
+// teams.js theo kiểu nháy đơn và gọi khoá qua hàm rào `tr('...')`: quét riêng để khoá của nó vẫn được canh.
+{
+  const src = fs.readFileSync(path.join(ROOT, 'dashboard', 'teams.js'), 'utf8');
+  const khoa = [...src.matchAll(/(?<![\w.$])tr\(\s*'([a-z0-9_.]+)'/g)].map((m) => m[1]).filter((k) => k.includes('.'));
+  const thieu = khoa.filter((k) => !(k in vi));
+  check('teams.js: mọi khoá tr(...) đều có trong vi.json', khoa.length > 300 && thieu.length === 0, `${khoa.length} khoá, thiếu: ${thieu.slice(0, 6).join(', ')}`);
+}
+
 // ---- 6. CHỐT CHẶN THOÁI LUI ----
 // MỌI file .js ngay dưới dashboard/ (và i18n/index.js) phải sạch tiếng Việt trong mã chạy. Quét
 // cả thư mục thay vì một danh sách chép tay: file mới thêm sau này tự động bị canh, không phải

@@ -113,11 +113,11 @@ check(
 // nằm ở trang Nhiệm vụ), server có nhánh ui_result.
 check(
   'app.js xử lý frame ui_action',
-  /data\.type === "ui_action"/.test(app) && /NaotaUiActions\.handle\(/.test(app),
+  /pkt\.type === 'ui_action'/.test(app) && /NaotaUiActions\.handle\(/.test(app),
 );
 check(
   'tasks.js xuất NaotaTasks.show và ready',
-  /window\.NaotaTasks = \{[^}]*show: show, ready:/.test(tasksJs),
+  /window\.NaotaTasks = \{[^}]*show: showJob,\s*ready:/.test(tasksJs),
 );
 check(
   'open_task mở trang Nhiệm vụ rồi gọi NaotaTasks.show',

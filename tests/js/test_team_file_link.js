@@ -32,7 +32,7 @@ const between = (src, from, len) => {
 };
 
 // ---- 1. the frame and the docking ----
-const shell = between(TM, 'function shell()', 2600);
+const shell = between(TM, 'function shellEl()', 2600);
 check('teams.js shell found', shell.length > 0);
 check(
   'CANARY: the team chat column has a frame the editor docks into',
@@ -87,15 +87,15 @@ check(
 
 // ---- 3. another team closes the docked file ----
 check('console.js exposes closeNote', /window\.NaotaCloseNote = closeNote;/.test(CON));
-const openTeam = between(TM, 'function openTeam(id, taskId)', 400);
+const openTeam = between(TM, 'function selectTeam(ident, taskIdent)', 400);
 check(
   'CANARY: opening a team closes a file docked in the chat column',
-  /closeDockedFile\(\);/.test(openTeam),
+  /closeFileDock\(\);/.test(openTeam),
 );
-const closeDocked = between(TM, 'function closeDockedFile()', 400);
+const closeDocked = between(TM, 'function closeFileDock()', 400);
 check(
   'only a file docked in THIS page is closed (a file open elsewhere stays)',
-  /S\.el\.contains\(ed\)/.test(closeDocked),
+  /state\.el\.contains\(editorEl\)/.test(closeDocked),
 );
 check(
   'closing goes through NaotaCloseNote (writes unsaved text)',

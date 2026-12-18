@@ -16,6 +16,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -192,7 +193,11 @@ check(
 )
 js = (ROOT / 'dashboard' / 'chatbots.js').read_text(encoding='utf-8')
 check(
-    'form: the control is drawn and saved', 'id="cbQuietWait"' in js and 'quiet_wait_s: quiet' in js
+    'form: the control is drawn and saved',
+    bool(re.search(r"numberRow\(\s*'cbQuietWait',", js))
+    and '<input type="number" id="${id}"' in js
+    and "const quiet = field('#cbQuietWait')" in js
+    and 'quiet_wait_s: timing.quiet' in js,
 )
 for lang in ('vi', 'en'):
     d = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))

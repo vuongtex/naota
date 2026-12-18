@@ -46,8 +46,8 @@ check(
   /\["naota:sessions-changed", "naota:agent-read", "naota:session-read", "naota:chat-activity"\]\.forEach\(function \(ev\) \{\s*window\.addEventListener\(ev, function \(e\) \{ if \(!laDoiPhien\(e\)\) henUnread\(\); \}\);/.test(
     ws,
   ) &&
-    /data\.type === "agent_read"/.test(app) &&
-    /data\.type === "session_read"/.test(app),
+    /pkt\.type === 'agent_read'/.test(app) &&
+    /pkt\.type === 'session_read'/.test(app),
 );
 // Only when something is unread (or the counts are not loaded yet): a zero count skips the POST.
 // Opening a partner no longer marks the

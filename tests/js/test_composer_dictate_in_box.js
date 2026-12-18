@@ -244,19 +244,19 @@ const COMP = fs.readFileSync(path.join(ROOT, 'dashboard/composer-dictate.js'), '
   );
   check(
     name + " mic: gives the chat's recent messages as context",
-    /context: (dictContext|chatContext)/.test(src) && /recentMessages\(/.test(src),
+    /context: (dictContext|chatContext|dictationContext)/.test(src) && /recentMessages\(/.test(src),
   );
   check(
     name + ' mic: writes the box live only on a computer, never the final text early',
-    /var live = !\(D\.isPhoneUA && D\.isPhoneUA\(\)\);/.test(src) &&
-      /!final && live|final \|\| !live/.test(src),
+    /var (live|liveEl) = !\((D|DOCS|DICTATE)\.isPhoneUA && \2\.isPhoneUA\(\)\);/.test(src) &&
+      /!final && live|final \|\| !live|finalText \|\|\s*!liveEl/.test(src),
   );
 });
 check(
   'team chat mic: the final words land on idle, before Send-while-recording sends them',
-  TEAMS.indexOf('inp0.value = D.joinText(S.dictBase, heard)') !== -1 &&
-    TEAMS.indexOf('inp0.value = D.joinText(S.dictBase, heard)') <
-      TEAMS.indexOf('if (sendNow) { send(); return; }'),
+  TEAMS.indexOf('field0.value = DICTATE.joinText(state.dictBase, wasHeard)') !== -1 &&
+    TEAMS.indexOf('field0.value = DICTATE.joinText(state.dictBase, wasHeard)') <
+      TEAMS.search(/if \(sendImmediately\) \{\s*sendFn\(\);\s*return;\s*\}/),
 );
 const convIdle = CONV.indexOf('if (box && heard) {');
 check(

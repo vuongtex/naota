@@ -217,32 +217,32 @@ if (start > 0 && end > start) {
 
 // ---- 2. The main chat ignores files while it is off screen ----
 function mainChat() {
-  const fnSrc = (app.match(/function mainChatOnScreen\(\) \{[\s\S]*?\n\}/) || [''])[0];
+  const fnSrc = (app.match(/function chatIsVisible\(\) \{[\s\S]*?\n\}/) || [''])[0];
   const pasteSrc = (app.match(
-    /document\.addEventListener\("paste", \(e\) => \{[\s\S]*?\n\}\);/,
+    /document\.addEventListener\('paste', \(ev\) => \{[\s\S]*?\n\}\);/,
   ) || [''])[0];
-  const dropSrc = (app.match(/window\.addEventListener\("drop", \(e\) => \{[\s\S]*?\n\}\);/) || [
+  const dropSrc = (app.match(/window\.addEventListener\('drop', \(ev\) => \{[\s\S]*?\n\}\);/) || [
     '',
   ])[0];
-  check('app.js has mainChatOnScreen', fnSrc.length > 0);
+  check('app.js has chatIsVisible (was mainChatOnScreen)', fnSrc.length > 0);
   check(
     'the paste handler asks it first',
-    /^document\.addEventListener\("paste", \(e\) => \{\s*if \(e\.defaultPrevented \|\| !mainChatOnScreen\(\)\) return;/.test(
+    /^document\.addEventListener\('paste', \(ev\) => \{\s*if \(ev\.defaultPrevented \|\| !chatIsVisible\(\)\) return;/.test(
       pasteSrc,
     ),
   );
   check(
     'the drop handler asks it before attaching',
-    /if \(!mainChatOnScreen\(\)\) return;[\s\S]*uploadFile\(f\)/.test(dropSrc),
+    /if \(!chatIsVisible\(\)\) return;[\s\S]*sendFile\(fileObj\)/.test(dropSrc),
   );
   // The reply box stops its drop, so the window's bubbling drop handler never runs. Without a capture-phase reset the
   // drag count stayed at 1 and the next drag over the Naota screen left the full-screen overlay stuck over every button.
-  const resetSrc = (app.match(/window\.addEventListener\("drop", \(\) => \{[^\n]*\}, true\);/) || [
-    '',
-  ])[0];
+  const resetSrc = (app.match(
+    /window\.addEventListener\(\s*'drop',\s*\(\) => \{[^}]*\},\s*true,?\s*\);/,
+  ) || [''])[0];
   check(
     'every drop resets the drag count and the overlay in the capture phase, even one a local zone stops',
-    /dragDepth = 0;/.test(resetSrc) && /dropOverlay\.classList\.remove\("show"\)/.test(resetSrc),
+    /dragNesting = 0;/.test(resetSrc) && /dropOverlay\.classList\.remove\('show'\)/.test(resetSrc),
   );
   if (resetSrc) {
     const state = { depth: 1, shown: true };
@@ -251,7 +251,7 @@ function mainChat() {
       'window',
       'dropOverlay',
       'state',
-      'let dragDepth = state.depth;\n' + resetSrc + '\nwindow.fire(); state.depth = dragDepth;',
+      'let dragNesting = state.depth;\n' + resetSrc + '\nwindow.fire(); state.depth = dragNesting;',
     )(
       {
         addEventListener: (ev, fn, capture) => listeners.push({ ev, fn, capture }),
@@ -279,8 +279,8 @@ function mainChat() {
   }
   check(
     '... after stopping the browser from opening the file in place of Naota',
-    dropSrc.indexOf('e.preventDefault()') > 0 &&
-      dropSrc.indexOf('e.preventDefault()') < dropSrc.indexOf('if (!mainChatOnScreen()) return;'),
+    dropSrc.indexOf('ev.preventDefault()') > 0 &&
+      dropSrc.indexOf('ev.preventDefault()') < dropSrc.indexOf('if (!chatIsVisible()) return;'),
   );
 
   if (fnSrc && pasteSrc) {
@@ -296,9 +296,9 @@ function mainChat() {
     };
     new Function(
       'document',
-      'nguCanhTrang',
-      'chupFile',
-      'uploadFile',
+      'pageContext',
+      'snapshotFile',
+      'sendFile',
       'chatInput',
       'window',
       fnSrc + '\n' + pasteSrc,

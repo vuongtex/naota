@@ -681,7 +681,7 @@ check(
 _src_app = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8', errors='replace')
 check(
     'app.js: nhận user_text, thay bong bóng người dùng cuối và convo',
-    'data.type === "user_text"' in _src_app and 'function capNhatTinNguoiDung' in _src_app,
+    "pkt.type === 'user_text'" in _src_app and 'function updateUserMsg' in _src_app,
 )
 # Bong bóng chỉ hiện câu đã nhận diện, không kèm dòng "Máy nghe: ..." bên dưới.
 check(

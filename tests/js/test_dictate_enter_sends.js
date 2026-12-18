@@ -85,18 +85,18 @@ check(
 const teams = read('dashboard/teams.js');
 check(
   'team: send while recording stops and waits instead of sending a half-heard sentence',
-  /if \(S\.dict && S\.dictState !== "idle"\) \{\n\s*S\.dictSend = true;\n\s*if \(S\.dict\.active\(\)\) S\.dict\.stop\(\);\n\s*return;/.test(
+  /if \(state\.dict && state\.dictState !== 'idle'\) \{\n\s*state\.dictSend = true;\n\s*if \(state\.dict\.active\(\)\) state\.dict\.stop\(\);\n\s*return;/.test(
     teams,
   ),
 );
 check(
   'team: the end of the recording sends when it was asked to',
-  /var sendNow = st === "idle" && was !== "idle" && S\.dictSend;/.test(teams) &&
-    /if \(sendNow\) \{ send\(\); return; \}/.test(teams),
+  /var sendImmediately = stateObj === 'idle' && wasVal !== 'idle' && state\.dictSend;/.test(teams) &&
+    /if \(sendImmediately\) \{\s*sendFn\(\);\s*return;\s*\}/.test(teams),
 );
 check(
   'team: Enter on the recording mic sends instead of only stopping',
-  /var onMic = S\.dictState !== "idle" && e\.target\.classList && e\.target\.classList\.contains\("tm-mic"\);/.test(
+  /var handleMic =\s*state\.dictState !== 'idle' && ev\.target\.classList && ev\.target\.classList\.contains\('tm-mic'\);/.test(
     teams,
   ),
 );

@@ -186,18 +186,20 @@ check(
 );
 check(
   'team: list handle snaps to the 72px strip of team pictures (tm-mini), side panel folds with closeSide',
-  teams.includes('snap: { below: CR.FOLD_AT(220), to: LIST_MINI_W') &&
-    teams.includes('page.classList.toggle("tm-mini", !!on)') &&
-    teams.includes('collapse: { below: CR.FOLD_AT(300), run: function () { closeSide(); } }') &&
-    teams.includes('var LIST_MINI_W = 72;'),
+  /snap: \{\s*below: COL_RESIZE\.FOLD_AT\(220\),\s*to: LIST_COMPACT_WIDTH,/.test(teams) &&
+    teams.includes("pageEl.classList.toggle('tm-mini', !!isOn)") &&
+    /collapse: \{\s*below: COL_RESIZE\.FOLD_AT\(300\),\s*run: function \(\) \{\s*hideSidePanel\(\);\s*\},\s*\}/.test(
+      teams,
+    ) &&
+    teams.includes('var LIST_COMPACT_WIDTH = 72;'),
 );
 check(
   'team: the side handle is put back after every side redraw',
-  /attachSideResize\(side\);/.test(teams),
+  /wireSideResize\(sidePanel\);/.test(teams),
 );
 check(
   'team: hovering a team picture in the strip shows the shared card',
-  teams.includes('CR.miniTip.show(row, {'),
+  teams.includes('COL_RESIZE.miniTip.show(rowEl, {'),
 );
 check(
   'team CSS: widths from the handles, strip hides names and menus, handles only on wide screens',

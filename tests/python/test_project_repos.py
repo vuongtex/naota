@@ -390,8 +390,8 @@ check(
 tm = (ROOT / 'dashboard' / 'teams.js').read_text(encoding='utf-8')
 check(
     'a new team gets the repos picked in the create box',
-    'attachNewTeamRepos(r.j.team, repos, missed > 0)' in tm
-    and re.search(r'fetch\("/github/session/" \+ q\(sid\) \+ "/repos"', tm) is not None,
+    'linkReposToNewTeam(resp.j.team, repoList, wasMissed > 0)' in tm
+    and re.search(r"fetch\('/github/session/' \+ qv\(sessId\) \+ '/repos'", tm) is not None,
 )
 for lang in ('vi', 'en'):
     d = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))

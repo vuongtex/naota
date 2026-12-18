@@ -35,8 +35,8 @@ function check(name, cond) {
 // Panel Mức dùng cũng phải biết Groq/Gemini, nếu không nó hiện trần id provider.
 check(
   'bảng nhãn panel Mức dùng có Groq và Gemini',
-  /_PROV_LABEL = \{[^}]*groq: "Groq"/.test(APP) &&
-    /_PROV_LABEL = \{[^}]*gemini: "Gemini"/.test(APP),
+  /PROVIDER_NAMES = \{[^}]*groq: 'Groq'/.test(APP) &&
+    /PROVIDER_NAMES = \{[^}]*gemini: 'Gemini'/.test(APP),
 );
 
 // ---- 1. Hàng tiêu đề trang Trò chuyện phải gọn một dòng trên màn hẹp ----

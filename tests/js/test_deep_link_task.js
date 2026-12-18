@@ -140,32 +140,41 @@ const cut = (src, head) => {
   );
 
   // 4. tasks.js openItem: right tab, one reload when missing, details opened
-  const oiSrc = cut(TASKS, '  async function openItem(id) {');
-  const showSrc = (/ {2}function show\(ref\) \{[^\n]*\}\n/.exec(TASKS) || [''])[0];
+  // tasks.js is indented with tabs, so its functions end at a tab and a brace.
+  const cutTab = (src, head) => {
+    const a = src.indexOf(head);
+    return a < 0 ? '' : src.slice(a, src.indexOf('\n\t}\n', a) + 4);
+  };
+  const oiSrc = cutTab(TASKS, '\tasync function openById(id) {');
+  const showSrc = cutTab(TASKS, '\tfunction showJob(ref) {');
   check(
     'tasks.js has openItem, and show() goes through it',
-    !!oiSrc && /openItem\("k:"/.test(showSrc),
+    !!oiSrc && /return openById\(`k:/.test(showSrc),
   );
-  check('tasks.js exports openItem', /window\.NaotaTasks = \{[^\n]*openItem: openItem/.test(TASKS));
+  check(
+    'tasks.js exports openItem',
+    /window\.NaotaTasks = \{[^}]*openItem: openById,/.test(TASKS) &&
+      /window\.NaotaTasks = \{[^}]*show: showJob,/.test(TASKS),
+  );
   const tk = (state, have, afterLoad) => {
     const log = [];
     const t = {
-      S: state,
+      state: state,
       log,
-      setTab: (tab) => {
+      switchTab: (tab) => {
         log.push('tab:' + tab);
-        t.S.tab = tab;
-        if (tab === 'me') t.S.sheet = { kind: 'morning' };
+        t.state.tab = tab;
+        if (tab === 'me') t.state.sheet = { kind: 'morning' };
       },
-      find: (id) => (have.indexOf(id) >= 0 ? { id } : null),
-      load: async () => {
+      findItem: (id) => (have.indexOf(id) >= 0 ? { id } : null),
+      refreshData: async () => {
         log.push('load');
         (afterLoad || []).forEach((x) => have.push(x));
       },
-      openDetail: (id) => log.push('detail:' + id),
+      showDetail: (id) => log.push('detail:' + id),
     };
     vm.createContext(t);
-    vm.runInContext(showSrc + oiSrc + '\nthis.openItem = openItem; this.show = show;', t);
+    vm.runInContext(showSrc + oiSrc + '\nthis.openItem = openById; this.show = showJob;', t);
     return t;
   };
   let t = tk({ ai: {}, tab: 'ai' }, ['m:t1']);
@@ -175,7 +184,7 @@ const cut = (src, head) => {
     r === true && JSON.stringify(t.log) === '["tab:me","detail:m:t1"]',
     t.log,
   );
-  check('the morning sheet does not cover the opened task', t.S.sheet === null);
+  check('the morning sheet does not cover the opened task', t.state.sheet === null);
   t = tk({ ai: {}, tab: 'me' }, ['r:r1']);
   r = await t.openItem('r:r1');
   check(

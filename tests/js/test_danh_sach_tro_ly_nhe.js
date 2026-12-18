@@ -44,7 +44,7 @@ check(
 );
 check(
   'chatbots.js (ô chọn agent của bot) xin prompt=0',
-  /"\/agents\?brain=" \+ encodeURIComponent\(br \|\| "brain"\) \+ "&prompt=0"/.test(CB),
+  /'\/agents\?brain=' \+ encodeURIComponent\(brainPath \|\| 'brain'\) \+ '&prompt=0'/.test(CB),
 );
 // CANARY: còn sót một chỗ gọi /agents danh sách mà quên prompt=0 là chỗ đó kéo lại 366 KB.
 // Soi cả BIỂU THỨC gọi, không chỉ tới dấu nháy: workspace/chatbots nối chuỗi bằng dấu +
