@@ -1,124 +1,144 @@
-/* Trang Cộng sự không còn "thi thoảng không thấy gì" vì một lượt tải danh sách CŨ về muộn.
+/* The Partners page must not go blank because an OLD list request finished late.
 
        node tests/js/test_cong_su_danh_sach_cu.js
 
-   Lỗi đã gặp: brain "My Second Brain" có trợ lý mà trang Cộng sự hiện "Chưa có cộng sự
-   nào". Mở app thẳng vào trang này: danh sách brain từ server chưa về nên ô chọn brain tạm là brain mặc định,
-   trang tải danh sách của brain đó (rỗng); brain thật về thì trang dựng lại và tải đúng. Lượt tải cũ vẫn đang
-   bay, và nếu nó về SAU thì nó đè danh sách đúng bằng danh sách rỗng. Ngoài ra server trả {"error"} cũng bị
-   coi là "không có ai", thay vì báo lỗi kèm nút Thử lại.
+   Seen in the field: "My Second Brain" had assistants, yet the Partners page said there were
+   none. Opening the app straight onto that page, the brain list had not arrived yet, so the
+   brain picker briefly held the default brain and the page asked for that (empty) list. When
+   the real brain arrived the page rebuilt and asked again. The first request was still in
+   flight, and if it answered LAST it replaced the good list with an empty one. Separately, an
+   {"error"} reply from the server was read as "nobody here" instead of an error with Retry.
 
-   Chạy THẬT hàm taiDanhSach (cắt từ workspace.js) với mạng giả điều khiển được thứ tự trả về. */
+   This runs the real taiDanhSach (cut from workspace.js) against a fake network whose replies
+   we release in any order we like. */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-const WS = fs.readFileSync(path.join(__dirname, '..', '..', 'dashboard', 'workspace.js'), 'utf8');
-const fails = [];
-const check = (name, cond, detail) => {
-  console.log((cond ? 'ok   ' : 'FAIL ') + name + (cond ? '' : '  [' + detail + ']'));
-  if (!cond) fails.push(name);
-};
+const workspaceSource = fs.readFileSync(
+  path.join(__dirname, '..', '..', 'dashboard', 'workspace.js'),
+  'utf8',
+);
+const failed = [];
+function check(label, passed, detail) {
+  console.log((passed ? 'ok   ' : 'FAIL ') + label + (passed ? '' : '  [' + detail + ']'));
+  if (!passed) failed.push(label);
+}
 
-const i = WS.indexOf('  async function taiDanhSach() {');
-const fn = WS.slice(i, WS.indexOf('\n  }\n', i) + 4);
-check('tìm thấy taiDanhSach', i !== -1 && fn.length > 100, fn.slice(0, 80));
+const loaderStart = workspaceSource.indexOf('  async function taiDanhSach() {');
+const loaderSource = workspaceSource.slice(
+  loaderStart,
+  workspaceSource.indexOf('\n  }\n', loaderStart) + 4,
+);
+check(
+  'taiDanhSach found in workspace.js',
+  loaderStart !== -1 && loaderSource.length > 100,
+  loaderSource.slice(0, 80),
+);
 
-function dung() {
-  const cho = []; // các lời gọi mạng đang chờ: {url, resolve}
-  const ctx = {
+const notNeeded = () => Promise.resolve(false);
+
+// Builds a page sandbox. Every api() call parks in `pending` until a test answers it.
+function createPage() {
+  const pending = [];
+  const page = {
     S: { agents: [], workflows: [] },
     daTai: false,
     lanDung: 1,
-    _brain: 'brain',
+    currentBrain: 'brain',
     brain() {
-      return ctx._brain;
+      return page.currentBrain;
     },
-    sapXep: (ds) => ds,
-    api: (url) => new Promise((res) => cho.push({ url, res })),
-    cho,
-    // T0 nhóm chat team: taiDanhSach mở lượt đọc trạng thái Cộng hưởng riêng sau khi có danh sách. Test này chỉ soi
-    // thứ tự trả về của danh sách nên lượt đó không làm gì.
-    loadResonance: () => Promise.resolve(false),
+    sapXep: (list) => list,
+    api: (url) => new Promise((resolve) => pending.push({ url, resolve })),
+    pending,
     active: false,
     veDanhSach() {},
-    // taiDanhSach cũng đọc số việc của từng trợ lý (badge riêng, khác công tắc Auto). Không liên quan thứ tự.
-    loadJobCounts: () => Promise.resolve(false),
-    // and the unread counts and mute of every partner (one request). Not about the order either.
-    loadUnread: () => Promise.resolve(false),
+    // After the list arrives taiDanhSach also fetches resonance state, job counts and unread
+    // counts per partner. None of that affects the ordering this test is about.
+    loadResonance: notNeeded,
+    loadJobCounts: notNeeded,
+    loadUnread: notNeeded,
   };
-  vm.createContext(ctx);
-  vm.runInContext(fn + '\nglobalThis.taiDanhSach = taiDanhSach;', ctx);
-  return ctx;
+  vm.createContext(page);
+  vm.runInContext(loaderSource + '\nglobalThis.taiDanhSach = taiDanhSach;', page);
+  return page;
 }
-const traLoi = (ctx, brainPart, agents) =>
-  ctx.cho
-    .filter((c) => c.url.indexOf(brainPart) !== -1 && !c.xong)
-    .forEach((c) => {
-      c.xong = true;
-      c.res(c.url.indexOf('/agents') === 0 ? { agents } : { workflows: [] });
-    });
+
+// Answers every still-open request whose URL mentions `urlPart`: agents get `agents`,
+// workflows get an empty list.
+function answer(page, urlPart, agents) {
+  for (const call of page.pending) {
+    if (call.done || call.url.indexOf(urlPart) === -1) continue;
+    call.done = true;
+    call.resolve(call.url.indexOf('/agents') === 0 ? { agents } : { workflows: [] });
+  }
+}
 
 (async () => {
-  // ---- 1. Lượt cũ (brain mặc định) về SAU lượt mới (brain thật) ----
-  const c = dung();
-  const cu = c.taiDanhSach(); // lần dựng 1, brain mặc định
-  c.lanDung = 2;
-  c._brain = 'path:D:/brains/My Second Brain';
-  const moi = c.taiDanhSach(); // lần dựng 2, brain thật
-  traLoi(c, 'Bullet', [{ slug: 'thu-ky', name: 'Thư ký' }]);
-  const kqMoi = await moi;
-  traLoi(c, 'brain=brain', []); // lượt cũ về muộn, danh sách rỗng
-  const kqCu = await cu;
-  check('lượt mới ghi danh sách thật', kqMoi === true, kqMoi);
+  // The default-brain request answers AFTER the real-brain request.
+  const racePage = createPage();
+  const staleLoad = racePage.taiDanhSach(); // first build, default brain
+  racePage.lanDung = 2;
+  racePage.currentBrain = 'path:D:/brains/My Second Brain';
+  const freshLoad = racePage.taiDanhSach(); // second build, real brain
+  answer(racePage, 'Bullet', [{ slug: 'thu-ky', name: 'Thư ký' }]);
+  const freshResult = await freshLoad;
+  answer(racePage, 'brain=brain', []); // the stale one arrives late and empty
+  const staleResult = await staleLoad;
+  check('the fresh request stores the real list', freshResult === true, freshResult);
   check(
-    'lượt cũ về muộn bị bỏ, không đè thành rỗng',
-    kqCu === false && c.S.agents.length === 1,
-    JSON.stringify(c.S.agents),
+    'the late stale request is dropped instead of emptying the list',
+    staleResult === false && racePage.S.agents.length === 1,
+    JSON.stringify(racePage.S.agents),
   );
 
-  // ---- 2. Đổi brain mà không dựng lại (vẫn phải bỏ kết quả của brain cũ) ----
-  const c2 = dung();
-  const p = c2.taiDanhSach();
-  c2._brain = 'path:D:/brains/Khac';
-  traLoi(c2, 'brain=brain', []);
-  check('kết quả của brain cũ bị bỏ khi brain đã đổi', (await p) === false && c2.daTai === false);
+  // The brain changes with no rebuild: the old brain's result must still be ignored.
+  const switchPage = createPage();
+  const switchLoad = switchPage.taiDanhSach();
+  switchPage.currentBrain = 'path:D:/brains/Khac';
+  answer(switchPage, 'brain=brain', []);
+  check(
+    'a result for a brain no longer selected is ignored',
+    (await switchLoad) === false && switchPage.daTai === false,
+  );
 
-  // ---- 3. Server trả lỗi: báo lỗi, không giả làm danh sách rỗng ----
-  const c3 = dung();
-  const p3 = c3.taiDanhSach();
-  c3.cho.forEach((x) => {
-    x.res(x.url.indexOf('/agents') === 0 ? { error: 'Không đọc được thư mục' } : { workflows: [] });
-  });
-  let nem = null;
+  // A server error must surface as an error, not pass for an empty list.
+  const errorPage = createPage();
+  const errorLoad = errorPage.taiDanhSach();
+  for (const call of errorPage.pending) {
+    const isAgents = call.url.indexOf('/agents') === 0;
+    call.resolve(isAgents ? { error: 'Không đọc được thư mục' } : { workflows: [] });
+  }
+  let thrown = null;
   try {
-    await p3;
-  } catch (e) {
-    nem = e;
+    await errorLoad;
+  } catch (err) {
+    thrown = err;
   }
   check(
-    'server trả {error}: ném lỗi để trang hiện Thử lại',
-    !!nem && /Không đọc được/.test(String(nem.message)),
-    String(nem),
+    'an {error} reply throws so the page can offer Retry',
+    !!thrown && /Không đọc được/.test(String(thrown.message)),
+    String(thrown),
   );
-  check('server trả lỗi: không đánh dấu đã tải', c3.daTai === false);
+  check('an error reply does not mark the list as loaded', errorPage.daTai === false);
 
-  // ---- 4. Hợp đồng với nơi gọi ----
-  check('render tăng lanDung mỗi lần dựng', /opening\+\+; lanDung\+\+;/.test(WS));
+  // What the callers in workspace.js must do with that result.
+  check('every render bumps lanDung', /opening\+\+; lanDung\+\+;/.test(workspaceSource));
   check(
-    'nơi gọi lúc dựng trang bỏ qua kết quả cũ',
+    'the render-time caller ignores a stale result',
     /taiDanhSach\(\)\.then\(function \(moi\) \{ if \(moi === false \|\| lanNay !== lanDung\) return;/.test(
-      WS,
+      workspaceSource,
     ),
   );
   check(
-    'lỗi của lượt cũ không vẽ đè lên trang mới',
-    /\.catch\(function \(\) \{ if \(lanNay !== lanDung\) return;/.test(WS),
+    "a stale request's error does not paint over the new page",
+    /\.catch\(function \(\) \{ if \(lanNay !== lanDung\) return;/.test(workspaceSource),
   );
 
-  if (fails.length) {
-    console.log('\nĐỎ ' + fails.length + ' mục: ' + fails.join(', '));
+  if (failed.length) {
+    console.log('\nRED ' + failed.length + ' check(s): ' + failed.join(', '));
     process.exit(1);
   }
-  console.log('\nTất cả xanh.');
+  console.log('\nAll checks passed.');
 })();
