@@ -683,10 +683,10 @@ os.environ.pop('NAOTA_AGY_MCP_HOME')
 # ============================================================
 antigravity_cli.find_antigravity_cli = _that_find
 _main_src = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
-check('có trong danh sách provider của trang Models', '"id": "antigravity-cli"' in _main_src)
+check('có trong danh sách provider của trang Models', '_provider_card("antigravity-cli"' in _main_src)
 check(
     'CANARY: thẻ Gemini CLI đã gỡ hẳn (Google ngắt tài khoản cá nhân)',
-    '"id": "gemini-cli"' not in _main_src,
+    '_provider_card("gemini-cli"' not in _main_src,
 )
 check('có nhánh chat riêng', 'elif prov == "antigravity-cli":' in _main_src)
 check('Telegram cũng có nhánh đó', 'if prov == "antigravity-cli":' in _main_src)

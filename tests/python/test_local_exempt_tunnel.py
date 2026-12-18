@@ -68,8 +68,8 @@ _tool_call_src = (
 )
 check(
     '_auth_guard asks _local_tool_call, built on _direct_local_request, not the bare client address',
-    'or (path in _AUTH_LOCAL_EXACT and _local_tool_call(request))' in src
-    and 'if not _direct_local_request(request):' in _tool_call_src
+    'if path in _AUTH_LOCAL_EXACT and _local_tool_call(request):' in src
+    and 'if not (_direct_local_request(request) and _loopback_host_header(request)):' in _tool_call_src
     and 'path in _AUTH_LOCAL_EXACT and client_host in ("127.0.0.1", "::1")' not in src,
 )
 check(

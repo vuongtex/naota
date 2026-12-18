@@ -68,7 +68,7 @@ check('auth guard renews the session', 'cfgmod.renew_session(' in guard)
 check(
     'auth guard re-issues the cookie only while the session is still valid',
     'if renewed and cfgmod.valid_session(renewed):' in guard
-    and '_session_cookie(resp, renewed, request)' in guard,
+    and '_session_cookie(response, renewed, request)' in guard,
 )
 
 if _fails:
