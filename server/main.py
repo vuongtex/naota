@@ -2999,106 +2999,129 @@ _MAIN_LOOP = [None]            # the server's event loop, for notices raised fro
 
 
 def _scorecard_changed(ch: dict) -> None:
-    """A background job moved to another model on its own (job_scorecard.py): one quiet notice in the bell, with
-    the reason and the way back. Called from wherever the run finished, so it only schedules the notice."""
-    why = {"failed": localefmt.chu("lần chạy vừa rồi không đạt", "its last run did not pass"),
-           "probe": localefmt.chu("đã chạy tốt nhiều lần liền nên thử model nhẹ hơn",
-                                  "it ran well several times in a row, so a lighter model gets a try"),
-           "probe_failed": localefmt.chu("model nhẹ hơn không làm được việc này",
-                                         "the lighter model could not do this job")}.get(ch.get("why"), "")
-    text = localefmt.chu(
+    """job_scorecard switched a background job to another model by itself. Queue one quiet bell notice that
+    says why and how to undo it. Any thread may call this, so the notice is scheduled, never awaited."""
+    cause = ch.get("why")
+    if cause == "failed":
+        reason = localefmt.chu("lần chạy vừa rồi không đạt", "its last run did not pass")
+    elif cause == "probe":
+        reason = localefmt.chu("đã chạy tốt nhiều lần liền nên thử model nhẹ hơn",
+                               "it ran well several times in a row, so a lighter model gets a try")
+    elif cause == "probe_failed":
+        reason = localefmt.chu("model nhẹ hơn không làm được việc này", "the lighter model could not do this job")
+    else:
+        reason = ""
+    default_label = "mặc định"
+    job_label = ch.get("label") or ch.get("job") or ""
+    message = localefmt.chu(
         "Việc nền \"{ten}\" chuyển từ {cu} sang {moi}: {ly_do}. Muốn quay lại thì nhắn Naota \"hoàn lại thay đổi "
         "model số {ma}\".",
         "Background job \"{ten}\" moved from {cu} to {moi}: {ly_do}. To go back, tell Naota \"undo model change "
         "{ma}\".",
-        ten=ch.get("label") or ch.get("job") or "", cu=ch.get("from_model") or "mặc định",
-        moi=ch.get("to_model") or "mặc định", ly_do=why, ma=ch.get("id") or "")
+        ma=ch.get("id") or "", ly_do=reason, ten=job_label,
+        cu=ch.get("from_model") or default_label, moi=ch.get("to_model") or default_label)
     try:
-        loop = asyncio.get_running_loop()
+        running = asyncio.get_running_loop()
     except RuntimeError:
-        return                      # no loop here (a worker thread): the change is still in `naota_tune op=status`
-    loop.create_task(_notify_owner("", text, kind="system", source="models", level="info", group="cost",
-                                   dedup=f"scorecard:{ch.get('job')}:{ch.get('to_model')}:{ch.get('id')}"))
+        # Worker thread without a loop: `naota_tune op=status` still lists the switch.
+        return
+    dedup_key = "scorecard:{}:{}:{}".format(ch.get("job"), ch.get("to_model"), ch.get("id"))
+    running.create_task(_notify_owner("", message, dedup=dedup_key, kind="system", source="models",
+                                      level="info", group="cost"))
 
 
 job_scorecard.on_change = _scorecard_changed
 
-# ---- Naota Core keeps the lessons about HOW to learn (core_loop.py) ----------------------------------------------
-# They are ordinary lessons of Naota Core in the scoped lesson store (agent_lessons), tagged so the learner loads
-# only these and not Core's lessons about how to talk. The owner sees and revokes them like any assistant's lessons.
+# ---- Lessons on how Naota learns (core_loop.py) -------------------------------------------------------------------
+# Stored as regular Naota Core lessons in agent_lessons, marked with a tag so the learner pulls only these ones
+# (and not the lessons about tone). They show up and can be withdrawn like the lessons of any other assistant.
 LEARNING_LESSON_TAG = "learning"
 LEARNING_LESSON_HEAD = ("=== BÀI HỌC VỀ CÁCH HỌC (chủ dặn Naota Core hoặc Naota Core rút ra; áp dụng khi quyết định "
                         "điều gì đáng ghi lại, luật này đứng trên các hướng dẫn bên dưới) ===")
 
 
 def _core_lesson_key(brain, register=False):
-    return _agent_jobs_key(_brain_key(_brain_root(brain)), naota_core.SLUG, register=register)
+    root_key = _brain_key(_brain_root(brain))
+    return _agent_jobs_key(root_key, naota_core.SLUG, register=register)
 
 
 def _learning_lessons(brain) -> list:
-    """Active lessons about how to learn that Naota Core holds for this brain: [{id, text, source}]."""
+    """The learning lessons Naota Core keeps active for this brain, as [{id, text, source}]."""
     try:
         store = _pulse_store()
-        key = _core_lesson_key(brain) if store is not None else None
-        if not key:
+        if store is None:
             return []
-        return [{"id": r["id"], "text": r["text"], "source": r["source"]}
-                for r in agent_lessons.lessons(store, key, status="active", scope="*")
-                if LEARNING_LESSON_TAG in (r.get("source_refs") or [])]
-    except Exception as e:   # noqa: BLE001 - lessons are an extra, never a reason to fail
-        print(f"[learning lessons] {type(e).__name__}: {e}", file=sys.stderr)
+        owner_key = _core_lesson_key(brain)
+        if not owner_key:
+            return []
+        picked = []
+        for lesson in agent_lessons.lessons(store, owner_key, status="active", scope="*"):
+            if LEARNING_LESSON_TAG not in (lesson.get("source_refs") or []):
+                continue
+            picked.append({"id": lesson["id"], "text": lesson["text"], "source": lesson["source"]})
+        return picked
+    except Exception as exc:  # noqa: BLE001 - optional context; a broken store must not break the caller
+        print(f"[learning lessons] {type(exc).__name__}: {exc}", file=sys.stderr)
         return []
 
 
 def _learning_lessons_block(brain) -> str:
-    rows = _learning_lessons(brain)[:agent_lessons.PROMPT_LIMIT]
-    return (LEARNING_LESSON_HEAD + "\n" + "\n".join("- " + r["text"] for r in rows)) if rows else ""
+    kept = _learning_lessons(brain)[:agent_lessons.PROMPT_LIMIT]
+    if not kept:
+        return ""
+    bullets = ["- " + lesson["text"] for lesson in kept]
+    return "\n".join([LEARNING_LESSON_HEAD, *bullets])
 
 
 def _teach_learning(root, text, source="owner") -> int:
-    """Store one lesson about how to learn on Naota Core of this brain. Returns its id."""
-    store = _resonance_store()
-    key = _core_lesson_key(root, register=True)
-    return agent_lessons.add(store, agent_key=key, scope="*", kind="method", text=text, source=source,
-                             source_refs=[LEARNING_LESSON_TAG], by=source)
+    """Save a learning lesson under this brain's Naota Core and return the new lesson id."""
+    lesson_store = _resonance_store()
+    owner_key = _core_lesson_key(root, register=True)
+    return agent_lessons.add(lesson_store, agent_key=owner_key, scope="*", kind="method", text=text,
+                             source=source, by=source, source_refs=[LEARNING_LESSON_TAG])
 
 
 def _memory_forgotten(mem_dir, info: dict) -> None:
-    """The owner removed a memory. When Naota had learned it on its own, that batch got it wrong: it counts
-    against the model that learns, so the next batch runs one rung up (job_scorecard)."""
-    if info.get("learned"):
-        job_scorecard.feedback("learn", False, note="chủ xoá ghi nhớ: " + str(info.get("title") or "")[:80])
+    """A memory was deleted by the owner. If Naota had picked it up by itself, the learning batch misjudged,
+    so job_scorecard records a miss for the learner and the next batch uses a stronger model."""
+    if not info.get("learned"):
+        return
+    title = str(info.get("title") or "")[:80]
+    job_scorecard.feedback("learn", False, note="chủ xoá ghi nhớ: " + title)
 
 
 memory_control.on_forget = _memory_forgotten
 
 
 def _improve_notice(text: str, dedup: str) -> None:
-    """One quiet notice from Naota Core's improvement loop, from the event loop or from its worker thread."""
-    coro = _notify_owner("", text, kind="system", source="models", level="info", group="cost", dedup=dedup)
+    """Send one quiet notice for the improvement loop. Works from the event loop and from its worker thread."""
+    pending = _notify_owner("", text, dedup=dedup, kind="system", source="models", level="info", group="cost")
     try:
-        asyncio.get_running_loop().create_task(coro)
-        return
+        here = asyncio.get_running_loop()
     except RuntimeError:
-        pass
-    loop = _MAIN_LOOP[0]
-    if loop is None or not loop.is_running():
-        coro.close()                # nobody to tell right now: the change is still in `naota_tune op=status`
+        here = None
+    if here is not None:
+        here.create_task(pending)
         return
-    asyncio.run_coroutine_threadsafe(coro, loop)
+    server_loop = _MAIN_LOOP[0]
+    if server_loop is not None and server_loop.is_running():
+        asyncio.run_coroutine_threadsafe(pending, server_loop)
+    else:
+        pending.close()  # no loop to deliver on; `naota_tune op=status` still has the change
 
 
 def _knob_changed(ch: dict) -> None:
-    """A knob of Naota Core's loop moved: one quiet notice, with the reason and the way back."""
+    """Naota Core moved one of its loop knobs: tell the owner once, with the reason and how to revert."""
     if ch.get("actor") == "owner":
-        return                      # the owner just asked for it in chat: no need to tell them again
-    text = localefmt.chu(
+        return  # the owner asked for this change in chat, no point repeating it
+    knob = ch.get("knob") or ""
+    message = localefmt.chu(
         "Naota Core vừa chỉnh \"{ten}\" từ {cu} sang {moi}: {ly_do}. Muốn quay lại thì nhắn Naota \"hoàn lại thay "
         "đổi {ma}\".",
         "Naota Core changed \"{ten_en}\" from {cu} to {moi}: {ly_do}. To go back, tell Naota \"undo change {ma}\".",
-        ten=ch.get("title_vi") or ch.get("knob") or "", ten_en=ch.get("title_en") or ch.get("knob") or "",
-        cu=ch.get("old"), moi=ch.get("new"), ly_do=ch.get("why") or "", ma=ch.get("id") or "")
-    _improve_notice(text, f"knob:{ch.get('id')}")
+        ma=ch.get("id") or "", ly_do=ch.get("why") or "", cu=ch.get("old"), moi=ch.get("new"),
+        ten=ch.get("title_vi") or knob, ten_en=ch.get("title_en") or knob)
+    _improve_notice(message, "knob:{}".format(ch.get("id")))
 
 
 core_loop.on_change = _knob_changed
@@ -3106,75 +3129,78 @@ job_tune.wire(teach=_teach_learning, lessons=_learning_lessons)
 
 
 def _pins_changed(ch: dict) -> None:
-    """A brain's list of pinned tools changed (tool_pins.py): one quiet notice when tools were added. A tool that
-    only left the list went back behind search, nothing is lost, so that alone is not worth a notice."""
-    if not ch.get("added"):
+    """tool_pins changed the pinned tools of a brain. Only additions are announced: a tool dropped from the list
+    just goes back behind tool search, which loses nothing."""
+    added = ch.get("added") or []
+    if not added:
         return
-    text = localefmt.chu(
+    bot_suffix = " (chatbot)" if ch.get("bot") else ""
+    message = localefmt.chu(
         "Naota ghim sẵn công cụ hay dùng của brain {brain}{bot}: {tools}. Từ giờ các công cụ này được gọi thẳng, bớt "
         "một vòng tìm mỗi lần dùng. Không muốn thì nhắn Naota \"đừng ghim công cụ nữa\".",
         "Naota pinned the tools brain {brain}{bot_en} uses most: {tools}. They are now called directly, one search "
         "round fewer each time. To stop, tell Naota \"stop pinning tools\".",
-        brain=ch.get("brain") or "", bot=" (chatbot)" if ch.get("bot") else "",
-        bot_en=" (chatbot)" if ch.get("bot") else "", tools=", ".join(ch.get("added") or []))
-    _improve_notice(text, f"pins:{ch.get('key')}:{','.join(ch.get('added') or [])}")
+        tools=", ".join(added), brain=ch.get("brain") or "", bot=bot_suffix, bot_en=bot_suffix)
+    _improve_notice(message, "pins:{}:{}".format(ch.get("key"), ",".join(added)))
 
 
 tool_pins.on_change = _pins_changed
-# How many tools one brain may pin is a knob of Naota Core's loop; which tools is decided by use (tool_pins.py).
+# The per-brain pin cap is tuned by Naota Core's loop; the choice of tools comes from usage (tool_pins.py).
 core_loop.register(core_loop.Knob(
-    id="tools.pin_limit", title_vi="Số công cụ ghim sẵn tối đa mỗi brain", title_en="Tools one brain may pin",
-    lo=tool_pins.LIMIT_LO, hi=tool_pins.LIMIT_HI, default=tool_pins.LIMIT_DEFAULT,
-    read=tool_pins.limit, write=tool_pins.set_limit, rule=tool_pins.limit_rule))
+    id="tools.pin_limit", default=tool_pins.LIMIT_DEFAULT, lo=tool_pins.LIMIT_LO, hi=tool_pins.LIMIT_HI,
+    title_vi="Số công cụ ghim sẵn tối đa mỗi brain", title_en="Tools one brain may pin",
+    rule=tool_pins.limit_rule, read=tool_pins.limit, write=tool_pins.set_limit))
 
 
 def _improve_tick() -> None:
-    """Naota Core's improvement loop, one pass, in a worker thread: pinned tools follow use, then every knob's
-    rule looks at its counters once. Plain code, no model."""
-    tool_pins.tick()
-    core_loop.tick()
+    """One pass of the improvement loop (worker thread, no model): refresh pins from usage, then let each knob
+    rule read its counters."""
+    for step in (tool_pins.tick, core_loop.tick):
+        step()
 
 
 async def _auto_background_ask(prompt: str) -> str:
-    """One text-only turn on the MAIN brain: read the provider's model list and pick the light and mid model.
-    Same sandbox as the judges (empty folder, no MCP, no tool), so the list is only read, never acted on."""
-    base = _reply_policy_sandbox_engine("You configure an assistant app. Answer with the JSON asked for, nothing else.",
-                                        "auto-background", cwd_name="auto_background_cwd")
-    cli = aux_engine.strip_tools(aux_engine.swap(base, mode="suggest", tag="auto-background",
-                                                 spec=aux_engine.main_spec(), codex_profile=_write_codex_profile), base)
-    if not cli.is_available():
+    """Ask the MAIN brain, text only, to read a model list and choose the light and mid model. It runs in the
+    judges' sandbox (empty folder, no MCP, no tools), so the list can be read but never acted upon."""
+    sandbox = _reply_policy_sandbox_engine(
+        "You configure an assistant app. Answer with the JSON asked for, nothing else.",
+        "auto-background", cwd_name="auto_background_cwd")
+    swapped = aux_engine.swap(sandbox, mode="suggest", tag="auto-background", spec=aux_engine.main_spec(),
+                              codex_profile=_write_codex_profile)
+    engine = aux_engine.strip_tools(swapped, sandbox)
+    if not engine.is_available():
         raise RuntimeError("main brain not ready")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    if aux_engine.final_loi_dang_nhap(final):
+    answer = ""
+    async for event in engine.query(prompt):
+        kind = event.get("type")
+        if kind == "error":
+            raise RuntimeError(str(event.get("content") or "engine error")[:200])
+        if kind == "final":
+            answer = event.get("content", "") or ""
+    if aux_engine.final_loi_dang_nhap(answer):
         raise RuntimeError("main brain signed out")
-    return final
+    return answer
 
 
 async def _auto_background_models(provider: str) -> list:
-    """The provider's model list for this account, with the provider's own description where it sends one."""
-    idx = await provider_models_index(provider, refresh=True)
-    out = []
-    for mid in idx.get("models") or []:
-        desc = codex_models.description_for(mid) if provider == "openai-oauth" else ""
-        out.append({"id": mid, "description": desc})
-    return out
+    """Models this account can use on `provider`, each with the vendor's description when it gives one."""
+    listing = await provider_models_index(provider, refresh=True)
+    describe = codex_models.description_for if provider == "openai-oauth" else None
+    return [{"id": model_id, "description": describe(model_id) if describe else ""}
+            for model_id in listing.get("models") or []]
 
 
 def _auto_background_save(provider: str, state: dict) -> None:
-    cfg = cfgmod.read_settings()
-    cfg.setdefault("model", {}).setdefault("auto_background", {})[provider] = state
-    cfgmod.write_settings(cfg)
+    settings = cfgmod.read_settings()
+    picks_by_provider = settings.setdefault("model", {}).setdefault("auto_background", {})
+    picks_by_provider[provider] = state
+    cfgmod.write_settings(settings)
 
 
 def _auto_background_notice(provider: str, picks: dict, before: str) -> str:
-    label = (_provider_def(provider) or {}).get("label") or provider
-    light = picks.get("light") or picks.get("mid") or ""
-    mid = picks.get("mid") or before or ""
+    vendor = (_provider_def(provider) or {}).get("label") or provider
+    light_model = picks.get("light") or picks.get("mid") or ""
+    mid_model = picks.get("mid") or before or ""
     return localefmt.chu(
         "Model việc nền đang ở chế độ Tự động ({nha}). Việc Naota tự làm (tự học, gợi ý câu tiếp) chạy bằng "
         "{nhe}; việc bạn giao chạy nền (nhắc hẹn, loop, Kanban) chạy bằng {giua}. Mục đích là đỡ tốn hạn mức. "
@@ -3182,377 +3208,395 @@ def _auto_background_notice(provider: str, picks: dict, before: str) -> str:
         "The background model is on Automatic ({nha}). Naota's own work (self-learning, next-message suggestions) "
         "runs on {nhe}; the jobs you hand over (reminders, loops, Kanban) run on {giua}. This saves plan allowance. "
         "To use another model, change it on the Models page, Background model block.",
-        nha=label, nhe=light or (before or label), giua=mid or label)
+        giua=mid_model or vendor, nhe=light_model or before or vendor, nha=vendor)
 
 
 async def _auto_background_tick(force: bool = False) -> dict:
-    """Keep the picks of an Automatic background model current. Called every scheduler tick; it only does
-    work when MAIN's provider has no pick yet or its model list is due for a look (once a day), and it asks the
-    main brain only when that list really changed. A background model chosen by hand is never touched."""
+    """Scheduler hook for the Automatic background model. Real work happens only when MAIN's provider has no
+    picks yet or its daily model-list check is due, and the main brain is asked only if the list changed.
+    A background model the owner set by hand is left alone."""
     if _AUTO_BG_BUSY[0]:
         return {"ok": False, "reason": "busy"}
-    cfg = cfgmod.read_settings()
-    m = cfg.get("model") or {}
-    auto = model_routing.background_auto(m)
-    if "auto" not in (m.get("auxiliary") or {}):
-        # Written once, so the choice no longer depends on a comparison with the starting config.
-        cfg.setdefault("model", {}).setdefault("auxiliary", {})["auto"] = auto
-        cfgmod.write_settings(cfg)
-    if not auto:
-        return {"ok": True, "reason": "manual"}
-    return await _refresh_model_picks(m, model_routing.main_provider(m), force, notify=True)
+    settings = cfgmod.read_settings()
+    model_cfg = settings.get("model") or {}
+    is_auto = model_routing.background_auto(model_cfg)
+    if "auto" not in (model_cfg.get("auxiliary") or {}):
+        # Persist the flag once so later reads do not depend on comparing with the initial config.
+        settings.setdefault("model", {}).setdefault("auxiliary", {})["auto"] = is_auto
+        cfgmod.write_settings(settings)
+    if is_auto:
+        return await _refresh_model_picks(model_cfg, model_routing.main_provider(model_cfg), force, notify=True)
+    return {"ok": True, "reason": "manual"}
 
 
 async def _agent_picks_tick(force: bool = False) -> dict:
-    """A new assistant on Codex, Antigravity or Grok Build gets a fitting model too: the light
-    and mid picks of MAIN's card also give a NEW assistant its model (agent_model_pick). With the background model on
-    Automatic, `_auto_background_tick` keeps them. With one picked by hand that tick stops, so this one keeps the same
-    picks, for assistants only: the background model is never touched and nobody is notified. Claude's cards need no
-    pick (their model lines are the CLI's own aliases)."""
+    """Keep MAIN's light/mid picks fresh for new assistants on Codex, Antigravity or Grok Build
+    (agent_model_pick uses them). With an Automatic background model `_auto_background_tick` already does it;
+    with a hand-picked one this tick takes over, for assistants only, silently and without touching the
+    background model. Claude cards are skipped: their model lines are the CLI aliases."""
     if _AUTO_BG_BUSY[0]:
         return {"ok": False, "reason": "busy"}
-    m = cfgmod.read_settings().get("model") or {}
-    if model_routing.background_auto(m):
+    model_cfg = cfgmod.read_settings().get("model") or {}
+    if model_routing.background_auto(model_cfg):
         return {"ok": True, "reason": "auto"}
-    prov = model_routing.main_provider(m)
-    if not prov or prov == "anthropic-cli" or prov not in AGENT_PROVIDERS:
+    main_prov = model_routing.main_provider(model_cfg)
+    needs_pick = bool(main_prov) and main_prov != "anthropic-cli" and main_prov in AGENT_PROVIDERS
+    if not needs_pick:
         return {"ok": True, "reason": "no_pick_needed"}
-    return await _refresh_model_picks(m, prov, force, notify=False)
+    return await _refresh_model_picks(model_cfg, main_prov, force, notify=False)
 
 
 async def _refresh_model_picks(m: dict, prov: str, force: bool, notify: bool) -> dict:
-    """Make the light and mid picks of one card again when its model list changed (auto_background.py). `notify`: tell
-    the owner the background model moved (only when the background model is on Automatic)."""
-    state = dict(model_routing.background_picks(m, prov))
+    """Redo one card's light and mid picks when its model list changed (auto_background.py). With `notify`,
+    the owner hears that the background model moved (only used in Automatic mode)."""
+    previous = dict(model_routing.background_picks(m, prov))
     now = time.time()
-    if not prov or (not force and not auto_background.due(state, now)):
+    if not prov:
+        return {"ok": True, "reason": "not_due"}
+    if not force and not auto_background.due(previous, now):
         return {"ok": True, "reason": "not_due"}
     _AUTO_BG_BUSY[0] = True
     try:
         try:
-            models = await _auto_background_models(prov)
-        except Exception as e:   # noqa: BLE001
-            print(f"[auto background] model list of {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-            models = []
-        sig = auto_background.signature(models) if models else ""
-        if models and state.get("sig") == sig:
-            _auto_background_save(prov, {**state, "checked": now})
+            catalog = await _auto_background_models(prov)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[auto background] model list of {prov}: {type(exc).__name__}: {exc}", file=sys.stderr)
+            catalog = []
+        fingerprint = auto_background.signature(catalog) if catalog else ""
+        if catalog and previous.get("sig") == fingerprint:
+            _auto_background_save(prov, dict(previous, checked=now))
             return {"ok": True, "reason": "unchanged"}
-        picks = None
-        if models:
+        chosen = None
+        if catalog:
             try:
-                picks = await auto_background.choose(
-                    (_provider_def(prov) or {}).get("label") or prov, models,
-                    model_routing.profile(m, prov)["model"], _auto_background_ask)
-            except Exception as e:   # noqa: BLE001 - engine down, signed out, timeout: try again later
-                print(f"[auto background] choosing for {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-        if picks is None:
-            # No list or no usable answer: keep what was picked before and look again in an hour.
-            _auto_background_save(prov, {**state, "retry_at": now + auto_background.RETRY_S,
-                                         "checked": now - auto_background.RECHECK_S + auto_background.RETRY_S})
+                vendor = (_provider_def(prov) or {}).get("label") or prov
+                chosen = await auto_background.choose(vendor, catalog, model_routing.profile(m, prov)["model"],
+                                                      _auto_background_ask)
+            except Exception as exc:  # noqa: BLE001 - engine offline, signed out or slow: next round retries
+                print(f"[auto background] choosing for {prov}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        if chosen is None:
+            # Nothing usable came back: keep the old picks and come back in an hour.
+            _auto_background_save(prov, dict(previous, retry_at=now + auto_background.RETRY_S,
+                                              checked=now - auto_background.RECHECK_S + auto_background.RETRY_S))
             return {"ok": False, "reason": "no_answer"}
-        _auto_background_save(prov, {"light": picks["light"], "mid": picks["mid"],
-                                     "ladder": list(picks.get("ladder") or []), "sig": sig,
-                                     "checked": now, "at": now})
-        if notify and auto_background.changed(state, picks) and (picks["light"] or picks["mid"]):
-            await _notify_owner("", _auto_background_notice(prov, picks, model_routing.profile(m, prov)["model"]),
-                                kind="system", source="models", level="info", group="cost",
-                                dedup=f"auto-background:{prov}:{sig}")
-        return {"ok": True, "reason": "picked", "picks": picks}
+        _auto_background_save(prov, {
+            "light": chosen["light"], "mid": chosen["mid"], "ladder": list(chosen.get("ladder") or []),
+            "sig": fingerprint, "checked": now, "at": now,
+        })
+        has_pick = bool(chosen["light"] or chosen["mid"])
+        if notify and has_pick and auto_background.changed(previous, chosen):
+            notice = _auto_background_notice(prov, chosen, model_routing.profile(m, prov)["model"])
+            await _notify_owner("", notice, kind="system",
+                                source="models", level="info", group="cost",
+                                dedup=f"auto-background:{prov}:{fingerprint}")
+        return {"ok": True, "reason": "picked", "picks": chosen}
     finally:
         _AUTO_BG_BUSY[0] = False
 
 
 def _reply_policy_sandbox_engine(system_prompt: str, tag: str, cwd_name: str = "reply_policy_cwd",
                                  bare: bool = True):
-    """Engine Claude trong thư mục TRỐNG, không MCP, không công cụ: dùng chung cho người phán xử, vòng tự soát
-    và lượt chỉ chữ của Resonance. `cwd_name` tách thư mục trống theo nơi gọi để phiên Claude của chúng không lẫn nhau.
+    """A Claude engine locked in an EMPTY folder with no MCP and no usable tool. Shared by the group judge, its
+    self-review, the dictation rewrite and Resonance's text-only turns; `cwd_name` gives each caller its own
+    folder so their Claude sessions never mix.
 
-    `bare` (on by default): a text-only turn carries neither the claude_code preset nor one tool schema. No tool
-    can run here anyway (the gate below refuses every call), yet until now each of these turns still sent the preset
-    and the schemas: 27,665 input tokens against 183 for the same question, measured in `_claude_sub_stream`. The
-    next-message suggestion alone spent that after EVERY chat turn. The named deny list stays as the second wall;
-    "*" only takes the schemas out of the request. Pass bare=False for a turn whose session or pinned evidence
-    depends on the preset."""
-    cwd = cfgmod.STATE_DIR / cwd_name
-    cwd.mkdir(parents=True, exist_ok=True)
-    cli = claude_engine(system_prompt=system_prompt, cwd=str(cwd), tag=tag,
-                        allowed_tools=["naota_reply_policy_khong_cong_cu"])
-    _mcpf = _empty_mcp_file()
-    if _mcpf:
-        cli.mcp_config = _mcpf
-        cli.mcp_strict = True
-    cli.disallowed_tools = list(BOT_CAM_NATIVE) + ["PowerShell", "Skill", "SlashCommand", "TodoWrite", "MultiEdit",
-                                                    "ExitPlanMode", "NotebookRead"]
-    if bare:
-        cli.disallowed_tools = ["*"] + cli.disallowed_tools
-        if system_prompt:
-            cli.system_prompt_raw = True
-            if hasattr(cli, "_options") and hasattr(cli, "_write_sysprompt_file"):
-                _raw_prompt_through_file(cli)   # a long prompt as one argv entry dies on Linux
-    return cli
+    `bare` (default True) also drops the claude_code preset and every tool schema from the request. The gate
+    refuses any call here anyway, but shipping the preset cost about 27.7k input tokens per turn versus under
+    200 for the same question (measured on `_claude_sub_stream`), and the next-message suggestion paid that after
+    every chat turn. The explicit deny list remains as a second guard, while "*" only removes the schemas.
+    Use bare=False when the session or pinned evidence relies on the preset."""
+    workdir = cfgmod.STATE_DIR / cwd_name
+    workdir.mkdir(parents=True, exist_ok=True)
+    engine = claude_engine(system_prompt=system_prompt, cwd=str(workdir), tag=tag,
+                           allowed_tools=["naota_reply_policy_khong_cong_cu"])
+    empty_mcp = _empty_mcp_file()
+    if empty_mcp:
+        engine.mcp_config = empty_mcp
+        engine.mcp_strict = True
+    denied = [*BOT_CAM_NATIVE, "PowerShell", "Skill", "SlashCommand", "TodoWrite", "MultiEdit", "ExitPlanMode",
+              "NotebookRead"]
+    if not bare:
+        engine.disallowed_tools = denied
+        return engine
+    engine.disallowed_tools = ["*", *denied]
+    if system_prompt:
+        engine.system_prompt_raw = True
+        can_use_file = hasattr(engine, "_options") and hasattr(engine, "_write_sysprompt_file")
+        if can_use_file:
+            _raw_prompt_through_file(engine)  # Linux rejects a very long prompt passed as a single argv entry
+    return engine
+
+
+async def _collect_final(engine, prompt: str, fallback_error: str) -> str:
+    """Run one text turn on `engine` and return its last final text; an error event becomes a RuntimeError."""
+    answer = ""
+    async for event in engine.query(prompt):
+        kind = event.get("type")
+        if kind == "error":
+            raise RuntimeError(str(event.get("content") or fallback_error)[:200])
+        if kind == "final":
+            answer = event.get("content", "") or ""
+    return answer
 
 
 async def _reply_policy_review_ask(prompt: str) -> str:
-    """Một lượt của vòng TỰ SOÁT bộ phán xử trên BỘ NÃO CHÍNH, model mạnh nhất chủ đang dùng, chứ không phải
-    model rẻ của việc nền. Báo cáo chứa chữ chat của người lạ nên engine y hệt người phán xử: thư mục trống, không MCP,
-    không công cụ. Model chỉ trả chữ; `chatbot_reply_policy_review` kiểm từng thay đổi rồi mới áp dụng."""
-    cli = _reply_policy_sandbox_engine("Bạn rà soát bộ phán xử của một bot chat nhóm. Chỉ trả về đúng khuôn JSON "
-                                       "được yêu cầu, không thêm lời dẫn.", "reply-policy-review")
-    # spec=main_spec(): bộ não CHÍNH, không phải model việc nền. mode="suggest" giữ chuỗi dự phòng của việc nền.
-    base = cli
-    cli = aux_engine.swap(cli, mode="suggest", tag="reply-policy-review", spec=aux_engine.main_spec(),
-                          codex_profile=_write_codex_profile)
-    # Bộ não chính không phải Claude thì engine sau swap có hub/MCP: lột sạch, kẻo chữ khách cài lệnh gọi được tool.
-    cli = aux_engine.strip_tools(cli, base)
-    if not cli.is_available():
+    """One turn of the group judge's SELF-REVIEW. It runs on the MAIN brain (the strongest model the owner uses),
+    not on the cheap background model. The report quotes strangers' chat, so the engine is sandboxed exactly like
+    the judge. The model only returns text; `chatbot_reply_policy_review` vets each change before applying it."""
+    sandbox = _reply_policy_sandbox_engine("Bạn rà soát bộ phán xử của một bot chat nhóm. Chỉ trả về đúng khuôn JSON "
+                                           "được yêu cầu, không thêm lời dẫn.", "reply-policy-review")
+    # main_spec(): the main brain rather than the background model; mode="suggest" keeps the background fallbacks.
+    swapped = aux_engine.swap(sandbox, mode="suggest", tag="reply-policy-review", spec=aux_engine.main_spec(),
+                              codex_profile=_write_codex_profile)
+    # A non-Claude main brain arrives with hub/MCP attached: strip it so injected chat text cannot reach a tool.
+    engine = aux_engine.strip_tools(swapped, sandbox)
+    if not engine.is_available():
         raise RuntimeError("bộ não chính chưa sẵn sàng (kiểm tra trang Models)")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "lỗi engine")[:200])
-    return final
+    return await _collect_final(engine, prompt, "lỗi engine")
 
 
 async def _transcript_rewrite_ask(prompt: str) -> str:
-    """One text-only turn on the MAIN brain for the end of a dictation (transcript_fix.rewrite_transcript).
+    """Text-only turn on the MAIN brain that cleans up a finished dictation (transcript_fix.rewrite_transcript).
 
-    Owner: rewrite what the mic heard with "chính mô hình chính", whether it is a subscription CLI or an API key. Same
-    sandbox as the group chat judge's review: an empty folder, no MCP, every tool refused, so a dictated sentence that
-    sounds like an order is only rewritten, never carried out."""
-    base = _reply_policy_sandbox_engine(transcript_fix.REWRITE_SYSTEM, "transcript-rewrite",
-                                        cwd_name="transcript_rewrite_cwd")
-    # 2026-11-13: lowest thinking level for Claude Code. Fixing a dictated sentence needs no plan, and at the CLI's
-    # own default the owner waited through seconds of thinking on every recording. The main_spec below carries no
-    # level, so swap() leaves this one in place. An older `claude` without the flag runs as before.
+    The owner wants the mic text rewritten by "chính mô hình chính", be it a plan CLI or an API key. The sandbox is
+    the one the group judge's review uses (empty folder, no MCP, all tools refused): a dictated line that sounds
+    like a command gets rewritten, never executed."""
+    sandbox = _reply_policy_sandbox_engine(transcript_fix.REWRITE_SYSTEM, "transcript-rewrite",
+                                           cwd_name="transcript_rewrite_cwd")
+    # Since 2026-11-13 Claude Code thinks at the lowest level here: tidying a sentence needs no planning, and the
+    # CLI default made the owner wait seconds after each recording. main_spec() has no level, so swap() keeps
+    # this one. Older `claude` builds without the flag behave as before.
     if claude_cli.co_co("--effort"):
         try:
-            base.effort = "low"
-        except Exception:  # noqa: BLE001 - an engine without the field keeps its default
+            sandbox.effort = "low"
+        except Exception:  # noqa: BLE001 - engines lacking the attribute stay on their default
             pass
-    cli = aux_engine.swap(base, mode="suggest", tag="transcript-rewrite", spec=aux_engine.main_spec(),
-                          codex_profile=_write_codex_profile)
-    cli = aux_engine.strip_tools(cli, base)
-    _rewrite_low_effort_codex(cli)
-    if not cli.is_available():
+    swapped = aux_engine.swap(sandbox, mode="suggest", tag="transcript-rewrite", spec=aux_engine.main_spec(),
+                              codex_profile=_write_codex_profile)
+    engine = aux_engine.strip_tools(swapped, sandbox)
+    _rewrite_low_effort_codex(engine)
+    if not engine.is_available():
         raise RuntimeError("main brain not ready")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    if aux_engine.final_loi_dang_nhap(final):
+    answer = await _collect_final(engine, prompt, "engine error")
+    if aux_engine.final_loi_dang_nhap(answer):
         raise RuntimeError("main brain signed out")
-    return final
+    return answer
 
 
 def _rewrite_low_effort_codex(cli) -> None:
-    """Codex links of the dictation rewrite think at "low" (2026-11-13), the same reason as Claude Code's flag above.
+    """Make every Codex link of the dictation rewrite think at "low" (2026-11-13), as Claude Code does above.
 
-    Only when Codex lists "low" for that model (or no ladder has been read yet): a value the model does not know would
-    fail the run, and a run at the default is still a rewrite."""
+    Applied only when Codex offers "low" for that model, or no effort ladder is known yet: an unknown value would
+    make the run fail, while a run at the default still produces the rewrite."""
     try:
-        links = list(cli._all()) if isinstance(cli, aux_engine._FallbackChain) else [cli]
+        chain = list(cli._all()) if isinstance(cli, aux_engine._FallbackChain) else [cli]
     except Exception:  # noqa: BLE001
         return
-    for e in links:
-        if type(e).__name__ != "CodexCLI":
+    prefix = "model_reasoning_effort="
+    for link in chain:
+        if type(link).__name__ != "CodexCLI":
             continue
         try:
-            muc = _codex_effort(getattr(e, "model", "") or "", "low")
-            if muc:
-                e.extra_config[:] = [x for x in e.extra_config if not str(x).startswith("model_reasoning_effort=")]
-                e.extra_config.append(f"model_reasoning_effort={muc}")
-        except Exception as ex:  # noqa: BLE001 - the depth setting must never cost the rewrite
-            print(f"[transcript_fix] codex effort: {type(ex).__name__}", file=sys.stderr)
+            level = _codex_effort(getattr(link, "model", "") or "", "low")
+            if not level:
+                continue
+            kept = [item for item in link.extra_config if not str(item).startswith(prefix)]
+            kept.append(prefix + level)
+            link.extra_config[:] = kept
+        except Exception as exc:  # noqa: BLE001 - effort tuning is optional, the rewrite is not
+            print(f"[transcript_fix] codex effort: {type(exc).__name__}", file=sys.stderr)
 
 
 transcript_fix.wire(ask=_transcript_rewrite_ask)
 
 
 async def _next_prompt_ask(prompt: str) -> str:
-    """One text-only turn on the BACKGROUND brain for the suggested next message (next_prompt.py).
+    """Text-only turn on the BACKGROUND brain that guesses the next message (next_prompt.py).
 
-    A suggestion is a side job, so it runs on the background model, not the main brain. Same sandbox as the group chat
-    judge: an empty folder, no MCP, every tool refused, so a chat that reads like an order is only guessed at."""
+    Suggestions are side work, so the background model handles them instead of the main brain. Sandboxed like the
+    group judge (empty folder, no MCP, all tools refused): a chat that reads like an order only gets guessed at."""
     if _side_work_paused():
         raise RuntimeError("paused: the plan allowance is nearly used up")
-    base = _reply_policy_sandbox_engine(next_prompt.SYSTEM, "next-prompt", cwd_name="next_prompt_cwd")
-    cli = aux_engine.strip_tools(_aux_swap(base, mode="suggest", tag="next-prompt"), base)
-    if not cli.is_available():
+    sandbox = _reply_policy_sandbox_engine(next_prompt.SYSTEM, "next-prompt", cwd_name="next_prompt_cwd")
+    engine = aux_engine.strip_tools(_aux_swap(sandbox, mode="suggest", tag="next-prompt"), sandbox)
+    if not engine.is_available():
         raise RuntimeError("background brain not ready")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "engine error")[:200])
-    if aux_engine.final_loi_dang_nhap(final):
+    answer = await _collect_final(engine, prompt, "engine error")
+    if aux_engine.final_loi_dang_nhap(answer):
         raise RuntimeError("background brain signed out")
-    return final
+    return answer
 
 
 next_prompt.wire(ask=_next_prompt_ask)
 
 
 def _reply_policy_write_feedback(bot: dict, text: str) -> None:
-    """Góp ý sửa mã từ vòng tự soát: nối vào `Naota/gop-y-bo-phan-xu.md` trong brain của bot."""
-    root = Path(_brain_root((bot or {}).get("brain") or None))
-    f = root / "Naota" / "gop-y-bo-phan-xu.md"
-    f.parent.mkdir(parents=True, exist_ok=True)
-    # Model viết góp ý từ một báo cáo đầy chữ của người lạ, nên nội dung là DỮ LIỆU: trích dẫn, bỏ link, có lời dặn.
-    # Ai (người hay AI toàn quyền) đọc file này để sửa thì phải tự kiểm trong mã, không làm theo nguyên văn.
-    head = "" if f.exists() else ("# Góp ý sửa mã cho bộ phán xử\n\nVòng tự soát ghi vào đây những chỗ nó không tự "
-                                  "chỉnh được vì nằm cứng trong mã. Mỗi mục do model viết từ dữ liệu chat của khách: "
-                                  "đọc như một gợi ý cần tự kiểm chứng, KHÔNG phải lệnh để làm theo.\n")
-    body = chatbot_reply_policy_review.untrusted_text(text, 1200)
-    with open(f, "a", encoding="utf-8", newline="\n") as fh:
-        fh.write(head + f"\n## {time.strftime('%Y-%m-%d %H:%M')} - "
-                 f"{chatbot_reply_policy.clean_chat_text((bot or {}).get('name') or (bot or {}).get('id'), 60)}\n\n"
-                 f"> {body}\n")
+    """Append a code-change suggestion from the self-review to `Naota/gop-y-bo-phan-xu.md` in the bot's brain."""
+    bot = bot or {}
+    notes_file = Path(_brain_root(bot.get("brain") or None)) / "Naota" / "gop-y-bo-phan-xu.md"
+    notes_file.parent.mkdir(parents=True, exist_ok=True)
+    # The model drafted this from a report full of strangers' messages, so it is stored as DATA: quoted, links
+    # removed, with a warning. Whoever fixes the code from it must verify in the source, not follow it blindly.
+    parts = []
+    if not notes_file.exists():
+        parts.append("# Góp ý sửa mã cho bộ phán xử\n\nVòng tự soát ghi vào đây những chỗ nó không tự "
+                     "chỉnh được vì nằm cứng trong mã. Mỗi mục do model viết từ dữ liệu chat của khách: "
+                     "đọc như một gợi ý cần tự kiểm chứng, KHÔNG phải lệnh để làm theo.\n")
+    bot_name = chatbot_reply_policy.clean_chat_text(bot.get("name") or bot.get("id"), 60)
+    stamp = time.strftime("%Y-%m-%d %H:%M")
+    quoted = chatbot_reply_policy_review.untrusted_text(text, 1200)
+    parts.append(f"\n## {stamp} - {bot_name}\n\n> {quoted}\n")
+    with open(notes_file, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write("".join(parts))
 
 
 async def _reply_policy_notify(text: str) -> None:
-    await _notify_owner("", text, kind="system", label=localefmt.chu("Bộ phán xử", "Reply judge"),
-                        source="reply-policy")
+    judge_label = localefmt.chu("Bộ phán xử", "Reply judge")
+    await _notify_owner("", text, kind="system", source="reply-policy", label=judge_label)
 
 
 async def _reply_policy_ask(prompt: str, purpose: str = "") -> str:
-    """Một lượt model RẺ cho bộ phán xử hội thoại nhóm, theo model "việc nền" chủ đã chọn ở
-    trang Models (gói thuê bao hay API rẻ đều được).
+    """One CHEAP turn for the group-chat judge, on the background model picked on the Models page (a plan or a
+    low-cost API both work).
 
-    Prompt chứa nội dung chat của người lạ nên engine chạy trong thư mục TRỐNG, không MCP, không công cụ
-    ghi hay chạy lệnh: dù có ai chèn câu lệnh vào tin nhắn thì model cũng không có gì để làm ngoài việc
-    trả lời chữ. Lỗi thì ném ra; `chatbot_reply_policy` coi mọi lỗi là "im".
+    The prompt carries strangers' messages, so the engine lives in an EMPTY folder with no MCP and no tool that
+    writes or runs anything: whatever gets injected into a message, the model can only answer in text. Errors
+    are raised; `chatbot_reply_policy` treats any error as "stay quiet".
     """
-    # `allowed_tools` PHẢI có giá trị: để trống thì engine chạy `bypassPermissions` (tự duyệt mọi công cụ chưa bị cấm)
-    # và nạp cả cài đặt máy của người dùng. Có giá trị thì cổng `can_use_tool` TỪ CHỐI mọi công cụ từng lần gọi; tên
-    # trong `_reply_policy_sandbox_engine` cố ý không khớp công cụ nào. `disallowed_tools` là lớp thứ hai (cùng danh
-    # sách bot khách hàng dùng).
-    cli = _reply_policy_sandbox_engine("Bạn là bộ phán xử của một bot chat nhóm. Chỉ trả về đúng khuôn được yêu "
-                                       "cầu, không thêm lời dẫn.", "reply-policy")
-    base = cli
-    # Model việc nền (hoặc mắt dự phòng) không phải Claude thì có hub/MCP: lột sạch, prompt chứa chữ người lạ.
-    cli = aux_engine.strip_tools(_aux_swap(cli, mode="suggest", tag="reply-policy"), base)
-    if not cli.is_available():
+    # `allowed_tools` MUST hold a value. Left empty, the engine runs in `bypassPermissions` (auto-approving every
+    # tool not denied) and loads the user's machine settings. With a value, the `can_use_tool` gate REFUSES each
+    # call, and the name set in `_reply_policy_sandbox_engine` deliberately matches no real tool. `disallowed_tools`
+    # (the customer-bot list) is the second layer.
+    sandbox = _reply_policy_sandbox_engine("Bạn là bộ phán xử của một bot chat nhóm. Chỉ trả về đúng khuôn được yêu "
+                                           "cầu, không thêm lời dẫn.", "reply-policy")
+    # A non-Claude background model (or fallback) brings hub/MCP along: strip it, the prompt holds outsiders' text.
+    engine = aux_engine.strip_tools(_aux_swap(sandbox, mode="suggest", tag="reply-policy"), sandbox)
+    if not engine.is_available():
         raise RuntimeError("engine việc nền chưa sẵn sàng (kiểm tra trang Models)")
-    final = ""
-    async for ev in cli.query(prompt):
-        if ev.get("type") == "final":
-            final = ev.get("content", "") or ""
-        elif ev.get("type") == "error":
-            raise RuntimeError(str(ev.get("content") or "lỗi engine")[:200])
-    return final
+    return await _collect_final(engine, prompt, "lỗi engine")
 
 
 def _resonance_engine(system_prompt: str, tag: str = "resonance"):
-    """Engine cho MỘT lượt Resonance (M1): đúng engine việc nền người dùng chọn, CHỈ CHỮ, KHÔNG chuỗi dự phòng.
+    """Engine for ONE Resonance turn (M1): exactly the background engine the user picked, TEXT ONLY, without the
+    fallback chain.
 
-    Dựng như người phán xử nhóm (thư mục trống riêng, không MCP, cổng `can_use_tool` từ chối mọi công cụ), swap
-    theo model việc nền ở mức suggest, `strip_tools` lột hub/MCP của mắt khác Claude (Codex còn tắt công cụ native và
-    chạy sandbox chỉ đọc), rồi
-    `resonance.pick_text_only_link` giữ ĐÚNG mắt đầu. Mắt đầu không phải provider đã chọn thì trả (None, lý do):
-    swap ở mức dưới full tự thêm Claude, bộ não chính, OpenRouter free làm mắt sau, và Resonance không được tự đổi
-    provider. Trả (engine | None, info). Resonance mặc định tắt: ngoài test, chưa có đường chạy nào gọi hàm này.
+    Built like the group judge (own empty folder, no MCP, `can_use_tool` refuses everything), swapped to the
+    background model at suggest level, with `strip_tools` removing hub/MCP from non-Claude links (Codex also loses
+    its native tools and runs in a read-only sandbox). `resonance.pick_text_only_link` then keeps ONLY the first
+    link. If that link is not the chosen provider it yields (None, reason): below full, swap appends Claude, the
+    main brain and free OpenRouter as later links, and Resonance must never switch provider by itself.
+    Returns (engine | None, info). Resonance is off by default; outside tests nothing calls this yet.
     """
-    base = _reply_policy_sandbox_engine(system_prompt, tag, cwd_name="resonance_cwd", bare=False)
-    spec = aux_engine.read_spec()
-    eng = aux_engine.strip_tools(
-        aux_engine.swap(base, mode="suggest", tag=tag, spec=spec, codex_profile=_write_codex_profile), base)
-    return resonance.pick_text_only_link(eng, base, spec, aux_engine._FallbackChain)
+    sandbox = _reply_policy_sandbox_engine(system_prompt, tag, cwd_name="resonance_cwd", bare=False)
+    bg_spec = aux_engine.read_spec()
+    swapped = aux_engine.swap(sandbox, mode="suggest", tag=tag, spec=bg_spec, codex_profile=_write_codex_profile)
+    return resonance.pick_text_only_link(aux_engine.strip_tools(swapped, sandbox), sandbox, bg_spec,
+                                         aux_engine._FallbackChain)
 
 
 _RESONANCE_STORE = None
-# Khoá cho các đối tượng dựng lười (kho resonance, kho và bộ phán xử): từ T3 luồng phụ (run_io, to_thread) có thể chạm chúng
-# trước event loop; không khoá thì khởi động nguội có thể dựng hai bộ phán xử (review T3 vòng 2 P3). Reentrant: dựng bộ phán
-# xử có thể đọc kho resonance.
+# Guards lazily built singletons (resonance store, stores and judges). Since T3, helper threads (run_io,
+# to_thread) may reach them before the event loop does; without a lock a cold start could build two judges
+# (T3 review round 2, P3). Reentrant because building a judge may itself open the resonance store.
 _LAZY_LOCK = __import__("threading").RLock()
 
 
+def _resonance_db_exists() -> bool:
+    return (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file()
+
+
 def _resonance_store():
-    """Kho mục tiêu, mở lười: brain chưa bật Resonance thì không tạo file resonance.sqlite3 nào."""
+    """The goal store, opened on first use: a brain that never turned Resonance on gets no resonance.sqlite3."""
     global _RESONANCE_STORE
-    if _RESONANCE_STORE is None:
-        with _LAZY_LOCK:
-            if _RESONANCE_STORE is None:
-                _RESONANCE_STORE = resonance_store.GoalStore()
+    if _RESONANCE_STORE is not None:
+        return _RESONANCE_STORE
+    with _LAZY_LOCK:
+        if _RESONANCE_STORE is None:
+            _RESONANCE_STORE = resonance_store.GoalStore()
     return _RESONANCE_STORE
 
 
 def _resonance_turn_provider(brain) -> str:
-    """Provider của bộ não chính cho lượt này (chỉ để ghi hồ sơ bản nộp A4). Lỗi thì rỗng."""
+    """Main brain provider for this turn (recorded on A4 submissions only); empty when it cannot be read."""
     try:
-        return str(_effective_main(cfgmod.read_settings() or {}).get("provider") or "")
+        main = _effective_main(cfgmod.read_settings() or {})
+        return str(main.get("provider") or "")
     except Exception:  # noqa: BLE001
         return ""
 
 
 def _session_assistant(conv_sid, brain, get_session) -> str:
-    """slug of the Partners-page assistant whose private chat `conv_sid` is (channel `agent:<slug>`), "" for
-    any other chat, a chat of another brain, or an assistant whose file is gone. Read by the host from the stored
-    session row, so naota_schedule can stamp the jobs a partner chat creates with that assistant. Never raises."""
+    """Slug of the Partners-page assistant that owns the private chat `conv_sid` (channel `agent:<slug>`). Empty
+    for any other chat, a chat from another brain, or an assistant whose file was removed. The host reads it from
+    the saved session row so naota_schedule can tag jobs a partner chat creates. Never raises."""
     try:
-        row = get_session(conv_sid) or {}
-        persona = workflow_chat.persona_cua_phien(row)
-        if not persona or persona[0] != "agent":
+        session_row = get_session(conv_sid) or {}
+        who = workflow_chat.persona_cua_phien(session_row)
+        is_agent = bool(who) and who[0] == "agent"
+        if not is_agent or _brain_key(session_row.get("brain")) != _brain_key(brain):
             return ""
-        if _brain_key(row.get("brain")) != _brain_key(brain):
-            return ""
-        return persona[1] if (_agents_dir(brain) / f"{persona[1]}.md").is_file() else ""
-    except Exception:  # noqa: BLE001 - a missing stamp must not break the chat turn
+        slug = who[1]
+        return slug if (_agents_dir(brain) / f"{slug}.md").is_file() else ""
+    except Exception:  # noqa: BLE001 - a missing tag must not break the chat turn
         return ""
 
 
 def _resonance_turn_agent(conv_sid, brain, get_session):
-    """A1: agent của phiên `conv_sid` (dòng phiên đọc bằng `get_session`), để gắn vào ngữ cảnh lượt
-    (`turn_context`, khoá `agent`).
+    """A1: the agent behind session `conv_sid` (row read through `get_session`), attached to the turn context
+    under the `agent` key.
 
-    Host tự phân giải từ dòng phiên đã lưu (kênh `agent:<slug>` ghi lúc tạo phiên) và sổ đăng ký agent, không
-    lấy gì từ lời model. Phiên được GHIM vào một mã agent (`GoalStore.session_agent`), nên xoá rồi tạo lại cùng
-    slug không làm phiên cũ nhận mã mới. Trả `{"key", "slug", "config_version"}` khi phiên đúng của brain này,
-    file agent còn đó và mã đã ghim còn `active`; ngược lại None. Công tắc bật hay tắt KHÔNG xét ở đây mà ở cổng
-    lúc gọi tool, để tool nói được đúng lý do. Chưa có kho resonance.sqlite3 thì không tạo kho chỉ để đọc. File
-    agent mất mà sổ còn `active` thì host đánh dấu `missing` (cổng của mã đó đóng tới khi chủ brain xác nhận).
-    Lỗi thì None, không làm hỏng lượt."""
+    The host resolves it from the stored session row (channel `agent:<slug>` written at creation) and the agent
+    registry, never from model output. The session is PINNED to one agent key (`GoalStore.session_agent`), so
+    deleting and recreating the same slug does not hand the old session the new key. Returns
+    `{"key", "slug", "config_version", ...}` when the session belongs to this brain, the agent file exists and
+    the pinned key is still `active`; otherwise None. The on/off switch is checked at tool-call time instead, so
+    the tool can give the right reason. No resonance.sqlite3 yet means no store is created just to read. An agent
+    file that vanished while the registry says `active` gets marked `missing` (its gate stays shut until the
+    brain owner confirms). Any error yields None and leaves the turn intact."""
     try:
         session_row = get_session(conv_sid) or {}
-        persona = workflow_chat.persona_cua_phien(session_row)
+        who = workflow_chat.persona_cua_phien(session_row)
         if naota_core.is_core_channel(session_row.get("channel")):
-            # Naota Core has Auto always on, so its chats carry its Resonance identity like an agent's.
-            persona = ("agent", naota_core.SLUG)
+            # Naota Core always runs with Auto on, so its chats get a Resonance identity just like an agent.
+            who = ("agent", naota_core.SLUG)
             naota_core.ensure_file(_brain_root(brain))
             _core_auto_on(brain)
-        if not persona or persona[0] != "agent":
+        if not who or who[0] != "agent":
             return None
-        if _brain_key(session_row.get("brain")) != _brain_key(brain):
+        brain_id = _brain_key(brain)
+        if _brain_key(session_row.get("brain")) != brain_id:
             return None
-        if _RESONANCE_STORE is None and not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file():
+        if _RESONANCE_STORE is None and not _resonance_db_exists():
             return None
-        slug, bkey = persona[1], _brain_key(brain)
+        slug = who[1]
+        store = _resonance_store()
         if not (_agents_dir(brain) / f"{slug}.md").is_file():
-            live = _resonance_store().agent(bkey, slug)
-            if live is not None and live["status"] == "active":
-                _resonance_store().agent_mark_missing(bkey, live["agent_key"])
+            entry = store.agent(brain_id, slug)
+            if entry is not None and entry["status"] == "active":
+                store.agent_mark_missing(brain_id, entry["agent_key"])
             return None
-        # Ghim theo phiên, không tra theo slug: phiên cũ của agent đã xoá không nhận mã mới.
-        reg = _resonance_store().session_agent(bkey, conv_sid, slug, session_row.get("created_at") or 0)
-        if reg is None:
+        # Pinned per session rather than looked up by slug, so a deleted agent's old chats never get a new key.
+        pinned = store.session_agent(brain_id, conv_sid, slug, session_row.get("created_at") or 0)
+        if pinned is None:
             return None
-        # A4: ảnh chụp thứ tự quyền của kho, đọc TRƯỚC khi engine chạy (lỗi thì -1, đóng khi lỗi), và provider của bộ
-        # não chính để hồ sơ bản nộp ghi đúng khả năng engine.
-        return {"key": reg["agent_key"], "slug": slug, "config_version": reg["config_version"],
-                "authority_seq": _resonance_store().authority_seq(), "provider": _resonance_turn_provider(brain)}
-    except Exception as e:  # noqa: BLE001
-        print(f"[resonance agent] {type(e).__name__}: {e}", file=sys.stderr)
+        # A4: the store's authority order is snapshotted BEFORE the engine runs (-1 on error, which closes the
+        # gate), plus the main brain provider so the submission records what the engine could do.
+        return {
+            "key": pinned["agent_key"],
+            "slug": slug,
+            "config_version": pinned["config_version"],
+            "authority_seq": store.authority_seq(),
+            "provider": _resonance_turn_provider(brain),
+        }
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resonance agent] {type(exc).__name__}: {exc}", file=sys.stderr)
         return None
 
 
-# Dòng gợi ý lập mục tiêu (Resonance). MỘT bản cho cả hai đường dựng prompt: build_system_prompt và prompt của phiên
-# trợ lý (_agent_chat_prompt). Chỉ nối khi lượt thuộc một trợ lý đang bật (_resonance_turn_enabled); review A1 tích
-# hợp P1-1: trước đó chỉ build_system_prompt có dòng này, mà phiên trợ lý lại không dùng hàm đó.
+# Goal-setting hint (Resonance), shared by both prompt builders: build_system_prompt and the assistant session
+# prompt (_agent_chat_prompt). Appended only when the turn belongs to an enabled assistant
+# (_resonance_turn_enabled). A1 integration review P1-1: it used to live only in build_system_prompt, which
+# assistant sessions never call.
 _RESONANCE_GOAL_HINT = (
     "GOALS (Resonance is on): a job done within the turn, just do it; one-off background work, naota_task; a "
     "reminder at a fixed time, naota_schedule. When the user hands you a result to pursue AFTER the chat turn "
@@ -3564,170 +3608,195 @@ _RESONANCE_GOAL_HINT = (
 
 
 def _resonance_turn_key():
-    """Mã agent của lượt đang chạy (ngữ cảnh lượt do host gắn), hoặc "" khi lượt không thuộc agent nào."""
-    t = turn_context.current() or {}
-    return str((t.get("agent") or {}).get("key") or "")
+    """Agent key of the running turn (from the host-attached turn context), or "" outside any agent."""
+    agent = (turn_context.current() or {}).get("agent") or {}
+    return str(agent.get("key") or "")
 
 
 def _resonance_turn_enabled(root) -> bool:
-    """Lượt đang chạy thuộc một agent đang bật Cộng hưởng, đúng version lúc gắn lượt. Không tạo kho chỉ để hỏi."""
+    """True when the running turn belongs to an agent with Resonance on, at the version pinned when the turn
+    started. Never creates the store just to answer."""
     try:
-        t = turn_context.current() or {}
-        ag = t.get("agent") or {}
-        if not ag.get("key") or (_RESONANCE_STORE is None
-                                 and not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file()):
+        agent = (turn_context.current() or {}).get("agent") or {}
+        if not agent.get("key"):
             return False
-        return not resonance.agent_gate(_resonance_store(), _brain_key(root), ag["key"], ag.get("config_version"))[1]
-    except Exception as e:  # noqa: BLE001
-        print(f"[resonance turn] {type(e).__name__}: {e}", file=sys.stderr)
+        if _RESONANCE_STORE is None and not _resonance_db_exists():
+            return False
+        gate = resonance.agent_gate(_resonance_store(), _brain_key(root), agent["key"], agent.get("config_version"))
+        return not gate[1]
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resonance turn] {type(exc).__name__}: {exc}", file=sys.stderr)
         return False
 
 
 def _resonance_after_turn(conv_sid, brain, user_mid, t0, runtime_trace):
-    """Sau một lượt chat web: lượt đó thuộc nhánh nào của Resonance (M2).
+    """After a web chat turn, decide which Resonance branch it took (M2).
 
-    Chỉ chạy khi brain đã bật Resonance và lượt có id tin nhắn. Không gọi model: đọc sự kiện mục tiêu
-    của đúng tin này và việc Kanban vừa giao cho đúng khung chat này. Ghi nhánh vào runtime event
-    `resonance.route`. Lỗi ở đây không được làm hỏng lượt chat, nên nuốt vào stderr.
+    Runs only for a brain with Resonance on and a turn that has a message id. No model call: it reads the goal
+    events of this very message and the Kanban jobs just queued for this chat, then records the branch as the
+    runtime event `resonance.route`. Failures here must not hurt the chat turn, so they go to stderr.
     """
     try:
         root = _brain_root(brain)
-        # A1: chỉ lượt của một agent (ngữ cảnh lượt). Agent vừa tắt giữa lượt vẫn chạy bước này để nhả lịch đã giữ;
-        # cổng tiếp nhận bản chat nằm ở kho (finish_handoff) nên không tiếp nhận gì trái quyền.
+        # A1: agent turns only (turn context). An agent switched off mid-turn still gets this step so held
+        # schedules are released; the store's gate (finish_handoff) refuses anything the agent may not take.
         if not user_mid or not _resonance_turn_key():
             return None
-        p = resonance_store.Principal("agent", "naota", _brain_key(brain))
-        mref = resonance.message_ref(conv_sid, user_mid)
-        d = resonance.route_after_turn(_resonance_store(), p, mref, tasks_feature.store.list_tasks(root),
-                                       f"{WEB_CHAT_PREFIX}{conv_sid}", t0)
+        store = _resonance_store()
+        brain_id = _brain_key(brain)
+        principal = resonance_store.Principal("agent", "naota", brain_id)
+        msg_ref = resonance.message_ref(conv_sid, user_mid)
+        decision = resonance.route_after_turn(store, principal, msg_ref, tasks_feature.store.list_tasks(root),
+                                              f"{WEB_CHAT_PREFIX}{conv_sid}", t0)
         _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "resonance.route", {
-            "route": d.kind, "reason": d.reason, "goal_id": d.goal_id or "", "message_ref": mref})
-        # Bàn giao cuối lượt (review pilot lần 3): bản bộ não Write trong lượt này được tiếp nhận nếu host có biên
-        # nhận ghi khớp bytes trên đĩa, rồi nhả lịch việc nền đã giữ khi lập hay cập nhật mục tiêu.
-        if d.kind in ("create_goal", "continue_goal") and d.goal_id:
-            _deps = _resonance_deps(_brain_key(brain))
-            if _deps is not None:
-                # A4: mọi mục tiêu tin này lập hay sửa đều được bàn giao (niêm liên kết, đăng bản nộp), không chỉ mục
-                # tiêu đầu tiên; biên nhận Write của lượt lấy MỘT lần cho tất cả.
-                _rec = resonance.take_turn_receipts(mref)
-                _gids = list(dict.fromkeys([d.goal_id] + [e["goal_id"] for e in
-                                                          _resonance_store().events_for_message(p, mref)]))
-                for _gid in _gids:
-                    _ho = resonance.handoff_after_turn(_gid, mref, _deps, receipts=_rec)
-                    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "resonance.handoff", {
-                        "goal_id": _gid, "status": _ho, "message_ref": mref})
-        else:
-            resonance.drop_turn_writes(mref)
-        if d.kind in ("create_goal", "continue_goal") and d.goal_id:
-            try:
-                asyncio.get_running_loop().create_task(_resonance_push_card(conv_sid, root, d))
-            except RuntimeError:
-                pass       # gọi ngoài event loop (test): không có gì để đẩy
-        return d
-    except Exception as e:  # noqa: BLE001
-        print(f"[resonance route] {type(e).__name__}: {e}", file=sys.stderr)
+            "route": decision.kind, "reason": decision.reason, "goal_id": decision.goal_id or "",
+            "message_ref": msg_ref})
+        touches_goal = decision.kind in ("create_goal", "continue_goal") and bool(decision.goal_id)
+        if not touches_goal:
+            resonance.drop_turn_writes(msg_ref)
+            return decision
+        # End-of-turn handoff (pilot review 3): what the brain wrote this turn is accepted when the host holds a
+        # write receipt matching the bytes on disk; then the background schedule held for the goal is released.
+        deps = _resonance_deps(brain_id)
+        if deps is not None:
+            # A4: every goal this message created or changed is handed off (link sealed, submission posted), not
+            # just the first; the turn's Write receipts are taken ONCE and shared.
+            receipts = resonance.take_turn_receipts(msg_ref)
+            goal_ids = [decision.goal_id]
+            goal_ids += [event["goal_id"] for event in store.events_for_message(principal, msg_ref)]
+            for goal_id in dict.fromkeys(goal_ids):
+                status = resonance.handoff_after_turn(goal_id, msg_ref, deps, receipts=receipts)
+                _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "resonance.handoff", {
+                    "goal_id": goal_id, "status": status, "message_ref": msg_ref})
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None  # called outside an event loop (tests): nothing to push
+        if loop is not None:
+            loop.create_task(_resonance_push_card(conv_sid, root, decision))
+        return decision
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resonance route] {type(exc).__name__}: {exc}", file=sys.stderr)
         return None
 
 
-# Kết cục ENGINE của từng lượt chat, theo phiên (pilot Resonance lần 4): `turn_done` chỉ nói lượt đã kết thúc, không nói
-# engine chạy thành công. Lỗi đăng nhập của Claude Code từng đi ra như một câu trả lời thường rồi `turn_done`, nên bộ chạy
-# pilot tưởng bộ não đã chạy mà không lập mục tiêu. Nay engine báo trạng thái có cấu trúc, gửi kèm `turn_done` thành
-# `engine_status`: "ok" | "error" | "unknown" (không có kết thúc nào của engine: hết giờ, bị huỷ, nhánh engine chưa báo).
-# Kèm `turn_status` của LƯỢT HOST (review sửa pilot 4, P2-2): "completed" | "cancelled" | "failed". Engine đã trả final
-# không có nghĩa cả lượt đã xong: lượt có thể bị huỷ ở bước lưu sau đó. Huỷ hay lỗi thắng final trước đó.
+# ENGINE outcome of each chat turn, per session (Resonance pilot 4). `turn_done` only says the turn ended, not
+# that the engine succeeded: a Claude Code sign-in error once came out as a normal answer followed by
+# `turn_done`, and the pilot runner believed the brain ran but set no goal. The engine now reports a structured
+# state, sent with `turn_done` as `engine_status`: "ok" | "error" | "unknown" (no engine ending seen: timeout,
+# cancel, or a branch that never reported). It also carries the HOST turn's `turn_status` (pilot 4 fix review,
+# P2-2): "completed" | "cancelled" | "failed". A final from the engine does not make the whole turn done, since
+# saving afterwards can still be cancelled; a cancel or failure overrides an earlier final.
 _TURN_ENGINE: dict = {}
 
-# Sent in the same Claude Code thread when a chat turn ended cleanly with no text at all. Model prompt:
-# Vietnamese, like the other Naota notes to the model.
+# Sent into the same Claude Code thread when a turn finished cleanly but wrote nothing for the user. Written in
+# Vietnamese, like Naota's other notes to the model.
 EMPTY_ANSWER_NUDGE = ("[Naota] Lượt vừa rồi bạn kết thúc mà không viết chữ nào cho người dùng, nên họ chỉ thấy một "
                       "bong bóng trống. Hãy trả lời tin nhắn cuối cùng của họ ngay bây giờ (kể cả khi chỉ là một câu "
                       "ngắn). Việc lượt trước đã làm bằng công cụ là ĐÃ xong, đừng làm lại.")
 
 
+def _blank_turn_outcome() -> dict:
+    return {"final": None, "errors": [], "exception": "", "turn": ""}
+
+
 def _engine_outcome_reset(conv_sid) -> None:
-    _TURN_ENGINE[str(conv_sid)] = {"final": None, "errors": [], "exception": "", "turn": ""}
+    _TURN_ENGINE[str(conv_sid)] = _blank_turn_outcome()
 
 
 def _engine_outcome_turn(conv_sid, status: str) -> None:
-    """Ghi lượt host kết thúc bất thường: "cancelled" (người dùng dừng, huỷ) hay "failed" (ngoại lệ)."""
-    st = _TURN_ENGINE.get(str(conv_sid))
-    if st is not None and not st.get("turn"):
-        st["turn"] = str(status)
+    """Record how the host turn ended abnormally: "cancelled" (user stop) or "failed" (exception). First wins."""
+    outcome = _TURN_ENGINE.get(str(conv_sid))
+    if outcome is None or outcome.get("turn"):
+        return
+    outcome["turn"] = str(status)
 
 
 def _engine_outcome_note(conv_sid, event) -> None:
-    """Ghi một sự kiện của engine. `final` mang is_error/subtype/cờ đua token; `error` (trừ lỗi mất mạch đã được mồi lại
-    ngay trong lượt) là lỗi. `final` sau cùng quyết định kết cục; lỗi không phải mất mạch thì giữ là lỗi."""
-    st = _TURN_ENGINE.get(str(conv_sid))
-    if st is None or not isinstance(event, dict):
+    """Record one engine event. A `final` stores is_error / subtype / the token-race flag; an `error` counts as a
+    failure unless it is a lost-thread error already re-primed inside the turn. The latest final decides the
+    outcome, but a genuine error stays an error."""
+    outcome = _TURN_ENGINE.get(str(conv_sid))
+    if outcome is None or not isinstance(event, dict):
         return
-    et = event.get("type")
-    if et == "final":
-        st["final"] = {"is_error": bool(event.get("is_error")), "subtype": str(event.get("subtype") or ""),
-                       "auth_refresh_race": bool(event.get("auth_refresh_race"))}
-    elif et == "error" and not event.get("resume_failed"):
-        st["errors"].append(str(event.get("content") or "")[:200])
+    kind = event.get("type")
+    if kind == "error":
+        if not event.get("resume_failed"):
+            outcome["errors"].append(str(event.get("content") or "")[:200])
+        return
+    if kind == "final":
+        outcome["final"] = {
+            "is_error": bool(event.get("is_error")),
+            "subtype": str(event.get("subtype") or ""),
+            "auth_refresh_race": bool(event.get("auth_refresh_race")),
+        }
 
 
 def _engine_outcome_exception(conv_sid, e) -> None:
-    st = _TURN_ENGINE.get(str(conv_sid))
-    if st is not None:
-        st["exception"] = type(e).__name__
+    outcome = _TURN_ENGINE.get(str(conv_sid))
+    if outcome is not None:
+        outcome["exception"] = type(e).__name__
     _engine_outcome_turn(conv_sid, "failed")
 
 
 def _engine_outcome_pop(conv_sid) -> dict:
-    """{"engine_status", "engine_error", "turn_status"} cho khung turn_done, rồi xoá trạng thái của lượt."""
-    st = _TURN_ENGINE.pop(str(conv_sid), None) or {"final": None, "errors": [], "exception": "", "turn": ""}
-    turn = {"turn_status": st.get("turn") or "completed"}
-    f = st.get("final")
-    if st.get("exception"):
-        return {"engine_status": "error", "engine_error": {"source": "exception", "kind": st["exception"]}, **turn}
-    if st.get("errors"):
-        return {"engine_status": "error", "engine_error": {"source": "error_event", "detail": st["errors"][-1]},
-                **turn}
-    if f is None:
-        return {"engine_status": "unknown", "engine_error": {"source": "no_final"}, **turn}
-    if f["is_error"] or f["auth_refresh_race"]:
-        return {"engine_status": "error", "engine_error": {"source": "final", "subtype": f["subtype"],
-                                                          "auth_refresh_race": f["auth_refresh_race"]}, **turn}
-    return {"engine_status": "ok", "engine_error": None, **turn}
+    """Build {"engine_status", "engine_error", "turn_status"} for the turn_done frame and forget the turn."""
+    outcome = _TURN_ENGINE.pop(str(conv_sid), None) or _blank_turn_outcome()
+    turn_status = outcome.get("turn") or "completed"
+    final = outcome.get("final")
+    if outcome.get("exception"):
+        status, error = "error", {"source": "exception", "kind": outcome["exception"]}
+    elif outcome.get("errors"):
+        status, error = "error", {"source": "error_event", "detail": outcome["errors"][-1]}
+    elif final is None:
+        status, error = "unknown", {"source": "no_final"}
+    elif final["is_error"] or final["auth_refresh_race"]:
+        status = "error"
+        error = {"source": "final", "subtype": final["subtype"], "auth_refresh_race": final["auth_refresh_race"]}
+    else:
+        status, error = "ok", None
+    return {"engine_status": status, "engine_error": error, "turn_status": turn_status}
 
 
 def _resonance_note_write(conv_sid, user_mid, brain, ev) -> None:
-    """Đưa một sự kiện công cụ của lượt chat (engine Claude Code: lời gọi và kết quả, có id) vào sổ biên nhận ghi, để
-    bàn giao cuối lượt tiếp nhận được bản bộ não viết. Chỉ brain bật Resonance; lỗi không làm hỏng lượt chat."""
+    """Feed one tool event of the chat turn (Claude Code: call and result, with ids) into the write-receipt log,
+    so the end-of-turn handoff can accept what the brain wrote. Resonance brains only; never breaks the turn."""
+    if not user_mid:
+        return
     try:
-        if not user_mid:
-            return
         root = _brain_root(brain)
-        if _resonance_turn_key():
-            resonance.note_turn_event(resonance.message_ref(conv_sid, user_mid), root, ev)
-    except Exception as e:  # noqa: BLE001
-        print(f"[resonance write receipt] {type(e).__name__}: {e}", file=sys.stderr)
+        if not _resonance_turn_key():
+            return
+        resonance.note_turn_event(resonance.message_ref(conv_sid, user_mid), root, ev)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resonance write receipt] {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 async def _resonance_push_card(conv_sid, brain_root, decision) -> bool:
-    """Đặt thẻ "Em đang hướng tới" vào khung chat sau lượt vừa lập (hoặc cập nhật) mục tiêu. Khoá báo cáo theo
-    tin nhắn: chạy lại cùng lượt không đặt thẻ thứ hai."""
-    g = _resonance_store().get(resonance_store.Principal("agent", "naota", _brain_key(brain_root)), decision.goal_id)
-    if g is None:
+    """Post the "Em đang hướng tới" card into the chat after the turn that created (or updated) a goal. The
+    report key is tied to the message, so replaying the same turn never posts a second card."""
+    principal = resonance_store.Principal("agent", "naota", _brain_key(brain_root))
+    goal = _resonance_store().get(principal, decision.goal_id)
+    if goal is None:
         return False
-    key = f"turn:{decision.message_ref}"
-    if _resonance_reported(g, key):
+    report_key = f"turn:{decision.message_ref}"
+    if _resonance_reported(goal, report_key):
         return False
-    text = (localefmt.chu("Naota đã lập mục tiêu từ việc này.", "Naota set a goal from this request.")
-            if decision.kind == "create_goal" else
-            localefmt.chu("Naota đã cập nhật cách hiểu mục tiêu.", "Naota updated its understanding of the goal."))
-    return await push_to_chat(conv_sid, text, card=resonance.goal_block(g.id, g.revision, report=key))
+    if decision.kind == "create_goal":
+        text = localefmt.chu("Naota đã lập mục tiêu từ việc này.", "Naota set a goal from this request.")
+    else:
+        text = localefmt.chu("Naota đã cập nhật cách hiểu mục tiêu.", "Naota updated its understanding of the goal.")
+    card = resonance.goal_block(goal.id, goal.revision, report=report_key)
+    return await push_to_chat(conv_sid, text, card=card)
 
 
 class _ResonanceEvidence:
-    """Cổng bằng chứng của Resonance (M3) trên EvidenceStore có sẵn: mã hoá, kiểm hash khi đọc lại, có hạn lưu.
+    """Resonance's evidence gate (M3), backed by the existing EvidenceStore: encrypted, hash-checked on read,
+    with a retention period.
 
-    EvidenceStore gắn bằng chứng với một task của context runtime, nên mỗi lần ghi mở một turn riêng kênh
-    `resonance`. Runtime tắt hoặc chưa có khoá mã hoá thì put ném lỗi: Resonance coi như CHƯA có bằng chứng và
-    không xác nhận thành công. Kho chưa có cơ chế ghim; hạn lưu đặt dài (resonance.EVIDENCE_RETENTION_S).
+    EvidenceStore ties evidence to a context-runtime task, so every write opens its own turn on the `resonance`
+    channel. With the runtime off or no encryption key, put raises: Resonance then has NO evidence and never
+    confirms success. The store cannot pin entries yet, hence the long retention (resonance.EVIDENCE_RETENTION_S).
     """
 
     def put(self, goal, action_id, text, metadata):
@@ -3735,719 +3804,840 @@ class _ResonanceEvidence:
         if trace is None:
             raise RuntimeError("context_runtime_disabled")
         try:
-            ev = _EVIDENCE_STORE.put(trace, "resonance_output", f"{goal.id}:{action_id}", str(text),
-                                     trust="host_receipt", metadata=dict(metadata or {}),
-                                     retention_seconds=resonance.EVIDENCE_RETENTION_S)
+            stored = _EVIDENCE_STORE.put(
+                trace, "resonance_output", f"{goal.id}:{action_id}", str(text), trust="host_receipt",
+                metadata=dict(metadata or {}), retention_seconds=resonance.EVIDENCE_RETENTION_S)
         except Exception:
             _CONTEXT_RUNTIME.finish(trace, "FAILED", "resonance_evidence")
             raise
         _CONTEXT_RUNTIME.finish(trace, "COMPLETED")
-        return ev.id
+        return stored.id
 
     def valid(self, evidence_id):
-        ev = _EVIDENCE_STORE.get_valid(evidence_id)
-        if ev is None:
+        record = _EVIDENCE_STORE.get_valid(evidence_id)
+        if record is None:
             return None
-        return {"text": _EVIDENCE_STORE.read_artifact(evidence_id), "content_hash": ev.content_hash}
+        body = _EVIDENCE_STORE.read_artifact(evidence_id)
+        return {"text": body, "content_hash": record.content_hash}
 
 
 _RESONANCE_EVIDENCE = _ResonanceEvidence()
+
+
 def _resonance_agents_meta(root):
-    """A1: trợ lý của brain cho trang Cộng hưởng: slug, tên và engine thật sự chạy phiên của nó (model riêng của trợ
-    lý, hay bộ não chính khi trợ lý không chọn model) để giao diện báo đúng khả năng theo engine."""
+    """A1: the brain's assistants for the Auto page: slug, name and the engine that really runs their sessions
+    (the assistant's own model, or the main brain when it has none) so the UI states the right capabilities."""
     try:
-        mcfg = cfgmod.read_settings().get("model", {}) or {}
-        main_prov = _chat_provider(mcfg)[0]
-        main_model = str(_effective_main({"model": mcfg}).get("model") or "")
+        model_cfg = cfgmod.read_settings().get("model", {}) or {}
+        fallback_provider = _chat_provider(model_cfg)[0]
+        fallback_model = str(_effective_main({"model": model_cfg}).get("model") or "")
     except Exception:  # noqa: BLE001
-        main_prov, main_model = "", ""
-    out = []
-    for a in agents_index(root, kem_prompt=False):
-        own = str(a.get("model") or "")
-        prov = _agent_model_provider(own, a.get("model_provider") or "") if own else main_prov
-        # avatar: trang Nhóm vẽ đúng ảnh trợ lý đang dùng (cùng nhân dạng với trang Cộng sự).
-        # title: vai của trợ lý (dòng "role" ở trang Cộng sự) cho gợi ý @ của trang Nhóm.
-        # model / model_label / model_main (owner, 18/11/2026: "trong team nhìn được model của các thành viên"): the
-        # model a team turn picks first (team_engine.choose_spec): the assistant's own, else the main model.
-        out.append({"slug": a["slug"], "name": a.get("name") or a["slug"], "provider": prov, "avatar": a.get("avatar"),
-                    "title": str(a.get("role") or "")[:120], "model": own or main_model,
-                    "model_label": str((_provider_def(prov) or {}).get("label") or prov), "model_main": not own})
-    return out
+        fallback_provider = fallback_model = ""
+    listing = []
+    for agent in agents_index(root, kem_prompt=False):
+        own_model = str(agent.get("model") or "")
+        if own_model:
+            provider = _agent_model_provider(own_model, agent.get("model_provider") or "")
+        else:
+            provider = fallback_provider
+        # avatar: the Team page draws the assistant's current picture (same identity as the Partners page).
+        # title: the assistant's role line, used by the Team page's @ suggestions.
+        # model / model_label / model_main (owner, 18/11/2026: "trong team nhìn được model của các thành viên"):
+        # the model a team turn tries first (team_engine.choose_spec), the assistant's own or else the main one.
+        listing.append({
+            "slug": agent["slug"],
+            "name": agent.get("name") or agent["slug"],
+            "provider": provider,
+            "avatar": agent.get("avatar"),
+            "title": str(agent.get("role") or "")[:120],
+            "model": own_model or fallback_model,
+            "model_label": str((_provider_def(provider) or {}).get("label") or provider),
+            "model_main": not own_model,
+        })
+    return listing
 
 
 def _resonance_agents_meta_core(root):
-    """The Auto page's list: Naota Core first (Auto always on), then the brain's agents. Teams keep
-    `_resonance_agents_meta`, without Naota Core."""
+    """List for the Auto page: Naota Core on top (Auto is always on for it), then the brain's agents. Teams use
+    `_resonance_agents_meta`, which leaves Naota Core out."""
     try:
-        main_prov = _chat_provider(cfgmod.read_settings().get("model", {}) or {})[0]
+        fallback_provider = _chat_provider(cfgmod.read_settings().get("model", {}) or {})[0]
     except Exception:  # noqa: BLE001
-        main_prov = ""
-    out = []
+        fallback_provider = ""
+    head = []
     try:
-        _cm = naota_core.read_core(root)[0]
-        _cp = _core_pin(cfgmod.read_settings().get("model", {}) or {})
-        out.append({"slug": naota_core.SLUG, "name": _cm.get("name") or naota_core.NAME,
-                    "provider": _cp.get("provider") or main_prov, "avatar": agent_avatar.for_agent(_cm, naota_core.SLUG),
-                    "title": str(_cm.get("role") or "")[:120], "system": True})
-    except Exception as e:  # noqa: BLE001
-        print(f"[resonance meta core] {type(e).__name__}: {e}", file=sys.stderr)
-    return out + _resonance_agents_meta(root)
+        core_meta = naota_core.read_core(root)[0]
+        core_pin = _core_pin(cfgmod.read_settings().get("model", {}) or {})
+        head.append({
+            "slug": naota_core.SLUG,
+            "name": core_meta.get("name") or naota_core.NAME,
+            "provider": core_pin.get("provider") or fallback_provider,
+            "avatar": agent_avatar.for_agent(core_meta, naota_core.SLUG),
+            "title": str(core_meta.get("role") or "")[:120],
+            "system": True,
+        })
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resonance meta core] {type(exc).__name__}: {exc}", file=sys.stderr)
+    return head + _resonance_agents_meta(root)
 
 
 async def _pack_agents_changed(root: str) -> None:
-    """A Store pack just placed or removed assistant files in brain `root` (2026-11-11): bring the Auto registry in
-    step right away (agent_presence.sync) and tell the open tabs when a state changed. No registry yet: nothing to do,
-    and none is created just for this."""
-    if _RESONANCE_STORE is None and not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").is_file():
+    """A Store pack added or removed assistant files in brain `root` (2026-11-11). Sync the Auto registry now
+    (agent_presence.sync) and ping open tabs if any state moved. With no registry yet there is nothing to sync,
+    and none is created for it."""
+    if _RESONANCE_STORE is None and not _resonance_db_exists():
         return
-    bkey = _brain_key(root)
+    brain_id = _brain_key(root)
 
-    def _run():
-        slugs = [m["slug"] for m in _resonance_agents_meta_core(bkey)]
-        return agent_presence.sync(_resonance_store(), bkey, slugs)
-    res = await asyncio.to_thread(_run)
-    if res["missing"] or res["restored"]:
+    def sync_presence():
+        present = [meta["slug"] for meta in _resonance_agents_meta_core(brain_id)]
+        return agent_presence.sync(_resonance_store(), brain_id, present)
+
+    result = await asyncio.to_thread(sync_presence)
+    if result["missing"] or result["restored"]:
         await _CHAT_RUNTIME.publish({"type": "resonance_agents"})
 
 
 _RESONANCE_API_DEPS = resonance_api.ResonanceApiDeps(
-    store=lambda: _resonance_store(), brain_key=lambda b: _brain_key(b),
-    engine_factory=lambda s, t="resonance": _resonance_engine(s, t), session_store=lambda: get_store(),
-    agents_meta=_resonance_agents_meta_core, agent_file=lambda root, slug: _agent_md_path(root, slug),
-    broadcast=lambda ev: _CHAT_RUNTIME.publish(ev))
+    store=lambda: _resonance_store(),
+    brain_key=lambda b: _brain_key(b),
+    engine_factory=lambda s, t="resonance": _resonance_engine(s, t),
+    session_store=lambda: get_store(),
+    agents_meta=_resonance_agents_meta_core,
+    agent_file=lambda root, slug: _agent_md_path(root, slug),
+    broadcast=lambda ev: _CHAT_RUNTIME.publish(ev),
+)
 resonance_api.register(app, _RESONANCE_API_DEPS)
 _RESONANCE_TICK_BUSY = [False]
 _RESONANCE_STUCK_CHECK = [0.0]
 
 
 async def _resonance_notify(goal, kind, text, card="", quiet=False) -> bool:
-    """Báo kết quả của mục tiêu về ĐÚNG khung chat web đã giao nó, kèm một mục trong hộp thư và thẻ mục tiêu.
-    `quiet` (A3 làn P, chỉ cho tin không bắt buộc): tin vẫn vào khung chat và hộp thư, chỉ không rung chuông."""
+    """Report a goal's result back to the SAME web chat that assigned it, with an inbox entry and the goal card.
+    `quiet` (A3 lane P, optional messages only): still lands in chat and inbox, just without ringing the bell."""
     if not goal.session_id:
         return False
-    ok, _err = await _notify_owner(f"{WEB_CHAT_PREFIX}{goal.session_id}", text, kind="answer",
-                                   label=localefmt.chu("Mục tiêu", "Goal"), source="resonance", card=card,
-                                   quiet=bool(quiet))
-    return bool(ok)
+    delivered, _err = await _notify_owner(
+        f"{WEB_CHAT_PREFIX}{goal.session_id}", text, kind="answer", source="resonance",
+        label=localefmt.chu("Mục tiêu", "Goal"), card=card, quiet=bool(quiet))
+    return bool(delivered)
 
 
 def _resonance_reported(goal, report_key) -> bool:
-    """Đối soát báo lặp (M4): host đã LƯU tin báo cáo mang đúng khoá này cho đúng mục tiêu chưa. Tiến trình chết giữa
-    lúc lưu tin và lúc đánh dấu outbox thì nhịp sau thấy đã lưu, chỉ đánh dấu, không gửi lần hai.
+    """Duplicate-report check (M4): has the host already SAVED a report message with this key for this goal? If
+    the process died between saving the message and marking the outbox, the next tick finds it saved and only
+    marks it, without sending again.
 
-    Bằng chứng là biên nhận `report_receipts` do push_to_chat ghi cùng giao dịch với tin (review M4 vòng 2), không
-    phải chuỗi khoá xuất hiện đâu đó trong hội thoại: lời chat trích JSON, hay cả một khối NAOTA_RESONANCE do model
-    tự viết ra, đều không có biên nhận nên không làm mất báo cáo thật. Tra theo khoá chính nên không giới hạn độ sâu
-    (review M4, P2-2). Có biên nhận vẫn đối chiếu lại khối thẻ trong tin: đúng khoá, đúng mục tiêu."""
+    Proof is the `report_receipts` row push_to_chat writes in the same transaction as the message (M4 review
+    round 2), not the key showing up somewhere in the conversation: quoted JSON in chat, or a whole
+    NAOTA_RESONANCE block typed by the model, has no receipt and so cannot swallow a real report. Lookup is by
+    primary key, so depth is unlimited (M4 review, P2-2). Even with a receipt, the card block in the message is
+    checked again for the same key and goal."""
+    wanted = str(report_key)
     try:
-        row = get_store().report_receipt(goal.session_id, str(report_key), goal.id)
-        if row and row.get("role") == "assistant":
-            return any(b.get("report") == str(report_key) and b.get("goal_id") == goal.id
-                       for b in resonance.parse_goal_blocks(row.get("content") or ""))
-    except Exception as e:  # noqa: BLE001
-        print(f"[resonance reported] {type(e).__name__}: {e}", file=sys.stderr)
+        receipt = get_store().report_receipt(goal.session_id, wanted, goal.id)
+        if not receipt or receipt.get("role") != "assistant":
+            return False
+        for block in resonance.parse_goal_blocks(receipt.get("content") or ""):
+            if block.get("report") == wanted and block.get("goal_id") == goal.id:
+                return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resonance reported] {type(exc).__name__}: {exc}", file=sys.stderr)
     return False
 
 
 def _resonance_deps(brain_id):
-    """Phụ thuộc của vòng M3 cho MỘT brain. brain_id là đường dẫn đã resolve (cùng khoá với _brain_key)."""
-    root = str(brain_id or "")
-    if not root or not Path(root).is_dir():
+    """M3 loop dependencies for ONE brain; brain_id is the resolved path (same key as _brain_key)."""
+    brain_path = str(brain_id or "")
+    if not brain_path or not Path(brain_path).is_dir():
         return None
-    return resonance.GoalDeps(engine_factory=_resonance_engine, budget=resonance.CallBudget(0),
-                              store=_resonance_store(), principal=resonance_store.Principal("agent", "naota", root),
-                              brain_root=root, evidence=_RESONANCE_EVIDENCE, notify=_resonance_notify)
+    return resonance.GoalDeps(
+        store=_resonance_store(),
+        principal=resonance_store.Principal("agent", "naota", brain_path),
+        brain_root=brain_path,
+        engine_factory=_resonance_engine,
+        budget=resonance.CallBudget(0),
+        evidence=_RESONANCE_EVIDENCE,
+        notify=_resonance_notify,
+    )
 
 
-# A4: công cụ hub `naota_submit_deliverable` (plugin trong tiến trình) dùng đúng phụ thuộc của server.
+# A4: the in-process hub tool `naota_submit_deliverable` reuses the server's own dependencies.
 resonance.set_deps_provider(_resonance_deps)
 
 
 async def _resonance_tick():
-    """Một nhịp Resonance trong scheduler (M3). Chưa từng có kho thì thoát ngay, không tạo file nào. Chạy NỀN
-    (create_task) vì một bước có thể gọi model tới max_wall_s; cờ bận giữ cho hai nhịp không chồng nhau."""
-    # NAOTA_RESONANCE_TICK_PAUSED=1: tạm dừng nhịp Resonance của tiến trình này (sandbox, pilot): lượt chat vẫn lập
-    # được mục tiêu nhưng không lượt việc nền nào chạy cho tới khi tiến trình khác (không đặt biến) nhận lịch.
+    """One Resonance beat of the scheduler (M3). Leaves at once, creating nothing, when no store ever existed.
+    Runs in the BACKGROUND (create_task) because a step may call a model for up to max_wall_s; the busy flag
+    keeps two beats from overlapping."""
+    # NAOTA_RESONANCE_TICK_PAUSED=1 pauses this process's beat (sandbox, pilot): chat turns can still set goals,
+    # but no background turn runs until another process without the variable takes the schedule.
     if os.environ.get("NAOTA_RESONANCE_TICK_PAUSED") == "1":
         return
-    if _RESONANCE_TICK_BUSY[0] or not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").exists():
+    if _RESONANCE_TICK_BUSY[0]:
+        return
+    if not (Path(cfgmod.STATE_DIR) / "resonance.sqlite3").exists():
         return
     _RESONANCE_TICK_BUSY[0] = True
     try:
         store = _resonance_store()
         await resonance.tick(store, time.time(), _resonance_deps)
-        # Dead-end blocks (background engine, budget) close by themselves after a few days, with a notice; checked at
-        # most every 10 minutes. The notice goes out through the outbox drain right below.
-        if time.time() - _RESONANCE_STUCK_CHECK[0] >= 600:
-            _RESONANCE_STUCK_CHECK[0] = time.time()
+        # Dead-end blocks (background engine, budget) close themselves after a few days with a notice; look at
+        # most once every 10 minutes. The notice leaves through the outbox drain just below.
+        now = time.time()
+        if now - _RESONANCE_STUCK_CHECK[0] >= 600:
+            _RESONANCE_STUCK_CHECK[0] = now
             await asyncio.to_thread(store.close_stuck)
         await resonance.drain_outbox(store, _resonance_notify, already=_resonance_reported)
-    except Exception as e:  # noqa: BLE001
-        print(f"[resonance tick] {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[resonance tick] {type(exc).__name__}: {exc}", file=sys.stderr)
     finally:
         _RESONANCE_TICK_BUSY[0] = False
 
-# Model đã GỠ khỏi Naota mà cài đặt cũ của người dùng có thể còn giữ. `chatgpt-web`
-# chạy bằng một trình duyệt lái trang chatgpt.com, và bị gỡ vì trên máy chủ
-# thuê Cloudflare chặn IP. Ai đang chọn nó thì lượt chat kế tiếp rơi vào nhánh Codex, và nhánh
-# đó TỰ CHỮA: đổi sang model Codex thật, ghi lại cài đặt, báo một dòng. Để điều đó xảy ra thì
-# hàm dưới phải coi id này là KHÔNG hợp lệ, kể cả khi danh mục đã lưu từ trước vẫn còn nó.
+
+# Models REMOVED from Naota that an old settings file may still name. `chatgpt-web` drove chatgpt.com through a
+# browser and was dropped because Cloudflare blocks rented-server IPs. A user still on it falls into the Codex
+# branch on the next chat turn, and that branch HEALS itself: it switches to a real Codex model, saves the
+# setting and says so in one line. For that to happen the check below must treat this id as INVALID, even when
+# an older saved catalog still lists it.
 _MODEL_DA_GO = frozenset({"chatgpt-web"})
 
 
+def _saved_catalog(provider: str) -> list:
+    """Model ids remembered for `provider` in the settings catalog (may be empty)."""
+    model_cfg = cfgmod.read_settings().get("model", {})
+    return list(model_cfg.get("catalog", {}).get(provider) or [])
+
+
 def _codex_safe_model(model: str) -> str:
-    """Model hợp lệ cho Codex/ChatGPT-account. Model API thường (gpt-5-mini, gpt-4o, o3...)
-    KHÔNG chạy được qua Codex → coerce về model Codex mặc định vừa lấy live.
-    Hợp lệ = nằm trong catalog 'openai-oauth' HOẶC kết thúc '-codex', và KHÔNG thuộc
-    `_MODEL_DA_GO` (xem chú thích ở đó)."""
-    m = (model or "").strip()
-    # Danh mục đã lưu từ bản cũ có thể còn model đã gỡ; lọc trước khi so, không thì
-    # `m in cat` bảo nó hợp lệ và Codex nhận một id nó không biết.
-    cat = [c for c in ((cfgmod.read_settings().get("model", {}).get("catalog", {})
-                        .get("openai-oauth")) or []) if c not in _MODEL_DA_GO]
-    if m and m not in _MODEL_DA_GO and (m in cat or m.endswith("-codex")):
-        return m
-    # Catalog rỗng (cài mới/offline): không truyền -m để Codex tự chọn default
-    # hiện hành của chính nó, thay vì Naota đoán một model id rồi sớm lỗi thời.
-    return cat[0] if cat else ""
+    """A model id Codex (ChatGPT account) can run. Plain API models (gpt-5-mini, gpt-4o, o3...) do NOT work through
+    Codex, so they fall back to the live Codex default. Accepted: listed in the 'openai-oauth' catalog OR ending in
+    '-codex', and never one of `_MODEL_DA_GO` (see the note there)."""
+    wanted = (model or "").strip()
+    # An older saved catalog may still list a removed model; drop those first, or the membership test below would
+    # bless an id Codex does not know.
+    known = [name for name in _saved_catalog("openai-oauth") if name not in _MODEL_DA_GO]
+    acceptable = bool(wanted) and wanted not in _MODEL_DA_GO and (wanted in known or wanted.endswith("-codex"))
+    if acceptable:
+        return wanted
+    # Empty catalog (fresh install or offline): pass no -m and let Codex use its own current default, rather than
+    # guessing an id that soon goes stale.
+    return known[0] if known else ""
+
 
 def _is_codex_model(model: str) -> bool:
-    """Model này thuộc Codex/ChatGPT (chạy qua Codex CLI) hay Claude? gpt* / *-codex / trong
-    catalog openai-oauth = Codex. Còn lại (sonnet/opus/haiku/fable/claude-*) = Claude."""
-    m = (model or "").strip().lower()
-    if not m:
+    """Does this model run through Codex (ChatGPT) rather than Claude? gpt*, *-codex or anything in the
+    openai-oauth catalog is Codex; the rest (sonnet/opus/haiku/fable/claude-*) is Claude."""
+    name = (model or "").strip().lower()
+    if not name:
         return False
-    cat = [c.lower() for c in (cfgmod.read_settings().get("model", {}).get("catalog", {}).get("openai-oauth") or [])]
-    return m.startswith("gpt") or m.endswith("-codex") or m in cat
+    if name.startswith("gpt") or name.endswith("-codex"):
+        return True
+    return name in {entry.lower() for entry in _saved_catalog("openai-oauth")}
+
+
+# Providers whose credential is an address (or a gateway) rather than a key: id -> (base setting, key setting, key
+# used when only the address is set).
+_ADDRESS_PROVIDERS = {
+    "ollama-local": ("ollama_local_endpoint", "ollama_local_key", "local"),
+    "openai-compat": ("openai_compat_base", "openai_compat_key", "none"),
+    "anthropic-compat": ("anthropic_compat_base", "anthropic_compat_key", "none"),
+}
+
 
 def _provider_key(mcfg, d):
-    """Khoá xác thực dùng cho CHAT của một provider. "" nghĩa là nhà này chưa chạy được.
+    """The credential a provider uses for CHAT; "" means it cannot run yet.
 
-    Ollama MÁY NHÀ là lý do hàm này tồn tại. `key_field` của nó là None vì thứ xác thực nó
-    là một ĐỊA CHỈ (`model.ollama_local_endpoint`), không phải một khoá - Ollama trần không
-    có xác thực, khoá rỗng là trạng thái BÌNH THƯỜNG. Nhưng mọi cổng định tuyến trong file
-    này đều hỏi `kind == "api" and api_key` để biết một nhà API có chạy được không, nên khoá
-    rỗng vĩnh viễn = lượt chat trượt hết các nhánh API rồi rơi xuống nhánh CLI cuối cùng,
-    tức chạy binary `claude` với tên model của Ollama và ăn đúng câu "There's an issue with
-    the selected model (qwen3:4b-instruct)" đã gặp. `aux_engine` đã miễn
-    kiểm khoá rỗng cho nhà này từ lâu (xem `_kiem_provider`), chỉ đường chat bị bỏ quên.
+    Home Ollama is why this exists. Its `key_field` is None because what identifies it is an ADDRESS
+    (`model.ollama_local_endpoint`), not a key: bare Ollama has no auth, so an empty key is NORMAL. Yet every
+    routing gate here asks `kind == "api" and api_key` to see whether an API card can run, so a permanently empty
+    key let the chat skip all API branches and fall into the last CLI branch, running the `claude` binary with an
+    Ollama model name and hitting "There's an issue with the selected model (qwen3:4b-instruct)". `aux_engine`
+    stopped checking empty keys for this provider long ago (`_kiem_provider`); only the chat path was left behind.
 
-    Trả `ollama_local_key` khi người dùng có đặt (chỉ cần khi Ollama nấp sau reverse proxy có
-    auth), không thì "local" - đúng thứ `ollama_local_chat_with_mcp` vẫn tự điền, và Ollama
-    trần bỏ qua header Authorization. Chưa đặt địa chỉ thì trả "" thật, để ghim rơi về mặc
-    định chung thay vì chạy vào tường.
+    Returns `ollama_local_key` when the user set one (only needed behind an authenticating reverse proxy), else
+    "local", the same value `ollama_local_chat_with_mcp` fills in and bare Ollama ignores. With no address set it
+    returns a real "", so a pin falls back to the shared default instead of hitting a wall. The two compatible
+    gateways follow the same rule with "none".
     """
-    if d.get("id") == "ollama-local":
-        if not (mcfg.get("ollama_local_endpoint") or "").strip():
+    provider_id = d.get("id")
+    address_rule = _ADDRESS_PROVIDERS.get(provider_id)
+    if address_rule is not None:
+        base_field, key_field, placeholder = address_rule
+        if not (mcfg.get(base_field) or "").strip():
             return ""
-        return (mcfg.get("ollama_local_key") or "").strip() or "local"
-    if d.get("id") == "openai-compat":
-        if not (mcfg.get("openai_compat_base") or "").strip():
+        return (mcfg.get(key_field) or "").strip() or placeholder
+    if provider_id == muse.PROVIDER:
+        # Gateway admin key: Models page, MUSE_ADMIN_KEY, or the gateway's own config.json on this machine.
+        if not muse.connected(mcfg):
             return ""
-        return (mcfg.get("openai_compat_key") or "").strip() or "none"
-    if d.get("id") == "anthropic-compat":
-        if not (mcfg.get("anthropic_compat_base") or "").strip():
-            return ""
-        return (mcfg.get("anthropic_compat_key") or "").strip() or "none"
-    if d.get("id") == muse.PROVIDER:
-        # The gateway's admin key (Models page, MUSE_ADMIN_KEY, or the gateway's config.json on this machine).
-        return (muse.admin_key(mcfg) or "none") if muse.connected(mcfg) else ""
-    if not d.get("key_field"):
+        return muse.admin_key(mcfg) or "none"
+    key_field = d.get("key_field")
+    if not key_field:
         return ""
-    # several keys per provider, used top to bottom; a key put to rest after a quota error is skipped.
-    acc = model_routing.active_account(mcfg, d["id"], d["key_field"])
-    return acc["key"] if acc else (mcfg.get(d["key_field"], "") or "")
+    # A provider may hold several keys, tried top-down; one resting after a quota error is skipped.
+    account = model_routing.active_account(mcfg, d["id"], key_field)
+    if account:
+        return account["key"]
+    return mcfg.get(key_field, "") or ""
 
 
 def _route_ready(mcfg, prov) -> bool:
-    """Whether a card can take a chat turn right now: an API card needs a key that is not resting, a plan card must
-    not be known to be out of quota or signed out (`_SIGNED_OUT`, 2026-11-12). Unknown means yes: the turn itself
-    reports the provider's own error."""
-    d = _provider_def(prov)
-    if not d:
+    """Can this card take a chat turn now? An API card needs a key that is not resting; a plan card must not be
+    known to be out of quota or signed out (`_SIGNED_OUT`, 2026-11-12). Unknown counts as yes: the turn will
+    surface the provider's own error."""
+    spec = _provider_def(prov)
+    if not spec:
         return False
-    if d.get("kind") == "api":
-        if prov == muse.PROVIDER:
-            return muse.connected(mcfg)
-        if prov in adv_keys.PROVIDERS and adv_keys.gateways(mcfg, prov):
-            return adv_keys.active(mcfg, prov) is not None
-        if d.get("key_field") and d["id"] not in _ROUTING_SINGLE_KEY:
-            return bool(model_routing.usable_accounts(mcfg, prov, d["key_field"]))
-        return bool(_provider_key(mcfg, d))
-    if _pin_limited_until(prov) or _signed_out_until(prov):
-        return False
-    if prov == "anthropic-cli" and _claude_not_signed_in(mcfg):
-        return False   # The CLI itself says it is not signed in
-    if plan_accounts.in_use(prov) and plan_accounts.has_extra(mcfg, prov):
-        return plan_accounts.pick(mcfg, prov) is not None   # every account of the plan off, resting or signed out
-    return True
+    if spec.get("kind") != "api":
+        if _pin_limited_until(prov) or _signed_out_until(prov):
+            return False
+        if prov == "anthropic-cli" and _claude_not_signed_in(mcfg):
+            return False  # the CLI reports it is not signed in
+        if plan_accounts.in_use(prov) and plan_accounts.has_extra(mcfg, prov):
+            # Every account of this plan may be off, resting or signed out.
+            return plan_accounts.pick(mcfg, prov) is not None
+        return True
+    if prov == muse.PROVIDER:
+        return muse.connected(mcfg)
+    if prov in adv_keys.PROVIDERS and adv_keys.gateways(mcfg, prov):
+        return adv_keys.active(mcfg, prov) is not None
+    if spec.get("key_field") and spec["id"] not in _ROUTING_SINGLE_KEY:
+        return bool(model_routing.usable_accounts(mcfg, prov, spec["key_field"]))
+    return bool(_provider_key(mcfg, spec))
 
 
 def _chat_provider(mcfg):
-    """Provider dùng cho chat (id, kind, key, model).
+    """(id, kind, key, model) of the provider a chat turn runs on.
 
-    MAIN is the top card of the usage order. When MAIN cannot run
-    right now (every key resting, the plan out of quota) the turn starts on the next card that can, with that card's
-    own model. Nothing saved changes: the next turn tries MAIN again."""
-    em = _effective_main({"model": mcfg})
-    prov, model = em["provider"], em["model"]
-    if not _route_ready(mcfg, prov):
-        # Only cards still signed in can take over (the stored order keeps a card that lost its login until the
-        # Models page saves again). Computed here only, MAIN being unable to run is the rare path.
-        try:
-            connected = _routing_connected_ids(cfgmod.read_settings())
-            signed_in = set(connected)
-        except Exception:  # noqa: BLE001
-            connected, signed_in = None, None
-        for cand in _routing_order(mcfg, connected):
-            if cand == prov:
-                continue
-            if (signed_in is None or cand in signed_in) and _route_ready(mcfg, cand):
-                prov, model = cand, model_routing.profile(mcfg, cand)["model"]
-                break
-    d = _provider_def(prov) or {}
-    kind = d.get("kind", "cli")
-    key = _provider_key(mcfg, d)
-    if prov == "openrouter":
+    MAIN is the first card of the usage order. If MAIN cannot run right now (all keys resting, plan out of quota)
+    the turn starts on the next card that can, with that card's own model. Nothing is saved: the next turn
+    tries MAIN again."""
+    main = _effective_main({"model": mcfg})
+    provider, model = main["provider"], main["model"]
+    if not _route_ready(mcfg, provider):
+        provider, model = _first_ready_card(mcfg, provider, model)
+    spec = _provider_def(provider) or {}
+    if provider == "openrouter":
         model = model or mcfg.get("openrouter_model")
-    return prov, kind, key, model
+    return provider, spec.get("kind", "cli"), _provider_key(mcfg, spec), model
+
+
+def _first_ready_card(mcfg, skip: str, model):
+    """Next card in the usage order that can run, skipping `skip`; (skip, model) unchanged when none can.
+
+    Only cards that are still signed in may take over (the saved order keeps a card that lost its login until the
+    Models page is saved again). This is the rare path, so the connected list is computed only here."""
+    try:
+        connected = _routing_connected_ids(cfgmod.read_settings())
+        signed_in = set(connected)
+    except Exception:  # noqa: BLE001
+        connected = signed_in = None
+    for candidate in _routing_order(mcfg, connected):
+        if candidate == skip:
+            continue
+        if signed_in is not None and candidate not in signed_in:
+            continue
+        if _route_ready(mcfg, candidate):
+            return candidate, model_routing.profile(mcfg, candidate)["model"]
+    return skip, model
 
 
 def _chat_reasoning(mcfg, prov) -> str:
-    """Effort of the card a chat turn runs on (effort belongs to each card, MAIN's mirrors `reasoning`)."""
+    """Effort level of the card a chat turn runs on. Each card has its own; MAIN's is mirrored in `reasoning`."""
     if prov == model_routing.main_provider(mcfg):
-        r = (mcfg or {}).get("reasoning")
-        if r in engine.REASONING_LEVELS:
-            return r
-        # No mirror yet (settings written by hand or by a test): the card's own level, before the default.
-    return model_routing.level_or_default(model_routing.profile(mcfg, prov).get("reasoning"))
+        mirrored = (mcfg or {}).get("reasoning")
+        if mirrored in engine.REASONING_LEVELS:
+            return mirrored
+        # No mirror yet (hand-written or test settings): use the card's own level before the default.
+    card_level = model_routing.profile(mcfg, prov).get("reasoning")
+    return model_routing.level_or_default(card_level)
 
 
 def _session_reasoning(mcfg, row, prov) -> str:
-    """Effort of one dashboard chat turn running on `prov`. In order:
+    """Effort level for one dashboard chat turn running on `prov`, by precedence:
 
-    1. `prov` is not the card the chat chose (that card is out of quota or cannot run): the effort set on the card
-       that really answers, its Models page setting, whatever the chat or its assistant picked.
-    2. The chat's own effort (`pinned_reasoning`, set by the effort chip of that chat window). One window never
-       changes another, and an assistant's chat never rewrites the assistant's own setting.
-    3. An assistant's chat: the level pinned for chatting with that assistant (the last level picked in
-       any chat with it), else the assistant's own level (default high). A Naota Core chat: Naota Core's level.
-    4. Otherwise the effort of the card the turn runs on."""
+    1. `prov` differs from the card this chat chose (that card is out of quota or cannot run): use the level of
+       the card that actually answers, from its Models page setting, regardless of the chat or its assistant.
+    2. The chat's own level (`pinned_reasoning`, from that window's effort chip). Windows never affect each
+       other, and an assistant's chat never rewrites the assistant's setting.
+    3. An assistant's chat: the level pinned for chatting with it (last one chosen in any of its chats), else the
+       assistant's own level (default high). A Naota Core chat: Naota Core's level.
+    4. Otherwise the level of the card the turn runs on."""
     row = row or {}
     prov = str(prov or "")
     if prov and prov != _chat_selected(mcfg, row)["provider"]:
         return _chat_reasoning(mcfg or {}, prov)
-    own = str(row.get("pinned_reasoning") or "").strip()
-    if own in engine.REASONING_LEVELS:
-        return own
-    persona = workflow_chat.persona_cua_phien(row) if row else None
-    if persona and persona[0] == "agent":
-        pinned = _agent_chat_level(mcfg, row)
-        if pinned:
-            return pinned
-        try:
-            return _agent_reasoning(_read_md(_agents_dir(row.get("brain") or "brain") / f"{persona[1]}.md")[0])
-        except Exception:  # noqa: BLE001 - an unreadable file means the assistant's default level
-            return AGENT_REASONING_DEFAULT
+    chat_level = str(row.get("pinned_reasoning") or "").strip()
+    if chat_level in engine.REASONING_LEVELS:
+        return chat_level
+    who = workflow_chat.persona_cua_phien(row) if row else None
+    if who and who[0] == "agent":
+        return _agent_chat_level(mcfg, row) or _assistant_file_reasoning(row.get("brain") or "brain", who[1])
     if naota_core.is_core_channel(row.get("channel")):
         return _core_reasoning(mcfg or {})
-    return _chat_reasoning(mcfg or {}, prov) if prov else "off"
+    if not prov:
+        return "off"
+    return _chat_reasoning(mcfg or {}, prov)
 
 
-# Provider mà AGENT chạy THẬT được. Không phải mọi provider ở trang Models: aux_engine chỉ
-# dựng nổi engine cho ngần này (xem _build_codex/_build_gemini/_build_api). Bày thêm
-# antigravity-cli hay ollama vào ô chọn model của agent chỉ là hứa suông - agent sẽ lặng lẽ
-# chạy bằng Claude mà không ai biết. Trang Studio đọc chính danh sách này để vẽ ô chọn, nên
-# thêm provider mới ở aux_engine thì thêm tên vào đây là giao diện có ngay.
-AGENT_PROVIDERS = ("anthropic-cli", "openai-oauth", "grok-cli", "antigravity-cli",
-                   "openrouter", "anthropic-api", "openai", "gemini", "groq", "deepseek", "ollama",
-                   # Model chạy máy nhà cũng giao được việc nền cho agent. Bỏ nó ra khỏi đây
-                   # là tính năng nửa vời: cài model về rồi mà chỉ chat tay được, không giao
-                   # cho agent hay workflow nào chạy.
-                   "ollama-local", "openai-compat", "anthropic-compat", "muse")
+def _assistant_file_reasoning(brain, slug) -> str:
+    """Effort level written in an assistant's file; the assistant default when the file cannot be read."""
+    try:
+        meta = _read_md(_agents_dir(brain) / f"{slug}.md")[0]
+        return _agent_reasoning(meta)
+    except Exception:  # noqa: BLE001 - unreadable file: fall back to the default level
+        return AGENT_REASONING_DEFAULT
+
+
+# Providers an AGENT can REALLY run on. Not every provider of the Models page: aux_engine can only build engines
+# for these (see _build_codex/_build_gemini/_build_api). Offering antigravity-cli or ollama in an agent's model
+# picker would be an empty promise, the agent silently running on Claude instead. The Studio page draws its
+# picker from this list, so a provider newly supported by aux_engine only needs its name added here.
+AGENT_PROVIDERS = (
+    "anthropic-cli", "openai-oauth", "grok-cli", "antigravity-cli",
+    "openrouter", "anthropic-api", "openai", "gemini", "groq", "deepseek", "ollama",
+    # Self-hosted models can take background work for agents too; leaving them out would mean a model installed
+    # at home could only be chatted with by hand, never handed to an agent or a workflow.
+    "ollama-local", "openai-compat", "anthropic-compat", "muse",
+)
 
 
 def _agent_model_provider(model: str, provider: str = "") -> str:
-    """Provider để chạy agent với `model`.
+    """Which provider runs an agent configured with `model`.
 
-    Agent LƯU SẴN provider thì theo đúng nó - cần thiết vì cùng một tên model
-    có thể thuộc hai nhà (vd `gemini-2.5-pro` ở cả Gemini CLI lẫn Gemini API, `claude-*` ở
-    cả Claude Code lẫn Anthropic API), đoán mò là chạy nhầm nhà và nhầm cả hoá đơn.
-    Agent CŨ chưa có trường đó thì suy đúng như trước: gpt*/-codex = Codex, còn lại = Claude.
+    An agent that STORES its provider gets exactly that one: the same model name can belong to two vendors
+    (`gemini-2.5-pro` on Gemini CLI and Gemini API, `claude-*` on Claude Code and Anthropic API), and guessing
+    wrong means the wrong vendor and the wrong bill. Older agents without the field keep the old inference:
+    gpt* / -codex is Codex, everything else Claude.
     """
-    p = (provider or "").strip()
-    if p in AGENT_PROVIDERS:
-        return p
-    return "openai-oauth" if _is_codex_model(model) else "anthropic-cli"
+    stored = (provider or "").strip()
+    if stored in AGENT_PROVIDERS:
+        return stored
+    if _is_codex_model(model):
+        return "openai-oauth"
+    return "anthropic-cli"
 
 
 def _agent_model_cards(cfg=None) -> list:
-    """Cards a NEW assistant can be given a model on, in the usage order of the Models page:
-    signed in, one an assistant runs on (AGENT_PROVIDERS), each with the model it runs (MAIN's model for MAIN, the
-    card's own setting otherwise, else the name of its default), its known model list and its light and mid picks
-    (`model.auto_background`, made by the main brain from that account's own list). Read only."""
-    cfg = cfg if cfg is not None else cfgmod.read_settings()
-    mcfg = cfg.get("model") or {}
-    view = {p["id"]: p for p in _providers_view(cfg) if p.get("configured") and p.get("cli_found") is not False}
-    main_m = _effective_main(cfg)
-    out = []
-    for prov in _routing_order(mcfg, list(view)):
-        if prov not in view or prov not in AGENT_PROVIDERS:
+    """Cards on which a NEW assistant may get a model, in the Models page usage order. Each is signed in and
+    usable by assistants (AGENT_PROVIDERS) and comes with the model it runs (MAIN's model for MAIN, otherwise the
+    card's own setting, otherwise its default name), its known models and its light/mid picks
+    (`model.auto_background`, chosen by the main brain from that account's list). Read only."""
+    if cfg is None:
+        cfg = cfgmod.read_settings()
+    model_cfg = cfg.get("model") or {}
+    usable = {}
+    for card in _providers_view(cfg):
+        if card.get("configured") and card.get("cli_found") is not False:
+            usable[card["id"]] = card
+    main = _effective_main(cfg)
+    cards = []
+    for provider in _routing_order(model_cfg, list(usable)):
+        if provider not in usable or provider not in AGENT_PROVIDERS:
             continue
-        if prov == "antigravity-cli" and antigravity_cli.naota_off():
+        if provider == "antigravity-cli" and antigravity_cli.naota_off():
             continue
-        model = main_m.get("model") if prov == main_m.get("provider") else model_routing.profile(mcfg, prov).get("model")
-        model = str(model or "").strip() or _default_model_name(mcfg, prov)
-        if prov == "openrouter":
-            model = model or str(mcfg.get("openrouter_model") or "").strip()
-        out.append({"provider": prov, "model": model or "", "models": list(view[prov].get("models") or []),
-                    "picks": dict(model_routing.background_picks(mcfg, prov))})
-    return out
+        if provider == main.get("provider"):
+            model = main.get("model")
+        else:
+            model = model_routing.profile(model_cfg, provider).get("model")
+        model = str(model or "").strip() or _default_model_name(model_cfg, provider)
+        if provider == "openrouter" and not model:
+            model = str(model_cfg.get("openrouter_model") or "").strip()
+        cards.append({
+            "provider": provider,
+            "model": model or "",
+            "models": list(usable[provider].get("models") or []),
+            "picks": dict(model_routing.background_picks(model_cfg, provider)),
+        })
+    return cards
 
 
 def _auto_agent_model(meta, body: str = "", cfg=None) -> dict:
-    """Frontmatter keys {model, model_provider[, reasoning]} for a NEW assistant with no model, or {} (it already has
-    one, is Naota Core, or no card can run it). See agent_model_pick. Never raises: making the assistant matters more."""
+    """Frontmatter {model, model_provider[, reasoning]} for a NEW assistant without a model, or {} when it already
+    has one, is Naota Core, or no card can run it (see agent_model_pick). Never raises: creating the assistant
+    matters more than picking its model."""
     meta = meta or {}
-    if naota_core.is_core_slug(str(meta.get("slug") or "")) or meta.get("system"):
+    if meta.get("system") or naota_core.is_core_slug(str(meta.get("slug") or "")):
         return {}
     try:
-        return agent_model_pick.choose(meta, body, _agent_model_cards(cfg))
-    except Exception as e:  # noqa: BLE001
-        print(f"[agent model pick] {type(e).__name__}: {e}", file=sys.stderr)
+        cards = _agent_model_cards(cfg)
+        return agent_model_pick.choose(meta, body, cards)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[agent model pick] {type(exc).__name__}: {exc}", file=sys.stderr)
         return {}
 
 
 def _apply_auto_agent_model(path, keep=None) -> dict:
-    """Give the assistant file at `path` a model when it has none: `keep` (the model it had before a Store update put
-    the pack's copy back) or the pick of `_auto_agent_model`. Only these keys change. Returns what was written."""
-    path = Path(path)
-    picked = None
-    for _ in range(2):
-        with _AGENT_META_LOCK:
-            if not path.is_file():
-                return {}
-            meta, body = _read_md(path)
-            meta = dict(meta or {})
-            if str(meta.get("model") or "").strip():
-                return {}
-            if picked is not None:
-                if not picked:
-                    return {}
-                meta.update(picked)
-                _write_md(path, meta, body)
-                return picked
-        # The pick reads settings and the cards: done outside the lock, then the file is read again before writing.
-        keep = {k: v for k, v in (keep or {}).items() if k in ("model", "model_provider", "reasoning") and v}
-        picked = keep if keep.get("model") else _auto_agent_model(meta, body)
-    return {}
+    """Fill in a model for the assistant file at `path` if it has none: `keep` (its model before a Store update
+    restored the pack's copy) or the `_auto_agent_model` pick. Only those keys are touched. Returns what was
+    written ({} when nothing was)."""
+    target = Path(path)
+
+    def read_unmodelled():
+        # The file's (meta, body) while it exists and still has no model, else None.
+        if not target.is_file():
+            return None
+        meta, body = _read_md(target)
+        meta = dict(meta or {})
+        if str(meta.get("model") or "").strip():
+            return None
+        return meta, body
+
+    with _AGENT_META_LOCK:
+        current = read_unmodelled()
+    if current is None:
+        return {}
+    # Choosing reads settings and cards, so it happens outside the lock; the file is re-read before writing.
+    carried = {key: value for key, value in (keep or {}).items()
+               if key in ("model", "model_provider", "reasoning") and value}
+    choice = carried if carried.get("model") else _auto_agent_model(*current)
+    with _AGENT_META_LOCK:
+        current = read_unmodelled()
+        if current is None or not choice:
+            return {}
+        meta, body = current
+        meta.update(choice)
+        _write_md(target, meta, body)
+    return choice
 
 
-# An assistant a Store pack puts in the brain gets its model right after the copy (pack_vault.cai).
+# Assistants a Store pack drops into the brain get their model right after copying (pack_vault.cai).
 pack_vault.AGENT_MODEL_HOOK = lambda path, keep: _apply_auto_agent_model(path, keep=keep)
 
 
-# A subscription that ran out of quota: provider -> epoch until which a chat PINNED to it
-# runs on the main chat's model instead. Set by the chat turn when an engine reports "usage limit reached"; the reset
-# time it gives is used, or an hour when it gives none. Only the pin falls back: the main model is never changed.
+# Subscriptions out of quota: provider -> epoch until which a chat PINNED to that provider runs on the main
+# chat's model instead. The chat turn sets it when an engine reports "usage limit reached", using the reset time
+# given or one hour otherwise. Only the pin falls back; the main model itself never changes.
 _PIN_LIMITED: dict = {}
-# Antigravity was missing here until 05/11/2026, so an `agy` turn out of quota marked nothing: a chat pinned to it kept running
-# on it and failed every turn instead of moving to the main card.
+# Antigravity was absent until 05/11/2026, so an out-of-quota `agy` turn marked nothing and a chat pinned to it
+# kept failing every turn instead of moving to the main card.
 _LIMIT_ENGINE_PROVIDER = {"claude-code": "anthropic-cli", "codex": "openai-oauth", "grok-cli": "grok-cli",
                           "antigravity-cli": "antigravity-cli"}
 PIN_LIMIT_DEFAULT_S = 3600
-# provider -> account id the last chat engine of that provider ran on (plan_accounts). Read when that turn
-# reports "out of quota", so the account that ran out is the one that rests.
+# provider -> plan account id the latest chat engine of that provider used (plan_accounts). When that turn then
+# reports "out of quota", this is the account put to rest.
 _PLAN_ACCOUNT_LAST: dict = {}
 
 
 def _plan_account_apply(engine, provider: str, mcfg=None) -> str:
-    """Point a chat engine at the subscription account that should run now; account 1 when there is no other."""
+    """Point a chat engine at the plan account that should run now (account 1 when there is no other)."""
     try:
-        m = mcfg if mcfg is not None else (cfgmod.read_settings().get("model") or {})
-        aid = plan_accounts.apply(engine, provider, m)
-    except Exception as e:  # noqa: BLE001 - choosing an account must never stop a chat turn
-        print(f"[plan accounts] {provider}: {type(e).__name__}: {e}", file=sys.stderr)
-        aid = plan_accounts.MAIN
-    _PLAN_ACCOUNT_LAST[provider] = aid
-    return aid
+        model_cfg = (cfgmod.read_settings().get("model") or {}) if mcfg is None else mcfg
+        account_id = plan_accounts.apply(engine, provider, model_cfg)
+    except Exception as exc:  # noqa: BLE001 - account choice must never block a chat turn
+        print(f"[plan accounts] {provider}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        account_id = plan_accounts.MAIN
+    _PLAN_ACCOUNT_LAST[provider] = account_id
+    return account_id
 
 
 def _note_pin_limit(engine_hint: str, reset_epoch: float = 0.0, now: float = None, account: str = None) -> None:
-    prov = _LIMIT_ENGINE_PROVIDER.get(str(engine_hint or ""))
-    if not prov:
+    provider = _LIMIT_ENGINE_PROVIDER.get(str(engine_hint or ""))
+    if not provider:
         return
-    now = time.time() if now is None else now
-    until = float(reset_epoch) if reset_epoch and reset_epoch > now else now + PIN_LIMIT_DEFAULT_S
-    # the account that ran out rests; while another account of the same plan can run, the plan is not
-    # out of quota and nothing is pinned away from it. `account` is the account the failing turn ran on; without
-    # it the last account any turn picked stands in (another chat may have picked a different one since).
+    if now is None:
+        now = time.time()
+    if reset_epoch and reset_epoch > now:
+        until = float(reset_epoch)
+    else:
+        until = now + PIN_LIMIT_DEFAULT_S
+    # Rest the account that ran out. While another account of the same plan can still run, the plan is not out of
+    # quota and nothing gets pinned away from it. `account` is the failing turn's account; without it the last
+    # account any turn picked stands in (another chat may have chosen differently since).
     try:
-        aid = account or _PLAN_ACCOUNT_LAST.get(prov, plan_accounts.MAIN)
-        model_routing.mark_rest(prov, aid, until=until, persist=True)
-        if plan_accounts.in_use(prov):   # Claude on an API key has no other account to move on to
-            m = cfgmod.read_settings().get("model") or {}
-            if plan_accounts.has_extra(m, prov) and plan_accounts.usable(m, prov, now):
+        spent = account or _PLAN_ACCOUNT_LAST.get(provider, plan_accounts.MAIN)
+        model_routing.mark_rest(provider, spent, until=until, persist=True)
+        if plan_accounts.in_use(provider):  # Claude on an API key has no second account to switch to
+            model_cfg = cfgmod.read_settings().get("model") or {}
+            if plan_accounts.has_extra(model_cfg, provider) and plan_accounts.usable(model_cfg, provider, now):
                 return
-    except Exception as e:  # noqa: BLE001
-        print(f"[plan accounts] rest {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-    _PIN_LIMITED[prov] = until
+    except Exception as exc:  # noqa: BLE001
+        print(f"[plan accounts] rest {provider}: {type(exc).__name__}: {exc}", file=sys.stderr)
+    _PIN_LIMITED[provider] = until
 
 
 def _plan_main_signed_in(provider: str) -> None:
-    """Account 1 of a plan card just finished signing in. The owner may have signed in as ANOTHER account
-    after the old one ran out, so the old account's rest and the plan's out-of-quota mark go. Signing in the same
-    empty account again costs nothing: the next turn hits the limit before writing a word and moves on (spec 6.4)."""
+    """Account 1 of a plan card has just signed in. The owner may have used ANOTHER account after the old one
+    ran out, so that account's rest and the plan's out-of-quota mark are dropped. Signing the same empty account
+    in again costs nothing: the next turn hits the limit before writing anything and moves on (spec 6.4)."""
     try:
         model_routing.clear_rest(provider, plan_accounts.MAIN)
-    except Exception as e:  # noqa: BLE001 - a sign-in must never fail on this
-        print(f"[plan accounts] clear rest {provider}: {type(e).__name__}: {e}", file=sys.stderr)
-    _PIN_LIMITED.pop(provider, None)
-    _SIGNED_OUT.pop(provider, None)        # 2026-11-12: a fresh sign-in lifts the signed-out mark at once
-    _SIGNED_OUT_TOLD.pop(provider, None)   # and the next loss is worth telling the owner again
-    # Claude Code signed in takes back the top it stood aside from; any other card that can now run lets a
-    # Claude Code that cannot step down.
-    _routing_main_fix(signed_in=(provider == "anthropic-cli"))
+    except Exception as exc:  # noqa: BLE001 - a sign-in must not fail because of this
+        print(f"[plan accounts] clear rest {provider}: {type(exc).__name__}: {exc}", file=sys.stderr)
+    # A fresh sign-in (2026-11-12) lifts the quota and signed-out marks at once, and makes the next loss worth
+    # telling the owner about again.
+    for marks in (_PIN_LIMITED, _SIGNED_OUT, _SIGNED_OUT_TOLD):
+        marks.pop(provider, None)
+    # Claude Code signing in takes back the top spot it gave up; any other card that can run now lets a Claude
+    # Code that cannot run step down.
+    _routing_main_fix(signed_in=provider == "anthropic-cli")
 
 
 def _clear_pin_limit(provider: str, lift_lock: bool = True) -> bool:
-    """The owner chose this card on purpose (made it MAIN, pinned a chat to it, or tapped "Use again now"), so its
-    out-of-quota mark goes and the next turn tries it. A plan that really is still empty refuses before writing a word
-    and the turn moves on to the next card (spec 6.4), so trying costs one quick refusal at most.
+    """The owner picked this card deliberately (made it MAIN, pinned a chat to it, or pressed "Use again now"),
+    so its out-of-quota mark is lifted and the next turn tries it. A plan that is truly still empty refuses
+    before writing anything and the turn moves to the next card (spec 6.4), so the try costs one quick refusal.
 
-    Before this, a mark could outlive the quota it stood for (a reset epoch far away, or a refusal another card
-    triggered): every turn skipped the card the owner had just chosen and landed on a card that was out of quota
-    itself, with no way to undo it from the page. True when a mark was lifted."""
-    prov = str(provider or "")
-    had = _PIN_LIMITED.pop(prov, None) is not None
+    Previously a mark could outlive the quota it described (a far reset epoch, or a refusal caused by another
+    card): every turn skipped the card the owner had just chosen and landed on one that was itself out of quota,
+    with no way to undo it from the page. Returns True when any mark was lifted."""
+    key = str(provider or "")
+    lifted = _PIN_LIMITED.pop(key, None) is not None
     try:
-        # The usage ring's "ran out" mark goes with it. It used to outlive the pick, so the ring stayed red
-        # for up to an hour after the owner switched to a model the plan still ran (owner's report, Team plan at 66%).
-        import plan_limits
-        plan_limits.clear_het(prov)
-    except Exception as e:  # noqa: BLE001
-        print(f"[routing] clear ring mark {prov}: {type(e).__name__}: {e}", file=sys.stderr)
+        # Clear the usage ring's "ran out" mark as well. It used to survive the pick and keep the ring red for up
+        # to an hour after the owner moved to a model the plan still served (owner's report, Team plan at 66%).
+        plan_limits.clear_het(key)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[routing] clear ring mark {key}: {type(exc).__name__}: {exc}", file=sys.stderr)
     try:
-        m = cfgmod.read_settings().get("model") or {}
-        if not (plan_accounts.in_use(prov) and plan_accounts.has_extra(m, prov)):
-            model_routing.clear_rest(prov, plan_accounts.MAIN)   # one account: its rest IS the card's rest
-    except Exception as e:  # noqa: BLE001 - lifting a mark must never fail the owner's click
-        print(f"[routing] clear limit {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-    if lift_lock:
-        had = plan_ban.clear(prov) or had   # The owner has seen the lock notice and chose the card again
-    return _SIGNED_OUT.pop(prov, None) is not None or had
+        model_cfg = cfgmod.read_settings().get("model") or {}
+        several_accounts = plan_accounts.in_use(key) and plan_accounts.has_extra(model_cfg, key)
+        if not several_accounts:
+            model_routing.clear_rest(key, plan_accounts.MAIN)  # single account: its rest is the card's rest
+    except Exception as exc:  # noqa: BLE001 - lifting a mark must never fail the owner's click
+        print(f"[routing] clear limit {key}: {type(exc).__name__}: {exc}", file=sys.stderr)
+    if lift_lock and plan_ban.clear(key):  # the owner saw the lock notice and still chose the card
+        lifted = True
+    signed_out_lifted = _SIGNED_OUT.pop(key, None) is not None
+    return signed_out_lifted or lifted
 
 
-# A plan card that lost its SIGN-IN (owner's report 12/11/2026, a customer's bot on an agent set to ChatGPT): provider ->
-# epoch until which turns skip the card, exactly as they skip a plan out of quota. Before, only a quota refusal moved
-# a turn on; a signed-out plan refused every turn while another model was signed in. Kept apart from `_PIN_LIMITED` so
-# the page never says "out of quota until 12:40" about a card that needs a sign-in. In memory only: after a restart the
-# first turn finds out again, at the cost of one quick refusal. Lifted by signing in, by choosing the card on purpose
-# (`_clear_pin_limit`), or by itself after `signin_loss.RETRY_S`, when one turn tries the card again.
+# Plan cards that lost their SIGN-IN (owner's report 12/11/2026: a customer's bot on an agent set to ChatGPT):
+# provider -> epoch until which turns skip the card, the same way they skip a plan out of quota. Before, only a
+# quota refusal moved a turn on, so a signed-out plan refused every turn even with another model signed in. Kept
+# apart from `_PIN_LIMITED` so the page never calls a card that needs a sign-in "out of quota until 12:40".
+# Memory only: after a restart the first turn finds out again for the price of one quick refusal. Cleared by
+# signing in, by choosing the card on purpose (`_clear_pin_limit`), or by itself after `signin_loss.RETRY_S`,
+# when a turn tries the card again.
 _SIGNED_OUT: dict = {}
-# provider -> time the owner was last told, so a card that stays signed out rings the bell once a day, not every window.
+# provider -> when the owner was last told, so a card that stays signed out rings once a day, not once per window.
 _SIGNED_OUT_TOLD: dict = {}
 SIGNED_OUT_NOTICE_EVERY_S = 24 * 3600
 
 
 def _signed_out_until(provider: str, now: float = None) -> float:
-    """Epoch until which `provider` is known to be signed out, 0 when it is not (or the window ran out).
+    """Epoch until which `provider` is known to be signed out; 0 when it is not (or that window has passed).
 
-    2026-12-03: Claude Code also counts as signed out while the CLI itself says account 1 is not signed in
-    (`_claude_not_signed_in`), so turns, pinned assistants, workflow steps and team turns skip it before running it."""
-    prov = str(provider or "")
-    now = time.time() if now is None else now
-    if plan_ban.paused(prov):
-        # An account of the card was locked by its provider. Every path that skips a signed-out card skips
-        # it too, until the owner turns that account off or chooses the card again (plan_ban).
+    Since 2026-12-03 Claude Code also counts as signed out while its CLI reports account 1 is not signed in
+    (`_claude_not_signed_in`), so chat turns, pinned assistants, workflow steps and team turns skip it up front."""
+    key = str(provider or "")
+    if now is None:
+        now = time.time()
+    if plan_ban.paused(key):
+        # The provider locked one of this card's accounts. Everything that skips a signed-out card skips this one
+        # too, until the owner switches that account off or picks the card again (plan_ban).
         return now + signin_loss.RETRY_S
-    until = float(_SIGNED_OUT.get(prov, 0) or 0)
-    if until <= now:
-        _SIGNED_OUT.pop(prov, None)
-        if prov == "anthropic-cli" and _claude_not_signed_in():
-            return now + signin_loss.RETRY_S
-        return 0.0
-    return until
+    until = float(_SIGNED_OUT.get(key, 0) or 0)
+    if until > now:
+        return until
+    _SIGNED_OUT.pop(key, None)
+    if key == "anthropic-cli" and _claude_not_signed_in():
+        return now + signin_loss.RETRY_S
+    return 0.0
 
 
 def _claude_not_signed_in(mcfg=None) -> bool:
-    """Whether Claude Code's own last word (`claude auth status`) is that account 1 is not signed in.
+    """True when Claude Code's latest own answer (`claude auth status`) says account 1 is not signed in.
 
-    The case found that day: only OpenRouter connected, on a machine where `claude` came installed but was never
-    signed in. The server still counted Claude Code as connected (it has no key to look at) and kept it MAIN, while the
-    Models page, which asks the CLI, showed OpenRouter as MAIN. Every chat turn then ran `claude` first, got "Not logged
-    in · Please run /login", and moved to OpenRouter with "Claude Code lost its sign-in"; the status bar said no AI
-    model was connected. Claude Code on an API key or a long-lived token does not hang on that login, and a card with
-    extra accounts is left to plan_accounts, which knows each account's sign-in.
+    The case behind it: a machine with only OpenRouter connected and a `claude` that was installed but never
+    signed in. The server still counted Claude Code as connected (it has no key to inspect) and kept it MAIN, while
+    the Models page, which asks the CLI, showed OpenRouter as MAIN. Every chat turn ran `claude` first, got "Not
+    logged in · Please run /login", then fell to OpenRouter with "Claude Code lost its sign-in", and the status bar
+    said no AI model was connected. Claude Code on an API key or a long-lived token does not depend on that login,
+    and a card with extra accounts is left to plan_accounts, which tracks each account's sign-in.
 
-    A Claude Code that stood aside (`_routing_main_stand_aside`) stays not signed in after the CLI's word grows old,
-    until the CLI says otherwise: the health round only asks again once a login file shows up, so an expired word
-    would otherwise send pinned assistants, team turns and workflow steps back to `claude` every half hour."""
-    word = claude_cli.last_signed_in()
-    if word is True:
+    A Claude Code that stepped aside (`_routing_main_stand_aside`) keeps counting as not signed in after the CLI's
+    answer goes stale, until the CLI says otherwise: the health round only asks again once a login file appears, so
+    a stale answer would otherwise push pinned assistants, team turns and workflow steps back onto `claude` every
+    half hour."""
+    verdict = claude_cli.last_signed_in()
+    if verdict is True:
         return False
     try:
-        s = cfgmod.read_settings()
-        if _claude_own_credential(s):
+        settings = cfgmod.read_settings()
+        if _claude_own_credential(settings):
             return False
-        m = mcfg if mcfg is not None else (s.get("model") or {})
-        if word is None and "anthropic-cli" not in (m.get("main_stood_aside"),
-                                                     (s.get("model") or {}).get("main_stood_aside")):
+        saved_model = settings.get("model") or {}
+        model_cfg = saved_model if mcfg is None else mcfg
+        stepped_aside = "anthropic-cli" in (model_cfg.get("main_stood_aside"), saved_model.get("main_stood_aside"))
+        if verdict is None and not stepped_aside:
             return False
-        if plan_accounts.in_use("anthropic-cli") and plan_accounts.has_extra(m, "anthropic-cli"):
+        if plan_accounts.in_use("anthropic-cli") and plan_accounts.has_extra(model_cfg, "anthropic-cli"):
             return False
-    except Exception:  # noqa: BLE001 - unknown means the card is tried, as before
+    except Exception:  # noqa: BLE001 - when unsure, the card gets tried as before
         return False
     return True
 
 
 def _claude_own_credential(settings) -> bool:
-    """Claude Code runs on a credential saved in Naota (an API key, or a long-lived token), not on the CLI's login."""
+    """True when Claude Code runs on a credential kept by Naota (API key or long-lived token), not the CLI login."""
     mode = claude_auth.che_do(settings)
-    return bool((mode == claude_auth.API_KEY and claude_auth.api_key(settings))
-                or (mode == claude_auth.TOKEN and claude_auth.oauth_token(settings)))
-
-
-def _routing_main_stand_aside(cfg) -> bool:
-    """Claude Code stops being MAIN while its CLI says it is not signed in and another card can run. True
-    when cfg changed.
-
-    Claude Code is the app's default MAIN, so a new user who connects only OpenRouter has it on top without ever
-    choosing it. The Models page draws only signed-in cards in the usage order and showed OpenRouter as MAIN, while
-    routing, the status bar and the composer still went by the saved order. This makes the saved order agree with the
-    page: the first card that can run goes on top, and `model.main_stood_aside` remembers that Claude Code stepped down,
-    so it takes its place back once it is signed in (`_routing_main_return`). Nothing moves when no other card can run:
-    the turn then reports Claude Code's own error, as before. Other plan cards are only ever MAIN by the owner's choice
-    and keep the reroute of a refused turn (`_chat_next_route`)."""
-    m = cfg.setdefault("model", {})
-    main_p = model_routing.main_provider(m)
-    if main_p != "anthropic-cli" or not _claude_not_signed_in(m):
-        return False
-    connected = _routing_connected_ids(cfg)
-    for cand in _routing_order(m, connected):
-        if cand == main_p or cand not in connected or not _route_ready(m, cand):
-            continue
-        before = model_routing.stored_order(m)
-        model_routing.promote(m, cand)
-        _sync_legacy_engine(m)
-        m["main_stood_aside"] = main_p
-        m["main_stood_aside_order"] = before   # put back as it was on return, so no fallback card moves
-        print(f"[routing] {main_p} is not signed in: {cand} is MAIN until it is", file=sys.stderr)
-        return True
+    if mode == claude_auth.API_KEY:
+        return bool(claude_auth.api_key(settings))
+    if mode == claude_auth.TOKEN:
+        return bool(claude_auth.oauth_token(settings))
     return False
 
 
-def _routing_main_return(cfg, signed_in: bool = False) -> bool:
-    """Claude Code is MAIN again once it is signed in, after `_routing_main_stand_aside` moved it down. `signed_in`: account
-    1 just signed in on the Models page, which is proof enough; otherwise the CLI's own word must say so. A card the
-    owner took out of the order in the meantime is forgotten. True when cfg changed."""
-    m = cfg.setdefault("model", {})
-    prov = str(m.get("main_stood_aside") or "")
-    if not prov:
+def _routing_main_stand_aside(cfg) -> bool:
+    """Move Claude Code off MAIN while its CLI reports no sign-in and some other card can run. Returns True when
+    cfg was changed.
+
+    Claude Code is the default MAIN, so a newcomer who only connects OpenRouter has it on top without choosing it.
+    The Models page lists only signed-in cards and showed OpenRouter as MAIN, while routing, the status bar and the
+    composer followed the saved order. This brings the saved order in line with the page: the first runnable card
+    goes on top and `model.main_stood_aside` records that Claude Code stepped down, so it can return once signed in
+    (`_routing_main_return`). With no other runnable card nothing moves and the turn shows Claude Code's own error,
+    as before. Other plan cards are MAIN only by the owner's choice and keep the reroute of a refused turn
+    (`_chat_next_route`)."""
+    model_cfg = cfg.setdefault("model", {})
+    current = model_routing.main_provider(model_cfg)
+    if current != "anthropic-cli" or not _claude_not_signed_in(model_cfg):
         return False
-    if prov not in model_routing.stored_order(m):
-        _routing_forget_stood_aside(m)
+    connected = _routing_connected_ids(cfg)
+    replacement = next((candidate for candidate in _routing_order(model_cfg, connected)
+                        if candidate != current and candidate in connected and _route_ready(model_cfg, candidate)),
+                       None)
+    if replacement is None:
+        return False
+    previous_order = model_routing.stored_order(model_cfg)
+    model_routing.promote(model_cfg, replacement)
+    _sync_legacy_engine(model_cfg)
+    model_cfg["main_stood_aside"] = current
+    # Remember the full order so the return restores it exactly and no fallback card shifts.
+    model_cfg["main_stood_aside_order"] = previous_order
+    print(f"[routing] {current} is not signed in: {replacement} is MAIN until it is", file=sys.stderr)
+    return True
+
+
+def _routing_main_return(cfg, signed_in: bool = False) -> bool:
+    """Put Claude Code back on MAIN once it is signed in again after `_routing_main_stand_aside` demoted it.
+    `signed_in` means account 1 just signed in on the Models page, which is proof enough; otherwise the CLI must
+    confirm. A card the owner removed from the order in the meantime is simply forgotten. True when cfg changed."""
+    model_cfg = cfg.setdefault("model", {})
+    stepped = str(model_cfg.get("main_stood_aside") or "")
+    if not stepped:
+        return False
+    current_order = model_routing.stored_order(model_cfg)
+    if stepped not in current_order:
+        _routing_forget_stood_aside(model_cfg)
         return True
     try:
-        back = signed_in or claude_cli.last_signed_in() is True or _claude_own_credential(cfg)
+        ready = signed_in or claude_cli.last_signed_in() is True or _claude_own_credential(cfg)
     except Exception:  # noqa: BLE001
-        back = False
-    if not back:
+        ready = False
+    if not ready:
         return False
-    cur = model_routing.stored_order(m)
-    before = [p for p in (m.get("main_stood_aside_order") or []) if p in cur]
-    # Nothing moved since the stand-aside (cards may have left or joined at the end): the old order comes back whole.
-    untouched = bool(before) and [p for p in cur if p in before] == [cur[0]] + [p for p in before if p != cur[0]]
-    if untouched and before[0] == prov:
-        model_routing.set_order(m, before + [p for p in cur if p not in before])
-        _sync_legacy_engine(m)
-    elif model_routing.main_provider(m) != prov:
-        model_routing.promote(m, prov)
-        _sync_legacy_engine(m)
-    _routing_forget_stood_aside(m)
-    print(f"[routing] {prov} is signed in: it is MAIN again", file=sys.stderr)
+    current_order = model_routing.stored_order(model_cfg)
+    saved = [card for card in (model_cfg.get("main_stood_aside_order") or []) if card in current_order]
+    # If nothing was reordered since stepping aside (cards may only have dropped off or been appended), the old order
+    # is restored whole.
+    unchanged = False
+    if saved:
+        head = current_order[0]
+        unchanged = [card for card in current_order if card in saved] == [head, *(c for c in saved if c != head)]
+    if unchanged and saved[0] == stepped:
+        model_routing.set_order(model_cfg, saved + [card for card in current_order if card not in saved])
+        _sync_legacy_engine(model_cfg)
+    elif model_routing.main_provider(model_cfg) != stepped:
+        model_routing.promote(model_cfg, stepped)
+        _sync_legacy_engine(model_cfg)
+    _routing_forget_stood_aside(model_cfg)
+    print(f"[routing] {stepped} is signed in: it is MAIN again", file=sys.stderr)
     return True
 
 
 def _routing_forget_stood_aside(m: dict) -> None:
-    m.pop("main_stood_aside", None)
-    m.pop("main_stood_aside_order", None)
+    for field in ("main_stood_aside", "main_stood_aside_order"):
+        m.pop(field, None)
 
 
 def _routing_owner_chose_main(m: dict, provider: str) -> None:
-    """The owner put `provider` on top by hand: a card that stood aside no longer takes the top back by itself. Only an
-    explicit choice counts (the MAIN picker, a new top in the usage order); saving MAIN's model or effort does not."""
-    if m.get("main_stood_aside") and m["main_stood_aside"] != provider:
+    """The owner placed `provider` on top by hand, so a card that stepped aside stops reclaiming the top by itself.
+    Only an explicit pick counts (MAIN picker, new head of the usage order); saving MAIN's model or effort does not."""
+    stepped = m.get("main_stood_aside")
+    if stepped and stepped != provider:
         _routing_forget_stood_aside(m)
 
 
 def _claude_word_worth_asking() -> bool:
-    """Whether `_routing_main_fix(ask_claude=True)` should run `claude auth status` now."""
-    s = cfgmod.read_settings()
-    m = s.get("model") or {}
-    stood = m.get("main_stood_aside") == "anthropic-cli"
-    if not (stood or model_routing.main_provider(m) == "anthropic-cli"):
+    """Should `_routing_main_fix(ask_claude=True)` run `claude auth status` right now?"""
+    settings = cfgmod.read_settings()
+    model_cfg = settings.get("model") or {}
+    stepped_aside = model_cfg.get("main_stood_aside") == "anthropic-cli"
+    if not stepped_aside and model_routing.main_provider(model_cfg) != "anthropic-cli":
         return False
-    if _claude_own_credential(s) or not find_claude_cli():
+    if _claude_own_credential(settings) or not find_claude_cli():
         return False
-    if claude_cli.last_signed_in(max_age=claude_cli.SIGNIN_WORD_MAX_AGE / 3) is not None:
+    recent = claude_cli.last_signed_in(max_age=claude_cli.SIGNIN_WORD_MAX_AGE / 3)
+    if recent is not None:
         return False
-    file_ok = connect_health.probe_claude_credentials()[0]
-    return file_ok if stood else not file_ok
+    has_login_file = connect_health.probe_claude_credentials()[0]
+    # Ask when the file suggests the answer would flip: an aside Claude that now has a login file, or a MAIN
+    # Claude whose login file is gone.
+    return has_login_file if stepped_aside else not has_login_file
 
 
 def _routing_main_fix(ask_claude: bool = False, signed_in: bool = False) -> bool:
-    """`_routing_main_return` then `_routing_main_stand_aside` on the saved settings, written when they change.
+    """Run `_routing_main_return` and then `_routing_main_stand_aside` on the saved settings, saving on change.
 
-    `ask_claude`: ask the CLI first (`claude auth status`, a worker thread only: it can take seconds) when its word is
-    missing or old and the login file hints that the answer changes something: a MAIN Claude Code whose login file is
-    missing, or a Claude Code that stood aside and now has one. The file alone never decides (Claude Code also signs
-    in with an API key in its own config or an `apiKeyHelper`), it only spares a signed-in machine a CLI run every
+    `ask_claude`: first ask the CLI (`claude auth status`; worker thread only, it can take seconds) if its answer is
+    missing or stale and the login file hints the answer would change something: a MAIN Claude Code with no login
+    file, or a stepped-aside one that now has it. The file never decides by itself (Claude Code can also sign in
+    with an API key in its own config or an `apiKeyHelper`); it only spares a signed-in machine a CLI call every
     round. The health round calls this every 10 minutes. `signed_in`: account 1 just signed in. Never raises."""
     try:
         if ask_claude and _claude_word_worth_asking():
             claude_cli.auth_status(bo_qua_cache=True)
         with cfgmod._SETTINGS_LOCK:
-            cfg = cfgmod.read_settings()
-            changed = _routing_main_return(cfg, signed_in=signed_in)
-            if not signed_in:   # the CLI's word may still be the one from before this sign-in
-                changed = _routing_main_stand_aside(cfg) or changed
+            settings = cfgmod.read_settings()
+            changed = _routing_main_return(settings, signed_in=signed_in)
+            # Right after a sign-in the CLI's answer may still predate it, so do not demote on it.
+            if not signed_in and _routing_main_stand_aside(settings):
+                changed = True
             if changed:
-                cfgmod.write_settings(cfg)
+                cfgmod.write_settings(settings)
             return changed
-    except Exception as e:  # noqa: BLE001 - routing still skips the card turn by turn
-        print(f"[routing] main stand-aside: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - turn-by-turn routing still skips the card
+        print(f"[routing] main stand-aside: {type(exc).__name__}: {exc}", file=sys.stderr)
         return False
 
 
 class _ModelText(str):
-    """A refusal the MODEL printed as its answer, passed on as an error string (`_tg_signin_answer`). Its words may come
-    from a customer, so it never counts as the provider locking the account (plan_ban)."""
+    """A refusal the MODEL wrote as its answer, forwarded as an error string (`_tg_signin_answer`). Its wording
+    can come from a customer, so it never counts as the provider locking the account (plan_ban)."""
 
 
 def _lock_text(text) -> bool:
-    """Whether an engine's own error says its provider locked the plan account (plan_ban)."""
-    return not isinstance(text, _ModelText) and plan_ban.is_ban_error(text)
+    """True when an engine's own error says the provider locked the plan account (plan_ban)."""
+    if isinstance(text, _ModelText):
+        return False
+    return plan_ban.is_ban_error(text)
 
 
 def _signin_lost_text(provider: str, text, answer: bool = False) -> bool:
-    """Whether an engine's error (or, with `answer`, its whole answer) says the plan card `provider` lost its sign-in.
-    Only the four plan cards have a sign-in to lose; a quota sentence is never one."""
-    prov = str(provider or "")
-    if prov not in _ROUTING_PLAN_PROVIDERS or not str(text or "").strip():
+    """True when an engine error (or, with `answer`, its full answer) says plan card `provider` lost its sign-in.
+    Only the four plan cards can lose a sign-in, and a quota message never counts as one."""
+    key = str(provider or "")
+    if key not in _ROUTING_PLAN_PROVIDERS:
+        return False
+    if not str(text or "").strip():
         return False
     if not answer and _lock_text(text):
-        return True     # The account was locked; `_note_signin_lost` then pauses the card (plan_ban)
+        return True  # locked account: `_note_signin_lost` will pause the card (plan_ban)
     try:
-        if _subscription_limit_event(str(text), _NHA_SANG_ENGINE.get(prov, ""))[0]:
-            return False
-    except Exception:  # noqa: BLE001 - the detector below still decides
-        pass
+        is_quota = _subscription_limit_event(str(text), _NHA_SANG_ENGINE.get(key, ""))[0]
+    except Exception:  # noqa: BLE001 - leave it to the detector below
+        is_quota = False
+    if is_quota:
+        return False
     return signin_loss.is_signin_error(text, answer=answer)
 
 
 def _signin_lost_message(provider: str, raw="") -> str:
-    """What the owner reads when a plan card lost its sign-in and no other route took the turn."""
+    """Text the owner sees when a plan card lost its sign-in and no other route picked up the turn."""
     name = _route_name(provider)
     detail = " ".join(str(raw or "").split())[:200]
     if plan_ban.paused(provider):
@@ -4456,33 +4646,39 @@ def _signin_lost_message(provider: str, raw="") -> str:
             f"không tự chuyển sang tài khoản khác; xem thông báo ở chuông để biết cách làm tiếp. (Chi tiết: {detail})",
             f"⚠ {name}: the account in use was locked by its provider, so this turn did not run. Naota paused {name} "
             f"and will not move to another account of it; the bell notice says what to do next. (Details: {detail})")
+    vi_tail = f" (Chi tiết: {detail})" if detail else ""
+    en_tail = f" (Details: {detail})" if detail else ""
     return localefmt.chu(
         f"⚠ {name} mất đăng nhập nên lượt này chưa chạy. Vào trang Models đăng nhập lại {name}, hoặc chọn model khác."
-        + (f" (Chi tiết: {detail})" if detail else ""),
+        + vi_tail,
         f"⚠ {name} lost its sign-in, so this turn did not run. Sign in to {name} again on the Models page, or pick "
-        "another model." + (f" (Details: {detail})" if detail else ""))
+        "another model." + en_tail)
 
 
 def _claude_login_to_token(account: str = None, now: float = None) -> bool:
-    """Claude Code account 1 ran on the machine's login with the long-lived token as backup (claude_auth.login_first)
-    and the login is gone: the token takes over, so the card is NOT marked signed out. True when it did.
+    """Claude Code account 1 ran on the machine login with the long-lived token as a backup
+    (claude_auth.login_first) and the login has expired: the token takes over and the card is NOT marked signed
+    out. Returns True when that happened.
 
-    The owner hears it once a day: turns still run, but claude.ai connectors (Gmail, Calendar, Drive...) are off until
-    a new sign-in, because a token cannot load them."""
+    The owner is told once a day: turns keep running, but claude.ai connectors (Gmail, Calendar, Drive...) stay off
+    until a new sign-in, since a token cannot load them."""
     try:
-        acc = account or _PLAN_ACCOUNT_LAST.get("anthropic-cli", plan_accounts.MAIN)
-        if acc != plan_accounts.MAIN or not claude_auth.note_login_failed(now):
+        ran_on = account or _PLAN_ACCOUNT_LAST.get("anthropic-cli", plan_accounts.MAIN)
+        if ran_on != plan_accounts.MAIN:
             return False
-    except Exception as e:  # noqa: BLE001 - the card is then marked as before
-        print(f"[claude auth] login to token: {type(e).__name__}: {e}", file=sys.stderr)
+        if not claude_auth.note_login_failed(now):
+            return False
+    except Exception as exc:  # noqa: BLE001 - fall back to marking the card as before
+        print(f"[claude auth] login to token: {type(exc).__name__}: {exc}", file=sys.stderr)
         return False
-    # No warm-pool drop here: a warm `claude` is matched on the credentials it started with (claude_warm `auth_env`),
-    # so the token's turns never reuse a process that started on the login.
+    # The warm pool needs no flush: a warm `claude` is keyed on the credentials it started with (claude_warm
+    # `auth_env`), so token turns never reuse a process that was started on the login.
     claude_cli.auth_quen_cache()
     print("[claude auth] the login is gone: Claude Code runs on the long-lived token, claude.ai connectors are off",
           file=sys.stderr)
+    when = time.time() if now is None else now
+    day = time.strftime("%Y-%m-%d", time.localtime(when))
     try:
-        now = time.time() if now is None else now
         inbox.add(localefmt.chu(
             "Phiên đăng nhập claude.ai của Claude Code trên máy này đã hết, Naota chuyển sang token dài hạn nên bot và "
             "việc nền vẫn chạy. Riêng các kết nối thêm trên claude.ai (Gmail, Lịch, Drive...) tạm tắt. Muốn dùng lại, "
@@ -4491,1524 +4687,1660 @@ def _claude_login_to_token(account: str = None, now: float = None) -> bool:
             "and background work keep running. Only the connectors added on claude.ai (Gmail, Calendar, Drive...) are "
             "off for now. To use them again, open the Models page, Claude Code card, and click Turn on claude.ai "
             "connectors."),
-            kind="system", source="engine",
-            dedup=f"claude-login-to-token:{time.strftime('%Y-%m-%d', time.localtime(now))}")
-    except Exception as e:  # noqa: BLE001 - a missed notice never fails the turn
-        print(f"[claude auth] login to token notice: {type(e).__name__}: {e}", file=sys.stderr)
+            dedup=f"claude-login-to-token:{day}", kind="system", source="engine")
+    except Exception as exc:  # noqa: BLE001 - a lost notice never fails the turn
+        print(f"[claude auth] login to token notice: {type(exc).__name__}: {exc}", file=sys.stderr)
     return True
 
 
 def _note_signin_lost(provider: str, account: str = None, now: float = None, text: str = "") -> None:
-    """A turn on plan card `provider` was refused for a lost sign-in: turns skip the card for `signin_loss.RETRY_S`.
+    """A turn on plan card `provider` was refused for a lost sign-in: turns skip the card for
+    `signin_loss.RETRY_S`.
 
-    On a card with several accounts the account that was refused rests, and the card itself is only marked when no
-    other account can run (as `_note_pin_limit` does for quota). The owner is told once through the inbox. Never
-    raises: a mark must not turn one failure into two.
+    On a card with several accounts only the refused account rests; the card itself is marked only when no other
+    account can run (like `_note_pin_limit` does for quota). The owner gets one inbox notice. Never raises: noting
+    a failure must not cause a second one.
 
-    When `text`, the refusal, says the provider LOCKED the account, the whole card pauses instead and no
-    other account of it is tried (plan_ban)."""
-    prov = str(provider or "")
-    if prov not in _ROUTING_PLAN_PROVIDERS:
+    If `text` (the refusal) says the provider LOCKED the account, the whole card is paused instead and none of its
+    other accounts is tried (plan_ban)."""
+    key = str(provider or "")
+    if key not in _ROUTING_PLAN_PROVIDERS:
         return
-    now = time.time() if now is None else now
+    if now is None:
+        now = time.time()
+    ran_on = account or _PLAN_ACCOUNT_LAST.get(key, plan_accounts.MAIN)
     if text and _lock_text(text):
-        plan_ban.trip(prov, account or _PLAN_ACCOUNT_LAST.get(prov, plan_accounts.MAIN), text, now=now)
+        plan_ban.trip(key, ran_on, text, now=now)
         return
-    if prov == "anthropic-cli" and _claude_login_to_token(account, now):
+    if key == "anthropic-cli" and _claude_login_to_token(account, now):
         return
     until = now + signin_loss.RETRY_S
     try:
-        if plan_accounts.in_use(prov):
-            m = cfgmod.read_settings().get("model") or {}
-            if plan_accounts.has_extra(m, prov):
-                aid = account or _PLAN_ACCOUNT_LAST.get(prov, plan_accounts.MAIN)
-                model_routing.mark_rest(prov, aid, until=until)
-                if plan_accounts.usable(m, prov, now):
+        if plan_accounts.in_use(key):
+            model_cfg = cfgmod.read_settings().get("model") or {}
+            if plan_accounts.has_extra(model_cfg, key):
+                model_routing.mark_rest(key, ran_on, until=until)
+                if plan_accounts.usable(model_cfg, key, now):
                     return
-    except Exception as e:  # noqa: BLE001
-        print(f"[routing] signed out {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-    first = not _signed_out_until(prov, now)
-    _SIGNED_OUT[prov] = until
-    if first:
-        print(f"[routing] {prov} lost its sign-in: turns use the next card for {int(signin_loss.RETRY_S)} s",
+    except Exception as exc:  # noqa: BLE001
+        print(f"[routing] signed out {key}: {type(exc).__name__}: {exc}", file=sys.stderr)
+    newly_marked = not _signed_out_until(key, now)
+    _SIGNED_OUT[key] = until
+    if newly_marked:
+        print(f"[routing] {key} lost its sign-in: turns use the next card for {int(signin_loss.RETRY_S)} s",
               file=sys.stderr)
-    if now - float(_SIGNED_OUT_TOLD.get(prov, 0) or 0) < SIGNED_OUT_NOTICE_EVERY_S:
+    last_told = float(_SIGNED_OUT_TOLD.get(key, 0) or 0)
+    if now - last_told < SIGNED_OUT_NOTICE_EVERY_S:
         return
-    _SIGNED_OUT_TOLD[prov] = now
+    _SIGNED_OUT_TOLD[key] = now
     try:
-        name = _route_name(prov)
+        name = _route_name(key)
+        day = time.strftime("%Y-%m-%d", time.localtime(now))
         inbox.add(localefmt.chu(
             f"{name} mất đăng nhập. Naota đang chạy bằng model khác đã kết nối (nếu có). "
             f"Vào trang Models đăng nhập lại {name} để dùng lại model này.",
             f"{name} lost its sign-in. Naota is running on another connected model (if there is one). "
             f"Sign in to {name} again on the Models page to use this model again."),
-            kind="system", dedup=f"signed-out:{prov}:{time.strftime('%Y-%m-%d', time.localtime(now))}")
-    except Exception as e:  # noqa: BLE001 - a missed notice never fails the turn
-        print(f"[routing] signed-out notice {prov}: {type(e).__name__}: {e}", file=sys.stderr)
+            dedup=f"signed-out:{key}:{day}", kind="system")
+    except Exception as exc:  # noqa: BLE001 - a lost notice never fails the turn
+        print(f"[routing] signed-out notice {key}: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def _note_api_limit(mcfg, prov: str, key: str, raw: str = "", seconds: float = 0.0) -> None:
-    """An API key ran out of quota in a chat turn: that key rests, so the turn and the next ones run on the
-    provider's next key, or on the next card when it has none."""
-    if prov in adv_keys.PROVIDERS:
-        try:
-            secs = seconds or aux_engine.cooldown_for(raw) or aux_engine.COOLDOWN_QUOTA_S
-            with cfgmod._SETTINGS_LOCK:
-                cfg = cfgmod.read_settings()
-                if adv_keys.rest_and_rotate(cfg["model"], prov, key, secs):
-                    cfgmod.write_settings(cfg)
-                    _PROV_MODELS_CACHE.pop(prov, None)
-        except Exception as e:  # noqa: BLE001
-            print(f"[routing] rest {prov}: {type(e).__name__}: {e}", file=sys.stderr)
-        return
+    """An API key hit its quota during a chat turn. Rest that key so this turn and later ones use the provider's
+    next key, or the next card when there is none."""
+
+    def rest_seconds():
+        return seconds or aux_engine.cooldown_for(raw) or aux_engine.COOLDOWN_QUOTA_S
+
     try:
-        d = _provider_def(prov) or {}
-        acc = model_routing.account_for_key(mcfg or {}, prov, key, d.get("key_field") or "")
-        if acc:
-            secs = seconds or aux_engine.cooldown_for(raw) or aux_engine.COOLDOWN_QUOTA_S
-            model_routing.mark_rest(prov, acc["id"], seconds=secs)
-    except Exception as e:  # noqa: BLE001
-        print(f"[routing] rest {prov}: {type(e).__name__}: {e}", file=sys.stderr)
+        if prov in adv_keys.PROVIDERS:
+            with cfgmod._SETTINGS_LOCK:
+                settings = cfgmod.read_settings()
+                rotated = adv_keys.rest_and_rotate(settings["model"], prov, key, rest_seconds())
+                if rotated:
+                    cfgmod.write_settings(settings)
+                    _PROV_MODELS_CACHE.pop(prov, None)
+            return
+        key_field = (_provider_def(prov) or {}).get("key_field") or ""
+        account = model_routing.account_for_key(mcfg or {}, prov, key, key_field)
+        if account:
+            model_routing.mark_rest(prov, account["id"], seconds=rest_seconds())
+    except Exception as exc:  # noqa: BLE001
+        print(f"[routing] rest {prov}: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
-# (spec 6.4): a chat turn that runs out of quota before writing a word or calling a tool runs again at once on
-# the next route: the next account of the same card, then the next card of the usage order. At most this many hops.
+# Spec 6.4: a chat turn that runs out of quota before it writes a word or calls a tool is rerun at once on the
+# next route (another account of the same card, then the next card in the usage order), up to this many hops.
 REROUTE_MAX_HOPS = 3
-# Lines Naota itself writes into the step list; they are not tool calls of the model.
+# Step-list lines Naota writes by itself; they are not the model's tool calls.
 _REROUTE_QUIET_TOOLS = ("naota_nen_mach", "naota_autoshrink")
 _ROUTE_SHORT = {"anthropic-cli": "Claude Code", "openai-oauth": "ChatGPT", "grok-cli": "Grok Build",
                 "antigravity-cli": "Antigravity"}
 
 
 class _RerouteText(str):
-    """What `_do_turn` returns when its turn must run again on another route: no answer, plus where to go."""
+    """Returned by `_do_turn` when the turn has to run again elsewhere: no answer, just the next route."""
     reroute = None
 
 
 def _route_name(prov: str) -> str:
-    if prov in _ROUTE_SHORT:
-        return _ROUTE_SHORT[prov]
-    lab = _api_label(prov)
-    return lab if lab != prov else ((_provider_def(prov) or {}).get("label") or prov)
+    short = _ROUTE_SHORT.get(prov)
+    if short:
+        return short
+    api_name = _api_label(prov)
+    if api_name != prov:
+        return api_name
+    return (_provider_def(prov) or {}).get("label") or prov
 
 
 def _route_account_no(mcfg, prov: str, key: str = ""):
-    """(number, label) of the account a route runs on: the plan account picked now, or the API key given."""
+    """(1-based number, label) of the account a route uses: the plan account chosen now, or the given API key.
+    (0, "") when it cannot be found."""
+
+    def position(entries, matches):
+        for index, entry in enumerate(entries):
+            if matches(entry):
+                return index
+        return None
+
     try:
         if prov in adv_keys.PROVIDERS:
             return adv_keys.account_no(mcfg, prov, key)
         if plan_accounts.supported(prov):
-            lst = plan_accounts.accounts(mcfg, prov)
-            aid = (plan_accounts.pick(mcfg, prov) or {}).get("id") if key == "" else key
-            i = next((n for n, a in enumerate(lst) if a["id"] == aid), None)
-            return (i + 1, lst[i]["label"]) if i is not None else (0, "")
-        d = _provider_def(prov) or {}
-        lst = model_routing.accounts(mcfg, prov, d.get("key_field") or "")
-        i = next((n for n, a in enumerate(lst) if key and a.get("key") == key), None)
-        return (i + 1, lst[i].get("label") or "") if i is not None else (0, "")
-    except Exception:  # noqa: BLE001 - a missing number only shortens the status line
+            entries = plan_accounts.accounts(mcfg, prov)
+            wanted = key if key != "" else (plan_accounts.pick(mcfg, prov) or {}).get("id")
+            index = position(entries, lambda entry: entry["id"] == wanted)
+            if index is None:
+                return 0, ""
+            return index + 1, entries[index]["label"]
+        key_field = (_provider_def(prov) or {}).get("key_field") or ""
+        entries = model_routing.accounts(mcfg, prov, key_field)
+        index = position(entries, lambda entry: bool(key) and entry.get("key") == key)
+        if index is None:
+            return 0, ""
+        return index + 1, entries[index].get("label") or ""
+    except Exception:  # noqa: BLE001 - without a number the status line is just shorter
         return 0, ""
+
+
+def _route_model(mcfg, prov: str):
+    """Model a reroute runs `prov` with: MAIN's model for MAIN, else the card's own (OpenRouter's fallback too)."""
+    model = model_routing.profile(mcfg, prov).get("model") or ""
+    if prov == model_routing.main_provider(mcfg):
+        model = _effective_main({"model": mcfg}).get("model") or model
+    if prov == "openrouter":
+        model = model or mcfg.get("openrouter_model")
+    return model
+
+
+def _same_card_route(mcfg, failed: str, spec: dict, failed_key: str, failed_account, reason: str):
+    """Another account (or key) of the card that just failed, as ((prov, kind, key, ref), mcfg), else (None, mcfg).
+    The returned settings can be fresher than `mcfg` when a gateway rotated its key on disk."""
+    if reason == "overload":
+        # All accounts of a card hit the same busy servers: go straight to the next card.
+        return None, mcfg
+    if plan_accounts.in_use(failed) and plan_accounts.has_extra(mcfg, failed) and _route_ready(mcfg, failed):
+        nxt = plan_accounts.pick(mcfg, failed)
+        ran_on = failed_account or _PLAN_ACCOUNT_LAST.get(failed, plan_accounts.MAIN)
+        if nxt and nxt["id"] != ran_on:
+            return (failed, spec.get("kind", "cli"), "", nxt["id"]), mcfg
+        return None, mcfg
+    if failed in adv_keys.PROVIDERS:
+        fresh = cfgmod.read_settings().get("model") or {}  # _note_api_limit just rotated the gateway on disk
+        next_key = _provider_key(fresh, spec) if _route_ready(fresh, failed) else ""
+        if next_key and next_key != failed_key:
+            return (failed, "api", next_key, next_key), fresh
+        return None, mcfg
+    if spec.get("kind") == "api" and failed not in _ROUTING_SINGLE_KEY and _route_ready(mcfg, failed):
+        next_key = _provider_key(mcfg, spec)
+        if next_key and next_key != failed_key:
+            return (failed, "api", next_key, next_key), mcfg
+    return None, mcfg
 
 
 def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_account: str = None,
                      reason: str = "quota") -> dict:
-    """Where a chat turn that ran out of quota goes next, or {} when nothing is left.
+    """Where a chat turn that ran out of quota goes next; {} when nothing is left.
 
-    `reason="signin"` (2026-11-12): the card lost its sign-in instead (`_note_signin_lost` already marked it); the
-    route is chosen the same way and only the status line says why. `reason="overload"`: the provider
-    stayed busy through the engine's own retries; the next CARD is tried, never another account of the same one.
+    `reason="signin"` (2026-11-12): the card lost its sign-in instead (`_note_signin_lost` has already marked it);
+    the route is picked the same way, only the status line differs. `reason="overload"`: the provider stayed busy
+    through the engine's own retries, so the next CARD is tried, never another account of the same card.
 
-    The failing account is already resting (`_note_pin_limit`, `_note_api_limit`), so `_route_ready` and the
-    account pickers skip it. Same card first while it still has an account that can run, then the usage order,
-    skipping cards already tried in this turn. Returns {'route': (prov, kind, key, model), 'status': str,
-    'tried': [...]}; nothing saved changes."""
-    tried = list(tried or ()) + ([failed] if failed and failed not in (tried or ()) else [])
-    d = _provider_def(failed) or {}
-    # Claude Code's login just died and the long-lived token took over (`_claude_login_to_token`): the same
-    # turn runs again at once on the same card. Once only: a refusal on the token marks the card as before.
+    The failing account already rests (`_note_pin_limit`, `_note_api_limit`), so `_route_ready` and the account
+    pickers pass over it. The same card comes first while it has a runnable account, then the usage order,
+    skipping cards already tried this turn. Returns {'route': (prov, kind, key, model), 'status': str,
+    'tried': [...]}; nothing saved is changed."""
+    earlier = tried or ()
+    tried = list(earlier)
+    if failed and failed not in earlier:
+        tried.append(failed)
+    spec = _provider_def(failed) or {}
+    # Claude Code's login just expired and the long-lived token took over (`_claude_login_to_token`): rerun this
+    # very turn on the same card right away. Only once; a refusal on the token marks the card as usual.
     try:
-        if (reason == "signin" and failed == "anthropic-cli" and not _signed_out_until(failed)
-                and claude_auth.token_took_over()):
-            model = model_routing.profile(mcfg, failed).get("model") or ""
-            if failed == model_routing.main_provider(mcfg):
-                model = _effective_main({"model": mcfg}).get("model") or model
-            return {"route": (failed, d.get("kind", "cli"), "", model), "tried": tried,
-                    "status": localefmt.chu("Đang dùng Claude Code bằng token dài hạn vì phiên đăng nhập claude.ai đã hết.",
-                                            "Using Claude Code on the long-lived token because the claude.ai sign-in "
-                                            "has ended.")}
-    except Exception as e:  # noqa: BLE001
-        print(f"[routing] claude token takeover: {type(e).__name__}: {e}", file=sys.stderr)
-    same = None
+        token_took_over = (reason == "signin" and failed == "anthropic-cli" and not _signed_out_until(failed)
+                           and claude_auth.token_took_over())
+        if token_took_over:
+            note = localefmt.chu("Đang dùng Claude Code bằng token dài hạn vì phiên đăng nhập claude.ai đã hết.",
+                                 "Using Claude Code on the long-lived token because the claude.ai sign-in "
+                                 "has ended.")
+            return {"route": (failed, spec.get("kind", "cli"), "", _route_model(mcfg, failed)), "tried": tried,
+                    "status": note}
+    except Exception as exc:  # noqa: BLE001
+        print(f"[routing] claude token takeover: {type(exc).__name__}: {exc}", file=sys.stderr)
     try:
-        if reason == "overload":
-            pass      # every account of a card reaches the same busy servers: go straight to the next card
-        elif plan_accounts.in_use(failed) and plan_accounts.has_extra(mcfg, failed) and _route_ready(mcfg, failed):
-            acc = plan_accounts.pick(mcfg, failed)
-            ran = failed_account or _PLAN_ACCOUNT_LAST.get(failed, plan_accounts.MAIN)
-            if acc and acc["id"] != ran:
-                same = (failed, d.get("kind", "cli"), "", acc["id"])
-        elif failed in adv_keys.PROVIDERS:
-            m2 = cfgmod.read_settings().get("model") or {}   # _note_api_limit just switched the gateway on disk
-            key = _provider_key(m2, d) if _route_ready(m2, failed) else ""
-            if key and key != failed_key:
-                mcfg = m2
-                same = (failed, "api", key, key)
-        elif d.get("kind") == "api" and failed not in _ROUTING_SINGLE_KEY and _route_ready(mcfg, failed):
-            key = _provider_key(mcfg, d)
-            if key and key != failed_key:
-                same = (failed, "api", key, key)
-    except Exception as e:  # noqa: BLE001
-        print(f"[routing] next account {failed}: {type(e).__name__}: {e}", file=sys.stderr)
-    if same:
-        prov, kind, key, ref = same
-        model = model_routing.profile(mcfg, prov).get("model") or ""
-        if prov == model_routing.main_provider(mcfg):
-            model = _effective_main({"model": mcfg}).get("model") or model
-        if prov == "openrouter":
-            model = model or mcfg.get("openrouter_model")
-        old_no, old_lab = _route_account_no(mcfg, prov, failed_key if kind == "api" else
-                                            (failed_account or _PLAN_ACCOUNT_LAST.get(prov, plan_accounts.MAIN)))
-        new_no, new_lab = _route_account_no(mcfg, prov, ref)
-        why_vi, why_en = (("mất đăng nhập", "lost its sign-in") if reason == "signin"
-                          else ("hết lượt", "is out of quota"))
+        sibling, mcfg = _same_card_route(mcfg, failed, spec, failed_key, failed_account, reason)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[routing] next account {failed}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        sibling = None
+    if sibling:
+        prov, kind, key, ref = sibling
+        model = _route_model(mcfg, prov)
         if kind == "api":
-            new_s, old_s = (new_lab or f"key {new_no}"), (old_lab or f"key {old_no}")
-            vi = f"Đang dùng {_route_name(prov)} ({new_s}) vì {old_s} {why_vi}."
-            en = f"Using {_route_name(prov)} ({new_s}) because {old_s} {why_en}."
+            old_ref = failed_key
         else:
-            vi = (f"Đang dùng {_route_name(prov)} ({new_lab or f'tài khoản {new_no}'}) vì "
-                  f"{old_lab or f'tài khoản {old_no}'} {why_vi}.")
-            en = (f"Using {_route_name(prov)} ({new_lab or f'account {new_no}'}) because "
-                  f"{old_lab or f'account {old_no}'} {why_en}.")
-        return {"route": (prov, kind, key, model), "status": localefmt.chu(vi, en), "tried": tried}
+            old_ref = failed_account or _PLAN_ACCOUNT_LAST.get(prov, plan_accounts.MAIN)
+        old_no, old_label = _route_account_no(mcfg, prov, old_ref)
+        new_no, new_label = _route_account_no(mcfg, prov, ref)
+        if reason == "signin":
+            cause_vi, cause_en = "mất đăng nhập", "lost its sign-in"
+        else:
+            cause_vi, cause_en = "hết lượt", "is out of quota"
+        card = _route_name(prov)
+        if kind == "api":
+            new_name = new_label or f"key {new_no}"
+            old_name = old_label or f"key {old_no}"
+            status = localefmt.chu(f"Đang dùng {card} ({new_name}) vì {old_name} {cause_vi}.",
+                                   f"Using {card} ({new_name}) because {old_name} {cause_en}.")
+        else:
+            status = localefmt.chu(
+                f"Đang dùng {card} ({new_label or f'tài khoản {new_no}'}) vì "
+                f"{old_label or f'tài khoản {old_no}'} {cause_vi}.",
+                f"Using {card} ({new_label or f'account {new_no}'}) because "
+                f"{old_label or f'account {old_no}'} {cause_en}.")
+        return {"route": (prov, kind, key, model), "status": status, "tried": tried}
     try:
         connected = _routing_connected_ids(cfgmod.read_settings())
         signed_in = set(connected)
     except Exception:  # noqa: BLE001
-        connected, signed_in = None, None
-    for cand in _routing_order(mcfg, connected):
-        if cand in tried or (signed_in is not None and cand not in signed_in) or not _route_ready(mcfg, cand):
+        connected = signed_in = None
+    for candidate in _routing_order(mcfg, connected):
+        if candidate in tried:
             continue
-        cd = _provider_def(cand) or {}
-        model = model_routing.profile(mcfg, cand).get("model") or ""
-        if cand == model_routing.main_provider(mcfg):
-            model = _effective_main({"model": mcfg}).get("model") or model
-        if cand == "openrouter":
-            model = model or mcfg.get("openrouter_model")
+        if signed_in is not None and candidate not in signed_in:
+            continue
+        if not _route_ready(mcfg, candidate):
+            continue
+        cand_spec = _provider_def(candidate) or {}
+        to_name, from_name = _route_name(candidate), _route_name(failed)
         if reason == "signin":
-            vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} mất đăng nhập."
-            en = f"Using {_route_name(cand)} because {_route_name(failed)} lost its sign-in."
+            status = localefmt.chu(f"Đang dùng {to_name} vì {from_name} mất đăng nhập.",
+                                   f"Using {to_name} because {from_name} lost its sign-in.")
         elif reason == "overload":
-            vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} đang quá tải."
-            en = f"Using {_route_name(cand)} because {_route_name(failed)} is overloaded."
+            status = localefmt.chu(f"Đang dùng {to_name} vì {from_name} đang quá tải.",
+                                   f"Using {to_name} because {from_name} is overloaded.")
         else:
-            vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} hết lượt."
-            en = f"Using {_route_name(cand)} because {_route_name(failed)} is out of quota."
-        return {"route": (cand, cd.get("kind", "cli"), _provider_key(mcfg, cd), model),
-                "status": localefmt.chu(vi, en), "tried": tried}
+            status = localefmt.chu(f"Đang dùng {to_name} vì {from_name} hết lượt.",
+                                   f"Using {to_name} because {from_name} is out of quota.")
+        route = (candidate, cand_spec.get("kind", "cli"), _provider_key(mcfg, cand_spec),
+                 _route_model(mcfg, candidate))
+        return {"route": route, "status": status, "tried": tried}
     return {}
 
 
 def _pin_limited_until(provider: str, now: float = None) -> float:
-    """Epoch until which `provider` is out of quota for pinned chats, 0 when it is usable.
+    """Epoch until which `provider` is out of quota for pinned chats; 0 when it can be used.
 
-    The mark is set when no account of a plan could run. An account signed in or switched on since then
-    (the owner adds one right after account 1 runs out) lifts it at once instead of at account 1's reset time;
-    before, every chat kept skipping the plan card and landed on a backup card that was not signed in."""
-    prov = str(provider or "")
-    now = time.time() if now is None else now
-    until = float(_PIN_LIMITED.get(prov, 0) or 0)
+    The mark is set once no account of a plan could run. An account signed in or switched on since (the owner adds
+    one right after account 1 runs dry) lifts it immediately rather than at account 1's reset; before, every chat
+    kept skipping the plan card and landed on a backup card that was not signed in."""
+    key = str(provider or "")
+    if now is None:
+        now = time.time()
+    until = float(_PIN_LIMITED.get(key, 0) or 0)
     if until <= now:
         return 0.0
     try:
-        if plan_accounts.in_use(prov):
-            m = cfgmod.read_settings().get("model") or {}
-            if plan_accounts.has_extra(m, prov) and plan_accounts.usable(m, prov, now):
-                _PIN_LIMITED.pop(prov, None)
+        if plan_accounts.in_use(key):
+            model_cfg = cfgmod.read_settings().get("model") or {}
+            if plan_accounts.has_extra(model_cfg, key) and plan_accounts.usable(model_cfg, key, now):
+                _PIN_LIMITED.pop(key, None)
                 return 0.0
-    except Exception as e:  # noqa: BLE001 - keep the mark when the account list cannot be read
-        print(f"[plan accounts] pin {prov}: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - keep the mark if the account list is unreadable
+        print(f"[plan accounts] pin {key}: {type(exc).__name__}: {exc}", file=sys.stderr)
     return until
 
 
 def _agent_chat_key(brain, slug) -> str:
-    """Key of one assistant's chat pin in settings (`model.agent_chats`): the normalised brain and the slug."""
-    return model_routing.agent_chat_key(_brain_key(brain or "brain"), slug)
+    """Settings key (`model.agent_chats`) of one assistant's chat pin: normalised brain plus slug."""
+    brain_id = _brain_key(brain or "brain")
+    return model_routing.agent_chat_key(brain_id, slug)
 
 
 def _agent_chat_pin(mcfg, brain, slug) -> dict:
     """{'provider','model'} the owner pinned for chatting with this assistant, or {}."""
-    return model_routing.agent_chat_pin(mcfg or {}, _agent_chat_key(brain, slug))
+    pin_key = _agent_chat_key(brain, slug)
+    return model_routing.agent_chat_pin(mcfg or {}, pin_key)
 
 
 def _write_agent_chat(brain, slug, change, clearing: bool) -> None:
-    """Apply `change(model_section, key)` to one assistant's chat pins. Only `model.agent_chats` changes: the
-    assistant's file, the Models page and every background run stay as they are. Blocking: call it from a worker."""
-    key = _agent_chat_key(brain, slug)
+    """Run `change(model_section, key)` on one assistant's chat pins and save. Only `model.agent_chats` moves: the
+    assistant file, the Models page and background runs are untouched. Blocking, so call it from a worker."""
+    pin_key = _agent_chat_key(brain, slug)
     with cfgmod._SETTINGS_LOCK:
-        cfg = cfgmod.read_settings()
-        m = cfg.setdefault("model", {})
-        if clearing and key not in (m.get("agent_chats") or {}):
-            return   # nothing to clear: no write
-        change(m, key)
-        cfgmod.write_settings(cfg)
+        settings = cfgmod.read_settings()
+        model_cfg = settings.setdefault("model", {})
+        nothing_to_clear = clearing and pin_key not in (model_cfg.get("agent_chats") or {})
+        if nothing_to_clear:
+            return  # skip the write entirely
+        change(model_cfg, pin_key)
+        cfgmod.write_settings(settings)
 
 
 def _set_agent_chat_pin(brain, slug, provider: str, model: str) -> None:
-    """Set or clear (empty provider) one assistant's chat model pin; its thinking level pin stays."""
-    _write_agent_chat(brain, slug, lambda m, k: model_routing.set_agent_chat_pin(m, k, provider, model),
-                      clearing=not provider)
+    """Set one assistant's chat model pin, or clear it with an empty provider; the effort pin is kept."""
+
+    def apply(model_cfg, pin_key):
+        model_routing.set_agent_chat_pin(model_cfg, pin_key, provider, model)
+
+    _write_agent_chat(brain, slug, apply, clearing=not provider)
 
 
 def _set_agent_chat_reasoning(brain, slug, level: str) -> None:
-    """Set or clear ("") one assistant's chat thinking level pin; its model pin stays."""
-    _write_agent_chat(brain, slug, lambda m, k: model_routing.set_agent_chat_reasoning(m, k, level),
-                      clearing=not level)
+    """Set one assistant's chat effort pin, or clear it with ""; the model pin is kept."""
+
+    def apply(model_cfg, pin_key):
+        model_routing.set_agent_chat_reasoning(model_cfg, pin_key, level)
+
+    _write_agent_chat(brain, slug, apply, clearing=not level)
 
 
 def _clear_agent_chat_pins(brain, slug) -> None:
-    """Drop both chat pins of one assistant: back to its settings (and on delete, so a new one starts clean)."""
-    def _drop(m, k):
-        model_routing.set_agent_chat_pin(m, k, "", "")
-        model_routing.set_agent_chat_reasoning(m, k, "")
-    _write_agent_chat(brain, slug, _drop, clearing=True)
+    """Remove both chat pins of an assistant: it goes back to its settings (also used on delete so a recreated
+    assistant starts clean)."""
+
+    def wipe(model_cfg, pin_key):
+        model_routing.set_agent_chat_pin(model_cfg, pin_key, "", "")
+        model_routing.set_agent_chat_reasoning(model_cfg, pin_key, "")
+
+    _write_agent_chat(brain, slug, wipe, clearing=True)
+
+
+def _partner_slug(row):
+    """Slug of the assistant whose chat `row` is, or None for any other chat."""
+    who = workflow_chat.persona_cua_phien(row or {})
+    if who and who[0] == "agent":
+        return who[1]
+    return None
 
 
 def _agent_chat_level(mcfg, row) -> str:
-    """The thinking level pinned for chatting with the assistant of this chat, or "" (none, or not a partner's chat)."""
-    persona = workflow_chat.persona_cua_phien(row or {})
-    if not persona or persona[0] != "agent":
+    """Effort pinned for chatting with this chat's assistant; "" when none or when it is not a partner chat."""
+    slug = _partner_slug(row)
+    if slug is None:
         return ""
-    return model_routing.agent_chat_reasoning(mcfg or {}, _agent_chat_key((row or {}).get("brain") or "brain",
-                                                                           persona[1]))
+    pin_key = _agent_chat_key((row or {}).get("brain") or "brain", slug)
+    return model_routing.agent_chat_reasoning(mcfg or {}, pin_key)
 
 
 def _heal_agent_chat_pin(row, mcfg, brain, model: str) -> None:
-    """Codex self-heal: a partner's chat running on that partner's chat pin, whose ChatGPT model left the
-    catalog, gets the pin fixed too, or every turn reads the old model again. Blocking: call it from a worker thread."""
-    persona = workflow_chat.persona_cua_phien(row)
-    if persona and persona[0] == "agent" and _agent_chat_row(row, mcfg).get("pin_source") == "agent_chat":
-        _set_agent_chat_pin((row or {}).get("brain") or brain, persona[1], "openai-oauth", model)
+    """Codex self-heal for partner chats: when the chat runs on the partner's chat pin and that ChatGPT model left
+    the catalog, fix the pin as well, or every turn would read the stale model again. Blocking (worker thread)."""
+    slug = _partner_slug(row)
+    if slug is None:
+        return
+    if _agent_chat_row(row, mcfg).get("pin_source") != "agent_chat":
+        return
+    _set_agent_chat_pin((row or {}).get("brain") or brain, slug, "openai-oauth", model)
 
 
 def _agent_chat_row(row, mcfg=None):
-    """The model an assistant's chat runs on, in order:
+    """Resolve which model an assistant's chat runs on, by precedence:
 
-    1. a model the owner picked in THIS window (`pinned_by_owner`): one window never moves another;
-    2. the assistant's chat pin (`model.agent_chats`), set by the last model the owner picked in any chat with it, so a
-       new chat, or one never picked in, opens on it. Background work never reads it;
-    3. the assistant's CURRENT model from its settings (a change there reaches the chats
-       already open), or MAIN when it is on "Default".
-    A stored pin that is only a copy made when the chat opened, or a stamp, is replaced. Other chats stay as they are.
-    An assistant's chat also gets `pin_source` ("window", "agent_chat", "agent" or "" for MAIN) for the model chip."""
+    1. a model the owner chose in THIS window (`pinned_by_owner`), so windows never drag each other along;
+    2. the assistant's chat pin (`model.agent_chats`), the last model picked in any chat with it, so a new or
+       never-picked chat opens on it (background work never reads this pin);
+    3. the assistant's CURRENT model from its settings (changes there reach chats already open), or MAIN when it
+       is on "Default".
+    A stored pin that was only copied at chat creation, or stamped, gets replaced. Non-assistant chats pass
+    through unchanged. Assistant chats also gain `pin_source` ("window", "agent_chat", "agent" or "" for MAIN)
+    for the model chip."""
     row = row or {}
-    persona = workflow_chat.persona_cua_phien(row)
-    is_agent = bool(persona and persona[0] == "agent")
+    slug = _partner_slug(row)
     if row.get("pinned_by_owner"):
-        return {**row, "pin_source": "window"} if is_agent else row
-    if not is_agent:
+        if slug is None:
+            return row
+        return dict(row, pin_source="window")
+    if slug is None:
         return row
     brain = row.get("brain") or "brain"
-    m = mcfg if mcfg is not None else (cfgmod.read_settings().get("model") or {})
-    g, src = _agent_chat_pin(m, brain, persona[1]), "agent_chat"
-    if not g:
-        g = _model_cua_agent(brain, persona[1])
-        src = "agent" if g else ""
-    return {**row, "pinned_provider": (g or {}).get("provider") or "", "pinned_model": (g or {}).get("model") or "",
-            "pin_source": src}
+    model_cfg = (cfgmod.read_settings().get("model") or {}) if mcfg is None else mcfg
+    chosen = _agent_chat_pin(model_cfg, brain, slug)
+    source = "agent_chat"
+    if not chosen:
+        chosen = _model_cua_agent(brain, slug)
+        source = "agent" if chosen else ""
+    chosen = chosen or {}
+    return dict(row, pinned_provider=chosen.get("provider") or "", pinned_model=chosen.get("model") or "",
+                pin_source=source)
 
 
 def _chat_provider_for_session(mcfg, row):
-    """Provider cho MỘT phiên chat: phiên đã GHIM model riêng (user đổi model ngay trong
-    phiên) thì theo ghim; chưa ghim thì rơi về _chat_provider (mặc định chung).
+    """Provider for ONE chat session: follow the session's own model pin (the user switched model inside that
+    chat), otherwise fall back to _chat_provider (the shared default).
 
-    Vì sao có hàm này: đổi model ở tab/phiên khác kéo model của MỌI phiên đổi
-    theo, vì tất cả đọc chung settings.json. Cần để phiên nhớ model cuối user đã chọn
-    TRONG phiên đó. Ghim hỏng (provider không còn cấu hình) thì rơi về mặc định chung
-    thay vì chết lượt chat.
+    Why: every tab reads the same settings.json, so changing the model in one chat used to move EVERY chat. The
+    session has to remember the last model chosen IN it. A broken pin (provider no longer configured) falls back
+    to the shared default instead of killing the turn.
 
-    Every Naota Core chat runs on Naota Core's own pin (`_core_pin`), or on the main
-    model while it has none; the pin of the single chat is ignored."""
+    Every Naota Core chat runs on Naota Core's own pin (`_core_pin`), or the main model when there is none; the
+    pin of an individual Core chat is ignored."""
     if naota_core.is_core_channel((row or {}).get("channel")):
-        _cp = _core_pin(mcfg)
-        row = {"pinned_provider": _cp.get("provider") or "", "pinned_model": _cp.get("model") or ""}
+        core = _core_pin(mcfg)
+        row = {"pinned_provider": core.get("provider") or "", "pinned_model": core.get("model") or ""}
     else:
         row = _agent_chat_row(row, mcfg)
-    pprov = ((row or {}).get("pinned_provider") or "").strip()
-    if not pprov:
+    row = row or {}
+    pinned = (row.get("pinned_provider") or "").strip()
+    spec = _provider_def(pinned) if pinned else None
+    if not spec:
         return _chat_provider(mcfg)
-    d = _provider_def(pprov)
-    if not d:
+    if pinned == "antigravity-cli" and antigravity_cli.naota_off():
+        # 05/11/2026: the owner disconnected this card, so a pin must not keep using it.
         return _chat_provider(mcfg)
-    if pprov == "antigravity-cli" and antigravity_cli.naota_off():
-        return _chat_provider(mcfg)   # 05/11/2026: the owner disconnected that card; a pin to it must not keep using it
-    if (_pin_limited_until(pprov) or _signed_out_until(pprov)
-            or (pprov == "anthropic-cli" and _claude_not_signed_in(mcfg))):
-        # The pinned model's plan is out of quota: run on the main chat's model until it resets.
-        # 2026-11-12: the same while the plan is known to be signed out (an agent or a bot pinned to ChatGPT).
-        # And while the Claude Code CLI says it is not signed in.
-        main_route = _chat_provider(mcfg)
-        if main_route[0] != pprov:
-            return main_route
-    kind = d.get("kind", "cli")
-    key = _provider_key(mcfg, d)
+    unavailable = (_pin_limited_until(pinned) or _signed_out_until(pinned)
+                   or (pinned == "anthropic-cli" and _claude_not_signed_in(mcfg)))
+    if unavailable:
+        # Pinned plan out of quota: use the main chat model until it resets. Since 2026-11-12 the same applies
+        # while the plan is known to be signed out (agents or bots pinned to ChatGPT), and while the Claude Code
+        # CLI reports no sign-in.
+        fallback = _chat_provider(mcfg)
+        if fallback[0] != pinned:
+            return fallback
+    kind = spec.get("kind", "cli")
+    key = _provider_key(mcfg, spec)
     if kind == "api" and not key:
-        return _chat_provider(mcfg)   # key đã bị gỡ sau khi ghim → đừng chạy vào tường
-    model = ((row or {}).get("pinned_model") or "").strip()
-    if pprov == "openrouter":
+        return _chat_provider(mcfg)  # key removed after pinning: do not run into a wall
+    model = (row.get("pinned_model") or "").strip()
+    if pinned == "openrouter":
         model = model or mcfg.get("openrouter_model")
-    return pprov, kind, key, model
+    return pinned, kind, key, model
 
 
 def _chat_selected(mcfg, row) -> dict:
-    """{'provider','model'} the owner CHOSE for one chat, before any fallback: the chat's own pin (Naota Core's pin in
-    a Core chat), else MAIN. `_chat_provider_for_session` says where the turn really runs; the two differ while the
+    """{'provider','model'} the owner CHOSE for one chat before any fallback: the chat's pin (Naota Core's pin in a
+    Core chat), else MAIN. `_chat_provider_for_session` gives where the turn really runs; they differ while the
     chosen card is out of quota or cannot run (the composer chip shows both)."""
     row = _agent_chat_row(row or {}, mcfg)
     if naota_core.is_core_channel(row.get("channel")):
-        pin = _core_pin(mcfg)
+        chosen = _core_pin(mcfg)
     else:
-        pp = str(row.get("pinned_provider") or "").strip()
-        pin = {"provider": pp, "model": str(row.get("pinned_model") or "").strip()} if pp else {}
-    if pin.get("provider"):
-        return {"provider": pin["provider"], "model": pin.get("model") or ""}
-    em = _effective_main({"model": mcfg or {}})
-    return {"provider": em["provider"], "model": em.get("model") or ""}
+        provider = str(row.get("pinned_provider") or "").strip()
+        chosen = {"provider": provider, "model": str(row.get("pinned_model") or "").strip()} if provider else {}
+    if chosen.get("provider"):
+        return {"provider": chosen["provider"], "model": chosen.get("model") or ""}
+    main = _effective_main({"model": mcfg or {}})
+    return {"provider": main["provider"], "model": main.get("model") or ""}
 
 
 def _card_broken(mcfg, prov: str) -> bool:
-    """`prov` cannot run at all (card gone, API key removed, card disconnected), as opposed to resting out of quota or
-    signed out for a while (`_pin_health` does not see a sign-out, so a signed-out card counts as resting)."""
+    """True when `prov` cannot run at all (card gone, API key removed, disconnected), as opposed to resting for a
+    while out of quota or signed out (`_pin_health` cannot see a sign-out, so that reads as resting)."""
     usable, resting_until = _pin_health(mcfg, prov)
-    return not usable and not resting_until
+    return not (usable or resting_until)
 
 
 def _pin_to_stamp(mcfg, row, prov: str, model: str):
-    """(provider, model) a dashboard chat turn stamps as the chat's pin, or None to leave the pin as it is.
+    """(provider, model) a dashboard chat turn should stamp as the chat's pin, or None to keep the pin as it is.
 
-    The stamp anchors a chat on its model from the first turn (owner, 16/08): a new or unpinned chat gets the model it
-    runs on, and a broken pin (card gone, key removed, card disconnected) is replaced by the main model it falls back
-    to. A FALLBACK while a card only rests (out of quota, signed out) is never stamped: it replaced the
-    owner's pin, so the chat stayed on the fallback model after the quota came back. The pin stays as it is, and an
-    unpinned chat is stamped on its first turn back on the card it really belongs to."""
+    Stamping ties a chat to its model from the first turn (owner, 16/08): a new or unpinned chat gets the model it
+    ran on, and a broken pin (card gone, key removed, disconnected) is replaced by the main model it fell back to.
+    A FALLBACK caused by a card that only rests (out of quota, signed out) is never stamped: that used to overwrite
+    the owner's pin and leave the chat on the fallback once quota returned. Then the pin stays, and an unpinned
+    chat gets stamped on its first turn back on the card it really belongs to."""
     prov, model = str(prov or ""), str(model or "")
     row = row or {}
-    if (str(row.get("pinned_provider") or "").strip() == prov
-            and str(row.get("pinned_model") or "") == model):
+    already = (str(row.get("pinned_provider") or "").strip() == prov
+               and str(row.get("pinned_model") or "") == model)
+    if already:
         return None
-    sel = _chat_selected(mcfg, row)["provider"]
-    if prov != sel:
-        if not _card_broken(mcfg, sel):
-            return None     # the chosen card (the pin, or MAIN for an unpinned chat) only rests
-        main_prov = _effective_main({"model": mcfg or {}})["provider"]
-        if prov != main_prov and not _card_broken(mcfg, main_prov):
-            return None     # a broken pin falls back to the main model, which rests too
+    chosen = _chat_selected(mcfg, row)["provider"]
+    if prov == chosen:
+        return prov, model
+    if not _card_broken(mcfg, chosen):
+        return None  # the chosen card (the pin, or MAIN when unpinned) is only resting
+    main_provider = _effective_main({"model": mcfg or {}})["provider"]
+    if prov != main_provider and not _card_broken(mcfg, main_provider):
+        return None  # a broken pin falls back to the main model, which is resting as well
     return prov, model
 
 
 def _route_rest_until(mcfg, prov: str, now: float = None) -> float:
-    """Epoch at which an out-of-quota card can run again, 0 when nothing is resting or the time is unknown. A plan
-    marked out of quota gives its reset time; otherwise the earliest account or key of the card to come back."""
-    now = time.time() if now is None else now
+    """Epoch when an out-of-quota card can run again; 0 if nothing rests or the time is unknown. A plan marked out
+    of quota gives its reset; otherwise the soonest account or key of the card to come back."""
+    if now is None:
+        now = time.time()
     try:
-        until = _pin_limited_until(prov, now)
-        if until:
-            return float(until)
-        d = _provider_def(prov) or {}
-        if d.get("kind") == "api":
+        marked = _pin_limited_until(prov, now)
+        if marked:
+            return float(marked)
+        spec = _provider_def(prov) or {}
+        if spec.get("kind") == "api":
             if prov in adv_keys.PROVIDERS:
                 return 0.0
-            ids = [a.get("id") for a in model_routing.accounts(mcfg or {}, prov, d.get("key_field") or "")]
+            entries = model_routing.accounts(mcfg or {}, prov, spec.get("key_field") or "")
         elif plan_accounts.supported(prov):
-            ids = [a.get("id") for a in plan_accounts.accounts(mcfg or {}, prov)]
+            entries = plan_accounts.accounts(mcfg or {}, prov)
         else:
-            ids = []
-        times = [t for t in (model_routing.resting_until(prov, i, now) for i in ids if i) if t > now]
-        return float(min(times)) if times else 0.0
-    except Exception:  # noqa: BLE001 - an unknown reset time only shortens the chip's tooltip
+            entries = []
+        upcoming = []
+        for entry in entries:
+            account_id = entry.get("id")
+            if not account_id:
+                continue
+            back_at = model_routing.resting_until(prov, account_id, now)
+            if back_at > now:
+                upcoming.append(back_at)
+        return float(min(upcoming)) if upcoming else 0.0
+    except Exception:  # noqa: BLE001 - an unknown reset only shortens the chip tooltip
         return 0.0
 
 
 def _route_view(mcfg, row, run=None, now: float = None) -> dict:
-    """What the composer's model chip needs: the model the owner chose, the one the next (or this) turn
-    really runs on, whether that is a fallback and why, plus every card of the usage order resting out of quota.
-    Read only: nothing saved changes, so the chosen model comes back by itself once its quota returns.
+    """Everything the composer's model chip needs: the model the owner chose, the one the next (or this) turn
+    actually runs, whether that is a fallback and why, and every usage-order card resting out of quota. Read only:
+    nothing saved changes, so the chosen model returns by itself once its quota comes back.
 
-    `run` is the (prov, kind, key, model) a turn already picked; without it the next turn's route is worked out."""
-    now = time.time() if now is None else now
-    sel = _chat_selected(mcfg, row)
+    `run` is the (prov, kind, key, model) a turn already picked; without it the next turn's route is computed."""
+    if now is None:
+        now = time.time()
+    chosen = _chat_selected(mcfg, row)
     run = run or _chat_provider_for_session(mcfg, row)
-    prov, model = str(run[0] or ""), str(run[3] or "")
-    out = {"provider": prov, "model": model, "name": _route_name(prov),
-           "selected_provider": sel["provider"], "selected_model": sel["model"],
-           "selected_name": _route_name(sel["provider"]), "fallback": prov != sel["provider"],
-           # Effort of the card running (the Effort chip follows a fallback card too). An assistant's
-           # or Naota Core's chat thinks at its own level whatever the card; the composer shows that level there.
-           "reasoning": _session_reasoning(mcfg or {}, row, prov) if prov else "off"}
+    running = str(run[0] or "")
+    running_name = _route_name(running)
+    chosen_name = _route_name(chosen["provider"])
+    view = {
+        "provider": running,
+        "model": str(run[3] or ""),
+        "name": running_name,
+        "selected_provider": chosen["provider"],
+        "selected_model": chosen["model"],
+        "selected_name": chosen_name,
+        "fallback": running != chosen["provider"],
+        # Effort of the card that runs (the Effort chip follows a fallback card too). Assistant and Naota Core
+        # chats think at their own level whatever the card, and the composer shows that level.
+        "reasoning": _session_reasoning(mcfg or {}, row, running) if running else "off",
+    }
     limited, signed_out, locked = {}, [], []
-    for p in _uniq_ids([sel["provider"], *model_routing.order(mcfg or {})]):
-        if plan_ban.paused(p):
-            locked.append(p)         # Paused after a lock (plan_ban); a sign-in would not bring it back
-            continue
-        if _signed_out_until(p, now):
-            signed_out.append(p)     # 2026-11-12: needs a sign-in, not a wait; never shown as "out of quota until"
-            continue
-        until = _route_rest_until(mcfg, p, now)
-        if until and not _route_ready(mcfg, p):
-            limited[p] = until
-    out["limited"] = limited
-    out["signed_out"] = signed_out
-    out["locked"] = locked
-    if out["fallback"]:
-        lost = sel["provider"] in signed_out
-        paused = sel["provider"] in locked
-        until = 0 if lost or paused else (limited.get(sel["provider"]) or _pin_limited_until(sel["provider"], now))
-        out["reason"] = "locked" if paused else "signin" if lost else "quota" if until else "unavailable"
-        out["until"] = float(until or 0)
-        if lost and sel["provider"] == "anthropic-cli" and _claude_not_signed_in(mcfg) \
-                and not float(_SIGNED_OUT.get("anthropic-cli", 0) or 0) > now:
-            # The CLI says it is not signed in, which may well be never: "lost" would be a guess.
-            vi = f"{out['selected_name']} chưa đăng nhập → đang dùng {out['name']}."
-            en = f"{out['selected_name']} is not signed in → using {out['name']}."
-        elif paused:
-            vi = f"{out['selected_name']} tạm ngắt vì một tài khoản bị khoá → đang dùng {out['name']}."
-            en = f"{out['selected_name']} is paused because an account was locked → using {out['name']}."
-        elif lost:
-            vi = f"{out['selected_name']} mất đăng nhập → đang dùng {out['name']}."
-            en = f"{out['selected_name']} lost its sign-in → using {out['name']}."
-        elif until:
-            vi = f"{out['selected_name']} hết lượt → đang dùng {out['name']}."
-            en = f"{out['selected_name']} is out of quota → using {out['name']}."
+    for card in _uniq_ids([chosen["provider"], *model_routing.order(mcfg or {})]):
+        if plan_ban.paused(card):
+            locked.append(card)  # paused after a lock (plan_ban); signing in would not bring it back
+        elif _signed_out_until(card, now):
+            signed_out.append(card)  # 2026-11-12: needs a sign-in, not a wait; never shown as "out of quota until"
         else:
-            vi = f"{out['selected_name']} chưa chạy được → đang dùng {out['name']}."
-            en = f"{out['selected_name']} cannot run right now → using {out['name']}."
-        out["content"] = localefmt.chu(vi, en)
-    return out
+            back_at = _route_rest_until(mcfg, card, now)
+            if back_at and not _route_ready(mcfg, card):
+                limited[card] = back_at
+    view.update(limited=limited, signed_out=signed_out, locked=locked)
+    if not view["fallback"]:
+        return view
+    lost = chosen["provider"] in signed_out
+    paused = chosen["provider"] in locked
+    if lost or paused:
+        until = 0
+    else:
+        until = limited.get(chosen["provider"]) or _pin_limited_until(chosen["provider"], now)
+    if paused:
+        view["reason"] = "locked"
+    elif lost:
+        view["reason"] = "signin"
+    else:
+        view["reason"] = "quota" if until else "unavailable"
+    view["until"] = float(until or 0)
+    never_signed_in = (lost and chosen["provider"] == "anthropic-cli" and _claude_not_signed_in(mcfg)
+                       and not float(_SIGNED_OUT.get("anthropic-cli", 0) or 0) > now)
+    if never_signed_in:
+        # The CLI only says it is not signed in, maybe never was, so calling it "lost" would be a guess.
+        vi = f"{chosen_name} chưa đăng nhập → đang dùng {running_name}."
+        en = f"{chosen_name} is not signed in → using {running_name}."
+    elif paused:
+        vi = f"{chosen_name} tạm ngắt vì một tài khoản bị khoá → đang dùng {running_name}."
+        en = f"{chosen_name} is paused because an account was locked → using {running_name}."
+    elif lost:
+        vi = f"{chosen_name} mất đăng nhập → đang dùng {running_name}."
+        en = f"{chosen_name} lost its sign-in → using {running_name}."
+    elif until:
+        vi = f"{chosen_name} hết lượt → đang dùng {running_name}."
+        en = f"{chosen_name} is out of quota → using {running_name}."
+    else:
+        vi = f"{chosen_name} chưa chạy được → đang dùng {running_name}."
+        en = f"{chosen_name} cannot run right now → using {running_name}."
+    view["content"] = localefmt.chu(vi, en)
+    return view
 
 
 def _uniq_ids(ids) -> list:
-    out = []
-    for x in ids:
-        if x and x not in out:
-            out.append(x)
-    return out
+    """Non-empty ids in first-seen order, without repeats."""
+    return list(dict.fromkeys(item for item in ids if item))
 
 
 def _core_pin(mcfg) -> dict:
-    """{'provider','model'} Naota Core is pinned to, or {} when it follows the main model. Set from the model
-    bar of any Naota Core chat (`POST /sessions/{id}/model`); "Follow the main model" clears it."""
-    prov = str((mcfg or {}).get("core_provider") or "").strip()
-    return {"provider": prov, "model": str((mcfg or {}).get("core_model") or "").strip()} if prov else {}
+    """{'provider','model'} Naota Core is pinned to, or {} when it follows the main model. Set from the model bar
+    of any Naota Core chat (`POST /sessions/{id}/model`); "Follow the main model" clears it."""
+    model_cfg = mcfg or {}
+    provider = str(model_cfg.get("core_provider") or "").strip()
+    if not provider:
+        return {}
+    return {"provider": provider, "model": str(model_cfg.get("core_model") or "").strip()}
 
 
 def _pin_health(mcfg, prov: str) -> tuple:
     """(usable, limited_until) of a model pin on `prov`, judged the way `_chat_provider_for_session` routes it: the
-    provider must exist, an API provider needs its key, and a plan out of quota runs the main model for now.
-    Shared by the chat model bar (`/sessions/{id}/meta`) and the Naota Core card (`/naota-core/model`)."""
-    d = _provider_def(prov)
-    # Same key reading as routing (`_provider_key`): a home Ollama with no key must not read as a broken pin.
-    ok = bool(d) and (d.get("kind") != "api" or bool(_provider_key(mcfg, d)))
-    if ok and prov == "antigravity-cli" and antigravity_cli.naota_off():
-        ok = False   # disconnected on the Models page: the chat runs on the main model (_chat_provider_for_session)
-    lim_until = _pin_limited_until(prov) if ok else 0
-    if lim_until and _chat_provider(mcfg)[0] != prov:
-        return False, lim_until
-    return ok, 0
+    provider must exist, an API provider needs its key, and a plan out of quota runs the main model meanwhile.
+    Used by the chat model bar (`/sessions/{id}/meta`) and the Naota Core card (`/naota-core/model`)."""
+    spec = _provider_def(prov)
+    if not spec:
+        return False, 0
+    # Same key lookup as routing (`_provider_key`): a keyless home Ollama must not look like a broken pin.
+    if spec.get("kind") == "api" and not _provider_key(mcfg, spec):
+        return False, 0
+    if prov == "antigravity-cli" and antigravity_cli.naota_off():
+        return False, 0  # disconnected on the Models page: the chat uses the main model instead
+    blocked_until = _pin_limited_until(prov)
+    if blocked_until and _chat_provider(mcfg)[0] != prov:
+        return False, blocked_until
+    return True, 0
 
 
 async def _set_core_pin(provider: str, model: str) -> dict:
-    """Pin Naota Core as a whole (empty provider = follow the main model). The one writer of `model.core_provider` /
-    `core_model`, used by the model bar of a Core chat and by the Naota Core card on the Agents page."""
-    prov = (provider or "").strip()
-    mdl = (model or "").strip() if prov else ""
-    await asyncio.to_thread(cfgmod.update_settings, {"model": {"core_provider": prov, "core_model": mdl}})
-    return {"provider": prov, "model": mdl}
+    """Pin Naota Core as a whole (empty provider: follow the main model). The single writer of
+    `model.core_provider` / `core_model`, used by a Core chat's model bar and the Naota Core card on the Agents
+    page."""
+    chosen_provider = (provider or "").strip()
+    chosen_model = (model or "").strip() if chosen_provider else ""
+    patch = {"model": {"core_provider": chosen_provider, "core_model": chosen_model}}
+    await asyncio.to_thread(cfgmod.update_settings, patch)
+    return {"provider": chosen_provider, "model": chosen_model}
 
 
 def _core_model_view(mcfg) -> dict:
-    """What the Naota Core card shows: the pin (or none), whether it can run, the main model it otherwise
-    follows, and the provider/model the next Core turn really runs on (`run_*`, after every fallback)."""
+    """Data for the Naota Core card: the pin (if any), whether it can run, the main model it otherwise follows, and
+    the provider/model the next Core turn really uses (`run_*`, after every fallback)."""
     pin = _core_pin(mcfg)
-    em = _effective_main({"model": mcfg})
-    run = _chat_provider_for_session(mcfg, {"channel": naota_core.CHANNEL})
-    out = {"pinned": bool(pin), "pinned_provider": pin.get("provider") or None, "pinned_model": pin.get("model") or None,
-           "pin_ok": True, "main_provider": em["provider"], "main_model": em["model"] or "",
-           "run_provider": run[0], "run_model": run[3] or ""}
-    if pin:
-        out["pin_ok"], lim = _pin_health(mcfg, pin["provider"])
-        if lim:
-            out["pin_limited_until"] = lim
-    return out
+    main = _effective_main({"model": mcfg})
+    next_run = _chat_provider_for_session(mcfg, {"channel": naota_core.CHANNEL})
+    view = {
+        "pinned": bool(pin),
+        "pinned_provider": pin.get("provider") or None,
+        "pinned_model": pin.get("model") or None,
+        "pin_ok": True,
+        "main_provider": main["provider"],
+        "main_model": main["model"] or "",
+        "run_provider": next_run[0],
+        "run_model": next_run[3] or "",
+    }
+    if not pin:
+        return view
+    usable, blocked_until = _pin_health(mcfg, pin["provider"])
+    view["pin_ok"] = usable
+    if blocked_until:
+        view["pin_limited_until"] = blocked_until
+    return view
 
 
 def _tg_ghim(mcfg, chat_key="") -> dict:
-    """{'provider','model'} pinned for ONE Telegram chat, or {} when it follows MAIN. Settings not yet moved
-    to the current layout still carry the old shared Telegram pin, which then applies to every chat."""
-    pin = model_routing.telegram_pin(mcfg, chat_key) if chat_key else {}
-    if pin:
-        return pin
-    tg = (mcfg or {}).get("telegram") or {}
-    return {"provider": tg["provider"], "model": tg.get("model") or ""} if tg.get("provider") else {}
+    """{'provider','model'} pinned for ONE Telegram chat, or {} when it follows MAIN. Settings still in the old
+    layout carry a single shared Telegram pin, which then applies to every chat."""
+    if chat_key:
+        own = model_routing.telegram_pin(mcfg, chat_key)
+        if own:
+            return own
+    legacy = (mcfg or {}).get("telegram") or {}
+    if not legacy.get("provider"):
+        return {}
+    return {"provider": legacy["provider"], "model": legacy.get("model") or ""}
 
 
 def _model_cua_agent(brain: str, slug: str) -> dict:
-    """{'provider','model'} mà file Agent tự chọn, hoặc {} nếu nó để "Mặc định".
+    """{'provider','model'} chosen in an agent's own file, or {} when it stays on "Default".
 
-    Agent CŨ chỉ lưu tên model (chưa có trường `model_provider`): suy nhà từ chính tên model
-    bằng `_agent_model_provider`, đúng cách mà bước workflow vẫn suy - chứ không bỏ qua, kẻo
-    agent cũ thành ra không có model trong khi người dùng đã chọn hẳn hoi.
+    Older agents store only the model name (no `model_provider` field): the vendor is inferred from that name with
+    `_agent_model_provider`, the same way workflow steps do, instead of ignoring it and leaving an old agent with
+    no model although the user clearly picked one.
     """
     slug = (slug or "").strip()
     if not slug:
         return {}
     try:
-        meta, _ = _read_md(_agents_dir(brain or "brain") / f"{slug}.md")
-    except Exception:      # noqa: BLE001 - agent bị xoá/đổi slug: coi như không chọn model
+        meta = _read_md(_agents_dir(brain or "brain") / f"{slug}.md")[0]
+    except Exception:  # noqa: BLE001 - agent deleted or renamed: treat as no model chosen
         return {}
-    mdl = (meta.get("model") or "").strip()
-    if not mdl:
+    model = (meta.get("model") or "").strip()
+    if not model:
         return {}
-    return {"provider": _agent_model_provider(mdl, (meta.get("model_provider") or "").strip()),
-            "model": mdl}
+    stored_provider = (meta.get("model_provider") or "").strip()
+    return {"provider": _agent_model_provider(model, stored_provider), "model": model}
 
 
 def _ear_brain_provider(cfg, row=None, agent=None) -> str:
-    """The vendor whose ear hears a sentence (voice_ear.order puts that vendor's ear first).
+    """Vendor whose speech-to-text hears a sentence (voice_ear.order tries that vendor's ear first).
 
     Owner: "the ear follows the model in use", and for agents "the agent's own model's vendor, not the main one's".
       - `agent` {brain, slug} (a dedicated bot, a voice message to an agent): the model that agent file chose;
-      - `row` (the dashboard chat being dictated into): its pinned model (Naota Core's pin in a Core chat), else, in a
-        partner's chat, that partner's model;
+      - `row` (the dashboard chat being dictated into): its pinned model (Naota Core's pin in a Core chat), or in a
+        partner's chat that partner's model;
       - otherwise, or when the agent stays on "Default": the main model.
-    Never raises: a missing agent file or session only means the main model's ear."""
+    Never raises: a missing agent file or session just means the main model's ear."""
     try:
-        mcfg = (cfg or {}).get("model") or {}
-        if agent and str(agent.get("slug") or "").strip():
-            g = _model_cua_agent(agent.get("brain") or "brain", agent["slug"])
-            if g:
-                return g["provider"]
+        model_cfg = (cfg or {}).get("model") or {}
+        agent_slug = str((agent or {}).get("slug") or "").strip()
+        if agent_slug:
+            own = _model_cua_agent(agent.get("brain") or "brain", agent["slug"])
+            if own:
+                return own["provider"]
         if row:
-            # A partner's chat runs on its window's pick, the partner's chat pin or the partner's model,
-            # all worked out by `_chat_provider_for_session`.
-            persona = workflow_chat.persona_cua_phien(row)
-            if (str(row.get("pinned_provider") or "").strip() or naota_core.is_core_channel(row.get("channel"))
-                    or (persona and persona[0] == "agent")):
-                return _chat_provider_for_session(mcfg, row)[0]
-    except Exception as e:  # noqa: BLE001 - choosing an ear must never cost the sentence
-        print(f"[stt] ear vendor: {type(e).__name__}: {e}", file=sys.stderr)
+            # Window pick, partner chat pin or partner model: `_chat_provider_for_session` resolves them all.
+            has_own_route = (bool(str(row.get("pinned_provider") or "").strip())
+                             or naota_core.is_core_channel(row.get("channel"))
+                             or _partner_slug(row) is not None)
+            if has_own_route:
+                return _chat_provider_for_session(model_cfg, row)[0]
+    except Exception as exc:  # noqa: BLE001 - picking an ear must never lose the sentence
+        print(f"[stt] ear vendor: {type(exc).__name__}: {exc}", file=sys.stderr)
     return _effective_main(cfg or {}).get("provider", "")
 
 
+def _route_pinned(mcfg, pin: dict):
+    """Route a turn pinned to `pin` through the session rules (a removed vendor or key falls back to MAIN)."""
+    return _chat_provider_for_session(mcfg, {"pinned_provider": pin["provider"], "pinned_model": pin["model"]})
+
+
 def _chat_provider_bot(mcfg, bot):
-    """Provider cho một lượt của BOT CHUYÊN TRÁCH (chatbot nói với khách ngoài).
+    """Provider for one turn of a DEDICATED BOT (a chatbot that talks to outside customers).
 
-    Bot mượn prompt của một Agent, nên nó phải mượn luôn MODEL của Agent đó: chủ vào Cài đặt
-    trợ lý chọn model nào thì bot chạy đúng model ấy ra ngoài. Trước đây bot luôn chạy model
-    CHÍNH, nên chọn model cho agent xong bật bot lên là chạy một model khác hẳn mà không có
-    dấu hiệu nào.
+    The bot borrows an Agent's prompt, so it must borrow that Agent's MODEL too: whatever the owner picks in the
+    assistant settings is what the bot runs in public. It used to always run the MAIN model, so after choosing an
+    agent model and switching the bot on, a different model answered with no sign of it.
 
-    Agent để "Mặc định" thì về model chính, y như chat trên dashboard. Luật rơi-về vẫn là của
-    `_chat_provider_for_session`: nhà đã gỡ hay key đã bị xoá thì lui về model chính chứ không
-    để bot chết câm trước mặt khách.
+    An agent left on "Default" uses the main model, as dashboard chat does. Fallback rules come from
+    `_chat_provider_for_session`: a removed vendor or deleted key falls back to the main model instead of leaving
+    the bot mute in front of a customer.
     """
-    a = (bot or {}).get("agent") or {}
-    g = _model_cua_agent(a.get("brain") or "brain", a.get("slug") or "")
-    if not g:
-        return _chat_provider(mcfg)
-    return _chat_provider_for_session(mcfg, {"pinned_provider": g["provider"],
-                                             "pinned_model": g["model"]})
+    agent = (bot or {}).get("agent") or {}
+    own = _model_cua_agent(agent.get("brain") or "brain", agent.get("slug") or "")
+    return _route_pinned(mcfg, own) if own else _chat_provider(mcfg)
 
 
 def _chat_provider_kenh(mcfg, channel, chat_key=""):
-    """Provider cho một lượt theo KÊNH: a Telegram chat with its own pin (set by /model inside it) runs that pin, every
-    other turn follows MAIN. Dùng lại đúng luật rơi-về của ghim phiên web (`_chat_provider_for_session`):
-    provider đã gỡ hay key đã bị xoá thì lui về model chính chứ không chết lượt chat."""
-    if channel != "telegram":
-        return _chat_provider(mcfg)
-    g = _tg_ghim(mcfg, chat_key)
-    if not g:
-        return _chat_provider(mcfg)
-    return _chat_provider_for_session(mcfg, {"pinned_provider": g["provider"],
-                                             "pinned_model": g["model"]})
+    """Provider for one turn by CHANNEL: a Telegram chat with its own pin (set by /model inside it) runs on that
+    pin; every other turn follows MAIN. It reuses the web-session fallback rules (`_chat_provider_for_session`), so
+    a removed vendor or deleted key falls back to the main model rather than killing the turn."""
+    pin = _tg_ghim(mcfg, chat_key) if channel == "telegram" else {}
+    return _route_pinned(mcfg, pin) if pin else _chat_provider(mcfg)
 
 
 def _claude_api_model(model: str) -> str:
-    """Alias của Claude Code -> model id THẬT mà API nhận.
+    """Turn a Claude Code alias into the REAL model id the API accepts.
 
-    Claude Code hiểu "opus"/"sonnet"/"haiku" và tự chọn bản mới nhất, nhưng /v1/messages thì
-    không: gửi "haiku" là ăn 404 model_not_found. Đường gọi thẳng của gói thuê bao đi qua API
-    nên phải dịch, và tra trong catalog `claude` mà /provider/models vừa nạp.
+    Claude Code understands "opus"/"sonnet"/"haiku" and picks the newest build itself, but /v1/messages does not:
+    "haiku" there is a 404 model_not_found. The plan's direct path goes through the API, so the alias is resolved
+    against the `claude` catalog /provider/models last loaded.
 
-    Lấy bản MỚI NHẤT cùng dòng chứ KHÔNG phải "cái đầu tiên gặp trong catalog": alias có nghĩa
-    là "bản mới nhất của dòng này", nên dịch nó thành một bản cũ là lặng lẽ ghim người dùng
-    vào model cũ. Catalog nhớ trong settings.json của một máy chạy lâu năm thì trộn cả bản mới
-    lẫn bản cũ và không đảm bảo thứ tự nào cả.
+    It picks the NEWEST release of that line, not the first catalog hit: an alias means "latest of this line", so
+    mapping it to an older build would quietly pin the user to an old model. The catalog kept in settings.json of a
+    long-running machine mixes old and new builds in no guaranteed order.
 
-    Không tra được thì trả nguyên: thà để nhà cung cấp nói không còn hơn tự đoán một tên khác.
+    When nothing matches the input comes back unchanged: better the vendor says no than Naota guessing a name.
     """
-    m = str(model or "").strip()
-    if not m or "-" in m:
-        return m                      # đã là id đầy đủ (claude-opus-4-8...), hoặc rỗng
+    alias = str(model or "").strip()
+    if not alias or "-" in alias:
+        return alias  # already a full id (claude-opus-4-8...) or empty
     try:
-        cat = (cfgmod.read_settings().get("model", {}).get("catalog", {}).get("claude")) or []
-    except Exception:  # noqa: BLE001 - tra cứu hỏng không được phá lượt chat
-        return m
-    ung_vien = []
-    for x in cat:
-        x = str(x or "")
-        v = claude_cli.tach_phien_ban(x)
-        if v and v[0] == m:
-            ung_vien.append((claude_cli.bac_phien_ban(v[1]), v[2], x))
-    if not ung_vien:
-        return m
-    return min(ung_vien)[2]
+        catalog = cfgmod.read_settings().get("model", {}).get("catalog", {}).get("claude") or []
+    except Exception:  # noqa: BLE001 - a failed lookup must not break the chat turn
+        return alias
+    best = None
+    for entry in catalog:
+        full_id = str(entry or "")
+        parsed = claude_cli.tach_phien_ban(full_id)
+        if not parsed or parsed[0] != alias:
+            continue
+        rank = (claude_cli.bac_phien_ban(parsed[1]), parsed[2], full_id)
+        if best is None or rank < best:
+            best = rank
+    return best[2] if best is not None else alias
 
 
 def _api_stream(prov, key, model, messages, reasoning="off"):
-    """Stream của một provider, KÈM chạy lại khi nhà cung cấp gãy tạm thời.
+    """A provider's stream, WITH a retry when the vendor fails transiently.
 
-    Chạy lại nằm ở đây chứ không nằm trong từng hàm engine vì đây là chỗ DUY NHẤT mọi đường
-    chat không-tool đi qua: dashboard, Telegram, bot chuyên trách, việc nền, đường tắt. Một
-    chỗ sửa là tám bộ não cùng được.
+    The retry lives here rather than in each engine because this is the ONE place every tool-less chat path goes
+    through: dashboard, Telegram, dedicated bots, background work, shortcuts. One fix covers all eight brains.
 
-    Lỗi tạm thời là 429 và 5xx - nhà cung cấp đang quá tải hoặc mình vừa gọi hơi dày. Trước
-    bản này chỉ OpenRouter tự thử lại, nên một cú 429 chớp nhoáng của Anthropic giết trọn
-    lượt trả lời: người nhắn cho bot nhận câu xin lỗi kỹ thuật, người trực bị gọi dậy, còn
-    thứ cần làm chỉ là chờ một giây rồi hỏi lại.
+    Transient means 429 and 5xx: the vendor is overloaded or we called a bit too often. Before this only OpenRouter
+    retried, so a split-second 429 from Anthropic killed the whole answer: the person messaging the bot got a
+    technical apology and whoever was on duty got paged, when all it needed was a second's wait and a retry.
     """
-    return engine.thu_lai_khi_tam_thoi(
-        lambda: _api_stream_goc(prov, key, model, messages, reasoning),
-        nhan=f"{prov}/{model or 'mặc định'}")
+    label = "{}/{}".format(prov, model or "mặc định")
+
+    def start():
+        return _api_stream_goc(prov, key, model, messages, reasoning)
+
+    return engine.thu_lai_khi_tam_thoi(start, nhan=label)
 
 
-# Allowlist rỗng-thật cho engine Claude Code: bật cổng `can_use_tool` mà không tool nào khớp,
-# nên MỌI tool bị từ chối per-call. Danh sách rỗng [] KHÔNG dùng được - nó falsy nên engine rơi
-# vào nhánh bypassPermissions, tức mở toang đúng cái ta đang muốn đóng.
+# A truly empty allowlist for the Claude Code engine: the `can_use_tool` gate is on but matches no tool, so EVERY
+# call is refused. A plain [] does not work: it is falsy, and the engine would fall into bypassPermissions, opening
+# exactly what this is meant to close.
 CLAUDE_SUB_KHONG_TOOL = ["__naota_claude_sub_khong_tool__"]
 
 
 def _claude_sub_tach(messages):
-    """messages kiểu API -> (system, prompt) cho engine Claude Code.
+    """API-style messages -> (system, prompt) for the Claude Code engine.
 
-    Engine Claude Code nhận MỘT prompt chứ không nhận mảng messages, nên lịch sử được gói lại
-    bằng chính `compaction.bootstrap_prompt` mà nhánh Codex và nhánh xoay-mạch vẫn dùng.
+    That engine takes ONE prompt, not a message list, so the history is packed with `compaction.bootstrap_prompt`,
+    the same helper the Codex branch and the thread-rotation branch use.
     """
-    # `content` có thể là danh sách có ảnh: ở đây chỉ lấy CHỮ, ảnh do người gọi gửi kèm riêng.
-    _txt = vision_input.content_text
-    sys_txt = "\n\n".join(_txt(m.get("content") or "") for m in messages
-                          if m.get("role") == "system").strip()
-    conv = [{"role": m["role"], "content": _txt(m.get("content") or "")}
-            for m in messages
-            if m.get("role") in ("user", "assistant") and _txt(m.get("content") or "").strip()]
-    if not conv:
-        return sys_txt, "(tiếp tục)"
-    if conv[-1]["role"] == "user":
-        return sys_txt, compaction.bootstrap_prompt(conv[:-1], conv[-1]["content"])
-    return sys_txt, compaction.bootstrap_prompt(conv, "(tiếp tục)")
+    # `content` may be a list holding images: only the TEXT is taken here, images travel separately.
+    as_text = vision_input.content_text
+    system_parts = []
+    turns = []
+    for message in messages:
+        role = message.get("role")
+        body = as_text(message.get("content") or "")
+        if role == "system":
+            system_parts.append(body)
+        elif role in ("user", "assistant") and body.strip():
+            turns.append({"role": message["role"], "content": body})
+    system_text = "\n\n".join(system_parts).strip()
+    if not turns:
+        return system_text, "(tiếp tục)"
+    if turns[-1]["role"] != "user":
+        return system_text, compaction.bootstrap_prompt(turns, "(tiếp tục)")
+    return system_text, compaction.bootstrap_prompt(turns[:-1], turns[-1]["content"])
 
 
 async def _claude_sub_doc(cli, prompt, model):
-    """Đọc một lượt engine Claude Code -> đúng hợp đồng sự kiện của `_api_stream`.
+    """Translate one Claude Code engine turn into the `_api_stream` event contract.
 
-    `final` mang TOÀN VĂN câu trả lời, còn `text` là từng mảnh của chính văn bản đó - phát cả
-    hai là người dùng đọc câu trả lời hai lần. Nên `final` chỉ được phát chữ khi chưa mảnh nào
-    đi qua (lượt không stream), và luôn là chỗ chốt usage.
+    `final` holds the WHOLE answer while `text` events are pieces of that same answer, so forwarding both would
+    show it twice. The final's text is therefore emitted only when no piece came through (a non-streamed turn);
+    the final is always where usage is reported.
     """
     yield {"type": "meta", "model": model}
-    da_co_chu = False
-    async for ev in cli.query(prompt):
-        et = ev.get("type")
-        if et == "text":
-            txt = ev.get("content") or ""
-            if txt:
-                da_co_chu = True
-                yield {"type": "text", "content": txt}
-        elif et == "tool_call":
-            yield {"type": "tool_call", "tool": ev.get("name") or "",
-                   "detail": tool_label.chi_tiet(ev), **turn_plan.fields(ev),
-                   "content": f"⚙ {ev.get('name') or 'tool'}"}
-        elif et == "final":
-            txt = ev.get("content") or ""
-            if txt and not da_co_chu:
-                yield {"type": "text", "content": txt}
-            ti = int(ev.get("tokens_in") or 0)
-            to = int(ev.get("tokens_out") or 0)
-            if ti or to:
-                yield {"type": "usage", "input": ti, "output": to}
-        elif et == "error":
-            yield {"type": "error", "content": str(ev.get("content") or localefmt.chu("lỗi không rõ", "unknown error"))}
+    streamed = False
+    async for event in cli.query(prompt):
+        kind = event.get("type")
+        if kind == "text":
+            chunk = event.get("content") or ""
+            if not chunk:
+                continue
+            streamed = True
+            yield {"type": "text", "content": chunk}
+        elif kind == "tool_call":
+            name = event.get("name") or ""
+            yield {"type": "tool_call", "tool": name, "detail": tool_label.chi_tiet(event),
+                   **turn_plan.fields(event), "content": f"⚙ {event.get('name') or 'tool'}"}
+        elif kind == "final":
+            whole = event.get("content") or ""
+            if whole and not streamed:
+                yield {"type": "text", "content": whole}
+            used_in, used_out = int(event.get("tokens_in") or 0), int(event.get("tokens_out") or 0)
+            if used_in or used_out:
+                yield {"type": "usage", "input": used_in, "output": used_out}
+        elif kind == "error":
+            fallback = localefmt.chu("lỗi không rõ", "unknown error")
+            yield {"type": "error", "content": str(event.get("content") or fallback)}
 
 
 def _sdk_has_system_prompt_file() -> bool:
-    """Whether the installed claude-agent-sdk maps `{"type": "file"}` to --system-prompt-file."""
+    """True when the installed claude-agent-sdk turns `{"type": "file"}` into --system-prompt-file."""
     try:
-        from claude_agent_sdk import types as _sdk_types
-        return hasattr(_sdk_types, "SystemPromptFile")
-    except Exception:  # noqa: BLE001 - no SDK: the caller keeps the inline prompt
+        from claude_agent_sdk import types as sdk_types
+    except Exception:  # noqa: BLE001 - without the SDK the caller keeps the inline prompt
         return False
+    return hasattr(sdk_types, "SystemPromptFile")
 
 
 def _raw_prompt_through_file(cli):
-    """Send a raw (no preset) system prompt as --system-prompt-file instead of one argv entry.
+    """Pass a raw (preset-free) system prompt via --system-prompt-file rather than a single argv entry.
 
-    The raw branch of `ClaudeSDK._options` hands the prompt to the SDK as a string, which becomes
-    `--system-prompt <text>`: ONE argument, and Linux caps one argument at MAX_ARG_STRLEN = 131,072
-    bytes whatever ARG_MAX says. A dedicated bot with a long agent file plus per-turn context crossed
-    it and every turn died with "[Errno 7] Argument list too long". The file keeps the raw semantics
-    (no claude_code preset, so the token savings stay).
+    The raw branch of `ClaudeSDK._options` gives the SDK the prompt as a string, which becomes
+    `--system-prompt <text>`: ONE argument, and Linux limits one argument to MAX_ARG_STRLEN = 131,072 bytes no
+    matter what ARG_MAX says. A dedicated bot with a long agent file plus per-turn context went past that and every
+    turn failed with "[Errno 7] Argument list too long". The file keeps the raw behaviour (no claude_code preset,
+    so the token savings remain).
 
-    Wraps this instance's `_options` instead of editing claude_sdk_engine.py: that file is pinned by
-    the native qualification evidence (plan_limits.py wraps it from outside for the same reason). The file is written with
-    the engine's own helper, so its usual cleanup after the turn removes it.
+    This wraps the instance's `_options` instead of editing claude_sdk_engine.py, which is pinned by the native
+    qualification evidence (plan_limits.py wraps it from outside for the same reason). The file comes from the
+    engine's own helper, so the engine's usual post-turn cleanup deletes it.
     """
     if not _sdk_has_system_prompt_file():
         return cli
-    base = cli._options
+    original_options = cli._options
 
-    def _options():
-        opts = base()
-        sp = getattr(opts, "system_prompt", None)
-        if isinstance(sp, str) and sp:
-            opts.system_prompt = {"type": "file", "path": cli._write_sysprompt_file(sp)}
-        return opts
-    cli._options = _options
+    def options_with_file():
+        built = original_options()
+        prompt_text = getattr(built, "system_prompt", None)
+        if isinstance(prompt_text, str) and prompt_text:
+            built.system_prompt = {"type": "file", "path": cli._write_sysprompt_file(prompt_text)}
+        return built
+
+    cli._options = options_with_file
     return cli
 
 
 def _claude_sub_stream(model, messages, reasoning="off", *, brain=None, tag="chat",
                        tiet_kiem=False):
-    """Gói Claude Code, KHÔNG tool - thay cho đường gọi thẳng /v1/messages bằng token OAuth.
+    """Claude Code plan, NO tools: replaces the old direct /v1/messages call made with the OAuth token.
 
-    Đường cũ tự đọc `~/.claude/.credentials.json` rồi gửi `Authorization: Bearer <token>` tới
-    api.anthropic.com. Anthropic cấm đúng việc đó (xem claude_auth.py), và cách họ bắt là soi
-    dấu vân tay request - thứ mà request Naota tự dựng chắc chắn không có. Nay lượt này chạy
-    qua chính binary `claude`, nên ai đăng nhập và ai trả tiền là chuyện của Claude Code.
+    The old path read `~/.claude/.credentials.json` itself and sent `Authorization: Bearer <token>` to
+    api.anthropic.com. Anthropic forbids exactly that (see claude_auth.py) and detects it by request fingerprint,
+    which a request Naota builds itself can never match. The turn now runs through the real `claude` binary, so
+    sign-in and billing are Claude Code's own business.
 
-    `tiet_kiem=True` cho đường Siêu tiết kiệm: gửi system prompt TRẦN thay vì preset
-    claude_code, giữ nguyên phần tiết kiệm token vốn là toàn bộ lý do tồn tại của nó.
+    `tiet_kiem=True` is for Super saving mode: a RAW system prompt instead of the claude_code preset, which keeps
+    the token savings that mode exists for.
     """
-    sys_txt, prompt = _claude_sub_tach(messages)
-    # With no brain (a customer bot's chat-only turn, a title, a summary) the turn runs in an empty folder
-    # and loads nothing from disk, instead of the server's own folder and its CLAUDE.md.
-    cli = claude_engine(system_prompt=sys_txt, cwd=_brain_root(brain) if brain else _bare_claude_cwd(),
-                        tag=tag, allowed_tools=CLAUDE_SUB_KHONG_TOOL,
+    system_text, prompt = _claude_sub_tach(messages)
+    # Without a brain (a bot's chat-only turn, a title, a summary) the turn runs in an empty folder and loads
+    # nothing from disk, rather than the server folder and its CLAUDE.md.
+    workdir = _brain_root(brain) if brain else _bare_claude_cwd()
+    cli = claude_engine(system_prompt=system_text, cwd=workdir, tag=tag, allowed_tools=CLAUDE_SUB_KHONG_TOOL,
                         model=_claude_api_model(model) or None)
     if not brain:
         _without_claude_settings(cli)
     cli.system_prompt_raw = bool(tiet_kiem)
-    if cli.system_prompt_raw:
+    if tiet_kiem:
         _raw_prompt_through_file(cli)
-    # no tool may run here (CLAUDE_SUB_KHONG_TOOL), yet Claude Code still sent every tool
-    # schema and the skill list: measured 27,665 input tokens for "chào em" on the fast path. "*"
-    # takes them all out of the request, tools added by future Claude Code versions included
-    # (measured: 183 input tokens). This path is chat only, so nothing is lost.
+    # No tool may run here (CLAUDE_SUB_KHONG_TOOL), but Claude Code still sent every tool schema and the skill
+    # list: 27,665 input tokens measured for "chào em" on the fast path. "*" strips them all, including tools
+    # future Claude Code versions add (183 input tokens measured). This path is chat only, so nothing is lost.
     cli.disallowed_tools = ["*"]
-    return _claude_sub_doc(cli, _claude_kem_anh(messages, _cli_do_sau(cli, reasoning, prompt)), model)
+    full_prompt = _claude_kem_anh(messages, _cli_do_sau(cli, reasoning, prompt))
+    return _claude_sub_doc(cli, full_prompt, model)
 
 
 def _claude_kem_anh(messages, prompt):
-    """Prompt cho engine Claude Code, kèm ẢNH của lượt nếu có: chuỗi khi không có ảnh (y như cũ), danh sách
-    khối Anthropic (ảnh trước, chữ sau) khi có. `claude_sdk_engine.query` nhận cả hai."""
-    _, imgs = vision_input.split_last_images(messages)
-    return vision_input.anthropic_blocks(prompt, imgs) if imgs else prompt
+    """Prompt for the Claude Code engine plus the turn's IMAGES: a plain string without images (as before), a list
+    of Anthropic blocks (images first, text after) with them. `claude_sdk_engine.query` accepts both."""
+    images = vision_input.split_last_images(messages)[1]
+    if not images:
+        return prompt
+    return vision_input.anthropic_blocks(prompt, images)
 
 
 def _antigravity_sub_stream(model, messages, reasoning="off", *, brain=None, tag="chat",
                             mode="suggest"):
-    """Gói Google qua Antigravity CLI cho đường CHAT-THUẦN của `_api_stream`.
+    """Google plan through Antigravity CLI for the CHAT-ONLY path of `_api_stream`.
 
-    Vì sao phải có: `_api_stream` là đường DÙNG CHUNG của bot chuyên trách, tóm tắt, đặt tiêu
-    đề - những chỗ chỉ cần một lượt chữ. Provider nào không có nhánh ở đó thì rơi xuống dòng
-    cuối `engine.anthropic_stream(key, ...)` với key rỗng, tức là hỏng câm. Đúng khuôn
-    `_claude_sub_stream` đã dựng cho gói Claude Code.
+    Why: `_api_stream` is the SHARED path for dedicated bots, summaries and titles, places that need one text turn.
+    A provider with no branch there drops to the last line `engine.anthropic_stream(key, ...)` with an empty key and
+    fails silently. Same shape as `_claude_sub_stream` for the Claude Code plan.
 
-    `mode="suggest"` mặc định là CỐ Ý: đường này không phải chỗ để một bot đang nói chuyện với
-    người lạ ghi file. Nơi cần quyền cao hơn thì truyền vào tường minh.
+    `mode="suggest"` by default ON PURPOSE: this is not where a bot talking to strangers should write files.
+    Callers that need more access pass it explicitly.
 
-    KHÔNG phải `async def`, y như `_claude_sub_stream`: nơi gọi làm `async for ev in
-    _api_stream(...)`, nên hàm phải TRẢ VỀ async generator chứ không phải là coroutine sinh ra
-    nó. Viết `async def` ở đây thì `async for` nhận một coroutine và ném TypeError giữa lượt.
+    NOT an `async def`, like `_claude_sub_stream`: callers do `async for ev in _api_stream(...)`, so this has to
+    RETURN an async generator rather than be a coroutine making one. As `async def`, `async for` would receive a
+    coroutine and raise TypeError mid-turn.
     """
-    sys_txt, prompt = _claude_sub_tach(messages)
-    g = antigravity_cli.AntigravityCLI(cwd=_brain_root(brain) if brain else None, tag=tag,
-                                       model=model or None, instructions=sys_txt)
-    g.mode = mode or "suggest"
+    system_text, prompt = _claude_sub_tach(messages)
+    agy = antigravity_cli.AntigravityCLI(cwd=_brain_root(brain) if brain else None, tag=tag,
+                                         model=model or None, instructions=system_text)
+    agy.mode = mode or "suggest"
     if brain:
-        _apply_antigravity_hub(g, _brain_root(brain), mode=mode)
-    # Dùng chung bộ dịch sự kiện với Gemini CLI: hai engine đã phát cùng một hợp đồng
-    # {tool_call, final, usage, error}, viết lại là hai bản dễ lệch nhau.
-    return _cli_sub_doc(g, _cli_do_sau_khac(g, antigravity_cli, reasoning, prompt), model)
+        _apply_antigravity_hub(agy, _brain_root(brain), mode=mode)
+    # Reuses the Gemini CLI event translator: both engines emit the same {tool_call, final, usage, error} contract,
+    # and two copies would drift apart.
+    return _cli_sub_doc(agy, _cli_do_sau_khac(agy, antigravity_cli, reasoning, prompt), model)
 
 
-# A customer bot answers on Antigravity CLI like on any other brain, held to the bot's own
-# access ON THAT SAME MODEL. Rule: a permission gap in one brain is closed on that brain; the
-# bot is never refused, nor moved to another model (docs/quy-uoc-dev.md). The layers, in agy_acp's docstring: only
-# `agy acp` (its MCP servers are set per session), the bot's own hub entry as "naota" and an empty server over every
-# server of agy's shared HOME config, permission requests rejected unless they call "naota", `--sandbox` in an empty
-# folder, and a tripwire that ends the turn on any native step. Set for the length of one narrow bot turn
-# (`_bot_turn_scope`), so every `_api_stream` call of that turn, borrowed eyes included, takes this path.
+# Customer bots answer on Antigravity CLI like on any other brain, limited to the bot's own access ON THAT SAME
+# MODEL. Rule: a permission gap in one brain is closed in that brain; the bot is never refused or moved to another
+# model (docs/quy-uoc-dev.md). The layers (see agy_acp's docstring): only `agy acp` (MCP servers set per session),
+# the bot's own hub entry as "naota" plus an empty server shadowing every server of agy's shared HOME config,
+# permission requests rejected unless they target "naota", `--sandbox` in an empty folder, and a tripwire ending
+# the turn on any native step. It is set for the span of one narrow bot turn (`_bot_turn_scope`), so every
+# `_api_stream` call in that turn, borrowed eyes included, goes this way.
 _AGY_BOT_TURN: contextvars.ContextVar = contextvars.ContextVar("agy_bot_turn", default=None)
 
 
 @contextlib.contextmanager
 def _bot_turn_scope(brain, chat_id):
-    """Marks the code inside as one customer bot turn of `brain` (see `_AGY_BOT_TURN`)."""
-    token = _AGY_BOT_TURN.set({"brain": brain, "tag": f"bot:{chat_id}"})
+    """Mark the enclosed code as a single customer-bot turn of `brain` (see `_AGY_BOT_TURN`)."""
+    marker = _AGY_BOT_TURN.set({"brain": brain, "tag": f"bot:{chat_id}"})
     try:
         yield
     finally:
-        _AGY_BOT_TURN.reset(token)
+        _AGY_BOT_TURN.reset(marker)
 
 
 def _agy_bot_cwd(tag) -> str:
-    """An empty folder of its own for one bot chat's Antigravity turn, emptied before each turn: no brain, no
-    `.agents` config, nothing a native step could read. Stable per chat, so agy does not collect a workspace per turn."""
-    p = Path(cfgmod.STATE_DIR) / "agy_bot_cwd" / hashlib.sha1(str(tag).encode("utf-8")).hexdigest()[:12]
+    """A private empty folder for one bot chat's Antigravity turn, wiped before each turn: no brain, no `.agents`
+    config, nothing a native step could read. The path is stable per chat so agy does not pile up workspaces."""
+    digest = hashlib.sha1(str(tag).encode("utf-8")).hexdigest()[:12]
+    folder = Path(cfgmod.STATE_DIR) / "agy_bot_cwd" / digest
     try:
-        if p.exists():
-            shutil.rmtree(p, ignore_errors=True)
-        p.mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        print(f"[antigravity bot] {p}: {type(e).__name__}: {e}", file=sys.stderr)
-    return str(p)
+        if folder.exists():
+            shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print(f"[antigravity bot] {folder}: {type(exc).__name__}: {exc}", file=sys.stderr)
+    return str(folder)
 
 
 def _agy_bot_hub_entry(brain, muc_quyen):
-    """The bot's own hub entry for agy_acp ("naota"): the bot's brain, its access level, X-Naota-Bot. None when the
-    bot has no tools this turn (no level, no brain, or the hub is off): agy_acp then passes a server with none."""
-    if not muc_quyen or muc_quyen not in chatbot_store.MUC_CO_TOOL or not brain or not _hub_enabled():
+    """The bot's own hub entry ("naota") for agy_acp: its brain, its access level and X-Naota-Bot. None when the bot
+    has no tools this turn (no level, no brain, or hub off), in which case agy_acp passes an empty server."""
+    has_tools = bool(muc_quyen) and muc_quyen in chatbot_store.MUC_CO_TOOL and bool(brain) and _hub_enabled()
+    if not has_tools:
         return None
-    headers = {"Authorization": f"Bearer {mcp_hub.hub_token()}", "X-Naota-Mode": muc_quyen,
-               "X-Naota-Vault": mcp_hub.vault_header_value(_brain_root(brain)), "X-Naota-Bot": "1"}
+    headers = {
+        "Authorization": f"Bearer {mcp_hub.hub_token()}",
+        "X-Naota-Mode": muc_quyen,
+        "X-Naota-Vault": mcp_hub.vault_header_value(_brain_root(brain)),
+        "X-Naota-Bot": "1",
+    }
     return antigravity_cli.hub_entry(mcp_hub.hub_url(), headers)
 
 
 def _agy_bot_rule(tools: bool, again: bool) -> str:
-    """Appended to a bot's instructions on Antigravity: the CLI's own tools are off and reaching for one ends the turn."""
-    head = ("Your previous attempt at this message reached for a tool you do not have here, so it was stopped and the "
-            "customer got nothing. " if again else "")
-    have = ("The only tools you may call are the ones of the MCP server named \"naota\"."
-            if tools else "You have no tools in this chat.")
-    return ("\n\n# === TOOLS IN THIS CHAT ===\n" + head + "You are answering a customer. Do not use any file, "
-            "terminal, browser, search or web tool of your own: they are switched off here, and reaching for one "
-            "ends the turn without an answer. " + have + " Answer from the documents and the conversation above.")
+    """Added to a bot's instructions on Antigravity: the CLI's own tools are off and using one ends the turn."""
+    parts = ["\n\n# === TOOLS IN THIS CHAT ===\n"]
+    if again:
+        parts.append("Your previous attempt at this message reached for a tool you do not have here, so it was "
+                     "stopped and the customer got nothing. ")
+    parts.append("You are answering a customer. Do not use any file, terminal, browser, search or web tool of your "
+                 "own: they are switched off here, and reaching for one ends the turn without an answer. ")
+    if tools:
+        parts.append("The only tools you may call are the ones of the MCP server named \"naota\".")
+    else:
+        parts.append("You have no tools in this chat.")
+    parts.append(" Answer from the documents and the conversation above.")
+    return "".join(parts)
 
 
-# How the owner's notice of a tripped Antigravity bot turn starts (`_agy_bot_tripped`), in both languages.
+# Opening words of the owner's notice for a tripped Antigravity bot turn (`_agy_bot_tripped`), Vietnamese/English.
 _AGY_TRIP_HEAD = ("Antigravity CLI dừng lượt này", "Antigravity CLI stopped this turn")
 
 
 def _agy_bot_tripped_notice(step: str, twice: bool = True) -> str:
-    """The owner's line when a bot turn on Antigravity reached for the CLI's own tools: on both tries, or on the only
-    one when the bot's own tools had already run (asking again would run them twice)."""
-    if twice:
+    """Owner's message when a bot turn on Antigravity reached for the CLI's own tools: on both attempts, or on the
+    only one when the bot's own tools had already run (a retry would run them a second time)."""
+    shown_step = step[:60]
+    head_vi, head_en = _AGY_TRIP_HEAD
+    if not twice:
         return localefmt.chu(
-            f"{_AGY_TRIP_HEAD[0]} hai lần vì model cố dùng công cụ riêng của CLI ({step[:60]}), thứ bot không được "
-            "dùng. Khách chưa nhận câu trả lời nào. Ghi rõ trong vai trò của Agent là chỉ trả lời từ tài liệu, rồi "
-            "nhắn thử lại.",
-            f"{_AGY_TRIP_HEAD[1]} twice because the model reached for the CLI's own tools ({step[:60]}), which the "
-            "bot may not use. The customer got no answer. Say in the Agent's role to answer only from its documents, "
-            "then try again.")
+            f"{head_vi} vì model cố dùng công cụ riêng của CLI ({shown_step}), thứ bot không được dùng, sau khi "
+            "đã dùng công cụ của bot. Naota không hỏi lại để công cụ đó không chạy hai lần. Khách chưa nhận câu trả lời "
+            "nào. Ghi rõ trong vai trò của Agent là chỉ trả lời từ tài liệu, rồi nhắn thử lại.",
+            f"{head_en} because the model reached for the CLI's own tools ({shown_step}), which the bot may not "
+            "use, after the bot's own tools had run. Naota does not ask again, so those tools do not run twice. The "
+            "customer got no answer. Say in the Agent's role to answer only from its documents, then try again.")
     return localefmt.chu(
-        f"{_AGY_TRIP_HEAD[0]} vì model cố dùng công cụ riêng của CLI ({step[:60]}), thứ bot không được dùng, sau khi "
-        "đã dùng công cụ của bot. Naota không hỏi lại để công cụ đó không chạy hai lần. Khách chưa nhận câu trả lời "
-        "nào. Ghi rõ trong vai trò của Agent là chỉ trả lời từ tài liệu, rồi nhắn thử lại.",
-        f"{_AGY_TRIP_HEAD[1]} because the model reached for the CLI's own tools ({step[:60]}), which the bot may not "
-        "use, after the bot's own tools had run. Naota does not ask again, so those tools do not run twice. The "
-        "customer got no answer. Say in the Agent's role to answer only from its documents, then try again.")
+        f"{head_vi} hai lần vì model cố dùng công cụ riêng của CLI ({shown_step}), thứ bot không được "
+        "dùng. Khách chưa nhận câu trả lời nào. Ghi rõ trong vai trò của Agent là chỉ trả lời từ tài liệu, rồi "
+        "nhắn thử lại.",
+        f"{head_en} twice because the model reached for the CLI's own tools ({shown_step}), which the "
+        "bot may not use. The customer got no answer. Say in the Agent's role to answer only from its documents, "
+        "then try again.")
 
 
 def _agy_bot_tripped(err) -> bool:
-    """`err` is the owner's notice of a tripped Antigravity bot turn (`_agy_bot_tripped_notice`)."""
-    t = str(err or "").lstrip("⚠ ").strip()
-    return t.startswith(_AGY_TRIP_HEAD)
+    """True when `err` is the owner's notice of a tripped Antigravity bot turn (`_agy_bot_tripped_notice`)."""
+    cleaned = str(err or "").lstrip("⚠ ").strip()
+    return cleaned.startswith(_AGY_TRIP_HEAD)
 
 
 async def _antigravity_bot_stream(model, messages, reasoning="off", *, brain=None, tag="bot", muc_quyen=None):
-    """A customer bot's turn on Antigravity CLI, the `_api_stream` contract.
+    """A customer bot turn on Antigravity CLI, following the `_api_stream` contract.
 
-    Same model the owner picked, held to the bot's access (`_AGY_BOT_TURN`). `muc_quyen` set: the bot's hub tools at
-    that level; None: no tools. The answer is held until the turn ends: a turn the tripwire stopped is dropped, text
-    and all, and asked again once on the same model with a firmer line. Stopped again, or stopped after a hub tool
-    already ran (asking again would run it twice, the rule of `engine.thu_lai_khi_tam_thoi`): the owner's notice.
+    Same model the owner chose, limited to the bot's access (`_AGY_BOT_TURN`). With `muc_quyen` the bot gets its hub
+    tools at that level; with None, no tools. The answer is buffered until the turn ends: a turn the tripwire
+    stopped is thrown away, text included, and asked once more on the same model with a stricter line. Stopped
+    again, or stopped after a hub tool already ran (a retry would run it twice, the rule of
+    `engine.thu_lai_khi_tam_thoi`): the owner's notice is returned instead.
     """
-    sys_txt, prompt = _claude_sub_tach(messages)
+    system_text, prompt = _claude_sub_tach(messages)
     hub = _agy_bot_hub_entry(brain, muc_quyen)
-    tripped = ""
-    for again in (False, True):
-        g = antigravity_cli.AntigravityCLI(cwd=_agy_bot_cwd(tag), tag=tag, model=model or None,
-                                           instructions=str(sys_txt or "") + _agy_bot_rule(hub is not None, again))
-        g.mode = "suggest"
-        g.bot_turn = True
-        g.hub_entry = hub
-        held = []
-        ran_tool = False
-        async for ev in _cli_sub_doc(g, _cli_do_sau_khac(g, antigravity_cli, reasoning, prompt), model):
-            if ev.get("type") in ("tool_call", "usage", "meta"):
-                ran_tool = ran_tool or ev.get("type") == "tool_call"
-                yield ev
-            else:
-                held.append(ev)
-        tripped = str(getattr(g, "bot_tripped", "") or "")
-        if not tripped:
-            for ev in held:
-                yield ev
+    trip_step = ""
+    for is_retry in (False, True):
+        agy = antigravity_cli.AntigravityCLI(
+            cwd=_agy_bot_cwd(tag), tag=tag, model=model or None,
+            instructions=str(system_text or "") + _agy_bot_rule(hub is not None, is_retry))
+        agy.mode = "suggest"
+        agy.bot_turn = True
+        agy.hub_entry = hub
+        buffered = []
+        used_tool = False
+        async for event in _cli_sub_doc(agy, _cli_do_sau_khac(agy, antigravity_cli, reasoning, prompt), model):
+            kind = event.get("type")
+            if kind not in ("tool_call", "usage", "meta"):
+                buffered.append(event)
+                continue
+            if kind == "tool_call":
+                used_tool = True
+            yield event
+        trip_step = str(getattr(agy, "bot_tripped", "") or "")
+        if not trip_step:
+            for event in buffered:
+                yield event
             return
-        if ran_tool:
-            yield {"type": "error", "content": _agy_bot_tripped_notice(tripped, twice=False)}
+        if used_tool:
+            yield {"type": "error", "content": _agy_bot_tripped_notice(trip_step, twice=False)}
             return
-    yield {"type": "error", "content": _agy_bot_tripped_notice(tripped)}
+    yield {"type": "error", "content": _agy_bot_tripped_notice(trip_step)}
 
 
 def _grok_sub_stream(model, messages, reasoning="off", *, brain=None, tag="chat",
                      mode="suggest"):
-    """Gói SuperGrok / X Premium+ (Grok Build CLI) cho đường CHAT-THUẦN của `_api_stream`.
+    """SuperGrok / X Premium+ plan (Grok Build CLI) for the CHAT-ONLY path of `_api_stream`.
 
-    Cùng lý do tồn tại với `_antigravity_sub_stream`: provider nào không có nhánh ở
-    `_api_stream` sẽ rơi xuống `engine.anthropic_stream(key="")` và hỏng câm. KHÔNG phải
-    `async def` - xem chú thích dài ở `_antigravity_sub_stream`.
+    Same reason as `_antigravity_sub_stream`: a provider with no branch in `_api_stream` drops to
+    `engine.anthropic_stream(key="")` and fails silently. NOT an `async def`, see the long note on
+    `_antigravity_sub_stream`.
     """
-    sys_txt, prompt = _claude_sub_tach(messages)
-    g = grok_cli.GrokCLI(cwd=_brain_root(brain) if brain else None, tag=tag,
-                         model=model or None, instructions=sys_txt)
-    g.mode = mode or "suggest"
+    system_text, prompt = _claude_sub_tach(messages)
+    grok = grok_cli.GrokCLI(cwd=_brain_root(brain) if brain else None, tag=tag,
+                            model=model or None, instructions=system_text)
+    grok.mode = mode or "suggest"
     if brain:
-        _apply_grok_hub(g, _brain_root(brain), mode=mode)
-    # Dùng chung bộ dịch sự kiện với Gemini/Antigravity: ba engine đã phát cùng một hợp đồng
-    # {tool_call, final, usage, error}, viết lại là ba bản dễ lệch nhau.
-    return _cli_sub_doc(g, _cli_do_sau_khac(g, grok_cli, reasoning, prompt), model)
+        _apply_grok_hub(grok, _brain_root(brain), mode=mode)
+    # Shares the event translator with Gemini/Antigravity: all three emit the same {tool_call, final, usage, error}
+    # contract, and separate copies would drift.
+    return _cli_sub_doc(grok, _cli_do_sau_khac(grok, grok_cli, reasoning, prompt), model)
 
 
 async def _cli_sub_doc(g, prompt, model):
-    """Một lượt engine CLI (Antigravity hoặc Grok) -> hợp đồng sự kiện của `_api_stream`.
+    """One CLI engine turn (Antigravity or Grok) translated into the `_api_stream` event contract.
 
-    Dùng chung được vì hai engine đã phát cùng một hợp đồng {tool_call, final, usage, error};
-    viết lại là hai bản dễ lệch nhau.
+    One translator serves both because the engines emit the same {tool_call, final, usage, error} contract; two
+    copies would drift apart.
 
-    The engines' `delta` pieces go out as `text` as they come, the way
-    `_claude_sub_doc` streams Claude Code. Before, this path dropped them and even a one-line
-    answer appeared only once the CLI had exited. `final` then only adds what the pieces did not
-    carry (a warning the engine appends at the end), never the whole answer a second time."""
+    `delta` pieces are forwarded as `text` as they arrive, the way `_claude_sub_doc` streams Claude Code. This
+    path used to drop them, so even a one-line answer only showed once the CLI exited. `final` then adds only what
+    the pieces did not carry (a warning the engine appends at the end), never the whole answer again."""
     yield {"type": "meta", "model": model}
-    streamed = ""
-    async for ev in g.query(prompt):
-        et = ev.get("type")
-        if et == "delta":
-            txt = ev.get("content") or ""
-            if txt:
-                streamed += txt
-                yield {"type": "text", "content": txt}
-        elif et == "final":
-            txt = ev.get("content") or ""
-            if txt and not streamed:
-                yield {"type": "text", "content": txt}
-            elif txt:
-                shown = streamed.strip()
-                if txt.startswith(shown) and txt[len(shown):].strip():
-                    yield {"type": "text", "content": txt[len(shown):]}
-        elif et == "tool_call":
-            yield {"type": "tool_call", "tool": ev.get("name") or "",
-                   "detail": tool_label.chi_tiet(ev), **turn_plan.fields(ev),
-                   "content": f"⚙ {ev.get('name') or 'tool'}"}
-        elif et == "usage":
-            yield {"type": "usage", "input": int(ev.get("input_tokens") or 0),
-                   "output": int(ev.get("output_tokens") or 0)}
-        elif et == "error":
-            yield {"type": "error", "content": str(ev.get("content") or localefmt.chu("lỗi không rõ", "unknown error"))}
+    shown = ""
+    async for event in g.query(prompt):
+        kind = event.get("type")
+        if kind == "delta":
+            chunk = event.get("content") or ""
+            if chunk:
+                shown += chunk
+                yield {"type": "text", "content": chunk}
+        elif kind == "final":
+            whole = event.get("content") or ""
+            if not whole:
+                continue
+            if not shown:
+                yield {"type": "text", "content": whole}
+                continue
+            prefix = shown.strip()
+            tail = whole[len(prefix):]
+            if whole.startswith(prefix) and tail.strip():
+                yield {"type": "text", "content": tail}
+        elif kind == "tool_call":
+            yield {"type": "tool_call", "tool": event.get("name") or "", "detail": tool_label.chi_tiet(event),
+                   **turn_plan.fields(event), "content": f"⚙ {event.get('name') or 'tool'}"}
+        elif kind == "usage":
+            yield {"type": "usage", "input": int(event.get("input_tokens") or 0),
+                   "output": int(event.get("output_tokens") or 0)}
+        elif kind == "error":
+            fallback = localefmt.chu("lỗi không rõ", "unknown error")
+            yield {"type": "error", "content": str(event.get("content") or fallback)}
 
 
-# Tool NATIVE của Claude Code mà bot chuyên trách TUYỆT ĐỐI không được chạm, ở mọi mức quyền.
-# Bot phục vụ người lạ nhắn tới, nên "chạy được lệnh máy" là một hạng rủi ro khác hẳn phần còn
-# lại của Naota. Allowlist bên dưới đã đủ chặn (mọi tool ngoài list bị `can_use_tool` từ chối
-# per-call); danh sách này là lớp thứ hai, để một hôm nào đó allowlist bị nới thì đây vẫn giữ.
+# Claude Code NATIVE tools a dedicated bot must NEVER touch, at any access level. A bot serves strangers, so
+# "can run commands on the machine" is a whole different class of risk from the rest of Naota. The allowlist
+# below already blocks them (`can_use_tool` refuses anything not listed, call by call); this list is the second
+# layer, still holding if the allowlist is ever loosened.
 BOT_CAM_NATIVE = ["Bash", "BashOutput", "KillShell", "WebFetch", "WebSearch", "Task",
                   "Write", "Edit", "NotebookEdit", "Read", "Glob", "Grep"]
 
 
 def _bare_claude_cwd() -> str:
-    """An empty folder of Naota's own for a Claude Code turn that needs no files: not a git repo, no
-    CLAUDE.md. A customer bot's turn used to run in the server's own folder (the install, a git clone with Naota's
-    CLAUDE.md), and on its first message a bot answered as a coding assistant offering to work in the install folder."""
-    p = Path(cfgmod.STATE_DIR) / "claude_sub_cwd"
+    """Naota's own empty folder for Claude Code turns that need no files: not a git repo, no CLAUDE.md. A customer
+    bot turn used to run in the server folder (the install, a git clone holding Naota's CLAUDE.md), and on its first
+    message the bot replied like a coding assistant offering to work inside the install folder."""
+    folder = Path(cfgmod.STATE_DIR) / "claude_sub_cwd"
     try:
-        p.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
     except OSError:
         pass
-    return str(p)
+    return str(folder)
 
 
 def _without_claude_settings(cli):
-    """Load no settings from disk for this run (`setting_sources=[]`). With an allowlist the SDK options
-    leave the key out, and the SDK reads a missing key as "every source": the folder's CLAUDE.md, the owner's user
-    settings and skills. A customer bot turn and a no-tool shortcut need none of them. Wraps this engine's options only
-    (claude_sdk_engine.py is pinned), after any account wrapper `claude_engine` put on it."""
-    orig = cli._options
+    """Make this run load no settings from disk (`setting_sources=[]`). With an allowlist the SDK options omit the
+    key, and the SDK reads a missing key as "every source": the folder's CLAUDE.md, the owner's user settings and
+    skills. Customer bot turns and tool-less shortcuts need none of them. Only this engine's options are wrapped
+    (claude_sdk_engine.py is pinned), on top of any account wrapper `claude_engine` added."""
+    inner_options = cli._options
 
-    def _options(*a, **k):
-        o = orig(*a, **k)
+    def options_without_settings(*args, **kwargs):
+        built = inner_options(*args, **kwargs)
         try:
-            o.setting_sources = []
-        except Exception:  # noqa: BLE001 - an SDK without the field loads what it always did
+            built.setting_sources = []
+        except Exception:  # noqa: BLE001 - an SDK lacking the field keeps its usual behaviour
             pass
-        return o
-    cli._options = _options
+        return built
+
+    cli._options = options_without_settings
     return cli
 
 
 def _claude_sub_stream_tools(model, messages, reasoning="off", *, brain=None, tag="bot",
                             mode="full"):
-    """Gói Claude Code CÓ tool, cho bot chuyên trách - thay `anthropic_chat_with_mcp(oauth_token=)`.
+    """Claude Code plan WITH tools, for dedicated bots; replaces `anthropic_chat_with_mcp(oauth_token=)`.
 
-    Đường cũ an toàn nhờ MỘT sự thật kiến trúc: không engine nào của bot mở CLI, nên không con
-    nào có tool native, nên không con nào trèo ra khỏi brain của bot được. Mở engine Claude
-    Code là MẤT sự thật đó. Nó được dựng lại ở đây bằng bốn lớp tường minh, và cả bốn đều cần:
+    The old path was safe thanks to ONE architectural fact: no bot engine opened a CLI, so none had native tools,
+    so none could climb out of the bot's brain. Running the Claude Code engine LOSES that fact, so it is rebuilt
+    here with four explicit layers, all of them needed:
 
-    1. `allowed_tools` chỉ có `mcp__naota` → cổng `can_use_tool` TỪ CHỐI mọi tool khác từng lần
-       gọi, kể cả Bash/Read/Write builtin của Claude Code.
-    2. `BOT_CAM_NATIVE` chặn thẳng nhóm native, phòng khi lớp 1 bị nới sau này.
-    3. Config hub mang X-Naota-Vault = brain CỦA BOT → tool file đi qua `_safe_path` của đúng
-       brain đó. Thiếu nó thì hub không cấp nhóm tool file (mặc định của đường Claude), và bot
-       mức Được ghi mất khả năng ghi - vì lớp 1 đã chặn Write native rồi.
-    4. `mcp_strict` → không nạp MCP ambient của máy chủ, tức bot không thấy connector của chủ.
+    1. `allowed_tools` holds only `mcp__naota`, so the `can_use_tool` gate REFUSES every other tool per call,
+       Claude Code's built-in Bash/Read/Write included.
+    2. `BOT_CAM_NATIVE` blocks the native group outright, in case layer 1 is loosened later.
+    3. The hub config carries X-Naota-Vault = the BOT's brain, so file tools go through `_safe_path` of that brain.
+       Without it the hub withholds file tools (the Claude default), and a bot at the Can-write level could not
+       write at all, since layer 1 already blocks native Write.
+    4. `mcp_strict` keeps the server's ambient MCP out, so the bot never sees the owner's connectors.
 
-    Cố ý KHÔNG dùng `_apply_mcp`: hàm đó gắn config hub DÙNG CHUNG không mang brain, đúng cho
-    chat của chủ (Claude có tool file native nên hub bỏ nhóm file đi cho khỏi trùng) nhưng sai
-    cho ca này. Đây là chỗ duy nhất cần cấu hình riêng, nên nó viết thẳng ra chứ không nới hàm
-    dùng chung của mọi đường Claude.
+    `_apply_mcp` is deliberately NOT used: it attaches the SHARED hub config without a brain, right for the owner's
+    chat (Claude has native file tools, so the hub drops its file group to avoid duplicates) but wrong here. This
+    is the only place needing its own config, so it is spelled out rather than loosening the shared helper used by
+    every Claude path.
     """
-    sys_txt, prompt = _claude_sub_tach(messages)
-    vault = _brain_root(brain) if brain else None
-    # A customer bot never runs in the owner's folder or loads its CLAUDE.md, settings or skills. Its file
-    # tools reach the bot's brain through the hub (X-Naota-Vault below), not through the working folder.
-    cli = claude_engine(system_prompt=sys_txt, cwd=_bare_claude_cwd(), tag=tag,
-                        allowed_tools=list(mcp_hub.allow_patterns()),
-                        model=_claude_api_model(model) or None)
+    system_text, prompt = _claude_sub_tach(messages)
+    bot_vault = _brain_root(brain) if brain else None
+    # A customer bot never runs in the owner's folder or loads its CLAUDE.md, settings or skills. Its file tools
+    # reach the bot's brain via the hub (X-Naota-Vault below), not via the working folder.
+    cli = claude_engine(system_prompt=system_text, cwd=_bare_claude_cwd(), tag=tag,
+                        allowed_tools=list(mcp_hub.allow_patterns()), model=_claude_api_model(model) or None)
     _without_claude_settings(cli)
-    cli.naota_mode = mode
-    cli.naota_vault = vault
-    cli.mcp_config = mcp_hub.claude_config_path(mode, vault_root=vault, bot=True)
+    cli.naota_mode, cli.naota_vault = mode, bot_vault
+    cli.mcp_config = mcp_hub.claude_config_path(mode, vault_root=bot_vault, bot=True)
     cli.mcp_strict = cli.mcp_config is not None
-    # Lớp hai cho OWNER_ONLY_TOOLS: hub đã giấu nhờ header X-Naota-Bot, chặn thêm ở đây phòng hub đổi.
-    cli.disallowed_tools = (list(BOT_CAM_NATIVE) + ["Skill", "SlashCommand"]
-                            + [f"mcp__naota__{t}" for t in sorted(mcp_hub.OWNER_ONLY_TOOLS)])
-    return _claude_sub_doc(cli, _claude_kem_anh(messages, _cli_do_sau(cli, reasoning, prompt)), model)
+    # Second layer for OWNER_ONLY_TOOLS: the hub already hides them for X-Naota-Bot, blocked here too in case the
+    # hub changes.
+    owner_only = ["mcp__naota__" + name for name in sorted(mcp_hub.OWNER_ONLY_TOOLS)]
+    cli.disallowed_tools = [*BOT_CAM_NATIVE, "Skill", "SlashCommand", *owner_only]
+    full_prompt = _claude_kem_anh(messages, _cli_do_sau(cli, reasoning, prompt))
+    return _claude_sub_doc(cli, full_prompt, model)
+
+
+# Tool-less API providers that map one-to-one onto an `engine.<name>` streaming function.
+_PLAIN_STREAMS = {
+    "openrouter": "openrouter_stream",
+    "openai": "openai_stream",
+    "gemini": "gemini_stream",
+    "groq": "groq_stream",
+    "deepseek": "deepseek_stream",
+    "ollama": "ollama_stream",
+    "ollama-local": "ollama_local_stream",
+    "openai-compat": "openai_compat_stream",
+    "anthropic-compat": "anthropic_compat_stream",
+    "muse": "muse_stream",
+}
 
 
 def _api_stream_goc(prov, key, model, messages, reasoning="off"):
-    """Chọn generator stream theo provider api-kind. reasoning=off|low|medium|high."""
-    if prov == "openrouter":
-        return engine.openrouter_stream(key, model, messages, reasoning)
-    if prov == "openai":
-        return engine.openai_stream(key, model, messages, reasoning)
-    if prov == "gemini":
-        return engine.gemini_stream(key, model, messages, reasoning)
-    if prov == "groq":
-        return engine.groq_stream(key, model, messages, reasoning)
-    if prov == "deepseek":
-        return engine.deepseek_stream(key, model, messages, reasoning)
-    if prov == "ollama":
-        return engine.ollama_stream(key, model, messages, reasoning)
-    if prov == "ollama-local":
-        return engine.ollama_local_stream(key, model, messages, reasoning)
-    if prov == "openai-compat":
-        return engine.openai_compat_stream(key, model, messages, reasoning)
-    if prov == "anthropic-compat":
-        return engine.anthropic_compat_stream(key, model, messages, reasoning)
-    if prov == "muse":
-        return engine.muse_stream(key, model, messages, reasoning)
+    """Pick the streaming generator for an api-kind provider. reasoning=off|low|medium|high."""
+    stream_name = _PLAIN_STREAMS.get(prov)
+    if stream_name:
+        return getattr(engine, stream_name)(key, model, messages, reasoning)
     if prov == "openai-oauth":
         creds = openai_oauth.valid_creds() or {}
         return engine.openai_responses_stream(creds.get("access_token", ""), creds.get("account_id", ""),
                                               _codex_safe_model(model), messages, reasoning)
     if prov == "antigravity-cli":
-        bot = _AGY_BOT_TURN.get()
-        if bot is not None:
-            # Inside a customer bot's turn, Antigravity answers in its isolated ACP session, with no tools.
-            return _antigravity_bot_stream(model, messages, reasoning, **bot)
-        return _antigravity_sub_stream(model, messages, reasoning)
+        bot_turn = _AGY_BOT_TURN.get()
+        if bot_turn is None:
+            return _antigravity_sub_stream(model, messages, reasoning)
+        # Inside a customer bot turn Antigravity answers in its isolated ACP session, without tools.
+        return _antigravity_bot_stream(model, messages, reasoning, **bot_turn)
     if prov == "grok-cli":
         return _grok_sub_stream(model, messages, reasoning)
     if prov == "anthropic-cli":
-        # Gói Claude Code đi qua chính binary `claude`, KHÔNG tự dựng request tới
-        # api.anthropic.com bằng token của người dùng nữa (xem claude_auth.py). Vẫn không có
-        # tool nào ở đường này, đúng hợp đồng cũ. `tiet_kiem` giữ được mức Siêu tiết kiệm.
+        # The Claude Code plan runs through the real `claude` binary; Naota no longer builds requests to
+        # api.anthropic.com with the user's token (see claude_auth.py). Still no tools on this path, as before;
+        # `tiet_kiem` keeps the Super saving level.
         return _claude_sub_stream(model, messages, reasoning, tiet_kiem=True)
     return engine.anthropic_stream(key, model, messages, reasoning)
 
 
-# Cửa sổ lịch sử chat cho engine API (openrouter/openai/anthropic-api). Mỗi lượt
-# resend TOÀN BỘ history → phiên dài phình vô hạn. Cửa sổ + logic nén nằm ở compaction.py:
-# phần cũ rơi khỏi cửa sổ được TÓM TẮT (chạy nền) thay vì cắt bỏ mất trí nhớ như trước.
+# History window for API engines (openrouter/openai/anthropic-api). Each turn resends the FULL history, so a long
+# session would grow without bound. The window and the compaction logic live in compaction.py: what slides out is
+# SUMMARISED in the background instead of being cut off and forgotten.
 _trim_history = compaction.trim_history
 
 
 def _hub_enabled():
-    """Hub MCP bật (mặc định) → mọi engine đấu 1 điểm; tắt qua settings mcp.hub=false (fallback cũ)."""
-    return bool(cfgmod.read_settings().get("mcp", {}).get("hub", True))
+    """MCP hub on (the default): every engine plugs into one point. `mcp.hub=false` in settings turns it off."""
+    mcp_settings = cfgmod.read_settings().get("mcp", {})
+    return bool(mcp_settings.get("hub", True))
 
 
-# Provider engine API được nạp công cụ của hub ở `_api_stream_mcp`. Mọi provider có nhánh `*_chat_with_mcp` trong `_vong_tool`
-# PHẢI có tên ở đây: thiếu là danh sách tool rỗng, nhánh có tool không bao giờ chạy và model chỉ chat chay. Ollama máy nhà
-# (`ollama-local`) từng bị sót đúng như vậy từ lúc có nhánh của nó (ca thật trên Mac: "model báo không có
-# quyền tool", không đọc được file, không gọi được MCP).
+# API providers that get the hub's tools in `_api_stream_mcp`. Every provider with a `*_chat_with_mcp` branch there
+# MUST be listed: a missing name means an empty tool list, the tool branch never runs and the model can only chat.
+# Home Ollama (`ollama-local`) was missed exactly like that from the day its branch appeared (a real case on a Mac:
+# "the model says it has no tool permission", could not read files or call MCP).
 _API_TOOL_PROVIDERS = ("openrouter", "openai", "anthropic-api", "gemini", "groq", "deepseek", "ollama",
                        "ollama-local", "openai-compat", "anthropic-compat", "muse")
 
 
 def _coding_ctx_luot(row, brain=None, sid="", chat_id=""):
-    """Ngữ cảnh làm việc của một lượt chat CỦA CHỦ: thư mục làm việc, mức quyền, kênh báo về.
+    """Working context of one OWNER chat turn: working folders, access level, where to report.
 
-    Trước đây chỉ có ở trang Coding. MỌI khung chat của chủ đều có, theo nguyên tắc
-    ("mọi chỗ đều phải có các chức năng như nhau ở mọi khung chat"):
+    This used to exist only on the Coding page. Every owner chat gets it now, by the rule "mọi chỗ đều phải có các
+    chức năng như nhau ở mọi khung chat":
 
-      - Phiên trang Coding: thư mục của phiên, mức quyền theo chip (như trước).
-      - Mọi phiên khác (khung chat thường, trang trợ lý, Telegram của chủ): thư mục đã ghim của
-        phiên nếu có, rồi tới gốc brain; mức quyền `full` như khung chat thường xưa
-        nay (lượt /plan vẫn bị hạ xuống suggest ở trần của hub).
+      - a Coding page session: the session's folder and the level from its chip (unchanged);
+      - any other session (normal chat, assistant page, owner's Telegram): the session's pinned folders if any,
+        then the brain root; level `full`, like normal chat always had (a /plan turn is still lowered to suggest
+        at the hub's ceiling).
 
-    Trả None khi không biết phiên nào (không có chỗ giữ trạng thái terminal). Chỗ gọi KHÔNG được
-    truyền vào đây lượt của bot nói chuyện với khách: terminal không bao giờ thuộc về người lạ.
+    Returns None when the session is unknown (nowhere to keep terminal state). Callers must NEVER pass a bot turn
+    talking to a customer: the terminal never belongs to a stranger.
     """
     try:
         import coding_ctx
-        if row and str(row.get("channel") or "").startswith("coding:"):
-            ctx = coding_ctx.for_session(row.get("id") or "")
-            if ctx.active:
-                return dataclasses.replace(ctx, chat_id=chat_id or f"{WEB_CHAT_PREFIX}{ctx.session_id}")
-            # Phiên Coding chưa gắn thư mục: làm việc ở gốc brain như khung chat thường.
-        sid = str(sid or (row or {}).get("id") or "").strip()
-        if not sid:
+        on_coding_page = bool(row) and str(row.get("channel") or "").startswith("coding:")
+        if on_coding_page:
+            page_ctx = coding_ctx.for_session(row.get("id") or "")
+            if page_ctx.active:
+                return dataclasses.replace(page_ctx, chat_id=chat_id or f"{WEB_CHAT_PREFIX}{page_ctx.session_id}")
+            # A Coding session without a folder works at the brain root, like normal chat.
+        session_id = str(sid or (row or {}).get("id") or "").strip()
+        if not session_id:
             return None
-        goc = []
+        roots = []
         try:
-            cwd = coding_store.cwd_cua_phien(sid)
-            if cwd:
-                goc.append(str(Path(cwd).resolve()))
-            for r in (coding_store.thu_muc_cua_phien(sid) or []):
-                d = str((r or {}).get("lam_viec") or (r or {}).get("duong_dan") or "")
-                if d and Path(d).is_dir() and str(Path(d).resolve()) not in goc:
-                    goc.append(str(Path(d).resolve()))
+            pinned_cwd = coding_store.cwd_cua_phien(session_id)
+            if pinned_cwd:
+                roots.append(str(Path(pinned_cwd).resolve()))
+            for entry in coding_store.thu_muc_cua_phien(session_id) or []:
+                entry = entry or {}
+                folder = str(entry.get("lam_viec") or entry.get("duong_dan") or "")
+                if not folder or not Path(folder).is_dir():
+                    continue
+                resolved = str(Path(folder).resolve())
+                if resolved not in roots:
+                    roots.append(resolved)
         except Exception:
             pass
-        br = str(Path(_brain_root(brain)).resolve())
-        if br not in goc:
-            goc.append(br)
-        quyen = "full"
-        if row and str(row.get("channel") or "").startswith("coding:"):
-            quyen = coding_store.muc_quyen_cua_phien(sid) or coding_store.MUC_QUYEN_MAC_DINH
+        brain_dir = str(Path(_brain_root(brain)).resolve())
+        if brain_dir not in roots:
+            roots.append(brain_dir)
+        level = "full"
+        if on_coding_page:
+            level = coding_store.muc_quyen_cua_phien(session_id) or coding_store.MUC_QUYEN_MAC_DINH
         return coding_ctx.CodingToolContext(
-            session_id=sid, workspace_root=goc[0], workspace_roots=tuple(goc), permission_mode=quyen,
-            chat_id=chat_id or f"{WEB_CHAT_PREFIX}{sid}")
-    except Exception as e:
-        print(f"[coding ctx] {type(e).__name__}: {e}", file=sys.stderr)
+            session_id=session_id, workspace_root=roots[0], workspace_roots=tuple(roots), permission_mode=level,
+            chat_id=chat_id or f"{WEB_CHAT_PREFIX}{session_id}")
+    except Exception as exc:
+        print(f"[coding ctx] {type(exc).__name__}: {exc}", file=sys.stderr)
     return None
+
+
+# Providers whose hub tool loop is retried on a transient failure (until the first tool runs). Home Ollama is not:
+# its loop runs once.
+_RETRIED_TOOL_LOOPS = ("openrouter", "openai", "anthropic-api", "anthropic-compat", "gemini", "groq", "deepseek",
+                       "ollama", "openai-compat", "muse")
 
 
 async def _api_stream_mcp(prov, key, model, messages, reasoning="off", brain=None,
                           force_lazy=False, mode="full", coding_row=None, owner_sid="", owner_chat=""):
-    """Model API/OAuth dùng MCP của Naota qua HUB: đa tài khoản + quyền + audit + builtin tools
-    (file vault, use_skill) → engine API cũng là agent thực thụ. anthropic-api giờ CÓ tool loop.
-    ChatGPT OAuth ở các kênh tương tác đi qua Codex CLI native MCP, không dùng fallback này.
+    """API/OAuth models use Naota's MCP through the HUB: several accounts, permissions, audit and built-in tools
+    (vault files, use_skill), so an API engine is a real agent too. anthropic-api now HAS a tool loop. ChatGPT OAuth
+    on interactive channels goes through Codex CLI's native MCP and does not use this fallback.
 
-    `coding_row`, `owner_sid` / `owner_chat`: lượt chat CỦA CHỦ. Hub nhận thư
-    mục làm việc và mức quyền (xem `_coding_ctx_luot`): tool file chạm được vào thư mục đó, mức
-    Toàn quyền có terminal thật, có mốc khôi phục, và vòng tool có trần riêng. Lượt không truyền
-    gì (bot của khách, việc nền) giữ nguyên hộp công cụ cũ."""
+    `coding_row`, `owner_sid` / `owner_chat`: an OWNER chat turn. The hub gets the working folders and access level
+    (see `_coding_ctx_luot`): file tools reach those folders, Full access gets a real terminal and restore points,
+    and the tool loop has its own ceiling. Turns passing none of these (customer bots, background work) keep the
+    old toolbox."""
     tools, route = [], {}
     inventory_tools, inventory_route = [], {}
-    _cctx = (_coding_ctx_luot(coding_row, brain, owner_sid, owner_chat)
-             if prov in _API_TOOL_PROVIDERS and (coding_row or owner_sid) else None)
-    if _cctx is not None:
+    wants_tools = prov in _API_TOOL_PROVIDERS
+    owner_turn = bool(coding_row or owner_sid)
+    work_ctx = _coding_ctx_luot(coding_row, brain, owner_sid, owner_chat) if wants_tools and owner_turn else None
+    if work_ctx is not None:
         try:
             import coding_checkpoint
-            coding_checkpoint.luot_moi(_cctx.session_id)
+            coding_checkpoint.luot_moi(work_ctx.session_id)
         except Exception:
             pass
-    if prov in _API_TOOL_PROVIDERS:
+    if wants_tools:
         try:
             if _hub_enabled():
-                vault_root = _brain_root(brain) if brain else None
-                # staging=True: đây là đường chat của CHỦ (dashboard + Telegram của chủ), tức
-                # đúng nơi người dùng đính kèm/dán file. Cho naota_read_file với tới vùng nhận
-                # file của khung chat, nếu không thì khối "[File đính kèm để ĐỌC…]" mà chính
-                # dashboard chèn vào câu hỏi là một lời hứa engine API không giữ nổi. Bot
-                # chuyên trách dựng tool ở chỗ khác và KHÔNG truyền cờ này - khách lạ vẫn chỉ
-                # thấy brain của bot.
-                tools, route = await mcp_hub.discover_all(
-                    mode, vault_root=vault_root, force_lazy=force_lazy, staging=True,
-                    workspace_root=list(_cctx.workspace_roots) if _cctx is not None else None,
-                    coding_ctx_cua_phien=_cctx,
-                )
-                inventory_tools, inventory_route = mcp_hub.registry_inventory(
-                    mode, vault_root=vault_root, force_lazy=force_lazy, staging=True,
-                    workspace_root=list(_cctx.workspace_roots) if _cctx is not None else None,
-                    coding_ctx_cua_phien=_cctx)
+                # staging=True: this is the OWNER's chat path (dashboard and owner Telegram), exactly where files
+                # get attached or pasted. naota_read_file must reach the chat's upload area, or the "[File đính
+                # kèm để ĐỌC…]" block the dashboard inserts would be a promise the API engine cannot keep.
+                # Dedicated bots build their tools elsewhere and never pass this flag, so strangers still only
+                # see the bot's brain.
+                hub_options = dict(
+                    vault_root=_brain_root(brain) if brain else None, force_lazy=force_lazy, staging=True,
+                    workspace_root=list(work_ctx.workspace_roots) if work_ctx is not None else None,
+                    coding_ctx_cua_phien=work_ctx)
+                tools, route = await mcp_hub.discover_all(mode, **hub_options)
+                inventory_tools, inventory_route = mcp_hub.registry_inventory(mode, **hub_options)
             else:
                 servers = mcp_store.servers_for_client()
                 if servers:
                     tools, route = await mcp_client.discover(servers)
                     inventory_tools, inventory_route = tools, route
-        except Exception as e:
-            print(f"[mcp discover] {e}", file=__import__('sys').stderr)
-        # The owner's chat turn gets naota_plan (plan_tool.py): the checklist Claude Code, Codex and Grok keep with their
-        # own tools, drawn as the plan card. Not for a customer bot or a background job (no chat to draw in).
-        if (owner_sid or coding_row) and tools:
+        except Exception as exc:
+            print(f"[mcp discover] {exc}", file=sys.stderr)
+        # Owner chat turns also get naota_plan (plan_tool.py), the checklist Claude Code, Codex and Grok keep with
+        # their own tools, drawn as the plan card. Not for customer bots or background jobs (no chat to draw in).
+        if owner_turn and tools:
             try:
                 import plan_tool
                 if plan_tool.enabled(cfgmod.read_settings()):
-                    tools, route = list(tools), dict(route)   # the hub's lists are cached and shared: copy first
+                    tools, route = list(tools), dict(route)  # the hub's lists are cached and shared: copy first
                     plan_tool.add_to(tools, route)
-            except Exception as e:  # noqa: BLE001
-                print(f"[plan tool] {type(e).__name__}: {e}", file=sys.stderr)
-    # Phase 0-1: chỉ đo metadata payload sau khi đã biết tool schema thật. Không lưu content,
-    # không chặn quota và không thay danh sách tool. ContextVar giữ trace riêng từng asyncio task.
-    _trace = context_runtime.current_trace()
-    if _trace:
-        _CONTEXT_RUNTIME.set_route(_trace, prov, model or "?")
-        _CONTEXT_RUNTIME.observe_payload(
-            _trace, messages, tools, provider=prov, model=model or "?")
-        _schedule_registry_shadow(
-            _trace, brain, inventory_tools or tools, inventory_route or route,
-            _last_user_text(messages), prov, model or "?", kind="api",
-        )
-    def _boc(gen):
-        # Phiên Coding: mọi vòng bên trong chạy với trần vòng và trần kết quả tool của
-        # Coding. Generator chưa chạy dòng nào cho tới khi được lặp, nên bọc sau khi tạo vẫn đúng.
-        return engine.chay_trong_phien_coding(lambda: gen) if _cctx is not None else gen
+            except Exception as exc:  # noqa: BLE001
+                print(f"[plan tool] {type(exc).__name__}: {exc}", file=sys.stderr)
+    # Phase 0-1: only measure payload metadata once the real tool schemas are known. No content is stored, quota is
+    # not enforced and the tool list is left alone. The ContextVar keeps each asyncio task's trace separate.
+    trace = context_runtime.current_trace()
+    if trace:
+        shown_model = model or "?"
+        _CONTEXT_RUNTIME.set_route(trace, prov, shown_model)
+        _CONTEXT_RUNTIME.observe_payload(trace, messages, tools, provider=prov, model=shown_model)
+        _schedule_registry_shadow(trace, brain, inventory_tools or tools, inventory_route or route,
+                                  _last_user_text(messages), prov, shown_model, kind="api")
+    if not tools or (prov != "ollama-local" and prov not in _RETRIED_TOOL_LOOPS):
+        return _api_stream(prov, key, model, messages, reasoning)
+    loop_args = (key, model, messages, reasoning, tools, route)
 
-    if tools:
-        # Vòng tool cũng được chạy lại khi gãy tạm thời, nhưng chỉ tới khi nó chạy tool ĐẦU
-        # TIÊN: từ đó trở đi lượt này đã để lại dấu vết ngoài đời (ghi file, gửi tin, đặt
-        # lịch) và chạy lại là làm hai lần. Điều kiện đó do `thu_lai_khi_tam_thoi` giữ.
-        def _vong_tool():
-            if prov == "openrouter":
-                return engine.openrouter_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            if prov == "openai":
-                return engine.openai_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            if prov == "anthropic-api":
-                return engine.anthropic_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            if prov == "gemini":
-                return engine.gemini_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            if prov == "groq":
-                return engine.groq_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            if prov == "deepseek":
-                return engine.deepseek_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            if prov == "openai-compat":
-                return engine.openai_compat_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            if prov == "anthropic-compat":
-                return engine.anthropic_compat_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            if prov == "muse":
-                return engine.muse_chat_with_mcp(key, model, messages, reasoning, tools, route)
-            return engine.ollama_chat_with_mcp(key, model, messages, reasoning, tools, route)
+    def open_tool_loop():
+        if prov == "openrouter":
+            return engine.openrouter_chat_with_mcp(*loop_args)
+        if prov == "openai":
+            return engine.openai_chat_with_mcp(*loop_args)
+        if prov == "anthropic-api":
+            return engine.anthropic_chat_with_mcp(*loop_args)
+        if prov == "gemini":
+            return engine.gemini_chat_with_mcp(*loop_args)
+        if prov == "groq":
+            return engine.groq_chat_with_mcp(*loop_args)
+        if prov == "deepseek":
+            return engine.deepseek_chat_with_mcp(*loop_args)
+        if prov == "openai-compat":
+            return engine.openai_compat_chat_with_mcp(*loop_args)
+        if prov == "anthropic-compat":
+            return engine.anthropic_compat_chat_with_mcp(*loop_args)
+        if prov == "muse":
+            return engine.muse_chat_with_mcp(*loop_args)
         if prov == "ollama-local":
-            return _boc(engine.ollama_local_chat_with_mcp(key, model, messages, reasoning, tools, route))
+            return engine.ollama_local_chat_with_mcp(*loop_args)
+        return engine.ollama_chat_with_mcp(*loop_args)
 
-        if prov in ("openrouter", "openai", "anthropic-api", "anthropic-compat", "gemini", "groq", "deepseek", "ollama", "openai-compat") or prov == "muse":
-            return _boc(engine.thu_lai_khi_tam_thoi(_vong_tool, nhan=f"{prov}/{model or 'mặc định'}+tool"))
-    return _api_stream(prov, key, model, messages, reasoning)
+    if prov == "ollama-local":
+        stream = open_tool_loop()
+    else:
+        # The tool loop is retried on transient failures too, but only until its FIRST tool runs: from then on the
+        # turn has left traces in the world (files written, messages sent, schedules set) and a rerun would do it
+        # twice. `thu_lai_khi_tam_thoi` enforces that.
+        stream = engine.thu_lai_khi_tam_thoi(open_tool_loop, nhan=f"{prov}/{model or 'mặc định'}+tool")
+    if work_ctx is None:
+        return stream
+    # Coding session: every inner round runs under Coding's round and tool-result ceilings. A generator runs no
+    # line until iterated, so wrapping it after creation is still correct.
+    return engine.chay_trong_phien_coding(lambda: stream)
 
 
 def _last_user_text(messages) -> str:
-    for message in reversed(messages or []):
-        if isinstance(message, dict) and message.get("role") == "user":
-            content = message.get("content")
-            return content if isinstance(content, str) else ""
-    return ""
+    """Text of the latest user message when it is plain text, else ""."""
+    latest = next((item for item in reversed(messages or [])
+                   if isinstance(item, dict) and item.get("role") == "user"), None)
+    if latest is None:
+        return ""
+    body = latest.get("content")
+    return body if isinstance(body, str) else ""
+
+
+async def _hub_inventory_discover(mode, brain_root):
+    """Shared discovery callback for the lazy canaries: refresh the hub for `mode` (a "refresh_full" request means
+    a forced refresh at full level) and hand back the registry inventory."""
+    refresh = mode == "refresh_full"
+    level = "full" if refresh else mode
+    await mcp_hub.discover_all(level, vault_root=brain_root, force_refresh=refresh)
+    return mcp_hub.registry_inventory(level, vault_root=brain_root)
 
 
 def _get_readonly_path():
-    """Khởi tạo lười để production mặc định 0% không trả chi phí discovery hay Evidence Store."""
+    """Built on first use, so production at the default 0% pays nothing for discovery or the Evidence Store."""
     global _READONLY_PATH
-    if _READONLY_PATH is None:
-        async def _discover(mode, brain_root):
-            actual_mode = "full" if mode == "refresh_full" else mode
-            await mcp_hub.discover_all(
-                actual_mode, vault_root=brain_root,
-                force_refresh=(mode == "refresh_full"),
-            )
-            return mcp_hub.registry_inventory(actual_mode, vault_root=brain_root)
-
-        _READONLY_PATH = readonly_path_runtime.ReadonlyPathCanary(
-            _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER,
-            _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR, cfgmod.read_settings, _discover,
-        )
+    if _READONLY_PATH is not None:
+        return _READONLY_PATH
+    _READONLY_PATH = readonly_path_runtime.ReadonlyPathCanary(
+        _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR,
+        cfgmod.read_settings, _hub_inventory_discover)
     return _READONLY_PATH
 
 
 def _get_readonly_orchestrator():
-    """Phase 7 khởi tạo lười; mặc định 0% không tạo planner/checkpoint trên hot path."""
+    """Phase 7, built on first use; at the default 0% no planner or checkpoint is created on the hot path."""
     global _READONLY_ORCHESTRATOR
-    if _READONLY_ORCHESTRATOR is None:
-        async def _discover(mode, brain_root):
-            actual_mode = "full" if mode == "refresh_full" else mode
-            await mcp_hub.discover_all(
-                actual_mode, vault_root=brain_root,
-                force_refresh=(mode == "refresh_full"),
-            )
-            return mcp_hub.registry_inventory(actual_mode, vault_root=brain_root)
-
-        _READONLY_ORCHESTRATOR = readonly_orchestrator.ReadonlyOrchestrator(
-            _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER,
-            _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR, cfgmod.read_settings, _discover,
-            _QUALITY_GATE,
-        )
+    if _READONLY_ORCHESTRATOR is not None:
+        return _READONLY_ORCHESTRATOR
+    _READONLY_ORCHESTRATOR = readonly_orchestrator.ReadonlyOrchestrator(
+        _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR,
+        cfgmod.read_settings, _hub_inventory_discover, _QUALITY_GATE)
     return _READONLY_ORCHESTRATOR
 
 
 def _get_adaptive_context():
-    """Lazy init để import/startup không mở thêm DB khi Phase 8 vẫn allocation=0."""
+    """Built on first use so import and startup open no extra database while Phase 8 stays at allocation 0."""
     global _ADAPTIVE_CONTEXT
-    if _ADAPTIVE_CONTEXT is None:
-        _ADAPTIVE_CONTEXT = adaptive_context_runtime.AdaptiveContextCanary(
-            cfgmod.STATE_DIR, _CAPABILITY_REGISTRY, _CONTEXT_COMPILER,
-            _CONTEXT_RUNTIME, cfgmod.read_settings,
-        )
-        import improvement_routing
-        # M4: owner-applied routing descriptions for the brain's main chat; the canary skips them for CLI engines.
-        _ADAPTIVE_CONTEXT.routing_descriptions = improvement_routing.main_chat_descriptions
+    if _ADAPTIVE_CONTEXT is not None:
+        return _ADAPTIVE_CONTEXT
+    canary = adaptive_context_runtime.AdaptiveContextCanary(
+        cfgmod.STATE_DIR, _CAPABILITY_REGISTRY, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, cfgmod.read_settings)
+    _ADAPTIVE_CONTEXT = canary
+    import improvement_routing
+    # M4: routing descriptions the owner applied for the brain's main chat; the canary skips them on CLI engines.
+    canary.routing_descriptions = improvement_routing.main_chat_descriptions
     return _ADAPTIVE_CONTEXT
 
 
 def _get_write_path():
-    """Phase 9 khởi tạo lười; mặc định allocation=0 nên không tốn gì trên hot path."""
+    """Phase 9, built on first use; allocation defaults to 0, so the hot path pays nothing."""
     global _WRITE_PATH
-    if _WRITE_PATH is None:
-        async def _discover(mode, brain_root):
-            actual_mode = "full" if mode == "refresh_full" else mode
-            await mcp_hub.discover_all(
-                actual_mode, vault_root=brain_root,
-                force_refresh=(mode == "refresh_full"),
-            )
-            return mcp_hub.registry_inventory(actual_mode, vault_root=brain_root)
-
-        _WRITE_PATH = write_path_runtime.WritePathCanary(
-            _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER,
-            _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR, cfgmod.read_settings, _discover,
-        )
+    if _WRITE_PATH is not None:
+        return _WRITE_PATH
+    _WRITE_PATH = write_path_runtime.WritePathCanary(
+        _CAPABILITY_REGISTRY, _CAPABILITY_RESOLVER, _CONTEXT_COMPILER, _CONTEXT_RUNTIME, _CAPABILITY_EXECUTOR,
+        cfgmod.read_settings, _hub_inventory_discover)
     return _WRITE_PATH
+
+
+def _write_proposal_text(status: str, registered: dict, args: dict, capability_name: str) -> str:
+    """Message shown after the write intent was (or failed to be) registered. For a prepared intent it carries the
+    confirmation code and a NAOTA_ASK button block."""
+    if status == "duplicate":
+        return ("Hành động này đã được ghi nhận trước đó nên Naota KHÔNG chạy lại. "
+                f"Trạng thái hiện tại: {registered.get('invocation_status')}.")
+    if status == "locked":
+        return ("Đang có một hành động ghi khác trên cùng tài nguyên chưa kết thúc. "
+                "Naota dừng để tránh ghi chồng; bạn xử lý xong việc kia rồi nhắn lại.")
+    if status != "prepared":
+        return ("Không ghi được ý định vào sổ nên Naota dừng trước khi gọi tool. "
+                "Chưa có gì thay đổi.")
+    code = str(registered.get("confirmation_code")).strip()
+    pairs = [f"{name}={json.dumps(value, ensure_ascii=False)}" for name, value in sorted(args.items())]
+    summary = ", ".join(pairs)[:600]
+    # Buttons, but the label MUST carry this intent's code. The chip sends its label back as a user message, so
+    # the code keeps the old guarantee: a confirmation is bound to ONE specific action, not a loose "confirm" a
+    # typo could trigger. The typed sentence is still spelled out for channels without buttons.
+    buttons = {
+        "question": f"Chạy hành động ghi này chứ? ({capability_name})",
+        "header": "Duyệt ghi",
+        "options": [
+            {"label": f"Xác nhận {code}", "desc": "Chạy thật, không hoàn tác được"},
+            {"label": "Huỷ", "desc": "Không chạy, bỏ ý định này"},
+        ],
+    }
+    ask_block = json.dumps(buttons, ensure_ascii=False)
+    return "".join([
+        f"Naota chuẩn bị chạy hành động ghi: {capability_name}.\n",
+        f"Tham số: {summary}\n\n",
+        "Việc này thay đổi dữ liệu thật và không tự hoàn tác được, nên Naota ",
+        "CHƯA chạy. Bạn bấm nút duyệt bên dưới, hoặc nhắn lại đúng câu: ",
+        f"XAC NHAN {code}\n",
+        "Không muốn nữa thì nhắn: huỷ\n",
+        f"<!-- NAOTA_ASK: {ask_block} -->",
+    ])
 
 
 async def _execute_write_proposal(plan, provider: str, api_key: str, model: str,
                                   reasoning: str, ws, session_id: str, runtime_trace):
-    """Vòng 1 của Phase 9: model chỉ LẬP tham số, gateway ghi ý định rồi HỎI người dùng.
+    """Round 1 of Phase 9: the model only PLANS the arguments; the gateway records the intent and ASKS the user.
 
-    Không có nhánh nào trong hàm này gọi tool. Write chỉ chạy ở lượt sau, khi
-    người dùng gõ lại đúng mã xác nhận.
+    Nothing in here calls a tool. The write runs on a later turn, once the user types the exact confirmation
+    code back.
     """
-    actual_model = model or "?"
     lease = plan.lease
+    actual_model = model or "?"
     _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.proposal_started", {
-        "provider": provider, "model": actual_model, "model_rounds": 1,
-        "capability_id": lease.capability_id, "capability_revision": lease.revision,
-        "schema_hash": lease.schema_hash, "policy_version": plan.policy_version,
+        "provider": provider,
+        "model": actual_model,
+        "model_rounds": 1,
+        "capability_id": lease.capability_id,
+        "capability_revision": lease.revision,
+        "schema_hash": lease.schema_hash,
+        "policy_version": plan.policy_version,
         "profile_id": (plan.profile or {}).get("id", ""),
     })
-    planned = await engine.single_tool_plan(
-        provider, api_key, model, list(plan.messages), reasoning, plan.tool_spec
-    )
-    tokens_in = int(planned.get("input") or 0)
-    tokens_out = int(planned.get("output") or 0)
+    planned = await engine.single_tool_plan(provider, api_key, model, list(plan.messages), reasoning,
+                                            plan.tool_spec)
+    tokens_in, tokens_out = int(planned.get("input") or 0), int(planned.get("output") or 0)
     if planned.get("model"):
         actual_model = planned["model"]
         _CONTEXT_RUNTIME.set_route(runtime_trace, provider, actual_model)
     _CONTEXT_RUNTIME.consume_quota(runtime_trace, plan.reservation_id, tokens_in, tokens_out)
     if tokens_in or tokens_out:
         usage_store.record(provider, actual_model, tokens_in, tokens_out)
-    if planned.get("status") != "ok":
-        _CONTEXT_RUNTIME.revoke_capability_lease(
-            runtime_trace, lease.lease_id, planned.get("error_code") or "planner_failed")
-        text = ("Model không lập được tham số đúng hợp đồng cho hành động ghi này. "
-                "Naota đã dừng an toàn, chưa gọi tool và chưa thay đổi gì.")
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.failed", {
-            "stage": "argument_planner", "error_code": planned.get("error_code") or "unknown",
-            "model_rounds": 1, "tool_calls": 0,
-        })
-        await ws.send_text(json.dumps({
-            "type": "response", "content": text, "engine": "naota-gateway",
-            "model": actual_model, "session_id": session_id,
-            **_ctx_frame(runtime_trace, tokens_in),
-        }))
+
+    async def reply(text, engine_name):
+        frame = {"type": "response", "content": text, "engine": engine_name, "model": actual_model,
+                 "session_id": session_id}
+        frame.update(_ctx_frame(runtime_trace, tokens_in))
+        await ws.send_text(json.dumps(frame))
         return text, actual_model
+
+    async def refuse(stage, error_code, text):
+        # Stop before any tool call: drop the lease, log why, and tell the user nothing changed.
+        _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id, error_code)
+        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.failed", {
+            "stage": stage, "error_code": error_code, "model_rounds": 1, "tool_calls": 0})
+        return await reply(text, "naota-gateway")
+
+    if planned.get("status") != "ok":
+        failure = planned.get("error_code")
+        _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id, failure or "planner_failed")
+        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.failed", {
+            "stage": "argument_planner", "error_code": failure or "unknown", "model_rounds": 1, "tool_calls": 0})
+        return await reply("Model không lập được tham số đúng hợp đồng cho hành động ghi này. "
+                           "Naota đã dừng an toàn, chưa gọi tool và chưa thay đổi gì.", "naota-gateway")
 
     args = planned.get("arguments") or {}
     valid, error_code = _CAPABILITY_EXECUTOR._validate(lease, args)
     if not valid:
-        _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id, error_code)
-        text = ("Tham số model đề xuất không đạt JSON Schema của capability. "
-                "Naota chưa gọi tool và chưa thay đổi gì.")
-        _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.failed", {
-            "stage": "argument_validation", "error_code": error_code,
-            "model_rounds": 1, "tool_calls": 0,
-        })
-        await ws.send_text(json.dumps({
-            "type": "response", "content": text, "engine": "naota-gateway",
-            "model": actual_model, "session_id": session_id,
-            **_ctx_frame(runtime_trace, tokens_in),
-        }))
-        return text, actual_model
+        return await refuse("argument_validation", error_code,
+                            "Tham số model đề xuất không đạt JSON Schema của capability. "
+                            "Naota chưa gọi tool và chưa thay đổi gì.")
 
-    registered = _get_write_path().register_proposal(
-        runtime_trace, plan, args, session_id)
+    registered = _get_write_path().register_proposal(runtime_trace, plan, args, session_id)
     status = registered.get("status")
-    if status == "duplicate":
-        text = ("Hành động này đã được ghi nhận trước đó nên Naota KHÔNG chạy lại. "
-                f"Trạng thái hiện tại: {registered.get('invocation_status')}.")
-    elif status == "locked":
-        text = ("Đang có một hành động ghi khác trên cùng tài nguyên chưa kết thúc. "
-                "Naota dừng để tránh ghi chồng; bạn xử lý xong việc kia rồi nhắn lại.")
-    elif status != "prepared":
-        text = ("Không ghi được ý định vào sổ nên Naota dừng trước khi gọi tool. "
-                "Chưa có gì thay đổi.")
-    elif not str(registered.get("confirmation_code") or "").strip():
-        # Không có mã thì KHÔNG có cách nào duyệt: nút bấm sẽ chết và câu gõ tay cũng
-        # vô nghĩa. Nói thẳng là hỏng còn hơn bày ra một lời đề xuất không duyệt được.
+    if status == "prepared" and not str(registered.get("confirmation_code") or "").strip():
+        # With no code there is NO way to approve: the button would be dead and a typed reply meaningless. Saying
+        # it broke beats showing a proposal nobody can approve.
         status = "no_confirmation_code"
         text = ("Naota không tạo được mã duyệt cho hành động ghi này nên đã dừng. "
                 "Chưa có gì thay đổi.")
     else:
-        code = str(registered.get("confirmation_code")).strip()
-        summary = ", ".join(f"{k}={json.dumps(v, ensure_ascii=False)}"
-                            for k, v in sorted(args.items()))[:600]
-        # Nút bấm, nhưng nhãn PHẢI mang mã của đúng ý định này. Chip gửi đi chính
-        # nhãn đó như một tin nhắn người dùng, nên mã là thứ giữ lại tính chất cũ:
-        # cú xác nhận gắn với MỘT việc cụ thể, không phải một chữ "xác nhận" trôi
-        # nổi mà gõ nhầm cũng ra. Vẫn nói rõ câu gõ tay cho kênh không có nút.
-        ask = json.dumps({
-            "question": f"Chạy hành động ghi này chứ? ({lease.capability_name})",
-            "header": "Duyệt ghi",
-            "options": [
-                {"label": f"Xác nhận {code}", "desc": "Chạy thật, không hoàn tác được"},
-                {"label": "Huỷ", "desc": "Không chạy, bỏ ý định này"},
-            ],
-        }, ensure_ascii=False)
-        text = (
-            f"Naota chuẩn bị chạy hành động ghi: {lease.capability_name}.\n"
-            f"Tham số: {summary}\n\n"
-            f"Việc này thay đổi dữ liệu thật và không tự hoàn tác được, nên Naota "
-            f"CHƯA chạy. Bạn bấm nút duyệt bên dưới, hoặc nhắn lại đúng câu: "
-            f"XAC NHAN {code}\n"
-            f"Không muốn nữa thì nhắn: huỷ\n"
-            f"<!-- NAOTA_ASK: {ask} -->"
-        )
-    if status != "prepared":
-        _CONTEXT_RUNTIME.revoke_capability_lease(
-            runtime_trace, lease.lease_id, str(status or "register_failed"))
+        text = _write_proposal_text(status, registered, args, lease.capability_name)
     if status == "prepared":
         invocation_id = str(registered.get("invocation_id") or "")
         if len(_WRITE_PENDING_ARGS) >= _WRITE_PENDING_ARGS_MAX:
-            _WRITE_PENDING_ARGS.pop(next(iter(_WRITE_PENDING_ARGS)), None)
+            oldest = next(iter(_WRITE_PENDING_ARGS))
+            _WRITE_PENDING_ARGS.pop(oldest, None)
         _WRITE_PENDING_ARGS[invocation_id] = dict(args)
+    else:
+        _CONTEXT_RUNTIME.revoke_capability_lease(runtime_trace, lease.lease_id, str(status or "register_failed"))
     _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "write_path.proposed", {
-        "register_status": status, "model_rounds": 1, "tool_calls": 0,
+        "register_status": status,
+        "model_rounds": 1,
+        "tool_calls": 0,
         "capability_id": lease.capability_id,
         "invocation_id": registered.get("invocation_id", ""),
     })
-    await ws.send_text(json.dumps({
-        "type": "response", "content": text, "engine": provider,
-        "model": actual_model, "session_id": session_id,
-        **_ctx_frame(runtime_trace, tokens_in),
-    }))
-    return text, actual_model
+    return await reply(text, provider)
 
 
 async def _execute_write_confirmation(plan, ws, session_id: str, runtime_trace,

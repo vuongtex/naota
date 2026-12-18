@@ -122,8 +122,8 @@ check('terminal ghi nhật ký kiểm toán', '"conn_id": "naota-terminal"' in _
 _src_main = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'main truyền thư mục làm việc vào hub cho engine API',
-    'workspace_root=list(_cctx.workspace_roots)' in _src_main
-    and 'coding_ctx_cua_phien=_cctx' in _src_main,
+    'workspace_root=list(work_ctx.workspace_roots)' in _src_main
+    and 'coding_ctx_cua_phien=work_ctx' in _src_main,
 )
 check(
     'đường chat dashboard truyền dòng phiên và mức quyền của phiên',
