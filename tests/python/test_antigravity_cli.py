@@ -1155,7 +1155,7 @@ check(
 # Hai lớp nữa cho cùng một rủi ro, phòng khi có ai đó đổi chỗ ghi file về lại trong brain.
 _gb = (ROOT / 'server' / 'git_brain.py').read_text(encoding='utf-8')
 check('CANARY: git backup chặn thư mục .naota-agy', '/.naota-agy/' in _gb)
-check('và .gitignore của brain cũng chặn', '".naota-agy/"' in _gb)
+check('và .gitignore của brain cũng chặn', '\n.naota-agy/\n' in _gb)
 
 # Cùng một hạng rủi ro, chỗ khác: cấu hình MCP Naota ghi vào brain chứa `Bearer <hub token>` và
 # có đuôi .json, mà khối 2 của .gitignore mở lại MỌI file .json. Không chặn thì token đi thẳng
