@@ -1,4 +1,4 @@
-"""Concrete service composition uses actual initialized scratch application sources."""
+"""Concrete service composition built from genuinely initialized scratch application sources."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -39,17 +39,17 @@ class DashboardServiceTests(unittest.TestCase):
             patch.object(sys.modules['workflow_runs'], '_STORE', self.f.workflow)
         )
         self.codec = Fernet(Fernet.generate_key())
-        blobs = RevisionBlobs(
+        chunks = RevisionBlobs(
             self.f.state / 'improvement',
             encrypt=lambda text: 'enc:' + self.codec.encrypt(text.encode()).decode(),
             decrypt=lambda text: self.codec.decrypt(text.removeprefix('enc:').encode()).decode(),
         )
-        self.assets = ImprovementStore(GoalStore(self.f.state / 'resonance.sqlite3'), blobs)
-        source, raw = capture_source(
+        self.assets = ImprovementStore(GoalStore(self.f.state / 'resonance.sqlite3'), chunks)
+        origin, plain = capture_source(
             self.f.brain, 'skill', 'custom', pack_state_dir=self.f.state / 'packs-state'
         )
         self.target = self.assets.capture(
-            self.f.owner, source, raw, event_key='service-capture-target'
+            self.f.owner, origin, plain, event_key='service-capture-target'
         )
         self.ref = 'brain-file:reports/input.json'
         self.input = self.f.write(
@@ -76,8 +76,8 @@ class DashboardServiceTests(unittest.TestCase):
                 improvement_claude,
                 'VERIFIED_NATIVE_RUNTIMES',
                 {
-                    # The SDK version of this environment, not a fixed number: requirements.txt carries a range since
-                    # 2026-11-10 (the SDK updates itself inside its series), and `create_pin` matches the installed version.
+                    # The SDK version of this environment rather than a hard-coded number: requirements.txt holds a range
+                    # since 2026-11-10 (the SDK updates itself within its series), and `create_pin` follows the installed version.
                     (
                         sys.platform,
                         'synthetic',
@@ -116,10 +116,8 @@ class DashboardServiceTests(unittest.TestCase):
         self.assertEqual(meta['grant_status'], 'active')
         self.assertNotIn('private fixture', str(meta))
         self.assertNotIn('PRIVATE MUTABLE TARGET BODY', str(meta))
-        with self.assets.store._conn() as connection:
-            self.assertEqual(
-                connection.execute('SELECT COUNT(*) FROM agent_calls').fetchone()[0], 0
-            )
+        with self.assets.store._conn() as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM agent_calls').fetchone()[0], 0)
 
     def test_construction_is_metadata_only_and_does_not_probe_or_capture(self):
         with (
@@ -134,9 +132,9 @@ class DashboardServiceTests(unittest.TestCase):
         ):
             host = self.factory()
         self.assertIs(host.assets, self.assets)
-        with self.assets.store._conn() as connection:
+        with self.assets.store._conn() as conn:
             self.assertEqual(
-                connection.execute('SELECT COUNT(*) FROM improvement_trial_contexts').fetchone()[0],
+                conn.execute('SELECT COUNT(*) FROM improvement_trial_contexts').fetchone()[0],
                 0,
             )
 
@@ -149,14 +147,14 @@ class DashboardServiceTests(unittest.TestCase):
                 self.factory()
 
     def test_source_selection_is_closed_and_host_fixes_freshness(self):
-        for rows in (
+        for records in (
             [{**self.selections[0], 'permission_version': 1}],
             [{**self.selections[0], 'freshness_policy': 'snapshot_version'}],
             self.selections * 2,
             [{}],
         ):
-            with self.subTest(rows=rows), self.assertRaises(ValueError):
-                self.factory(source_selections=rows)
+            with self.subTest(rows=records), self.assertRaises(ValueError):
+                self.factory(source_selections=records)
 
     def test_current_selected_binary_and_target_drift_are_observed(self):
         host = self.factory(source_selections=self.selections)
@@ -167,9 +165,9 @@ class DashboardServiceTests(unittest.TestCase):
     def test_foreign_module_or_store_path_cannot_be_production_dependencies(self):
         with self.assertRaises((TypeError, ValueError)):
             service.dashboard_host(object(), self.assets)
-        wrong = ImprovementStore(GoalStore(self.f.state / 'other.sqlite3'), self.assets.blobs)
+        incorrect = ImprovementStore(GoalStore(self.f.state / 'other.sqlite3'), self.assets.blobs)
         with self.assertRaises((TypeError, ValueError)):
-            service.dashboard_host(self.host, wrong)
+            service.dashboard_host(self.host, incorrect)
 
     def test_missing_skill_cannot_be_replaced_by_stale_database_metadata(self):
         host = self.factory(source_selections=self.selections)
@@ -178,28 +176,28 @@ class DashboardServiceTests(unittest.TestCase):
             self.create(host)
 
     def test_production_module_and_goal_store_instances_are_concrete(self):
-        fake_sessions = types.SimpleNamespace(
+        dummy_sittings = types.SimpleNamespace(
             _store=self.f.store, SessionStore=self.host.sessions.SessionStore
         )
         with (
-            patch.object(self.host, 'sessions', fake_sessions),
+            patch.object(self.host, 'sessions', dummy_sittings),
             self.assertRaises((TypeError, ValueError)),
         ):
             self.factory()
-        fake_store = types.SimpleNamespace(path=self.f.state / 'resonance.sqlite3')
+        dummy_store = types.SimpleNamespace(path=self.f.state / 'resonance.sqlite3')
         with self.assertRaises((TypeError, ValueError)):
-            service.dashboard_host(self.host, ImprovementStore(fake_store, self.assets.blobs))
+            service.dashboard_host(self.host, ImprovementStore(dummy_store, self.assets.blobs))
 
     def test_replaced_ordinary_session_source_cannot_validate_retained_owner_authority(self):
         host = self.factory()
         capture = host.context_capture(self.f.owner, self.f.surface, self.f.targets)
-        replacement = self.host.sessions.SessionStore(self.f.state / 'replacement-sessions.db')
-        self.addCleanup(replacement.close)
-        self.f.store._conn.backup(replacement._conn)
-        replacement._conn.execute("UPDATE sessions SET brain='foreign-brain' WHERE id='session-1'")
-        replacement._conn.commit()
-        with patch.object(self.host.sessions, '_store', replacement):
-            self.assertIs(self.host.get_store(), replacement)
+        substitute = self.host.sessions.SessionStore(self.f.state / 'replacement-sessions.db')
+        self.addCleanup(substitute.close)
+        self.f.store._conn.backup(substitute._conn)
+        substitute._conn.execute("UPDATE sessions SET brain='foreign-brain' WHERE id='session-1'")
+        substitute._conn.commit()
+        with patch.object(self.host.sessions, '_store', substitute):
+            self.assertIs(self.host.get_store(), substitute)
             with self.assertRaisesRegex(ValueError, 'trial_service_source_lifetime_changed'):
                 host.context_capture.revalidate(
                     self.f.owner, self.f.surface, self.f.targets, frozen_capture=capture
@@ -208,7 +206,7 @@ class DashboardServiceTests(unittest.TestCase):
     def test_changed_native_source_members_or_modules_fail_before_capture(self):
         host = self.factory()
         workflow = sys.modules['workflow_runs']
-        mutations = [
+        alterations = [
             (self.f.store, '_conn', self.f.workflow._db),
             (self.f.store, '_lock', self.f.workflow._lock),
             (self.f.store, 'db_path', self.f.state / 'other.db'),
@@ -218,21 +216,21 @@ class DashboardServiceTests(unittest.TestCase):
             (workflow, '_STORE', object()),
             (self.host, 'sessions', types.SimpleNamespace(_store=self.f.store)),
         ]
-        for obj, name, replacement in mutations:
-            with self.subTest(member=name), patch.object(obj, name, replacement):
+        for obj, name, substitute in alterations:
+            with self.subTest(member=name), patch.object(obj, name, substitute):
                 with self.assertRaisesRegex(ValueError, 'trial_service_source_lifetime_changed'):
                     host.context_capture(self.f.owner, self.f.surface, self.f.targets)
 
     def test_source_replacement_during_observation_rejects_result(self):
         host = self.factory()
-        ordinary = fixtures.D.DashboardContextCapture.__call__
+        plain = fixtures.D.DashboardContextCapture.__call__
 
-        def replace_after_capture(collector, *args):
-            value = ordinary(collector, *args)
+        def swap_after_capture(collector, *pos_args):
+            val = plain(collector, *pos_args)
             self.host.sessions._store = None
-            return value
+            return val
 
-        with patch.object(fixtures.D.DashboardContextCapture, '__call__', replace_after_capture):
+        with patch.object(fixtures.D.DashboardContextCapture, '__call__', swap_after_capture):
             with self.assertRaisesRegex(ValueError, 'trial_service_source_lifetime_changed'):
                 host.context_capture(self.f.owner, self.f.surface, self.f.targets)
 

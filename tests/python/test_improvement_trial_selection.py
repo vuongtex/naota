@@ -1,4 +1,4 @@
-"""Read-only synthetic settings/binary fixtures; no CLI, authentication or model calls."""
+"""Read-only synthetic settings and binary fixtures; no CLI, authentication or model calls."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -127,8 +127,8 @@ class SelectionTests(unittest.TestCase):
                 selection.read_selection(self.settings)
 
     def test_only_documented_missing_defaults_are_applied(self):
-        for key in ('reasoning', 'fast', 'claude_auth'):
-            self.config['model'].pop(key)
+        for label in ('reasoning', 'fast', 'claude_auth'):
+            self.config['model'].pop(label)
         self.write()
         self.assertEqual(
             selection.read_selection(self.settings), {**self.expected(), 'reasoning': 'off'}
@@ -137,25 +137,25 @@ class SelectionTests(unittest.TestCase):
             self.pin()
 
     def test_semantic_hash_ignores_unrelated_synthetic_secrets_but_detects_selection_drift(self):
-        first = selection.selection_hash(selection.read_selection(self.settings))
-        first_pin = self.pin()
+        leading = selection.selection_hash(selection.read_selection(self.settings))
+        leading_pin = self.pin()
         self.config['model']['anthropic_api_key'] = 'synthetic-unrelated-secret-a'
         self.config['auth'] = {'token': 'synthetic-unrelated-secret-b'}
         self.write()
-        self.assertEqual(first, selection.selection_hash(selection.read_selection(self.settings)))
-        self.assertEqual(first_pin, self.pin())
-        for key, value in (('reasoning', 'high'), ('fast', True), ('claude_auth', 'api_key')):
-            changed = copy.deepcopy(self.config)
-            changed['model'][key] = value
-            self.write(changed)
+        self.assertEqual(leading, selection.selection_hash(selection.read_selection(self.settings)))
+        self.assertEqual(leading_pin, self.pin())
+        for label, val in (('reasoning', 'high'), ('fast', True), ('claude_auth', 'api_key')):
+            modified = copy.deepcopy(self.config)
+            modified['model'][label] = val
+            self.write(modified)
             self.assertNotEqual(
-                first, selection.selection_hash(selection.read_selection(self.settings))
+                leading, selection.selection_hash(selection.read_selection(self.settings))
             )
-        changed = copy.deepcopy(self.config)
-        changed['model']['main']['model'] = 'different-explicit-model'
-        self.write(changed)
+        modified = copy.deepcopy(self.config)
+        modified['model']['main']['model'] = 'different-explicit-model'
+        self.write(modified)
         self.assertNotEqual(
-            first, selection.selection_hash(selection.read_selection(self.settings))
+            leading, selection.selection_hash(selection.read_selection(self.settings))
         )
 
     def test_closed_runtime_pin_uses_allowlisted_identity_without_executing_binary(self):
@@ -177,12 +177,12 @@ class SelectionTests(unittest.TestCase):
             },
         )
         self.assertEqual(native.ClaudeTrialAdapter(pin).pin, pin)
-        before = self.settings.read_bytes(), self.binary.read_bytes()
+        prior = self.settings.read_bytes(), self.binary.read_bytes()
         self.pin()
-        self.assertEqual(before, (self.settings.read_bytes(), self.binary.read_bytes()))
+        self.assertEqual(prior, (self.settings.read_bytes(), self.binary.read_bytes()))
 
     def test_unsupported_options_are_preserved_then_rejected_without_mapping(self):
-        cases = (
+        samples = (
             ('reasoning', 'off'),
             ('reasoning', 'ultra'),
             ('reasoning', 'Medium'),
@@ -190,21 +190,21 @@ class SelectionTests(unittest.TestCase):
             ('fast', True),
             ('claude_auth', 'api_key'),
         )
-        for key, value in cases:
-            changed = copy.deepcopy(self.config)
-            changed['model'][key] = value
-            self.write(changed)
+        for label, val in samples:
+            modified = copy.deepcopy(self.config)
+            modified['model'][label] = val
+            self.write(modified)
             self.assertEqual(
                 selection.read_selection(self.settings)[
-                    'auth_mode' if key == 'claude_auth' else key
+                    'auth_mode' if label == 'claude_auth' else label
                 ],
-                value,
+                val,
             )
             with self.assertRaises(ValueError):
                 self.pin()
-        changed = copy.deepcopy(self.config)
-        changed['model']['main']['provider'] = 'openai'
-        self.write(changed)
+        modified = copy.deepcopy(self.config)
+        modified['model']['main']['provider'] = 'openai'
+        self.write(modified)
         self.assertEqual(selection.read_selection(self.settings)['provider'], 'openai')
         with self.assertRaises(ValueError):
             self.pin()
@@ -216,7 +216,7 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(self.pin()['reasoning'], effort)
 
     def test_missing_malformed_duplicate_nonfinite_or_oversized_input_never_becomes_defaults(self):
-        cases = (
+        samples = (
             b'',
             b'{',
             b'[]',
@@ -229,7 +229,7 @@ class SelectionTests(unittest.TestCase):
             b'{"unrelated":1e9999}',
             b'\xff',
         )
-        for content in cases:
+        for content in samples:
             self.settings.write_bytes(content)
             with self.assertRaises(ValueError):
                 selection.read_selection(self.settings)
@@ -241,40 +241,40 @@ class SelectionTests(unittest.TestCase):
             selection.read_selection(self.settings)
 
     def test_invalid_relevant_types_and_unknown_auth_are_rejected(self):
-        for key, values in (
+        for label, vals in (
             ('reasoning', (None, False, 3, [], {})),
             ('fast', (None, 0, 1, 'false', [])),
             ('claude_auth', (None, '', 'unexpected', [], 1)),
         ):
-            for value in values:
-                changed = copy.deepcopy(self.config)
-                changed['model'][key] = value
-                self.write(changed)
+            for val in vals:
+                modified = copy.deepcopy(self.config)
+                modified['model'][label] = val
+                self.write(modified)
                 with self.assertRaises(ValueError):
                     selection.read_selection(self.settings)
 
     def test_source_replacement_or_host_sharing_error_during_read_is_rejected(self):
-        original = selection.os.fstat
-        calls = 0
+        initial = selection.os.fstat
+        invocations = 0
 
-        def replace_after_read(fd):
-            nonlocal calls
-            result = original(fd)
-            calls += 1
-            if calls == 2:
-                alternate = self.root / 'alternate.json'
-                alternate.write_text(json.dumps(self.config), encoding='utf-8')
-                os.replace(alternate, self.settings)
-            return result
+        def swap_after_read(fd):
+            nonlocal invocations
+            outcome = initial(fd)
+            invocations += 1
+            if invocations == 2:
+                alt = self.root / 'alternate.json'
+                alt.write_text(json.dumps(self.config), encoding='utf-8')
+                os.replace(alt, self.settings)
+            return outcome
 
-        with patch.object(selection.os, 'fstat', side_effect=replace_after_read):
+        with patch.object(selection.os, 'fstat', side_effect=swap_after_read):
             with self.assertRaises(ValueError):
                 selection.read_selection(self.settings)
-        self.assertEqual(calls, 2)
+        self.assertEqual(invocations, 2)
 
     def test_same_content_path_identity_change_is_rejected_independently_of_host_sharing(self):
-        original_lstat, original_fstat = selection.Path.lstat, selection.os.fstat
-        opened_stats, changed = 0, False
+        initial_lstat, initial_fstat = selection.Path.lstat, selection.os.fstat
+        unsealed_figures, modified = 0, False
 
         class ChangedIdentity:
             def __init__(self, value):
@@ -285,17 +285,17 @@ class SelectionTests(unittest.TestCase):
                 return getattr(self.value, name)
 
         def fstat(descriptor):
-            nonlocal opened_stats
-            opened_stats += 1
-            return original_fstat(descriptor)
+            nonlocal unsealed_figures
+            unsealed_figures += 1
+            return initial_fstat(descriptor)
 
         def lstat(path, *args, **kwargs):
-            nonlocal changed
-            value = original_lstat(path, *args, **kwargs)
-            if path == self.settings and opened_stats == 2:
-                changed = True
-                return ChangedIdentity(value)
-            return value
+            nonlocal modified
+            val = initial_lstat(path, *args, **kwargs)
+            if path == self.settings and unsealed_figures == 2:
+                modified = True
+                return ChangedIdentity(val)
+            return val
 
         with (
             patch.object(selection.os, 'fstat', fstat),
@@ -303,24 +303,24 @@ class SelectionTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, 'source_changed'):
                 selection.read_selection(self.settings)
-        self.assertTrue(changed)
+        self.assertTrue(modified)
 
     def test_settings_mutation_while_capturing_pin_is_rejected(self):
-        def mutate_profile():
+        def alter_profile():
             self.config['model']['reasoning'] = 'high'
             self.write()
             return 'a' * 64
 
-        with patch.object(native, 'profile_hash', side_effect=mutate_profile):
+        with patch.object(native, 'profile_hash', side_effect=alter_profile):
             with self.assertRaises(ValueError):
                 self.pin()
 
     def test_binary_mutation_while_capturing_pin_is_rejected(self):
-        def mutate_profile():
+        def alter_profile():
             self.binary.write_bytes(b'changed inert runtime')
             return 'a' * 64
 
-        with patch.object(native, 'profile_hash', side_effect=mutate_profile):
+        with patch.object(native, 'profile_hash', side_effect=alter_profile):
             with self.assertRaises(ValueError):
                 self.pin()
 
@@ -335,24 +335,24 @@ class SelectionTests(unittest.TestCase):
                 self.pin()
 
     def test_last_profile_check_cannot_hide_later_config_or_binary_mutation(self):
-        for source in (self.settings, self.binary):
+        for origin in (self.settings, self.binary):
             self.write()
             self.binary.write_bytes(b'synthetic inert runtime; never executable')
-            calls = 0
+            invocations = 0
 
-            def mutate_last_profile():
-                nonlocal calls
-                calls += 1
-                if calls == 2:
-                    if source == self.settings:
-                        changed = copy.deepcopy(self.config)
-                        changed['model']['reasoning'] = 'high'
-                        self.write(changed)
+            def alter_last_profile():
+                nonlocal invocations
+                invocations += 1
+                if invocations == 2:
+                    if origin == self.settings:
+                        modified = copy.deepcopy(self.config)
+                        modified['model']['reasoning'] = 'high'
+                        self.write(modified)
                     else:
-                        source.write_bytes(b'changed inert runtime')
+                        origin.write_bytes(b'changed inert runtime')
                 return 'a' * 64
 
-            with patch.object(native, 'profile_hash', side_effect=mutate_last_profile):
+            with patch.object(native, 'profile_hash', side_effect=alter_last_profile):
                 with self.assertRaises(ValueError):
                     self.pin()
 
@@ -379,13 +379,13 @@ class SelectionTests(unittest.TestCase):
             self.pin()
 
     def test_relative_missing_and_directory_binary_paths_are_rejected(self):
-        for path in (Path('relative-claude.exe'), self.root / 'missing.exe', self.root):
+        for location in (Path('relative-claude.exe'), self.root / 'missing.exe', self.root):
             with self.assertRaises(ValueError):
-                selection.create_pin(self.settings, path)
+                selection.create_pin(self.settings, location)
 
     def test_reparse_sources_and_ancestors_are_rejected_without_following(self):
-        # Simulate Windows junction metadata without needing symlink creation privileges.
-        original = selection.Path.lstat
+        # Imitate Windows junction metadata without needing the privilege to create symlinks.
+        initial = selection.Path.lstat
 
         class Reparse:
             st_file_attributes = 0x400
@@ -396,11 +396,11 @@ class SelectionTests(unittest.TestCase):
             def __getattr__(self, name):
                 return getattr(self.value, name)
 
-        for target in (self.settings, self.root, self.binary):
+        for goal in (self.settings, self.root, self.binary):
 
             def lstat(path, *args, **kwargs):
-                value = original(path, *args, **kwargs)
-                return Reparse(value) if path == target else value
+                val = initial(path, *args, **kwargs)
+                return Reparse(val) if path == goal else val
 
             with patch.object(selection.Path, 'lstat', lstat):
                 with self.assertRaises(ValueError):
@@ -409,10 +409,10 @@ class SelectionTests(unittest.TestCase):
     def test_hash_rejects_extra_fields_and_does_not_accept_secret_material(self):
         with self.assertRaises(ValueError):
             selection.selection_hash({**self.expected(), 'synthetic_secret': 'never-output-this'})
-        with self.assertRaises(ValueError) as error:
+        with self.assertRaises(ValueError) as problem:
             self.settings.write_text('{"model":,"synthetic":"never-output-this"}', encoding='utf-8')
             selection.read_selection(self.settings)
-        self.assertNotIn('never-output-this', str(error.exception))
+        self.assertNotIn('never-output-this', str(problem.exception))
 
 
 class SDKResolverTests(unittest.TestCase):
@@ -463,18 +463,18 @@ class SDKResolverTests(unittest.TestCase):
         ).start()
 
     def executable(self, directory):
-        path = self.root / directory / ('claude.exe' if os.name == 'nt' else 'claude')
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b'inert synthetic executable; never execute')
-        path.chmod(0o700)
-        return path
+        location = self.root / directory / ('claude.exe' if os.name == 'nt' else 'claude')
+        location.parent.mkdir(parents=True, exist_ok=True)
+        location.write_bytes(b'inert synthetic executable; never execute')
+        location.chmod(0o700)
+        return location
 
     def resolve(self):
         return selection.resolve_sdk_cli(self.cli, self.sdk, self.state)
 
-    def ordinary_branch(self):
-        # Run the exact current ordinary _options CLI branch, without constructing
-        # an engine, SDK options, or touching the rest of the prompt/auth code.
+    def plain_fork(self):
+        # Run the exact current ordinary _options CLI branch without building an engine or SDK options,
+        # and without touching the rest of the prompt/auth code.
         tree = ast.parse((SERVER / 'claude_sdk_engine.py').read_bytes())
         cls = next(
             node
@@ -486,7 +486,7 @@ class SDKResolverTests(unittest.TestCase):
             for node in cls.body
             if isinstance(node, ast.FunctionDef) and node.name == '_options'
         )
-        branch = next(
+        fork = next(
             node
             for node in method.body
             if isinstance(node, ast.If)
@@ -496,7 +496,7 @@ class SDKResolverTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):
             exec(
                 compile(
-                    ast.Module(body=[branch], type_ignores=[]),
+                    ast.Module(body=[fork], type_ignores=[]),
                     str(SERVER / 'claude_sdk_engine.py'),
                     'exec',
                 ),
@@ -505,24 +505,24 @@ class SDKResolverTests(unittest.TestCase):
         return Path(namespace['kw']['cli_path']) if 'cli_path' in namespace['kw'] else None
 
     def test_current_path_wins_over_remembered_and_other_finder_override_without_writes(self):
-        remembered = self.state / 'bin_paths.json'
-        remembered.write_text(json.dumps({'claude': str(self.old)}), encoding='utf-8')
-        before = remembered.read_bytes()
+        recalled = self.state / 'bin_paths.json'
+        recalled.write_text(json.dumps({'claude': str(self.old)}), encoding='utf-8')
+        prior = recalled.read_bytes()
         self.assertEqual(self.resolve(), self.current)
         self.assertIsNone(self.cli._BIN_NHO['data'])
-        self.assertEqual(remembered.read_bytes(), before)
-        self.assertEqual(self.ordinary_branch(), self.current)
+        self.assertEqual(recalled.read_bytes(), prior)
+        self.assertEqual(self.plain_fork(), self.current)
 
     def test_sdk_override_wins_and_invalid_override_never_falls_back(self):
         os.environ['NAOTA_CLAUDE_CLI'] = '  ' + str(self.old) + '  '
         self.assertEqual(self.resolve(), self.old)
-        self.assertEqual(self.ordinary_branch(), self.old)
-        for value in (
+        self.assertEqual(self.plain_fork(), self.old)
+        for val in (
             str(self.root / 'missing.exe'),
             'relative.exe',
             str(self.root / '_bundled' / 'claude.exe'),
         ):
-            os.environ['NAOTA_CLAUDE_CLI'] = value
+            os.environ['NAOTA_CLAUDE_CLI'] = val
             with self.assertRaises(ValueError):
                 self.resolve()
 
@@ -532,38 +532,38 @@ class SDKResolverTests(unittest.TestCase):
         self.assertEqual(self.resolve(), self.extra)
         self.assertEqual(self.cli._BIN_NHO['data'], {'claude': str(self.old)})
         self.assertFalse((self.state / 'bin_paths.json').exists())
-        self.assertEqual(self.ordinary_branch(), self.extra)
+        self.assertEqual(self.plain_fork(), self.extra)
 
     def test_loaded_cache_wins_over_different_disk_without_cache_mutation(self):
         os.environ['PATH'] = str(self.root / 'empty')
         self.extra.unlink()
         self.cli._BIN_NHO['data'] = {'claude': str(self.old)}
-        remembered = self.state / 'bin_paths.json'
-        remembered.write_text(json.dumps({'claude': str(self.current)}), encoding='utf-8')
-        before = remembered.read_bytes()
+        recalled = self.state / 'bin_paths.json'
+        recalled.write_text(json.dumps({'claude': str(self.current)}), encoding='utf-8')
+        prior = recalled.read_bytes()
         self.assertEqual(self.resolve(), self.old)
-        self.assertEqual(self.ordinary_branch(), self.old)
-        self.assertEqual(remembered.read_bytes(), before)
+        self.assertEqual(self.plain_fork(), self.old)
+        self.assertEqual(recalled.read_bytes(), prior)
 
     def test_cold_cache_is_read_without_loading_it_and_unresolved_has_no_sdk_fallback(self):
         os.environ['PATH'] = str(self.root / 'empty')
         self.extra.unlink()
-        remembered = self.state / 'bin_paths.json'
-        remembered.write_text(json.dumps({'claude': str(self.old)}), encoding='utf-8')
+        recalled = self.state / 'bin_paths.json'
+        recalled.write_text(json.dumps({'claude': str(self.old)}), encoding='utf-8')
         self.assertEqual(self.resolve(), self.old)
         self.assertIsNone(self.cli._BIN_NHO['data'])
-        self.assertEqual(self.ordinary_branch(), self.old)
+        self.assertEqual(self.plain_fork(), self.old)
         self.cli._BIN_NHO['data'] = None
-        remembered.unlink()
+        recalled.unlink()
         with self.assertRaisesRegex(ValueError, 'unavailable'):
             self.resolve()
         self.assertIsNone(self.cli._BIN_NHO['data'])
-        self.assertFalse(remembered.exists())
+        self.assertFalse(recalled.exists())
 
     def test_unknown_current_binary_cannot_choose_old_allowlisted_binary(self):
         self.cli._BIN_NHO['data'] = {'claude': str(self.old)}
-        current = self.resolve()
-        self.assertEqual(current, self.current)
+        active = self.resolve()
+        self.assertEqual(active, self.current)
         settings = self.root / 'settings.json'
         settings.write_text(
             json.dumps(
@@ -588,7 +588,7 @@ class SDKResolverTests(unittest.TestCase):
             patch.object(selection.importlib.metadata, 'version', return_value='sdk'),
         ):
             with self.assertRaisesRegex(ValueError, 'runtime_unverified'):
-                selection.create_pin(settings, current)
+                selection.create_pin(settings, active)
 
     def test_concrete_loaded_modules_and_unmodified_runtime_discovery_required(self):
         with self.assertRaises(ValueError):
@@ -606,55 +606,55 @@ class SDKResolverTests(unittest.TestCase):
             selection.resolve_sdk_cli(self.cli, self.sdk, self.root / 'different-state')
 
     def test_source_runtime_disagreement_cannot_claim_actual_ordinary_priority(self):
-        original = selection._read_stable
+        initial = selection._read_stable
 
-        def changed_source(path, limit, **kwargs):
-            raw, identity = original(path, limit, **kwargs)
+        def modified_origin(path, limit, **kw_args):
+            plain, identity = initial(path, limit, **kw_args)
             if Path(path).name == 'claude_cli.py':
-                raw = raw.replace(
+                plain = plain.replace(
                     b'p = shutil.which(ten) or shutil.which(ten, path=_duong_dan_tim_binary())',
                     b'p = shutil.which(ten, path=_duong_dan_tim_binary()) or shutil.which(ten)',
                 )
-            return raw, identity
+            return plain, identity
 
-        with patch.object(selection, '_read_stable', side_effect=changed_source):
+        with patch.object(selection, '_read_stable', side_effect=modified_origin):
             with self.assertRaisesRegex(ValueError, 'discovery_changed'):
                 self.resolve()
 
     def test_current_binary_replacement_between_resolution_passes_is_rejected(self):
-        original = selection._discovery_guard
-        calls = 0
+        initial = selection._discovery_guard
+        invocations = 0
 
-        def replace_before_second_pass(*args):
-            nonlocal calls
-            calls += 1
-            if calls == 2:
+        def swap_prior_next_pass(*pos_args):
+            nonlocal invocations
+            invocations += 1
+            if invocations == 2:
                 self.current.write_bytes(b'changed inert executable')
-            return original(*args)
+            return initial(*pos_args)
 
-        with patch.object(selection, '_discovery_guard', side_effect=replace_before_second_pass):
+        with patch.object(selection, '_discovery_guard', side_effect=swap_prior_next_pass):
             with self.assertRaisesRegex(ValueError, 'discovery_changed'):
                 self.resolve()
-        self.assertEqual(calls, 2)
+        self.assertEqual(invocations, 2)
 
     def test_missing_discovery_source_constant_returns_a_safe_unavailable_error(self):
-        original = selection._read_stable
+        initial = selection._read_stable
 
-        def missing_constant(path, limit, **kwargs):
-            raw, identity = original(path, limit, **kwargs)
+        def absent_constant(path, limit, **kw_args):
+            plain, identity = initial(path, limit, **kw_args)
             if Path(path).name == 'claude_cli.py':
-                raw = raw.replace(
+                plain = plain.replace(
                     b'_BIN_NHO_FILE = "bin_paths.json"', b'# absent discovery constant'
                 )
-            return raw, identity
+            return plain, identity
 
-        with patch.object(selection, '_read_stable', side_effect=missing_constant):
+        with patch.object(selection, '_read_stable', side_effect=absent_constant):
             with self.assertRaisesRegex(ValueError, 'trial_selection_discovery_unavailable'):
                 self.resolve()
 
     def test_loaded_cache_and_environment_change_between_passes_is_rejected(self):
-        original = selection._discovery_guard
-        for mutate in (
+        initial = selection._discovery_guard
+        for alter in (
             lambda: os.environ.__setitem__('NAOTA_CLAUDE_CLI', str(self.current)),
             lambda: self.cli._BIN_NHO.__setitem__('data', {'claude': str(self.current)}),
         ):
@@ -662,34 +662,34 @@ class SDKResolverTests(unittest.TestCase):
             os.environ['PATH'] = str(self.root / 'empty')
             self.extra.unlink(missing_ok=True)
             self.cli._BIN_NHO['data'] = {'claude': str(self.old)}
-            calls = 0
+            invocations = 0
 
-            def change(*args):
-                nonlocal calls
-                calls += 1
-                if calls == 2:
-                    mutate()
-                return original(*args)
+            def edit(*args):
+                nonlocal invocations
+                invocations += 1
+                if invocations == 2:
+                    alter()
+                return initial(*args)
 
-            with patch.object(selection, '_discovery_guard', side_effect=change):
+            with patch.object(selection, '_discovery_guard', side_effect=edit):
                 with self.assertRaisesRegex(ValueError, 'discovery_changed'):
                     self.resolve()
 
     def test_cold_malformed_or_dead_remembered_file_is_unavailable_without_writes(self):
         os.environ['PATH'] = str(self.root / 'empty')
         self.extra.unlink()
-        remembered = self.state / 'bin_paths.json'
-        for raw in (
+        recalled = self.state / 'bin_paths.json'
+        for plain in (
             b'{',
             b'{"claude":"missing"}',
             b'{"claude":3}',
             b'{"claude":"one","claude":"two"}',
         ):
-            remembered.write_bytes(raw)
+            recalled.write_bytes(plain)
             with self.assertRaises(ValueError):
                 self.resolve()
             self.assertIsNone(self.cli._BIN_NHO['data'])
-            self.assertEqual(remembered.read_bytes(), raw)
+            self.assertEqual(recalled.read_bytes(), plain)
 
 
 if __name__ == '__main__':

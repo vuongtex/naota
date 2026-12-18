@@ -1,4 +1,4 @@
-"""Typed source pins retain private inputs separately from rendered trial context."""
+"""Typed source pins keep private inputs apart from the rendered trial context."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -68,25 +68,25 @@ class SemanticTests(unittest.TestCase):
         )
 
     def test_typed_sources_and_exact_protected_bytes_are_preserved(self):
-        value = self.capture()
-        self.assertEqual(value['version'], 2)
-        self.assertEqual(value['sources'], [self.owner, self.sql])
-        self.assertIn(self.raw, value['baseline_context']['content'])
-        self.assertEqual(S.validate_capture(value), value)
-        self.assertEqual(value['baseline_context']['coverage'], 'complete')
+        val = self.capture()
+        self.assertEqual(val['version'], 2)
+        self.assertEqual(val['sources'], [self.owner, self.sql])
+        self.assertIn(self.raw, val['baseline_context']['content'])
+        self.assertEqual(S.validate_capture(val), val)
+        self.assertEqual(val['baseline_context']['coverage'], 'complete')
 
     def test_rendered_metadata_does_not_implicitly_append_source_payloads(self):
-        source = copy.deepcopy(self.sql)
-        source['projection'] = {
+        origin = copy.deepcopy(self.sql)
+        origin['projection'] = {
             'internal_permission_projection': 'private evidence, not model input'
         }
-        source['hash'] = source['projection_hash'] = _hash(source['projection'])
-        value = self.capture([self.owner, source])
-        self.assertNotIn('private evidence', value['baseline_context']['content'])
-        self.assertIn('private evidence', str(value['sources']))
+        origin['hash'] = origin['projection_hash'] = _hash(origin['projection'])
+        val = self.capture([self.owner, origin])
+        self.assertNotIn('private evidence', val['baseline_context']['content'])
+        self.assertIn('private evidence', str(val['sources']))
 
     def test_absent_optional_and_new_source_membership_change_the_snapshot(self):
-        missing = {
+        absent = {
             **self.owner,
             'ref': 'optional-rule',
             'locator': {'root': str(SCRATCH), 'relative': 'optional.md'},
@@ -97,52 +97,50 @@ class SemanticTests(unittest.TestCase):
             'projection': None,
             'projection_hash': None,
         }
-        first = self.capture()
-        second = self.capture([self.owner, self.sql, missing])
-        self.assertNotEqual(first['plan_hash'], second['plan_hash'])
-        self.assertEqual(first['baseline_context'], second['baseline_context'])
-        missing['required'] = True
+        leading = self.capture()
+        second = self.capture([self.owner, self.sql, absent])
+        self.assertNotEqual(leading['plan_hash'], second['plan_hash'])
+        self.assertEqual(leading['baseline_context'], second['baseline_context'])
+        absent['required'] = True
         with self.assertRaises(ValueError):
-            self.capture([self.owner, missing])
+            self.capture([self.owner, absent])
 
     def test_observation_change_preserves_plan_but_changes_capture(self):
-        first = self.capture()
+        leading = self.capture()
         sql = copy.deepcopy(self.sql)
         sql['projection']['files'] = ['newly-pinned.md']
         sql['hash'] = sql['projection_hash'] = _hash(sql['projection'])
         second = self.capture([self.owner, sql])
-        self.assertEqual(first['plan_hash'], second['plan_hash'])
-        self.assertNotEqual(first, second)
+        self.assertEqual(leading['plan_hash'], second['plan_hash'])
+        self.assertNotEqual(leading, second)
 
     def test_rehashed_or_truncated_protected_source_cannot_keep_old_raw_hash(self):
-        source = copy.deepcopy(self.owner)
-        source['projection'] = source['projection'][:100]
-        source['projection_hash'] = _hash(source['projection'])
+        origin = copy.deepcopy(self.owner)
+        origin['projection'] = origin['projection'][:100]
+        origin['projection_hash'] = _hash(origin['projection'])
         with self.assertRaises(ValueError):
-            self.capture([source])
+            self.capture([origin])
         with self.assertRaisesRegex(ValueError, 'protected_text_not_rendered'):
             self.capture(content='Owner text was silently omitted')
 
     def test_closed_fields_role_pairings_and_plan_are_validated(self):
-        for change in (
+        for edit in (
             {'extra': True},
             {'role': 'volatile'},
             {'kind': 'unknown'},
             {'projection_hash': 'a' * 64},
         ):
-            with self.subTest(change=change), self.assertRaises(ValueError):
-                self.capture([{**self.owner, **change}])
-        value = self.capture()
-        value['plan_hash'] = 'a' * 64
+            with self.subTest(change=edit), self.assertRaises(ValueError):
+                self.capture([{**self.owner, **edit}])
+        val = self.capture()
+        val['plan_hash'] = 'a' * 64
         with self.assertRaises(ValueError):
-            S.validate_capture(value)
+            S.validate_capture(val)
 
     def test_file_locator_is_portable_and_duplicate_ref_or_alias_rejected(self):
-        for relative in ('../out.md', 'C:drive.md', 'CON', 'a:stream'):
-            with self.subTest(relative=relative), self.assertRaises(ValueError):
-                self.capture(
-                    [{**self.owner, 'locator': {'root': str(SCRATCH), 'relative': relative}}]
-                )
+        for rel in ('../out.md', 'C:drive.md', 'CON', 'a:stream'):
+            with self.subTest(relative=rel), self.assertRaises(ValueError):
+                self.capture([{**self.owner, 'locator': {'root': str(SCRATCH), 'relative': rel}}])
         with self.assertRaises(ValueError):
             self.capture([self.owner, {**self.owner, 'ref': 'OWNER-PROFILE'}])
         with self.assertRaises(ValueError):
@@ -158,15 +156,15 @@ class SemanticTests(unittest.TestCase):
             )
 
     def test_unknown_coverage_is_not_upgraded_and_credentials_reject(self):
-        value = self.capture(complete_plan=False)
-        self.assertEqual(value['baseline_context']['coverage'], 'unknown')
+        val = self.capture(complete_plan=False)
+        self.assertEqual(val['baseline_context']['coverage'], 'unknown')
         with self.assertRaises(ValueError):
             self.capture(content='api_key=sk-' + 'a' * 40)
-        source = copy.deepcopy(self.sql)
-        source['projection'] = {'api_key': 'sensitive-value'}
-        source['hash'] = source['projection_hash'] = _hash(source['projection'])
+        origin = copy.deepcopy(self.sql)
+        origin['projection'] = {'api_key': 'sensitive-value'}
+        origin['hash'] = origin['projection_hash'] = _hash(origin['projection'])
         with self.assertRaises(ValueError):
-            self.capture([source])
+            self.capture([origin])
 
     def test_oversize_prompt_or_source_is_rejected_instead_of_cut(self):
         with self.assertRaisesRegex(ValueError, 'large'):
@@ -175,38 +173,38 @@ class SemanticTests(unittest.TestCase):
             self.capture(complete_plan=1)
 
     def test_protected_sql_text_and_frozen_runtime_have_distinct_roles(self):
-        rules = ' Full project rules\r\n'
+        policies = ' Full project rules\r\n'
         sql = {
             **self.sql,
             'ref': 'project-rules',
             'role': 'protected',
-            'projection': rules,
-            'hash': _hash(rules),
-            'projection_hash': _hash(rules),
+            'projection': policies,
+            'hash': _hash(policies),
+            'projection_hash': _hash(policies),
         }
-        clock = {'clock': '2026-10-23T11:00:00+07:00', 'usage': {'in': 10, 'out': 5}}
+        timer = {'clock': '2026-10-23T11:00:00+07:00', 'usage': {'in': 10, 'out': 5}}
         runtime = {
             **self.sql,
             'kind': 'runtime',
             'ref': 'clock-usage',
             'role': 'volatile',
             'locator': {'name': 'frozen_clock_and_usage'},
-            'projection': clock,
-            'hash': _hash(clock),
-            'projection_hash': _hash(clock),
+            'projection': timer,
+            'hash': _hash(timer),
+            'projection_hash': _hash(timer),
         }
-        value = self.capture(
-            [self.owner, sql, runtime], content=self.raw + rules + 'Rendered frozen clock'
+        val = self.capture(
+            [self.owner, sql, runtime], content=self.raw + policies + 'Rendered frozen clock'
         )
-        self.assertEqual(S.validate_capture(value), value)
-        value['sources'][-1]['hash'] = 'a' * 64
+        self.assertEqual(S.validate_capture(val), val)
+        val['sources'][-1]['hash'] = 'a' * 64
         with self.assertRaises(ValueError):
-            S.validate_capture(value)
+            S.validate_capture(val)
 
     def test_file_discovery_requires_metadata_instead_of_raw_target_text(self):
-        source = {**self.owner, 'role': 'discovery'}
+        origin = {**self.owner, 'role': 'discovery'}
         with self.assertRaisesRegex(ValueError, 'discovery_metadata'):
-            self.capture([source])
+            self.capture([origin])
 
 
 if __name__ == '__main__':

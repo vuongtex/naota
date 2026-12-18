@@ -1,4 +1,4 @@
-"""Actual SQLite projections stay read-only, scoped and internally consistent."""
+"""Genuine SQLite projections remain read-only, scoped and mutually consistent."""
 
 from _paths import ROOT, SERVER  # noqa: F401
 
@@ -35,7 +35,7 @@ else:
     S = None
 
 
-def schema_literal(filename, name):
+def layout_verbatim(filename, name):
     tree = ast.parse((SERVER / filename).read_text(encoding='utf-8'))
     return next(
         ast.literal_eval(node.value)
@@ -60,7 +60,7 @@ class SqlContextTests(unittest.TestCase):
         self.addCleanup(self.writer.close)
         self.writer.execute('PRAGMA journal_mode=WAL')
         self.writer.execute('PRAGMA wal_autocheckpoint=0')
-        self.writer.executescript(schema_literal('sessions.py', '_SCHEMA_SQL'))
+        self.writer.executescript(layout_verbatim('sessions.py', '_SCHEMA_SQL'))
         for field in ('project_id', 'pinned_provider', 'pinned_model'):
             self.writer.execute(f'ALTER TABLE sessions ADD COLUMN {field} TEXT')
         self.writer.execute('ALTER TABLE projects ADD COLUMN instructions TEXT')
@@ -73,29 +73,29 @@ class SqlContextTests(unittest.TestCase):
             'INSERT INTO projects(id,brain,name,instructions,created_at,updated_at) VALUES(?,?,?,?,?,?)',
             ('project-1', str(self.brain), 'Owner Project', ' Preserve this owner rule.\r\n', 1, 1),
         )
-        self.workflow_writer = sqlite3.connect(self.workflows, isolation_level=None)
-        self.addCleanup(self.workflow_writer.close)
-        self.workflow_writer.execute('PRAGMA journal_mode=WAL')
-        self.workflow_writer.execute('PRAGMA wal_autocheckpoint=0')
-        self.workflow_writer.executescript(schema_literal('workflow_runs.py', '_SCHEMA'))
+        self.workflow_scribe = sqlite3.connect(self.workflows, isolation_level=None)
+        self.addCleanup(self.workflow_scribe.close)
+        self.workflow_scribe.execute('PRAGMA journal_mode=WAL')
+        self.workflow_scribe.execute('PRAGMA wal_autocheckpoint=0')
+        self.workflow_scribe.executescript(layout_verbatim('workflow_runs.py', '_SCHEMA'))
         self.session_lock = threading.RLock()
         self.workflow_lock = threading.RLock()
 
     def collector(self, **changes):
         session_db = changes.pop('session_db', self.sessions)
         workflow_db = changes.pop('workflow_db', self.workflows)
-        sources = {}
+        origins = {}
         if hasattr(S, 'ExistingSQLiteSource'):
             if session_db == self.sessions:
-                sources[self.sessions] = S.ExistingSQLiteSource(
+                origins[self.sessions] = S.ExistingSQLiteSource(
                     self.sessions, self.writer, self.session_lock
                 )
             if workflow_db == self.workflows:
-                sources[self.workflows] = S.ExistingSQLiteSource(
-                    self.workflows, self.workflow_writer, self.workflow_lock
+                origins[self.workflows] = S.ExistingSQLiteSource(
+                    self.workflows, self.workflow_scribe, self.workflow_lock
                 )
-        if sources or 'existing_sources' in changes:
-            changes.setdefault('existing_sources', sources)
+        if origins or 'existing_sources' in changes:
+            changes.setdefault('existing_sources', origins)
         return S.SQLiteContextProjection(
             session_db,
             workflow_db,
@@ -105,8 +105,8 @@ class SqlContextTests(unittest.TestCase):
         )
 
     def capture(self, **changes):
-        collector = changes.pop('collector', None) or self.collector()
-        return collector(
+        gatherer = changes.pop('collector', None) or self.collector()
+        return gatherer(
             changes.pop('principal', self.principal),
             changes.pop('session_id', 'session-1'),
             changes.pop('project_id', 'project-1'),
@@ -116,13 +116,11 @@ class SqlContextTests(unittest.TestCase):
     def add_file(
         self, identifier='file-1', *, path='notes/price.md', pinned=0, added_at=1, session=False
     ):
-        table, column = (
-            ('session_files', 'session_id') if session else ('project_files', 'project_id')
-        )
-        parent = 'session-1' if session else 'project-1'
+        table, col = ('session_files', 'session_id') if session else ('project_files', 'project_id')
+        enclosing = 'session-1' if session else 'project-1'
         self.writer.execute(
-            f'INSERT INTO {table}(id,{column},path,name,pinned,added_at) VALUES(?,?,?,?,?,?)',
-            (identifier, parent, path, 'Price', pinned, added_at),
+            f'INSERT INTO {table}(id,{col},path,name,pinned,added_at) VALUES(?,?,?,?,?,?)',
+            (identifier, enclosing, path, 'Price', pinned, added_at),
         )
 
     def test_exact_projection_preserves_full_instructions_and_omits_private_history(self):
@@ -147,9 +145,9 @@ class SqlContextTests(unittest.TestCase):
             'INSERT INTO project_links VALUES(?,?,?,?,?,?)',
             ('link-1', 'project-1', 'https://example.org', 'Reference', 1, 2),
         )
-        result = self.capture()
+        outcome = self.capture()
         self.assertEqual(
-            set(result),
+            set(outcome),
             {
                 'version',
                 'session',
@@ -161,9 +159,9 @@ class SqlContextTests(unittest.TestCase):
                 'latest_workflow',
             },
         )
-        self.assertEqual(result['version'], 1)
+        self.assertEqual(outcome['version'], 1)
         self.assertEqual(
-            set(result['session']),
+            set(outcome['session']),
             {
                 'id',
                 'brain',
@@ -176,9 +174,9 @@ class SqlContextTests(unittest.TestCase):
                 'archived',
             },
         )
-        self.assertEqual(result['session']['pinned_model'], 'sonnet-pinned')
+        self.assertEqual(outcome['session']['pinned_model'], 'sonnet-pinned')
         self.assertEqual(
-            result['project'],
+            outcome['project'],
             {
                 'id': 'project-1',
                 'brain': str(self.brain),
@@ -187,7 +185,7 @@ class SqlContextTests(unittest.TestCase):
             },
         )
         self.assertEqual(
-            result['project_files'],
+            outcome['project_files'],
             [
                 {
                     'id': 'file-1',
@@ -198,10 +196,10 @@ class SqlContextTests(unittest.TestCase):
                 }
             ],
         )
-        self.assertEqual(result['session_files'][0]['path'], 'notes/session.md')
-        self.assertEqual(result['project_links'][0]['url'], 'https://example.org')
-        self.assertIsNone(result['latest_workflow'])
-        self.assertNotIn('PRIVATE HISTORY', str(result))
+        self.assertEqual(outcome['session_files'][0]['path'], 'notes/session.md')
+        self.assertEqual(outcome['project_links'][0]['url'], 'https://example.org')
+        self.assertIsNone(outcome['latest_workflow'])
+        self.assertNotIn('PRIVATE HISTORY', str(outcome))
 
     def test_wal_uncheckpointed_data_is_visible_without_immutable_connection(self):
         self.assertTrue(Path(str(self.sessions) + '-wal').is_file())
@@ -220,104 +218,104 @@ class SqlContextTests(unittest.TestCase):
                 self.capture(collector=self.collector(existing_sources={}))
 
     def test_unmatched_delete_journal_source_is_rejected_without_a_new_connection(self):
-        clone = self.root / 'unmatched-delete.db'
-        connection = sqlite3.connect(clone)
+        duplicate = self.root / 'unmatched-delete.db'
+        conn = sqlite3.connect(duplicate)
         try:
-            self.writer.backup(connection)
-            connection.execute('PRAGMA journal_mode=DELETE')
+            self.writer.backup(conn)
+            conn.execute('PRAGMA journal_mode=DELETE')
         finally:
-            connection.close()
-        self.assertEqual(clone.read_bytes()[18:20], b'\x01\x01')
-        before = {path.name for path in self.root.iterdir()}
+            conn.close()
+        self.assertEqual(duplicate.read_bytes()[18:20], b'\x01\x01')
+        prior = {path.name for path in self.root.iterdir()}
         with patch.object(
             S.sqlite3, 'connect', side_effect=AssertionError('unexpected source connect')
         ):
-            with self.assertRaises(Exception) as error:
+            with self.assertRaises(Exception) as problem:
                 self.capture(
                     collector=self.collector(
-                        session_db=clone, workflow_db=None, existing_sources={}
+                        session_db=duplicate, workflow_db=None, existing_sources={}
                     )
                 )
-        self.assertIsInstance(error.exception, ValueError)
-        self.assertIn('sql_context_lifetime_required', str(error.exception))
-        self.assertEqual(before, {path.name for path in self.root.iterdir()})
+        self.assertIsInstance(problem.exception, ValueError)
+        self.assertIn('sql_context_lifetime_required', str(problem.exception))
+        self.assertEqual(prior, {path.name for path in self.root.iterdir()})
 
     def test_nonempty_rollback_journal_is_rejected_before_native_sql_reads(self):
-        journal = self.root / 'sessions.db-journal'
-        journal.write_bytes(b'unresolved hot rollback journal')
-        before = journal.read_bytes()
-        statements = []
-        self.writer.set_trace_callback(statements.append)
+        diary = self.root / 'sessions.db-journal'
+        diary.write_bytes(b'unresolved hot rollback journal')
+        prior = diary.read_bytes()
+        stmts = []
+        self.writer.set_trace_callback(stmts.append)
         with self.assertRaisesRegex(ValueError, 'sql_context_hot_journal'):
             self.capture()
-        self.assertEqual(statements, [])
-        self.assertEqual(journal.read_bytes(), before)
+        self.assertEqual(stmts, [])
+        self.assertEqual(diary.read_bytes(), prior)
 
     def test_concrete_sources_make_no_new_connections_and_preserve_host_settings(self):
         self.assertTrue(
             hasattr(S, 'ExistingSQLiteSource'), 'Concrete host source retention is missing'
         )
-        row_factory = lambda cursor, values: {
+        record_builder = lambda cursor, values: {
             column[0]: value for column, value in zip(cursor.description, values)
         }
-        self.writer.row_factory = row_factory
+        self.writer.row_factory = record_builder
         operations = []
         self.writer.set_authorizer(
             lambda *arguments: operations.append(arguments[0]) or sqlite3.SQLITE_OK
         )
-        progress = []
-        self.writer.set_progress_handler(lambda: progress.append(True) or 0, 1)
-        before = self.writer.execute('PRAGMA query_only').fetchone()['query_only']
+        headway = []
+        self.writer.set_progress_handler(lambda: headway.append(True) or 0, 1)
+        prior = self.writer.execute('PRAGMA query_only').fetchone()['query_only']
         with patch.object(
             S.sqlite3, 'connect', side_effect=AssertionError('unexpected source connect')
         ):
-            result = self.capture()
-        self.assertEqual(result['session']['id'], 'session-1')
-        self.assertIs(self.writer.row_factory, row_factory)
-        self.assertEqual(self.writer.execute('PRAGMA query_only').fetchone()['query_only'], before)
+            outcome = self.capture()
+        self.assertEqual(outcome['session']['id'], 'session-1')
+        self.assertIs(self.writer.row_factory, record_builder)
+        self.assertEqual(self.writer.execute('PRAGMA query_only').fetchone()['query_only'], prior)
         self.assertFalse(self.writer.in_transaction)
         self.writer.execute("UPDATE sessions SET title='host mutation still permitted'")
         self.assertIn(sqlite3.SQLITE_UPDATE, operations)
-        self.assertTrue(progress)
+        self.assertTrue(headway)
 
     def test_concrete_source_lock_prevents_cooperative_host_close_until_capture_finishes(self):
         self.assertTrue(
             hasattr(S, 'ExistingSQLiteSource'), 'Concrete host source retention is missing'
         )
-        connection = sqlite3.connect(self.sessions, isolation_level=None, check_same_thread=False)
-        connection.execute('SELECT id FROM sessions').fetchall()
-        self.addCleanup(connection.close)
-        lock, attempted, closed = threading.Lock(), threading.Event(), threading.Event()
+        conn = sqlite3.connect(self.sessions, isolation_level=None, check_same_thread=False)
+        conn.execute('SELECT id FROM sessions').fetchall()
+        self.addCleanup(conn.close)
+        lock, tried, closed = threading.Lock(), threading.Event(), threading.Event()
         threads = []
 
         def host_close():
-            attempted.set()
+            tried.set()
             with lock:
-                connection.close()
+                conn.close()
                 closed.set()
 
-        def observe_locked_capture(payload):
-            thread = threading.Thread(target=host_close)
-            threads.append(thread)
-            thread.start()
-            self.assertTrue(attempted.wait(1))
+        def watch_locked_capture(payload):
+            strand = threading.Thread(target=host_close)
+            threads.append(strand)
+            strand.start()
+            self.assertTrue(tried.wait(1))
             self.assertFalse(
                 closed.wait(0.05), 'Capture failed to retain the host close/mutation lock'
             )
             return redact(payload)
 
-        source = S.ExistingSQLiteSource(self.sessions, connection, lock)
-        result = self.capture(
+        origin = S.ExistingSQLiteSource(self.sessions, conn, lock)
+        outcome = self.capture(
             collector=self.collector(
                 workflow_db=None,
-                existing_sources={self.sessions: source},
-                redactor=observe_locked_capture,
+                existing_sources={self.sessions: origin},
+                redactor=watch_locked_capture,
             )
         )
-        self.assertEqual(result['session']['id'], 'session-1')
-        for thread in threads:
-            thread.join(2)
-            self.assertFalse(thread.is_alive())
+        self.assertEqual(outcome['session']['id'], 'session-1')
+        for strand in threads:
+            strand.join(2)
+            self.assertFalse(strand.is_alive())
         self.assertTrue(closed.is_set())
 
     def test_concrete_source_rejects_wrong_database_closed_connection_and_preexisting_transaction(
@@ -326,10 +324,12 @@ class SqlContextTests(unittest.TestCase):
         self.assertTrue(
             hasattr(S, 'ExistingSQLiteSource'), 'Concrete host source retention is missing'
         )
-        wrong = S.ExistingSQLiteSource(self.sessions, self.workflow_writer, self.session_lock)
+        incorrect = S.ExistingSQLiteSource(self.sessions, self.workflow_scribe, self.session_lock)
         with self.assertRaisesRegex(ValueError, 'sql_context_connection_mismatch'):
             self.capture(
-                collector=self.collector(workflow_db=None, existing_sources={self.sessions: wrong})
+                collector=self.collector(
+                    workflow_db=None, existing_sources={self.sessions: incorrect}
+                )
             )
         self.writer.execute('BEGIN')
         try:
@@ -340,9 +340,9 @@ class SqlContextTests(unittest.TestCase):
             )
         finally:
             self.writer.rollback()
-        connection = sqlite3.connect(self.sessions, isolation_level=None)
-        connection.close()
-        closed = S.ExistingSQLiteSource(self.sessions, connection, self.session_lock)
+        conn = sqlite3.connect(self.sessions, isolation_level=None)
+        conn.close()
+        closed = S.ExistingSQLiteSource(self.sessions, conn, self.session_lock)
         with self.assertRaises(ValueError):
             self.capture(
                 collector=self.collector(workflow_db=None, existing_sources={self.sessions: closed})
@@ -352,13 +352,13 @@ class SqlContextTests(unittest.TestCase):
         self.assertTrue(
             hasattr(S, 'ExistingSQLiteSource'), 'Concrete host source retention is missing'
         )
-        self.writer.executescript(schema_literal('workflow_runs.py', '_SCHEMA'))
-        statements = []
-        self.writer.set_trace_callback(statements.append)
-        result = self.capture(collector=self.collector(workflow_db=self.sessions))
-        self.assertEqual(result['session']['id'], 'session-1')
-        self.assertEqual(sum(sql == 'BEGIN' for sql in statements), 1)
-        self.assertEqual(sum(sql == 'ROLLBACK' for sql in statements), 1)
+        self.writer.executescript(layout_verbatim('workflow_runs.py', '_SCHEMA'))
+        stmts = []
+        self.writer.set_trace_callback(stmts.append)
+        outcome = self.capture(collector=self.collector(workflow_db=self.sessions))
+        self.assertEqual(outcome['session']['id'], 'session-1')
+        self.assertEqual(sum(sql == 'BEGIN' for sql in stmts), 1)
+        self.assertEqual(sum(sql == 'ROLLBACK' for sql in stmts), 1)
 
     def test_existing_connection_temp_tables_cannot_shadow_authorized_main_tables(self):
         self.assertTrue(
@@ -372,48 +372,48 @@ class SqlContextTests(unittest.TestCase):
         self.assertTrue(
             hasattr(S, 'ExistingSQLiteSource'), 'Concrete host source retention is missing'
         )
-        for connection, lock in ((object(), self.session_lock), (self.writer, object())):
-            with self.subTest(connection=connection, lock=lock), self.assertRaises(ValueError):
-                S.ExistingSQLiteSource(self.sessions, connection, lock)
+        for conn, lock in ((object(), self.session_lock), (self.writer, object())):
+            with self.subTest(connection=conn, lock=lock), self.assertRaises(ValueError):
+                S.ExistingSQLiteSource(self.sessions, conn, lock)
 
     def test_wal_copy_without_shm_is_rejected_without_creating_reader_artifacts(self):
-        clone = self.root / 'missing-shm.db'
-        clone.write_bytes(self.sessions.read_bytes())
+        duplicate = self.root / 'missing-shm.db'
+        duplicate.write_bytes(self.sessions.read_bytes())
         wal = self.root / 'missing-shm.db-wal'
         wal.write_bytes(Path(str(self.sessions) + '-wal').read_bytes())
-        self.assertFalse(Path(str(clone) + '-shm').exists())
-        before = {path.name for path in self.root.iterdir()}
-        contents = {path: path.read_bytes() for path in (clone, wal)}
-        rejected = False
+        self.assertFalse(Path(str(duplicate) + '-shm').exists())
+        prior = {path.name for path in self.root.iterdir()}
+        contents = {path: path.read_bytes() for path in (duplicate, wal)}
+        refused = False
         try:
-            self.capture(collector=self.collector(session_db=clone, workflow_db=None))
+            self.capture(collector=self.collector(session_db=duplicate, workflow_db=None))
         except ValueError:
-            rejected = True
-        self.assertEqual(before, {path.name for path in self.root.iterdir()})
+            refused = True
+        self.assertEqual(prior, {path.name for path in self.root.iterdir()})
         self.assertEqual(contents, {path: path.read_bytes() for path in contents})
-        self.assertTrue(rejected, 'Incomplete WAL sidecars must fail before SQLite opens')
+        self.assertTrue(refused, 'Incomplete WAL sidecars must fail before SQLite opens')
 
     def test_closed_wal_mode_database_without_both_sidecars_is_rejected_without_creation(self):
-        clone = self.root / 'closed-wal.db'
-        connection = sqlite3.connect(clone, isolation_level=None)
+        duplicate = self.root / 'closed-wal.db'
+        conn = sqlite3.connect(duplicate, isolation_level=None)
         try:
-            self.writer.backup(connection)
-            self.assertEqual(connection.execute('PRAGMA journal_mode=WAL').fetchone()[0], 'wal')
+            self.writer.backup(conn)
+            self.assertEqual(conn.execute('PRAGMA journal_mode=WAL').fetchone()[0], 'wal')
         finally:
-            connection.close()
-        self.assertEqual(clone.read_bytes()[18:20], b'\x02\x02')
-        self.assertFalse(Path(str(clone) + '-wal').exists())
-        self.assertFalse(Path(str(clone) + '-shm').exists())
-        before = {path.name for path in self.root.iterdir()}
-        contents = clone.read_bytes()
-        rejected = False
+            conn.close()
+        self.assertEqual(duplicate.read_bytes()[18:20], b'\x02\x02')
+        self.assertFalse(Path(str(duplicate) + '-wal').exists())
+        self.assertFalse(Path(str(duplicate) + '-shm').exists())
+        prior = {path.name for path in self.root.iterdir()}
+        contents = duplicate.read_bytes()
+        refused = False
         try:
-            self.capture(collector=self.collector(session_db=clone, workflow_db=None))
+            self.capture(collector=self.collector(session_db=duplicate, workflow_db=None))
         except ValueError:
-            rejected = True
-        self.assertEqual(before, {path.name for path in self.root.iterdir()})
-        self.assertEqual(contents, clone.read_bytes())
-        self.assertTrue(rejected, 'Persisted WAL mode needs both existing sidecars')
+            refused = True
+        self.assertEqual(prior, {path.name for path in self.root.iterdir()})
+        self.assertEqual(contents, duplicate.read_bytes())
+        self.assertTrue(refused, 'Persisted WAL mode needs both existing sidecars')
 
     def test_asset_order_uses_pinned_added_at_then_rowid_and_replay_is_stable(self):
         self.add_file('older-pinned', path='a.md', pinned=1, added_at=1)
@@ -427,49 +427,49 @@ class SqlContextTests(unittest.TestCase):
 
     def test_membership_reorder_rules_and_engine_pin_changes_are_semantic(self):
         self.add_file()
-        original = self.capture()
+        initial = self.capture()
         self.add_file('new', path='new.md', added_at=3)
-        changed = self.capture()
-        self.assertNotEqual(original, changed)
+        modified = self.capture()
+        self.assertNotEqual(initial, modified)
         self.writer.execute("UPDATE project_files SET pinned=1 WHERE id='file-1'")
-        reordered = self.capture()
-        self.assertNotEqual(changed, reordered)
-        self.assertEqual(reordered['project_files'][0]['id'], 'file-1')
+        shuffled = self.capture()
+        self.assertNotEqual(modified, shuffled)
+        self.assertEqual(shuffled['project_files'][0]['id'], 'file-1')
         self.writer.execute("UPDATE projects SET instructions='Changed owner rule'")
-        self.assertNotEqual(reordered, self.capture())
-        previous = self.capture()
+        self.assertNotEqual(shuffled, self.capture())
+        earlier = self.capture()
         self.writer.execute("UPDATE sessions SET pinned_model='other-model'")
-        self.assertNotEqual(previous, self.capture())
+        self.assertNotEqual(earlier, self.capture())
 
     def test_unrelated_message_and_session_bookkeeping_changes_do_not_invalidate(self):
-        original = self.capture()
+        initial = self.capture()
         self.writer.execute(
             "INSERT INTO messages(session_id,role,content,ts) VALUES('session-1','assistant','PRIVATE',2)"
         )
         self.writer.execute(
             "UPDATE sessions SET title='New title',msg_count=99,updated_at=999,compact_summary='PRIVATE'"
         )
-        self.assertEqual(original, self.capture())
+        self.assertEqual(initial, self.capture())
 
     def test_missing_session_project_mismatch_and_project_cross_brain_fail_closed(self):
-        for arguments in (
+        for params in (
             {'session_id': 'missing'},
             {'project_id': ''},
             {'project_id': 'another-project'},
         ):
             with (
-                self.subTest(arguments=arguments),
+                self.subTest(arguments=params),
                 self.assertRaises((PermissionError, ValueError)),
             ):
-                self.capture(**arguments)
+                self.capture(**params)
         self.writer.execute('UPDATE projects SET brain=?', (str(self.other),))
         with self.assertRaises(PermissionError):
             self.capture()
 
     def test_only_real_owner_with_existing_canonical_root_may_read(self):
-        fake = SimpleNamespace(kind='owner', id='owner-1', brain_id=str(self.brain))
+        dummy = SimpleNamespace(kind='owner', id='owner-1', brain_id=str(self.brain))
         for principal in (
-            fake,
+            dummy,
             Principal('agent', 'owner-1', str(self.brain)),
             Principal('owner', '', str(self.brain)),
             Principal('owner', 'owner-1', 'brain'),
@@ -487,8 +487,8 @@ class SqlContextTests(unittest.TestCase):
         self.writer.execute("UPDATE projects SET brain='brain'")
         with self.assertRaises(PermissionError):
             self.capture()
-        collector = self.collector(default_brain_aliases={'brain': self.brain.resolve()})
-        self.assertEqual(self.capture(collector=collector)['session']['brain'], 'brain')
+        gatherer = self.collector(default_brain_aliases={'brain': self.brain.resolve()})
+        self.assertEqual(self.capture(collector=gatherer)['session']['brain'], 'brain')
         with self.assertRaises((PermissionError, ValueError)):
             self.capture(
                 collector=self.collector(default_brain_aliases={'brain': self.other.resolve()})
@@ -498,10 +498,10 @@ class SqlContextTests(unittest.TestCase):
 
     def test_no_project_is_explicit_and_requires_matching_empty_request(self):
         self.writer.execute('UPDATE sessions SET project_id=NULL')
-        result = self.capture(project_id='')
-        self.assertIsNone(result['project'])
-        self.assertEqual(result['project_files'], [])
-        self.assertEqual(result['project_links'], [])
+        outcome = self.capture(project_id='')
+        self.assertIsNone(outcome['project'])
+        self.assertEqual(outcome['project_files'], [])
+        self.assertEqual(outcome['project_links'], [])
         with self.assertRaises((PermissionError, ValueError)):
             self.capture()
 
@@ -530,28 +530,28 @@ class SqlContextTests(unittest.TestCase):
             self.capture()
 
     def test_latest_workflow_uses_only_own_brain_and_production_rowid_tiebreak(self):
-        for identifier, brain, name, started in (
+        for ident, brain, name, launched in (
             ('older', self.brain, 'Older', 1),
             ('first', self.brain, 'First', 9),
             ('second', self.brain, 'Second', 9),
             ('other', self.other, 'PRIVATE OTHER', 999),
         ):
-            self.workflow_writer.execute(
+            self.workflow_scribe.execute(
                 'INSERT INTO workflow_runs(id,brain,slug,name,started_at,status,input,output) VALUES(?,?,?,?,?,?,?,?)',
                 (
-                    identifier,
+                    ident,
                     str(brain),
                     'flow',
                     name,
-                    started,
+                    launched,
                     'done',
                     'PRIVATE INPUT',
                     'PRIVATE OUTPUT',
                 ),
             )
-        result = self.capture()
+        outcome = self.capture()
         self.assertEqual(
-            result['latest_workflow'],
+            outcome['latest_workflow'],
             {
                 'id': 'second',
                 'brain': str(self.brain),
@@ -560,7 +560,7 @@ class SqlContextTests(unittest.TestCase):
                 'status': 'done',
             },
         )
-        self.assertNotIn('PRIVATE', str(result))
+        self.assertNotIn('PRIVATE', str(outcome))
         self.assertIsNone(
             self.capture(collector=self.collector(workflow_db=None))['latest_workflow']
         )
@@ -580,76 +580,76 @@ class SqlContextTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE name='session_links'"
             ).fetchone()
         )
-        self.workflow_writer.execute('DROP TABLE workflow_runs')
+        self.workflow_scribe.execute('DROP TABLE workflow_runs')
         with self.assertRaises(ValueError):
             self.capture()
 
     def test_missing_and_corrupt_database_do_not_create_repair_or_backup_files(self):
         missing = self.root / 'not-created.db'
-        before = set(self.root.iterdir())
+        prior = set(self.root.iterdir())
         with self.assertRaises(ValueError):
             self.capture(collector=self.collector(session_db=missing))
-        self.assertEqual(before, set(self.root.iterdir()))
-        corrupt = self.root / 'corrupt.db'
-        corrupt.write_bytes(b'not an SQLite database')
-        before = set(self.root.iterdir())
+        self.assertEqual(prior, set(self.root.iterdir()))
+        damaged = self.root / 'corrupt.db'
+        damaged.write_bytes(b'not an SQLite database')
+        prior = set(self.root.iterdir())
         with self.assertRaises(ValueError):
-            self.capture(collector=self.collector(session_db=corrupt))
-        self.assertEqual(corrupt.read_bytes(), b'not an SQLite database')
-        self.assertEqual(before, set(self.root.iterdir()))
+            self.capture(collector=self.collector(session_db=damaged))
+        self.assertEqual(damaged.read_bytes(), b'not an SQLite database')
+        self.assertEqual(prior, set(self.root.iterdir()))
 
     def test_path_authority_rejects_relative_paths_and_real_junctions(self):
         with self.assertRaises(ValueError):
             self.collector(session_db=Path('relative.db'))
-        linked = self.root / 'linked'
+        tied = self.root / 'linked'
         if os.name == 'nt':
-            result = subprocess.run(
-                ['cmd', '/c', 'mklink', '/J', str(linked), str(self.root)], capture_output=True
+            outcome = subprocess.run(
+                ['cmd', '/c', 'mklink', '/J', str(tied), str(self.root)], capture_output=True
             )
-            self.assertEqual(result.returncode, 0)
+            self.assertEqual(outcome.returncode, 0)
         else:
-            linked.symlink_to(self.root, target_is_directory=True)
+            tied.symlink_to(self.root, target_is_directory=True)
         with self.assertRaises(ValueError):
-            self.capture(collector=self.collector(session_db=linked / 'sessions.db'))
+            self.capture(collector=self.collector(session_db=tied / 'sessions.db'))
 
     def test_dangling_sqlite_sidecar_junction_is_rejected_before_sqlite_opens(self):
-        clone = self.root / 'clone.db'
-        with sqlite3.connect(clone) as connection:
-            self.writer.backup(connection)
-            connection.execute('PRAGMA journal_mode=DELETE')
-        source_connection = sqlite3.connect(clone, isolation_level=None)
-        self.addCleanup(source_connection.close)
-        source_connection.execute('SELECT id FROM sessions').fetchall()
+        duplicate = self.root / 'clone.db'
+        with sqlite3.connect(duplicate) as conn:
+            self.writer.backup(conn)
+            conn.execute('PRAGMA journal_mode=DELETE')
+        origin_conn = sqlite3.connect(duplicate, isolation_level=None)
+        self.addCleanup(origin_conn.close)
+        origin_conn.execute('SELECT id FROM sessions').fetchall()
         sidecar = self.root / 'clone.db-wal'
-        absent_target = self.root / 'absent-sidecar-target'
+        lacking_goal = self.root / 'absent-sidecar-target'
         if os.name == 'nt':
-            result = subprocess.run(
-                ['cmd', '/c', 'mklink', '/J', str(sidecar), str(absent_target)], capture_output=True
+            outcome = subprocess.run(
+                ['cmd', '/c', 'mklink', '/J', str(sidecar), str(lacking_goal)], capture_output=True
             )
-            self.assertEqual(result.returncode, 0)
+            self.assertEqual(outcome.returncode, 0)
         else:
-            sidecar.symlink_to(absent_target, target_is_directory=True)
+            sidecar.symlink_to(lacking_goal, target_is_directory=True)
         with self.assertRaisesRegex(ValueError, 'linked_sql_context_path'):
-            source = S.ExistingSQLiteSource(clone, source_connection, threading.RLock())
+            origin = S.ExistingSQLiteSource(duplicate, origin_conn, threading.RLock())
             self.capture(
                 collector=self.collector(
-                    session_db=clone, workflow_db=None, existing_sources={clone: source}
+                    session_db=duplicate, workflow_db=None, existing_sources={duplicate: origin}
                 )
             )
 
     def test_bad_types_nonfinite_numbers_and_credentials_are_not_returned(self):
         self.add_file()
-        for instructions in (
+        for directions in (
             sqlite3.Binary(b'binary'),
             'Authorization: Bearer syntheticcredential123456789',
         ):
-            self.writer.execute('UPDATE projects SET instructions=?', (instructions,))
-            with self.subTest(instructions=instructions), self.assertRaises(ValueError):
+            self.writer.execute('UPDATE projects SET instructions=?', (directions,))
+            with self.subTest(instructions=directions), self.assertRaises(ValueError):
                 self.capture()
         self.writer.execute("UPDATE projects SET instructions='safe'")
-        for value in (2, 'true'):
-            self.writer.execute('UPDATE project_files SET pinned=?', (value,))
-            with self.subTest(pinned=value), self.assertRaises(ValueError):
+        for val in (2, 'true'):
+            self.writer.execute('UPDATE project_files SET pinned=?', (val,))
+            with self.subTest(pinned=val), self.assertRaises(ValueError):
                 self.capture()
         self.writer.execute('UPDATE project_files SET pinned=0,added_at=?', (float('inf'),))
         with self.assertRaises(ValueError):
@@ -670,16 +670,16 @@ class SqlContextTests(unittest.TestCase):
     def test_filesystem_permission_error_does_not_echo_private_source_paths(self):
         real_stat = S._checked_stat
 
-        def denied_database(path, **kwargs):
+        def denied_datastore(path, **kw_args):
             if path == self.sessions:
                 raise PermissionError('PRIVATE SOURCE PATH')
-            return real_stat(path, **kwargs)
+            return real_stat(path, **kw_args)
 
-        with patch.object(S, '_checked_stat', side_effect=denied_database):
-            with self.assertRaises(Exception) as error:
+        with patch.object(S, '_checked_stat', side_effect=denied_datastore):
+            with self.assertRaises(Exception) as problem:
                 self.capture()
-        self.assertIsInstance(error.exception, ValueError)
-        self.assertNotIn('PRIVATE SOURCE PATH', str(error.exception))
+        self.assertIsInstance(problem.exception, ValueError)
+        self.assertNotIn('PRIVATE SOURCE PATH', str(problem.exception))
 
     def test_duplicate_membership_and_duplicate_session_rows_are_ambiguous(self):
         self.add_file()
@@ -715,59 +715,57 @@ class SqlContextTests(unittest.TestCase):
         self.assertTrue(
             hasattr(S, 'ExistingSQLiteSource'), 'Concrete host source retention is missing'
         )
-        before = self.capture()
-        writer, changed = self.writer, False
+        prior = self.capture()
+        scribe, modified = self.writer, False
 
         class ObservedCursor(sqlite3.Cursor):
             def execute(cursor, sql, *args, **kwargs):
-                nonlocal changed
-                result = super().execute(sql, *args, **kwargs)
-                if 'FROM main.sessions WHERE id' in sql and not changed:
-                    writer.execute('BEGIN IMMEDIATE')
-                    writer.execute("UPDATE projects SET instructions='new concurrent rule'")
-                    writer.execute(
+                nonlocal modified
+                outcome = super().execute(sql, *args, **kwargs)
+                if 'FROM main.sessions WHERE id' in sql and not modified:
+                    scribe.execute('BEGIN IMMEDIATE')
+                    scribe.execute("UPDATE projects SET instructions='new concurrent rule'")
+                    scribe.execute(
                         "INSERT INTO project_files VALUES('new','project-1','new.md','New',1,99)"
                     )
-                    writer.execute('COMMIT')
-                    changed = True
-                return result
+                    scribe.execute('COMMIT')
+                    modified = True
+                return outcome
 
         class ObservedConnection(sqlite3.Connection):
             def cursor(connection, *args, **kwargs):
                 return super().cursor(*args, **kwargs, factory=ObservedCursor)
 
-        connection = sqlite3.connect(
-            self.sessions, isolation_level=None, factory=ObservedConnection
-        )
-        self.addCleanup(connection.close)
-        connection.execute('SELECT id FROM sessions').fetchall()
-        source = S.ExistingSQLiteSource(self.sessions, connection, threading.RLock())
+        conn = sqlite3.connect(self.sessions, isolation_level=None, factory=ObservedConnection)
+        self.addCleanup(conn.close)
+        conn.execute('SELECT id FROM sessions').fetchall()
+        origin = S.ExistingSQLiteSource(self.sessions, conn, threading.RLock())
         with patch.object(
             S.sqlite3, 'connect', side_effect=AssertionError('unexpected source connect')
         ):
             consistent = self.capture(
-                collector=self.collector(workflow_db=None, existing_sources={self.sessions: source})
+                collector=self.collector(workflow_db=None, existing_sources={self.sessions: origin})
             )
-        self.assertTrue(changed)
-        self.assertEqual(consistent, before)
+        self.assertTrue(modified)
+        self.assertEqual(consistent, prior)
         after = self.capture()
         self.assertEqual(after['project']['instructions'], 'new concurrent rule')
         self.assertEqual(after['project_files'][0]['id'], 'new')
 
     def test_existing_source_reads_preserve_directory_database_and_wal_contents(self):
-        snapshots = {
+        captures = {
             path: hashlib.sha256(path.read_bytes()).hexdigest()
             for path in self.root.iterdir()
             if path.name.endswith(('.db', '-wal'))
         }
-        before = {path.name for path in self.root.iterdir()}
+        prior = {path.name for path in self.root.iterdir()}
         with patch.object(
             S.sqlite3, 'connect', side_effect=AssertionError('unexpected source connect')
         ):
             self.capture()
-        self.assertEqual(before, {path.name for path in self.root.iterdir()})
+        self.assertEqual(prior, {path.name for path in self.root.iterdir()})
         self.assertEqual(
-            snapshots, {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in snapshots}
+            captures, {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in captures}
         )
 
     def test_import_and_dependency_validation_do_not_load_config_or_main(self):
@@ -777,8 +775,8 @@ class SqlContextTests(unittest.TestCase):
             "assert 'config' not in sys.modules; assert 'main' not in sys.modules; "
             "assert 'sessions' not in sys.modules; assert 'workflow_runs' not in sys.modules"
         )
-        result = subprocess.run([sys.executable, '-c', script], capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr.decode('utf-8', errors='replace'))
+        outcome = subprocess.run([sys.executable, '-c', script], capture_output=True)
+        self.assertEqual(outcome.returncode, 0, outcome.stderr.decode('utf-8', errors='replace'))
         for invalid in (None, Principal('owner', 'one', str(self.brain)), 1):
             with self.subTest(principal_type=invalid), self.assertRaises(ValueError):
                 self.collector(principal_type=invalid)
