@@ -154,7 +154,7 @@ check('_duong_staging nhận tên thường', _ok.parent == main.STAGING.resolve
 # ============================================================
 _src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check('CANARY: /upload còn trả trường url', '"url": "/upload/raw?name="' in _src)
-check('CANARY: /upload/raw còn kiểm lại thư mục cha sau khi resolve', 'if f.parent != goc:' in _src)
+check('CANARY: /upload/raw còn kiểm lại thư mục cha sau khi resolve', 'if target.parent != staging_root:' in _src)
 
 print()
 if _fails:

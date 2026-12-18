@@ -161,7 +161,7 @@ check('success without earlier failures touches nothing', not ib2.read and not i
 main_src = (Path(SERVER) / 'main.py').read_text(encoding='utf-8')
 body = main_src.split('def _do_backup(', 1)[1].split('\n@app.', 1)[0]
 check(
-    '_do_backup hands its result to backup_alert', 'backup_alert.record(cfg["backup"], res)' in body
+    '_do_backup hands its result to backup_alert', 'backup_alert.record(record, outcome)' in body
 )
 
 if not gb.has_git():
