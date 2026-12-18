@@ -57,6 +57,7 @@ trên máy thật trước khi tin - xem grok-cli:
   `Bash(...)`, `Write(...)`, `Edit(...)`, `MCPTool(...)`; `--max-turns N`.
 - MCP: `[mcp_servers.<ten>]` trong `config.toml`, entry HTTP dùng khoá `url` + `headers`.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -78,18 +79,18 @@ import localefmt
 import own_writes
 from claude_cli import _home_dir, _no_window, tim_binary
 
-try:                       # Python 3.11+ có sẵn; đọc TOML, KHÔNG ghi được.
+try:  # Python 3.11+ có sẵn; đọc TOML, KHÔNG ghi được.
     import tomllib
-except ModuleNotFoundError:   # pragma: no cover - Naota yêu cầu 3.11, đây chỉ là lưới đỡ
-    tomllib = None            # type: ignore[assignment]
+except ModuleNotFoundError:  # pragma: no cover - Naota yêu cầu 3.11, đây chỉ là lưới đỡ
+    tomllib = None  # type: ignore[assignment]
 
 # Model DỰ PHÒNG, chỉ dùng khi chưa hỏi được danh sách live từ CLI. Cố ý để ngắn và cố ý KHÔNG
 # đưa vào `PROVIDER_DEFS`: bài học của `agy` là bảng model chép tay thì sai lặng lẽ, mà tên
 # model của xAI đổi liên tục.
-MODELS_DU_PHONG = ["grok-4.6", "grok-4.5"]
+MODELS_DU_PHONG = ['grok-4.6', 'grok-4.5']
 
-LENH_CAI = "curl -fsSL https://x.ai/cli/install.sh | bash"
-LENH_CAI_WIN = "irm https://x.ai/cli/install.ps1 | iex"
+LENH_CAI = 'curl -fsSL https://x.ai/cli/install.sh | bash'
+LENH_CAI_WIN = 'irm https://x.ai/cli/install.ps1 | iex'
 
 # Mức quyền Naota -> luật chặn của Grok. Xem `permission_cho_mode`.
 #
@@ -106,11 +107,11 @@ LENH_CAI_WIN = "irm https://x.ai/cli/install.ps1 | iex"
 # chặn. Thêm tên mới vào đây phải kiểm là Grok thật sự có tool đó (test_grok_cli canh).
 _LUAT_CHAN = {
     # suggest: CHỈ ĐỌC. Chặn cả ghi file lẫn lệnh máy.
-    "suggest": ("Write(*)", "Edit(*)", "Bash(*)"),
+    'suggest': ('Write(*)', 'Edit(*)', 'Bash(*)'),
     # auto: ghi file nháp được, KHÔNG chạy lệnh máy.
-    "auto": ("Bash(*)",),
+    'auto': ('Bash(*)',),
     # full: không chặn gì ở tầng CLI.
-    "full": (),
+    'full': (),
 }
 
 
@@ -120,37 +121,39 @@ def _grok_home(home=None) -> Path:
     `home`: the folder of an extra Grok account (plan_accounts). None = account 1."""
     if home:
         return Path(home)
-    env = (os.environ.get("GROK_HOME") or "").strip()
+    env = (os.environ.get('GROK_HOME') or '').strip()
     if env:
         return Path(env).expanduser()
-    return _home_dir() / ".grok"
+    return _home_dir() / '.grok'
 
 
 def _doc_json(p: Path):
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        return json.loads(p.read_text(encoding='utf-8'))
     except Exception:
         return None
 
 
 def find_grok_cli() -> Optional[str]:
     """Tìm binary `grok`. Cửa thoát NAOTA_GROK_BIN cho máy cài chỗ lạ."""
-    envp = (os.environ.get("NAOTA_GROK_BIN") or "").strip()
+    envp = (os.environ.get('NAOTA_GROK_BIN') or '').strip()
     if envp:
         try:
             if Path(envp).exists():
                 return envp
         except Exception:
             pass
-    cli = tim_binary("grok")
+    cli = tim_binary('grok')
     if cli:
         return cli
     home = _home_dir()
     # Installer chính chủ thả binary vào ~/.local/bin (Unix) hoặc %LOCALAPPDATA% (Windows).
-    for p in (home / ".local" / "bin" / "grok",
-              home / ".grok" / "bin" / "grok",
-              home / ".grok" / "bin" / "grok.exe",   # official Windows installer
-              Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "grok" / "grok.exe"):
+    for p in (
+        home / '.local' / 'bin' / 'grok',
+        home / '.grok' / 'bin' / 'grok',
+        home / '.grok' / 'bin' / 'grok.exe',  # official Windows installer
+        Path(os.environ.get('LOCALAPPDATA', '')) / 'Programs' / 'grok' / 'grok.exe',
+    ):
         try:
             if p.exists():
                 return str(p)
@@ -160,13 +163,14 @@ def find_grok_cli() -> Optional[str]:
 
 
 def lenh_cai() -> str:
-    return LENH_CAI_WIN if os.name == "nt" else LENH_CAI
+    return LENH_CAI_WIN if os.name == 'nt' else LENH_CAI
 
 
 def _mark_env(env, tag):
     """`env` plus the background-work mark of turn `tag` (tien_trinh_nen.mark_env). Never fails a turn."""
     try:
         import tien_trinh_nen
+
         return tien_trinh_nen.mark_env(env, tag)
     except Exception:  # noqa: BLE001
         return env
@@ -184,41 +188,52 @@ def _grok_env(home=None) -> dict:
     trường thì bản nào cũng nhận hoặc lặng lẽ bỏ qua - không bao giờ làm CLI thoát lỗi. Hai lớp
     phủ cho nhau.
     """
-    env = child_env.for_engine()   # the server's environment without Naota's own secrets (after Harness2#37)
-    env.setdefault("GROK_DISABLE_AUTOUPDATER", "1")
+    env = (
+        child_env.for_engine()
+    )  # the server's environment without Naota's own secrets (after Harness2#37)
+    env.setdefault('GROK_DISABLE_AUTOUPDATER', '1')
     if home:
-        env["GROK_HOME"] = str(home)   # an extra Grok account's folder (plan_accounts)
+        env['GROK_HOME'] = str(home)  # an extra Grok account's folder (plan_accounts)
     return env
 
 
 # ---------------------------------------------------------------------------
 # Dò cờ: hỏi `--help` trước, đừng đoán
 # ---------------------------------------------------------------------------
-_HELP_CACHE: dict = {"path": None, "text": "", "ts": 0.0}
-_HELP_TTL = 300.0     # 5 phút: một phiên chat không đẻ tiến trình mỗi lượt, mà nâng cấp bản
-                      # CLI xong cũng không phải khởi động lại Naota mới nhận cờ mới.
+_HELP_CACHE: dict = {'path': None, 'text': '', 'ts': 0.0}
+_HELP_TTL = 300.0  # 5 phút: một phiên chat không đẻ tiến trình mỗi lượt, mà nâng cấp bản
+# CLI xong cũng không phải khởi động lại Naota mới nhận cờ mới.
 _HELP_TTL_LOI = 120.0  # kết quả RỖNG cũng nhớ (TTL ngắn hơn): binary hỏng mà chạy lại `--help`
-                       # 20s mỗi lượt là biến một CLI hỏng thành cả app chậm theo.
+# 20s mỗi lượt là biến một CLI hỏng thành cả app chậm theo.
 
 
 def _help_text() -> str:
     """Nội dung `grok --help`, nhớ trong RAM. Rỗng nếu không chạy được."""
     cli = find_grok_cli()
     if not cli:
-        return ""
+        return ''
     now = time.time()
-    if _HELP_CACHE["path"] == cli and now - _HELP_CACHE["ts"] < (
-            _HELP_TTL if _HELP_CACHE["text"] else _HELP_TTL_LOI):
-        return _HELP_CACHE["text"]
+    if _HELP_CACHE['path'] == cli and now - _HELP_CACHE['ts'] < (
+        _HELP_TTL if _HELP_CACHE['text'] else _HELP_TTL_LOI
+    ):
+        return _HELP_CACHE['text']
     try:
         # stdin=DEVNULL: CLI nào rơi vào màn hỏi tương tác cũng thoát ngay thay vì ngồi chờ
         # bàn phím vô hình ăn trọn timeout (cùng bài học với `agy`).
-        r = subprocess.run([cli, "--help"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=20, creationflags=_no_window(),
-                           env=_grok_env(), stdin=subprocess.DEVNULL)
-        txt = (r.stdout or "") + "\n" + (r.stderr or "")
+        r = subprocess.run(
+            [cli, '--help'],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=20,
+            creationflags=_no_window(),
+            env=_grok_env(),
+            stdin=subprocess.DEVNULL,
+        )
+        txt = (r.stdout or '') + '\n' + (r.stderr or '')
     except Exception:
-        txt = ""
+        txt = ''
     _HELP_CACHE.update(path=cli, text=txt, ts=now)
     return txt
 
@@ -245,7 +260,7 @@ def co_co(*ten_co: str) -> bool:
 # cả, và độ sâu suy nghĩ rơi về câu nhắc trong prompt. Đó là chủ ý - thà mất một tuỳ chọn còn
 # hơn đoán một giá trị rồi làm hỏng lượt chat của người dùng. Khi CLI khai rõ ra thì phần này
 # tự chạy, khỏi sửa code.
-_CO_EFFORT = ("--effort", "--reasoning-effort")
+_CO_EFFORT = ('--effort', '--reasoning-effort')
 
 
 def co_effort(muc: Optional[str]) -> list:
@@ -253,7 +268,7 @@ def co_effort(muc: Optional[str]) -> list:
     if not muc:
         return []
     txt = _help_text()
-    if not txt or not re.search(r"\b" + re.escape(str(muc)) + r"\b", txt):
+    if not txt or not re.search(r'\b' + re.escape(str(muc)) + r'\b', txt):
         return []
     for co in _CO_EFFORT:
         if co in txt:
@@ -275,18 +290,18 @@ def permission_cho_mode(mode: Optional[str]) -> list:
     chặn được cả tool của MCP đã đấu. Cờ ở đây chỉ là lớp thứ hai, chặn tool NATIVE của chính
     Grok (Bash/Write/Edit), thứ hub không nhìn thấy.
     """
-    m = str(mode or "").strip().lower()
+    m = str(mode or '').strip().lower()
     luat = _LUAT_CHAN.get(m)
-    if luat is None:            # mode lạ -> nấc chặt nhất
-        luat = _LUAT_CHAN["suggest"]
-        m = "suggest"
+    if luat is None:  # mode lạ -> nấc chặt nhất
+        luat = _LUAT_CHAN['suggest']
+        m = 'suggest'
     args: list = []
-    if co_co("--permission-mode"):
+    if co_co('--permission-mode'):
         # headless mà để CLI dừng lại hỏi duyệt là treo tới hết giờ, nên luôn đặt tường minh.
-        args += ["--permission-mode", "bypassPermissions"]
-    if co_co("--deny"):
+        args += ['--permission-mode', 'bypassPermissions']
+    if co_co('--deny'):
         for r in luat:
-            args += ["--deny", r]
+            args += ['--deny', r]
     return args
 
 
@@ -297,7 +312,7 @@ NO_PERMISSION_FLAG_CAP = 900.0
 def turn_cap_seconds() -> float:
     """NAOTA_GROK_TIMEOUT in seconds; unset, 0, negative or garbage = no cap (the default)."""
     try:
-        return max(0.0, float(os.environ.get("NAOTA_GROK_TIMEOUT") or 0))
+        return max(0.0, float(os.environ.get('NAOTA_GROK_TIMEOUT') or 0))
     except ValueError:
         return 0.0
 
@@ -307,12 +322,12 @@ def turn_cap_seconds() -> float:
 # ---------------------------------------------------------------------------
 def _toml_gia_tri(v) -> str:
     if isinstance(v, bool):
-        return "true" if v else "false"
+        return 'true' if v else 'false'
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return json.dumps(v)
     if isinstance(v, (list, tuple)):
-        return "[" + ", ".join(_toml_gia_tri(x) for x in v) + "]"
-    return json.dumps(str(v), ensure_ascii=False)   # JSON string escape == TOML basic string
+        return '[' + ', '.join(_toml_gia_tri(x) for x in v) + ']'
+    return json.dumps(str(v), ensure_ascii=False)  # JSON string escape == TOML basic string
 
 
 def _toml_khoa(k: str) -> str:
@@ -323,7 +338,7 @@ def _toml_khoa(k: str) -> str:
     dụi mắt - file này nằm trong brain, người dùng có mở ra xem.
     """
     k = str(k)
-    if k and all(c.isascii() and (c.isalnum() or c in "_-") for c in k):
+    if k and all(c.isascii() and (c.isalnum() or c in '_-') for c in k):
         return k
     return json.dumps(k, ensure_ascii=False)
 
@@ -345,20 +360,24 @@ def _toml_dump(d: dict, duong: tuple = ()) -> str:
         if isinstance(v, dict):
             bang_con.append((k, v))
         else:
-            dong.append(f"{_toml_khoa(k)} = {_toml_gia_tri(v)}")
-    ra = ""
+            dong.append(f'{_toml_khoa(k)} = {_toml_gia_tri(v)}')
+    ra = ''
     if duong and dong:
-        ra += "[" + ".".join(_toml_khoa(x) for x in duong) + "]\n"
-    ra += "\n".join(dong)
+        ra += '[' + '.'.join(_toml_khoa(x) for x in duong) + ']\n'
+    ra += '\n'.join(dong)
     if dong:
-        ra += "\n"
+        ra += '\n'
     for k, v in bang_con:
         con = _toml_dump(v, duong + (k,))
         if con.strip():
-            ra += ("\n" if ra.strip() else "") + con
+            ra += ('\n' if ra.strip() else '') + con
         else:
-            ra += ("\n" if ra.strip() else "") + "[" + ".".join(
-                _toml_khoa(x) for x in duong + (k,)) + "]\n"
+            ra += (
+                ('\n' if ra.strip() else '')
+                + '['
+                + '.'.join(_toml_khoa(x) for x in duong + (k,))
+                + ']\n'
+            )
     return ra
 
 
@@ -386,14 +405,14 @@ def _doc_toml_ky(p: Path) -> tuple:
             return True, {}
     except Exception:
         return False, {}
-    if tomllib is None:      # pragma: no cover - Naota yêu cầu Python 3.11
+    if tomllib is None:  # pragma: no cover - Naota yêu cầu Python 3.11
         return False, {}
     try:
-        with open(p, "rb") as f:
+        with open(p, 'rb') as f:
             d = tomllib.load(f)
         return True, (d if isinstance(d, dict) else {})
     except Exception as e:
-        print(f"[grok mcp settings] `{p}` không đọc được, KHÔNG ghi đè: {e}", file=sys.stderr)
+        print(f'[grok mcp settings] `{p}` không đọc được, KHÔNG ghi đè: {e}', file=sys.stderr)
         return False, {}
 
 
@@ -408,14 +427,14 @@ def hub_entry(url: str, headers: Optional[dict] = None) -> dict:
     tiếng động, và đó là thứ làm bộ não đó chạy mấy bản mà không có lấy một tool nào của Naota.
     Grok dùng khoá `url`, khác cả hai. Giữ ở đây để nó không trôi theo file nào khác.
     """
-    e: dict = {"url": url}
+    e: dict = {'url': url}
     if headers:
-        e["headers"] = dict(headers)
+        e['headers'] = dict(headers)
     return e
 
 
 def mcp_config_path(vault_root) -> Path:
-    return Path(vault_root).expanduser() / ".grok" / "config.toml"
+    return Path(vault_root).expanduser() / '.grok' / 'config.toml'
 
 
 def ghi_mcp_settings(vault_root, hub: Optional[dict]) -> Optional[str]:
@@ -437,28 +456,28 @@ def ghi_mcp_settings(vault_root, hub: Optional[dict]) -> Optional[str]:
             # ra stderr ở `_doc_toml_ky`; `trang_thai_mcp` sẽ báo `co_naota=False` nên nút
             # "Kiểm tra lại" trên trang Models nói được là hub chưa vào.
             return None
-        servers = cu.get("mcp_servers")
+        servers = cu.get('mcp_servers')
         if not isinstance(servers, dict):
             servers = {}
         if hub:
-            servers["naota"] = hub
+            servers['naota'] = hub
         else:
-            servers.pop("naota", None)
+            servers.pop('naota', None)
         if servers:
-            cu["mcp_servers"] = servers
+            cu['mcp_servers'] = servers
         else:
-            cu.pop("mcp_servers", None)
+            cu.pop('mcp_servers', None)
         p.parent.mkdir(parents=True, exist_ok=True)
         # The server's own write, so a gated team step running meanwhile is not blamed for it.
         with own_writes.server_write(p):
-            p.write_text(_toml_dump(cu), encoding="utf-8")
+            p.write_text(_toml_dump(cu), encoding='utf-8')
             try:
-                os.chmod(p, 0o600)   # chứa hub token
+                os.chmod(p, 0o600)  # chứa hub token
             except Exception:
                 pass
         return str(p)
     except Exception as e:
-        print(f"[grok mcp settings] {e}", file=sys.stderr)
+        print(f'[grok mcp settings] {e}', file=sys.stderr)
         return None
 
 
@@ -470,20 +489,20 @@ def trang_thai_mcp(vault_root) -> dict:
     ra. "Đã ghi xong" không phải bằng chứng; đọc lại mới là.
     """
     p = mcp_config_path(vault_root)
-    ra = {"file": str(p), "ton_tai": False, "co_naota": False, "url": "", "so_header": 0}
+    ra = {'file': str(p), 'ton_tai': False, 'co_naota': False, 'url': '', 'so_header': 0}
     try:
-        ra["ton_tai"] = p.exists()
+        ra['ton_tai'] = p.exists()
     except Exception:
         return ra
-    if not ra["ton_tai"]:
+    if not ra['ton_tai']:
         return ra
     d = _doc_toml(p)
-    e = ((d.get("mcp_servers") or {}) or {}).get("naota")
+    e = ((d.get('mcp_servers') or {}) or {}).get('naota')
     if isinstance(e, dict):
-        ra["co_naota"] = True
-        ra["url"] = str(e.get("url") or "")
-        h = e.get("headers")
-        ra["so_header"] = len(h) if isinstance(h, dict) else 0
+        ra['co_naota'] = True
+        ra['url'] = str(e.get('url') or '')
+        h = e.get('headers')
+        ra['so_header'] = len(h) if isinstance(h, dict) else 0
     return ra
 
 
@@ -498,9 +517,23 @@ def trang_thai_mcp(vault_root) -> dict:
 # Nên đọc theo HÌNH DẠNG, không theo một sơ đồ đoán trước: đi khắp cây JSON tìm một khoá nào
 # đó nghe như token, có giá trị chuỗi đủ dài. Sai hướng này chỉ làm Naota dễ tính hơn với một
 # file rác; sai hướng kia làm người dùng không đăng nhập được và không hiểu vì sao.
-_KHOA_TOKEN = ("access_token", "accesstoken", "refresh_token", "refreshtoken", "id_token",
-               "idtoken", "session_token", "sessiontoken", "token", "api_key", "apikey",
-               "credential", "credentials", "bearer", "jwt")
+_KHOA_TOKEN = (
+    'access_token',
+    'accesstoken',
+    'refresh_token',
+    'refreshtoken',
+    'id_token',
+    'idtoken',
+    'session_token',
+    'sessiontoken',
+    'token',
+    'api_key',
+    'apikey',
+    'credential',
+    'credentials',
+    'bearer',
+    'jwt',
+)
 # Ngưỡng độ dài chỉ để loại RÁC HIỂN NHIÊN (trường rỗng, "none", "Bearer"), không phải để
 # đoán token thật dài bao nhiêu. Cố ý để THẤP: hai chiều sai ở đây không ngang giá nhau - quá
 # lỏng thì thẻ xanh mà lượt chat đỏ, và nút "Kiểm tra lại" chạy một lượt thật sẽ bắt được;
@@ -510,7 +543,7 @@ _TOKEN_DAI_TOI_THIEU = 8
 
 # Tên file phiên, thử theo thứ tự. `auth.json` là cái tài liệu nhắc tới; số còn lại là những
 # tên mà CLI cùng loại hay dùng - rẻ để thử, và thử hụt thì không mất gì.
-_FILE_PHIEN = ("auth.json", "credentials.json", "session.json", "tokens.json", "oauth.json")
+_FILE_PHIEN = ('auth.json', 'credentials.json', 'session.json', 'tokens.json', 'oauth.json')
 
 
 def _tim_token(o, sau: int = 0):
@@ -520,12 +553,11 @@ def _tim_token(o, sau: int = 0):
     màn hình, mà giá trị ở đây đúng là thứ đăng nhập được vào tài khoản người dùng.
     """
     if sau > 6:
-        return ""
+        return ''
     if isinstance(o, dict):
         for k, v in o.items():
-            kl = str(k).lower().replace("-", "_")
-            if (kl in _KHOA_TOKEN and isinstance(v, str)
-                    and len(v.strip()) >= _TOKEN_DAI_TOI_THIEU):
+            kl = str(k).lower().replace('-', '_')
+            if kl in _KHOA_TOKEN and isinstance(v, str) and len(v.strip()) >= _TOKEN_DAI_TOI_THIEU:
                 return str(k)
             trong = _tim_token(v, sau + 1)
             if trong:
@@ -535,13 +567,13 @@ def _tim_token(o, sau: int = 0):
             trong = _tim_token(v, sau + 1)
             if trong:
                 return trong
-    return ""
+    return ''
 
 
 def _tim_chuoi(o, ten, sau: int = 0) -> str:
     """Giá trị chuỗi đầu tiên của một trong các khoá `ten`, tìm ở mọi tầng. "" nếu không có."""
     if sau > 6:
-        return ""
+        return ''
     if isinstance(o, dict):
         for k, v in o.items():
             if str(k).lower() in ten and isinstance(v, str) and v.strip():
@@ -555,7 +587,7 @@ def _tim_chuoi(o, ten, sau: int = 0) -> str:
             trong = _tim_chuoi(v, ten, sau + 1)
             if trong:
                 return trong
-    return ""
+    return ''
 
 
 def _doc_phien(home=None) -> tuple:
@@ -571,7 +603,7 @@ def _doc_phien(home=None) -> tuple:
         ten_da_thu.add(ten)
         ds.append(home / ten)
     try:
-        for f in sorted(home.glob("*.json"))[:20]:
+        for f in sorted(home.glob('*.json'))[:20]:
             if f.name not in ten_da_thu:
                 ds.append(f)
     except Exception:
@@ -599,38 +631,68 @@ def auth_status(home=None) -> dict:
     """
     cli = find_grok_cli()
     if not cli:
-        return {"connected": False, "method": "", "account": "", "plan": "",
-                "error": localefmt.chu(f"Chưa cài Grok CLI ({lenh_cai()}).",
-                                       f"Grok CLI is not installed ({lenh_cai()}).")}
+        return {
+            'connected': False,
+            'method': '',
+            'account': '',
+            'plan': '',
+            'error': localefmt.chu(
+                f'Chưa cài Grok CLI ({lenh_cai()}).', f'Grok CLI is not installed ({lenh_cai()}).'
+            ),
+        }
     f, auth = _doc_phien(home)
     if auth is not None:
-        acc = _tim_chuoi(auth, ("email", "account", "username", "handle", "user", "name"))
-        plan = _tim_chuoi(auth, ("plan", "subscription", "tier"))
-        pt = _tim_chuoi(auth, ("issuer", "method", "provider")) or "oauth"
-        return {"connected": True, "method": pt, "account": acc, "plan": plan,
-                "error": "", "file": str(f)}
+        acc = _tim_chuoi(auth, ('email', 'account', 'username', 'handle', 'user', 'name'))
+        plan = _tim_chuoi(auth, ('plan', 'subscription', 'tier'))
+        pt = _tim_chuoi(auth, ('issuer', 'method', 'provider')) or 'oauth'
+        return {
+            'connected': True,
+            'method': pt,
+            'account': acc,
+            'plan': plan,
+            'error': '',
+            'file': str(f),
+        }
     if home:
         # An extra account is signed in only by its own login file, never by a key in the server's environment.
-        return {"connected": False, "method": "", "account": "", "plan": "", "error": ""}
-    if (os.environ.get("XAI_API_KEY") or "").strip():
-        return {"connected": True, "method": "xai-api-key", "account": "", "plan": "",
-                "error": ""}
+        return {'connected': False, 'method': '', 'account': '', 'plan': '', 'error': ''}
+    if (os.environ.get('XAI_API_KEY') or '').strip():
+        return {'connected': True, 'method': 'xai-api-key', 'account': '', 'plan': '', 'error': ''}
     # Có file mà không nhận ra token thì phải NÓI RA, đừng gộp chung với "chưa đăng nhập bao
     # giờ": hai ca này cần hai hành động khác hẳn nhau, và gộp lại chính là cái đã làm người
     # dùng ngồi bấm Đăng nhập lại nhiều lần vô ích.
-    co_file = [x["ten"] for x in _liet_ke_home()]
+    co_file = [x['ten'] for x in _liet_ke_home()]
     if co_file:
-        return {"connected": False, "method": "", "account": "", "plan": "",
-                "error": localefmt.chu(
-                    "Thư mục " + str(_grok_home()) + " đã có file (" + ", ".join(co_file[:6])
-                    + ") nhưng Naota không nhận ra token đăng nhập trong đó. "
-                      "Bấm \"Kiểm tra lại\" để xem chi tiết.",
-                    "The folder " + str(_grok_home()) + " has files (" + ", ".join(co_file[:6])
-                    + ") but Naota does not recognize a sign-in token in them. "
-                      "Click \"Re-check\" for details.")}
-    return {"connected": False, "method": "", "account": "", "plan": "",
-            "error": localefmt.chu("Đã cài Grok CLI nhưng chưa đăng nhập. Bấm \"Đăng nhập\" ngay trên thẻ này.",
-                                   "Grok CLI is installed but not signed in. Click \"Sign in\" on this card.")}
+        return {
+            'connected': False,
+            'method': '',
+            'account': '',
+            'plan': '',
+            'error': localefmt.chu(
+                'Thư mục '
+                + str(_grok_home())
+                + ' đã có file ('
+                + ', '.join(co_file[:6])
+                + ') nhưng Naota không nhận ra token đăng nhập trong đó. '
+                'Bấm "Kiểm tra lại" để xem chi tiết.',
+                'The folder '
+                + str(_grok_home())
+                + ' has files ('
+                + ', '.join(co_file[:6])
+                + ') but Naota does not recognize a sign-in token in them. '
+                'Click "Re-check" for details.',
+            ),
+        }
+    return {
+        'connected': False,
+        'method': '',
+        'account': '',
+        'plan': '',
+        'error': localefmt.chu(
+            'Đã cài Grok CLI nhưng chưa đăng nhập. Bấm "Đăng nhập" ngay trên thẻ này.',
+            'Grok CLI is installed but not signed in. Click "Sign in" on this card.',
+        ),
+    }
 
 
 def _liet_ke_home() -> list:
@@ -639,9 +701,9 @@ def _liet_ke_home() -> list:
     try:
         for f in sorted(_grok_home().iterdir())[:40]:
             try:
-                ra.append({"ten": f.name, "bytes": f.stat().st_size if f.is_file() else -1})
+                ra.append({'ten': f.name, 'bytes': f.stat().st_size if f.is_file() else -1})
             except Exception:
-                ra.append({"ten": f.name, "bytes": -1})
+                ra.append({'ten': f.name, 'bytes': -1})
     except Exception:
         pass
     return ra
@@ -658,44 +720,53 @@ def chan_doan() -> dict:
     Chỉ tên khoá, không bao giờ có giá trị - giá trị ở đây chính là token đăng nhập.
     """
     home = _grok_home()
-    ra = {"cli_path": find_grok_cli() or "", "home": str(home), "home_ton_tai": False,
-          "files": [], "file_phien": "", "khoa_cap_cao": [], "co_token": False,
-          "khoa_token": "", "xai_api_key": bool((os.environ.get("XAI_API_KEY") or "").strip()),
-          "nhat_ky": nhat_ky_dang_nhap()}
+    ra = {
+        'cli_path': find_grok_cli() or '',
+        'home': str(home),
+        'home_ton_tai': False,
+        'files': [],
+        'file_phien': '',
+        'khoa_cap_cao': [],
+        'co_token': False,
+        'khoa_token': '',
+        'xai_api_key': bool((os.environ.get('XAI_API_KEY') or '').strip()),
+        'nhat_ky': nhat_ky_dang_nhap(),
+    }
     try:
-        ra["home_ton_tai"] = home.is_dir()
+        ra['home_ton_tai'] = home.is_dir()
     except Exception:
         pass
-    ra["files"] = _liet_ke_home()
+    ra['files'] = _liet_ke_home()
     f, d = _doc_phien()
     if f is not None:
-        ra["file_phien"] = str(f)
-        ra["co_token"] = True
-        ra["khoa_token"] = _tim_token(d)
+        ra['file_phien'] = str(f)
+        ra['co_token'] = True
+        ra['khoa_token'] = _tim_token(d)
         if isinstance(d, dict):
-            ra["khoa_cap_cao"] = [str(k) for k in list(d.keys())[:40]]
+            ra['khoa_cap_cao'] = [str(k) for k in list(d.keys())[:40]]
         return ra
     # Không tìm ra token: vẫn kể tên khoá cấp cao của từng file json để biết CLI ghi kiểu gì.
-    for x in ra["files"]:
-        if not x["ten"].endswith(".json"):
+    for x in ra['files']:
+        if not x['ten'].endswith('.json'):
             continue
-        d2 = _doc_json(home / x["ten"])
+        d2 = _doc_json(home / x['ten'])
         if isinstance(d2, dict):
-            ra["khoa_cap_cao"] += [x["ten"] + ":" + str(k) for k in list(d2.keys())[:20]]
+            ra['khoa_cap_cao'] += [x['ten'] + ':' + str(k) for k in list(d2.keys())[:20]]
     return ra
 
 
 def login_huong_dan() -> dict:
     return {
-        "cai": lenh_cai(),
-        "dang_nhap": "grok login --device-auth",
-        "ghi_chu": localefmt.chu(
-            "Cách khác: chạy `grok login` trong terminal. Qua SSH thì thêm "
-            "`--device-auth`, nó in ra một link và một mã để mở trên máy bạn. "
-            "Naota nhận ra cả tài khoản đăng nhập kiểu đó.",
-            "Alternatively: run `grok login` in a terminal. Over SSH add "
-            "`--device-auth`; it prints a link and a code to open on your own machine. "
-            "Naota recognizes accounts signed in that way too."),
+        'cai': lenh_cai(),
+        'dang_nhap': 'grok login --device-auth',
+        'ghi_chu': localefmt.chu(
+            'Cách khác: chạy `grok login` trong terminal. Qua SSH thì thêm '
+            '`--device-auth`, nó in ra một link và một mã để mở trên máy bạn. '
+            'Naota nhận ra cả tài khoản đăng nhập kiểu đó.',
+            'Alternatively: run `grok login` in a terminal. Over SSH add '
+            '`--device-auth`; it prints a link and a code to open on your own machine. '
+            'Naota recognizes accounts signed in that way too.',
+        ),
     }
 
 
@@ -709,11 +780,18 @@ def login_huong_dan() -> dict:
 #
 # Đây là chỗ Grok làm được thứ Antigravity không làm được: đăng nhập ngay trên dashboard, kể cả
 # khi Naota đang chạy trên VPS không có trình duyệt.
-_LOGIN: dict = {"proc": None, "url": "", "code": "", "loi": "", "bat_dau": 0.0,
-                "log": None, "ma_thoat": None}
+_LOGIN: dict = {
+    'proc': None,
+    'url': '',
+    'code': '',
+    'loi': '',
+    'bat_dau': 0.0,
+    'log': None,
+    'ma_thoat': None,
+}
 _URL_RE = None
 _BIMAT_RE = None
-NHAT_KY_TOI_DA = 60      # số dòng CLI giữ lại; đủ để đọc hiểu, không thành bãi rác trong RAM
+NHAT_KY_TOI_DA = 60  # số dòng CLI giữ lại; đủ để đọc hiểu, không thành bãi rác trong RAM
 
 
 def _che_bi_mat(dong: str) -> str:
@@ -726,19 +804,20 @@ def _che_bi_mat(dong: str) -> str:
     global _BIMAT_RE
     if _BIMAT_RE is None:
         import re
+
         # Chuỗi dài không khoảng trắng, không phải URL, không phải mã device (có gạch nối ngắn).
-        _BIMAT_RE = re.compile(r"\b(?![A-Z0-9]{4,}-)[A-Za-z0-9_\-]{32,}\b")
-    if "://" in dong:
-        return dong          # link đăng nhập: người dùng cần nguyên vẹn để bấm
-    return _BIMAT_RE.sub("[đã che]", dong)
+        _BIMAT_RE = re.compile(r'\b(?![A-Z0-9]{4,}-)[A-Za-z0-9_\-]{32,}\b')
+    if '://' in dong:
+        return dong  # link đăng nhập: người dùng cần nguyên vẹn để bấm
+    return _BIMAT_RE.sub('[đã che]', dong)
 
 
 def _ghi_nhat_ky(dong: str) -> None:
-    if _LOGIN.get("log") is None:
+    if _LOGIN.get('log') is None:
         return
     d = _che_bi_mat(dong.strip())
     if d:
-        _LOGIN["log"].append(d)
+        _LOGIN['log'].append(d)
 
 
 def nhat_ky_dang_nhap() -> list:
@@ -749,7 +828,7 @@ def nhat_ky_dang_nhap() -> list:
     một mẩu bằng chứng nào để biết CLI đang kẹt ở đâu. Giữ lại là rẻ, và là thứ duy nhất trả
     lời được câu hỏi đó.
     """
-    log = _LOGIN.get("log")
+    log = _LOGIN.get('log')
     return list(log) if log else []
 
 
@@ -758,18 +837,20 @@ def _bat_url_code(dong: str) -> None:
     global _URL_RE
     if _URL_RE is None:
         import re
+
         _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
-    if not _LOGIN["url"]:
+    if not _LOGIN['url']:
         m = _URL_RE.search(dong)
         if m:
-            _LOGIN["url"] = m.group(0).rstrip(".,);")
-    if not _LOGIN["code"]:
+            _LOGIN['url'] = m.group(0).rstrip('.,);')
+    if not _LOGIN['code']:
         # Mã device code thường là chữ-số viết hoa có gạch nối (ABCD-EFGH). Tìm token dạng đó,
         # kể cả khi nó nằm TRONG link (`...?user_code=N3FJ-B2J7`) - link đã mang sẵn mã thì
         # người dùng không phải gõ, nhưng hiện ra vẫn hơn: có bản CLI hỏi lại mã trên web.
         import re
-        for tok in re.findall(r"\b[A-Z0-9]{4,}(?:-[A-Z0-9]{4,})+\b", dong):
-            _LOGIN["code"] = tok
+
+        for tok in re.findall(r'\b[A-Z0-9]{4,}(?:-[A-Z0-9]{4,})+\b', dong):
+            _LOGIN['code'] = tok
             break
 
 
@@ -780,30 +861,30 @@ def _doc_luong(proc) -> None:
     dòng, mà `readline` thì đứng chờ `\n` - dòng chứa link có thể nằm kẹt trong bộ đệm tới
     khi hết giờ. Lượng chữ của một lượt đăng nhập nhỏ xíu nên đọc từng ký tự không tốn gì.
     """
-    buf = ""
+    buf = ''
     try:
         while True:
             ch = proc.stdout.read(1)
             if not ch:
                 break
-            if ch in "\r\n":
+            if ch in '\r\n':
                 if buf.strip():
                     _bat_url_code(buf)
                     _ghi_nhat_ky(buf)
-                buf = ""
+                buf = ''
             else:
                 buf += ch
-                if len(buf) > 4000:      # dòng không xuống dòng bao giờ: cắt, đừng phình RAM
+                if len(buf) > 4000:  # dòng không xuống dòng bao giờ: cắt, đừng phình RAM
                     _bat_url_code(buf)
                     _ghi_nhat_ky(buf)
-                    buf = ""
+                    buf = ''
     except Exception as e:
-        _ghi_nhat_ky(f"[Naota đọc output lỗi] {type(e).__name__}: {e}")
+        _ghi_nhat_ky(f'[Naota đọc output lỗi] {type(e).__name__}: {e}')
     if buf.strip():
         _bat_url_code(buf)
         _ghi_nhat_ky(buf)
     try:
-        _LOGIN["ma_thoat"] = proc.wait(timeout=5)
+        _LOGIN['ma_thoat'] = proc.wait(timeout=5)
         _ghi_nhat_ky(f"[grok login kết thúc, mã thoát {_LOGIN['ma_thoat']}]")
     except Exception:
         pass
@@ -817,46 +898,75 @@ def login_start(cho_giay: float = 30.0, home=None) -> dict:
     """
     cli = find_grok_cli()
     if not cli:
-        return {"ok": False, "error": localefmt.chu(f"Chưa cài Grok CLI ({lenh_cai()}).",
-                                                    f"Grok CLI is not installed ({lenh_cai()}).")}
+        return {
+            'ok': False,
+            'error': localefmt.chu(
+                f'Chưa cài Grok CLI ({lenh_cai()}).', f'Grok CLI is not installed ({lenh_cai()}).'
+            ),
+        }
     logout_huy_tien_trinh()
-    args = [cli, "login"]
-    if co_co("--device-auth", "--device-code"):
-        args.append("--device-auth")
+    args = [cli, 'login']
+    if co_co('--device-auth', '--device-code'):
+        args.append('--device-auth')
     try:
-        proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                errors="replace", bufsize=1, creationflags=_no_window(),
-                                env=_grok_env(home), start_new_session=(os.name != "nt"))
+        proc = subprocess.Popen(
+            args,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            bufsize=1,
+            creationflags=_no_window(),
+            env=_grok_env(home),
+            start_new_session=(os.name != 'nt'),
+        )
     except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        return {'ok': False, 'error': f'{type(e).__name__}: {e}'}
     from collections import deque
-    _LOGIN.update(proc=proc, url="", code="", loi="", bat_dau=time.time(),
-                  log=deque(maxlen=NHAT_KY_TOI_DA), ma_thoat=None)
+
+    _LOGIN.update(
+        proc=proc,
+        url='',
+        code='',
+        loi='',
+        bat_dau=time.time(),
+        log=deque(maxlen=NHAT_KY_TOI_DA),
+        ma_thoat=None,
+    )
     # Ghi luôn lệnh đã chạy: bản CLI không khai `--device-auth` thì Naota chạy `grok login`
     # trần, và hai đường đó hỏng theo hai kiểu khác nhau. Không ghi lại thì đoán mò.
-    _ghi_nhat_ky("[Naota chạy] " + " ".join(args[1:]))
-    threading.Thread(target=_doc_luong, args=(proc,), name="naota-grok-login",
-                     daemon=True).start()
+    _ghi_nhat_ky('[Naota chạy] ' + ' '.join(args[1:]))
+    threading.Thread(target=_doc_luong, args=(proc,), name='naota-grok-login', daemon=True).start()
     han = time.time() + cho_giay
     while time.time() < han:
-        if _LOGIN["url"]:
+        if _LOGIN['url']:
             break
         if proc.poll() is not None:
             break
         time.sleep(0.2)
-    if not _LOGIN["url"]:
-        if proc.poll() is not None and auth_status(home).get("connected"):
-            return {"ok": True, "xong": True, "url": "", "code": ""}
-        return {"ok": False,
-                "error": localefmt.chu(
-                    "Grok CLI không in ra link đăng nhập trong " f"{int(cho_giay)}s. "
-                    "Thử chạy `grok login --device-auth` trong terminal của máy chủ.",
-                    f"Grok CLI printed no sign-in link within {int(cho_giay)}s. "
-                    "Try running `grok login --device-auth` in the server's terminal."),
-                "nhat_ky": nhat_ky_dang_nhap()}
-    return {"ok": True, "xong": False, "url": _LOGIN["url"], "code": _LOGIN["code"],
-            "nhat_ky": nhat_ky_dang_nhap()}
+    if not _LOGIN['url']:
+        if proc.poll() is not None and auth_status(home).get('connected'):
+            return {'ok': True, 'xong': True, 'url': '', 'code': ''}
+        return {
+            'ok': False,
+            'error': localefmt.chu(
+                'Grok CLI không in ra link đăng nhập trong '
+                f'{int(cho_giay)}s. '
+                'Thử chạy `grok login --device-auth` trong terminal của máy chủ.',
+                f'Grok CLI printed no sign-in link within {int(cho_giay)}s. '
+                "Try running `grok login --device-auth` in the server's terminal.",
+            ),
+            'nhat_ky': nhat_ky_dang_nhap(),
+        }
+    return {
+        'ok': True,
+        'xong': False,
+        'url': _LOGIN['url'],
+        'code': _LOGIN['code'],
+        'nhat_ky': nhat_ky_dang_nhap(),
+    }
 
 
 def login_trang_thai(home=None) -> dict:
@@ -866,38 +976,49 @@ def login_trang_thai(home=None) -> dict:
     không chẩn được lỗi người dùng gặp: vòng quay chỉ biết "xong / chưa xong", nên khi CLI
     đứng im hay chết lặng thì màn hình chỉ có một dòng "đang chờ" quay mãi.
     """
-    proc = _LOGIN.get("proc")
+    proc = _LOGIN.get('proc')
     d = auth_status(home)
     dang_chay = bool(proc and proc.poll() is None)
-    if not d.get("connected") and proc is not None and not dang_chay:
+    if not d.get('connected') and proc is not None and not dang_chay:
         # Tiến trình vừa thoát. File phiên có thể còn đang được ghi - hỏi lại một nhịp trước
         # khi kết luận là hỏng, kẻo báo lỗi ngay lúc nó sắp thành công.
         time.sleep(0.6)
         d = auth_status(home)
-    loi = ""
-    if not d.get("connected") and not dang_chay:
-        ma = _LOGIN.get("ma_thoat")
-        cuoi = [x for x in nhat_ky_dang_nhap() if not x.startswith("[")]
-        loi = (d.get("error") or localefmt.chu("Đăng nhập chưa xong.", "Sign-in not finished."))
+    loi = ''
+    if not d.get('connected') and not dang_chay:
+        ma = _LOGIN.get('ma_thoat')
+        cuoi = [x for x in nhat_ky_dang_nhap() if not x.startswith('[')]
+        loi = d.get('error') or localefmt.chu('Đăng nhập chưa xong.', 'Sign-in not finished.')
         if ma not in (None, 0):
-            loi = localefmt.chu(f"`grok login` thoát với mã {ma}. ", f"`grok login` exited with code {ma}. ") + loi
+            loi = (
+                localefmt.chu(
+                    f'`grok login` thoát với mã {ma}. ', f'`grok login` exited with code {ma}. '
+                )
+                + loi
+            )
         if cuoi:
-            loi += localefmt.chu(" CLI nói: ", " CLI says: ") + cuoi[-1][:200]
-    return {"connected": bool(d.get("connected")), "dang_cho": dang_chay,
-            "url": _LOGIN.get("url", ""), "code": _LOGIN.get("code", ""),
-            "account": d.get("account", ""), "plan": d.get("plan", ""),
-            "ma_thoat": _LOGIN.get("ma_thoat"), "nhat_ky": nhat_ky_dang_nhap(),
-            "error": loi}
+            loi += localefmt.chu(' CLI nói: ', ' CLI says: ') + cuoi[-1][:200]
+    return {
+        'connected': bool(d.get('connected')),
+        'dang_cho': dang_chay,
+        'url': _LOGIN.get('url', ''),
+        'code': _LOGIN.get('code', ''),
+        'account': d.get('account', ''),
+        'plan': d.get('plan', ''),
+        'ma_thoat': _LOGIN.get('ma_thoat'),
+        'nhat_ky': nhat_ky_dang_nhap(),
+        'error': loi,
+    }
 
 
 def logout_huy_tien_trinh() -> None:
-    proc = _LOGIN.get("proc")
+    proc = _LOGIN.get('proc')
     if proc and proc.poll() is None:
         try:
             proc.kill()
         except Exception:
             pass
-    _LOGIN.update(proc=None, url="", code="", loi="", bat_dau=0.0)
+    _LOGIN.update(proc=None, url='', code='', loi='', bat_dau=0.0)
 
 
 def logout() -> dict:
@@ -909,17 +1030,33 @@ def logout() -> dict:
     logout_huy_tien_trinh()
     cli = find_grok_cli()
     if not cli:
-        return {"ok": False, "error": localefmt.chu("Chưa cài Grok CLI.", "Grok CLI is not installed.")}
+        return {
+            'ok': False,
+            'error': localefmt.chu('Chưa cài Grok CLI.', 'Grok CLI is not installed.'),
+        }
     try:
-        r = subprocess.run([cli, "logout"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=30, creationflags=_no_window(),
-                           env=_grok_env(), stdin=subprocess.DEVNULL)
+        r = subprocess.run(
+            [cli, 'logout'],
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=30,
+            creationflags=_no_window(),
+            env=_grok_env(),
+            stdin=subprocess.DEVNULL,
+        )
     except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        return {'ok': False, 'error': f'{type(e).__name__}: {e}'}
     if r.returncode != 0:
-        return {"ok": False, "error": ((r.stderr or r.stdout or "").strip()[:300]
-                                       or localefmt.chu(f"Thoát mã {r.returncode}", f"Exit code {r.returncode}"))}
-    return {"ok": True}
+        return {
+            'ok': False,
+            'error': (
+                (r.stderr or r.stdout or '').strip()[:300]
+                or localefmt.chu(f'Thoát mã {r.returncode}', f'Exit code {r.returncode}')
+            ),
+        }
+    return {'ok': True}
 
 
 def list_models() -> Optional[list]:
@@ -933,26 +1070,33 @@ def list_models() -> Optional[list]:
     if not cli:
         return None
     ids: list = []
-    if co_co("models"):
+    if co_co('models'):
         try:
-            r = subprocess.run([cli, "models", "--json"], capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=20,
-                               creationflags=_no_window(), env=_grok_env(),
-                               stdin=subprocess.DEVNULL)
+            r = subprocess.run(
+                [cli, 'models', '--json'],
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                timeout=20,
+                creationflags=_no_window(),
+                env=_grok_env(),
+                stdin=subprocess.DEVNULL,
+            )
             if r.returncode == 0:
-                d = json.loads((r.stdout or "").strip() or "[]")
+                d = json.loads((r.stdout or '').strip() or '[]')
                 if isinstance(d, dict):
-                    d = d.get("models") or d.get("data") or []
+                    d = d.get('models') or d.get('data') or []
                 for m in d if isinstance(d, list) else []:
-                    mid = m.get("id") or m.get("name") if isinstance(m, dict) else m
+                    mid = m.get('id') or m.get('name') if isinstance(m, dict) else m
                     if isinstance(mid, str) and mid.strip() and mid not in ids:
                         ids.append(mid.strip())
         except Exception:
-            pass                          # không hỏi được thì rơi xuống bảng dự phòng
+            pass  # không hỏi được thì rơi xuống bảng dự phòng
     if not ids:
         ids = list(MODELS_DU_PHONG)
-    cfg = _doc_toml(_grok_home() / "config.toml")
-    ten = str(((cfg.get("models") or {}) or {}).get("default") or "").strip()
+    cfg = _doc_toml(_grok_home() / 'config.toml')
+    ten = str(((cfg.get('models') or {}) or {}).get('default') or '').strip()
     if ten and ten not in ids:
         ids.insert(0, ten)
     return ids
@@ -967,12 +1111,12 @@ def list_models() -> Optional[list]:
 # phần quan trọng.
 _CHAN_DAU_TOI_DA = 20
 _CHAN_DUOI_TOI_DA = 20
-_CHAN_LOAI_TOI_DA = 40     # số loại sự kiện KHÁC NHAU, không phải số sự kiện
-_CHAN_VOT_TOI_DA = 60      # số mẩu chữ vớt được từ sự kiện lạ
+_CHAN_LOAI_TOI_DA = 40  # số loại sự kiện KHÁC NHAU, không phải số sự kiện
+_CHAN_VOT_TOI_DA = 60  # số mẩu chữ vớt được từ sự kiện lạ
 
 
 # Cờ mà giá trị đi sau nó là NỘI DUNG NGƯỜI DÙNG, không bao giờ được hiện ra.
-_CO_MANG_PROMPT = ("-p", "--single", "--prompt", "--prompt-file")
+_CO_MANG_PROMPT = ('-p', '--single', '--prompt', '--prompt-file')
 
 
 def _cat_args(args: list) -> list:
@@ -983,39 +1127,69 @@ def _cat_args(args: list) -> list:
     giữ token bắt đầu bằng `-`, cộng giá trị NGẮN đi ngay sau một cờ.
     """
     ra = []
-    truoc = ""
+    truoc = ''
     for a in [str(x) for x in args[1:]]:
-        if a.startswith("-"):
+        if a.startswith('-'):
             ra.append(a)
             truoc = a
             continue
         # Giá trị đi sau một cờ MANG PROMPT thì bỏ hẳn, không xét độ dài: prompt ngắn vẫn là
         # prompt. (Test bắt được đúng chỗ này - một câu 33 ký tự đã lọt qua ngưỡng độ dài.)
         if truoc in _CO_MANG_PROMPT:
-            ra.append("<prompt>")
-        elif truoc and len(a) <= 40 and "\n" not in a and not a.startswith(("/", "\\")):
+            ra.append('<prompt>')
+        elif truoc and len(a) <= 40 and '\n' not in a and not a.startswith(('/', '\\')):
             ra.append(a)
-        truoc = ""
+        truoc = ''
     return ra[:16]
 
 
 def _chan_moi() -> dict:
     from collections import deque
-    return {"raw": [], "duoi": deque(maxlen=_CHAN_DUOI_TOI_DA), "loai": set(),
-            "vot": [], "ma_thoat": None, "stderr": "", "args": [],
-            "qua_file": False, "lan_hai": False, "so_dong": 0}
+
+    return {
+        'raw': [],
+        'duoi': deque(maxlen=_CHAN_DUOI_TOI_DA),
+        'loai': set(),
+        'vot': [],
+        'ma_thoat': None,
+        'stderr': '',
+        'args': [],
+        'qua_file': False,
+        'lan_hai': False,
+        'so_dong': 0,
+    }
 
 
 # Khoá mang chữ người đọc được. `message` và `content` nằm đây vì nhiều CLI bọc câu trả lời
 # trong đó; `tools`, `commands`, `name` thì KHÔNG - đó là khai báo tool, không phải câu trả lời.
-_KHOA_CHU = ("data", "text", "content", "delta", "response", "output", "answer", "message",
-             "reply", "result", "completion")
+_KHOA_CHU = (
+    'data',
+    'text',
+    'content',
+    'delta',
+    'response',
+    'output',
+    'answer',
+    'message',
+    'reply',
+    'result',
+    'completion',
+)
 
 # Loại sự kiện KHÔNG BAO GIỜ là câu trả lời, kể cả khi đi vớt. `thought` là lập luận nội bộ;
 # `available_commands` là bảng khai báo tool (thấy trong luồng thật) - vớt nó ra là
 # dán một danh sách tên tool vào chỗ câu trả lời.
-_LOAI_KHONG_PHAI_TRA_LOI = ("thought", "usage", "available_commands", "tool_call",
-                            "tool_call_update", "ping", "heartbeat", "init", "system")
+_LOAI_KHONG_PHAI_TRA_LOI = (
+    'thought',
+    'usage',
+    'available_commands',
+    'tool_call',
+    'tool_call_update',
+    'ping',
+    'heartbeat',
+    'init',
+    'system',
+)
 
 
 def _vot_tu_su_kien(ev) -> list:
@@ -1026,7 +1200,7 @@ def _vot_tu_su_kien(ev) -> list:
     `thought` - hai loại không hề nằm trong bảng Naota đoán ban đầu. Bám tên loại thì cứ mỗi
     lần xAI đổi là hỏng câm thêm một lần nữa; bám HÌNH DẠNG thì không.
     """
-    if str((ev or {}).get("type") or "") in _LOAI_KHONG_PHAI_TRA_LOI:
+    if str((ev or {}).get('type') or '') in _LOAI_KHONG_PHAI_TRA_LOI:
         return []
     ra = []
 
@@ -1034,8 +1208,8 @@ def _vot_tu_su_kien(ev) -> list:
         if sau > 6 or len(ra) >= 20:
             return
         if isinstance(o, dict):
-            if str(o.get("type") or "") in _LOAI_KHONG_PHAI_TRA_LOI:
-                return          # khối con cũng có `type` (vd content block dạng thought)
+            if str(o.get('type') or '') in _LOAI_KHONG_PHAI_TRA_LOI:
+                return  # khối con cũng có `type` (vd content block dạng thought)
             for k, v in o.items():
                 if isinstance(v, str) and v.strip() and str(k).lower() in _KHOA_CHU:
                     ra.append(v)
@@ -1051,11 +1225,11 @@ def _vot_tu_su_kien(ev) -> list:
 
 def _chan_dong(chan: dict) -> list:
     """Dòng thô để hiện ra: nửa đầu + nửa đuôi, có dấu cắt ở giữa nếu đã lược."""
-    dau = list(chan.get("raw") or [])
-    duoi = list(chan.get("duoi") or [])
-    bo = int(chan.get("so_dong") or 0) - len(dau) - len(duoi)
+    dau = list(chan.get('raw') or [])
+    duoi = list(chan.get('duoi') or [])
+    bo = int(chan.get('so_dong') or 0) - len(dau) - len(duoi)
     if bo > 0:
-        return dau + [f"... (lược {bo} dòng giữa) ..."] + duoi
+        return dau + [f'... (lược {bo} dòng giữa) ...'] + duoi
     return dau + duoi
 
 
@@ -1067,16 +1241,21 @@ class GrokCLI:
     nơi gọi (chat dashboard, Telegram, việc nền) không phải biết đây là engine nào.
     """
 
-    def __init__(self, cwd: Optional[str] = None, tag: str = "chat", model: Optional[str] = None,
-                 instructions: Optional[str] = None):
+    def __init__(
+        self,
+        cwd: Optional[str] = None,
+        tag: str = 'chat',
+        model: Optional[str] = None,
+        instructions: Optional[str] = None,
+    ):
         self.cli_path = find_grok_cli()
         self.cwd = cwd or os.getcwd()
         self.tag = tag
         self.model = model
         self.instructions = instructions
-        self.session_id = None          # có giá trị → `--resume <id>`; không thì mở mạch mới
-        self.mode = "full"
-        self.max_turns = 0              # 0 = để CLI tự quản, như mọi engine CLI khác
+        self.session_id = None  # có giá trị → `--resume <id>`; không thì mở mạch mới
+        self.mode = 'full'
+        self.max_turns = 0  # 0 = để CLI tự quản, như mọi engine CLI khác
         self.extra_args: list = []
         # Độ sâu suy nghĩ (`main._cli_do_sau_khac` đặt). None = không truyền cờ nào.
         # Chỉ tới được dòng lệnh khi `co_effort` thấy bản CLI này khai đủ cờ lẫn giá trị.
@@ -1093,58 +1272,65 @@ class GrokCLI:
         """The cap this turn really runs under, in seconds; 0 = none."""
         if self.timeout and self.timeout > 0:
             return float(self.timeout)
-        return 0.0 if co_co("--permission-mode") else NO_PERMISSION_FLAG_CAP
+        return 0.0 if co_co('--permission-mode') else NO_PERMISSION_FLAG_CAP
 
     def is_available(self) -> bool:
         return self.cli_path is not None
 
-    def _build_args(self, prompt_file: Optional[str] = None,
-                    prompt_argv: Optional[str] = None,
-                    dinh_dang: str = "streaming-json") -> list:
+    def _build_args(
+        self,
+        prompt_file: Optional[str] = None,
+        prompt_argv: Optional[str] = None,
+        dinh_dang: str = 'streaming-json',
+    ) -> list:
         args = [self.cli_path]
-        if self.model and co_co("--model"):
-            args += ["--model", self.model]
+        if self.model and co_co('--model'):
+            args += ['--model', self.model]
         args += permission_cho_mode(self.mode)
         args += co_effort(self.effort)
-        if self.max_turns and co_co("--max-turns"):
-            args += ["--max-turns", str(int(self.max_turns))]
-        if co_co("--output-format"):
-            args += ["--output-format", dinh_dang]
-        if co_co("--no-auto-update"):
-            args.append("--no-auto-update")
+        if self.max_turns and co_co('--max-turns'):
+            args += ['--max-turns', str(int(self.max_turns))]
+        if co_co('--output-format'):
+            args += ['--output-format', dinh_dang]
+        if co_co('--no-auto-update'):
+            args.append('--no-auto-update')
         # Mạch cũ thì nối lại; mạch mới thì KHÔNG tự cấp id.
         #
         # `-s/--session-id` có tồn tại, nhưng tài liệu nói id Grok tự sinh là UUIDv7 còn Naota
         # chỉ có uuid4 - cấp một id sai dạng là lượt đầu thoát lỗi và hỏng câm. Để CLI tự sinh
         # rồi ĐỌC LẠI id từ dòng sự kiện thì đúng trong mọi trường hợp. Khác Gemini CLI ở chỗ
         # này, và khác có chủ ý.
-        if self.session_id and co_co("--resume"):
-            args += ["--resume", self.session_id]
+        if self.session_id and co_co('--resume'):
+            args += ['--resume', self.session_id]
         args += list(self.extra_args)
         # Prompt: ưu tiên FILE. System prompt của Naota kèm ngữ cảnh brain vượt trần dòng lệnh
         # 32767 ký tự của Windows dễ như chơi (đã đo 36.045 ký tự trên một brain TRỐNG - xem
         # khối chú thích trong antigravity_cli.py), nên argv chỉ là đường lùi.
-        if prompt_file and co_co("--prompt-file"):
-            args += ["--prompt-file", prompt_file]
+        if prompt_file and co_co('--prompt-file'):
+            args += ['--prompt-file', prompt_file]
         else:
-            args += ["-p", prompt_argv if prompt_argv is not None else ""]
+            args += ['-p', prompt_argv if prompt_argv is not None else '']
         return args
 
     async def query(self, prompt: str) -> AsyncIterator[dict]:
         if not self.cli_path:
-            yield {"type": "error",
-                   "content": localefmt.chu(f"Không tìm thấy Grok CLI. Cài bằng `{lenh_cai()}` rồi chạy "
-                                            "`grok login` một lần để đăng nhập.",
-                                            f"Grok CLI not found. Install it with `{lenh_cai()}`, then run "
-                                            "`grok login` once to sign in.")}
+            yield {
+                'type': 'error',
+                'content': localefmt.chu(
+                    f'Không tìm thấy Grok CLI. Cài bằng `{lenh_cai()}` rồi chạy '
+                    '`grok login` một lần để đăng nhập.',
+                    f'Grok CLI not found. Install it with `{lenh_cai()}`, then run '
+                    '`grok login` once to sign in.',
+                ),
+            }
             return
         # Grok không nhận system prompt riêng ở chế độ headless → gộp vào đầu prompt, đúng cách
         # CodexCLI và GeminiCLI đang làm.
-        full = (self.instructions.strip() + "\n\n" + prompt) if self.instructions else prompt
+        full = (self.instructions.strip() + '\n\n' + prompt) if self.instructions else prompt
         tep = None
         try:
-            fd, tep = tempfile.mkstemp(prefix="naota-grok-", suffix=".txt")
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
+            fd, tep = tempfile.mkstemp(prefix='naota-grok-', suffix='.txt')
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 f.write(full)
         except Exception:
             tep = None
@@ -1153,14 +1339,14 @@ class GrokCLI:
         await asyncio.to_thread(_help_text)
         args = self._build_args(prompt_file=tep, prompt_argv=full)
         chan = _chan_moi()
-        chan["qua_file"] = bool(tep and "--prompt-file" in args)
+        chan['qua_file'] = bool(tep and '--prompt-file' in args)
         cac_manh: list = []
         da_loi = False
         async for ra in self._mot_lan(args, cac_manh, chan, xoa_tep=tep):
-            if ra.get("type") == "error":
+            if ra.get('type') == 'error':
                 da_loi = True
             yield ra
-        text = "".join(cac_manh).strip()
+        text = ''.join(cac_manh).strip()
 
         # ---- Không ra chữ nào: đừng bỏ cuộc bằng một câu trống rỗng ----
         # Lỗi đã gặp: đăng nhập xong, chat "chào grok" thì chỉ nhận được
@@ -1186,32 +1372,35 @@ class GrokCLI:
             # Đổi sang `json` chứ không lặp lại `streaming-json`: nó trả về MỘT cục kết quả
             # thay vì một luồng sự kiện, nên phần vớt chỉ phải hiểu một hình dạng duy nhất.
             # Đây cũng đúng định dạng `kiem_tra_nhanh` vẫn dùng để trả lời "chat được chưa".
-            args2 = self._build_args(prompt_file=None, prompt_argv=full, dinh_dang="json")
+            args2 = self._build_args(prompt_file=None, prompt_argv=full, dinh_dang='json')
             chan2 = _chan_moi()
-            chan2["lan_hai"] = True
+            chan2['lan_hai'] = True
             manh2: list = []
             async for ra in self._mot_lan(args2, manh2, chan2):
-                if ra.get("type") == "error":
+                if ra.get('type') == 'error':
                     da_loi = True
                 yield ra
-            text = "".join(manh2).strip() or self._vot_chu(chan2)
+            text = ''.join(manh2).strip() or self._vot_chu(chan2)
             if text:
                 # Ghi lại để còn biết mà đổi hẳn định dạng mặc định nếu đường kia luôn hụt.
-                print("[grok] `--output-format streaming-json` không ra nội dung, `json` qua "
-                      "argv thì được. Sơ đồ sự kiện của bản CLI này khác bảng Naota đang đoán.",
-                      file=sys.stderr)
+                print(
+                    '[grok] `--output-format streaming-json` không ra nội dung, `json` qua '
+                    'argv thì được. Sơ đồ sự kiện của bản CLI này khác bảng Naota đang đoán.',
+                    file=sys.stderr,
+                )
             else:
                 # Giữ cả hai để câu lỗi kể được cả hai lần, không chỉ lần sau.
-                chan2["loai"] |= set(chan.get("loai") or ())
+                chan2['loai'] |= set(chan.get('loai') or ())
             chan = chan2
 
         if text:
-            yield {"type": "final", "content": text}
+            yield {'type': 'final', 'content': text}
         elif not da_loi:
-            yield {"type": "error", "content": self._loi_trong(chan)}
+            yield {'type': 'error', 'content': self._loi_trong(chan)}
 
-    async def _mot_lan(self, args: list, cac_manh: list, chan: dict,
-                       xoa_tep: Optional[str] = None) -> AsyncIterator[dict]:
+    async def _mot_lan(
+        self, args: list, cac_manh: list, chan: dict, xoa_tep: Optional[str] = None
+    ) -> AsyncIterator[dict]:
         """Chạy MỘT tiến trình `grok` và sinh sự kiện theo hợp đồng chung.
 
         Tách khỏi `query` để chạy được lần hai với bộ tham số khác mà không chép lại cả khối
@@ -1219,7 +1408,7 @@ class GrokCLI:
         stderr - đó là những gì `_loi_trong` cần để nói ra sự thật thay vì một câu chung chung.
         """
         tep = xoa_tep
-        chan["args"] = _cat_args(args)
+        chan['args'] = _cat_args(args)
         loop = asyncio.get_running_loop()
         hang: asyncio.Queue = asyncio.Queue()
         HET = object()
@@ -1231,14 +1420,22 @@ class GrokCLI:
             canh = None
             try:
                 proc = subprocess.Popen(
-                    args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE, cwd=self.cwd, text=True, encoding="utf-8",
-                    errors="replace", bufsize=1, creationflags=_no_window(),
-                    env=_mark_env(_grok_env(getattr(self, "grok_home", None)), self.tag),
-                    start_new_session=(os.name != "nt"),
+                    args,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    cwd=self.cwd,
+                    text=True,
+                    encoding='utf-8',
+                    errors='replace',
+                    bufsize=1,
+                    creationflags=_no_window(),
+                    env=_mark_env(_grok_env(getattr(self, 'grok_home', None)), self.tag),
+                    start_new_session=(os.name != 'nt'),
                 )
-                try:   # lệnh chạy ngầm Grok bỏ lại sẽ được theo dõi sau lượt (tien_trinh_nen)
+                try:  # lệnh chạy ngầm Grok bỏ lại sẽ được theo dõi sau lượt (tien_trinh_nen)
                     import tien_trinh_nen
+
                     tien_trinh_nen.ghi_nhom(self.tag, proc.pid)
                 except Exception:
                     pass
@@ -1262,67 +1459,75 @@ class GrokCLI:
                     canh = threading.Timer(cap, cat)
                     canh.daemon = True
                     canh.start()
-                for line in iter(proc.stdout.readline, ""):
+                for line in iter(proc.stdout.readline, ''):
                     line = line.strip()
                     if not line:
                         continue
-                    chan["so_dong"] += 1
-                    if len(chan["raw"]) < _CHAN_DAU_TOI_DA:
-                        chan["raw"].append(line[:1000])
+                    chan['so_dong'] += 1
+                    if len(chan['raw']) < _CHAN_DAU_TOI_DA:
+                        chan['raw'].append(line[:1000])
                     else:
-                        chan["duoi"].append(line[:1000])
+                        chan['duoi'].append(line[:1000])
                     try:
                         loop.call_soon_threadsafe(hang.put_nowait, json.loads(line))
                     except json.JSONDecodeError:
                         # Không phải JSON: bản CLI cũ chưa có streaming-json, hoặc một dòng
                         # cảnh báo lọt ra stdout. Giữ nguyên làm chữ thay vì vứt đi im lặng.
-                        loop.call_soon_threadsafe(hang.put_nowait, {"_raw": line})
-                err = ""
+                        loop.call_soon_threadsafe(hang.put_nowait, {'_raw': line})
+                err = ''
                 try:
-                    err = (proc.stderr.read() or "").strip()
+                    err = (proc.stderr.read() or '').strip()
                 except Exception:
                     pass
                 ma = proc.wait()
-                chan["ma_thoat"] = ma
-                chan["stderr"] = err[:1000]
+                chan['ma_thoat'] = ma
+                chan['stderr'] = err[:1000]
                 if qua_gio.is_set():
                     loop.call_soon_threadsafe(
                         hang.put_nowait,
-                        {"_exit": -1, "_err": localefmt.chu(
-                            f"Grok CLI chạy quá {int(cap)}s nên bị "
-                            f"cắt. Nếu việc thật sự dài thì nâng biến môi "
-                            f"trường NAOTA_GROK_TIMEOUT, hoặc đặt 0 để bỏ trần.",
-                            f"Grok CLI ran over {int(cap)}s and was cut off. "
-                            f"If the job really is long, raise the environment variable NAOTA_GROK_TIMEOUT, "
-                            f"or set it to 0 for no cap.")})
+                        {
+                            '_exit': -1,
+                            '_err': localefmt.chu(
+                                f'Grok CLI chạy quá {int(cap)}s nên bị '
+                                f'cắt. Nếu việc thật sự dài thì nâng biến môi '
+                                f'trường NAOTA_GROK_TIMEOUT, hoặc đặt 0 để bỏ trần.',
+                                f'Grok CLI ran over {int(cap)}s and was cut off. '
+                                f'If the job really is long, raise the environment variable NAOTA_GROK_TIMEOUT, '
+                                f'or set it to 0 for no cap.',
+                            ),
+                        },
+                    )
                 elif ma != 0:
-                    loop.call_soon_threadsafe(hang.put_nowait, {"_exit": ma, "_err": err})
+                    loop.call_soon_threadsafe(hang.put_nowait, {'_exit': ma, '_err': err})
                 elif err:
                     # Thoát 0 mà stderr có chữ KHÔNG phải lỗi. Tài liệu chính chủ nói rõ: ở
                     # chế độ headless log đi ra stderr, và ai đặt `RUST_LOG` trong môi trường
                     # là mỗi lượt lại có vài dòng. Coi đó là lỗi thì lượt nào cũng đỏ trong khi
                     # câu trả lời vẫn về đủ. Giữ lại ở nhật ký máy chủ để còn lần ra khi cần.
-                    print(f"[grok stderr] {err[:2000]}", file=sys.stderr)
+                    print(f'[grok stderr] {err[:2000]}', file=sys.stderr)
             except OSError as e:
                 # E2BIG: prompt vượt trần dòng lệnh. Grok thường đi `--prompt-file` nên hiếm
                 # gặp, nhưng bản CLI cũ thiếu cờ đó thì prompt rơi vào argv và nổ - lúc đó
                 # KHÔNG có đường lùi nào khác, nên nói thẳng bằng câu người dùng làm theo được
                 # thay vì ném "OSError: [Errno 7] Argument list too long" ra màn hình.
-                if getattr(e, "errno", None) in (errno.E2BIG, errno.ENAMETOOLONG):
+                if getattr(e, 'errno', None) in (errno.E2BIG, errno.ENAMETOOLONG):
                     _t = localefmt.chu(
-                        "Hội thoại đã quá dài so với trần dòng lệnh của hệ điều hành, mà bản "
-                        "Grok CLI trên máy này chưa có `--prompt-file` để đi đường khác. "
-                        "Nâng cấp Grok CLI (" + lenh_cai() + ") hoặc mở một hội thoại mới.",
+                        'Hội thoại đã quá dài so với trần dòng lệnh của hệ điều hành, mà bản '
+                        'Grok CLI trên máy này chưa có `--prompt-file` để đi đường khác. '
+                        'Nâng cấp Grok CLI (' + lenh_cai() + ') hoặc mở một hội thoại mới.',
                         "The conversation is longer than the operating system's command-line limit, and the "
-                        "Grok CLI on this machine has no `--prompt-file` to take another route. "
-                        "Upgrade Grok CLI (" + lenh_cai() + ") or start a new conversation.")
-                    loop.call_soon_threadsafe(hang.put_nowait, {"_exit": -1, "_err": _t})
+                        'Grok CLI on this machine has no `--prompt-file` to take another route. '
+                        'Upgrade Grok CLI (' + lenh_cai() + ') or start a new conversation.',
+                    )
+                    loop.call_soon_threadsafe(hang.put_nowait, {'_exit': -1, '_err': _t})
                 else:
                     loop.call_soon_threadsafe(
-                        hang.put_nowait, {"_exit": -1, "_err": f"{type(e).__name__}: {e}"})
+                        hang.put_nowait, {'_exit': -1, '_err': f'{type(e).__name__}: {e}'}
+                    )
             except Exception as e:
-                loop.call_soon_threadsafe(hang.put_nowait,
-                                          {"_exit": -1, "_err": f"{type(e).__name__}: {e}"})
+                loop.call_soon_threadsafe(
+                    hang.put_nowait, {'_exit': -1, '_err': f'{type(e).__name__}: {e}'}
+                )
             finally:
                 if canh:
                     canh.cancel()
@@ -1341,30 +1546,33 @@ class GrokCLI:
                         pass
                 loop.call_soon_threadsafe(hang.put_nowait, HET)
 
-        threading.Thread(target=doc_luong, name=f"naota-grok-{self.tag}", daemon=True).start()
+        threading.Thread(target=doc_luong, name=f'naota-grok-{self.tag}', daemon=True).start()
 
         import text_breaks
-        sau_tool = False   # a tool call came since the last text: the next text starts a new paragraph
+
+        sau_tool = (
+            False  # a tool call came since the last text: the next text starts a new paragraph
+        )
         while True:
             ev = await hang.get()
             if ev is HET:
                 break
             _n = len(cac_manh)
             for ra in self._doi_su_kien(ev, cac_manh, chan):
-                if ra.get("type") == "tool_call":
+                if ra.get('type') == 'tool_call':
                     sau_tool = True
                 yield ra
             # 2026-11-16: text before and after a tool call used to reach the chat glued together.
-            if sau_tool and len(cac_manh) > _n and "_raw" not in ev:
+            if sau_tool and len(cac_manh) > _n and '_raw' not in ev:
                 text_breaks.break_after_tool(cac_manh, _n)
                 sau_tool = False
             # chữ xem trước, ra ngay từng mẩu như Codex/Claude Code. Câu trả lời thật vẫn
             # là sự kiện `final` cuối lượt; nơi nào không biết `delta` thì bỏ qua (bot, việc nền).
             # Dòng không phải JSON (`_raw`) có thể là log lọt ra stdout nên không hiện trước.
-            if len(cac_manh) > _n and "_raw" not in ev:
+            if len(cac_manh) > _n and '_raw' not in ev:
                 for _m in cac_manh[_n:]:
                     if _m:
-                        yield {"type": "delta", "content": _m}
+                        yield {'type': 'delta', 'content': _m}
 
     # -- khi lượt chạy KHÔNG ra chữ nào -------------------------------------
     @staticmethod
@@ -1380,17 +1588,17 @@ class GrokCLI:
         trả lời nằm ở cuối. Quét lại dòng thô chỉ là đường lùi cho nơi gọi dựng `chan` bằng tay
         (`kiem_tra_nhanh` đưa vào một cục JSON duy nhất của `--output-format json`).
         """
-        san = [x for x in (chan.get("vot") or []) if str(x).strip()]
+        san = [x for x in (chan.get('vot') or []) if str(x).strip()]
         if san:
-            return "\n".join(san).strip()
+            return '\n'.join(san).strip()
         ra = []
-        for dong in list(chan.get("raw") or []) + list(chan.get("duoi") or []):
+        for dong in list(chan.get('raw') or []) + list(chan.get('duoi') or []):
             try:
                 d = json.loads(dong)
             except Exception:
                 continue
             ra += _vot_tu_su_kien(d)
-        return "\n".join(ra).strip()
+        return '\n'.join(ra).strip()
 
     @staticmethod
     def _loi_trong(chan: dict) -> str:
@@ -1400,49 +1608,54 @@ class GrokCLI:
         không phân biệt "CLI im hoàn toàn" với "CLI nói cả tràng bằng thứ Naota chưa hiểu".
         Hai ca đó cần hai cách chữa khác nhau, mà câu kia thì không dẫn tới cách nào cả.
         """
-        loai = sorted(x for x in (chan.get("loai") or []) if x)
+        loai = sorted(x for x in (chan.get('loai') or []) if x)
         dong = _chan_dong(chan)
-        n = int(chan.get("so_dong") or 0) or len(dong)
+        n = int(chan.get('so_dong') or 0) or len(dong)
         # Dựng song song hai bản (vi, en); câu cuối chọn theo ngôn ngữ giao diện.
         if not n:
-            noi = ("Grok CLI chạy xong (mã thoát "
-                   f"{chan.get('ma_thoat')}) nhưng KHÔNG in ra gì cả")
+            noi = "Grok CLI chạy xong (mã thoát " f"{chan.get('ma_thoat')}) nhưng KHÔNG in ra gì cả"
             en = f"Grok CLI finished (exit code {chan.get('ma_thoat')}) but printed NOTHING"
-            if chan.get("lan_hai"):
-                noi += ", kể cả khi thử lại với prompt đưa thẳng qua dòng lệnh"
-                en += ", even when retried with the prompt passed directly on the command line"
-            noi += (". Thử chạy tay trên máy chủ để xem nó nói gì:\n"
-                    "`grok -p \"chào\" --output-format streaming-json`")
-            en += (". Try running it by hand on the server to see what it says:\n"
-                   "`grok -p \"hello\" --output-format streaming-json`")
+            if chan.get('lan_hai'):
+                noi += ', kể cả khi thử lại với prompt đưa thẳng qua dòng lệnh'
+                en += ', even when retried with the prompt passed directly on the command line'
+            noi += (
+                '. Thử chạy tay trên máy chủ để xem nó nói gì:\n'
+                '`grok -p "chào" --output-format streaming-json`'
+            )
+            en += (
+                '. Try running it by hand on the server to see what it says:\n'
+                '`grok -p "hello" --output-format streaming-json`'
+            )
         else:
-            noi = (f"Grok CLI in ra {n} dòng nhưng Naota không nhận ra loại sự kiện nào là "
-                   "câu trả lời")
-            en = f"Grok CLI printed {n} lines but Naota recognized no event type as the answer"
+            noi = (
+                f'Grok CLI in ra {n} dòng nhưng Naota không nhận ra loại sự kiện nào là '
+                'câu trả lời'
+            )
+            en = f'Grok CLI printed {n} lines but Naota recognized no event type as the answer'
             if loai:
-                noi += " (thấy: " + ", ".join(loai[:12]) + ")"
-                en += " (seen: " + ", ".join(loai[:12]) + ")"
-            noi += "."
-            en += "."
+                noi += ' (thấy: ' + ', '.join(loai[:12]) + ')'
+                en += ' (seen: ' + ', '.join(loai[:12]) + ')'
+            noi += '.'
+            en += '.'
             # Dòng ĐẦU và dòng CUỐI. Chỉ in dòng đầu là bản cũ, và nó đã dẫn sai hướng:
             # dòng đầu luôn là bảng khai báo tool, còn câu trả lời thì nằm ở cuối.
             if dong:
-                noi += "\nDòng đầu: " + dong[0][:250]
-                en += "\nFirst line: " + dong[0][:250]
+                noi += '\nDòng đầu: ' + dong[0][:250]
+                en += '\nFirst line: ' + dong[0][:250]
             if len(dong) > 1:
-                noi += "\nDòng cuối: " + dong[-1][:400]
-                en += "\nLast line: " + dong[-1][:400]
-        if chan.get("stderr"):
-            noi += "\nCLI báo ở stderr: " + chan["stderr"][:300]
-            en += "\nCLI stderr: " + chan["stderr"][:300]
-        if chan.get("args"):
-            noi += "\nCờ đã truyền: " + " ".join(chan["args"])
-            en += "\nFlags passed: " + " ".join(chan["args"])
+                noi += '\nDòng cuối: ' + dong[-1][:400]
+                en += '\nLast line: ' + dong[-1][:400]
+        if chan.get('stderr'):
+            noi += '\nCLI báo ở stderr: ' + chan['stderr'][:300]
+            en += '\nCLI stderr: ' + chan['stderr'][:300]
+        if chan.get('args'):
+            noi += '\nCờ đã truyền: ' + ' '.join(chan['args'])
+            en += '\nFlags passed: ' + ' '.join(chan['args'])
         return localefmt.chu(noi, en)
 
     # -- dịch sự kiện -------------------------------------------------------
     @staticmethod
-    def _lay(ev: dict, *ten, mac_dinh=""):
+    def _lay(ev: dict, *ten, mac_dinh=''):
         """Lấy giá trị đầu tiên tìm thấy trong vài tên khoá hợp lý.
 
         Tên trường của `streaming-json` chưa được tài liệu hoá tới mức từng khoá, và đây là bản
@@ -1452,48 +1665,55 @@ class GrokCLI:
         """
         for k in ten:
             v = ev.get(k)
-            if v not in (None, ""):
+            if v not in (None, ''):
                 return v
         return mac_dinh
 
     def _doi_su_kien(self, ev: dict, cac_manh: list, chan: Optional[dict] = None) -> list:
         """Một dòng NDJSON của Grok -> 0..n sự kiện theo hợp đồng của Naota."""
-        if "_raw" in ev:
-            cac_manh.append(str(ev["_raw"]))
+        if '_raw' in ev:
+            cac_manh.append(str(ev['_raw']))
             return []
-        if "_exit" in ev:
-            loi = str(ev.get("_err") or "").strip()
-            if ev.get("_exit") == 0 and not loi:
+        if '_exit' in ev:
+            loi = str(ev.get('_err') or '').strip()
+            if ev.get('_exit') == 0 and not loi:
                 return []
             l = loi.lower()
-            if "xai_api_key" in l or "not authenticated" in l or "unauthorized" in l:
-                return [{"type": "error",
-                         "content": localefmt.chu(
-                             "Grok CLI chưa đăng nhập. Mở trang Models bấm \"Đăng nhập\", "
-                             "hoặc chạy `grok login --device-auth` trong terminal.",
-                             "Grok CLI is not signed in. Open the Models page and click \"Sign in\", "
-                             "or run `grok login --device-auth` in a terminal.")}]
+            if 'xai_api_key' in l or 'not authenticated' in l or 'unauthorized' in l:
+                return [
+                    {
+                        'type': 'error',
+                        'content': localefmt.chu(
+                            'Grok CLI chưa đăng nhập. Mở trang Models bấm "Đăng nhập", '
+                            'hoặc chạy `grok login --device-auth` trong terminal.',
+                            'Grok CLI is not signed in. Open the Models page and click "Sign in", '
+                            'or run `grok login --device-auth` in a terminal.',
+                        ),
+                    }
+                ]
             if not loi:
-                loi = localefmt.chu(f"Grok CLI thoát với mã {ev.get('_exit')}.",
-                                    f"Grok CLI exited with code {ev.get('_exit')}.")
-            return [{"type": "error", "content": loi[:1500]}]
+                loi = localefmt.chu(
+                    f"Grok CLI thoát với mã {ev.get('_exit')}.",
+                    f"Grok CLI exited with code {ev.get('_exit')}.",
+                )
+            return [{'type': 'error', 'content': loi[:1500]}]
 
-        t = str(ev.get("type") or "")
+        t = str(ev.get('type') or '')
         if chan is not None and t:
-            loai = chan.setdefault("loai", set())
+            loai = chan.setdefault('loai', set())
             if len(loai) < _CHAN_LOAI_TOI_DA:
                 loai.add(t)
         # Id phiên có thể đi kèm nhiều loại sự kiện; nhặt ở đâu thấy cũng được, vì lượt sau chỉ
         # cần đúng một id để `--resume`.
-        sid = str(self._lay(ev, "sessionId", "session_id") or "").strip()
+        sid = str(self._lay(ev, 'sessionId', 'session_id') or '').strip()
         if not sid:
-            meta = ev.get("metadata")
+            meta = ev.get('metadata')
             if isinstance(meta, dict):
-                sid = str(meta.get("sessionId") or meta.get("session_id") or "").strip()
+                sid = str(meta.get('sessionId') or meta.get('session_id') or '').strip()
         if sid:
             self.session_id = sid
 
-        if t == "text":
+        if t == 'text':
             # `data` ĐỨNG ĐẦU vì đó là khoá THẬT, đo trên máy người dùng:
             #
             #     {"type":"text","data":" nay"}
@@ -1503,49 +1723,68 @@ class GrokCLI:
             # về chuỗi rỗng: lượt chạy đúng, model trả lời đúng, mà người dùng thấy một ô
             # trống. Đây là gốc rễ thật của "không trả về nội dung nào", và ba bản vá trước
             # đều đi vòng quanh nó vì chưa ai đo luồng thật.
-            cac_manh.append(str(self._lay(ev, "data", "text", "content", "delta", "value")))
+            cac_manh.append(str(self._lay(ev, 'data', 'text', 'content', 'delta', 'value')))
             return []
-        if t == "thought":
-            return []          # lập luận nội bộ, KHÔNG phải câu trả lời - không gộp vào final
-        if t == "tool_call":
-            return [{"type": "tool_call",
-                     "name": str(self._lay(ev, "name", "tool_name", "tool")),
-                     "id": str(self._lay(ev, "id", "tool_call_id", "toolCallId")),
-                     "input": self._lay(ev, "input", "parameters", "arguments", mac_dinh={})}]
-        if t == "tool_call_update":
-            tt = str(self._lay(ev, "status", "state"))
-            if tt not in ("completed", "success", "failed", "error"):
-                return []      # tiến độ chạy dở, không phải kết quả
-            return [{"type": "tool_result",
-                     "id": str(self._lay(ev, "id", "tool_call_id", "toolCallId")),
-                     "status": tt,
-                     "content": str(self._lay(ev, "output", "result", "content"))[:2000]}]
-        if t == "usage":
+        if t == 'thought':
+            return []  # lập luận nội bộ, KHÔNG phải câu trả lời - không gộp vào final
+        if t == 'tool_call':
+            return [
+                {
+                    'type': 'tool_call',
+                    'name': str(self._lay(ev, 'name', 'tool_name', 'tool')),
+                    'id': str(self._lay(ev, 'id', 'tool_call_id', 'toolCallId')),
+                    'input': self._lay(ev, 'input', 'parameters', 'arguments', mac_dinh={}),
+                }
+            ]
+        if t == 'tool_call_update':
+            tt = str(self._lay(ev, 'status', 'state'))
+            if tt not in ('completed', 'success', 'failed', 'error'):
+                return []  # tiến độ chạy dở, không phải kết quả
+            return [
+                {
+                    'type': 'tool_result',
+                    'id': str(self._lay(ev, 'id', 'tool_call_id', 'toolCallId')),
+                    'status': tt,
+                    'content': str(self._lay(ev, 'output', 'result', 'content'))[:2000],
+                }
+            ]
+        if t == 'usage':
             # Luồng thật bọc số liệu trong khoá `usage`, không để phẳng ở tầng ngoài:
             #   {"type":"usage","usage":{"input_tokens":9028,...},"signature":"..."}
             # Đọc tầng ngoài là mọi lượt Grok vào bảng Mức dùng với 0 token.
-            u = ev.get("usage")
+            u = ev.get('usage')
             return [self._usage(u if isinstance(u, dict) else ev)]
-        if t == "end":
+        if t == 'end':
             ra: list = []
-            u = ev.get("usage")
+            u = ev.get('usage')
             if isinstance(u, dict):
                 ra.append(self._usage(u))
             # Có bản CLI gói cả câu trả lời vào sự kiện kết thúc. Để dành vào phần vớt (KHÔNG
             # đưa thẳng vào câu trả lời): nếu các sự kiện `text` đã chạy đủ thì phần này không
             # bao giờ được dùng tới, còn nếu chúng vắng mặt thì đây là thứ cứu cả lượt.
-            if chan is not None and len(chan.setdefault("vot", [])) < _CHAN_VOT_TOI_DA:
-                chan["vot"] += _vot_tu_su_kien(ev)
-            ly_do = str(self._lay(ev, "stopReason", "stop_reason"))
-            if ly_do in ("error", "max_turns"):
-                tin = str(self._lay(ev, "error", "message"))
-                ra.append({"type": "error",
-                           "content": tin or localefmt.chu(f"Grok CLI kết thúc sớm ({ly_do}).",
-                                                           f"Grok CLI ended early ({ly_do}).")})
+            if chan is not None and len(chan.setdefault('vot', [])) < _CHAN_VOT_TOI_DA:
+                chan['vot'] += _vot_tu_su_kien(ev)
+            ly_do = str(self._lay(ev, 'stopReason', 'stop_reason'))
+            if ly_do in ('error', 'max_turns'):
+                tin = str(self._lay(ev, 'error', 'message'))
+                ra.append(
+                    {
+                        'type': 'error',
+                        'content': tin
+                        or localefmt.chu(
+                            f'Grok CLI kết thúc sớm ({ly_do}).', f'Grok CLI ended early ({ly_do}).'
+                        ),
+                    }
+                )
             return ra
-        if t == "error":
-            tin = str(self._lay(ev, "message", "error", "content"))
-            return [{"type": "error", "content": tin or localefmt.chu("Grok CLI lỗi.", "Grok CLI error.")}]
+        if t == 'error':
+            tin = str(self._lay(ev, 'message', 'error', 'content'))
+            return [
+                {
+                    'type': 'error',
+                    'content': tin or localefmt.chu('Grok CLI lỗi.', 'Grok CLI error.'),
+                }
+            ]
         # Loại KHÔNG BIẾT. Vẫn KHÔNG đưa vào câu trả lời ở đường chính - đoán bừa một loại lạ
         # là câu trả lời thì lượt nào cũng dính rác. Nhưng để dành lại hai thứ: tên loại (đã
         # ghi ở trên) và phần chữ vớt được, để nếu hết lượt mà không ra chữ nào thì còn cái mà
@@ -1553,8 +1792,8 @@ class GrokCLI:
         #
         # Vớt NGAY TẠI ĐÂY chứ không đọc lại `chan["raw"]` lúc cuối: bộ đệm đó có trần, mà câu
         # trả lời nằm ở cuối luồng - đúng chỗ trần cũ đã cắt mất.
-        if chan is not None and len(chan.setdefault("vot", [])) < _CHAN_VOT_TOI_DA:
-            chan["vot"] += _vot_tu_su_kien(ev)
+        if chan is not None and len(chan.setdefault('vot', [])) < _CHAN_VOT_TOI_DA:
+            chan['vot'] += _vot_tu_su_kien(ev)
         return []
 
     @staticmethod
@@ -1565,13 +1804,22 @@ class GrokCLI:
             {"input_tokens":9028,"output_tokens":54,"cache_read_input_tokens":4352,
              "cache_creation_input_tokens":0,"reasoning_tokens":32,"total_tokens":13434}
         """
-        vao = int(u.get("input_tokens") or u.get("input") or u.get("inputTokens") or 0)
-        ra = int(u.get("output_tokens") or u.get("output") or u.get("outputTokens") or 0)
-        cache = int(u.get("cache_read_input_tokens") or u.get("cache_read")
-                    or u.get("cacheRead") or u.get("cached") or 0)
-        return {"type": "usage", "input_tokens": vao, "output_tokens": ra,
-                "total_tokens": int(u.get("total_tokens") or u.get("total") or (vao + ra)),
-                "cached": cache}
+        vao = int(u.get('input_tokens') or u.get('input') or u.get('inputTokens') or 0)
+        ra = int(u.get('output_tokens') or u.get('output') or u.get('outputTokens') or 0)
+        cache = int(
+            u.get('cache_read_input_tokens')
+            or u.get('cache_read')
+            or u.get('cacheRead')
+            or u.get('cached')
+            or 0
+        )
+        return {
+            'type': 'usage',
+            'input_tokens': vao,
+            'output_tokens': ra,
+            'total_tokens': int(u.get('total_tokens') or u.get('total') or (vao + ra)),
+            'cached': cache,
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -1585,58 +1833,94 @@ def kiem_tra_nhanh(timeout: float = 30.0) -> dict:
     """
     cli = find_grok_cli()
     if not cli:
-        return {"ok": False, "error": localefmt.chu(f"Chưa cài Grok CLI ({lenh_cai()}).",
-                                                    f"Grok CLI is not installed ({lenh_cai()}).")}
+        return {
+            'ok': False,
+            'error': localefmt.chu(
+                f'Chưa cài Grok CLI ({lenh_cai()}).', f'Grok CLI is not installed ({lenh_cai()}).'
+            ),
+        }
     args = [cli]
-    args += permission_cho_mode("suggest")
-    if co_co("--output-format"):
-        args += ["--output-format", "json"]
-    if co_co("--no-auto-update"):
-        args.append("--no-auto-update")
-    args += ["-p", "Trả lời đúng một chữ: ok"]
+    args += permission_cho_mode('suggest')
+    if co_co('--output-format'):
+        args += ['--output-format', 'json']
+    if co_co('--no-auto-update'):
+        args.append('--no-auto-update')
+    args += ['-p', 'Trả lời đúng một chữ: ok']
     try:
-        r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=timeout, creationflags=_no_window(),
-                           env=_grok_env(), cwd=str(Path.home()),
-                           stdin=subprocess.DEVNULL)
+        r = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=timeout,
+            creationflags=_no_window(),
+            env=_grok_env(),
+            cwd=str(Path.home()),
+            stdin=subprocess.DEVNULL,
+        )
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": localefmt.chu("Grok CLI không trả lời kịp.", "Grok CLI did not answer in time.")}
+        return {
+            'ok': False,
+            'error': localefmt.chu(
+                'Grok CLI không trả lời kịp.', 'Grok CLI did not answer in time.'
+            ),
+        }
     except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        return {'ok': False, 'error': f'{type(e).__name__}: {e}'}
     if r.returncode != 0:
-        loi = (r.stderr or r.stdout or "").strip()
+        loi = (r.stderr or r.stdout or '').strip()
         l = loi.lower()
-        if "xai_api_key" in l or "not authenticated" in l or "unauthorized" in l:
-            loi = localefmt.chu("Chưa đăng nhập. Bấm \"Đăng nhập\" trên thẻ này, hoặc chạy "
-                                "`grok login --device-auth`.",
-                                "Not signed in. Click \"Sign in\" on this card, or run "
-                                "`grok login --device-auth`.")
-        elif "subscription" in l or "not eligible" in l or "forbidden" in l:
-            loi = localefmt.chu("Tài khoản đăng nhập không có quyền dùng Grok Build. Nó đi kèm gói SuperGrok "
-                                "hoặc X Premium+, không phải cứ có API key là chạy được.",
-                                "The signed-in account has no access to Grok Build. It comes with a SuperGrok "
-                                "or X Premium+ plan; an API key alone is not enough.")
-        return {"ok": False, "error": loi[:400] or localefmt.chu(f"Thoát mã {r.returncode}", f"Exit code {r.returncode}")}
-    tho = (r.stdout or "").strip()
+        if 'xai_api_key' in l or 'not authenticated' in l or 'unauthorized' in l:
+            loi = localefmt.chu(
+                'Chưa đăng nhập. Bấm "Đăng nhập" trên thẻ này, hoặc chạy '
+                '`grok login --device-auth`.',
+                'Not signed in. Click "Sign in" on this card, or run '
+                '`grok login --device-auth`.',
+            )
+        elif 'subscription' in l or 'not eligible' in l or 'forbidden' in l:
+            loi = localefmt.chu(
+                'Tài khoản đăng nhập không có quyền dùng Grok Build. Nó đi kèm gói SuperGrok '
+                'hoặc X Premium+, không phải cứ có API key là chạy được.',
+                'The signed-in account has no access to Grok Build. It comes with a SuperGrok '
+                'or X Premium+ plan; an API key alone is not enough.',
+            )
+        return {
+            'ok': False,
+            'error': loi[:400]
+            or localefmt.chu(f'Thoát mã {r.returncode}', f'Exit code {r.returncode}'),
+        }
+    tho = (r.stdout or '').strip()
     try:
-        d = json.loads(tho or "{}")
+        d = json.loads(tho or '{}')
     except json.JSONDecodeError:
         # Không phải JSON nhưng CÓ chữ: bản CLI cũ chưa có `--output-format`. Vẫn là chạy được.
-        return {"ok": True, "reply": tho[:200]} if tho else {
-            "ok": False,
-            "error": localefmt.chu("Grok CLI thoát 0 nhưng không in ra gì cả. Thử chạy tay trên máy chủ: "
-                                   "`grok -p \"chào\" --output-format json`",
-                                   "Grok CLI exited 0 but printed nothing. Try running it by hand on the server: "
-                                   "`grok -p \"hello\" --output-format json`")}
-    tra = str(d.get("text") or d.get("response") or "").strip()
+        return (
+            {'ok': True, 'reply': tho[:200]}
+            if tho
+            else {
+                'ok': False,
+                'error': localefmt.chu(
+                    'Grok CLI thoát 0 nhưng không in ra gì cả. Thử chạy tay trên máy chủ: '
+                    '`grok -p "chào" --output-format json`',
+                    'Grok CLI exited 0 but printed nothing. Try running it by hand on the server: '
+                    '`grok -p "hello" --output-format json`',
+                ),
+            }
+        )
+    tra = str(d.get('text') or d.get('response') or '').strip()
     if not tra:
         # Sơ đồ JSON khác cái Naota đoán. Vớt ở mọi tầng đã, rồi mới chịu thua - và nếu chịu
         # thua thì NÓI RA nguyên văn, đừng báo "dùng được" trong khi chat vẫn ra ô trống.
-        tra = GrokCLI._vot_chu({"raw": [tho]}).strip()
+        tra = GrokCLI._vot_chu({'raw': [tho]}).strip()
     if tra:
-        return {"ok": True, "reply": tra[:200]}
-    return {"ok": False,
-            "error": localefmt.chu("Grok CLI chạy xong nhưng Naota không đọc ra câu trả lời trong thứ nó "
-                                   "in ra. Nguyên văn: " + tho[:300],
-                                   "Grok CLI finished but Naota could not read an answer from its "
-                                   "output. Raw output: " + tho[:300])}
+        return {'ok': True, 'reply': tra[:200]}
+    return {
+        'ok': False,
+        'error': localefmt.chu(
+            'Grok CLI chạy xong nhưng Naota không đọc ra câu trả lời trong thứ nó '
+            'in ra. Nguyên văn: ' + tho[:300],
+            'Grok CLI finished but Naota could not read an answer from its '
+            'output. Raw output: ' + tho[:300],
+        ),
+    }

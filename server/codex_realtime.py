@@ -17,6 +17,7 @@ Luồng đọc stdout là thread daemon (khuôn của codex_models và antigravi
 bằng `loop.call_soon_threadsafe`. Yêu cầu server gửi về (duyệt lệnh, duyệt file...) bị TỪ CHỐI
 ngay: phiên realtime của Naota không bao giờ được để Codex tự làm việc trên máy.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -33,10 +34,11 @@ from typing import Dict, List, Optional, Tuple
 def _chu(vi: str, en: str) -> str:
     """Chữ lỗi hiện trên màn hình theo ngôn ngữ giao diện (xem `localefmt.chu`)."""
     import localefmt
+
     return localefmt.chu(vi, en)
 
 
-REALTIME_FLAG = ["-c", "features.realtime_conversation=true"]
+REALTIME_FLAG = ['-c', 'features.realtime_conversation=true']
 INIT_TIMEOUT = 20.0
 
 
@@ -47,6 +49,7 @@ class AppServerError(RuntimeError):
 def _no_window() -> int:
     try:
         import codex_models
+
         return codex_models._no_window()
     except Exception:
         return 0
@@ -58,6 +61,7 @@ def _codex_env(codex_home: Optional[str] = None) -> Optional[dict]:
     `codex_home`: folder of an extra ChatGPT account (plan_accounts), so a call runs on that account's login."""
     try:
         import claude_cli
+
         return claude_cli.codex_env(codex_home) if codex_home else claude_cli.codex_env()
     except Exception:
         return None
@@ -94,22 +98,32 @@ class AppServer:
             if self._started and self.alive:
                 return
             self._spawn()
-            await self.request("initialize", {
-                "clientInfo": {"name": "naota", "title": "NAOTA", "version": "1.0"},
-                "capabilities": {"experimentalApi": True},
-            }, timeout=INIT_TIMEOUT)
-            self._write({"method": "initialized", "params": {}})
+            await self.request(
+                'initialize',
+                {
+                    'clientInfo': {'name': 'naota', 'title': 'NAOTA', 'version': '1.0'},
+                    'capabilities': {'experimentalApi': True},
+                },
+                timeout=INIT_TIMEOUT,
+            )
+            self._write({'method': 'initialized', 'params': {}})
             self._started = True
 
     def _spawn(self):
         self._dead = False
         self.proc = self._popen(
-            [self.cli, *REALTIME_FLAG, "app-server"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            text=True, encoding="utf-8", errors="replace", bufsize=1,
-            creationflags=_no_window(), env=_codex_env(self.codex_home),
+            [self.cli, *REALTIME_FLAG, 'app-server'],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            bufsize=1,
+            creationflags=_no_window(),
+            env=_codex_env(self.codex_home),
         )
-        threading.Thread(target=self._reader, name="naota-codex-realtime", daemon=True).start()
+        threading.Thread(target=self._reader, name='naota-codex-realtime', daemon=True).start()
 
     def close(self):
         proc, self.proc = self.proc, None
@@ -122,19 +136,27 @@ class AppServer:
 
     # ---- gửi / nhận ----
     def _write(self, msg: dict):
-        line = json.dumps(msg, ensure_ascii=False) + "\n"
+        line = json.dumps(msg, ensure_ascii=False) + '\n'
         with self._lock:
             if self.proc is None or self._dead:
-                raise AppServerError(_chu("Codex app-server không chạy.", "The Codex app-server is not running."))
+                raise AppServerError(
+                    _chu('Codex app-server không chạy.', 'The Codex app-server is not running.')
+                )
             try:
                 self.proc.stdin.write(line)
                 self.proc.stdin.flush()
             except Exception as e:
                 self._dead = True
-                raise AppServerError(_chu(f"Không gửi được cho Codex app-server: {e}",
-                                          f"Could not send to the Codex app-server: {e}"))
+                raise AppServerError(
+                    _chu(
+                        f'Không gửi được cho Codex app-server: {e}',
+                        f'Could not send to the Codex app-server: {e}',
+                    )
+                )
 
-    async def request(self, method: str, params: Optional[dict] = None, timeout: float = 30.0) -> dict:
+    async def request(
+        self, method: str, params: Optional[dict] = None, timeout: float = 30.0
+    ) -> dict:
         loop = asyncio.get_running_loop()
         fut = loop.create_future()
         with self._lock:
@@ -142,18 +164,22 @@ class AppServer:
             rid = self._next_id
             self._pending[rid] = (loop, fut)
         try:
-            self._write({"method": method, "id": rid, "params": params or {}})
+            self._write({'method': method, 'id': rid, 'params': params or {}})
             msg = await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
-            raise AppServerError(_chu(f"Codex app-server không trả lời {method} sau {int(timeout)} giây.",
-                                      f"The Codex app-server did not answer {method} within {int(timeout)} seconds."))
+            raise AppServerError(
+                _chu(
+                    f'Codex app-server không trả lời {method} sau {int(timeout)} giây.',
+                    f'The Codex app-server did not answer {method} within {int(timeout)} seconds.',
+                )
+            )
         finally:
             with self._lock:
                 self._pending.pop(rid, None)
-        if msg.get("error"):
-            err = msg["error"]
-            raise AppServerError(str(err.get("message") if isinstance(err, dict) else err))
-        return msg.get("result") or {}
+        if msg.get('error'):
+            err = msg['error']
+            raise AppServerError(str(err.get('message') if isinstance(err, dict) else err))
+        return msg.get('result') or {}
 
     def subscribe(self, thread_id: str) -> asyncio.Queue:
         """Hàng đợi nhận mọi thông báo có `params.threadId == thread_id` (và `_exit` khi chết)."""
@@ -171,41 +197,48 @@ class AppServer:
         try:
             loop.call_soon_threadsafe(fn, *args)
         except RuntimeError:
-            pass   # vòng lặp đã đóng (phiên đã kết thúc)
+            pass  # vòng lặp đã đóng (phiên đã kết thúc)
 
     def _reader(self):
         proc = self.proc
         try:
-            for line in iter(proc.stdout.readline, ""):
+            for line in iter(proc.stdout.readline, ''):
                 try:
                     msg = json.loads(line)
                 except Exception:
                     continue
                 if not isinstance(msg, dict):
                     continue
-                if "id" in msg and "method" not in msg:
+                if 'id' in msg and 'method' not in msg:
                     with self._lock:
-                        item = self._pending.get(msg["id"])
+                        item = self._pending.get(msg['id'])
                     if item:
                         loop, fut = item
                         self._deliver(loop, lambda f=fut, m=msg: f.done() or f.set_result(m))
                     continue
-                if "id" in msg and "method" in msg:
+                if 'id' in msg and 'method' in msg:
                     # Yêu cầu từ server (duyệt lệnh, duyệt file, gọi tool động): luôn từ chối.
                     try:
-                        self._write({"id": msg["id"], "error": {"code": -32000,
-                                     "message": "Naota không cho phiên realtime tự làm việc trên máy."}})
+                        self._write(
+                            {
+                                'id': msg['id'],
+                                'error': {
+                                    'code': -32000,
+                                    'message': 'Naota không cho phiên realtime tự làm việc trên máy.',
+                                },
+                            }
+                        )
                     except AppServerError:
                         pass
                     continue
-                tid = str(((msg.get("params") or {}).get("threadId")) or "")
+                tid = str(((msg.get('params') or {}).get('threadId')) or '')
                 with self._lock:
                     sub = self._subs.get(tid)
                 if sub:
                     loop, q = sub
                     self._deliver(loop, q.put_nowait, msg)
         except Exception as e:  # pragma: no cover - ống đọc vỡ bất thường
-            print(f"[codex realtime] đọc stdout lỗi: {e}", file=sys.stderr)
+            print(f'[codex realtime] đọc stdout lỗi: {e}', file=sys.stderr)
         finally:
             if proc is self.proc:
                 self._dead = True
@@ -213,14 +246,21 @@ class AppServer:
                 pending = list(self._pending.values())
                 subs = list(self._subs.values())
             for loop, fut in pending:
-                self._deliver(loop, lambda f=fut: f.done() or f.set_exception(
-                    AppServerError(_chu("Codex app-server đã thoát.", "The Codex app-server exited."))))
+                self._deliver(
+                    loop,
+                    lambda f=fut: f.done()
+                    or f.set_exception(
+                        AppServerError(
+                            _chu('Codex app-server đã thoát.', 'The Codex app-server exited.')
+                        )
+                    ),
+                )
             for loop, q in subs:
-                self._deliver(loop, q.put_nowait, {"method": "_exit", "params": {}})
+                self._deliver(loop, q.put_nowait, {'method': '_exit', 'params': {}})
 
 
 # ---- một tiến trình cho cả máy chủ (mỗi tài khoản ChatGPT một tiến trình) ----
-_SERVER: Optional[AppServer] = None          # tài khoản 1 (~/.codex)
+_SERVER: Optional[AppServer] = None  # tài khoản 1 (~/.codex)
 # Extra ChatGPT accounts (plan_accounts): a call moves to the next account once one runs out,
 # and the app-server holds the login of the CODEX_HOME it started with, so each account gets its own process.
 _EXTRA: Dict[str, AppServer] = {}
@@ -231,7 +271,7 @@ _popen_factory = subprocess.Popen
 # (Docker đang ghim) và 0.159.3 chạy tốt.
 MIN_VERSION = (0, 153, 0)
 _VERSIONS: Dict[tuple, Optional[tuple]] = {}
-_LAST_CLI_REASON = "no_cli"
+_LAST_CLI_REASON = 'no_cli'
 
 
 def _version_of(path: str) -> Optional[tuple]:
@@ -242,9 +282,14 @@ def _version_of(path: str) -> Optional[tuple]:
         return None
     if key not in _VERSIONS:
         try:
-            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=15,
-                                 creationflags=_no_window()).stdout
-            m = re.search(r"(\d+)\.(\d+)\.(\d+)", out or "")
+            out = subprocess.run(
+                [path, '--version'],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                creationflags=_no_window(),
+            ).stdout
+            m = re.search(r'(\d+)\.(\d+)\.(\d+)', out or '')
             _VERSIONS[key] = tuple(int(x) for x in m.groups()) if m else None
         except Exception:
             _VERSIONS[key] = None
@@ -257,20 +302,24 @@ def _candidate_clis() -> List[str]:
     out: List[str] = []
     try:
         import claude_cli
+
         p = claude_cli.find_codex_cli()
         if p:
             out.append(p)
-        found = claude_cli.tim_binary("codex")
-        if found and "windowsapps" not in found.lower():
+        found = claude_cli.tim_binary('codex')
+        if found and 'windowsapps' not in found.lower():
             out.append(found)
     except Exception:
         pass
     home = Path.home()
-    appdata = Path(os.environ.get("APPDATA", "") or home)
-    for c in (home / ".codex" / ".sandbox-bin" / "codex.exe",
-              home / ".codex" / "plugins" / ".plugin-appserver" / "codex.exe",
-              appdata / "npm" / "codex.cmd", appdata / "npm" / "codex.exe",
-              home / ".codex" / ".sandbox-bin" / "codex"):
+    appdata = Path(os.environ.get('APPDATA', '') or home)
+    for c in (
+        home / '.codex' / '.sandbox-bin' / 'codex.exe',
+        home / '.codex' / 'plugins' / '.plugin-appserver' / 'codex.exe',
+        appdata / 'npm' / 'codex.cmd',
+        appdata / 'npm' / 'codex.exe',
+        home / '.codex' / '.sandbox-bin' / 'codex',
+    ):
         try:
             if c.exists():
                 out.append(str(c))
@@ -294,26 +343,32 @@ def _find_cli() -> Optional[str]:
         v = _version_of(p)
         if v and v >= MIN_VERSION and (best is None or v > best[1]):
             best = (p, v)
-    _LAST_CLI_REASON = "" if best else ("old_cli" if cands else "no_cli")
+    _LAST_CLI_REASON = '' if best else ('old_cli' if cands else 'no_cli')
     return best[0] if best else None
 
 
 async def get_app_server(codex_home: Optional[str] = None) -> AppServer:
     """App-server đang sống, hoặc dựng mới khi chưa có / đã chết. `codex_home`: tài khoản ChatGPT phụ."""
     global _SERVER
-    home = str(codex_home or "")
+    home = str(codex_home or '')
     cur = _EXTRA.get(home) if home else _SERVER
     if cur is not None and cur.alive and cur._started:
         return cur
     cli = _find_cli()
     if not cli:
-        if _LAST_CLI_REASON == "old_cli":
-            raise AppServerError(_chu(
-                "Codex CLI trên máy đã cũ (cần bản 0.153 trở lên) nên chưa dùng được ChatGPT Live. Cập nhật Codex rồi thử lại.",
-                "The Codex CLI on this machine is too old (0.153 or newer is needed) for ChatGPT Live. Update Codex and try again."))
-        raise AppServerError(_chu(
-            "Chưa cài Codex CLI nên chưa dùng được ChatGPT Live. Cài Codex rồi nối ChatGPT ở trang Models.",
-            "Codex CLI is not installed, so ChatGPT Live is unavailable. Install Codex, then connect ChatGPT on the Models page."))
+        if _LAST_CLI_REASON == 'old_cli':
+            raise AppServerError(
+                _chu(
+                    'Codex CLI trên máy đã cũ (cần bản 0.153 trở lên) nên chưa dùng được ChatGPT Live. Cập nhật Codex rồi thử lại.',
+                    'The Codex CLI on this machine is too old (0.153 or newer is needed) for ChatGPT Live. Update Codex and try again.',
+                )
+            )
+        raise AppServerError(
+            _chu(
+                'Chưa cài Codex CLI nên chưa dùng được ChatGPT Live. Cài Codex rồi nối ChatGPT ở trang Models.',
+                'Codex CLI is not installed, so ChatGPT Live is unavailable. Install Codex, then connect ChatGPT on the Models page.',
+            )
+        )
     if cur is not None:
         cur.close()
     srv = AppServer(cli, popen_factory=_popen_factory, codex_home=home or None)
@@ -328,6 +383,7 @@ async def get_app_server(codex_home: Optional[str] = None) -> AppServer:
 def _codex_logged_in() -> bool:
     try:
         import openai_oauth
+
         p = openai_oauth._codex_auth_path()
         return p.exists() and p.stat().st_size > 20
     except Exception:
@@ -342,13 +398,14 @@ def realtime_available(cfg: dict) -> Tuple[bool, str]:
     lúc mở cuộc gọi, và cuộc gọi rơi xuống đường kế tiếp.
     """
     if not _find_cli():
-        return False, _LAST_CLI_REASON or "no_cli"
+        return False, _LAST_CLI_REASON or 'no_cli'
     import plan_ban
-    if plan_ban.paused("openai-oauth"):
+
+    if plan_ban.paused('openai-oauth'):
         # The ChatGPT card is paused after a lock. A call must not open on any account of it (Live picks
         # the card's next account), so it takes the next path and the settings card says why.
-        return False, "locked"
-    o = ((cfg or {}).get("model") or {}).get("openai_oauth") or {}
-    if o.get("access_token") or o.get("refresh_token") or _codex_logged_in():
-        return True, ""
-    return False, "no_login"
+        return False, 'locked'
+    o = ((cfg or {}).get('model') or {}).get('openai_oauth') or {}
+    if o.get('access_token') or o.get('refresh_token') or _codex_logged_in():
+        return True, ''
+    return False, 'no_login'

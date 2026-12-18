@@ -20,24 +20,42 @@ revision it was edited from, and a save made from an older revision is refused a
 
 The array order is the menu order. Names and icons come from the catalog in pet-menu.js, never from here.
 """
+
 from __future__ import annotations
 
 import re
 
-SETTINGS_KEY = "pet_menu"
+SETTINGS_KEY = 'pet_menu'
 SCHEMA_VERSION = 1
 MAX_ITEMS = 60
 
 # The menu the pet showed before this setting existed, in that order. A Naota that never saved a menu keeps it.
-DEFAULT_ITEMS = ("chat", "agent", "workflow", "mic", "pet", "teams")
+DEFAULT_ITEMS = ('chat', 'agent', 'workflow', 'mic', 'pet', 'teams')
 # Every action a save may ADD. Must match CATALOG in dashboard/pet-menu.js (tests/js/test_pet_menu.js checks).
 # Pages are the ids NaotaNav.go() opens; "agent"/"workflow" open a tab of the Partners page, "mic" presses the mic.
 KNOWN_ACTIONS = DEFAULT_ITEMS + (
-    "home", "files", "learn", "conversations", "skills", "plugins", "terminal", "tasks", "webhooks",
-    "mcp", "packs", "channels", "logins", "models", "settings", "share", "account", "usage", "logs",
+    'home',
+    'files',
+    'learn',
+    'conversations',
+    'skills',
+    'plugins',
+    'terminal',
+    'tasks',
+    'webhooks',
+    'mcp',
+    'packs',
+    'channels',
+    'logins',
+    'models',
+    'settings',
+    'share',
+    'account',
+    'usage',
+    'logs',
 )
 # An id saved by an older Naota may no longer be known. It is kept (never lost), so it only has to look like an id.
-_ID_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,47}$")
+_ID_RE = re.compile(r'^[a-z][a-z0-9_.-]{0,47}$')
 
 
 def _parse(items):
@@ -46,10 +64,10 @@ def _parse(items):
         return None
     out, hidden = [], []
     for it in items:
-        aid = it.get("actionId") if isinstance(it, dict) else None
+        aid = it.get('actionId') if isinstance(it, dict) else None
         if not isinstance(aid, str) or not _ID_RE.match(aid) or aid in out:
             return None
-        flag = it.get("hidden", False)
+        flag = it.get('hidden', False)
         if not isinstance(flag, bool):
             return None
         out.append(aid)
@@ -67,17 +85,29 @@ def read(settings: dict) -> dict:
     meanwhile, and the stored value is left alone: saving over it is refused (see check_save)."""
     raw = (settings or {}).get(SETTINGS_KEY)
     if raw is None:
-        return {"state": "default", "rev": 0, "items": list(DEFAULT_ITEMS), "hidden": []}
-    rev = raw.get("rev") if isinstance(raw, dict) else None
+        return {'state': 'default', 'rev': 0, 'items': list(DEFAULT_ITEMS), 'hidden': []}
+    rev = raw.get('rev') if isinstance(raw, dict) else None
     rev = rev if isinstance(rev, int) and not isinstance(rev, bool) and rev >= 0 else 0
-    if not isinstance(raw, dict) or raw.get("schemaVersion") != SCHEMA_VERSION:
-        return {"state": "invalid", "rev": rev, "items": list(DEFAULT_ITEMS), "hidden": [], "reason": "schema"}
-    parsed = _parse(raw.get("items"))
+    if not isinstance(raw, dict) or raw.get('schemaVersion') != SCHEMA_VERSION:
+        return {
+            'state': 'invalid',
+            'rev': rev,
+            'items': list(DEFAULT_ITEMS),
+            'hidden': [],
+            'reason': 'schema',
+        }
+    parsed = _parse(raw.get('items'))
     if parsed is None:
-        return {"state": "invalid", "rev": rev, "items": list(DEFAULT_ITEMS), "hidden": [], "reason": "items"}
+        return {
+            'state': 'invalid',
+            'rev': rev,
+            'items': list(DEFAULT_ITEMS),
+            'hidden': [],
+            'reason': 'items',
+        }
     # Hidden now means removed: the pet never showed it, the card no longer lists it.
     shown = [x for x in parsed[0] if x not in parsed[1]]
-    return {"state": "custom", "rev": rev, "items": shown, "hidden": []}
+    return {'state': 'custom', 'rev': rev, 'items': shown, 'hidden': []}
 
 
 def check_save(settings: dict, items, base_rev, hidden=None) -> tuple[str, dict | None]:
@@ -88,22 +118,27 @@ def check_save(settings: dict, items, base_rev, hidden=None) -> tuple[str, dict 
     Codes: "invalid_saved" (the stored value is broken: no save over it), "conflict" (edited from an older
     revision), "bad" (not a list of distinct known ids)."""
     cur = read(settings)
-    if cur["state"] == "invalid":
-        return "invalid_saved", None
-    if not isinstance(base_rev, int) or isinstance(base_rev, bool) or base_rev != cur["rev"]:
-        return "conflict", None
+    if cur['state'] == 'invalid':
+        return 'invalid_saved', None
+    if not isinstance(base_rev, int) or isinstance(base_rev, bool) or base_rev != cur['rev']:
+        return 'conflict', None
     if not isinstance(items, list) or len(items) > MAX_ITEMS:
-        return "bad", None
+        return 'bad', None
     if any(not isinstance(x, str) for x in items) or len(set(items)) != len(items):
-        return "bad", None
-    before = set(cur["items"])
+        return 'bad', None
+    before = set(cur['items'])
     # Only an id the app knows may be ADDED; one already saved stays even when this Naota no longer knows it.
     if any(x not in KNOWN_ACTIONS and x not in before for x in items):
-        return "bad", None
+        return 'bad', None
     hidden = [] if hidden is None else hidden
-    if not isinstance(hidden, list) or any(not isinstance(x, str) or x not in items for x in hidden):
-        return "bad", None
+    if not isinstance(hidden, list) or any(
+        not isinstance(x, str) or x not in items for x in hidden
+    ):
+        return 'bad', None
     hid = set(hidden)
-    value = {"schemaVersion": SCHEMA_VERSION, "rev": cur["rev"] + 1,
-             "items": [{"actionId": x} for x in items if x not in hid]}
-    return "", value
+    value = {
+        'schemaVersion': SCHEMA_VERSION,
+        'rev': cur['rev'] + 1,
+        'items': [{'actionId': x} for x in items if x not in hid],
+    }
+    return '', value

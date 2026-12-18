@@ -12,6 +12,7 @@ CHỐNG DÙNG LẠI MÃ: `kiem()` trả về bước thời gian đã khớp, v�
 mọi bước <= bước đã dùng. Thiếu vế đó thì một mã bị nhìn trộm còn xài được suốt 90 giây - đó là
 lỗ mà phần lớn bản TOTP tự viết mắc phải, vì nó không lộ ra trong lúc dùng thử.
 """
+
 from __future__ import annotations
 
 import base64
@@ -23,24 +24,24 @@ import time
 import unicodedata
 from urllib.parse import quote
 
-CHU_KY = 30            # giây mỗi bước, mặc định của RFC và của mọi app Authenticator
+CHU_KY = 30  # giây mỗi bước, mặc định của RFC và của mọi app Authenticator
 SO_CHU_SO = 6
-CUA_SO = 1             # chấp nhận lệch 1 bước hai phía → bù đồng hồ điện thoại lệch tối đa 30s
+CUA_SO = 1  # chấp nhận lệch 1 bước hai phía → bù đồng hồ điện thoại lệch tối đa 30s
 
 # Bảng chữ mã khôi phục: bỏ 0/O/1/I/L để người ta chép tay không nhầm. Mã khôi phục hay được
 # in ra giấy rồi gõ lại lúc hoảng (mất điện thoại), nên dễ đọc quan trọng hơn ngắn.
-_CHU_KHOI_PHUC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+_CHU_KHOI_PHUC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 SO_MA_KHOI_PHUC = 10
 
 
 def sinh_secret(so_byte: int = 20) -> str:
     """Secret base32 cho app Authenticator. 20 byte = 160 bit, đúng khuyến nghị của RFC 4226."""
-    return base64.b32encode(secrets.token_bytes(so_byte)).decode("ascii").rstrip("=")
+    return base64.b32encode(secrets.token_bytes(so_byte)).decode('ascii').rstrip('=')
 
 
 def _giai_secret(secret: str) -> bytes:
-    s = (secret or "").strip().replace(" ", "").upper()
-    s += "=" * (-len(s) % 8)          # base32 đòi bội số của 8; secret hiển thị thường bỏ đệm
+    s = (secret or '').strip().replace(' ', '').upper()
+    s += '=' * (-len(s) % 8)  # base32 đòi bội số của 8; secret hiển thị thường bỏ đệm
     return base64.b32decode(s, casefold=True)
 
 
@@ -51,27 +52,28 @@ def buoc_hien_tai(luc: float | None = None) -> int:
 def ma_cua_buoc(secret: str, buoc: int) -> str:
     """Mã 6 chữ số của một bước thời gian. Đây là toàn bộ RFC 6238."""
     khoa = _giai_secret(secret)
-    dam = hmac.new(khoa, struct.pack(">Q", max(0, int(buoc))), hashlib.sha1).digest()
-    lech = dam[-1] & 0x0F                                   # truncation động
-    so = struct.unpack(">I", dam[lech:lech + 4])[0] & 0x7FFFFFFF
-    return str(so % (10 ** SO_CHU_SO)).zfill(SO_CHU_SO)
+    dam = hmac.new(khoa, struct.pack('>Q', max(0, int(buoc))), hashlib.sha1).digest()
+    lech = dam[-1] & 0x0F  # truncation động
+    so = struct.unpack('>I', dam[lech : lech + 4])[0] & 0x7FFFFFFF
+    return str(so % (10**SO_CHU_SO)).zfill(SO_CHU_SO)
 
 
-def kiem(secret: str, ma: str, *, buoc_da_dung: int = 0, luc: float | None = None,
-         cua_so: int = CUA_SO) -> int | None:
+def kiem(
+    secret: str, ma: str, *, buoc_da_dung: int = 0, luc: float | None = None, cua_so: int = CUA_SO
+) -> int | None:
     """Mã có đúng không. Trả BƯỚC đã khớp (để nơi gọi ghi lại), None nếu sai.
 
     `buoc_da_dung` là bước của lần đăng nhập thành công gần nhất: mọi bước <= nó bị từ chối,
     nên một mã đã dùng thì dùng lại không được nữa dù còn trong cửa sổ 30 giây.
     """
-    ma = "".join(ch for ch in str(ma or "") if ch.isdigit())
-    if len(ma) != SO_CHU_SO or not (secret or "").strip():
+    ma = ''.join(ch for ch in str(ma or '') if ch.isdigit())
+    if len(ma) != SO_CHU_SO or not (secret or '').strip():
         return None
     hien_tai = buoc_hien_tai(luc)
     for d in range(-cua_so, cua_so + 1):
         b = hien_tai + d
         if b <= int(buoc_da_dung or 0) or b < 0:
-            continue                                        # đã dùng rồi → không nhận lại
+            continue  # đã dùng rồi → không nhận lại
         if hmac.compare_digest(ma_cua_buoc(secret, b), ma):
             return b
     return None
@@ -89,11 +91,11 @@ def _sach(s: str) -> str:
       - ký tự điều khiển (xuống dòng, tab...) - làm vỡ chuỗi URI;
       - dấu ':' - nó là dấu ngăn giữa issuer và tên tài khoản, lọt vào là hỏng cú pháp nhãn.
     """
-    s = unicodedata.normalize("NFC", str(s or ""))
-    return "".join(ch for ch in s if ch.isprintable() and ch != ":").strip()
+    s = unicodedata.normalize('NFC', str(s or ''))
+    return ''.join(ch for ch in s if ch.isprintable() and ch != ':').strip()
 
 
-def otpauth_uri(secret: str, ten_dang_nhap: str, ten_workspace: str = "NAOTA") -> str:
+def otpauth_uri(secret: str, ten_dang_nhap: str, ten_workspace: str = 'NAOTA') -> str:
     """Chuỗi `otpauth://` để app Authenticator quét QR hoặc nhập tay.
 
     CHỈ kèm `algorithm`/`digits`/`period` khi chúng KHÁC mặc định. Ba giá trị SHA1 / 6 số /
@@ -111,15 +113,15 @@ def otpauth_uri(secret: str, ten_dang_nhap: str, ten_workspace: str = "NAOTA") -
     # Cắt ở 24 KÝ TỰ chứ không phải 24 byte: chữ có dấu chiếm 6 ký tự sau khi mã hoá ("ý" ->
     # %C3%BD), nên cùng một giới hạn thì tên tiếng Việt tốn chỗ hơn tên không dấu. Đã đo: kể cả
     # 24 ký tự có dấu hết thì QR vẫn giữ 8px mỗi ô, tức vẫn quét thoải mái.
-    issuer = _sach(ten_workspace)[:24].strip() or "Naota"
-    tai_khoan = _sach(ten_dang_nhap)[:24].strip() or "admin"
-    label = quote(f"{issuer}:{tai_khoan}", safe="")
+    issuer = _sach(ten_workspace)[:24].strip() or 'Naota'
+    tai_khoan = _sach(ten_dang_nhap)[:24].strip() or 'admin'
+    label = quote(f'{issuer}:{tai_khoan}', safe='')
     uri = f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer, safe='')}"
     # Ai đổi hằng số ở đầu file thì URI tự khai lại - bỏ im lặng ở đây là app sinh mã sai.
     if SO_CHU_SO != 6:
-        uri += f"&digits={SO_CHU_SO}"
+        uri += f'&digits={SO_CHU_SO}'
     if CHU_KY != 30:
-        uri += f"&period={CHU_KY}"
+        uri += f'&period={CHU_KY}'
     return uri
 
 
@@ -133,9 +135,10 @@ def qr_svg(noi_dung: str) -> str:
     try:
         import segno
     except Exception:
-        return ""
+        return ''
     try:
         import io
+
         # segno GHI RA BYTES kể cả với kind="svg" - đưa StringIO vào là TypeError. Bọc except
         # rồi trả "" nên lỗi này không hiện ra ở đâu cả: QR biến mất, giao diện lặng lẽ lui về
         # nhập tay, và không ai biết vì sao. Nên vừa dùng BytesIO cho đúng, vừa in lỗi ra log.
@@ -148,13 +151,15 @@ def qr_svg(noi_dung: str) -> str:
         #
         # scale=8: mỗi ô 8px thay vì 5. Người dùng soi điện thoại vào MÀN HÌNH máy tính chứ
         # không phải vào tờ giấy, nên ô to là thứ quyết định quét được hay không.
-        segno.make(noi_dung, error="m").save(buf, kind="svg", scale=8, border=4,
-                                             dark="#111", light="#fff")
-        return buf.getvalue().decode("utf-8")
+        segno.make(noi_dung, error='m').save(
+            buf, kind='svg', scale=8, border=4, dark='#111', light='#fff'
+        )
+        return buf.getvalue().decode('utf-8')
     except Exception as e:  # noqa: BLE001 - thiếu QR không được làm hỏng cả màn bật 2FA
         import sys
-        print(f"[totp qr] không vẽ được QR: {type(e).__name__}: {e}", file=sys.stderr)
-        return ""
+
+        print(f'[totp qr] không vẽ được QR: {type(e).__name__}: {e}', file=sys.stderr)
+        return ''
 
 
 def sinh_ma_khoi_phuc(so_ma: int = SO_MA_KHOI_PHUC) -> list[str]:
@@ -164,12 +169,14 @@ def sinh_ma_khoi_phuc(so_ma: int = SO_MA_KHOI_PHUC) -> list[str]:
     nhất còn lại là SSH vào server sửa tay settings.json - đúng thứ người dùng bật 2FA để khỏi
     phải làm.
     """
+
     def _khoi(n):
-        return "".join(secrets.choice(_CHU_KHOI_PHUC) for _ in range(n))
-    return [f"{_khoi(4)}-{_khoi(4)}" for _ in range(max(1, int(so_ma)))]
+        return ''.join(secrets.choice(_CHU_KHOI_PHUC) for _ in range(n))
+
+    return [f'{_khoi(4)}-{_khoi(4)}' for _ in range(max(1, int(so_ma)))]
 
 
 def chuan_hoa_ma_khoi_phuc(ma: str) -> str:
     """'abcd efgh' / 'ABCD-EFGH' / 'abcdefgh' → 'ABCD-EFGH'. So sánh phải bỏ qua cách gõ."""
-    s = "".join(ch for ch in str(ma or "").upper() if ch in _CHU_KHOI_PHUC)
-    return f"{s[:4]}-{s[4:8]}" if len(s) == 8 else s
+    s = ''.join(ch for ch in str(ma or '').upper() if ch in _CHU_KHOI_PHUC)
+    return f'{s[:4]}-{s[4:8]}' if len(s) == 8 else s

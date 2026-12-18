@@ -19,6 +19,7 @@ và hoàn lượt theo đường not-run của A5.
 dry: hàm dựng "thật" là BẪY (chạm tới là ghi sự kiện `tripwire` và trả None); engine giả chỉ đọc kịch bản; settings dry
 dùng provider không tồn tại. Không có đường nào tới engine thật.
 """
+
 import asyncio
 import json
 import os
@@ -27,22 +28,22 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-MODE = os.environ.get("NAOTA_A5_PILOT_MODE", "")
-LEDGER = os.environ.get("NAOTA_A5_PILOT_LEDGER", "")
-if MODE not in ("dry", "real") or not LEDGER or not Path(LEDGER).is_file():
-    print("[a5-pilot] từ chối khởi động: thiếu NAOTA_A5_PILOT_MODE hay sổ lượt", file=sys.stderr)
+MODE = os.environ.get('NAOTA_A5_PILOT_MODE', '')
+LEDGER = os.environ.get('NAOTA_A5_PILOT_LEDGER', '')
+if MODE not in ('dry', 'real') or not LEDGER or not Path(LEDGER).is_file():
+    print('[a5-pilot] từ chối khởi động: thiếu NAOTA_A5_PILOT_MODE hay sổ lượt', file=sys.stderr)
     sys.exit(3)
-CAPS = json.loads(os.environ.get("NAOTA_A5_PILOT_CAPS") or "{}")
-if MODE == "dry":
+CAPS = json.loads(os.environ.get('NAOTA_A5_PILOT_CAPS') or '{}')
+if MODE == 'dry':
     # Dry không bao giờ chạm model thật (review T3 J P2-2): chặn cả engine phán xử theo agent và lượt học của T3, vốn không
     # đi qua bẫy của pilot. Đặt TRƯỚC khi nạp main.
-    os.environ["NAOTA_NO_REAL_JUDGE_ENGINE"] = "1"
-    os.environ["NAOTA_NO_REAL_REVIEW_ENGINE"] = "1"
-    os.environ["NAOTA_NO_REAL_TEAM_ENGINE"] = "1"
+    os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
+    os.environ['NAOTA_NO_REAL_REVIEW_ENGINE'] = '1'
+    os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
 
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(ROOT / "server"))
-os.chdir(str(ROOT / "server"))
+sys.path.insert(0, str(ROOT / 'server'))
+os.chdir(str(ROOT / 'server'))
 import _a5_pilot_ledger as PL  # noqa: E402
 import main  # noqa: E402
 import resonance as R  # noqa: E402
@@ -52,18 +53,18 @@ LED = PL.RoleLedger(LEDGER, CAPS)
 
 def role_of(system_prompt: str) -> str:
     if system_prompt == R.REVIEW_SYSTEM:
-        return "reviewer"
+        return 'reviewer'
     if system_prompt == R.SYSTEM_PROMPT:
-        return "maker"
-    return "other"
+        return 'maker'
+    return 'other'
 
 
-if MODE == "dry":
-    SCRIPT = Path(os.environ.get("NAOTA_A5_PILOT_SCRIPT", ""))
+if MODE == 'dry':
+    SCRIPT = Path(os.environ.get('NAOTA_A5_PILOT_SCRIPT', ''))
 
-    def _tripwire(system_prompt, tag="resonance"):
+    def _tripwire(system_prompt, tag='resonance'):
         LED.tripwire(role_of(system_prompt))
-        return None, {"blocked": "dry_tripwire"}
+        return None, {'blocked': 'dry_tripwire'}
 
     class _Fake:
         def __init__(self, role):
@@ -74,33 +75,37 @@ if MODE == "dry":
 
         async def query(self, prompt):
             try:
-                sc = json.loads(SCRIPT.read_text(encoding="utf-8"))
+                sc = json.loads(SCRIPT.read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 sc = {}
-            key = "review" if self.role == "reviewer" else "work"
+            key = 'review' if self.role == 'reviewer' else 'work'
             lst = sc.get(key) or []
-            item = lst[0] if lst else {"error": "kịch bản dry trống"}
+            item = lst[0] if lst else {'error': 'kịch bản dry trống'}
             if len(lst) > 1:
                 sc[key] = lst[1:]
-                SCRIPT.write_text(json.dumps(sc, ensure_ascii=False), encoding="utf-8")
-            if isinstance(item, dict) and item.get("sleep"):
+                SCRIPT.write_text(json.dumps(sc, ensure_ascii=False), encoding='utf-8')
+            if isinstance(item, dict) and item.get('sleep'):
                 # Ca dry hết giờ: engine treo lâu hơn trần thời gian của giai đoạn việc nền.
-                await asyncio.sleep(float(item["sleep"]))
+                await asyncio.sleep(float(item['sleep']))
                 return
-            if isinstance(item, dict) and item.get("events"):
-                for ev in item["events"]:
+            if isinstance(item, dict) and item.get('events'):
+                for ev in item['events']:
                     yield ev
                 return
-            if isinstance(item, dict) and item.get("error"):
-                yield {"type": "error", "content": item["error"]}
+            if isinstance(item, dict) and item.get('error'):
+                yield {'type': 'error', 'content': item['error']}
                 return
-            yield {"type": "final", "content": item, "tokens_in": 1, "tokens_out": 1}
+            yield {'type': 'final', 'content': item, 'tokens_in': 1, 'tokens_out': 1}
 
-    def _fake_factory(system_prompt, tag="resonance"):
-        if os.environ.get("NAOTA_A5_PILOT_DRY_FORCE_REAL") == "1":
+    def _fake_factory(system_prompt, tag='resonance'):
+        if os.environ.get('NAOTA_A5_PILOT_DRY_FORCE_REAL') == '1':
             # Ca dry `tripwire`: đi đúng đường của real tới hàm dựng "thật"; ở dry hàm đó là bẫy.
             return _tripwire(system_prompt, tag)
-        return _Fake(role_of(system_prompt)), {"provider": "pilot-dry", "model": "fake", "text_only": True}
+        return _Fake(role_of(system_prompt)), {
+            'provider': 'pilot-dry',
+            'model': 'fake',
+            'text_only': True,
+        }
 
     main._resonance_engine = PL.wrap_factory(_fake_factory, LED, role_of)
 else:
@@ -108,7 +113,10 @@ else:
 # Lớp thứ hai: kết luận cuối của host (`GoalDeps._ask`) cho đúng lượt vừa dựng; host báo lỗi thì dòng sổ không còn `ok`.
 R.GoalDeps._ask = PL.wrap_ask(R.GoalDeps._ask, LED)
 
-print(f"[a5-pilot] mode={MODE} caps={CAPS} sổ đã gắn", file=sys.stderr)
+print(f'[a5-pilot] mode={MODE} caps={CAPS} sổ đã gắn', file=sys.stderr)
 
 import uvicorn  # noqa: E402
-uvicorn.run(main.app, host="127.0.0.1", port=int(os.environ.get("NAOTA_PORT", "7793")), reload=False)
+
+uvicorn.run(
+    main.app, host='127.0.0.1', port=int(os.environ.get('NAOTA_PORT', '7793')), reload=False
+)

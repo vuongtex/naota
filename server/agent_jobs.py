@@ -32,6 +32,7 @@ Giao việc (`assign`) tạo MỘT việc Kanban gắn mã trợ lý (hay một 
 kiểm chứng mang `v` trong khoá idempotency (bền suốt đời việc) cùng mục được kiểm. Không tạo gì khi chỉ đọc; chat
 thường không tự sinh việc.
 """
+
 from __future__ import annotations
 
 import re
@@ -41,13 +42,13 @@ from typing import Any, Optional
 # Auto goals blocked by the background engine, and the dead-end blocks that close by themselves. Copies of
 # resonance.ENGINE_BLOCKS and GoalStore.STUCK_REASONS / STUCK_CLOSE_S (kept light: this module does not import the
 # store); tests/python/test_agent_jobs_stuck.py keeps them equal.
-ENGINE_BLOCKS = ("engine_blocked", "engine_build")
-STUCK_REASONS = ("engine_blocked", "engine_build", "budget", "budget_maker", "budget_reviewer")
+ENGINE_BLOCKS = ('engine_blocked', 'engine_build')
+STUCK_REASONS = ('engine_blocked', 'engine_build', 'budget', 'budget_maker', 'budget_reviewer')
 STUCK_CLOSE_DAYS = 3
 
-BUCKETS = ("running", "waiting", "needs_you", "done")
-SOURCES = ("team", "chat", "auto", "workflow", "schedule")
-ROLES = ("coordinator", "worker", "helper", "verifier", "verifier_legacy")
+BUCKETS = ('running', 'waiting', 'needs_you', 'done')
+SOURCES = ('team', 'chat', 'auto', 'workflow', 'schedule')
+ROLES = ('coordinator', 'worker', 'helper', 'verifier', 'verifier_legacy')
 RESULT_CHARS = 280
 PAGE = 30
 MAX_PAGE = 100
@@ -61,12 +62,25 @@ FRESH_WINDOW = 3
 # Trần của chính kho Kanban (list_tasks). Việc xong quá hạn tự rời bảng (archived), nên tập còn sống vốn nhỏ.
 KANBAN_LIMIT = 5000
 
-_TEAM_BUCKET = {"team_running": "running", "team_queued": "waiting", "team_blocked": "needs_you", "done": "done",
-                "cancelled": "done"}
-_KANBAN_BUCKET = {"running": "running", "triage": "waiting", "todo": "waiting", "ready": "waiting",
-                  "review": "needs_you", "blocked": "needs_you", "done": "done", "cancelled": "done"}
-_ORDER = {b: i for i, b in enumerate(("needs_you", "running", "waiting", "done"))}
-_RUN_BUCKET = {"running": "running", "waiting": "needs_you", "done": "done", "error": "done"}
+_TEAM_BUCKET = {
+    'team_running': 'running',
+    'team_queued': 'waiting',
+    'team_blocked': 'needs_you',
+    'done': 'done',
+    'cancelled': 'done',
+}
+_KANBAN_BUCKET = {
+    'running': 'running',
+    'triage': 'waiting',
+    'todo': 'waiting',
+    'ready': 'waiting',
+    'review': 'needs_you',
+    'blocked': 'needs_you',
+    'done': 'done',
+    'cancelled': 'done',
+}
+_ORDER = {b: i for i, b in enumerate(('needs_you', 'running', 'waiting', 'done'))}
+_RUN_BUCKET = {'running': 'running', 'waiting': 'needs_you', 'done': 'done', 'error': 'done'}
 # A run still "running" this long after it started was cut off (the server stopped mid-run, so nothing closed it): the
 # tab says so under Needs you instead of showing it In progress for ever. No workflow step runs anywhere near this long.
 STALE_RUN = 6 * 3600
@@ -75,8 +89,8 @@ STALE_RUN = 6 * 3600
 def _excerpt(text: Any, n: int = RESULT_CHARS) -> str:
     # Split and join squeeze whitespace exactly as the pattern `\s+` did (the same set of characters),
     # about twenty times faster. On a page of jobs the pattern was a sixth of the time.
-    t = " ".join(str(text or "").split())
-    return t if len(t) <= n else t[: n - 1].rstrip() + "…"
+    t = ' '.join(str(text or '').split())
+    return t if len(t) <= n else t[: n - 1].rstrip() + '…'
 
 
 def _uniq(xs: list) -> list:
@@ -86,77 +100,99 @@ def _uniq(xs: list) -> list:
 # ───────────── lời giao việc: yêu cầu, tiêu chí xong, kiểm chứng ─────────────
 # Đây là chữ đưa cho MODEL (không dịch theo ngôn ngữ giao diện). Kiểu việc bền nằm ở khoá idempotency; các dòng này để
 # model đọc, và để đọc ngược được với việc nhóm (việc nhóm không có khoá của mình).
-VERIFY_LINE = "Loại việc: Kiểm chứng"
-LINK_PREFIX = "Kiểm chứng cho:"
-CRITERIA_PREFIX = "Tiêu chí xong:"
-_LINK_RE = re.compile(r"^" + re.escape(LINK_PREFIX) + r" .*\(((?:goal|team|kanban):[A-Za-z0-9_-]+)\)\s*$", re.M)
-_LINK_TOKEN_RE = re.compile(r"^(goal|team|kanban):([A-Za-z0-9_-]{1,64})$")
+VERIFY_LINE = 'Loại việc: Kiểm chứng'
+LINK_PREFIX = 'Kiểm chứng cho:'
+CRITERIA_PREFIX = 'Tiêu chí xong:'
+_LINK_RE = re.compile(
+    r'^' + re.escape(LINK_PREFIX) + r' .*\(((?:goal|team|kanban):[A-Za-z0-9_-]+)\)\s*$', re.M
+)
+_LINK_TOKEN_RE = re.compile(r'^(goal|team|kanban):([A-Za-z0-9_-]{1,64})$')
 
 
-def brief(text: str, criteria: str = "", kind: str = "task", link: Optional[dict] = None) -> str:
+def brief(text: str, criteria: str = '', kind: str = 'task', link: Optional[dict] = None) -> str:
     """Nội dung việc: yêu cầu trước (việc nhóm lấy đầu tin làm tiêu đề), rồi kiểu việc, mục được kiểm, tiêu chí xong."""
-    out = [str(text or "").strip()]
+    out = [str(text or '').strip()]
     tail = []
-    if kind == "verify":
+    if kind == 'verify':
         tail.append(VERIFY_LINE)
-        if link and link.get("id"):
-            title = re.sub(r"\s+", " ", str(link.get("title") or "")).strip()[:140] or link["id"]
+        if link and link.get('id'):
+            title = re.sub(r'\s+', ' ', str(link.get('title') or '')).strip()[:140] or link['id']
             tail.append(f"{LINK_PREFIX} {title} ({link['id']})")
-    c = str(criteria or "").strip()
+    c = str(criteria or '').strip()
     if c:
-        tail.append(f"{CRITERIA_PREFIX}\n{c}")
+        tail.append(f'{CRITERIA_PREFIX}\n{c}')
     if tail:
-        out.append("\n".join(tail))
-    return "\n\n".join(out)
+        out.append('\n'.join(tail))
+    return '\n\n'.join(out)
 
 
 def parse_brief(text: Any) -> dict:
     """{kind, link} đọc ngược từ nội dung việc (việc nhóm)."""
-    s = str(text or "")
-    kind = "verify" if re.search(r"^" + re.escape(VERIFY_LINE) + r"\s*$", s, re.M) else "task"
+    s = str(text or '')
+    kind = 'verify' if re.search(r'^' + re.escape(VERIFY_LINE) + r'\s*$', s, re.M) else 'task'
     m = _LINK_RE.search(s)
-    return {"kind": kind, "link": m.group(1) if m else ""}
+    return {'kind': kind, 'link': m.group(1) if m else ''}
 
 
 def clean_link(token: Any) -> str:
     """Mã mục được kiểm (`goal:<id>`, `team:<id>`, `kanban:<id>`), rỗng nếu không hợp lệ."""
-    t = str(token or "").strip()
-    return t if _LINK_TOKEN_RE.match(t) else ""
+    t = str(token or '').strip()
+    return t if _LINK_TOKEN_RE.match(t) else ''
 
 
-def resolve_link(token: str, root: str, *, tasks=None, goals=None, principal=None) -> Optional[dict]:
+def resolve_link(
+    token: str, root: str, *, tasks=None, goals=None, principal=None
+) -> Optional[dict]:
     """{id, title, owner_key, open} của mục được kiểm, chỉ trong đúng brain. None khi không còn hay khác brain."""
-    m = _LINK_TOKEN_RE.match(str(token or ""))
+    m = _LINK_TOKEN_RE.match(str(token or ''))
     if not m:
         return None
     kind, ident = m.group(1), m.group(2)
     try:
-        if kind == "goal" and goals is not None:
+        if kind == 'goal' and goals is not None:
             g = goals.get(principal, ident)
             if g is None:
                 return None
-            owner = ""
+            owner = ''
             try:
-                owner = goals.goal_agent_key(principal, ident) or ""
+                owner = goals.goal_agent_key(principal, ident) or ''
             except Exception:  # noqa: BLE001
-                owner = ""
-            return {"id": token, "title": _excerpt(getattr(g, "understanding", "") or getattr(g, "request_ref", "")
-                                                   or ident, 140),
-                    "owner_key": owner,
-                    "open": {"kind": "chat", "session_id": getattr(g, "session_id", "") or "", "goal_id": ident}}
-        if kind in ("team", "kanban") and tasks is not None:
+                owner = ''
+            return {
+                'id': token,
+                'title': _excerpt(
+                    getattr(g, 'understanding', '') or getattr(g, 'request_ref', '') or ident, 140
+                ),
+                'owner_key': owner,
+                'open': {
+                    'kind': 'chat',
+                    'session_id': getattr(g, 'session_id', '') or '',
+                    'goal_id': ident,
+                },
+            }
+        if kind in ('team', 'kanban') and tasks is not None:
             t = tasks.get_task(ident)
-            if not t or str(t.get("brain_root") or "") != str(root):
+            if not t or str(t.get('brain_root') or '') != str(root):
                 return None
-            if (kind == "team") != (t.get("lane") == "team"):
+            if (kind == 'team') != (t.get('lane') == 'team'):
                 return None
-            if kind == "team":
-                return {"id": token, "title": t.get("title") or "", "owner_key": t.get("assignee_key") or "",
-                        "open": {"kind": "team", "team_id": t.get("team_id") or "", "task_id": ident}}
-            chat = str(t.get("chat_id") or "")
-            sid = chat[4:] if chat.startswith("web:") else ""
-            return {"id": token, "title": t.get("title") or "", "owner_key": assigned_key(t) or "",
-                    "open": {"kind": "chat", "session_id": sid} if sid else {"kind": "work", "task_id": ident}}
+            if kind == 'team':
+                return {
+                    'id': token,
+                    'title': t.get('title') or '',
+                    'owner_key': t.get('assignee_key') or '',
+                    'open': {'kind': 'team', 'team_id': t.get('team_id') or '', 'task_id': ident},
+                }
+            chat = str(t.get('chat_id') or '')
+            sid = chat[4:] if chat.startswith('web:') else ''
+            return {
+                'id': token,
+                'title': t.get('title') or '',
+                'owner_key': assigned_key(t) or '',
+                'open': {'kind': 'chat', 'session_id': sid}
+                if sid
+                else {'kind': 'work', 'task_id': ident},
+            }
     except Exception:  # noqa: BLE001
         return None
     return None
@@ -164,14 +200,15 @@ def resolve_link(token: str, root: str, *, tasks=None, goals=None, principal=Non
 
 # ───────────── các nguồn ─────────────
 
+
 def _blocked_on(agent_key: str, task: dict, steps: list) -> bool:
     """Whether a blocked team job waits on this member. A step waiting for the owner's approval (`waiting_owner`) names
     its member; a block of the whole job (a question, the acceptance review, a cap) belongs to the job's assignee, else
     its coordinator. A job with neither still counts for every member, as before."""
-    waiting = {s.get("agent_key") for s in steps if s.get("status") == "waiting_owner"}
+    waiting = {s.get('agent_key') for s in steps if s.get('status') == 'waiting_owner'}
     if waiting:
         return agent_key in waiting
-    owner = task.get("assignee_key") or task.get("coordinator_key")
+    owner = task.get('assignee_key') or task.get('coordinator_key')
     return not owner or owner == agent_key
 
 
@@ -194,13 +231,18 @@ def _team_rows(team_ids: list, teams, tasks, window: int, memo: Optional[dict]) 
             hist = list(tasks.team_history(team_id, window + 1))
             if len(hist) > window or len(hist) >= 500:
                 hist, more = hist[:window], True
-        rows = list(q.get("running") or []) + list(q.get("waiting") or []) + list(q.get("blocked") or []) + hist
+        rows = (
+            list(q.get('running') or [])
+            + list(q.get('waiting') or [])
+            + list(q.get('blocked') or [])
+            + hist
+        )
         fresh.append((team_id, q, rows, more))
-    ids = [t["id"] for _tid, _q, rows, _more in fresh for t in rows]
-    many = getattr(teams, "steps_of", None)
+    ids = [t['id'] for _tid, _q, rows, _more in fresh for t in rows]
+    many = getattr(teams, 'steps_of', None)
     steps = (many(ids) if callable(many) else {i: teams.steps(i) for i in ids}) if ids else {}
     for team_id, q, rows, more in fresh:
-        got = (q, rows, more, {t["id"]: steps.get(t["id"]) or [] for t in rows})
+        got = (q, rows, more, {t['id']: steps.get(t['id']) or [] for t in rows})
         out[team_id] = got
         if memo is not None:
             memo[(team_id, window)] = got
@@ -215,25 +257,50 @@ def team_live(agents: dict, root: str, teams, tasks, since: float) -> Optional[d
 
     Counting the jobs of every assistant read each team's queue, history and steps one team at a time,
     so the badges on the assistants' cards slowed down with every team made, busy or not."""
-    read = getattr(tasks, "team_live_rows", None)
+    read = getattr(tasks, 'team_live_rows', None)
     if teams is None or not callable(read):
         return None
     keys = list(dict.fromkeys(k for k in agents.values() if k))
-    many_teams = getattr(teams, "teams_of_agents", None)
-    listed = many_teams(keys) if callable(many_teams) else {key: teams.teams_of_agent(key) for key in keys}
-    mine = {key: [t for t in listed.get(key) or [] if t.get("brain_id") == root] for key in keys}
-    got = read([t["team_id"] for ts in mine.values() for t in ts], since, FRESH_WINDOW)
-    rows = {tid: (g["queue"], list(g["queue"].get("running") or []) + list(g["queue"].get("waiting") or [])
-                  + list(g["queue"].get("blocked") or []) + list(g["history"])) for tid, g in got.items()}
-    ids = [t["id"] for _q, jobs in rows.values() for t in jobs]
-    many = getattr(teams, "steps_of", None)
+    many_teams = getattr(teams, 'teams_of_agents', None)
+    listed = (
+        many_teams(keys)
+        if callable(many_teams)
+        else {key: teams.teams_of_agent(key) for key in keys}
+    )
+    mine = {key: [t for t in listed.get(key) or [] if t.get('brain_id') == root] for key in keys}
+    got = read([t['team_id'] for ts in mine.values() for t in ts], since, FRESH_WINDOW)
+    rows = {
+        tid: (
+            g['queue'],
+            list(g['queue'].get('running') or [])
+            + list(g['queue'].get('waiting') or [])
+            + list(g['queue'].get('blocked') or [])
+            + list(g['history']),
+        )
+        for tid, g in got.items()
+    }
+    ids = [t['id'] for _q, jobs in rows.values() for t in jobs]
+    many = getattr(teams, 'steps_of', None)
     steps = many(ids) if callable(many) else {i: teams.steps(i) for i in ids}
-    return {"teams": mine, "rows": {tid: (q, jobs, {t["id"]: steps.get(t["id"]) or [] for t in jobs})
-                                    for tid, (q, jobs) in rows.items()}}
+    return {
+        'teams': mine,
+        'rows': {
+            tid: (q, jobs, {t['id']: steps.get(t['id']) or [] for t in jobs})
+            for tid, (q, jobs) in rows.items()
+        },
+    }
 
 
-def _team_jobs(agent_key: str, root: str, teams, tasks, window: int = TEAM_HISTORY, flags: Optional[dict] = None,
-               memo: Optional[dict] = None, ahead: Optional[dict] = None) -> list:
+def _team_jobs(
+    agent_key: str,
+    root: str,
+    teams,
+    tasks,
+    window: int = TEAM_HISTORY,
+    flags: Optional[dict] = None,
+    memo: Optional[dict] = None,
+    ahead: Optional[dict] = None,
+) -> list:
     out = []
     if teams is None:
         return out
@@ -242,73 +309,108 @@ def _team_jobs(agent_key: str, root: str, teams, tasks, window: int = TEAM_HISTO
         busy = teams.busy_of(agent_key)
     except Exception:  # noqa: BLE001
         busy = None
-    busy_name = ""
+    busy_name = ''
     if busy:
-        bt = teams.get(busy.get("team_id")) or {}
-        busy_name = bt.get("name") or ""
-    known = ahead["teams"].get(agent_key) if ahead is not None else None
-    mine = [t for t in (known if known is not None else teams.teams_of_agent(agent_key)) if t.get("brain_id") == root]
-    read = {} if ahead is not None else _team_rows([t["team_id"] for t in mine], teams, tasks, window, memo)
+        bt = teams.get(busy.get('team_id')) or {}
+        busy_name = bt.get('name') or ''
+    known = ahead['teams'].get(agent_key) if ahead is not None else None
+    mine = [
+        t
+        for t in (known if known is not None else teams.teams_of_agent(agent_key))
+        if t.get('brain_id') == root
+    ]
+    read = (
+        {}
+        if ahead is not None
+        else _team_rows([t['team_id'] for t in mine], teams, tasks, window, memo)
+    )
     for team in mine:
         if ahead is not None:
-            if team["team_id"] not in ahead["rows"]:
-                continue        # nothing open, nothing just finished: no job of this team is counted
-            (q, rows, steps_by), more = ahead["rows"][team["team_id"]], False
+            if team['team_id'] not in ahead['rows']:
+                continue  # nothing open, nothing just finished: no job of this team is counted
+            (q, rows, steps_by), more = ahead['rows'][team['team_id']], False
         else:
-            q, rows, more, steps_by = read[team["team_id"]]
-        waiting_pos = {t["id"]: i + 1 for i, t in enumerate(q.get("waiting") or [])}
+            q, rows, more, steps_by = read[team['team_id']]
+        waiting_pos = {t['id']: i + 1 for i, t in enumerate(q.get('waiting') or [])}
         if more and flags is not None:
-            flags["done_more"] = True
+            flags['done_more'] = True
         for task in rows:
-            steps = steps_by.get(task["id"]) or []
-            mine = [s for s in steps if s.get("agent_key") == agent_key]
-            verify = parse_brief(task.get("intent")) if task.get("assignee_key") == agent_key else {"kind": "task"}
+            steps = steps_by.get(task['id']) or []
+            mine = [s for s in steps if s.get('agent_key') == agent_key]
+            verify = (
+                parse_brief(task.get('intent'))
+                if task.get('assignee_key') == agent_key
+                else {'kind': 'task'}
+            )
             roles = []
-            if task.get("coordinator_key") == agent_key or any(s["kind"] in ("plan", "synthesize") for s in mine):
-                roles.append("coordinator")
-            if task.get("assignee_key") == agent_key or any(s["kind"] == "work" for s in mine):
-                roles.append("verifier" if verify["kind"] == "verify" else "worker")
-            if any(s["kind"] == "help" for s in mine):
-                roles.append("helper")
+            if task.get('coordinator_key') == agent_key or any(
+                s['kind'] in ('plan', 'synthesize') for s in mine
+            ):
+                roles.append('coordinator')
+            if task.get('assignee_key') == agent_key or any(s['kind'] == 'work' for s in mine):
+                roles.append('verifier' if verify['kind'] == 'verify' else 'worker')
+            if any(s['kind'] == 'help' for s in mine):
+                roles.append('helper')
             roles = _uniq(roles)
             if not roles:
                 continue
-            live_steps = [s for s in steps if s.get("status") != "cancelled"]
-            st = str(task.get("status") or "")
-            name = team.get("name") or ""
-            reason = _excerpt(task.get("block_reason"), 200) if st == "team_blocked" else ""
+            live_steps = [s for s in steps if s.get('status') != 'cancelled']
+            st = str(task.get('status') or '')
+            name = team.get('name') or ''
+            reason = _excerpt(task.get('block_reason'), 200) if st == 'team_blocked' else ''
             nxt = None
-            if st == "team_queued":
-                if busy and busy.get("team_id") != team["team_id"]:
-                    nxt = {"code": "busy", "team": busy_name}
+            if st == 'team_queued':
+                if busy and busy.get('team_id') != team['team_id']:
+                    nxt = {'code': 'busy', 'team': busy_name}
                 else:
-                    nxt = {"code": "queue", "n": waiting_pos.get(task["id"]), "team": name}
-            elif st == "team_blocked":
-                nxt = {"code": "needs_you", "reason": reason}
-            bucket = _TEAM_BUCKET.get(st, "waiting")
-            if st == "team_blocked" and not _blocked_on(agent_key, task, live_steps):
+                    nxt = {'code': 'queue', 'n': waiting_pos.get(task['id']), 'team': name}
+            elif st == 'team_blocked':
+                nxt = {'code': 'needs_you', 'reason': reason}
+            bucket = _TEAM_BUCKET.get(st, 'waiting')
+            if st == 'team_blocked' and not _blocked_on(agent_key, task, live_steps):
                 # One blocked job is one thing for the owner to do. It counts under "Needs you" for the
                 # member it waits on; the other members of the job see it as waiting.
-                bucket = "waiting"
-            live = st in ("team_queued", "team_running", "team_blocked")
-            out.append({
-                "id": f"team:{task['id']}", "source": "team", "source_id": team["team_id"],
-                "source_label": name, "title": task.get("title") or "", "status": st,
-                "bucket": bucket, "roles": roles, "kind": verify["kind"],
-                "link_token": verify.get("link") or "",
-                "progress": {"done": sum(1 for s in live_steps if s.get("status") == "done"), "total": len(live_steps)},
-                "my_steps": [{"kind": s["kind"], "status": s["status"]} for s in mine],
-                "result": _excerpt(task.get("result")) if st == "done" else "",
-                "reason": reason, "next": nxt,
-                "queue_pos": waiting_pos.get(task["id"]), "cancelled": st == "cancelled",
-                "updated_at": float(task.get("updated_at") or 0),
-                "open": {"kind": "team", "team_id": team["team_id"], "task_id": task["id"]},
-                "cancel": {"kind": "team", "team_id": team["team_id"], "task_id": task["id"]} if live else None,
-                # Ưu tiên trong hàng của nhóm: route gốc của nhóm, CAS theo phiên bản hàng đợi.
-                "priority": {"kind": "team", "team_id": team["team_id"], "task_id": task["id"],
-                             "on": task.get("team_prio") is None, "version": int(q.get("version") or 0)}
-                if st in ("team_queued", "team_blocked") else None,
-            })
+                bucket = 'waiting'
+            live = st in ('team_queued', 'team_running', 'team_blocked')
+            out.append(
+                {
+                    'id': f"team:{task['id']}",
+                    'source': 'team',
+                    'source_id': team['team_id'],
+                    'source_label': name,
+                    'title': task.get('title') or '',
+                    'status': st,
+                    'bucket': bucket,
+                    'roles': roles,
+                    'kind': verify['kind'],
+                    'link_token': verify.get('link') or '',
+                    'progress': {
+                        'done': sum(1 for s in live_steps if s.get('status') == 'done'),
+                        'total': len(live_steps),
+                    },
+                    'my_steps': [{'kind': s['kind'], 'status': s['status']} for s in mine],
+                    'result': _excerpt(task.get('result')) if st == 'done' else '',
+                    'reason': reason,
+                    'next': nxt,
+                    'queue_pos': waiting_pos.get(task['id']),
+                    'cancelled': st == 'cancelled',
+                    'updated_at': float(task.get('updated_at') or 0),
+                    'open': {'kind': 'team', 'team_id': team['team_id'], 'task_id': task['id']},
+                    'cancel': {'kind': 'team', 'team_id': team['team_id'], 'task_id': task['id']}
+                    if live
+                    else None,
+                    # Ưu tiên trong hàng của nhóm: route gốc của nhóm, CAS theo phiên bản hàng đợi.
+                    'priority': {
+                        'kind': 'team',
+                        'team_id': team['team_id'],
+                        'task_id': task['id'],
+                        'on': task.get('team_prio') is None,
+                        'version': int(q.get('version') or 0),
+                    }
+                    if st in ('team_queued', 'team_blocked')
+                    else None,
+                }
+            )
     return out
 
 
@@ -318,22 +420,24 @@ def _chat_sessions(agent_key: str, slug: str, brain_keys: Any, sessions, goals) 
     out = {}
     if sessions is None or not slug:
         return out
-    rows = sessions.list_sessions(limit=200, brain=brain_keys, include_archived=True, channel=f"agent:{slug}")
+    rows = sessions.list_sessions(
+        limit=200, brain=brain_keys, include_archived=True, channel=f'agent:{slug}'
+    )
     pins: dict = {}
     if goals is not None and rows:
         # Một lần đọc cho mọi phiên: đọc từng phiên mở hàng trăm kết nối.
         try:
-            if hasattr(goals, "session_pins"):
-                pins = goals.session_pins([s["id"] for s in rows])
+            if hasattr(goals, 'session_pins'):
+                pins = goals.session_pins([s['id'] for s in rows])
             else:
-                pins = {s["id"]: (goals.session_pin(s["id"]) or {}).get("agent_key") for s in rows}
+                pins = {s['id']: (goals.session_pin(s['id']) or {}).get('agent_key') for s in rows}
         except Exception:  # noqa: BLE001
             pins = {}
     for s in rows:
-        pin = pins.get(s["id"])
+        pin = pins.get(s['id'])
         if pin and pin != agent_key:
             continue
-        out[s["id"]] = s.get("title") or ""
+        out[s['id']] = s.get('title') or ''
     return out
 
 
@@ -342,17 +446,17 @@ def report_session(agent_key: str, slug: str, brain_keys: Any, sessions, goals) 
     có tin (phiên trống là phiên trang tạo sẵn khi bấm vào trợ lý). Không có thì None, người gọi mở phiên mới."""
     if sessions is None or not slug:
         return None
-    rows = sessions.list_sessions(limit=50, brain=brain_keys, channel=f"agent:{slug}")
+    rows = sessions.list_sessions(limit=50, brain=brain_keys, channel=f'agent:{slug}')
     pins: dict = {}
-    if goals is not None and rows and hasattr(goals, "session_pins"):
+    if goals is not None and rows and hasattr(goals, 'session_pins'):
         try:
-            pins = goals.session_pins([r["id"] for r in rows])
+            pins = goals.session_pins([r['id'] for r in rows])
         except Exception:  # noqa: BLE001
             pins = {}
-    mine = [r for r in rows if not pins.get(r["id"]) or pins.get(r["id"]) == agent_key]
-    with_msgs = [r for r in mine if int(r.get("msg_count") or 0) > 0]
+    mine = [r for r in rows if not pins.get(r['id']) or pins.get(r['id']) == agent_key]
+    with_msgs = [r for r in mine if int(r.get('msg_count') or 0) > 0]
     pick = (with_msgs or mine or [None])[0]
-    return pick["id"] if pick else None
+    return pick['id'] if pick else None
 
 
 # ───────────── what a "Needs you" job asks of the owner ─────────────
@@ -360,39 +464,43 @@ def report_session(agent_key: str, slug: str, brain_keys: Any, sessions, goals) 
 # and Cancel. The owner could not tell a question from a failed automatic check or a result to approve, a question
 # placed at the end of a long result was cut off, and the buttons that resolve each case lived only on the Tasks page.
 # `ask` names the case and carries what the owner needs to decide; the tab draws the matching buttons.
-ACCEPTANCE_FAILED = "acceptance_failed"      # task_store.ACCEPTANCE_FAILED (this module does not import the store)
-NEEDS_INPUT = "[[NEEDS_INPUT]]"
-_NEEDS_INPUT_LINE = re.compile(r"^[\s>#*_`\-•|]*" + re.escape(NEEDS_INPUT), re.MULTILINE)
+ACCEPTANCE_FAILED = (
+    'acceptance_failed'  # task_store.ACCEPTANCE_FAILED (this module does not import the store)
+)
+NEEDS_INPUT = '[[NEEDS_INPUT]]'
+_NEEDS_INPUT_LINE = re.compile(r'^[\s>#*_`\-•|]*' + re.escape(NEEDS_INPUT), re.MULTILINE)
 ASK_CHARS = 600
 DID_CHARS = 240
 ACCEPTANCE_POINTS = 3
-_POINT_BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+_POINT_BULLET = re.compile(r'^\s*(?:[-*•]|\d+[.)])\s+')
 
 
 def acceptance_points(why: Any, limit: int = ACCEPTANCE_POINTS) -> list:
     """The checker's reason as at most `limit` short points: its own lines or bullets, else its sentences. Same rule as
     tasks.acceptance_points (the bell message), kept equal by tests/python/test_agent_jobs_ask.py."""
-    text = str(why or "").strip()
+    text = str(why or '').strip()
     if not text:
         return []
-    lines = [_POINT_BULLET.sub("", x).strip() for x in text.splitlines()]
+    lines = [_POINT_BULLET.sub('', x).strip() for x in text.splitlines()]
     lines = [x for x in lines if x]
     if len(lines) <= 1:
-        lines = [x.strip() for x in re.split(r"(?<=[.!?;])\s+", lines[0] if lines else text) if x.strip()]
-    return [x if len(x) <= 240 else x[:239].rstrip() + "…" for x in lines[:limit]]
+        lines = [
+            x.strip() for x in re.split(r'(?<=[.!?;])\s+', lines[0] if lines else text) if x.strip()
+        ]
+    return [x if len(x) <= 240 else x[:239].rstrip() + '…' for x in lines[:limit]]
 
 
 def _split_needs_input(result: Any) -> tuple:
     """(what the job did, the question) of a result that asks for a person: the question runs from the LAST line that
     starts with [[NEEDS_INPUT]] to the end, the work done is the text before it. ("", "") without the marker."""
-    text = str(result or "")
+    text = str(result or '')
     last = None
     for last in _NEEDS_INPUT_LINE.finditer(text):
         pass
     if last is None:
-        return "", ""
-    question = re.sub(r"^[\s*_`:|\-]+", "", text[last.end():]).strip()
-    return text[:last.start()].strip(), question
+        return '', ''
+    question = re.sub(r'^[\s*_`:|\-]+', '', text[last.end() :]).strip()
+    return text[: last.start()].strip(), question
 
 
 def ask_of(task: dict) -> dict:
@@ -407,167 +515,264 @@ def ask_of(task: dict) -> dict:
       already written for people; a raw error stays out of the card.
 
     `did` is what the worker produced, so the owner can decide without opening the job."""
-    st = str(task.get("status") or "")
-    block = str(task.get("block_kind") or "")
-    meta = task.get("metadata") or {}
-    result = str(task.get("result") or "")
-    reason = str(task.get("block_reason") or "").strip()
-    out = {"task_id": str(task.get("id") or "")}
-    if st == "blocked" and block == "needs_input":
-        qa = [x for x in (meta.get("qa") or []) if isinstance(x, dict)]
-        open_q = str(qa[-1].get("q") or "").strip() if qa and not qa[-1].get("a") else ""
+    st = str(task.get('status') or '')
+    block = str(task.get('block_kind') or '')
+    meta = task.get('metadata') or {}
+    result = str(task.get('result') or '')
+    reason = str(task.get('block_reason') or '').strip()
+    out = {'task_id': str(task.get('id') or '')}
+    if st == 'blocked' and block == 'needs_input':
+        qa = [x for x in (meta.get('qa') or []) if isinstance(x, dict)]
+        open_q = str(qa[-1].get('q') or '').strip() if qa and not qa[-1].get('a') else ''
         did, from_result = _split_needs_input(result)
         # The stored question is one line picked from the result (tasks._needs_input_reason); the result itself holds
         # the whole question from the marker on, so the longer of the two is shown.
         question = from_result if len(from_result) > len(open_q) else open_q
-        out.update(kind="question", via="answer", text=_excerpt(question or reason, ASK_CHARS),
-                   did=_excerpt(did, DID_CHARS))
-    elif st == "blocked" and block == ACCEPTANCE_FAILED:
-        out.update(kind="check", points=acceptance_points(reason), did=_excerpt(result, DID_CHARS),
-                   retried=int(meta.get("acceptance_fixes") or 0) > 0)
-    elif st == "blocked" and block == "capability":
-        out.update(kind="permission")
-    elif st == "review":
-        out.update(kind="review", did=_excerpt(result, DID_CHARS))
-    elif st == "done":
+        out.update(
+            kind='question',
+            via='answer',
+            text=_excerpt(question or reason, ASK_CHARS),
+            did=_excerpt(did, DID_CHARS),
+        )
+    elif st == 'blocked' and block == ACCEPTANCE_FAILED:
+        out.update(
+            kind='check',
+            points=acceptance_points(reason),
+            did=_excerpt(result, DID_CHARS),
+            retried=int(meta.get('acceptance_fixes') or 0) > 0,
+        )
+    elif st == 'blocked' and block == 'capability':
+        out.update(kind='permission')
+    elif st == 'review':
+        out.update(kind='review', did=_excerpt(result, DID_CHARS))
+    elif st == 'done':
         did, question = _split_needs_input(result)
-        out.update(kind="question", via="followup", text=_excerpt(question or result, ASK_CHARS),
-                   did=_excerpt(did, DID_CHARS))
+        out.update(
+            kind='question',
+            via='followup',
+            text=_excerpt(question or result, ASK_CHARS),
+            did=_excerpt(did, DID_CHARS),
+        )
     else:
-        out.update(kind="stuck", text=_excerpt(reason, ASK_CHARS) if block == "limit" else "")
+        out.update(kind='stuck', text=_excerpt(reason, ASK_CHARS) if block == 'limit' else '')
     return out
 
 
-def _kanban_jobs(agent_key: str, slug: str, root: str, brain_keys: Any, tasks, sessions, goals,
-                 history: bool = True, rows: Optional[list] = None) -> list:
+def _kanban_jobs(
+    agent_key: str,
+    slug: str,
+    root: str,
+    brain_keys: Any,
+    tasks,
+    sessions,
+    goals,
+    history: bool = True,
+    rows: Optional[list] = None,
+) -> list:
     out = []
     chats = _chat_sessions(agent_key, slug, brain_keys, sessions, goals)
     board_off = False
     try:
-        board_off = tasks.board_mode(root) == "off"
+        board_off = tasks.board_mode(root) == 'off'
     except Exception:  # noqa: BLE001
         pass
     if rows is None:
         rows = tasks.list_tasks(root, include_archived=False, limit=KANBAN_LIMIT)
     # Mỗi trợ lý chạy MỘT việc giao trực tiếp một lúc (task_store.next_candidate): việc chờ sau một việc đang chạy của
     # cùng trợ lý thì nói rõ là đang chờ việc kia.
-    running_mine = [t for t in rows if agent_key and assigned_key(t) == agent_key and t.get("status") == "running"]
+    running_mine = [
+        t
+        for t in rows
+        if agent_key and assigned_key(t) == agent_key and t.get('status') == 'running'
+    ]
     busy = bool(running_mine)
-    busy_title = str(running_mine[0].get("title") or "") if running_mine else ""
+    busy_title = str(running_mine[0].get('title') or '') if running_mine else ''
     for task in rows:
-        chat = str(task.get("chat_id") or "")
-        sid = chat[4:] if chat.startswith("web:") else ""
-        info = parse_assign(task.get("idempotency_key"))
+        chat = str(task.get('chat_id') or '')
+        sid = chat[4:] if chat.startswith('web:') else ''
+        info = parse_assign(task.get('idempotency_key'))
         # Việc giao bằng nút Giao việc mang mã trợ lý trong khoá idempotency (metadata bị ghi đè khi việc chạy xong);
         # việc xếp từ chat riêng nhận theo phiên đã ghim đúng mã.
         if info is not None:
-            if info["agent_key"] != agent_key:
+            if info['agent_key'] != agent_key:
                 continue
         elif not (sid and sid in chats):
             continue
-        st = str(task.get("status") or "")
-        bucket = _KANBAN_BUCKET.get(st, "waiting")
-        if st == "done" and "[[NEEDS_INPUT]]" in str(task.get("result") or ""):
-            bucket = "needs_you"
-        if not history and bucket == "done":
+        st = str(task.get('status') or '')
+        bucket = _KANBAN_BUCKET.get(st, 'waiting')
+        if st == 'done' and '[[NEEDS_INPUT]]' in str(task.get('result') or ''):
+            bucket = 'needs_you'
+        if not history and bucket == 'done':
             continue
-        reason = _excerpt(task.get("block_reason") or (task.get("result") if bucket == "needs_you" else ""), 200) \
-            if bucket == "needs_you" else ""
+        reason = (
+            _excerpt(
+                task.get('block_reason') or (task.get('result') if bucket == 'needs_you' else ''),
+                200,
+            )
+            if bucket == 'needs_you'
+            else ''
+        )
         nxt = None
-        if bucket == "waiting":
+        if bucket == 'waiting':
             if board_off:
-                nxt = {"code": "board_off"}
+                nxt = {'code': 'board_off'}
             elif info is not None and busy:
                 # Name the job it waits behind, so the card says what it waits for.
-                nxt = {"code": "agent_busy", "title": _excerpt(busy_title, 120)}
+                nxt = {'code': 'agent_busy', 'title': _excerpt(busy_title, 120)}
             else:
-                nxt = {"code": "queued"}
-        elif bucket == "needs_you":
-            nxt = {"code": "needs_you", "reason": reason}
-        ask = ask_of(task) if bucket == "needs_you" else None
-        kind = info["kind"] if info else "task"
-        out.append({
-            "id": f"kanban:{task['id']}", "source": "chat", "source_id": sid,
-            "source_label": chats.get(sid, ""), "title": task.get("title") or "", "status": st, "bucket": bucket,
-            "roles": ["verifier" if kind == "verify" else "worker"], "kind": kind,
-            "link_token": (info or {}).get("link") or "", "progress": None, "my_steps": [],
-            "result": _excerpt(task.get("result")) if st in ("done", "review") else "",
-            "reason": reason, "next": nxt, "ask": ask,
-            # With AI self-running off a queued job never starts by itself: the card offers to run this one now.
-            "start": {"task_id": task["id"]} if board_off and bucket == "waiting" else None,
-            "queue_pos": None, "board_off": bool(board_off and bucket == "waiting"), "cancelled": st == "cancelled",
-            "updated_at": float(task.get("updated_at") or 0),
-            "open": {"kind": "chat", "session_id": sid} if sid else {"kind": "work", "task_id": task["id"]},
-            "cancel": {"kind": "kanban", "task_id": task["id"]} if st not in ("done", "cancelled", "archived") else None,
-            # Kanban chưa có route sửa ưu tiên: không bày nút giả.
-            "priority": None,
-        })
+                nxt = {'code': 'queued'}
+        elif bucket == 'needs_you':
+            nxt = {'code': 'needs_you', 'reason': reason}
+        ask = ask_of(task) if bucket == 'needs_you' else None
+        kind = info['kind'] if info else 'task'
+        out.append(
+            {
+                'id': f"kanban:{task['id']}",
+                'source': 'chat',
+                'source_id': sid,
+                'source_label': chats.get(sid, ''),
+                'title': task.get('title') or '',
+                'status': st,
+                'bucket': bucket,
+                'roles': ['verifier' if kind == 'verify' else 'worker'],
+                'kind': kind,
+                'link_token': (info or {}).get('link') or '',
+                'progress': None,
+                'my_steps': [],
+                'result': _excerpt(task.get('result')) if st in ('done', 'review') else '',
+                'reason': reason,
+                'next': nxt,
+                'ask': ask,
+                # With AI self-running off a queued job never starts by itself: the card offers to run this one now.
+                'start': {'task_id': task['id']} if board_off and bucket == 'waiting' else None,
+                'queue_pos': None,
+                'board_off': bool(board_off and bucket == 'waiting'),
+                'cancelled': st == 'cancelled',
+                'updated_at': float(task.get('updated_at') or 0),
+                'open': {'kind': 'chat', 'session_id': sid}
+                if sid
+                else {'kind': 'work', 'task_id': task['id']},
+                'cancel': {'kind': 'kanban', 'task_id': task['id']}
+                if st not in ('done', 'cancelled', 'archived')
+                else None,
+                # Kanban chưa có route sửa ưu tiên: không bày nút giả.
+                'priority': None,
+            }
+        )
     return out
 
 
-def _auto_jobs(agent_key: str, goals, principal, window: int = GOAL_LIMIT, flags: Optional[dict] = None) -> list:
+def _auto_jobs(
+    agent_key: str, goals, principal, window: int = GOAL_LIMIT, flags: Optional[dict] = None
+) -> list:
     out = []
     if goals is None:
         return out
     rows = goals.agent_goal_rows(principal, agent_key, max(0, window) + 1)
-    done_rows = [g for g in rows if str(g.get("status") or "") != "active"]
+    done_rows = [g for g in rows if str(g.get('status') or '') != 'active']
     if len(done_rows) > window:
-        cut = set(g["id"] for g in done_rows[window:])
-        rows = [g for g in rows if g["id"] not in cut]
+        cut = set(g['id'] for g in done_rows[window:])
+        rows = [g for g in rows if g['id'] not in cut]
         if flags is not None:
-            flags["done_more"] = True
+            flags['done_more'] = True
     for g in rows:
-        st, rs = str(g.get("status") or ""), str(g.get("run_state") or "")
-        legacy = g.get("role") == "reviewer"
-        paused = bool(g.get("paused"))
-        if st == "active":
-            bucket = "needs_you" if (rs == "blocked" or paused) else "running" if rs == "running" else "waiting"
+        st, rs = str(g.get('status') or ''), str(g.get('run_state') or '')
+        legacy = g.get('role') == 'reviewer'
+        paused = bool(g.get('paused'))
+        if st == 'active':
+            bucket = (
+                'needs_you'
+                if (rs == 'blocked' or paused)
+                else 'running'
+                if rs == 'running'
+                else 'waiting'
+            )
         else:
-            bucket = "done"
-        reason = str(g.get("block_reason") or "") if bucket == "needs_you" else ""
+            bucket = 'done'
+        reason = str(g.get('block_reason') or '') if bucket == 'needs_you' else ''
         # A card stuck on the background engine names the fix, opens the Models page and offers a real Retry
-        #; before, it only stated the engine could not run, with no button that fixed anything.
-        engine = bucket == "needs_you" and not paused and reason in ENGINE_BLOCKS and not legacy
+        # ; before, it only stated the engine could not run, with no button that fixed anything.
+        engine = bucket == 'needs_you' and not paused and reason in ENGINE_BLOCKS and not legacy
         nxt = None
-        if st == "active" and paused and not legacy:
-            nxt = {"code": "resume"}
+        if st == 'active' and paused and not legacy:
+            nxt = {'code': 'resume'}
         elif engine:
-            nxt = {"code": "engine"}
-        elif bucket == "needs_you":
-            nxt = {"code": "needs_you", "reason": reason}
-        rev = int(g.get("revision") or 0)
+            nxt = {'code': 'engine'}
+        elif bucket == 'needs_you':
+            nxt = {'code': 'needs_you', 'reason': reason}
+        rev = int(g.get('revision') or 0)
         resume = None
-        if st == "active" and not legacy and (paused or engine):
-            resume = {"goal_id": g["id"], "revision": rev, "label": "retry" if engine and not paused else "resume"}
-        stuck = bucket == "needs_you" and not paused and reason in STUCK_REASONS
-        out.append({
-            "id": f"goal:{g['id']}", "source": "auto", "source_id": g.get("session_id") or "",
-            "source_label": "", "title": _excerpt(g.get("understanding") or g.get("request_ref") or g["id"], 140),
-            "status": st, "run_state": rs, "bucket": bucket, "roles": ["verifier_legacy" if legacy else "worker"],
-            "kind": "task", "link_token": "", "progress": None,
-            "my_steps": [], "result": "", "reason": reason, "next": nxt,
-            "reason_code": str(g.get("reason_code") or ""), "revision": rev,
-            "queue_pos": None, "cancelled": st == "cancelled", "failed": st == "failed",
-            "updated_at": float(g.get("updated_at") or 0),
-            "open": {"kind": "chat", "session_id": g.get("session_id") or "", "goal_id": g["id"]},
-            "cancel": {"kind": "goal", "goal_id": g["id"], "revision": rev} if st == "active" and not legacy else None,
-            # Tiếp tục / Thử lại: lệnh `resume` của mục tiêu (route gốc), gửi kèm revision đang hiện.
-            "resume": resume,
-            "fix": "models" if engine else None,
-            # A dead-end block closes by itself after this many days (resonance_store.close_stuck).
-            "auto_close_days": STUCK_CLOSE_DAYS if stuck else None,
-            "priority": None,
-        })
+        if st == 'active' and not legacy and (paused or engine):
+            resume = {
+                'goal_id': g['id'],
+                'revision': rev,
+                'label': 'retry' if engine and not paused else 'resume',
+            }
+        stuck = bucket == 'needs_you' and not paused and reason in STUCK_REASONS
+        out.append(
+            {
+                'id': f"goal:{g['id']}",
+                'source': 'auto',
+                'source_id': g.get('session_id') or '',
+                'source_label': '',
+                'title': _excerpt(g.get('understanding') or g.get('request_ref') or g['id'], 140),
+                'status': st,
+                'run_state': rs,
+                'bucket': bucket,
+                'roles': ['verifier_legacy' if legacy else 'worker'],
+                'kind': 'task',
+                'link_token': '',
+                'progress': None,
+                'my_steps': [],
+                'result': '',
+                'reason': reason,
+                'next': nxt,
+                'reason_code': str(g.get('reason_code') or ''),
+                'revision': rev,
+                'queue_pos': None,
+                'cancelled': st == 'cancelled',
+                'failed': st == 'failed',
+                'updated_at': float(g.get('updated_at') or 0),
+                'open': {
+                    'kind': 'chat',
+                    'session_id': g.get('session_id') or '',
+                    'goal_id': g['id'],
+                },
+                'cancel': {'kind': 'goal', 'goal_id': g['id'], 'revision': rev}
+                if st == 'active' and not legacy
+                else None,
+                # Tiếp tục / Thử lại: lệnh `resume` của mục tiêu (route gốc), gửi kèm revision đang hiện.
+                'resume': resume,
+                'fix': 'models' if engine else None,
+                # A dead-end block closes by itself after this many days (resonance_store.close_stuck).
+                'auto_close_days': STUCK_CLOSE_DAYS if stuck else None,
+                'priority': None,
+            }
+        )
     return out
 
 
 # A run the assistant started by itself (owner, 16/11/2026: the Auto block said "tự làm 1 lần" while this tab was
 # empty). Title by purpose of the ledger row; the dashboard reads the code in words.
-_RUN_TITLE = {"scan": "scan", "proactive": "scan", "review": "review", "reaction_review": "reaction_review",
-              "judge_batch": "judge"}
-_RUN_EVENTS = ("scan", "scan_error", "said", "propose", "enqueue", "self_review", "self_review_error",
-               "reaction_review", "reaction_review_error")
-_RUN_ERRORS = ("scan_error", "self_review_error", "reaction_review_error")
+_RUN_TITLE = {
+    'scan': 'scan',
+    'proactive': 'scan',
+    'review': 'review',
+    'reaction_review': 'reaction_review',
+    'judge_batch': 'judge',
+}
+_RUN_EVENTS = (
+    'scan',
+    'scan_error',
+    'said',
+    'propose',
+    'enqueue',
+    'self_review',
+    'self_review_error',
+    'reaction_review',
+    'reaction_review_error',
+)
+_RUN_ERRORS = ('scan_error', 'self_review_error', 'reaction_review_error')
 DID_CHARS = 600
 
 
@@ -576,22 +781,32 @@ def _run_events(store, agent_key: str, since: float) -> list:
     import json
     import sqlite3
     from contextlib import closing
-    marks = ",".join("?" * len(_RUN_EVENTS))
+
+    marks = ','.join('?' * len(_RUN_EVENTS))
     try:
         with closing(store._conn()) as c:
-            rows = c.execute(f"SELECT context_ref, kind, reason, payload_json, created_at FROM agent_pulse_events "
-                             f"WHERE agent_key=? AND created_at>=? AND kind IN ({marks}) ORDER BY id",
-                             (agent_key, since, *_RUN_EVENTS)).fetchall()
+            rows = c.execute(
+                f'SELECT context_ref, kind, reason, payload_json, created_at FROM agent_pulse_events '
+                f'WHERE agent_key=? AND created_at>=? AND kind IN ({marks}) ORDER BY id',
+                (agent_key, since, *_RUN_EVENTS),
+            ).fetchall()
     except sqlite3.OperationalError:
         return []
     out = []
     for r in rows:
         try:
-            payload = json.loads(r["payload_json"] or "{}")
+            payload = json.loads(r['payload_json'] or '{}')
         except ValueError:
             payload = {}
-        out.append({"context_ref": r["context_ref"], "kind": r["kind"], "reason": r["reason"] or "",
-                    "payload": payload if isinstance(payload, dict) else {}, "at": float(r["created_at"] or 0)})
+        out.append(
+            {
+                'context_ref': r['context_ref'],
+                'kind': r['kind'],
+                'reason': r['reason'] or '',
+                'payload': payload if isinstance(payload, dict) else {},
+                'at': float(r['created_at'] or 0),
+            }
+        )
     return out
 
 
@@ -599,160 +814,230 @@ def _run_outcome(ev: Optional[dict], side: dict) -> tuple:
     """(outcome, result text, failure reason) of one run from the event that closed it. `side`: the other events the
     same run wrote (kind -> payload). No closing event: nothing is guessed."""
     if ev is None:
-        return None, "", ""
-    kind, p = ev["kind"], ev["payload"]
+        return None, '', ''
+    kind, p = ev['kind'], ev['payload']
     if kind in _RUN_ERRORS:
-        return None, "", _excerpt(ev["reason"], 200)
-    if kind == "self_review":
-        return {"code": "reviewed", "n": int(p.get("applied") or 0)}, "", ""
-    if kind != "scan":
-        return None, "", ""
-    res = p.get("result") if isinstance(p.get("result"), dict) else {}
-    did = (side.get("said") or {}).get("did") or []
-    did_text = _excerpt("; ".join(str(x) for x in did if x), DID_CHARS) if isinstance(did, list) else ""
-    action = res.get("action")
+        return None, '', _excerpt(ev['reason'], 200)
+    if kind == 'self_review':
+        return {'code': 'reviewed', 'n': int(p.get('applied') or 0)}, '', ''
+    if kind != 'scan':
+        return None, '', ''
+    res = p.get('result') if isinstance(p.get('result'), dict) else {}
+    did = (side.get('said') or {}).get('did') or []
+    did_text = (
+        _excerpt('; '.join(str(x) for x in did if x), DID_CHARS) if isinstance(did, list) else ''
+    )
+    action = res.get('action')
     if did_text:
         # Work the assistant really did is what the owner wants on record, whatever else the run decided.
-        return {"code": "did"}, did_text, ""
-    if action == "say":
-        sent = res.get("message_id") is not None
-        return {"code": "said" if sent else "held"}, "", ""
-    if action == "propose":
-        return {"code": "proposed"}, _excerpt((side.get("propose") or {}).get("title"), 200), ""
-    if action == "enqueue":
-        return {"code": "enqueued"}, _excerpt((side.get("enqueue") or {}).get("title"), 200), ""
-    return {"code": "none"}, "", ""
+        return {'code': 'did'}, did_text, ''
+    if action == 'say':
+        sent = res.get('message_id') is not None
+        return {'code': 'said' if sent else 'held'}, '', ''
+    if action == 'propose':
+        return {'code': 'proposed'}, _excerpt((side.get('propose') or {}).get('title'), 200), ''
+    if action == 'enqueue':
+        return {'code': 'enqueued'}, _excerpt((side.get('enqueue') or {}).get('title'), 200), ''
+    return {'code': 'none'}, '', ''
 
 
-def _run_jobs(agent_key: str, slug: str, brain_keys: Any, goals, sessions, window: int = GOAL_LIMIT,
-              flags: Optional[dict] = None) -> list:
+def _run_jobs(
+    agent_key: str,
+    slug: str,
+    brain_keys: Any,
+    goals,
+    sessions,
+    window: int = GOAL_LIMIT,
+    flags: Optional[dict] = None,
+) -> list:
     """One card per run the assistant started by itself, read from the ledger rows the daily number counts
     (`agent_budget.runs`): looking around, reviewing a reaction, reviewing itself, weighing a message to the owner.
     Still going: In progress. Ended: Done, with what it ended in (work done, a message, a proposal, nothing to do);
     broken: Done, marked failed. `window` 0: only the runs still going (the badge on the assistant's card)."""
     out = []
-    if goals is None or not agent_key or not hasattr(goals, "_conn"):
+    if goals is None or not agent_key or not hasattr(goals, '_conn'):
         return out
     import agent_budget
+
     rows = agent_budget.runs(goals, agent_key, max(0, window) + 1)
-    finished = [r for r in rows if r["status"] not in ("reserved", "running")]
+    finished = [r for r in rows if r['status'] not in ('reserved', 'running')]
     if len(finished) > window:
-        cut = set(r["id"] for r in finished[window:])
-        rows = [r for r in rows if r["id"] not in cut]
+        cut = set(r['id'] for r in finished[window:])
+        rows = [r for r in rows if r['id'] not in cut]
         if flags is not None and window > 0:
-            flags["done_more"] = True
+            flags['done_more'] = True
     if not rows:
         return out
-    events = _run_events(goals, agent_key, min(float(r["created_at"] or 0) for r in rows))
+    events = _run_events(goals, agent_key, min(float(r['created_at'] or 0) for r in rows))
     closing_ev, side = {}, {}
     for ev in events:
-        cid = ev["payload"].get("call_id")
+        cid = ev['payload'].get('call_id')
         if cid is not None:
             closing_ev[int(cid)] = ev
         else:
             # Events of one run share its clock reading and context (the host stamps them with the run's `now`).
-            side.setdefault((ev["context_ref"], ev["at"]), {})[ev["kind"]] = ev["payload"]
+            side.setdefault((ev['context_ref'], ev['at']), {})[ev['kind']] = ev['payload']
     chat = None
     for r in rows:
-        st, ctx = str(r["status"] or ""), str(r["context_ref"] or "")
-        live = st in ("reserved", "running")
-        ev = closing_ev.get(int(r["id"]))
-        outcome, result, why = _run_outcome(ev, side.get((ctx, float(r["created_at"] or 0)), {}) if ev else {})
-        failed = st in ("error", "interrupted")
+        st, ctx = str(r['status'] or ''), str(r['context_ref'] or '')
+        live = st in ('reserved', 'running')
+        ev = closing_ev.get(int(r['id']))
+        outcome, result, why = _run_outcome(
+            ev, side.get((ctx, float(r['created_at'] or 0)), {}) if ev else {}
+        )
+        failed = st in ('error', 'interrupted')
         opn = None
-        if ctx.startswith("team:"):
-            opn = {"kind": "team", "team_id": ctx[5:], "task_id": ""}
-        elif ctx.startswith("dm:"):
+        if ctx.startswith('team:'):
+            opn = {'kind': 'team', 'team_id': ctx[5:], 'task_id': ''}
+        elif ctx.startswith('dm:'):
             if chat is None:
-                chat = report_session(agent_key, slug, brain_keys, sessions, goals) or ""
-            opn = {"kind": "chat", "session_id": chat} if chat else None
-        out.append({
-            "id": f"run:{r['id']}", "source": "auto", "source_id": ctx, "source_label": "", "title": "",
-            "title_code": _RUN_TITLE.get(str(r["purpose"] or ""), "scan"), "status": st,
-            "bucket": "running" if live else "done", "roles": [], "kind": "auto_run", "link_token": "",
-            "progress": None, "my_steps": [], "outcome": None if (live or failed) else outcome,
-            "result": "" if (live or failed) else result, "reason": why if failed else "", "next": None,
-            "queue_pos": None, "cancelled": False, "failed": failed,
-            "updated_at": float(r["settled_at"] or r["created_at"] or 0), "open": opn,
-            # A run is over in minutes and has no cancel route; no fake button.
-            "cancel": None, "priority": None,
-        })
+                chat = report_session(agent_key, slug, brain_keys, sessions, goals) or ''
+            opn = {'kind': 'chat', 'session_id': chat} if chat else None
+        out.append(
+            {
+                'id': f"run:{r['id']}",
+                'source': 'auto',
+                'source_id': ctx,
+                'source_label': '',
+                'title': '',
+                'title_code': _RUN_TITLE.get(str(r['purpose'] or ''), 'scan'),
+                'status': st,
+                'bucket': 'running' if live else 'done',
+                'roles': [],
+                'kind': 'auto_run',
+                'link_token': '',
+                'progress': None,
+                'my_steps': [],
+                'outcome': None if (live or failed) else outcome,
+                'result': '' if (live or failed) else result,
+                'reason': why if failed else '',
+                'next': None,
+                'queue_pos': None,
+                'cancelled': False,
+                'failed': failed,
+                'updated_at': float(r['settled_at'] or r['created_at'] or 0),
+                'open': opn,
+                # A run is over in minutes and has no cancel route; no fake button.
+                'cancel': None,
+                'priority': None,
+            }
+        )
     return out
 
 
 def _step_mine(step: dict, slug: str, agent_key: str) -> bool:
-    if step.get("agent_slug") != slug:
+    if step.get('agent_slug') != slug:
         return False
     # A step stamped with another key was run by an earlier assistant that had this slug.
-    return not (agent_key and step.get("agent_key") and step.get("agent_key") != agent_key)
+    return not (agent_key and step.get('agent_key') and step.get('agent_key') != agent_key)
 
 
 def _step_state(step: dict) -> str:
-    if step.get("error"):
-        return "error"
-    if step.get("output") or step.get("verified") is not None:
-        return "done"
-    return "running"
+    if step.get('error'):
+        return 'error'
+    if step.get('output') or step.get('verified') is not None:
+        return 'done'
+    return 'running'
 
 
-def _workflow_jobs(agent_key: str, slug: str, root: str, runs, window: int = GOAL_LIMIT,
-                   flags: Optional[dict] = None, steps_of=None, now: Optional[float] = None) -> list:
+def _workflow_jobs(
+    agent_key: str,
+    slug: str,
+    root: str,
+    runs,
+    window: int = GOAL_LIMIT,
+    flags: Optional[dict] = None,
+    steps_of=None,
+    now: Optional[float] = None,
+) -> list:
     """One card per workflow run the assistant took part in. Bucket from the run: running, waiting (for review: Needs
     you), done, error (Done, marked failed). `steps_of(workflow_slug)`: the workflow's step count, for "2/4 steps"."""
     out = []
     if runs is None or not slug:
         return out
     rows = runs.runs_of_agent(root, slug, finished_limit=max(0, window) + 1)
-    finished = [r for r in rows if r.get("status") in ("done", "error")]
+    finished = [r for r in rows if r.get('status') in ('done', 'error')]
     if len(finished) > window:
-        cut = set(r["id"] for r in finished[window:])
-        rows = [r for r in rows if r["id"] not in cut]
+        cut = set(r['id'] for r in finished[window:])
+        rows = [r for r in rows if r['id'] not in cut]
         if flags is not None:
-            flags["done_more"] = True
+            flags['done_more'] = True
     for r in rows:
-        steps = r.get("steps") or []
+        steps = r.get('steps') or []
         mine = [s for s in steps if _step_mine(s, slug, agent_key)]
         if not mine:
             continue
-        st = str(r.get("status") or "")
-        bucket = _RUN_BUCKET.get(st, "waiting")
-        stale = st == "running" and ((now if now is not None else time.time())
-                                     - float(r.get("started_at") or 0)) > STALE_RUN
+        st = str(r.get('status') or '')
+        bucket = _RUN_BUCKET.get(st, 'waiting')
+        stale = (
+            st == 'running'
+            and ((now if now is not None else time.time()) - float(r.get('started_at') or 0))
+            > STALE_RUN
+        )
         if stale:
-            bucket = "needs_you"
+            bucket = 'needs_you'
         total = None
         if steps_of is not None:
             try:
-                total = steps_of(r.get("slug") or "")
+                total = steps_of(r.get('slug') or '')
             except Exception:  # noqa: BLE001
                 total = None
-        done_n = sum(1 for s in steps if _step_state(s) == "done")
-        cur = [s for s in steps if _step_state(s) == "running"]
+        done_n = sum(1 for s in steps if _step_state(s) == 'done')
+        cur = [s for s in steps if _step_state(s) == 'running']
         nxt = None
         if stale:
-            nxt = {"code": "wf_stale"}
-        elif st == "running" and cur:
+            nxt = {'code': 'wf_stale'}
+        elif st == 'running' and cur:
             c = cur[-1]
-            nxt = {"code": "wf_mine" if _step_mine(c, slug, agent_key) else "wf_other", "n": int(c.get("i", 0)) + 1,
-                   "agent": "" if _step_mine(c, slug, agent_key) else str(c.get("agent") or "")}
-        elif st == "waiting":
-            nxt = {"code": "wf_review"}
+            nxt = {
+                'code': 'wf_mine' if _step_mine(c, slug, agent_key) else 'wf_other',
+                'n': int(c.get('i', 0)) + 1,
+                'agent': '' if _step_mine(c, slug, agent_key) else str(c.get('agent') or ''),
+            }
+        elif st == 'waiting':
+            nxt = {'code': 'wf_review'}
         last = mine[-1]
-        out.append({
-            "id": f"workflow:{r['id']}", "source": "workflow", "source_id": r.get("slug") or "",
-            "source_label": r.get("name") or r.get("slug") or "", "title": r.get("name") or r.get("slug") or "",
-            "status": st, "bucket": bucket, "roles": ["worker"], "kind": "workflow", "link_token": "",
-            "progress": {"done": done_n, "total": total or len(steps)} if (total or steps) else None,
-            "my_steps": [{"kind": "work", "i": int(s.get("i", 0)) + 1, "status": _step_state(s)} for s in mine],
-            "result": _excerpt(last.get("output")) if st in ("done", "waiting") and last.get("output") else "",
-            "reason": _excerpt(r.get("error") or last.get("error"), 200) if st == "error" else "",
-            "next": nxt, "queue_pos": None, "cancelled": False, "failed": st == "error",
-            "updated_at": float(r.get("finished_at") or r.get("started_at") or 0),
-            "open": {"kind": "workflow", "slug": r.get("slug") or "", "session_id": r.get("session_id") or "",
-                     "run_id": r["id"]},
-            # A run has no cancel route of its own (it stops from its chat); no fake button.
-            "cancel": None, "priority": None,
-        })
+        out.append(
+            {
+                'id': f"workflow:{r['id']}",
+                'source': 'workflow',
+                'source_id': r.get('slug') or '',
+                'source_label': r.get('name') or r.get('slug') or '',
+                'title': r.get('name') or r.get('slug') or '',
+                'status': st,
+                'bucket': bucket,
+                'roles': ['worker'],
+                'kind': 'workflow',
+                'link_token': '',
+                'progress': {'done': done_n, 'total': total or len(steps)}
+                if (total or steps)
+                else None,
+                'my_steps': [
+                    {'kind': 'work', 'i': int(s.get('i', 0)) + 1, 'status': _step_state(s)}
+                    for s in mine
+                ],
+                'result': _excerpt(last.get('output'))
+                if st in ('done', 'waiting') and last.get('output')
+                else '',
+                'reason': _excerpt(r.get('error') or last.get('error'), 200)
+                if st == 'error'
+                else '',
+                'next': nxt,
+                'queue_pos': None,
+                'cancelled': False,
+                'failed': st == 'error',
+                'updated_at': float(r.get('finished_at') or r.get('started_at') or 0),
+                'open': {
+                    'kind': 'workflow',
+                    'slug': r.get('slug') or '',
+                    'session_id': r.get('session_id') or '',
+                    'run_id': r['id'],
+                },
+                # A run has no cancel route of its own (it stops from its chat); no fake button.
+                'cancel': None,
+                'priority': None,
+            }
+        )
     return out
 
 
@@ -768,70 +1053,124 @@ def _schedule_jobs(slug: str, schedules: Any, now: float) -> list:
         schedules = schedules()
     if not schedules or not slug:
         return out
-    for r in schedules.get("reminders") or []:
-        if str(r.get("agent") or "") != slug:
+    for r in schedules.get('reminders') or []:
+        if str(r.get('agent') or '') != slug:
             continue
-        running = bool(r.get("running"))
-        err = "" if running else _excerpt(r.get("error"), 200)
+        running = bool(r.get('running'))
+        err = '' if running else _excerpt(r.get('error'), 200)
         if running:
             nxt = None
-        elif r.get("status") == "paused":
-            nxt = {"code": "sched_paused"}
+        elif r.get('status') == 'paused':
+            nxt = {'code': 'sched_paused'}
         else:
-            nxt = {"code": "sched_next", "at": float(r.get("due_at") or 0)}
-        out.append({
-            "id": f"reminder:{r.get('id')}", "source": "schedule", "source_id": str(r.get("id") or ""),
-            "source_label": "", "title": str(r.get("label") or "").strip() or _excerpt(r.get("text"), 120),
-            "status": str(r.get("status") or ""), "bucket": "running" if running else "waiting", "roles": [],
-            "kind": "schedule", "link_token": "", "progress": None, "my_steps": [],
-            "repeat": {"text": str(r.get("cron_human") or "")} if r.get("cron_human") else None,
-            "result": "" if (running or err) else _excerpt(r.get("result"), 200), "reason": "",
-            "last_error": err, "next": nxt, "queue_pos": None, "cancelled": False, "failed": False,
-            "updated_at": now if running else float(r.get("fired_at") or 0),
-            "open": {"kind": "tasks"}, "cancel": None, "priority": None,
-        })
-    for lp in schedules.get("loops") or []:
-        if str(lp.get("agent") or "") != slug:
+            nxt = {'code': 'sched_next', 'at': float(r.get('due_at') or 0)}
+        out.append(
+            {
+                'id': f"reminder:{r.get('id')}",
+                'source': 'schedule',
+                'source_id': str(r.get('id') or ''),
+                'source_label': '',
+                'title': str(r.get('label') or '').strip() or _excerpt(r.get('text'), 120),
+                'status': str(r.get('status') or ''),
+                'bucket': 'running' if running else 'waiting',
+                'roles': [],
+                'kind': 'schedule',
+                'link_token': '',
+                'progress': None,
+                'my_steps': [],
+                'repeat': {'text': str(r.get('cron_human') or '')} if r.get('cron_human') else None,
+                'result': '' if (running or err) else _excerpt(r.get('result'), 200),
+                'reason': '',
+                'last_error': err,
+                'next': nxt,
+                'queue_pos': None,
+                'cancelled': False,
+                'failed': False,
+                'updated_at': now if running else float(r.get('fired_at') or 0),
+                'open': {'kind': 'tasks'},
+                'cancel': None,
+                'priority': None,
+            }
+        )
+    for lp in schedules.get('loops') or []:
+        if str(lp.get('agent') or '') != slug:
             continue
-        running = bool(lp.get("running"))
-        stopped = str(lp.get("auto_paused_reason") or "")
+        running = bool(lp.get('running'))
+        stopped = str(lp.get('auto_paused_reason') or '')
         if running:
-            bucket, nxt = "running", None
-        elif not lp.get("enabled"):
-            bucket, nxt = "waiting", {"code": "loop_off"}
+            bucket, nxt = 'running', None
+        elif not lp.get('enabled'):
+            bucket, nxt = 'waiting', {'code': 'loop_off'}
         elif stopped:
-            bucket, nxt = "needs_you", {"code": "loop_paused"}
+            bucket, nxt = 'needs_you', {'code': 'loop_paused'}
         else:
-            bucket, nxt = "waiting", {"code": "sched_next", "at": float(lp.get("next_run") or 0)}
-        every = int(lp.get("interval_min") or 0)
-        out.append({
-            "id": f"loop:{lp.get('slug')}", "source": "schedule", "source_id": str(lp.get("slug") or ""),
-            "source_label": "", "title": str(lp.get("name") or lp.get("slug") or ""),
-            "status": "running" if running else ("off" if not lp.get("enabled") else "on"), "bucket": bucket,
-            "roles": [], "kind": "loop", "link_token": "", "progress": None, "my_steps": [],
-            "repeat": {"every_min": every} if every > 0 else None,
-            "result": "" if running else _excerpt(lp.get("last_summary"), 200), "reason": "",
-            "last_error": _excerpt(stopped, 200) if (stopped and not running) else "", "next": nxt,
-            "queue_pos": None, "cancelled": False, "failed": False,
-            "updated_at": now if running else float(lp.get("last_run") or 0),
-            "open": {"kind": "tasks"}, "cancel": None, "priority": None,
-        })
+            bucket, nxt = 'waiting', {'code': 'sched_next', 'at': float(lp.get('next_run') or 0)}
+        every = int(lp.get('interval_min') or 0)
+        out.append(
+            {
+                'id': f"loop:{lp.get('slug')}",
+                'source': 'schedule',
+                'source_id': str(lp.get('slug') or ''),
+                'source_label': '',
+                'title': str(lp.get('name') or lp.get('slug') or ''),
+                'status': 'running' if running else ('off' if not lp.get('enabled') else 'on'),
+                'bucket': bucket,
+                'roles': [],
+                'kind': 'loop',
+                'link_token': '',
+                'progress': None,
+                'my_steps': [],
+                'repeat': {'every_min': every} if every > 0 else None,
+                'result': '' if running else _excerpt(lp.get('last_summary'), 200),
+                'reason': '',
+                'last_error': _excerpt(stopped, 200) if (stopped and not running) else '',
+                'next': nxt,
+                'queue_pos': None,
+                'cancelled': False,
+                'failed': False,
+                'updated_at': now if running else float(lp.get('last_run') or 0),
+                'open': {'kind': 'tasks'},
+                'cancel': None,
+                'priority': None,
+            }
+        )
     return out
 
 
 def _cursor(cursor: Any) -> int:
     try:
-        return max(0, int(str(cursor or "0")))
+        return max(0, int(str(cursor or '0')))
     except (TypeError, ValueError):
         return 0
 
 
-def collect(agent_key: str, slug: str, root: str, *, brain_keys: Any = None, teams=None, tasks=None, sessions=None,
-            goals=None, principal=None, now: Optional[float] = None, source: str = "all", bucket: str = "",
-            cursor: Any = None, limit: int = PAGE, history: bool = True, kanban_rows: Optional[list] = None,
-            resolve: bool = True, done_since: float = 0, marks: Optional[dict] = None, runs=None,
-            steps_of=None, schedules: Any = None, team_memo: Optional[dict] = None,
-            team_live: Optional[dict] = None) -> dict:
+def collect(
+    agent_key: str,
+    slug: str,
+    root: str,
+    *,
+    brain_keys: Any = None,
+    teams=None,
+    tasks=None,
+    sessions=None,
+    goals=None,
+    principal=None,
+    now: Optional[float] = None,
+    source: str = 'all',
+    bucket: str = '',
+    cursor: Any = None,
+    limit: int = PAGE,
+    history: bool = True,
+    kanban_rows: Optional[list] = None,
+    resolve: bool = True,
+    done_since: float = 0,
+    marks: Optional[dict] = None,
+    runs=None,
+    steps_of=None,
+    schedules: Any = None,
+    team_memo: Optional[dict] = None,
+    team_live: Optional[dict] = None,
+) -> dict:
     """Một trang việc của một trợ lý.
 
     Trả {"jobs": trang, "counts": {ngăn: số} theo nguồn đang lọc, "source_counts": {nguồn: số}, "total", "next": cursor
@@ -843,8 +1182,8 @@ def collect(agent_key: str, slug: str, root: str, *, brain_keys: Any = None, tea
 
     `team_live`: the team jobs read ahead for every assistant (`team_live`); used only for the count it was read for,
     `history=False` with `done_since`."""
-    src = source if source in SOURCES else "all"
-    want = bucket if bucket in BUCKETS else ""
+    src = source if source in SOURCES else 'all'
+    want = bucket if bucket in BUCKETS else ''
     offset = _cursor(cursor)
     limit = max(1, min(MAX_PAGE, int(limit or PAGE)))
     # Lịch sử đọc theo cửa sổ vừa đủ cho trang này: việc đã xong luôn xếp cuối, nên mỗi nguồn chỉ cần tối đa
@@ -854,65 +1193,141 @@ def collect(agent_key: str, slug: str, root: str, *, brain_keys: Any = None, tea
     flags: dict = {}
     jobs, errors = [], []
     live_teams = team_live if (fresh and not history) else None
-    for name, fn in (("team", lambda: _team_jobs(agent_key, root, teams, tasks, max(window, TEAM_HISTORY if history
-                                                                                     else fresh), flags, team_memo,
-                                                 live_teams)),
-                     ("chat", lambda: _kanban_jobs(agent_key, slug, root, brain_keys, tasks, sessions, goals,
-                                                   history or bool(fresh), kanban_rows)),
-                     ("auto", lambda: _auto_jobs(agent_key, goals, principal, max(window, GOAL_LIMIT if history
-                                                                                  else fresh), flags)),
-                     # Finished self-runs are a record for the tab, not "a job just finished" for the avatar dot.
-                     ("auto", lambda: _run_jobs(agent_key, slug, brain_keys, goals, sessions,
-                                                max(window, GOAL_LIMIT) if history else 0, flags)),
-                     ("workflow", lambda: _workflow_jobs(agent_key, slug, root, runs,
-                                                         max(window, GOAL_LIMIT if history else fresh), flags,
-                                                         steps_of, now)),
-                     ("schedule", lambda: _schedule_jobs(slug, schedules, now if now is not None else time.time()))):
+    for name, fn in (
+        (
+            'team',
+            lambda: _team_jobs(
+                agent_key,
+                root,
+                teams,
+                tasks,
+                max(window, TEAM_HISTORY if history else fresh),
+                flags,
+                team_memo,
+                live_teams,
+            ),
+        ),
+        (
+            'chat',
+            lambda: _kanban_jobs(
+                agent_key,
+                slug,
+                root,
+                brain_keys,
+                tasks,
+                sessions,
+                goals,
+                history or bool(fresh),
+                kanban_rows,
+            ),
+        ),
+        (
+            'auto',
+            lambda: _auto_jobs(
+                agent_key, goals, principal, max(window, GOAL_LIMIT if history else fresh), flags
+            ),
+        ),
+        # Finished self-runs are a record for the tab, not "a job just finished" for the avatar dot.
+        (
+            'auto',
+            lambda: _run_jobs(
+                agent_key,
+                slug,
+                brain_keys,
+                goals,
+                sessions,
+                max(window, GOAL_LIMIT) if history else 0,
+                flags,
+            ),
+        ),
+        (
+            'workflow',
+            lambda: _workflow_jobs(
+                agent_key,
+                slug,
+                root,
+                runs,
+                max(window, GOAL_LIMIT if history else fresh),
+                flags,
+                steps_of,
+                now,
+            ),
+        ),
+        (
+            'schedule',
+            lambda: _schedule_jobs(slug, schedules, now if now is not None else time.time()),
+        ),
+    ):
         try:
             jobs += fn()
         except Exception as ex:  # noqa: BLE001
-            errors.append({"source": name, "error": f"{type(ex).__name__}: {str(ex)[:200]}"})
+            errors.append({'source': name, 'error': f'{type(ex).__name__}: {str(ex)[:200]}'})
     if not history:
-        jobs = [j for j in jobs if j["bucket"] != "done" or (done_since and not j.get("cancelled")
-                                                              and (j.get("updated_at") or 0) >= done_since)]
+        jobs = [
+            j
+            for j in jobs
+            if j['bucket'] != 'done'
+            or (done_since and not j.get('cancelled') and (j.get('updated_at') or 0) >= done_since)
+        ]
         # A schedule mostly waits for its time and never finishes: on the assistant's card only a run going now counts,
         # or every assistant with a daily job would wear an orange "waiting" dot all day.
-        jobs = [j for j in jobs if j["source"] != "schedule" or j["bucket"] == "running"]
+        jobs = [j for j in jobs if j['source'] != 'schedule' or j['bucket'] == 'running']
     archived: list = []
     if marks is not None:
         # finished jobs the owner pressed Done on go to the archive list; deleted ones are not shown.
         import job_marks
+
         jobs, archived = job_marks.split(jobs, marks)
-    source_counts = {s: sum(1 for j in jobs if j["source"] == s) for s in SOURCES}
-    if src != "all":
-        jobs = [j for j in jobs if j["source"] == src]
-    counts = {b: sum(1 for j in jobs if j["bucket"] == b) for b in BUCKETS}
-    failed = sum(1 for j in jobs if j["bucket"] == "done" and j.get("failed")) if done_since else 0
+    source_counts = {s: sum(1 for j in jobs if j['source'] == s) for s in SOURCES}
+    if src != 'all':
+        jobs = [j for j in jobs if j['source'] == src]
+    counts = {b: sum(1 for j in jobs if j['bucket'] == b) for b in BUCKETS}
+    failed = sum(1 for j in jobs if j['bucket'] == 'done' and j.get('failed')) if done_since else 0
     if want:
-        jobs = [j for j in jobs if j["bucket"] == want]
-    jobs.sort(key=lambda j: (_ORDER.get(j["bucket"], 9), -(j.get("updated_at") or 0), j["id"]))
+        jobs = [j for j in jobs if j['bucket'] == want]
+    jobs.sort(key=lambda j: (_ORDER.get(j['bucket'], 9), -(j.get('updated_at') or 0), j['id']))
     total = len(jobs)
-    page = jobs[offset: offset + limit]
+    page = jobs[offset : offset + limit]
     if resolve:
         for j in page:
-            tok = j.get("link_token")
+            tok = j.get('link_token')
             if tok:
-                j["link"] = resolve_link(tok, root, tasks=tasks, goals=goals, principal=principal) or \
-                    {"id": tok, "title": "", "open": None, "missing": True}
+                j['link'] = resolve_link(
+                    tok, root, tasks=tasks, goals=goals, principal=principal
+                ) or {'id': tok, 'title': '', 'open': None, 'missing': True}
     nxt = str(offset + limit) if offset + limit < total else None
-    out = {"jobs": page, "counts": counts, "source_counts": source_counts, "total": total, "next": nxt,
-           "counts_partial": {"done": bool(flags.get("done_more"))}, "errors": errors,
-           "at": now if now is not None else time.time()}
+    out = {
+        'jobs': page,
+        'counts': counts,
+        'source_counts': source_counts,
+        'total': total,
+        'next': nxt,
+        'counts_partial': {'done': bool(flags.get('done_more'))},
+        'errors': errors,
+        'at': now if now is not None else time.time(),
+    }
     if done_since:
-        out["failed_recent"] = failed
+        out['failed_recent'] = failed
     if marks is not None:
-        out["archived"] = archived
+        out['archived'] = archived
     return out
 
 
-def active_counts(agents: dict, root: str, *, brain_keys: Any = None, teams=None, tasks=None, sessions=None, goals=None,
-                  principal=None, now: Optional[float] = None, marks: Optional[dict] = None, runs=None,
-                  schedules: Any = None) -> dict:
+def active_counts(
+    agents: dict,
+    root: str,
+    *,
+    brain_keys: Any = None,
+    teams=None,
+    tasks=None,
+    sessions=None,
+    goals=None,
+    principal=None,
+    now: Optional[float] = None,
+    marks: Optional[dict] = None,
+    runs=None,
+    schedules: Any = None,
+) -> dict:
     """{slug: {"running", "needs_you", "waiting", "done", "failed"}} cho huy hiệu và chấm trạng thái trên thẻ trợ lý;
     "done" và "failed" chỉ đếm việc xong (hay hỏng) trong DONE_FRESH giây gần nhất. Nhẹ: đọc Kanban một lần cho cả brain, mỗi nguồn chỉ vài việc xong mới nhất.
     Trợ lý không có việc nào thì không có mặt. `agents`: {slug: agent_key hay ""}.
@@ -921,120 +1336,198 @@ def active_counts(agents: dict, root: str, *, brain_keys: Any = None, teams=None
     (archived) or deleted still lit the green "just finished" dot, or the red one when it failed, while the tab no
     longer listed it under Done (the tab and the card did not agree)."""
     since = (now if now is not None else time.time()) - DONE_FRESH
-    if callable(getattr(tasks, "live_tasks", None)):
+    if callable(getattr(tasks, 'live_tasks', None)):
         # The store keeps only the jobs the filter below keeps, instead of building the whole board.
-        live = tasks.live_tasks(root, since, "[[NEEDS_INPUT]]", KANBAN_LIMIT)
+        live = tasks.live_tasks(root, since, '[[NEEDS_INPUT]]', KANBAN_LIMIT)
     else:
-        rows = tasks.list_tasks(root, include_archived=False, limit=KANBAN_LIMIT) if tasks is not None else []
-        live = [t for t in rows if t.get("status") not in ("done", "cancelled", "archived")
-                or "[[NEEDS_INPUT]]" in str(t.get("result") or "")
-                or (t.get("status") == "done" and float(t.get("updated_at") or 0) >= since)]
+        rows = (
+            tasks.list_tasks(root, include_archived=False, limit=KANBAN_LIMIT)
+            if tasks is not None
+            else []
+        )
+        live = [
+            t
+            for t in rows
+            if t.get('status') not in ('done', 'cancelled', 'archived')
+            or '[[NEEDS_INPUT]]' in str(t.get('result') or '')
+            or (t.get('status') == 'done' and float(t.get('updated_at') or 0) >= since)
+        ]
     out = {}
     if callable(schedules):
         try:
-            schedules = schedules()     # read once for every assistant of the brain
+            schedules = schedules()  # read once for every assistant of the brain
         except Exception:  # noqa: BLE001
             schedules = None
-    team_memo: dict = {}    # a team's queue and steps are read once for all of its members (_team_rows)
+    team_memo: dict = {}  # a team's queue and steps are read once for all of its members (_team_rows)
     try:
-        ahead = team_live(agents, root, teams, tasks, since)    # every busy team in a few queries
+        ahead = team_live(agents, root, teams, tasks, since)  # every busy team in a few queries
     except Exception:  # noqa: BLE001 - the per-team reads below still answer, and report their own errors
         ahead = None
     for slug, key in agents.items():
-        got = collect(key or "", slug, root, brain_keys=brain_keys, teams=teams if key else None, tasks=tasks,
-                      sessions=sessions, goals=goals if key else None, principal=principal, history=False,
-                      kanban_rows=live, limit=1, resolve=False, done_since=since, marks=marks, runs=runs,
-                      schedules=schedules, team_memo=team_memo, team_live=ahead)
-        c, failed = got["counts"], int(got.get("failed_recent") or 0)
-        if c["running"] or c["needs_you"] or c["waiting"] or c["done"]:
-            out[slug] = {"running": c["running"], "needs_you": c["needs_you"], "waiting": c["waiting"],
-                         "done": c["done"] - failed, "failed": failed}
+        got = collect(
+            key or '',
+            slug,
+            root,
+            brain_keys=brain_keys,
+            teams=teams if key else None,
+            tasks=tasks,
+            sessions=sessions,
+            goals=goals if key else None,
+            principal=principal,
+            history=False,
+            kanban_rows=live,
+            limit=1,
+            resolve=False,
+            done_since=since,
+            marks=marks,
+            runs=runs,
+            schedules=schedules,
+            team_memo=team_memo,
+            team_live=ahead,
+        )
+        c, failed = got['counts'], int(got.get('failed_recent') or 0)
+        if c['running'] or c['needs_you'] or c['waiting'] or c['done']:
+            out[slug] = {
+                'running': c['running'],
+                'needs_you': c['needs_you'],
+                'waiting': c['waiting'],
+                'done': c['done'] - failed,
+                'failed': failed,
+            }
     return out
 
 
-def verify_targets(agents: dict, exclude_slug: str, root: str, *, names: Optional[dict] = None, brain_keys: Any = None,
-                   teams=None, tasks=None, sessions=None, goals=None, principal=None, per_agent: int = 10,
-                   limit: int = 30) -> list:
+def verify_targets(
+    agents: dict,
+    exclude_slug: str,
+    root: str,
+    *,
+    names: Optional[dict] = None,
+    brain_keys: Any = None,
+    teams=None,
+    tasks=None,
+    sessions=None,
+    goals=None,
+    principal=None,
+    per_agent: int = 10,
+    limit: int = 30,
+) -> list:
     """Việc gần đây của các trợ lý KHÁC trong brain (để chọn mục cần kiểm chứng). Việc người kiểm đang tham gia thì bỏ."""
-    rows = tasks.list_tasks(root, include_archived=False, limit=KANBAN_LIMIT) if tasks is not None else []
+    rows = (
+        tasks.list_tasks(root, include_archived=False, limit=KANBAN_LIMIT)
+        if tasks is not None
+        else []
+    )
     mine = set()
-    ex_key = agents.get(exclude_slug) or ""
+    ex_key = agents.get(exclude_slug) or ''
     if exclude_slug in agents:
-        got = collect(ex_key, exclude_slug, root, brain_keys=brain_keys, teams=teams if ex_key else None, tasks=tasks,
-                      sessions=sessions, goals=goals if ex_key else None, principal=principal, kanban_rows=rows,
-                      limit=MAX_PAGE, resolve=False)
-        mine = {j["id"] for j in got["jobs"]}
+        got = collect(
+            ex_key,
+            exclude_slug,
+            root,
+            brain_keys=brain_keys,
+            teams=teams if ex_key else None,
+            tasks=tasks,
+            sessions=sessions,
+            goals=goals if ex_key else None,
+            principal=principal,
+            kanban_rows=rows,
+            limit=MAX_PAGE,
+            resolve=False,
+        )
+        mine = {j['id'] for j in got['jobs']}
     seen, out = set(), []
     team_memo: dict = {}
     for slug, key in agents.items():
         if slug == exclude_slug:
             continue
-        got = collect(key or "", slug, root, brain_keys=brain_keys, teams=teams if key else None, tasks=tasks,
-                      sessions=sessions, goals=goals if key else None, principal=principal, kanban_rows=rows,
-                      limit=per_agent, resolve=False, team_memo=team_memo)
-        for j in got["jobs"]:
+        got = collect(
+            key or '',
+            slug,
+            root,
+            brain_keys=brain_keys,
+            teams=teams if key else None,
+            tasks=tasks,
+            sessions=sessions,
+            goals=goals if key else None,
+            principal=principal,
+            kanban_rows=rows,
+            limit=per_agent,
+            resolve=False,
+            team_memo=team_memo,
+        )
+        for j in got['jobs']:
             # A self-run is not a job another assistant can be asked to verify (resolve_link does not know it).
-            if j["id"] in seen or j["id"] in mine or j.get("kind") in ("verify", "auto_run"):
+            if j['id'] in seen or j['id'] in mine or j.get('kind') in ('verify', 'auto_run'):
                 continue
-            seen.add(j["id"])
-            out.append({"id": j["id"], "title": j["title"], "slug": slug, "name": (names or {}).get(slug) or slug,
-                        "bucket": j["bucket"], "source": j["source"], "updated_at": j.get("updated_at") or 0})
-    out.sort(key=lambda x: -(x["updated_at"] or 0))
-    return out[:max(1, int(limit))]
+            seen.add(j['id'])
+            out.append(
+                {
+                    'id': j['id'],
+                    'title': j['title'],
+                    'slug': slug,
+                    'name': (names or {}).get(slug) or slug,
+                    'bucket': j['bucket'],
+                    'source': j['source'],
+                    'updated_at': j.get('updated_at') or 0,
+                }
+            )
+    out.sort(key=lambda x: -(x['updated_at'] or 0))
+    return out[: max(1, int(limit))]
 
 
 # ───────────── khoá của việc giao trực tiếp ─────────────
-ASSIGN_PREFIX = "agent:"
+ASSIGN_PREFIX = 'agent:'
 
 
-def assign_key(agent_key: str, slug: str, nonce: str, kind: str = "task", link: str = "") -> str:
+def assign_key(agent_key: str, slug: str, nonce: str, kind: str = 'task', link: str = '') -> str:
     """Khoá idempotency của việc giao cho trợ lý: `agent:<mã>:<slug>:<nonce>`, việc kiểm chứng
     `agent:<mã>:<slug>:v:<nonce>` hay `agent:<mã>:<slug>:v:<loại>.<id>:<nonce>` khi có mục được kiểm. Bền suốt đời việc
     (metadata và cả nội dung việc có thể bị viết lại khi chạy), nên vừa là dấu "việc của ai, kiểu gì, kiểm cái gì" vừa
     chống gửi trùng khi bấm hai lần hay gửi lại sau rớt mạng."""
     n = clean_nonce(nonce)
     if not n:
-        raise ValueError("nonce rỗng sau khi lọc")
-    if kind == "verify":
+        raise ValueError('nonce rỗng sau khi lọc')
+    if kind == 'verify':
         lk = clean_link(link)
-        mid = "v:" + (lk.replace(":", ".", 1) + ":" if lk else "")
-        return f"{ASSIGN_PREFIX}{agent_key}:{slug}:{mid}{n}"
-    return f"{ASSIGN_PREFIX}{agent_key}:{slug}:{n}"
+        mid = 'v:' + (lk.replace(':', '.', 1) + ':' if lk else '')
+        return f'{ASSIGN_PREFIX}{agent_key}:{slug}:{mid}{n}'
+    return f'{ASSIGN_PREFIX}{agent_key}:{slug}:{n}'
 
 
 def clean_nonce(nonce: Any) -> str:
-    return re.sub(r"[^A-Za-z0-9_-]", "", str(nonce or ""))[:64]
+    return re.sub(r'[^A-Za-z0-9_-]', '', str(nonce or ''))[:64]
 
 
 def parse_assign(key: Any) -> Optional[dict]:
     """{agent_key, slug, kind, link, nonce} từ khoá của việc giao cho trợ lý, None nếu không phải."""
-    k = str(key or "")
+    k = str(key or '')
     if not k.startswith(ASSIGN_PREFIX):
         return None
-    parts = k[len(ASSIGN_PREFIX):].split(":")
+    parts = k[len(ASSIGN_PREFIX) :].split(':')
     if len(parts) < 3 or not parts[0] or not parts[1]:
         return None
-    kind, link = "task", ""
-    if len(parts) >= 4 and parts[2] == "v":
-        kind = "verify"
-        if len(parts) >= 5 and "." in parts[3]:
-            link = clean_link(parts[3].replace(".", ":", 1))
-    return {"agent_key": parts[0], "slug": parts[1], "kind": kind, "link": link, "nonce": parts[-1]}
+    kind, link = 'task', ''
+    if len(parts) >= 4 and parts[2] == 'v':
+        kind = 'verify'
+        if len(parts) >= 5 and '.' in parts[3]:
+            link = clean_link(parts[3].replace('.', ':', 1))
+    return {'agent_key': parts[0], 'slug': parts[1], 'kind': kind, 'link': link, 'nonce': parts[-1]}
 
 
 def parse_assign_key(key: Any) -> Optional[tuple]:
     """(agent_key, slug) từ khoá của việc giao cho trợ lý, None nếu không phải."""
     got = parse_assign(key)
-    return (got["agent_key"], got["slug"]) if got else None
+    return (got['agent_key'], got['slug']) if got else None
 
 
 def assigned_key(task: dict) -> Optional[str]:
-    got = parse_assign(task.get("idempotency_key"))
-    return got["agent_key"] if got else None
+    got = parse_assign(task.get('idempotency_key'))
+    return got['agent_key'] if got else None
 
 
 def assign_title(agent_name: str, text: str) -> str:
     """Tiêu đề việc giao cho trợ lý. Kanban gộp việc đang mở CÙNG tiêu đề trong một brain, nên tên trợ lý đi kèm để
     "Viết bài" giao cho hai trợ lý khác nhau vẫn là hai việc (trên bảng Việc cũng đọc ra ngay ai làm)."""
-    t = re.sub(r"\s+", " ", str(text or "")).strip()
-    return f"{t[:120]} · {str(agent_name or '').strip()[:40]}".strip(" ·")
+    t = re.sub(r'\s+', ' ', str(text or '')).strip()
+    return f"{t[:120]} · {str(agent_name or '').strip()[:40]}".strip(' ·')

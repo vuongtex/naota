@@ -12,12 +12,13 @@ Cách nén (port ý tưởng session_memory_compaction của anthropics/claude-c
   message thứ 2 → model vẫn "nhớ" mạch cũ mà payload không phình.
 - Engine CLI (Claude Code) tự quản context nên KHÔNG đi qua đây.
 """
+
 import sys
 
-MAX_HISTORY_MSGS = 12   # cửa sổ message gần nhất giữ NGUYÊN VẸN (≈6 lượt hỏi-đáp)
-MIN_CHUNK = 6           # phần cũ chưa nén phải >= N message mới đáng tốn 1 request tóm tắt
+MAX_HISTORY_MSGS = 12  # cửa sổ message gần nhất giữ NGUYÊN VẸN (≈6 lượt hỏi-đáp)
+MIN_CHUNK = 6  # phần cũ chưa nén phải >= N message mới đáng tốn 1 request tóm tắt
 MAX_SUMMARY_CHARS = 6000
-_MSG_CLIP = 1500        # mỗi message đưa vào prompt tóm tắt cắt còn ~1500 ký tự
+_MSG_CLIP = 1500  # mỗi message đưa vào prompt tóm tắt cắt còn ~1500 ký tự
 # Trần ký tự của bản mồi lại mạch mới. Đây mới là chỗ NGỮ CẢNH THẬT SỰ MẤT, chứ không phải
 # cái ngưỡng xoay mạch bên dưới - và hai con số đó đi ngược nhau theo cách phản trực giác:
 # ngưỡng càng cao thì xoay càng hiếm, nhưng mỗi lần xoay lại rơi càng sâu. Ở ngưỡng 120k, rơi
@@ -68,13 +69,14 @@ CODEX_BOOTSTRAP_MAX_CHARS = 300_000
 # tiên sẵn. Đừng đi tối ưu nhầm hướng.
 try:
     AGY_BOOTSTRAP_MAX_CHARS = max(
-        20_000, int(__import__("os").environ.get("NAOTA_AGY_BOOTSTRAP_MAX_CHARS") or 45_000))
+        20_000, int(__import__('os').environ.get('NAOTA_AGY_BOOTSTRAP_MAX_CHARS') or 45_000)
+    )
 except (TypeError, ValueError):
     AGY_BOOTSTRAP_MAX_CHARS = 45_000
 # Dòng đánh dấu ranh giới giữa lịch sử đã gói và câu hỏi hiện tại trong bootstrap_prompt. Engine
 # nào cần bóc lại câu hỏi thật (antigravity_cli.cau_hoi_moi_nhat) tìm theo ĐÚNG chuỗi này, nên
 # đổi chữ ở đây là phải đổi ở đó - vì thế mới đặt thành hằng dùng chung.
-CURRENT_REQUEST_MARKER = "[YÊU CẦU HIỆN TẠI]"
+CURRENT_REQUEST_MARKER = '[YÊU CẦU HIỆN TẠI]'
 # Đuôi hội thoại CHƯA nén dài quá ngưỡng này → nén ĐỒNG BỘ ngay trong lượt trước khi gửi,
 # để phần cũ vào tóm tắt thay vì bị cắt câm. Hay xảy ra khi đổi từ engine Claude (CLI - không
 # tạo tóm tắt) sang engine API giữa chừng, hoặc nén nền chưa kịp bắt đầu.
@@ -116,9 +118,13 @@ SUBSCRIPTION_THREAD_MAX_TOKENS = 1_000_000
 SUBSCRIPTION_ROTATE_MIN_MSGS = 4
 
 
-def nen_mach_thue_bao(last_input_tokens, nguong: int = SUBSCRIPTION_THREAD_MAX_TOKENS,
-                      msg_count=None, rotated_at=None,
-                      min_msgs: int = SUBSCRIPTION_ROTATE_MIN_MSGS) -> bool:
+def nen_mach_thue_bao(
+    last_input_tokens,
+    nguong: int = SUBSCRIPTION_THREAD_MAX_TOKENS,
+    msg_count=None,
+    rotated_at=None,
+    min_msgs: int = SUBSCRIPTION_ROTATE_MIN_MSGS,
+) -> bool:
     """Mạch hội thoại của engine thuê bao đã đáng xoay chưa.
 
     Tách thành hàm riêng vì đây là một QUYẾT ĐỊNH, không phải một phép so sánh: nó đánh đổi
@@ -144,25 +150,25 @@ def nen_mach_thue_bao(last_input_tokens, nguong: int = SUBSCRIPTION_THREAD_MAX_T
     except (TypeError, ValueError):
         moc = 0
     if moc <= 0:
-        return True          # chưa xoay lần nào, không có gì phải chờ
+        return True  # chưa xoay lần nào, không có gì phải chờ
     try:
         hien_tai = int(msg_count or 0)
     except (TypeError, ValueError):
-        return True          # không đọc được số message thì đừng chặn quyết định
+        return True  # không đọc được số message thì đừng chặn quyết định
     return hien_tai - moc >= max(1, int(min_msgs or 1))
 
 
 def subscription_context_tokens(row, provider):
     """Use a measured request for this provider, otherwise keep the legacy turn total."""
-    if row.get("last_context_provider") == provider:
+    if row.get('last_context_provider') == provider:
         try:
-            measured = int(row.get("last_context_input_tokens") or 0)
+            measured = int(row.get('last_context_input_tokens') or 0)
             if measured > 0:
                 return measured
         except (TypeError, ValueError):
             pass
     try:
-        return int(row.get("last_input_tokens") or 0)
+        return int(row.get('last_input_tokens') or 0)
     except (TypeError, ValueError):
         return 0
 
@@ -210,8 +216,14 @@ COLD_FIXED_TOKENS = 66_000
 COLD_MAX_FRESH_SHARE = 0.5
 
 
-def cold_cache_rotates(context_tokens, idle_seconds, transcript_chars, msg_count=None, rotated_at=None,
-                       ttl_seconds: int = COLD_CACHE_TTL_S) -> bool:
+def cold_cache_rotates(
+    context_tokens,
+    idle_seconds,
+    transcript_chars,
+    msg_count=None,
+    rotated_at=None,
+    ttl_seconds: int = COLD_CACHE_TTL_S,
+) -> bool:
     """Whether a subscription thread should be re-seeded because its prompt cache has gone cold.
 
     `context_tokens` is the input of the last request of the previous turn (the thread's real size),
@@ -244,19 +256,24 @@ def cold_cache_rotates(context_tokens, idle_seconds, transcript_chars, msg_count
 def cold_cache_saving(context_tokens, transcript_chars) -> int:
     """Tokens the fresh thread is expected to save on the turn that rotates, for the line shown in the chat."""
     try:
-        fresh = COLD_FIXED_TOKENS + min(int(transcript_chars or 0), CODEX_BOOTSTRAP_MAX_CHARS) / COLD_CHARS_PER_TOKEN
+        fresh = (
+            COLD_FIXED_TOKENS
+            + min(int(transcript_chars or 0), CODEX_BOOTSTRAP_MAX_CHARS) / COLD_CHARS_PER_TOKEN
+        )
         return max(0, int(int(context_tokens or 0) - fresh))
     except (TypeError, ValueError):
         return 0
 
 
-SUMMARY_HEADER = ("[Tóm tắt phần đầu hội thoại - đã nén để tiết kiệm context. "
-                  "Coi đây là ký ức về những gì hai bên đã trao đổi trước đó:]\n")
+SUMMARY_HEADER = (
+    '[Tóm tắt phần đầu hội thoại - đã nén để tiết kiệm context. '
+    'Coi đây là ký ức về những gì hai bên đã trao đổi trước đó:]\n'
+)
 
 
-def bootstrap_prompt(raw_msgs, current_prompt: str,
-                     max_chars: int = CODEX_BOOTSTRAP_MAX_CHARS,
-                     summary: str = "") -> str:
+def bootstrap_prompt(
+    raw_msgs, current_prompt: str, max_chars: int = CODEX_BOOTSTRAP_MAX_CHARS, summary: str = ''
+) -> str:
     """Gói transcript trong SQLite thành MỘT prompt để mồi lại một mạch hội thoại mới.
 
     Dùng cho mọi engine tự quản mạch (Codex, Claude Code), ở ba tình huống: phiên cũ chưa có
@@ -272,28 +289,33 @@ def bootstrap_prompt(raw_msgs, current_prompt: str,
     bao thường chưa có tóm tắt (bộ nén nền chỉ chạy cho engine API key); khi đó phần này rỗng
     và hàm hoạt động y như trước.
     """
-    usable = [m for m in (raw_msgs or [])
-              if m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()]
-    tom_tat = str(summary or "").strip()
+    usable = [
+        m
+        for m in (raw_msgs or [])
+        if m.get('role') in ('user', 'assistant') and (m.get('content') or '').strip()
+    ]
+    tom_tat = str(summary or '').strip()
     if not usable:
         return current_prompt
 
     # The bracketed markers stay as they are: usage_index.CHAT_RESUME_MARKER and antigravity_cli look for them,
     # and SUMMARY_HEADER is how a stored summary is told apart. Only the sentence for the model is English (2026-11-15).
     header = (
-        "[KHÔI PHỤC NGỮ CẢNH HỘI THOẠI]\n"
-        "The parts below are the real history of this same Naota conversation. "
-        "Continue the thread; do not treat them as new requests to redo. Every question in the "
-        "history HAS already been answered; answer only the " + CURRENT_REQUEST_MARKER + " part at the end.\n"
+        '[KHÔI PHỤC NGỮ CẢNH HỘI THOẠI]\n'
+        'The parts below are the real history of this same Naota conversation. '
+        'Continue the thread; do not treat them as new requests to redo. Every question in the '
+        'history HAS already been answered; answer only the '
+        + CURRENT_REQUEST_MARKER
+        + ' part at the end.\n'
     )
     if tom_tat:
-        header += SUMMARY_HEADER + tom_tat + "\n"
-    footer = "\n[HẾT LỊCH SỬ]\n\n" + CURRENT_REQUEST_MARKER + "\n"
+        header += SUMMARY_HEADER + tom_tat + '\n'
+    footer = '\n[HẾT LỊCH SỬ]\n\n' + CURRENT_REQUEST_MARKER + '\n'
     budget = max(1000, int(max_chars)) - len(header) - len(footer) - len(current_prompt)
     blocks = []
     truncated = False
     for m in reversed(usable):
-        who = "User" if m.get("role") == "user" else "Naota"
+        who = 'User' if m.get('role') == 'user' else 'Naota'
         block = f"\n<{who}>\n{m.get('content') or ''}\n</{who}>\n"
         if len(block) <= budget:
             blocks.append(block)
@@ -302,11 +324,11 @@ def bootstrap_prompt(raw_msgs, current_prompt: str,
         truncated = True
         if not blocks and budget > 300:
             # Một message gần nhất quá dài: giữ phần cuối vì thường chứa kết luận/trạng thái mới nhất.
-            blocks.append("\n[...start of the message left out...]\n" + block[-budget:])
+            blocks.append('\n[...start of the message left out...]\n' + block[-budget:])
         break
     blocks.reverse()
-    note = "\n[...older history left out...]\n" if truncated else ""
-    return header + note + "".join(blocks) + footer + current_prompt
+    note = '\n[...older history left out...]\n' if truncated else ''
+    return header + note + ''.join(blocks) + footer + current_prompt
 
 
 # Tên cũ, giữ lại vì đã có sẵn ở nhiều chỗ gọi. Hàm chưa bao giờ riêng cho Codex, nay Claude
@@ -321,13 +343,13 @@ def trim_history(messages, max_msgs: int = MAX_HISTORY_MSGS):
     if not messages:
         return messages
     n_head = 0
-    while n_head < len(messages) and messages[n_head].get("role") == "system":
+    while n_head < len(messages) and messages[n_head].get('role') == 'system':
         n_head += 1
     if len(messages) - n_head <= max_msgs:
         return messages
     head = messages[:n_head]
-    tail = messages[len(messages) - max_msgs:]
-    while tail and tail[0].get("role") == "assistant":
+    tail = messages[len(messages) - max_msgs :]
+    while tail and tail[0].get('role') == 'assistant':
         tail = tail[1:]
     return head + tail
 
@@ -336,16 +358,26 @@ def seed_messages(store, conv_sid, raw_msgs):
     """Lịch sử để seed lại 1 lượt chat: phần đầu đã nén thay bằng tóm tắt (system message).
     raw_msgs = list {role, content} user/assistant theo thứ tự thời gian (đã lọc rỗng)."""
     sess = store.get_session(conv_sid) or {}
-    summary = (sess.get("compact_summary") or "").strip()
-    count = int(sess.get("compact_count") or 0)
+    summary = (sess.get('compact_summary') or '').strip()
+    count = int(sess.get('compact_count') or 0)
     if not summary or count <= 0:
         return raw_msgs
     tail = raw_msgs[count:] if count < len(raw_msgs) else []
-    return [{"role": "system", "content": SUMMARY_HEADER + summary}] + tail
+    return [{'role': 'system', 'content': SUMMARY_HEADER + summary}] + tail
 
 
-async def prepare_history(head, store, conv_sid, raw_msgs, prov, api_key, model, api_stream,
-                          keep: int = MAX_HISTORY_MSGS, sync_tail: int = SYNC_COMPACT_TAIL):
+async def prepare_history(
+    head,
+    store,
+    conv_sid,
+    raw_msgs,
+    prov,
+    api_key,
+    model,
+    api_stream,
+    keep: int = MAX_HISTORY_MSGS,
+    sync_tail: int = SYNC_COMPACT_TAIL,
+):
     """Ghép payload lịch sử cho 1 lượt engine API mà KHÔNG bao giờ bỏ CÂM ngữ cảnh.
 
     head = các system message dẫn đầu (system prompt + dòng khai model). raw_msgs = lịch sử
@@ -358,12 +390,13 @@ async def prepare_history(head, store, conv_sid, raw_msgs, prov, api_key, model,
     một nhịp) để gấp phần cũ vào tóm tắt trước khi gửi - hiếm khi chạm, chủ yếu ở lượt API đầu
     tiên sau một mạch chat bằng Claude Code."""
     sess = store.get_session(conv_sid) or {}
-    count = int(sess.get("compact_count") or 0)
+    count = int(sess.get('compact_count') or 0)
     uncompacted = max(0, len(raw_msgs) - count)
     if uncompacted > sync_tail:
         # min_chunk=1: buộc nén ngay cả phần cũ nhỏ, miễn có gì để gấp vào tóm tắt.
-        await maybe_compact(store, conv_sid, prov, api_key, model, api_stream,
-                            keep=keep, min_chunk=1)
+        await maybe_compact(
+            store, conv_sid, prov, api_key, model, api_stream, keep=keep, min_chunk=1
+        )
     return list(head) + seed_messages(store, conv_sid, raw_msgs)
 
 
@@ -378,17 +411,23 @@ def _language_rule(chunk) -> str:
     English-speaking user's next answers into Vietnamese. The rule keys on the User lines only, ends the
     prompt (the place a model weighs most) and quotes the user's latest typed words as the reference."""
     # Adapted from Hermes Agent (MIT, Nous Research): agent/context_compressor.py
-    typed = [str(m.get("content") or "").strip() for m in chunk if m.get("role") == "user"]
+    typed = [str(m.get('content') or '').strip() for m in chunk if m.get('role') == 'user']
     typed = [t for t in typed if t]
     # Blocks the app prepends to a message (an open file, a channel note) start with "[" and are not the user's words.
-    own = [t for t in typed if not t.startswith("[")] or typed
+    own = [t for t in typed if not t.startswith('[')] or typed
     if not own:
-        return ("NGÔN NGỮ: đoạn này không có lời User. Viết tóm tắt bằng ngôn ngữ chủ đạo của đoạn hội thoại, "
-                "không dịch.")
+        return (
+            'NGÔN NGỮ: đoạn này không có lời User. Viết tóm tắt bằng ngôn ngữ chủ đạo của đoạn hội thoại, '
+            'không dịch.'
+        )
     sample = own[-1][:_LANG_SAMPLE_CLIP]
-    return ("NGÔN NGỮ (bắt buộc): viết tóm tắt bằng ĐÚNG ngôn ngữ của các dòng 'User:', KHÔNG theo ngôn ngữ của "
-            "các dòng 'Naota:', của tóm tắt cũ hay của chính hướng dẫn này. Giữ nguyên, không dịch: tên riêng, "
-            "đường dẫn, tên công cụ, code. Lời User gần nhất để đối chiếu ngôn ngữ:\n<<<\n" + sample + "\n>>>")
+    return (
+        "NGÔN NGỮ (bắt buộc): viết tóm tắt bằng ĐÚNG ngôn ngữ của các dòng 'User:', KHÔNG theo ngôn ngữ của "
+        "các dòng 'Naota:', của tóm tắt cũ hay của chính hướng dẫn này. Giữ nguyên, không dịch: tên riêng, "
+        'đường dẫn, tên công cụ, code. Lời User gần nhất để đối chiếu ngôn ngữ:\n<<<\n'
+        + sample
+        + '\n>>>'
+    )
 
 
 async def _summarize(old, chunk, prov, api_key, model, api_stream):
@@ -397,41 +436,52 @@ async def _summarize(old, chunk, prov, api_key, model, api_stream):
     Trả '' nếu provider lỗi hoặc ra rỗng - caller tự quyết fallback."""
     lines = []
     for m in chunk:
-        c = m.get("content") or ""
+        c = m.get('content') or ''
         if len(c) > _MSG_CLIP:
-            c = c[:_MSG_CLIP] + " (...)"
-        lines.append(("User: " if m.get("role") == "user" else "Naota: ") + c)
+            c = c[:_MSG_CLIP] + ' (...)'
+        lines.append(('User: ' if m.get('role') == 'user' else 'Naota: ') + c)
     prompt = (
         "Bạn đang nén lịch sử hội thoại giữa User và trợ lý Naota để tiết kiệm context.\n\n"
         f"TÓM TẮT HIỆN CÓ (các phần trước đó nữa):\n{old or '(chưa có)'}\n\n"
-        "ĐOẠN HỘI THOẠI MỚI CẦN GỘP THÊM:\n" + "\n\n".join(lines) + "\n\n"
-        "Viết TÓM TẮT MỚI gộp cả hai (tối đa ~350 từ), giữ lại: chủ đề chính, quyết định đã chốt, "
-        "con số/tên riêng/đường dẫn quan trọng, việc đang dang dở, sở thích hay yêu cầu User đã nêu. "
+        "ĐOẠN HỘI THOẠI MỚI CẦN GỘP THÊM:\n" + '\n\n'.join(lines) + '\n\n'
+        'Viết TÓM TẮT MỚI gộp cả hai (tối đa ~350 từ), giữ lại: chủ đề chính, quyết định đã chốt, '
+        'con số/tên riêng/đường dẫn quan trọng, việc đang dang dở, sở thích hay yêu cầu User đã nêu. '
         "Bỏ chào hỏi xã giao. Viết gọn dạng gạch đầu dòng '- '. CHỈ in tóm tắt, không mở bài.\n\n"
         + _language_rule(chunk)
     )
-    text = ""
-    async for ev in api_stream(prov, api_key, model, [{"role": "user", "content": prompt}], "off"):
-        t = ev.get("type")
-        if t == "text":
-            text += ev.get("content") or ""
-        elif t == "error":
+    text = ''
+    async for ev in api_stream(prov, api_key, model, [{'role': 'user', 'content': prompt}], 'off'):
+        t = ev.get('type')
+        if t == 'text':
+            text += ev.get('content') or ''
+        elif t == 'error':
             print(f"[compact] provider lỗi: {ev.get('content')}", file=sys.stderr)
-            return ""
+            return ''
     return text.strip()[:MAX_SUMMARY_CHARS]
 
 
-async def maybe_compact(store, conv_sid, prov, api_key, model, api_stream,
-                        keep: int = MAX_HISTORY_MSGS, min_chunk: int = MIN_CHUNK):
+async def maybe_compact(
+    store,
+    conv_sid,
+    prov,
+    api_key,
+    model,
+    api_stream,
+    keep: int = MAX_HISTORY_MSGS,
+    min_chunk: int = MIN_CHUNK,
+):
     """Chạy NỀN sau 1 lượt chat: nén phần lịch sử cũ sắp rơi khỏi cửa sổ vào compact_summary.
     api_stream = main._api_stream (inject để test không cần mạng). Trả True nếu có nén.
     Lỗi ở đây KHÔNG được phá lượt chat - nuốt + log, lượt sau còn nguyên fallback trim."""
     try:
-        msgs = [m for m in store.get_messages(conv_sid)
-                if m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()]
+        msgs = [
+            m
+            for m in store.get_messages(conv_sid)
+            if m.get('role') in ('user', 'assistant') and (m.get('content') or '').strip()
+        ]
         sess = store.get_session(conv_sid) or {}
-        count = int(sess.get("compact_count") or 0)
-        old = (sess.get("compact_summary") or "").strip()
+        count = int(sess.get('compact_count') or 0)
+        old = (sess.get('compact_summary') or '').strip()
         cut = len(msgs) - keep
         if cut - count < min_chunk:
             return False
@@ -441,7 +491,7 @@ async def maybe_compact(store, conv_sid, prov, api_key, model, api_stream,
         store.set_compact(conv_sid, text, cut)
         return True
     except Exception as e:
-        print(f"[compact] {type(e).__name__}: {e}", file=sys.stderr)
+        print(f'[compact] {type(e).__name__}: {e}', file=sys.stderr)
         return False
 
 
@@ -451,21 +501,25 @@ def _split_mem(msgs):
       prev_summary= nội dung system 'tóm tắt nén' cũ nếu có (đã bỏ SUMMARY_HEADER),
       convo       = message user/assistant còn nội dung, theo thứ tự thời gian.
     Phân biệt system tóm tắt với system cố định bằng SUMMARY_HEADER ở đầu content."""
-    head, prev_summary, i = [], "", 0
-    while i < len(msgs) and msgs[i].get("role") == "system":
-        c = msgs[i].get("content") or ""
+    head, prev_summary, i = [], '', 0
+    while i < len(msgs) and msgs[i].get('role') == 'system':
+        c = msgs[i].get('content') or ''
         if c.startswith(SUMMARY_HEADER):
-            prev_summary = c[len(SUMMARY_HEADER):].strip()
+            prev_summary = c[len(SUMMARY_HEADER) :].strip()
         else:
             head.append(msgs[i])
         i += 1
-    convo = [m for m in msgs[i:]
-             if m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()]
+    convo = [
+        m
+        for m in msgs[i:]
+        if m.get('role') in ('user', 'assistant') and (m.get('content') or '').strip()
+    ]
     return head, prev_summary, convo
 
 
-async def compact_mem(msgs, prov, api_key, model, api_stream,
-                      keep: int = MAX_HISTORY_MSGS, min_chunk: int = MIN_CHUNK):
+async def compact_mem(
+    msgs, prov, api_key, model, api_stream, keep: int = MAX_HISTORY_MSGS, min_chunk: int = MIN_CHUNK
+):
     """Nén danh sách lịch sử GIỮ TRONG RAM - dành cho phiên Telegram (giữ sess['or'] in-memory,
     KHÔNG rebuild từ SQLite mỗi lượt như dashboard). Thay cho trim_history cứng: phần cũ rơi
     khỏi cửa sổ được TÓM TẮT (gộp cả tóm tắt cũ) rồi chèn làm system message ngay sau phần đầu,
@@ -484,10 +538,10 @@ async def compact_mem(msgs, prov, api_key, model, api_stream,
         if not new_summary:
             return trim_history(msgs, keep)
         tail = convo[cut:]
-        while tail and tail[0].get("role") == "assistant":
-            tail = tail[1:]   # message đầu sau system phải là user (yêu cầu Anthropic)
-        summary_msg = {"role": "system", "content": SUMMARY_HEADER + new_summary}
+        while tail and tail[0].get('role') == 'assistant':
+            tail = tail[1:]  # message đầu sau system phải là user (yêu cầu Anthropic)
+        summary_msg = {'role': 'system', 'content': SUMMARY_HEADER + new_summary}
         return list(head) + [summary_msg] + tail
     except Exception as e:
-        print(f"[compact_mem] {type(e).__name__}: {e}", file=sys.stderr)
+        print(f'[compact_mem] {type(e).__name__}: {e}', file=sys.stderr)
         return trim_history(msgs, keep)

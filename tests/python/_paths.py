@@ -17,6 +17,7 @@ xem khối "Thư mục tạm" bên dưới. Vì vậy phải import TRƯỚC l�
 Ngoài đường dẫn, file này giữ `moi_duong_dan(app)`: cách DUY NHẤT đúng để liệt kê đường dẫn
 của app. Xem chú thích của hàm - đọc thẳng `app.routes` là sai từ fastapi 0.141.
 """
+
 import atexit
 import os
 import shutil
@@ -28,9 +29,9 @@ from pathlib import Path
 
 # tests/python/_paths.py -> parents[0]=python, [1]=tests, [2]=gốc repo
 ROOT = Path(__file__).resolve().parents[2]
-SERVER = ROOT / "server"
-DASHBOARD = ROOT / "dashboard"
-SYSTEM = ROOT / "system"
+SERVER = ROOT / 'server'
+DASHBOARD = ROOT / 'dashboard'
+SYSTEM = ROOT / 'system'
 
 if str(SERVER) not in sys.path:
     sys.path.insert(0, str(SERVER))
@@ -39,23 +40,27 @@ if str(SERVER) not in sys.path:
 # Mỗi tin nhóm có thể mở một lô phán xử chạy model việc nền; harness đi qua main.py chỉ thay engine của lượt
 # nhóm, nên thiếu chốt này thì lô phán xử sẽ dựng model thật. Test cần phán xử tự tiêm engine giả.
 import os as _os  # noqa: E402
-_os.environ["NAOTA_NO_REAL_JUDGE_ENGINE"] = "1"
-_os.environ["NAOTA_NO_REAL_REVIEW_ENGINE"] = "1"
+
+_os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
+_os.environ['NAOTA_NO_REAL_REVIEW_ENGINE'] = '1'
 # Lượt nhóm, lượt quét, lượt học (`main._team_engine_for`): test quên thay `team_engine.build` thì dừng, không dựng CLI thật.
-_os.environ["NAOTA_NO_REAL_TEAM_ENGINE"] = "1"
+_os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
 # A test that boots the real server must not download a real browser on startup.
-_os.environ["NAOTA_SKIP_BROWSER"] = "1"
+_os.environ['NAOTA_SKIP_BROWSER'] = '1'
 # No test asks Groq, OpenAI or Google for their model lists (server/stt_models.py).
-_os.environ["NAOTA_NO_STT_MODEL_DISCOVERY"] = "1"
+_os.environ['NAOTA_NO_STT_MODEL_DISCOVERY'] = '1'
 # A live bot waits a random few seconds before it sends (chatbot_runtime._reply_sleep, 2026-12-04). Tests drive the live
 # transports and look for the reply a moment later, so they skip that wait; test_bot_reply_delay checks the wait itself.
-_os.environ["NAOTA_NO_REPLY_DELAY"] = "1"
+_os.environ['NAOTA_NO_REPLY_DELAY'] = '1'
 
 # A test started inside a live Naota container must not see its state folder, brains or admin password (owner incident
 # 2026-11-22, see _live_env.py). Before the temp folder below moves, so a folder a test made earlier in the system temp
 # folder still counts as a temp one.
-sys.path.insert(0, str(Path(__file__).resolve().parent)) if str(Path(__file__).resolve().parent) not in sys.path else None
+sys.path.insert(0, str(Path(__file__).resolve().parent)) if str(
+    Path(__file__).resolve().parent
+) not in sys.path else None
 import _live_env  # noqa: E402
+
 _live_env.scrub()
 
 
@@ -81,13 +86,14 @@ _live_env.scrub()
 # Tên NGẮN có chủ ý: Windows chưa bật long path thì cả đường dẫn giới hạn 260 ký tự, và
 # evidence_store đặt file sâu ~180 ký tự dưới tmp_path của pytest. Thêm một tầng tên dài là
 # test phase6/7/9 đỏ vì không ghi được file.
-_TAM_TIEN_TO = "nk-"
+_TAM_TIEN_TO = 'nk-'
 _TAM_CU_GIAY = 12 * 3600
 
 
 def xoa_cay(p) -> None:
     """rmtree chịu được file chỉ-đọc (object của git trên Windows). Không xoá được thì bỏ qua:
     file còn bị tiến trình khác giữ sẽ được lần quét sau dọn."""
+
     def go_chi_doc(ham, duong, _loi):
         try:
             os.chmod(duong, stat.S_IWRITE)
@@ -98,8 +104,8 @@ def xoa_cay(p) -> None:
     # Tiền tố \\?\ cho Windows: có test cố ý dựng đường dẫn quá 260 ký tự (a5 pilot), thiếu nó
     # thì rmtree không xoá được cây đó.
     p = os.path.abspath(p)
-    if os.name == "nt" and not p.startswith("\\\\?\\"):
-        p = "\\\\?\\" + p
+    if os.name == 'nt' and not p.startswith('\\\\?\\'):
+        p = '\\\\?\\' + p
     try:
         if sys.version_info >= (3, 12):
             shutil.rmtree(p, onexc=go_chi_doc)
@@ -113,9 +119,10 @@ def _con_song(pid: int) -> bool:
     """Tiến trình `pid` còn chạy không. Không chắc thì coi là CÒN (để yên, quy tắc 12 giờ lo)."""
     if pid == os.getpid():
         return True
-    if os.name == "nt":
+    if os.name == 'nt':
         import ctypes
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+        k32 = ctypes.WinDLL('kernel32', use_last_error=True)
         h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
             return ctypes.get_last_error() == 5  # bị từ chối = tiến trình có thật
@@ -148,7 +155,7 @@ def _quet_rac_cu(goc: str) -> None:
         try:
             if not (e.name.startswith(_TAM_TIEN_TO) and e.is_dir(follow_symlinks=False)):
                 continue
-            pid = e.name[len(_TAM_TIEN_TO):].split("-", 1)[0]
+            pid = e.name[len(_TAM_TIEN_TO) :].split('-', 1)[0]
             if pid.isdigit():
                 rac = not _con_song(int(pid))
             else:
@@ -160,17 +167,17 @@ def _quet_rac_cu(goc: str) -> None:
 
 
 def _dat_thu_muc_tam():
-    p = os.environ.get("NAOTA_TEST_TMP", "")
+    p = os.environ.get('NAOTA_TEST_TMP', '')
     cua_minh = not (p and os.path.isdir(p))
     if cua_minh:
         goc = tempfile.gettempdir()
         _quet_rac_cu(goc)
-        p = tempfile.mkdtemp(prefix=f"{_TAM_TIEN_TO}{os.getpid()}-", dir=goc)
-    if sys.platform == "darwin":
+        p = tempfile.mkdtemp(prefix=f'{_TAM_TIEN_TO}{os.getpid()}-', dir=goc)
+    if sys.platform == 'darwin':
         # macOS keeps the temp folder behind the system /var -> /private/var link, and the self-improvement
         # link checks refuse any linked path component, so hand every test the resolved folder instead.
         p = os.path.realpath(p)
-    for k in ("TMP", "TEMP", "TMPDIR", "NAOTA_TEST_TMP"):
+    for k in ('TMP', 'TEMP', 'TMPDIR', 'NAOTA_TEST_TMP'):
         os.environ[k] = p
     tempfile.tempdir = p
     return p, cua_minh
@@ -204,17 +211,17 @@ def moi_route(app):
     def di(routes):
         for r in routes:
             ra.append(r)
-            con = getattr(r, "routes", None)
+            con = getattr(r, 'routes', None)
             if not con:
-                con = getattr(getattr(r, "original_router", None), "routes", None)
+                con = getattr(getattr(r, 'original_router', None), 'routes', None)
             if con and id(r) not in da_di:
                 da_di.add(id(r))
                 di(con)
 
-    di(getattr(app, "routes", []) or [])
+    di(getattr(app, 'routes', []) or [])
     return ra
 
 
 def moi_duong_dan(app):
     """Tập hợp đường dẫn của mọi route, đi đệ quy. Xem moi_route()."""
-    return {getattr(r, "path", "") for r in moi_route(app)}
+    return {getattr(r, 'path', '') for r in moi_route(app)}

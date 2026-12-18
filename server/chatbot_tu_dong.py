@@ -20,6 +20,7 @@ tay bằng nick này vẫn giữ, ở lớp vận chuyển vì chỉ nó biết 
 
 Tag/reply thì KHÔNG qua bộ đánh giá: gọi tên là một lời nhờ rõ ràng, bot trả lời như chat riêng.
 """
+
 from __future__ import annotations
 
 import re
@@ -30,27 +31,28 @@ import chatbot_grounding
 MIN_CHU = 8
 MIN_TU = 3
 
-_URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
+_URL = re.compile(r'(?:https?://|www\.)\S+', re.I)
 # Chữ báo hiệu một lời hỏi/nhờ giúp, đã BỎ DẤU (khách gõ không dấu nhiều). Đây chỉ là cửa thô.
 _HOI = re.compile(
-    r"\b(?:sao|nao|dau|gi|bao nhieu|bao gio|khi nao|luc nao|the nao|tai sao|vi sao|"
-    r"cach|huong dan|giup|hoi|loi|khong duoc|khong chay|khong vao|khong thay|khong mo|"
-    r"ai biet|ai co|chi giup|nho)\b"
-    r"|\bco\b.*\bkhong\b\s*$")
+    r'\b(?:sao|nao|dau|gi|bao nhieu|bao gio|khi nao|luc nao|the nao|tai sao|vi sao|'
+    r'cach|huong dan|giup|hoi|loi|khong duoc|khong chay|khong vao|khong thay|khong mo|'
+    r'ai biet|ai co|chi giup|nho)\b'
+    r'|\bco\b.*\bkhong\b\s*$'
+)
 
 # Ba mã hạn mức (het_han_muc, het_han_nguoi, vua_tra_loi) không còn phát ra nhưng giữ câu
 # chữ để nhật ký cũ của bot vẫn đọc được thay vì hiện mã thô.
 _LY_DO = {
-    "khong_co_tai_lieu": "Có vẻ là câu hỏi nhưng tài liệu của bot không có phần nào khớp, nên bot im.",
-    "het_han_muc": "Bot đã tự trả lời đủ số lần cho nhóm này trong giờ vừa qua.",
-    "het_han_nguoi": "Người này đã được bot tự trả lời đủ số lần trong giờ vừa qua.",
-    "vua_tra_loi": "Bot vừa tự trả lời trong nhóm này, chờ một chút mới trả lời tiếp.",
+    'khong_co_tai_lieu': 'Có vẻ là câu hỏi nhưng tài liệu của bot không có phần nào khớp, nên bot im.',
+    'het_han_muc': 'Bot đã tự trả lời đủ số lần cho nhóm này trong giờ vừa qua.',
+    'het_han_nguoi': 'Người này đã được bot tự trả lời đủ số lần trong giờ vừa qua.',
+    'vua_tra_loi': 'Bot vừa tự trả lời trong nhóm này, chờ một chút mới trả lời tiếp.',
 }
 _LY_DO_EN = {
-    "khong_co_tai_lieu": "Looks like a question, but nothing in the bot's documents matches, so the bot stayed quiet.",
-    "het_han_muc": "The bot has already auto-replied the maximum number of times in this group this past hour.",
-    "het_han_nguoi": "The bot has already auto-replied to this person the maximum number of times this past hour.",
-    "vua_tra_loi": "The bot just auto-replied in this group; it waits a moment before replying again.",
+    'khong_co_tai_lieu': "Looks like a question, but nothing in the bot's documents matches, so the bot stayed quiet.",
+    'het_han_muc': 'The bot has already auto-replied the maximum number of times in this group this past hour.',
+    'het_han_nguoi': 'The bot has already auto-replied to this person the maximum number of times this past hour.',
+    'vua_tra_loi': 'The bot just auto-replied in this group; it waits a moment before replying again.',
 }
 
 
@@ -58,6 +60,7 @@ def ly_do_de_doc(ma: str) -> str:
     if ma not in _LY_DO:
         return ma
     import localefmt
+
     return localefmt.chu(_LY_DO[ma], _LY_DO_EN[ma])
 
 
@@ -68,31 +71,34 @@ def can_danh_gia(cfg: dict, meta: dict) -> bool:
     "chỉ khi được gọi tên". Mở nhầm là bot chen vào mọi câu trong nhóm dưới tên người thật.
     """
     meta = meta or {}
-    return (str(meta.get("chat_type") or "private") != "private"
-            and (cfg or {}).get("reply_when") == "auto"
-            and not meta.get("mentioned") and not meta.get("reply_to_bot")
-            # A member joining is an event for the Agent's own rules, not a question to score.
-            and not meta.get("member_join"))
+    return (
+        str(meta.get('chat_type') or 'private') != 'private'
+        and (cfg or {}).get('reply_when') == 'auto'
+        and not meta.get('mentioned')
+        and not meta.get('reply_to_bot')
+        # A member joining is an event for the Agent's own rules, not a question to score.
+        and not meta.get('member_join')
+    )
 
 
 def nhin_nhu_cau_hoi(text: str) -> Tuple[bool, str]:
     """Tầng 1: tin có giống câu hỏi/lời nhờ giúp không. Trả (đạt, lý do khi loại)."""
-    t = str(text or "").strip()
+    t = str(text or '').strip()
     if not t:
-        return False, "trong"
-    if t.lstrip().startswith("@"):
+        return False, 'trong'
+    if t.lstrip().startswith('@'):
         # Mở đầu bằng tag mà tag đó không phải bot (tag bot đã được xử lý như lượt gọi tên):
         # đây là người này đang nói chuyện với người kia.
-        return False, "goi_nguoi_khac"
-    khong_link = _URL.sub(" ", t).strip()
+        return False, 'goi_nguoi_khac'
+    khong_link = _URL.sub(' ', t).strip()
     if len(khong_link) < MIN_CHU and _URL.search(t):
-        return False, "chi_co_link"
+        return False, 'chi_co_link'
     if len(khong_link) < MIN_CHU or len(khong_link.split()) < MIN_TU:
-        return False, "qua_ngan"
+        return False, 'qua_ngan'
     chuan = chatbot_grounding._bo_dau(khong_link).lower()
-    if "?" in khong_link or "？" in khong_link or _HOI.search(chuan):
-        return True, ""
-    return False, "khong_phai_cau_hoi"
+    if '?' in khong_link or '？' in khong_link or _HOI.search(chuan):
+        return True, ''
+    return False, 'khong_phai_cau_hoi'
 
 
 def private_escalation(cfg: dict, meta: dict) -> bool:
@@ -108,9 +114,9 @@ def private_escalation(cfg: dict, meta: dict) -> bool:
     now decides; a bot whose owner never ticked or unticked it (None) keeps the rule above.
     """
     meta = meta or {}
-    if str(meta.get("chat_type") or "private") != "private":
+    if str(meta.get('chat_type') or 'private') != 'private':
         return False
-    own = (cfg or {}).get("escalate_private")
+    own = (cfg or {}).get('escalate_private')
     if own is not None:
         return own is True
-    return (cfg or {}).get("reply_when") == "auto"
+    return (cfg or {}).get('reply_when') == 'auto'

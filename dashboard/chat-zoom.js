@@ -14,11 +14,11 @@
  * luôn false nên các nhát "thu lại" ở nơi khác thành vô hại, khỏi phải sửa lan man.
  */
 (function () {
-  "use strict";
+  'use strict';
 
   function nav() {
     try {
-      if (window.Alpine && window.Alpine.store) return window.Alpine.store("nav") || null;
+      if (window.Alpine && window.Alpine.store) return window.Alpine.store('nav') || null;
     } catch (e) {}
     return null;
   }
@@ -27,41 +27,58 @@
     var s = nav();
     if (!s) return false;
     if (s.active === id) return true;
-    try { s.go(id); } catch (e) { return false; }
+    try {
+      s.go(id);
+    } catch (e) {
+      return false;
+    }
     return true;
   }
 
-  function expand() { return goTo("chat"); }
-  function collapse() { return goTo("home"); }
+  function expand() {
+    return goTo('chat');
+  }
+  function collapse() {
+    return goTo('home');
+  }
 
   function isOnChat() {
     var s = nav();
-    return !!(s && s.active === "chat");
+    return !!(s && s.active === 'chat');
   }
 
-  function toggle() { return isOnChat() ? collapse() : expand(); }
+  function toggle() {
+    return isOnChat() ? collapse() : expand();
+  }
 
   function bind() {
-    var btn = document.getElementById("chatZoomBtn");
-    if (btn) btn.addEventListener("click", function () { expand(); });
+    var btn = document.getElementById('chatZoomBtn');
+    if (btn)
+      btn.addEventListener('click', function () {
+        expand();
+      });
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 
   window.NaotaChatStage = {
     expand: expand,
-    collapse: function () { /* không còn lớp nổi để thu; xem isOpen() */ },
+    collapse: function () {
+      /* không còn lớp nổi để thu; xem isOpen() */
+    },
     toggle: toggle,
     // Luôn false: không còn lớp nổi nào đang mượn node của HUD. Các chỗ gọi
     // "isOpen() thì collapse()" nhờ vậy tự thành no-op thay vì đá người dùng về trang chủ.
-    isOpen: function () { return false; },
+    isOpen: function () {
+      return false;
+    },
     // Nút "Lịch sử" ở header: sang trang Trò chuyện, nơi sidebar lịch sử là cột trái cố định
     // (màn hẹp thì mở drawer).
     showSide: function () {
       var ok = expand();
       setTimeout(function () {
-        var page = document.getElementById("chatPage");
-        if (page && window.innerWidth < 860) page.classList.add("side-open");
+        var page = document.getElementById('chatPage');
+        if (page && window.innerWidth < 860) page.classList.add('side-open');
       }, 60);
       return ok;
     },

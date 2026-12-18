@@ -29,6 +29,7 @@ lưới kèm một dòng nói số liệu đã cũ; không cache thì trạng th
 từ tệp; `format_version` lạ thì nói thẳng là kho cần bản Naota mới hơn, chứ không đọc nửa vời
 rồi hiện sai.
 """
+
 from __future__ import annotations
 
 import json
@@ -39,9 +40,9 @@ from urllib.parse import urljoin, urlparse
 from config import STATE_DIR
 import localefmt
 
-CACHE = STATE_DIR / "packs-store-cache.json"
+CACHE = STATE_DIR / 'packs-store-cache.json'
 TTL = 6 * 3600
-FORMAT = "naota-pack-index"
+FORMAT = 'naota-pack-index'
 FORMAT_VERSION = 1
 
 # Kho mặc định. Người dùng đổi được trong Cài đặt, nên đây chỉ là điểm khởi đầu.
@@ -52,8 +53,7 @@ FORMAT_VERSION = 1
 #
 # Tách repo còn mở được đường đóng góp: người lạ gửi Pull Request vào kho, chủ kho đọc mã rồi mới
 # trộn - mà không ai phải có quyền ghi vào mã nguồn Naota.
-STORE_MAC_DINH = ("https://raw.githubusercontent.com/vuongtex/naota-store/"
-                  "main/index.json")
+STORE_MAC_DINH = 'https://raw.githubusercontent.com/vuongtex/naota-store/' 'main/index.json'
 
 # Loại năng lực một mục trong kho mang lại. Đây là thứ chia lưới thành các tab "Trợ lý /
 # Kỹ năng / Quy trình / Công cụ", nên nó là trường quan trọng nhất về mặt trưng bày.
@@ -65,7 +65,7 @@ STORE_MAC_DINH = ("https://raw.githubusercontent.com/vuongtex/naota-store/"
 # Giá trị lạ rơi về "bundle" chứ KHÔNG bị loại: một thẻ lọc không trúng vẫn tốt hơn một thẻ
 # biến mất khỏi kho mà không ai hiểu vì sao. Kho là nơi tìm ra thứ mình cần; giấu đi là hỏng
 # đúng việc nó sinh ra để làm.
-LOAI = ("agent", "skill", "workflow", "tool", "connector", "bundle")
+LOAI = ('agent', 'skill', 'workflow', 'tool', 'connector', 'bundle')
 
 MAX_MO_TA = 300
 MAX_TEN = 120
@@ -73,7 +73,7 @@ MAX_GOI = 500
 
 
 def _chuoi(v, tran=MAX_TEN) -> str:
-    return str(v if v is not None else "")[:tran]
+    return str(v if v is not None else '')[:tran]
 
 
 def _map_nn(v, tran=MAX_TEN) -> dict:
@@ -81,11 +81,11 @@ def _map_nn(v, tran=MAX_TEN) -> dict:
     if isinstance(v, dict):
         return {_chuoi(k, 8): _chuoi(x, tran) for k, x in list(v.items())[:12] if x}
     s = _chuoi(v, tran)
-    return {"en": s} if s else {}
+    return {'en': s} if s else {}
 
 
-_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
-_REF_RE = re.compile(r"^[A-Za-z0-9._/-]{1,100}$")
+_REPO_RE = re.compile(r'^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$')
+_REF_RE = re.compile(r'^[A-Za-z0-9._/-]{1,100}$')
 
 
 def _upstream(v) -> dict:
@@ -97,67 +97,80 @@ def _upstream(v) -> dict:
     (naota-store `tools/theo-goc.py`); updating still goes through the usual confirm screen."""
     if not isinstance(v, dict):
         return {}
-    repo = _chuoi(v.get("repo"), 201)
-    if not _REPO_RE.match(repo) or ".." in repo:
+    repo = _chuoi(v.get('repo'), 201)
+    if not _REPO_RE.match(repo) or '..' in repo:
         return {}
-    ref = _chuoi(v.get("ref"), 100)
-    commit = _chuoi(v.get("commit"), 40).lower()
-    synced = _chuoi(v.get("synced"), 10)
-    return {"repo": repo,
-            "ref": ref if _REF_RE.match(ref) else "",
-            "commit": commit if re.match(r"^[0-9a-f]{7,40}$", commit) else "",
-            "synced": synced if re.match(r"^\d{4}-\d{2}-\d{2}$", synced) else ""}
+    ref = _chuoi(v.get('ref'), 100)
+    commit = _chuoi(v.get('commit'), 40).lower()
+    synced = _chuoi(v.get('synced'), 10)
+    return {
+        'repo': repo,
+        'ref': ref if _REF_RE.match(ref) else '',
+        'commit': commit if re.match(r'^[0-9a-f]{7,40}$', commit) else '',
+        'synced': synced if re.match(r'^\d{4}-\d{2}-\d{2}$', synced) else '',
+    }
 
 
 def _lam_sach(m: dict) -> dict:
     """Giữ đúng những trường Naota biết dùng. Trường lạ bị bỏ, không bao giờ đi tiếp.
 
     Đây là ranh giới giữa "dữ liệu người khác viết" và "thứ Naota hiển thị"."""
-    tai = m.get("download") or {}
+    tai = m.get('download') or {}
     return {
-        "id": _chuoi(m.get("id"), 64),
-        "name": _map_nn(m.get("name")),
-        "description": _map_nn(m.get("description"), MAX_MO_TA),
-        "version": _chuoi(m.get("version"), 32),
-        "author": {"name": _chuoi((m.get("author") or {}).get("name"), 64)},
-        "kind": _chuoi(m.get("kind"), 16) if _chuoi(m.get("kind"), 16) in LOAI else "bundle",
+        'id': _chuoi(m.get('id'), 64),
+        'name': _map_nn(m.get('name')),
+        'description': _map_nn(m.get('description'), MAX_MO_TA),
+        'version': _chuoi(m.get('version'), 32),
+        'author': {'name': _chuoi((m.get('author') or {}).get('name'), 64)},
+        'kind': _chuoi(m.get('kind'), 16) if _chuoi(m.get('kind'), 16) in LOAI else 'bundle',
         # Id connector gói này cấp. Kho dùng nó để không hiện HAI thẻ cho cùng một dịch vụ khi
         # app vẫn còn bản của mình. Cắt cả số lượng lẫn độ dài như mọi trường khác: đây vẫn là
         # dữ liệu người lạ viết.
-        "provides": {"connectors": [_chuoi(x, 64) for x in
-                                    ((m.get("provides") or {}).get("connectors") or [])[:50]
-                                    if _chuoi(x, 64)]},
+        'provides': {
+            'connectors': [
+                _chuoi(x, 64)
+                for x in ((m.get('provides') or {}).get('connectors') or [])[:50]
+                if _chuoi(x, 64)
+            ]
+        },
         # mã cũ gói này thay (gói đổi mã). Máy đang cài mã cũ thấy gói mới như một bản cập nhật.
-        "replaces": [_chuoi(x, 64) for x in (m.get("replaces") or [])[:10]
-                     if isinstance(m.get("replaces"), list) and _chuoi(x, 64)],
-        "category": _chuoi(m.get("category"), 32),
-        "category_label": _map_nn(m.get("category_label"), 40),
+        'replaces': [
+            _chuoi(x, 64)
+            for x in (m.get('replaces') or [])[:10]
+            if isinstance(m.get('replaces'), list) and _chuoi(x, 64)
+        ],
+        'category': _chuoi(m.get('category'), 32),
+        'category_label': _map_nn(m.get('category_label'), 40),
         # `tier` là thứ người phát hành KHAI, chỉ để lọc và để hiện nhãn. Bậc THẬT do trình cài
         # tự tính từ tệp đã tải về - xem `pack_install.soi`. Khai một đằng đóng gói một nẻo thì
         # màn hình xác nhận vẫn nói đúng sự thật.
-        "tier": "code" if str(m.get("tier")) == "code" else "data",
-        "verified": bool(m.get("verified")),
-        "updated": _chuoi(m.get("updated"), 32),
-        "homepage": _chuoi(m.get("homepage"), 300),
-        "upstream": _upstream(m.get("upstream")),
+        'tier': 'code' if str(m.get('tier')) == 'code' else 'data',
+        'verified': bool(m.get('verified')),
+        'updated': _chuoi(m.get('updated'), 32),
+        'homepage': _chuoi(m.get('homepage'), 300),
+        'upstream': _upstream(m.get('upstream')),
         # Logo trên thẻ. Đường dẫn TƯƠNG ĐỐI so với file index (như `download.url`), ghép ở
         # `lay()`. Không nhận URL tuyệt đối: logo phải nằm CÙNG nơi với index, để một mục trong
         # kho không thành beacon gõ về máy chủ của bên thứ ba mỗi lần vẽ lưới. `veAvatar`
         # (packs.js) vẽ <img> khi giá trị bắt đầu bằng https:, còn lại rơi về ô chữ cái.
-        "icon": _chuoi(m.get("icon"), 300),
-        "download": {"url": _chuoi(tai.get("url"), 500),
-                     "sha256": _chuoi(tai.get("sha256"), 64),
-                     "size": int(tai.get("size") or 0) if str(tai.get("size") or "0").isdigit() else 0},
+        'icon': _chuoi(m.get('icon'), 300),
+        'download': {
+            'url': _chuoi(tai.get('url'), 500),
+            'sha256': _chuoi(tai.get('sha256'), 64),
+            'size': int(tai.get('size') or 0) if str(tai.get('size') or '0').isdigit() else 0,
+        },
         # Để dành cho gói bán tiền sau này: có mặt từ v1 để lúc đó chỉ là một nút, không phải
         # một lần phá định dạng.
-        "listing": {"price": (m.get("listing") or {}).get("price") or {},
-                    "purchase_url": _chuoi((m.get("listing") or {}).get("purchase_url"), 300)},
+        'listing': {
+            'price': (m.get('listing') or {}).get('price') or {},
+            'purchase_url': _chuoi((m.get('listing') or {}).get('purchase_url'), 300),
+        },
     }
 
 
 def _doc_cache() -> dict:
     try:
-        d = json.loads(CACHE.read_text(encoding="utf-8"))
+        d = json.loads(CACHE.read_text(encoding='utf-8'))
         return d if isinstance(d, dict) else {}
     except Exception:
         return {}
@@ -166,8 +179,8 @@ def _doc_cache() -> dict:
 def _ghi_cache(d: dict) -> None:
     try:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = CACHE.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        tmp = CACHE.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(d, ensure_ascii=False), encoding='utf-8')
         tmp.replace(CACHE)
     except OSError:
         pass
@@ -176,7 +189,8 @@ def _ghi_cache(d: dict) -> None:
 def url_kho() -> str:
     try:
         import config as cfgmod
-        u = ((cfgmod.read_settings().get("packs") or {}).get("store_url") or "").strip()
+
+        u = ((cfgmod.read_settings().get('packs') or {}).get('store_url') or '').strip()
         return u or STORE_MAC_DINH
     except Exception:
         return STORE_MAC_DINH
@@ -188,49 +202,83 @@ async def lay(lam_moi: bool = False) -> dict:
     `stale=True` nghĩa là đang vẽ bằng số liệu cũ vì lần lấy mới thất bại. Phải nói ra chứ
     không im lặng vẽ như thường: người dùng cần biết mình đang nhìn cái gì."""
     cache = _doc_cache()
-    con_han = (time.time() - float(cache.get("fetched_at") or 0)) < TTL
-    if cache.get("packs") and con_han and not lam_moi:
-        return {"ok": True, "packs": cache["packs"], "store": cache.get("store") or {},
-                "stale": False, "fetched_at": cache.get("fetched_at"), "url": url_kho()}
+    con_han = (time.time() - float(cache.get('fetched_at') or 0)) < TTL
+    if cache.get('packs') and con_han and not lam_moi:
+        return {
+            'ok': True,
+            'packs': cache['packs'],
+            'store': cache.get('store') or {},
+            'stale': False,
+            'fetched_at': cache.get('fetched_at'),
+            'url': url_kho(),
+        }
 
     import packs_fetch
+
     u = url_kho()
     try:
         raw = await packs_fetch.tai(u, tran=4 * 1024 * 1024)
-        d = json.loads(raw.decode("utf-8"))
+        d = json.loads(raw.decode('utf-8'))
         if not isinstance(d, dict):
-            raise ValueError(localefmt.chu("gốc phải là object", "the root must be an object"))
-        if str(d.get("format")) != FORMAT:
-            raise ValueError(localefmt.chu("tệp này không phải danh mục gói của Naota", "this file is not a Naota pack catalog"))
-        fv = int(d.get("format_version") or 0)
+            raise ValueError(localefmt.chu('gốc phải là object', 'the root must be an object'))
+        if str(d.get('format')) != FORMAT:
+            raise ValueError(
+                localefmt.chu(
+                    'tệp này không phải danh mục gói của Naota',
+                    'this file is not a Naota pack catalog',
+                )
+            )
+        fv = int(d.get('format_version') or 0)
         if fv > FORMAT_VERSION:
             # Đọc nửa vời một định dạng mới hơn là cách chắc chắn để hiện sai. Nói thẳng.
-            raise ValueError(localefmt.chu(f"kho này cần bản Naota mới hơn (định dạng v{fv})",
-                                           f"this store needs a newer Naota (format v{fv})"))
-        goi = [_lam_sach(x) for x in (d.get("packs") or [])[:MAX_GOI] if isinstance(x, dict)]
+            raise ValueError(
+                localefmt.chu(
+                    f'kho này cần bản Naota mới hơn (định dạng v{fv})',
+                    f'this store needs a newer Naota (format v{fv})',
+                )
+            )
+        goi = [_lam_sach(x) for x in (d.get('packs') or [])[:MAX_GOI] if isinstance(x, dict)]
         # Mục thiếu id hoặc thiếu chỗ tải thì bỏ: hiện một thẻ bấm vào không cài được thì tệ
         # hơn là không hiện.
-        goi = [g for g in goi if g["id"] and g["download"]["url"]]
+        goi = [g for g in goi if g['id'] and g['download']['url']]
         for g in goi:
-            if not g["download"]["url"].startswith("https://"):
-                g["download"]["url"] = urljoin(u, g["download"]["url"])
+            if not g['download']['url'].startswith('https://'):
+                g['download']['url'] = urljoin(u, g['download']['url'])
             # Logo: chỉ đường dẫn tương đối, chỉ ảnh, và phải ghép ra cùng host với index.
             # Khai gì khác thì bỏ, thẻ về ô chữ cái - không bao giờ vẽ ảnh từ host lạ.
-            ic = g.get("icon") or ""
-            if (not ic or ic.startswith(("http:", "https:", "//", "/", "data:"))
-                    or not ic.lower().endswith((".png", ".webp", ".jpg", ".jpeg", ".gif"))):
-                g["icon"] = ""
+            ic = g.get('icon') or ''
+            if (
+                not ic
+                or ic.startswith(('http:', 'https:', '//', '/', 'data:'))
+                or not ic.lower().endswith(('.png', '.webp', '.jpg', '.jpeg', '.gif'))
+            ):
+                g['icon'] = ''
             else:
                 tuyet_doi = urljoin(u, ic)
-                g["icon"] = tuyet_doi if urlparse(tuyet_doi).netloc == urlparse(u).netloc else ""
-        store = {"name": _chuoi((d.get("store") or {}).get("name"), 80),
-                 "url": _chuoi((d.get("store") or {}).get("url"), 300)}
-        _ghi_cache({"fetched_at": time.time(), "packs": goi, "store": store, "url": u})
-        return {"ok": True, "packs": goi, "store": store, "stale": False,
-                "fetched_at": time.time(), "url": u}
+                g['icon'] = tuyet_doi if urlparse(tuyet_doi).netloc == urlparse(u).netloc else ''
+        store = {
+            'name': _chuoi((d.get('store') or {}).get('name'), 80),
+            'url': _chuoi((d.get('store') or {}).get('url'), 300),
+        }
+        _ghi_cache({'fetched_at': time.time(), 'packs': goi, 'store': store, 'url': u})
+        return {
+            'ok': True,
+            'packs': goi,
+            'store': store,
+            'stale': False,
+            'fetched_at': time.time(),
+            'url': u,
+        }
     except Exception as e:
         loi = str(e) or type(e).__name__
-        if cache.get("packs"):
-            return {"ok": True, "packs": cache["packs"], "store": cache.get("store") or {},
-                    "stale": True, "error": loi, "fetched_at": cache.get("fetched_at"), "url": u}
-        return {"ok": False, "packs": [], "store": {}, "stale": False, "error": loi, "url": u}
+        if cache.get('packs'):
+            return {
+                'ok': True,
+                'packs': cache['packs'],
+                'store': cache.get('store') or {},
+                'stale': True,
+                'error': loi,
+                'fetched_at': cache.get('fetched_at'),
+                'url': u,
+            }
+        return {'ok': False, 'packs': [], 'store': {}, 'stale': False, 'error': loi, 'url': u}

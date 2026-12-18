@@ -12,6 +12,7 @@ ngôn ngữ thì hỏi sổ đăng ký. Có `tests/python/test_lang_registry_inv
 Thêm ngôn ngữ thứ N+1 = thêm MỘT mục vào `LANGS` + một file `lexicon/<mã>.py` (tuỳ chọn) +
 `dashboard/i18n/<mã>.json` (khi tới phần giao diện). Không sửa file nào khác.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,22 +25,22 @@ from typing import Dict, Tuple
 # Ngôn ngữ dùng khi không biết gì cả. Cố ý là tiếng Việt: đây là brain của người Việt, và
 # rơi về tiếng Việt thì tệ nhất cũng chỉ là trả lời sai ngôn ngữ cho một người nước ngoài,
 # còn rơi về tiếng Anh thì mọi người dùng hiện tại bị đổi ngôn ngữ trong im lặng.
-MAC_DINH = "vi"
+MAC_DINH = 'vi'
 
 # Ngôn ngữ CHỮ TRÊN MÀN HÌNH khi thiết bị chọn một thứ tiếng mà chuỗi đó chưa có bản dịch.
 # Khác MAC_DINH có chủ ý: người đọc tiếng Nhật gặp một câu chưa dịch thì tiếng Anh còn
 # đọc được, tiếng Việt thì không. MAC_DINH vẫn là tiếng Việt cho những chỗ KHÔNG có ai đang
 # nhìn màn hình (Telegram, việc nền) - đổi nó là đổi ngôn ngữ của người dùng hiện tại.
-DU_PHONG_GIAO_DIEN = "en"
+DU_PHONG_GIAO_DIEN = 'en'
 
 
 @dataclass(frozen=True)
 class Lang:
     # --- định danh ---
-    code: str                     # mã gọn, KHÔNG phải BCP-47 đầy đủ ("vi", không phải "vi-VN")
-    native: str                   # tên ngôn ngữ viết bằng chính nó ("Tiếng Việt")
-    english: str                  # tên tiếng Anh, để log và tài liệu
-    script: str                   # "latin" | "hani" | "thai" | ...
+    code: str  # mã gọn, KHÔNG phải BCP-47 đầy đủ ("vi", không phải "vi-VN")
+    native: str  # tên ngôn ngữ viết bằng chính nó ("Tiếng Việt")
+    english: str  # tên tiếng Anh, để log và tài liệu
+    script: str  # "latin" | "hani" | "thai" | ...
     rtl: bool = False
 
     # --- dò ngôn ngữ ---
@@ -51,43 +52,79 @@ class Lang:
     request_words: Tuple[str, ...] = ()
 
     # --- giọng nói ---
-    stt: str = ""                 # mã cho Whisper. "" = để Whisper tự dò.
-    tts: Dict[str, str] = field(default_factory=dict)   # nhà cung cấp -> giọng
+    stt: str = ''  # mã cho Whisper. "" = để Whisper tự dò.
+    tts: Dict[str, str] = field(default_factory=dict)  # nhà cung cấp -> giọng
 
     # --- locale (tách khỏi ngôn ngữ, xem spec mục 4.6) ---
-    tz_default: str = "UTC"
-    currency: str = "USD"
-    first_day: int = 0            # 0 = Chủ nhật, 1 = Thứ hai
-    number_locale: str = "en-US"  # cho toLocaleString phía dashboard
+    tz_default: str = 'UTC'
+    currency: str = 'USD'
+    first_day: int = 0  # 0 = Chủ nhật, 1 = Thứ hai
+    number_locale: str = 'en-US'  # cho toLocaleString phía dashboard
 
     # --- ngữ pháp ---
-    plural: bool = False          # có chia số nhiều không (tiếng Việt: không)
+    plural: bool = False  # có chia số nhiều không (tiếng Việt: không)
 
     # --- chữ để dựng prompt ---
     # Một câu viết bằng CHÍNH ngôn ngữ này. Model mạnh không cần, nhưng model nhỏ (Groq,
     # Ollama Cloud) trôi theo ngôn ngữ của prompt, và prompt của Naota là tiếng Việt.
-    nudge: str = ""
-    weekdays: Tuple[str, ...] = ()          # thứ 2 -> chủ nhật, đúng thứ tự datetime.weekday()
+    nudge: str = ''
+    weekdays: Tuple[str, ...] = ()  # thứ 2 -> chủ nhật, đúng thứ tự datetime.weekday()
     # Chỗ điền: {hm} {weekday} {date} {tz}, ĐÚNG bốn cái này. improvement_trial_dashboard dựng lại câu này với đúng bốn
     # trường và phải khớp từng ký tự với prompt thật, mà file đó bị ghim mã băm trong bằng chứng chạy thật, không sửa được.
     # Nên lời dặn nói "hôm qua, ngày mai tính từ {date}" bằng chữ chứ không thêm trường {yesterday}/{tomorrow}.
-    clock_template: str = ""
-    lang_directive: str = ""                # câu nói rõ phải trả lời bằng ngôn ngữ nào
+    clock_template: str = ''
+    lang_directive: str = ''  # câu nói rõ phải trả lời bằng ngôn ngữ nào
 
 
 LANGS: Dict[str, Lang] = {
-    "vi": Lang(
-        code="vi",
-        native="Tiếng Việt",
-        english="Vietnamese",
-        script="latin",
+    'vi': Lang(
+        code='vi',
+        native='Tiếng Việt',
+        english='Vietnamese',
+        script='latin',
         stopwords=(
             # có dấu
-            "và", "của", "là", "không", "được", "cho", "với", "này", "những", "các",
-            "một", "có", "để", "thì", "đã", "sẽ", "anh", "em", "tôi", "mình",
+            'và',
+            'của',
+            'là',
+            'không',
+            'được',
+            'cho',
+            'với',
+            'này',
+            'những',
+            'các',
+            'một',
+            'có',
+            'để',
+            'thì',
+            'đã',
+            'sẽ',
+            'anh',
+            'em',
+            'tôi',
+            'mình',
             # không dấu - người Việt gõ kiểu này rất nhiều, thiếu là dò trượt
-            "va", "cua", "la", "khong", "duoc", "cho", "voi", "nay", "nhung", "cac",
-            "mot", "co", "de", "thi", "da", "se", "anh", "em", "toi", "minh",
+            'va',
+            'cua',
+            'la',
+            'khong',
+            'duoc',
+            'cho',
+            'voi',
+            'nay',
+            'nhung',
+            'cac',
+            'mot',
+            'co',
+            'de',
+            'thi',
+            'da',
+            'se',
+            'anh',
+            'em',
+            'toi',
+            'minh',
             # Bổ sung sau khi ĐO: chỉ 13/17 câu tiếng Việt gõ thật dò ra được, và phần trượt
             # toàn là câu KHÔNG DẤU ngắn ("gui bao cao qua telegram", "kiem tra ton kho con
             # bao nhieu"). Nhóm này đưa lên 16/17, tiếng Anh không đổi, không câu Âu châu nào
@@ -97,39 +134,71 @@ LANGS: Dict[str, Lang] = {
             # thiếu dấu, và đo được "eu nao quero o relatorio agora" bị chấm thành tiếng Việt
             # vì đúng chữ đó. Cũng bỏ "cần"/"thế": không dấu thành "can"/"the", trùng đúng
             # hai hư từ tiếng Anh nên cộng điểm cho cả hai bên rồi hoà, mất luôn kết quả.
-            "bị", "bi", "hôm", "hom", "qua", "còn", "con", "cũng", "cung", "rất", "rat",
-            "đang", "dang", "phải", "phai", "muốn", "muon", "giúp", "giup", "khi",
-            "nếu", "neu", "hoặc", "hoac", "mới", "moi", "luôn", "luon", "nữa", "nua",
-            "rồi", "roi", "tại", "tai", "bởi", "boi",
+            'bị',
+            'bi',
+            'hôm',
+            'hom',
+            'qua',
+            'còn',
+            'con',
+            'cũng',
+            'cung',
+            'rất',
+            'rat',
+            'đang',
+            'dang',
+            'phải',
+            'phai',
+            'muốn',
+            'muon',
+            'giúp',
+            'giup',
+            'khi',
+            'nếu',
+            'neu',
+            'hoặc',
+            'hoac',
+            'mới',
+            'moi',
+            'luôn',
+            'luon',
+            'nữa',
+            'nua',
+            'rồi',
+            'roi',
+            'tại',
+            'tai',
+            'bởi',
+            'boi',
         ),
-        request_words=("tieng viet", "tiếng việt", "vietnamese", "viet ngu", "việt ngữ"),
-        stt="vi",
+        request_words=('tieng viet', 'tiếng việt', 'vietnamese', 'viet ngu', 'việt ngữ'),
+        stt='vi',
         tts={
-            "edge": "vi-VN-HoaiMyNeural",
-            "openai": "alloy",
-            "elevenlabs": "",          # rỗng = dùng giọng đa ngôn ngữ user đã chọn
+            'edge': 'vi-VN-HoaiMyNeural',
+            'openai': 'alloy',
+            'elevenlabs': '',  # rỗng = dùng giọng đa ngôn ngữ user đã chọn
         },
-        tz_default="Asia/Ho_Chi_Minh",
-        currency="VND",
+        tz_default='Asia/Ho_Chi_Minh',
+        currency='VND',
         first_day=1,
-        number_locale="vi-VN",
+        number_locale='vi-VN',
         plural=False,
-        nudge="Trả lời bằng tiếng Việt.",
+        nudge='Trả lời bằng tiếng Việt.',
         # Viết hoa ĐÚNG như hằng `_THU_VN` cũ trong context_compiler: câu đồng hồ của tiếng
         # Việt phải ra y hệt từng ký tự so với trước khi có sổ đăng ký.
-        weekdays=("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"),
+        weekdays=('Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'),
         clock_template=(
-            "Bây giờ là {hm} {weekday} ngày {date}, giờ {tz}. Đây là giờ THẬT lúc gửi câu "
-            "hỏi: dùng thẳng cho hôm nay/bây giờ, không đoán, không cần gọi tool. Hôm qua, "
-            "ngày mai và ngày gửi MCP khi kéo số liệu đều tính từ ngày này."
+            'Bây giờ là {hm} {weekday} ngày {date}, giờ {tz}. Đây là giờ THẬT lúc gửi câu '
+            'hỏi: dùng thẳng cho hôm nay/bây giờ, không đoán, không cần gọi tool. Hôm qua, '
+            'ngày mai và ngày gửi MCP khi kéo số liệu đều tính từ ngày này.'
         ),
-        lang_directive="Tiếng Việt",
+        lang_directive='Tiếng Việt',
     ),
-    "en": Lang(
-        code="en",
-        native="English",
-        english="English",
-        script="latin",
+    'en': Lang(
+        code='en',
+        native='English',
+        english='English',
+        script='latin',
         # Danh sách này là BẰNG CHỨNG để `lang.detect` chấm điểm, nên nó phải phủ được câu
         # người ta gõ THẬT, không phải câu văn viết. Bản đầu chỉ có 20 chữ và thiếu đúng nhóm
         # hư từ hay gặp nhất trong câu lệnh ngắn (my, from, we, will, show, give...): đo trên
@@ -146,37 +215,106 @@ LANGS: Dict[str, Lang] = {
         # Danh từ đi xuyên ngôn ngữ: bản thử có "week" và "report" nên "ik wil het rapport van
         # deze week zien" (tiếng Hà Lan) bị chấm thành tiếng Anh.
         stopwords=(
-            "the", "and", "of", "is", "are", "not", "for", "with", "this", "that",
-            "you", "your", "have", "can", "please", "what", "how", "why", "when", "i",
-            "my", "from", "about", "all", "any", "some", "more", "most", "than", "then",
-            "there", "these", "those", "which", "who", "where", "but", "just", "only",
-            "also", "get", "give", "show", "make", "need", "want", "was", "were", "been",
-            "will", "would", "could", "should", "did", "does", "has", "had", "we", "us",
-            "our", "they", "them", "their", "his", "her", "she",
-            "each", "every", "other", "into", "over", "under", "between", "before",
-            "after", "out", "here", "now",
+            'the',
+            'and',
+            'of',
+            'is',
+            'are',
+            'not',
+            'for',
+            'with',
+            'this',
+            'that',
+            'you',
+            'your',
+            'have',
+            'can',
+            'please',
+            'what',
+            'how',
+            'why',
+            'when',
+            'i',
+            'my',
+            'from',
+            'about',
+            'all',
+            'any',
+            'some',
+            'more',
+            'most',
+            'than',
+            'then',
+            'there',
+            'these',
+            'those',
+            'which',
+            'who',
+            'where',
+            'but',
+            'just',
+            'only',
+            'also',
+            'get',
+            'give',
+            'show',
+            'make',
+            'need',
+            'want',
+            'was',
+            'were',
+            'been',
+            'will',
+            'would',
+            'could',
+            'should',
+            'did',
+            'does',
+            'has',
+            'had',
+            'we',
+            'us',
+            'our',
+            'they',
+            'them',
+            'their',
+            'his',
+            'her',
+            'she',
+            'each',
+            'every',
+            'other',
+            'into',
+            'over',
+            'under',
+            'between',
+            'before',
+            'after',
+            'out',
+            'here',
+            'now',
         ),
-        request_words=("english", "tieng anh", "tiếng anh", "in english", "anh ngu", "anh ngữ"),
-        stt="en",
+        request_words=('english', 'tieng anh', 'tiếng anh', 'in english', 'anh ngu', 'anh ngữ'),
+        stt='en',
         tts={
-            "edge": "en-US-AriaNeural",
-            "openai": "alloy",
-            "elevenlabs": "",
+            'edge': 'en-US-AriaNeural',
+            'openai': 'alloy',
+            'elevenlabs': '',
         },
-        tz_default="UTC",
-        currency="USD",
+        tz_default='UTC',
+        currency='USD',
         first_day=0,
-        number_locale="en-US",
+        number_locale='en-US',
         plural=True,
-        nudge="Answer in English.",
-        weekdays=("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
+        nudge='Answer in English.',
+        weekdays=('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'),
         clock_template=(
-            "It is now {hm} {weekday}, {date}, timezone {tz}. This is the REAL time when "
-            "this question was sent: use it directly for today/now, no guessing, no tool call "
-            "needed. Yesterday, tomorrow and dates sent to an MCP for report numbers all "
-            "count from this date."
+            'It is now {hm} {weekday}, {date}, timezone {tz}. This is the REAL time when '
+            'this question was sent: use it directly for today/now, no guessing, no tool call '
+            'needed. Yesterday, tomorrow and dates sent to an MCP for report numbers all '
+            'count from this date.'
         ),
-        lang_directive="English",
+        lang_directive='English',
     ),
 }
 
@@ -202,60 +340,71 @@ LANGS: Dict[str, Lang] = {
 
 @dataclass(frozen=True)
 class ReplyLang:
-    code: str                       # "ja", "zh-tw": the key, lowercase
-    english: str                    # "Japanese"
-    native: str                     # "日本語", shown in pickers
-    nudge: str                      # "日本語で答えてください。"
-    edge: str = ""                  # Edge TTS locale prefix ("ja-JP"), for the voice list
+    code: str  # "ja", "zh-tw": the key, lowercase
+    english: str  # "Japanese"
+    native: str  # "日本語", shown in pickers
+    nudge: str  # "日本語で答えてください。"
+    edge: str = ''  # Edge TTS locale prefix ("ja-JP"), for the voice list
 
 
 _CATALOG: Tuple[ReplyLang, ...] = (
-    ReplyLang("zh", "Chinese (Simplified)", "简体中文", "请用简体中文回答。", "zh-CN"),
-    ReplyLang("zh-tw", "Chinese (Traditional)", "繁體中文", "請用繁體中文回答。", "zh-TW"),
-    ReplyLang("ja", "Japanese", "日本語", "日本語で答えてください。", "ja-JP"),
-    ReplyLang("ko", "Korean", "한국어", "한국어로 답해 주세요.", "ko-KR"),
-    ReplyLang("th", "Thai", "ภาษาไทย", "กรุณาตอบเป็นภาษาไทย", "th-TH"),
-    ReplyLang("id", "Indonesian", "Bahasa Indonesia", "Jawab dalam bahasa Indonesia.", "id-ID"),
-    ReplyLang("ms", "Malay", "Bahasa Melayu", "Jawab dalam bahasa Melayu.", "ms-MY"),
-    ReplyLang("tl", "Filipino", "Filipino", "Sumagot sa Filipino.", "fil-PH"),
-    ReplyLang("km", "Khmer", "ភាសាខ្មែរ", "សូមឆ្លើយជាភាសាខ្មែរ។", "km-KH"),
-    ReplyLang("lo", "Lao", "ພາສາລາວ", "ກະລຸນາຕອບເປັນພາສາລາວ", "lo-LA"),
-    ReplyLang("hi", "Hindi", "हिन्दी", "कृपया हिन्दी में उत्तर दें।", "hi-IN"),
-    ReplyLang("bn", "Bengali", "বাংলা", "বাংলায় উত্তর দিন।", "bn-BD"),
-    ReplyLang("ar", "Arabic", "العربية", "يرجى الرد باللغة العربية.", "ar-SA"),
-    ReplyLang("he", "Hebrew", "עברית", "ענה בעברית.", "he-IL"),
-    ReplyLang("fa", "Persian", "فارسی", "لطفاً به فارسی پاسخ دهید.", "fa-IR"),
-    ReplyLang("tr", "Turkish", "Türkçe", "Lütfen Türkçe cevap ver.", "tr-TR"),
-    ReplyLang("ru", "Russian", "Русский", "Отвечай на русском языке.", "ru-RU"),
-    ReplyLang("uk", "Ukrainian", "Українська", "Відповідай українською мовою.", "uk-UA"),
-    ReplyLang("pl", "Polish", "Polski", "Odpowiadaj po polsku.", "pl-PL"),
-    ReplyLang("cs", "Czech", "Čeština", "Odpovídej česky.", "cs-CZ"),
-    ReplyLang("de", "German", "Deutsch", "Antworte auf Deutsch.", "de-DE"),
-    ReplyLang("nl", "Dutch", "Nederlands", "Antwoord in het Nederlands.", "nl-NL"),
-    ReplyLang("fr", "French", "Français", "Réponds en français.", "fr-FR"),
-    ReplyLang("es", "Spanish", "Español", "Responde en español.", "es-ES"),
-    ReplyLang("pt", "Portuguese", "Português", "Responda em português.", "pt-BR"),
-    ReplyLang("it", "Italian", "Italiano", "Rispondi in italiano.", "it-IT"),
-    ReplyLang("sv", "Swedish", "Svenska", "Svara på svenska.", "sv-SE"),
-    ReplyLang("da", "Danish", "Dansk", "Svar på dansk.", "da-DK"),
-    ReplyLang("no", "Norwegian", "Norsk", "Svar på norsk.", "nb-NO"),
-    ReplyLang("fi", "Finnish", "Suomi", "Vastaa suomeksi.", "fi-FI"),
-    ReplyLang("el", "Greek", "Ελληνικά", "Απάντησε στα ελληνικά.", "el-GR"),
-    ReplyLang("hu", "Hungarian", "Magyar", "Válaszolj magyarul.", "hu-HU"),
-    ReplyLang("ro", "Romanian", "Română", "Răspunde în limba română.", "ro-RO"),
+    ReplyLang('zh', 'Chinese (Simplified)', '简体中文', '请用简体中文回答。', 'zh-CN'),
+    ReplyLang('zh-tw', 'Chinese (Traditional)', '繁體中文', '請用繁體中文回答。', 'zh-TW'),
+    ReplyLang('ja', 'Japanese', '日本語', '日本語で答えてください。', 'ja-JP'),
+    ReplyLang('ko', 'Korean', '한국어', '한국어로 답해 주세요.', 'ko-KR'),
+    ReplyLang('th', 'Thai', 'ภาษาไทย', 'กรุณาตอบเป็นภาษาไทย', 'th-TH'),
+    ReplyLang('id', 'Indonesian', 'Bahasa Indonesia', 'Jawab dalam bahasa Indonesia.', 'id-ID'),
+    ReplyLang('ms', 'Malay', 'Bahasa Melayu', 'Jawab dalam bahasa Melayu.', 'ms-MY'),
+    ReplyLang('tl', 'Filipino', 'Filipino', 'Sumagot sa Filipino.', 'fil-PH'),
+    ReplyLang('km', 'Khmer', 'ភាសាខ្មែរ', 'សូមឆ្លើយជាភាសាខ្មែរ។', 'km-KH'),
+    ReplyLang('lo', 'Lao', 'ພາສາລາວ', 'ກະລຸນາຕອບເປັນພາສາລາວ', 'lo-LA'),
+    ReplyLang('hi', 'Hindi', 'हिन्दी', 'कृपया हिन्दी में उत्तर दें।', 'hi-IN'),
+    ReplyLang('bn', 'Bengali', 'বাংলা', 'বাংলায় উত্তর দিন।', 'bn-BD'),
+    ReplyLang('ar', 'Arabic', 'العربية', 'يرجى الرد باللغة العربية.', 'ar-SA'),
+    ReplyLang('he', 'Hebrew', 'עברית', 'ענה בעברית.', 'he-IL'),
+    ReplyLang('fa', 'Persian', 'فارسی', 'لطفاً به فارسی پاسخ دهید.', 'fa-IR'),
+    ReplyLang('tr', 'Turkish', 'Türkçe', 'Lütfen Türkçe cevap ver.', 'tr-TR'),
+    ReplyLang('ru', 'Russian', 'Русский', 'Отвечай на русском языке.', 'ru-RU'),
+    ReplyLang('uk', 'Ukrainian', 'Українська', 'Відповідай українською мовою.', 'uk-UA'),
+    ReplyLang('pl', 'Polish', 'Polski', 'Odpowiadaj po polsku.', 'pl-PL'),
+    ReplyLang('cs', 'Czech', 'Čeština', 'Odpovídej česky.', 'cs-CZ'),
+    ReplyLang('de', 'German', 'Deutsch', 'Antworte auf Deutsch.', 'de-DE'),
+    ReplyLang('nl', 'Dutch', 'Nederlands', 'Antwoord in het Nederlands.', 'nl-NL'),
+    ReplyLang('fr', 'French', 'Français', 'Réponds en français.', 'fr-FR'),
+    ReplyLang('es', 'Spanish', 'Español', 'Responde en español.', 'es-ES'),
+    ReplyLang('pt', 'Portuguese', 'Português', 'Responda em português.', 'pt-BR'),
+    ReplyLang('it', 'Italian', 'Italiano', 'Rispondi in italiano.', 'it-IT'),
+    ReplyLang('sv', 'Swedish', 'Svenska', 'Svara på svenska.', 'sv-SE'),
+    ReplyLang('da', 'Danish', 'Dansk', 'Svar på dansk.', 'da-DK'),
+    ReplyLang('no', 'Norwegian', 'Norsk', 'Svar på norsk.', 'nb-NO'),
+    ReplyLang('fi', 'Finnish', 'Suomi', 'Vastaa suomeksi.', 'fi-FI'),
+    ReplyLang('el', 'Greek', 'Ελληνικά', 'Απάντησε στα ελληνικά.', 'el-GR'),
+    ReplyLang('hu', 'Hungarian', 'Magyar', 'Válaszolj magyarul.', 'hu-HU'),
+    ReplyLang('ro', 'Romanian', 'Română', 'Răspunde în limba română.', 'ro-RO'),
 )
 
 # Codes people and browsers write for the same language.
-_REPLY_ALIASES = {"zh-cn": "zh", "zh-hans": "zh", "zh-sg": "zh", "zh-hant": "zh-tw", "zh-hk": "zh-tw",
-                  "zh-mo": "zh-tw", "fil": "tl", "nb": "no", "nn": "no", "iw": "he"}
+_REPLY_ALIASES = {
+    'zh-cn': 'zh',
+    'zh-hans': 'zh',
+    'zh-sg': 'zh',
+    'zh-hant': 'zh-tw',
+    'zh-hk': 'zh-tw',
+    'zh-mo': 'zh-tw',
+    'fil': 'tl',
+    'nb': 'no',
+    'nn': 'no',
+    'iw': 'he',
+}
 
 
 def _reply_table() -> Dict[str, ReplyLang]:
     out: Dict[str, ReplyLang] = {}
     for l in LANGS.values():
-        voice = l.tts.get("edge") or ""
-        out[l.code] = ReplyLang(l.code, l.english, l.native, l.nudge,
-                                "-".join(voice.split("-")[:2]) if voice else "")
+        voice = l.tts.get('edge') or ''
+        out[l.code] = ReplyLang(
+            l.code, l.english, l.native, l.nudge, '-'.join(voice.split('-')[:2]) if voice else ''
+        )
     for r in _CATALOG:
         out.setdefault(r.code, r)
     return out
@@ -270,17 +419,17 @@ def reply_code(code: str) -> str:
     Wider than `chuan_hoa`, which only knows the languages with a full registry entry. Use this
     where a person NAMES the language Naota answers in; use `chuan_hoa` for the interface.
     """
-    s = str(code or "").strip().lower().replace("_", "-")
+    s = str(code or '').strip().lower().replace('_', '-')
     if not s:
-        return ""
+        return ''
     if s in _REPLY:
         return s
-    for k in (s, "-".join(s.split("-")[:2]), s.split("-")[0]):
+    for k in (s, '-'.join(s.split('-')[:2]), s.split('-')[0]):
         if k in _REPLY_ALIASES:
             return _REPLY_ALIASES[k]
         if k in _REPLY:
             return k
-    return ""
+    return ''
 
 
 def reply_info(code: str) -> ReplyLang:
@@ -293,17 +442,17 @@ def reply_codes() -> Tuple[str, ...]:
 
 
 def chuan_hoa(code: str) -> str:
-    """"vi-VN" -> "vi", "EN_us" -> "en", rác -> "". KHÔNG tự rơi về mặc định ở đây.
+    """ "vi-VN" -> "vi", "EN_us" -> "en", rác -> "". KHÔNG tự rơi về mặc định ở đây.
 
     Cố ý trả "" thay vì `MAC_DINH` khi không nhận ra: nơi gọi cần phân biệt được "user chưa
     chọn gì" với "user chọn tiếng Việt", vì hai cái đó dẫn tới hai nhánh khác nhau ở
     `lang.resolve()`.
     """
-    s = str(code or "").strip().lower().replace("_", "-")
+    s = str(code or '').strip().lower().replace('_', '-')
     if not s:
-        return ""
-    goc = s.split("-")[0]
-    return goc if goc in LANGS else ""
+        return ''
+    goc = s.split('-')[0]
+    return goc if goc in LANGS else ''
 
 
 def get(code: str) -> Lang:
@@ -331,7 +480,7 @@ def chon_ban_dich(code: str, ban: dict) -> str:
         v = ban.get(k) if k else None
         if v:
             return v
-    return next((v for v in ban.values() if v), "")
+    return next((v for v in ban.values() if v), '')
 
 
 def ma_list() -> Tuple[str, ...]:
@@ -345,10 +494,10 @@ def duoc_ho_tro(code: str) -> bool:
 def cho_giao_dien() -> list:
     """Danh sách cho ô chọn ngôn ngữ trên dashboard. Dashboard KHÔNG tự khai danh sách này,
     nếu không thì thêm ngôn ngữ lại phải sửa hai nơi."""
-    return [{"ma": l.code, "ten": l.native, "ten_en": l.english} for l in LANGS.values()]
+    return [{'ma': l.code, 'ten': l.native, 'ten_en': l.english} for l in LANGS.values()]
 
 
-_DICT_NAME = re.compile(r"^[a-z]{2,3}(-[a-z0-9]{2,8})?$")
+_DICT_NAME = re.compile(r'^[a-z]{2,3}(-[a-z0-9]{2,8})?$')
 _DICT_CACHE: dict = {}
 
 
@@ -364,7 +513,7 @@ def dashboard_only_languages(i18n_dir) -> list:
     """
     out = []
     try:
-        files = sorted(Path(i18n_dir).glob("*.json"))
+        files = sorted(Path(i18n_dir).glob('*.json'))
     except OSError:
         return out
     for f in files:
@@ -375,12 +524,14 @@ def dashboard_only_languages(i18n_dir) -> list:
             mtime = f.stat().st_mtime_ns
             hit = _DICT_CACHE.get(code)
             if not hit or hit[0] != mtime:
-                data = json.loads(f.read_text(encoding="utf-8"))
-                name = str((data or {}).get("_meta.name") or code) if isinstance(data, dict) else code
+                data = json.loads(f.read_text(encoding='utf-8'))
+                name = (
+                    str((data or {}).get('_meta.name') or code) if isinstance(data, dict) else code
+                )
                 _DICT_CACHE[code] = hit = (mtime, name[:40])
         except (OSError, ValueError):
-            continue      # a broken file is not offered; the dashboard loader skips it too
-        out.append({"ma": code, "ten": hit[1], "ten_en": hit[1], "chi_giao_dien": True})
+            continue  # a broken file is not offered; the dashboard loader skips it too
+        out.append({'ma': code, 'ten': hit[1], 'ten_en': hit[1], 'chi_giao_dien': True})
     return out
 
 
@@ -391,4 +542,4 @@ def giong_tts(code: str, provider: str) -> str:
     của model (Flash v2.5 có tiếng Việt; xem tts_eleven.py), nên ép giọng theo ngôn
     ngữ ở đó là làm hỏng lựa chọn của user chứ không giúp được gì.
     """
-    return get(code).tts.get(str(provider or ""), "")
+    return get(code).tts.get(str(provider or ''), '')

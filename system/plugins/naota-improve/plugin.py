@@ -19,6 +19,7 @@ Only a turn the owner started may save, undo, attach the source or update (`self
 chat, or a Kanban job or reminder they set up. Auto's wake-ups and customer bots get a refusal and may only suggest.
 Owner only: `mcp_hub.OWNER_ONLY_TOOLS` lists it, so a customer-facing bot never sees it.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -26,216 +27,286 @@ import time
 
 import self_upgrade as SU
 
-OPS = ("status", "save", "undo", "history", "source", "report", "update")
-_REFUSE = ("ERROR: chỉ làm khi CHỦ yêu cầu trực tiếp (chat của chủ, hay việc Kanban hoặc nhắc hẹn chủ đã giao). Lượt tự "
-           "thức của Auto và bot nói với khách không tự sửa chính nó hay hệ thống: hãy đề xuất cho chủ trong tin nhắn.")
+OPS = ('status', 'save', 'undo', 'history', 'source', 'report', 'update')
+_REFUSE = (
+    'ERROR: chỉ làm khi CHỦ yêu cầu trực tiếp (chat của chủ, hay việc Kanban hoặc nhắc hẹn chủ đã giao). Lượt tự '
+    'thức của Auto và bot nói với khách không tự sửa chính nó hay hệ thống: hãy đề xuất cho chủ trong tin nhắn.'
+)
 
 
 def _turn() -> dict:
     try:
         import turn_context
+
         return turn_context.current() or {}
     except Exception:  # noqa: BLE001
         return {}
 
 
 def _sid(args, ctx, turn) -> str:
-    sid = str(turn.get("session_id") or "").strip()
+    sid = str(turn.get('session_id') or '').strip()
     if sid:
         return sid
-    cid = str((args or {}).get("chat_id") or "").strip() or str(turn.get("chat_id") or "").strip()
+    cid = str((args or {}).get('chat_id') or '').strip() or str(turn.get('chat_id') or '').strip()
     if not cid:
         try:
             import luot_dang_chay
-            cid = luot_dang_chay.doan_chat_id(getattr(ctx, "vault_root", "") or "") or ""
+
+            cid = luot_dang_chay.doan_chat_id(getattr(ctx, 'vault_root', '') or '') or ''
         except Exception:  # noqa: BLE001
-            cid = ""
-    return cid[len("web:"):] if cid.startswith("web:") else ""
+            cid = ''
+    return cid[len('web:') :] if cid.startswith('web:') else ''
 
 
 def _actor(turn) -> str:
-    agent = (turn.get("agent") or {}) if isinstance(turn.get("agent"), dict) else {}
-    bits = [str(turn.get("kenh") or "?")]
-    if agent.get("slug"):
+    agent = (turn.get('agent') or {}) if isinstance(turn.get('agent'), dict) else {}
+    bits = [str(turn.get('kenh') or '?')]
+    if agent.get('slug'):
         bits.append(f"agent:{agent['slug']}")
-    return " ".join(bits)
+    return ' '.join(bits)
 
 
 def _when(ts) -> str:
     try:
         import localefmt
-        return localefmt.format_ts(float(ts), "%d/%m %H:%M")
+
+        return localefmt.format_ts(float(ts), '%d/%m %H:%M')
     except Exception:  # noqa: BLE001
-        return time.strftime("%d/%m %H:%M", time.localtime(float(ts or 0)))
+        return time.strftime('%d/%m %H:%M', time.localtime(float(ts or 0)))
 
 
 def _line(c: dict) -> str:
     tail = []
-    if c.get("undo_of"):
+    if c.get('undo_of'):
         tail.append(f"hoàn tác #{c['undo_of']}")
-    elif c.get("created"):
-        tail.append("tạo mới")
-    if c.get("undone_by"):
+    elif c.get('created'):
+        tail.append('tạo mới')
+    if c.get('undone_by'):
         tail.append(f"đã hoàn tác bởi #{c['undone_by']}")
-    if c.get("reason") and not c.get("undo_of"):
-        tail.append(c["reason"])
-    return (f"#{c['id']} {_when(c.get('at'))} {c['path']} (+{c.get('added', 0)}/-{c.get('removed', 0)})"
-            + (" · " + " · ".join(tail) if tail else ""))
+    if c.get('reason') and not c.get('undo_of'):
+        tail.append(c['reason'])
+    return (
+        f"#{c['id']} {_when(c.get('at'))} {c['path']} (+{c.get('added', 0)}/-{c.get('removed', 0)})"
+        + (' · ' + ' · '.join(tail) if tail else '')
+    )
 
 
 async def _status(args, ctx, turn) -> str:
-    root = getattr(ctx, "vault_root", "") or ""
-    lines = [f"Brain: {root}",
-             "Sửa được (op=save, có sao lưu và op=undo): agents/<slug>.md, skills/<slug>/..., workflows/<slug>.md, "
-             "Naota/loops/<slug>.md, memory/... và CLAUDE.md của brain. Núm việc nền và tự học: naota_tune. "
-             "Plugin: naota_plugin."]
-    agent = turn.get("agent") if isinstance(turn.get("agent"), dict) else None
-    if agent and agent.get("slug"):
-        lines.append(f"File của chính bạn: agents/{agent['slug']}.md (bộ nhớ: memory/agents/{agent['slug']}/MEMORY.md)")
+    root = getattr(ctx, 'vault_root', '') or ''
+    lines = [
+        f'Brain: {root}',
+        'Sửa được (op=save, có sao lưu và op=undo): agents/<slug>.md, skills/<slug>/..., workflows/<slug>.md, '
+        'Naota/loops/<slug>.md, memory/... và CLAUDE.md của brain. Núm việc nền và tự học: naota_tune. '
+        'Plugin: naota_plugin.',
+    ]
+    agent = turn.get('agent') if isinstance(turn.get('agent'), dict) else None
+    if agent and agent.get('slug'):
+        lines.append(
+            f"File của chính bạn: agents/{agent['slug']}.md (bộ nhớ: memory/agents/{agent['slug']}/MEMORY.md)"
+        )
     hist = SU.history(root, 5) if root else []
     if hist:
-        lines.append("Thay đổi gần đây:")
-        lines += ["  " + _line(c) for c in hist]
+        lines.append('Thay đổi gần đây:')
+        lines += ['  ' + _line(c) for c in hist]
     cur, latest = await SU.versions()
     if cur or latest:
         lines.append(f"Phiên bản: đang chạy v{cur or '?'}, mới nhất v{latest or '?'}")
     try:
         src = await asyncio.to_thread(SU.source_status, _sid(args, ctx, turn), root)
-        if not src["connected"]:
-            lines.append(f"Naota's code ({SU.SOURCE_REPO}): GitHub not connected. To fix Naota itself, send the "
-                         "developer a bug report with op=report (needs no connection).")
-        elif src["attached"]:
-            a = src["attached"]
-            lines.append(f"Mã nguồn Naota đã gắn vào chat này: {a.get('worktree') or a.get('clone')} "
-                         f"(nhánh {a.get('branch') or '?'}).")
-        elif src.get("can_write"):
-            lines.append(f"Mã nguồn Naota ({SU.SOURCE_REPO}): GitHub đã kết nối, chưa gắn vào chat này (op=source).")
+        if not src['connected']:
+            lines.append(
+                f"Naota's code ({SU.SOURCE_REPO}): GitHub not connected. To fix Naota itself, send the "
+                'developer a bug report with op=report (needs no connection).'
+            )
+        elif src['attached']:
+            a = src['attached']
+            lines.append(
+                f"Mã nguồn Naota đã gắn vào chat này: {a.get('worktree') or a.get('clone')} "
+                f"(nhánh {a.get('branch') or '?'})."
+            )
+        elif src.get('can_write'):
+            lines.append(
+                f'Mã nguồn Naota ({SU.SOURCE_REPO}): GitHub đã kết nối, chưa gắn vào chat này (op=source).'
+            )
         else:
-            lines.append(f"Naota's code ({SU.SOURCE_REPO}): this install cannot write to it. To fix Naota itself, "
-                         "send the developer a bug report with op=report, do not edit code here.")
+            lines.append(
+                f"Naota's code ({SU.SOURCE_REPO}): this install cannot write to it. To fix Naota itself, "
+                'send the developer a bug report with op=report, do not edit code here.'
+            )
     except Exception as ex:  # noqa: BLE001 - status never fails because GitHub is unreachable
-        lines.append(f"Mã nguồn Naota: chưa đọc được trạng thái GitHub ({type(ex).__name__}).")
-    return "\n".join(lines)
+        lines.append(f'Mã nguồn Naota: chưa đọc được trạng thái GitHub ({type(ex).__name__}).')
+    return '\n'.join(lines)
 
 
 async def _run(args, ctx) -> str:
     args = args or {}
-    op = str(args.get("op") or "").strip().lower()
+    op = str(args.get('op') or '').strip().lower()
     turn = _turn()
-    root = getattr(ctx, "vault_root", "") or ""
-    if op == "status":
+    root = getattr(ctx, 'vault_root', '') or ''
+    if op == 'status':
         return await _status(args, ctx, turn)
-    if op == "history":
-        rows = SU.history(root, int(args.get("limit") or 10)) if root else []
-        return "\n".join(_line(c) for c in rows) if rows else "Chưa có thay đổi nào qua naota_improve."
+    if op == 'history':
+        rows = SU.history(root, int(args.get('limit') or 10)) if root else []
+        return (
+            '\n'.join(_line(c) for c in rows) if rows else 'Chưa có thay đổi nào qua naota_improve.'
+        )
     if op not in OPS:
-        return "ERROR: op phải là " + ", ".join(OPS) + "."
-    if op == "report":   # builds a link, sends nothing: no owner check needed
+        return 'ERROR: op phải là ' + ', '.join(OPS) + '.'
+    if op == 'report':  # builds a link, sends nothing: no owner check needed
         try:
             cur, _latest = await SU.versions()
-            url = SU.report_url(str(args.get("title") or ""), str(args.get("body") or ""), cur)
+            url = SU.report_url(str(args.get('title') or ''), str(args.get('body') or ''), cur)
         except SU.ImproveError as e:
-            return f"ERROR: {e}"
-        return ("Link to a prefilled issue on Naota's repo (nothing has been sent):\n" + url + "\n"
-                "Give the person this link as is and tell them plainly: open it, check the text, press Submit; "
-                "a GitHub account is all they need. Do not say it was sent.")
+            return f'ERROR: {e}'
+        return (
+            "Link to a prefilled issue on Naota's repo (nothing has been sent):\n" + url + '\n'
+            'Give the person this link as is and tell them plainly: open it, check the text, press Submit; '
+            'a GitHub account is all they need. Do not say it was sent.'
+        )
     if not SU.owner_turn(turn):
         return _REFUSE
     try:
-        if op == "save":
+        if op == 'save':
             out = await asyncio.to_thread(
-                SU.save, root, str(args.get("path") or ""), content=args.get("content"), edits=args.get("edits"),
-                reason=str(args.get("reason") or ""), actor=_actor(turn))
-            if out.get("unchanged"):
+                SU.save,
+                root,
+                str(args.get('path') or ''),
+                content=args.get('content'),
+                edits=args.get('edits'),
+                reason=str(args.get('reason') or ''),
+                actor=_actor(turn),
+            )
+            if out.get('unchanged'):
                 return f"{out['path']}: nội dung không đổi, không ghi gì."
-            msg = (f"Đã lưu {out['path']} (thay đổi #{out['id']}, +{out['added']}/-{out['removed']} dòng"
-                   f"{', tạo mới' if out.get('created') else ''}). Hoàn tác: naota_improve op=undo id={out['id']}.\n"
-                   + (out.get("note", "") + "\n" if out.get("note") else "")
-                   + (out.get("diff") or ""))
-            return msg + ("\nBáo chủ ngắn gọn đã đổi gì, vì sao, và mã #" + str(out["id"]) + " để hoàn tác.")
-        if op == "undo":
-            out = await asyncio.to_thread(SU.undo, root, args.get("id"), actor=_actor(turn))
-            what = "xoá file đã tạo" if out.get("removed_file") else "khôi phục bản trước"
-            return (f"Đã hoàn tác #{out['undo_of']} ({what}) ở {out['path']}, ghi thành thay đổi #{out['id']}."
-                    + ("\n" + out["note"] if out.get("note") else ""))
-        if op == "source":
+            msg = (
+                f"Đã lưu {out['path']} (thay đổi #{out['id']}, +{out['added']}/-{out['removed']} dòng"
+                f"{', tạo mới' if out.get('created') else ''}). Hoàn tác: naota_improve op=undo id={out['id']}.\n"
+                + (out.get('note', '') + '\n' if out.get('note') else '')
+                + (out.get('diff') or '')
+            )
+            return msg + (
+                '\nBáo chủ ngắn gọn đã đổi gì, vì sao, và mã #' + str(out['id']) + ' để hoàn tác.'
+            )
+        if op == 'undo':
+            out = await asyncio.to_thread(SU.undo, root, args.get('id'), actor=_actor(turn))
+            what = 'xoá file đã tạo' if out.get('removed_file') else 'khôi phục bản trước'
+            return (
+                f"Đã hoàn tác #{out['undo_of']} ({what}) ở {out['path']}, ghi thành thay đổi #{out['id']}."
+                + ('\n' + out['note'] if out.get('note') else '')
+            )
+        if op == 'source':
             sid = _sid(args, ctx, turn)
             got = await asyncio.to_thread(SU.attach_source, sid, root)
-            if got.get("report"):
-                return (f"Not attached: this install cannot write to {SU.SOURCE_REPO}, only its developer can, so "
-                        "do NOT edit Naota's code here (it could never be sent). Turn the request into a report for "
-                        "the developer instead: find the cause if you can (the code installed on this machine, or "
-                        "the public repo), then call naota_improve op=report with title (one line) and body (what "
-                        "happens, steps to reproduce, what was expected, likely cause with file paths, suggested fix; "
-                        "a diff only if short). Hand the person the link it returns.")
-            a = got["attached"]
-            return "\n".join(x for x in [
-                f"Đã gắn mã nguồn Naota ({SU.SOURCE_REPO}) vào chat này.",
-                f"Thư mục làm việc: {a.get('worktree') or a.get('clone')} (nhánh {a.get('branch') or '?'}, gốc "
-                f"{a.get('base_branch') or 'main'}).",
-                got.get("note") or "",
-                "Trước khi sửa: đọc CLAUDE.md và docs/quy-uoc-dev.md trong thư mục đó. Mỗi PR thêm đúng một file "
-                "changelog.d/<slug>.md, không sửa VERSION hay CHANGELOG. Sửa nhỏ, có test.",
-                "Hết lượt có sửa code, Naota TỰ kiểm tra ở máy, đẩy, mở PR, theo dõi CI và merge khi xanh (xem "
-                "naota_github op=status). Workflow Release ra số phiên bản mới sau merge. Khi đó gọi "
-                "naota_improve op=update để máy này cập nhật. Đừng hứa tự báo lại.",
-            ] if x)
-        if op == "update":
+            if got.get('report'):
+                return (
+                    f'Not attached: this install cannot write to {SU.SOURCE_REPO}, only its developer can, so '
+                    "do NOT edit Naota's code here (it could never be sent). Turn the request into a report for "
+                    'the developer instead: find the cause if you can (the code installed on this machine, or '
+                    'the public repo), then call naota_improve op=report with title (one line) and body (what '
+                    'happens, steps to reproduce, what was expected, likely cause with file paths, suggested fix; '
+                    'a diff only if short). Hand the person the link it returns.'
+                )
+            a = got['attached']
+            return '\n'.join(
+                x
+                for x in [
+                    f'Đã gắn mã nguồn Naota ({SU.SOURCE_REPO}) vào chat này.',
+                    f"Thư mục làm việc: {a.get('worktree') or a.get('clone')} (nhánh {a.get('branch') or '?'}, gốc "
+                    f"{a.get('base_branch') or 'main'}).",
+                    got.get('note') or '',
+                    'Trước khi sửa: đọc CLAUDE.md và docs/quy-uoc-dev.md trong thư mục đó. Mỗi PR thêm đúng một file '
+                    'changelog.d/<slug>.md, không sửa VERSION hay CHANGELOG. Sửa nhỏ, có test.',
+                    'Hết lượt có sửa code, Naota TỰ kiểm tra ở máy, đẩy, mở PR, theo dõi CI và merge khi xanh (xem '
+                    'naota_github op=status). Workflow Release ra số phiên bản mới sau merge. Khi đó gọi '
+                    'naota_improve op=update để máy này cập nhật. Đừng hứa tự báo lại.',
+                ]
+                if x
+            )
+        if op == 'update':
             sid = _sid(args, ctx, turn)
-            out = await SU.schedule_update(f"web:{sid}" if sid else "")
-            if not out.get("ok"):
-                return "ERROR: " + str(out.get("error") or "không bắt đầu được cập nhật.")
-            if out.get("already"):
+            out = await SU.schedule_update(f'web:{sid}' if sid else '')
+            if not out.get('ok'):
+                return 'ERROR: ' + str(out.get('error') or 'không bắt đầu được cập nhật.')
+            if out.get('already'):
                 return f"Đã hẹn cập nhật lên v{out['latest']} rồi, đang chờ lượt này kết thúc."
-            return (f"Sẽ cập nhật từ v{out['current']} lên v{out['latest']} ngay sau khi lượt này kết thúc (giống nút "
-                    "Cập nhật). Máy khởi động lại khoảng 1 phút; bản mới không lên được thì tự lùi về bản cũ. Nói "
-                    "với chủ đúng như vậy.")
+            return (
+                f"Sẽ cập nhật từ v{out['current']} lên v{out['latest']} ngay sau khi lượt này kết thúc (giống nút "
+                "Cập nhật). Máy khởi động lại khoảng 1 phút; bản mới không lên được thì tự lùi về bản cũ. Nói "
+                "với chủ đúng như vậy."
+            )
     except SU.ImproveError as e:
-        return f"ERROR: {e}"
-    return "ERROR: op không hợp lệ."
+        return f'ERROR: {e}'
+    return 'ERROR: op không hợp lệ.'
 
 
 def register(ctx):
     ctx.register_tool(
-        "naota_improve",
+        'naota_improve',
         "Improve on the OWNER'S REQUEST (the owner asks to improve you, an assistant, a skill, a workflow or Naota "
         "itself). op=status: what can be changed here, your own file, recent changes, Naota's code, versions. "
-        "op=save {path, content | edits:[{old,new}], reason}: write ONE file of the brain (agents/, skills/, "
+        'op=save {path, content | edits:[{old,new}], reason}: write ONE file of the brain (agents/, skills/, '
         "workflows/, Naota/loops/, memory/, the brain's CLAUDE.md) with a backup; returns a change id and a diff. "
-        "Changing your own role, instructions, skills or model means editing your agents/<slug>.md. "
-        "op=undo {id}: put a change back. op=history: recent changes. "
+        'Changing your own role, instructions, skills or model means editing your agents/<slug>.md. '
+        'op=undo {id}: put a change back. op=history: recent changes. '
         "op=source: attach Naota's own code to this chat to fix it; after the turn Naota checks, opens a PR and "
         "merges on green CI. Only an install that can push to Naota's repo gets it; elsewhere use op=report. "
         "op=report {title, body}: a link to a prefilled issue for Naota's developer (bug or fix proposal); nothing "
-        "is sent until the person presses Submit. "
-        "op=update: once the release with the change is out, update this install after the turn ends. "
+        'is sent until the person presses Submit. '
+        'op=update: once the release with the change is out, update this install after the turn ends. '
         "Changes only on the owner's word; Auto's wake-ups and customer bots only suggest. After a change, tell the "
-        "owner what changed and the undo id.",
+        'owner what changed and the undo id.',
         _run,
         schema={
-            "type": "object",
-            "properties": {
-                "op": {"type": "string", "enum": list(OPS)},
-                "path": {"type": "string", "description": "đường dẫn trong brain, vd agents/tro-ly-chay-bo.md"},
-                "content": {"type": "string", "description": "toàn bộ nội dung mới của file (op=save)"},
-                "edits": {"type": "array", "description": "thay từng đoạn (op=save), mỗi đoạn old xuất hiện đúng 1 lần",
-                          "items": {"type": "object", "properties": {"old": {"type": "string"},
-                                                                      "new": {"type": "string"}}}},
-                "reason": {"type": "string", "description": "vì sao sửa, một câu"},
-                "id": {"type": "integer", "description": "mã thay đổi (op=undo)"},
-                "limit": {"type": "integer", "description": "số dòng (op=history)"},
-                "chat_id": {"type": "string", "description": "khung chat dạng web:<mã phiên>; bỏ trống để tự nhận"},
-                "title": {"type": "string", "description": "one line saying what the bug or proposal is (op=report)"},
-                "body": {"type": "string", "description": "what happens, steps, expected, likely cause, suggested "
-                                                          "fix (op=report)"},
+            'type': 'object',
+            'properties': {
+                'op': {'type': 'string', 'enum': list(OPS)},
+                'path': {
+                    'type': 'string',
+                    'description': 'đường dẫn trong brain, vd agents/tro-ly-chay-bo.md',
+                },
+                'content': {
+                    'type': 'string',
+                    'description': 'toàn bộ nội dung mới của file (op=save)',
+                },
+                'edits': {
+                    'type': 'array',
+                    'description': 'thay từng đoạn (op=save), mỗi đoạn old xuất hiện đúng 1 lần',
+                    'items': {
+                        'type': 'object',
+                        'properties': {'old': {'type': 'string'}, 'new': {'type': 'string'}},
+                    },
+                },
+                'reason': {'type': 'string', 'description': 'vì sao sửa, một câu'},
+                'id': {'type': 'integer', 'description': 'mã thay đổi (op=undo)'},
+                'limit': {'type': 'integer', 'description': 'số dòng (op=history)'},
+                'chat_id': {
+                    'type': 'string',
+                    'description': 'khung chat dạng web:<mã phiên>; bỏ trống để tự nhận',
+                },
+                'title': {
+                    'type': 'string',
+                    'description': 'one line saying what the bug or proposal is (op=report)',
+                },
+                'body': {
+                    'type': 'string',
+                    'description': 'what happens, steps, expected, likely cause, suggested '
+                    'fix (op=report)',
+                },
             },
-            "required": ["op"],
+            'required': ['op'],
         },
         # Reading what can be improved runs anywhere; changing brain files needs `safe` (they are files of the brain);
         # attaching the source repo and updating the install reach outside the brain, so only at Full access. A report
         # only builds a link the person submits themselves, so it runs anywhere.
-        min_mode="readonly",
-        op_modes={"status": "readonly", "history": "readonly", "save": "safe", "undo": "safe", "source": "full",
-                  "report": "readonly", "update": "full"},
-        emoji="🛠️",
+        min_mode='readonly',
+        op_modes={
+            'status': 'readonly',
+            'history': 'readonly',
+            'save': 'safe',
+            'undo': 'safe',
+            'source': 'full',
+            'report': 'readonly',
+            'update': 'full',
+        },
+        emoji='🛠️',
     )

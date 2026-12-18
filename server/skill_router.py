@@ -20,6 +20,7 @@ Module này cũng sở hữu TRẦN MÔ TẢ (SKILL_DESC_MAX / SKILL_SUMMARY_MAX
 tự cắt một kiểu (60 ở hub, 100 ở system prompt, 140 ở fallback) nên người viết skill không
 biết mình bị chấm theo thước nào.
 """
+
 from __future__ import annotations
 
 import re
@@ -35,14 +36,14 @@ import fastyaml
 from skill_asset_io import open_skill_source
 
 # slug 1 đoạn an toàn (không '/', không '..') → chống path traversal khi join base/slug
-_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_SLUG_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
 
 # Khoá frontmatter theo ngôn ngữ: `description_en`, `name_en`, ... Chỉ 2 ký tự mã ngôn ngữ,
 # cùng dạng chuẩn hoá với lang_registry.chuan_hoa (vi/en/th...).
-_KHOA_NGON_NGU_RE = re.compile(r"^(name|description)_([a-z]{2})$")
+_KHOA_NGON_NGU_RE = re.compile(r'^(name|description)_([a-z]{2})$')
 
 # Thứ tự ưu tiên đọc: canonical trước, rồi các fallback (canonical "thắng" khi trùng slug).
-_READ_BASES = ("skills", ".claude/skills", ".agents")
+_READ_BASES = ('skills', '.claude/skills', '.agents')
 
 # Longest description a skill may have: 1,024 characters, the Agent Skills standard. Skills imported
 # from Anthropic or any other store are written to it, and the old cap of 150 cut up to 85% of them.
@@ -68,12 +69,12 @@ SKILL_LIST_CHAR_BUDGET = 4000
 # Cụm mở đầu sáo rỗng: mọi skill đều mở y hệt nhau nên nó đốt ngân sách ký tự mà không
 # phân biệt được skill nào với skill nào. Cấm ở chỗ ghi.
 _DESC_BOILERPLATE_RE = re.compile(
-    r"^\s*(kích\s+hoạt\s+khi"
-    r"|sử\s+dụng\s+skill\s+này\s+khi"
-    r"|dùng\s+skill\s+này\s+khi"
-    r"|skill\s+này\s+(dùng|được\s+dùng)"
-    r"|use\s+this\s+skill\s+when"
-    r"|activate\s+when)",
+    r'^\s*(kích\s+hoạt\s+khi'
+    r'|sử\s+dụng\s+skill\s+này\s+khi'
+    r'|dùng\s+skill\s+này\s+khi'
+    r'|skill\s+này\s+(dùng|được\s+dùng)'
+    r'|use\s+this\s+skill\s+when'
+    r'|activate\s+when)',
     re.I,
 )
 
@@ -81,30 +82,33 @@ _DESC_BOILERPLATE_RE = re.compile(
 def validate_description(desc) -> Optional[str]:
     """None = hợp lệ. Chuỗi = lý do từ chối (tiếng Việt, hiện thẳng cho user).
     Hàm THUẦN (không I/O) nên vẫn đúng hợp đồng read-only của module."""
-    d = (desc or "").strip()
+    d = (desc or '').strip()
     if not d:
-        return None    # rỗng là hợp lệ: POST /skills có body-fallback lo
-    import localefmt   # lười: module này giữ import mức module ở stdlib + fastyaml
+        return None  # rỗng là hợp lệ: POST /skills có body-fallback lo
+    import localefmt  # lười: module này giữ import mức module ở stdlib + fastyaml
+
     if len(d) > SKILL_DESC_MAX:
         return localefmt.chu(
-            f"description dài {len(d)} ký tự, vượt trần {SKILL_DESC_MAX} (chuẩn Agent Skills). "
-            f"Naota chỉ đọc {SKILL_DESC_MAX} ký tự đầu để tìm skill, phần dư bị bỏ qua. Rút gọn, "
+            f'description dài {len(d)} ký tự, vượt trần {SKILL_DESC_MAX} (chuẩn Agent Skills). '
+            f'Naota chỉ đọc {SKILL_DESC_MAX} ký tự đầu để tìm skill, phần dư bị bỏ qua. Rút gọn, '
             "đưa ví dụ chi tiết xuống mục '## Khi nào dùng' trong thân file.",
-            f"description is {len(d)} characters, over the {SKILL_DESC_MAX} limit (the Agent Skills "
-            f"standard). Naota reads only the first {SKILL_DESC_MAX} characters to find a skill, so the "
-            "rest is ignored. Shorten it and move detailed examples into a '## When to use' section in the body.")
+            f'description is {len(d)} characters, over the {SKILL_DESC_MAX} limit (the Agent Skills '
+            f'standard). Naota reads only the first {SKILL_DESC_MAX} characters to find a skill, so the '
+            "rest is ignored. Shorten it and move detailed examples into a '## When to use' section in the body.",
+        )
     if _DESC_BOILERPLATE_RE.match(d):
         return localefmt.chu(
             "description mở đầu bằng cụm sáo rỗng (vd 'Kích hoạt khi ...'). Mọi skill "
-            "đều mở như vậy nên nó đốt ngân sách mà không phân biệt gì. Nêu thẳng "
+            'đều mở như vậy nên nó đốt ngân sách mà không phân biệt gì. Nêu thẳng '
             "năng lực, vd 'Tóm tắt biên bản họp thành danh sách việc cần làm.'",
             "description opens with filler (e.g. 'Activates when ...'). Every skill "
-            "opens that way, so it burns the budget without telling skills apart. State the "
-            "capability directly, e.g. 'Summarize meeting minutes into a list of action items.'")
+            'opens that way, so it burns the budget without telling skills apart. State the '
+            "capability directly, e.g. 'Summarize meeting minutes into a list of action items.'",
+        )
     return None
 
 
-def theo_ngon_ngu(meta: dict, khoa: str, lang: str = "") -> str:
+def theo_ngon_ngu(meta: dict, khoa: str, lang: str = '') -> str:
     """Giá trị của `khoa` trong frontmatter, ưu tiên bản đúng ngôn ngữ.
 
     `description_en` khi đang trả lời tiếng Anh, ngược lại `description` gốc. Thiếu bản dịch
@@ -115,23 +119,23 @@ def theo_ngon_ngu(meta: dict, khoa: str, lang: str = "") -> str:
     nó Naota vẫn chạy đúng, chỉ là danh sách skill hiện chữ Việt.
     """
     if not isinstance(meta, dict):
-        return ""
-    lang = str(lang or "").strip().lower()[:2]
+        return ''
+    lang = str(lang or '').strip().lower()[:2]
     if lang:
-        v = meta.get(f"{khoa}_{lang}")
+        v = meta.get(f'{khoa}_{lang}')
         if isinstance(v, str) and v.strip():
             return v.strip()
     v = meta.get(khoa)
-    return v.strip() if isinstance(v, str) else ""
+    return v.strip() if isinstance(v, str) else ''
 
 
 def la_khoa_ngon_ngu(khoa) -> bool:
     """True nếu đây là khoá bản dịch (`description_en`, `name_th`...). Dùng ở chỗ GHI để giữ
     lại key mà form không gửi lên."""
-    return bool(_KHOA_NGON_NGU_RE.match(str(khoa or "")))
+    return bool(_KHOA_NGON_NGU_RE.match(str(khoa or '')))
 
 
-def ban_dich(meta: dict, khoa: str = "description") -> dict:
+def ban_dich(meta: dict, khoa: str = 'description') -> dict:
     """{mã ngôn ngữ: giá trị} của mọi bản dịch có trong frontmatter. Dùng cho test canary và
     cho chỗ GHI (giữ lại key phụ thay vì xoá trắng)."""
     out = {}
@@ -148,17 +152,17 @@ def skills_base(root, canonical: bool = True) -> Path:
     """Thư mục skill trong brain. canonical=True → <root>/skills (nơi ghi chuẩn);
     canonical=False → <root>/.claude/skills (bản mirror cho Claude native + legacy)."""
     root = Path(root)
-    return root / "skills" if canonical else root / ".claude" / "skills"
+    return root / 'skills' if canonical else root / '.claude' / 'skills'
 
 
 def mirror_base(root) -> Path:
     """Nơi đặt bản mirror để Claude Code nạp native ở ngữ cảnh cwd=brain."""
-    return Path(root) / ".claude" / "skills"
+    return Path(root) / '.claude' / 'skills'
 
 
 def valid_slug(slug: str) -> bool:
-    slug = str(slug or "").strip()
-    return bool(slug) and ".." not in slug and bool(_SLUG_RE.match(slug))
+    slug = str(slug or '').strip()
+    return bool(slug) and '..' not in slug and bool(_SLUG_RE.match(slug))
 
 
 # Slug của năng lực là MỘT FILE .md phẳng (trợ lý, quy trình). Khác thư mục skill (luôn ASCII), các file
@@ -166,12 +170,12 @@ def valid_slug(slug: str) -> bool:
 # vậy ("người-giải-thích.md"). `valid_slug` chỉ nhận A-Z0-9 nên mở Cài đặt của mọi trợ lý tên có dấu
 # đều báo "Không tải được trợ lý này" (lỗi đã gặp). Ở đây nhận chữ cái mọi thứ tiếng (\w
 # Unicode) nhưng vẫn đúng MỘT đoạn tên: không `/`, `\`, `:`, không `..`, nên không thoát khỏi thư mục.
-_FILE_SLUG_RE = re.compile(r"^[^\W_][\w.-]{0,99}$")
+_FILE_SLUG_RE = re.compile(r'^[^\W_][\w.-]{0,99}$')
 
 
 def valid_file_slug(slug: str) -> bool:
-    slug = unicodedata.normalize("NFC", str(slug or "").strip())
-    return bool(slug) and ".." not in slug and bool(_FILE_SLUG_RE.match(slug))
+    slug = unicodedata.normalize('NFC', str(slug or '').strip())
+    return bool(slug) and '..' not in slug and bool(_FILE_SLUG_RE.match(slug))
 
 
 def resolve_skill_file(root, slug: str) -> Optional[Path]:
@@ -183,9 +187,9 @@ def resolve_skill_file(root, slug: str) -> Optional[Path]:
     slug = str(slug).strip()
     root = Path(root)
     for base in _READ_BASES:
-        f = root / base / slug / "SKILL.md"
+        f = root / base / slug / 'SKILL.md'
         try:
-            if (root / base / ".disabled" / slug / "SKILL.md").is_file():
+            if (root / base / '.disabled' / slug / 'SKILL.md').is_file():
                 return None
             if f.is_file():
                 return f
@@ -200,6 +204,7 @@ SKILL_ASSET_MAX_BYTES = 1024 * 1024
 @dataclass(frozen=True)
 class SkillAsset:
     """One stable ordinary read, not an improvement grant or a whole-task pin."""
+
     slug: str
     relative_path: str
     content: bytes
@@ -209,14 +214,18 @@ class SkillAsset:
     @property
     def text(self) -> str:
         # Preserve ordinary read_text(errors='replace') and universal-newline behavior.
-        return self.content.decode('utf-8', errors='replace').replace('\r\n', '\n').replace('\r', '\n')
+        return (
+            self.content.decode('utf-8', errors='replace').replace('\r\n', '\n').replace('\r', '\n')
+        )
 
 
 def _skill_stamp(info) -> tuple:
     return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns)
 
 
-def read_skill_asset(root, slug: str, max_bytes: int = SKILL_ASSET_MAX_BYTES) -> Optional[SkillAsset]:
+def read_skill_asset(
+    root, slug: str, max_bytes: int = SKILL_ASSET_MAX_BYTES
+) -> Optional[SkillAsset]:
     """Read enabled source once; refuse drift, external links and unbounded content."""
     if type(max_bytes) is not int or not 0 < max_bytes <= SKILL_ASSET_MAX_BYTES:
         return None
@@ -235,18 +244,26 @@ def read_skill_asset(root, slug: str, max_bytes: int = SKILL_ASSET_MAX_BYTES) ->
             raw = handle.read(max_bytes + 1)
             finished = os.fstat(handle.fileno())
         after = path.stat()
-        if (len(raw) > max_bytes or len(raw) != before.st_size
-                or _skill_stamp(before) != _skill_stamp(opened)
-                or _skill_stamp(opened) != _skill_stamp(finished)
-                or _skill_stamp(finished) != _skill_stamp(after)
-                # Windows path-stat/fstat can expose different meanings of ctime.
-                or before.st_ctime_ns != after.st_ctime_ns
-                or opened.st_ctime_ns != finished.st_ctime_ns
-                or selected.resolve(strict=True) != path
-                or resolve_skill_file(root, slug) != selected):
+        if (
+            len(raw) > max_bytes
+            or len(raw) != before.st_size
+            or _skill_stamp(before) != _skill_stamp(opened)
+            or _skill_stamp(opened) != _skill_stamp(finished)
+            or _skill_stamp(finished) != _skill_stamp(after)
+            # Windows path-stat/fstat can expose different meanings of ctime.
+            or before.st_ctime_ns != after.st_ctime_ns
+            or opened.st_ctime_ns != finished.st_ctime_ns
+            or selected.resolve(strict=True) != path
+            or resolve_skill_file(root, slug) != selected
+        ):
             return None
-        return SkillAsset(str(slug).strip(), relative, raw, hashlib.sha256(raw).hexdigest(),
-                          _frontmatter_header(raw[:16384])[1])
+        return SkillAsset(
+            str(slug).strip(),
+            relative,
+            raw,
+            hashlib.sha256(raw).hexdigest(),
+            _frontmatter_header(raw[:16384])[1],
+        )
     except (OSError, ValueError, RuntimeError):
         return None
 
@@ -260,56 +277,59 @@ def split_frontmatter(text: str):
         except Exception:
             meta = {}
         return (meta if isinstance(meta, dict) else {}), parts[1]
-    return {}, (text or "")
+    return {}, (text or '')
 
 
 def read_frontmatter_only(smd: Path, max_bytes: int = 16384) -> tuple[dict, str]:
     """Read only the bounded YAML header. Phase 8 discovery must never ingest body text."""
     try:
-        with smd.open("rb") as fh:
+        with smd.open('rb') as fh:
             raw = fh.read(max(512, int(max_bytes)))
     except OSError:
-        return {}, ""
+        return {}, ''
     return _frontmatter_header(raw)
 
 
 def _frontmatter_header(raw: bytes) -> tuple[dict, str]:
-    if not raw.startswith(b"---"):
-        return {}, ""
-    end = raw.find(b"\n---", 3)
+    if not raw.startswith(b'---'):
+        return {}, ''
+    end = raw.find(b'\n---', 3)
     if end < 0:
-        return {}, ""
-    header = raw[3:end].decode("utf-8", errors="replace")
+        return {}, ''
+    header = raw[3:end].decode('utf-8', errors='replace')
     try:
         meta = fastyaml.safe_load(header) or {}
     except Exception:
         meta = {}
     return (meta if isinstance(meta, dict) else {}), hashlib.sha256(
-        header.encode("utf-8", errors="replace")
+        header.encode('utf-8', errors='replace')
     ).hexdigest()
 
 
-def _meta_of(smd: Path, lang: str = "") -> dict:
+def _meta_of(smd: Path, lang: str = '') -> dict:
     """Bóc {name, description, group} từ 1 file SKILL.md (description rỗng → lấy dòng đầu body).
     lang: chọn bản `description_<lang>` / `name_<lang>` nếu skill có, rơi về bản gốc nếu không."""
     try:
-        text = smd.read_text(encoding="utf-8", errors="replace")
+        text = smd.read_text(encoding='utf-8', errors='replace')
     except OSError:
-        return {"name": smd.parent.name, "description": "", "group": "Chung"}
+        return {'name': smd.parent.name, 'description': '', 'group': 'Chung'}
     meta, body = split_frontmatter(text)
-    body = (body or "").strip()
-    desc = theo_ngon_ngu(meta, "description", lang) or (
-        body.split("\n")[0][:SKILL_SUMMARY_MAX] if body else "")
-    return {"name": theo_ngon_ngu(meta, "name", lang) or smd.parent.name,
-            "description": desc,
-            "group": meta.get("group") or "Chung"}
+    body = (body or '').strip()
+    desc = theo_ngon_ngu(meta, 'description', lang) or (
+        body.split('\n')[0][:SKILL_SUMMARY_MAX] if body else ''
+    )
+    return {
+        'name': theo_ngon_ngu(meta, 'name', lang) or smd.parent.name,
+        'description': desc,
+        'group': meta.get('group') or 'Chung',
+    }
 
 
 def _iter_skill_dirs(base: Path):
     """Yield các thư mục skill (có SKILL.md) trong base, bỏ .disabled."""
     try:
         for d in sorted(base.iterdir()):
-            if d.is_dir() and d.name != ".disabled" and (d / "SKILL.md").is_file():
+            if d.is_dir() and d.name != '.disabled' and (d / 'SKILL.md').is_file():
                 yield d
     except OSError:
         return
@@ -320,18 +340,26 @@ def _task_metadata(root, lang):
     from improvement_task_skill_scope import current, ScopeUnavailable
     from improvement_blobs import AssetUnavailable
     import sqlite3
+
     try:
         scope = current(root)
         if scope is None:
             return None
-        return [{**row, 'enabled': True, 'source': str(Path(row['relative_path']).parent.parent),
-                 'path': str(scope.root / row['relative_path'])} for row in scope.manifests(lang)]
+        return [
+            {
+                **row,
+                'enabled': True,
+                'source': str(Path(row['relative_path']).parent.parent),
+                'path': str(scope.root / row['relative_path']),
+            }
+            for row in scope.manifests(lang)
+        ]
     except (ScopeUnavailable, AssetUnavailable, OSError, sqlite3.Error):
         # An unavailable bound task must not restart mutable disk discovery.
         return []
 
 
-def list_skills(root, lang: str = "") -> list:
+def list_skills(root, lang: str = '') -> list:
     """Mọi skill trong brain (bật + tắt), de-dup theo slug (canonical thắng - kể cả trạng thái
     bật/tắt). Mỗi item: {slug, name, description, group, enabled, source, path}.
     lang: ngôn ngữ hiển thị/định tuyến (xem theo_ngon_ngu). Rỗng = bản gốc trong file."""
@@ -346,32 +374,41 @@ def list_skills(root, lang: str = "") -> list:
         if slug in seen:
             return
         seen.add(slug)
-        m = _meta_of(d / "SKILL.md", lang)
-        out.append({"slug": slug, "name": m["name"], "description": m["description"],
-                    "group": m["group"], "enabled": enabled, "source": source,
-                    "path": str(d / "SKILL.md")})
+        m = _meta_of(d / 'SKILL.md', lang)
+        out.append(
+            {
+                'slug': slug,
+                'name': m['name'],
+                'description': m['description'],
+                'group': m['group'],
+                'enabled': enabled,
+                'source': source,
+                'path': str(d / 'SKILL.md'),
+            }
+        )
 
     def scan_base(base_rel: str):
         base = root / base_rel
-        for d in _iter_skill_dirs(base):        # BẬT
+        for d in _iter_skill_dirs(base):  # BẬT
             try:
-                if (base / ".disabled" / d.name / "SKILL.md").is_file():
+                if (base / '.disabled' / d.name / 'SKILL.md').is_file():
                     continue
             except OSError:
                 continue
             add(d, base_rel, True)
-        dis = base / ".disabled"                # TẮT
+        dis = base / '.disabled'  # TẮT
         try:
             if dis.is_dir():
-                for d in sorted(p for p in dis.iterdir()
-                                if p.is_dir() and (p / "SKILL.md").is_file()):
+                for d in sorted(
+                    p for p in dis.iterdir() if p.is_dir() and (p / 'SKILL.md').is_file()
+                ):
                     add(d, base_rel, False)
         except OSError:
             pass
 
-    scan_base("skills")           # canonical: quyết định trạng thái, thắng mọi fallback
-    scan_base(".claude/skills")   # legacy / mirror
-    scan_base(".agents")         # legacy: same on/off state as manifests and the body loader
+    scan_base('skills')  # canonical: quyết định trạng thái, thắng mọi fallback
+    scan_base('.claude/skills')  # legacy / mirror
+    scan_base('.agents')  # legacy: same on/off state as manifests and the body loader
     return out
 
 
@@ -391,6 +428,7 @@ def xep_theo_uu_tien(metas: list, root=None) -> list:
     """
     try:
         import skill_usage
+
         dem = skill_usage.read_usage(root) if root else {}
     except Exception:
         dem = {}
@@ -398,19 +436,19 @@ def xep_theo_uu_tien(metas: list, root=None) -> list:
         dem = {}
 
     def khoa(s):
-        rec = dem.get(s.get("slug") or "")
+        rec = dem.get(s.get('slug') or '')
         rec = rec if isinstance(rec, dict) else {}
         try:
-            lan = int(rec.get("use_count") or 0)
+            lan = int(rec.get('use_count') or 0)
         except (TypeError, ValueError):
             lan = 0
         try:
-            gan = float(rec.get("last_used_at") or 0)
+            gan = float(rec.get('last_used_at') or 0)
         except (TypeError, ValueError):
             gan = 0.0
         # Âm để sắp xếp giảm dần; slug đi cuối làm khoá phá hoà, giữ thứ tự ổn định giữa
         # hai lần chạy (một danh sách nhảy loạn mỗi lượt là ác mộng khi đi tìm lỗi).
-        return (0 if rec.get("pinned") else 1, -lan, -gan, str(s.get("slug") or ""))
+        return (0 if rec.get('pinned') else 1, -lan, -gan, str(s.get('slug') or ''))
 
     try:
         return sorted(metas, key=khoa)
@@ -430,7 +468,7 @@ def cat_theo_ngan_sach(metas: list, so_max: int = None, ngan_sach: int = None) -
     for s in metas:
         if len(giu) >= so_max:
             break
-        desc = (s.get("description") or "").replace("\n", " ")[:SKILL_DESC_MAX]
+        desc = (s.get('description') or '').replace('\n', ' ')[:SKILL_DESC_MAX]
         dong = len(f"- {s.get('slug', '')} ({s.get('name', '')}): {desc}") + 1
         # Luôn giữ ÍT NHẤT một mục: ngân sách nhỏ tới đâu cũng không được trả về danh sách
         # rỗng rồi để Naota tự khai là mình không có skill nào - câu đó sai, và sai theo
@@ -442,25 +480,26 @@ def cat_theo_ngan_sach(metas: list, so_max: int = None, ngan_sach: int = None) -
     return giu, len(metas) - len(giu)
 
 
-def list_enabled_meta(root, lang: str = "") -> list:
+def list_enabled_meta(root, lang: str = '') -> list:
     """Chỉ các skill đang BẬT (dùng để bơm router vào system prompt + mô tả tool naota_use_skill)."""
     task_metadata = _task_metadata(root, lang)
     if task_metadata is not None:
         return task_metadata
-    return [s for s in list_skills(root, lang) if s.get("enabled")]
+    return [s for s in list_skills(root, lang) if s.get('enabled')]
 
 
-def list_skill_manifests(root, lang: str = "") -> list:
+def list_skill_manifests(root, lang: str = '') -> list:
     """Enabled SkillSource manifests. Only frontmatter and relative path are exposed."""
     root = Path(root)
     out, seen = [], set()
     for base_rel in _READ_BASES:
         base = root / base_rel
-        disabled = base / ".disabled"
+        disabled = base / '.disabled'
         try:
             # A disabled canonical skill must also shadow an enabled legacy mirror.
-            seen.update(d.name for d in disabled.iterdir()
-                        if d.is_dir() and (d / "SKILL.md").is_file())
+            seen.update(
+                d.name for d in disabled.iterdir() if d.is_dir() and (d / 'SKILL.md').is_file()
+            )
         except OSError:
             pass
         for directory in _iter_skill_dirs(base):
@@ -468,21 +507,23 @@ def list_skill_manifests(root, lang: str = "") -> list:
             if slug in seen:
                 continue
             seen.add(slug)
-            path = directory / "SKILL.md"
+            path = directory / 'SKILL.md'
             meta, fm_hash = read_frontmatter_only(path)
             try:
                 relative = path.resolve().relative_to(root.resolve()).as_posix()
             except (OSError, ValueError):
                 continue
-            out.append({
-                "slug": slug,
-                "name": theo_ngon_ngu(meta, "name", lang) or slug,
-                "description": theo_ngon_ngu(meta, "description", lang)[:SKILL_DESC_MAX],
-                "group": str(meta.get("group") or "Chung"),
-                "relative_path": relative,
-                "frontmatter_hash": fm_hash,
-            })
-    return sorted(out, key=lambda x: x["slug"])
+            out.append(
+                {
+                    'slug': slug,
+                    'name': theo_ngon_ngu(meta, 'name', lang) or slug,
+                    'description': theo_ngon_ngu(meta, 'description', lang)[:SKILL_DESC_MAX],
+                    'group': str(meta.get('group') or 'Chung'),
+                    'relative_path': relative,
+                    'frontmatter_hash': fm_hash,
+                }
+            )
+    return sorted(out, key=lambda x: x['slug'])
 
 
 def skill_manifest_signature(root) -> tuple:
@@ -493,13 +534,14 @@ def skill_manifest_signature(root) -> tuple:
         base = root / base_rel
         candidates = list(_iter_skill_dirs(base))
         try:
-            disabled = base / ".disabled"
-            candidates.extend(d for d in disabled.iterdir()
-                              if d.is_dir() and (d / "SKILL.md").is_file())
+            disabled = base / '.disabled'
+            candidates.extend(
+                d for d in disabled.iterdir() if d.is_dir() and (d / 'SKILL.md').is_file()
+            )
         except OSError:
             pass
         for directory in candidates:
-            path = directory / "SKILL.md"
+            path = directory / 'SKILL.md'
             try:
                 stat = path.stat()
                 relative = path.resolve().relative_to(root.resolve()).as_posix()
@@ -510,4 +552,4 @@ def skill_manifest_signature(root) -> tuple:
 
 
 def enabled_slugs(root) -> list:
-    return [s["slug"] for s in list_enabled_meta(root)]
+    return [s['slug'] for s in list_enabled_meta(root)]

@@ -9,6 +9,7 @@ Ranh giới: file này KHÔNG biết gì về HTTP, endpoint hay khuôn JSON c�
 nào. Mỗi lớp kênh tự lo `_send`, `_handle_turn`, `_loop` và cách bóc tin đến; đổi lại nó
 được dùng chung phần trên.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -21,25 +22,32 @@ import localefmt
 import steer_inbox
 
 # ---- Dòng vết công cụ ----------------------------------------------------------------
-MAX_VET_TOOL = 6        # số tên công cụ hiện trên dòng vết, dư thì gộp thành "+n"
+MAX_VET_TOOL = 6  # số tên công cụ hiện trên dòng vết, dư thì gộp thành "+n"
 # Tên công cụ nằm trong các chuỗi tiến trình do main.py bắn ra: "⚙ Đang gọi: X",
 # "⚙ Đang gọi công cụ: X", "⚙ Đang dùng công cụ: X". Bắt chung một khuôn để thêm engine mới
 # không phải sửa ở đây.
-RE_TEN_TOOL = re.compile(r"^⚙[^:]*:\s*(.+)$")
+RE_TEN_TOOL = re.compile(r'^⚙[^:]*:\s*(.+)$')
 
 
-MAX_TEN_TOOL = 40       # một tên trên dòng vết; dài hơn là đã lọt thứ không phải tên
+MAX_TEN_TOOL = 40  # một tên trên dòng vết; dài hơn là đã lọt thứ không phải tên
 
 # Loại việc → nhãn người đọc được. Cùng họ tên với LOAI trong dashboard/chat-steps.js.
 _NHAN_LOAI = (
-    (re.compile(r"^(bash|shell|command_execution|local_shell_call|run_shell_command|"
-                r"run_terminal_command|run_command|exec)$"), "Chạy lệnh"),
-    (re.compile(r"^(websearch|web_search|web_search_call|google_search|search_web)$"),
-     "Tìm trên web"),
-    (re.compile(r"^(webfetch|web_fetch|read_url_content|fetch_url)$"), "Đọc web"),
+    (
+        re.compile(
+            r'^(bash|shell|command_execution|local_shell_call|run_shell_command|'
+            r'run_terminal_command|run_command|exec)$'
+        ),
+        'Chạy lệnh',
+    ),
+    (
+        re.compile(r'^(websearch|web_search|web_search_call|google_search|search_web)$'),
+        'Tìm trên web',
+    ),
+    (re.compile(r'^(webfetch|web_fetch|read_url_content|fetch_url)$'), 'Đọc web'),
 )
 # Thứ trông như CÂU LỆNH chứ không phải tên công cụ: có khoảng trắng, hoặc là đường dẫn.
-_GIONG_LENH = re.compile(r"\s|^[/\\~.]")
+_GIONG_LENH = re.compile(r'\s|^[/\\~.]')
 
 
 def nhan_ngan(ten) -> str:
@@ -49,25 +57,25 @@ def nhan_ngan(ten) -> str:
     `/bin/sh -lc "sed -n '1,260p' skills/..."` vì Codex lấy câu lệnh làm tên. Dòng vết nằm lại
     vĩnh viễn trong chat nên chỉ được chứa TÊN việc; lệnh cụ thể không phải việc của nó.
     Tên thường (pos_statistics, Read) giữ nguyên, tên MCP bỏ tiền tố máy chủ."""
-    t = str(ten or "").strip().strip("`").strip()
+    t = str(ten or '').strip().strip('`').strip()
     if not t:
-        return ""
-    m = re.match(r"^mcp__.+?__(.+)$", t)
+        return ''
+    m = re.match(r'^mcp__.+?__(.+)$', t)
     if m:
         t = m.group(1)
     for mau, nhan in _NHAN_LOAI:
         if mau.match(t.lower()):
             return nhan
     if _GIONG_LENH.search(t):
-        return "Chạy lệnh"
-    return t if len(t) <= MAX_TEN_TOOL else t[:MAX_TEN_TOOL - 1] + "…"
+        return 'Chạy lệnh'
+    return t if len(t) <= MAX_TEN_TOOL else t[: MAX_TEN_TOOL - 1] + '…'
 
 
 def ten_tool(txt) -> str:
     """Bóc tên công cụ từ một chuỗi tiến trình, đã rút thành nhãn ngắn (`nhan_ngan`).
     "" nếu chuỗi đó không nói về công cụ nào."""
-    m = RE_TEN_TOOL.match(str(txt or "").strip())
-    return nhan_ngan(m.group(1)) if m else ""
+    m = RE_TEN_TOOL.match(str(txt or '').strip())
+    return nhan_ngan(m.group(1)) if m else ''
 
 
 # The tool trail under every answer clutters a phone chat for someone who only logs a
@@ -91,10 +99,10 @@ def set_trace_source(fn) -> None:
 
 def with_trace(reply, tools, giay) -> str:
     """The answer with the tool trail under it, or the answer alone when the owner turned the trail off."""
-    text = str(reply or "")
+    text = str(reply or '')
     if not trace_wanted():
         return text
-    return ((text.rstrip() + "\n\n") if text.strip() else "") + dong_vet(tools, giay)
+    return ((text.rstrip() + '\n\n') if text.strip() else '') + dong_vet(tools, giay)
 
 
 def trace_wanted() -> bool:
@@ -113,35 +121,37 @@ def dong_vet(tools, giay) -> str:
     cũng là thông tin, và là thông tin người dùng cần để biết có nên tin con số vừa đọc không.
     """
     giay = max(0.0, float(giay))
-    s = f"{giay:.0f}s" if giay < 60 else f"{int(giay // 60)}m{int(giay % 60):02d}s"
+    s = f'{giay:.0f}s' if giay < 60 else f'{int(giay // 60)}m{int(giay % 60):02d}s'
     if not tools:
-        return f"✓ Trả lời trực tiếp · {s}"
+        return f'✓ Trả lời trực tiếp · {s}'
     ten = list(tools)[:MAX_VET_TOOL]
-    du = f" +{len(tools) - len(ten)}" if len(tools) > len(ten) else ""
-    return "⚙ " + " · ".join(ten) + du + f" · {s}"
+    du = f' +{len(tools) - len(ten)}' if len(tools) > len(ten) else ''
+    return '⚙ ' + ' · '.join(ten) + du + f' · {s}'
 
 
 # ---- Whitelist -----------------------------------------------------------------------
 def parse_chat_ids(raw):
-    """"111, 222" hoặc [111, 222] -> ["111", "222"]. Rỗng = KHÔNG giới hạn ai."""
+    """ "111, 222" hoặc [111, 222] -> ["111", "222"]. Rỗng = KHÔNG giới hạn ai."""
     if not raw:
         return []
     if isinstance(raw, (list, tuple, set)):
         items = raw
     else:
-        items = str(raw).replace(";", ",").split(",")
+        items = str(raw).replace(';', ',').split(',')
     return [str(x).strip() for x in items if str(x).strip()]
 
 
 # ---- Hàng đợi lượt trả lời -----------------------------------------------------------
-MAX_CHO_TIN = 5         # trần số tin gom lại khi bot đang bận (chống spam làm phình bộ nhớ)
+MAX_CHO_TIN = 5  # trần số tin gom lại khi bot đang bận (chống spam làm phình bộ nhớ)
 MAX_CHO_KY_TU = 4000
-QUEUE_MAX_SENDERS = 5       # senders of one group whose messages can wait at once, each in a batch (turn) of their own
+QUEUE_MAX_SENDERS = (
+    5  # senders of one group whose messages can wait at once, each in a batch (turn) of their own
+)
 
 
 def sender_of(meta) -> str:
     """Who sent the message `meta` belongs to (`user_id`), "" when the channel does not say."""
-    return str((meta or {}).get("user_id") or "") if isinstance(meta, dict) else ""
+    return str((meta or {}).get('user_id') or '') if isinstance(meta, dict) else ''
 
 
 def noi_tin(texts):
@@ -152,37 +162,37 @@ def noi_tin(texts):
     hay mở bằng vài câu chào rồi mới hỏi, nên giữ các tin MỚI NHẤT vừa trần ký tự. Giữ tin đầu thì
     7 tin "Thầy ơi / cho em hỏi / ..." tới bot chỉ còn 5 câu chào, mất đúng câu hỏi."""
     giu, tong = [], 0
-    for t in reversed([str(x or "") for x in (texts or [])]):
+    for t in reversed([str(x or '') for x in (texts or [])]):
         if tong + len(t) > MAX_CHO_KY_TU:
             continue
         giu.append(t)
         tong += len(t)
-    return "\n".join(reversed(giu))
+    return '\n'.join(reversed(giu))
 
 
 # What one message's meta says about the WHOLE conversation (the ad a customer tapped, the post a comment sits under).
 # Messages gathered into one turn keep only the last one's meta, so these are carried over from the earlier ones.
-CONVERSATION_META_KEYS = ("ad", "conversation_metadata")
+CONVERSATION_META_KEYS = ('ad', 'conversation_metadata')
 # A clip one message of the turn carries (Messenger `video_url`, Telegram `video_path`). A video and then
 # "what is wrong with it" in one gathered turn kept only the text's meta, so the bot never watched the clip. The newest
 # clip wins, as in a personal Zalo merged turn (`zalo_personal_channel.gop_tin`).
-TURN_MEDIA_KEYS = ("video_url", "video_path")
+TURN_MEDIA_KEYS = ('video_url', 'video_path')
 
 
-RECEIVED_TIMES_MAX = 40   # arrival times a merged turn keeps (gathered and queued messages together)
+RECEIVED_TIMES_MAX = 40  # arrival times a merged turn keeps (gathered and queued messages together)
 
 
 def received_times(meta) -> list:
     """When each message of one turn reached Naota: `received_times` of a merged turn, else its one `received_at`."""
     if not isinstance(meta, dict):
         return []
-    raw = meta.get("received_times")
+    raw = meta.get('received_times')
     if not isinstance(raw, list):
-        raw = [meta.get("received_at")]
+        raw = [meta.get('received_at')]
     out = []
     for t in raw:
         try:
-            if t is not None and t != "":
+            if t is not None and t != '':
                 out.append(float(t))
         except (TypeError, ValueError):
             pass
@@ -201,23 +211,34 @@ def merge_meta(old, new):
     if not isinstance(new, dict) or not new:
         return old
     out = dict(new)
-    if old.get("ad") and not out.get("ad"):
-        out["ad"] = old["ad"]
+    if old.get('ad') and not out.get('ad'):
+        out['ad'] = old['ad']
     for k in TURN_MEDIA_KEYS:
         if old.get(k) and not out.get(k):
             out[k] = old[k]
-    if isinstance(old.get("conversation_metadata"), dict) and old["conversation_metadata"]:
-        out["conversation_metadata"] = {**old["conversation_metadata"], **(out.get("conversation_metadata") or {})}
+    if isinstance(old.get('conversation_metadata'), dict) and old['conversation_metadata']:
+        out['conversation_metadata'] = {
+            **old['conversation_metadata'],
+            **(out.get('conversation_metadata') or {}),
+        }
     times = sorted(set(received_times(old) + received_times(new)))
     if times:
         # Over the cap, keep the first arrival (what an automatic reply answers) and the latest ones.
-        out["received_times"] = times if len(times) <= RECEIVED_TIMES_MAX else times[:1] + times[-(RECEIVED_TIMES_MAX - 1):]
+        out['received_times'] = (
+            times
+            if len(times) <= RECEIVED_TIMES_MAX
+            else times[:1] + times[-(RECEIVED_TIMES_MAX - 1) :]
+        )
     return out
 
 
-GATHER_MAX_TEXTS = 20   # messages gathered while waiting for a customer to finish (noi_tin trims by characters)
-GATHER_CAP_S = 60       # never wait longer than this in total, however often the customer keeps sending
-ARRIVING_TICK_S = 0.25  # how often a due gathering looks again while a message of its chat is still arriving
+GATHER_MAX_TEXTS = (
+    20  # messages gathered while waiting for a customer to finish (noi_tin trims by characters)
+)
+GATHER_CAP_S = 60  # never wait longer than this in total, however often the customer keeps sending
+ARRIVING_TICK_S = (
+    0.25  # how often a due gathering looks again while a message of its chat is still arriving
+)
 
 
 def arrival_key(meta) -> float:
@@ -225,14 +246,14 @@ def arrival_key(meta) -> float:
     after the words typed behind it, but is read before them, in the order the customer sent them. A channel that does
     not say when keeps the order of dispatch (equal keys, stable sort)."""
     try:
-        return float((meta or {}).get("received_at"))
+        return float((meta or {}).get('received_at'))
     except (TypeError, ValueError):
-        return float("inf")
+        return float('inf')
 
 
 def sent_earlier(meta, than) -> bool:
     """`meta` is of a message that reached Naota before the one of `than` (both say when), though dispatched after it."""
-    a, b = (meta or {}).get("received_at"), (than or {}).get("received_at")
+    a, b = (meta or {}).get('received_at'), (than or {}).get('received_at')
     try:
         return a is not None and b is not None and float(a) < float(b)
     except (TypeError, ValueError):
@@ -251,34 +272,34 @@ class HangLuot:
     def _steer_meta(self):
         """chat -> meta of the latest message held for its running turn (created on first use: the channel classes
         build their own __init__)."""
-        d = self.__dict__.get("_steer_meta_d")
+        d = self.__dict__.get('_steer_meta_d')
         if d is None:
-            d = self.__dict__["_steer_meta_d"] = {}
+            d = self.__dict__['_steer_meta_d'] = {}
         return d
 
     @property
     def _queued_others(self):
         """chat -> batches queued behind `_cho[chat]` for OTHER senders of the same group, oldest first (created on
         first use: the channel classes build their own __init__)."""
-        d = self.__dict__.get("_queued_others_d")
+        d = self.__dict__.get('_queued_others_d')
         if d is None:
-            d = self.__dict__["_queued_others_d"] = {}
+            d = self.__dict__['_queued_others_d'] = {}
         return d
 
     @property
     def _gathering(self):
         """chat -> {texts: [(arrival_key, text)], meta, last, start} while a customer bot waits for that chat to go quiet."""
-        d = self.__dict__.get("_gathering_d")
+        d = self.__dict__.get('_gathering_d')
         if d is None:
-            d = self.__dict__["_gathering_d"] = {}
+            d = self.__dict__['_gathering_d'] = {}
         return d
 
     @property
     def _arriving(self):
         """chat -> how many of its messages were accepted but not dispatched yet (see `arriving`)."""
-        d = self.__dict__.get("_arriving_d")
+        d = self.__dict__.get('_arriving_d')
         if d is None:
-            d = self.__dict__["_arriving_d"] = {}
+            d = self.__dict__['_arriving_d'] = {}
         return d
 
     @contextlib.contextmanager
@@ -301,13 +322,13 @@ class HangLuot:
     def _quiet_wait(self, chat, meta) -> float:
         """Seconds a customer bot waits for this chat to go quiet. `quiet_wait_fn` is set by chatbot_runtime on customer
         bots only; an owner bot, or a transport built without it (tests), answers at once as before."""
-        fn = getattr(self, "quiet_wait_fn", None)
+        fn = getattr(self, 'quiet_wait_fn', None)
         if not (self.giau_trang_thai and callable(fn)):
             return 0.0
         try:
             return max(0.0, min(float(GATHER_CAP_S), float(fn(chat, meta or {}) or 0)))
         except Exception as e:  # noqa: BLE001 - a broken setting answers at once rather than never
-            print(f"[bot quiet wait] {type(e).__name__}: {e}", file=sys.stderr)
+            print(f'[bot quiet wait] {type(e).__name__}: {e}', file=sys.stderr)
             return 0.0
 
     def _busy(self, chat):
@@ -316,12 +337,12 @@ class HangLuot:
 
     async def _dispatch(self, client, chat, text, meta=None):
         # Lệnh bắt đầu bằng /
-        if text.startswith("/"):
+        if text.startswith('/'):
             head = text.split(maxsplit=1)
             cmd = head[0][1:].lower()
-            arg = head[1].strip() if len(head) > 1 else ""
+            arg = head[1].strip() if len(head) > 1 else ''
             # /stop xử lý NGAY - CHỈ dừng lượt của CHÍNH chat này (không đụng phiên người khác)
-            if cmd == "stop":
+            if cmd == 'stop':
                 t = self._current.get(chat)
                 if t and not t.done():
                     t.cancel()
@@ -331,28 +352,30 @@ class HangLuot:
                 # `task.cancelled()` ở `_xong_luot` không bao giờ True.
                 self._cho.pop(chat, None)
                 self._queued_others.pop(chat, None)
-                steer_inbox.INBOX.drop(self._steer_sid(chat))   # and what was sent for the turn mid-way
-                res = await self.command_fn("stop", "", chat, meta) if self.command_fn else None
+                steer_inbox.INBOX.drop(
+                    self._steer_sid(chat)
+                )  # and what was sent for the turn mid-way
+                res = await self.command_fn('stop', '', chat, meta) if self.command_fn else None
                 # Chế độ người thật không có câu mặc định: "⏹ Đã dừng." là tiếng của máy. Bot
                 # chuyên trách vẫn nói được, nhưng bằng câu do command_fn của nó soạn.
-                mac_dinh = "" if self.giau_trang_thai else "⏹ Đã dừng."
-                await self._send(client, chat, (res or {}).get("reply", mac_dinh))
+                mac_dinh = '' if self.giau_trang_thai else '⏹ Đã dừng.'
+                await self._send(client, chat, (res or {}).get('reply', mac_dinh))
                 return
             if self.command_fn:
                 res = await self.command_fn(cmd, arg, chat, meta)
-                if res and "reply" in res:
-                    await self._send(client, chat, res["reply"], res.get("reply_markup"))
+                if res and 'reply' in res:
+                    await self._send(client, chat, res['reply'], res.get('reply_markup'))
                     return
-                if res and "ask" in res:
-                    text = res["ask"]   # chuyển thành câu hỏi cho Naota
+                if res and 'ask' in res:
+                    text = res['ask']  # chuyển thành câu hỏi cho Naota
                 # res None → coi như tin thường (gửi nguyên text)
         # Chốt chặn trước khi tốn một lượt. Đặt SAU khối lệnh có chủ ý: /id là đường chính
         # thức để lấy id nhóm, chặn nó thì chủ không còn cách nào khai nhóm cho bot.
-        if self.precheck_fn and not text.startswith("/"):
+        if self.precheck_fn and not text.startswith('/'):
             try:
                 chan = self.precheck_fn(text, meta or {})
             except Exception as e:
-                print(f"[bot precheck] {type(e).__name__}: {e}", file=sys.stderr)
+                print(f'[bot precheck] {type(e).__name__}: {e}', file=sys.stderr)
                 chan = None
             # `is not None` chứ KHÔNG phải `if chan:` - đây là lỗi đã sống lặng lẽ suốt từ khi
             # có precheck. Cách chặn IM LẶNG của bot chuyên trách là trả về `{}` (chặn, không
@@ -362,7 +385,7 @@ class HangLuot:
             # được, và đắt hơn nhiều: mỗi tin trong nhóm đều tốn một lượt engine thật, chỉ để
             # lớp thứ hai trong answer_fn trả về im_lang rồi vứt đi.
             if chan is not None:
-                loi_nhan = str((chan or {}).get("reply") or "")
+                loi_nhan = str((chan or {}).get('reply') or '')
                 if loi_nhan:
                     await self._send(client, chat, loi_nhan)
                 return
@@ -372,11 +395,15 @@ class HangLuot:
                 g = self._gathering.get(chat)
                 if g is not None:
                     # Still waiting for this customer to finish: the message joins the same turn.
-                    if len(g["texts"]) < GATHER_MAX_TEXTS:
-                        g["texts"].append((arrival_key(meta), str(text or "")))
+                    if len(g['texts']) < GATHER_MAX_TEXTS:
+                        g['texts'].append((arrival_key(meta), str(text or '')))
                     # The turn runs with the meta of the message sent LAST, even when a slow one is dispatched after it.
-                    g["meta"] = merge_meta(meta, g["meta"]) if sent_earlier(meta, g["meta"]) else merge_meta(g["meta"], meta)
-                    g["last"] = time.monotonic()
+                    g['meta'] = (
+                        merge_meta(meta, g['meta'])
+                        if sent_earlier(meta, g['meta'])
+                        else merge_meta(g['meta'], meta)
+                    )
+                    g['last'] = time.monotonic()
                     return
                 # Người thật đang gõ dở mà nghe thêm một câu thì đọc nốt rồi trả lời một thể,
                 # chứ không quay ra nói "đang xử lý câu trước". Gộp vào lượt kế tiếp.
@@ -402,18 +429,20 @@ class HangLuot:
         """
         o = self._cho.get(chat)
         if o is None:
-            self._queued_others.pop(chat, None)     # left over from a queue cleared without a finished turn
-            o = self._cho[chat] = {"texts": [], "meta": meta}
+            self._queued_others.pop(
+                chat, None
+            )  # left over from a queue cleared without a finished turn
+            o = self._cho[chat] = {'texts': [], 'meta': meta}
         else:
             o = self._batch_of_sender(chat, o, meta)
             if o is None:
                 return
-        o["meta"] = merge_meta(o.get("meta"), meta)
-        if len(o["texts"]) >= MAX_CHO_TIN:
+        o['meta'] = merge_meta(o.get('meta'), meta)
+        if len(o['texts']) >= MAX_CHO_TIN:
             return
-        if sum(len(x) for x in o["texts"]) + len(text or "") > MAX_CHO_KY_TU:
+        if sum(len(x) for x in o['texts']) + len(text or '') > MAX_CHO_KY_TU:
             return
-        o["texts"].append(str(text or ""))
+        o['texts'].append(str(text or ''))
 
     def _batch_of_sender(self, chat, head, meta):
         """The queued batch `meta`'s sender joins: `head` (`_cho[chat]`) when it is theirs or either side does not say
@@ -422,22 +451,22 @@ class HangLuot:
 
         Adapted from Hermes Agent (MIT, Nous Research): gateway/platforms/event.py, per-sender text batches."""
         who = sender_of(meta)
-        if not who or sender_of(head.get("meta")) in ("", who):
+        if not who or sender_of(head.get('meta')) in ('', who):
             return head
         rest = self._queued_others.setdefault(chat, [])
         for b in rest:
-            if sender_of(b.get("meta")) == who:
+            if sender_of(b.get('meta')) == who:
                 return b
         if len(rest) + 1 >= QUEUE_MAX_SENDERS:
             return None
-        b = {"texts": [], "meta": meta}
+        b = {'texts': [], 'meta': meta}
         rest.append(b)
         return b
 
     # ---- Send more while Naota is working (the chat-channel side) ----
     def _steer_sid(self, chat):
         """The steer_inbox key of one chat on THIS bot: two bots (or two channels) can share a chat id."""
-        return f"kenh:{id(self)}:{chat}"
+        return f'kenh:{id(self)}:{chat}'
 
     async def _steer(self, client, chat, text, meta=None):
         """The owner wrote again while their turn runs. Earlier the bot answered "busy, send /stop" and the
@@ -449,13 +478,23 @@ class HangLuot:
             self._steer_meta[chat] = merge_meta(self._steer_meta.get(chat), meta)
             live = steer_inbox.INBOX.live(sid)
         else:
-            self._xep_hang(chat, text, meta)   # the turn has not opened its inbox yet, or too many are waiting
+            self._xep_hang(
+                chat, text, meta
+            )  # the turn has not opened its inbox yet, or too many are waiting
             live = False
-        await self._send(client, chat, localefmt.chu(
-            "↪ Đã nhận, Naota đọc tin này ngay ở bước kế tiếp của việc đang làm.",
-            "↪ Got it, Naota reads this at the next step of the current work.") if live else localefmt.chu(
-            "📥 Đã nhận, Naota làm tin này ngay sau câu đang trả lời.",
-            "📥 Got it, Naota handles this right after the current answer."))
+        await self._send(
+            client,
+            chat,
+            localefmt.chu(
+                '↪ Đã nhận, Naota đọc tin này ngay ở bước kế tiếp của việc đang làm.',
+                '↪ Got it, Naota reads this at the next step of the current work.',
+            )
+            if live
+            else localefmt.chu(
+                '📥 Đã nhận, Naota làm tin này ngay sau câu đang trả lời.',
+                '📥 Got it, Naota handles this right after the current answer.',
+            ),
+        )
 
     async def _turn(self, client, chat, text, meta=None):
         if self.giau_trang_thai:
@@ -469,8 +508,8 @@ class HangLuot:
             left = steer_inbox.INBOX.close(sid, token=token)
             meta_moi = self._steer_meta.pop(chat, None)
             if left:
-                o = self._cho.setdefault(chat, {"texts": [], "meta": meta_moi or meta})
-                o["texts"][:0] = [i["text"] for i in left]
+                o = self._cho.setdefault(chat, {'texts': [], 'meta': meta_moi or meta})
+                o['texts'][:0] = [i['text'] for i in left]
 
     def _chay_luot(self, client, chat, text, meta=None):
         task = asyncio.create_task(self._turn(client, chat, text, meta))
@@ -487,15 +526,22 @@ class HangLuot:
 
     async def _gather_then_answer(self, client, chat, text, meta, wait):
         now = time.monotonic()
-        g = {"texts": [(arrival_key(meta), str(text or ""))], "meta": meta, "last": now, "start": now}
+        g = {
+            'texts': [(arrival_key(meta), str(text or ''))],
+            'meta': meta,
+            'last': now,
+            'start': now,
+        }
         self._gathering[chat] = g
         try:
             while True:
                 now = time.monotonic()
-                cap = g["start"] + GATHER_CAP_S
-                due = min(g["last"] + wait, cap)
+                cap = g['start'] + GATHER_CAP_S
+                due = min(g['last'] + wait, cap)
                 if due <= now < cap and self._arriving.get(chat):
-                    due = min(now + ARRIVING_TICK_S, cap)     # a message of this chat is still arriving
+                    due = min(
+                        now + ARRIVING_TICK_S, cap
+                    )  # a message of this chat is still arriving
                 left = due - now
                 if left <= 0:
                     break
@@ -504,8 +550,8 @@ class HangLuot:
             self._gathering.pop(chat, None)
         if self._stop:
             return None
-        texts = [t for _, t in sorted(g["texts"], key=lambda x: x[0])]
-        return await self._turn(client, chat, noi_tin(texts), g["meta"])
+        texts = [t for _, t in sorted(g['texts'], key=lambda x: x[0])]
+        return await self._turn(client, chat, noi_tin(texts), g['meta'])
 
     def _xong_luot(self, client, chat, task):
         """Dọn task đã xong (tránh phình theo thời gian) rồi chạy nốt phần đang xếp hàng."""
@@ -517,12 +563,12 @@ class HangLuot:
         if task.cancelled() or self._stop:
             return
         # Another sender's batch waits behind this one: it becomes the head, answered in its own turn right after.
-        while not (cho and cho.get("texts")) and rest:
+        while not (cho and cho.get('texts')) and rest:
             cho = rest.pop(0)
-        if not cho or not cho.get("texts"):
+        if not cho or not cho.get('texts'):
             return
         if rest:
             self._cho[chat] = rest.pop(0)
             if rest:
                 self._queued_others[chat] = rest
-        self._chay_luot(client, chat, "\n".join(cho["texts"]), cho.get("meta"))
+        self._chay_luot(client, chat, '\n'.join(cho['texts']), cho.get('meta'))

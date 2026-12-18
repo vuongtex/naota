@@ -44,14 +44,14 @@
    recognizer's own events (dictate.js onHeard): they rise while it hears sound or hands back words and fall when it
    reports silence, so a wave that never moves means the phone is not hearing at all. waveLevel is pure for node tests. */
 (function () {
-  "use strict";
+  'use strict';
 
-  var MAX_SECONDS = 300;   // a voice note, not a meeting recorder: stop by itself after 5 minutes
+  var MAX_SECONDS = 300; // a voice note, not a meeting recorder: stop by itself after 5 minutes
 
   function fmtTime(sec) {
     sec = Math.max(0, Math.floor(Number(sec) || 0));
     var s = sec % 60;
-    return Math.floor(sec / 60) + ":" + (s < 10 ? "0" : "") + s;
+    return Math.floor(sec / 60) + ':' + (s < 10 ? '0' : '') + s;
   }
 
   // Loudness of one time-domain frame (bytes, 128 = silence) as 0..1. The square root lifts quiet speech so it still
@@ -59,7 +59,10 @@
   function levelOf(bytes) {
     if (!bytes || !bytes.length) return 0;
     var sum = 0;
-    for (var i = 0; i < bytes.length; i++) { var x = (bytes[i] - 128) / 128; sum += x * x; }
+    for (var i = 0; i < bytes.length; i++) {
+      var x = (bytes[i] - 128) / 128;
+      sum += x * x;
+    }
     var v = Math.sqrt(Math.sqrt(sum / bytes.length)) * 1.6 - 0.12;
     return v < 0 ? 0 : v > 1 ? 1 : v;
   }
@@ -68,11 +71,11 @@
   // ({ input, cancel, stop }), `card` is the composer card. Pure apart from DOM reads, so node tests can run it.
   function enterSendsFrom(target, ids, card) {
     if (!target) return true;
-    var id = target.id || "";
+    var id = target.id || '';
     if (id && id === ids.input) return true;
     if (id && (id === ids.cancel || id === ids.stop)) return false;
-    var tag = String(target.tagName || "").toUpperCase();
-    if (tag === "BODY" || tag === "HTML") return true;
+    var tag = String(target.tagName || '').toUpperCase();
+    if (tag === 'BODY' || tag === 'HTML') return true;
     if (card && card.contains && card.contains(target)) return true;
     return false;
   }
@@ -87,48 +90,89 @@
     return Math.min(1, 0.3 + wobble);
   }
 
-  var pure = { fmtTime: fmtTime, levelOf: levelOf, waveLevel: waveLevel, enterSendsFrom: enterSendsFrom,
-    MAX_SECONDS: MAX_SECONDS };
-  if (typeof module !== "undefined" && module.exports) module.exports = pure;
-  if (typeof document === "undefined") return;
+  var pure = {
+    fmtTime: fmtTime,
+    levelOf: levelOf,
+    waveLevel: waveLevel,
+    enterSendsFrom: enterSendsFrom,
+    MAX_SECONDS: MAX_SECONDS,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = pure;
+  if (typeof document === 'undefined') return;
   window.NaotaComposerDictate = pure;
 
-  function tw(k) { return window.t ? window.t(k) : k; }
+  function tw(k) {
+    return window.t ? window.t(k) : k;
+  }
   // A finger, not a mouse: no Shift+Enter, an on-screen keyboard that comes up with focus.
   function touch() {
-    try { return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); } catch (e) { return false; }
+    try {
+      return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    } catch (e) {
+      return false;
+    }
   }
   // Drop the focus of the text box so iOS puts the keyboard away and the page settles before the bar is used.
   function letGo(inp) {
-    if (inp && touch() && document.activeElement === inp) { try { inp.blur(); } catch (e) {} }
+    if (inp && touch() && document.activeElement === inp) {
+      try {
+        inp.blur();
+      } catch (e) {}
+    }
   }
-  function $(id) { return document.getElementById(id); }
+  function $(id) {
+    return document.getElementById(id);
+  }
 
   // The last messages of the main chat, for the rewrite's context.
   function chatContext() {
     var D = window.NaotaDictate;
-    return D && D.recentMessages ? D.recentMessages($("chatArea"), ".msg-user:not(.msg-nhap-giong) .utext, .msg-naota > .bubble", 4) : [];
+    return D && D.recentMessages
+      ? D.recentMessages(
+          $('chatArea'),
+          '.msg-user:not(.msg-nhap-giong) .utext, .msg-naota > .bubble',
+          4,
+        )
+      : [];
   }
 
   // state: "idle" | "listening" | "transcribing"
-  var S = { dict: null, state: "idle", base: "", heard: "", sendAfter: false, startedAt: 0, clock: null,
-    ctx: null, src: null, analyser: null, buf: null, raf: 0, levels: [], lastPush: 0, voice: false, resultAt: 0 };
+  var S = {
+    dict: null,
+    state: 'idle',
+    base: '',
+    heard: '',
+    sendAfter: false,
+    startedAt: 0,
+    clock: null,
+    ctx: null,
+    src: null,
+    analyser: null,
+    buf: null,
+    raf: 0,
+    levels: [],
+    lastPush: 0,
+    voice: false,
+    resultAt: 0,
+  };
 
   function note(key) {
-    try { if (window.NaotaNoteFlash) window.NaotaNoteFlash(tw(key)); } catch (e) {}
+    try {
+      if (window.NaotaNoteFlash) window.NaotaNoteFlash(tw(key));
+    } catch (e) {}
   }
 
   function inCall() {
-    var v = $("voiceBtn");
-    return !!(v && (v.classList.contains("handsfree") || v.classList.contains("in-call")));
+    var v = $('voiceBtn');
+    return !!(v && (v.classList.contains('handsfree') || v.classList.contains('in-call')));
   }
 
   function writeInput(value) {
-    var inp = $("chatInput");
+    var inp = $('chatInput');
     if (!inp) return;
     inp.value = value;
     // app.js grows the box and shows the send button on "input".
-    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
     inp.scrollTop = inp.scrollHeight;
   }
 
@@ -142,24 +186,30 @@
       if (!AC) return;
       if (!S.ctx) S.ctx = new AC();
       // iOS also reports "interrupted" after another app took the audio: any state but running needs a resume.
-      if (S.ctx.state !== "running" && S.ctx.resume) S.ctx.resume();
+      if (S.ctx.state !== 'running' && S.ctx.resume) S.ctx.resume();
       S.src = S.ctx.createMediaStreamSource(stream);
       S.analyser = S.ctx.createAnalyser();
       S.analyser.fftSize = 512;
       S.buf = new Uint8Array(S.analyser.fftSize);
       S.src.connect(S.analyser);
-    } catch (e) { S.src = null; S.analyser = null; }
+    } catch (e) {
+      S.src = null;
+      S.analyser = null;
+    }
   }
 
   function stopMeter() {
-    try { if (S.src) S.src.disconnect(); } catch (e) {}
-    S.src = null; S.analyser = null;
+    try {
+      if (S.src) S.src.disconnect();
+    } catch (e) {}
+    S.src = null;
+    S.analyser = null;
   }
 
   function draw(now) {
     S.raf = 0;
-    if (S.state !== "listening") return;
-    var cv = $("dictWave");
+    if (S.state !== 'listening') return;
+    var cv = $('dictWave');
     if (cv && cv.clientWidth) {
       if (now - S.lastPush > 70) {
         if (S.analyser) {
@@ -171,15 +221,19 @@
         }
         S.lastPush = now;
       }
-      var dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight || 28;
+      var dpr = window.devicePixelRatio || 1,
+        w = cv.clientWidth,
+        h = cv.clientHeight || 28;
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+        cv.width = Math.round(w * dpr);
+        cv.height = Math.round(h * dpr);
       }
-      var g = cv.getContext("2d");
+      var g = cv.getContext('2d');
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
       g.fillStyle = getComputedStyle(cv).color;
-      var step = 5, slots = Math.floor(w / step);
+      var step = 5,
+        slots = Math.floor(w / step);
       if (S.levels.length > slots) S.levels.splice(0, S.levels.length - slots);
       var empty = slots - S.levels.length;
       for (var i = 0; i < slots; i++) {
@@ -197,9 +251,9 @@
 
   function tick() {
     var sec = (Date.now() - S.startedAt) / 1000;
-    var el = $("dictTime");
+    var el = $('dictTime');
     if (el) el.textContent = fmtTime(sec);
-    if (sec >= MAX_SECONDS && S.dict && S.state === "listening") S.dict.stop();
+    if (sec >= MAX_SECONDS && S.dict && S.state === 'listening') S.dict.stop();
   }
 
   function stopClock() {
@@ -212,24 +266,28 @@
   // ───────────── states ─────────────
 
   function drawState(st) {
-    var card = $("hudVoice"), inp = $("chatInput"), busy = $("dictBusy"), stopB = $("dictStop"), btn = $("dictBtn");
-    var on = st !== "idle";
+    var card = $('hudVoice'),
+      inp = $('chatInput'),
+      busy = $('dictBusy'),
+      stopB = $('dictStop'),
+      btn = $('dictBtn');
+    var on = st !== 'idle';
     if (card) {
-      card.classList.toggle("dictating", on);
-      card.classList.toggle("dict-busy-on", st === "transcribing");
+      card.classList.toggle('dictating', on);
+      card.classList.toggle('dict-busy-on', st === 'transcribing');
     }
-    if (busy) busy.hidden = st !== "transcribing";
-    if (stopB) stopB.disabled = st === "transcribing";
-    if (btn) btn.setAttribute("aria-pressed", on ? "true" : "false");
+    if (busy) busy.hidden = st !== 'transcribing';
+    if (stopB) stopB.disabled = st === 'transcribing';
+    if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     // The words arrive by themselves; typing at the same time would be overwritten by the next result.
     if (inp) inp.readOnly = on;
-    if (st === "listening" && !S.clock) {
+    if (st === 'listening' && !S.clock) {
       S.startedAt = Date.now();
       tick();
       S.clock = setInterval(tick, 250);
       if (!S.raf) S.raf = requestAnimationFrame(draw);
     }
-    if (st !== "listening") stopClock();
+    if (st !== 'listening') stopClock();
     if (!on) stopMeter();
   }
 
@@ -239,41 +297,57 @@
   // off. Ordinary users never set Groq up, so a tip pointing at an API key is noise.
   var EAR_TIP = false;
   function earTip(D, inp) {
-    if (!EAR_TIP || earTipShown || !D || !D.ear || D.ear() !== "" || !inp || inp.value === S.base) return;
+    if (!EAR_TIP || earTipShown || !D || !D.ear || D.ear() !== '' || !inp || inp.value === S.base)
+      return;
     earTipShown = true;
-    note("dict.no_ear");
+    note('dict.no_ear');
   }
 
   function finished() {
-    var inp = $("chatInput"), send = S.sendAfter, D = window.NaotaDictate;
+    var inp = $('chatInput'),
+      send = S.sendAfter,
+      D = window.NaotaDictate;
     S.dict = null;
     S.sendAfter = false;
     // The rewritten sentence (or the words as heard when the rewrite failed) lands now, in one piece.
     var words = S.heard;
-    S.heard = "";
+    S.heard = '';
     if (words && D) writeInput(D.joinText(S.base, words));
     earTip(D, inp);
     if (!inp) return;
     inp.readOnly = false;
     if (send && inp.value.trim()) {
-      var b = $("sendBtn");
-      if (b && !b.disabled) { b.click(); return; }
+      var b = $('sendBtn');
+      if (b && !b.disabled) {
+        b.click();
+        return;
+      }
     }
     // A phone keeps the keyboard down: it would cover the text and start the trap described at the top. One tap on the
     // box brings it up when the owner wants to edit.
     if (touch()) return;
-    try { inp.focus(); var n = inp.value.length; inp.setSelectionRange(n, n); } catch (e) {}
+    try {
+      inp.focus();
+      var n = inp.value.length;
+      inp.setSelectionRange(n, n);
+    } catch (e) {}
   }
 
   function start() {
     var D = window.NaotaDictate;
-    if (!D) { note("dict.unsupported"); return; }
-    if (S.state !== "idle") return;
-    if (inCall()) { note("dict.in_call"); return; }
-    var inp = $("chatInput");
+    if (!D) {
+      note('dict.unsupported');
+      return;
+    }
+    if (S.state !== 'idle') return;
+    if (inCall()) {
+      note('dict.in_call');
+      return;
+    }
+    var inp = $('chatInput');
     letGo(inp);
-    S.base = inp ? inp.value : "";
-    S.heard = "";
+    S.base = inp ? inp.value : '';
+    S.heard = '';
     S.sendAfter = false;
     S.levels = [];
     S.voice = false;
@@ -282,103 +356,156 @@
     S.dict = D.create({
       // A computer shows the words in the box while speaking; the final (rewritten) text is written by finished().
       onText: function (text, final) {
-        if (S.state === "idle") return;
-        S.heard = String(text || "");
-        if (!final && live && S.state === "listening") writeInput(D.joinText(S.base, S.heard));
+        if (S.state === 'idle') return;
+        S.heard = String(text || '');
+        if (!final && live && S.state === 'listening') writeInput(D.joinText(S.base, S.heard));
       },
       context: chatContext,
       onHeard: function (kind) {
-        if (kind === "result") S.resultAt = Date.now();
-        else S.voice = kind === "sound";
+        if (kind === 'result') S.resultAt = Date.now();
+        else S.voice = kind === 'sound';
       },
       // The open chat: a partner's chat (or one pinned to a model) is heard by that model's vendor.
-      session: function () { return window.NaotaChatApi && window.NaotaChatApi.sid ? window.NaotaChatApi.sid() : ""; },
+      session: function () {
+        return window.NaotaChatApi && window.NaotaChatApi.sid ? window.NaotaChatApi.sid() : '';
+      },
       onState: function (st) {
         var was = S.state;
         S.state = st;
         drawState(st);
-        if (st === "idle" && was !== "idle") finished();
+        if (st === 'idle' && was !== 'idle') finished();
       },
       onError: function (code) {
         // Safari on an iPhone has no padlock in the address bar; say where its mic switch really is.
         var ios = D.isIOS && D.isIOS();
-        note(code === "denied" ? (ios ? "dict.denied_ios" : "dict.denied")
-          : code === "service" ? (ios ? "dict.service_ios" : "dict.service") : code === "unsupported" ? "dict.unsupported"
-          : code === "nothing" ? (D.nothingKey ? D.nothingKey() : "dict.nothing") : "dict.failed");
+        note(
+          code === 'denied'
+            ? ios
+              ? 'dict.denied_ios'
+              : 'dict.denied'
+            : code === 'service'
+              ? ios
+                ? 'dict.service_ios'
+                : 'dict.service'
+              : code === 'unsupported'
+                ? 'dict.unsupported'
+                : code === 'nothing'
+                  ? D.nothingKey
+                    ? D.nothingKey()
+                    : 'dict.nothing'
+                  : 'dict.failed',
+        );
       },
-      onStream: onStream
+      onStream: onStream,
     });
     // iOS only lets an AudioContext run when it is made inside the press; the mic stream arrives a moment later,
     // outside it, and a context made then stays suspended (a flat meter). Make or wake it here.
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (AC && !S.ctx) S.ctx = new AC();
-      if (S.ctx && S.ctx.state !== "running" && S.ctx.resume) S.ctx.resume();
+      if (S.ctx && S.ctx.state !== 'running' && S.ctx.resume) S.ctx.resume();
     } catch (e) {}
     // Show the bar at once; the mic and the ear answer a moment later.
-    S.state = "listening";
-    drawState("listening");
+    S.state = 'listening';
+    drawState('listening');
     S.dict.start();
   }
 
-  function stop() { if (S.dict && S.state === "listening") S.dict.stop(); }
+  function stop() {
+    if (S.dict && S.state === 'listening') S.dict.stop();
+  }
 
   function sendNow() {
     if (!S.dict) return;
     S.sendAfter = true;
-    if (S.state === "listening") S.dict.stop();
+    if (S.state === 'listening') S.dict.stop();
   }
 
   function cancel() {
     if (!S.dict) return;
     var base = S.base;
     S.sendAfter = false;
-    S.heard = "";
+    S.heard = '';
     writeInput(base);
     S.dict.cancel();
     writeInput(base);
   }
 
   function init() {
-    var card = $("hudVoice"), btn = $("dictBtn");
+    var card = $('hudVoice'),
+      btn = $('dictBtn');
     if (!card || !btn) return;
-    btn.addEventListener("click", function () { if (S.state === "idle") start(); else stop(); });
+    btn.addEventListener('click', function () {
+      if (S.state === 'idle') start();
+      else stop();
+    });
     // While recording the box only shows the words; on a phone a tap must not focus it again (keyboard, AutoFill).
-    var inp = $("chatInput");
-    if (inp) inp.addEventListener("focus", function () { if (S.state !== "idle") letGo(inp); });
-    var c = $("dictCancel"), s = $("dictStop");
-    if (c) c.addEventListener("click", cancel);
-    if (s) s.addEventListener("click", stop);
+    var inp = $('chatInput');
+    if (inp)
+      inp.addEventListener('focus', function () {
+        if (S.state !== 'idle') letGo(inp);
+      });
+    var c = $('dictCancel'),
+      s = $('dictStop');
+    if (c) c.addEventListener('click', cancel);
+    if (s) s.addEventListener('click', stop);
     // Send while recording: stop, wait for the final text, then send it. Captured on the card so app.js's own send
     // handler never sees a half-heard sentence.
-    card.addEventListener("click", function (e) {
-      if (S.state === "idle") return;
-      var t = e.target && e.target.closest ? e.target.closest("#sendBtn") : null;
-      if (!t) return;
-      e.preventDefault(); e.stopPropagation();
-      sendNow();
-    }, true);
+    card.addEventListener(
+      'click',
+      function (e) {
+        if (S.state === 'idle') return;
+        var t = e.target && e.target.closest ? e.target.closest('#sendBtn') : null;
+        if (!t) return;
+        e.preventDefault();
+        e.stopPropagation();
+        sendNow();
+      },
+      true,
+    );
     // Enter stops and sends at once, Esc drops the recording (and does not stop a running answer, which is what Esc
     // does otherwise).
-    window.addEventListener("keydown", function (e) {
-      if (S.state === "idle") return;
-      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); return; }
-      // Enter follows the chat's own rule (NaotaActs.enterSends): a phone's Enter stays a new line here too.
-      var sends = window.NaotaActs ? window.NaotaActs.enterSends(e, false) : e.key === "Enter" && !e.shiftKey;
-      // Not only from the text box: the focus usually sits on the page (see the note at the top).
-      if (sends && enterSendsFrom(e.target, { input: "chatInput", cancel: "dictCancel", stop: "dictStop" }, card)) {
-        e.preventDefault(); e.stopPropagation(); sendNow();
-      }
-    }, true);
+    window.addEventListener(
+      'keydown',
+      function (e) {
+        if (S.state === 'idle') return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          cancel();
+          return;
+        }
+        // Enter follows the chat's own rule (NaotaActs.enterSends): a phone's Enter stays a new line here too.
+        var sends = window.NaotaActs
+          ? window.NaotaActs.enterSends(e, false)
+          : e.key === 'Enter' && !e.shiftKey;
+        // Not only from the text box: the focus usually sits on the page (see the note at the top).
+        if (
+          sends &&
+          enterSendsFrom(
+            e.target,
+            { input: 'chatInput', cancel: 'dictCancel', stop: 'dictStop' },
+            card,
+          )
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          sendNow();
+        }
+      },
+      true,
+    );
     // switching tab or app no longer stops the recording (owner: Alt Tab cut it off). It keeps going in
     // the background; dictate.js picks up whatever the browser cut when the page comes back. Here only the level meter
     // wakes up again: iOS suspends its AudioContext while the page is away.
-    document.addEventListener("visibilitychange", function () {
-      if (document.hidden || S.state !== "listening" || !S.ctx) return;
-      try { if (S.ctx.state !== "running" && S.ctx.resume) S.ctx.resume(); } catch (e) {}
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden || S.state !== 'listening' || !S.ctx) return;
+      try {
+        if (S.ctx.state !== 'running' && S.ctx.resume) S.ctx.resume();
+      } catch (e) {}
     });
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

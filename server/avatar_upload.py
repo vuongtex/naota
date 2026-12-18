@@ -16,6 +16,7 @@ Cách lưu:
     re-encoded (so no EXIF location). It lives in `avatars/full/` under the avatar's own hash, for the zoom view in
     the settings panel. Optional: avatars uploaded before have none, and the avatar itself never depends on it.
 """
+
 import hashlib
 import os
 import re
@@ -24,25 +25,25 @@ from pathlib import Path
 
 from config import STATE_DIR
 
-DIR = Path(STATE_DIR) / "avatars"
+DIR = Path(STATE_DIR) / 'avatars'
 MAX_BYTES = 2 * 1024 * 1024
-FULL_DIR = DIR / "full"
+FULL_DIR = DIR / 'full'
 FULL_MAX_BYTES = 8 * 1024 * 1024
-_FULL_EXTS = ("webp", "jpg", "png", "gif")
-_TEN = re.compile(r"[0-9a-f]{20}\.(png|jpg|webp|gif)")
+_FULL_EXTS = ('webp', 'jpg', 'png', 'gif')
+_TEN = re.compile(r'[0-9a-f]{20}\.(png|jpg|webp|gif)')
 
 
 def loai_anh(data: bytes) -> str:
     """Đuôi file theo nội dung thật, "" khi không phải ảnh nhận được."""
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
-        return "png"
-    if data[:3] == b"\xff\xd8\xff":
-        return "jpg"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "webp"
-    if data[:6] in (b"GIF87a", b"GIF89a"):
-        return "gif"
-    return ""
+    if data[:8] == b'\x89PNG\r\n\x1a\n':
+        return 'png'
+    if data[:3] == b'\xff\xd8\xff':
+        return 'jpg'
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return 'webp'
+    if data[:6] in (b'GIF87a', b'GIF89a'):
+        return 'gif'
+    return ''
 
 
 def hop_le(name) -> bool:
@@ -57,13 +58,13 @@ def duong_dan(name):
 def luu(data: bytes) -> str:
     """Lưu ảnh, trả tên. ValueError("avatar_empty" | "avatar_too_big" | "avatar_type") khi không nhận."""
     if not data:
-        raise ValueError("avatar_empty")
+        raise ValueError('avatar_empty')
     if len(data) > MAX_BYTES:
-        raise ValueError("avatar_too_big")
+        raise ValueError('avatar_too_big')
     ext = loai_anh(data)
     if not ext:
-        raise ValueError("avatar_type")
-    name = hashlib.sha256(data).hexdigest()[:20] + "." + ext
+        raise ValueError('avatar_type')
+    name = hashlib.sha256(data).hexdigest()[:20] + '.' + ext
     dich = DIR / name
     if not dich.is_file():
         _write_atomic(dich, data)
@@ -73,9 +74,9 @@ def luu(data: bytes) -> str:
 def _write_atomic(dest: Path, data: bytes) -> None:
     # Ghi ra file tạm rồi đổi tên: hai lần tải cùng lúc hay máy tắt giữa chừng không để lại ảnh cụt.
     dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tam = tempfile.mkstemp(dir=str(dest.parent), prefix=".tai-")
+    fd, tam = tempfile.mkstemp(dir=str(dest.parent), prefix='.tai-')
     try:
-        with os.fdopen(fd, "wb") as f:
+        with os.fdopen(fd, 'wb') as f:
             f.write(data)
         os.replace(tam, dest)
     except Exception:
@@ -90,9 +91,9 @@ def full_path(name):
     """The large copy of avatar `name`, or None (an unknown name, or an avatar uploaded before large copies existed)."""
     if not hop_le(name):
         return None
-    stem = name.split(".", 1)[0]
+    stem = name.split('.', 1)[0]
     for ext in _FULL_EXTS:
-        p = FULL_DIR / (stem + "." + ext)
+        p = FULL_DIR / (stem + '.' + ext)
         if p.is_file():
             return p
     return None
@@ -109,7 +110,7 @@ def save_full(name: str, data: bytes) -> bool:
         return False
     if full_path(name) is None:
         try:
-            _write_atomic(FULL_DIR / (name.split(".", 1)[0] + "." + ext), data)
+            _write_atomic(FULL_DIR / (name.split('.', 1)[0] + '.' + ext), data)
         except OSError:
             # A full disk or a quota that held the small avatar: the avatar is saved, only the large view is missing.
             return False

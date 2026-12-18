@@ -12,6 +12,7 @@ Grain luu: 1 file = 1 phien. Moi file dong gop nhieu dong file_daily theo
 (day, provider, source, activity, model, project). File doi -> XOA het dong cu cua file roi
 parse lai (idempotent, khong can offset). Rieng usage-events.jsonl la append-only nen dung offset.
 """
+
 from __future__ import annotations
 
 import localefmt
@@ -28,9 +29,10 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from config import STATE_DIR
-import session_brain   # {session_id: brain} - nhan du an dung cho phien Naota (cwd luon la goc project)
+import session_brain  # {session_id: brain} - nhan du an dung cho phien Naota (cwd luon la goc project)
 import usage_parsers as up
 import usage_waste
+
 
 # Múi giờ để cắt NGÀY của thống kê. Đọc từ cấu hình qua `localefmt`, KHÔNG còn là hằng số.
 #
@@ -44,47 +46,68 @@ import usage_waste
 # khởi động lại server.
 def _tz():
     return localefmt.tz()
-PERIODS = ("today", "yesterday", "this_week", "last_week",
-           "this_month", "last_month", "last_3_months", "this_year")
+
+
+PERIODS = (
+    'today',
+    'yesterday',
+    'this_week',
+    'last_week',
+    'this_month',
+    'last_month',
+    'last_3_months',
+    'this_year',
+)
 
 # Nguong sinh insight (chinh duoc)
-CACHE_LOW = 0.5                 # cache hit duoi nguong = dang nap lai context nhieu
-MIN_BILLABLE_FOR_CACHE = 200_000   # chi canh bao cache khi ky du lon (tranh nhieu)
-BACKGROUND_SHARE = 0.25         # hoat dong ngam chiem qua % token
-EXPENSIVE_SHARE = 0.5           # opus chiem qua % token
-SESSION_BLOAT = 1_000_000       # 1 phien nap qua ngan nay token input
-SPIKE_RATIO = 1.5               # token/ngay ky nay gap prev qua ngan nay lan
-COLD_WASTE_PCT = 5.0            # cache rebuilt after a long break, % of Claude input tokens (usage_waste.py)
-SWITCH_WASTE_PCT = 3.0          # cache rebuilt after a model switch, same base
+CACHE_LOW = 0.5  # cache hit duoi nguong = dang nap lai context nhieu
+MIN_BILLABLE_FOR_CACHE = 200_000  # chi canh bao cache khi ky du lon (tranh nhieu)
+BACKGROUND_SHARE = 0.25  # hoat dong ngam chiem qua % token
+EXPENSIVE_SHARE = 0.5  # opus chiem qua % token
+SESSION_BLOAT = 1_000_000  # 1 phien nap qua ngan nay token input
+SPIKE_RATIO = 1.5  # token/ngay ky nay gap prev qua ngan nay lan
+COLD_WASTE_PCT = 5.0  # cache rebuilt after a long break, % of Claude input tokens (usage_waste.py)
+SWITCH_WASTE_PCT = 3.0  # cache rebuilt after a model switch, same base
 
-DB_PATH = STATE_DIR / "usage_index.db"
-_EVENTS_PATH = STATE_DIR / "usage-events.jsonl"
-_IMPROVEMENT_PATH = "__improvement_usage_v1__:"
+DB_PATH = STATE_DIR / 'usage_index.db'
+_EVENTS_PATH = STATE_DIR / 'usage-events.jsonl'
+_IMPROVEMENT_PATH = '__improvement_usage_v1__:'
 
-_DIMS = {"provider", "source", "activity", "model", "project", "day"}
+_DIMS = {'provider', 'source', 'activity', 'model', 'project', 'day'}
 # provider API (chi nhung nay lay tu usage-events.jsonl; claude/codex lay tu log tho)
 # Provider API = nhung duong TRA TIEN THEO TOKEN. Danh sach nay phai khop PROVIDER_DEFS ben
 # main.py; thieu mot ten la moi dong cua provider do bi VUT IM LANG (chuoi if/elif ben duoi
 # khong co else), va o "tien mat thang nay" bao 0 trong khi vi van voi di. 'groq' va 'gemini'
 # tung thieu dung nhu vay.
 # 'openai-compat' and 'anthropic-compat' (custom gateways) were missing the same way.
-_API_PROVIDERS = {"openrouter", "openai", "anthropic", "anthropic-api", "oauth", "ollama",
-                  "groq", "gemini", "deepseek", "openai-compat", "anthropic-compat"}
+_API_PROVIDERS = {
+    'openrouter',
+    'openai',
+    'anthropic',
+    'anthropic-api',
+    'oauth',
+    'ollama',
+    'groq',
+    'gemini',
+    'deepseek',
+    'openai-compat',
+    'anthropic-compat',
+}
 # Ollama on the user's own machine: real tokens, but no bill. Its own column, never 'api',
 # or the "real cash this month" box would charge llama prices for a model that runs for free.
-_EVENT_LOCAL = {"ollama-local"}
+_EVENT_LOCAL = {'ollama-local'}
 
 
 def _claude_dir() -> str:
-    return os.getenv("NAOTA_CLAUDE_PROJECTS_DIR") or os.path.expanduser("~/.claude/projects")
+    return os.getenv('NAOTA_CLAUDE_PROJECTS_DIR') or os.path.expanduser('~/.claude/projects')
 
 
 def _codex_dir() -> str:
-    return os.getenv("NAOTA_CODEX_SESSIONS_DIR") or os.path.expanduser("~/.codex/sessions")
+    return os.getenv('NAOTA_CODEX_SESSIONS_DIR') or os.path.expanduser('~/.codex/sessions')
 
 
 def _conversations_db() -> Path:
-    return STATE_DIR / "conversations.db"
+    return STATE_DIR / 'conversations.db'
 
 
 def _connect() -> sqlite3.Connection:
@@ -96,100 +119,146 @@ def _connect() -> sqlite3.Connection:
     # task_store.py:61-65 đều đã làm đúng, riêng kho này thì chưa.
     conn = sqlite3.connect(str(DB_PATH), timeout=5.0)
     try:
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute('PRAGMA journal_mode=WAL')
+        conn.execute('PRAGMA busy_timeout=5000')
     except sqlite3.OperationalError:
-        pass   # ổ đĩa mạng / hệ tệp không hỗ trợ WAL -> chạy chế độ mặc định, vẫn đúng
-    conn.execute("CREATE TABLE IF NOT EXISTS files_seen("
-                 "path TEXT PRIMARY KEY, size INTEGER, mtime REAL, offset INTEGER DEFAULT 0)")
-    conn.execute("CREATE TABLE IF NOT EXISTS file_daily("
-                 "path TEXT, day TEXT, provider TEXT, source TEXT, activity TEXT, model TEXT, project TEXT,"
-                 "input INTEGER, output INTEGER, cache_read INTEGER, cache_create INTEGER,"
-                 "turns INTEGER DEFAULT 0)")
+        pass  # ổ đĩa mạng / hệ tệp không hỗ trợ WAL -> chạy chế độ mặc định, vẫn đúng
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS files_seen('
+        'path TEXT PRIMARY KEY, size INTEGER, mtime REAL, offset INTEGER DEFAULT 0)'
+    )
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS file_daily('
+        'path TEXT, day TEXT, provider TEXT, source TEXT, activity TEXT, model TEXT, project TEXT,'
+        'input INTEGER, output INTEGER, cache_read INTEGER, cache_create INTEGER,'
+        'turns INTEGER DEFAULT 0)'
+    )
     # Grain GIO, tach bang rieng. Vi sao khong nhet 'hour' vao file_daily: _insert_events gom
     # theo (day,provider,source,activity,model,project) nen them mot chieu nua la nhan so dong
     # len ~24 lan cho MOI to hop - trong khi cua so truot chi can (gio, provider). Bang rieng
     # giu file_daily nguyen kich thuoc va cau truy van cua so khong phai loc qua 6 chieu.
-    conn.execute("CREATE TABLE IF NOT EXISTS file_hourly("
-                 "path TEXT, hour TEXT, provider TEXT, tokens INTEGER, turns INTEGER)")
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS file_hourly('
+        'path TEXT, hour TEXT, provider TEXT, tokens INTEGER, turns INTEGER)'
+    )
     # ALTER cho DB da ton tai: CREATE TABLE IF NOT EXISTS im lang bo qua bang cu, nen khong co
     # khoi nay thi moi INSERT co liet ke 'turns' se nem "no such column" tren may da cai lau.
     # Xem sessions.py:262-289 cho cung mot idiom (va luu y: CREATE INDEX phai chay SAU ALTER).
     try:
-        co = {r[1] for r in conn.execute("PRAGMA table_info(file_daily)")}
-        if "turns" not in co:
-            conn.execute("ALTER TABLE file_daily ADD COLUMN turns INTEGER DEFAULT 0")
+        co = {r[1] for r in conn.execute('PRAGMA table_info(file_daily)')}
+        if 'turns' not in co:
+            conn.execute('ALTER TABLE file_daily ADD COLUMN turns INTEGER DEFAULT 0')
     except sqlite3.OperationalError:
         pass
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_fd_day ON file_daily(day)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_fd_path ON file_daily(path)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_fh_hour ON file_hourly(hour)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_fh_path ON file_hourly(path)")
-    conn.execute("CREATE TABLE IF NOT EXISTS usage_observations("
-                 "event_key TEXT PRIMARY KEY, team_id TEXT, task_id TEXT, payload TEXT)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_usage_team ON usage_observations(team_id,task_id)")
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(usage_observations)")}
-    for column in ("experiment_id", "trial_id", "cli_session_id", "operation_id"):
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_fd_day ON file_daily(day)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_fd_path ON file_daily(path)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_fh_hour ON file_hourly(hour)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_fh_path ON file_hourly(path)')
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS usage_observations('
+        'event_key TEXT PRIMARY KEY, team_id TEXT, task_id TEXT, payload TEXT)'
+    )
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_usage_team ON usage_observations(team_id,task_id)')
+    columns = {row[1] for row in conn.execute('PRAGMA table_info(usage_observations)')}
+    for column in ('experiment_id', 'trial_id', 'cli_session_id', 'operation_id'):
         if column not in columns:
             try:
-                conn.execute(f"ALTER TABLE usage_observations ADD COLUMN {column} TEXT")
+                conn.execute(f'ALTER TABLE usage_observations ADD COLUMN {column} TEXT')
             except sqlite3.OperationalError:
-                if column not in {row[1] for row in conn.execute("PRAGMA table_info(usage_observations)")}:
+                if column not in {
+                    row[1] for row in conn.execute('PRAGMA table_info(usage_observations)')
+                }:
                     raise
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_usage_improvement ON usage_observations(experiment_id,trial_id)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_usage_operation ON usage_observations(experiment_id,operation_id)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_observations(cli_session_id)")
-    conn.execute("CREATE TABLE IF NOT EXISTS usage_cli_requests("
-                 "request_key TEXT PRIMARY KEY, session_id TEXT, payload TEXT)")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_usage_cli_session ON usage_cli_requests(session_id)")
-    if "path" not in {row[1] for row in conn.execute("PRAGMA table_info(usage_cli_requests)")}:
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_usage_improvement ON usage_observations(experiment_id,trial_id)'
+    )
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_usage_operation ON usage_observations(experiment_id,operation_id)'
+    )
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_observations(cli_session_id)'
+    )
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS usage_cli_requests('
+        'request_key TEXT PRIMARY KEY, session_id TEXT, payload TEXT)'
+    )
+    conn.execute(
+        'CREATE INDEX IF NOT EXISTS idx_usage_cli_session ON usage_cli_requests(session_id)'
+    )
+    if 'path' not in {row[1] for row in conn.execute('PRAGMA table_info(usage_cli_requests)')}:
         try:
-            conn.execute("ALTER TABLE usage_cli_requests ADD COLUMN path TEXT")
+            conn.execute('ALTER TABLE usage_cli_requests ADD COLUMN path TEXT')
         except sqlite3.OperationalError:
-            if "path" not in {row[1] for row in conn.execute("PRAGMA table_info(usage_cli_requests)")}:
+            if 'path' not in {
+                row[1] for row in conn.execute('PRAGMA table_info(usage_cli_requests)')
+            }:
                 raise
-    conn.execute("CREATE TABLE IF NOT EXISTS usage_projection_gaps("
-                 "path TEXT, day TEXT, project TEXT, reason TEXT)")
-    conn.execute("CREATE TABLE IF NOT EXISTS usage_daily_events(event_key TEXT PRIMARY KEY, payload TEXT)")
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS usage_projection_gaps('
+        'path TEXT, day TEXT, project TEXT, reason TEXT)'
+    )
+    conn.execute(
+        'CREATE TABLE IF NOT EXISTS usage_daily_events(event_key TEXT PRIMARY KEY, payload TEXT)'
+    )
     return conn
 
 
 def _project_observation(conn, event) -> None:
     """The event file owns bills; this rebuildable projection only supplies execution attribution."""
-    ex = event.get("execution") or {}
-    if "operation_id" in ex:
+    ex = event.get('execution') or {}
+    if 'operation_id' in ex:
         import turn_context
+
         ex = turn_context.execution_metadata(ex)
         if ex is None:
             return
-    if not ex or not (ex.get("team_id") or (ex.get("experiment_id") and (ex.get("trial_id") or ex.get("operation_id")))) or not event.get("event_id"):
+    if (
+        not ex
+        or not (
+            ex.get('team_id')
+            or (ex.get('experiment_id') and (ex.get('trial_id') or ex.get('operation_id')))
+        )
+        or not event.get('event_id')
+    ):
         return
     key = up.observation_key(event)
-    prior = conn.execute("SELECT payload FROM usage_observations WHERE event_key=?", (key,)).fetchone()
+    prior = conn.execute(
+        'SELECT payload FROM usage_observations WHERE event_key=?', (key,)
+    ).fetchone()
     if prior:
         old = json.loads(prior[0])
-        event = {**event, "ts": old.get("ts"), "day": old.get("day")}
-    conn.execute("INSERT INTO usage_observations(event_key,team_id,task_id,experiment_id,trial_id,operation_id,cli_session_id,payload) "
-                 "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(event_key) DO UPDATE SET "
-                 "cli_session_id=excluded.cli_session_id,payload=excluded.payload",
-                 (key, ex.get("team_id"), ex.get("task_id"), ex.get("experiment_id"), ex.get("trial_id"),
-                  ex.get("operation_id"), ex.get("cli_session_id"), json.dumps(event)))
+        event = {**event, 'ts': old.get('ts'), 'day': old.get('day')}
+    conn.execute(
+        'INSERT INTO usage_observations(event_key,team_id,task_id,experiment_id,trial_id,operation_id,cli_session_id,payload) '
+        'VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(event_key) DO UPDATE SET '
+        'cli_session_id=excluded.cli_session_id,payload=excluded.payload',
+        (
+            key,
+            ex.get('team_id'),
+            ex.get('task_id'),
+            ex.get('experiment_id'),
+            ex.get('trial_id'),
+            ex.get('operation_id'),
+            ex.get('cli_session_id'),
+            json.dumps(event),
+        ),
+    )
 
 
 def _ingest_team_events(conn) -> int:
     """Independent cursor backfills execution metadata without perturbing the legacy daily projection."""
     if not _EVENTS_PATH.exists():
         return 0
-    marker = "__execution_events_v3__:" + str(_EVENTS_PATH)
-    row = conn.execute("SELECT offset FROM files_seen WHERE path=?", (marker,)).fetchone()
+    marker = '__execution_events_v3__:' + str(_EVENTS_PATH)
+    row = conn.execute('SELECT offset FROM files_seen WHERE path=?', (marker,)).fetchone()
     offset = row[0] if row else 0
     if _EVENTS_PATH.stat().st_size < offset:
         offset = 0
     count = 0
-    with open(_EVENTS_PATH, "rb") as fh:
+    with open(_EVENTS_PATH, 'rb') as fh:
         fh.seek(offset)
         for raw in fh:
-            if not raw.endswith(b"\n"):
+            if not raw.endswith(b'\n'):
                 break
             offset += len(raw)
             try:
@@ -209,12 +278,14 @@ def execution_events(team_id, task_id=None):
     try:
         _ingest_team_events(conn)
         conn.commit()
-        where, args = "team_id=?", [team_id]
+        where, args = 'team_id=?', [team_id]
         if task_id is not None:
-            where += " AND task_id=?"
+            where += ' AND task_id=?'
             args.append(task_id)
-        events = [json.loads(r[0]) for r in conn.execute(
-            "SELECT payload FROM usage_observations WHERE " + where, args)]
+        events = [
+            json.loads(r[0])
+            for r in conn.execute('SELECT payload FROM usage_observations WHERE ' + where, args)
+        ]
         return events, _linked_cli_details(conn, events)
     finally:
         conn.close()
@@ -222,20 +293,27 @@ def execution_events(team_id, task_id=None):
 
 def improvement_events(experiment_id, trial_id=None, *, operation_id=None):
     """Read improvement attribution from the same rebuildable observation/request tables."""
-    if operation_id is not None and (trial_id is not None or type(operation_id) is not str or not operation_id):
-        raise ValueError("invalid_improvement_usage_selection")
+    if operation_id is not None and (
+        trial_id is not None or type(operation_id) is not str or not operation_id
+    ):
+        raise ValueError('invalid_improvement_usage_selection')
     conn = _connect()
     try:
         _ingest_team_events(conn)
         conn.commit()
-        where, args = "experiment_id=? AND trial_id IS NOT NULL", [experiment_id]
+        where, args = 'experiment_id=? AND trial_id IS NOT NULL', [experiment_id]
         if operation_id is not None:
-            where, args = "experiment_id=? AND operation_id=? AND trial_id IS NULL", [experiment_id, operation_id]
+            where, args = (
+                'experiment_id=? AND operation_id=? AND trial_id IS NULL',
+                [experiment_id, operation_id],
+            )
         elif trial_id is not None:
-            where += " AND trial_id=?"
+            where += ' AND trial_id=?'
             args.append(trial_id)
-        events = [json.loads(row[0]) for row in conn.execute(
-            "SELECT payload FROM usage_observations WHERE " + where, args)]
+        events = [
+            json.loads(row[0])
+            for row in conn.execute('SELECT payload FROM usage_observations WHERE ' + where, args)
+        ]
         return events, _linked_cli_details(conn, events)
     finally:
         conn.close()
@@ -243,17 +321,29 @@ def improvement_events(experiment_id, trial_id=None, *, operation_id=None):
 
 def _linked_cli_details(conn, events):
     from usage_execution import _attempt_key
-    sessions = {event.get("execution", {}).get("cli_session_id") for event in events
-                if event.get("execution", {}).get("cli_session_new")}
+
+    sessions = {
+        event.get('execution', {}).get('cli_session_id')
+        for event in events
+        if event.get('execution', {}).get('cli_session_new')
+    }
     details = []
-    for sid in sessions - {None, ""}:
-        owners = {_attempt_key(json.loads(row[0])) for row in conn.execute(
-            "SELECT payload FROM usage_observations WHERE cli_session_id=?", (sid,))}
+    for sid in sessions - {None, ''}:
+        owners = {
+            _attempt_key(json.loads(row[0]))
+            for row in conn.execute(
+                'SELECT payload FROM usage_observations WHERE cli_session_id=?', (sid,)
+            )
+        }
         if len(owners) != 1:
-            details.append({"session_id": sid, "ambiguous_session": True})
+            details.append({'session_id': sid, 'ambiguous_session': True})
         else:
-            details.extend(json.loads(row[0]) for row in conn.execute(
-                "SELECT payload FROM usage_cli_requests WHERE session_id=?", (sid,)))
+            details.extend(
+                json.loads(row[0])
+                for row in conn.execute(
+                    'SELECT payload FROM usage_cli_requests WHERE session_id=?', (sid,)
+                )
+            )
     return details
 
 
@@ -261,7 +351,7 @@ def _linked_cli_details(conn, events):
 # thread. A thread that opens with them IS a user chat, even when conversations.db no longer
 # names it (it only keeps the CURRENT thread of each conversation). Kept in sync with
 # compaction.py by tests/python/test_usage_index.py.
-CHAT_RESUME_MARKER = "[KHÔI PHỤC NGỮ CẢNH HỘI THOẠI]"
+CHAT_RESUME_MARKER = '[KHÔI PHỤC NGỮ CẢNH HỘI THOẠI]'
 
 
 def _chat_sessions() -> set:
@@ -271,18 +361,19 @@ def _chat_sessions() -> set:
     out = set()
     try:
         if p.exists():
-            c = sqlite3.connect("file:%s?mode=ro" % p, uri=True)
+            c = sqlite3.connect('file:%s?mode=ro' % p, uri=True)
             try:
                 for (sid,) in c.execute(
-                        "SELECT cli_session_id FROM sessions WHERE cli_session_id IS NOT NULL AND cli_session_id<>''"):
+                    "SELECT cli_session_id FROM sessions WHERE cli_session_id IS NOT NULL AND cli_session_id<>''"
+                ):
                     if sid:
                         out.add(sid)
                 try:
-                    for (sid,) in c.execute("SELECT cli_session_id FROM cli_session_history"):
+                    for (sid,) in c.execute('SELECT cli_session_id FROM cli_session_history'):
                         if sid:
                             out.add(sid)
                 except sqlite3.OperationalError:
-                    pass   # older DB: no history table yet
+                    pass  # older DB: no history table yet
             finally:
                 c.close()
     except Exception:
@@ -292,46 +383,51 @@ def _chat_sessions() -> set:
 
 def _mo_dau_khoi_phuc(obj) -> bool:
     """A user line whose prompt opens with CHAT_RESUME_MARKER (see above)."""
-    if not isinstance(obj, dict) or obj.get("type") != "user":
+    if not isinstance(obj, dict) or obj.get('type') != 'user':
         return False
-    content = (obj.get("message") or {}).get("content")
+    content = (obj.get('message') or {}).get('content')
     if isinstance(content, list):
-        content = next((x.get("text") for x in content
-                        if isinstance(x, dict) and x.get("type") == "text"), "")
+        content = next(
+            (x.get('text') for x in content if isinstance(x, dict) and x.get('type') == 'text'), ''
+        )
     return isinstance(content, str) and content.lstrip().startswith(CHAT_RESUME_MARKER)
 
 
 def _unchanged(conn, path, size, mtime) -> bool:
-    row = conn.execute("SELECT size, mtime FROM files_seen WHERE path=?", (path,)).fetchone()
+    row = conn.execute('SELECT size, mtime FROM files_seen WHERE path=?', (path,)).fetchone()
     return bool(row) and row[0] == size and abs((row[1] or 0) - mtime) < 1e-6
 
 
 def _da_quet(conn, path):
     """(size, mtime, offset) da ghi cho file nay, hoac None neu chua tung quet."""
-    row = conn.execute("SELECT size, mtime, offset FROM files_seen WHERE path=?", (path,)).fetchone()
+    row = conn.execute(
+        'SELECT size, mtime, offset FROM files_seen WHERE path=?', (path,)
+    ).fetchone()
     return (row[0] or 0, row[1] or 0, row[2] or 0) if row else None
 
 
 def _mark(conn, path, size, mtime, offset=0) -> None:
-    conn.execute("INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,?,?,?) "
-                 "ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime=excluded.mtime, offset=excluded.offset",
-                 (path, size, mtime, offset))
+    conn.execute(
+        'INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,?,?,?) '
+        'ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime=excluded.mtime, offset=excluded.offset',
+        (path, size, mtime, offset),
+    )
 
 
 def _clear_file(conn, path) -> None:
-    conn.execute("DELETE FROM file_daily WHERE path=?", (path,))
-    conn.execute("DELETE FROM file_hourly WHERE path=?", (path,))
-    conn.execute("DELETE FROM usage_cli_requests WHERE path=?", (path,))
+    conn.execute('DELETE FROM file_daily WHERE path=?', (path,))
+    conn.execute('DELETE FROM file_hourly WHERE path=?', (path,))
+    conn.execute('DELETE FROM usage_cli_requests WHERE path=?', (path,))
     if path == str(_EVENTS_PATH):
-        conn.execute("DELETE FROM usage_daily_events")
+        conn.execute('DELETE FROM usage_daily_events')
 
 
 def _gio(ev) -> str:
     """Moc gio dia phuong 'YYYY-MM-DDTHH' cua mot su kien. Khong co ts -> '' (bo qua)."""
-    ts = int(ev.get("ts") or 0)
+    ts = int(ev.get('ts') or 0)
     if ts <= 0:
-        return ""
-    return datetime.fromtimestamp(ts, _tz()).strftime("%Y-%m-%dT%H")
+        return ''
+    return datetime.fromtimestamp(ts, _tz()).strftime('%Y-%m-%dT%H')
 
 
 def _insert_events(conn, path, events) -> None:
@@ -344,32 +440,43 @@ def _insert_events(conn, path, events) -> None:
     groups = {}
     theo_gio = {}
     for ev in events:
-        if ev.get("provider") == "claude" and ev.get("request_id") and ev.get("session_id"):
-            key = "claude:" + ev["session_id"] + ":" + ev["request_id"]
-            conn.execute("INSERT INTO usage_cli_requests(request_key,session_id,payload,path) VALUES(?,?,?,?) "
-                         "ON CONFLICT(request_key) DO UPDATE SET payload=excluded.payload,path=excluded.path",
-                         (key, ev["session_id"], json.dumps(ev), path))
-        k = (ev.get("day") or "", ev["provider"], ev["source"], ev["activity"], ev["model"], ev["project"])
+        if ev.get('provider') == 'claude' and ev.get('request_id') and ev.get('session_id'):
+            key = 'claude:' + ev['session_id'] + ':' + ev['request_id']
+            conn.execute(
+                'INSERT INTO usage_cli_requests(request_key,session_id,payload,path) VALUES(?,?,?,?) '
+                'ON CONFLICT(request_key) DO UPDATE SET payload=excluded.payload,path=excluded.path',
+                (key, ev['session_id'], json.dumps(ev), path),
+            )
+        k = (
+            ev.get('day') or '',
+            ev['provider'],
+            ev['source'],
+            ev['activity'],
+            ev['model'],
+            ev['project'],
+        )
         g = groups.setdefault(k, [0, 0, 0, 0, 0])
-        g[0] += ev["input"]
-        g[1] += ev["output"]
-        g[2] += ev["cache_read"]
-        g[3] += ev["cache_create"]
-        g[4] += int(ev.get("turns") or 0)
+        g[0] += ev['input']
+        g[1] += ev['output']
+        g[2] += ev['cache_read']
+        g[3] += ev['cache_create']
+        g[4] += int(ev.get('turns') or 0)
         gio = _gio(ev)
         if gio:
-            h = theo_gio.setdefault((gio, ev["provider"]), [0, 0])
-            h[0] += ev["input"] + ev["output"] + ev["cache_read"] + ev["cache_create"]
-            h[1] += int(ev.get("turns") or 0)
+            h = theo_gio.setdefault((gio, ev['provider']), [0, 0])
+            h[0] += ev['input'] + ev['output'] + ev['cache_read'] + ev['cache_create']
+            h[1] += int(ev.get('turns') or 0)
     if groups:
         conn.executemany(
-            "INSERT INTO file_daily(path,day,provider,source,activity,model,project,input,output,cache_read,cache_create,turns)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-            [(path,) + k + tuple(g) for k, g in groups.items()])
+            'INSERT INTO file_daily(path,day,provider,source,activity,model,project,input,output,cache_read,cache_create,turns)'
+            ' VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+            [(path,) + k + tuple(g) for k, g in groups.items()],
+        )
     if theo_gio:
         conn.executemany(
-            "INSERT INTO file_hourly(path,hour,provider,tokens,turns) VALUES(?,?,?,?,?)",
-            [(path,) + k + tuple(v) for k, v in theo_gio.items()])
+            'INSERT INTO file_hourly(path,hour,provider,tokens,turns) VALUES(?,?,?,?,?)',
+            [(path,) + k + tuple(v) for k, v in theo_gio.items()],
+        )
 
 
 def _scan_claude(conn, chat, brains) -> int:
@@ -400,7 +507,7 @@ def _scan_claude(conn, chat, brains) -> int:
     co offset - khong can migration, khong ton mot lan quet lai toan bo.
     """
     n = 0
-    for path in glob.glob(os.path.join(_claude_dir(), "**", "*.jsonl"), recursive=True):
+    for path in glob.glob(os.path.join(_claude_dir(), '**', '*.jsonl'), recursive=True):
         try:
             st = os.stat(path)
         except OSError:
@@ -418,21 +525,21 @@ def _scan_claude(conn, chat, brains) -> int:
         try:
             # Mo che do NHI PHAN: che do van ban khong cho `tell()` trong luc lap, con o day
             # thi cong don len(raw) cho ra dung vi tri byte ma khong phai hoi file lan nao.
-            with open(path, "rb") as fh:
+            with open(path, 'rb') as fh:
                 if offset:
                     fh.seek(offset)
                 for raw in fh:
-                    if raw.endswith(b"\n"):
+                    if raw.endswith(b'\n'):
                         offset += len(raw)
-                    line = raw.decode("utf-8", "replace").strip()
+                    line = raw.decode('utf-8', 'replace').strip()
                     if not line:
                         continue
                     try:
                         obj = json.loads(line)
                     except Exception:
                         continue
-                    if _mo_dau_khoi_phuc(obj) and obj.get("sessionId"):
-                        chat.add(obj["sessionId"])
+                    if _mo_dau_khoi_phuc(obj) and obj.get('sessionId'):
+                        chat.add(obj['sessionId'])
                     ev = up.parse_claude_line(obj, chat, brains)
                     if ev:
                         events.append(ev)
@@ -446,7 +553,7 @@ def _scan_claude(conn, chat, brains) -> int:
 
 def _scan_codex(conn) -> int:
     n = 0
-    for path in glob.glob(os.path.join(_codex_dir(), "**", "rollout-*.jsonl"), recursive=True):
+    for path in glob.glob(os.path.join(_codex_dir(), '**', 'rollout-*.jsonl'), recursive=True):
         try:
             st = os.stat(path)
         except OSError:
@@ -464,14 +571,14 @@ def _scan_codex(conn) -> int:
 
 # Map provider trong usage-events.jsonl -> provider chuan cua index. cli = engine Claude (SDK),
 # codex/openai-oauth = engine ChatGPT. Gom ve 'claude'/'codex' de tron dung cot voi log tho.
-_EVENT_CLAUDE = {"cli", "claude", "anthropic-cli"}
-_EVENT_CODEX = {"codex", "openai-oauth", "chatgpt", "oauth"}
+_EVENT_CLAUDE = {'cli', 'claude', 'anthropic-cli'}
+_EVENT_CODEX = {'codex', 'openai-oauth', 'chatgpt', 'oauth'}
 # Grok Build CLI (goi SuperGrok / X Premium+). Cot rieng chu KHONG gom vao 'api': mot API key
 # xAI la duong TRA TIEN theo luot goi, con day la duong THUE BAO - hai thu khac hoan toan ve
 # hoa don du cung ten model.
-_EVENT_GROK_CLI = {"grok-cli", "grok_cli", "grok"}
+_EVENT_GROK_CLI = {'grok-cli', 'grok_cli', 'grok'}
 # Antigravity CLI (Google plan) has no raw log Naota reads, so these lines are its only record.
-_EVENT_ANTIGRAVITY = {"antigravity-cli", "agy"}
+_EVENT_ANTIGRAVITY = {'antigravity-cli', 'agy'}
 
 
 def _ingest_events(conn) -> int:
@@ -490,17 +597,17 @@ def _ingest_events(conn) -> int:
     if not _EVENTS_PATH.exists():
         return 0
     try:
-        raw = _EVENTS_PATH.read_text(encoding="utf-8", errors="replace")
+        raw = _EVENTS_PATH.read_text(encoding='utf-8', errors='replace')
     except OSError:
         return 0
     lines = raw.splitlines()
     complete = len(lines)
-    if raw and not raw.endswith("\n"):
-        complete -= 1                       # dong cuoi con dang ghi do -> de lan sau
+    if raw and not raw.endswith('\n'):
+        complete -= 1  # dong cuoi con dang ghi do -> de lan sau
 
-    row = conn.execute("SELECT offset FROM files_seen WHERE path=?", (path,)).fetchone()
+    row = conn.execute('SELECT offset FROM files_seen WHERE path=?', (path,)).fetchone()
     start = row[0] if row else 0
-    if start > complete:                    # file bi cat/xoay -> nap lai tu dau
+    if start > complete:  # file bi cat/xoay -> nap lai tu dau
         # Phai don CA HAI bang. Don moi file_daily roi doc lai tu dong 0 thi file_hourly giu
         # nguyen dong cu VA nhan them dong moi -> cua so 5 gio va dinh phong len vinh vien,
         # khong co gi xoa chung nua.
@@ -517,65 +624,129 @@ def _ingest_events(conn) -> int:
             e = json.loads(ln)
         except Exception:
             continue
-        prov = (e.get("provider") or "").lower()
-        if (e.get("execution") or {}).get("experiment_id") and prov in _EVENT_CLAUDE:
+        prov = (e.get('provider') or '').lower()
+        if (e.get('execution') or {}).get('experiment_id') and prov in _EVENT_CLAUDE:
             continue  # Rebuilt by request/session identity, outside legacy provider/day dedup.
-        tin = int(e.get("in") or 0)
-        tout = int(e.get("out") or 0)
+        tin = int(e.get('in') or 0)
+        tout = int(e.get('out') or 0)
         if tin + tout <= 0:
             continue
-        day, model = e.get("day") or "", e.get("model") or "?"
+        day, model = e.get('day') or '', e.get('model') or '?'
         # Moi dong = mot lan usage_store.record() = mot lan goi model, va no mang theo ts thuc.
         # Do la thu log tho khong cho voi nhanh API, nen cung la nguon duy nhat dung duoc cho
         # "so luot" va "cua so truot" cua nhung nhanh do.
-        chung = {"day": day, "ts": int(e.get("ts") or 0), "model": model,
-                 "input": tin, "output": tout, "cache_read": 0, "cache_create": 0, "turns": 1}
-        if e.get("execution") and e.get("event_id"):
-            if e.get("event_kind") in ("execution", "cli_detail"):
+        chung = {
+            'day': day,
+            'ts': int(e.get('ts') or 0),
+            'model': model,
+            'input': tin,
+            'output': tout,
+            'cache_read': 0,
+            'cache_create': 0,
+            'turns': 1,
+        }
+        if e.get('execution') and e.get('event_id'):
+            if e.get('event_kind') in ('execution', 'cli_detail'):
                 continue
             event_key = up.observation_key(e)
-            prior = conn.execute("SELECT payload FROM usage_daily_events WHERE event_key=?", (event_key,)).fetchone()
+            prior = conn.execute(
+                'SELECT payload FROM usage_daily_events WHERE event_key=?', (event_key,)
+            ).fetchone()
             if prior:
                 old = json.loads(prior[0])
-                if (old.get("in"), old.get("out"), old.get("model"), old.get("provider")) == (tin, tout, model, prov):
+                if (old.get('in'), old.get('out'), old.get('model'), old.get('provider')) == (
+                    tin,
+                    tout,
+                    model,
+                    prov,
+                ):
                     continue
                 # All updates of one request retain their original dimensions/timestamp.
-                chung["day"], chung["ts"] = old.get("day") or day, int(old.get("ts") or 0)
-                chung["input"] -= int(old.get("in") or 0)
-                chung["output"] -= int(old.get("out") or 0)
-                chung["turns"] = 0
-            conn.execute("INSERT INTO usage_daily_events(event_key,payload) VALUES(?,?) "
-                         "ON CONFLICT(event_key) DO UPDATE SET payload=excluded.payload", (event_key, json.dumps(e)))
+                chung['day'], chung['ts'] = old.get('day') or day, int(old.get('ts') or 0)
+                chung['input'] -= int(old.get('in') or 0)
+                chung['output'] -= int(old.get('out') or 0)
+                chung['turns'] = 0
+            conn.execute(
+                'INSERT INTO usage_daily_events(event_key,payload) VALUES(?,?) '
+                'ON CONFLICT(event_key) DO UPDATE SET payload=excluded.payload',
+                (event_key, json.dumps(e)),
+            )
         if prov in _API_PROVIDERS:
-            events.append({**chung, "provider": "api", "source": "naota", "activity": "chat",
-                           "project": "(api)"})
+            events.append(
+                {
+                    **chung,
+                    'provider': 'api',
+                    'source': 'naota',
+                    'activity': 'chat',
+                    'project': '(api)',
+                }
+            )
         elif prov in _EVENT_CLAUDE:
-            events.append({**chung, "provider": "claude", "source": "naota", "activity": "chat",
-                           "project": "(events)"})
+            events.append(
+                {
+                    **chung,
+                    'provider': 'claude',
+                    'source': 'naota',
+                    'activity': 'chat',
+                    'project': '(events)',
+                }
+            )
         elif prov in _EVENT_CODEX:
-            events.append({**chung, "provider": "codex", "source": "naota", "activity": "chat",
-                           "project": "(events)"})
+            events.append(
+                {
+                    **chung,
+                    'provider': 'codex',
+                    'source': 'naota',
+                    'activity': 'chat',
+                    'project': '(events)',
+                }
+            )
         elif prov in _EVENT_GROK_CLI:
-            events.append({**chung, "provider": "grok-cli", "source": "naota",
-                           "activity": "chat", "project": "(events)"})
+            events.append(
+                {
+                    **chung,
+                    'provider': 'grok-cli',
+                    'source': 'naota',
+                    'activity': 'chat',
+                    'project': '(events)',
+                }
+            )
         elif prov in _EVENT_ANTIGRAVITY:
-            events.append({**chung, "provider": "antigravity-cli", "source": "naota",
-                           "activity": "chat", "project": "(events)"})
+            events.append(
+                {
+                    **chung,
+                    'provider': 'antigravity-cli',
+                    'source': 'naota',
+                    'activity': 'chat',
+                    'project': '(events)',
+                }
+            )
         elif prov in _EVENT_LOCAL:
-            events.append({**chung, "provider": "local", "source": "naota",
-                           "activity": "chat", "project": "(local)"})
+            events.append(
+                {
+                    **chung,
+                    'provider': 'local',
+                    'source': 'naota',
+                    'activity': 'chat',
+                    'project': '(local)',
+                }
+            )
         elif prov:
             # Never drop a line silently: a provider added later without a mapping here used
             # to vanish from every report. Logged once per refresh so it gets noticed.
             unknown.add(prov)
     if unknown:
-        print(f"[usage index] usage-events provider not mapped, skipped: {sorted(unknown)}",
-              file=sys.stderr)
+        print(
+            f'[usage index] usage-events provider not mapped, skipped: {sorted(unknown)}',
+            file=sys.stderr,
+        )
     if events:
         _insert_events(conn, path, events)
-    conn.execute("INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,?,?,?) "
-                 "ON CONFLICT(path) DO UPDATE SET offset=excluded.offset",
-                 (path, 0, 0, complete))
+    conn.execute(
+        'INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,?,?,?) '
+        'ON CONFLICT(path) DO UPDATE SET offset=excluded.offset',
+        (path, 0, 0, complete),
+    )
     return len(events)
 
 
@@ -596,21 +767,25 @@ def _dedup_events_vs_raw(conn) -> None:
     record() chay), nen doi chieu theo gio se truot o cac luot vat qua ranh gioi gio.
     """
     ev = str(_EVENTS_PATH)
-    for prov in ("claude", "codex"):
+    for prov in ('claude', 'codex'):
         conn.execute(
-            "DELETE FROM file_daily WHERE path=? AND provider=? AND day IN "
-            "(SELECT DISTINCT day FROM file_daily WHERE provider=? AND path<>? AND substr(path,1,?)<>?)",
-            (ev, prov, prov, ev, len(_IMPROVEMENT_PATH), _IMPROVEMENT_PATH))
+            'DELETE FROM file_daily WHERE path=? AND provider=? AND day IN '
+            '(SELECT DISTINCT day FROM file_daily WHERE provider=? AND path<>? AND substr(path,1,?)<>?)',
+            (ev, prov, prov, ev, len(_IMPROVEMENT_PATH), _IMPROVEMENT_PATH),
+        )
         conn.execute(
-            "DELETE FROM file_hourly WHERE path=? AND provider=? AND substr(hour,1,10) IN "
-            "(SELECT DISTINCT day FROM file_daily WHERE provider=? AND path<>? AND substr(path,1,?)<>?)",
-            (ev, prov, prov, ev, len(_IMPROVEMENT_PATH), _IMPROVEMENT_PATH))
+            'DELETE FROM file_hourly WHERE path=? AND provider=? AND substr(hour,1,10) IN '
+            '(SELECT DISTINCT day FROM file_daily WHERE provider=? AND path<>? AND substr(path,1,?)<>?)',
+            (ev, prov, prov, ev, len(_IMPROVEMENT_PATH), _IMPROVEMENT_PATH),
+        )
 
 
 def _usage_vector(event):
     """A missing cache component cannot be silently reclassified as uncached input."""
-    values = [event.get(name) for name in ("in", "out", "cache_read", "cache_create")]
-    if not event.get("tokens_known") or any(type(value) is not int or value < 0 for value in values):
+    values = [event.get(name) for name in ('in', 'out', 'cache_read', 'cache_create')]
+    if not event.get('tokens_known') or any(
+        type(value) is not int or value < 0 for value in values
+    ):
         return None
     tin, tout, read, create = values
     return (tin - read - create, tout, read, create) if tin >= read + create else None
@@ -623,62 +798,103 @@ def _project_improvement_usage(conn):
     residual against the exact fresh session. Unrelated chat never removes trial usage.
     """
     from usage_execution import _attempts
+
     _ingest_team_events(conn)
-    events = [json.loads(row[0]) for row in conn.execute(
-        "SELECT payload FROM usage_observations ORDER BY rowid")]
-    details = [json.loads(row[0]) for row in conn.execute(
-        "SELECT r.payload FROM usage_cli_requests r WHERE r.path IS NOT NULL "
-        "AND EXISTS(SELECT 1 FROM file_daily d WHERE d.path=r.path)")]
-    for table in ("file_daily", "file_hourly", "usage_projection_gaps"):
-        conn.execute(f"DELETE FROM {table} WHERE substr(path,1,?)=?", (len(_IMPROVEMENT_PATH), _IMPROVEMENT_PATH))
+    events = [
+        json.loads(row[0])
+        for row in conn.execute('SELECT payload FROM usage_observations ORDER BY rowid')
+    ]
+    details = [
+        json.loads(row[0])
+        for row in conn.execute(
+            'SELECT r.payload FROM usage_cli_requests r WHERE r.path IS NOT NULL '
+            'AND EXISTS(SELECT 1 FROM file_daily d WHERE d.path=r.path)'
+        )
+    ]
+    for table in ('file_daily', 'file_hourly', 'usage_projection_gaps'):
+        conn.execute(
+            f'DELETE FROM {table} WHERE substr(path,1,?)=?',
+            (len(_IMPROVEMENT_PATH), _IMPROVEMENT_PATH),
+        )
     count = 0
     for attempt in _attempts(events, details):
-        group = attempt["group"]
+        group = attempt['group']
         anchor = group[-1]
-        ex = anchor.get("execution") or {}
-        if not ex.get("experiment_id") or anchor.get("provider") not in _EVENT_CLAUDE:
+        ex = anchor.get('execution') or {}
+        if not ex.get('experiment_id') or anchor.get('provider') not in _EVENT_CLAUDE:
             continue
-        path = _IMPROVEMENT_PATH + hashlib.sha256(json.dumps(attempt["key"]).encode()).hexdigest()
-        project = "(improvement)"
-        if any(event.get("telemetry_errors") or event.get("usage_complete") is False for event in group):
-            conn.execute("INSERT INTO usage_projection_gaps VALUES(?,?,?,?)",
-                         (path, anchor.get("day") or "", project, "incomplete_telemetry"))
-        if attempt["ambiguous_session"]:
-            conn.execute("INSERT INTO usage_projection_gaps VALUES(?,?,?,?)",
-                         (path, anchor.get("day") or "", project, "ambiguous_session"))
+        path = _IMPROVEMENT_PATH + hashlib.sha256(json.dumps(attempt['key']).encode()).hexdigest()
+        project = '(improvement)'
+        if any(
+            event.get('telemetry_errors') or event.get('usage_complete') is False for event in group
+        ):
+            conn.execute(
+                'INSERT INTO usage_projection_gaps VALUES(?,?,?,?)',
+                (path, anchor.get('day') or '', project, 'incomplete_telemetry'),
+            )
+        if attempt['ambiguous_session']:
+            conn.execute(
+                'INSERT INTO usage_projection_gaps VALUES(?,?,?,?)',
+                (path, anchor.get('day') or '', project, 'ambiguous_session'),
+            )
             continue
-        fallback = attempt["fallback"][-1:]
+        fallback = attempt['fallback'][-1:]
         use_summary = bool(fallback and _usage_vector(fallback[0]) is not None)
-        selected = fallback if use_summary else [r for r in attempt["requests"] if not r.get("raw_observation")]
+        selected = (
+            fallback
+            if use_summary
+            else [r for r in attempt['requests'] if not r.get('raw_observation')]
+        )
         if fallback and not use_summary:
-            conn.execute("INSERT INTO usage_projection_gaps VALUES(?,?,?,?)",
-                         (path, fallback[0].get("day") or "", project, "unknown_summary_components"))
+            conn.execute(
+                'INSERT INTO usage_projection_gaps VALUES(?,?,?,?)',
+                (path, fallback[0].get('day') or '', project, 'unknown_summary_components'),
+            )
         if not selected:
-            if not attempt["requests"]:
-                conn.execute("INSERT INTO usage_projection_gaps VALUES(?,?,?,?)",
-                             (path, anchor.get("day") or "", project, "missing_usage"))
+            if not attempt['requests']:
+                conn.execute(
+                    'INSERT INTO usage_projection_gaps VALUES(?,?,?,?)',
+                    (path, anchor.get('day') or '', project, 'missing_usage'),
+                )
             continue
         rows = []
         for event in selected:
             vector = _usage_vector(event)
-            reason = "unknown_components"
+            reason = 'unknown_components'
             if vector is not None and use_summary:
-                raw = attempt["raw"]
-                vector = tuple(value - sum(d[field] for d in raw) for value, field in
-                               zip(vector, ("input", "output", "cache_read", "cache_create")))
-                reason = "summary_request_conflict"
+                raw = attempt['raw']
+                vector = tuple(
+                    value - sum(d[field] for d in raw)
+                    for value, field in zip(
+                        vector, ('input', 'output', 'cache_read', 'cache_create')
+                    )
+                )
+                reason = 'summary_request_conflict'
                 if any(value < 0 for value in vector):
                     vector = None
             if vector is None:
-                conn.execute("INSERT INTO usage_projection_gaps VALUES(?,?,?,?)",
-                             (path, event.get("day") or "", project, reason))
+                conn.execute(
+                    'INSERT INTO usage_projection_gaps VALUES(?,?,?,?)',
+                    (path, event.get('day') or '', project, reason),
+                )
                 continue
             inp, out, read, create = vector
-            rows.append({"day": event.get("day") or "", "ts": event.get("ts") or 0,
-                "model": event.get("model") or "?", "provider": "claude", "source": "naota",
-                "activity": "background", "project": project, "input": inp, "output": out,
-                "cache_read": read, "cache_create": create,
-                "turns": int(bool(sum(vector))) if use_summary else 1})
+            rows.append(
+                {
+                    'day': event.get('day') or '',
+                    'ts': event.get('ts') or 0,
+                    'model': event.get('model') or '?',
+                    'provider': 'claude',
+                    'source': 'naota',
+                    'activity': 'background',
+                    'project': project,
+                    'input': inp,
+                    'output': out,
+                    'cache_read': read,
+                    'cache_create': create,
+                    'turns': int(bool(sum(vector))) if use_summary else 1,
+                }
+            )
         _insert_events(conn, path, rows)
         count += len(rows)
     return count
@@ -687,19 +903,24 @@ def _project_improvement_usage(conn):
 # Marker migration: ban cu chi nap provider API tu usage-events.jsonl (bo cli/codex) va da day
 # offset qua het cac dong cli cu. Sau khi len ban moi, doc lai events tu DAU MOT LAN de backfill
 # lich su cli/codex; xoa row+offset cu cua events truoc nen API khong bi dem trung.
-_EVENTS_MIGRATE_MARK = "__events_migrate_v2__"
+_EVENTS_MIGRATE_MARK = '__events_migrate_v2__'
 
 
 def _migrate_events_once(conn) -> None:
-    row = conn.execute("SELECT offset FROM files_seen WHERE path=?", (_EVENTS_MIGRATE_MARK,)).fetchone()
+    row = conn.execute(
+        'SELECT offset FROM files_seen WHERE path=?', (_EVENTS_MIGRATE_MARK,)
+    ).fetchone()
     if row:
         return
     ep = str(_EVENTS_PATH)
-    conn.execute("DELETE FROM file_daily WHERE path=?", (ep,))
-    conn.execute("DELETE FROM usage_daily_events")
-    conn.execute("DELETE FROM files_seen WHERE path=?", (ep,))
-    conn.execute("INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,0,0,1) "
-                 "ON CONFLICT(path) DO NOTHING", (_EVENTS_MIGRATE_MARK,))
+    conn.execute('DELETE FROM file_daily WHERE path=?', (ep,))
+    conn.execute('DELETE FROM usage_daily_events')
+    conn.execute('DELETE FROM files_seen WHERE path=?', (ep,))
+    conn.execute(
+        'INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,0,0,1) '
+        'ON CONFLICT(path) DO NOTHING',
+        (_EVENTS_MIGRATE_MARK,),
+    )
 
 
 # Ban truoc khong co cot `turns` va khong co bang theo gio. Cot moi mac dinh 0, va _unchanged()
@@ -709,12 +930,12 @@ def _migrate_events_once(conn) -> None:
 # dung lai het. Ton mot lan (vai giay toi vai chuc giay tuy so file), sau do lai tang dan.
 # v4: rotated chat threads were counted as background. Rescan once so the history the
 # disk still holds is reclassified (see _chat_sessions and CHAT_RESUME_MARKER).
-_SCHEMA_MARK = "__schema_v6_improvement_projection__"
+_SCHEMA_MARK = '__schema_v6_improvement_projection__'
 
 
 def _migrate_schema_once(conn) -> bool:
     """Doi grain -> quet lai toan bo mot lan. Tra True neu vua don dep (de log biet)."""
-    row = conn.execute("SELECT offset FROM files_seen WHERE path=?", (_SCHEMA_MARK,)).fetchone()
+    row = conn.execute('SELECT offset FROM files_seen WHERE path=?', (_SCHEMA_MARK,)).fetchone()
     if row:
         return False
     # KHONG xoa file_daily. Claude Code tu don transcript trong ~/.claude/projects sau
@@ -724,17 +945,20 @@ def _migrate_schema_once(conn) -> bool:
     # chinh file do nen khong dem trung. Dong mo coi (file goc khong con) o lai voi turns=0:
     # thieu so luot cua ky cu con hon mat sach token cua ky cu.
     ev = str(_EVENTS_PATH)
-    conn.execute("DELETE FROM file_daily WHERE path=?", (ev,))
-    conn.execute("DELETE FROM file_hourly WHERE path=?", (ev,))
-    conn.execute("DELETE FROM usage_daily_events")
-    conn.execute("DELETE FROM files_seen")
-    conn.execute("INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,0,0,1)", (_SCHEMA_MARK,))
+    conn.execute('DELETE FROM file_daily WHERE path=?', (ev,))
+    conn.execute('DELETE FROM file_hourly WHERE path=?', (ev,))
+    conn.execute('DELETE FROM usage_daily_events')
+    conn.execute('DELETE FROM files_seen')
+    conn.execute('INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,0,0,1)', (_SCHEMA_MARK,))
     # Xoa sach files_seen cung xoa luon dau migrate v2 o tren; ghi lai ngay de lan refresh sau
     # no khong nap lai usage-events.jsonl tu dau lan nua (se dem trung voi lan quet nay).
     # Rieng file event thi offset da ve 0 va dong cu cua no vua bi xoa o tren, nen no duoc nap
     # lai tron ven mot lan - dung y do, vi day la nguon DUY NHAT cua nhanh API.
-    conn.execute("INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,0,0,1) "
-                 "ON CONFLICT(path) DO NOTHING", (_EVENTS_MIGRATE_MARK,))
+    conn.execute(
+        'INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,0,0,1) '
+        'ON CONFLICT(path) DO NOTHING',
+        (_EVENTS_MIGRATE_MARK,),
+    )
     return True
 
 
@@ -746,32 +970,34 @@ def _stage(name, conn, fn, *args):
         return out or 0
     except Exception as e:  # noqa: BLE001
         try:
-            conn.rollback()   # drop this source's half-written rows only; earlier ones are committed
+            conn.rollback()  # drop this source's half-written rows only; earlier ones are committed
         except Exception:  # noqa: BLE001
             pass
-        print(f"[usage index] {name} scan failed: {type(e).__name__}: {e}", file=sys.stderr)
+        print(f'[usage index] {name} scan failed: {type(e).__name__}: {e}', file=sys.stderr)
         return 0
 
 
 def refresh() -> dict:
     """Quet tang dan ca 3 nguon. Tra so file/event thuc su xu ly lan nay."""
-    res = {"claude_files": 0, "codex_files": 0, "api_events": 0, "quet_lai": False}
+    res = {'claude_files': 0, 'codex_files': 0, 'api_events': 0, 'quet_lai': False}
     conn = _connect()
     try:
-        res["quet_lai"] = _migrate_schema_once(conn)   # 1 lan khi doi schema: quet lai tat ca
-        _migrate_events_once(conn)                  # 1 lan: backfill cli/codex tu events cu
-        conn.commit()                               # a failing source below must not undo these
+        res['quet_lai'] = _migrate_schema_once(conn)  # 1 lan khi doi schema: quet lai tat ca
+        _migrate_events_once(conn)  # 1 lan: backfill cli/codex tu events cu
+        conn.commit()  # a failing source below must not undo these
         chat = _chat_sessions()
-        brains = session_brain.mapping()   # phien nao thuoc brain nao -> nhan du an dung
+        brains = session_brain.mapping()  # phien nao thuoc brain nao -> nhan du an dung
         # Each source in its own guard. Before, one bad transcript line in ~/.claude/projects (or a
         # Codex rollout) raised out of refresh() before usage-events.jsonl was read and before the
         # commit, so the API branch (whose ONLY source is that file) stayed at 0 tokens for good,
         # and /usage/refresh swallowed the error. A broken source now costs only its own numbers.
-        res["claude_files"] = _stage("claude", conn, _scan_claude, conn, chat, brains)
-        res["codex_files"] = _stage("codex", conn, _scan_codex, conn)
-        res["api_events"] = _stage("events", conn, _ingest_events, conn)   # API + du phong cli/codex
-        _stage("dedup", conn, _dedup_events_vs_raw, conn)  # log tho phu ngay nao thi xoa event ngay do
-        res["improvement_events"] = _stage("improvement", conn, _project_improvement_usage, conn)
+        res['claude_files'] = _stage('claude', conn, _scan_claude, conn, chat, brains)
+        res['codex_files'] = _stage('codex', conn, _scan_codex, conn)
+        res['api_events'] = _stage('events', conn, _ingest_events, conn)  # API + du phong cli/codex
+        _stage(
+            'dedup', conn, _dedup_events_vs_raw, conn
+        )  # log tho phu ngay nao thi xoa event ngay do
+        res['improvement_events'] = _stage('improvement', conn, _project_improvement_usage, conn)
         conn.commit()
     finally:
         conn.close()
@@ -802,46 +1028,48 @@ def resolve_period(period: str, today: date = None):
     """Tra ((cur_start, cur_end), (prev_start, prev_end)) - cac object date, theo gio dia phuong.
     prev = ky tuong duong lien truoc de so sanh."""
     d = today or _today_local()
-    if period == "today":
+    if period == 'today':
         return (d, d), (d - timedelta(days=1), d - timedelta(days=1))
-    if period == "yesterday":
+    if period == 'yesterday':
         y = d - timedelta(days=1)
         return (y, y), (y - timedelta(days=1), y - timedelta(days=1))
-    if period == "this_week":
+    if period == 'this_week':
         mon = d - timedelta(days=d.weekday())
         return (mon, d), (mon - timedelta(days=7), d - timedelta(days=7))
-    if period == "last_week":
+    if period == 'last_week':
         mon = d - timedelta(days=d.weekday())
         ls, le = mon - timedelta(days=7), mon - timedelta(days=1)
         return (ls, le), (ls - timedelta(days=7), le - timedelta(days=7))
-    if period == "this_month":
+    if period == 'this_month':
         f = _month_first(d)
         off = (d - f).days
         pf = _prev_month_first(d)
         pe = min(pf + timedelta(days=off), _month_last(pf))
         return (f, d), (pf, pe)
-    if period == "last_month":
+    if period == 'last_month':
         pf = _prev_month_first(d)
         pl = _month_last(pf)
         ppf = _prev_month_first(pf)
         return (pf, pl), (ppf, _month_last(ppf))
-    if period == "last_3_months":
+    if period == 'last_3_months':
         s = d - timedelta(days=89)
         return (s, d), (s - timedelta(days=90), s - timedelta(days=1))
-    if period == "this_year":
+    if period == 'this_year':
         jan = date(d.year, 1, 1)
         try:
             pd = d.replace(year=d.year - 1)
         except ValueError:
             pd = d.replace(year=d.year - 1, day=28)
         return (jan, d), (date(d.year - 1, 1, 1), pd)
-    raise ValueError("period khong hop le: %s" % period)
+    raise ValueError('period khong hop le: %s' % period)
 
 
 # Cot moi NOI VAO CUOI, sau 'path'. _tot() va _group() doc bang chi so vi tri (r[6]..r[10]),
 # nen chen vao giua la lam lech im lang moi con so cua trang.
-_ROW_COLS = "day,provider,source,activity,model,project,input,output,cache_read,cache_create,path,turns"
-_DIM_IDX = {"day": 0, "provider": 1, "source": 2, "activity": 3, "model": 4, "project": 5}
+_ROW_COLS = (
+    'day,provider,source,activity,model,project,input,output,cache_read,cache_create,path,turns'
+)
+_DIM_IDX = {'day': 0, 'provider': 1, 'source': 2, 'activity': 3, 'model': 4, 'project': 5}
 _I_TURNS = 11
 
 
@@ -850,27 +1078,32 @@ def _tot(r) -> int:
 
 
 def _fetch_rows(conn, start, end, provider=None, project=None):
-    where = ["day BETWEEN ? AND ?"]
+    where = ['day BETWEEN ? AND ?']
     args = [start, end]
     if provider:
-        where.append("provider=?")
+        where.append('provider=?')
         args.append(provider)
     if project:
-        where.append("project=?")
+        where.append('project=?')
         args.append(project)
-    return conn.execute("SELECT %s FROM file_daily WHERE %s" % (_ROW_COLS, " AND ".join(where)), args).fetchall()
+    return conn.execute(
+        'SELECT %s FROM file_daily WHERE %s' % (_ROW_COLS, ' AND '.join(where)), args
+    ).fetchall()
 
 
 def _sum_tokens(conn, start, end, provider=None, project=None) -> int:
-    where = ["day BETWEEN ? AND ?"]
+    where = ['day BETWEEN ? AND ?']
     args = [start, end]
     if provider:
-        where.append("provider=?")
+        where.append('provider=?')
         args.append(provider)
     if project:
-        where.append("project=?")
+        where.append('project=?')
         args.append(project)
-    q = "SELECT COALESCE(SUM(input+output+cache_read+cache_create),0) FROM file_daily WHERE " + " AND ".join(where)
+    q = (
+        'SELECT COALESCE(SUM(input+output+cache_read+cache_create),0) FROM file_daily WHERE '
+        + ' AND '.join(where)
+    )
     return conn.execute(q, args).fetchone()[0] or 0
 
 
@@ -879,25 +1112,44 @@ def _group(rows, dim, prices):
     idx = _DIM_IDX[dim]
     agg = {}
     for r in rows:
-        key = r[idx] or "(?)"
-        e = agg.setdefault(key, {"key": key, "tokens": 0, "input": 0, "output": 0,
-                                 "cache_read": 0, "cache_create": 0, "cost": 0.0,
-                                 "turns": 0, "_paths": set()})
-        e["tokens"] += _tot(r)
-        e["input"] += r[6] or 0
-        e["output"] += r[7] or 0
-        e["cache_read"] += r[8] or 0
-        e["cache_create"] += r[9] or 0
-        e["turns"] += r[_I_TURNS] or 0
-        e["cost"] += up.estimate_cost({"model": r[4], "input": r[6] or 0, "output": r[7] or 0,
-                                        "cache_read": r[8] or 0, "cache_create": r[9] or 0}, prices)
-        e["_paths"].add(r[10])
+        key = r[idx] or '(?)'
+        e = agg.setdefault(
+            key,
+            {
+                'key': key,
+                'tokens': 0,
+                'input': 0,
+                'output': 0,
+                'cache_read': 0,
+                'cache_create': 0,
+                'cost': 0.0,
+                'turns': 0,
+                '_paths': set(),
+            },
+        )
+        e['tokens'] += _tot(r)
+        e['input'] += r[6] or 0
+        e['output'] += r[7] or 0
+        e['cache_read'] += r[8] or 0
+        e['cache_create'] += r[9] or 0
+        e['turns'] += r[_I_TURNS] or 0
+        e['cost'] += up.estimate_cost(
+            {
+                'model': r[4],
+                'input': r[6] or 0,
+                'output': r[7] or 0,
+                'cache_read': r[8] or 0,
+                'cache_create': r[9] or 0,
+            },
+            prices,
+        )
+        e['_paths'].add(r[10])
     out = []
     for e in agg.values():
-        e["sessions"] = len(e.pop("_paths"))
-        e["cost"] = round(e["cost"], 4)
+        e['sessions'] = len(e.pop('_paths'))
+        e['cost'] = round(e['cost'], 4)
         out.append(e)
-    out.sort(key=lambda x: -x["tokens"])
+    out.sort(key=lambda x: -x['tokens'])
     return out
 
 
@@ -918,7 +1170,7 @@ _NHO_TOI_DA = 32
 
 def _van_tay():
     out = []
-    for f in (str(DB_PATH), str(DB_PATH) + "-wal", str(getattr(up, "_PRICING_PATH", ""))):
+    for f in (str(DB_PATH), str(DB_PATH) + '-wal', str(getattr(up, '_PRICING_PATH', ''))):
         try:
             st = os.stat(f)
             # File -wal RỖNG coi như không có: SQLite tạo nó lúc mở kết nối và xoá lúc kết nối cuối đóng, nên chỉ một
@@ -929,7 +1181,9 @@ def _van_tay():
     return tuple(out)
 
 
-def summary(period: str = "this_month", provider: str = None, project: str = None, today: date = None) -> dict:
+def summary(
+    period: str = 'this_month', provider: str = None, project: str = None, today: date = None
+) -> dict:
     """Bao cao token cho mot ky (xem _summary_that), nho dem theo van tay chi so."""
     khoa = (resolve_period(period, today), provider or None, project or None, _van_tay())
     bay = time.monotonic()
@@ -960,7 +1214,9 @@ def summary(period: str = "this_month", provider: str = None, project: str = Non
         return copy.deepcopy(kq)
 
 
-def _summary_that(period: str = "this_month", provider: str = None, project: str = None, today: date = None) -> dict:
+def _summary_that(
+    period: str = 'this_month', provider: str = None, project: str = None, today: date = None
+) -> dict:
     """Bao cao token cho mot ky: KPI + breakdowns + timeseries, kem so sanh ky truoc."""
     (cs, ce), (ps, pe) = resolve_period(period, today)
     cs_s, ce_s, ps_s, pe_s = cs.isoformat(), ce.isoformat(), ps.isoformat(), pe.isoformat()
@@ -969,15 +1225,20 @@ def _summary_that(period: str = "this_month", provider: str = None, project: str
     try:
         rows = _fetch_rows(conn, cs_s, ce_s, provider, project)
         tokens_prev = _sum_tokens(conn, ps_s, pe_s, provider, project)
-        waste = (_waste(conn, cs_s, ce_s, project) if provider in (None, "", "all", "claude")
-                 else usage_waste.classify([], cs_s, ce_s))
+        waste = (
+            _waste(conn, cs_s, ce_s, project)
+            if provider in (None, '', 'all', 'claude')
+            else usage_waste.classify([], cs_s, ce_s)
+        )
         gaps = 0
-        if provider in (None, "", "all", "claude"):
-            where, args = "day BETWEEN ? AND ?", [cs_s, ce_s]
+        if provider in (None, '', 'all', 'claude'):
+            where, args = 'day BETWEEN ? AND ?', [cs_s, ce_s]
             if project:
-                where += " AND project=?"
+                where += ' AND project=?'
                 args.append(project)
-            gaps = conn.execute("SELECT COUNT(*) FROM usage_projection_gaps WHERE " + where, args).fetchone()[0]
+            gaps = conn.execute(
+                'SELECT COUNT(*) FROM usage_projection_gaps WHERE ' + where, args
+            ).fetchone()[0]
     finally:
         conn.close()
 
@@ -989,8 +1250,22 @@ def _summary_that(period: str = "this_month", provider: str = None, project: str
     billable_in = inp + cread + ccreate
     turns = sum(r[_I_TURNS] or 0 for r in rows)
     sessions = len({r[10] for r in rows})
-    cost = round(sum(up.estimate_cost({"model": r[4], "input": r[6] or 0, "output": r[7] or 0,
-                                       "cache_read": r[8] or 0, "cache_create": r[9] or 0}, prices) for r in rows), 4)
+    cost = round(
+        sum(
+            up.estimate_cost(
+                {
+                    'model': r[4],
+                    'input': r[6] or 0,
+                    'output': r[7] or 0,
+                    'cache_read': r[8] or 0,
+                    'cache_create': r[9] or 0,
+                },
+                prices,
+            )
+            for r in rows
+        ),
+        4,
+    )
     n_days = (ce - cs).days + 1
     delta = None
     if tokens_prev > 0:
@@ -1000,45 +1275,63 @@ def _summary_that(period: str = "this_month", provider: str = None, project: str
     series = {}
     dd = cs
     while dd <= ce:
-        series[dd.isoformat()] = {"day": dd.isoformat(), "claude": 0, "codex": 0, "api": 0,
-                                  "total": 0, "turns": 0}
+        series[dd.isoformat()] = {
+            'day': dd.isoformat(),
+            'claude': 0,
+            'codex': 0,
+            'api': 0,
+            'total': 0,
+            'turns': 0,
+        }
         dd += timedelta(days=1)
     for r in rows:
         cell = series.get(r[0])
         if cell is None:
             continue
-        prov = r[1] if r[1] in ("claude", "codex", "api") else "api"
+        prov = r[1] if r[1] in ('claude', 'codex', 'api') else 'api'
         cell[prov] += _tot(r)
-        cell["total"] += _tot(r)
-        cell["turns"] += r[_I_TURNS] or 0
+        cell['total'] += _tot(r)
+        cell['turns'] += r[_I_TURNS] or 0
 
     return {
-        "period": period, "range": [cs_s, ce_s], "range_prev": [ps_s, pe_s],
-        "filter": {"provider": provider, "project": project},
-        "coverage": {"improvement": {"status": "partial" if gaps else "no_known_gaps",
-            "unresolved_observations": gaps, "totals": "known_lower_bound" if gaps else "observed",
-            "scope": "improvement_projection"}},
-        "kpi": {
-            "tokens": tokens, "tokens_prev": tokens_prev, "delta_pct": delta,
-            "per_day_avg": round(tokens / n_days, 1) if n_days else 0,
-            "sessions": sessions,
+        'period': period,
+        'range': [cs_s, ce_s],
+        'range_prev': [ps_s, pe_s],
+        'filter': {'provider': provider, 'project': project},
+        'coverage': {
+            'improvement': {
+                'status': 'partial' if gaps else 'no_known_gaps',
+                'unresolved_observations': gaps,
+                'totals': 'known_lower_bound' if gaps else 'observed',
+                'scope': 'improvement_projection',
+            }
+        },
+        'kpi': {
+            'tokens': tokens,
+            'tokens_prev': tokens_prev,
+            'delta_pct': delta,
+            'per_day_avg': round(tokens / n_days, 1) if n_days else 0,
+            'sessions': sessions,
             # So LUOT goi model trong ky, va token trung binh moi luot. Day la mau so cua moi
             # phep tinh tiet kiem: phan ngu canh tiet kiem duoc la thu tra theo TUNG LUOT.
-            "turns": turns,
-            "avg_per_turn": round(tokens / turns) if turns else 0,
-            "avg_per_session": round(tokens / sessions) if sessions else 0,
-            "cache_hit": round(cread / billable_in, 4) if billable_in else 0,
-            "out_in_ratio": round(out / inp, 3) if inp else None,
-            "cost_est": cost,
-            "input": inp, "output": out, "cache_read": cread, "cache_create": ccreate,
+            'turns': turns,
+            'avg_per_turn': round(tokens / turns) if turns else 0,
+            'avg_per_session': round(tokens / sessions) if sessions else 0,
+            'cache_hit': round(cread / billable_in, 4) if billable_in else 0,
+            'out_in_ratio': round(out / inp, 3) if inp else None,
+            'cost_est': cost,
+            'input': inp,
+            'output': out,
+            'cache_read': cread,
+            'cache_create': ccreate,
         },
-        "by_provider": _group(rows, "provider", prices),
-        "by_source": _group(rows, "source", prices),
-        "by_activity": _group(rows, "activity", prices),
-        "by_model": _group(rows, "model", prices),
-        "by_project": _group(rows, "project", prices),
-        "timeseries": [series[k] for k in sorted(series)],
-        "waste": waste,
+        'by_provider': _group(rows, 'provider', prices),
+        'by_source': _group(rows, 'source', prices),
+        'by_activity': _group(rows, 'activity', prices),
+        'by_model': _group(rows, 'model', prices),
+        'by_project': _group(rows, 'project', prices),
+        'timeseries': [series[k] for k in sorted(series)],
+        'waste': waste,
     }
 
 
@@ -1050,116 +1343,192 @@ def _waste(conn, start: str, end: str, project=None) -> dict:
     try:
         before = (date.fromisoformat(start) - timedelta(days=1)).isoformat()
         try:
-            rows = conn.execute("SELECT payload FROM usage_cli_requests "
-                                "WHERE json_extract(payload, '$.day') BETWEEN ? AND ?", (before, end)).fetchall()
+            rows = conn.execute(
+                'SELECT payload FROM usage_cli_requests '
+                "WHERE json_extract(payload, '$.day') BETWEEN ? AND ?",
+                (before, end),
+            ).fetchall()
         except sqlite3.OperationalError:
-            rows = conn.execute("SELECT payload FROM usage_cli_requests").fetchall()
+            rows = conn.execute('SELECT payload FROM usage_cli_requests').fetchall()
         events = []
         for (payload,) in rows:
             try:
                 ev = json.loads(payload)
             except (TypeError, ValueError):
                 continue
-            day = str(ev.get("day") or "")
+            day = str(ev.get('day') or '')
             if not (before <= day <= end):
                 continue
-            if project and ev.get("project") != project:
+            if project and ev.get('project') != project:
                 continue
             events.append(ev)
         return usage_waste.classify(events, start, end)
     except Exception as e:  # noqa: BLE001 - the page must open even if this block cannot be built
-        print(f"[usage_index] waste: {type(e).__name__}: {e}", file=sys.stderr)
+        print(f'[usage_index] waste: {type(e).__name__}: {e}', file=sys.stderr)
         return usage_waste.classify([], start, end)
 
 
 def _fmt_tok(n: int) -> str:
     n = int(n or 0)
     if n >= 1_000_000:
-        return "%.1fM" % (n / 1_000_000)
+        return '%.1fM' % (n / 1_000_000)
     if n >= 1_000:
-        return "%.0fk" % (n / 1_000)
+        return '%.0fk' % (n / 1_000)
     return str(n)
 
 
-def insights(period: str = "this_month", today: date = None) -> list:
+def insights(period: str = 'this_month', today: date = None) -> list:
     """Sinh danh sach de xuat hanh dong tu du lieu ky. Moi item {code, level, title, detail}.
     warn (can lam) xep truoc info (goi y)."""
     s = summary(period, today=today)
-    k = s["kpi"]
-    total = k["tokens"]
-    billable = k["input"] + k["cache_read"] + k["cache_create"]
+    k = s['kpi']
+    total = k['tokens']
+    billable = k['input'] + k['cache_read'] + k['cache_create']
     out = []
 
-    if billable >= MIN_BILLABLE_FOR_CACHE and k["cache_hit"] < CACHE_LOW:
-        out.append({"code": "cache_low", "level": "warn",
-                    "title": localefmt.chu("Cache hit thấp (%.0f%%)", "Low cache hit (%.0f%%)") % (k["cache_hit"] * 100),
-                    "detail": localefmt.chu("Đang nạp lại ngữ cảnh nhiều, tốn token. Cân nhắc /compact hoặc chia phiên để tận dụng cache.",
-                                            "Context is being reloaded a lot, which costs tokens. Consider /compact or splitting the session to make use of the cache.")})
+    if billable >= MIN_BILLABLE_FOR_CACHE and k['cache_hit'] < CACHE_LOW:
+        out.append(
+            {
+                'code': 'cache_low',
+                'level': 'warn',
+                'title': localefmt.chu('Cache hit thấp (%.0f%%)', 'Low cache hit (%.0f%%)')
+                % (k['cache_hit'] * 100),
+                'detail': localefmt.chu(
+                    'Đang nạp lại ngữ cảnh nhiều, tốn token. Cân nhắc /compact hoặc chia phiên để tận dụng cache.',
+                    'Context is being reloaded a lot, which costs tokens. Consider /compact or splitting the session to make use of the cache.',
+                ),
+            }
+        )
 
-    bg = next((x["tokens"] for x in s["by_activity"] if x["key"] == "background"), 0)
+    bg = next((x['tokens'] for x in s['by_activity'] if x['key'] == 'background'), 0)
     if total > 0 and bg / total >= BACKGROUND_SHARE:
-        out.append({"code": "background_heavy", "level": "warn",
-                    "title": localefmt.chu("Hoạt động ngầm chiếm %.0f%% token", "Background activity uses %.0f%% of tokens") % (bg / total * 100),
-                    "detail": localefmt.chu("Loop/lịch chạy nền đang ngốn nhiều (%s). Xem lại tần suất các loop hoặc tắt bớt.",
-                                            "Background loops/schedules are using a lot (%s). Review how often the loops run or turn some off.") % _fmt_tok(bg)})
+        out.append(
+            {
+                'code': 'background_heavy',
+                'level': 'warn',
+                'title': localefmt.chu(
+                    'Hoạt động ngầm chiếm %.0f%% token', 'Background activity uses %.0f%% of tokens'
+                )
+                % (bg / total * 100),
+                'detail': localefmt.chu(
+                    'Loop/lịch chạy nền đang ngốn nhiều (%s). Xem lại tần suất các loop hoặc tắt bớt.',
+                    'Background loops/schedules are using a lot (%s). Review how often the loops run or turn some off.',
+                )
+                % _fmt_tok(bg),
+            }
+        )
 
-    opus = sum(x["tokens"] for x in s["by_model"] if str(x["key"]).startswith("claude-opus"))
+    opus = sum(x['tokens'] for x in s['by_model'] if str(x['key']).startswith('claude-opus'))
     if total > 0 and opus / total >= EXPENSIVE_SHARE:
-        out.append({"code": "expensive_model", "level": "info",
-                    "title": localefmt.chu("Opus chiếm %.0f%% token", "Opus uses %.0f%% of tokens") % (opus / total * 100),
-                    "detail": localefmt.chu("Opus đắt gấp nhiều lần sonnet/haiku. Việc nhẹ cân nhắc hạ model ở trang Model.",
-                                            "Opus costs many times more than sonnet/haiku. For light work, consider a smaller model on the Models page.")})
+        out.append(
+            {
+                'code': 'expensive_model',
+                'level': 'info',
+                'title': localefmt.chu('Opus chiếm %.0f%% token', 'Opus uses %.0f%% of tokens')
+                % (opus / total * 100),
+                'detail': localefmt.chu(
+                    'Opus đắt gấp nhiều lần sonnet/haiku. Việc nhẹ cân nhắc hạ model ở trang Model.',
+                    'Opus costs many times more than sonnet/haiku. For light work, consider a smaller model on the Models page.',
+                ),
+            }
+        )
 
-    cs, ce = s["range"]
+    cs, ce = s['range']
     conn = _connect()
     try:
-        row = conn.execute("SELECT path, SUM(input+cache_read+cache_create) t FROM file_daily "
-                           "WHERE day BETWEEN ? AND ? GROUP BY path ORDER BY t DESC LIMIT 1", (cs, ce)).fetchone()
+        row = conn.execute(
+            'SELECT path, SUM(input+cache_read+cache_create) t FROM file_daily '
+            'WHERE day BETWEEN ? AND ? GROUP BY path ORDER BY t DESC LIMIT 1',
+            (cs, ce),
+        ).fetchone()
     finally:
         conn.close()
     if row and (row[1] or 0) >= SESSION_BLOAT:
-        out.append({"code": "session_bloat", "level": "warn",
-                    "title": localefmt.chu("Có phiên phình to (%s token vào)", "A session has grown large (%s input tokens)") % _fmt_tok(row[1]),
-                    "detail": localefmt.chu("Một phiên nạp %s token đầu vào. Cân nhắc tách phiên để giảm chi phí ngữ cảnh.",
-                                            "One session loaded %s input tokens. Consider splitting the session to cut context cost.") % _fmt_tok(row[1])})
+        out.append(
+            {
+                'code': 'session_bloat',
+                'level': 'warn',
+                'title': localefmt.chu(
+                    'Có phiên phình to (%s token vào)',
+                    'A session has grown large (%s input tokens)',
+                )
+                % _fmt_tok(row[1]),
+                'detail': localefmt.chu(
+                    'Một phiên nạp %s token đầu vào. Cân nhắc tách phiên để giảm chi phí ngữ cảnh.',
+                    'One session loaded %s input tokens. Consider splitting the session to cut context cost.',
+                )
+                % _fmt_tok(row[1]),
+            }
+        )
 
-    w = s.get("waste") or {}
-    cold = w.get("cold") or {}
-    if (cold.get("pct") or 0) >= COLD_WASTE_PCT:
-        out.append({"code": "cache_cold", "level": "warn",
-                    "title": localefmt.chu("Cache nguội ngốn %.0f%% token vào Claude", "Cold cache took %.0f%% of Claude input tokens")
-                    % cold["pct"],
-                    "detail": localefmt.chu("%d lần quay lại chat sau hơn 1 giờ nghỉ phải đọc lại cả mạch (%s token). Naota tự mở mạch mới "
-                                            "cho chat dài sau khi nghỉ; muốn giữ mạch thì bật Giữ ấm bộ nhớ đệm trong Đặt ngân sách.",
-                                            "%d times a chat was resumed after more than an hour and re-read its whole thread (%s tokens). "
-                                            "Naota opens a fresh thread for long chats after a break; to keep the thread, switch on cache keep-warm under Set a budget.")
-                    % (cold.get("count") or 0, _fmt_tok(cold.get("tokens") or 0))})
-    switch = w.get("model_switch") or {}
-    if (switch.get("pct") or 0) >= SWITCH_WASTE_PCT:
-        out.append({"code": "cache_model_switch", "level": "info",
-                    "title": localefmt.chu("Đổi model giữa chat tốn %.0f%% token vào Claude", "Switching models mid-chat cost %.0f%% of Claude input tokens")
-                    % switch["pct"],
-                    "detail": localefmt.chu("Mỗi model có bộ nhớ đệm riêng, đổi model là đọc lại cả mạch (%d lần, %s token). Chọn model trước khi bắt đầu chat.",
-                                            "Each model has its own cache, so a switch re-reads the whole thread (%d times, %s tokens). Pick the model before the chat starts.")
-                    % (switch.get("count") or 0, _fmt_tok(switch.get("tokens") or 0))})
+    w = s.get('waste') or {}
+    cold = w.get('cold') or {}
+    if (cold.get('pct') or 0) >= COLD_WASTE_PCT:
+        out.append(
+            {
+                'code': 'cache_cold',
+                'level': 'warn',
+                'title': localefmt.chu(
+                    'Cache nguội ngốn %.0f%% token vào Claude',
+                    'Cold cache took %.0f%% of Claude input tokens',
+                )
+                % cold['pct'],
+                'detail': localefmt.chu(
+                    '%d lần quay lại chat sau hơn 1 giờ nghỉ phải đọc lại cả mạch (%s token). Naota tự mở mạch mới '
+                    'cho chat dài sau khi nghỉ; muốn giữ mạch thì bật Giữ ấm bộ nhớ đệm trong Đặt ngân sách.',
+                    '%d times a chat was resumed after more than an hour and re-read its whole thread (%s tokens). '
+                    'Naota opens a fresh thread for long chats after a break; to keep the thread, switch on cache keep-warm under Set a budget.',
+                )
+                % (cold.get('count') or 0, _fmt_tok(cold.get('tokens') or 0)),
+            }
+        )
+    switch = w.get('model_switch') or {}
+    if (switch.get('pct') or 0) >= SWITCH_WASTE_PCT:
+        out.append(
+            {
+                'code': 'cache_model_switch',
+                'level': 'info',
+                'title': localefmt.chu(
+                    'Đổi model giữa chat tốn %.0f%% token vào Claude',
+                    'Switching models mid-chat cost %.0f%% of Claude input tokens',
+                )
+                % switch['pct'],
+                'detail': localefmt.chu(
+                    'Mỗi model có bộ nhớ đệm riêng, đổi model là đọc lại cả mạch (%d lần, %s token). Chọn model trước khi bắt đầu chat.',
+                    'Each model has its own cache, so a switch re-reads the whole thread (%d times, %s tokens). Pick the model before the chat starts.',
+                )
+                % (switch.get('count') or 0, _fmt_tok(switch.get('tokens') or 0)),
+            }
+        )
 
-    prev = k["tokens_prev"]
+    prev = k['tokens_prev']
     if prev > 0 and total > 0:
-        cs_d, ce_d = date.fromisoformat(s["range"][0]), date.fromisoformat(s["range"][1])
-        ps_d, pe_d = date.fromisoformat(s["range_prev"][0]), date.fromisoformat(s["range_prev"][1])
+        cs_d, ce_d = date.fromisoformat(s['range'][0]), date.fromisoformat(s['range'][1])
+        ps_d, pe_d = date.fromisoformat(s['range_prev'][0]), date.fromisoformat(s['range_prev'][1])
         cur_pd = total / max(1, (ce_d - cs_d).days + 1)
         prev_pd = prev / max(1, (pe_d - ps_d).days + 1)
         if prev_pd > 0 and cur_pd / prev_pd >= SPIKE_RATIO:
-            out.append({"code": "spike", "level": "warn",
-                        "title": localefmt.chu("Token/ngày tăng %.0f%% so kỳ trước", "Tokens/day up %.0f%% on the previous period") % ((cur_pd / prev_pd - 1) * 100),
-                        "detail": localefmt.chu("Mức tiêu thụ tăng đột biến. Kiểm tra nguồn tăng chính ở phần breakdown.",
-                                                "Usage spiked. Check the main source of the increase in the breakdown.")})
+            out.append(
+                {
+                    'code': 'spike',
+                    'level': 'warn',
+                    'title': localefmt.chu(
+                        'Token/ngày tăng %.0f%% so kỳ trước',
+                        'Tokens/day up %.0f%% on the previous period',
+                    )
+                    % ((cur_pd / prev_pd - 1) * 100),
+                    'detail': localefmt.chu(
+                        'Mức tiêu thụ tăng đột biến. Kiểm tra nguồn tăng chính ở phần breakdown.',
+                        'Usage spiked. Check the main source of the increase in the breakdown.',
+                    ),
+                }
+            )
 
-    out.sort(key=lambda x: 0 if x["level"] == "warn" else 1)
+    out.sort(key=lambda x: 0 if x['level'] == 'warn' else 1)
     return out
 
 
-def nhip_engine(period: str = "this_month", today: date = None) -> list:
+def nhip_engine(period: str = 'this_month', today: date = None) -> list:
     """Token MOI LUOT cua tung provider, tach theo loai hoat dong. Sap xep dat -> re.
 
     Cau hoi no tra loi: "cung mot loai viec, bo nao nao dat hon?". Tong token khong tra loi
@@ -1176,22 +1545,31 @@ def nhip_engine(period: str = "this_month", today: date = None) -> list:
         conn.close()
     agg = {}
     for r in rows:
-        k = (r[1] or "?", r[3] or "?")          # (provider, activity)
-        e = agg.setdefault(k, {"provider": k[0], "activity": k[1], "tokens": 0,
-                               "turns": 0, "cost": 0.0})
-        e["tokens"] += _tot(r)
-        e["turns"] += r[_I_TURNS] or 0
-        e["cost"] += up.estimate_cost({"model": r[4], "input": r[6] or 0, "output": r[7] or 0,
-                                       "cache_read": r[8] or 0, "cache_create": r[9] or 0}, prices)
+        k = (r[1] or '?', r[3] or '?')  # (provider, activity)
+        e = agg.setdefault(
+            k, {'provider': k[0], 'activity': k[1], 'tokens': 0, 'turns': 0, 'cost': 0.0}
+        )
+        e['tokens'] += _tot(r)
+        e['turns'] += r[_I_TURNS] or 0
+        e['cost'] += up.estimate_cost(
+            {
+                'model': r[4],
+                'input': r[6] or 0,
+                'output': r[7] or 0,
+                'cache_read': r[8] or 0,
+                'cache_create': r[9] or 0,
+            },
+            prices,
+        )
     out = []
     for e in agg.values():
-        if e["turns"] <= 0:
-            continue                            # khong co mau so thi khong so sanh duoc
-        e["moi_luot"] = round(e["tokens"] / e["turns"])
-        e["cost_moi_luot"] = round(e["cost"] / e["turns"], 6)
-        e["cost"] = round(e["cost"], 4)
+        if e['turns'] <= 0:
+            continue  # khong co mau so thi khong so sanh duoc
+        e['moi_luot'] = round(e['tokens'] / e['turns'])
+        e['cost_moi_luot'] = round(e['cost'] / e['turns'], 6)
+        e['cost'] = round(e['cost'], 4)
         out.append(e)
-    out.sort(key=lambda x: -x["moi_luot"])
+    out.sort(key=lambda x: -x['moi_luot'])
     return out
 
 
@@ -1213,24 +1591,36 @@ def cua_so(gio: float = 5.0, provider: str = None, now: datetime = None) -> dict
     # "120% muc cao nhat" - mot con so khong the dung.
     n = max(1, int(round(gio)))
     tu = now - timedelta(hours=n - 1)
-    h_tu, h_den = tu.strftime("%Y-%m-%dT%H"), now.strftime("%Y-%m-%dT%H")
-    where, args = ["hour BETWEEN ? AND ?"], [h_tu, h_den]
+    h_tu, h_den = tu.strftime('%Y-%m-%dT%H'), now.strftime('%Y-%m-%dT%H')
+    where, args = ['hour BETWEEN ? AND ?'], [h_tu, h_den]
     if provider:
-        where.append("provider=?")
+        where.append('provider=?')
         args.append(provider)
     conn = _connect()
     try:
         row = conn.execute(
-            "SELECT COALESCE(SUM(tokens),0), COALESCE(SUM(turns),0) FROM file_hourly WHERE "
-            + " AND ".join(where), args).fetchone()
+            'SELECT COALESCE(SUM(tokens),0), COALESCE(SUM(turns),0) FROM file_hourly WHERE '
+            + ' AND '.join(where),
+            args,
+        ).fetchone()
     finally:
         conn.close()
-    return {"tokens": row[0] or 0, "turns": row[1] or 0, "gio": gio,
-            "tu": h_tu, "den": h_den, "moc_reset": (tu + timedelta(hours=n)).isoformat()}
+    return {
+        'tokens': row[0] or 0,
+        'turns': row[1] or 0,
+        'gio': gio,
+        'tu': h_tu,
+        'den': h_den,
+        'moc_reset': (tu + timedelta(hours=n)).isoformat(),
+    }
 
 
-def luot_theo_ngay(period: str = "this_month", nguon: tuple = ("naota",),
-                   bo_subagent: bool = True, today: date = None) -> list:
+def luot_theo_ngay(
+    period: str = 'this_month',
+    nguon: tuple = ('naota',),
+    bo_subagent: bool = True,
+    today: date = None,
+) -> list:
     """[{day, turns}] cua rieng nhung luot DO NAOTA chay. Dung lam mau so tinh tiet kiem.
 
     Vi sao khong dung thang `summary()["timeseries"]["turns"]`: no cong turns cua MOI dong,
@@ -1244,21 +1634,23 @@ def luot_theo_ngay(period: str = "this_month", nguon: tuple = ("naota",),
     ngu canh ma muc tiet kiem cua Naota cat. Tha dem thieu con hon khoe thua.
     """
     (cs, ce), _prev = resolve_period(period, today)
-    where = ["day BETWEEN ? AND ?"]
+    where = ['day BETWEEN ? AND ?']
     args = [cs.isoformat(), ce.isoformat()]
     if nguon:
-        where.append("source IN (%s)" % ",".join("?" for _ in nguon))
+        where.append('source IN (%s)' % ','.join('?' for _ in nguon))
         args.extend(list(nguon))
     if bo_subagent:
         where.append("activity<>'subagent'")
     conn = _connect()
     try:
         rows = conn.execute(
-            "SELECT day, COALESCE(SUM(turns),0) FROM file_daily WHERE %s GROUP BY day ORDER BY day"
-            % " AND ".join(where), args).fetchall()
+            'SELECT day, COALESCE(SUM(turns),0) FROM file_daily WHERE %s GROUP BY day ORDER BY day'
+            % ' AND '.join(where),
+            args,
+        ).fetchall()
     finally:
         conn.close()
-    return [{"day": r[0], "turns": r[1] or 0} for r in rows]
+    return [{'day': r[0], 'turns': r[1] or 0} for r in rows]
 
 
 def dinh_cua_so(gio: float = 5.0, ngay_gan_day: int = 60, now: datetime = None) -> dict:
@@ -1270,37 +1662,38 @@ def dinh_cua_so(gio: float = 5.0, ngay_gan_day: int = 60, now: datetime = None) 
     """
     gio = max(1.0, min(float(gio or 5.0), 24 * 7.0))
     now = now or datetime.now(_tz())
-    tu = (now - timedelta(days=max(1, int(ngay_gan_day)))).strftime("%Y-%m-%dT%H")
+    tu = (now - timedelta(days=max(1, int(ngay_gan_day)))).strftime('%Y-%m-%dT%H')
     conn = _connect()
     try:
         rows = conn.execute(
-            "SELECT hour, SUM(tokens) FROM file_hourly WHERE hour>=? GROUP BY hour ORDER BY hour",
-            (tu,)).fetchall()
+            'SELECT hour, SUM(tokens) FROM file_hourly WHERE hour>=? GROUP BY hour ORDER BY hour',
+            (tu,),
+        ).fetchall()
     finally:
         conn.close()
     if not rows:
-        return {"tokens": 0, "hour": "", "gio": gio}
+        return {'tokens': 0, 'hour': '', 'gio': gio}
     # Cua so truot tren chuoi gio LIEN TUC: chuoi tu DB co lo hong (gio khong dung thi khong
     # co dong), nen phai lap day truoc, khong thi "5 gio" thanh 5 gio-co-hoat-dong rai rac
     # ca tuan va con dinh do bi thoi len vo ly.
     theo_gio = {r[0]: (r[1] or 0) for r in rows}
-    moc = datetime.strptime(rows[0][0], "%Y-%m-%dT%H").replace(tzinfo=_tz())
-    het = datetime.strptime(rows[-1][0], "%Y-%m-%dT%H").replace(tzinfo=_tz())
+    moc = datetime.strptime(rows[0][0], '%Y-%m-%dT%H').replace(tzinfo=_tz())
+    het = datetime.strptime(rows[-1][0], '%Y-%m-%dT%H').replace(tzinfo=_tz())
     day, nhan = [], []
     while moc <= het:
-        k = moc.strftime("%Y-%m-%dT%H")
+        k = moc.strftime('%Y-%m-%dT%H')
         day.append(theo_gio.get(k, 0))
         nhan.append(k)
         moc += timedelta(hours=1)
     n = max(1, int(round(gio)))
-    tong, dinh, dinh_moc = 0, 0, ""
+    tong, dinh, dinh_moc = 0, 0, ''
     for i, v in enumerate(day):
         tong += v
         if i >= n:
             tong -= day[i - n]
         if tong > dinh:
             dinh, dinh_moc = tong, nhan[i]
-    return {"tokens": dinh, "hour": dinh_moc, "gio": gio}
+    return {'tokens': dinh, 'hour': dinh_moc, 'gio': gio}
 
 
 def theo_gio(gio_cua_so: float = 5.0, now: datetime = None) -> dict:
@@ -1324,68 +1717,97 @@ def theo_gio(gio_cua_so: float = 5.0, now: datetime = None) -> dict:
     tu_cs = moc_24[0] - timedelta(hours=n - 1)
     ngay_nay = dau.replace(hour=0)
     tu_7 = ngay_nay - timedelta(days=7)
-    tu = min(tu_cs, tu_7).strftime("%Y-%m-%dT%H")
+    tu = min(tu_cs, tu_7).strftime('%Y-%m-%dT%H')
     conn = _connect()
     try:
         rows = conn.execute(
-            "SELECT hour, provider, COALESCE(SUM(tokens),0), COALESCE(SUM(turns),0) FROM file_hourly "
-            "WHERE hour>=? GROUP BY hour, provider", (tu,)).fetchall()
+            'SELECT hour, provider, COALESCE(SUM(tokens),0), COALESCE(SUM(turns),0) FROM file_hourly '
+            'WHERE hour>=? GROUP BY hour, provider',
+            (tu,),
+        ).fetchall()
     finally:
         conn.close()
     theo = {}
     for h, prov, tok, turns in rows:
-        o = theo.setdefault(h, {"claude": 0, "codex": 0, "api": 0, "total": 0, "turns": 0})
-        p = prov if prov in ("claude", "codex", "api") else "api"
+        o = theo.setdefault(h, {'claude': 0, 'codex': 0, 'api': 0, 'total': 0, 'turns': 0})
+        p = prov if prov in ('claude', 'codex', 'api') else 'api'
         o[p] += tok or 0
-        o["total"] += tok or 0
-        o["turns"] += turns or 0
+        o['total'] += tok or 0
+        o['turns'] += turns or 0
 
     def tong(h):
-        return (theo.get(h.strftime("%Y-%m-%dT%H")) or {}).get("total", 0)
+        return (theo.get(h.strftime('%Y-%m-%dT%H')) or {}).get('total', 0)
 
     gio_24 = []
     for h in moc_24:
-        o = theo.get(h.strftime("%Y-%m-%dT%H")) or {}
-        gio_24.append({"hour": h.strftime("%Y-%m-%dT%H"), "gio": h.hour,
-                       "claude": o.get("claude", 0), "codex": o.get("codex", 0), "api": o.get("api", 0),
-                       "total": o.get("total", 0), "turns": o.get("turns", 0)})
+        o = theo.get(h.strftime('%Y-%m-%dT%H')) or {}
+        gio_24.append(
+            {
+                'hour': h.strftime('%Y-%m-%dT%H'),
+                'gio': h.hour,
+                'claude': o.get('claude', 0),
+                'codex': o.get('codex', 0),
+                'api': o.get('api', 0),
+                'total': o.get('total', 0),
+                'turns': o.get('turns', 0),
+            }
+        )
     cua = []
     for h in moc_24:
-        cua.append({"hour": h.strftime("%Y-%m-%dT%H"), "gio": h.hour,
-                    "tokens": sum(tong(h - timedelta(hours=k)) for k in range(n))})
+        cua.append(
+            {
+                'hour': h.strftime('%Y-%m-%dT%H'),
+                'gio': h.hour,
+                'tokens': sum(tong(h - timedelta(hours=k)) for k in range(n)),
+            }
+        )
 
     # 7 ngay TRON (khong tinh hom nay dang do dang, khong thi gio sang nay keo trung binh xuong).
     cong = [0] * 24
     ngay_co = set()
     for k, o in theo.items():
         try:
-            t = datetime.strptime(k, "%Y-%m-%dT%H").replace(tzinfo=_tz())
+            t = datetime.strptime(k, '%Y-%m-%dT%H').replace(tzinfo=_tz())
         except ValueError:
             continue
         if tu_7 <= t < ngay_nay:
-            cong[t.hour] += o["total"]
-            if o["total"]:
+            cong[t.hour] += o['total']
+            if o['total']:
                 ngay_co.add(t.date())
     so_ngay = len(ngay_co)
     nhiet = [round(c / so_ngay) if so_ngay else 0 for c in cong]
-    return {"gio_cua_so": n, "gio_24": gio_24, "cua_so": cua,
-            "nhiet_7": {"tb_moi_gio": nhiet, "so_ngay": so_ngay}}
+    return {
+        'gio_cua_so': n,
+        'gio_24': gio_24,
+        'cua_so': cua,
+        'nhiet_7': {'tb_moi_gio': nhiet, 'so_ngay': so_ngay},
+    }
 
 
 def totals_by(dim: str, provider: str = None) -> dict:
     """Tong token theo mot chieu (khong loc ky), dung cho kiem thu + breakdown tho.
     Tra {gia_tri: {input,output,cache_read,cache_create,sessions}}."""
     if dim not in _DIMS:
-        raise ValueError("dim khong hop le: %s" % dim)
+        raise ValueError('dim khong hop le: %s' % dim)
     conn = _connect()
     try:
-        where, args = "", []
+        where, args = '', []
         if provider:
-            where, args = "WHERE provider=?", [provider]
+            where, args = 'WHERE provider=?', [provider]
         rows = conn.execute(
-            "SELECT %s, SUM(input), SUM(output), SUM(cache_read), SUM(cache_create), COUNT(DISTINCT path) "
-            "FROM file_daily %s GROUP BY %s" % (dim, where, dim), args).fetchall()
+            'SELECT %s, SUM(input), SUM(output), SUM(cache_read), SUM(cache_create), COUNT(DISTINCT path) '
+            'FROM file_daily %s GROUP BY %s' % (dim, where, dim),
+            args,
+        ).fetchall()
     finally:
         conn.close()
-    return {r[0]: {"input": r[1] or 0, "output": r[2] or 0, "cache_read": r[3] or 0,
-                   "cache_create": r[4] or 0, "sessions": r[5] or 0} for r in rows}
+    return {
+        r[0]: {
+            'input': r[1] or 0,
+            'output': r[2] or 0,
+            'cache_read': r[3] or 0,
+            'cache_create': r[4] or 0,
+            'sessions': r[5] or 0,
+        }
+        for r in rows
+    }

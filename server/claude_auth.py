@@ -28,6 +28,7 @@ chọn ở trang Models, và CẢ HAI giữ nguyên vẹn năng lực (Bash, Web
 Naota cố ý KHÔNG tắt cứng đường subscription: chủ máy được quyền tự cân rủi ro. Việc của
 module này là bảo đảm họ cân nó khi đã BIẾT, chứ không phải vì không ai nói.
 """
+
 from __future__ import annotations
 
 import json
@@ -37,94 +38,103 @@ from pathlib import Path
 
 import config as cfgmod
 
-SUBSCRIPTION = "subscription"
-API_KEY = "api_key"
-TOKEN = "token"
+SUBSCRIPTION = 'subscription'
+API_KEY = 'api_key'
+TOKEN = 'token'
 MODES = (SUBSCRIPTION, TOKEN, API_KEY)
 
 # A token from `claude setup-token` lives one year (the CLI says so when it makes one). Naota cannot read the date out of
 # the token, so it counts from the day the token was saved.
 TOKEN_DAYS = 365
-TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
-_TOKEN_PREFIX = "sk-ant-oat01-"
+TOKEN_ENV = 'CLAUDE_CODE_OAUTH_TOKEN'
+_TOKEN_PREFIX = 'sk-ant-oat01-'
 
 # Nguyên văn dán ở trang Models và trả kèm khi đặt việc nền chạy bằng gói subscription.
 # Đừng rút gọn: người đọc cần đủ ba thứ - phạm vi gói, cái gì có thể làm mình giống bot, và lối ra.
 # Yêu cầu: giọng nhẹ nhàng, nói đúng mức rủi ro. Có nguy cơ, nhưng Naota chưa ghi nhận
 # trường hợp nào bị khoá; gặp thì báo nhà phát triển để mọi người cùng biết.
 CANH_BAO_SUBSCRIPTION = (
-    "Gói Claude Pro/Ultra được Anthropic tính cho việc dùng cá nhân thông thường của Claude Code. "
-    "Chạy nền liên tục (loop, nhắc hẹn, việc Kanban, chatbot), chạy trên VPS, hoặc nhiều người "
-    "dùng chung một tài khoản nằm ngoài phạm vi đó nên có nguy cơ bị khoá tài khoản, dù tới nay "
-    "Naota chưa ghi nhận trường hợp nào. Nếu bạn gặp, hãy báo cho nhà phát triển qua mục Issues "
-    "trên GitHub của Naota. Muốn chạy nền yên tâm hơn thì đổi sang API key ở trang Models, hoặc "
+    'Gói Claude Pro/Ultra được Anthropic tính cho việc dùng cá nhân thông thường của Claude Code. '
+    'Chạy nền liên tục (loop, nhắc hẹn, việc Kanban, chatbot), chạy trên VPS, hoặc nhiều người '
+    'dùng chung một tài khoản nằm ngoài phạm vi đó nên có nguy cơ bị khoá tài khoản, dù tới nay '
+    'Naota chưa ghi nhận trường hợp nào. Nếu bạn gặp, hãy báo cho nhà phát triển qua mục Issues '
+    'trên GitHub của Naota. Muốn chạy nền yên tâm hơn thì đổi sang API key ở trang Models, hoặc '
     "trỏ 'model việc nền' sang một provider khác."
 )
 
 CANH_BAO_SUBSCRIPTION_EN = (
-    "Anthropic counts a Claude Pro/Ultra plan for ordinary personal use of Claude Code. "
-    "Continuous background runs (loops, reminders, Kanban work, chatbots), running on a VPS, "
-    "or several people sharing one account fall outside that, so there is a risk of the account "
-    "being locked, although Naota has no reported case so far. If it happens to you, please tell "
+    'Anthropic counts a Claude Pro/Ultra plan for ordinary personal use of Claude Code. '
+    'Continuous background runs (loops, reminders, Kanban work, chatbots), running on a VPS, '
+    'or several people sharing one account fall outside that, so there is a risk of the account '
+    'being locked, although Naota has no reported case so far. If it happens to you, please tell '
     "the developer through Issues on Naota's GitHub. For more peace of mind, switch to an API key "
     "on the Models page, or point the 'background model' at another provider."
 )
 
 # Câu ngắn cho chỗ chật (badge, tooltip, dòng trạng thái).
-CANH_BAO_NGAN = ("Chạy nền bằng gói subscription có nguy cơ bị khoá tài khoản, dù Naota chưa ghi nhận "
-                 "trường hợp nào. Dùng API key cho việc nền là yên tâm nhất.")
-CANH_BAO_NGAN_EN = ("Running background work on a subscription plan carries a risk of the account being "
-                    "locked, though Naota has no reported case so far. An API key is the safest choice.")
+CANH_BAO_NGAN = (
+    'Chạy nền bằng gói subscription có nguy cơ bị khoá tài khoản, dù Naota chưa ghi nhận '
+    'trường hợp nào. Dùng API key cho việc nền là yên tâm nhất.'
+)
+CANH_BAO_NGAN_EN = (
+    'Running background work on a subscription plan carries a risk of the account being '
+    'locked, though Naota has no reported case so far. An API key is the safest choice.'
+)
 
 
 def che_do(settings: dict = None) -> str:
     """`subscription` (mặc định), `token` hoặc `api_key`. Giá trị lạ trong file cấu hình về mặc định."""
     s = settings if settings is not None else cfgmod.read_settings()
-    v = str(((s.get("model") or {}).get("claude_auth") or "")).strip().lower()
+    v = str(((s.get('model') or {}).get('claude_auth') or '')).strip().lower()
     return v if v in MODES else SUBSCRIPTION
 
 
 def api_key(settings: dict = None) -> str:
     s = settings if settings is not None else cfgmod.read_settings()
-    return str(((s.get("model") or {}).get("anthropic_api_key") or "")).strip()
+    return str(((s.get('model') or {}).get('anthropic_api_key') or '')).strip()
 
 
 def oauth_token(settings: dict = None) -> str:
     """The long-lived token saved on the Models page, "" when there is none."""
     s = settings if settings is not None else cfgmod.read_settings()
-    return str(((s.get("model") or {}).get("claude_oauth_token") or "")).strip()
+    return str(((s.get('model') or {}).get('claude_oauth_token') or '')).strip()
 
 
 def clean_token(raw) -> str:
     """A pasted token without the spaces and line breaks a copy from a terminal brings along."""
-    return "".join(str(raw or "").split())
+    return ''.join(str(raw or '').split())
 
 
 def valid_token(tok) -> bool:
     """Whether `tok` looks like a token from `claude setup-token` (an API key or a login code does not)."""
     t = clean_token(tok)
-    return t.startswith(_TOKEN_PREFIX) and len(t) >= len(_TOKEN_PREFIX) + 20 and t.replace("-", "").replace("_", "").isalnum()
+    return (
+        t.startswith(_TOKEN_PREFIX)
+        and len(t) >= len(_TOKEN_PREFIX) + 20
+        and t.replace('-', '').replace('_', '').isalnum()
+    )
 
 
 def token_info(settings: dict = None, now: float = None) -> dict:
     """What the Models card shows about the saved token, never the token itself: set, last 4 characters, when it was
     saved, when it runs out, days left."""
     import time
+
     s = settings if settings is not None else cfgmod.read_settings()
     tok = oauth_token(s)
     if not tok:
-        return {"set": False}
+        return {'set': False}
     try:
-        at = float((s.get("model") or {}).get("claude_oauth_token_at") or 0)
+        at = float((s.get('model') or {}).get('claude_oauth_token_at') or 0)
     except (TypeError, ValueError):
         at = 0.0
     now = time.time() if now is None else now
-    out = {"set": True, "tail": tok[-4:], "saved_at": int(at) if at else 0}
+    out = {'set': True, 'tail': tok[-4:], 'saved_at': int(at) if at else 0}
     if at:
         exp = at + TOKEN_DAYS * 86400
-        out["expires_at"] = int(exp)
-        out["days_left"] = token_days_left(exp, now)
-        out["expired"] = exp <= now
+        out['expires_at'] = int(exp)
+        out['days_left'] = token_days_left(exp, now)
+        out['expired'] = exp <= now
     return out
 
 
@@ -144,18 +154,18 @@ def token_days_left(expires_at: float, now: float) -> int:
 # login file changes (a new sign-in), which lifts the mark by itself. Only the file's `scopes`, `expiresAt` and whether
 # a refresh token is there are read, never a token, the same boundary as connect_health and claude_token_gate.
 # macOS keeps the login in the Keychain (no file): there the token runs as before.
-CONNECTOR_SCOPE = "user:mcp_servers"
-_LOGIN_DEAD = {"sig": None, "at": 0.0, "claimed": False}
+CONNECTOR_SCOPE = 'user:mcp_servers'
+_LOGIN_DEAD = {'sig': None, 'at': 0.0, 'claimed': False}
 CLAIM_S = 60.0
 
 
 def login_file() -> Path:
     """The CLI's login file for account 1 (its own config folder when CLAUDE_CONFIG_DIR is set for the server)."""
-    base = os.environ.get("CLAUDE_CONFIG_DIR") or ""
+    base = os.environ.get('CLAUDE_CONFIG_DIR') or ''
     if base:
-        return Path(base) / ".credentials.json"
-    home = os.environ.get("HOME") or os.path.expanduser("~")
-    return Path(home) / ".claude" / ".credentials.json"
+        return Path(base) / '.credentials.json'
+    home = os.environ.get('HOME') or os.path.expanduser('~')
+    return Path(home) / '.claude' / '.credentials.json'
 
 
 def _login_sig():
@@ -163,8 +173,8 @@ def _login_sig():
     p = login_file()
     try:
         st = p.stat()
-        oa = (json.loads(p.read_text(encoding="utf-8")) or {}).get("claudeAiOauth") or {}
-        return (st.st_mtime_ns, st.st_size, oa.get("expiresAt"))
+        oa = (json.loads(p.read_text(encoding='utf-8')) or {}).get('claudeAiOauth') or {}
+        return (st.st_mtime_ns, st.st_size, oa.get('expiresAt'))
     except (OSError, ValueError, TypeError, AttributeError):
         return None
 
@@ -173,16 +183,16 @@ def login_connectors() -> bool:
     """Whether the machine's own Claude Code login can load claude.ai connectors: it has a refresh token and the
     `user:mcp_servers` scope. False on a Mac (Keychain, no file) and with no login at all."""
     try:
-        oa = (json.loads(login_file().read_text(encoding="utf-8")) or {}).get("claudeAiOauth") or {}
+        oa = (json.loads(login_file().read_text(encoding='utf-8')) or {}).get('claudeAiOauth') or {}
     except (OSError, ValueError, TypeError, AttributeError):
         return False
-    scopes = oa.get("scopes") or []
-    return bool(oa.get("refreshToken")) and isinstance(scopes, list) and CONNECTOR_SCOPE in scopes
+    scopes = oa.get('scopes') or []
+    return bool(oa.get('refreshToken')) and isinstance(scopes, list) and CONNECTOR_SCOPE in scopes
 
 
 def login_dead() -> bool:
     """Whether a turn found this very login gone. A new login (the file changes) lifts the mark."""
-    sig = _LOGIN_DEAD.get("sig")
+    sig = _LOGIN_DEAD.get('sig')
     if sig is None:
         return False
     if _login_sig() != sig:
@@ -207,13 +217,18 @@ def note_login_failed(now: float = None, claim: bool = True) -> bool:
     background, `claim=False`) and the router (`claim=True`), which reruns the turn on the token. The router's call
     takes over a mark the engine set moments before, once; a second refusal (now on the token) is not taken over."""
     import time
+
     now = time.time() if now is None else now
     if login_first():
         _LOGIN_DEAD.update(sig=_login_sig(), at=now, claimed=claim)
         return True
-    if claim and login_dead() and not _LOGIN_DEAD.get("claimed") \
-            and 0 <= now - float(_LOGIN_DEAD.get("at") or 0) <= CLAIM_S:
-        _LOGIN_DEAD["claimed"] = True
+    if (
+        claim
+        and login_dead()
+        and not _LOGIN_DEAD.get('claimed')
+        and 0 <= now - float(_LOGIN_DEAD.get('at') or 0) <= CLAIM_S
+    ):
+        _LOGIN_DEAD['claimed'] = True
         return True
     return False
 
@@ -222,7 +237,8 @@ def token_took_over(now: float = None, within: float = 120.0) -> bool:
     """Whether the token took over from a dead login in the last `within` seconds: the failed turn may run again at
     once on the same card, now on the token."""
     import time
-    at = float(_LOGIN_DEAD.get("at") or 0)
+
+    at = float(_LOGIN_DEAD.get('at') or 0)
     now = time.time() if now is None else now
     return bool(at) and 0 <= now - at <= within and login_dead()
 
@@ -239,10 +255,12 @@ def login_then_token(platform: str = None) -> bool:
     the Keychain, Naota cannot see its scopes, so the token is the one way in, as before) and where `setup-token`
     cannot run from the card (no pseudo-terminal: Windows, where the token is pasted)."""
     import sys
-    if (sys.platform if platform is None else platform) == "darwin":
+
+    if (sys.platform if platform is None else platform) == 'darwin':
         return False
     try:
         import claude_setup_token
+
         return claude_setup_token.supported()
     except Exception:  # noqa: BLE001
         return False
@@ -261,8 +279,8 @@ def backup_missing(settings: dict = None) -> bool:
 # The bell's state lives in settings (model.claude_backup_since / claude_backup_reminded), not in the login file: the CLI
 # rewrites that file on every access-token refresh (claude_token_gate.py), so a key or a timer read from it would ring
 # again after each refresh. `since` is set by the card's sign-in, or by the first probe that finds the backup missing.
-BACKUP_SINCE = "claude_backup_since"
-BACKUP_REMINDED = "claude_backup_reminded"
+BACKUP_SINCE = 'claude_backup_since'
+BACKUP_REMINDED = 'claude_backup_reminded'
 
 
 def backup_remind_key(settings: dict = None, now: float = None) -> str:
@@ -270,14 +288,15 @@ def backup_remind_key(settings: dict = None, now: float = None) -> str:
     saved, no `since` yet, or less than BACKUP_REMIND_AFTER_S since it (the owner may still be on step 2). Only where
     the card has the button the notice names (login_then_token)."""
     import time
+
     s = settings if settings is not None else cfgmod.read_settings()
-    m = s.get("model") or {}
+    m = s.get('model') or {}
     if m.get(BACKUP_REMINDED) or not login_then_token() or not backup_missing(s):
-        return ""
+        return ''
     since = float(m.get(BACKUP_SINCE) or 0)
     if not since or (time.time() if now is None else now) - since < BACKUP_REMIND_AFTER_S:
-        return ""
-    return f"claude-no-backup:{int(since)}"
+        return ''
+    return f'claude-no-backup:{int(since)}'
 
 
 def backup_state_reset(model: dict, since: float = 0) -> None:
@@ -293,9 +312,9 @@ def runs_on(settings: dict = None) -> str:
     """What account 1's turns run on right now: "login", "token" or "api_key"."""
     s = settings if settings is not None else cfgmod.read_settings()
     env = env_cho_cli(s)
-    if "ANTHROPIC_API_KEY" in env:
-        return "api_key"
-    return "token" if TOKEN_ENV in env else "login"
+    if 'ANTHROPIC_API_KEY' in env:
+        return 'api_key'
+    return 'token' if TOKEN_ENV in env else 'login'
 
 
 def env_cho_cli(settings: dict = None) -> dict:
@@ -317,22 +336,24 @@ def env_cho_cli(settings: dict = None) -> dict:
     if mode != API_KEY:
         return {}
     k = api_key(s)
-    return {"ANTHROPIC_API_KEY": k} if k else {}
+    return {'ANTHROPIC_API_KEY': k} if k else {}
 
 
 def on_plan(settings: dict = None) -> bool:
     """Whether Claude Code runs on the owner's plan (its login or a long-lived token) rather than an API key that
     bills per token. An API key mode with no key saved falls back to the login, so it counts as the plan."""
-    return "ANTHROPIC_API_KEY" not in env_cho_cli(settings)
+    return 'ANTHROPIC_API_KEY' not in env_cho_cli(settings)
 
 
 def canh_bao_neu_can(settings: dict = None) -> str:
     """Câu cảnh báo nếu máy đang để gói subscription gánh việc nền. "" = không cần cảnh báo."""
     s = settings if settings is not None else cfgmod.read_settings()
     if che_do(s) == API_KEY:
-        return ""
+        return ''
     import aux_engine
+
     if not aux_engine.is_claude(aux_engine.read_spec(s)):
-        return ""
+        return ''
     import localefmt
+
     return localefmt.chu(CANH_BAO_SUBSCRIPTION, CANH_BAO_SUBSCRIPTION_EN)

@@ -7,6 +7,7 @@ Tách khỏi main.py vì `ollama_local.py` cần hai hàm này, mà main.py thì
 main.py giữ nguyên tên `_deploy_mode`/`_host_platform` như hai lớp vỏ mỏng gọi vào đây, nên
 mọi chỗ gọi cũ không phải sửa.
 """
+
 from __future__ import annotations
 
 import os
@@ -18,20 +19,20 @@ import sys
 def deploy_mode() -> str:
     """docker | windows | native - quyết định cách cập nhật, VÀ quyết định Naota có đứng
     trên cùng máy vật lý với thứ nó đang nói chuyện hay không."""
-    if os.path.exists("/.dockerenv") or os.getenv("NAOTA_STATE_DIR", "").startswith("/data"):
-        return "docker"
-    if os.name == "nt":
-        return "windows"
-    return "native"
+    if os.path.exists('/.dockerenv') or os.getenv('NAOTA_STATE_DIR', '').startswith('/data'):
+        return 'docker'
+    if os.name == 'nt':
+        return 'windows'
+    return 'native'
 
 
-OFFICIAL_IMAGE = "ghcr.io/vuongtex/naota"
+OFFICIAL_IMAGE = 'ghcr.io/vuongtex/naota'
 
 
 def image_source() -> str:
     """Where this Docker image is published, stamped by the release workflow (Dockerfile ARG NAOTA_IMAGE_SOURCE).
     Empty for an image built anywhere else: a pull or Watchtower can never bring a new version for it."""
-    return os.getenv("NAOTA_IMAGE_SOURCE", "").strip()
+    return os.getenv('NAOTA_IMAGE_SOURCE', '').strip()
 
 
 def docker_gateway() -> str:
@@ -46,23 +47,23 @@ def docker_gateway() -> str:
     Cổng mặc định trong bảng định tuyến của container CHÍNH LÀ máy chủ trên mạng bridge đó,
     nên đọc nó ra là có câu trả lời đúng cho từng máy, không phải đoán.
     """
-    if deploy_mode() != "docker":
-        return ""
+    if deploy_mode() != 'docker':
+        return ''
     try:
-        with open("/proc/net/route", encoding="utf-8") as f:
+        with open('/proc/net/route', encoding='utf-8') as f:
             for dong in f.readlines()[1:]:
                 phan = dong.split()
                 # Destination 00000000 = tuyến mặc định; Gateway là cột thứ ba, little-endian hex.
-                if len(phan) > 2 and phan[1] == "00000000" and phan[2] != "00000000":
-                    return socket.inet_ntoa(struct.pack("<L", int(phan[2], 16)))
+                if len(phan) > 2 and phan[1] == '00000000' and phan[2] != '00000000':
+                    return socket.inet_ntoa(struct.pack('<L', int(phan[2], 16)))
     except (OSError, ValueError, struct.error):
         pass
-    return ""
+    return ''
 
 
 def host_platform() -> str:
     """windows | mac | linux - nền tảng thật của máy (để UI ghi đúng nhãn, vd Mac cũng là
     mode 'native' nhưng không có systemd)."""
-    if os.name == "nt":
-        return "windows"
-    return "mac" if sys.platform == "darwin" else "linux"
+    if os.name == 'nt':
+        return 'windows'
+    return 'mac' if sys.platform == 'darwin' else 'linux'

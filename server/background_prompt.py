@@ -21,6 +21,7 @@ the language. It leaves out what only a live chat needs: installing and signing 
 editor, the long guide to choosing what to build from a chat (kept short). A test fails when CLAUDE.md changes
 (`REVIEWED_CLAUDE_MD_SHA256`), so a new rule there is checked against this contract before the hash moves.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -31,13 +32,13 @@ import threading
 import time
 from pathlib import Path
 
-CLAUDE_MD_PATH = Path(__file__).resolve().parent.parent / "CLAUDE.md"
+CLAUDE_MD_PATH = Path(__file__).resolve().parent.parent / 'CLAUDE.md'
 # sha256 of the CLAUDE.md this contract was checked against. Changing CLAUDE.md fails
 # tests/python/test_background_prompt.py until someone reads the new rule, carries it into CONTRACT when a background
 # job needs it, and updates this hash.
-REVIEWED_CLAUDE_MD_SHA256 = "4a167a785db64e67051c1935c9e90fe21e3da9177381c31f77279130a1affb58"
-DEFAULT_BASIS_POINTS = 1000   # 10% of background jobs
-SALT = "background-prompt-v1"
+REVIEWED_CLAUDE_MD_SHA256 = '4a167a785db64e67051c1935c9e90fe21e3da9177381c31f77279130a1affb58'
+DEFAULT_BASIS_POINTS = 1000  # 10% of background jobs
+SALT = 'background-prompt-v1'
 
 CONTRACT = """# NAOTA - background job rules
 You are **Naota**, the owner's personal agentic assistant for business and life, now running a BACKGROUND JOB: a \
@@ -142,7 +143,7 @@ owner, else "bạn/mình".
 """
 
 _lock = threading.Lock()
-_claude_md_cache = {"mtime": -1.0, "text": ""}
+_claude_md_cache = {'mtime': -1.0, 'text': ''}
 
 
 def claude_md() -> str:
@@ -150,64 +151,65 @@ def claude_md() -> str:
     try:
         mtime = CLAUDE_MD_PATH.stat().st_mtime
     except OSError:
-        return ""
+        return ''
     with _lock:
-        if mtime != _claude_md_cache["mtime"]:
+        if mtime != _claude_md_cache['mtime']:
             try:
-                _claude_md_cache["text"] = CLAUDE_MD_PATH.read_text(encoding="utf-8")
+                _claude_md_cache['text'] = CLAUDE_MD_PATH.read_text(encoding='utf-8')
             except OSError:
-                _claude_md_cache["text"] = ""
-            _claude_md_cache["mtime"] = mtime
-        return _claude_md_cache["text"]
+                _claude_md_cache['text'] = ''
+            _claude_md_cache['mtime'] = mtime
+        return _claude_md_cache['text']
 
 
 def job_kind(tag) -> str:
     """'task', 'reminder' or 'loop' for the jobs this applies to, '' for anything else."""
-    t = str(tag or "").strip()
-    if t.endswith("-main"):
-        t = t[:-len("-main")]
-    if t.startswith("dispatch:"):
-        return "task"
-    if t == "reminder" or t.startswith("reminder:"):
-        return "reminder"
-    if t == "loop":
-        return "loop"
-    return ""
+    t = str(tag or '').strip()
+    if t.endswith('-main'):
+        t = t[: -len('-main')]
+    if t.startswith('dispatch:'):
+        return 'task'
+    if t == 'reminder' or t.startswith('reminder:'):
+        return 'reminder'
+    if t == 'loop':
+        return 'loop'
+    return ''
 
 
 def _flag(value: str):
-    v = str(value or "").strip().lower()
-    if v in ("0", "false", "off", "no"):
+    v = str(value or '').strip().lower()
+    if v in ('0', 'false', 'off', 'no'):
         return False
-    if v in ("1", "true", "on", "yes"):
+    if v in ('1', 'true', 'on', 'yes'):
         return True
     return None
 
 
 def _off_level(cfg: dict) -> bool:
     """The owner chose the Off saving level ("send everything")."""
-    choice = ((cfg.get("context_runtime") or {}).get("preset_choice") or {})
-    return str(choice.get("source") or "") == "user" and str(choice.get("level") or "") == "off"
+    choice = (cfg.get('context_runtime') or {}).get('preset_choice') or {}
+    return str(choice.get('source') or '') == 'user' and str(choice.get('level') or '') == 'off'
 
 
 def _key(tag, prompt: str) -> str:
     """What one job is, so all runs of it get the same variant: the Kanban job id, the reminder id, else the head of the
     job's own text (a loop's instructions)."""
-    t = str(tag or "")
-    if t.startswith("dispatch:"):
-        return "task:" + t.split(":")[1] if t.count(":") >= 1 else t
-    if t.startswith("reminder:"):
+    t = str(tag or '')
+    if t.startswith('dispatch:'):
+        return 'task:' + t.split(':')[1] if t.count(':') >= 1 else t
+    if t.startswith('reminder:'):
         return t
-    head = str(prompt or "")[:300]
-    return f"{t}|{head}" if head.strip() else f"{t}|{random.random()}"
+    head = str(prompt or '')[:300]
+    return f'{t}|{head}' if head.strip() else f'{t}|{random.random()}'
 
 
-def assigned(tag, prompt: str = "") -> bool:
-    env = _flag(os.getenv("NAOTA_BG_LEAN_PROMPT", ""))
+def assigned(tag, prompt: str = '') -> bool:
+    env = _flag(os.getenv('NAOTA_BG_LEAN_PROMPT', ''))
     if env is False:
         return False
     try:
         import config
+
         cfg = config.read_settings() or {}
     except Exception:  # noqa: BLE001 - unreadable settings: the full prompt, as before
         return False
@@ -216,28 +218,30 @@ def assigned(tag, prompt: str = "") -> bool:
     if env is True:
         return True
     bps = DEFAULT_BASIS_POINTS
-    raw = (cfg.get("context_runtime") or {}).get("background_prompt") or {}
-    if isinstance(raw, dict) and raw.get("allocation_basis_points") is not None:
+    raw = (cfg.get('context_runtime') or {}).get('background_prompt') or {}
+    if isinstance(raw, dict) and raw.get('allocation_basis_points') is not None:
         try:
-            bps = max(0, min(10_000, int(raw.get("allocation_basis_points"))))
+            bps = max(0, min(10_000, int(raw.get('allocation_basis_points'))))
         except (TypeError, ValueError):
             pass
-    digest = hashlib.sha256(f"{SALT}|{_key(tag, prompt)}".encode("utf-8", errors="replace")).digest()
-    return int.from_bytes(digest[:8], "big") % 10_000 < bps
+    digest = hashlib.sha256(
+        f'{SALT}|{_key(tag, prompt)}'.encode('utf-8', errors='replace')
+    ).digest()
+    return int.from_bytes(digest[:8], 'big') % 10_000 < bps
 
 
 def lean(system_prompt: str) -> str | None:
     """`system_prompt` with CONTRACT in place of CLAUDE.md, or None when it does not start with the current CLAUDE.md."""
     head = claude_md()
-    text = str(system_prompt or "")
+    text = str(system_prompt or '')
     if not head or not text.startswith(head):
         return None
-    return CONTRACT + text[len(head):]
+    return CONTRACT + text[len(head) :]
 
 
-def for_api(system_prompt, tag, prompt: str = "") -> str:
+def for_api(system_prompt, tag, prompt: str = '') -> str:
     """The system prompt an API-key background engine sends for this job."""
-    text = str(system_prompt or "")
+    text = str(system_prompt or '')
     if not job_kind(tag):
         return text
     try:
@@ -256,7 +260,8 @@ def for_api(system_prompt, tag, prompt: str = "") -> str:
 def _stats_path() -> Path | None:
     try:
         import config
-        return Path(config.STATE_DIR) / "background_prompt_stats.json"
+
+        return Path(config.STATE_DIR) / 'background_prompt_stats.json'
     except Exception:  # noqa: BLE001
         return None
 
@@ -267,17 +272,17 @@ def _note(kind: str, full_chars: int, sent_chars: int) -> None:
         return
     with _lock:
         try:
-            data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            data = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
         except (OSError, ValueError):
             data = {}
-        row = data.setdefault(kind, {"runs": 0, "chars_full": 0, "chars_sent": 0})
-        row["runs"] += 1
-        row["chars_full"] += int(full_chars)
-        row["chars_sent"] += int(sent_chars)
-        data["updated"] = time.time()
+        row = data.setdefault(kind, {'runs': 0, 'chars_full': 0, 'chars_sent': 0})
+        row['runs'] += 1
+        row['chars_full'] += int(full_chars)
+        row['chars_sent'] += int(sent_chars)
+        data['updated'] = time.time()
         try:
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data), encoding="utf-8")
+            tmp = path.with_suffix('.tmp')
+            tmp.write_text(json.dumps(data), encoding='utf-8')
             os.replace(tmp, path)
         except OSError:
             pass
@@ -286,6 +291,6 @@ def _note(kind: str, full_chars: int, sent_chars: int) -> None:
 def stats() -> dict:
     path = _stats_path()
     try:
-        return json.loads(path.read_text(encoding="utf-8")) if path and path.exists() else {}
+        return json.loads(path.read_text(encoding='utf-8')) if path and path.exists() else {}
     except (OSError, ValueError):
         return {}

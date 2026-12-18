@@ -12,6 +12,7 @@ also has "queue" (Tab, runs after). Naota does both, whatever brain is in use:
 The owner's message is stored as a normal user message when it arrives; this module only holds it until a turn reads
 it. In memory only: a restart loses pending notes, but their user messages are already in the chat history.
 """
+
 from __future__ import annotations
 
 import contextvars
@@ -23,7 +24,7 @@ from typing import Callable, Dict, List, Optional
 MAX_PENDING = 10
 MAX_CHARS = 8000
 
-_CURRENT: contextvars.ContextVar[str] = contextvars.ContextVar("naota_steer_sid", default="")
+_CURRENT: contextvars.ContextVar[str] = contextvars.ContextVar('naota_steer_sid', default='')
 
 
 def note_for(texts: List[str], goal: bool = False) -> str:
@@ -31,27 +32,42 @@ def note_for(texts: List[str], goal: bool = False) -> str:
 
     `goal`: the turn is a round of a /goal (2026-11-16), so the message joins the goal instead of standing apart."""
     if not texts:
-        return ""
-    body = "\n\n".join(f"<<<\n{t}\n>>>" for t in texts)
-    goal_line = ("Đây là lời bổ sung cho mục tiêu đang theo đuổi (khối [MỤC TIÊU:] của lượt này): gộp nó vào điều "
-                 "kiện mục tiêu, làm tiếp mục tiêu theo hướng đã chỉnh, và khi báo dòng NAOTA_GOAL thì tính cả phần "
-                 "bổ sung này.\n") if goal else ""
-    return ("\n\n[Naota] Người dùng vừa gửi thêm "
-            + ("một tin" if len(texts) == 1 else f"{len(texts)} tin")
-            + " trong lúc bạn đang làm. Đây là lời của chính họ:\n" + body + "\n" + goal_line +
-            "Nếu đó là sửa hướng hay bổ sung cho việc đang làm, áp dụng ngay từ bước kế tiếp. Nếu là một việc mới, "
-            "độc lập, hãy nhận luôn: làm song song (giao việc nền hoặc sub-agent nếu có) hoặc làm ngay sau phần đang dở, "
-            "rồi trả lời cả hai trong câu trả lời cuối. Đừng bỏ qua tin này.\n")
+        return ''
+    body = '\n\n'.join(f'<<<\n{t}\n>>>' for t in texts)
+    goal_line = (
+        (
+            'Đây là lời bổ sung cho mục tiêu đang theo đuổi (khối [MỤC TIÊU:] của lượt này): gộp nó vào điều '
+            'kiện mục tiêu, làm tiếp mục tiêu theo hướng đã chỉnh, và khi báo dòng NAOTA_GOAL thì tính cả phần '
+            'bổ sung này.\n'
+        )
+        if goal
+        else ''
+    )
+    return (
+        '\n\n[Naota] Người dùng vừa gửi thêm '
+        + ('một tin' if len(texts) == 1 else f'{len(texts)} tin')
+        + ' trong lúc bạn đang làm. Đây là lời của chính họ:\n'
+        + body
+        + '\n'
+        + goal_line
+        + 'Nếu đó là sửa hướng hay bổ sung cho việc đang làm, áp dụng ngay từ bước kế tiếp. Nếu là một việc mới, '
+        'độc lập, hãy nhận luôn: làm song song (giao việc nền hoặc sub-agent nếu có) hoặc làm ngay sau phần đang dở, '
+        'rồi trả lời cả hai trong câu trả lời cuối. Đừng bỏ qua tin này.\n'
+    )
 
 
 def followup_prompt(texts: List[str]) -> str:
     """The message of the turn that runs the leftovers after a turn ended. Model prompt: Vietnamese."""
-    body = "\n\n".join(texts)
+    body = '\n\n'.join(texts)
     if len(texts) == 1:
-        return ("[Naota] Tin dưới đây người dùng gửi trong lúc lượt trước còn đang chạy; lượt trước đã xong. "
-                "Giờ làm theo tin này:\n\n" + body)
-    return (f"[Naota] {len(texts)} tin dưới đây người dùng gửi trong lúc lượt trước còn đang chạy; lượt trước đã xong. "
-            "Giờ làm theo các tin này, theo đúng thứ tự:\n\n" + body)
+        return (
+            '[Naota] Tin dưới đây người dùng gửi trong lúc lượt trước còn đang chạy; lượt trước đã xong. '
+            'Giờ làm theo tin này:\n\n' + body
+        )
+    return (
+        f'[Naota] {len(texts)} tin dưới đây người dùng gửi trong lúc lượt trước còn đang chạy; lượt trước đã xong. '
+        'Giờ làm theo các tin này, theo đúng thứ tự:\n\n' + body
+    )
 
 
 class SteerInbox:
@@ -70,7 +86,7 @@ class SteerInbox:
         self._watchers: Dict[str, Callable[[List[int]], None]] = {}
 
     # -- one turn's lifetime --
-    def open(self, sid: str, tag: str = "") -> contextvars.Token:
+    def open(self, sid: str, tag: str = '') -> contextvars.Token:
         """A turn of this chat starts: it can take input mid-way until an engine says otherwise (set_live)."""
         with self._lock:
             self._live[sid] = True
@@ -87,14 +103,16 @@ class SteerInbox:
 
     def has_tag(self, tag: str) -> bool:
         with self._lock:
-            return bool(tag) and self._tags.get(tag, "") in self._live
+            return bool(tag) and self._tags.get(tag, '') in self._live
 
     def set_live(self, sid: str, live: bool) -> None:
         with self._lock:
             if sid in self._live:
                 self._live[sid] = bool(live)
 
-    def close(self, sid: str, tag: str = "", token: Optional[contextvars.Token] = None) -> List[dict]:
+    def close(
+        self, sid: str, tag: str = '', token: Optional[contextvars.Token] = None
+    ) -> List[dict]:
         """The turn ended: returns what it never read (to run as the next turn) and forgets the turn."""
         with self._lock:
             self._live.pop(sid, None)
@@ -103,10 +121,10 @@ class SteerInbox:
             if tag:
                 self._tags.pop(tag, None)
             for t in [t for t, s in self._tags.items() if s == sid]:
-                self._tags.pop(t, None)   # tags attached later (attach_tag)
+                self._tags.pop(t, None)  # tags attached later (attach_tag)
             # A message sent to a /goal round (put goal=True) is never returned: the dashboard folds it into the
             # goal's next round, so running it as its own turn would do it twice and race that round.
-            left = [i for i in self._pending.pop(sid, []) if not i.get("goal")]
+            left = [i for i in self._pending.pop(sid, []) if not i.get('goal')]
         if token is not None:
             try:
                 _CURRENT.reset(token)
@@ -154,7 +172,7 @@ class SteerInbox:
         """Hold one message for the running turn of `sid`. None when no turn is running or too many are waiting.
 
         `goal`: typed while a /goal runs; the turn reads it as part of the goal and it never becomes its own turn."""
-        text = str(text or "").strip()[:MAX_CHARS]
+        text = str(text or '').strip()[:MAX_CHARS]
         if not text:
             return None
         with self._lock:
@@ -163,9 +181,9 @@ class SteerInbox:
             q = self._pending.setdefault(sid, [])
             if len(q) >= MAX_PENDING:
                 return None
-            item = {"id": next(self._ids), "text": text, "at": self._clock()}
+            item = {'id': next(self._ids), 'text': text, 'at': self._clock()}
             if goal:
-                item["goal"] = True
+                item['goal'] = True
             q.append(item)
             return dict(item)
 
@@ -177,26 +195,26 @@ class SteerInbox:
             watcher = self._watchers.get(sid) if items else None
         if sink is not None:
             try:
-                sink([i["text"] for i in items])
+                sink([i['text'] for i in items])
             except Exception:
                 pass
         if watcher is not None:
             try:
-                watcher([i["id"] for i in items])
+                watcher([i['id'] for i in items])
             except Exception:
                 pass
         if items and self.on_read:
             try:
-                self.on_read(sid, [i["id"] for i in items])
+                self.on_read(sid, [i['id'] for i in items])
             except Exception:
                 pass
         return items
 
     def take_note(self, sid: str) -> str:
         if not sid:
-            return ""
+            return ''
         items = self.take(sid)
-        return note_for([i["text"] for i in items], goal=any(i.get("goal") for i in items))
+        return note_for([i['text'] for i in items], goal=any(i.get('goal') for i in items))
 
     def take_note_current(self) -> str:
         """For the API engines' tool loops: the note for the chat turn running in this context, "" outside one."""
@@ -205,7 +223,7 @@ class SteerInbox:
     def take_note_for_tag(self, tag: str) -> str:
         """For the Claude Code hook: the engine knows its turn tag, not the chat id."""
         with self._lock:
-            sid = self._tags.get(tag or "", "")
+            sid = self._tags.get(tag or '', '')
         return self.take_note(sid)
 
 

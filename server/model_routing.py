@@ -19,6 +19,7 @@ Legacy fields stay in sync so the ~150 places that read them keep working: `main
 order[0] and its profile, `reasoning` mirrors MAIN's effort, and each API provider's old key field
 holds the key of its first enabled account.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -28,14 +29,14 @@ import time
 
 import config as cfgmod
 
-LEVELS = ("off", "low", "medium", "high", "xhigh", "ultra")
+LEVELS = ('off', 'low', 'medium', 'high', 'xhigh', 'ultra')
 ROUTING_VERSION = 1
-OFF_PROFILE = {"model": "", "reasoning": "off"}
+OFF_PROFILE = {'model': '', 'reasoning': 'off'}
 # The level a card, the main chat and the background model run at when nobody picked one: "off"
 # gave poor answers to people who never opened the setting. Before this every
 # new card started at "off", which most people never changed. "off" stays a valid choice; it is only no longer the
 # default. A model without reasoning levels still runs as "off" (nearest_effort).
-DEFAULT_LEVEL = "high"
+DEFAULT_LEVEL = 'high'
 # raise_default_reasoning() runs once per settings file; this records that it did.
 REASONING_DEFAULT_VERSION = 1
 
@@ -47,14 +48,15 @@ def level_or_default(value) -> str:
 
 # ---------------------------------------------------------------- effort
 
+
 def nearest_effort(level: str, supported) -> str:
     """The level a model really runs at: the chosen one when it has it, else the nearest level it
     has (ties go to the lower one). "off" means no reasoning parameter at all, and a model without
     any reasoning levels always runs as "off". The saved choice is never rewritten by this."""
-    want = level if level in LEVELS else "off"
-    have = [x for x in (supported or ()) if x in LEVELS and x != "off"]
-    if want == "off" or not have:
-        return "off"
+    want = level if level in LEVELS else 'off'
+    have = [x for x in (supported or ()) if x in LEVELS and x != 'off']
+    if want == 'off' or not have:
+        return 'off'
     if want in have:
         return want
     wi = LEVELS.index(want)
@@ -63,10 +65,11 @@ def nearest_effort(level: str, supported) -> str:
 
 # ---------------------------------------------------------------- order and profiles
 
+
 def _uniq(ids) -> list:
     out = []
     for x in ids or []:
-        x = str(x or "").strip()
+        x = str(x or '').strip()
         if x and x not in out:
             out.append(x)
     return out
@@ -74,28 +77,28 @@ def _uniq(ids) -> list:
 
 def _legacy_main(m: dict) -> dict:
     """{'provider','model'} from `main` or the pre-`main` engine fields (same rule as main._effective_main)."""
-    main = m.get("main") or {}
-    if main.get("provider"):
-        return {"provider": main["provider"], "model": main.get("model") or ""}
-    eng = m.get("engine")
-    if eng == "openrouter":
-        return {"provider": "openrouter", "model": m.get("openrouter_model") or ""}
-    if eng == "anthropic-api":
-        return {"provider": "anthropic-api", "model": m.get("claude_model") or ""}
-    if eng and eng != "cli":
-        return {"provider": eng, "model": ""}
-    return {"provider": "anthropic-cli", "model": m.get("claude_model") or ""}
+    main = m.get('main') or {}
+    if main.get('provider'):
+        return {'provider': main['provider'], 'model': main.get('model') or ''}
+    eng = m.get('engine')
+    if eng == 'openrouter':
+        return {'provider': 'openrouter', 'model': m.get('openrouter_model') or ''}
+    if eng == 'anthropic-api':
+        return {'provider': 'anthropic-api', 'model': m.get('claude_model') or ''}
+    if eng and eng != 'cli':
+        return {'provider': eng, 'model': ''}
+    return {'provider': 'anthropic-cli', 'model': m.get('claude_model') or ''}
 
 
 def stored_order(m: dict) -> list:
-    return _uniq((m or {}).get("order"))
+    return _uniq((m or {}).get('order'))
 
 
 def order(m: dict, connected=None) -> list:
     """Usage order for routing. Stored order first (only providers still connected when the list of
     `connected` provider ids is given), then any connected provider the stored order does not know
     yet, at the end. With no stored order (settings from an older version) MAIN alone leads."""
-    base = stored_order(m) or [_legacy_main(m)["provider"]]
+    base = stored_order(m) or [_legacy_main(m)['provider']]
     if connected is None:
         return base
     conn = _uniq(connected)
@@ -105,23 +108,26 @@ def order(m: dict, connected=None) -> list:
 
 def main_provider(m: dict) -> str:
     o = stored_order(m)
-    return o[0] if o else _legacy_main(m)["provider"]
+    return o[0] if o else _legacy_main(m)['provider']
 
 
 def default_profile(m: dict, provider: str) -> dict:
-    d = ((m or {}).get("defaults") or {}).get(provider) or {}
-    return {"model": str(d.get("model") or ""), "reasoning": level_or_default(d.get("reasoning"))}
+    d = ((m or {}).get('defaults') or {}).get(provider) or {}
+    return {'model': str(d.get('model') or ''), 'reasoning': level_or_default(d.get('reasoning'))}
 
 
 def profile(m: dict, provider: str) -> dict:
     """Model and effort a card runs for chat. A card never edited falls back to MAIN's legacy fields
     (when it is MAIN) or to the provider's starting config."""
-    p = ((m or {}).get("profiles") or {}).get(provider)
+    p = ((m or {}).get('profiles') or {}).get(provider)
     if isinstance(p, dict):
-        return {"model": str(p.get("model") or ""), "reasoning": level_or_default(p.get("reasoning"))}
+        return {
+            'model': str(p.get('model') or ''),
+            'reasoning': level_or_default(p.get('reasoning')),
+        }
     lm = _legacy_main(m)
-    if lm["provider"] == provider:
-        return {"model": lm["model"], "reasoning": level_or_default(m.get("reasoning"))}
+    if lm['provider'] == provider:
+        return {'model': lm['model'], 'reasoning': level_or_default(m.get('reasoning'))}
     return default_profile(m, provider)
 
 
@@ -131,17 +137,17 @@ def sync_main(m: dict) -> None:
     if not o:
         return
     pr = profile(m, o[0])
-    m["main"] = {"provider": o[0], "model": pr["model"]}
-    m["reasoning"] = pr["reasoning"]
+    m['main'] = {'provider': o[0], 'model': pr['model']}
+    m['reasoning'] = pr['reasoning']
 
 
 def set_profile(m: dict, provider: str, model=None, reasoning=None) -> None:
     cur = profile(m, provider)
     if model is not None:
-        cur["model"] = str(model or "")
+        cur['model'] = str(model or '')
     if reasoning is not None:
-        cur["reasoning"] = level_or_default(reasoning)
-    m.setdefault("profiles", {})[provider] = cur
+        cur['reasoning'] = level_or_default(reasoning)
+    m.setdefault('profiles', {})[provider] = cur
     if main_provider(m) == provider:
         sync_main(m)
 
@@ -151,23 +157,25 @@ def set_order(m: dict, ids) -> None:
     ids = _uniq(ids)
     if not ids:
         return
-    for p in ids:          # pin each card's current profile before MAIN moves, so nothing jumps
-        m.setdefault("profiles", {}).setdefault(p, profile(m, p))
-    m["order"] = ids
+    for p in ids:  # pin each card's current profile before MAIN moves, so nothing jumps
+        m.setdefault('profiles', {}).setdefault(p, profile(m, p))
+    m['order'] = ids
     sync_main(m)
 
 
 def promote(m: dict, provider: str, model=None) -> None:
     """Make `provider` MAIN (the composer's model chip and old callers of _set_main_model). The other
     cards keep their relative order, the old MAIN becomes fallback 1."""
-    o = stored_order(m) or [_legacy_main(m)["provider"]]
+    o = stored_order(m) or [_legacy_main(m)['provider']]
     for p in o:
-        m.setdefault("profiles", {}).setdefault(p, profile(m, p))
+        m.setdefault('profiles', {}).setdefault(p, profile(m, p))
     o = [provider] + [p for p in o if p != provider]
-    m["order"] = o
+    m['order'] = o
     if model is not None:
-        m.setdefault("profiles", {}).setdefault(provider, profile(m, provider))["model"] = str(model or "")
-    m.setdefault("profiles", {}).setdefault(provider, profile(m, provider))
+        m.setdefault('profiles', {}).setdefault(provider, profile(m, provider))['model'] = str(
+            model or ''
+        )
+    m.setdefault('profiles', {}).setdefault(provider, profile(m, provider))
     sync_main(m)
 
 
@@ -175,7 +183,7 @@ def add_to_order(m: dict, provider: str) -> None:
     """A newly connected provider goes to the END of the order (spec 2.1.5)."""
     o = stored_order(m)
     if provider and provider not in o:
-        m["order"] = o + [provider]
+        m['order'] = o + [provider]
         if not o:
             sync_main(m)
 
@@ -184,70 +192,90 @@ def drop_from_order(m: dict, provider: str) -> None:
     """A provider that lost its last login leaves the order. MAIN moves to the next card."""
     o = stored_order(m)
     if provider in o and len(o) > 1:
-        m["order"] = [p for p in o if p != provider]
+        m['order'] = [p for p in o if p != provider]
         sync_main(m)
 
 
 # ---------------------------------------------------------------- accounts
 
+
 def _account_id(seed: str) -> str:
-    return "acc_" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:10]
+    return 'acc_' + hashlib.sha1(seed.encode('utf-8')).hexdigest()[:10]
 
 
 def new_account_id() -> str:
-    return _account_id(f"{time.time_ns()}")
+    return _account_id(f'{time.time_ns()}')
 
 
-def accounts(m: dict, provider: str, key_field: str = "") -> list:
+def accounts(m: dict, provider: str, key_field: str = '') -> list:
     """Accounts of a card, in order: [{"id", "label", "enabled", "key"}]. An API provider from an older version
     with a key in its old field and no list yet shows that key as account 1."""
-    lst = ((m or {}).get("accounts") or {}).get(provider)
-    keys = (m or {}).get("account_keys") or {}
+    lst = ((m or {}).get('accounts') or {}).get(provider)
+    keys = (m or {}).get('account_keys') or {}
     if isinstance(lst, list) and lst:
         out = []
         for a in lst:
-            if isinstance(a, dict) and a.get("id"):
-                out.append({"id": str(a["id"]), "label": str(a.get("label") or ""),
-                            "enabled": a.get("enabled") is not False, "key": str(keys.get(a["id"]) or "")})
+            if isinstance(a, dict) and a.get('id'):
+                out.append(
+                    {
+                        'id': str(a['id']),
+                        'label': str(a.get('label') or ''),
+                        'enabled': a.get('enabled') is not False,
+                        'key': str(keys.get(a['id']) or ''),
+                    }
+                )
         return out
     if key_field and (m or {}).get(key_field):
-        return [{"id": _account_id(provider), "label": "Key 1", "enabled": True, "key": str(m[key_field])}]
+        return [
+            {
+                'id': _account_id(provider),
+                'label': 'Key 1',
+                'enabled': True,
+                'key': str(m[key_field]),
+            }
+        ]
     return []
 
 
-def save_accounts(m: dict, provider: str, lst: list, key_field: str = "") -> None:
+def save_accounts(m: dict, provider: str, lst: list, key_field: str = '') -> None:
     """Write a card's account list (order, labels, on/off, keys) and keep the old key field equal to
     the first enabled account's key. Keys of accounts no longer listed are deleted."""
-    keys = m.setdefault("account_keys", {})
-    before = {a["id"] for a in accounts(m, provider, key_field)}
+    keys = m.setdefault('account_keys', {})
+    before = {a['id'] for a in accounts(m, provider, key_field)}
     clean = []
     for a in lst or []:
-        if not isinstance(a, dict) or not a.get("id"):
+        if not isinstance(a, dict) or not a.get('id'):
             continue
-        aid = str(a["id"])
-        clean.append({"id": aid, "label": str(a.get("label") or "")[:60], "enabled": a.get("enabled") is not False})
-        if a.get("key"):
-            keys[aid] = str(a["key"])
-    m.setdefault("accounts", {})[provider] = clean
-    for gone in before - {a["id"] for a in clean}:
+        aid = str(a['id'])
+        clean.append(
+            {
+                'id': aid,
+                'label': str(a.get('label') or '')[:60],
+                'enabled': a.get('enabled') is not False,
+            }
+        )
+        if a.get('key'):
+            keys[aid] = str(a['key'])
+    m.setdefault('accounts', {})[provider] = clean
+    for gone in before - {a['id'] for a in clean}:
         keys.pop(gone, None)
         clear_rest(provider, gone)
     if key_field:
         # From the saved list itself: accounts() would fall back to the old field for an empty list.
-        first = next((a for a in clean if a["enabled"] and keys.get(a["id"])), None)
-        m[key_field] = keys[first["id"]] if first else ""
+        first = next((a for a in clean if a['enabled'] and keys.get(a['id'])), None)
+        m[key_field] = keys[first['id']] if first else ''
 
 
 # ---------------------------------------------------------------- rest state (out of quota)
 
-_REST: dict = {}          # "provider:account" -> epoch it may be tried again
-_PERSIST: set = set()     # keys whose reset time the provider stated: these survive a restart
+_REST: dict = {}  # "provider:account" -> epoch it may be tried again
+_PERSIST: set = set()  # keys whose reset time the provider stated: these survive a restart
 _REST_LOCK = threading.Lock()
 _REST_LOADED = False
 
 
 def _rest_path():
-    return cfgmod.STATE_DIR / "account_rest.json"
+    return cfgmod.STATE_DIR / 'account_rest.json'
 
 
 def _load_rest() -> None:
@@ -256,7 +284,7 @@ def _load_rest() -> None:
         return
     _REST_LOADED = True
     try:
-        data = json.loads(_rest_path().read_text(encoding="utf-8"))
+        data = json.loads(_rest_path().read_text(encoding='utf-8'))
         now = time.time()
         for k, v in (data or {}).items():
             if float(v) > now:
@@ -270,7 +298,7 @@ def _save_rest() -> None:
     now = time.time()
     keep = {k: v for k, v in _REST.items() if v > now and k in _PERSIST}
     try:
-        _rest_path().write_text(json.dumps(keep), encoding="utf-8")
+        _rest_path().write_text(json.dumps(keep), encoding='utf-8')
     except Exception:  # noqa: BLE001 - losing the file only means one extra failed call after a restart
         pass
 
@@ -279,7 +307,9 @@ def rest_key(provider: str, account_id: str) -> str:
     return f"{provider}:{account_id or '-'}"
 
 
-def mark_rest(provider: str, account_id: str, seconds: float = 0, until: float = 0, persist: bool = False) -> None:
+def mark_rest(
+    provider: str, account_id: str, seconds: float = 0, until: float = 0, persist: bool = False
+) -> None:
     """Put one account to rest. `persist` only when the provider said when it resets, so a restart
     does not send every job to an account known to be empty (spec 3)."""
     when = float(until or 0) or (time.time() + max(1.0, float(seconds or 0)))
@@ -311,22 +341,34 @@ def resting_until(provider: str, account_id: str, now: float = None) -> float:
     return until if until > (time.time() if now is None else now) else 0.0
 
 
-def usable_accounts(m: dict, provider: str, key_field: str = "", now: float = None) -> list:
-    return [a for a in accounts(m, provider, key_field)
-            if a["enabled"] and (a["key"] or not key_field) and not resting_until(provider, a["id"], now)]
+def usable_accounts(m: dict, provider: str, key_field: str = '', now: float = None) -> list:
+    return [
+        a
+        for a in accounts(m, provider, key_field)
+        if a['enabled']
+        and (a['key'] or not key_field)
+        and not resting_until(provider, a['id'], now)
+    ]
 
 
-def active_account(m: dict, provider: str, key_field: str = "", now: float = None):
+def active_account(m: dict, provider: str, key_field: str = '', now: float = None):
     """First enabled account that is not resting; when all are resting, the first enabled one (the
     caller then hits the provider's own error instead of an empty key). None when there is none."""
     usable = usable_accounts(m, provider, key_field, now)
     if usable:
         return usable[0]
-    return next((a for a in accounts(m, provider, key_field) if a["enabled"] and (a["key"] or not key_field)), None)
+    return next(
+        (
+            a
+            for a in accounts(m, provider, key_field)
+            if a['enabled'] and (a['key'] or not key_field)
+        ),
+        None,
+    )
 
 
-def account_for_key(m: dict, provider: str, key: str, key_field: str = ""):
-    return next((a for a in accounts(m, provider, key_field) if key and a["key"] == key), None)
+def account_for_key(m: dict, provider: str, key: str, key_field: str = ''):
+    return next((a for a in accounts(m, provider, key_field) if key and a['key'] == key), None)
 
 
 # ---------------------------------------------------------------- background chain
@@ -337,7 +379,7 @@ def account_for_key(m: dict, provider: str, key: str, key_field: str = ""):
 #   light - work Naota starts on its own (self-learning, next-message suggestion, judges, triage);
 #   mid   - work the owner handed over (reminders, loops, Kanban, workflows).
 # A provider with no pick yet runs MAIN's own model, which is what background work did before.
-TIERS = ("light", "mid")
+TIERS = ('light', 'mid')
 
 
 def background_auto(m: dict) -> bool:
@@ -349,34 +391,38 @@ def background_auto(m: dict) -> bool:
     starting config of MAIN's provider; anything else was picked by hand and is never replaced.
     """
     m = m or {}
-    aux = m.get("auxiliary") or {}
-    if "auto" in aux:
-        return aux.get("auto") is True
-    prov, model = aux.get("provider") or "", aux.get("model") or ""
+    aux = m.get('auxiliary') or {}
+    if 'auto' in aux:
+        return aux.get('auto') is True
+    prov, model = aux.get('provider') or '', aux.get('model') or ''
     if not prov and not model:
         return True
-    return prov == main_provider(m) and model == default_profile(m, prov)["model"]
+    return prov == main_provider(m) and model == default_profile(m, prov)['model']
 
 
 def background_picks(m: dict, provider: str) -> dict:
-    p = ((m or {}).get("auto_background") or {}).get(provider)
+    p = ((m or {}).get('auto_background') or {}).get(provider)
     return p if isinstance(p, dict) else {}
 
 
-def background_spec(m: dict, tier: str = "mid") -> dict:
+def background_spec(m: dict, tier: str = 'mid') -> dict:
     """{'provider','model','reasoning','auto'} of the background model. Unset = Claude Code (old rule).
 
     `tier` only matters on Automatic: which of the two picks to run (see TIERS)."""
     m = m or {}
-    aux = m.get("auxiliary") or {}
-    r = level_or_default(aux.get("reasoning"))
+    aux = m.get('auxiliary') or {}
+    r = level_or_default(aux.get('reasoning'))
     if background_auto(m):
-        prov = main_provider(m) or "anthropic-cli"
+        prov = main_provider(m) or 'anthropic-cli'
         picks = background_picks(m, prov)
-        model = str(picks.get(tier if tier in TIERS else "mid") or "") or profile(m, prov)["model"]
-        return {"provider": prov, "model": model, "reasoning": r, "auto": True}
-    return {"provider": aux.get("provider") or "anthropic-cli", "model": aux.get("model") or "",
-            "reasoning": r, "auto": False}
+        model = str(picks.get(tier if tier in TIERS else 'mid') or '') or profile(m, prov)['model']
+        return {'provider': prov, 'model': model, 'reasoning': r, 'auto': True}
+    return {
+        'provider': aux.get('provider') or 'anthropic-cli',
+        'model': aux.get('model') or '',
+        'reasoning': r,
+        'auto': False,
+    }
 
 
 def background_chain(m: dict, connected=None, first: dict = None, once=()) -> list:
@@ -389,11 +435,11 @@ def background_chain(m: dict, connected=None, first: dict = None, once=()) -> li
     came LAST on its starting config, so a background job whose model ran out skipped the owner's main card and its
     settings and went straight to fallback 1."""
     o = order(m, connected)
-    steps = [dict(first or background_spec(m), step="background")]
-    known = (m or {}).get("defaults") or {}
+    steps = [dict(first or background_spec(m), step='background')]
+    known = (m or {}).get('defaults') or {}
     for i, p in enumerate(o):
         card = profile(m, p)
-        if card["model"]:
+        if card['model']:
             # A card runs what the owner picked on it (the starting config of a plan card is an empty model,
             # and with it the CLI ran its own default, usually its most expensive model, whatever the card said).
             d = card
@@ -401,11 +447,17 @@ def background_chain(m: dict, connected=None, first: dict = None, once=()) -> li
             # Nothing picked: the provider's starting config; settings from earlier never recorded one, so the
             # card's own profile stands in (an empty model would not run on an API card).
             d = default_profile(m, p) if p in known else card
-        steps.append({"provider": p, "model": d["model"], "reasoning": d["reasoning"],
-                      "step": "main" if i == 0 else "fallback"})
+        steps.append(
+            {
+                'provider': p,
+                'model': d['model'],
+                'reasoning': d['reasoning'],
+                'step': 'main' if i == 0 else 'fallback',
+            }
+        )
     out, seen = [], set()
     for s in steps:
-        k = (s["provider"], "" if s["provider"] in once else s["model"])
+        k = (s['provider'], '' if s['provider'] in once else s['model'])
         if k not in seen:
             seen.add(k)
             out.append(s)
@@ -414,21 +466,23 @@ def background_chain(m: dict, connected=None, first: dict = None, once=()) -> li
 
 # ---------------------------------------------------------------- Telegram
 
+
 def telegram_pin(m: dict, chat_key: str) -> dict:
-    p = (((m or {}).get("telegram_chats") or {}).get(str(chat_key or "")) or {})
-    return {"provider": p["provider"], "model": p.get("model") or ""} if p.get("provider") else {}
+    p = ((m or {}).get('telegram_chats') or {}).get(str(chat_key or '')) or {}
+    return {'provider': p['provider'], 'model': p.get('model') or ''} if p.get('provider') else {}
 
 
-def set_telegram_pin(m: dict, chat_key: str, provider: str, model: str = "") -> None:
-    chats = m.setdefault("telegram_chats", {})
-    k = str(chat_key or "")
+def set_telegram_pin(m: dict, chat_key: str, provider: str, model: str = '') -> None:
+    chats = m.setdefault('telegram_chats', {})
+    k = str(chat_key or '')
     if provider:
-        chats[k] = {"provider": provider, "model": model or ""}
+        chats[k] = {'provider': provider, 'model': model or ''}
     else:
         chats.pop(k, None)
 
 
 # ---------------------------------------------------------------- an assistant's chat pin
+
 
 def agent_chat_key(brain_key: str, slug: str) -> str:
     """Key of one assistant in `agent_chats`: its brain (the normalised key the session store writes) and its slug."""
@@ -440,96 +494,108 @@ def agent_chat_pin(m: dict, key: str) -> dict:
 
     Picked in the model chip of a chat with that assistant. It covers that assistant's chats only: its background work
     (Kanban jobs, reminders, loops, team turns, workflow steps, a dedicated bot) keeps the model in its settings."""
-    p = (((m or {}).get("agent_chats") or {}).get(str(key or "")) or {})
-    if not isinstance(p, dict) or not str(p.get("provider") or "").strip():
+    p = ((m or {}).get('agent_chats') or {}).get(str(key or '')) or {}
+    if not isinstance(p, dict) or not str(p.get('provider') or '').strip():
         return {}
-    return {"provider": str(p["provider"]).strip(), "model": str(p.get("model") or "").strip()}
+    return {'provider': str(p['provider']).strip(), 'model': str(p.get('model') or '').strip()}
 
 
 def agent_chat_reasoning(m: dict, key: str) -> str:
     """The thinking level the owner pinned for chatting with one assistant, or "" when none. Set from the effort chip of a chat with it; background work keeps the level
     in the assistant's settings."""
-    p = (((m or {}).get("agent_chats") or {}).get(str(key or "")) or {})
-    lv = str(p.get("reasoning") or "").strip() if isinstance(p, dict) else ""
-    return lv if lv in LEVELS else ""
+    p = ((m or {}).get('agent_chats') or {}).get(str(key or '')) or {}
+    lv = str(p.get('reasoning') or '').strip() if isinstance(p, dict) else ''
+    return lv if lv in LEVELS else ''
 
 
 def _agent_chat_entry(m: dict, key: str) -> tuple:
-    pins = m.get("agent_chats")
+    pins = m.get('agent_chats')
     if not isinstance(pins, dict):
-        pins = m["agent_chats"] = {}
-    k = str(key or "")
+        pins = m['agent_chats'] = {}
+    k = str(key or '')
     entry = pins.get(k)
     return pins, k, (dict(entry) if isinstance(entry, dict) else {})
 
 
 def _store_agent_chat_entry(pins: dict, k: str, entry: dict) -> None:
     entry = {f: v for f, v in entry.items() if v}
-    if entry.get("provider") or entry.get("reasoning"):
+    if entry.get('provider') or entry.get('reasoning'):
         pins[k] = entry
     else:
         pins.pop(k, None)
 
 
-def set_agent_chat_pin(m: dict, key: str, provider: str, model: str = "") -> None:
+def set_agent_chat_pin(m: dict, key: str, provider: str, model: str = '') -> None:
     """Set or clear (empty provider) one assistant's chat model pin in the `model` section `m`. Its thinking level
     pin stays as it is."""
     pins, k, entry = _agent_chat_entry(m, key)
-    prov = str(provider or "").strip()
-    entry["provider"] = prov
-    entry["model"] = str(model or "").strip() if prov else ""
+    prov = str(provider or '').strip()
+    entry['provider'] = prov
+    entry['model'] = str(model or '').strip() if prov else ''
     _store_agent_chat_entry(pins, k, entry)
 
 
 def set_agent_chat_reasoning(m: dict, key: str, level: str) -> None:
     """Set or clear ("" or an unknown level) one assistant's chat thinking level pin. Its model pin stays."""
     pins, k, entry = _agent_chat_entry(m, key)
-    lv = str(level or "").strip()
-    entry["reasoning"] = lv if lv in LEVELS else ""
+    lv = str(level or '').strip()
+    entry['reasoning'] = lv if lv in LEVELS else ''
     _store_agent_chat_entry(pins, k, entry)
 
 
 # ---------------------------------------------------------------- migration
 
-def migrate(m: dict, *, connected_ids, defaults: dict, key_fields: dict, telegram_chat_keys=()) -> bool:
+
+def migrate(
+    m: dict, *, connected_ids, defaults: dict, key_fields: dict, telegram_chat_keys=()
+) -> bool:
     """One-time move to the new layout (spec 4). Safe to run again: it does nothing once
     routing_version is set. Returns True when it changed something."""
-    if int((m or {}).get("routing_version") or 0) >= ROUTING_VERSION:
+    if int((m or {}).get('routing_version') or 0) >= ROUTING_VERSION:
         return False
     lm = _legacy_main(m)
-    main_p = lm["provider"]
+    main_p = lm['provider']
     o = [main_p] + [p for p in _uniq(connected_ids) if p != main_p]
-    m["order"] = o
-    dfl = m.setdefault("defaults", {})
+    m['order'] = o
+    dfl = m.setdefault('defaults', {})
     for p, d in (defaults or {}).items():
-        dfl.setdefault(p, {"model": str((d or {}).get("model") or ""),
-                           "reasoning": level_or_default((d or {}).get("reasoning"))})
-    prof = m.setdefault("profiles", {})
-    prof.setdefault(main_p, {"model": lm["model"], "reasoning": level_or_default(m.get("reasoning"))})
+        dfl.setdefault(
+            p,
+            {
+                'model': str((d or {}).get('model') or ''),
+                'reasoning': level_or_default((d or {}).get('reasoning')),
+            },
+        )
+    prof = m.setdefault('profiles', {})
+    prof.setdefault(
+        main_p, {'model': lm['model'], 'reasoning': level_or_default(m.get('reasoning'))}
+    )
     for p in o[1:]:
         prof.setdefault(p, default_profile(m, p))
     # API keys become account 1 of their card (stable id, so a second run never duplicates them).
-    accs = m.setdefault("accounts", {})
-    keys = m.setdefault("account_keys", {})
+    accs = m.setdefault('accounts', {})
+    keys = m.setdefault('account_keys', {})
     for p, field in (key_fields or {}).items():
         if field and m.get(field) and not accs.get(p):
             aid = _account_id(p)
-            accs[p] = [{"id": aid, "label": "Key 1", "enabled": True}]
+            accs[p] = [{'id': aid, 'label': 'Key 1', 'enabled': True}]
             keys.setdefault(aid, m[field])
     # Background model: keep an explicit choice; an unset one takes the first provider's starting config.
-    aux = m.setdefault("auxiliary", {})
-    if not (aux.get("provider") or aux.get("model")):
+    aux = m.setdefault('auxiliary', {})
+    if not (aux.get('provider') or aux.get('model')):
         d = default_profile(m, o[0])
-        aux.update({"provider": o[0], "model": d["model"], "reasoning": d["reasoning"]})
-    elif aux.get("reasoning") not in LEVELS:
-        aux["reasoning"] = DEFAULT_LEVEL
+        aux.update({'provider': o[0], 'model': d['model'], 'reasoning': d['reasoning']})
+    elif aux.get('reasoning') not in LEVELS:
+        aux['reasoning'] = DEFAULT_LEVEL
     # The shared Telegram pin becomes a pin of every Telegram chat Naota knows, then goes away.
-    tg = m.get("telegram") or {}
-    if tg.get("provider"):
+    tg = m.get('telegram') or {}
+    if tg.get('provider'):
         for k in _uniq(telegram_chat_keys):
-            m.setdefault("telegram_chats", {}).setdefault(k, {"provider": tg["provider"], "model": tg.get("model") or ""})
-        m["telegram"] = {"provider": "", "model": ""}
-    m["routing_version"] = ROUTING_VERSION
+            m.setdefault('telegram_chats', {}).setdefault(
+                k, {'provider': tg['provider'], 'model': tg.get('model') or ''}
+            )
+        m['telegram'] = {'provider': '', 'model': ''}
+    m['routing_version'] = ROUTING_VERSION
     sync_main(m)
     return True
 
@@ -541,20 +607,20 @@ def raise_default_reasoning(m: dict) -> bool:
     assistant's own level are choices made in that place and are left alone. Runs once: after it, "off" chosen again
     on the Models page stays "off". Returns True when it changed something (the version mark counts)."""
     m = m if isinstance(m, dict) else {}
-    if int(m.get("reasoning_default_version") or 0) >= REASONING_DEFAULT_VERSION:
+    if int(m.get('reasoning_default_version') or 0) >= REASONING_DEFAULT_VERSION:
         return False
 
-    def lift(d: dict, key: str = "reasoning") -> None:
-        if isinstance(d, dict) and (d.get(key) == "off" or d.get(key) not in LEVELS):
+    def lift(d: dict, key: str = 'reasoning') -> None:
+        if isinstance(d, dict) and (d.get(key) == 'off' or d.get(key) not in LEVELS):
             d[key] = DEFAULT_LEVEL
 
     lift(m)
-    for section in ("profiles", "defaults"):
+    for section in ('profiles', 'defaults'):
         for entry in (m.get(section) or {}).values():
             lift(entry)
-    if isinstance(m.get("auxiliary"), dict):
-        lift(m["auxiliary"])
-    if m.get("core_reasoning") == "off":
-        m["core_reasoning"] = DEFAULT_LEVEL
-    m["reasoning_default_version"] = REASONING_DEFAULT_VERSION
+    if isinstance(m.get('auxiliary'), dict):
+        lift(m['auxiliary'])
+    if m.get('core_reasoning') == 'off':
+        m['core_reasoning'] = DEFAULT_LEVEL
+    m['reasoning_default_version'] = REASONING_DEFAULT_VERSION
     return True

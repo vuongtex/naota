@@ -12,6 +12,7 @@ lint-wiki + loop tự-cải-tiến) KHÔNG còn nằm ở đây. Chúng thuộc 
 
 Quy tắc làm-rõ-prompt nằm ở CLAUDE.md (system prompt) - rẻ, áp mọi lượt chat.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -117,32 +118,37 @@ Trạng thái phiên hiện hành để chuyển giữa các AI/model mà không
 """
 
 
-def ensure_brain_pattern(root: str, wiki_dir: str = "") -> dict:
+def ensure_brain_pattern(root: str, wiki_dir: str = '') -> dict:
     """Seed bộ khung 'compounding wiki' phổ quát vào brain (create-if-missing):
     schema doc (CLAUDE.md + AGENTS.md ở gốc, để Claude Code + Codex tự nạp) + file điều hướng
     wiki (index/log/_open-questions/_session-handoff). wiki_dir: thư mục wiki đã resolve
     (vd 'wiki' hoặc '07 - Wiki'); rỗng -> mặc định <root>/wiki."""
     root = Path(root)
     created = []
-    for fname in ("CLAUDE.md", "AGENTS.md"):
+    for fname in ('CLAUDE.md', 'AGENTS.md'):
         try:
             fp = root / fname
             if not fp.exists():
-                fp.write_text(_VAULT_SCHEMA, encoding="utf-8")
-                created.append(f"schema:{fname}")
+                fp.write_text(_VAULT_SCHEMA, encoding='utf-8')
+                created.append(f'schema:{fname}')
         except Exception as e:
-            print(f"[brain pattern {fname}] {e}", file=__import__('sys').stderr)
-    wd = Path(wiki_dir) if wiki_dir else (root / "wiki")
-    nav = {"index.md": _WIKI_INDEX, "log.md": _WIKI_LOG,
-           "_open-questions.md": _OPEN_QUESTIONS, "_session-handoff.md": _SESSION_HANDOFF}
+            print(f'[brain pattern {fname}] {e}', file=__import__('sys').stderr)
+    wd = Path(wiki_dir) if wiki_dir else (root / 'wiki')
+    nav = {
+        'index.md': _WIKI_INDEX,
+        'log.md': _WIKI_LOG,
+        '_open-questions.md': _OPEN_QUESTIONS,
+        '_session-handoff.md': _SESSION_HANDOFF,
+    }
     for fn, content in nav.items():
         try:
             fp = wd / fn
             if not fp.exists():
                 fp.parent.mkdir(parents=True, exist_ok=True)
-                import brain_seed_i18n   # lazy: tránh vòng import lúc nạp module
-                fp.write_text(brain_seed_i18n.chon(content), encoding="utf-8")
-                created.append(f"wiki:{fn}")
+                import brain_seed_i18n  # lazy: tránh vòng import lúc nạp module
+
+                fp.write_text(brain_seed_i18n.chon(content), encoding='utf-8')
+                created.append(f'wiki:{fn}')
         except Exception as e:
-            print(f"[brain pattern {fn}] {e}", file=__import__('sys').stderr)
-    return {"created": created}
+            print(f'[brain pattern {fn}] {e}', file=__import__('sys').stderr)
+    return {'created': created}

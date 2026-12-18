@@ -9,10 +9,11 @@
 
    Pure helpers (level, verdict) are exported for node tests; the button wiring runs only in a page. */
 (function () {
-  "use strict";
+  'use strict';
 
   var TEST_MS = 5000;
-  var QUIET = 0.04, LOW = 0.12;   // peak level under QUIET = nothing heard; under LOW = very faint
+  var QUIET = 0.04,
+    LOW = 0.12; // peak level under QUIET = nothing heard; under LOW = very faint
 
   // RMS of a block of float samples, scaled so ordinary speech sits mid-meter (0..1).
   function level(samples) {
@@ -25,32 +26,51 @@
 
   // "silent" | "low" | "ok" for the loudest level seen during the test.
   function verdict(peak) {
-    if (!(peak >= QUIET)) return "silent";
-    return peak < LOW ? "low" : "ok";
+    if (!(peak >= QUIET)) return 'silent';
+    return peak < LOW ? 'low' : 'ok';
   }
 
   var api = { level: level, verdict: verdict, TEST_MS: TEST_MS };
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
-  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
   window.NaotaMicTest = api;
 
-  var t = function (k, p) { try { return window.t ? window.t(k, p) : k; } catch (e) { return k; } };
+  var t = function (k, p) {
+    try {
+      return window.t ? window.t(k, p) : k;
+    } catch (e) {
+      return k;
+    }
+  };
   var running = false;
 
-  function el(id) { return document.getElementById(id); }
+  function el(id) {
+    return document.getElementById(id);
+  }
 
   async function testMic() {
     if (running) return;
-    var bar = el("vcMicBar"), out = el("vcMicResult"), btn = el("vcMicTest");
+    var bar = el('vcMicBar'),
+      out = el('vcMicResult'),
+      btn = el('vcMicTest');
     if (!bar || !out) return;
     running = true;
     if (btn) btn.disabled = true;
-    out.textContent = t("settings.vc_mic_speak");
-    var stream = null, ctx = null, peak = 0;
+    out.textContent = t('settings.vc_mic_speak');
+    var stream = null,
+      ctx = null,
+      peak = 0;
     try {
-      var micOptions = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+      var micOptions = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      };
       var dev = window.NaotaAudioDevices;
-      stream = await (dev ? dev.getMic(micOptions) : navigator.mediaDevices.getUserMedia({ audio: micOptions }));
+      stream = await (dev
+        ? dev.getMic(micOptions)
+        : navigator.mediaDevices.getUserMedia({ audio: micOptions }));
       var AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC();
       var an = ctx.createAnalyser();
@@ -63,38 +83,55 @@
           an.getFloatTimeDomainData(buf);
           var lv = level(buf);
           if (lv > peak) peak = lv;
-          bar.style.width = Math.round(lv * 100) + "%";
-          if (Date.now() < end) requestAnimationFrame(frame); else done();
+          bar.style.width = Math.round(lv * 100) + '%';
+          if (Date.now() < end) requestAnimationFrame(frame);
+          else done();
         })();
       });
       var pct = { pct: Math.round(peak * 100) };
       var v = verdict(peak);
-      out.textContent = v === "ok" ? t("settings.vc_mic_ok", pct)
-        : v === "low" ? t("settings.vc_mic_low", pct) : t("settings.vc_mic_silent", pct);
+      out.textContent =
+        v === 'ok'
+          ? t('settings.vc_mic_ok', pct)
+          : v === 'low'
+            ? t('settings.vc_mic_low', pct)
+            : t('settings.vc_mic_silent', pct);
     } catch (e) {
-      out.textContent = t("settings.vc_mic_denied", { err: (e && e.name) || "error" });
+      out.textContent = t('settings.vc_mic_denied', { err: (e && e.name) || 'error' });
     } finally {
-      try { if (stream) stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) {}
-      try { if (ctx) ctx.close(); } catch (e) {}
-      bar.style.width = "0%";
+      try {
+        if (stream)
+          stream.getTracks().forEach(function (tr) {
+            tr.stop();
+          });
+      } catch (e) {}
+      try {
+        if (ctx) ctx.close();
+      } catch (e) {}
+      bar.style.width = '0%';
       if (btn) btn.disabled = false;
       running = false;
-      try { if (window.NaotaAudioDevices) window.NaotaAudioDevices.refresh(); } catch (e) {}
+      try {
+        if (window.NaotaAudioDevices) window.NaotaAudioDevices.refresh();
+      } catch (e) {}
     }
   }
 
   // A short two-note chime on the default output, so "I hear nothing" can be told apart from
   // "the speaker is off".
   function testSpeaker() {
-    var out = el("vcMicResult");
+    var out = el('vcMicResult');
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
-      var ctx = new AC();   // made inside the press: an iPhone only lets a context made by one sound
+      var ctx = new AC(); // made inside the press: an iPhone only lets a context made by one sound
       var chime = function () {
         try {
           var g = ctx.createGain();
           g.connect(ctx.destination);
-          [[660, 0], [880, 0.25]].forEach(function (note) {
+          [
+            [660, 0],
+            [880, 0.25],
+          ].forEach(function (note) {
             var o = ctx.createOscillator();
             o.frequency.value = note[0];
             o.connect(g);
@@ -104,26 +141,39 @@
           g.gain.setValueAtTime(0.0001, ctx.currentTime);
           g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.03);
           g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
-          setTimeout(function () { try { ctx.close(); } catch (e) {} }, 800);
-          if (out) out.textContent = t("settings.vc_spk_played");
+          setTimeout(function () {
+            try {
+              ctx.close();
+            } catch (e) {}
+          }, 800);
+          if (out) out.textContent = t('settings.vc_spk_played');
         } catch (e) {
-          if (out) out.textContent = t("settings.vc_spk_fail");
+          if (out) out.textContent = t('settings.vc_spk_fail');
         }
       };
       var dev = window.NaotaAudioDevices;
       // Where the context can be routed, the chime waits for the picked speaker, or it would start on the default
       // one. Elsewhere (Safari, iPhone) it plays at once, still inside the press, as before.
-      if (dev && dev.applySpeaker && typeof ctx.setSinkId === "function") dev.applySpeaker(ctx).then(chime, chime);
+      if (dev && dev.applySpeaker && typeof ctx.setSinkId === 'function')
+        dev.applySpeaker(ctx).then(chime, chime);
       else chime();
     } catch (e) {
-      if (out) out.textContent = t("settings.vc_spk_fail");
+      if (out) out.textContent = t('settings.vc_spk_fail');
     }
   }
 
   function wire() {
-    var m = el("vcMicTest"), s = el("vcSpkTest");
-    if (m && !m._wired) { m._wired = true; m.addEventListener("click", testMic); }
-    if (s && !s._wired) { s._wired = true; s.addEventListener("click", testSpeaker); }
+    var m = el('vcMicTest'),
+      s = el('vcSpkTest');
+    if (m && !m._wired) {
+      m._wired = true;
+      m.addEventListener('click', testMic);
+    }
+    if (s && !s._wired) {
+      s._wired = true;
+      s.addEventListener('click', testSpeaker);
+    }
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  else wire();
 })();

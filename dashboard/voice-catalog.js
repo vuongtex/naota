@@ -13,65 +13,106 @@
 // Nam/nữ theo mô tả công khai của nhà cung cấp. Giọng không rõ (ElevenLabs, giọng tự nhân bản) là "n":
 // không gắn nhãn, không cảnh báo.
 (function () {
-  "use strict";
+  'use strict';
 
   var GIOI = {
     // ChatGPT Live (realtime v3 trên gói ChatGPT)
-    juniper: "f", maple: "f", sol: "f", vale: "f",
-    arbor: "m", breeze: "m", cove: "m", ember: "m", spruce: "m",
+    juniper: 'f',
+    maple: 'f',
+    sol: 'f',
+    vale: 'f',
+    arbor: 'm',
+    breeze: 'm',
+    cove: 'm',
+    ember: 'm',
+    spruce: 'm',
     // Gemini Live
-    aoede: "f", kore: "f", leda: "f", zephyr: "f",
-    puck: "m", charon: "m", fenrir: "m", orus: "m",
+    aoede: 'f',
+    kore: 'f',
+    leda: 'f',
+    zephyr: 'f',
+    puck: 'm',
+    charon: 'm',
+    fenrir: 'm',
+    orus: 'm',
     // OpenAI (Realtime và đọc chữ)
-    marin: "f", coral: "f", sage: "f", shimmer: "f", nova: "f",
-    cedar: "m", ash: "m", ballad: "m", echo: "m", verse: "m", fable: "m", onyx: "m",
-    alloy: "n",
+    marin: 'f',
+    coral: 'f',
+    sage: 'f',
+    shimmer: 'f',
+    nova: 'f',
+    cedar: 'm',
+    ash: 'm',
+    ballad: 'm',
+    echo: 'm',
+    verse: 'm',
+    fable: 'm',
+    onyx: 'm',
+    alloy: 'n',
     // Edge (giọng đọc mặc định, miễn phí)
-    "en-us-emmamultilingualneural": "f", "vi-vn-hoaimyneural": "f", "en-us-avamultilingualneural": "f",
-    "vi-vn-namminhneural": "m", "en-us-andrewmultilingualneural": "m", "en-us-brianmultilingualneural": "m",
-    "en-au-williammultilingualneural": "m",
+    'en-us-emmamultilingualneural': 'f',
+    'vi-vn-hoaimyneural': 'f',
+    'en-us-avamultilingualneural': 'f',
+    'vi-vn-namminhneural': 'm',
+    'en-us-andrewmultilingualneural': 'm',
+    'en-us-brianmultilingualneural': 'm',
+    'en-au-williammultilingualneural': 'm',
     // "Tự động theo thứ tiếng" chọn Hoài My, Emma hoặc giọng bản xứ, và mọi giọng bản xứ trong voice-lang.js là nữ.
-    auto: "f",
+    auto: 'f',
   };
 
   // Giá trị trong ô chọn mang tiền tố nhà cung cấp ("edge:...", "openai:..."); bỏ đi để tra.
   function khoa(giong) {
-    var s = String(giong == null ? "" : giong).trim().toLowerCase();
-    var i = s.indexOf(":");
+    var s = String(giong == null ? '' : giong)
+      .trim()
+      .toLowerCase();
+    var i = s.indexOf(':');
     return i >= 0 ? s.slice(i + 1) : s;
   }
 
   // "f" | "m" | "n"
-  function gioiCua(giong) { return GIOI[khoa(giong)] || "n"; }
+  function gioiCua(giong) {
+    return GIOI[khoa(giong)] || 'n';
+  }
 
   // Tên để hiện: "juniper" -> "Juniper". Giọng Edge đã có nhãn riêng trong từ điển nên không qua đây.
   function tenDep(giong) {
-    var s = String(giong == null ? "" : giong);
+    var s = String(giong == null ? '' : giong);
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   }
 
   // Xếp danh sách giọng thành nhóm nữ, nam, còn lại; giữ thứ tự gốc trong mỗi nhóm.
   function nhomTheoGioi(ds) {
     var out = { f: [], m: [], n: [] };
-    (ds || []).forEach(function (g) { out[gioiCua(g)].push(g); });
+    (ds || []).forEach(function (g) {
+      out[gioiCua(g)].push(g);
+    });
     return out;
   }
 
   // Giọng gọi và giọng đọc khác giới (cả hai đều biết rõ nam/nữ): {goi, doc} hoặc null.
   function lechGioi(giongGoi, giongDoc) {
-    var a = gioiCua(giongGoi), b = gioiCua(giongDoc);
-    if (a === "n" || b === "n" || a === b) return null;
+    var a = gioiCua(giongGoi),
+      b = gioiCua(giongDoc);
+    if (a === 'n' || b === 'n' || a === b) return null;
     return { goi: a, doc: b };
   }
 
   // Giọng đầu tiên trong danh sách có đúng giới `gioi`, hoặc "" khi không có.
   function giongCungGioi(ds, gioi) {
-    var hit = (ds || []).filter(function (g) { return gioiCua(g) === gioi; })[0];
-    return hit || "";
+    var hit = (ds || []).filter(function (g) {
+      return gioiCua(g) === gioi;
+    })[0];
+    return hit || '';
   }
 
-  var api = { gioiCua: gioiCua, tenDep: tenDep, nhomTheoGioi: nhomTheoGioi, lechGioi: lechGioi,
-              giongCungGioi: giongCungGioi };
-  if (typeof window !== "undefined") window.NaotaVoiceCatalog = api;
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  var api = {
+    gioiCua: gioiCua,
+    tenDep: tenDep,
+    nhomTheoGioi: nhomTheoGioi,
+    lechGioi: lechGioi,
+    giongCungGioi: giongCungGioi,
+  };
+  if (typeof window !== 'undefined') window.NaotaVoiceCatalog = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

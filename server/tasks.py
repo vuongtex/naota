@@ -12,6 +12,7 @@ This module treats Kanban as an agent runtime, not a manual Trello board:
 The legacy ``Naota/kanban.json`` file is imported once and then maintained as a
 readable snapshot so older installations and brain backups keep working.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -34,15 +35,15 @@ from claude_cli import claude_engine, cancel_all, _empty_mcp_file
 import aux_engine
 import job_scorecard
 import channel_context
-import localefmt          # giờ hiển thị theo múi giờ người dùng, không phải giờ máy chủ
-import limit_learner      # nhận diện "gói thuê bao hết lượt" - CÙNG bộ mẫu với khung chat
-import limit_resume       # mượn hằng trừ hao / trần chờ của khung chat, không đẻ bộ số thứ hai
+import localefmt  # giờ hiển thị theo múi giờ người dùng, không phải giờ máy chủ
+import limit_learner  # nhận diện "gói thuê bao hết lượt" - CÙNG bộ mẫu với khung chat
+import limit_resume  # mượn hằng trừ hao / trần chờ của khung chat, không đẻ bộ số thứ hai
 import memory_control
 import plugins_host
 import once_ledger
 import task_store
 import turn_context
-import verify_rubric      # the six criteria every independent check applies (after Harness2)
+import verify_rubric  # the six criteria every independent check applies (after Harness2)
 from task_store import TaskStore, VALID_STATUS, agent_prefix as _agent_prefix
 
 
@@ -67,98 +68,122 @@ LIMIT_UNKNOWN_WAIT_SECONDS = 30 * 60
 # Anthropic đặt (`_ten_goi_het_luot`), không ghi cứng "Pro/Max": Max 20x đã đổi thành Ultra
 # ngày 30/10/2026 và tên gói còn đổi tiếp.
 _TEN_GOI = {
-    "claude-code": "Claude",
-    "codex": "ChatGPT",
-    "grok-cli": "SuperGrok / X Premium",
-    "antigravity-cli": "Google Antigravity",
-    "gemini-cli": "Google",
+    'claude-code': 'Claude',
+    'codex': 'ChatGPT',
+    'grok-cli': 'SuperGrok / X Premium',
+    'antigravity-cli': 'Google Antigravity',
+    'gemini-cli': 'Google',
 }
 
 
 def _ten_goi_het_luot(engine: str) -> str:
-    """"Claude Ultra" when Claude Code's own profile copy names the plan, else the brand alone."""
-    ten = _TEN_GOI.get(engine, "") or "thuê bao đang dùng"
-    if engine == "claude-code":
+    """ "Claude Ultra" when Claude Code's own profile copy names the plan, else the brand alone."""
+    ten = _TEN_GOI.get(engine, '') or 'thuê bao đang dùng'
+    if engine == 'claude-code':
         try:
             import plan_limits
+
             that = plan_limits.ten_goi_claude()
             if that:
-                ten = f"{ten} {that}"
+                ten = f'{ten} {that}'
         except Exception:  # noqa: BLE001
             pass
     return ten
 
 
-CAPABILITIES = {"auto", "files", "research", "mcp-read", "code", "external-write", "image"}
+CAPABILITIES = {'auto', 'files', 'research', 'mcp-read', 'code', 'external-write', 'image'}
 # Capability "image": the job has to make or look at images. Below Full a worker only had
 # Read/Write/Edit/Glob/Grep/LS, so a job that needed a square post image could never reach the
 # image tool, and opening Full for it also opened posting and messaging. These plugin tools are granted one by one; their own
 # min_mode ("safe") is still checked at call time, so a suggest-level job cannot write images.
-IMAGE_TOOLS = ("naota_generate_image", "naota_describe_image")
+IMAGE_TOOLS = ('naota_generate_image', 'naota_describe_image')
 # Acceptance check after a worker finishes (see `_check_acceptance`). Read-only tools only: the
 # checker opens the files the report claims, it never fixes them.
-ACCEPTANCE_TOOLS = ["Read", "Glob", "Grep", "LS"]
+ACCEPTANCE_TOOLS = ['Read', 'Glob', 'Grep', 'LS']
 ACCEPTANCE_TIMEOUT_SECONDS = 300
 # A worker that says in plain words, at the TOP of its report, that it did not finish. Only used
 # when there is no AI verdict (no acceptance criteria, or the checker could not run).
 _UNFINISHED_RE = re.compile(
-    r"(chưa xong|chưa hoàn thành|chưa hoàn tất|không hoàn thành được|không thể hoàn thành"
-    r"|chưa làm được|không chạy được|chưa đạt|không đạt|không qua\b|not finished"
+    r'(chưa xong|chưa hoàn thành|chưa hoàn tất|không hoàn thành được|không thể hoàn thành'
+    r'|chưa làm được|không chạy được|chưa đạt|không đạt|không qua\b|not finished'
     r"|could not complete|couldn't complete|did not complete|incomplete)",
     re.IGNORECASE,
 )
 # Lines that state a verdict, preferred over "the last line" when picking a block reason.
 _VERDICT_RE = re.compile(
-    r"(kết luận|lý do|không đạt|chưa đạt|không qua|thiếu|cần bạn|cần anh|cần chị|cần chủ"
-    r"|verdict|reason|missing|failed)",
+    r'(kết luận|lý do|không đạt|chưa đạt|không qua|thiếu|cần bạn|cần anh|cần chị|cần chủ'
+    r'|verdict|reason|missing|failed)',
     re.IGNORECASE,
 )
-NEEDS_INPUT = "[[NEEDS_INPUT]]"
+NEEDS_INPUT = '[[NEEDS_INPUT]]'
 # The marker counts only where the worker is told to put it: at the START of a line (after list
 # or quote marks). Seen in practice: a worker that met the
 # acceptance criteria wrote the marker inside a sentence saying it was NOT needed, and the job was
 # blocked anyway, because any mention anywhere used to count.
-_NEEDS_INPUT_LINE_RE = re.compile(r"^[\s>#*_`\-•|]*" + re.escape(NEEDS_INPUT), re.MULTILINE)
+_NEEDS_INPUT_LINE_RE = re.compile(r'^[\s>#*_`\-•|]*' + re.escape(NEEDS_INPUT), re.MULTILINE)
 
 
 # A reply that only approves: "Duyệt", "Duyệt V006.", "ok", "đồng ý", "approve". Anything that also asks for a change
 # or says no is NOT an approval, so the workflow starts again with the reply in its brief, as before.
-_DUYET_DAU = ("duyệt", "duyet", "đồng ý", "dong y", "đạt", "ok", "oke", "okay", "chốt", "chot", "được", "approve",
-              "approved", "yes", "lgtm", "go", "tiếp tục", "chạy tiếp", "continue")
+_DUYET_DAU = (
+    'duyệt',
+    'duyet',
+    'đồng ý',
+    'dong y',
+    'đạt',
+    'ok',
+    'oke',
+    'okay',
+    'chốt',
+    'chot',
+    'được',
+    'approve',
+    'approved',
+    'yes',
+    'lgtm',
+    'go',
+    'tiếp tục',
+    'chạy tiếp',
+    'continue',
+)
 _DUYET_KHONG = re.compile(
-    r"(chưa|chua|không|khong|\bko\b|\bk\b|đừng|sửa|sua|nhưng|đổi|thay|bỏ|huỷ|hủy|dừng|làm lại|lại|bổ sung|thêm|"
-    r"\bnot\b|\bno\b|don'?t|\bbut\b|\bfix|change|reject|stop|cancel|redo|\?)", re.IGNORECASE)
+    r'(chưa|chua|không|khong|\bko\b|\bk\b|đừng|sửa|sua|nhưng|đổi|thay|bỏ|huỷ|hủy|dừng|làm lại|lại|bổ sung|thêm|'
+    r"\bnot\b|\bno\b|don'?t|\bbut\b|\bfix|change|reject|stop|cancel|redo|\?)",
+    re.IGNORECASE,
+)
 
 
 def la_loi_duyet(text: str) -> bool:
     """Whether an answer to a workflow approval step is a plain approval (owner, 17/11/2026)."""
-    t = re.sub(r"\s+", " ", str(text or "")).strip().lower().strip(" .!,;:-")
+    t = re.sub(r'\s+', ' ', str(text or '')).strip().lower().strip(' .!,;:-')
     if not t or len(t) > 80 or _DUYET_KHONG.search(t):
         return False
-    return any(t == w or t.startswith(w + " ") or t.startswith(w + ",") for w in _DUYET_DAU)
+    return any(t == w or t.startswith(w + ' ') or t.startswith(w + ',') for w in _DUYET_DAU)
 
 
 def asks_for_input(result: str) -> bool:
     """Whether a worker result asks for a person: a line that STARTS with [[NEEDS_INPUT]]."""
-    return bool(_NEEDS_INPUT_LINE_RE.search(result or ""))
+    return bool(_NEEDS_INPUT_LINE_RE.search(result or ''))
 
 
 def workflow_stops_for_owner(event: dict) -> bool:
     """Whether a workflow event ends the run waiting for the owner: an approval step, a hand-back to a person, or a stop
     only the owner can resolve (a step that still failed its check after the last retry, a workflow switched off)."""
-    kind = (event or {}).get("type")
-    return kind in ("wait_user", "escalation") or (kind == "error" and bool((event or {}).get("needs_input")))
+    kind = (event or {}).get('type')
+    return kind in ('wait_user', 'escalation') or (
+        kind == 'error' and bool((event or {}).get('needs_input'))
+    )
 
 
-EXECUTION_MODES = {"suggest", "auto", "full"}
+EXECUTION_MODES = {'suggest', 'auto', 'full'}
 # Metadata key for done-criteria handed in with the job (`naota_task` op=add `acceptance`).
-FIXED_ACCEPTANCE = "acceptance_fixed"
+FIXED_ACCEPTANCE = 'acceptance_fixed'
 MAX_FIXED_ACCEPTANCE = 20
 # Steps set aside for a person (a field report): the specifier wrote
 # "uploaded to Drive" for a 67.8 MB file past the hub's 10 MB cap, "92 voice lines listened to" and "DeepSeek's proof
 # pass is in" (another job's step) as done-criteria, so four finished jobs failed the check on every run. Such steps
 # now go to `handoff`: shown on the card as "Left for you", never checked, never a reason to run the job again.
-HANDOFF = "handoff"
+HANDOFF = 'handoff'
 MAX_HANDOFF = 10
 HANDOFF_TEXT_MAX = 300
 
@@ -169,7 +194,9 @@ def clean_lines(value, cap: int = MAX_HANDOFF) -> list[str]:
         return []
     out: list[str] = []
     for x in value:
-        line = re.sub(r"\s+", " ", str(x if isinstance(x, (str, int, float)) else "")).strip()[:HANDOFF_TEXT_MAX]
+        line = re.sub(r'\s+', ' ', str(x if isinstance(x, (str, int, float)) else '')).strip()[
+            :HANDOFF_TEXT_MAX
+        ]
         if line and line not in out:
             out.append(line)
     return out[:cap]
@@ -179,118 +206,130 @@ def merge_handoff(old, new) -> list[str]:
     """`old` plus the lines of `new` it does not have yet, capped."""
     return clean_lines(list(old or []) + list(new or []))
 
+
 # a Codex worker at `auto`/`full` whose writes were refused by Codex's own sandbox (on Windows, Codex quietly
 # ran `workspace-write` as `read-only`) stopped with a [[NEEDS_INPUT]] about it, and the job sat in "waiting for your answer".
 # No answer can fix a sandbox, so such a job is blocked as an environment problem with what to change instead.
 # Narrow on purpose: "sandbox" alone is also a payment test environment, and "read-only" alone is also a Google Sheet
 # the owner shared view-only; both are real questions for the owner. It takes Codex's sandbox AND a refusal, or the
 # operating system's own read-only error.
-_SANDBOX_WORD_RE = re.compile(r"\bsandbox\b", re.IGNORECASE)
+_SANDBOX_WORD_RE = re.compile(r'\bsandbox\b', re.IGNORECASE)
 _SANDBOX_REFUSAL_RE = re.compile(
-    r"read[- ]?only|chỉ (cho )?đọc|access is denied|permission denied|operation not permitted|\beacces\b|\beperm\b"
-    r"|blocked|bị chặn|chặn ghi|không (thể )?ghi", re.IGNORECASE)
-_READ_ONLY_FS_RE = re.compile(r"read-only file system", re.IGNORECASE)
-SANDBOX_BLOCK_KIND = "sandbox"
+    r'read[- ]?only|chỉ (cho )?đọc|access is denied|permission denied|operation not permitted|\beacces\b|\beperm\b'
+    r'|blocked|bị chặn|chặn ghi|không (thể )?ghi',
+    re.IGNORECASE,
+)
+_READ_ONLY_FS_RE = re.compile(r'read-only file system', re.IGNORECASE)
+SANDBOX_BLOCK_KIND = 'sandbox'
 
 
 def sandbox_refused(metadata: dict, result: str) -> bool:
     """A Codex run at a level that may write, whose question to the owner is really "the sandbox refused my write"."""
     md = metadata or {}
-    if str(md.get("provider") or "") != aux_engine.CODEX:
+    if str(md.get('provider') or '') != aux_engine.CODEX:
         return False
-    if str(md.get("execution_mode") or "") not in ("auto", "full"):
-        return False   # `suggest` is read-only by design: asking for a higher level there is a real question
-    text = str(result or "")
-    return bool(_READ_ONLY_FS_RE.search(text) or (_SANDBOX_WORD_RE.search(text) and _SANDBOX_REFUSAL_RE.search(text)))
+    if str(md.get('execution_mode') or '') not in ('auto', 'full'):
+        return False  # `suggest` is read-only by design: asking for a higher level there is a real question
+    text = str(result or '')
+    return bool(
+        _READ_ONLY_FS_RE.search(text)
+        or (_SANDBOX_WORD_RE.search(text) and _SANDBOX_REFUSAL_RE.search(text))
+    )
 
 
 def sandbox_block_reason() -> str:
     return localefmt.chu(
-        "Codex (ChatGPT) không ghi được file vì rào sandbox của chính Codex đang chỉ cho đọc, dù việc này chạy ở mức "
-        "được ghi. Đây là lỗi môi trường, trả lời câu hỏi không sửa được. Trên Windows, xem mục [windows] sandbox "
-        "trong config.toml của Codex (để trống thì Naota tự đặt \"unelevated\"), hoặc chuyển việc nền sang bộ não "
-        "khác, rồi chạy lại việc.",
-        "Codex (ChatGPT) could not write files because its own sandbox only allowed reading, although this job runs "
-        "at a level that may write. This is an environment problem that no answer can fix. On Windows, check "
-        "[windows] sandbox in Codex's config.toml (left empty, Naota sets \"unelevated\"), or move background work "
-        "to another brain, then run the job again.")
+        'Codex (ChatGPT) không ghi được file vì rào sandbox của chính Codex đang chỉ cho đọc, dù việc này chạy ở mức '
+        'được ghi. Đây là lỗi môi trường, trả lời câu hỏi không sửa được. Trên Windows, xem mục [windows] sandbox '
+        'trong config.toml của Codex (để trống thì Naota tự đặt "unelevated"), hoặc chuyển việc nền sang bộ não '
+        'khác, rồi chạy lại việc.',
+        'Codex (ChatGPT) could not write files because its own sandbox only allowed reading, although this job runs '
+        'at a level that may write. This is an environment problem that no answer can fix. On Windows, check '
+        '[windows] sandbox in Codex\'s config.toml (left empty, Naota sets "unelevated"), or move background work '
+        'to another brain, then run the job again.',
+    )
+
+
 # Gom thông báo việc KẸT: chờ ngần này giây kể từ việc kẹt đầu tiên rồi mới bắn MỘT tin cho
 # cả chùm. Điều phối lấy việc ra chạy theo lô nên việc kẹt hay kẹt thành chùm trong cùng một
 # phút; mỗi việc một tiếng chuông là kể lại cùng một sự kiện năm lần. 120 giây đủ rộng để hứng
 # trọn một lô, và vẫn đủ hẹp để việc kẹt lúc 9h không bị dính chung tin với việc kẹt lúc 15h.
 BAO_GOM_GIAY = 120
-BAO_GOM_LIET_KE = 5      # số việc liệt kê tên trong tin gộp, phần còn lại đếm gọn
+BAO_GOM_LIET_KE = 5  # số việc liệt kê tên trong tin gộp, phần còn lại đếm gọn
 
 # Thang quyền từ nhẹ tới nặng. Có thứ tự mới KẸP TRẦN được: specifier chỉ được HẠ mức, không
 # bao giờ được nâng lên trên mức đã chốt lúc tạo việc. Xem `_kep_quyen`.
-MODE_RANK = ("suggest", "auto", "full")
+MODE_RANK = ('suggest', 'auto', 'full')
 
 # Câu nói với NGƯỜI khi một việc cần thao tác thật ra ngoài mà chưa được cấp quyền. Cố ý viết
 # thành việc-phải-làm chứ không phải tình trạng máy: bản cũ ("Chỉ worker mode=full mới được
 # thực thi") đúng về kỹ thuật nhưng người đọc không rút ra được là mình phải bấm gì.
 LY_DO_CAN_QUYEN = (
-    "Việc này cần thao tác THẬT ra ngoài (gửi tin, đăng bài, tạo đơn hoặc đổi dữ liệu ở dịch "
-    "vụ khác) nên nó dừng lại chờ bạn. Bấm \"Cho phép chạy thật\" để cấp toàn quyền cho riêng "
-    "việc này rồi nó chạy tiếp, hoặc xoá khỏi bảng nếu bạn đã xử lý xong trong khung chat."
+    'Việc này cần thao tác THẬT ra ngoài (gửi tin, đăng bài, tạo đơn hoặc đổi dữ liệu ở dịch '
+    'vụ khác) nên nó dừng lại chờ bạn. Bấm "Cho phép chạy thật" để cấp toàn quyền cho riêng '
+    'việc này rồi nó chạy tiếp, hoặc xoá khỏi bảng nếu bạn đã xử lý xong trong khung chat.'
 )
 
 
-
 # Bucket key of the blocked-job batch: recipient and source brain.
-_BUCKET_SEP = "\x1f"
+_BUCKET_SEP = '\x1f'
 
 
 ACCEPTANCE_POINTS_SHOWN = 3
 ACCEPTANCE_FILES_SHOWN = 3
-_POINT_BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+_POINT_BULLET = re.compile(r'^\s*(?:[-*•]|\d+[.)])\s+')
 
 
 def acceptance_points(why: str, limit: int = ACCEPTANCE_POINTS_SHOWN) -> list:
     """The checker's reason as at most `limit` short points: its own lines or bullets, else its sentences."""
-    text = str(why or "").strip()
+    text = str(why or '').strip()
     if not text:
         return []
-    lines = [_POINT_BULLET.sub("", x).strip() for x in text.splitlines()]
+    lines = [_POINT_BULLET.sub('', x).strip() for x in text.splitlines()]
     lines = [x for x in lines if x]
     if len(lines) <= 1:
-        lines = [x.strip() for x in re.split(r"(?<=[.!?;])\s+", lines[0] if lines else text) if x.strip()]
-    return [x if len(x) <= 240 else x[:239].rstrip() + "…" for x in lines[:limit]]
+        lines = [
+            x.strip() for x in re.split(r'(?<=[.!?;])\s+', lines[0] if lines else text) if x.strip()
+        ]
+    return [x if len(x) <= 240 else x[:239].rstrip() + '…' for x in lines[:limit]]
 
 
 def _report_buttons(fn, raw: str) -> dict:
     """`buttons` for the report hook: the tap buttons of the job's raw result, drawn on the owner's Telegram.
     Empty when there are none or the hook (a test fake) does not take them."""
     import inspect
+
     btns = channel_context.reply_buttons(raw)
     try:
         ps = inspect.signature(fn).parameters.values()
     except (TypeError, ValueError):
         return {}
-    if not btns or not any(p.name == "buttons" or p.kind is p.VAR_KEYWORD for p in ps):
+    if not btns or not any(p.name == 'buttons' or p.kind is p.VAR_KEYWORD for p in ps):
         return {}
-    return {"buttons": btns}
+    return {'buttons': btns}
 
 
-def _report_extra(fn, brain, dedup, level: str = "") -> dict:
+def _report_extra(fn, brain, dedup, level: str = '') -> dict:
     """`brain` and `dedup` for the report hook when it takes them; test fakes that only take the old
     arguments keep working. `level` "urgent" (2026-11-19) marks a report that waits on the owner (approval, review,
     blocked), the only kind that still reaches the bell once plain answers became a red dot on the chat."""
     import inspect
+
     try:
         ps = inspect.signature(fn).parameters.values()
     except (TypeError, ValueError):
         return {}
-    if not any(p.name == "brain" or p.kind is p.VAR_KEYWORD for p in ps):
+    if not any(p.name == 'brain' or p.kind is p.VAR_KEYWORD for p in ps):
         return {}
-    out = {"brain": str(brain or "")}
+    out = {'brain': str(brain or '')}
     if dedup:
-        out["dedup"] = dedup
+        out['dedup'] = dedup
     if level:
-        out["level"] = level
+        out['level'] = level
     return out
 
 
-_STALE_RUN_META_KEYS = ("fallback_from", "fallback_reason")
+_STALE_RUN_META_KEYS = ('fallback_from', 'fallback_reason')
 
 
 def _merge_run_metadata(prev_meta: Optional[dict], run_meta: Optional[dict], **extra) -> dict:
@@ -349,10 +388,10 @@ class TasksFeature:
     def __init__(self, deps: TasksDeps):
         self.deps = deps
         state_dir = Path(deps.state_dir or Path(__file__).parent)
-        self.store = TaskStore(state_dir / "kanban.sqlite3")
+        self.store = TaskStore(state_dir / 'kanban.sqlite3')
         # Sổ "làm đúng một lần" nằm cạnh kho việc: cùng thư mục trạng thái, sao lưu cùng nhau.
-        once_ledger.configure(state_dir / "once_ledger.sqlite3")
-        self.max_workers = max(1, min(8, int(os.getenv("NAOTA_KANBAN_MAX_WORKERS", "2"))))
+        once_ledger.configure(state_dir / 'once_ledger.sqlite3')
+        self.max_workers = max(1, min(8, int(os.getenv('NAOTA_KANBAN_MAX_WORKERS', '2'))))
         self._workers: dict[str, asyncio.Task] = {}
         self._worker_ids: dict[str, str] = {}
         self._worker_brains: dict[str, str] = {}
@@ -382,7 +421,7 @@ class TasksFeature:
         return str(Path(self.deps.brain_root(brain)).resolve())
 
     def _legacy_path(self, root: str) -> Path:
-        return Path(root) / "Naota" / "kanban.json"
+        return Path(root) / 'Naota' / 'kanban.json'
 
     def _ensure(self, brain: str) -> str:
         root = self._root(brain)
@@ -424,27 +463,38 @@ class TasksFeature:
             # MỘT truy vấn cho mọi task thay vì một truy vấn mỗi task (N+1). Với bảng đầy
             # tới trần 5000 thì đây là 5000 lượt round-trip sqlite biến thành 10 lượt.
             # Only the three fields a log line prints are read (event_lines_bulk).
-            events = self.store.event_lines_bulk([t["id"] for t in tasks], 20)
+            events = self.store.event_lines_bulk([t['id'] for t in tasks], 20)
             for task in tasks:
-                task["log"] = [
+                task['log'] = [
                     {
-                        "ts": time.strftime("%Y-%m-%d %H:%M", time.localtime(float(created_at or 0))),
-                        "msg": message or event_type or "",
+                        'ts': time.strftime(
+                            '%Y-%m-%d %H:%M', time.localtime(float(created_at or 0))
+                        ),
+                        'msg': message or event_type or '',
                     }
-                    for created_at, message, event_type in events.get(task["id"], [])
+                    for created_at, message, event_type in events.get(task['id'], [])
                 ]
-                task.pop("normalized_title", None)
+                task.pop('normalized_title', None)
             # One job per line, each through the C encoder. `indent=2` sends the whole board through the
             # pure-Python encoder: on a board at the 5,000-job limit that held the interpreter for well over a second
             # after every single change of a job. The file is the same JSON document, with the same keys in the same
             # order; a reader that parses it sees no difference, and a line-based diff now shows only the jobs that changed.
-            head = {"schema": 2, "source": "kanban.sqlite3", "orchestration": self.store.board_mode(root)}
-            text = (json.dumps(head, ensure_ascii=False)[:-1] + ', "tasks": [\n'
-                    + ",\n".join(json.dumps(task, ensure_ascii=False) for task in tasks)
-                    + '\n], "updated": ' + json.dumps(time.time()) + "}\n")
+            head = {
+                'schema': 2,
+                'source': 'kanban.sqlite3',
+                'orchestration': self.store.board_mode(root),
+            }
+            text = (
+                json.dumps(head, ensure_ascii=False)[:-1]
+                + ', "tasks": [\n'
+                + ',\n'.join(json.dumps(task, ensure_ascii=False) for task in tasks)
+                + '\n], "updated": '
+                + json.dumps(time.time())
+                + '}\n'
+            )
             self.deps.atomic_write_text(self._legacy_path(root), text)
         except Exception as exc:
-            print(f"[kanban snapshot] {type(exc).__name__}: {exc}", file=__import__("sys").stderr)
+            print(f'[kanban snapshot] {type(exc).__name__}: {exc}', file=__import__('sys').stderr)
 
     async def _asnapshot(self, root: str) -> None:
         """_snapshot cho nơi gọi async: đẩy ra thread, nhưng SERIAL theo từng brain.
@@ -468,22 +518,22 @@ class TasksFeature:
         brain: str,
         title: str,
         intent: str,
-        route: str = "auto",
+        route: str = 'auto',
         priority: int = 2,
         deps: Optional[List[str]] = None,
         needs_approval: bool = False,
-        created_by: str = "user",
-        chat_id: str = "",
-        capability: str = "auto",
-        execution_mode: str = "auto",
-        idempotency_key: str = "",
+        created_by: str = 'user',
+        chat_id: str = '',
+        capability: str = 'auto',
+        execution_mode: str = 'auto',
+        idempotency_key: str = '',
         dedupe_title: bool = True,
         acceptance: Optional[List[str]] = None,
     ) -> str:
         """`acceptance`: fixed done-criteria from whoever handed the job out. The specifier then keeps
         the intent word for word and the acceptance check reads exactly these lines instead of ones it invented."""
         root = self._ensure(brain)
-        status = "todo" if deps else "triage"
+        status = 'todo' if deps else 'triage'
         tid = self.store.enqueue(
             root,
             title,
@@ -494,8 +544,8 @@ class TasksFeature:
             needs_approval,
             created_by,
             chat_id,
-            capability if capability in CAPABILITIES else "auto",
-            execution_mode if execution_mode in EXECUTION_MODES else "auto",
+            capability if capability in CAPABILITIES else 'auto',
+            execution_mode if execution_mode in EXECUTION_MODES else 'auto',
             idempotency_key,
             status,
             dedupe_title=dedupe_title,
@@ -516,17 +566,17 @@ class TasksFeature:
             if self.store.recover_codex_global_flag_blocks(root):
                 self._snapshot(root)
         # 16/11/2026: jobs the restart cut short go back to the queue now, once per process (task_store.reclaim_boot).
-        if not getattr(self, "_boot_reclaimed", False):
+        if not getattr(self, '_boot_reclaimed', False):
             self._boot_reclaimed = True
             for root in self._brain_roots():
                 try:
                     if self.store.reclaim_boot(root):
                         self._snapshot(root)
                 except Exception as ex:  # noqa: BLE001 - reclaim_stale still picks them up after their lease
-                    print(f"[kanban boot reclaim] {type(ex).__name__}: {ex}", file=sys.stderr)
+                    print(f'[kanban boot reclaim] {type(ex).__name__}: {ex}', file=sys.stderr)
         self._closing = False
         self._dispatcher_task = asyncio.create_task(
-            self._dispatcher_loop(), name="naota-kanban-dispatcher"
+            self._dispatcher_loop(), name='naota-kanban-dispatcher'
         )
         self.wake()
 
@@ -534,9 +584,9 @@ class TasksFeature:
         self._closing = True
         self._wake.set()
         try:
-            await self.xa_het_bao()   # việc kẹt còn treo trong rổ: bắn nốt, đừng nuốt
+            await self.xa_het_bao()  # việc kẹt còn treo trong rổ: bắn nốt, đừng nuốt
         except Exception as e:
-            print(f"[kanban] xả rổ báo lúc tắt lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+            print(f'[kanban] xả rổ báo lúc tắt lỗi: {type(e).__name__}: {e}', file=sys.stderr)
         if self._dispatcher_task:
             self._dispatcher_task.cancel()
         for task in list(self._workers.values()):
@@ -567,7 +617,11 @@ class TasksFeature:
                         root = self._ensure(brain)
                         self._housekeep(root, active)
                     except Exception as exc:
-                        print(f"[kanban tick] {type(exc).__name__}: {exc}", file=__import__("sys").stderr)
+                        print(
+                            f'[kanban tick] {type(exc).__name__}: {exc}',
+                            file=__import__('sys').stderr,
+                        )
+
             # Performance: SQLite writes and file checks, so in a worker thread (see _dispatch_available).
             await asyncio.to_thread(_run)
         self.wake()
@@ -580,14 +634,12 @@ class TasksFeature:
                 break
             except Exception as exc:
                 print(
-                    f"[kanban dispatcher] {type(exc).__name__}: {exc}",
-                    file=__import__("sys").stderr,
+                    f'[kanban dispatcher] {type(exc).__name__}: {exc}',
+                    file=__import__('sys').stderr,
                 )
             self._wake.clear()
             try:
-                await asyncio.wait_for(
-                    self._wake.wait(), timeout=DISPATCH_INTERVAL_SECONDS
-                )
+                await asyncio.wait_for(self._wake.wait(), timeout=DISPATCH_INTERVAL_SECONDS)
             except asyncio.TimeoutError:
                 pass
             except asyncio.CancelledError:
@@ -610,7 +662,7 @@ class TasksFeature:
         candidates: list[dict] = []
         for root in self._brain_roots():
             self._housekeep(root, active)
-            if self.store.board_mode(root) != "auto":
+            if self.store.board_mode(root) != 'auto':
                 continue
             task = self.store.next_candidate(root)
             if task:
@@ -629,13 +681,13 @@ class TasksFeature:
         candidates = await asyncio.to_thread(self._scan_candidates, set(self._worker_ids.values()))
         candidates.sort(
             key=lambda t: (
-                0 if t.get("status") == "triage" else 1,
-                int(t.get("priority") or 2),
-                float(t.get("created_at") or 0),
+                0 if t.get('status') == 'triage' else 1,
+                int(t.get('priority') or 2),
+                float(t.get('created_at') or 0),
             )
         )
         for task in candidates[:slots]:
-            await self._claim_and_spawn(task["id"])
+            await self._claim_and_spawn(task['id'])
 
     def _prune_workers(self) -> None:
         for tid, worker in list(self._workers.items()):
@@ -647,22 +699,23 @@ class TasksFeature:
     async def _claim_and_spawn(self, task_id: str) -> bool:
         if task_id in self._workers and not self._workers[task_id].done():
             return False
-        worker_id = f"worker:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+        worker_id = f'worker:{os.getpid()}:{uuid.uuid4().hex[:8]}'
 
         def _claim() -> Optional[dict]:
             if not self.store.get_task(task_id):
                 return None
-            provider = str(aux_engine.read_spec().get("provider") or "")
+            provider = str(aux_engine.read_spec().get('provider') or '')
             return self.store.claim(task_id, worker_id, LEASE_SECONDS, engine_provider=provider)
+
         # Off the event loop, like the scan above. The claim itself is atomic in the store, so two callers
         # racing for one job still start it once.
         claimed = await asyncio.to_thread(_claim)
         if not claimed:
             return False
-        root = str(claimed["brain_root"])
+        root = str(claimed['brain_root'])
         worker = asyncio.create_task(
             self._run_worker(claimed, worker_id),
-            name=f"naota-task-{task_id}",
+            name=f'naota-task-{task_id}',
         )
         self._workers[task_id] = worker
         self._worker_ids[task_id] = worker_id
@@ -672,7 +725,7 @@ class TasksFeature:
         return True
 
     def _worker_done(self, task_id: str) -> None:
-        root = self._worker_brains.get(task_id, "")
+        root = self._worker_brains.get(task_id, '')
         self._workers.pop(task_id, None)
         self._worker_ids.pop(task_id, None)
         self._worker_brains.pop(task_id, None)
@@ -683,7 +736,7 @@ class TasksFeature:
                 job = asyncio.get_running_loop().create_task(self._asnapshot(root))
                 self._bg.add(job)
                 job.add_done_callback(self._bg.discard)
-            except RuntimeError:   # no running loop (tests calling this directly)
+            except RuntimeError:  # no running loop (tests calling this directly)
                 self._snapshot(root)
         self.wake()
 
@@ -694,73 +747,95 @@ class TasksFeature:
                 return
 
     async def _run_worker(self, task: dict, worker_id: str) -> None:
-        tid = str(task["id"])
-        root = str(task["brain_root"])
+        tid = str(task['id'])
+        root = str(task['brain_root'])
         heartbeat = asyncio.create_task(
-            self._heartbeat(tid, worker_id), name=f"naota-heartbeat-{tid}"
+            self._heartbeat(tid, worker_id), name=f'naota-heartbeat-{tid}'
         )
         final_task: Optional[dict] = None
         try:
             # New goals first pass through an AI specifier. This keeps raw Learn
             # suggestions out of the executable queue.
-            if (task.get("capability") or "auto") == "auto":
+            if (task.get('capability') or 'auto') == 'auto':
                 spec, error = await asyncio.wait_for(
                     self._specify(task), timeout=SPECIFIER_TIMEOUT_SECONDS
                 )
-                het_luot = self._het_luot(error, "") if error else None
+                het_luot = self._het_luot(error, '') if error else None
                 if het_luot:
                     final_task = self._hoan_vi_het_luot(tid, worker_id, het_luot)
                 elif error:
-                    final_task = await asyncio.to_thread(self.store.block, tid, worker_id, "transient", error, transient=True)
+                    final_task = await asyncio.to_thread(
+                        self.store.block, tid, worker_id, 'transient', error, transient=True
+                    )
                 else:
-                    fixed = (task.get("metadata") or {}).get(FIXED_ACCEPTANCE) or []
+                    fixed = (task.get('metadata') or {}).get(FIXED_ACCEPTANCE) or []
                     if fixed:
                         # The job came with its own done-criteria. Keep the intent as written and check
                         # against those lines; the specifier only chooses the lane and the level.
-                        spec = {**spec, "intent": str(task.get("intent") or spec["intent"]), "acceptance": list(fixed)}
-                    final_task = await asyncio.to_thread(self.store.prepared, tid,
+                        spec = {
+                            **spec,
+                            'intent': str(task.get('intent') or spec['intent']),
+                            'acceptance': list(fixed),
+                        }
+                    final_task = await asyncio.to_thread(
+                        self.store.prepared,
+                        tid,
                         worker_id,
-                        spec["intent"],
-                        spec["capability"],
+                        spec['intent'],
+                        spec['capability'],
                         # Kẹp ở ĐÂY, chỗ DUY NHẤT mức quyền của specifier đi vào kho - đặt trong
                         # `_specify` thì nhánh heuristic (trả thẳng "auto") đi vòng qua được.
-                        self._muc_chay(task.get("execution_mode"), spec["execution_mode"]),
+                        self._muc_chay(task.get('execution_mode'), spec['execution_mode']),
                         metadata={
-                            **(task.get("metadata") or {}),
-                            "acceptance": spec.get("acceptance", []),
-                            "specifier": spec.get("specifier", "ai"),
+                            **(task.get('metadata') or {}),
+                            'acceptance': spec.get('acceptance', []),
+                            'specifier': spec.get('specifier', 'ai'),
                             **({HANDOFF: spec[HANDOFF]} if spec.get(HANDOFF) else {}),
-                            **({"effort": "light"} if spec.get("effort") == "light" else {}),
-                            **({"agent": spec["agent"]} if spec.get("agent") else {}),
-                        })
+                            **({'effort': 'light'} if spec.get('effort') == 'light' else {}),
+                            **({'agent': spec['agent']} if spec.get('agent') else {}),
+                        },
+                    )
                 return
 
-            if (
-                task.get("capability") == "external-write"
-                and task.get("execution_mode") != "full"
-            ):
-                final_task = await asyncio.to_thread(self.store.block, tid, worker_id, "capability", LY_DO_CAN_QUYEN)
+            if task.get('capability') == 'external-write' and task.get('execution_mode') != 'full':
+                final_task = await asyncio.to_thread(
+                    self.store.block, tid, worker_id, 'capability', LY_DO_CAN_QUYEN
+                )
                 return
 
             # thao tác ra ngoài của việc ghi sổ theo mã việc (once_ledger.py), nên lần chạy lại không
             # gửi, đăng hay tạo đơn lần hai. Còn thao tác chưa rõ đã tới nơi chưa thì hỏi chủ TRƯỚC khi chạy.
-            job = f"kanban:{tid}"
+            job = f'kanban:{tid}'
             treo = once_ledger.unknowns(job)
             if treo:
-                final_task = await asyncio.to_thread(self.store.ask, tid, worker_id, self._cau_hoi_ghi_ngoai(treo),
-                                            extra_meta={"once_pending": True})
+                final_task = await asyncio.to_thread(
+                    self.store.ask,
+                    tid,
+                    worker_id,
+                    self._cau_hoi_ghi_ngoai(treo),
+                    extra_meta={'once_pending': True},
+                )
                 return
-            tok = turn_context.bind(turn_context.make(
-                "kanban", chat_id=str(task.get("chat_id") or ""), job=job))
+            tok = turn_context.bind(
+                turn_context.make('kanban', chat_id=str(task.get('chat_id') or ''), job=job)
+            )
             t_run = time.monotonic()
             try:
                 # a memory this job writes while a chat turn runs is not stamped with that chat as its source.
                 # Scored by route (job_scorecard.py): a Kanban job runs once, so what learns is the KIND of job
                 # ("auto", a workflow, an assistant). The verdict comes after the acceptance check below, which
                 # is a separate engine and must not run on the job's own rung.
-                with memory_control.background_writer(task.get("brain_root"), str(task.get("execution_mode") or "auto")), \
-                        job_scorecard.run(f"kanban:{str(task.get('route') or 'auto')[:60]}", "kanban",
-                                          "Kanban " + str(task.get("route") or "auto")[:60], settle=False) as score:
+                with (
+                    memory_control.background_writer(
+                        task.get('brain_root'), str(task.get('execution_mode') or 'auto')
+                    ),
+                    job_scorecard.run(
+                        f"kanban:{str(task.get('route') or 'auto')[:60]}",
+                        'kanban',
+                        'Kanban ' + str(task.get('route') or 'auto')[:60],
+                        settle=False,
+                    ) as score,
+                ):
                     result, error, needs_input, metadata = await asyncio.wait_for(
                         self._execute(task), timeout=self._tran_giay_viec()
                     )
@@ -769,12 +844,20 @@ class TasksFeature:
             treo = once_ledger.unknowns(job)
             if treo:
                 # Một lời gọi ra ngoài hết giờ hay đứt kết nối giữa chừng: chạy lại hay báo xong đều có thể sai.
-                final_task = await asyncio.to_thread(self.store.ask, tid, worker_id, self._cau_hoi_ghi_ngoai(treo), result=result,
-                                            extra_meta={"once_pending": True})
+                final_task = await asyncio.to_thread(
+                    self.store.ask,
+                    tid,
+                    worker_id,
+                    self._cau_hoi_ghi_ngoai(treo),
+                    result=result,
+                    extra_meta={'once_pending': True},
+                )
                 return
             # Soi CẢ result: nhà cung cấp hay in câu hết lượt ngay chỗ câu trả lời chứ không
             # báo lỗi, và bản trước coi đó là việc XONG với "kết quả" là một câu tiếng Anh.
-            het_luot = self._het_luot(error, "" if error else result) or self._limit_from_meta(metadata)
+            het_luot = self._het_luot(error, '' if error else result) or self._limit_from_meta(
+                metadata
+            )
             if het_luot or error:
                 # Out of plan quota, a connection, a tool that failed: none of it is about the model.
                 score.fail(job_scorecard.CAUSE_OTHER, str(error or het_luot)[:120])
@@ -782,37 +865,73 @@ class TasksFeature:
             if het_luot:
                 final_task = self._hoan_vi_het_luot(tid, worker_id, het_luot)
             elif error:
-                final_task = await asyncio.to_thread(self.store.block, tid,
+                final_task = await asyncio.to_thread(
+                    self.store.block,
+                    tid,
                     worker_id,
-                    "transient",
+                    'transient',
                     error,
                     result=result,
                     transient=self._is_transient(error),
-                    metadata=_merge_run_metadata(task.get("metadata"), metadata))
+                    metadata=_merge_run_metadata(task.get('metadata'), metadata),
+                )
             elif needs_input and sandbox_refused(metadata, result):
-                final_task = await asyncio.to_thread(self.store.block, tid, worker_id, SANDBOX_BLOCK_KIND,
-                                                     sandbox_block_reason(), result=result, transient=False,
-                                                     metadata=_merge_run_metadata(task.get("metadata"), metadata))
-            elif needs_input:
-                _wf_wait = (metadata or {}).get("wf_wait")
-                _ask_meta = {k: v for k, v in (metadata or {}).items()
-                             if k in ("provider", "model", "fallback_from", "fallback_reason",
-                                      "execution_mode", "tool_calls")}
                 final_task = await asyncio.to_thread(
-                    self.store.ask, tid, worker_id, self._needs_input_reason(result, task_store.QA_TEXT_MAX),
-                    result=result, extra_meta=_ask_meta or None,
-                    qa_extra={"wf_wait": _wf_wait} if _wf_wait else None,
-                    clear_keys=_STALE_RUN_META_KEYS)
+                    self.store.block,
+                    tid,
+                    worker_id,
+                    SANDBOX_BLOCK_KIND,
+                    sandbox_block_reason(),
+                    result=result,
+                    transient=False,
+                    metadata=_merge_run_metadata(task.get('metadata'), metadata),
+                )
+            elif needs_input:
+                _wf_wait = (metadata or {}).get('wf_wait')
+                _ask_meta = {
+                    k: v
+                    for k, v in (metadata or {}).items()
+                    if k
+                    in (
+                        'provider',
+                        'model',
+                        'fallback_from',
+                        'fallback_reason',
+                        'execution_mode',
+                        'tool_calls',
+                    )
+                }
+                final_task = await asyncio.to_thread(
+                    self.store.ask,
+                    tid,
+                    worker_id,
+                    self._needs_input_reason(result, task_store.QA_TEXT_MAX),
+                    result=result,
+                    extra_meta=_ask_meta or None,
+                    qa_extra={'wf_wait': _wf_wait} if _wf_wait else None,
+                    clear_keys=_STALE_RUN_META_KEYS,
+                )
             elif channel_context.is_silent_report(result):
                 # "[SILENT]" means nothing to report, the same flag reminders and webhooks honour. The job
                 # is done, its result stays on the card, the acceptance check is skipped (an empty-looking answer
                 # would fail it) and `_report` sends nothing to the chat or the bell.
                 score.ok()
                 job_scorecard.settle(score)
-                final_task = await asyncio.to_thread(self.store.complete, tid, worker_id, result, needs_approval=False,
-                    metadata=_merge_run_metadata(task.get("metadata"), metadata, acceptance_check="silent",
-                                                 silent=True, run_seconds=round(time.monotonic() - t_run)),
-                    artifacts=self._artifacts(result, root))
+                final_task = await asyncio.to_thread(
+                    self.store.complete,
+                    tid,
+                    worker_id,
+                    result,
+                    needs_approval=False,
+                    metadata=_merge_run_metadata(
+                        task.get('metadata'),
+                        metadata,
+                        acceptance_check='silent',
+                        silent=True,
+                        run_seconds=round(time.monotonic() - t_run),
+                    ),
+                    artifacts=self._artifacts(result, root),
+                )
                 await asyncio.to_thread(self.store.promote_dependencies, root)
             else:
                 # The worker ending its session is not the job being done. Check the report
@@ -823,22 +942,24 @@ class TasksFeature:
                 passed, why, how = await self._check_acceptance(task, result)
                 # Giữ metadata cũ (sổ hỏi đáp `qa`, điều kiện hoàn thành) dưới phần lần chạy này thêm.
                 metadata = _merge_run_metadata(
-                    task.get("metadata"), metadata, acceptance_check=how,
+                    task.get('metadata'),
+                    metadata,
+                    acceptance_check=how,
                     # how long the run took, shown on the card.
                     run_seconds=round(time.monotonic() - t_run),
                 )
                 if passed and why:
                     # The checker moved steps only the owner can do over to "Left for you".
                     metadata[HANDOFF] = merge_handoff(metadata.get(HANDOFF), why.splitlines())
-                if how == "empty" and not passed:
-                    score.fail(job_scorecard.CAUSE_MODEL, str(why or "")[:120])
+                if how == 'empty' and not passed:
+                    score.fail(job_scorecard.CAUSE_MODEL, str(why or '')[:120])
                     job_scorecard.settle(score)
-                if how in ("ai", "heuristic"):
+                if how in ('ai', 'heuristic'):
                     # A check that could not run says nothing; one that ran is the strongest signal there is.
                     if passed:
                         score.ok()
                     else:
-                        score.fail(job_scorecard.CAUSE_MODEL, str(why or "")[:120])
+                        score.fail(job_scorecard.CAUSE_MODEL, str(why or '')[:120])
                     job_scorecard.settle(score)
                 if not passed:
                     # this used to park the job as a question ("Needs your answer") whose
@@ -846,31 +967,49 @@ class TasksFeature:
                     # worker's to fix: the checker's verdict goes back to the worker once, and only a second miss
                     # (or a worker that says itself it could not finish) waits for the owner, as two buttons.
                     final_task = await asyncio.to_thread(
-                        self.store.acceptance_failed, tid, worker_id,
-                        why or localefmt.chu("Worker báo chưa làm xong.", "The worker says it did not finish."),
-                        result=result, metadata=metadata, artifacts=self._artifacts(result, root),
-                        needs_approval=bool(task.get("needs_approval")), auto_fix=(how in ("ai", "empty")))
-                    if final_task and final_task.get("status") == "ready":
+                        self.store.acceptance_failed,
+                        tid,
+                        worker_id,
+                        why
+                        or localefmt.chu(
+                            'Worker báo chưa làm xong.', 'The worker says it did not finish.'
+                        ),
+                        result=result,
+                        metadata=metadata,
+                        artifacts=self._artifacts(result, root),
+                        needs_approval=bool(task.get('needs_approval')),
+                        auto_fix=(how in ('ai', 'empty')),
+                    )
+                    if final_task and final_task.get('status') == 'ready':
                         self.wake()
                     return
-                final_task = await asyncio.to_thread(self.store.complete, tid,
+                final_task = await asyncio.to_thread(
+                    self.store.complete,
+                    tid,
                     worker_id,
                     result,
-                    needs_approval=bool(task.get("needs_approval")),
+                    needs_approval=bool(task.get('needs_approval')),
                     metadata=metadata,
-                    artifacts=self._artifacts(result, root))
+                    artifacts=self._artifacts(result, root),
+                )
                 await asyncio.to_thread(self.store.promote_dependencies, root)
         except asyncio.CancelledError:
-            cancel_all(f"dispatch:{tid}")
-            why = self._cancel_reasons.pop(tid, "worker cancelled")
+            cancel_all(f'dispatch:{tid}')
+            why = self._cancel_reasons.pop(tid, 'worker cancelled')
             if self._closing:
                 # Máy chủ tắt/cập nhật giữa chừng: KHÔNG huỷ việc. Trước đây nhánh này ghi
                 # `cancelled` câm cho việc đang chạy, nên mỗi lần bấm Cập nhật là việc nền dở
                 # dang biến mất, không thông báo, không chạy lại. Trả về ready (không tính lượt)
                 # để dispatcher nhặt lại sau khi khởi động.
-                await asyncio.to_thread(self.store.block, tid, worker_id, "transient",
-                                 "Máy chủ khởi động lại giữa chừng, việc sẽ tự chạy lại.",
-                                 transient=True, keep_attempt=True)
+                await asyncio.to_thread(
+                    self.store.block,
+                    tid,
+                    worker_id,
+                    'transient',
+                    'Máy chủ khởi động lại giữa chừng, việc sẽ tự chạy lại.',
+                    transient=True,
+                    keep_attempt=True,
+                )
             else:
                 await asyncio.to_thread(self.store.cancel_running, tid, why)
             raise
@@ -878,21 +1017,24 @@ class TasksFeature:
             # Hết giờ (TimeoutError) hay lỗi lạ: GIẾT tiến trình engine của việc này trước khi
             # ghi kho. Không giết thì engine CLI (Codex/Grok/Antigravity là Popen rời) vẫn chạy
             # tiếp và gửi/ghi thật, trong khi dispatcher đã nhặt lại việc và chạy bản thứ hai.
-            cancel_all(f"dispatch:{tid}")
-            het_luot = self._het_luot(str(exc), "")
+            cancel_all(f'dispatch:{tid}')
+            het_luot = self._het_luot(str(exc), '')
             if het_luot:
                 final_task = self._hoan_vi_het_luot(tid, worker_id, het_luot)
             else:
-                final_task = await asyncio.to_thread(self.store.block, tid,
+                final_task = await asyncio.to_thread(
+                    self.store.block,
+                    tid,
                     worker_id,
-                    "transient",
-                    f"{type(exc).__name__}: {exc}",
-                    transient=True)
+                    'transient',
+                    f'{type(exc).__name__}: {exc}',
+                    transient=True,
+                )
         finally:
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
             await self._asnapshot(root)
-            if final_task and final_task.get("status") in ("done", "review", "blocked"):
+            if final_task and final_task.get('status') in ('done', 'review', 'blocked'):
                 await self._report(final_task)
                 await self._hoc_tu_viec(root, final_task)
 
@@ -903,16 +1045,16 @@ class TasksFeature:
     def _assigned_agent(task: dict) -> tuple:
         """(slug, key or None) of the assistant a job is given to, ("", None) for none. Owner's pick (`agent:` key)
         first, then the specifier's routing."""
-        key = str(task.get("idempotency_key") or "")
-        if key.startswith("agent:"):
-            parts = key[len("agent:"):].split(":")
+        key = str(task.get('idempotency_key') or '')
+        if key.startswith('agent:'):
+            parts = key[len('agent:') :].split(':')
             if len(parts) >= 3 and parts[0] and parts[1]:
                 return parts[1], parts[0]
-            return "", None
-        picked = (task.get("metadata") or {}).get("agent")
-        if isinstance(picked, dict) and picked.get("slug"):
-            return str(picked["slug"]), (picked.get("key") or None)
-        return "", None
+            return '', None
+        picked = (task.get('metadata') or {}).get('agent')
+        if isinstance(picked, dict) and picked.get('slug'):
+            return str(picked['slug']), (picked.get('key') or None)
+        return '', None
 
     def _agent_spec(self, task: dict) -> Optional[dict]:
         """The assigned assistant's own model and level for this job's work, None to run as a plain Kanban job."""
@@ -922,10 +1064,10 @@ class TasksFeature:
         if not slug:
             return None
         try:
-            spec = self.deps.agent_job_spec(str(task["brain_root"]), slug, key)
+            spec = self.deps.agent_job_spec(str(task['brain_root']), slug, key)
         except Exception:
             return None
-        return spec if isinstance(spec, dict) and spec.get("provider") else None
+        return spec if isinstance(spec, dict) and spec.get('provider') else None
 
     def _persona(self, task: dict, root: str) -> str:
         """Vai của trợ lý được giao việc (khoá `agent:<mã>:<slug>:...`). Lỗi hay không có thì rỗng: việc vẫn chạy.
@@ -933,24 +1075,27 @@ class TasksFeature:
         Truyền cả MÃ trợ lý đọc từ khoá: slug có thể đã được dùng lại cho một trợ lý mới (xoá rồi tạo lại), và việc
         giao cho trợ lý cũ không được mang vai của trợ lý mới. Bên cấp vai kiểm slug còn thuộc đúng mã đó."""
         if not self.deps.agent_persona:
-            return ""
-        key = str(task.get("idempotency_key") or "")
-        if not key.startswith("agent:"):
+            return ''
+        key = str(task.get('idempotency_key') or '')
+        if not key.startswith('agent:'):
             # no assistant chosen by the owner, but the specifier routed the job to one.
-            picked = (task.get("metadata") or {}).get("agent")
-            if not isinstance(picked, dict) or not picked.get("slug"):
-                return ""
+            picked = (task.get('metadata') or {}).get('agent')
+            if not isinstance(picked, dict) or not picked.get('slug'):
+                return ''
             try:
-                return str(self.deps.agent_persona(root, str(picked["slug"]), picked.get("key") or None) or "")
+                return str(
+                    self.deps.agent_persona(root, str(picked['slug']), picked.get('key') or None)
+                    or ''
+                )
             except Exception:
-                return ""
-        parts = key[len("agent:"):].split(":")
+                return ''
+        parts = key[len('agent:') :].split(':')
         if len(parts) < 3 or not parts[0] or not parts[1]:
-            return ""
+            return ''
         try:
-            return str(self.deps.agent_persona(root, parts[1], parts[0]) or "")
+            return str(self.deps.agent_persona(root, parts[1], parts[0]) or '')
         except Exception:
-            return ""
+            return ''
 
     def _base_cli(
         self,
@@ -959,11 +1104,11 @@ class TasksFeature:
         mode: str,
         tag_suffix: str,
     ):
-        root = str(task["brain_root"])
+        root = str(task['brain_root'])
         system_prompt = self.deps.build_system_prompt(root)
         persona = self._persona(task, root)
         if persona:
-            system_prompt = system_prompt + "\n\n" + persona
+            system_prompt = system_prompt + '\n\n' + persona
         cli = claude_engine(
             system_prompt=system_prompt,
             cwd=root,
@@ -972,7 +1117,7 @@ class TasksFeature:
         )
         cli.naota_vault = root
         cli.naota_mode = mode
-        if self.deps.apply_mcp and mode in ("auto", "full"):
+        if self.deps.apply_mcp and mode in ('auto', 'full'):
             try:
                 self.deps.apply_mcp(cli, mode=mode, brain=root)
             except Exception:
@@ -985,7 +1130,7 @@ class TasksFeature:
         # (an assistant working on its own uses ITS model and level): the work step of a job given to
         # an assistant runs on that assistant's model at its level, then the usage order's fallbacks at their own
         # settings. The specifier and the acceptance check stay on the background model.
-        spec = self._agent_spec(task) if tag_suffix == "execute" else None
+        spec = self._agent_spec(task) if tag_suffix == 'execute' else None
         if spec:
             cli = self.deps.aux_swap_spec(cli, mode, cli.tag, spec)
             try:
@@ -1005,37 +1150,39 @@ class TasksFeature:
     async def _query(self, cli, prompt: str) -> tuple[str, str, list[str]]:
         if not cli.is_available():
             spec = aux_engine.read_spec()
-            return "", f"Engine {spec.get('provider') or 'AI'} chưa sẵn sàng", []
+            return '', f"Engine {spec.get('provider') or 'AI'} chưa sẵn sàng", []
         # Gom RIÊNG câu chốt (final) và dòng tường thuật (text). Trước đây trộn chung nên
         # result = toàn bộ dòng suy nghĩ của worker ("Tôi sẽ lần theo...", "Lệnh shell bị
         # chặn...") rồi đổ nguyên si về Telegram. Có final thì final LÀ kết quả; text chỉ
         # là lối thoát cho engine không phát final.
-        final = ""
+        final = ''
         narration: list[str] = []
-        error = ""
+        error = ''
         tool_calls: list[str] = []
         try:
             async for event in cli.query(prompt):
-                kind = event.get("type")
-                if kind == "final":
-                    final = str(event.get("content") or "") or final
+                kind = event.get('type')
+                if kind == 'final':
+                    final = str(event.get('content') or '') or final
                     # Claude Code ends a failed turn (out of usage, API 429, a mid-run crash) with a
                     # final that still has text, flagged `is_error`. That text is the provider's error,
                     # not the job's report: read as a result it went to Done whenever its wording was
                     # one `limit_learner` did not know yet ("You're out of extra usage").
-                    if event.get("is_error"):
-                        error = error or (final.strip() or f"engine error ({event.get('subtype') or 'final'})")
-                elif kind == "text":
-                    narration.append(str(event.get("content") or ""))
-                elif kind == "tool_call":
-                    name = str(event.get("name") or event.get("tool") or "")
+                    if event.get('is_error'):
+                        error = error or (
+                            final.strip() or f"engine error ({event.get('subtype') or 'final'})"
+                        )
+                elif kind == 'text':
+                    narration.append(str(event.get('content') or ''))
+                elif kind == 'tool_call':
+                    name = str(event.get('name') or event.get('tool') or '')
                     if name:
                         tool_calls.append(name)
-                elif kind == "error":
-                    error = str(event.get("content") or "engine error")
+                elif kind == 'error':
+                    error = str(event.get('content') or 'engine error')
         except Exception as exc:
-            error = f"{type(exc).__name__}: {exc}"
-        out = final.strip() or "\n".join(v for v in narration if v).strip()
+            error = f'{type(exc).__name__}: {exc}'
+        out = final.strip() or '\n'.join(v for v in narration if v).strip()
         return out, error, tool_calls
 
     ROSTER_MAX = 30
@@ -1043,48 +1190,62 @@ class TasksFeature:
     def _roster(self, task: dict) -> list[dict]:
         """Assistants the specifier may route this job to. Empty when the owner already picked one (Assign button)
         or the brain has none."""
-        if not self.deps.agent_roster or str(task.get("idempotency_key") or "").startswith("agent:"):
+        if not self.deps.agent_roster or str(task.get('idempotency_key') or '').startswith(
+            'agent:'
+        ):
             return []
         try:
-            ds = self.deps.agent_roster(str(task["brain_root"])) or []
-        except Exception as e:   # noqa: BLE001 - routing is a bonus, never a reason to fail the job
-            print(f"[kanban] đọc danh sách trợ lý lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+            ds = self.deps.agent_roster(str(task['brain_root'])) or []
+        except Exception as e:  # noqa: BLE001 - routing is a bonus, never a reason to fail the job
+            print(f'[kanban] đọc danh sách trợ lý lỗi: {type(e).__name__}: {e}', file=sys.stderr)
             return []
-        return [a for a in ds if isinstance(a, dict) and a.get("slug")][:self.ROSTER_MAX]
+        return [a for a in ds if isinstance(a, dict) and a.get('slug')][: self.ROSTER_MAX]
 
     @staticmethod
     def _roster_block(roster: list[dict]) -> str:
         if not roster:
             return 'agent: always leave empty ("").'
-        dong = ["Assistants in this brain. Pick ONE slug when the job CLEARLY matches that assistant's specialty, "
-                'otherwise leave it empty ("") and Naota does it itself:']
+        dong = [
+            "Assistants in this brain. Pick ONE slug when the job CLEARLY matches that assistant's specialty, "
+            'otherwise leave it empty ("") and Naota does it itself:'
+        ]
         for a in roster:
-            vai = str(a.get("role") or "").strip().replace("\n", " ")[:120]
-            dong.append(f"- {a['slug']}: {str(a.get('name') or a['slug'])[:60]}" + (f" ({vai})" if vai else ""))
-        return "\n".join(dong)
+            vai = str(a.get('role') or '').strip().replace('\n', ' ')[:120]
+            dong.append(
+                f"- {a['slug']}: {str(a.get('name') or a['slug'])[:60]}"
+                + (f' ({vai})' if vai else '')
+            )
+        return '\n'.join(dong)
 
     @staticmethod
     def _reach_note(task: dict) -> str:
         """What a background worker can reach, for the specifier and the checker. Without it the specifier copied
         steps no worker can do (listening, a 67.8 MB upload through a 10 MB tool) into the done-criteria."""
-        provider = str(aux_engine.read_spec().get("provider") or "") or "unknown"
-        level = str(task.get("execution_mode") or "auto")
-        if level == "full":
-            shell = "yes (Full access)"
-        elif provider in (aux_engine.CLAUDE, aux_engine.CODEX, aux_engine.GROK_CLI, aux_engine.ANTIGRAVITY):
-            shell = "only for capability code (or at Full access)"
+        provider = str(aux_engine.read_spec().get('provider') or '') or 'unknown'
+        level = str(task.get('execution_mode') or 'auto')
+        if level == 'full':
+            shell = 'yes (Full access)'
+        elif provider in (
+            aux_engine.CLAUDE,
+            aux_engine.CODEX,
+            aux_engine.GROK_CLI,
+            aux_engine.ANTIGRAVITY,
+        ):
+            shell = 'only for capability code (or at Full access)'
         else:
-            shell = "no (an API engine gets a shell only at Full access)"
-        web = "yes" if level == "full" else "only for capability research"
-        return (f"- Engine: {provider}. Permission ceiling of this job: {level}.\n"
-                f"- Shell (Bash): {shell}. Web: {web}. Files: read and write inside the brain.\n"
-                "- Connected tools (MCP) keep their own limits, e.g. an upload tool has a file size cap; a desktop "
-                "sync app or rclone exists only if the shell finds it.\n"
-                "- It has no ears and no owner sign-in, cannot approve on the owner's behalf, and does not do "
-                "another job's steps.")
+            shell = 'no (an API engine gets a shell only at Full access)'
+        web = 'yes' if level == 'full' else 'only for capability research'
+        return (
+            f'- Engine: {provider}. Permission ceiling of this job: {level}.\n'
+            f'- Shell (Bash): {shell}. Web: {web}. Files: read and write inside the brain.\n'
+            '- Connected tools (MCP) keep their own limits, e.g. an upload tool has a file size cap; a desktop '
+            'sync app or rclone exists only if the shell finds it.\n'
+            "- It has no ears and no owner sign-in, cannot approve on the owner's behalf, and does not do "
+            "another job's steps."
+        )
 
     async def _specify(self, task: dict) -> tuple[dict, str]:
-        cli = self._base_cli(task, [], "suggest", "specifier")
+        cli = self._base_cli(task, [], 'suggest', 'specifier')
         roster = self._roster(task)
         roster_block = self._roster_block(roster)
         prompt = f"""
@@ -1138,40 +1299,63 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
         if error:
             # Deterministic fallback keeps the queue moving when a cheap auxiliary
             # model is unavailable.
-            return self._heuristic_spec(task), ""
+            return self._heuristic_spec(task), ''
         parsed = self._extract_json(out)
         if not isinstance(parsed, dict):
-            return self._heuristic_spec(task), ""
-        capability = str(parsed.get("capability") or "files")
-        if capability not in CAPABILITIES or capability == "auto":
-            capability = "files"
-        mode = str(parsed.get("execution_mode") or "auto")
+            return self._heuristic_spec(task), ''
+        capability = str(parsed.get('capability') or 'files')
+        if capability not in CAPABILITIES or capability == 'auto':
+            capability = 'files'
+        mode = str(parsed.get('execution_mode') or 'auto')
         if mode not in EXECUTION_MODES:
-            mode = "auto"
-        if capability == "external-write" and mode == "full":
-            raw = (str(task.get("intent") or "") + " " + str(task.get("title") or "")).lower()
+            mode = 'auto'
+        if capability == 'external-write' and mode == 'full':
+            raw = (str(task.get('intent') or '') + ' ' + str(task.get('title') or '')).lower()
             permission_words = (
-                "toàn quyền", "full quyền", "tự gửi", "tự đăng", "tự tạo",
-                "không cần hỏi", "được phép thực hiện",
+                'toàn quyền',
+                'full quyền',
+                'tự gửi',
+                'tự đăng',
+                'tự tạo',
+                'không cần hỏi',
+                'được phép thực hiện',
             )
             if not any(word in raw for word in permission_words):
-                mode = "auto"
-        picked = str(parsed.get("agent") or "").strip()
-        agent = next(({"slug": a["slug"], "name": str(a.get("name") or a["slug"]), "key": str(a.get("key") or "")}
-                      for a in roster if a["slug"] == picked), None)
+                mode = 'auto'
+        picked = str(parsed.get('agent') or '').strip()
+        agent = next(
+            (
+                {
+                    'slug': a['slug'],
+                    'name': str(a.get('name') or a['slug']),
+                    'key': str(a.get('key') or ''),
+                }
+                for a in roster
+                if a['slug'] == picked
+            ),
+            None,
+        )
         # Light runs only for jobs that touch nothing outside the brain and write no code or images.
-        effort = "light" if (str(parsed.get("effort") or "") == "light"
-                             and capability in ("files", "research", "mcp-read")) else "normal"
+        effort = (
+            'light'
+            if (
+                str(parsed.get('effort') or '') == 'light'
+                and capability in ('files', 'research', 'mcp-read')
+            )
+            else 'normal'
+        )
         return {
-            "intent": str(parsed.get("intent") or task.get("intent") or task.get("title") or ""),
-            "capability": capability,
-            "execution_mode": mode,
-            "acceptance": parsed.get("acceptance") if isinstance(parsed.get("acceptance"), list) else [],
+            'intent': str(parsed.get('intent') or task.get('intent') or task.get('title') or ''),
+            'capability': capability,
+            'execution_mode': mode,
+            'acceptance': parsed.get('acceptance')
+            if isinstance(parsed.get('acceptance'), list)
+            else [],
             HANDOFF: clean_lines(parsed.get(HANDOFF)),
-            "specifier": "ai",
-            "effort": effort,
-            "agent": agent,
-        }, ""
+            'specifier': 'ai',
+            'effort': effort,
+            'agent': agent,
+        }, ''
 
     @staticmethod
     def _kep_quyen(tran: str, xin: str) -> str:
@@ -1195,46 +1379,58 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
         rủi ro. Người muốn nâng thì nâng ở trang Việc (`grant_full`), nơi họ thấy mình cho phép gì.
         """
         try:
-            i_tran = MODE_RANK.index(str(tran or "auto"))
+            i_tran = MODE_RANK.index(str(tran or 'auto'))
         except ValueError:
-            i_tran = MODE_RANK.index("auto")
+            i_tran = MODE_RANK.index('auto')
         try:
-            i_xin = MODE_RANK.index(str(xin or "auto"))
+            i_xin = MODE_RANK.index(str(xin or 'auto'))
         except ValueError:
-            i_xin = MODE_RANK.index("auto")
+            i_xin = MODE_RANK.index('auto')
         return MODE_RANK[min(i_tran, i_xin)]
 
     def _heuristic_spec(self, task: dict) -> dict:
-        text = (
-            str(task.get("title") or "") + " " + str(task.get("intent") or "")
-        ).lower()
-        capability = "files"
-        if any(k in text for k in ("github", "code", "mã nguồn", "test", "bug", "deploy")):
-            capability = "code"
-        elif any(k in text for k in ("gửi ", "đăng ", "tạo lịch", "tạo đơn", "thanh toán")):
-            capability = "external-write"
-        elif any(k in text for k in (
-                "tạo ảnh", "làm ảnh", "vẽ ảnh", "sinh ảnh", "ảnh vuông", "ảnh minh hoạ",
-                "ảnh minh họa", "ảnh bài", "duyệt ảnh", "hình ảnh", "banner", "thumbnail",
-                "image")):
-            capability = "image"
-        elif any(k in text for k in ("mcp", "doanh thu", "calendar", "lịch", "email", "pos")):
-            capability = "mcp-read"
-        elif any(k in text for k in ("tìm hiểu", "nghiên cứu", "web", "website")):
-            capability = "research"
+        text = (str(task.get('title') or '') + ' ' + str(task.get('intent') or '')).lower()
+        capability = 'files'
+        if any(k in text for k in ('github', 'code', 'mã nguồn', 'test', 'bug', 'deploy')):
+            capability = 'code'
+        elif any(k in text for k in ('gửi ', 'đăng ', 'tạo lịch', 'tạo đơn', 'thanh toán')):
+            capability = 'external-write'
+        elif any(
+            k in text
+            for k in (
+                'tạo ảnh',
+                'làm ảnh',
+                'vẽ ảnh',
+                'sinh ảnh',
+                'ảnh vuông',
+                'ảnh minh hoạ',
+                'ảnh minh họa',
+                'ảnh bài',
+                'duyệt ảnh',
+                'hình ảnh',
+                'banner',
+                'thumbnail',
+                'image',
+            )
+        ):
+            capability = 'image'
+        elif any(k in text for k in ('mcp', 'doanh thu', 'calendar', 'lịch', 'email', 'pos')):
+            capability = 'mcp-read'
+        elif any(k in text for k in ('tìm hiểu', 'nghiên cứu', 'web', 'website')):
+            capability = 'research'
         return {
-            "intent": str(task.get("intent") or task.get("title") or ""),
-            "capability": capability,
-            "execution_mode": "auto",
-            "acceptance": [],
-            "specifier": "heuristic",
+            'intent': str(task.get('intent') or task.get('title') or ''),
+            'capability': capability,
+            'execution_mode': 'auto',
+            'acceptance': [],
+            'specifier': 'heuristic',
         }
 
     @staticmethod
     def _extract_json(text: str) -> Optional[dict]:
-        value = (text or "").strip()
+        value = (text or '').strip()
         candidates = [value]
-        match = re.search(r"\{[\s\S]*\}", value)
+        match = re.search(r'\{[\s\S]*\}', value)
         if match:
             candidates.append(match.group(0))
         for candidate in candidates:
@@ -1260,37 +1456,37 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
 
         Ba mức dưới full giữ nguyên rào cũ: đó là chỗ dựa của chúng, không phải thiếu sót.
         """
-        capability = str(task.get("capability") or "files")
-        mode = str(task.get("execution_mode") or "auto")
-        if mode == "full":
+        capability = str(task.get('capability') or 'files')
+        mode = str(task.get('execution_mode') or 'auto')
+        if mode == 'full':
             return None, mode, []
         tools = list(self.deps.safe_tools)
-        disallowed = ["Task"]
-        if capability == "code":
-            tools.append("Bash")
-            disallowed.extend(["WebFetch", "WebSearch"])
-        elif capability == "research":
-            tools.extend(["WebFetch", "WebSearch"])
-            disallowed.append("Bash")
-        elif capability == "mcp-read":
+        disallowed = ['Task']
+        if capability == 'code':
+            tools.append('Bash')
+            disallowed.extend(['WebFetch', 'WebSearch'])
+        elif capability == 'research':
+            tools.extend(['WebFetch', 'WebSearch'])
+            disallowed.append('Bash')
+        elif capability == 'mcp-read':
             if self.deps.mcp_allow_patterns:
                 try:
                     tools.extend(self.deps.mcp_allow_patterns() or [])
                 except Exception:
                     pass
-            disallowed.extend(["Bash", "WebFetch", "WebSearch"])
-        elif capability == "image":
+            disallowed.extend(['Bash', 'WebFetch', 'WebSearch'])
+        elif capability == 'image':
             tools.extend(plugins_host.grant_patterns(IMAGE_TOOLS))
-            disallowed.extend(["Bash", "WebFetch", "WebSearch"])
-        elif capability == "external-write":
+            disallowed.extend(['Bash', 'WebFetch', 'WebSearch'])
+        elif capability == 'external-write':
             if self.deps.mcp_allow_patterns:
                 try:
                     tools.extend(self.deps.mcp_allow_patterns() or [])
                 except Exception:
                     pass
-            disallowed.extend(["Bash", "WebFetch", "WebSearch"])
+            disallowed.extend(['Bash', 'WebFetch', 'WebSearch'])
         else:
-            disallowed.extend(["Bash", "WebFetch", "WebSearch"])
+            disallowed.extend(['Bash', 'WebFetch', 'WebSearch'])
         return list(dict.fromkeys(tools)), mode, disallowed
 
     def _duyet_cho_chay_tiep(self, task: dict, slug: str) -> dict:
@@ -1300,14 +1496,14 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
         approval. A change request ("chưa duyệt, sửa...") still starts again with the answer in the brief, as before."""
         if not self.deps.execute_workflow_resume:
             return {}
-        qa = [x for x in ((task.get("metadata") or {}).get("qa") or []) if isinstance(x, dict)]
+        qa = [x for x in ((task.get('metadata') or {}).get('qa') or []) if isinstance(x, dict)]
         cuoi = qa[-1] if qa else {}
-        cho = cuoi.get("wf_wait") if isinstance(cuoi.get("wf_wait"), dict) else {}
-        if not cho or not cuoi.get("a") or str(cho.get("slug") or slug) != slug:
+        cho = cuoi.get('wf_wait') if isinstance(cuoi.get('wf_wait'), dict) else {}
+        if not cho or not cuoi.get('a') or str(cho.get('slug') or slug) != slug:
             return {}
-        if not cho.get("task_id") or not cho.get("node"):
+        if not cho.get('task_id') or not cho.get('node'):
             return {}
-        return cho if la_loi_duyet(str(cuoi.get("a") or "")) else {}
+        return cho if la_loi_duyet(str(cuoi.get('a') or '')) else {}
 
     @staticmethod
     def _hoi_dap(task: dict) -> str:
@@ -1315,47 +1511,60 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
 
         Chỉ đưa các lượt ĐÃ có câu trả lời. Kèm "lần trước đã làm tới đâu" của lượt cuối để
         worker đi tiếp từ đó thay vì làm lại từ đầu (có thể là gửi tin hay đăng bài lần hai)."""
-        qa = [x for x in ((task.get("metadata") or {}).get("qa") or [])
-              if isinstance(x, dict) and x.get("a")]
+        qa = [
+            x
+            for x in ((task.get('metadata') or {}).get('qa') or [])
+            if isinstance(x, dict) and x.get('a')
+        ]
         if not qa:
-            return ""
-        dong = ["HỎI ĐÁP VỚI CHỦ (câu trả lời là dữ kiện chủ đã chốt, dùng luôn, KHÔNG hỏi lại):"]
+            return ''
+        dong = ['HỎI ĐÁP VỚI CHỦ (câu trả lời là dữ kiện chủ đã chốt, dùng luôn, KHÔNG hỏi lại):']
         for i, x in enumerate(qa, 1):
-            if x.get("kind") == "acceptance_fix":
+            if x.get('kind') == 'acceptance_fix':
                 # the acceptance check failed the last run. The worker fixes exactly what it names.
-                dong.append(f"{i}. Lượt nghiệm thu lần trước chấm CHƯA ĐẠT: {x.get('q') or ''}\n"
-                            "   Sửa đúng chỗ này cho đạt điều kiện hoàn thành, giữ nguyên phần đã đạt.")
+                dong.append(
+                    f"{i}. Lượt nghiệm thu lần trước chấm CHƯA ĐẠT: {x.get('q') or ''}\n"
+                    "   Sửa đúng chỗ này cho đạt điều kiện hoàn thành, giữ nguyên phần đã đạt."
+                )
                 continue
-            if x.get("kind") == "followup":
+            if x.get('kind') == 'followup':
                 # the owner's follow-up on a stopped or finished job. It is the newest instruction, so it
                 # wins over the original goal where the two differ.
-                dong.append(f"{i}. Chủ dặn thêm (ưu tiên hơn mục tiêu gốc nếu khác nhau): {x.get('a') or ''}")
+                dong.append(
+                    f"{i}. Chủ dặn thêm (ưu tiên hơn mục tiêu gốc nếu khác nhau): {x.get('a') or ''}"
+                )
                 continue
             dong.append(f"{i}. Hỏi: {x.get('q') or ''}\n   Chủ trả lời: {x.get('a') or ''}")
-        tien_do = str(qa[-1].get("progress") or "").strip()
+        tien_do = str(qa[-1].get('progress') or '').strip()
         if tien_do:
-            dong.append("LẦN CHẠY TRƯỚC ĐÃ BÁO (đi tiếp từ đây; phần đã xong, nhất là gửi tin, "
-                        "đăng bài, tạo đơn, thì KHÔNG làm lại):\n" + tien_do)
-        return "\n".join(dong)
+            dong.append(
+                'LẦN CHẠY TRƯỚC ĐÃ BÁO (đi tiếp từ đây; phần đã xong, nhất là gửi tin, '
+                'đăng bài, tạo đơn, thì KHÔNG làm lại):\n' + tien_do
+            )
+        return '\n'.join(dong)
 
     async def _execute(self, task: dict) -> tuple[str, str, bool, dict]:
-        route = str(task.get("route") or "auto").strip()
-        intent = str(task.get("intent") or task.get("title") or "")
+        route = str(task.get('route') or 'auto').strip()
+        intent = str(task.get('intent') or task.get('title') or '')
         tools, mode, disallowed = self._lane_tools(task)
         hoi_dap = self._hoi_dap(task)
 
-        if route.startswith("wf:"):
+        if route.startswith('wf:'):
             slug = route[3:].strip()
-            result = ""
-            error = ""
+            result = ''
+            error = ''
             wf_wait: dict = {}
-            step_limit: dict = {}   # A step stopped on an exhausted plan, with its reset point
+            step_limit: dict = {}  # A step stopped on an exhausted plan, with its reset point
             cho = self._duyet_cho_chay_tiep(task, slug)
 
             def _chay_moi():
                 return self.deps.execute_workflow(
-                    task["brain_root"], slug, intent + ("\n\n" + hoi_dap if hoi_dap else ""),
-                    tools, source="kanban", mode=mode,
+                    task['brain_root'],
+                    slug,
+                    intent + ('\n\n' + hoi_dap if hoi_dap else ''),
+                    tools,
+                    source='kanban',
+                    mode=mode,
                 )
 
             async def _su_kien():
@@ -1364,12 +1573,24 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
                 if cho:
                     tien = False
                     async for ev in self.deps.execute_workflow_resume(
-                        task["brain_root"], slug, cho["task_id"], cho["node"], cho.get("code") or "",
-                        tools=tools, mode=mode, source="kanban",
+                        task['brain_root'],
+                        slug,
+                        cho['task_id'],
+                        cho['node'],
+                        cho.get('code') or '',
+                        tools=tools,
+                        mode=mode,
+                        source='kanban',
                     ):
-                        if ev.get("type") in ("resume", "step_start", "done", "wait_user", "escalation"):
+                        if ev.get('type') in (
+                            'resume',
+                            'step_start',
+                            'done',
+                            'wait_user',
+                            'escalation',
+                        ):
                             tien = True
-                        if tien or ev.get("type") not in ("error",):
+                        if tien or ev.get('type') not in ('error',):
                             yield ev
                     if tien:
                         return
@@ -1380,56 +1601,61 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
 
             try:
                 async for event in _su_kien():
-                    kind = event.get("type")
-                    if kind == "wait_user":
-                        for k in ("task_id", "node", "code"):
+                    kind = event.get('type')
+                    if kind == 'wait_user':
+                        for k in ('task_id', 'node', 'code'):
                             if event.get(k):
                                 wf_wait[k] = str(event.get(k))
-                    if kind == "done":
-                        result = event.get("result") or result
-                    elif kind == "wait_user":
+                    if kind == 'done':
+                        result = event.get('result') or result
+                    elif kind == 'wait_user':
                         # Workflow dừng chờ người duyệt. Không có nhánh này thì task bị
                         # chấm là XONG với kết quả rỗng, và việc cần duyệt biến mất.
-                        result = (result or "") + (
+                        result = (result or '') + (
                             "\n[[NEEDS_INPUT]] Workflow dừng chờ duyệt bước "
                             f"'{event.get('node') or '?'}'"
                             f"{': ' + str(event.get('prompt')) if event.get('prompt') else ''}"
                         )
-                    elif kind == "escalation":
-                        result = (result or "") + (
+                    elif kind == 'escalation':
+                        result = (result or '') + (
                             "\n[[NEEDS_INPUT]] Agent chuyển lại cho người: "
                             f"{event.get('reason') or 'không rõ lý do'}"
                         )
-                    elif kind == "error" and event.get("needs_input"):
+                    elif kind == 'error' and event.get('needs_input'):
                         # The workflow stopped on purpose for a person: a step still failed
                         # its check after the last retry, or the workflow is switched off.
                         # That is a job waiting for the owner, not an engine failure to retry.
-                        result = (result or "") + (
+                        result = (result or '') + (
                             f"\n[[NEEDS_INPUT]] {event.get('content') or 'Quy trình dừng chờ bạn.'}"
                         )
-                    elif kind in ("error", "step_error"):
-                        error = event.get("content") or error
-                        if kind == "error" and isinstance(event.get("limit"), dict):
-                            step_limit = event["limit"]
+                    elif kind in ('error', 'step_error'):
+                        error = event.get('content') or error
+                        if kind == 'error' and isinstance(event.get('limit'), dict):
+                            step_limit = event['limit']
                     if workflow_stops_for_owner(event):
                         # The run stopped for the owner. A step that still fails its check after the last
                         # retry first reports it on its own row (`step_error`, same text), and that error used to win:
                         # the worker reads `error` before `needs_input`, so the job was retried in silence or blocked
                         # with no question. What came before this stop is the same story; the job is a question now.
-                        error = ""
+                        error = ''
                         step_limit = {}
             except Exception as exc:
-                error = f"{type(exc).__name__}: {exc}"
+                error = f'{type(exc).__name__}: {exc}'
             # A resume that stops again at the same step (code mismatch) yields wait_user without a code. The code is
             # derived from task + node, so keep the one we had; an empty code would mismatch on every later approval.
-            if (cho and not wf_wait.get("code") and wf_wait.get("task_id") == str(cho.get("task_id"))
-                    and wf_wait.get("node") == str(cho.get("node")) and cho.get("code")):
-                wf_wait["code"] = str(cho.get("code"))
-            meta_out = {"route": route, "capability": task.get("capability")}
-            if wf_wait.get("task_id") and wf_wait.get("node"):
-                meta_out["wf_wait"] = {**wf_wait, "slug": slug}
+            if (
+                cho
+                and not wf_wait.get('code')
+                and wf_wait.get('task_id') == str(cho.get('task_id'))
+                and wf_wait.get('node') == str(cho.get('node'))
+                and cho.get('code')
+            ):
+                wf_wait['code'] = str(cho.get('code'))
+            meta_out = {'route': route, 'capability': task.get('capability')}
+            if wf_wait.get('task_id') and wf_wait.get('node'):
+                meta_out['wf_wait'] = {**wf_wait, 'slug': slug}
             if step_limit:
-                meta_out["limit"] = step_limit
+                meta_out['limit'] = step_limit
             return (
                 result,
                 error,
@@ -1437,8 +1663,10 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
                 meta_out,
             )
 
-        cli = self._base_cli(task, tools, mode, "execute")
-        if (task.get("metadata") or {}).get("effort") == "light" and not getattr(cli, "naota_agent_spec", None):
+        cli = self._base_cli(task, tools, mode, 'execute')
+        if (task.get('metadata') or {}).get('effort') == 'light' and not getattr(
+            cli, 'naota_agent_spec', None
+        ):
             # An assistant's job keeps the assistant's own level; only a plain job is made lighter.
             self._lighten(cli)
         # `disallowed` rỗng ở mức full: gán một danh sách rỗng vẫn khác gán None ở chỗ khác
@@ -1448,11 +1676,18 @@ plainly that acting on its own is allowed; otherwise auto, so the kernel stops i
             cli.disallowed_tools = disallowed or None
         except Exception:
             pass
-        meta_exec = task.get("metadata") or {}
-        acceptance = meta_exec.get("acceptance") or meta_exec.get(FIXED_ACCEPTANCE) or []
+        meta_exec = task.get('metadata') or {}
+        acceptance = meta_exec.get('acceptance') or meta_exec.get(FIXED_ACCEPTANCE) or []
         handoff = clean_lines(meta_exec.get(HANDOFF))
-        left = ("\nLEFT FOR THE OWNER (not yours: do not attempt, it is not checked; prepare what they need):\n"
-                + "\n".join("- " + x for x in handoff) + "\n") if handoff else ""
+        left = (
+            (
+                '\nLEFT FOR THE OWNER (not yours: do not attempt, it is not checked; prepare what they need):\n'
+                + '\n'.join('- ' + x for x in handoff)
+                + '\n'
+            )
+            if handoff
+            else ''
+        )
         prompt = f"""
 You are an autonomous Naota worker. Complete exactly the job you were given, in the pinned brain.
 Check your result yourself before you finish. Do not widen the scope and do not ask in chat: this
@@ -1475,7 +1710,9 @@ then say so plainly in the report: what is left, why you cannot do it, and the p
 owner needs. When finished, report briefly: what you did, which data/files/artifacts were created,
 and how you verified it. Write the report in the language of the goal.
 """.strip()
-        cfg_spec = aux_engine.read_spec(tag=getattr(cli, "tag", None) or f"dispatch:{task.get('id')}:execute")
+        cfg_spec = aux_engine.read_spec(
+            tag=getattr(cli, 'tag', None) or f"dispatch:{task.get('id')}:execute"
+        )
         result, error, tool_calls = await self._query(cli, prompt)
         exec_info = aux_engine.execution_info(cli, configured=cfg_spec)
         return (
@@ -1483,10 +1720,10 @@ and how you verified it. Write the report in the language of the goal.
             error,
             asks_for_input(result),
             {
-                "route": route,
-                "capability": task.get("capability"),
-                "execution_mode": mode,
-                "tool_calls": tool_calls[-100:],
+                'route': route,
+                'capability': task.get('capability'),
+                'execution_mode': mode,
+                'tool_calls': tool_calls[-100:],
                 **exec_info,
             },
         )
@@ -1512,8 +1749,8 @@ and how you verified it. Write the report in the language of the goal.
         nên kẹp theo nó là việc "toàn quyền, tự gửi" lặng lẽ tụt xuống auto rồi dừng lại xin
         phép ở bước ra ngoài - đúng ngược lời đã hứa với người dùng. Mọi mức khác vẫn kẹp
         xuống không quá mức đã chốt (specifier không tự nâng quyền được)."""
-        if str(tran or "").strip().lower() == "full":
-            return "full"
+        if str(tran or '').strip().lower() == 'full':
+            return 'full'
         return TasksFeature._kep_quyen(tran, xin)
 
     @staticmethod
@@ -1523,17 +1760,17 @@ and how you verified it. Write the report in the language of the goal.
         Dùng lại bộ nhận dạng của khung chat (`limit_learner.parse_subscription_limit`) chứ
         không viết bộ thứ hai. `error` được tin thẳng; `result` chỉ được tính khi câu báo CHIẾM
         cả output (`subscription_dominates`), vì một bài viết thật có thể trích câu đó."""
-        provider = str(aux_engine.read_spec().get("provider") or "")
-        hint = limit_learner.ENGINE_HINT_BY_PROVIDER.get(provider, "")
+        provider = str(aux_engine.read_spec().get('provider') or '')
+        hint = limit_learner.ENGINE_HINT_BY_PROVIDER.get(provider, '')
         for raw, phai_ap_dao in ((error, False), (result, True)):
-            raw = str(raw or "")
+            raw = str(raw or '')
             if not raw.strip():
                 continue
             if phai_ap_dao and not limit_learner.subscription_dominates(raw):
                 continue
             try:
                 hit = limit_learner.parse_subscription_limit(raw, engine_hint=hint)
-            except Exception:   # noqa: BLE001 - bộ nhận dạng không được làm việc chết thêm
+            except Exception:  # noqa: BLE001 - bộ nhận dạng không được làm việc chết thêm
                 hit = None
             if hit:
                 return hit
@@ -1546,64 +1783,88 @@ and how you verified it. Write the report in the language of the goal.
         A workflow step turns the provider's "You've hit your limit - resets 4:40am" into a translated sentence that
         `_het_luot` cannot parse, so the step hands the parsed reset point over in its `error` event instead. Without
         it the job was retried at once and burnt all its attempts in seconds."""
-        lim = (metadata or {}).get("limit") if isinstance(metadata, dict) else None
-        if not isinstance(lim, dict) or not (lim.get("engine") or lim.get("reset_epoch")):
+        lim = (metadata or {}).get('limit') if isinstance(metadata, dict) else None
+        if not isinstance(lim, dict) or not (lim.get('engine') or lim.get('reset_epoch')):
             return None
         try:
-            reset = float(lim.get("reset_epoch") or 0)
+            reset = float(lim.get('reset_epoch') or 0)
         except (TypeError, ValueError):
             reset = 0.0
         return limit_learner.SubscriptionLimit(
-            engine=str(lim.get("engine") or ""), source="workflow_step", reset_epoch=reset,
-            reset_text=str(lim.get("reset_text") or ""), scope=str(lim.get("scope") or ""))
+            engine=str(lim.get('engine') or ''),
+            source='workflow_step',
+            reset_epoch=reset,
+            reset_text=str(lim.get('reset_text') or ''),
+            scope=str(lim.get('scope') or ''),
+        )
 
     def _hoan_vi_het_luot(self, tid: str, worker_id: str, hit) -> Optional[dict]:
         """Hoãn việc tới lúc gói mở lại. Trả task sau khi ghi kho (ready + not_before, hoặc
         blocked nếu mốc quá xa). Việc về ready lặng lẽ: thẻ trên trang Việc hiện lý do và giờ
         chạy lại, không bắn thông báo vì chưa có gì cần người dùng làm."""
         ts = time.time()
-        moc_nha = float(getattr(hit, "reset_epoch", 0) or 0)
+        moc_nha = float(getattr(hit, 'reset_epoch', 0) or 0)
         biet_moc = moc_nha > ts
         moc = (moc_nha + LIMIT_GRACE_SECONDS) if biet_moc else (ts + LIMIT_UNKNOWN_WAIT_SECONDS)
-        ten = _ten_goi_het_luot(str(getattr(hit, "engine", "") or ""))
+        ten = _ten_goi_het_luot(str(getattr(hit, 'engine', '') or ''))
         # Giờ theo múi giờ NGƯỜI DÙNG (localefmt), không phải giờ máy chủ: VPS/Docker thường
         # chạy UTC, in "03:15" cho một mốc 10:15 ở Việt Nam là người dùng đợi sai giờ.
         try:
-            gio = datetime.fromtimestamp(moc, localefmt.tz()).strftime("%H:%M ngày %d/%m")
+            gio = datetime.fromtimestamp(moc, localefmt.tz()).strftime('%H:%M ngày %d/%m')
         except Exception:
-            gio = time.strftime("%H:%M ngày %d/%m", time.localtime(moc))
-        nha_noi = str(getattr(hit, "reset_text", "") or "").strip()
+            gio = time.strftime('%H:%M ngày %d/%m', time.localtime(moc))
+        nha_noi = str(getattr(hit, 'reset_text', '') or '').strip()
         if moc - ts > LIMIT_MAX_WAIT_SECONDS:
-            ly_do = (f"Gói {ten} hết lượt, mốc mở lại quá xa để tự đợi"
-                     f" ({nha_noi or gio}). Kéo việc về Sẵn sàng khi gói mở lại.")
-            print(f"[kanban] {tid}: {ly_do}", file=sys.stderr)
-            return self.store.block(tid, worker_id, "limit", ly_do)
+            ly_do = (
+                f'Gói {ten} hết lượt, mốc mở lại quá xa để tự đợi'
+                f' ({nha_noi or gio}). Kéo việc về Sẵn sàng khi gói mở lại.'
+            )
+            print(f'[kanban] {tid}: {ly_do}', file=sys.stderr)
+            return self.store.block(tid, worker_id, 'limit', ly_do)
         if biet_moc:
-            ly_do = (f"Gói {ten} hết lượt"
-                     + (f" (nhà cung cấp báo: {nha_noi})" if nha_noi else "")
-                     + f". Tự chạy lại lúc {gio}, không tính vào số lần thử.")
+            ly_do = (
+                f'Gói {ten} hết lượt'
+                + (f' (nhà cung cấp báo: {nha_noi})' if nha_noi else '')
+                + f'. Tự chạy lại lúc {gio}, không tính vào số lần thử.'
+            )
         else:
-            ly_do = (f"Gói {ten} hết lượt, nhà cung cấp không nói mở lại lúc nào."
-                     f" Thử lại lúc {gio}.")
-        print(f"[kanban] {tid}: {ly_do}", file=sys.stderr)
+            ly_do = (
+                f'Gói {ten} hết lượt, nhà cung cấp không nói mở lại lúc nào.' f' Thử lại lúc {gio}.'
+            )
+        print(f'[kanban] {tid}: {ly_do}', file=sys.stderr)
         return self.store.block(
-            tid, worker_id, "limit", ly_do, transient=True,
-            not_before=moc, keep_attempt=biet_moc,
+            tid,
+            worker_id,
+            'limit',
+            ly_do,
+            transient=True,
+            not_before=moc,
+            keep_attempt=biet_moc,
         )
 
     @staticmethod
     def _is_transient(error: str) -> bool:
-        text = (error or "").lower()
+        text = (error or '').lower()
         return any(
             marker in text
             for marker in (
-                "timeout", "timed out", "rate limit", "429", "temporar",
+                'timeout',
+                'timed out',
+                'rate limit',
+                '429',
+                'temporar',
                 # No bare "reset" ("connection reset" is caught by "connection"): the plan-limit sentence says
                 # "resets 4:40am", and matching it made an exhausted plan look like a blip to retry at once.
-                "connection", "network", "busy", "unavailable",
+                'connection',
+                'network',
+                'busy',
+                'unavailable',
                 # The machine's network blinking (Wi-Fi switch, sleep, VPN) and DNS failing for a moment.
-                "assign requested address", "eaddrnotavail", "getaddrinfo", "nodename nor servname",
-                "name or service not known",
+                'assign requested address',
+                'eaddrnotavail',
+                'getaddrinfo',
+                'nodename nor servname',
+                'name or service not known',
             )
         )
 
@@ -1618,11 +1879,12 @@ and how you verified it. Write the report in the language of the goal.
         Trước đây chỉ có bước 3, nên một việc duyệt ảnh "KHÔNG ĐẠT vì sai chữ trên ảnh"
         hiện lên chuông với lý do là câu chú thích cuối bài "Đây là duyệt tự động của worker,
         không phải chủ duyệt." (t_ae9309c4c70e), người dùng không biết lỗi thật là gì."""
-        def _clean(line: str) -> str:
-            line = line.replace("[[NEEDS_INPUT]]", "").replace("**", "")
-            return re.sub(r"^[\s>#*_`\-•:|]+|[\s*_`|]+$", "", line).strip()
 
-        raw = (result or "").splitlines()
+        def _clean(line: str) -> str:
+            line = line.replace('[[NEEDS_INPUT]]', '').replace('**', '')
+            return re.sub(r'^[\s>#*_`\-•:|]+|[\s*_`|]+$', '', line).strip()
+
+        raw = (result or '').splitlines()
         for ln in raw:
             if asks_for_input(ln):
                 same = _clean(ln)
@@ -1631,7 +1893,7 @@ and how you verified it. Write the report in the language of the goal.
         lines = [_clean(ln) for ln in raw]
         lines = [ln for ln in lines if len(ln) > 8]
         if not lines:
-            return "Worker cần thêm thông tin để tiếp tục."
+            return 'Worker cần thêm thông tin để tiếp tục.'
         for ln in lines:
             if _VERDICT_RE.search(ln):
                 return ln[:limit]
@@ -1643,12 +1905,12 @@ and how you verified it. Write the report in the language of the goal.
         and tools. Only ever LOWERS the owner's background effort; "off" (the engine's own default) and "low" stay
         as they are. Engines without an effort setting are left alone."""
         try:
-            cur = getattr(cli, "effort", None)
+            cur = getattr(cli, 'effort', None)
         except Exception:
             return
-        if cur in ("medium", "high", "xhigh", "max", "ultra"):
+        if cur in ('medium', 'high', 'xhigh', 'max', 'ultra'):
             try:
-                cli.effort = "low"
+                cli.effort = 'low'
             except Exception:
                 pass
 
@@ -1657,11 +1919,11 @@ and how you verified it. Write the report in the language of the goal.
         """The line where the worker says, near the top of its report, that it did not finish.
         "" when it does not. Only the first two lines count: a finished report may well
         mention a failed attempt further down."""
-        lines = [ln.strip(" -•#*>\t") for ln in (result or "").splitlines() if ln.strip()]
+        lines = [ln.strip(' -•#*>\t') for ln in (result or '').splitlines() if ln.strip()]
         for ln in lines[:2]:
             if _UNFINISHED_RE.search(ln[:300]):
                 return ln[:200]
-        return ""
+        return ''
 
     async def _check_acceptance(self, task: dict, result: str) -> tuple[bool, str, str]:
         """(passed, why, how) - an independent pass over the worker's report.
@@ -1678,27 +1940,40 @@ and how you verified it. Write the report in the language of the goal.
         Not fail-closed on a checker that cannot run: the worker already finished on the same
         engine, and re-running a whole job (maybe one that already sent or posted something)
         because the cheap check failed is worse than a done job marked unverified."""
-        if not str(result or "").strip():
+        if not str(result or '').strip():
             return (
                 False,
-                localefmt.chu("Worker không trả về kết quả nào (đầu ra rỗng).", "The worker returned an empty result."),
-                "empty",
+                localefmt.chu(
+                    'Worker không trả về kết quả nào (đầu ra rỗng).',
+                    'The worker returned an empty result.',
+                ),
+                'empty',
             )
-        meta = task.get("metadata") or {}
+        meta = task.get('metadata') or {}
         admitted = self._admits_unfinished(result)
-        criteria = [str(x).strip() for x in
-                    (meta.get("acceptance") or meta.get(FIXED_ACCEPTANCE) or []) if str(x).strip()]
+        criteria = [
+            str(x).strip()
+            for x in (meta.get('acceptance') or meta.get(FIXED_ACCEPTANCE) or [])
+            if str(x).strip()
+        ]
         if not criteria:
-            return (False, admitted, "heuristic") if admitted else (True, "", "none")
+            return (False, admitted, 'heuristic') if admitted else (True, '', 'none')
         try:
-            cli = self._base_cli(task, list(ACCEPTANCE_TOOLS), "suggest", "acceptance")
+            cli = self._base_cli(task, list(ACCEPTANCE_TOOLS), 'suggest', 'acceptance')
             try:
-                cli.disallowed_tools = ["Bash", "WebFetch", "WebSearch", "Task", "Write", "Edit"]
+                cli.disallowed_tools = ['Bash', 'WebFetch', 'WebSearch', 'Task', 'Write', 'Edit']
             except Exception:
                 pass
-            handoff = clean_lines((task.get("metadata") or {}).get(HANDOFF))
-            left = ("\nALREADY LEFT FOR THE OWNER (not the worker's, do not check):\n"
-                    + "\n".join("- " + x for x in handoff) + "\n") if handoff else ""
+            handoff = clean_lines((task.get('metadata') or {}).get(HANDOFF))
+            left = (
+                (
+                    "\nALREADY LEFT FOR THE OWNER (not the worker's, do not check):\n"
+                    + '\n'.join('- ' + x for x in handoff)
+                    + '\n'
+                )
+                if handoff
+                else ''
+            )
             prompt = f"""
 You are the independent ACCEPTANCE CHECKER of a background job that just finished. Do not redo the job,
 do not fix anything. Compare the worker's REPORT with EVERY done condition. Where a condition names a
@@ -1733,31 +2008,33 @@ Return ONLY one line of JSON, no markdown:
             out, error, _ = await asyncio.wait_for(
                 self._query(cli, prompt), timeout=ACCEPTANCE_TIMEOUT_SECONDS
             )
-        except Exception as exc:   # noqa: BLE001 - the check must never kill a finished job
-            out, error = "", f"{type(exc).__name__}: {exc}"
+        except Exception as exc:  # noqa: BLE001 - the check must never kill a finished job
+            out, error = '', f'{type(exc).__name__}: {exc}'
         verdict = None if error else self._extract_json(out)
-        if not isinstance(verdict, dict) or not isinstance(verdict.get("pass"), bool):
+        if not isinstance(verdict, dict) or not isinstance(verdict.get('pass'), bool):
             if error:
-                print(f"[kanban] nghiệm thu {task.get('id')} không chạy được: {error[:200]}",
-                      file=sys.stderr)
-            return (False, admitted, "heuristic") if admitted else (True, "", "unverified")
-        why = str(verdict.get("missing") or verdict.get("reason") or "").strip()
-        if verdict["pass"]:
-            return True, "", "ai"
+                print(
+                    f"[kanban] nghiệm thu {task.get('id')} không chạy được: {error[:200]}",
+                    file=sys.stderr,
+                )
+            return (False, admitted, 'heuristic') if admitted else (True, '', 'unverified')
+        why = str(verdict.get('missing') or verdict.get('reason') or '').strip()
+        if verdict['pass']:
+            return True, '', 'ai'
         handoff = clean_lines(verdict.get(HANDOFF))
-        if verdict.get("owner_only") is True and handoff:
+        if verdict.get('owner_only') is True and handoff:
             # Everything the worker could do is done; what is left is the owner's and the report says why and where.
             # Passing it here spares a fix run that would miss the same line again and a call to the owner.
-            return True, "\n".join(handoff), "ai"
-        return False, why, "ai"
+            return True, '\n'.join(handoff), 'ai'
+        return False, why, 'ai'
 
     @staticmethod
     def _artifacts(result: str, root: str) -> list[dict]:
         artifacts: list[dict] = []
         root_path = Path(root).resolve()
         seen: set[str] = set()
-        for raw in re.findall(r"(?:`|\b)([^`\n]+\.[A-Za-z0-9]{1,8})(?:`|\b)", result or ""):
-            value = raw.strip().strip("'\"")
+        for raw in re.findall(r'(?:`|\b)([^`\n]+\.[A-Za-z0-9]{1,8})(?:`|\b)', result or ''):
+            value = raw.strip().strip('\'"')
             candidates = [Path(value)]
             if not Path(value).is_absolute():
                 candidates.insert(0, root_path / value)
@@ -1767,10 +2044,10 @@ Return ONLY one line of JSON, no markdown:
                     if resolved.is_file() and (
                         resolved == root_path or root_path in resolved.parents
                     ):
-                        rel = str(resolved.relative_to(root_path)).replace("\\", "/")
+                        rel = str(resolved.relative_to(root_path)).replace('\\', '/')
                         if rel not in seen:
                             seen.add(rel)
-                            artifacts.append({"type": "file", "path": rel})
+                            artifacts.append({'type': 'file', 'path': rel})
                         break
                 except Exception:
                     continue
@@ -1792,20 +2069,25 @@ Return ONLY one line of JSON, no markdown:
         """
         # One bucket per recipient AND source brain: an empty chat id means "this brain's Naota Core", and
         # two brains' blocked jobs must not merge into one message.
-        chat_id = str(task.get("chat_id") or "") + _BUCKET_SEP + str(task.get("brain_root") or "")
+        chat_id = str(task.get('chat_id') or '') + _BUCKET_SEP + str(task.get('brain_root') or '')
         try:
-            cho = [t["title"] for t in await asyncio.to_thread(self.store.waiting_on, str(task.get("id") or ""))]
+            cho = [
+                t['title']
+                for t in await asyncio.to_thread(self.store.waiting_on, str(task.get('id') or ''))
+            ]
         except Exception:
             cho = []
-        self._ro_bao.setdefault(chat_id, []).append({
-            "title": str(task.get("title") or ""),
-            "reason": str(task.get("block_reason") or task.get("block_kind") or "").strip(),
-            "waiting": cho,
-            "kind": str(task.get("block_kind") or ""),
-        })
+        self._ro_bao.setdefault(chat_id, []).append(
+            {
+                'title': str(task.get('title') or ''),
+                'reason': str(task.get('block_reason') or task.get('block_kind') or '').strip(),
+                'waiting': cho,
+                'kind': str(task.get('block_kind') or ''),
+            }
+        )
         cu = self._hen_bao.get(chat_id)
         if cu and not cu.done():
-            return       # đã có hẹn cho rổ này - việc vừa rơi vào sẽ đi chung chuyến đó
+            return  # đã có hẹn cho rổ này - việc vừa rơi vào sẽ đi chung chuyến đó
         self._hen_bao[chat_id] = asyncio.ensure_future(self._xa_bao_sau(chat_id))
 
     async def _xa_bao_sau(self, chat_id: str) -> None:
@@ -1828,67 +2110,95 @@ Return ONLY one line of JSON, no markdown:
         self._hen_bao.pop(chat_id, None)
         if not items or not self.deps.report:
             return
-        xin = [it for it in items if it.get("kind") == "capability"]
-        ky_thuat = [it for it in items if it.get("kind") != "capability"]
+        xin = [it for it in items if it.get('kind') == 'capability']
+        ky_thuat = [it for it in items if it.get('kind') != 'capability']
         cid, _, root = chat_id.partition(_BUCKET_SEP)
-        for nhom, kieu in ((xin, "permission"), (ky_thuat, "technical")):
+        for nhom, kieu in ((xin, 'permission'), (ky_thuat, 'technical')):
             if not nhom:
                 continue
             parts = self._tin_tam_dung(nhom, kieu)
             try:
                 await self.deps.report(
-                    cid, channel_context.strip_control_blocks("\n\n".join(parts)), quiet=(kieu == "technical"),
-                    **_report_extra(self.deps.report, root, "", "urgent" if kieu == "permission" else ""))
+                    cid,
+                    channel_context.strip_control_blocks('\n\n'.join(parts)),
+                    quiet=(kieu == 'technical'),
+                    **_report_extra(
+                        self.deps.report, root, '', 'urgent' if kieu == 'permission' else ''
+                    ),
+                )
             except Exception as e:
-                print(f"[kanban] báo gộp việc kẹt lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+                print(f'[kanban] báo gộp việc kẹt lỗi: {type(e).__name__}: {e}', file=sys.stderr)
 
     @staticmethod
     def _tin_tam_dung(items: list, kieu: str) -> list:
         """Câu chữ của tin việc tạm dừng. `kieu`: "permission" (chờ chủ cho phép) hoặc "technical"."""
-        xem = localefmt.chu("Xem ở trang Nhiệm vụ.", "See the Tasks page.")
-        if kieu == "permission":
+        xem = localefmt.chu('Xem ở trang Nhiệm vụ.', 'See the Tasks page.')
+        if kieu == 'permission':
             if len(items) == 1:
-                parts = [localefmt.chu(
-                    f"🔐 Việc '{items[0]['title']}' cần bạn cho phép trước khi tự làm thật ra ngoài "
-                    "(gửi tin, đăng bài, tạo đơn...).",
-                    f"🔐 Job '{items[0]['title']}' needs your permission before it acts outside on its own "
-                    "(sending, posting, creating orders...)."),
-                    localefmt.chu("Lý do: ", "Reason: ") + (items[0]["reason"][:240] or localefmt.chu("không rõ", "unknown"))]
+                parts = [
+                    localefmt.chu(
+                        f"🔐 Việc '{items[0]['title']}' cần bạn cho phép trước khi tự làm thật ra ngoài "
+                        "(gửi tin, đăng bài, tạo đơn...).",
+                        f"🔐 Job '{items[0]['title']}' needs your permission before it acts outside on its own "
+                        "(sending, posting, creating orders...).",
+                    ),
+                    localefmt.chu('Lý do: ', 'Reason: ')
+                    + (items[0]['reason'][:240] or localefmt.chu('không rõ', 'unknown')),
+                ]
             else:
-                parts = [localefmt.chu(f"🔐 {len(items)} việc đang chờ bạn cho phép:",
-                                       f"🔐 {len(items)} jobs are waiting for your permission:")]
+                parts = [
+                    localefmt.chu(
+                        f'🔐 {len(items)} việc đang chờ bạn cho phép:',
+                        f'🔐 {len(items)} jobs are waiting for your permission:',
+                    )
+                ]
                 parts += [f"- {it['title']}" for it in items[:BAO_GOM_LIET_KE]]
                 if len(items) > BAO_GOM_LIET_KE:
                     con = len(items) - BAO_GOM_LIET_KE
-                    parts.append(localefmt.chu(f"…và {con} việc nữa.", f"…and {con} more."))
-            parts.append(localefmt.chu(
-                "Đồng ý thì bấm Cấp quyền ở trang Nhiệm vụ. Không đồng ý thì không cần làm gì, việc chỉ nằm chờ.",
-                "If you agree, press Grant on the Tasks page. If not, do nothing: the job just waits."))
+                    parts.append(localefmt.chu(f'…và {con} việc nữa.', f'…and {con} more.'))
+            parts.append(
+                localefmt.chu(
+                    'Đồng ý thì bấm Cấp quyền ở trang Nhiệm vụ. Không đồng ý thì không cần làm gì, việc chỉ nằm chờ.',
+                    'If you agree, press Grant on the Tasks page. If not, do nothing: the job just waits.',
+                )
+            )
             return parts
         if len(items) == 1:
-            parts = [localefmt.chu(
-                f"Việc '{items[0]['title']}' tạm dừng vì một trục trặc kỹ thuật. Bạn không cần làm gì: Naota đã ghi lại, "
-                "sẽ tự thử lại khi được, và chỉ nhắn bạn nếu thật sự cần bạn.",
-                f"Job '{items[0]['title']}' paused on a technical hitch. You do not need to do anything: Naota logged "
-                "it, will retry when it can, and only messages you if it really needs you.")]
-            cho = items[0].get("waiting") or []
+            parts = [
+                localefmt.chu(
+                    f"Việc '{items[0]['title']}' tạm dừng vì một trục trặc kỹ thuật. Bạn không cần làm gì: Naota đã ghi lại, "
+                    "sẽ tự thử lại khi được, và chỉ nhắn bạn nếu thật sự cần bạn.",
+                    f"Job '{items[0]['title']}' paused on a technical hitch. You do not need to do anything: Naota logged "
+                    "it, will retry when it can, and only messages you if it really needs you.",
+                )
+            ]
+            cho = items[0].get('waiting') or []
             if cho:
                 # A blocked parent never reaches Done, so these sit in Todo with no word of
                 # their own.
-                ten = ", ".join(f"'{x}'" for x in cho[:3]) + (" ..." if len(cho) > 3 else "")
-                parts.append(localefmt.chu(
-                    f"{len(cho)} việc đang chờ việc này xong mới chạy: {ten}.",
-                    f"{len(cho)} job(s) wait for this one before they run: {ten}."))
-            if items[0]["reason"]:
-                parts.append(localefmt.chu("Chi tiết kỹ thuật: ", "Technical detail: ") + items[0]["reason"][:240])
+                ten = ', '.join(f"'{x}'" for x in cho[:3]) + (' ...' if len(cho) > 3 else '')
+                parts.append(
+                    localefmt.chu(
+                        f'{len(cho)} việc đang chờ việc này xong mới chạy: {ten}.',
+                        f'{len(cho)} job(s) wait for this one before they run: {ten}.',
+                    )
+                )
+            if items[0]['reason']:
+                parts.append(
+                    localefmt.chu('Chi tiết kỹ thuật: ', 'Technical detail: ')
+                    + items[0]['reason'][:240]
+                )
         else:
-            parts = [localefmt.chu(
-                f"{len(items)} việc tạm dừng vì trục trặc kỹ thuật. Bạn không cần làm gì, Naota đang lo:",
-                f"{len(items)} jobs paused on technical hitches. You do not need to do anything, Naota is on it:")]
+            parts = [
+                localefmt.chu(
+                    f'{len(items)} việc tạm dừng vì trục trặc kỹ thuật. Bạn không cần làm gì, Naota đang lo:',
+                    f'{len(items)} jobs paused on technical hitches. You do not need to do anything, Naota is on it:',
+                )
+            ]
             parts += [f"- {it['title']}" for it in items[:BAO_GOM_LIET_KE]]
             if len(items) > BAO_GOM_LIET_KE:
                 con = len(items) - BAO_GOM_LIET_KE
-                parts.append(localefmt.chu(f"…và {con} việc nữa.", f"…and {con} more."))
+                parts.append(localefmt.chu(f'…và {con} việc nữa.', f'…and {con} more.'))
         parts.append(xem)
         return parts
 
@@ -1913,49 +2223,54 @@ Return ONLY one line of JSON, no markdown:
         BEST-EFFORT tuyệt đối: hàm này nằm trong `finally` của worker, một lỗi ở đây mà ném lên
         là nuốt mất đường báo kết quả vừa chạy ngay phía trên.
         """
-        hook = getattr(self.deps, "learn_hook", None)
+        hook = getattr(self.deps, 'learn_hook', None)
         if not hook:
             return
         try:
-            ket = str(task.get("result") or "")
-            if task.get("status") == "blocked":
+            ket = str(task.get('result') or '')
+            if task.get('status') == 'blocked':
                 # Việc vướng: `result` là tường thuật dở dang, LÝ DO mới là bài học.
-                ket = (str(task.get("block_reason") or task.get("block_kind") or "").strip()
-                       or ket)
+                ket = str(task.get('block_reason') or task.get('block_kind') or '').strip() or ket
             await hook(
                 root,
-                title=str(task.get("title") or ""),
-                intent=str(task.get("intent") or ""),
+                title=str(task.get('title') or ''),
+                intent=str(task.get('intent') or ''),
                 result=ket,
-                status=str(task.get("status") or ""),
-                created_by=str(task.get("created_by") or ""),
+                status=str(task.get('status') or ''),
+                created_by=str(task.get('created_by') or ''),
             )
         except Exception as e:
-            print(f"[kanban] xếp việc {task.get('id', '')} vào hàng đợi học lỗi: "
-                  f"{type(e).__name__}: {e}", file=sys.stderr)
+            print(
+                f"[kanban] xếp việc {task.get('id', '')} vào hàng đợi học lỗi: "
+                f"{type(e).__name__}: {e}",
+                file=sys.stderr,
+            )
 
     @staticmethod
     def _cau_hoi_ghi_ngoai(treo: list) -> str:
         """Câu hỏi cho chủ khi có thao tác ra ngoài không rõ đã tới nơi chưa."""
-        dong = "\n".join(f"- {x.get('target') or x.get('tool')}" for x in treo[:5])
+        dong = '\n'.join(f"- {x.get('target') or x.get('tool')}" for x in treo[:5])
         if len(treo) > 5:
-            dong += localefmt.chu(f"\n- ...và {len(treo) - 5} thao tác nữa", f"\n- ...and {len(treo) - 5} more")
+            dong += localefmt.chu(
+                f'\n- ...và {len(treo) - 5} thao tác nữa', f'\n- ...and {len(treo) - 5} more'
+            )
         return localefmt.chu(
-            f"Lần chạy trước có {len(treo)} thao tác ra ngoài mà Naota không chắc đã tới nơi (máy chủ dừng hoặc mất "
-            f"kết nối đúng lúc đang gọi):\n{dong}\nBạn kiểm tra giúp rồi trả lời \"đã gửi\" (Naota bỏ qua, không làm "
-            "lại) hoặc \"chưa gửi\" (Naota làm lại).",
-            f"The previous run made {len(treo)} outside action(s) that Naota cannot confirm went through (the server "
-            f"stopped or the connection dropped mid-call):\n{dong}\nPlease check, then answer \"sent\" (Naota skips "
-            "them) or \"not sent\" (Naota does them again).")
+            f'Lần chạy trước có {len(treo)} thao tác ra ngoài mà Naota không chắc đã tới nơi (máy chủ dừng hoặc mất '
+            f'kết nối đúng lúc đang gọi):\n{dong}\nBạn kiểm tra giúp rồi trả lời "đã gửi" (Naota bỏ qua, không làm '
+            'lại) hoặc "chưa gửi" (Naota làm lại).',
+            f'The previous run made {len(treo)} outside action(s) that Naota cannot confirm went through (the server '
+            f'stopped or the connection dropped mid-call):\n{dong}\nPlease check, then answer "sent" (Naota skips '
+            'them) or "not sent" (Naota does them again).',
+        )
 
     @staticmethod
     def _cau_hoi_dang_cho(task: dict) -> str:
         """Câu hỏi việc đang chờ chủ trả lời, "" khi không có."""
-        if str(task.get("block_kind") or "") != "needs_input":
-            return ""
-        qa = (task.get("metadata") or {}).get("qa") or []
+        if str(task.get('block_kind') or '') != 'needs_input':
+            return ''
+        qa = (task.get('metadata') or {}).get('qa') or []
         cuoi = qa[-1] if qa and isinstance(qa[-1], dict) else {}
-        return "" if cuoi.get("a") else str(cuoi.get("q") or "").strip()
+        return '' if cuoi.get('a') else str(cuoi.get('q') or '').strip()
 
     async def _bao_cau_hoi(self, task: dict) -> None:
         """Báo RIÊNG một câu hỏi của việc nền về đúng người đã giao việc, kèm cách trả lời.
@@ -1968,31 +2283,47 @@ Return ONLY one line of JSON, no markdown:
         if not self.deps.report:
             return
         hoi = self._cau_hoi_dang_cho(task)
-        tid, ten = str(task.get("id") or ""), str(task.get("title") or "")
-        dau = localefmt.chu(f"❓ Việc '{ten}' cần bạn trả lời để chạy tiếp.",
-                            f"❓ Job '{ten}' needs your answer to carry on.")
+        tid, ten = str(task.get('id') or ''), str(task.get('title') or '')
+        dau = localefmt.chu(
+            f"❓ Việc '{ten}' cần bạn trả lời để chạy tiếp.",
+            f"❓ Job '{ten}' needs your answer to carry on.",
+        )
         cach = localefmt.chu(
             f"Trả lời ngay trong khung chat này (nói rõ là trả lời việc '{ten}', mã {tid}), "
-            "hoặc gõ vào ô trả lời của việc ở trang Nhiệm vụ.",
+            'hoặc gõ vào ô trả lời của việc ở trang Nhiệm vụ.',
             f"Reply right here in this chat (say it is for job '{ten}', id {tid}), "
-            "or type into the job's answer box on the Tasks page.")
+            "or type into the job's answer box on the Tasks page.",
+        )
         try:
             await self.deps.report(
-                task.get("chat_id", ""),
-                channel_context.strip_control_blocks("\n\n".join([dau, hoi, cach])),
+                task.get('chat_id', ''),
+                channel_context.strip_control_blocks('\n\n'.join([dau, hoi, cach])),
                 quiet=False,
-                ngan=channel_context.strip_control_blocks("\n\n".join([dau, hoi[:400], cach])),
-                viec={"kind": "task", "status": "hoi", "title": ten, "id": tid},
+                ngan=channel_context.strip_control_blocks('\n\n'.join([dau, hoi[:400], cach])),
+                viec={'kind': 'task', 'status': 'hoi', 'title': ten, 'id': tid},
                 # Khung chat web có ô trả lời ngay dưới thẻ (dashboard/chat-viec.js).
-                web=channel_context.strip_control_blocks("\n\n".join([hoi, localefmt.chu(
-                    f"Gõ câu trả lời vào ô ngay bên dưới, hoặc trả lời trong chat (mã việc {tid}).",
-                    f"Type your answer in the box just below, or reply in chat (job id {tid}).")])),
-                **_report_extra(self.deps.report, task.get("brain_root"),
-                                f"ask:{tid}:{len((task.get('metadata') or {}).get('qa') or [])}:"
-                                f"{hashlib.sha1(hoi.encode('utf-8')).hexdigest()[:12]}"),
+                web=channel_context.strip_control_blocks(
+                    '\n\n'.join(
+                        [
+                            hoi,
+                            localefmt.chu(
+                                f'Gõ câu trả lời vào ô ngay bên dưới, hoặc trả lời trong chat (mã việc {tid}).',
+                                f'Type your answer in the box just below, or reply in chat (job id {tid}).',
+                            ),
+                        ]
+                    )
+                ),
+                **_report_extra(
+                    self.deps.report,
+                    task.get('brain_root'),
+                    f"ask:{tid}:{len((task.get('metadata') or {}).get('qa') or [])}:"
+                    f"{hashlib.sha1(hoi.encode('utf-8')).hexdigest()[:12]}",
+                ),
             )
         except Exception as e:
-            print(f"[kanban] báo câu hỏi của việc {tid} lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+            print(
+                f'[kanban] báo câu hỏi của việc {tid} lỗi: {type(e).__name__}: {e}', file=sys.stderr
+            )
 
     async def _report_acceptance_failed(self, task: dict) -> None:
         """Tell whoever asked that a job's result did not pass the acceptance check and what the two choices are.
@@ -2002,108 +2333,167 @@ Return ONLY one line of JSON, no markdown:
         It now carries the output files, the checker's remaining points (at most three) and the decision to make,
         with a suggestion: after an automatic fix round already failed, a plain "fix it" mostly fails the same way,
         so it suggests adding one line of instruction."""
-        tid, title = str(task.get("id") or ""), str(task.get("title") or "")
-        why = str(task.get("block_reason") or "").strip()
-        retried = int((task.get("metadata") or {}).get("acceptance_fixes") or 0) > 0
-        head = (localefmt.chu(f"🔎 Việc '{title}' đã tự sửa một lần nhưng máy tự kiểm vẫn chưa qua.",
-                              f"🔎 Job '{title}' fixed itself once but the automatic check still does not pass.")
-                if retried else
-                localefmt.chu(f"🔎 Việc '{title}' chạy xong nhưng máy tự kiểm chưa qua.",
-                              f"🔎 Job '{title}' finished but the automatic check does not pass."))
+        tid, title = str(task.get('id') or ''), str(task.get('title') or '')
+        why = str(task.get('block_reason') or '').strip()
+        retried = int((task.get('metadata') or {}).get('acceptance_fixes') or 0) > 0
+        head = (
+            localefmt.chu(
+                f"🔎 Việc '{title}' đã tự sửa một lần nhưng máy tự kiểm vẫn chưa qua.",
+                f"🔎 Job '{title}' fixed itself once but the automatic check still does not pass.",
+            )
+            if retried
+            else localefmt.chu(
+                f"🔎 Việc '{title}' chạy xong nhưng máy tự kiểm chưa qua.",
+                f"🔎 Job '{title}' finished but the automatic check does not pass.",
+            )
+        )
         points = acceptance_points(why)
         if points:
-            reason = localefmt.chu("Chỗ chưa đạt:", "What is missing:") + "\n" + "\n".join(f"- {x}" for x in points)
+            reason = (
+                localefmt.chu('Chỗ chưa đạt:', 'What is missing:')
+                + '\n'
+                + '\n'.join(f'- {x}' for x in points)
+            )
         else:
-            reason = localefmt.chu("Chỗ chưa đạt: không rõ", "What is missing: unknown")
-        files = [str(a.get("path") or "") for a in (task.get("artifacts") or [])
-                 if isinstance(a, dict) and a.get("path")][:ACCEPTANCE_FILES_SHOWN]
-        output = (localefmt.chu("Kết quả nằm ở: ", "Output: ") + ", ".join(f"`{f}`" for f in files)) if files else ""
-        ask = localefmt.chu("Bạn cần quyết: kết quả hiện tại đã dùng được chưa?",
-                            "Your call: is the current result good enough to use?")
-        hint = (localefmt.chu(
-            "Gợi ý: máy đã tự sửa một lần mà vẫn trượt, nên trả về y nguyên thường trượt lại. Nếu những chỗ trên "
-            "không quan trọng với bạn thì chấp nhận; nếu quan trọng thì sửa lại kèm một câu nói rõ phải làm gì.",
-            "Suggestion: it already failed one automatic fix, so sending it back unchanged usually fails again. If "
-            "the points above do not matter to you, accept it; if they do, send it back with one line saying what "
-            "to do.") if retried else "")
+            reason = localefmt.chu('Chỗ chưa đạt: không rõ', 'What is missing: unknown')
+        files = [
+            str(a.get('path') or '')
+            for a in (task.get('artifacts') or [])
+            if isinstance(a, dict) and a.get('path')
+        ][:ACCEPTANCE_FILES_SHOWN]
+        output = (
+            (localefmt.chu('Kết quả nằm ở: ', 'Output: ') + ', '.join(f'`{f}`' for f in files))
+            if files
+            else ''
+        )
+        ask = localefmt.chu(
+            'Bạn cần quyết: kết quả hiện tại đã dùng được chưa?',
+            'Your call: is the current result good enough to use?',
+        )
+        hint = (
+            localefmt.chu(
+                'Gợi ý: máy đã tự sửa một lần mà vẫn trượt, nên trả về y nguyên thường trượt lại. Nếu những chỗ trên '
+                'không quan trọng với bạn thì chấp nhận; nếu quan trọng thì sửa lại kèm một câu nói rõ phải làm gì.',
+                'Suggestion: it already failed one automatic fix, so sending it back unchanged usually fails again. If '
+                'the points above do not matter to you, accept it; if they do, send it back with one line saying what '
+                'to do.',
+            )
+            if retried
+            else ''
+        )
         how = localefmt.chu(
-            f"Nhắn ngay đây \"chấp nhận\" nếu kết quả đã dùng được, hoặc \"sửa lại\" (có thể kèm chỉ dẫn) để trả về "
-            f"cho người làm (mã việc {tid}). Hoặc bấm nút ở trang Nhiệm vụ.",
-            f"Reply here \"accept\" if the result is good enough, or \"fix it\" (optionally with an instruction) to "
-            f"send it back (job id {tid}). Or press the buttons on the Tasks page.")
+            f'Nhắn ngay đây "chấp nhận" nếu kết quả đã dùng được, hoặc "sửa lại" (có thể kèm chỉ dẫn) để trả về '
+            f'cho người làm (mã việc {tid}). Hoặc bấm nút ở trang Nhiệm vụ.',
+            f'Reply here "accept" if the result is good enough, or "fix it" (optionally with an instruction) to '
+            f'send it back (job id {tid}). Or press the buttons on the Tasks page.',
+        )
         full = [head, reason, output, ask, hint, how]
         short = [head, reason[:300], output[:200], ask, how]
         try:
             await self.deps.report(
-                task.get("chat_id", ""),
-                channel_context.strip_control_blocks("\n\n".join(x for x in full if x)),
+                task.get('chat_id', ''),
+                channel_context.strip_control_blocks('\n\n'.join(x for x in full if x)),
                 quiet=False,
-                ngan=channel_context.strip_control_blocks("\n\n".join(x for x in short if x)),
-                viec={"kind": "task", "status": "kiem", "title": title, "id": tid},
-                web=channel_context.strip_control_blocks("\n\n".join(x for x in full[1:] if x)),
-                **_report_extra(self.deps.report, task.get("brain_root"),
-                                f"acceptance:{tid}:{task.get('updated_at') or ''}", "urgent"),
+                ngan=channel_context.strip_control_blocks('\n\n'.join(x for x in short if x)),
+                viec={'kind': 'task', 'status': 'kiem', 'title': title, 'id': tid},
+                web=channel_context.strip_control_blocks('\n\n'.join(x for x in full[1:] if x)),
+                **_report_extra(
+                    self.deps.report,
+                    task.get('brain_root'),
+                    f"acceptance:{tid}:{task.get('updated_at') or ''}",
+                    'urgent',
+                ),
             )
         except Exception as e:
-            print(f"[kanban] báo nghiệm thu trượt của việc {tid} lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+            print(
+                f'[kanban] báo nghiệm thu trượt của việc {tid} lỗi: {type(e).__name__}: {e}',
+                file=sys.stderr,
+            )
 
-    async def resolve_acceptance(self, task_id: str, decision: str, brain: str = "", note: str = "") -> dict:
+    async def resolve_acceptance(
+        self, task_id: str, decision: str, brain: str = '', note: str = ''
+    ) -> dict:
         """The owner's button on a job the acceptance check failed: "fix" (run again with the checker's reason) or
         "accept" (keep the result as done). `note` (fix only, from `naota_task` op=fix): the owner's extra
         instruction, read by the redo as a follow-up."""
         task = await asyncio.to_thread(self.store.get_task, task_id)
-        if not task or (brain and task.get("brain_root") != self._ensure(brain)):
-            return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
-        done, err = await asyncio.to_thread(self.store.resolve_acceptance, task_id, decision, note=note)
+        if not task or (brain and task.get('brain_root') != self._ensure(brain)):
+            return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
+        done, err = await asyncio.to_thread(
+            self.store.resolve_acceptance, task_id, decision, note=note
+        )
         if not done:
-            return {"ok": False, "error": {
-                "bad_decision": localefmt.chu("Lựa chọn không hợp lệ", "Unknown choice"),
-                "not_waiting": localefmt.chu("Việc này không còn chờ bạn chọn",
-                                             "This job is no longer waiting for your choice"),
-            }.get(err, localefmt.chu("Không tìm thấy việc", "Job not found"))}
-        if done["status"] == "done":
-            await asyncio.to_thread(self.store.promote_dependencies, str(done["brain_root"]))
-        await self._asnapshot(str(done["brain_root"]))
+            return {
+                'ok': False,
+                'error': {
+                    'bad_decision': localefmt.chu('Lựa chọn không hợp lệ', 'Unknown choice'),
+                    'not_waiting': localefmt.chu(
+                        'Việc này không còn chờ bạn chọn',
+                        'This job is no longer waiting for your choice',
+                    ),
+                }.get(err, localefmt.chu('Không tìm thấy việc', 'Job not found')),
+            }
+        if done['status'] == 'done':
+            await asyncio.to_thread(self.store.promote_dependencies, str(done['brain_root']))
+        await self._asnapshot(str(done['brain_root']))
         self.wake()
-        return {"ok": True, "status": done["status"],
-                "orchestration": await asyncio.to_thread(self.store.board_mode, str(done["brain_root"]))}
+        return {
+            'ok': True,
+            'status': done['status'],
+            'orchestration': await asyncio.to_thread(
+                self.store.board_mode, str(done['brain_root'])
+            ),
+        }
 
     async def _report(self, task: dict) -> None:
         if not self.deps.report:
             return
-        status = str(task.get("status") or "")
-        if status == "done" and (task.get("metadata") or {}).get("silent"):
-            return      # The job answered [SILENT], nothing to tell anyone
+        status = str(task.get('status') or '')
+        if status == 'done' and (task.get('metadata') or {}).get('silent'):
+            return  # The job answered [SILENT], nothing to tell anyone
         # A job waiting for the owner (needs_input) or for a plan to reopen (limit) is not broken.
-        if (status == "blocked" and self.deps.incident_hook
-                and str(task.get("block_kind") or "") not in ("needs_input", "limit", task_store.ACCEPTANCE_FAILED)):
+        if (
+            status == 'blocked'
+            and self.deps.incident_hook
+            and str(task.get('block_kind') or '')
+            not in ('needs_input', 'limit', task_store.ACCEPTANCE_FAILED)
+        ):
             try:
-                self.deps.incident_hook("kanban", str(task.get("id") or ""), brain=str(task.get("brain_root") or ""),
-                                        title=str(task.get("title") or ""),
-                                        error=str(task.get("block_reason") or task.get("block_kind") or ""),
-                                        request=str(task.get("intent") or "")[:1500],
-                                        chat=str(task.get("chat_id") or ""))
+                self.deps.incident_hook(
+                    'kanban',
+                    str(task.get('id') or ''),
+                    brain=str(task.get('brain_root') or ''),
+                    title=str(task.get('title') or ''),
+                    error=str(task.get('block_reason') or task.get('block_kind') or ''),
+                    request=str(task.get('intent') or '')[:1500],
+                    chat=str(task.get('chat_id') or ''),
+                )
             except Exception:
                 pass
-        if status == "blocked" and self._cau_hoi_dang_cho(task):
+        if status == 'blocked' and self._cau_hoi_dang_cho(task):
             await self._bao_cau_hoi(task)
             return
-        if status == "blocked" and str(task.get("block_kind") or "") == task_store.ACCEPTANCE_FAILED:
+        if (
+            status == 'blocked'
+            and str(task.get('block_kind') or '') == task_store.ACCEPTANCE_FAILED
+        ):
             await self._report_acceptance_failed(task)
             return
-        if status == "blocked":
+        if status == 'blocked':
             await self._gom_bao(task)
             return
-        acc_check = str((task.get("metadata") or {}).get("acceptance_check") or "")
-        unverified = status in ("done", "review") and acc_check == "unverified"
+        acc_check = str((task.get('metadata') or {}).get('acceptance_check') or '')
+        unverified = status in ('done', 'review') and acc_check == 'unverified'
         labels = {
-            "review": localefmt.chu("đã làm xong, chờ bạn duyệt kết quả", "is done and its result awaits your review"),
-            "done": localefmt.chu("đã hoàn thành", "is complete"),
-            "blocked": localefmt.chu("bị chặn, cần bạn xem", "is blocked and needs you"),
+            'review': localefmt.chu(
+                'đã làm xong, chờ bạn duyệt kết quả', 'is done and its result awaits your review'
+            ),
+            'done': localefmt.chu('đã hoàn thành', 'is complete'),
+            'blocked': localefmt.chu('bị chặn, cần bạn xem', 'is blocked and needs you'),
         }
-        icon = "⚠" if unverified or status not in ("review", "done") else "✅"
+        icon = '⚠' if unverified or status not in ('review', 'done') else '✅'
         if unverified:
-            if status == "review":
+            if status == 'review':
                 dau = localefmt.chu(
                     f"{icon} Việc '{task.get('title', '')}' đã làm xong và đang chờ bạn duyệt, nhưng máy tự kiểm chưa xác minh được.",
                     f"{icon} Job '{task.get('title', '')}' finished and awaits your review, but acceptance verification is unverified.",
@@ -2114,8 +2504,10 @@ Return ONLY one line of JSON, no markdown:
                     f"{icon} Job '{task.get('title', '')}' finished, but acceptance verification is unverified.",
                 )
         else:
-            dau = localefmt.chu(f"{icon} Việc '{task.get('title', '')}' {labels.get(status, status)}.",
-                                f"{icon} Job '{task.get('title', '')}' {labels.get(status, status)}.")
+            dau = localefmt.chu(
+                f"{icon} Việc '{task.get('title', '')}' {labels.get(status, status)}.",
+                f"{icon} Job '{task.get('title', '')}' {labels.get(status, status)}.",
+            )
         # HAI bản, vì hai kênh chịu được hai thứ khác nhau - và bản trước chỉ có một, nên ai
         # ngồi trên web cũng chỉ nhận được mẩu 240 ký tự dành cho Telegram.
         #
@@ -2124,32 +2516,42 @@ Return ONLY one line of JSON, no markdown:
         #   ngan   - cho Telegram/Zalo: một cái liếc trên điện thoại, chi tiết ở trang Việc.
         #
         # `_notify_owner` chọn bản nào theo kênh; ở đây chỉ dựng nội dung.
-        if status == "blocked":
-            reason = str(task.get("block_reason") or task.get("block_kind") or "").strip()
-            than = localefmt.chu("Lý do: ", "Reason: ") + (reason or localefmt.chu("không rõ", "unknown"))
+        if status == 'blocked':
+            reason = str(task.get('block_reason') or task.get('block_kind') or '').strip()
+            than = localefmt.chu('Lý do: ', 'Reason: ') + (
+                reason or localefmt.chu('không rõ', 'unknown')
+            )
             # Việc bị chặn: chỉ cần LÝ DO (result lúc này là tường thuật dở dang, dán vào chỉ
             # tổ thành bức tường văn và lặp lại chính lý do).
             parts = [dau, than]
-            parts_ngan = [dau, localefmt.chu("Lý do: ", "Reason: ")
-                          + (reason[:240] or localefmt.chu("không rõ", "unknown"))]
+            parts_ngan = [
+                dau,
+                localefmt.chu('Lý do: ', 'Reason: ')
+                + (reason[:240] or localefmt.chu('không rõ', 'unknown')),
+            ]
         else:
             # GIỮ dòng trống giữa các đoạn. Bản trước bỏ MỌI dòng trống nên đoạn văn,
             # danh sách, tiêu đề markdown dính liền thành một bức tường chữ trong khung chat.
             # Chỉ gộp chuỗi dòng trống dài về một dòng trống.
-            ket_qua = re.sub(r"\n[ \t]*(\n[ \t]*)+", "\n\n",
-                             str(task.get("result") or "").strip()).strip()
+            ket_qua = re.sub(
+                r'\n[ \t]*(\n[ \t]*)+', '\n\n', str(task.get('result') or '').strip()
+            ).strip()
             parts = [dau] + ([ket_qua] if ket_qua else [])
             parts_ngan = [dau] + ([ket_qua[:240].strip()] if ket_qua else [])
-            con_lai = clean_lines((task.get("metadata") or {}).get(HANDOFF))
+            con_lai = clean_lines((task.get('metadata') or {}).get(HANDOFF))
             if con_lai:
                 # Steps only the owner can do, set aside instead of failing the job over them.
-                de_lai = localefmt.chu("Để lại cho bạn:", "Left for you:") + "\n" + "\n".join("- " + x for x in con_lai)
+                de_lai = (
+                    localefmt.chu('Để lại cho bạn:', 'Left for you:')
+                    + '\n'
+                    + '\n'.join('- ' + x for x in con_lai)
+                )
                 parts.append(de_lai)
                 parts_ngan.append(de_lai[:400])
         # Bản cho KHUNG CHAT web: thẻ việc (dashboard/chat-viec.js) đã có dòng đầu nói trạng thái,
         # tên việc và nút mở trang Việc, nên bỏ câu đầu có emoji và câu "xem ở trang Việc".
-        web = "\n\n".join(parts[1:]) or dau
-        xem = localefmt.chu("Xem chi tiết ở trang Nhiệm vụ.", "See details on the Tasks page.")
+        web = '\n\n'.join(parts[1:]) or dau
+        xem = localefmt.chu('Xem chi tiết ở trang Nhiệm vụ.', 'See details on the Tasks page.')
         parts.append(xem)
         parts_ngan.append(xem)
         # Việc chạy xong TRÓT LỌT thì báo LẶNG: kết quả vẫn rơi vào khung chat đã giao việc và
@@ -2157,30 +2559,41 @@ Return ONLY one line of JSON, no markdown:
         # Chỉ `blocked` (kẹt, cần gỡ) và `review` (chờ duyệt) mới kêu, vì đó là thứ CẦN người
         # dùng ra tay. Lý do: đang chat mà chuông kêu liên hồi vì mấy việc
         # nền tự chạy xong là phiền, trong khi anh đã thấy kết quả ngay trong khung chat rồi.
-        card_meta = {"kind": "task", "status": status, "title": str(task.get("title") or ""),
-                     "id": str(task.get("id") or "")}
+        card_meta = {
+            'kind': 'task',
+            'status': status,
+            'title': str(task.get('title') or ''),
+            'id': str(task.get('id') or ''),
+        }
         if acc_check:
-            card_meta["acceptance_check"] = acc_check
+            card_meta['acceptance_check'] = acc_check
         try:
             await self.deps.report(
-                task.get("chat_id", ""),
-                channel_context.strip_control_blocks("\n\n".join(parts)),
+                task.get('chat_id', ''),
+                channel_context.strip_control_blocks('\n\n'.join(parts)),
                 # A done job that leaves steps for the owner still needs them, so it rings like a review.
-                quiet=(status == "done" and not clean_lines((task.get("metadata") or {}).get(HANDOFF))),
-                ngan=channel_context.strip_control_blocks("\n\n".join(parts_ngan)),
+                quiet=(
+                    status == 'done' and not clean_lines((task.get('metadata') or {}).get(HANDOFF))
+                ),
+                ngan=channel_context.strip_control_blocks('\n\n'.join(parts_ngan)),
                 viec=card_meta,
                 web=channel_context.strip_control_blocks(web),
-                **_report_buttons(self.deps.report, "\n\n".join(parts)),
-                **_report_extra(self.deps.report, task.get("brain_root"),
-                                f"task:{task.get('id', '')}:{status}:{task.get('current_run_id') or task.get('updated_at') or ''}",
-                                "urgent" if status in ("review", "blocked") else ""),
+                **_report_buttons(self.deps.report, '\n\n'.join(parts)),
+                **_report_extra(
+                    self.deps.report,
+                    task.get('brain_root'),
+                    f"task:{task.get('id', '')}:{status}:{task.get('current_run_id') or task.get('updated_at') or ''}",
+                    'urgent' if status in ('review', 'blocked') else '',
+                ),
             )
         except Exception as e:
             # KHÔNG nuốt im: đây là đường DUY NHẤT để kết quả việc nền quay về với người dùng,
             # nuốt lỗi ở đây là việc chạy xong mà không ai biết - đúng lỗi mà hòm thư sinh ra
             # để chấm dứt. Vẫn không ném lên (một cái báo hỏng không được kéo theo cả worker).
-            print(f"[kanban] báo kết quả việc {task.get('id', '')} lỗi: "
-                  f"{type(e).__name__}: {e}", file=sys.stderr)
+            print(
+                f"[kanban] báo kết quả việc {task.get('id', '')} lỗi: " f"{type(e).__name__}: {e}",
+                file=sys.stderr,
+            )
 
     # ------------------------------------------------------------------
     # Views and operator API
@@ -2189,97 +2602,133 @@ Return ONLY one line of JSON, no markdown:
     # is opened: shipping every report every 3 seconds was most of the board's weight.
     CARD_RESULT_CHARS = 600
     # Metadata a card or the drawer reads. `tool_calls` (up to 100 names) and the like stay in the store.
-    CARD_META_KEYS = ("qa", "acceptance", "acceptance_check", "agent", "effort", "provider", "model",
-                      "fallback_from", "fallback_reason", "specifier", "once_pending", "run_seconds", HANDOFF)
+    CARD_META_KEYS = (
+        'qa',
+        'acceptance',
+        'acceptance_check',
+        'agent',
+        'effort',
+        'provider',
+        'model',
+        'fallback_from',
+        'fallback_reason',
+        'specifier',
+        'once_pending',
+        'run_seconds',
+        HANDOFF,
+    )
 
     @staticmethod
     def _calm(task: dict) -> str:
         """One plain sentence on why a job is stopped or waiting, for people who cannot (and need not) read an error
         ("Needs you" made low-tech owners anxious about jobs they could not fix anyway). The raw
         reason stays in `block_reason` for the drawer's technical detail. "" when there is nothing to say."""
-        st, kind = str(task.get("status") or ""), str(task.get("block_kind") or "")
-        reason = str(task.get("block_reason") or "").strip()
-        if st in ("done", "review") and str((task.get("metadata") or {}).get("acceptance_check") or "") == "unverified":
-            if st == "review":
+        st, kind = str(task.get('status') or ''), str(task.get('block_kind') or '')
+        reason = str(task.get('block_reason') or '').strip()
+        if (
+            st in ('done', 'review')
+            and str((task.get('metadata') or {}).get('acceptance_check') or '') == 'unverified'
+        ):
+            if st == 'review':
                 return localefmt.chu(
-                    "Đã chạy xong và đang chờ bạn duyệt, nhưng kết quả chưa được xác minh do bộ kiểm tra gặp lỗi.",
-                    "Finished and awaiting review, but acceptance is unverified because the checker failed.",
+                    'Đã chạy xong và đang chờ bạn duyệt, nhưng kết quả chưa được xác minh do bộ kiểm tra gặp lỗi.',
+                    'Finished and awaiting review, but acceptance is unverified because the checker failed.',
                 )
             return localefmt.chu(
-                "Đã chạy xong nhưng kết quả chưa qua máy tự kiểm do bộ kiểm tra gặp lỗi.",
-                "Finished without passing automatic verification because the checker failed.",
+                'Đã chạy xong nhưng kết quả chưa qua máy tự kiểm do bộ kiểm tra gặp lỗi.',
+                'Finished without passing automatic verification because the checker failed.',
             )
-        if st == "review":
-            return localefmt.chu("Đã làm xong, đang chờ bạn xem và duyệt kết quả.",
-                                 "Done, waiting for you to look at the result and approve it.")
-        if st == "blocked" and kind == "needs_input":
-            return ""      # the question itself is shown
-        if st == "blocked" and kind == task_store.ACCEPTANCE_FAILED:
-            return localefmt.chu("Máy tự kiểm chưa qua. Bấm Sửa rồi chạy lại, hoặc Chấp nhận như vậy nếu kết quả đã "
-                                 "dùng được.",
-                                 "The automatic check did not pass. Press Fix and run again, or Accept as is if the "
-                                 "result is good enough.")
-        if st == "blocked" and kind == "capability":
-            return localefmt.chu("Việc này cần bạn cho phép trước khi tự làm thật ra ngoài. Đồng ý thì bấm Cấp quyền, "
-                                 "không thì cứ để đó.",
-                                 "This job needs your permission before it acts outside on its own. Press Grant if "
-                                 "you agree, otherwise leave it.")
-        if kind == "limit" and reason:
+        if st == 'review':
+            return localefmt.chu(
+                'Đã làm xong, đang chờ bạn xem và duyệt kết quả.',
+                'Done, waiting for you to look at the result and approve it.',
+            )
+        if st == 'blocked' and kind == 'needs_input':
+            return ''  # the question itself is shown
+        if st == 'blocked' and kind == task_store.ACCEPTANCE_FAILED:
+            return localefmt.chu(
+                'Máy tự kiểm chưa qua. Bấm Sửa rồi chạy lại, hoặc Chấp nhận như vậy nếu kết quả đã '
+                'dùng được.',
+                'The automatic check did not pass. Press Fix and run again, or Accept as is if the '
+                'result is good enough.',
+            )
+        if st == 'blocked' and kind == 'capability':
+            return localefmt.chu(
+                'Việc này cần bạn cho phép trước khi tự làm thật ra ngoài. Đồng ý thì bấm Cấp quyền, '
+                'không thì cứ để đó.',
+                'This job needs your permission before it acts outside on its own. Press Grant if '
+                'you agree, otherwise leave it.',
+            )
+        if kind == 'limit' and reason:
             return reason  # already written for people: which plan, and when it runs again
-        if st == "blocked":
-            return localefmt.chu("Tạm dừng vì một trục trặc kỹ thuật. Bạn không cần làm gì: Naota đã ghi lại, tự thử "
-                                 "lại khi được, và chỉ nhắn bạn nếu thật sự cần.",
-                                 "Paused on a technical hitch. You do not need to do anything: Naota logged it, retries "
-                                 "when it can, and only messages you if it really needs you.")
-        if st in ("ready", "todo", "triage") and kind:
-            return localefmt.chu("Lần trước gặp trục trặc, Naota sẽ tự chạy lại.",
-                                 "The last try hit a hitch; Naota will run it again by itself.")
-        return ""
+        if st == 'blocked':
+            return localefmt.chu(
+                'Tạm dừng vì một trục trặc kỹ thuật. Bạn không cần làm gì: Naota đã ghi lại, tự thử '
+                'lại khi được, và chỉ nhắn bạn nếu thật sự cần.',
+                'Paused on a technical hitch. You do not need to do anything: Naota logged it, retries '
+                'when it can, and only messages you if it really needs you.',
+            )
+        if st in ('ready', 'todo', 'triage') and kind:
+            return localefmt.chu(
+                'Lần trước gặp trục trặc, Naota sẽ tự chạy lại.',
+                'The last try hit a hitch; Naota will run it again by itself.',
+            )
+        return ''
 
     @classmethod
     def _card(cls, task: dict) -> dict:
         out = dict(task)
-        out["calm"] = cls._calm(task)
-        out["waits_for_owner"] = TaskStore.waits_for_owner(task)
-        res = str(out.get("result") or "")
+        out['calm'] = cls._calm(task)
+        out['waits_for_owner'] = TaskStore.waits_for_owner(task)
+        res = str(out.get('result') or '')
         if len(res) > cls.CARD_RESULT_CHARS:
-            out["result"] = res[:cls.CARD_RESULT_CHARS]
-            out["result_more"] = True
-        meta = out.get("metadata") or {}
-        out["metadata"] = {k: meta[k] for k in cls.CARD_META_KEYS if k in meta}
+            out['result'] = res[: cls.CARD_RESULT_CHARS]
+            out['result_more'] = True
+        meta = out.get('metadata') or {}
+        out['metadata'] = {k: meta[k] for k in cls.CARD_META_KEYS if k in meta}
         return out
 
     def board_rev(self, brain: str, history_limit: int = 20) -> str:
         root = self._ensure(brain)
         live = bool(self._dispatcher_task and not self._dispatcher_task.done())
-        busy = sum(1 for tid, w in self._workers.items() if self._worker_brains.get(tid) == root and not w.done())
-        return f"{self.store.board_rev(root)}|{int(live)}|{busy}|{int(history_limit)}"
+        busy = sum(
+            1
+            for tid, w in self._workers.items()
+            if self._worker_brains.get(tid) == root and not w.done()
+        )
+        return f'{self.store.board_rev(root)}|{int(live)}|{busy}|{int(history_limit)}'
 
-    def board_view(self, brain: str, history_limit: int = 20, rev: str = "") -> dict:
+    def board_view(self, brain: str, history_limit: int = 20, rev: str = '') -> dict:
         """The Work page's board. `rev` is what the page got last time: when nothing changed the answer is just
         {"unchanged": true}, so an open tab costs two small queries every poll instead of the whole board."""
         root = self._ensure(brain)
         cur = self.board_rev(brain, history_limit)
         if rev and rev == cur:
-            return {"schema": 2, "unchanged": True, "rev": cur}
+            return {'schema': 2, 'unchanged': True, 'rev': cur}
         lists = self.store.board_lists(root, history_limit=history_limit)
         columns = {
             name: []
             for name in (
-                "triage", "todo", "ready", "running", "review", "blocked", "done",
-                "cancelled",
+                'triage',
+                'todo',
+                'ready',
+                'running',
+                'review',
+                'blocked',
+                'done',
+                'cancelled',
             )
         }
-        for task in lists["open"] + lists["history"]:
-            columns.setdefault(task.get("status", "triage"), []).append(self._card(task))
+        for task in lists['open'] + lists['history']:
+            columns.setdefault(task.get('status', 'triage'), []).append(self._card(task))
         # Counts are the real totals: `columns` holds only the newest finished jobs.
-        counts = {status: int(lists["counts"].get(status, 0)) for status in columns}
+        counts = {status: int(lists['counts'].get(status, 0)) for status in columns}
         workers = [
             {
-                "task_id": tid,
-                "worker_id": self._worker_ids.get(tid, ""),
-                "brain_root": self._worker_brains.get(tid, ""),
-                "alive": not worker.done(),
+                'task_id': tid,
+                'worker_id': self._worker_ids.get(tid, ''),
+                'brain_root': self._worker_brains.get(tid, ''),
+                'alive': not worker.done(),
             }
             # list(): /kanban builds this in a worker thread (see kanban_get) while the loop may add or drop a worker.
             for tid, worker in list(self._workers.items())
@@ -2288,229 +2737,300 @@ Return ONLY one line of JSON, no markdown:
         health = self.store.health(root)
         # "Naota is asking you" holds only what the owner alone can move on; every other stopped job sits in
         # "Naota is handling it", which asks nothing of them.
-        stopped = columns["blocked"] + columns["review"]
-        attention = [t for t in stopped if t["waits_for_owner"]]
-        handled = [t for t in stopped if not t["waits_for_owner"]]
-        queue = columns["triage"] + columns["todo"] + columns["ready"]
-        active = columns["running"]
-        history = sorted(columns["done"] + columns["cancelled"],
-                         key=lambda t: -float(t.get("updated_at") or 0))
+        stopped = columns['blocked'] + columns['review']
+        attention = [t for t in stopped if t['waits_for_owner']]
+        handled = [t for t in stopped if not t['waits_for_owner']]
+        queue = columns['triage'] + columns['todo'] + columns['ready']
+        active = columns['running']
+        history = sorted(
+            columns['done'] + columns['cancelled'], key=lambda t: -float(t.get('updated_at') or 0)
+        )
         try:
             hints = self.store.repeat_hints(root)
-        except Exception as e:   # noqa: BLE001 - a hint must never cost the board
-            print(f"[kanban] gợi ý việc lặp lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 - a hint must never cost the board
+            print(f'[kanban] gợi ý việc lặp lỗi: {type(e).__name__}: {e}', file=sys.stderr)
             hints = []
         return {
-            "schema": 2,
-            "rev": cur,
-            "brain_root": root,
-            "orchestration": self.store.board_mode(root),
-            "dispatcher": {
-                "running": bool(self._dispatcher_task and not self._dispatcher_task.done()),
-                "max_workers": self.max_workers,
-                "active_workers": len(workers),
-                "workers": workers,
+            'schema': 2,
+            'rev': cur,
+            'brain_root': root,
+            'orchestration': self.store.board_mode(root),
+            'dispatcher': {
+                'running': bool(self._dispatcher_task and not self._dispatcher_task.done()),
+                'max_workers': self.max_workers,
+                'active_workers': len(workers),
+                'workers': workers,
             },
-            "operations": {
-                "active": active,
-                "attention": attention,
-                "handled": handled,
-                "queue": queue,
-                "history": history,
+            'operations': {
+                'active': active,
+                'attention': attention,
+                'handled': handled,
+                'queue': queue,
+                'history': history,
             },
-            "history_more": lists["history_more"],
-            "hints": hints,
-            "columns": columns,
-            "counts": counts,
-            "completed_24h": health["completed_24h"],
-            "running": bool(workers),
+            'history_more': lists['history_more'],
+            'hints': hints,
+            'columns': columns,
+            'counts': counts,
+            'completed_24h': health['completed_24h'],
+            'running': bool(workers),
         }
 
-    async def cancel(self, task_id: str, brain: str = "", reason: str = "", by: str = "owner") -> dict:
+    async def cancel(
+        self, task_id: str, brain: str = '', reason: str = '', by: str = 'owner'
+    ) -> dict:
         """Cancel a job: a running one has its worker stopped (the worker records `cancelled` as it stops), any other
         is moved to `cancelled`. One path for the Tasks page (`POST /kanban/task/cancel`) and `naota_task`
         op=cancel. `brain` empty skips the brain check. `reason` and `by` only extend the cancel line in the job's log
         (and a stopped job's reason); without them the line is exactly the page's.
         Errors carry `code`: "not_found", "finished" (done, cancelled or archived) or "refused"."""
         task = await asyncio.to_thread(self.store.get_task, task_id)
-        if not task or (brain and task.get("brain_root") != self._ensure(brain)):
-            return {"ok": False, "code": "not_found", "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
-        status = str(task.get("status") or "")
+        if not task or (brain and task.get('brain_root') != self._ensure(brain)):
+            return {
+                'ok': False,
+                'code': 'not_found',
+                'error': localefmt.chu('Không tìm thấy việc', 'Job not found'),
+            }
+        status = str(task.get('status') or '')
         if status in task_store.TERMINAL_STATUS:
-            return {"ok": False, "code": "finished", "status": status,
-                    "error": localefmt.chu("Việc đã kết thúc, không còn gì để huỷ",
-                                           "The job has already ended; there is nothing to cancel")}
-        suffix = ("" if by == "owner" else f" ({by})") + (f": {reason.strip()[:300]}" if reason.strip() else "")
+            return {
+                'ok': False,
+                'code': 'finished',
+                'status': status,
+                'error': localefmt.chu(
+                    'Việc đã kết thúc, không còn gì để huỷ',
+                    'The job has already ended; there is nothing to cancel',
+                ),
+            }
+        suffix = ('' if by == 'owner' else f' ({by})') + (
+            f': {reason.strip()[:300]}' if reason.strip() else ''
+        )
         worker = self._workers.get(task_id)
         stopped = bool(worker and not worker.done())
         if stopped:
             if suffix:
-                self._cancel_reasons[task_id] = "worker cancelled" + suffix
-            cancel_all(f"dispatch:{task_id}")
+                self._cancel_reasons[task_id] = 'worker cancelled' + suffix
+            cancel_all(f'dispatch:{task_id}')
             worker.cancel()
-        elif not await asyncio.to_thread(self.store.move, task_id, "cancelled", "operator cancel" + suffix):
-            return {"ok": False, "code": "refused", "error": localefmt.chu("không thể huỷ", "cannot cancel")}
-        await self._asnapshot(str(task.get("brain_root") or ""))
-        return {"ok": True, "cancelled": True, "stopped": stopped}
+        elif not await asyncio.to_thread(
+            self.store.move, task_id, 'cancelled', 'operator cancel' + suffix
+        ):
+            return {
+                'ok': False,
+                'code': 'refused',
+                'error': localefmt.chu('không thể huỷ', 'cannot cancel'),
+            }
+        await self._asnapshot(str(task.get('brain_root') or ''))
+        return {'ok': True, 'cancelled': True, 'stopped': stopped}
 
-    async def followup(self, task_id: str, text: str, brain: str = "", by: str = "owner") -> dict:
+    async def followup(self, task_id: str, text: str, brain: str = '', by: str = 'owner') -> dict:
         """The owner's extra instruction for a job that is stopped, waiting or finished: it goes back to the queue
         and the next run reads the note on top of its last report (store.followup)."""
         task = await asyncio.to_thread(self.store.get_task, task_id)
-        if not task or (brain and task.get("brain_root") != self._ensure(brain)):
-            return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
+        if not task or (brain and task.get('brain_root') != self._ensure(brain)):
+            return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
         done, err = await asyncio.to_thread(self.store.followup, task_id, text, by=by)
         if not done:
-            return {"ok": False, "error": {
-                "empty": localefmt.chu("Lời nhắn đang trống", "The message is empty"),
-                "running": localefmt.chu("Việc đang chạy, đợi chạy xong rồi nhắn thêm",
-                                         "The job is running; send the note once it ends"),
-                "waiting": localefmt.chu("Việc đang chờ câu trả lời: trả lời ở ô câu hỏi",
-                                         "The job is waiting for an answer: use the question box"),
-            }.get(err, localefmt.chu("Không tìm thấy việc", "Job not found"))}
-        await self._asnapshot(str(done["brain_root"]))
+            return {
+                'ok': False,
+                'error': {
+                    'empty': localefmt.chu('Lời nhắn đang trống', 'The message is empty'),
+                    'running': localefmt.chu(
+                        'Việc đang chạy, đợi chạy xong rồi nhắn thêm',
+                        'The job is running; send the note once it ends',
+                    ),
+                    'waiting': localefmt.chu(
+                        'Việc đang chờ câu trả lời: trả lời ở ô câu hỏi',
+                        'The job is waiting for an answer: use the question box',
+                    ),
+                }.get(err, localefmt.chu('Không tìm thấy việc', 'Job not found')),
+            }
+        await self._asnapshot(str(done['brain_root']))
         self.wake()
-        return {"ok": True, "status": done["status"],
-                "orchestration": await asyncio.to_thread(self.store.board_mode, str(done["brain_root"]))}
+        return {
+            'ok': True,
+            'status': done['status'],
+            'orchestration': await asyncio.to_thread(
+                self.store.board_mode, str(done['brain_root'])
+            ),
+        }
 
-    async def verify(self, task_id: str, brain: str = "") -> dict:
+    async def verify(self, task_id: str, brain: str = '') -> dict:
         """Check a finished job against its completion criteria again, for a job marked done without being checked
         (the checker could not run the first time). Runs in the background; the card shows the outcome."""
         task = await asyncio.to_thread(self.store.get_task, task_id)
-        if not task or (brain and task.get("brain_root") != self._ensure(brain)):
-            return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
-        if task.get("status") not in ("done", "review"):
-            return {"ok": False, "error": localefmt.chu("Chỉ kiểm lại được việc đã xong",
-                                                        "Only a finished job can be checked again")}
-        meta_v = task.get("metadata") or {}
-        if not (meta_v.get("acceptance") or meta_v.get(FIXED_ACCEPTANCE) or []):
-            return {"ok": False, "error": localefmt.chu("Việc này không có điều kiện hoàn thành để kiểm",
-                                                        "This job has no completion criteria to check")}
+        if not task or (brain and task.get('brain_root') != self._ensure(brain)):
+            return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
+        if task.get('status') not in ('done', 'review'):
+            return {
+                'ok': False,
+                'error': localefmt.chu(
+                    'Chỉ kiểm lại được việc đã xong', 'Only a finished job can be checked again'
+                ),
+            }
+        meta_v = task.get('metadata') or {}
+        if not (meta_v.get('acceptance') or meta_v.get(FIXED_ACCEPTANCE) or []):
+            return {
+                'ok': False,
+                'error': localefmt.chu(
+                    'Việc này không có điều kiện hoàn thành để kiểm',
+                    'This job has no completion criteria to check',
+                ),
+            }
         # A check left at "checking" by a restart is not running: only a check alive in this process blocks a new one.
         if task_id in self._verifying:
-            return {"ok": True, "started": False}
-        await asyncio.to_thread(self.store.set_acceptance, task_id, "checking")
+            return {'ok': True, 'started': False}
+        await asyncio.to_thread(self.store.set_acceptance, task_id, 'checking')
         self._verifying.add(task_id)
 
         async def run():
             try:
                 full = await asyncio.to_thread(self.store.get_task, task_id) or task
-                passed, why, how = await self._check_acceptance(full, str(full.get("result") or ""))
-                state = ("ai" if passed else "failed") if how == "ai" else (
-                    "failed" if not passed else "unverified")
-                await asyncio.to_thread(self.store.set_acceptance, task_id, state, why,
-                                        handoff=why.splitlines() if passed and why else None)
-            except Exception as e:   # noqa: BLE001
-                print(f"[kanban] kiểm lại {task_id} lỗi: {type(e).__name__}: {e}", file=sys.stderr)
-                await asyncio.to_thread(self.store.set_acceptance, task_id, "unverified")
+                passed, why, how = await self._check_acceptance(full, str(full.get('result') or ''))
+                state = (
+                    ('ai' if passed else 'failed')
+                    if how == 'ai'
+                    else ('failed' if not passed else 'unverified')
+                )
+                await asyncio.to_thread(
+                    self.store.set_acceptance,
+                    task_id,
+                    state,
+                    why,
+                    handoff=why.splitlines() if passed and why else None,
+                )
+            except Exception as e:  # noqa: BLE001
+                print(f'[kanban] kiểm lại {task_id} lỗi: {type(e).__name__}: {e}', file=sys.stderr)
+                await asyncio.to_thread(self.store.set_acceptance, task_id, 'unverified')
             finally:
                 self._verifying.discard(task_id)
-                await self._asnapshot(str(task.get("brain_root") or ""))
+                await self._asnapshot(str(task.get('brain_root') or ''))
 
-        job = asyncio.create_task(run(), name=f"naota-verify-{task_id}")
-        self._verify_jobs.add(job)                      # a bare create_task can be garbage-collected mid-run
+        job = asyncio.create_task(run(), name=f'naota-verify-{task_id}')
+        self._verify_jobs.add(job)  # a bare create_task can be garbage-collected mid-run
         job.add_done_callback(self._verify_jobs.discard)
-        return {"ok": True, "started": True}
+        return {'ok': True, 'started': True}
 
-    async def answer(self, task_id: str, text: str, brain: str = "", by: str = "owner") -> dict:
+    async def answer(self, task_id: str, text: str, brain: str = '', by: str = 'owner') -> dict:
         """Chủ trả lời câu hỏi của một việc đang chờ: việc về hàng đợi và chạy tiếp với câu trả lời.
 
         Một cửa cho cả trang Việc (`POST /kanban/task/answer`) lẫn tool `naota_task` op=answer,
         nên chat web, Telegram hay Zalo đi cùng một đường. `brain` rỗng thì không kiểm brain
         (tool đã tự kiểm theo vault của nó)."""
         task = await asyncio.to_thread(self.store.get_task, task_id)
-        if not task or (brain and task.get("brain_root") != self._ensure(brain)):
-            return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
-        if (task.get("metadata") or {}).get("once_pending") and str(text or "").strip() \
-                and task.get("status") == "blocked":
+        if not task or (brain and task.get('brain_root') != self._ensure(brain)):
+            return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
+        if (
+            (task.get('metadata') or {}).get('once_pending')
+            and str(text or '').strip()
+            and task.get('status') == 'blocked'
+        ):
             # Câu hỏi "đã gửi chưa": chốt sổ trước khi việc chạy lại. Chỉ câu mở đầu bằng ý
             # "chưa / làm lại" mới cho làm lại; còn lại coi như đã làm, để không gửi trùng.
-            once_ledger.resolve(f"kanban:{task_id}", done=not once_ledger.answer_means_redo(text))
+            once_ledger.resolve(f'kanban:{task_id}', done=not once_ledger.answer_means_redo(text))
         done, err = await asyncio.to_thread(self.store.answer, task_id, text, by=by)
         if not done:
-            return {"ok": False, "error": {
-                "empty": localefmt.chu("Câu trả lời đang trống", "The answer is empty"),
-                "not_waiting": localefmt.chu("Việc này không còn chờ câu trả lời",
-                                             "This job is no longer waiting for an answer"),
-            }.get(err, localefmt.chu("Không tìm thấy việc", "Job not found"))}
-        await self._asnapshot(str(done["brain_root"]))
+            return {
+                'ok': False,
+                'error': {
+                    'empty': localefmt.chu('Câu trả lời đang trống', 'The answer is empty'),
+                    'not_waiting': localefmt.chu(
+                        'Việc này không còn chờ câu trả lời',
+                        'This job is no longer waiting for an answer',
+                    ),
+                }.get(err, localefmt.chu('Không tìm thấy việc', 'Job not found')),
+            }
+        await self._asnapshot(str(done['brain_root']))
         self.wake()
-        return {"ok": True, "status": done["status"],
-                "orchestration": await asyncio.to_thread(self.store.board_mode, str(done["brain_root"]))}
+        return {
+            'ok': True,
+            'status': done['status'],
+            'orchestration': await asyncio.to_thread(
+                self.store.board_mode, str(done['brain_root'])
+            ),
+        }
 
     def _make_router(self) -> APIRouter:
         router = APIRouter()
 
-        @router.post("/kanban/task/answer")
-        async def kanban_answer(
-            id: str = Form(...), answer: str = Form(""), brain: str = Form("")
-        ):
+        @router.post('/kanban/task/answer')
+        async def kanban_answer(id: str = Form(...), answer: str = Form(''), brain: str = Form('')):
             # `brain` rỗng: thẻ câu hỏi trong khung chat không biết brain, mã việc đã đủ định danh.
             return await self.answer(id, answer, brain=brain)
 
-        @router.get("/kanban")
-        async def kanban_get(brain: str = Query("brain"), rev: str = Query(""), history: int = Query(20)):
+        @router.get('/kanban')
+        async def kanban_get(
+            brain: str = Query('brain'), rev: str = Query(''), history: int = Query(20)
+        ):
             # Performance: the board is several SQLite reads behind the task store's lock. On the event loop
             # that froze every other request (a chat open, a page switch) whenever a worker held the lock.
             return await asyncio.to_thread(self.board_view, brain, history_limit=history, rev=rev)
 
-        @router.post("/kanban/task/followup")
-        async def kanban_followup(id: str = Form(...), text: str = Form(""), brain: str = Form("")):
+        @router.post('/kanban/task/followup')
+        async def kanban_followup(id: str = Form(...), text: str = Form(''), brain: str = Form('')):
             return await self.followup(id, text, brain=brain)
 
-        @router.post("/kanban/task/acceptance")
-        async def kanban_acceptance(id: str = Form(...), decision: str = Form(""), brain: str = Form("brain"),
-                                    note: str = Form("")):
+        @router.post('/kanban/task/acceptance')
+        async def kanban_acceptance(
+            id: str = Form(...),
+            decision: str = Form(''),
+            brain: str = Form('brain'),
+            note: str = Form(''),
+        ):
             # `note` (fix only): one line on what to change, from the Needs you card of an assistant's Jobs tab.
             return await self.resolve_acceptance(id, decision, brain=brain, note=note[:2000])
 
-        @router.post("/kanban/task/verify")
-        async def kanban_verify(id: str = Form(...), brain: str = Form("brain")):
+        @router.post('/kanban/task/verify')
+        async def kanban_verify(id: str = Form(...), brain: str = Form('brain')):
             return await self.verify(id, brain=brain)
 
-        @router.post("/kanban/hint/dismiss")
-        async def kanban_hint_dismiss(key: str = Form(...), brain: str = Form("brain")):
+        @router.post('/kanban/hint/dismiss')
+        async def kanban_hint_dismiss(key: str = Form(...), brain: str = Form('brain')):
             await asyncio.to_thread(self.store.dismiss_hint, self._ensure(brain), key)
-            return {"ok": True}
+            return {'ok': True}
 
-        @router.get("/kanban/health")
-        async def kanban_health(brain: str = Query("brain")):
+        @router.get('/kanban/health')
+        async def kanban_health(brain: str = Query('brain')):
             view = self.board_view(brain)
             return {
-                "orchestration": view["orchestration"],
-                "dispatcher": view["dispatcher"],
-                "counts": view["counts"],
-                "completed_24h": view["completed_24h"],
+                'orchestration': view['orchestration'],
+                'dispatcher': view['dispatcher'],
+                'counts': view['counts'],
+                'completed_24h': view['completed_24h'],
             }
 
-        @router.get("/kanban/task/show")
-        async def kanban_show(id: str = Query(...), brain: str = Query("brain")):
+        @router.get('/kanban/task/show')
+        async def kanban_show(id: str = Query(...), brain: str = Query('brain')):
             root = self._ensure(brain)
             task = await asyncio.to_thread(self.store.get_task, id)
-            if not task or task.get("brain_root") != root:
-                return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
+            if not task or task.get('brain_root') != root:
+                return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
             return {
-                "ok": True,
-                "task": {**task, "calm": self._calm(task), "waits_for_owner": TaskStore.waits_for_owner(task)},
-                "events": await asyncio.to_thread(self.store.list_events, id, 100),
-                "runs": await asyncio.to_thread(self.store.list_runs, id, 20),
+                'ok': True,
+                'task': {
+                    **task,
+                    'calm': self._calm(task),
+                    'waits_for_owner': TaskStore.waits_for_owner(task),
+                },
+                'events': await asyncio.to_thread(self.store.list_events, id, 100),
+                'runs': await asyncio.to_thread(self.store.list_runs, id, 20),
             }
 
-        @router.post("/kanban/task")
+        @router.post('/kanban/task')
         async def kanban_add(
             title: str = Form(...),
-            intent: str = Form(""),
-            route: str = Form("auto"),
-            priority: str = Form("2"),
-            deps: str = Form(""),
-            needs_approval: str = Form("0"),
-            chat_id: str = Form(""),
-            brain: str = Form("brain"),
-            capability: str = Form("auto"),
-            execution_mode: str = Form("auto"),
-            idempotency_key: str = Form(""),
+            intent: str = Form(''),
+            route: str = Form('auto'),
+            priority: str = Form('2'),
+            deps: str = Form(''),
+            needs_approval: str = Form('0'),
+            chat_id: str = Form(''),
+            brain: str = Form('brain'),
+            capability: str = Form('auto'),
+            execution_mode: str = Form('auto'),
+            idempotency_key: str = Form(''),
         ):
-            dep_list = [d.strip() for d in (deps or "").split(",") if d.strip()]
+            dep_list = [d.strip() for d in (deps or '').split(',') if d.strip()]
             try:
                 value = int(priority)
             except ValueError:
@@ -2519,51 +3039,62 @@ Return ONLY one line of JSON, no markdown:
                 brain,
                 title,
                 intent or title,
-                route or "auto",
+                route or 'auto',
                 value,
                 dep_list,
-                needs_approval in ("1", "true", "True", "on"),
-                "user",
+                needs_approval in ('1', 'true', 'True', 'on'),
+                'user',
                 chat_id,
                 capability,
                 execution_mode,
                 idempotency_key,
             )
-            return {"ok": True, "id": tid}
+            return {'ok': True, 'id': tid}
 
-        @router.post("/kanban/task/move")
+        @router.post('/kanban/task/move')
         async def kanban_move(
             id: str = Form(...),
             status: str = Form(...),
-            brain: str = Form("brain"),
+            brain: str = Form('brain'),
         ):
             root = self._ensure(brain)
             task = await asyncio.to_thread(self.store.get_task, id)
-            if not task or task.get("brain_root") != root:
-                return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
+            if not task or task.get('brain_root') != root:
+                return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
             if status not in VALID_STATUS:
-                return {"ok": False, "error": localefmt.chu("status không hợp lệ", "invalid status")}
+                return {
+                    'ok': False,
+                    'error': localefmt.chu('status không hợp lệ', 'invalid status'),
+                }
             if not await asyncio.to_thread(self.store.move, id, status):
-                return {"ok": False, "error": localefmt.chu("không thể chuyển task đang chạy", "cannot move a running task")}
+                return {
+                    'ok': False,
+                    'error': localefmt.chu(
+                        'không thể chuyển task đang chạy', 'cannot move a running task'
+                    ),
+                }
             await self._asnapshot(root)
             self.wake()
-            return {"ok": True, "status": status}
+            return {'ok': True, 'status': status}
 
-        @router.post("/kanban/task/delete")
-        async def kanban_delete(
-            id: str = Form(...), brain: str = Form("brain")
-        ):
+        @router.post('/kanban/task/delete')
+        async def kanban_delete(id: str = Form(...), brain: str = Form('brain')):
             root = self._ensure(brain)
             task = await asyncio.to_thread(self.store.get_task, id)
-            if not task or task.get("brain_root") != root:
-                return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
-            if not await asyncio.to_thread(self.store.move, id, "archived", "operator archive"):
-                return {"ok": False, "error": localefmt.chu("không thể archive task đang chạy", "cannot archive a running task")}
+            if not task or task.get('brain_root') != root:
+                return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
+            if not await asyncio.to_thread(self.store.move, id, 'archived', 'operator archive'):
+                return {
+                    'ok': False,
+                    'error': localefmt.chu(
+                        'không thể archive task đang chạy', 'cannot archive a running task'
+                    ),
+                }
             await self._asnapshot(root)
-            return {"ok": True, "archived": True}
+            return {'ok': True, 'archived': True}
 
-        @router.post("/kanban/task/grant")
-        async def kanban_grant(id: str = Form(...), brain: str = Form("brain")):
+        @router.post('/kanban/task/grant')
+        async def kanban_grant(id: str = Form(...), brain: str = Form('brain')):
             """Chủ CẤP TOÀN QUYỀN cho đúng một việc rồi cho nó chạy lại.
 
             Nửa còn thiếu của thiết kế cũ: prompt của specifier dặn thẳng là việc cần thao tác
@@ -2578,19 +3109,34 @@ Return ONLY one line of JSON, no markdown:
             """
             root = self._ensure(brain)
             task = await asyncio.to_thread(self.store.get_task, id)
-            if not task or task.get("brain_root") != root:
-                return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
-            if str(task.get("block_kind") or "") != "capability":
-                return {"ok": False, "error": localefmt.chu("việc này không bị chặn vì thiếu quyền", "this job is not blocked for lack of permission")}
+            if not task or task.get('brain_root') != root:
+                return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
+            if str(task.get('block_kind') or '') != 'capability':
+                return {
+                    'ok': False,
+                    'error': localefmt.chu(
+                        'việc này không bị chặn vì thiếu quyền',
+                        'this job is not blocked for lack of permission',
+                    ),
+                }
             if not await asyncio.to_thread(self.store.grant_full, id):
-                return {"ok": False, "error": localefmt.chu("không cấp quyền được cho task đang chạy", "cannot grant permission to a running task")}
+                return {
+                    'ok': False,
+                    'error': localefmt.chu(
+                        'không cấp quyền được cho task đang chạy',
+                        'cannot grant permission to a running task',
+                    ),
+                }
             await self._asnapshot(root)
             self.wake()
-            return {"ok": True, "execution_mode": "full",
-                    "orchestration": await asyncio.to_thread(self.store.board_mode, root)}
+            return {
+                'ok': True,
+                'execution_mode': 'full',
+                'orchestration': await asyncio.to_thread(self.store.board_mode, root),
+            }
 
-        @router.post("/kanban/panel/clear")
-        async def kanban_panel_clear(panel: str = Form(...), brain: str = Form("brain")):
+        @router.post('/kanban/panel/clear')
+        async def kanban_panel_clear(panel: str = Form(...), brain: str = Form('brain')):
             """Nút "Xoá tất cả" của một khu trên bảng Việc.
 
             Hai khu, hai cách dọn khác nhau vì hai loại việc khác nhau:
@@ -2600,122 +3146,139 @@ Return ONLY one line of JSON, no markdown:
                 lại, giữ bản ghi chết trong kho không đổi lấy được gì.
             """
             root = self._ensure(brain)
-            khu = str(panel or "").strip().lower()
-            if khu == "attention":
+            khu = str(panel or '').strip().lower()
+            if khu == 'attention':
                 removed = await asyncio.to_thread(self.store.archive_attention, root, owner=True)
-            elif khu == "handled":
+            elif khu == 'handled':
                 removed = await asyncio.to_thread(self.store.archive_attention, root, owner=False)
-            elif khu == "history":
-                removed = await asyncio.to_thread(self.store.purge_terminal, root, statuses=("archived", "cancelled", "done"))
+            elif khu == 'history':
+                removed = await asyncio.to_thread(
+                    self.store.purge_terminal, root, statuses=('archived', 'cancelled', 'done')
+                )
             else:
-                return {"ok": False, "error": localefmt.chu("panel phải là 'attention', 'handled' hoặc 'history'", "panel must be 'attention', 'handled' or 'history'")}
+                return {
+                    'ok': False,
+                    'error': localefmt.chu(
+                        "panel phải là 'attention', 'handled' hoặc 'history'",
+                        "panel must be 'attention', 'handled' or 'history'",
+                    ),
+                }
             await self._asnapshot(root)
-            return {"ok": True, "removed": removed}
+            return {'ok': True, 'removed': removed}
 
-        @router.post("/kanban/purge")
-        async def kanban_purge(
-            brain: str = Form("brain"), include_done: str = Form("0")
-        ):
+        @router.post('/kanban/purge')
+        async def kanban_purge(brain: str = Form('brain'), include_done: str = Form('0')):
             """Dọn sạch việc đã kết thúc khỏi bảng. Mặc định chỉ archived + cancelled;
             include_done=1 mới đụng tới done (lịch sử việc làm được)."""
             root = self._ensure(brain)
-            statuses = ("archived", "cancelled")
-            if str(include_done).strip() in ("1", "true", "True"):
-                statuses = statuses + ("done",)
+            statuses = ('archived', 'cancelled')
+            if str(include_done).strip() in ('1', 'true', 'True'):
+                statuses = statuses + ('done',)
             removed = await asyncio.to_thread(self.store.purge_terminal, root, statuses=statuses)
             await self._asnapshot(root)
-            return {"ok": True, "removed": removed}
+            return {'ok': True, 'removed': removed}
 
-        @router.post("/kanban/clear")
-        async def kanban_clear(brain: str = Form("brain")):
+        @router.post('/kanban/clear')
+        async def kanban_clear(brain: str = Form('brain')):
             """Xoá TRẮNG bảng (trừ việc đang chạy). Dứt khoát, không hoàn tác được."""
             root = self._ensure(brain)
             removed = await asyncio.to_thread(self.store.clear_board, root)
             await self._asnapshot(root)
-            return {"ok": True, "removed": removed}
+            return {'ok': True, 'removed': removed}
 
-        @router.post("/kanban/orchestration")
-        async def kanban_orchestration(
-            mode: str = Form(...), brain: str = Form("brain")
-        ):
-            if mode not in ("off", "manual", "auto"):
-                return {"ok": False, "error": localefmt.chu("mode không hợp lệ", "invalid mode")}
+        @router.post('/kanban/orchestration')
+        async def kanban_orchestration(mode: str = Form(...), brain: str = Form('brain')):
+            if mode not in ('off', 'manual', 'auto'):
+                return {'ok': False, 'error': localefmt.chu('mode không hợp lệ', 'invalid mode')}
             root = self._ensure(brain)
             await asyncio.to_thread(self.store.set_orchestration, root, mode)
             await self._asnapshot(root)
             self.wake()
-            return {"ok": True, "orchestration": mode}
+            return {'ok': True, 'orchestration': mode}
 
-        @router.post("/kanban/nudge")
-        async def kanban_nudge(brain: str = Form("brain")):
+        @router.post('/kanban/nudge')
+        async def kanban_nudge(brain: str = Form('brain')):
             active = set(self._worker_ids.values())
 
             def _scan():
                 root = self._ensure(brain)
                 self._housekeep(root, active)
                 return self.store.next_candidate(root)
+
             candidate = await asyncio.to_thread(_scan)
             if not candidate:
-                return {"ok": True, "started": False, "note": localefmt.chu("không có task sẵn sàng", "no task is ready")}
-            started = await self._claim_and_spawn(candidate["id"])
-            return {"ok": True, "started": started, "id": candidate["id"]}
+                return {
+                    'ok': True,
+                    'started': False,
+                    'note': localefmt.chu('không có task sẵn sàng', 'no task is ready'),
+                }
+            started = await self._claim_and_spawn(candidate['id'])
+            return {'ok': True, 'started': started, 'id': candidate['id']}
 
-        @router.post("/kanban/run")
-        async def kanban_run_one(
-            id: str = Form(...), brain: str = Form("brain")
-        ):
+        @router.post('/kanban/run')
+        async def kanban_run_one(id: str = Form(...), brain: str = Form('brain')):
             root = self._ensure(brain)
             task = await asyncio.to_thread(self.store.get_task, id)
-            if not task or task.get("brain_root") != root:
-                return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
-            if task.get("status") not in ("triage", "ready"):
-                if not await asyncio.to_thread(self.store.move, id, "ready", "operator run"):
-                    return {"ok": False, "error": localefmt.chu("task đang chạy", "task is running")}
+            if not task or task.get('brain_root') != root:
+                return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
+            if task.get('status') not in ('triage', 'ready'):
+                if not await asyncio.to_thread(self.store.move, id, 'ready', 'operator run'):
+                    return {
+                        'ok': False,
+                        'error': localefmt.chu('task đang chạy', 'task is running'),
+                    }
             started = await self._claim_and_spawn(id)
             if not started:
                 # mỗi trợ lý chạy một việc giao trực tiếp một lúc; nói rõ vì sao chưa chạy thay vì ok:false trơn.
-                busy = bool(_agent_prefix(task.get("idempotency_key")))
-                return {"ok": False, "started": False, "id": id, "error": localefmt.chu(
-                    "Chưa chạy ngay được: trợ lý này đang làm một việc khác, việc sẽ tự chạy khi xong" if busy
-                    else "Chưa chạy ngay được: hàng việc đang đầy, việc sẽ tự chạy khi có chỗ",
-                    "Could not start now: this assistant is already running a job; it will start when that one ends" if busy
-                    else "Could not start now: the job queue is full; it will start when a slot frees up")}
-            return {"ok": started, "started": started, "id": id}
+                busy = bool(_agent_prefix(task.get('idempotency_key')))
+                return {
+                    'ok': False,
+                    'started': False,
+                    'id': id,
+                    'error': localefmt.chu(
+                        'Chưa chạy ngay được: trợ lý này đang làm một việc khác, việc sẽ tự chạy khi xong'
+                        if busy
+                        else 'Chưa chạy ngay được: hàng việc đang đầy, việc sẽ tự chạy khi có chỗ',
+                        'Could not start now: this assistant is already running a job; it will start when that one ends'
+                        if busy
+                        else 'Could not start now: the job queue is full; it will start when a slot frees up',
+                    ),
+                }
+            return {'ok': started, 'started': started, 'id': id}
 
-        @router.post("/kanban/task/retry")
-        async def kanban_retry(
-            id: str = Form(...), brain: str = Form("brain")
-        ):
+        @router.post('/kanban/task/retry')
+        async def kanban_retry(id: str = Form(...), brain: str = Form('brain')):
             root = self._ensure(brain)
             task = await asyncio.to_thread(self.store.get_task, id)
-            if not task or task.get("brain_root") != root:
-                return {"ok": False, "error": localefmt.chu("Không tìm thấy việc", "Job not found")}
-            if not await asyncio.to_thread(self.store.move, id, "ready", "operator retry"):
-                return {"ok": False, "error": localefmt.chu("task đang chạy", "task is running")}
+            if not task or task.get('brain_root') != root:
+                return {'ok': False, 'error': localefmt.chu('Không tìm thấy việc', 'Job not found')}
+            if not await asyncio.to_thread(self.store.move, id, 'ready', 'operator retry'):
+                return {'ok': False, 'error': localefmt.chu('task đang chạy', 'task is running')}
             await self._asnapshot(root)
             self.wake()
-            return {"ok": True, "status": "ready",
-                    "orchestration": await asyncio.to_thread(self.store.board_mode, root)}
+            return {
+                'ok': True,
+                'status': 'ready',
+                'orchestration': await asyncio.to_thread(self.store.board_mode, root),
+            }
 
-        @router.post("/kanban/task/cancel")
-        async def kanban_cancel(
-            id: str = Form(...), brain: str = Form("brain")
-        ):
-            return await self.cancel(id, brain=brain or "brain")
+        @router.post('/kanban/task/cancel')
+        async def kanban_cancel(id: str = Form(...), brain: str = Form('brain')):
+            return await self.cancel(id, brain=brain or 'brain')
 
-        @router.post("/kanban/stop")
-        async def kanban_stop(brain: str = Form("brain")):
+        @router.post('/kanban/stop')
+        async def kanban_stop(brain: str = Form('brain')):
             root = self._ensure(brain)
-            await asyncio.to_thread(self.store.set_orchestration, root, "off")
+            await asyncio.to_thread(self.store.set_orchestration, root, 'off')
             cancelled = 0
             for tid, worker in list(self._workers.items()):
                 if self._worker_brains.get(tid) != root or worker.done():
                     continue
-                cancel_all(f"dispatch:{tid}")
+                cancel_all(f'dispatch:{tid}')
                 worker.cancel()
                 cancelled += 1
             await self._asnapshot(root)
-            return {"ok": True, "orchestration": "off", "cancelled": cancelled}
+            return {'ok': True, 'orchestration': 'off', 'cancelled': cancelled}
 
         return router
 
@@ -2727,10 +3290,10 @@ Return ONLY one line of JSON, no markdown:
 # đăng nhập, và cách duy nhất để mở là thêm nó vào `_AUTH_LOCAL_EXACT` (danh sách miễn auth cho
 # localhost). Làm vậy nghĩa là BẤT KỲ tiến trình nào trên cùng máy chủ cũng giao được việc cho
 # Naota mà không cần credential - một lỗ hổng thật, chỉ để tránh ba dòng code này.
-_FEATURE: Optional["TasksFeature"] = None
+_FEATURE: Optional['TasksFeature'] = None
 
 
-def current() -> Optional["TasksFeature"]:
+def current() -> Optional['TasksFeature']:
     """Hàng đợi đang chạy, hoặc None nếu chưa register (test nạp lẻ module này)."""
     return _FEATURE
 

@@ -19,40 +19,52 @@
 // Các lớp vẽ bằng canvas (starfield, knowledge graph) KHÔNG đọc được biến CSS,
 // nên chúng nghe sự kiện "naota-theme-change" rồi tự vẽ lại bằng bảng màu tương ứng.
 (function () {
-  var KEY = "naota.theme";
-  var KEY_SCHED = "naota.theme.schedule";
-  var DEFAULT_SCHED = { light: "06:00", dark: "18:00" };
+  var KEY = 'naota.theme';
+  var KEY_SCHED = 'naota.theme.schedule';
+  var DEFAULT_SCHED = { light: '06:00', dark: '18:00' };
   var root = document.documentElement;
 
   function read(k) {
-    try { return localStorage.getItem(k) || ""; } catch (e) { return ""; }
+    try {
+      return localStorage.getItem(k) || '';
+    } catch (e) {
+      return '';
+    }
   }
   function write(k, v) {
-    try { localStorage.setItem(k, v); } catch (e) {}
+    try {
+      localStorage.setItem(k, v);
+    } catch (e) {}
   }
 
   // "HH:MM" -> phút trong ngày; sai khuôn thì -1 để bên gọi rơi về mặc định.
   function toMin(s) {
-    var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || "").trim());
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim());
     if (!m) return -1;
-    var h = +m[1], mi = +m[2];
+    var h = +m[1],
+      mi = +m[2];
     if (h > 23 || mi > 59) return -1;
     return h * 60 + mi;
   }
-  function pad(n) { return (n < 10 ? "0" : "") + n; }
-  function fromMin(n) { return pad(Math.floor(n / 60)) + ":" + pad(n % 60); }
+  function pad(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+  function fromMin(n) {
+    return pad(Math.floor(n / 60)) + ':' + pad(n % 60);
+  }
 
   // NAOTA 1.0.0 (anh Vương thích nền sáng): máy chưa từng chọn dùng tông SÁNG, không còn
   // tự đổi theo giờ. "auto" chỉ chạy khi người dùng tự chọn nó (setMode ghi đúng chữ "auto").
   function mode() {
     var v = read(KEY);
-    if (v === "auto") return "auto";
-    return v === "dark" || v === "dim" ? "dark" : "light";
+    if (v === 'auto') return 'auto';
+    return v === 'dark' || v === 'dim' ? 'dark' : 'light';
   }
 
   function schedule() {
-    var parts = read(KEY_SCHED).split("-");
-    var l = toMin(parts[0]), d = toMin(parts[1]);
+    var parts = read(KEY_SCHED).split('-');
+    var l = toMin(parts[0]),
+      d = toMin(parts[1]);
     if (l < 0 || d < 0) return { light: DEFAULT_SCHED.light, dark: DEFAULT_SCHED.dark };
     return { light: fromMin(l), dark: fromMin(d) };
   }
@@ -60,62 +72,76 @@
   // Khung giờ được phép vắt qua nửa đêm (sáng từ 20:00 tới 04:00 cho người làm ca đêm).
   // Hai mốc trùng nhau thì không có khoảng sáng nào: coi là tối cả ngày.
   function lightAt(date, sched) {
-    var l = toMin(sched.light), d = toMin(sched.dark);
+    var l = toMin(sched.light),
+      d = toMin(sched.dark);
     var n = date.getHours() * 60 + date.getMinutes();
     if (l === d) return false;
-    return l < d ? (n >= l && n < d) : (n >= l || n < d);
+    return l < d ? n >= l && n < d : n >= l || n < d;
   }
 
   function wantLight() {
     var m = mode();
-    if (m === "auto") return lightAt(new Date(), schedule());
-    return m === "light";
+    if (m === 'auto') return lightAt(new Date(), schedule());
+    return m === 'light';
   }
 
-  function isLight() { return root.getAttribute("data-theme") === "light"; }
+  function isLight() {
+    return root.getAttribute('data-theme') === 'light';
+  }
 
   // Màu thanh trình duyệt trên mobile - phải khớp nền header (--bg2) của từng tông.
   function syncMeta(light) {
     var m = document.querySelector('meta[name="theme-color"]');
     if (!m) {
-      m = document.createElement("meta");
-      m.setAttribute("name", "theme-color");
+      m = document.createElement('meta');
+      m.setAttribute('name', 'theme-color');
       document.head.appendChild(m);
     }
-    m.setAttribute("content", light ? "#ffffff" : "#161a21");
+    m.setAttribute('content', light ? '#ffffff' : '#161a21');
   }
 
   function syncButton(light) {
-    var b = document.getElementById("themeToggle");
+    var b = document.getElementById('themeToggle');
     if (!b) return;
-    b.setAttribute("aria-pressed", light ? "true" : "false");
+    b.setAttribute('aria-pressed', light ? 'true' : 'false');
     // Tooltip lấy từ từ điển i18n khi nó đã nạp; chưa nạp (theme.js chạy rất sớm) thì dùng
     // tiếng Anh tại chỗ - cùng nấc suy biến đầu của i18n/index.js - và nghe "naota:i18n" bên
     // dưới để tự sửa lại ngay khi từ điển về. Chữ gốc tiếng Việt nằm ở vi.json, không chép ra đây.
-    var auto = mode() === "auto";
-    var key = auto ? (light ? "top.theme_auto_light" : "top.theme_auto_dark")
-                   : (light ? "top.theme_light" : "top.theme_dark");
+    var auto = mode() === 'auto';
+    var key = auto
+      ? light
+        ? 'top.theme_auto_light'
+        : 'top.theme_auto_dark'
+      : light
+        ? 'top.theme_light'
+        : 'top.theme_dark';
     var txt = window.t ? window.t(key) : key;
     if (txt === key) {
       txt = auto
-        ? (light ? "Auto by time, light now - click to pick dark by hand"
-                 : "Auto by time, dark now - click to pick light by hand")
-        : (light ? "Light theme is on - click to switch to dark"
-                 : "Dark theme is on - click to switch to light");
+        ? light
+          ? 'Auto by time, light now - click to pick dark by hand'
+          : 'Auto by time, dark now - click to pick light by hand'
+        : light
+          ? 'Light theme is on - click to switch to dark'
+          : 'Dark theme is on - click to switch to light';
     }
     b.title = txt;
-    b.setAttribute("aria-label", b.title);
+    b.setAttribute('aria-label', b.title);
   }
-  window.addEventListener("naota:i18n", function () { syncButton(isLight()); });
+  window.addEventListener('naota:i18n', function () {
+    syncButton(isLight());
+  });
 
   function emit(light) {
     try {
-      window.dispatchEvent(new CustomEvent("naota-theme-change", { detail: { light: light, mode: mode() } }));
+      window.dispatchEvent(
+        new CustomEvent('naota-theme-change', { detail: { light: light, mode: mode() } }),
+      );
     } catch (e) {
       // Trình duyệt cũ không có CustomEvent constructor
       try {
-        var ev = document.createEvent("Event");
-        ev.initEvent("naota-theme-change", false, false);
+        var ev = document.createEvent('Event');
+        ev.initEvent('naota-theme-change', false, false);
         window.dispatchEvent(ev);
       } catch (e2) {}
     }
@@ -125,8 +151,8 @@
   // nửa phút, không được bắt đồ thị và linh vật vẽ lại mỗi nửa phút.
   function paint(light, force) {
     var changed = light !== isLight();
-    if (light) root.setAttribute("data-theme", "light");
-    else root.removeAttribute("data-theme");
+    if (light) root.setAttribute('data-theme', 'light');
+    else root.removeAttribute('data-theme');
     syncMeta(light);
     syncButton(light);
     if (changed || force) emit(light);
@@ -134,37 +160,40 @@
 
   // Giữ nguyên chữ ký cũ apply(light, persist): bên ngoài gọi apply là CHỌN TAY.
   function apply(light, persist) {
-    if (persist) write(KEY, light ? "light" : "dark");
+    if (persist) write(KEY, light ? 'light' : 'dark');
     paint(!!light, true);
   }
 
   function setMode(m) {
-    if (m !== "light" && m !== "dark") m = "auto";
+    if (m !== 'light' && m !== 'dark') m = 'auto';
     write(KEY, m);
     paint(wantLight(), true);
   }
 
   function setSchedule(light, dark) {
-    var l = toMin(light), d = toMin(dark);
+    var l = toMin(light),
+      d = toMin(dark);
     if (l < 0 || d < 0) return false;
-    write(KEY_SCHED, fromMin(l) + "-" + fromMin(d));
-    if (mode() === "auto") paint(wantLight(), true);
-    else emit(isLight());                 // trang Cài đặt nghe để vẽ lại dòng trạng thái
+    write(KEY_SCHED, fromMin(l) + '-' + fromMin(d));
+    if (mode() === 'auto') paint(wantLight(), true);
+    else emit(isLight()); // trang Cài đặt nghe để vẽ lại dòng trạng thái
     return true;
   }
 
   // Mốc đổi tông kế tiếp ("HH:MM"), chỉ có nghĩa ở chế độ tự động.
   function nextChange() {
-    if (mode() !== "auto") return "";
+    if (mode() !== 'auto') return '';
     var s = schedule();
-    if (s.light === s.dark) return "";
+    if (s.light === s.dark) return '';
     return isLight() ? s.dark : s.light;
   }
 
   // Bấm nút trên thanh trên cùng: luôn là CHỌN TAY tông còn lại, kể cả khi đang tự động.
   // Muốn quay lại tự động thì vào Cài đặt; nút một chạm mà vòng qua ba chế độ thì người
   // dùng phải bấm hai lần mới ra tông mình muốn.
-  function toggle() { apply(!isLight(), true); }
+  function toggle() {
+    apply(!isLight(), true);
+  }
 
   window.naotaTheme = {
     isLight: isLight,
@@ -178,11 +207,13 @@
     lightAt: lightAt,
     // Đăng ký hàm vẽ lại; gọi luôn một lần để lớp canvas nhận tông hiện tại ngay khi khởi tạo.
     on: function (fn) {
-      if (typeof fn !== "function") return;
-      window.addEventListener("naota-theme-change", function (e) {
+      if (typeof fn !== 'function') return;
+      window.addEventListener('naota-theme-change', function (e) {
         fn(!!(e && e.detail ? e.detail.light : isLight()));
       });
-      try { fn(isLight()); } catch (err) {}
+      try {
+        fn(isLight());
+      } catch (err) {}
     },
   };
 
@@ -190,28 +221,28 @@
   // canh đúng mốc thì gọn hơn nhưng bị trình duyệt hoãn khi máy ngủ hay tab chạy nền, nên
   // mở laptop lúc 19:00 sẽ vẫn sáng tới khi hẹn giờ kịp tỉnh. Kiểm tra này chỉ là so hai số.
   function tick() {
-    if (mode() === "auto") paint(wantLight(), false);
+    if (mode() === 'auto') paint(wantLight(), false);
   }
 
   function init() {
-    if (read(KEY) === "dim") write(KEY, "dark");   // quy đổi tông tối-nhạt cũ, chỉ chạy một lần
+    if (read(KEY) === 'dim') write(KEY, 'dark'); // quy đổi tông tối-nhạt cũ, chỉ chạy một lần
     paint(wantLight(), true);
 
-    var b = document.getElementById("themeToggle");
-    if (b) b.addEventListener("click", toggle);
+    var b = document.getElementById('themeToggle');
+    if (b) b.addEventListener('click', toggle);
 
     setInterval(tick, 30000);
-    document.addEventListener("visibilitychange", function () {
+    document.addEventListener('visibilitychange', function () {
       if (!document.hidden) tick();
     });
-    window.addEventListener("focus", tick);
+    window.addEventListener('focus', tick);
 
     // Mở Naota ở nhiều tab: đổi tông hay khung giờ ở tab này thì tab kia đổi theo.
-    window.addEventListener("storage", function (e) {
+    window.addEventListener('storage', function (e) {
       if (e.key === KEY || e.key === KEY_SCHED) paint(wantLight(), true);
     });
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

@@ -30,26 +30,37 @@
  *    mất im lặng. Đây là cái bẫy đã ghi sẵn trong app.js cho #newMsgBtn; giẫm lại thì phí.
  */
 (function () {
-  "use strict";
+  'use strict';
 
-  var TOI_THIEU = 2;        // 1 câu hỏi thì không có gì để "nhảy về" - đừng bày thanh ra
-  var CACH_TOI_DA = 11;     // khoảng cách giữa hai vạch (px) khi còn rộng chỗ
-  var CACH_TOI_THIEU = 4;   // hội thoại dài thì nén lại, dưới mức này vạch dính vào nhau
-  var HEP = 860;            // khớp mốc màn hẹp của trang Trò chuyện (console.js)
-  var DAI_XEM_TRUOC = 70;   // số ký tự hiện trong danh sách
+  var TOI_THIEU = 2; // 1 câu hỏi thì không có gì để "nhảy về" - đừng bày thanh ra
+  var CACH_TOI_DA = 11; // khoảng cách giữa hai vạch (px) khi còn rộng chỗ
+  var CACH_TOI_THIEU = 4; // hội thoại dài thì nén lại, dưới mức này vạch dính vào nhau
+  var HEP = 860; // khớp mốc màn hẹp của trang Trò chuyện (console.js)
+  var DAI_XEM_TRUOC = 70; // số ký tự hiện trong danh sách
 
-  var chatArea = null, boc = null, ray = null, hop = null, tam = null;
-  var moc = [];             // [{el, text}]
-  var vanTruoc = "";        // chữ ký nội dung, để bỏ qua lượt dựng lại không đổi gì
-  var choDung = null, choScroll = 0, choDong = null, choMo = null;
-  var TRE_MO = 260;         // ms dừng chuột trên dải trước khi danh sách mở
+  var chatArea = null,
+    boc = null,
+    ray = null,
+    hop = null,
+    tam = null;
+  var moc = []; // [{el, text}]
+  var vanTruoc = ''; // chữ ký nội dung, để bỏ qua lượt dựng lại không đổi gì
+  var choDung = null,
+    choScroll = 0,
+    choDong = null,
+    choMo = null;
+  var TRE_MO = 260; // ms dừng chuột trên dải trước khi danh sách mở
 
   // Màn hẹp dùng chế độ KHÁC HẲN, không phải dãy vạch thu nhỏ. Dãy vạch sống bằng rê chuột, mà
   // ngón tay không rê được; và một dải chạm sát mép phải thì giành mất cú vuốt để cuộn - hai
   // thứ đó bỏ đi là cả tính năng vô dụng trên điện thoại. Nên ở đây là một nút mở tấm trượt,
   // mỗi dòng đủ to để chạm.
   function hepQua() {
-    try { return window.innerWidth < HEP; } catch (e) { return false; }
+    try {
+      return window.innerWidth < HEP;
+    } catch (e) {
+      return false;
+    }
   }
 
   // Chỗ đứng của nút "≡ n/m" trên điện thoại: hàng nhãn ngay trên khung chat. Ở màn Naota là
@@ -60,26 +71,44 @@
   // the button stands at the end of the partner's name row (.ws-marks-host, workspace.js) instead of over a bubble.
   function choNut() {
     if (!chatArea || !chatArea.closest) return null;
-    var khung = chatArea.closest(".hud-right, .chatpage-main, .ws-main");
-    return khung ? khung.querySelector(".panel-label .panel-acts, .chatpage-bar, .ws-marks-host") : null;
+    var khung = chatArea.closest('.hud-right, .chatpage-main, .ws-main');
+    return khung
+      ? khung.querySelector('.panel-label .panel-acts, .chatpage-bar, .ws-marks-host')
+      : null;
   }
 
   function gonChu(s) {
-    s = String(s == null ? "" : s).replace(/\s+/g, " ").trim();
-    return s.length > DAI_XEM_TRUOC ? s.slice(0, DAI_XEM_TRUOC - 1) + "…" : s;
+    s = String(s == null ? '' : s)
+      .replace(/\s+/g, ' ')
+      .trim();
+    return s.length > DAI_XEM_TRUOC ? s.slice(0, DAI_XEM_TRUOC - 1) + '…' : s;
   }
 
   // Tên của một câu trả lời đã ghim: dòng tiêu đề đầu tiên (# ...), không có thì dòng chữ đầu tiên, bỏ ký hiệu
   // markdown. Đọc markdown gốc (dataset.md) chứ không đọc chữ đã vẽ: bảng, code, ảnh vẽ ra thì dòng đầu là rác.
   function tenTraLoi(el) {
-    var md = el.dataset && el.dataset.md != null ? el.dataset.md : "";
-    if (window.NaotaVisibleMarkdown) { try { md = window.NaotaVisibleMarkdown(md); } catch (e) {} }
-    var dong = String(md || el.textContent || "").split("\n").map(function (x) { return x.trim(); })
-      .filter(function (x) { return x && !/^(```|\||---|!\[)/.test(x); });
-    var tieuDe = dong.filter(function (x) { return /^#{1,6}\s/.test(x); })[0];
-    var t = (tieuDe || dong[0] || "")
-      .replace(/^#{1,6}\s+/, "").replace(/^([-*+]|\d+[.)])\s+/, "")
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]+/g, "");
+    var md = el.dataset && el.dataset.md != null ? el.dataset.md : '';
+    if (window.NaotaVisibleMarkdown) {
+      try {
+        md = window.NaotaVisibleMarkdown(md);
+      } catch (e) {}
+    }
+    var dong = String(md || el.textContent || '')
+      .split('\n')
+      .map(function (x) {
+        return x.trim();
+      })
+      .filter(function (x) {
+        return x && !/^(```|\||---|!\[)/.test(x);
+      });
+    var tieuDe = dong.filter(function (x) {
+      return /^#{1,6}\s/.test(x);
+    })[0];
+    var t = (tieuDe || dong[0] || '')
+      .replace(/^#{1,6}\s+/, '')
+      .replace(/^([-*+]|\d+[.)])\s+/, '')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/[*_`~]+/g, '');
     return gonChu(t);
   }
 
@@ -87,18 +116,18 @@
   function docMoc() {
     var ds = [];
     if (!chatArea) return ds;
-    var els = chatArea.querySelectorAll(".msg-user, .msg-naota[data-pinned]");
+    var els = chatArea.querySelectorAll('.msg-user, .msg-naota[data-pinned]');
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
-      if (el.classList.contains("msg-naota")) {
-        ds.push({ el: el, text: tenTraLoi(el) || window.t("cmark.answer_untitled"), ghim: true });
+      if (el.classList.contains('msg-naota')) {
+        ds.push({ el: el, text: tenTraLoi(el) || window.t('cmark.answer_untitled'), ghim: true });
         continue;
       }
       // dataset.text là nguyên văn user gõ (app.js giữ lại để gửi lại / sửa lại). Rơi về chữ
       // hiện trên bong bóng khi thiếu, vd tin dựng từ đường khác.
       var t = el.dataset && el.dataset.text != null ? el.dataset.text : el.textContent;
       t = gonChu(t);
-      if (!t) t = window.t("cmark.attachment_only");
+      if (!t) t = window.t('cmark.attachment_only');
       ds.push({ el: el, text: t });
     }
     return ds;
@@ -106,8 +135,8 @@
 
   function dungBoc() {
     if (boc) return boc;
-    boc = document.createElement("div");
-    boc.id = "chatMarks";
+    boc = document.createElement('div');
+    boc.id = 'chatMarks';
     // Ruột để veLai() dựng, vì hai chế độ (máy tính / điện thoại) có cấu trúc khác hẳn nhau.
     // Mấy handler dưới đây chỉ có tác dụng ở chế độ máy tính, nhưng gắn một lần ở đây là đủ:
     // chế độ điện thoại không có node nào khớp nên chúng lặng lẽ không làm gì.
@@ -116,17 +145,20 @@
     // không ở riêng thanh: chuột đi từ thanh sang danh sách phải được coi là vẫn ở trong.
     // Mở CÓ TRỄ khi rê chuột: chuột chỉ lướt qua mép phải (đi tới cuối một câu để bôi đen, kéo thanh cuộn) thì
     // danh sách không bung ra che chữ. Dừng trên dải một nhịp ngắn mới là ý muốn mở. Bàn phím (focusin) vẫn mở ngay.
-    boc.addEventListener("mouseenter", henMo);
-    boc.addEventListener("mouseleave", function () { clearTimeout(choMo); dongHop(); });
-    boc.addEventListener("focusin", moHop);
-    boc.addEventListener("focusout", function (e) {
+    boc.addEventListener('mouseenter', henMo);
+    boc.addEventListener('mouseleave', function () {
+      clearTimeout(choMo);
+      dongHop();
+    });
+    boc.addEventListener('focusin', moHop);
+    boc.addEventListener('focusout', function (e) {
       if (!boc.contains(e.relatedTarget)) dongHop();
     });
-    boc.addEventListener("click", function (e) {
-      var n = e.target.closest ? e.target.closest("[data-cm]") : null;
+    boc.addEventListener('click', function (e) {
+      var n = e.target.closest ? e.target.closest('[data-cm]') : null;
       if (!n) return;
       e.preventDefault();
-      nhayToi(parseInt(n.getAttribute("data-cm"), 10));
+      nhayToi(parseInt(n.getAttribute('data-cm'), 10));
     });
     return boc;
   }
@@ -137,18 +169,25 @@
   //     bị Ctrl+C; bung một hộp che ngang lúc đó cũng phá đúng thao tác đó.
   // Thiếu bước này thì mọi lần copy một câu cũ đều bị danh sách nhảy ra chắn.
   function dangBoiDen(e) {
-    if (e && typeof e.buttons === "number" && e.buttons !== 0) return true;
+    if (e && typeof e.buttons === 'number' && e.buttons !== 0) return true;
     try {
       var sel = window.getSelection();
       return !!(sel && !sel.isCollapsed && String(sel).trim());
-    } catch (err) { return false; }
+    } catch (err) {
+      return false;
+    }
   }
 
   function henMo(e) {
     clearTimeout(choMo);
-    if (hop && !hop.hidden) { moHop(e); return; }   // đang mở (chuột vòng ra rồi vào lại): giữ mở, không chờ
+    if (hop && !hop.hidden) {
+      moHop(e);
+      return;
+    } // đang mở (chuột vòng ra rồi vào lại): giữ mở, không chờ
     if (dangBoiDen(e)) return;
-    choMo = setTimeout(function () { moHop(); }, TRE_MO);
+    choMo = setTimeout(function () {
+      moHop();
+    }, TRE_MO);
   }
 
   function moHop(e) {
@@ -158,9 +197,11 @@
     hop.hidden = false;
     // Đưa mục đang đọc vào tầm mắt: hội thoại dài thì danh sách tự cuộn, mở ra mà nó nằm ở
     // đầu danh sách trong khi mình đang ở giữa hội thoại là phải cuộn tay lần nữa.
-    var act = hop.querySelector(".cm-muc.active");
+    var act = hop.querySelector('.cm-muc.active');
     if (act && act.scrollIntoView) {
-      try { act.scrollIntoView({ block: "nearest" }); } catch (e) {}
+      try {
+        act.scrollIntoView({ block: 'nearest' });
+      } catch (e) {}
     }
   }
   // Đóng CÓ TRỄ. Hình học ở trên đã bỏ khoảng trống giữa vạch và hộp, nhưng chuột người ta đi
@@ -168,8 +209,13 @@
   // lần nào cũng hụt. Đây là lớp bảo hiểm thứ hai cho đúng lỗi "hiện xa trỏ nên không trỏ được".
   function dongHop(ngay) {
     clearTimeout(choDong);
-    if (ngay) { if (hop) hop.hidden = true; return; }
-    choDong = setTimeout(function () { if (hop) hop.hidden = true; }, 220);
+    if (ngay) {
+      if (hop) hop.hidden = true;
+      return;
+    }
+    choDong = setTimeout(function () {
+      if (hop) hop.hidden = true;
+    }, 220);
   }
 
   function nhayToi(i) {
@@ -180,12 +226,17 @@
     // rect thì đúng ở mọi chỗ đứng.
     var d = m.el.getBoundingClientRect().top - chatArea.getBoundingClientRect().top;
     var toi = chatArea.scrollTop + d - 12;
-    try { chatArea.scrollTo({ top: toi, behavior: "smooth" }); }
-    catch (e) { chatArea.scrollTop = toi; }
+    try {
+      chatArea.scrollTo({ top: toi, behavior: 'smooth' });
+    } catch (e) {
+      chatArea.scrollTop = toi;
+    }
     dongHop(true);
     dongTam();
-    m.el.classList.add("cm-vua-nhay");
-    setTimeout(function () { m.el.classList.remove("cm-vua-nhay"); }, 1200);
+    m.el.classList.add('cm-vua-nhay');
+    setTimeout(function () {
+      m.el.classList.remove('cm-vua-nhay');
+    }, 1200);
   }
 
   // Vạch nào đang đọc: câu hỏi CUỐI CÙNG nằm trên đường ngắm.
@@ -199,56 +250,80 @@
     // KHÔNG chặn theo `ray`: chế độ điện thoại không có dãy vạch, chặn ở đây là con số "4/9"
     // trên nút đứng im mãi ở lượt dựng đầu tiên - sai mà trông vẫn có vẻ chạy.
     if (!chatArea || !moc.length) return;
-    var moc0 = chatArea.getBoundingClientRect().top
-      + Math.min(180, chatArea.clientHeight * 0.4);
+    var moc0 = chatArea.getBoundingClientRect().top + Math.min(180, chatArea.clientHeight * 0.4);
     var at = 0;
     for (var i = 0; i < moc.length; i++) {
-      if (moc[i].el.getBoundingClientRect().top <= moc0) at = i; else break;
+      if (moc[i].el.getBoundingClientRect().top <= moc0) at = i;
+      else break;
     }
     // querySelectorAll(".cm-vach") chứ KHÔNG phải ray.children: hộp danh sách nay cũng là con
     // của ray, nên đếm theo children là lẫn nó vào dãy vạch và chỉ số lệch ngay khi ai đó đổi
     // thứ tự dựng. Chọn theo lớp thì không có cách nào lẫn.
     if (ray) {
-      var vach = ray.querySelectorAll(".cm-vach");
-      for (var k = 0; k < vach.length; k++) vach[k].classList.toggle("active", k === at);
+      var vach = ray.querySelectorAll('.cm-vach');
+      for (var k = 0; k < vach.length; k++) vach[k].classList.toggle('active', k === at);
     }
     // Điện thoại không có dãy vạch để nói "đang ở đâu" bằng hình, nên nút phải nói bằng chữ.
-    var so = boc && boc.querySelector(".cm-nut-so");
-    if (so) so.textContent = (at + 1) + "/" + moc.length;
+    var so = boc && boc.querySelector('.cm-nut-so');
+    if (so) so.textContent = at + 1 + '/' + moc.length;
     // Tô mục đang đọc ở CẢ hộp rê chuột lẫn tấm trượt - chỉ một trong hai đang sống mỗi lúc.
-    var mucs = (boc || document).querySelectorAll(".cm-muc");
-    for (var j = 0; j < mucs.length; j++) mucs[j].classList.toggle("active", j === at);
+    var mucs = (boc || document).querySelectorAll('.cm-muc');
+    for (var j = 0; j < mucs.length; j++) mucs[j].classList.toggle('active', j === at);
     if (tam) {
-      var tm = tam.querySelectorAll(".cm-muc");
-      for (var q = 0; q < tm.length; q++) tm[q].classList.toggle("active", q === at);
+      var tm = tam.querySelectorAll('.cm-muc');
+      for (var q = 0; q < tm.length; q++) tm[q].classList.toggle('active', q === at);
     }
   }
 
   function mucHtml() {
-    var h = "";
+    var h = '';
     for (var i = 0; i < moc.length; i++) {
-      h += '<button type="button" class="cm-muc' + (moc[i].ghim ? " cm-ghim" : "") + '" data-cm="' + i + '">'
-        + '<span class="cm-so">' + (moc[i].ghim ? icGhim() : (i + 1)) + "</span>" + escHtml(moc[i].text) + "</button>";
+      h +=
+        '<button type="button" class="cm-muc' +
+        (moc[i].ghim ? ' cm-ghim' : '') +
+        '" data-cm="' +
+        i +
+        '">' +
+        '<span class="cm-so">' +
+        (moc[i].ghim ? icGhim() : i + 1) +
+        '</span>' +
+        escHtml(moc[i].text) +
+        '</button>';
     }
     return h;
   }
 
   function icGhim() {
-    return window.ic ? window.ic("pin") : "";
+    return window.ic ? window.ic('pin') : '';
   }
 
   function veLai() {
     if (!chatArea) return;
     moc = docMoc();
-    if (moc.length < TOI_THIEU) { thaoRa(); return; }
+    if (moc.length < TOI_THIEU) {
+      thaoRa();
+      return;
+    }
     var hep = hepQua();
 
     // Đổi chế độ (xoay ngang máy, kéo cửa sổ) phải dựng lại từ đầu: hai chế độ có cấu trúc
     // node khác hẳn nhau, giữ lại bản cũ là còn nguyên dãy vạch trên điện thoại.
-    var van = (hep ? "m|" : "d|") + moc.length + "|" + moc.map(function (m) { return (m.ghim ? "\u0001" : "") + m.text; }).join("");
-    var chu = (hep && choNut()) || chatArea;   // nút điện thoại đứng ở hàng nhãn, dãy vạch ở trong khung
+    var van =
+      (hep ? 'm|' : 'd|') +
+      moc.length +
+      '|' +
+      moc
+        .map(function (m) {
+          return (m.ghim ? '\u0001' : '') + m.text;
+        })
+        .join('');
+    var chu = (hep && choNut()) || chatArea; // nút điện thoại đứng ở hàng nhãn, dãy vạch ở trong khung
     var daGan = boc && boc.parentNode === chu;
-    if (van === vanTruoc && daGan) { doCao(); capNhatDangDoc(); return; }
+    if (van === vanTruoc && daGan) {
+      doCao();
+      capNhatDangDoc();
+      return;
+    }
     vanTruoc = van;
 
     dungBoc();
@@ -257,27 +332,41 @@
       // vào thì mở tấm trượt lên từ đáy - ngón cái với tới được, và mỗi dòng đủ to để chạm.
       // Nút hiện luôn "đang ở câu mấy trên tổng mấy", thứ mà dãy vạch bên máy tính nói bằng
       // hình thì ở đây phải nói bằng chữ.
-      boc.innerHTML = '<button type="button" class="cm-nut" aria-haspopup="dialog">'
-        + '<span class="cm-nut-ic" aria-hidden="true"></span>'
-        + '<span class="cm-nut-so"></span></button>';
-      ray = null; hop = null;
-      boc.querySelector(".cm-nut").onclick = moTam;
+      boc.innerHTML =
+        '<button type="button" class="cm-nut" aria-haspopup="dialog">' +
+        '<span class="cm-nut-ic" aria-hidden="true"></span>' +
+        '<span class="cm-nut-so"></span></button>';
+      ray = null;
+      hop = null;
+      boc.querySelector('.cm-nut').onclick = moTam;
     } else {
-      boc.innerHTML = '<div class="cm-ray" role="navigation" aria-label="'
-        + escHtml(window.t("cmark.ray_aria")) + '"></div>';
-      ray = boc.querySelector(".cm-ray");
-      var rayHtml = "";
+      boc.innerHTML =
+        '<div class="cm-ray" role="navigation" aria-label="' +
+        escHtml(window.t('cmark.ray_aria')) +
+        '"></div>';
+      ray = boc.querySelector('.cm-ray');
+      var rayHtml = '';
       for (var i = 0; i < moc.length; i++) {
-        rayHtml += '<button type="button" class="cm-vach' + (moc[i].ghim ? " cm-ghim" : "") + '" data-cm="' + i + '" tabindex="-1" '
-          + 'aria-label="' + escHtml(moc[i].ghim ? window.t("cmark.pinned_answer", { ten: moc[i].text })
-                                               : window.t("cmark.question_n", { so: i + 1 })) + '"></button>';
+        rayHtml +=
+          '<button type="button" class="cm-vach' +
+          (moc[i].ghim ? ' cm-ghim' : '') +
+          '" data-cm="' +
+          i +
+          '" tabindex="-1" ' +
+          'aria-label="' +
+          escHtml(
+            moc[i].ghim
+              ? window.t('cmark.pinned_answer', { ten: moc[i].text })
+              : window.t('cmark.question_n', { so: i + 1 }),
+          ) +
+          '"></button>';
       }
       // Dựng MỘT LƯỢT cả vạch lẫn hộp: hộp là con của ray nên ghi ray.innerHTML riêng sẽ xoá
       // mất nó, rồi biến `hop` thành con trỏ tới một node đã rời khỏi trang - hover không
       // còn gì để mở, mà nhìn code thì vẫn thấy "có gán hop" nên rất khó soi ra.
-      ray.innerHTML = rayHtml + '<div class="cm-hop" hidden>' + mucHtml() + "</div>";
-      hop = ray.querySelector(".cm-hop");
-      dongTam();   // rời khỏi cỡ điện thoại thì tấm trượt không còn chỗ đứng
+      ray.innerHTML = rayHtml + '<div class="cm-hop" hidden>' + mucHtml() + '</div>';
+      hop = ray.querySelector('.cm-hop');
+      dongTam(); // rời khỏi cỡ điện thoại thì tấm trượt không còn chỗ đứng
     }
 
     // Chèn LÊN ĐẦU: app.js chèn tin mới vào trước #newMsgBtn nên nó luôn ở cuối; để thanh
@@ -286,12 +375,14 @@
       if (chu === chatArea) chatArea.insertBefore(boc, chatArea.firstChild);
       // Hàng nhãn: đứng TRƯỚC hai nút phóng to/thu (nhóm .panel-acts đã dồn về mép phải), còn
       // trên thanh của trang Trò chuyện thì về cuối, sau chip project.
-      else if (chu.classList.contains("panel-acts")) chu.insertBefore(boc, chu.firstChild);
+      else if (chu.classList.contains('panel-acts')) chu.insertBefore(boc, chu.firstChild);
       else chu.appendChild(boc);
     }
     // Khung chat chừa lề phải cho dải mốc - chỉ khi dải THẬT SỰ đang hiện, và chỉ ở chế độ
     // máy tính (điện thoại là một nút góc trên, không có dải nào để né).
-    try { chatArea.classList.toggle("cm-co-thanh", !hepQua()); } catch (e) {}
+    try {
+      chatArea.classList.toggle('cm-co-thanh', !hepQua());
+    } catch (e) {}
     doCao();
     capNhatDangDoc();
   }
@@ -302,24 +393,40 @@
   // và cái nền mờ chỉ che được đúng phần khung chat. Đổi lại phải tự dọn khi đóng.
   function moTam() {
     dongTam();
-    tam = document.createElement("div");
-    tam.className = "cm-tam-lop";
-    tam.innerHTML = '<div class="cm-tam" role="dialog" aria-label="' + escHtml(window.t("cmark.sheet_title")) + '">'
-      + '<div class="cm-tam-dau"><b>' + window.t("cmark.sheet_title") + '</b>'
-      + '<button type="button" class="cm-tam-dong" aria-label="' + escHtml(window.t("common.close")) + '">\u2715</button></div>'
-      + '<div class="cm-tam-ds">' + mucHtml() + "</div></div>";
+    tam = document.createElement('div');
+    tam.className = 'cm-tam-lop';
+    tam.innerHTML =
+      '<div class="cm-tam" role="dialog" aria-label="' +
+      escHtml(window.t('cmark.sheet_title')) +
+      '">' +
+      '<div class="cm-tam-dau"><b>' +
+      window.t('cmark.sheet_title') +
+      '</b>' +
+      '<button type="button" class="cm-tam-dong" aria-label="' +
+      escHtml(window.t('common.close')) +
+      '">\u2715</button></div>' +
+      '<div class="cm-tam-ds">' +
+      mucHtml() +
+      '</div></div>';
     document.body.appendChild(tam);
-    tam.addEventListener("click", function (e) {
+    tam.addEventListener('click', function (e) {
       // Chạm ra ngoài tấm (tức trúng nền mờ) thì đóng - phản xạ ai cũng thử trước khi đi tìm
       // nút X, nhất là khi tay đang cầm máy một tay.
-      if (e.target === tam || (e.target.closest && e.target.closest(".cm-tam-dong"))) { dongTam(); return; }
-      var n = e.target.closest ? e.target.closest("[data-cm]") : null;
+      if (e.target === tam || (e.target.closest && e.target.closest('.cm-tam-dong'))) {
+        dongTam();
+        return;
+      }
+      var n = e.target.closest ? e.target.closest('[data-cm]') : null;
       if (!n) return;
-      nhayToi(parseInt(n.getAttribute("data-cm"), 10));
+      nhayToi(parseInt(n.getAttribute('data-cm'), 10));
     });
     capNhatDangDoc();
-    var act = tam.querySelector(".cm-muc.active");
-    if (act && act.scrollIntoView) { try { act.scrollIntoView({ block: "center" }); } catch (e) {} }
+    var act = tam.querySelector('.cm-muc.active');
+    if (act && act.scrollIntoView) {
+      try {
+        act.scrollIntoView({ block: 'center' });
+      } catch (e) {}
+    }
   }
   function dongTam() {
     if (tam && tam.parentNode) tam.parentNode.removeChild(tam);
@@ -327,30 +434,35 @@
   }
 
   function doCao() {
-    if (!ray || !chatArea || !moc.length) return;   // chế độ điện thoại không có dãy vạch
+    if (!ray || !chatArea || !moc.length) return; // chế độ điện thoại không có dãy vạch
     var caoKhung = chatArea.clientHeight;
-    ray.style.height = caoKhung + "px";
+    ray.style.height = caoKhung + 'px';
     // Khoảng cách giữa hai vạch: rộng thì để thoáng, hội thoại dài thì nén dần. Chạm sàn thì
     // thôi không nén nữa - vạch dính vào nhau chỉ còn là hình trang trí, và LÚC ĐÓ danh sách
     // rê chuột mới là đường đi thật, nên nó có thanh cuộn riêng.
     var cho = Math.max(0, caoKhung - 48);
     var cach = moc.length > 1 ? cho / (moc.length - 1) : CACH_TOI_DA;
     cach = Math.max(CACH_TOI_THIEU, Math.min(CACH_TOI_DA, cach));
-    ray.style.setProperty("--cm-cach", cach + "px");
+    ray.style.setProperty('--cm-cach', cach + 'px');
   }
 
   function thaoRa() {
     dongTam();
     if (boc && boc.parentNode) boc.parentNode.removeChild(boc);
     // Gỡ luôn lề phải: giữ lại là khung chat chừa một khoảng trắng cho một dải không còn ở đó.
-    try { if (chatArea) chatArea.classList.remove("cm-co-thanh"); } catch (e) {}
-    vanTruoc = "";
+    try {
+      if (chatArea) chatArea.classList.remove('cm-co-thanh');
+    } catch (e) {}
+    vanTruoc = '';
     moc = [];
   }
 
   function escHtml(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   function hen() {
@@ -359,7 +471,7 @@
   }
 
   function gan() {
-    chatArea = document.getElementById("chatArea");
+    chatArea = document.getElementById('chatArea');
     if (!chatArea) return;
     // childList thôi, KHÔNG subtree: lúc Naota trả lời, nội dung bong bóng vẽ lại liên tục
     // theo từng chữ. Nghe subtree là dựng lại thanh mốc hàng chục lần mỗi câu trả lời, trong
@@ -369,38 +481,58 @@
     } catch (e) {}
     // ghim/bỏ ghim một câu trả lời là đổi THUỘC TÍNH của bong bóng, không phải con của #chatArea, nên
     // MutationObserver trên không thấy. app.js bắn sự kiện "nt-pins" lên #chatArea (vẫn không ai gọi thẳng ai).
-    chatArea.addEventListener("nt-pins", hen);
-    chatArea.addEventListener("scroll", function () {
-      if (choScroll) return;
-      choScroll = requestAnimationFrame(function () { choScroll = 0; capNhatDangDoc(); });
-    }, { passive: true });
-    window.addEventListener("resize", hen);
+    chatArea.addEventListener('nt-pins', hen);
+    chatArea.addEventListener(
+      'scroll',
+      function () {
+        if (choScroll) return;
+        choScroll = requestAnimationFrame(function () {
+          choScroll = 0;
+          capNhatDangDoc();
+        });
+      },
+      { passive: true },
+    );
+    window.addEventListener('resize', hen);
     // Đổi trang (vào/ra Trò chuyện) không phải là childList của #chatArea - node bị mượn đi
     // nguyên khối - nhưng nút điện thoại đứng NGOÀI khung nên phải theo sang trang mới. Trang
     // Trò chuyện bật/tắt class on-chat ở body: nghe đúng cái đó, không cần dò gì thêm.
     try {
-      new MutationObserver(hen).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+      new MutationObserver(hen).observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class'],
+      });
     } catch (e) {}
     // Trong lúc giữ chuột kéo, dải mốc trong suốt với chuột (xem .cm-dang-chon trong CSS).
     // Nghe ở DOCUMENT chứ không ở chatArea: cú quét thường bắt đầu trong bong bóng rồi đi ra
     // ngoài khung, mà `mouseup` lúc đó rơi ngoài chatArea - nghe hẹp thì class không bao giờ
     // được gỡ và dải mốc chết hẳn, không bấm được nữa.
-    document.addEventListener("mousedown", function (e) {
-      if (e.button !== 0 || !chatArea) return;
-      // Bấm vào chính dải mốc thì KHÔNG phải bôi đen - đó là cú bấm để nhảy về câu cũ.
-      if (boc && e.target && boc.contains(e.target)) return;
-      chatArea.classList.add("cm-dang-chon");
-    }, true);
-    document.addEventListener("mouseup", function () {
-      if (chatArea) chatArea.classList.remove("cm-dang-chon");
-    }, true);
+    document.addEventListener(
+      'mousedown',
+      function (e) {
+        if (e.button !== 0 || !chatArea) return;
+        // Bấm vào chính dải mốc thì KHÔNG phải bôi đen - đó là cú bấm để nhảy về câu cũ.
+        if (boc && e.target && boc.contains(e.target)) return;
+        chatArea.classList.add('cm-dang-chon');
+      },
+      true,
+    );
+    document.addEventListener(
+      'mouseup',
+      function () {
+        if (chatArea) chatArea.classList.remove('cm-dang-chon');
+      },
+      true,
+    );
     // Esc đóng tấm trượt. Máy tính bảng có bàn phím rời cũng rơi vào cỡ màn hẹp này, và một
     // lớp phủ toàn màn hình mà không thoát được bằng Esc thì thành cái bẫy.
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && tam) dongTam(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && tam) dongTam();
+    });
     veLai();
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", gan);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', gan);
   else gan();
 
   window.NaotaChatMarks = { refresh: veLai, jump: nhayToi };

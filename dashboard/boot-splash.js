@@ -22,13 +22,13 @@
    When the server started less than JUST_STARTED_S ago (an update, a restart: `up` in the naota-fresh block), a second
    line says the first open takes a little longer: the server is still warming up. Pure helpers are exported for tests. */
 (function () {
-  "use strict";
+  'use strict';
 
-  var MAX_MS = 12000;          // the splash never hides the app longer than this
-  var DATA_MAX_MS = 4000;      // once the first page is open, its data gets this long before the app shows anyway
-  var CHECK_MS = 40;           // how often the page is checked for a visible "Loading..." line
-  var QUIET_MS = 80;           // this long with no visible loader before the splash goes (two lists loading in a row)
-  var FADE_MS = 150;           // the fade, same as the transition of .boot-splash in console.css
+  var MAX_MS = 12000; // the splash never hides the app longer than this
+  var DATA_MAX_MS = 4000; // once the first page is open, its data gets this long before the app shows anyway
+  var CHECK_MS = 40; // how often the page is checked for a visible "Loading..." line
+  var QUIET_MS = 80; // this long with no visible loader before the splash goes (two lists loading in a row)
+  var FADE_MS = 150; // the fade, same as the transition of .boot-splash in console.css
   var JUST_STARTED_S = 120;
 
   // Is the node really on screen? (2026-11-12) A loader can have a box and still be out of sight: a line below the
@@ -39,17 +39,24 @@
     var r = n.getBoundingClientRect();
     if (!r) return true;
     env = env || {};
-    var w = env.w != null ? env.w : (typeof window !== "undefined" ? window.innerWidth : 0);
-    var h = env.h != null ? env.h : (typeof window !== "undefined" ? window.innerHeight : 0);
+    var w = env.w != null ? env.w : typeof window !== 'undefined' ? window.innerWidth : 0;
+    var h = env.h != null ? env.h : typeof window !== 'undefined' ? window.innerHeight : 0;
     if (w && h && (r.bottom <= 0 || r.right <= 0 || r.top >= h || r.left >= w)) return false;
-    var clips = env.clips || function (el) {
-      try { var cs = getComputedStyle(el); return cs.overflowY !== "visible" || cs.overflowX !== "visible"; }
-      catch (e) { return false; }
-    };
+    var clips =
+      env.clips ||
+      function (el) {
+        try {
+          var cs = getComputedStyle(el);
+          return cs.overflowY !== 'visible' || cs.overflowX !== 'visible';
+        } catch (e) {
+          return false;
+        }
+      };
     for (var p = n.parentElement; p; p = p.parentElement) {
       if (!p.getBoundingClientRect || !clips(p)) continue;
       var b = p.getBoundingClientRect();
-      if (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right) return false;
+      if (r.bottom <= b.top || r.top >= b.bottom || r.right <= b.left || r.left >= b.right)
+        return false;
     }
     return true;
   }
@@ -59,7 +66,7 @@
   function loaderVisible(nodes, env) {
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
-      if (n.closest && (n.closest("#bootSplash") || n.closest("[data-boot-skip]"))) continue;
+      if (n.closest && (n.closest('#bootSplash') || n.closest('[data-boot-skip]'))) continue;
       if (n.getClientRects && n.getClientRects().length && onScreen(n, env)) return true;
     }
     return false;
@@ -81,31 +88,52 @@
   // Have the words arrived? Without the dictionary every label drawn by a script is a bare key (`page.chat.label`).
   // Unknown (no i18n module) counts as arrived; the wait is capped by DATA_MAX_MS like the wait for the lists.
   function wordsReady(w) {
-    try { return !(w && w.NaotaI18n && typeof w.NaotaI18n.ready === "function") || !!w.NaotaI18n.ready(); }
-    catch (e) { return true; }
+    try {
+      return (
+        !(w && w.NaotaI18n && typeof w.NaotaI18n.ready === 'function') || !!w.NaotaI18n.ready()
+      );
+    } catch (e) {
+      return true;
+    }
   }
 
-  var api = { loaderVisible: loaderVisible, onScreen: onScreen, wordsReady: wordsReady, justStarted: justStarted, shouldHide: shouldHide, MAX_MS: MAX_MS,
-              DATA_MAX_MS: DATA_MAX_MS, QUIET_MS: QUIET_MS, FADE_MS: FADE_MS, JUST_STARTED_S: JUST_STARTED_S };
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
-  if (typeof window === "undefined" || typeof document === "undefined") return;
+  var api = {
+    loaderVisible: loaderVisible,
+    onScreen: onScreen,
+    wordsReady: wordsReady,
+    justStarted: justStarted,
+    shouldHide: shouldHide,
+    MAX_MS: MAX_MS,
+    DATA_MAX_MS: DATA_MAX_MS,
+    QUIET_MS: QUIET_MS,
+    FADE_MS: FADE_MS,
+    JUST_STARTED_S: JUST_STARTED_S,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-  var el = document.getElementById("bootSplash");
-  var done = !el, startedAt = 0, quietSince = 0, timer = 0;
+  var el = document.getElementById('bootSplash');
+  var done = !el,
+    startedAt = 0,
+    quietSince = 0,
+    timer = 0;
 
   function hide() {
     if (done) return;
     done = true;
     clearInterval(timer);
-    el.classList.add("boot-out");
-    el.setAttribute("aria-busy", "false");
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, FADE_MS + 10);
+    el.classList.add('boot-out');
+    el.setAttribute('aria-busy', 'false');
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, FADE_MS + 10);
   }
 
   function check() {
     if (done || !startedAt) return;
     var now = Date.now();
-    if (loaderVisible(document.querySelectorAll(".pg-loading")) || !wordsReady(window)) quietSince = 0;
+    if (loaderVisible(document.querySelectorAll('.pg-loading')) || !wordsReady(window))
+      quietSince = 0;
     else if (!quietSince) quietSince = now;
     if (shouldHide(now, startedAt, quietSince)) hide();
   }
@@ -113,7 +141,7 @@
   api.pageStarted = function () {
     if (done || startedAt) return;
     startedAt = Date.now();
-    check();                   // the quiet time counts from now when the page opened with nothing to load
+    check(); // the quiet time counts from now when the page opened with nothing to load
     timer = setInterval(check, CHECK_MS);
   };
   api.hide = hide;
@@ -122,11 +150,13 @@
   if (!done) {
     setTimeout(hide, MAX_MS);
     try {
-      var fresh = JSON.parse((document.getElementById("naota-fresh") || {}).textContent || "{}");
+      var fresh = JSON.parse((document.getElementById('naota-fresh') || {}).textContent || '{}');
       if (justStarted(fresh)) {
-        var sub = document.getElementById("bootSub");
+        var sub = document.getElementById('bootSub');
         if (sub) sub.hidden = false;
       }
-    } catch (e) { /* no fingerprint block: say nothing more */ }
+    } catch (e) {
+      /* no fingerprint block: say nothing more */
+    }
   }
 })();

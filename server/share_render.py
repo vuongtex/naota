@@ -14,6 +14,7 @@ AN TOÀN: mọi HTML thô trong file .md đều bị escape chứ không cho ch�
 nhúng HTML thô, nhưng ở đây nội dung sẽ được người lạ mở, và nhiều file .md trong brain do AI
 viết ra. Cho chạy HTML thô là mở đúng cái cửa mà lớp cách ly sinh ra để đóng.
 """
+
 import html as _html
 import json
 import re
@@ -27,33 +28,55 @@ from urllib.parse import quote
 #
 # Trang .md/.txt do CHÍNH module này dựng ra và không có script, nên nó bị cách ly CHẶT HƠN:
 # không allow-scripts luôn.
-CSP_HTML = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads"
-CSP_TINH = "sandbox"
+CSP_HTML = 'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads'
+CSP_TINH = 'sandbox'
 
-DUOI_HTML = (".html", ".htm")
+DUOI_HTML = ('.html', '.htm')
 # Đuôi FILE DỮ LIỆU một trang .html chia sẻ được đọc từ THƯ MỤC CỦA NÓ (qua `/s/<token>/<đường
 # dẫn>`, xem `_share_sibling` trong main.py). Lỗi đã gặp: app .html đọc data.json
 # bên cạnh, chia sẻ xong mở ra trống trơn. Danh sách CHO PHÉP, chỉ gồm dữ liệu và trang phụ;
 # và chỉ mở khi trang .html nằm trong một thư mục riêng, KHÔNG phải gốc brain (gốc brain là cả
 # kho ghi chú, xem chú thích DUOI_TAI_NGUYEN).
-DUOI_DU_LIEU = (".json", ".geojson", ".jsonl", ".ndjson", ".csv", ".tsv", ".txt", ".xml",
-                ".yaml", ".yml", ".md", ".markdown", ".html", ".htm")
+DUOI_DU_LIEU = (
+    '.json',
+    '.geojson',
+    '.jsonl',
+    '.ndjson',
+    '.csv',
+    '.tsv',
+    '.txt',
+    '.xml',
+    '.yaml',
+    '.yml',
+    '.md',
+    '.markdown',
+    '.html',
+    '.htm',
+)
 # mimetypes của Python không biết vài đuôi dữ liệu (jsonl, geojson, yaml) hoặc trả kiểu không
 # charset; app đọc bằng fetch().json() không cần kiểu đúng, nhưng thư viện CSV/XML có kiểm.
 KIEU_DU_LIEU = {
-    ".json": "application/json; charset=utf-8", ".geojson": "application/geo+json; charset=utf-8",
-    ".jsonl": "application/x-ndjson; charset=utf-8", ".ndjson": "application/x-ndjson; charset=utf-8",
-    ".csv": "text/csv; charset=utf-8", ".tsv": "text/tab-separated-values; charset=utf-8",
-    ".txt": "text/plain; charset=utf-8", ".xml": "application/xml; charset=utf-8",
-    ".yaml": "application/yaml; charset=utf-8", ".yml": "application/yaml; charset=utf-8",
-    ".md": "text/markdown; charset=utf-8", ".markdown": "text/markdown; charset=utf-8",
-    ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8",
-    ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-    ".css": "text/css; charset=utf-8",
+    '.json': 'application/json; charset=utf-8',
+    '.geojson': 'application/geo+json; charset=utf-8',
+    '.jsonl': 'application/x-ndjson; charset=utf-8',
+    '.ndjson': 'application/x-ndjson; charset=utf-8',
+    '.csv': 'text/csv; charset=utf-8',
+    '.tsv': 'text/tab-separated-values; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
+    '.xml': 'application/xml; charset=utf-8',
+    '.yaml': 'application/yaml; charset=utf-8',
+    '.yml': 'application/yaml; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8',
+    '.markdown': 'text/markdown; charset=utf-8',
+    '.html': 'text/html; charset=utf-8',
+    '.htm': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
 }
-DUOI_MD = (".md", ".markdown")
-DUOI_ANH = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".bmp", ".ico")
-DUOI_XEM_THANG = DUOI_ANH + (".pdf", ".mp4", ".webm", ".mp3", ".wav", ".ogg", ".m4a")
+DUOI_MD = ('.md', '.markdown')
+DUOI_ANH = ('.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.bmp', '.ico')
+DUOI_XEM_THANG = DUOI_ANH + ('.pdf', '.mp4', '.webm', '.mp3', '.wav', '.ogg', '.m4a')
 
 # Đuôi được phép lấy qua `/s/<token>/asset`. DANH SÁCH CHO PHÉP chứ không phải danh sách cấm,
 # và cố ý CHỈ có tài nguyên trình bày: ảnh, kiểu dáng, mã trang, phông, âm thanh, phim.
@@ -63,15 +86,27 @@ DUOI_XEM_THANG = DUOI_ANH + (".pdf", ".mp4", ".webm", ".mp3", ".wav", ".ogg", ".
 # brain, và một token lẻ sẽ đọc được mọi ghi chú khác. Bó theo LOẠI FILE đóng đúng cửa đó mà
 # không làm hỏng hai nhu cầu thật: .md cần ảnh, và trang .html cần css/js của nó.
 DUOI_TAI_NGUYEN = DUOI_ANH + (
-    ".css", ".js", ".mjs", ".map",
-    ".woff", ".woff2", ".ttf", ".otf", ".eot",
-    ".mp4", ".webm", ".mp3", ".wav", ".ogg", ".m4a",
+    '.css',
+    '.js',
+    '.mjs',
+    '.map',
+    '.woff',
+    '.woff2',
+    '.ttf',
+    '.otf',
+    '.eot',
+    '.mp4',
+    '.webm',
+    '.mp3',
+    '.wav',
+    '.ogg',
+    '.m4a',
 )
 
 
 def esc(s) -> str:
     """Escape HTML. Công khai vì main.py cũng cần khi dựng dòng chân trang."""
-    return _html.escape(str(s if s is not None else ""), quote=True)
+    return _html.escape(str(s if s is not None else ''), quote=True)
 
 
 # ---- Tên của link ----
@@ -79,14 +114,14 @@ def esc(s) -> str:
 # nhỏ nằm trong thư mục riêng nên tên file gần như luôn là "index.html": nhìn danh sách không
 # biết link nào là app nào.
 TEN_TOI_DA = 120
-_DOC_DAU = 65536          # chỉ đọc đầu file: tiêu đề luôn nằm ở đó, file lớn không làm chậm
-_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title\s*>", re.I | re.S)
-_FM_TITLE_RE = re.compile(r"^title\s*:\s*(.+?)\s*$", re.M | re.I)
-_H1_RE = re.compile(r"^\s{0,3}#\s+(.+?)\s*#*\s*$", re.M)
+_DOC_DAU = 65536  # chỉ đọc đầu file: tiêu đề luôn nằm ở đó, file lớn không làm chậm
+_TITLE_RE = re.compile(r'<title[^>]*>(.*?)</title\s*>', re.I | re.S)
+_FM_TITLE_RE = re.compile(r'^title\s*:\s*(.+?)\s*$', re.M | re.I)
+_H1_RE = re.compile(r'^\s{0,3}#\s+(.+?)\s*#*\s*$', re.M)
 
 
 def _gon(s: str) -> str:
-    return re.sub(r"\s+", " ", str(s or "")).strip()[:TEN_TOI_DA]
+    return re.sub(r'\s+', ' ', str(s or '')).strip()[:TEN_TOI_DA]
 
 
 def tieu_de_file(f) -> str:
@@ -95,32 +130,32 @@ def tieu_de_file(f) -> str:
     try:
         duoi = f.suffix.lower()
         if duoi not in DUOI_HTML + DUOI_MD:
-            return ""
-        with open(f, "r", encoding="utf-8", errors="replace") as fh:
+            return ''
+        with open(f, 'r', encoding='utf-8', errors='replace') as fh:
             dau = fh.read(_DOC_DAU)
     except Exception:
-        return ""
+        return ''
     if duoi in DUOI_HTML:
         m = _TITLE_RE.search(dau)
-        return _gon(_html.unescape(m.group(1))) if m else ""
+        return _gon(_html.unescape(m.group(1))) if m else ''
     than = dau
-    if dau.startswith("---"):
-        het = dau.find("\n---", 3)
+    if dau.startswith('---'):
+        het = dau.find('\n---', 3)
         if het > 0:
             m = _FM_TITLE_RE.search(dau[3:het])
             if m:
-                return _gon(m.group(1).strip().strip("\"'"))
-            than = dau[het + 4:]
+                return _gon(m.group(1).strip().strip('"\''))
+            than = dau[het + 4 :]
     m = _H1_RE.search(than)
-    return _gon(m.group(1)) if m else ""
+    return _gon(m.group(1)) if m else ''
 
 
 def ten_du_phong(path: str) -> str:
     """Tên khi file không có tiêu đề: tên file; riêng index.html lấy tên thư mục chứa nó."""
-    phan = [x for x in str(path or "").replace("\\", "/").split("/") if x]
+    phan = [x for x in str(path or '').replace('\\', '/').split('/') if x]
     if not phan:
-        return ""
-    if phan[-1].lower() in ("index.html", "index.htm") and len(phan) > 1:
+        return ''
+    if phan[-1].lower() in ('index.html', 'index.htm') and len(phan) > 1:
         return phan[-2]
     return phan[-1]
 
@@ -129,8 +164,8 @@ _esc = esc
 
 
 def _la_lien_ket_ngoai(u: str) -> bool:
-    u = (u or "").strip().lower()
-    return u.startswith(("http://", "https://", "mailto:", "tel:", "#", "data:image/"))
+    u = (u or '').strip().lower()
+    return u.startswith(('http://', 'https://', 'mailto:', 'tel:', '#', 'data:image/'))
 
 
 def _url_tai_nguyen(duong_dan: str, goc_asset: str) -> str:
@@ -139,14 +174,14 @@ def _url_tai_nguyen(duong_dan: str, goc_asset: str) -> str:
     Người xem không đăng nhập nên không với được /files/raw. Ảnh kèm theo phải đi qua
     `/s/<token>/asset`, và endpoint đó tự khoá phạm vi quanh file được chia sẻ.
     """
-    d = (duong_dan or "").strip()
+    d = (duong_dan or '').strip()
     if not d or _la_lien_ket_ngoai(d):
         return d
-    return goc_asset + "?p=" + quote(d.replace("\\", "/").lstrip("/"), safe="")
+    return goc_asset + '?p=' + quote(d.replace('\\', '/').lstrip('/'), safe='')
 
 
 # ---------------------------------------------------------------- markdown -> html
-_FENCE = re.compile(r"^```([^\n]*)\n(.*?)(?:^```\s*$|\Z)", re.S | re.M)
+_FENCE = re.compile(r'^```([^\n]*)\n(.*?)(?:^```\s*$|\Z)', re.S | re.M)
 
 
 def _inline(s: str, goc_asset: str) -> str:
@@ -158,94 +193,112 @@ def _inline(s: str, goc_asset: str) -> str:
     """
     # Security (2026-11-10): \x00 is this function's own placeholder mark. A note that carried it literally could have a
     # stored <code>/<img>/<a> fragment swapped into the middle of an attribute value on the last line. Never text: drop it.
-    s = s.replace("\x00", "")
+    s = s.replace('\x00', '')
     giu = []
 
     def _cat(hm):
         giu.append(hm)
-        return "\x00%d\x00" % (len(giu) - 1)
+        return '\x00%d\x00' % (len(giu) - 1)
 
-    s = re.sub(r"`([^`\n]+)`", lambda m: _cat("<code>" + _esc(m.group(1)) + "</code>"), s)
-    s = _esc(s)                                   # escape SAU khi cất mã, TRƯỚC khi sinh thẻ
+    s = re.sub(r'`([^`\n]+)`', lambda m: _cat('<code>' + _esc(m.group(1)) + '</code>'), s)
+    s = _esc(s)  # escape SAU khi cất mã, TRƯỚC khi sinh thẻ
 
     # ![[ảnh.png]] và [[ghi chú]] - quy ước wikilink của vault.
-    s = re.sub(r"!\[\[([^\]\|]+?)(?:\|[^\]]*)?\]\]",
-               lambda m: _cat('<img src="%s" alt="%s" loading="lazy">'
-                              % (_esc(_url_tai_nguyen(m.group(1), goc_asset)), _esc(m.group(1)))), s)
-    s = re.sub(r"\[\[([^\]\|]+?)(?:\|([^\]]*))?\]\]",
-               lambda m: _cat("<span class=\"wk\">" + _esc(m.group(2) or m.group(1)) + "</span>"), s)
+    s = re.sub(
+        r'!\[\[([^\]\|]+?)(?:\|[^\]]*)?\]\]',
+        lambda m: _cat(
+            '<img src="%s" alt="%s" loading="lazy">'
+            % (_esc(_url_tai_nguyen(m.group(1), goc_asset)), _esc(m.group(1)))
+        ),
+        s,
+    )
+    s = re.sub(
+        r'\[\[([^\]\|]+?)(?:\|([^\]]*))?\]\]',
+        lambda m: _cat('<span class="wk">' + _esc(m.group(2) or m.group(1)) + '</span>'),
+        s,
+    )
     # ![alt](src)
-    s = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)[^)]*\)",
-               lambda m: _cat('<img src="%s" alt="%s" loading="lazy">'
-                              % (_esc(_url_tai_nguyen(m.group(2), goc_asset)), _esc(m.group(1)))), s)
+    s = re.sub(
+        r'!\[([^\]]*)\]\(([^)\s]+)[^)]*\)',
+        lambda m: _cat(
+            '<img src="%s" alt="%s" loading="lazy">'
+            % (_esc(_url_tai_nguyen(m.group(2), goc_asset)), _esc(m.group(1)))
+        ),
+        s,
+    )
+
     # [chữ](đích) - chỉ nhận đích an toàn; javascript: bị bỏ hẳn, chỉ còn lại chữ.
     def _link(m):
         dich = m.group(2)
         if _la_lien_ket_ngoai(dich):
-            return _cat('<a href="%s" target="_blank" rel="noopener noreferrer nofollow">%s</a>'
-                        % (_esc(dich), m.group(1)))
-        if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", dich):     # scheme lạ (javascript:, vbscript:...)
+            return _cat(
+                '<a href="%s" target="_blank" rel="noopener noreferrer nofollow">%s</a>'
+                % (_esc(dich), m.group(1))
+            )
+        if re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', dich):  # scheme lạ (javascript:, vbscript:...)
             return m.group(1)
         return _cat('<a href="%s">%s</a>' % (_esc(_url_tai_nguyen(dich, goc_asset)), m.group(1)))
 
-    s = re.sub(r"\[([^\]]*)\]\(([^)\s]+)[^)]*\)", _link, s)
-    s = re.sub(r"\*\*\*(.+?)\*\*\*", r"<strong><em>\1</em></strong>", s)
-    s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-    s = re.sub(r"__(.+?)__", r"<strong>\1</strong>", s)
-    s = re.sub(r"(?<![\w*])\*([^*\n]+?)\*(?![\w*])", r"<em>\1</em>", s)
-    s = re.sub(r"(?<![\w_])_([^_\n]+?)_(?![\w_])", r"<em>\1</em>", s)
-    s = re.sub(r"~~(.+?)~~", r"<del>\1</del>", s)
+    s = re.sub(r'\[([^\]]*)\]\(([^)\s]+)[^)]*\)', _link, s)
+    s = re.sub(r'\*\*\*(.+?)\*\*\*', r'<strong><em>\1</em></strong>', s)
+    s = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', s)
+    s = re.sub(r'__(.+?)__', r'<strong>\1</strong>', s)
+    s = re.sub(r'(?<![\w*])\*([^*\n]+?)\*(?![\w*])', r'<em>\1</em>', s)
+    s = re.sub(r'(?<![\w_])_([^_\n]+?)_(?![\w_])', r'<em>\1</em>', s)
+    s = re.sub(r'~~(.+?)~~', r'<del>\1</del>', s)
     for i, hm in enumerate(giu):
-        s = s.replace("\x00%d\x00" % i, hm)
+        s = s.replace('\x00%d\x00' % i, hm)
     return s
 
 
 def _bang(khoi: list, goc_asset: str) -> str:
     """Bảng markdown. `khoi` là các dòng, dòng thứ hai là dòng gạch ngăn."""
+
     def o(dong):
         d = dong.strip()
-        if d.startswith("|"):
+        if d.startswith('|'):
             d = d[1:]
-        if d.endswith("|"):
+        if d.endswith('|'):
             d = d[:-1]
-        return [c.strip() for c in d.split("|")]
+        return [c.strip() for c in d.split('|')]
 
     dau = o(khoi[0])
     than = [o(x) for x in khoi[2:]]
-    ra = ["<table><thead><tr>"]
-    ra += ["<th>%s</th>" % _inline(c, goc_asset) for c in dau]
-    ra.append("</tr></thead><tbody>")
+    ra = ['<table><thead><tr>']
+    ra += ['<th>%s</th>' % _inline(c, goc_asset) for c in dau]
+    ra.append('</tr></thead><tbody>')
     for h in than:
-        ra.append("<tr>" + "".join("<td>%s</td>" % _inline(c, goc_asset) for c in h) + "</tr>")
-    ra.append("</tbody></table>")
-    return "".join(ra)
+        ra.append('<tr>' + ''.join('<td>%s</td>' % _inline(c, goc_asset) for c in h) + '</tr>')
+    ra.append('</tbody></table>')
+    return ''.join(ra)
 
 
-def md_to_html(src: str, goc_asset: str = "") -> str:
+def md_to_html(src: str, goc_asset: str = '') -> str:
     """Markdown -> HTML (chỉ phần thân, không kèm khung trang)."""
-    src = str(src or "").replace("\r\n", "\n").replace("\r", "\n")
+    src = str(src or '').replace('\r\n', '\n').replace('\r', '\n')
     # \x00 and \x01 are the placeholder marks of this renderer (see _inline); a note must not be able to write one.
-    src = src.replace("\x00", "").replace("\x01", "")
+    src = src.replace('\x00', '').replace('\x01', '')
     giu_khoi = []
 
     def _cat_khoi(hm):
         giu_khoi.append(hm)
-        return "\n\x01%d\x01\n" % (len(giu_khoi) - 1)
+        return '\n\x01%d\x01\n' % (len(giu_khoi) - 1)
 
     # Frontmatter YAML ở đầu file: giấu đi, đó là dữ liệu quản trị chứ không phải nội dung.
-    src = re.sub(r"\A---\n.*?\n---\n", "", src, flags=re.S)
+    src = re.sub(r'\A---\n.*?\n---\n', '', src, flags=re.S)
     # Khối mã rút trước mọi thứ, giữ nguyên từng ký tự.
-    src = _FENCE.sub(lambda m: _cat_khoi(
-        '<pre class="code"><code>%s</code></pre>' % _esc(m.group(2))), src)
+    src = _FENCE.sub(
+        lambda m: _cat_khoi('<pre class="code"><code>%s</code></pre>' % _esc(m.group(2))), src
+    )
 
-    ra, dong, i = [], src.split("\n"), 0
-    dsach = None       # ("ul"|"ol", [các mục])
+    ra, dong, i = [], src.split('\n'), 0
+    dsach = None  # ("ul"|"ol", [các mục])
 
     def dong_ds():
         nonlocal dsach
         if dsach:
             the, muc = dsach
-            ra.append("<%s>%s</%s>" % (the, "".join("<li>%s</li>" % m for m in muc), the))
+            ra.append('<%s>%s</%s>' % (the, ''.join('<li>%s</li>' % m for m in muc), the))
             dsach = None
 
     while i < len(dong):
@@ -255,70 +308,78 @@ def md_to_html(src: str, goc_asset: str = "") -> str:
             dong_ds()
             i += 1
             continue
-        if re.match(r"^\x01\d+\x01$", t):                       # chỗ giữ khối mã
+        if re.match(r'^\x01\d+\x01$', t):  # chỗ giữ khối mã
             dong_ds()
             ra.append(t)
             i += 1
             continue
-        if re.match(r"^(-{3,}|\*{3,}|_{3,})$", t):
+        if re.match(r'^(-{3,}|\*{3,}|_{3,})$', t):
             dong_ds()
-            ra.append("<hr>")
+            ra.append('<hr>')
             i += 1
             continue
-        m = re.match(r"^(#{1,6})\s+(.*)$", t)
+        m = re.match(r'^(#{1,6})\s+(.*)$', t)
         if m:
             dong_ds()
             c = len(m.group(1))
-            ra.append("<h%d>%s</h%d>" % (c, _inline(m.group(2), goc_asset), c))
+            ra.append('<h%d>%s</h%d>' % (c, _inline(m.group(2), goc_asset), c))
             i += 1
             continue
-        if t.startswith(">"):
+        if t.startswith('>'):
             dong_ds()
             gom = []
-            while i < len(dong) and dong[i].strip().startswith(">"):
-                gom.append(re.sub(r"^\s*>\s?", "", dong[i]))
+            while i < len(dong) and dong[i].strip().startswith('>'):
+                gom.append(re.sub(r'^\s*>\s?', '', dong[i]))
                 i += 1
-            ra.append("<blockquote>%s</blockquote>" % md_to_html("\n".join(gom), goc_asset))
+            ra.append('<blockquote>%s</blockquote>' % md_to_html('\n'.join(gom), goc_asset))
             continue
-        if (t.startswith("|") and i + 1 < len(dong)
-                and re.match(r"^\s*\|?[\s:\-|]+\|[\s:\-|]*$", dong[i + 1])):
+        if (
+            t.startswith('|')
+            and i + 1 < len(dong)
+            and re.match(r'^\s*\|?[\s:\-|]+\|[\s:\-|]*$', dong[i + 1])
+        ):
             dong_ds()
             gom = []
-            while i < len(dong) and dong[i].strip().startswith("|"):
+            while i < len(dong) and dong[i].strip().startswith('|'):
                 gom.append(dong[i])
                 i += 1
             if len(gom) >= 2:
                 ra.append(_bang(gom, goc_asset))
                 continue
             i -= len(gom)
-        m = re.match(r"^\s*[-*+]\s+(.*)$", d)
+        m = re.match(r'^\s*[-*+]\s+(.*)$', d)
         if m:
-            if not dsach or dsach[0] != "ul":
+            if not dsach or dsach[0] != 'ul':
                 dong_ds()
-                dsach = ("ul", [])
+                dsach = ('ul', [])
             dsach[1].append(_inline(m.group(1), goc_asset))
             i += 1
             continue
-        m = re.match(r"^\s*\d+[.)]\s+(.*)$", d)
+        m = re.match(r'^\s*\d+[.)]\s+(.*)$', d)
         if m:
-            if not dsach or dsach[0] != "ol":
+            if not dsach or dsach[0] != 'ol':
                 dong_ds()
-                dsach = ("ol", [])
+                dsach = ('ol', [])
             dsach[1].append(_inline(m.group(1), goc_asset))
             i += 1
             continue
         dong_ds()
-        gom = []                                                 # đoạn văn: gộp các dòng liền nhau
-        while i < len(dong) and dong[i].strip() and not re.match(
-                r"^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||\x01\d+\x01$|-{3,}$|\*{3,}$)", dong[i]):
+        gom = []  # đoạn văn: gộp các dòng liền nhau
+        while (
+            i < len(dong)
+            and dong[i].strip()
+            and not re.match(
+                r'^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||\x01\d+\x01$|-{3,}$|\*{3,}$)', dong[i]
+            )
+        ):
             gom.append(dong[i].strip())
             i += 1
-        ra.append("<p>%s</p>" % _inline("\n".join(gom), goc_asset).replace("\n", "<br>"))
+        ra.append('<p>%s</p>' % _inline('\n'.join(gom), goc_asset).replace('\n', '<br>'))
     dong_ds()
 
-    than = "\n".join(ra)
+    than = '\n'.join(ra)
     for idx, hm in enumerate(giu_khoi):
-        than = than.replace("\x01%d\x01" % idx, hm)
+        than = than.replace('\x01%d\x01' % idx, hm)
     return than
 
 
@@ -361,36 +422,43 @@ footer{max-width:760px;margin:40px auto 0;padding-top:16px;border-top:1px solid 
 """
 
 
-def trang(tieu_de: str, than: str, chan: str = "") -> str:
+def trang(tieu_de: str, than: str, chan: str = '') -> str:
     """Khung HTML hoàn chỉnh, tự chứa: không script, không tải gì từ bên ngoài.
 
     Cỡ chữ thân 17px và bề ngang tối đa 760px: trang này hay được mở trên điện thoại vì nó
     được gửi qua tin nhắn. Có sẵn cả tông sáng lẫn tối theo cài đặt máy người xem.
     """
     return (
-        "<!DOCTYPE html>\n<html lang=\"vi\"><head><meta charset=\"utf-8\">\n"
-        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
-        "<meta name=\"robots\" content=\"noindex,nofollow\">\n"
-        "<title>" + _esc(tieu_de) + "</title>\n<style>" + _CSS + "</style></head>\n"
-        "<body><main>" + than + "</main>"
-        + ("<footer>" + chan + "</footer>" if chan else "")
-        + "</body></html>\n")
+        '<!DOCTYPE html>\n<html lang="vi"><head><meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
+        '<meta name="robots" content="noindex,nofollow">\n'
+        '<title>' + _esc(tieu_de) + '</title>\n<style>' + _CSS + '</style></head>\n'
+        '<body><main>'
+        + than
+        + '</main>'
+        + ('<footer>' + chan + '</footer>' if chan else '')
+        + '</body></html>\n'
+    )
 
 
-def trang_van_ban(tieu_de: str, noi_dung: str, chan: str = "") -> str:
+def trang_van_ban(tieu_de: str, noi_dung: str, chan: str = '') -> str:
     """File .txt và mã nguồn: giữ NGUYÊN từng ký tự trong một khối, không diễn giải gì."""
-    return trang(tieu_de, "<h1>" + _esc(tieu_de) + "</h1><pre class=\"code\"><code>"
-                 + _esc(noi_dung) + "</code></pre>", chan)
+    return trang(
+        tieu_de,
+        '<h1>' + _esc(tieu_de) + '</h1><pre class="code"><code>' + _esc(noi_dung) + '</code></pre>',
+        chan,
+    )
 
 
-def trang_markdown(tieu_de: str, src: str, goc_asset: str, chan: str = "") -> str:
+def trang_markdown(tieu_de: str, src: str, goc_asset: str, chan: str = '') -> str:
     return trang(tieu_de, md_to_html(src, goc_asset), chan)
 
 
 def trang_loi(thong_diep: str) -> str:
-    import localefmt   # lười: trang chia sẻ dựng bằng stdlib, chỉ trang lỗi cần chữ theo ngôn ngữ
-    tieu_de = localefmt.chu("Không mở được", "Cannot open")
-    return trang(tieu_de, "<h1>" + _esc(tieu_de) + "</h1><p>" + _esc(thong_diep) + "</p>")
+    import localefmt  # lười: trang chia sẻ dựng bằng stdlib, chỉ trang lỗi cần chữ theo ngôn ngữ
+
+    tieu_de = localefmt.chu('Không mở được', 'Cannot open')
+    return trang(tieu_de, '<h1>' + _esc(tieu_de) + '</h1><p>' + _esc(thong_diep) + '</p>')
 
 
 # ── Vá kho lưu trữ cho trang .html chia sẻ ───────────────────────────────────
@@ -429,9 +497,9 @@ try{Object.defineProperty(window,ten,{value:kho(),configurable:true});}catch(e){
 # Chèn NGAY SAU <head> nếu có, không thì sau <html>, không nữa thì sau khai báo doctype. Thứ tự
 # này quan trọng: bản vá phải chạy TRƯỚC mọi script của trang, mà nhét trước doctype thì trình
 # duyệt rơi vào chế độ quirks và bố cục của người ta vỡ.
-_RE_HEAD = re.compile(r"<head\b[^>]*>", re.I)
-_RE_HTML = re.compile(r"<html\b[^>]*>", re.I)
-_RE_DOCTYPE = re.compile(r"<!doctype[^>]*>", re.I)
+_RE_HEAD = re.compile(r'<head\b[^>]*>', re.I)
+_RE_HTML = re.compile(r'<html\b[^>]*>', re.I)
+_RE_DOCTYPE = re.compile(r'<!doctype[^>]*>', re.I)
 
 
 def chen_polyfill_luu_tru(html: str) -> str:
@@ -439,7 +507,7 @@ def chen_polyfill_luu_tru(html: str) -> str:
     for re_moc in (_RE_HEAD, _RE_HTML, _RE_DOCTYPE):
         m = re_moc.search(html)
         if m:
-            return html[:m.end()] + "\n" + POLYFILL_LUU_TRU + html[m.end():]
+            return html[: m.end()] + '\n' + POLYFILL_LUU_TRU + html[m.end() :]
     return POLYFILL_LUU_TRU + html
 
 
@@ -456,42 +524,48 @@ def json_an_toan(o) -> str:
 # đính kèm còn chứa đường dẫn trên máy chủ.
 
 # Khớp `_KHOI_NGU_CANH` của dashboard/app.js (chuNguoiGo): khối đầu tin do giao diện tự chèn.
-KHOI_NGU_CANH = ("[FILE ĐANG MỞ trong trình sửa của Naota:", "[File đính kèm", "[NGỮ CẢNH GIAO DIỆN:",
-                 "[SKILL: ", "[CHẾ ĐỘ KẾ HOẠCH:", "[MỤC TIÊU:",
-                 # The customer chat a "Talk to the agent" turn carries (inbox_agent_chat.CONTEXT_PREFIX).
-                 "[CUSTOMER CHAT:",
-                 "[GỬI QUA NAOTA GATE:")
-_COMMENT_RE = re.compile(r"<!--[\s\S]*?-->")
+KHOI_NGU_CANH = (
+    '[FILE ĐANG MỞ trong trình sửa của Naota:',
+    '[File đính kèm',
+    '[NGỮ CẢNH GIAO DIỆN:',
+    '[SKILL: ',
+    '[CHẾ ĐỘ KẾ HOẠCH:',
+    '[MỤC TIÊU:',
+    # The customer chat a "Talk to the agent" turn carries (inbox_agent_chat.CONTEXT_PREFIX).
+    '[CUSTOMER CHAT:',
+    '[GỬI QUA NAOTA GATE:',
+)
+_COMMENT_RE = re.compile(r'<!--[\s\S]*?-->')
 
 
 def chu_nguoi_go(text: str) -> str:
     """Câu người dùng thật sự gõ: gỡ các khối ngữ cảnh ở đầu tin (cùng luật với chuNguoiGo)."""
-    s = str(text or "")
+    s = str(text or '')
     for _ in range(6):
         t = s.lstrip()
         if not any(t.startswith(k) for k in KHOI_NGU_CANH):
             break
-        i = t.find("]\n\n")
+        i = t.find(']\n\n')
         if i < 0:
             break
-        s = t[i + 3:]
+        s = t[i + 3 :]
     return s.strip()
 
 
 def chu_naota_hien(text: str) -> str:
     """Câu Naota hiện ra: bỏ HTML comment (khối điều khiển NAOTA_* luôn vô hình)."""
-    return _COMMENT_RE.sub("", str(text or "")).strip()
+    return _COMMENT_RE.sub('', str(text or '')).strip()
 
 
 def tin_cong_khai(tin: list) -> list:
     """Lọc danh sách tin của kho phiên thành [(vai, chữ)] để hiện công khai. Bỏ tin rỗng."""
     ra = []
     for m in tin or []:
-        vai = m.get("role")
-        if vai == "user":
-            chu = chu_nguoi_go(m.get("content"))
-        elif vai == "assistant":
-            chu = chu_naota_hien(m.get("content"))
+        vai = m.get('role')
+        if vai == 'user':
+            chu = chu_nguoi_go(m.get('content'))
+        elif vai == 'assistant':
+            chu = chu_naota_hien(m.get('content'))
         else:
             continue
         if chu:
@@ -499,15 +573,24 @@ def tin_cong_khai(tin: list) -> list:
     return ra
 
 
-def trang_hoi_thoai(tieu_de: str, tin: list, goc_asset: str, meta: str = "", chan: str = "",
-                    nhan_nguoi: str = "", nhan_naota: str = "Naota") -> str:
+def trang_hoi_thoai(
+    tieu_de: str,
+    tin: list,
+    goc_asset: str,
+    meta: str = '',
+    chan: str = '',
+    nhan_nguoi: str = '',
+    nhan_naota: str = 'Naota',
+) -> str:
     """`tin` = [(vai, chữ)] đã lọc bằng tin_cong_khai. Chữ cả hai phía là markdown: câu người hỏi
     có trích dẫn (`> ...`) thì hiện thành khối trích dẫn như trong khung chat."""
-    khoi = ["<h1>" + _esc(tieu_de) + "</h1>"]
+    khoi = ['<h1>' + _esc(tieu_de) + '</h1>']
     if meta:
-        khoi.append('<p class="ht-meta">' + _esc(meta) + "</p>")
+        khoi.append('<p class="ht-meta">' + _esc(meta) + '</p>')
     for vai, chu in tin:
-        lop, ai = ("tin-nguoi", nhan_nguoi) if vai == "user" else ("tin-naota", nhan_naota)
-        khoi.append('<section class="tin %s"><div class="tin-ai">%s</div><div class="tin-than">%s</div></section>'
-                    % (lop, _esc(ai), md_to_html(chu, goc_asset)))
-    return trang(tieu_de, "\n".join(khoi), chan)
+        lop, ai = ('tin-nguoi', nhan_nguoi) if vai == 'user' else ('tin-naota', nhan_naota)
+        khoi.append(
+            '<section class="tin %s"><div class="tin-ai">%s</div><div class="tin-than">%s</div></section>'
+            % (lop, _esc(ai), md_to_html(chu, goc_asset))
+        )
+    return trang(tieu_de, '\n'.join(khoi), chan)

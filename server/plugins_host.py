@@ -24,6 +24,7 @@ AN TOÀN (lớp CỨNG - plugin chạy code Python THẬT trong tiến trình se
       vault ở frontmatter plugin.yaml.
     - 1 plugin lỗi KHÔNG làm sập hub: mọi load/tool/hook đều bọc try/except.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -50,31 +51,41 @@ import turn_context
 from config import STATE_DIR
 
 PROJECT_ROOT = Path(__file__).parent.parent
-BUNDLED_DIR = PROJECT_ROOT / "system" / "plugins"
-GLOBAL_DIR = STATE_DIR / "plugins"                # plugin TOÀN CỤC do user cài - CHUNG mọi brain
-_STATE_PATH = STATE_DIR / "plugins.json"          # override bật/tắt cho bundled
-_PLUGIN_DATA_DIR = STATE_DIR / "plugin-data"      # state riêng mỗi plugin (không đụng vault)
+BUNDLED_DIR = PROJECT_ROOT / 'system' / 'plugins'
+GLOBAL_DIR = STATE_DIR / 'plugins'  # plugin TOÀN CỤC do user cài - CHUNG mọi brain
+_STATE_PATH = STATE_DIR / 'plugins.json'  # override bật/tắt cho bundled
+_PLUGIN_DATA_DIR = STATE_DIR / 'plugin-data'  # state riêng mỗi plugin (không đụng vault)
 
-VALID_MIN_MODE = ("readonly", "safe", "full")
-_ENTRY_FILES = ("plugin.py", "__init__.py")
+VALID_MIN_MODE = ('readonly', 'safe', 'full')
+_ENTRY_FILES = ('plugin.py', '__init__.py')
 
 # slug + tool name: chống traversal / chèn tên tool lạ
-_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-_TOOL_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-_HTTP_PATH_RE = re.compile(r"^[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$")
-_WELL_KNOWN_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-_HTTP_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE"})
+_SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
+_TOOL_RE = re.compile(r'^[a-z][a-z0-9_]{0,63}$')
+_HTTP_PATH_RE = re.compile(r'^[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$')
+_WELL_KNOWN_RE = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
+_HTTP_METHODS = frozenset({'GET', 'POST', 'PUT', 'PATCH', 'DELETE'})
 # Nguồn được mở đường HTTP. Thiếu 'vault' là CHỦ Ý: model ghi được vào brain.
-_HTTP_NGUON = frozenset({"bundled", "pack", "user"})
+_HTTP_NGUON = frozenset({'bundled', 'pack', 'user'})
 
 # Tên tool builtin/lõi - plugin KHÔNG được trùng (mcp_hub cũng skip lúc merge, đây là lớp 2).
-_RESERVED_TOOLS = {"naota_connections", "naota_read_file", "naota_list_dir",
-                   "naota_write_file", "naota_use_skill", "naota_edit_file", "naota_search_files",
-                   "naota_run_command", "naota_terminal", "naota_process",
-                   "naota_web_search", "naota_web_fetch"}
+_RESERVED_TOOLS = {
+    'naota_connections',
+    'naota_read_file',
+    'naota_list_dir',
+    'naota_write_file',
+    'naota_use_skill',
+    'naota_edit_file',
+    'naota_search_files',
+    'naota_run_command',
+    'naota_terminal',
+    'naota_process',
+    'naota_web_search',
+    'naota_web_fetch',
+}
 
 # Name of the in-process plugin MCP server the Claude Agent SDK engine mounts (claude_sdk_engine).
-PLUGIN_SERVER = "naota-plugins"
+PLUGIN_SERVER = 'naota-plugins'
 
 
 def grant_patterns(names) -> List[str]:
@@ -89,16 +100,18 @@ def grant_patterns(names) -> List[str]:
     is still checked at call time against the session mode, so this never lifts a level."""
     out: List[str] = []
     for n in names or ():
-        n = str(n or "").strip()
+        n = str(n or '').strip()
         if _TOOL_RE.match(n):
-            out += [f"mcp__{PLUGIN_SERVER}__{n}", f"mcp__naota__{n}"]
+            out += [f'mcp__{PLUGIN_SERVER}__{n}', f'mcp__naota__{n}']
     return list(dict.fromkeys(out))
 
 
 def granted_plugin_tools(allowed) -> set:
     """Plugin tool names an allowlist grants through the in-process server (see grant_patterns)."""
-    pre = f"mcp__{PLUGIN_SERVER}__"
-    return {str(p)[len(pre):] for p in (allowed or ()) if str(p).startswith(pre) and "*" not in str(p)}
+    pre = f'mcp__{PLUGIN_SERVER}__'
+    return {
+        str(p)[len(pre) :] for p in (allowed or ()) if str(p).startswith(pre) and '*' not in str(p)
+    }
 
 
 _lock = threading.Lock()
@@ -107,10 +120,10 @@ _cache: Dict[str, dict] = {}
 
 
 def valid_slug(s: Any) -> bool:
-    return bool(_SLUG_RE.match(str(s or "")))
+    return bool(_SLUG_RE.match(str(s or '')))
 
 
-_OFF_VALUES = ("0", "false", "no", "off")
+_OFF_VALUES = ('0', 'false', 'no', 'off')
 
 
 def _env_user_enabled() -> bool:
@@ -121,8 +134,8 @@ def _env_user_enabled() -> bool:
     of the caller still decides every tool call. Opt out with NAOTA_ENABLE_USER_PLUGINS=false (or
     the old alias NAOTA_ENABLE_VAULT_PLUGINS=false) and a restart. The new name wins when both are
     set; an empty value counts as not set. Bundled plugins never go through this gate."""
-    for k in ("NAOTA_ENABLE_USER_PLUGINS", "NAOTA_ENABLE_VAULT_PLUGINS"):
-        v = str(os.getenv(k, "") or "").strip().lower()
+    for k in ('NAOTA_ENABLE_USER_PLUGINS', 'NAOTA_ENABLE_VAULT_PLUGINS'):
+        v = str(os.getenv(k, '') or '').strip().lower()
         if v:
             return v not in _OFF_VALUES
     return True
@@ -148,11 +161,11 @@ def global_plugins_dir() -> Path:
 # manifest hoặc plugins.json nên cũng tự hết hạn.
 # Luôn trả BẢN SAO SÂU: cả hai dict đều bị nơi gọi sửa tại chỗ rồi ghi ngược ra file
 # (xem toggle ở cuối file), trả thẳng object trong cache là bẩn cache.
-_STATE_CACHE = {"sig": None, "data": None}
+_STATE_CACHE = {'sig': None, 'data': None}
 _MANIFEST_CACHE: dict = {}
 
 
-_MISSING = "<khong-ton-tai>"
+_MISSING = '<khong-ton-tai>'
 
 
 def _stat_sig(p: Path):
@@ -174,27 +187,27 @@ def _stat_sig(p: Path):
 
 def _read_state() -> dict:
     sig = _stat_sig(_STATE_PATH)
-    if sig is not None and sig == _STATE_CACHE["sig"] and _STATE_CACHE["data"] is not None:
-        return copy.deepcopy(_STATE_CACHE["data"])
+    if sig is not None and sig == _STATE_CACHE['sig'] and _STATE_CACHE['data'] is not None:
+        return copy.deepcopy(_STATE_CACHE['data'])
     try:
-        d = json.loads(_STATE_PATH.read_text(encoding="utf-8"))
+        d = json.loads(_STATE_PATH.read_text(encoding='utf-8'))
         out = d if isinstance(d, dict) else {}
     except Exception:
         out = {}
     if sig is not None:
-        _STATE_CACHE["sig"] = sig
-        _STATE_CACHE["data"] = copy.deepcopy(out)
+        _STATE_CACHE['sig'] = sig
+        _STATE_CACHE['data'] = copy.deepcopy(out)
     return out
 
 
 def _write_state(state: dict) -> None:
     try:
         _STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        tmp = _STATE_PATH.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp = _STATE_PATH.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
         tmp.replace(_STATE_PATH)
     except Exception as e:
-        print(f"[plugins] ghi state lỗi: {e}", file=sys.stderr)
+        print(f'[plugins] ghi state lỗi: {e}', file=sys.stderr)
 
 
 # ============================================================
@@ -206,10 +219,10 @@ def vault_plugins_dir(vault_root: Optional[str]) -> Optional[Path]:
     if not vault_root:
         return None
     root = Path(vault_root)
-    flat = root / "plugins"
+    flat = root / 'plugins'
     if flat.is_dir():
         return flat
-    nested = root / "Naota" / "plugins"
+    nested = root / 'Naota' / 'plugins'
     if nested.is_dir():
         return nested
     return flat
@@ -219,9 +232,10 @@ def _pack_plugin_dirs() -> List[tuple]:
     """[(slug, dir, pack_id)] cho plugin nằm trong GÓI đang bật. Rỗng nếu module packs lỗi."""
     try:
         import packs
+
         return [(d.name, d, pid) for pid, d in packs.plugin_dirs()]
     except Exception as e:
-        print(f"[plugins] không đọc được plugin của gói: {e}", file=sys.stderr)
+        print(f'[plugins] không đọc được plugin của gói: {e}', file=sys.stderr)
         return []
 
 
@@ -236,20 +250,20 @@ def _iter_plugin_dirs(vault_root: Optional[str]):
     việc gói KHÔNG được đè bundled thì chặn ở chỗ khác và chặn sớm hơn - trình cài từ chối
     ngay một gói mang plugin trùng slug bundled, xem `_slug_bundled`."""
     seen: Dict[str, tuple] = {}
-    for source, base in (("bundled", BUNDLED_DIR),):
+    for source, base in (('bundled', BUNDLED_DIR),):
         if not base or not Path(base).is_dir():
             continue
         for d in sorted(Path(base).iterdir()):
             if d.is_dir() and any((d / e).is_file() for e in _ENTRY_FILES):
                 seen[d.name] = (source, d)
     for slug, d, _pid in _pack_plugin_dirs():
-        seen[slug] = ("pack", d)
-    for source, base in (("user", GLOBAL_DIR), ("vault", vault_plugins_dir(vault_root))):
+        seen[slug] = ('pack', d)
+    for source, base in (('user', GLOBAL_DIR), ('vault', vault_plugins_dir(vault_root))):
         if not base or not Path(base).is_dir():
             continue
         for d in sorted(Path(base).iterdir()):
             if d.is_dir() and any((d / e).is_file() for e in _ENTRY_FILES):
-                seen[d.name] = (source, d)   # trùng slug: nguồn sau ghi đè
+                seen[d.name] = (source, d)  # trùng slug: nguồn sau ghi đè
     for _slug, (source, d) in seen.items():
         yield source, d
 
@@ -261,8 +275,11 @@ def _slug_bundled() -> set:
     `naota_schedule` dưới một màn hình xác nhận chỉ nói "gói này chạy mã" là đúng kiểu bất ngờ
     không nên có. Chặn sớm thì người dùng thấy lý do trước khi có gì rơi xuống đĩa."""
     try:
-        return {d.name for d in BUNDLED_DIR.iterdir()
-                if d.is_dir() and any((d / e).is_file() for e in _ENTRY_FILES)}
+        return {
+            d.name
+            for d in BUNDLED_DIR.iterdir()
+            if d.is_dir() and any((d / e).is_file() for e in _ENTRY_FILES)
+        }
     except OSError:
         return set()
 
@@ -277,11 +294,12 @@ def _theo_ngon_ngu(manifest: dict, khoa: str, goc: str) -> str:
     try:
         import lang_registry
         import localefmt
+
         ma = localefmt.ngon_ngu_giao_dien()
         if ma == lang_registry.MAC_DINH:
             return goc
         for m in (ma, lang_registry.DU_PHONG_GIAO_DIEN):
-            v = manifest.get(f"{khoa}_{m}")
+            v = manifest.get(f'{khoa}_{m}')
             if isinstance(v, str) and v.strip():
                 return v.strip()
     except Exception:
@@ -290,22 +308,22 @@ def _theo_ngon_ngu(manifest: dict, khoa: str, goc: str) -> str:
 
 
 def _read_manifest(pdir: Path) -> Tuple[dict, str]:
-    f = pdir / "plugin.yaml"
+    f = pdir / 'plugin.yaml'
     if not f.is_file():
-        f = pdir / "plugin.yml"
+        f = pdir / 'plugin.yml'
     if not f.is_file():
-        return {}, ""
+        return {}, ''
     sig, key = _stat_sig(f), str(f)
     hit = _MANIFEST_CACHE.get(key)
-    if sig is not None and hit is not None and hit["sig"] == sig:
-        return copy.deepcopy(hit["manifest"]), hit["err"]
+    if sig is not None and hit is not None and hit['sig'] == sig:
+        return copy.deepcopy(hit['manifest']), hit['err']
     try:
-        m = fastyaml.safe_load(f.read_text(encoding="utf-8")) or {}
-        out, err = (m if isinstance(m, dict) else {}), ""
+        m = fastyaml.safe_load(f.read_text(encoding='utf-8')) or {}
+        out, err = (m if isinstance(m, dict) else {}), ''
     except Exception as e:
-        out, err = {}, f"manifest lỗi: {type(e).__name__}: {e}"
+        out, err = {}, f'manifest lỗi: {type(e).__name__}: {e}'
     if sig is not None:
-        _MANIFEST_CACHE[key] = {"sig": sig, "manifest": copy.deepcopy(out), "err": err}
+        _MANIFEST_CACHE[key] = {'sig': sig, 'manifest': copy.deepcopy(out), 'err': err}
     return out, err
 
 
@@ -327,59 +345,71 @@ def da_go(slug: str) -> bool:
 
     Khác `disabled` ở Ý ĐỊNH: tắt là "tạm không dùng, vẫn để đó nhìn", gỡ là "tôi không cần
     thứ này". Giao diện đối xử hai trạng thái đó khác nhau nên sổ ghi cũng tách."""
-    return slug in (_read_state().get("removed") or [])
+    return slug in (_read_state().get('removed') or [])
 
 
 def _effective_enabled(source: str, slug: str, manifest: dict) -> bool:
     """Bật/tắt HIỆU LỰC (chưa tính env gate của vault)."""
     if da_go(slug):
         return False
-    if source == "bundled":
+    if source == 'bundled':
         st = _read_state()
-        if slug in (st.get("disabled") or []):
+        if slug in (st.get('disabled') or []):
             return False
-        if slug in (st.get("enabled") or []):
+        if slug in (st.get('enabled') or []):
             return True
-        return bool(manifest.get("enabled", False))
+        return bool(manifest.get('enabled', False))
     # user (global) + vault: theo 'enabled' trong manifest (toggle ghi thẳng manifest)
-    return bool(manifest.get("enabled", False))
+    return bool(manifest.get('enabled', False))
 
 
 def describe(vault_root: Optional[str] = None) -> List[dict]:
     """Metadata MỌI plugin (KHÔNG chạy code plugin) - cho UI/index/endpoint.
     Kèm trạng thái load lỗi nếu cache đã từng nạp."""
-    errors = (_cache.get(_key(vault_root)) or {}).get("errors") or {}
+    errors = (_cache.get(_key(vault_root)) or {}).get('errors') or {}
     env_ok = _env_user_enabled()
     out: List[dict] = []
     for source, pdir in _iter_plugin_dirs(vault_root):
         slug = pdir.name
         manifest, merr = _read_manifest(pdir)
-        name = manifest.get("name") or slug
+        name = manifest.get('name') or slug
         want = _effective_enabled(source, slug, manifest)
-        user_src = source in ("user", "vault")
-        gated = bool(user_src and want and not env_ok)   # muốn bật nhưng env chặn
+        user_src = source in ('user', 'vault')
+        gated = bool(user_src and want and not env_ok)  # muốn bật nhưng env chặn
         # Nguồn 'pack' KHÔNG chịu cổng env: nó đã đi qua trình cài, tức có người xem rồi bấm
         # đồng ý, và chữ ký mã được đối chiếu lại ở mỗi lần nạp. Thiếu vế này thì thẻ báo
         # "bật (chưa nạp)" trong khi tool của nó đã ra tới mọi engine - nói sai với người dùng.
-        loaded = want and (env_ok or source in ("bundled", "pack"))
-        mm = manifest.get("min_mode", "readonly")
-        out.append({
-            "slug": slug, "name": _theo_ngon_ngu(manifest, "name", name), "source": source,
-            "description": _theo_ngon_ngu(manifest, "description", manifest.get("description", "")),
-            "version": str(manifest.get("version", "")), "author": manifest.get("author", ""),
-            "enabled": bool(want), "loaded": bool(loaded), "gated": gated,
-            "min_mode": mm if mm in VALID_MIN_MODE else "readonly",
-            "tools": list(manifest.get("tools") or []),
-            "hooks": list(manifest.get("hooks") or []),
-            "valid_slug": valid_slug(slug), "removed": da_go(slug),
-            # Trang riêng của plugin: chỉ đưa ra khi plugin có quyền mở đường HTTP và đang nạp
-            # được, không thì nút "Mở trang" trỏ vào một đường 404.
-            "page": (f"/ext/{slug}/" + (_trang_cua(manifest) or "")
-                     if (_trang_cua(manifest) is not None and loaded
-                         and source in _HTTP_NGUON) else ""),
-            "error": merr or errors.get(slug, ""),
-            "dir": str(pdir),
-        })
+        loaded = want and (env_ok or source in ('bundled', 'pack'))
+        mm = manifest.get('min_mode', 'readonly')
+        out.append(
+            {
+                'slug': slug,
+                'name': _theo_ngon_ngu(manifest, 'name', name),
+                'source': source,
+                'description': _theo_ngon_ngu(
+                    manifest, 'description', manifest.get('description', '')
+                ),
+                'version': str(manifest.get('version', '')),
+                'author': manifest.get('author', ''),
+                'enabled': bool(want),
+                'loaded': bool(loaded),
+                'gated': gated,
+                'min_mode': mm if mm in VALID_MIN_MODE else 'readonly',
+                'tools': list(manifest.get('tools') or []),
+                'hooks': list(manifest.get('hooks') or []),
+                'valid_slug': valid_slug(slug),
+                'removed': da_go(slug),
+                # Trang riêng của plugin: chỉ đưa ra khi plugin có quyền mở đường HTTP và đang nạp
+                # được, không thì nút "Mở trang" trỏ vào một đường 404.
+                'page': (
+                    f'/ext/{slug}/' + (_trang_cua(manifest) or '')
+                    if (_trang_cua(manifest) is not None and loaded and source in _HTTP_NGUON)
+                    else ''
+                ),
+                'error': merr or errors.get(slug, ''),
+                'dir': str(pdir),
+            }
+        )
     return out
 
 
@@ -412,11 +442,20 @@ class PluginContext:
             pass
         return d
 
-    def register_tool(self, name: str, description: str, handler: Callable,
-                      schema: Optional[dict] = None, parameters: Optional[dict] = None,
-                      min_mode: str = "readonly", check_fn: Optional[Callable] = None,
-                      emoji: str = "", visible_fn: Optional[Callable] = None,
-                      op_modes: Optional[dict] = None, op_key: str = "op") -> None:
+    def register_tool(
+        self,
+        name: str,
+        description: str,
+        handler: Callable,
+        schema: Optional[dict] = None,
+        parameters: Optional[dict] = None,
+        min_mode: str = 'readonly',
+        check_fn: Optional[Callable] = None,
+        emoji: str = '',
+        visible_fn: Optional[Callable] = None,
+        op_modes: Optional[dict] = None,
+        op_key: str = 'op',
+    ) -> None:
         """Thêm 1 tool cho MỌI engine. handler(args: dict, ctx: PluginContext) -> str (sync|async).
         min_mode: readonly(mặc định, luôn chạy) | safe(chặn ở chế độ suggest) | full(chỉ chế độ full).
         check_fn(): None nếu sẵn sàng, hoặc str lý do để chặn (vd chưa đăng nhập).
@@ -430,21 +469,29 @@ class PluginContext:
         two, and an op NOT listed needs the strongest level the tool declares at all, so a typo can
         never slip a write through at the read level. The tool stays listed at every level and the
         gate runs at call time, like any plugin tool."""
-        if not _TOOL_RE.match(str(name or "")):
-            raise ValueError(f"tên tool không hợp lệ (a-z0-9_): {name!r}")
+        if not _TOOL_RE.match(str(name or '')):
+            raise ValueError(f'tên tool không hợp lệ (a-z0-9_): {name!r}')
         if min_mode not in VALID_MIN_MODE:
-            min_mode = "readonly"
+            min_mode = 'readonly'
         ops = {}
         for k, v in (op_modes or {}).items():
-            k = str(k or "").strip().lower()
+            k = str(k or '').strip().lower()
             if k and v in VALID_MIN_MODE:
                 ops[k] = v
-        self._tools.append({
-            "name": name, "description": description or name, "handler": handler,
-            "schema": schema or parameters or {"type": "object", "properties": {}},
-            "min_mode": min_mode, "check_fn": check_fn, "emoji": emoji, "visible_fn": visible_fn,
-            "op_modes": ops, "op_key": str(op_key or "op"),
-        })
+        self._tools.append(
+            {
+                'name': name,
+                'description': description or name,
+                'handler': handler,
+                'schema': schema or parameters or {'type': 'object', 'properties': {}},
+                'min_mode': min_mode,
+                'check_fn': check_fn,
+                'emoji': emoji,
+                'visible_fn': visible_fn,
+                'op_modes': ops,
+                'op_key': str(op_key or 'op'),
+            }
+        )
 
     def on_unload(self, fn: Callable) -> None:
         """Đăng ký việc phải làm khi plugin bị TẮT hoặc GỠ. Chạy ngược thứ tự đăng ký.
@@ -487,7 +534,6 @@ class PluginContext:
         """
         self._hooks.setdefault(str(event), []).append(callback)
 
-
     # ---- đường HTTP ----
     #
     # Sinh ra để "Naota trong ChatGPT" rời lõi thành một gói trong kho: gói đó phải mở cửa OAuth
@@ -505,25 +551,46 @@ class PluginContext:
     #   - Chỉ plugin đi kèm app, plugin của GÓI đã đồng ý cài, và plugin global (đã qua cổng
     #     env) mới có đường. Plugin trong brain KHÔNG: model ghi được vào brain.
 
-    def register_http(self, path: str, handler: Callable, methods=("GET",),
-                      public: bool = False, no_cookie: bool = False) -> None:
+    def register_http(
+        self,
+        path: str,
+        handler: Callable,
+        methods=('GET',),
+        public: bool = False,
+        no_cookie: bool = False,
+    ) -> None:
         """Mở `/ext/<slug>/<path>`. handler(request, ctx) (sync|async) trả về một Response của
         Starlette, một dict/list (thành JSON) hoặc một chuỗi (thành HTML)."""
-        duong = str(path or "").strip("/")
-        if duong and (not _HTTP_PATH_RE.match(duong)
-                      or any(p in (".", "..") for p in duong.split("/"))):
-            raise ValueError(f"đường HTTP không hợp lệ: {path!r}")
+        duong = str(path or '').strip('/')
+        if duong and (
+            not _HTTP_PATH_RE.match(duong) or any(p in ('.', '..') for p in duong.split('/'))
+        ):
+            raise ValueError(f'đường HTTP không hợp lệ: {path!r}')
         if no_cookie and not public:
-            raise ValueError("no_cookie chỉ đi kèm public=True")
-        mt = tuple(sorted({str(m).upper() for m in (methods or ("GET",))}))
+            raise ValueError('no_cookie chỉ đi kèm public=True')
+        mt = tuple(sorted({str(m).upper() for m in (methods or ('GET',))}))
         if not mt or any(m not in _HTTP_METHODS for m in mt):
-            raise ValueError(f"method không hợp lệ: {methods!r}")
-        self._http.append({"path": duong, "handler": handler, "methods": mt,
-                           "public": bool(public), "no_cookie": bool(no_cookie)})
+            raise ValueError(f'method không hợp lệ: {methods!r}')
+        self._http.append(
+            {
+                'path': duong,
+                'handler': handler,
+                'methods': mt,
+                'public': bool(public),
+                'no_cookie': bool(no_cookie),
+            }
+        )
 
-    def register_event_handler(self, name: str, handler: Callable, schema: Optional[dict] = None,
-                               min_mode: str = "full", description: str = "", ai: bool = False,
-                               idempotent: bool = True) -> None:
+    def register_event_handler(
+        self,
+        name: str,
+        handler: Callable,
+        schema: Optional[dict] = None,
+        min_mode: str = 'full',
+        description: str = '',
+        ai: bool = False,
+        idempotent: bool = True,
+    ) -> None:
         """Webhook platform (spec §8.2): a handler a webhook can bind as an action
         (`{"kind": "plugin", "plugin": "<slug>", "handler": "<name>"}`). Only the bound plugin + handler receives the
         event: nothing is broadcast to other plugins, and `fire_hook` is never used for business events.
@@ -543,24 +610,44 @@ class PluginContext:
         `ai=True` declares that the handler calls a model: it then runs only when the owner allowed it in the action,
         and each call counts against the hook's AI budget. `idempotent` (default True: the contract above) lets a
         delivery whose worker died mid-call be handed over again under the same delivery id."""
-        if not _TOOL_RE.match(str(name or "")):
-            raise ValueError(f"tên handler không hợp lệ (a-z0-9_): {name!r}")
+        if not _TOOL_RE.match(str(name or '')):
+            raise ValueError(f'tên handler không hợp lệ (a-z0-9_): {name!r}')
         if min_mode not in VALID_MIN_MODE:
-            min_mode = "full"
+            min_mode = 'full'
         sch = None
         if schema:
             import webhook_rules
-            sch = webhook_rules._v_schema(schema)
-        self._webhook_handlers[str(name)] = {"handler": handler, "min_mode": min_mode,
-                                             "description": str(description or "")[:300], "schema": sch,
-                                             "ai": bool(ai), "idempotent": bool(idempotent)}
 
-    def register_webhook_handler(self, name: str, handler: Callable, min_mode: str = "full",
-                                 description: str = "", schema: Optional[dict] = None, ai: bool = False,
-                                 idempotent: bool = True) -> None:
+            sch = webhook_rules._v_schema(schema)
+        self._webhook_handlers[str(name)] = {
+            'handler': handler,
+            'min_mode': min_mode,
+            'description': str(description or '')[:300],
+            'schema': sch,
+            'ai': bool(ai),
+            'idempotent': bool(idempotent),
+        }
+
+    def register_webhook_handler(
+        self,
+        name: str,
+        handler: Callable,
+        min_mode: str = 'full',
+        description: str = '',
+        schema: Optional[dict] = None,
+        ai: bool = False,
+        idempotent: bool = True,
+    ) -> None:
         """Older name of register_event_handler (same contract)."""
-        self.register_event_handler(name, handler, schema=schema, min_mode=min_mode, description=description, ai=ai,
-                                    idempotent=idempotent)
+        self.register_event_handler(
+            name,
+            handler,
+            schema=schema,
+            min_mode=min_mode,
+            description=description,
+            ai=ai,
+            idempotent=idempotent,
+        )
 
     async def call_tool(self, name: str, args: Optional[dict] = None) -> str:
         """Call another tool Naota lists, by name: `await ctx.call_tool("inbox_reply", {...})`. It goes through
@@ -576,23 +663,34 @@ class PluginContext:
         """Phục vụ `GET /.well-known/<name>` và `/.well-known/<name>/<phần sau>` (ví dụ metadata
         OAuth, vốn BẮT BUỘC nằm ở gốc tên miền). Công khai và không cookie. Hai plugin cùng xin
         một tên thì plugin nạp trước giữ tên đó."""
-        ten = str(name or "").strip("/")
+        ten = str(name or '').strip('/')
         if not _WELL_KNOWN_RE.match(ten):
-            raise ValueError(f"tên well-known không hợp lệ: {name!r}")
+            raise ValueError(f'tên well-known không hợp lệ: {name!r}')
         self._well_known[ten] = handler
 
 
 class LoadedPlugin:
-    __slots__ = ("slug", "source", "name", "description", "min_mode", "tools", "hooks", "ctx",
-                 "http", "well_known", "page")
+    __slots__ = (
+        'slug',
+        'source',
+        'name',
+        'description',
+        'min_mode',
+        'tools',
+        'hooks',
+        'ctx',
+        'http',
+        'well_known',
+        'page',
+    )
 
     def __init__(self, ctx: PluginContext, manifest: dict):
         self.slug = ctx.slug
         self.source = ctx.source
-        self.name = manifest.get("name") or ctx.slug
+        self.name = manifest.get('name') or ctx.slug
         # Giữ lại mô tả của manifest để hub có cái mà GIỚI THIỆU plugin này trong thực đơn
         # tool lười. Xem `plugin_tools` bên dưới về lý do nó quan trọng.
-        self.description = str(manifest.get("description") or "").strip()
+        self.description = str(manifest.get('description') or '').strip()
         self.tools = ctx._tools
         self.hooks = ctx._hooks
         self.ctx = ctx
@@ -626,11 +724,12 @@ def _signature_now(vault_root: Optional[str], scope_vault: bool = True) -> tuple
         sig.append(0)
     try:
         import packs
-        sig.append(packs.signature())      # gói bật/tắt, cài/gỡ -> nạp lại
+
+        sig.append(packs.signature())  # gói bật/tắt, cài/gỡ -> nạp lại
     except Exception:
         sig.append(None)
     for source, pdir in _iter_plugin_dirs(vault_root if scope_vault else None):
-        for fn in ("plugin.yaml", "plugin.yml", "plugin.py", "__init__.py"):
+        for fn in ('plugin.yaml', 'plugin.yml', 'plugin.py', '__init__.py'):
             p = pdir / fn
             try:
                 st = p.stat()
@@ -644,7 +743,7 @@ def _signature_now(vault_root: Optional[str], scope_vault: bool = True) -> tuple
     return tuple(sig)
 
 
-_SIGS = kept.Keyed(lambda a: _signature_now(a[0], a[1]), name="plugins signature")
+_SIGS = kept.Keyed(lambda a: _signature_now(a[0], a[1]), name='plugins signature')
 
 
 def shared_signature() -> tuple:
@@ -658,7 +757,7 @@ def _import_entry(slug: str, source: str, entry: Path):
     mod_name = f"naota_plugin_{source}_{re.sub(r'[^a-z0-9_]', '_', slug.lower())}"
     spec = importlib.util.spec_from_file_location(mod_name, str(entry))
     if not spec or not spec.loader:
-        raise ImportError(f"không tạo được spec cho {entry}")
+        raise ImportError(f'không tạo được spec cho {entry}')
     # Cho module tự tìm được anh em của nó mà KHÔNG chọc sys.path. Cách cũ chèn thư mục
     # plugin vào đầu sys.path suốt lúc chạy thân module, nên một plugin chứa `config.py` hay
     # `mcp_hub.py` sẽ CHE module thật của server cho mọi import nó thực hiện - và cache
@@ -670,7 +769,7 @@ def _import_entry(slug: str, source: str, entry: Path):
     try:
         spec.loader.exec_module(module)
     except BaseException:
-        sys.modules.pop(mod_name, None)   # nạp hỏng thì đừng để lại xác trong sys.modules
+        sys.modules.pop(mod_name, None)  # nạp hỏng thì đừng để lại xác trong sys.modules
         raise
     return module
 
@@ -681,16 +780,17 @@ def _digest_thu_muc(thu_muc: Path) -> str:
     Phải khớp từng bit với `pack_install._digest_ma`, vì hai hàm này đối chiếu với nhau: một
     cái ghi lúc CÀI, một cái tính lại lúc NẠP."""
     import hashlib
+
     h = hashlib.sha256()
     co = False
-    for f in sorted(thu_muc.rglob("*.py")):
+    for f in sorted(thu_muc.rglob('*.py')):
         try:
-            h.update(str(f.relative_to(thu_muc)).replace("\\", "/").encode("utf-8"))
+            h.update(str(f.relative_to(thu_muc)).replace('\\', '/').encode('utf-8'))
             h.update(f.read_bytes())
             co = True
         except OSError:
             continue
-    return h.hexdigest() if co else ""
+    return h.hexdigest() if co else ''
 
 
 def _pack_cua(pdir: Path) -> str:
@@ -698,7 +798,7 @@ def _pack_cua(pdir: Path) -> str:
     for slug, d, pid in _pack_plugin_dirs():
         if d == pdir:
             return pid
-    return ""
+    return ''
 
 
 def _pack_duoc_nap(pdir: Path) -> Tuple[bool, str]:
@@ -719,22 +819,26 @@ def _pack_duoc_nap(pdir: Path) -> Tuple[bool, str]:
     tất cả. Xem tang-goi-mo-rong-spec."""
     pid = _pack_cua(pdir)
     if not pid:
-        return False, "không xác định được gói sở hữu"
+        return False, 'không xác định được gói sở hữu'
     try:
         import packs
     except Exception as e:
-        return False, f"không đọc được sổ gói: {e}"
-    thuc = _digest_thu_muc(pdir.parent.parent)   # digest tính trên CẢ gói, như lúc cài
+        return False, f'không đọc được sổ gói: {e}'
+    thuc = _digest_thu_muc(pdir.parent.parent)  # digest tính trên CẢ gói, như lúc cài
     if not thuc:
-        return True, ""                          # gói không có mã thì không có gì để gác
+        return True, ''  # gói không có mã thì không có gì để gác
     if not packs.da_dong_y_ma(pid):
-        return False, ("gói này chưa đi qua trình cài nên mã của nó không tự chạy - "
-                       "cài lại ở Kho cài đặt để xác nhận")
+        return False, (
+            'gói này chưa đi qua trình cài nên mã của nó không tự chạy - '
+            'cài lại ở Kho cài đặt để xác nhận'
+        )
     ghi = packs.digest_ma(pid)
     if ghi and ghi != thuc:
-        return False, ("mã trong gói đã đổi so với lúc bạn đồng ý cài - "
-                       "cài lại ở Kho cài đặt để xem và xác nhận lại")
-    return True, ""
+        return False, (
+            'mã trong gói đã đổi so với lúc bạn đồng ý cài - '
+            'cài lại ở Kho cài đặt để xem và xác nhận lại'
+        )
+    return True, ''
 
 
 def _load_all(vault_root: Optional[str], scope_vault: bool = True) -> dict:
@@ -747,7 +851,7 @@ def _load_all(vault_root: Optional[str], scope_vault: bool = True) -> dict:
     sig = _signature(vault_root, scope_vault)
     with _lock:
         ent = _cache.get(k)
-        if ent and ent.get("sig") == sig:
+        if ent and ent.get('sig') == sig:
             return ent
         plugins: List[LoadedPlugin] = []
         hooks: Dict[str, List[Callable]] = {}
@@ -762,15 +866,15 @@ def _load_all(vault_root: Optional[str], scope_vault: bool = True) -> dict:
                 continue
             if not _effective_enabled(source, slug, manifest):
                 continue
-            if source in ("user", "vault"):
+            if source in ('user', 'vault'):
                 if not env_ok:
-                    continue   # opted out on this machine: NAOTA_ENABLE_USER_PLUGINS=false
+                    continue  # opted out on this machine: NAOTA_ENABLE_USER_PLUGINS=false
                 if not valid_slug(slug):
-                    errors[slug] = "slug không hợp lệ"
+                    errors[slug] = 'slug không hợp lệ'
                     continue
-            if source == "pack":
+            if source == 'pack':
                 if not valid_slug(slug):
-                    errors[slug] = "slug không hợp lệ"
+                    errors[slug] = 'slug không hợp lệ'
                     continue
                 duoc, vi_sao = _pack_duoc_nap(pdir)
                 if not duoc:
@@ -778,23 +882,23 @@ def _load_all(vault_root: Optional[str], scope_vault: bool = True) -> dict:
                     continue
             entry = _entry_file(pdir)
             if not entry:
-                errors[slug] = "thiếu plugin.py"
+                errors[slug] = 'thiếu plugin.py'
                 continue
             try:
                 ctx = PluginContext(slug, source, pdir, vault_root)
                 module = _import_entry(slug, source, entry)
-                reg = getattr(module, "register", None)
+                reg = getattr(module, 'register', None)
                 if not callable(reg):
-                    raise AttributeError("thiếu hàm register(ctx)")
+                    raise AttributeError('thiếu hàm register(ctx)')
                 reg(ctx)
                 lp = LoadedPlugin(ctx, manifest)
                 plugins.append(lp)
                 for evt, cbs in ctx._hooks.items():
                     hooks.setdefault(evt, []).extend(cbs)
             except Exception as e:
-                errors[slug] = f"{type(e).__name__}: {e}"
+                errors[slug] = f'{type(e).__name__}: {e}'
                 print(f"[plugins] nạp '{slug}' lỗi: {e}", file=sys.stderr)
-        ent = {"sig": sig, "plugins": plugins, "hooks": hooks, "errors": errors}
+        ent = {'sig': sig, 'plugins': plugins, 'hooks': hooks, 'errors': errors}
         _cache[k] = ent
         return ent
 
@@ -805,45 +909,46 @@ def _load_all(vault_root: Optional[str], scope_vault: bool = True) -> dict:
 def _trang_cua(manifest: dict) -> Optional[str]:
     """Đường tương đối của trang riêng plugin khai trong `plugin.yaml` (`page: ""` là gốc), hoặc
     None nếu không khai. Thẻ trên trang Plugin dùng nó để hiện nút "Mở trang"."""
-    if "page" not in (manifest or {}):
+    if 'page' not in (manifest or {}):
         return None
-    v = str(manifest.get("page") or "").strip("/")
-    if v and (not _HTTP_PATH_RE.match(v) or any(p in (".", "..") for p in v.split("/"))):
+    v = str(manifest.get('page') or '').strip('/')
+    if v and (not _HTTP_PATH_RE.match(v) or any(p in ('.', '..') for p in v.split('/'))):
         return None
     return v
 
 
-def _plugin_http() -> List["LoadedPlugin"]:
+def _plugin_http() -> List['LoadedPlugin']:
     """Plugin đang nạp được mở đường HTTP. MỘT bản nạp cố định, không theo brain: cùng một
     đường mà mỗi brain một bản plugin thì trạng thái trong RAM của plugin (yêu cầu đang chờ,
     mã một lần) sẽ nằm ở bản này còn request tới bản kia."""
     ent = _load_all(None, scope_vault=False)
-    return [lp for lp in ent["plugins"] if lp.source in _HTTP_NGUON]
+    return [lp for lp in ent['plugins'] if lp.source in _HTTP_NGUON]
 
 
-def tim_http(slug: str, duong: str, method: str = ""):
+def tim_http(slug: str, duong: str, method: str = ''):
     """(plugin, route) phục vụ `/ext/<slug>/<duong>`, hoặc None.
     `method` rỗng = khớp theo đường thôi (hàng rào cần biết đường có tồn tại, chưa cần method)."""
-    duong = str(duong or "").strip("/")
+    duong = str(duong or '').strip('/')
     for lp in _plugin_http():
         if lp.slug != slug:
             continue
         for r in lp.http:
-            if r["path"] == duong and (not method or method.upper() in r["methods"]):
+            if r['path'] == duong and (not method or method.upper() in r['methods']):
                 return lp, r
     # plugin đổi tên theo gói (gói khai `replaces`): địa chỉ cũ đã dán ra ngoài vẫn tới
     # plugin mới. Chỉ một bước, và chỉ khi slug cũ không còn plugin nào giữ.
     try:
         import packs
+
         moi = packs.plugin_alias(slug)
     except Exception:
-        moi = ""
+        moi = ''
     if moi and moi != slug and not any(lp.slug == slug for lp in _plugin_http()):
         for lp in _plugin_http():
             if lp.slug != moi:
                 continue
             for r in lp.http:
-                if r["path"] == duong and (not method or method.upper() in r["methods"]):
+                if r['path'] == duong and (not method or method.upper() in r['methods']):
                     return lp, r
     return None
 
@@ -853,23 +958,37 @@ def find_webhook_handler(vault_root: Optional[str], slug: str, name: str) -> Opt
     bundled, pack and global ones), as {"handler", "ctx", "min_mode"}; None if absent or off. Another brain's vault
     plugin is never found here."""
     ent = _load_all(vault_root)
-    for lp in ent["plugins"]:
+    for lp in ent['plugins']:
         if lp.slug == slug:
-            h = getattr(lp.ctx, "_webhook_handlers", {}).get(name)
+            h = getattr(lp.ctx, '_webhook_handlers', {}).get(name)
             if h:
-                return {"handler": h["handler"], "ctx": lp.ctx, "min_mode": h["min_mode"], "schema": h.get("schema"),
-                        "ai": h.get("ai", False), "idempotent": h.get("idempotent", True)}
+                return {
+                    'handler': h['handler'],
+                    'ctx': lp.ctx,
+                    'min_mode': h['min_mode'],
+                    'schema': h.get('schema'),
+                    'ai': h.get('ai', False),
+                    'idempotent': h.get('idempotent', True),
+                }
     return None
 
 
 def webhook_handlers(vault_root: Optional[str] = None) -> List[dict]:
     """Handlers a webhook of this brain can choose (for the dashboard)."""
     out = []
-    for lp in _load_all(vault_root)["plugins"]:
-        for n, h in getattr(lp.ctx, "_webhook_handlers", {}).items():
-            out.append({"plugin": lp.slug, "handler": n, "label": lp.name, "min_mode": h["min_mode"],
-                        "description": h["description"], "ai": h.get("ai", False),
-                        "schema": h.get("schema") or {}})
+    for lp in _load_all(vault_root)['plugins']:
+        for n, h in getattr(lp.ctx, '_webhook_handlers', {}).items():
+            out.append(
+                {
+                    'plugin': lp.slug,
+                    'handler': n,
+                    'label': lp.name,
+                    'min_mode': h['min_mode'],
+                    'description': h['description'],
+                    'ai': h.get('ai', False),
+                    'schema': h.get('schema') or {},
+                }
+            )
     return out
 
 
@@ -884,17 +1003,17 @@ def tim_well_known(ten: str):
 
 def _tach_ext(path: str):
     """'/ext/<slug>/<phần sau>' -> (slug, phần sau), hoặc None."""
-    if not path.startswith("/ext/"):
+    if not path.startswith('/ext/'):
         return None
-    con = path[len("/ext/"):]
-    slug, _, sau = con.partition("/")
+    con = path[len('/ext/') :]
+    slug, _, sau = con.partition('/')
     return (slug, sau) if valid_slug(slug) else None
 
 
 def _ten_well_known(path: str) -> str:
-    if not path.startswith("/.well-known/"):
-        return ""
-    return path[len("/.well-known/"):].split("/", 1)[0]
+    if not path.startswith('/.well-known/'):
+        return ''
+    return path[len('/.well-known/') :].split('/', 1)[0]
 
 
 def http_cong_khai(path: str, method: str) -> bool:
@@ -903,12 +1022,12 @@ def http_cong_khai(path: str, method: str) -> bool:
     try:
         ten = _ten_well_known(path)
         if ten:
-            return method.upper() == "GET" and tim_well_known(ten) is not None
+            return method.upper() == 'GET' and tim_well_known(ten) is not None
         t = _tach_ext(path)
         if not t:
             return False
-        tr = tim_http(t[0], t[1], method or "?")
-        return bool(tr and tr[1]["public"])
+        tr = tim_http(t[0], t[1], method or '?')
+        return bool(tr and tr[1]['public'])
     except Exception:
         return False
 
@@ -919,12 +1038,12 @@ def http_khong_cookie(path: str, method: str) -> bool:
     try:
         ten = _ten_well_known(path)
         if ten:
-            return method.upper() == "GET" and tim_well_known(ten) is not None
+            return method.upper() == 'GET' and tim_well_known(ten) is not None
         t = _tach_ext(path)
         if not t:
             return False
-        tr = tim_http(t[0], t[1], method or "?")
-        return bool(tr and tr[1]["no_cookie"])
+        tr = tim_http(t[0], t[1], method or '?')
+        return bool(tr and tr[1]['no_cookie'])
     except Exception:
         return False
 
@@ -939,8 +1058,8 @@ def invalidate() -> None:
     with _lock:
         _cache.clear()
     _SIGS.drop()
-    _STATE_CACHE["sig"] = None
-    _STATE_CACHE["data"] = None
+    _STATE_CACHE['sig'] = None
+    _STATE_CACHE['data'] = None
     _MANIFEST_CACHE.clear()
 
 
@@ -948,7 +1067,7 @@ def invalidate() -> None:
 # Tool specs cho mcp_hub (build tươi mỗi discover_all theo mode)
 # ============================================================
 def _min_mode_ok(min_mode: str, mode: str) -> bool:
-    eff = mcp_catalog.effective_perm("full", mode)   # readonly | safe | full (đã cap theo mode)
+    eff = mcp_catalog.effective_perm('full', mode)  # readonly | safe | full (đã cap theo mode)
     rank = mcp_catalog.PERM_RANK
     return rank.get(eff, 2) >= rank.get(min_mode, 0)
 
@@ -956,17 +1075,19 @@ def _min_mode_ok(min_mode: str, mode: str) -> bool:
 def _strongest(*modes: str) -> str:
     """The strongest of the given levels (readonly < safe < full)."""
     rank = mcp_catalog.PERM_RANK
-    return max((m for m in modes if m in VALID_MIN_MODE), key=lambda m: rank.get(m, 0), default="readonly")
+    return max(
+        (m for m in modes if m in VALID_MIN_MODE), key=lambda m: rank.get(m, 0), default='readonly'
+    )
 
 
 def _required_mode(tool: dict, args) -> str:
     """Level one call of this tool needs. Plain tools: `min_mode`. A tool with `op_modes`: the op's
     level (never below `min_mode`); an op it does not list needs the strongest level it declares."""
-    min_mode = tool.get("min_mode") or "readonly"
-    ops = tool.get("op_modes") or {}
+    min_mode = tool.get('min_mode') or 'readonly'
+    ops = tool.get('op_modes') or {}
     if not ops:
         return min_mode
-    op = str((args or {}).get(tool.get("op_key") or "op") or "").strip().lower()
+    op = str((args or {}).get(tool.get('op_key') or 'op') or '').strip().lower()
     if op in ops:
         return _strongest(min_mode, ops[op])
     return _strongest(min_mode, *ops.values())
@@ -981,12 +1102,12 @@ async def _maybe_await(v):
 # Tools that queue work which runs LATER, and the argument holding that work's level (security fix, 2026-11-05 audit).
 # Both are `safe`, so an "auto" run (a customer bot, a loop reading untrusted text) could call them, and the work they
 # queued ran at Full access by default: shell, every connection. The level a run hands on is now capped at its own.
-_JOB_LEVEL_ARG = {"naota_schedule": "muc_quyen", "naota_task": "mode"}
-_JOB_LEVEL_RANK = {"suggest": 0, "auto": 1, "full": 2}
+_JOB_LEVEL_ARG = {'naota_schedule': 'muc_quyen', 'naota_task': 'mode'}
+_JOB_LEVEL_RANK = {'suggest': 0, 'auto': 1, 'full': 2}
 
 
 # Tools through which a turn leaves work for LATER (security fix, 2026-11-10).
-_QUEUE_TOOLS = frozenset({"naota_schedule", "naota_task", "naota_job"})
+_QUEUE_TOOLS = frozenset({'naota_schedule', 'naota_task', 'naota_job'})
 
 
 def _chatbot_turn() -> bool:
@@ -994,7 +1115,8 @@ def _chatbot_turn() -> bool:
     the model. The host stamps `bot_id` on the turn (main.py), the model never does."""
     try:
         import turn_context
-        return bool(str((turn_context.current() or {}).get("bot_id") or "").strip())
+
+        return bool(str((turn_context.current() or {}).get('bot_id') or '').strip())
     except Exception:  # noqa: BLE001
         return False
 
@@ -1009,27 +1131,34 @@ def _chatbot_queue_refusal(name: str, args: dict, mode: str) -> str:
     its text at the set time (`notify_only`), with no model and no tool behind it. A bot the owner raised to Full access
     keeps queueing work as before, and so does every turn of the owner."""
     if name not in _QUEUE_TOOLS or not _chatbot_turn():
-        return ""
-    m = str(mode or "").strip().lower()
-    if m == "gated":
-        return ""
+        return ''
+    m = str(mode or '').strip().lower()
+    if m == 'gated':
+        return ''
     try:
         import mcp_catalog
-        if mcp_catalog.effective_perm("full", m) == "full":
-            return ""
+
+        if mcp_catalog.effective_perm('full', m) == 'full':
+            return ''
     except Exception:  # noqa: BLE001
-        if m in ("", "full"):
-            return ""
+        if m in ('', 'full'):
+            return ''
     a = args or {}
-    op = str(a.get("op") or ("create" if name == "naota_schedule" else "")).strip().lower()
-    if op == "list":
-        return ""
-    if name == "naota_schedule" and op == "create" and a.get("notify_only") in (True, "true", "True", 1, "1"):
-        return ""
-    return ("ERROR: chatbot trả lời khách ở mức dưới Toàn quyền không được giao việc cho AI chạy sau (việc nền, loop, "
-            "nhắc hẹn có AI làm hộ) và không được sửa, huỷ hay trả lời việc đã có. Đây là rào bảo mật: việc đó sẽ chạy "
-            "bằng quyền của chủ, ngoài phạm vi của bot. Vẫn làm được: tạo lời nhắc CHỈ NHẮC bằng naota_schedule với "
-            "notify_only=true. Việc cần AI làm thì ghi lại để chủ tự giao, hoặc chủ nâng bot này lên Toàn quyền.")
+    op = str(a.get('op') or ('create' if name == 'naota_schedule' else '')).strip().lower()
+    if op == 'list':
+        return ''
+    if (
+        name == 'naota_schedule'
+        and op == 'create'
+        and a.get('notify_only') in (True, 'true', 'True', 1, '1')
+    ):
+        return ''
+    return (
+        'ERROR: chatbot trả lời khách ở mức dưới Toàn quyền không được giao việc cho AI chạy sau (việc nền, loop, '
+        'nhắc hẹn có AI làm hộ) và không được sửa, huỷ hay trả lời việc đã có. Đây là rào bảo mật: việc đó sẽ chạy '
+        'bằng quyền của chủ, ngoài phạm vi của bot. Vẫn làm được: tạo lời nhắc CHỈ NHẮC bằng naota_schedule với '
+        'notify_only=true. Việc cần AI làm thì ghi lại để chủ tự giao, hoặc chủ nâng bot này lên Toàn quyền.'
+    )
 
 
 def _cap_job_level(name: str, args: dict, mode: str):
@@ -1042,51 +1171,59 @@ def _cap_job_level(name: str, args: dict, mode: str):
     if why:
         return args, why
     field = _JOB_LEVEL_ARG.get(name)
-    m = str(mode or "").strip().lower()
-    if not field or m == "gated":
-        return args, ""
+    m = str(mode or '').strip().lower()
+    if not field or m == 'gated':
+        return args, ''
     try:
         import mcp_catalog
-        eff = mcp_catalog.effective_perm("full", m)
+
+        eff = mcp_catalog.effective_perm('full', m)
     except Exception:  # noqa: BLE001
-        eff = "full" if m in ("", "full") else "readonly"
-    if eff == "full":
-        return args, ""
-    tran = "auto" if eff == "safe" else "suggest"
+        eff = 'full' if m in ('', 'full') else 'readonly'
+    if eff == 'full':
+        return args, ''
+    tran = 'auto' if eff == 'safe' else 'suggest'
     a = dict(args or {})
-    op = str(a.get("op") or ("create" if name == "naota_schedule" else "")).strip().lower()
-    if name == "naota_schedule" and op == "update":
-        return a, ("ERROR: việc chạy dưới mức Toàn quyền không được sửa việc đã lên lịch (việc đó có thể đang chạy "
-                   "toàn quyền). Nhờ chủ sửa ở trang Việc, hoặc tạo việc mới.")
-    if name == "naota_task" and op != "add":
-        return a, ""
-    xin = str(a.get(field) or "full").strip().lower()
+    op = str(a.get('op') or ('create' if name == 'naota_schedule' else '')).strip().lower()
+    if name == 'naota_schedule' and op == 'update':
+        return a, (
+            'ERROR: việc chạy dưới mức Toàn quyền không được sửa việc đã lên lịch (việc đó có thể đang chạy '
+            'toàn quyền). Nhờ chủ sửa ở trang Việc, hoặc tạo việc mới.'
+        )
+    if name == 'naota_task' and op != 'add':
+        return a, ''
+    xin = str(a.get(field) or 'full').strip().lower()
     if _JOB_LEVEL_RANK.get(xin, 2) > _JOB_LEVEL_RANK[tran]:
         a[field] = tran
-    return a, ""
+    return a, ''
 
 
 def _make_call(tool: dict, ctx: PluginContext, mode: str):
     """Bọc 1 handler plugin thành async call(args) có gate min_mode + check_fn + chống crash."""
-    handler = tool["handler"]
-    check_fn = tool.get("check_fn")
-    name = tool["name"]
+    handler = tool['handler']
+    check_fn = tool.get('check_fn')
+    name = tool['name']
 
     async def _call(args):
         min_mode = _required_mode(tool, args)
-        if str(mode or "").strip().lower() == "gated" and min_mode != "readonly":
+        if str(mode or '').strip().lower() == 'gated' and min_mode != 'readonly':
             # a gated Team step. A plugin that writes or acts (review: `naota_task` and `naota_schedule` are
             # `safe` yet queue work that runs at full later) needs the owner's approval of this exact call
             # (team_gate.py). Read-only plugin tools run.
             import asyncio
             import team_gate
-            ok, why = await asyncio.to_thread(team_gate.hub_check, name, args or {}, f"plugin: {name}")
+
+            ok, why = await asyncio.to_thread(
+                team_gate.hub_check, name, args or {}, f'plugin: {name}'
+            )
             if not ok:
                 return why
         elif not _min_mode_ok(min_mode, mode):
-            loai = "ghi/hành động" if min_mode == "safe" else "nguy hiểm (chỉ chế độ full)"
-            return (f"ERROR: tool '{name}' cần mức quyền cao hơn ({min_mode}) - thao tác {loai} "
-                    f"bị chặn ở chế độ hiện tại. Nâng chế độ chạy nếu thật sự cần.")
+            loai = 'ghi/hành động' if min_mode == 'safe' else 'nguy hiểm (chỉ chế độ full)'
+            return (
+                f"ERROR: tool '{name}' cần mức quyền cao hơn ({min_mode}) - thao tác {loai} "
+                f'bị chặn ở chế độ hiện tại. Nâng chế độ chạy nếu thật sự cần.'
+            )
         if check_fn:
             try:
                 why = check_fn()
@@ -1094,7 +1231,7 @@ def _make_call(tool: dict, ctx: PluginContext, mode: str):
             except Exception as e:
                 return f"ERROR: kiểm tra điều kiện tool '{name}' lỗi: {type(e).__name__}: {e}"
             if why:
-                return f"ERROR: {why}"
+                return f'ERROR: {why}'
         args, tu_choi = _cap_job_level(name, args, mode)
         if tu_choi:
             return tu_choi
@@ -1105,36 +1242,43 @@ def _make_call(tool: dict, ctx: PluginContext, mode: str):
             try:
                 res = handler(a or {}, ctx)
                 res = await _maybe_await(res)
-                return res if isinstance(res, str) else json.dumps(res, ensure_ascii=False, default=str)
+                return (
+                    res
+                    if isinstance(res, str)
+                    else json.dumps(res, ensure_ascii=False, default=str)
+                )
             except Exception as e:
                 return f"ERROR: tool plugin '{name}' lỗi: {type(e).__name__}: {e}"
             finally:
                 plugin_tool_calls.reset(tok)
 
         run = _run
-        if name.startswith("zalo_send"):
+        if name.startswith('zalo_send'):
             # A pack tool that sends into a personal Zalo chat (`zalo_send_image`, `zalo_send_mention`):
             # its echo is Naota's work, not the owner typing. The account is not known here, so it matches the chat.
             import zalo_sent_ledger
 
             async def run(a):
-                return await zalo_sent_ledger.sending("", name, a or {}, _run)
+                return await zalo_sent_ledger.sending('', name, a or {}, _run)
 
-        if min_mode == "full":
+        if min_mode == 'full':
             # an outside action (send, post, order) runs once per Kanban job, even when the job runs again.
             import once_ledger
+
             result = await once_ledger.run(name, args or {}, run)
         else:
             result = await run(args)
-        if min_mode != "readonly":
+        if min_mode != 'readonly':
             # Whatever this call delivered to a chat (a photo, a file, a text) is not sent there
             # again by the end of the turn. Known by what the arguments name, never by the tool's name.
             import delivery_ledger
-            delivery_ledger.note_call(args or {}, result, base_dir=getattr(ctx, "vault_root", None))
-        if min_mode == "readonly" and not str(result).startswith("ERROR:"):
+
+            delivery_ledger.note_call(args or {}, result, base_dir=getattr(ctx, 'vault_root', None))
+        if min_mode == 'readonly' and not str(result).startswith('ERROR:'):
             # A product photo a read-only plugin tool (a POS pack) returns to a bot's turn may be sent to that chat
             # (bot_images); never a link that was in the arguments.
             import bot_images
+
             bot_images.note_tool_result(result, args)
         return result
 
@@ -1152,31 +1296,34 @@ def unload(slug: str) -> dict:
     Trả về số callback đã chạy và số module đã bỏ. Không ném lỗi ra ngoài bao giờ: đây là
     đường DỌN, mà một đường dọn tự ném lỗi thì để lại đúng cái tình trạng nửa vời nó sinh ra để
     chấm dứt."""
-    slug = str(slug or "").strip()
-    ra = {"ok": True, "callbacks": 0, "modules": 0}
+    slug = str(slug or '').strip()
+    ra = {'ok': True, 'callbacks': 0, 'modules': 0}
     if not slug:
         return ra
     with _lock:
         for k, ent in list(_cache.items()):
-            for lp in list(ent.get("plugins") or []):
+            for lp in list(ent.get('plugins') or []):
                 if lp.ctx.slug != slug:
                     continue
                 # Ngược thứ tự đăng ký: thứ mở sau đóng trước, đúng như một khối try/finally
                 # lồng nhau sẽ làm.
-                for fn in reversed(getattr(lp.ctx, "_on_unload", []) or []):
+                for fn in reversed(getattr(lp.ctx, '_on_unload', []) or []):
                     try:
                         fn()
-                        ra["callbacks"] += 1
+                        ra['callbacks'] += 1
                     except Exception as e:
-                        print(f"[plugins] on_unload '{slug}': {type(e).__name__}: {e}",
-                              file=sys.stderr)
-                ent["plugins"] = [x for x in ent["plugins"] if x.ctx.slug != slug]
-                ent["sig"] = None      # buộc dựng lại ở lần gọi sau
+                        print(
+                            f"[plugins] on_unload '{slug}': {type(e).__name__}: {e}",
+                            file=sys.stderr,
+                        )
+                ent['plugins'] = [x for x in ent['plugins'] if x.ctx.slug != slug]
+                ent['sig'] = None  # buộc dựng lại ở lần gọi sau
         an = f"_{re.sub(r'[^a-z0-9_]', '_', slug.lower())}"
-        for mod in [m for m in list(sys.modules)
-                    if m.startswith("naota_plugin_") and m.endswith(an)]:
+        for mod in [
+            m for m in list(sys.modules) if m.startswith('naota_plugin_') and m.endswith(an)
+        ]:
             sys.modules.pop(mod, None)
-            ra["modules"] += 1
+            ra['modules'] += 1
     return ra
 
 
@@ -1185,22 +1332,23 @@ def set_removed(slug: str, removed: bool) -> dict:
 
     Áp cho MỌI nguồn, kể cả bundled - đó chính là điểm: người dùng dọn được bộ mặc định mà bản
     cập nhật sau không làm nó mọc lại."""
-    slug = str(slug or "").strip()
+    slug = str(slug or '').strip()
     if not slug:
-        return {"ok": False, "error": localefmt.chu("thiếu slug", "missing slug")}
+        return {'ok': False, 'error': localefmt.chu('thiếu slug', 'missing slug')}
     st = _read_state()
-    ds = set(st.get("removed") or [])
+    ds = set(st.get('removed') or [])
     ds.add(slug) if removed else ds.discard(slug)
-    st["removed"] = sorted(ds)
+    st['removed'] = sorted(ds)
     _write_state(st)
     if removed:
-        unload(slug)      # gỡ thì dừng THẬT, không chỉ biến khỏi danh sách
+        unload(slug)  # gỡ thì dừng THẬT, không chỉ biến khỏi danh sách
     invalidate()
-    return {"ok": True, "removed": bool(removed)}
+    return {'ok': True, 'removed': bool(removed)}
 
 
-def plugin_tools(mode: str = "full", vault_root: Optional[str] = None, *,
-                 scope_vault: bool = True) -> Tuple[List[dict], Dict[str, dict]]:
+def plugin_tools(
+    mode: str = 'full', vault_root: Optional[str] = None, *, scope_vault: bool = True
+) -> Tuple[List[dict], Dict[str, dict]]:
     """(tools_spec, route) từ MỌI plugin đã nạp. mcp_hub merge vào discover_all.
     tools_spec: [{fn, server:'naota', name, description, schema}]. route: {fn: {'call': async fn}}.
 
@@ -1211,24 +1359,27 @@ def plugin_tools(mode: str = "full", vault_root: Optional[str] = None, *,
     tools: List[dict] = []
     route: Dict[str, dict] = {}
     seen = set()
-    for lp in ent["plugins"]:
+    for lp in ent['plugins']:
         for t in lp.tools:
-            fn = t["name"]
+            fn = t['name']
             if fn in _RESERVED_TOOLS or fn in seen:
                 print(f"[plugins] tool '{fn}' ({lp.slug}) trùng tên - bỏ qua", file=sys.stderr)
                 continue
-            vis = t.get("visible_fn")
+            vis = t.get('visible_fn')
             if vis is not None:
                 try:
                     if not vis(vault_root):
                         continue
                 except Exception as e:  # noqa: BLE001 - không chắc thì giấu, đừng lộ tool chưa bật
-                    print(f"[plugins] visible_fn của '{fn}' lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+                    print(
+                        f"[plugins] visible_fn của '{fn}' lỗi: {type(e).__name__}: {e}",
+                        file=sys.stderr,
+                    )
                     continue
             seen.add(fn)
-            desc = t["description"]
-            if lp.source == "vault":
-                desc = f"[plugin {lp.slug}] {desc}"
+            desc = t['description']
+            if lp.source == 'vault':
+                desc = f'[plugin {lp.slug}] {desc}'
             # `namespace` + `label` + `group_desc`: để hub xếp tool của MỖI plugin thành một
             # nhóm RIÊNG trong thực đơn tool lười, thay vì gộp chung vào "naota".
             #
@@ -1238,27 +1389,33 @@ def plugin_tools(mode: str = "full", vault_root: Optional[str] = None, *,
             # sách nguồn đang đấu, tiện ích nội bộ" - không một chữ nào nhắc tới sàn, đơn hàng
             # hay dropship. Model không có lý do gì để đoán là nên tìm, nên nó kết luận thẳng
             # rằng gói chưa kết nối, dù tool vẫn gọi được qua naota_run_tool. Đúng vụ từng gặp: người dùng báo "không lên đơn được" trong khi hub vẫn phục vụ đủ.
-            tools.append({"fn": fn, "server": "naota", "name": fn,
-                          "description": desc, "schema": t["schema"],
-                          "namespace": lp.slug, "label": lp.name,
-                          "group_desc": lp.description})
+            tools.append(
+                {
+                    'fn': fn,
+                    'server': 'naota',
+                    'name': fn,
+                    'description': desc,
+                    'schema': t['schema'],
+                    'namespace': lp.slug,
+                    'label': lp.name,
+                    'group_desc': lp.description,
+                }
+            )
             # A tool with per-op levels is described by its strongest op: the registry and the fast
             # paths must never take a tool that can write for a read-only one.
-            top = _strongest(t["min_mode"], *(t.get("op_modes") or {}).values())
-            effect = "read" if top == "readonly" else (
-                "write" if top == "safe" else "danger"
-            )
+            top = _strongest(t['min_mode'], *(t.get('op_modes') or {}).values())
+            effect = 'read' if top == 'readonly' else ('write' if top == 'safe' else 'danger')
             route[fn] = {
-                "call": _make_call(t, lp.ctx, mode),
+                'call': _make_call(t, lp.ctx, mode),
                 # Metadata dẫn xuất cho Capability Registry Phase 2; dispatcher chỉ đọc `call`.
-                "source_type": "plugin",
-                "source_id": f"{lp.source}:{lp.slug}",
-                "effect": effect,
-                "required_mode": top,
-                "health": "healthy",
+                'source_type': 'plugin',
+                'source_id': f'{lp.source}:{lp.slug}',
+                'effect': effect,
+                'required_mode': top,
+                'health': 'healthy',
             }
-            if t.get("op_modes"):
-                route[fn]["op_modes"] = dict(t["op_modes"])
+            if t.get('op_modes'):
+                route[fn]['op_modes'] = dict(t['op_modes'])
     return tools, route
 
 
@@ -1267,8 +1424,8 @@ def plugin_tools(mode: str = "full", vault_root: Optional[str] = None, *,
 # ============================================================
 def has_tool_hooks(vault_root: Optional[str] = None) -> bool:
     ent = _load_all(vault_root)
-    h = ent["hooks"]
-    return bool(h.get("pre_tool_call") or h.get("post_tool_call"))
+    h = ent['hooks']
+    return bool(h.get('pre_tool_call') or h.get('post_tool_call'))
 
 
 async def _fire(event: str, vault_root: Optional[str], payload: dict) -> None:
@@ -1277,11 +1434,11 @@ async def _fire(event: str, vault_root: Optional[str], payload: dict) -> None:
     Muốn hook CHẶN được thì dùng `_fire_pre` - xem chú thích dài ở đó.
     """
     ent = _load_all(vault_root)
-    for cb in ent["hooks"].get(event, []):
+    for cb in ent['hooks'].get(event, []):
         try:
             await _maybe_await(cb(**payload))
         except Exception as e:
-            print(f"[plugins] hook {event} lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+            print(f'[plugins] hook {event} lỗi: {type(e).__name__}: {e}', file=sys.stderr)
 
 
 async def _fire_pre(vault_root: Optional[str], payload: dict) -> dict:
@@ -1307,30 +1464,32 @@ async def _fire_pre(vault_root: Optional[str], payload: dict) -> dict:
     """
     ent = _load_all(vault_root)
     ra: dict = {}
-    for cb in ent["hooks"].get("pre_tool_call", []):
+    for cb in ent['hooks'].get('pre_tool_call', []):
         try:
             out = await _maybe_await(cb(**payload))
         except Exception as e:
-            print(f"[plugins] hook pre_tool_call lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+            print(f'[plugins] hook pre_tool_call lỗi: {type(e).__name__}: {e}', file=sys.stderr)
             continue
         if not isinstance(out, dict):
             continue
-        ly_do = str(out.get("deny") or "").strip()
+        ly_do = str(out.get('deny') or '').strip()
         if ly_do:
-            return {"deny": ly_do[:2000]}
-        moi = out.get("args")
+            return {'deny': ly_do[:2000]}
+        moi = out.get('args')
         if isinstance(moi, dict):
-            payload = {**payload, "args": moi}
-            ra["args"] = moi
+            payload = {**payload, 'args': moi}
+            ra['args'] = moi
     return ra
 
 
 # Câu báo khi hook chặn. Đi thẳng vào chỗ model đọc kết quả tool, nên phải nói ĐƯỢC GÌ TIẾP
 # THEO chứ không chỉ nói "bị chặn" - model nhận một câu cụt thì nó thử lại y hệt.
 def _cau_bi_chan(fn: str, ly_do: str) -> str:
-    return (f"ERROR: lời gọi `{fn}` bị chặn bởi một hook đang bật trên máy này.\n"
-            f"Lý do: {ly_do}\n"
-            f"Đọc kỹ lý do rồi làm lại theo đúng cách nó chỉ. Đừng gọi lại y nguyên.")
+    return (
+        f'ERROR: lời gọi `{fn}` bị chặn bởi một hook đang bật trên máy này.\n'
+        f'Lý do: {ly_do}\n'
+        f'Đọc kỹ lý do rồi làm lại theo đúng cách nó chỉ. Đừng gọi lại y nguyên.'
+    )
 
 
 def wrap_with_hooks(fn: str, base_call: Callable, mode: str, vault_root: Optional[str]) -> Callable:
@@ -1339,29 +1498,50 @@ def wrap_with_hooks(fn: str, base_call: Callable, mode: str, vault_root: Optiona
     `pre_tool_call` CHẶN được và SỬA được tham số (xem `_fire_pre`). `post_tool_call` thì
     không: lúc đó tool đã chạy rồi, thứ nó trả về không còn đổi được gì.
     """
+
     async def _wrapped(args):
         # Read at CALL time, never when the route is built: routes are cached and shared by every
         # turn (mcp_hub.discover_all), so a turn captured at build time would be someone else's.
         turn = turn_context.current()
-        quyet = await _fire_pre(vault_root,
-                                {"tool_name": fn, "args": args, "mode": mode,
-                                 "vault_root": vault_root, "turn": turn})
-        if quyet.get("deny"):
-            ket = _cau_bi_chan(fn, quyet["deny"])
+        quyet = await _fire_pre(
+            vault_root,
+            {'tool_name': fn, 'args': args, 'mode': mode, 'vault_root': vault_root, 'turn': turn},
+        )
+        if quyet.get('deny'):
+            ket = _cau_bi_chan(fn, quyet['deny'])
             # Vẫn bắn post_tool_call: hook kiểm toán cần thấy CẢ lời gọi bị chặn, không thì
             # nhật ký chỉ có phần trôi lọt và đó là loại nhật ký tệ nhất.
-            await _fire("post_tool_call", vault_root,
-                        {"tool_name": fn, "args": args, "result": ket, "mode": mode,
-                         "vault_root": vault_root, "denied": True,
-                         "turn": dict(turn) if turn else None})
+            await _fire(
+                'post_tool_call',
+                vault_root,
+                {
+                    'tool_name': fn,
+                    'args': args,
+                    'result': ket,
+                    'mode': mode,
+                    'vault_root': vault_root,
+                    'denied': True,
+                    'turn': dict(turn) if turn else None,
+                },
+            )
             return ket
-        if isinstance(quyet.get("args"), dict):
-            args = quyet["args"]
+        if isinstance(quyet.get('args'), dict):
+            args = quyet['args']
         result = await base_call(args)
-        await _fire("post_tool_call", vault_root,
-                    {"tool_name": fn, "args": args, "result": result, "mode": mode, "vault_root": vault_root,
-                     "turn": dict(turn) if turn else None})
+        await _fire(
+            'post_tool_call',
+            vault_root,
+            {
+                'tool_name': fn,
+                'args': args,
+                'result': result,
+                'mode': mode,
+                'vault_root': vault_root,
+                'turn': dict(turn) if turn else None,
+            },
+        )
         return result
+
     return _wrapped
 
 
@@ -1385,11 +1565,13 @@ def wrap_with_hooks(fn: str, base_call: Callable, mode: str, vault_root: Optiona
 #   - each line is flattened to one line without control characters and cut at CHATBOT_CONTEXT_LINE_MAX,
 #     all lines together at CHATBOT_CONTEXT_TOTAL_MAX;
 #   - the core never writes the sender id into the prompt itself: only what a plugin chose to return.
-CHATBOT_TURN_CONTEXT = "chatbot_turn_context"
+CHATBOT_TURN_CONTEXT = 'chatbot_turn_context'
 CHATBOT_CONTEXT_LINE_MAX = 300
 CHATBOT_CONTEXT_TOTAL_MAX = 900
 CHATBOT_CONTEXT_TIMEOUT_S = 2.0
-_CTRL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+")
+_CTRL_RE = re.compile(
+    r'[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+'
+)
 
 
 def clean_context_line(value: Any, limit: int = CHATBOT_CONTEXT_LINE_MAX) -> str:
@@ -1397,13 +1579,13 @@ def clean_context_line(value: Any, limit: int = CHATBOT_CONTEXT_LINE_MAX) -> str
     Newlines and every control / bidi / zero-width character become one space, so a line can never
     start a new block of the prompt; the result is cut at `limit` characters."""
     if not isinstance(value, str):
-        return ""
-    s = re.sub(r"\s+", " ", _CTRL_RE.sub(" ", value)).strip()
-    return s[:max(0, int(limit))].rstrip()
+        return ''
+    s = re.sub(r'\s+', ' ', _CTRL_RE.sub(' ', value)).strip()
+    return s[: max(0, int(limit))].rstrip()
 
 
 def has_chatbot_context_hooks(vault_root: Optional[str] = None) -> bool:
-    return bool(_load_all(vault_root)["hooks"].get(CHATBOT_TURN_CONTEXT))
+    return bool(_load_all(vault_root)['hooks'].get(CHATBOT_TURN_CONTEXT))
 
 
 async def _call_with_timeout(cb: Callable, payload: dict, timeout: float):
@@ -1420,8 +1602,9 @@ async def _call_with_timeout(cb: Callable, payload: dict, timeout: float):
     return out
 
 
-async def chatbot_turn_context(vault_root: Optional[str], payload: dict,
-                               timeout: Optional[float] = None) -> List[str]:
+async def chatbot_turn_context(
+    vault_root: Optional[str], payload: dict, timeout: Optional[float] = None
+) -> List[str]:
     """Fire `chatbot_turn_context` and return the cleaned lines, in plugin load order. [] when no plugin
     listens, which is the common case. Never raises. `timeout` per callback, default
     CHATBOT_CONTEXT_TIMEOUT_S (read at call time)."""
@@ -1430,9 +1613,15 @@ async def chatbot_turn_context(vault_root: Optional[str], payload: dict,
         # On a worker thread, as mcp_hub reads plugin_tools: the first call imports every plugin and reads their folders
         # (about 0.2 s), and on the event loop that held every other bot and channel for as long. The
         # bot turn runs this beside its document search (chatbot_runtime asyncio.gather), which it also blocked.
-        cbs = list((await asyncio.to_thread(_load_all, vault_root))["hooks"].get(CHATBOT_TURN_CONTEXT) or [])
-    except Exception as e:      # noqa: BLE001 - a broken plugin host must not cost a reply
-        print(f"[plugins] hook {CHATBOT_TURN_CONTEXT}: load failed: {type(e).__name__}: {e}", file=sys.stderr)
+        cbs = list(
+            (await asyncio.to_thread(_load_all, vault_root))['hooks'].get(CHATBOT_TURN_CONTEXT)
+            or []
+        )
+    except Exception as e:  # noqa: BLE001 - a broken plugin host must not cost a reply
+        print(
+            f'[plugins] hook {CHATBOT_TURN_CONTEXT}: load failed: {type(e).__name__}: {e}',
+            file=sys.stderr,
+        )
         return []
     lines: List[str] = []
     used = 0
@@ -1440,15 +1629,25 @@ async def chatbot_turn_context(vault_root: Optional[str], payload: dict,
         if used >= CHATBOT_CONTEXT_TOTAL_MAX:
             break
         try:
-            out = await _call_with_timeout(cb, dict(payload), timeout)   # a fresh copy: one hook cannot edit the next one's view
+            out = await _call_with_timeout(
+                cb, dict(payload), timeout
+            )  # a fresh copy: one hook cannot edit the next one's view
         except asyncio.TimeoutError:
-            print(f"[plugins] hook {CHATBOT_TURN_CONTEXT}: {getattr(cb, '__qualname__', cb)} "
-                  f"timed out after {timeout}s, skipped", file=sys.stderr)
+            print(
+                f"[plugins] hook {CHATBOT_TURN_CONTEXT}: {getattr(cb, '__qualname__', cb)} "
+                f"timed out after {timeout}s, skipped",
+                file=sys.stderr,
+            )
             continue
-        except Exception as e:      # noqa: BLE001
-            print(f"[plugins] hook {CHATBOT_TURN_CONTEXT} failed: {type(e).__name__}: {e}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001
+            print(
+                f'[plugins] hook {CHATBOT_TURN_CONTEXT} failed: {type(e).__name__}: {e}',
+                file=sys.stderr,
+            )
             continue
-        line = clean_context_line(out, min(CHATBOT_CONTEXT_LINE_MAX, CHATBOT_CONTEXT_TOTAL_MAX - used))
+        line = clean_context_line(
+            out, min(CHATBOT_CONTEXT_LINE_MAX, CHATBOT_CONTEXT_TOTAL_MAX - used)
+        )
         if line:
             lines.append(line)
             used += len(line)
@@ -1477,7 +1676,7 @@ def set_enabled(slug: str, enabled: bool, vault_root: Optional[str] = None) -> d
     """Bật/tắt 1 plugin. Bundled → ghi STATE_DIR/plugins.json (không đụng file app);
     vault → ghi enabled vào frontmatter plugin.yaml. Trả {ok, source, gated, note}."""
     if not valid_slug(slug):
-        return {"ok": False, "error": localefmt.chu("slug không hợp lệ", "invalid slug")}
+        return {'ok': False, 'error': localefmt.chu('slug không hợp lệ', 'invalid slug')}
     # xác định plugin thuộc nguồn nào
     found = None
     for source, pdir in _iter_plugin_dirs(vault_root):
@@ -1485,48 +1684,66 @@ def set_enabled(slug: str, enabled: bool, vault_root: Optional[str] = None) -> d
             found = (source, pdir)
             break
     if not found:
-        return {"ok": False, "error": localefmt.chu("không tìm thấy plugin", "plugin not found")}
+        return {'ok': False, 'error': localefmt.chu('không tìm thấy plugin', 'plugin not found')}
     source, pdir = found
     if not enabled:
         # "Tắt" phải là DỪNG, không phải "biến khỏi danh sách". Thiếu bước này thì thread hay
         # socket mà plugin mở ra vẫn sống sau khi người dùng bấm Tắt.
         unload(slug)
-    if source == "pack":
+    if source == 'pack':
         # Plugin của gói KHÔNG bật/tắt riêng lẻ: nó đi theo gói, và Kho cài đặt mới là chỗ bật
         # tắt. Ghi `enabled` vào manifest trong thư mục gói sẽ làm chữ ký mã lệch ngay lần nạp
         # sau, tức tự tay biến gói thành "đã đổi so với lúc đồng ý".
-        return {"ok": False, "source": source,
-                "error": localefmt.chu("Plugin này đến từ một gói. Bật hoặc tắt cả gói ở Kho cài đặt.",
-                                       "This plugin comes from a pack. Turn the whole pack on or off in the Store.")}
-    if source == "bundled":
+        return {
+            'ok': False,
+            'source': source,
+            'error': localefmt.chu(
+                'Plugin này đến từ một gói. Bật hoặc tắt cả gói ở Kho cài đặt.',
+                'This plugin comes from a pack. Turn the whole pack on or off in the Store.',
+            ),
+        }
+    if source == 'bundled':
         st = _read_state()
-        en = set(st.get("enabled") or [])
-        dis = set(st.get("disabled") or [])
+        en = set(st.get('enabled') or [])
+        dis = set(st.get('disabled') or [])
         if enabled:
-            en.add(slug); dis.discard(slug)
+            en.add(slug)
+            dis.discard(slug)
         else:
-            dis.add(slug); en.discard(slug)
-        st["enabled"] = sorted(en); st["disabled"] = sorted(dis)
+            dis.add(slug)
+            en.discard(slug)
+        st['enabled'] = sorted(en)
+        st['disabled'] = sorted(dis)
         _write_state(st)
         invalidate()
-        return {"ok": True, "source": source, "gated": False, "note": ""}
+        return {'ok': True, 'source': source, 'gated': False, 'note': ''}
     # user (global) + vault: ghi 'enabled' thẳng vào manifest của plugin
-    f = pdir / "plugin.yaml"
+    f = pdir / 'plugin.yaml'
     if not f.is_file():
-        f = pdir / "plugin.yml"
+        f = pdir / 'plugin.yml'
     manifest, merr = _read_manifest(pdir)
     if merr:
-        return {"ok": False, "error": merr}
-    manifest["enabled"] = bool(enabled)
+        return {'ok': False, 'error': merr}
+    manifest['enabled'] = bool(enabled)
     try:
-        f.write_text(yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        f.write_text(
+            yaml.safe_dump(manifest, allow_unicode=True, sort_keys=False), encoding='utf-8'
+        )
     except Exception as e:
-        return {"ok": False, "error": localefmt.chu(f"ghi manifest lỗi: {e}", f"could not write the manifest: {e}")}
+        return {
+            'ok': False,
+            'error': localefmt.chu(f'ghi manifest lỗi: {e}', f'could not write the manifest: {e}'),
+        }
     invalidate()
     gated = bool(enabled and not _env_user_enabled())
-    note = localefmt.chu(
-        "Đã bật trong manifest NHƯNG máy này đang tắt plugin do người dùng cài bằng "
-        "NAOTA_ENABLE_USER_PLUGINS=false. Bỏ biến đó (hoặc đặt true) rồi khởi động lại để chạy.",
-        "Enabled in the manifest, BUT this machine turns user-installed plugins off with "
-        "NAOTA_ENABLE_USER_PLUGINS=false. Remove it (or set it to true) and restart to run it.") if gated else ""
-    return {"ok": True, "source": source, "gated": gated, "note": note}
+    note = (
+        localefmt.chu(
+            'Đã bật trong manifest NHƯNG máy này đang tắt plugin do người dùng cài bằng '
+            'NAOTA_ENABLE_USER_PLUGINS=false. Bỏ biến đó (hoặc đặt true) rồi khởi động lại để chạy.',
+            'Enabled in the manifest, BUT this machine turns user-installed plugins off with '
+            'NAOTA_ENABLE_USER_PLUGINS=false. Remove it (or set it to true) and restart to run it.',
+        )
+        if gated
+        else ''
+    )
+    return {'ok': True, 'source': source, 'gated': gated, 'note': note}

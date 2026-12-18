@@ -26,6 +26,7 @@ Ba ranh giới có chủ ý
    thuộc về cây mã nguồn đang mở." Đúng cho ba thứ đó. Sai cho tool FILE. Nên ở đây tách đúng
    một thứ là gốc của tool file, phần còn lại giữ nguyên brain.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -35,9 +36,9 @@ from typing import Optional
 import coding_store
 
 # Mức quyền, giữ đúng tên của `coding_store` để không phải dịch qua lại.
-SUGGEST = "suggest"
-AUTO = "auto"
-FULL = "full"
+SUGGEST = 'suggest'
+AUTO = 'auto'
+FULL = 'full'
 
 
 @dataclass(frozen=True)
@@ -46,8 +47,9 @@ class CodingToolContext:
 
     `workspace_root` rỗng = không phải phiên coding. Mọi caller phải chịu được cảnh đó.
     """
-    session_id: str = ""
-    workspace_root: str = ""
+
+    session_id: str = ''
+    workspace_root: str = ''
     # MỌI thư mục phiên đang gắn, thư mục chính đứng đầu. Một phiên gắn được nhiều thư mục.
     # Engine CLI chỉ hưởng được thư mục CHÍNH vì tool file native của nó chạy theo
     # `cwd`, một tiến trình chỉ đứng được một chỗ. Engine qua hub không "đứng" ở đâu cả nên
@@ -55,13 +57,13 @@ class CodingToolContext:
     # trang Coding vừa hứa là thuộc việc này.
     workspace_roots: tuple = ()
     permission_mode: str = FULL
-    repo_id: str = ""
-    branch: str = ""
-    worktree: str = ""
+    repo_id: str = ''
+    branch: str = ''
+    worktree: str = ''
     is_git_repo: bool = False
     # Kênh báo về khi tiến trình nền của terminal chạy xong: "web:<phiên>" ở dashboard,
     # chat id ở Telegram. Rỗng thì terminal tự suy "web:<session_id>".
-    chat_id: str = ""
+    chat_id: str = ''
 
     @property
     def active(self) -> bool:
@@ -79,16 +81,16 @@ class CodingToolContext:
         return self.permission_mode in (AUTO, FULL)
 
     @classmethod
-    def from_session(cls, session_id: str) -> "CodingToolContext":
+    def from_session(cls, session_id: str) -> 'CodingToolContext':
         """Dựng từ kho `coding_store`. Không phải phiên coding thì trả bản rỗng.
 
         Nuốt mọi lỗi của kho: một phiên chat không được chết chỉ vì sổ repo hỏng.
         """
-        sid = str(session_id or "").strip()
+        sid = str(session_id or '').strip()
         if not sid:
             return cls()
         try:
-            cwd = coding_store.cwd_cua_phien(sid) or ""
+            cwd = coding_store.cwd_cua_phien(sid) or ''
         except Exception:
             return cls()
         if not cwd:
@@ -112,14 +114,14 @@ class CodingToolContext:
 
         goc = []
         try:
-            for r in (coding_store.thu_muc_cua_phien(sid) or []):
-                d = str((r or {}).get("lam_viec") or (r or {}).get("duong_dan") or "")
+            for r in coding_store.thu_muc_cua_phien(sid) or []:
+                d = str((r or {}).get('lam_viec') or (r or {}).get('duong_dan') or '')
                 if d and Path(d).is_dir():
                     goc.append(str(Path(d).resolve()))
         except Exception:
             goc = []
 
-        chinh = str(Path(cwd).resolve()) if cwd else ""
+        chinh = str(Path(cwd).resolve()) if cwd else ''
         # Thư mục CHÍNH luôn đứng đầu, kể cả khi `cwd` là worktree (một đường dẫn không nằm
         # trong sổ thư mục), và không lặp lại nếu sổ cũng có nó.
         moi_goc = ([chinh] if chinh else []) + [g for g in goc if g != chinh]
@@ -129,9 +131,9 @@ class CodingToolContext:
             workspace_root=chinh,
             workspace_roots=tuple(moi_goc),
             permission_mode=str(quyen).strip().lower() or FULL,
-            repo_id=str(rb.get("thu_muc") or ""),
-            branch=str(rb.get("nhanh") or ""),
-            worktree=str(rb.get("worktree") or ""),
+            repo_id=str(rb.get('thu_muc') or ''),
+            branch=str(rb.get('nhanh') or ''),
+            worktree=str(rb.get('worktree') or ''),
             is_git_repo=bool(la_git),
         )
 
@@ -142,17 +144,17 @@ class CodingToolContext:
         tin nhắn đầu và cạnh tranh chỗ với system prompt của Naota.
         """
         if not self.active:
-            return ""
-        phan = [f"Thư mục làm việc: {self.workspace_root}"]
+            return ''
+        phan = [f'Thư mục làm việc: {self.workspace_root}']
         phu = [g for g in self.workspace_roots if g != self.workspace_root]
         if phu:
-            phan.append("thư mục khác cũng thuộc việc này: " + ", ".join(phu))
+            phan.append('thư mục khác cũng thuộc việc này: ' + ', '.join(phu))
         if self.branch:
-            phan.append(f"nhánh {self.branch}")
+            phan.append(f'nhánh {self.branch}')
         if self.worktree:
-            phan.append("đang ở worktree riêng")
-        phan.append(f"mức quyền {self.permission_mode}")
-        return ". ".join(phan) + "."
+            phan.append('đang ở worktree riêng')
+        phan.append(f'mức quyền {self.permission_mode}')
+        return '. '.join(phan) + '.'
 
 
 def for_session(session_id: str) -> CodingToolContext:

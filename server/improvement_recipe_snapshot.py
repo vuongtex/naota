@@ -3,6 +3,7 @@
 No product consumer is wired here. The private owner serializes all calls and
 accepts only closed inert projections, never source paths or SurfaceSpec values.
 """
+
 from __future__ import annotations
 
 import copy
@@ -27,10 +28,20 @@ _HASH = re.compile(r'[0-9a-f]{64}')
 _BOUNDS = {'cue': 1000, 'procedure': 16384, 'evidence_summary': 8192, 'confidence_basis': 4096}
 _FIELDS = {'recipe_id', 'manifest_hash', 'verdict', *_BOUNDS}
 _VERDICTS = frozenset({'helped', 'hurt', 'no_observed_effect', 'confounded', 'untested'})
-_SURFACE = SurfaceSpec(name='derived_recipe_snapshot', always_on=(), always_on_max=0,
-                       always_on_cap_reason='No always-on surface', skill_dir='procedures',
-                       skill_name_rule='opaque generated digest', trigger_hint='', autotrigger_file='',
-                       trigger_line='', subagent_requires_mode=False, plugin_dir=None, hooks_file=None)
+_SURFACE = SurfaceSpec(
+    name='derived_recipe_snapshot',
+    always_on=(),
+    always_on_max=0,
+    always_on_cap_reason='No always-on surface',
+    skill_dir='procedures',
+    skill_name_rule='opaque generated digest',
+    trigger_hint='',
+    autotrigger_file='',
+    trigger_line='',
+    subagent_requires_mode=False,
+    plugin_dir=None,
+    hooks_file=None,
+)
 
 
 def _json(value):
@@ -98,8 +109,10 @@ class RecipeSnapshot:
 
     def __init__(self, *, brain_id: str, scope_hash: str, engine_config_hash: str, language: str):
         _text(brain_id, 1000, nonempty=True)
-        if any(type(value) is not str or not _HASH.fullmatch(value)
-               for value in (scope_hash, engine_config_hash)) or language not in ('vi', 'en'):
+        if any(
+            type(value) is not str or not _HASH.fullmatch(value)
+            for value in (scope_hash, engine_config_hash)
+        ) or language not in ('vi', 'en'):
             raise ValueError('invalid_snapshot_identity')
         self._lock = threading.RLock()
         self._closed = self._poisoned = False
@@ -134,18 +147,28 @@ class RecipeSnapshot:
         for item in entries:
             name = _name(item)
             base = f'{domain}/harnesses/{name}'
-            paths.update({base, base + '/EXPERIENCE.md', base + '/harness',
-                          base + '/harness/procedures', base + '/harness/procedures/recipe-' + name,
-                          base + '/harness/procedures/recipe-' + name + '/SKILL.md'})
+            paths.update(
+                {
+                    base,
+                    base + '/EXPERIENCE.md',
+                    base + '/harness',
+                    base + '/harness/procedures',
+                    base + '/harness/procedures/recipe-' + name,
+                    base + '/harness/procedures/recipe-' + name + '/SKILL.md',
+                }
+            )
         return paths
 
     def _scan(self):
         # Resolve only after rejecting reparse ancestry, and verify the exact
         # allocation and parent identities before any vendor traversal/deletion.
         check_ancestry(self._root)
-        if (self._root.parent != self._parent or self._root.resolve(strict=True) != self._root
-                or self._identity(self._parent) != self._parent_identity
-                or self._identity(self._root) != self._root_identity):
+        if (
+            self._root.parent != self._parent
+            or self._root.resolve(strict=True) != self._root
+            or self._identity(self._parent) != self._parent_identity
+            or self._identity(self._root) != self._root_identity
+        ):
             raise RuntimeError('snapshot_allocation_changed')
         inventory, pending, total = {}, [self._root], 0
         while pending:
@@ -212,18 +235,29 @@ class RecipeSnapshot:
             try:
                 self._check()
                 self._allowed = cleanup_paths
-                self._vendor(self._library.retain, [_name(item) for item in projections], _mutation=True)
+                self._vendor(
+                    self._library.retain, [_name(item) for item in projections], _mutation=True
+                )
                 for item in projections:
                     name = _name(item)
                     tree = {f'procedures/recipe-{name}/SKILL.md': item['procedure']}
                     # Labels keep empty literal fields explicit. The supplied
                     # verdict and confidence are recorded without authentication.
-                    experience = {'cue': 'Cue: ' + _normalized(item['cue']),
-                                  'lesson': 'Procedure:\n' + _normalized(item['procedure']),
-                                  'evidence': 'Evidence: ' + _normalized(item['evidence_summary']),
-                                  'confidence': 'Confidence basis: ' + _normalized(item['confidence_basis'])}
-                    self._vendor(self._library.add, name, tree, label='derived_snapshot',
-                                 why='Supplied verdict: ' + item['verdict'], experience=experience, _mutation=True)
+                    experience = {
+                        'cue': 'Cue: ' + _normalized(item['cue']),
+                        'lesson': 'Procedure:\n' + _normalized(item['procedure']),
+                        'evidence': 'Evidence: ' + _normalized(item['evidence_summary']),
+                        'confidence': 'Confidence basis: ' + _normalized(item['confidence_basis']),
+                    }
+                    self._vendor(
+                        self._library.add,
+                        name,
+                        tree,
+                        label='derived_snapshot',
+                        why='Supplied verdict: ' + item['verdict'],
+                        experience=experience,
+                        _mutation=True,
+                    )
                 self._vendor(self._library.rebuild_index, _mutation=True)
                 self._allowed = self._paths(projections)
                 self._check()
@@ -248,14 +282,22 @@ class RecipeSnapshot:
             if tree != {f'procedures/recipe-{name}/SKILL.md': item['procedure']}:
                 raise RuntimeError('snapshot_tree_mismatch')
             self._check()
-            experience = (self._library.entry_dir(name) / 'EXPERIENCE.md').read_text(encoding='utf-8')
+            experience = (self._library.entry_dir(name) / 'EXPERIENCE.md').read_text(
+                encoding='utf-8'
+            )
             entries.append({**item, 'experience_text': experience, 'tree': tree})
         self._check()
         index = self._library.index.read_text(encoding='utf-8')
         self._check()
         identity = {'identity_hash': self._identity_hash, 'entries': entries, 'index_text': index}
-        return {'snapshot_hash': _hash(identity), 'entries': copy.deepcopy(entries), 'index_text': index,
-                'coverage': 'derived_snapshot', 'authority_status': 'not_checked', 'business_proof': False}
+        return {
+            'snapshot_hash': _hash(identity),
+            'entries': copy.deepcopy(entries),
+            'index_text': index,
+            'coverage': 'derived_snapshot',
+            'authority_status': 'not_checked',
+            'business_proof': False,
+        }
 
     def read(self) -> dict:
         with self._lock:
@@ -278,8 +320,10 @@ class RecipeSnapshot:
                 remaining = self._scan()
                 # A partial delete may only remove previously checked nodes.
                 # Never bless changed content or new paths for a retry.
-                if any(rel not in self._fingerprint or self._fingerprint[rel] != value
-                       for rel, value in remaining.items()):
+                if any(
+                    rel not in self._fingerprint or self._fingerprint[rel] != value
+                    for rel, value in remaining.items()
+                ):
                     raise RuntimeError('snapshot_cleanup_state_changed')
                 self._fingerprint = remaining
                 raise

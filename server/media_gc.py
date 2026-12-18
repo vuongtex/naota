@@ -14,6 +14,7 @@ Tách làm hai tầng để test được:
 
 Stdlib-only.
 """
+
 from __future__ import annotations
 
 import os
@@ -23,7 +24,7 @@ import time
 
 # Đuôi file VĂN BẢN mà máy dọn không bao giờ đụng (khi keep_md=True). Tri thức là chữ, không
 # phải ảnh; .txt đứng cạnh .md vì đó là định dạng văn bản mặc định của người dùng.
-DUOI_VAN_BAN = (".md", ".txt")
+DUOI_VAN_BAN = ('.md', '.txt')
 
 
 def plan_deletions(entries, now, max_age_days, max_mb, keep_md=True, giu_path=None):
@@ -52,15 +53,21 @@ def plan_deletions(entries, now, max_age_days, max_mb, keep_md=True, giu_path=No
     Trả list path theo ĐÚNG thứ tự xoá: nhóm quá hạn trước, rồi nhóm bị trần cắt (cũ tới mới).
     """
     khoa = {os.path.normcase(os.path.abspath(x)) for x in (giu_path or ())}
-    kept_dirs = tuple(os.path.normcase(os.path.abspath(x)) + os.sep
-                      for x in (giu_path or ()) if str(x).endswith(("/", "\\")))
+    kept_dirs = tuple(
+        os.path.normcase(os.path.abspath(x)) + os.sep
+        for x in (giu_path or ())
+        if str(x).endswith(('/', '\\'))
+    )
 
     def _kept(path):
         full = os.path.normcase(os.path.abspath(str(path)))
         return full in khoa or bool(kept_dirs and full.startswith(kept_dirs))
 
-    giu = [t for t in entries
-           if not (keep_md and str(t[0]).lower().endswith(DUOI_VAN_BAN)) and not _kept(t[0])]
+    giu = [
+        t
+        for t in entries
+        if not (keep_md and str(t[0]).lower().endswith(DUOI_VAN_BAN)) and not _kept(t[0])
+    ]
     xoa, con_lai = [], []
     if max_age_days and max_age_days > 0:
         han = now - max_age_days * 86400.0
@@ -83,7 +90,7 @@ def plan_deletions(entries, now, max_age_days, max_mb, keep_md=True, giu_path=No
 
 # Cùng luật nhận diện thư mục attachments với image_gen.py:40 và main.py:1931: tên có thể là
 # "attachments", "Attachments", hay có tiền tố số thứ tự kiểu "05 - attachments".
-_ATTACH_RE = r"^(\d+\s*[-_.]\s*)?attachments$"
+_ATTACH_RE = r'^(\d+\s*[-_.]\s*)?attachments$'
 
 
 def media_dirs(brain_root, attachments=True):
@@ -103,7 +110,7 @@ def media_dirs(brain_root, attachments=True):
                 except OSError:
                     continue
                 ten = d.name.strip()
-                if ten.lower() == "inbox":
+                if ten.lower() == 'inbox':
                     ra.append(d.path)
                 elif attachments and re.match(_ATTACH_RE, ten, re.IGNORECASE):
                     ra.append(d.path)
@@ -151,7 +158,7 @@ def _xoa(can_xoa, kich_thuoc):
             continue
         n += 1
         b += kich_thuoc.get(p, 0)
-    return {"files": n, "bytes": b}
+    return {'files': n, 'bytes': b}
 
 
 def sweep(brain_root, max_age_days=30, max_mb=300, now=None, attachments=True, giu_path=None):
@@ -162,8 +169,13 @@ def sweep(brain_root, max_age_days=30, max_mb=300, now=None, attachments=True, g
     Trả {"files": số file đã xoá, "bytes": tổng byte đã giải phóng}.
     """
     entries = scan(media_dirs(brain_root, attachments=attachments))
-    can_xoa = plan_deletions(entries, float(now if now is not None else time.time()),
-                             max_age_days, max_mb, giu_path=giu_path)
+    can_xoa = plan_deletions(
+        entries,
+        float(now if now is not None else time.time()),
+        max_age_days,
+        max_mb,
+        giu_path=giu_path,
+    )
     return _xoa(can_xoa, {t[0]: t[1] for t in entries})
 
 
@@ -181,6 +193,7 @@ def sweep_staging(staging_root, max_age_days=3, now=None):
       - Chỉ có luật tuổi, không trần dung lượng: hạn mặc định 3 ngày đã đủ chặt.
     """
     entries = scan([staging_root])
-    can_xoa = plan_deletions(entries, float(now if now is not None else time.time()),
-                             max_age_days, 0, keep_md=False)
+    can_xoa = plan_deletions(
+        entries, float(now if now is not None else time.time()), max_age_days, 0, keep_md=False
+    )
     return _xoa(can_xoa, {t[0]: t[1] for t in entries})

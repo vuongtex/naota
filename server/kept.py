@@ -21,6 +21,7 @@ on the event loop within RECHECK_S; on other threads it still shows at once.
 
 NAOTA_KEPT_OFF=1 switches the event-loop rules off: every caller then reads for itself as it did before.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -46,10 +47,10 @@ HELPERS = 4
 # A read at least this slow is listed by `report()` even when no caller had to go on without it.
 SLOW_READ_S = 0.3
 
-_jobs: "queue.SimpleQueue[Callable[[], None]]" = queue.SimpleQueue()
+_jobs: 'queue.SimpleQueue[Callable[[], None]]' = queue.SimpleQueue()
 _threads: list = []
 _threads_lock = threading.Lock()
-_all: "weakref.WeakSet[Value]" = weakref.WeakSet()    # every live Value, for `report()`
+_all: 'weakref.WeakSet[Value]' = weakref.WeakSet()  # every live Value, for `report()`
 _all_lock = threading.Lock()
 
 
@@ -59,14 +60,14 @@ def _work() -> None:
         try:
             job()
         except BaseException as e:  # noqa: BLE001 - a helper must outlive whatever one read does
-            print(f"[kept] helper: {type(e).__name__}: {e}", file=sys.stderr)
+            print(f'[kept] helper: {type(e).__name__}: {e}', file=sys.stderr)
 
 
 def _behind(job: Callable[[], None]) -> None:
     """Run `job` on a helper thread. Daemon threads, so a read stuck on the disk never holds up a shutdown."""
     with _threads_lock:
         if len(_threads) < HELPERS:
-            t = threading.Thread(target=_work, name=f"naota-kept-{len(_threads)}", daemon=True)
+            t = threading.Thread(target=_work, name=f'naota-kept-{len(_threads)}', daemon=True)
             t.start()
             _threads.append(t)
     _jobs.put(job)
@@ -74,7 +75,7 @@ def _behind(job: Callable[[], None]) -> None:
 
 def on_loop() -> bool:
     """True when the caller is a thread that is running an asyncio event loop right now."""
-    if os.environ.get("NAOTA_KEPT_OFF") == "1":
+    if os.environ.get('NAOTA_KEPT_OFF') == '1':
         return False
     try:
         asyncio.get_running_loop()
@@ -91,20 +92,27 @@ class Value:
     value to count (the path being read, so pointing a module at another folder never returns the old folder's
     value)."""
 
-    def __init__(self, read: Callable[[], Any], fresh_s: Union[float, Callable[[], float]] = 0.0,
-                 key: Optional[Callable[[], Any]] = None, name: str = ""):
+    def __init__(
+        self,
+        read: Callable[[], Any],
+        fresh_s: Union[float, Callable[[], float]] = 0.0,
+        key: Optional[Callable[[], Any]] = None,
+        name: str = '',
+    ):
         self._read = read
         self._fresh = fresh_s
         self._key = key
-        self.name = name or getattr(read, "__name__", "value")
+        self.name = name or getattr(read, '__name__', 'value')
         self._lock = threading.Lock()
-        self._state: Optional[tuple] = None   # (key, value, time the read started); replaced whole, never edited
-        self._gen = 0                         # drop() moves it: a read that started before must not be kept
-        self._busy = False                    # a read is waiting or running on a helper thread
-        self._asked = 0.0                     # when the last helper read was asked for
-        self.late = 0                         # helper reads the event loop did not wait out (diagnostics)
-        self.reads = 0                        # reads of the disk, on any thread
-        self.slowest_s = 0.0                  # the longest of them
+        self._state: Optional[tuple] = (
+            None  # (key, value, time the read started); replaced whole, never edited
+        )
+        self._gen = 0  # drop() moves it: a read that started before must not be kept
+        self._busy = False  # a read is waiting or running on a helper thread
+        self._asked = 0.0  # when the last helper read was asked for
+        self.late = 0  # helper reads the event loop did not wait out (diagnostics)
+        self.reads = 0  # reads of the disk, on any thread
+        self.slowest_s = 0.0  # the longest of them
         with _all_lock:
             _all.add(self)
 
@@ -127,7 +135,7 @@ class Value:
             return st[1]
         done = self._read_behind(k)
         if done is None:
-            return st[1]                      # a helper is already reading (or just failed): do not wait again
+            return st[1]  # a helper is already reading (or just failed): do not wait again
         if not done.wait(WAIT_S):
             self.late += 1
             return st[1]
@@ -140,7 +148,7 @@ class Value:
     def _keep(self, k: Any, value: Any, at: float, gen: int) -> None:
         with self._lock:
             if gen != self._gen:
-                return                        # dropped while this read ran: what it saw may be the old files
+                return  # dropped while this read ran: what it saw may be the old files
             if self._state is None or self._state[0] != k or self._state[2] <= at:
                 self._state = (k, value, at)
 
@@ -171,13 +179,14 @@ class Value:
             try:
                 value = self._read()
             except Exception as e:  # noqa: BLE001 - the kept value stays; the next call asks again after RECHECK_S
-                print(f"[kept] {self.name}: {type(e).__name__}: {e}", file=sys.stderr)
+                print(f'[kept] {self.name}: {type(e).__name__}: {e}', file=sys.stderr)
             else:
                 self._keep(k, value, at, gen)
             finally:
                 self._timed(at)
                 self._busy = False
                 done.set()
+
         _behind(job)
         return done
 
@@ -199,12 +208,17 @@ class Keyed:
     Holds at most `limit` arguments; past that it starts over, so a caller feeding it endless different paths
     cannot grow it without bound."""
 
-    def __init__(self, read: Callable[[Any], Any], fresh_s: Union[float, Callable[[], float]] = 0.0,
-                 limit: int = 256, name: str = ""):
+    def __init__(
+        self,
+        read: Callable[[Any], Any],
+        fresh_s: Union[float, Callable[[], float]] = 0.0,
+        limit: int = 256,
+        name: str = '',
+    ):
         self._read = read
         self._fresh = fresh_s
         self._limit = max(1, int(limit))
-        self.name = name or getattr(read, "__name__", "values")
+        self.name = name or getattr(read, '__name__', 'values')
         self._values: dict = {}
         self._lock = threading.Lock()
 
@@ -216,7 +230,7 @@ class Keyed:
                 if v is None:
                     if len(self._values) >= self._limit:
                         self._values = {}
-                    v = Value(lambda: self._read(arg), self._fresh, name=f"{self.name}[{arg}]")
+                    v = Value(lambda: self._read(arg), self._fresh, name=f'{self.name}[{arg}]')
                     self._values[arg] = v
         return v.get()
 
@@ -229,7 +243,7 @@ class Keyed:
                 self._values.pop(arg, None)
 
 
-_RESOLVED = Keyed(lambda p: str(Path(p).resolve()), name="resolved path")
+_RESOLVED = Keyed(lambda p: str(Path(p).resolve()), name='resolved path')
 
 
 def resolved(path: Any) -> str:
@@ -249,7 +263,15 @@ def report() -> dict:
     start; a long one with no freeze in `slow_top` means the disk was slow and the loop did not wait for it."""
     with _all_lock:
         values = list(_all)
-    rows = [{"what": v.name, "late": v.late, "slowest_s": round(v.slowest_s, 3), "reads": v.reads}
-            for v in values if v.late or v.slowest_s >= SLOW_READ_S]
-    rows.sort(key=lambda r: (-r["late"], -r["slowest_s"]))
-    return {"wait_s": WAIT_S, "recheck_s": RECHECK_S, "late_total": sum(r["late"] for r in rows), "slow": rows[:15]}
+    rows = [
+        {'what': v.name, 'late': v.late, 'slowest_s': round(v.slowest_s, 3), 'reads': v.reads}
+        for v in values
+        if v.late or v.slowest_s >= SLOW_READ_S
+    ]
+    rows.sort(key=lambda r: (-r['late'], -r['slowest_s']))
+    return {
+        'wait_s': WAIT_S,
+        'recheck_s': RECHECK_S,
+        'late_total': sum(r['late'] for r in rows),
+        'slow': rows[:15],
+    }

@@ -12,6 +12,7 @@ Trước file này, UTC+7 nằm nhúng cứng ở 12 chỗ dưới dạng `timez
 ai cố ý làm thế; nó tích tụ từng dòng một, mỗi lần một người cần "bây giờ mấy giờ" và viết ra
 cái nhanh nhất.
 """
+
 from __future__ import annotations
 
 import contextvars
@@ -25,7 +26,7 @@ import lang_registry
 # số, không phụ thuộc tzdata của máy chủ - đó là lý do 12 chỗ cũ viết thẳng `hours=7` và
 # không sai. Giữ nguyên nó làm lưới an toàn.
 TZ_MAC_DINH = timezone(timedelta(hours=7))
-TEN_TZ_MAC_DINH = "Asia/Ho_Chi_Minh"
+TEN_TZ_MAC_DINH = 'Asia/Ho_Chi_Minh'
 
 # Cache theo TÊN múi giờ. `ZoneInfo` phải đọc tzdata từ đĩa, mà `now()` bị gọi ở đường nóng
 # của mọi lượt chat.
@@ -33,11 +34,12 @@ _CACHE: dict[str, tzinfo] = {}
 
 
 def _tu_ten(ten: str) -> tzinfo:
-    ten = str(ten or "").strip() or TEN_TZ_MAC_DINH
+    ten = str(ten or '').strip() or TEN_TZ_MAC_DINH
     if ten in _CACHE:
         return _CACHE[ten]
     try:
         from zoneinfo import ZoneInfo
+
         z = ZoneInfo(ten)
     except Exception:
         # Máy thiếu tzdata (hay gặp trên image Docker gọn) hoặc tên múi giờ gõ sai. Rơi về
@@ -50,7 +52,7 @@ def _tu_ten(ten: str) -> tzinfo:
 
 def _cau_hinh() -> dict:
     try:
-        return cfgmod.read_settings().get("locale") or {}
+        return cfgmod.read_settings().get('locale') or {}
     except Exception:
         return {}
 
@@ -59,28 +61,30 @@ def _cau_hinh() -> dict:
 # cho từng request). Cần riêng vì `ui_lang` trong settings là chung CẢ MÁY, còn ngôn ngữ giao
 # diện là theo từng trình duyệt: chủ máy đọc tiếng Việt trên điện thoại, nhân viên đọc tiếng Anh
 # trên laptop, cùng một Naota. Ngoài request (Telegram, việc nền) biến này rỗng.
-_UI_YEU_CAU: contextvars.ContextVar = contextvars.ContextVar("naota_ui_lang", default="")
+_UI_YEU_CAU: contextvars.ContextVar = contextvars.ContextVar('naota_ui_lang', default='')
 
 
 def dat_ngon_ngu_yeu_cau(ma: str):
     """Đặt ngôn ngữ giao diện cho request hiện tại. Trả token để `bo_ngon_ngu_yeu_cau` gỡ."""
-    return _UI_YEU_CAU.set(lang_registry.chuan_hoa(ma or ""))
+    return _UI_YEU_CAU.set(lang_registry.chuan_hoa(ma or ''))
 
 
 def bo_ngon_ngu_yeu_cau(token) -> None:
     try:
         _UI_YEU_CAU.reset(token)
     except Exception:
-        pass   # token của context khác (task con): bỏ qua, context đó tự hết hạn
+        pass  # token của context khác (task con): bỏ qua, context đó tự hết hạn
 
 
 def ngon_ngu_giao_dien() -> str:
     """Ngôn ngữ CHỮ TRÊN MÀN HÌNH. Dùng cho danh sách skill, nhãn nút, thông báo lỗi.
 
     Thiết bị đang gọi (cookie) -> `ui_lang` của cả máy -> mặc định."""
-    return (_UI_YEU_CAU.get()
-            or lang_registry.chuan_hoa(_cau_hinh().get("ui_lang") or "")
-            or lang_registry.MAC_DINH)
+    return (
+        _UI_YEU_CAU.get()
+        or lang_registry.chuan_hoa(_cau_hinh().get('ui_lang') or '')
+        or lang_registry.MAC_DINH
+    )
 
 
 def chu(vi: str, en: str, **bien) -> str:
@@ -94,7 +98,7 @@ def chu(vi: str, en: str, **bien) -> str:
     quên bản kia. Thứ tiếng thứ ba rơi về tiếng Anh (`lang_registry.chon_ban_dich`).
     `bien` chỉ được thay khi có truyền, nên chữ chứa dấu ngoặc nhọn vẫn an toàn.
     """
-    s = lang_registry.chon_ban_dich(ngon_ngu_giao_dien(), {"vi": vi, "en": en})
+    s = lang_registry.chon_ban_dich(ngon_ngu_giao_dien(), {'vi': vi, 'en': en})
     if bien:
         try:
             return s.format(**bien)
@@ -114,9 +118,11 @@ def ngon_ngu_tra_loi() -> str:
     Chỗ nào có văn bản của lượt chat thì dùng `lang.resolve()` - nó chính xác hơn hàm này.
     """
     c = _cau_hinh()
-    return (lang_registry.chuan_hoa(c.get("reply_lang") or "")
-            or lang_registry.chuan_hoa(c.get("ui_lang") or "")
-            or lang_registry.MAC_DINH)
+    return (
+        lang_registry.chuan_hoa(c.get('reply_lang') or '')
+        or lang_registry.chuan_hoa(c.get('ui_lang') or '')
+        or lang_registry.MAC_DINH
+    )
 
 
 def valid_tz(name) -> str:
@@ -125,19 +131,20 @@ def valid_tz(name) -> str:
     Saving checks with this because `_tu_ten` falls back to UTC+7 in silence for a name it cannot load, so a
     misspelt timezone would be stored, shown as chosen, and quietly ignored. Better to refuse it at the door.
     """
-    name = str(name or "").strip()
+    name = str(name or '').strip()
     if not name or len(name) > 64:
-        return ""
+        return ''
     try:
         from zoneinfo import ZoneInfo
+
         ZoneInfo(name)
     except Exception:
-        return ""
+        return ''
     return name
 
 
 def ten_tz() -> str:
-    return str(_cau_hinh().get("tz") or TEN_TZ_MAC_DINH)
+    return str(_cau_hinh().get('tz') or TEN_TZ_MAC_DINH)
 
 
 def tz() -> tzinfo:
@@ -145,19 +152,19 @@ def tz() -> tzinfo:
     return _tu_ten(ten_tz())
 
 
-def tz_of(name: str = "") -> tzinfo:
+def tz_of(name: str = '') -> tzinfo:
     """The timezone `name` (IANA), or the configured one when `name` is empty. Never raises, like `tz()`."""
-    return _tu_ten(name) if str(name or "").strip() else tz()
+    return _tu_ten(name) if str(name or '').strip() else tz()
 
 
 def now() -> datetime:
-    """"Bây giờ" theo múi giờ người dùng đã chọn. Thay cho mọi
+    """ "Bây giờ" theo múi giờ người dùng đã chọn. Thay cho mọi
     `datetime.now(timezone(timedelta(hours=7)))` rải rác."""
     return datetime.now(tz())
 
 
 def today_str() -> str:
-    return now().strftime("%Y-%m-%d")
+    return now().strftime('%Y-%m-%d')
 
 
 def format_ts(ts, fmt: str) -> str:
@@ -170,7 +177,7 @@ def format_ts(ts, fmt: str) -> str:
     try:
         return datetime.fromtimestamp(float(ts), tz()).strftime(fmt)
     except (TypeError, ValueError, OverflowError, OSError):
-        return ""
+        return ''
 
 
 def doi_mui(moc: datetime) -> datetime:
@@ -186,17 +193,17 @@ def doi_mui(moc: datetime) -> datetime:
 # Ký hiệu và cách đặt. Chỉ khai những đồng Naota thật sự chạm tới; đồng lạ thì in mã tiền tệ
 # đằng sau con số, một cách hiển thị đúng ở mọi nơi dù không đẹp.
 _TIEN = {
-    "VND": {"ky_hieu": "đ", "sau": True, "le": 0},
-    "USD": {"ky_hieu": "$", "sau": False, "le": 2},
-    "EUR": {"ky_hieu": "€", "sau": False, "le": 2},
+    'VND': {'ky_hieu': 'đ', 'sau': True, 'le': 0},
+    'USD': {'ky_hieu': '$', 'sau': False, 'le': 2},
+    'EUR': {'ky_hieu': '€', 'sau': False, 'le': 2},
 }
 
 
 def ma_tien() -> str:
-    return str(_cau_hinh().get("currency") or "VND").upper()
+    return str(_cau_hinh().get('currency') or 'VND').upper()
 
 
-def fmt_tien(so: float, ma: str = "") -> str:
+def fmt_tien(so: float, ma: str = '') -> str:
     """Số tiền thành chữ theo đồng tiền đang cấu hình.
 
     KHÔNG tự quy đổi tỉ giá, và đây là chuyện có chủ ý: quy đổi cần một tỉ giá THẬT, cập nhật
@@ -211,12 +218,13 @@ def fmt_tien(so: float, ma: str = "") -> str:
     except (TypeError, ValueError):
         v = 0.0
     if not d:
-        return f"{v:,.2f} {m}"
+        return f'{v:,.2f} {m}'
     s = f"{v:,.{d['le']}f}"
-    return (s + d["ky_hieu"]) if d["sau"] else (d["ky_hieu"] + s)
+    return (s + d['ky_hieu']) if d['sau'] else (d['ky_hieu'] + s)
 
 
 # ---------------------------------------------------------------- cho dashboard
+
 
 def cho_giao_dien() -> dict:
     """Gói locale gửi kèm /settings để dashboard định dạng số và ngày cho đúng.
@@ -226,9 +234,10 @@ def cho_giao_dien() -> dict:
     """
     ma = ma_tien()
     return {
-        "tz": ten_tz(),
-        "currency": ma,
-        "number_locale": lang_registry.get(
-            _cau_hinh().get("ui_lang") or lang_registry.MAC_DINH).number_locale,
-        "utc_offset_minutes": int(now().utcoffset().total_seconds() // 60),
+        'tz': ten_tz(),
+        'currency': ma,
+        'number_locale': lang_registry.get(
+            _cau_hinh().get('ui_lang') or lang_registry.MAC_DINH
+        ).number_locale,
+        'utc_offset_minutes': int(now().utcoffset().total_seconds() // 60),
     }

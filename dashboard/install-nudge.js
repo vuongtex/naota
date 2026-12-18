@@ -32,84 +32,158 @@
    dùng tự đi tìm hướng dẫn.
 */
 (function () {
-  "use strict";
-  var KEY_LUC = "naota.install.nhac_luc";     // lần nhắc gần nhất (epoch ms)
-  var KEY_TAT = "naota.install.tat_nhac";     // "1" = người dùng bảo đừng nhắc nữa
+  'use strict';
+  var KEY_LUC = 'naota.install.nhac_luc'; // lần nhắc gần nhất (epoch ms)
+  var KEY_TAT = 'naota.install.tat_nhac'; // "1" = người dùng bảo đừng nhắc nữa
   var MOT_NGAY = 24 * 60 * 60 * 1000;
-  var KEY_DUNG = "naota.install.da_dung_ms";  // thời gian đã dùng thật, cộng dồn (ms) - xem luật 2
-  var CAN_DUNG_MS = 3 * 60 * 1000;            // dùng đủ 3 phút mới nhắc
-  var NHIP_MS = 5000;                         // mỗi 5 giây xem một lần
-  var CON_DUNG_MS = 60 * 1000;                // chạm hay gõ trong 1 phút qua thì còn tính là đang dùng
-  var lucCham = 0;                            // lần chạm/gõ gần nhất trong phiên này
+  var KEY_DUNG = 'naota.install.da_dung_ms'; // thời gian đã dùng thật, cộng dồn (ms) - xem luật 2
+  var CAN_DUNG_MS = 3 * 60 * 1000; // dùng đủ 3 phút mới nhắc
+  var NHIP_MS = 5000; // mỗi 5 giây xem một lần
+  var CON_DUNG_MS = 60 * 1000; // chạm hay gõ trong 1 phút qua thì còn tính là đang dùng
+  var lucCham = 0; // lần chạm/gõ gần nhất trong phiên này
 
-  function doc(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function ghi(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function doc(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch (e) {
+      return null;
+    }
+  }
+  function ghi(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch (e) {}
+  }
 
   function daLaApp() {
     try {
-      return window.matchMedia("(display-mode: standalone)").matches
-        || window.navigator.standalone === true;      // iOS standalone kiểu cũ
-    } catch (e) { return false; }
+      return (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true
+      ); // iOS standalone kiểu cũ
+    } catch (e) {
+      return false;
+    }
   }
   // iPadOS 13+ khai mình là Mac, chỉ lộ ra qua maxTouchPoints - thiếu nhánh này thì iPad
   // nhận hướng dẫn của Android, tức là chỉ vào một cái menu không có ở đó.
   function laIOS() {
-    var ua = navigator.userAgent || "";
-    return /iP(hone|ad|od)/.test(ua)
-      || (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
+    var ua = navigator.userAgent || '';
+    return (
+      /iP(hone|ad|od)/.test(ua) ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1)
+    );
   }
   function laDienThoai() {
     try {
-      return window.matchMedia("(max-width: 860px)").matches
-        || window.matchMedia("(pointer: coarse)").matches;
-    } catch (e) { return false; }
+      return (
+        window.matchMedia('(max-width: 860px)').matches ||
+        window.matchMedia('(pointer: coarse)').matches
+      );
+    } catch (e) {
+      return false;
+    }
   }
 
   function denHen() {
-    if (doc(KEY_TAT) === "1") return false;
+    if (doc(KEY_TAT) === '1') return false;
     var luc = Number(doc(KEY_LUC) || 0);
-    return !luc || (Date.now() - luc) >= MOT_NGAY;
+    return !luc || Date.now() - luc >= MOT_NGAY;
   }
 
-  function dong(el) { if (el && el.parentNode) el.parentNode.removeChild(el); }
+  function dong(el) {
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
 
   function ve(tuMenu) {
     var ios = laIOS();
     var coNutCai = !!(window.NaotaInstall && window.NaotaInstall.coHopCai());
     var than = ios
-      ? '<ol class="inud-buoc">'
-        + '<li>' + window.t("instl.ios1_a") + ' <b>' + window.t("instl.ios1_b") + '</b> ' + window.t("instl.ios1_c") + '</li>'
-        + '<li>' + window.t("instl.ios2_a") + ' <b>' + window.t("instl.ios2_b") + '</b>.</li>'
-        + '<li>' + window.t("instl.tap") + ' <b>' + window.t("instl.ios3_b") + '</b> ' + window.t("instl.ios3_c") + '</li></ol>'
-      : (coNutCai
-        ? '<p class="inud-mo">' + window.t("instl.tap") + ' <b>' + window.t("instl.cai") + '</b>, ' + window.t("instl.tap_note") + '</p>'
-        : '<ol class="inud-buoc">'
-          + '<li>' + window.t("instl.menu1_a") + ' <b>menu</b> ' + window.t("instl.menu1_b") + '</li>'
-          + '<li>' + window.t("instl.menu2_a") + ' <b>' + window.t("instl.menu2_b") + '</b> ' + window.t("instl.menu2_or") + ' <b>' + window.t("instl.menu2_c") + '</b>.</li></ol>');
+      ? '<ol class="inud-buoc">' +
+        '<li>' +
+        window.t('instl.ios1_a') +
+        ' <b>' +
+        window.t('instl.ios1_b') +
+        '</b> ' +
+        window.t('instl.ios1_c') +
+        '</li>' +
+        '<li>' +
+        window.t('instl.ios2_a') +
+        ' <b>' +
+        window.t('instl.ios2_b') +
+        '</b>.</li>' +
+        '<li>' +
+        window.t('instl.tap') +
+        ' <b>' +
+        window.t('instl.ios3_b') +
+        '</b> ' +
+        window.t('instl.ios3_c') +
+        '</li></ol>'
+      : coNutCai
+        ? '<p class="inud-mo">' +
+          window.t('instl.tap') +
+          ' <b>' +
+          window.t('instl.cai') +
+          '</b>, ' +
+          window.t('instl.tap_note') +
+          '</p>'
+        : '<ol class="inud-buoc">' +
+          '<li>' +
+          window.t('instl.menu1_a') +
+          ' <b>menu</b> ' +
+          window.t('instl.menu1_b') +
+          '</li>' +
+          '<li>' +
+          window.t('instl.menu2_a') +
+          ' <b>' +
+          window.t('instl.menu2_b') +
+          '</b> ' +
+          window.t('instl.menu2_or') +
+          ' <b>' +
+          window.t('instl.menu2_c') +
+          '</b>.</li></ol>';
 
-    var el = document.createElement("div");
-    el.className = "inud-wrap";
-    el.setAttribute("role", "dialog");
-    el.setAttribute("aria-label", window.t("instl.title"));
+    var el = document.createElement('div');
+    el.className = 'inud-wrap';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', window.t('instl.title'));
     el.innerHTML =
-      '<div class="inud-nen"></div>'
-      + '<div class="inud-hop">'
-      + '  <div class="inud-dau">'
-      + '    <img class="inud-icon" src="/static/icon-192.png" alt="">'
-      + '    <div class="inud-tieude">'
-      + '      <b>' + window.t("instl.title") + '</b>'
-      + '      <span>' + window.t("instl.sub_a") + ' <b>' + window.t("instl.sub_b") + '</b> ' + window.t("instl.sub_c") + '</span>'
-      + '    </div>'
-      + '  </div>'
-      + than
-      + '  <div class="inud-nut">'
+      '<div class="inud-nen"></div>' +
+      '<div class="inud-hop">' +
+      '  <div class="inud-dau">' +
+      '    <img class="inud-icon" src="/static/icon-192.png" alt="">' +
+      '    <div class="inud-tieude">' +
+      '      <b>' +
+      window.t('instl.title') +
+      '</b>' +
+      '      <span>' +
+      window.t('instl.sub_a') +
+      ' <b>' +
+      window.t('instl.sub_b') +
+      '</b> ' +
+      window.t('instl.sub_c') +
+      '</span>' +
+      '    </div>' +
+      '  </div>' +
+      than +
+      '  <div class="inud-nut">' +
       // Tự bấm mở từ menu thì không cần "Đừng nhắc nữa": người ta đang chủ động hỏi.
-      + (tuMenu ? "" : '    <button type="button" class="inud-tat" id="inudTat">' + window.t("instl.tat") + '</button>')
-      + '    <span class="inud-day"></span>'
-      + '    <button type="button" class="inud-sau" id="inudSau">' + window.t("instl.sau") + '</button>'
-      + (coNutCai && !ios ? '    <button type="button" class="inud-cai" id="inudCai">' + window.t("instl.cai") + '</button>' : "")
-      + '  </div>'
-      + '</div>';
+      (tuMenu
+        ? ''
+        : '    <button type="button" class="inud-tat" id="inudTat">' +
+          window.t('instl.tat') +
+          '</button>') +
+      '    <span class="inud-day"></span>' +
+      '    <button type="button" class="inud-sau" id="inudSau">' +
+      window.t('instl.sau') +
+      '</button>' +
+      (coNutCai && !ios
+        ? '    <button type="button" class="inud-cai" id="inudCai">' +
+          window.t('instl.cai') +
+          '</button>'
+        : '') +
+      '  </div>' +
+      '</div>';
     document.body.appendChild(el);
 
     // Ghi mốc NGAY khi hiện, không đợi người dùng bấm gì: đóng bằng cách vuốt / tải lại
@@ -117,39 +191,65 @@
     // Tự mở từ menu cũng tính: vừa đọc hướng dẫn xong thì lời nhắc tự bung hôm nay là thừa.
     ghi(KEY_LUC, String(Date.now()));
 
-    var sau = el.querySelector("#inudSau");
-    var tat = el.querySelector("#inudTat");
-    var cai = el.querySelector("#inudCai");
-    if (sau) sau.onclick = function () { dong(el); };
-    if (tat) tat.onclick = function () { ghi(KEY_TAT, "1"); dong(el); };
-    if (cai) cai.onclick = async function () {
-      cai.disabled = true;
-      var xong = await window.NaotaInstall.moHopCai();
-      dong(el);
-      // Cài xong thì thôi hẳn; từ chối thì mai nhắc lại như thường.
-      if (xong) { ghi(KEY_TAT, "1"); goNutMenu(); }
-    };
-    var nen = el.querySelector(".inud-nen");
-    if (nen) nen.onclick = function () { dong(el); };
-    document.addEventListener("keydown", function esc(e) {
-      if (e.key === "Escape") { dong(el); document.removeEventListener("keydown", esc); }
+    var sau = el.querySelector('#inudSau');
+    var tat = el.querySelector('#inudTat');
+    var cai = el.querySelector('#inudCai');
+    if (sau)
+      sau.onclick = function () {
+        dong(el);
+      };
+    if (tat)
+      tat.onclick = function () {
+        ghi(KEY_TAT, '1');
+        dong(el);
+      };
+    if (cai)
+      cai.onclick = async function () {
+        cai.disabled = true;
+        var xong = await window.NaotaInstall.moHopCai();
+        dong(el);
+        // Cài xong thì thôi hẳn; từ chối thì mai nhắc lại như thường.
+        if (xong) {
+          ghi(KEY_TAT, '1');
+          goNutMenu();
+        }
+      };
+    var nen = el.querySelector('.inud-nen');
+    if (nen)
+      nen.onclick = function () {
+        dong(el);
+      };
+    document.addEventListener('keydown', function esc(e) {
+      if (e.key === 'Escape') {
+        dong(el);
+        document.removeEventListener('keydown', esc);
+      }
     });
   }
 
   // Màn đăng nhập, bộ cài đặt lần đầu và mọi hộp .modal-overlay đang mở, hay ngăn kéo menu: chưa phải lúc dùng app.
   function dangBiChe() {
-    return !!document.querySelector(".modal-overlay.open") || document.body.classList.contains("nav-open");
+    return (
+      !!document.querySelector('.modal-overlay.open') ||
+      document.body.classList.contains('nav-open')
+    );
   }
   function dangGo() {
     var a = document.activeElement;
-    return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+    return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
   }
-  function daDung() { return Number(doc(KEY_DUNG) || 0); }
+  function daDung() {
+    return Number(doc(KEY_DUNG) || 0);
+  }
 
   // Một nhịp 5 giây: cộng vào thời gian dùng nếu người dùng đang thật sự dùng app, rồi xem đã tới lúc nhắc chưa.
   function nhip() {
     if (!laDienThoai() || daLaApp() || !denHen()) return;
-    var dung = document.visibilityState !== "hidden" && !dangBiChe() && lucCham && (Date.now() - lucCham) < CON_DUNG_MS;
+    var dung =
+      document.visibilityState !== 'hidden' &&
+      !dangBiChe() &&
+      lucCham &&
+      Date.now() - lucCham < CON_DUNG_MS;
     if (dung && daDung() < CAN_DUNG_MS) ghi(KEY_DUNG, String(daDung() + NHIP_MS));
     thu();
   }
@@ -157,65 +257,84 @@
   function thu() {
     if (!laDienThoai() || daLaApp() || !denHen()) return;
     if (daDung() < CAN_DUNG_MS || dangBiChe() || dangGo()) return;
-    if (document.querySelector(".inud-wrap")) return;
+    if (document.querySelector('.inud-wrap')) return;
     ve();
   }
 
   /** Mở hướng dẫn ngay, bỏ qua nhịp mỗi ngày một lần (nút ở menu bấm vào). */
   function moHuongDan() {
     if (daLaApp()) return;
-    dong(document.querySelector(".inud-wrap"));
+    dong(document.querySelector('.inud-wrap'));
     // Ngăn kéo menu trên điện thoại đang mở thì đóng lại, để hướng dẫn không nằm đè lên nó.
     // Đóng thẳng chứ không bấm hộ nền mờ: nền mờ bỏ qua cú chạm trong 400ms đầu (mobile-chat.js).
-    document.body.classList.remove("nav-open");
-    var nen = document.getElementById("navBackdrop");
+    document.body.classList.remove('nav-open');
+    var nen = document.getElementById('navBackdrop');
     if (nen) nen.hidden = true;
     ve(true);
   }
 
   // ---- Nút "Cài lên điện thoại" ở chân menu ----
   function veNutMenu(b) {
-    var chu = window.t("instl.rail");
+    var chu = window.t('instl.rail');
     // A touch tablet or laptop shows this in the 160px computer rail, where "Install on phone" does not fit.
     // CSS shows the short label there and the long one in the phone drawer.
-    b.innerHTML = (typeof window.ic === "function" ? window.ic("download") : "")
-      + '<span class="rf-install-chu">' + chu + "</span>"
-      + '<span class="rf-install-short">' + window.t("instl.rail_short") + "</span>";
+    b.innerHTML =
+      (typeof window.ic === 'function' ? window.ic('download') : '') +
+      '<span class="rf-install-chu">' +
+      chu +
+      '</span>' +
+      '<span class="rf-install-short">' +
+      window.t('instl.rail_short') +
+      '</span>';
     b.title = chu;
-    b.setAttribute("aria-label", chu);
+    b.setAttribute('aria-label', chu);
   }
   function ganNutMenu() {
     if (!laDienThoai() || daLaApp()) return;
-    var chan = document.querySelector(".rail-foot");
-    if (!chan || chan.querySelector(".rf-install")) return;
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "rf-install";
+    var chan = document.querySelector('.rail-foot');
+    if (!chan || chan.querySelector('.rf-install')) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'rf-install';
     veNutMenu(b);
     b.onclick = moHuongDan;
     // Đứng trên "Tặng sao" nếu nút đó đã có (thứ tự nạp script không được quyết định chỗ đứng).
-    chan.insertBefore(b, chan.querySelector(".rf-star"));
+    chan.insertBefore(b, chan.querySelector('.rf-star'));
   }
-  function goNutMenu() { dong(document.querySelector(".rail-foot .rf-install")); }
+  function goNutMenu() {
+    dong(document.querySelector('.rail-foot .rf-install'));
+  }
 
   // Cài xong thì không bao giờ nhắc nữa, kể cả khi lần sau lỡ mở lại bằng tab trình duyệt.
-  window.addEventListener("appinstalled", function () { ghi(KEY_TAT, "1"); goNutMenu(); });
-  window.addEventListener("naota:i18n", function () {
-    var b = document.querySelector(".rail-foot .rf-install");
+  window.addEventListener('appinstalled', function () {
+    ghi(KEY_TAT, '1');
+    goNutMenu();
+  });
+  window.addEventListener('naota:i18n', function () {
+    var b = document.querySelector('.rail-foot .rf-install');
     if (b) veNutMenu(b);
   });
 
-  function cham() { lucCham = Date.now(); }
+  function cham() {
+    lucCham = Date.now();
+  }
   function batDau() {
     ganNutMenu();
-    ["pointerdown", "keydown", "touchstart"].forEach(function (ev) {
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
       document.addEventListener(ev, cham, { capture: true, passive: true });
     });
     setInterval(nhip, NHIP_MS);
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", batDau);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', batDau);
   else batDau();
 
-  window.NaotaInstallNudge = { thu: thu, nhip: nhip, moHuongDan: moHuongDan, denHen: denHen, laIOS: laIOS,
-    laDienThoai: laDienThoai, dangBiChe: dangBiChe };
+  window.NaotaInstallNudge = {
+    thu: thu,
+    nhip: nhip,
+    moHuongDan: moHuongDan,
+    denHen: denHen,
+    laIOS: laIOS,
+    laDienThoai: laDienThoai,
+    dangBiChe: dangBiChe,
+  };
 })();

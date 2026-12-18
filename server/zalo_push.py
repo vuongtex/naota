@@ -22,6 +22,7 @@ the first call: in each case the account simply keeps the timer it has today.
 The token is made per server process. A naota-zalo left over from an earlier lifetime carries the old one and is
 refused, so it can never mark the new session as pushing.
 """
+
 from __future__ import annotations
 
 import hmac
@@ -30,8 +31,8 @@ import secrets
 import time
 from typing import Dict, Optional
 
-PATH = "/zalo/push"
-EVENTS = ("ready", "messages", "connected", "disconnected")
+PATH = '/zalo/push'
+EVENTS = ('ready', 'messages', 'connected', 'disconnected')
 
 _TOKEN = secrets.token_urlsafe(32)
 # conn_id -> {"epoch": int, "at": float, "seq": int, "pending": bool, "connected": bool | None, "version": str}
@@ -41,13 +42,13 @@ _STATE: Dict[str, dict] = {}
 def enabled() -> bool:
     """`NAOTA_ZALO_PUSH=0` turns live push off for the whole machine: nothing is given to naota-zalo and every
     account is read on the timer as before."""
-    return os.environ.get("NAOTA_ZALO_PUSH", "").strip() != "0"
+    return os.environ.get('NAOTA_ZALO_PUSH', '').strip() != '0'
 
 
 def _port() -> int:
     # Same source as mcp_hub.hub_port, read here so this module imports nothing of Naota (mcp_store imports it).
     try:
-        return int(os.getenv("NAOTA_PORT", "7777"))
+        return int(os.getenv('NAOTA_PORT', '7777'))
     except ValueError:
         return 7777
 
@@ -55,66 +56,69 @@ def _port() -> int:
 def env_for(conn_id: str) -> dict:
     """The two variables for one connection's naota-zalo process, {} when live push is off. The values are the same
     for the whole life of this server, so they never change the MCP session's identity between two callers."""
-    cid = str(conn_id or "").strip()
+    cid = str(conn_id or '').strip()
     if not cid or not enabled():
         return {}
     from urllib.parse import quote
-    return {"NAOTA_ZALO_PUSH_URL": f"http://127.0.0.1:{_port()}{PATH}?conn={quote(cid, safe='')}",
-            "NAOTA_ZALO_PUSH_TOKEN": _TOKEN}
+
+    return {
+        'NAOTA_ZALO_PUSH_URL': f"http://127.0.0.1:{_port()}{PATH}?conn={quote(cid, safe='')}",
+        'NAOTA_ZALO_PUSH_TOKEN': _TOKEN,
+    }
 
 
 def token_ok(authorization: str) -> bool:
     """The Authorization header of a wake-up carries this process's token."""
-    given = str(authorization or "").strip()
-    if given[:7].lower() != "bearer ":
+    given = str(authorization or '').strip()
+    if given[:7].lower() != 'bearer ':
         return False
-    return hmac.compare_digest(given[7:].strip().encode("utf-8"), _TOKEN.encode("utf-8"))
+    return hmac.compare_digest(given[7:].strip().encode('utf-8'), _TOKEN.encode('utf-8'))
 
 
 def note(conn_id: str, body: dict, epoch: int, now: Optional[float] = None) -> dict:
     """Record one wake-up. `epoch`: the MCP session of this connection that is alive now (0 = none). Returns the
     connection's state."""
-    cid = str(conn_id or "").strip()
+    cid = str(conn_id or '').strip()
     now = time.time() if now is None else float(now)
     body = body if isinstance(body, dict) else {}
-    events = [e for e in (body.get("events") or []) if e in EVENTS]
-    st = _STATE.setdefault(cid, {"seq": 0, "connected": None, "version": ""})
-    st["epoch"] = int(epoch or 0)
-    st["at"] = now
-    st["seq"] = int(st.get("seq") or 0) + 1
-    st["pending"] = True
-    st["events"] = events
-    st["version"] = str(body.get("version") or st.get("version") or "")[:40]
-    if isinstance(body.get("connected"), bool):
-        st["connected"] = body["connected"]
+    events = [e for e in (body.get('events') or []) if e in EVENTS]
+    st = _STATE.setdefault(cid, {'seq': 0, 'connected': None, 'version': ''})
+    st['epoch'] = int(epoch or 0)
+    st['at'] = now
+    st['seq'] = int(st.get('seq') or 0) + 1
+    st['pending'] = True
+    st['events'] = events
+    st['version'] = str(body.get('version') or st.get('version') or '')[:40]
+    if isinstance(body.get('connected'), bool):
+        st['connected'] = body['connected']
     return dict(st)
 
 
 def active(conn_id: str, epoch: int) -> bool:
     """This connection's naota-zalo pushes: a wake-up came from the MCP session that is alive now."""
-    st = _STATE.get(str(conn_id or "").strip())
-    return bool(enabled() and st and epoch and int(st.get("epoch") or 0) == int(epoch))
+    st = _STATE.get(str(conn_id or '').strip())
+    return bool(enabled() and st and epoch and int(st.get('epoch') or 0) == int(epoch))
 
 
 def pending(conn_id: str) -> bool:
-    return bool((_STATE.get(str(conn_id or "").strip()) or {}).get("pending"))
+    return bool((_STATE.get(str(conn_id or '').strip()) or {}).get('pending'))
 
 
 def take(conn_id: str) -> bool:
     """True when a wake-up is waiting, and marks it taken. Called right BEFORE a read, so a wake-up that arrives
     while that read runs is pending again when it ends."""
-    st = _STATE.get(str(conn_id or "").strip())
-    if not st or not st.get("pending"):
+    st = _STATE.get(str(conn_id or '').strip())
+    if not st or not st.get('pending'):
         return False
-    st["pending"] = False
+    st['pending'] = False
     return True
 
 
 def state(conn_id: str) -> dict:
-    return dict(_STATE.get(str(conn_id or "").strip()) or {})
+    return dict(_STATE.get(str(conn_id or '').strip()) or {})
 
 
-def forget(conn_id: str = "") -> None:
+def forget(conn_id: str = '') -> None:
     """Drop what is known about one connection, or about all of them (tests, a connection that was removed)."""
     if conn_id:
         _STATE.pop(str(conn_id).strip(), None)

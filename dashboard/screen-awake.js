@@ -7,50 +7,89 @@
    Máy không hỗ trợ thì thôi, không hỏi han gì: cuộc gọi vẫn chạy như trước.
    Ghi chú: KHÔNG dùng ký tự em dash. */
 (function (root) {
-  "use strict";
+  'use strict';
 
   function create(opts) {
     opts = opts || {};
-    var nav = opts.navigator || root.navigator, doc = opts.document || root.document;
-    var want = false, lock = null, pending = null;
+    var nav = opts.navigator || root.navigator,
+      doc = opts.document || root.document;
+    var want = false,
+      lock = null,
+      pending = null;
 
-    function supported() { return !!(nav && nav.wakeLock && nav.wakeLock.request); }
+    function supported() {
+      return !!(nav && nav.wakeLock && nav.wakeLock.request);
+    }
 
     function request() {
       if (!want || lock || pending || !supported()) return pending || Promise.resolve(!!lock);
-      if (doc && doc.visibilityState && doc.visibilityState !== "visible") return Promise.resolve(false);
+      if (doc && doc.visibilityState && doc.visibilityState !== 'visible')
+        return Promise.resolve(false);
       // Gọi request NGAY trong lời gọi hold() (đang ở cú bấm mic): có trình duyệt đòi cử chỉ người dùng.
       var req;
-      try { req = nav.wakeLock.request("screen"); } catch (e) { return Promise.resolve(false); }
-      pending = Promise.resolve(req).then(function (l) {
-        pending = null;
-        if (!want) { try { l.release(); } catch (e) {} return false; }   // cúp máy trong lúc đang xin
-        lock = l;
-        try { l.addEventListener("release", function () { if (lock === l) lock = null; }); } catch (e) {}
-        return true;
-      }, function () { pending = null; return false; });
+      try {
+        req = nav.wakeLock.request('screen');
+      } catch (e) {
+        return Promise.resolve(false);
+      }
+      pending = Promise.resolve(req).then(
+        function (l) {
+          pending = null;
+          if (!want) {
+            try {
+              l.release();
+            } catch (e) {}
+            return false;
+          } // cúp máy trong lúc đang xin
+          lock = l;
+          try {
+            l.addEventListener('release', function () {
+              if (lock === l) lock = null;
+            });
+          } catch (e) {}
+          return true;
+        },
+        function () {
+          pending = null;
+          return false;
+        },
+      );
       return pending;
     }
 
-    function hold() { want = true; return request(); }
+    function hold() {
+      want = true;
+      return request();
+    }
 
     function release() {
       want = false;
       var l = lock;
       lock = null;
-      if (l) { try { l.release(); } catch (e) {} }
+      if (l) {
+        try {
+          l.release();
+        } catch (e) {}
+      }
     }
 
     if (doc && doc.addEventListener) {
-      doc.addEventListener("visibilitychange", function () {
-        if (want && doc.visibilityState === "visible") request();
+      doc.addEventListener('visibilitychange', function () {
+        if (want && doc.visibilityState === 'visible') request();
       });
     }
 
-    return { hold: hold, release: release, active: function () { return !!lock; }, supported: supported };
+    return {
+      hold: hold,
+      release: release,
+      active: function () {
+        return !!lock;
+      },
+      supported: supported,
+    };
   }
 
   var api = { create: create };
-  if (typeof module === "object" && module.exports) module.exports = api;
+  if (typeof module === 'object' && module.exports) module.exports = api;
   else root.NaotaScreenAwake = create();
-})(typeof window !== "undefined" ? window : globalThis);
+})(typeof window !== 'undefined' ? window : globalThis);

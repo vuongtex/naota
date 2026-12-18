@@ -7,31 +7,41 @@
 //  - rút gọn placeholder ô nhập cho vừa bề ngang điện thoại
 (function () {
   function init() {
-    var mq = window.matchMedia("(max-width: 860px)");
-    var railEl = document.querySelector(".rail");
+    var mq = window.matchMedia('(max-width: 860px)');
+    var railEl = document.querySelector('.rail');
 
     // ---- 1) Phone header: the bell and the + button move up into it; a computer gets them back ----
     // The model chip (#mbOpen) and its picker (#mbPop) are NOT moved: on a phone it sits next to the Effort chip, as on a
     // computer. A phone once carried the chip in the header; the composer is now compact enough to hold it.
-    var headerRoot = document.querySelector(".hud-top");
-    var newChatBtn = document.getElementById("newChatBtn");
+    var headerRoot = document.querySelector('.hud-top');
+    var newChatBtn = document.getElementById('newChatBtn');
     var origNewChatParent = newChatBtn ? newChatBtn.parentElement : null;
-    var notificationTrigger = document.getElementById("notificationTrigger");
+    var notificationTrigger = document.getElementById('notificationTrigger');
     var origNotificationParent = notificationTrigger ? notificationTrigger.parentElement : null;
     var origNotificationNext = notificationTrigger ? notificationTrigger.nextSibling : null;
     function placeHeader() {
       if (!headerRoot) return;
       if (mq.matches) {
         if (notificationTrigger && notificationTrigger.parentElement !== headerRoot) {
-          var navToggle = document.getElementById("navToggle");
-          if (navToggle && navToggle.parentElement === headerRoot) headerRoot.insertBefore(notificationTrigger, navToggle.nextSibling);
+          var navToggle = document.getElementById('navToggle');
+          if (navToggle && navToggle.parentElement === headerRoot)
+            headerRoot.insertBefore(notificationTrigger, navToggle.nextSibling);
           else headerRoot.insertBefore(notificationTrigger, headerRoot.firstChild);
         }
-        if (newChatBtn && newChatBtn.parentElement !== headerRoot) headerRoot.appendChild(newChatBtn);  // + về cuối header
+        if (newChatBtn && newChatBtn.parentElement !== headerRoot)
+          headerRoot.appendChild(newChatBtn); // + về cuối header
       } else {
-        if (newChatBtn && origNewChatParent && newChatBtn.parentElement !== origNewChatParent) origNewChatParent.appendChild(newChatBtn);
-        if (notificationTrigger && origNotificationParent && notificationTrigger.parentElement !== origNotificationParent) {
-          if (origNotificationNext && origNotificationNext.parentElement === origNotificationParent) {
+        if (newChatBtn && origNewChatParent && newChatBtn.parentElement !== origNewChatParent)
+          origNewChatParent.appendChild(newChatBtn);
+        if (
+          notificationTrigger &&
+          origNotificationParent &&
+          notificationTrigger.parentElement !== origNotificationParent
+        ) {
+          if (
+            origNotificationNext &&
+            origNotificationNext.parentElement === origNotificationParent
+          ) {
             origNotificationParent.insertBefore(notificationTrigger, origNotificationNext);
           } else {
             origNotificationParent.appendChild(notificationTrigger);
@@ -41,22 +51,25 @@
     }
 
     // ---- 2) Nhóm Hệ thống: mobile dời vào đáy ngăn kéo, desktop trả về chỗ cũ ----
-    var sysHost = null, sysBtns = null, sysLbl = null, moved = [];
+    var sysHost = null,
+      sysBtns = null,
+      sysLbl = null,
+      moved = [];
     function ensureSysHost() {
       if (sysHost || !railEl) return;
-      sysHost = document.createElement("div");
-      sysHost.className = "rail-sys";
-      sysLbl = document.createElement("div");
-      sysLbl.className = "rail-sys-lbl";
+      sysHost = document.createElement('div');
+      sysHost.className = 'rail-sys';
+      sysLbl = document.createElement('div');
+      sysLbl.className = 'rail-sys-lbl';
       // 1.3.0: the sidebar has its own "System" block, so this one is named after what it holds, the brain.
-      sysLbl.textContent = window.t("nav.group.bo_nao");
+      sysLbl.textContent = window.t('nav.group.bo_nao');
       sysHost.appendChild(sysLbl);
-      sysBtns = document.createElement("div");
-      sysBtns.className = "rail-sys-btns";
+      sysBtns = document.createElement('div');
+      sysBtns.className = 'rail-sys-btns';
       sysHost.appendChild(sysBtns);
       // 1.3.1 (owner): at the top of the drawer, right under the logo, so opening the menu shows
       // which brain every page is reading before any item.
-      var nav = railEl.querySelector(".rail-nav");
+      var nav = railEl.querySelector('.rail-nav');
       if (nav) nav.parentNode.insertBefore(sysHost, nav);
       else railEl.insertBefore(sysHost, railEl.firstChild);
     }
@@ -67,8 +80,8 @@
       ensureSysHost();
       if (!sysHost) return;
       moved.push({ el: el, parent: el.parentElement, next: el.nextSibling });
-      var foot = toFoot && railEl && railEl.querySelector(".rail-foot");
-      if (foot) foot.insertBefore(el, foot.querySelector(".rail-collapse-btn"));
+      var foot = toFoot && railEl && railEl.querySelector('.rail-foot');
+      if (foot) foot.insertBefore(el, foot.querySelector('.rail-collapse-btn'));
       else (toBtns ? sysBtns : sysHost).appendChild(el);
     }
     function traVe(m) {
@@ -82,14 +95,16 @@
     // (chữ hệ thống to lại hiện ra trong khi chỗ đó đáng nhẽ là không có gì).
     function boSysHost() {
       if (sysHost && sysHost.parentElement) sysHost.parentElement.removeChild(sysHost);
-      sysHost = null; sysBtns = null; sysLbl = null;
+      sysHost = null;
+      sysBtns = null;
+      sysLbl = null;
     }
     function placeSystem() {
       if (mq.matches) {
         if (!moved.length) {
-          moveEl(document.querySelector(".navbar-brain"), false);
-          moveEl(document.getElementById("soundToggle"), true, true);   // loa ngay trước nút sáng/tối
-          moveEl(document.getElementById("themeToggle"), true, true);
+          moveEl(document.querySelector('.navbar-brain'), false);
+          moveEl(document.getElementById('soundToggle'), true, true); // loa ngay trước nút sáng/tối
+          moveEl(document.getElementById('themeToggle'), true, true);
           // Nút loa header đã bỏ, nút loa thanh nhập cũng bỏ: giọng đi theo
           // mic, bấm mic là bật loa. Không còn nút loa nào để dời cả.
           // Dải "VỪA GỌI" cũng bỏ: bước tool đã hiện ngay trong khung chat.
@@ -97,18 +112,21 @@
         // Nhãn không được đứng một mình. Mấy nút mượn nằm trong HUD, mà HUD bị vẽ lại ở vài
         // đường (đổi brain, đổi trang) - lúc đó chúng biến mất khỏi khung này và để lại đúng
         // cái nhãn trơ ra. Còn nút thì giữ, hết nút thì dọn.
-        if (sysHost && !sysHost.querySelector(".navbar-brain, #themeToggle")) {
-          var cu = moved; moved = [];
+        if (sysHost && !sysHost.querySelector('.navbar-brain, #themeToggle')) {
+          var cu = moved;
+          moved = [];
           // Whatever still sits in the foot goes home, so the next pass borrows it again from its real place.
-          cu.forEach(function (m) { if (m.el.parentElement && m.el.parentElement !== m.parent) traVe(m); });
+          cu.forEach(function (m) {
+            if (m.el.parentElement && m.el.parentElement !== m.parent) traVe(m);
+          });
           boSysHost();
         }
       } else if (moved.length) {
         moved.forEach(traVe);
         moved = [];
-        boSysHost();   // trả nút về desktop rồi thì cái khung rỗng cũng phải đi theo
+        boSysHost(); // trả nút về desktop rồi thì cái khung rỗng cũng phải đi theo
       } else {
-        boSysHost();   // desktop mà vẫn còn khung (dựng hụt, hoặc nút bị vẽ lại mất) -> dọn
+        boSysHost(); // desktop mà vẫn còn khung (dựng hụt, hoặc nút bị vẽ lại mất) -> dọn
       }
     }
 
@@ -117,44 +135,63 @@
     // khởi tạo, mà lúc đó applyDom() của i18n chưa chạy, nên cái chụp được luôn là chuỗi
     // tiếng Việt viết cứng trong index.html - chọn tiếng Anh thì ô nhập trên màn rộng vẫn
     // nói tiếng Việt. Từ điển về sau DOMContentLoaded nên còn phải vẽ lại ở "naota:i18n".
-    var chatInput = document.getElementById("chatInput");
+    var chatInput = document.getElementById('chatInput');
     function setPlaceholder() {
       if (!chatInput) return;
-      var khoa = mq.matches ? "mchat.input_ph_short" : "bar.input_ph";
+      var khoa = mq.matches ? 'mchat.input_ph_short' : 'bar.input_ph';
       var chu = window.t(khoa);
       // t() trả về CHÍNH cái khoá khi từ điển chưa về (hoặc thiếu khoá). Ghi đè lúc đó là
       // in "bar.input_ph" vào ô nhập, tệ hơn hẳn chuỗi tiếng Việt sẵn trong HTML. Bỏ qua,
       // lượt "naota:i18n" bên dưới sẽ vẽ lại bằng chữ thật.
       if (chu === khoa) return;
-      chatInput.setAttribute("placeholder", chu);
+      chatInput.setAttribute('placeholder', chu);
     }
 
     // ---- 4) Nút + = hội thoại mới (reset) + focus ô nhập cho phản hồi tức thì ----
-    var reset = document.getElementById("resetBtn");
-    if (newChatBtn && reset) newChatBtn.addEventListener("click", function () {
-      reset.click();
-      if (chatInput) { try { chatInput.focus(); } catch (e) {} }
-    });
+    var reset = document.getElementById('resetBtn');
+    if (newChatBtn && reset)
+      newChatBtn.addEventListener('click', function () {
+        reset.click();
+        if (chatInput) {
+          try {
+            chatInput.focus();
+          } catch (e) {}
+        }
+      });
 
     // ---- 5) Ngăn kéo điều hướng ----
-    var toggle = document.getElementById("navToggle");
-    var backdrop = document.getElementById("navBackdrop");
+    var toggle = document.getElementById('navToggle');
+    var backdrop = document.getElementById('navBackdrop');
     // một lần chạm trên điện thoại có thể tới thành HAI cú bấm (iPhone), cú thứ hai rơi đúng vào nút menu hoặc
     // nền mờ vừa hiện ra và đóng ngay ngăn kéo vừa mở. Bỏ qua lệnh đóng bằng chạm trong NGAN_DONG ms sau khi mở.
-    var NGAN_DONG = 400, moLuc = 0;
-    function openNav() { document.body.classList.add("nav-open"); if (backdrop) backdrop.hidden = false; moLuc = Date.now(); }
-    function closeNav() { document.body.classList.remove("nav-open"); if (backdrop) backdrop.hidden = true; }
-    function closeByTap() { if (Date.now() - moLuc >= NGAN_DONG) closeNav(); }
-    if (toggle) toggle.addEventListener("click", function () {
-      document.body.classList.contains("nav-open") ? closeByTap() : openNav();
+    var NGAN_DONG = 400,
+      moLuc = 0;
+    function openNav() {
+      document.body.classList.add('nav-open');
+      if (backdrop) backdrop.hidden = false;
+      moLuc = Date.now();
+    }
+    function closeNav() {
+      document.body.classList.remove('nav-open');
+      if (backdrop) backdrop.hidden = true;
+    }
+    function closeByTap() {
+      if (Date.now() - moLuc >= NGAN_DONG) closeNav();
+    }
+    if (toggle)
+      toggle.addEventListener('click', function () {
+        document.body.classList.contains('nav-open') ? closeByTap() : openNav();
+      });
+    if (backdrop) backdrop.addEventListener('click', closeByTap);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeNav();
     });
-    if (backdrop) backdrop.addEventListener("click", closeByTap);
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeNav(); });
-    if (railEl) railEl.addEventListener("click", function (e) {
-      // Chọn mục điều hướng -> đóng. Nút Cập nhật ở đáy (.rf-upd) cũng mở một trang nên cũng đóng;
-      // còn nút "Nâng cao" chỉ bung danh sách con, đóng ngăn kéo thì người ta không chọn được gì.
-      if (e.target.closest(".rail-item:not(.rail-adv-btn), .rf-upd") && mq.matches) closeNav();
-    });
+    if (railEl)
+      railEl.addEventListener('click', function (e) {
+        // Chọn mục điều hướng -> đóng. Nút Cập nhật ở đáy (.rf-upd) cũng mở một trang nên cũng đóng;
+        // còn nút "Nâng cao" chỉ bung danh sách con, đóng ngăn kéo thì người ta không chọn được gì.
+        if (e.target.closest('.rail-item:not(.rail-adv-btn), .rf-upd') && mq.matches) closeNav();
+      });
 
     // ---- 6) Bung/thu khoang não (mobile-only) ----
     // Khoang não trên điện thoại chỉ cao hơn 200px một chút. Kể cả sau khi đã siết lề canh
@@ -162,32 +199,32 @@
     // đồ thị - đây mới là câu trả lời cho "não bé quá không thấy gì".
     // Bung xong phải gọi refit(): canvas vừa đổi kích thước, mà mức zoom hiện tại là mức
     // canh cho khung CŨ, giữ nguyên là đồ thị vẫn bé y như lúc chưa bung.
-    var brainMaxBtn = document.getElementById("brainMaxBtn");
+    var brainMaxBtn = document.getElementById('brainMaxBtn');
     function refitGraph(delay) {
       setTimeout(function () {
         try {
           var g = window.__naotaGraph;
-          if (g && typeof g.refit === "function") g.refit(360);
-          else if (g && typeof g.resize === "function") g.resize();
+          if (g && typeof g.refit === 'function') g.refit(360);
+          else if (g && typeof g.resize === 'function') g.resize();
         } catch (e) {}
       }, delay || 60);
     }
     function setBrainMax(on) {
-      document.body.classList.toggle("brain-max", !!on);
+      document.body.classList.toggle('brain-max', !!on);
       if (brainMaxBtn) {
-        brainMaxBtn.setAttribute("aria-pressed", on ? "true" : "false");
-        brainMaxBtn.title = on ? window.t("mchat.brain_min_title")
-                               : window.t("orb.max_title");
+        brainMaxBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        brainMaxBtn.title = on ? window.t('mchat.brain_min_title') : window.t('orb.max_title');
       }
-      refitGraph(340);   // đợi hết hoạt ảnh đổi layout rồi mới đo lại
+      refitGraph(340); // đợi hết hoạt ảnh đổi layout rồi mới đo lại
     }
-    if (brainMaxBtn) brainMaxBtn.addEventListener("click", function () {
-      setBrainMax(!document.body.classList.contains("brain-max"));
-    });
+    if (brainMaxBtn)
+      brainMaxBtn.addEventListener('click', function () {
+        setBrainMax(!document.body.classList.contains('brain-max'));
+      });
     // Về desktop (xoay máy, đổi cửa sổ) thì trạng thái bung không còn nghĩa gì: khoang não
     // vốn đã là cả cột giữa. Bỏ cờ đi kẻo khung chat biến mất trên màn rộng.
     function syncBrainMax() {
-      if (!mq.matches && document.body.classList.contains("brain-max")) setBrainMax(false);
+      if (!mq.matches && document.body.classList.contains('brain-max')) setBrainMax(false);
     }
 
     // ---- 7) Bàn phím ảo: khung chat bám đúng phần màn hình còn nhìn thấy ----
@@ -208,14 +245,19 @@
     // note on that meta tag in index.html. Nothing here depends on the bar style.
     var vv = window.visualViewport;
     var rootStyle = document.documentElement.style;
-    var mocCao = 0, kbHen = 0, vuaGo = false, vuaMo = false;
+    var mocCao = 0,
+      kbHen = 0,
+      vuaGo = false,
+      vuaMo = false;
     function dangGo() {
       var a = document.activeElement;
       if (!a || a === document.body) return false;
-      var tag = (a.tagName || "").toLowerCase();
-      if (tag === "textarea" || a.isContentEditable) return true;
-      if (tag !== "input") return false;
-      return !/^(button|checkbox|radio|range|color|file|submit|reset|image|hidden)$/i.test(a.type || "");
+      var tag = (a.tagName || '').toLowerCase();
+      if (tag === 'textarea' || a.isContentEditable) return true;
+      if (tag !== 'input') return false;
+      return !/^(button|checkbox|radio|range|color|file|submit|reset|image|hidden)$/i.test(
+        a.type || '',
+      );
     }
     function syncKeyboard() {
       kbHen = 0;
@@ -223,29 +265,36 @@
       var go = dangGo();
       if (!go || !mocCao) mocCao = Math.max(go ? mocCao : 0, vv.height);
       var mo = mq.matches && go && mocCao - vv.height > 120;
-      document.body.classList.toggle("kb-open", mo);
+      document.body.classList.toggle('kb-open', mo);
       if (mo) {
-        rootStyle.setProperty("--vv-h", Math.round(vv.height) + "px");
-        rootStyle.setProperty("--vv-top", Math.max(0, Math.round(vv.offsetTop)) + "px");
-        rootStyle.setProperty("--vv-ptop", Math.max(0, Math.round(vv.pageTop)) + "px");
+        rootStyle.setProperty('--vv-h', Math.round(vv.height) + 'px');
+        rootStyle.setProperty('--vv-top', Math.max(0, Math.round(vv.offsetTop)) + 'px');
+        rootStyle.setProperty('--vv-ptop', Math.max(0, Math.round(vv.pageTop)) + 'px');
       } else {
-        rootStyle.removeProperty("--vv-h");
-        rootStyle.removeProperty("--vv-top");
-        rootStyle.removeProperty("--vv-ptop");
+        rootStyle.removeProperty('--vv-h');
+        rootStyle.removeProperty('--vv-top');
+        rootStyle.removeProperty('--vv-ptop');
       }
       // The resting scale is the text size setting's (index.html), not always 1; any other scale is a pinch zoom.
-      var sc = vv.scale || 1, coChu = (window.NaotaTextSize && NaotaTextSize.scale()) || 1;
-      if (mq.matches && !go && (Math.abs(sc - 1) < 0.01 || Math.abs(sc - coChu) < 0.01) && vv.height > 200) {
-        rootStyle.setProperty("--app-h", Math.round(vv.height) + "px");
+      var sc = vv.scale || 1,
+        coChu = (window.NaotaTextSize && NaotaTextSize.scale()) || 1;
+      if (
+        mq.matches &&
+        !go &&
+        (Math.abs(sc - 1) < 0.01 || Math.abs(sc - coChu) < 0.01) &&
+        vv.height > 200
+      ) {
+        rootStyle.setProperty('--app-h', Math.round(vv.height) + 'px');
         // Bàn phím vừa hạ: trang (vốn không cuộn được) bị iOS để trượt lên, đầu khung chat nằm khuất trên mép màn.
         if (vuaGo && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
       } else if (!mq.matches) {
-        rootStyle.removeProperty("--app-h");
+        rootStyle.removeProperty('--app-h');
       }
       // the keyboard can also go down while the box KEEPS its focus (it turned read-only for dictation). The
       // page is still slid up then, and on a slid page iOS hit-tests the fixed chat layer away from where it draws it:
       // taps on the dictation bar's X and stop landed on the text box (seen on iPhone). Slide it back.
-      if (mq.matches && vuaMo && !mo && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
+      if (mq.matches && vuaMo && !mo && (window.scrollY || document.documentElement.scrollTop))
+        window.scrollTo(0, 0);
       vuaMo = mo;
       vuaGo = go;
     }
@@ -253,12 +302,18 @@
       if (!kbHen) kbHen = (window.requestAnimationFrame || setTimeout)(syncKeyboard);
     }
     if (vv) {
-      vv.addEventListener("resize", henKeyboard);
-      vv.addEventListener("scroll", henKeyboard);
-      document.addEventListener("focusin", henKeyboard);
+      vv.addEventListener('resize', henKeyboard);
+      vv.addEventListener('scroll', henKeyboard);
+      document.addEventListener('focusin', henKeyboard);
       // Blur xong bàn phím còn đang hạ xuống; đo ngay thì vẫn thấy cao cũ. Đo thêm một nhịp muộn.
-      document.addEventListener("focusout", function () { henKeyboard(); setTimeout(syncKeyboard, 350); });
-      window.addEventListener("orientationchange", function () { mocCao = 0; setTimeout(syncKeyboard, 400); });
+      document.addEventListener('focusout', function () {
+        henKeyboard();
+        setTimeout(syncKeyboard, 350);
+      });
+      window.addEventListener('orientationchange', function () {
+        mocCao = 0;
+        setTimeout(syncKeyboard, 400);
+      });
     }
 
     // ---- 8) The page itself never stays slid ----
@@ -271,33 +326,52 @@
     // after any missed one already lands right.
     function pageToTop() {
       if (!mq.matches || dangGo()) return;
-      if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) window.scrollTo(0, 0);
+      if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop)
+        window.scrollTo(0, 0);
     }
-    window.addEventListener("scroll", pageToTop, { passive: true });
-    window.addEventListener("pageshow", function () { pageToTop(); setTimeout(pageToTop, 300); });
-    window.addEventListener("load", function () { setTimeout(pageToTop, 300); });
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) setTimeout(pageToTop, 60); });
-    document.addEventListener("touchstart", pageToTop, { capture: true, passive: true });
+    window.addEventListener('scroll', pageToTop, { passive: true });
+    window.addEventListener('pageshow', function () {
+      pageToTop();
+      setTimeout(pageToTop, 300);
+    });
+    window.addEventListener('load', function () {
+      setTimeout(pageToTop, 300);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) setTimeout(pageToTop, 60);
+    });
+    document.addEventListener('touchstart', pageToTop, { capture: true, passive: true });
 
-    function applyAll() { placeHeader(); placeSystem(); setPlaceholder(); syncBrainMax(); syncKeyboard(); }
+    function applyAll() {
+      placeHeader();
+      placeSystem();
+      setPlaceholder();
+      syncBrainMax();
+      syncKeyboard();
+    }
     applyAll();
 
     // Từ điển nạp bất đồng bộ (i18n/index.js fetch xong mới bắn "naota:i18n"), nên mọi chữ
     // vẽ bằng window.t() ở trên đều chạy TRƯỚC khi có từ điển. Vẽ lại đúng những chỗ đó.
-    window.addEventListener("naota:i18n", function () {
+    window.addEventListener('naota:i18n', function () {
       setPlaceholder();
-      if (sysLbl) sysLbl.textContent = window.t("nav.group.bo_nao");
+      if (sysLbl) sysLbl.textContent = window.t('nav.group.bo_nao');
       if (brainMaxBtn) {
-        var dangBung = document.body.classList.contains("brain-max");
-        brainMaxBtn.title = dangBung ? window.t("mchat.brain_min_title") : window.t("orb.max_title");
+        var dangBung = document.body.classList.contains('brain-max');
+        brainMaxBtn.title = dangBung
+          ? window.t('mchat.brain_min_title')
+          : window.t('orb.max_title');
       }
     });
 
     // Chỉ đóng ngăn kéo khi THẬT SỰ sang màn rộng: trên màn rộng nó không phải ngăn kéo nữa.
-    var onChange = function () { applyAll(); if (!mq.matches) closeNav(); };
-    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    var onChange = function () {
+      applyAll();
+      if (!mq.matches) closeNav();
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
     else if (mq.addListener) mq.addListener(onChange);
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

@@ -14,11 +14,11 @@
    each progress event and onProgress(-1, -1) once everything is sent. opt.XHR / opt.clock / opt.stallMs / opt.waitMs /
    opt.url are for tests. */
 (function () {
-  "use strict";
+  'use strict';
 
-  var STALL_MS = 30000;        // no byte moved for this long: the connection is dead
-  var SERVER_WAIT_MS = 90000;  // everything sent and the server silent for this long: give up
-  var RETRIES = 2;             // automatic retries after a stall or a dropped connection (besides the first try)
+  var STALL_MS = 30000; // no byte moved for this long: the connection is dead
+  var SERVER_WAIT_MS = 90000; // everything sent and the server silent for this long: give up
+  var RETRIES = 2; // automatic retries after a stall or a dropped connection (besides the first try)
 
   function send(fd, onProgress, opt) {
     opt = opt || {};
@@ -26,35 +26,70 @@
     // Wrapped in functions on purpose: calling a bare `setInterval` stored on an object makes the browser see
     // that object as `this` and throw "Illegal invocation" before anything is sent.
     var clock = opt.clock || {
-      now: function () { return Date.now(); },
-      setInterval: function (fn, ms) { return setInterval(fn, ms); },
-      clearInterval: function (id) { clearInterval(id); }
+      now: function () {
+        return Date.now();
+      },
+      setInterval: function (fn, ms) {
+        return setInterval(fn, ms);
+      },
+      clearInterval: function (id) {
+        clearInterval(id);
+      },
     };
-    var stallMs = opt.stallMs || STALL_MS, waitMs = opt.waitMs || SERVER_WAIT_MS;
+    var stallMs = opt.stallMs || STALL_MS,
+      waitMs = opt.waitMs || SERVER_WAIT_MS;
     return new Promise(function (resolve, reject) {
       var xhr = new XHR();
-      var mark = clock.now(), sent = false, done = false, why = null;
-      var cut = function (kind) { if (done) return; why = kind; try { xhr.abort(); } catch (e) {} };
+      var mark = clock.now(),
+        sent = false,
+        done = false,
+        why = null;
+      var cut = function (kind) {
+        if (done) return;
+        why = kind;
+        try {
+          xhr.abort();
+        } catch (e) {}
+      };
       var watch = clock.setInterval(function () {
         var idle = clock.now() - mark;
-        if (!sent && idle > stallMs) cut("stall");
-        else if (sent && idle > waitMs) cut("server");
+        if (!sent && idle > stallMs) cut('stall');
+        else if (sent && idle > waitMs) cut('server');
       }, 2000);
-      var finish = function (fn, v) { if (done) return; done = true; clock.clearInterval(watch); fn(v); };
-      var fail = function (kind) { var e = new Error(kind); e.kind = kind; return e; };
+      var finish = function (fn, v) {
+        if (done) return;
+        done = true;
+        clock.clearInterval(watch);
+        fn(v);
+      };
+      var fail = function (kind) {
+        var e = new Error(kind);
+        e.kind = kind;
+        return e;
+      };
       xhr.upload.onprogress = function (e) {
         mark = clock.now();
         if (onProgress && e.lengthComputable) onProgress(e.loaded, e.total);
       };
-      xhr.upload.onload = function () { sent = true; mark = clock.now(); if (onProgress) onProgress(-1, -1); };
-      xhr.onload = function () { finish(resolve, { status: xhr.status, text: xhr.responseText }); };
-      xhr.onerror = function () { finish(reject, fail("net")); };
-      xhr.onabort = function () { finish(reject, fail(why || "net")); };
+      xhr.upload.onload = function () {
+        sent = true;
+        mark = clock.now();
+        if (onProgress) onProgress(-1, -1);
+      };
+      xhr.onload = function () {
+        finish(resolve, { status: xhr.status, text: xhr.responseText });
+      };
+      xhr.onerror = function () {
+        finish(reject, fail('net'));
+      };
+      xhr.onabort = function () {
+        finish(reject, fail(why || 'net'));
+      };
       try {
-        xhr.open("POST", opt.url || "/upload");
+        xhr.open('POST', opt.url || '/upload');
         xhr.send(fd);
       } catch (e) {
-        var err = fail("client");
+        var err = fail('client');
         err.detail = (e && e.message) || String(e);
         finish(reject, err);
       }
@@ -62,6 +97,6 @@
   }
 
   var API = { send: send, STALL_MS: STALL_MS, SERVER_WAIT_MS: SERVER_WAIT_MS, RETRIES: RETRIES };
-  if (typeof window !== "undefined") window.NaotaUpload = API;
-  if (typeof module !== "undefined" && module.exports) module.exports = API;
+  if (typeof window !== 'undefined') window.NaotaUpload = API;
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

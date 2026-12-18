@@ -24,6 +24,7 @@ Bẫy cần biết (đều đã dính hoặc suýt dính):
     phiên Zalo là thư mục riêng nên trên Linux npx còn có thể tải lại gói vào cache của HOME đó. Nên Naota cài ngầm MỘT bản ghim vào
     thư mục của mình (`install_dir`) và chạy thẳng `node index.js`; chưa cài xong thì vẫn chạy bằng npx như cũ.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -40,17 +41,21 @@ from typing import Any, List, Optional, Tuple
 import npx_cache
 import winproc
 
-CONNECTOR_ID = "zalo"
-CLI_PACKAGE = "https://codeload.github.com/vuongtex/naota-zalo/tar.gz/refs/tags/v1.11.0"  # ghim đúng bản mà connector Zalo đang chạy
-CLI_NAME = "naota-zalo"                   # tên gói trong package.json của bản ghim: thư mục trong node_modules
-DEFAULT_TIMEOUT = 120                     # tải file lên Zalo có thể lâu, nhưng không lâu vô hạn
-TIMEOUT_MARK = "giây chưa xong"          # đuôi câu báo hết giờ; `is_timeout` nhận ra câu đó
-AUTO_INSTALL = True                       # test tắt cờ này để không cài thật
-INSTALL_TIMEOUT = 300                     # giây cho một lần `npm install`
-INSTALL_RETRY = 1800                      # cài hỏng thì chờ chừng này giây mới thử lại (không cài lại ở mọi câu trả lời)
-_INSTALL_MARK = ".naota-installed"        # ghi SAU KHI cài xong; cài dở (tắt máy giữa chừng) thì không có dấu này nên không dùng
-_install_state: dict = {"task": None, "failed_at": 0.0}
-_OLD_INSTALL_DIRS = ("zalo-agent-cli",)  # thư mục cài của gói cũ trong `tools/`, dọn sau khi cài xong bản mới
+CONNECTOR_ID = 'zalo'
+CLI_PACKAGE = 'https://codeload.github.com/vuongtex/naota-zalo/tar.gz/refs/tags/v1.11.0'  # ghim đúng bản mà connector Zalo đang chạy
+CLI_NAME = 'naota-zalo'  # tên gói trong package.json của bản ghim: thư mục trong node_modules
+DEFAULT_TIMEOUT = 120  # tải file lên Zalo có thể lâu, nhưng không lâu vô hạn
+TIMEOUT_MARK = 'giây chưa xong'  # đuôi câu báo hết giờ; `is_timeout` nhận ra câu đó
+AUTO_INSTALL = True  # test tắt cờ này để không cài thật
+INSTALL_TIMEOUT = 300  # giây cho một lần `npm install`
+INSTALL_RETRY = (
+    1800  # cài hỏng thì chờ chừng này giây mới thử lại (không cài lại ở mọi câu trả lời)
+)
+_INSTALL_MARK = '.naota-installed'  # ghi SAU KHI cài xong; cài dở (tắt máy giữa chừng) thì không có dấu này nên không dùng
+_install_state: dict = {'task': None, 'failed_at': 0.0}
+_OLD_INSTALL_DIRS = (
+    'zalo-agent-cli',
+)  # thư mục cài của gói cũ trong `tools/`, dọn sau khi cài xong bản mới
 
 # Ký tự mà cmd.exe diễn giải dù nằm trong ngoặc kép (hoặc khi tham số không có khoảng trắng nên không được bọc).
 _CMD_UNSAFE = re.compile(r'[&|<>^%!"\r\n]')
@@ -58,8 +63,8 @@ _CMD_UNSAFE = re.compile(r'[&|<>^%!"\r\n]')
 
 def home_of(conn: Optional[dict]) -> str:
     """Thư mục phiên Zalo của một kết nối (bản đầy đủ có `env`, như `zalo_personal_channel.ket_noi_theo_id` trả). Rỗng nếu không rõ."""
-    env = (conn or {}).get("env") or {}
-    return str(env.get("HOME") or env.get("USERPROFILE") or "")
+    env = (conn or {}).get('env') or {}
+    return str(env.get('HOME') or env.get('USERPROFILE') or '')
 
 
 def connections() -> List[dict]:
@@ -74,74 +79,79 @@ def connections() -> List[dict]:
         return []
     out = []
     for c in mcp_store.resolved(enabled_only=True):
-        if c.get("connector_id") != CONNECTOR_ID:
+        if c.get('connector_id') != CONNECTOR_ID:
             continue
         home = home_of(c)
         if home:
-            out.append({"id": c["id"], "label": c.get("label") or "Zalo", "home": home})
+            out.append({'id': c['id'], 'label': c.get('label') or 'Zalo', 'home': home})
     return out
 
 
-def pick_connection(conns: List[dict], connection_id: str = "") -> Tuple[Optional[dict], str]:
+def pick_connection(conns: List[dict], connection_id: str = '') -> Tuple[Optional[dict], str]:
     """Chọn MỘT kết nối để gửi. Nhiều tài khoản mà đoán bừa là gửi đi dưới danh tính người khác, hỏi lại rẻ hơn nhiều.
     Trả `(kết nối, "")` hoặc `(None, lý do)`."""
-    cid = str(connection_id or "").strip()
+    cid = str(connection_id or '').strip()
     if cid:
-        hit = [c for c in conns if c["id"] == cid]
-        return (hit[0], "") if hit else (None, f"không có kết nối Zalo nào id '{cid}'.")
+        hit = [c for c in conns if c['id'] == cid]
+        return (hit[0], '') if hit else (None, f"không có kết nối Zalo nào id '{cid}'.")
     if len(conns) == 1:
-        return conns[0], ""
-    ds = "; ".join(f"{c['label']} (id={c['id']})" for c in conns)
-    return None, f"đang có {len(conns)} tài khoản Zalo, hãy nêu rõ connection_id. Danh sách: {ds}"
+        return conns[0], ''
+    ds = '; '.join(f"{c['label']} (id={c['id']})" for c in conns)
+    return None, f'đang có {len(conns)} tài khoản Zalo, hãy nêu rõ connection_id. Danh sách: {ds}'
 
 
 def check() -> Optional[str]:
     """Lý do CHƯA dùng được (người đọc hiểu và làm theo), hoặc None nếu ổn."""
-    if not shutil.which("npx"):
-        return ("Máy chạy Naota chưa có Node.js 20+ (lệnh npx) nên chưa dùng được tính năng này. "
-                "Cài tại nodejs.org rồi thử lại.")
+    if not shutil.which('npx'):
+        return (
+            'Máy chạy Naota chưa có Node.js 20+ (lệnh npx) nên chưa dùng được tính năng này. '
+            'Cài tại nodejs.org rồi thử lại.'
+        )
     if not connections():
-        return ("Chưa đấu tài khoản Zalo nào. Vào trang Kết nối, chọn 'Zalo Agent MCP', "
-                "quét QR bằng app Zalo rồi gọi lại tool này.")
+        return (
+            "Chưa đấu tài khoản Zalo nào. Vào trang Kết nối, chọn 'Zalo Agent MCP', "
+            'quét QR bằng app Zalo rồi gọi lại tool này.'
+        )
     return None
 
 
 def install_dir() -> Path:
     """Thư mục Naota tự cài bản ghim của CLI. Nằm trong state (volume trên Docker) nên sống qua khởi động lại và cập nhật ảnh."""
     import config
-    return Path(config.STATE_DIR) / "tools" / CLI_NAME
+
+    return Path(config.STATE_DIR) / 'tools' / CLI_NAME
 
 
 def cli_entry() -> Optional[Path]:
     """`index.js` của bản đã cài, hoặc None nếu chưa cài xong / cài bản khác (đổi phiên bản ghim thì cài lại)."""
     root = install_dir()
     try:
-        if (root / _INSTALL_MARK).read_text(encoding="utf-8").strip() != CLI_PACKAGE:
+        if (root / _INSTALL_MARK).read_text(encoding='utf-8').strip() != CLI_PACKAGE:
             return None
     except OSError:
         return None
-    entry = root / "node_modules" / CLI_NAME / "src" / "index.js"
+    entry = root / 'node_modules' / CLI_NAME / 'src' / 'index.js'
     return entry if entry.is_file() else None
 
 
 def direct_command() -> Optional[List[str]]:
     """`[node, index.js]` khi đã cài sẵn: bỏ bước npx tìm gói mỗi lần. Windows cũng không qua cmd.exe."""
     entry = cli_entry()
-    node = shutil.which("node")
+    node = shutil.which('node')
     return [node, str(entry)] if entry and node else None
 
 
 def npm_command() -> Optional[List[str]]:
     """Đầu lệnh chạy npm, cùng cách với `npx_command`. Windows không tìm thấy npm-cli.js thì trả None: bỏ qua việc cài ngầm
     (đường npx vẫn chạy được) chứ không đưa đường dẫn vào cmd.exe."""
-    npm = shutil.which("npm")
+    npm = shutil.which('npm')
     if not npm:
         return None
-    if os.name != "nt":
+    if os.name != 'nt':
         return [npm]
-    node = shutil.which("node")
+    node = shutil.which('node')
     if node:
-        cli = Path(node).parent / "node_modules" / "npm" / "bin" / "npm-cli.js"
+        cli = Path(node).parent / 'node_modules' / 'npm' / 'bin' / 'npm-cli.js'
         if cli.is_file():
             return [node, str(cli)]
     return None
@@ -154,18 +164,30 @@ async def _install() -> bool:
     root = install_dir()
     try:
         root.mkdir(parents=True, exist_ok=True)
-        pkg = root / "package.json"
+        pkg = root / 'package.json'
         if not pkg.exists():
-            pkg.write_text('{"name": "naota-zalo-cli", "private": true}\n', encoding="utf-8")
+            pkg.write_text('{"name": "naota-zalo-cli", "private": true}\n', encoding='utf-8')
         (root / _INSTALL_MARK).unlink(missing_ok=True)
     except OSError as e:
-        print(f"[zalo-cli] không tạo được thư mục cài: {e}", file=sys.stderr)
+        print(f'[zalo-cli] không tạo được thư mục cài: {e}', file=sys.stderr)
         return False
-    argv = head + ["install", "--prefix", str(root), "--no-audit", "--no-fund", "--no-package-lock",
-                   "--loglevel=error", CLI_PACKAGE]
+    argv = head + [
+        'install',
+        '--prefix',
+        str(root),
+        '--no-audit',
+        '--no-fund',
+        '--no-package-lock',
+        '--loglevel=error',
+        CLI_PACKAGE,
+    ]
     proc = await asyncio.create_subprocess_exec(
-        *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        stdin=asyncio.subprocess.DEVNULL, **winproc.kwargs_no_window())
+        *argv,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        stdin=asyncio.subprocess.DEVNULL,
+        **winproc.kwargs_no_window(),
+    )
     try:
         _out, err = await asyncio.wait_for(proc.communicate(), timeout=INSTALL_TIMEOUT)
     except asyncio.TimeoutError:
@@ -177,15 +199,19 @@ async def _install() -> bool:
             await asyncio.wait_for(proc.wait(), 5)
         except Exception:
             pass
-        print(f"[zalo-cli] cài quá {INSTALL_TIMEOUT} giây, bỏ", file=sys.stderr)
+        print(f'[zalo-cli] cài quá {INSTALL_TIMEOUT} giây, bỏ', file=sys.stderr)
         return False
     if proc.returncode != 0:
-        print("[zalo-cli] cài lỗi: " + _ANSI.sub("", (err or b"").decode("utf-8", "replace")).strip()[-300:], file=sys.stderr)
+        print(
+            '[zalo-cli] cài lỗi: '
+            + _ANSI.sub('', (err or b'').decode('utf-8', 'replace')).strip()[-300:],
+            file=sys.stderr,
+        )
         return False
-    if not (root / "node_modules" / CLI_NAME / "src" / "index.js").is_file():
-        print("[zalo-cli] cài xong nhưng không thấy index.js", file=sys.stderr)
+    if not (root / 'node_modules' / CLI_NAME / 'src' / 'index.js').is_file():
+        print('[zalo-cli] cài xong nhưng không thấy index.js', file=sys.stderr)
         return False
-    (root / _INSTALL_MARK).write_text(CLI_PACKAGE, encoding="utf-8")
+    (root / _INSTALL_MARK).write_text(CLI_PACKAGE, encoding='utf-8')
     _drop_old_installs(root)
     return True
 
@@ -202,13 +228,13 @@ def _drop_old_installs(root: Path) -> None:
 async def _install_guarded() -> None:
     try:
         ok = await _install()
-    except Exception as e:      # noqa: BLE001 - cài ngầm hỏng không được làm hỏng lượt đang chạy
-        print(f"[zalo-cli] cài lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 - cài ngầm hỏng không được làm hỏng lượt đang chạy
+        print(f'[zalo-cli] cài lỗi: {type(e).__name__}: {e}', file=sys.stderr)
         ok = False
     if ok:
-        print("[zalo-cli] đã cài xong bản ghim, từ nay chạy thẳng bằng Node", file=sys.stderr)
+        print('[zalo-cli] đã cài xong bản ghim, từ nay chạy thẳng bằng Node', file=sys.stderr)
     else:
-        _install_state["failed_at"] = time.time()
+        _install_state['failed_at'] = time.time()
 
 
 def start_install() -> None:
@@ -216,10 +242,10 @@ def start_install() -> None:
     (chờ `INSTALL_RETRY`), hay không có vòng lặp sự kiện thì không làm gì. Lượt đang chạy KHÔNG chờ nó, vẫn đi bằng npx."""
     if not AUTO_INSTALL or cli_entry() is not None:
         return
-    t = _install_state["task"]
+    t = _install_state['task']
     if t is not None and not t.done():
         return
-    if time.time() - float(_install_state["failed_at"]) < INSTALL_RETRY:
+    if time.time() - float(_install_state['failed_at']) < INSTALL_RETRY:
         return
     try:
         loop = asyncio.get_running_loop()
@@ -227,27 +253,28 @@ def start_install() -> None:
         return
     if npm_command() is None:
         return
-    _install_state["task"] = loop.create_task(_install_guarded())
+    _install_state['task'] = loop.create_task(_install_guarded())
 
 
 def npx_command() -> Optional[List[str]]:
     """Đầu lệnh chạy npx. Windows thì chạy `node npx-cli.js` THẲNG để không qua cmd.exe (xem đầu file); rơi về
     `cmd.exe /c npx.cmd` chỉ khi không tìm thấy, và khi đó `run_cli` từ chối tham số nguy hiểm."""
-    npx = shutil.which("npx")
+    npx = shutil.which('npx')
     if not npx:
         return None
-    if os.name != "nt":
+    if os.name != 'nt':
         return [npx]
-    node = shutil.which("node")
+    node = shutil.which('node')
     if node:
-        cli = Path(node).parent / "node_modules" / "npm" / "bin" / "npx-cli.js"
+        cli = Path(node).parent / 'node_modules' / 'npm' / 'bin' / 'npx-cli.js'
         if cli.is_file():
             return [node, str(cli)]
-    return ["cmd.exe", "/c", npx]
+    return ['cmd.exe', '/c', npx]
 
 
-def build_argv(command: List[str], positionals: Optional[List[str]] = None,
-               options: Optional[List[str]] = None) -> Optional[List[str]]:
+def build_argv(
+    command: List[str], positionals: Optional[List[str]] = None, options: Optional[List[str]] = None
+) -> Optional[List[str]]:
     """Dựng `node index.js --json <lệnh con> …` (bản đã cài sẵn) hoặc `npx -y --prefer-offline <gói> --json <lệnh con> …`.
 
     `command` là lệnh con (`["msg", "send"]`), `positionals` là chữ TỰ DO (nội dung tin), `options` là các cờ do mã Naota viết
@@ -260,25 +287,25 @@ def build_argv(command: List[str], positionals: Optional[List[str]] = None,
     """
     direct = direct_command()
     if direct:
-        argv = direct + ["--json"] + list(command)
+        argv = direct + ['--json'] + list(command)
     else:
         head = npx_command()
         if head is None:
             return None
         # --prefer-offline: gói ghim theo tag không đổi, nên lần sau dùng bản trong cache thay vì hỏi lại GitHub
         # (mạng chậm thì npx đợi hết các lần thử lại, đo được 77 giây, rồi mới dùng cache).
-        argv = head + ["-y", "--prefer-offline", CLI_PACKAGE, "--json"] + list(command)
+        argv = head + ['-y', '--prefer-offline', CLI_PACKAGE, '--json'] + list(command)
     pos = [str(p) for p in (positionals or [])]
     opts = [str(o) for o in (options or [])]
-    if any(p.startswith("-") for p in pos):
-        argv += opts + ["--"] + pos
+    if any(p.startswith('-') for p in pos):
+        argv += opts + ['--'] + pos
     else:
         argv += pos + opts
     return argv
 
 
 def uses_cmd(argv: List[str]) -> bool:
-    return bool(argv) and os.path.basename(argv[0]).lower() == "cmd.exe"
+    return bool(argv) and os.path.basename(argv[0]).lower() == 'cmd.exe'
 
 
 def unsafe_for_cmd(argv: List[str]) -> Optional[str]:
@@ -287,19 +314,28 @@ def unsafe_for_cmd(argv: List[str]) -> Optional[str]:
         return None
     for a in argv[3:]:
         if _CMD_UNSAFE.search(a):
-            return ("máy Windows này không có sẵn npx-cli.js nên nội dung có ký tự & | < > ^ % ! \" hoặc xuống dòng "
-                    "không gửi an toàn được. Bỏ các ký tự đó đi, hoặc cài lại Node.js 20+ bản chuẩn.")
+            return (
+                'máy Windows này không có sẵn npx-cli.js nên nội dung có ký tự & | < > ^ % ! " hoặc xuống dòng '
+                'không gửi an toàn được. Bỏ các ký tự đó đi, hoặc cài lại Node.js 20+ bản chuẩn.'
+            )
     return None
 
 
-async def run(argv: List[str], home: str, timeout: int = DEFAULT_TIMEOUT) -> Tuple[Optional[int], Optional[str], str]:
+async def run(
+    argv: List[str], home: str, timeout: int = DEFAULT_TIMEOUT
+) -> Tuple[Optional[int], Optional[str], str]:
     """Chạy một lệnh con với HOME trỏ vào phiên Zalo. Trả `(mã thoát, stdout, stderr)`; hết giờ thì `(None, None, lý do)`."""
     env = dict(os.environ)
-    env["HOME"] = home
-    env["USERPROFILE"] = home
+    env['HOME'] = home
+    env['USERPROFILE'] = home
     proc = await asyncio.create_subprocess_exec(
-        *argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        stdin=asyncio.subprocess.DEVNULL, env=env, **winproc.kwargs_no_window())
+        *argv,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        stdin=asyncio.subprocess.DEVNULL,
+        env=env,
+        **winproc.kwargs_no_window(),
+    )
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except asyncio.TimeoutError:
@@ -307,14 +343,14 @@ async def run(argv: List[str], home: str, timeout: int = DEFAULT_TIMEOUT) -> Tup
             proc.kill()
         except Exception:
             pass
-        try:      # thu xác tiến trình vừa giết, kẻo để lại pipe mở (Windows in traceback lúc dọn rác)
+        try:  # thu xác tiến trình vừa giết, kẻo để lại pipe mở (Windows in traceback lúc dọn rác)
             await asyncio.wait_for(proc.wait(), 5)
         except Exception:
             pass
-        return None, None, f"quá {timeout} {TIMEOUT_MARK}"
+        return None, None, f'quá {timeout} {TIMEOUT_MARK}'
 
     def dec(b):
-        return (b or b"").decode("utf-8", "replace")
+        return (b or b'').decode('utf-8', 'replace')
 
     return proc.returncode, dec(out), dec(err)
 
@@ -322,7 +358,7 @@ async def run(argv: List[str], home: str, timeout: int = DEFAULT_TIMEOUT) -> Tup
 def parse_json(text: str) -> Any:
     """Lấy JSON từ đầu ra của CLI. Nó có thể in kèm dòng trạng thái quanh JSON nên tìm khối `{...}` hoặc `[...]` đầu tiên đọc
     được. Không có thì trả None (người gọi coi là "không đọc được", không đoán)."""
-    s = str(text or "").strip()
+    s = str(text or '').strip()
     if not s:
         return None
     try:
@@ -331,7 +367,7 @@ def parse_json(text: str) -> Any:
         pass
     dec = json.JSONDecoder()
     for i, ch in enumerate(s):
-        if ch in "{[":
+        if ch in '{[':
             try:
                 obj, _ = dec.raw_decode(s[i:])
                 return obj
@@ -340,7 +376,7 @@ def parse_json(text: str) -> Any:
     return None
 
 
-_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 
 
 def interpret(rc: Optional[int], out: Optional[str], err: str) -> Tuple[bool, Any, str]:
@@ -352,43 +388,53 @@ def interpret(rc: Optional[int], out: Optional[str], err: str) -> Tuple[bool, An
     mã thoát 0 VÀ có JSON. Lỗi lấy từ các dòng "✗" ở stderr.
     """
     if rc is None:
-        return False, None, f"Zalo {err}"
+        return False, None, f'Zalo {err}'
     if rc != 0:
-        tail = _ANSI.sub("", (err or out or "")).strip()[-400:]
-        return False, None, f"CLI Zalo thoát mã {rc}. {tail}"
+        tail = _ANSI.sub('', (err or out or '')).strip()[-400:]
+        return False, None, f'CLI Zalo thoát mã {rc}. {tail}'
     data = parse_json(out)
     if data is None:
-        clean = _ANSI.sub("", err or "")
+        clean = _ANSI.sub('', err or '')
         # Dòng "✗ ..." ở stderr (naota-zalo) hoặc stdout (bản 1.6.2 cũ, vd "✗ Not logged in" khi chưa có phiên): đọc cả hai.
-        both = clean + "\n" + _ANSI.sub("", out or "")
-        marks = [ln.strip().lstrip("✗").strip() for ln in both.splitlines() if "✗" in ln]
-        why = "; ".join(m for m in marks if m) or clean.strip()[-300:] or (out or "").strip()[-300:] or "không có phản hồi"
+        both = clean + '\n' + _ANSI.sub('', out or '')
+        marks = [ln.strip().lstrip('✗').strip() for ln in both.splitlines() if '✗' in ln]
+        why = (
+            '; '.join(m for m in marks if m)
+            or clean.strip()[-300:]
+            or (out or '').strip()[-300:]
+            or 'không có phản hồi'
+        )
         return False, None, why
-    return True, data, ""
+    return True, data, ''
 
 
 def is_timeout(err: str) -> bool:
     """Lỗi này là do quá giờ? Khi đó tin có thể ĐÃ đi rồi (CLI gửi xong mới bị giết), nên người gọi KHÔNG được gửi lại bằng đường khác."""
-    return TIMEOUT_MARK in str(err or "")
+    return TIMEOUT_MARK in str(err or '')
 
 
-async def run_cli(conn: dict, command: List[str], positionals: Optional[List[str]] = None,
-                  options: Optional[List[str]] = None, timeout: int = DEFAULT_TIMEOUT) -> Tuple[bool, Any, str]:
+async def run_cli(
+    conn: dict,
+    command: List[str],
+    positionals: Optional[List[str]] = None,
+    options: Optional[List[str]] = None,
+    timeout: int = DEFAULT_TIMEOUT,
+) -> Tuple[bool, Any, str]:
     """Chạy một lệnh Zalo trong phiên của `conn` (`{"home": ...}`) và trả `(ok, dữ liệu JSON, lỗi)`. Lỗi luôn là câu người đọc hiểu
     được (không phải traceback)."""
-    home = str((conn or {}).get("home") or "")
+    home = str((conn or {}).get('home') or '')
     if not home:
-        return False, None, "kết nối Zalo này chưa có thư mục phiên"
+        return False, None, 'kết nối Zalo này chưa có thư mục phiên'
     if direct_command() is None:
         start_install()
     argv = build_argv(command, positionals, options)
     if argv is None:
-        return False, None, "máy chưa có Node.js 20+ (lệnh npx)"
+        return False, None, 'máy chưa có Node.js 20+ (lệnh npx)'
     why = unsafe_for_cmd(argv)
     if why:
         return False, None, why
     rc, out, err = await run(argv, home, timeout)
-    if rc not in (0, None) and "--prefer-offline" in argv and npx_cache.stale_metadata(err):
+    if rc not in (0, None) and '--prefer-offline' in argv and npx_cache.stale_metadata(err):
         # npm trusted the package list cached in this Zalo home, which predates a dependency version the CLI now
         # needs (ETARGET). Asking the registry once refreshes that cache for every later run.
         rc, out, err = await run(npx_cache.online_args(argv), home, timeout)
@@ -398,10 +444,13 @@ async def run_cli(conn: dict, command: List[str], positionals: Optional[List[str
 # ============================================================
 # Gửi FILE qua MCP (naota-zalo >= 1.4.0), xem đầu file
 # ============================================================
-SEND_FILE_TOOL = "zalo_send_file"
-OUTBOX_PARTS = (".zalo-agent-cli", "outbox")   # trùng OUTBOX_DIR của naota-zalo: tool chỉ nhận file nằm trong đây
+SEND_FILE_TOOL = 'zalo_send_file'
+OUTBOX_PARTS = (
+    '.zalo-agent-cli',
+    'outbox',
+)  # trùng OUTBOX_DIR của naota-zalo: tool chỉ nhận file nằm trong đây
 # Đuôi zca-js tải lên như ảnh/GIF: link về ngay trong phản hồi HTTP, không cần kết nối thời gian thực.
-_NO_LIVE_CONFIRM = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+_NO_LIVE_CONFIRM = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
 
 
 def needs_live_confirm(path) -> bool:
@@ -416,11 +465,17 @@ def outbox_dir(home: str) -> Path:
 
 def _old_mcp(why: str) -> bool:
     w = why.lower()
-    return SEND_FILE_TOOL in w and ("not found" in w or "unknown" in w)
+    return SEND_FILE_TOOL in w and ('not found' in w or 'unknown' in w)
 
 
-async def send_files(conn_id: str, home: str, thread_id: str, files: List[Path], thread_type: int = 0,
-                     caption: str = "") -> Tuple[bool, Any, str]:
+async def send_files(
+    conn_id: str,
+    home: str,
+    thread_id: str,
+    files: List[Path],
+    thread_type: int = 0,
+    caption: str = '',
+) -> Tuple[bool, Any, str]:
     """Gửi file (không phải ảnh) bằng tool MCP `zalo_send_file` của kết nối `conn_id`. Trả `(ok, dữ liệu, lỗi)` như `run_cli`.
 
     Chép file vào một thư mục con riêng của hộp gửi rồi gọi tool, xong (được hay hỏng) thì xoá thư mục đó. MCP tự bỏ sau 60
@@ -428,8 +483,8 @@ async def send_files(conn_id: str, home: str, thread_id: str, files: List[Path],
     MCP (trần 120 giây) mới mang `TIMEOUT_MARK`."""
     try:
         import zalo_personal_channel
-    except Exception as e:      # noqa: BLE001
-        return False, None, f"không nạp được kênh Zalo ({type(e).__name__})"
+    except Exception as e:  # noqa: BLE001
+        return False, None, f'không nạp được kênh Zalo ({type(e).__name__})'
     conn = zalo_personal_channel.ket_noi_theo_id(conn_id)
     if not conn:
         return False, None, f"kết nối Zalo '{conn_id}' không còn bật"
@@ -440,27 +495,44 @@ async def send_files(conn_id: str, home: str, thread_id: str, files: List[Path],
             copied, seen = [], set()
             for i, f in enumerate(files):
                 name = Path(f).name
-                if name.lower() in seen:            # hai file trùng tên thì Zalo hiện cả hai, đừng để cái sau đè cái trước
-                    name = f"{Path(name).stem} ({i + 1}){Path(name).suffix}"
+                if (
+                    name.lower() in seen
+                ):  # hai file trùng tên thì Zalo hiện cả hai, đừng để cái sau đè cái trước
+                    name = f'{Path(name).stem} ({i + 1}){Path(name).suffix}'
                 seen.add(name.lower())
                 dst = box / name
                 shutil.copyfile(f, dst)
                 copied.append(str(dst))
         except OSError as e:
-            return False, None, f"không chép được file vào hộp gửi Zalo ({e})"
-        args = {"threadId": str(thread_id), "threadType": int(thread_type), "paths": copied, "caption": caption or ""}
+            return False, None, f'không chép được file vào hộp gửi Zalo ({e})'
+        args = {
+            'threadId': str(thread_id),
+            'threadType': int(thread_type),
+            'paths': copied,
+            'caption': caption or '',
+        }
         try:
             data = await zalo_personal_channel._goi(conn, SEND_FILE_TOOL, args)
         except TimeoutError as e:
-            return False, None, f"quá 120 {TIMEOUT_MARK} ({e})"
-        except Exception as e:      # noqa: BLE001 - lỗi nào cũng phải thành câu người đọc hiểu
-            why = re.sub(r"^\s*Error:\s*", "", str(e)).strip() or type(e).__name__
+            return False, None, f'quá 120 {TIMEOUT_MARK} ({e})'
+        except Exception as e:  # noqa: BLE001 - lỗi nào cũng phải thành câu người đọc hiểu
+            why = re.sub(r'^\s*Error:\s*', '', str(e)).strip() or type(e).__name__
             if _old_mcp(why):
-                return False, None, ("kết nối Zalo đang chạy bản naota-zalo cũ chưa có tool gửi file. Cập nhật Naota rồi "
-                                     "tắt-bật lại kết nối Zalo ở trang Kết nối (không phải quét QR lại).")
+                return (
+                    False,
+                    None,
+                    (
+                        'kết nối Zalo đang chạy bản naota-zalo cũ chưa có tool gửi file. Cập nhật Naota rồi '
+                        'tắt-bật lại kết nối Zalo ở trang Kết nối (không phải quét QR lại).'
+                    ),
+                )
             return False, None, why
-        if not isinstance(data, dict) or not data.get("success"):
-            return False, None, f"MCP Zalo trả kết quả lạ: {json.dumps(data, ensure_ascii=False)[:200]}"
-        return True, data, ""
+        if not isinstance(data, dict) or not data.get('success'):
+            return (
+                False,
+                None,
+                f'MCP Zalo trả kết quả lạ: {json.dumps(data, ensure_ascii=False)[:200]}',
+            )
+        return True, data, ''
     finally:
         shutil.rmtree(box, ignore_errors=True)

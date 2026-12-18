@@ -8,6 +8,7 @@ Hub lo trọn: gộp tool mọi connection (namespaced), ENFORCE quyền 3 mức
 Quyền: mcp_catalog.allowed(connector, perm_connection, mode_lượt_chạy, tool, args).
 Mode đến từ header X-Naota-Mode (Claude/Codex) hoặc tham số (engine API).
 """
+
 import asyncio
 import contextvars
 import hashlib
@@ -42,15 +43,15 @@ import mcp_store
 import once_ledger
 import turn_ledger
 import scout
-import agent_recall   # naota_recall: an assistant's memory searched instead of preloaded
-import wiki_recall    # naota_wiki: the brain's wiki/ and sources/ searched instead of read whole
+import agent_recall  # naota_recall: an assistant's memory searched instead of preloaded
+import wiki_recall  # naota_wiki: the brain's wiki/ and sources/ searched instead of read whole
 import code_mode
-import delivery_ledger   # What a tool delivered is not sent again
+import delivery_ledger  # What a tool delivered is not sent again
 import secret_guard
-import send_receipt     # A send tool tells the model sent, failed or unknown
-import order_receipt    # An order-creating tool notes the order the POS confirmed, for the customer profile
-import main_prompt_rendering   # the router's fixed skill order, shared with the system prompt
-import skill_finder      # Find a skill by its whole description (search, suggestions, learning)
+import send_receipt  # A send tool tells the model sent, failed or unknown
+import order_receipt  # An order-creating tool notes the order the POS confirmed, for the customer profile
+import main_prompt_rendering  # the router's fixed skill order, shared with the system prompt
+import skill_finder  # Find a skill by its whole description (search, suggestions, learning)
 import skill_router
 import skill_usage
 import team_gate
@@ -59,15 +60,15 @@ import tool_images
 import tool_pins
 import tool_result_shaper
 import zalo_voice_history
-import tool_result_reuse   # 2026-11-17: compact JSON + per-turn repeat references for CLI engines
-import section_select   # 2026-11-18: load the parts of a long menu-style skill a task needs
+import tool_result_reuse  # 2026-11-17: compact JSON + per-turn repeat references for CLI engines
+import section_select  # 2026-11-18: load the parts of a long menu-style skill a task needs
 import tool_result_tools
 import turn_context
-import zalo_sent_ledger   # A Zalo message a model sends is Naota's, not the owner's hand
+import zalo_sent_ledger  # A Zalo message a model sends is Naota's, not the owner's hand
 from config import STATE_DIR
 
-_TOKEN_PATH = STATE_DIR / ".hub_token"
-_AUDIT_PATH = STATE_DIR / "mcp_audit.jsonl"
+_TOKEN_PATH = STATE_DIR / '.hub_token'
+_AUDIT_PATH = STATE_DIR / 'mcp_audit.jsonl'
 _CACHE_TTL = 60
 # Vòng dò có nguồn bị BỎ QUA (quá hạn/lỗi) thì danh sách tool là bản THIẾU. Cache nó đủ 60
 # giây là đóng băng cái thiếu đó: mọi lượt chat mở trong cửa sổ ấy nhận một hộp công cụ vắng
@@ -92,25 +93,25 @@ _CACHE_STALE_THIEU_MAX = 300
 # ran stayed in memory. Past the cap the oldest entries go; nothing is lost but one dial.
 _CACHE_MAX = 48
 _refreshing: set = set()
-_cache = {}          # (mode, vault_root) -> {"tools", "route", "ts", "mtime"}
+_cache = {}  # (mode, vault_root) -> {"tools", "route", "ts", "mtime"}
 _cache_epoch = 0
-_rate = {}           # conn_id -> deque[timestamps]
-_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic"}
+_rate = {}  # conn_id -> deque[timestamps]
+_IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.heic'}
 
 
 # ============================================================
 # Token / URL
 # ============================================================
-_mem_token = None   # fallback khi STATE_DIR không ghi được - PHẢI ngẫu nhiên, không được hằng số
+_mem_token = None  # fallback khi STATE_DIR không ghi được - PHẢI ngẫu nhiên, không được hằng số
 
 
 def _token_on_disk() -> str:
-    return _TOKEN_PATH.read_text(encoding="utf-8").strip() if _TOKEN_PATH.exists() else ""
+    return _TOKEN_PATH.read_text(encoding='utf-8').strip() if _TOKEN_PATH.exists() else ''
 
 
 # 2026-11-13: every request to /hub/mcp compares its Bearer with this token, and each compare read the file on the
 # event loop: one more read that froze the hub when the disk stalled. The loop reads it from memory (kept.py).
-_TOKEN = kept.Value(lambda: _token_on_disk(), key=lambda: str(_TOKEN_PATH), name="hub token")
+_TOKEN = kept.Value(lambda: _token_on_disk(), key=lambda: str(_TOKEN_PATH), name='hub token')
 
 
 def hub_token():
@@ -120,7 +121,7 @@ def hub_token():
         if t:
             return t
         t = _secrets.token_urlsafe(32)
-        _TOKEN_PATH.write_text(t, encoding="utf-8")
+        _TOKEN_PATH.write_text(t, encoding='utf-8')
         _TOKEN.drop()
         try:
             os.chmod(_TOKEN_PATH, 0o600)
@@ -128,7 +129,7 @@ def hub_token():
             pass
         return t
     except Exception as e:
-        print(f"[hub] token: {e}", file=sys.stderr)
+        print(f'[hub] token: {e}', file=sys.stderr)
         if not _mem_token:
             _mem_token = _secrets.token_urlsafe(32)
         return _mem_token
@@ -136,13 +137,13 @@ def hub_token():
 
 def hub_port():
     try:
-        return int(os.getenv("NAOTA_PORT", "7777"))
+        return int(os.getenv('NAOTA_PORT', '7777'))
     except ValueError:
         return 7777
 
 
 def hub_url():
-    return f"http://127.0.0.1:{hub_port()}/hub/mcp"
+    return f'http://127.0.0.1:{hub_port()}/hub/mcp'
 
 
 def hide_hub_token(text):
@@ -157,7 +158,7 @@ def hide_hub_token(text):
         tok = hub_token()
     except Exception:  # noqa: BLE001
         return text
-    return text.replace(tok, "[hub token hidden]") if tok and tok in text else text
+    return text.replace(tok, '[hub token hidden]') if tok and tok in text else text
 
 
 def vault_header_refused(p) -> bool:
@@ -180,7 +181,7 @@ def vault_header_refused(p) -> bool:
     try:
         br = _brains_dir().resolve()
         if br != st and (p == br or br in p.parents) and (br == st or st in br.parents):
-            return p == br          # a brain under BRAINS_DIR is fine; BRAINS_DIR itself is not a brain
+            return p == br  # a brain under BRAINS_DIR is fine; BRAINS_DIR itself is not a brain
     except (OSError, ValueError):
         pass
     try:
@@ -188,12 +189,12 @@ def vault_header_refused(p) -> bool:
     except (ValueError, IndexError):
         return True
     # Folders of the state directory that hold code the server runs, or its secrets and stores.
-    return top in ("plugins", "packs", ".staging", "__pycache__") or top.startswith(".")
+    return top in ('plugins', 'packs', '.staging', '__pycache__') or top.startswith('.')
 
 
 def allow_patterns():
     """Pattern cho --allowedTools của loop: mọi tool qua hub đều mang tên mcp__naota__*."""
-    return ["mcp__naota"]
+    return ['mcp__naota']
 
 
 # Tools that only the OWNER's own sessions may see. A dedicated bot at the "can write" / "full" level gets
@@ -206,30 +207,40 @@ def allow_patterns():
 # `naota_login` opens pages signed in as the owner (login vault): a customer must never browse as them.
 # Its op=browser puts a sign-in into the Playwright browser; `discover_all` then also keeps that
 # browser's own tools away from a bot.
-OWNER_ONLY_TOOLS = frozenset({"naota_reply_policy", "naota_reply_policy_tune", "naota_team", "naota_memory",
-                              "naota_watch", "naota_login",
-                              # changes which notices reach the owner. A customer must never mute the owner.
-                              "naota_notify",
-                              # renames Naota Core in the owner's brain. Not a customer's call.
-                              "naota_core_name",
-                              # 2026-11-10: steers which model background jobs run on. Not a customer's call.
-                              "naota_tune",
-                              # 2026-11-15: rewrites assistants, skills and memory, attaches Naota's own code, updates
-                              # and restarts the install. Only the owner asks for that.
-                              "naota_improve",
-                              # 2026-11-13: rewrites a project's instructions, notes, files and links.
-                              "naota_project",
-                              # 2026-10-25: writes code that runs in the server (installed OFF, still owner's call).
-                              "naota_plugin",
-                              # tìm và đọc web. Bot nói chuyện với khách lạ không được biến
-                              # máy chủ của chủ thành máy đi đọc web hộ bất kỳ ai nhắn tới.
-                              "naota_web_search", "naota_web_fetch",
-                              # 2026-11-19 (PR 1554 review): list, read and message EVERY customer of the shop. A
-                              # stranger chatting with a bot must never read other customers' chats or write to them.
-                              "inbox_find", "inbox_reply",
-                              # 2026-11-05 audit: adds an MCP server to the store EVERY brain shares and dials it
-                              # at once. A customer must never plant a server in the owner's tool list.
-                              "naota_add_mcp"})
+OWNER_ONLY_TOOLS = frozenset(
+    {
+        'naota_reply_policy',
+        'naota_reply_policy_tune',
+        'naota_team',
+        'naota_memory',
+        'naota_watch',
+        'naota_login',
+        # changes which notices reach the owner. A customer must never mute the owner.
+        'naota_notify',
+        # renames Naota Core in the owner's brain. Not a customer's call.
+        'naota_core_name',
+        # 2026-11-10: steers which model background jobs run on. Not a customer's call.
+        'naota_tune',
+        # 2026-11-15: rewrites assistants, skills and memory, attaches Naota's own code, updates
+        # and restarts the install. Only the owner asks for that.
+        'naota_improve',
+        # 2026-11-13: rewrites a project's instructions, notes, files and links.
+        'naota_project',
+        # 2026-10-25: writes code that runs in the server (installed OFF, still owner's call).
+        'naota_plugin',
+        # tìm và đọc web. Bot nói chuyện với khách lạ không được biến
+        # máy chủ của chủ thành máy đi đọc web hộ bất kỳ ai nhắn tới.
+        'naota_web_search',
+        'naota_web_fetch',
+        # 2026-11-19 (PR 1554 review): list, read and message EVERY customer of the shop. A
+        # stranger chatting with a bot must never read other customers' chats or write to them.
+        'inbox_find',
+        'inbox_reply',
+        # 2026-11-05 audit: adds an MCP server to the store EVERY brain shares and dials it
+        # at once. A customer must never plant a server in the owner's tool list.
+        'naota_add_mcp',
+    }
+)
 
 
 # ============================================================
@@ -238,11 +249,11 @@ OWNER_ONLY_TOOLS = frozenset({"naota_reply_policy", "naota_reply_policy_tune", "
 def _audit_append(rec):
     try:
         if _AUDIT_PATH.exists() and _AUDIT_PATH.stat().st_size > 5_000_000:
-            _AUDIT_PATH.replace(_AUDIT_PATH.with_suffix(".jsonl.1"))
-        with _AUDIT_PATH.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            _AUDIT_PATH.replace(_AUDIT_PATH.with_suffix('.jsonl.1'))
+        with _AUDIT_PATH.open('a', encoding='utf-8') as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + '\n')
     except Exception as e:
-        print(f"[hub audit] {e}", file=sys.stderr)
+        print(f'[hub audit] {e}', file=sys.stderr)
 
 
 def forget_rate(conn_id) -> None:
@@ -267,33 +278,33 @@ def audit_scrub(conn_id, drop=False) -> int:
     if not conn_id or not _AUDIT_PATH.exists():
         return 0
     try:
-        lines = _AUDIT_PATH.read_text(encoding="utf-8").splitlines()
+        lines = _AUDIT_PATH.read_text(encoding='utf-8').splitlines()
     except OSError as e:
-        print(f"[hub audit] doc de don: {e}", file=sys.stderr)
+        print(f'[hub audit] doc de don: {e}', file=sys.stderr)
         return 0
     out, touched = [], 0
     for line in lines:
         try:
             rec = json.loads(line)
         except json.JSONDecodeError:
-            out.append(line)      # dòng hỏng: giữ nguyên, không phải việc của hàm này
+            out.append(line)  # dòng hỏng: giữ nguyên, không phải việc của hàm này
             continue
-        if rec.get("conn_id") != conn_id:
+        if rec.get('conn_id') != conn_id:
             out.append(line)
             continue
         touched += 1
         if drop:
             continue
-        rec["label"] = ""
+        rec['label'] = ''
         out.append(json.dumps(rec, ensure_ascii=False))
     if not touched:
         return 0
     try:
-        tmp = _AUDIT_PATH.with_suffix(".jsonl.tmp")
-        tmp.write_text((("\n".join(out)) + "\n") if out else "", encoding="utf-8")
+        tmp = _AUDIT_PATH.with_suffix('.jsonl.tmp')
+        tmp.write_text((('\n'.join(out)) + '\n') if out else '', encoding='utf-8')
         tmp.replace(_AUDIT_PATH)
     except OSError as e:
-        print(f"[hub audit] ghi lai: {e}", file=sys.stderr)
+        print(f'[hub audit] ghi lai: {e}', file=sys.stderr)
         return 0
     return touched
 
@@ -302,14 +313,14 @@ def audit_tail(limit=50, conn_id=None):
     try:
         if not _AUDIT_PATH.exists():
             return []
-        lines = _AUDIT_PATH.read_text(encoding="utf-8").splitlines()
+        lines = _AUDIT_PATH.read_text(encoding='utf-8').splitlines()
         out = []
         for line in reversed(lines):
             try:
                 rec = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if conn_id and rec.get("conn_id") != conn_id:
+            if conn_id and rec.get('conn_id') != conn_id:
                 continue
             out.append(rec)
             if len(out) >= limit:
@@ -321,9 +332,17 @@ def audit_tail(limit=50, conn_id=None):
 
 def note_query_answer(tool: str, sent_chars: int) -> None:
     """One naota_query answer: the characters a model read in place of the pages it queried."""
-    _sizes_append({"ts": datetime.now().isoformat(timespec="seconds"), "conn_id": "naota-query",
-                   "label": "naota_query", "tool": tool or "naota_query",
-                   "raw_chars": 0, "sent_chars": int(sent_chars or 0), "shape": "query"})
+    _sizes_append(
+        {
+            'ts': datetime.now().isoformat(timespec='seconds'),
+            'conn_id': 'naota-query',
+            'label': 'naota_query',
+            'tool': tool or 'naota_query',
+            'raw_chars': 0,
+            'sent_chars': int(sent_chars or 0),
+            'shape': 'query',
+        }
+    )
 
 
 def result_size_stats(days: int = 7, top: int = 10) -> dict:
@@ -333,64 +352,79 @@ def result_size_stats(days: int = 7, top: int = 10) -> dict:
     for itself and the answers it gave. The log is two files of 5 MB at most, so on a busy install this covers
     less than `days`; `since` says how far it goes."""
     days = max(1, min(90, int(days or 7)))
-    cutoff = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")   # same clock as the log's `ts`
+    cutoff = (datetime.now() - timedelta(days=days)).isoformat(
+        timespec='seconds'
+    )  # same clock as the log's `ts`
     # "repeat": a repeated identical result handed over as a reference (tool_result_reuse, API engines)
-    counted = tool_result_shaper.MODEL_KINDS | {"raw", "query", "repeat", "sections"}
-    total = {"calls": 0, "raw_chars": 0, "sent_chars": 0, "stored": 0, "over_cap": 0}
-    by_tool, since = {}, ""
-    for path in (_SIZES_PATH.with_suffix(".jsonl.1"), _SIZES_PATH):
+    counted = tool_result_shaper.MODEL_KINDS | {'raw', 'query', 'repeat', 'sections'}
+    total = {'calls': 0, 'raw_chars': 0, 'sent_chars': 0, 'stored': 0, 'over_cap': 0}
+    by_tool, since = {}, ''
+    for path in (_SIZES_PATH.with_suffix('.jsonl.1'), _SIZES_PATH):
         try:
             if not path.exists():
                 continue
-            with path.open("r", encoding="utf-8") as f:
+            with path.open('r', encoding='utf-8') as f:
                 for line in f:
                     try:
                         rec = json.loads(line)
                     except ValueError:
                         continue
-                    ts = str(rec.get("ts") or "")
-                    if ts < cutoff or rec.get("shape") not in counted:
+                    ts = str(rec.get('ts') or '')
+                    if ts < cutoff or rec.get('shape') not in counted:
                         continue
                     since = ts if not since or ts < since else since
-                    raw, sent = int(rec.get("raw_chars") or 0), int(rec.get("sent_chars") or 0)
-                    key = (str(rec.get("label") or rec.get("conn_id") or ""), str(rec.get("tool") or ""))
-                    row = by_tool.setdefault(key, {"calls": 0, "raw_chars": 0, "sent_chars": 0})
+                    raw, sent = int(rec.get('raw_chars') or 0), int(rec.get('sent_chars') or 0)
+                    key = (
+                        str(rec.get('label') or rec.get('conn_id') or ''),
+                        str(rec.get('tool') or ''),
+                    )
+                    row = by_tool.setdefault(key, {'calls': 0, 'raw_chars': 0, 'sent_chars': 0})
                     for acc in (total, row):
-                        acc["calls"] += 1
-                        acc["raw_chars"] += raw
-                        acc["sent_chars"] += sent
+                        acc['calls'] += 1
+                        acc['raw_chars'] += raw
+                        acc['sent_chars'] += sent
                     # small results tallied since the previous line: handed over whole
-                    total["calls"] += int(rec.get("small_calls") or 0)
-                    total["raw_chars"] += int(rec.get("small_chars") or 0)
-                    total["sent_chars"] += int(rec.get("small_chars") or 0)
-                    if rec.get("shape") in ("table", "preview", "text_preview"):
-                        total["stored"] += 1
+                    total['calls'] += int(rec.get('small_calls') or 0)
+                    total['raw_chars'] += int(rec.get('small_chars') or 0)
+                    total['sent_chars'] += int(rec.get('small_chars') or 0)
+                    if rec.get('shape') in ('table', 'preview', 'text_preview'):
+                        total['stored'] += 1
                     if raw > tool_result_shaper.INLINE_MAX_DEFAULT:
-                        total["over_cap"] += 1
+                        total['over_cap'] += 1
         except OSError:
             continue
-    with _small_lock:                               # not yet written anywhere
-        total["calls"] += _small_tally["calls"]
-        total["raw_chars"] += _small_tally["chars"]
-        total["sent_chars"] += _small_tally["chars"]
-    saved = max(0, total["raw_chars"] - total["sent_chars"])
-    rows = sorted(by_tool.items(), key=lambda kv: kv[1]["raw_chars"] - kv[1]["sent_chars"], reverse=True)[:top]
+    with _small_lock:  # not yet written anywhere
+        total['calls'] += _small_tally['calls']
+        total['raw_chars'] += _small_tally['chars']
+        total['sent_chars'] += _small_tally['chars']
+    saved = max(0, total['raw_chars'] - total['sent_chars'])
+    rows = sorted(
+        by_tool.items(), key=lambda kv: kv[1]['raw_chars'] - kv[1]['sent_chars'], reverse=True
+    )[:top]
     try:
-        per_token = float((config.read_settings().get("context_runtime") or {}).get("estimate_chars_per_token") or 3.0)
+        per_token = float(
+            (config.read_settings().get('context_runtime') or {}).get('estimate_chars_per_token')
+            or 3.0
+        )
     except Exception:  # noqa: BLE001
         per_token = 3.0
-    return {"days": days, "since": since, **total, "saved_chars": saved,
-            "saved_pct": round(saved * 100 / total["raw_chars"], 1) if total["raw_chars"] else 0.0,
-            "saved_tokens_est": int(saved / max(1.0, per_token)),
-            "shaping_on": bool(tool_result_shaper.settings().get("on")),
-            "by_tool": [{"source": k[0], "tool": k[1], **v} for k, v in rows]}
+    return {
+        'days': days,
+        'since': since,
+        **total,
+        'saved_chars': saved,
+        'saved_pct': round(saved * 100 / total['raw_chars'], 1) if total['raw_chars'] else 0.0,
+        'saved_tokens_est': int(saved / max(1.0, per_token)),
+        'shaping_on': bool(tool_result_shaper.settings().get('on')),
+        'by_tool': [{'source': k[0], 'tool': k[1], **v} for k, v in rows],
+    }
 
 
 # ============================================================
 # Rate limit (catalog rate_limit.calls_per_min - vd Zalo chống spam/ban)
 # ============================================================
 def _rate_ok(conn_id, connector):
-    lim = ((connector or {}).get("rate_limit") or {}).get("calls_per_min")
+    lim = ((connector or {}).get('rate_limit') or {}).get('calls_per_min')
     if not lim:
         return True
     dq = _rate.setdefault(conn_id, deque())
@@ -406,7 +440,7 @@ def _rate_ok(conn_id, connector):
 # ============================================================
 # Guarded call - lớp quyền CỨNG + audit quanh mọi tool call
 # ============================================================
-_SIZES_PATH = STATE_DIR / "tool_result_sizes.jsonl"
+_SIZES_PATH = STATE_DIR / 'tool_result_sizes.jsonl'
 
 
 def _sizes_append(rec):
@@ -414,51 +448,70 @@ def _sizes_append(rec):
     so the audit log keeps its meaning (who called what, allowed or not) and its size."""
     try:
         if _SIZES_PATH.exists() and _SIZES_PATH.stat().st_size > 5_000_000:
-            _SIZES_PATH.replace(_SIZES_PATH.with_suffix(".jsonl.1"))
-        with _SIZES_PATH.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            _SIZES_PATH.replace(_SIZES_PATH.with_suffix('.jsonl.1'))
+        with _SIZES_PATH.open('a', encoding='utf-8') as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + '\n')
     except Exception as e:  # noqa: BLE001 - a meter never fails a tool call
-        print(f"[hub sizes] {e}", file=sys.stderr)
+        print(f'[hub sizes] {e}', file=sys.stderr)
 
 
 # Small results are not written to the sizes log one by one (a file write per call on the event loop is exactly
 # what tools/loop_audit.py exists to stop). They are tallied here and ride along on the next line that is written.
-_small_tally = {"calls": 0, "chars": 0}
+_small_tally = {'calls': 0, 'chars': 0}
 _small_lock = threading.Lock()
-_SHAPE_POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="naota-shape")
+_SHAPE_POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix='naota-shape')
 
 
 def _shape_and_log(text, fn, conn, tool, scope):
     """Worker-thread half of `_shaped_call`: parse, maybe store, and write the sizes line."""
-    shaped = tool_result_shaper.shape(text, tool=fn, conn_id=conn["id"], scope=scope)
+    shaped = tool_result_shaper.shape(text, tool=fn, conn_id=conn['id'], scope=scope)
     with _small_lock:
-        small_calls, small_chars = _small_tally["calls"], _small_tally["chars"]
-        _small_tally["calls"] = _small_tally["chars"] = 0
-    rec = {"ts": datetime.now().isoformat(timespec="seconds"), "conn_id": conn["id"],
-           "label": conn.get("label"), "tool": tool, "raw_chars": shaped.raw_chars,
-           # "raw" = pages naota_query read for itself: none of it reached a model
-           "sent_chars": 0 if shaped.kind == "raw" else shaped.sent_chars, "shape": shaped.kind}
+        small_calls, small_chars = _small_tally['calls'], _small_tally['chars']
+        _small_tally['calls'] = _small_tally['chars'] = 0
+    rec = {
+        'ts': datetime.now().isoformat(timespec='seconds'),
+        'conn_id': conn['id'],
+        'label': conn.get('label'),
+        'tool': tool,
+        'raw_chars': shaped.raw_chars,
+        # "raw" = pages naota_query read for itself: none of it reached a model
+        'sent_chars': 0 if shaped.kind == 'raw' else shaped.sent_chars,
+        'shape': shaped.kind,
+    }
     if small_calls:
-        rec["small_calls"], rec["small_chars"] = small_calls, small_chars
+        rec['small_calls'], rec['small_chars'] = small_calls, small_chars
     _sizes_append(rec)
     return shaped
 
 
 # One line in the tool search's description when a scout is available: the model must know it exists to decide to
 # use it, and a line costs far less per turn than listing the whole tool.
-SCOUT_HINT = (" naota_scout(task): giao model nền ĐỌC dữ liệu nặng (nhiều nguồn, nhiều trang, kỳ dài) rồi chỉ trả "
-              "về kết luận; gọi qua {run}.")
+SCOUT_HINT = (
+    ' naota_scout(task): giao model nền ĐỌC dữ liệu nặng (nhiều nguồn, nhiều trang, kỳ dài) rồi chỉ trả '
+    'về kết luận; gọi qua {run}.'
+)
 # Same idea for naota_code (code_mode.py): one line, in English like every new prompt text.
-CODE_MODE_HINT = (" naota_code(code): a Python script that chains tool reads (writes only via a Full-access custom "
-                  "API) and returns only what it prints; call via {run}.")
+CODE_MODE_HINT = (
+    ' naota_code(code): a Python script that chains tool reads (writes only via a Full-access custom '
+    'API) and returns only what it prints; call via {run}.'
+)
 
 
 def _shape_view(result, name, scope):
     """An explicit `result_view` of naota_run_tool, shaped like any result and counted as what the model read (the
     inner call was logged as read-for-itself, with nothing sent)."""
     shaped = tool_result_shaper.shape(result, tool=name, scope=scope)
-    _sizes_append({"ts": datetime.now().isoformat(timespec="seconds"), "conn_id": "naota-view", "label": "result_view",
-                   "tool": name, "raw_chars": 0, "sent_chars": shaped.sent_chars, "shape": "query"})
+    _sizes_append(
+        {
+            'ts': datetime.now().isoformat(timespec='seconds'),
+            'conn_id': 'naota-view',
+            'label': 'result_view',
+            'tool': name,
+            'raw_chars': 0,
+            'sent_chars': shaped.sent_chars,
+            'shape': 'query',
+        }
+    )
     return shaped.text
 
 
@@ -472,39 +525,42 @@ def _shaped_call(call, ent, fn, scope):
     reference. Large results are parsed and stored off the event loop.
 
     scope: the brain this tool list was built for. A stored result can be read back only by a turn of that brain."""
-    conn = ent["conn"]
-    tool = ent["tool"]
+    conn = ent['conn']
+    tool = ent['tool']
 
     async def _call(args):
         audience = tool_result_shaper.audience()
         # Inside a model's turn an image the tool returns is saved in this brain and shown in the chat (tool_images).
-        with tool_images.saving_to(scope if audience else "", tool):
+        with tool_images.saving_to(scope if audience else '', tool):
             result = await call(args)
-        if audience == "":
-            return result                       # an internal caller: exactly as before, and not measured
+        if audience == '':
+            return result  # an internal caller: exactly as before, and not measured
         if tool == zalo_voice_history.TOOL:
             # A model reading Zalo history also gets what each voice message said (zalo_voice_history).
             result = await zalo_voice_history.enrich(result)
         text = result if isinstance(result, str) else str(result)
         if len(text) < tool_result_shaper.MIN_SHAPE_CHARS:
             # nothing to parse or store: decided inline, counted in memory
-            shaped = tool_result_shaper.shape(text, tool=fn, conn_id=conn["id"], scope=scope)
+            shaped = tool_result_shaper.shape(text, tool=fn, conn_id=conn['id'], scope=scope)
             with _small_lock:
-                _small_tally["calls"] += 1
-                _small_tally["chars"] += len(text)
+                _small_tally['calls'] += 1
+                _small_tally['chars'] += len(text)
         else:
             # Its own small pool, not the general one: parsing holds the interpreter lock, and two dozen results
             # parsed at once on thirty threads starved the event loop for 200 ms (measured, test_tool_result_scale).
             ctx = contextvars.copy_context()
             shaped = await asyncio.get_running_loop().run_in_executor(
-                _SHAPE_POOL, ctx.run, _shape_and_log, text, fn, conn, tool, scope)
+                _SHAPE_POOL, ctx.run, _shape_and_log, text, fn, conn, tool, scope
+            )
         if shaped.kind in tool_result_shaper.MODEL_KINDS:
             # A recurring job's read calls are what its recipe replays (job_recipes.py). No job, no recording.
-            job = str((turn_context.current() or {}).get("job") or "")
+            job = str((turn_context.current() or {}).get('job') or '')
             if job:
                 # only a call that is plainly a read may ever be repeated by Naota (tool_result_tools.is_plain_read)
                 if tool_result_tools.is_plain_read(ent, args):
-                    job_recipes.note_call(job, fn, args, ok=not text.lstrip().startswith("ERROR:"), ref=shaped.ref)
+                    job_recipes.note_call(
+                        job, fn, args, ok=not text.lstrip().startswith('ERROR:'), ref=shaped.ref
+                    )
         return shaped.text if shaped.kind in tool_result_shaper.CHANGED_KINDS else result
 
     return _call
@@ -515,10 +571,14 @@ def add_send_receipts(route):
     failed or unknown, send_receipt.py), so a bot never guesses whether its message went out. Outside the shaping, the
     guard and plugin hooks, which keep seeing the tool's own result."""
     for fn, ent in route.items():
-        name = ent.get("tool") or fn
-        if (ent.get("call") and (ent.get("conn") or ent.get("source_type") == "plugin")
-                and ent.get("effect") != "read" and send_receipt.is_send_tool(name)):
-            ent["call"] = send_receipt.wrap(ent["call"], name)
+        name = ent.get('tool') or fn
+        if (
+            ent.get('call')
+            and (ent.get('conn') or ent.get('source_type') == 'plugin')
+            and ent.get('effect') != 'read'
+            and send_receipt.is_send_tool(name)
+        ):
+            ent['call'] = send_receipt.wrap(ent['call'], name)
     return route
 
 
@@ -527,92 +587,123 @@ def add_order_receipts(route):
     and one that reads orders (`list_orders`, `search_orders`) notes the orders it returned with their phone, so a bot's
     turn can put this customer's orders in the profile (order_receipt.py). The result itself is left as it was."""
     for fn, ent in route.items():
-        name = ent.get("tool") or fn
-        if not (ent.get("call") and (ent.get("conn") or ent.get("source_type") == "plugin")):
+        name = ent.get('tool') or fn
+        if not (ent.get('call') and (ent.get('conn') or ent.get('source_type') == 'plugin')):
             continue
-        if ent.get("effect") != "read" and order_receipt.is_order_tool(name):
-            ent["call"] = order_receipt.wrap(ent["call"], name)
+        if ent.get('effect') != 'read' and order_receipt.is_order_tool(name):
+            ent['call'] = order_receipt.wrap(ent['call'], name)
         elif order_receipt.is_order_lookup_tool(name):
-            ent["call"] = order_receipt.wrap_lookup(ent["call"], name)
+            ent['call'] = order_receipt.wrap_lookup(ent['call'], name)
     return route
 
 
 def _guard(ent, fn, mode):
     """Bọc 1 route entry MCP thành async call có kiểm quyền + audit."""
-    conn = ent["conn"]
-    tool = ent["tool"]
+    conn = ent['conn']
+    tool = ent['tool']
     # A server that enforces read-only itself (Supabase with read_only=true) may run a plain SELECT.
-    connector = mcp_catalog.with_server_read_only(mcp_catalog.get(conn.get("connector_id")),
-                                                  {"url": (ent.get("spec") or {}).get("url") or conn.get("url")})
+    connector = mcp_catalog.with_server_read_only(
+        mcp_catalog.get(conn.get('connector_id')),
+        {'url': (ent.get('spec') or {}).get('url') or conn.get('url')},
+    )
 
     async def _call(args):
         cls = mcp_catalog.classify(connector, tool, args)
-        ok, why = mcp_catalog.allowed(connector, conn.get("perm"), mode, tool, args)
+        ok, why = mcp_catalog.allowed(connector, conn.get('perm'), mode, tool, args)
         gated_ask = False
-        if mode == team_gate.HUB_MODE and cls != "read":
+        if mode == team_gate.HUB_MODE and cls != 'read':
             # a gated Team step. Anything that is not a read is an outside action (review: a custom
             # connector's `send_email` is classed `write`, which `auto` would allow). The connection itself must allow
             # it at full; then only the owner's approval of this exact call for this step lets it through
             # (team_gate.py). No live gate means refused.
-            full_ok, full_why = mcp_catalog.allowed(connector, conn.get("perm"), "full", tool, args)
-            ok, why, gated_ask = (False, full_why, False) if not full_ok else (False, "", True)
-        if (ok or gated_ask) and not _rate_ok(conn["id"], connector):
+            full_ok, full_why = mcp_catalog.allowed(connector, conn.get('perm'), 'full', tool, args)
+            ok, why, gated_ask = (False, full_why, False) if not full_ok else (False, '', True)
+        if (ok or gated_ask) and not _rate_ok(conn['id'], connector):
             ok, gated_ask = False, False
-            why = (f"Kết nối '{conn.get('label')}' vượt giới hạn tần suất "
-                   f"(chống spam/khoá tài khoản). Chờ 1 phút rồi thử lại.")
+            why = (
+                f"Kết nối '{conn.get('label')}' vượt giới hạn tần suất "
+                f"(chống spam/khoá tài khoản). Chờ 1 phút rồi thử lại."
+            )
         if gated_ask:
             # Checked after the rate limit, so a refused call never burns the owner's approval.
-            ok, why = await asyncio.to_thread(team_gate.hub_check, fn, args,
-                                              f"{conn.get('label') or conn.get('connector_id') or ''}: {tool}")
-            why = why[len("ERROR: "):] if why.startswith("ERROR: ") else why
+            ok, why = await asyncio.to_thread(
+                team_gate.hub_check,
+                fn,
+                args,
+                f"{conn.get('label') or conn.get('connector_id') or ''}: {tool}",
+            )
+            why = why[len('ERROR: ') :] if why.startswith('ERROR: ') else why
         if not ok:
-            _audit_append({"ts": datetime.now().isoformat(timespec="seconds"), "conn_id": conn["id"],
-                           "connector": conn.get("connector_id"), "label": conn.get("label"),
-                           "tool": tool, "mode": mode, "cls": cls, "ok": False, "ms": 0,
-                           "err": why[:200], "args_keys": sorted((args or {}).keys()), **team_gate.audit_fields()})
-            return "ERROR: " + why
+            _audit_append(
+                {
+                    'ts': datetime.now().isoformat(timespec='seconds'),
+                    'conn_id': conn['id'],
+                    'connector': conn.get('connector_id'),
+                    'label': conn.get('label'),
+                    'tool': tool,
+                    'mode': mode,
+                    'cls': cls,
+                    'ok': False,
+                    'ms': 0,
+                    'err': why[:200],
+                    'args_keys': sorted((args or {}).keys()),
+                    **team_gate.audit_fields(),
+                }
+            )
+            return 'ERROR: ' + why
         t0 = time.time()
 
         def _direct(a):
-            return mcp_client.call_route({fn: {"spec": ent["spec"], "tool": tool}}, fn, a)
+            return mcp_client.call_route({fn: {'spec': ent['spec'], 'tool': tool}}, fn, a)
 
         async def _send(a):
             # A Zalo message a model sends comes back to the inbox as the account's own. Noting it here
             # first lets the read loop file it as Naota's work, not the owner typing (zalo_sent_ledger.py).
             if zalo_sent_ledger.is_send_tool(tool):
-                return await zalo_sent_ledger.sending(conn["id"], tool, a, _direct)
+                return await zalo_sent_ledger.sending(conn['id'], tool, a, _direct)
             return await _direct(a)
 
-        if cls == "read":
+        if cls == 'read':
             result = await _send(args)
         else:
             # 16/11/2026: a chat turn that acts outside is marked, so a restart in the middle of it does not run the
             # whole turn again by itself (turn_ledger.py). A turn that only read things is safe to run again.
-            turn_ledger.mark_acted(str((turn_context.current() or {}).get("session_id") or ""))
+            turn_ledger.mark_acted(str((turn_context.current() or {}).get('session_id') or ''))
             # a Kanban job that runs again must not send, post or order twice (once_ledger.py).
             # Outside a background job this calls straight through.
             result = await once_ledger.run(fn, args, _send)
             # What this call delivered to a chat is not sent there again by the end of the turn.
             delivery_ledger.note_call(args, result)
-        _audit_append({"ts": datetime.now().isoformat(timespec="seconds"), "conn_id": conn["id"],
-                       "connector": conn.get("connector_id"), "label": conn.get("label"),
-                       "tool": tool, "mode": mode, "cls": cls,
-                       "ok": not str(result).startswith("ERROR:"), "ms": int((time.time() - t0) * 1000),
-                       "err": str(result)[:200] if str(result).startswith("ERROR:") else "",
-                       "args_keys": sorted((args or {}).keys()), **team_gate.audit_fields()})
-        if cls == "read" and not str(result).startswith("ERROR:"):
+        _audit_append(
+            {
+                'ts': datetime.now().isoformat(timespec='seconds'),
+                'conn_id': conn['id'],
+                'connector': conn.get('connector_id'),
+                'label': conn.get('label'),
+                'tool': tool,
+                'mode': mode,
+                'cls': cls,
+                'ok': not str(result).startswith('ERROR:'),
+                'ms': int((time.time() - t0) * 1000),
+                'err': str(result)[:200] if str(result).startswith('ERROR:') else '',
+                'args_keys': sorted((args or {}).keys()),
+                **team_gate.audit_fields(),
+            }
+        )
+        if cls == 'read' and not str(result).startswith('ERROR:'):
             # A product photo a POS search returns to a dedicated bot's turn may be sent to that chat
             # (bot_images.py). Reads only (a send echoes what it sent), never a link that was in the arguments.
             import bot_images
+
             bot_images.note_tool_result(result, args)
         # Lỗi từ dịch vụ trả về NGUYÊN VĂN tiếng Anh thì model phải tự đoán, và nó đoán sai:
         # vụ từng gặp: Google trả "The caller does not have permission", model kết luận là hub
         # của Naota chặn quyền rồi đi sửa nhầm tầng. GẮN THÊM chẩn đoán (không thay thế - giữ
         # nguyên văn để còn lần ra manh mối) khi nhận ra họ lỗi quen mặt.
-        if str(result).startswith("ERROR:"):
-            chan_doan = chan_doan_loi(str(result).split("ERROR:", 1)[1].strip(), conn["id"])
+        if str(result).startswith('ERROR:'):
+            chan_doan = chan_doan_loi(str(result).split('ERROR:', 1)[1].strip(), conn['id'])
             if chan_doan:
-                return f"{result}\n\n[Naota chẩn đoán] {chan_doan}"
+                return f'{result}\n\n[Naota chẩn đoán] {chan_doan}'
         return result
 
     return _call
@@ -625,8 +716,8 @@ def _guard(ent, fn, mode):
 # có connector của hub, báo "không có Drive" dù tài khoản đã đấu. Ở đây hub ĐỌC danh sách
 # (claude mcp list, cache nền vì chậm) để KỂ cho model biết + chỉ cách gọi (native, KHÔNG qua run).
 # ============================================================
-_AMBIENT_TTL = 300          # giây - danh sách connector tài khoản ít đổi, cache rộng
-_ambient_cache = {"ts": 0.0, "servers": [], "refreshing": False}
+_AMBIENT_TTL = 300  # giây - danh sách connector tài khoản ít đổi, cache rộng
+_ambient_cache = {'ts': 0.0, 'servers': [], 'refreshing': False}
 
 
 def _outside_plugin_call(fn, call):
@@ -638,25 +729,27 @@ def _outside_plugin_call(fn, call):
       the `team:` keys of team_runner.once_key). Kanban jobs keep calling plugin tools straight through, as before.
 
     The turn is read at CALL time: routes are cached and shared by every turn."""
+
     async def _run(args):
-        turn_ledger.mark_acted(str((turn_context.current() or {}).get("session_id") or ""))
-        if once_ledger.current_job().startswith("team:"):
+        turn_ledger.mark_acted(str((turn_context.current() or {}).get('session_id') or ''))
+        if once_ledger.current_job().startswith('team:'):
             return await once_ledger.run(fn, args, call)
         return await call(args)
+
     return _run
 
 
 def _ambient_enabled():
     """Có kèm gợi ý connector tài khoản Claude không (settings mcp.ambient_hint, mặc định True)."""
     try:
-        return bool(config.read_settings().get("mcp", {}).get("ambient_hint", True))
+        return bool(config.read_settings().get('mcp', {}).get('ambient_hint', True))
     except Exception:
         return True
 
 
 def _ambient_prefix(name):
     """Tiền tố tool native Claude sinh cho 1 MCP server (vd 'Google Drive' → 'Google_Drive')."""
-    return re.sub(r"[^0-9A-Za-z]+", "_", str(name or "")).strip("_") or "mcp"
+    return re.sub(r'[^0-9A-Za-z]+', '_', str(name or '')).strip('_') or 'mcp'
 
 
 def _ambient_refresh():
@@ -665,16 +758,17 @@ def _ambient_refresh():
     servers = []
     try:
         import claude_cli
+
         for s in claude_cli.mcp_native_list() or []:
-            name = str(s.get("name") or "").strip()
-            if name and s.get("connected"):
-                servers.append({"name": name, "url": s.get("url") or ""})
+            name = str(s.get('name') or '').strip()
+            if name and s.get('connected'):
+                servers.append({'name': name, 'url': s.get('url') or ''})
     except Exception as e:
-        print(f"[hub ambient] {type(e).__name__}: {e}", file=sys.stderr)
+        print(f'[hub ambient] {type(e).__name__}: {e}', file=sys.stderr)
     finally:
-        _ambient_cache["servers"] = servers
-        _ambient_cache["ts"] = time.time()
-        _ambient_cache["refreshing"] = False
+        _ambient_cache['servers'] = servers
+        _ambient_cache['ts'] = time.time()
+        _ambient_cache['refreshing'] = False
 
 
 def _ambient_kind(include_ambient):
@@ -687,31 +781,33 @@ def _ambient_kind(include_ambient):
     straight to the CLI). The CLI calls them natively, but the hub never named them, so naota_search_tools answered
     "no tool" and naota_connections left them out, the same blind spot the Claude account connectors had before."""
     if include_ambient is True:
-        return "claude"
-    k = str(include_ambient or "").strip().lower()
-    return k if k in _NATIVE_SOURCES or k == "claude" else ""
+        return 'claude'
+    k = str(include_ambient or '').strip().lower()
+    return k if k in _NATIVE_SOURCES or k == 'claude' else ''
 
 
 def _codex_config_files():
     import claude_cli
-    return [claude_cli._codex_home() / "config.toml"]
+
+    return [claude_cli._codex_home() / 'config.toml']
 
 
 def _grok_config_files():
     # The user's personal Grok config. Naota writes only its own `naota` entry into <brain>/.grok/config.toml.
-    return [Path.home() / ".grok" / "config.toml"]
+    return [Path.home() / '.grok' / 'config.toml']
 
 
 def _agy_config_files():
     import antigravity_cli
+
     return list(antigravity_cli._duong_mcp_home())
 
 
 # engine -> (files to read, the key holding the servers, source label). Codex and Grok write TOML, agy writes JSON.
 _NATIVE_SOURCES = {
-    "codex": (_codex_config_files, "mcp_servers", "codex_config"),
-    "grok": (_grok_config_files, "mcp_servers", "grok_config"),
-    "antigravity": (_agy_config_files, "mcpServers", "agy_config"),
+    'codex': (_codex_config_files, 'mcp_servers', 'codex_config'),
+    'grok': (_grok_config_files, 'mcp_servers', 'grok_config'),
+    'antigravity': (_agy_config_files, 'mcpServers', 'agy_config'),
 }
 _native_cache = {}
 
@@ -733,73 +829,96 @@ def _native_servers(kind):
             sig.append((str(f), 0, 0))
     sig = tuple(sig)
     c = _native_cache.get(kind)
-    if c and c["sig"] == sig:
-        return list(c["servers"])
+    if c and c['sig'] == sig:
+        return list(c['servers'])
     servers, seen = [], set()
     for f in files:
         if not f.is_file():
             continue
         try:
-            text = f.read_text(encoding="utf-8")
-            if f.suffix == ".toml":
+            text = f.read_text(encoding='utf-8')
+            if f.suffix == '.toml':
                 import tomllib
+
                 cfg = tomllib.loads(text)
             else:
-                cfg = json.loads(text or "{}")
+                cfg = json.loads(text or '{}')
             names = dict(cfg.get(key) or {})
-            for prof in ((cfg.get("profiles") or {}).values() if kind == "codex" else ()):
+            for prof in (cfg.get('profiles') or {}).values() if kind == 'codex' else ():
                 names.update((prof or {}).get(key) or {})
         except Exception as e:
-            print(f"[hub {kind} ambient] {f}: {type(e).__name__}: {e}", file=sys.stderr)
+            print(f'[hub {kind} ambient] {f}: {type(e).__name__}: {e}', file=sys.stderr)
             continue
         for name, conf in names.items():
             conf = conf if isinstance(conf, dict) else {}
-            if name == "naota" or name in seen or conf.get("enabled") is False or conf.get("disabled") is True:
+            if (
+                name == 'naota'
+                or name in seen
+                or conf.get('enabled') is False
+                or conf.get('disabled') is True
+            ):
                 continue
             seen.add(name)
-            servers.append({"name": str(name), "prefix": re.sub(r"[^A-Za-z0-9_-]", "_", str(name)),
-                            "source": source})
-    _native_cache[kind] = {"sig": sig, "servers": servers}
+            servers.append(
+                {
+                    'name': str(name),
+                    'prefix': re.sub(r'[^A-Za-z0-9_-]', '_', str(name)),
+                    'source': source,
+                }
+            )
+    _native_cache[kind] = {'sig': sig, 'servers': servers}
     return list(servers)
 
 
 def _codex_native_servers():
-    return _native_servers("codex")
+    return _native_servers('codex')
 
 
 # source -> (where the connector lives, its key in a search answer, what to check when its tools are missing).
 _AMB_SOURCES = {
-    "claude": ("tài khoản Claude", "tai_khoan_claude",
-               "chưa được engine nạp (kiểm tra kết nối ở trang Model/Kết nối)."),
-    "codex_config": ("cấu hình Codex riêng", "codex_rieng",
-                     "chưa bật trong ~/.codex/config.toml hoặc Codex chưa khởi động lại."),
-    "grok_config": ("cấu hình Grok riêng", "grok_rieng",
-                    "chưa bật trong ~/.grok/config.toml hoặc Grok chưa khởi động lại."),
-    "agy_config": ("cấu hình Antigravity riêng", "antigravity_rieng",
-                   "chưa bật trong ~/.gemini/config/mcp_config.json hoặc agy chưa khởi động lại."),
+    'claude': (
+        'tài khoản Claude',
+        'tai_khoan_claude',
+        'chưa được engine nạp (kiểm tra kết nối ở trang Model/Kết nối).',
+    ),
+    'codex_config': (
+        'cấu hình Codex riêng',
+        'codex_rieng',
+        'chưa bật trong ~/.codex/config.toml hoặc Codex chưa khởi động lại.',
+    ),
+    'grok_config': (
+        'cấu hình Grok riêng',
+        'grok_rieng',
+        'chưa bật trong ~/.grok/config.toml hoặc Grok chưa khởi động lại.',
+    ),
+    'agy_config': (
+        'cấu hình Antigravity riêng',
+        'antigravity_rieng',
+        'chưa bật trong ~/.gemini/config/mcp_config.json hoặc agy chưa khởi động lại.',
+    ),
 }
 
 
 def _amb_prefix(s):
-    return s.get("prefix") or _ambient_prefix(s.get("name"))
+    return s.get('prefix') or _ambient_prefix(s.get('name'))
 
 
 def _amb_where(s):
-    return _AMB_SOURCES.get(s.get("source") or "claude", _AMB_SOURCES["claude"])[0]
+    return _AMB_SOURCES.get(s.get('source') or 'claude', _AMB_SOURCES['claude'])[0]
 
 
 def _amb_tools(s):
     """How the engine names this connector's tools. Claude Code and Codex: mcp__<server>__<tool>. Grok Build and
     Antigravity name MCP tools their own way, so they get the server's name instead of a pattern nobody checked."""
-    if (s.get("source") or "claude") in ("claude", "codex_config"):
-        return f"mcp__{_amb_prefix(s)}__*"
+    if (s.get('source') or 'claude') in ('claude', 'codex_config'):
+        return f'mcp__{_amb_prefix(s)}__*'
     return f"tool của MCP '{s.get('name')}'"
 
 
 def _ambient_for(kind):
     """The engine's own connectors for an _ambient_kind: Claude account connectors, or the servers in a CLI
     engine's own config. Claude goes through _ambient_servers() unchanged (tests stand in for it)."""
-    if kind == "claude":
+    if kind == 'claude':
         return _ambient_servers()
     if kind in _NATIVE_SOURCES and _ambient_enabled():
         return _native_servers(kind)
@@ -812,19 +931,19 @@ def _ambient_servers():
     if not _ambient_enabled():
         return []
     c = _ambient_cache
-    if not c["refreshing"] and time.time() - c["ts"] > _AMBIENT_TTL:
-        c["refreshing"] = True
+    if not c['refreshing'] and time.time() - c['ts'] > _AMBIENT_TTL:
+        c['refreshing'] = True
         try:
             threading.Thread(target=_ambient_refresh, daemon=True).start()
         except Exception:
-            c["refreshing"] = False
-    return list(c["servers"])
+            c['refreshing'] = False
+    return list(c['servers'])
 
 
 def _match_ambient(ambient, query):
     """Connector tài khoản khớp query (tên xuất hiện trong query, hoặc chung từ khoá). query
     rỗng → []. Dùng cho naota_search_tools chỉ model sang tool native khi hỏi đúng nguồn đó."""
-    q = (query or "").strip().lower()
+    q = (query or '').strip().lower()
     if not q or not ambient:
         return []
     terms = set(_WORD_RE.findall(q))
@@ -835,12 +954,12 @@ def _match_ambient(ambient, query):
     # any app it can reach.
     named_apps = tool_finder.apps_in(q)
     for s in ambient:
-        name = str(s.get("name") or "")
+        name = str(s.get('name') or '')
         nwords = set(_WORD_RE.findall(name.lower()))
         if (name.lower() and name.lower() in q) or (nwords & terms) or _amb_prefix(s).lower() in q:
             out.append(s)
             continue
-        if tool_finder.fold(name).replace(" ", "") in tool_finder.GATEWAY_NAMES:
+        if tool_finder.fold(name).replace(' ', '') in tool_finder.GATEWAY_NAMES:
             if named_apps:
                 out.append(s)
             continue
@@ -857,7 +976,7 @@ def _trong_goc(root, p):
     """Đường dẫn đã resolve nếu nằm trong `root`, None nếu ra ngoài. Không ném."""
     try:
         r = Path(root).resolve()
-        t = (r / str(p or "")).resolve()
+        t = (r / str(p or '')).resolve()
     except (OSError, ValueError):
         return None
     return t if (r == t or r in t.parents) else None
@@ -879,7 +998,7 @@ def _goc_lam_viec(workspace_root):
 
 def _ten_goc(workspace_root):
     """Danh sách gốc làm việc viết thành chữ cho câu báo lỗi. Rỗng nếu không có gốc nào."""
-    return ", ".join(str(g) for g in _goc_lam_viec(workspace_root))
+    return ', '.join(str(g) for g in _goc_lam_viec(workspace_root))
 
 
 def _safe_path(vault_root, p, workspace_root=None):
@@ -948,7 +1067,7 @@ def _vung_nhan_file():
     Thư mục này nằm NGOÀI vault, nên nó vô hình với `_safe_path`.
     """
     try:
-        return (Path(STATE_DIR) / ".staging").resolve()
+        return (Path(STATE_DIR) / '.staging').resolve()
     except Exception:
         return None
 
@@ -974,7 +1093,7 @@ def owner_upload(path) -> bool:
         turn = turn_context.current() or {}
     except Exception:  # noqa: BLE001
         return False
-    return bool(turn.get("la_chu")) and _own_upload(path)
+    return bool(turn.get('la_chu')) and _own_upload(path)
 
 
 def _safe_read_path(vault_root, p, cho_phep_staging=False, workspace_root=None):
@@ -997,12 +1116,12 @@ def _safe_read_path(vault_root, p, cho_phep_staging=False, workspace_root=None):
     try:
         trong_vault = _safe_path(vault_root, p, workspace_root=workspace_root)
         if trong_vault.exists():
-            return trong_vault          # vault LUÔN thắng: không để staging che file thật
+            return trong_vault  # vault LUÔN thắng: không để staging che file thật
     except ValueError as e:
         loi = e
     if cho_phep_staging:
         stage = _vung_nhan_file()
-        raw = str(p or "").strip().replace("\\", "/")
+        raw = str(p or '').strip().replace('\\', '/')
         if stage and raw:
             q = Path(raw)
             # Đường dẫn tuyệt đối của CHÍNH máy này (ca thường gặp), rồi tới tên file trần -
@@ -1016,7 +1135,7 @@ def _safe_read_path(vault_root, p, cho_phep_staging=False, workspace_root=None):
                     return t
     if loi:
         raise loi
-    return trong_vault                  # trong vault nhưng không tồn tại: để chỗ gọi báo
+    return trong_vault  # trong vault nhưng không tồn tại: để chỗ gọi báo
 
 
 def _connections_json(include_ambient=False, hidden=None, bo_qua=None, owner_chat=False):
@@ -1026,6 +1145,7 @@ def _connections_json(include_ambient=False, hidden=None, bo_qua=None, owner_cha
     # mcp_client/mcp_store, kéo lên đầu file là thêm một cạnh nữa cho đồ thị import đã căng.
     try:
         import connect_health
+
         suc_khoe = connect_health.snapshot()
     except Exception:
         suc_khoe = {}
@@ -1033,58 +1153,90 @@ def _connections_json(include_ambient=False, hidden=None, bo_qua=None, owner_cha
     # này" rồi còn ghi điều đó vào bộ nhớ dài hạn. KHÔNG có khái niệm ấy: hub dựng tool từ
     # mcp_store.resolved() cho MỌI vault như nhau. Không thấy tool chỉ có hai lý do thật -
     # nguồn đang tắt, hoặc nguồn đang hỏng lúc dò - và cả hai đều phải nói ra ở đây.
-    out = [{"ghi_chu": ("Kết nối là của CẢ Naota, dùng chung cho MỌI brain. Không có chuyện "
-                        "'gắn nguồn vào brain' - đừng bao giờ nói vậy. Nguồn có mặt ở danh sách "
-                        "này mà không thấy tool của nó thì xem trang_thai: đang TẮT (bật lại ở "
-                        "trang Kết nối) hoặc đang HỎNG lúc dò (bảo người dùng bấm Kiểm tra ở "
-                        "trang Kết nối). Sai ở nguồn, không phải ở brain.")}]
+    out = [
+        {
+            'ghi_chu': (
+                'Kết nối là của CẢ Naota, dùng chung cho MỌI brain. Không có chuyện '
+                "'gắn nguồn vào brain' - đừng bao giờ nói vậy. Nguồn có mặt ở danh sách "
+                'này mà không thấy tool của nó thì xem trang_thai: đang TẮT (bật lại ở '
+                'trang Kết nối) hoặc đang HỎNG lúc dò (bảo người dùng bấm Kiểm tra ở '
+                'trang Kết nối). Sai ở nguồn, không phải ở brain.'
+            )
+        }
+    ]
     for c in mcp_store.list_connections():
-        con = mcp_catalog.get(c.get("connector_id")) or {}
-        rec = {"connector": con.get("name") or c.get("connector_id"), "label": c.get("label"),
-               "namespace": c.get("slug"), "perm": c.get("perm"), "enabled": c.get("enabled"),
-               "is_default": c.get("is_default"), "transport": c.get("transport"),
-               "source": "naota_hub"}
-        sk = suc_khoe.get(c.get("id")) or {}
-        if not c.get("enabled"):
-            rec["trang_thai"] = "ĐANG TẮT - bật lại ở trang Kết nối là mọi brain dùng được ngay."
-        elif c.get("id") in bo_qua:
-            rec["trang_thai"] = ("KHÔNG DÒ ĐƯỢC lúc này nên tool của nguồn này đang vắng. Nói "
-                                 "thẳng là nguồn đang hỏng/không nối được, bảo người dùng bấm "
-                                 "Kiểm tra ở trang Kết nối. " + (sk.get("message") or ""))
+        con = mcp_catalog.get(c.get('connector_id')) or {}
+        rec = {
+            'connector': con.get('name') or c.get('connector_id'),
+            'label': c.get('label'),
+            'namespace': c.get('slug'),
+            'perm': c.get('perm'),
+            'enabled': c.get('enabled'),
+            'is_default': c.get('is_default'),
+            'transport': c.get('transport'),
+            'source': 'naota_hub',
+        }
+        sk = suc_khoe.get(c.get('id')) or {}
+        if not c.get('enabled'):
+            rec['trang_thai'] = 'ĐANG TẮT - bật lại ở trang Kết nối là mọi brain dùng được ngay.'
+        elif c.get('id') in bo_qua:
+            rec['trang_thai'] = (
+                'KHÔNG DÒ ĐƯỢC lúc này nên tool của nguồn này đang vắng. Nói '
+                'thẳng là nguồn đang hỏng/không nối được, bảo người dùng bấm '
+                'Kiểm tra ở trang Kết nối. ' + (sk.get('message') or '')
+            )
         elif sk:
-            rec["trang_thai"] = "ổn" if sk.get("ok") else f"lỗi: {sk.get('message') or sk.get('kind')}"
+            rec['trang_thai'] = (
+                'ổn' if sk.get('ok') else f"lỗi: {sk.get('message') or sk.get('kind')}"
+            )
         # Tool bị mức quyền GIẤU khỏi danh sách. Không kể ra thì model tưởng nguồn này không
         # làm được việc đó và đi đường vòng (vụ Lịch mức Chỉ đọc: create_event biến mất, model
         # loay hoay tìm tool tạo sự kiện rồi kết luận sai là kết nối hỏng).
-        h = hidden.get(c.get("id")) or {}
-        if h.get("tools"):
-            rec["tool_bi_an_do_quyen"] = sorted(h["tools"])[:15]
-            rec["cach_mo"] = (f"Các tool này CÓ THẬT nhưng bị ẩn vì kết nối đang ở mức "
-                              f"'{h.get('perm')}'. Muốn dùng thì bảo user tự nâng mức ở trang "
-                              "Kết nối - Naota KHÔNG tự nâng quyền.")
+        h = hidden.get(c.get('id')) or {}
+        if h.get('tools'):
+            rec['tool_bi_an_do_quyen'] = sorted(h['tools'])[:15]
+            rec['cach_mo'] = (
+                f"Các tool này CÓ THẬT nhưng bị ẩn vì kết nối đang ở mức "
+                f"'{h.get('perm')}'. Muốn dùng thì bảo user tự nâng mức ở trang "
+                "Kết nối - Naota KHÔNG tự nâng quyền."
+            )
         out.append(rec)
     # Connector đấu vào TÀI KHOẢN Claude (Drive/Gmail/lịch...): engine Claude đã có sẵn dưới dạng
     # tool native mcp__<server>__* → chỉ model gọi THẲNG, KHÔNG bọc qua naota_run_tool/hub.
     kind = _ambient_kind(include_ambient)
     if kind:
         for s in _ambient_for(kind):
-            out.append({"connector": s["name"], "label": s["name"], "source": s.get("source") or "claude_account",
-                        "goi_the_nao": f"Đã có sẵn trong danh sách tool: {_amb_tools(s)} "
-                                       "- GỌI THẲNG, không qua naota_run_tool."})
+            out.append(
+                {
+                    'connector': s['name'],
+                    'label': s['name'],
+                    'source': s.get('source') or 'claude_account',
+                    'goi_the_nao': f'Đã có sẵn trong danh sách tool: {_amb_tools(s)} '
+                    '- GỌI THẲNG, không qua naota_run_tool.',
+                }
+            )
     elif owner_chat:
         # an engine with no Claude account (Anthropic API, OpenAI API...) never gets these connectors. Not
         # listing them let the model answer "there is no such tool" with no way forward (seen in practice:
         # browser control through a Composio connector added on claude.ai). Name them and the two real fixes.
         # Owner chat only: a customer-facing bot has no business learning which accounts the owner connected.
         for s in _ambient_servers():
-            out.append({"connector": s["name"], "label": s["name"], "source": "claude_account",
-                        "dung_duoc_o_luot_nay": False,
-                        "ly_do": ("Kết nối này gắn với TÀI KHOẢN Claude của chủ, chỉ có khi model chat là Claude "
-                                  "Code. Model đang chạy bằng API key nên không gọi được. Nói đúng lý do đó, rồi "
-                                  "chỉ hai cách: nối nguồn này ở trang Kết nối của Naota (mọi model đều dùng "
-                                  "được), hoặc đổi model chat sang Claude Code.")})
+            out.append(
+                {
+                    'connector': s['name'],
+                    'label': s['name'],
+                    'source': 'claude_account',
+                    'dung_duoc_o_luot_nay': False,
+                    'ly_do': (
+                        'Kết nối này gắn với TÀI KHOẢN Claude của chủ, chỉ có khi model chat là Claude '
+                        'Code. Model đang chạy bằng API key nên không gọi được. Nói đúng lý do đó, rồi '
+                        'chỉ hai cách: nối nguồn này ở trang Kết nối của Naota (mọi model đều dùng '
+                        'được), hoặc đổi model chat sang Claude Code.'
+                    ),
+                }
+            )
     # Compact: a model reads this list on every engine; indent=1 made a sample list of six connections 17% longer.
-    return json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(out, ensure_ascii=False, separators=(',', ':'))
 
 
 def _skills_dir(vault_root):
@@ -1103,25 +1255,38 @@ SKILL_TOOL_NAMES_CHARS = 1500
 SKILL_SEARCH_LIMIT = 5
 
 
-def _skill_search_text(vault_root, query: str, lang: str = "") -> str:
+def _skill_search_text(vault_root, query: str, lang: str = '') -> str:
     """The answer of naota_use_skill(find=...) and of a wrong name: the skills that fit a job best, each with its
     whole description (skill_finder.search). Blocking: call it in a thread."""
     hits = skill_finder.search(vault_root, query, limit=SKILL_SEARCH_LIMIT, lang=lang)
     if not hits:
-        names = ", ".join(_list_skills(vault_root)) or "(none yet)"
-        return (f"No skill matches '{query}'. Enabled skills: {names}. If none of them fits, do the job without "
-                "a skill.")
-    lines = [f"Skills for '{query}', best first. Load one with naota_use_skill(name=<slug>) only if it fits:"]
+        names = ', '.join(_list_skills(vault_root)) or '(none yet)'
+        return (
+            f"No skill matches '{query}'. Enabled skills: {names}. If none of them fits, do the job without "
+            'a skill.'
+        )
+    lines = [
+        f"Skills for '{query}', best first. Load one with naota_use_skill(name=<slug>) only if it fits:"
+    ]
     for h in hits:
-        label = " · ".join(x for x in (h["name"] if h["name"] != h["slug"] else "", h["group"]) if x)
-        lines.append(f"- `{h['slug']}`" + (f" ({label})" if label else "") + f": {h['description'] or '(no description)'}")
-    return "\n".join(lines)
+        label = ' · '.join(
+            x for x in (h['name'] if h['name'] != h['slug'] else '', h['group']) if x
+        )
+        lines.append(
+            f"- `{h['slug']}`"
+            + (f' ({label})' if label else '')
+            + f": {h['description'] or '(no description)'}"
+        )
+    return '\n'.join(lines)
 
 
 def _rel_trong_goc(p, vault_root, workspace_root):
     """Path of `p` relative to the brain or a working folder, or None when it sits in neither."""
-    goc = [vault_root] + list(workspace_root if isinstance(workspace_root, (list, tuple)) else
-                              ([workspace_root] if workspace_root else []))
+    goc = [vault_root] + list(
+        workspace_root
+        if isinstance(workspace_root, (list, tuple))
+        else ([workspace_root] if workspace_root else [])
+    )
     for base in goc:
         if not base:
             continue
@@ -1142,22 +1307,34 @@ def _ghi_vung_bao_ve(p, vault_root, workspace_root, mode, for_bot=False) -> str:
     owner's own chat already has a shell). A gated Team step keeps its approval path below, so it is not refused here.
     """
     if mode == team_gate.HUB_MODE:
-        return ""
-    duoi_full = mcp_catalog.effective_perm("full", mode) != "full"
+        return ''
+    duoi_full = mcp_catalog.effective_perm('full', mode) != 'full'
     if not (duoi_full or for_bot):
-        return ""
+        return ''
     rel = _rel_trong_goc(p, vault_root, workspace_root)
     if rel is not None and not team_gate.protected_rel(rel):
-        return ""
-    ai = "chatbot trả lời khách" if for_bot else f"việc chạy ở mức '{mode}' (dưới Toàn quyền)"
-    return (f"ERROR: {ai} không được ghi vào '{rel if rel is not None else p}'. Thư mục plugins/, Naota/ (loop, script, "
-            ".naota), .git, .claude và cấu hình engine là nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức "
-            "Toàn quyền mới ghi được. Đây là rào bảo mật, không phải lỗi ổ đĩa. Ghi nội dung vào chỗ khác (ví dụ "
-            "drafts/) hoặc đưa nội dung vào câu trả lời để chủ tự xem.")
+        return ''
+    ai = 'chatbot trả lời khách' if for_bot else f"việc chạy ở mức '{mode}' (dưới Toàn quyền)"
+    return (
+        f"ERROR: {ai} không được ghi vào '{rel if rel is not None else p}'. Thư mục plugins/, Naota/ (loop, script, "
+        '.naota), .git, .claude và cấu hình engine là nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức '
+        'Toàn quyền mới ghi được. Đây là rào bảo mật, không phải lỗi ổ đĩa. Ghi nội dung vào chỗ khác (ví dụ '
+        'drafts/) hoặc đưa nội dung vào câu trả lời để chủ tự xem.'
+    )
 
 
-def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang="", staging=False,
-                   bo_qua=None, workspace_root=None, coding_ctx_cua_phien=None, for_bot=False):
+def _builtin_tools(
+    mode,
+    vault_root,
+    include_ambient=False,
+    hidden=None,
+    lang='',
+    staging=False,
+    bo_qua=None,
+    workspace_root=None,
+    coding_ctx_cua_phien=None,
+    for_bot=False,
+):
     """(tools_spec, route) các tool nội bộ cho engine API. Claude/Codex có tool file native
     nên hub HTTP không trả nhóm này (chỉ meta naota_connections).
     include_ambient=True (đường engine Claude): naota_connections kèm cả connector tài khoản
@@ -1175,16 +1352,18 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
     tools, route = [], {}
     # Phiên Coding nào đang dùng nhóm tool này. Rỗng ở chat thường. Dùng cho sổ "đã
     # đọc" (chặn ghi đè file chưa đọc) và mốc khôi phục trước thao tác thay đổi.
-    _sid_coding = str(getattr(coding_ctx_cua_phien, "session_id", "") or "") if workspace_root else ""
+    _sid_coding = (
+        str(getattr(coding_ctx_cua_phien, 'session_id', '') or '') if workspace_root else ''
+    )
     _goc_lv = [str(Path(g).resolve()) for g in _goc_lam_viec(workspace_root)]
     # mọi khung chat của chủ đều có thư mục làm việc, và khi không ghim thư mục nào thì đó
     # chính là gốc brain. Số dòng khi đọc và rào ghi đè file chưa đọc chỉ áp cho thư mục làm việc
     # NGOÀI brain (repo, thư mục đã ghim): ghi chú, ghi nhớ, báo cáo trong brain vẫn ghi như xưa
     # nay, không bắt đọc trước và không bị chèn số dòng.
     try:
-        _vault_rs = str(Path(vault_root).resolve()) if vault_root else ""
+        _vault_rs = str(Path(vault_root).resolve()) if vault_root else ''
     except (OSError, ValueError):
-        _vault_rs = ""
+        _vault_rs = ''
     _goc_rieng = [g for g in _goc_lv if g != _vault_rs]
 
     def _trong_lam_viec(p):
@@ -1198,153 +1377,193 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
         try:
             rp = Path(p).resolve()
         except (OSError, ValueError):
-            return ""
-        return next((g for g in _goc_lv if rp == Path(g) or Path(g) in rp.parents), "")
+            return ''
+        return next((g for g in _goc_lv if rp == Path(g) or Path(g) in rp.parents), '')
 
     def _moc_truoc(p, ly_do):
         """Mốc khôi phục trước thao tác thay đổi đầu tiên của lượt, chỉ trong thư mục làm việc."""
-        g = _goc_cua(p) if p is not None else (_goc_lv[0] if _goc_lv else "")
+        g = _goc_cua(p) if p is not None else (_goc_lv[0] if _goc_lv else '')
         if not (_sid_coding and g):
-            return ""
+            return ''
         try:
             import coding_checkpoint
+
             return coding_checkpoint.tao_neu_can(_sid_coding, g, ly_do)
         except Exception:
-            return ""
+            return ''
 
     def _da_doi(p=None):
         if not _sid_coding:
             return
         try:
             import coding_checkpoint
+
             coding_checkpoint.ghi_nhan_hoat_dong(_sid_coding, p)
         except Exception:
             pass
 
-    def add(name, description, props, required, call, effect="read"):
-        tools.append({"fn": name, "server": "naota", "name": name, "description": description,
-                      "schema": {"type": "object", "properties": props, "required": required}})
+    def add(name, description, props, required, call, effect='read'):
+        tools.append(
+            {
+                'fn': name,
+                'server': 'naota',
+                'name': name,
+                'description': description,
+                'schema': {'type': 'object', 'properties': props, 'required': required},
+            }
+        )
         route[name] = {
-            "call": call,
-            "source_type": "builtin",
-            "source_id": "naota-core",
-            "effect": effect,
-            "required_mode": "readonly" if effect in ("none", "read") else (
-                "safe" if effect == "write" else "full"
-            ),
-            "health": "healthy",
+            'call': call,
+            'source_type': 'builtin',
+            'source_id': 'naota-core',
+            'effect': effect,
+            'required_mode': 'readonly'
+            if effect in ('none', 'read')
+            else ('safe' if effect == 'write' else 'full'),
+            'health': 'healthy',
         }
 
-    add("naota_connections", "Liệt kê các nguồn dữ liệu (connector/tài khoản MCP) đang đấu vào Naota, "
-        "kèm mức quyền, trạng thái sống/hỏng, và các tool đang bị mức quyền ẩn (tool_bi_an_do_quyen). "
-        "Kết nối DÙNG CHUNG cho mọi brain - không có khái niệm gắn nguồn vào brain. Gồm cả connector đấu "
+    add(
+        'naota_connections',
+        'Liệt kê các nguồn dữ liệu (connector/tài khoản MCP) đang đấu vào Naota, '
+        'kèm mức quyền, trạng thái sống/hỏng, và các tool đang bị mức quyền ẩn (tool_bi_an_do_quyen). '
+        'Kết nối DÙNG CHUNG cho mọi brain - không có khái niệm gắn nguồn vào brain. Gồm cả connector đấu '
         "vào TÀI KHOẢN Claude (Drive/Gmail/lịch...) - loại source='claude_account' gọi THẲNG qua "
-        "tool native mcp__<tên>__*, KHÔNG qua naota_run_tool. Dùng khi cần biết đang có nguồn nào / "
-        "tài khoản nào là mặc định, hoặc khi không tìm thấy tool tưởng phải có.",
-        {}, [], lambda args: _async_const(_connections_json(include_ambient, hidden, bo_qua, owner_chat=staging)))
+        'tool native mcp__<tên>__*, KHÔNG qua naota_run_tool. Dùng khi cần biết đang có nguồn nào / '
+        'tài khoản nào là mặc định, hoặc khi không tìm thấy tool tưởng phải có.',
+        {},
+        [],
+        lambda args: _async_const(
+            _connections_json(include_ambient, hidden, bo_qua, owner_chat=staging)
+        ),
+    )
 
     if not vault_root:
         return tools, route
 
     async def _read(args):
-        rel = (args or {}).get("path")
-        _off, _lim = (args or {}).get("offset"), (args or {}).get("limit")
+        rel = (args or {}).get('path')
+        _off, _lim = (args or {}).get('offset'), (args or {}).get('limit')
         try:
-            p = _safe_read_path(vault_root, rel, cho_phep_staging=staging,
-                                workspace_root=workspace_root)
+            p = _safe_read_path(
+                vault_root, rel, cho_phep_staging=staging, workspace_root=workspace_root
+            )
         except ValueError:
             # Nói THẲNG đây là ranh giới brain, kèm việc-cần-làm. Bản cũ để ValueError rơi ra
             # nguyên văn "nằm ngoài vault", model đọc xong tự dựng một lời khuyên sai (bảo
             # người dùng tự chép file vào thư mục Brain rồi mới đọc được).
             if workspace_root:
-                return (f"ERROR: '{rel}' nằm ngoài MỌI nơi tool này được phép đọc, nên "
-                        f"không đọc được. Những nơi đó là: bộ não đang làm việc, và thư mục "
-                        f"làm việc của phiên này ({_ten_goc(workspace_root)}). Dùng đường dẫn "
-                        f"tương đối so với một trong số đó, hoặc file vừa đính kèm vào khung "
-                        f"chat.")
-            return (f"ERROR: '{rel}' nằm ngoài bộ não đang làm việc nên tool này không đọc "
-                    f"được. Naota khoá tool file trong brain để một lượt chat không đọc lung "
-                    f"tung trên máy. Đọc được: đường dẫn tương đối trong brain, và file người "
-                    f"dùng vừa đính kèm vào khung chat.")
+                return (
+                    f"ERROR: '{rel}' nằm ngoài MỌI nơi tool này được phép đọc, nên "
+                    f'không đọc được. Những nơi đó là: bộ não đang làm việc, và thư mục '
+                    f'làm việc của phiên này ({_ten_goc(workspace_root)}). Dùng đường dẫn '
+                    f'tương đối so với một trong số đó, hoặc file vừa đính kèm vào khung '
+                    f'chat.'
+                )
+            return (
+                f"ERROR: '{rel}' nằm ngoài bộ não đang làm việc nên tool này không đọc "
+                f'được. Naota khoá tool file trong brain để một lượt chat không đọc lung '
+                f'tung trên máy. Đọc được: đường dẫn tương đối trong brain, và file người '
+                f'dùng vừa đính kèm vào khung chat.'
+            )
         if not p.is_file():
             return f"ERROR: không có file '{rel}'"
         # Security (2026-11-10): the secret tripwire of the shell and of Claude Code's own tools also covers this tool.
         bi_mat = secret_guard.check_text(str(p))
         if bi_mat:
-            secret_guard.note_blocked("naota_read_file", bi_mat, str(rel or ""))
+            secret_guard.note_blocked('naota_read_file', bi_mat, str(rel or ''))
             return secret_guard.refusal(bi_mat)
         if p.suffix.lower() in _IMAGE_SUFFIXES:
             # Reading a photo as text hands the model a page of mojibake it then "describes" with confidence. Say what the
             # file is and how to actually see it.
-            return (f"'{rel}' là file ẢNH ({p.stat().st_size // 1024} KB), tool này chỉ đọc chữ nên không cho bạn thấy ảnh. "
-                    f"Muốn biết trong ảnh có gì, gọi tool naota_describe_image với images=['{rel}'] (ChatGPT nhìn ảnh thật "
-                    f"rồi tả lại). Muốn người dùng xem ảnh thì nhúng ![]({rel}) vào câu trả lời.")
+            return (
+                f"'{rel}' là file ẢNH ({p.stat().st_size // 1024} KB), tool này chỉ đọc chữ nên không cho bạn thấy ảnh. "
+                f"Muốn biết trong ảnh có gì, gọi tool naota_describe_image với images=['{rel}'] (ChatGPT nhìn ảnh thật "
+                f'rồi tả lại). Muốn người dùng xem ảnh thì nhúng ![]({rel}) vào câu trả lời.'
+            )
         if p.suffix.lower() in doc_text.SUFFIXES:
             # PDF/Word đọc thô ra toàn mã nhị phân: bóc chữ trước để engine API và Ollama máy nhà đọc được file đính kèm.
             text = await asyncio.to_thread(doc_text.extract, p)
         else:
-            text = p.read_text(encoding="utf-8", errors="replace")
+            text = p.read_text(encoding='utf-8', errors='replace')
         text = hide_hub_token(text)
         # đọc theo đoạn có số dòng "N|..." khi xin offset/limit, hoặc khi file nằm trong
         # thư mục làm việc của phiên Coding (ở đó số dòng là thứ model cần để sửa từng đoạn).
         # Chat thường không xin thì GIỮ NGUYÊN output cũ: chatbot và luồng brain dựa vào nó.
         trong_lv = _sid_coding and _trong_lam_viec(p)
         if _off or _lim or trong_lv:
-            out, den, tong = coding_files.doc_theo_dong(text, _off or 1, _lim or coding_files.DOC_DONG_MAC_DINH)
+            out, den, tong = coding_files.doc_theo_dong(
+                text, _off or 1, _lim or coding_files.DOC_DONG_MAC_DINH
+            )
             if trong_lv:
-                coding_files.ghi_nhan_doc(_sid_coding, p, den, tong, int(_off or 1) if str(_off or 1).isdigit() else 1)
+                coding_files.ghi_nhan_doc(
+                    _sid_coding, p, den, tong, int(_off or 1) if str(_off or 1).isdigit() else 1
+                )
             return out
-        return text[:100_000] + (f"\n… [cắt, file dài {len(text):,} ký tự]" if len(text) > 100_000 else "")
+        return text[:100_000] + (
+            f'\n… [cắt, file dài {len(text):,} ký tự]' if len(text) > 100_000 else ''
+        )
 
     async def _ls(args):
-        p = _safe_path(vault_root, (args or {}).get("path") or ".",
-                       workspace_root=workspace_root)
+        p = _safe_path(vault_root, (args or {}).get('path') or '.', workspace_root=workspace_root)
         if not p.is_dir():
             return f"ERROR: không có thư mục '{(args or {}).get('path')}'"
         rows = []
         for e in sorted(p.iterdir())[:300]:
-            rows.append(("[d] " if e.is_dir() else "    ") + e.name)
-        return "\n".join(rows) or "(trống)"
+            rows.append(('[d] ' if e.is_dir() else '    ') + e.name)
+        return '\n'.join(rows) or '(trống)'
 
-    async def _kiem_ghi(args, ten_tool="naota_write_file"):  # noqa: C901
+    async def _kiem_ghi(args, ten_tool='naota_write_file'):  # noqa: C901
         """(đường dẫn đã duyệt, lỗi). Mọi rào trước khi GHI, dùng chung cho ghi và sửa file."""
-        if mcp_catalog.effective_perm("full", mode) == "readonly":
+        if mcp_catalog.effective_perm('full', mode) == 'readonly':
             # Câu này phải NÓI RÕ ĐÂY LÀ QUYỀN CỦA NAOTA, không phải lỗi máy. Bản cũ chỉ ghi
             # "chế độ hiện tại (suggest/chỉ đọc) không được ghi file", và model đọc xong tự
             # dựng ra một nguyên nhân nghe hợp lý mà sai hoàn toàn - người dùng thật nhận
             # được câu "môi trường filesystem đang lỗi quyền sandbox" rồi đi tìm lỗi ổ đĩa,
             # trong khi thứ cần làm chỉ là nâng mức việc lên Ghi nháp.
             # Kèm luôn việc-cần-làm-thay-thế để lượt đó vẫn ra kết quả dùng được.
-            return None, ("ERROR: KHÔNG ghi được file vì việc này đang chạy ở mức 'Chỉ đọc' (suggest). "
-                    "Đây là GIỚI HẠN QUYỀN do người dùng đặt, KHÔNG phải lỗi ổ đĩa, không phải "
-                    "lỗi sandbox, không phải thiếu quyền hệ điều hành - đừng báo cáo sai nguyên "
-                    "nhân. Muốn ghi thật: mở trang Việc, nâng mức của việc này lên 'Ghi nháp' "
-                    "(auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa TRỌN nội dung "
-                    "file vào câu trả lời để người dùng tự lưu.")
+            return None, (
+                "ERROR: KHÔNG ghi được file vì việc này đang chạy ở mức 'Chỉ đọc' (suggest). "
+                'Đây là GIỚI HẠN QUYỀN do người dùng đặt, KHÔNG phải lỗi ổ đĩa, không phải '
+                'lỗi sandbox, không phải thiếu quyền hệ điều hành - đừng báo cáo sai nguyên '
+                "nhân. Muốn ghi thật: mở trang Việc, nâng mức của việc này lên 'Ghi nháp' "
+                '(auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa TRỌN nội dung '
+                'file vào câu trả lời để người dùng tự lưu.'
+            )
         # Trả câu NÓI ĐƯỢC thay vì để ValueError bay ra, y như `_read` đã làm. Engine Web
         # chạy vòng tool bằng chữ: một exception bay ra giữa lô tool là chết cả lượt, còn một
         # câu lỗi thì model đọc rồi tự sửa đường dẫn ở vòng sau.
         try:
-            p = _safe_path(vault_root, (args or {}).get("path"), workspace_root=workspace_root)
+            p = _safe_path(vault_root, (args or {}).get('path'), workspace_root=workspace_root)
         except ValueError:
             if workspace_root:
-                return None, (f"ERROR: '{(args or {}).get('path')}' nằm ngoài MỌI nơi được phép "
-                        f"ghi: bộ não đang làm việc, và thư mục làm việc của phiên này "
-                        f"({_ten_goc(workspace_root)}). Dùng đường dẫn tương đối so với một "
-                        f"trong số đó.")
-            return None, (f"ERROR: '{(args or {}).get('path')}' nằm ngoài bộ não đang làm việc nên "
-                    f"tool này không ghi được. Dùng đường dẫn tương đối trong brain.")
+                return None, (
+                    f"ERROR: '{(args or {}).get('path')}' nằm ngoài MỌI nơi được phép "
+                    f"ghi: bộ não đang làm việc, và thư mục làm việc của phiên này "
+                    f"({_ten_goc(workspace_root)}). Dùng đường dẫn tương đối so với một "
+                    f"trong số đó."
+                )
+            return None, (
+                f"ERROR: '{(args or {}).get('path')}' nằm ngoài bộ não đang làm việc nên "
+                f"tool này không ghi được. Dùng đường dẫn tương đối trong brain."
+            )
         # (Naota Core spec 13, 14): the learning switch and the forgotten list are the person's, never the
         # model's; and with learning off nothing new is written under memory/.
         try:
             import memory_control
-            mem = (Path(vault_root) / "memory").resolve()
+
+            mem = (Path(vault_root) / 'memory').resolve()
             rp = p.resolve()
             if rp.parent == mem and rp.name in (memory_control.LEARNING, memory_control.FORGOTTEN):
-                return None, "ERROR: công tắc ghi nhớ và danh sách đã quên do người dùng quản lý, tool không ghi được."
+                return (
+                    None,
+                    'ERROR: công tắc ghi nhớ và danh sách đã quên do người dùng quản lý, tool không ghi được.',
+                )
             if (rp == mem or mem in rp.parents) and not memory_control.learning_enabled(mem):
-                return None, ("ERROR: người dùng đã TẮT việc lưu ghi nhớ mới cho brain này nên không ghi vào memory/. "
-                        "Nói với người dùng rằng ghi nhớ đang tắt (bật lại ở Naota Core > Trí nhớ).")
+                return None, (
+                    'ERROR: người dùng đã TẮT việc lưu ghi nhớ mới cho brain này nên không ghi vào memory/. '
+                    'Nói với người dùng rằng ghi nhớ đang tắt (bật lại ở Naota Core > Trí nhớ).'
+                )
         except Exception:
             pass
         loi_bao_ve = _ghi_vung_bao_ve(p, vault_root, workspace_root, mode, for_bot)
@@ -1354,73 +1573,99 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
             # review: a gated Team step writes its deliverables, never files that run or configure code
             # (plugins/, .claude/, Naota/ loops and reminders...). Those go through the owner's approval like any action.
             rel = None
-            for base in [vault_root] + list(workspace_root if isinstance(workspace_root, (list, tuple)) else
-                                            ([workspace_root] if workspace_root else [])):
+            for base in [vault_root] + list(
+                workspace_root
+                if isinstance(workspace_root, (list, tuple))
+                else ([workspace_root] if workspace_root else [])
+            ):
                 try:
                     rel = p.resolve().relative_to(Path(base).resolve())
                     break
                 except (ValueError, TypeError, OSError):
                     continue
             if rel is None or team_gate.protected_rel(rel):
-                ok, why = await asyncio.to_thread(team_gate.hub_check, ten_tool, dict(args or {}),
-                                                  f"ghi {(args or {}).get('path')}")
+                ok, why = await asyncio.to_thread(
+                    team_gate.hub_check,
+                    ten_tool,
+                    dict(args or {}),
+                    f"ghi {(args or {}).get('path')}",
+                )
                 if not ok:
                     return None, why
-        return p, ""
+        return p, ''
 
     async def _write(args):
         p, loi = await _kiem_ghi(args)
         if loi:
             return loi
-        noi_dung = str((args or {}).get("content") or "")
-        canh_bao = ""
+        noi_dung = str((args or {}).get('content') or '')
+        canh_bao = ''
         if _sid_coding and _trong_lam_viec(p):
             # trong thư mục làm việc, chặn ghi đè mù và chặn dán nguyên output có số dòng.
             if coding_files.giong_output_doc(noi_dung):
-                return ("ERROR: nội dung trông như output của naota_read_file (mỗi dòng mở đầu bằng "
-                        "'số|'). Ghi vậy là ghi cả số dòng vào file. Bỏ tiền tố số dòng, hoặc dùng "
-                        "naota_edit_file để sửa đúng đoạn cần.")
+                return (
+                    'ERROR: nội dung trông như output của naota_read_file (mỗi dòng mở đầu bằng '
+                    "'số|'). Ghi vậy là ghi cả số dòng vào file. Bỏ tiền tố số dòng, hoặc dùng "
+                    'naota_edit_file để sửa đúng đoạn cần.'
+                )
             chan = coding_files.chan_ghi_de(_sid_coding, p)
             if chan:
                 return chan
             canh_bao = _moc_truoc(p, f"ghi {(args or {}).get('path')}")
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(noi_dung, encoding="utf-8")
+        p.write_text(noi_dung, encoding='utf-8')
         if _sid_coding and _trong_lam_viec(p):
             coding_files.ghi_nhan_ghi(_sid_coding, p)
             _da_doi(p)
-        return f"Đã ghi {p.name} ({len(noi_dung)} ký tự)" + (f"\n{canh_bao}" if canh_bao else "")
+        return f'Đã ghi {p.name} ({len(noi_dung)} ký tự)' + (f'\n{canh_bao}' if canh_bao else '')
 
     async def _edit(args):
         args = args or {}
-        p, loi = await _kiem_ghi(args, "naota_edit_file")
+        p, loi = await _kiem_ghi(args, 'naota_edit_file')
         if loi:
             return loi
         if not p.is_file():
-            return (f"ERROR: không có file '{args.get('path')}'. Tạo file mới thì dùng naota_write_file.")
-        canh_bao = _moc_truoc(p, f"sửa {args.get('path')}") if (_sid_coding and _trong_lam_viec(p)) else ""
+            return f"ERROR: không có file '{args.get('path')}'. Tạo file mới thì dùng naota_write_file."
+        canh_bao = (
+            _moc_truoc(p, f"sửa {args.get('path')}") if (_sid_coding and _trong_lam_viec(p)) else ''
+        )
         ra = await asyncio.to_thread(
-            coding_files.sua_file, p, str(args.get("old_string") or ""), str(args.get("new_string") or ""),
-            bool(args.get("replace_all")), _sid_coding if _trong_lam_viec(p) else "", str(args.get("path") or p.name))
-        if _sid_coding and _trong_lam_viec(p) and not ra.startswith("ERROR"):
+            coding_files.sua_file,
+            p,
+            str(args.get('old_string') or ''),
+            str(args.get('new_string') or ''),
+            bool(args.get('replace_all')),
+            _sid_coding if _trong_lam_viec(p) else '',
+            str(args.get('path') or p.name),
+        )
+        if _sid_coding and _trong_lam_viec(p) and not ra.startswith('ERROR'):
             _da_doi(p)
-        return ra + (f"\n{canh_bao}" if canh_bao else "")
+        return ra + (f'\n{canh_bao}' if canh_bao else '')
 
     async def _search(args):
         args = args or {}
         goc = _goc_lv[0] if _goc_lv else str(vault_root)
-        raw = str(args.get("path") or "").strip()
+        raw = str(args.get('path') or '').strip()
         try:
             dich = _safe_path(vault_root, raw, workspace_root=workspace_root) if raw else Path(goc)
         except ValueError:
-            return (f"ERROR: '{raw}' nằm ngoài nơi tool này được phép tìm"
-                    + (f" (bộ não và thư mục làm việc: {_ten_goc(workspace_root)})." if workspace_root else
-                       " (bộ não đang làm việc)."))
+            return f"ERROR: '{raw}' nằm ngoài nơi tool này được phép tìm" + (
+                f' (bộ não và thư mục làm việc: {_ten_goc(workspace_root)}).'
+                if workspace_root
+                else ' (bộ não đang làm việc).'
+            )
         hien_thi = _goc_cua(dich) or (str(vault_root) if vault_root else str(dich))
         return await asyncio.to_thread(
-            coding_files.tim, dich, str(args.get("pattern") or ""), str(args.get("target") or "content"),
-            str(args.get("file_glob") or ""), args.get("limit") or coding_files.TIM_MAC_DINH,
-            args.get("offset") or 0, args.get("context") or 0, Path(hien_thi))
+            coding_files.tim,
+            dich,
+            str(args.get('pattern') or ''),
+            str(args.get('target') or 'content'),
+            str(args.get('file_glob') or ''),
+            args.get('limit') or coding_files.TIM_MAC_DINH,
+            args.get('offset') or 0,
+            args.get('context') or 0,
+            Path(hien_thi),
+        )
 
     def _skill_base_line(root, asset):
         """a skill that ships its own files (scripts/, references/, rules/...) names them relative to its
@@ -1430,35 +1675,41 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
         gets nothing extra."""
         try:
             rel = Path(str(asset.relative_path))
-            if rel.name != "SKILL.md" or rel.is_absolute() or ".." in rel.parts:
-                return ""
+            if rel.name != 'SKILL.md' or rel.is_absolute() or '..' in rel.parts:
+                return ''
             folder = Path(root).resolve() / rel.parent
-            if not any(p.name != "SKILL.md" for p in folder.iterdir()):
-                return ""
-            return f"Base directory for this skill: {folder}\n\n"
+            if not any(p.name != 'SKILL.md' for p in folder.iterdir()):
+                return ''
+            return f'Base directory for this skill: {folder}\n\n'
         except (OSError, ValueError, TypeError):
-            return ""
+            return ''
 
     async def _skill(args):
-        name = str((args or {}).get("name") or "").strip()
-        find = str((args or {}).get("find") or "").strip()
+        name = str((args or {}).get('name') or '').strip()
+        find = str((args or {}).get('find') or '').strip()
         if find or not name:
             if not find:
-                return "ERROR: pass name=<slug> to load a skill, or find=<the job, a few words> to search for one."
+                return 'ERROR: pass name=<slug> to load a skill, or find=<the job, a few words> to search for one.'
             return await asyncio.to_thread(_skill_search_text, vault_root, find, lang)
         # 2026-11-18 (section_select): a long skill built as a menu loads the parts this task needs; `section` and
         # `full` fetch more. Every doubt loads the whole skill, as before.
-        want_section = str((args or {}).get("section") or "").strip()
-        want_full = bool((args or {}).get("full"))
-        task = str((args or {}).get("task") or "").strip()
+        want_section = str((args or {}).get('section') or '').strip()
+        want_full = bool((args or {}).get('full'))
+        task = str((args or {}).get('task') or '').strip()
         from improvement_task_skill_scope import current, ScopeUnavailable
         from improvement_blobs import AssetUnavailable
         import sqlite3
+
         def read():
             scope = current(vault_root)
             import improvement_activation
-            return scope, (scope.read(name) if scope is not None
-                           else improvement_activation.effective_skill_asset(vault_root, name))
+
+            return scope, (
+                scope.read(name)
+                if scope is not None
+                else improvement_activation.effective_skill_asset(vault_root, name)
+            )
+
         try:
             scope, asset = await asyncio.to_thread(read)
             if scope is not None and current(vault_root) is not scope:
@@ -1468,23 +1719,34 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
         if asset is None:
             # A wrong or half-remembered slug: answer with the skills closest to it, by name and by what it says,
             # rather than the bare list of every slug.
-            near = await asyncio.to_thread(_skill_search_text, vault_root, name.replace("-", " "), lang)
-            return (f"ERROR: no enabled skill is named '{name}'. " + near)
+            near = await asyncio.to_thread(
+                _skill_search_text, vault_root, name.replace('-', ' '), lang
+            )
+            return f"ERROR: no enabled skill is named '{name}'. " + near
         base = _skill_base_line(vault_root, asset)
         text = base + asset.text[:60_000]
         _sess = section_select.session_key()
         if want_section:
             part = section_select.find_section(asset.text, want_section)
             if part is None:
-                return (f"ERROR: skill `{asset.slug}` has no section matching '{want_section}'. Its sections: "
-                        + "; ".join(section_select.section_titles(asset.text)))
-            await asyncio.to_thread(section_select.note_fetch, "skill", asset.slug, _sess,
-                                    section_select.resolve_title(asset.text, want_section) or want_section)
+                return (
+                    f"ERROR: skill `{asset.slug}` has no section matching '{want_section}'. Its sections: "
+                    + '; '.join(section_select.section_titles(asset.text))
+                )
+            await asyncio.to_thread(
+                section_select.note_fetch,
+                'skill',
+                asset.slug,
+                _sess,
+                section_select.resolve_title(asset.text, want_section) or want_section,
+            )
             return base + part
         if want_full:
-            await asyncio.to_thread(section_select.note_fetch, "skill", asset.slug, _sess, "*")
+            await asyncio.to_thread(section_select.note_fetch, 'skill', asset.slug, _sess, '*')
         else:
-            picked = await asyncio.to_thread(section_select.for_skill, asset.slug, asset.text, task, None, _sess)
+            picked = await asyncio.to_thread(
+                section_select.for_skill, asset.slug, asset.text, task, None, _sess
+            )
             if picked:
                 text = base + picked
         # ĐIỂM ĐẾM DUY NHẤT: mọi engine nạp skill qua tool này đều đi ngang đây. Chỉ đếm ở
@@ -1500,9 +1762,12 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
             await asyncio.to_thread(skill_finder.note_load, vault_root, asset.slug, _sess)
         try:  # automatic learning remembers which skill this chat turn used
             import auto_learning
+
             _turn = turn_context.current() or {}
-            if _turn.get("session_id"):
-                await asyncio.to_thread(auto_learning.note_skill_use_hook, vault_root, _turn["session_id"], asset.slug)
+            if _turn.get('session_id'):
+                await asyncio.to_thread(
+                    auto_learning.note_skill_use_hook, vault_root, _turn['session_id'], asset.slug
+                )
         except Exception:  # noqa: BLE001 - learning never breaks loading a skill
             pass
         try:
@@ -1512,79 +1777,143 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
             return 'ERROR: task_skill_scope_unavailable'
         return text
 
-    add("naota_read_file", "Đọc 1 file trong vault (Second Brain). path tương đối so với gốc vault; "
-        "nhận CẢ đường dẫn tuyệt đối của file người dùng vừa đính kèm/dán vào khung chat. PDF, Word, Excel "
-        "(.xlsx: mọi sheet, giá trị công thức, ô lỗi) được bóc thành chữ. File dài: "
-        "đọc từng đoạn bằng offset/limit (có số dòng).",
-        {"path": {"type": "string"}, "offset": {"type": "integer"}, "limit": {"type": "integer"}},
-        ["path"], _read)
-    add("naota_list_dir", "Liệt kê file/thư mục trong vault. path tương đối, bỏ trống = gốc vault.",
-        {"path": {"type": "string"}}, [], _ls)
-    add("naota_write_file", "Ghi/tạo file trong vault (ghi đè nếu có). Dùng khi cần lưu ghi chú, "
-        "báo cáo, nháp. KHÔNG dùng cho hành động ra ngoài.",
-        {"path": {"type": "string"}, "content": {"type": "string"}}, ["path", "content"], _write,
-        effect="write")
-    add("naota_edit_file", "Sửa MỘT đoạn trong file có sẵn: thay old_string (chép nguyên văn từ file, đủ "
-        "dài để chỉ khớp một chỗ) bằng new_string. Sửa vài dòng thì LUÔN dùng tool này, đừng ghi đè cả "
-        "file bằng naota_write_file. replace_all=true để thay mọi chỗ khớp. Trả về diff.",
-        {"path": {"type": "string"}, "old_string": {"type": "string"},
-         "new_string": {"type": "string"}, "replace_all": {"type": "boolean"}},
-        ["path", "old_string", "new_string"], _edit, effect="write")
-    add("naota_search_files", "Tìm trong file: target='content' tìm theo nội dung (regex), target='files' "
+    add(
+        'naota_read_file',
+        'Đọc 1 file trong vault (Second Brain). path tương đối so với gốc vault; '
+        'nhận CẢ đường dẫn tuyệt đối của file người dùng vừa đính kèm/dán vào khung chat. PDF, Word, Excel '
+        '(.xlsx: mọi sheet, giá trị công thức, ô lỗi) được bóc thành chữ. File dài: '
+        'đọc từng đoạn bằng offset/limit (có số dòng).',
+        {'path': {'type': 'string'}, 'offset': {'type': 'integer'}, 'limit': {'type': 'integer'}},
+        ['path'],
+        _read,
+    )
+    add(
+        'naota_list_dir',
+        'Liệt kê file/thư mục trong vault. path tương đối, bỏ trống = gốc vault.',
+        {'path': {'type': 'string'}},
+        [],
+        _ls,
+    )
+    add(
+        'naota_write_file',
+        'Ghi/tạo file trong vault (ghi đè nếu có). Dùng khi cần lưu ghi chú, '
+        'báo cáo, nháp. KHÔNG dùng cho hành động ra ngoài.',
+        {'path': {'type': 'string'}, 'content': {'type': 'string'}},
+        ['path', 'content'],
+        _write,
+        effect='write',
+    )
+    add(
+        'naota_edit_file',
+        'Sửa MỘT đoạn trong file có sẵn: thay old_string (chép nguyên văn từ file, đủ '
+        'dài để chỉ khớp một chỗ) bằng new_string. Sửa vài dòng thì LUÔN dùng tool này, đừng ghi đè cả '
+        'file bằng naota_write_file. replace_all=true để thay mọi chỗ khớp. Trả về diff.',
+        {
+            'path': {'type': 'string'},
+            'old_string': {'type': 'string'},
+            'new_string': {'type': 'string'},
+            'replace_all': {'type': 'boolean'},
+        },
+        ['path', 'old_string', 'new_string'],
+        _edit,
+        effect='write',
+    )
+    add(
+        'naota_search_files',
+        "Tìm trong file: target='content' tìm theo nội dung (regex), target='files' "
         "tìm theo tên file (glob như '*.py' hoặc một đoạn tên). path: thư mục để tìm (bỏ trống = thư mục "
-        "làm việc, hoặc gốc brain). file_glob lọc loại file, context = số dòng kèm quanh chỗ khớp.",
-        {"pattern": {"type": "string"}, "target": {"type": "string", "enum": ["content", "files"]},
-         "path": {"type": "string"}, "file_glob": {"type": "string"},
-         "limit": {"type": "integer"}, "offset": {"type": "integer"}, "context": {"type": "integer"}},
-        ["pattern"], _search)
+        'làm việc, hoặc gốc brain). file_glob lọc loại file, context = số dòng kèm quanh chỗ khớp.',
+        {
+            'pattern': {'type': 'string'},
+            'target': {'type': 'string', 'enum': ['content', 'files']},
+            'path': {'type': 'string'},
+            'file_glob': {'type': 'string'},
+            'limit': {'type': 'integer'},
+            'offset': {'type': 'integer'},
+            'context': {'type': 'integer'},
+        },
+        ['pattern'],
+        _search,
+    )
     if _sid_coding:
         for _fn in CORE_CODING_FNS:
-            route[_fn]["hat_nhan"] = True
+            route[_fn]['hat_nhan'] = True
 
     # tìm và đọc web cho engine API (Claude Code, Codex, Grok có WebSearch/WebFetch riêng).
     # Không vào nhóm hạt nhân: lượt nào cần web thì model tìm thấy qua naota_search_tools khi tầng
     # lazy đang bật, còn lại chúng hiện thẳng như mọi tool khác. Xem web_tools.
     async def _web_search(args):
         import web_tools
+
         args = args or {}
-        return await web_tools.tim(str(args.get("query") or ""), args.get("limit") or web_tools.TIM_MAC_DINH)
+        return await web_tools.tim(
+            str(args.get('query') or ''), args.get('limit') or web_tools.TIM_MAC_DINH
+        )
 
     async def _web_fetch(args):
         import web_tools
-        args = args or {}
-        return await web_tools.doc(str(args.get("url") or ""), args.get("offset") or 0,
-                                   args.get("limit") or web_tools.DOC_MAC_DINH)
 
-    add("naota_web_search", "Tìm trên web (tin mới, giá cả, tài liệu, bất cứ thứ gì cần thông tin hiện tại). "
-        "Trả danh sách tiêu đề, địa chỉ, đoạn trích; đọc kỹ trang nào thì gọi naota_web_fetch.",
-        {"query": {"type": "string"}, "limit": {"type": "integer", "description": "số kết quả, mặc định 5"}},
-        ["query"], _web_search)
-    add("naota_web_fetch", "Đọc một trang web hoặc file PDF theo url, trả nội dung dạng chữ (markdown). Trang "
-        "dài thì gọi lại với offset để đọc tiếp. Trang cần đăng nhập thì dùng naota_login.",
-        {"url": {"type": "string"}, "offset": {"type": "integer"},
-         "limit": {"type": "integer", "description": "số ký tự, mặc định 15000, tối đa 50000"}},
-        ["url"], _web_fetch)
+        args = args or {}
+        return await web_tools.doc(
+            str(args.get('url') or ''),
+            args.get('offset') or 0,
+            args.get('limit') or web_tools.DOC_MAC_DINH,
+        )
+
+    add(
+        'naota_web_search',
+        'Tìm trên web (tin mới, giá cả, tài liệu, bất cứ thứ gì cần thông tin hiện tại). '
+        'Trả danh sách tiêu đề, địa chỉ, đoạn trích; đọc kỹ trang nào thì gọi naota_web_fetch.',
+        {
+            'query': {'type': 'string'},
+            'limit': {'type': 'integer', 'description': 'số kết quả, mặc định 5'},
+        },
+        ['query'],
+        _web_search,
+    )
+    add(
+        'naota_web_fetch',
+        'Đọc một trang web hoặc file PDF theo url, trả nội dung dạng chữ (markdown). Trang '
+        'dài thì gọi lại với offset để đọc tiếp. Trang cần đăng nhập thì dùng naota_login.',
+        {
+            'url': {'type': 'string'},
+            'offset': {'type': 'integer'},
+            'limit': {'type': 'integer', 'description': 'số ký tự, mặc định 15000, tối đa 50000'},
+        },
+        ['url'],
+        _web_fetch,
+    )
     # The tool names every skill by slug, like the system prompt's router, and searches them all by
     # their WHOLE description with find=. It no longer carries the descriptions: cut at 150 characters for 40 skills
     # at most, that list hid half of a grown brain's skills and most of what each one does (skill_finder docstring).
     metas = skill_router.list_enabled_meta(vault_root, lang)
     _names, _used, _left = [], 0, 0
     for _m in main_prompt_rendering.skill_router_order(metas):
-        _slug = str(_m.get("slug") or "")
+        _slug = str(_m.get('slug') or '')
         if _used + len(_slug) + 2 > SKILL_TOOL_NAMES_CHARS:
             _left += 1
             continue
         _names.append(_slug)
         _used += len(_slug) + 2
-    listing = ", ".join(_names) + (f" (+{_left} more: find= searches them)" if _left else "")
-    add("naota_use_skill",
-        "Load a skill (in-depth instructions) and FOLLOW it. Pass name=<slug> and task=<what you are about to do, in a "
+    listing = ', '.join(_names) + (f' (+{_left} more: find= searches them)' if _left else '')
+    add(
+        'naota_use_skill',
+        'Load a skill (in-depth instructions) and FOLLOW it. Pass name=<slug> and task=<what you are about to do, in a '
         "few words, in the language of the skill's description: translate the request if needed>; a long skill may "
-        "come back as the parts this task needs, listing the rest: read one with section=<title>, or all with "
-        "full=true. Not sure which skill fits? Pass find=<the job, a few words, any language> instead of name: it "
-        "searches every skill by its whole description and returns the best matches. Skills: " + (listing or "(none yet)"),
-        {"name": {"type": "string"}, "task": {"type": "string"}, "section": {"type": "string"},
-         "full": {"type": "boolean"}, "find": {"type": "string"}}, [], _skill)
+        'come back as the parts this task needs, listing the rest: read one with section=<title>, or all with '
+        'full=true. Not sure which skill fits? Pass find=<the job, a few words, any language> instead of name: it '
+        'searches every skill by its whole description and returns the best matches. Skills: '
+        + (listing or '(none yet)'),
+        {
+            'name': {'type': 'string'},
+            'task': {'type': 'string'},
+            'section': {'type': 'string'},
+            'full': {'type': 'boolean'},
+            'find': {'type': 'string'},
+        },
+        [],
+        _skill,
+    )
 
     # `naota_run_command` chỉ hiện khi phiên CÓ thư mục làm việc. Phiên chat thường không thấy
     # nó, nên không có chuyện một câu hỏi bình thường lại gọi được lệnh máy. Mức quyền vẫn do
@@ -1592,90 +1921,152 @@ def _builtin_tools(mode, vault_root, include_ambient=False, hidden=None, lang=""
     # mức Plan (chip suggest, hoặc lượt /plan hạ trần xuống chỉ đọc) không thấy tool này
     # luôn. Trước đây nó vẫn hiện rồi mới từ chối lúc chạy, và một lượt /plan ở chip Tự động thì
     # chạy được lệnh vì run_command chỉ đọc chip, không đọc trần của lượt.
-    if (workspace_root and coding_ctx_cua_phien is not None
-            and getattr(coding_ctx_cua_phien, "permission_mode", "") in ("auto", "full")
-            and mcp_catalog.effective_perm("full", mode) != "readonly"):
+    if (
+        workspace_root
+        and coding_ctx_cua_phien is not None
+        and getattr(coding_ctx_cua_phien, 'permission_mode', '') in ('auto', 'full')
+        and mcp_catalog.effective_perm('full', mode) != 'readonly'
+    ):
+
         async def _lenh(args):
             args = args or {}
             try:
                 import run_command
-            except Exception as e:                       # pragma: no cover - môi trường lạ
-                return f"ERROR: không nạp được run_command: {type(e).__name__}: {e}"
+            except Exception as e:  # pragma: no cover - môi trường lạ
+                return f'ERROR: không nạp được run_command: {type(e).__name__}: {e}'
             kq = run_command.chay(
-                str(args.get("command") or ""), coding_ctx_cua_phien,
-                cwd=str(args.get("cwd") or "."), timeout_s=args.get("timeout_s"),
+                str(args.get('command') or ''),
+                coding_ctx_cua_phien,
+                cwd=str(args.get('cwd') or '.'),
+                timeout_s=args.get('timeout_s'),
             )
             return run_command.ket_qua_cho_model(kq)
 
-        add("naota_run_command",
-            "Chạy MỘT lệnh trong thư mục làm việc của phiên (chạy test, lint, git chỉ đọc). "
+        add(
+            'naota_run_command',
+            'Chạy MỘT lệnh trong thư mục làm việc của phiên (chạy test, lint, git chỉ đọc). '
             "KHÔNG qua shell: '&&', ';', '|', '$(...)' đều không có tác dụng, tách thành "
-            "nhiều lời gọi. Trả về mã thoát rồi tới output đã cắt bớt.",
-            {"command": {"type": "string"},
-             "cwd": {"type": "string", "description": "thư mục con, mặc định gốc thư mục làm việc"},
-             "timeout_s": {"type": "number"}},
-            ["command"], _lenh, effect="full")
+            'nhiều lời gọi. Trả về mã thoát rồi tới output đã cắt bớt.',
+            {
+                'command': {'type': 'string'},
+                'cwd': {
+                    'type': 'string',
+                    'description': 'thư mục con, mặc định gốc thư mục làm việc',
+                },
+                'timeout_s': {'type': 'number'},
+            },
+            ['command'],
+            _lenh,
+            effect='full',
+        )
 
     # terminal THẬT chỉ ở mức Toàn quyền của phiên Coding, và chỉ khi trần quyền của lượt
     # cũng là full (lệnh /plan hạ một lượt xuống suggest thì không có). Xem coding_terminal.
-    if (workspace_root and coding_ctx_cua_phien is not None and _sid_coding
-            and getattr(coding_ctx_cua_phien, "permission_mode", "") == "full"
-            and mcp_catalog.effective_perm("full", mode) == "full"):
+    if (
+        workspace_root
+        and coding_ctx_cua_phien is not None
+        and _sid_coding
+        and getattr(coding_ctx_cua_phien, 'permission_mode', '') == 'full'
+        and mcp_catalog.effective_perm('full', mode) == 'full'
+    ):
         import coding_terminal
 
         def _chat_id():
-            return str(getattr(coding_ctx_cua_phien, "chat_id", "") or f"web:{_sid_coding}")
+            return str(getattr(coding_ctx_cua_phien, 'chat_id', '') or f'web:{_sid_coding}')
 
         def _nhat_ky(lenh, ket, nguy):
             try:
-                _audit_append({"ts": datetime.now().isoformat(timespec="seconds"), "conn_id": "naota-terminal",
-                               "tool": "naota_terminal", "session": _sid_coding, "cmd": str(lenh)[:500],
-                               "nguy_hiem": bool(nguy), "ok": not str(ket).startswith("ERROR"),
-                               "head": str(ket)[:80]})
+                _audit_append(
+                    {
+                        'ts': datetime.now().isoformat(timespec='seconds'),
+                        'conn_id': 'naota-terminal',
+                        'tool': 'naota_terminal',
+                        'session': _sid_coding,
+                        'cmd': str(lenh)[:500],
+                        'nguy_hiem': bool(nguy),
+                        'ok': not str(ket).startswith('ERROR'),
+                        'head': str(ket)[:80],
+                    }
+                )
             except Exception:
                 pass
 
         async def _terminal(args):
             args = args or {}
-            lenh = str(args.get("command") or "")
+            lenh = str(args.get('command') or '')
             nguy = coding_terminal.la_nguy_hiem(lenh)
-            canh_bao = ""
+            canh_bao = ''
             if nguy or not coding_terminal.la_chi_doc(lenh):
-                canh_bao = _moc_truoc(None, ("NGUY HIỂM: " if nguy else "lệnh: ") + lenh[:80])
-            if args.get("background"):
-                ket = await asyncio.to_thread(coding_terminal.chay_nen, lenh, _sid_coding, _goc_lv,
-                                              str(args.get("workdir") or ""), str(vault_root or ""), _chat_id())
+                canh_bao = _moc_truoc(None, ('NGUY HIỂM: ' if nguy else 'lệnh: ') + lenh[:80])
+            if args.get('background'):
+                ket = await asyncio.to_thread(
+                    coding_terminal.chay_nen,
+                    lenh,
+                    _sid_coding,
+                    _goc_lv,
+                    str(args.get('workdir') or ''),
+                    str(vault_root or ''),
+                    _chat_id(),
+                )
             else:
-                ket = await asyncio.to_thread(coding_terminal.chay, lenh, _sid_coding, _goc_lv,
-                                              args.get("timeout"), str(args.get("workdir") or ""),
-                                              str(vault_root or ""), _chat_id())
+                ket = await asyncio.to_thread(
+                    coding_terminal.chay,
+                    lenh,
+                    _sid_coding,
+                    _goc_lv,
+                    args.get('timeout'),
+                    str(args.get('workdir') or ''),
+                    str(vault_root or ''),
+                    _chat_id(),
+                )
             _nhat_ky(lenh, ket, nguy)
-            if not ket.startswith("ERROR"):
+            if not ket.startswith('ERROR'):
                 _da_doi()
-            return ket + (f"\n{canh_bao}" if canh_bao else "")
+            return ket + (f'\n{canh_bao}' if canh_bao else '')
 
         async def _process(args):
             args = args or {}
-            return await asyncio.to_thread(coding_terminal.quan_ly, str(args.get("action") or "list"),
-                                           _sid_coding, str(args.get("process_id") or ""),
-                                           args.get("offset") or 0, args.get("limit") or 0,
-                                           args.get("timeout") or 0)
+            return await asyncio.to_thread(
+                coding_terminal.quan_ly,
+                str(args.get('action') or 'list'),
+                _sid_coding,
+                str(args.get('process_id') or ''),
+                args.get('offset') or 0,
+                args.get('limit') or 0,
+                args.get('timeout') or 0,
+            )
 
-        add("naota_terminal",
-            "Terminal thật (bash) trong thư mục làm việc của phiên: pipe, &&, cd đều được, nhớ thư mục "
-            "và biến export giữa các lệnh. Dev server hay lệnh chạy mãi thì background=true rồi xem bằng "
-            "naota_process. timeout mặc định 180 giây, tối đa 600 (xin lâu hơn thì tự chạy nền). workdir: "
-            "thư mục con chỉ cho lệnh này. Trước lệnh thay đổi file Naota tự tạo mốc khôi phục.",
-            {"command": {"type": "string"}, "background": {"type": "boolean"},
-             "timeout": {"type": "number"}, "workdir": {"type": "string"}},
-            ["command"], _terminal, effect="full")
-        add("naota_process",
-            "Quản lý tiến trình nền do naota_terminal bật: action=list | poll (trạng thái + vài dòng cuối) | "
-            "log (offset/limit dòng, mặc định 200 dòng cuối) | wait (chờ tới timeout giây, tối đa 600) | kill.",
-            {"action": {"type": "string", "enum": ["list", "poll", "log", "wait", "kill"]},
-             "process_id": {"type": "string"}, "offset": {"type": "integer"},
-             "limit": {"type": "integer"}, "timeout": {"type": "number"}},
-            ["action"], _process, effect="full")
+        add(
+            'naota_terminal',
+            'Terminal thật (bash) trong thư mục làm việc của phiên: pipe, &&, cd đều được, nhớ thư mục '
+            'và biến export giữa các lệnh. Dev server hay lệnh chạy mãi thì background=true rồi xem bằng '
+            'naota_process. timeout mặc định 180 giây, tối đa 600 (xin lâu hơn thì tự chạy nền). workdir: '
+            'thư mục con chỉ cho lệnh này. Trước lệnh thay đổi file Naota tự tạo mốc khôi phục.',
+            {
+                'command': {'type': 'string'},
+                'background': {'type': 'boolean'},
+                'timeout': {'type': 'number'},
+                'workdir': {'type': 'string'},
+            },
+            ['command'],
+            _terminal,
+            effect='full',
+        )
+        add(
+            'naota_process',
+            'Quản lý tiến trình nền do naota_terminal bật: action=list | poll (trạng thái + vài dòng cuối) | '
+            'log (offset/limit dòng, mặc định 200 dòng cuối) | wait (chờ tới timeout giây, tối đa 600) | kill.',
+            {
+                'action': {'type': 'string', 'enum': ['list', 'poll', 'log', 'wait', 'kill']},
+                'process_id': {'type': 'string'},
+                'offset': {'type': 'integer'},
+                'limit': {'type': 'integer'},
+                'timeout': {'type': 'number'},
+            },
+            ['action'],
+            _process,
+            effect='full',
+        )
 
     return tools, route
 
@@ -1694,9 +2085,9 @@ async def _async_const(v):
 # không thể gọi thẳng tool pool → buộc qua run (protocol tự ép).
 # Kế hoạch gốc: ke-hoach-ket-noi-hub mục 3.3 ("lazy tools", để sau).
 # ============================================================
-_LAZY_SEARCH = "naota_search_tools"
-_LAZY_RUN = "naota_run_tool"
-_WORD_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)   # từ khoá ≥2 ký tự (giữ Unicode/tiếng Việt)
+_LAZY_SEARCH = 'naota_search_tools'
+_LAZY_RUN = 'naota_run_tool'
+_WORD_RE = re.compile(r'[^\W_]{2,}', re.UNICODE)  # từ khoá ≥2 ký tự (giữ Unicode/tiếng Việt)
 
 # Nhóm tool HẠT NHÂN: luôn hiện thẳng, không bao giờ vào tầng lazy.
 #
@@ -1714,33 +2105,35 @@ _WORD_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)   # từ khoá ≥2 ký tự (g
 # số hạng lớn theo N. Cho nó vào pool thì danh sách chỉ vào ngữ cảnh khi model tìm thứ khớp
 # một skill, mà _rank_tools đọc description nên tìm "viết email" vẫn trúng nó như thường.
 # naota_connections cũng vậy: đó là tool dùng khi bí, không phải mọi lượt.
-CORE_TOOL_FNS = frozenset({
-    "naota_read_file",
-    "naota_list_dir",
-    "naota_write_file",
-    # Chỉ tồn tại trong phiên có thư mục làm việc, và ở đó thì gần như lượt nào cũng cần.
-    # Schema nhỏ và cố định, nên đủ tiêu chí hạt nhân. Bắt model đi tìm nó trước khi dùng là
-    # đốt thêm một vòng web, đúng cái hệ số 2 của tầng lazy mà engine Web phải tránh.
-    "naota_run_command",
-    # Chỉ tồn tại ở mức Toàn quyền của phiên Coding, và ở đó lượt nào cũng dùng.
-    "naota_terminal",
-    "naota_process",
-})
+CORE_TOOL_FNS = frozenset(
+    {
+        'naota_read_file',
+        'naota_list_dir',
+        'naota_write_file',
+        # Chỉ tồn tại trong phiên có thư mục làm việc, và ở đó thì gần như lượt nào cũng cần.
+        # Schema nhỏ và cố định, nên đủ tiêu chí hạt nhân. Bắt model đi tìm nó trước khi dùng là
+        # đốt thêm một vòng web, đúng cái hệ số 2 của tầng lazy mà engine Web phải tránh.
+        'naota_run_command',
+        # Chỉ tồn tại ở mức Toàn quyền của phiên Coding, và ở đó lượt nào cũng dùng.
+        'naota_terminal',
+        'naota_process',
+    }
+)
 
 # hạt nhân CHỈ TRONG PHIÊN CODING. Ở đó gần như lượt nào cũng sửa và tìm code, bắt model
 # đi tìm tool trước là đốt thêm một vòng. Ở chat thường chúng vẫn có, nhưng nằm trong pool như
 # mọi tool khác: hai schema này cộng lại gần 1.000 ký tự, và trần CORE_TOOLS_MAX_CHARS của
 # test_prompt_budget (gói Groq miễn phí) không chừa chỗ cho chúng ở MỌI lượt chat.
 # Route của chúng mang cờ `hat_nhan` khi dựng cho một phiên Coding; `_apply_lazy` đọc cờ đó.
-CORE_CODING_FNS = frozenset({"naota_edit_file", "naota_search_files"})
+CORE_CODING_FNS = frozenset({'naota_edit_file', 'naota_search_files'})
 
 # Mô tả nhóm tool nội bộ cho thực đơn lazy. Builtin/plugin không có connector trong
 # mcp_catalog nên không tự có mô tả; thiếu dòng này thì model chỉ thấy "naota (naota, N tool)".
 _LOCAL_GROUP_DESC = {
     # Cut at 70 characters in the menu. Names what the prompt promises (Kanban work, reminders, team chats) so a
     # model looking for naota_team knows it sits here and searches, instead of saying it has too many tools.
-    "naota": "việc nền, lịch nhắc, nhóm chat, trợ lý, skill của brain, tiện ích",
-    "plugin": "tool do plugin cài thêm",
+    'naota': 'việc nền, lịch nhắc, nhóm chat, trợ lý, skill của brain, tiện ích',
+    'plugin': 'tool do plugin cài thêm',
 }
 
 
@@ -1748,7 +2141,7 @@ def _lazy_config():
     """(mode, threshold, top_k) từ settings mcp.*. mode: 'auto' | True | False.
     Đọc lỗi → mặc định an toàn ('auto', 40, 8)."""
     try:
-        m = config.read_settings().get("mcp") or {}
+        m = config.read_settings().get('mcp') or {}
     except Exception:
         m = {}
 
@@ -1758,7 +2151,11 @@ def _lazy_config():
         except (TypeError, ValueError):
             return d
 
-    return m.get("lazy_tools", "auto"), _int(m.get("lazy_threshold"), 40), min(50, _int(m.get("lazy_top_k"), 8))
+    return (
+        m.get('lazy_tools', 'auto'),
+        _int(m.get('lazy_threshold'), 40),
+        min(50, _int(m.get('lazy_top_k'), 8)),
+    )
 
 
 def _lazy_char_budget():
@@ -1773,8 +2170,8 @@ def _lazy_char_budget():
     Mặc định 6000 ký tự (~1.7k token): đủ chỗ cho một bộ tool vừa phải mà vẫn còn xa hạn
     mức của model bị siết nhất."""
     try:
-        m = config.read_settings().get("mcp") or {}
-        v = int(m.get("lazy_char_budget", 6000))
+        m = config.read_settings().get('mcp') or {}
+        v = int(m.get('lazy_char_budget', 6000))
         return max(500, v)
     except (TypeError, ValueError, AttributeError):
         return 6000
@@ -1797,9 +2194,9 @@ def _lazy_on(pool_n, pool_chars=0):
     pool_chars=0 (mặc định) thì chỉ xét số lượng - giữ nguyên hành vi cho caller cũ."""
     mode, thr, _ = _lazy_config()
     s = str(mode).strip().lower()
-    if mode is True or s in ("true", "on", "1", "always"):
+    if mode is True or s in ('true', 'on', '1', 'always'):
         return True
-    if mode is False or s in ("false", "off", "0", "never"):
+    if mode is False or s in ('false', 'off', '0', 'never'):
         return False
     return pool_n > thr or pool_chars > _lazy_char_budget()
 
@@ -1811,37 +2208,35 @@ def _connector_menu(pool, ambient=None):
     tưởng chỉ có nguồn của hub."""
     seen = {}
     for t in pool:
-        ns = t.get("namespace") or t.get("server") or "?"
+        ns = t.get('namespace') or t.get('server') or '?'
         if ns not in seen:
-            con = mcp_catalog.get(t.get("connector_id")) or {}
-            desc = (con.get("description") or con.get("name") or "").strip()
+            con = mcp_catalog.get(t.get('connector_id')) or {}
+            desc = (con.get('description') or con.get('name') or '').strip()
             # Plugin không có connector trong catalog nên tự mang theo mô tả của manifest
             # (`group_desc`, do plugins_host gắn). Không đọc nó thì mọi plugin hiện trơ là
             # "<slug> (<tên>, N tool)" và model vẫn phải đoán bên trong có gì.
             if not desc:
-                desc = str(t.get("group_desc") or "").strip()
+                desc = str(t.get('group_desc') or '').strip()
             if not desc and ns in _LOCAL_GROUP_DESC:
                 # Nhóm nội bộ (builtin/plugin) không có connector trong catalog nên trước đây
                 # hiện trơ là "naota (naota, N tool)" - model không đoán được skill nằm trong
                 # đó mà tìm. Nêu rõ có gì thì nó mới biết đường gọi search.
                 desc = _LOCAL_GROUP_DESC[ns]
-            seen[ns] = {"label": t.get("label") or con.get("name") or ns,
-                        "desc": desc, "n": 0}
-        seen[ns]["n"] += 1
+            seen[ns] = {'label': t.get('label') or con.get('name') or ns, 'desc': desc, 'n': 0}
+        seen[ns]['n'] += 1
     parts = []
     gw_apps = _gateway_apps(pool)
     for ns, v in seen.items():
-        d = (": " + v["desc"][:70]) if v["desc"] else ""
+        d = (': ' + v['desc'][:70]) if v['desc'] else ''
         apps = gw_apps.get(ns)
         if apps:
             # A gateway's few meta tools say nothing of the hundreds behind them: name the apps the account has
             # connected, so the model knows "gmail" is reachable before it searches at all.
-            d += " [cổng tới app đã nối: " + ", ".join(apps[:15]) + "]"
+            d += ' [cổng tới app đã nối: ' + ', '.join(apps[:15]) + ']'
         parts.append(f"{ns} ({v['label']}, {v['n']} tool){d}")
-    for s in (ambient or []):
-        parts.append(f"{_amb_tools(s)} ({s['name']}, {_amb_where(s)} - "
-                     "tool native, gọi thẳng)")
-    return "; ".join(parts)
+    for s in ambient or []:
+        parts.append(f"{_amb_tools(s)} ({s['name']}, {_amb_where(s)} - " "tool native, gọi thẳng)")
+    return '; '.join(parts)
 
 
 def _gateway_apps(pool):
@@ -1849,15 +2244,15 @@ def _gateway_apps(pool):
     search tool description. Sources that are not gateways are absent."""
     by_ns = {}
     for t in pool:
-        by_ns.setdefault(t.get("namespace") or t.get("server") or "?", []).append(t)
+        by_ns.setdefault(t.get('namespace') or t.get('server') or '?', []).append(t)
     out = {}
     for ns, tools in by_ns.items():
         try:
             gw = tool_finder.gateway_info(tools)
         except Exception:
             gw = None
-        if gw and gw["connected"]:
-            out[ns] = gw["connected"]
+        if gw and gw['connected']:
+            out[ns] = gw['connected']
     return out
 
 
@@ -1867,28 +2262,38 @@ def _gateway_guide(via, pool):
     already in the hits, is the guide."""
     out = []
     for v in via:
-        t = v["tool"]
-        con = mcp_catalog.get(t.get("connector_id")) or {}
-        g = con.get("gateway") or {}
-        ns = v["ns"]
-        pre = str(t.get("fn") or "")[: -len(str(t.get("name") or ""))] if t.get("name") else ""
-        apps = ", ".join(v["apps"])
-        item = {"cong": str(t.get("label") or ns), "ung_dung": v["apps"],
-                "tim_tool_an": t.get("fn")}
-        if v["connected"]:
-            item["da_noi"] = v["connected"]
-        steps = [f"Tool của {apps} KHÔNG nằm trong danh sách Naota: chúng ẩn sau cổng {item['cong']}. "
-                 f"Bước 1: {_LAZY_RUN}(name='{t.get('fn')}', args="
-                 + json.dumps(g.get("search_args") or {"query": "<việc cần làm>"}, ensure_ascii=False) + ")."]
-        if g.get("execute_tool"):
-            steps.append(f"Bước 2: chạy tool tìm được bằng {_LAZY_RUN}(name='{pre}{g['execute_tool']}', "
-                         "args=...) đúng theo schema nó trả về.")
-        if g.get("note"):
-            steps.append(str(g["note"]))
-        if not v["named"]:
-            steps.append("Chỉ là gợi ý: người dùng chưa nêu tên app. Nếu một tool ở trên đã làm đúng việc thì "
-                         "dùng nó.")
-        item["cach_goi"] = " ".join(steps)
+        t = v['tool']
+        con = mcp_catalog.get(t.get('connector_id')) or {}
+        g = con.get('gateway') or {}
+        ns = v['ns']
+        pre = str(t.get('fn') or '')[: -len(str(t.get('name') or ''))] if t.get('name') else ''
+        apps = ', '.join(v['apps'])
+        item = {
+            'cong': str(t.get('label') or ns),
+            'ung_dung': v['apps'],
+            'tim_tool_an': t.get('fn'),
+        }
+        if v['connected']:
+            item['da_noi'] = v['connected']
+        steps = [
+            f"Tool của {apps} KHÔNG nằm trong danh sách Naota: chúng ẩn sau cổng {item['cong']}. "
+            f"Bước 1: {_LAZY_RUN}(name='{t.get('fn')}', args="
+            + json.dumps(g.get('search_args') or {'query': '<việc cần làm>'}, ensure_ascii=False)
+            + ').'
+        ]
+        if g.get('execute_tool'):
+            steps.append(
+                f"Bước 2: chạy tool tìm được bằng {_LAZY_RUN}(name='{pre}{g['execute_tool']}', "
+                "args=...) đúng theo schema nó trả về."
+            )
+        if g.get('note'):
+            steps.append(str(g['note']))
+        if not v['named']:
+            steps.append(
+                'Chỉ là gợi ý: người dùng chưa nêu tên app. Nếu một tool ở trên đã làm đúng việc thì '
+                'dùng nó.'
+            )
+        item['cach_goi'] = ' '.join(steps)
         out.append(item)
     return out
 
@@ -1899,12 +2304,15 @@ def _source_descs(pool):
     speak English."""
     out = {}
     for t in pool:
-        ns = t.get("namespace") or t.get("server") or "?"
+        ns = t.get('namespace') or t.get('server') or '?'
         if ns in out:
             continue
-        con = mcp_catalog.get(t.get("connector_id")) or {}
-        out[ns] = (str(con.get("description") or "").strip() or str(t.get("group_desc") or "").strip()
-                   or _LOCAL_GROUP_DESC.get(ns, ""))
+        con = mcp_catalog.get(t.get('connector_id')) or {}
+        out[ns] = (
+            str(con.get('description') or '').strip()
+            or str(t.get('group_desc') or '').strip()
+            or _LOCAL_GROUP_DESC.get(ns, '')
+        )
     return out
 
 
@@ -1916,9 +2324,9 @@ def _rank_tools(pool, query, top_k, index=None):
     brain; see tool_finder's docstring for why."""
     idx = index or tool_finder.Index(pool, _source_descs(pool))
     res = idx.search(query)
-    if res["browse"]:
+    if res['browse']:
         return []
-    return [t for t, _s in res["hits"][:top_k]]
+    return [t for t, _s in res['hits'][:top_k]]
 
 
 def _hidden_hint(hidden, only_ns=None):
@@ -1928,18 +2336,21 @@ def _hidden_hint(hidden, only_ns=None):
     Đây là mảnh thông tin cứu model khỏi kết luận sai "nguồn này không tạo được": tool có thật,
     chỉ là mức quyền của kết nối đang che nó."""
     if not hidden:
-        return ""
+        return ''
     parts = []
     for h in hidden.values():
-        names = sorted(h.get("tools") or [])
-        if not names or (only_ns is not None and h.get("ns") not in only_ns):
+        names = sorted(h.get('tools') or [])
+        if not names or (only_ns is not None and h.get('ns') not in only_ns):
             continue
-        parts.append(f"{h.get('ns') or '?'} (mức {h.get('perm')}): " + ", ".join(names[:8]))
+        parts.append(f"{h.get('ns') or '?'} (mức {h.get('perm')}): " + ', '.join(names[:8]))
     if not parts:
-        return ""
-    return ("Đang bị mức quyền của kết nối ẩn khỏi danh sách - " + "; ".join(parts)
-            + ". Các tool này CÓ THẬT: bảo user nâng mức quyền ở trang Kết nối rồi làm lại, "
-              "ĐỪNG kết luận là nguồn không làm được hay kết nối hỏng.")
+        return ''
+    return (
+        'Đang bị mức quyền của kết nối ẩn khỏi danh sách - '
+        + '; '.join(parts)
+        + '. Các tool này CÓ THẬT: bảo user nâng mức quyền ở trang Kết nối rồi làm lại, '
+        'ĐỪNG kết luận là nguồn không làm được hay kết nối hỏng.'
+    )
 
 
 # Kết quả tìm tool (chế độ lazy): mấy kết quả đầu giữ mô tả đầy đủ, còn lại cắt gọn.
@@ -1952,11 +2363,21 @@ _SEARCH_SKILLS = 3
 
 def _skills_payload(hits) -> dict:
     """The skills part of a tool search answer: instructions to load, not tools to run."""
-    return {"skills": [{"name": h["slug"], "group": h.get("group") or "", "description": h.get("description") or ""}
-                       for h in hits],
-            "skills_note": ("Skills are instructions, not tools: load one with naota_use_skill(name=<name>) "
-                            f"(through {_LAZY_RUN} when naota_use_skill is not among your tools) and follow it, "
-                            "only if it fits the request.")}
+    return {
+        'skills': [
+            {
+                'name': h['slug'],
+                'group': h.get('group') or '',
+                'description': h.get('description') or '',
+            }
+            for h in hits
+        ],
+        'skills_note': (
+            'Skills are instructions, not tools: load one with naota_use_skill(name=<name>) '
+            f'(through {_LAZY_RUN} when naota_use_skill is not among your tools) and follow it, '
+            'only if it fits the request.'
+        ),
+    }
 
 
 # Whole answer of one tool search, in characters. Hits are listed in full (description + schema) while they fit;
@@ -1974,22 +2395,36 @@ _MO_TA_LIET_KE = 90
 def _tool_chars(t) -> int:
     """Characters one tool costs when it is shown directly: its name, description and schema."""
     try:
-        return (len(str(t.get("fn") or "")) + len(str(t.get("description") or ""))
-                + len(json.dumps(t.get("schema") or {}, ensure_ascii=False)))
+        return (
+            len(str(t.get('fn') or ''))
+            + len(str(t.get('description') or ''))
+            + len(json.dumps(t.get('schema') or {}, ensure_ascii=False))
+        )
     except (TypeError, ValueError):
         return 0
 
 
 def _counted(call, pins_key, fn, size):
     """A pinned tool's call, counted: it keeps its place only while it is really called (tool_pins)."""
+
     async def _call(args):
         tool_pins.note_run(pins_key, fn, size, direct=True)
         return await call(args)
+
     return _call
 
 
-def _lazy_tools_and_route(visible_tools, visible_route, pool, full_route, top_k, ambient=None,
-                          hidden=None, pins_key="", scope=""):
+def _lazy_tools_and_route(
+    visible_tools,
+    visible_route,
+    pool,
+    full_route,
+    top_k,
+    ambient=None,
+    hidden=None,
+    pins_key='',
+    scope='',
+):
     """Dựng (tools_spec, route) chế độ lazy: builtins/plugin hiện trực tiếp + 2 meta-tool.
     _search đóng gói `pool` (full tools_spec để xếp hạng); _run đóng gói `full_route` (dispatch
     qua call_route → giữ nguyên _guard quyền/audit/rate-limit).
@@ -1997,7 +2432,7 @@ def _lazy_tools_and_route(visible_tools, visible_route, pool, full_route, top_k,
     (chúng KHÔNG nằm trong pool nên _run không gọi được; phải gọi thẳng)."""
     ambient = ambient or []
     menu = _connector_menu(pool, ambient)
-    by_fn = {t.get("fn"): t for t in pool} if pins_key else {}
+    by_fn = {t.get('fn'): t for t in pool} if pins_key else {}
 
     index_box = []
 
@@ -2008,65 +2443,75 @@ def _lazy_tools_and_route(visible_tools, visible_route, pool, full_route, top_k,
         return index_box[0]
 
     def _src(t):
-        return str(t.get("label") or t.get("namespace") or "")
+        return str(t.get('label') or t.get('namespace') or '')
 
     def _also(group):
         # The same tool in other accounts of the same kind (three POS shops, three Zalo accounts): named once
         # under the first, so the list has room for the second and third tool the request needs.
-        return [{"name": t.get("fn"), "source": _src(t)} for t in group[1:]]
+        return [{'name': t.get('fn'), 'source': _src(t)} for t in group[1:]]
 
     async def _search(args):
-        q = (args or {}).get("query") or ""
+        q = (args or {}).get('query') or ''
         if pins_key:
             tool_pins.note_search(pins_key)
         res = _index().search(q)
         amb = _match_ambient(ambient, q)
-        hits = res["hits"]
-        via = res.get("via") or []
+        hits = res['hits']
+        via = res.get('via') or []
         # Skills answer the same search, each by its WHOLE description (skill_finder). A skill used to
         # be found here only through naota_use_skill's own description, a list cut at 150 characters a skill.
         skill_hits = []
-        if scope and "naota_use_skill" in full_route and str(q).strip():
+        if scope and 'naota_use_skill' in full_route and str(q).strip():
             # The suggestion bar, not the looser one of an explicit skill search: this search is usually for a tool.
-            skill_hits = await asyncio.to_thread(skill_finder.search, scope, str(q), _SEARCH_SKILLS, "",
-                                                 skill_finder.SUGGEST_MIN_UNITS)
+            skill_hits = await asyncio.to_thread(
+                skill_finder.search,
+                scope,
+                str(q),
+                _SEARCH_SKILLS,
+                '',
+                skill_finder.SUGGEST_MIN_UNITS,
+            )
         if not hits and not amb and not via and skill_hits:
             return json.dumps(_skills_payload(skill_hits), ensure_ascii=False)
         if not hits and not amb and not via:
             hint = _hidden_hint(hidden)
-            return ("Không thấy tool khớp. Nguồn đang đấu: " + (menu or "(chưa có nguồn nào)")
-                    + f". Gọi lại {_LAZY_SEARCH} với TÊN NGUỒN (liệt kê mọi tool của nguồn đó) hoặc mô tả việc "
-                      "bằng từ khác, tiếng Việt hay tiếng Anh đều được."
-                    + (" " + hint if hint else ""))
+            return (
+                'Không thấy tool khớp. Nguồn đang đấu: '
+                + (menu or '(chưa có nguồn nào)')
+                + f'. Gọi lại {_LAZY_SEARCH} với TÊN NGUỒN (liệt kê mọi tool của nguồn đó) hoặc mô tả việc '
+                'bằng từ khác, tiếng Việt hay tiếng Anh đều được.' + (' ' + hint if hint else '')
+            )
         payload = {}
         if via:
             # Before the hits: when the app lives behind a gateway, this is the answer, not the hits below it.
-            payload["qua_cong"] = _gateway_guide(via, pool)
-        hint = _hidden_hint(hidden, {t.get("namespace") for t, _s in hits})
+            payload['qua_cong'] = _gateway_guide(via, pool)
+        hint = _hidden_hint(hidden, {t.get('namespace') for t, _s in hits})
         if hint:
-            payload["luu_y_quyen"] = hint
-        if res["browse"]:
+            payload['luu_y_quyen'] = hint
+        if res['browse']:
             # The request named a source and nothing to do with it: list what that source has, by name, so
             # the next search (or the run) can ask for the exact one.
             labels = sorted({_src(t) for t, _s in hits})
             listing, used = [], 0
             for group in tool_finder.group_hits(hits):
                 t = group[0]
-                d = " ".join(str(t.get("description") or "").split())
-                item = {"name": t.get("fn"), "description": d[:_MO_TA_LIET_KE]}
+                d = ' '.join(str(t.get('description') or '').split())
+                item = {'name': t.get('fn'), 'description': d[:_MO_TA_LIET_KE]}
                 if len(group) > 1:
-                    item["same_tool_in"] = _also(group)
+                    item['same_tool_in'] = _also(group)
                 size = len(json.dumps(item, ensure_ascii=False))
                 if used + size > _SEARCH_BUDGET_CHARS:
-                    item = {"name": t.get("fn")}
-                    size = len(t.get("fn") or "") + 12
+                    item = {'name': t.get('fn')}
+                    size = len(t.get('fn') or '') + 12
                     if used + size > _SEARCH_BUDGET_CHARS + 1500:
                         break
                 listing.append(item)
                 used += size
-            payload["source_tools"] = listing
-            payload["source_note"] = (f"Mọi tool của {', '.join(labels)} ({len(listing)}/{len(hits)} nhóm). Gọi "
-                                      f"{_LAZY_SEARCH} với đúng tên một tool để lấy tham số của nó.")
+            payload['source_tools'] = listing
+            payload['source_note'] = (
+                f"Mọi tool của {', '.join(labels)} ({len(listing)}/{len(hits)} nhóm). Gọi "
+                f"{_LAZY_SEARCH} với đúng tên một tool để lấy tham số của nó."
+            )
         elif hits:
             # Mô tả ĐẦY ĐỦ cho vài kết quả đầu, gọn cho phần còn lại. Cắt đồng loạt 400 ký tự
             # từng nuốt mất thông tin sống còn: mô tả COMPOSIO_SEARCH_TOOLS ghi "User has
@@ -2074,82 +2519,111 @@ def _lazy_tools_and_route(visible_tools, visible_route, pool, full_route, top_k,
             # model không bao giờ biết người dùng đã nối những app nào.
             full, brief, used = [], [], 0
             groups = tool_finder.group_hits(hits)
-            for i, group in enumerate(groups[:top_k + _THEM_GON]):
+            for i, group in enumerate(groups[: top_k + _THEM_GON]):
                 t = group[0]
-                item = {"name": t.get("fn"), "source": _src(t),
-                        "description": (t.get("description") or "")[
-                            :(_MO_TA_DAY_DU if i < _SO_KQ_DAY_DU else _MO_TA_GON)],
-                        "schema": t.get("schema") or {"type": "object", "properties": {}}}
+                item = {
+                    'name': t.get('fn'),
+                    'source': _src(t),
+                    'description': (t.get('description') or '')[
+                        : (_MO_TA_DAY_DU if i < _SO_KQ_DAY_DU else _MO_TA_GON)
+                    ],
+                    'schema': t.get('schema') or {'type': 'object', 'properties': {}},
+                }
                 if len(group) > 1:
-                    item["same_tool_in"] = _also(group)
+                    item['same_tool_in'] = _also(group)
                 size = len(json.dumps(item, ensure_ascii=False))
                 if full and (brief or i >= top_k or used + size > _SEARCH_BUDGET_CHARS):
-                    b = {"name": t.get("fn"), "source": _src(t),
-                         "description": " ".join(str(t.get("description") or "").split())[:_MO_TA_TEN]}
+                    b = {
+                        'name': t.get('fn'),
+                        'source': _src(t),
+                        'description': ' '.join(str(t.get('description') or '').split())[
+                            :_MO_TA_TEN
+                        ],
+                    }
                     if len(group) > 1:
-                        b["same_tool_in"] = _also(group)
+                        b['same_tool_in'] = _also(group)
                     brief.append(b)
                     continue
                 full.append(item)
                 used += size
-            payload["tools"] = full
+            payload['tools'] = full
             if brief:
-                payload["more_tools"] = brief
-                payload["more_tools_note"] = (f"Also match, listed without their arguments. Call {_LAZY_SEARCH} "
-                                              "with the exact name to get the schema of one.")
-            rest = tool_finder.group_hits(res.get("rest") or [])
-            shown = {g[0].get("fn") for g in groups[:len(full) + len(brief)]}
-            rest = [g for g in rest if g[0].get("fn") not in shown]
+                payload['more_tools'] = brief
+                payload['more_tools_note'] = (
+                    f'Also match, listed without their arguments. Call {_LAZY_SEARCH} '
+                    'with the exact name to get the schema of one.'
+                )
+            rest = tool_finder.group_hits(res.get('rest') or [])
+            shown = {g[0].get('fn') for g in groups[: len(full) + len(brief)]}
+            rest = [g for g in rest if g[0].get('fn') not in shown]
             if rest:
                 # The request named a small source: the rest of it, one short line each, so a tool the words
                 # missed is still one exact-name search away.
-                payload["rest_of_source"] = [
-                    {"name": g[0].get("fn"),
-                     "description": " ".join(str(g[0].get("description") or "").split())[:_MO_TA_LIET_KE]}
-                    for g in rest]
-            if res["other"]:
-                payload["other_sources"] = [
-                    {"name": t.get("fn"), "source": _src(t),
-                     "description": " ".join(str(t.get("description") or "").split())[:_MO_TA_TEN]}
-                    for t, _s in res["other"]]
-            if any(len(g) > 1 for g in groups[:len(full) + len(brief)]):
-                payload["tai_khoan"] = ("Tool có same_tool_in tồn tại ở nhiều tài khoản/nguồn cùng loại. Chọn "
-                                        "đúng tài khoản người dùng nói tới; chưa rõ thì hỏi lại, đừng đoán.")
-            payload["goi_the_nao"] = (f"Gọi tool bằng {_LAZY_RUN}(name=<name>, args={{...}}). "
-                                     "Nếu cổng làm mất khoá trong args, dùng args_json là chuỗi JSON object thay args.")
+                payload['rest_of_source'] = [
+                    {
+                        'name': g[0].get('fn'),
+                        'description': ' '.join(str(g[0].get('description') or '').split())[
+                            :_MO_TA_LIET_KE
+                        ],
+                    }
+                    for g in rest
+                ]
+            if res['other']:
+                payload['other_sources'] = [
+                    {
+                        'name': t.get('fn'),
+                        'source': _src(t),
+                        'description': ' '.join(str(t.get('description') or '').split())[
+                            :_MO_TA_TEN
+                        ],
+                    }
+                    for t, _s in res['other']
+                ]
+            if any(len(g) > 1 for g in groups[: len(full) + len(brief)]):
+                payload['tai_khoan'] = (
+                    'Tool có same_tool_in tồn tại ở nhiều tài khoản/nguồn cùng loại. Chọn '
+                    'đúng tài khoản người dùng nói tới; chưa rõ thì hỏi lại, đừng đoán.'
+                )
+            payload['goi_the_nao'] = (
+                f'Gọi tool bằng {_LAZY_RUN}(name=<name>, args={{...}}). '
+                'Nếu cổng làm mất khoá trong args, dùng args_json là chuỗi JSON object thay args.'
+            )
         for src, (_where, key, missing) in _AMB_SOURCES.items():
             # The engine's own connectors (Claude account, or the CLI's own config): their native tools are already
             # in the engine's tool list, called straight, never through the hub.
-            group = [s for s in amb if (s.get("source") or "claude") == src]
+            group = [s for s in amb if (s.get('source') or 'claude') == src]
             if group:
                 payload[key] = [
-                    {"connector": s["name"],
-                     "goi_the_nao": f"Tool native {_amb_tools(s)} đã có sẵn - GỌI THẲNG "
-                                    f"(KHÔNG qua {_LAZY_RUN}). Không thấy trong danh sách tool thì nguồn này "
-                                    + missing}
-                    for s in group]
+                    {
+                        'connector': s['name'],
+                        'goi_the_nao': f'Tool native {_amb_tools(s)} đã có sẵn - GỌI THẲNG '
+                        f'(KHÔNG qua {_LAZY_RUN}). Không thấy trong danh sách tool thì nguồn này '
+                        + missing,
+                    }
+                    for s in group
+                ]
         if skill_hits:
             payload.update(_skills_payload(skill_hits))
         return json.dumps(payload, ensure_ascii=False)
 
     async def _run(args):
-        name = str((args or {}).get("name") or "").strip()
-        targs = (args or {}).get("args")
-        encoded_args = (args or {}).get("args_json")
+        name = str((args or {}).get('name') or '').strip()
+        targs = (args or {}).get('args')
+        encoded_args = (args or {}).get('args_json')
         if encoded_args is not None:
             if not isinstance(encoded_args, str):
-                return "ERROR: args_json must be a JSON object encoded as a string."
+                return 'ERROR: args_json must be a JSON object encoded as a string.'
             if targs not in (None, {}):
-                return "ERROR: use either args or args_json, not both."
+                return 'ERROR: use either args or args_json, not both.'
             targs = encoded_args
-        if isinstance(targs, str):          # vài model gói args thành chuỗi JSON
+        if isinstance(targs, str):  # vài model gói args thành chuỗi JSON
             try:
                 targs = json.loads(targs)
             except (ValueError, TypeError):
-                return "ERROR: invalid JSON arguments; pass an object or args_json containing a JSON object."
+                return 'ERROR: invalid JSON arguments; pass an object or args_json containing a JSON object.'
         if not isinstance(targs, dict):
             if targs is not None:
-                return "ERROR: tool arguments must be a JSON object."
+                return 'ERROR: tool arguments must be a JSON object.'
             targs = {}
         if not name:
             return f"ERROR: thiếu 'name'. Dùng {_LAZY_SEARCH} để tìm tên tool trước."
@@ -2159,32 +2633,47 @@ def _lazy_tools_and_route(visible_tools, visible_route, pool, full_route, top_k,
             # A name without its source prefix ("zalo_get_history") or with a typo used to end here with
             # "search again". When exactly one tool of this list carries that name, it is the one meant;
             # otherwise name the candidates so the next call is the right one, not another search.
-            listed = {t.get("fn") for t in pool} | set(visible_route)
-            near = [f for f in tool_finder.suggest_names(name, [f for f in full_route if f in listed or not pool])
-                    if f not in (_LAZY_SEARCH, _LAZY_RUN)]
+            listed = {t.get('fn') for t in pool} | set(visible_route)
+            near = [
+                f
+                for f in tool_finder.suggest_names(
+                    name, [f for f in full_route if f in listed or not pool]
+                )
+                if f not in (_LAZY_SEARCH, _LAZY_RUN)
+            ]
             # Only auto-match a bare name without a namespace prefix; an explicit "ns__tool" must never
             # silently dispatch to another account or connector.
-            same_tail = ([] if "__" in name else
-                         [f for f in near if f.lower().split("__")[-1] == name.lower().split("__")[-1]])
+            same_tail = (
+                []
+                if '__' in name
+                else [f for f in near if f.lower().split('__')[-1] == name.lower().split('__')[-1]]
+            )
             if len(same_tail) == 1:
                 name = same_tail[0]
             else:
                 if near:
-                    src = {t.get("fn"): str(t.get("label") or t.get("namespace") or "") for t in pool}
-                    opts = "; ".join(f"{f}" + (f" ({src[f]})" if src.get(f) else "") for f in near)
-                    return (f"ERROR: không có tool '{name}'. Gần nhất: {opts}. Gọi lại {_LAZY_RUN} với đúng một "
-                            "tên ở trên (chọn đúng tài khoản người dùng nói tới).")
-                return (f"ERROR: không có tool '{name}'. Dùng {_LAZY_SEARCH} để lấy đúng tên "
-                        "(phải khớp y hệt kết quả tìm).")
+                    src = {
+                        t.get('fn'): str(t.get('label') or t.get('namespace') or '') for t in pool
+                    }
+                    opts = '; '.join(f'{f}' + (f' ({src[f]})' if src.get(f) else '') for f in near)
+                    return (
+                        f"ERROR: không có tool '{name}'. Gần nhất: {opts}. Gọi lại {_LAZY_RUN} với đúng một "
+                        'tên ở trên (chọn đúng tài khoản người dùng nói tới).'
+                    )
+                return (
+                    f"ERROR: không có tool '{name}'. Dùng {_LAZY_SEARCH} để lấy đúng tên "
+                    '(phải khớp y hệt kết quả tìm).'
+                )
         if name in by_fn:
             # One call that needed a search round first: the count that earns a tool its pin (tool_pins).
             tool_pins.note_run(pins_key, name, _tool_chars(by_fn[name]))
-        view = (args or {}).get("result_view")
+        view = (args or {}).get('result_view')
         if not view:
             return await mcp_client.call_route(full_route, name, targs)
         # An explicit view is cut from the WHOLE result, so the inner call runs unshaped; what the view leaves is
         # then shaped like any other result. Same permission/audit/plugin route, executed only once.
         from tool_result_view import project_result
+
         audience = tool_result_shaper.audience()
         with tool_result_shaper.raw_results():
             result = await mcp_client.call_route(full_route, name, targs)
@@ -2199,50 +2688,101 @@ def _lazy_tools_and_route(visible_tools, visible_route, pool, full_route, top_k,
                 if cut is not body:
                     projected = cut
         result = projected
-        if audience != "model":
+        if audience != 'model':
             return result
         with tool_result_shaper.for_model():
             return await asyncio.to_thread(_shape_view, result, name, scope)
 
     tools = list(visible_tools)
     route = dict(visible_route)
-    tools.append({"fn": _LAZY_SEARCH, "server": "naota", "name": _LAZY_SEARCH,
-                  "description": ("TÌM tool MCP theo NHU CẦU rồi mới nạp (tiết kiệm token: tool chỉ vào "
-                                  "ngữ cảnh khi cần). query = mô tả việc cần làm hoặc tên nguồn. Nguồn "
-                                  "đang đấu: " + (menu or "(chưa có nguồn nào)") + f". Kết quả trả tên + "
-                                  f"tham số tool để gọi tiếp qua {_LAZY_RUN}; nếu khớp nguồn tài khoản "
-                                  "Claude thì trả hướng dẫn gọi thẳng tool native mcp__<tên>__*."
-                                  + (SCOUT_HINT.format(run=_LAZY_RUN)
-                                     if any(t.get("fn") == scout.TOOL for t in pool) else "")
-                                  + (CODE_MODE_HINT.format(run=_LAZY_RUN)
-                                     if any(t.get("fn") == code_mode.TOOL for t in pool) else "")),
-                  "schema": {"type": "object", "properties": {
-                      "query": {"type": "string",
-                                "description": "Việc cần làm / nguồn / từ khoá, vd 'doanh thu POS hôm nay'"}},
-                      "required": ["query"]}})
-    tools.append({"fn": _LAZY_RUN, "server": "naota", "name": _LAZY_RUN,
-                  "description": (f"GỌI một tool MCP đã tìm được qua {_LAZY_SEARCH}. name = tên tool (đúng "
-                                  "y hệt kết quả tìm), args = tham số (object). Quyền/audit/giới hạn tần "
-                                  "suất áp y như gọi trực tiếp. Nếu backend làm mất khoá trong args, "
-                                  "dùng args_json là chuỗi JSON đầy đủ, ví dụ {\"op\":\"pending\"}."),
-                  "schema": {"type": "object", "properties": {
-                      "name": {"type": "string", "description": f"Tên tool lấy từ {_LAZY_SEARCH}"},
-                      "args": {"type": "object", "description": "Tham số tool (object)"},
-                      "args_json": {"type": "string", "description": "Tham số tool dưới dạng chuỗi JSON object; dùng thay args để giữ nguyên các khoá động, ví dụ {\"op\":\"pending\"}."},
-                      "result_view": {"type": "object", "description": "Optional explicit JSON view after execution. Keeps errors and source IDs. Does not cache or replay tools.",
-                          "properties": {"pointer": {"type": "string", "description": "JSON pointer, e.g. /data/tasks"},
-                              "fields": {"type": "array", "items": {"type": "string"}},
-                              "offset": {"type": "integer", "minimum": 0},
-                              "limit": {"type": "integer", "minimum": 1, "maximum": 200}},
-                          "additionalProperties": False}},
-                      "required": ["name"]}})
-    route[_LAZY_SEARCH] = {"call": _search}
-    route[_LAZY_RUN] = {"call": _run}
+    tools.append(
+        {
+            'fn': _LAZY_SEARCH,
+            'server': 'naota',
+            'name': _LAZY_SEARCH,
+            'description': (
+                'TÌM tool MCP theo NHU CẦU rồi mới nạp (tiết kiệm token: tool chỉ vào '
+                'ngữ cảnh khi cần). query = mô tả việc cần làm hoặc tên nguồn. Nguồn '
+                'đang đấu: ' + (menu or '(chưa có nguồn nào)') + f'. Kết quả trả tên + '
+                f'tham số tool để gọi tiếp qua {_LAZY_RUN}; nếu khớp nguồn tài khoản '
+                'Claude thì trả hướng dẫn gọi thẳng tool native mcp__<tên>__*.'
+                + (
+                    SCOUT_HINT.format(run=_LAZY_RUN)
+                    if any(t.get('fn') == scout.TOOL for t in pool)
+                    else ''
+                )
+                + (
+                    CODE_MODE_HINT.format(run=_LAZY_RUN)
+                    if any(t.get('fn') == code_mode.TOOL for t in pool)
+                    else ''
+                )
+            ),
+            'schema': {
+                'type': 'object',
+                'properties': {
+                    'query': {
+                        'type': 'string',
+                        'description': "Việc cần làm / nguồn / từ khoá, vd 'doanh thu POS hôm nay'",
+                    }
+                },
+                'required': ['query'],
+            },
+        }
+    )
+    tools.append(
+        {
+            'fn': _LAZY_RUN,
+            'server': 'naota',
+            'name': _LAZY_RUN,
+            'description': (
+                f'GỌI một tool MCP đã tìm được qua {_LAZY_SEARCH}. name = tên tool (đúng '
+                'y hệt kết quả tìm), args = tham số (object). Quyền/audit/giới hạn tần '
+                'suất áp y như gọi trực tiếp. Nếu backend làm mất khoá trong args, '
+                'dùng args_json là chuỗi JSON đầy đủ, ví dụ {"op":"pending"}.'
+            ),
+            'schema': {
+                'type': 'object',
+                'properties': {
+                    'name': {'type': 'string', 'description': f'Tên tool lấy từ {_LAZY_SEARCH}'},
+                    'args': {'type': 'object', 'description': 'Tham số tool (object)'},
+                    'args_json': {
+                        'type': 'string',
+                        'description': 'Tham số tool dưới dạng chuỗi JSON object; dùng thay args để giữ nguyên các khoá động, ví dụ {"op":"pending"}.',
+                    },
+                    'result_view': {
+                        'type': 'object',
+                        'description': 'Optional explicit JSON view after execution. Keeps errors and source IDs. Does not cache or replay tools.',
+                        'properties': {
+                            'pointer': {
+                                'type': 'string',
+                                'description': 'JSON pointer, e.g. /data/tasks',
+                            },
+                            'fields': {'type': 'array', 'items': {'type': 'string'}},
+                            'offset': {'type': 'integer', 'minimum': 0},
+                            'limit': {'type': 'integer', 'minimum': 1, 'maximum': 200},
+                        },
+                        'additionalProperties': False,
+                    },
+                },
+                'required': ['name'],
+            },
+        }
+    )
+    route[_LAZY_SEARCH] = {'call': _search}
+    route[_LAZY_RUN] = {'call': _run}
     return tools, route
 
 
-def _apply_lazy(tools_spec, route, include_ambient=False, hidden=None, force=False, pins_key="", pins=(),
-                scope=""):
+def _apply_lazy(
+    tools_spec,
+    route,
+    include_ambient=False,
+    hidden=None,
+    force=False,
+    pins_key='',
+    pins=(),
+    scope='',
+):
     """Nếu bật lazy: giấu tool sau meta-tool search/run; không bật → trả nguyên.
     Pool = MỌI tool trừ nhóm hạt nhân CORE_TOOL_FNS - gồm cả builtin và plugin, không riêng
     tool MCP. Xem chú thích ở CORE_TOOL_FNS về lý do không suy pool ra từ 'conn'.
@@ -2251,19 +2791,22 @@ def _apply_lazy(tools_spec, route, include_ambient=False, hidden=None, force=Fal
     pins_key, pins (tool_pins): the brain's counter and the tools it calls most. A pinned tool is shown directly,
     after the core tools, so the model calls it without a search round; it stays in the pool too, so a search
     still finds it. A pin that this permission level or this pool does not hold is simply not shown."""
-    pool = [t for t in tools_spec if t["fn"] not in CORE_TOOL_FNS
-            and not (route.get(t["fn"]) or {}).get("hat_nhan")]
+    pool = [
+        t
+        for t in tools_spec
+        if t['fn'] not in CORE_TOOL_FNS and not (route.get(t['fn']) or {}).get('hat_nhan')
+    ]
     if not force and not _lazy_on(len(pool), _pool_chars(pool)):
         return tools_spec, route
-    pool_fns = {t["fn"] for t in pool}
-    visible_tools = [t for t in tools_spec if t["fn"] not in pool_fns]
+    pool_fns = {t['fn'] for t in pool}
+    visible_tools = [t for t in tools_spec if t['fn'] not in pool_fns]
     visible_route = {fn: ent for fn, ent in route.items() if fn not in pool_fns}
     if pins:
-        by_fn = {t["fn"]: t for t in pool}
+        by_fn = {t['fn']: t for t in pool}
         used = 0
         for fn in pins:
             ent = route.get(fn) or {}
-            if fn not in by_fn or not ent.get("call"):
+            if fn not in by_fn or not ent.get('call'):
                 continue
             # The size bounds hold on EVERY request, not only when the list was chosen: a description can grow
             # afterwards (a tool that lists what the user installed), and the tightest models must still fit.
@@ -2272,12 +2815,21 @@ def _apply_lazy(tools_spec, route, include_ambient=False, hidden=None, force=Fal
                 continue
             used += size
             visible_tools.append(by_fn[fn])
-            visible_route[fn] = {**ent, "call": _counted(ent["call"], pins_key, fn, size)}
+            visible_route[fn] = {**ent, 'call': _counted(ent['call'], pins_key, fn, size)}
     _, _, top_k = _lazy_config()
     kind = _ambient_kind(include_ambient)
     ambient = _ambient_for(kind)
-    return _lazy_tools_and_route(visible_tools, visible_route, pool, route, top_k, ambient, hidden,
-                                 pins_key=pins_key, scope=scope)
+    return _lazy_tools_and_route(
+        visible_tools,
+        visible_route,
+        pool,
+        route,
+        top_k,
+        ambient,
+        hidden,
+        pins_key=pins_key,
+        scope=scope,
+    )
 
 
 # ============================================================
@@ -2297,7 +2849,7 @@ def _store_mtime():
 
 def _store_mtime_now():
     tong = 0.0
-    for f in (mcp_store.STORE, STATE_DIR / "core-off.json", STATE_DIR / "packs"):
+    for f in (mcp_store.STORE, STATE_DIR / 'core-off.json', STATE_DIR / 'packs'):
         try:
             tong += f.stat().st_mtime
         except OSError:
@@ -2307,31 +2859,60 @@ def _store_mtime_now():
 
 # 2026-11-13: those three stats ran on the event loop for every tool list a hub request asked for. The loop reads
 # the sum from memory (kept.py); `invalidate_cache()` drops it together with the tool lists.
-_STORE_MTIME = kept.Value(lambda: _store_mtime_now(), key=lambda: (str(mcp_store.STORE), str(STATE_DIR)),
-                          name="hub store mtime")
+_STORE_MTIME = kept.Value(
+    lambda: _store_mtime_now(),
+    key=lambda: (str(mcp_store.STORE), str(STATE_DIR)),
+    name='hub store mtime',
+)
 
 
 def _scope_tools(tools, route, allowlist):
     if allowlist is None:
         return tools, route
-    selected = {name for name in route
-                if name not in ("naota_run_tool", "naota_search_tools")
-                and any(fnmatch.fnmatchcase(name, pattern) for pattern in allowlist)}
-    return ([tool for tool in tools if tool["fn"] in selected],
-            {name: entry for name, entry in route.items() if name in selected})
+    selected = {
+        name
+        for name in route
+        if name not in ('naota_run_tool', 'naota_search_tools')
+        and any(fnmatch.fnmatchcase(name, pattern) for pattern in allowlist)
+    }
+    return (
+        [tool for tool in tools if tool['fn'] in selected],
+        {name: entry for name, entry in route.items() if name in selected},
+    )
 
 
-async def discover_all(mode="full", vault_root=None, include_plugins=True, include_ambient=False,
-                       force_refresh=False, force_lazy=False, staging=False, workspace_root=None,
-                       coding_ctx_cua_phien=None, for_bot=False, tool_allowlist=None, use_pins=True):
+async def discover_all(
+    mode='full',
+    vault_root=None,
+    include_plugins=True,
+    include_ambient=False,
+    force_refresh=False,
+    force_lazy=False,
+    staging=False,
+    workspace_root=None,
+    coding_ctx_cua_phien=None,
+    for_bot=False,
+    tool_allowlist=None,
+    use_pins=True,
+):
     """(tools_spec, route) for one mode: the shared, cached list (`_discover_all_cached`) plus the tools that belong to
     the turn bound now (`_with_turn_tools`). See `_discover_all_cached` for the arguments."""
     tools, route = await _discover_all_cached(
-        mode, vault_root, include_plugins, include_ambient, force_refresh=force_refresh, force_lazy=force_lazy,
-        staging=staging, workspace_root=workspace_root, coding_ctx_cua_phien=coding_ctx_cua_phien, for_bot=for_bot,
-        tool_allowlist=tool_allowlist, use_pins=use_pins)
+        mode,
+        vault_root,
+        include_plugins,
+        include_ambient,
+        force_refresh=force_refresh,
+        force_lazy=force_lazy,
+        staging=staging,
+        workspace_root=workspace_root,
+        coding_ctx_cua_phien=coding_ctx_cua_phien,
+        for_bot=for_bot,
+        tool_allowlist=tool_allowlist,
+        use_pins=use_pins,
+    )
     if tool_allowlist is not None:
-        return tools, route          # a gated step answers its own list only
+        return tools, route  # a gated step answers its own list only
     return _with_turn_tools(tools, route, mode)
 
 
@@ -2343,22 +2924,34 @@ def _with_turn_tools(tools, route, mode):
     "full" for this chat, and checks both again when called. Outside actions are marked like a plugin's."""
     try:
         import staff_requests
-        extra = staff_requests.turn_tool((mode or "full").strip().lower())
-    except Exception as e:      # noqa: BLE001 - a broken extra must never cost the turn its normal tools
-        print(f"[hub] turn tools: {type(e).__name__}: {e}", file=sys.stderr)
+
+        extra = staff_requests.turn_tool((mode or 'full').strip().lower())
+    except Exception as e:  # noqa: BLE001 - a broken extra must never cost the turn its normal tools
+        print(f'[hub] turn tools: {type(e).__name__}: {e}', file=sys.stderr)
         extra = None
     if not extra:
         return tools, route
     spec, entry = extra
-    if spec["fn"] in route:
+    if spec['fn'] in route:
         return tools, route
-    entry = dict(entry, call=_outside_plugin_call(spec["fn"], entry["call"]))
-    return list(tools) + [spec], dict(route, **{spec["fn"]: entry})
+    entry = dict(entry, call=_outside_plugin_call(spec['fn'], entry['call']))
+    return list(tools) + [spec], dict(route, **{spec['fn']: entry})
 
 
-async def _discover_all_cached(mode="full", vault_root=None, include_plugins=True, include_ambient=False,
-                               force_refresh=False, force_lazy=False, staging=False, workspace_root=None,
-                               coding_ctx_cua_phien=None, for_bot=False, tool_allowlist=None, use_pins=True):
+async def _discover_all_cached(
+    mode='full',
+    vault_root=None,
+    include_plugins=True,
+    include_ambient=False,
+    force_refresh=False,
+    force_lazy=False,
+    staging=False,
+    workspace_root=None,
+    coding_ctx_cua_phien=None,
+    for_bot=False,
+    tool_allowlist=None,
+    use_pins=True,
+):
     """(tools_spec, route) đầy đủ cho 1 mode. route entries ĐÃ bọc quyền + audit.
     use_pins=False (Naota Gate): no pinned tools (tool_pins) in this list, and no call through it is
     counted. Pins follow what the brain itself calls, so they name single accounts (one Zalo account out of three)
@@ -2375,7 +2968,7 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
     workspace_root: thư mục làm việc của phiên Coding - tool FILE nhận thêm gốc đó.
         Nhận cả DANH SÁCH: một phiên gắn được nhiều thư mục.
     Nằm TRONG khoá cache vì hai phiên coding khác repo phải thấy hai danh sách route khác nhau."""
-    mode = (mode or "full").strip().lower()
+    mode = (mode or 'full').strip().lower()
     # A bot at the "read_docs" level gets its three document tools and NOTHING else: no
     # connection, no builtin, no plugin, no lazy tier. Returned before any of those are discovered so
     # a later change to them cannot leak into this level. See chatbot_doc_tools.
@@ -2387,62 +2980,98 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
     # sách skill của thứ tiếng cũ cho tới khi cache hết hạn, mà lỗi kiểu đó không ai truy ra.
     try:
         import localefmt
+
         lang = localefmt.ngon_ngu_tra_loi()
     except Exception:
-        lang = ""
+        lang = ''
     # Mức quyền của phiên nằm TRONG khoá: route của `naota_run_command` ôm sẵn ctx của phiên
     # dựng ra nó, nên hai phiên cùng repo mà khác chip quyền dùng chung cache là phiên
     # `suggest` chạy được lệnh bằng quyền của phiên `full`.
-    _quyen_ctx = getattr(coding_ctx_cua_phien, "permission_mode", "") or ""
+    _quyen_ctx = getattr(coding_ctx_cua_phien, 'permission_mode', '') or ''
     # route của nhóm tool coding ôm sổ "đã đọc", mốc khôi phục và terminal của ĐÚNG MỘT
     # phiên (cwd, biến môi trường, tiến trình nền). Hai phiên cùng repo cùng chip mà dùng chung
     # cache là phiên này chạy lệnh trong terminal của phiên kia.
-    _sid_ctx = getattr(coding_ctx_cua_phien, "session_id", "") if workspace_root else ""
+    _sid_ctx = getattr(coding_ctx_cua_phien, 'session_id', '') if workspace_root else ''
     # The brain's pinned tools (tool_pins) are part of the list, so they are part of the key: when the pins change
     # (at most once a day) the next turn builds a new list and the old entry ages out. The session id stays LAST,
     # `bo_cache_phien` reads it there.
     # use_pins=False: an empty counter key, so nothing is counted, and None in the pins slot, so this list never
     # shares a cache entry with a brain that simply has no pins yet (that entry's route still counts calls).
-    pins_key = tool_pins.key(vault_root, bot=for_bot) if use_pins else ""
+    pins_key = tool_pins.key(vault_root, bot=for_bot) if use_pins else ''
     pins = tool_pins.pinned(pins_key) if use_pins else None
-    key = (mode, str(vault_root or ""), bool(include_plugins), _ambient_kind(include_ambient),
-           bool(force_lazy), lang, bool(staging), _ten_goc(workspace_root), _quyen_ctx, bool(for_bot),
-           pins, str(_sid_ctx or ""))
+    key = (
+        mode,
+        str(vault_root or ''),
+        bool(include_plugins),
+        _ambient_kind(include_ambient),
+        bool(force_lazy),
+        lang,
+        bool(staging),
+        _ten_goc(workspace_root),
+        _quyen_ctx,
+        bool(for_bot),
+        pins,
+        str(_sid_ctx or ''),
+    )
     if tool_allowlist is not None:
         tool_allowlist = tuple(sorted(set(tool_allowlist)))
         key = key[:-1] + (tool_allowlist,) + key[-1:]
     from improvement_task_skill_scope import current, ScopeUnavailable
+
     task_scope = current(vault_root or '')
     cache = task_scope._hub_cache if task_scope is not None else _cache
     epoch = _cache_epoch
     ent = cache.get(key)
     mt = _store_mtime()
-    if (not force_refresh and ent and time.time() - ent["ts"] < ent.get("ttl", _CACHE_TTL)
-            and ent["mtime"] == mt and ent.get('epoch') == epoch):
+    if (
+        not force_refresh
+        and ent
+        and time.time() - ent['ts'] < ent.get('ttl', _CACHE_TTL)
+        and ent['mtime'] == mt
+        and ent.get('epoch') == epoch
+    ):
         if task_scope is not None:
             task_scope.manifests(lang)  # fresh enabled/source checks on a private cache hit
-        return ent["tools"], ent["route"]
-    if (not force_refresh and ent and task_scope is None and ent["mtime"] == mt and ent.get("epoch") == epoch
-            and _stale_servable(ent)):
+        return ent['tools'], ent['route']
+    if (
+        not force_refresh
+        and ent
+        and task_scope is None
+        and ent['mtime'] == mt
+        and ent.get('epoch') == epoch
+        and _stale_servable(ent)
+    ):
         if key not in _refreshing:
             _refreshing.add(key)
 
             async def _refresh():
                 try:
-                    await _discover_all_cached(mode, vault_root, include_plugins, include_ambient,
-                                               force_refresh=True, force_lazy=force_lazy, staging=staging,
-                                               workspace_root=workspace_root,
-                                               coding_ctx_cua_phien=coding_ctx_cua_phien, for_bot=for_bot,
-                                               tool_allowlist=tool_allowlist, use_pins=use_pins)
+                    await _discover_all_cached(
+                        mode,
+                        vault_root,
+                        include_plugins,
+                        include_ambient,
+                        force_refresh=True,
+                        force_lazy=force_lazy,
+                        staging=staging,
+                        workspace_root=workspace_root,
+                        coding_ctx_cua_phien=coding_ctx_cua_phien,
+                        for_bot=for_bot,
+                        tool_allowlist=tool_allowlist,
+                        use_pins=use_pins,
+                    )
                 except Exception as e:  # noqa: BLE001 - the next caller simply dials again
-                    print(f"[hub] background refresh failed: {type(e).__name__}: {e}", file=sys.stderr)
+                    print(
+                        f'[hub] background refresh failed: {type(e).__name__}: {e}', file=sys.stderr
+                    )
                 finally:
                     _refreshing.discard(key)
+
             try:
                 asyncio.get_running_loop().create_task(_refresh())
             except RuntimeError:
                 _refreshing.discard(key)
-        return ent["tools"], ent["route"]
+        return ent['tools'], ent['route']
 
     # Phần đồng bộ của lượt dò (giải mã kho kết nối, đọc mọi SKILL.md, nạp plugin) chạy ở
     # LUỒNG PHỤ. Mỗi lượt agy/codex là một tiến trình mới gọi lại hub, nên cache trượt khá
@@ -2453,53 +3082,80 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
     raw_tools, raw_route = await mcp_client.discover_resolved(conns, bo_qua=bo_qua)
 
     tools_spec, route = [], {}
-    hidden = {}          # conn_id -> {"perm", "ns", "tools"} - tool CÓ THẬT nhưng bị quyền lọc
+    hidden = {}  # conn_id -> {"perm", "ns", "tools"} - tool CÓ THẬT nhưng bị quyền lọc
     # Once the browser has held one of the owner's sign-ins (naota_login op=browser), a customer bot
     # gets no tool of that browser connection at all: whoever drives it browses as the owner.
     import browser_login
+
     owner_browser = for_bot and browser_login.in_use()
     for t in raw_tools:
-        raw = raw_route.get(t["fn"])
+        raw = raw_route.get(t['fn'])
         if not raw:
             continue
-        if owner_browser and browser_login.is_browser_spec(raw.get("spec")):
+        if owner_browser and browser_login.is_browser_spec(raw.get('spec')):
             continue
-        conn = raw["conn"]
-        connector = mcp_catalog.with_server_read_only(mcp_catalog.get(conn.get("connector_id")),
-                                                      {"url": (raw.get("spec") or {}).get("url") or conn.get("url")})
+        conn = raw['conn']
+        connector = mcp_catalog.with_server_read_only(
+            mcp_catalog.get(conn.get('connector_id')),
+            {'url': (raw.get('spec') or {}).get('url') or conn.get('url')},
+        )
         # A gated Team step lists like full: an outside action must be callable so the gate can stop it and
         # turn it into an approval request, and run it once approved. The call itself is still capped (`_guard`).
-        eff = mcp_catalog.effective_perm(conn.get("perm"), "full" if mode == team_gate.HUB_MODE else mode)
+        eff = mcp_catalog.effective_perm(
+            conn.get('perm'), 'full' if mode == team_gate.HUB_MODE else mode
+        )
         # Tool ĐA HÀNH ĐỘNG (schema có tham số arg_rules.param, vd action của Pancake) → coi là
         # "read" lúc LIST để còn liệt kê được; chặn thật lúc call (đã có args). Tool thường →
         # phân loại tĩnh theo tool_meta/heuristic.
         # Tool có `call_rules` → classify(args=None) trả mức NHẸ NHẤT luật cho ra (call_rule_floor):
         # tool gộp chỉ toàn lệnh ghi như GitHub `label_write` thì không hiện ở mức Chỉ đọc.
-        rules = (connector or {}).get("arg_rules") or {}
-        props = ((t.get("schema") or {}).get("properties") or {})
-        theo_lenh = mcp_catalog.call_rule(connector, raw["tool"]) is not None
-        multiplexed = bool(rules.get("param") and rules["param"] in props) or theo_lenh
-        cls = ("read" if multiplexed and not theo_lenh
-               else mcp_catalog.classify(connector, raw["tool"], None))
+        rules = (connector or {}).get('arg_rules') or {}
+        props = (t.get('schema') or {}).get('properties') or {}
+        theo_lenh = mcp_catalog.call_rule(connector, raw['tool']) is not None
+        multiplexed = bool(rules.get('param') and rules['param'] in props) or theo_lenh
+        cls = (
+            'read'
+            if multiplexed and not theo_lenh
+            else mcp_catalog.classify(connector, raw['tool'], None)
+        )
         # Lọc lúc LIST: readonly ẩn tool ghi/nguy hiểm tĩnh; safe ẩn tool nguy hiểm tĩnh.
-        if (eff == "readonly" and cls in ("write", "danger")) or (eff == "safe" and cls == "danger"):
-            h = hidden.setdefault(conn["id"], {"perm": eff, "ns": conn.get("namespace"), "tools": []})
-            h["tools"].append(raw["tool"])
+        if (eff == 'readonly' and cls in ('write', 'danger')) or (
+            eff == 'safe' and cls == 'danger'
+        ):
+            h = hidden.setdefault(
+                conn['id'], {'perm': eff, 'ns': conn.get('namespace'), 'tools': []}
+            )
+            h['tools'].append(raw['tool'])
             continue
         tools_spec.append(t)
-        route[t["fn"]] = {
-            "call": _guard(raw, t["fn"], mode), "conn": conn, "tool": raw["tool"],
+        route[t['fn']] = {
+            'call': _guard(raw, t['fn'], mode),
+            'conn': conn,
+            'tool': raw['tool'],
             # Metadata dùng bởi Registry/Resolver shadow; không tham gia dispatch.
-            "source_type": "mcp", "source_id": conn.get("id") or conn.get("namespace"),
-            "effect": cls,
-            "required_mode": "readonly" if cls == "read" else ("safe" if cls == "write" else "full"),
-            "multiplexed": multiplexed,
-            "health": "healthy",
+            'source_type': 'mcp',
+            'source_id': conn.get('id') or conn.get('namespace'),
+            'effect': cls,
+            'required_mode': 'readonly'
+            if cls == 'read'
+            else ('safe' if cls == 'write' else 'full'),
+            'multiplexed': multiplexed,
+            'health': 'healthy',
         }
 
     b_tools, b_route = await asyncio.to_thread(
-        _builtin_tools, mode, vault_root, include_ambient, hidden, lang, staging,
-        bo_qua, workspace_root=workspace_root, coding_ctx_cua_phien=coding_ctx_cua_phien, for_bot=for_bot)
+        _builtin_tools,
+        mode,
+        vault_root,
+        include_ambient,
+        hidden,
+        lang,
+        staging,
+        bo_qua,
+        workspace_root=workspace_root,
+        coding_ctx_cua_phien=coding_ctx_cua_phien,
+        for_bot=for_bot,
+    )
     tools_spec += b_tools
     route.update(b_route)
     # naota_query: reads a stored large result back, or computes over a read-only tool's pages, so the data
@@ -2507,67 +3163,70 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
     # Only a brain with a connected source gets it: without one nothing is ever stored, and a core tool costs
     # its description on every turn.
     query_route, query_specs = {}, {}
-    if any(ent.get("conn") for ent in route.values()):
-        q_spec, q_entry = tool_result_tools.build(query_route, query_specs, str(vault_root or ""))
-        q_entry["full_route"] = query_route      # every route behind the tool search too (job_recipes.replay)
+    if any(ent.get('conn') for ent in route.values()):
+        q_spec, q_entry = tool_result_tools.build(query_route, query_specs, str(vault_root or ''))
+        q_entry['full_route'] = (
+            query_route  # every route behind the tool search too (job_recipes.replay)
+        )
         tools_spec.append(q_spec)
-        route[q_spec["fn"]] = q_entry
+        route[q_spec['fn']] = q_entry
         # naota_code: a script that chains several reads and returns only what it prints (code_mode.py). Same reach
         # as naota_query (declared reads, through the guarded routes) plus capped writes through a custom API
         # connection with Full access; it runs code the model wrote, so never for a customer bot.
         if code_mode.enabled() and not for_bot:
-            c_spec, c_entry = code_mode.build(query_route, str(vault_root or ""), mode)
+            c_spec, c_entry = code_mode.build(query_route, str(vault_root or ''), mode)
             tools_spec.append(c_spec)
-            route[c_spec["fn"]] = c_entry
+            route[c_spec['fn']] = c_entry
     # naota_scout: a read-only run on the background model that returns only its findings (scout.py). Never for a
     # customer bot (it starts a run on the owner's background model), and absent when no runner is configured.
     # Not in OWNER_ONLY_TOOLS on purpose: that set lists tools every owner session HAS, and this one is optional.
     if scout.available() and not for_bot:
         s_spec, s_entry = scout.build(vault_root, mode)
         tools_spec.append(s_spec)
-        route[s_spec["fn"]] = s_entry
+        route[s_spec['fn']] = s_entry
     # naota_recall: searches an assistant's long-term memory and documents (agent_recall.py), the layer a
     # large memory relies on now that it is no longer preloaded whole. Read-only; never for a customer bot (it reads
     # the owner's assistants).
     if agent_recall.tool_available() and not for_bot:
         r_spec, r_entry = agent_recall.build(vault_root, mode)
         tools_spec.append(r_spec)
-        route[r_spec["fn"]] = r_entry
+        route[r_spec['fn']] = r_entry
     # naota_wiki: searches the brain's wiki/ and sources/ (wiki_recall.py) so a question about the wiki
     # no longer reads wiki/index.md and whole pages. Read-only; never for a customer bot (it reads the owner's brain).
     # Not a core tool: the query-wiki skill names it, and the tool search finds it.
     if vault_root and wiki_recall.tool_available() and not for_bot:
         w_spec, w_entry = wiki_recall.build(vault_root, STATE_DIR)
         tools_spec.append(w_spec)
-        route[w_spec["fn"]] = w_entry
+        route[w_spec['fn']] = w_entry
 
     # PLUGIN: tool do plugin đăng ký (bundled + vault) → mọi engine, tôn trọng min_mode.
     # Trùng tên tool đã có (MCP/builtin) → BỎ QUA (không cho plugin shadow tool lõi).
     try:
         import plugins_host
+
         if include_plugins:
             p_tools, p_route = await asyncio.to_thread(plugins_host.plugin_tools, mode, vault_root)
             for t in p_tools:
-                fn = t["fn"]
+                fn = t['fn']
                 if fn in route:
                     print(f"[hub] plugin tool '{fn}' trùng tool đã có - bỏ qua", file=sys.stderr)
                     continue
                 tools_spec.append(t)
                 route[fn] = p_route[fn]
-                if route[fn].get("effect") == "danger" and route[fn].get("call"):
-                    route[fn]["call"] = _outside_plugin_call(fn, route[fn]["call"])
+                if route[fn].get('effect') == 'danger' and route[fn].get('call'):
+                    route[fn]['call'] = _outside_plugin_call(fn, route[fn]['call'])
         # HOOK pre/post_tool_call: bọc MỌI tool call (chỉ khi có plugin đăng ký hook → 0 overhead khi không).
         if plugins_host.has_tool_hooks(vault_root):
             for fn in list(route):
-                base = route[fn].get("call")
+                base = route[fn].get('call')
                 if base:
-                    route[fn]["call"] = plugins_host.wrap_with_hooks(fn, base, mode, vault_root)
+                    route[fn]['call'] = plugins_host.wrap_with_hooks(fn, base, mode, vault_root)
     except Exception as e:
-        print(f"[hub] plugin host lỗi: {type(e).__name__}: {e}", file=sys.stderr)
+        print(f'[hub] plugin host lỗi: {type(e).__name__}: {e}', file=sys.stderr)
 
     # Owner-only tools leave a bot's list BEFORE the lazy tier, or `naota_run_tool` would still dispatch them.
     if for_bot:
-        tools_spec = [t for t in tools_spec if t.get("fn") not in OWNER_ONLY_TOOLS]
+        tools_spec = [t for t in tools_spec if t.get('fn') not in OWNER_ONLY_TOOLS]
         for fn in OWNER_ONLY_TOOLS:
             route.pop(fn, None)
 
@@ -2575,21 +3234,29 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
     # model vẫn nhận đúng danh sách sau lazy như trước.
     # Shaping is the outermost layer of every connection tool (see _shaped_call), added after the hooks above.
     for fn, ent in route.items():
-        if ent.get("conn") and ent.get("tool") and ent.get("call"):
-            ent["call"] = _shaped_call(ent["call"], ent, fn, str(vault_root or ""))
+        if ent.get('conn') and ent.get('tool') and ent.get('call'):
+            ent['call'] = _shaped_call(ent['call'], ent, fn, str(vault_root or ''))
     add_send_receipts(route)
     add_order_receipts(route)
     inventory_tools = list(tools_spec)
     inventory_route = dict(route)
     query_route.update(route)
-    query_specs.update({t["fn"]: t for t in tools_spec})
+    query_specs.update({t['fn']: t for t in tools_spec})
 
     # LAZY: đông tool MCP thì giấu pool sau meta-tool search/run (giữ full route để dispatch).
     # Đặt SAU builtin+plugin để chúng luôn hiện; cache lưu bản ĐÃ biến đổi (route lazy vẫn dispatch
     # được vì _run đóng gói route đầy đủ). Đổi setting → làm mới theo TTL cache (60s) hoặc invalidate.
     if tool_allowlist is None:
-        tools_spec, route = _apply_lazy(tools_spec, route, include_ambient, hidden, force=force_lazy,
-                                        scope=str(vault_root or ""), pins_key=pins_key, pins=pins)
+        tools_spec, route = _apply_lazy(
+            tools_spec,
+            route,
+            include_ambient,
+            hidden,
+            force=force_lazy,
+            scope=str(vault_root or ''),
+            pins_key=pins_key,
+            pins=pins,
+        )
     else:
         # Filter BEFORE a lazy dispatcher can capture the full route table. A missing name
         # fails at call_route too, so a forged tools/call cannot bypass the advertised list.
@@ -2606,12 +3273,25 @@ async def _discover_all_cached(mode="full", vault_root=None, include_plugins=Tru
     prev = cache.get(key)
     streak = 0
     if missing:
-        same = bool(prev and prev.get("missing") == missing and prev.get("mtime") == mt and prev.get("epoch") == epoch)
-        streak = (int(prev.get("missing_streak") or 0) + 1) if same else 1
-    cache[key] = {"tools": tools_spec, "route": route, "ts": time.time(), "mtime": mt, 'epoch': epoch,
-                   "ttl": _CACHE_TTL_THIEU if bo_qua else _CACHE_TTL,
-                   "missing": missing, "missing_streak": streak,
-                   "inventory_tools": inventory_tools, "inventory_route": inventory_route}
+        same = bool(
+            prev
+            and prev.get('missing') == missing
+            and prev.get('mtime') == mt
+            and prev.get('epoch') == epoch
+        )
+        streak = (int(prev.get('missing_streak') or 0) + 1) if same else 1
+    cache[key] = {
+        'tools': tools_spec,
+        'route': route,
+        'ts': time.time(),
+        'mtime': mt,
+        'epoch': epoch,
+        'ttl': _CACHE_TTL_THIEU if bo_qua else _CACHE_TTL,
+        'missing': missing,
+        'missing_streak': streak,
+        'inventory_tools': inventory_tools,
+        'inventory_route': inventory_route,
+    }
     if cache is _cache:
         _prune_cache()
     return tools_spec, route
@@ -2622,11 +3302,11 @@ def _stale_servable(ent) -> bool:
 
     A complete list: yes, up to _CACHE_STALE_MAX (0.382.0). A partial list: only when the same sources have been
     missing for two dials in a row, and up to _CACHE_STALE_THIEU_MAX (see the constants)."""
-    age = time.time() - ent["ts"]
-    ttl = ent.get("ttl", _CACHE_TTL)
+    age = time.time() - ent['ts']
+    ttl = ent.get('ttl', _CACHE_TTL)
     if ttl == _CACHE_TTL:
         return age < _CACHE_STALE_MAX
-    return int(ent.get("missing_streak") or 0) >= 2 and age < _CACHE_STALE_THIEU_MAX
+    return int(ent.get('missing_streak') or 0) >= 2 and age < _CACHE_STALE_THIEU_MAX
 
 
 def _prune_cache() -> int:
@@ -2634,43 +3314,72 @@ def _prune_cache() -> int:
     if len(_cache) <= _CACHE_MAX:
         return 0
     now, n = time.time(), 0
-    for k in [k for k, e in list(_cache.items()) if now - float(e.get("ts") or 0) >= _CACHE_STALE_MAX]:
+    for k in [
+        k for k, e in list(_cache.items()) if now - float(e.get('ts') or 0) >= _CACHE_STALE_MAX
+    ]:
         if _cache.pop(k, None) is not None:
             n += 1
     over = len(_cache) - _CACHE_MAX
     if over > 0:
-        for k, _e in sorted(list(_cache.items()), key=lambda kv: float(kv[1].get("ts") or 0))[:over]:
+        for k, _e in sorted(list(_cache.items()), key=lambda kv: float(kv[1].get('ts') or 0))[
+            :over
+        ]:
             if k not in _refreshing and _cache.pop(k, None) is not None:
                 n += 1
     return n
 
 
-def registry_inventory(mode="full", vault_root=None, include_plugins=True, include_ambient=False,
-                       force_lazy=False, staging=False, workspace_root=None, coding_ctx_cua_phien=None):
+def registry_inventory(
+    mode='full',
+    vault_root=None,
+    include_plugins=True,
+    include_ambient=False,
+    force_lazy=False,
+    staging=False,
+    workspace_root=None,
+    coding_ctx_cua_phien=None,
+):
     """Trả snapshot pre-lazy đã cache; không discover I/O và không lộ ra model."""
-    key = ((mode or "full").strip().lower(), str(vault_root or ""),
-           bool(include_plugins), _ambient_kind(include_ambient), bool(force_lazy), bool(staging))
+    key = (
+        (mode or 'full').strip().lower(),
+        str(vault_root or ''),
+        bool(include_plugins),
+        _ambient_kind(include_ambient),
+        bool(force_lazy),
+        bool(staging),
+    )
     from improvement_task_skill_scope import current
+
     task_scope = current(vault_root or '')
     if task_scope is not None:
         try:
             import localefmt
+
             lang = localefmt.ngon_ngu_tra_loi()
         except Exception:
             lang = ''
         task_scope.manifests(lang)
-        key = ((mode or 'full').strip().lower(), str(vault_root or ''), bool(include_plugins),
-            _ambient_kind(include_ambient), bool(force_lazy), lang, bool(staging), _ten_goc(workspace_root),
-            getattr(coding_ctx_cua_phien, 'permission_mode', '') or '', False,
+        key = (
+            (mode or 'full').strip().lower(),
+            str(vault_root or ''),
+            bool(include_plugins),
+            _ambient_kind(include_ambient),
+            bool(force_lazy),
+            lang,
+            bool(staging),
+            _ten_goc(workspace_root),
+            getattr(coding_ctx_cua_phien, 'permission_mode', '') or '',
+            False,
             tool_pins.pinned(tool_pins.key(vault_root)),
-            str((getattr(coding_ctx_cua_phien, 'session_id', '') if workspace_root else '') or ''))
+            str((getattr(coding_ctx_cua_phien, 'session_id', '') if workspace_root else '') or ''),
+        )
         ent = task_scope._hub_cache.get(key) or {}
         if ent.get('epoch') != _cache_epoch:
             ent = {}
     else:
         ent = _cache.get(key) or {}
-    return list(ent.get("inventory_tools") or ent.get("tools") or []), dict(
-        ent.get("inventory_route") or ent.get("route") or {}
+    return list(ent.get('inventory_tools') or ent.get('tools') or []), dict(
+        ent.get('inventory_route') or ent.get('route') or {}
     )
 
 
@@ -2678,7 +3387,7 @@ def bo_cache_phien(sid: str) -> int:
     """Bỏ khỏi cache các bộ tool dựng cho MỘT phiên (khoá kết thúc bằng mã phiên). Việc nền chạy bằng
     engine API có terminal mỗi lượt một mã phiên, nên không dọn thì một loop 5 phút một
     lần để lại vài trăm bộ tool mỗi ngày trong RAM. Trả số mục đã bỏ."""
-    sid = str(sid or "")
+    sid = str(sid or '')
     if not sid:
         return 0
     bo = [k for k in list(_cache) if isinstance(k, tuple) and k and k[-1] == sid]
@@ -2704,11 +3413,11 @@ def invalidate_cache():
     _cache_epoch += 1
     _cache.clear()
     _STORE_MTIME.drop()
-    _ambient_cache["ts"] = 0.0   # ép nạp lại danh sách connector tài khoản ở lần discover kế
+    _ambient_cache['ts'] = 0.0  # ép nạp lại danh sách connector tài khoản ở lần discover kế
     try:
         keep = _single_socket_unchanged()
         for c in mcp_store.list_connections():
-            if c["id"] in keep:
+            if c['id'] in keep:
                 continue
             # A session still in its first package download is closed as soon as its handshake
             # is over, not now: killing it mid-install leaves a half-installed npx folder that npx
@@ -2716,7 +3425,7 @@ def invalidate_cache():
             # closing kills its process tree, and with it a message half sent (a Zalo connection
             # signed in again while its bot sends). The new credentials or the disabled state
             # apply right after.
-            mcp_client.pool.invalidate(c["id"], defer_if_starting=True, defer_if_busy=True)
+            mcp_client.pool.invalidate(c['id'], defer_if_starting=True, defer_if_busy=True)
     except Exception:
         pass
 
@@ -2731,11 +3440,14 @@ def _single_socket_unchanged() -> set:
     keep = set()
     try:
         for r in mcp_store.resolved(enabled_only=True):
-            if (r.get("transport") or "") == "stdio" and (r.get("connector") or {}).get("isolate_home") \
-                    and mcp_client.pool.holds_spec(mcp_client._conn_spec(r)):
-                keep.add(r["id"])
-    except Exception as e:      # noqa: BLE001 - unsure means restart, as before
-        print(f"[mcp_hub] invalidate_cache keep: {type(e).__name__}: {e}", file=sys.stderr)
+            if (
+                (r.get('transport') or '') == 'stdio'
+                and (r.get('connector') or {}).get('isolate_home')
+                and mcp_client.pool.holds_spec(mcp_client._conn_spec(r))
+            ):
+                keep.add(r['id'])
+    except Exception as e:  # noqa: BLE001 - unsure means restart, as before
+        print(f'[mcp_hub] invalidate_cache keep: {type(e).__name__}: {e}', file=sys.stderr)
         return set()
     return keep
 
@@ -2744,7 +3456,7 @@ def _single_socket_unchanged() -> set:
 # HTTP endpoint /hub/mcp (main.py mount) - Streamable HTTP tối giản
 # ============================================================
 def _rpc_error(mid, code, message):
-    return {"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": message}}
+    return {'jsonrpc': '2.0', 'id': mid, 'error': {'code': code, 'message': message}}
 
 
 # ============================================================
@@ -2762,8 +3474,8 @@ def _rpc_error(mid, code, message):
 # không đòi phải câm. Nên chỗ này suy ra brain đang mở, và đổi lại thì NÓI RA: mọi kết quả tool
 # đi theo đường suy-ra đều kèm một dòng ghi rõ đang chạy brain nào. Chạy nhầm brain mà người
 # dùng nhìn thấy ngay ở câu trả lời thì không còn là chạy nhầm im lặng nữa.
-_BRAIN_CACHE = {"ts": 0.0, "root": "", "nguon": ""}
-_BRAIN_TTL = 10.0     # đủ ngắn để đổi brain ở dashboard có hiệu lực gần như tức thì
+_BRAIN_CACHE = {'ts': 0.0, 'root': '', 'nguon': ''}
+_BRAIN_TTL = 10.0  # đủ ngắn để đổi brain ở dashboard có hiệu lực gần như tức thì
 
 
 def _brains_dir() -> Path:
@@ -2773,7 +3485,7 @@ def _brains_dir() -> Path:
     lại là vòng tròn. Đọc env ở MỖI lần gọi (không cache vào hằng số module) để test đổi
     BRAINS_DIR giữa chừng vẫn đúng.
     """
-    return Path(os.getenv("BRAINS_DIR", str(Path(__file__).parent.parent / "brains")))
+    return Path(os.getenv('BRAINS_DIR', str(Path(__file__).parent.parent / 'brains')))
 
 
 def _brain_duy_nhat() -> str:
@@ -2782,12 +3494,13 @@ def _brain_duy_nhat() -> str:
     Đây là ca không thể nhầm: không có brain nào khác để mà nhầm sang. Dùng cho máy vừa cài,
     chưa chat lượt nào nên chưa suy được brain đang mở."""
     try:
-        ds = [d for d in sorted(_brains_dir().iterdir())
-              if d.is_dir() and not d.name.startswith(".")]
+        ds = [
+            d for d in sorted(_brains_dir().iterdir()) if d.is_dir() and not d.name.startswith('.')
+        ]
     except OSError:
-        return ""
+        return ''
     if len(ds) != 1:
-        return ""
+        return ''
     try:
         return str(ds[0].resolve())
     except OSError:
@@ -2805,51 +3518,54 @@ def _brain_tu_phien(ung) -> str:
     sinh ra để chặn. Nên: "brain" -> brain mặc định (cùng quy ước `main._brain_root`), đường dẫn
     TUYỆT ĐỐI có thật -> chính nó, mọi thứ khác -> "" để rơi về các nấc suy luận sau.
     """
-    raw = str(ung or "").strip()
+    raw = str(ung or '').strip()
     if not raw:
-        return ""
-    if raw == "brain":
-        p = default_brain.path(_brains_dir())   # the default brain the owner chose, `Brain Default` until then
+        return ''
+    if raw == 'brain':
+        p = default_brain.path(
+            _brains_dir()
+        )  # the default brain the owner chose, `Brain Default` until then
     else:
         p = Path(raw).expanduser()
         if not p.is_absolute():
-            return ""
+            return ''
     try:
-        return str(p.resolve()) if p.is_dir() else ""
+        return str(p.resolve()) if p.is_dir() else ''
     except OSError:
-        return ""
+        return ''
 
 
 def quen_brain_dang_mo() -> None:
     """Xoá cache brain đang mở. Gọi sau khi đổi brain nếu cần hiệu lực ngay (test dùng)."""
-    _BRAIN_CACHE.update({"ts": 0.0, "root": "", "nguon": ""})
+    _BRAIN_CACHE.update({'ts': 0.0, 'root': '', 'nguon': ''})
 
 
 def _brain_dang_mo() -> tuple:
     """(đường_dẫn, nguồn) brain suy ra được. ("", "") nghĩa là không suy được."""
     now = time.time()
-    if now - _BRAIN_CACHE["ts"] < _BRAIN_TTL:
-        return _BRAIN_CACHE["root"], _BRAIN_CACHE["nguon"]
-    root, nguon = "", ""
+    if now - _BRAIN_CACHE['ts'] < _BRAIN_TTL:
+        return _BRAIN_CACHE['root'], _BRAIN_CACHE['nguon']
+    root, nguon = '', ''
     try:
         import sessions
+
         ung = _brain_tu_phien(sessions.get_store().brain_gan_nhat())
         if ung:
-            root, nguon = ung, "phien"
+            root, nguon = ung, 'phien'
     except Exception as e:
-        print(f"[hub brain] {type(e).__name__}: {e}", file=sys.stderr)
+        print(f'[hub brain] {type(e).__name__}: {e}', file=sys.stderr)
     if not root:
         mot = _brain_duy_nhat()
         if mot:
-            root, nguon = mot, "duy-nhat"
-    _BRAIN_CACHE.update({"ts": now, "root": root, "nguon": nguon})
+            root, nguon = mot, 'duy-nhat'
+    _BRAIN_CACHE.update({'ts': now, 'root': root, 'nguon': nguon})
     return root, nguon
 
 
 def last_used_brain() -> str:
     """The brain a call without a header falls back to (the brain of the chat touched last, or the only brain), "" when
     none can be told. Naota Gate's `naota_brains` marks it as `last_used`."""
-    return _brain_dang_mo()[0] or ""
+    return _brain_dang_mo()[0] or ''
 
 
 def resolve_vault(raw_vault):
@@ -2860,37 +3576,40 @@ def resolve_vault(raw_vault):
     nhưng nó không trỏ tới thư mục có thật - phải nói ra, vì im lặng bỏ qua một header sai
     chính là kiểu hỏng khó truy nhất (client tin là mình đã gửi rồi).
     """
-    raw = (raw_vault or "").strip()
-    header_hong = ""
+    raw = (raw_vault or '').strip()
+    header_hong = ''
     if raw:
         # Ba cách đọc, nguyên văn trước: đường dẫn ASCII như cũ; dạng mã hoá phần trăm (Codex
         # gửi brain tên có dấu như vậy, xem `encode_vault_header`); và UTF-8 thô mà Starlette đã giải
         # thành latin-1, trường hợp một client khác gửi thẳng byte UTF-8 trong header.
         ung = [raw, unquote(raw)]
         try:
-            ung.append(raw.encode("latin-1").decode("utf-8"))
+            ung.append(raw.encode('latin-1').decode('utf-8'))
         except Exception:
             pass
         for thu in dict.fromkeys(ung):
             try:
                 p = Path(thu).expanduser().resolve()
                 if p.is_dir() and not vault_header_refused(p):
-                    return str(p), "header", ""
+                    return str(p), 'header', ''
             except Exception:
                 pass
         header_hong = raw
     root, nguon = _brain_dang_mo()
-    return (root or None), (nguon if root else ""), header_hong
+    return (root or None), (nguon if root else ''), header_hong
 
 
-_NGUON_CHU = {"phien": "brain đang mở (cuộc trò chuyện gần nhất)",
-              "duy-nhat": "brain duy nhất trên máy này"}
+_NGUON_CHU = {
+    'phien': 'brain đang mở (cuộc trò chuyện gần nhất)',
+    'duy-nhat': 'brain duy nhất trên máy này',
+}
 
 
 def _ten_hien_brain(vault_root) -> str:
     """Tên hiển thị của brain (brain_label), rơi về tên thư mục nếu không đọc được."""
     try:
         import brain_label
+
         return brain_label.display(vault_root)
     except Exception:
         return Path(vault_root).name
@@ -2899,31 +3618,37 @@ def _ten_hien_brain(vault_root) -> str:
 def _ghi_chu_brain(nguon, vault_root, header_hong):
     """Dòng gắn vào kết quả tool để người dùng luôn biết lượt đó chạy trên brain nào."""
     if nguon not in _NGUON_CHU:
-        return ""
-    ra = (f"(Naota đang làm việc trên brain \"{_ten_hien_brain(vault_root)}\" - {vault_root}. "
-          f"Lượt gọi này tới hub không kèm header X-Naota-Vault nên hub lấy "
-          f"{_NGUON_CHU[nguon]}. Muốn brain khác thì đổi brain trên dashboard, hoặc thêm "
-          f"header X-Naota-Vault vào cấu hình MCP của client.)")
+        return ''
+    ra = (
+        f'(Naota đang làm việc trên brain "{_ten_hien_brain(vault_root)}" - {vault_root}. '
+        f'Lượt gọi này tới hub không kèm header X-Naota-Vault nên hub lấy '
+        f'{_NGUON_CHU[nguon]}. Muốn brain khác thì đổi brain trên dashboard, hoặc thêm '
+        f'header X-Naota-Vault vào cấu hình MCP của client.)'
+    )
     if header_hong:
-        ra = (f"(Header X-Naota-Vault có gửi nhưng trỏ vào \"{header_hong}\" - đường dẫn này "
-              f"không có thật trên máy chủ nên hub không dùng được.) ") + ra
+        ra = (
+            f'(Header X-Naota-Vault có gửi nhưng trỏ vào "{header_hong}" - đường dẫn này '
+            f'không có thật trên máy chủ nên hub không dùng được.) '
+        ) + ra
     return ra
 
 
 # Naota Gate: tools that never touch a brain. They get no `brain` argument and no brain line under their
 # result; connection tools (POS, Gmail...) are shared by every brain, so they are left out by their route instead.
-_GATE_BRAINLESS = frozenset({"naota_connections", "naota_web_search", "naota_web_fetch", _LAZY_SEARCH})
+_GATE_BRAINLESS = frozenset(
+    {'naota_connections', 'naota_web_search', 'naota_web_fetch', _LAZY_SEARCH}
+)
 
 
 def _declares_brain(spec) -> bool:
     """The tool has a `brain` parameter of its own: the Gate then leaves that argument alone."""
-    props = ((spec or {}).get("schema") or {}).get("properties") or {}
-    return isinstance(props, dict) and "brain" in props
+    props = ((spec or {}).get('schema') or {}).get('properties') or {}
+    return isinstance(props, dict) and 'brain' in props
 
 
 def _gate_brain_bound(name, ent, spec) -> bool:
     """A Gate tool whose work happens in one brain: files, skills, tasks, reminders, stored results..."""
-    if name in _GATE_BRAINLESS or (ent or {}).get("conn") or _declares_brain(spec):
+    if name in _GATE_BRAINLESS or (ent or {}).get('conn') or _declares_brain(spec):
         return False
     return bool(ent)
 
@@ -2931,11 +3656,12 @@ def _gate_brain_bound(name, ent, spec) -> bool:
 def _gate_brain_spec(spec, ent):
     """The tool as the Gate lists it: a brain-bound tool gains the optional `brain` property. A copy, never the cached
     spec (the same list serves Naota's own engines)."""
-    if not _gate_brain_bound(spec.get("fn"), ent, spec):
+    if not _gate_brain_bound(spec.get('fn'), ent, spec):
         return spec
     import gate_brain
-    schema = dict(spec.get("schema") or {"type": "object"})
-    schema["properties"] = dict(schema.get("properties") or {}, brain=dict(gate_brain.BRAIN_PARAM))
+
+    schema = dict(spec.get('schema') or {'type': 'object'})
+    schema['properties'] = dict(schema.get('properties') or {}, brain=dict(gate_brain.BRAIN_PARAM))
     return dict(spec, schema=schema)
 
 
@@ -2946,125 +3672,199 @@ def _gate_take_brain(name, arguments, spec, bound):
     not break that call; it only picks a brain for brain-bound tools. Through the lazy `naota_run_tool` it may sit in
     the inner args of a Naota tool (not a connection tool: those are named `<source>__<tool>`)."""
     if not isinstance(arguments, dict) or _declares_brain(spec):
-        return arguments, ""
+        return arguments, ''
     args = dict(arguments)
-    wanted = args.pop("brain", None)
-    inner = args.get("args")
-    if (name == _LAZY_RUN and isinstance(inner, dict) and "brain" in inner
-            and "__" not in str(args.get("name") or "")):
+    wanted = args.pop('brain', None)
+    inner = args.get('args')
+    if (
+        name == _LAZY_RUN
+        and isinstance(inner, dict)
+        and 'brain' in inner
+        and '__' not in str(args.get('name') or '')
+    ):
         inner = dict(inner)
-        lifted = inner.pop("brain", None)
-        args["args"] = inner
-        if wanted in (None, ""):
+        lifted = inner.pop('brain', None)
+        args['args'] = inner
+        if wanted in (None, ''):
             wanted = lifted
-    wanted = wanted if isinstance(wanted, str) else ("" if wanted is None else str(wanted))
-    return args, (wanted.strip() if bound else "")
+    wanted = wanted if isinstance(wanted, str) else ('' if wanted is None else str(wanted))
+    return args, (wanted.strip() if bound else '')
 
 
 def _chan_doan_thieu_brain(header_hong):
     """Phần đuôi gắn vào lỗi khi hub không suy ra nổi brain nào. Phải nêu ĐÍCH DANH thứ còn
     thiếu và ai gây ra nó, vì đứng từ phía client thì lỗi gốc nói y như một lỗi cấu hình máy."""
-    dau = ""
+    dau = ''
     if header_hong:
-        dau = (f"Header X-Naota-Vault có gửi nhưng trỏ vào \"{header_hong}\", đường dẫn này "
-               f"không có thật trên máy chủ. ")
-    return ("\n\n(CHẨN ĐOÁN: " + dau + "lượt gọi này tới hub không mang brain nào, và Naota "
-            "cũng chưa suy ra được brain đang mở (chưa có cuộc trò chuyện nào, mà thư mục "
-            f"{_brains_dir()} đang có nhiều hơn một brain nên hub không đoán bừa). Thiếu header "
-            "là chuyện của cấu hình MCP phía client: Naota chỉ tự gắn X-Naota-Vault khi CHÍNH "
-            "nó khởi động engine, còn phiên Codex do người dùng tự mở thì dùng profile chung "
-            "vốn không mang header. Cách chữa: chat một lượt ở dashboard để Naota biết brain "
-            "đang mở, hoặc thêm \"X-Naota-Vault\" = \"<đường dẫn brain>\" vào http_headers của "
-            "server naota trong cấu hình MCP.)")
+        dau = (
+            f'Header X-Naota-Vault có gửi nhưng trỏ vào "{header_hong}", đường dẫn này '
+            f'không có thật trên máy chủ. '
+        )
+    return (
+        '\n\n(CHẨN ĐOÁN: ' + dau + 'lượt gọi này tới hub không mang brain nào, và Naota '
+        'cũng chưa suy ra được brain đang mở (chưa có cuộc trò chuyện nào, mà thư mục '
+        f'{_brains_dir()} đang có nhiều hơn một brain nên hub không đoán bừa). Thiếu header '
+        'là chuyện của cấu hình MCP phía client: Naota chỉ tự gắn X-Naota-Vault khi CHÍNH '
+        'nó khởi động engine, còn phiên Codex do người dùng tự mở thì dùng profile chung '
+        'vốn không mang header. Cách chữa: chat một lượt ở dashboard để Naota biết brain '
+        'đang mở, hoặc thêm "X-Naota-Vault" = "<đường dẫn brain>" vào http_headers của '
+        'server naota trong cấu hình MCP.)'
+    )
 
 
-async def _handle_one(msg, mode, include_plugins=True, include_ambient=False, vault_root=None,
-                      vault_nguon="", vault_header_hong="", for_bot=False, gate=None, tool_allowlist=None):
-    mid = msg.get("id")
-    method = msg.get("method") or ""
-    params = msg.get("params") or {}
-    if method == "initialize":
-        res = {"protocolVersion": params.get("protocolVersion") or mcp_client.PROTOCOL,
-               "capabilities": {"tools": {}},
-               "serverInfo": {"name": "naota-hub", "version": "1.0"}}
+async def _handle_one(
+    msg,
+    mode,
+    include_plugins=True,
+    include_ambient=False,
+    vault_root=None,
+    vault_nguon='',
+    vault_header_hong='',
+    for_bot=False,
+    gate=None,
+    tool_allowlist=None,
+):
+    mid = msg.get('id')
+    method = msg.get('method') or ''
+    params = msg.get('params') or {}
+    if method == 'initialize':
+        res = {
+            'protocolVersion': params.get('protocolVersion') or mcp_client.PROTOCOL,
+            'capabilities': {'tools': {}},
+            'serverInfo': {'name': 'naota-hub', 'version': '1.0'},
+        }
         if gate is not None:
             # Naota Gate (20/11/2026): tells a coding agent to offer Naota Sync, so connecting Gate is the whole setup.
             import chat_bridge
-            res["instructions"] = chat_bridge.GATE_INSTRUCTIONS
-        return {"jsonrpc": "2.0", "id": mid, "result": res}
-    if method.startswith("notifications/"):
+
+            res['instructions'] = chat_bridge.GATE_INSTRUCTIONS
+        return {'jsonrpc': '2.0', 'id': mid, 'result': res}
+    if method.startswith('notifications/'):
         return None
-    if method == "ping":
-        return {"jsonrpc": "2.0", "id": mid, "result": {}}
+    if method == 'ping':
+        return {'jsonrpc': '2.0', 'id': mid, 'result': {}}
     # Hub chỉ khai năng lực `tools`, nên theo đúng spec thì client KHÔNG được hỏi resources/
     # prompts. Nhiều client vẫn hỏi, và trả -32601 cho chúng là cách nhanh nhất để bị coi là
     # "server không tuân thủ" rồi bị đóng kết nối - đúng hạng lỗi mà antigravity-cli
     # mô tả (tool thấy đủ nhưng gọi thì báo "not enabled for server"). Trả danh sách RỖNG vừa
     # đúng sự thật vừa không cho ai cái cớ đóng kết nối.
-    if method in ("resources/list", "resources/templates/list", "prompts/list"):
-        khoa = {"resources/list": "resources", "resources/templates/list": "resourceTemplates",
-                "prompts/list": "prompts"}[method]
-        return {"jsonrpc": "2.0", "id": mid, "result": {khoa: []}}
-    if method == "tools/list":
+    if method in ('resources/list', 'resources/templates/list', 'prompts/list'):
+        khoa = {
+            'resources/list': 'resources',
+            'resources/templates/list': 'resourceTemplates',
+            'prompts/list': 'prompts',
+        }[method]
+        return {'jsonrpc': '2.0', 'id': mid, 'result': {khoa: []}}
+    if method == 'tools/list':
         # Naota Gate: no pinned tools. They follow what the brain calls most, so an outside AI saw one
         # Zalo account's tools (zalo-<account>__...) listed as if they were the system's own. See `_discover_all_cached`.
-        tools, listed_route = await discover_all(mode, vault_root=vault_root, include_plugins=include_plugins,
-                                                 include_ambient=include_ambient,
-                                                 for_bot=for_bot, use_pins=gate is None,
-                                                 **({"tool_allowlist": tool_allowlist}
-                                                    if tool_allowlist is not None else {}))
+        tools, listed_route = await discover_all(
+            mode,
+            vault_root=vault_root,
+            include_plugins=include_plugins,
+            include_ambient=include_ambient,
+            for_bot=for_bot,
+            use_pins=gate is None,
+            **({'tool_allowlist': tool_allowlist} if tool_allowlist is not None else {}),
+        )
         if gate is not None:
             # Naota Gate: bốn tool chat CHỈ có ở cửa cho AI bên ngoài (chat_bridge.py).
             # Every brain-bound tool also shows the optional `brain` argument there (gate_brain.py).
             import chat_bridge
-            tools = chat_bridge.tool_specs(mode) + [_gate_brain_spec(t, listed_route.get(t["fn"])) for t in tools]
+
+            tools = chat_bridge.tool_specs(mode) + [
+                _gate_brain_spec(t, listed_route.get(t['fn'])) for t in tools
+            ]
         if tool_allowlist is not None:
-            tools, _ = _scope_tools(tools, {t["fn"]: {} for t in tools}, tool_allowlist)
-        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": [
-            {"name": t["fn"], "description": (t.get("description") or t["fn"]),
-             "inputSchema": t.get("schema") or {"type": "object", "properties": {}}}
-            for t in tools]}}
-    if method == "tools/call":
-        name = params.get("name") or ""
+            tools, _ = _scope_tools(tools, {t['fn']: {} for t in tools}, tool_allowlist)
+        return {
+            'jsonrpc': '2.0',
+            'id': mid,
+            'result': {
+                'tools': [
+                    {
+                        'name': t['fn'],
+                        'description': (t.get('description') or t['fn']),
+                        'inputSchema': t.get('schema') or {'type': 'object', 'properties': {}},
+                    }
+                    for t in tools
+                ]
+            },
+        }
+    if method == 'tools/call':
+        name = params.get('name') or ''
         if tool_allowlist is not None and not _scope_tools([], {name: {}}, tool_allowlist)[1]:
-            return {"jsonrpc": "2.0", "id": mid, "result": {
-                "content": [{"type": "text", "text": "ERROR: Tool is outside this workflow's allowed list."}],
-                "isError": True}}
+            return {
+                'jsonrpc': '2.0',
+                'id': mid,
+                'result': {
+                    'content': [
+                        {
+                            'type': 'text',
+                            'text': "ERROR: Tool is outside this workflow's allowed list.",
+                        }
+                    ],
+                    'isError': True,
+                },
+            }
         if gate is not None:
             import chat_bridge
+
             if name in chat_bridge.TOOLS:
-                result = await chat_bridge.goi_tool(name, params.get("arguments") or {}, mode,
-                                                    (gate or {}).get("source") or "",
-                                                    base_url=str((gate or {}).get("base_url") or ""))
+                result = await chat_bridge.goi_tool(
+                    name,
+                    params.get('arguments') or {},
+                    mode,
+                    (gate or {}).get('source') or '',
+                    base_url=str((gate or {}).get('base_url') or ''),
+                )
                 # Finished work this AI has not read rides on whatever it calls next.
-                result = chat_bridge.attach_unread(name, result, (gate or {}).get("source") or "")
-                return {"jsonrpc": "2.0", "id": mid, "result": {
-                    "content": [{"type": "text", "text": result}],
-                    "isError": result.startswith("ERROR:"),
-                }}
+                result = chat_bridge.attach_unread(name, result, (gate or {}).get('source') or '')
+                return {
+                    'jsonrpc': '2.0',
+                    'id': mid,
+                    'result': {
+                        'content': [{'type': 'text', 'text': result}],
+                        'isError': result.startswith('ERROR:'),
+                    },
+                }
         # The same list tools/list gave: through the Gate no pins, and its calls do not feed the brain's pin counter.
-        discover_kw = dict(include_plugins=include_plugins, include_ambient=include_ambient, for_bot=for_bot,
-                           use_pins=gate is None,
-                           **({"tool_allowlist": tool_allowlist} if tool_allowlist is not None else {}))
-        arguments = params.get("arguments") or {}
+        discover_kw = dict(
+            include_plugins=include_plugins,
+            include_ambient=include_ambient,
+            for_bot=for_bot,
+            use_pins=gate is None,
+            **({'tool_allowlist': tool_allowlist} if tool_allowlist is not None else {}),
+        )
+        arguments = params.get('arguments') or {}
         tools, route = await discover_all(mode, vault_root=vault_root, **discover_kw)
         gate_bound = False
         if gate is not None:
             # The optional `brain` argument picks the brain of THIS call, among the registered brains only.
             # The hub's permission level and the file tools' path checks stay exactly as they are: only the root moves.
-            spec = next((t for t in tools if t.get("fn") == name), None)
+            spec = next((t for t in tools if t.get('fn') == name), None)
             gate_bound = _gate_brain_bound(name, route.get(name), spec) and not (
-                name == _LAZY_RUN and isinstance(arguments, dict) and "__" in str(arguments.get("name") or ""))
+                name == _LAZY_RUN
+                and isinstance(arguments, dict)
+                and '__' in str(arguments.get('name') or '')
+            )
             arguments, wanted = _gate_take_brain(name, arguments, spec, gate_bound)
             if wanted:
                 import gate_brain
+
                 picked, err = await asyncio.to_thread(gate_brain.resolve, wanted)
                 if err:
-                    return {"jsonrpc": "2.0", "id": mid, "result": {
-                        "content": [{"type": "text", "text": "ERROR: " + err}], "isError": True}}
-                vault_nguon = "argument"
-                if picked["path"] != vault_root:
-                    vault_root = picked["path"]
+                    return {
+                        'jsonrpc': '2.0',
+                        'id': mid,
+                        'result': {
+                            'content': [{'type': 'text', 'text': 'ERROR: ' + err}],
+                            'isError': True,
+                        },
+                    }
+                vault_nguon = 'argument'
+                if picked['path'] != vault_root:
+                    vault_root = picked['path']
                     tools, route = await discover_all(mode, vault_root=vault_root, **discover_kw)
         with tool_result_shaper.for_model():
             result = str(await mcp_client.call_route(route, name, arguments))
@@ -3073,43 +3873,53 @@ async def _handle_one(msg, mode, include_plugins=True, include_ambient=False, va
         if gate is not None:
             # The Gate names the brain under every brain-bound result in English (the outside AI reads it), instead of
             # the hub's note about the X-Naota-Vault header that claude.ai or ChatGPT cannot send anyway.
-            if gate_bound and (vault_root or result.startswith("ERROR:")):
+            if gate_bound and (vault_root or result.startswith('ERROR:')):
                 import gate_brain
-                result += "\n\n" + gate_brain.result_line(vault_root, vault_nguon)
+
+                result += '\n\n' + gate_brain.result_line(vault_root, vault_nguon)
             # Finished work this AI has not read rides on any Naota tool it calls next, not only the chat ones.
             import chat_bridge
-            result = chat_bridge.attach_unread(name, result, (gate or {}).get("source") or "")
-            return {"jsonrpc": "2.0", "id": mid, "result": {
-                "content": [{"type": "text", "text": result}],
-                "isError": result.startswith("ERROR:"),
-            }}
+
+            result = chat_bridge.attach_unread(name, result, (gate or {}).get('source') or '')
+            return {
+                'jsonrpc': '2.0',
+                'id': mid,
+                'result': {
+                    'content': [{'type': 'text', 'text': result}],
+                    'isError': result.startswith('ERROR:'),
+                },
+            }
         ghi_chu = _ghi_chu_brain(vault_nguon, vault_root, vault_header_hong)
         if ghi_chu:
-            result += "\n\n" + ghi_chu
-        elif not vault_root and result.startswith("ERROR:"):
+            result += '\n\n' + ghi_chu
+        elif not vault_root and result.startswith('ERROR:'):
             # Không suy ra nổi brain: chỉ gắn chẩn đoán vào LỖI, để tool không cần brain
             # (POS, Gmail...) không phải gánh một đoạn văn không liên quan.
             result += _chan_doan_thieu_brain(vault_header_hong)
-        return {"jsonrpc": "2.0", "id": mid, "result": {
-            "content": [{"type": "text", "text": result}],
-            "isError": result.startswith("ERROR:"),
-        }}
-    return _rpc_error(mid, -32601, f"method không hỗ trợ: {method}")
+        return {
+            'jsonrpc': '2.0',
+            'id': mid,
+            'result': {
+                'content': [{'type': 'text', 'text': result}],
+                'isError': result.startswith('ERROR:'),
+            },
+        }
+    return _rpc_error(mid, -32601, f'method không hỗ trợ: {method}')
 
 
 async def handle_http(request):
     """POST /hub/mcp - auth bằng Bearer hub_token (KHÔNG dùng session dashboard)."""
-    auth = request.headers.get("authorization") or ""
+    auth = request.headers.get('authorization') or ''
     # compare_digest: /hub/mcp là endpoint public (không cookie), token là lớp auth duy nhất
     # → so sánh hằng-thời-gian chống dò theo timing.
-    if not _secrets.compare_digest(auth, f"Bearer {hub_token()}"):
-        return JSONResponse({"error": "unauthorized"}, status_code=401)
-    mode = (request.headers.get("x-naota-mode") or "full").strip().lower()
+    if not _secrets.compare_digest(auth, f'Bearer {hub_token()}'):
+        return JSONResponse({'error': 'unauthorized'}, status_code=401)
+    mode = (request.headers.get('x-naota-mode') or 'full').strip().lower()
     # Engine SDK đấu plugin in-process gửi header này để hub bỏ nhóm plugin (tránh tool trùng)
-    include_plugins = (request.headers.get("x-naota-no-plugins") or "").strip() != "1"
+    include_plugins = (request.headers.get('x-naota-no-plugins') or '').strip() != '1'
     # Chỉ engine Claude (config claude_config_path gắn X-Naota-Engine=claude) mới có tool native
     # mcp__* của connector tài khoản Claude → chỉ nó cần gợi ý ambient. Codex/engine API không có.
-    include_ambient = _ambient_kind((request.headers.get("x-naota-engine") or "").strip().lower())
+    include_ambient = _ambient_kind((request.headers.get('x-naota-engine') or '').strip().lower())
     # Codex chạy MCP qua HTTP hub (khác Claude SDK đấu plugin in-process), nên nếu không mang
     # brain hiện tại thì plugin naota_schedule có tool nhưng không biết phải đọc kho cron nào.
     # Header chỉ nhận đường dẫn thư mục có thật; thiếu header thì `resolve_vault` suy ra brain
@@ -3117,22 +3927,27 @@ async def handle_http(request):
     # hub_token vẫn là lớp auth bắt buộc phía trên.
     # A dedicated bot's Claude Code config carries X-Naota-Bot: 1 (see `claude_config_path(bot=True)`), so the hub
     # hides OWNER_ONLY_TOOLS from it. The header can only take tools AWAY; leaving it out grants nothing new.
-    for_bot = (request.headers.get("x-naota-bot") or "").strip() == "1"
+    for_bot = (request.headers.get('x-naota-bot') or '').strip() == '1'
     tool_allowlist = None
-    raw_allowlist = request.headers.get("x-naota-tool-allowlist")
+    raw_allowlist = request.headers.get('x-naota-tool-allowlist')
     if raw_allowlist is not None:
         try:
             tool_allowlist = json.loads(raw_allowlist)
-            if (len(raw_allowlist) > 16000 or not isinstance(tool_allowlist, list)
-                    or len(tool_allowlist) > 256
-                    or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.*-]{1,200}", name)
-                           for name in tool_allowlist)):
-                raise ValueError("invalid tool allowlist")
+            if (
+                len(raw_allowlist) > 16000
+                or not isinstance(tool_allowlist, list)
+                or len(tool_allowlist) > 256
+                or any(
+                    not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.*-]{1,200}', name)
+                    for name in tool_allowlist
+                )
+            ):
+                raise ValueError('invalid tool allowlist')
         except (ValueError, TypeError):
-            return JSONResponse({"error": "invalid_tool_allowlist"}, status_code=400)
+            return JSONResponse({'error': 'invalid_tool_allowlist'}, status_code=400)
         # A gated step answers only its own tool list, and its Codex runs with the user's own servers disabled
         # (workflow_codex): naming them would point at tools that are not there.
-        include_ambient = ""
+        include_ambient = ''
     # Who is talking (`turn` for tool hooks). The CLI engine of a chat turn sends the opaque key
     # that turn issued; the header names nobody by itself, so a forged or stale key is just None.
     # ALWAYS bind, even to None: this request must never inherit a turn from whatever context
@@ -3144,12 +3959,18 @@ async def handle_http(request):
     # CLI engines also load skills natively from `.claude/skills`; an improvement overlay served only
     # through this tool would split one turn across two versions, so these requests see canonical skills.
     import improvement_activation
+
     try:
         with improvement_activation.cli_transport():
-            return await tra_loi_jsonrpc(request, mode, include_plugins=include_plugins,
-                                         include_ambient=include_ambient,
-                                         raw_vault=request.headers.get("x-naota-vault"), for_bot=for_bot,
-                                         **({"tool_allowlist": tool_allowlist} if tool_allowlist is not None else {}))
+            return await tra_loi_jsonrpc(
+                request,
+                mode,
+                include_plugins=include_plugins,
+                include_ambient=include_ambient,
+                raw_vault=request.headers.get('x-naota-vault'),
+                for_bot=for_bot,
+                **({'tool_allowlist': tool_allowlist} if tool_allowlist is not None else {}),
+            )
     finally:
         tool_result_reuse.HUB_TURN.reset(reuse_tok)
         turn_context.reset(tok)
@@ -3160,15 +3981,23 @@ async def _handle_one_traced(msg, *args, **kwargs):
 
     A Claude Code startup timeout reads this trace to tell "Claude never reached the hub" from
     "the hub answered late". See hub_trace."""
-    ev = hub_trace.begin(msg.get("method") if isinstance(msg, dict) else None)
+    ev = hub_trace.begin(msg.get('method') if isinstance(msg, dict) else None)
     try:
         return await _handle_one(msg, *args, **kwargs)
     finally:
         hub_trace.end(ev)
 
 
-async def tra_loi_jsonrpc(request, mode, include_plugins=True, include_ambient=False,
-                          raw_vault=None, for_bot=False, gate=None, tool_allowlist=None):
+async def tra_loi_jsonrpc(
+    request,
+    mode,
+    include_plugins=True,
+    include_ambient=False,
+    raw_vault=None,
+    for_bot=False,
+    gate=None,
+    tool_allowlist=None,
+):
     """Đọc thân JSON-RPC của `request`, chạy qua hub, trả Response. KHÔNG xác thực gì cả.
 
     Tách khỏi `handle_http` để một cửa khác (ví dụ plugin tự lo OAuth qua `register_http`) đi
@@ -3181,43 +4010,73 @@ async def tra_loi_jsonrpc(request, mode, include_plugins=True, include_ambient=F
     Claude Code, Codex và mọi engine của chính Naota không bao giờ thấy chúng.
     """
     vault_root, vault_nguon, vault_header_hong = resolve_vault(raw_vault)
-    if gate is not None and vault_nguon != "header":
+    if gate is not None and vault_nguon != 'header':
         # Naota Gate: the default brain the owner picked for the Gate beats "the brain used last". None picked
         # (or the picked brain is gone): today's fallback stays as it was.
         import gate_brain
+
         fixed = await asyncio.to_thread(gate_brain.default_brain)
         if fixed:
-            vault_root, vault_nguon = fixed["path"], "gate-default"
+            vault_root, vault_nguon = fixed['path'], 'gate-default'
     # "read_docs" opens documents of ONE brain, the bot's, named by the X-Naota-Vault header Naota
     # writes into the bot's config. Without a valid header `resolve_vault` would fall back to the
     # brain the owner has open, i.e. hand a stranger the owner's documents. No header, no tools.
-    if (mode or "").strip().lower() == chatbot_doc_tools.MODE and vault_nguon != "header":
+    if (mode or '').strip().lower() == chatbot_doc_tools.MODE and vault_nguon != 'header':
         vault_root = None
     try:
         body = await request.json()
     except Exception:
-        return JSONResponse(_rpc_error(None, -32700, "parse error"), status_code=400)
+        return JSONResponse(_rpc_error(None, -32700, 'parse error'), status_code=400)
     try:
         if isinstance(body, list):
-            out = [r for r in [await _handle_one_traced(m, mode, include_plugins, include_ambient,
-                                                        vault_root, vault_nguon, vault_header_hong,
-                                                        for_bot=for_bot, gate=gate,
-                                                        **({"tool_allowlist": tool_allowlist}
-                                                           if tool_allowlist is not None else {}))
-                               for m in body] if r is not None]
+            out = [
+                r
+                for r in [
+                    await _handle_one_traced(
+                        m,
+                        mode,
+                        include_plugins,
+                        include_ambient,
+                        vault_root,
+                        vault_nguon,
+                        vault_header_hong,
+                        for_bot=for_bot,
+                        gate=gate,
+                        **(
+                            {'tool_allowlist': tool_allowlist} if tool_allowlist is not None else {}
+                        ),
+                    )
+                    for m in body
+                ]
+                if r is not None
+            ]
             if not out:
                 return Response(status_code=202)
             return JSONResponse(out)
-        res = await _handle_one_traced(body, mode, include_plugins, include_ambient, vault_root,
-                                       vault_nguon, vault_header_hong, for_bot=for_bot, gate=gate,
-                                       **({"tool_allowlist": tool_allowlist} if tool_allowlist is not None else {}))
+        res = await _handle_one_traced(
+            body,
+            mode,
+            include_plugins,
+            include_ambient,
+            vault_root,
+            vault_nguon,
+            vault_header_hong,
+            for_bot=for_bot,
+            gate=gate,
+            **({'tool_allowlist': tool_allowlist} if tool_allowlist is not None else {}),
+        )
         if res is None:
             return Response(status_code=202)
         return JSONResponse(res)
     except Exception as e:
-        print(f"[hub] {type(e).__name__}: {e}", file=sys.stderr)
-        return JSONResponse(_rpc_error(body.get("id") if isinstance(body, dict) else None,
-                                       -32603, f"lỗi nội bộ: {type(e).__name__}"))
+        print(f'[hub] {type(e).__name__}: {e}', file=sys.stderr)
+        return JSONResponse(
+            _rpc_error(
+                body.get('id') if isinstance(body, dict) else None,
+                -32603,
+                f'lỗi nội bộ: {type(e).__name__}',
+            )
+        )
 
 
 # ============================================================
@@ -3225,12 +4084,12 @@ async def tra_loi_jsonrpc(request, mode, include_plugins=True, include_ambient=F
 # ============================================================
 def _has_connections():
     try:
-        return any(c.get("enabled") for c in mcp_store.list_connections())
+        return any(c.get('enabled') for c in mcp_store.list_connections())
     except Exception:
         return False
 
 
-def claude_config_path(mode="full", vault_root=None, bot=False):
+def claude_config_path(mode='full', vault_root=None, bot=False):
     """Ghi file --mcp-config 1 entry 'naota'. 0 connection bật → None (giữ hành vi cũ:
     không config → Claude dùng MCP sẵn của máy).
 
@@ -3250,34 +4109,49 @@ def claude_config_path(mode="full", vault_root=None, bot=False):
     File tách riêng theo brain (hậu tố băm) vì đây là file DÙNG CHUNG cho mọi phiên: hai bot
     hai brain chạy cùng lúc mà ghi chung một file là brain nọ đọc header của brain kia.
     """
-    mode = (mode or "full").strip().lower()
+    mode = (mode or 'full').strip().lower()
     # The "read_docs" bot level needs no connection at all: its tools come from the bot's own brain.
     if not _has_connections() and mode != chatbot_doc_tools.MODE:
         return None
-    headers = {"Authorization": f"Bearer {hub_token()}", "X-Naota-Mode": mode,
-               "X-Naota-Engine": "claude"}
-    hau_to = ""
+    headers = {
+        'Authorization': f'Bearer {hub_token()}',
+        'X-Naota-Mode': mode,
+        'X-Naota-Engine': 'claude',
+    }
+    hau_to = ''
     if vault_root:
         vault = resolved_vault_path(vault_root)
-        headers["X-Naota-Vault"] = encode_vault_header(vault)
-        hau_to = "_" + hashlib.sha1(vault.encode("utf-8")).hexdigest()[:10]
+        headers['X-Naota-Vault'] = encode_vault_header(vault)
+        hau_to = '_' + hashlib.sha1(vault.encode('utf-8')).hexdigest()[:10]
     if bot:
-        headers["X-Naota-Bot"] = "1"
-        hau_to += "_bot"
-    p = STATE_DIR / f".mcp_hub_{mode}{hau_to}.json"
+        headers['X-Naota-Bot'] = '1'
+        hau_to += '_bot'
+    p = STATE_DIR / f'.mcp_hub_{mode}{hau_to}.json'
     # X-Naota-Engine=claude: báo hub đây là engine Claude (có tool native mcp__* của connector
     # tài khoản Claude) → naota_connections/lazy search kèm gợi ý ambient. Codex/engine API không gắn.
-    p.write_text(json.dumps({"mcpServers": {"naota": {
-        "type": "http", "url": hub_url(), "headers": headers,
-    }}}, ensure_ascii=False), encoding="utf-8")
+    p.write_text(
+        json.dumps(
+            {
+                'mcpServers': {
+                    'naota': {
+                        'type': 'http',
+                        'url': hub_url(),
+                        'headers': headers,
+                    }
+                }
+            },
+            ensure_ascii=False,
+        ),
+        encoding='utf-8',
+    )
     try:
-        os.chmod(p, 0o600)   # file chứa hub token - siết như .hub_token
+        os.chmod(p, 0o600)  # file chứa hub token - siết như .hub_token
     except Exception:
         pass
     return str(p)
 
 
-def antigravity_config_path(mode="full", vault_root=None):
+def antigravity_config_path(mode='full', vault_root=None):
     """File mcp_config RIÊNG cho một lượt `agy`, tách theo brain (hậu tố băm như Claude).
 
     Chỉ có tác dụng nếu bản `agy` trên máy khai một cờ nhận file cấu hình - `AntigravityCLI.
@@ -3288,31 +4162,34 @@ def antigravity_config_path(mode="full", vault_root=None):
 
     Hình dạng entry lấy từ `antigravity_cli.hub_entry` - KHÔNG viết tay `httpUrl` như bên Gemini.
     """
-    mode = (mode or "full").strip().lower()
-    headers = {"Authorization": f"Bearer {hub_token()}", "X-Naota-Mode": mode,
-               "X-Naota-Engine": "antigravity"}
-    hau_to = ""
+    mode = (mode or 'full').strip().lower()
+    headers = {
+        'Authorization': f'Bearer {hub_token()}',
+        'X-Naota-Mode': mode,
+        'X-Naota-Engine': 'antigravity',
+    }
+    hau_to = ''
     if vault_root:
         vault = resolved_vault_path(vault_root)
-        headers["X-Naota-Vault"] = encode_vault_header(vault)
-        hau_to = "_" + hashlib.sha1(vault.encode("utf-8")).hexdigest()[:10]
+        headers['X-Naota-Vault'] = encode_vault_header(vault)
+        hau_to = '_' + hashlib.sha1(vault.encode('utf-8')).hexdigest()[:10]
     try:
         import antigravity_cli
+
         entry = antigravity_cli.hub_entry(hub_url(), headers)
     except Exception:
-        entry = {"serverUrl": hub_url(), "url": hub_url(), "headers": headers, "disabled": False}
-    p = STATE_DIR / f".mcp_agy_{mode}{hau_to}.json"
-    p.write_text(json.dumps({"mcpServers": {"naota": entry}}, ensure_ascii=False),
-                 encoding="utf-8")
+        entry = {'serverUrl': hub_url(), 'url': hub_url(), 'headers': headers, 'disabled': False}
+    p = STATE_DIR / f'.mcp_agy_{mode}{hau_to}.json'
+    p.write_text(json.dumps({'mcpServers': {'naota': entry}}, ensure_ascii=False), encoding='utf-8')
     try:
-        os.chmod(p, 0o600)   # chứa hub token
+        os.chmod(p, 0o600)  # chứa hub token
     except Exception:
         pass
     return str(p)
 
 
 def _toml_str(s):
-    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return '"' + str(s).replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
 def codex_profile_name():
@@ -3327,7 +4204,7 @@ def codex_profile_name():
     Cổng mặc định giữ nguyên tên "naota" để máy đang chạy không phải sinh file mới.
     """
     p = hub_port()
-    return "naota" if p == 7777 else f"naota-{p}"
+    return 'naota' if p == 7777 else f'naota-{p}'
 
 
 def codex_home_dir() -> Path:
@@ -3337,21 +4214,22 @@ def codex_home_dir() -> Path:
     ChatGPT account copies its `*.toml` from): CODEX_HOME when set, else `<home>/.codex`. The Windows install sets
     CODEX_HOME to a folder under the install, and writing the profile to ~/.codex then left `codex -p naota` with
     no hub at all."""
-    env = (os.environ.get("CODEX_HOME") or "").strip()
+    env = (os.environ.get('CODEX_HOME') or '').strip()
     if env:
         return Path(env).expanduser()
     try:
-        import claude_cli   # lazy: claude_cli is heavy and mcp_hub loads early
+        import claude_cli  # lazy: claude_cli is heavy and mcp_hub loads early
+
         home = claude_cli._home_dir()
-        if str(home) not in ("", "."):
-            return home / ".codex"
+        if str(home) not in ('', '.'):
+            return home / '.codex'
     except Exception:
         pass
-    return Path.home() / ".codex"
+    return Path.home() / '.codex'
 
 
 def codex_profile_path():
-    return codex_home_dir() / f"{codex_profile_name()}.config.toml"
+    return codex_home_dir() / f'{codex_profile_name()}.config.toml'
 
 
 # The hub entry pre-approves its own tool calls in Codex. Naota never runs Codex interactively: `codex exec`
@@ -3364,35 +4242,38 @@ def codex_profile_path():
 # 0.172.0. Codex knows the key since at least 0.130.0 (it rejects an unknown value of it, naming `approve`), so no
 # version gate. It goes in the profile, the one source for every path: `-p` for exec, the `-c` flattening for
 # app-server (codex_steer.profile_overrides) and the copy an extra ChatGPT account gets (plan_accounts.prepare).
-CODEX_TOOLS_APPROVAL_KEY = "default_tools_approval_mode"
-CODEX_TOOLS_APPROVAL = "approve"
+CODEX_TOOLS_APPROVAL_KEY = 'default_tools_approval_mode'
+CODEX_TOOLS_APPROVAL = 'approve'
 
 
-def codex_profile(mode="full"):
+def codex_profile(mode='full'):
     """Ghi ~/.codex/<profile>.config.toml 1 entry hub → `codex exec -p <profile>` thấy MỌI MCP của Naota."""
     path = codex_profile_path()
     try:
         # Hub còn cung cấp plugin nội bộ (naota_schedule, datetime-vn...) ngay cả khi user chưa
         # đấu connector ngoài. Không được xoá profile chỉ vì mcp_store đang rỗng.
-        lines = ["[mcp_servers.naota]",
-                 f"url = {_toml_str(hub_url())}",
-                 "startup_timeout_sec = 20",
-                 f"{CODEX_TOOLS_APPROVAL_KEY} = {_toml_str(CODEX_TOOLS_APPROVAL)}",
-                 "[mcp_servers.naota.http_headers]",
-                 f'{_toml_str("Authorization")} = {_toml_str("Bearer " + hub_token())}',
-                 f'{_toml_str("X-Naota-Mode")} = {_toml_str(mode)}',
-                 # Tells the hub this is Codex, so search and naota_connections name the user's own Codex MCP
-                 # servers (Codex calls them natively, outside the hub): see _ambient_kind.
-                 f'{_toml_str("X-Naota-Engine")} = {_toml_str("codex")}', ""]
+        lines = [
+            '[mcp_servers.naota]',
+            f'url = {_toml_str(hub_url())}',
+            'startup_timeout_sec = 20',
+            f'{CODEX_TOOLS_APPROVAL_KEY} = {_toml_str(CODEX_TOOLS_APPROVAL)}',
+            '[mcp_servers.naota.http_headers]',
+            f'{_toml_str("Authorization")} = {_toml_str("Bearer " + hub_token())}',
+            f'{_toml_str("X-Naota-Mode")} = {_toml_str(mode)}',
+            # Tells the hub this is Codex, so search and naota_connections name the user's own Codex MCP
+            # servers (Codex calls them natively, outside the hub): see _ambient_kind.
+            f'{_toml_str("X-Naota-Engine")} = {_toml_str("codex")}',
+            '',
+        ]
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("\n".join(lines), encoding="utf-8")
+        path.write_text('\n'.join(lines), encoding='utf-8')
         try:
-            os.chmod(path, 0o600)   # chứa hub token
+            os.chmod(path, 0o600)  # chứa hub token
         except Exception:
             pass
         return codex_profile_name()
     except Exception as e:
-        print(f"[hub codex profile] {e}", file=sys.stderr)
+        print(f'[hub codex profile] {e}', file=sys.stderr)
         return None
 
 
@@ -3403,7 +4284,7 @@ def codex_profile(mode="full"):
 # với đúng một dòng warn (rmcp-client/src/utils.rs, build_default_headers). Hub không bao giờ
 # nhận được brain, rơi về "phiên cập nhật gần nhất" của CẢ MÁY - sự cố từng gặp: dashboard
 # đang ở My Second Brain mà lệnh tạo đơn TTS chạy trên brain Lê Văn A.
-CODEX_VAULT_KEY = "mcp_servers.naota.http_headers.X-Naota-Vault"
+CODEX_VAULT_KEY = 'mcp_servers.naota.http_headers.X-Naota-Vault'
 
 
 def encode_vault_header(vault: str) -> str:
@@ -3411,7 +4292,7 @@ def encode_vault_header(vault: str) -> str:
     (rmcp-client in Codex builds it with `HeaderValue::from_str`; Claude Code drops the whole naota MCP server). A brain
     with an accented name ("Lê Văn A") has a non-ASCII path, so it is percent-encoded; the hub tries the value
     as is first and then decodes it (`resolve_vault`). An ASCII path is returned unchanged."""
-    return vault if vault.isascii() else quote(vault, safe="/:\\ ")
+    return vault if vault.isascii() else quote(vault, safe='/:\\ ')
 
 
 def resolved_vault_path(vault_root) -> str:
@@ -3439,11 +4320,11 @@ def codex_vault_override(vault_root):
     """
     if not vault_root:
         return None
-    return f"{CODEX_VAULT_KEY}={_toml_str(vault_header_value(vault_root))}"
+    return f'{CODEX_VAULT_KEY}={_toml_str(vault_header_value(vault_root))}'
 
 
-CODEX_MODE_KEY = "mcp_servers.naota.http_headers.X-Naota-Mode"
-_CODEX_MODES = ("suggest", "auto", "full", "gated")
+CODEX_MODE_KEY = 'mcp_servers.naota.http_headers.X-Naota-Mode'
+_CODEX_MODES = ('suggest', 'auto', 'full', 'gated')
 
 
 def dat_codex_mode(extra_config, mode):
@@ -3453,11 +4334,11 @@ def dat_codex_mode(extra_config, mode):
     background job at suggest or auto (reminder, loop, Kanban) reached hub tools at FULL through that
     profile, while Grok and Antigravity already got the job's own level. An unknown level falls back to
     the strictest one, as every other mode mapping here does."""
-    m = str(mode or "full").strip().lower()
+    m = str(mode or 'full').strip().lower()
     if m not in _CODEX_MODES:
-        m = "suggest"
-    extra_config[:] = [x for x in extra_config if not str(x).startswith(CODEX_MODE_KEY + "=")]
-    extra_config.append(f"{CODEX_MODE_KEY}={_toml_str(m)}")
+        m = 'suggest'
+    extra_config[:] = [x for x in extra_config if not str(x).startswith(CODEX_MODE_KEY + '=')]
+    extra_config.append(f'{CODEX_MODE_KEY}={_toml_str(m)}')
     return extra_config
 
 
@@ -3467,7 +4348,7 @@ def dat_codex_vault(extra_config, vault_root):
     Engine Telegram giữ nguyên một CodexCLI qua nhiều lượt. Chỉ nối thêm khi chuỗi chưa có thì
     đổi brain A -> B -> A để lại cả [A, B] trong argv, và Codex lấy giá trị đứng sau: lượt đang
     ở A vẫn chạy trên B. Bỏ cả dạng cũ có dấu nháy để bản vá này không để lại rác."""
-    cu = (CODEX_VAULT_KEY + "=", 'mcp_servers.naota.http_headers."X-Naota-Vault"=')
+    cu = (CODEX_VAULT_KEY + '=', 'mcp_servers.naota.http_headers."X-Naota-Vault"=')
     extra_config[:] = [x for x in extra_config if not str(x).startswith(cu)]
     override = codex_vault_override(vault_root)
     if override:
@@ -3487,27 +4368,30 @@ def dat_codex_vault(extra_config, vault_root):
 # phiên không mở và `codex exec` thoát lỗi TRƯỚC khi gọi model (core/src/session/session.rs); câu
 # lỗi đó do claude_cli.codex_error_text đọc. Chỉ gắn khi profile hub có mặt: override vào
 # `mcp_servers.naota` mà thiếu entry đó thì Codex từ chối khởi động ("invalid transport").
-CODEX_REQUIRED_KEY = "mcp_servers.naota.required"
+CODEX_REQUIRED_KEY = 'mcp_servers.naota.required'
 # `features.apps = false` gỡ hẳn server `codex_apps` (app ChatGPT gắn với tài khoản,
 # codex-mcp/src/mcp/mod.rs). Tool của nó không đi qua hub nên không chịu mức quyền của việc, và
 # là đường vòng model từng chọn cả khi hub có mặt (canary).
-CODEX_APPS_KEY = "features.apps"
+CODEX_APPS_KEY = 'features.apps'
 
 
 # A required hub gets a longer wait than the profile's 20 seconds. With `required = true` a hub that answers
 # `tools/list` late no longer costs the tools, it costs the WHOLE run: Codex exits before it calls the model. Field
 # report 2026-11-10: 8 scheduled runs lost in ten days, mostly when several schedules opened a Codex session in the
 # same minute. Chat keeps the profile's 20 seconds; codex_steer.START_TIMEOUT_S (120) leaves room for this.
-CODEX_REQUIRED_TIMEOUT_KEY = "mcp_servers.naota.startup_timeout_sec"
+CODEX_REQUIRED_TIMEOUT_KEY = 'mcp_servers.naota.startup_timeout_sec'
 CODEX_REQUIRED_TIMEOUT_S = 45
 
 
 def dat_codex_hub_bat_buoc(extra_config):
     """Gắn `required = true` cho entry hub vào `-c` của MỘT CodexCLI, THAY bản cũ nếu có."""
-    extra_config[:] = [x for x in extra_config
-                       if not str(x).startswith((CODEX_REQUIRED_KEY + "=", CODEX_REQUIRED_TIMEOUT_KEY + "="))]
-    extra_config.append(f"{CODEX_REQUIRED_KEY}=true")
-    extra_config.append(f"{CODEX_REQUIRED_TIMEOUT_KEY}={CODEX_REQUIRED_TIMEOUT_S}")
+    extra_config[:] = [
+        x
+        for x in extra_config
+        if not str(x).startswith((CODEX_REQUIRED_KEY + '=', CODEX_REQUIRED_TIMEOUT_KEY + '='))
+    ]
+    extra_config.append(f'{CODEX_REQUIRED_KEY}=true')
+    extra_config.append(f'{CODEX_REQUIRED_TIMEOUT_KEY}={CODEX_REQUIRED_TIMEOUT_S}')
     return extra_config
 
 
@@ -3520,23 +4404,25 @@ def dat_codex_team_gated(extra_config, tat_server=()):
     natively, outside the gate, so they are switched off for this process only; the user's config.toml is untouched.
     A name that is not a plain config key raises ValueError (main._team_gate_support refuses those first)."""
     for name in tat_server:
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", str(name)) or name == "naota":
-            raise ValueError("cannot switch off Codex MCP server: " + str(name))
-    dat_codex_mode(extra_config, "gated")
+        if not re.fullmatch(r'[A-Za-z0-9_-]+', str(name)) or name == 'naota':
+            raise ValueError('cannot switch off Codex MCP server: ' + str(name))
+    dat_codex_mode(extra_config, 'gated')
     dat_codex_tat_app(extra_config)
-    extra_config[:] = [x for x in extra_config if not str(x).startswith("sandbox_workspace_write.network_access=")]
-    extra_config.append("sandbox_workspace_write.network_access=false")
+    extra_config[:] = [
+        x for x in extra_config if not str(x).startswith('sandbox_workspace_write.network_access=')
+    ]
+    extra_config.append('sandbox_workspace_write.network_access=false')
     for name in tat_server:
-        key = "mcp_servers." + name + ".enabled="
+        key = 'mcp_servers.' + name + '.enabled='
         extra_config[:] = [x for x in extra_config if not str(x).startswith(key)]
-        extra_config.append(key + "false")
+        extra_config.append(key + 'false')
     return extra_config
 
 
 def dat_codex_tat_app(extra_config):
     """Tắt app ChatGPT (`codex_apps`) cho MỘT CodexCLI, THAY bản cũ nếu có."""
-    extra_config[:] = [x for x in extra_config if not str(x).startswith(CODEX_APPS_KEY + "=")]
-    extra_config.append(f"{CODEX_APPS_KEY}=false")
+    extra_config[:] = [x for x in extra_config if not str(x).startswith(CODEX_APPS_KEY + '=')]
+    extra_config.append(f'{CODEX_APPS_KEY}=false')
     return extra_config
 
 
@@ -3545,7 +4431,7 @@ def dat_codex_tat_app(extra_config):
 # ============================================================
 def _walk_path(obj, path):
     cur = obj
-    for part in path.split("."):
+    for part in path.split('.'):
         if isinstance(cur, list):
             try:
                 cur = cur[int(part)]
@@ -3561,8 +4447,11 @@ def _walk_path(obj, path):
 def _extract_label(text, paths):
     """Bóc label (tên shop/tài khoản) từ text kết quả validate tool."""
     obj = None
-    for cand in (text, text[text.find("{"): text.rfind("}") + 1] if "{" in text else "",
-                 text[text.find("["): text.rfind("]") + 1] if "[" in text else ""):
+    for cand in (
+        text,
+        text[text.find('{') : text.rfind('}') + 1] if '{' in text else '',
+        text[text.find('[') : text.rfind(']') + 1] if '[' in text else '',
+    ):
         if not cand:
             continue
         try:
@@ -3573,39 +4462,44 @@ def _extract_label(text, paths):
     if obj is not None:
         # Parse được JSON mà không path nào khớp → trả rỗng (UI dùng tên connector),
         # KHÔNG rơi xuống regex - tránh vớ nhầm "name" đầu tiên bất kỳ (vd tên tag Botcake).
-        for p in (paths or []):
+        for p in paths or []:
             v = _walk_path(obj, p)
             if v:
                 return str(v)[:80]
-        return ""
-    m = re.search(r'"name"\s*:\s*"([^"]{2,80})"', text or "")
-    return m.group(1) if m else ""
+        return ''
+    m = re.search(r'"name"\s*:\s*"([^"]{2,80})"', text or '')
+    return m.group(1) if m else ''
 
 
 # Google KHÔNG hỏi lại quyền đã cấp: prompt=consent chỉ hiện lại màn đồng ý, còn màn TICK
 # TỪNG QUYỀN thì chỉ bật cho quyền CHƯA từng cấp (và chỉ khi app xin từ 2 quyền trở lên).
 # Nên "đăng nhập lại mà không thấy ô tick nào" là đúng cơ chế, không phải hỏng - đường duy
 # nhất để tick lại từ đầu là gỡ ứng dụng ở trang quyền của tài khoản Google.
-REVOKE_HINT = (" Đăng nhập lại mà Google không hiện ô tick quyền nào là bình thường: quyền đã"
-               " cấp thì nó cho qua thẳng. Muốn tick lại từ đầu thì gỡ Naota tại"
-               " https://myaccount.google.com/permissions rồi Kết nối lại.")
+REVOKE_HINT = (
+    ' Đăng nhập lại mà Google không hiện ô tick quyền nào là bình thường: quyền đã'
+    ' cấp thì nó cho qua thẳng. Muốn tick lại từ đầu thì gỡ Naota tại'
+    ' https://myaccount.google.com/permissions rồi Kết nối lại.'
+)
 
 
 def _missing_scope_note(conn_id):
     """Câu nói thẳng THIẾU ĐÚNG QUYỀN NÀO cho 1 connection oauth, hoặc "" nếu không biết."""
     if not conn_id:
-        return ""
+        return ''
     try:
         import oauth_mcp
+
         rep = oauth_mcp.scope_report(conn_id)
-        if rep.get("missing"):
-            return " Token hiện tại thiếu: " + ", ".join(oauth_mcp.short_scopes(rep["missing"])) + "."
+        if rep.get('missing'):
+            return (
+                ' Token hiện tại thiếu: ' + ', '.join(oauth_mcp.short_scopes(rep['missing'])) + '.'
+            )
     except Exception as e:
-        print(f"[hub scope] {e}", file=sys.stderr)
-    return ""
+        print(f'[hub scope] {e}', file=sys.stderr)
+    return ''
 
 
-def chan_doan_loi(err, conn_id=""):
+def chan_doan_loi(err, conn_id=''):
     """Nhận diện các HỌ LỖI quen mặt của Google/OAuth → lời khuyên đúng bệnh.
     Trả "" khi KHÔNG nhận ra - để chỗ gọi tự quyết định nói gì, không bịa chẩn đoán.
 
@@ -3617,76 +4511,96 @@ def chan_doan_loi(err, conn_id=""):
     chặn của Naota là tiếng Việt chứ không phải tiếng Anh).
 
     conn_id (tuỳ chọn): có thì nhánh thiếu scope nói luôn THIẾU CÁI GÌ, không bắt người dùng đoán."""
-    e = (err or "").strip()
+    e = (err or '').strip()
     low = e.lower()
-    if "has not been used in project" in low or "service_disabled" in low:
+    if 'has not been used in project' in low or 'service_disabled' in low:
         m = re.search(r"https://console\.developers\.google\.com/apis/[^\s\"'\\]+", e)
-        link = ("\nBật tại: " + m.group(0)) if m else ""
-        extra = ""
-        m2 = re.search(r"\b([a-z0-9-]*mcp)\.googleapis\.com", low)
+        link = ('\nBật tại: ' + m.group(0)) if m else ''
+        extra = ''
+        m2 = re.search(r'\b([a-z0-9-]*mcp)\.googleapis\.com', low)
         if m2:
-            extra = ("\nLưu ý: server MCP của Google là API riêng (" + m2.group(0)
-                     + "), phải bật THÊM bên cạnh API thường, và tài khoản Google phải ghi danh"
-                       " Workspace Developer Preview Program (miễn phí):"
-                       " https://developers.google.com/workspace/preview")
-        return "API này chưa được bật trong project Google Cloud của bạn." + link + extra
-    if "insufficient authentication scopes" in low or "access_token_scope_insufficient" in low:
+            extra = (
+                '\nLưu ý: server MCP của Google là API riêng ('
+                + m2.group(0)
+                + '), phải bật THÊM bên cạnh API thường, và tài khoản Google phải ghi danh'
+                ' Workspace Developer Preview Program (miễn phí):'
+                ' https://developers.google.com/workspace/preview'
+            )
+        return 'API này chưa được bật trong project Google Cloud của bạn.' + link + extra
+    if 'insufficient authentication scopes' in low or 'access_token_scope_insufficient' in low:
         # Đây KHÔNG phải lỗi hỏng key: token đúng nhưng thiếu đúng một phạm vi quyền. Xoá đi cài
         # lại không chữa được nếu bản Naota đang chạy xin thiếu scope (vụ suggest_time cần
         # calendar.events.freebusy) - nên phải nói rõ là đăng nhập LẠI sau khi cập nhật.
-        return ("Tài khoản đã kết nối nhưng token chưa đủ phạm vi quyền cho tool này."
-                + _missing_scope_note(conn_id) +
-                " Bấm Đăng nhập lại và tick chọn đầy đủ các quyền. Nếu vừa cập nhật Naota thì"
-                " BẮT BUỘC đăng nhập lại: token cũ chỉ mang những quyền xin ở bản trước, xoá"
-                " kết nối rồi tạo lại cũng không thêm được quyền mới." + REVOKE_HINT)
-    if "api key not valid" in low or "api_key_invalid" in low:
+        return (
+            'Tài khoản đã kết nối nhưng token chưa đủ phạm vi quyền cho tool này.'
+            + _missing_scope_note(conn_id)
+            + ' Bấm Đăng nhập lại và tick chọn đầy đủ các quyền. Nếu vừa cập nhật Naota thì'
+            ' BẮT BUỘC đăng nhập lại: token cũ chỉ mang những quyền xin ở bản trước, xoá'
+            ' kết nối rồi tạo lại cũng không thêm được quyền mới.' + REVOKE_HINT
+        )
+    if 'api key not valid' in low or 'api_key_invalid' in low:
         # A Google API key (Maps and other key-based Google servers), not an OAuth sign-in: signing in again does nothing.
         return localefmt.chu(
-            "Google từ chối API key này: key gõ sai, đã bị xoá hoặc thuộc project khác. Copy lại key ở trang"
-            " Credentials của Google Cloud rồi dán vào.",
-            "Google turned this API key down: it is mistyped, deleted, or belongs to another project. Copy the key"
-            " again from the Credentials page in Google Cloud and paste it.")
-    if "api_key_service_blocked" in low or ("requests to this api" in low and "are blocked" in low):
+            'Google từ chối API key này: key gõ sai, đã bị xoá hoặc thuộc project khác. Copy lại key ở trang'
+            ' Credentials của Google Cloud rồi dán vào.',
+            'Google turned this API key down: it is mistyped, deleted, or belongs to another project. Copy the key'
+            ' again from the Credentials page in Google Cloud and paste it.',
+        )
+    if 'api_key_service_blocked' in low or ('requests to this api' in low and 'are blocked' in low):
         return localefmt.chu(
-            "API key này đã bị giới hạn mà chưa cho phép API cần dùng. Vào Credentials, bấm vào key > API"
-            " restrictions, thêm đúng API của dịch vụ này rồi Save.",
-            "This API key is restricted and does not allow the API this service needs. In Credentials open the key >"
-            " API restrictions, add this service's API and Save.")
-    if ("missing required authentication credential" in low or "unauthenticated" in low
-            or "invalid_grant" in low or "invalid_token" in low):
-        return "Phiên đăng nhập hỏng hoặc hết hạn. Bấm Đăng nhập lại để lấy token mới."
+            'API key này đã bị giới hạn mà chưa cho phép API cần dùng. Vào Credentials, bấm vào key > API'
+            ' restrictions, thêm đúng API của dịch vụ này rồi Save.',
+            'This API key is restricted and does not allow the API this service needs. In Credentials open the key >'
+            " API restrictions, add this service's API and Save.",
+        )
+    if (
+        'missing required authentication credential' in low
+        or 'unauthenticated' in low
+        or 'invalid_grant' in low
+        or 'invalid_token' in low
+    ):
+        return 'Phiên đăng nhập hỏng hoặc hết hạn. Bấm Đăng nhập lại để lấy token mới.'
     # 403 PERMISSION_DENIED KHÔNG kèm chữ scope. Đặt SAU nhánh scope vì lỗi thiếu scope của
     # Google cũng mang status PERMISSION_DENIED. Với server MCP của Google, họ lỗi này gần như
     # luôn là chưa ghi danh Developer Preview cho ĐÚNG tài khoản đang đăng nhập, hoặc project
     # chưa bật API MCP riêng. Ghi danh tính theo TỪNG TÀI KHOẢN nên đổi sang tài khoản khác là
     # phải ghi danh lại - đúng bẫy của người dùng khi chuyển từ gmail cá nhân sang mail tên miền.
-    if "caller does not have permission" in low or "permission_denied" in low:
-        return ("Google từ chối chính TÀI KHOẢN đang đăng nhập (403 PERMISSION_DENIED). Đây KHÔNG"
-                " phải Naota chặn: mức quyền của kết nối chặn thì Naota báo bằng tiếng Việt kèm chữ"
-                " 'bị chặn'. Với server MCP của Google, lỗi này thường do 1 trong 2: tài khoản đó"
-                " chưa ghi danh Google Workspace Developer Preview Program, hoặc project chưa bật"
-                " API MCP riêng. Ghi danh tính theo TỪNG tài khoản Google, nên vừa đổi sang tài"
-                " khoản khác là phải ghi danh lại cho tài khoản mới. Nếu là email theo tên miền"
-                " riêng (Workspace) thì quản trị viên của miền phải cho phép nữa."
-                " Ghi danh: https://developers.google.com/workspace/preview")
-    return ""
+    if 'caller does not have permission' in low or 'permission_denied' in low:
+        return (
+            'Google từ chối chính TÀI KHOẢN đang đăng nhập (403 PERMISSION_DENIED). Đây KHÔNG'
+            ' phải Naota chặn: mức quyền của kết nối chặn thì Naota báo bằng tiếng Việt kèm chữ'
+            " 'bị chặn'. Với server MCP của Google, lỗi này thường do 1 trong 2: tài khoản đó"
+            ' chưa ghi danh Google Workspace Developer Preview Program, hoặc project chưa bật'
+            ' API MCP riêng. Ghi danh tính theo TỪNG tài khoản Google, nên vừa đổi sang tài'
+            ' khoản khác là phải ghi danh lại cho tài khoản mới. Nếu là email theo tên miền'
+            ' riêng (Workspace) thì quản trị viên của miền phải cho phép nữa.'
+            ' Ghi danh: https://developers.google.com/workspace/preview'
+        )
+    return ''
 
 
-def _friendly_tool_error(err, conn_id=""):
+def _friendly_tool_error(err, conn_id=''):
     """Bản cho nút Test: nhận ra thì nói đúng bệnh, không nhận ra thì giữ nguyên câu cũ kèm
     nguyên văn lỗi (hành vi lịch sử, có canary trong test canh)."""
     return chan_doan_loi(err, conn_id) or (
-        localefmt.chu("Key chưa đúng hoặc chưa đủ quyền: ", "The key is wrong or lacks permission: ")
-        + (err or "").strip()[:200])
+        localefmt.chu(
+            'Key chưa đúng hoặc chưa đủ quyền: ', 'The key is wrong or lacks permission: '
+        )
+        + (err or '').strip()[:200]
+    )
 
 
 async def validate_connection(conn_id):
     """Gọi thử connection: đếm tool + (nếu catalog khai validate) lấy label tên shop.
     Trả {ok, label, tools, error}."""
-    conn = next((c for c in mcp_store.resolved(enabled_only=False) if c["id"] == conn_id), None)
+    conn = next((c for c in mcp_store.resolved(enabled_only=False) if c['id'] == conn_id), None)
     if not conn:
-        return {"ok": False, "label": "", "tools": 0,
-                "error": localefmt.chu("Không tìm thấy kết nối", "Connection not found")}
+        return {
+            'ok': False,
+            'label': '',
+            'tools': 0,
+            'error': localefmt.chu('Không tìm thấy kết nối', 'Connection not found'),
+        }
     # Connector ẢO (không URL, không command, không phải internal): tool do PLUGIN phục vụ (vd
     # Meta/Facebook gọi Graph API/cookie), không có MCP server để dial. Coi là hợp lệ; đếm tool
     # theo tool_meta để hiển thị.
@@ -3695,80 +4609,110 @@ async def validate_connection(conn_id):
     # nó có module Python thật để gọi, nên phải DIAL THẬT. Trả "ổn" theo tool_meta cho nó là
     # nút Test nói dối - đúng cái đã xảy ra: trang Kết nối xanh, mà hộp công cụ trống rỗng.
     if not mcp_client.co_server_de_dial(conn):
-        tm = (conn.get("connector") or {}).get("tool_meta") or {}
-        n = len((tm.get("read") or []) + (tm.get("write") or []) + (tm.get("danger") or []))
-        return {"ok": True, "label": "", "tools": n, "error": ""}
+        tm = (conn.get('connector') or {}).get('tool_meta') or {}
+        n = len((tm.get('read') or []) + (tm.get('write') or []) + (tm.get('danger') or []))
+        return {'ok': True, 'label': '', 'tools': n, 'error': ''}
     # Soát scope TRƯỚC khi dial: tool validate chỉ chạm một góc nhỏ của dịch vụ (Lịch dùng
     # list_calendars, chỉ cần scope danh sách lịch) nên token thiếu quyền vẫn cho Test màu xanh,
     # rồi user mới vỡ ra lúc nhờ tìm giờ trống. Kiểm tại đây thì báo đúng bệnh ngay từ trang Kết nối.
-    if conn.get("auth") == "oauth":
+    if conn.get('auth') == 'oauth':
         try:
             import oauth_mcp
+
             rep = oauth_mcp.scope_report(conn_id)
-            if rep.get("missing"):
-                return {"ok": False, "label": "", "tools": 0,
-                        "error": localefmt.chu(
-                            "Đăng nhập rồi nhưng token thiếu quyền: "
-                            + ", ".join(oauth_mcp.short_scopes(rep["missing"]))
-                            + ". Bấm Đăng nhập lại và tick đủ mọi ô quyền." + REVOKE_HINT,
-                            "Signed in, but the token is missing permissions: "
-                            + ", ".join(oauth_mcp.short_scopes(rep["missing"]))
-                            + ". Press Sign in again and tick every permission box."
-                            " If Google shows no permission boxes when you sign in again, that is"
-                            " normal: permissions already granted are passed straight through. To"
-                            " tick them again from scratch, remove Naota at"
-                            " https://myaccount.google.com/permissions and then Connect again.")}
+            if rep.get('missing'):
+                return {
+                    'ok': False,
+                    'label': '',
+                    'tools': 0,
+                    'error': localefmt.chu(
+                        'Đăng nhập rồi nhưng token thiếu quyền: '
+                        + ', '.join(oauth_mcp.short_scopes(rep['missing']))
+                        + '. Bấm Đăng nhập lại và tick đủ mọi ô quyền.'
+                        + REVOKE_HINT,
+                        'Signed in, but the token is missing permissions: '
+                        + ', '.join(oauth_mcp.short_scopes(rep['missing']))
+                        + '. Press Sign in again and tick every permission box.'
+                        ' If Google shows no permission boxes when you sign in again, that is'
+                        ' normal: permissions already granted are passed straight through. To'
+                        ' tick them again from scratch, remove Naota at'
+                        ' https://myaccount.google.com/permissions and then Connect again.',
+                    ),
+                }
         except Exception as e:
-            print(f"[hub scope] {e}", file=sys.stderr)
+            print(f'[hub scope] {e}', file=sys.stderr)
     spec = mcp_client._conn_spec(conn)
     try:
-        spec["headers"].update(await mcp_client._oauth_headers(conn))
-        tools = await mcp_client.pool.list_tools(spec, fresh=True)   # the Test button reaches the server
+        spec['headers'].update(await mcp_client._oauth_headers(conn))
+        tools = await mcp_client.pool.list_tools(
+            spec, fresh=True
+        )  # the Test button reaches the server
     except Exception as e:
-        if conn.get("connector_id") in ("composio", "zalo"):
+        if conn.get('connector_id') in ('composio', 'zalo'):
             import connect_health
-            kind, msg = connect_health.classify_error(f"{type(e).__name__}: {e}", conn)
-            if kind == "auth":
+
+            kind, msg = connect_health.classify_error(f'{type(e).__name__}: {e}', conn)
+            if kind == 'auth':
                 # A personal Zalo account signed out: the fix is a new QR scan, never a key or URL to check.
-                return {"ok": False, "label": "", "tools": 0, "error": connect_health.shown(msg)}
+                return {'ok': False, 'label': '', 'tools': 0, 'error': connect_health.shown(msg)}
         # Kèm nội dung lỗi thật: chỉ tên loại (vd "ValueError") thì không lần ra manh mối.
         # Giữ ĐUÔI chứ không giữ đầu: traceback Python để nguyên nhân ở dòng CUỐI, mà một
         # dòng "File .../.cache/uv/..." đã ~135 ký tự nên cắt [:160] từ đầu là NUỐT đúng
         # dòng "ModuleNotFoundError: ..." với mọi lỗi import của gói chạy qua uvx.
         chi_tiet = str(e)
         if len(chi_tiet) > 400:
-            chi_tiet = "..." + chi_tiet[-400:]
+            chi_tiet = '...' + chi_tiet[-400:]
         # Crash vì phụ thuộc của gói MCP thì bảo đi kiểm key là dẫn user đi sai hướng
         # có hệ thống (họ sẽ tạo lại key/service account mãi mà không bao giờ ra).
-        la_loi_goi = any(k in chi_tiet for k in (
-            "ModuleNotFoundError", "ImportError", "Traceback", "No module named"))
-        goi_y = (localefmt.chu(
-                    "Gói MCP này hỏng phụ thuộc - lỗi nằm ở gói, KHÔNG phải key của bạn. "
-                    "Cần ghim phiên bản thư viện trong lệnh chạy (vd uvx --with 'mcp<2' ...).",
-                    "This MCP package has a broken dependency - the fault is in the package, NOT your key. "
-                    "Pin the library version in the run command (e.g. uvx --with 'mcp<2' ...).")
-                 if la_loi_goi else localefmt.chu("Kiểm tra lại key/URL hoặc thử lại.",
-                                                  "Check the key/URL again or try again."))
-        return {"ok": False, "label": "", "tools": 0,
-                "error": localefmt.chu("Không kết nối được (", "Could not connect (") + type(e).__name__
-                         + (": " + chi_tiet if chi_tiet else "")
-                         + "). " + goi_y}
-    label = ""
-    val = (conn.get("connector") or {}).get("validate")
-    listed = {str(t.get("name")) for t in tools or [] if isinstance(t, dict) and t.get("name")}
-    if val and val.get("tool") and listed and val["tool"] not in listed:
+        la_loi_goi = any(
+            k in chi_tiet
+            for k in ('ModuleNotFoundError', 'ImportError', 'Traceback', 'No module named')
+        )
+        goi_y = (
+            localefmt.chu(
+                'Gói MCP này hỏng phụ thuộc - lỗi nằm ở gói, KHÔNG phải key của bạn. '
+                "Cần ghim phiên bản thư viện trong lệnh chạy (vd uvx --with 'mcp<2' ...).",
+                'This MCP package has a broken dependency - the fault is in the package, NOT your key. '
+                "Pin the library version in the run command (e.g. uvx --with 'mcp<2' ...).",
+            )
+            if la_loi_goi
+            else localefmt.chu(
+                'Kiểm tra lại key/URL hoặc thử lại.', 'Check the key/URL again or try again.'
+            )
+        )
+        return {
+            'ok': False,
+            'label': '',
+            'tools': 0,
+            'error': localefmt.chu('Không kết nối được (', 'Could not connect (')
+            + type(e).__name__
+            + (': ' + chi_tiet if chi_tiet else '')
+            + '). '
+            + goi_y,
+        }
+    label = ''
+    val = (conn.get('connector') or {}).get('validate')
+    listed = {str(t.get('name')) for t in tools or [] if isinstance(t, dict) and t.get('name')}
+    if val and val.get('tool') and listed and val['tool'] not in listed:
         # The server renamed or dropped the tool the card checks with. Calling it would fail with "tool not found" and
         # blame the owner's key, and the Connect flow deletes a connection whose check fails: a good key could no
         # longer be added at all. The tool list answered, so connect, and say so in the log for the catalog fix.
-        print(f"[hub validate] {conn.get('label') or conn_id}: tool {val['tool']} is not listed, check skipped",
-              file=sys.stderr)
+        print(
+            f"[hub validate] {conn.get('label') or conn_id}: tool {val['tool']} is not listed, check skipped",
+            file=sys.stderr,
+        )
         val = None
-    if val and val.get("tool"):
-        res = await mcp_client.pool.call_tool(spec, val["tool"], val.get("args") or {})
-        if str(res).startswith("ERROR:"):
+    if val and val.get('tool'):
+        res = await mcp_client.pool.call_tool(spec, val['tool'], val.get('args') or {})
+        if str(res).startswith('ERROR:'):
             # `stage`: the server answered and the real call turned the key down, as opposed to not reaching the
             # server at all. connect_health.note_key_check keeps only this kind of failure on the status light.
-            return {"ok": False, "label": "", "tools": len(tools), "stage": "validate",
-                    "error": _friendly_tool_error(str(res)[7:], conn_id)}
-        label = _extract_label(str(res), val.get("label_paths"))
-    return {"ok": True, "label": label, "tools": len(tools), "error": ""}
+            return {
+                'ok': False,
+                'label': '',
+                'tools': len(tools),
+                'stage': 'validate',
+                'error': _friendly_tool_error(str(res)[7:], conn_id),
+            }
+        label = _extract_label(str(res), val.get('label_paths'))
+    return {'ok': True, 'label': label, 'tools': len(tools), 'error': ''}

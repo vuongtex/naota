@@ -29,40 +29,68 @@
    chosen speaker is set on outCtx (PCM path) and on the remote <audio> element (WebRTC path), again when it changes.
    Ghi chú: KHÔNG dùng ký tự em dash. */
 (function () {
-  "use strict";
+  'use strict';
 
-  var IN_RATE = 16000, OUT_RATE = 24000;
-  var WORKLET_URL = "/static/voice-live-worklet.js?v=1";
-  var ws = null, inCtx = null, outCtx = null, proc = null, src = null, stream = null;
-  var workletReady = null;   // Promise<boolean>: the capture worklet loaded into inCtx
-  var workletLoad = null;    // the addModule promise of the CURRENT inCtx (a module registers once per context)
-  var rtcAudioEl = null;     // the remote <audio> element, kept for the whole call (unlocked by a press)
+  var IN_RATE = 16000,
+    OUT_RATE = 24000;
+  var WORKLET_URL = '/static/voice-live-worklet.js?v=1';
+  var ws = null,
+    inCtx = null,
+    outCtx = null,
+    proc = null,
+    src = null,
+    stream = null;
+  var workletReady = null; // Promise<boolean>: the capture worklet loaded into inCtx
+  var workletLoad = null; // the addModule promise of the CURRENT inCtx (a module registers once per context)
+  var rtcAudioEl = null; // the remote <audio> element, kept for the whole call (unlocked by a press)
   // The same 10 ms silent WAV voice.js plays to unlock its element (_moKhoaAudioIOS).
-  var SILENT_WAV = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0Ya" +
-    new Array(219).join("A");
-  var nextAt = 0, playing = [], on = false, opts = {};
-  var wasSpeaking = false, speakTimer = null;
-  var generation = 0, starting = null, cancelOpen = null;
-  var utterStartAt = 0, lastCtx = "";   // mốc bắt đầu phát câu hiện tại; ngữ cảnh đã gửi lần cuối
-  var utterAudio = [], nextUtterance = true;
+  var SILENT_WAV =
+    'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0Ya' +
+    new Array(219).join('A');
+  var nextAt = 0,
+    playing = [],
+    on = false,
+    opts = {};
+  var wasSpeaking = false,
+    speakTimer = null;
+  var generation = 0,
+    starting = null,
+    cancelOpen = null;
+  var utterStartAt = 0,
+    lastCtx = ''; // mốc bắt đầu phát câu hiện tại; ngữ cảnh đã gửi lần cuối
+  var utterAudio = [],
+    nextUtterance = true;
   // ---- WebRTC (ChatGPT Live) ----
-  var pc = null, rtc = false, remoteAudio = null, remoteSrc = null, rtcTimer = null;
-  var rtcSpeaking = false, rtcLoudAt = 0, answerWaiter = null, muted = false;
+  var pc = null,
+    rtc = false,
+    remoteAudio = null,
+    remoteSrc = null,
+    rtcTimer = null;
+  var rtcSpeaking = false,
+    rtcLoudAt = 0,
+    answerWaiter = null,
+    muted = false;
   // Nối sớm (opts.deferMic): bắt tay xong mà CHƯA giữ mic, vì lúc đó bộ nghe của trình duyệt
   // còn đang nghe nốt câu đánh thức và điện thoại chỉ cho một bên giữ mic. attachMic() gắn sau.
-  var rtcSender = null, pcmSocket = null;
-  var RTC_LOUD = 0.01, RTC_HANGOVER_MS = 400;
+  var rtcSender = null,
+    pcmSocket = null;
+  var RTC_LOUD = 0.01,
+    RTC_HANGOVER_MS = 400;
 
   function emit(name) {
     var fn = opts[name];
-    if (typeof fn === "function") { try { fn.apply(null, Array.prototype.slice.call(arguments, 1)); } catch (e) {} }
+    if (typeof fn === 'function') {
+      try {
+        fn.apply(null, Array.prototype.slice.call(arguments, 1));
+      } catch (e) {}
+    }
   }
 
   function floatToPcm16(f32) {
     var out = new Int16Array(f32.length);
     for (var i = 0; i < f32.length; i++) {
       var s = Math.max(-1, Math.min(1, f32[i]));
-      out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
     }
     return out;
   }
@@ -70,7 +98,9 @@
   // Giảm mẫu thô về 16 kHz khi AudioContext không chịu chạy đúng 16 kHz (Safari).
   function downsample(f32, from, to) {
     if (from === to) return f32;
-    var ratio = from / to, n = Math.floor(f32.length / ratio), out = new Float32Array(n);
+    var ratio = from / to,
+      n = Math.floor(f32.length / ratio),
+      out = new Float32Array(n);
     for (var i = 0; i < n; i++) out[i] = f32[Math.floor(i * ratio)];
     return out;
   }
@@ -87,13 +117,21 @@
     node.buffer = ab;
     node.connect(outCtx.destination);
     var t = Math.max(outCtx.currentTime + 0.02, nextAt);
-    if (nextUtterance) { utterStartAt = t; utterAudio = []; nextUtterance = false; }
+    if (nextUtterance) {
+      utterStartAt = t;
+      utterAudio = [];
+      nextUtterance = false;
+    }
     utterAudio.push({ at: t, duration: ab.duration });
     node.start(t);
     nextAt = t + ab.duration;
     schedMs += ab.duration * 1000;
     playing.push(node);
-    node.onended = function () { var k = playing.indexOf(node); if (k >= 0) playing.splice(k, 1); tickSpeaking(); };
+    node.onended = function () {
+      var k = playing.indexOf(node);
+      if (k >= 0) playing.splice(k, 1);
+      tickSpeaking();
+    };
     tickSpeaking();
   }
 
@@ -104,10 +142,13 @@
   function progress() {
     // WebRTC: chữ của model về gần như cùng lúc với tiếng, hiện hết phần đã về.
     if (rtc) return { played: 1, total: 1 };
-    var remaining = (outCtx && playing.length) ? Math.max(0, (nextAt - outCtx.currentTime) * 1000) : 0;
+    var remaining =
+      outCtx && playing.length ? Math.max(0, (nextAt - outCtx.currentTime) * 1000) : 0;
     return { played: Math.max(0, Math.round(schedMs - remaining)), total: Math.round(schedMs) };
   }
-  function resetProgress() { schedMs = 0; }
+  function resetProgress() {
+    schedMs = 0;
+  }
 
   // Số ms của câu hiện tại đã thật sự phát ra loa (0 nếu chưa phát gì).
   function playedMs() {
@@ -120,24 +161,33 @@
   }
 
   function flushPlayback() {
-    playing.forEach(function (n) { try { n.stop(); } catch (e) {} });
+    playing.forEach(function (n) {
+      try {
+        n.stop();
+      } catch (e) {}
+    });
     playing = [];
     nextAt = 0;
     utterStartAt = 0;
     schedMs = 0;
-    utterAudio = []; nextUtterance = true;
+    utterAudio = [];
+    nextUtterance = true;
     tickSpeaking();
   }
 
   function sendJson(obj) {
-    if (ws && ws.readyState === WebSocket.OPEN) { try { ws.send(JSON.stringify(obj)); } catch (e) {} }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify(obj));
+      } catch (e) {}
+    }
   }
 
   // WebRTC: "Naota đang nói" đo bằng mức âm track remote (không có hàng đợi phát nào để đếm).
   function setRtcSpeaking(now) {
     if (now === rtcSpeaking) return;
     rtcSpeaking = now;
-    emit(now ? "onSpeakStart" : "onSpeakEnd");
+    emit(now ? 'onSpeakStart' : 'onSpeakEnd');
   }
 
   function attachRemote(remote, id) {
@@ -147,7 +197,12 @@
       remoteAudio.srcObject = remote;
       var p = remoteAudio.play();
       // iOS có thể chặn phát vì không còn trong cử chỉ bấm: phát qua outCtx đã mở khoá lúc bấm mic.
-      if (p && p.catch) p.catch(function () { try { if (remoteSrc && outCtx) remoteSrc.connect(outCtx.destination); } catch (e) {} });
+      if (p && p.catch)
+        p.catch(function () {
+          try {
+            if (remoteSrc && outCtx) remoteSrc.connect(outCtx.destination);
+          } catch (e) {}
+        });
     } catch (e) {}
     try {
       remoteSrc = outCtx.createMediaStreamSource(remote);
@@ -161,19 +216,25 @@
         an.getFloatTimeDomainData(buf);
         var sum = 0;
         for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-        var rms = Math.sqrt(sum / buf.length), t = Date.now();
-        if (rms > RTC_LOUD) { rtcLoudAt = t; setRtcSpeaking(true); }
-        else if (rtcSpeaking && t - rtcLoudAt > RTC_HANGOVER_MS) setRtcSpeaking(false);
+        var rms = Math.sqrt(sum / buf.length),
+          t = Date.now();
+        if (rms > RTC_LOUD) {
+          rtcLoudAt = t;
+          setRtcSpeaking(true);
+        } else if (rtcSpeaking && t - rtcLoudAt > RTC_HANGOVER_MS) setRtcSpeaking(false);
       }, 50);
     } catch (e) {}
   }
 
   function waitIce(conn, ms) {
     return new Promise(function (res) {
-      if (conn.iceGatheringState === "complete") return res();
+      if (conn.iceGatheringState === 'complete') return res();
       var timer = setTimeout(res, ms);
       conn.onicegatheringstatechange = function () {
-        if (conn.iceGatheringState === "complete") { clearTimeout(timer); res(); }
+        if (conn.iceGatheringState === 'complete') {
+          clearTimeout(timer);
+          res();
+        }
       };
     });
   }
@@ -182,27 +243,40 @@
     try {
       pc = new RTCPeerConnection();
       var conn = pc;
-      var tr = conn.addTransceiver("audio", { direction: "sendrecv" });
+      var tr = conn.addTransceiver('audio', { direction: 'sendrecv' });
       rtcSender = tr.sender;
       if (stream) await tr.sender.replaceTrack(stream.getAudioTracks()[0]);
-      conn.createDataChannel("oai-events");
-      conn.ontrack = function (e) { attachRemote(e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]), id); };
+      conn.createDataChannel('oai-events');
+      conn.ontrack = function (e) {
+        attachRemote(e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]), id);
+      };
       conn.onconnectionstatechange = function () {
         if (id !== generation || pc !== conn) return;
-        if (conn.connectionState === "failed") { stop(); emit("onError", "webrtc"); emit("onClosed"); }
+        if (conn.connectionState === 'failed') {
+          stop();
+          emit('onError', 'webrtc');
+          emit('onClosed');
+        }
       };
       var offer = await conn.createOffer();
       await conn.setLocalDescription(offer);
       await waitIce(conn, 3000);
       if (id !== generation) return false;
       var answer = await new Promise(function (res) {
-        var timer = setTimeout(function () { answerWaiter = null; res(null); }, 35000);
-        answerWaiter = function (sdp) { clearTimeout(timer); answerWaiter = null; res(sdp); };
-        sendJson({ type: "webrtc_offer", sdp: conn.localDescription.sdp });
+        var timer = setTimeout(function () {
+          answerWaiter = null;
+          res(null);
+        }, 35000);
+        answerWaiter = function (sdp) {
+          clearTimeout(timer);
+          answerWaiter = null;
+          res(sdp);
+        };
+        sendJson({ type: 'webrtc_offer', sdp: conn.localDescription.sdp });
       });
       if (id !== generation) return false;
       if (!answer) return false;
-      await conn.setRemoteDescription({ type: "answer", sdp: answer });
+      await conn.setRemoteDescription({ type: 'answer', sdp: answer });
       return true;
     } catch (e) {
       return false;
@@ -213,7 +287,10 @@
   function tickSpeaking() {
     clearTimeout(speakTimer);
     var now = !!playing.length;
-    if (now !== wasSpeaking) { wasSpeaking = now; emit(now ? "onSpeakStart" : "onSpeakEnd"); }
+    if (now !== wasSpeaking) {
+      wasSpeaking = now;
+      emit(now ? 'onSpeakStart' : 'onSpeakEnd');
+    }
     if (now) speakTimer = setTimeout(tickSpeaking, 250);
   }
 
@@ -224,28 +301,40 @@
     var id = ++generation;
     var task = startSession(id);
     starting = task;
-    task.then(function () { if (starting === task) starting = null; });
+    task.then(function () {
+      if (starting === task) starting = null;
+    });
     return task;
   }
 
   // The two contexts of the call: made once (inside a press when possible), reused by every session until release().
   function ensureContexts() {
     var AC = window.AudioContext || window.webkitAudioContext;
-    if (!inCtx || inCtx.state === "closed") {
-      try { inCtx = new AC({ sampleRate: IN_RATE }); } catch (e) { inCtx = new AC(); }
+    if (!inCtx || inCtx.state === 'closed') {
+      try {
+        inCtx = new AC({ sampleRate: IN_RATE });
+      } catch (e) {
+        inCtx = new AC();
+      }
       workletLoad = null;
     }
-    if (!outCtx || outCtx.state === "closed") { outCtx = new AC({ sampleRate: OUT_RATE }); toSpeaker(outCtx); }
+    if (!outCtx || outCtx.state === 'closed') {
+      outCtx = new AC({ sampleRate: OUT_RATE });
+      toSpeaker(outCtx);
+    }
   }
 
   // The speaker picked in Settings > Voice (audio-devices.js); the default when none is picked or it is gone.
   function toSpeaker(target) {
-    try { var dev = window.NaotaAudioDevices; if (dev && dev.applySpeaker) dev.applySpeaker(target); } catch (e) {}
+    try {
+      var dev = window.NaotaAudioDevices;
+      if (dev && dev.applySpeaker) dev.applySpeaker(target);
+    } catch (e) {}
   }
   try {
-    window.addEventListener("naota:audio-devices", function (e) {
-      if (e && e.detail && e.detail.kind !== "speaker") return;
-      if (outCtx && outCtx.state !== "closed") toSpeaker(outCtx);
+    window.addEventListener('naota:audio-devices', function (e) {
+      if (e && e.detail && e.detail.kind !== 'speaker') return;
+      if (outCtx && outCtx.state !== 'closed') toSpeaker(outCtx);
       if (rtcAudioEl) toSpeaker(rtcAudioEl);
     });
   } catch (e) {}
@@ -254,7 +343,9 @@
     if (!rtcAudioEl) {
       rtcAudioEl = new Audio();
       rtcAudioEl.autoplay = true;
-      try { rtcAudioEl.setAttribute("playsinline", ""); } catch (e) {}
+      try {
+        rtcAudioEl.setAttribute('playsinline', '');
+      } catch (e) {}
       toSpeaker(rtcAudioEl);
     }
     return rtcAudioEl;
@@ -280,123 +371,237 @@
 
   async function startSession(id) {
     // Mở context ngay trong thao tác bấm mic, trước await xin quyền microphone.
-    try { ensureContexts(); } catch (e) { stop(); emit("onError", "audio"); return false; }
+    try {
+      ensureContexts();
+    } catch (e) {
+      stop();
+      emit('onError', 'audio');
+      return false;
+    }
     inCtx.resume().catch(function () {});
     outCtx.resume().catch(function () {});
     // Load the capture worklet while the mic permission is pending; failure means the fallback. Loaded once per
     // context: adding it again to a reused context would register the processor twice and fail.
     try {
       if (!workletLoad) {
-        workletLoad = inCtx.audioWorklet && window.AudioWorkletNode
-          ? inCtx.audioWorklet.addModule(WORKLET_URL).then(function () { return true; }, function () { return false; })
-          : Promise.resolve(false);
+        workletLoad =
+          inCtx.audioWorklet && window.AudioWorkletNode
+            ? inCtx.audioWorklet.addModule(WORKLET_URL).then(
+                function () {
+                  return true;
+                },
+                function () {
+                  return false;
+                },
+              )
+            : Promise.resolve(false);
       }
       workletReady = workletLoad;
-    } catch (e) { workletReady = Promise.resolve(false); }
+    } catch (e) {
+      workletReady = Promise.resolve(false);
+    }
     if (!opts.deferMic) {
       try {
         var acquired = await getMic();
-        if (id !== generation) { acquired.getTracks().forEach(function (t) { t.stop(); }); return false; }
+        if (id !== generation) {
+          acquired.getTracks().forEach(function (t) {
+            t.stop();
+          });
+          return false;
+        }
         stream = acquired;
       } catch (e) {
-        if (id === generation) { stop(); emit("onError", "mic:" + (e && e.name || "error")); }
+        if (id === generation) {
+          stop();
+          emit('onError', 'mic:' + ((e && e.name) || 'error'));
+        }
         return false;
       }
     }
     // Nối lại tự động (khi người dùng nói) không nằm trong cú bấm nào; trên iPhone resume() lúc đó có
     // thể treo mãi. Chờ tối đa 1 giây: WebRTC phát tiếng qua thẻ audio, không cần outCtx mới có tiếng.
     try {
-      await Promise.race([Promise.all([inCtx.resume(), outCtx.resume()]),
-                          new Promise(function (r) { setTimeout(r, 1000); })]);
+      await Promise.race([
+        Promise.all([inCtx.resume(), outCtx.resume()]),
+        new Promise(function (r) {
+          setTimeout(r, 1000);
+        }),
+      ]);
     } catch (e) {}
     if (id !== generation) return false;
-    var sid = "", brain = "brain", language = "vi-VN";
-    try { sid = (opts.sessionId && opts.sessionId()) || ""; brain = (opts.brain && opts.brain()) || "brain"; } catch (e) {}
-    try { language = (typeof opts.language === "function" ? opts.language() : opts.language) || "vi-VN"; } catch (e) {}
-    var proto = location.protocol === "https:" ? "wss://" : "ws://";
+    var sid = '',
+      brain = 'brain',
+      language = 'vi-VN';
     try {
-      ws = new WebSocket(proto + location.host + "/ws/voice-live?session_id=" + encodeURIComponent(sid) + "&brain=" + encodeURIComponent(brain) + "&lang=" + encodeURIComponent(language));
-    } catch (e) { stop(); emit("onError", "ws"); return false; }
+      sid = (opts.sessionId && opts.sessionId()) || '';
+      brain = (opts.brain && opts.brain()) || 'brain';
+    } catch (e) {}
+    try {
+      language = (typeof opts.language === 'function' ? opts.language() : opts.language) || 'vi-VN';
+    } catch (e) {}
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    try {
+      ws = new WebSocket(
+        proto +
+          location.host +
+          '/ws/voice-live?session_id=' +
+          encodeURIComponent(sid) +
+          '&brain=' +
+          encodeURIComponent(brain) +
+          '&lang=' +
+          encodeURIComponent(language),
+      );
+    } catch (e) {
+      stop();
+      emit('onError', 'ws');
+      return false;
+    }
     var socket = ws;
-    ws.binaryType = "arraybuffer";
-    var readyData = null, readyWaiter = null, rtcErrorShown = false;
+    ws.binaryType = 'arraybuffer';
+    var readyData = null,
+      readyWaiter = null,
+      rtcErrorShown = false;
     ws.onmessage = function (e) {
       if (id !== generation || ws !== socket) return;
-      if (e.data instanceof ArrayBuffer) { playChunk(e.data); return; }
-      var d; try { d = JSON.parse(e.data); } catch (err) { return; }
-      if (d.type === "ready") {
+      if (e.data instanceof ArrayBuffer) {
+        playChunk(e.data);
+        return;
+      }
+      var d;
+      try {
+        d = JSON.parse(e.data);
+      } catch (err) {
+        return;
+      }
+      if (d.type === 'ready') {
         // Khung ready đầu tiên quyết định đường âm thanh; WebRTC báo onReady sau khi bắt tay xong.
-        if (!readyData) { readyData = d; if (readyWaiter) readyWaiter(d); }
-        if (d.transport !== "webrtc" || on) emit("onReady", d);
-      }
-      else if (d.type === "webrtc_answer") { if (answerWaiter) answerWaiter(String(d.sdp || "")); }
-      else if (d.type === "tool_result") emit("onToolResult", d.name || "", d.text || "");
-      else if (d.type === "interrupted") {
-        var ms = playedMs();          // đo TRƯỚC khi xả, xả xong là mất mốc
+        if (!readyData) {
+          readyData = d;
+          if (readyWaiter) readyWaiter(d);
+        }
+        if (d.transport !== 'webrtc' || on) emit('onReady', d);
+      } else if (d.type === 'webrtc_answer') {
+        if (answerWaiter) answerWaiter(String(d.sdp || ''));
+      } else if (d.type === 'tool_result') emit('onToolResult', d.name || '', d.text || '');
+      else if (d.type === 'interrupted') {
+        var ms = playedMs(); // đo TRƯỚC khi xả, xả xong là mất mốc
         flushPlayback();
-        sendJson({ type: "played", ms: ms });
-        emit("onInterrupted", ms);
-      }
-      else if (d.type === "transcript") emit("onTranscript", d.role, d.text || "", !!d.final);
-      else if (d.type === "tool") emit("onTool", d.name, d.status);
-      else if (d.type === "turn_done") { nextUtterance = true; emit("onTurnDone"); }
-      else if (d.type === "reconnected") emit("onReconnected");
-      else if (d.type === "error") {
+        sendJson({ type: 'played', ms: ms });
+        emit('onInterrupted', ms);
+      } else if (d.type === 'transcript') emit('onTranscript', d.role, d.text || '', !!d.final);
+      else if (d.type === 'tool') emit('onTool', d.name, d.status);
+      else if (d.type === 'turn_done') {
+        nextUtterance = true;
+        emit('onTurnDone');
+      } else if (d.type === 'reconnected') emit('onReconnected');
+      else if (d.type === 'error') {
         // Lỗi trong lúc chờ answer (Codex cũ, gói không cho realtime...): báo một lần, dừng chờ.
-        if (answerWaiter) { rtcErrorShown = true; answerWaiter(null); }
+        if (answerWaiter) {
+          rtcErrorShown = true;
+          answerWaiter(null);
+        }
         // An error before `ready` (the server refused to open this path) ends the wait now, not after 25 seconds.
-        if (readyWaiter) { rtcErrorShown = true; readyWaiter(null); }
+        if (readyWaiter) {
+          rtcErrorShown = true;
+          readyWaiter(null);
+        }
         // `code`: "quota" (the ChatGPT plan ran out) or "use_basic" (no Live path now): the page changes path.
-        emit("onError", d.message || "error", d.code || "");
+        emit('onError', d.message || 'error', d.code || '');
       }
     };
     ws.onclose = function () {
       if (id !== generation || ws !== socket) return;
-      stop(); emit("onClosed");
+      stop();
+      emit('onClosed');
     };
     ws.onerror = function () {
       if (id !== generation || ws !== socket) return;
-      stop(); emit("onError", "ws"); emit("onClosed");
+      stop();
+      emit('onError', 'ws');
+      emit('onClosed');
     };
     var opened = await new Promise(function (res) {
       var timer;
-      function finish(ok) { clearTimeout(timer); cancelOpen = null; res(ok); }
-      cancelOpen = function () { finish(false); };
-      socket.onopen = function () { if (id === generation && ws === socket) finish(true); };
-      timer = setTimeout(function () { finish(false); }, 4000);
+      function finish(ok) {
+        clearTimeout(timer);
+        cancelOpen = null;
+        res(ok);
+      }
+      cancelOpen = function () {
+        finish(false);
+      };
+      socket.onopen = function () {
+        if (id === generation && ws === socket) finish(true);
+      };
+      timer = setTimeout(function () {
+        finish(false);
+      }, 4000);
     });
     if (id !== generation) return false;
     if (!opened || socket.readyState !== WebSocket.OPEN) {
-      stop(); emit("onError", "ws"); emit("onClosed"); return false;
+      stop();
+      emit('onError', 'ws');
+      emit('onClosed');
+      return false;
     }
     // Chờ ready: máy chủ dựng nhà cung cấp (lần đầu ChatGPT Live phải khởi động Codex app-server).
-    var ready = readyData || await new Promise(function (res) {
-      var timer = setTimeout(function () { readyWaiter = null; res(null); }, 25000);
-      readyWaiter = function (d) { clearTimeout(timer); readyWaiter = null; res(d); };
-    });
+    var ready =
+      readyData ||
+      (await new Promise(function (res) {
+        var timer = setTimeout(function () {
+          readyWaiter = null;
+          res(null);
+        }, 25000);
+        readyWaiter = function (d) {
+          clearTimeout(timer);
+          readyWaiter = null;
+          res(d);
+        };
+      }));
     if (id !== generation) return false;
-    if (!ready) { stop(); if (!rtcErrorShown) emit("onError", "ws"); emit("onClosed"); return false; }
-    if (ready.transport === "webrtc") {
+    if (!ready) {
+      stop();
+      if (!rtcErrorShown) emit('onError', 'ws');
+      emit('onClosed');
+      return false;
+    }
+    if (ready.transport === 'webrtc') {
       rtc = true;
       var ok = await startWebRTC(id);
       if (id !== generation) return false;
-      if (!ok) { stop(); if (!rtcErrorShown) emit("onError", "webrtc"); emit("onClosed"); return false; }
+      if (!ok) {
+        stop();
+        if (!rtcErrorShown) emit('onError', 'webrtc');
+        emit('onClosed');
+        return false;
+      }
       on = true;
-      emit("onStarted");
-      emit("onReady", ready);
+      emit('onStarted');
+      emit('onReady', ready);
       return true;
     }
     pcmSocket = socket;
-    if (stream && !(await wirePcm(id))) { if (id === generation) { stop(); emit("onError", "audio"); } return false; }
+    if (stream && !(await wirePcm(id))) {
+      if (id === generation) {
+        stop();
+        emit('onError', 'audio');
+      }
+      return false;
+    }
     on = true;
-    emit("onStarted");
+    emit('onStarted');
     return true;
   }
 
-  var MIC_OPTIONS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  var MIC_OPTIONS = {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    channelCount: 1,
+  };
   function getMic() {
     var dev = window.NaotaAudioDevices;
-    if (dev && dev.getMic) return dev.getMic(MIC_OPTIONS);    // the chosen mic, the default when it is gone
+    if (dev && dev.getMic) return dev.getMic(MIC_OPTIONS); // the chosen mic, the default when it is gone
     return navigator.mediaDevices.getUserMedia({ audio: MIC_OPTIONS });
   }
 
@@ -404,21 +609,36 @@
   async function wirePcm(id) {
     var socket = pcmSocket;
     var useWorklet = false;
-    try { useWorklet = await (workletReady || Promise.resolve(false)); } catch (e) { useWorklet = false; }
+    try {
+      useWorklet = await (workletReady || Promise.resolve(false));
+    } catch (e) {
+      useWorklet = false;
+    }
     if (id !== generation || !inCtx || !stream) return false;
     if (useWorklet) {
       try {
         src = inCtx.createMediaStreamSource(stream);
-        proc = new window.AudioWorkletNode(inCtx, "naota-mic", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1 });
+        proc = new window.AudioWorkletNode(inCtx, 'naota-mic', {
+          numberOfInputs: 1,
+          numberOfOutputs: 0,
+          channelCount: 1,
+        });
         proc.port.onmessage = function (ev) {
           if (id !== generation || ws !== socket || socket.readyState !== WebSocket.OPEN) return;
-          try { ws.send(ev.data); } catch (e) { socket.onerror(e); }
+          try {
+            ws.send(ev.data);
+          } catch (e) {
+            socket.onerror(e);
+          }
         };
         src.connect(proc);
         return true;
       } catch (e) {
-        try { if (src) src.disconnect(); } catch (e2) {}
-        src = null; proc = null;   // fall through to the old path
+        try {
+          if (src) src.disconnect();
+        } catch (e2) {}
+        src = null;
+        proc = null; // fall through to the old path
       }
     }
     try {
@@ -427,12 +647,18 @@
       proc.onaudioprocess = function (ev) {
         if (id !== generation || ws !== socket || socket.readyState !== WebSocket.OPEN) return;
         var f32 = downsample(ev.inputBuffer.getChannelData(0), inCtx.sampleRate, IN_RATE);
-        try { ws.send(floatToPcm16(f32).buffer); } catch (e) { socket.onerror(e); }
+        try {
+          ws.send(floatToPcm16(f32).buffer);
+        } catch (e) {
+          socket.onerror(e);
+        }
       };
       src.connect(proc);
-      proc.connect(inCtx.destination);   // Chrome chỉ chạy onaudioprocess khi node nối tới đích
+      proc.connect(inCtx.destination); // Chrome chỉ chạy onaudioprocess khi node nối tới đích
       return true;
-    } catch (e) { return false; }
+    } catch (e) {
+      return false;
+    }
   }
 
   // Gắn mic vào phiên đã nối sớm (opts.deferMic). Gọi khi bộ nghe của trình duyệt đã nhả mic.
@@ -441,25 +667,40 @@
     var id = generation;
     try {
       var acquired = await getMic();
-      if (id !== generation) { acquired.getTracks().forEach(function (t) { t.stop(); }); return false; }
+      if (id !== generation) {
+        acquired.getTracks().forEach(function (t) {
+          t.stop();
+        });
+        return false;
+      }
       stream = acquired;
-      if (muted) stream.getAudioTracks().forEach(function (t) { t.enabled = false; });
+      if (muted)
+        stream.getAudioTracks().forEach(function (t) {
+          t.enabled = false;
+        });
       if (rtc) {
         if (!rtcSender) return false;
         await rtcSender.replaceTrack(stream.getAudioTracks()[0]);
       } else if (!(await wirePcm(id))) {
-        if (id === generation) { stop(); emit("onError", "audio"); }
+        if (id === generation) {
+          stop();
+          emit('onError', 'audio');
+        }
         return false;
       }
       return true;
     } catch (e) {
-      if (id === generation) { stop(); emit("onError", "mic:" + (e && e.name || "error")); emit("onClosed"); }
+      if (id === generation) {
+        stop();
+        emit('onError', 'mic:' + ((e && e.name) || 'error'));
+        emit('onClosed');
+      }
       return false;
     }
   }
 
   function sendText(text) {
-    if (text) sendJson({ type: "text", text: String(text) });
+    if (text) sendJson({ type: 'text', text: String(text) });
   }
 
   // A message with files typed during the call: the route runs ONE brain turn on it and the Live model
@@ -468,37 +709,64 @@
   function ask(text, display, files) {
     if (!text || !ws || ws.readyState !== WebSocket.OPEN) return false;
     try {
-      ws.send(JSON.stringify({ type: "ask", text: String(text), display: String(display || ""),
-                               files: (files || []).map(String) }));
+      ws.send(
+        JSON.stringify({
+          type: 'ask',
+          text: String(text),
+          display: String(display || ''),
+          files: (files || []).map(String),
+        }),
+      );
       return true;
-    } catch (e) { return false; }
+    } catch (e) {
+      return false;
+    }
   }
 
   // Ngữ cảnh giao diện (trang đang mở, đoạn bôi đen): chỉ gửi khi ĐỔI, rỗng cũng là một trạng thái.
   function sendContext(text) {
-    text = String(text || "");
+    text = String(text || '');
     if (text === lastCtx || !ws || ws.readyState !== WebSocket.OPEN) return false;
     lastCtx = text;
-    sendJson({ type: "context", text: text });
+    sendJson({ type: 'context', text: text });
     return true;
   }
 
   // Tắt mic giữa cuộc gọi: track vẫn sống (bật lại tức thì), chỉ không gửi tiếng. Dùng cho cả hai đường.
   function setMuted(value) {
     muted = !!value;
-    try { if (stream) stream.getAudioTracks().forEach(function (t) { t.enabled = !muted; }); } catch (e) {}
+    try {
+      if (stream)
+        stream.getAudioTracks().forEach(function (t) {
+          t.enabled = !muted;
+        });
+    } catch (e) {}
     return muted;
   }
 
   function stopRtc() {
     if (answerWaiter) answerWaiter(null);
-    clearInterval(rtcTimer); rtcTimer = null;
-    try { if (pc) { pc.ontrack = pc.onconnectionstatechange = null; pc.close(); } } catch (e) {}
-    pc = null; rtcSender = null;
+    clearInterval(rtcTimer);
+    rtcTimer = null;
+    try {
+      if (pc) {
+        pc.ontrack = pc.onconnectionstatechange = null;
+        pc.close();
+      }
+    } catch (e) {}
+    pc = null;
+    rtcSender = null;
     // The element itself stays (rtcAudioEl): it is the one a press unlocked, the next session plays through it.
-    try { if (remoteAudio) { remoteAudio.pause(); remoteAudio.srcObject = null; } } catch (e) {}
+    try {
+      if (remoteAudio) {
+        remoteAudio.pause();
+        remoteAudio.srcObject = null;
+      }
+    } catch (e) {}
     remoteAudio = null;
-    try { if (remoteSrc) remoteSrc.disconnect(); } catch (e) {}
+    try {
+      if (remoteSrc) remoteSrc.disconnect();
+    } catch (e) {}
     remoteSrc = null;
     if (rtcSpeaking) setRtcSpeaking(false);
     rtc = false;
@@ -512,43 +780,99 @@
     stopRtc();
     muted = false;
     flushPlayback();
-    try { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "stop" })); } catch (e) {}
     try {
-      if (ws) { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; ws.close(); }
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'stop' }));
+    } catch (e) {}
+    try {
+      if (ws) {
+        ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+        ws.close();
+      }
     } catch (e) {}
     ws = null;
-    lastCtx = ""; utterStartAt = 0;
+    lastCtx = '';
+    utterStartAt = 0;
     try {
       if (proc) {
-        if (proc.port) { proc.port.onmessage = null; proc.port.postMessage("stop"); }
-        proc.disconnect(); proc.onaudioprocess = null;
+        if (proc.port) {
+          proc.port.onmessage = null;
+          proc.port.postMessage('stop');
+        }
+        proc.disconnect();
+        proc.onaudioprocess = null;
       }
       if (src) src.disconnect();
     } catch (e) {}
-    proc = null; src = null; pcmSocket = null; workletReady = null;
-    try { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    proc = null;
+    src = null;
+    pcmSocket = null;
+    workletReady = null;
+    try {
+      if (stream)
+        stream.getTracks().forEach(function (t) {
+          t.stop();
+        });
+    } catch (e) {}
     stream = null;
     // Suspend, do not close: a context made by a press can be resumed later without one, a new one cannot (iPhone).
-    try { if (inCtx && inCtx.suspend) inCtx.suspend().catch(function () {}); } catch (e) {}
-    try { if (outCtx && outCtx.suspend) outCtx.suspend().catch(function () {}); } catch (e) {}
-    emit("onStopped");
+    try {
+      if (inCtx && inCtx.suspend) inCtx.suspend().catch(function () {});
+    } catch (e) {}
+    try {
+      if (outCtx && outCtx.suspend) outCtx.suspend().catch(function () {});
+    } catch (e) {}
+    emit('onStopped');
   }
 
   // Hang-up: stop the session and let go of the contexts and the remote element.
   function release() {
-    if (on || starting || ws) stop();   // tatLive usually stopped it already; one onStopped is enough
-    try { if (inCtx) inCtx.close().catch(function () {}); } catch (e) {}
-    try { if (outCtx) outCtx.close().catch(function () {}); } catch (e) {}
-    inCtx = null; outCtx = null; workletLoad = null;
-    try { if (rtcAudioEl) { rtcAudioEl.pause(); rtcAudioEl.srcObject = null; rtcAudioEl.removeAttribute("src"); } } catch (e) {}
+    if (on || starting || ws) stop(); // tatLive usually stopped it already; one onStopped is enough
+    try {
+      if (inCtx) inCtx.close().catch(function () {});
+    } catch (e) {}
+    try {
+      if (outCtx) outCtx.close().catch(function () {});
+    } catch (e) {}
+    inCtx = null;
+    outCtx = null;
+    workletLoad = null;
+    try {
+      if (rtcAudioEl) {
+        rtcAudioEl.pause();
+        rtcAudioEl.srcObject = null;
+        rtcAudioEl.removeAttribute('src');
+      }
+    } catch (e) {}
     rtcAudioEl = null;
   }
 
-  window.NaotaVoiceLive = { start: start, stop: stop, unlock: unlock, release: release, sendText: sendText, sendContext: sendContext, ask: ask, attachMic: attachMic,
-                            hasMic: function () { return !!stream; },
-                            playedMs: playedMs, progress: progress, resetProgress: resetProgress,
-                            setMuted: setMuted, isMuted: function () { return muted; },
-                            isOn: function () { return on; },
-                            transport: function () { return rtc ? "webrtc" : "pcm"; },
-                            isSpeaking: function () { return rtc ? rtcSpeaking : !!playing.length; } };
+  window.NaotaVoiceLive = {
+    start: start,
+    stop: stop,
+    unlock: unlock,
+    release: release,
+    sendText: sendText,
+    sendContext: sendContext,
+    ask: ask,
+    attachMic: attachMic,
+    hasMic: function () {
+      return !!stream;
+    },
+    playedMs: playedMs,
+    progress: progress,
+    resetProgress: resetProgress,
+    setMuted: setMuted,
+    isMuted: function () {
+      return muted;
+    },
+    isOn: function () {
+      return on;
+    },
+    transport: function () {
+      return rtc ? 'webrtc' : 'pcm';
+    },
+    isSpeaking: function () {
+      return rtc ? rtcSpeaking : !!playing.length;
+    },
+  };
 })();

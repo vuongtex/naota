@@ -26,6 +26,7 @@ show and undo both, so the owner sees one list.
 Performance: `tick` runs every few minutes and only calls small functions over numbers already in memory or
 in one small file; a move writes one row. Nothing here runs during a chat turn.
 """
+
 from __future__ import annotations
 
 import sys
@@ -36,15 +37,17 @@ from typing import Callable, Dict, List, Optional
 
 import job_scorecard
 
-ACTORS = ("rule", "core", "owner")
-COOLDOWN_S = 24 * 3600            # a rule moves one knob at most once a day
-HOLD_AFTER_UNDO_S = 14 * 86400    # an undone move is not tried again by a rule for two weeks
-HOLD_AFTER_OWNER_S = 30 * 86400   # what the owner set by hand is left alone by every rule for a month
+ACTORS = ('rule', 'core', 'owner')
+COOLDOWN_S = 24 * 3600  # a rule moves one knob at most once a day
+HOLD_AFTER_UNDO_S = 14 * 86400  # an undone move is not tried again by a rule for two weeks
+HOLD_AFTER_OWNER_S = (
+    30 * 86400
+)  # what the owner set by hand is left alone by every rule for a month
 
 _lock = threading.RLock()
-_KNOBS: Dict[str, "Knob"] = {}
-_last_move: Dict[str, float] = {}     # knob id -> time of its last move by a rule
-_held: Dict[str, float] = {}          # knob id -> a rule may not move it before this time
+_KNOBS: Dict[str, 'Knob'] = {}
+_last_move: Dict[str, float] = {}  # knob id -> time of its last move by a rule
+_held: Dict[str, float] = {}  # knob id -> a rule may not move it before this time
 _loaded = [False]
 # Called with a change dict when a knob moved (main.py turns it into a notice). Never raises.
 on_change: Optional[Callable[[dict], None]] = None
@@ -52,7 +55,7 @@ on_change: Optional[Callable[[dict], None]] = None
 
 @dataclass
 class Knob:
-    id: str                                        # "learn.min_turns"
+    id: str  # "learn.min_turns"
     title_vi: str
     title_en: str
     lo: int
@@ -89,25 +92,30 @@ def _ensure_table() -> None:
             return
         try:
             c = job_scorecard._db()
-            c.execute("CREATE TABLE IF NOT EXISTS knob_changes(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, "
-                      "knob TEXT, old INTEGER, new INTEGER, actor TEXT, why TEXT, reverted REAL)")
+            c.execute(
+                'CREATE TABLE IF NOT EXISTS knob_changes(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, '
+                'knob TEXT, old INTEGER, new INTEGER, actor TEXT, why TEXT, reverted REAL)'
+            )
             c.commit()
             now = time.time()
             # A restart must not let a rule move a knob it moved an hour ago, nor redo a move the owner undid.
             for knob, ts, actor, reverted in c.execute(
-                    "SELECT knob, ts, actor, reverted FROM knob_changes ORDER BY id DESC LIMIT 200"):
-                if actor == "rule" and knob not in _last_move:
+                'SELECT knob, ts, actor, reverted FROM knob_changes ORDER BY id DESC LIMIT 200'
+            ):
+                if actor == 'rule' and knob not in _last_move:
                     _last_move[knob] = float(ts or 0)
                 if reverted and float(reverted) + HOLD_AFTER_UNDO_S > now:
                     _held[knob] = max(_held.get(knob, 0), float(reverted) + HOLD_AFTER_UNDO_S)
-                elif actor == "owner" and not reverted and float(ts or 0) + HOLD_AFTER_OWNER_S > now:
+                elif (
+                    actor == 'owner' and not reverted and float(ts or 0) + HOLD_AFTER_OWNER_S > now
+                ):
                     _held[knob] = max(_held.get(knob, 0), float(ts or 0) + HOLD_AFTER_OWNER_S)
-        except Exception as e:   # noqa: BLE001 - a broken log must not stop the loop
-            print(f"[core loop] table: {type(e).__name__}: {e}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 - a broken log must not stop the loop
+            print(f'[core loop] table: {type(e).__name__}: {e}', file=sys.stderr)
         _loaded[0] = True
 
 
-def change(knob_id: str, new, actor: str, why: str = "", now: float = None) -> Optional[dict]:
+def change(knob_id: str, new, actor: str, why: str = '', now: float = None) -> Optional[dict]:
     """Move one knob. Returns the change, or None when nothing moved (unknown knob, same value, held, too soon).
 
     A rule or Naota Core moves one step; the owner may jump. The value never leaves the knob's bounds."""
@@ -119,13 +127,13 @@ def change(knob_id: str, new, actor: str, why: str = "", now: float = None) -> O
     try:
         old = k.clamp(k.read())
         target = k.clamp(new)
-    except Exception as e:   # noqa: BLE001
-        print(f"[core loop] read {knob_id}: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f'[core loop] read {knob_id}: {type(e).__name__}: {e}', file=sys.stderr)
         return None
-    if actor != "owner":
+    if actor != 'owner':
         if k.frozen() or _held.get(k.id, 0) > now:
             return None
-        if actor == "rule" and now - _last_move.get(k.id, 0) < COOLDOWN_S:
+        if actor == 'rule' and now - _last_move.get(k.id, 0) < COOLDOWN_S:
             return None
         target = old + k.step if target > old else (old - k.step if target < old else old)
         target = k.clamp(target)
@@ -133,30 +141,39 @@ def change(knob_id: str, new, actor: str, why: str = "", now: float = None) -> O
         return None
     try:
         k.write(target)
-    except Exception as e:   # noqa: BLE001
-        print(f"[core loop] write {knob_id}: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f'[core loop] write {knob_id}: {type(e).__name__}: {e}', file=sys.stderr)
         return None
-    ch = {"ts": now, "knob": k.id, "title_vi": k.title_vi, "title_en": k.title_en, "old": old, "new": target,
-          "actor": actor, "why": str(why or "")[:300]}
+    ch = {
+        'ts': now,
+        'knob': k.id,
+        'title_vi': k.title_vi,
+        'title_en': k.title_en,
+        'old': old,
+        'new': target,
+        'actor': actor,
+        'why': str(why or '')[:300],
+    }
     with _lock:
-        if actor == "rule":
+        if actor == 'rule':
             _last_move[k.id] = now
-        elif actor == "owner":
+        elif actor == 'owner':
             _held[k.id] = max(_held.get(k.id, 0), now + HOLD_AFTER_OWNER_S)
         try:
             cur = job_scorecard._db().execute(
-                "INSERT INTO knob_changes(ts, knob, old, new, actor, why) VALUES(?,?,?,?,?,?)",
-                (now, k.id, old, target, actor, ch["why"]))
+                'INSERT INTO knob_changes(ts, knob, old, new, actor, why) VALUES(?,?,?,?,?,?)',
+                (now, k.id, old, target, actor, ch['why']),
+            )
             job_scorecard._db().commit()
-            ch["id"] = "k%d" % cur.lastrowid
-        except Exception as e:   # noqa: BLE001
-            print(f"[core loop] log: {type(e).__name__}: {e}", file=sys.stderr)
-            ch["id"] = ""
+            ch['id'] = 'k%d' % cur.lastrowid
+        except Exception as e:  # noqa: BLE001
+            print(f'[core loop] log: {type(e).__name__}: {e}', file=sys.stderr)
+            ch['id'] = ''
     if on_change:
         try:
             on_change(ch)
-        except Exception as e:   # noqa: BLE001
-            print(f"[core loop] on_change: {type(e).__name__}: {e}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001
+            print(f'[core loop] on_change: {type(e).__name__}: {e}', file=sys.stderr)
     return ch
 
 
@@ -174,12 +191,12 @@ def tick(now: float = None) -> List[dict]:
         try:
             cur = k.clamp(k.read())
             prop = k.rule(cur)
-        except Exception as e:   # noqa: BLE001 - one broken rule must not stop the others
-            print(f"[core loop] rule {k.id}: {type(e).__name__}: {e}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 - one broken rule must not stop the others
+            print(f'[core loop] rule {k.id}: {type(e).__name__}: {e}', file=sys.stderr)
             continue
         if not prop:
             continue
-        ch = change(k.id, prop[0], "rule", prop[1] if len(prop) > 1 else "", now=now)
+        ch = change(k.id, prop[0], 'rule', prop[1] if len(prop) > 1 else '', now=now)
         if ch:
             moved.append(ch)
     return moved
@@ -188,8 +205,8 @@ def tick(now: float = None) -> List[dict]:
 def undo(change_id) -> Optional[dict]:
     """Put back one move, by the number the notice gave. "k12" is a knob of this file; a plain number is a model
     change of the background scorecard. A rule then leaves that knob alone for HOLD_AFTER_UNDO_S."""
-    cid = str(change_id or "").strip().lower()
-    if not cid.startswith("k"):
+    cid = str(change_id or '').strip().lower()
+    if not cid.startswith('k'):
         try:
             return job_scorecard.undo(int(cid))
         except (TypeError, ValueError):
@@ -198,9 +215,12 @@ def undo(change_id) -> Optional[dict]:
     try:
         num = int(cid[1:])
         with _lock:
-            row = job_scorecard._db().execute(
-                "SELECT knob, old, new, reverted FROM knob_changes WHERE id = ?", (num,)).fetchone()
-    except Exception:   # noqa: BLE001
+            row = (
+                job_scorecard._db()
+                .execute('SELECT knob, old, new, reverted FROM knob_changes WHERE id = ?', (num,))
+                .fetchone()
+            )
+    except Exception:  # noqa: BLE001
         return None
     if not row or row[3]:
         return None
@@ -211,17 +231,19 @@ def undo(change_id) -> Optional[dict]:
     now = time.time()
     try:
         k.write(k.clamp(old))
-    except Exception as e:   # noqa: BLE001
-        print(f"[core loop] undo {knob_id}: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001
+        print(f'[core loop] undo {knob_id}: {type(e).__name__}: {e}', file=sys.stderr)
         return None
     with _lock:
         _held[knob_id] = now + HOLD_AFTER_UNDO_S
         try:
-            job_scorecard._db().execute("UPDATE knob_changes SET reverted = ? WHERE id = ?", (now, num))
+            job_scorecard._db().execute(
+                'UPDATE knob_changes SET reverted = ? WHERE id = ?', (now, num)
+            )
             job_scorecard._db().commit()
-        except Exception:   # noqa: BLE001
+        except Exception:  # noqa: BLE001
             pass
-    return {"knob": knob_id, "label": k.title_vi, "value": k.clamp(old)}
+    return {'knob': knob_id, 'label': k.title_vi, 'value': k.clamp(old)}
 
 
 def status() -> dict:
@@ -232,21 +254,31 @@ def status() -> dict:
     for k in knobs():
         try:
             val = k.clamp(k.read())
-        except Exception:   # noqa: BLE001
+        except Exception:  # noqa: BLE001
             val = k.default
-        out.append({"knob": k.id, "label": k.title_vi, "value": val, "default": k.default, "min": k.lo, "max": k.hi,
-                    "self_tuning": k.rule is not None and not k.frozen() and _held.get(k.id, 0) <= now})
+        out.append(
+            {
+                'knob': k.id,
+                'label': k.title_vi,
+                'value': val,
+                'default': k.default,
+                'min': k.lo,
+                'max': k.hi,
+                'self_tuning': k.rule is not None and not k.frozen() and _held.get(k.id, 0) <= now,
+            }
+        )
     changes = []
     try:
         with _lock:
             for row in job_scorecard._db().execute(
-                    "SELECT id, ts, knob, old, new, actor, why, reverted FROM knob_changes ORDER BY id DESC LIMIT 10"):
-                d = dict(zip(("id", "ts", "knob", "old", "new", "actor", "why", "reverted"), row))
-                d["id"] = "k%d" % d["id"]
+                'SELECT id, ts, knob, old, new, actor, why, reverted FROM knob_changes ORDER BY id DESC LIMIT 10'
+            ):
+                d = dict(zip(('id', 'ts', 'knob', 'old', 'new', 'actor', 'why', 'reverted'), row))
+                d['id'] = 'k%d' % d['id']
                 changes.append(d)
-    except Exception:   # noqa: BLE001
+    except Exception:  # noqa: BLE001
         pass
-    return {"knobs": out, "knob_changes": changes}
+    return {'knobs': out, 'knob_changes': changes}
 
 
 def reset_for_tests() -> None:
