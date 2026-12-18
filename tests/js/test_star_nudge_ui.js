@@ -32,7 +32,7 @@ const check = (ten, ok, them) => {
 // 1. Dây nối các khoảnh khắc vui
 check(
   'thả tim/like thành công phát naota:react-positive',
-  /rv === "love" \|\| rv === "like"[\s\S]{0,160}naota:react-positive/.test(CR),
+  /kind === 'love' \|\| kind === 'like'[\s\S]{0,160}naota:react-positive/.test(CR),
 );
 check(
   'star-nudge nghe sự kiện thả tim',

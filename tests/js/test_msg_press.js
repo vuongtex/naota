@@ -101,7 +101,7 @@ const cr = fs.readFileSync(path.join(D, 'chat-reactions.js'), 'utf8');
 const tm = fs.readFileSync(path.join(D, 'teams.js'), 'utf8');
 check(
   'main chat and Teams name their bubble for the lifted copy',
-  /bubble: "\.bubble",/.test(cr) && /bubble: "\.tm-bubble",/.test(tm),
+  /bubble: '\.bubble',/.test(cr) && /bubble: "\.tm-bubble",/.test(tm),
 );
 const ccss = fs.readFileSync(path.join(D, 'console.css'), 'utf8');
 //
@@ -109,7 +109,7 @@ check(
   'holding the reaction button opens the menu too (main chat and Teams), its tap is swallowed',
   /var onBtn = opts\.holdOn && t\.closest\(opts\.holdOn\);/.test(src) &&
     /if \(!onBtn && t\.closest\("button, a,/.test(src) &&
-    /holdOn: "\.jr-rx-btn",/.test(cr) &&
+    /holdOn: '\.jr-rx-btn',/.test(cr) &&
     /holdOn: "\.tm-rx-btn",/.test(tm),
 );
 check(
@@ -229,7 +229,7 @@ check(
 check(
   "main chat: only the reaction corner opens the menu, no action card, messages selectable with the phone's callout",
   /if \(opts\.holdOnly && !onBtn\) return;/.test(src) &&
-    /holdOn: "\.jr-rx-btn",\s*holdOnly: true,/.test(cr) &&
+    /holdOn: '\.jr-rx-btn',\s*holdOnly: true,/.test(cr) &&
     !/actions:/.test(cr) &&
     !/pressActions|mpress\./.test(cr) &&
     !/holdOnly/.test(tm) &&
