@@ -315,8 +315,8 @@ check(
 check('transport internal nằm trong danh sách cấm', '_TRANSPORT_CAM = ("internal",)' in src)
 
 src_cat = (SERVER / 'mcp_catalog.py').read_text(encoding='utf-8')
-check('phủ gói bằng setdefault, không phải gán đè', 'by_id.setdefault(cid, con)' in src_cat)
-check('khoá cache có gộp chữ ký của kho gói', '_sig_goi()' in src_cat)
+check('phủ gói bằng setdefault, không phải gán đè', 'by_id.setdefault(connector_id, connector)' in src_cat)
+check('khoá cache có gộp chữ ký của kho gói', '_packs_signature()' in src_cat)
 
 src_hub = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
 i = src_hub.index('def _store_mtime')

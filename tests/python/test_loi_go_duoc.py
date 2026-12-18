@@ -206,8 +206,8 @@ check(
 src_cat = (SERVER / 'mcp_catalog.py').read_text(encoding='utf-8')
 i_load = src_cat.index('def load()')
 i_sau = src_cat.index('def tat_ca()')
-check('việc lọc nằm trong load(), không phải ở chỗ hiển thị', '_da_go()' in src_cat[i_load:i_sau])
-check('tat_ca() KHÔNG lọc (nó phục vụ khu Đã gỡ)', '_da_go()' not in src_cat[i_sau : i_sau + 700])
+check('việc lọc nằm trong load(), không phải ở chỗ hiển thị', '_removed_core()' in src_cat[i_load:i_sau])
+check('tat_ca() KHÔNG lọc (nó phục vụ khu Đã gỡ)', '_removed_core()' not in src_cat[i_sau : i_sau + 700])
 
 src_off = (SERVER / 'core_off.py').read_text(encoding='utf-8')
 check(
