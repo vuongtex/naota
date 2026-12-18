@@ -123,7 +123,7 @@ const waits = (src, group, call) => {
   const at = src.search(new RegExp(call));
   if (at < 0) return false;
   const near = src.slice(Math.max(0, at - 900), at + 900);
-  return new RegExp('(NaotaNapCham\\.(goi|cho)|_goiNhom)\\("' + group + '"').test(near);
+  return new RegExp('(NaotaNapCham\\.(goi|cho)|_goiNhom)\\(["\']' + group + '["\']').test(near);
 };
 check(
   'a /agent or /workflow command in the main chat loads the partners page first',
@@ -159,7 +159,7 @@ check(
 );
 check(
   'the Resonance settings link loads it first',
-  waits(read('dashboard/resonance-agent.js'), 'congviec', 'NaotaWorkspace\\.openTab\\("agent"\\)'),
+  waits(read('dashboard/resonance-agent.js'), 'congviec', "NaotaWorkspace\\.openTab\\('agent'\\)"),
 );
 check(
   'the Messenger hint on the Conversations page loads the card first',
