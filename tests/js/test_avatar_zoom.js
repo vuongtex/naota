@@ -436,10 +436,10 @@ const keepAtOnce = { onDialog: (b) => b.press('ok') };
   );
   const pet = read('dashboard/pet.js');
   assert(
-    /A\.isCancel && A\.isCancel\(err\)\) \{ bao\("", false\); return; \}/.test(pet),
+    /avatars\.isCancel && avatars\.isCancel\(err\)\) \{\s*say\('', false\);\s*return;\s*\}/.test(pet),
     'mascot: cancel says nothing',
   );
-  assert(/A\.uploadImage\(f, function \(\) \{ bao\(t\("ws\.avatar_uploading"/.test(pet));
+  assert(/\.uploadImage\(file, \(\) => say\(tr\('ws\.avatar_uploading'/.test(pet));
   assert(
     /\.aa-crop-stage \{[^}]*touch-action:none/.test(read('dashboard/console.css')),
     'the stage owns its touches',

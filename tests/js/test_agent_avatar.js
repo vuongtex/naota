@@ -9,7 +9,10 @@ const path = require('path');
 const root = path.join(__dirname, '../..');
 const pet = fs.readFileSync(path.join(root, 'dashboard/pet.js'), 'utf8');
 // Lấy catalog THẬT để phát hiện khi thư viện pet đổi hình hay màu.
-const catalog = pet.slice(pet.indexOf('  var SHAPES ='), pet.indexOf('  // Cỡ pet.'));
+const catalog = pet.slice(
+  pet.indexOf('const outline ='),
+  pet.indexOf('// END OF CATALOGUE'),
+);
 const nghe = {};
 const dom = { '.agent-avatar': [], '.aa-colors [data-palette]': [] };
 const ctx = {

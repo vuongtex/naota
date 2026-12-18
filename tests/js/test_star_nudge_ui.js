@@ -102,7 +102,7 @@ check(
 
 // 4. Linh vật là linh vật Naota: ô vuông bo góc của pet.js (từ 1.60.0, cùng dáng logo NAOTA; trước đó là ngôi sao)
 const PET = rd('dashboard/pet.js');
-const saoPet = (PET.match(/square:\s+\{ key: "pet\.shape\.square",\s+d: "([^"]+)"/) || [])[1];
+const saoPet = (PET.match(/square: outline\(\s*'pet\.shape\.square',\s*'([^']+)'/) || [])[1];
 const saoThe = (SN.match(/var SAO_NAOTA = ([\s\S]*?);\n/) || [])[1];
 const noiChuoi = saoThe
   ? saoThe
