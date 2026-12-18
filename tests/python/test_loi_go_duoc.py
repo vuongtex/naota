@@ -406,7 +406,7 @@ check(
 
 # Mỗi mục connector trong kho khai id nó cấp, để chỗ giấu thẻ trùng có cái mà so.
 _src_store = (SERVER / 'packs_store.py').read_text(encoding='utf-8')
-check('bộ đọc danh mục giữ lại `provides.connectors`', '"provides"' in _src_store)
+check('bộ đọc danh mục giữ lại `provides.connectors`', "'provides'" in _src_store)
 _src_rt = (SERVER / 'routes' / 'packs.py').read_text(encoding='utf-8')
 check(
     'kho giấu thẻ trùng với dịch vụ app đang cấp',

@@ -166,9 +166,9 @@ check(
 )
 check(
     'both bot paths try smaller before borrowing eyes',
-    src.count('smaller = _bot_shrunk_images(gui, co_anh, out, loi, prov, chat_id)') == 2,
+    src.count('reduced = _bot_shrunk_images(outgoing, has_photos, answer, errors, prov, chat_id)') == 2,
 )
-check('bot: only for a size error', 'not vision_input.is_size_error(errors[0])' in src)
+check('bot: only for a size error', 'if not vision_input.is_size_error(first_error):' in src)
 
 if fails:
     print(f'\n{len(fails)} FAILED')

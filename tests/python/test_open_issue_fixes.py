@@ -135,7 +135,7 @@ check(
 # ---- a customer bot's message carries the time.
 check(
     'a narrow bot turn gets the clock line',
-    '_clock = context_compiler.dong_ho_ngan()' in MAIN_SRC and MAIN_SRC.count('clock=_clock)') == 2,
+    'clock = context_compiler.dong_ho_ngan()' in MAIN_SRC and MAIN_SRC.count('images=photos, clock=clock)') == 2,
 )
 hist = [
     {'role': 'user', 'content': 'Hi'},

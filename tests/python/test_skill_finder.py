@@ -373,7 +373,7 @@ for lane, body, marker in (
 ):
     check(f'the {lane} lane puts the suggestions at the head of the turn', marker in body)
 check(
-    'the channel API lane keeps the plain message in its history', '_u_msg["content"] = text' in src
+    'the channel API lane keeps the plain message in its history', 'question["content"] = turn.text' in src
 )
 
 # ---- 10. Phase 8 lazy skill source ----
