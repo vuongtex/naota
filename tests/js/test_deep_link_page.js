@@ -153,7 +153,7 @@ for (const [file, want] of [
   ['chat-viec.js', 'location.hash = "#p=" + trang'],
   ['composer-plus.js', 'location.hash = "#p=" + id'],
   ['teams.js', 'location.hash = "#p=mcp"'],
-  ['github-connect.js', 'location.hash = "#p=mcp"'],
+  ['github-connect.js', "location.hash = '#p=mcp'"],
 ]) {
   const src = D(file);
   check(file + ': the nav-store fallback writes #p=', src.includes(want));

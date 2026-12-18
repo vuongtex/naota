@@ -2525,7 +2525,7 @@ check(
     const ghJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'github-connect.js'), 'utf8');
     check(
       'GitHub logo: github-connect.js shares its logo',
-      /current: function \(\) \{ return attached\.slice\(\); \}, logo: LOGO, list: repoList \}/.test(
+      /current: \(\) => chatRepos\.slice\(\),\s*logo: GITHUB_MARK,\s*list: mountRepoList,/.test(
         ghJs,
       ),
     );
