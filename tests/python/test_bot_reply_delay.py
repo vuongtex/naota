@@ -307,14 +307,14 @@ rt_src = (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8')
 check('the live transports ask for the wait', '_make_answer_fn(bot_id, reply_delay=True)' in rt_src)
 check(
     "only the test suite's flag skips the real wait (other tests drive live bots)",
-    '_reply_sleep = _no_reply_sleep if os.environ.get("NAOTA_NO_REPLY_DELAY") == "1" else asyncio.sleep'
+    "_reply_sleep = asyncio.sleep if os.environ.get('NAOTA_NO_REPLY_DELAY') != '1' else _no_reply_sleep"
     in rt_src
     and '"NAOTA_NO_REPLY_DELAY"' not in (SERVER / 'main.py').read_text(encoding='utf-8'),
 )
 check(
     'the wait sits before the stale-turn check (a customer writing again gets one answer)',
     rt_src.index('await _pace_reply(')
-    < rt_src.index('if not loi_ky_thuat and dap and _luot_cu(meta):'),
+    < rt_src.index('if not failure and reply and _luot_cu(meta):'),
 )
 main_src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
