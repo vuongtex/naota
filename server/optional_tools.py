@@ -529,7 +529,7 @@ async def _run_installer(tool: str, plan: tuple) -> tuple:
         await asyncio.wait_for(
             asyncio.gather(_pump_output(tool, process), process.wait()), timeout=limit
         )
-    except TimeoutError:
+    except asyncio.TimeoutError:
         _kill_quietly(process)
         minutes = int(limit // 60)
         return None, localefmt.chu(
@@ -606,7 +606,7 @@ def bat_dau_cai(cong_cu: str = 'browser') -> dict:
     # A manual install cancels an earlier Remove, so the automatic download may run again later.
     if cong_cu == 'browser':
         REMOVED_MARKER.unlink(missing_ok=True)
-    t = asyncio.get_event_loop().create_task(_chay_tai(cong_cu), name=f'naota-install-{cong_cu}')
+    t = asyncio.get_event_loop().create_task(_chay_tai(cong_cu))
     _TASKS.add(t)
     t.add_done_callback(_TASKS.discard)
     return {'ok': True, 'dang_chay': True}
