@@ -294,7 +294,7 @@ expect(
 )
 expect(
     'GitHub status asks git_setup, which also sees a git installed after start-up',
-    '"has_git": git_setup.available()' in server_source('github_repos.py'),
+    "'has_git': git_setup.available()" in server_source('github_repos.py'),
 )
 expect('brain backup asks git_setup too', 'git_setup.available()' in server_source('git_brain.py'))
 expect('no em dash in the module', chr(0x2014) not in server_source('git_setup.py'))
