@@ -62,7 +62,7 @@ for (const [ten, ham] of Object.entries(RAO)) {
   );
   check(
     `${ten}: hỏi window bằng typeof (đọc thẳng là ReferenceError dưới node)`,
-    /typeof window !== (["'])undefined\1 && window\.t/.test(src),
+    /typeof window !== ["']undefined["'] && window\.t/.test(src),
   );
   // Đây là canary chính: nhánh trình duyệt phải trả về window.t(...), không phải chính nó.
   const tuGoi = new RegExp(`window\\.t\\)\\s*return\\s+${ham}\\(`);

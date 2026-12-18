@@ -95,7 +95,7 @@ check(
 );
 check(
   'the page refreshes its git chips when the composer pins or unpins',
-  CD.indexOf('"naota:pinned-folder-changed"') !== -1,
+  /['"]naota:pinned-folder-changed['"]/.test(CD),
 );
 check(
   "khoá cũ nói 'repo' đã bỏ hẳn",
@@ -166,7 +166,7 @@ check(
 );
 check(
   'the page reads its channel from /coding/sessions instead of the folder registry',
-  /api\("\/coding\/sessions\?[^)]*\)[\s\S]{0,200}S\.kenh = r\.kenh/.test(CD_NC),
+  /api\(['"]\/coding\/sessions\?[^)]*\)[\s\S]{0,200}S\.kenh = r\.kenh/.test(CD_NC),
 );
 check(
   'errors have their own slot in the page bar, so a chip redraw cannot wipe them',
@@ -213,10 +213,10 @@ check(
 check('và KHÔNG đẻ bộ lớp bố cục thứ hai', !/\.cd-left|\.cd-main|\.cd-page/.test(CSS));
 check(
   'bấm một hội thoại ở cột trái thì dải chip cập nhật theo',
-  /function bocMoPhien\(\)/.test(CD) &&
+  /const wrapSessionOpen = \(\) =>/.test(CD) &&
     /NaotaSessions\.open = function/.test(CD) &&
-    /function traMoPhien\(\)/.test(CD) &&
-    /roi\(\)[\s\S]{0,200}traMoPhien\(\)/.test(CD),
+    /const unwrapSessionOpen = \(\) =>/.test(CD) &&
+    /const leave = \(\) => \{[\s\S]{0,300}unwrapSessionOpen\(\)/.test(CD),
 );
 
 // ---- 4b. Ba chế độ, và Plan phải thật sự lập kế hoạch ----
@@ -234,7 +234,7 @@ check(
 );
 check(
   'menu chế độ đánh dấu cái đang chọn',
-  /chon: \(S\.rb\.muc_quyen \|\| "auto"\) === m/.test(CD),
+  /selected: \(S\.binding\.muc_quyen \|\| ['"]auto['"]\) === level/.test(CD),
 );
 check(
   'Plan nhìn khác hai mức kia',
@@ -274,17 +274,21 @@ check(
 );
 check(
   'rời trang có gỡ dải chip khỏi #modelBar',
-  /function goChip\(\)/.test(CD) && /roi\(\)[\s\S]{0,200}goChip\(\)/.test(CD),
+  /const leave = \(\) => \{[\s\S]{0,200}detach\(document\.getElementById\(['"]cdChips['"]\)\)/.test(CD),
 );
-check('rời trang có trả khung chat về cuộc cũ', /traKhungChat\(\)/.test(CD));
+check(
+  'rời trang có trả khung chat về cuộc cũ',
+  /const handBackChat = \(\) =>/.test(CD) &&
+    /const leave = \(\) => \{[\s\S]{0,300}handBackChat\(\)/.test(CD),
+);
 check(
   'chip KHÔNG viết lại chip model của app',
   !/class="mb-chip|id="mbOpen/.test(CD) && !/mbModelTxt|mbEffortTxt/.test(CD),
 );
-check('dải chip nhét vào chính #modelBar đã mượn', /getElementById\("modelBar"\)/.test(CD));
+check('dải chip nhét vào chính #modelBar đã mượn', /getElementById\(['"]modelBar['"]\)/.test(CD));
 
 // ---- 6. Hành động phá huỷ phải hỏi lại, và nói rõ cái gì mất ----
-check('rollback hỏi lại', /confirm\(t\("coding\.ckpt_confirm"/.test(CD));
+check('rollback hỏi lại', /confirm\(t\(['"]coding\.ckpt_confirm['"]/.test(CD));
 check('câu hỏi rollback nói rõ không hoàn tác', tu('coding.ckpt_confirm', 'không hoàn tác'));
 // Chốt cũ ghim `var(--warn)`, mà bảng màu KHÔNG có token tên đó: trình duyệt bỏ cả dòng khai
 // báo nên chip Toàn quyền bấy lâu trông y hệt chip thường, còn test thì vẫn xanh vì nó chỉ soi
@@ -455,9 +459,9 @@ check(
 // Không gỡ thì chúng đọng lại và đóng oan một menu mở sau đó.
 check(
   'bộ nghe đóng menu được GỠ chứ không đọng lại',
-  /function goBoDong\(\)/.test(CD_MA) &&
-    /removeEventListener\("click", _boDong/.test(CD_MA) &&
-    /function dongMenu\(\)\s*\{\s*goBoDong\(\)/.test(CD_MA),
+  /const dropOutsideCloser = \(\) =>/.test(CD_MA) &&
+    /removeEventListener\(['"]click['"], outsideCloser/.test(CD_MA) &&
+    /const closeMenu = \(\) => \{\s*dropOutsideCloser\(\)/.test(CD_MA),
 );
 
 // ---- 7b. Mở file: bấm trong cây thư mục hay bấm chip "file đang mở" ----
@@ -496,11 +500,11 @@ check(
 );
 check(
   'nút thu gọn cột dùng đúng lớp của trang Trò chuyện',
-  /cp-side-toggle/.test(CD) && /classList\.toggle\("side-thu"\)/.test(CD),
+  /cp-side-toggle/.test(CD) && /classList\.toggle\(['"]side-thu['"]\)/.test(CD),
 );
 check(
   'the Code page column gets the same corner collapse/expand pair, after mount',
-  /NaotaChatSide\.mount\(el\.querySelector\("#cdSide"\)[\s\S]{0,300}W\.NaotaSideFoldButtons\(/.test(
+  /NaotaChatSide\.mount\(\w+\.querySelector\(['"]#cdSide['"]\)[\s\S]{0,300}W\.NaotaSideFoldButtons\(/.test(
     CD,
   ),
 );
@@ -533,7 +537,7 @@ check(
 );
 check(
   'menu đo chỗ trống thật quanh chip rồi mới đặt',
-  /m\.style\.maxHeight/.test(CD_MA) && /W\.innerHeight/.test(CD_MA) && /m\.offsetWidth/.test(CD_MA),
+  /box\.style\.maxHeight/.test(CD_MA) && /W\.innerHeight/.test(CD_MA) && /box\.offsetWidth/.test(CD_MA),
 );
 
 // ---- 9. Nối vào rail ----

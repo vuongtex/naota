@@ -214,7 +214,7 @@ check(
   'console.js: renderPage định tuyến pet',
   /if \((\w+) === ['"]pet['"]\) return renderPetPage\(\w+\);/.test(console_js),
 );
-check('ui-actions.js: pet trong PAGES', trongDanhSach(uiActions, 'PAGES', 'pet'));
+check('ui-actions.js: pet trong PAGES', trongDanhSach(uiActions, 'const PAGES', 'pet'));
 check('ui_targets.py: pet trong PAGES', trongDanhSach(uiTargets, 'PAGES', 'pet'));
 check("ui_targets.py: bí danh 'linh vat' trỏ về pet", /"linh vat": "pet"/.test(uiTargets));
 check('ui_targets.py: nhóm tro_ly đã bỏ', !/"tro_ly", "bo_nao"/.test(uiTargets));

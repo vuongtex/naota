@@ -295,7 +295,7 @@ check(
 );
 check(
   'every page list knows it',
-  /"coding", "browser"/.test(D('ui-actions.js')) &&
+  /'coding',\s*'browser'/.test(D('ui-actions.js')) &&
     /"coding", "browser"/.test(R('server/ui_targets.py')),
 );
 check(
