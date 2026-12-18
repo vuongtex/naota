@@ -361,7 +361,11 @@ class _Blocks:
 
     def _paragraph(self) -> None:
         self.close_list()
-        lines = self.take_while(lambda line: line.strip() and not _PARAGRAPH_END.match(line))
+        # Always take the current line: one no other block claimed (a lone "| a" that is not a
+        # table, a bare "# ") would otherwise leave `at` in place and loop forever.
+        lines = [self.lines[self.at]]
+        self.at += 1
+        lines += self.take_while(lambda line: line.strip() and not _PARAGRAPH_END.match(line))
         joined = '\n'.join(line.strip() for line in lines)
         self.out.append('<p>' + _inline(joined, self.asset_base).replace('\n', '<br>') + '</p>')
 
