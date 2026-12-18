@@ -26,17 +26,18 @@ the same transaction that lets its tool call through, so restarting or rerunning
 repeat the effect without a fresh approval.
 """
 
-from __future__ import annotations
-
+import contextlib
 import hashlib
 import json
+import os
 import re
 import secrets
 import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 KINDS = ('action', 'plan', 'question')
 OPEN = ('pending',)
@@ -52,8 +53,8 @@ STATUSES = OPEN + (
     'revoked',
 )
 DECISIONS = {'approve': 'approved', 'reject': 'rejected', 'changes': 'changes_requested'}
-TEXT_MAX = 2000
-EVIDENCE_MAX = 10
+TEXT_MAX = 2000  # characters kept of any free-text field
+EVIDENCE_MAX = 10  # evidence lines one card may show
 # Most calls one card may carry after sibling steps of a wave joined it: 3 steps of 5 calls.
 JOIN_MAX_CALLS = 15
 # How often one read approved for the whole job may be reused by the job's other steps.
@@ -61,44 +62,84 @@ JOB_WIDE_MAX_REUSES = 20
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS team_approvals(
-  approval_id TEXT PRIMARY KEY, team_id TEXT NOT NULL, task_id TEXT NOT NULL, step_id TEXT NOT NULL DEFAULT '',
-  team_rev INTEGER NOT NULL, requested_by TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL,
-  title TEXT NOT NULL DEFAULT '', action TEXT NOT NULL DEFAULT '', scope TEXT NOT NULL DEFAULT '',
-  impact TEXT NOT NULL DEFAULT '', evidence_json TEXT NOT NULL DEFAULT '[]', deadline_at REAL,
-  fingerprints_json TEXT NOT NULL DEFAULT '[]', held_ops_json TEXT NOT NULL DEFAULT '[]',
-  status TEXT NOT NULL DEFAULT 'pending', decided_by TEXT NOT NULL DEFAULT '', decision_note TEXT NOT NULL DEFAULT '',
-  decision_key TEXT, decided_at REAL, consumed_at REAL, close_reason TEXT NOT NULL DEFAULT '',
-  message_id INTEGER, created_at REAL NOT NULL, updated_at REAL NOT NULL);
-CREATE UNIQUE INDEX IF NOT EXISTS team_approvals_one_pending ON team_approvals(task_id) WHERE status='pending';
-CREATE UNIQUE INDEX IF NOT EXISTS team_approvals_decision_key ON team_approvals(decision_key)
-  WHERE decision_key IS NOT NULL;
-CREATE INDEX IF NOT EXISTS team_approvals_team ON team_approvals(team_id, status, created_at);
-CREATE INDEX IF NOT EXISTS team_approvals_task ON team_approvals(task_id, created_at);
+  approval_id TEXT PRIMARY KEY,
+  team_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  step_id TEXT NOT NULL DEFAULT '',
+  team_rev INTEGER NOT NULL,
+  requested_by TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL DEFAULT '',
+  scope TEXT NOT NULL DEFAULT '',
+  impact TEXT NOT NULL DEFAULT '',
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  deadline_at REAL,
+  fingerprints_json TEXT NOT NULL DEFAULT '[]',
+  held_ops_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'pending',
+  decided_by TEXT NOT NULL DEFAULT '',
+  decision_note TEXT NOT NULL DEFAULT '',
+  decision_key TEXT,
+  decided_at REAL,
+  consumed_at REAL,
+  close_reason TEXT NOT NULL DEFAULT '',
+  message_id INTEGER,
+  created_at REAL NOT NULL,
+  updated_at REAL NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS team_approvals_one_pending
+  ON team_approvals(task_id) WHERE status='pending';
+CREATE UNIQUE INDEX IF NOT EXISTS team_approvals_decision_key
+  ON team_approvals(decision_key) WHERE decision_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS team_approvals_team
+  ON team_approvals(team_id, status, created_at);
+CREATE INDEX IF NOT EXISTS team_approvals_task
+  ON team_approvals(task_id, created_at);
 CREATE TABLE IF NOT EXISTS team_approval_events(
-  id INTEGER PRIMARY KEY AUTOINCREMENT, approval_id TEXT NOT NULL, at REAL NOT NULL, kind TEXT NOT NULL,
-  by TEXT NOT NULL DEFAULT '', detail_json TEXT NOT NULL DEFAULT '{}');
-CREATE INDEX IF NOT EXISTS team_approval_events_ap ON team_approval_events(approval_id, id);
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  approval_id TEXT NOT NULL,
+  at REAL NOT NULL,
+  kind TEXT NOT NULL,
+  by TEXT NOT NULL DEFAULT '',
+  detail_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS team_approval_events_ap
+  ON team_approval_events(approval_id, id);
 """
 
+_JSON_COLUMNS = (
+    ('evidence_json', 'evidence'),
+    ('fingerprints_json', 'fingerprints'),
+    ('held_ops_json', 'held_ops'),
+)
 _SELECT_ONE = 'SELECT * FROM team_approvals WHERE approval_id=?'
+_SELECT_PENDING_ONE = "SELECT * FROM team_approvals WHERE approval_id=? AND status='pending'"
+_SELECT_JOB_READS = (
+    'SELECT approval_id, fingerprints_json FROM team_approvals WHERE team_id=? AND task_id=? '
+    "AND status IN ('approved', 'consumed') ORDER BY created_at DESC"
+)
 _SELECT_PENDING_OF_TASK = "SELECT * FROM team_approvals WHERE task_id=? AND status='pending'"
 
 
 def fingerprint(kind: str, name: str, args: Any) -> str:
     """A stable id for one exact action, the tool plus its arguments. Change one argument and it
     is another action."""
-    try:
-        canonical = json.dumps(
-            args, ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=str
-        )
-    except (TypeError, ValueError):
-        canonical = str(args)
-    digest = hashlib.sha256(f'{kind}|{name}|{canonical}'.encode('utf-8'))
+    digest = hashlib.sha256(f'{kind}|{name}|{_canonical(args)}'.encode('utf-8'))
     return digest.hexdigest()[:32]
 
 
-def _clip(v: Any, n: int = TEXT_MAX) -> str:
-    return str(v or '').strip()[:n]
+def _canonical(args: Any) -> str:
+    """Arguments as sorted compact JSON, or their plain text when they cannot be encoded."""
+    with contextlib.suppress(TypeError, ValueError):
+        return json.dumps(
+            args, ensure_ascii=False, sort_keys=True, separators=(',', ':'), default=str
+        )
+    return str(args)
+
+
+def _clip(value: Any, limit: int = TEXT_MAX) -> str:
+    return str(value or '').strip()[:limit]
 
 
 def _encode(value: Any) -> str:
@@ -107,6 +148,12 @@ def _encode(value: Any) -> str:
 
 def _placeholders(count: int) -> str:
     return ','.join('?' * count)
+
+
+def _with_calls(rows):
+    """Each row together with its decoded list of calls."""
+    for row in rows:
+        yield row, json.loads(row['fingerprints_json'] or '[]')
 
 
 def _call_entry(raw: dict) -> dict:
@@ -137,67 +184,69 @@ _ENGLISH_ASK = (
     r'\b(?:need\s+your\s+approval|awaiting\s+your\s+approval|should\s+i\s+proceed'
     r'|can\s+you\s+approve|do\s+you\s+approve)\b'
 )
-ASKS_DECISION_RE = re.compile(
+ASKS_DECISION_RE: re.Pattern[str] = re.compile(
     '|'.join((_OWNER_TAG, _ADDRESSED_QUESTION, _WAITING_ON_OWNER, _ENGLISH_ASK)), re.IGNORECASE
 )
 
 _CODE_SPANS = re.compile(r'```.*?```|`[^`\n]*`', re.S)
 
 
-def _own_words(text: str) -> str:
+def _own_words(reply: str) -> str:
     """What the agent itself wrote: code blocks, inline code and quoted lines removed. A
     deliverable quoting a customer's "Chị có đồng ý không?" is not the agent asking the owner."""
-    without_code = _CODE_SPANS.sub(' ', str(text or ''))
+    without_code = _CODE_SPANS.sub(' ', str(reply or ''))
     kept = [line for line in without_code.splitlines() if not line.lstrip().startswith('>')]
     return '\n'.join(kept)
 
 
-def asks_decision(text: str) -> bool:
-    return ASKS_DECISION_RE.search(_own_words(text)) is not None
+def asks_decision(reply: str) -> bool:
+    """True when the agent's own prose (not code or quotes) asks the owner to decide."""
+    return bool(ASKS_DECISION_RE.search(_own_words(reply)))
 
 
-def excerpt(text: str, n: int = 600) -> str:
+def excerpt(text: str, limit: int = 600) -> str:
     """The piece of a prose request worth showing the owner: the asking sentence and a little of
     what leads up to it."""
     body = str(text or '').strip()
     found = ASKS_DECISION_RE.search(body)
     if found is None:
-        return body[:n]
-    # Start at the beginning of the line that holds the point 200 characters before the ask.
+        return body[:limit]
+    # Begin with the line holding the point 200 characters ahead of the ask.
     line_start = body.rfind('\n', 0, max(0, found.start() - 200)) + 1
-    return body[line_start : line_start + n].strip()
+    return body[line_start : line_start + limit].strip()
 
 
-def _deadline(raw) -> Optional[float]:
-    try:
-        return None if raw in (None, '') else float(raw)
-    except (TypeError, ValueError):
+def _deadline(raw: Any) -> float | None:
+    if raw in (None, ''):
         return None
+    with contextlib.suppress(TypeError, ValueError):
+        return float(raw)
+    return None
 
 
-def parse_request(op: dict) -> Optional[dict]:
+def _named_call(call: Any) -> dict | None:
+    """One proposed tool call of a directive, or None when it does not name a tool."""
+    if not isinstance(call, dict) or not str(call.get('tool') or '').strip():
+        return None
+    arguments = call.get('args')
+    return {
+        'tool': _clip(call.get('tool'), 120),
+        'args': arguments if isinstance(arguments, dict) else {},
+    }
+
+
+def parse_request(directive: dict) -> dict | None:
     """Check an `ask_approval` directive. None when it gives the owner nothing to decide."""
-    if not isinstance(op, dict):
-        return None
+    op = directive if isinstance(directive, dict) else {}
     title = _clip(op.get('title'), 200)
     action = _clip(op.get('action'))
-    if not title and not action:
+    if not (title or action):
         return None
-    evidence = op.get('evidence') or []
-    if isinstance(evidence, str):
-        evidence = [evidence]
-    kept_evidence = [_clip(item, 400) for item in evidence if str(item or '').strip()]
-    listed = []
-    for call in (op.get('actions') or [])[:5]:
-        if not isinstance(call, dict) or not str(call.get('tool') or '').strip():
-            continue
-        arguments = call.get('args')
-        listed.append(
-            {
-                'tool': _clip(call.get('tool'), 120),
-                'args': arguments if isinstance(arguments, dict) else {},
-            }
-        )
+    raw_evidence = op.get('evidence') or []
+    lines = [raw_evidence] if isinstance(raw_evidence, str) else raw_evidence
+    kept_evidence = [_clip(item, 400) for item in lines if str(item or '').strip()]
+    proposed = (_named_call(call) for call in (op.get('actions') or [])[:5])
+    listed = [call for call in proposed if call is not None]
     return {
         'title': title or action[:200],
         'action': action or title,
@@ -209,28 +258,32 @@ def parse_request(op: dict) -> Optional[dict]:
     }
 
 
+def _require_member(value: str, allowed: tuple, field: str) -> None:
+    if value not in allowed:
+        raise ValueError(field)
+
+
 class _Transaction:
     """BEGIN IMMEDIATE on a fresh connection; commit on success, roll back on any exception."""
 
-    def __init__(self, store):
+    def __init__(self, store: 'ApprovalStore') -> None:
         self.connection = store._conn()
 
-    def __enter__(self):
+    def __enter__(self) -> sqlite3.Connection:
         self.connection.execute('BEGIN IMMEDIATE')
         return self.connection
 
-    def __exit__(self, failure_type, failure, trace):
-        try:
+    def __exit__(self, failure_type, failure, trace) -> None:
+        with closing(self.connection):
             self.connection.execute('ROLLBACK' if failure_type else 'COMMIT')
-        finally:
-            self.connection.close()
 
 
 class ApprovalStore:
-    def __init__(self, path: Path, clock: Callable[[], float] = time.time):
-        self.path = Path(path)
-        self.clock = clock
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+    """Approval cards of team jobs and their event log, in one SQLite file."""
+
+    def __init__(self, path: Path, clock: Callable[[], float] = time.time) -> None:
+        self.path, self.clock = Path(path), clock
+        os.makedirs(self.path.parent, exist_ok=True)
         with closing(self._conn()) as connection:
             connection.executescript(SCHEMA)
 
@@ -244,27 +297,22 @@ class ApprovalStore:
         return _Transaction(self)
 
     @staticmethod
-    def _decode(row) -> Optional[dict]:
+    def _decode(row: sqlite3.Row | None) -> dict | None:
         """A stored row as a dict, with its JSON columns unpacked under their short names."""
-        if row is None:
-            return None
-        record = dict(row)
-        for column, name in (
-            ('evidence_json', 'evidence'),
-            ('fingerprints_json', 'fingerprints'),
-            ('held_ops_json', 'held_ops'),
-        ):
-            record[name] = json.loads(record.pop(column) or '[]')
+        record = None if row is None else dict(row)
+        if record is not None:
+            for column, name in _JSON_COLUMNS:
+                record[name] = json.loads(record.pop(column) or '[]')
         return record
 
-    def _fetch(self, connection, approval_id: str) -> Optional[dict]:
+    def _fetch(self, connection, approval_id: str) -> dict | None:
         return self._decode(connection.execute(_SELECT_ONE, (approval_id,)).fetchone())
 
-    def _log(self, connection, aid: str, kind: str, by: str = '', detail=None) -> None:
+    def _log(self, connection, card_id: str, kind: str, by: str = '', detail=None) -> None:
         connection.execute(
             'INSERT INTO team_approval_events(approval_id, at, kind, by, detail_json) '
             'VALUES(?,?,?,?,?)',
-            (aid, self.clock(), kind, by, _encode(detail or {})),
+            (card_id, self.clock(), kind, by, _encode(detail or {})),
         )
 
     # ------------------------------------------------------------------ opening a request
@@ -282,16 +330,15 @@ class ApprovalStore:
         action: str,
         scope: str = '',
         impact: str = '',
-        evidence: Optional[list] = None,
-        deadline_at: Optional[float] = None,
-        fingerprints: Optional[list] = None,
-        held_ops: Optional[list] = None,
+        evidence: list | None = None,
+        deadline_at: float | None = None,
+        fingerprints: list | None = None,
+        held_ops: list | None = None,
     ) -> dict:
         """Open a pending request. A job already waiting keeps its one card: a second ask is
         answered with the existing pending request instead of a new one."""
-        if kind not in KINDS:
-            raise ValueError('kind')
-        now = self.clock()
+        _require_member(kind, KINDS, 'kind')
+        moment = self.clock()
         approval_id = 'ap_' + secrets.token_hex(8)
         calls = [
             _call_entry(item)
@@ -318,8 +365,8 @@ class ApprovalStore:
                 deadline_at,
                 _encode(calls),
                 _encode(list(held_ops or [])),
-                now,
-                now,
+                moment,
+                moment,
             )
             connection.execute(
                 'INSERT INTO team_approvals(approval_id, team_id, task_id, step_id, team_rev, '
@@ -334,14 +381,14 @@ class ApprovalStore:
 
     def join(
         self,
-        aid: str,
+        card_id: str,
         *,
         step_id: str,
         requested_by: str,
         who: str,
         action: str,
-        fingerprints: Optional[list] = None,
-    ) -> Optional[dict]:
+        fingerprints: list | None = None,
+    ) -> dict | None:
         """Fold another step of the same job into this pending request; a job shows one card at a
         time.
 
@@ -350,55 +397,52 @@ class ApprovalStore:
         step is logged (`joined` event) so approving the card opens it as well. None when the
         request is no longer pending.
         """
-        now = self.clock()
+        moment = self.clock()
         with self._write() as connection:
-            row = connection.execute(
-                "SELECT * FROM team_approvals WHERE approval_id=? AND status='pending'", (aid,)
-            ).fetchone()
+            row = connection.execute(_SELECT_PENDING_ONE, (card_id,)).fetchone()
             if row is None:
-                return None
+                return row
             calls = json.loads(row['fingerprints_json'] or '[]')
             present = {call.get('fp') for call in calls}
-            for item in fingerprints or []:
-                if not (isinstance(item, dict) and item.get('fp')):
-                    continue
-                if item['fp'] in present or len(calls) >= JOIN_MAX_CALLS:
-                    continue
-                calls.append(_call_entry(item))
-                present.add(item['fp'])
+            offered = (i for i in fingerprints or [] if isinstance(i, dict) and i.get('fp'))
+            for item in offered:
+                if item['fp'] not in present and len(calls) < JOIN_MAX_CALLS:
+                    calls.append(_call_entry(item))
+                    present.add(item['fp'])
             asker = _clip(who, 80) or requested_by
             combined = _clip(f"{row['action']}\n\n{asker}: {_clip(action, 800)}")
             kind = 'action' if calls and row['kind'] == 'question' else row['kind']
             connection.execute(
                 'UPDATE team_approvals SET fingerprints_json=?, action=?, kind=?, updated_at=? '
                 'WHERE approval_id=?',
-                (_encode(calls), combined, kind, now, aid),
+                (_encode(calls), combined, kind, moment, card_id),
             )
-            self._log(connection, aid, 'joined', requested_by, {'step_id': step_id})
-            return self._fetch(connection, aid)
+            self._log(connection, card_id, 'joined', requested_by, {'step_id': step_id})
+            return self._fetch(connection, card_id)
 
-    def joined_steps(self, aid: str) -> list:
+    def joined_steps(self, card_id: str) -> list:
         """Ids of the steps folded in with `join`, oldest first, each once."""
         steps = []
-        for event in self.events(aid):
+        for event in self.events(card_id):
             step = (event.get('detail') or {}).get('step_id')
             if event['kind'] == 'joined' and step and step not in steps:
                 steps.append(step)
         return steps
 
-    def set_message(self, aid: str, message_id: int) -> None:
+    def set_message(self, card_id: str, message_id: int) -> None:
         with self._write() as connection:
             connection.execute(
-                'UPDATE team_approvals SET message_id=? WHERE approval_id=?', (int(message_id), aid)
+                'UPDATE team_approvals SET message_id=? WHERE approval_id=?',
+                (int(message_id), card_id),
             )
 
     # ------------------------------------------------------------------ reading
 
-    def get(self, aid: str) -> Optional[dict]:
+    def get(self, card_id: str) -> dict | None:
         with closing(self._conn()) as connection:
-            return self._fetch(connection, aid)
+            return self._fetch(connection, card_id)
 
-    def pending_for_task(self, task_id: str) -> Optional[dict]:
+    def pending_for_task(self, task_id: str) -> dict | None:
         with closing(self._conn()) as connection:
             return self._decode(connection.execute(_SELECT_PENDING_OF_TASK, (task_id,)).fetchone())
 
@@ -409,7 +453,7 @@ class ApprovalStore:
             ).fetchall()
         return [self._decode(row) for row in rows]
 
-    def for_team(self, team_id: str, statuses: Optional[tuple] = None, limit: int = 50) -> list:
+    def for_team(self, team_id: str, statuses: tuple | None = None, limit: int = 50) -> list:
         sql = 'SELECT * FROM team_approvals WHERE team_id=?'
         params: list = [team_id]
         if statuses:
@@ -421,16 +465,16 @@ class ApprovalStore:
             rows = connection.execute(sql, params).fetchall()
         return [self._decode(row) for row in rows]
 
-    def events(self, aid: str) -> list:
+    def events(self, card_id: str) -> list:
         with closing(self._conn()) as connection:
             rows = connection.execute(
                 'SELECT id, approval_id, at, kind, by, detail_json FROM team_approval_events '
                 'WHERE approval_id=? ORDER BY id',
-                (aid,),
+                (card_id,),
             ).fetchall()
         return [dict(row, detail=json.loads(row['detail_json'] or '{}')) for row in rows]
 
-    def approved_for_step(self, step_id: str) -> Optional[dict]:
+    def approved_for_step(self, step_id: str) -> dict | None:
         with closing(self._conn()) as connection:
             row = connection.execute(
                 "SELECT * FROM team_approvals WHERE status='approved' AND approval_id IN ("
@@ -442,22 +486,22 @@ class ApprovalStore:
 
     # ------------------------------------------------------------------ deciding
 
-    def _set_closed(self, connection, aid, status, reason, now, event_detail) -> None:
+    def _set_closed(self, connection, card_id, status, reason, moment, event_detail) -> None:
         connection.execute(
             'UPDATE team_approvals SET status=?, close_reason=?, updated_at=? WHERE approval_id=?',
-            (status, reason, now, aid),
+            (status, reason, moment, card_id),
         )
-        self._log(connection, aid, status, 'host', event_detail)
+        self._log(connection, card_id, status, 'host', event_detail)
 
     def decide(
         self,
-        aid: str,
+        card_id: str,
         decision: str,
         *,
         by: str,
         note: str = '',
         decision_key: str,
-        current_rev: Optional[int] = None,
+        current_rev: int | None = None,
     ) -> dict:
         """Returns {"ok", "status", "approval", "replay", "error"}. Compare-and-set on pending and
         the job revision; a repeated `decision_key` gets the first answer back."""
@@ -467,14 +511,14 @@ class ApprovalStore:
             return {'ok': False, 'error': 'bad_decision'}
         if not click_key:
             return {'ok': False, 'error': 'no_decision_key'}
-        now = self.clock()
+        moment = self.clock()
         with self._write() as connection:
             earlier = connection.execute(
                 'SELECT * FROM team_approvals WHERE decision_key=?', (click_key,)
             ).fetchone()
             if earlier is not None:
                 answered = self._decode(earlier)
-                same_card = answered['approval_id'] == aid
+                same_card = answered['approval_id'] == card_id
                 return {
                     'ok': same_card,
                     'replay': True,
@@ -482,7 +526,7 @@ class ApprovalStore:
                     'approval': answered,
                     'error': '' if same_card else 'key_reused',
                 }
-            card = self._fetch(connection, aid)
+            card = self._fetch(connection, card_id)
             if card is None:
                 return {'ok': False, 'error': 'not_found'}
             if card['status'] != 'pending':
@@ -492,35 +536,43 @@ class ApprovalStore:
                     'status': card['status'],
                     'approval': card,
                 }
-            if card['deadline_at'] and now > float(card['deadline_at']):
-                self._set_closed(connection, aid, 'expired', 'deadline', now, {})
+            if card['deadline_at'] and moment > float(card['deadline_at']):
+                self._set_closed(connection, card_id, 'expired', 'deadline', moment, {})
                 return {'ok': False, 'error': 'expired', 'status': 'expired'}
             if current_rev is not None and int(current_rev) != int(card['team_rev']):
                 moved = {'reason': 'revision', 'current_rev': int(current_rev)}
-                self._set_closed(connection, aid, 'superseded', 'revision', now, moved)
+                self._set_closed(connection, card_id, 'superseded', 'revision', moment, moved)
                 return {'ok': False, 'error': 'stale', 'status': 'superseded'}
             connection.execute(
                 'UPDATE team_approvals SET status=?, decided_by=?, decision_note=?, '
                 'decision_key=?, decided_at=?, updated_at=? '
                 "WHERE approval_id=? AND status='pending'",
-                (new_status, str(by or 'owner')[:80], _clip(note), click_key, now, now, aid),
+                (
+                    new_status,
+                    str(by or 'owner')[:80],
+                    _clip(note),
+                    click_key,
+                    moment,
+                    moment,
+                    card_id,
+                ),
             )
-            self._log(connection, aid, new_status, by, {'note': _clip(note, 400)})
-            decided = self._fetch(connection, aid)
+            self._log(connection, card_id, new_status, by, {'note': _clip(note, 400)})
+            decided = self._fetch(connection, card_id)
         return {'ok': True, 'replay': False, 'status': new_status, 'approval': decided}
 
-    def granted_step(self, aid: str, step_id: str) -> None:
+    def granted_step(self, card_id: str, step_id: str) -> None:
         """Remember which step this approval opened, so only that step's tool gate may use it."""
         with self._write() as connection:
-            self._log(connection, aid, 'granted_step', 'host', {'step_id': step_id})
+            self._log(connection, card_id, 'granted_step', 'host', {'step_id': step_id})
 
     # ------------------------------------------------------------------ spending an approval
 
-    def consume_fingerprint(self, step_id: str, fp: str) -> Optional[str]:
+    def consume_fingerprint(self, step_id: str, fp: str) -> str | None:
         """Let ONE approved action through. The approval granted to this step must list this
         fingerprint unused; it is marked used in the same transaction, before the tool runs.
         Returns the approval id, or None."""
-        now = self.clock()
+        moment = self.clock()
         with self._write() as connection:
             granted = connection.execute(
                 'SELECT a.* FROM team_approvals a '
@@ -529,36 +581,37 @@ class ApprovalStore:
                 "AND json_extract(e.detail_json,'$.step_id')=?",
                 (step_id,),
             ).fetchall()
-            for row in granted:
-                calls = json.loads(row['fingerprints_json'] or '[]')
-                match = next(
-                    (call for call in calls if call.get('fp') == fp and not call.get('used_at')),
-                    None,
-                )
-                if match is None:
-                    continue
-                match['used_at'] = now
-                spent = all(call.get('used_at') for call in calls)
-                connection.execute(
-                    'UPDATE team_approvals SET fingerprints_json=?, status=?, consumed_at=?, '
-                    'updated_at=? WHERE approval_id=?',
-                    (
-                        _encode(calls),
-                        'consumed' if spent else 'approved',
-                        now if spent else None,
-                        now,
-                        row['approval_id'],
-                    ),
-                )
-                self._log(
-                    connection, row['approval_id'], 'used', 'host', {'fp': fp, 'step_id': step_id}
-                )
-                return row['approval_id']
-        return None
+            hit = next(
+                (
+                    (row, calls, call)
+                    for row, calls in _with_calls(granted)
+                    for call in calls
+                    if call.get('fp') == fp and not call.get('used_at')
+                ),
+                None,
+            )
+            if hit is None:
+                return None
+            row, calls, call = hit
+            call['used_at'] = moment
+            spent = all(entry.get('used_at') for entry in calls)
+            connection.execute(
+                'UPDATE team_approvals SET fingerprints_json=?, status=?, consumed_at=?, '
+                'updated_at=? WHERE approval_id=?',
+                (
+                    _encode(calls),
+                    'consumed' if spent else 'approved',
+                    moment if spent else None,
+                    moment,
+                    row['approval_id'],
+                ),
+            )
+            self._log(
+                connection, row['approval_id'], 'used', 'host', {'fp': fp, 'step_id': step_id}
+            )
+            return row['approval_id']
 
-    def reuse_job_read(
-        self, team_id: str, task_id: str, fp: str, step_id: str = ''
-    ) -> Optional[str]:
+    def reuse_job_read(self, team_id: str, task_id: str, fp: str, step_id: str = '') -> str | None:
         """A read the owner approved once for the whole job (the card marked it `job_wide`, see
         team_gate.job_wide_read) stays valid for every step of that job, used or not. Never for
         another job or team, and never from a request that was rejected, revoked, cancelled,
@@ -566,43 +619,38 @@ class ApprovalStore:
         if not (team_id and task_id and fp):
             return None
         with self._write() as connection:
-            usable = connection.execute(
-                'SELECT approval_id, fingerprints_json FROM team_approvals '
-                'WHERE team_id=? AND task_id=? '
-                "AND status IN ('approved','consumed') ORDER BY created_at DESC",
-                (team_id, task_id),
-            ).fetchall()
-            for row in usable:
-                calls = json.loads(row['fingerprints_json'] or '[]')
-                if not any(call.get('fp') == fp and call.get('job_wide') is True for call in calls):
-                    continue
-                # Capped, so one approval cannot keep fetching the same address all job long.
-                reuses = connection.execute(
-                    "SELECT COUNT(*) FROM team_approval_events WHERE approval_id=? AND kind='reused'",
-                    (row['approval_id'],),
-                ).fetchone()[0]
-                if reuses >= JOB_WIDE_MAX_REUSES:
-                    return None
-                self._log(
-                    connection,
-                    row['approval_id'],
-                    'reused',
-                    'host',
-                    {'fp': fp, 'step_id': step_id},
-                )
-                return row['approval_id']
-        return None
+            usable = connection.execute(_SELECT_JOB_READS, (team_id, task_id)).fetchall()
+            holder = next(
+                (
+                    row['approval_id']
+                    for row, calls in _with_calls(usable)
+                    if any(c.get('fp') == fp and c.get('job_wide') is True for c in calls)
+                ),
+                None,
+            )
+            # Capped, so one approval cannot keep fetching the same address all job long.
+            if holder is None or self._reuse_count(connection, holder) >= JOB_WIDE_MAX_REUSES:
+                return None
+            self._log(connection, holder, 'reused', 'host', {'fp': fp, 'step_id': step_id})
+            return holder
 
-    def consume(self, aid: str, reason: str = 'step_done') -> bool:
-        now = self.clock()
+    @staticmethod
+    def _reuse_count(connection: sqlite3.Connection, card_id: str) -> int:
+        return connection.execute(
+            "SELECT COUNT(*) FROM team_approval_events WHERE approval_id=? AND kind='reused'",
+            (card_id,),
+        ).fetchone()[0]
+
+    def consume(self, card_id: str, reason: str = 'step_done') -> bool:
+        moment = self.clock()
         with self._write() as connection:
             changed = connection.execute(
                 "UPDATE team_approvals SET status='consumed', consumed_at=?, close_reason=?, "
                 "updated_at=? WHERE approval_id=? AND status='approved'",
-                (now, reason, now, aid),
+                (moment, reason, moment, card_id),
             ).rowcount
             if changed:
-                self._log(connection, aid, 'consumed', 'host', {'reason': reason})
+                self._log(connection, card_id, 'consumed', 'host', {'reason': reason})
             return changed == 1
 
     # ------------------------------------------------------------------ invalidating
@@ -612,9 +660,8 @@ class ApprovalStore:
     ) -> list:
         """Close the job's requests that no longer apply (job edited, cancelled, permission
         revoked). Returns the ids it closed."""
-        if status not in STATUSES:
-            raise ValueError('status')
-        now = self.clock()
+        _require_member(status, STATUSES, 'status')
+        moment = self.clock()
         why = _clip(reason, 200)
         with self._write() as connection:
             rows = connection.execute(
@@ -624,38 +671,39 @@ class ApprovalStore:
             ).fetchall()
             closed = [row['approval_id'] for row in rows]
             for approval_id in closed:
-                self._set_closed(connection, approval_id, status, why, now, {'reason': why})
+                self._set_closed(connection, approval_id, status, why, moment, {'reason': why})
         return closed
 
-    def close_one(self, aid: str, status: str, reason: str, from_statuses: tuple = LIVE) -> bool:
-        if status not in STATUSES:
-            raise ValueError('status')
-        now = self.clock()
+    def close_one(
+        self, card_id: str, status: str, reason: str, from_statuses: tuple = LIVE
+    ) -> bool:
+        _require_member(status, STATUSES, 'status')
+        moment = self.clock()
         why = _clip(reason, 200)
         with self._write() as connection:
             changed = connection.execute(
                 'UPDATE team_approvals SET status=?, close_reason=?, updated_at=? '
                 f'WHERE approval_id=? AND status IN ({_placeholders(len(from_statuses))})',
-                (status, why, now, aid, *from_statuses),
+                (status, why, moment, card_id, *from_statuses),
             ).rowcount
             if changed:
-                self._log(connection, aid, status, 'host', {'reason': why})
+                self._log(connection, card_id, status, 'host', {'reason': why})
             return changed == 1
 
     def expire_due(self) -> list:
-        now = self.clock()
+        moment = self.clock()
         with self._write() as connection:
             overdue = connection.execute(
                 "SELECT * FROM team_approvals WHERE status='pending' "
                 'AND deadline_at IS NOT NULL AND deadline_at < ?',
-                (now,),
+                (moment,),
             ).fetchall()
             expired = []
             for row in overdue:
                 connection.execute(
                     "UPDATE team_approvals SET status='expired', close_reason='deadline', "
                     "updated_at=? WHERE approval_id=? AND status='pending'",
-                    (now, row['approval_id']),
+                    (moment, row['approval_id']),
                 )
                 self._log(connection, row['approval_id'], 'expired', 'host', {})
                 expired.append(self._decode(row))
@@ -688,11 +736,11 @@ _VIEW_FIELDS = (
 )
 
 
-def view(ap: Optional[dict]) -> Optional[dict]:
+def view(card: dict | None) -> dict | None:
     """The dashboard's copy of a request: no raw fingerprints, only their labels and use."""
-    if not ap:
+    if not card:
         return None
-    shown = {field: ap.get(field) for field in _VIEW_FIELDS}
+    shown = {field: card.get(field) for field in _VIEW_FIELDS}
     shown['actions'] = [
         {
             'label': call.get('label'),
@@ -700,7 +748,7 @@ def view(ap: Optional[dict]) -> Optional[dict]:
             'used': bool(call.get('used_at')),
             'job_wide': call.get('job_wide') is True,
         }
-        for call in ap.get('fingerprints') or []
+        for call in card.get('fingerprints') or []
     ]
-    shown['held_steps'] = len(ap.get('held_ops') or [])
+    shown['held_steps'] = len(card.get('held_ops') or [])
     return shown
