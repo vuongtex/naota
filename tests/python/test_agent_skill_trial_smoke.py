@@ -260,7 +260,7 @@ assert report['usage']['tokens_in']==3 and report['usage']['tokens_out']==2
 assert report['case_counts']=={'tuning':1,'qualification':1,'regression':1}
 assert report['observed']['reasoning']['status']=='unknown'
 assert report['encryption']['codec']=='Fernet'
-fernet_key=(stub_options.output_root/'private'/'smoke.fernet_key').read_bytes()
+fernet_key=(stub_options.output_root/'private'/'smoke.key').read_bytes()
 from cryptography.fernet import Fernet
 blobs=list((stub_options.output_root/'state'/'assets').rglob('*.enc'))
 assert blobs
