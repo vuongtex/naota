@@ -37,8 +37,8 @@ def test_agents_by_keys_reads_many_rows_in_one_connection(monkeypatch):
 
 def test_team_list_reads_the_registry_once_for_every_team():
     src = (SERVER / 'team_api.py').read_text(encoding='utf-8')
-    lst = src.split('@app.get("/teams")', 1)[1].split('@app.', 1)[0]
-    assert lst.count('_regs_of(') == 1 and 'api.faces(t, meta, mems[t["team_id"]], regs)' in lst
+    lst = src.split("@app.get('/teams')", 1)[1].split('@app.', 1)[0]
+    assert lst.count('_regs_of(') == 1 and 'api.faces(row, meta, own_members, regs)' in lst
     mv = src.split('def member_views(', 1)[1].split('\n    def ', 1)[0]
     assert 'rs.agent_by_key(' not in mv and '_regs_of(rs, root, members)' in mv
     au = src.split('def authors(', 1)[1].split('\n    def ', 1)[0]

@@ -370,7 +370,9 @@ check('a failed description never stops the turns', order == ['turns'], order)
 src = (ROOT / 'server' / 'team_api.py').read_text(encoding='utf-8')
 check(
     'send and the info panel both describe new pictures',
-    src.count('_described_then(api, team, pics,') == 3 and 'DESCRIBE_TIMEOUT_S = 120.0' in src,
+    src.count('_described_then(api, team, pictures,') == 2
+    and 'async def _described_then(' in src
+    and 'DESCRIBE_TIMEOUT_S = 120.0' in src,
 )
 
 # ---- who is writing right now (the "is typing" strip) ----
