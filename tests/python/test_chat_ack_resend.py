@@ -37,7 +37,7 @@ class _ScriptedWebSocket:
     cookies = {}
 
     def __init__(self, payloads, gap=0.0) -> None:
-        self._queued = [json.dumps(payload) for payload in payloads]
+        self._payloads = [json.dumps(payload) for payload in payloads]
         self._delay = gap
         self.sent = []
 
@@ -51,11 +51,11 @@ class _ScriptedWebSocket:
         self.sent.append(json.loads(value))
 
     async def receive_text(self):
-        if not self._queued:
+        if not self._payloads:
             raise WebSocketDisconnect()
         if self._delay:
             await asyncio.sleep(self._delay)
-        return self._queued.pop(0)
+        return self._payloads.pop(0)
 
 
 async def _do_nothing(*_args, **_kwargs) -> None:
