@@ -149,7 +149,7 @@ def test_cold_turns_rerun_only_when_no_tool_ran():
 
 def test_installed_with_the_other_wrappers():
     assert 'claude_thread_full.install()' in read_server('claude_cli.py')
-    assert 'yield bg.merge(claude_thread_full.after_tools(ev, ran_tool))' in read_server(
+    assert 'yield background.merge(claude_thread_full.after_tools(item, turn.ran_tool))' in read_server(
         'claude_warm.py'
     )
     claude_thread_full.install()

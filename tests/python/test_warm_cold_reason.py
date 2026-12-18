@@ -424,7 +424,7 @@ main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
 warm_source = (SERVER / 'claude_warm.py').read_text(encoding='utf-8')
 check(
     'claude_warm: a turn without a thread may use a process opened ahead',
-    'warm_pool.POOL.take(key, "claude", fp, why) if allow_warm else None' in warm_source,
+    "taken = warm_pool.POOL.take(key, 'claude', digest, notes)" in warm_source,
 )
 check(
     'claude_warm: the warm event carries the reason',
