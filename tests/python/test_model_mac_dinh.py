@@ -34,9 +34,15 @@ SRC = (SERVER / 'engine.py').read_text(encoding='utf-8')
 # ---- 1. bảng mặc định khớp với giá trị dự phòng của engine ----
 for prov, name in engine.DEFAULT_MODELS.items():
     lit = {'groq': 'GROQ_DEFAULT_MODEL', 'deepseek': 'DEEPSEEK_DEFAULT_MODEL'}.get(prov)
-    pat = f'model or {lit}' if lit else f'model or "{name}"'
-    check(f"{prov}: engine chạy đúng '{name}' khi model để trống", pat in SRC, pat)
-fallbacks = set(re.findall(r'model or "([^"]+)"', SRC))
+    # engine.py may quote the literal either way.
+    pats = [f'model or {lit}'] if lit else [f'model or "{name}"', f"model or '{name}'"]
+    check(
+        f"{prov}: engine chạy đúng '{name}' khi model để trống",
+        any(pat in SRC for pat in pats),
+        pats[0],
+    )
+fallbacks = set(re.findall(r'model or (["\'])([^"\']+)\1', SRC))
+fallbacks = {value for _q, value in fallbacks}
 known = set(engine.DEFAULT_MODELS.values()) | {
     'gpt-5.5',
     'gpt-5-codex',

@@ -714,7 +714,10 @@ _hub_src = (ROOT / 'server' / 'mcp_hub.py').read_text(encoding='utf-8')
 check(
     'hub trả danh sách rỗng cho resources/prompts thay vì -32601 (client khó tính vẫn'
     ' giữ kết nối - issue #71)',
-    '"resources/list"' in _hub_src and '"prompts/list"' in _hub_src,
+    all(
+        any(q + m + q in _hub_src for q in ('"', "'"))
+        for m in ('resources/list', 'prompts/list')
+    ),
 )
 check('trang Models hỏi được danh sách model', 'antigravity_cli.list_models' in _main_src)
 check('có endpoint kiểm tra', '/antigravity/check' in _main_src)

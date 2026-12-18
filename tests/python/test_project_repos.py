@@ -368,18 +368,19 @@ check(
 ui = (ROOT / 'dashboard' / 'sessions-ui.js').read_text(encoding='utf-8')
 check(
     'the drawer has a repo part for a project and an assistant only',
-    'function pdCoRepo() { return pdCheDo === "project" || pdCheDo === "agent"; }' in ui
-    and 'data-mode="repo"' in ui
-    and 'dsRepoHtml(p)' in ui,
+    "function drawerHasRepos() {\n\t\treturn drawerMode === 'project' || drawerMode === 'agent';" in ui
+    and "withRepos ? modeButton('repo', " in ui
+    and 'data-mode="${mode}"' in ui
+    and 'repoListHtml(data)' in ui,
 )
 check(
     'the drawer saves through <its route>/repos with the team picker',
-    'pdPost("/repos", { repos: (names || []).join(",") })' in ui
-    and 'window.NaotaTeamGithub.panel(box, {' in ui
-    and 'save: luuRepos' in ui,
+    "postAsset('/repos', { repos: (repoList || []).join(',') })" in ui
+    and 'window.NaotaTeamGithub.panel(boxEl, {' in ui
+    and 'save: storeRepos' in ui,
 )
 check(
-    'the picker is loaded on demand on pages that lack it', 'window.NaotaNapCham.cho("teams")' in ui
+    'the picker is loaded on demand on pages that lack it', "window.NaotaNapCham.cho('teams')" in ui
 )
 gh = (ROOT / 'dashboard' / 'team-github.js').read_text(encoding='utf-8')
 # The list is the shared one (github-connect.js); a project saves its names through opts.save as before.

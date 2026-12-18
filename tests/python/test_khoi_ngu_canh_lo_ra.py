@@ -105,24 +105,28 @@ check('có hàm gỡ khối ngữ cảnh', 'function chuNguoiGo(' in APP)
 # Chặn ở CỬA DUY NHẤT dựng bong bóng người dùng. Gỡ ở từng nơi gọi là chỗ thứ tư sinh sau sẽ
 # không ai nhớ gỡ - đúng cái bẫy mà chính khối ghim này đã rơi vào ở tầng server.
 _ham = APP[APP.index('function appendUserMessage(') :]
-_ham = _ham[: _ham.index('function appendNaotaMessage(')]
+_ham = _ham[: _ham.index('\nfunction ', 1)]  # up to the next top-level function
+_gon = re.search(r'(\w+) = chuNguoiGo\(\1\);', _ham)
 check(
     'CANARY: gỡ ngay đầu appendUserMessage - cửa duy nhất dựng bong bóng người dùng',
-    _ham.index('chuNguoiGo(text)') < _ham.index('dataset.text'),
+    _gon is not None and _gon.start() < _ham.index('dataset.text'),
 )
 check(
     'CANARY: dataset.text cũng sạch - thanh mốc, gửi lại, sửa câu hỏi đều đọc ké nó',
-    'div.dataset.text = text' in _ham,
+    _gon is not None and re.search(r'\w+\.dataset\.text = ' + _gon.group(1) + r'\b', _ham) is not None,
 )
 # veTinDaLuu dựng lại MỘT tin đã lưu và trả về mục cho convo; dùng chung cho lượt mở hội
 # thoại lẫn lượt cuộn lên tải tin cũ, nên soi nó là soi cả hai đường.
 check(
     'lượt nạp hội thoại cũ ghi bản SẠCH vào convo (localStorage), không để lỗi sống qua F5',
-    'return { role: "user", text: _sach' in APP,
+    re.search(r"(\w+) = chuNguoiGo\(msg\.content \|\| ''\)", APP) is not None
+    and re.search(r"return \{\s*role: 'user',\s*text: cleanText,", APP) is not None
+    and "const cleanText = chuNguoiGo(msg.content || '');" in APP,
 )
 check(
     'nhận cả hai loại khối',
-    '[FILE ĐANG MỞ trong trình sửa của Naota:' in APP and '"[File đính kèm"' in APP,
+    '[FILE ĐANG MỞ trong trình sửa của Naota:' in APP
+    and ('"[File đính kèm"' in APP or "'[File đính kèm'" in APP),
 )
 
 # Hành vi THẬT của hàm, chạy bằng node nếu có; không có node thì đọc hợp đồng là đủ.
@@ -131,7 +135,7 @@ import subprocess  # noqa: E402
 import json as _json  # noqa: E402
 
 if shutil.which('node'):
-    _i, _j = APP.index('const _KHOI_NGU_CANH'), APP.index('window.NaotaChuNguoiGo')
+    _i, _j = APP.index('const CONTEXT_BLOCKS'), APP.index('window.NaotaChuNguoiGo')
     _js = (
         APP[_i:_j] + '\nconst ca = JSON.parse(process.argv[1]);'
         '\nconsole.log(JSON.stringify(ca.map(chuNguoiGo)));'
