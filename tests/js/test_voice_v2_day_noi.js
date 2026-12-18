@@ -149,9 +149,9 @@ check(
 // canh chi tiết ở test_voice_settings_simple.js. Ở đây chỉ giữ dây nối tới máy chủ.
 check(
   'console.js: thẻ Giọng nói đọc /voice/options và tự lưu section voice',
-  /fetch\("\/voice\/options\?brains=0"/.test(consoleJs) &&
+  /fetch\(['"]\/voice\/options\?brains=0['"]/.test(consoleJs) &&
     /renderVoiceCard\(\)/.test(consoleJs) &&
-    /saveSetting\("voice", data\)/.test(consoleJs),
+    /saveSetting\(['"]voice['"], \w+\)/.test(consoleJs),
 );
 check('index.html: nạp voice-live.js', /voice-live\.js\?v=/.test(html));
 ['settings.vc_title', 'settings.vc_engine', 'settings.vc_voice', 'app.live_error'].forEach((k) =>

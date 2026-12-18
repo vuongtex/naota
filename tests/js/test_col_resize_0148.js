@@ -139,7 +139,7 @@ check(
 check(
   'trang Trò chuyện: cột Hội thoại đọc biến, gắn tay kéo sau khi dựng cột',
   consoleJs.includes('.chatpage-side{ width:var(--cp-side-w, 280px);') &&
-    /window\.NaotaColResize\.attach\(sideEl, oSide\)/.test(consoleJs),
+    /window\.NaotaColResize\.attach\(sideNode, otherSide\)/.test(consoleJs),
 );
 check(
   'CSS: tay kéo chỉ ở màn rộng, nằm trọn trong cột, ẩn khi cột thu hay bị mượn',

@@ -20,6 +20,7 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -84,7 +85,7 @@ check(
 check('CANARY: và hàm dựng trang đó đã xoá', 'renderRuntime' not in _CONSOLE)
 check(
     'id cũ vẫn có chỗ đáp, không rơi vào màn hình trắng',
-    'TRANG_GOP' in _CONSOLE and 'runtime: "usage"' in _CONSOLE,
+    'TRANG_GOP' in _CONSOLE and re.search(r'''runtime: ['"]usage['"]''', _CONSOLE) is not None,
 )
 
 # ============================================================

@@ -53,7 +53,7 @@ check(
 );
 check(
   "console.js chọn tab Bot khi vào bằng id trang cũ 'chatbots'",
-  CON.indexOf('chonTab("bot", true)') > 0,
+  /chonTab\(['"]bot['"], true\)/.test(CON),
 );
 check(
   'nhãn tab: Hội thoại, Bot, Kênh, Thống kê (vi, en); khoá tab cũ đã bỏ',

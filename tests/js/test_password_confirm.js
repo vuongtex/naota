@@ -33,13 +33,13 @@ function check(name, cond) {
 }
 
 // Every fetch to `url` inside `body` comes after the first `pass !== pass2` check.
-function comparedBeforeEachFetch(body, url) {
-  const cmp = body.indexOf('pass !== pass2');
+function comparedBeforeEachFetch(body, url, cmpText = 'pass !== pass2') {
+  const cmp = body.indexOf(cmpText);
   let at = body.indexOf(`fetch("${url}"`);
   if (cmp < 0 || at < 0) return false;
   while (at >= 0) {
     // The nearest comparison before this fetch must exist.
-    if (body.lastIndexOf('pass !== pass2', at) < 0) return false;
+    if (body.lastIndexOf(cmpText, at) < 0) return false;
     at = body.indexOf(`fetch("${url}"`, at + 1);
   }
   return true;
@@ -47,8 +47,9 @@ function comparedBeforeEachFetch(body, url) {
 
 // ---- 1. Account page (console.js) ----
 const accStart = consoleJs.indexOf('async function renderAccount(');
-const accEnd = consoleJs.indexOf('// ---- Security tab', accStart);
-const acc = consoleJs.slice(accStart, accEnd);
+const accEnd = consoleJs.indexOf('async function renderSecurity(', accStart);
+// console.js writes JS strings in single quotes: read them as double so one pattern fits both files.
+const acc = consoleJs.slice(accStart, accEnd).replace(/'/g, '"');
 check('console.js: renderAccount found', accStart > 0 && accEnd > accStart);
 check(
   'Account page: confirm box #acPass2 is a password field',
@@ -71,11 +72,11 @@ check(
 );
 check(
   'Account page: change compares the two before /auth/password',
-  comparedBeforeEachFetch(accSave, '/auth/password'),
+  comparedBeforeEachFetch(accSave, '/auth/password', 'pwd !== pass2'),
 );
 check(
   'Account page: first set compares the two before /auth/setup',
-  accSave.lastIndexOf('pass !== pass2', accSave.indexOf('fetch("/auth/setup"')) >
+  accSave.lastIndexOf('pwd !== pass2', accSave.indexOf('fetch("/auth/setup"')) >
     accSave.indexOf('fetch("/auth/password"'),
 );
 check(

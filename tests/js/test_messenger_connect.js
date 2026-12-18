@@ -84,8 +84,9 @@ check('a card in the Available grid, filed under messaging, opening the form', (
   const h = M.catCard('Nhắn tin');
   assert.ok(/class="cat-card msc-cat" data-cat="Nhắn tin"/.test(h) && /data-msc-open="1"/.test(h));
   assert.ok(
-    con.includes(
-      'window.NaotaMessenger.catCard((cat.find(c => c.id === "zalo") || {}).category || "")',
+    // the card is filed under the category the Zalo card uses
+    /window\.NaotaMessenger\.catCard\(\s*\(\w+\.find\(\(?(\w+)\)? => \1\.id === ['"]zalo['"]\) \|\| \{\}\)\.category \|\| ['"]['"],?\s*\)/.test(
+      con,
     ),
   );
 });

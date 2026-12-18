@@ -186,7 +186,7 @@ check(
 )
 cjs = open(os.path.join(ROOT, 'dashboard', 'console.js'), encoding='utf-8').read()
 check(
-    'device list shows the tag', 'x.remember === false' in cjs and 't("sec.not_remembered")' in cjs
+    'device list shows the tag', 'val.remember === false' in cjs and "t('sec.not_remembered')" in cjs
 )
 
 if _fails:

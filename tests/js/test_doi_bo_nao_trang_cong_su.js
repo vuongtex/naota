@@ -87,25 +87,25 @@ check(
   /window\.NaotaNav\.active\(\) === "home"/.test(APP) && /catch \(e\) \{ return true; \}/.test(APP),
 );
 // Nợ phải được trả ĐÚNG lúc về màn chính, không thì đồ thị kẹt ở brain cũ mãi mãi.
-const RE = CON.slice(CON.indexOf('function recomputeGraph()'), CON.indexOf('// ---- Chuyển trang'));
+const RE = CON.slice(CON.indexOf('function recomputeGraph()'), CON.indexOf('window.NaotaRecomputeGraph = recomputeGraph'));
 check(
   'recomputeGraph trả nợ khi active === home',
-  /active === "home"/.test(RE) && /NaotaCockpit\.veManChinh\(\)/.test(RE),
+  /current === ['"]home['"]/.test(RE) && /NaotaCockpit\.veManChinh\(\)/.test(RE),
 );
 check(
   'trả nợ TRƯỚC khi thoát vì không có đồ thị (máy yếu / lite vẫn phải có số liệu đúng)',
-  RE.indexOf('veManChinh()') < RE.indexOf('if (!g) return;'),
+  RE.indexOf('veManChinh()') < RE.indexOf('if (!grp) return;'),
 );
 
 // ---- 2. Phiên của cộng sự không phải cuộc chính của brain ----
 check(
   'console.js biết trang nào đang giữ khung chat',
-  /const TRANG_GIU_CHAT = \["workspace", "coding"\]/.test(CON) &&
-    /giuKhungChat\(\) \{ return _chatSlots\.length > 0/.test(CON),
+  /const TRANG_GIU_CHAT = \[['"]workspace['"], ['"]coding['"]\]/.test(CON) &&
+    /giuKhungChat\(\) \{\s*return _chatSlots\.length > 0/.test(CON),
 );
 check(
   'trang Trò chuyện KHÔNG nằm trong đó (nó chính là cuộc chính)',
-  /TRANG_GIU_CHAT = \[[^\]]*\]/.exec(CON)[0].indexOf('"chat"') === -1,
+  !/['"]chat['"]/.test(/TRANG_GIU_CHAT = \[[^\]]*\]/.exec(CON)[0]),
 );
 check(
   'app.js hỏi trước khi nhớ phiên của brain cũ',

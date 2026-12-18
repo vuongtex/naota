@@ -54,7 +54,7 @@ function navCase(seed, expected) {
     _pageLeave: null,
   };
   vm.createContext(ctx);
-  vm.runInContext(fn(consoleJs, 'navigateTo') + '\n' + fn(consoleJs, 'khoiPhucTrang'), ctx);
+  vm.runInContext(fn(consoleJs, 'navigateTo', '\t') + '\n' + fn(consoleJs, 'khoiPhucTrang', '\t'), ctx);
   ctx.khoiPhucTrang();
   assert.equal(route.active, expected);
   assert.equal(rendered.at(-1), expected === 'home' ? undefined : expected);

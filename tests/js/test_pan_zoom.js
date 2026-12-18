@@ -129,7 +129,7 @@ check(
 );
 check(
   'a picture opened in the editor zooms too, dropped on the next open and on close',
-  /_nePz = window\.NaotaPanZoom\.attach\(pic\.parentNode, pic, \{ w: pic\.naturalWidth, h: pic\.naturalHeight \}\)/.test(
+  /_nePz = window\.NaotaPanZoom\.attach\((\w+)\.parentNode, \1, \{\s*w: \1\.naturalWidth,\s*h: \1\.naturalHeight,?\s*\}\)/.test(
     CON,
   ) && (CON.match(/_neDropPz\(\);/g) || []).length >= 2,
 );

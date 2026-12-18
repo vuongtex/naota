@@ -168,7 +168,7 @@ check(
 check(
   'CHAT_NODE_IDS drops attachBar (it lives inside the card) and bgStrip (header status line)',
   consoleJs.indexOf(
-    'const CHAT_NODE_IDS = ["callBar", "chatArea", "goalBar", "modelBar", "hudVoice"];',
+    "const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'modelBar', 'hudVoice'];",
   ) !== -1,
 );
 check(

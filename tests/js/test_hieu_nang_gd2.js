@@ -76,29 +76,29 @@ const map = (con.match(/const NHOM_TRANG = \{([\s\S]*?)\};/) || [])[1] || '';
 // NAOTA: the Chatbot page also loads "congviec", its Edit agent button opens the editor in studio.js.
 check(
   'every page that needs lazy code is mapped in NHOM_TRANG',
-  /workspace: \["congviec"\]/.test(map) &&
-    /teams: \["congviec", "teams"\]/.test(map) &&
-    /conversations: \["hoithoai"\]/.test(map) &&
-    /chatbots: \["hoithoai"(, "congviec")?\]/.test(map) &&
-    /packs: \["packs"\]/.test(map) &&
-    /plugins: \["packs"\]/.test(map) &&
-    /mcp: \["packs"\]/.test(map) &&
-    /usage: \["usage"\]/.test(map) &&
-    /webhooks: \["webhooks"\]/.test(map),
+  /workspace: \['congviec'\]/.test(map) &&
+    /teams: \['congviec', 'teams'\]/.test(map) &&
+    /conversations: \['hoithoai'\]/.test(map) &&
+    /chatbots: \['hoithoai'(, 'congviec')?\]/.test(map) &&
+    /packs: \['packs'\]/.test(map) &&
+    /plugins: \['packs'\]/.test(map) &&
+    /mcp: \['packs'\]/.test(map) &&
+    /usage: \['usage'\]/.test(map) &&
+    /webhooks: \['webhooks'\]/.test(map),
 );
 check(
   "renderPage waits for the page's group, and stops if the user moved on meanwhile",
-  /await window\.NaotaNapCham\.cho\(nhomCan\);\n\s+if \(gen !== _renderGen\) return;/.test(con),
+  /await window\.NaotaNapCham\.cho\(neededGroup\);\n\s+if \(generation !== _renderGen\) return;/.test(con),
 );
 check(
   'the Settings usage tab waits for usage.js itself',
-  /if \(!window\.NaotaUsage && window\.NaotaNapCham\) await window\.NaotaNapCham\.cho\("usage"\);/.test(
+  /if \(!window\.NaotaUsage && window\.NaotaNapCham\) await window\.NaotaNapCham\.cho\(['"]usage['"]\);/.test(
     con,
   ),
 );
 check(
   'the zip plugin button is not deferred (the file picker only opens inside the click)',
-  /if \(d\.zip !== undefined\) \{ closeLayer\(true\); pickZip\(\); return; \}/.test(con) &&
+  /if \(data\.zip !== undefined\) \{\s*closeLayer\(true\);\s*pickZip\(\);\s*return;\s*\}/.test(con) &&
     /function pickZip\(\) \{\n(\s+\/\/[^\n]*\n)*\s+if \(!window\.NaotaPacks/.test(con),
 );
 check(

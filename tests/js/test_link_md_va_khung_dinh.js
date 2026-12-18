@@ -128,18 +128,18 @@ check(
 check('console.js phơi hàm xổ cây ra ngoài', /window\.NaotaRevealInTree = /.test(CONSOLE));
 check(
   'CANARY: đi tới file bằng link thì cây sổ theo',
-  /window\.NaotaOpenNote = function \(brainRel\)[\s\S]{0,1600}_vtRevealInTree\(ceilingRel\)/.test(
+  /window\.NaotaOpenNote = function \(relInBrain\)[\s\S]{0,1600}_vtRevealInTree\(ceilingRel\)/.test(
     CONSOLE,
   ),
 );
 // Đặt trong openNote thì chính cây gọi openNote khi bấm node cũng dựng lại cây - thừa và chớp.
 check(
   'KHÔNG nhét lệnh xổ cây vào trong openNote',
-  !/async function openNote\(rel, it\)[\s\S]{0,1200}_vtRevealInTree/.test(CONSOLE),
+  !/async function openNote\(rel\b[^)]*\)[\s\S]{0,1200}_vtRevealInTree/.test(CONSOLE),
 );
 check(
   'xổ cây bọc try/catch (cây chưa dựng thì không được làm hỏng việc mở file)',
-  /try \{ _vtRevealInTree\(ceilingRel\); \} catch \(e\) \{\}/.test(CONSOLE),
+  /try \{\s*_vtRevealInTree\(ceilingRel\);\s*\} catch (\(\w+\) )?\{\}/.test(CONSOLE),
 );
 
 if (fails.length) {

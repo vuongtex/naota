@@ -156,7 +156,7 @@ function page({ downCalls, typed }) {
   );
   check(
     'the rail version falls back to the always fresh naota-fresh block, not the fallback',
-    /JSON\.parse\(document\.getElementById\("naota-fresh"\)\.textContent\)\.version \|\| APP_VERSION/.test(
+    /JSON\.parse\(document\.getElementById\(['"]naota-fresh['"]\)\.textContent\)\.version \|\| APP_VERSION/.test(
       consoleJs,
     ),
   );

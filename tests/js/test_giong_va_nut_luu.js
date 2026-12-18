@@ -74,7 +74,7 @@ check(
   /v\.edge_voice && v\.edge_voice !== vs\.value/.test(app) &&
     /vs\.dispatchEvent\(new Event\("change"\)\)/.test(app),
 );
-check('console.js saves the Edge voice on the server', /edge_voice: val\.slice\(5\)/.test(cs));
+check('console.js saves the Edge voice on the server', /edge_voice: v\.slice\(5\)/.test(cs));
 
 // ---- 3. agent save bar (studio.js) ----
 const st = read('dashboard/studio.js'),

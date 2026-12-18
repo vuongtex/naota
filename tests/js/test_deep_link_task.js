@@ -28,12 +28,14 @@ const check = (name, cond, extra) => {
 };
 const cut = (src, head) => {
   const a = src.indexOf(head);
-  return a < 0 ? '' : src.slice(a, src.indexOf('\n  }\n', a) + 4);
+  // the function ends at a closing brace with the same indent as its head (tabs or spaces)
+  const indent = head.match(/^\s*/)[0];
+  return a < 0 ? '' : src.slice(a, src.indexOf('\n' + indent + '}\n', a) + indent.length + 3);
 };
 
 (async () => {
   // 1. deepLinkTask: which hash names a task
-  const fnSrc = cut(CONSOLE, '  function deepLinkTask(hash) {');
+  const fnSrc = cut(CONSOLE, '\tfunction deepLinkTask(');
   check('console.js has deepLinkTask', !!fnSrc);
   const ctx = {};
   vm.createContext(ctx);
@@ -63,8 +65,8 @@ const cut = (src, head) => {
 
   // 2. runDeepLink sends a task link on, and leaves the three older kinds alone
   const bootSrc = CONSOLE.slice(CONSOLE.indexOf('function boot()'));
-  const rdStart = bootSrc.indexOf('    let deepHashDone = null;');
-  const rdSrc = bootSrc.slice(rdStart, bootSrc.indexOf('\n    };\n', rdStart) + 7);
+  const rdStart = bootSrc.indexOf('\t\tlet deepHashDone = null;');
+  const rdSrc = bootSrc.slice(rdStart, bootSrc.indexOf('\n\t\t};\n', rdStart) + 5);
   const calls = [];
   const rctx = {
     location: { hash: '' },
@@ -93,7 +95,7 @@ const cut = (src, head) => {
   check('a bad task id opens nothing', run('#task=zzz') === '[]', calls);
 
   // 3. openTaskLink: Tasks page first, then the item, once tasks.js has its data
-  const olSrc = cut(CONSOLE, '  async function openTaskLink(id) {');
+  const olSrc = cut(CONSOLE, '\tasync function openTaskLink(');
   check('console.js has openTaskLink', !!olSrc);
   const mk = (page) => {
     const log = [];
