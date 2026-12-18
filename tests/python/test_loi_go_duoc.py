@@ -401,7 +401,7 @@ finally:
 _src_packs = (SERVER / 'packs.py').read_text(encoding='utf-8')
 check(
     'trình nạp gói cũng trừ phần đã gỡ khi tính id bị chiếm',
-    'set(mcp_catalog.tat_ca()) - core_off.da_go("connectors")' in _src_packs,
+    "set(catalog) - core_off.da_go('connectors')" in _src_packs,
 )
 
 # Mỗi mục connector trong kho khai id nó cấp, để chỗ giấu thẻ trùng có cái mà so.

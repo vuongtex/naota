@@ -339,9 +339,9 @@ expect(
 )
 expect(
     'connector từ gói bị ép readonly một cách tường minh',
-    'con["default_perm"] = "readonly"' in packs_src,
+    "copy['default_perm'] = 'readonly'" in packs_src,
 )
-expect('transport internal nằm trong danh sách cấm', '_TRANSPORT_CAM = ("internal",)' in packs_src)
+expect('transport internal nằm trong danh sách cấm', "_TRANSPORT_CAM = ('internal',)" in packs_src)
 
 catalog_src = server_source('mcp_catalog.py')
 expect('phủ gói bằng setdefault, không phải gán đè', 'by_id.setdefault(cid, con)' in catalog_src)
