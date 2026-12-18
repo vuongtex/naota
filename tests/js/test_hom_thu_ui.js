@@ -98,7 +98,7 @@ const iXin = push.indexOf('Notification.requestPermission()');
 check('CANARY: lời xin quyền nằm bên trong bat()', iXin > iBat && iBat !== -1);
 check(
   'tự nối lại chỉ khi ĐÃ được cấp quyền từ trước',
-  /Notification\.permission !== "granted"( \|\| daTat\(\))?\) return;[\s\S]{0,120}setTimeout/.test(
+  /Notification\.permission !== ["']granted["']( \|\| \w+\(\))?\) return;[\s\S]{0,120}setTimeout/.test(
     push,
   ),
 );
@@ -116,7 +116,7 @@ check(
 // điện thoại không - mà màn hình vẫn báo "đã gửi" vì CÓ máy nhận được.
 check(
   'CANARY: Gửi thử đọc kết quả theo TỪNG thiết bị, không chỉ cờ ok chung',
-  /d\.devices \|\| \[\]/.test(push) && /hong\[0\]|hong\.length/.test(push),
+  /\.devices \|\| \[\]/.test(push) && /failed\[0\]|failed\.length/.test(push),
 );
 // Hai vế, vì chữ đã vào từ điển i18n: giao diện phải TRUYỀN số máy vào khoá, và
 // khoá đó phải thật sự in số ra ({count}) chứ không phải một câu "đã gửi" chung chung.
@@ -129,7 +129,7 @@ check(
 // Hai vế, cùng lý do: tên dịch vụ phải được truyền vào khoá, và khoá phải in nó ra ({dv}).
 check(
   'nêu ĐÍCH DANH dịch vụ đẩy đang hỏng',
-  /window\.t\("push\.err_dv_khong_nhan", \{ dv: mot\.dich_vu \}\)/.test(push) &&
+  /window\.t\(["']push\.err_dv_khong_nhan["'], \{ dv: first\.dich_vu \}\)/.test(push) &&
     /\{dv\}/.test(VI['push.err_dv_khong_nhan'] || '') &&
     /không nhận được/.test(VI['push.err_dv_khong_nhan'] || ''),
 );
@@ -147,7 +147,7 @@ check(
 check('trả kèm Service-Worker-Allowed: /', main.indexOf('"Service-Worker-Allowed": "/"') !== -1);
 check(
   'client đăng ký đúng /sw.js với scope /',
-  /register\("\/sw\.js", \{ scope: "\/" \}\)/.test(push),
+  /register\(["']\/sw\.js["'], \{ scope: ["']\/["'] \}\)/.test(push),
 );
 check(
   'sw.js có handler push + notificationclick',

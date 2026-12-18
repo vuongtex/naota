@@ -1,17 +1,15 @@
-"""Locale: múi giờ, tiền tệ, định dạng. TÁCH KHỎI ngôn ngữ, và đó là cả điểm của file này.
+"""Where the owner is (timezone, currency, number style), kept apart from which language they read.
 
-Ngôn ngữ và locale hay bị gộp làm một, nhưng chúng độc lập thật sự: một người dùng đọc giao
-diện tiếng Anh, bảo Naota trả lời tiếng Anh, mà vẫn ngồi ở Việt Nam nên vẫn xài UTC+7 và VND.
-Gộp hai thứ là ép họ chọn giữa "hiểu được chữ" và "xem đúng giờ".
+The two get mixed up all the time, yet they move independently: someone can run the whole interface
+in English and still live in Vietnam on UTC+7 paying in VND. Tying one to the other would force a
+choice between readable text and correct clock times.
 
-**TÊN FILE KHÔNG PHẢI NGẪU NHIÊN.** Nó KHÔNG được đặt là `server/locale.py`: các module trong
-`server/` nạp phẳng (`import config`, `import lang`), nên một file tên `locale.py` sẽ che
-`locale` của thư viện chuẩn Python với mọi thứ import nó, và hỏng theo kiểu rất khó truy.
+Do not rename this module to `locale.py`. Modules under `server/` are imported flat (`import config`),
+so a file with that name would shadow the standard library `locale` for every importer.
 
-Trước file này, UTC+7 nằm nhúng cứng ở 12 chỗ dưới dạng `timezone(timedelta(hours=7))`. Không
-ai cố ý làm thế; nó tích tụ từng dòng một, mỗi lần một người cần "bây giờ mấy giờ" và viết ra
-cái nhanh nhất.
+This module replaced a dozen hand-written `timezone(timedelta(hours=7))` scattered around the code.
 """
+
 from __future__ import annotations
 
 import contextvars
@@ -20,215 +18,216 @@ from datetime import datetime, timedelta, timezone, tzinfo
 import config as cfgmod
 import lang_registry
 
-
-# Múi giờ dùng khi cấu hình trống hoặc hỏng. Việt Nam không có giờ mùa hè nên UTC+7 là hằng
-# số, không phụ thuộc tzdata của máy chủ - đó là lý do 12 chỗ cũ viết thẳng `hours=7` và
-# không sai. Giữ nguyên nó làm lưới an toàn.
+# Safety net when the configured zone is empty or cannot be loaded. Vietnam has no daylight saving,
+# so a fixed UTC+7 offset is exact and does not depend on the host tz database.
 TZ_MAC_DINH = timezone(timedelta(hours=7))
-TEN_TZ_MAC_DINH = "Asia/Ho_Chi_Minh"
+TEN_TZ_MAC_DINH = 'Asia/Ho_Chi_Minh'
 
-# Cache theo TÊN múi giờ. `ZoneInfo` phải đọc tzdata từ đĩa, mà `now()` bị gọi ở đường nóng
-# của mọi lượt chat.
+# Loaded zones by name: ZoneInfo reads from disk and `now()` runs on every chat turn.
 _CACHE: dict[str, tzinfo] = {}
 
 
-def _tu_ten(ten: str) -> tzinfo:
-    ten = str(ten or "").strip() or TEN_TZ_MAC_DINH
-    if ten in _CACHE:
-        return _CACHE[ten]
+def _load_zone(zone_name: str):
+    """ZoneInfo for the name, or None when the name or the host tz data is unusable."""
     try:
         from zoneinfo import ZoneInfo
-        z = ZoneInfo(ten)
+
+        return ZoneInfo(zone_name)
     except Exception:
-        # Máy thiếu tzdata (hay gặp trên image Docker gọn) hoặc tên múi giờ gõ sai. Rơi về
-        # UTC+7 chứ KHÔNG ném lỗi: đây là đường nóng của mọi lượt chat, và một ngoại lệ ở đây
-        # giết cả câu trả lời chỉ vì một dòng cấu hình.
-        z = TZ_MAC_DINH
-    _CACHE[ten] = z
-    return z
+        return None
+
+
+def _tu_ten(ten: str) -> tzinfo:
+    key = str(ten or '').strip() or TEN_TZ_MAC_DINH
+    cached = _CACHE.get(key)
+    if cached is not None:
+        return cached
+    # A slim Docker image without tzdata, or a typo in settings, must not break a reply: use UTC+7.
+    zone = _load_zone(key)
+    if zone is None:
+        zone = TZ_MAC_DINH
+    _CACHE[key] = zone
+    return zone
 
 
 def _cau_hinh() -> dict:
     try:
-        return cfgmod.read_settings().get("locale") or {}
+        section = cfgmod.read_settings().get('locale')
     except Exception:
         return {}
+    return section or {}
 
 
-# Ngôn ngữ giao diện của THIẾT BỊ đang gọi (cookie `naota_lang`, middleware trong main.py đặt
-# cho từng request). Cần riêng vì `ui_lang` trong settings là chung CẢ MÁY, còn ngôn ngữ giao
-# diện là theo từng trình duyệt: chủ máy đọc tiếng Việt trên điện thoại, nhân viên đọc tiếng Anh
-# trên laptop, cùng một Naota. Ngoài request (Telegram, việc nền) biến này rỗng.
-_UI_YEU_CAU: contextvars.ContextVar = contextvars.ContextVar("naota_ui_lang", default="")
+# Interface language of the device making the current request (the `naota_lang` cookie, set per
+# request by middleware in main.py). Settings hold one `ui_lang` for the whole machine, but each
+# browser may read a different language. Empty outside a request (Telegram, background work).
+_UI_YEU_CAU: contextvars.ContextVar = contextvars.ContextVar('naota_ui_lang', default='')
 
 
 def dat_ngon_ngu_yeu_cau(ma: str):
-    """Đặt ngôn ngữ giao diện cho request hiện tại. Trả token để `bo_ngon_ngu_yeu_cau` gỡ."""
-    return _UI_YEU_CAU.set(lang_registry.chuan_hoa(ma or ""))
+    """Pin the interface language for this request; hand the token to `bo_ngon_ngu_yeu_cau`."""
+    normalized = lang_registry.chuan_hoa(ma or '')
+    return _UI_YEU_CAU.set(normalized)
 
 
 def bo_ngon_ngu_yeu_cau(token) -> None:
     try:
         _UI_YEU_CAU.reset(token)
     except Exception:
-        pass   # token của context khác (task con): bỏ qua, context đó tự hết hạn
+        # Token created in another context (a child task): that context expires by itself.
+        return
+
+
+def _settings_lang(field: str) -> str:
+    return lang_registry.chuan_hoa(_cau_hinh().get(field) or '')
 
 
 def ngon_ngu_giao_dien() -> str:
-    """Ngôn ngữ CHỮ TRÊN MÀN HÌNH. Dùng cho danh sách skill, nhãn nút, thông báo lỗi.
+    """Language of the words on screen (skill lists, buttons, error notices).
 
-    Thiết bị đang gọi (cookie) -> `ui_lang` của cả máy -> mặc định."""
-    return (_UI_YEU_CAU.get()
-            or lang_registry.chuan_hoa(_cau_hinh().get("ui_lang") or "")
-            or lang_registry.MAC_DINH)
+    Order: the calling device (cookie), then the machine-wide `ui_lang`, then the default."""
+    device_lang = _UI_YEU_CAU.get()
+    if device_lang:
+        return device_lang
+    return _settings_lang('ui_lang') or lang_registry.MAC_DINH
 
 
 def chu(vi: str, en: str, **bien) -> str:
-    """Chữ hiện trên màn hình, đúng ngôn ngữ giao diện của người đang nhìn.
+    """Pick the on-screen text for whoever is looking, e.g. `chu('Đã lưu {n} mục', 'Saved {n} items', n=3)`.
 
-        return JSONResponse({"error": chu("Không tìm thấy file", "File not found")})
-        chu("Đã lưu {n} mục", "Saved {n} items", n=3)
-
-    Viết hai bản NGAY TẠI CHỖ thay vì một kho khoá như dashboard: chuỗi phía server rải ở hàng
-    trăm chỗ, mỗi chỗ chỉ dùng một lần, và đọc code thấy luôn cả hai bản thì sửa một bản không
-    quên bản kia. Thứ tiếng thứ ba rơi về tiếng Anh (`lang_registry.chon_ban_dich`).
-    `bien` chỉ được thay khi có truyền, nên chữ chứa dấu ngoặc nhọn vẫn an toàn.
+    Both versions sit at the call site on purpose: server strings are used once each, and seeing the
+    pair together keeps them in step. Other languages fall back to English via
+    `lang_registry.chon_ban_dich`. Placeholders are filled only when keywords are given, so literal
+    braces in plain text are safe.
     """
-    s = lang_registry.chon_ban_dich(ngon_ngu_giao_dien(), {"vi": vi, "en": en})
-    if bien:
-        try:
-            return s.format(**bien)
-        except (KeyError, IndexError, ValueError):
-            return s
-    return s
+    text = lang_registry.chon_ban_dich(ngon_ngu_giao_dien(), {'vi': vi, 'en': en})
+    if not bien:
+        return text
+    try:
+        return text.format(**bien)
+    except (KeyError, IndexError, ValueError):
+        return text
 
 
 def ngon_ngu_tra_loi() -> str:
-    """Ngôn ngữ Naota TRẢ LỜI, theo cấu hình - KHÔNG tính phần dò từ câu người dùng vừa gõ.
+    """Language Naota answers in according to settings alone, ignoring what the user just typed.
 
-    `reply_lang` mặc định là "auto" (bám theo người viết), và "auto" không phải một ngôn ngữ,
-    nên rơi tiếp xuống `ui_lang`. Bỏ nấc đó thì máy để giao diện tiếng Anh, `reply_lang` để
-    auto, mà những chỗ chỉ có cấu hình chứ không có câu người dùng (mô tả tool, giọng đọc) lại
-    quay về tiếng Việt.
-
-    Chỗ nào có văn bản của lượt chat thì dùng `lang.resolve()` - nó chính xác hơn hàm này.
+    `reply_lang` defaults to "auto", which is not a language, so it falls through to `ui_lang`;
+    without that step an English machine would describe tools and pick voices in Vietnamese.
+    When the turn's text is at hand, `lang.resolve()` is the better choice.
     """
-    c = _cau_hinh()
-    return (lang_registry.chuan_hoa(c.get("reply_lang") or "")
-            or lang_registry.chuan_hoa(c.get("ui_lang") or "")
-            or lang_registry.MAC_DINH)
+    for field in ('reply_lang', 'ui_lang'):
+        picked = _settings_lang(field)
+        if picked:
+            return picked
+    return lang_registry.MAC_DINH
 
 
 def valid_tz(name) -> str:
-    """The IANA name when this server's tz database knows it, else "".
+    """Return the IANA name if the local tz database can load it, otherwise "".
 
-    Saving checks with this because `_tu_ten` falls back to UTC+7 in silence for a name it cannot load, so a
-    misspelt timezone would be stored, shown as chosen, and quietly ignored. Better to refuse it at the door.
+    Used when saving: `_tu_ten` silently swaps an unknown name for UTC+7, so a misspelt zone would
+    look accepted while being ignored. Rejecting it up front is clearer.
     """
-    name = str(name or "").strip()
-    if not name or len(name) > 64:
-        return ""
-    try:
-        from zoneinfo import ZoneInfo
-        ZoneInfo(name)
-    except Exception:
-        return ""
-    return name
+    candidate = str(name or '').strip()
+    if not candidate or len(candidate) > 64:
+        return ''
+    return candidate if _load_zone(candidate) is not None else ''
 
 
 def ten_tz() -> str:
-    return str(_cau_hinh().get("tz") or TEN_TZ_MAC_DINH)
+    return str(_cau_hinh().get('tz') or TEN_TZ_MAC_DINH)
 
 
 def tz() -> tzinfo:
-    """Múi giờ đang cấu hình. Không bao giờ ném lỗi."""
+    """The configured timezone; never raises."""
     return _tu_ten(ten_tz())
 
 
-def tz_of(name: str = "") -> tzinfo:
-    """The timezone `name` (IANA), or the configured one when `name` is empty. Never raises, like `tz()`."""
-    return _tu_ten(name) if str(name or "").strip() else tz()
+def tz_of(name: str = '') -> tzinfo:
+    """Timezone for an IANA `name`, or the configured one when `name` is blank. Never raises."""
+    if not str(name or '').strip():
+        return tz()
+    return _tu_ten(name)
 
 
 def now() -> datetime:
-    """"Bây giờ" theo múi giờ người dùng đã chọn. Thay cho mọi
-    `datetime.now(timezone(timedelta(hours=7)))` rải rác."""
+    """Current time in the owner's chosen timezone."""
     return datetime.now(tz())
 
 
 def today_str() -> str:
-    return now().strftime("%Y-%m-%d")
+    return now().strftime('%Y-%m-%d')
 
 
 def format_ts(ts, fmt: str) -> str:
-    """An epoch timestamp as text in the owner's timezone (Settings), never the server clock.
+    """Render an epoch timestamp in the owner's timezone rather than the server clock.
 
-    A VPS or Docker container runs on UTC, so `datetime.fromtimestamp(ts)` without a zone printed 14:47 on a notice the
-    owner received at 21:47 in Vietnam. Every clock time a person reads goes through here. Returns "" for
-    an empty or broken value instead of raising: a notice must not fail over its timestamp.
+    Servers usually run on UTC, so a naive `fromtimestamp` once printed 14:47 on a notice read at
+    21:47 in Vietnam. Bad or empty input gives "" so a notice never fails because of its time.
     """
     try:
-        return datetime.fromtimestamp(float(ts), tz()).strftime(fmt)
+        moment = datetime.fromtimestamp(float(ts), tz())
     except (TypeError, ValueError, OverflowError, OSError):
-        return ""
+        return ''
+    return moment.strftime(fmt)
 
 
 def doi_mui(moc: datetime) -> datetime:
-    """Đưa một mốc thời gian về múi giờ đang cấu hình. Mốc không mang múi giờ được coi là UTC,
-    cùng quy ước với `usage_parsers`."""
-    if moc.tzinfo is None:
-        moc = moc.replace(tzinfo=timezone.utc)
-    return moc.astimezone(tz())
+    """Convert a datetime into the configured zone; a naive value is read as UTC (as in `usage_parsers`)."""
+    aware = moc if moc.tzinfo is not None else moc.replace(tzinfo=timezone.utc)
+    return aware.astimezone(tz())
 
 
-# ---------------------------------------------------------------- tiền tệ
+# ---------------------------------------------------------------- money
 
-# Ký hiệu và cách đặt. Chỉ khai những đồng Naota thật sự chạm tới; đồng lạ thì in mã tiền tệ
-# đằng sau con số, một cách hiển thị đúng ở mọi nơi dù không đẹp.
-_TIEN = {
-    "VND": {"ky_hieu": "đ", "sau": True, "le": 0},
-    "USD": {"ky_hieu": "$", "sau": False, "le": 2},
-    "EUR": {"ky_hieu": "€", "sau": False, "le": 2},
+# (symbol, symbol goes after the number, decimal places). Only currencies Naota actually handles;
+# any other code is printed after the amount, which is plain but never wrong.
+_CURRENCIES = {
+    'VND': ('đ', True, 0),
+    'USD': ('$', False, 2),
+    'EUR': ('€', False, 2),
 }
 
 
 def ma_tien() -> str:
-    return str(_cau_hinh().get("currency") or "VND").upper()
+    return str(_cau_hinh().get('currency') or 'VND').upper()
 
 
-def fmt_tien(so: float, ma: str = "") -> str:
-    """Số tiền thành chữ theo đồng tiền đang cấu hình.
+def fmt_tien(so: float, ma: str = '') -> str:
+    """Format an amount in its currency (the configured one when `ma` is empty).
 
-    KHÔNG tự quy đổi tỉ giá, và đây là chuyện có chủ ý: quy đổi cần một tỉ giá THẬT, cập nhật
-    theo ngày. Trang Mức dùng từng quy đổi USD sang đồng bằng một tỉ giá viết cứng, và phần
-    đó đã bị gỡ chính vì con số nó hiện ra không đúng với thực tế người dùng trả.
-    Hàm này chỉ ĐỊNH DẠNG con số đã có, đúng đồng tiền của nó.
+    No conversion between currencies, deliberately: that needs a real daily rate, and an old
+    hard-coded USD rate on the Limits page was removed because it showed numbers nobody paid.
     """
-    m = (ma or ma_tien()).upper()
-    d = _TIEN.get(m)
+    code = (ma or ma_tien()).upper()
     try:
-        v = float(so)
+        amount = float(so)
     except (TypeError, ValueError):
-        v = 0.0
-    if not d:
-        return f"{v:,.2f} {m}"
-    s = f"{v:,.{d['le']}f}"
-    return (s + d["ky_hieu"]) if d["sau"] else (d["ky_hieu"] + s)
+        amount = 0.0
+    spec = _CURRENCIES.get(code)
+    if spec is None:
+        return f'{amount:,.2f} {code}'
+    symbol, suffix, decimals = spec
+    digits = f'{amount:,.{decimals}f}'
+    return f'{digits}{symbol}' if suffix else f'{symbol}{digits}'
 
 
-# ---------------------------------------------------------------- cho dashboard
+# ---------------------------------------------------------------- dashboard
+
 
 def cho_giao_dien() -> dict:
-    """Gói locale gửi kèm /settings để dashboard định dạng số và ngày cho đúng.
+    """Locale bundle sent with /settings so the dashboard formats numbers and dates correctly.
 
-    Dashboard KHÔNG tự suy locale từ ngôn ngữ: hai thứ đó tách rời (xem đầu file), và suy một
-    cái từ cái kia là tái lập đúng sự nhập nhằng file này sinh ra để gỡ.
+    The dashboard must not guess locale from language; they are separate (see the module docstring).
     """
-    ma = ma_tien()
+    settings = _cau_hinh()
+    offset = now().utcoffset()
     return {
-        "tz": ten_tz(),
-        "currency": ma,
-        "number_locale": lang_registry.get(
-            _cau_hinh().get("ui_lang") or lang_registry.MAC_DINH).number_locale,
-        "utc_offset_minutes": int(now().utcoffset().total_seconds() // 60),
+        'tz': ten_tz(),
+        'currency': ma_tien(),
+        'number_locale': lang_registry.get(
+            settings.get('ui_lang') or lang_registry.MAC_DINH
+        ).number_locale,
+        'utc_offset_minutes': int(offset.total_seconds() // 60),
     }
