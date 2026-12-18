@@ -41,35 +41,36 @@ TRAN_OUT_CUOI = 20000  # final output
 TRAN_TOM_TAT = 200  # output preview in lists
 
 _TABLE = 'workflow_runs'
-_COLUMN_DEFS = (
-    ('id', 'TEXT PRIMARY KEY'),
-    ('brain', 'TEXT NOT NULL'),
-    ('slug', 'TEXT NOT NULL'),
-    ('name', "TEXT NOT NULL DEFAULT ''"),
-    ('session_id', "TEXT NOT NULL DEFAULT ''"),
-    ('source', "TEXT NOT NULL DEFAULT 'other'"),
-    ('input', "TEXT NOT NULL DEFAULT ''"),
-    ('status', "TEXT NOT NULL DEFAULT 'running'"),
-    ('started_at', 'REAL NOT NULL'),
-    ('finished_at', 'REAL NOT NULL DEFAULT 0'),
-    ('steps_json', "TEXT NOT NULL DEFAULT '[]'"),
-    ('output', "TEXT NOT NULL DEFAULT ''"),
-    ('error', "TEXT NOT NULL DEFAULT ''"),
-    ('task_id', "TEXT NOT NULL DEFAULT ''"),
-)
-_COLUMNS = tuple(name for name, _ in _COLUMN_DEFS)
-_INDEXES = (
-    ('ix_wfruns_brain_started', 'brain, started_at DESC'),
-    ('ix_wfruns_session', 'session_id'),
-    ('ix_wfruns_task', 'task_id'),
-)
-_SCHEMA_SQL = ';\n'.join(
-    [
-        f'CREATE TABLE IF NOT EXISTS {_TABLE} ('
-        + ', '.join(f'{name} {kind}' for name, kind in _COLUMN_DEFS)
-        + ')',
-        *(f'CREATE INDEX IF NOT EXISTS {index} ON {_TABLE}({cols})' for index, cols in _INDEXES),
-    ]
+# Kept as one literal: tests execute it directly to build a matching database.
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS workflow_runs (
+    id TEXT PRIMARY KEY, brain TEXT NOT NULL, slug TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT 'other', input TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'running',
+    started_at REAL NOT NULL, finished_at REAL NOT NULL DEFAULT 0,
+    steps_json TEXT NOT NULL DEFAULT '[]', output TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '', task_id TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_wfruns_brain_started ON workflow_runs(brain, started_at DESC);
+CREATE INDEX IF NOT EXISTS ix_wfruns_session ON workflow_runs(session_id);
+CREATE INDEX IF NOT EXISTS ix_wfruns_task ON workflow_runs(task_id);
+"""
+_COLUMNS = (
+    'id',
+    'brain',
+    'slug',
+    'name',
+    'session_id',
+    'source',
+    'input',
+    'status',
+    'started_at',
+    'finished_at',
+    'steps_json',
+    'output',
+    'error',
+    'task_id',
 )
 
 # Step fields ghi_buoc understands, with the cap applied to each (None = stored as given).
@@ -105,7 +106,7 @@ class WorkflowRunStore:
             connection.execute(f'PRAGMA {pragma}')
         self._db = connection
         with self._lock:
-            connection.executescript(_SCHEMA_SQL)
+            connection.executescript(_SCHEMA)
 
     def _write(self, sql: str, params) -> None:
         with self._lock:
