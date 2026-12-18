@@ -145,7 +145,7 @@ class ReaderTests(unittest.TestCase):
         self.assertIn(
             'store.get_messages_page(session_id, limit=limit, with_tools=bool(tools))', src
         )
-        self.assertIn('with_tools=bool(tools))   # tools=0: see sessions_get', src)
+        self.assertIn('before=cursor, with_tools=bool(tools)', src)
 
 
 if __name__ == '__main__':

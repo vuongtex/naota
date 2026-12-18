@@ -62,7 +62,7 @@ check("/terminal/status + /terminal/close không nằm trong danh sách khỏi �
 check("tắt server thì đóng hết shell (không bỏ lại tiến trình mồ côi)",
       "terminal.KHO.dong_het()" in SRC)
 check("rời tab chỉ GỠ NGƯỜI XEM, không giết shell",
-      "phien.go_ra(q)" in _than and "phien.dong()" not in _than)
+      "shell.go_ra(feed)" in _than and "shell.dong()" not in _than)
 
 
 # ============================================================

@@ -26304,662 +26304,867 @@ async def _chat_socket(ws):
 # thay `_CHAT_RUNTIME` sau khi nạp vẫn trúng.
 import chat_bridge  # noqa: E402
 
-async def _gate_luu_luot(sid, brain, tin, tra_loi):
-    """Ghi chép của Naota Gate: lưu tin của chủ rồi đi ĐÚNG đường lưu một lượt chat (`_persist_turn`:
-    Lịch sử, nhật ký hội thoại, vòng tự học), mà không chạy engine nào."""
-    st = get_store()
-    st.append_message(sid, "user", tin)
-    return await _persist_turn(st, sid, brain, tin, tra_loi)
+async def _gate_luu_luot(sid, brain, owner_text, answer):
+    """Naota Gate note: an outside AI hands over what the owner told it together with the answer it already gave.
+    The owner's words are stored first, then the answer takes the normal saving path of a chat turn
+    (`_persist_turn`: history, conversation log, learning). No engine runs."""
+    store = get_store()
+    store.append_message(sid, "user", owner_text)
+    return await _persist_turn(store, sid, brain, owner_text, answer)
 
 
 def _gate_models() -> dict:
-    """Naota Gate: the models an outside AI may pick for a chat, the way the chat's model bar lists them (connected
-    cards only, each with its catalog), plus the main model a chat with no pin follows."""
-    cfg = cfgmod.read_settings()
-    em = _effective_main(cfg)
-    ra = []
-    for p in _providers_view(cfg):
-        if not p.get("configured"):
-            continue
-        ids = [m if isinstance(m, str) else str((m or {}).get("id") or (m or {}).get("name") or "")
-               for m in (p.get("models") or [])]
-        ra.append({"provider": p["id"], "name": p.get("label") or p["id"], "models": [i for i in ids if i]})
-    return {"providers": ra, "main": {"provider": em.get("provider") or "", "model": em.get("model") or "",
-                                      "name": _route_name(em.get("provider") or "")}}
+    """Naota Gate: what an outside AI may choose from, as the chat's model bar shows it (only cards that are
+    connected, each with its catalogue), and the main model that an unpinned chat runs on."""
+    settings = cfgmod.read_settings()
+
+    def catalogue(card: dict) -> list:
+        names = []
+        for entry in card.get("models") or []:
+            if isinstance(entry, str):
+                name = entry
+            else:
+                spec = entry or {}
+                name = str(spec.get("id") or spec.get("name") or "")
+            if name:
+                names.append(name)
+        return names
+
+    cards = [
+        {"provider": card["id"], "name": card.get("label") or card["id"], "models": catalogue(card)}
+        for card in _providers_view(settings)
+        if card.get("configured")
+    ]
+    main_pick = _effective_main(settings)
+    main_provider = main_pick.get("provider") or ""
+    return {
+        "providers": cards,
+        "main": {
+            "provider": main_provider,
+            "model": main_pick.get("model") or "",
+            "name": _route_name(main_provider),
+        },
+    }
 
 
 def _gate_chat_model(sid: str) -> dict:
-    """Naota Gate: the model and effort one chat runs on next. Effort follows the same order as a turn: the card's own,
-    an assistant's own level in its chat, Naota Core's own level in a Core chat."""
-    row = get_store().get_session(sid) or {}
-    mcfg = cfgmod.read_settings().get("model", {})
-    v = _route_view(mcfg, row)
-    effort = v.get("reasoning") or model_routing.DEFAULT_LEVEL     # _session_reasoning: the chat's own, the assistant's, or the card's
-    pinned = bool(_core_pin(mcfg)) if naota_core.is_core_channel(row.get("channel")) \
-        else bool(str(row.get("pinned_provider") or "").strip())
-    return {"provider": v["selected_provider"], "model": v["selected_model"], "name": v["selected_name"],
-            "pinned": pinned, "effort": effort, "effort_pinned": bool(str(row.get("pinned_reasoning") or "").strip()),
-            "runs_on": {"provider": v["provider"], "model": v["model"], "name": v["name"]} if v.get("fallback") else None,
-            "note": v.get("content") or ""}
+    """Naota Gate: the model and the effort the next turn of one chat will use. Effort is resolved like a real turn
+    resolves it: the chat's own pin, then an assistant's level in its chat or Naota Core's level in a Core chat,
+    then the card's setting."""
+    chat = get_store().get_session(sid) or {}
+    model_settings = cfgmod.read_settings().get("model", {})
+    view = _route_view(model_settings, chat)
+    if naota_core.is_core_channel(chat.get("channel")):
+        model_pinned = bool(_core_pin(model_settings))
+    else:
+        model_pinned = bool(str(chat.get("pinned_provider") or "").strip())
+    fallback = None
+    if view.get("fallback"):
+        fallback = {"provider": view["provider"], "model": view["model"], "name": view["name"]}
+    return {
+        "provider": view["selected_provider"],
+        "model": view["selected_model"],
+        "name": view["selected_name"],
+        "pinned": model_pinned,
+        "effort": view.get("reasoning") or model_routing.DEFAULT_LEVEL,
+        "effort_pinned": bool(str(chat.get("pinned_reasoning") or "").strip()),
+        "runs_on": fallback,
+        "note": view.get("content") or "",
+    }
 
 
 async def _gate_pin_effort(sid: str, level: str) -> dict:
-    """Naota Gate: pin one chat's effort, what the chat's Effort chip does ("" = follow its settings again). Only that
-    chat: an assistant's own level and the cards' settings stay (the outside AI picks for the chat it writes in)."""
-    lv = (level or "").strip()
-    if lv and lv not in engine.REASONING_LEVELS:
+    """Naota Gate: the chat's Effort chip, driven from outside. An empty level returns the chat to its settings.
+    Only this chat changes; an assistant's own level and the card settings are left alone."""
+    wanted = (level or "").strip()
+    if wanted and wanted not in engine.REASONING_LEVELS:
         return {"ok": False, "error": "invalid effort"}
-    ok = await asyncio.to_thread(get_store().set_pinned_reasoning, sid, lv)
-    return {"ok": True, "pinned_reasoning": lv or None} if ok else {"ok": False, "error": "conversation not found"}
+    saved = await asyncio.to_thread(get_store().set_pinned_reasoning, sid, wanted)
+    if not saved:
+        return {"ok": False, "error": "conversation not found"}
+    return {"ok": True, "pinned_reasoning": wanted or None}
 
 
 async def _gate_bao(sid: str, brain: str, body: str, label: str, dedup: str) -> bool:
-    """Naota Gate: leave a finished task's answer in the bell, which rings the phone (as a long turn does)."""
-    item = await _bo_vao_hom_thu(f"{WEB_CHAT_PREFIX}{sid}", body, kind="answer", label=label, source="job",
-                                 brain=_brain_key(brain or "brain"), dedup=dedup, push_if_away=True)
-    return bool(item) and not item.get("dropped")
+    """Naota Gate: a finished task's answer goes into the bell, which also rings the phone, like a long turn."""
+    posted = await _bo_vao_hom_thu(
+        f"{WEB_CHAT_PREFIX}{sid}",
+        body,
+        kind="answer",
+        label=label,
+        source="job",
+        brain=_brain_key(brain or "brain"),
+        dedup=dedup,
+        push_if_away=True,
+    )
+    return bool(posted) and not posted.get("dropped")
 
 
 def _gate_base_url() -> str:
-    """Naota Gate: this Naota's public https address for the Naota Sync install command, or "" when unknown (the tool
-    then asks the outside AI, which knows the URL it connected to). Order: the domain set in Settings, DOMAIN_NAME,
-    the link the login page found by itself (routes/domain.py)."""
-    import routes.domain as _domain
-    return _domain.public_base_url()
+    """Naota Gate: the public https address used in the Naota Sync install command, "" when it is not known (the
+    tool then asks the outside AI, which knows where it connected). routes/domain.py decides: the domain from
+    Settings, then DOMAIN_NAME, then the address the login page discovered."""
+    from routes import domain as domain_routes
+
+    return domain_routes.public_base_url()
 
 
-chat_bridge.gan(lambda ws: _chat_socket(ws), lambda: _CHAT_RUNTIME, _gate_luu_luot,
-                models=_gate_models, model_cua=_gate_chat_model, bao=_gate_bao, base_url=_gate_base_url,
-                pin_effort=_gate_pin_effort,
-                # `_pin_chat_model` sits with the /sessions routes further down: looked up when called.
-                ghim=lambda sid, prov, model: _pin_chat_model(sid, prov, model, lift_lock=False))
+async def _gate_pin_model(sid: str, provider: str, model: str):
+    """Naota Gate: pin a chat's model like the chat's model bar. An outside AI never lifts a plan pause, so
+    lift_lock stays off. `_pin_chat_model` sits further down with the /sessions routes and is found at call time."""
+    return await _pin_chat_model(sid, provider, model, lift_lock=False)
 
 
-# ============================================================
-# Tab Code - Terminal
-#
-# Cửa duy nhất vào terminal là WebSocket dưới đây, và nó đòi ĐÚNG cookie phiên đăng nhập như
-# /ws. Cố ý KHÔNG mở cho token API: token `full` sinh ra để script gọi REST, còn đây là chạy
-# lệnh tuỳ ý trên máy chủ - mở rộng cửa đó thì mỗi token dán nhầm chỗ thành một shell.
-# Toàn bộ phần khó (pty, tiến trình, bộ đệm màn hình) nằm trong server/terminal.py.
-# ============================================================
+# The socket and the runtime are handed over as lambdas so a test that swaps `_chat_socket` or `_CHAT_RUNTIME`
+# after import is still the one being called.
+chat_bridge.gan(
+    lambda ws: _chat_socket(ws),
+    lambda: _CHAT_RUNTIME,
+    _gate_luu_luot,
+    models=_gate_models,
+    model_cua=_gate_chat_model,
+    bao=_gate_bao,
+    base_url=_gate_base_url,
+    pin_effort=_gate_pin_effort,
+    ghim=_gate_pin_model,
+)
+
+
+# ---- Code tab: the real terminal ----------------------------------------------------------------
+# The only way in is the WebSocket below, and it asks for the same login cookie as /ws, nothing else. API tokens
+# are deliberately refused: a `full` token exists so scripts can call REST, and accepting it here would make every
+# leaked token a shell on the server. The pty, the process and the screen buffer live in server/terminal.py.
 def _terminal_cwd(brain: str) -> str:
-    """Thư mục shell mở ra. Mặc định là HOME của user đang chạy Naota - "cmd gốc
-    của máy" như mọi terminal bình thường.
+    """Folder a new shell opens in: NAOTA_TERMINAL_CWD when it names a folder, otherwise the home folder of the
+    user running Naota (like any terminal on the machine), then the brain root, then CLAUDE_CWD.
 
-    Trước đây mở ở gốc brain và điều đó gây hại thật cho việc chính của tab này (cài + đăng
-    nhập CLI): `agy` coi thư mục đang đứng là project của nó nên đăng nhập trong brain vừa
-    khó vừa vấy file cấu hình vào vault. Cần thao tác brain thì shell đã có sẵn biến
-    $NAOTA_BRAIN - `cd "$NAOTA_BRAIN"` là về. Máy nào muốn khác thì đặt NAOTA_TERMINAL_CWD."""
-    rieng = str(os.getenv("NAOTA_TERMINAL_CWD", "")).strip()
-    if rieng and os.path.isdir(rieng):
-        return rieng
-    try:
-        home = str(Path.home())
-        if os.path.isdir(home):
-            return home
-    except Exception:
-        pass
-    try:
-        goc = _brain_root(brain)
-        if os.path.isdir(goc):
-            return goc
-    except Exception:
-        pass
+    Not the brain by default: the tab is mostly used to install and sign in to CLIs, and `agy` takes the current
+    folder as its project, so signing in from the brain was awkward and left config files in the vault. The shell
+    carries $NAOTA_BRAIN, and `cd "$NAOTA_BRAIN"` goes there."""
+    override = str(os.getenv("NAOTA_TERMINAL_CWD", "")).strip()
+    if override and os.path.isdir(override):
+        return override
+    for candidate in (lambda: str(Path.home()), lambda: _brain_root(brain)):
+        try:
+            folder = candidate()
+            if os.path.isdir(folder):
+                return folder
+        except Exception:
+            continue
     return CLAUDE_CWD
 
 
 @app.get("/terminal/status")
 async def terminal_status(brain: str = Query("brain")):
-    return terminal.trang_thai(_terminal_cwd(brain))
+    """Whether the terminal is on and which shells are open, for the folder a new shell would start in."""
+    start_folder = _terminal_cwd(brain)
+    return terminal.trang_thai(start_folder)
 
 
 @app.post("/terminal/close")
 async def terminal_close(session: str = Form(...)):
-    """Đóng hẳn một phiên (nút 'Phiên mới' trên giao diện). Khác với đóng tab: đóng tab chỉ là
-    thôi xem, shell vẫn chạy tiếp."""
-    return {"ok": terminal.KHO.dong(session)}
+    """Ends a shell for good (the "new session" button). Closing the browser tab is different: it only stops
+    watching and the shell keeps running."""
+    closed = terminal.KHO.dong(session)
+    return {"ok": closed}
 
 
 @app.websocket("/ws/terminal")
-async def terminal_ws(ws: WebSocket, session: str = Query(""), brain: str = Query("brain"),
-                      cols: int = Query(80), rows: int = Query(24)):
-    if cfgmod.gate_active() and not cfgmod.valid_session(ws.cookies.get("naota_session", "")):
+async def terminal_ws(
+    ws: WebSocket,
+    session: str = Query(""),
+    brain: str = Query("brain"),
+    cols: int = Query(80),
+    rows: int = Query(24),
+):
+    cookie = ws.cookies.get("naota_session", "")
+    if cfgmod.gate_active() and not cfgmod.valid_session(cookie):
         await ws.close(code=1008)
         return
     await ws.accept()
 
-    async def bao_loi(msg: str):
+    async def refuse(reason: str) -> None:
         try:
-            await ws.send_text(json.dumps({"type": "error", "error": msg}))
+            await ws.send_text(json.dumps({"type": "error", "error": reason}))
         except Exception:
             pass
         await ws.close()
 
     if not terminal.bat():
-        await bao_loi(localefmt.chu("Terminal đang tắt trên máy này (biến môi trường NAOTA_TERMINAL=0).",
-                                    "The terminal is turned off on this machine (environment variable NAOTA_TERMINAL=0)."))
+        await refuse(
+            localefmt.chu(
+                "Terminal đang tắt trên máy này (biến môi trường NAOTA_TERMINAL=0).",
+                "The terminal is turned off on this machine (environment variable NAOTA_TERMINAL=0).",
+            )
+        )
         return
+    start_folder = _terminal_cwd(brain)
+    loop = asyncio.get_running_loop()
     try:
-        phien = terminal.KHO.mo(session, _terminal_cwd(brain), cols, rows, asyncio.get_running_loop(),
-                                extra_env={"NAOTA_BRAIN": str(_brain_root(brain))})
-    except RuntimeError as e:
-        await bao_loi(str(e))
+        shell = terminal.KHO.mo(
+            session,
+            start_folder,
+            cols,
+            rows,
+            loop,
+            extra_env={"NAOTA_BRAIN": str(_brain_root(brain))},
+        )
+    except RuntimeError as exc:
+        await refuse(str(exc))
         return
-    except Exception as e:
-        await bao_loi(localefmt.chu(f"Không mở được terminal: {type(e).__name__}: {e}",
-                                    f"Could not open the terminal: {type(e).__name__}: {e}"))
+    except Exception as exc:
+        error_type = type(exc).__name__
+        await refuse(
+            localefmt.chu(
+                f"Không mở được terminal: {error_type}: {exc}",
+                f"Could not open the terminal: {error_type}: {exc}",
+            )
+        )
         return
 
-    q = phien.gan()
-    await ws.send_text(json.dumps({
-        "type": "hello", "session": phien.id, "che_do": phien.che_do,
-        "shell": Path(phien.argv[0]).name if phien.argv else "", "cwd": phien.cwd,
-        "song": phien.song(),
-    }))
+    feed = shell.gan()
+    await ws.send_text(
+        json.dumps(
+            {
+                "type": "hello",
+                "session": shell.id,
+                "che_do": shell.che_do,
+                "shell": Path(shell.argv[0]).name if shell.argv else "",
+                "cwd": shell.cwd,
+                "song": shell.song(),
+            }
+        )
+    )
 
-    async def bom_ra():
-        """Một chiều: hàng đợi của phiên -> trình duyệt.
+    def merged_output(first: str) -> str:
+        # A fast printer (`cat` of a big file, `npm install`) produces thousands of small chunks. One WebSocket frame
+        # per chunk is exactly what chokes the browser, so the "out" chunks already waiting go out as one frame.
+        parts, size = [first], len(first)
+        while size < 256_000:
+            try:
+                extra = feed.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            if extra.get("type") != "out":
+                feed.put_nowait(
+                    extra
+                )  # an exit or other packet: back in the queue for the next round
+                break
+            parts.append(extra["data"])
+            size += len(extra["data"])
+        return "".join(parts)
 
-        GOM gói trước khi gửi. Lệnh in nhanh (`cat` file to, `npm install`) đẩy ra hàng nghìn
-        mẩu nhỏ; gửi mỗi mẩu một khung WebSocket thì trình duyệt nhận đúng chỗ nghẽn. Gom lại
-        thành một khung là cùng bấy nhiêu chữ nhưng ít hơn hẳn số vòng.
-        """
-        while True:
-            goi = await q.get()
-            if goi.get("type") == "out":
-                gom = [goi["data"]]
-                do_dai = len(goi["data"])
-                while do_dai < 256_000:
-                    try:
-                        tiep = q.get_nowait()
-                    except asyncio.QueueEmpty:
-                        break
-                    if tiep.get("type") != "out":
-                        q.put_nowait(tiep)      # gói khác loại (exit): trả lại, gửi ở vòng sau
-                        break
-                    gom.append(tiep["data"])
-                    do_dai += len(tiep["data"])
-                goi = {"type": "out", "data": "".join(gom)}
-            await ws.send_text(json.dumps(goi))
-
-    async def bom_ra_an_toan():
-        # Trình duyệt đóng giữa chừng thì send_text ném; nuốt ở đây để asyncio khỏi kêu
-        # "Task exception was never retrieved" - vòng nhận tin bên dưới sẽ tự thấy và thoát.
+    async def forward_output() -> None:
+        # Shell -> browser. A browser that leaves mid-send makes send_text raise; that ends this task quietly
+        # (no "Task exception was never retrieved") and the receive loop below sees the close by itself.
         try:
-            await bom_ra()
+            while True:
+                packet = await feed.get()
+                if packet.get("type") == "out":
+                    packet = {"type": "out", "data": merged_output(packet["data"])}
+                await ws.send_text(json.dumps(packet))
         except Exception:
             pass
 
-    bom = asyncio.create_task(bom_ra_an_toan())
+    forwarder = asyncio.create_task(forward_output())
     try:
         while True:
-            raw = await ws.receive_text()
+            frame = await ws.receive_text()
             try:
-                m = json.loads(raw)
+                msg = json.loads(frame)
             except Exception:
                 continue
-            t = m.get("type")
-            if t == "in":
-                phien.go(str(m.get("data") or ""))
-            elif t == "resize":
-                phien.doi_co(m.get("cols"), m.get("rows"))
-            elif t == "sig" and m.get("name") == "int":
-                phien.ngat()
-    except WebSocketDisconnect:
-        pass
-    except Exception:
+            kind = msg.get("type")
+            if kind == "in":
+                shell.go(str(msg.get("data") or ""))
+            elif kind == "resize":
+                shell.doi_co(msg.get("cols"), msg.get("rows"))
+            elif kind == "sig" and msg.get("name") == "int":
+                shell.ngat()
+    except Exception:  # WebSocketDisconnect included: the browser went away
         pass
     finally:
-        bom.cancel()
-        # CHỈ gỡ người xem: shell chạy tiếp để đổi trang/F5 không giết mất việc đang chạy.
-        # Không ai quay lại trong terminal.REAP_GIAY thì vòng dọn sẽ đóng nó.
-        phien.go_ra(q)
+        forwarder.cancel()
+        # Only this viewer leaves. The shell keeps running, so switching page or pressing F5 does not kill a running
+        # command; with nobody back within terminal.REAP_GIAY the reaper closes it.
+        shell.go_ra(feed)
 
 
-# ============================================================
-# Phiên hội thoại - list / view / search / rename / delete (sqlite + fts5)
-# /sessions/search KHAI BÁO TRƯỚC /sessions/{id} để không bị nuốt làm path param.
-# ============================================================
-# sessions_list, sessions_new và sessions_get là `def` thường, KHÔNG phải `async def`: chúng chỉ làm sqlite đồng bộ,
-# và `def` thì FastAPI chạy ở threadpool. Để `async def` là chúng chạy thẳng trên event loop,
-# nên hễ loop bận (một lượt chat đang chạy, hub đang dò MCP) là trang Cộng sự bấm đổi trợ lý
-# mà màn hình đứng yên - đã gặp đúng cảnh này. Kho phiên đã có khoá riêng.
+# ---- Chats: list, open, search, pins, assets (SQLite with FTS5) -----------------------------------
+# /sessions/search is declared before /sessions/{session_id} so the search path is not read as an id.
+# The routes that only touch SQLite (sessions_list, sessions_new, sessions_get and the readers below) are plain
+# `def`, which FastAPI runs in its thread pool. As `async def` they ran on the event loop, and while the loop was busy
+# (a chat turn, the hub probing MCPs) switching assistant on the Partners page froze the screen. The session store
+# has its own lock.
 @app.get("/sessions")
-def sessions_list(brain: str = Query(None), limit: int = Query(50),
-                        project: str = Query(""), channel: str = Query(""), bots: int = Query(0),
-                        archived: int = Query(0), unread_first: int = Query(0)):
-    """project: bỏ trống = mọi hội thoại; "none" = cuộc chưa xếp nhóm; còn lại = id project.
-    channel: bỏ trống = loại các kênh cộng sự (agent:/workflow:); có giá trị = đúng kênh đó
-    (trang Cộng sự mở một trợ lý/quy trình).
-    bots: 1 = với kênh `agent:<slug>`, gộp cả hội thoại của các bot chuyên trách dùng Agent đó (CHỈ cột lịch sử
-    xin cái này). Mặc định 0: lúc trang Cộng sự chọn "phiên gần nhất để mở tiếp" (limit=1) mà lẫn phiên của khách
-    vào thì tin chủ gõ sẽ rơi vào cuộc chat của khách.
-    archived: 1 = only the archived chats (the history column's "Archived" view). Every answer also carries
-    `archived_count`, the number behind the "Archived" row at the bottom of the column.
-    unread_first: 1 = unread chats right after the pinned ones (the history column)."""
-    keys = _brain_keys(brain)
-    also = _agent_history_channels(brain, channel) if bots else []
+def sessions_list(
+    brain: str = Query(None),
+    limit: int = Query(50),
+    project: str = Query(""),
+    channel: str = Query(""),
+    bots: int = Query(0),
+    archived: int = Query(0),
+    unread_first: int = Query(0),
+):
+    """Chats of a brain for the history column.
+
+    - project: empty = every chat, "none" = chats outside any project, otherwise a project id.
+    - channel: empty = every chat except partner channels (agent:/workflow:); set = that channel only (the Partners
+      page opening one assistant or workflow).
+    - bots=1: for an `agent:<slug>` channel, also the chats of the customer bots running that agent. Only the history
+      column asks for it. Off by default, because when the Partners page picks "the latest chat to continue" (limit=1)
+      a customer's chat must never be picked, or the owner's message would land in it.
+    - archived=1: the archived chats only. Every answer carries `archived_count` for the "Archived" row.
+    - unread_first=1: unread chats right after the pinned ones."""
+    scope = {
+        "brain": _brain_keys(brain),
+        "project": project or None,
+        "channel": channel or None,
+        "also_channels": _agent_history_channels(brain, channel) if bots else [],
+    }
     store = get_store()
-    return {"sessions": store.list_sessions(limit=limit, brain=keys, project=project or None, channel=channel or None,
-                                            also_channels=also, archived_only=bool(archived),
-                                            unread_first=bool(unread_first)),
-            "archived_count": store.count_archived(brain=keys, project=project or None, channel=channel or None,
-                                                   also_channels=also)}
+    listed = store.list_sessions(
+        limit=limit, archived_only=bool(archived), unread_first=bool(unread_first), **scope
+    )
+    return {"sessions": listed, "archived_count": store.count_archived(**scope)}
 
 
 def _agent_history_channels(brain, channel) -> list:
-    """Lịch sử của một Agent (kênh `agent:<slug>`) gồm cả hội thoại của các bot chuyên trách dùng Agent đó.
+    """Extra channels that belong in the history of one agent (`agent:<slug>`).
 
-    hội thoại bot với khách không hiện ở Trò chuyện mà nằm trong lịch sử của Agent nối với
-    chatbot. Kênh của phiên bot là `bot:<slug hoặc id>` (xem `_tg_answer`).
+    - The owner's chats from admin channels and the CLI: Naota Core's history takes the plain channels (Core answers
+      there); another agent's takes the ones routed to it, stored as `<channel>@<slug>` (`_owner_store_channel`).
+    - Customer bots running that agent: their chats are stored as `bot:<slug or id>` (`_tg_answer`) and are shown in
+      the agent's history, not on the Chat page.
 
-    The owner's chats from the admin channels and the CLI join too. Naota Core's history holds the plain ones (Naota Core
-    is who answers there); an agent's holds the ones routed to it, stored as `<channel>@<slug>` (`_owner_store_channel`).
-
-    A bot is matched by the brain its chats are STORED under (`_brain_key`, what `_tg_answer` writes), not by the raw
-    string in the bot record. A bot saved with another spelling of the same brain (an absolute path from an older version
-    or a moved brain folder) answered fine but its chats never reached the agent's history. The agent slug is compared
-    in NFC too, so a slug from a macOS file name still matches."""
+    A bot counts when the brain its chats are stored under (`_brain_key`, as `_tg_answer` writes it) is this brain,
+    whatever spelling the bot record holds (an absolute path from an older version or a moved folder used to hide
+    them). Slugs are compared in NFC so a slug from a macOS file name still matches."""
     import unicodedata
 
-    ch = str(channel or "").strip()
-    if not ch.startswith("agent:"):
+    def nfc(text) -> str:
+        return unicodedata.normalize("NFC", str(text or ""))
+
+    channel = str(channel or "").strip()
+    if not channel.startswith("agent:"):
         return []
-    slug = ch[len("agent:"):]
-    if naota_core.is_core_channel(ch):
+    if naota_core.is_core_channel(channel):
         return list(OWNER_TURN_CHANNELS)
-    keys = {str(k) for k in (_brain_keys(brain) or [])}
-    out = [f"{c}@{slug}" for c in OWNER_TURN_CHANNELS]
-    nfc = lambda s: unicodedata.normalize("NFC", str(s or ""))  # noqa: E731
+    slug = channel.split(":", 1)[1]
+    wanted = nfc(slug)
+    brain_keys = {str(key) for key in (_brain_keys(brain) or [])}
+    channels = [f"{owner_channel}@{slug}" for owner_channel in OWNER_TURN_CHANNELS]
     try:
-        for b in chatbot_store.list_bots():
-            a = b.get("agent") or {}
-            if nfc(a.get("slug")) != nfc(slug):
+        for bot in chatbot_store.list_bots():
+            if nfc((bot.get("agent") or {}).get("slug")) != wanted:
                 continue
-            # Phiên của bot được lưu với brain CỦA BOT (xem `_tg_answer`), nên so brain đó, theo đúng khoá kho đã ghi.
-            if keys and str(b.get("brain")) not in keys and _brain_key(b.get("brain")) not in keys:
+            bot_brain = bot.get("brain")
+            if (
+                brain_keys
+                and str(bot_brain) not in brain_keys
+                and _brain_key(bot_brain) not in brain_keys
+            ):
                 continue
-            kenh = "bot:" + str(b.get("slug") or b.get("id"))
-            if kenh not in out:
-                out.append(kenh)
-    except Exception as e:      # noqa: BLE001 - đọc kho bot hỏng thì lịch sử Agent vẫn hiện phần của nó
-        print(f"[sessions] gộp kênh bot lỗi: {type(e).__name__}", file=__import__('sys').stderr)
-    return out
+            bot_channel = f"bot:{bot.get('slug') or bot.get('id')}"
+            if bot_channel not in channels:
+                channels.append(bot_channel)
+    except Exception as exc:  # noqa: BLE001 - with the bot store unreadable the agent's own history still shows
+        print(f"[sessions] bot channels skipped: {type(exc).__name__}", file=sys.stderr)
+    return channels
 
 
-# Slug của agent/workflow KHÔNG phải chỉ [a-z0-9-]: _slugify giữ nguyên chữ tiếng Việt, nên
-# brain thật có hẳn "naota-an.md" và "kiểm-chứng-viên.md". Khuôn cũ chặn đúng những file đó,
-# và trang Cộng sự bấm vào là ăn 400 - mở hội thoại không được mà không hiểu vì sao. Ở đây chỉ
-# cần chặn thứ có thể leo ra khỏi thư mục hay cắt nhầm kênh: dấu gạch chéo hai chiều, dấu hai
-# chấm (ngăn "agent:a:b") và khoảng trắng. Tồn tại file hay không thì kiểm ngay bên dưới.
-_KENH_CONG_SU_RE = re.compile(r"^(agent|workflow|coding):([^\s/\\:]+)$")
+# Partner channels. A slug is not only [a-z0-9-]: _slugify keeps Vietnamese letters, so real brains hold files such
+# as "naota-an.md" and "kiểm-chứng-viên.md", and a narrower pattern answered 400 when they were opened. All that has
+# to be kept out is what could climb out of the folder or split the channel: slashes either way, a colon
+# ("agent:a:b") and whitespace. Whether the file exists is checked when the chat is opened.
+_PARTNER_CHANNEL_RE = re.compile(r"(agent|workflow|coding):([^\s:/\\]+)")
 
 
 @app.post("/sessions/new")
-def sessions_new(brain: str = Form("brain"), channel: str = Form("web"), project_id: str = Form("")):
-    """Mở một phiên TRỐNG với kênh định trước. Trang Cộng sự gọi trước tin đầu tiên: kho phiên
-    phải biết phiên này là chat với trợ lý/quy trình nào thì lượt đầu mới đi đúng đường.
-    Phiên chat thường vẫn mint id ở client như cũ; route này chỉ cho kênh cộng sự và coding.
+def sessions_new(
+    brain: str = Form("brain"), channel: str = Form("web"), project_id: str = Form("")
+):
+    """Opens an EMPTY chat on a partner or Coding channel before its first message, so the first turn already knows
+    which assistant or workflow it talks to. Ordinary chats still get their id from the browser.
 
-    `project_id`: the project picked in the history column of that assistant. The new chat is born in it,
-    so its first turn already gets the project's instructions, documents and GitHub repos. A project that is gone or
-    belongs to another brain is ignored: the chat opens outside any project instead of failing."""
-    made = _sessions_new(brain, channel)
-    if isinstance(made, JSONResponse):
-        return made
-    pid = (project_id or "").strip()
-    if pid:
-        try:
-            store = get_store()
-            p = store.get_project(pid)
-            if p and _brain_key(p.get("brain") or "brain") == _brain_key(brain):
-                store.set_project(made["id"], pid)
-        except Exception as e:  # noqa: BLE001 - the chat exists; only the project is left off
-            print(f"[sessions/new] project {pid[:12]}: {type(e).__name__}: {e}", file=sys.stderr)
-    return made
+    `project_id`: the project chosen in that assistant's history column; the chat starts inside it, so the first turn
+    gets the project's instructions, documents and GitHub repos. An unknown project, or one of another brain, is
+    ignored and the chat opens outside any project instead of failing."""
+    created = _open_partner_chat(brain, channel)
+    if isinstance(created, JSONResponse):
+        return created
+    project = (project_id or "").strip()
+    if not project:
+        return created
+    try:
+        store = get_store()
+        found = store.get_project(project)
+        if found and _brain_key(found.get("brain") or "brain") == _brain_key(brain):
+            store.set_project(created["id"], project)
+    except Exception as exc:  # noqa: BLE001 - the chat exists, only the project is not attached
+        print(
+            f"[sessions/new] project {project[:12]}: {type(exc).__name__}: {exc}", file=sys.stderr
+        )
+    return created
 
 
-def _sessions_new(brain: str, channel: str):
-    """Body of POST /sessions/new: {"id", "channel"} of the new chat, or the JSONResponse error."""
-    ch = (channel or "").strip()
-    m = _KENH_CONG_SU_RE.match(ch)
-    if not m:
-        return JSONResponse({"error": localefmt.chu(
-            "channel phải là agent:<slug>, workflow:<slug> hoặc coding:<repository>",
-            "channel must be agent:<slug>, workflow:<slug> or coding:<repository>")}, status_code=400)
-    loai, slug = m.group(1), m.group(2)
-    if loai == "coding":
-        # Phiên của trang Coding. KHÔNG đòi phải có thư mục nào: bản trước bắt phải chọn repo
-        # trước khi mở phiên, mà trang này là trang CHAT - rút ra rằng
-        # vào là phải nhắn được ngay, thư mục gắn sau cũng được. Chưa gắn thì lượt chat chạy
-        # với cwd = brain, y như mọi phiên thường.
-        sid = get_store().create_session(brain=_brain_key(brain), engine="cli", channel=ch)
-        return {"id": sid, "channel": ch}
-    if loai == "agent" and naota_core.is_core_slug(slug):
-        # A further Naota Core chat ("New chat"). Reports keep landing in the brain's default one.
-        sid = get_store().create_session(brain=_brain_key(brain), engine="cli", channel=naota_core.CHANNEL,
-                                         title=naota_core.NAME)
-        return {"id": sid, "channel": naota_core.CHANNEL}
-    thu_muc = _agents_dir(brain) if loai == "agent" else _workflows_dir(brain)
-    if not (thu_muc / f"{slug}.md").exists():
-        return JSONResponse({"error": localefmt.chu(f"{loai} '{slug}' không có trong brain này",
-                                                    f"{loai} '{slug}' is not in this brain")}, status_code=404)
+def _open_partner_chat(brain: str, channel: str):
+    """Creates the chat for POST /sessions/new: {"id", "channel"}, or a JSONResponse with the error."""
+    channel = (channel or "").strip()
+    parsed = _PARTNER_CHANNEL_RE.fullmatch(channel)
+    if parsed is None:
+        return JSONResponse(
+            {
+                "error": localefmt.chu(
+                    "channel phải là agent:<slug>, workflow:<slug> hoặc coding:<repository>",
+                    "channel must be agent:<slug>, workflow:<slug> or coding:<repository>",
+                )
+            },
+            status_code=400,
+        )
+    kind, slug = parsed.groups()
+    if kind == "coding":
+        # A Coding page chat needs no folder yet: the page is a chat and must take a message at once. Until a folder
+        # is attached the turn runs in the brain, like any ordinary chat.
+        chat_id = get_store().create_session(brain=_brain_key(brain), engine="cli", channel=channel)
+        return {"id": chat_id, "channel": channel}
+    if kind == "agent" and naota_core.is_core_slug(slug):
+        # One more Naota Core chat ("New chat"); reports keep going to the brain's default Core chat.
+        chat_id = get_store().create_session(
+            brain=_brain_key(brain), engine="cli", channel=naota_core.CHANNEL, title=naota_core.NAME
+        )
+        return {"id": chat_id, "channel": naota_core.CHANNEL}
+    folder = _agents_dir(brain) if kind == "agent" else _workflows_dir(brain)
+    definition = folder / f"{slug}.md"
+    if not definition.exists():
+        return JSONResponse(
+            {
+                "error": localefmt.chu(
+                    f"{kind} '{slug}' không có trong brain này",
+                    f"{kind} '{slug}' is not in this brain",
+                )
+            },
+            status_code=404,
+        )
     store = get_store()
-    sid = store.create_session(brain=_brain_key(brain), engine="cli", channel=ch)
-    if loai == "agent":
-        meta, _ = _read_md(thu_muc / f"{slug}.md")
-        mdl, prov = (meta.get("model") or "").strip(), (meta.get("model_provider") or "").strip()
-        if mdl and prov:
+    chat_id = store.create_session(brain=_brain_key(brain), engine="cli", channel=channel)
+    if kind == "agent":
+        # An assistant that names its own model and provider starts its chat pinned to them.
+        front = _read_md(definition)[0]
+        model = (front.get("model") or "").strip()
+        provider = (front.get("model_provider") or "").strip()
+        if model and provider:
             try:
-                store.set_pinned_model(sid, prov, mdl)
+                store.set_pinned_model(chat_id, provider, model)
             except Exception:
                 pass
-    return {"id": sid, "channel": ch}
+    return {"id": chat_id, "channel": channel}
 
 
 @app.get("/sessions/search")
-def sessions_search(q: str = Query(...), brain: str = Query(None), limit: int = Query(30),
-                    channel: str = Query(""), bots: int = Query(0)):
-    """Performance: a plain `def`, so FastAPI runs the full-text search in its thread pool; as `async def`
-    it ran on the event loop and every request waited for it.
+def sessions_search(
+    q: str = Query(...),
+    brain: str = Query(None),
+    limit: int = Query(30),
+    channel: str = Query(""),
+    bots: int = Query(0),
+):
+    """Full-text search over chats, run in the thread pool (plain `def`).
 
-    channel: bỏ trống = tìm mọi kênh (thanh tìm trang Trò chuyện); có giá trị = chỉ kênh đó
-    (ô tìm ở cột lịch sử của một trợ lý / quy trình trên trang Cộng sự)."""
-    return {"results": get_store().search(q, limit=limit, brain=_brain_keys(brain),
-                                          channel=channel or None,
-                                          also_channels=_agent_history_channels(brain, channel) if bots else [])}
+    channel: empty = every channel (search bar of the Chat page); set = that channel only (search box in the history
+    column of one assistant or workflow on the Partners page). bots=1 adds that agent's bot chats, as in /sessions."""
+    extra = _agent_history_channels(brain, channel) if bots else []
+    hits = get_store().search(
+        q, limit=limit, brain=_brain_keys(brain), channel=channel or None, also_channels=extra
+    )
+    return {"results": hits}
 
 
 def _unread_skip(skip: str) -> list:
-    """`skip` query of the unread counts: comma-separated chat ids the dashboard sees running or has open on screen.
-    Owner 2026-11-20: a dot means a chat that has finished and is not read yet."""
-    return [x for x in (skip or "").split(",") if x.strip()]
+    """The `skip` parameter of the unread counts: comma-separated ids of chats the dashboard sees running or has on
+    screen. A dot only marks a chat that has finished and is still unread (owner, 2026-11-20)."""
+    return list(filter(str.strip, (skip or "").split(",")))
 
 
 @app.get("/sessions/unread-summary")
 def sessions_unread_summary(brain: str = Query(None), skip: str = Query("")):
-    """How many chats have a reply the owner has not read, per rail entry (owner, 2026-11-19: "answers of partners,
-    chats and teams need no notification, a red dot on the menu is enough"). `chat`: chats of the Chat page;
-    `workspace`: chats with a partner or a workflow (Partners page). Teams count on their own (`GET /teams/unread`).
-    `skip`: chats still running or open on screen, not counted (_unread_skip).
+    """Unread replies per rail entry; a red dot is all the owner wants for partners, chats and teams (2026-11-19).
+    `chat` counts the Chat page, `workspace` the Partners page; teams have their own `GET /teams/unread`. Chats in
+    `skip` (_unread_skip) are not counted.
 
-    `workspace` counts only the chats the Partners page can show a dot for (_partner_unread): the chats of
-    an assistant or a workflow that still exists in this brain. A dot left by a deleted assistant or an old Coding chat
-    lit the rail with nothing on the page to click."""
-    def _do():
-        out = get_store().unread_summary(_brain_keys(brain), skip=_unread_skip(skip))
-        pu = _partner_unread(brain, _unread_skip(skip))
-        out["workspace"] = sum(v["chats"] for kind in ("agents", "workflows") for v in pu[kind].values())
-        return out
-    return {"ok": True, **_do()}
+    `workspace` only counts what the Partners page can show a dot for (_partner_unread): chats of an assistant or
+    workflow that still exists in this brain. A deleted assistant or an old Coding chat used to light the rail with
+    nothing on the page to click."""
+    skipped = _unread_skip(skip)
+    counts = get_store().unread_summary(_brain_keys(brain), skip=skipped)
+    partners = _partner_unread(brain, skipped)
+    counts["workspace"] = sum(
+        entry["chats"]
+        for group in (partners["agents"], partners["workflows"])
+        for entry in group.values()
+    )
+    return {"ok": True, **counts}
 
 
 def _partner_unread(brain, skip=None) -> dict:
-    """{"agents": {slug: {chats, n}}, "workflows": {slug: {chats, n}}}: unread chats and replies per assistant and per
-    workflow of this brain, read from each chat's own read mark (SessionStore.channel_unread), so a row's count and the
-    red dots of its history always agree. Assistants and workflows whose file is gone are left out (no row to show)."""
-    root = _brain_key(brain)
-    out = {"agents": {}, "workflows": {}}
-    wf_dir = None
-    for ch, v in get_store().channel_unread(_brain_keys(brain), ("agent:", "workflow:"), skip=skip).items():
-        kind, slug = ch.split(":", 1)
+    """Unread chats and replies per assistant and per workflow of this brain:
+    {"agents": {slug: {chats, n}}, "workflows": {slug: {chats, n}}}. It reads each chat's own read mark
+    (SessionStore.channel_unread), so a row's number always matches the dots in its history. Assistants and workflows
+    whose file is gone are left out, since there is no row to show them on."""
+    brain_key = _brain_key(brain)
+    result = {"agents": {}, "workflows": {}}
+    workflows_dir = None
+    unread = get_store().channel_unread(_brain_keys(brain), ("agent:", "workflow:"), skip=skip)
+    for channel, counts in unread.items():
+        kind, slug = channel.split(":", 1)
         if kind == "agent":
-            if naota_core.is_core_slug(slug) or _agent_md_path(root, slug):
-                out["agents"][slug] = v
-        elif skill_router.valid_file_slug(slug):
-            if wf_dir is None:
-                wf_dir = _workflows_dir(root)
-            if (wf_dir / f"{slug}.md").is_file():
-                out["workflows"][slug] = v
-    return out
+            if naota_core.is_core_slug(slug) or _agent_md_path(brain_key, slug):
+                result["agents"][slug] = counts
+            continue
+        if not skill_router.valid_file_slug(slug):
+            continue
+        if workflows_dir is None:
+            workflows_dir = _workflows_dir(brain_key)
+        if (workflows_dir / f"{slug}.md").is_file():
+            result["workflows"][slug] = counts
+    return result
 
 
 @app.get("/sessions/{session_id}")
 def sessions_get(session_id: str, limit: int = Query(0), tools: int = Query(1)):
-    """`limit=0` (mặc định) trả CẢ hội thoại - khuôn cũ, mọi chỗ gọi cũ giữ nguyên hành vi.
+    """One chat with its messages.
 
-    `limit=N` trả N tin CUỐI kèm `has_more` + `total`: khung chat mở hội thoại dài thì chỉ
-    dựng phần đuôi rồi rơi thẳng xuống câu trả lời gần nhất, phần cũ để cuộn lên mới kéo về
-    qua `/sessions/{id}/messages`.
-
-    `tools=0` (performance, 2026-11-05, with `limit`): leave out the stored tool calls, which the chat view never
-    shows and which can be most of the payload. The default keeps the old shape for every other caller.
-    """
+    - limit=0 (default): every message, the shape older callers rely on.
+    - limit=N: the last N messages plus `has_more` and `total`. A long chat opens on its newest answer and loads the
+      older part through /sessions/{id}/messages while scrolling up.
+    - tools=0 (with limit, 2026-11-05): stored tool calls are left out. The chat view never shows them and they can
+      be most of the payload; the default keeps them for every other caller."""
     store = get_store()
-    sess = store.get_session(session_id)
-    if not sess:
+    chat = store.get_session(session_id)
+    if not chat:
         return JSONResponse({"error": "not found"}, status_code=404)
-    if limit and limit > 0:
-        khuc = store.get_messages_page(session_id, limit=limit, with_tools=bool(tools))
-        sess["messages"] = khuc["messages"]
-        sess["has_more"] = khuc["has_more"]
-        sess["total"] = store.count_messages(session_id)
+    if (limit or 0) > 0:
+        tail = store.get_messages_page(session_id, limit=limit, with_tools=bool(tools))
+        chat.update(
+            messages=tail["messages"],
+            has_more=tail["has_more"],
+            total=store.count_messages(session_id),
+        )
     else:
-        sess["messages"] = store.get_messages(session_id)
-    _gan_reaction(store, session_id, sess["messages"])
-    # which brain this chat belongs to, in the picker's terms, so the dashboard can say so (and switch).
-    if sess.get("brain"):
-        sess["brain_ui"] = _brain_ui_value(sess["brain"])
+        chat["messages"] = store.get_messages(session_id)
+    _gan_reaction(store, session_id, chat["messages"])
+    home = chat.get("brain")
+    if home:
+        # The chat's brain in the picker's own terms, so the dashboard can name it and switch to it.
+        chat["brain_ui"] = _brain_ui_value(home)
         try:
-            sess["brain_name"] = brain_label.display(_brain_root(sess["brain"]))
+            chat["brain_name"] = brain_label.display(_brain_root(home))
         except Exception:
-            sess["brain_name"] = ""
-    return sess
+            chat["brain_name"] = ""
+    return chat
 
 
 @app.get("/sessions/{session_id}/messages")
-def sessions_messages(session_id: str, limit: int = Query(30),
-                      before_ts: float = Query(None), before_id: int = Query(None), tools: int = Query(1)):
-    """Performance: a plain `def` (thread pool), not `async def` doing SQLite on the event loop.
-
-    Khúc tin CŨ HƠN con trỏ (before_ts, before_id) - khung chat cuộn lên thì gọi đường này.
-
-    Thiếu con trỏ thì trả khúc cuối, y như `/sessions/{id}?limit=N`.
-    """
+def sessions_messages(
+    session_id: str,
+    limit: int = Query(30),
+    before_ts: float = Query(None),
+    before_id: int = Query(None),
+    tools: int = Query(1),
+):
+    """Messages older than the cursor (before_ts, before_id), asked when the chat is scrolled up; without a cursor the
+    newest ones, like /sessions/{id}?limit=N. A plain `def`, so the SQLite read stays off the event loop."""
     store = get_store()
-    if not store.get_session(session_id):
-        return JSONResponse({"error": "not found"}, status_code=404)
-    truoc = None
-    if before_ts is not None and before_id is not None:
-        truoc = (float(before_ts), int(before_id))
-    page = store.get_messages_page(session_id, limit=max(1, min(int(limit), 200)), before=truoc,
-                                   with_tools=bool(tools))   # tools=0: see sessions_get
+    missing = _no_chat_response(store, session_id)
+    if missing is not None:
+        return missing
+    cursor = None
+    if None not in (before_ts, before_id):
+        cursor = (float(before_ts), int(before_id))
+    page_size = max(1, min(int(limit), 200))
+    # tools=0 leaves the stored tool calls out, as in sessions_get
+    page = store.get_messages_page(
+        session_id, limit=page_size, before=cursor, with_tools=bool(tools)
+    )
     _gan_reaction(store, session_id, page.get("messages") or [])
     return page
 
 
-def _dm_agent_name(brain, slug) -> str:
+def _no_chat_response(store, session_id):
+    """The 404 a chat route answers when the chat does not exist; None when it does."""
+    if store.get_session(session_id):
+        return None
+    return JSONResponse({"error": "not found"}, status_code=404)
+
+
+def _assistant_display_name(brain, slug) -> str:
+    """The `name` an assistant gives itself in its file, or its slug when there is none or the file cannot be read."""
     try:
-        meta, _body = _read_md(_agents_dir(brain) / f"{slug}.md")
-        return str(meta.get("name") or slug).strip() or slug
+        front = _read_md(_agents_dir(brain) / f"{slug}.md")[0]
+        label = str(front.get("name") or slug).strip()
     except Exception:  # noqa: BLE001
         return slug
+    return label or slug
 
 
-def _dm_agent_reactions_view(rows, name) -> list:
-    """The read-only chips of the chat's assistant on one owner message, in the team chat's `agent_reactions` shape."""
-    return [{"agent_key": str(r.get("reactor") or "")[len("agent:"):], "name": name, "source_kind": "member",
-             "value": r.get("value"), "reasons": [], "comment": ""} for r in rows or [] if r.get("value")]
+def _assistant_reaction_chips(rows, name) -> list:
+    """Read-only chips for the emoji a chat's assistant left on one owner message, shaped like a team chat's
+    `agent_reactions`."""
+    chips = []
+    for row in rows or []:
+        value = row.get("value")
+        if not value:
+            continue
+        reactor = str(row.get("reactor") or "")
+        chips.append(
+            {
+                "agent_key": reactor[len("agent:") :],
+                "name": name,
+                "source_kind": "member",
+                "value": value,
+                "reasons": [],
+                "comment": "",
+            }
+        )
+    return chips
 
 
 async def _dm_agent_react(store, conv_sid, brain, slug, user_mid, answer_mid, value):
-    """Put the emoji the assistant chose (`NAOTA_REACT`) on the owner's message of this turn, then tell
-    every tab (`chat_agent_reaction`). The message is the turn's own (`user_mid`), else the owner's latest one before the
-    answer. Emoji only; written as already projected (`effect_state = done`): an assistant's emoji never reaches the
-    feedback projector, so it never teaches anything (owner: only the owner's reactions do). Never raises."""
+    """Puts the emoji an assistant picked (`NAOTA_REACT`) on the owner's message of this turn and tells every open
+    tab (`chat_agent_reaction`). The target is the turn's own message (`user_mid`) or else the owner's last message
+    before the answer. It is stored as already handled (`effect_state = done`), so it never reaches the feedback
+    projector: only the owner's reactions teach anything. Never raises."""
+
+    def save():
+        target = int(user_mid or 0)
+        row = store.message_row(conv_sid, target) if target else None
+        if (row or {}).get("role") != "user":
+            target = store.last_user_message_id(conv_sid, answer_mid) or 0
+        if not target:
+            return None
+        reactor = _dm_agent_key(brain, slug, conv_sid) or slug
+        outcome = store.set_dm_reaction(
+            conv_sid,
+            target,
+            value=value,
+            nonce=f"dmreact:{conv_sid}:{target}",
+            reactor=f"agent:{reactor}",
+            source_kind="member",
+            effect_state="done",
+        )
+        stored = store.dm_agent_reactions_for(conv_sid, [target]).get(target) or []
+        chips = _assistant_reaction_chips(stored, _assistant_display_name(brain, slug))
+        return {"mid": target, "replayed": outcome["replayed"], "list": chips}
+
     try:
-        def _write():
-            mid = int(user_mid or 0)
-            row = store.message_row(conv_sid, mid) if mid else None
-            if not row or row.get("role") != "user":
-                mid = store.last_user_message_id(conv_sid, answer_mid) or 0
-            if not mid:
-                return None
-            key = _dm_agent_key(brain, slug, conv_sid) or slug
-            got = store.set_dm_reaction(conv_sid, mid, value=value, nonce=f"dmreact:{conv_sid}:{mid}",
-                                        reactor=f"agent:{key}", source_kind="member", effect_state="done")
-            rows = store.dm_agent_reactions_for(conv_sid, [mid]).get(mid) or []
-            return {"mid": mid, "replayed": got["replayed"], "list": _dm_agent_reactions_view(rows, _dm_agent_name(brain, slug))}
-        out = await asyncio.to_thread(_write)
-        if out and not out["replayed"]:
-            await _CHAT_RUNTIME.publish({"type": "chat_agent_reaction", "session_id": conv_sid, "message_id": out["mid"],
-                                         "answer_id": int(answer_mid or 0), "agent_reactions": out["list"]})
-        return out
-    except Exception as _e:  # noqa: BLE001 - an emoji must never cost the saved answer
-        print(f"[dm agent react] {slug}: {type(_e).__name__}: {_e}", file=sys.stderr)
+        done = await asyncio.to_thread(save)
+        if done and not done["replayed"]:
+            await _CHAT_RUNTIME.publish(
+                {
+                    "type": "chat_agent_reaction",
+                    "session_id": conv_sid,
+                    "message_id": done["mid"],
+                    "answer_id": int(answer_mid or 0),
+                    "agent_reactions": done["list"],
+                }
+            )
+        return done
+    except Exception as exc:  # noqa: BLE001 - an emoji must never cost the saved answer
+        print(f"[dm agent react] {slug}: {type(exc).__name__}: {exc}", file=sys.stderr)
         return None
 
 
 def _gan_reaction(store, session_id, msgs) -> None:
-    """T2: mỗi tin đã có `content_sha` (kho phiên); tin `assistant` thêm `reaction` (khuôn R của hợp đồng hay null).
-    Và `pinned` (đã ghim vào mục lục của cuộc chat hay chưa)."""
-    ids = [m["id"] for m in msgs if m.get("role") == "assistant"]
-    try:
-        got = store.dm_reactions_for(session_id, ids)
-    except Exception as _e:   # noqa: BLE001
-        print(f"[dm reactions] {type(_e).__name__}: {_e}", file=sys.stderr)
-        got = {}
-    try:
-        ghim = store.pinned_message_ids(session_id, ids)
-    except Exception as _e:   # noqa: BLE001 - a broken pin read never hides the chat
-        print(f"[message pins] {type(_e).__name__}: {_e}", file=sys.stderr)
-        ghim = set()
-    for m in msgs:
-        if m.get("role") == "assistant":
-            m["reaction"] = reaction_values.public(got.get(int(m["id"])))
-            m["pinned"] = int(m["id"]) in ghim
-    # The emoji the chat's assistant put on the owner's messages (read-only chips under them).
-    uids = [int(m["id"]) for m in msgs if m.get("role") == "user" and m.get("id") is not None]
-    try:
-        agents = store.dm_agent_reactions_for(session_id, uids) if uids else {}
-    except Exception as _e:   # noqa: BLE001
-        print(f"[dm agent reactions] {type(_e).__name__}: {_e}", file=sys.stderr)
-        agents = {}
-    if agents:
-        sess = store.get_session(session_id) or {}
-        persona = workflow_chat.persona_cua_phien(sess)
-        name = _dm_agent_name(sess.get("brain") or "brain", persona[1]) if persona and persona[0] == "agent" else ""
-        for m in msgs:
-            rows = agents.get(int(m["id"])) if m.get("role") == "user" and m.get("id") is not None else None
-            if rows:
-                m["agent_reactions"] = _dm_agent_reactions_view(rows, name or "?")
+    """Adds, in place, what the chat view draws next to loaded messages: every answer gets `reaction` (the owner's,
+    in the public contract shape, or None) and `pinned` (in the chat's table of contents); every owner message the
+    chat's assistant reacted to gets `agent_reactions`. A broken side table is logged and never hides the chat."""
+
+    def read_or(fallback, tag, read):
+        try:
+            return read()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[{tag}] {type(exc).__name__}: {exc}", file=sys.stderr)
+            return fallback
+
+    answer_ids = [m["id"] for m in msgs if m.get("role") == "assistant"]
+    owner_reactions = read_or(
+        {}, "dm reactions", lambda: store.dm_reactions_for(session_id, answer_ids)
+    )
+    pinned_ids = read_or(
+        set(), "message pins", lambda: store.pinned_message_ids(session_id, answer_ids)
+    )
+    for msg in msgs:
+        if msg.get("role") == "assistant":
+            ident = int(msg["id"])
+            msg["reaction"] = reaction_values.public(owner_reactions.get(ident))
+            msg["pinned"] = ident in pinned_ids
+
+    owner_ids = [int(m["id"]) for m in msgs if m.get("role") == "user" and m.get("id") is not None]
+    if not owner_ids:
+        return
+    by_assistant = read_or(
+        {}, "dm agent reactions", lambda: store.dm_agent_reactions_for(session_id, owner_ids)
+    )
+    if not by_assistant:
+        return
+    chat = store.get_session(session_id) or {}
+    persona = workflow_chat.persona_cua_phien(chat)
+    name = ""
+    if persona and persona[0] == "agent":
+        name = _assistant_display_name(chat.get("brain") or "brain", persona[1])
+    for msg in msgs:
+        if msg.get("role") != "user" or msg.get("id") is None:
+            continue
+        rows = by_assistant.get(int(msg["id"]))
+        if rows:
+            msg["agent_reactions"] = _assistant_reaction_chips(rows, name or "?")
 
 
 @app.get("/sessions/{session_id}/pins")
 def sessions_pins(session_id: str):
-    """The pinned answers of a chat, newest pin first: the pin bar above the chat (Partners, Chat) shows
-    the first and lists the rest, including answers older than what the chat has loaded."""
+    """A chat's pinned answers, most recently pinned first. The pin bar above the chat (Partners, Chat) shows the
+    first one and lists the others, answers older than the loaded part of the chat included."""
     store = get_store()
-    if not store.get_session(session_id):
-        return JSONResponse({"error": "not found"}, status_code=404)
-    return {"ok": True, "pins": store.pinned_messages(session_id)}
+    missing = _no_chat_response(store, session_id)
+    if missing is not None:
+        return missing
+    pins = store.pinned_messages(session_id)
+    return {"ok": True, "pins": pins}
 
 
 @app.post("/sessions/{session_id}/messages/{message_id}/pin")
 async def sessions_message_pin(session_id: str, message_id: int, request: Request):
-    """Pin an answer into the chat's table of contents, or unpin it. Body {"pinned": true|false}, plus
-    "top": true to move a pinned answer to the front of the pin bar. Only Naota's
-    answers are pinned (a question is already in the list). Writes nothing else and starts no turn."""
+    """Pins an answer into the chat's table of contents or unpins it: body {"pinned": true|false}, with "top": true
+    to bring a pinned answer to the front of the bar. Only Naota's answers can be pinned (questions are listed
+    anyway). Nothing else is written and no turn starts."""
     try:
-        body = await request.json()
-    except Exception:   # noqa: BLE001
-        body = None
-    if not isinstance(body, dict) or not isinstance(body.get("pinned"), bool):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Thân yêu cầu không hợp lệ", "Invalid request body")},
-                            status_code=400)
+        payload = await request.json()
+    except Exception:  # noqa: BLE001
+        payload = None
+    wanted = payload.get("pinned") if isinstance(payload, dict) else None
+    if not isinstance(wanted, bool):
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": localefmt.chu("Thân yêu cầu không hợp lệ", "Invalid request body"),
+            },
+            status_code=400,
+        )
+    to_front = payload.get("top") is True
 
-    def _do():
+    def apply():
         store = get_store()
         if not store.get_session(session_id):
             return 404, localefmt.chu("Không có cuộc trò chuyện này", "No such chat")
-        msg = store.message_row(session_id, int(message_id))
-        if msg is None:
-            return 404, localefmt.chu("Không có tin này trong cuộc trò chuyện", "No such message in this chat")
-        if msg.get("role") != "assistant":
+        target = store.message_row(session_id, int(message_id))
+        if target is None:
+            return 404, localefmt.chu(
+                "Không có tin này trong cuộc trò chuyện", "No such message in this chat"
+            )
+        if target.get("role") != "assistant":
             return 409, localefmt.chu("Chỉ ghim được câu trả lời", "Only answers can be pinned")
-        store.set_message_pinned(session_id, int(message_id), body["pinned"], top=body.get("top") is True)
+        store.set_message_pinned(session_id, int(message_id), wanted, top=to_front)
         return 200, ""
-    code, err = await asyncio.to_thread(_do)
-    if code != 200:
-        return JSONResponse({"ok": False, "error": err}, status_code=code)
-    return {"ok": True, "pinned": body["pinned"]}
+
+    status, error = await asyncio.to_thread(apply)
+    if status == 200:
+        return {"ok": True, "pinned": wanted}
+    return JSONResponse({"ok": False, "error": error}, status_code=status)
 
 
-# ============================================================
-# TÀI SẢN CỦA MỘT CUỘC TRÒ CHUYỆN: file đã tạo + link đã nhắc
-# ============================================================
-# Chat dài đẻ ra hàng chục tài liệu (kế hoạch, landing, bài quảng cáo) rồi tìm lại phải cuộn
-# ngược cả cuộc. Ở đây SUY RA từ tin nhắn đã lưu chứ KHÔNG dựng bảng ghi
-# lúc tạo file, và đó là quyết định chính:
+# ---- A chat's assets: files Naota made and links it mentioned -------------------------------------
+# A long chat produces dozens of documents (plans, landing pages, ad copy) and finding one meant scrolling back
+# through all of it. The list is worked out from the stored messages, on purpose, instead of being recorded when a
+# file is written: a record would only cover chats from the update on, while the chats that need it most are the old,
+# long ones that already made their documents. Reading messages works for last month's chat today.
 #
-#   Bảng ghi chỉ đúng từ bản cập nhật trở đi. Chỗ đang đau lại là các cuộc chat CŨ - những
-#   cuộc đã dài, đã tạo xong tài liệu, và giờ mới cần tìm. Quét tin nhắn thì mở được ngay cả
-#   cuộc từ tháng trước, không phải chờ tích luỹ dữ liệu mới.
-#
-# Đổi lại: chỉ thấy được file mà Naota có NHẮC trong câu trả lời. CLAUDE.md đã dặn nhúng
-# `[tên](đường-dẫn)` mỗi khi tạo file cho người dùng, nên phần lớn rơi vào lưới; file ghi
-# lặng lẽ giữa lượt thì không.
-PHIEN_TS_MAX_FILE = 200        # trần một cuộc, đủ cho cuộc dài nhất mà không đổ ra vô hạn
-PHIEN_TS_MAX_LINK = 200
-# 2026-11-19 ("phần file với link trong nhóm cần phân trang"): the team's archive asks one kind a page at a time
-# (`kind`, `q`, `offset`, `limit`), so it reaches every file and link, not only the newest 200 of the plain call.
+# The cost: only files Naota mentions in an answer are found. CLAUDE.md asks for a `[name](path)` link whenever a file
+# is made for the user, so most are caught; a file written silently during a turn is not.
+ASSET_LIST_MAX_FILES = 200  # per chat: enough for the longest chat without an unbounded answer
+ASSET_LIST_MAX_LINKS = 200
+# The team archive pages through one kind at a time (`kind`, `q`, `offset`, `limit`) so it reaches every file and link,
+# not only the newest 200 of the plain call (owner, 2026-11-19).
 ASSET_KINDS = ("image", "file", "link")
 ASSET_PAGE_MAX = 100
 
 
-def _ts_trong_brain(broot: Path, duong: Path):
-    """Path có nằm trong gốc brain và không thuộc thư mục rác không? Trả path đã chuẩn hoá."""
+def _ts_trong_brain(brain_root: Path, candidate: Path):
+    """`candidate` normalised, when it lies under `brain_root` and outside the excluded (junk) folders;
+    otherwise None."""
     try:
-        rp = Path(os.path.normpath(os.path.abspath(str(duong))))
+        resolved = Path(os.path.normpath(os.path.abspath(str(candidate))))
+        resolved.relative_to(brain_root)
     except (OSError, ValueError):
         return None
-    try:
-        rp.relative_to(broot)
-    except ValueError:
+    if not set(resolved.parts).isdisjoint(channel_context._EXCLUDE_PARTS):
         return None
-    if any(part in channel_context._EXCLUDE_PARTS for part in rp.parts):
-        return None
-    return rp
+    return resolved
 
 
 @app.get("/sessions/{session_id}/assets")
-def sessions_assets(session_id: str, brain: str = Query(""), kind: str = Query(""), q: str = Query(""),
-                    offset: int = Query(0), limit: int = Query(20)):
-    """File Naota đã tạo và link đã nhắc trong CUỘC TRÒ CHUYỆN này.
+def sessions_assets(
+    session_id: str,
+    brain: str = Query(""),
+    kind: str = Query(""),
+    q: str = Query(""),
+    offset: int = Query(0),
+    limit: int = Query(20),
+):
+    """Files Naota made and links it mentioned in THIS chat.
 
-    Without `kind`: the newest 200 files and 200 links, as before, plus `counts` (images, files, links) that are the true
-    totals even when a list is cut. With `kind` = image | file | link: one page of that kind, newest first, filtered by
-    every word of `q` (no accents, any case, in the name, label, path, url or description): `items`, `total`, `offset`.
+    Without `kind`: the newest 200 files and 200 links, plus `counts` (images, files, links) holding the real totals
+    even when a list is cut. With `kind` = image | file | link: one page of that kind, newest first, kept only when
+    every word of `q` is in the name, label, path, url or description (accents and case ignored), as `items`, `total`
+    and `offset`.
 
-    Ứng viên file có hai nguồn, và luật giữ khác nhau vì độ tin cậy khác nhau:
+    Files come from two kinds of mention, trusted differently:
 
-    - Link markdown `[tên](đường-dẫn)`: một cử chỉ CỐ Ý "đây là file của bạn", nên giữ cả khi
-      file không còn ở đó nữa (đánh dấu `con: false`). Đổi tên hay dời file mà danh sách im
-      lặng bỏ đi thì người dùng tưởng tính năng hỏng, trong khi sự thật là file đã dời.
-    - Đường dẫn trần trong văn xuôi: chỉ giữ khi file CÓ THẬT. Một đường dẫn giả định nêu
-      trong lời giải thích trông y hệt đường dẫn thật, nên nó phải tự chứng minh bằng cách
-      tồn tại.
-    """
-    got = _session_asset_lists(session_id, brain)
-    if got is None:
+    - A markdown link `[name](path)` is a deliberate "here is your file", so it stays even when the file is gone
+      (marked `con: false`). Dropping it silently after a rename or move would look like a broken feature.
+    - A bare path in prose stays only when the file exists: a hypothetical path in an explanation looks just like a
+      real one, so it has to prove itself by being there."""
+    found = _session_asset_lists(session_id, brain)
+    if found is None:
         return JSONResponse({"error": "not found"}, status_code=404)
-    b, ra_file, ra_link = got
-    if kind:
-        if kind not in ASSET_KINDS:
-            return JSONResponse({"ok": False, "error": localefmt.chu("Loại không hợp lệ", "Unknown kind")}, status_code=400)
-        rows = ra_link if kind == "link" else [f for f in ra_file if bool(f.get("image")) == (kind == "image")]
-        rows = _assets_matching(rows, q)
-        rows.sort(key=lambda x: -(x.get("ts") or 0))     # stable: the same time keeps the order of the plain list
-        lim = max(1, min(int(limit or 0), ASSET_PAGE_MAX))
-        off = max(0, int(offset or 0))
-        return {"ok": True, "brain": b, "kind": kind, "total": len(rows), "offset": off, "limit": lim,
-                "items": rows[off:off + lim]}
-    images = sum(1 for f in ra_file if f.get("image"))
-    return {"ok": True, "brain": b,
-            "files": ra_file[:PHIEN_TS_MAX_FILE],
-            "links": ra_link[:PHIEN_TS_MAX_LINK],
-            "counts": {"images": images, "files": len(ra_file) - images, "links": len(ra_link)}}
+    brain_name, files, links = found
+    if not kind:
+        image_count = sum(1 for entry in files if entry.get("image"))
+        return {
+            "ok": True,
+            "brain": brain_name,
+            "files": files[:ASSET_LIST_MAX_FILES],
+            "links": links[:ASSET_LIST_MAX_LINKS],
+            "counts": {
+                "images": image_count,
+                "files": len(files) - image_count,
+                "links": len(links),
+            },
+        }
+    if kind not in ASSET_KINDS:
+        return JSONResponse(
+            {"ok": False, "error": localefmt.chu("Loại không hợp lệ", "Unknown kind")},
+            status_code=400,
+        )
+    if kind == "link":
+        pool = links
+    else:
+        want_images = kind == "image"
+        pool = [entry for entry in files if bool(entry.get("image")) == want_images]
+    hits = _assets_matching(pool, q)
+    hits.sort(
+        key=lambda entry: -(entry.get("ts") or 0)
+    )  # stable: equal times keep the plain list's order
+    page_size = max(1, min(int(limit or 0), ASSET_PAGE_MAX))
+    start = max(0, int(offset or 0))
+    return {
+        "ok": True,
+        "brain": brain_name,
+        "kind": kind,
+        "total": len(hits),
+        "offset": start,
+        "limit": page_size,
+        "items": hits[start : start + page_size],
+    }
 
 
 def _assets_matching(rows: list, query: str) -> list:
