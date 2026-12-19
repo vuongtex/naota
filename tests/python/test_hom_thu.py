@@ -338,8 +338,8 @@ check(
 # notifications off altogether, and then what is worth reporting (a broken loop, a loop pausing itself)
 # is lost as well. This is the rule Kanban jobs already follow.
 self_improve = (ROOT / 'server' / 'self_improve.py').read_text(encoding='utf-8')
-start = self_improve.index('if loop.get("notify", True) and self.deps.report:')
-report_block = self_improve[start : start + 2600]  # includes the brain/dedup keywords
+start = self_improve.index('def _send_round_report(')
+report_block = self_improve[start : start + 3600]  # the whole report method, brain/dedup keywords included
 check('a loop reports with a quiet flag', 'quiet=not (failed or paused_now)' in report_block)
 check(
     'CANARY: FAILED rounds and self-paused rounds still ring',
@@ -351,15 +351,16 @@ check(
 main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
 check(
     'budget warnings go to the inbox with the system label',
-    '_notify_owner("", tin, kind="system", source="cost",' in main_source,
+    '"", _budget_message(state, spent, cap, braking), kind="system", source="cost",' in main_source,
 )  # includes its group for Naota Core
 
 tasks_source = (ROOT / 'server' / 'tasks.py').read_text(encoding='utf-8')
 # A finished job that leaves steps for the owner ("Left for you", `handoff`) rings like a review.
 check(
     'CANARY: Kanban jobs keep the old rule (done is quiet, blocked or awaiting review rings, steps left for the owner ring)',
-    'quiet=(status == "done" and not clean_lines((task.get("metadata") or {}).get(HANDOFF)))'
-    in tasks_source,
+    "quiet=status == 'done' and not owner_steps," in tasks_source
+    and 'owner_steps = clean_lines(meta.get(HANDOFF))' in tasks_source
+    and "meta = task.get('metadata') or {}" in tasks_source,
 )
 
 # Part 5: reminders must go through the same door.

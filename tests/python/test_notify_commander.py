@@ -199,18 +199,18 @@ cau = 'Zalo (Shop): Lan asked to join the group'
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: the engine down is urgent, broken connections after a restart are important',
-    'connect_health.on_engine_down = lambda text: _loop_notify(text, source="engine", level="urgent")'
-    in src
-    and 'connect_health.on_connections_down = lambda text: _loop_notify(text, source="connections", level="important")'
-    in src,
+    'connect_health.on_engine_down = _engine_down_notice' in src
+    and 'return _loop_notify(text, source="engine", level="urgent")' in src
+    and 'connect_health.on_connections_down = _connections_down_notice' in src
+    and 'return _loop_notify(text, source="connections", level="important")' in src,
 )
 check(
     'CANARY: every chatbot notice is urgent (a customer waits), team questions are urgent questions',
-    'level="urgent", channel=channel))'
-    in src.split(
-        'notify=lambda text, channel="": _bo_vao_hom_thu("", text, kind="system", source="chatbot"'
-    )[1][:300]
-    and 'group="question" if asks else "team"' in src,
+    'channel=channel, level="urgent")'
+    in src.split('def _chatbot_bell(text, channel=""):')[1][:500]
+    and 'notify=_chatbot_bell,' in src
+    and 'bucket, weight = ("question", "urgent") if waits_on_owner else ("team", "important")' in src
+    and 'group=bucket, level=weight' in src,
 )
 check(
     'a team asking the owner is recognised',
@@ -530,7 +530,7 @@ check(
     'bell: only Useful / Not needed on a notice (its ... menu), sent to /inbox/react; no emoji there (they go on it in Naota Core)',
     "menuItem('needed', 'bell'" in js
     and "menuItem('not_needed', 'bell-off'" in js
-    and '"/inbox/react"' in js
+    and "'/inbox/react'" in js
     and 'NaotaReactions' not in js
     and 'data-react-v' not in js
     and 'noti-emo' not in js,

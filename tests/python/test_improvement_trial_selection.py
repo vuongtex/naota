@@ -76,10 +76,10 @@ WRONG_TYPED_OPTIONS = (
 )
 # Rewrites of claude_cli.py the resolver must notice as changed discovery.
 REORDERED_WHICH = (
-    b'p = shutil.which(ten) or shutil.which(ten, path=_duong_dan_tim_binary())',
-    b'p = shutil.which(ten, path=_duong_dan_tim_binary()) or shutil.which(ten)',
+    b'hit = shutil.which(ten) or shutil.which(ten, path=_duong_dan_tim_binary())',
+    b'hit = shutil.which(ten, path=_duong_dan_tim_binary()) or shutil.which(ten)',
 )
-DROPPED_CONSTANT = (b'_BIN_NHO_FILE = "bin_paths.json"', b'# absent discovery constant')
+DROPPED_CONSTANT = (b"_BIN_NHO_FILE = 'bin_paths.json'", b'# absent discovery constant')
 
 
 def default_config():

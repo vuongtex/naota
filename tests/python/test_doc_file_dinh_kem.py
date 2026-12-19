@@ -38,6 +38,7 @@ except Exception:
 import ast  # noqa: E402
 import asyncio  # noqa: E402
 import inspect  # noqa: E402
+import re  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 import mcp_hub  # noqa: E402
@@ -189,11 +190,11 @@ check(
 hub_source = Path(SERVER, 'mcp_hub.py').read_text(encoding='utf-8')
 check(
     "staging is part of discover_all's cache key (turns with different flags share no cache)",
-    'bool(force_lazy), lang, bool(staging)' in hub_source,
+    re.search(r'bool\(force_lazy\),\s*lang,\s*bool\(staging\)', hub_source) is not None,
 )
 check(
     'workspace_root is in the cache key too (coding sessions on different repos share none)',
-    'bool(staging), _ten_goc(workspace_root)' in hub_source,
+    re.search(r'bool\(staging\),\s*_ten_goc\(workspace_root\)', hub_source) is not None,
 )
 
 # The staging flag may only be turned on along the OWNER'S CHAT path. Showing up in a dedicated
