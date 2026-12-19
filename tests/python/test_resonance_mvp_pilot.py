@@ -206,15 +206,20 @@ check(
     'revision 2 evidence reads back from the real EvidenceStore with matching hashes',
     bool(evidence_matches) and all(evidence_matches),
 )
+
+
+def file_hash(receipt):
+    return hashlib.sha256(Path(receipt['output_ref']).read_bytes()).hexdigest()
+
+
 for row in work:
     receipt = row['receipt']
     engine_info = receipt.get('engine', {})
-    on_disk = hashlib.sha256(Path(receipt['output_ref']).read_bytes()).hexdigest()
     check(
         f'receipt {row["id"]}: chosen provider, no tool calls, hash matches the file on disk',
         engine_info.get('provider') == engine_info.get('requested_provider')
         and receipt.get('tool_calls_observed') == 0
-        and receipt.get('output_sha256') == on_disk,
+        and receipt.get('output_sha256') == file_hash(receipt),
     )
 
 
