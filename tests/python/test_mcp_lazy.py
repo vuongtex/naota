@@ -579,11 +579,11 @@ def plugin_tools_attach_labels():
 
     with open(os.path.join(SERVER, 'plugins_host.py'), encoding='utf-8') as handle:
         host_source = handle.read()
-    append_block = host_source.split('tools.append({"fn": fn, "server": "naota"')[-1][:400]
-    for field in ('"namespace": lp.slug', '"label": lp.name', '"group_desc": lp.description'):
+    append_block = host_source.split("'server': 'naota',")[-1][:400]
+    for field in ("'namespace': plugin.slug", "'label': plugin.name", "'group_desc': plugin.description"):
         check(f'plugin_tools attaches {field}', field in append_block)
     slots = host_source.split('__slots__')[1][:200]
-    check('LoadedPlugin carries the manifest description', '"description"' in slots)
+    check('LoadedPlugin carries the manifest description', "'description'" in slots)
 
 
 plugin_tools_attach_labels()
