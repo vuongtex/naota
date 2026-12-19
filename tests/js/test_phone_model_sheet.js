@@ -131,126 +131,110 @@ const blk = (mp.match(/\/\/ SHEET_BEGIN[\s\S]*?\/\/ SHEET_END/) || [''])[0];
 check('the sheet block is found', !!blk);
 check(
   'the sheet is for the same width as the rest of the phone layout (860px)',
-  blk.includes("window.matchMedia('(max-width: 860px)')"),
+  blk.includes('window.matchMedia("(max-width: 860px)")'),
 );
 check(
   'opening: the sheet moves to <body>, then draws only the panel asked for, under its own title',
-  /document\.body\.appendChild\(sheet\);\s*sheet\.classList\.add\('is-open'\);/.test(blk) &&
-    /if \(part === 'eff'\) \{\s*mountSlider\(\);\s*\} else if \(part === 'limit'\) \{\s*try \{[^}]*usage\.showInSheet\(\)/.test(
-      blk,
-    ) &&
-    /\} else \{\s*pop\.hidden = false;\s*drawModelList\(\)/.test(blk) &&
+  /document\.body\.appendChild\(s\);\s*s\.classList\.add\("is-open"\);/.test(blk) &&
+    /if \(part === "model"\) \{\s*pop\.hidden = false;/.test(blk) &&
+    /\} else if \(part === "eff"\) effMount\(\);/.test(blk) &&
+    /else \{ try \{ if \(window\.NaotaPlanLimit[^}]*showInSheet\(\)/.test(blk) &&
     blk.includes(
-      "const SHEET_TITLE_KEYS = { model: 'cps.model', eff: 'eff.title', limit: 'lim.title' };",
+      'const SHEET_TITLE = { model: "cps.model", eff: "eff.title", limit: "lim.title" };',
     ) &&
-    blk.includes('title.textContent = window.t(SHEET_TITLE_KEYS[part]);'),
+    blk.includes('ttl.textContent = window.t(SHEET_TITLE[part]);'),
 );
 check(
   'closing: every panel is hidden and the sheet goes back into the card',
-  /sheet\.classList\.remove\('is-open'\);\s*if \(pop\) pop\.hidden = true;\s*unmountSlider\(\);\s*closeUsage\(\);/.test(
+  /s\.classList\.remove\("is-open"\);\s*if \(pop\) pop\.hidden = true;\s*effUnmount\(\);\s*closeLimit\(\);/.test(
     blk,
-  ) && /home\.parent\.insertBefore\(sheet, stillThere \? home\.next : null\);/.test(blk),
+  ) && /sheetHome\.parent\.insertBefore\(s, next\);/.test(blk),
 );
 check(
   'the card is a modal dialog only while it is a sheet',
-  blk.includes(
-    "const DIALOG_ATTRS = { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'cpSheetTitle' };",
-  ) &&
-    /Object\.keys\(DIALOG_ATTRS\)\.forEach\(\(name\) => card\.setAttribute\(name, DIALOG_ATTRS\[name\]\)\)/.test(
+  /card\.setAttribute\("role", "dialog"\);/.test(blk) &&
+    /\["role", "aria-modal", "aria-labelledby"\]\.forEach\(\(a\) => card\.removeAttribute\(a\)\)/.test(
       blk,
-    ) &&
-    /Object\.keys\(DIALOG_ATTRS\)\.forEach\(\(name\) => card\.removeAttribute\(name\)\)/.test(blk),
+    ),
 );
 check(
   'a window going wider than a phone closes the sheet',
-  /if \(sheetShown\(\) && !phoneQuery\.matches\) hideSheet\(\);/.test(blk),
+  /if \(sheetIsOpen\(\) && !sheetMq\.matches\) sheetClose\(\);/.test(blk),
 );
 check(
   'the head can be pulled down to close',
-  /const CLOSE_AFTER_PX = 70;/.test(blk) &&
-    /finish\(pulled > CLOSE_AFTER_PX\)/.test(blk) &&
-    /#cpSheetHead/.test(blk),
+  /end\(dy > 70\)/.test(blk) && /#cpSheetHead/.test(blk),
 );
 check(
   'each chip opens the sheet with its own panel; only the dim part or X closes it',
-  /if \(chip\) \{\s*if \(isUp\) hideSheet\(\);\s*else showSheet\(SHEET_PANELS\[SHEET_TRIGGERS\.indexOf\(chip\.id\)\] \|\| 'model'\);\s*return true;/.test(
+  /if \(chip\) \{ up \? sheetClose\(\) : sheetOpen\(chip\.id === "effBtn" \? "eff" : chip\.id === "limitBtn" \? "limit" : "model"\); return; \}/.test(
     mp,
   ) &&
-    mp.includes("const SHEET_PANELS = ['model', 'eff', 'limit'];") &&
-    mp.includes("const SHEET_TRIGGERS = ['mbOpen', 'effBtn', 'limitBtn'];") &&
-    /if \(e\.target\.closest\('#cpSheetClose'\) \|\| !e\.target\.closest\('#cpSheetCard'\)\) \{\s*hideSheet\(\);\s*return true;/.test(
+    /if \(e\.target\.closest\("#cpSheetClose"\) \|\| !e\.target\.closest\("#cpSheetCard"\)\) \{ sheetClose\(\); return; \}/.test(
       mp,
     ),
 );
 check(
   '/model and the other callers reach the sheet through the same open() and close()',
-  /function openModelList\(\) \{[\s\S]{0,120}if \(usesSheet\(\)\) \{\s*showSheet\('model'\);\s*return;\s*\}/.test(
+  /function open\(\) \{[\s\S]{0,120}if \(sheetMode\(\)\) \{ sheetOpen\("model"\); return; \}/.test(
     mp,
   ) &&
-    /function openEffort\(\) \{\s*if \(usesSheet\(\)\) \{\s*showSheet\('eff'\);\s*return;\s*\}/.test(
+    /function effOpen\(\) \{[\s\S]{0,120}if \(sheetMode\(\)\) \{ sheetOpen\("eff"\); return; \}/.test(
       mp,
     ) &&
-    /function closeModelList\(\) \{\s*if \(sheetShown\(\)\) \{\s*hideSheet\(\);\s*return;\s*\}/.test(
-      mp,
-    ) &&
-    /function closeEffort\(\) \{\s*if \(sheetShown\(\)\) \{\s*hideSheet\(\);\s*return;\s*\}/.test(
-      mp,
-    ),
+    /function close\(\) \{\s*if \(sheetIsOpen\(\)\) \{ sheetClose\(\); return; \}/.test(mp) &&
+    /function effClose\(\) \{\s*if \(sheetIsOpen\(\)\) \{ sheetClose\(\); return; \}/.test(mp),
 );
 check(
   'Escape closes the sheet and gives focus back to the chip that opened it',
-  /if \(sheetShown\(\)\) \{\s*const trigger = triggerOf\(sheetPanel\);\s*hideSheet\(\);\s*if \(trigger\) trigger\.focus\(\);\s*return;/.test(
+  /if \(sheetIsOpen\(\)\) \{\s*const m = \$\(SHEET_CHIPS\[\["model", "eff", "limit"\]\.indexOf\(sheetPart\)\] \|\| "mbOpen"\);\s*sheetClose\(\); if \(m\) m\.focus\(\); return;/.test(
     mp,
-  ) &&
-    /const triggerOf = \(panel\) => byId\(SHEET_TRIGGERS\[SHEET_PANELS\.indexOf\(panel\)\] \|\| 'mbOpen'\);/.test(
-      mp,
-    ),
+  ),
 );
 check(
   'a new model redraws an open Effort sheet (it may lock or unlock)',
-  /if \(sheetShown\(\) && sheetPanel === 'eff'\) mountSlider\(\);/.test(mp),
+  /if \(sheetIsOpen\(\) && sheetPart === "eff"\) effMount\(\);/.test(mp),
 );
 
 // ---- effort-slider.js: "Recommended" in the head, not a row that leaves a gap under the track ----
 const es = fs.readFileSync(path.join(D, 'effort-slider.js'), 'utf8');
 check(
   'Recommended sits in the head beside the level',
-  /<span class="eff-val"><\/span>' \+\s*(?:\/\/[^\n]*\n\s*)*\(locked \? '' : '<span class="eff-rec"><\/span>'\)/.test(
+  /<span class="eff-val"><\/span>' \+\s*(?:\/\/[^\n]*\n\s*)*\(opt\.locked \? "" : '<span class="eff-rec"><\/span>'\)/.test(
     es,
   ),
 );
 check(
   'no Recommended row under the track any more',
   !es.includes('<div class="eff-rec">') &&
-    /recommended\.hidden = value !== 'medium';/.test(es) &&
+    /rec\.hidden = value !== "medium";/.test(es) &&
     css.includes('.eff-rec[hidden] { display: none; }'),
 );
 
 // ---- plan-limit.js ----
 check(
   'the ring tells the row it is there (the pill rounds its left end on it)',
-  pl.includes('btn.parentElement.classList.toggle("has-ring", !!c.brain)'),
+  pl.includes('const row = button.parentElement;') &&
+    pl.includes("if (row) row.classList.toggle('has-ring', Boolean(view.brain));"),
 );
 check(
   'the ring leaves its click and Escape to the sheet on a phone',
-  /document\.addEventListener\("click", function \(e\) \{\s*if \(sheetOwns\(\)\) return;/.test(
-    pl,
-  ) &&
-    /e\.key === "Escape" && popOpen\(\) && !sheetOwns\(\)/.test(pl) &&
-    /sheetOwns: function \(\) \{\s*return usesSheet\(\) \|\| sheetShown\(\);\s*\}/.test(mp),
+  /document\.addEventListener\('click', \(event\) => \{\s*if \(sheetOwns\(\)\) return;/.test(pl) &&
+    /event\.key !== 'Escape' \|\| !isPopOpen\(\) \|\| sheetOwns\(\)\) return;/.test(pl) &&
+    /sheetOwns: function \(\) \{ return sheetMode\(\) \|\| sheetIsOpen\(\); \}/.test(mp),
 );
 check(
   'the usage panel can be shown inside the sheet without closing the others',
-  /function showInSheet\(\) \{[\s\S]*?p\.hidden = false;[\s\S]*?paintPop\(\);\s*refresh\(true, true\);/.test(
+  /function showInSheet\(\) \{[\s\S]*?pop\.hidden = false;[\s\S]*?paintPop\(\);\s*refresh\(true, true\);/.test(
     pl,
   ) &&
     !/function showInSheet\(\) \{[^}]*closeAll/.test(pl) &&
-    pl.includes('api.showInSheet = showInSheet;'),
+    /Object\.assign\(api, \{[^}]*\bshowInSheet,/.test(pl),
 );
 check(
   'in the sheet the percent stands alone, with the full wording kept for a tooltip and screen readers',
-  /pctEl\.textContent = inSheet \? ws\[i\]\.pct \+ "%" : used;/.test(pl) &&
-    /pctEl\.setAttribute\("aria-label", used\)/.test(pl),
+  /pctEl\.textContent = inSheet \? meter\.pct \+ '%' : used;/.test(pl) &&
+    /pctEl\.setAttribute\('aria-label', used\)/.test(pl),
 );
 
 const dash = String.fromCharCode(0x2014),
