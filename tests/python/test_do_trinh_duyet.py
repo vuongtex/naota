@@ -262,7 +262,7 @@ check(
 )
 
 # Part 5: the machine's own software is left alone.
-check('removal only deletes the folder Naota downloaded', 'goc = BROWSERS_DIR' in module_source)
+check('removal only deletes the folder Naota downloaded', 'target = BROWSERS_DIR' in module_source)
 check(
     "the machine's own Chrome/Edge is looked for before asking for a download",
     '_chrome_he_thong()' in module_source[module_source.index('def duong_dan_chrome') :],

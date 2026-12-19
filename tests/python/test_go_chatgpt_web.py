@@ -92,7 +92,7 @@ check(
 main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'the Codex branch still heals the saved model (dashboard + Telegram)',
-    main_source.count('_set_main_model(_fix, "openai-oauth", actual_model)') >= 2,
+    main_source.count('_set_main_model(settings, "openai-oauth", model)') >= 2,
 )
 
 

@@ -272,16 +272,17 @@ def server_source(*parts):
 github_routes = server_source('routes', 'github.py')
 check(
     'GET /github/git reports git_setup.state',
-    '@r.get("/github/git")' in github_routes and 'git_setup.state' in github_routes,
+    "@api.get('/github/git')" in github_routes
+    and "run_in_threadpool(_late('git_setup').state)" in github_routes,
 )
 check(
     'POST /github/git/install runs git_setup.start off the event loop',
-    '@r.post("/github/git/install")' in github_routes
-    and 'run_in_threadpool(git_setup.start)' in github_routes,
+    "@api.post('/github/git/install')" in github_routes
+    and "run_in_threadpool(_late('git_setup').start)" in github_routes,
 )
 check(
     'GitHub status asks git_setup, which also sees a git installed after start-up',
-    '"has_git": git_setup.available()' in server_source('github_repos.py'),
+    "'has_git': git_setup.available()" in server_source('github_repos.py'),
 )
 check('brain backup asks git_setup too', 'git_setup.available()' in server_source('git_brain.py'))
 check('the module has no em dash', chr(0x2014) not in server_source('git_setup.py'))

@@ -121,12 +121,16 @@ check(
 check(
     'the fast path clears ALL THREE threads with one call',
     # The turn hands this call to a worker thread (performance stage 3); same call and arguments.
-    'store.clear_native_threads(conv_sid)' in code
-    or 'asyncio.to_thread(store.clear_native_threads, conv_sid)' in code,
+    't.store.clear_native_threads(t.sid)' in code
+    or 'asyncio.to_thread(t.store.clear_native_threads, t.sid)' in code,
 )
 check(
     'nobody calls set_cli_session_id with an empty string to CLEAR any more',
-    'set_cli_session_id(conv_sid, "")' not in code,
+    not any(
+        f'set_cli_session_id({sid_name}, {empty})' in code
+        for sid_name in ('conv_sid', 't.sid')
+        for empty in ('""', "''")
+    ),
 )
 
 # Telegram too: ONE clearing point for every engine, not statements scattered per branch.

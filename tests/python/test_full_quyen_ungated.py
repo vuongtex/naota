@@ -164,11 +164,12 @@ check(
 # tasks.py once was.
 check(
     'a full-level reminder uses allowed_tools=None',
-    'tag=_engine_tag(), allowed_tools=None' in server_source('reminders.py'),
+    "tools = None if level == 'full' else" in server_source('reminders.py')
+    and 'tag=_engine_tag(),\n            allowed_tools=tools,' in server_source('reminders.py'),
 )  # the tag is per reminder since then
 check(
     'a full-level loop uses allowed_tools=None',
-    'tag="loop", allowed_tools=None' in server_source('self_improve.py'),
+    "tag='loop', allowed_tools=None" in server_source('self_improve.py'),
 )
 
 # `strict` means "Naota's MCP only". At full it must be ignored, or the allowlist opens and the
