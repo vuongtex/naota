@@ -84,7 +84,7 @@ check('3. later pages carry no channel list', status == 200 and 'channels' not i
 inbox_script = (DASHBOARD / 'conversations.js').read_text(encoding='utf-8')
 check(
     '4. the inbox tick asks without the channel list once it has one',
-    'urlDanhSach(soDong, 0) + (im && _kenhDS.length ? "&channels=0" : "")' in inbox_script,
+    "listUrl(rowCount, 0) + (quiet && _channels.length ? '&channels=0' : '')" in inbox_script,
 )
 
 print()

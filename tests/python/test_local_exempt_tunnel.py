@@ -87,8 +87,8 @@ main_source = open(os.path.join(SERVER, 'main.py'), encoding='utf-8').read()
 local_call_body = function_body(main_source, '_local_tool_call')
 check(
     '_auth_guard asks _local_tool_call, built on _direct_local_request, not the bare client address',
-    'or (path in _AUTH_LOCAL_EXACT and _local_tool_call(request))' in main_source
-    and 'if not _direct_local_request(request):' in local_call_body
+    'if path in _AUTH_LOCAL_EXACT and _local_tool_call(request):' in main_source
+    and 'if not (_direct_local_request(request) and _loopback_host_header(request)):' in local_call_body
     and 'path in _AUTH_LOCAL_EXACT and client_host in ("127.0.0.1", "::1")' not in main_source,
 )
 check(

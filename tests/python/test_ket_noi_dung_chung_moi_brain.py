@@ -58,7 +58,7 @@ def find_test_entry(**listing_options):
 # ---- 1. The design: nothing filters connections by brain ----
 hub_source = (SERVER / 'mcp_hub.py').read_text(encoding='utf-8')
 discover_body = section_between(hub_source, 'async def discover_all(', '\ndef registry_inventory(')
-connections_line = discover_body.split('conns = ')[1].split('\n')[0]
+connections_line = discover_body.split('connections = ')[1].split('\n')[0]
 check(
     'CANARY: hub lấy MỌI kết nối đang bật cho mọi vault (không lọc theo brain)',
     # The call may go through asyncio.to_thread so the loop is not blocked; accept both forms.

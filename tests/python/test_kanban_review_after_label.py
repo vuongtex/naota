@@ -57,17 +57,17 @@ check(
     'does not ask for approval before' in en_strings.get('kanban.need_approve_info', ''),
 )
 
-# The add-job form is built in dashboard/tasks.js, between jobOpts and formHtml.
+# The add-job form is built in dashboard/tasks.js, between jobOptions and addFormHtml.
 tasks_js = (ROOT / 'dashboard' / 'tasks.js').read_text(encoding='utf-8')
-form_start = tasks_js.index('function jobOpts(f)')
-form_end = tasks_js.index('function formHtml()')
+form_start = tasks_js.index('function jobOptions(file)')
+form_end = tasks_js.index('function addFormHtml()')
 form_code = tasks_js[form_start:form_end]
 check(
     'form: the checkbox has its explanation in an (i) block',
-    'tw("kanban.need_approve")' in form_code
-    and 'J.body(esc(tw("kanban.need_approve_info")))' in form_code,
+    "phrase('kanban.need_approve')" in form_code
+    and "J.body(escapeHtml(phrase('kanban.need_approve_info')))" in form_code,
 )
-check('form: the box value is sent with the job', 'needs_approval: f.appr ? "1" : "0"' in tasks_js)
+check('form: the box value is sent with the job', "needs_approval: file.appr ? '1' : '0'" in tasks_js)
 
 # Behaviour: a needs_approval job can be claimed at once, and finishing it parks it in review.
 db_path = Path(tempfile.mkdtemp(prefix='naota-review-after-')) / 'tasks.sqlite3'

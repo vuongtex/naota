@@ -317,13 +317,13 @@ check(
     and all('ERROR' in text and 'agent_off' in text for text in goal_replies),
 )
 
-# Engine gói thuê bao (Claude Code, Codex) dựng prompt trong _subscription_system_prompt. Phiên trợ
-# lý ở đó phải quay về _legacy_system_prompt, nơi nhánh trợ lý gọi _agent_chat_prompt (đã kiểm ở
+# Engine gói thuê bao (Claude Code, Codex) dựng prompt trong subscription_prompt. Phiên trợ
+# lý ở đó phải quay về legacy_prompt, nơi nhánh trợ lý gọi _agent_chat_prompt (đã kiểm ở
 # trên qua engine API).
 import ast  # noqa: E402
 
 main_source = (SERVER / 'main.py').read_text(encoding='utf-8')
-WANTED_FUNCTIONS = ('_legacy_system_prompt', '_subscription_system_prompt')
+WANTED_FUNCTIONS = ('legacy_prompt', 'subscription_prompt')
 function_source = {
     node.name: ast.get_source_segment(main_source, node)
     for node in ast.walk(ast.parse(main_source))
@@ -331,10 +331,10 @@ function_source = {
 }
 check(
     '1 mọi nhánh engine của phiên trợ lý đi qua _agent_chat_prompt (gói thuê bao qua _legacy_system_prompt)',
-    '_agent_chat_prompt(brain, _persona[1], conv_sid=conv_sid, skill_served=skill_served)'
-    in function_source.get('_legacy_system_prompt', '')
-    and 'if _persona:\n                    return _legacy_system_prompt(), None'
-    in function_source.get('_subscription_system_prompt', ''),
+    '_agent_chat_prompt(self.brain, slug, conv_sid=self.sid, skill_served=skill_served)'
+    in function_source.get('legacy_prompt', '')
+    and 'if self.persona:\n            return self.legacy_prompt(), None'
+    in function_source.get('subscription_prompt', ''),
 )
 
 # ---- Claude SDK: server MCP trong tiến trình, gọi qua bộ điều phối của chính nó ----

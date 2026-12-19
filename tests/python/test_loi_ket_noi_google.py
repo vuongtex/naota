@@ -140,9 +140,9 @@ guard_body = hub_source.split('def _guard(')[1].split('\n# =====')[0]
 check('_guard attaches the diagnosis to tool results that errored', 'chan_doan_loi' in guard_body)
 check(
     "_guard KEEPS Google's original text (adds to it, never replaces it)",
-    '[Naota chẩn đoán]' in guard_body and '{result}' in guard_body,
+    '[Naota chẩn đoán]' in guard_body and '{outcome}' in guard_body,
 )
-check('it only attaches on real errors', 'startswith("ERROR:")' in guard_body)
+check('it only attaches on real errors', "startswith('ERROR:')" in guard_body)
 
 # --- 5. validate_connection really goes through the translator ----------------------------
 validate_match = re.search(

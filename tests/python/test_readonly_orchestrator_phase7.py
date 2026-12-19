@@ -344,10 +344,11 @@ def _overdue_state():
 
 
 def test_defaults_ship_off_and_migration_adds_needed_storage(tmp_path):
-    config_source = (SERVER / 'config.py').read_text(encoding='utf-8')
-    canary_block = config_source.split('"orchestrator_canary":', 1)[1]
-    assert '"allocation_basis_points": 0' in canary_block
-    assert '"capability_profiles": []' in canary_block
+    import config
+
+    canary_block = config._DEFAULT['context_runtime']['orchestrator_canary']
+    assert canary_block['allocation_basis_points'] == 0
+    assert canary_block['capability_profiles'] == []
     runtime = ObserveRuntime(tmp_path, settings_reader=lambda: _canary_settings())
     runtime._conn()
     db = sqlite3.connect(tmp_path / 'runtime.db')

@@ -173,7 +173,7 @@ check(
 )
 check(
     'a race does NOT light the red lost-login lamp',
-    'if dua_token:\n                connect_health.engine_run_ok' in sdk_engine,
+    'if race_only:\n            connect_health.engine_run_ok' in sdk_engine,
 )
 check('and the reply states the session is not lost', 'Phiên KHÔNG mất' in sdk_engine)
 
@@ -181,7 +181,7 @@ aux_engine = server_source('aux_engine.py')
 # Background work cannot be resent, so it must still treat this turn as failed and move to the
 # next brain. It reads a FLAG rather than matching text: the user-facing sentence was rewritten
 # into plain Vietnamese, and text matching would break on the next rewording.
-check('background work moves on to the next brain on a race', 'ev.get("dua_token")' in aux_engine)
+check('background work moves on to the next brain on a race', "ev.get('dua_token')" in aux_engine)
 check('CANARY: it reads the flag, not the Vietnamese text', 'Phiên KHÔNG mất' not in aux_engine)
 
 print()

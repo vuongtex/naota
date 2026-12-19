@@ -127,8 +127,8 @@ def check_subscription_budget():
     # đáng lẽ phải bị chặn vì vượt TPM thật.
     check(
         'CANARY: chỉ provider_kind cli/oauth mới dùng ngân sách thuê bao',
-        'if quota is None and subscription:' in RUNTIME_SOURCE
-        and 'provider_kind or "").strip().casefold() in ("cli", "oauth")' in RUNTIME_SOURCE,
+        'if budget is None and on_plan:' in RUNTIME_SOURCE
+        and "provider_kind or '').strip().casefold() in ('cli', 'oauth')" in RUNTIME_SOURCE,
     )
 
 
@@ -142,14 +142,13 @@ def check_soft_over_budget():
     block = RUNTIME_SOURCE[start : start + 1600]
     check(
         'CANARY: thuê bao vượt ngân sách → về legacy, không reject',
-        'if quota_reason and subscription:' in block
-        and '"legacy", "subscription_soft_over_budget"' in block,
+        'if on_plan:' in block and "fallback('subscription_soft_over_budget')" in block,
     )
-    check('nhánh reject của engine API vẫn giữ', '"reject", quota_reason' in block)
+    check('nhánh reject của engine API vẫn giữ', "'reject',\n            quota_reason" in block)
     # Nhánh thuê bao phải đứng trước, không thì nhánh reject bắt mất.
     check(
         'nhánh thuê bao được xét trước nhánh reject',
-        block.find('and subscription:') < block.find('"reject", quota_reason'),
+        -1 < block.find('if on_plan:') < block.find("'reject',\n            quota_reason"),
     )
 
 
@@ -157,45 +156,55 @@ def check_real_path_wiring():
     """Phần 4: engine thuê bao thật sự đi qua Phase 8 (chỗ dễ bị quên nhất)."""
     check(
         'main.py có hàm dựng prompt cho engine thuê bao',
-        'async def _subscription_system_prompt(' in MAIN_SOURCE,
+        'async def subscription_prompt(' in MAIN_SOURCE,
     )
     # Cắt theo thân hàm chứ không theo số ký tự: cửa sổ cố định sẽ trượt sang code khác khi
     # main.py đổi vài dòng, và các phép "không chứa" sẽ đúng sai vì lý do khác.
-    body = MAIN_SOURCE.split('async def _subscription_system_prompt(')[1]
-    body = body[: body.find('\n            final_text = ""')]
+    body = MAIN_SOURCE.split('async def subscription_prompt(')[1]
+    body = body[: body.find('\n    async def skills_head(')]
     check('cắt ra đúng thân hàm', 0 < len(body) < 4000)
     check('thân hàm gọi prepare() của Phase 8', '_get_adaptive_context().prepare,' in body)
 
     # Nền phải là build_system_prompt vì nó giữ CLAUDE.md (khoảng 21.500 ký tự luật của Naota).
     # Bản rút gọn bỏ CLAUDE.md để tiết kiệm thứ mà gói thuê bao vốn không tính tiền.
-    check('CANARY: nền vẫn là build_system_prompt (còn CLAUDE.md)', 'build_system_prompt(' in body)
+    owner_prompt = MAIN_SOURCE[MAIN_SOURCE.index('def _owner_prompt(') : MAIN_SOURCE.index('def legacy_prompt(')]
+    check(
+        'CANARY: nền vẫn là build_system_prompt (còn CLAUDE.md)',
+        'self._owner_prompt(stable, include_memory=include_memory, include_skills=include_skills)' in body
+        and 'build_system_prompt(' in owner_prompt,
+    )
     # Dò lời gọi có dấu ngoặc: docstring có nhắc tên hàm rút gọn để giải thích vì sao không dùng.
     check(
         'CANARY: không gọi nền rút gọn bỏ CLAUDE.md',
         'build_adaptive_source_prompt(' not in body,
     )
-    check('Phase 8 lỗi thì về prompt cũ, lượt chat vẫn chạy', '_legacy_system_prompt()' in body)
+    check(
+        'Phase 8 lỗi thì về prompt cũ, lượt chat vẫn chạy',
+        'return self.legacy_prompt(stable=stable), None' in body,
+    )
 
     # Hai nhánh engine phải gọi hàm này; những lần trước hàm đúng nhưng không ai gọi.
     check(
         'CANARY: nhánh Claude Code gọi hàm thuê bao',
-        '_subscription_system_prompt(\n                    "cli"' in MAIN_SOURCE,
+        't.subscription_prompt(\n        "cli"' in MAIN_SOURCE,
     )
     check(
-        'CANARY: nhánh Codex gọi hàm thuê bao', '_subscription_system_prompt("codex"' in MAIN_SOURCE
+        'CANARY: nhánh Codex gọi hàm thuê bao', 't.subscription_prompt("codex"' in MAIN_SOURCE
     )
-    legacy_assign = 'sysprompt = _legacy_system_prompt()'
+    legacy_assign = '= t.legacy_prompt()'
 
-    def branch_head(marker):
-        return MAIN_SOURCE[MAIN_SOURCE.find(marker) :][:600]
+    def branch_head(marker, size):
+        return MAIN_SOURCE[MAIN_SOURCE.find(marker) :][:size]
 
     check(
         'nhánh Claude Code bỏ hẳn lệnh gán prompt cũ',
-        legacy_assign not in branch_head('# ===== PROVIDER anthropic-cli'),
+        legacy_assign not in branch_head('async def _turn_lane_claude(t):', 2000)
+        and 't.subscription_prompt(' in branch_head('async def _turn_lane_claude(t):', 2000),
     )
     check(
         'nhánh Codex bỏ hẳn lệnh gán prompt cũ',
-        legacy_assign not in branch_head('# ===== ChatGPT subscription qua CODEX CLI'),
+        legacy_assign not in branch_head('async def _turn_lane_codex(t):', 1000)
+        and 't.subscription_prompt(' in branch_head('async def _turn_lane_codex(t):', 1000),
     )
 
 
@@ -214,14 +223,14 @@ def check_skill_mirror():
     )
     # Chỉ mục năng lực phải báo đúng số skill kể cả khi không có khối router; danh sách rỗng
     # khiến Naota tưởng mình chưa có skill rồi tạo lại.
-    scan_call = '_skills = skill_router.list_skills(root'
+    scan_call = 'skills = skill_router.list_skills(root'
     check(
         'CANARY: việc quét skill không phụ thuộc include_skills',
         'if include_skills' not in builder[: builder.find(scan_call)] and scan_call in builder,
     )
     check(
         'chỉ khối ROUTER SKILL dài là bị lược bỏ',
-        'if include_skills:\n            base += _skill_router_block(' in builder,
+        'if include_skills:\n        try:\n            prompt += _skill_router_block(' in builder,
     )
     # Không gọi build_system_prompt() thật: nó đọc brains/ riêng của người dùng và còn ghi vào đó.
     check(
@@ -343,33 +352,29 @@ def check_user_message():
     )
     check(
         'cửa chung của bốn nhánh dùng hàm đó',
-        'noi, lim = _subscription_limit_event(raw or "", engine_hint)' in MAIN_SOURCE,
+        'notice, lim = _subscription_limit_event(raw or "", engine_hint)' in MAIN_SOURCE,
     )
     # Nhánh Claude Code đọc sự kiện trong `_consume_claude` nên thụt sâu thêm một nấc như Codex.
     # Antigravity CLI (gói Google) và Grok Build CLI (gói SuperGrok / X Premium+) theo cùng luật.
     check(
         'CANARY: nhánh Claude Code báo bằng câu đã đổi',
-        '_limit_frame(\n                                event.get("content") or "", "claude-code"'
-        in MAIN_SOURCE,
+        't.limit_frame(event.get("content") or "", "claude-code"' in MAIN_SOURCE,
     )
     check(
         'CANARY: nhánh Codex báo bằng câu đã đổi',
-        '_limit_frame(\n                                    ev.get("content") or "", "codex"'
-        in MAIN_SOURCE,
+        't.limit_frame(ev.get("content") or "", "codex"' in MAIN_SOURCE,
     )
     check(
         'CANARY: nhánh Antigravity CLI báo bằng câu đã đổi',
-        '_limit_frame(\n                                ev.get("content") or "", "antigravity-cli"'
-        in MAIN_SOURCE,
+        't.limit_frame(ev.get("content") or "", "antigravity-cli"' in MAIN_SOURCE,
     )
     check(
         'CANARY: nhánh Grok Build CLI báo bằng câu đã đổi',
-        '_limit_frame(\n                                ev.get("content") or "", "grok-cli"'
-        in MAIN_SOURCE,
+        't.limit_frame(ev.get("content") or "", "grok-cli"' in MAIN_SOURCE,
     )
     check(
         'không nhận ra thì vẫn trả nguyên lỗi gốc, không làm mất',
-        '"content": noi or raw or ""' in MAIN_SOURCE,
+        '"content": notice or raw or ""' in MAIN_SOURCE,
     )
     check(
         'hàm đổi câu tự nuốt lỗi của nó, không làm hỏng câu báo',

@@ -79,8 +79,8 @@ check(
     'CANARY: the hub no longer cuts the error with [:160] from the front',
     'str(e)[:160]' not in hub_source,
 )
-check('the hub keeps the END of the error text ([-400:])', 'chi_tiet[-400:]' in hub_source)
-check('the hub spots a dependency crash by its signature', '"ModuleNotFoundError"' in hub_source)
+check('the hub keeps the END of the error text ([-400:])', 'detail[-400:]' in hub_source)
+check('the hub spots a dependency crash by its signature', "'ModuleNotFoundError'" in hub_source)
 check(
     'a dependency crash gets a version-pin hint instead of blaming the key',
     'KHÔNG phải key' in hub_source,
@@ -92,8 +92,8 @@ check(
 
 # Part 3: when stdout closes, _rpc waits for stderr to drain before building the message.
 client_source = (SERVER / 'mcp_client.py').read_text(encoding='utf-8')
-drain_first = 'await self._doi_stderr_xong()' in client_source and client_source.index(
-    '_doi_stderr_xong()'
+drain_first = 'await self._await_stderr_drain()' in client_source and client_source.index(
+    '_await_stderr_drain()'
 ) < client_source.index('process đóng stdout')
 check('closed stdout waits for stderr to drain before raising', drain_first)
 

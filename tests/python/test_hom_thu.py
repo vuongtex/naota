@@ -151,7 +151,7 @@ check(
 )
 check(
     'the /inbox/read route takes a list of ids',
-    'inbox.mark_read_many(p["ids"])' in (SERVER / 'main.py').read_text(encoding='utf-8'),
+    'inbox.mark_read_many(body["ids"])' in (SERVER / 'main.py').read_text(encoding='utf-8'),
 )
 inbox.doc_het()
 

@@ -308,7 +308,7 @@ asyncio.run(wrong_api_key())
 client_source = (SERVER / 'mcp_client.py').read_text(encoding='utf-8')
 rpc_head = '    async def _rpc(self, method, params=None, notify=False'
 rpc_body = client_source.split(rpc_head, 1)[1].split('\n    async def ', 1)[0]
-check('CANARY: the HTTP _rpc reads status_code', 'r.status_code >= 400' in rpc_body)
+check('CANARY: the HTTP _rpc reads status_code', 'reply.status_code >= 400' in rpc_body)
 check(
     'CANARY: and an HTTP error is RAISED rather than turned into an empty result',
     'raise McpHttpError' in rpc_body,

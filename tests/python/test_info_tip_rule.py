@@ -41,9 +41,33 @@ WRAP = (
     'J.pair(',
     'infoBody(',
     'infoPair(',
+    # names the rewritten modules give their own (i) wrappers
+    'infoPanel(',
+    'infoBlock(',
+    'info.body(',
+    'info.pair(',
+    'infoTip.body(',
     'class="info-body"',
     "class='info-body'",
 )
+
+# Long strings a module first collects in a variable (or a helper's return value) and only then hands to a (i)
+# helper, which the look-back above cannot follow. key -> (file, the helper call that receives it); the call must
+# still be in that file, so moving the text out of the (i) block makes this test red again.
+FOLDED_LATER = {
+    'cb.intro_3': ('chatbots.js', 'infoPanel(details)'),
+    'cb.intro_6': ('chatbots.js', 'infoPanel(details)'),
+    'cb.intro_7': ('chatbots.js', 'infoPanel(details)'),
+    'cb.rt_fix_4': ('chatbots.js', 'infoPanel(fix)'),
+    'ib.mr_info': ('inbox-stats.js', 'tip.body(explanation)'),
+    'ib.mr_pos_info': ('inbox-stats.js', 'tip.body(explanation)'),
+    'ib.mr_zalo_info': ('inbox-stats.js', 'tip.body(explanation)'),
+    'resonance.a1_engine_no_chat_output': ('resonance-agent.js', 'infoBlock(infoNotes(item, session, sup, supWarn))'),
+    'resonance.auto_full': ('resonance-agent.js', 'infoBlock(infoNotes(item, session, sup, supWarn))'),
+    'resonance.verify_note': ('resonance-agent.js', 'infoBlock(infoNotes(item, session, sup, supWarn))'),
+    'usage.tien.note': ('usage.js', 'infoBody(explain)'),
+    'usage.tien.thue_bao': ('usage.js', 'infoBody(explain)'),
+}
 
 _fails = []
 
@@ -81,6 +105,9 @@ for f in files:
             continue
         if wrapped(src, m.start()):
             continue
+        later = FOLDED_LATER.get(k)
+        if later and later[0] == f.name and later[1] in src:
+            continue
         offenders.setdefault(f.name, []).append(k)
 
 if '--report' in sys.argv:
@@ -97,6 +124,11 @@ check(
     f'every dashboard string over {LIMIT} characters is folded into (i) or allowed with a reason',
     not offenders,
     '; '.join(f"{n}: {', '.join(sorted(set(k)))}" for n, k in offenders.items())[:1500],
+)
+check(
+    'every key folded later names a real long key',
+    all(k in long_keys for k in FOLDED_LATER),
+    ', '.join(k for k in FOLDED_LATER if k not in long_keys),
 )
 check(
     'allowlist names only real long keys',
