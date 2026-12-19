@@ -37,22 +37,22 @@ global.localStorage = { getItem: () => null, setItem() {} };
 require(path.join(dashboardDir, 'workspace.js'));
 const workspace = window.NaotaWorkspace;
 
-// studio.js: cut out the tag section (from TAG_NONE to the end of locTheoNhom) and run
+// studio.js: cut out the tag section (from TAG_NONE to the end of filterByGroup) and run
 // it in a VM context that supplies exactly the helpers it depends on.
 function loadStudioTagCode() {
   const studioSource = fs.readFileSync(path.join(dashboardDir, 'studio.js'), 'utf8');
-  const sectionStart = studioSource.indexOf('  const TAG_NONE = " none";');
-  const sectionEnd = studioSource.indexOf('  // Bấm nhóm thì vẽ lại CẢ trang');
+  const sectionStart = studioSource.indexOf("\tconst TAG_NONE = ' none';");
+  const sectionEnd = studioSource.indexOf('\t// ---------- Frame wiring ----------');
   const sandbox = vm.createContext({
-    NHOM_MD: 'Chung',
-    nhomCua: (item) => (item && String(item.group || '').trim()) || 'Chung',
-    LOC: () => 'vi',
+    DEFAULT_GROUP: 'Chung',
+    groupOf: (item) => (item && String(item.group || '').trim()) || 'Chung',
+    uiLocale: () => 'vi',
     t: (key) => key,
-    esc: (text) => String(text),
-    _spNoAccent: (text) => String(text).toLowerCase(),
-    demNhom: () => ({}),
+    escHtml: (text) => String(text),
+    foldAccents: (text) => String(text).toLowerCase(),
+    countGroups: () => ({}),
   });
-  const exportLine = '\nthis.__S = { demTag, locTheoNhom, tagCap };';
+  const exportLine = '\nthis.__S = { demTag: countTags, locTheoNhom: filterByGroup, tagCap: tagPairs };';
   vm.runInContext(studioSource.slice(sectionStart, sectionEnd) + exportLine, sandbox);
   return sandbox.__S;
 }

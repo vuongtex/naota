@@ -152,12 +152,12 @@ check(
 );
 check(
   'the ?v= key is the crc of the served bytes',
-  /_data, crc = tinh_gon\.ban_phuc_vu\(f, rel\)/.test(mainPy),
+  /crc = tinh_gon\.ban_phuc_vu\(path, rel\)\[1\]/.test(mainPy),
 );
 const minifierPy = fs.readFileSync(path.join(repoRoot, 'server/tinh_gon.py'), 'utf8');
 check(
   'any minifier error falls back to the original file',
-  /except Exception:[^\n]*\n\s+(data = goc|return goc)/.test(minifierPy),
+  /except Exception:[^\n]*\n\s+return original\b/.test(minifierPy),
 );
 check('NAOTA_MINIFY=0 turns it off', /NAOTA_MINIFY/.test(minifierPy));
 
