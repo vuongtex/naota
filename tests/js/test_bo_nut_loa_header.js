@@ -59,7 +59,7 @@ check('app.js không còn khai const ttsToggle', !/const\s+ttsToggle\s*=/.test(a
 // ---- 3. Công tắc còn lại phải chạy đủ: mic điều khiển được, nhớ được, đồng bộ Cài đặt nhanh ----
 check(
   'quick-settings KHÔNG còn tra cứu #ttsToggleBar (nút đã gỡ, tra cứu là null)',
-  !/\$\("ttsToggleBar"\)/.test(qs),
+  !/['"]ttsToggleBar['"]/.test(qs),
 );
 check(
   'mobile-chat.js không còn nhắc tới #ttsToggleBar như một nút thật',
@@ -67,19 +67,19 @@ check(
 );
 check(
   'quick-settings phơi window.NaotaTts.set cho mic gọi',
-  /window\.NaotaTts = \{ set: applyState/.test(qs),
+  /window\.NaotaTts = \{ set: setSpeech/.test(qs),
 );
 // Loa KHÔNG còn nhớ qua reload nữa. Mỗi lần nạp trang bắt đầu TẮT, và chỉ thao tác bật
 // MIC mới bật đọc. Test cũ soi chuỗi "naota.ttsEnabled" nên vẫn xanh nhờ một hàm persist() đã
 // chết - đúng kiểu xanh giả: nó canh một lời hứa mà sản phẩm không còn giữ.
-check('mỗi lần nạp trang loa bắt đầu TẮT', /var enabled = false;/.test(qs));
+check('mỗi lần nạp trang loa bắt đầu TẮT', /let speaking = false;/.test(qs));
 check(
   'không còn đọc/ghi lựa chọn cũ trong localStorage',
   qs.indexOf('naota.ttsEnabled') === -1 && !/localStorage\.(get|set)Item/.test(qs),
 );
 check(
   'chỉ MIC bật được loa (công tắc Cài đặt nhanh phải hỏi handsFreeActive)',
-  /qs\.checked && micDangBat\(\)/.test(qs) && /handsFreeActive/.test(qs),
+  /toggle\.checked && micIsOn\(\)/.test(qs) && /handsFreeActive/.test(qs),
 );
 check(
   'voice.js cũng không còn ghi lựa chọn qua reload',
@@ -87,8 +87,8 @@ check(
 );
 check(
   'CANARY: quick-settings chịu được khi không còn #qsTts (tra cứu null thì thôi, không chết)',
-  /var qs = \$\("qsTts"\); if \(!qs\) return;/.test(qs) &&
-    /var qs = \$\("qsTts"\); if \(qs\)/.test(qs),
+  /const toggle = byId\('qsTts'\);\s*if \(!toggle\) return;/.test(qs) &&
+    /const toggle = byId\('qsTts'\);\s*if \(toggle\)/.test(qs),
 );
 check('app.js bật loa theo mic', /window\.NaotaTts\.set\(talkMode\)/.test(app));
 
