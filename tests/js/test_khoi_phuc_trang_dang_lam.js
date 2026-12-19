@@ -21,7 +21,8 @@ function extractFunction(source, name, indent = '  ') {
   assert.ok(end > start, 'unterminated ' + name);
   return source.slice(start, end + indent.length + 2);
 }
-const extractAll = (source, names) => names.map((name) => extractFunction(source, name)).join('\n');
+const extractAll = (source, names, indent = '\t') =>
+  names.map((name) => extractFunction(source, name, indent)).join('\n');
 
 function memoryStorage(seed = {}) {
   const data = { ...seed };
@@ -113,38 +114,39 @@ for (const [seed, expected] of restoreCases) checkRestoredPage(seed, expected);
   let openedWith = null;
   const sandbox = {
     localStorage,
-    brain: () => 'brain-a',
-    VI_TRI_KEY: 'naota_workspace_view',
-    S: { loai: 'agent', chon: { agent: 'writer', workflow: 'review' }, sessionCuaPhien: {} },
-    _phienTruoc: null,
-    danhSach: () => [{ slug: 'writer' }],
-    dangChon: () => sandbox.danhSach().find((item) => item.slug === sandbox.S.chon[sandbox.S.loai]),
-    veDanhSach() {},
-    moPhien: (...args) => {
+    brainKey: () => 'brain-a',
+    SPOT_STORE: 'naota_workspace_view',
+    view: { loai: 'agent', chon: { agent: 'writer', workflow: 'review' }, sessionCuaPhien: {} },
+    mainChatBefore: null,
+    currentList: () => [{ slug: 'writer' }],
+    selectedItem: () =>
+      sandbox.currentList().find((item) => item.slug === sandbox.view.chon[sandbox.view.loai]),
+    drawList() {},
+    openChat: (...args) => {
       openedWith = args;
     },
     window: { NaotaSessions: { current: () => 'older-chat' } },
   };
   vm.createContext(sandbox);
   vm.runInContext(
-    extractAll(workspaceJs, ['docViTri', 'luuViTri', 'nhoPhienTruoc', 'chonMacDinh']),
+    extractAll(workspaceJs, ['readSpot', 'saveSpot', 'rememberMainChat', 'openDefault']),
     sandbox,
   );
-  sandbox.nhoPhienTruoc();
-  sandbox.chonMacDinh();
-  assert.equal(sandbox._phienTruoc, 'main-chat');
+  sandbox.rememberMainChat();
+  sandbox.openDefault();
+  assert.equal(sandbox.mainChatBefore, 'main-chat');
   assert.equal(openedWith[2], 'older-chat');
 
-  sandbox.luuViTri('selected-older');
+  sandbox.saveSpot('selected-older');
   assert.deepEqual(JSON.parse(localStorage.data.naota_workspace_view), {
     ...savedView,
     sessionId: 'selected-older',
   });
 
   // Chuyển sang một cộng sự khác: không được mở nhầm hội thoại của trợ lý kia.
-  sandbox.S.loai = 'workflow';
-  sandbox.danhSach = () => [{ slug: 'review' }];
-  sandbox.chonMacDinh();
+  sandbox.view.loai = 'workflow';
+  sandbox.currentList = () => [{ slug: 'review' }];
+  sandbox.openDefault();
   assert.equal(openedWith[2], null, 'cộng sự khác mở nhầm hội thoại của trợ lý');
 }
 
@@ -155,33 +157,33 @@ for (const [seed, expected] of restoreCases) checkRestoredPage(seed, expected);
   const counts = { reloads: 0, syncChecks: 0, pings: 0, drops: 0 };
   let unackedOverdue = false;
   const sandbox = {
-    _hiddenAt: Date.now() - 30000,
-    ws: { readyState: 1 },
+    pageHiddenAt: Date.now() - 30000,
+    chatSocket: { readyState: 1 },
     WebSocket: { OPEN: 1 },
-    savedSessionId: 'main-chat',
+    activeSid: 'main-chat',
     turns: {},
-    connect() {},
-    openStoredSession() {
+    dialSocket() {},
+    loadSession() {
       counts.reloads++;
     },
     // Socket trông còn sống vẫn hỏi server tin cuối (rẻ), chỉ tải lại khi thấy lệch.
-    _dongBoNeuLech() {
+    syncIfDrifted() {
       counts.syncChecks++;
     },
     // Socket trông còn sống thì hỏi ngay xem nó còn sống thật không.
-    _pingNow() {
+    pingServer() {
       counts.pings++;
     },
-    _unackedOverdue: () => unackedOverdue,
-    _dropDeadSocket() {
+    unackedLate: () => unackedOverdue,
+    discardDeadSocket() {
       counts.drops++;
     },
   };
   vm.createContext(sandbox);
-  vm.runInContext(extractFunction(appJs, '_resumeSauNgu', ''), sandbox);
+  vm.runInContext(extractFunction(appJs, 'resumeAfterSleep', ''), sandbox);
   const resumeAfter = (awayMs) => {
-    sandbox._hiddenAt = Date.now() - awayMs;
-    sandbox._resumeSauNgu(false);
+    sandbox.pageHiddenAt = Date.now() - awayMs;
+    sandbox.resumeAfterSleep(false);
   };
 
   resumeAfter(30000);
@@ -189,14 +191,14 @@ for (const [seed, expected] of restoreCases) checkRestoredPage(seed, expected);
   assert.equal(counts.syncChecks, 1, 'socket trông còn sống vẫn phải được hỏi tin cuối');
   assert.equal(counts.pings, 1, 'socket trông còn sống phải được ping ngay, không đợi 30 giây');
 
-  sandbox.ws.readyState = 3;
+  sandbox.chatSocket.readyState = 3;
   resumeAfter(30000);
   assert.equal(counts.reloads, 1, 'mất kết nối thì vẫn phải lấy lại các sự kiện bị lỡ');
   assert.equal(counts.pings, 1, 'socket đã đóng thì nối lại, không ping');
 
   // Một tin gửi trước khi vuốt ra ngoài mà chưa được xác nhận nghĩa là socket đã chết giữa
   // chừng. Quay lại app, dù chỉ ngủ một lát, phải bỏ socket ngay để `hello` gửi lại tin.
-  sandbox.ws.readyState = 1;
+  sandbox.chatSocket.readyState = 1;
   unackedOverdue = true;
   resumeAfter(3000);
   assert.equal(counts.drops, 1, 'tin chưa được xác nhận mà quay về không bỏ socket');

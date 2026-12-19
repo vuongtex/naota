@@ -8,11 +8,11 @@ const vm = require('node:vm');
 
 const consoleSource = fs.readFileSync(path.join(__dirname, '../../dashboard/console.js'), 'utf8');
 
-// Cut out the body of one top-level function of console.js (two-space indent, ends at "\n  }").
+// Cut out the body of one top-level function of console.js (tab indent, ends at "\n\t}").
 function extractFunction(name) {
-  const start = consoleSource.search(new RegExp('  (?:async )?function ' + name + '\\('));
+  const start = consoleSource.search(new RegExp('\t(?:async )?function ' + name + '\\('));
   assert.ok(start >= 0, 'console.js has no function ' + name);
-  return consoleSource.slice(start, consoleSource.indexOf('\n  }', start) + 4);
+  return consoleSource.slice(start, consoleSource.indexOf('\n\t}', start) + 3);
 }
 const idsOf = (items) => Array.from(items, (item) => item.id);
 
@@ -20,8 +20,8 @@ const idsOf = (items) => Array.from(items, (item) => item.id);
 const railSandbox = { ICON: {}, GICON: {}, t: (key) => key };
 vm.createContext(railSandbox);
 const railBlock = consoleSource.slice(
-  consoleSource.indexOf('  const RAIL_ITEMS ='),
-  consoleSource.indexOf('  // icon lấy từ VIEW_ICON'),
+  consoleSource.indexOf('\tconst RAIL_ITEMS ='),
+  consoleSource.indexOf('\tconst VIEW_META ='),
 );
 vm.runInContext(
   railBlock + '\nglobalThis.groups = railGroups(); globalThis.menu = railMenu();',

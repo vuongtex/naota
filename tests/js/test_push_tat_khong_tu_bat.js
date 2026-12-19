@@ -179,10 +179,10 @@ async function reload() {
 
   check(
     'only a successful bat() clears the off mark',
-    /if \(d\.ok\) nhoTat\(false\);/.test(pushJs),
+    /if \(!reply\.ok\)\s*return [^\n]*\n\s*rememberOff\(false\);/.test(pushJs),
   );
   const offFnStart = pushJs.indexOf('async function tat()');
-  const rememberAt = pushJs.indexOf('nhoTat(true)');
+  const rememberAt = pushJs.indexOf('rememberOff(true)');
   check(
     'tat() remembers before unsubscribing (a failure half-way still will not switch back on)',
     rememberAt > offFnStart &&

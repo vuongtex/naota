@@ -39,14 +39,16 @@ function sliceStudio(startMarker, endMarker) {
 }
 
 // ===== A. Gộp nhóm trùng tên: chạy thật =====
-// Hai đoạn của studio.js, nối bằng định nghĩa NHOM_MD và nhomCua mà đoạn sau cần.
+// Hai đoạn của studio.js, nối bằng định nghĩa DEFAULT_GROUP và groupOf mà đoạn sau cần.
 const groupHelpers = [
-  sliceStudio('  function _spNoAccent(s) {', '  function demNhom(items)'),
-  ' const NHOM_MD = "Chung";',
-  ' const nhomCua = (x) => (x && String(x.group || "").trim()) || NHOM_MD;',
-  sliceStudio('  const _khoaNhom = ', '  const _nhomDangCo = '),
+  sliceStudio('\tfunction foldAccents(text) {', '\tfunction countGroups(items)'),
+  " const DEFAULT_GROUP = 'Chung';",
+  " const groupOf = (x) => (x && String(x.group || '').trim()) || DEFAULT_GROUP;",
+  sliceStudio('\tconst groupMergeKey = ', '\tconst groupsInUse = '),
 ].join('\n');
-const groupKit = new Function(groupHelpers + '\n return { gopNhomSkill, _khoaNhom };')();
+const groupKit = new Function(
+  groupHelpers + '\n return { gopNhomSkill: mergeSkillGroups, _khoaNhom: groupMergeKey };',
+)();
 
 const skills = [
   { slug: 'a1', group: 'AI' },
@@ -99,8 +101,8 @@ check(
 
 // ===== B. Đọc mục "Dùng khi nào" trong SKILL.md: chạy thật =====
 const whenToUse = new Function(
-  sliceStudio('  function phanDungKhiNao(body) {', '  function veChiTiet()') +
-    '\n return phanDungKhiNao;',
+  sliceStudio('\tconst WHEN_HEADING = ', '\tfunction descriptionSectionHtml(') +
+    '\n return whenToUseItems;',
 )();
 const sampleBody = [
   '# Viết email',
@@ -130,7 +132,7 @@ check(
 );
 
 // ===== C. Thẻ skill: một ô CHỌN để xuất và một CÔNG TẮC bật/tắt, hết cảnh hai ô tick =====
-const cardFn = sliceStudio('  function theSkill(s) {', '  function capNhatChonTatCa(');
+const cardFn = sliceStudio('\tconst switchHtml = ', '\tfunction syncSelectAll(');
 check('CANARY: ô tick bật/tắt kiểu cũ (sk2-tog) đã bỏ', studioSrc.indexOf('sk2-tog') === -1);
 check(
   'bật/tắt là công tắc role=switch có aria-checked',
@@ -142,92 +144,100 @@ check(
 );
 check(
   'skill hệ thống: ô chọn bị khoá và có lời giải thích',
-  /s\.system \? " disabled" : ""/.test(cardFn) && cardFn.indexOf('studio.sk_pick_sys') !== -1,
+  /skill\.system \? ' disabled' : ''/.test(cardFn) && cardFn.indexOf('studio.sk_pick_sys') !== -1,
 );
 check(
   'bấm vào thân thẻ thì mở khung chi tiết',
-  /\.sk3-main"\)\.onclick = \(\) => moChiTiet\(s\.slug\)/.test(cardFn),
+  /\.sk3-main'\)\.onclick = \(\) => openDetail\(skill\.slug\)/.test(cardFn),
 );
 check(
   'đổi ô tick thì thanh xuất cập nhật theo',
-  /selBox\.addEventListener\("change", veThanhChon\)/.test(cardFn),
+  /tick\.addEventListener\('change', drawBulkBar\)/.test(cardFn),
 );
 check(
   'mô tả quá trần thì cảnh báo ngay trên thẻ',
-  /_doDai\(s\.description\) > SKILL_DESC_MAX/.test(cardFn),
+  /charCount\(skill\.description\) > SKILL_DESC_MAX/.test(cardFn),
 );
 check("chưa có số liệu thì thẻ không ghi 'chưa thấy dùng'", cardFn.indexOf('studio.unused') === -1);
 
 // ===== D. Bật/tắt không vẽ lại cả trang, nên vẫn ở trang đang xem =====
 const toggleFn = sliceStudio(
-  '  async function toggleSkill(s, enabled) {',
-  '  function capNhatMotThe(s)',
+  '\tasync function toggleSkill(skill, enabled) {',
+  '\tfunction refreshCard(skill)',
 );
 check(
-  'CANARY: bật/tắt không gọi renderSkillUI (vẽ lại cả trang là về trang 1)',
-  toggleFn.indexOf('renderSkillUI(') === -1,
+  'CANARY: bật/tắt không gọi drawSkillPage (vẽ lại cả trang là về trang 1)',
+  toggleFn.indexOf('drawSkillPage(') === -1 && toggleFn.indexOf('drawSkillList(') === -1,
 );
-check('bật/tắt chỉ vẽ lại đúng một thẻ', toggleFn.indexOf('capNhatMotThe(s)') !== -1);
+check('bật/tắt chỉ vẽ lại đúng một thẻ', toggleFn.indexOf('refreshCard(skill)') !== -1);
 check(
   'bật/tắt lỗi thì màn hình giữ trạng thái cũ',
-  /if \(!r \|\| !r\.ok\) \{[\s\S]*?\} else \{\s*s\.enabled = enabled;/.test(toggleFn),
+  /if \(answer && answer\.ok\) \{\s*skill\.enabled = enabled;[\s\S]*?\} else \{\s*alert\(/.test(
+    toggleFn,
+  ),
 );
 check(
   'đổi nhóm, ô tìm hay bộ lọc thì về trang 1',
-  /veLai: \(\) => \{ _skState\.page = 0; renderSkillUI\(\); \}/.test(studioSrc) &&
-    /veDanhSach: \(\) => \{ _skState\.page = 0; renderSkillList\(\); \}/.test(studioSrc),
+  /const firstPageThen = \(draw\) => \(\) => \{\s*skillView\.page = 0;\s*draw\(\);\s*\};/.test(
+    studioSrc,
+  ) &&
+    /redraw: firstPageThen\(drawSkillPage\),\s*redrawList: firstPageThen\(drawSkillList\),/.test(
+      studioSrc,
+    ),
 );
 
 // ===== E. Lọc, sắp xếp, chọn nhiều để xuất =====
 check(
   'lọc theo trạng thái: Tất cả, Đang bật, Đang tắt, Hệ thống',
-  /\["all", "studio\.sk_st_all"\], \["on", "studio\.sk_st_on"\],\s*\["off", "studio\.sk_st_off"\], \["system", "studio\.sk_st_sys"\]/.test(
+  /\['all', 'studio\.sk_st_all'\],\s*\['on', 'studio\.sk_st_on'\],\s*\['off', 'studio\.sk_st_off'\],\s*\['system', 'studio\.sk_st_sys'\]/.test(
     studioSrc,
   ),
 );
 check(
   'sắp xếp theo hay dùng, theo tên, theo đang tắt',
-  /\["used", "studio\.sk_sort_used"\], \["name", "studio\.sk_sort_name"\], \["off", "studio\.sk_sort_off"\]/.test(
+  /\['used', 'studio\.sk_sort_used'\],\s*\['name', 'studio\.sk_sort_name'\],\s*\['off', 'studio\.sk_sort_off'\]/.test(
     studioSrc,
   ),
 );
 check(
   'Chọn tất cả lấy cả danh sách đang lọc, bỏ skill hệ thống',
-  /const ds = _skFiltered\(\)\.filter\(s => !s\.system\)\.map\(s => s\.slug\);/.test(studioSrc),
+  /const slugs = exportableSlugs\(visibleSkills\(\)\);/.test(studioSrc) &&
+    /skills\.filter\(\(skill\) => !skill\.system\)\.map\(\(skill\) => skill\.slug\)/.test(studioSrc),
 );
 check(
   'CANARY: Chọn tất cả chỉ thêm hay bớt phần đang hiện, lựa chọn ở nhóm khác còn nguyên',
-  /ds\.forEach\(sl => \{ if \(du\) _sel\.skill\.delete\(sl\); else _sel\.skill\.add\(sl\); \}\);/.test(
+  /for \(const slug of slugs\) \{\s*if \(allTicked\) picked\.skill\.delete\(slug\);\s*else picked\.skill\.add\(slug\);\s*\}/.test(
     studioSrc,
-  ) && !/chonTatCa\("skill"/.test(studioSrc),
+  ) && !/togglePickAll\(\s*'skill'/.test(studioSrc),
 );
 check(
   'ô Chọn tất cả có trạng thái chọn một phần',
-  /el\.indeterminate = n > 0 && n < ds\.length;/.test(studioSrc),
+  /box\.indeterminate = pickedCount > 0 && pickedCount < exportable\.length;/.test(studioSrc),
 );
 check(
   'thanh xuất dùng chung đường tải gói',
-  /skBulkExport"\)\.onclick = \(\) => taiDaChon\("skill"\)/.test(studioSrc),
+  /skBulkExport'\)\.onclick = \(\) => downloadPicked\('skill'\)/.test(studioSrc),
 );
 check(
   'bật/tắt hàng loạt chạy lần lượt rồi tải lại mà giữ vị trí',
-  /for \(const s of ds\) \{/.test(studioSrc) && /await taiLaiGiuViTri\(\);/.test(studioSrc),
+  /for \(const skill of targets\) \{\s*const answer = await sendToggle/.test(studioSrc) &&
+    /await reloadKeepingPlace\(\);/.test(studioSrc),
 );
 
 // ===== F. Form: đếm tới 1.024 ký tự (chuẩn Agent Skills) và hiện lỗi server, không giấu =====
 check('trần mô tả khai ở đúng một chỗ', /const SKILL_DESC_MAX = 1024;/.test(studioSrc));
 const formFn = sliceStudio(
-  '  async function openSkillForm(slug) {',
-  '  async function deleteSkill(',
+  '\tfunction groupSelectOptions(fileGroup) {',
+  '\tasync function deleteSkill(',
 );
-check('ô mô tả đếm ký tự trong lúc gõ', /desc\.oninput = demMoTa;/.test(formFn));
+check('ô mô tả đếm ký tự trong lúc gõ', /description\.oninput = checkLength;/.test(formFn));
 check(
   'vượt trần thì form chặn lưu luôn',
-  /if \(demMoTa\(\)\) \{ desc\.focus\(\); return; \}/.test(formFn),
+  /if \(checkLength\(\)\) \{\s*description\.focus\(\);\s*return;\s*\}/.test(formFn),
 );
 check(
   'CANARY: lỗi từ server hiện trong form, form không đóng như đã lưu xong',
-  /if \(!r \|\| r\.error \|\| r\.ok === false\) \{\s*baoLoi\(/.test(formFn),
+  /if \(!answer \|\| answer\.error \|\| answer\.ok === false\) \{\s*showError\(/.test(formFn),
 );
 check(
   'nhóm là ô chọn trong các nhóm sẵn có, kèm Nhóm mới',
@@ -235,16 +245,22 @@ check(
 );
 check(
   'nhóm trùng tên trong file được chọn về tên chuẩn',
-  /nhoms\.find\(g => _khoaNhom\(g\) === khoa\)/.test(formFn),
+  /groups\.find\(\(group\) => groupMergeKey\(group\) === key\)/.test(formFn),
 );
 check(
   'có hai tab Soạn và Xem trước',
-  formFn.indexOf('data-tab="preview"') !== -1 && /window\.mdToHtml/.test(formFn),
+  formFn.indexOf("tab('preview', 'studio.sk_tab_preview', false)") !== -1 &&
+    formFn.indexOf('data-tab="${name}"') !== -1 &&
+    /markdownHtml\(source\.value\)/.test(formFn) &&
+    /const markdownHtml = \(text\) =>\s*window\.mdToHtml/.test(studioSrc),
 );
 
 // ===== G. Chữ hiện trên trang có đủ hai thứ tiếng =====
+// Mọi khoá studio.sk_* nằm trong dấu nháy, dù truyền thẳng vào t() hay để trong bảng trước.
 const usedKeys = [
-  ...new Set([...studioSrc.matchAll(/t\("(studio\.sk_[a-z0-9_]+)"/g)].map((found) => found[1])),
+  ...new Set(
+    [...studioSrc.matchAll(/['"](studio\.sk_[a-z0-9_]+)['"]/g)].map((found) => found[1]),
+  ),
 ];
 const missingKeys = usedKeys.filter((key) => !viStrings[key] || !enStrings[key]);
 check(

@@ -51,8 +51,8 @@ check(
 );
 
 // The nested icons being protected are still there, and the illustration is still first.
-const emptyStart = conversationsSource.indexOf(
-  'box.innerHTML = \'<div class="ht-empty">\' + ic("messages-square")',
+const emptyStart = conversationsSource.search(
+  /listEl\.innerHTML =\s*'<div class="ht-empty">' \+\s*ic\('messages-square'\)/,
 );
 check('the empty inbox starts with the illustration as a direct child', emptyStart !== -1);
 const emptyMarkup = conversationsSource.slice(emptyStart, emptyStart + 1200);
@@ -62,7 +62,7 @@ check(
 );
 check(
   'the Add channel button has its own icon',
-  /class="s-btn ht-mo-kenh"[^;]*ic\("plug"\)/.test(emptyMarkup),
+  /class="s-btn ht-mo-kenh"[^;]*ic\('plug'\)/.test(emptyMarkup),
 );
 check(
   'the sentence and its help icon share one centred line',

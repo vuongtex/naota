@@ -42,13 +42,13 @@ const appContains = (text) => appSrc.indexOf(text) !== -1;
 // ===== A. Khung chat chỉ dựng phần đuôi cuộc trò chuyện =====
 check(
   'mở hội thoại cũ có kèm limit, không kéo về cả cuộc',
-  appHas(/\/sessions\/\$\{encodeURIComponent\(id\)\}\?limit=\$\{TIN_MOI_LUOT\}/),
+  appHas(/\/sessions\/\$\{encodeURIComponent\(sessId\)\}\?limit=\$\{MSGS_PER_PAGE\}/),
 );
-check('số tin mỗi lượt là một hằng số', appHas(/const TIN_MOI_LUOT = \d+;/));
+check('số tin mỗi lượt là một hằng số', appHas(/const MSGS_PER_PAGE = \d+;/));
 check(
   'dựng xong vẫn cuộn xuống đáy',
   appHas(
-    /scrollBottom\(true\);\s*\n\s*ghimDay\(ticket\);\s*\n\s*syncActiveUI\(\);\s*\n\s*if \(capNhat\) return;\s*\n\s*notifySessions\("open"\);/,
+    /stickToBottom\(true\);\s*\n\s*pinBottom\(token\);\s*\n\s*syncBusyUi\(\);\s*\n\s*if \(isUpdate\) return;\s*\n\s*announceSessions\('open'\);/,
   ),
 );
 // Đặt scrollTop một lần là chưa đủ: thanh mốc hội thoại chèn vào làm lề phải hiện ra, bong bóng
@@ -56,24 +56,24 @@ check(
 // câu trả lời mới nhất bị cắt. Vì thế phải ghim đáy thêm một quãng ngắn.
 check(
   'ghim đáy qua vài nhịp vẽ, vì khung còn cao lên sau khi mở',
-  appHas(/function ghimDay\(ticket, ms\)/) && appHas(/requestAnimationFrame\(nhip\)/),
+  appHas(/function pinBottom\(token, holdMs\)/) && appHas(/requestAnimationFrame\(beat\)/),
 );
 check(
   'người dùng tự cuộn là nhả ghim ngay',
-  appHas(/addEventListener\("wheel", nhaTay/) && appHas(/addEventListener\("touchmove", nhaTay/),
+  appHas(/addEventListener\('wheel', releaseHold/) && appHas(/addEventListener\('touchmove', releaseHold/),
 );
 check(
   'đổi sang hội thoại khác cũng nhả ghim',
-  appHas(/if \(thoi \|\| ticket !== sessionOpenSeq\)/),
+  appHas(/if \(quit \|\| token !== openCounter\)/),
 );
 // Con trỏ lấy từ tin đầu của khúc đang hiện, tức tin cũ nhất trên màn hình.
 check(
   'nhớ con trỏ (ts, id) của tin cũ nhất đang hiện',
-  appHas(/ts: ds\[0\]\.ts, id: ds\[0\]\.id, con: !!sess\.has_more/),
+  appHas(/ts: list\[0\]\.ts,\s*id: list\[0\]\.id,\s*con: !!session\.has_more/),
 );
 
 // ===== B. Cuộn lên đầu thì tải tiếp =====
-check('có hàm tải khúc tin cũ hơn', appHas(/async function taiTinCu\(\)/));
+check('có hàm tải khúc tin cũ hơn', appHas(/async function loadEarlierMsgs\(\)/));
 check(
   'gọi đường /messages kèm cặp con trỏ',
   appContains('/messages?limit=') && appContains('before_ts=') && appContains('before_id='),
@@ -84,19 +84,19 @@ check(
 );
 check(
   'trình duyệt không có IntersectionObserver thì còn nút bấm tay',
-  appHas(/typeof IntersectionObserver !== "function"/),
+  appHas(/typeof IntersectionObserver !== 'function'/),
 );
 // Bẫy số 1.
 check(
   'có cờ chặn cuộn trong lúc chèn tin cũ',
-  appHas(/let _neoChenCu = null, _dangChenCu = false(, _dangDungLoat = false)?;/),
+  appHas(/let olderAnchor = null,\s*insertingOlder = false(,\s*buildingBatch = false)?;/),
 );
 // Dựng cả cuộc (lúc mở, lúc F5) cũng giữ cuộn, rồi cuộn một lần: một lần layout thay vì mỗi bong
 // bóng một lần.
 check(
   'dựng cả cuộc chat chỉ cuộn một lần ở cuối',
-  appHas(/_dangDungLoat = true;\s*\n\s*try \{ ngoaiAlpine\(\(\) => ds\.forEach\(/) &&
-    appHas(/finally \{ _dangDungLoat = false; \}/),
+  appHas(/buildingBatch = true;\s*\n\s*try \{\s*outsideAlpine\(\(\) =>\s*list\.forEach\(/) &&
+    appHas(/finally \{\s*buildingBatch = false;\s*\}/),
 );
 
 // scrollBottom đi qua chat-scroll.js; khi suspended() báo đang chèn tin cũ thì nó không cuộn.
@@ -127,52 +127,54 @@ insertingOlder = false;
 scroller.toBottom(true);
 check(
   'scrollBottom bỏ qua khi đang chèn tin cũ',
-  appHas(/suspended: \(\) => _dangChenCu( \|\| _dangDungLoat)?,/) &&
-    appHas(/function scrollBottom\(force\) \{ chatScroll\.toBottom\(force\); \}/) &&
+  appHas(/suspended: \(\) => insertingOlder( \|\| buildingBatch)?,/) &&
+    appHas(/function stickToBottom\(forced\) \{\s*scrollCtl\.toBottom\(forced\);\s*\}/) &&
     stayedPut &&
     fakeArea.scrollTop === 2000,
 );
 check(
   'chatAppend chèn trước cái neo nếu có neo',
-  appHas(/chatArea\.insertBefore\(el, _neoChenCu \|\| newMsgBtn\)/),
+  appHas(/chatArea\.insertBefore\(elm, olderAnchor \|\| newMsgButton\)/),
 );
 // Bẫy số 2.
 check(
   'giữ vị trí cuộn tính theo đáy khung, không theo scrollTop',
-  appHas(/const cachDay = chatArea\.scrollHeight - chatArea\.scrollTop;/) &&
-    appHas(/chatArea\.scrollTop = chatArea\.scrollHeight - cachDay;/),
+  appHas(/const distFromBottom = chatArea\.scrollHeight - chatArea\.scrollTop;/) &&
+    appHas(/chatArea\.scrollTop = chatArea\.scrollHeight - distFromBottom;/),
 );
 check(
   'đặt lại vị trí cuộn sau khi dựng lại mồi, không phải trước',
-  appContains('datMoiTinCu();\n    chatArea.scrollTop = chatArea.scrollHeight - cachDay;'),
+  appContains(
+    'showOlderPrompt();\n\t\tchatArea.scrollTop = chatArea.scrollHeight - distFromBottom;',
+  ),
 );
 // Đổi phiên giữa chừng thì khúc tin vừa về thuộc cuộc khác.
 check(
   'khúc tin về muộn sau khi đổi phiên thì bỏ',
-  appHas(/_tinCu !== st \|\| st\.sid !== savedSessionId/),
+  appHas(/oldestMsgEl !== snap \|\| snap\.sid !== activeSid/),
 );
 check(
   'không cho hai lượt tải chồng lên nhau',
-  appHas(/if \(!st \|\| !st\.con \|\| st\.dangTai\) return;/),
+  appHas(/if \(!snap \|\| !snap\.con \|\| snap\.dangTai\) return;/),
 );
 // Bẫy số 3.
-check('chỉ chèn mồi khi còn tin cũ', appHas(/if \(!_tinCu \|\| !_tinCu\.con\) return;/));
-check('mở hội thoại mới thì dọn mồi và con trỏ', appHas(/_tinCu = null; goMoiTinCu\(\);/));
+check('chỉ chèn mồi khi còn tin cũ', appHas(/if \(!oldestMsgEl \|\| !oldestMsgEl\.con\) return;/));
+check('mở hội thoại mới thì dọn mồi và con trỏ', appHas(/oldestMsgEl = null;\s*removeOlderPrompt\(\);/));
 // Neo theo bong bóng đầu tiên, không theo firstChild: đầu khung còn có những thứ dán sẵn (thanh
 // mốc hội thoại) cần đứng đầu, chen lên trước là đẩy chúng khỏi chỗ.
 check(
   'mồi neo vào bong bóng đầu tiên, không phải firstChild',
-  appHas(/function dauKhungChat\(\)/) &&
-    appHas(/return chatArea\.querySelector\("\.msg"\);/) &&
-    !appHas(/dauKhungChat[\s\S]{0,200}chatArea\.firstChild/),
+  appHas(/function chatTop\(\)/) &&
+    appHas(/return chatArea\.querySelector\('\.msg'\);/) &&
+    !appHas(/chatTop[\s\S]{0,200}chatArea\.firstChild/),
 );
 
 // ===== C. Qua được F5 =====
 check(
   'con trỏ tin cũ được lưu vào localStorage',
-  appHas(/tinCu: \(_tinCu && convo\.length <= 200\)/),
+  appHas(/tinCu: oldestMsgEl && chatLog\.length <= 200/),
 );
-check('khôi phục phiên thì dựng lại mồi', appHas(/_tinCu = \(s\.tinCu && savedSessionId\)/));
+check('khôi phục phiên thì dựng lại mồi', appHas(/oldestMsgEl = str\.tinCu && activeSid/));
 
 // ===== D. Chữ hiển thị và CSS =====
 for (const key of ['app.older_load', 'app.older_loading']) {
@@ -189,32 +191,33 @@ check(
   'console.js đưa pager ra cho module khác dùng',
   /window\.NaotaPager = pager;/.test(consoleSrc),
 );
-check('pager nhận cả Node lẫn chuỗi HTML', /if \(ruot && ruot\.nodeType\)/.test(consoleSrc));
+check('pager nhận cả Node lẫn chuỗi HTML', /if \((\w+) && \1\.nodeType\)/.test(consoleSrc));
 check(
   'trang Kỹ năng gọi pager chung, không tự viết bản khác',
-  /window\.NaotaPager\(box, list, SK_MOI_TRANG, veTrang[,)]/.test(studioSrc),
+  /window\.NaotaPager\(holder, shown, SKILLS_PER_PAGE, cardsFor[,)]/.test(studioSrc),
 );
 // Bật/tắt skill ở trang 3 từng nhảy về trang 1 vì pager giữ số trang trong biến cục bộ. Giờ
 // trang Kỹ năng truyền trang đang xem vào và nhận lại mỗi khi lật.
 check(
   'trang Kỹ năng nhớ trang đang xem thông qua pager',
-  /page: _skState\.page, onPage: \(p\) => \{ _skState\.page = p; \}/.test(studioSrc),
+  /page: skillView\.page,\s*onPage: \(page\) => \{\s*skillView\.page = page;\s*\}/.test(studioSrc),
 );
-check('số skill mỗi trang là một hằng số', /const SK_MOI_TRANG = \d+;/.test(studioSrc));
+check('số skill mỗi trang là một hằng số', /const SKILLS_PER_PAGE = \d+;/.test(studioSrc));
 check(
   'thẻ skill là hàm riêng để trang nào cũng dựng lại được',
-  /function theSkill\(s\) \{/.test(studioSrc) &&
-    /phan\.forEach\(s => fr\.appendChild\(theSkill\(s\)\)\)/.test(studioSrc),
+  /function skillCard\(skill\) \{/.test(studioSrc) &&
+    /for \(const skill of slice\) fragment\.appendChild\(skillCard\(skill\)\)/.test(studioSrc),
 );
 // Chọn tất cả phải lấy cả danh sách đang lọc chứ không chỉ trang đang hiện. Bài học đã ghi ở
 // test_chon_skill_va_phan_trang.js: lọc xong mà đọc trạng thái từ DOM là mất tick.
 check(
   'Chọn tất cả vẫn lấy cả danh sách đang lọc, không chỉ trang đang hiện',
-  /_skFiltered\(\)\.filter\(s => !s\.system\)\.map\(s => s\.slug\)/.test(studioSrc),
+  /const slugs = exportableSlugs\(visibleSkills\(\)\);/.test(studioSrc) &&
+    /skills\.filter\(\(skill\) => !skill\.system\)\.map\(\(skill\) => skill\.slug\)/.test(studioSrc),
 );
 check(
   'lật trang thì tick được lấy lại từ Set',
-  /el\.checked = _sel\[kind\]\.has\(slug\);/.test(studioSrc),
+  /box\.checked = picked\[kind\]\.has\(slug\);/.test(studioSrc),
 );
 check(
   'hàng phân trang trong danh sách skill căn giữa',

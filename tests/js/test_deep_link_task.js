@@ -26,11 +26,13 @@ function check(label, passed, detail) {
   if (!passed) failed.push(label);
 }
 
-// Cuts one two-space-indented function out of a dashboard file, up to its closing brace.
+// Cuts one function out of a dashboard file, up to the closing brace that sits at the same
+// indent as its head (tabs or spaces).
 function sliceFunction(source, header) {
   const begin = source.indexOf(header);
   if (begin < 0) return '';
-  return source.slice(begin, source.indexOf('\n  }\n', begin) + 4);
+  const indent = header.match(/^\s*/)[0];
+  return source.slice(begin, source.indexOf('\n' + indent + '}\n', begin) + indent.length + 3);
 }
 
 // Evaluates `code` in a fresh context built from `globals`, then exposes the named functions.
@@ -44,7 +46,7 @@ function evaluate(globals, code, names) {
 const sameLog = (log, expected) => JSON.stringify(log) === JSON.stringify(expected);
 
 function checkHashParsing() {
-  const body = sliceFunction(consoleSource, '  function deepLinkTask(hash) {');
+  const body = sliceFunction(consoleSource, '\tfunction deepLinkTask(');
   check('console.js has deepLinkTask', !!body);
   const parse = evaluate({}, body, ['deepLinkTask']).deepLinkTask;
   check(
@@ -72,8 +74,8 @@ function checkHashParsing() {
 
 function checkRouting(parseTask) {
   const afterBoot = consoleSource.slice(consoleSource.indexOf('function boot()'));
-  const from = afterBoot.indexOf('    let deepHashDone = null;');
-  const body = afterBoot.slice(from, afterBoot.indexOf('\n    };\n', from) + 7);
+  const from = afterBoot.indexOf('\t\tlet deepHashDone = null;');
+  const body = afterBoot.slice(from, afterBoot.indexOf('\n\t\t};\n', from) + 5);
   const actions = [];
   const sandbox = evaluate(
     {
@@ -109,7 +111,7 @@ function checkRouting(parseTask) {
 }
 
 async function checkOpenTaskLink() {
-  const body = sliceFunction(consoleSource, '  async function openTaskLink(id) {');
+  const body = sliceFunction(consoleSource, '\tasync function openTaskLink(');
   check('console.js has openTaskLink', !!body);
   const withPage = (tasksPage) => {
     const log = [];
@@ -161,36 +163,41 @@ async function checkOpenTaskLink() {
 }
 
 async function checkOpenItem() {
-  const openItemBody = sliceFunction(tasksSource, '  async function openItem(id) {');
-  const showBody = (/ {2}function show\(ref\) \{[^\n]*\}\n/.exec(tasksSource) || [''])[0];
+  // tasks.js names them openById and showJob, and exports them as openItem and show.
+  const openItemBody = sliceFunction(tasksSource, '\tasync function openById(id) {');
+  const showBody = sliceFunction(tasksSource, '\tfunction showJob(ref) {');
   check(
     'tasks.js has openItem, and show() goes through it',
-    !!openItemBody && /openItem\("k:"/.test(showBody),
+    !!openItemBody && /return openById\(`k:/.test(showBody),
   );
   check(
     'tasks.js exports openItem',
-    /window\.NaotaTasks = \{[^\n]*openItem: openItem/.test(tasksSource),
+    /window\.NaotaTasks = \{[^}]*openItem: openById,/.test(tasksSource) &&
+      /window\.NaotaTasks = \{[^}]*show: showJob,/.test(tasksSource),
   );
 
-  // knownIds is what find() can see now; idsAfterReload appear once load() has run.
+  // knownIds is what findItem() can see now; idsAfterReload appear once refreshData() has run.
   const tasksPage = (state, knownIds, idsAfterReload = []) => {
     const log = [];
     const page = {
-      S: state,
+      state,
       log,
-      setTab: (tab) => {
+      switchTab: (tab) => {
         log.push('tab:' + tab);
-        page.S.tab = tab;
-        if (tab === 'me') page.S.sheet = { kind: 'morning' };
+        page.state.tab = tab;
+        if (tab === 'me') page.state.sheet = { kind: 'morning' };
       },
-      find: (id) => (knownIds.includes(id) ? { id } : null),
-      load: async () => {
+      findItem: (id) => (knownIds.includes(id) ? { id } : null),
+      refreshData: async () => {
         log.push('load');
         knownIds.push(...idsAfterReload);
       },
-      openDetail: (id) => log.push('detail:' + id),
+      showDetail: (id) => log.push('detail:' + id),
     };
-    return evaluate(page, showBody + openItemBody, ['openItem', 'show']);
+    evaluate(page, showBody + openItemBody, ['openById', 'showJob']);
+    page.openItem = page.openById;
+    page.show = page.showJob;
+    return page;
   };
 
   let page = tasksPage({ ai: {}, tab: 'ai' }, ['m:t1']);
@@ -200,7 +207,7 @@ async function checkOpenItem() {
     opened === true && sameLog(page.log, ['tab:me', 'detail:m:t1']),
     page.log,
   );
-  check('the morning sheet does not cover the opened task', page.S.sheet === null);
+  check('the morning sheet does not cover the opened task', page.state.sheet === null);
 
   page = tasksPage({ ai: {}, tab: 'me' }, ['r:r1']);
   opened = await page.openItem('r:r1');

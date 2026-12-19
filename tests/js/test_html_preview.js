@@ -63,13 +63,15 @@ runCase('the preview frame never runs with the Naota origin', () => {
 
 runCase('both file viewers start an .html file on the preview', () => {
   const fileEditor = dashboardFile('file-editor.js');
-  assert.ok(fileEditor.includes('NaotaHtmlPreview.isHtmlPath(ceil)) renderHtmlEditor(b, ceil, d)'));
+  assert.ok(
+    /NaotaHtmlPreview\.isHtmlPath\((\w+)\)\)\s*renderHtmlEditor\(\w+, \1, \w+\)/.test(fileEditor),
+  );
   assert.ok(fileEditor.includes('<div class="jvfe-html mode-preview">'));
   const consoleSource = dashboardFile('console.js');
   assert.ok(
-    consoleSource.includes('NaotaHtmlPreview.isHtmlPath(rel)) _neHtmlTabs(body, actions, ta, rel)'),
+    /NaotaHtmlPreview\.isHtmlPath\(rel\)\)\s*_neHtmlTabs\(\w+, \w+, ta, rel\)/.test(consoleSource),
   );
-  assert.ok(consoleSource.includes('body.className = "ne-body mode-preview"'));
+  assert.ok(/\w+\.className = ['"]ne-body mode-preview['"]/.test(consoleSource));
 });
 
 runCase('html-preview.js is loaded before both viewers', () => {

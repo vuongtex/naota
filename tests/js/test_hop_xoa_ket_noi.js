@@ -32,7 +32,7 @@ function check(label, passed, detail) {
 }
 
 // Chỉ soi bên trong openPurgeModal, không quét cả console.js.
-const purgeFn = (consoleJs.match(/async function openPurgeModal\([\s\S]*?\n  \}\n/) || [''])[0];
+const purgeFn = (consoleJs.match(/async function openPurgeModal\([\s\S]*?\n\t\}\n/) || [''])[0];
 
 // Bản đã bỏ dòng chú thích. Chú thích trong hàm có nhắc tên lớp cũ để giải thích lý do bỏ, nên
 // các phép canary phải soi bản này, không thì chính câu giải thích làm canary đỏ.
@@ -43,13 +43,13 @@ const purgeCode = purgeFn
 
 function checkPkmShell() {
   check('tìm thấy thân openPurgeModal', purgeFn.length > 500, purgeFn.length);
-  check('connModal có tham số pkm', /function connModal\(html, maxw, pkm\)/.test(consoleJs));
-  const overlayClass = /"mp-overlay open" \+ \(pkm \? " pkm-lop" : ""\)/.test(consoleJs);
-  const boxClass = /'<div class="mp-box' \+ \(pkm \? " pkm" : ""\)/.test(consoleJs);
+  check('connModal có tham số pkm', /function connModal\(markup, maxw, pickerModal\)/.test(consoleJs));
+  const overlayClass = /'mp-overlay open' \+ \(pickerModal \? ' pkm-lop' : ''\)/.test(consoleJs);
+  const boxClass = /'<div class="mp-box' \+\s*\(pickerModal \? ' pkm' : ''\)/.test(consoleJs);
   check('lớp phủ và hộp cùng nhận lớp pkm', overlayClass && boxClass);
   check(
     'hộp xoá kết nối được mở với pkm bật',
-    /, 560, true\)|, 0, true\)/.test(purgeFn),
+    /,\s*560,\s*true,?\s*\)|,\s*0,\s*true,?\s*\)/.test(purgeFn),
     purgeFn.slice(0, 400),
   );
   const headPatterns = [/class="pkm-dau"/, /class="pkm-ico"/, /class="pkm-phu"/];
@@ -80,11 +80,11 @@ function checkOldLayoutGone() {
 function checkFooter() {
   check(
     'chân hộp gắn vào .mp-box, không nằm trong phần cuộn',
-    /function pgChan\(hop, html\)[\s\S]{0,400}hop\.appendChild\(el\)/.test(consoleJs),
+    /function pgChan\(box, markup\)[\s\S]{0,400}box\.appendChild\(node\)/.test(consoleJs),
   );
   check(
     'gọi pgChan nhiều lần vẫn chỉ có một chân',
-    /function pgChan\([\s\S]{0,300}querySelector\("\.pkm-chan"\)[\s\S]{0,60}remove\(\)/.test(
+    /function pgChan\([\s\S]{0,300}querySelector\('\.pkm-chan'\)[\s\S]{0,60}remove\(\)/.test(
       consoleJs,
     ),
   );
@@ -92,10 +92,10 @@ function checkFooter() {
   // phải bấm Esc.
   check(
     'đường cụt cũng có nút đóng',
-    /function cut\(mau, chu\)[\s\S]{0,400}pgChan\(hop,/.test(purgeFn),
+    /function cut\(tone, text\)[\s\S]{0,400}pgChan\(\s*hop,/.test(purgeFn),
   );
-  const redExit = /cut\("do",/.test(purgeFn);
-  const yellowExit = /cut\("vang",/.test(purgeFn);
+  const redExit = /cut\('do',/.test(purgeFn);
+  const yellowExit = /cut\('vang',/.test(purgeFn);
   check('cả hai đường cụt đỏ và vàng đều gọi cut', redExit && yellowExit);
 }
 
@@ -104,7 +104,7 @@ function checkAuditToggle() {
   check('CANARY: không còn ô checkbox trần', !/type="checkbox"/.test(purgeCode));
   check(
     'giá trị gửi đi lấy từ aria-pressed',
-    /purge_audit: !!\(gat && gat\.getAttribute\("aria-pressed"\) === "true"\)/.test(purgeFn),
+    /purge_audit: !!\(gat && gat\.getAttribute\('aria-pressed'\) === 'true'\)/.test(purgeFn),
   );
   const auditNote = viDict['cs.cn_pg_audit_note'];
   check(
@@ -117,7 +117,7 @@ function checkAuditToggle() {
 function checkOutsideClick() {
   check(
     'bấm đúng lớp phủ thì hộp đóng',
-    /m\.onclick = pkm \? \(e\) => \{ if \(e\.target === m\) closeConnModal\(\); \} : null;/.test(
+    /modal\.onclick = pickerModal\s*\?\s*\(ev\) => \{\s*if \(ev\.target === modal\) closeConnModal\(\);\s*\}\s*:\s*null;/.test(
       consoleJs,
     ),
   );
@@ -125,15 +125,15 @@ function checkOutsideClick() {
   // mất chữ đang dán thì còn khó chịu hơn phải bấm nút X.
   check(
     'hộp thường bấm ra nền KHÔNG đóng (giữ khoá API đang dán)',
-    /m\.onclick = pkm \?/.test(consoleJs) && /: null;/.test(consoleJs),
+    /modal\.onclick = pickerModal\s*\?/.test(consoleJs) && /: null;/.test(consoleJs),
   );
   check(
     'closeConnModal gỡ tay bắt onclick',
-    /function closeConnModal\(\)[\s\S]{0,500}m\.onclick = null;/.test(consoleJs),
+    /function closeConnModal\(\)[\s\S]{0,500}modal\.onclick = null;/.test(consoleJs),
   );
   // Bề ngang hộp pkm do CSS lo, kể cả dạng tờ trượt trên điện thoại. Style nội tuyến thắng media
   // query nên nếu nhét max-width vào thì trên điện thoại hộp vẫn rộng như máy tính.
-  check('pkm không kèm max-width nội tuyến', /\(pkm \? '"' : '" style="max-width:/.test(consoleJs));
+  check('pkm không kèm max-width nội tuyến', /\(pickerModal \? '"' : '" style="max-width:/.test(consoleJs));
 }
 
 function checkAddedPieces() {
@@ -141,7 +141,7 @@ function checkAddedPieces() {
   check('CSS có lớp chữ mờ .pkm-nhe', /\.pkm-nhe \{/.test(consoleCss));
   check(
     'pgPhu ghép tên kết nối với tên dịch vụ, thân hộp không nhắc lại',
-    /function pgPhu\(ten, dichVu\)/.test(consoleJs) && !/pkm-mota/.test(purgeFn),
+    /function pgPhu\(label, dichVu\)/.test(consoleJs) && !/pkm-mota/.test(purgeFn),
   );
   for (const key of ['cs.cn_pg_warn_head']) {
     check('khoá ' + key + ' có trong cả vi lẫn en', !!viDict[key] && !!enDict[key]);

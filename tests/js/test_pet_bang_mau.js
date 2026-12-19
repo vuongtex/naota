@@ -60,10 +60,10 @@ const darkMain = (palette) => toHsl(palette.moon[0]);
 // ---- The palette table, parsed straight out of pet.js ----
 const paletteBlock = petSource.slice(
   petSource.indexOf('var PALETTES = {'),
-  petSource.indexOf('// Cỡ pet.'),
+  petSource.indexOf('// END OF CATALOGUE'),
 );
 const paletteLine =
-  /(\w+):\s*\{ key: "pet\.color\.(\w+)",\s*sun: \["(#\w{6})", "(#\w{6})", "(#\w{6})"\], moon: \["(#\w{6})", "(#\w{6})", "(#\w{6})"\] \}/g;
+  /(\w+): tones\(\s*'pet\.color\.(\w+)',\s*'(#\w{6}) (#\w{6}) (#\w{6})',\s*'(#\w{6}) (#\w{6}) (#\w{6})',?\s*\)/g;
 const palettes = Array.from(paletteBlock.matchAll(paletteLine), (found) => ({
   name: found[1],
   key: found[2],
@@ -158,10 +158,10 @@ check(
 );
 
 // ---- 5. Eye colours ----
-const eyeTail = petSource.slice(petSource.indexOf('var MAU_MAT = {'));
+const eyeTail = petSource.slice(petSource.indexOf('const EYE_COLORS = {'));
 const eyeBlock = eyeTail.slice(0, eyeTail.indexOf('};'));
 const eyeColours = Array.from(
-  eyeBlock.matchAll(/(\w+):\s*\{ key: "(pet\.eye\.\w+)",\s*mau: "(#\w{6})" \}/g),
+  eyeBlock.matchAll(/(\w+):\s*\{ key: '(pet\.eye\.\w+)',\s*mau: '(#\w{6})' \}/g),
   (found) => ({ name: found[1], hex: found[3], key: found[2] }),
 );
 const eyeNames = eyeColours.map((eye) => eye.name).join(',');
@@ -174,7 +174,9 @@ check(
 check('màu mắt có sẵn là đúng đen và trắng', eyeNames === 'den,trang', eyeNames);
 check(
   'có ô màu mắt tự chọn',
-  /oTuChon\("eye"/.test(petSource) && /data-pet-eye-color-hex/.test(petSource),
+  /customSwatch\(\s*'eye'/.test(petSource) &&
+    /hexField\('eye'/.test(petSource) &&
+    /\$\{colorAttr\(kind\)\}-hex/.test(petSource),
 );
 // A pupil must stay visible on the palest body, so light eye colours fail (white is deliberate).
 const paleEyes = eyeColours.filter(
@@ -191,9 +193,10 @@ check(
 // UI has to look it up through the colour's own key, as the body palette rows already do.
 check(
   'nhãn màu mắt tra qua khoá của màu, không viết cứng và không ghép chuỗi',
-  /t\(\(MAU_MAT\[v\.eye\] \|\| MAU_MAT\.den\)\.key\)/.test(petSource) &&
-    /t\(MAU_MAT\[k\]\.key\)/.test(petSource) &&
-    !/t\("pet\.eye\." \+/.test(consoleSource + petSource),
+  /tr\(\(EYE_COLORS\[look\.eye\] \|\| EYE_COLORS\.den\)\.key\)/.test(petSource) &&
+    /tr\(EYE_COLORS\[name\]\.key\)/.test(petSource) &&
+    !/t\("pet\.eye\." \+/.test(consoleSource) &&
+    !/tr?\(['"]pet\.eye\.['"] \+/.test(petSource),
 );
 const neededKeys = [
   ...palettes.map((palette) => 'pet.color.' + palette.name),

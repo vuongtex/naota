@@ -34,12 +34,12 @@ const gatewaySheet = consoleSource.slice(
 );
 
 runCase('the gateway sheet has a model box and sends its value', () => {
-  assert.ok(/f: "models"/.test(gatewaySheet), 'no models field in museGwSheet');
+  assert.ok(/f: ['"]models['"]/.test(gatewaySheet), 'no models field in museGwSheet');
   assert.ok(
-    gatewaySheet.includes('cardOf("muse").muse_models'),
+    /cardOf\(['"]muse['"]\)\.muse_models/.test(gatewaySheet),
     'box not filled from the saved names',
   );
-  assert.ok(/models: v\("models"\)/.test(gatewaySheet), 'gateway save does not send models');
+  assert.ok(/models: read\(['"]models['"]\)/.test(gatewaySheet), 'gateway save does not send models');
 });
 
 runCase('saving asks for the model list again so the names appear at once', () => {

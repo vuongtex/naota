@@ -24,12 +24,9 @@ function extractFunction(source, fnName) {
 
 // The code between the brain-change watcher and the realtime graph section.
 function brainWatcherBlock(source) {
-  const anchor = 'let _lastBrain = currentBrainPath();';
+  const anchor = 'let prevBrainPath = currentBrainPath();';
   const from = source.indexOf(anchor);
-  const until = source.indexOf(
-    '\n// ============================================\n// Realtime graph watch',
-    from,
-  );
+  const until = source.indexOf('\n// == Realtime graph watch', from);
   return source.slice(from, until);
 }
 
@@ -46,14 +43,14 @@ function brainWatcherBlock(source) {
   let activeBrain = 'brain';
   let changeHandler;
   const sandbox = vm.createContext({
-    SESSION_KEY: 'naota.session.v1',
+    LAST_SESSION_KEY: 'naota.session.v1',
     localStorage: {
       getItem: (key) => (key === 'naota.session.v1' ? storedSession : null),
       setItem() {},
     },
-    convo: [],
-    savedSessionId: null,
-    _tinCu: null,
+    chatLog: [],
+    activeSid: null,
+    oldestMsgEl: null,
     window: { NaotaResume: null },
     currentBrainPath: () => activeBrain,
     graphSource: {
@@ -62,24 +59,24 @@ function brainWatcherBlock(source) {
         if (eventName === 'change') changeHandler = handler;
       },
     },
-    resetChatView() {
+    clearChatView() {
       calls.reset++;
     },
-    openStoredSession() {
+    loadSession() {
       calls.open++;
     },
-    datMoiTinCu() {},
-    notifySessions() {},
-    syncActiveUI() {},
-    capNhatManChinh() {},
-    tatRanhTay() {},
-    _trangGiuKhungChat: () => false,
+    showOlderPrompt() {},
+    announceSessions() {},
+    syncBusyUi() {},
+    refreshMainPane() {},
+    stopHandsFree() {},
+    pageKeepsChat: () => false,
   });
-  const script = brainWatcherBlock(appSource) + '\n' + extractFunction(appSource, 'restoreSession');
+  const script = brainWatcherBlock(appSource) + '\n' + extractFunction(appSource, 'reloadSession');
   vm.runInContext(script, sandbox);
 
-  sandbox.restoreSession();
-  assert.equal(sandbox.savedSessionId, 'last-viewed');
+  sandbox.reloadSession();
+  assert.equal(sandbox.activeSid, 'last-viewed');
 
   // The brain list lands and selects the brain the restored chat came from.
   activeBrain = 'vault/other';
@@ -87,7 +84,7 @@ function brainWatcherBlock(source) {
   changeHandler();
   assert.equal(calls.reset, 0, 'late brain restoration erased the last viewed chat');
   assert.equal(calls.open, 0, 'last viewed chat was already restored locally');
-  assert.equal(sandbox.savedSessionId, 'last-viewed');
+  assert.equal(sandbox.activeSid, 'last-viewed');
 
   // A genuine switch by the user still has to clear the previous brain's chat.
   activeBrain = 'brain';
@@ -98,11 +95,26 @@ function brainWatcherBlock(source) {
 
 // Labels built in JS before vi.json has loaded need a data-i18n hook so that
 // applyDom() can translate them once the dictionary arrives.
+// The two side tabs come from one builder: its button carries the hook, and each call
+// passes its own key.
+assert.ok(
+  sessionsSource.includes("tab('chat', 'message-circle', 'sess.tab_chat')") &&
+    sessionsSource.includes("tab('files', 'folder-tree', 'sess.tab_files')"),
+  'both side tabs are built with their label key',
+);
+// The search box takes its placeholder key from phKey, set just before it.
+assert.ok(
+  /const phKey = compact \? 'sess\.search_ph_kenh' : 'sess\.search_ph';/.test(sessionsSource),
+  'the search placeholder key is chosen per column',
+);
 const lateLabels = [
-  { source: sessionsSource, marker: 'class="cside-tab" data-tab="chat"', key: 'sess.tab_chat' },
-  { source: sessionsSource, marker: 'class="cside-tab" data-tab="files"', key: 'sess.tab_files' },
+  {
+    source: sessionsSource,
+    marker: 'class="cside-tab" data-tab="${key}"',
+    key: 'data-i18n="${labelKey}"',
+  },
   { source: sessionsSource, marker: 'class="cside-new"', key: 'sess.new_chat' },
-  { source: sessionsSource, marker: 'class="cside-search"', key: 'sess.search_ph' },
+  { source: sessionsSource, marker: 'class="cside-search"', key: 'data-i18n-ph="${phKey}"' },
   { source: consoleSource, marker: 'class="cp-ico-btn cp-min"', key: 'cs.cp_min' },
 ];
 for (const { source, marker, key } of lateLabels) {

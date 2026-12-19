@@ -265,24 +265,34 @@ for (const [where, source] of Object.entries(micSources)) {
   );
   check(
     where + ' mic: passes the recent chat messages as context',
-    /context: (dictContext|chatContext)/.test(source) && /recentMessages\(/.test(source),
+    /context: (dictContext|chatContext|dictationContext)/.test(source) &&
+      /recentMessages\(/.test(source),
   );
   check(
     where + ' mic: live box writing on computers only, final text never early',
-    /var live = !\(D\.isPhoneUA && D\.isPhoneUA\(\)\);/.test(source) &&
-      /!final && live|final \|\| !live/.test(source),
+    /var (live|liveEl|liveMode|writesLive) = !\((D|DOCS|DICTATE|dictate|engine)\.isPhoneUA && \2\.isPhoneUA\(\)\);/.test(
+      source,
+    ) &&
+      /!final && live|final \|\| !live|finalText \|\|\s*!liveEl|isFinal \|\| !liveMode|writesLive && !final/.test(
+        source,
+      ),
   );
 }
-const teamsFinalAt = teamsSource.indexOf('inp0.value = D.joinText(S.dictBase, heard)');
+const teamsFinalAt = teamsSource.indexOf(
+  'field0.value = DICTATE.joinText(state.dictBase, wasHeard)',
+);
 check(
   'team chat mic: final words land at idle, ahead of the Send-while-recording send',
-  teamsFinalAt !== -1 && teamsFinalAt < teamsSource.indexOf('if (sendNow) { send(); return; }'),
+  teamsFinalAt !== -1 &&
+    teamsFinalAt < teamsSource.search(/if \(sendImmediately\) \{\s*sendFn\(\);\s*return;\s*\}/),
 );
-const chatbotFinalAt = chatbotSource.indexOf('if (box && heard) {');
+const chatbotFinalAt = chatbotSource.indexOf('if (area && heardText) {');
+const chatbotSendAt = chatbotSource.search(
+  /if \(sendAfter\) \{\s*sendReply\(_conv\);\s*return;\s*\}/,
+);
 check(
   'Chatbot mic: final words land at idle, ahead of the Send-while-recording send',
-  chatbotFinalAt !== -1 &&
-    chatbotFinalAt < chatbotSource.indexOf('if (send) { gui(_conv); return; }'),
+  chatbotFinalAt !== -1 && chatbotSendAt !== -1 && chatbotFinalAt < chatbotSendAt,
 );
 
 if (failed.length) {

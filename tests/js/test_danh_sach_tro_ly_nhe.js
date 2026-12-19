@@ -31,32 +31,37 @@ function check(label, passed) {
 // workspace.js also asks for Naota Core first (system=1).
 check(
   'workspace.js (Partners left column) sends prompt=0',
-  /api\("\/agents\?brain=" \+ b \+ "&prompt=0&system=1"\)/.test(workspaceSource),
+  /getJson\('\/agents\?brain=' \+ brainParam \+ '&prompt=0&system=1'\)/.test(workspaceSource),
 );
 check(
   'studio.js loadAgents (card grid) sends prompt=0',
-  /\/agents\?brain=\$\{encodeURIComponent\(brain\(\)\)\}&prompt=0`\);\s*\n\s*_agState\.agents/.test(
-    studioSource,
-  ),
+  /\/agents\?\$\{brainQuery\(\)\}&prompt=0`\);\s*\n\s*agentView\.agents/.test(studioSource),
 );
 check(
   'studio.js editWorkflow (per-step agent picker) sends prompt=0',
-  /\/agents\?brain=\$\{encodeURIComponent\(brain\(\)\)\}&prompt=0`\);\s*\n\s*agentsCache/.test(
+  /\/agents\?\$\{brainQuery\(\)\}&prompt=0`\);\s*\n\s*const agents = listing\.agents/.test(
     studioSource,
   ),
 );
 check(
   'chatbots.js (bot agent picker) sends prompt=0',
-  /"\/agents\?brain=" \+ encodeURIComponent\(br \|\| "brain"\) \+ "&prompt=0"/.test(chatbotsSource),
+  /'\/agents\?brain=' \+ encodeURIComponent\(brainPath \|\| 'brain'\) \+ '&prompt=0'/.test(
+    chatbotsSource,
+  ),
 );
 
 // CANARY: any /agents list call that forgets prompt=0 pulls the 366 KB back in. Look at the
 // whole call line rather than stopping at the closing quote: workspace and chatbots build the
 // URL with +, so "&prompt=0" sits in a later piece and a quote cut would flag them wrongly.
-const LIST_URL = '/agents?brain=';
+// studio.js builds the brain part with brainQuery(), so `/agents?${` is a list call too.
+const LIST_URLS = ['/agents?brain=', '/agents?${'];
+function nextListCall(source, from) {
+  const hits = LIST_URLS.map((url) => source.indexOf(url, from)).filter((n) => n !== -1);
+  return hits.length ? Math.min(...hits) : -1;
+}
 function callsMissingLightFlag(fileName, source) {
   const offenders = [];
-  for (let at = source.indexOf(LIST_URL); at !== -1; at = source.indexOf(LIST_URL, at + 1)) {
+  for (let at = nextListCall(source, 0); at !== -1; at = nextListCall(source, at + 1)) {
     const callLine = source.slice(at, at + 160).split('\n')[0];
     // `/resonance/agents?brain=` is a different endpoint (team chat resonance state) that never
     // includes system prompts.
@@ -78,46 +83,53 @@ check(
 );
 
 // ---- The editor loads the prompt itself, and on failure the form stays closed
-const fetchStart = studioSource.indexOf('async function layAgentDay(');
-const fetchSource = studioSource.slice(fetchStart, studioSource.indexOf('\n  }', fetchStart));
-check('layAgentDay() exists', fetchStart !== -1);
+const fetchStart = studioSource.indexOf('async function fetchFullAgent(');
+const fetchSource = studioSource.slice(fetchStart, studioSource.indexOf('\n\t}', fetchStart));
+check('fetchFullAgent() exists', fetchStart !== -1);
 check(
-  'layAgentDay calls /agents/get with the slug and the brain',
-  /\/agents\/get\?slug=\$\{encodeURIComponent\(a\.slug\)\}&brain=\$\{encodeURIComponent\(brain\(\)\)\}/.test(
-    fetchSource,
-  ),
+  'fetchFullAgent calls /agents/get with the slug and the brain',
+  /\/agents\/get\?slug=\$\{encodeURIComponent\(agent\.slug\)\}&\$\{brainQuery\(\)\}/.test(fetchSource) &&
+    /const brainQuery = \(\) => `brain=\$\{encodeURIComponent\(currentBrain\(\)\)\}`;/.test(studioSource),
 );
 check(
   'a new assistant (no slug yet) makes no network call',
-  /if \(!a \|\| !a\.slug\) return null;/.test(fetchSource),
+  /if \(!agent \|\| !agent\.slug\) return null;/.test(fetchSource),
 );
 check(
   'a caller already holding the full record gets it back without a refetch',
-  /if \(typeof a\.prompt === "string"\) return a;/.test(fetchSource),
+  /if \(typeof agent\.prompt === 'string'\) return agent;/.test(fetchSource),
 );
 check(
   'CANARY: failure returns false, never an empty string (that is how prompts get lost)',
   /return false;/.test(fetchSource) &&
-    fetchSource.indexOf('prompt: ""') === -1 &&
+    fetchSource.indexOf("prompt: ''") === -1 &&
+    fetchSource.indexOf("|| ''") === -1 &&
     fetchSource.indexOf('|| ""') === -1,
 );
 
 const editStart = studioSource.indexOf('async function editAgent(');
-const editSource = studioSource.slice(editStart, studioSource.indexOf('\n  function ', editStart));
+const editSource = studioSource.slice(editStart, studioSource.indexOf('\n\tfunction ', editStart));
+// The load-error screen (message and retry button) lives in its own helper just above.
+const loadErrorSource = studioSource.slice(studioSource.indexOf('function showLoadError('), editStart);
 check(
   'editAgent loads form data and prompt IN PARALLEL (no extra network round trip)',
-  /Promise\.all\(\[duLieuForm\(\), layAgentDay\(a\)\]\)/.test(editSource),
+  /Promise\.all\(\[loadFormSources\(\), fetchFullAgent\(agent\)\]\)/.test(editSource),
 );
-const failureBranch = editSource.slice(
-  editSource.indexOf('if (day === false) {'),
-  editSource.indexOf('if (day) a = day;'),
-);
+const failureAt = editSource.indexOf('if (full === false) {');
+const useFullAt = editSource.indexOf('if (full) agent = full;');
 check(
   'CANARY: a failed fetch stops before the form is built',
-  /if \(day === false\) \{/.test(editSource) && failureBranch.indexOf('return;') !== -1,
+  /if \(full === false\) \{\s*showLoadError\(agent, settings, showModal\);\s*return;\s*\}/.test(
+    editSource,
+  ) &&
+    failureAt < useFullAt &&
+    useFullAt < editSource.indexOf('agentFormHtml('),
 );
-check('a retry button keeps the user from getting stuck', /editAgent\(a, opts\)/.test(editSource));
-check('the form is built from the full record', /if \(day\) a = day;/.test(editSource));
+check(
+  'a retry button keeps the user from getting stuck',
+  /#agRetry'\)\.onclick = \(\) => editAgent\(agent, options\)/.test(loadErrorSource),
+);
+check('the form is built from the full record', /if \(full\) agent = full;/.test(editSource));
 
 // ---- The error text comes from the dictionary in both languages
 check(
@@ -126,7 +138,7 @@ check(
 );
 check(
   'editAgent uses that key instead of hard-coded text',
-  /t\("studio\.ag_load_err"\)/.test(editSource),
+  /t\('studio\.ag_load_err'\)/.test(loadErrorSource),
 );
 
 console.log();

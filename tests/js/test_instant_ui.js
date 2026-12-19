@@ -97,25 +97,25 @@ function extractConstAsVar(name) {
 }
 
 const APP_CONSTANTS = [
-  '_PHIEN_CACHE_MAX',
-  '_PHIEN_CACHE_TTL',
-  '_PREFETCH_TUOI',
-  '_WARM_MAX',
-  '_WARM_FRESH_MS',
-  '_phienCache',
-  '_phienDangTai',
+  'SESSION_CACHE_LIMIT',
+  'SESSION_CACHE_AGE',
+  'PREFETCH_FRESH_MS',
+  'WARM_LIMIT',
+  'WARM_FRESH_FOR',
+  'sessionCache',
+  'sessionLoads',
 ];
 
 const APP_FUNCTIONS = [
-  '_urlPhien',
-  '_ghiCachePhien',
-  '_docCachePhien',
-  '_vanTayPhien',
-  '_taiPhien',
-  'prefetchSession',
+  'sessionUrl',
+  'writeSessionCache',
+  'readSessionCache',
+  'sessionFingerprint',
+  'fetchSession',
+  'warmSession',
   'prefetchMany',
-  '_quenPhienNeuDoi',
-  'openStoredSession',
+  'forgetSessionIfChanged',
+  'loadSession',
 ];
 
 // Fake /sessions/<id> endpoint: records which chat was asked for and answers after 5 ms with a
@@ -134,14 +134,15 @@ function makeSessionFetch(log) {
 function buildAppSandbox(overrides) {
   const log = { requested: [], painted: [], serverChats: {} };
   const pageGlobals = {
-    TIN_MOI_LUOT: 30,
-    savedSessionId: null,
-    convo: [],
-    handsFree: false,
-    sessionOpenSeq: 0,
+    MSGS_PER_PAGE: 30,
+    activeSid: null,
+    chatLog: [],
+    talkMode: false,
+    openCounter: 0,
     currentBrainPath: () => 'b',
-    tatRanhTay() {},
-    boViecPhienCu() {},
+    stopHandsFree() {},
+    dropOldSessionWork() {},
+    ignoreError() {},
     Date,
     Map,
     JSON,
@@ -149,10 +150,10 @@ function buildAppSandbox(overrides) {
     encodeURIComponent,
     setTimeout,
     clearTimeout,
-    _OPEN_SLOW_MS: 8000,
-    _hideOpenNotice() {},
+    OPEN_SLOW_MS: 8000,
+    clearOpenNotice() {},
     // The "slow / failed to open" notice has its own test: test_chat_open_notice.js
-    _showOpenNotice() {},
+    showOpenNoticeLine() {},
     navigator: {},
     fetch: makeSessionFetch(log),
   };
@@ -161,18 +162,18 @@ function buildAppSandbox(overrides) {
 
   for (const name of APP_CONSTANTS) vm.runInContext(extractConstAsVar(name), sandbox);
   vm.runInContext(
-    'var _phienMoLuc = null; var _keptChatsLoading = null; var _warming = false;',
+    'var openedSnapshot = null; var keptChatsPromise = null; var warmingUp = false;',
     sandbox,
   );
   for (const name of APP_FUNCTIONS) vm.runInContext(extractFunction(name), sandbox);
 
   // Stand-in for the real painter: note what was drawn and update the "open chat" state the
   // way app.js does after a paint.
-  sandbox._veLaiPhien = (id, sess, ticket, capNhat) => {
+  sandbox.repaintSession = (id, sess, ticket, capNhat) => {
     log.painted.push({ id, n: sess.messages.length, capNhat });
-    sandbox.savedSessionId = id;
-    sandbox.convo = sess.messages.slice();
-    vm.runInContext('_phienMoLuc = { id: savedSessionId, len: convo.length };', sandbox);
+    sandbox.activeSid = id;
+    sandbox.chatLog = sess.messages.slice();
+    vm.runInContext('openedSnapshot = { id: activeSid, len: chatLog.length };', sandbox);
   };
   return { sandbox, log };
 }
@@ -194,16 +195,16 @@ const chatWith = (...messageNumbers) => ({
 async function testStoredChats() {
   check(
     'room for 50 chats, kept for a week instead of five minutes',
-    /^const _PHIEN_CACHE_MAX = 50;$/m.test(appSource) &&
-      /^const _PHIEN_CACHE_TTL = 7 \* 24 \* 3600 \* 1000;$/m.test(appSource),
+    /^const SESSION_CACHE_LIMIT = 50;$/m.test(appSource) &&
+      /^const SESSION_CACHE_AGE = 7 \* 24 \* 3600 \* 1000;$/m.test(appSource),
   );
   check(
     'each fresh copy is saved into the store',
-    /window\.NaotaChatCache\.put\(id, sess, at\)/.test(appSource),
+    /window\.NaotaChatCache\.put\(sessId, session, stamp\)/.test(appSource),
   );
   check(
     'the store is loaded a single time on start',
-    /window\.NaotaChatCache\.all\(\)\.then/.test(appSource),
+    /window\.NaotaChatCache\.all\(\)\s*\.then/.test(appSource),
   );
 
   // Just after a reload the stored copy comes out of IndexedDB before the server replies,
@@ -211,17 +212,17 @@ async function testStoredChats() {
   const { sandbox, log } = buildAppSandbox();
   log.serverChats.A = chatWith(1, 2);
   let finishLoadingStore;
-  sandbox._keptChatsLoading = new Promise((resolve) => {
+  sandbox.keptChatsPromise = new Promise((resolve) => {
     finishLoadingStore = resolve;
   });
-  const openingA = sandbox.openStoredSession('A');
+  const openingA = sandbox.loadSession('A');
   check(
     'the server request goes out first, without waiting for the store',
     log.requested.join() === 'A',
   );
 
   const oneHourAgo = Date.now() - 3600e3;
-  sandbox._phienCache.set('A', { sess: chatWith(1, 2), at: oneHourAgo });
+  sandbox.sessionCache.set('A', { sess: chatWith(1, 2), at: oneHourAgo });
   finishLoadingStore();
   await nextTurn();
   await nextTurn();
@@ -235,9 +236,9 @@ async function testStoredChats() {
   // Copies used to expire after five minutes; an hour-old one must still be painted first,
   // then corrected by the newer reply.
   log.serverChats.B = chatWith(3, 4);
-  sandbox._phienCache.set('B', { sess: chatWith(3), at: Date.now() - 3600e3 });
+  sandbox.sessionCache.set('B', { sess: chatWith(3), at: Date.now() - 3600e3 });
   log.painted.length = 0;
-  await sandbox.openStoredSession('B');
+  await sandbox.loadSession('B');
   const [firstPaint, secondPaint] = log.painted;
   check(
     'an hour-old copy paints immediately, then the newer reply paints once more',
@@ -249,7 +250,7 @@ async function testStoredChats() {
 
   check(
     'a chat that finished answering off screen gets its copy reloaded',
-    /data\.type === "turn_saved" && sid && sid !== savedSessionId && _phienCache\.has\(sid\)\) _taiPhien\(sid\)/.test(
+    /pkt\.type === 'turn_saved' && chatId && chatId !== activeSid && sessionCache\.has\(chatId\)\)\s*fetchSession\(chatId\)/.test(
       appSource,
     ),
   );
@@ -261,8 +262,8 @@ async function testPreloading() {
   for (const id of historyIds) log.serverChats[id] = chatWith(1);
 
   // 'a' is the chat on screen and 'b' already has a fresh copy, so both should be skipped.
-  sandbox.savedSessionId = 'a';
-  sandbox._phienCache.set('b', { sess: log.serverChats.b, at: Date.now() });
+  sandbox.activeSid = 'a';
+  sandbox.sessionCache.set('b', { sess: log.serverChats.b, at: Date.now() });
   sandbox.prefetchMany(historyIds);
   await nextTurn();
   check('preloading asks for one chat at a time', log.requested.length === 1);
@@ -285,7 +286,10 @@ async function testPreloading() {
   const sessionsUi = readRepoFile('dashboard/sessions-ui.js');
   check(
     'the history list preloads its top 8 chats',
-    /window\.NaotaSessions\.prefetchMany\(items\.slice\(0, 8\)/.test(sessionsUi) &&
+    /const api = sessionsApi\(\);\s*if \(api && api\.prefetchMany\)\s*attempt\(\(\) => api\.prefetchMany\(rows\.slice\(0, 8\)/.test(
+      sessionsUi,
+    ) &&
+      /const sessionsApi = \(\) => window\.NaotaSessions;/.test(sessionsUi) &&
       /prefetchMany: prefetchMany/.test(appSource),
   );
 }
@@ -429,7 +433,7 @@ async function testPageCopies() {
   check(
     'forget() exists and runs when a chat turn ends',
     typeof gop.forget === 'function' &&
-      /data\.type === "turn_done"\) \{[\s\S]{0,3000}window\.NaotaFetchGop\.forget\(\);[\s\S]{0,40}notifySessions\(\);/.test(
+      /pkt\.type === 'turn_done'\) \{[\s\S]{0,3000}window\.NaotaFetchGop\.forget\(\);[\s\S]{0,40}announceSessions\(\);/.test(
         appSource,
       ),
   );
@@ -459,12 +463,15 @@ function testWiring() {
   const consoleSource = readRepoFile('dashboard/console.js');
   check(
     'each page paint tells fetch-gop which page is showing',
-    /window\.NaotaFetchGop\.pageStart\(id\);/.test(consoleSource),
+    /async function renderPage\((\w+)\) \{[\s\S]{0,400}window\.NaotaFetchGop\.pageStart\(\1\);/.test(
+      consoleSource,
+    ),
   );
 
   const redrawMatch = /const REDRAW_PAGES = new Set\(\[([^\]]+)\]\)/.exec(consoleSource);
   const redrawList = redrawMatch ? redrawMatch[1] : '';
-  const isListed = (page) => redrawList.includes('"' + page + '"');
+  const isListed = (page) =>
+    redrawList.includes('"' + page + '"') || redrawList.includes("'" + page + "'");
   check('list and card pages repaint when their data changed', PAGES_REPAINTED.every(isListed));
   check(
     'chat pages, the editor and the live Tasks board do not',
@@ -473,12 +480,12 @@ function testWiring() {
 
   check(
     'a page the owner has already clicked or typed on is not repainted',
-    /if \(Alpine\.store\("nav"\)\.active !== id \|\| _pageTouched\) return;/.test(consoleSource) &&
-      /\["click", "keydown", "input", "change"\]/.test(consoleSource),
+    /if \(Alpine\.store\(['"]nav['"]\)\.active !== (\w+) \|\| _pageTouched\) return;/.test(consoleSource) &&
+      /\[['"]click['"], ['"]keydown['"], ['"]input['"], ['"]change['"]\]/.test(consoleSource),
   );
   check(
     'signing out empties the chat store',
-    /await fetch\("\/auth\/logout"[\s\S]{0,200}window\.NaotaChatCache\.clear\(\)/.test(
+    /await fetch\(['"]\/auth\/logout['"][\s\S]{0,300}window\.NaotaChatCache\.clear\(\)/.test(
       consoleSource,
     ),
   );

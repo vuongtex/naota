@@ -121,13 +121,13 @@ async function checkScreenLock() {
   assert.equal(await refused.hold(), false, 'a refused lock does not break the call');
 }
 
-// Loads doTreChotCauCho from app.js with a fake turn whose minimum delay is `minDelay`.
+// Loads settleFillerLater from app.js with a fake turnTaker whose minimum delay is `minDelay`.
 function endpointDelayFor(appJs, minDelay) {
   const snippet = appJs.slice(
-    appJs.indexOf('const CHOT_CAU_CHO_MS'),
-    appJs.indexOf('function noiSom()'),
+    appJs.indexOf('const FILLER_SETTLE_MS'),
+    appJs.indexOf('function connectEarly()'),
   );
-  const build = new Function('turn', snippet + '; return doTreChotCauCho;');
+  const build = new Function('turnTaker', snippet + '; return settleFillerLater;');
   return build({
     opts: { minDelay },
     delayFor: (text) => (/(và|nhưng|,)$/.test(text.trim()) ? 2200 : minDelay),
@@ -148,35 +148,35 @@ function checkWiring() {
   );
   assert.match(appJs, /window\.NaotaScreenAwake\.hold\(\)/, 'opening a call keeps the screen on');
   assert.match(appJs, /window\.NaotaScreenAwake\.release\(\)/, 'hanging up lets the screen sleep');
-  assert.match(appJs, /attention\.wakes\(text\)/, 'the waiting listener wakes on real speech');
+  assert.match(appJs, /listenGate\.wakes\(txt\)/, 'the waiting listener wakes on real speech');
   assert.ok(
-    !/!attention\.accept\(text\)\) return;\s*\n\s*resumeVoiceFocus/.test(appJs),
+    !/!listenGate\.accept\(txt\)\) return;\s*\n\s*continueVoiceFocus/.test(appJs),
     'the old name-only rule is gone',
   );
   assert.match(
     appJs,
-    /function datCheDoGiong\(mode\) \{\s*\n\s*voiceMode = mode;\s*\n\s*attention\.enabled = mode === "live";/,
+    /function setVoiceMode\(modeName\) \{\s*\n\s*callMode = modeName;\s*\n\s*listenGate\.enabled = modeName === 'live';/,
     'the idle gate is on for Live only',
   );
   assert.ok(
-    !/voiceMode = _callInfo/.test(appJs) &&
-      !/voiceMode = mode;\s*\n\s*voice\.sttUpload/.test(appJs),
-    'every voiceMode change goes through datCheDoGiong',
+    !/callMode = callState/.test(appJs) &&
+      !/callMode = modeName;\s*\n\s*voice\.sttUpload/.test(appJs),
+    'every callMode change goes through setVoiceMode',
   );
   assert.ok(!/focus_mode/.test(appJs), 'app.js no longer reads the removed Focus setting');
   assert.match(
     appJs,
-    /else if \(!nghe\) batNgheAmLuong\(\);/,
+    /else if \(!canListen\) startLevelWatch\(\);/,
     'no browser recogniser: fall back to the level detector',
   );
   assert.match(
     appJs,
-    /_liveWaitingWake = false;\s*\n\s*tatNgheAmLuong\(\);/,
+    /liveAwaitingWake = false;\s*\n\s*stopLevelWatch\(\);/,
     'the level detector releases the mic before Live reopens',
   );
   assert.match(
     appJs,
-    /tatNgheAmLuong\(\);\s*\n\s*if \(window\.NaotaScreenAwake\) window\.NaotaScreenAwake\.release\(\);/,
+    /stopLevelWatch\(\);\s*\n\s*if \(window\.NaotaScreenAwake\) window\.NaotaScreenAwake\.release\(\);/,
     'hang up stops the level detector and the screen lock',
   );
   assert.ok(
@@ -192,7 +192,7 @@ function checkWiring() {
 
   // While waiting, a complete sentence is closed after 0.7 s; a sentence that trails off keeps
   // the longer pause the turn director chose.
-  assert.match(appJs, /endpointDelay: text => doTreChotCauCho\(text\)/);
+  assert.match(appJs, /endpointDelay: \(txt\) => settleFillerLater\(txt\)/);
   assert.equal(endpointDelayFor(appJs, 1200)('mở lịch tuần này'), 700, 'complete sentence: 0.7 s');
   assert.equal(
     endpointDelayFor(appJs, 1200)('mở lịch tuần này và'),
@@ -206,12 +206,12 @@ function checkWiring() {
   );
   assert.match(
     appJs,
-    /if \(voiceMode === "live" && attention\.wakes\(text\)\) noiSom\(\);/,
+    /if \(callMode === 'live' && listenGate\.wakes\(txt\)\) connectEarly\(\);/,
     'interim real words start the early connection',
   );
   assert.match(
     appJs,
-    /else huyNoiSom\(\);/,
+    /else cancelEarlyConnect\(\);/,
     'a final that is not real speech closes the early connection',
   );
 }

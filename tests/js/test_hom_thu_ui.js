@@ -54,11 +54,11 @@ check(
   has(indexHtml, 'id="notiFilterBtn"') && has(indexHtml, 'id="notiFilterMenu"'),
 );
 check('the panel header shows an unread counter', has(indexHtml, 'id="notificationCount"'));
-check('personal items come from /inbox', has(notiJs, 'fetch("/inbox?limit='));
-check('broadcast news still comes from /notifications', has(notiJs, 'fetch("/notifications"'));
+check('personal items come from /inbox', has(notiJs, "fetch('/inbox?limit="));
+check('broadcast news still comes from /notifications', has(notiJs, "fetch('/notifications',"));
 check(
   'the red dot on the bell adds BOTH layers together',
-  matches(notiJs, /var tong = unread\.length \+ state\.thuChuaDoc/),
+  matches(notiJs, /var total = unreadNews\(\)\.length \+ state\.thuChuaDoc/),
 );
 
 // ---- 2. Opening an item goes back to its conversation ----
@@ -74,20 +74,20 @@ check(
   'an item without a conversation opens in Naota Core (copied there once, with its source)',
   matches(
     notiJs,
-    /if \(!item\.session_id\) \{ closePanel\(\); hoiCore\("inbox", item\.id\); return; \}/,
+    /hidePanel\(\);\s*if \(!item\.session_id\) \{\s*askCore\('inbox', item\.id\);\s*return;\s*\}/,
   ),
 );
 
 // ---- 3. The read flag is kept on the server ----
-check('marking as read calls /inbox/read', has(notiJs, 'fetch("/inbox/read"'));
+check('marking as read calls /inbox/read', has(notiJs, "postJson('/inbox/read', body)"));
 check(
   'CANARY: "read all" on the personal tab goes through the API, not just a repaint',
-  matches(notiJs, /docThu\(\{ all: true \}\)/),
+  matches(notiJs, /sendInboxRead\(\{ all: true \}\)/),
 );
 check(
   'opening a conversation marks its items read (so nothing is counted twice)',
-  matches(notiJs, /docThu\(\{ session_id: sid \}\)/) &&
-    matches(appJs, /window\.NaotaInbox\.docPhien\(id\)/),
+  matches(notiJs, /sendInboxRead\(\{ session_id: sid \}\)/) &&
+    matches(appJs, /window\.NaotaInbox\.docPhien\(sessId\)/),
 );
 check(
   'the server offers all three ways to mark (one item, one conversation, everything)',
@@ -97,10 +97,10 @@ check(
 );
 
 // ---- 4. The red dot follows the WebSocket live ----
-check("app.js handles the 'inbox' WebSocket event", matches(appJs, /data\.type === "inbox"/));
+check("app.js handles the 'inbox' WebSocket event", matches(appJs, /pkt\.type === 'inbox'/));
 check(
   'an item for the conversation on screen is read at once, others only refresh the bell',
-  matches(appJs, /sid === savedSessionId\) window\.NaotaInbox\.docPhien\(sid\)/),
+  matches(appJs, /chatId === activeSid\) window\.NaotaInbox\.docPhien\(chatId\)/),
 );
 
 // ---- 5. Push: permission is never requested unprompted ----
@@ -118,7 +118,7 @@ check(
   'auto-resubscribe happens only when permission was granted earlier',
   matches(
     pushJs,
-    /Notification\.permission !== "granted"( \|\| daTat\(\))?\) return;[\s\S]{0,120}setTimeout/,
+    /Notification\.permission !== ["']granted["']( \|\| \w+\(\))?\) return;[\s\S]{0,120}setTimeout/,
   ),
 );
 check(
@@ -127,8 +127,8 @@ check(
 );
 check(
   'a broken button KEEPS its reason on screen instead of the default note',
-  matches(notiJs, /veNutPush\(r\.ok \? "" : \(r\.error/) &&
-    matches(notiJs, /async function veNutPush\(loi\)/),
+  matches(notiJs, /drawPushBox\(result\.ok \? '' : result\.error/) &&
+    matches(notiJs, /async function drawPushBox\(errorText\)/),
 );
 
 // ---- 5b. Push reaches EVERY device and names the one that failed ----
@@ -136,14 +136,14 @@ check(
 // still said "sent" because SOME device had received it.
 check(
   'CANARY: "Send test" reads the result PER DEVICE, not one shared ok flag',
-  matches(pushJs, /d\.devices \|\| \[\]/) && matches(pushJs, /hong\[0\]|hong\.length/),
+  matches(pushJs, /\.devices \|\| \[\]/) && matches(pushJs, /failed\[0\]|failed\.length/),
 );
 // Two halves now that the text lives in i18n: the UI must PASS the device count into the key,
 // and the key must really print it ({count}) rather than a vague "sent".
 const testOkText = viText('noti.push_test_ok');
 check(
   'the result says how many devices got it, not a vague "sent"',
-  matches(notiJs, /window\.t\("noti\.push_test_ok", \{ count: r\.so/) &&
+  matches(notiJs, /window\.t\('noti\.push_test_ok', \{ count: result\.so/) &&
     matches(testOkText, /\{count\}/) &&
     matches(testOkText, /thiết bị/),
 );
@@ -151,14 +151,14 @@ check(
 const serviceErrText = viText('push.err_dv_khong_nhan');
 check(
   'the failing push service is NAMED',
-  matches(pushJs, /window\.t\("push\.err_dv_khong_nhan", \{ dv: mot\.dich_vu \}\)/) &&
+  matches(pushJs, /window\.t\(["']push\.err_dv_khong_nhan["'], \{ dv: first\.dich_vu \}\)/) &&
     matches(serviceErrText, /\{dv\}/) &&
     matches(serviceErrText, /không nhận được/),
 );
 check('the switch row shows how many devices receive', matches(notiJs, /NaotaPush\.thietBi\(\)/));
 check(
   "the server returns the device list with each one's last send error",
-  has(mainPy, '"loi_lan_cuoi"') && has(mainPy, '"devices": chi_tiet'),
+  has(mainPy, '"loi_lan_cuoi"') && has(mainPy, '"devices": per_device'),
 );
 
 // ---- 6. The service worker is served from the site root ----
@@ -169,11 +169,12 @@ check(
 check('it is sent with Service-Worker-Allowed: /', has(mainPy, '"Service-Worker-Allowed": "/"'));
 check(
   'the client registers /sw.js with scope /',
-  matches(pushJs, /register\("\/sw\.js", \{ scope: "\/" \}\)/),
+  matches(pushJs, /register\(["']\/sw\.js["'], \{ scope: ["']\/["'] \}\)/),
 );
 check(
   'sw.js handles push and notificationclick',
-  has(swJs, 'addEventListener("push"') && has(swJs, 'addEventListener("notificationclick"'),
+  matches(swJs, /addEventListener\(["']push["']/) &&
+    matches(swJs, /addEventListener\(["']notificationclick["']/),
 );
 check(
   'CANARY: tapping a notification FOCUSES the open Naota tab instead of a second one',
@@ -182,19 +183,20 @@ check(
 // One NARROW exception (settled in performance stage 3): only "/" and the i18n dictionaries,
 // always asking the server first and using the kept copy only when the server is unreachable.
 // The live behaviour is exercised in test_hieu_nang_gd3.js.
-const networkFetchAt = swJs.indexOf('const r = await fetch(event.request);');
+const networkFetchAt = swJs.indexOf('fresh = await fetch(request);');
 check(
   'sw.js caches nothing beyond the narrow fallback ("/" and i18n), network first, so an update never serves stale files',
-  swJs.includes('if (req.mode === "navigate" && u.pathname === "/") return u.origin + "/";') &&
-    swJs.includes('/^\\/static\\/i18n\\/[a-z]{2,3}\\.json$/.test(u.pathname)') &&
+  swJs.includes("if (req.mode === 'navigate' && u.pathname === '/') return u.origin + '/';") &&
+    swJs.includes('/^\\/static\\/i18n\\/[a-z]{2,3}\\.json$/') &&
+    swJs.includes('if (DICTIONARY.test(u.pathname)) return u.origin + u.pathname;') &&
     networkFetchAt > 0 &&
-    networkFetchAt < swJs.indexOf('caches.match(khoa)') &&
+    networkFetchAt < swJs.indexOf('caches.match(key)') &&
     countOf(swJs, /event\.respondWith\(/g) === 1,
 );
 
 // ---- 7. The way back from an OS notification ----
 check('the push carries mo_thu so it lands on the right item', has(mainPy, 'mo_thu='));
-check('the client reads mo_thu and opens that item', has(notiJs, 'get("mo_thu")'));
+check('the client reads mo_thu and opens that item', has(notiJs, "get('mo_thu')"));
 check(
   'the parameter is removed from the URL so F5 does not reopen it',
   matches(notiJs, /history\.replaceState/),
@@ -207,8 +209,10 @@ check(
 // page-leave path, and the inbox would reopen it through another door.
 check(
   'the server stamps the conversation CHANNEL onto the item',
-  matches(mainPy, /kenh = str\(\(get_store\(\)\.get_session\(sid\) or \{\}\)\.get\("channel"\)/) &&
-    matches(mainPy, /channel=kenh/),
+  matches(
+    mainPy,
+    /session = get_store\(\)\.get_session\(sid\) or \{\}\s*\n\s*session_channel = str\(session\.get\("channel"\)/,
+  ) && matches(mainPy, /channel=session_channel/),
 );
 check(
   'the client recognises a collaborator item by its channel',
@@ -216,36 +220,37 @@ check(
 );
 check(
   'a collaborator item opens the Collaborators page with the RIGHT conversation id',
-  matches(notiJs, /NaotaWorkspace\.openCommand\(cs\.loai, cs\.slug, item\.session_id\)/),
+  matches(notiJs, /NaotaWorkspace\.openCommand\(partner\.kind, partner\.slug, item\.session_id\)/),
 );
 check(
   'CANARY: an ordinary item still opens through NaotaSessions.open',
   matches(notiJs, /NaotaSessions\.open\(item\.session_id\)/),
 );
 check(
-  'openCommand takes the conversation id and hands it down to moPhien',
-  matches(workspaceJs, /function openCommand\(kind, slug, sid\)/) &&
-    matches(workspaceJs, /moPhien\(item, false, cmd\.sid\)/),
+  'openCommand takes the conversation id and hands it down to openChat',
+  matches(workspaceJs, /openCommand: requestOpen,/) &&
+    matches(workspaceJs, /function requestOpen\(kind, slug, sessionId\)/) &&
+    matches(workspaceJs, /openChat\(entry, false, request\.sid\)/),
 );
 check(
-  'moPhien opens the REQUESTED conversation, not the most recent one',
-  matches(workspaceJs, /async function moPhien\(item, moiHan, sidChiDinh\)/) &&
-    matches(workspaceJs, /id = sidChiDinh \|\| null;/) &&
-    matches(workspaceJs, /if \(!id && !moiHan\)/),
+  'openChat opens the REQUESTED conversation, not the most recent one',
+  matches(workspaceJs, /async function openChat\(entry, forceNew, pickedSession\)/) &&
+    matches(workspaceJs, /pickedSession \|\| forceNew\s*\? \{ id: pickedSession \|\| null,/) &&
+    matches(workspaceJs, /: await findSession\(entry, isCurrent\)/),
 );
 
-// A regex only proves the code exists, not that it takes the right branch, so moThu is run for
+// A regex only proves the code exists, not that it takes the right branch, so openInboxItem is run for
 // real inside a sandbox with stub windows.
 function loadOpenItem() {
   const snippet = notiJs.slice(
-    notiJs.indexOf('  function congSuCuaThu(item)'),
-    notiJs.indexOf('  async function guiPhanHoi(item, axis)'),
+    notiJs.indexOf('\tfunction partnerOf(item)'),
+    notiJs.indexOf('\tasync function sendReaction(item, axis)'),
   );
   const calls = [];
   const sandbox = {
-    docThu: () => ({ then: () => {} }),
-    render() {},
-    closePanel() {},
+    sendInboxRead: () => ({ then: () => {} }),
+    redraw() {},
+    hidePanel() {},
     window: {
       NaotaWorkspace: {
         openCommand: (kind, slug, sid) => calls.push(['ws', kind, slug, sid]),
@@ -259,7 +264,7 @@ function loadOpenItem() {
   vm.runInContext(snippet, sandbox);
   const open = (item) => {
     calls.length = 0;
-    sandbox.moThu(item);
+    sandbox.openInboxItem(item);
     return calls;
   };
   return { sandbox, open };

@@ -32,11 +32,12 @@ function check(label, passed, detail) {
 // ---------- 1. data path: server -> status strip -> app ----------
 check(
   'the status strip hands voice_count to the app',
-  /window\.NaotaOrb\.setVoiceJobs\(\(d && d\.voice_count\) \|\| 0\)/.test(stripJs),
+  /const voiceJobs = \(answer && answer\.voice_count\) \|\| 0;/.test(stripJs) &&
+    /window\.NaotaOrb\.setVoiceJobs\(voiceJobs\)/.test(stripJs),
 );
 check(
   'the app receives it through NaotaOrb.setVoiceJobs',
-  /setVoiceJobs: \(n\) => datSoViecGiong\(n\)/.test(appJs),
+  /setVoiceJobs: \(num\) => setVoiceJobCount\(num\)/.test(appJs),
 );
 const SHORT_KEY = 'app.voice_cho_viec';
 const LONG_KEY = 'app.voice_cho_viec_lau';
@@ -59,7 +60,7 @@ check('no em dash in the check-in lines', allLines.indexOf('\u2014') === -1);
 
 // ---------- 2. lift the whole block out of app.js and run it ----------
 const blockMatch = appJs.match(
-  /let _soViecGiong = 0[\s\S]*?\n_hoiThamTimer = setInterval\(hoiThamViecNen, 2000\);/,
+  /let voiceJobCount = 0[\s\S]*?\ncheckInTimer = setInterval\(checkBackgroundJobs, 2000\);/,
 );
 check('check-in block found in app.js', !!blockMatch);
 
@@ -83,16 +84,16 @@ const fakeWindow = {
 };
 const EXPORTS = `
   return {
-    setJobs: datSoViecGiong,
-    tick: hoiThamViecNen,
-    interval: nhipHoiTham,
-    setHandsFree: (value) => { handsFree = value; },
-    state: () => ({ count: _soViecGiong, rounds: _lanHoiTham, since: _mocViecGiong }),
+    setJobs: setVoiceJobCount,
+    tick: checkBackgroundJobs,
+    interval: scheduleCheckIn,
+    setHandsFree: (value) => { talkMode = value; },
+    state: () => ({ count: voiceJobCount, rounds: checkInCount, since: voiceJobMark }),
   };`;
 const build = new Function(
-  'handsFree',
+  'talkMode',
   'voice',
-  'turn',
+  'turnTaker',
   'window',
   'setInterval',
   'Date',

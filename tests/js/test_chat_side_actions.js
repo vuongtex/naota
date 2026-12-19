@@ -53,19 +53,26 @@ function fakeNode(classNames, parent) {
   return self;
 }
 
-// Lấy thân handler item.onclick trong mã nguồn ra chạy.
-const handlerMatch = sessionsJs.match(/item\.onclick = function \(e\) \{\n([\s\S]*?)\n      \};/);
+// Lấy thân handler onRowClick trong mã nguồn ra chạy.
+const handlerMatch = sessionsJs.match(
+  /function onRowClick\(evt, rowEl, chat, open\) \{\n([\s\S]*?)\n\t\}/,
+);
 check('đọc được handler bấm vào hàng hội thoại', !!handlerMatch);
 if (!handlerMatch) {
   console.log('\nFAIL - test_chat_side_actions: không đọc được handler');
   process.exit(1);
 }
+check(
+  'cả hàng danh sách lẫn hàng kết quả tìm đều gắn handler này',
+  sessionsJs.includes('rowEl.onclick = (evt) => onRowClick(evt, rowEl, chat, open);') &&
+    sessionsJs.includes('mountRow(rowEl, chat, () => openChat(chat.id));'),
+);
 const rowClick = new Function(
-  'e',
-  's',
-  'item',
-  'toggleMenuDong',
-  'openSession',
+  'evt',
+  'chat',
+  'rowEl',
+  'toggleRowMenu',
+  'open',
   handlerMatch[1] + '\n',
 );
 
@@ -118,7 +125,8 @@ function checkLongPress() {
 function checkSourceAndStyle() {
   check(
     'CANARY: không hỏi e.target.classList nữa (cách cũ trượt khi bấm icon)',
-    sessionsJs.indexOf('e.target.classList.contains(') === -1,
+    sessionsJs.indexOf('evt.target.classList.contains(') === -1 &&
+      sessionsJs.indexOf('e.target.classList.contains(') === -1,
   );
   // Chốt thứ hai nằm ở CSS: icon trong nút không nhận chuột.
   check(
@@ -133,20 +141,21 @@ function checkSourceAndStyle() {
     'màn cảm ứng không có hover thì nút ... luôn hiện',
     /@media \(hover: none\) \{\s*\.ci-more \{[^}]*opacity:\s*1/.test(styleCss),
   );
-  const contextMenu = sessionsJs.indexOf(
-    'item.oncontextmenu = function (e) { e.preventDefault(); moMenuDong(item, s, false); };',
-  );
-  const touchStart = sessionsJs.indexOf('item.addEventListener("touchstart"');
-  check('chuột phải hay nhấn giữ cũng mở menu', contextMenu !== -1 && touchStart !== -1);
+  const contextMenu =
+    /rowEl\.oncontextmenu = \(evt\) => \{\s*evt\.preventDefault\(\);\s*showRowMenu\(rowEl, chat, false\);\s*\};/.test(
+      sessionsJs,
+    );
+  const touchStart = sessionsJs.indexOf("rowEl.addEventListener(\n\t\t\t'touchstart'") !== -1;
+  check('chuột phải hay nhấn giữ cũng mở menu', contextMenu && touchStart);
 }
 
 // Hàng đã ghim phải nhận ra ngay, không cần rê chuột: một dấu ghim nhỏ trước tiêu đề, luôn hiện,
 // không còn vạch màu bên trái.
 function checkPinnedRow() {
-  check('hàng ghim có lớp riêng', /\(s\.pinned \? " ghim" : ""\)/.test(sessionsJs));
+  check('hàng ghim có lớp riêng', sessionsJs.includes("chat.pinned && 'ghim',"));
   check(
     'hàng ghim có dấu ghim đứng trước tiêu đề',
-    sessionsJs.indexOf('(s.pinned ? \'<span class="ci-pin"') !== -1,
+    /chat\.pinned &&\s*`<span class="ci-pin"/.test(sessionsJs),
   );
   check('dấu ghim dùng màu nhấn', /\.ci-pin \{[^}]*color:\s*var\(--accent\)/.test(styleCss));
   check(

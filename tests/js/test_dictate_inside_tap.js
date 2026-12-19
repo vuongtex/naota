@@ -188,7 +188,7 @@ async function main() {
   const enStrings = JSON.parse(readDashboard('i18n/en.json'));
   check(
     'iPhone has a mic-blocked note of its own',
-    /ios \? "dict\.denied_ios" : "dict\.denied"/.test(composerDictateSrc),
+    /ios \? 'dict\.denied_ios' : 'dict\.denied'/.test(composerDictateSrc),
   );
   check(
     "the note names Safari's aA menu in both languages",
@@ -211,10 +211,12 @@ async function main() {
     reportedErrors.join(',') === 'service',
     reportedErrors.join(','),
   );
-  const serviceMapping = /code === "service" \? \(ios \? "dict\.service_ios"/;
+  const composerServiceMapping = /case 'service':\s*return ios \? 'dict\.service_ios'/;
+  const teamServiceMapping = /codeVal === 'service'\s*\?\s*isIOS\s*\?\s*'dict\.service_ios'/;
   check(
     "both the composer and the team chat map 'service' to the Dictation note",
-    serviceMapping.test(composerDictateSrc) && serviceMapping.test(readDashboard('teams.js')),
+    composerServiceMapping.test(composerDictateSrc) &&
+      teamServiceMapping.test(readDashboard('teams.js')),
   );
   check(
     'the note says where to turn Dictation on, in both languages',

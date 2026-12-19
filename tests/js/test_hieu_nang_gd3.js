@@ -28,8 +28,8 @@ const NOT_HANDLED = 'untouched';
 const workerSource = readRepoFile('dashboard/sw.js');
 check(
   'push and notification click handlers are still registered',
-  /addEventListener\("push"/.test(workerSource) &&
-    /addEventListener\("notificationclick"/.test(workerSource),
+  /addEventListener\(["']push["']/.test(workerSource) &&
+    /addEventListener\(["']notificationclick["']/.test(workerSource),
 );
 
 // Load sw.js into a sandbox with an in-memory cache and a network function the test drives.
@@ -144,20 +144,27 @@ function fakeResponse(status, body) {
   const freshnessSource = readRepoFile('dashboard/freshness.js');
   check(
     'freshness.js checks the version shortly after load, retrying until the server replies',
-    /function kiemSom\(lan\)/.test(freshnessSource) &&
-      /setTimeout\(function \(\) \{ kiemSom\(0\); \}, 2500\);/.test(freshnessSource) &&
-      /if \(lan < 24\)/.test(freshnessSource),
+    /function earlyVersionCheck\(attempt\)/.test(freshnessSource) &&
+      /const EARLY_CHECK_DELAY_MS = 2500;/.test(freshnessSource) &&
+      /later\(\(\) => earlyVersionCheck\(0\), EARLY_CHECK_DELAY_MS\);/.test(freshnessSource) &&
+      /const EARLY_MAX_TRIES = 24;/.test(freshnessSource) &&
+      /if \(attempt < EARLY_MAX_TRIES\) later\(\(\) => earlyVersionCheck\(attempt \+ 1\)/.test(
+        freshnessSource,
+      ),
   );
   check(
     'an outdated shell reloads on its own only on a fresh page with an empty chat box, at most every 30 s',
-    /Date\.now\(\) - batDau < 120000 && !\(o && o\.value\.trim\(\)\) && Date\.now\(\) - luc > 30000/.test(
-      freshnessSource,
-    ),
+    /const YOUNG_PAGE_MS = 120000;/.test(freshnessSource) &&
+      /const AUTO_RELOAD_GAP_MS = 30000;/.test(freshnessSource) &&
+      /const typing = !!\(chatBox && chatBox\.value\.trim\(\)\);/.test(freshnessSource) &&
+      /now - openedAt < YOUNG_PAGE_MS && !typing && now - lastAuto > AUTO_RELOAD_GAP_MS/.test(
+        freshnessSource,
+      ),
   );
   check(
     'the worker registers for every user in a secure context (it used to need push turned on)',
-    /"serviceWorker" in navigator && window\.isSecureContext/.test(freshnessSource) &&
-      /register\("\/sw\.js", \{ scope: "\/" \}\)/.test(freshnessSource),
+    /'serviceWorker' in navigator && window\.isSecureContext/.test(freshnessSource) &&
+      /register\('\/sw\.js', \{ scope: '\/' \}\)/.test(freshnessSource),
   );
 
   if (failures.length) {

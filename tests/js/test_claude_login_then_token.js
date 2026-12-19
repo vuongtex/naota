@@ -30,10 +30,10 @@ function check(label, passed, detail) {
   if (!passed) failed.push(label);
 }
 
-// A card function in console.js is indented two spaces, so its body ends at the first "\n  }\n".
-const FUNCTION_END = '\n  }\n';
+// A card function in console.js is indented one tab, so its body ends at the first "\n\t}\n".
+const FUNCTION_END = '\n\t}\n';
 function sliceUntilClose(start, searchFrom = start) {
-  return CONSOLE_JS.slice(start, CONSOLE_JS.indexOf(FUNCTION_END, searchFrom) + 4);
+  return CONSOLE_JS.slice(start, CONSOLE_JS.indexOf(FUNCTION_END, searchFrom) + 3);
 }
 function cutFunction(signature) {
   const start = CONSOLE_JS.indexOf(signature);
@@ -41,7 +41,7 @@ function cutFunction(signature) {
 }
 // The flow table and the helpers after it run up to the end of startClaudeToken.
 function cutFlowBlock() {
-  const start = CONSOLE_JS.indexOf('  const CLAUDE_FLOWS');
+  const start = CONSOLE_JS.indexOf('\tconst CLAUDE_FLOWS');
   if (start < 0) return '';
   return sliceUntilClose(start, CONSOLE_JS.indexOf('async function startClaudeToken', start));
 }
@@ -142,7 +142,7 @@ function bootCard(routes) {
     t: (key, vars) => key + (vars ? JSON.stringify(vars) : ''),
     esc: (value) => String(value == null ? '' : value),
     // Key boxes are masked text inputs; reuse the real attribute string.
-    SECRET_ATTRS: (CONSOLE_JS.match(/const SECRET_ATTRS = '([^']+)'/) || [])[1],
+    SECRET_ATTRS: (CONSOLE_JS.match(/const SECRET_ATTRS =\s*'([^']+)'/) || [])[1],
     safeHref: (url) => url,
     Icons: { warn: (text) => 'WARN:' + text },
     CHECK_ICON: '',

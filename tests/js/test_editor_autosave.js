@@ -306,7 +306,8 @@ function checkWiring() {
   check('popup editor attaches the mic', /ED\.attach\(/.test(popupJs));
   check(
     'popup editor writes pending words when it closes (also a Back swipe)',
-    /function close\(\)[\s\S]{0,300}dropAssist\(\)/.test(popupJs),
+    /function close\(\)[\s\S]{0,300}resetFrame\(/.test(popupJs) &&
+      /function resetFrame\(\w*\) \{\s*dropAssist\(\);/.test(popupJs),
   );
   check(
     'index.html loads both before the editors',

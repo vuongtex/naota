@@ -217,7 +217,8 @@ check(
 const petSource = fs.readFileSync(path.join(REPO, 'dashboard', 'pet.js'), 'utf8');
 check(
   'reduced motion never enters the CSS rest (the loop already stands still there)',
-  /!\(giamChuyenDong && giamChuyenDong\.matches\);\n  \}/.test(petSource),
+  /root\.dataset\.menu !== '1' &&\s*\n\s*!motionReduced\(\)\s*\n\s*\);/.test(petSource) &&
+    /const motionReduced = \(\) => !!\(reducedMotion && reducedMotion\.matches\);/.test(petSource),
 );
 
 if (failed.length) {

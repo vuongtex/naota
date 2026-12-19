@@ -97,15 +97,15 @@ function dragOf(files) {
 }
 
 // ---------- 1. the customer reply box ----------
-const replyCodeStart = conversationsJs.indexOf('  function grabFile(f) {');
-const replyCodeEnd = conversationsJs.indexOf('  function addFiles(c, list) {');
+const replyCodeStart = conversationsJs.indexOf('\tfunction grabFile(file) {');
+const replyCodeEnd = conversationsJs.indexOf('\tfunction addFiles(conv, incoming) {');
 const replyCodeFound = replyCodeStart > 0 && replyCodeEnd > replyCodeStart;
 
 function checkReplyWiring() {
   expect('conversations.js carries its own paste/drop handling', replyCodeFound);
   expect(
     'the composer setup passes the reply box to wireFileDrop',
-    /plusIn\.onchange = function \(\) \{ addFiles\(c, plusIn\.files\); \};\s*(\/\/[^\n]*\s*)?wireFileDrop\(c, box\.querySelector\("\.ht-compose"\)\);/.test(
+    /fileInput\.onchange = function \(\) \{\s*addFiles\(conv, fileInput\.files\);\s*\};\s*(\/\/[^\n]*\s*)?wireFileDrop\(conv, threadEl\.querySelector\('\.ht-compose'\)\);/.test(
       conversationsJs,
     ),
   );
@@ -249,24 +249,24 @@ async function checkReplyBoxBehaviour() {
 // ---------- 2. the main chat stays out of the way when hidden ----------
 const firstMatch = (source, pattern) => (source.match(pattern) || [''])[0];
 
-const onScreenSource = firstMatch(appJs, /function mainChatOnScreen\(\) \{[\s\S]*?\n\}/);
+const onScreenSource = firstMatch(appJs, /function chatIsVisible\(\) \{[\s\S]*?\n\}/);
 const pasteHandlerSource = firstMatch(
   appJs,
-  /document\.addEventListener\("paste", \(e\) => \{[\s\S]*?\n\}\);/,
+  /document\.addEventListener\('paste', \(ev\) => \{[\s\S]*?\n\}\);/,
 );
 const dropHandlerSource = firstMatch(
   appJs,
-  /window\.addEventListener\("drop", \(e\) => \{[\s\S]*?\n\}\);/,
+  /window\.addEventListener\('drop', \(ev\) => \{[\s\S]*?\n\}\);/,
 );
 // The reply box stops its drop, so the bubbling drop handler on window never fires. Without a
 // reset in the capture phase the drag counter stayed at 1, and the next drag over the Naota screen
 // left the full-screen drop overlay stuck on top of every button.
 const dropResetSource = firstMatch(
   appJs,
-  /window\.addEventListener\("drop", \(\) => \{[^\n]*\}, true\);/,
+  /window\.addEventListener\(\s*'drop',\s*\(\) => \{[^}]*\},\s*true,?\s*\);/,
 );
 
-// Runs the capture-phase reset with dragDepth starting at 1 and the overlay shown.
+// Runs the capture-phase reset with dragNesting starting at 1 and the overlay shown.
 function runDropReset() {
   const probe = { depth: 1, shown: true };
   const registered = [];
@@ -284,29 +284,29 @@ function runDropReset() {
     },
   };
   const wrapped =
-    'let dragDepth = probe.depth;\n' +
+    'let dragNesting = probe.depth;\n' +
     dropResetSource +
-    '\nwindow.fire(); probe.depth = dragDepth;';
+    '\nwindow.fire(); probe.depth = dragNesting;';
   new Function('window', 'dropOverlay', 'probe', wrapped)(fakeWindow, fakeOverlay, probe);
   return { probe, registered };
 }
 
 function checkMainChatSources() {
-  expect('app.js defines mainChatOnScreen', onScreenSource.length > 0);
+  expect('app.js defines chatIsVisible (was mainChatOnScreen)', onScreenSource.length > 0);
   expect(
     'the paste handler consults it before anything else',
-    /^document\.addEventListener\("paste", \(e\) => \{\s*if \(e\.defaultPrevented \|\| !mainChatOnScreen\(\)\) return;/.test(
+    /^document\.addEventListener\('paste', \(ev\) => \{\s*if \(ev\.defaultPrevented \|\| !chatIsVisible\(\)\) return;/.test(
       pasteHandlerSource,
     ),
   );
   expect(
     'the drop handler consults it before uploading',
-    /if \(!mainChatOnScreen\(\)\) return;[\s\S]*uploadFile\(f\)/.test(dropHandlerSource),
+    /if \(!chatIsVisible\(\)\) return;[\s\S]*sendFile\(fileObj\)/.test(dropHandlerSource),
   );
   expect(
     'a capture-phase drop listener resets the drag counter and overlay, even for stopped drops',
-    /dragDepth = 0;/.test(dropResetSource) &&
-      /dropOverlay\.classList\.remove\("show"\)/.test(dropResetSource),
+    /dragNesting = 0;/.test(dropResetSource) &&
+      /dropOverlay\.classList\.remove\('show'\)/.test(dropResetSource),
   );
   if (dropResetSource) {
     const { probe, registered } = runDropReset();
@@ -319,10 +319,10 @@ function checkMainChatSources() {
       probe,
     );
   }
-  const preventAt = dropHandlerSource.indexOf('e.preventDefault()');
+  const preventAt = dropHandlerSource.indexOf('ev.preventDefault()');
   expect(
     '... once the browser is stopped from opening the file over Naota',
-    preventAt > 0 && preventAt < dropHandlerSource.indexOf('if (!mainChatOnScreen()) return;'),
+    preventAt > 0 && preventAt < dropHandlerSource.indexOf('if (!chatIsVisible()) return;'),
   );
 }
 
@@ -339,9 +339,9 @@ async function checkMainChatPaste() {
   };
   new Function(
     'document',
-    'nguCanhTrang',
-    'chupFile',
-    'uploadFile',
+    'pageContext',
+    'snapshotFile',
+    'sendFile',
     'chatInput',
     'window',
     onScreenSource + '\n' + pasteHandlerSource,

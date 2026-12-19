@@ -36,59 +36,65 @@ const chatRender = require(dashboardPath('chat-render.js'));
 const chatRenderSource = readText(dashboardPath('chat-render.js'));
 const fileEditorSource = readText(dashboardPath('file-editor.js'));
 
-// Pull a two-space-indented inner function out of file-editor.js ('' when absent).
+// Pull a one-tab-indented inner function out of file-editor.js ('' when absent).
 const innerFunction = (pattern) => (fileEditorSource.match(pattern) || [''])[0];
 
 // Part 1: the iOS interceptor sends PDFs to the in-app viewer, and does so BEFORE the
 // target="_blank" bail-out and before any window.open call.
 const interceptor = chatRenderSource.slice(
-  chatRenderSource.indexOf('// TAI FILE TREN IPHONE'),
-  chatRenderSource.indexOf('// Checkbox task'),
+  chatRenderSource.indexOf('const appleDownload = (event) => {'),
+  chatRenderSource.indexOf('const taskBoxClicked'),
 );
-const pdfBranchAt = interceptor.indexOf('moPdf(xem, ten)');
+const pdfBranchAt = interceptor.indexOf('pdfViewer(viewUrl, fileName)');
 check(
   'PDF goes to the in-app viewer',
   pdfBranchAt > 0 && /NaotaFileEditor\.openPdf/.test(interceptor),
 );
 check(
   'PDF branch runs BEFORE target=_blank links are skipped',
-  pdfBranchAt > 0 && pdfBranchAt < interceptor.indexOf('if (a.target === "_blank") return;'),
+  pdfBranchAt > 0 && pdfBranchAt < interceptor.indexOf("if (link.target === '_blank') return;"),
 );
 check('PDF branch runs BEFORE window.open', pdfBranchAt < interceptor.lastIndexOf('window.open('));
 check(
   'PDF branch blocks the browser navigation',
-  /e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*moPdf\(xem, ten\);/.test(interceptor),
+  /event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*pdfViewer\(viewUrl, fileName\);/.test(
+    interceptor,
+  ),
 );
 check(
   'viewer gets the URL without dl=1 (show the PDF, do not force a download)',
-  interceptor.indexOf('var xem = href.replace(/([?&])dl=1') < pdfBranchAt,
+  interceptor.indexOf('var viewUrl = url.replace(/([?&])dl=1') < pdfBranchAt,
 );
 
 // Part 2: the PDF viewer itself.
-const renderPdfBody = innerFunction(/function renderPdf\([\s\S]*?\n  \}/);
+const renderPdfBody = innerFunction(/function renderPdf\([\s\S]*?\n\t\}/);
 check(
   'iOS: Download opens the share sheet, not a new-tab link',
-  /if \(laIOS\(\)\) elActions\.appendChild\(taiVeIOS\(url, ten\)\);/.test(renderPdfBody),
+  /laIOS\(\)\s*\?\s*\[taiVeIOS\(pdfUrl, fileName\)\]/.test(renderPdfBody),
 );
 check(
   'other devices keep the open-in-tab and download links',
-  /openLinkUrl\(url\)/.test(renderPdfBody) && /dlLinkUrl\(url, ten\)/.test(renderPdfBody),
+  /:\s*\[openLinkUrl\(pdfUrl\), dlLinkUrl\(pdfUrl, fileName\)\]/.test(renderPdfBody),
 );
-check('viewer has a Close button', /elActions\.appendChild\(closeBtn\(\)\)/.test(renderPdfBody));
+check(
+  'viewer has a Close button',
+  /tools\.push\(closeBtn\(\)\)/.test(renderPdfBody) &&
+    /addActions\.apply\(null, tools\)/.test(renderPdfBody),
+);
 
-const iosDownloadBody = innerFunction(/function taiVeIOS\([\s\S]*?\n  \}/);
+const iosDownloadBody = innerFunction(/function taiVeIOS\([\s\S]*?\n\t\}/);
 const iosDownloadRules = [
   [
     'PDF is prefetched into a File as soon as the viewer opens',
-    [/fetch\(url, \{ credentials: "same-origin" \}\)/, /new File\(\[bl\], ten/],
+    [/fetch\(pdfUrl, \{ credentials: ['"]same-origin['"] \}\)/, /new File\(\[blob\], fileName/],
   ],
   [
     'tapping Download opens the share sheet at once when the file is ready',
-    [/if \(tep && navigator\.share\) \{ chiaSe\(tep\); return; \}/],
+    [/if \(readyFile && navigator\.share\) \{\s*chiaSe\(readyFile\);\s*return;\s*\}/],
   ],
   [
     'dismissing the share sheet ends there, nothing else opens',
-    [/err\.name === "AbortError"\) return;/],
+    [/reason === ['"]AbortError['"]\) return;/],
   ],
   [
     'iOS blocking a stale tap asks the user to tap again',
@@ -102,10 +108,10 @@ for (const [label, patterns] of iosDownloadRules) {
   );
 }
 
-const openPdfBody = innerFunction(/function openPdf\([\s\S]*?\n  \}/);
+const openPdfBody = innerFunction(/function openPdf\([\s\S]*?\n\t\}/);
 check(
   'openPdf reuses the shared modal (the device Back button closes it)',
-  /moModal\(ten\)/.test(openPdfBody) && /history\.pushState\(\{ jvfe: 1 \}/.test(fileEditorSource),
+  /moModal\(title\)/.test(openPdfBody) && /history\.pushState\(\{ jvfe: 1 \}/.test(fileEditorSource),
 );
 check(
   'openPdf is exported for chat-render.js',

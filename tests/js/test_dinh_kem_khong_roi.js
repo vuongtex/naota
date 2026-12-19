@@ -16,9 +16,9 @@
    2. Reopening a chat from the server (History, or recovery after the tab slept). The server
       stores only the text, with the "[File đính kèm ...]" block the dashboard puts in front.
       openStoredSession cut that block off and rebuilt the bubble with no attachments. Now the
-      file list is read back from the block itself (docDinhKem).
+      file list is read back from the block itself (readAttachments, formerly docDinhKem).
 
-   Part 1 below runs the real docDinhKem taken from the source, because a parsing slip like this
+   Part 1 below runs the real readAttachments taken from the source, because a parsing slip like this
    does not show up when you only read the code. */
 const fs = require('fs');
 const path = require('path');
@@ -45,17 +45,18 @@ function functionText(header) {
   return appJs.slice(start, appJs.indexOf('\n}\n', start));
 }
 
-// docDinhKem relies on two constants declared right above it, so both lines come along.
+// readAttachments (formerly docDinhKem) relies on two constants declared right above it, so both
+// declarations come along.
 function loadAttachmentParser() {
-  const header = 'function docDinhKem(';
-  if (appJs.indexOf(header) < 0) throw new Error('không thấy hàm docDinhKem trong app.js');
+  const header = 'function readAttachments(';
+  if (appJs.indexOf(header) < 0) throw new Error('không thấy hàm readAttachments trong app.js');
   const firstMatch = (re) => (appJs.match(re) || [''])[0];
   const constants = [
-    firstMatch(/const _KHOI_NGU_CANH = \[[^\n]*\];/),
-    firstMatch(/const _ANH_EXT = [^\n]*;/),
+    firstMatch(/const CONTEXT_BLOCKS = \[[^\]]*\];/),
+    firstMatch(/const IMAGE_EXT_RE = [^\n]*;/),
   ].join('\n');
-  const source = constants + '\n' + functionText(header) + '\n}\n' + '\nreturn { docDinhKem };';
-  return new Function(source)().docDinhKem;
+  const source = constants + '\n' + functionText(header) + '\n}\n' + '\nreturn { readAttachments };';
+  return new Function(source)().readAttachments;
 }
 const parseAttachments = loadAttachmentParser();
 
@@ -134,23 +135,23 @@ check(
   parseAttachments('[File đính kèm để ĐỌC:\n- /x/y.png\nkhông có dấu đóng').length === 0,
 );
 
-// The real caller is veTinDaLuu: it rebuilds ONE stored message and is shared by opening a chat
+// The real caller is drawStoredMsg: it rebuilds ONE stored message and is shared by opening a chat
 // and by scrolling up to load older messages, so checking it covers both paths. It must pass
 // the parsed list to the bubble and to the saved convo entry.
-const rebuildBody = functionText('function veTinDaLuu(');
+const rebuildBody = functionText('function drawStoredMsg(');
 check(
-  'rebuilding an old message parses attachments with docDinhKem',
-  /docDinhKem\(m\.content/.test(rebuildBody),
+  'rebuilding an old message parses attachments with readAttachments',
+  /readAttachments\(msg\.content/.test(rebuildBody),
 );
 check(
   'and hands them to appendUserMessage instead of an empty array',
-  /appendUserMessage\(_sach, _atts, ts[,)]/.test(rebuildBody) &&
-    !/appendUserMessage\(_sach, \[\], ts\)/.test(rebuildBody),
+  /appendUserMessage\(cleanText, parsedAtts, timeMs[,)]/.test(rebuildBody) &&
+    !/appendUserMessage\(cleanText, \[\], timeMs\)/.test(rebuildBody),
 );
 check(
   'the saved convo entry keeps the attachments too (survives the next F5)',
   // Extra fields (message id, assistant emoji) may follow the attachments.
-  /return \{ role: "user", text: _sach, atts: _atts, ts, voice_metadata:m.voice_metadata[ ,]/.test(
+  /return \{\s*role: 'user',\s*text: cleanText,\s*atts: parsedAtts,\s*ts: timeMs,\s*voice_metadata: msg\.voice_metadata[\s,]/.test(
     rebuildBody,
   ),
 );
@@ -160,46 +161,46 @@ check(
 // ---------------------------------------------------------------------------------------------
 const sendBody = functionText('function sendMessage(');
 check(
-  'sendMessage notices files still uploading (a.uploading)',
-  /filter\(a => a\.uploading\)/.test(sendBody),
+  'sendMessage notices files still uploading (item.uploading)',
+  /filter\(\(item\) => item\.uploading\)/.test(sendBody),
 );
 // The retry must carry opts along: the postponed send is the same user action, so the wfRun flag
 // (the Run button on the Team page) must survive. Losing it makes the server treat the
 // workflow command as a hand-typed message and guess at it again.
 check(
-  'while uploading it WAITS (Promise.all over a.xong) and then calls sendMessage again',
-  /Promise\.all\(dangTai\.map\(a => a\.xong/.test(sendBody) &&
-    /sendMessage\(text, opts\)/.test(sendBody),
+  'while uploading it WAITS (Promise.all over item.xong) and then calls sendMessage again',
+  /Promise\.all\(stillUploading\.map\(\(item\) => item\.xong/.test(sendBody) &&
+    /sendMessage\(txt, options\)/.test(sendBody),
 );
 check(
   'only ONE wait is queued (two Enters do not send twice)',
-  /if \(!_choTaiLen\)/.test(sendBody),
+  /if \(!uploadWait\)/.test(sendBody),
 );
 check(
   'while waiting the user is told why the message has not gone yet',
-  /showActivity\(escapeHtml\(window\.t\("app\.att_wait_send"\)\)\)/.test(sendBody),
+  /showActivity\(escapeHtml\(window\.t\('app\.att_wait_send'\)\)\)/.test(sendBody),
 );
 check(
   'a FAILED upload blocks the send and says so',
-  /some\(a => !a\.uploading && !a\.path\)/.test(sendBody) && /app\.att_failed_send/.test(sendBody),
+  /some\(\(item\) => !item\.uploading && !item\.path\)/.test(sendBody) && /app\.att_failed_send/.test(sendBody),
 );
-// Both gates must come BEFORE the a.path filter, or the unfinished file is already gone.
+// Both gates must come BEFORE the item.path filter, or the unfinished file is already gone.
 check(
-  "the 'still uploading' gate comes before the a.path filter",
-  sendBody.indexOf('a.uploading') < sendBody.indexOf('filter(a => a.path)'),
+  "the 'still uploading' gate comes before the item.path filter",
+  sendBody.indexOf('item.uploading') < sendBody.indexOf('filter((item) => item.path)'),
 );
 
-// uploadFile promises "done" and keeps that promise on every branch (success, HTTP error,
+// sendFile (formerly uploadFile) promises "done" and keeps that promise on every branch (success, HTTP error,
 // network error, timeout).
-const uploadBody = functionText('async function uploadFile(');
-check('uploadFile sets the att.xong promise', /att\.xong = new Promise/.test(uploadBody));
+const uploadBody = functionText('async function sendFile(');
+check('sendFile (formerly uploadFile) sets the attEntry.xong promise', /attEntry\.xong = new Promise/.test(uploadBody));
 check(
   'the promise resolves in finally (a failure still finishes, Enter never hangs)',
-  /finally \{[\s\S]*_xong\(\)/.test(uploadBody),
+  /finally \{[\s\S]*doneCb\(\)/.test(uploadBody),
 );
 check(
   'finally also clears the uploading flag so the wait gate cannot stick',
-  /finally \{[\s\S]*att\.uploading = false/.test(uploadBody),
+  /finally \{[\s\S]*attEntry\.uploading = false/.test(uploadBody),
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -212,11 +213,11 @@ for (const key of ['app.att_wait_send', 'app.att_failed_send']) {
 }
 check(
   'the attachment bar can draw a hint line (.attach-note)',
-  /className = "attach-note"/.test(appJs) && /\.attach-note\b/.test(styleCss),
+  /className = 'attach-note'/.test(appJs) && /\.attach-note\b/.test(styleCss),
 );
 check(
   'removing a file or uploading a new one clears the old hint',
-  (appJs.match(/attachNote = "";/g) || []).length >= 3,
+  (appJs.match(/attachmentNote = '';/g) || []).length >= 3,
 );
 check(
   'index.html bumps app.js so browsers drop the old copy',

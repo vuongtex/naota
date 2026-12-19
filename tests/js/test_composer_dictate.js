@@ -76,7 +76,7 @@ function checkMarkup() {
   );
   check(
     'app.js shares its passing note for mic errors',
-    /window\.NaotaNoteFlash = ghiChuThoang;/.test(app),
+    /window\.NaotaNoteFlash = flashNote;/.test(app),
   );
   for (const key of DICTATE_KEYS) check(`key ${key} in vi and en`, !!(vi[key] && en[key]));
   check(
@@ -100,29 +100,29 @@ function appFunction(name) {
 }
 
 const BUTTON_ORDER = ['dict', 'voiceBtn', 'stopBtn', 'sendBtn'];
-const runUpdateStopBtn = new Function(
+const runRefreshStopBtn = new Function(
   'state',
   'els',
   `
-    let isProcessing = state.processing, pendingAttachments = state.atts || [];
+    let isBusyTurn = state.processing, queuedFiles = state.atts || [];
     const voice = { isSpeaking: () => !!state.speaking };
     const chatInput = { value: state.text || "" };
     const sendBtn = els.sendBtn, voiceBtn = els.voiceBtn, stopBtn = els.stopBtn;
     const document = { getElementById: () => els.dict };
     const window = { t: k => k };
     function handsFreeActive() { return !!state.call; }
-    ${appFunction('updateStopBtn')} ${appFunction('coNoiDungGui')} ${appFunction('coTheGuiBoSung')}
-    updateStopBtn();`,
+    ${appFunction('refreshStopBtn')} ${appFunction('composerHasContent')} ${appFunction('canSendAddon')}
+    refreshStopBtn();`,
 );
 
 // The buttons last drawn, so a case can look at one of them after visibleButtons().
 let lastButtons = null;
 
-// Run app.js's updateStopBtn for a composer state and list the buttons left visible, in order.
+// Run app.js's refreshStopBtn for a composer state and list the buttons left visible, in order.
 function visibleButtons(state) {
   const blank = () => ({ style: {}, title: '' });
   const els = { sendBtn: blank(), voiceBtn: blank(), stopBtn: blank(), dict: blank() };
-  runUpdateStopBtn(state, els);
+  runRefreshStopBtn(state, els);
   lastButtons = els;
   return BUTTON_ORDER.filter((key) => els[key].style.display !== 'none').join(',');
 }
@@ -150,7 +150,7 @@ function checkButtons() {
   );
   check(
     "the send in Stop's spot is unlocked when text arrives without a keystroke",
-    /if \(isProcessing\) sendBtn\.disabled = !boSung \|\| \(sendBtn\.dataset \|\| \{\}\)\.wsLock === "1";/.test(
+    /if \(isBusyTurn\) sendBtn\.disabled = !canAddon \|\| \(sendBtn\.dataset \|\| \{\}\)\.wsLock === '1';/.test(
       app,
     ),
   );
@@ -178,12 +178,12 @@ function checkButtons() {
   );
   check(
     'the box value is watched, so code that empties or fills it flips the button too',
-    /Object\.defineProperty\(chatInput, "value"/.test(app) &&
-      /set\(v\) \{ d\.set\.call\(this, v\); try \{ updateStopBtn\(\); \}/.test(app),
+    /Object\.defineProperty\(chatInput, 'value'/.test(app) &&
+      /set\(next\) \{\s*nativeValue\.set\.call\(this, next\);\s*try \{\s*refreshStopBtn\(\);\s*\}/.test(app),
   );
   check(
     'attachments refresh the button',
-    /function renderChips\(\) \{\n  try \{ updateStopBtn\(\); \}/.test(app),
+    /function drawChips\(\) \{\n\ttry \{\s*refreshStopBtn\(\);\s*\}/.test(app),
   );
   check(
     'CSS: send stays while dictating, voice chat wears the filled circle',

@@ -38,7 +38,7 @@ function check(label, passed) {
 }
 
 // Thân hàm openVaultPath trong console.js, rỗng nếu không thấy.
-const openVaultBody = (consoleJs.match(/function openVaultPath\s*\([\s\S]*?\n  \}/) || [''])[0];
+const openVaultBody = (consoleJs.match(/function openVaultPath\s*\([\s\S]*?\n\t\}/) || [''])[0];
 // Câu hiện ra phải khớp cả hai đầu: chat-render gọi khoá, vi.json chứa câu.
 const labelWired = (key, sentence) => chatRenderJs.includes(key) && viDict[key].includes(sentence);
 
@@ -54,18 +54,18 @@ function oneSharedDecision() {
   );
   check(
     'chat-render dùng chính hàm đó thay vì luật riêng',
-    /function moFileVault[\s\S]{0,400}?window\.NaotaOpenVaultPath/.test(chatRenderJs),
+    /const openBrainFile = [\s\S]{0,400}?window\.NaotaOpenVaultPath/.test(chatRenderJs),
   );
 }
 
 function routingRules() {
   check(
     'thư mục được nhận ra vì tên không có dấu chấm (như openFilesAt)',
-    /laThuMuc/.test(openVaultBody) && /indexOf\("\."\)\s*<\s*0/.test(openVaultBody),
+    /laThuMuc/.test(openVaultBody) && /indexOf\(['"]\.['"]\)\s*<\s*0/.test(openVaultBody),
   );
   check(
     'file sửa được thì vào trình sửa',
-    /VT_TEXT_EXTS\.includes\(duoi\)/.test(openVaultBody) && /NaotaOpenNote/.test(openVaultBody),
+    /VT_TEXT_EXTS\.includes\(\w+\)/.test(openVaultBody) && /NaotaOpenNote/.test(openVaultBody),
   );
   check(
     'màn hẹp chuyển sang modal file-editor, không bỏ ngang',
@@ -77,13 +77,13 @@ function routingRules() {
   );
   check(
     'trình sửa cây nhận .html là file sửa được',
-    /VT_TEXT_EXTS = \[[^\]]*"\.html"/.test(consoleJs),
+    /VT_TEXT_EXTS = \[[^\]]*['"]\.html['"]/.test(consoleJs),
   );
 }
 
 // Chữ trên link phải nói đúng việc cú bấm sẽ làm.
 function linkTitles() {
-  check('title phân biệt đuôi sửa được', /EDIT_EXT_RE\s*=/.test(chatRenderJs));
+  check('title phân biệt đuôi sửa được', /var EDITABLE_TYPES\s*=/.test(chatRenderJs));
   check("file sửa được mang chữ 'Mở ra sửa'", labelWired('crender.open_edit', 'Mở ra sửa'));
   check(
     "thư mục mang chữ 'Mở vị trí trong Tệp tin'",
@@ -100,18 +100,22 @@ function linkTitles() {
 }
 
 function downloadsAndImages() {
-  check('ảnh, video, pdf, file nén vẫn đi nhánh tải về', /DOWNLOAD_EXT_RE\s*=/.test(chatRenderJs));
+  check(
+  'ảnh, video, pdf, file nén vẫn đi nhánh tải về',
+  /var DOWNLOAD_TYPES\s*=/.test(chatRenderJs),
+);
   check(
     'CANARY: .html không nằm trong nhóm tải về',
-    !/DOWNLOAD_EXT_RE = [^\n]*\bhtml\b/.test(chatRenderJs),
+    /var DOWNLOAD_TYPES\s*=/.test(chatRenderJs) &&
+      !/DOWNLOAD_TYPES =\s*[^\n]*\bhtml\b/.test(chatRenderJs),
   );
   // Ảnh tới openVaultPath (wikilink [[hinh.png]], deep-link #open=) từng rơi xuống openFilesAt và
   // đổi hẳn sang trang Tệp tin; ở trang Cộng sự, việc đó kéo người dùng khỏi cuộc trò chuyện chỉ
   // để xem một tấm ảnh. Nay ảnh mở lightbox ngay tại chỗ.
   check(
     'ảnh mở lightbox tại chỗ, không đổi trang',
-    /VT_IMG_EXTS\.includes\(duoi\) && window\.NaotaLightbox/.test(openVaultBody) &&
-      /window\.NaotaLightbox\.open\(_vtRaw\(clean\), base\)/.test(openVaultBody),
+    /VT_IMG_EXTS\.includes\(\w+\) && window\.NaotaLightbox/.test(openVaultBody) &&
+      /window\.NaotaLightbox\.open\(_vtRaw\(\w+\), \w+\)/.test(openVaultBody),
   );
   check(
     'CANARY: nhánh ảnh nằm trước lối lui về trang Tệp tin',
@@ -119,7 +123,7 @@ function downloadsAndImages() {
   );
   check(
     'lightbox dùng lại bản của chat-render, không có khung xem thứ hai',
-    /window\.NaotaLightbox = \{ open: moLightbox/.test(chatRenderJs),
+    /window\.NaotaLightbox = \{ open: openOverlay/.test(chatRenderJs),
   );
 }
 

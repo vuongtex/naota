@@ -39,9 +39,9 @@ function checkModuleEntry() {
     'exports global NaotaConversations with render, mo, chonTab and themTaiKhoan',
     /window\.NaotaConversations\s*=\s*\{/.test(SRC) &&
       /\brender:\s*render\b/.test(SRC) &&
-      /\bmo:\s*moTu\b/.test(SRC) &&
-      /\bchonTab:\s*chonTab\b/.test(SRC) &&
-      /\bthemTaiKhoan:\s*moThemTK\b/.test(SRC),
+      /\bmo:\s*openFrom\b/.test(SRC) &&
+      /\bchonTab:\s*selectTab\b/.test(SRC) &&
+      /\bthemTaiKhoan:\s*openAddAccount\b/.test(SRC),
   );
 }
 
@@ -59,25 +59,28 @@ function checkSingleTokenForm() {
   // the Naota password into it.
   check(
     'the token box is masked (data-secret) and never refilled with the old token',
-    /id="htToken" ' \+ SECRET \+/.test(SRC) &&
+    /id="htToken" ' \+\s*SECRET \+/.test(SRC) &&
       /var SECRET = 'type="text" data-secret /.test(SRC) &&
       !/id="htToken"[^>]*value="/.test(SRC),
   );
   check(
     'a check-token button before saving asks the platform of the chosen channel',
-    SRC.includes('/channels/verify-token') && /body: fd\(\{ channel: chon, token: t \}\)/.test(SRC),
+    SRC.includes('/channels/verify-token') &&
+      /body: fd\(\{ channel: picked, token: token \}\)/.test(SRC),
   );
   check(
     'switching channel DROPS the checked token (it is an identity on the OTHER platform)',
-    /function apKenh\(id\) \{\s*\n\s*chon = id; uname = ""; meta = \{\};/.test(SRC),
+    /function applyChannel\(channelId\) \{\s*\n\s*picked = channelId;\s*username = '';\s*extra = \{\};/.test(
+      SRC,
+    ),
   );
   check(
     'switching channel updates the whole form (token label, where to get a token)',
-    allIn(SRC, ['htTokenLabel', 'htTokenNote', 'k.lay_token']),
+    allIn(SRC, ['htTokenLabel', 'htTokenNote', 'channel.lay_token']),
   );
   check(
     'each channel states its pros and cons on its button, the sentence comes from the server',
-    /esc\(k\.tom_tat \|\| ""\)/.test(SRC) && !/KENH_TOM\s*=/.test(SRC),
+    /esc\(channel\.tom_tat \|\| ''\)/.test(SRC) && !/KENH_TOM\s*=/.test(SRC),
   );
   check(
     'channels are picked with logo cards, not a bare <select>',
@@ -94,7 +97,7 @@ function checkSingleTokenForm() {
     'the bot form opens this very form and gets back the account just linked',
     CHATBOTS.includes('NaotaConversations.themTaiKhoan') &&
       CHATBOTS.includes('onXong') &&
-      /opts\.onXong\(moi\)/.test(SRC),
+      /options\.onXong\(created\)/.test(SRC),
   );
 }
 
@@ -105,40 +108,42 @@ function checkInboxBehaviour() {
   );
   check(
     'the timer stays quiet while the tab is hidden or the Channel dialog is open',
-    allIn(SRC, ['document.hidden', 'querySelector(".ht-modal")']),
+    allIn(SRC, ['document.hidden', "querySelector('.ht-modal')"]),
   );
   check(
     'a background reload does NOT clear the shown list (the old screen survives a network blip)',
-    /if \(!im\) box\.innerHTML/.test(SRC) && SRC.includes('vet === _dauVet'),
+    /if \(!quiet\)\s*listEl\.innerHTML/.test(SRC) && SRC.includes('before === _listSig'),
   );
-  check('reading a conversation marks it read', SRC.includes('"/read", { method: "POST" }'));
+  check('reading a conversation marks it read', SRC.includes("'/read', { method: 'POST' }"));
   check(
     'take over / hand back to AI calls the mode route',
-    SRC.includes('"/mode", { method: "POST", body: fd({ mode: mode })'),
+    /'\/mode', \{\s*method: 'POST',\s*body: fd\(\{ mode: nextMode \}\)/.test(SRC),
   );
   // The recording switch goes through the SHARED channel account API (no Zalo-only route left).
   check(
     'recording is toggled per channel account through the shared /channels/accounts API',
-    allIn(SRC, ['/channels/accounts/', '"/watch"']) && !SRC.includes('/conversations/zalo/'),
+    allIn(SRC, ['/channels/accounts/', "'/watch'"]) && !SRC.includes('/conversations/zalo/'),
   );
   check(
     'nothing is guessed from the channel id: logo and label come from the server list (no zalo_personal branch)',
-    !SRC.includes('"zalo_personal"') && SRC.includes('k.logo'),
+    !SRC.includes('"zalo_personal"') &&
+      !SRC.includes("'zalo_personal'") &&
+      SRC.includes('channel.logo'),
   );
   check(
     'replying to a customer from the inbox goes through /reply, only when the channel can',
-    SRC.includes(
-      '"/reply", { method: "POST", body: fd(rep ? { text: txt, reply_to: rep.mid } : { text: txt })',
-    ) && SRC.includes('nangLuc(c.channel, "tra_loi_tu_naota")'),
+    /'\/reply', \{\s*method: 'POST',\s*body: fd\(replyTarget \? \{ text: text, reply_to: replyTarget\.mid \} : \{ text: text \}\)/.test(
+      SRC,
+    ) && SRC.includes("canDo(conv.channel, 'tra_loi_tu_naota')"),
   );
   check(
     'four tabs Conversations | Bot | Channel | Stats (Chatbot v5), the Bot tab delegates to chatbots.js',
-    /TABS = \["inbox", "bot", "kenh", "thongke"\]/.test(SRC) &&
+    /TABS = \['inbox', 'bot', 'kenh', 'thongke'\]/.test(SRC) &&
       SRC.includes('window.NaotaChatbots.render'),
   );
   check(
     'phone: opening a conversation adds thread-on and shows a back button',
-    allIn(SRC, ['classList.add("thread-on")', '.ht-back']) &&
+    allIn(SRC, ["classList.add('thread-on')", '.ht-back']) &&
       /\.ht-wrap\.thread-on \.ht-list \{ display: none; \}/.test(CONSOLE_CSS) &&
       /\.ht-back \{ display: inline-flex; \}/.test(CONSOLE_CSS),
   );
@@ -148,11 +153,12 @@ function checkInboxBehaviour() {
   );
   check(
     'bot lines go through mdToHtml (sanitised), customer lines are only escaped',
-    allIn(SRC, ['window.mdToHtml(t.text', 'body = esc(t.text']),
+    allIn(SRC, ['window.mdToHtml(msg.text', 'bodyHtml = esc(msg.text']),
   );
   check(
     'a bot card on the Chatbot page opens the inbox filtered to that bot',
-    CHATBOTS.includes('NaotaConversations.mo({ bot_id: b.id })'),
+    CHATBOTS.includes('conversations().mo({ bot_id: bot.id })') &&
+      CHATBOTS.includes('const conversations = () => window.NaotaConversations'),
   );
 }
 
@@ -164,8 +170,8 @@ function checkAccountCards() {
   //    spills over the next card.
   check(
     'the error text is wrapped in a <span> instead of loose text',
-    /class="ht-acc-loi" title="' \+ esc\(a\.loi\)/.test(SRC) &&
-      /'<span>' \+ esc\(String\(a\.loi\)\.slice\(0, 200\)\) \+ '<\/span>/.test(SRC),
+    /class="ht-acc-loi" title="' \+\s*esc\(account\.loi\)/.test(SRC) &&
+      /'<span>' \+\s*esc\(String\(account\.loi\)\.slice\(0, 200\)\) \+\s*'<\/span>/.test(SRC),
   );
   check(
     'CSS lets the error text break between characters',
@@ -181,11 +187,13 @@ function checkAccountCards() {
   //    that refusal into "hide the button", so the user never found a delete and was never told why.
   check(
     'CANARY: the Delete button is NO longer hidden by xoa_duoc',
-    !/a\.xoa_duoc \? '<button[^']*ht-acc-xoa/.test(SRC) && SRC.includes('ht-acc-xoa'),
+    !/(a|account)\.xoa_duoc\s*\? '<button[^']*ht-acc-xoa/.test(SRC) && SRC.includes('ht-acc-xoa'),
   );
   check(
     'every bot channel card has a Delete button',
-    /a\.kind === "bot"\s*\n?\s*\? '<button type="button" class="s-btn-ghost ht-acc-xoa">/.test(SRC),
+    /account\.kind === 'bot'\s*\n?\s*\? '<button type="button" class="s-btn-ghost ht-acc-xoa">/.test(
+      SRC,
+    ),
   );
 }
 
@@ -195,65 +203,70 @@ function checkAccountCards() {
 function checkAccountBrains() {
   check(
     'the account store has its own brain field, not inferred from the bot',
-    CHANNEL_ROUTES.includes('"brain": a.get("brain") or ""') &&
-      ACCOUNTS_PY.includes('def list_accounts(channel: str = "", brain: str = "")'),
+    CHANNEL_ROUTES.includes("'brain': account.get('brain') or ''") &&
+      ACCOUNTS_PY.includes("def list_accounts(channel: str = '', brain: str = '')"),
   );
   // An empty brain (`mine`) still skips the filter; any spelling of the open brain matches.
   check(
     'an account with NO brain shows in EVERY brain (no token goes invisible)',
-    /mine = _clean_brain\(a\.get\("brain"\)\)\s*\n\s*if br and mine and /.test(ACCOUNTS_PY),
+    /mine = _clean_brain\(entry\.get\('brain'\)\)\s*\n\s*return not \(wanted_brain and _foreign_brain\(mine, wanted_brain\)\)/.test(
+      ACCOUNTS_PY,
+    ) && /return bool\(owner\) and owner != wanted and /.test(ACCOUNTS_PY),
   );
   check(
     'the tab calls the API with the open brain',
-    /api\("\/channels\/accounts\?brain=" \+ encodeURIComponent\(brain\(\)\)/.test(SRC),
+    /api\(\s*'\/channels\/accounts\?brain=' \+ encodeURIComponent\(brain\(\)\)/.test(SRC),
   );
   check(
     'a switch shows EVERY brain, to find an account linked in the wrong place',
-    /_tkMoiBrain \? "&tat_ca=1" : ""/.test(SRC) &&
-      CHANNELS_UI.includes('t("ht.tk_xem_moi_brain")') &&
+    /_allBrains \? '&tat_ca=1' : ''/.test(SRC) &&
+      CHANNELS_UI.includes("tr('ht.tk_xem_moi_brain')") &&
       /class="kn-allbr-cb"/.test(CHANNELS_UI),
   );
   check(
     'the filter row says which brain is shown (a shorter list needs a reason)',
-    CHANNELS_UI.includes('t("ht.tk_loc_brain", { brain: C.brainName() })') &&
-      SRC.includes('brainName: function () { return tenBrain(brain()); }') &&
+    CHANNELS_UI.includes("tr('ht.tk_loc_brain', { brain: ctx.brainName() })") &&
+      /brainName: function \(\) \{\s*return brainLabel\(brain\(\)\);\s*\}/.test(SRC) &&
       VI['ht.tk_loc_brain'].includes('{brain}'),
   );
   // A real brain key is "brain" or an absolute path. Printed as is, it reads "brain brain" or a
   // long winding path, which was seen in a screenshot.
   check(
     'the brain label shows a READABLE name, not the raw key',
-    /function tenBrain\(v\)/.test(SRC) &&
-      /o\.dataset && \(o\.dataset\.brainLabel \|\| o\.dataset\.brainName\)/.test(SRC) &&
+    /function brainLabel\(key\)/.test(SRC) &&
+      /option\.dataset && \(option\.dataset\.brainLabel \|\| option\.dataset\.brainName\)/.test(
+        SRC,
+      ) &&
       /replace\(\/\\s\*·\\s\*\\d\+\\\+\?\$\//.test(SRC),
   );
   // The brain label appears on a card only when there is something to say. With a brain filter
   // already on, repeating the open brain's name on every card is just noise.
   check(
     'a card names a brain when: viewing every brain / no owner yet / bot lives in another brain',
-    SRC.includes('window.t("ht.tk_chua_brain")') &&
-      SRC.includes('window.t("ht.tk_bot_brain_khac", { brain: tenBrain(botBr) })') &&
-      /_tkMoiBrain \|\| brTK !== brNay/.test(SRC) &&
-      CHANNEL_ROUTES.includes('"bot_brain": (b or {}).get("brain") or ""'),
+    SRC.includes("window.t('ht.tk_chua_brain')") &&
+      SRC.includes("window.t('ht.tk_bot_brain_khac', { brain: brainLabel(botBrain) })") &&
+      /_allBrains \|\| accBrain !== openBrain/.test(SRC) &&
+      CHANNEL_ROUTES.includes("'bot_brain': owner.get('brain') or ''"),
   );
   check(
     'CANARY: no unconditional brain name after the bot name any more',
-    !SRC.includes('window.t("ht.o_brain", { brain: a.bot_brain })'),
+    !SRC.includes('window.t("ht.o_brain", { brain: a.bot_brain })') &&
+      !SRC.includes("window.t('ht.o_brain', { brain: account.bot_brain })"),
   );
   check(
     "an account's brain can be changed (the way out after linking it in the wrong place)",
-    SRC.includes('window.t("ht.lb_brain_tk")') &&
-      /than\.brain = oBr\.value/.test(SRC) &&
-      ACCOUNTS_PY.includes('"brain"') &&
-      /"meta", "brain"\)/.test(ACCOUNTS_PY),
+    SRC.includes("window.t('ht.lb_brain_tk')") &&
+      /payload\.brain = brainSel\.value/.test(SRC) &&
+      ACCOUNTS_PY.includes("'brain'") &&
+      /'meta', 'brain'\)/.test(ACCOUNTS_PY),
   );
 }
 
 function checkDeleteFlow() {
   check(
     'Delete removes the account from its bot and deletes it AT ONCE, with a single question',
-    /window\.t\(a\.bot_mot_tk \? "ht\.xoa_go_bot_cuoi" : "ht\.xoa_go_bot"/.test(SRC) &&
-      /go_khoi_bot: a\.bot_id \? "1" : ""/.test(SRC),
+    /window\.t\(account\.bot_mot_tk \? 'ht\.xoa_go_bot_cuoi' : 'ht\.xoa_go_bot'/.test(SRC) &&
+      /go_khoi_bot: account\.bot_id \? '1' : ''/.test(SRC),
   );
   check(
     'the question names the bot, its brain and the account',
@@ -270,8 +283,9 @@ function checkDeleteFlow() {
   );
   check(
     'when the server switches the bot off the interface says so',
-    /if \(r && r\.bot_tat\) alert\(window\.t\("ht\.da_tat_bot"/.test(SRC) &&
-      CHANNEL_ROUTES.includes('bot_tat = b.get("name") or ""'),
+    /if \(resp && resp\.bot_tat\) alert\(window\.t\('ht\.da_tat_bot'/.test(SRC) &&
+      CHANNEL_ROUTES.includes("switched_off = bot.get('name') or ''") &&
+      CHANNEL_ROUTES.includes("return {'ok': True, 'bot_tat': switched_off}"),
   );
   // CANARY for the old shortcut. The Chatbot tab only loads the open brain's bots, so jumping
   // there to edit a bot in another brain always ended in "switch brain and retry" without naming
@@ -279,7 +293,7 @@ function checkDeleteFlow() {
   // comment explaining the removal mentions that name, which would trip a bare-name canary.
   check(
     'CANARY: no more jumping to the Chatbot tab to remove an account',
-    !/dispatchEvent\(new CustomEvent\("naota:chatbot-edit"/.test(SRC) &&
+    !/dispatchEvent\(\s*new CustomEvent\(["']naota:chatbot-edit["']/.test(SRC) &&
       !/addEventListener\("naota:chatbot-edit"/.test(CHATBOTS),
   );
   check(
@@ -290,8 +304,8 @@ function checkDeleteFlow() {
   // must still point the way rather than stay mute.
   check(
     'a channel card that cannot be deleted here points to the Connections page',
-    allIn(SRC, ['ht-acc-ket-noi', 'window.t("ht.mo_ket_noi")']) &&
-      /kn\.onclick = function \(\) \{ try \{ window\.NaotaNav\.go\("mcp"\)/.test(SRC),
+    allIn(SRC, ['ht-acc-ket-noi', "window.t('ht.mo_ket_noi')"]) &&
+      /connectBtn\.onclick = function \(\) \{\s*try \{\s*window\.NaotaNav\.go\('mcp'\)/.test(SRC),
   );
   // 3. The button at the end of a channel row was squeezed into the leftover room and broke onto
   //    two lines ("Open / Connect").

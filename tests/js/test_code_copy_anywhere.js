@@ -165,9 +165,9 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
   );
   check(
     'the document-level handler lives in chat-render.js',
-    /document\.addEventListener\("click", function \(e\) \{\s*var t = e\.target;\s*if \(!t \|\| !t\.classList \|\| !t\.classList\.contains\("code-copy"\)\) return;/.test(
+    /const codeCopyClicked = \(event\) => \{\s*var button = event\.target;\s*if \(!button \|\| !button\.classList \|\| !button\.classList\.contains\('code-copy'\)\) return;/.test(
       renderJs,
-    ),
+    ) && /document\.addEventListener\('click', codeCopyClicked\);/.test(renderJs),
   );
   const renderVersion = Number((indexHtml.match(/chat-render\.js\?v=(\d+)/) || [])[1] || 0);
   check('chat-render.js cache version bumped', renderVersion >= 22);

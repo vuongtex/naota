@@ -111,7 +111,8 @@ check(
 // ---------- click handler and dictionary ----------
 check(
   'the click handler posts to /files/open-local',
-  /closest\("a\.nt-flocal"\)/.test(renderSource) && /"\/files\/open-local"/.test(renderSource),
+  /closest\('a\.nt-flocal'\)/.test(renderSource) &&
+    /fetch\('\/files\/open-local', \{ method: 'POST'/.test(renderSource),
 );
 const messageKeys = [
   'crender.open_local',

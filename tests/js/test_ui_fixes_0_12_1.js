@@ -24,10 +24,17 @@ function check(label, passed) {
   if (!passed) failures.push(label);
 }
 
-// The text of console.js from `startMarker` up to `endMarker` (searched after the start).
+// The text of console.js from `startMarker` up to `endMarker` (searched after the start). The end
+// marker may be a string or a RegExp.
 function sliceBetween(startMarker, endMarker, searchOffset = 0) {
   const start = consoleSource.indexOf(startMarker);
-  const end = consoleSource.indexOf(endMarker, start + searchOffset);
+  let end;
+  if (endMarker instanceof RegExp) {
+    const found = start < 0 ? -1 : consoleSource.slice(start + searchOffset).search(endMarker);
+    end = found < 0 ? -1 : start + searchOffset + found;
+  } else {
+    end = consoleSource.indexOf(endMarker, start + searchOffset);
+  }
   return { start, end, text: consoleSource.slice(start, end) };
 }
 
@@ -35,7 +42,7 @@ function sliceBetween(startMarker, endMarker, searchOffset = 0) {
 // changed without closing it, stayed on top while still holding them. The root fix removed the
 // overlay: zooming now navigates to the Chat page. test_chat_zoom_sang_trang.js covers that path;
 // this file only pins the invariant that no floating layer borrows HUD nodes again.
-const navigate = sliceBetween('function navigateTo(id)', '\n  function ', 10);
+const navigate = sliceBetween('function navigateTo(id)', '\n\tfunction ', 10);
 check('navigateTo was found', navigate.start !== -1 && navigate.end > navigate.start);
 // _pageLeave hands the nodes back to the HUD before cviewBody is overwritten.
 check(
@@ -49,14 +56,14 @@ check(
 );
 
 // Bug 2. Phones do not open the note editor.
-const openNote = sliceBetween('window.NaotaOpenNote = function', '\n  };');
+const openNote = sliceBetween('window.NaotaOpenNote = function', /\n\s*\};/);
 check('NaotaOpenNote was found', openNote.start !== -1 && openNote.end > openNote.start);
 check('on a phone the note editor is NOT opened', openNote.text.indexOf('isNarrow()') !== -1);
 // Doing nothing silently would repeat a UX mistake fixed elsewhere, so the reason is shown. It
 // uses the console.js toast: window.NaotaToast never existed, so the older call said nothing.
 check(
   'the user is told why instead of nothing happening',
-  openNote.text.indexOf('toast(window.t("cs.note_mobile_off"))') !== -1,
+  /toast\(window\.t\(['"]cs\.note_mobile_off['"]\)\)/.test(openNote.text),
 );
 check(
   'the phone guard comes BEFORE openNote is called',
@@ -75,11 +82,18 @@ check(
 );
 check('the model bar is refreshed', consoleSource.indexOf('window.initModelBar') !== -1);
 
-const saveStart = consoleSource.indexOf('async function saveSetting(section, dataObj)');
-const saveEnd = consoleSource.indexOf('\n  // Đồng bộ mọi chỗ', saveStart);
+const saveStart = consoleSource.search(/async function saveSetting\(\w+, dataObj\)/);
+const saveEnd = consoleSource.indexOf('\n\t}', saveStart);
 const saveSetting = consoleSource.slice(saveStart, saveEnd > saveStart ? saveEnd : saveStart + 900);
+// The name saveSetting gives its first parameter (the settings section).
+const sectionParam = (consoleSource.slice(saveStart).match(/^async function saveSetting\((\w+),/) ||
+  [])[1];
 check('saving the model setting refreshes at once', saveSetting.indexOf('refreshModelUi()') !== -1);
-check('the refresh is limited to model changes', saveSetting.indexOf('section === "model"') !== -1);
+check(
+  'the refresh is limited to model changes',
+  new RegExp('\\b' + sectionParam + ' === [\'"]model[\'"]').test(saveSetting) &&
+    new RegExp('append\\([\'"]section[\'"], ' + sectionParam + '\\)').test(saveSetting),
+);
 check('returning to chat/home also refreshes', navigate.text.indexOf('refreshModelUi()') !== -1);
 
 console.log();

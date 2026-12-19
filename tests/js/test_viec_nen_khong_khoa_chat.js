@@ -35,11 +35,11 @@ const includesAction = (actions, type) => actions.some((action) => action.type =
 
 // --- 1. lift the whole routing expression out and run it -------------------------------------
 const routingMatch = appJs.match(
-  /const KHUNG_LUOT = \[[\s\S]*?\n {2}const t = !sid[\s\S]*?: null\)\);/,
+  /const TURN_FRAMES = \[[\s\S]*?\n\tconst run = !chatId[\s\S]*?: null\);/,
 );
 check('the frame routing expression is found in app.js', !!routingMatch);
-const routingSource = (routingMatch ? routingMatch[0] : 'const t=null;') + '\nreturn t;';
-const routeFrame = new Function('turns', 'sid', 'data', routingSource);
+const routingSource = (routingMatch ? routingMatch[0] : 'const run=null;') + '\nreturn run;';
+const routeFrame = new Function('turns', 'chatId', 'pkt', routingSource);
 
 const SESSION = 'abc123';
 let turns;
@@ -98,15 +98,16 @@ check(
 // --- 2. sendMessage must not silently drop mic input -----------------------------------------
 check(
   'CANARY: the silent drop `if (turns[sid].running) return;` is gone',
-  !/if \(turns\[sid\] && turns\[sid\]\.running\) return;/.test(appJs),
+  !/if \(turns\[sid\] && turns\[sid\]\.running\) return;/.test(appJs) &&
+    !/if \(turns\[chatId\] && turns\[chatId\]\.running\) return;/.test(appJs),
 );
 // During a call the old turn is no longer stopped (it kept cutting the model off); the sentence
 // is queued and sent once the turn ends. Outside a call (one-shot mic) it still stops and sends.
-// Typed text goes to the running turn through guiBoSung, which since 2026-11-16 also feeds a
-// running /goal (guiBoSung(msg, atts, _goal)), so the branch spans a few lines.
+// Typed text goes to the running turn through sendAddon, which since 2026-11-16 also feeds a
+// running /goal (sendAddon(note, files, hasGoal)), so the branch spans a few lines.
 check(
   'mic input during a call is QUEUED instead of stopping the old turn',
-  /if \(!\(_tuGiong \|\| handsFree\)\) \{\s*const _goal = [^\n]*\n\s*if \(guiBoSung\(msg, atts, _goal\)[^\n]*\n\s*return;\s*\}[\s\S]{0,400}if \(handsFree\) \{ xepCauChoLuot\(msg, opts\); return; \}\s*\n\s*stopCurrent\(\);/.test(
+  /if \(!\(fromVoice \|\| talkMode\)\) \{\s*const hasGoal = [^\n]*\n\s*if \(sendAddon\(note, files, hasGoal\)[\s\S]{0,120}?\n\t\t\treturn;\s*\}[\s\S]{0,400}if \(talkMode\) \{\s*queueTurnFiller\(note, options\);\s*return;\s*\}\s*\n\s*stopTurn\(\);/.test(
     appJs,
   ),
 );
@@ -133,22 +134,22 @@ check(
 );
 check(
   'app.js: stop_tts during a running turn mutes the rest of that turn',
-  /case "stop_tts": \{[\s\S]{0,600}if \(_tLuot && _tLuot\.running\) \{ _tLuot\.imLoa = true; cum\.reset\(\); \}/.test(
+  /case 'stop_tts': \{[\s\S]{0,600}if \(openTurn && openTurn\.running\) \{\s*openTurn\.imLoa = true;\s*voiceChunker\.reset\(\);\s*\}/.test(
     appJs,
   ),
 );
 check(
   'app.js: a muted turn sends no more text to the speaker',
-  /function docCum\(chunks, t\) \{\s*\n\s*if \(t && t\.imLoa\) return;/.test(appJs),
+  /function speakChunks\(pieces, run\) \{\s*\n\s*if \(run && run\.imLoa\) return;/.test(appJs),
 );
 
-// --- 4. the in-call sentence queue: run the real xepCauChoLuot/guiCauChoLuot pair ------------
+// --- 4. the in-call sentence queue: run the real queueTurnFiller/sendQueuedFiller pair --------
 const queueSource = (appJs.match(
-  /let _cauChoLuot = \[\], _cauChoOpts = null;[\s\S]*?\nfunction guiCauChoLuot\(\) \{[\s\S]*?\n\}/,
+  /let fillerQueue = \[\],\s*fillerOpts = null;[\s\S]*?\nfunction sendQueuedFiller\(\) \{[\s\S]*?\n\}/,
 ) || [''])[0];
 check(
   'the queued-sentence function pair can be lifted out',
-  queueSource.indexOf('function guiCauChoLuot') > 0,
+  queueSource.indexOf('function sendQueuedFiller') > 0,
 );
 
 const sentMessages = [];
@@ -156,11 +157,11 @@ const draftUpdates = [];
 const callState = { handsFree: true, running: true, speaking: false, queue: [] };
 // The lifted code expects these app.js globals; the stand-ins read callState live.
 const harness = [
-  "let handsFree = env.handsFree; const savedSessionId = 's1';",
+  "let talkMode = env.handsFree; const activeSid = 's1';",
   'const turns = { get s1() { return { running: env.running }; } };',
   'const voice = { isSpeaking: () => env.speaking, isPaused: () => false, get speechQueue() { return env.queue; } };',
   queueSource,
-  '\nreturn { queue: xepCauChoLuot, flush: guiCauChoLuot, pending: () => _cauChoLuot.slice() };',
+  '\nreturn { queue: queueTurnFiller, flush: sendQueuedFiller, pending: () => fillerQueue.slice() };',
 ].join('');
 const sentenceQueue = new Function('env', 'sendMessage', 'nhapGiong', harness)(
   callState,
@@ -197,14 +198,14 @@ sentenceQueue.flush();
 check('flushing again sends nothing twice', sentMessages.length === 1);
 check(
   'both turn_done and the end of speech flush the queue',
-  /if \(isActive\) guiCauChoLuot\(\);/.test(appJs) &&
-    /onSpeakEnd: \(\) => \{ runActions\(turn\.ttsEnd\(\)\); setTimeout\(guiCauChoLuot, 0\); \}/.test(
+  /if \(isViewed\) sendQueuedFiller\(\);/.test(appJs) &&
+    /onSpeakEnd: \(\) => \{\s*applyActions\(turnTaker\.ttsEnd\(\)\);\s*setTimeout\(sendQueuedFiller, 0\);\s*\}/.test(
       appJs,
     ),
 );
 check(
   'hanging up drops any queued sentence',
-  /_cauChoLuot = \[\]; _cauChoOpts = null;\s*\/\/ cúp máy/.test(appJs),
+  /fillerQueue = \[\];\s*fillerOpts = null; \/\/ hanging up drops the pending filler/.test(appJs),
 );
 
 // With no turn running (say, a background message being read out) no stop_turn is invented.

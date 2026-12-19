@@ -63,11 +63,11 @@ check(
 check('graph.js has a padding helper sized to the frame', /_fitPad\s*\(\)\s*\{/.test(graphJs));
 check(
   'padding is based on the shorter side of the frame',
-  /Math\.min\(w \|\| 800, h \|\| 600\)/.test(graphJs),
+  /\|\| 800;/.test(graphJs) && /\|\| 600;/.test(graphJs) && /Math\.min\(width, height\)/.test(graphJs),
 );
 check(
   'padding is clamped between 10 and 70',
-  /Math\.max\(10, Math\.min\(70, Math\.round\(nho \* 0\.10\)\)\)/.test(graphJs),
+  /Math\.min\(70, Math\.max\(10, Math\.round\(Math\.min\(width, height\) \/ 10\)\)\)/.test(graphJs),
 );
 check('zoomToFit uses the computed padding', /zoomToFit\(ms, this\._fitPad\(\)\)/.test(graphJs));
 
@@ -93,16 +93,16 @@ check(
 // ---- 2. folder labels: fewer on a narrow frame, and never past the edge ----
 check(
   'label count and radius depend on the panel width',
-  /const hep = pw < 620 \|\| ph < 320;/.test(appJs) && /hep \? 4 : 8/.test(appJs),
+  /const narrow = hostW < 620 \|\| hostH < 320;/.test(appJs) && /narrow \? 4 : 8/.test(appJs),
 );
 check(
   'a narrow frame keeps a taller bottom gap for the status text',
-  /hep \? 104 : 76/.test(appJs),
+  /narrow \? 104 : 76/.test(appJs),
 );
-check('the horizontal radius pulls in when narrow', /const rx = hep \? 33 : 40;/.test(appJs));
+check('the horizontal radius pulls in when narrow', /const radX = narrow \? 33 : 40;/.test(appJs));
 check(
   'CANARY: desktop keeps eight labels and the old radii',
-  /hep \? 4 : 8/.test(appJs) && /hep \? 33 : 40/.test(appJs) && /hep \? 34 : 32/.test(appJs),
+  /narrow \? 4 : 8/.test(appJs) && /narrow \? 33 : 40/.test(appJs) && /narrow \? 34 : 32/.test(appJs),
 );
 check(
   'long names are capped and end in an ellipsis inside the panel',
@@ -113,13 +113,15 @@ check(
 );
 check(
   'rotating the phone lays the labels out again (cached, debounced)',
-  /_catsCache/.test(appJs) && /addEventListener\("resize"/.test(appJs) && /_catsT/.test(appJs),
+  /categoriesCache/.test(appJs) &&
+    /addEventListener\('resize'/.test(appJs) &&
+    /categoriesTimer/.test(appJs),
 );
 
 // ---- 3. the grid floor leaves room for the graph on a short frame ----
 check(
   'the horizon drops lower when the panel is short',
-  /cssH \* \(cssH < 320 \? 0\.86 : 0\.72\)/.test(appJs),
+  /heightPx \* \(heightPx < 320 \? 0\.86 : 0\.72\)/.test(appJs),
 );
 
 // ---- 4. stats strip is slimmer: number and label on one line ----
@@ -171,18 +173,18 @@ check(
 );
 check(
   'maximizing or restoring fits the graph again',
-  /refitGraph\(340\)/.test(mobileChatJs) && /typeof g\.refit === "function"/.test(mobileChatJs),
+  /refitGraph\(340\)/.test(mobileChatJs) && /typeof graph\.refit === 'function'/.test(mobileChatJs),
 );
 check(
   'going back to a wide screen clears the maximized flag (else the chat vanishes on desktop)',
-  /function syncBrainMax\(\)/.test(mobileChatJs) &&
-    /if \(!mq\.matches && document\.body\.classList\.contains\("brain-max"\)\) setBrainMax\(false\)/.test(
+  /function leaveBrainMaxWhenWide\(\)/.test(mobileChatJs) &&
+    /if \(phone\.matches \|\| !document\.body\.classList\.contains\('brain-max'\)\) return;\s*setBrainMax\(false\)/.test(
       mobileChatJs,
     ),
 );
 check(
   'CANARY: sending while maximized restores the chat (otherwise the reply is never seen)',
-  /document\.body\.classList\.contains\("brain-max"\)[\s\S]{0,260}getElementById\("brainMaxBtn"\)\.click\(\)/.test(
+  /document\.body\.classList\.contains\('brain-max'\)[\s\S]{0,260}getElementById\('brainMaxBtn'\)\.click\(\)/.test(
     appJs,
   ),
 );

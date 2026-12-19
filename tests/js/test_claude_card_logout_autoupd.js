@@ -28,12 +28,14 @@ function check(label, passed, detail) {
   if (!passed) failures.push(label);
 }
 
-// A top-level console.js function ends at the first line that is exactly "  }".
+// A console.js function ends at the first closing brace back at its own indentation.
 function extractFunction(signature) {
   const start = consoleSource.indexOf(signature);
   if (start < 0) return '';
-  const close = consoleSource.indexOf('\n  }\n', start);
-  return consoleSource.slice(start, close + 4);
+  const indent = consoleSource.slice(consoleSource.lastIndexOf('\n', start) + 1, start);
+  const end = '\n' + indent + '}\n';
+  const close = consoleSource.indexOf(end, start);
+  return consoleSource.slice(start, close + end.length);
 }
 const cardFn = extractFunction('async function refreshClaudeCard(');
 const updateFn = extractFunction('function veCapNhatClaude(');
@@ -92,7 +94,7 @@ function fakeDom() {
 // decides what confirm() answers, what saveSetting returns and what /claude/status reports.
 function loadCard(scenario) {
   const log = { fetch: [], confirm: [], save: [] };
-  const secretAttrs = (consoleSource.match(/const SECRET_ATTRS = '([^']+)'/) || [])[1];
+  const secretAttrs = (consoleSource.match(/const SECRET_ATTRS =\s*'([^']+)'/) || [])[1];
   const sandbox = {
     t: (key, vars) => key + (vars ? JSON.stringify(vars) : ''),
     esc: (value) => String(value == null ? '' : value),

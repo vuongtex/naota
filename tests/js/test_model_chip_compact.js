@@ -21,7 +21,7 @@ function check(label, passed, detail) {
 }
 
 // ---------- model id -> short display name ----------
-const prettySource = /function prettyModel\(id\) \{[\s\S]*?\n  \}/.exec(pickerJs);
+const prettySource = /function prettyModel\(id\) \{[\s\S]*?\n\t\}/.exec(pickerJs);
 check('prettyModel exists', !!prettySource);
 const prettyModel = prettySource ? eval('(' + prettySource[0] + ')') : () => '';
 const expectedNames = [
@@ -44,39 +44,41 @@ for (const [modelId, shown] of expectedNames) {
 // ---------- chip text and pin ----------
 check(
   'chip shows only the model name; provider and pin go to the tooltip',
-  /mt\.textContent = fb \? chipLabel\(\{ provider: fb\.provider, model: fb\.model \}, runP\) : chipLabel\(eff, p\);/.test(
+  /label\.textContent = chipText\(\s*\{ provider: fallbackRoute\.provider, model: fallbackRoute\.model \},\s*runningProvider,\s*\);/.test(
     pickerJs,
   ) &&
-    !/mt\.textContent = \(p \? provShort/.test(pickerJs) &&
-    /: \(p \? p\.label \+ " · "/.test(pickerJs),
+    /label\.textContent = chipText\(choice, provider\);/.test(pickerJs) &&
+    !/label\.textContent = \(provider \? providerFirstWord/.test(pickerJs) &&
+    /const head = provider\s*\? provider\.label \+ ' · '/.test(pickerJs) &&
+    /label\.title = head \+ pinTooltip\(\);/.test(pickerJs),
 );
 // With no model chosen, use the provider's default model when the server reports one, otherwise the
 // provider's own name.
 check(
   "no model chosen: the default model's name, falling back to the provider name",
-  /\(state\.defaults \|\| \{\}\)\[eff\.provider\] \? prettyModel\(state\.defaults\[eff\.provider\]\) : \(p \? provShort\(p\.label\) : "Model"\)/.test(
+  /function chipText\(choice, provider\) \{\s*if \(choice\.model\) return prettyModel\(choice\.model\);\s*if \(knownDefault\(choice\.provider\)\) return prettyModel\(settings\.defaults\[choice\.provider\]\);\s*return provider \? providerFirstWord\(provider\.label\) : 'Model';/.test(
     pickerJs,
   ),
 );
 // When a fallback card is answering it owns the amber dot (is-fallback); otherwise a broken pin shows.
 check(
   'a broken pin is still visible, through the dot colour',
-  /classList\.toggle\("is-pin-broken", pinBroken && !fb\)/.test(pickerJs) &&
+  /classList\.toggle\('is-pin-broken', pinFailed && !fallbackRoute\)/.test(pickerJs) &&
     styleCss.includes('.mb-chip.is-pin-broken .mb-dot { background: var(--warn-ink); }'),
 );
 check(
   'the session pin stays visible: a pin icon on the chip, spelled out for screen readers',
-  /chip\.classList\.toggle\("is-pinned", !!sessionPin\)/.test(pickerJs) &&
-    /pin\.hidden = !\(sessionPin \|\| pinBroken\);/.test(pickerJs) &&
-    /pin\.innerHTML = typeof ic === "function" \? ic\("pin"\)/.test(pickerJs) &&
-    /", " \+ window\.t\("mpick\.pin"\)/.test(pickerJs) &&
+  /chip\.classList\.toggle\('is-pinned', !!chatPin\)/.test(pickerJs) &&
+    /icon\.hidden = !\(chatPin \|\| pinFailed\);/.test(pickerJs) &&
+    /icon\.innerHTML = typeof ic === 'function' \? ic\('pin'\)/.test(pickerJs) &&
+    /', ' \+ window\.t\('mpick\.pin'\)/.test(pickerJs) &&
     styleCss.includes('.mb-pin[hidden] { display: none; }') &&
     styleCss.includes('.mb-chip.is-pin-broken .mb-pin { color: var(--warn-ink); }'),
 );
 check(
   'pinning is unchanged: choosing a model still pins it to the open session',
-  /sessionPin = \{ provider: prov, model: model \};/.test(pickerJs) &&
-    /await pinToSession\(sid, prov, model\);/.test(pickerJs),
+  /chatPin = \{ provider: provider, model: model \};/.test(pickerJs) &&
+    /await postChatModel\(chatId, provider, model\);/.test(pickerJs),
 );
 
 // ---------- phone layout ----------
@@ -85,7 +87,7 @@ check(
 // a child of the card) is never wider than the screen.
 check(
   'phone: chip stays in the composer beside Effort, nothing moves it into the header',
-  !/getElementById\("mb(Open|Pop)"\)|insertBefore\(mb(Open|Pop)/.test(mobileJs) &&
+  !/getElementById\(["']mb(Open|Pop)["']\)|insertBefore\(mb(Open|Pop)/.test(mobileJs) &&
     !/#mbOpen|#mbPop/.test(consoleCss) &&
     consoleCss.includes('.hud-top .new-chat-btn { margin-left: auto; }') &&
     styleCss.includes('.hud-voice .mb-pop { width: min(340px, calc(100vw - 32px)); }'),
@@ -170,7 +172,7 @@ check(
   'scroll hold: a forced jump still happens, and it catches up once the hold ends',
   stayedPut &&
     chat.area.scrollTop === 2300 &&
-    /st\.wait = null;\s*toBottom\(\);/.test(readDashboard('chat-scroll.js')),
+    /retry = null;\s*toBottom\(\);/.test(readDashboard('chat-scroll.js')),
 );
 
 const longDashes = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];

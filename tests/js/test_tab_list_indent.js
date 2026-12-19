@@ -126,53 +126,57 @@ check(
 
 // ---------- 3. the DOM part (read from the source) ----------
 const keyHandlers = editorSource.slice(editorSource.indexOf('Enter continues list / task lines'));
-check('a Tab handler exists', /e\.key !== "Tab"/.test(keyHandlers));
+check('a Tab handler exists', /ev\.key !== 'Tab'/.test(keyHandlers));
 check(
   'CANARY: Ctrl+Tab / Alt+Tab are left to the browser and the OS',
-  /if \(e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey \|\| yieldKey\(e\)\) return;/.test(keyHandlers),
+  /if \(ev\.ctrlKey \|\| ev\.metaKey \|\| ev\.altKey \|\| yieldKey\(ev\)\) return;/.test(keyHandlers),
 );
 check(
   'Tab gives way to the Vietnamese IME and to an open menu',
-  /function yieldKey\(e\)/.test(keyHandlers) &&
-    /e\.isComposing \|\| e\.keyCode === 229/.test(keyHandlers) &&
-    /pop \|\| document\.querySelector\("\.ts-pop"\)/.test(keyHandlers),
+  /function yieldKey\(ev\)/.test(keyHandlers) &&
+    /ev\.isComposing \|\| ev\.keyCode === 229/.test(keyHandlers) &&
+    /popup \|\| document\.querySelector\('\.ts-pop'\)/.test(keyHandlers),
 );
 check(
   'CANARY: a sub-item is placed INSIDE its parent li, execCommand indent is not used',
-  /above\.appendChild\(sub\)/.test(keyHandlers) &&
-    !/execCommand\("indent"\)/.test(editorSource) &&
-    !/execCommand\("outdent"\)/.test(editorSource),
+  /nestedListIn\(prevItem, parentList\.tagName\)\.appendChild\(listItem\)/.test(keyHandlers) &&
+    /owner\.appendChild\(nested\)/.test(keyHandlers) &&
+    !/execCommand\(["']indent["']\)/.test(editorSource) &&
+    !/execCommand\(["']outdent["']\)/.test(editorSource),
 );
 check(
   'Shift+Tab adopts the following items as children, in order',
-  /while \(li\.nextSibling\) sub\.appendChild\(li\.nextSibling\)/.test(keyHandlers),
+  /var adopted = nestedListIn\(listItem, parentList\.tagName\);\s*while \(listItem\.nextSibling\) adopted\.appendChild\(listItem\.nextSibling\)/.test(
+    keyHandlers,
+  ),
 );
 check(
   'hand-made DOM edits fire input so the note counts as edited',
-  /function markEdited\(wys\)/.test(keyHandlers) && /markEdited\(ctx\.wys\)/.test(keyHandlers),
+  /function markEdited\(richPane\)/.test(keyHandlers) &&
+    /markEdited\(editCtx\.wys\)/.test(keyHandlers),
 );
 check(
   'typed markers count only in plain paragraphs, not inside li/code/quotes',
-  /el\.closest\("li,pre,code,blockquote"\)/.test(keyHandlers),
+  /elem\.closest\('li,pre,code,blockquote'\)/.test(keyHandlers),
 );
 check(
   'a numbered list typed from a number other than 1 keeps that start',
-  /setAttribute\("start"/.test(keyHandlers),
+  /setAttribute\('start'/.test(keyHandlers),
 );
-check('INDENT is 4 spaces', /var INDENT = " {4}";/.test(editorSource));
+check('INDENT is 4 spaces', /var INDENT = ' {4}';/.test(editorSource));
 // Render pane, Tab outside a list: nothing is inserted (non-breaking spaces would leak into the saved
 // markdown), yet the key is still swallowed so focus stays in the editor.
-const tabStart = keyHandlers.indexOf('e.key !== "Tab"');
-const tabHandler = keyHandlers.slice(tabStart, keyHandlers.indexOf('}, true);', tabStart));
+const tabStart = keyHandlers.indexOf("ev.key !== 'Tab'");
+const tabHandler = keyHandlers.slice(tabStart, keyHandlers.indexOf('},\n\t\t\ttrue,\n\t\t);', tabStart));
 check(
   'CANARY: Tab outside a list inserts no non-breaking spaces',
   tabHandler.length > 0 &&
     !/\u00a0|\\u00a0|&nbsp;/i.test(tabHandler) &&
-    !/insertText/.test(tabHandler.slice(tabHandler.indexOf('if (e.shiftKey) return;'))),
+    !/insertText/.test(tabHandler.slice(tabHandler.indexOf('if (ev.shiftKey) return;'))),
 );
 check(
   'Tab outside a list still keeps focus in the editor',
-  /if \(e\.shiftKey\) return;[\s\S]*e\.preventDefault\(\);\s*$/.test(tabHandler),
+  /if \(ev\.shiftKey\) return;[\s\S]*ev\.preventDefault\(\);\s*$/.test(tabHandler),
 );
 check('the em dash character is NOT used', !editorSource.includes('\u2014'));
 

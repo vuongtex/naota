@@ -44,19 +44,19 @@ runCase('Windows line endings are counted the same way', () => {
 runCase('the main chat asks rather than silently making a file', () => {
   const appSource = dashboardFile('app.js');
   assert.ok(!appSource.includes('PASTE_TXT_CHARS'), 'the old 1500-character limit is gone');
-  assert.match(appSource, /if \(e\.defaultPrevented \|\| e\.target !== chatInput\) return;/);
-  assert.match(appSource, /if \(!paste \|\| !paste\.isLong\(txt\)\) return;/);
+  assert.match(appSource, /if \(ev\.defaultPrevented \|\| ev\.target !== chatInput\) return;/);
+  assert.match(appSource, /if \(!pasteApi \|\| !pasteApi\.isLong\(pastedText\)\) return;/);
   assert.match(
     appSource,
-    /paste\.offer\(txt, \(value\) => paste\.insertAt\(chatInput, range, value\), pasteAsTxt\)/,
+    /pasteApi\.offer\(pastedText, \(val\) => pasteApi\.insertAt\(chatInput, selRange, val\), pasteAsTextFile\)/,
   );
 });
 
 runCase('the Team chat opens the same dialog', () => {
   const teamsSource = dashboardFile('teams.js');
   assert.ok(!teamsSource.includes('PASTE_TXT_CHARS'));
-  assert.ok(teamsSource.includes('paste.isLong(txt)') && teamsSource.includes('paste.offer(txt,'));
-  assert.ok(teamsSource.includes('attachFiles([paste.textFile(value)])'));
+  assert.ok(teamsSource.includes('pasteText.isLong(txtVal)') && /pasteText\.offer\(\s*txtVal,/.test(teamsSource));
+  assert.ok(teamsSource.includes('addAttachments([pasteText.textFile(valueText)])'));
 });
 
 runCase('chat-paste.js is loaded before app.js', () => {
@@ -72,14 +72,14 @@ runCase('the preview shows raw text and can be dismissed', () => {
   );
   assert.ok(!/innerHTML/.test(pasteSource), 'pasted text is never parsed as HTML');
   assert.ok(
-    pasteSource.includes('setAttribute("aria-modal", "true")') &&
-      pasteSource.includes('e.key === "Escape"'),
+    /setAttribute\((["'])aria-modal\1, (["'])true\2\)/.test(pasteSource) &&
+      /e\.key === (["'])Escape\1/.test(pasteSource),
   );
   const dialogKeys = ['title', 'note', 'preview', 'inline', 'attach', 'cancel'].map(
     (part) => `paste.${part}`,
   );
   for (const key of dialogKeys) {
-    assert.ok(pasteSource.includes(`"${key}"`), key);
+    assert.ok(pasteSource.includes(`"${key}"`) || pasteSource.includes(`'${key}'`), key);
   }
 });
 

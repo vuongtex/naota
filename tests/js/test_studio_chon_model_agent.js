@@ -36,40 +36,47 @@ function check(label, passed, detail) {
   if (!passed) failed.push(label);
 }
 
-// Cut out exactly editAgent, so nothing elsewhere in the file is matched by accident.
-const editStart = studioJs.indexOf('async function editAgent(');
-const editEnd = studioJs.indexOf('\n  function ', editStart);
+// Cut out exactly the assistant editor (model choice, form building, editAgent), so nothing elsewhere
+// in the file is matched by accident.
+const editStart = studioJs.indexOf('// ---------- Assistant model choice ----------');
+const editEnd = studioJs.indexOf('// ---------- Skill picker inside the assistant form', editStart);
 const editAgent = studioJs.slice(editStart, editEnd > editStart ? editEnd : undefined);
-check('editAgent found', editStart !== -1 && editAgent.length > 0);
+const editAgentFn = editAgent.slice(editAgent.indexOf('async function editAgent('));
+check(
+  'editAgent found',
+  editStart !== -1 && editAgentFn.length > 0 && editAgent.length > editAgentFn.length,
+);
 // Drop comment lines: canaries must look at RUNNING code, not at a note explaining why it was removed.
 const editAgentCode = editAgent
   .split('\n')
   .filter((line) => !line.trim().startsWith('//'))
   .join('\n');
 
-// The form's two background requests (skill list + /settings) live in duLieuForm(), which caches the
-// result briefly because the Partners page rebuilds this form every time another assistant is clicked.
-const formDataStart = studioJs.indexOf('async function duLieuForm(');
+// The form's two background requests (skill list + /settings) live in loadFormSources(), which caches
+// the result briefly because the Partners page rebuilds this form every time another assistant is
+// clicked.
+const formDataStart = studioJs.indexOf('async function loadFormSources(');
 const formData = studioJs.slice(
   formDataStart,
-  studioJs.indexOf('\n  function quenForm', formDataStart),
+  studioJs.indexOf('\n\tfunction forgetFormCache', formDataStart),
 );
 
 // ---------- 1. where the list comes from ----------
 check(
-  'editAgent gets its form data through duLieuForm()',
-  formDataStart !== -1 && /Promise\.all\(\[duLieuForm\(\)/.test(editAgent),
+  'editAgent gets its form data through loadFormSources()',
+  formDataStart !== -1 && /Promise\.all\(\[loadFormSources\(\)/.test(editAgentFn),
 );
-check('reads /settings (the main picker source)', formData.indexOf('api("/settings")') !== -1);
+check('reads /settings (the main picker source)', formData.indexOf("requestJson('/settings')") !== -1);
 check(
   'reads /skills of the selected brain',
-  /api\(`\/skills\?brain=\$\{encodeURIComponent\(b\)\}`\)/.test(formData),
+  /requestJson\(`\/skills\?brain=\$\{encodeURIComponent\(brain\)\}`\)/.test(formData) &&
+    /const brain = currentBrain\(\);/.test(formData),
 );
 check(
   'the cache is keyed on the brain and expires',
-  /_formCache\.brain === b/.test(formData) && /FORM_TTL/.test(formData),
+  /formCache\.brain === brain/.test(formData) && /FORM_TTL/.test(formData),
 );
-check('walks model.providers', /\(st\.model \|\| \{\}\)\.providers/.test(editAgent));
+check('walks model.providers', /\(settings\.model \|\| \{\}\)\.providers/.test(editAgent));
 check(
   'CANARY: the two hard-coded providers Claude + ChatGPT are gone',
   editAgentCode.indexOf('provider=anthropic-cli') === -1,
@@ -78,7 +85,7 @@ check(
 // ---------- 2. filter on agent_ok, but NOT on configured ----------
 check(
   'filters on agent_ok so no empty promises are offered',
-  /filter\(p => p\.agent_ok\)/.test(editAgentCode),
+  /filter\(\(p\) => p\.agent_ok\)/.test(editAgentCode),
 );
 check(
   'CANARY: no longer filters on `configured` (keyless providers must show with a lock)',
@@ -86,25 +93,27 @@ check(
 );
 check(
   'still knows which providers are connected, to pick the right lead line',
-  /const coKetNoi = provs\.some\(p => p\.configured\)/.test(editAgentCode),
+  /anyConnected: providers\.some\(\(p\) => p\.configured\)/.test(editAgentCode),
 );
 
 // ---------- 3. the value carries the provider ----------
 check(
   'a provider::model separator constant exists',
-  studioJs.indexOf('const MODEL_SEP = "::"') !== -1,
+  studioJs.indexOf("const MODEL_SEP = '::'") !== -1,
 );
 check(
   'each model row is joined with its provider',
-  /const val = \(pid, m\) => pid \+ MODEL_SEP \+ m/.test(editAgent),
+  /return this\.model \? this\.provider \+ MODEL_SEP \+ this\.model : '';/.test(editAgent),
 );
 check(
   'saving splits it into model + model_provider',
-  editAgent.indexOf('model: mName, model_provider: mProv') !== -1,
+  /const \{ provider, model \} = splitModelValue\(box\.querySelector\('#agModel'\)\.value\);/.test(
+    editAgent,
+  ) && /model,\s*model_provider: provider,/.test(editAgent),
 );
 check(
   'split at the first separator index (model names may contain / or :)',
-  editAgent.indexOf('raw.indexOf(MODEL_SEP)') !== -1,
+  editAgent.indexOf('value.indexOf(MODEL_SEP)') !== -1,
 );
 
 // ---------- 4. the SAME picker body as the chat model bar ----------
@@ -118,7 +127,7 @@ check(
 );
 check(
   'an element with id agModel remains for the save code to read (now a hidden input)',
-  /id="agModel"/.test(editAgent) && editAgent.indexOf('box.querySelector("#agModel").value') !== -1,
+  /id="agModel"/.test(editAgent) && editAgent.indexOf("box.querySelector('#agModel').value") !== -1,
 );
 // studio.js is lazy-loaded (listed in the naota-lazy block near the top of index.html), so its raw
 // position no longer tells which runs first. The shared helper knows eager files run before lazy ones.
@@ -134,16 +143,16 @@ check(
 // ---------- 5. old agents and saved models keep working ----------
 check(
   'an OLD agent that saved only a model name still finds its provider (no jump to Default)',
-  /const doanNha = \(m\) =>/.test(editAgentCode) &&
-    /a\.model_provider\) \|\| doanNha\(mModel\)/.test(editAgentCode),
+  /const providerOfModel = \(model\) =>/.test(editAgentCode) &&
+    /agent\.model_provider\) \|\| providerOfModel\(model\)/.test(editAgentCode),
 );
 check(
   "a saved model whose provider was disconnected still says 'saved' (i18n key studio.saved_suffix)",
-  editAgentCode.indexOf('t("studio.saved_suffix")') !== -1,
+  editAgentCode.indexOf("t('studio.saved_suffix')") !== -1,
 );
 check(
   'the Default choice is still there (i18n key studio.model_default)',
-  editAgentCode.indexOf('t("studio.model_default")') !== -1,
+  editAgentCode.indexOf("t('studio.model_default')") !== -1,
 );
 
 // ---------- 6. one failing provider does not kill the field; Codex still forces live ----------
@@ -169,7 +178,7 @@ check(
 // ---------- 7. nothing connected: say so instead of a puzzling empty field ----------
 check(
   'a lead line when no provider is connected (i18n key studio.model_none)',
-  editAgentCode.indexOf('t("studio.model_none")') !== -1,
+  editAgentCode.indexOf("t('studio.model_none')") !== -1,
 );
 
 console.log();

@@ -123,7 +123,10 @@ const fileEditorSrc = readDashboardFile('file-editor.js');
 // ============================================================
 // Part 1 - console.js: _neCommonBtns must add the Share button
 // ============================================================
-const commonBtnsBody = functionBody(consoleSrc, 'function _neCommonBtns(actions, rel, it) {');
+// The three parameters are (actions bar, path in the brain, file entry), whatever the code names them.
+const commonBtnsDecl = /function _neCommonBtns\((\w+), (\w+), (\w+)\) \{/.exec(consoleSrc);
+const commonBtnsParams = commonBtnsDecl ? commonBtnsDecl.slice(1, 4) : ['actions', 'rel', 'it'];
+const commonBtnsBody = commonBtnsDecl ? functionBody(consoleSrc, commonBtnsDecl[0]) : null;
 check(
   '_neCommonBtns extracted from console.js',
   !!commonBtnsBody && commonBtnsBody.length > 300,
@@ -169,7 +172,7 @@ function runCommonButtons(withShareHelper) {
     fbrain: () => 'brain',
   };
   const names = Object.keys(globals);
-  const body = new Function('actions', 'rel', 'it', ...names, commonBtnsBody);
+  const body = new Function(...commonBtnsParams, ...names, commonBtnsBody);
   body(
     actions,
     'Naota/AGENTS.md',
@@ -239,9 +242,9 @@ check(
 // both sit in the same editor a few dozen pixels apart. Reported as "the icon turned back into
 // the share icon, it clashes with the add link icon". Only visible by eye on a real screen,
 // so this guards it by reading the icon each side actually asks for and comparing.
-const shareIconMatch = /btn\.innerHTML = ic\("([^"]+)"\)/.exec(fileEditorSrc);
+const shareIconMatch = /btn\.innerHTML = ic\(["']([^"']+)["']\)/.exec(fileEditorSrc);
 const editorCmdsSrc = readDashboardFile('editor-cmds.js');
-const linkIconMatch = /\{\s*id:\s*"link"[\s\S]{0,200}?btn:\s*\{\s*icon:\s*"([^"]+)"/.exec(
+const linkIconMatch = /\{\s*id:\s*["']link["'][\s\S]{0,200}?btn:\s*\{\s*icon:\s*["']([^"']+)["']/.exec(
   editorCmdsSrc,
 );
 const shareIcon = shareIconMatch && shareIconMatch[1];
@@ -267,7 +270,7 @@ check(
   !!shareIconMatch && iconManifest.indexOf('"' + shareIcon + '"') >= 0,
 );
 // Same for the Share page in the rail: the "Connections" group label already uses ic("link").
-const sharePageIconMatch = /\n\s*share:\s*"([^"]+)",/.exec(consoleSrc);
+const sharePageIconMatch = /\n\s*share:\s*['"]([^'"]+)['"],/.exec(consoleSrc);
 check(
   'Share page icon differs from the Connections group icon',
   !!sharePageIconMatch && sharePageIconMatch[1] !== 'link',

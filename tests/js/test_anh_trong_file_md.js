@@ -220,11 +220,12 @@ function checkBothEditorsPassFolder() {
   );
   check(
     'console.js lấy thư mục từ đường dẫn file đang mở',
-    /neThuMuc\s*=\s*rel\.includes\("\/"\)/.test(consoleSource),
+    /neThuMuc\s*=\s*rel\.includes\(['"]\/['"]\)/.test(consoleSource),
   );
   check(
     'file-editor.js lấy thư mục từ đường dẫn file đang mở',
-    /thuMuc\s*=\s*ceil\.indexOf\("\/"\)/.test(editorSource),
+    /folder\s*=\s*filePath\.indexOf\(['"]\/['"]\)/.test(editorSource) &&
+      /thuMuc: folder/.test(editorSource),
   );
 }
 

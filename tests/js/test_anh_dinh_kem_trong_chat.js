@@ -51,9 +51,9 @@ const builders = new Function(
   'escapeHtml',
   'ic',
   't',
-  topLevelFunction('attachHtml') +
-    topLevelFunction('anhHetHan') +
-    '\nreturn { attachHtml, anhHetHan };',
+  topLevelFunction('attachmentsMarkup') +
+    topLevelFunction('isImageExpired') +
+    '\nreturn { attachHtml: attachmentsMarkup, anhHetHan: isImageExpired };',
 )(escapeHtml, iconStub, translate);
 const { attachHtml } = builders;
 
@@ -137,21 +137,24 @@ check(
 // ---------- 5. contract with the rest of the dashboard ----------
 check(
   'history stores the url too (without it a reload leaves the image nothing to point at)',
-  /recordTurn\("user", msg, atts\.map\(a => \(\{ name: a\.name, kind: a\.kind, url: a\.url/.test(
+  /logTurn\(\s*'user',\s*note,\s*files\.map\(\(item\) => \(\{ name: item\.name, kind: item\.kind, url: item\.url/.test(
     appJs,
   ),
 );
-check('uploadFile takes the url from the server', /att\.url = up\.url/.test(appJs));
-check('the bubble attaches the 404 image handler (vaAnhHong)', /vaAnhHong\(div\)/.test(appJs));
+check('sendFile takes the url from the server', /attEntry\.url = upper\.url/.test(appJs));
+check(
+  'the bubble attaches the 404 image handler (patchBrokenImages)',
+  /patchBrokenImages\(elem\)/.test(appJs),
+);
 check('the attachment bar thumbnail can be zoomed too', /nt-img-link chip-thumb/.test(appJs));
 check(
   'the lightbox reads data-img-ten instead of guessing the name from the path',
-  /getAttribute\("data-img-ten"\)/.test(renderJs),
+  /getAttribute\('data-img-ten'\)/.test(renderJs),
 );
 check(
   "the lightbox's Download button also knows /upload/raw",
   /\(files\|upload\)\\\/raw/.test(renderJs),
-  renderJs.match(/a\.href = .*/)[0],
+  (renderJs.match(/link\.href = .*/) || [''])[0],
 );
 check('CSS styles the .att-mat frame', /\.msg-attach \.att-mat\b/.test(styleCss));
 check('CSS gives attached images a zoom-in cursor', /\.att-img\s*\{[^}]*zoom-in/.test(styleCss));

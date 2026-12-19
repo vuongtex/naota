@@ -29,33 +29,37 @@ function check(label, passed, detail) {
 }
 
 const has = (haystack, needle) => haystack.indexOf(needle) !== -1;
-// Khoá được gọi trong hàm và câu của khoá có chứa đoạn chữ mong đợi.
-const keyCarries = (body, quotedKey, key, phrase) =>
-  has(body, quotedKey) && has(viDict[key] || '', phrase);
+// Khoá được gọi trong hàm (nháy đơn hay nháy kép đều được) và câu của khoá có chứa đoạn chữ mong đợi.
+const quotedIn = (body, key) =>
+  new RegExp('[\'"]' + key.replace(/\./g, '\\.') + '[\'"]').test(body);
+const keyCarries = (body, key, phrase) => quotedIn(body, key) && has(viDict[key] || '', phrase);
 
 // Cắt đúng thân refreshEngineBanner để không bắt nhầm chuỗi ở chỗ khác trong file.
 const bannerStart = consoleJs.indexOf('async function refreshEngineBanner()');
-const bannerEnd = consoleJs.indexOf('\n  function boot()', bannerStart);
+const bannerEnd = consoleJs.indexOf('\n\tfunction boot()', bannerStart);
 check('có hàm refreshEngineBanner', bannerStart !== -1 && bannerEnd > bannerStart);
 const bannerFn = consoleJs.slice(bannerStart, bannerEnd);
+// Tên biến mà hàm đặt cho phần tử dải báo (tra theo id).
+const bannerVar =
+  (bannerFn.match(/const (\w+) = document\.getElementById\(['"]engineBanner['"]\)/) || [])[1] || '?';
 
 function checkNoJargon() {
   check('dải báo không nhắc chữ "Bộ não"', !has(bannerFn, '"Bộ não'));
   check('không còn bảo mở terminal gõ /login', !has(bannerFn, '/login'));
   check(
     'câu lỗi của máy chủ không bị nối vào dải báo',
-    !has(bannerFn, 'rec.message') || has(bannerFn, 'b.title'),
+    !/\w+\.message/.test(bannerFn) || has(bannerFn, bannerVar + '.title'),
   );
 }
 
 function checkTellsWhatToDo() {
   check(
     'nói rõ là chưa kết nối Model AI',
-    keyCarries(bannerFn, '"cs.eng_nomodel"', 'cs.eng_nomodel', 'Chưa kết nối Model AI'),
+    keyCarries(bannerFn, 'cs.eng_nomodel', 'Chưa kết nối Model AI'),
   );
   check(
     'mời người dùng bấm vào',
-    keyCarries(bannerFn, '"cs.eng_nomodel"', 'cs.eng_nomodel', 'bấm để kết nối'),
+    keyCarries(bannerFn, 'cs.eng_nomodel', 'bấm để kết nối'),
   );
 }
 
@@ -63,27 +67,29 @@ function checkTellsWhatToDo() {
 // hình thường cắt mất, mà cắt thì mất luôn lời hướng dẫn. Câu thật không còn trong console.js,
 // nên lấy tên khoá ở đây rồi tra câu trong vi.json, đó mới là chữ hiện lên.
 function checkFitsStatusBar() {
-  const keyMatch = bannerFn.match(/b\.innerHTML\s*=\s*WARN_ICON[^;]*?window\.t\("([\w.]+)"\)/);
+  const keyMatch = bannerFn.match(
+    new RegExp(bannerVar + '\\.innerHTML\\s*=\\s*WARN_ICON[^;]*?window\\.t\\([\'"]([\\w.]+)[\'"]\\)'),
+  );
   check('lấy được câu của dải báo', !!keyMatch && !!viDict[keyMatch[1]]);
   if (!keyMatch) return;
   const shown = String(viDict[keyMatch[1]] || '').trim();
   check(`dải báo đủ ngắn (${shown.length} ký tự, tối đa 60)`, shown.length <= 60);
-  check('không còn nối chuỗi hướng dẫn dài', !has(bannerFn, '+ " " + (ENGINE_FIX_UI'));
+  check('không còn nối chuỗi hướng dẫn dài', !/\+ ['"] ['"] \+ \(ENGINE_FIX_UI/.test(bannerFn));
 }
 
 // Chi tiết kỹ thuật vẫn cần khi đi hỏi, chỉ dời vào tooltip cho khỏi chiếm chỗ.
 function checkTooltip() {
-  check('chi tiết kỹ thuật còn trong tooltip', has(bannerFn, 'b.title'));
+  check('chi tiết kỹ thuật còn trong tooltip', has(bannerFn, bannerVar + '.title'));
   check(
     'tooltip chỉ sang trang Models',
-    keyCarries(bannerFn, '"cs.eng_gotomodels"', 'cs.eng_gotomodels', 'trang Models'),
+    keyCarries(bannerFn, 'cs.eng_gotomodels', 'trang Models'),
   );
 }
 
 // Báo "chưa kết nối" mà không đưa người ta tới chỗ kết nối thì chỉ là kêu ca.
 function checkClickable() {
-  check('dải báo có bắt sự kiện bấm', has(consoleJs, '_eb.addEventListener("click"'));
-  check('bấm vào thì chuyển sang trang Models', has(consoleJs, 'navigateTo("models")'));
+  check('dải báo có bắt sự kiện bấm', /_eb\.addEventListener\(['"]click['"]/.test(consoleJs));
+  check('bấm vào thì chuyển sang trang Models', /navigateTo\(['"]models['"]\)/.test(consoleJs));
   check(
     'CSS đổi con trỏ thành bàn tay',
     /\.engine-banner\s*\{[^}]*cursor:\s*pointer/s.test(consoleCss),
@@ -124,7 +130,7 @@ function buildPage(drawFrom) {
 }
 
 async function checkRedrawAfterDictionary() {
-  const keptStart = consoleJs.indexOf('  let _engineDead = [];');
+  const keptStart = consoleJs.indexOf('\tlet _engineDead = [];');
   check(
     'phần giữ kết quả sức khoẻ và hàm vẽ nằm ngay trước boot()',
     keptStart !== -1 && keptStart < bannerEnd,

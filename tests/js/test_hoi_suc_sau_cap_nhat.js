@@ -142,16 +142,18 @@ function countMatches(text, pattern) {
 function checkUpdateFlow(freshness, consoleJs) {
   check(
     'freshness.js exposes NaotaReloadWhenReady',
-    /window\.NaotaReloadWhenReady = choSanRoiTaiLai;/.test(freshness),
+    /window\.NaotaReloadWhenReady = reloadWhenServerReady;/.test(freshness),
   );
   check(
     'ready means /app-version and vi.json parse as JSON two times running, give up after 90 s',
-    /json\("\/app-version"\), json\("\/static\/i18n\/vi\.json"\)/.test(freshness) &&
-      /dat >= 2 \|\| Date\.now\(\) - batDau > 90000/.test(freshness),
+    /softJson\('\/app-version'\), softJson\('\/static\/i18n\/vi\.json'\)/.test(freshness) &&
+      /const READY_GIVE_UP_MS = 90000;/.test(freshness) &&
+      /const giveUp = Date\.now\(\) - waitingSince > READY_GIVE_UP_MS;/.test(freshness) &&
+      /if \(goodRounds >= 2 \|\| giveUp\) reloadPage\(\);/.test(freshness),
   );
   check(
     'a new version noticed mid-update is routed through the ready check',
-    /if \(window\.__naotaUpdating\) \{ choSanRoiTaiLai\(\); return; \}/.test(freshness),
+    /if \(window\.__naotaUpdating\) reloadWhenServerReady\(\);\s*else offerNewVersion\(/.test(freshness),
   );
   check(
     'all update success paths in console.js reload through the ready check',
@@ -160,7 +162,7 @@ function checkUpdateFlow(freshness, consoleJs) {
   );
   check(
     'the version label falls back to the naota-fresh block before the built-in constant',
-    /JSON\.parse\(document\.getElementById\("naota-fresh"\)\.textContent\)\.version \|\| APP_VERSION/.test(
+    /JSON\.parse\(document\.getElementById\(['"]naota-fresh['"]\)\.textContent\)\.version \|\| APP_VERSION/.test(
       consoleJs,
     ),
   );
@@ -169,13 +171,14 @@ function checkUpdateFlow(freshness, consoleJs) {
 function checkIdleLoops(freshness, consoleJs) {
   check(
     'freshness.js hashes each asset group only once on a device',
-    /if \(daDo\(\)\) return;/.test(freshness) && /ghiDaDo\(!ds\.length\);/.test(freshness),
+    /if \(alreadyVerified\(\)\) return;/.test(freshness) &&
+      /const matched = stale\.length === 0;\s*rememberVerified\(matched\);/.test(freshness),
   );
 
   const petJs = source('dashboard/pet.js');
   check(
     'the pet renders at 30 fps when idle and 15 fps when dozing',
-    /var khoang = nguGat \? 66 : \(state === "idle" && now - chuotLuc > 1600 && gatLuc <= now \? 33 : 0\);/.test(
+    /if \(dozing\) return 66;\s*return state === 'idle' && now - pointerAt > 1600 && nodUntil <= now \? 33 : 0;/.test(
       petJs,
     ),
   );
@@ -186,18 +189,18 @@ function checkIdleLoops(freshness, consoleJs) {
   // asked for every frame just to bail out. Full picture lives in test_idle_and_page_leaks.js.
   check(
     'starfield stays parked behind management pages until something wakes it',
-    /const isParked = \(\) => document\.hidden \|\| document\.body\.classList\.contains\("in-console"\);/.test(
+    /const parkedNow = \(\) => document\.hidden \|\| document\.body\.classList\.contains\('in-console'\);/.test(
       appJs,
     ) &&
-      /if \(watchingPark\) parkedAsleep = true;\n\s*else setTimeout\(wake, STAR_PARKED_MS\);/.test(
+      /if \(parkWatch\) sleeping = true;\n\s*else setTimeout\(wakeFn, STARS_PARKED_MS\);/.test(
         appJs,
       ) &&
-      /else if \(parked\) wake\(\);/.test(appJs) &&
-      /if \(parked \|\| wait > 0\) return;/.test(appJs),
+      /else if \(isAway\) wakeFn\(\);/.test(appJs) &&
+      /if \(isAway \|\| delayLeft > 0\) return;/.test(appJs),
   );
   check(
     'opening the app on another page pauses the brain graph as soon as it is built',
-    /await reloadGraph\(\);\n[\s\S]{0,300}window\.NaotaRecomputeGraph\(\)/.test(appJs) &&
+    /await rebuildGraph\(\);\n[\s\S]{0,300}window\.NaotaRecomputeGraph\(\)/.test(appJs) &&
       /window\.NaotaRecomputeGraph = recomputeGraph;/.test(consoleJs),
   );
 }

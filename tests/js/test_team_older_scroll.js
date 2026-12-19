@@ -4,8 +4,8 @@
 //
 //     python tests/run.py --js team_older_scroll -v
 //
-// The three loaders of teams.js (loadOlder, fillOlder, onMsgsScroll) are cut out of the source
-// and run in node against a fake state and a fake loadMsgs, so the real code is under test: one
+// The three loaders of teams.js (fetchOlder, topUpOlder, handleMsgsScroll) are cut out of the
+// source and run in node against a fake state and a fake fetchMessages, so the real code is under test: one
 // page at a time, a shared in-flight load, the spinner class added and removed, and a short page
 // pulling more until the chat can scroll. The page wiring is read from the source.
 'use strict';
@@ -26,23 +26,24 @@ function check(name, passed, detail) {
   if (!passed) failureCount += 1;
 }
 
-// One function declared at two-space indent inside teams.js, through its closing brace.
+// One function declared at one-tab indent inside teams.js, through its closing brace.
 function functionSource(name) {
-  const start = src.indexOf(`\n  function ${name}(`);
+  const start = src.indexOf(`\n\tfunction ${name}(`);
   if (start < 0) return '';
-  return src.slice(start, src.indexOf('\n  }\n', start) + 4);
+  return src.slice(start, src.indexOf('\n\t}\n', start) + 4);
 }
 
-const nearMatch = /var OLDER_NEAR_PX = (\d+);/.exec(src);
-const LOADER_NAMES = ['loadOlder', 'fillOlder', 'onMsgsScroll'];
+const nearMatch = /var OLDER_TRIGGER_PX = (\d+);/.exec(src);
+const LOADER_NAMES = ['fetchOlder', 'topUpOlder', 'handleMsgsScroll'];
 const loaderCode =
   (nearMatch ? nearMatch[0] : '') +
   LOADER_NAMES.map(functionSource).join('') +
-  '\nthis.api = { loadOlder: loadOlder, fillOlder: fillOlder, onMsgsScroll: onMsgsScroll };';
+  '\nthis.api = { loadOlder: fetchOlder, fillOlder: topUpOlder, onMsgsScroll: handleMsgsScroll };';
 
-// Run the loaders inside a sandbox holding `S` and the given loadMsgs.
+// Run the loaders inside a sandbox holding the team `state` and the given loadMsgs, which
+// teams.js calls fetchMessages.
 function runLoaders(state, loadMsgs) {
-  const sandbox = vm.createContext({ S: state, Promise, loadMsgs });
+  const sandbox = vm.createContext({ state, Promise, fetchMessages: loadMsgs });
   vm.runInContext(loaderCode, sandbox);
   return sandbox.api;
 }
@@ -119,9 +120,9 @@ function checkLoadersExist() {
   check(
     'the loaders are in teams.js',
     nearMatch &&
-      functionSource('loadOlder') &&
-      functionSource('fillOlder') &&
-      functionSource('onMsgsScroll'),
+      functionSource('fetchOlder') &&
+      functionSource('topUpOlder') &&
+      functionSource('handleMsgsScroll'),
   );
   check(
     'auto-load starts within 240 px of the top, like the main chat',
@@ -263,25 +264,25 @@ async function checkShortChatFills() {
 function checkWiring() {
   check(
     'page: the list listens to its own scroll (passive) to load older pages',
-    src.includes('msgsBox.addEventListener("scroll", onMsgsScroll, { passive: true });'),
+    src.includes("msgsEl.addEventListener('scroll', handleMsgsScroll, { passive: true });"),
   );
   check(
     'page: the Older button and the quote jump go through the same loader',
-    src.includes('if (t.classList.contains("tm-older")) return loadOlder();') &&
-      src.includes('loadOlder: function () { return loadOlder(); },') &&
-      !src.includes('return loadMsgs(true)'),
+    src.includes("if (tm.classList.contains('tm-older')) return fetchOlder();") &&
+      /loadOlder: function \(\) \{\s*return fetchOlder\(\);\s*\},/.test(src) &&
+      !src.includes('return fetchMessages(true)'),
   );
   check(
     "page: opening a team forgets the last team's 'more above' and its load in flight, then fills a short chat",
-    /S\.hasMore = false; S\.olderBusy = null;/.test(src) &&
-      /keepTeam\(\); loadFolder\(\); loadSkills\(\);\s*if \(S\.side && S\.tab === "info"\) loadInfo\(\);\s*fillOlder\(\);/.test(
+    /state\.hasMore = false;\s*state\.olderBusy = null;/.test(src) &&
+      /rememberTeam\(\);\s*fetchFolder\(\);\s*fetchSkills\(\);\s*if \(state\.side && state\.tab === 'info'\) fetchInfo\(\);\s*topUpOlder\(\);/.test(
         src,
       ),
   );
   check(
     "page: the button holds both labels, so a reused node never keeps 'Loading'",
-    src.includes('<span class="tm-older-idle">\' + esc(tw("teams.older"))') &&
-      src.includes('<span class="tm-older-wait">\' + esc(tw("teams.older_loading"))'),
+    /<span class="tm-older-idle">' \+\s*escapeHtml\(tr\('teams\.older'\)\)/.test(src) &&
+      /<span class="tm-older-wait">' \+\s*escapeHtml\(tr\('teams\.older_loading'\)\)/.test(src),
   );
   check(
     "CSS: the list's busy class swaps the label for a spinner line and blocks a second press",

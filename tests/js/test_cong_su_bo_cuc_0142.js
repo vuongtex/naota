@@ -41,11 +41,11 @@ function runSlice(code, globals, exportLine) {
 // ---------- time of the last message ----------
 
 function checkLastMessageTime() {
-  const timeCode = sourceBetween('  function gioNgan(ts, now) {', '  function gioNhanHtml(ts) {');
-  const { gioNgan: shortTime } = runSlice(
+  const timeCode = sourceBetween('\tfunction shortTime(stamp, now) {', '\tfunction timeHtml(stamp) {');
+  const { shortTime } = runSlice(
     timeCode,
     { t: (key) => (key === 'ws.yesterday' ? vi['ws.yesterday'] : key) },
-    'globalThis.gioNgan = gioNgan;',
+    'globalThis.shortTime = shortTime;',
   );
   const now = new Date(2026, 9, 14, 22, 30).getTime();
   const seconds = (y, mo, d, h, mi) => new Date(y, mo, d, h, mi).getTime() / 1000;
@@ -63,13 +63,16 @@ function checkLastMessageTime() {
   );
   check(
     'assistant card: the small time sits with the Auto switch at the bottom right, Assistants tab only',
-    /\(laAgent \? '<div class="ws-item-end">' \+ gioNhanHtml\(x\.last_chat_at\) \+/.test(src) &&
-      !/'<\/strong>' \+\s*\(he \? '<span class="ws-sys">'[^\n]*gioNhanHtml/.test(src) &&
-      /var laAgent = S\.loai === "agent";/.test(src),
+    /\(isAgent \? rowCorner\(member, isCore\) : ''\)/.test(src) &&
+      /return `<div class="ws-item-end">\$\{timeHtml\(member\.last_chat_at\)\}/.test(src) &&
+      !/<\/strong>[^\n]*timeHtml/.test(src) &&
+      /var isAgent = view\.loai === 'agent';/.test(src),
   );
   check(
     'a finished chat turn updates the card time at once',
-    /function onTurnDone\(sid\) \{[\s\S]{0,400}ag\.last_chat_at = Date\.now\(\) \/ 1000/.test(src),
+    /function turnEnded\(sessionId\) \{[\s\S]{0,400}partner\.last_chat_at = Date\.now\(\) \/ 1000/.test(
+      src,
+    ),
   );
   check(
     'CSS: the name flexes; the time is small 12px and does not grow on narrow screens',
@@ -82,7 +85,7 @@ function checkLastMessageTime() {
 
 // ---------- right column hidden by default, choice remembered ----------
 
-const rightColumnCode = sourceBetween('  function manRong() {', '  // ---------- kéo đường biên');
+const rightColumnCode = sourceBetween('\tfunction isWide() {', '\tvar COLUMNS = {');
 
 // Load the right column helpers for a screen that is `narrow` or not, with `saved` in storage.
 function rightColumn(narrow, saved) {
@@ -97,7 +100,7 @@ function rightColumn(narrow, saved) {
   const sandbox = runSlice(
     rightColumnCode,
     {
-      S: { el: { querySelector: () => page } },
+      view: { el: { querySelector: () => page } },
       window: { matchMedia: () => ({ matches: narrow }) },
       localStorage: {
         getItem: (key) => (key in storage ? storage[key] : null),
@@ -106,7 +109,7 @@ function rightColumn(narrow, saved) {
         },
       },
     },
-    'globalThis.api = { manRong, nhoPhaiHien, phaiDangHien, datPhai };',
+    'globalThis.api = { manRong: isWide, nhoPhaiHien: rightRemembered, phaiDangHien: rightVisible, datPhai: setRight };',
   );
   return { api: sandbox.api, classes, storage };
 }
@@ -147,13 +150,13 @@ function checkRightColumn() {
   );
   check(
     'render: a wide screen adds right-open by default when nothing says show',
-    /if \(manRong\(\) && !nhoPhaiHien\(\)\) page\.classList\.add\("right-open"\);/.test(src),
+    /if \(isWide\(\) && !rightRemembered\(\)\) pageEl\.classList\.add\('right-open'\);/.test(src),
   );
 }
 
 // ---------- dragging the edge ----------
 
-const resizeCode = sourceBetween('  var BE_RONG = {', '  function thuGonCaiDat() {');
+const resizeCode = sourceBetween('\tvar COLUMNS = {', '\tfunction foldRight() {');
 
 function checkEdgeDrag() {
   const cssVars = {};
@@ -197,10 +200,10 @@ function checkEdgeDrag() {
   const { api } = runSlice(
     resizeCode,
     {
-      S: { el: null },
+      view: { el: null },
       document: { getElementById: () => null },
-      heptLai: () => false,
-      esc: String,
+      isDrawerWidth: () => false,
+      escapeHtml: String,
       localStorage: {
         getItem: (key) => storage[key] || null,
         setItem: (key, value) => {
@@ -211,7 +214,7 @@ function checkEdgeDrag() {
         },
       },
     },
-    'globalThis.api = { chanBeRong, apBeRong, noiKeoBien };',
+    'globalThis.api = { chanBeRong: clampWidth, apBeRong: restoreWidths, noiKeoBien: wireResizers };',
   );
   api.noiKeoBien(page);
 
@@ -277,19 +280,19 @@ function checkLayoutRules() {
   // Found in the pre-release review.
   check(
     'a screen size change resets right-open by its new meaning (narrow closes the drawer, wide follows the choice)',
-    /function theoKhoMan\(\)[\s\S]{0,600}page\.classList\.toggle\("right-open", manRong\(\) \? !nhoPhaiHien\(\) : false\)/.test(
+    /function followWidth\(\)[\s\S]{0,600}pageEl\.classList\.toggle\('right-open', isWide\(\) \? !rightRemembered\(\) : false\)/.test(
       src,
-    ) && /mq\.addEventListener\("change", doi\)/.test(src),
+    ) && /query\.addEventListener\('change', onChange\)/.test(src),
   );
   check(
     'saving settings does not fold the right column when the owner chose to show it',
-    /function thuGonCaiDat\(\) \{[\s\S]{0,200}if \(manRong\(\) && nhoPhaiHien\(\)\) return;/.test(
+    /function foldRight\(\) \{[\s\S]{0,200}if \(isWide\(\) && rightRemembered\(\)\) return;/.test(
       src,
     ),
   );
   check(
     'leaving the Jobs tab tears that tab down',
-    /if \(S\.tabPhai === "viec"\) ganCongViec\(dangChon\(\)\);[\s\S]{0,300}else if \(_congViec\) \{ _congViec\.destroy\(\); _congViec = null; \}/.test(
+    /if \(view\.tabPhai === 'viec'\) mountJobs\(selectedItem\(\)\);[\s\S]{0,300}else if \(jobsPanel\) \{\s*jobsPanel\.destroy\(\);\s*jobsPanel = null;\s*\}/.test(
       src,
     ),
   );
@@ -301,7 +304,7 @@ function checkLayoutRules() {
   const { chan: capWidth } = runSlice(
     resizeCode,
     { getComputedStyle: () => ({ display: 'block', position: 'relative' }) },
-    'globalThis.chan = chanBeRong;',
+    'globalThis.chan = clampWidth;',
   );
   const capped = capWidth('left', 900, widePage);
   check(
@@ -318,7 +321,7 @@ function checkLayoutRules() {
   );
   check(
     'the drag handle is a labelled, focusable separator',
-    /role="separator" aria-orientation="vertical" tabindex="0"/.test(src),
+    /role="separator" ` \+\s*`aria-orientation="vertical" tabindex="0"/.test(src),
   );
   const keys = [
     'ws.yesterday',

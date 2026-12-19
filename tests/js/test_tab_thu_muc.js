@@ -79,7 +79,10 @@ runTable([
   // the Vault panel to the bottom of the left column, not where it used to sit.
   [
     'mượn thì nhớ đúng chỗ cũ để trả',
-    has('console.js', /_vaultSlot = \{ node: n, parent: n\.parentNode, next: n\.nextSibling \}/),
+    has(
+      'console.js',
+      /_vaultSlot = \{ node: (\w+), parent: \1\.parentNode, next: \1\.nextSibling \}/,
+    ),
   ],
   [
     'CANARY: rời trang Trò chuyện thì trả panel Vault về',
@@ -99,7 +102,7 @@ runTable([
   ],
   [
     'mở file khi đang ở trang Trò chuyện thì trình sửa dọn sang đó',
-    has('console.js', /document\.body\.classList\.contains\("on-chat"\)\) _borrowNoteEditor\(\)/),
+    has('console.js', /document\.body\.classList\.contains\(['"]on-chat['"]\)\) _borrowNoteEditor\(\)/),
   ],
   [
     'CANARY: đóng trình sửa thì trả chỗ lại cho khung chat',
@@ -114,11 +117,11 @@ runTable([
   ],
   [
     'trình sửa mượn chính #noteEditor, không dựng bản thứ hai',
-    has('console.js', /_borrowNoteEditor[\s\S]{0,300}getElementById\("noteEditor"\)/),
+    has('console.js', /_borrowNoteEditor[\s\S]{0,300}getElementById\(['"]noteEditor['"]\)/),
   ],
   [
     'nhớ đúng chỗ cũ của trình sửa để trả',
-    has('console.js', /_neSlot = \{ node: ed, parent: ed\.parentNode, next: ed\.nextSibling \}/),
+    has('console.js', /_neSlot = \{ node: (\w+), parent: \1\.parentNode, next: \1\.nextSibling \}/),
   ],
   [
     'khung chat bị ẩn khi trình sửa đang chiếm chỗ',
@@ -127,7 +130,7 @@ runTable([
   // Hidden with display:none, never wiped: closing the editor must bring back the chat as it was.
   [
     'CANARY: khung chat chỉ bị ẩn chứ không bị dựng lại',
-    lacks('console.js', /edit-on[\s\S]{0,200}innerHTML\s*=\s*""/),
+    lacks('console.js', /edit-on[\s\S]{0,200}innerHTML\s*=\s*(""|'')/),
   ],
   // The editor's maximise button (.ne-full) has to keep working. Both selectors weigh the same,
   // and the chat page CSS loads later, so without :not() it would win and kill that button.
@@ -151,10 +154,13 @@ runTable([
   ['trang Cộng sự có chỗ đứng riêng cho trình sửa', has('workspace.js', /id="wsEdit"/)],
   [
     'CANARY: _borrowNoteEditor dò khung bằng dấu khai, không bằng danh sách id',
-    has('console.js', /into = into \|\| document\.querySelector\("\[data-ne-host\]"\)/),
+    has(
+      'console.js',
+      /function _borrowNoteEditor\((\w+)\) \{[^}]*\1 = \1 \|\| document\.querySelector\(['"]\[data-ne-host\]['"]\)/,
+    ),
     lacks(
       'console.js',
-      /getElementById\("chatPageEdit"\) \|\| document\.getElementById\("wsEdit"\)/,
+      /getElementById\(['"]chatPageEdit['"]\) \|\| document\.getElementById\(['"]wsEdit['"]\)/,
     ),
   ],
   [
@@ -195,19 +201,21 @@ runTable([
   // session is holding on to it.
   [
     'cột phải trang Cộng sự có tab Công việc thay Thư mục',
-    has('workspace.js', /data-rtab="cai"/),
-    has('workspace.js', /data-rtab="viec"/),
+    has('workspace.js', /data-rtab="\$\{name\}"/),
+    has('workspace.js', /tab\('cai', /),
+    has('workspace.js', /tab\('viec', /),
+    lacks('workspace.js', /tab\('files', /),
     lacks('workspace.js', /data-rtab="files"/),
   ],
   ['trang Cộng sự không còn mượn panel Vault', lacks('workspace.js', /NaotaVaultPanel\.borrow\(/)],
   [
     'CANARY: rời tab / rời trang Cộng sự đều trả cây Vault về',
-    has('workspace.js', /function traCayThuMuc\(\)[^\n]*NaotaVaultPanel\.giveBack\(\)/),
-    has('workspace.js', /function roi\(\)[\s\S]{0,200}traCayThuMuc\(\)/),
+    has('workspace.js', /function returnVaultTree\(\) \{[\s\S]{0,160}NaotaVaultPanel\.giveBack\(\)/),
+    has('workspace.js', /function leavePage\(\)[\s\S]{0,200}returnVaultTree\(\)/),
   ],
   [
     'CANARY: vẽ lại cột phải cũng trả cây về trước khi ghi đè',
-    has('workspace.js', /function vePhai\(item\)[\s\S]{0,600}traCayThuMuc\(\)/),
+    has('workspace.js', /function drawRight\(entry\)[\s\S]{0,600}returnVaultTree\(\)/),
   ],
 ]);
 
@@ -219,16 +227,31 @@ runTable([
   // opens the note, the opposite of what someone asking "where is this file" wants.
   [
     'CANARY: bấm Vị trí không mở luôn note',
-    has('console.js', /vr-loc"\)\.onclick = \(e\) => \{ e\.stopPropagation\(\); _vtRevealInTree/),
+    has(
+      'console.js',
+      /vr-loc['"]\)\.onclick = \((\w+)\) => \{\s*\1\.stopPropagation\(\);\s*_vtRevealInTree/,
+    ),
   ],
   [
     'Vị trí xổ cây bằng cơ chế sẵn có, không đẻ cơ chế thứ hai',
-    has('console.js', /_vtRevealInTree[\s\S]{0,900}await _vtRebuildReExpand\(dir\)/),
+    has(
+      'console.js',
+      /_vtRevealInTree\(\w+, \w+ = false\) \{\s*const \w+ = [^;]+;\s*const (\w+) =[\s\S]{0,900}await _vtRebuildReExpand\(\1\)/,
+    ),
   ],
-  ['và tô sáng đúng file đó', has('console.js', /_vtRevealInTree[\s\S]{0,1000}_vtMarkActive\(p\)/)],
+  [
+    'và tô sáng đúng file đó',
+    has(
+      'console.js',
+      /_vtRevealInTree\(\w+, \w+ = false\) \{\s*const (\w+) =[\s\S]{0,1000}_vtMarkActive\(\1\)/,
+    ),
+  ],
   [
     'xổ xong thì tắt khung kết quả để thấy cây',
-    has('console.js', /_vtRevealInTree[\s\S]{0,600}results\.hidden = true/),
+    has(
+      'console.js',
+      /_vtRevealInTree[\s\S]{0,600}(\w+) = document\.getElementById\(['"]vaultResults['"]\);\s*if \(\1\) \1\.hidden = true/,
+    ),
   ],
   ['có style cho nút Vị trí', has('style.css', /\.vr-loc \{/)],
   [

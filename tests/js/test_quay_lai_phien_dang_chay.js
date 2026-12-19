@@ -5,7 +5,7 @@
 //
 //     node tests/js/test_quay_lai_phien_dang_chay.js
 //
-// `_veLaiPhien` is lifted out of dashboard/app.js and run against a stub chat area.
+// `repaintSession` is lifted out of dashboard/app.js and run against a stub chat area.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -18,10 +18,10 @@ function check(label, passed, detail) {
   if (!passed) failureCount++;
 }
 
-const redrawMatch = /function _veLaiPhien\(id, sess, ticket, capNhat\) \{[\s\S]*?\n\}\n/.exec(
+const redrawMatch = /function repaintSession\(sessId, session, token, isUpdate\) \{[\s\S]*?\n\}\n/.exec(
   appJs,
 );
-check('found _veLaiPhien in app.js', !!redrawMatch);
+check('found repaintSession in app.js', !!redrawMatch);
 
 // A bubble stub: writes to its inner node land on `html` so the test can read them back.
 function fakeBubble() {
@@ -34,27 +34,27 @@ function fakeBubble() {
   return bubble;
 }
 
-// Every global _veLaiPhien reads. `shown` collects what ends up in the chat, in order.
+// Every global repaintSession reads. `shown` collects what ends up in the chat, in order.
 function buildGlobals(turnState, shown) {
   const noop = () => {};
   return {
-    convo: [],
-    savedSessionId: null,
-    _dangDungLoat: false,
-    _tinCu: null,
-    _phienMoLuc: null,
+    chatLog: [],
+    activeSid: null,
+    buildingBatch: false,
+    oldestMsgEl: null,
+    openedSnapshot: null,
     chatArea: { innerHTML: '' },
     graphSource: { value: 'brain' },
     window: { t: (key) => key, NaotaResume: null, NaotaInbox: null, NaotaBackground: null },
     turns: { s1: turnState },
-    turn: { turnStart: noop, turnDone: noop },
+    turnTaker: { turnStart: noop, turnDone: noop },
     Icons: { msg: (icon, text) => text },
     markdownToHtml: (text) => '<p>' + text + '</p>',
-    ngoaiAlpine: (callback) => {
+    outsideAlpine: (callback) => {
       callback();
     },
-    veTinDaLuu: () => null,
-    createStreamingBubble: () => {
+    drawStoredMsg: () => null,
+    makeStreamBubble: () => {
       const bubble = fakeBubble();
       shown.push(bubble);
       return bubble;
@@ -62,21 +62,21 @@ function buildGlobals(turnState, shown) {
     showActivity: (label) => {
       shown.push({ kind: 'chip', text: String(label) });
     },
-    chatAppend: (node) => {
+    appendToChat: (node) => {
       shown.push(node);
     },
-    hideActivity: noop,
-    goMoiTinCu: noop,
-    datMoiTinCu: noop,
-    veNhanBrain: noop,
-    runActions: noop,
-    persistSession: noop,
-    scrollBottom: noop,
-    ghimDay: noop,
-    syncActiveUI: noop,
-    notifySessions: noop,
+    clearActivity: noop,
+    removeOlderPrompt: noop,
+    showOlderPrompt: noop,
+    drawBrainLabel: noop,
+    applyActions: noop,
+    saveSession: noop,
+    stickToBottom: noop,
+    pinBottom: noop,
+    syncBusyUi: noop,
+    announceSessions: noop,
     // Messages still awaiting a server ack; there are none here (see test_chat_ack_resend.py).
-    _drawUnacked: noop,
+    paintUnacked: noop,
   };
 }
 
@@ -85,7 +85,7 @@ function redraw(turnState) {
   const shown = [];
   const globals = buildGlobals(turnState, shown);
   const paramNames = Object.keys(globals);
-  const factory = new Function(...paramNames, redrawMatch[0] + '\nreturn _veLaiPhien;');
+  const factory = new Function(...paramNames, redrawMatch[0] + '\nreturn repaintSession;');
   const veLaiPhien = factory(...paramNames.map((name) => globals[name]));
   veLaiPhien('s1', { messages: [], brain: 'brain' }, 1, false);
   return shown;
@@ -137,7 +137,7 @@ redraw(staleTurn);
 check('the leftover bubble from the earlier view is cleared', staleTurn.bubble === null);
 check(
   'the streaming handler creates the bubble once words arrive',
-  /if \(!t\.bubble\) \{ t\.bubble = createStreamingBubble\(\);/.test(appJs),
+  /if \(!run\.bubble\) \{\s*run\.bubble = makeStreamBubble\(\);/.test(appJs),
 );
 
 const emDash = String.fromCharCode(0x2014);

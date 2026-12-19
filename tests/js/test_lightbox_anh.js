@@ -97,35 +97,41 @@ check(
 check('a plain file link is not turned into an image link', !/nt-img-link/.test(pdfLink), pdfLink);
 
 // ---------- 4. the lightbox does all three jobs: view, download, close ----------
-check('lightbox open function exists', /function moLightbox\(/.test(renderJs));
-check('lightbox close function exists', /function dongLightbox\(/.test(renderJs));
+check('lightbox open function exists', /const openOverlay = \(/.test(renderJs));
+check('lightbox close function exists', /const closeOverlay = \(/.test(renderJs));
 check(
   'Download button present',
-  /data-lb="tai"/.test(renderJs) &&
+  /data-lb="\$\{action\}"/.test(renderJs) &&
+    /lightboxButton\('tai', 'crender\.lb_dl_title', 'download'\)/.test(renderJs) &&
     renderJs.includes('common.download') &&
     viDictionary['common.download'].includes('Tải về'),
 );
-check('open-in-new-tab button present', /data-lb="tab"/.test(renderJs));
-check('close button present', /data-lb="dong"/.test(renderJs));
+check('open-in-new-tab button present', /lightboxButton\('tab', /.test(renderJs));
+check('close button present', /lightboxButton\('dong', /.test(renderJs));
 check(
   'Esc closes the lightbox',
-  /e\.key === "Escape"/.test(renderJs) && /dongLightbox\(\)/.test(renderJs),
+  /overlay && event\.key === 'Escape'\) \{\s*event\.preventDefault\(\);\s*closeOverlay\(\);/.test(
+    renderJs,
+  ),
 );
 // Download must use the server's dl=1 route, which forces a download under the RIGHT file name
 // (Vietnamese names included). A bare download attribute on a cross-origin link loses the name.
-check('Download button goes through the server dl=1 route', /_lbUrl \+ "&dl=1"/.test(renderJs));
+check('Download button goes through the server dl=1 route', /shownUrl \+ '&dl=1'/.test(renderJs));
 
 // ---------- 5. two easy ways to break it ----------
 // The file name comes from the user, so it must go through textContent; splicing it into innerHTML
 // would let foreign HTML in.
 check(
   'CANARY: the file name is set via textContent, not spliced into innerHTML',
-  /querySelector\("\.nt-lb-ten"\)\.textContent = /.test(renderJs),
+  /querySelector\('\.nt-lb-ten'\)\.textContent = /.test(renderJs) &&
+    !/nt-lb-ten">\$\{/.test(renderJs),
 );
 // Ctrl/Cmd/middle click belongs to the browser: open the original in a new tab like any link.
 check(
   'CANARY: Ctrl/Cmd/Shift/middle click is NOT swallowed',
-  /e\.ctrlKey \|\| e\.metaKey \|\| e\.shiftKey \|\| e\.altKey \|\| e\.button > 0/.test(renderJs),
+  /event\.ctrlKey \|\| event\.metaKey \|\| event\.shiftKey \|\| event\.altKey \|\| event\.button > 0/.test(
+    renderJs,
+  ) && /if \(!link \|\| !isPlainClick\(event\)\) return;/.test(renderJs),
 );
 // While composing a note, clicking an image means editing it, not viewing it.
 check(
@@ -136,7 +142,7 @@ check(
 check(
   'CANARY: window.NaotaLightbox is assigned INSIDE the DOM guard',
   renderJs.indexOf('window.NaotaLightbox') >
-    renderJs.indexOf('if (typeof document !== "undefined")'),
+    renderJs.indexOf("if (typeof document !== 'undefined')"),
 );
 
 // ---------- 6. CSS ----------
@@ -190,21 +196,21 @@ check(
 check('popstate is handled so an edge swipe / Back closes the image', /popstate/.test(renderJs));
 check(
   'popstate does NOT call back() again (the step just removed is our own)',
-  /_lbDayLichSu = false;[^]{0,200}dongLightbox\(\)/.test(renderJs),
+  /pushedHistory = false;[^]{0,200}closeOverlay\(\)/.test(renderJs),
   'thiếu cờ chặn back() kép',
 );
 check(
   'closing with X / Esc / backdrop also releases the history step (no pointless extra Back)',
-  /if \(_lbDayLichSu\) \{[^]{0,140}history\.back\(\)/.test(renderJs),
-  'dongLightbox không nhả bước lịch sử',
+  /if \(!pushedHistory\) return;\s*pushedHistory = false;[^]{0,60}history\.back\(\)/.test(renderJs),
+  'closeOverlay không nhả bước lịch sử',
 );
 // Opening a second image while one is shown must KEEP the existing history step rather than going
 // back and pushing again; otherwise a late popstate would close the image that was just opened.
 check(
   'swapping one image for another leaves history alone',
-  /function _goLopPhu\(/.test(renderJs) &&
-    /function moLightbox\([^)]*\) \{\s*\n\s*_goLopPhu\(\);/.test(renderJs),
-  'moLightbox phải gọi _goLopPhu, không gọi dongLightbox',
+  /const removeOverlay = \(/.test(renderJs) &&
+    /const openOverlay = \([^)]*\) => \{\s*\n\s*removeOverlay\(\);/.test(renderJs),
+  'openOverlay phải gọi removeOverlay, không gọi closeOverlay',
 );
 
 if (failed.length) {

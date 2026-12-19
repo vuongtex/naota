@@ -47,7 +47,7 @@ const guardByFile = {
   'ui-actions.js': 'tw',
   'reactions.js': 'tw',
   'chat-reactions.js': 'tw',
-  'editor-cmds.js': 'dich',
+  'editor-cmds.js': 'translateKey',
   'graph.js': 'graphTw',
 };
 const guardEntries = Object.entries(guardByFile);
@@ -56,10 +56,13 @@ const guardEntries = Object.entries(guardByFile);
 // lại chính nó. Đây là canary chính của file.
 function checkGuardSource(file, guard) {
   const source = readModule(file);
-  check(`${file}: khai báo hàm bọc ${guard}()`, source.includes(`function ${guard}(`));
+  check(
+    `${file}: khai báo hàm bọc ${guard}()`,
+    source.includes(`function ${guard}(`) || source.includes(`const ${guard} = (`),
+  );
   check(
     `${file}: kiểm window bằng typeof (đọc trực tiếp sẽ ReferenceError dưới node)`,
-    /typeof window !== "undefined" && window\.t/.test(source),
+    /typeof window !== (["'])undefined\1 && window\.t/.test(source),
   );
   const callsItself = new RegExp(`window\\.t\\)\\s*return\\s+${guard}\\(`);
   check(
@@ -131,8 +134,9 @@ delete global.window;
 // `tw`, nên chốt chặn kia hở đúng phần mã mới nhất; ở đây bịt lại.
 const missingKeys = [];
 for (const [file, guard] of guardEntries) {
-  const keyCall = new RegExp(`(?<![\\w.$])${guard}\\(\\s*"([a-z0-9_.]+)"`, 'g');
-  for (const [, key] of readModule(file).matchAll(keyCall)) {
+  // Nháy kép, nháy đơn (prettier) hay chuỗi mẫu không có ${} đều là khoá.
+  const keyCall = new RegExp(`(?<![\\w.$])${guard}\\(\\s*(["'\`])([a-z0-9_.]+)\\1(?=\\s*[,)])`, 'g');
+  for (const [, , key] of readModule(file).matchAll(keyCall)) {
     if (key.includes('.') && !(key in viDict)) missingKeys.push(`${file}:${key}`);
   }
 }

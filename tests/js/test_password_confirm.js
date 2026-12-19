@@ -35,10 +35,14 @@ function check(label, passed) {
 }
 
 const MISMATCH_TEST = 'pass !== pass2';
+// What each save handler actually writes for that comparison.
+const ACCOUNT_MISMATCH_TEST = 'pwd !== pass2';
+const SETTINGS_MISMATCH_TEST = 'passEl !== passAgainEl';
 
-// Positions of every fetch("<url>" in the text.
-function fetchPositions(text, url) {
-  const needle = `fetch("${url}"`;
+// Positions of every fetch("<url>" in the text. app.js writes its strings in single quotes, so
+// the quote can be passed in.
+function fetchPositions(text, url, quote = '"') {
+  const needle = `fetch(${quote}${url}${quote}`;
   const found = [];
   for (let pos = text.indexOf(needle); pos >= 0; pos = text.indexOf(needle, pos + 1)) {
     found.push(pos);
@@ -47,19 +51,21 @@ function fetchPositions(text, url) {
 }
 
 // True when there is at least one fetch to `url` and each of them has the two-box comparison
-// somewhere earlier in the handler.
-function comparedBeforeEachFetch(handler, url) {
-  const fetches = fetchPositions(handler, url);
-  if (handler.indexOf(MISMATCH_TEST) < 0 || fetches.length === 0) return false;
-  return fetches.every((pos) => handler.lastIndexOf(MISMATCH_TEST, pos) >= 0);
+// somewhere earlier in the handler. Each file names the two values its own way, so the
+// comparison text can be passed in too.
+function comparedBeforeEachFetch(handler, url, mismatchTest = MISMATCH_TEST, quote = '"') {
+  const fetches = fetchPositions(handler, url, quote);
+  if (handler.indexOf(mismatchTest) < 0 || fetches.length === 0) return false;
+  return fetches.every((pos) => handler.lastIndexOf(mismatchTest, pos) >= 0);
 }
 
 const countMatches = (text, pattern) => (text.match(pattern) || []).length;
 
 function checkAccountPage() {
   const from = consoleJs.indexOf('async function renderAccount(');
-  const to = consoleJs.indexOf('// ---- Security tab', from);
-  const page = consoleJs.slice(from, to);
+  const to = consoleJs.indexOf('async function renderSecurity(', from);
+  // console.js writes JS strings in single quotes: read them as double so one pattern fits both files.
+  const page = consoleJs.slice(from, to).replace(/'/g, '"');
   check('console.js: located renderAccount', from > 0 && to > from);
   check(
     'Account page: #acPass2 is a new-password input',
@@ -83,12 +89,12 @@ function checkAccountPage() {
   );
   check(
     'Account page: changing compares both boxes before /auth/password',
-    comparedBeforeEachFetch(onSave, '/auth/password'),
+    comparedBeforeEachFetch(onSave, '/auth/password', ACCOUNT_MISMATCH_TEST),
   );
   const setupAt = onSave.indexOf('fetch("/auth/setup"');
   check(
     'Account page: first-time set compares both boxes before /auth/setup',
-    onSave.lastIndexOf(MISMATCH_TEST, setupAt) > onSave.indexOf('fetch("/auth/password"'),
+    onSave.lastIndexOf(ACCOUNT_MISMATCH_TEST, setupAt) > onSave.indexOf('fetch("/auth/password"'),
   );
   check(
     'Account page: a mismatch has its own message',
@@ -116,21 +122,21 @@ function checkSettingsBlock() {
     ),
   );
 
-  const from = appJs.indexOf('getElementById("savePassword").addEventListener');
-  const to = appJs.indexOf('getElementById("logoutBtn")', from);
+  const from = appJs.indexOf("getElementById('savePassword').addEventListener");
+  const to = appJs.indexOf("getElementById('logoutBtn')", from);
   const onSave = appJs.slice(from, to);
   check('app.js: located the savePassword handler', from > 0 && to > from);
   check(
     'Settings block: handler reads #setAuthPass2',
-    /getElementById\("setAuthPass2"\)/.test(onSave),
+    /getElementById\('setAuthPass2'\)/.test(onSave),
   );
   check(
     'Settings block: changing compares both boxes before /auth/password',
-    comparedBeforeEachFetch(onSave, '/auth/password'),
+    comparedBeforeEachFetch(onSave, '/auth/password', SETTINGS_MISMATCH_TEST, "'"),
   );
   check(
     'Settings block: first-time set compares both boxes before /auth/setup',
-    comparedBeforeEachFetch(onSave, '/auth/setup'),
+    comparedBeforeEachFetch(onSave, '/auth/setup', SETTINGS_MISMATCH_TEST, "'"),
   );
   check(
     'Settings block: a mismatch has its own message',
@@ -138,7 +144,7 @@ function checkSettingsBlock() {
   );
   check(
     'Settings block: confirm box is emptied after saving',
-    countMatches(onSave, /pass2El\.value = ""/g) >= 2,
+    countMatches(onSave, /confirmEl\.value = ''/g) >= 2,
   );
 }
 

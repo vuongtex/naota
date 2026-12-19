@@ -77,7 +77,7 @@ function overlayGoneFromCss() {
 }
 
 function zoomButtonGoesToChatPage() {
-  check('vẫn bắt nút phóng to', presentIn(zoomJs, 'getElementById("chatZoomBtn")'));
+  check('vẫn bắt nút phóng to', /getElementById\(["']chatZoomBtn["']\)/.test(zoomJs));
   check('CANARY: phóng to thì chuyển sang trang chat', /goTo\(["']chat["']\)/.test(zoomCode));
   check(
     'chuyển trang bằng store nav của console.js',
@@ -101,7 +101,7 @@ function oldApiStaysHarmless() {
   check('vẫn xuất window.NaotaChatStage', presentIn(zoomJs, 'window.NaotaChatStage'));
   check(
     "CANARY: isOpen() luôn trả false nên các lệnh 'thu lại' còn sót không làm gì",
-    /isOpen: function \(\) \{ return false; \}/.test(zoomCode),
+    /isOpen: (function \(\) \{ return false; \}|\(\) => false)/.test(zoomCode),
   );
   check('sessions-ui.js vẫn dựng nút Lịch sử', presentIn(sessionsJs, 'nt-sess-btn'));
 }
@@ -110,14 +110,16 @@ function nothingWaitsForOverlay() {
   check('CANARY: navigateTo không còn thu lớp phủ', absentFrom(consoleCode, 'NaotaChatStage'));
   check(
     'sessions-ui đóng drawer theo #chatPage, không theo .chat-stage',
-    presentIn(sessionsJs, 'getElementById("chatPage")') &&
+    presentIn(sessionsJs, "getElementById('chatPage')") &&
       absentFrom(withoutComments(sessionsJs), '.chat-stage'),
   );
   // Mốc màn hẹp phải trùng @media của trang Trò chuyện; lệch thì có khoảng cỡ màn mà drawer
   // chọn xong không tự đóng.
   check(
     'mốc màn hẹp trùng trang Trò chuyện (860px)',
-    /innerWidth >= 860/.test(sessionsJs) && presentIn(consoleJs, '@media (max-width:860px)'),
+    /const NARROW_SCREEN_PX = 860;/.test(sessionsJs) &&
+      /window\.innerWidth < NARROW_SCREEN_PX/.test(sessionsJs) &&
+      presentIn(consoleJs, '@media (max-width:860px)'),
   );
 }
 
@@ -126,9 +128,10 @@ function tallerInputFollowsChatPage() {
   // gõ dài. Trần nay là 40% chiều cao màn (nở theo chữ như claude.ai), mốc là body.on-chat.
   check(
     'CANARY: ô nhập trang chat cao hơn theo body.on-chat, không theo .chat-zoomed',
-    /classList\.contains\("on-chat"\)\s*\?\s*Math\.round\(window\.innerHeight \* 0\.4\)/.test(
+    /classList\.contains\('on-chat'\)\s*\?\s*Math\.round\(window\.innerHeight \* 0\.4\)/.test(
       appJs,
-    ) && absentFrom(appJs, 'classList.contains("chat-zoomed")'),
+    ) &&
+      absentFrom(appJs, "classList.contains('chat-zoomed')", 'classList.contains("chat-zoomed")'),
   );
 }
 

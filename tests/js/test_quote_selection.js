@@ -64,21 +64,23 @@ check(
 // Both chats are wired to the helper.
 check(
   'the main chat quote calls the shared helper',
-  /const chon = window\.NaotaActs\.selectedIn\(msgEl\);/.test(appSource) &&
-    !/sel\.getRangeAt\(0\)\.commonAncestorContainer/.test(appSource),
+  /const selected = window\.NaotaActs\.selectedIn\(msgNode\);/.test(appSource) &&
+    !/sel\.getRangeAt\(0\)\.commonAncestorContainer/.test(appSource) &&
+    !/selection\.getRangeAt\(0\)\.commonAncestorContainer/.test(appSource),
 );
-const startReplyAt = teamsSource.indexOf('function startReply');
+const startReplyAt = teamsSource.indexOf('function beginReply');
 check(
   'a Team reply reads the selection before the messages are redrawn',
-  /S\.replyTo = replyTarget\(m, A && A\.selectedIn && el \? A\.selectedIn\(el\) : ""\);/.test(
+  /state\.replyTo = replyTo\(msg, acts && acts\.selectedIn && node \? acts\.selectedIn\(node\) : ''\);/.test(
     teamsSource,
   ) &&
-    teamsSource.indexOf('A.selectedIn(el)') < teamsSource.indexOf('drawMsgs(false);', startReplyAt),
+    teamsSource.indexOf('acts.selectedIn(node)') <
+      teamsSource.indexOf('renderMessages(false);', startReplyAt),
 );
 check(
   'the Team quote and reply bar use the selected part when there is one',
-  /preview: part \? partShort\(160\) : plainPreview\(m\.content, 160\)/.test(teamsSource) &&
-    /quote: who \+ ": " \+ \(part \|\| plainPreview\(m\.content, 280\)\)/.test(teamsSource),
+  /preview: piece \? shortPiece\(160\) : plainPreview\(msg\.content, 160\)/.test(teamsSource) &&
+    /quote: whoVal \+ ': ' \+ \(piece \|\| plainPreview\(msg\.content, 280\)\)/.test(teamsSource),
 );
 
 if (failureCount) {

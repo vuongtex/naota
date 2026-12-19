@@ -20,44 +20,44 @@ function check(label, passed) {
 
 // ---- Source shape: two separate tab memories with the right defaults
 check(
-  'S keeps a tab per kind: workflow defaults to Settings, assistant to History',
-  /tabCua: \{ agent: "lichsu", workflow: "cai" \}/.test(workspaceSource),
+  'view keeps a tab per kind: workflow defaults to Settings, assistant to History',
+  /tabCua: \{ agent: 'lichsu', workflow: 'cai' \}/.test(workspaceSource),
 );
 check(
   'on page load the assistant tab comes from localStorage, the workflow tab is always Settings',
-  /S\.tabCua = \{ agent: S\.tabPhai, workflow: "cai" \};\s*\n\s*S\.tabPhai = S\.tabCua\[S\.loai\] \|\| S\.tabPhai;/.test(
+  /view\.tabCua = \{ agent: view\.tabPhai, workflow: 'cai' \};\s*\n\s*view\.tabPhai = view\.tabCua\[view\.loai\] \|\| view\.tabPhai;/.test(
     workspaceSource,
   ),
 );
 check(
   'CANARY: the assistant default is still History (that decision stands)',
-  /tabPhai: "lichsu"/.test(workspaceSource) &&
-    /TAB_PHAI\.indexOf\(r\) >= 0 \? r : "lichsu"/.test(workspaceSource),
+  /tabPhai: 'lichsu'/.test(workspaceSource) &&
+    /RIGHT_TABS\.indexOf\(savedTab\) >= 0 \? savedTab : 'lichsu'/.test(workspaceSource),
 );
-const perKindCalls = workspaceSource.match(/chonTabPhai\(tabTheoLoai\(\)\)/g) || [];
+const perKindCalls = workspaceSource.match(/pickRightTab\(rightTabForKind\(\)\)/g) || [];
 check(
   'the right column picks its tab by the kind on screen (with or without an item)',
   perKindCalls.length >= 2 &&
-    /function tabTheoLoai\(\) \{ return \(S\.tabCua && S\.tabCua\[S\.loai\]\) \|\| S\.tabPhai; \}/.test(
+    /function rightTabForKind\(\) \{\s*return \(view\.tabCua && view\.tabCua\[view\.loai\]\) \|\| view\.tabPhai;\s*\}/.test(
       workspaceSource,
     ),
 );
 check(
   'only the assistant tab is persisted to localStorage',
-  /if \(S\.loai !== "workflow"\) \{ try \{ localStorage\.setItem\("naota_ws_rtab", S\.tabPhai\); \}/.test(
+  /if \(view\.loai !== 'workflow'\) \{\s*try \{\s*localStorage\.setItem\('naota_ws_rtab', view\.tabPhai\);\s*\}/.test(
     workspaceSource,
   ),
 );
 
-// ---- Behaviour: run the real chonTabPhai
-const pickerStart = workspaceSource.indexOf('  function chonTabPhai(tab) {');
-const pickerEnd = workspaceSource.indexOf('\n  }\n', pickerStart) + 4;
+// ---- Behaviour: run the real pickRightTab
+const pickerStart = workspaceSource.indexOf('\tfunction pickRightTab(tab) {');
+const pickerEnd = workspaceSource.indexOf('\n\t}\n', pickerStart) + 4;
 const pickerSource = workspaceSource.slice(pickerStart, pickerEnd);
 check(
-  'chonTabPhai cut out of workspace.js',
+  'pickRightTab cut out of workspace.js',
   pickerStart > 0 &&
-    /function chonTabPhai/.test(pickerSource) &&
-    /traCayThuMuc\(\)/.test(pickerSource),
+    /function pickRightTab/.test(pickerSource) &&
+    /returnVaultTree\(\)/.test(pickerSource),
 );
 
 // A page sandbox for one kind ("agent" or "workflow"); `saved` exposes the fake localStorage.
@@ -67,13 +67,13 @@ function pageFor(kind, tabMemory) {
   const tabPanes = [];
   const byQuery = { '[data-rtab]': tabButtons, '[data-rpane]': tabPanes };
   const sandbox = {
-    S: {
+    view: {
       loai: kind,
       el: { querySelectorAll: (query) => byQuery[query] || [], querySelector: () => null },
       tabPhai: 'lichsu',
       tabCua: tabMemory,
     },
-    TAB_PHAI: ['lichsu', 'files', 'cai'],
+    RIGHT_TABS: ['lichsu', 'files', 'cai'],
     localStorage: {
       getItem: (key) => (key in saved ? saved[key] : null),
       setItem(key, value) {
@@ -88,11 +88,11 @@ function pageFor(kind, tabMemory) {
         giveBack() {},
       },
     },
-    traCayThuMuc() {},
+    returnVaultTree() {},
     // Draws the red dots on the History and Jobs tabs; lives outside the cut function.
-    drawRtabDots() {},
-    // Jobs tab state that chonTabPhai clears on leaving that tab; also outside the cut.
-    _congViec: null,
+    paintRightTabDots() {},
+    // Jobs tab state that pickRightTab clears on leaving that tab; also outside the cut.
+    jobsPanel: null,
     saved,
   };
   vm.createContext(sandbox);
@@ -102,37 +102,37 @@ function pageFor(kind, tabMemory) {
 
 const defaultMemory = () => ({ agent: 'lichsu', workflow: 'cai' });
 
-// Workflow: the choice is remembered for this visit (S.tabCua.workflow) but never persisted.
+// Workflow: the choice is remembered for this visit (view.tabCua.workflow) but never persisted.
 const workflowPage = pageFor('workflow', defaultMemory());
-workflowPage.chonTabPhai('lichsu');
+workflowPage.pickRightTab('lichsu');
 check(
-  'workflow: switching to History is remembered in S.tabCua.workflow',
-  workflowPage.S.tabCua.workflow === 'lichsu' && workflowPage.S.tabPhai === 'lichsu',
+  'workflow: switching to History is remembered in view.tabCua.workflow',
+  workflowPage.view.tabCua.workflow === 'lichsu' && workflowPage.view.tabPhai === 'lichsu',
 );
 check(
   'workflow: naota_ws_rtab is not written (F5 returns to Settings)',
   !('naota_ws_rtab' in workflowPage.saved),
 );
-check('workflow: the assistant slot is untouched', workflowPage.S.tabCua.agent === 'lichsu');
+check('workflow: the assistant slot is untouched', workflowPage.view.tabCua.agent === 'lichsu');
 
 // Assistant: persisted through localStorage as before.
 const assistantPage = pageFor('agent', defaultMemory());
-assistantPage.chonTabPhai('files');
+assistantPage.pickRightTab('files');
 check(
   'assistant: switching tabs writes naota_ws_rtab as before',
-  assistantPage.saved['naota_ws_rtab'] === 'files' && assistantPage.S.tabCua.agent === 'files',
+  assistantPage.saved['naota_ws_rtab'] === 'files' && assistantPage.view.tabCua.agent === 'files',
 );
-check('assistant: the workflow slot stays on Settings', assistantPage.S.tabCua.workflow === 'cai');
+check('assistant: the workflow slot stays on Settings', assistantPage.view.tabCua.workflow === 'cai');
 
-// Older setups without S.tabCua must keep working.
+// Older setups without view.tabCua must keep working.
 const legacyPage = pageFor('agent', undefined);
 let thrown = null;
 try {
-  legacyPage.chonTabPhai('cai');
+  legacyPage.pickRightTab('cai');
 } catch (err) {
   thrown = err;
 }
-check('no S.tabCua: still no exception', !thrown && legacyPage.S.tabPhai === 'cai');
+check('no view.tabCua: still no exception', !thrown && legacyPage.view.tabPhai === 'cai');
 
 if (failed.length) {
   console.log('\nFAIL:', failed.length, failed);

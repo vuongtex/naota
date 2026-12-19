@@ -52,12 +52,12 @@ check(
 check(
   "Conversations tab badge shows the 'Needs you' count",
   jsHas(
-    /var canBan = t === "inbox" && _whoCounts \? \(_whoCounts\.you_total != null \? _whoCounts\.you_total : _whoCounts\.you\) : 0;/,
+    /var needsWork =\s*tab === 'inbox' && _whoCounts\s*\? _whoCounts\.you_total != null\s*\? _whoCounts\.you_total\s*: _whoCounts\.you\s*: 0;/,
   ) && jsHas(/'<span class="ht-badge" title="'/),
 );
 check(
   'counts are still loaded (who_counts feeds quick filters and the badge)',
-  jsHas(/_whoCounts = d\.who_counts/) && jsHas(/_stats = /),
+  jsHas(/_whoCounts = data\.who_counts/) && jsHas(/_stats = /),
 );
 
 // Phần B: tiêu đề nằm chung hàng với tab, đầu trang chung bị ẩn.
@@ -69,20 +69,22 @@ check(
 );
 check(
   'title comes from the page dictionary (page.conversations.label)',
-  jsHas(/window\.t\("page\.conversations\.label"\)/) &&
+  jsHas(/window\.t\('page\.conversations\.label'\)/) &&
     viDict['page.conversations.label'] === 'Chatbot',
 );
 check(
   'shared page header is hidden on this page',
   cssHas(/\.cview\.cview-hoi-thoai \.cview-head \{ display: none; \}/),
 );
-const toggleCall = 'cv.classList.toggle("cview-hoi-thoai"';
-const chatBranch = 'if (id === "chat")     return renderChat(el);';
+const toggleCall = /\.classList\.toggle\(['"]cview-hoi-thoai['"]/;
+const chatBranch = /if \((\w+) === ['"]chat['"]\)\s*return renderChat\(\w+\);/;
 check(
   'CANARY: renderPage toggles cview-hoi-thoai on every call, before branching by page',
-  /cv\.classList\.toggle\("cview-hoi-thoai", id === "conversations" \|\| id === "chatbots"\)/.test(
+  /(\w+)\.classList\.toggle\(['"]cview-hoi-thoai['"], (\w+) === ['"]conversations['"] \|\| \2 === ['"]chatbots['"]\)/.test(
     consoleJs,
-  ) && consoleJs.indexOf(toggleCall) < consoleJs.indexOf(chatBranch),
+  ) &&
+    consoleJs.search(toggleCall) < consoleJs.search(chatBranch) &&
+    consoleJs.search(chatBranch) > 0,
 );
 check(
   'page body does not scroll (each tab scrolls itself) and padding is tighter',

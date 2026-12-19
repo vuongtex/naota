@@ -35,7 +35,7 @@ const bannedPatterns = [
 for (const [label, pattern] of bannedPatterns) check(label, !pattern.test(graphSource));
 
 // Phần 2: lấy đúng thân setLevel trong graph.js ra chạy thử.
-const setLevelMatch = graphSource.match(/setLevel\(l\) \{[\s\S]*?\n  \}/);
+const setLevelMatch = graphSource.match(/setLevel\(\w+\) \{[\s\S]*?\n\t\}/);
 check('graph.js có hàm setLevel', !!setLevelMatch);
 
 // setLevel còn gọi _nhipVe để đánh thức vòng vẽ (quả cầu ngủ khi rảnh, xem
@@ -113,20 +113,13 @@ check(
 );
 
 // Phần 3: công thức thở không được làm cả quả cầu phồng xẹp.
-const pulseMatch = graphSource.match(/const pulse = this\._thinking[\s\S]*?;\n/);
+const pulseMatch = graphSource.match(/function graphBreath\(thinking, level, at\) \{[\s\S]*?\n\}/);
 check('graph.js có công thức nhịp thở', !!pulseMatch);
 
-const pulseExpression = pulseMatch
-  ? pulseMatch[0]
-      .replace(/this\._thinking/g, 'self._thinking')
-      .replace(/this\.level/g, 'self.level')
-  : 'const pulse=1;';
+// graph.js tính nhịp thở trong một hàm thuần graphBreath(thinking, level, t): chạy thẳng hàm đó.
 const pulseAt = new Function(
-  'thinking',
-  'level',
-  't',
-  'const self = { _thinking: thinking, level: level };' + pulseExpression + 'return pulse;',
-);
+  'return ' + (pulseMatch ? pulseMatch[0] : 'function () { return 1; }'),
+)();
 
 // Quét 6 giây với mức âm to nhất (trường hợp tệ nhất), lấy đáy và đỉnh.
 function pulseRange(thinking) {

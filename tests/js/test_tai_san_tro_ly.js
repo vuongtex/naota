@@ -35,27 +35,28 @@ function check(label, passed, detail) {
 // ---------- 1. ONE drawer, three modes ----------
 check(
   'an agent mode exists',
-  /function pdLaAgent\(\) \{ return pdCheDo === "agent"; \}/.test(sessionsUi),
+  /function inAssistantMode\(\) \{\s*return drawerMode === 'agent';\s*\}/.test(sessionsUi),
 );
-// The optional `giuCongSu` lets the Partners page keep its scope switch while flipping between views.
+// The optional `keepPartner` lets the Partners page keep its scope switch while flipping between views.
 check(
   'the drawer opens for an assistant',
-  /async function openAgentDrawer\(slug, ten(, giuCongSu)?\)/.test(sessionsUi),
+  /async function showAssistantDrawer\(slug, name(, keepPartner)?\)/.test(sessionsUi),
 );
 check(
   'and loads its list from the assistant route',
-  /fetch\("\/agents\/" \+ encodeURIComponent\(slug\) \+ "\/assets\?brain="/.test(sessionsUi),
+  /const url = `\/agents\/\$\{encodeURIComponent\(slug\)\}\/assets\?brain=/.test(sessionsUi) &&
+    /getJson\(url\)/.test(sessionsUi),
 );
 check(
-  'pdApi points at the assistant root',
-  /pdLaAgent\(\)\) return "\/agents\/" \+ encodeURIComponent\(\(agentTS \|\| \{\}\)\.slug \|\| ""\) \+ "\/assets"/.test(
+  'assetBase points at the assistant root',
+  /if \(inAssistantMode\(\)\)\s*return `\/agents\/\$\{encodeURIComponent\(\(assistantDocs \|\| \{\}\)\.slug \|\| ''\)\}\/assets`;/.test(
     sessionsUi,
   ),
 );
 // CANARY: no second drawer for the Partners page.
 check(
   'CANARY: exactly ONE drawer render function',
-  (sessionsUi.match(/function veDrawer\(/g) || []).length === 1,
+  (sessionsUi.match(/function paintDrawer\(/g) || []).length === 1,
 );
 check(
   'CANARY: no separate panes built for assistants',
@@ -67,37 +68,39 @@ check(
 // and without `brain` every action would quietly hit the default brain.
 check(
   'there is one place that adds the mode-specific fields',
-  /function pdKem\(\) \{ return pdLaAgent\(\) \? \{ brain: brain\(\) \} : \{\}; \}/.test(
+  /function extraFields\(\) \{\s*return inAssistantMode\(\) \? \{ brain: activeBrain\(\) \} : \{\};\s*\}/.test(
     sessionsUi,
   ),
 );
 check(
-  'and every write goes through pdPost (which already merges them)',
-  /function pdPost\(duoi, fields\)[\s\S]{0,220}post\(pdApi\(\) \+ duoi, body\)/.test(sessionsUi),
+  'and every write goes through postAsset (which already merges them)',
+  /function postAsset\(suffix, additions\)[\s\S]{0,220}postForm\(assetBase\(\) \+ suffix, payload\)/.test(
+    sessionsUi,
+  ),
 );
 const writeFunctions = [
-  'themFile',
-  'goNhanhFile',
-  'ghimFile',
-  'goFile',
-  'themLink',
-  'ghimLink',
-  'goLink',
+  'attachFile',
+  'detachFromResults',
+  'toggleFilePin',
+  'detachFile',
+  'attachLink',
+  'toggleLinkPin',
+  'detachLink',
 ];
 for (const name of writeFunctions) {
-  const bodyPattern = new RegExp('async function ' + name + '\\([\\s\\S]*?\\n  \\}');
+  const bodyPattern = new RegExp('async function ' + name + '\\([\\s\\S]*?\\n\\t\\}');
   const body = (sessionsUi.match(bodyPattern) || [''])[0];
-  check(name + ' writes through pdPost', /pdPost\(/.test(body), body.slice(0, 80));
+  check(name + ' writes through postAsset', /postAsset\(/.test(body), body.slice(0, 80));
 }
 
 // ---------- 3. on-screen text names the RIGHT thing ----------
 check(
   'dictionary key prefix depends on the mode',
-  /function pdK\(ten\) \{ return \(pdLaCuoc\(\) \? "cts\." : pdLaAgent\(\) \? "ags\." : "proj\."\) \+ ten; \}/.test(
+  /function modeKey\(suffix\) \{\s*return \(inChatMode\(\) \? 'cts\.' : inAssistantMode\(\) \? 'ags\.' : 'proj\.'\) \+ suffix;\s*\}/.test(
     sessionsUi,
   ),
 );
-// Each key reached through pdK must exist under all three prefixes. A missing one shows the raw key on
+// Each key reached through modeKey must exist under all three prefixes. A missing one shows the raw key on
 // screen, and the i18n test cannot catch it because the key is assembled at runtime.
 const modeKeys = [
   'files_empty',
@@ -135,40 +138,46 @@ check(
 // ---------- 4. header and buttons do not speak for another mode ----------
 check(
   'assistants get no Instructions tab (their prompt already lives in the editor)',
-  /if \(pdLaCuoc\(\) \|\| pdLaAgent\(\)\) return \[tabDocs\];/.test(sessionsUi),
+  /if \(inChatMode\(\) \|\| inAssistantMode\(\)\) return \[tabDocs\];/.test(sessionsUi),
 );
 check(
   'no rename button in assistant mode',
-  /\.pd-ren"\)\.style\.display = \(laCuoc \|\| pdLaAgent\(\)\) \? "none" : ""/.test(sessionsUi),
+  /\.pd-ren'\)\.style\.display = chatMode \|\| inAssistantMode\(\) \? 'none' : ''/.test(sessionsUi),
 );
 check(
   'no CONVERSATION pin button in assistant mode',
-  /if \(pdLaAgent\(\)\) \{ b\.style\.display = "none"; return; \}/.test(sessionsUi),
+  /if \(inAssistantMode\(\)\) \{\s*btn\.style\.display = 'none';\s*return;\s*\}/.test(sessionsUi),
 );
 check(
   'the file/link count chip reloads only for projects',
-  /function napLaiChip\(\) \{ if \(pdCheDo === "project"\) loadProjects\(\); \}/.test(sessionsUi),
+  /function refreshChipCounts\(\) \{\s*if \(drawerMode === 'project'\) fetchProjects\(\);\s*\}/.test(
+    sessionsUi,
+  ),
 );
 check(
   'switching language mid-way reopens the drawer in assistant mode',
-  /else if \(dangMo && ag && ag\.slug\) openAgentDrawer\(ag\.slug, ag\.name\);/.test(sessionsUi),
+  /if \(inAssistantMode\(\) && docs\.slug\) return \(\) => showAssistantDrawer\(docs\.slug, docs\.name\);/.test(
+    sessionsUi,
+  ) && /const reopen = drawerOpen\(\) \? drawerReopener\(\) : null;/.test(sessionsUi),
 );
 
 // ---------- 5. the way in: a button in the assistant's Settings ----------
 check(
   'the Partners page can open the assistant drawer',
-  /moKhungAgent: openAgentDrawer/.test(sessionsUi),
+  /moKhungAgent: showAssistantDrawer/.test(sessionsUi),
 );
 check('the assistant editor has a button for the material drawer', /id="agAssets"/.test(studioJs));
 check(
   'the button calls the shared bridge instead of building its own panel',
-  /window\.NaotaChatSide\.moKhungAgent\(a\.slug, a\.name \|\| a\.slug\)/.test(studioJs),
+  /const side = window\.NaotaChatSide;\s*const title = agent\.name \|\| agent\.slug;/.test(studioJs) &&
+    /side\.moKhungAgent\(agent\.slug, title\)/.test(studioJs),
 );
 // An unsaved assistant has no slug yet. Hiding the button would suggest the feature is missing; leaving it
 // clickable would make a click do nothing. A disabled button with a reason is the third way.
 check(
   'an unsaved assistant gets a disabled button',
-  /a && a\.slug \? "" : " disabled"/.test(studioJs),
+  /const saved = !!\(agent && agent\.slug\);/.test(studioJs) &&
+    /id="agAssets"\$\{saved \? '' : ' disabled'\}/.test(studioJs),
 );
 check('and is told why', /Lưu trợ lý/.test(viDictionary['studio.assets_new'] || ''));
 check('the material row in the form is styled', /\.agent-editor \.ag-assets \{/.test(consoleCss));

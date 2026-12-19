@@ -7,13 +7,13 @@ const consoleSource = fs.readFileSync(path.join(__dirname, '../../dashboard/cons
 
 // Cut one indented async function out of console.js, from its signature to its closing brace.
 const extractAsync = (signature) =>
-  consoleSource.match(new RegExp('  async function ' + signature + ' \\{[\\s\\S]*?\\n  \\}'))[0];
+  consoleSource.match(new RegExp('\\tasync function ' + signature + ' \\{[\\s\\S]*?\\n\\t\\}'))[0];
 
 // _vtAddFolder asks for a name and posts through two shared helpers, so those run for real too.
-const sharedHelpers = ['_fileOpError\\(url, fd\\)', '_askFileName\\(o, send\\)'].map(extractAsync);
+const sharedHelpers = ['_fileOpError\\(\\w+, \\w+\\)', '_askFileName\\(\\w+, \\w+\\)'].map(extractAsync);
 const addFolderSource = [
   ...sharedHelpers,
-  consoleSource.match(/  async function _vtAddFolder\(rel, isDir\) \{[\s\S]*?\n  \}/)[0],
+  consoleSource.match(/\tasync function _vtAddFolder\(\w+, \w+\) \{[\s\S]*?\n\t\}/)[0],
 ].join('\n');
 
 const plainWindow = { t: (key) => key };

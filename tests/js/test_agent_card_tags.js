@@ -24,17 +24,20 @@ const naotaCore = { slug: 'core', name: 'Naota Core', system: true, tags: [] };
 
 // Cut the chip, sub-line and fitting helpers out of workspace.js and run them in a sandbox.
 const helpersSource = workspaceJs.slice(
-  workspaceJs.indexOf('  var CHIP_TOI_DA = 3;'),
-  workspaceJs.indexOf('  // HTML của MỘT hàng.'),
+  workspaceJs.indexOf('\tvar MAX_CHIPS = 3;'),
+  workspaceJs.indexOf('\tfunction rowHtml('),
 );
 const sandbox = vm.createContext({
-  S: {},
-  esc: (text) => String(text),
-  danhSach: () => [writer, naotaCore],
-  tagsCua: (agent) => agent.tags || [],
+  view: {},
+  escapeHtml: (text) => String(text),
+  currentList: () => [writer, naotaCore],
+  tagNames: (agent) => agent.tags || [],
   t: (key, vars) => (key === 'ws.tag_more' ? '+' + vars.n : key),
 });
-vm.runInContext(helpersSource + '\nglobalThis.api = { cardSubHtml, fitCardTags };', sandbox);
+vm.runInContext(
+  helpersSource + '\nglobalThis.api = { cardSubHtml: cardLineHtml, fitCardTags: fitChips };',
+  sandbox,
+);
 const { cardSubHtml, fitCardTags } = sandbox.api;
 
 // --- markup of the sub line ---
@@ -191,8 +194,8 @@ check(
 // the fitted rows), and the observer's first callback, which just echoes the width already fitted, is ignored.
 check(
   'refit after each draw and on column resize (ResizeObserver)',
-  /noiDanhSach\(host\);\s*if \(laTag\) watchCardTags\(host\);/.test(workspaceJs) &&
-    /S\.tagRo = new ResizeObserver\(function \(\) \{\s*var w = host\.clientWidth;\s*if \(typeof w === "number" && w > 0 && w === S\.tagFitW\) return;\s*fitCardTags\(host\);\s*\}\);/.test(
+  /wireList\(box\);\s*if \(byTag\) watchChips\(box\);/.test(workspaceJs) &&
+    /view\.tagRo = new ResizeObserver\(function \(\) \{\s*var width = box\.clientWidth;\s*if \(typeof width === 'number' && width > 0 && width === view\.tagFitW\) return;\s*fitChips\(box\);\s*\}\);/.test(
       workspaceJs,
     ),
 );

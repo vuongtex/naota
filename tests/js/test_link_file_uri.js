@@ -136,28 +136,26 @@ function checkExistingLinks() {
     fileUriPath('file:a.md') === null && fileUriPath('file:') === null,
   );
   check('fileUriPath: /C:/x becomes C:/x', fileUriPath('file:///C:/x/y.md') === 'C:/x/y.md');
-  check('isVaultRel rules out file:', /isVaultRel[\s\S]{0,200}file:\|/.test(CR));
+  check('isBrainRelative rules out file:', /isBrainRelative[\s\S]{0,200}file:\|/.test(CR));
 }
 
 // 4. console.js strips file:// for deep links and the open file chip too.
 function checkConsoleStripping() {
   check(
     'chat-render exports NaotaFileRef for console.js to call',
-    /window\.NaotaFileRef = appFileRef/.test(CR),
+    /window\.NaotaFileRef = fileRefFromHref/.test(CR),
   );
   check(
     'openVaultPath strips file:// before adding the bare prefix',
-    /function openVaultPath\(fullPath\) \{\s*fullPath = _goFileUri\(fullPath\);/.test(CONSOLE),
+    /function openVaultPath\((\w+)\) \{\s*\1 = _goFileUri\(\1\);/.test(CONSOLE),
   );
   check(
     'NaotaOpenNote strips file:// before adding the bare prefix',
-    /window\.NaotaOpenNote = function \(brainRel\) \{\s*brainRel = _goFileUri\(brainRel\);/.test(
-      CONSOLE,
-    ),
+    /window\.NaotaOpenNote = function \((\w+)\) \{\s*\1 = _goFileUri\(\1\);/.test(CONSOLE),
   );
   check(
     '_goFileUri calls NaotaFileRef, with a fallback while chat-render is not loaded',
-    /function _goFileUri\(p\)[\s\S]{0,400}window\.NaotaFileRef[\s\S]{0,300}replace\(\/\^file:/.test(
+    /function _goFileUri\(\w+\)[\s\S]{0,400}window\.NaotaFileRef[\s\S]{0,300}replace\(\/\^file:/.test(
       CONSOLE,
     ),
   );
@@ -207,19 +205,19 @@ function checkLineSuffix() {
   );
 }
 
-// The text of a two-space indented console.js function starting at `signature`.
+// The text of a tab-indented console.js function starting at `signature`.
 function consoleFunction(signature) {
   const start = CONSOLE.indexOf(signature);
-  return start < 0 ? '' : CONSOLE.slice(start, CONSOLE.indexOf('\n  }\n', start) + 4);
+  return start < 0 ? '' : CONSOLE.slice(start, CONSOLE.indexOf('\n\t}\n', start) + 3);
 }
 
 // console.js openVaultPath serves both the deep link and the click, so it is run for real.
 function checkOpenVaultPath() {
-  const suffixRegexLine = (/\n  const LINE_SUFFIX_RE = [^\n]+/.exec(CONSOLE) || [''])[0];
+  const suffixRegexLine = (/\n\tconst LINE_SUFFIX_RE = [^\n]+/.exec(CONSOLE) || [''])[0];
   const extensionLists = ['VT_IMG_EXTS', 'VT_TEXT_EXTS'].map(
-    (name) => (new RegExp('\\n  const ' + name + ' = \\[[^\\]]*\\];').exec(CONSOLE) || [''])[0],
+    (name) => (new RegExp('\\n\\tconst ' + name + ' = \\[[^\\]]*\\];').exec(CONSOLE) || [''])[0],
   );
-  const openerSource = consoleFunction('  function openVaultPath(fullPath) {');
+  const openerSource = consoleFunction('\tfunction openVaultPath(');
   check(
     'console.js has LINE_SUFFIX_RE, the editor extension lists and openVaultPath',
     !!(suffixRegexLine && extensionLists[0] && extensionLists[1] && openerSource),
@@ -270,7 +268,7 @@ function checkOpenVaultPath() {
 
 // Saving a note from the editor's rendered view (turndown) writes the link back with its suffix.
 function checkTurndownRoundTrip() {
-  const ruleSource = (/_td\.addRule\("wikilink", (\{[\s\S]*?\n {8}\} \})\);/.exec(CONSOLE) ||
+  const ruleSource = (/_td\.addRule\('wikilink', (\{[\s\S]*?\n\t{4}\},\n\t{3}\})\);/.exec(CONSOLE) ||
     [])[1];
   check('found the turndown rule for vault links', !!ruleSource);
   const rule = ruleSource ? vm.runInNewContext('(' + ruleSource + ')') : null;

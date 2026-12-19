@@ -2,7 +2,7 @@
 
        node tests/js/test_chat_title_0251.js
 
-   The real renderTitle body is lifted out of sessions-ui.js and run against a stub DOM, so
+   The real drawChatTitle body is lifted out of sessions-ui.js and run against a stub DOM, so
    this tests what the function does rather than only that some text is present. */
 const fs = require('fs');
 const path = require('path');
@@ -21,20 +21,20 @@ function check(label, passed) {
   if (!passed) failed.push(label);
 }
 
-const titleMatch = sessionsSource.match(/function renderTitle\(\) \{\n([\s\S]*?)\n  \}\n/);
-check('sessions-ui.js defines renderTitle', !!titleMatch);
+const titleMatch = sessionsSource.match(/function drawChatTitle\(\) \{\n([\s\S]*?)\n\t\}\n/);
+check('sessions-ui.js defines drawChatTitle', !!titleMatch);
 if (!titleMatch) {
   console.log('\nFAIL - test_chat_title_0251');
   process.exit(1);
 }
 const renderTitle = new Function(
   'document',
-  'currentId',
-  'phienProj',
-  'pdT',
-  'esc',
+  'openChatId',
+  'chatMeta',
+  'phrase',
+  'escapeHtml',
   'ic',
-  'renSession',
+  'promptRename',
   titleMatch[1],
 );
 
@@ -56,8 +56,8 @@ function translate(key, vars) {
   return key + (vars ? ':' + vars.ten : '');
 }
 
-// Runs renderTitle once. `sessionId` is what currentId() returns, `cached` is the project
-// cache entry (phienProj). Returns the slot and every session handed to renSession.
+// Runs drawChatTitle once. `sessionId` is what openChatId() returns, `cached` is the project
+// cache entry (chatMeta). Returns the slot and every session handed to promptRename.
 function drawTitle({ slot = createSlot(), sessionId, cached }) {
   const renameCalls = [];
   renderTitle(
@@ -114,12 +114,15 @@ check(
 );
 check('Code page: title slot present', codingSource.includes('class="cp-conv-host"'));
 check(
-  'renderProjChip also calls renderTitle',
-  /async function renderProjChip\(\) \{[\s\S]{0,300}renderTitle\(\)/.test(sessionsSource),
+  'drawChatChips also calls drawChatTitle',
+  /async function drawChatChips\(\) \{[\s\S]{0,300}drawChatTitle\(\)/.test(sessionsSource),
 );
 check(
-  'renSession drops the cached title',
-  /async function renSession[\s\S]{0,500}quenPhienProj\(\);/.test(sessionsSource),
+  'renaming drops the cached title',
+  /async function saveChatTitle[\s\S]{0,300}forgetChatMeta\(\);/.test(sessionsSource) &&
+    /async function promptRename[\s\S]{0,300}await saveChatTitle\(chat, title\);/.test(
+      sessionsSource,
+    ),
 );
 check('title font is 16px or larger', /\.cp-conv\{[^}]*font:500 16px/.test(consoleSource));
 check(

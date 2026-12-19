@@ -31,13 +31,17 @@ const check = (label, passed) => {
   console.log((passed ? 'ok   ' : 'FAIL ') + label);
   if (!passed) failures.push(label);
 };
+// `from` may be a string or a RegExp (when the quote style of the source should not matter).
 const sliceConsole = (from, to) =>
-  consoleSrc.slice(consoleSrc.indexOf(from), consoleSrc.indexOf(to));
+  consoleSrc.slice(
+    typeof from === 'string' ? consoleSrc.indexOf(from) : consoleSrc.search(from),
+    consoleSrc.indexOf(to),
+  );
 
 // ===== 1. Có tab Token API trong trang Tích hợp =====
 check(
   'trang Tích hợp có tab Token API',
-  /data-wh-tab="tokens"[^>]*>\$\{ic\("key-round"\)\}<span>\$\{esc\(t\("cs\.ac_tk_head"\)\)\}<\/span>/.test(
+  /data-wh-tab="tokens"[^>]*>\$\{ic\(['"]key-round['"]\)\}<span>\$\{esc\(t\(['"]cs\.ac_tk_head['"]\)\)\}<\/span>/.test(
     consoleSrc,
   ) && /Token API/.test(viText('cs.ac_tk_head')),
 );
@@ -52,21 +56,30 @@ check('có nút tạo', /id="tkCreate"/.test(consoleSrc));
 // Dùng đúng ba endpoint máy chủ có, không bịa thêm đường.
 check(
   'tạo token gọi POST /auth/tokens',
-  /fetch\("\/auth\/tokens", \{ method: "POST", body: fd \}\)/.test(consoleSrc),
+  /fetch\(['"]\/auth\/tokens['"], \{ method: ['"]POST['"], body: (\w+) \}\)/.test(consoleSrc),
 );
-check('xem danh sách gọi GET /auth/tokens', /fetch\("\/auth\/tokens"\)/.test(consoleSrc));
+check('xem danh sách gọi GET /auth/tokens', /fetch\(['"]\/auth\/tokens['"]\)/.test(consoleSrc));
 check(
   'thu hồi gọi đúng đường',
-  /fetch\("\/auth\/tokens\/revoke", \{ method: "POST", body: fd \}\)/.test(consoleSrc),
+  /fetch\(['"]\/auth\/tokens\/revoke['"], \{ method: ['"]POST['"], body: (\w+) \}\)/.test(consoleSrc),
 );
 
 // ===== 2. Bản thô: hiện một lần và nói rõ là một lần =====
 const createBlock = sliceConsole(
-  'document.getElementById("tkCreate").onclick',
+  /document\.getElementById\(['"]tkCreate['"]\)\.onclick/,
   'async function renderTokens()',
 );
 check('cắt được khối tạo token', createBlock.length > 200);
-check('bản thô lấy từ phản hồi của lệnh tạo', /esc\(r\.token \|\| ""\)/.test(createBlock));
+// Biến được escape ra màn hình phải đúng là biến nhận phản hồi của POST /auth/tokens.
+const createReplyPattern = /(\w+) = await \(await fetch\(['"]\/auth\/tokens['"], \{ method: ['"]POST['"]/;
+const shownTokenVar = (createBlock.match(/esc\((\w+)\.token \|\|/) || [])[1];
+const createReplyVar = (createBlock.match(createReplyPattern) || [])[1];
+check(
+  'bản thô lấy từ phản hồi của lệnh tạo',
+  /esc\((\w+)\.token \|\| (""|'')\)/.test(createBlock) &&
+    createReplyPattern.test(createBlock) &&
+    shownTokenVar === createReplyVar,
+);
 check(
   'CANARY: nói thẳng là rời trang thì không xem lại được',
   createBlock.includes('cs.ac_tk_new_hd') && /không xem lại được/.test(viText('cs.ac_tk_new_hd')),
@@ -78,17 +91,25 @@ check('chỉ luôn cách dán vào máy bên kia', /naota login /.test(createBlo
 // là token cũ nào cũng thành "undefined" và người dùng tưởng nó hỏng.
 const listBlock = sliceConsole(
   'async function renderTokens()',
-  '// ---- Lưu 1 section settings ----',
+  'let _toastTimer = 0;',
 );
+// Tên biến mà .map() của danh sách gán cho từng token.
+const tokenVar = (listBlock.match(/\.map\(\(?(\w+)\)? =>/) || [])[1] || 't';
 check('cắt được khối danh sách', listBlock.length > 200);
-check('CANARY: danh sách không tìm đọc bản thô', !/\bt\.token\b/.test(listBlock));
-check('danh sách hiện tiền tố để nhận ra token', /t\.prefix/.test(listBlock));
+check(
+  'CANARY: danh sách không tìm đọc bản thô',
+  !new RegExp('\\b' + tokenVar + '\\.token\\b').test(listBlock),
+);
+check(
+  'danh sách hiện tiền tố để nhận ra token',
+  new RegExp('\\b' + tokenVar + '\\.prefix').test(listBlock),
+);
 // Soi điều kiện chứ không soi tên trường: `last_used_at` còn nằm ở nhánh in ngày, nên chỉ tìm tên
 // trường thì một dòng ghim cứng `const dung = false` vẫn lọt. Mà đó đúng là thứ làm mọi token
 // trông như chưa ai dùng, tức là giấu đi một token lạ đang chạy.
 check(
   'trạng thái đã dùng do chính dữ liệu máy chủ quyết định',
-  /Number\(t\.last_used_at\) > 0/.test(listBlock),
+  new RegExp('Number\\(' + tokenVar + '\\.last_used_at\\) > 0').test(listBlock),
 );
 check(
   'token chưa dùng lần nào cũng ghi rõ',
@@ -102,7 +123,7 @@ check(
 // ===== 3. Thu hồi không hoàn tác được =====
 check(
   'CANARY: thu hồi có hỏi lại',
-  /confirm\(window\.t\("cs\.tk_revoke_confirm"\)\)/.test(listBlock) &&
+  /confirm\(window\.t\(['"]cs\.tk_revoke_confirm['"]\)\)/.test(listBlock) &&
     /^Thu hồi token này\?/.test(viText('cs.tk_revoke_confirm')),
 );
 check(
@@ -132,15 +153,15 @@ check('hàng token có kiểu', /\.tk-row \{/.test(consoleCss));
 // cũng trượt, chỉ test mới bắt được. Sau đó thẻ token chuyển sang trang Tích hợp: renderTokenPanel
 // vẽ, renderWebhooks gắn vào tab Token API, trang Tài khoản không còn mang nó.
 const accountBlock = sliceConsole('async function renderAccount(', 'async function renderTfa(');
-const webhooksBlock = sliceConsole('async function renderWebhooks(', '// Trang Tự học');
+const webhooksBlock = sliceConsole('async function renderWebhooks(', 'async function renderLearn(');
 const tokenPanelBlock = sliceConsole('function renderTokenPanel(', 'async function renderTokens()');
 check(
   'mục Token API do renderTokenPanel vẽ',
-  /function renderTokenPanel\(box\)/.test(consoleSrc) && /id="tkCreate"/.test(tokenPanelBlock),
+  /function renderTokenPanel\(\w+\)/.test(consoleSrc) && /id="tkCreate"/.test(tokenPanelBlock),
 );
 check(
   'trang Tích hợp gắn mục đó vào tab Token API',
-  /renderTokenPanel\(el\.querySelector\("#whPanelTokens"\)\)/.test(webhooksBlock),
+  /renderTokenPanel\(\w+\.querySelector\(['"]#whPanelTokens['"]\)\)/.test(webhooksBlock),
 );
 check(
   'trang Tài khoản không còn mục Token API',

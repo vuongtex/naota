@@ -11,7 +11,7 @@
    tests/js/test_read_batch.js and tests/python/test_read_batch.py.)
 
    This file covers:
-   - workspace.js moPhien: when the open hangs, the slow-open error with its Retry appears after
+   - workspace.js openChat: when the open hangs, the slow-open error with its Retry appears after
      OPEN_WAIT_MS; if the open completes later anyway, the input unlocks and the error goes away.
    - A merely slow open stays quiet: no error while fetch-gop.js is still retrying (its
      reconnect band is showing), the Naota Core POST is aborted after CORE_SESSION_WAIT_MS, and
@@ -40,11 +40,11 @@ const neverSettles = () => new Promise(() => {});
 
 // ---------- workspace.js: opening a partner chat ----------
 
-// Cuts moPhien (up to the next function) out of workspace.js and shrinks its waits so the test
+// Cuts openChat (up to the next function) out of workspace.js and shrinks its waits so the test
 // runs in milliseconds.
 function extractOpenSession(workspaceJs) {
-  const from = workspaceJs.indexOf('  async function moPhien(');
-  const to = workspaceJs.indexOf('  async function chayQuyTrinh()');
+  const from = workspaceJs.indexOf('\tasync function openChat(');
+  const to = workspaceJs.indexOf('\tasync function runWorkflow()');
   return workspaceJs
     .slice(from, to)
     .replace(/var OPEN_WAIT_MS = \d+;/, 'var OPEN_WAIT_MS = 60;')
@@ -52,7 +52,7 @@ function extractOpenSession(workspaceJs) {
     .replace(/var CORE_SESSION_WAIT_MS = \d+;/, 'var CORE_SESSION_WAIT_MS = 40;');
 }
 
-// Builds a sandbox holding every global moPhien touches, then evaluates moPhien inside it.
+// Builds a sandbox holding every global openChat touches, then evaluates openChat inside it.
 // `sessionsOpen` stands in for window.NaotaSessions.open; `overrides.ctx` / `overrides.window`
 // replace or add globals.
 function sandboxWithOpenSession(source, sessionsOpen, overrides) {
@@ -76,33 +76,33 @@ function sandboxWithOpenSession(source, sessionsOpen, overrides) {
     new() {},
   };
   const sandbox = {
-    opening: 0,
-    ready: false,
-    active: true,
+    openTicket: 0,
+    chatUsable: false,
+    pageShown: true,
     setTimeout,
     clearTimeout,
     Promise,
-    S: {
+    view: {
       loai: 'agent',
       sessionCuaPhien: {},
       el: { querySelector: (sel) => (sel === '#wsIdentity' ? identityPanel : null) },
     },
-    _phienGanNhat: {},
-    khoaGanNhat: () => 'k',
-    kenh: (agent) => 'agent:' + agent.slug,
-    brain: () => 'b',
-    conDangXem: () => true,
-    phaiDaVeCho: () => true,
-    vePhai() {},
-    veGiua() {},
-    luuViTri() {},
+    lastChatBy: {},
+    lastChatKey: () => 'k',
+    channelOf: (agent) => 'agent:' + agent.slug,
+    brainKey: () => 'b',
+    stillViewing: () => true,
+    rightDrawnFor: () => true,
+    drawRight() {},
+    drawHeader() {},
+    saveSpot() {},
     coTinChuaDoc: () => false,
     daDoc() {},
-    ganCongHuong() {},
+    mountAuto() {},
     t: (key) => key,
-    fd: (payload) => payload,
-    api: async (url) => (url.indexOf('/sessions?') === 0 ? { sessions: [{ id: 's1' }] } : {}),
-    veLoi(message) {
+    formOf: (payload) => payload,
+    getJson: async (url) => (url.indexOf('/sessions?') === 0 ? { sessions: [{ id: 's1' }] } : {}),
+    showError(message) {
       const tag = '<err:' + message + '>';
       identityPanel.innerHTML += tag;
       pendingErrors.push(tag);
@@ -112,8 +112,8 @@ function sandboxWithOpenSession(source, sessionsOpen, overrides) {
   const extra = overrides || {};
   Object.assign(sandbox, extra.ctx || {});
   Object.assign(sandbox.window, extra.window || {});
-  sandbox.chatReady = (isReady) => {
-    sandbox.ready = isReady;
+  sandbox.setChatUsable = (isReady) => {
+    sandbox.chatUsable = isReady;
   };
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
@@ -141,11 +141,11 @@ async function checkOpenTimeouts() {
   // 1. The open never resolves: input stays disabled, but the user sees the error and Retry.
   {
     const { page, panel } = sandbox(neverSettles);
-    page.moPhien(AGENT, false);
+    page.openChat(AGENT, false);
     await sleep(150);
     expect(
       'a hung open shows the slow-open error, not a silent disabled box',
-      page.ready === false && panel.innerHTML.includes(SLOW_ERROR_KEY),
+      page.chatUsable === false && panel.innerHTML.includes(SLOW_ERROR_KEY),
       panel.innerHTML,
     );
   }
@@ -162,14 +162,14 @@ async function checkOpenTimeouts() {
         };
       });
     });
-    const opening = page.moPhien(AGENT, false);
+    const opening = page.openChat(AGENT, false);
     await sleep(150);
     const errorWasShown = panel.innerHTML.includes(SLOW_ERROR_KEY);
     completeOpen();
     await opening;
     expect(
       'a late open unlocks the box and removes the error',
-      errorWasShown && page.ready === true && !panel.innerHTML.includes(SLOW_ERROR_KEY),
+      errorWasShown && page.chatUsable === true && !panel.innerHTML.includes(SLOW_ERROR_KEY),
       panel.innerHTML,
     );
   }
@@ -180,11 +180,11 @@ async function checkOpenTimeouts() {
       this._cur = sessionId;
       return Promise.resolve();
     });
-    await page.moPhien(AGENT, false);
+    await page.openChat(AGENT, false);
     await sleep(150);
     expect(
       'a fast open draws no error at all',
-      page.ready === true && panel.innerHTML === '',
+      page.chatUsable === true && panel.innerHTML === '',
       panel.innerHTML,
     );
   }
@@ -195,7 +195,7 @@ async function checkOpenTimeouts() {
     const { page, panel } = sandbox(neverSettles, {
       window: { NaotaFetchGop: { retrying: () => stillRetrying } },
     });
-    page.moPhien(AGENT, false);
+    page.openChat(AGENT, false);
     await sleep(150);
     expect(
       'no slow-open error while fetch-gop.js is retrying',
@@ -223,14 +223,14 @@ async function checkOpenTimeouts() {
       });
     };
     const { page, panel } = sandbox(neverSettles, {
-      ctx: { AbortController, api: hangingCoreApi },
+      ctx: { AbortController, getJson: hangingCoreApi },
     });
-    const opening = page.moPhien({ slug: 'naota-core', system: true }, false);
+    const opening = page.openChat({ slug: 'naota-core', system: true }, false);
     const outcome = await Promise.race([opening, sleep(400).then(() => 'hung')]);
     expect('the Naota Core POST is sent with an abort signal', postHadSignal);
     expect(
       'a hung Naota Core POST ends the open with an error',
-      outcome === false && panel.innerHTML.includes('ws.err_session') && page.ready === false,
+      outcome === false && panel.innerHTML.includes('ws.err_session') && page.chatUsable === false,
       { res: outcome, html: panel.innerHTML },
     );
   }
@@ -244,7 +244,7 @@ async function checkOpenTimeouts() {
 // ---------- app.js: a stuck load is not reused by Retry ----------
 function checkStuckLoadIsReplaced() {
   const appJs = readRepoFile('dashboard/app.js');
-  const declAt = appJs.indexOf('function _taiPhien(');
+  const declAt = appJs.indexOf('function fetchSession(');
   const lineStart = appJs.lastIndexOf('\n', declAt) + 1;
   const bodyEnd = appJs.indexOf('\n}', declAt) + 2;
   const loaderSource = appJs.slice(lineStart, bodyEnd);
@@ -252,9 +252,9 @@ function checkStuckLoadIsReplaced() {
   let fakeNow = 1000000;
   let requestCount = 0;
   const sandbox = {
-    _phienDangTai: new Map(),
-    _urlPhien: (id) => '/sessions/' + id,
-    _ghiCachePhien() {},
+    sessionLoads: new Map(),
+    sessionUrl: (id) => '/sessions/' + id,
+    writeSessionCache() {},
     Date: { now: () => fakeNow },
     fetch: () => {
       requestCount += 1;
@@ -264,8 +264,8 @@ function checkStuckLoadIsReplaced() {
   vm.createContext(sandbox);
   vm.runInContext(loaderSource, sandbox);
 
-  const first = sandbox._taiPhien('s1');
-  const sameMoment = sandbox._taiPhien('s1');
+  const first = sandbox.fetchSession('s1');
+  const sameMoment = sandbox.fetchSession('s1');
   expect(
     'two simultaneous loads of a chat reuse one request',
     first === sameMoment && requestCount === 1,
@@ -273,13 +273,13 @@ function checkStuckLoadIsReplaced() {
   );
 
   fakeNow += 11 * 1000;
-  const afterStall = sandbox._taiPhien('s1');
+  const afterStall = sandbox.fetchSession('s1');
   expect(
     'a load hanging for over 10 s is replaced, not handed out again',
     afterStall !== first && requestCount === 2,
     requestCount,
   );
-  expect('the replacement is what stays in flight', sandbox._phienDangTai.get('s1') === afterStall);
+  expect('the replacement is what stays in flight', sandbox.sessionLoads.get('s1') === afterStall);
 }
 
 // ---------- freshness.js: a new version forgets old batch lists ----------

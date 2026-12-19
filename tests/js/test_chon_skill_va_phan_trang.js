@@ -35,7 +35,7 @@ const has = (source, needle) => source.indexOf(needle) !== -1;
 // ---------------------------------------------------------------------------------------------
 check(
   'the picker has its own render function',
-  /function renderSkillPick\(box, skills, chosen\)/.test(studioJs),
+  /function drawSkillPicker\(box, skills, chosen\)/.test(studioJs),
 );
 const PICKER_CONTROLS = [
   ['the Agent form has a skill search box', 'id="spSearch"'],
@@ -48,15 +48,16 @@ for (const [label, marker] of PICKER_CONTROLS) check(label, has(studioJs, marker
 // second way of classifying the same skill that could disagree with the first.
 check(
   'skills are grouped by their existing group field',
-  /const g = s\.group \|\| "Chung";/.test(studioJs),
+  /const groupName = \(skill\) => skill\.group \|\| 'Chung';/.test(studioJs) &&
+    /const group = groupName\(skill\);/.test(studioJs),
 );
 check(
   "search ignores accents ('viet email' finds 'Viết email')",
-  /function _spNoAccent\(s\)/.test(studioJs),
+  /function foldAccents\(text\)/.test(studioJs),
 );
 check(
   'search covers name, slug, group and description',
-  /_spNoAccent\(`\$\{s\.name\} \$\{s\.slug\} \$\{s\.group \|\| ""\} \$\{s\.description \|\| ""\}`\)/.test(
+  /foldAccents\(\s*`\$\{skill\.name\} \$\{skill\.slug\} \$\{skill\.group \|\| ''\} \$\{skill\.description \|\| ''\}`,?\s*\)/.test(
     studioJs,
   ),
 );
@@ -64,25 +65,28 @@ check(
 // The lost-tick trap.
 check(
   'CANARY: the selection is held in a Set, not read from the DOM',
-  /const chosen = new Set\(a \? \(a\.skills \|\| \[\]\) : \[\]\);/.test(studioJs),
+  /const chosen = new Set\(agent \? agent\.skills \|\| \[\] : \[\]\);/.test(studioJs),
 );
 check(
   'CANARY: saving reads the Set (not querySelectorAll input:checked)',
-  /const sk = \[\.\.\.chosen\]\.join\(","\);/.test(studioJs),
+  /skills: \[\.\.\.chosen\]\.join\(','\),/.test(studioJs),
 );
 check(
   'CANARY: no path left that reads ticks from the DOM on save',
-  !has(studioJs, 'querySelectorAll("#skillPick input:checked")'),
+  !has(studioJs, '#skillPick input:checked'),
 );
 
 // How groups open and close.
 check(
   'while searching, matching groups open on their own',
-  /const open = !!nq \|\| openGroups\.has\(g\);/.test(studioJs),
+  /const open = searching \|\| openGroups\.has\(group\);/.test(studioJs) &&
+    /groupBlock\(group, groups\.get\(group\), !!words\)/.test(studioJs),
 );
 check(
   'groups holding a ticked skill start open when the form loads',
-  /skills\.filter\(s => chosen\.has\(s\.slug\)\)\.map\(s => s\.group \|\| "Chung"\)/.test(studioJs),
+  /new Set\(skills\.filter\(\(skill\) => chosen\.has\(skill\.slug\)\)\.map\(groupName\)\)/.test(
+    studioJs,
+  ),
 );
 check(
   'there is CSS for the skill groups',
@@ -98,12 +102,24 @@ check(
 // ---------------------------------------------------------------------------------------------
 check(
   'one shared paging helper exists',
-  /function pager\(box, items, perPage, renderPage, emptyHtml(, opts)?\)/.test(consoleJs),
+  /function pager\(box, \w+, perPage, renderPage, \w+(, opts)?\)/.test(consoleJs),
 );
 check('the pager bar CSS lives in one place', /\.nt-pager \{/.test(styleCss));
 
 // Every user goes through the helper; none draws its own Prev/Next buttons.
-const pagerCalls = (consoleJs.match(/\bpager\(/g) || []).length;
+// Count real code only (comments stripped): the definition, the calls in console.js, and the other
+// pages that reach it as window.NaotaPager.
+const stripLineComments = (source) => source.replace(/^\s*\/\/.*$/gm, '');
+const pagerCalls =
+  (stripLineComments(consoleJs).match(/\bpager\(/g) || []).length +
+  fs
+    .readdirSync(dashboardDir)
+    .filter((name) => name.endsWith('.js') && name !== 'console.js')
+    .reduce(
+      (count, name) =>
+        count + (stripLineComments(readDashboard(name)).match(/NaotaPager\(/g) || []).length,
+      0,
+    );
 check(
   'used in at least 4 places (loops, learning log, learning commits, recent runs table)',
   pagerCalls >= 4,
@@ -149,8 +165,8 @@ global.window = {
   },
 };
 
-const pagerStart = consoleJs.slice(consoleJs.indexOf('function pager(box, items'));
-const pagerText = pagerStart.slice(0, pagerStart.indexOf('\n  }\n') + 5);
+const pagerStart = consoleJs.slice(consoleJs.indexOf('function pager(box, '));
+const pagerText = pagerStart.slice(0, pagerStart.indexOf('\n\t}\n') + 4);
 const pager = new Function('return ' + pagerText.trim())();
 
 // A button only "exists" when the HTML just drawn contains its data-pg attribute. The same

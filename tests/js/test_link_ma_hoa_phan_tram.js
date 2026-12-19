@@ -36,7 +36,7 @@ function check(label, passed) {
   if (!passed) failed.push(label);
 }
 
-// The click handler opens whatever data-vault-path says (chat-render.js: moFileVault), so that is
+// The click handler opens whatever data-vault-path says (chat-render.js: openBrainFile), so that is
 // the attribute inspected. href only serves Ctrl+click deep links; a wrong href does not kill a
 // normal click.
 function clickTarget(markdown) {
@@ -96,32 +96,32 @@ check(
 // cannot be shown, download it". For a broken link that is false and offers a download of
 // nothing, so people blamed the file type instead of the link.
 check('có nhánh riêng cho file không tìm thấy', /_neRenderMissing/.test(consoleSource));
-const isMdAt = consoleSource.indexOf('const isMd = ext');
+const isMdAt = consoleSource.indexOf("const isMarkdown = ext === '.md'");
 check(
   "CANARY: 404 đi nhánh riêng, không rơi vào 'hãy tải về'",
-  /resp\.status === 404.*_neRenderMissing/s.test(consoleSource.slice(isMdAt - 900, isMdAt)),
+  /res\.status === 404.*_neRenderMissing/s.test(consoleSource.slice(isMdAt - 900, isMdAt)),
 );
 check(
   'báo lỗi in ra ĐƯỜNG DẪN đã thử (để còn sửa được link)',
-  /cs\.ne_miss_a[^\n]*<code>\$\{esc\(rel\)\}/.test(consoleSource) &&
+  /cs\.ne_miss_a[^\n]*<code>\$\{esc\(relPath\)\}/.test(consoleSource) &&
     viStrings['cs.ne_miss_a'].includes('Link trỏ tới'),
 );
 check(
   'file nhị phân / quá to VẪN mời tải về',
-  /_neRenderDownload\(body, actions, rel, it\)/.test(consoleSource),
+  /_neRenderDownload\(bodyEl, acts, rel, entry\)/.test(consoleSource),
 );
 
 // ---- 6. A wikilink stuck in the busy state is dead ----
 // nt-wl-busy blocks every later click, so one uncaught error kills that link until the whole
 // message is redrawn: the "sometimes the next file will not open" symptom.
 const wikilinkBlock = renderSource.slice(
-  renderSource.indexOf('function openWikilink('),
-  renderSource.indexOf('function moFileVault('),
+  renderSource.indexOf('const followWikilink = ('),
+  renderSource.indexOf('const openBrainFile = ('),
 );
-check('bóc được khối openWikilink', wikilinkBlock.length > 200);
+check('bóc được khối followWikilink', wikilinkBlock.length > 200);
 check(
   'CANARY: wkResolve hỏng thì gỡ lớp bận ra',
-  /\.catch\(function \(\) \{[\s\S]*nt-wl-busy/.test(wikilinkBlock),
+  /\.catch\(\(\) => \{[\s\S]*nt-wl-busy/.test(wikilinkBlock),
 );
 
 console.log('');

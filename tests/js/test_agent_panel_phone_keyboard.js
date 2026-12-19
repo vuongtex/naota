@@ -71,20 +71,23 @@ check(
   /\.ib-v5 \.ib-cin textarea \{[^}]*max-height: 200px/.test(readDashboard('inbox-compact.css')),
 );
 
-// The is-typing flag and the scroll-follow logic both live inside wire().
+// The is-typing flag and the scroll-follow logic both live inside wireComposer(), the composer
+// and message-list wiring that runs up to the call section after it.
 const wireSource = agentChatJs.slice(
-  agentChatJs.indexOf('  function wire(box, c) {'),
-  agentChatJs.indexOf('    // Once the phone keyboard is up'),
+  agentChatJs.indexOf('\tfunction wireComposer(box, c, area) {'),
+  agentChatJs.indexOf(
+    '// ---------------------------------------------------------------- calling the agent',
+  ),
 );
 check(
   'focusing the box puts .is-typing on the pane',
-  /ta\.addEventListener\("focus", function \(\) \{ clearTimeout\(box\._typingOff\); box\.classList\.add\("is-typing"\); \}\);/.test(
+  /area\.addEventListener\('focus', function \(\) \{\s*clearTimeout\(box\._typingOff\);\s*box\.classList\.add\('is-typing'\);\s*\}\);/.test(
     wireSource,
   ),
 );
 check(
   'flag is dropped a little after blur, so Send does not jump under the finger',
-  /ta\.addEventListener\("blur"[\s\S]{0,160}setTimeout\(function \(\) \{ box\.classList\.remove\("is-typing"\); \}, 300\)/.test(
+  /area\.addEventListener\('blur'[\s\S]{0,160}setTimeout\(function \(\) \{\s*box\.classList\.remove\('is-typing'\);\s*\}, 300\)/.test(
     wireSource,
   ),
 );
@@ -92,13 +95,16 @@ check(
 // The message list keeps following the newest message.
 check(
   'list records whether it was scrolled to the bottom',
-  /msgs\._atEnd = msgs\.scrollHeight - msgs\.scrollTop - msgs\.clientHeight < 80;/.test(wireSource),
+  /list\._atEnd = list\.scrollHeight - list\.scrollTop - list\.clientHeight < 80;/.test(wireSource),
 );
 check(
   'a shrinking list stays at the bottom unless a reply card is open for editing',
-  /new ResizeObserver\(function \(\) \{[\s\S]{0,200}if \(!msgs\._atEnd \|\| \(a && a\.classList && a\.classList\.contains\("ag-edit"\) && msgs\.contains\(a\)\)\) return;\s*msgs\.scrollTop = msgs\.scrollHeight;/.test(
+  /new ResizeObserver\(function \(\) \{[\s\S]{0,200}if \(!list\._atEnd \|\| \(isCardEditor\(active\) && list\.contains\(active\)\)\) return;\s*list\.scrollTop = list\.scrollHeight;/.test(
     wireSource,
-  ),
+  ) &&
+    /return !!\(node && node\.classList && node\.classList\.contains\('ag-edit'\)\);/.test(
+      agentChatJs,
+    ),
 );
 
 if (failureCount) {

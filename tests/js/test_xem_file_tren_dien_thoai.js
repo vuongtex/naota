@@ -57,16 +57,19 @@ runGroup([
   ],
   [
     'the .md editor passes through the same gate',
-    () => /setMode\("wys"\); focusNeuDuocPhep\(wys\)/.test(editorSource),
+    () => /setMode\(['"]wys['"]\);\s*focusNeuDuocPhep\(wys\)/.test(editorSource),
   ],
   [
     'tapping into edit mode by hand still focuses',
-    () => /bWys\.onclick[^\n]*wys\.focus\(\)/.test(editorSource),
+    () =>
+      /bWys\.onclick = function \(\) \{\s*setMode\(['"]wys['"]\);\s*focusQuietly\(wys\);/.test(
+        editorSource,
+      ) && /function focusQuietly\(target\) \{[\s\S]{0,80}target\.focus\(\)/.test(editorSource),
   ],
 ]);
 
 // --- Part 2: narrow screens go full screen and Close never drifts out of reach -------------
-const narrowCss = (editorSource.match(/@media\(max-width:700px\)\{[\s\S]{0,1200}?\n\s*"\}"/) || [
+const narrowCss = (editorSource.match(/@media\(max-width:700px\)\{[\s\S]{0,1200}?\n\s*['"]\}['"]/) || [
   '',
 ])[0];
 const styleCss = fs.readFileSync(path.join(dashboardDir, 'style.css'), 'utf8');
@@ -79,13 +82,13 @@ runGroup([
   [
     'CANARY: card fills the backdrop height instead of a centred 88vh',
     () =>
-      /\.jvfe-card\{[^"]*height:auto;align-self:stretch;max-height:none/.test(narrowCss) &&
+      /\.jvfe-card\{[^"']*height:auto;align-self:stretch;max-height:none/.test(narrowCss) &&
       /align-items:stretch/.test(narrowCss),
   ],
   [
     'backdrop pads exactly the safe area so the card meets all four edges',
     () =>
-      /\.jvfe-modal\{padding:env\(safe-area-inset-top,0px\) env\(safe-area-inset-right,0px\) " \+\s*\n\s*"env\(safe-area-inset-bottom,0px\) env\(safe-area-inset-left,0px\)/.test(
+      /\.jvfe-modal\{padding:env\(safe-area-inset-top,0px\) env\(safe-area-inset-right,0px\) env\(safe-area-inset-bottom,0px\) env\(safe-area-inset-left,0px\)/.test(
         narrowCss,
       ),
   ],
@@ -107,7 +110,7 @@ runGroup([
 runGroup([
   [
     'CANARY: the phone Back button closes the editor',
-    () => /addEventListener\("popstate"/.test(editorSource),
+    () => /addEventListener\(['"]popstate['"]/.test(editorSource),
   ],
   ['opening pushes a history step for Back to pop', () => /history\.pushState/.test(editorSource)],
   [
@@ -116,9 +119,9 @@ runGroup([
   ],
   [
     'the backdrop listens for click too, not only mousedown (iOS)',
-    () => /modal\.addEventListener\("click"/.test(editorSource),
+    () => /modal\.addEventListener\(['"]click['"]/.test(editorSource),
   ],
-  ['Esc still works on desktop', () => /e\.key === "Escape"/.test(editorSource)],
+  ['Esc still works on desktop', () => /ev\.key === ['"]Escape['"]/.test(editorSource)],
   [
     'every file kind still renders a Close button',
     () => (editorSource.match(/closeBtn\(\)/g) || []).length >= 5,

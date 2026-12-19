@@ -45,20 +45,21 @@ const INDEX_HTML = readRepo('dashboard/index.html');
 
 function checkHistoryList() {
   const searchBlock = SESSIONS_UI.slice(
-    SESSIONS_UI.indexOf('async function doSearch(q)'),
-    SESSIONS_UI.indexOf('async function xoaHan('),
+    SESSIONS_UI.indexOf('function searchRowHtml(hit)'),
+    SESSIONS_UI.indexOf('async function deleteChat('),
   );
   check(
     'a search result opens the chat through chat-search-jump.js, with the hit and the query',
     /NaotaNapCham/.test(searchBlock) &&
-      /\.goi\("chatjump", function \(\) \{ return window\.NaotaChatJump \? window\.NaotaChatJump\.openAt\(s\.id, h, q\) : openSession\(s\.id\); \}\)/.test(
+      /lazy\.goi\('chatjump', \(\) =>\s*window\.NaotaChatJump \? window\.NaotaChatJump\.openAt\(chat\.id, hit, query\) : openChat\(chat\.id\),\s*\)/.test(
         searchBlock,
-      ),
+      ) &&
+      searchBlock.includes('() => openSearchHit(chat, hit, query)'),
     searchBlock.slice(-900),
   );
   check(
     '...and still opens the chat plainly when the hit has no time or the loader is missing',
-    /if \(!N \|\| !h\.ts\) return openSession\(s\.id\);/.test(searchBlock),
+    /if \(!lazy \|\| !hit\.ts\) return openChat\(chat\.id\);/.test(searchBlock),
   );
   const lazyMatch = INDEX_HTML.match(
     /<script id="naota-lazy" type="application\/json">([\s\S]*?)<\/script>/,
@@ -74,18 +75,18 @@ function checkHistoryList() {
 }
 
 function checkStoredTimes() {
-  const drawStored = functionText(APP, 'veTinDaLuu');
+  const drawStored = functionText(APP, 'drawStoredMsg');
   check(
     'each stored user and assistant message drawn carries its time',
-    /appendUserMessage\([^\n]*\);\n\s*stampTs\(el, m\);/.test(drawStored) &&
-      /appendNaotaMessage\([^\n]*\);\n\s*stampTs\(el, m\);/.test(drawStored),
+    /appendUserMessage\([^\n]*\);\n\s*addTimestamp\(elm, msg\);/.test(drawStored) &&
+      /addAssistantMessage\([^\n]*\);\n\s*addTimestamp\(elm, msg\);/.test(drawStored),
   );
 
-  const stampTs = new Function(`${functionText(APP, 'stampTs')}; return stampTs;`)();
+  const stampTs = new Function(`${functionText(APP, 'addTimestamp')}; return addTimestamp;`)();
   const stamped = { dataset: {} };
   stampTs(stamped, { ts: 1765432100.123456 });
   check(
-    "stampTs writes the server's epoch seconds as they are",
+    "addTimestamp writes the server's epoch seconds as they are",
     stamped.dataset.ts === '1765432100.123456',
     stamped.dataset,
   );
@@ -96,27 +97,27 @@ function checkStoredTimes() {
 
   check(
     'NaotaSessions exposes older() and hold() for the jump',
-    /older: loadOlderPage, hold: \(\) => \{ _pinStop = sessionOpenSeq; chatScroll\.setStuck\(false\); \}/.test(
+    /older: fetchOlderPage,\s*hold: \(\) => \{\s*pinStopAt = openCounter;\s*scrollCtl\.setStuck\(false\);\s*\}/.test(
       APP,
     ),
   );
   check(
     'a tapped quote loads older pages through the same function',
-    /loadOlder: loadOlderPage,/.test(APP),
+    /loadOlder: fetchOlderPage,/.test(APP),
   );
 }
 
-// Run ghimDay from app.js against a queue of fake animation frames.
+// Run pinBottom from app.js against a queue of fake animation frames.
 function makePinHarness(openTicket) {
   const queuedFrames = [];
   let scrollCount = 0;
   const shared = { seq: openTicket };
-  const pinStopDecl = (APP.match(/let _pinStop = [^;]+;/) || ['let _pinStop = 0;'])[0];
+  const pinStopDecl = (APP.match(/let pinStopAt = [^;]+;/) || ['let pinStopAt = 0;'])[0];
   const body =
-    `let sessionOpenSeq = env.seq; ${pinStopDecl} env.stop = (t) => { _pinStop = t; };\n` +
-    `${functionText(APP, 'ghimDay')}\nreturn ghimDay;`;
+    `let openCounter = env.seq; ${pinStopDecl} env.stop = (t) => { pinStopAt = t; };\n` +
+    `${functionText(APP, 'pinBottom')}\nreturn pinBottom;`;
   const fakeChatArea = { addEventListener() {}, removeEventListener() {} };
-  const ghimDay = new Function('env', 'chatArea', 'scrollBottom', 'requestAnimationFrame', body)(
+  const pinBottom = new Function('env', 'chatArea', 'stickToBottom', 'requestAnimationFrame', body)(
     shared,
     fakeChatArea,
     () => {
@@ -126,7 +127,7 @@ function makePinHarness(openTicket) {
   );
   return {
     shared,
-    ghimDay,
+    pinBottom,
     queuedFrames,
     scrollCount: () => scrollCount,
     runFrame() {
@@ -138,7 +139,7 @@ function makePinHarness(openTicket) {
 
 function checkBottomPin() {
   const pin = makePinHarness(3);
-  pin.ghimDay(3, 60000);
+  pin.pinBottom(3, 60000);
   pin.runFrame();
   check(
     'an open still pins the view to the bottom',
@@ -151,7 +152,7 @@ function checkBottomPin() {
     pin.scrollCount() === 1 && pin.queuedFrames.length === 0,
   );
   const startupPin = makePinHarness(0);
-  startupPin.ghimDay(0, 60000);
+  startupPin.pinBottom(0, 60000);
   startupPin.runFrame();
   check(
     'the pin of the chat restored at start-up (ticket 0) is not stopped by default',

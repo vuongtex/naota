@@ -3,7 +3,7 @@
  *
  *   node tests/js/test_them_link_bao_ro.js
  *
- * The server side always worked. What failed were three SILENT exits in themLink:
+ * The server side always worked. What failed were three SILENT exits in attachLink:
  *   - an empty URL box hit `if (!u) return;` and said nothing;
  *   - a link already in the list came back ok with the old id, the box was cleared and the list
  *     did not change, so the click looked ignored;
@@ -30,49 +30,49 @@ function check(label, passed, detail) {
   if (!passed) failures.push(label);
 }
 
-// The body of a two-space-indented (async) function in sessions-ui.js, or '' when it is missing.
+// The body of a tab-indented (async) function in sessions-ui.js, or '' when it is missing.
 function functionBody(name) {
-  const found = sessionsUi.match(new RegExp('(async )?function ' + name + '\\([\\s\\S]*?\\n  \\}'));
+  const found = sessionsUi.match(new RegExp('(async )?function ' + name + '\\([\\s\\S]*?\\n\\t\\}'));
   return found ? found[0] : '';
 }
-const addLink = functionBody('themLink');
+const addLink = functionBody('attachLink');
 
 // Part 1: no silent exit is left.
-check('themLink has a body', addLink.length > 0);
+check('attachLink has a body', addLink.length > 0);
 check(
   'an empty box no longer returns silently',
-  !/if \(!u\) return;/.test(addLink),
+  !/if \(!address\) return;/.test(addLink),
   addLink.slice(0, 160),
 );
 check(
   'an empty box is reported in the form',
-  /if \(!u\) \{ baoFormLink\(pdT\("proj\.link_need_url"\), true\)/.test(addLink),
+  /if \(!address\) \{\s*showLinkFormMessage\(phrase\('proj\.link_need_url'\), true\)/.test(addLink),
 );
 const duplicateAt = addLink.indexOf('proj.link_dup');
 check(
   'a duplicate is caught BEFORE the server is called',
-  duplicateAt > 0 && duplicateAt < addLink.indexOf('pdPost('),
+  duplicateAt > 0 && duplicateAt < addLink.indexOf('postAsset('),
 );
-check('a duplicate makes the existing row flash', /nhayHang\(co\.id\)/.test(addLink));
+check('a duplicate makes the existing row flash', /flashRow\(existing\.id\)/.test(addLink));
 check(
   'a server error is shown in the form instead of an alert',
-  !/alert\(/.test(addLink) && /baoFormLink\(pdT\("proj\.err_add_link"\)/.test(addLink),
+  !/alert\(/.test(addLink) && /showLinkFormMessage\(`\$\{phrase\('proj\.err_add_link'\)\}/.test(addLink),
 );
 check(
   'a successful add is reported as well',
-  /baoFormLink\(pdT\("proj\.link_added"\), false\)/.test(addLink),
+  /showLinkFormMessage\(phrase\('proj\.link_added'\), false\)/.test(addLink),
 );
 check(
   'the form has a slot for the status line',
-  /'<div class="pd-fmsg" role="status" hidden><\/div>'/.test(sessionsUi),
+  sessionsUi.includes('\'<div class="pd-fmsg" role="status" hidden></div>\''),
 );
 check(
   'typing again clears the previous status line',
-  /o\.oninput = function \(\) \{ baoFormLink\(""\); \};/.test(sessionsUi),
+  /field\.oninput = \(\) => showLinkFormMessage\(''\);/.test(sessionsUi),
 );
 
 // Part 2: a missing https:// is added; odd schemes pass through for the server to refuse.
-const normalizeUrl = new Function(functionBody('chuanHoaUrl') + '\nreturn chuanHoaUrl;')();
+const normalizeUrl = new Function(functionBody('withScheme') + '\nreturn withScheme;')();
 const urlCases = {
   'docs.google.com/spreadsheets/d/x/edit': 'https://docs.google.com/spreadsheets/d/x/edit',
   'https://a.com/x': 'https://a.com/x',
@@ -84,7 +84,7 @@ const urlCases = {
 };
 for (const [typed, expected] of Object.entries(urlCases)) {
   const actual = normalizeUrl(typed);
-  check(`chuanHoaUrl(${typed})`, actual === expected, actual);
+  check(`withScheme(${typed})`, actual === expected, actual);
 }
 
 // Part 3: dictionary entries and styles.

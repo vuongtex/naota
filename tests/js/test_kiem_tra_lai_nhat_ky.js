@@ -32,6 +32,13 @@ function sourceHas(pattern) {
   return pattern.test(consoleSource);
 }
 
+// Tên mà mã đặt cho nút 'Kiểm tra lại' và cho tham số nạp lại danh sách của wireUpdateManager.
+const checkButtonName = (consoleSource.match(/const (\w+) = q\(['"]updVerCheck['"]\)/) || [])[1] || '?';
+const reloadArgName =
+  (consoleSource.match(/function wireUpdateManager\(\w+, (\w+)\)/) || [])[1] || '?';
+const onCheckClick = (body) =>
+  new RegExp(checkButtonName + '\\.onclick = async \\(\\) => \\{' + body);
+
 // Phần 1: nút phải nạp lại cả hai nơi.
 // Server giữ bản lấy từ GitHub trong 10 phút, nên nút vừa phải xoá bộ nhớ của trang vừa phải
 // xin server bỏ cache (refresh). Thiếu một trong hai thì bấm vẫn ra dữ liệu cũ.
@@ -43,11 +50,13 @@ const buttonReloadsBoth = [
   ],
   [
     "CANARY: 'Kiểm tra lại' chạy loadVersion rồi mới nạp lại danh sách",
-    /check\.onclick = async \(\) => \{[\s\S]{0,700}await loadVersion\(\);[\s\S]{0,200}await napLai\(\);/,
+    onCheckClick(
+      '[\\s\\S]{0,700}await loadVersion\\(\\);[\\s\\S]{0,200}await ' + reloadArgName + '\\(\\);',
+    ),
   ],
   [
     'CANARY: nút xoá bộ nhớ của trang trước khi nạp',
-    /check\.onclick = async \(\) => \{[\s\S]{0,400}_clReset\(\);/,
+    onCheckClick('[\\s\\S]{0,400}_clReset\\(\\);'),
   ],
   ['CANARY: nút xin server bỏ cache GitHub', /_clFetchPage\(0, true\)/],
 ];
@@ -57,7 +66,7 @@ for (const [label, pattern] of buttonReloadsBoth) expectTrue(label, sourceHas(pa
 // Gán thẳng loadVersion vào onclick chính là lỗi gốc, không được quay lại.
 expectTrue(
   'CANARY: nút không còn trỏ thẳng vào loadVersion',
-  !sourceHas(/check\.onclick = loadVersion;/),
+  !sourceHas(new RegExp(checkButtonName + '\\.onclick = loadVersion;')),
 );
 
 // Phần 2: không lấy bản cũ từ bộ nhớ đệm trình duyệt.
@@ -65,23 +74,23 @@ expectTrue(
 // phải nằm ở đó. Cách gọi thẳng "/changelog" vẫn được chấp nhận nếu có no-store.
 expectTrue(
   'CANARY: /changelog luôn đi kèm cache no-store',
-  sourceHas(/fetch\(q, \{ cache: "no-store" \}\)/) ||
-    sourceHas(/fetch\("\/changelog", \{ cache: "no-store" \}\)/),
+  sourceHas(/const (\w+) =\s*`\/changelog\?[^]{0,200}?fetch\(\1, \{ cache: ['"]no-store['"] \}\)/) ||
+    sourceHas(/fetch\(['"]\/changelog['"], \{ cache: ['"]no-store['"] \}\)/),
 );
 expectTrue(
   'CANARY: không còn chỗ gọi /changelog thiếu tuỳ chọn',
-  !sourceHas(/fetch\("\/changelog"\)/),
+  !sourceHas(/fetch\(['"]\/changelog['"]\)/),
 );
 
 // Lấy hết khoảng 680 bản để vẽ 20 dòng là gần 1 MB mỗi lần, nên phải lấy theo trang.
 // Khung trên cũng cần đúng những bản mới nhất, dùng chung trang 0 để khỏi gọi mạng hai lần.
 const cacheAndPaging = [
-  ['CANARY: danh sách lấy từng trang', /\/changelog\?offset=\$\{offset\}&limit=\$\{CL_PAGE_SIZE\}/],
+  ['CANARY: danh sách lấy từng trang', /\/changelog\?offset=\$\{\w+\}&limit=\$\{CL_PAGE_SIZE\}/],
   [
     "CANARY: khung 'có gì mới' dùng lại trang 0 của danh sách",
     /const loadChanges = async \(\) => \{[\s\S]{0,500}_clFetchPage\(0\)/,
   ],
-  ['/version vẫn giữ cache no-store', /fetch\("\/version", \{ cache: "no-store" \}\)/],
+  ['/version vẫn giữ cache no-store', /fetch\(['"]\/version['"], \{ cache: ['"]no-store['"] \}\)/],
 ];
 
 for (const [label, pattern] of cacheAndPaging) expectTrue(label, sourceHas(pattern));

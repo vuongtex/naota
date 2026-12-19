@@ -134,8 +134,8 @@ function storageOver(saved) {
 
 // The self-running block in app.js that restores the brain picker at startup.
 function restoreBlockOfApp() {
-  const from = appJs.indexOf('(function restoreGraphSource() {');
-  if (from < 0) throw new Error('restoreGraphSource not found in app.js');
+  const from = appJs.indexOf('(function loadGraphSource() {');
+  if (from < 0) throw new Error('loadGraphSource not found in app.js');
   const to = appJs.indexOf('})();', from);
   return appJs.slice(from, to + 5);
 }
@@ -148,7 +148,7 @@ function startApp(saved) {
     graphSource: picker,
     localStorage: storageOver(saved),
     document: { createElement: () => new StubOption() },
-    _lastBrain: 'brain',
+    prevBrainPath: 'brain',
   };
   sandbox.currentBrainPath = () =>
     picker.value.startsWith('path:') ? picker.value.slice(5) : 'brain';
@@ -212,7 +212,7 @@ const hasProvisional = (picker) => picker.options.some((opt) => opt.dataset.pend
   );
   check(
     'app.js: the chat starts from the brain really in use',
-    sandbox._lastBrain === BRAINS_DIR + '/Shop',
+    sandbox.prevBrainPath === BRAINS_DIR + '/Shop',
   );
   check(
     'app.js: nothing is written back to the saved choice',
@@ -223,7 +223,7 @@ const hasProvisional = (picker) => picker.options.some((opt) => opt.dataset.pend
   const { picker, sandbox } = startApp({ 'naota.graphSource': 'brain' });
   check(
     'app.js: a saved Brain Default stays Brain Default, no extra option',
-    picker.value === 'brain' && picker.options.length === 1 && sandbox._lastBrain === 'brain',
+    picker.value === 'brain' && picker.options.length === 1 && sandbox.prevBrainPath === 'brain',
   );
 }
 {
@@ -305,17 +305,17 @@ const hasProvisional = (picker) => picker.options.some((opt) => opt.dataset.pend
 
 // ---- 5. Teams page: a list that arrives late, for an older draw or another brain, is dropped ----
 {
-  const from = teamsJs.indexOf('function loadTeams(append) {');
-  const loadTeamsBody = teamsJs.slice(from, teamsJs.indexOf('\n  }\n', from));
-  const staleGuard = 'if (S !== mine || brain() !== forBrain) return;';
+  const from = teamsJs.indexOf('function fetchTeams(appendRows) {');
+  const fetchTeamsBody = teamsJs.slice(from, teamsJs.indexOf('\n\t}\n', from));
+  const staleGuard = 'if (state !== stateAtCall || currentBrain() !== brainKey) return;';
   check(
-    'teams.js: loadTeams remembers which draw and brain asked',
-    loadTeamsBody.includes('var mine = S, forBrain = brain();'),
+    'teams.js: fetchTeams remembers which draw and brain asked',
+    /var stateAtCall = state,\s*brainKey = currentBrain\(\);/.test(fetchTeamsBody),
   );
   check(
-    'teams.js: loadTeams ignores an answer for another draw or brain',
-    loadTeamsBody.includes(staleGuard) &&
-      loadTeamsBody.indexOf(staleGuard) < loadTeamsBody.indexOf('S.teams ='),
+    'teams.js: fetchTeams ignores an answer for another draw or brain',
+    fetchTeamsBody.includes(staleGuard) &&
+      fetchTeamsBody.indexOf(staleGuard) < fetchTeamsBody.indexOf('state.teams ='),
   );
 }
 

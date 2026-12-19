@@ -28,7 +28,7 @@ function check(label, passed, detail) {
 
 // Look only at the Local tab code, from its marker up to the Cloud tab renderer.
 const tabStart = consoleJs.indexOf('// ===== Trang Models: hai tab =====');
-const cloudStart = consoleJs.indexOf('  async function renderModelsCloudTab(el) {');
+const cloudStart = consoleJs.indexOf('\tasync function renderModelsCloudTab(el) {');
 check('the Local tab block can be located', tabStart > 0 && cloudStart > tabStart);
 const localTab = consoleJs.slice(tabStart, cloudStart);
 const cloudAndAfter = consoleJs.slice(cloudStart);
@@ -37,9 +37,9 @@ const cloudAndAfter = consoleJs.slice(cloudStart);
 check(
   'a two-tab bar exists',
   /class="mtabs"/.test(localTab) &&
-    /data-mtab="\$\{k\}"/.test(localTab) &&
-    /tab\("cloud",/.test(localTab) &&
-    /tab\("local",/.test(localTab),
+    /data-mtab="\$\{key\}"/.test(localTab) &&
+    /tab\('cloud',/.test(localTab) &&
+    /tab\('local',/.test(localTab),
 );
 check(
   'the old Cloud panel now lives in its own function',
@@ -54,7 +54,7 @@ check(
 );
 check(
   'the selected tab is a module variable, not sent to the server',
-  /let _modelTab = "cloud";/.test(localTab) && !/fetch\([^)]*modelTab/.test(localTab),
+  /let _modelTab = 'cloud';/.test(localTab) && !/fetch\([^)]*modelTab/.test(localTab),
 );
 
 /* ---------- 2. No "Naota installs it on your machine" assumption ---------- */
@@ -85,7 +85,7 @@ check(
 // container. Get it wrong and people install Ollama in the one place it cannot help.
 check(
   'Docker gets its own note, separate from the native one',
-  /st\.deploy_mode === "docker"/.test(localTab) && vi['ol.note_docker'] !== vi['ol.note_native'],
+  /info\.deploy_mode === 'docker'/.test(localTab) && vi['ol.note_docker'] !== vi['ol.note_native'],
 );
 check(
   'that note says the container is not your computer',
@@ -109,11 +109,11 @@ check(
 // the bridge address lets only local containers in, no firewall needed; 0.0.0.0 is a fallback.
 check(
   'a step makes Ollama listen beyond loopback',
-  /function olLenhNghe\(st\)/.test(localTab) && /OLLAMA_HOST=/.test(localTab) && !!vi['ol.dk_b3'],
+  /function olLenhNghe\(info\)/.test(localTab) && /OLLAMA_HOST=/.test(localTab) && !!vi['ol.dk_b3'],
 );
 check(
   'CANARY: the listen command binds to the detected bridge, 0.0.0.0 only as fallback',
-  /st\.docker_gateway \? st\.docker_gateway : "0\.0\.0\.0"/.test(localTab),
+  /info\.docker_gateway \? info\.docker_gateway : '0\.0\.0\.0'/.test(localTab),
 );
 check(
   'no more systemctl edit (it opens an editor, nothing can be pasted)',
@@ -129,7 +129,7 @@ check(
 );
 check(
   'a failed connection redraws the tab so that line appears, not just an alert',
-  /alert\(\(r\.error \|\| t\("ol\.err_connect"\)\)\);[\s\S]{0,240}renderModelsLocalTab\(el\);/.test(
+  /alert\(\(?resp\.error \|\| t\('ol\.err_connect'\)\)?\);[\s\S]{0,240}renderModelsLocalTab\(el\);/.test(
     localTab,
   ),
 );
@@ -145,13 +145,13 @@ check(
 );
 check(
   'the address comes from the server (goi_y_endpoint), not made up in the UI',
-  /st\.goi_y_endpoint/.test(localTab),
+  /info\.goi_y_endpoint/.test(localTab),
 );
 // One owner read "fill in this address" and could not tell which one: it sat in grey
 // placeholder text, looked like a hint rather than a value, and the narrow box cut it off.
 check(
   'the address goes into the input value, not the grey placeholder',
-  /st\.goi_y_endpoint \? ' value="' \+ esc\(st\.goi_y_endpoint\)/.test(localTab),
+  /info\.goi_y_endpoint \? ' value="' \+ esc\(info\.goi_y_endpoint\)/.test(localTab),
 );
 check('the guide says the box is already filled in', /điền sẵn/.test(viText('ol.dk_b4')));
 // Detection can miss (unusual Docker network, --network=host). An empty silent box is a dead end.
@@ -174,7 +174,7 @@ check(
 check(
   'the installed list has a set-as-main-model button',
   /ol-main/.test(localTab) &&
-    /provider: "ollama-local", model: b\.dataset\.model/.test(localTab) &&
+    /provider: 'ollama-local', model: btn\.dataset\.model/.test(localTab) &&
     !!vi['ol.use_main'] &&
     !!en['ol.use_main'],
 );
@@ -211,7 +211,7 @@ check(
 // Guessing from the name in the UI misses the most common ones (all-minilm, bge-m3).
 check(
   'the UI reads the server flag instead of guessing',
-  /m\.chat_duoc === "boolean"/.test(localTab),
+  /model\.chat_duoc === 'boolean'/.test(localTab),
 );
 check(
   'CANARY: the name based fallback for old servers is still there',
@@ -236,18 +236,18 @@ check(
 );
 check(
   'after cancel the card gets its Download button back',
-  /olNoiNutTai\(act, xong\)/.test(localTab),
+  /olNoiNutTai\(box, onDone\)/.test(localTab),
 );
 check(
   'progress is read from SSE and the end marker is skipped',
-  /startsWith\("data: "\)/.test(localTab) && /"__done__"/.test(localTab),
+  /startsWith\('data: '\)/.test(localTab) && /'__done__'/.test(localTab),
 );
 
 /* ---------- 4. Changing the machine specs refreshes the suggestions ---------- */
 // Suggestions depend on the specs; saving specs without redrawing them leaves the screen lying.
 check(
   'saving specs redraws the suggestions too',
-  /await olVeSpecs\(el\);\s*\n\s*await olVeGoiY\(el\);/.test(localTab),
+  /await olVeSpecs\(node\);\s*\n\s*await olVeGoiY\(node\);/.test(localTab),
 );
 check(
   'manual specs are said to win over detected ones',
@@ -259,7 +259,7 @@ check(
 );
 check(
   'each model card shows why it is suggested',
-  /ol-card-note/.test(localTab) && /m\.note/.test(localTab),
+  /ol-card-note/.test(localTab) && /model\.note/.test(localTab),
 );
 
 /* ---------- 5. Translations and icons ---------- */
@@ -267,7 +267,7 @@ function distinctCaptures(pattern, cut) {
   const hits = localTab.match(pattern) || [];
   return [...new Set(hits.map((hit) => hit.slice(cut, -1)))];
 }
-const i18nKeys = distinctCaptures(/t\("([\w.]+)"/g, 3);
+const i18nKeys = distinctCaptures(/t\(['"]([\w.]+)['"]/g, 3);
 check('strings go through t()', i18nKeys.length > 30, String(i18nKeys.length));
 const missingVi = i18nKeys.filter((key) => !(key in vi));
 const missingEn = i18nKeys.filter((key) => !(key in en));
@@ -276,7 +276,7 @@ check('and in en.json', missingEn.length === 0, missingEn.join(', '));
 // A missing icon is an invisible icon, a bug the eye rarely catches.
 const manifest = JSON.parse(readDashboard('icons.manifest.json'));
 const knownIcons = new Set(Object.values(manifest.groups).flat());
-const unknownIcons = distinctCaptures(/ic\("([a-z0-9-]+)"/g, 4).filter(
+const unknownIcons = distinctCaptures(/ic\(['"]([a-z0-9-]+)['"]/g, 4).filter(
   (name) => !knownIcons.has(name),
 );
 check('every icon used here exists', unknownIcons.length === 0, unknownIcons.join(', '));

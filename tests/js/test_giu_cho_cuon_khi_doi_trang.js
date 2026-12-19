@@ -32,17 +32,16 @@ function check(label, passed) {
 }
 
 // True when a block of code both takes an anchor and puts it back.
-const anchorsAndRestores = (code) => /_neoCuon\(\)/.test(code) && /_thaCuon\(neo\)/.test(code);
+const anchorsAndRestores = (code) => /const (\w+) = _neoCuon\(\);[\s\S]*_thaCuon\(\1\)/.test(code);
 
 check('an anchor-taking helper exists', /function _neoCuon\(\)/.test(consoleSource));
 check('an anchor-restoring helper exists', /function _thaCuon\(neo\)/.test(consoleSource));
 
 // Both directions move the node, so both need the anchor. Fixing only the trip into the Chat page
 // looks finished, yet going back to the main screen would still jump to the top.
-const borrowBody = consoleSource.slice(
-  consoleSource.indexOf('function _borrowChatNodes'),
-  consoleSource.indexOf('// ===== Cho tab "Thư mục"'),
-);
+const borrowStart = consoleSource.indexOf('function _borrowChatNodes');
+const borrowBody =
+  borrowStart < 0 ? '' : consoleSource.slice(borrowStart, consoleSource.indexOf('\n\t}\n', borrowStart));
 check('_borrowChatNodes was extracted', borrowBody.length > 100);
 check('CANARY: borrowing the nodes keeps the reading position', anchorsAndRestores(borrowBody));
 
@@ -64,7 +63,7 @@ check(
 check(
   'at the bottom the anchor means "bottom", not a message',
   /return \{ day: true \}/.test(consoleSource) &&
-    /neo\.day[\s\S]{0,120}scrollTop = ca\.scrollHeight/.test(consoleSource),
+    /neo\.day[\s\S]{0,120}(\w+)\.scrollTop = \1\.scrollHeight/.test(consoleSource),
 );
 // The anchored message may vanish meanwhile (session switch, chat cleared): fall to the bottom.
 check(

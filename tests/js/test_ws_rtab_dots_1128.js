@@ -40,29 +40,31 @@ check(
 );
 
 // --- Fix 2, wiring: each tab has a dot, refreshed with the list and on tab change ---
+// The right column's tabs come from one tab(name, icon, label, withDot) helper.
+const tabHelperAddsDot = /withDot \? rightTabDotMarkup\(name\) : ''/.test(workspaceJs);
 check(
   'History tab renders a dot',
-  /data-rtab="lichsu"[^\n]*\n[^\n]*rtabDotHtml\("lichsu"\)/.test(workspaceJs),
+  tabHelperAddsDot && /tab\('lichsu', '[^']+', '[^']+', true\)/.test(workspaceJs),
 );
 check(
   'Jobs tab renders a dot',
-  /data-rtab="viec"[^\n]*\n[^\n]*rtabDotHtml\("viec"\)/.test(workspaceJs),
+  tabHelperAddsDot && /tab\('viec', '[^']+', '[^']+', true\)/.test(workspaceJs),
 );
-const listRenderer = windowFrom('function veDanhSach()', 400);
+const listRenderer = windowFrom('function drawList()', 400);
 check(
   'list redraw also redraws the dots (unread and job counts trigger it)',
-  listRenderer.includes('drawRtabDots(el);'),
+  listRenderer.includes('paintRightTabDots(root);'),
 );
-const tabSwitcher = windowFrom('function chonTabPhai(tab)', 1200);
-check('switching tabs redraws the dots', tabSwitcher.includes('drawRtabDots(el);'));
+const tabSwitcher = windowFrom('function pickRightTab(tab)', 1200);
+check('switching tabs redraws the dots', tabSwitcher.includes('paintRightTabDots(root);'));
 check(
   'Jobs dot has a label in vi and en',
   !!viStrings['ws.rtab_jobs_need'] && !!enStrings['ws.rtab_jobs_need'],
 );
 
 // --- Fix 2, behaviour: run the two helpers from workspace.js inside a small sandbox ---
-const helpersFrom = workspaceJs.indexOf('  function rtabDotHtml(tab)');
-const helpersTo = workspaceJs.indexOf('  function unreadHidden()');
+const helpersFrom = workspaceJs.indexOf('\tfunction rightTabDotMarkup(tab)');
+const helpersTo = workspaceJs.indexOf('\tfunction unreadFilteredOut()');
 const helperSource = workspaceJs.slice(helpersFrom, helpersTo);
 
 const makeDot = (tab) => ({ hidden: true, getAttribute: () => tab });
@@ -72,11 +74,11 @@ const tabStrip = { querySelectorAll: () => [historyDot, jobsDot] };
 
 // The names below are the globals the helper code reads, so they keep workspace.js spelling.
 const sandbox = {
-  S: { loai: 'agent', jc: {}, un: {} },
+  view: { loai: 'agent', jc: {}, un: {} },
   chon: { slug: 'a' },
-  esc: (text) => String(text),
+  escapeHtml: (text) => String(text),
   t: (key) => key,
-  chuaDoc: (slug) => (sandbox.S.un[slug] ? sandbox.S.un[slug].n : 0),
+  unreadCount: (slug) => (sandbox.view.un[slug] ? sandbox.view.un[slug].n : 0),
   window: {
     NaotaAgentJobs: {
       statusOf: (job) => {
@@ -87,12 +89,12 @@ const sandbox = {
     },
   },
 };
-sandbox.dangChon = () => sandbox.chon;
+sandbox.selectedItem = () => sandbox.chon;
 vm.createContext(sandbox);
 vm.runInContext(helperSource, sandbox);
 
-const redraw = () => sandbox.drawRtabDots(tabStrip);
-const state = sandbox.S;
+const redraw = () => sandbox.paintRightTabDots(tabStrip);
+const state = sandbox.view;
 
 redraw();
 check('nothing pending: both dots stay hidden', historyDot.hidden && jobsDot.hidden);
@@ -119,7 +121,7 @@ sandbox.chon = null;
 redraw();
 check('no partner selected: both dots hidden', historyDot.hidden && jobsDot.hidden);
 
-const jobsDotMarkup = sandbox.rtabDotHtml('viec');
+const jobsDotMarkup = sandbox.rightTabDotMarkup('viec');
 check(
   'dot markup is hidden at first and carries its label',
   /hidden><\/span>/.test(jobsDotMarkup) && jobsDotMarkup.includes('ws.rtab_jobs_need'),

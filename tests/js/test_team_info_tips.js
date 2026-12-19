@@ -100,23 +100,23 @@ check(
   teamTabHtml,
 );
 
-// infoTabHtml is not exported, so read its source: the description sits in the tip beside the
+// infoTabMarkup is not exported, so read its source: the description sits in the tip beside the
 // name, and the files and links headings each carry their own help tip.
-const infoStart = teamsSource.indexOf('function infoTabHtml(t)');
+const infoStart = teamsSource.indexOf('function infoTabMarkup(tm)');
 const infoTabSource = teamsSource.slice(
   infoStart,
-  teamsSource.indexOf('\n  function ', infoStart + 10),
+  teamsSource.indexOf('\n\tfunction ', infoStart + 10),
 );
 check(
   'info panel puts the description in a tip beside the name, not on a line below',
-  infoTabSource.includes('(t.description ? infoBtn() : "")') &&
-    infoTabSource.includes('(t.description ? infoBody(esc(t.description)') &&
-    !infoTabSource.includes('\'<span class="tm-sub">\' + esc(t.description)'),
+  infoTabSource.includes("(tm.description ? infoButton() : '')") &&
+    infoTabSource.includes('(tm.description ? infoBlock(escapeHtml(tm.description)') &&
+    !/'<span class="tm-sub">'\s*\+\s*escapeHtml\(tm\.description\)/.test(infoTabSource),
 );
 check(
   'files and links headings in the info panel have help tips',
-  infoTabSource.includes('infoBody(esc(tw("teams.info_files_help")))') &&
-    infoTabSource.includes('infoBody(esc(tw("teams.info_links_help")))'),
+  infoTabSource.includes("infoBlock(escapeHtml(tr('teams.info_files_help')))") &&
+    infoTabSource.includes("infoBlock(escapeHtml(tr('teams.info_links_help')))"),
 );
 
 // Both dictionaries: help moved to its own key, and the empty-state lines are short.

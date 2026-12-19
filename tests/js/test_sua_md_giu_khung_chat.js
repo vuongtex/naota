@@ -94,7 +94,10 @@ check(
 );
 check(
   'JS adds the button and remembers it in localStorage naota_editchat_thu',
-  consoleHas('"naota_editchat_thu"') && consoleHas('et.className = "cedit-thu-btn"'),
+  /localStorage\.setItem\(['"]naota_editchat_thu['"]/.test(consoleSource) &&
+    /const (\w+) = document\.createElement\(['"]button['"]\);\s*\1\.className = ['"]cedit-thu-btn['"]/.test(
+      consoleSource,
+    ),
 );
 
 // ---- Narrow screens keep the old way, and the Files page is unaffected

@@ -44,12 +44,12 @@ function extractFunction(fnName) {
 
 const sandbox = vm.createContext({});
 vm.runInContext(
-  extractFunction('chatSearchAttrs') + '\n' + extractFunction('isAutofilled'),
+  ['attempt', 'searchInputAttributes', 'wasAutofilled'].map(extractFunction).join('\n'),
   sandbox,
 );
 
 // The attribute string the search box is built with.
-const searchAttrs = sandbox.chatSearchAttrs();
+const searchAttrs = sandbox.searchInputAttributes();
 check('search box has type="search"', /\btype="search"/.test(searchAttrs));
 check('search box has autocomplete="off"', /\bautocomplete="off"/.test(searchAttrs));
 check(
@@ -61,16 +61,22 @@ check(
   /data-lpignore="true"/.test(searchAttrs) && /data-1p-ignore/.test(searchAttrs),
 );
 
-// Both places that build a search box (the Chat page and the compact history column of
-// a teammate) must use that attribute set.
+// One shared builder makes the search box for both the Chat page and the compact history
+// column of a teammate. It must use that attribute set, and both column modes go through it.
 const searchInputLines = sessionsUiJs.match(/<input class="cside-search"[^\n]*/g) || [];
-check('exactly two places build a search box', searchInputLines.length === 2);
+check('exactly one shared place builds a search box', searchInputLines.length === 1);
 check(
-  'both of them insert chatSearchAttrs()',
-  searchInputLines.every((line) => line.includes('chatSearchAttrs()')),
+  'that place inserts searchInputAttributes()',
+  searchInputLines.every((line) => line.includes('${searchInputAttributes()}')),
+);
+check(
+  'the compact and the full column are both built through chatPaneHtml',
+  /compact\s*\? chatPaneHtml\(true, 'on'\)\s*: sideTabsHtml\(\) \+ chatPaneHtml\(false, ''\)/.test(
+    sessionsUiJs,
+  ),
 );
 
-// isAutofilled has to recognise both the standard :autofill and :-webkit-autofill, and
+// wasAutofilled has to recognise both the standard :autofill and :-webkit-autofill, and
 // must not throw when the browser does not understand one of them.
 const knownSelectors = [':autofill', ':-webkit-autofill'];
 function fakeInput(matchingSelector) {
@@ -92,18 +98,18 @@ const autofillCases = [
   ['a browser without :autofill support still does not throw', 'throw-std', false],
 ];
 for (const [label, matchingSelector, expected] of autofillCases) {
-  check(label, sandbox.isAutofilled(fakeInput(matchingSelector)) === expected);
+  check(label, sandbox.wasAutofilled(fakeInput(matchingSelector)) === expected);
 }
 
 // The handler clears autofilled text before searching, and listens to change as well,
 // since Chrome fires both events when it autofills.
-const wiringSource = extractFunction('noiODoTimVaNutMoi');
+const wiringSource = extractFunction('wireSearchAndNew');
 check(
   'handler listens to both input and change',
-  /searchEl\.oninput = searchEl\.onchange = function/.test(wiringSource),
+  /searchBox\.oninput = searchBox\.onchange = \(\) =>/.test(wiringSource),
 );
-const clearOffset = wiringSource.indexOf('isAutofilled(searchEl)) searchEl.value = ""');
-const queryOffset = wiringSource.indexOf('var q = searchEl.value.trim()');
+const clearOffset = wiringSource.indexOf("wasAutofilled(searchBox)) searchBox.value = ''");
+const queryOffset = wiringSource.indexOf('const query = searchBox.value.trim()');
 check(
   'autofilled text is cleared BEFORE the query is read',
   clearOffset > 0 && queryOffset > clearOffset,

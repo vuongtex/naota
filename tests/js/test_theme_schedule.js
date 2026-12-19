@@ -375,8 +375,10 @@ if (prePaintSource) {
 
 // ---------- the Settings card drawn by console.js ----------
 // Returns the text between the braces that follow `header`, or null if `header` is absent.
+// `header` is a RegExp for the function head; its first group is the parameter name.
 function functionBody(source, header) {
-  const headerAt = source.indexOf(header);
+  const found = header.exec(source);
+  const headerAt = found ? found.index : -1;
   if (headerAt < 0) return null;
   const open = source.indexOf('{', headerAt);
   let depth = 0;
@@ -394,8 +396,12 @@ function functionBody(source, header) {
 }
 
 const consoleJs = readRepoFile('dashboard', 'console.js');
-const renderThemeBoxBody = functionBody(consoleJs, 'function renderThemeBox(box) {');
-const themeNowTextBody = functionBody(consoleJs, 'function themeNowText(T) {');
+const renderThemeBoxHead = /function renderThemeBox\((\w+)\) \{/;
+const themeNowTextHead = /function themeNowText\((\w+)\) \{/;
+const renderThemeBoxBody = functionBody(consoleJs, renderThemeBoxHead);
+const themeNowTextBody = functionBody(consoleJs, themeNowTextHead);
+const renderThemeBoxParam = (renderThemeBoxHead.exec(consoleJs) || [])[1];
+const themeNowTextParam = (themeNowTextHead.exec(consoleJs) || [])[1];
 expect(
   'console.js defines renderThemeBox and themeNowText',
   !!renderThemeBoxBody && !!themeNowTextBody,
@@ -403,7 +409,7 @@ expect(
 expect(
   'Settings mounts the card into #vpThemeBox',
   /id="vpThemeBox"/.test(consoleJs) &&
-    /renderThemeBox\(document\.getElementById\("vpThemeBox"\)\)/.test(consoleJs),
+    /renderThemeBox\(document\.getElementById\(['"]vpThemeBox['"]\)\)/.test(consoleJs),
 );
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -421,9 +427,9 @@ for (const lang of ['vi', 'en']) {
   };
   const renderCard = (page) => {
     const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null };
-    const themeNowText = new Function('t', 'T', themeNowTextBody).bind(null, translate);
+    const themeNowText = new Function('t', themeNowTextParam, themeNowTextBody).bind(null, translate);
     const render = new Function(
-      'box',
+      renderThemeBoxParam,
       'window',
       't',
       'esc',

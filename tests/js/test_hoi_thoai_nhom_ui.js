@@ -9,7 +9,7 @@
       (clicking Delete opened the chat) which test_chat_side_actions.js watches: the new buttons
       have to stop the click from bubbling, or pressing Pin jumps to another conversation.
 
-   2. THE OLD HANDLER KEEPS ITS SIGNATURE. test_chat_side_actions.js cuts the item.onclick block
+   2. THE OLD HANDLER KEEPS ITS SIGNATURE. test_chat_side_actions.js cuts the onRowClick block
       out of the source and runs it with exactly five names (e, s, delSession, renSession,
       openSession). Any new function name inside that block makes that test throw a
       ReferenceError, so new buttons get their own handlers and this file checks that.
@@ -45,13 +45,13 @@ function runRows(rows) {
 // ---- 1. Project bar and its buttons --------------------------------------------------
 runRows([
   ['cột trái có thanh Project', () => has(SESS, 'class="cside-proj"')],
-  ['gọi API danh sách project', () => /fetch\("\/projects\?brain=/.test(SESS)],
-  ['tạo project qua POST /projects', () => has(SESS, 'post("/projects"')],
+  ['gọi API danh sách project', () => /fetch\(\s*`\/projects\?brain=/.test(SESS)],
+  ['tạo project qua POST /projects', () => has(SESS, "postForm('/projects', { name, brain: activeBrain() })")],
   [
     'xoá project qua endpoint riêng',
     () => has(SESS, '"/delete"') || /projects\/.*\/delete/.test(SESS),
   ],
-  ['lọc danh sách theo project', () => has(SESS, '"&project=" + encodeURIComponent(p)')],
+  ['lọc danh sách theo project', () => has(SESS, 'if (projectId) params.push(`project=${encodeURIComponent(projectId)}`);')],
   ['CSS có thanh project', () => /\.cside-proj \{/.test(CSS)],
   ['CSS có popover menu', () => /\.cs-menu \{/.test(CSS)],
   ['CSS có bộ chọn icon', () => /\.cs-ico-grid \{/.test(CSS)],
@@ -71,15 +71,18 @@ runRows([
   ],
   [
     'tầng icon có phơi danh sách tên ra',
-    () => /names: function \(\) \{ return Object\.keys\(RAW\)\.sort\(\); \}/.test(ICONS),
+    () => /names: function \(\) \{\s*return Object\.keys\(RAW\)\.sort\(\);\s*\}/.test(ICONS),
   ],
   [
     'vẽ icon đã chọn bằng ic(), không phải đổ chữ ra',
-    () => /return ic\(n, \{ title: n \}\);/.test(SESS),
+    () => /return ic\(iconName, \{ title: iconName \}\);/.test(SESS),
   ],
   [
     'tên icon lạ thì bỏ qua chứ không vẽ dấu hỏi',
-    () => /if \(!\(window\.Icons && window\.Icons\.has\(n\)\)\) return "";/.test(SESS),
+    () =>
+      /if \(!iconName \|\| !attempt\(\(\) => window\.Icons && window\.Icons\.has\(iconName\), false\)\) return '';/.test(
+        SESS,
+      ),
   ],
   ['lưới icon có ô lọc theo tên', () => has(SESS, 'class="cs-ico-in"')],
   ['có nút gỡ icon', () => has(SESS, 'class="cs-ico-clear"')],
@@ -87,8 +90,8 @@ runRows([
   [
     'nhãn project trả HTML và tự escape phần chữ',
     () =>
-      /function projLabelHtml\(\)/.test(SESS) &&
-      /return projIcon\(p\) \+ " " \+ esc\(p\.name\);/.test(SESS),
+      /function pickerLabelHtml\(\)/.test(SESS) &&
+      /return `\$\{projectIcon\(proj\)\} \$\{escapeHtml\(proj\.name\)\}`;/.test(SESS),
   ],
 ]);
 
@@ -96,12 +99,13 @@ runRows([
 // Each history column (the Chat page and every assistant's) keeps its own pick; the Chat page
 // keeps its original key.
 const projectKeyByChannel =
-  /function projKeyFor\(channel\) \{ return PROJ_KEY \+ "\." \+ brain\(\) \+ \(channel \? "\|" \+ channel : ""\); \}/;
+  /function pickKeyFor\(channel\) \{\s*return `\$\{PROJECT_PICK_KEY\}\.\$\{activeBrain\(\)\}\$\{channel \? `\|\$\{channel\}` : ''\}`;\s*\}/;
 check(
   'project đang mở nhớ ở localStorage theo brain',
-  has(SESS, 'PROJ_KEY') &&
+  has(SESS, 'PROJECT_PICK_KEY') &&
     projectKeyByChannel.test(SESS) &&
-    /function projKey\(\) \{ return projKeyFor\(kenhLoc\); \}/.test(SESS),
+    /const pickKey = \(\) => pickKeyFor\(channelFilter\);/.test(SESS) &&
+    /localStorage\.getItem\(key\)/.test(SESS),
 );
 
 // ---- 2. Deleting a project must SAY the chats survive --------------------------------
@@ -111,20 +115,19 @@ check(
 // meaning; checking only the dictionary lets the line vanish from the UI.
 check(
   'CANARY: hộp xác nhận xoá project nói rõ hội thoại KHÔNG bị xoá',
-  has(SESS, 'window.t("sess.proj_del_n"') && /KHÔNG bị xoá/.test(viText('sess.proj_del_n')),
+  has(SESS, "window.t('sess.proj_del_n'") && /KHÔNG bị xoá/.test(viText('sess.proj_del_n')),
 );
 
 // ---- 3. Pin and move-to-project live in the row's "..." menu --------------------------
 // "Move to project" appears in every column that has projects: the Chat page and an
 // assistant's history (one assistant works across projects). Workflow history still lacks it
-// (projectsOn).
+// (usesProjects).
 runRows([
   [
     'menu của hàng có ghim / bỏ ghim',
     () =>
-      has(
+      /rowMenuItem\(\s*'pin',\s*chat\.pinned \? 'pin-off' : 'pin',\s*chat\.pinned \? 'proj\.pin_off' : 'sess\.pin_top',\s*\)/.test(
         SESS,
-        'smItem("pin", s.pinned ? "pin-off" : "pin", s.pinned ? "proj.pin_off" : "sess.pin_top")',
       ),
   ],
   [
@@ -132,39 +135,38 @@ runRows([
     () =>
       has(
         SESS,
-        'if (projectsOn()) h2 += smItem("proj", "folder", "sess.move_to", { more: true });',
+        "if (usesProjects()) markup += rowMenuItem('proj', 'folder', 'sess.move_to', { more: true });",
       ),
   ],
   [
-    'chọn project trong menu đi đúng đường moveTo',
+    'chọn project trong menu đi đúng đường assignProject',
     () =>
-      has(
+      /const quick = action\.indexOf\('move:'\) === 0 \? \(\) => assignProject\(chat, action\.slice\(5\)\) : null;/.test(
         SESS,
-        'if (act.indexOf("move:") === 0) { dongMenuDong(false); return moveTo(s, act.slice(5)); }',
-      ),
+      ) && /closeRowMenu\(false\);\s*return run\(chat, trigger\);/.test(SESS),
   ],
 ]);
 
-// ---- 4. No new branches inside item.onclick -------------------------------------------
+// ---- 4. No new branches inside onRowClick ---------------------------------------------
 // test_chat_side_actions.js runs this exact block with five parameters; a stray name breaks it.
-const onclickBlock = SESS.match(/item\.onclick = function \(e\) \{\n([\s\S]*?)\n      \};/);
-check('vẫn tìm được khối item.onclick (test kia dựa vào nó)', !!onclickBlock);
+const onclickBlock = SESS.match(/function onRowClick\(evt, rowEl, chat, open\) \{\n([\s\S]*?)\n\t\}/);
+check('vẫn tìm được khối onRowClick (test kia dựa vào nó)', !!onclickBlock);
 if (onclickBlock) {
   const body = onclickBlock[1];
-  for (const forbidden of ['togglePin', 'moveMenu', 'post(', 'openMenu']) {
+  for (const forbidden of ['flipChatPin', 'projectMoveMenu', 'postForm(', 'showPopover']) {
     check(
-      `item.onclick KHÔNG gọi ${forbidden} (test_chat_side_actions bóc khối này ra chạy riêng)`,
+      `onRowClick KHÔNG gọi ${forbidden} (test_chat_side_actions bóc khối này ra chạy riêng)`,
       !has(body, forbidden),
     );
   }
-  check('item.onclick chỉ dò nút ...', has(body, 'closest(".ci-more")'));
+  check('onRowClick chỉ dò nút ...', has(body, "closest('.ci-more')"));
 }
 
 // ---- 5. Pinned items: their own group on top, sorted first by the server ---------------
 // Two halves again, since the group label lives in the dictionary.
 check(
   'mục đã ghim gom thành nhóm riêng',
-  has(SESS, 'window.t("sess.grp_pinned")') && /ghim/i.test(viText('sess.grp_pinned')),
+  has(SESS, "window.t('sess.grp_pinned')") && /ghim/i.test(viText('sess.grp_pinned')),
 );
 // Icons for SORTING belong to Projects, not to single chats: every row in the list is a chat,
 // so a per-row icon classifies nothing and only adds a button to an already crowded row. This
@@ -174,14 +176,19 @@ runRows([
   ['CANARY: hàng hội thoại không vẽ icon riêng', () => !has(SESS, 'class="ci-icon"')],
   [
     'CANARY: không còn gọi endpoint icon của hội thoại',
-    () => !has(SESS, '/icon"') && !has(SESS, '/sessions/" + encodeURIComponent(s.id) + "/icon'),
+    () => !has(SESS, '/icon"') && !has(SESS, '/sessions/${encodeURIComponent(chat.id)}/icon'),
   ],
 ]);
 
 // Two tabs that differ only by text have to be READ to know where you are.
 runRows([
-  ['tab Hội thoại có icon', () => /data-tab="chat"[^>]*>' \+ ic\("message-circle"\)/.test(SESS)],
-  ['tab Thư mục có icon', () => /data-tab="files"[^>]*>' \+ ic\("folder-tree"\)/.test(SESS)],
+  [
+    'tab Hội thoại có icon',
+    () =>
+      /data-tab="\$\{key\}" type="button">\$\{ic\(icon\)\}/.test(SESS) &&
+      has(SESS, "tab('chat', 'message-circle', 'sess.tab_chat')"),
+  ],
+  ['tab Thư mục có icon', () => has(SESS, "tab('files', 'folder-tree', 'sess.tab_files')")],
   ['CSS xếp icon cạnh chữ trong tab', () => /\.cside-tab \{[^}]*display: inline-flex/.test(CSS)],
 ]);
 
@@ -199,27 +206,27 @@ runRows([
   [
     'project chưa đặt icon vẫn có icon mặc định',
     () =>
-      /function projIcon\(p\) \{ return iconHtml\(\(p \|\| \{\}\)\.icon\) \|\| ic\("folder"\); \}/.test(
+      /function projectIcon\(proj\) \{\s*return projectIconSvg\(\(proj \|\| \{\}\)\.icon\) \|\| ic\('folder'\);\s*\}/.test(
         SESS,
       ),
   ],
-  ['hàng project trong menu dùng icon mặc định', () => /icon: p\.icon \|\| "folder"/.test(SESS)],
+  ['hàng project trong menu dùng icon mặc định', () => /icon: proj\.icon \|\| 'folder'/.test(SESS)],
   [
     'vẫn đổi được icon của project',
     () =>
-      /label: window\.t\("sess\.proj_icon"\), icon: "palette"/.test(SESS) &&
+      /label: window\.t\('sess\.proj_icon'\),\s*icon: 'palette'/.test(SESS) &&
       /Đổi icon/.test(viText('sess.proj_icon')) &&
-      /pickIcon\(anchor, p\.icon \|\| ""/.test(SESS),
+      /showIconPicker\(anchorEl, proj\.icon \|\| ''/.test(SESS),
   ],
   [
     'CANARY: ghim xong thì bỏ cache danh sách (nếu không thứ tự cũ còn nguyên trên màn hình)',
-    () => /async function togglePin[\s\S]{0,320}cached = null;/.test(SESS),
+    () => /async function flipChatPin[\s\S]{0,320}listCache = null;/.test(SESS),
   ],
   [
     'cache phân biệt theo cả bộ lọc project, không chỉ brain',
-    () => /cached\.project === listProject\(\)/.test(SESS) && /p = listProject\(\)/.test(SESS),
+    () => /listCache\.project === filterProject\(\)/.test(SESS) && /projectId = filterProject\(\)/.test(SESS),
   ],
-  ['cache phân biệt theo cả KÊNH đang lọc', () => /cached\.kenh === kenhLoc/.test(SESS)],
+  ['cache phân biệt theo cả KÊNH đang lọc', () => /listCache\.kenh === channelFilter/.test(SESS)],
 ]);
 
 // ---- 6. A new chat lands in the open project -----------------------------------------
@@ -228,30 +235,34 @@ runRows([
 // GitHub repos and instructions reach the very first turn (the server reads the chat's project
 // when the turn starts, see main._seed_chat_repos).
 const firstSendWaits =
-  /_pinWait = Promise\.all\(\[_before\.catch\(\(\) => \{\}\), _projClaim\.catch\(\(\) => \{\}\)\]\)/;
+  /pinPending = Promise\.all\(\[prevPinWait\.catch\(ignoreError\), projectClaim\.catch\(ignoreError\)\]\)/;
 runRows([
   ['sessions-ui phơi cầu nối NaotaProjects', () => has(SESS, 'window.NaotaProjects = {')],
   [
     'claim gửi kèm brain (để server tạo được hàng chưa tồn tại)',
-    () => /claim: function \(sid\)[\s\S]{0,320}brain: brain\(\)/.test(SESS),
+    () =>
+      /claim(?:: \(sid\) =>|\(sid\)) \{[\s\S]{0,320}setChatProject\(sid, proj\)/.test(SESS) &&
+      /const setChatProject = \(sid, pid\) =>\s*postForm\(`[^`]*`, \{\s*project_id: pid,\s*brain: activeBrain\(\),\s*\}\)/.test(
+        SESS,
+      ),
   ],
   [
     "không claim khi đang xem 'Tất cả' hay 'Chưa xếp nhóm'",
-    () => /if \(!sid \|\| !p \|\| p === "none"\) return;/.test(SESS),
+    () => /if \(!sid \|\| !proj \|\| proj === 'none'\) return;/.test(SESS),
   ],
   [
     'CANARY: app.js gọi claim ngay khi mint id hội thoại mới',
     () =>
-      /savedSessionId = newSid\(\);[\s\S]{0,400}NaotaProjects\.claim\(savedSessionId\)/.test(APP),
+      /activeSid = newSid\(\);[\s\S]{0,400}NaotaProjects\.claim\(activeSid\)/.test(APP),
   ],
   [
     'claim bọc try/catch (thiếu module không được làm hỏng đường gửi tin)',
     () =>
-      /try \{ if \(window\.NaotaProjects\) (_projClaim = )?window\.NaotaProjects\.claim/.test(APP),
+      /try \{\s*if \(window\.NaotaProjects\) (projectClaim = )?window\.NaotaProjects\.claim/.test(APP),
   ],
   [
     'claim trả về lời gọi để tin đầu tiên chờ nó',
-    () => /claim: function \(sid\)[\s\S]{0,200}return post\(/.test(SESS),
+    () => /claim(?:: \(sid\) =>|\(sid\)) \{[\s\S]{0,200}return setChatProject\(/.test(SESS),
   ],
   ['tin đầu tiên chờ claim cùng lúc với ghim thư mục và repo', () => firstSendWaits.test(APP)],
 ]);
@@ -259,7 +270,7 @@ runRows([
 // ---- 7. Switching brain brings its projects along -------------------------------------
 check(
   'đổi brain thì nạp lại danh sách project',
-  /if \(b !== lastBrain\) \{[\s\S]{0,400}loadProjects\(\);/.test(SESS),
+  /if \(brainSwitched\) \{[\s\S]{0,400}fetchProjects\(\);/.test(SESS),
 );
 
 if (failures.length) {

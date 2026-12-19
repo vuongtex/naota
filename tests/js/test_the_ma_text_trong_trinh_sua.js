@@ -74,9 +74,16 @@ check(
 
 // 4. CANARY on the click handler order: `.nt-art` must come BEFORE the trongTrinhSua guard.
 // This was the second layer of the bug; swapping them back kills the card in the editor again.
-const cardBranchAt = chatRenderJs.indexOf('e.target.closest(".nt-art")');
-const editorGuardAt = chatRenderJs.indexOf('if (trongTrinhSua(e.target)) return;');
+// The click handler's branches live in the CLICK_ROUTES array and run in written order.
+const routesStart = chatRenderJs.indexOf('var CLICK_ROUTES = [');
+const clickRoutes = chatRenderJs.slice(routesStart, chatRenderJs.indexOf('];', routesStart));
+const cardBranchAt = clickRoutes.indexOf('openArtifactCard,');
+const editorGuardAt = clickRoutes.indexOf('stopInsideEditor,');
 check('tìm được cả hai mốc trong handler', cardBranchAt !== -1 && editorGuardAt !== -1);
+check(
+  'chốt đó đúng là dò khung sửa',
+  /const stopInsideEditor = \(event\) => insideEditor\(event\.target\);/.test(chatRenderJs),
+);
 check(
   'CANARY: nhánh .nt-art nằm trên chốt trongTrinhSua',
   cardBranchAt < editorGuardAt,
@@ -84,7 +91,8 @@ check(
 );
 check(
   'mở thẻ xong thì return luôn, không chạy xuống nhánh bên dưới',
-  /openArtifact\(card\.dataset\.art\); return; \}/.test(chatRenderJs),
+  /showArtifact\(cardEl\.dataset\.art\);\s*return true;\s*\};/.test(chatRenderJs) &&
+    /CLICK_ROUTES\.some\(\(route\) => route\(event\)\)/.test(chatRenderJs),
 );
 
 // 5. console.js renders the editor in two places, and both must pass the flag. Missing the
@@ -108,11 +116,11 @@ check(
 // 6. Saving must round-trip: turndown needs rules that turn blocks back into fences.
 check(
   'turndown có luật jvcodewrap đổi khối code về fence ``` khi lưu',
-  consoleJs.indexOf('addRule("jvcodewrap"') !== -1,
+  /addRule\(['"]jvcodewrap['"]/.test(consoleJs),
 );
 check(
   'turndown còn luật jvartifact cho thẻ mermaid/svg/html',
-  consoleJs.indexOf('addRule("jvartifact"') !== -1,
+  /addRule\(['"]jvartifact['"]/.test(consoleJs),
 );
 
 // 7. Cache busting: read the ?v= number index.html loads each script with.

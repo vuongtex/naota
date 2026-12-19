@@ -88,28 +88,31 @@ check(
 
 // Phần 3: bộ chặn nằm đúng chỗ và gắn đúng pha.
 const guardBlock = chatRenderSource.slice(
-  chatRenderSource.indexOf('// TAI FILE TREN IPHONE'),
-  chatRenderSource.indexOf('// Checkbox task'),
+  chatRenderSource.indexOf('const appleDownload = (event) => {'),
+  chatRenderSource.indexOf('const taskBoxClicked'),
 );
 check('chat-render.js có bộ chặn tải file cho iPhone', guardBlock.length > 500);
 check(
   'gắn ở pha CAPTURE, chạy trước các handler khác',
-  /\}, true\);\s*$/.test(guardBlock.trim() + '\n'),
+  /document\.addEventListener\('click', appleDownload, true\);/.test(chatRenderSource),
 );
 const guardPatterns = [
-  ['chỉ hoạt động trên iOS', /if \(!laIOS\(\)\) return;/],
-  ['chặn việc mở trong cùng cửa sổ', /e\.preventDefault\(\);/],
-  ['ảnh trong chat mở bằng lightbox ngay trong app', /moLightbox\(xem, ten\)/],
-  ['các file khác mở ở CỬA SỔ MỚI (iOS có nút Xong)', /window\.open\([\s\S]{0,160}?"_blank"\);/],
+  [
+    'chỉ hoạt động trên iOS',
+    /if \(!isAppleMobile\(\) \|\| event\.defaultPrevented \|\| !isPlainClick\(event\)\) return;/,
+  ],
+  ['chặn việc mở trong cùng cửa sổ', /event\.preventDefault\(\);/],
+  ['ảnh trong chat mở bằng lightbox ngay trong app', /openOverlay\(viewUrl, fileName\)/],
+  ['các file khác mở ở CỬA SỔ MỚI (iOS có nút Xong)', /window\.open\([\s\S]{0,160}?'_blank'\);/],
 ];
 for (const [label, pattern] of guardPatterns) check(label, pattern.test(guardBlock));
 check(
   'blob được chuyển qua bảng chia sẻ của iOS',
-  /chiaSeBlob\(href/.test(guardBlock) && /navigator\.share\(\{ files:/.test(chatRenderSource),
+  /shareBlob\(url/.test(guardBlock) && /navigator\.share\(\{ files:/.test(chatRenderSource),
 );
 check(
   'bỏ qua cú bấm đã có handler khác xử lý (ảnh đi lightbox)',
-  /if \(e\.defaultPrevented\) return;/.test(guardBlock),
+  /event\.defaultPrevented/.test(guardBlock),
 );
 
 const readDictionary = (lang) =>
@@ -124,12 +127,13 @@ check(
 // Ghi nhận: trên iPhone, bấm Tải về trong khung xem ảnh chỉ mở ra một trang mới. Muốn lưu ảnh
 // vào máy phải qua bảng chia sẻ của iOS ("Lưu hình ảnh"), và bảng đó phải mở ngay trong cú bấm,
 // vì vậy ảnh được tải trước lúc hiện lên.
-const saveStart = chatRenderSource.indexOf('function _lbTaiVe()');
+const saveStart = chatRenderSource.indexOf('const downloadShown = () =>');
 const saveHandler = chatRenderSource.slice(saveStart, saveStart + 900);
 check(
   'iPhone: bấm Tải về mở bảng chia sẻ với ảnh đã tải sẵn (có nút Lưu hình ảnh)',
-  /if \(laIOS\(\) && _lbTep && _lbTep\.url === _lbUrl && navigator\.share\)/.test(saveHandler) &&
-    /navigator\.share\(\{ files: \[tep\] \}\)/.test(saveHandler),
+  /if \(isAppleMobile\(\) && preparedFile && preparedFile\.url === shownUrl && navigator\.share\)/.test(
+    saveHandler,
+  ) && /navigator\.share\(\{ files: \[file\] \}\)/.test(saveHandler),
 );
 const shareIndex = saveHandler.indexOf('navigator.share');
 check(
@@ -139,19 +143,19 @@ check(
 );
 check(
   'người dùng tự đóng bảng thì dừng; lỗi khác thì mở ảnh ở cửa sổ mới như trước',
-  /err\.name === "AbortError"\) return;/.test(saveHandler) &&
-    /window\.open\(xem, "_blank"\)/.test(saveHandler),
+  /problem\.name === 'AbortError'\) return;/.test(saveHandler) &&
+    /window\.open\(viewUrl, '_blank'\)/.test(saveHandler),
 );
 check(
   'ảnh đang xem được tải trước thành File, chỉ trên iOS, bỏ đi khi đã chuyển ảnh khác',
-  /_lbChuanBiTep\(_lbUrl, _lbTen\);/.test(chatRenderSource) &&
-    /if \(!url \|\| !laIOS\(\)/.test(chatRenderSource) &&
-    /if \(_lbUrl !== url \|\| !b \|\| !b\.size\) return;/.test(chatRenderSource) &&
-    /credentials: "same-origin"/.test(chatRenderSource),
+  /prepareShareFile\(shownUrl, shownName\);/.test(chatRenderSource) &&
+    /url &&\s*isAppleMobile\(\) &&/.test(chatRenderSource) &&
+    /if \(shownUrl !== url \|\| !data \|\| !data\.size\) return;/.test(chatRenderSource) &&
+    /credentials: 'same-origin'/.test(chatRenderSource),
 );
 check(
   'đóng khung xem thì xoá ảnh đã tải sẵn',
-  /_lbChuyen = null; _lbTep = null;/.test(chatRenderSource),
+  /stepGallery = null;\s*preparedFile = null;/.test(chatRenderSource),
 );
 
 // [tên gốc, kiểu MIME, tên file mong đợi]

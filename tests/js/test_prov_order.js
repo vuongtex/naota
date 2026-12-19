@@ -19,39 +19,45 @@ const matches = (pattern) => pattern.test(consoleSource);
 check(
   'renderModels gọi /claude/status để biết Claude đăng nhập thật hay chưa',
   matches(
-    /claudeSt = await \(await fetch\("\/claude\/status", \{ signal: ac\.signal \}\)\)\.json\(\)/,
-  ) && has('const claudeOn = !!(claudeSt && claudeSt.connected);'),
+    /claudeState = await \(await fetch\('\/claude\/status', \{ signal: abort\.signal \}\)\)\.json\(\)/,
+  ) && has('const claudeOn = !!(claudeState && claudeState.connected);'),
 );
 // Lời gọi này chặn lần vẽ đầu. Trước đây không có giới hạn thời gian: `claude` treo thì fetch
 // cũng treo mãi (không reject nên catch không cứu), trang đứng ở "Đang tải...". Phía
 // freshSettings đã có AbortController từ lâu, chỗ này cũng phải có.
 check(
   'có hạn chờ, claude treo cũng không đứng màn hình',
-  matches(/new AbortController\(\)[\s\S]{0,200}ac\.abort\(\)[\s\S]{0,400}\/claude\/status/),
+  matches(/const (\w+) = new AbortController\(\)[\s\S]{0,200}\1\.abort\(\)[\s\S]{0,400}\/claude\/status/),
 );
 // Cùng kind "cli" có hai bộ não (Claude Code, Gemini CLI). /claude/status chỉ nói về Claude,
 // nên dùng nó cho cả hai thì thẻ Gemini có thể báo sai trạng thái. Phân biệt theo id, không theo kind.
 check(
   'provOn: chỉ anthropic-cli theo claudeOn, các thẻ khác theo configured',
-  matches(/const provOn = \(p\) => \(p\.id === "anthropic-cli" \? claudeOn : !!p\.configured\)/),
+  matches(/const provOn = \((\w+)\) => \(\1\.id === 'anthropic-cli' \? claudeOn : !!\1\.configured\)/),
 );
 check(
   'sắp xếp có phân định hoà theo vị trí gốc (ổn định ở mọi engine)',
-  matches(/\.sort\(\(a, b\) => \(provOn\(b\.p\) - provOn\(a\.p\)\) \|\| \(a\.i - b\.i\)\)/),
+  matches(
+    /\.sort\(\((\w+), (\w+)\) => \(?provOn\(\2\.p\) - provOn\(\1\.p\)\)? \|\| \(?\1\.i - \2\.i\)?\)/,
+  ),
 );
 // Thẻ đã đăng nhập đi theo thứ tự dùng mà server trả về; thẻ còn lại giữ danh sách đã sắp.
 check(
   'thẻ chưa kết nối dùng danh sách đã sắp xếp',
-  has('const offList = provList.filter(p => order.indexOf(p.id) < 0);') &&
-    has('offList.map(p => provCard(p, null))'),
+  has('const disabledList = vendorList.filter((entry) => ordering.indexOf(entry.id) < 0);') &&
+    has('disabledList.map((entry) => provCard(entry, null))'),
 );
 check(
   'thẻ đã đăng nhập theo đúng thứ tự server gửi',
-  has('const order = (R.order || []).filter(') && has('connList.map((p, i) =>'),
+  has('const ordering = (R.order || []).filter(') &&
+    has('const connList = ordering.map(pById);') &&
+    has('connList.map((entry, ix) =>'),
 );
 check(
   'hộp đổi model việc nền chỉ liệt kê nhà đã đăng nhập',
-  has('openModelPicker(c.connList, { provider: c.bgCfg.provider, model: c.bgCfg.model }'),
+  matches(
+    /openModelPicker\(\s*c\.connList,\s*\{ provider: c\.bgCfg\.provider, model: c\.bgCfg\.model \}/,
+  ),
 );
 // Chỉ soi chỗ GỌI hàm; dòng khai báo `function openModelPicker(providers, ...)` vẫn được phép.
 check(

@@ -108,15 +108,17 @@ function escapeChecks() {
 function saveRuleChecks() {
   check(
     'console.js có luật turndown cho frontmatter',
-    contains(consoleJs, 'addRule("jvfrontmatter"'),
+    /addRule\(['"]jvfrontmatter['"]/.test(consoleJs),
   );
   check(
     'luật đó lấy lại data-fm, không dựng lại từ chữ đang hiện',
-    /jvfrontmatter[\s\S]{0,320}getAttribute\("data-fm"\)/.test(consoleJs),
+    /jvfrontmatter[\s\S]{0,320}getAttribute\(['"]data-fm['"]\)/.test(consoleJs),
   );
   check(
     'luật đó đứng cùng nhóm với các luật khứ hồi khác (dataview, code)',
-    consoleJs.indexOf('addRule("jvfrontmatter"') < consoleJs.indexOf('addRule("jvcodewrap"'),
+    consoleJs.search(/addRule\(['"]jvfrontmatter['"]/) >= 0 &&
+      consoleJs.search(/addRule\(['"]jvfrontmatter['"]/) <
+        consoleJs.search(/addRule\(['"]jvcodewrap['"]/),
   );
   check(
     'khối frontmatter có kiểu dáng riêng',

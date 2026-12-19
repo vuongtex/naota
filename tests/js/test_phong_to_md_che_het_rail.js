@@ -58,7 +58,7 @@ function linesTogglingWithoutSync(source) {
   const lines = source.split('\n');
   const unsynced = [];
   lines.forEach((line, index) => {
-    if (!/classList\.(remove|toggle|add)\("ne-full"\)/.test(line)) return;
+    if (!/classList\.(remove|toggle|add)\(['"]ne-full['"]\)/.test(line)) return;
     const nearbyLines = [line, lines[index + 1] || '', lines[index + 2] || ''].join('\n');
     if (nearbyLines.indexOf('_neSyncFull') === -1) unsynced.push(index + 1);
   });
@@ -105,7 +105,9 @@ check(
 check('có hàm _neSyncFull', consoleJs.indexOf('function _neSyncFull()') !== -1);
 check(
   'trạng thái suy ra từ DOM thật (không hidden và đang có lớp ne-full)',
-  /_neSyncFull\(\)[\s\S]{0,320}!ed\.hidden && ed\.classList\.contains\("ne-full"\)/.test(consoleJs),
+  /_neSyncFull\(\)[\s\S]{0,320}!editor\.hidden && editor\.classList\.contains\(['"]ne-full['"]\)/.test(
+    consoleJs,
+  ),
 );
 const unsyncedLines = linesTogglingWithoutSync(consoleJs);
 check(
