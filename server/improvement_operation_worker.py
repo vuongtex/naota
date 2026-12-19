@@ -61,7 +61,7 @@ async def run_request(
     import improvement_operation_profile as profiles
     import improvement_operation_workspace as workspaces
     import improvement_sandbox as sandbox
-    import improvement_store as store
+    from improvement_store import _hash as config_hash
     import improvement_worker as worker
 
     request = cases._frozen(payload)
@@ -77,7 +77,7 @@ async def run_request(
     issued = request['receipt']
     manifest = workspace.validate(issued)
     pin = request['config_pin']
-    if store._hash(pin) != manifest['engine_config_hash']:
+    if config_hash(pin) != manifest['engine_config_hash']:
         raise ValueError('operation_configuration_drift')
     verified, channel = await _verified_runtime(
         request, manifest, pin, adapter_factory, native_session
