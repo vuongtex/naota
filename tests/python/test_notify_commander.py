@@ -199,18 +199,18 @@ cau = 'Zalo (Shop): Lan asked to join the group'
 src = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'CANARY: the engine down is urgent, broken connections after a restart are important',
-    'connect_health.on_engine_down = _engine_down_notice' in src
-    and 'return _loop_notify(text, source="engine", level="urgent")' in src
-    and 'connect_health.on_connections_down = _connections_down_notice' in src
-    and 'return _loop_notify(text, source="connections", level="important")' in src,
+    'connect_health.on_engine_down = lambda text: _loop_notify(text, source="engine", level="urgent")'
+    in src
+    and 'connect_health.on_connections_down = lambda text: _loop_notify(text, source="connections", level="important")'
+    in src,
 )
 check(
     'CANARY: every chatbot notice is urgent (a customer waits), team questions are urgent questions',
-    'channel=channel, level="urgent")'
-    in src.split('def _chatbot_bell(text, channel=""):')[1][:500]
-    and 'notify=_chatbot_bell,' in src
-    and 'bucket, weight = ("question", "urgent") if waits_on_owner else ("team", "important")' in src
-    and 'group=bucket, level=weight' in src,
+    'level="urgent", channel=channel))'
+    in src.split(
+        'notify=lambda text, channel="": _bo_vao_hom_thu("", text, kind="system", source="chatbot"'
+    )[1][:300]
+    and 'group="question" if asks else "team"' in src,
 )
 check(
     'a team asking the owner is recognised',
@@ -524,13 +524,13 @@ vi = json.loads((ROOT / 'dashboard/i18n/vi.json').read_text(encoding='utf-8'))
 en = json.loads((ROOT / 'dashboard/i18n/en.json').read_text(encoding='utf-8'))
 check(
     "bell: filtered notices leave the main list for the filter menu's 'Filtered notices' view",
-    '!!x.filtered !== filtered' in js and '"noti.m_filtered"' in js and 'data-noti-filtered' in js,
+    '!!x.filtered !== quietView' in js and "'noti.m_filtered'" in js and 'data-noti-filtered' in js,
 )
 check(
     'bell: only Useful / Not needed on a notice (its ... menu), sent to /inbox/react; no emoji there (they go on it in Naota Core)',
-    'b("needed", "bell"' in js
-    and 'b("not_needed", "bell-off"' in js
-    and "postJson('/inbox/react', body)" in js
+    "menuItem('needed', 'bell'" in js
+    and "menuItem('not_needed', 'bell-off'" in js
+    and '"/inbox/react"' in js
     and 'NaotaReactions' not in js
     and 'data-react-v' not in js
     and 'noti-emo' not in js,
@@ -539,15 +539,16 @@ check(
     "bell: the filter menu's settings view has each group's mode, rules and undo",
     'id="notiFilterBtn"' in html
     and 'data-noti-settings' in js
-    and '"/notify/policy/group"' in js
-    and '"/notify/policy/undo"' in js
-    and '"/notify/policy/rule"' in js,
+    and "'/notify/policy/group'" in js
+    and "'/notify/policy/undo'" in js
+    and "'/notify/policy/rule'" in js,
 )
 keys = set()
 import re  # noqa: E402
 
-for m in re.finditer(r'["\'](noti\.[a-z_]*[a-z])["\']', js):
-    keys.add(m.group(1))
+# Both quote styles: bell-panel.js is formatted with single quotes, notifications.js with double.
+for m in re.finditer(r'(["\'])(noti\.[a-z_]*[a-z])\1', js):
+    keys.add(m.group(2))
 keys |= {f'noti.grp_{g}' for g in NP.GROUPS} | {f'noti.mode_{m}' for m in NP.MODES}
 miss = sorted(k for k in keys if k not in vi or k not in en)
 check('every noti.* key the bell uses is in vi and en', not miss, miss)
