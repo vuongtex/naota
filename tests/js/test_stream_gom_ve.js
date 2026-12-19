@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const appSource = fs.readFileSync('dashboard/app.js', 'utf8');
 
-const helpersStart = appSource.indexOf('const _VE_STREAM_MS');
-const cancelAt = appSource.indexOf('function huyVeStream');
+const helpersStart = appSource.indexOf('const streamPaintDelay');
+const cancelAt = appSource.indexOf('function cancelStreamPaint');
 assert.ok(helpersStart > 0 && cancelAt > helpersStart, 'helpers present');
-const helperSource = appSource.slice(helpersStart, appSource.indexOf('\n', cancelAt) + 1);
+const helperSource = appSource.slice(helpersStart, appSource.indexOf('\n}\n', cancelAt) + 3);
 
 // Fake clock and timer queue, reset before every case.
 let clock = 0;
@@ -29,7 +29,7 @@ const sandbox = {
     renderCount++;
     return markdown;
   },
-  scrollBottom: () => {
+  stickToBottom: () => {
     scrollCount++;
   },
 };
@@ -38,7 +38,7 @@ vm.createContext(sandbox);
 // helpers onto the sandbox.
 vm.runInContext(
   helperSource.replace(/^const /m, 'var ') +
-    '\nthis.henVeStream=henVeStream;this.huyVeStream=huyVeStream;',
+    '\nthis.henVeStream=scheduleStreamPaint;this.huyVeStream=cancelStreamPaint;',
   sandbox,
 );
 
@@ -115,16 +115,16 @@ test('a bubble that has left the page does not scroll', () => {
 });
 
 test('the stream branch and the finalize step call the batching helpers', () => {
-  const streamAt = appSource.indexOf('data.type === "stream"');
-  const responseAt = appSource.indexOf('data.type === "response"', streamAt);
+  const streamAt = appSource.indexOf("pkt.type === 'stream'");
+  const responseAt = appSource.indexOf("pkt.type === 'response'", streamAt);
   const streamBranch = appSource.slice(streamAt, responseAt);
-  assert.ok(streamBranch.includes('henVeStream(t)'));
+  assert.ok(streamBranch.includes('scheduleStreamPaint(run)'));
   assert.ok(
-    !streamBranch.includes('markdownToHtml(t.text'),
+    !streamBranch.includes('markdownToHtml(run.text'),
     'stream branch must not rebuild the whole answer per piece',
   );
-  const finalizeAt = appSource.indexOf('const finalText = askClean', responseAt);
-  assert.ok(appSource.slice(responseAt, finalizeAt).includes('huyVeStream(t)'));
+  const finalizeAt = appSource.indexOf('const answerText = askStripped', responseAt);
+  assert.ok(appSource.slice(responseAt, finalizeAt).includes('cancelStreamPaint(run)'));
 });
 
 if (failureCount) process.exit(1);

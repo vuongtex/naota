@@ -47,7 +47,7 @@ const startRacePatterns = [
   ],
   [
     'stopListening ghi nợ khi phiên đang mở dở',
-    /else if \(this\._starting\) \{[\s\S]{0,400}this\._stopPending = true;/,
+    /if \(this\._starting\) this\._stopPending = true;/,
   ],
   [
     'onstart trả nợ: abort ngay, không báo onStart',
@@ -55,11 +55,11 @@ const startRacePatterns = [
   ],
   [
     'start() ném InvalidStateError thì GIỮ cờ _starting (phiên cũ vẫn sắp mở)',
-    /if \(!e \|\| e\.name !== "InvalidStateError"\) this\._starting = false;/,
+    /if \(!e \|\| e\.name !== 'InvalidStateError'\) this\._starting = false;/,
   ],
-  ['onstart hạ cờ _starting', /onstart = \(\) => \{\s*\n\s*this\._starting = false;/],
-  ['onend hạ cờ _starting', /onend = \(\) => \{\s*\n\s*this\._starting = false;/],
-  ['onerror hạ cờ _starting', /onerror = \(event\) => \{\s*\n\s*this\._starting = false;/],
+  ['onstart hạ cờ _starting', /_onRecognizerStart\(\) \{\s*\n\s*this\._starting = false;/],
+  ['onend hạ cờ _starting', /_onRecognizerEnd\(\) \{\s*\n\s*this\._starting = false;/],
+  ['onerror hạ cờ _starting', /_onRecognizerError\(event\) \{\s*\n\s*this\._starting = false;/],
 ];
 for (const [label, pattern] of startRacePatterns) check(label, pattern.test(voiceSource));
 
@@ -79,8 +79,8 @@ check(
 );
 check(
   'app.js đồng bộ handsFree sang voice.js (và tắt ngay khi mic hỏng)',
-  /voice\.handsFree = handsFree && voiceMode !== "live";/.test(appSource) &&
-    /function tatRanhTay\(\) \{[\s\S]{0,700}voice\.handsFree = false;/.test(appSource),
+  /voice\.handsFree = talkMode && callMode !== 'live';/.test(appSource) &&
+    /function stopHandsFree\(\) \{[\s\S]{0,700}voice\.handsFree = false;/.test(appSource),
 );
 // Aborting speech playback while opening or listening is covered by test_voice_capture_lifecycle.js.
 
@@ -89,7 +89,7 @@ check(
 // removing a guard from sections 1-2 brings the ghost messages straight back.
 check(
   'onTranscript vẫn gửi thẳng, không qua bước xác nhận',
-  /onTranscript: \(text\) => \{[\s\S]{0,200}if \(text\) sendMessage\(text\);/.test(appSource),
+  /onTranscript: \(txt\) => \{[\s\S]{0,200}if \(txt\) sendMessage\(txt\);/.test(appSource),
 );
 
 // Every sendMessage call site in app.js, and why each extra one is a deferral of a send the
@@ -114,13 +114,13 @@ check(
 );
 check(
   'chỗ thứ 12 nằm TRONG sendMessage, chỉ chạy sau khi nạp lại danh sách lệnh, và chỉ một lần',
-  /window\.NaotaSlash\.coLenhLa\(msg\)[\s\S]{0,250}_lenhMoi: true[\s\S]{0,100}sendMessage\(msg, o\);/.test(
+  /window\.NaotaSlash\.coLenhLa\(note\)[\s\S]{0,250}_lenhMoi: true[\s\S]{0,100}sendMessage\(note, opt2\);/.test(
     appSource,
   ),
 );
 check(
   'chỗ thứ 11 chỉ gửi câu đã nói dở, khi chuyển đường Cơ bản',
-  /function chuyenSangCoBan\(cauDangNoi = ""[\s\S]{0,500}if \(cauDangNoi\) sendMessage\(cauDangNoi\);/.test(
+  /function fallBackToStandard\(spokenSoFar = ''[\s\S]{0,500}if \(spokenSoFar\) sendMessage\(spokenSoFar\);/.test(
     appSource,
   ),
 );
@@ -129,12 +129,12 @@ check(
 // Reconnect sends and cancelling across chats run for real in test_voice_app_session.js.
 check(
   'chỗ thứ 5 nằm TRONG sendMessage và chỉ chạy sau Promise.all của file đang tải',
-  /Promise\.all\(dangTai\.map\(a => a\.xong[\s\S]{0,300}sendMessage\(text, opts\);/.test(appSource),
+  /Promise\.all\(stillUploading\.map\(\(item\) => item\.xong[\s\S]{0,300}sendMessage\(txt, options\);/.test(appSource),
 );
 check(
   'chỗ thứ 6 là tin hoãn, chỉ gửi sau khi lượt cũ đã dừng',
-  /function guiTinCho\(\) \{[\s\S]{0,550}if \(t\) sendMessage\(t,opts\);/.test(appSource) &&
-    /if \(isActive && _tinChoLuot\) guiTinCho\(\);/.test(appSource),
+  /function flushFiller\(\) \{[\s\S]{0,550}if \(run\) sendMessage\(run, options\);/.test(appSource) &&
+    /if \(isViewed && queuedFiller\) flushFiller\(\);/.test(appSource),
 );
 
 // Section 4: the server never types for the user; background results are Naota's messages.
@@ -185,7 +185,7 @@ const workflowApproval = serverSource.slice(
 check(
   'đường ghi thứ năm chỉ thuộc thao tác duyệt quy trình',
   countMatches(workflowApproval, USER_WRITE) === 1 &&
-    workflowApproval.includes('store.append_message(_sid, "user", _msg)'),
+    workflowApproval.includes('store.append_message(chat_sid, "user", approval)'),
 );
 const liveHandler = (serverSource.match(/async def voice_live_ws\([\s\S]*?\n@app\./) || [''])[0];
 check(
@@ -203,7 +203,7 @@ check('voice.js đã bump ?v= (>= 16)', cacheVersion('voice.js') >= 16, cacheVer
 console.log();
 check(
   'slash only sends after opening the selected session',
-  /if \(\!opened\) return;[\s\S]{0,150}if \(_slash.message\) sendMessage\(_slash.message\)/.test(
+  /if \(\!didOpen\) return;[\s\S]{0,150}if \(slashInfo.message\) sendMessage\(slashInfo.message\)/.test(
     appSource,
   ),
 );

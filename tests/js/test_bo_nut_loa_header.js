@@ -67,21 +67,21 @@ check('app.js declares no const ttsToggle', !/const\s+ttsToggle\s*=/.test(appJs)
 // --- 3. The one control left works fully: driven by the mic, Quick settings in sync ---
 check(
   'quick-settings does not look up #ttsToggleBar (removed, the lookup would be null)',
-  !/\$\("ttsToggleBar"\)/.test(quickSettingsJs),
+  !/['"]ttsToggleBar['"]/.test(quickSettingsJs),
 );
 check(
   'mobile-chat.js no longer treats #ttsToggleBar as a real button',
-  !/getElementById\("ttsToggleBar"\)/.test(mobileChatJs),
+  !/getElementById\(\s*["']ttsToggleBar["']\s*\)/.test(mobileChatJs),
 );
 check(
   'quick-settings exposes window.NaotaTts.set for the mic',
-  /window\.NaotaTts = \{ set: applyState/.test(quickSettingsJs),
+  /window\.NaotaTts = \{ set: setSpeech/.test(quickSettingsJs),
 );
 // Voice is no longer remembered across reloads: every page load starts OFF and only turning
 // the MIC on starts reading aloud. An older test looked for the "naota.ttsEnabled" string and
 // stayed green thanks to a dead persist() function, a false pass guarding a promise the
 // product had already dropped.
-check('voice starts OFF on every page load', /var enabled = false;/.test(quickSettingsJs));
+check('voice starts OFF on every page load', /let speaking = false;/.test(quickSettingsJs));
 check(
   'the old choice is neither read nor written in localStorage',
   quickSettingsJs.indexOf('naota.ttsEnabled') === -1 &&
@@ -89,7 +89,7 @@ check(
 );
 check(
   'only the MIC turns voice on (the toggle must ask handsFreeActive)',
-  /qs\.checked && micDangBat\(\)/.test(quickSettingsJs) && /handsFreeActive/.test(quickSettingsJs),
+  /toggle\.checked && micIsOn\(\)/.test(quickSettingsJs) && /handsFreeActive/.test(quickSettingsJs),
 );
 check(
   'voice.js does not persist the choice across reloads either',
@@ -97,10 +97,10 @@ check(
 );
 check(
   'CANARY: quick-settings copes without #qsTts (a null lookup just stops, no crash)',
-  /var qs = \$\("qsTts"\); if \(!qs\) return;/.test(quickSettingsJs) &&
-    /var qs = \$\("qsTts"\); if \(qs\)/.test(quickSettingsJs),
+  /const toggle = byId\('qsTts'\);\s*if \(!toggle\) return;/.test(quickSettingsJs) &&
+    /const toggle = byId\('qsTts'\);\s*if \(toggle\)/.test(quickSettingsJs),
 );
-check('app.js switches voice with the mic', /window\.NaotaTts\.set\(handsFree\)/.test(appJs));
+check('app.js switches voice with the mic', /window\.NaotaTts\.set\(talkMode\)/.test(appJs));
 
 // --- 4. Cache busting: an edited file needs a bumped ?v=, or browsers keep the old copy ---
 function cacheVersion(fileName) {

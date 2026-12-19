@@ -60,7 +60,7 @@ check(
 );
 check(
   'after sending, the box shrinks back to one line (height reset)',
-  appSource.includes('chatInput.style.height = "auto"'),
+  appSource.includes("chatInput.style.height = 'auto'"),
 );
 check(
   'the input is a rows=1 textarea so it can shrink to one line',

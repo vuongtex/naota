@@ -112,16 +112,16 @@ check('nowIn formats as HH:MM', /^\d{2}:\d{2}$/.test(picker.nowIn('Asia/Ho_Chi_M
 // --- First-run wizard fills its list lazily ---
 {
   const appJs = fs.readFileSync(path.join(dashboardDir, 'app.js'), 'utf8');
-  const blockStart = appJs.indexOf('const sel = document.getElementById("wzTz");');
+  const blockStart = appJs.indexOf("const selection = document.getElementById('wzTz');");
   const wizardBlock = appJs.slice(blockStart, appJs.indexOf('})();', blockStart));
   check(
     'the wizard builds its zone list only once it is visible, not on every start-up',
     blockStart > 0 &&
-      /function fillIfShown\(\) \{ if \(shown\(\)\) \{ filled = true; fill\(\); \} \}/.test(
+      /function fillWhenShown\(\) \{\s*if \(isShown\(\)\) \{\s*wasFilled = true;\s*fillFields\(\);\s*\}\s*\}/.test(
         wizardBlock,
       ) &&
-      !/\n  fill\(\);\n/.test(wizardBlock) &&
-      /addEventListener\("naota:i18n", \(\) => \{ if \(filled\) fill\(\); \}\)/.test(wizardBlock),
+      !/\n\tfillFields\(\);\n/.test(wizardBlock) &&
+      /addEventListener\('naota:i18n', \(\) => \{\s*if \(wasFilled\) fillFields\(\);\s*\}\)/.test(wizardBlock),
   );
 }
 

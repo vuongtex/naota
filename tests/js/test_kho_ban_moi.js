@@ -145,21 +145,21 @@ check(
 // ---------- 5. discovery across tabs: the actual eyes of this feature ----------
 check(
   'updates are counted over EVERY kind, not just the open tab',
-  /const capNhat = ds\.filter\(coBanMoi\)/.test(packsJs),
+  /const updates = packs\.filter\(coBanMoi\)/.test(packsJs),
 );
 check('an update banner sits OUTSIDE the tabs', /kho-bao-moi/.test(packsJs));
 check(
   'a banner chip jumps to the right tab with the filter preset',
-  /data-kho-moi/.test(packsJs) && /_kho\.nhom = "Có bản mới"/.test(packsJs),
+  /data-kho-moi/.test(packsJs) && /store\.group = GROUP_UPDATES/.test(packsJs),
 );
 check('each tab carries its own update count badge', /kho-dem moi/.test(packsJs));
 check(
   "the group column has a 'New version' filter row",
-  /\["Có bản mới", capNhatLoai\.length/.test(packsJs) && /dsNhom\.map/.test(packsJs),
+  /rows\.push\(\[GROUP_UPDATES, updates,/.test(packsJs) && /rows\.map\(groupButton\)/.test(packsJs),
 );
 check(
   'a stale catalogue refreshes itself once in the background',
-  /CU_QUA/.test(packsJs) && /packs\/store\?refresh=1/.test(packsJs),
+  /STALE_AFTER_S/.test(packsJs) && /packs\/store\?refresh=1/.test(packsJs),
 );
 // The "Catalogue at ..." text moved into the i18n dictionary, so grepping packs.js for the Vietnamese
 // literal finds nothing now. The promise is unchanged, only where it lives moved, so both halves are

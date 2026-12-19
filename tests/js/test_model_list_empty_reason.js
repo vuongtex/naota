@@ -174,7 +174,7 @@ async function checkProvider(id) {
   );
   check(
     'saving the model section forgets the lists',
-    /if \(section === "model"\) \{ forgetModelLists\(\);/.test(consoleJs),
+    /if \(section === 'model'\) \{\s*forgetModelLists\(\);/.test(consoleJs),
   );
   const forgetCalls = consoleJs.split('forgetModelLists();').length - 1;
   check(

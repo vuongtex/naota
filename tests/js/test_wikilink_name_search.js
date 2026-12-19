@@ -23,8 +23,8 @@ function check(label, passed) {
   if (!passed) failureCount++;
 }
 
-const resolverStart = chatRender.indexOf('  var wkHome = null;');
-const resolverEnd = chatRender.indexOf('  function openWikilink(');
+const resolverStart = chatRender.indexOf('\tvar homeCache = null;');
+const resolverEnd = chatRender.indexOf('\tconst flashMiss = (');
 check(
   'wkResolve and its helpers were found in chat-render.js',
   resolverStart > 0 && resolverEnd > resolverStart,
@@ -50,8 +50,8 @@ function fakeFetch(url) {
 
 const buildResolver = new Function(
   'fetch',
-  'brainPath',
-  chatRender.slice(resolverStart, resolverEnd) + '\nreturn wkResolve;',
+  'activeBrain',
+  chatRender.slice(resolverStart, resolverEnd) + '\nreturn findWikiTarget;',
 );
 const wkResolve = buildResolver(fakeFetch, () => 'brain');
 

@@ -244,7 +244,7 @@ const noop = () => {};
   const composerSource = fs.readFileSync(composerPath, 'utf8');
   check(
     'composer: passes onHeard to dictate.js and draws waveLevel without an analyser',
-    /onHeard:\s*function/.test(composerSource) && /waveLevel\(S\.voice/.test(composerSource),
+    /onHeard:\s*\(kind\) =>/.test(composerSource) && /waveLevel\(state\.voice/.test(composerSource),
   );
 
   // 6. The "nothing heard" note.

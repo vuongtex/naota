@@ -126,7 +126,7 @@ function appJsGuards() {
       (appSource.includes('!(voice.micHong && voice.micHong())') &&
         appSource.includes('startListening(true)')),
   );
-  check('mic hỏng thì tắt luôn chế độ rảnh tay', appSource.includes('tatRanhTay()'));
+  check('mic hỏng thì tắt luôn chế độ rảnh tay', appSource.includes('stopHandsFree()'));
   // Trang không ở ngữ cảnh an toàn thì trình duyệt chặn ngay, không hỏi quyền: khuyên
   // "hãy cấp quyền" là vô ích, phải nói đúng lý do.
   check('nói rõ khi trang không ở ngữ cảnh an toàn', appSource.includes('window.isSecureContext'));

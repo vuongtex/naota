@@ -157,51 +157,51 @@ check('the DOM part has an Enter handler', handlerStart > 0);
 const handler = editorSource.slice(handlerStart);
 check(
   'CANARY: an Enter that commits Vietnamese IME text is not taken over',
-  /e\.isComposing \|\| e\.keyCode === 229/.test(handler),
+  /ev\.isComposing \|\| ev\.keyCode === 229/.test(handler),
 );
 check(
   'Shift/Ctrl/Alt + Enter are left to the browser',
-  /e\.shiftKey \|\| e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey/.test(handler),
+  /ev\.shiftKey \|\| ev\.ctrlKey \|\| ev\.metaKey \|\| ev\.altKey/.test(handler),
 );
 check(
   'with the "/" menu or the task suggestion menu open, Enter belongs to the menu',
-  /if \(pop \|\| document\.querySelector\("\.ts-pop"\)\)/.test(handler),
+  /if \(popup \|\| document\.querySelector\('\.ts-pop'\)\)/.test(handler),
 );
-check('a selection is not touched', /selectionStart !== ta\.selectionEnd/.test(handler));
+check('a selection is not touched', /selectionStart !== sourceArea\.selectionEnd/.test(handler));
 check(
   'works in both modes: raw source and render pane',
-  /ctx\.mode\(\) === "source"/.test(handler) && /liAtCaret\(ctx\.wys\)/.test(handler),
+  /editCtx\.mode\(\) === 'source'/.test(handler) && /liAtCaret\(editCtx\.wys\)/.test(handler),
 );
 check(
   'render pane: an empty task exits the list',
-  /liIsEmpty\(li\)\) \{ if \(exitList\(li\)\)/.test(handler),
+  /liIsEmpty\(listItem\)\) \{\s*if \(exitList\(listItem\)\)/.test(handler),
 );
 check(
   'render pane: the new li receives a checkbox',
-  /fillNewTask/.test(handler) && handler.includes('insertAdjacentHTML("afterbegin", CB_HTML)'),
+  /fillNewTask/.test(handler) && handler.includes("insertAdjacentHTML('afterbegin', CB_HTML)"),
 );
 check(
   'CANARY: the new li does not inherit the done strike-through',
-  /classList\.remove\("task-done"\)/.test(handler),
+  /classList\.remove\('task-done'\)/.test(handler),
 );
 // Enter at the START of a line: Chromium inserts the new line ABOVE and keeps the caret on the old one.
 // Handling only the caret's li would leave the line above as a plain bullet.
 check(
   'Enter at the start of a line: the new line ABOVE becomes a task as well',
-  /var above = li\.previousElementSibling/.test(handler) && /addCheckbox\(above\)/.test(handler),
+  /var lineAbove = listItem\.previousElementSibling/.test(handler) && /addCheckbox\(lineAbove\)/.test(handler),
 );
 check(
   'textarea edits go through execCommand first so undo works',
-  /document\.execCommand\("insertText", false, ed\.text\)/.test(handler),
+  /document\.execCommand\('insertText', false, edit\.text\)/.test(handler),
 );
 check(
   'the fallback path still fires an input event',
-  /dispatchEvent\(new Event\("input", \{ bubbles: true \}\)\)/.test(handler),
+  /dispatchEvent\(new Event\('input', \{ bubbles: true \}\)\)/.test(handler),
 );
 // The checkbox button and Enter use ONE li lookup, not two copies that drift apart.
 check(
   'the checkbox button and Enter share one li lookup',
-  /function liAtCaret\(wys\)/.test(editorSource) && !/function liHienTai\(/.test(editorSource),
+  /function liAtCaret\(richPane\)/.test(editorSource) && !/function liHienTai\(/.test(editorSource),
 );
 check('the em dash character is NOT used', !editorSource.includes('\u2014'));
 

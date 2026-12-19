@@ -28,16 +28,17 @@ const logoSvg = projectText('dashboard/logo.svg');
 // The mascot defaults.
 check(
   'the default mascot is a SQUARE like the logo',
-  /var MAC_DINH = \{[^}]*shape: "square"/.test(petSource),
+  /const DEFAULTS = \{[^}]*shape: 'square'/.test(petSource),
 );
 check(
   'the default mascot is NAOTA yellow',
-  /var MAC_DINH = \{[^}]*palette: "naota"/.test(petSource) &&
-    /naota:\s+\{ key: "pet\.color\.naota",\s+sun: \["#FCCB1D"/.test(petSource),
+  /const DEFAULTS = \{[^}]*palette: 'naota'/.test(petSource) &&
+    /naota: tones\('pet\.color\.naota', '#FCCB1D /.test(petSource),
 );
 check(
   'the Reset button goes back to the yellow NAOTA square',
-  /P\.setCfg\(\{ shape: "square", palette: "naota",/.test(projectText('dashboard/console.js')),
+  /P\.setCfg\(\{\s*shape: ['"]square['"],\s*palette: ['"]naota['"],/.test(projectText('dashboard/console.js'),
+  ),
 );
 check(
   'the Tasks page has no old orange star left',

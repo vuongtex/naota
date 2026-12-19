@@ -101,25 +101,25 @@ assert.match(
 );
 assert.match(
   consoleJs,
-  /CHAT_NODE_IDS = \["callBar", "chatArea"/,
+  /CHAT_NODE_IDS = \[['"]callBar['"], ['"]chatArea['"]/,
   'call bar follows the chat to the Chat page',
 );
-assert.ok(!/e\.code === "Space"/.test(appJs), 'Space no longer opens the mic');
+assert.ok(!/\.code === ['"]Space['"]/.test(appJs), 'Space no longer opens the mic');
 assert.match(
   appJs,
-  /if \(e\.code === "Escape"\) \{\s*\n[\s\S]{0,400}tatRanhTay\(\)/,
+  /if \(ev\.code === 'Escape'\) \{\s*\n[\s\S]{0,400}stopHandsFree\(\)/,
   'Esc still hangs up',
 );
-assert.match(appJs, /fetch\("\/voice\/call"\)/, 'mode comes from the call engine');
+assert.match(appJs, /fetch\('\/voice\/call'\)/, 'mode comes from the call engine');
 // Only a call's FIRST connection falls back to Basic; mid-call it retries and waits
 // (test_voice_focus_app.js runs both cases).
 assert.match(
   appJs,
-  /if \(handsFree && !readySeen\) return _cuocGoiDaNoi \? noiLaiHong\(wakeText, lanThu\) : chuyenSangCoBan\(\);/,
+  /if \(talkMode && !sawReady\)\s*return callConnected \? reconnectBroken\(wakePhrase, tryNo\) : fallBackToStandard\(\);/,
   'Live that cannot start falls back to Basic only before the call has connected',
 );
-assert.match(appJs, /voice.muted = _callMuted/, 'mute stops the basic path from reopening the mic');
-assert.match(appJs, /capNhatThanhGoi\(\);\s*\n\}/, 'orb updates also update the call bar');
+assert.match(appJs, /voice\.muted = callMicMuted/, 'mute stops the basic path from reopening the mic');
+assert.match(appJs, /refreshCallBar\(\);\s*\n\}/, 'orb updates also update the call bar');
 
 const viDictionary = JSON.parse(readRepo('dashboard/i18n/vi.json'));
 const enDictionary = JSON.parse(readRepo('dashboard/i18n/en.json'));

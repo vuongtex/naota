@@ -37,7 +37,7 @@ const firstMatch = (text, pattern) => (text.match(pattern) || [''])[0];
 const zIndexOf = (rule) => Number((rule.match(/z-index:(\d+)/) || [])[1]);
 
 // Narrow-screen CSS block. Everything below must apply to phones only, never to desktop.
-const phoneCss = firstMatch(consoleSource, /@media \(max-width:860px\)\{[\s\S]*?\n    \}`/);
+const phoneCss = firstMatch(consoleSource, /@media \(max-width:860px\)\{[\s\S]*?\}\s*\}`/);
 check('narrow-screen CSS block of the Chat page found', phoneCss.length > 200);
 
 // ---- Backdrop
@@ -64,21 +64,21 @@ check(
 // on a phone). Search that helper, and also require that both pages go through it.
 const sharedHelper = firstMatch(
   consoleSource,
-  /function _neoCotTrai\(page, sideEl, slot\)[\s\S]*?\n  \}/,
+  /function _neoCotTrai\(page, sideNode, spot\)[\s\S]*?\n\t\}/,
 );
 check('shared helper _neoCotTrai found', sharedHelper.length > 200);
 // A pseudo-element is not its own node, so the tap lands on .chatpage itself and the test must
 // be e.target === page. closest(".chatpage") would also fire for taps inside the drawer.
 check(
   'tap on the backdrop closes the drawer',
-  /page\.addEventListener\("click", \(e\) => \{ if \(e\.target === page\) dong\(\); \}\)/.test(
+  /page\.addEventListener\('click', \(ev\) => \{\s*if \(ev\.target === page\) dong\(\);\s*\}\)/.test(
     sharedHelper,
   ),
   sharedHelper,
 );
 check(
   'closing only happens on a narrow screen',
-  /const dong = \(\) => \{ if \(hep\(\)\) page\.classList\.remove\("side-open"\); \}/.test(
+  /const dong = \(\) => \{\s*if \(hep\(\)\) page\.classList\.remove\('side-open'\);\s*\}/.test(
     sharedHelper,
   ),
   sharedHelper,
@@ -91,27 +91,27 @@ check(
 // ---- Opening a file closes the drawer
 // Hooked into _borrowNoteEditor because every way of opening a file passes through it (tree
 // click, [[wikilink]], pinned file chip). Hooking each handler would miss some.
-const borrowEditor = firstMatch(consoleSource, /function _borrowNoteEditor\(into\)[\s\S]*?\n  \}/);
+const borrowEditor = firstMatch(consoleSource, /function _borrowNoteEditor\(dest\)[\s\S]*?\n\t\}/);
 check('_borrowNoteEditor found', borrowEditor.length > 100);
 check(
   'opening a file on a narrow screen closes the drawer',
-  /remove\("side-open"\)/.test(borrowEditor),
+  /remove\('side-open'\)/.test(borrowEditor),
   borrowEditor,
 );
 check(
   'that close is limited to narrow screens',
-  /matchMedia\("\(max-width: 860px\)"\)\.matches/.test(borrowEditor),
+  /matchMedia\('\(max-width: 860px\)'\)\.matches/.test(borrowEditor),
   borrowEditor,
 );
 check(
   '#chatPage is looked up in the DOM, not taken from a renderChat local',
-  /getElementById\("chatPage"\)/.test(borrowEditor),
+  /getElementById\('chatPage'\)/.test(borrowEditor),
   borrowEditor,
 );
 // The Files page borrows the same editor and has no #chatPage, so the lookup must be guarded.
 check(
   'missing #chatPage (Files page) is skipped without throwing',
-  /const _cp = document\.getElementById\("chatPage"\);\s*\n\s*if \(_cp &&/.test(borrowEditor),
+  /const _cp = document\.getElementById\('chatPage'\);\s*\n\s*if \(_cp &&/.test(borrowEditor),
   borrowEditor,
 );
 
@@ -119,19 +119,19 @@ check(
 // They remain correct in other situations; they were just not enough on their own.
 check(
   'tap on the chat still closes',
-  /if \(slot\) slot\.addEventListener\("click", dong\)/.test(sharedHelper),
+  /if \(spot\) spot\.addEventListener\('click', dong\)/.test(sharedHelper),
   sharedHelper,
 );
 check(
   'picking a conversation in the drawer still closes',
-  /closest\("\.cside-item"\)\) dong\(\)/.test(sharedHelper),
+  /closest\('\.cside-item'\)\) dong\(\)/.test(sharedHelper),
   sharedHelper,
 );
 // The title-bar button on the Chat page is bound directly to the shared toggle.
 check(
   'toggle button still toggles on a narrow screen',
-  /if \(hep\(\)\) \{ page\.classList\.toggle\("side-open"\); return; \}/.test(sharedHelper) &&
-    /querySelector\("\.cp-side-toggle"\)\.onclick = _neoCotTrai\(page, sideEl, slot\)/.test(
+  /if \(hep\(\)\) \{\s*page\.classList\.toggle\('side-open'\);\s*return;\s*\}/.test(sharedHelper) &&
+    /querySelector\('\.cp-side-toggle'\)\.onclick = _neoCotTrai\(page, sideNode, spot\)/.test(
       consoleSource,
     ),
 );

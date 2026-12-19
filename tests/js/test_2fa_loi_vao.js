@@ -58,7 +58,7 @@ check(
 // just embedded and gets its action from that loop. Called later, the button shows up but
 // does nothing, the quietest kind of breakage.
 const renderCallAt = consoleJs.indexOf('await renderTfaRow()');
-const wiringLoopAt = consoleJs.indexOf('el.querySelectorAll("[data-settings-go]")');
+const wiringLoopAt = consoleJs.search(/\w+\.querySelectorAll\(['"]\[data-settings-go\]['"]\)/);
 check('renderSettings có gọi renderTfaRow', renderCallAt > 0);
 check(
   'CANARY: lời gọi đứng trước vòng nối [data-settings-go], không thì nút bấm không chạy',
@@ -88,7 +88,7 @@ for (const marker of setupFlowMarkers) {
     !statusRowSource.includes(marker),
   );
 }
-check('chỉ đọc trạng thái qua /auth/status', /fetch\("\/auth\/status"\)/.test(statusRowSource));
+check('chỉ đọc trạng thái qua /auth/status', /fetch\(['"]\/auth\/status['"]\)/.test(statusRowSource));
 // With no password yet there is nothing to stack a second factor on: say what comes first
 // instead of offering a dead button.
 check('chưa có mật khẩu thì nhắc đặt mật khẩu trước', /needs_setup/.test(statusRowSource));

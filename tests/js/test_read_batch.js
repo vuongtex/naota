@@ -294,16 +294,16 @@ function checkWiring() {
   const gopSource = readRepo('dashboard/fetch-gop.js');
   check(
     'the batch post itself never drops the page copies',
-    /NO_CHANGE_POSTS = [^\n]*\|batch\)/.test(gopSource) && /gocThat\("\/batch"/.test(gopSource),
+    /NO_CHANGE_POSTS =\s*[^\n]*\|batch\)/.test(gopSource) && /realFetch\('\/batch'/.test(gopSource),
   );
   check(
     'fetch-gop opens the boot moment while it loads',
-    /api\.visit\("boot"\);\s*\n\}\)\(\);\s*$/.test(gopSource),
+    /api\.visit\('boot'\);\s*\n\}\)\(\);\s*$/.test(gopSource),
   );
-  check('every page draw is a moment', /api\.visit\("page:" \+ page\);/.test(gopSource));
+  check('every page draw is a moment', /api\.visit\('page:' \+ page\);/.test(gopSource));
   check(
     'every chat switch is a moment',
-    /window\.NaotaFetchGop\.visit\("chat", \{ sid: id \}\)/.test(readRepo('dashboard/app.js')),
+    /window\.NaotaFetchGop\.visit\('chat', \{ sid: sessId \}\)/.test(readRepo('dashboard/app.js')),
   );
   const longDashes = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
   for (const rel of ['dashboard/fetch-gop.js', 'tests/js/test_read_batch.js']) {

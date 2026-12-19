@@ -44,8 +44,8 @@ function cacheVersion(fileName) {
 // Without these labels the Usage panel would print bare provider ids.
 check(
   'the Usage panel label table knows Groq and Gemini',
-  /_PROV_LABEL = \{[^}]*groq: "Groq"/.test(appSource) &&
-    /_PROV_LABEL = \{[^}]*gemini: "Gemini"/.test(appSource),
+  /PROVIDER_NAMES = \{[^}]*groq: 'Groq'/.test(appSource) &&
+    /PROVIDER_NAMES = \{[^}]*gemini: 'Gemini'/.test(appSource),
 );
 
 // Part 1: a one-line header on a narrow screen.
@@ -63,13 +63,13 @@ check('the header has no static title left to truncate', !/cp-title/.test(consol
 // The label can only be hidden because it sits in a <span>; bare text could not hide alone.
 check(
   'CANARY: the minimise label sits in a <span> so it can be hidden',
-  /<span(?:\s+data-i18n="cs\.cp_min")?>[^<]*cs\.cp_min"[^<]*<\/span>/.test(consoleSource) &&
+  /<span(?:\s+data-i18n="cs\.cp_min")?>[^<]*cs\.cp_min['"][^<]*<\/span>/.test(consoleSource) &&
     vietnamese['cs.cp_min'] === 'Thu nhỏ',
 );
 // With the text hidden a screen reader needs another label for the button.
 check(
   'the button keeps a screen-reader label while its text is hidden',
-  /id="cpMinBtn"[\s\S]{0,200}aria-label="'\s*\+\s*esc\(window\.t\("cs\.cp_min_title"\)\)/.test(
+  /id="cpMinBtn"[\s\S]{0,200}aria-label="'\s*\+\s*esc\(window\.t\(['"]cs\.cp_min_title['"]\)\)/.test(
     consoleSource,
   ) && (vietnamese['cs.cp_min_title'] || '').includes('Thu nhỏ'),
 );

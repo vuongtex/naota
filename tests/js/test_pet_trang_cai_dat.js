@@ -110,7 +110,7 @@ function functionBody(source, header) {
 
 const renderBody = functionBody(
   readDashboard('console.js'),
-  'function renderPetCard(host, tuMayChu) {',
+  'function renderPetCard(host, fromServer) {',
 );
 check(
   'renderPetCard can be cut out of console.js',
@@ -136,7 +136,7 @@ let renderError = null;
 try {
   const render = new Function(
     'host',
-    'tuMayChu',
+    'fromServer',
     'window',
     't',
     'esc',

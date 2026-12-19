@@ -18,7 +18,7 @@ function check(label, passed, detail) {
 
 check(
   'thanh model báo cho trang biết khi pin của Naota Core đổi',
-  pickerSource.includes('"naota:core-model"') && pickerSource.includes('coreChanged()'),
+  pickerSource.includes("'naota:core-model'") && pickerSource.includes('announceCoreChange()'),
   '',
 );
 

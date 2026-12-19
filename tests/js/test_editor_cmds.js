@@ -228,12 +228,12 @@ const cmdsSource = fs.readFileSync(path.join(__dirname, '../../dashboard/editor-
 // Cách sửa: keyup bỏ qua phím điều hướng, và chỉ lọc lại khi chữ thật sự thay đổi.
 check(
   'CANARY: keyup bỏ qua phím điều hướng lúc menu mở',
-  /PHIM_DIEU_HUONG\s*=\s*\{[^}]*ArrowDown[^}]*ArrowUp/.test(cmdsSource) &&
-    /if \(pop && PHIM_DIEU_HUONG\[e\.key\]\) return;/.test(cmdsSource),
+  /MENU_KEYS\s*=\s*\{[^}]*ArrowDown[^}]*ArrowUp/.test(cmdsSource) &&
+    /if \(popup && MENU_KEYS\[ev\.key\]\) return;/.test(cmdsSource),
 );
 check(
   'CANARY: vệt chọn chỉ về đầu khi chữ lọc đổi',
-  /if \(q === mQuery\) return;/.test(cmdsSource),
+  /if \(typed === menu\.typed\) return;/.test(cmdsSource),
 );
 
 // Lỗi 2: chọn "Tiêu đề N" trên dòng trống không có tác dụng. Xoá "/" làm text node rỗng bị trình
@@ -241,14 +241,14 @@ check(
 // nhớ khối cha trước, rồi đặt caret lại vào node còn gắn trên trang.
 check(
   "CANARY: caret bám vào node còn sống sau khi xoá '/'",
-  /mNode\.isConnected/.test(cmdsSource) && /khoi && khoi\.isConnected/.test(cmdsSource),
+  /slashNode\.isConnected/.test(cmdsSource) && /parentBlock && parentBlock\.isConnected/.test(cmdsSource),
 );
-check('khối cha được nhớ trước khi xoá', /var khoi = mNode\.parentNode;/.test(cmdsSource));
+check('khối cha được nhớ trước khi xoá', /var parentBlock = slashNode\.parentNode;[\s\S]*?deleteContents\(\)/.test(cmdsSource));
 
 // Menu dài hơn khung, nên mục đang chọn phải được cuộn vào tầm nhìn.
 check(
   'mục đang chọn được cuộn vào tầm nhìn',
-  /scrollIntoView\(\{ block: "nearest" \}\)/.test(cmdsSource),
+  /scrollIntoView\(\{ block: 'nearest' \}\)/.test(cmdsSource),
 );
 
 if (failed.length) {

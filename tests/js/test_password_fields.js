@@ -141,10 +141,12 @@ check(
 const consoleSource = markupSources['console.js'];
 check(
   'console.js: SECRET_ATTRS gives masked text',
-  /const SECRET_ATTRS = 'type="text" data-secret /.test(consoleSource),
+  /const SECRET_ATTRS =\s*'type="text" data-secret /.test(consoleSource),
 );
 const revealToggles =
-  consoleSource.match(/dataset\.secret = v\.dataset\.secret === "shown" \? "" : "shown"/g) || [];
+  consoleSource.match(
+      /(\w+)\.dataset\.secret = \1\.dataset\.secret === (['"])shown\2 \? \2\2 : \2shown\2/g,
+    ) || [];
 check(
   'console.js: the eye button reveals via data-secret, not via type',
   revealToggles.length === 2,
@@ -154,7 +156,7 @@ check(
 // `.type = "text"` has no visible effect and leaves the owner copying dots (this happened with the
 // generated webhook secret in conversations.js).
 const revealsByType = dashboardFiles.filter((name) =>
-  /\b(n|v|inp|box)\.type = "text"/.test(readDashboard(name)),
+  /\b(n|v|inp|box|val|value|field|pane|count)\.type = ['"]text['"]/.test(readDashboard(name)),
 );
 check(
   'no code reveals a masked box by changing its type',

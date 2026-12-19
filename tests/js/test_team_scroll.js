@@ -180,35 +180,35 @@ const pictureLoaded = (area) => area.fire('load', { target: { tagName: 'IMG' } }
 // ----- How teams.js wires it up -----
 check(
   'Team attaches the shared scroll to its list with its selectors, anchor key and picture follow',
-  /S\.scroll = CS && msgsBox \? CS\.attach\(msgsBox, \{ buttonClass: "nt-new-msg tm-new-msg", msg: "\.tm-msg",\s*hold: "\.tm-hacts:hover, \.tm-rx:hover", key: "data-mid", followLoads: true \}\) : null;/.test(
+  /state\.scroll =\s*COLUMN_STATE && msgsEl\s*\? COLUMN_STATE\.attach\(msgsEl, \{\s*buttonClass: 'nt-new-msg tm-new-msg',\s*msg: '\.tm-msg',\s*hold: '\.tm-hacts:hover, \.tm-rx:hover',\s*key: 'data-mid',\s*followLoads: true,\s*\}\)\s*: null;/.test(
     teamsSrc,
   ),
 );
 check(
   'Team moves the jump button to the end of the list on every redraw',
-  /if \(S\.scroll\) \{ if \(box\.lastChild !== S\.scroll\.button\) box\.appendChild\(S\.scroll\.button\); S\.scroll\.update\(\); \}/.test(
+  /if \(state\.scroll\) \{\s*if \(boxEl\.lastChild !== state\.scroll\.button\) boxEl\.appendChild\(state\.scroll\.button\);\s*state\.scroll\.update\(\);\s*\}/.test(
     teamsSrc,
   ),
 );
 check(
   'Team: opening or sending jumps; any other redraw follows only at the end',
-  /if \(stick\) toLatest\(true\);\s*else if \(!S\.scroll \|\| S\.scroll\.stuck\(\)\) toLatest\(false\);/.test(
+  /if \(stickToBottom\) scrollToLatest\(true\);\s*else if \(!state\.scroll \|\| state\.scroll\.stuck\(\)\) scrollToLatest\(false\);/.test(
     teamsSrc,
-  ) && !/var atEnd = box\.scrollHeight - box\.scrollTop - box\.clientHeight < 80;/.test(teamsSrc),
+  ) && !/var isAtEnd = boxEl\.scrollHeight - boxEl\.scrollTop - boxEl\.clientHeight < 80;/.test(teamsSrc),
 );
 check(
   'Team: a new message while reading higher up turns the button into New messages',
-  /if \(i < 0 && S\.scroll && !S\.scroll\.stuck\(\)\) toLatest\(false\);/.test(teamsSrc),
+  /if \(idx < 0 && state\.scroll && !state\.scroll\.stuck\(\)\) scrollToLatest\(false\);/.test(teamsSrc),
 );
 check(
   'Team: loading older messages keeps the reading position',
-  /if \(older && S\.scroll\) S\.scroll\.keep\(function \(\) \{ drawMsgs\(false\); \}\);/.test(
+  /if \(olderList && state\.scroll\)\s*state\.scroll\.keep\(function \(\) \{\s*renderMessages\(false\);\s*\}\);/.test(
     teamsSrc,
   ),
 );
 check(
   'Team: rendering again detaches the previous scroll listeners',
-  /if \(S && S\.scroll\) S\.scroll\.detach\(\);/.test(teamsSrc),
+  /if \(state && state\.scroll\) state\.scroll\.detach\(\);/.test(teamsSrc),
 );
 check(
   "CSS: the Team jump button is styled like the main chat's",

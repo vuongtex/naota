@@ -73,7 +73,7 @@ check('style.css styles .install-app-btn', styleCss.indexOf('.install-app-btn') 
 
 // app.js has to follow the Chromium install flow step by step.
 const appContains = (snippet) => appJs.indexOf(snippet) !== -1;
-check('listens for beforeinstallprompt', appContains('addEventListener("beforeinstallprompt"'));
+check('listens for beforeinstallprompt', appContains("addEventListener('beforeinstallprompt'"));
 check(
   'suppresses the automatic mini-infobar (preventDefault)',
   /beforeinstallprompt[\s\S]{0,200}preventDefault\(\)/.test(appJs),
@@ -83,7 +83,7 @@ check(
   'no button when already running as an app (display-mode: standalone)',
   appContains('display-mode: standalone'),
 );
-check('button hides after install (appinstalled)', appContains('addEventListener("appinstalled"'));
+check('button hides after install (appinstalled)', appContains("addEventListener('appinstalled'"));
 
 // Changing the manifest needs a new ?v= so browsers drop the cached copy.
 const manifestVersionMatch = indexHtml.match(/manifest\.json\?v=(\d+)/) || [];

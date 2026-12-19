@@ -97,7 +97,7 @@ check(
 // loại nào có nhãn gì. Lệch nhau thì tab dẫn sang kho với một loại không có, và không báo gì.
 const consoleSource = readDashboard('console.js');
 const storeKindBlock = (consoleSource.match(/const LOAI_KHO = \{([\s\S]*?)\};/) || [])[1] || '';
-const kindsFromConsole = Array.from(storeKindBlock.matchAll(/:\s*"([a-z]+)"/g), (hit) => hit[1]);
+const kindsFromConsole = Array.from(storeKindBlock.matchAll(/:\s*['"]([a-z]+)['"]/g), (hit) => hit[1]);
 const packsKnows = (kind) => Object.prototype.hasOwnProperty.call(packs.LOAI, kind);
 
 // Ba trang chứ không phải năm: Trợ lý và Quy trình đã nhập vào trang Cộng sự, trang này có nút

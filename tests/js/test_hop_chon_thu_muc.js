@@ -372,8 +372,8 @@ function sourceStaysWithinConventions() {
   check(
     'only the two existing /browse routes, no third endpoint',
     (code.match(/fetch\(/g) || []).length === 2 &&
-      /fetch\("\/browse\?/.test(code) &&
-      /fetch\("\/browse\/starts\?/.test(code),
+      /fetch\(\s*'\/browse\?/.test(code) &&
+      /fetch\(\s*'\/browse\/starts\?/.test(code),
   );
   check(
     'reuses the .folder-modal/.fm-* classes from style.css',

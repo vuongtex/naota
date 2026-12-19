@@ -83,19 +83,19 @@ check(
 // teams.js is wired to the shared helper and the old rule is gone.
 check(
   'the Team onKey handler sends only when the shared helper agrees',
-  /A && A\.enterSends\(e, S\.composing && S\.composing\(\)\)\) \{\s*e\.preventDefault\(\);\s*send\(\);/.test(
+  /acts &&\s*acts\.enterSends\(ev, state\.composing && state\.composing\(\)\)\s*\) \{\s*ev\.preventDefault\(\);\s*sendFn\(\);/.test(
     teamsSource,
   ),
 );
 check(
   'the Team page tracks IME composition on its root',
-  /S\.composing = AC && AC\.trackComposition \? AC\.trackComposition\(el\) : null;/.test(
+  /state\.composing =\s*attachCtl && attachCtl\.trackComposition \? attachCtl\.trackComposition\(node\) : null;/.test(
     teamsSource,
   ),
 );
 check(
   'the old Team rule that sent on Enter everywhere is gone',
-  !/contains\("tm-input"\) && e\.key === "Enter" && !e\.shiftKey && !e\.isComposing/.test(
+  !/contains\('tm-input'\) && ev\.key === 'Enter' && !ev\.shiftKey && !ev\.isComposing/.test(
     teamsSource,
   ),
 );

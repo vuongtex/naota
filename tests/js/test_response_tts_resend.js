@@ -31,23 +31,23 @@ function check(label, passed) {
 }
 
 // Locate the "response" branch: from its own else-if to the "error" branch that follows it.
-const branchStart = appSource.indexOf('else if (data.type === "response")');
+const branchStart = appSource.indexOf("else if (pkt.type === 'response')");
 check('the data.type === "response" branch was found', branchStart !== -1);
-const branchEnd = appSource.indexOf('else if (data.type === "error")', branchStart);
+const branchEnd = appSource.indexOf("else if (pkt.type === 'error')", branchStart);
 check('its end (the next "error" branch) was found', branchEnd !== -1 && branchEnd > branchStart);
 const responseBranch = appSource.slice(branchStart, branchEnd);
 
 // Rule 2 above: data.tts === false turns the TTS block off, as in the "stream" branch.
 check(
   'CANARY: the TTS block of the response branch is gated on data.tts !== false',
-  /voice\.ttsEnabled\s*&&\s*t\s*&&\s*data\.tts\s*!==\s*false/.test(responseBranch),
+  /voice\.ttsEnabled\s*&&\s*run\s*&&\s*pkt\.tts\s*!==\s*false/.test(responseBranch),
 );
 
 // Rule 1 above. The pattern matches `if (!t.spoke && finalText) ... voice.speak(finalText) ...
 // t.spoke = true` whether the body is braced or chained with &&; all that matters is that the
 // flag is set AFTER the call within that one statement.
 const fallbackSpeak =
-  /if\s*\(!t\.spoke\s*&&\s*finalText\)\s*\{?\s*voice\.speak\(finalText\);[^\n]*?t\.spoke\s*=\s*true;/;
+  /if\s*\(!run\.spoke\s*&&\s*answerText\)\s*\{?\s*voice\.speak\(answerText\);\s*run\.spoke\s*=\s*true;/;
 check(
   'CANARY: the fallback voice.speak(finalText) sets t.spoke = true in the same statement',
   fallbackSpeak.test(responseBranch),

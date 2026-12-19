@@ -626,8 +626,8 @@ const rendererSource = fs.readFileSync(
 );
 check(
   'math: KaTeX js and css pinned by SRI hash',
-  /css\.integrity = KX_SRI\.css/.test(rendererSource) &&
-    /s\.integrity = KX_SRI\.js/.test(rendererSource) &&
+  /integrity: KATEX_HASHES\.css/.test(rendererSource) &&
+    /integrity: KATEX_HASHES\.js/.test(rendererSource) &&
     countOf(rendererSource, /sha384-[A-Za-z0-9+\/=]{64}/g) === 2,
 );
 

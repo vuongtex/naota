@@ -33,7 +33,7 @@ function check(label, passed) {
 // The body of an indented function, from right after its opening line to its closing brace.
 function bodyAfter(openingLine) {
   const afterOpening = usageSource.split(openingLine)[1] || '';
-  return afterOpening.split('\n  }')[0];
+  return afterOpening.split('\n\t}')[0];
 }
 
 // Every render() check looks inside render() only.
@@ -42,24 +42,25 @@ check('render() was found', renderBody.length > 0);
 
 // 1. Draw now, scan later.
 check(
-  'CANARY: render() draws from the current index (load(false))',
-  /\bload\(false\)/.test(renderBody),
+  'CANARY: render() draws from the current index (fetchAndPaint(false))',
+  /\bfetchAndPaint\(false\)/.test(renderBody),
 );
 check(
-  'CANARY: render() no longer waits for a scan (load(true))',
-  !/\bload\(true\)/.test(renderBody),
+  'CANARY: render() no longer waits for a scan (fetchAndPaint(true))',
+  !/\bfetchAndPaint\(true\)/.test(renderBody),
 );
-check('CANARY: a background scan is started', /quetNen\(/.test(renderBody));
+check('CANARY: a background scan is started', /scanInBackground\(/.test(renderBody));
 
 // 2. The background scan behaves.
-const scanBody = bodyAfter('function quetNen(el) {');
+const scanBody = bodyAfter('function scanInBackground(el) {');
 check('the background scan has its own function', scanBody.length > 0);
-check('CANARY: it goes through /usage/refresh', /fetch\("\/usage\/refresh"/.test(scanBody));
+check('CANARY: it goes through /usage/refresh', /fetch\('\/usage\/refresh'/.test(scanBody));
 check(
   'CANARY: it does not draw over a page the user has left',
-  /el\.isConnected/.test(scanBody) && /state\.el !== el/.test(scanBody),
+  /const stillHere = el\.isConnected && view\.root === el;/.test(scanBody) &&
+    /if \(stillHere && /.test(scanBody),
 );
-check('CANARY: nothing changed means no redraw', /_co_thay_doi\(/.test(scanBody));
+check('CANARY: nothing changed means no redraw', /scanChangedAnything\(/.test(scanBody));
 const changeSignals = [/claude_files/, /codex_files/, /api_events/, /quet_lai/];
 check(
   'the change test looks at all three sources and the rescan flag',
@@ -70,8 +71,8 @@ check(
 // argument were dropped the server would default to refresh=1 and the page would wait again,
 // a regression nobody would notice.
 check(
-  'CANARY: load() sends an explicit refresh value to the server',
-  /&refresh=" \+ \(doRefresh \? 1 : 0\)/.test(usageSource),
+  'CANARY: fetchAndPaint() sends an explicit refresh value to the server',
+  /'&refresh=' \+\s*\(rescan \? 1 : 0\)/.test(usageSource),
 );
 
 console.log('');

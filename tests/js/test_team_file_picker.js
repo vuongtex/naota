@@ -134,22 +134,22 @@ zipPicker.fire('cancel');
 // chọn file đều gọi qua nó.
 check(
   'teams.js creates an <input> in exactly one place',
-  (teamsSource.match(/createElement\("input"\)/g) || []).length === 1,
+  (teamsSource.match(/createElement\('input'\)/g) || []).length === 1,
 );
 const callerPatterns = [
   [
     'chat attachments go through pickFiles',
-    /d\.plusAttach\) \{ setPlus\(false\); return pickFiles\(attachFiles\); \}/,
+    /data\.plusAttach\) \{\s*setPlusMenu\(false\);\s*return pickFiles\(addAttachments\);\s*\}/,
   ],
   [
     'adding team documents goes through pickFiles',
-    /d\.infoAddFile\) return pickFiles\(addTeamFiles\)/,
+    /data\.infoAddFile\) return pickFiles\(uploadTeamDocs\)/,
   ],
   [
     'documents in the create dialog go through pickFiles',
-    /tmp-doc-upload"\)\) return pickFiles\(pickUploadDocs\)/,
+    /tmp-doc-upload'\)\) return pickFiles\(pickerUploadDocs\)/,
   ],
-  ['team import goes through pickFiles', /pickFiles\(function \(files\) \{\s*var f = files\[0\];/],
+  ['team import goes through pickFiles', /pickFiles\(function \(fileList\) \{\s*var fileObj = fileList\[0\];/],
 ];
 for (const [label, pattern] of callerPatterns) {
   check(label, pattern.test(teamsSource));

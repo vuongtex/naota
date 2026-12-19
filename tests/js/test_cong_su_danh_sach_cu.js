@@ -25,10 +25,11 @@ function check(label, passed, detail) {
   if (!passed) failed.push(label);
 }
 
-const loaderStart = workspaceSource.indexOf('  async function taiDanhSach() {');
+// fetchLists plus refreshSideState, the helper it calls to start the side requests.
+const loaderStart = workspaceSource.indexOf('\tasync function fetchLists() {');
 const loaderSource = workspaceSource.slice(
   loaderStart,
-  workspaceSource.indexOf('\n  }\n', loaderStart) + 4,
+  workspaceSource.indexOf('\n\t}\n', loaderStart) + 4,
 );
 check(
   'taiDanhSach found in workspace.js',
@@ -42,18 +43,18 @@ const notNeeded = () => Promise.resolve(false);
 function createPage() {
   const pending = [];
   const page = {
-    S: { agents: [], workflows: [] },
-    daTai: false,
-    lanDung: 1,
+    view: { agents: [], workflows: [] },
+    listLoaded: false,
+    mountCount: 1,
     currentBrain: 'brain',
-    brain() {
+    brainKey() {
       return page.currentBrain;
     },
-    sapXep: (list) => list,
-    api: (url) => new Promise((resolve) => pending.push({ url, resolve })),
+    sortByRecent: (list) => list,
+    getJson: (url) => new Promise((resolve) => pending.push({ url, resolve })),
     pending,
-    active: false,
-    veDanhSach() {},
+    pageShown: false,
+    drawList() {},
     // After the list arrives taiDanhSach also fetches resonance state, job counts and unread
     // counts per partner. None of that affects the ordering this test is about.
     loadResonance: notNeeded,
@@ -61,7 +62,7 @@ function createPage() {
     loadUnread: notNeeded,
   };
   vm.createContext(page);
-  vm.runInContext(loaderSource + '\nglobalThis.taiDanhSach = taiDanhSach;', page);
+  vm.runInContext(loaderSource + '\nglobalThis.fetchLists = fetchLists;', page);
   return page;
 }
 
@@ -78,10 +79,10 @@ function answer(page, urlPart, agents) {
 (async () => {
   // The default-brain request answers AFTER the real-brain request.
   const racePage = createPage();
-  const staleLoad = racePage.taiDanhSach(); // first build, default brain
-  racePage.lanDung = 2;
+  const staleLoad = racePage.fetchLists(); // first build, default brain
+  racePage.mountCount = 2;
   racePage.currentBrain = 'path:D:/brains/My Second Brain';
-  const freshLoad = racePage.taiDanhSach(); // second build, real brain
+  const freshLoad = racePage.fetchLists(); // second build, real brain
   answer(racePage, 'Bullet', [{ slug: 'thu-ky', name: 'Thư ký' }]);
   const freshResult = await freshLoad;
   answer(racePage, 'brain=brain', []); // the stale one arrives late and empty
@@ -89,23 +90,23 @@ function answer(page, urlPart, agents) {
   check('the fresh request stores the real list', freshResult === true, freshResult);
   check(
     'the late stale request is dropped instead of emptying the list',
-    staleResult === false && racePage.S.agents.length === 1,
-    JSON.stringify(racePage.S.agents),
+    staleResult === false && racePage.view.agents.length === 1,
+    JSON.stringify(racePage.view.agents),
   );
 
   // The brain changes with no rebuild: the old brain's result must still be ignored.
   const switchPage = createPage();
-  const switchLoad = switchPage.taiDanhSach();
+  const switchLoad = switchPage.fetchLists();
   switchPage.currentBrain = 'path:D:/brains/Khac';
   answer(switchPage, 'brain=brain', []);
   check(
     'a result for a brain no longer selected is ignored',
-    (await switchLoad) === false && switchPage.daTai === false,
+    (await switchLoad) === false && switchPage.listLoaded === false,
   );
 
   // A server error must surface as an error, not pass for an empty list.
   const errorPage = createPage();
-  const errorLoad = errorPage.taiDanhSach();
+  const errorLoad = errorPage.fetchLists();
   for (const call of errorPage.pending) {
     const isAgents = call.url.indexOf('/agents') === 0;
     call.resolve(isAgents ? { error: 'Không đọc được thư mục' } : { workflows: [] });
@@ -121,19 +122,19 @@ function answer(page, urlPart, agents) {
     !!thrown && /Không đọc được/.test(String(thrown.message)),
     String(thrown),
   );
-  check('an error reply does not mark the list as loaded', errorPage.daTai === false);
+  check('an error reply does not mark the list as loaded', errorPage.listLoaded === false);
 
   // What the callers in workspace.js must do with that result.
-  check('every render bumps lanDung', /opening\+\+; lanDung\+\+;/.test(workspaceSource));
+  check('every render bumps lanDung', /openTicket\+\+;\s*mountCount\+\+;/.test(workspaceSource));
   check(
     'the render-time caller ignores a stale result',
-    /taiDanhSach\(\)\.then\(function \(moi\) \{ if \(moi === false \|\| lanNay !== lanDung\) return;/.test(
+    /fetchLists\(\)\s*\.then\(function \(fresh\) \{\s*if \(fresh === false \|\| mountNow !== mountCount\) return;/.test(
       workspaceSource,
     ),
   );
   check(
     "a stale request's error does not paint over the new page",
-    /\.catch\(function \(\) \{ if \(lanNay !== lanDung\) return;/.test(workspaceSource),
+    /\.catch\(function \(\) \{\s*if \(mountNow !== mountCount\) return;/.test(workspaceSource),
   );
 
   if (failed.length) {

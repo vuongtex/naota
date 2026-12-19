@@ -48,7 +48,7 @@ check(
 );
 check(
   'mobile-chat.js still measures --app-h',
-  mobileChat.includes('rootStyle.setProperty("--app-h"'),
+  mobileChat.includes("rootStyle.setProperty('--app-h'"),
 );
 
 if (failureCount) {

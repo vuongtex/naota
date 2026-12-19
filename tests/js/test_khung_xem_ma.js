@@ -112,7 +112,7 @@ check(
   'the hint under the panel shows only while viewing code',
   /\.nt-artpanel\.nt-ap-oncode \.nt-ap-foot \{[^}]*display:\s*block/.test(styleCss) &&
     /\.nt-ap-foot \{[^}]*display:\s*none/.test(styleCss) &&
-    /classList\.toggle\("nt-ap-oncode"/.test(renderJs),
+    /classList\.toggle\('nt-ap-oncode', onCode\)/.test(renderJs),
 );
 for (const key of ['crender.ap_edit_hint', 'crender.art_lines_n']) {
   check('key ' + key + ' exists in both vi and en', !!viDictionary[key] && !!enDictionary[key]);
@@ -121,41 +121,42 @@ for (const key of ['crender.ap_edit_hint', 'crender.art_lines_n']) {
 // ---------- 2b. code is EDITABLE inside the panel (bug: "opened the file, nowhere to edit") ----------
 check(
   'the code block in the panel is contenteditable',
-  /setAttribute\("contenteditable", "plaintext-only"\)/.test(renderJs),
+  /setAttribute\('contenteditable', 'plaintext-only'\)/.test(renderJs),
 );
 check(
   'edits are read back through textContent (split highlight spans do not matter)',
-  /art\.code = pre\.textContent/.test(renderJs),
+  /item\.code = codeEl\.textContent/.test(renderJs),
 );
 check(
   'the panel works on a COPY, the registry is untouched (original message and later opens stay)',
-  /curArt = \{ type: art\.type, lang: art\.lang, code: art\.code \};/.test(renderJs),
+  /shownArtifact = \{ type: item\.type, lang: item\.lang, code: item\.code \};/.test(renderJs),
 );
 check(
   'Copy and Download read curArt.code, so they take the edited version',
-  /copyText\(curArt\.code, t\)/.test(renderJs) && /downloadArt\(curArt\)/.test(renderJs),
+  /copyWithTick\(shownArtifact\.code, control\)/.test(renderJs) &&
+    /saveArtifact\(shownArtifact\)/.test(renderJs),
 );
 
 // ---------- 3. clicking outside closes it ----------
 check(
   'a click on the OVERLAY (not the box) closes it',
-  /if \(e\.target === panel\) \{ closePanel\(\); return; \}/.test(renderJs),
+  /if \(event\.target === viewer\) return hideViewer\(\);/.test(renderJs),
 );
 check(
   'Esc still closes it as before',
-  /e\.key === "Escape" && panel && panel\.classList\.contains\("open"\)/.test(renderJs),
+  /event\.key !== 'Escape' \|\| !viewer \|\| !viewer\.classList\.contains\('open'\)\) return;\s*event\.stopPropagation\(\);\s*hideViewer\(\);/.test(renderJs),
 );
 check(
   'opening moves focus into the box (Tab does not wander onto the covered page)',
-  /querySelector\("\.nt-ap-close"\)[\s\S]{0,60}\.focus\(\)/.test(renderJs),
+  /querySelector\('\.nt-ap-close'\)[\s\S]{0,60}\.focus\(\)/.test(renderJs),
 );
 
 // The Copy button became an SVG icon whose textContent is empty: restoring it from textContent would
 // leave a blank button after one second, with nothing to click.
 check(
   'the Copy button is restored through innerHTML, not textContent',
-  /var o = btn\.innerHTML;[\s\S]{0,140}btn\.innerHTML = o;/.test(renderJs) &&
-    !/btn\.textContent = o;/.test(renderJs),
+  /var before = button\.innerHTML;[\s\S]{0,140}button\.innerHTML = before;/.test(renderJs) &&
+    !/button\.textContent = before;\s*\}, 1000\)/.test(renderJs),
 );
 
 if (failed.length) {

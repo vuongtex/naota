@@ -31,36 +31,36 @@ function check(label, passed, detail) {
 
 // Source of one two-space-indented function in teams.js.
 function teamsFunction(name) {
-  const start = teamsJs.indexOf('  function ' + name + '(');
-  return teamsJs.slice(start, teamsJs.indexOf('\n  }\n', start) + 4);
+  const start = teamsJs.indexOf('\tfunction ' + name + '(');
+  return teamsJs.slice(start, teamsJs.indexOf('\n\t}\n', start) + 4);
 }
 
 // ---------- (a) reveal without yanking the reader ----------
-const revealSource = teamsFunction('nextReveal');
+const revealSource = teamsFunction('nextRevealStep');
 check(
   '(a) nextReveal checks whether the reader is at the end (chat-scroll.js) before revealing',
-  /var atEnd = !S\.scroll \|\| S\.scroll\.stuck\(\);/.test(revealSource) &&
-    revealSource.indexOf('var atEnd') < revealSource.indexOf('applyReveal(msgs)'),
+  /var isAtEnd = !state\.scroll \|\| state\.scroll\.stuck\(\);/.test(revealSource) &&
+    revealSource.indexOf('var isAtEnd') < revealSource.indexOf('runReveal(msgList)'),
 );
 check(
   '(a) and scrolls only in that case',
-  /if \(atEnd\) toLatest\(false\);/.test(revealSource) &&
-    !/msgs\.scrollTop = msgs\.scrollHeight;/.test(revealSource),
+  /if \(isAtEnd\) scrollToLatest\(false\);/.test(revealSource) &&
+    !/msgList\.scrollTop = msgList\.scrollHeight;/.test(revealSource),
 );
 
 // ---------- (b) uploads ----------
-const uploadSource = teamsFunction('upload');
+const uploadSource = teamsFunction('uploadFn');
 check(
   '(b) Team uploads go through the shared NaotaUpload.send (progress + stall watch)',
-  /U\.send\(fd, function \(loaded, total\)/.test(uploadSource),
+  /UPLOAD\.send\(formData, function \(wasLoaded, totalVal\)/.test(uploadSource),
 );
 check(
   "(b) a stall or a dropped connection is retried; the server's silence is not",
-  /\(kind === "stall" \|\| kind === "net"\) && tries < U\.RETRIES/.test(uploadSource),
+  /\(kindName === 'stall' \|\| kindName === 'net'\) && attempts < UPLOAD\.RETRIES/.test(uploadSource),
 );
 check(
   '(b) progress updates the chip in place (no composer redraw stealing input focus)',
-  /drawAttStatus\(a\);/.test(uploadSource) && !/drawComposer\(\)/.test(uploadSource),
+  /renderAttachStatus\(item\);/.test(uploadSource) && !/renderComposer\(\)/.test(uploadSource),
 );
 const messageFor = (kind, extra) =>
   teams.uploadError(Object.assign(new Error(kind), { kind }, extra || {}));
@@ -74,13 +74,15 @@ check(
 );
 check(
   '(b) a failed chip keeps its File and offers Retry',
-  /file: f \};/.test(teamsJs) &&
-    /data-att-retry="' \+ i \+ '"/.test(teamsJs) &&
-    /if \(ra && ra\.file && !ra\.busy\) \{ startUpload\(ra\); drawComposer\(\); \}/.test(teamsJs),
+  /file: fileObj,\s*\};/.test(teamsJs) &&
+    /data-att-retry="' \+\s*idx \+\s*'"/.test(teamsJs) &&
+    /if \(reactAgents && reactAgents\.file && !reactAgents\.busy\) \{\s*beginUpload\(reactAgents\);\s*renderComposer\(\);\s*\}/.test(
+      teamsJs,
+    ),
 );
 check(
   '(b) Send with a failed file says so instead of silently dropping it',
-  /if \(S\.atts\.some\(function \(a\) \{ return a\.err; \}\)\) \{ setNote\(tw\("app\.att_failed_send"\)\); return; \}/.test(
+  /if \(\s*state\.atts\.some\(function \(item\) \{\s*return item\.err;\s*\}\)\s*\) \{\s*showNote\(tr\('app\.att_failed_send'\)\);\s*return;\s*\}/.test(
     teamsJs,
   ),
 );
@@ -142,17 +144,17 @@ check(
 );
 check(
   '(c) Team registers its root, unregisters on leave, and sends the press as a reply quoting that message',
-  /S\.uncard = JC\.onSend\(el, function \(text, btn\) \{ sendCardReply\(btn, text\); \}\);/.test(
+  /state\.uncard = CARD_UI\.onSend\(node, function \(textVal, button\) \{\s*sendReplyFromCard\(button, textVal\);\s*\}\);/.test(
     teamsJs,
   ) &&
-    /if \(S\.uncard\) \{ S\.uncard\(\); S\.uncard = null; \}/.test(teamsJs) &&
-    /text: Q \? Q\.ghep\(target\.quote, text\) : text, mentions: target\.key \? \[target\.key\] : \[\]/.test(
+    /if \(state\.uncard\) \{\s*state\.uncard\(\);\s*state\.uncard = null;\s*\}/.test(teamsJs) &&
+    /text: quotes \? quotes\.ghep\(targetEl\.quote, textVal\) : textVal,\s*mentions: targetEl\.key \? \[targetEl\.key\] : \[\]/.test(
       teamsJs,
     ),
 );
 check(
   '(c) the Team click handler leaves card buttons to chat-card.js (their data-reply is words, not an id)',
-  /if \(t\.classList && t\.classList\.contains\("nt-card-btn"\)\) return;/.test(teamsJs),
+  /if \(tm\.classList && tm\.classList\.contains\('nt-card-btn'\)\) return;/.test(teamsJs),
 );
 check(
   '(c) hidden blocks never appear in a preview or a quote',

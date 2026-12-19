@@ -71,18 +71,18 @@ check('en.json hết khoá chat.engine_badge', enDict['chat.engine_badge'] === u
 check('index.html còn thanh model', /id="modelBar"/.test(indexHtml));
 check(
   'trang Trò chuyện vẫn mượn thanh model',
-  /CHAT_NODE_IDS = \[[^\]]*"modelBar"/.test(consoleJs),
+  /CHAT_NODE_IDS = \[[^\]]*['"]modelBar['"]/.test(consoleJs),
   firstMatch(consoleJs, /CHAT_NODE_IDS = \[[^\]]*\]/),
 );
 
 // Phần 6: engine+model thật chuyển xuống dòng nhỏ dưới mỗi tin.
-const ctxLine = (appJs.match(/function _renderCtxLine[\s\S]*?\n\}/) || [''])[0];
-check('có hàm _renderCtxLine', ctxLine.length > 200);
-check('dòng nhỏ có engine', /data\.engine/.test(ctxLine), ctxLine.slice(0, 120));
-check('dòng nhỏ có model, rút gọn cho vừa', /_shortModel\(data\.model\)/.test(ctxLine), ctxLine);
+const ctxLine = (appJs.match(/function drawContextLine[\s\S]*?\n\}/) || [''])[0];
+check('có hàm drawContextLine', ctxLine.length > 200);
+check('dòng nhỏ có engine', /pkt\.engine/.test(ctxLine), ctxLine.slice(0, 120));
+check('dòng nhỏ có model, rút gọn cho vừa', /shortModelName\(pkt\.model\)/.test(ctxLine), ctxLine);
 check(
   'tên provider lấy từ bảng, không in id thô',
-  /ENGINE_LABEL\[data\.engine\] \|\| data\.engine/.test(ctxLine),
+  /ENGINE_LABEL\[pkt\.engine\] \|\| pkt\.engine/.test(ctxLine),
   ctxLine,
 );
 check('app.js còn bảng ENGINE_LABEL', /const ENGINE_LABEL = \{/.test(appJs));
@@ -90,8 +90,8 @@ check('app.js còn bảng ENGINE_LABEL', /const ENGINE_LABEL = \{/.test(appJs));
 // nên kiểm cả hai: app.js gọi đúng khoá và nối tên model đầy đủ, vi.json giữ đúng câu.
 check(
   'tooltip nói đây là model thật đã chạy, kèm tên đầy đủ',
-  /window\.t\("app\.ctx_engine"/.test(ctxLine) &&
-    /": " \+ data\.model/.test(ctxLine) &&
+  /window\.t\('app\.ctx_engine'/.test(ctxLine) &&
+    /': ' \+ pkt\.model/.test(ctxLine) &&
     (viDict['app.ctx_engine'] || '').includes('Model THẬT đã chạy lượt này'),
   ctxLine,
 );
@@ -99,13 +99,13 @@ check(
 // làm mất luôn phần engine khi payload thiếu ctx_path.
 check(
   'thiếu ctx_path mà có engine thì dòng vẫn hiện',
-  /!\(data\.ctx_path \|\| data\.engine\)/.test(ctxLine),
+  /!\(pkt\.ctx_path \|\| pkt\.engine\)/.test(ctxLine),
   ctxLine.slice(0, 260),
 );
 // Lớp "saved" tô màu tiết kiệm token; không có ctx_path mà vẫn tô là báo sai.
 check(
   'không có ctx_path thì không tô lớp saved',
-  /data\.ctx_path && !cu \? " saved" : ""/.test(ctxLine),
+  /pkt\.ctx_path && !existing \? ' saved' : ''/.test(ctxLine),
   ctxLine,
 );
 

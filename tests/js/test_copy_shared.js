@@ -129,18 +129,18 @@ function checkTeamCopyText() {
 function checkCallersUseSharedHelper() {
   check(
     'Team copyMsg calls the shared helper and reports the outcome',
-    /var run = A && A\.copy \? A\.copy\(text\) : Promise\.resolve\(false\);/.test(teamsSource) &&
-      /setNote\(tw\(ok \? "teams\.copied" : "common\.copy_fail"\)\)/.test(teamsSource) &&
+    /var runFn = acts && acts\.copy \? acts\.copy\(textVal\) : Promise\.resolve\(false\);/.test(teamsSource) &&
+      /showNote\(tr\(isOk \? 'teams\.copied' : 'common\.copy_fail'\)\)/.test(teamsSource) &&
       !/navigator\.clipboard/.test(teamsSource),
   );
   check(
     'main chat copyText routes through the shared helper',
-    /function copyText\(s\) \{ return window\.NaotaActs\.copy\(s\); \}/.test(appSource) &&
+    /function copyText\(str\) \{\s*return window\.NaotaActs\.copy\(str\);\s*\}/.test(appSource) &&
       !/function copyFallback/.test(appSource),
   );
   check(
     'chat-render.js code and artifact copy prefer the shared helper when it exists',
-    /window\.NaotaActs && window\.NaotaActs\.copy\) return window\.NaotaActs\.copy\(text\)/.test(
+    /window\.NaotaActs && window\.NaotaActs\.copy\)\s*return window\.NaotaActs\.copy\(text\)/.test(
       renderSource,
     ),
   );

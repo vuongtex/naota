@@ -44,15 +44,15 @@ check(
 // The teams.js side.
 check(
   'teams.js measures the bar and switches icon-only mode',
-  /function fitListBar\(\)/.test(teamsSource) &&
-    /bar\.scrollWidth > bar\.clientWidth \+ 1\) bar\.classList\.add\("tm-chi-icon"\)/.test(
+  /function fitTagBar\(\)/.test(teamsSource) &&
+    /barEl\.scrollWidth > barEl\.clientWidth \+ 1\)\s*barEl\.classList\.add\('tm-chi-icon'\)/.test(
       teamsSource,
     ),
 );
 check(
   'the bar is measured again when the list column is resized',
-  /new ResizeObserver\(fitListBar\)/.test(teamsSource) &&
-    /S\.barRO\.disconnect\(\)/.test(teamsSource),
+  /new ResizeObserver\(fitTagBar\)/.test(teamsSource) &&
+    /state\.barRO\.disconnect\(\)/.test(teamsSource),
 );
 check(
   'Create still names itself on hover when only its icon shows',
@@ -60,7 +60,7 @@ check(
 );
 
 // The measuring function itself, run on a fake bar of chosen widths.
-const fitListBarSource = teamsSource.match(/function fitListBar\(\) \{[\s\S]*?\n  \}/)[0];
+const fitListBarSource = teamsSource.match(/function fitTagBar\(\) \{[\s\S]*?\n\t\}/)[0];
 
 function makeBar(clientWidth, scrollWidth) {
   const classes = new Set();
@@ -78,7 +78,7 @@ function makeBar(clientWidth, scrollWidth) {
 // Run fitListBar against `bar` and say whether it ended up icon-only.
 function fitsToIcons(bar) {
   const teamState = { el: { querySelector: () => bar } };
-  new Function('S', fitListBarSource + '\nfitListBar();')(teamState);
+  new Function('state', fitListBarSource + '\nfitTagBar();')(teamState);
   return bar.classList.contains('tm-chi-icon');
 }
 

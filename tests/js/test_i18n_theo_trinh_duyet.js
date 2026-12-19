@@ -182,17 +182,17 @@ async function main() {
   const consoleSrc = readRepo('dashboard/console.js');
   check(
     'console.js: máy chưa chọn thì dùng ui_lang của server (giữ người dùng cũ)',
-    /!I\.daChon\(\)/.test(consoleSrc) &&
-      /s\.locale && s\.locale\.ui_lang/.test(consoleSrc) &&
-      /await I\.setLang\(srv\)/.test(consoleSrc),
+    /!i18n\.daChon\(\)/.test(consoleSrc) &&
+      /settings\.locale && settings\.locale\.ui_lang/.test(consoleSrc) &&
+      /await i18n\.setLang\(serverLang\)/.test(consoleSrc),
   );
   check(
     'console.js: giá trị server tự ghi theo trình duyệt không áp sang thiết bị khác',
-    /ui_lang_nguon\) !== "tu_dong"/.test(consoleSrc) && /if \(srvChon && /.test(consoleSrc),
+    /ui_lang_nguon\) !== ['"]tu_dong['"]/.test(consoleSrc) && /if \(srvChon && /.test(consoleSrc),
   );
   check(
     'console.js: server chưa có ui_lang thì ghi ngôn ngữ vừa đoán lên (qua uiLangForServer)',
-    /saveSetting\("locale", \{ ui_lang: uiLangForServer\(I\.lang\(\), s\), tu_dong: true \}\)/.test(
+    /saveSetting\(['"]locale['"], \{\s*ui_lang: uiLangForServer\(i18n\.lang\(\), settings\),\s*tu_dong: true,?\s*\}\)/.test(
       consoleSrc,
     ),
   );
@@ -203,8 +203,8 @@ async function main() {
   // phải liệt kê được nó.
   const extractFunction = (name) => {
     const start = consoleSrc.indexOf('function ' + name + '(');
-    const end = consoleSrc.indexOf('\n  }\n', start);
-    return consoleSrc.slice(start, end + 4);
+    const end = consoleSrc.indexOf('\n\t}\n', start);
+    return consoleSrc.slice(start, end + 3);
   };
   const helpers = new Function(
     [extractFunction('uiLangChoices'), extractFunction('uiLangForServer')].join('\n') +
@@ -234,16 +234,16 @@ async function main() {
   const serverWrites = consoleSrc.match(/ui_lang: uiLangForServer\(/g) || [];
   check(
     'console.js: không còn chỗ nào ghi thẳng ui_lang mà chưa qua uiLangForServer',
-    !/ui_lang: (sel|selUi)\.value/.test(consoleSrc) &&
-      !/ui_lang: I\.lang\(\)/.test(consoleSrc) &&
+    !/ui_lang: (sel|selUi|picker|uiPicker)\.value/.test(consoleSrc) &&
+      !/ui_lang: (I|IC)\.lang\(\)/.test(consoleSrc) &&
       serverWrites.length === 3,
   );
   check(
     'console.js: ô chọn ngôn ngữ giao diện (trang Cài đặt) lấy danh sách từ uiLangChoices',
-    (consoleSrc.match(/uiLangChoices\(s\)/g) || []).length >= 2,
+    (consoleSrc.match(/uiLangChoices\(settings\)/g) || []).length >= 2,
   );
   const configSrc = readRepo('server/config.py');
-  check('config.py: bản cài mới có ui_lang mặc định rỗng', /"ui_lang": "",/.test(configSrc));
+  check('config.py: bản cài mới có ui_lang mặc định rỗng', /'ui_lang': '',/.test(configSrc));
 
   console.log('');
   if (failures.length) {

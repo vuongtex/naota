@@ -46,7 +46,7 @@ check('the .heic extension is kept', noteImages.extForType('image/heic', '') ===
 check(
   'CANARY: an undecodable HEIC is REFUSED instead of sending the original',
   /if \(isHeic\(file\.type, file\.name\)\) return \{ heic: true \}/.test(noteImagesSource) &&
-    /if \(res\.heic\) \{ showStatus\(tw\("nimg\.heic"\), "err"\); return false; \}/.test(
+    /if \(packed\.heic\) return refuse\('nimg\.heic'\);/.test(
       noteImagesSource,
     ),
 );
@@ -59,15 +59,15 @@ check(
 // Part 2: EXIF rotation.
 check(
   'CANARY: decoding rotates by the EXIF tag',
-  /imageOrientation: "from-image"/.test(noteImagesSource),
+  /imageOrientation: 'from-image'/.test(noteImagesSource),
 );
 check(
   'a browser that rejects that option still decodes the image',
-  /\.catch\(function \(\) \{ return open\(\); \}\)/.test(noteImagesSource),
+  /\.catch\(function \(\) \{\s*return viaBitmap\(\);\s*\}\)/.test(noteImagesSource),
 );
 check(
   'when createImageBitmap fails the decoder falls back to an <img> tag',
-  /return decodeWithTag\(file\);/.test(noteImagesSource),
+  /return decodeViaImgTag\(file\);/.test(noteImagesSource),
 );
 
 check('the em dash character is NOT used', !noteImagesSource.includes('\u2014'));

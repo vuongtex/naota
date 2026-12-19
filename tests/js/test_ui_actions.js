@@ -67,7 +67,7 @@ check(
 // Danh sách trang phải trùng ở cả ba nơi.
 const railItemsBlock = consoleSource.match(/const RAIL_ITEMS = \[\s*([\s\S]*?)\]\.map/);
 const railPages = railItemsBlock
-  ? railItemsBlock[1].match(/"([a-z]+)"/g).map((quoted) => quoted.replace(/"/g, ''))
+  ? railItemsBlock[1].match(/['"]([a-z]+)['"]/g).map((quoted) => quoted.replace(/['"]/g, ''))
   : [];
 check('ui-actions PAGES equals console.js RAIL_ITEMS', sameList(railPages, UiActions.PAGES));
 const serverPagesBlock = uiTargetsSource.match(/PAGES = \(([\s\S]*?)\)/);
@@ -94,10 +94,10 @@ check(
 check('sidebar with an unknown target is blocked', !judge('sidebar', 'half').ok);
 
 // Danh sách nhóm cũng phải trùng ở ba nơi, giống PAGES.
-const railGroupsBlock = consoleSource.match(/const RAIL_GROUPS = \[([\s\S]*?)\n  \];/);
+const railGroupsBlock = consoleSource.match(/const RAIL_GROUPS = \[([\s\S]*?)\n\t\];/);
 const railGroups = railGroupsBlock
-  ? (railGroupsBlock[1].match(/id: "([a-z_]+)"/g) || []).map((entry) =>
-      entry.replace(/id: "|"/g, ''),
+  ? (railGroupsBlock[1].match(/id: ['"]([a-z_]+)['"]/g) || []).map((entry) =>
+      entry.replace(/id: ['"]|['"]/g, ''),
     )
   : [];
 check('ui-actions GROUPS equals console.js RAIL_GROUPS', sameList(railGroups, UiActions.GROUPS));
@@ -111,27 +111,27 @@ check('ui_targets.py GROUPS equals RAIL_GROUPS', sameList(railGroups, serverGrou
 // (store.go mới có dòng `this.openGroup = gl`); gọi thẳng navigateTo thì thanh bên vẫn gập.
 check(
   'NaotaNav.go goes through the Alpine store so the group expands',
-  /go\(id\) \{ const s = _navStore\(\);/.test(consoleSource),
+  /go\((\w+)\) \{\s*const \w+ = _navStore\(\);/.test(consoleSource),
 );
 check(
   'console.js exposes NaotaNav.openGroup and setCollapsed',
-  /openGroup\(groupId\)/.test(consoleSource) && /setCollapsed\(thu\)/.test(consoleSource),
+  /openGroup\(groupId\)/.test(consoleSource) && /setCollapsed\(\w+\) \{/.test(consoleSource),
 );
 
 // Phần nối dây: app.js chuyển frame ui_action cho NaotaUiActions; tasks.js đưa ra NaotaTasks.show
 // (việc Kanban nằm ở trang Nhiệm vụ); server có nhánh ui_result.
 check(
   'app.js handles the ui_action frame',
-  /data\.type === "ui_action"/.test(appSource) && /NaotaUiActions\.handle\(/.test(appSource),
+  /pkt\.type === 'ui_action'/.test(appSource) && /NaotaUiActions\.handle\(/.test(appSource),
 );
 check(
   'tasks.js exposes NaotaTasks.show and ready',
-  /window\.NaotaTasks = \{[^}]*show: show, ready:/.test(tasksSource),
+  /window\.NaotaTasks = \{[^}]*show: showJob,\s*ready:/.test(tasksSource),
 );
 check(
   'open_task opens the Tasks page and then calls NaotaTasks.show',
-  /NaotaNav\.go\("tasks"\)/.test(uiActionsSource) &&
-    /await nv\.show\(v\.target\)/.test(uiActionsSource),
+  /go\('tasks'\)/.test(uiActionsSource) &&
+    /await board\.show\(id\)/.test(uiActionsSource),
 );
 check('main.py has a ui_result branch', /action == "ui_result"/.test(mainSource));
 

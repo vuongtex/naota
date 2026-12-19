@@ -165,13 +165,13 @@ check(
 );
 check(
   'icon through ic() with a fallback when icons.js is missing',
-  /typeof win\.ic === "function"\) \? win\.ic\("chevron-down"\)/.test(scrollSource),
+  /typeof win\.ic === 'function' \? win\.ic\('chevron-down'\)/.test(scrollSource),
 );
 check(
   'main chat uses the shared module on #chatArea with its button, selectors and the 90px threshold',
-  /const chatScroll = window\.NaotaChatScroll\.attach\(chatArea, \{\s*button: newMsgBtn, msg: "\.msg", hold: "\.msg-acts:hover, \.jr-chat:hover", near: 90,/.test(
+  /const scrollCtl = window\.NaotaChatScroll\.attach\(chatArea, \{\s*button: newMsgButton,\s*msg: '\.msg',\s*hold: '\.msg-acts:hover, \.jr-chat:hover',\s*near: 90,/.test(
     appSource,
-  ) && /function scrollBottom\(force\) \{ chatScroll\.toBottom\(force\); \}/.test(appSource),
+  ) && /function stickToBottom\(forced\) \{\s*scrollCtl\.toBottom\(forced\);\s*\}/.test(appSource),
 );
 
 // CSS of the button.
@@ -201,15 +201,15 @@ check('bóng đủ đậm để tách khỏi chữ bên dưới', /box-shadow:\s
 // zoom layer, and a child goes along with it.
 check(
   'nút được chèn vào chính #chatArea',
-  /newMsgBtn\.parentNode !== chatArea/.test(appSource) &&
-    /chatArea\.appendChild\(newMsgBtn\)/.test(appSource),
+  /newMsgButton\.parentNode !== chatArea/.test(appSource) &&
+    /chatArea\.appendChild\(newMsgButton\)/.test(appSource),
 );
 // `_neoChenCu` is the anchor used when older messages load on scroll-up: those bubbles go before
 // the oldest one on screen. For every normal turn the anchor is empty, so messages still go in
 // before the button, which therefore stays last and sticky keeps working.
 check(
   'tin nhắn luôn chèn TRƯỚC nút, để nút nằm cuối mà sticky',
-  /chatArea\.insertBefore\(el, _neoChenCu \|\| newMsgBtn\)/.test(appSource),
+  /chatArea\.insertBefore\(elm, olderAnchor \|\| newMsgButton\)/.test(appSource),
 );
 
 if (failed.length) {

@@ -50,7 +50,7 @@ function buildLoader(fetchImpl, brainPathImpl) {
   const factory = new Function(
     'fetch',
     'currentBrainPath',
-    '_setStat',
+    'setStatValue',
     fnBody + '\nreturn loadBrainStats;',
   );
   return factory(fetchImpl, brainPathImpl, recordStat);
@@ -85,7 +85,7 @@ function buildLoader(fetchImpl, brainPathImpl) {
   const groupKey = (url) => coalescer.khoaGop(url, undefined, 'http://x');
   check(
     'chat-slash.js still builds the URL this test mirrors',
-    readDashboard('chat-slash.js').indexOf('"?prompt=0&brain="') !== -1,
+    readDashboard('chat-slash.js').indexOf("'?prompt=0&brain='") !== -1,
   );
   check('fetch-gop.js can coalesce this URL', groupKey(agentsUrl) !== '');
   check(

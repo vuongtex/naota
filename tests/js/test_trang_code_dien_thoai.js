@@ -57,8 +57,8 @@ const leftColumnChecks = [
       const body = sharedToggleBody();
       return (
         /max-width: 860px/.test(body) &&
-        /hep\(\)\)\s*\{\s*page\.classList\.toggle\("side-open"\)/.test(body) &&
-        /toggle\("side-thu", thu\)/.test(body)
+        /hep\(\)\)\s*\{\s*page\.classList\.toggle\(['"]side-open['"]\)/.test(body) &&
+        /const (\w+) = !page\.classList\.contains\(['"]side-thu['"]\);\s*page\.classList\.toggle\(['"]side-thu['"], \1\)/.test(body)
       );
     },
   ],
@@ -94,15 +94,15 @@ const chipChecks = [
     () =>
       /function hocChip\(\)/.test(codingJs) &&
       /max-width: 860px/.test(codingJs) &&
-      /return document\.getElementById\("modelBar"\)/.test(codingJs),
+      /return document\.getElementById\(['"]modelBar['"]\)/.test(codingJs),
   ],
   [
     'xoay máy làm đổi bề ngang thì chip được vẽ lại đúng chỗ',
-    () => /_mqChip\.addEventListener\("change"/.test(codingJs),
+    () => /_mqChip\.addEventListener\(['"]change['"]/.test(codingJs),
   ],
   [
     'rời trang thì bỏ người nghe, không chồng thêm mỗi lần vào',
-    () => /_mqChip\.removeEventListener\("change"/.test(codingJs),
+    () => /_mqChip\.removeEventListener\(['"]change['"]/.test(codingJs),
   ],
   [
     'chip chuyển chỗ thì rời chỗ cũ trước, không bị hai bản',

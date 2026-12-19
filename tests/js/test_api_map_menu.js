@@ -238,7 +238,7 @@ async function main() {
     'the account menu uses it',
     consoleJs.includes('NaotaApiMap.html(') && consoleJs.includes('NaotaApiMap.wire('),
   );
-  check('the Connections page waits for that group', /mcp: \["packs"\]/.test(consoleJs));
+  check('the Connections page waits for that group', /mcp: \[['"]packs['"]\]/.test(consoleJs));
 }
 
 main().then(

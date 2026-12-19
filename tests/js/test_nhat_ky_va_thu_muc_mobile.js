@@ -64,7 +64,7 @@ check('pane không được chọn vẫn bị ẩn', /\.cside-pane \{ display: n
 
 // Pull the real function out of console.js and run it: what matters is its OUTPUT, not how
 // its source happens to read.
-const inlineSource = /function _clInline\(s\) \{[\s\S]*?\n  \}/.exec(consoleJs);
+const inlineSource = /function _clInline\(\w+\) \{[\s\S]*?\n\t\}/.exec(consoleJs);
 check('tách được hàm dựng một dòng nhật ký', !!inlineSource);
 const renderInline = inlineSource
   ? new Function('esc', 'return (' + inlineSource[0] + ')')(escapeHtml)
@@ -110,15 +110,15 @@ if (renderInline) {
 // AND the "Bản mới có gì" block in the update card. Whichever one is missed still shows symbols.
 check(
   'CANARY: trang Nhật ký đi qua hàm dựng',
-  /\(s\.items \|\| \[\]\)\.map\(it => `<li>\$\{_clInline\(it\)\}<\/li>`\)/.test(consoleJs),
+  /\((\w+)\.items \|\| \[\]\)\.map\(\(?(\w+)\)? => `<li>\$\{_clInline\(\2\)\}<\/li>`\)/.test(consoleJs),
 );
 check(
   "CANARY: khối 'Bản mới có gì' cũng đi qua hàm dựng",
-  /items\.map\(it => `<li>\$\{_clInline\(it\)\}<\/li>`\)/.test(consoleJs),
+  /\$\{(\w+)\.map\(\(?(\w+)\)? => `<li>\$\{_clInline\(\2\)\}<\/li>`\)/.test(consoleJs),
 );
 check(
   'không còn chỗ nào in dòng nhật ký bằng esc trơn',
-  !/<li>\$\{esc\(it\)\}<\/li>/.test(consoleJs),
+  !/<li>\$\{esc\(\w+\)\}<\/li>/.test(consoleJs),
 );
 
 // Long paths inside code must be able to wrap: a reading page that scrolls sideways is

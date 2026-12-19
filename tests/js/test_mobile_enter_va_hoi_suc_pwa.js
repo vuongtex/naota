@@ -49,7 +49,7 @@ check(
 );
 check(
   'the main chat keydown handler calls the shared rules',
-  /if \(window\.NaotaActs\.enterSends\(e, chatInputComposing\(\)\)\) \{ e\.preventDefault\(\); sendMessage\(\); \}/.test(
+  /if \(window\.NaotaActs\.enterSends\(ev, imeState\(\)\)\) \{\s*ev\.preventDefault\(\);\s*sendMessage\(\);\s*\}/.test(
     appSource,
   ),
 );
@@ -57,30 +57,30 @@ check(
 // Part 2: healing after a background freeze.
 check(
   'connect() refuses a second socket (it is reached from the 3s retry and from waking up)',
-  /readyState === WebSocket\.OPEN \|\| ws\.readyState === WebSocket\.CONNECTING\)\) return;/.test(
+  /readyState === WebSocket\.OPEN \|\| chatSocket\.readyState === WebSocket\.CONNECTING\)\s*\)\s*return;/.test(
     appSource,
   ),
 );
 check(
   'visibilitychange tells the app it woke up',
-  /addEventListener\("visibilitychange"/.test(appSource),
+  /addEventListener\('visibilitychange'/.test(appSource),
 );
 check(
   'pageshow catches a page restored from bfcache',
-  /addEventListener\("pageshow"/.test(appSource),
+  /addEventListener\('pageshow'/.test(appSource),
 );
 check(
   'waking reconnects at once instead of waiting for the retry',
-  /_resumeSauNgu/.test(appSource) && /try \{ connect\(\); \}/.test(appSource),
+  /resumeAfterSleep/.test(appSource) && /try \{\s*dialSocket\(\);\s*\}/.test(appSource),
 );
 check(
   'the open conversation is fetched again to recover missed messages',
-  /openStoredSession\(savedSessionId\)/.test(appSource),
+  /loadSession\(activeSid\)/.test(appSource),
 );
 // A few seconds away (flicking between apps) should not trigger a reload, hence a threshold.
 check(
   'a minimum sleep length gates the refetch',
-  /_hiddenAt < 20000|20000 > /.test(appSource) || /_hiddenAt < 20 \* 1000/.test(appSource),
+  /pageHiddenAt < 20000|20000 > /.test(appSource) || /pageHiddenAt < 20 \* 1000/.test(appSource),
 );
 
 // Cache busting: phones must fetch the new app.js.

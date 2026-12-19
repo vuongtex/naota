@@ -63,8 +63,8 @@ check(
 
 // The consumers of the block.
 check(
-  'app.js strips the block from bubbles (_KHOI_NGU_CANH)',
-  /_KHOI_NGU_CANH = \[[^\]]*"\[NGỮ CẢNH GIAO DIỆN:"/.test(appSource),
+  'app.js strips the block from bubbles (CONTEXT_BLOCKS)',
+  /CONTEXT_BLOCKS = \[[^\]]*'\[NGỮ CẢNH GIAO DIỆN:'/.test(appSource),
 );
 check(
   'app.js adds the block before sending, via NaotaUiContext.build',

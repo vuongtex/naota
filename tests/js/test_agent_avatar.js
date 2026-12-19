@@ -17,8 +17,8 @@ const readDashboard = (file) => fs.readFileSync(path.join(repoRoot, 'dashboard',
 // thì test này thấy ngay.
 const petSource = readDashboard('pet.js');
 const petCatalog = petSource.slice(
-  petSource.indexOf('  var SHAPES ='),
-  petSource.indexOf('  // Cỡ pet.'),
+  petSource.indexOf('const outline ='),
+  petSource.indexOf('// END OF CATALOGUE'),
 );
 
 // Trang giả: chỉ đủ hai bộ chọn mà avatar dùng lúc đổi chủ đề, và nơi giữ listener của window.
@@ -80,8 +80,8 @@ assert.equal(countMatches(thinkingMarkup, /<g\b/g), countMatches(thinkingMarkup,
 assert(thinkingMarkup.includes('aa-eyes') && thinkingMarkup.includes('aa-gaze'));
 
 // html() ai cũng gọi được, có thể truyền chuỗi bất kỳ, nên hai thuộc tính data-* phải qua esc().
-assert(/data-shape="' \+ esc\(a\.shape\)/.test(avatarSource), 'data-shape chưa được escape');
-assert(/data-palette="' \+ esc\(a\.palette\)/.test(avatarSource), 'data-palette chưa được escape');
+assert(/data-shape="' \+\s*esc\(identity\.shape\)/.test(avatarSource), 'data-shape chưa được escape');
+assert(/data-palette="' \+\s*esc\(identity\.palette\)/.test(avatarSource), 'data-palette chưa được escape');
 // Object.hasOwn đòi Safari 15.4 trở lên, mà dashboard còn phục vụ iPhone đời cũ.
 assert(!/Object\.hasOwn\b/.test(avatarSource), 'dashboard không được dùng Object.hasOwn');
 
@@ -162,7 +162,7 @@ assert.equal(swatchColors[1], '#112233');
   assert(gaze.liecX < 0, 'không liếc sang trái');
   assert(gaze.liecY > 0, 'không liếc xuống');
   assert(
-    /html\(\{avatar:value\}, 100, "idle", \{liec:"trai_duoi"\}\)/.test(avatarSource),
+    /html\(\{ avatar: value \}, 100, 'idle', \{ liec: 'trai_duoi' \}\)/.test(avatarSource),
     'ô xem thử trong picker không truyền hướng liếc',
   );
   // Tâm co của nhịp chớp phải nằm theo mắt, nếu không mắt vừa nhắm vừa trôi.
@@ -262,8 +262,8 @@ assert.equal(swatchColors[1], '#112233');
   );
   // Picker phải dùng bộ chỉnh của linh vật chứ không tự dựng bản khác.
   assert(
-    /P\.editorHtml\(value, \{\}\)/.test(avatarSource) &&
-      /P\.editorBind\(host\.querySelector\('\.aa-editor'\)/.test(avatarSource),
+    /editor\.editorHtml\(value, \{\}\)/.test(avatarSource) &&
+      /editor\.editorBind\(\s*host\.querySelector\('\.aa-editor'\)/.test(avatarSource),
     'cài đặt avatar không dùng bộ chỉnh chung NaotaPet.editorHtml/editorBind',
   );
 }

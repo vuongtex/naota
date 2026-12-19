@@ -97,22 +97,22 @@ check(
 check(
   'threshold derives from the learned _echoFloor',
   sourceHas(
-    /const thresh = Math\.max\(NaotaVoice\.BARGE_SAN, this\._echoFloor \* 1\.8 \+ 0\.01\);/,
+    /const threshold = Math\.max\(NaotaVoice\.BARGE_SAN, this\._echoFloor \* 1\.8 \+ 0\.01\);/,
   ),
 );
 check(
   'floor only learns on calm ticks (a voice cannot drag it up)',
   sourceHas(
-    /hits = 0; gan = \[\];\s*\n\s*this\._echoFloor = this\._echoFloor \* 0\.9 \+ rms \* 0\.1;/,
+    /streak = 0;\s*\n\s*recent = \[\];\s*\n\s*this\._echoFloor = this\._echoFloor \* 0\.9 \+ level \* 0\.1;/,
   ),
 );
 check(
   'enough suspicious ticks start a probe instead of calling _bargeIn',
-  sourceHas(/this\._nhaTiengThuXem\(pre\);/),
+  sourceHas(/this\._nhaTiengThuXem\(before\);/),
 );
 check(
   'floor decays at every new read-out (plugging in headphones does not leave it deaf)',
-  sourceHas(/this\._echoFloor = this\._echoFloor \* 0\.7;/),
+  sourceHas(/this\._echoFloor \*= 0\.7;/),
 );
 check(
   'two ticks are enough to SUSPECT (the probe filters the rest)',
@@ -123,7 +123,7 @@ check(
 check(
   'echo -> floor rises STEP BY STEP, not straight to the measured level',
   sourceHas(
-    /this\._echoFloor = Math\.max\(this\._echoFloor, Math\.min\(tran, this\._echoFloor \* 1\.6 \+ 0\.02\)\);/,
+    /const step = this\._echoFloor \* 1\.6 \+ 0\.02;\s*\n\s*this\._echoFloor = Math\.max\(this\._echoFloor, Math\.min\(ceiling, step\)\);/,
   ),
 );
 check(
@@ -132,8 +132,8 @@ check(
 );
 check(
   'echo floor survives page reloads, capped against junk values',
-  sourceHas(/localStorage\.setItem\("naota\.nenVong"/) &&
-    sourceHas(/Math\.min\(0\.3, parseFloat\(localStorage\.getItem\("naota\.nenVong"\)\) \|\| 0\)/),
+  sourceHas(/localStorage\.setItem\('naota\.nenVong'/) &&
+    sourceHas(/Math\.min\(0\.3, parseFloat\(localStorage\.getItem\('naota\.nenVong'\)\) \|\| 0\)/),
 );
 
 // Same climbing rule as voice.js, run on numbers: one loud cough (0.2) only lifts the floor a
@@ -151,7 +151,7 @@ check('real echo repeating: a few probes get the floor there', repeatedEchoFloor
 check('a higher floor is never lowered', climbFloor(0.15, 0.05) === 0.15);
 check(
   'person -> _bargeIn, with a safety net that restarts the monitor if nobody stops',
-  sourceHas(/if \(laNguoi\) \{\s*\n\s*this\._bargeIn\(\);/) &&
+  sourceHas(/if \(isPerson\) \{\s*\n\s*this\._bargeIn\(\);/) &&
     sourceHas(/if \(this\.isPlaying && !this\._paused\) this\._startBargeMonitor\(\);/),
 );
 
@@ -164,7 +164,7 @@ check(
 );
 check(
   'iOS path (reused Audio) applies the volume',
-  sourceHas(/this\.currentAudio = a;\s*\n\s*this\._apAmLuong\(a\);/),
+  sourceHas(/this\.currentAudio = player;\s*\n\s*this\._apAmLuong\(player\);/),
 );
 check(
   'regular path (new Audio per chunk) applies the volume',
@@ -419,11 +419,11 @@ check(
 );
 check(
   '_giuTaiKhiDoc opens the monitor only after the meter is ready (async)',
-  sourceHas(/this\._startMicMeter\(\)\.then\(\(\) => this\._startBargeMonitor\(\)\)/),
+  sourceHas(/this\._startMicMeter\(\)\s*\.then\(\(\) => this\._startBargeMonitor\(\)\)/),
 );
 check(
   'app.js mirrors the hands-free flag into voice.js',
-  /voice\.handsFree = handsFree && voiceMode !== "live";/.test(appSrc) &&
+  /voice\.handsFree = talkMode && callMode !== 'live';/.test(appSrc) &&
     /voice\.handsFree = false;/.test(appSrc),
 );
 
@@ -439,14 +439,14 @@ tearDown(cough);
 // ---- 7. app.js wires the new hook ----
 check(
   'app.js hands onBargeConfirm to the turn director',
-  /onBargeConfirm: \(\) => runActions\(turn\.bargeConfirmed\(voice\.lastSpokenPrefix\(\)\)\)/.test(
+  /onBargeConfirm: \(\) => applyActions\(turnTaker\.bargeConfirmed\(voice\.lastSpokenPrefix\(\)\)\)/.test(
     appSrc,
   ),
 );
 check(
   'voice.js prefers onBargeConfirm over onBargeStart',
   voiceSrc.indexOf('this.onBargeConfirm) {') <
-    voiceSrc.indexOf('if (this.onBargeStart) { try { this.onBargeStart(); return;'),
+    voiceSrc.indexOf('if (this.onBargeStart) {'),
 );
 
 console.log(failedLabels.length ? '\n' + failedLabels.length + ' FAIL' : '\nTat ca OK');

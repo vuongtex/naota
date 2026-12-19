@@ -39,7 +39,7 @@ function excerpt(text, marker, length) {
 }
 
 // ---- 1. the slot and the docking ----
-const shellSrc = excerpt(teamsJs, 'function shell()', 2600);
+const shellSrc = excerpt(teamsJs, 'function shellEl()', 2600);
 check('teams.js shell found', shellSrc.length > 0);
 check(
   'CANARY: the team chat column has a slot for the editor',
@@ -52,17 +52,17 @@ check(
     shellSrc.indexOf('<section class="tm-chat">') < slotAt,
 );
 
-const openNoteSrc = excerpt(consoleJs, 'async function openNote(rel, it, opts)', 4000);
+const openNoteSrc = excerpt(consoleJs, 'async function openNote(rel, entry, options)', 4000);
 check('openNote found', openNoteSrc.length > 0);
 check(
   'CANARY: openNote also docks the editor on the Teams page',
-  /classList\.contains\("on-chat"\) \|\| document\.body\.classList\.contains\("on-teams"\)\) _borrowNoteEditor\(\)/.test(
+  /classList\.contains\('on-chat'\) \|\| document\.body\.classList\.contains\('on-teams'\)\)\s*_borrowNoteEditor\(\)/.test(
     openNoteSrc,
   ),
 );
 check(
   'the Teams page still adds on-teams to the body',
-  /document\.body\.classList\.add\("on-teams"\)/.test(consoleJs),
+  /document\.body\.classList\.add\('on-teams'\)/.test(consoleJs),
 );
 
 const cssRules = [
@@ -83,7 +83,7 @@ const cssRules = [
 for (const [label, rule] of cssRules) check(label, rule.test(consoleCss));
 
 // ---- 2. leaving or re-rendering returns the editor ----
-const teamsPageSrc = excerpt(consoleJs, 'if (id === "teams") {', 1600);
+const teamsPageSrc = excerpt(consoleJs, "if (key === 'teams') {", 1600);
 check('renderPage Teams branch found', teamsPageSrc.length > 0);
 const leaveHookAt = teamsPageSrc.indexOf('_pageLeave = () => {');
 check(
@@ -98,15 +98,15 @@ check(
 
 // ---- 3. switching team closes the docked file ----
 check('console.js publishes closeNote', /window\.NaotaCloseNote = closeNote;/.test(consoleJs));
-const openTeamSrc = excerpt(teamsJs, 'function openTeam(id, taskId)', 400);
+const openTeamSrc = excerpt(teamsJs, 'function selectTeam(ident, taskIdent)', 400);
 check(
   'CANARY: opening a team closes a file docked in its chat column',
-  /closeDockedFile\(\);/.test(openTeamSrc),
+  /closeFileDock\(\);/.test(openTeamSrc),
 );
-const closeDockedSrc = excerpt(teamsJs, 'function closeDockedFile()', 400);
+const closeDockedSrc = excerpt(teamsJs, 'function closeFileDock()', 400);
 check(
   'only a file docked on THIS page is closed, one open elsewhere stays',
-  /S\.el\.contains\(ed\)/.test(closeDockedSrc),
+  /state\.el\.contains\(editorEl\)/.test(closeDockedSrc),
 );
 check(
   'closing uses NaotaCloseNote, which saves pending text',
@@ -116,34 +116,34 @@ check(
 // ---- 4. no slot: popup, never hidden docking ----
 const canDockSrc = excerpt(consoleJs, 'function _neCanDock()', 700);
 check('_neCanDock found', canDockSrc.length > 0);
-check('the main screen docks in place', /if \(active === "home"\) return true;/.test(canDockSrc));
+check('the main screen docks in place', /if \(current === 'home'\) return true;/.test(canDockSrc));
 check(
   'the Files page docks into its list (#fmEdit)',
-  /on-files"\)\) return !!document\.getElementById\("fmEdit"\)/.test(canDockSrc),
+  /on-files'\)\) return !!document\.getElementById\('fmEdit'\)/.test(canDockSrc),
 );
 check(
   'a page hosting the editor must have its [data-ne-host] slot',
-  /\(cls\.contains\("on-chat"\) \|\| cls\.contains\("on-teams"\)\) && !!document\.querySelector\("\[data-ne-host\]"\)/.test(
+  /\(bodyClasses\.contains\('on-chat'\) \|\| bodyClasses\.contains\('on-teams'\)\) &&\s*!!document\.querySelector\('\[data-ne-host\]'\)/.test(
     canDockSrc,
   ),
 );
-const openVaultSrc = excerpt(consoleJs, 'function openVaultPath(fullPath)', 1800);
+const openVaultSrc = excerpt(consoleJs, 'function openVaultPath(absPath)', 1800);
 check(
   'CANARY: openVaultPath docks only where the editor is visible',
-  /!isNarrow\(\) && _neCanDock\(\) && typeof window\.NaotaOpenNote === "function"/.test(
+  /!isNarrow\(\) && _neCanDock\(\) && typeof window\.NaotaOpenNote === 'function'/.test(
     openVaultSrc,
   ),
 );
 check(
   'otherwise the file opens in the popup editor',
-  openVaultSrc.indexOf('_neCanDock()') < openVaultSrc.indexOf('window.NaotaEditFile(clean)'),
+  openVaultSrc.indexOf('_neCanDock()') < openVaultSrc.indexOf('window.NaotaEditFile(tidy)'),
 );
 
 // ---- openVaultPath executed: no slot gives popup, slot gives docked ----
 function sliceOpenVaultPath() {
-  const header = '  function openVaultPath(fullPath) {';
+  const header = '\tfunction openVaultPath(';
   const start = consoleJs.indexOf(header);
-  return consoleJs.slice(start, consoleJs.indexOf('\n  }\n', start) + 4);
+  return consoleJs.slice(start, consoleJs.indexOf('\n\t}\n', start) + 4);
 }
 
 function moduleConstant(pattern) {
@@ -153,9 +153,9 @@ function moduleConstant(pattern) {
 
 const openVaultPathCode = sliceOpenVaultPath();
 const helperConstants =
-  moduleConstant(/\n  const LINE_SUFFIX_RE = [^\n]+/) +
+  moduleConstant(/\n\tconst LINE_SUFFIX_RE = [^\n]+/) +
   ['VT_IMG_EXTS', 'VT_TEXT_EXTS']
-    .map((name) => moduleConstant(new RegExp('\\n  const ' + name + ' = \\[[^\\]]*\\];')))
+    .map((name) => moduleConstant(new RegExp('\\n\\tconst ' + name + ' = \\[[^\\]]*\\];')))
     .join('');
 
 function openWithDocking(dockable) {
@@ -189,7 +189,7 @@ check(
 );
 
 // ---- _neCanDock executed against stub pages ----
-const canDockCode = canDockSrc.slice(0, canDockSrc.indexOf('\n  }\n') + 4);
+const canDockCode = canDockSrc.slice(0, canDockSrc.indexOf('\n\t}\n') + 3);
 function dockDecision(activePage, bodyClasses, presentNodes) {
   const document = {
     body: { classList: { contains: (name) => bodyClasses.includes(name) } },

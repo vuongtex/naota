@@ -37,10 +37,10 @@ const between = (from, to) => consoleSrc.slice(consoleSrc.indexOf(from), console
 
 // ===== 1. Luật đi vệt: chạy chính hàm trong console.js =====
 const trailFnStart = consoleSrc.indexOf('function _neVetMoi(');
-const trailFnEnd = consoleSrc.indexOf('\n  }', trailFnStart);
+const trailFnEnd = consoleSrc.indexOf('\n\t}', trailFnStart);
 check('cắt được hàm luật đi vệt ra khỏi console.js', trailFnStart > 0 && trailFnEnd > trailFnStart);
 const nextTrail = vm.runInNewContext(
-  consoleSrc.slice(trailFnStart, trailFnEnd + 4) + '; _neVetMoi',
+  consoleSrc.slice(trailFnStart, trailFnEnd + 3) + '; _neVetMoi',
   {},
 );
 
@@ -103,15 +103,15 @@ check(
 );
 
 const drawButtons = between('function _neVeNutLui()', 'async function _neDiLichSu(');
-check('hết đường thì làm mờ nút, không gỡ nút', drawButtons.indexOf('b.disabled = !dich') >= 0);
+check('hết đường thì làm mờ nút, không gỡ nút', drawButtons.indexOf('btn.disabled = !target') >= 0);
 check(
   "tooltip nói tên file sẽ tới, không chỉ chữ 'Lùi'",
-  /\$\{nhan\}: \$\{dich\.name\}/.test(drawButtons),
+  /\$\{label\}: \$\{target\.name\}/.test(drawButtons),
 );
 check('nút mờ vẫn giải thích được vì sao không bấm được', drawButtons.indexOf('khiTrong') >= 0);
 check(
   'có aria-label cho trình đọc màn hình',
-  drawButtons.indexOf('setAttribute("aria-label"') >= 0,
+  drawButtons.indexOf("setAttribute('aria-label'") >= 0,
 );
 check(
   'CSS chỉ làm mờ nút disabled, không ẩn',
@@ -120,17 +120,17 @@ check(
 );
 
 // ===== 3. Phím tắt và hai nút bên hông chuột =====
-check('Alt+← để lùi', /e\.altKey && e\.key === "ArrowLeft".*_neDiLichSu\(-1\)/s.test(consoleSrc));
-check('Alt+→ để tiến', /e\.altKey && e\.key === "ArrowRight".*_neDiLichSu\(1\)/s.test(consoleSrc));
+check('Alt+← để lùi', /ev\.altKey && ev\.key === 'ArrowLeft'.*_neDiLichSu\(-1\)/s.test(consoleSrc));
+check('Alt+→ để tiến', /ev\.altKey && ev\.key === 'ArrowRight'.*_neDiLichSu\(1\)/s.test(consoleSrc));
 // Phải chặn từ mousedown thì trình duyệt mới thôi lùi cả trang (lùi trang dashboard là mất luôn
 // hội thoại đang mở).
 check(
   'nút hông chuột: chặn trình duyệt lùi trang ngay ở mousedown',
-  /addEventListener\("mousedown"[\s\S]{0,200}preventDefault/.test(consoleSrc),
+  /addEventListener\('mousedown'[\s\S]{0,200}preventDefault/.test(consoleSrc),
 );
 check(
   'nút hông chuột: đi vệt ở sự kiện auxclick',
-  /addEventListener\("auxclick"[\s\S]{0,300}_neDiLichSu\(-1\)/.test(consoleSrc),
+  /addEventListener\('auxclick'[\s\S]{0,300}_neDiLichSu\(-1\)/.test(consoleSrc),
 );
 
 // ===== 4. Không làm mất chữ đang gõ =====
@@ -145,7 +145,7 @@ const stepTrail = between('async function _neDiLichSu(', 'async function openNot
 check('Lùi/Tiến cũng lưu trước khi rời file', stepTrail.indexOf('_neCoSuaChua()') > 0);
 check(
   'lưu hỏng thì con trỏ vệt không nhích',
-  stepTrail.indexOf('=== false) return') < stepTrail.indexOf('_neViTri += buoc'),
+  stepTrail.indexOf('=== false) return') < stepTrail.indexOf('_neViTri += step'),
 );
 
 // Mốc để so "có sửa gì chưa" phải là bản đã đi qua markdown một vòng. Bản WYSIWYG đổi ngược ra
@@ -155,27 +155,30 @@ check(
   "mốc 'đã sửa chưa' lấy từ khung soạn, không lấy chữ thô",
   /_neGocText = _neLayNoiDung\(\)/.test(consoleSrc),
 );
-check('lưu xong thì dời mốc, rời file không lưu lần hai', /_neGocText = content/.test(consoleSrc));
+check('lưu xong thì dời mốc, rời file không lưu lần hai', /const write = async \(text, opt\)[\s\S]{0,700}_neGocText = text;/.test(consoleSrc));
 check(
   'hàm lưu trả true/false để chỗ gọi tự quyết',
-  /return true;[\s\S]{0,400}return false;\n {6}\};/.test(consoleSrc),
+  /return true;[\s\S]{0,400}return false;\n\t{3}\};/.test(consoleSrc),
 );
 
 // ===== 5. Vệt không trỏ vào file đã mất =====
 const renameFn = between('async function _neRenameCur(', 'async function _neDeleteCur(');
 check(
   'đổi tên file thì vệt đổi theo',
-  /_neLichSu\.forEach\(n => \{ if \(n\.rel === rel\)/.test(renameFn),
+  /_neLichSu\.forEach\(\((\w+)\) => \{\s*if \(\1\.rel === relPath\)/.test(renameFn),
 );
 const deleteFn = between('async function _neDeleteCur(', 'function _neCommonBtns(');
-check('xoá file thì gỡ khỏi vệt', /_neLichSu\.filter\(n => n\.rel !== rel\)/.test(deleteFn));
+check(
+  'xoá file thì gỡ khỏi vệt',
+  /_neLichSu\.filter\(\((\w+)\) => \1\.rel !== relPath\)/.test(deleteFn),
+);
 check(
   'xoá file thì con trỏ vệt kéo về chỗ còn hợp lệ',
   deleteFn.indexOf('_neViTri = Math.min(') >= 0,
 );
 check(
   'đổi brain thì xoá trắng vệt (bước nào cũng của brain cũ)',
-  /NaotaPin\.clear\(\);[\s\S]{0,300}_neLichSu = \[\]; _neViTri = -1;/.test(consoleSrc),
+  /NaotaPin\.clear\(\);[\s\S]{0,300}_neLichSu = \[\];\s*_neViTri = -1;/.test(consoleSrc),
 );
 
 // Đóng trình sửa vẫn giữ vệt: đóng ra chat về note đó rồi mở lại là chuyện hay gặp.
@@ -188,11 +191,11 @@ check('đóng trình sửa không xoá vệt', closeFn.indexOf('_neLichSu = []')
 // nhường; ô nằm trong trình sửa thì Esc vẫn đóng như cũ.
 {
   const detectStart = consoleSrc.indexOf('function _neOTextNgoai(');
-  const detectEnd = consoleSrc.indexOf('\n  }', detectStart);
+  const detectEnd = consoleSrc.indexOf('\n\t}', detectStart);
   check('cắt được hàm nhận ô nhập ra khỏi console.js', detectStart > 0 && detectEnd > detectStart);
   const escSandbox = { _neTrongEditor: (el) => !!(el && el.trongEditor) };
   vm.createContext(escSandbox);
-  vm.runInContext(consoleSrc.slice(detectStart, detectEnd + 4), escSandbox);
+  vm.runInContext(consoleSrc.slice(detectStart, detectEnd + 3), escSandbox);
   const yieldsEsc = escSandbox._neOTextNgoai;
 
   // Chỉ nhường cho ô tự khai `data-esc`, không nhường cho mọi ô nhập.
@@ -233,7 +236,7 @@ check('đóng trình sửa không xoá vệt', closeFn.indexOf('_neLichSu = []')
   const keyHandler = between('function _neKeyHandler(', 'function _neOTextNgoai(');
   check(
     'nhánh Esc hỏi hàm đó trước khi đóng file',
-    /_neOTextNgoai\(e\.target\)\) return;[\s\S]{0,120}closeNote\(\)/.test(keyHandler),
+    /_neOTextNgoai\(ev\.target\)\) return;[\s\S]{0,120}closeNote\(\)/.test(keyHandler),
   );
 }
 

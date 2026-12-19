@@ -36,12 +36,12 @@ const firstMatch = (source, pattern) => (source.match(pattern) || [''])[0];
 /* ---- 1. The mic stays open during processing ---- */
 const keepaliveLoop = firstMatch(
   appSource,
-  /if \(handsFree && voiceMode !== "live"[\s\S]*?\}, 500\);/,
+  /if \(\s*talkMode &&\s*callMode !== 'live'[\s\S]*?\}, 500\);/,
 );
 check('the mic keepalive loop can be found', !!keepaliveLoop);
 check(
   'CANARY: the keepalive loop no longer requires !isProcessing',
-  !/!isProcessing/.test(keepaliveLoop),
+  !/!isBusyTurn/.test(keepaliveLoop),
 );
 check(
   'the mic still stays shut while Naota is READING (barge-in handles that)',
@@ -49,7 +49,7 @@ check(
 );
 check(
   'it still only opens hands-free and outside the Live tier',
-  /handsFree && voiceMode !== "live"/.test(keepaliveLoop),
+  /talkMode &&\s*callMode !== 'live'/.test(keepaliveLoop),
 );
 check(
   'the broken-mic latch is kept (no endless reopen on a dead mic)',
@@ -58,10 +58,10 @@ check(
 
 // Run the real keepalive body, with capture closed before the first audio arrives.
 const runKeepalive = new Function(
-  'handsFree',
-  'voiceMode',
+  'talkMode',
+  'callMode',
   'voice',
-  'adaptive',
+  'adaptUi',
   keepaliveLoop.slice(0, keepaliveLoop.lastIndexOf('}, 500);')),
 );
 const listenCalls = [];
@@ -89,49 +89,49 @@ check('a hidden or suspended adaptive session cannot reopen capture', listenCall
 /* ---- 2. A barge-in message WAITS until the old turn has really stopped ---- */
 check(
   'sendMessage: busy plus mic message -> stopCurrent, then QUEUE it, no immediate send',
-  /stopCurrent\(\);\s*\n\s*datTinCho\(msg, opts\);[\s\S]{0,80}return;/.test(appSource),
+  /stopTurn\(\);\s*\n\s*queueFiller\(note, options\);[\s\S]{0,80}return;/.test(appSource),
 );
 check(
   'the queued message is sent only when turn_done arrives',
-  /if \(isActive && _tinChoLuot\) guiTinCho\(\);/.test(appSource),
+  /if \(isViewed && queuedFiller\) flushFiller\(\);/.test(appSource),
 );
 check(
   'a timer backs it up in case the old turn dies without turn_done',
-  /_tinChoTimer = setTimeout\(guiTinCho, 5000\);/.test(appSource),
+  /fillerTimer = setTimeout\(flushFiller, 5000\);/.test(appSource),
 );
 // A 1.5 second net fired BEFORE turn_done, so the message hit a session that still had a job
 // and was refused, or a late turn_done arrived and wiped the new turn. The net has to be wider
 // than the time it takes to kill the engine.
-check('the net is no longer 1.5 seconds', !/setTimeout\(guiTinCho, 1500\)/.test(appSource));
+check('the net is no longer 1.5 seconds', !/setTimeout\(flushFiller, 1500\)/.test(appSource));
 check(
   'while waiting, the spoken sentence stays on screen as a draft bubble',
-  /function datTinCho\(text, opts\) \{[\s\S]{0,550}nhapGiong\(_tinChoLuot\)/.test(appSource),
+  /function queueFiller\(txt, options\) \{[\s\S]{0,550}nhapGiong\(queuedFiller\)/.test(appSource),
 );
 check(
   'the stopped turn is remembered by id, and its late turn_done leaves the new turn alone',
-  /_luotDaDung\[sid\] = turns\[sid\]\.id/.test(appSource) &&
-    /if \(t && t\.id && t\.id !== _idDung\) return;/.test(appSource),
+  /stoppedTurns\[chatId\] = turns\[chatId\]\.id/.test(appSource) &&
+    /if \(run && run\.id && run\.id !== stoppedTurnId\) return;/.test(appSource),
 );
 check(
   'a frame from the new turn ends the wait for the old turn_done (no stuck running flag)',
-  /t\.id !== _luotDaDung\[sid\]\) delete _luotDaDung\[sid\];/.test(appSource),
+  /run\.id !== stoppedTurns\[chatId\]\s*\)\s*delete stoppedTurns\[chatId\];/.test(appSource),
 );
 check(
   'a reconnected socket clears the waiting list',
-  /_luotDaDung = \{\};\s*\/\/ socket mới/.test(appSource),
+  /stoppedTurns = \{\};\s*\/\/ new socket/.test(appSource),
 );
 
 // Run the real datTinCho/guiTinCho pair taken from the source, to be sure it never sends twice.
 const queueSource =
-  firstMatch(appSource, /let _tinChoLuot = null, _tinChoTimer = null;[\s\S]*?\n\}\n/) +
-  firstMatch(appSource, /function guiTinCho\(\) \{[\s\S]*?\n\}/);
-check('the queued-message pair can be lifted out', queueSource.indexOf('function guiTinCho') > 0);
+  firstMatch(appSource, /let queuedFiller = null,\s*fillerTimer = null;[\s\S]*?\n\}\n/) +
+  firstMatch(appSource, /function flushFiller\(\) \{[\s\S]*?\n\}/);
+check('the queued-message pair can be lifted out', queueSource.indexOf('function flushFiller') > 0);
 const sentMessages = [];
 const buildQueue = new Function(
   'sendMessage',
   'setTimeout',
   'clearTimeout',
-  queueSource + '\nreturn { datTinCho: datTinCho, guiTinCho: guiTinCho, xem: () => _tinChoLuot };',
+  queueSource + '\nreturn { datTinCho: queueFiller, guiTinCho: flushFiller, xem: () => queuedFiller };',
 );
 const queue = buildQueue(
   (text) => sentMessages.push(text),
@@ -153,21 +153,21 @@ queue.guiTinCho();
 check('a second call (late timer) does NOT send it again', sentMessages.length === 1);
 
 /* ---- 3. A stalled audio chunk is skipped instead of muting the reply ---- */
-check('a stall watchdog guards each audio chunk', /_canhTreo\(audio, onFail\);/.test(voiceSource));
-check('the iOS path is guarded too', /this\._canhTreo\(a, onFail\);/.test(voiceSource));
+check('a stall watchdog guards each audio chunk', /_canhTreo\(audio, failed\);/.test(voiceSource));
+check('the iOS path is guarded too', /this\._canhTreo\(player, failed\);/.test(voiceSource));
 check(
   'two limits: patient before playback starts, quick once playing',
   /TREO_CHUA_PHAT = 12/.test(voiceSource) &&
     /TREO_DANG_PHAT = 6/.test(voiceSource) &&
-    /im >= \(t > 0 \? NaotaVoice\.TREO_DANG_PHAT : NaotaVoice\.TREO_CHUA_PHAT\)/.test(voiceSource),
+    /position > 0 \? NaotaVoice\.TREO_DANG_PHAT : NaotaVoice\.TREO_CHUA_PHAT/.test(voiceSource),
 );
 check(
   'a deliberate pause does NOT count as a stall',
-  /if \(this\._paused\) \{ im = 0; return; \}/.test(voiceSource),
+  /if \(this\._paused\) \{\s*stillTicks = 0;[^\n]*\n\s*return;\s*\}/.test(voiceSource),
 );
 check(
   'the watchdog stops once the audio changed or ended',
-  /if \(this\.currentAudio !== audio \|\| audio\.ended\) \{ this\._huyCanhTreo\(\); return; \}/.test(
+  /if \(this\.currentAudio !== audio \|\| audio\.ended\) \{\s*this\._huyCanhTreo\(\);\s*return;\s*\}/.test(
     voiceSource,
   ),
 );
@@ -177,7 +177,7 @@ check(
 );
 check(
   'a broken voice is reported to the UI',
-  /this\.onPlaybackError\("tts-unavailable"\)/.test(voiceSource),
+  /this\.onPlaybackError\('tts-unavailable'\)/.test(voiceSource),
 );
 
 // Drive the real watchdog with a fake clock: audio that never moves must trigger onFail.

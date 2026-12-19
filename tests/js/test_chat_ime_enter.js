@@ -58,7 +58,7 @@ check(
 
 check(
   'main chat attaches the composition tracker to its input',
-  /const chatInputComposing = window\.NaotaActs\.trackComposition\(chatInput\);/.test(appJs),
+  /const imeState = window\.NaotaActs\.trackComposition\(chatInput\);/.test(appJs),
 );
 const appCacheVersion = Number((indexHtml.match(/app\.js\?v=(\d+)/) || [])[1] || 0);
 check('app.js cache version was bumped', appCacheVersion >= 80);

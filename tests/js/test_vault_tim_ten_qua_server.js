@@ -39,7 +39,7 @@ function check(label, passed, detail) {
 
 // ---------- cut the function out of the source ----------
 const nameSearchSource = (consoleJs.match(
-  /\n  async function _vtNameSearch\(q\)[\s\S]*?\n  \}\n/,
+  /\n\tasync function _vtNameSearch\(\w+\)[\s\S]*?\n\t\}\n/,
 ) || [''])[0];
 check('_vtNameSearch extracted from console.js', nameSearchSource.length > 0);
 
