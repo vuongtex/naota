@@ -59,7 +59,7 @@ check('giữ lại CSS ô tìm kiếm (.cside-search)', /\.cside-search \{/.test
 check('giữ lại CSS nút Lịch sử (#nt-sess-btn)', /#nt-sess-btn \{/.test(CSS_CODE));
 
 // ---- 3. Chiều ĐI: bấm phóng to → sang trang Trò chuyện ----
-check('còn bắt nút phóng to', ZOOM.indexOf('getElementById("chatZoomBtn")') !== -1);
+check('còn bắt nút phóng to', /getElementById\(["']chatZoomBtn["']\)/.test(ZOOM));
 check('CANARY: phóng to là chuyển sang trang chat', /goTo\(["']chat["']\)/.test(ZOOM_CODE));
 check(
   'chuyển trang qua đúng store điều hướng của console.js',
@@ -81,7 +81,7 @@ check('nút thu nhỏ có chữ cho biết nó làm gì', /Thu nhỏ/.test(CONSO
 check('còn xuất window.NaotaChatStage', ZOOM.indexOf('window.NaotaChatStage') !== -1);
 check(
   "CANARY: isOpen() luôn false (các nhát 'thu lại' còn sót thành vô hại)",
-  /isOpen: function \(\) \{ return false; \}/.test(ZOOM_CODE),
+  /isOpen: (function \(\) \{ return false; \}|\(\) => false)/.test(ZOOM_CODE),
 );
 // nút Lịch sử ở thanh trên cùng vẫn còn, sessions-ui.js dựng nó.
 check('sessions-ui.js vẫn dựng nút Lịch sử', SESS.indexOf('nt-sess-btn') !== -1);
