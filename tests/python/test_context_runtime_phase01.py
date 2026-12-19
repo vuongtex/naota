@@ -8,7 +8,6 @@ from _paths import ROOT, SERVER  # noqa: E402,F401
 
 import json
 import sqlite3
-from pathlib import Path
 
 from context_runtime import (
     ObserveRuntime,
@@ -91,7 +90,7 @@ def test_payload_attribution_splits_scaling_sources_without_storing_them() -> No
 def test_runtime_lifecycle_reconciles_usage_and_never_persists_content(tmp_path) -> None:
     runtime = _runtime(tmp_path)
     trace = runtime.start_turn('sid-1', r'D:\brain\demo', 'dashboard')
-    assert trace is not None
+    assert trace is not None, 'observe mode must hand back a trace'
 
     user_secret = 'SECRET USER MESSAGE 123456'
     system_secret = 'SECRET SYSTEM PROMPT 654321'
@@ -104,18 +103,18 @@ def test_runtime_lifecycle_reconciles_usage_and_never_persists_content(tmp_path)
         provider='groq',
         model='llama-test',
     )
-    runtime.record_usage(trace, 321, 45)
+    runtime.record_usage(trace, input_tokens=321, output_tokens=45)
     runtime.finish(trace)
 
-    task = runtime.get_task(trace.task_id)
-    assert task['status'] == 'COMPLETED'
-    assert task['runtime_version'] == 'adaptive-v7'
-    assert task['resolver_policy_version']
-    assert task['compiler_policy_version']
-    assert task['registry_revision']
-    assert task['model_profile_revision']
+    finished_task = runtime.get_task(trace.task_id)
+    assert finished_task['status'] == 'COMPLETED'
+    assert finished_task['runtime_version'] == 'adaptive-v7'
+    assert finished_task['resolver_policy_version']
+    assert finished_task['compiler_policy_version']
+    assert finished_task['registry_revision']
+    assert finished_task['model_profile_revision']
 
-    events = runtime.list_events(trace.task_id)
+    logged_events = runtime.list_events(trace.task_id)
     expected_sequence = [
         'task.started',
         'route.observed',
@@ -123,9 +122,9 @@ def test_runtime_lifecycle_reconciles_usage_and_never_persists_content(tmp_path)
         'usage.observed',
         'task.finished',
     ]
-    assert [event['event_type'] for event in events] == expected_sequence
+    assert [event['event_type'] for event in logged_events] == expected_sequence
     observed = next(
-        event['payload'] for event in events if event['event_type'] == 'payload.observed'
+        event['payload'] for event in logged_events if event['event_type'] == 'payload.observed'
     )
     assert observed['message_count'] == 2
     assert observed['tool_count'] == 1
@@ -162,14 +161,14 @@ def test_multiround_usage_is_accumulated_and_reservations_reconcile_one_by_one(
     round_two = runtime.observe_payload(trace, one_message, provider='groq', model='m')
 
     # Usage arrives once per round; each report settles one reservation.
-    runtime.record_usage(trace, 100, 10)
+    runtime.record_usage(trace, input_tokens=100, output_tokens=10)
     db = sqlite3.connect(tmp_path / 'runtime.db')
     status_counts = db.execute(
         'SELECT status,COUNT(*) FROM quota_reservations GROUP BY status'
     ).fetchall()
     assert status_counts == [('OBSERVED', 1), ('RECONCILED', 1)]
 
-    runtime.record_usage(trace, 200, 20)
+    runtime.record_usage(trace, input_tokens=200, output_tokens=20)
     actual_tokens = _one(
         db,
         'SELECT actual_input_tokens,actual_output_tokens FROM runtime_steps WHERE id=?',
