@@ -1,78 +1,86 @@
-// Four Team chat fixes ported from the main chat:
-//  (a) a revealed answer does not pull the reader down when they are up in the history;
-//  (b) uploads use the main chat's progress and stall watch (chat-upload.js), retry, and say why they failed, so the
-//      composer is never blocked forever;
-//  (c) NAOTA_CARD buttons in the Team chat answer in the team (chat-card.js onSend registry), not in the hidden main chat;
-//  (d) with the phone keyboard open the composer drops the safe-area gap (body.kb-open).
+// Four fixes carried over from the main chat into the Team chat:
+//  (a) revealing the next answer does not drag a reader who scrolled up in the history back down;
+//  (b) uploads reuse the main chat's progress and stall watch (chat-upload.js), retry, and explain a
+//      failure, so the composer can never stay blocked;
+//  (c) NAOTA_CARD buttons in the Team chat reply inside the team (the chat-card.js onSend registry),
+//      not in the hidden main chat;
+//  (d) with the phone keyboard up, the composer drops its safe-area gap (body.kb-open).
 //
 //     node tests/js/test_team_chat_fixes.js
 'use strict';
 const fs = require('fs');
-const { napTruoc, coNap } = require('./_thu_tu_nap'); // load order that understands lazy groups
 const path = require('path');
 const vm = require('vm');
-const D = path.join(__dirname, '..', '..', 'dashboard');
-const T = require(path.join(D, 'teams.js'));
-const teamsJs = fs.readFileSync(path.join(D, 'teams.js'), 'utf8');
-const cardJs = fs.readFileSync(path.join(D, 'chat-card.js'), 'utf8');
-const css = fs.readFileSync(path.join(D, 'console.css'), 'utf8');
-const indexHtml = fs.readFileSync(path.join(D, 'index.html'), 'utf8');
-const vi = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'vi.json'), 'utf8'));
-let fails = 0;
-function check(name, cond, extra) {
-  console.log((cond ? 'ok   ' : 'FAIL ') + name + (cond || !extra ? '' : '  ' + extra));
-  if (!cond) fails++;
-}
-function fnBody(name) {
-  const i = teamsJs.indexOf('\tfunction ' + name + '(');
-  return teamsJs.slice(i, teamsJs.indexOf('\n\t}\n', i) + 4);
+const { napTruoc } = require('./_thu_tu_nap'); // load-order helper that understands lazy groups
+
+const dashboardDir = path.join(__dirname, '..', '..', 'dashboard');
+const readDashboard = (...parts) => fs.readFileSync(path.join(dashboardDir, ...parts), 'utf8');
+const teams = require(path.join(dashboardDir, 'teams.js'));
+const teamsJs = readDashboard('teams.js');
+const chatCardJs = readDashboard('chat-card.js');
+const consoleCss = readDashboard('console.css');
+const indexHtml = readDashboard('index.html');
+const viDictionary = JSON.parse(readDashboard('i18n', 'vi.json'));
+
+let failures = 0;
+function check(label, passed, detail) {
+  const note = !passed && detail ? '  ' + detail : '';
+  console.log((passed ? 'ok   ' : 'FAIL ') + label + note);
+  if (!passed) failures++;
 }
 
-// (a)
-const nr = fnBody('nextRevealStep');
+// Source of one two-space-indented function in teams.js.
+function teamsFunction(name) {
+  const start = teamsJs.indexOf('  function ' + name + '(');
+  return teamsJs.slice(start, teamsJs.indexOf('\n  }\n', start) + 4);
+}
+
+// ---------- (a) reveal without yanking the reader ----------
+const revealSource = teamsFunction('nextReveal');
 check(
-  '(a) nextReveal asks whether the reader is at the end (chat-scroll.js) before revealing the next answer',
-  /var isAtEnd = !state\.scroll \|\| state\.scroll\.stuck\(\);/.test(nr) &&
-    nr.indexOf('var isAtEnd') < nr.indexOf('runReveal(msgList)'),
+  '(a) nextReveal checks whether the reader is at the end (chat-scroll.js) before revealing',
+  /var atEnd = !S\.scroll \|\| S\.scroll\.stuck\(\);/.test(revealSource) &&
+    revealSource.indexOf('var atEnd') < revealSource.indexOf('applyReveal(msgs)'),
 );
 check(
-  '(a) and scrolls only then',
-  /if \(isAtEnd\) scrollToLatest\(false\);/.test(nr) && !/msgList\.scrollTop = msgList\.scrollHeight;/.test(nr),
+  '(a) and scrolls only in that case',
+  /if \(atEnd\) toLatest\(false\);/.test(revealSource) &&
+    !/msgs\.scrollTop = msgs\.scrollHeight;/.test(revealSource),
 );
 
-// (b)
-const up = fnBody('uploadFn');
+// ---------- (b) uploads ----------
+const uploadSource = teamsFunction('upload');
 check(
-  '(b) Team upload goes through the shared NaotaUpload.send (progress + stall watch)',
-  /UPLOAD\.send\(formData, function \(wasLoaded, totalVal\)/.test(up),
+  '(b) Team uploads go through the shared NaotaUpload.send (progress + stall watch)',
+  /U\.send\(fd, function \(loaded, total\)/.test(uploadSource),
 );
 check(
-  "(b) a stall or a dropped connection is retried, the server's silence is not",
-  /\(kindName === 'stall' \|\| kindName === 'net'\) && attempts < UPLOAD\.RETRIES/.test(up),
+  "(b) a stall or a dropped connection is retried; the server's silence is not",
+  /\(kind === "stall" \|\| kind === "net"\) && tries < U\.RETRIES/.test(uploadSource),
 );
 check(
-  '(b) progress updates the chip in place (no composer redraw that would steal the input focus)',
-  /renderAttachStatus\(item\);/.test(up) && !/renderComposer\(\)/.test(up),
+  '(b) progress updates the chip in place (no composer redraw stealing input focus)',
+  /drawAttStatus\(a\);/.test(uploadSource) && !/drawComposer\(\)/.test(uploadSource),
 );
-const err = (k, extra) => T.uploadError(Object.assign(new Error(k), { kind: k }, extra || {}));
+const messageFor = (kind, extra) =>
+  teams.uploadError(Object.assign(new Error(kind), { kind }, extra || {}));
 check(
-  '(b) failure words: stall, server silence, browser error, network',
-  err('stall') === vi['app.att_stalled'] &&
-    err('server') === vi['app.att_server_slow'] &&
-    err('client', { detail: 'boom' }) === vi['app.att_client_err'].replace('{msg}', 'boom') &&
-    err('net') === vi['teams.err_network'],
+  '(b) failure wording: stall, server silence, browser error, network',
+  messageFor('stall') === viDictionary['app.att_stalled'] &&
+    messageFor('server') === viDictionary['app.att_server_slow'] &&
+    messageFor('client', { detail: 'boom' }) ===
+      viDictionary['app.att_client_err'].replace('{msg}', 'boom') &&
+    messageFor('net') === viDictionary['teams.err_network'],
 );
 check(
   '(b) a failed chip keeps its File and offers Retry',
-  /file: fileObj,\s*\};/.test(teamsJs) &&
-    /data-att-retry="' \+\s*idx \+\s*'"/.test(teamsJs) &&
-    /if \(reactAgents && reactAgents\.file && !reactAgents\.busy\) \{\s*beginUpload\(reactAgents\);\s*renderComposer\(\);\s*\}/.test(
-      teamsJs,
-    ),
+  /file: f \};/.test(teamsJs) &&
+    /data-att-retry="' \+ i \+ '"/.test(teamsJs) &&
+    /if \(ra && ra\.file && !ra\.busy\) \{ startUpload\(ra\); drawComposer\(\); \}/.test(teamsJs),
 );
 check(
-  '(b) Send with a failed file says so instead of dropping it silently',
-  /if \(\s*state\.atts\.some\(function \(item\) \{\s*return item\.err;\s*\}\)\s*\) \{\s*showNote\(tr\('app\.att_failed_send'\)\);\s*return;\s*\}/.test(
+  '(b) Send with a failed file says so instead of silently dropping it',
+  /if \(S\.atts\.some\(function \(a\) \{ return a\.err; \}\)\) \{ setNote\(tw\("app\.att_failed_send"\)\); return; \}/.test(
     teamsJs,
   ),
 );
@@ -81,83 +89,84 @@ check(
   napTruoc('chat-upload.js', ['app.js', 'teams.js'], indexHtml),
 );
 
-// (c) chat-card.js with a fake document: presses inside a registered root go to that root's sender.
-const listeners = [];
-const sentMain = [];
-const ctx = {
-  window: { NaotaSend: (t) => sentMain.push(t) },
+// ---------- (c) card buttons, through chat-card.js on a fake document ----------
+// A press inside a registered root goes to that root's sender; anything else goes to the main chat.
+const clickHandlers = [];
+const mainChatSends = [];
+const cardSandbox = vm.createContext({
+  window: { NaotaSend: (text) => mainChatSends.push(text) },
   document: {
-    addEventListener: (n, fn) => {
-      if (n === 'click') listeners.push(fn);
+    addEventListener: (type, handler) => {
+      if (type === 'click') clickHandlers.push(handler);
     },
   },
-};
-vm.createContext(ctx);
-vm.runInContext(cardJs, ctx);
-const JC = ctx.window.NaotaCard;
-function btn(reply, inside) {
-  const row = { querySelectorAll: () => [] };
-  const b = {
+});
+vm.runInContext(chatCardJs, cardSandbox);
+const naotaCard = cardSandbox.window.NaotaCard;
+
+function cardButton(reply, where) {
+  const button = {
+    _in: where,
     disabled: false,
-    parentNode: row,
+    parentNode: { querySelectorAll: () => [] },
     classList: { add() {} },
-    getAttribute: (k) => (k === 'data-reply' ? reply : null),
-    closest: (s) => (s === '.nt-card-btn' ? b : null),
-    _in: inside,
+    getAttribute: (name) => (name === 'data-reply' ? reply : null),
+    closest: (selector) => (selector === '.nt-card-btn' ? button : null),
   };
-  return b;
+  return button;
 }
-function press(b) {
-  listeners.forEach((fn) => fn({ target: b, preventDefault() {} }));
+function press(button) {
+  for (const handler of clickHandlers) handler({ target: button, preventDefault() {} });
 }
-const team = { contains: (n) => n._in === 'team' };
-const got = [];
-const off = JC.onSend(team, (text, b) => got.push(text));
-press(btn('Làm tiếp đi', 'team'));
-press(btn('Main chat answer', 'main'));
+
+const teamRoot = { contains: (node) => node._in === 'team' };
+const teamReplies = [];
+const unregister = naotaCard.onSend(teamRoot, (text) => teamReplies.push(text));
+press(cardButton('Làm tiếp đi', 'team'));
+press(cardButton('Main chat answer', 'main'));
 check(
-  '(c) a card button inside the Team page answers in the team',
-  got.join('|') === 'Làm tiếp đi',
-  got.join('|'),
+  '(c) a card button on the Team page replies in the team',
+  teamReplies.join('|') === 'Làm tiếp đi',
+  teamReplies.join('|'),
 );
 check(
-  '(c) a card button elsewhere still answers in the main chat',
-  sentMain.join('|') === 'Main chat answer',
-  sentMain.join('|'),
+  '(c) a card button elsewhere still replies in the main chat',
+  mainChatSends.join('|') === 'Main chat answer',
+  mainChatSends.join('|'),
 );
-off();
-press(btn('After leave', 'team'));
+unregister();
+press(cardButton('After leave', 'team'));
 check(
-  '(c) leaving the page removes the registration',
-  sentMain.join('|') === 'Main chat answer|After leave',
+  '(c) leaving the page drops the registration',
+  mainChatSends.join('|') === 'Main chat answer|After leave',
 );
 check(
   '(c) Team registers its root, unregisters on leave, and sends the press as a reply quoting that message',
-  /state\.uncard = CARD_UI\.onSend\(node, function \(textVal, button\) \{\s*sendReplyFromCard\(button, textVal\);\s*\}\);/.test(
+  /S\.uncard = JC\.onSend\(el, function \(text, btn\) \{ sendCardReply\(btn, text\); \}\);/.test(
     teamsJs,
   ) &&
-    /if \(state\.uncard\) \{\s*state\.uncard\(\);\s*state\.uncard = null;\s*\}/.test(teamsJs) &&
-    /text: quotes \? quotes\.ghep\(targetEl\.quote, textVal\) : textVal,\s*mentions: targetEl\.key \? \[targetEl\.key\] : \[\]/.test(
+    /if \(S\.uncard\) \{ S\.uncard\(\); S\.uncard = null; \}/.test(teamsJs) &&
+    /text: Q \? Q\.ghep\(target\.quote, text\) : text, mentions: target\.key \? \[target\.key\] : \[\]/.test(
       teamsJs,
     ),
 );
 check(
   '(c) the Team click handler leaves card buttons to chat-card.js (their data-reply is words, not an id)',
-  /if \(tm\.classList && tm\.classList\.contains\('nt-card-btn'\)\) return;/.test(teamsJs),
+  /if \(t\.classList && t\.classList\.contains\("nt-card-btn"\)\) return;/.test(teamsJs),
 );
 check(
-  '(c) hidden blocks never show in a preview or a quote',
-  T.plainPreview('Chọn một:\n\n<!-- NAOTA_CARD: {"type":"buttons"} -->', 160) === 'Chọn một:',
+  '(c) hidden blocks never appear in a preview or a quote',
+  teams.plainPreview('Chọn một:\n\n<!-- NAOTA_CARD: {"type":"buttons"} -->', 160) === 'Chọn một:',
 );
 
-// (d)
+// ---------- (d) phone keyboard ----------
 check(
-  '(d) keyboard open: the Team composer drops the safe-area padding',
-  /body\.kb-open \.tm-composer \{ padding-bottom: 8px; \}/.test(css),
+  '(d) keyboard up: the Team composer drops the safe-area padding',
+  /body\.kb-open \.tm-composer \{ padding-bottom: 8px; \}/.test(consoleCss),
 );
 
-if (fails) {
-  console.log('\nFAIL - test_team_chat_fixes: ' + fails);
+if (failures) {
+  console.log('\nFAIL - test_team_chat_fixes: ' + failures);
   process.exit(1);
 }
 console.log('\nOK - test_team_chat_fixes');
