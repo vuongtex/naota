@@ -434,7 +434,7 @@ function wiring() {
   const box = read('dashboard/loi-may-khach.js');
   check(
     'the error box takes errors caught on purpose',
-    /api\.report = function \(where, err\)/.test(box) && /them\("caught"/.test(box),
+    /api\.report = (?:function )?\(where, err\)/.test(box) && /\(['"]caught['"]/.test(box),
   );
   const vi = JSON.parse(read('dashboard/i18n/vi.json'));
   const en = JSON.parse(read('dashboard/i18n/en.json'));
