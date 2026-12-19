@@ -77,7 +77,7 @@ check(
 );
 check(
   'a saved pin reads the list again',
-  CP.indexOf('addEventListener("nt-pins-saved"') !== -1 &&
+  CP.indexOf("addEventListener('nt-pins-saved'") !== -1 &&
     APP.indexOf("chatArea.dispatchEvent(new CustomEvent('nt-pins-saved'))") !== -1,
 );
 check(
@@ -86,11 +86,11 @@ check(
 );
 check(
   'unpinning from the bar clears the pin under the answer',
-  /H\.mark\(mid, false\)/.test(CP) && /mark\(msgId, enabled\) \{/.test(APP),
+  /host\.mark\(mid, false\)/.test(CP) && /mark\(msgId, enabled\) \{/.test(APP),
 );
 check(
   'a pin not loaded yet pages back through older messages',
-  /H\.loadOlder\(\)/.test(CP) && /loadOlder: \(\) => loadEarlierMsgs\(\)/.test(APP),
+  /host\.loadOlder\(\)/.test(CP) && /loadOlder: \(\) => loadEarlierMsgs\(\)/.test(APP),
 );
 check(
   'a tap lights the answer up',

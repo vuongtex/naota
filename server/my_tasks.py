@@ -1043,12 +1043,12 @@ class MyTasks:
         if not self.deps.ask:
             return False
         async with self._io:
-            store = self.load(brain)
+            data = self.load(brain)
             past_coach = self.load_coach(brain)
         zone = self._zone()
         rows = [
             _coach_row(t, today, zone)
-            for t in store.get('tasks', [])
+            for t in data.get('tasks', [])
             if t.get('repeat') and _is_active_habit_task(t)
         ]
         if not rows:
@@ -1450,22 +1450,22 @@ class MyTasks:
             self._maybe_start_coach(brain, root, today, hm)
             morning_list = ''
             async with self._io:
-                store = self.load(brain)
+                data = self.load(brain)
                 # Everything in "Mine" reaches the bell (plus Telegram and push), once a day as
                 # the morning list. A brain whose separate morning brief already lists the owner's
                 # tasks can switch only this list off (agenda_enabled: false); timed and habit
                 # reminders are unaffected.
                 send_list = (
-                    store.get('agenda_enabled') is not False
+                    data.get('agenda_enabled') is not False
                     and AGENDA_AT <= hm < AGENDA_UNTIL
-                    and store.get('agenda_sent') != today
+                    and data.get('agenda_sent') != today
                 )
                 if send_list:
-                    store['agenda_sent'] = today
-                    morning_list = agenda_text(*agenda(store.get('tasks', []), today))
-                due = self._collect_due(store, today, hm, zone)
+                    data['agenda_sent'] = today
+                    morning_list = agenda_text(*agenda(data.get('tasks', []), today))
+                due = self._collect_due(data, today, hm, zone)
                 if due or send_list:
-                    self.save(brain, store)
+                    self.save(brain, data)
             if morning_list:
                 try:
                     await self.deps.notify(
@@ -1571,10 +1571,10 @@ class MyTasks:
                 return _failure('không rõ sự kiện', 'unknown event')
             brain = _brain_of(body)
             async with self._io:
-                store = self.load(brain)
-                counters = store.setdefault('clean', {})
+                data = self.load(brain)
+                counters = data.setdefault('clean', {})
                 counters['over_clears'] = int(counters.get('over_clears') or 0) + 1
-                self.save(brain, store)
+                self.save(brain, data)
             return {'ok': True, 'over_clears': counters['over_clears']}
 
         @router.get('/my-tasks/calendar')

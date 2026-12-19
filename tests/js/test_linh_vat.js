@@ -49,28 +49,28 @@ const petNumber = (pattern) => +(petJs.match(pattern) || [])[1];
 // ================================================================ 1. trạng thái
 check(
   'app.js chuyển trạng thái orb sang cho pet',
-  /NaotaPet\.setState\(petState \|\| state \|\| "idle"\)/.test(appJs),
+  /NaotaPet\.setState\(petMood \|\| orbMode \|\| 'idle'\)/.test(appJs),
 );
 // Pet phân biệt "đã nghe thấy giọng" (user_speaking) với "đang chờ nghe"; orb thì gộp làm một.
 check(
   'mic nghe thấy giọng thì pet chuyển sang hearing',
-  /setOrbState\(cls, label, cls === "listening" && turn\.state === "user_speaking" \? "hearing" : cls\)/.test(
+  /setOrbState\(\s*cssClass,\s*labelText,\s*cssClass === 'listening' && turnTaker\.state === 'user_speaking' \? 'hearing' : cssClass,?\s*\)/.test(
     appJs,
   ),
 );
 check(
   'app.js nhắc pet gật khi có chữ, viết khi chữ đổ về, vui khi xong',
-  ['nghe', 'viet', 'xong'].every((cue) => new RegExp('petReact\\("' + cue + '"\\)').test(appJs)),
+  ['nghe', 'viet', 'xong'].every((cue) => new RegExp("petReaction\\('" + cue + "'\\)").test(appJs)),
 );
 
-// Danh sách lớp lấy thẳng từ ORB_LABEL của app.js. Chép tay một bản ở đây là có thêm chỗ để lệch.
-const orbTable = appJs.slice(appJs.indexOf('const ORB_LABEL = {'));
+// Danh sách lớp lấy thẳng từ ORB_TEXT của app.js. Chép tay một bản ở đây là có thêm chỗ để lệch.
+const orbTable = appJs.slice(appJs.indexOf('const ORB_TEXT = {'));
 const orbClasses = Array.from(
-  orbTable.slice(0, orbTable.indexOf('\n};')).matchAll(/:\s*\["([a-z_]*)"/g),
+  orbTable.slice(0, orbTable.indexOf('\n};')).matchAll(/:\s*\['([a-z_]*)'/g),
   (hit) => hit[1] || 'idle',
 );
 check('lấy được các lớp orb từ app.js (' + orbClasses.length + ')', orbClasses.length >= 8);
-const petStatesBlock = petJs.slice(petJs.indexOf('var STATES = {'));
+const petStatesBlock = petJs.slice(petJs.indexOf('const STATES = {'));
 for (const cls of orbClasses) {
   check(
     "STATES của pet có '" + cls + "'",
@@ -79,13 +79,13 @@ for (const cls of orbClasses) {
 }
 
 // ================================================================ 2. dáng liếc
-const glanceX = petNumber(/var LIEC_X = (-?[\d.]+)/);
-const glanceY = petNumber(/LIEC_Y = (-?[\d.]+)/);
-const reachX = petNumber(/var TAM_X = (-?[\d.]+)/);
-const reachY = petNumber(/TAM_Y = (-?[\d.]+)/);
-check('khai báo dáng liếc LIEC_X / LIEC_Y', Number.isFinite(glanceX) && Number.isFinite(glanceY));
-check('chân dung tĩnh liếc về bên PHẢI (LIEC_X > 0)', glanceX > 0);
-check('lúc nghỉ mắt liếc LÊN (LIEC_Y < 0)', glanceY < 0);
+const glanceX = petNumber(/const GLANCE_X = (-?[\d.]+)/);
+const glanceY = petNumber(/GLANCE_Y = (-?[\d.]+)/);
+const reachX = petNumber(/const REACH_X = (-?[\d.]+)/);
+const reachY = petNumber(/REACH_Y = (-?[\d.]+)/);
+check('khai báo dáng liếc GLANCE_X / GLANCE_Y', Number.isFinite(glanceX) && Number.isFinite(glanceY));
+check('chân dung tĩnh liếc về bên PHẢI (GLANCE_X > 0)', glanceX > 0);
+check('lúc nghỉ mắt liếc LÊN (GLANCE_Y < 0)', glanceY < 0);
 // Tầm đưa mắt hẹp hơn dáng liếc thì con trỏ không kéo nổi mắt về phía bên kia.
 check('tầm đưa mắt rộng hơn dáng liếc', reachX > Math.abs(glanceX) && reachY > Math.abs(glanceY));
 // Thân bán kính 78 quanh tâm 160; nửa khoảng cách hai mắt 15; mắt to nhất có bán trục ngang 9.2.
@@ -94,16 +94,14 @@ check('mắt đưa hết tầm vẫn nằm gọn trong thân', reachX + 15 + 9.2
 // luôn hướng vào trong màn hình. Phần chạy thật nằm ở tests/js/test_pet_huong_liec.js.
 check(
   'hướng liếc lúc nghỉ đổi dấu theo mép đang nép',
-  /function nghiX\(\) \{ return \(cfg\.side === "left" \? LIEC_X : -LIEC_X\) \/ TAM_X; \}/.test(
-    petJs,
-  ),
+  /const restX = \(\) => \(cfg\.side === 'left' \? GLANCE_X : -GLANCE_X\) \/ REACH_X;/.test(petJs),
 );
-check('dáng nghỉ tính từ dáng liếc, không gõ lại số', /NGHI_Y = LIEC_Y \/ TAM_Y;/.test(petJs));
-const wobble = Array.from(
-  petJs.matchAll(
-    /liecDich[XY] = kep\((?:nghiX\(\)|NGHI_Y) \+ \(Math\.random\(\) \* 2 - 1\) \* ([\d.]+)/g,
-  ),
-  (hit) => +hit[1],
+check('dáng nghỉ tính từ dáng liếc, không gõ lại số', /REST_Y = GLANCE_Y \/ REACH_Y;/.test(petJs));
+const wobble = Array.from(petJs.matchAll(/const WANDER_[XY] = ([\d.]+);/g), (hit) => +hit[1]);
+check(
+  'đích liếc dùng đúng biên đảo mắt quanh dáng nghỉ',
+  /clamp\(restX\(\) \+ \(Math\.random\(\) \* 2 - 1\) \* WANDER_X, -1, 1\)/.test(petJs) &&
+    /clamp\(REST_Y \+ \(Math\.random\(\) \* 2 - 1\) \* WANDER_Y, -1, 1\)/.test(petJs),
 );
 check(
   'độ đảo mắt nhỏ hơn dáng nghỉ (vẫn giữ nét riêng)',
@@ -113,25 +111,24 @@ check(
 );
 check(
   'chuột rời đi thì mắt trôi về dáng liếc, không về chính giữa',
-  /if \(ranh\) \{\s*\n\s*if \(now > liecLuc\)/.test(petJs),
+  /if \(pointerGone\) \{\s*\n\s*if \(now > nextGlance\)/.test(petJs),
 );
 // Chân dung nhận được hướng liếc khác (ô xem thử lớn của trợ lý liếc trái xuống), nhưng khi không
 // truyền gì thì phải là dáng liếc riêng, kẻo mọi avatar cùng đổi hướng nhìn.
 check(
   'chân dung tĩnh mặc định dùng đúng dáng liếc',
-  /o\.liecX === undefined \? LIEC_X/.test(petJs) &&
-    /o\.liecY === undefined \? LIEC_Y/.test(petJs) &&
-    /var ex = 160 \+ lx, ey = 160 \+ ly;/.test(petJs),
+  /const centreX = 160 \+ \(o\.liecX === undefined \? GLANCE_X : Number\(o\.liecX\)\);/.test(petJs) &&
+    /const centreY = 160 \+ \(o\.liecY === undefined \? GLANCE_Y : Number\(o\.liecY\)\);/.test(petJs),
 );
 
 // ================================================================ 3. nép ở mép
 check(
   'nép bên phải thì mắt dồn sang trái, nép bên trái thì ngược lại',
-  /var tam = cfg\.side === "right" \? -34 : 34;/.test(petJs),
+  /const centre = cfg\.side === 'right' \? -34 : 34;/.test(petJs),
 );
 check(
   'đang nép thì thu hẹp tầm mắt',
-  /var ghim = el\.dataset\.out === "1" \? 1 : 0\.45;/.test(petJs),
+  /const reach = root\.dataset\.out === '1' \? 1 : 0\.45;/.test(petJs),
 );
 check(
   'mỗi biểu cảm vẽ MỘT con mắt quanh gốc, không vẽ cả cặp',
@@ -141,18 +138,18 @@ check(
 // ================================================================ 4. ra vào và menu là hai chuyện
 check(
   'data-out và data-menu là hai trạng thái riêng',
-  /el\.dataset\.out = ra \? "1" : "0";/.test(petJs) &&
-    /el\.dataset\.menu = mo \? "1" : "0";/.test(petJs),
+  /root\.dataset\.out = out \? '1' : '0';/.test(petJs) &&
+    /root\.dataset\.menu = show \? '1' : '0';/.test(petJs),
 );
 check(
   'bấm ra ngoài chỉ đóng menu, không kéo pet ra',
-  /if \(!el \|\| el\.hidden \|\| el\.dataset\.menu !== "1"\) return;\s*\n\s*if \(!el\.contains\(e\.target\)\) moMenu\(false\);/.test(
+  /if \(!root \|\| root\.hidden \|\| root\.dataset\.menu !== '1'\) return;\s*\n\s*if \(!root\.contains\(e\.target\)\) setMenuOpen\(false\);/.test(
     petJs,
   ),
 );
 check(
   'chỉ khi ném sát mép thì pet mới nép vào',
-  /raNgoai\(mep > el\.getBoundingClientRect\(\)\.width \* 0\.5\);/.test(petJs),
+  /setOut\(edgeDistance > root\.getBoundingClientRect\(\)\.width \* 0\.5\);/.test(petJs),
 );
 check(
   'css: nép nửa người theo data-out',
@@ -171,17 +168,17 @@ check(
 // Từ NAOTA 1.0.0 chỗ logo luôn là chữ NAOTA; linh vật không thay vào nữa.
 check(
   'linh vật không chiếm chỗ logo NAOTA',
-  /function dungDauAn\(\) \{ return false && !!cfg\.enabled && !_logoRieng; \}/.test(petJs),
+  /const markInUse = \(\) => false && !!cfg\.enabled && !ownLogo;/.test(petJs),
 );
 check(
   'tắt dấu ấn thì trả lại thẻ <img> ban đầu',
-  /o\.innerHTML = o\.dataset\.brandGoc;/.test(petJs),
+  /slot\.innerHTML = slot\.dataset\.brandGoc;/.test(petJs),
 );
 // Chữ "NAOTA" đứng cạnh dấu ấn trong cùng khối .rail-brand. Thay ruột cả khối thì mỗi lần đổi hình
 // hay màu là chữ mất theo, nên pet.js chỉ đụng vào ô .brand-mark, và index.html phải có sẵn ô đó.
 check(
   'dấu ấn chỉ thay ruột ô .brand-mark, không thay cả khối thương hiệu',
-  /var LO_DAU_AN = "\.rail-brand \.brand-mark, \.brand \.brand-icon";/.test(petJs),
+  /const MARK_SLOTS = '\.rail-brand \.brand-mark, \.brand \.brand-icon';/.test(petJs),
 );
 check(
   'index.html: .rail-brand có ô dấu ấn riêng và chữ NAOTA',
@@ -199,10 +196,10 @@ check(
   /\.rail-brand \.brand-mark \{[\s\S]{0,120}drop-shadow/.test(consoleCss) &&
     !/\.rail-brand \{[^}]*drop-shadow/.test(consoleCss),
 );
-check('branding.js báo pet biết khi đổi logo', /NaotaPet\.setLogoRieng\(rieng\)/.test(brandingJs));
+check('branding.js báo pet biết khi đổi logo', /NaotaPet\.setLogoRieng\(custom\)/.test(brandingJs));
 check(
   'branding.js gửi true khi tải logo lên, false khi khôi phục',
-  /bustLogos\(true\);/.test(brandingJs) && /bustLogos\(false\);/.test(brandingJs),
+  /logoChanged\(true, /.test(brandingJs) && /logoChanged\(false, /.test(brandingJs),
 );
 check(
   'css: chỗ logo mang mặt linh vật thì không có quầng sáng cam',
@@ -220,16 +217,16 @@ function listedIn(source, anchor, name) {
   const closers = [window900.indexOf(']'), window900.indexOf(')')].filter((at) => at >= 0);
   if (closers.length === 0) return false;
   const listText = window900.slice(0, Math.min(...closers) + 1);
-  return new RegExp('"' + name + '"').test(listText);
+  return new RegExp('["\']' + name + '["\']').test(listText);
 }
 check('console.js: pet có trong RAIL_ITEMS', listedIn(consoleJs, 'const RAIL_ITEMS', 'pet'));
 // Việc chuyển sang thẻ linh vật được kiểm ở test_settings_tabs.js.
 check('console.js: pet có trong VIEW_META', listedIn(consoleJs, 'const VIEW_META', 'pet'));
 check(
   'console.js: renderPage dẫn id pet tới renderPetPage',
-  /if \(id === "pet"\) return renderPetPage\(el\);/.test(consoleJs),
+  /if \((\w+) === ['"]pet['"]\) return renderPetPage\(\w+\);/.test(consoleJs),
 );
-check('ui-actions.js: pet có trong PAGES', listedIn(uiActionsJs, 'PAGES', 'pet'));
+check('ui-actions.js: pet có trong PAGES', listedIn(uiActionsJs, 'const PAGES', 'pet'));
 check('ui_targets.py: pet có trong PAGES', listedIn(uiTargetsPy, 'PAGES', 'pet'));
 check("ui_targets.py: tên gọi 'linh vat' dẫn về pet", /"linh vat": "pet"/.test(uiTargetsPy));
 check('ui_targets.py: không còn nhóm tro_ly', !/"tro_ly", "bo_nao"/.test(uiTargetsPy));
@@ -242,7 +239,7 @@ check(
 check('console.js: không còn nhóm tro_ly', !/id: "tro_ly"/.test(consoleJs));
 check(
   'console.js: home và chat thuộc nhóm Bộ não',
-  /ids: \["home", "chat", "files", "learn"\]/.test(consoleJs),
+  /ids: \[['"]home['"], ['"]chat['"], ['"]files['"], ['"]learn['"]\]/.test(consoleJs),
 );
 check(
   'i18n: không còn khoá nhóm tro_ly',
@@ -282,25 +279,26 @@ const PET_MENU_KEYS = ['chat', 'agent', 'workflow', 'mic_on', 'mic_off', 'settin
 );
 checkTranslated([...PET_PAGE_KEYS, ...PET_SETTING_KEYS, ...PET_MENU_KEYS]);
 // Hình dáng hay bảng màu nào thiếu nhãn dịch thì ô chọn hiện nguyên mã khoá.
-const shapeAndPalette = petJs.slice(petJs.indexOf('var SHAPES = {'), petJs.indexOf('var MAC_DINH'));
+const shapeAndPalette = petJs.slice(petJs.indexOf('var SHAPES = {'), petJs.indexOf('const DEFAULTS'));
 checkTranslated(
-  Array.from(shapeAndPalette.matchAll(/key: "(pet\.(?:shape|color)\.[a-z]+)"/g), (hit) => hit[1]),
+  Array.from(shapeAndPalette.matchAll(/(?:outline|tones)\(\s*'(pet\.(?:shape|color)\.[a-z]+)'/g), (hit) => hit[1]),
 );
 
 // ================================================================ 9. cỡ pet
-const sizeRows = [...petJs.matchAll(/^\s+(\w+):\s*\{ key: "pet\.size\.\w+",\s*px: (\d+) \}/gm)];
+const sizeRows = [...petJs.matchAll(/^\s+(\w+):\s*\{ key: 'pet\.size\.\w+',\s*px: (\d+) \}/gm)];
 check('có bảng cỡ pet (' + sizeRows.length + ' cỡ)', sizeRows.length >= 3);
 // Cỡ tính bằng px của thanh trượt; mặc định 72 (nấc "vua"), không phải nấc nhỏ nhất.
 check(
   'cỡ mặc định không phải cỡ nhỏ nhất',
-  /size: 72, /.test(petJs) && /vua:\s*\{ key: "pet\.size\.vua",\s*px: 72 \}/.test(petJs),
+  /const DEFAULTS = \{[^}]*size: 72,/.test(petJs) &&
+    /vua:\s*\{ key: 'pet\.size\.vua',\s*px: 72 \}/.test(petJs),
 );
 // Bản đầu 56px và còn co xuống 46px trên màn hẹp, trên iPhone nhìn bé xíu. Ngón tay to hơn con
 // trỏ chuột, nên màn hẹp không được thu pet lại.
 check('màn hẹp không còn co pet xuống', !/\.pet, \.pet-body \{ width: 46px/.test(styleCss));
 check(
   'cỡ truyền qua biến CSS --pet-size',
-  /width: var\(--pet-size/.test(styleCss) && /setProperty\("--pet-size"/.test(petJs),
+  /width: var\(--pet-size/.test(styleCss) && /setProperty\('--pet-size'/.test(petJs),
 );
 // Trần trên điện thoại cố định 100px (đã thử 150px, quá to). Khoá đúng số để không ai nới thầm.
 check(
@@ -312,15 +310,15 @@ check(
 const serverMainPy = readRepo('server/main.py');
 check(
   'server nhận các khoá size, màu mắt và cỡ mắt',
-  /for k in \("shape", "palette", "side", "size", "eye", "eyeSize"\)/.test(serverMainPy),
+  /_PET_WORD_FIELDS = \("shape", "palette", "side", "size", "eye", "eyeSize"\)/.test(serverMainPy),
 );
 // "rat_lon" có gạch dưới. Bộ lọc cũ chỉ cho qua gạch ngang nên cỡ lớn nhất bị bỏ thầm: chọn xong
 // màn hình đổi ngay nhờ localStorage, F5 thì về cỡ cũ, không một dòng lỗi.
 check(
   'server không loại cỡ có gạch dưới (rat_lon)',
-  /v\.replace\("-", ""\)\.replace\("_", ""\)\.isalnum\(\)/.test(serverMainPy),
+  /value\.replace\("-", ""\)\.replace\("_", ""\)\.isalnum\(\)/.test(serverMainPy),
 );
-checkTranslated(Array.from(petJs.matchAll(/key: "(pet\.size\.\w+)"/g), (hit) => hit[1]));
+checkTranslated(Array.from(petJs.matchAll(/key: '(pet\.size\.\w+)'/g), (hit) => hit[1]));
 
 // ================================================================ 10. tin nhắn không mất khi rớt WebSocket
 // Đã xảy ra trên iPhone: chuyển khung chat, nói một câu, nhận chữ đúng mà khung chat trống trơn.
@@ -328,33 +326,33 @@ checkTranslated(Array.from(petJs.matchAll(/key: "(pet\.size\.\w+)"/g), (hit) => 
 // lại nằm trên orb, mà orb bị ẩn ở trang Trò chuyện.
 check(
   'socket đứt thì giữ tin lại, không return luôn',
-  /if \(!ws \|\| ws\.readyState !== WebSocket\.OPEN\) \{[^\n]*giuTinKhiDutMang\(msg\); return; \}/.test(
+  /if \(!chatSocket \|\| chatSocket\.readyState !== WebSocket\.OPEN\) \{\s*if \(options && options\.adaptive\) \{[^}]*\}\s*holdWhileOffline\(note\);\s*return;\s*\}/.test(
     appJs,
   ),
 );
-check('không còn nhánh bỏ tin không báo', !/WebSocket\.OPEN\) return;/.test(appJs));
+check('không còn nhánh bỏ tin không báo', !/WebSocket\.OPEN\)\s*return;/.test(appJs));
 check(
   'nối lại xong thì gửi các tin đang chờ',
-  /guiTinDutMang\(\);/.test(appJs) &&
-    /turn\.wsUp\(\)\);[\s\S]{0,80}baoDutMang\(false\);/.test(appJs),
+  /flushOffline\(\);/.test(appJs) &&
+    /turnTaker\.wsUp\(\)\);[\s\S]{0,80}showOffline\(false\);/.test(appJs),
 );
 check(
   'chờ mãi không nối lại được thì trả chữ về ô nhập',
-  /function traTinDutMang\(\)[\s\S]{0,400}chatInput\.value = ds\.concat/.test(appJs),
+  /function returnOffline\(\)[\s\S]{0,400}chatInput\.value = list\.concat/.test(appJs),
 );
 check(
   'hàng đợi có giới hạn, không phình mãi',
-  /if \(_tinDutMang\.length >= 5\) _tinDutMang\.shift\(\);/.test(appJs),
+  /if \(offlineQueue\.length >= 5\) offlineQueue\.shift\(\);/.test(appJs),
 );
 check(
   'mất mạng được báo ngay trong khung chat (orb bị ẩn ở trang Trò chuyện)',
-  /function baoDutMang\(dut\)/.test(appJs) &&
-    /showActivity\(Icons\.warn\(window\.t\("app\.ws_mat_ket_noi"\)\)\)/.test(appJs),
+  /function showOffline\(isOffline\)/.test(appJs) &&
+    /showActivity\(Icons\.warn\(window\.t\('app\.ws_mat_ket_noi'\)\)\)/.test(appJs),
 );
 check('chờ một nhịp rồi mới báo, khỏi chớp khi iOS ẩn trang', /\}, 2500\);/.test(appJs));
 check(
-  'ws.onclose gọi baoDutMang',
-  /ws\.onclose = \(e?\) => \{[\s\S]{0,320}baoDutMang\(true\);/.test(appJs),
+  'chatSocket.onclose gọi showOffline',
+  /chatSocket\.onclose = \((?:ev)?\) => \{[\s\S]{0,320}showOffline\(true\);/.test(appJs),
 );
 checkTranslated(['app.ws_mat_ket_noi', 'app.ws_giu_tin', 'app.ws_tra_tin']);
 
@@ -367,27 +365,25 @@ checkTranslated(['app.ws_mat_ket_noi', 'app.ws_giu_tin', 'app.ws_tra_tin']);
 // số màu; đủ màu, đủ đậm, đủ nhãn là việc của test_pet_bang_mau.js.
 check(
   'bảng màu mắt: mỗi màu có khoá i18n và mã màu',
-  /var MAU_MAT = \{\s*\n\s*den:\s*\{ key: "pet\.eye\.den",\s*mau: "#201e1e" \},/.test(petJs),
+  /const EYE_COLORS = \{\s*\n\s*den:\s*\{ key: 'pet\.eye\.den',\s*mau: '#201e1e' \},/.test(petJs),
 );
 check(
   'vẫn có đủ đen và trắng',
-  /trang:\s*\{ key: "pet\.eye\.trang",\s*mau: "#ffffff" \}/.test(petJs),
+  /trang:\s*\{ key: 'pet\.eye\.trang',\s*mau: '#ffffff' \}/.test(petJs),
 );
-check('màu mặc định là ĐEN', /size: 72, eye: "den", eyeSize: 1,/.test(petJs));
+check('màu mặc định là ĐEN', /size: 72,\s*eye: 'den',\s*eyeSize: 1,/.test(petJs));
 check(
   'khoá màu lạ thì về mặc định',
-  /if \(!MAU_MAT\[c\.eye\] && c\.eye !== "custom"\) c\.eye = MAC_DINH\.eye;/.test(petJs),
+  /if \(!EYE_COLORS\[look\.eye\] && look\.eye !== 'custom'\) look\.eye = DEFAULTS\.eye;/.test(petJs),
 );
 check(
   'pet mang màu mắt đã chọn, không suy theo thân nữa',
-  /setProperty\("--pet-eye", mauMatCfg\(\)\)/.test(petJs),
+  /setProperty\('--pet-eye', currentEyeColor\(\)\)/.test(petJs),
 );
 check(
   'dấu ấn trên thanh bên cũng theo màu mắt đã chọn',
-  /markSvg: function \(\) \{ return chanDung\(cfg\.shape, cfg\.palette, optsCfg\(\)\); \}/.test(
-    petJs,
-  ) &&
-    /function optsCfg\(\) \{ return \{ mau: cfg\.color, mat: cfg\.eye, mauMat: cfg\.eyeColor, coMat: cfg\.eyeSize(, anh: cfg\.image)? \}; \}/.test(
+  /markSvg: \(\) => portrait\(cfg\.shape, cfg\.palette, liveOpts\(\)\)/.test(petJs) &&
+    /const liveOpts = \(\) => \(\{\s*mau: cfg\.color,\s*mat: cfg\.eye,\s*mauMat: cfg\.eyeColor,\s*coMat: cfg\.eyeSize,(\s*anh: cfg\.image,)?\s*\}\);/.test(
       petJs,
     ),
 );
@@ -396,23 +392,25 @@ check(
 const agentAvatarJs = readRepo('dashboard/agent-avatar.js');
 check(
   'avatar trợ lý không đọc màu mắt của pet, chưa chọn thì suy tự động',
-  /var mat = mauMatCua\(o\.mat, o\.mauMat\) \|\| mauMatTuDong\(tone\[0\]\);/.test(petJs) &&
+  /const eyeFill = eyeColorFor\(o\.mat, o\.mauMat\) \|\| autoEyeColor\(tone\[0\]\);/.test(petJs) &&
     !/cfg\.eye|NaotaPet\.get\(\)/.test(agentAvatarJs),
 );
 check(
   'trang Linh vật dùng bộ chỉnh chung của pet.js',
-  /P\.editorHtml\(cur, OPTS_ED\)/.test(consoleJs) &&
-    /P\.editorBind\(host\.querySelector\("\[data-pet-editor\]"\), cur, \(patch, tam\) => P\.setCfg\(patch, tam\), OPTS_ED\)/.test(
+  /P\.editorHtml\((\w+), OPTS_ED\)/.test(consoleJs) &&
+    /P\.editorBind\(\s*host\.querySelector\(['"]\[data-pet-editor\]['"]\),\s*(\w+),\s*\((\w+), (\w+)\) => P\.setCfg\(\2, \3\),\s*OPTS_ED,?\s*\)/.test(
       consoleJs,
     ),
 );
 check(
   'ô xem thử hình dáng vẽ đúng màu mắt đang chọn',
-  /chanDung\(k, v\.palette, Object\.assign\(\{ vanh: !!o\.vanh(, anh: o\.image \? v\.image : "")? \}, anhCua\(v\)\)\)/.test(
-    petJs,
-  ),
+  /const extra = \{ vanh: !!opts\.vanh(, anh: opts\.image \? look\.image : '')? \};/.test(petJs) &&
+    /portrait\(name, look\.palette, Object\.assign\(\{\}, extra, portraitOpts\(look\)\)\)/.test(petJs),
 );
-check('Đặt lại đưa màu mắt về đen', /eye: "den", eyeSize: 1, enabled: true/.test(consoleJs));
+check(
+  'Đặt lại đưa màu mắt về đen',
+  /eye: ['"]den['"],\s*eyeSize: 1,\s*enabled: true/.test(consoleJs),
+);
 checkTranslated(['settings.pet_eye', 'pet.eye.den', 'pet.eye.trang']);
 
 // ================================================================ 9c. trang Linh vật một cột
@@ -442,42 +440,41 @@ check(
 // Giữ một dáng suốt ba chục giây thì đôi mắt trông như hình dán.
 check(
   'có danh sách dáng mắt khi nghĩ: lục trí nhớ, lim dim, gồng sức',
-  /var NGHI_MAT = \["thinking", "nghi", "gang"\];/.test(petJs),
+  /const THINK_EYES = \['thinking', 'nghi', 'gang'\];/.test(petJs),
 );
 check(
   "dáng 'gang' đúng là >< (hai mũi nhọn chụm vào giữa)",
-  /gang:\s*\['<path class="pet-line" d="M-8 -9 L6 0 L-8 9"\/>', '<path class="pet-line" d="M8 -9 L-6 0 L8 9"\/>'\]/.test(
-    petJs,
-  ),
+  /gang: \[line\('M-8 -9 L6 0 L-8 9'\), line\('M8 -9 L-6 0 L8 9'\)\]/.test(petJs) &&
+    /const line = \(d\) => `<path class="pet-line" d="\$\{d\}"\/>`;/.test(petJs),
 );
 // "nghi" là hai gạch ngang; sửa sang hình khác là yêu cầu mất đi không ai hay, nên khoá luôn hình.
 // Nó cũng phải khác dáng chớp mắt: giống nhau thì một cái chớp giữa lúc nghĩ trông như máy đứng.
 check(
   "dáng 'nghi' đúng là HAI GẠCH NGANG",
-  /nghi:\s*'<path class="pet-line" d="M-7 -1 H7"\/>'/.test(petJs),
+  /nghi: line\('M-7 -1 H7'\)/.test(petJs),
 );
 check(
   'dáng nghĩ khác dáng chớp mắt',
-  /blink:\s*'<path class="pet-line" d="M-9 0 H9"\/>'/.test(petJs),
+  /blink: line\('M-9 0 H9'\)/.test(petJs),
 );
 check(
   'vòng vẽ đổi dáng mắt theo nhịp khi state là thinking',
-  /if \(state === "thinking" && NGHI_MAT\.length > 1 && !dangChop && now > nghiLuc\)/.test(petJs),
+  /if \(state === 'thinking' && THINK_EYES\.length > 1 && !blinking && now > nextThinkSwap\)/.test(petJs),
 );
 check(
   'đổi trạng thái thì đặt lại nhịp, không đổi dáng ngay khi vừa vào',
-  /nghiPha = 0;\s*\n\s*nghiLuc = .*NGHI_LAU\[0\]/.test(petJs),
+  /thinkPhase = 0;\s*\n\s*nextThinkSwap = .*THINK_HOLD\[0\]/.test(petJs),
 );
-// Dáng đầu của NGHI_MAT phải trùng mắt khai ở STATES.thinking; lệch nhau thì vừa vào trạng thái
+// Dáng đầu của THINK_EYES phải trùng mắt khai ở STATES.thinking; lệch nhau thì vừa vào trạng thái
 // màn hình vẽ một dáng mà bộ đếm lại tưởng đang ở dáng khác.
 {
-  const thinkingEye = (/thinking:\s*\{ eye: "(\w+)"/.exec(petJs) || [])[1];
-  const firstThinkingPose = (/var NGHI_MAT = \["(\w+)"/.exec(petJs) || [])[1];
+  const thinkingEye = (/thinking:\s*\{ eyes: '(\w+)'/.exec(petJs) || [])[1];
+  const firstThinkingPose = (/const THINK_EYES = \['(\w+)'/.exec(petJs) || [])[1];
   check('dáng đầu trùng mắt khai ở STATES.thinking', thinkingEye === firstThinkingPose);
-  const holdList = (/var NGHI_LAU = \[([\d, ]+)\]/.exec(petJs) || [])[1] || '';
+  const holdList = (/const THINK_HOLD = \[([\d, ]+)\]/.exec(petJs) || [])[1] || '';
   check(
     'mỗi dáng giữ ít nhất một giây (đổi nhanh hơn là giật)',
-    holdList.split(',').every((ms) => +ms >= 1000) && /var NGHI_LAU = \[[\d, ]+\]/.test(petJs),
+    holdList.split(',').every((ms) => +ms >= 1000) && /const THINK_HOLD = \[[\d, ]+\]/.test(petJs),
   );
 }
 
@@ -504,8 +501,8 @@ check(
   );
 
   // Nét đậm mà opacity 0,6 thì vẫn chỉ là một vệt mờ, nên độ đục đi cùng.
-  const statesBlock = petJs.slice(petJs.indexOf('var STATES = {'), petJs.indexOf('var el = null'));
-  const opacity = Array.from(statesBlock.matchAll(/^\s+(\w+):\s*\{[^}]*mo: ([\d.]+)/gm), (hit) => [
+  const statesBlock = petJs.slice(petJs.indexOf('const STATES = {'), petJs.indexOf('const REACTIONS = {'));
+  const opacity = Array.from(statesBlock.matchAll(/^\s+(\w+):\s*\{[^}]*opacity: ([\d.]+)/gm), (hit) => [
     hit[1],
     +hit[2],
   ]);
@@ -520,7 +517,7 @@ check(
   );
   // Ít vệt mà vệt dài. "4 11" trên pathLength 360 là 24 vệt, ở cỡ lớn thành vòng chấm lấm tấm chạy
   // quanh, nhìn rối mắt. Tối đa 8 vệt.
-  const dashes = Array.from(statesBlock.matchAll(/dash: "(\d+) (\d+)"/g), (hit) => [
+  const dashes = Array.from(statesBlock.matchAll(/dashes: '(\d+) (\d+)'/g), (hit) => [
     +hit[1],
     +hit[2],
   ]);
@@ -543,9 +540,9 @@ check(
 // chứ không phải trang Linh vật. "Ẩn pet" đã nhường chỗ cho công tắc mic; muốn tắt pet thì vào
 // trang Linh vật, cách menu này một bước.
 {
-  const menuStart = petJs.indexOf('var muc = [');
+  const menuStart = petJs.indexOf('function defaultMenu(');
   const menuSrc = petJs.slice(menuStart, petJs.indexOf('];', menuStart));
-  const menuIds = Array.from(menuSrc.matchAll(/\{ id: "([a-z]+)"/g), (hit) => hit[1]);
+  const menuIds = Array.from(menuSrc.matchAll(/\{ id: '([a-z]+)'/g), (hit) => hit[1]);
   // Hàng cuối là chat nhóm.
   check(
     'menu nhanh có đúng 6 mục theo thứ tự đã chốt',
@@ -553,46 +550,47 @@ check(
   );
   check(
     'Trợ lý / Quy trình đi qua openTab của trang Cộng sự',
-    /window\.NaotaWorkspace\.openTab\(id\)/.test(petJs),
+    /window\.NaotaWorkspace\.openTab\(target\)/.test(petJs),
   );
   // Mục mic bấm hộ nút mic thật thay vì làm đường riêng: nút đó còn lo loa, chế độ Live và các câu
   // báo lỗi mic, hai đường song song thì sớm muộn sẽ nói hai kiểu.
   check(
     'mục mic bấm hộ đúng nút mic của ô nhập',
-    /var nutMic = document\.getElementById\("voiceBtn"\);\s*\n\s*if \(nutMic\) nutMic\.click\(\);/.test(
+    /const micButton = document\.getElementById\('voiceBtn'\);\s*\n\s*if \(micButton\) micButton\.click\(\);/.test(
       petJs,
     ),
   );
   check(
     'trạng thái mic đọc từ lớp của nút thật, không giữ cờ riêng',
-    /b\.classList\.contains\("handsfree"\)/.test(petJs),
+    /button\.classList\.contains\('handsfree'\)/.test(petJs),
   );
   check(
     'nhãn mic đổi theo trạng thái (Bật mic / Tắt mic)',
-    /mic \? t\("pet\.menu\.mic_off"[\s\S]{0,60}pet\.menu\.mic_on/.test(petJs),
+    /micOn\s*\? tr\('pet\.menu\.mic_off'[\s\S]{0,60}pet\.menu\.mic_on/.test(petJs),
   );
   // Mic còn bật tắt được từ nút dưới ô nhập, nên nhãn chỉ đúng khi menu được vẽ lại mỗi lần mở.
   check(
     'mở menu là vẽ lại, không chỉ vẽ lần đầu',
-    /if \(mo\) veMenu\(\);/.test(petJs) && !/if \(mo && !menu\.childElementCount\)/.test(petJs),
+    /if \(open\) renderMenu\(\);/.test(petJs) &&
+      !/if \(open && !menuBox\.childElementCount\)/.test(petJs),
   );
   check('menu không còn mục Ẩn pet', menuIds.indexOf('hide') < 0);
   // Nhưng vẫn phải tắt được: nút "Tắt linh vật" ở trang Linh vật gọi setEnabled.
   check(
     'vẫn tắt được linh vật ở trang Linh vật',
-    /setEnabled: setEnabled,/.test(petJs) && /P\.setEnabled\(!cur\.enabled\)/.test(consoleJs),
+    /^\s*setEnabled,$/m.test(petJs) && /P\.setEnabled\(!(\w+)\.enabled\)/.test(consoleJs),
   );
   // Menu cao quá 200px trong khi pet đứng được sát mép trên hay dưới; không ghìm lại thì mục đầu
   // hoặc mục cuối rơi ra ngoài màn hình và không bấm được.
   check(
     'menu được ghìm trong màn hình khi pet đứng sát mép',
-    /function ghimMenuTrongMan\(\)/.test(petJs) &&
-      /menu\.style\.marginTop = Math\.round\(dich\)/.test(petJs),
+    /function keepMenuOnScreen\(\)/.test(petJs) &&
+      /menuBox\.style\.marginTop = Math\.round\(shift\)/.test(petJs),
   );
   const workspaceJs = readRepo('dashboard/workspace.js');
   check(
     'workspace.js có openTab và đưa nó ra ngoài',
-    /function openTab\(kind\)/.test(workspaceJs) && /openTab: openTab/.test(workspaceJs),
+    /function requestTab\(kind\)/.test(workspaceJs) && /openTab: requestTab/.test(workspaceJs),
   );
 }
 
@@ -601,31 +599,31 @@ check(
 // khoá lạ.
 check(
   'pet.js có hàm luu() đọc lại để đối chiếu',
-  /function luu\(\)/.test(petJs) &&
-    /return fetch\("\/settings"\);/.test(petJs) &&
-    /luu: luu,/.test(petJs),
+  /function saveAndVerify\(\)/.test(petJs) &&
+    /\.then\(\(\) => fetch\('\/settings'\)\)/.test(petJs) &&
+    /luu: saveAndVerify,/.test(petJs),
 );
 check(
   'trang Linh vật có nút Lưu và ô trạng thái',
   /id="setPetSave"/.test(consoleJs) && /id="setPetStatus"/.test(consoleJs),
 );
-check('lưu hỏng thì nêu tên khoá không lưu được', /r\.lech\.join\(", "\)/.test(consoleJs));
+check('lưu hỏng thì nêu tên khoá không lưu được', /\w+\.lech\.join\(['"], ['"]\)/.test(consoleJs));
 
 // ================================================================ 10d. icon trang Linh vật
 {
   const iconsJs = readRepo('dashboard/icons.js');
-  check('icons.js có icon riêng naota-pet', /"naota-pet":/.test(iconsJs));
+  check('icons.js có icon riêng naota-pet', /'naota-pet':/.test(iconsJs));
   check(
     'naota-pet có vành cam và mắt liếc lên phải',
     /stroke="#F28C28"/.test(iconsJs) && /cy="10\.74"/.test(iconsJs),
   );
   check(
     'bodyOf tra bảng icon riêng trước Lucide',
-    /if \(RIENG\[name\]\) return RIENG\[name\];/.test(iconsJs),
+    /var body = OWN\[name\] \|\| RAW\[name\];/.test(iconsJs),
   );
   check(
     'console.js: trang Avatar dùng icon chân dung',
-    /pet: "user-square-rounded",/.test(consoleJs),
+    /pet: ['"]user-square-rounded['"],/.test(consoleJs),
   );
 }
 
@@ -638,43 +636,43 @@ check('lưu hỏng thì nêu tên khoá không lưu được', /r\.lech\.join\("
   const agentAvatarPy = readRepo('server/agent_avatar.py');
   check(
     'pet.js có hình sao trong bảng hình dáng',
-    /star:\s*\{ key: "pet\.shape\.star"/.test(petJs),
+    /star: outline\(\s*'pet\.shape\.star'/.test(petJs),
   );
   // Sao phải vẽ bằng đường cong mới có dáng tròn trịa; toàn lệnh L là chưa bo góc nào.
   const starPath =
-    (petJs.match(/star:\s*\{ key: "pet\.shape\.star",\s*d: "([^"]+)"/) || [])[1] || '';
+    (petJs.match(/star: outline\(\s*'pet\.shape\.star',\s*'([^']+)'/) || [])[1] || '';
   check(
     'đường sao có bo góc (lệnh Q) và khép kín',
     (starPath.match(/Q/g) || []).length >= 10 && /Z\s*$/.test(starPath),
   );
-  check('agent_avatar.py nhận hình sao cho avatar trợ lý', /"star"/.test(agentAvatarPy));
+  check('agent_avatar.py nhận hình sao cho avatar trợ lý', /['"]star['"]/.test(agentAvatarPy));
   check('tên hình sao có đủ hai thứ tiếng', !!vi['pet.shape.star'] && !!en['pet.shape.star']);
 
-  check('pet.js có bảng cỡ mắt', /var EYE_SIZES = \{/.test(petJs));
+  check('pet.js có bảng cỡ mắt', /const EYE_SIZES = \{/.test(petJs));
   check(
     'cỡ mắt có trong cấu hình mặc định và được chuẩn hoá',
-    /eyeSize: 1,/.test(petJs) && /c\.eyeSize = heSo\(c\.eyeSize\);/.test(petJs),
+    /eyeSize: 1,/.test(petJs) && /look\.eyeSize = eyeFactor\(look\.eyeSize\);/.test(petJs),
   );
   // Hệ số phải dùng thật ở cả hai đường vẽ. Quên ở mắt sống thì chọn cỡ xong pet ngoài mép không
   // đổi; quên ở chân dung tĩnh thì ô xem thử và dấu ấn thanh bên nói khác con pet thật.
   check(
-    'cỡ mắt được nhân vào mắt SỐNG (veMat)',
-    /function veMat\([\s\S]{0,2600}heSoMat\(\)/.test(petJs),
+    'cỡ mắt được nhân vào mắt SỐNG (drawEyes)',
+    /function drawEyes\([\s\S]{0,2600}eyeScale\(\)/.test(petJs),
   );
   check(
-    'cỡ mắt được nhân vào chân dung TĨNH (chanDung)',
-    /function chanDung\([\s\S]{0,2200}7\.2 \* k/.test(petJs),
+    'cỡ mắt được nhân vào chân dung TĨNH (portrait)',
+    /function portrait\([\s\S]{0,2200}7\.2 \* k/.test(petJs),
   );
-  check('mắt to thì giãn khoảng cách hai mắt cho khỏi chạm', /function cachMat\(/.test(petJs));
+  check('mắt to thì giãn khoảng cách hai mắt cho khỏi chạm', /const eyeSpread = \(/.test(petJs));
   check(
     'NaotaPet đưa danh sách cỡ mắt ra cho trang cài đặt',
-    /eyeSizes: function \(\)/.test(petJs),
+    /eyeSizes: \(\) =>/.test(petJs),
   );
   check(
     'bộ chỉnh có thanh trượt cỡ mắt',
-    /truot\("data-pet-eye-size"/.test(petJs) && /settings\.pet_eye_size/.test(petJs),
+    /slider\(\s*'data-pet-eye-size'/.test(petJs) && /settings\.pet_eye_size/.test(petJs),
   );
-  check('nút Đặt lại đưa cỡ mắt về mặc định', /eyeSize: 1, enabled: true/.test(consoleJs));
+  check('nút Đặt lại đưa cỡ mắt về mặc định', /eyeSize: 1,\s*enabled: true/.test(consoleJs));
   const eyeSizeKeys = [
     'settings.pet_eye_size',
     'pet.eyesize.thuong',
@@ -689,8 +687,8 @@ check('lưu hỏng thì nêu tên khoá không lưu được', /r\.lech\.join\("
 // test_icons cũng bắt chỗ này; bắt thêm ở đây để đọc ra được lý do.
 check(
   'menu dùng icon lucide, không dùng emoji',
-  /var icon = function \(ten\) \{ return window\.ic \? window\.ic\(ten\) : ""; \};/.test(petJs) &&
-    /ic: icon\("message-circle"\)/.test(petJs),
+  /const icon = \(name\) => \(window\.ic \? window\.ic\(name\) : ''\);/.test(petJs) &&
+    /icon: icon\('message-circle'\)/.test(petJs),
 );
 
 if (failed.length) {

@@ -106,15 +106,16 @@ function typesAndExtensions() {
       NI.storableExt('image/tiff', 'a.tiff') === null &&
       NI.storableExt('', 'blob') === null,
   );
-  const reportsUnsupported =
-    /if \(res\.unsupported\) \{ showStatus\(tw\("nimg\.unsupported"\), "err"\); return false; \}/;
+  const reportsUnsupported = /if \(packed\.unsupported\) return refuse\('nimg\.unsupported'\);/;
   check(
     'decode failure uploads the original only when storable, else reports unsupported',
-    /if \(!origExt\) return \{ unsupported: true \};/.test(SRC) && reportsUnsupported.test(SRC),
+    /if \(!storedExt\) return \{ unsupported: true \};\s*return keepOriginal;/.test(SRC) &&
+      reportsUnsupported.test(SRC) &&
+      /function refuse\(key\) \{\s*flash\(tw\(key\), 'err'\);\s*return false;/.test(SRC),
   );
   check(
     'a non-storable original always goes up re-encoded',
-    /if \(origExt && pickSmaller\(/.test(SRC),
+    /if \(storedExt && pickSmaller\(/.test(SRC),
   );
   check('detects an image by MIME', NI.isImage('image/png', '') === true);
   check('detects an image by name when MIME is empty', NI.isImage('', 'x.webp') === true);
@@ -213,12 +214,15 @@ function sizeSyntax() {
 /* The body of `replacement:` in the console.js turndown rule `ruleName`, as a callable function.
    Running it (rather than pattern-matching its text) shows what actually lands on disk. */
 function turndownReplacement(ruleName) {
-  const ruleAt = CONSOLE_SRC.indexOf('_td.addRule("' + ruleName + '"');
+  const ruleAt = CONSOLE_SRC.search(new RegExp('_td\\.addRule\\([\'"]' + ruleName + '[\'"]'));
   if (ruleAt < 0) return null;
   const replacementAt = CONSOLE_SRC.indexOf('replacement:', ruleAt);
-  const bodyStart = CONSOLE_SRC.indexOf('{', CONSOLE_SRC.indexOf('=>', replacementAt));
+  const arrowAt = CONSOLE_SRC.indexOf('=>', replacementAt);
+  // The parameter list as written (its names are used inside the body).
+  const params = CONSOLE_SRC.slice(replacementAt + 'replacement:'.length, arrowAt).trim();
+  const bodyStart = CONSOLE_SRC.indexOf('{', arrowAt);
   const body = CONSOLE_SRC.slice(bodyStart, closingBraceEnd(CONSOLE_SRC, bodyStart));
-  return eval('(function (c, n) ' + body + ')');
+  return eval('(function ' + (params.startsWith('(') ? params : '(' + params + ')') + ' ' + body + ')');
 }
 
 /* A DOM node stand-in that only answers getAttribute. */
@@ -272,34 +276,34 @@ function saveRoundTrip() {
 function appWiring() {
   check(
     'images are saved into the images folder (NOT attachments)',
-    /fd\.append\("folder", "images"\)/.test(SRC) && !/"folder", "attachments"/.test(SRC),
+    /form\.append\('folder', 'images'\)/.test(SRC) && !/['"]folder['"], ['"]attachments['"]/.test(SRC),
   );
   check('explains why attachments is not used', /media_gc/.test(SRC));
-  check('paste (Ctrl+V) is handled', /addEventListener\("paste"/.test(SRC));
+  check('paste (Ctrl+V) is handled', /addEventListener\(\s*'paste'/.test(SRC));
   check(
     'dropping files is handled',
-    /addEventListener\("drop"/.test(SRC) && /addEventListener\("dragover"/.test(SRC),
+    /addEventListener\(\s*'drop'/.test(SRC) && /addEventListener\(\s*'dragover'/.test(SRC),
   );
   check(
     'pasting TEXT is not hijacked (only blocked when there is an image)',
-    /if \(!images\.length\) return;[\s\S]{0,40}e\.preventDefault\(\)/.test(SRC),
+    /if \(!images\.length\) return;[\s\S]{0,80}event\.preventDefault\(\)/.test(SRC),
   );
-  check('reads clipboardData.items too (Firefox returns empty files)', /dt\.items/.test(SRC));
+  check('reads clipboardData.items too (Firefox returns empty files)', /data\.items/.test(SRC));
   check('several images at once run IN SEQUENCE', /reduce\(/.test(SRC));
   check('an oversized image is refused before compressing', /MAX_MB \* 1024 \* 1024/.test(SRC));
   check(
     'after inserting, an input event fires so autosave runs',
-    /dispatchEvent\(new Event\("input", \{ bubbles: true \}\)\)/.test(SRC),
+    /dispatchEvent\(new Event\('input', \{ bubbles: true \}\)\)/.test(SRC),
   );
   // contextFor only exists in a browser, so under node it must be missing from the module.
   check(
     'SHARES the editor lookup of editor-cmds, no second copy',
     /EC\.contextFor/.test(SRC) && typeof EC.contextFor === 'undefined',
   );
-  check('the grip follows page scrolling', /addEventListener\("scroll"/.test(SRC));
+  check('the grip follows page scrolling', /addEventListener\(\s*'scroll'/.test(SRC));
   check(
     'double-clicking the grip restores the original size',
-    /dblclick/.test(SRC) && /removeAttribute\("data-img-size"\)/.test(SRC),
+    /dblclick/.test(SRC) && /removeAttribute\('data-img-size'\)/.test(SRC),
   );
   check('does NOT use the em dash character', !SRC.includes('\u2014'));
 }
@@ -350,15 +354,15 @@ const fakeTextarea = (connected) => ({
 });
 
 function lateInsert() {
-  // insertLink() fires when the upload is done. If the user closed the note or opened another
+  // placeLink() fires when the upload is done. If the user closed the note or opened another
   // one meanwhile, the old editor is detached and must receive nothing. The real code runs here.
-  const insertSource = functionSource(SRC, 'function insertLink(ctx, path)');
+  const insertSource = functionSource(SRC, 'function placeLink(ctx, path)');
   check('found the insert function', !!insertSource);
   const insertLink = vm.runInNewContext('(' + insertSource + ')', {
     document: { execCommand: () => false },
     Event: function () {},
     window: { getSelection: () => null },
-    imageHtml: () => '<img src="x">',
+    embedMarkup: () => '<img src="x">',
   });
   const sourceMode = (textarea) => ({ mode: () => 'source', ta: textarea, wys: null });
 

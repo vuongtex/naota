@@ -444,7 +444,11 @@ check(
     'cfgmod.read_settings()' in listen_body,
 )
 # The voice message tries every listener in turn (Groq first), see test_nghe_khong_can_groq.py.
-check('it calls the stt module', 'stt.listen_any(' in listen_body and '{"groq": key' in listen_body)
+check(
+    'it calls the stt module',
+    'await stt.listen_any(data, ten, keys' in listen_body
+    and '"groq": model_cfg.get("groq_api_key")' in listen_body,
+)
 
 if failures:
     raise SystemExit(f'\nFAIL - test_tin_thoai: {len(failures)} lỗi')

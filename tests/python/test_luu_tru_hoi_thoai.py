@@ -117,7 +117,6 @@ check('mở ra đọc thì hết chưa đọc', rows[ids[3]]['unread'] is False)
 # ---- 4. The column ----
 js = (ROOT / 'dashboard' / 'sessions-ui.js').read_text(encoding='utf-8')
 css = (ROOT / 'dashboard' / 'style.css').read_text(encoding='utf-8')
-import re  # noqa: E402
 
 check(
     'menu của hàng có đủ mục',
@@ -147,8 +146,11 @@ check('đổi tên ngay tại hàng', 'function renameInline(chat)' in js and 'c
 check(
     'xuất .md dùng chung với lệnh /export',
     'window.NaotaLenh.xuatHoiThoai(chat.id)' in js
-    and 'xuatHoiThoai: xuatHoiThoai'
-    in (ROOT / 'dashboard' / 'chat-lenh.js').read_text(encoding='utf-8'),
+    and re.search(
+        r'\n\s*xuatHoiThoai(: xuatHoiThoai)?,',
+        (ROOT / 'dashboard' / 'chat-lenh.js').read_text(encoding='utf-8'),
+    )
+    is not None,
 )
 check(
     'chia sẻ link mở đúng hội thoại của hàng',

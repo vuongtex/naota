@@ -140,9 +140,8 @@ check(
 SRC = (SERVER / 'main.py').read_text(encoding='utf-8')
 check(
     'lượt dashboard và lượt Telegram trên Claude Code đều gắn giờ',
-    SRC.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, reasoning,')
-    + SRC.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, t.reasoning,')
-    == 2,
+    SRC.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, turn.reasoning,') == 1
+    and SRC.count('_gio_luot_noi_mach(cli, _cli_do_sau(cli, t.reasoning,') == 1,
 )
 
 # ---- 3. Token đọc từ cache tách riêng ----

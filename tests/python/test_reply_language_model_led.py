@@ -192,7 +192,7 @@ check(
 )
 check(
     'fast paths pass the capsule language',
-    SRC.count('_lang_qd.capsule_lang') + SRC.count('t.lang.capsule_lang') == 3,
+    SRC.count('t.lang.capsule_lang') == 2 and SRC.count('lang.lang_cau_hoi, lang.capsule_lang)') == 1,
 )
 check(
     'both Phase 8 prepares carry a pin only',

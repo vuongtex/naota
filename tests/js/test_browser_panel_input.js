@@ -313,7 +313,7 @@ const lvs = D('login-vault.js');
 check(
   'Cookies page hands a sign-in over',
   /OPEN_KEY = 'naota\.browser\.open'/.test(lvs) &&
-    /OPEN_KEY = "naota\.browser\.open"/.test(D('browser-panel.js')) &&
+    /HANDOFF_KEY = 'naota\.browser\.open'/.test(D('browser-panel.js')) &&
     /openInBrowser\(reloginUrl\(login\), login\.id, true\)/.test(lvs),
 );
 global.window = { t: (k) => VI[k] || k, ic: () => '' };

@@ -30,19 +30,19 @@ function check(label, passed, detail) {
   if (!passed) failures.push(label);
 }
 
-// Cut one two-space-indented function out of console.js, from its header to its closing brace.
+// Cut one tab-indented function out of console.js, from its header to its closing brace.
 function functionSource(header) {
   const start = SRC.indexOf(header);
   if (start === -1) return '';
-  return SRC.slice(start, SRC.indexOf('\n  }\n', start) + 4);
+  return SRC.slice(start, SRC.indexOf('\n\t}\n', start) + 4);
 }
 
 // CLAUDE_FLOWS and the helpers after it, up to the end of startClaudeToken.
 function flowsSource() {
-  const start = SRC.indexOf('  const CLAUDE_FLOWS');
+  const start = SRC.indexOf('\tconst CLAUDE_FLOWS');
   if (start < 0) return '';
   const lastFunction = SRC.indexOf('async function startClaudeToken', start);
-  return SRC.slice(start, SRC.indexOf('\n  }\n', lastFunction) + 4);
+  return SRC.slice(start, SRC.indexOf('\n\t}\n', lastFunction) + 4);
 }
 
 const cardParts = {
@@ -445,10 +445,10 @@ async function linuxFallbackCases() {
 // Signing in an extra account must poll through the update too, not sit on one 60 s request.
 function extraAccountCase() {
   const start = SRC.indexOf('async function planLogin(');
-  const planLoginBody = start < 0 ? '' : SRC.slice(start, SRC.indexOf('\n    }\n', start));
+  const planLoginBody = start < 0 ? '' : SRC.slice(start, SRC.indexOf('\n\t\t}\n', start));
   check(
     'the extra-account sheet asks again while Claude Code updates',
-    /for \(;;\) \{[\s\S]*\/plan-accounts\/login-start[\s\S]*r\.updating[\s\S]*setTimeout\(res, 4000\)/.test(
+    /for \(;;\) \{[\s\S]*\/plan-accounts\/login-start[\s\S]*r\.updating[\s\S]*setTimeout\(\w+, 4000\)/.test(
       planLoginBody,
     ),
   );

@@ -538,7 +538,7 @@ class ClaudeTrialAdapter:
         The isolated consumer calls this before its first CLI command and still has to prove
         each real child observation through verify_observed. Passing here is static admission,
         not evidence of sign-in or execution."""
-        config = self.config
+        config = self.pin
         if _outside_profile(config):
             return _not_admitted('unsupported_trial_configuration')
         qualification_hash = _profile_qualification(config, sys.platform)

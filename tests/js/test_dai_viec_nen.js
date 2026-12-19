@@ -178,7 +178,7 @@ check(
 );
 check(
   'bấm ra ngoài hay Esc thì đóng khung chi tiết',
-  sourceHas('ev.key === "Escape"') && sourceHas('!e.contains(ev.target)'),
+  sourceHas("ev.key !== 'Escape') return;") && sourceHas('box.contains(ev.target)) return;'),
 );
 check('không còn hàng chip dàn ngang trên khung nhập', !sourceHas('class="bg-chips"'));
 

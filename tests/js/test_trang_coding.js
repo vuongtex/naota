@@ -252,7 +252,7 @@ check(
   (() => {
     const MAIN = fs.readFileSync(path.join(ROOT, 'server', 'main.py'), 'utf8');
     return (
-      (MAIN.match(/\+ _khoi_coding\(_row0, brain\)/g) || []).length >= 2 &&
+      (MAIN.match(/\+ _khoi_coding\((?:self|t)\.row, (?:self|t)\.brain\)/g) || []).length >= 2 &&
       /def _khoi_coding\(/.test(MAIN)
     );
   })(),
@@ -367,8 +367,8 @@ check(
 check('vẫn dán được đường dẫn dài rồi Enter', /fp-go/.test(FP_MA) && /key !== 'Enter'/.test(FP_MA));
 check(
   'a pin error shows IN the picker and keeps it open',
-  /chon: function \(p\) \{ return (?:pin|pinTo)\(p\); \}/.test(CF) &&
-    /return \(d && d\.error\) \|\| tw\("cp\.pin_failed"\)/.test(CF) &&
+  /chon: \((\w+)\) => pinTo\(\1\)/.test(CF) &&
+    /return \(reply && reply\.error\) \|\| tr\('cp\.pin_failed'\)/.test(CF) &&
     /if \(problem\) \{\s*setHint\(problem, true\);\s*\} else \{\s*close\(\);/.test(FP_MA),
 );
 check(

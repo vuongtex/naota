@@ -110,7 +110,7 @@ check('a card in the Available grid, filed under messaging, opening the form', (
   );
   assert.ok(
     CONSOLE_JS.includes(
-      'window.NaotaMessenger.catCard((cat.find(c => c.id === "zalo") || {}).category || "")',
+      "(catalog.find((connector) => connector.id === 'zalo') || {}).category || ''",
     ),
   );
 });
@@ -148,7 +148,8 @@ check('no section of its own, form in the shared dialog', () => {
     ),
   );
   assert.ok(
-    MESSENGER_JS.includes('M.open(M.head(') && !MESSENGER_JS.includes('class="cview-section msc"'),
+    MESSENGER_JS.includes("modal.open(\n\t\t\tmodal.head(escapeHtml(say('msc.dialog_head')))") &&
+      !MESSENGER_JS.includes('class="cview-section msc"'),
   );
   assert.ok(!/class="lv-card lv-card-new msc-form"/.test(M.formHtml({ https: true })));
 });
@@ -248,10 +249,10 @@ check('form links the full guide and, in the paste section, the step-by-step gui
   }
 });
 check('the add-channel form shows the Zalo group note only for Zalo Bot', () => {
-  assert.ok(CONVERSATIONS_JS.includes('r.vao_duoc_nhom === false && chon === "zalo"'));
+  assert.ok(CONVERSATIONS_JS.includes("resp.vao_duoc_nhom === false && picked === 'zalo'"));
   assert.ok(
-    CONVERSATIONS_JS.includes('guideUrl(k)') &&
-      CONVERSATIONS_JS.includes('window.t("ht.huong_dan")'),
+    CONVERSATIONS_JS.includes('guideLink(channel)') &&
+      CONVERSATIONS_JS.includes("window.t('ht.huong_dan')"),
   );
 });
 
@@ -264,12 +265,12 @@ check('card shows the webhook address and verify token to copy', () => {
 });
 check('the add-channel form points a channel with a Connections card to it', () => {
   assert.ok(
-    CONVERSATIONS_JS.includes('hint.hidden = !k.the_ket_noi') &&
-      CONVERSATIONS_JS.includes('window.t("ht.the_ket_noi"'),
+    CONVERSATIONS_JS.includes('hintEl.hidden = !channel.the_ket_noi') &&
+      CONVERSATIONS_JS.includes("window.t('ht.the_ket_noi'"),
   );
   assert.ok(
-    CONVERSATIONS_JS.includes(
-      'k.id === "threads") window.NaotaMessenger.openThreadsForm(); else window.NaotaMessenger.openForm(null)',
+    /channel\.id === 'threads'\) window\.NaotaMessenger\.openThreadsForm\(\);\s*else window\.NaotaMessenger\.openForm\(null\)/.test(
+      CONVERSATIONS_JS,
     ),
   );
 });
@@ -278,9 +279,9 @@ check('the add-channel form points a channel with a Connections card to it', () 
 check('a channel with a Connections card hides the token part and Save', () => {
   const formHas = (snippet) => CONVERSATIONS_JS.includes(snippet);
   assert.ok(formHas('\'<div id="htTokenPart">\' +'));
-  assert.ok(formHas('box.querySelector("#htTokenPart").hidden = !!k.the_ket_noi;'));
-  assert.ok(formHas('box.querySelector(".ht-save").hidden = !!k.the_ket_noi;'));
-  assert.ok(formHas('window.t("ht.mo_the", { kenh: k.nhan })'));
+  assert.ok(formHas("dialog.querySelector('#htTokenPart').hidden = !!channel.the_ket_noi;"));
+  assert.ok(formHas("dialog.querySelector('.ht-save').hidden = !!channel.the_ket_noi;"));
+  assert.ok(formHas("window.t('ht.mo_the', { kenh: channel.nhan })"));
   assert.ok(
     dashboardText('console.css').includes(
       '#htTokenPart[hidden], .ht-form-acts .ht-save[hidden] { display: none; }',
@@ -326,16 +327,16 @@ check('card actions are icon buttons that keep their name for hover and screen r
 });
 check('apps: Facebook, Messenger, Instagram, Threads live; no WhatsApp', () => {
   assert.ok(
-    MESSENGER_JS.includes(
-      '[["facebook", true], ["messenger", true], ["instagram", true], ["threads", true]]',
+    /var META_APPS = \[\s*\{ app: 'facebook', live: true \},\s*\{ app: 'messenger', live: true \},\s*\{ app: 'instagram', live: true \},\s*\{ app: 'threads', live: true \},\s*\];/.test(
+      MESSENGER_JS,
     ),
   );
-  assert.ok(!/data-msc-wa|"whatsapp"/.test(MESSENGER_JS));
+  assert.ok(!/data-msc-wa|["']whatsapp["']/.test(MESSENGER_JS));
 });
 check('Disconnect goes through the shared account delete, taking the Page off its bot', () => {
   assert.ok(
-    MESSENGER_JS.includes('"/channels/accounts/" + encodeURIComponent(id) + "/delete"') &&
-      MESSENGER_JS.includes('f.append("go_khoi_bot", "1")'),
+    MESSENGER_JS.includes("'/channels/accounts/' + encodeURIComponent(id) + '/delete'") &&
+      MESSENGER_JS.includes("form.append('go_khoi_bot', '1')"),
   );
 });
 
@@ -343,13 +344,13 @@ check('Disconnect goes through the shared account delete, taking the Page off it
 check('Instagram: opt-in tick on the form, sent to the login', () => {
   const html = M.formHtml({ https: true }, null);
   assert.ok(html.includes('data-f-ig="1"') && !/data-f-ig="1" checked/.test(html));
-  assert.ok(MESSENGER_JS.includes('instagram: !!(igBox && igBox.checked)'));
+  assert.ok(MESSENGER_JS.includes('instagram: !!(igTick && igTick.checked)'));
 });
 check('Post insights: opt-in tick on the form with its (i), sent to the login', () => {
   const html = M.formHtml({ https: true }, null);
   assert.ok(html.includes('data-f-insights="1"') && !/data-f-insights="1" checked/.test(html));
   assert.ok(html.includes('msc.insights_tick') && html.includes('msc.insights_tick_how'));
-  assert.ok(MESSENGER_JS.includes('insights: !!(insBox && insBox.checked)'));
+  assert.ok(MESSENGER_JS.includes('insights: !!(insightsTick && insightsTick.checked)'));
 });
 check('Instagram: the Page list names the linked account', () => {
   const html = M.pickHtml([

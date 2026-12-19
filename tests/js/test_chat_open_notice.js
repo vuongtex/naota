@@ -12,7 +12,7 @@
 
    What this file holds in place:
    - openStoredSession shows "slow" (nothing on screen) or "stale" (a kept copy on screen) after
-     _OPEN_SLOW_MS, shows "failed" or "stale" when the read fails or returns an error, clears the
+     OPEN_SLOW_MS, shows "failed" or "stale" when the read fails or returns an error, clears the
      line once a late answer arrives, and forgets a chat deleted elsewhere;
    - Retry asks the server again rather than waiting on the read that hung;
    - _safeDraw falls back to plain text for a message that throws (without a second bubble when
@@ -65,24 +65,24 @@ const jsonResponse = (value) =>
   Promise.resolve({ json: () => Promise.resolve(JSON.parse(JSON.stringify(value))) });
 const neverAnswers = () => new Promise(() => {});
 
-// ---- openStoredSession and its slow / stale / failed line ----
+// ---- loadSession and its slow / stale / failed line ----
 
 const OPEN_CONSTS = [
-  '_PHIEN_CACHE_MAX',
-  '_PHIEN_CACHE_TTL',
-  '_PREFETCH_TUOI',
-  '_OPEN_SLOW_MS',
-  '_phienCache',
-  '_phienDangTai',
+  'SESSION_CACHE_LIMIT',
+  'SESSION_CACHE_AGE',
+  'PREFETCH_FRESH_MS',
+  'OPEN_SLOW_MS',
+  'sessionCache',
+  'sessionLoads',
 ];
 const OPEN_FUNCTIONS = [
-  '_urlPhien',
-  '_ghiCachePhien',
-  '_docCachePhien',
-  '_vanTayPhien',
-  '_taiPhien',
-  '_quenPhienNeuDoi',
-  'openStoredSession',
+  'sessionUrl',
+  'writeSessionCache',
+  'readSessionCache',
+  'sessionFingerprint',
+  'fetchSession',
+  'forgetSessionIfChanged',
+  'loadSession',
 ];
 
 function bootOpener() {
@@ -96,14 +96,15 @@ function bootOpener() {
     deleted: [],
   };
   const sandbox = {
-    TIN_MOI_LUOT: 30,
-    savedSessionId: null,
-    convo: [],
-    handsFree: false,
-    sessionOpenSeq: 0,
+    MSGS_PER_PAGE: 30,
+    activeSid: null,
+    chatLog: [],
+    talkMode: false,
+    openCounter: 0,
     currentBrainPath: () => 'b',
-    tatRanhTay() {},
-    boViecPhienCu() {},
+    stopHandsFree() {},
+    dropOldSessionWork() {},
+    ignoreError() {},
     Date,
     Map,
     JSON,
@@ -129,23 +130,23 @@ function bootOpener() {
       state.fetches++;
       return state.answer();
     },
-    _showOpenNotice(id, kind) {
+    showOpenNoticeLine(id, kind) {
       state.notices.push(id + ':' + kind);
     },
-    _hideOpenNotice() {
+    clearOpenNotice() {
       state.hidden++;
     },
   };
   vm.createContext(sandbox);
   for (const name of OPEN_CONSTS) vm.runInContext(appConstAsVar(name), sandbox);
-  vm.runInContext('var _phienMoLuc = null; var _keptChatsLoading = null;', sandbox);
+  vm.runInContext('var openedSnapshot = null; var keptChatsPromise = null;', sandbox);
   for (const name of OPEN_FUNCTIONS) vm.runInContext(appFunction(name), sandbox);
 
-  sandbox._veLaiPhien = (id, session, ticket, capNhat) => {
+  sandbox.repaintSession = (id, session, ticket, capNhat) => {
     state.drawn.push({ id, n: session.messages.length, capNhat });
-    sandbox.savedSessionId = id;
-    sandbox.convo = session.messages.slice();
-    vm.runInContext('_phienMoLuc = { id: savedSessionId, len: convo.length };', sandbox);
+    sandbox.activeSid = id;
+    sandbox.chatLog = session.messages.slice();
+    vm.runInContext('openedSnapshot = { id: activeSid, len: chatLog.length };', sandbox);
   };
   state.fire = () => {
     for (const timer of state.timers) {
@@ -160,7 +161,7 @@ function bootOpener() {
 // An opener that already keeps a one-message copy of chat `id`.
 function bootOpenerWithCopy(id) {
   const opener = bootOpener();
-  opener.ctx._phienCache.set(id, {
+  opener.ctx.sessionCache.set(id, {
     sess: { brain: 'b', has_more: false, messages: [storedMessage(1)] },
     at: Date.now(),
   });
@@ -168,12 +169,12 @@ function bootOpenerWithCopy(id) {
 }
 
 async function checkOpenNotice() {
-  check('the wait before the line is a few seconds', /^const _OPEN_SLOW_MS = 8000;/m.test(APP));
+  check('the wait before the line is a few seconds', /^const OPEN_SLOW_MS = 8000;/m.test(APP));
 
   // Nothing kept and the server stays silent: "slow" once the wait runs out.
   let { ctx, st } = bootOpener();
   st.answer = neverAnswers;
-  ctx.openStoredSession('A');
+  ctx.loadSession('A');
   await nextTurn();
   check(
     'no line before the wait is over',
@@ -185,7 +186,7 @@ async function checkOpenNotice() {
   // A copy is kept and the server stays silent: "stale".
   ({ ctx, st } = bootOpenerWithCopy('B'));
   st.answer = neverAnswers;
-  ctx.openStoredSession('B');
+  ctx.loadSession('B');
   await nextTurn();
   st.fire();
   check(
@@ -200,7 +201,7 @@ async function checkOpenNotice() {
     new Promise((resolve) => {
       answerLate = resolve;
     });
-  const opening = ctx.openStoredSession('C');
+  const opening = ctx.loadSession('C');
   await nextTurn();
   st.fire();
   const hiddenBeforeAnswer = st.hidden;
@@ -218,14 +219,14 @@ async function checkOpenNotice() {
   // A quick answer: no line at all, and its timer is cancelled.
   ({ ctx, st } = bootOpener());
   st.answer = () => jsonResponse({ brain: 'b', has_more: false, messages: [storedMessage(1)] });
-  await ctx.openStoredSession('D');
+  await ctx.loadSession('D');
   st.fire();
   check('a fast answer leaves no line behind', st.notices.length === 0 && st.drawn.length === 1);
 
   // The read fails: no network left after the retries, or an HTML page where JSON was expected.
   ({ ctx, st } = bootOpener());
   st.answer = () => Promise.reject(new Error('Failed to fetch'));
-  await ctx.openStoredSession('E');
+  await ctx.loadSession('E');
   check(
     'a failed read with nothing on screen says failed',
     st.notices.join() === 'E:failed' && st.drawn.length === 0,
@@ -233,57 +234,57 @@ async function checkOpenNotice() {
   ({ ctx, st } = bootOpenerWithCopy('F'));
   st.answer = () =>
     Promise.resolve({ json: () => Promise.reject(new SyntaxError('Unexpected token <')) });
-  await ctx.openStoredSession('F');
+  await ctx.loadSession('F');
   check('a failed read with a copy on screen says stale', st.notices.join() === 'F:stale');
 
   // The chat was deleted somewhere else: every kept copy of it goes.
   ({ ctx, st } = bootOpenerWithCopy('G'));
   st.answer = () => jsonResponse({ error: 'not found' });
-  await ctx.openStoredSession('G');
+  await ctx.loadSession('G');
   check(
     'a chat the server no longer has is forgotten here',
-    !ctx._phienCache.has('G') && st.deleted.join() === 'G',
+    !ctx.sessionCache.has('G') && st.deleted.join() === 'G',
   );
 
   // The owner moves to another chat before the wait ends: the abandoned chat gets no line.
   ({ ctx, st } = bootOpener());
   st.answer = neverAnswers;
-  ctx.openStoredSession('H');
+  ctx.loadSession('H');
   await nextTurn();
-  ctx.sessionOpenSeq++;
+  ctx.openCounter++;
   st.fire();
   check('a chat left before the wait is over gets no line', st.notices.length === 0);
   check(
     'opening a chat removes the line of the one before',
-    /const ticket = \+\+sessionOpenSeq;\n  _hideOpenNotice\(\);/.test(APP),
+    /const token = \+\+openCounter;\n\tclearOpenNotice\(\);/.test(APP),
   );
 
   // Retry starts a new read instead of joining the stuck one.
-  const noticeSource = appFunction('_showOpenNotice');
+  const noticeSource = appFunction('showOpenNoticeLine');
   check(
     'Retry drops the hung read, then opens the chat again',
-    /_phienDangTai\.delete\(id\);[^\n]*\n\s*openStoredSession\(id\);/.test(noticeSource),
+    /sessionLoads\.delete\(sessId\);[^\n]*\n\s*loadSession\(sessId\);/.test(noticeSource),
   );
   check(
     'the line speaks through i18n',
-    /slow: "app\.open_slow", stale: "app\.open_stale", failed: "app\.open_failed"/.test(
+    /slow: 'app\.open_slow', stale: 'app\.open_stale', failed: 'app\.open_failed'/.test(
       noticeSource,
-    ) && /window\.t\("app\.open_retry"\)/.test(noticeSource),
+    ) && /window\.t\('app\.open_retry'\)/.test(noticeSource),
   );
 
   // Coming back to the tab after the device slept: a resync that gives up must now say so.
-  const resyncSource = appFunction('_dongBoNeuLech');
+  const resyncSource = appFunction('syncIfDrifted');
   check(
     'the resync that gives up says the chat is stale',
-    /else if \(sid === savedSessionId[^\n]*_showOpenNotice\(sid, "stale"\)/.test(resyncSource),
+    /else if \(chatId === activeSid[^\n]*\n\s*showOpenNoticeLine\(chatId, 'stale'\)/.test(resyncSource),
   );
   check(
     'the resync that finds the chat current removes the line',
-    /else _hideOpenNotice\(\);/.test(resyncSource),
+    /else clearOpenNotice\(\);/.test(resyncSource),
   );
 }
 
-// ---- _safeDraw: one broken message must not cut the chat short ----
+// ---- drawSafely: one broken message must not cut the chat short ----
 
 function fakeElement(tag) {
   return {
@@ -312,7 +313,7 @@ function bootDrawer() {
       querySelectorAll: (selector) =>
         selector === '.msg' ? area.filter((node) => /\bmsg\b/.test(node.className)) : [],
     },
-    chatAppend(node) {
+    appendToChat(node) {
       area.push(node);
     },
     chuNguoiGo: (text) => String(text).replace(/^\[FILE ĐANG MỞ[^\]]*\]\n\n/, ''),
@@ -326,7 +327,7 @@ function bootDrawer() {
     console: { error() {} },
   };
   vm.createContext(sandbox);
-  for (const name of ['_reportCaught', '_drawPlainMessage', '_safeDraw']) {
+  for (const name of ['reportClientError', 'drawPlainMsg', 'drawSafely']) {
     vm.runInContext(appFunction(name), sandbox);
   }
   return { ctx: sandbox, area, reported };
@@ -346,7 +347,7 @@ function checkSafeDraw() {
   };
 
   let { ctx, area, reported } = bootDrawer();
-  const fallbackEntry = ctx._safeDraw(throwing('render broke'), assistantMessage, 'brainX');
+  const fallbackEntry = ctx.drawSafely(throwing('render broke'), assistantMessage, 'brainX');
   check(
     'a message the renderer throws on is still drawn, as plain text',
     area.length === 1 &&
@@ -366,7 +367,7 @@ function checkSafeDraw() {
   check('the error reaches the Health page', reported.join() === 'chat.message:render broke');
 
   ({ ctx, area, reported } = bootDrawer());
-  const normalEntry = ctx._safeDraw(
+  const normalEntry = ctx.drawSafely(
     () => {
       area.push({ className: 'msg msg-naota' });
       return { role: 'naota' };
@@ -380,7 +381,7 @@ function checkSafeDraw() {
   );
 
   ({ ctx, area, reported } = bootDrawer());
-  const afterBubble = ctx._safeDraw(
+  const afterBubble = ctx.drawSafely(
     () => {
       area.push({ className: 'msg msg-naota' });
       throw new Error('pin failed');
@@ -400,7 +401,7 @@ function checkSafeDraw() {
     content: '[FILE ĐANG MỞ trong trình sửa của Naota: a.md]\n\nSua giup anh',
     ts: 3,
   };
-  const userEntry = ctx._safeDraw(throwing('x'), userMessage, 'b');
+  const userEntry = ctx.drawSafely(throwing('x'), userMessage, 'b');
   check(
     'a user message falls back without the context block the app added',
     /msg-user/.test(area[0].className) &&
@@ -411,24 +412,24 @@ function checkSafeDraw() {
   ({ ctx, area } = bootDrawer());
   check(
     'an unknown role draws nothing',
-    ctx._safeDraw(throwing('x'), { role: 'tool' }, 'b') === null && area.length === 0,
+    ctx.drawSafely(throwing('x'), { role: 'tool' }, 'b') === null && area.length === 0,
   );
 
   check(
     'opening a chat draws each message through _safeDraw',
-    APP.includes('_safeDraw(() => veTinDaLuu(m, sess.brain, id), m, sess.brain)'),
+    /drawSafely\(\s*\(\) => drawStoredMsg\(msg, session\.brain, sessId\),\s*msg,\s*session\.brain,?\s*\)/.test(APP),
   );
   check(
     'loading older messages draws each one through _safeDraw',
-    APP.includes('_safeDraw(() => veTinDaLuu(m, st.brain, st.sid), m, st.brain)'),
+    APP.includes('drawSafely(() => drawStoredMsg(msg, snap.brain, snap.sid), msg, snap.brain)'),
   );
   check(
     'the copy restored after a reload draws each message through _safeDraw',
-    /convo\.forEach\(\(t, i\) => _safeDraw\(\(\) => \{/.test(appFunction('restoreSession')),
+    /chatLog\.forEach\(\(run, idx\) =>\s*drawSafely\(\s*\(\) => \{/.test(appFunction('reloadSession')),
   );
   check(
     'an error while opening a chat is reported, not only swallowed',
-    /_reportCaught\("chat\.open", e\)/.test(appFunction('_veLaiPhien')),
+    /reportClientError\('chat\.open', err\)/.test(appFunction('repaintSession')),
   );
 }
 
@@ -456,12 +457,12 @@ function checkWiring() {
   const emDash = String.fromCharCode(0x2014);
   const enDash = String.fromCharCode(0x2013);
   const changedFunctions = [
-    '_reportCaught',
-    '_drawPlainMessage',
-    '_safeDraw',
-    '_showOpenNotice',
-    '_hideOpenNotice',
-    'openStoredSession',
+    'reportClientError',
+    'drawPlainMsg',
+    'drawSafely',
+    'showOpenNoticeLine',
+    'clearOpenNotice',
+    'loadSession',
   ];
   const changedText =
     changedFunctions.map(appFunction).join('\n') +

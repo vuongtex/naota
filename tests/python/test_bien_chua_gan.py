@@ -295,9 +295,16 @@ record('không hàm nào dùng tên toàn cục không tồn tại', not _name_e
 
 # Part 3: pin the two spots that were fixed, so anyone who removes them finds out at once.
 _MAIN = (SERVER / 'main.py').read_text(encoding='utf-8')
+# The Codex turn lives in _codex_run_once/_codex_final/_turn_lane_codex: none of them may lean on
+# nonlocal (other engines' closures still may, so the check is scoped to these functions).
+_CODEX_FUNCS = {'_codex_run_once', '_codex_final', '_turn_lane_codex'}
+_codex_nodes = [n for n in ast.walk(ast.parse(_MAIN))
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in _CODEX_FUNCS]
 record(
     'CANARY: Codex cộng token vào thuộc tính của lượt, không qua biến nonlocal',
-    't.tokens_in += int(ev.get("tokens_in", 0) or 0)' in _MAIN and 'nonlocal final_text' not in _MAIN,
+    't.tokens_in += int(ev.get("tokens_in", 0) or 0)' in _MAIN
+    and len(_codex_nodes) == len(_CODEX_FUNCS)
+    and not any(isinstance(sub, ast.Nonlocal) for fn in _codex_nodes for sub in ast.walk(fn)),
 )
 record(
     'CANARY: main.py import sys ở mức module',

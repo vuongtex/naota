@@ -278,10 +278,10 @@ class Phien:
         #   creationflags is passed only on Windows: POSIX raises ValueError for it, and this
         # branch is also exercised on Linux by tests forcing CO_PTY=False, since nobody can try
         # it by hand there. CREATE_NEW_PROCESS_GROUP is what lets us send Ctrl-Break later.
-        windows_only = {}
+        kwargs = {}
         if IS_WINDOWS:
             flags = winproc.no_window() | winproc.CREATE_NEW_PROCESS_GROUP
-            windows_only['creationflags'] = flags
+            kwargs['creationflags'] = flags
         pipe = subprocess.PIPE
         return subprocess.Popen(
             self.argv,
@@ -294,7 +294,7 @@ class Phien:
             close_fds=True,
             # POSIX: its own group, so closing the session never touches the server's group.
             start_new_session=True,
-            **windows_only,
+            **kwargs,
         )
 
     def _launch_thread(self, work, label: str) -> threading.Thread:

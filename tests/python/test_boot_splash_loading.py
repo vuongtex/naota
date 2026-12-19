@@ -253,7 +253,8 @@ def test_brain_picker_counts_nodes_and_links_only_when_opened(tmp_path, monkeypa
     assert before.count('requestCounts(') == 1
     assert "'/graph/counts?'" in js
     route = (SERVER / 'routes' / 'graph.py').read_text(encoding='utf-8')
-    assert '@router.get("/graph/counts")' in route and 'await asyncio.to_thread(_counts' in route
+    assert "@routes.get('/graph/counts')" in route
+    assert 'await asyncio.to_thread(graph_builder.graph_counts, roots)' in route
     for lang, word in (('vi', 'node'), ('en', 'nodes')):
         d = json.loads((DASH / 'i18n' / ('%s.json' % lang)).read_text(encoding='utf-8'))
         assert (

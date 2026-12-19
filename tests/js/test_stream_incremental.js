@@ -14,11 +14,12 @@ const vm = require('node:vm');
 const { streamCut, mdToHtml } = require('../../dashboard/chat-render.js');
 const source = fs.readFileSync('dashboard/app.js', 'utf8');
 
-// The helper block runs from the throttle constant down to the end of the cancel function's line.
+// The helper block runs from the throttle delay down to the closing brace of the cancel function.
 function streamHelpersSource() {
-  const from = source.indexOf('const _VE_STREAM_MS');
-  const lastFn = source.indexOf('function huyVeStream');
-  return source.slice(from, source.indexOf('\n', lastFn) + 1);
+  const from = source.indexOf('const streamPaintDelay');
+  const lastFn = source.indexOf('function cancelStreamPaint');
+  assert.ok(from >= 0 && lastFn > from, 'app.js still has the stream helpers');
+  return source.slice(from, source.indexOf('\n}\n', lastFn) + 3);
 }
 
 // ---------- fake DOM: the helpers only need ordered children under a parent ----------
@@ -109,7 +110,7 @@ const sandbox = {
     state.rendered.push(text);
     return text;
   },
-  scrollBottom() {
+  stickToBottom() {
     state.scrolls += 1;
   },
   window: { NaotaStreamCut: streamCut },
@@ -125,10 +126,11 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(
   streamHelpersSource().replace(/^const /m, 'var ') +
-    '\nthis.henVeStream=henVeStream;this.huyVeStream=huyVeStream;this._veStreamNgay=_veStreamNgay;',
+    '\nthis.scheduleStreamPaint=scheduleStreamPaint;this.cancelStreamPaint=cancelStreamPaint;' +
+    'this.paintStreamNow=paintStreamNow;',
   sandbox,
 );
-const flushNow = (turn) => sandbox._veStreamNgay(turn);
+const flushNow = (turn) => sandbox.paintStreamNow(turn);
 
 // Fire every pending timer due by `until`, then move the clock there.
 function advanceTo(until) {
@@ -169,7 +171,7 @@ test('a long answer: settled text is rendered once, the bubble holds the whole a
   const turn = { text: '', bubble: makeBubble() };
   for (let offset = 0; offset < FULL.length; offset += 20) {
     turn.text += FULL.slice(offset, offset + 20);
-    sandbox.henVeStream(turn);
+    sandbox.scheduleStreamPaint(turn);
     advanceTo(state.now + 16);
   }
   advanceTo(state.now + 1000);
@@ -335,9 +337,12 @@ test('rendering the pieces gives the same HTML as rendering the whole answer', (
 });
 
 test('app.js: the final render still replaces the whole bubble', () => {
-  const start = source.indexOf('data.type === "response"');
-  const end = source.indexOf('_renderCtxLine(msgEl, data)', start);
-  assert.ok(source.slice(start, end).includes('.innerHTML = markdownToHtml(shownText'));
+  const start = source.indexOf("pkt.type === 'response'");
+  const end = source.indexOf('drawContextLine(msgNode, pkt)', start);
+  assert.ok(start >= 0 && end > start, 'the response branch and its context line are still there');
+  assert.ok(
+    /\.querySelector\('\.bubble'\)\.innerHTML = markdownToHtml\(\s*displayText/.test(source.slice(start, end)),
+  );
 });
 
 if (failureCount) process.exit(1);

@@ -462,15 +462,6 @@ def npx_node_argv(launcher_path) -> list | None:
     return None
 
 
-def _spawn_options():
-    if os.name == 'nt':
-        return {'creationflags': getattr(subprocess, 'CREATE_NO_WINDOW', 0)}
-    # A process group of its own for the whole child tree, so `_kill_tree` can reach the
-    # grandchildren too: killing only uvx once left the real server orphaned, and 96 of them ate
-    # a VPS's memory.
-    return {'start_new_session': True}
-
-
 async def _run_cleanup(fn, *args):
     """Run an orphan cleanup in a thread. A failing cleanup must never block a session."""
     try:
@@ -627,6 +618,14 @@ class McpStdioSession:
         env = self._child_environment()
         pipe = asyncio.subprocess.PIPE
         argv = self._argv()
+        kwargs = {}
+        if os.name == 'nt':
+            kwargs['creationflags'] = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        else:
+            # A process group of its own for the whole child tree, so `_kill_tree` can reach the
+            # grandchildren too: killing only uvx once left the real server orphaned, and 96 of them ate
+            # a VPS's memory.
+            kwargs['start_new_session'] = True
         self.proc = await asyncio.create_subprocess_exec(
             *argv,
             stdin=pipe,
@@ -634,7 +633,7 @@ class McpStdioSession:
             stderr=pipe,
             env=env,
             limit=self._STREAM_LIMIT,
-            **_spawn_options(),
+            **kwargs,
         )
         self._stderr_task = asyncio.ensure_future(self._pump_stderr())
         # close() may have run while the process was being created: it found nothing to kill,

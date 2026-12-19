@@ -34,7 +34,7 @@ check(
 check(
   'page lists agree (console, ui-actions, ui_targets)',
   /['"]tasks['"],\s*['"]webhooks['"],\s*['"]learn['"]/.test(cons) &&
-    /"tasks", "webhooks", "learn"/.test(uia) &&
+    /['"]tasks['"],\s*['"]webhooks['"],\s*['"]learn['"]/.test(uia) &&
     /"tasks", "webhooks", "learn"/.test(tgt),
 );
 check(

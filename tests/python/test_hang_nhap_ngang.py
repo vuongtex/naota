@@ -46,11 +46,11 @@ def between(text, start, end):
 def injected_css():
     """The CSS branding.js injects at runtime, flattened into one string.
 
-    The source builds it from concatenated string literals with comments in between, so only the
-    quoted pieces are kept and joined.
+    The source builds it from an array of single-quoted string literals (DOMAIN_CSS) joined at
+    runtime, so only the quoted pieces are kept and joined.
     """
-    body = between(BRANDING, 'function _injectDomCss()', 'document.head.appendChild(s);')
-    return ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', body))
+    body = between(BRANDING, 'var DOMAIN_CSS = [', '];')
+    return ''.join(re.findall(r"'((?:[^'\\]|\\.)*)'", body))
 
 
 def css_has(pattern):

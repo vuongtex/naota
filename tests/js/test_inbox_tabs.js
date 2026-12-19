@@ -281,7 +281,7 @@ check(
 );
 check(
   'the account card (record, import, edit, delete) is the same one, from conversations.js',
-  /C\.accountCard\(a\)/.test(KN) &&
+  /ctx\.accountCard\(account\)/.test(KN) &&
     /accountCard: function \(account\) \{\s*return accountCard\(account\);\s*\}/.test(CV),
 );
 //: the card took the top of the pane; it now opens from an Info button in a popup.

@@ -232,8 +232,9 @@ check(
 )
 check(
     'the engine reports errors through loi_de_hieu, not a raw f-string',
-    re.search(r'loi_de_hieu\(e, tran_init(, \w+)?\)', query_body) is not None
-    and not re.search(r'"SDK engine: \{type\(e\)', query_body),
+    'self._failure_event(exc, init_limit' in query_body
+    and re.search(r'loi_de_hieu\(exc, init_limit(, \w+)?\)', query_body) is not None
+    and not re.search(r'"SDK engine: \{type\((e|exc)\)', query_body),
 )
 
 client_source = (SERVER / 'mcp_client.py').read_text(encoding='utf-8')

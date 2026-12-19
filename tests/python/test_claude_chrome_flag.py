@@ -156,7 +156,7 @@ check(
 )
 check(
     'channel turn calls _cli_chrome only for the owner',
-    '_cli_chrome(cli, owner=not bot)' in main_src,
+    '_cli_chrome(cli, owner=not turn.bot)' in main_src,
 )
 
 print(f"\n{'ALL OK' if not fails else str(len(fails)) + ' FAIL'}")

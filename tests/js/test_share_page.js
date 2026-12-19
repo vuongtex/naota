@@ -151,11 +151,12 @@ const PER_PAGE = numberConstant('SHARE_PER_PAGE', 20);
 const SEARCH_MIN = numberConstant('SHARE_SEARCH_MIN', 1);
 
 // console.js's own pager, the one the Skills page also pages with.
-const pagerParams = ['box', 'items', 'perPage', 'renderPage', 'emptyHtml', 'opts', 'window'];
+const pagerParams = ['box', 'list', 'perPage', 'renderPage', 'emptyMarkup', 'opts', 'window'];
 const pagerSrc = bodyOf(
   consoleSrc,
-  'function pager(box, items, perPage, renderPage, emptyHtml, opts) {',
+  'function pager(box, list, perPage, renderPage, emptyMarkup, opts) {',
 );
+check('console.js still has its shared pager', !!pagerSrc && pagerSrc.includes('renderPage('));
 const consolePager = new Function(...pagerParams, pagerSrc);
 
 // ---------------------------------------------------------------- fake server
@@ -697,18 +698,18 @@ async function paging() {
 function registeredEverywhere() {
   const uiActions = readRepo('dashboard', 'ui-actions.js');
   const uiTargets = readRepo('server', 'ui_targets.py');
-  check('console.js has an icon for the page', /\n\s*share: "[^"]+",/.test(consoleSrc));
+  check('console.js has an icon for the page', /\n\s*share: ['"][^'"]+['"],/.test(consoleSrc));
   check(
     'the router knows the share page',
-    /if \(id === "share"\) return renderSharePage\(el\);/.test(consoleSrc),
+    /if \((\w+) === ['"]share['"]\) return renderSharePage\((\w+)\);/.test(consoleSrc),
   );
-  check('ui-actions.js lists the share page', /"pet", "share"\]/.test(uiActions));
+  check('ui-actions.js lists the share page', /['"]pet['"],\s*['"]share['"],?\s*\]/.test(uiActions));
   check(
     'ui_targets.py lists the share page and its spoken name',
     /"pet", "share",/.test(uiTargets) && /"chia se": "share"/.test(uiTargets),
   );
   const keys = new Set(
-    (pageBody.match(/t\("(share\.[a-z0-9_.]+)"/g) || []).map((call) => call.slice(3, -1)),
+    (pageBody.match(/\bt\(['"](share\.[a-z0-9_.]+)['"]/g) || []).map((call) => call.slice(3, -1)),
   );
   ['page.share.label', 'page.share.title', 'page.share.sub', 'share.heading'].forEach((key) =>
     keys.add(key),

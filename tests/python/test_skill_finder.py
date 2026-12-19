@@ -369,7 +369,7 @@ for lane, body, marker in (
     ('Codex', _lane('_turn_lane_codex'), '_with_skills(await t.skills_head(plan), current)'),
     ('API engines', _lane('_api_full_turn'), 'skills = await t.skills_head('),
     ('Claude Code', _lane('_turn_lane_claude'), '_with_skills(await t.skills_head(plan), prompt)'),
-    ('channels', src, '_text_engine = (_ch_sk'),
+    ('channels', src, 'engine_prompt = skill_head + "\\n\\n" + text'),
 ):
     check(f'the {lane} lane puts the suggestions at the head of the turn', marker in body)
 check(

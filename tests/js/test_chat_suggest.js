@@ -812,7 +812,7 @@ function checkWiring() {
       /^\n\.sug-go \{ display: inline-flex;[^}]*pointer-events: auto;[^}]*border: 0; background: none;/.test(
         goRules,
       ) &&
-      suggestSrc.includes('goEl.title = tw("sug.use");'),
+      suggestSrc.includes("arrowBtn.title = label('sug.use');"),
   );
   check(
     'the > is darker than the grey text and drawn with a heavy stroke',
@@ -831,44 +831,44 @@ function checkWiring() {
     styleCss.includes('.sug-ghost-tail { white-space: nowrap; }'),
   );
 
-  const keydownPart = appJs.slice(appJs.indexOf('chatInput.addEventListener("keydown"'));
+  const keydownPart = appJs.slice(appJs.indexOf("chatInput.addEventListener('keydown'"));
   check(
     'main chat: Tab is checked before Enter sends',
-    keydownPart.indexOf('chatSuggest.onKeydown(e)') < keydownPart.indexOf('enterSends'),
+    keydownPart.indexOf('suggestCtl.onKeydown(ev)') < keydownPart.indexOf('enterSends'),
   );
-  const turnDone = appJs.slice(appJs.indexOf('data.type === "turn_done"')).slice(0, 6000);
+  const turnDone = appJs.slice(appJs.indexOf("} else if (pkt.type === 'turn_done') {")).slice(0, 6000);
   check(
     'main chat: a suggestion is asked when a turn ends, not during a voice call',
-    /chatSuggest\.request\(/.test(turnDone) && turnDone.includes('!handsFreeActive()'),
+    /suggestCtl\s*\.request\(/.test(turnDone) && turnDone.includes('!handsFreeActive()'),
   );
   const sendAt = appJs.indexOf('function sendMessage(');
   check(
     'main chat: sending drops the suggestion',
-    appJs.slice(sendAt, sendAt + 300).includes('dropSuggest()'),
+    appJs.slice(sendAt, sendAt + 300).includes('hideSuggest()'),
   );
-  check('main chat: typing shows or hides it', appJs.includes('chatSuggest.onInput()'));
+  check('main chat: typing shows or hides it', appJs.includes('suggestCtl.onInput()'));
   check(
     "main chat: the grey rest may grow the box up to the screen's own limit, and stays out of dictation",
-    /maxHeight: \(\) => chatInputCap\(\)/.test(appJs) &&
+    /maxHeight: \(\) => capChatInput\(\)/.test(appJs) &&
       /quiet: \(\) => handsFreeActive\(\)/.test(appJs) &&
-      appJs.includes('Math.min(chatInput.scrollHeight, chatInputCap())'),
+      appJs.includes('Math.min(chatInput.scrollHeight, capChatInput())'),
   );
-  const inputPart = appJs.slice(appJs.indexOf('chatInput.addEventListener("input"'));
+  const inputPart = appJs.slice(appJs.indexOf("chatInput.addEventListener('input'"));
   check(
     'main chat: the suggestion is told AFTER the box is sized to its text',
     inputPart.indexOf('chatInput.style.height = Math.min') <
-      inputPart.indexOf('chatSuggest.onInput()'),
+      inputPart.indexOf('suggestCtl.onInput()'),
   );
   check(
     'Teams: the same limit and dictation rule',
-    /maxHeight: function \(\) \{ return INPUT_MAX_PX; \}/.test(teamsJs) &&
-      /quiet: function \(\) \{ return !!\(S && S\.dictState && S\.dictState !== "idle"\); \}/.test(
+    /maxHeight: function \(\) \{\s*return INPUT_MAX_HEIGHT;\s*\}/.test(teamsJs) &&
+      /quiet: function \(\) \{\s*return !!\(state && state\.dictState && state\.dictState !== 'idle'\);\s*\}/.test(
         teamsJs,
       ),
   );
   check(
     'Teams: the suggestion is told AFTER the box is sized to its text',
-    /grow\(e\.target\);[\s\S]{0,120}teamSuggest\.onInput\(\)/.test(teamsJs),
+    /autoGrow\(ev\.target\);[\s\S]{0,120}suggestTeams\.onInput\(\)/.test(teamsJs),
   );
   check(
     'the grey rest is a layer that never takes a click, its typed part unseen',
@@ -885,26 +885,26 @@ function checkWiring() {
   );
   check(
     'Teams: attached to .tm-input, the mic row left alone',
-    /window\.NaotaSuggest\.attach\(\{\s*input: function \(\) \{ return S && S\.el \? S\.el\.querySelector\("\.tm-input"\)/.test(
+    /window\.NaotaSuggest\.attach\(\{\s*input: function \(\) \{\s*return state && state\.el \? state\.el\.querySelector\('\.tm-input'\)/.test(
       teamsJs,
     ),
   );
   check(
     'Teams: Tab handled after the @mention list (which also uses Tab)',
-    teamsJs.indexOf('sugKey(e)) return;') < teamsJs.indexOf('teamSuggest.onKeydown(e)'),
+    teamsJs.indexOf('handleSuggestKey(ev))') < teamsJs.indexOf('suggestTeams.onKeydown(ev)'),
   );
   check(
     'Teams: asked after an assistant message',
-    /author_kind === "agent"\) queueNextSug\(/.test(teamsJs),
+    /author_kind === 'agent'\) queueNextSuggestion\(/.test(teamsJs),
   );
   check(
     'Teams: sending and switching team drop it',
-    /stopMic\(\);\s*dropNextSug\(\);/.test(teamsJs) &&
-      /keepTeam\(\);\s*dropNextSug\(\);/.test(teamsJs),
+    /endMic\(\);\s*clearNextSuggestion\(\);/.test(teamsJs) &&
+      /rememberTeam\(\);\s*clearNextSuggestion\(\);/.test(teamsJs),
   );
   check(
     'Teams: a composer redraw puts it back',
-    teamsJs.includes('if (teamSuggest) teamSuggest.refresh();'),
+    teamsJs.includes('if (suggestTeams) suggestTeams.refresh();'),
   );
 
   const vi = JSON.parse(readDashboard('i18n/vi.json'));
@@ -921,14 +921,14 @@ function checkWiring() {
     suggestSrc.indexOf('function drawGhost('),
     suggestSrc.indexOf('function hide()'),
   );
-  const makeRelative = 'host.style.position = "relative"';
+  const makeRelative = "row.style.position = 'relative'";
   check(
     "the suggestion layer is placed against the input's own row, which is made a positioned box first",
     drawGhost.includes(
-      'if (host.style && getComputedStyle(host).position === "static") host.style.position = "relative";',
+      "if (row.style && getComputedStyle(row).position === 'static') row.style.position = 'relative';",
     ) &&
       drawGhost.indexOf(makeRelative) <
-        drawGhost.indexOf('ghost.style.top = (el.offsetTop + el.clientTop)'),
+        drawGhost.indexOf("overlay.style.top = box.offsetTop + box.clientTop + 'px'"),
   );
 
   // Pasting an image pushes the box down without resizing it, so the observer must watch the box's
@@ -941,7 +941,7 @@ function checkWiring() {
     'a box pushed down with the same size moves the suggestion too: the observer keys on its place and watches the card',
     /offsetTop/.test(followSrc) &&
       /offsetLeft/.test(followSrc) &&
-      /ro\.observe\(el\.parentNode\)/.test(followSrc),
+      /ro\.observe\(box\.parentNode\)/.test(followSrc),
   );
 }
 

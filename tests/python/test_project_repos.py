@@ -386,7 +386,9 @@ gh = (ROOT / 'dashboard' / 'team-github.js').read_text(encoding='utf-8')
 # The list is the shared one (github-connect.js); a project saves its names through opts.save as before.
 check(
     'the team picker can save somewhere other than a chat',
-    'Promise.resolve(opts.save(next))' in gh and 'if (opts.save) return saveList(' in gh,
+    'Promise.resolve(opts.save(names))' in gh
+    and re.search(r'if \(opts\.save\) \{\s*var now = chosen\(\);\s*return store\(', gh) is not None
+    and re.search(r'if \(opts\.save\) \{\s*return store\(', gh) is not None,
 )
 tm = (ROOT / 'dashboard' / 'teams.js').read_text(encoding='utf-8')
 check(

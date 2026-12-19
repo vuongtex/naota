@@ -48,7 +48,7 @@ check(
 );
 check(
   'server: nhánh voice chỉ khi payload.voice + mode fast',
-  /payload\.get\("voice"\)/.test(main) && /_vconf\.get\("mode"\) == "fast"/.test(main),
+  /payload\.get\("voice"\)/.test(main) && /voice_conf\.get\("mode"\) == "fast"/.test(main),
 );
 
 // 2

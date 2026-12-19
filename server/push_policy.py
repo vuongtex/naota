@@ -143,10 +143,9 @@ def _speaks_vi() -> bool:
     try:
         import localefmt
 
-        language = localefmt.chu('vi', 'en')
+        return localefmt.chu('vi', 'en') == 'vi'
     except Exception:
-        language = 'vi'  # unknown setting: default to Vietnamese
-    return language == 'vi'
+        return True  # unknown setting: default to Vietnamese
 
 
 def _clip(value, limit: int) -> str:

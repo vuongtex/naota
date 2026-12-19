@@ -401,8 +401,9 @@ def main_test(patcher, tmp) -> None:
     # (tests/python/test_bot_quota_fallback.py).
     check(
         'Telegram: a dedicated bot changes route on quota only with its switch on, and nobody changes route after a tool call',
-        'if (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_quota_out(' in telegram_src
-        and 'not _hop_acted[0] and len(_tried) < REROUTE_MAX_HOPS' in telegram_src,
+        'bot_may_hop = not bot or chatbot_store.quota_fallback_on(bot)' in telegram_src
+        and 'if bot_may_hop and _tg_quota_out(' in telegram_src
+        and 'not tool_ran and len(tried) < REROUTE_MAX_HOPS' in telegram_src,
     )
 
 

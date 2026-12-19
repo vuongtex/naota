@@ -90,8 +90,7 @@ async def _run(*args: str, timeout: float = FFMPEG_TIMEOUT) -> tuple[int, bytes,
     """Run one ffmpeg/ffprobe call: (exit code, stdout bytes, tail of stderr). Killed on timeout."""
     pipe = asyncio.subprocess.PIPE
     spawn = {'stdin': asyncio.subprocess.DEVNULL, 'stdout': pipe, 'stderr': pipe}
-    spawn.update(winproc.kwargs_no_window())
-    process = await asyncio.create_subprocess_exec(*args, **spawn)
+    process = await asyncio.create_subprocess_exec(*args, **spawn, **winproc.kwargs_no_window())
     try:
         out, err = await asyncio.wait_for(process.communicate(), timeout)
     except asyncio.TimeoutError:

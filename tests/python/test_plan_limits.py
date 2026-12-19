@@ -533,7 +533,7 @@ check(
 )
 check(
     'thẻ Models và vòng tròn dùng tên Anthropic đặt (goi_ten), không phải bảng tên tự điền',
-    "state['goi_ten'] = _ten_goi_dong(" in cli and 'cl.get("goi_ten") or plan_limits.ten_goi(' in _ten_cl,
+    "state['goi_ten'] = _ten_goi_dong(" in cli and 'status.get("goi_ten") or plan_limits.ten_goi(' in _ten_cl,
 )
 check(
     'không còn bảng tên gói điền tay',

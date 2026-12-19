@@ -110,7 +110,7 @@ async function groupLoader() {
   );
   check(
     "pointing at a rail item starts loading that page's code",
-    /closest\("\.rail-item\[data-page\]"\)/.test(read('dashboard/console.js')) &&
+    /closest\(['"]\.rail-item\[data-page\]['"]\)/.test(read('dashboard/console.js')) &&
       /:data-page="it\.id"/.test(read('dashboard/index.html')),
   );
 }
@@ -126,21 +126,21 @@ function appConstAsVar(name) {
 }
 
 const CACHE_CONSTS = [
-  '_PHIEN_CACHE_MAX',
-  '_PHIEN_CACHE_TTL',
-  '_PREFETCH_TUOI',
-  '_phienCache',
-  '_phienDangTai',
+  'SESSION_CACHE_LIMIT',
+  'SESSION_CACHE_AGE',
+  'PREFETCH_FRESH_MS',
+  'sessionCache',
+  'sessionLoads',
 ];
 const CACHE_FUNCTIONS = [
-  '_urlPhien',
-  '_ghiCachePhien',
-  '_docCachePhien',
-  '_vanTayPhien',
-  '_taiPhien',
-  'prefetchSession',
-  '_quenPhienNeuDoi',
-  'openStoredSession',
+  'sessionUrl',
+  'writeSessionCache',
+  'readSessionCache',
+  'sessionFingerprint',
+  'fetchSession',
+  'warmSession',
+  'forgetSessionIfChanged',
+  'loadSession',
 ];
 
 const message = (id, sha) => ({ id, role: 'assistant', content: 'x', content_sha: sha, ts: id });
@@ -150,14 +150,16 @@ async function chatCache() {
   const serverChats = {};
   const paints = [];
   const sandbox = {
-    TIN_MOI_LUOT: 30,
-    savedSessionId: null,
-    convo: [],
-    handsFree: false,
-    sessionOpenSeq: 0,
+    MSGS_PER_PAGE: 30,
+    activeSid: null,
+    chatLog: [],
+    talkMode: false,
+    openCounter: 0,
     currentBrainPath: () => 'b',
-    tatRanhTay() {},
-    boViecPhienCu() {},
+    stopHandsFree() {},
+    dropOldSessionWork() {},
+    ignoreError() {},
+    window: {},
     Date,
     Map,
     JSON,
@@ -165,9 +167,9 @@ async function chatCache() {
     encodeURIComponent,
     setTimeout,
     clearTimeout,
-    _OPEN_SLOW_MS: 8000,
-    _hideOpenNotice() {},
-    _showOpenNotice() {}, // slow or failed open line, covered by test_chat_open_notice.js
+    OPEN_SLOW_MS: 8000,
+    clearOpenNotice() {},
+    showOpenNoticeLine() {}, // slow or failed open line, covered by test_chat_open_notice.js
     fetch(url) {
       requestCount += 1;
       const chatId = decodeURIComponent(url.split('/')[2].split('?')[0]);
@@ -178,16 +180,16 @@ async function chatCache() {
   };
   vm.createContext(sandbox);
   for (const name of CACHE_CONSTS) vm.runInContext(appConstAsVar(name), sandbox);
-  vm.runInContext('var _phienMoLuc = null; var _keptChatsLoading = null;', sandbox);
+  vm.runInContext('var openedSnapshot = null; var keptChatsPromise = null;', sandbox);
   for (const name of CACHE_FUNCTIONS) vm.runInContext(topLevelFunction(APP, name), sandbox);
   // Painting really touches the DOM; this stand-in logs each paint and keeps the same bookkeeping.
-  sandbox._veLaiPhien = (id, sess, ticket, capNhat) => {
+  sandbox.repaintSession = (id, sess, ticket, capNhat) => {
     paints.push({ id, n: sess.messages.length, capNhat });
-    sandbox.savedSessionId = id;
-    sandbox.convo = sess.messages.slice();
-    vm.runInContext('_phienMoLuc = { id: savedSessionId, len: convo.length };', sandbox);
+    sandbox.activeSid = id;
+    sandbox.chatLog = sess.messages.slice();
+    vm.runInContext('openedSnapshot = { id: activeSid, len: chatLog.length };', sandbox);
   };
-  const open = (...args) => sandbox.openStoredSession(...args);
+  const open = (...args) => sandbox.loadSession(...args);
 
   serverChats.A = { brain: 'b', has_more: false, messages: [message(1, 'a'), message(2, 'b')] };
   serverChats.B = { brain: 'b', has_more: false, messages: [message(3, 'c')] };
@@ -217,26 +219,26 @@ async function chatCache() {
 
   // The owner just typed into B, so it grew. Leaving it must refresh its cached copy right away
   // (it used to be thrown away, and returning to that chat always waited on the server).
-  sandbox.convo.push(message(5, 'e'));
+  sandbox.chatLog.push(message(5, 'e'));
   serverChats.B.messages.push(message(5, 'e'));
   requestCount = 0;
   await open('A');
   await nextTurn();
   await nextTurn();
-  const cachedB = sandbox._phienCache.get('B');
+  const cachedB = sandbox.sessionCache.get('B');
   check(
     'a chat that grew while open is fetched again when left, and its copy kept',
-    requestCount === 2 && sandbox._phienCache.has('B') && cachedB.sess.messages.length === 3,
+    requestCount === 2 && sandbox.sessionCache.has('B') && cachedB.sess.messages.length === 3,
   );
 
   // Two hover prefetches and a click share a single request.
   serverChats.C = { brain: 'b', has_more: false, messages: [message(6, 'f')] };
   requestCount = 0;
-  sandbox.prefetchSession('C');
-  sandbox.prefetchSession('C');
+  sandbox.warmSession('C');
+  sandbox.warmSession('C');
   await open('C');
   check('a hover prefetch and the click after it make one request', requestCount === 1);
-  check('NaotaSessions exposes prefetch', /prefetch: prefetchSession/.test(APP));
+  check('NaotaSessions exposes prefetch', /prefetch: warmSession/.test(APP));
 
   // A chat created a moment ago paints empty and asks nothing.
   requestCount = 0;
@@ -248,120 +250,116 @@ async function chatCache() {
   );
   check(
     'NaotaSessions exposes blank (clear the view at the click)',
-    /blank: blankChat/.test(APP) && /function blankChat\(\)/.test(APP),
+    /blank: clearChat,/.test(APP) && /function clearChat\(\)/.test(APP),
   );
   check(
     'a switch tells listeners its reason',
-    /notifySessions\("open"\)/.test(APP) && /detail: \{ reason: reason \|\| "" \}/.test(APP),
+    /announceSessions\('open'\)/.test(APP) &&
+      /detail: \{ reason: why2 \|\| '' \}/.test(APP),
   );
 }
 
 // workspace.js: the remembered chat is opened alongside the "which is newest" request.
 async function partnerChat() {
-  const openSection = between(
-    read('dashboard/workspace.js'),
-    '  async function moPhien(',
-    '  function veLoi(',
+  const src = read('dashboard/workspace.js');
+  const section = src.slice(
+    src.indexOf('\tasync function openChat('),
+    src.indexOf('\tfunction showError('),
   );
-  const events = [];
-  const pendingReplies = [];
-  let currentChat = null;
-  const sessions = {
-    current: () => currentChat,
-    new: () => {
-      currentChat = null;
-    },
-    blank: () => {
-      events.push('blank');
-    },
-    open: async (id, still, opts) => {
-      events.push('open:' + id + (opts && opts.empty ? ':empty' : ''));
-      currentChat = id;
-    },
-  };
-  const sandbox = {
-    opening: 0,
-    ready: false,
-    active: true,
+  const order = [];
+  let current = null;
+  const reqs = [];
+  const ctx = {
+    openTicket: 0,
+    chatUsable: false,
+    pageShown: true,
     setTimeout,
     clearTimeout,
-    S: { loai: 'agent', sessionCuaPhien: {} },
-    _phienGanNhat: { 'b|agent:a': 's-old' },
-    khoaGanNhat: (partner) => 'b|agent:' + partner.slug,
-    chatReady(value) {
-      sandbox.ready = value;
+    view: { loai: 'agent', sessionCuaPhien: {} },
+    lastChatBy: { 'b|agent:a': 's-old' },
+    lastChatKey: (x) => 'b|agent:' + x.slug,
+    setChatUsable(v) {
+      ctx.chatUsable = v;
     },
-    veGiua() {},
-    vePhai() {
-      events.push('vePhai');
+    drawHeader() {},
+    drawRight() {
+      order.push('vePhai');
     },
-    phaiDaVeCho: () => sandbox.drawnFor === 'a',
-    veBuoc() {},
-    luuViTri() {},
+    rightDrawnFor: () => ctx.drawnFor === 'a',
+    drawSteps() {},
+    saveSpot() {},
     daDoc() {},
     coTinChuaDoc: () => false,
-    ganCongHuong() {},
-    brain: () => 'b',
-    kenh: (partner) => 'agent:' + partner.slug,
-    fd: (value) => value,
-    t: (key) => key,
-    conDangXem: () => true,
-    dangChon: () => ({ slug: 'a' }),
-    tienDoHienTai: () => ({}),
-    veLoi() {},
-    api: () => {
-      events.push('api');
-      return new Promise((resolve) => pendingReplies.push(resolve));
+    mountAuto() {},
+    brainKey: () => 'b',
+    channelOf: (x) => 'agent:' + x.slug,
+    formOf: (x) => x,
+    t: (k) => k,
+    stillViewing: () => true,
+    selectedItem: () => ({ slug: 'a' }),
+    progressFor: () => ({}),
+    showError() {},
+    getJson: (url) => {
+      order.push('api');
+      return new Promise((r) => reqs.push(r));
     },
-    window: { NaotaSessions: sessions },
+    window: {
+      NaotaSessions: {
+        current: () => current,
+        new: () => {
+          current = null;
+        },
+        blank: () => {
+          order.push('blank');
+        },
+        open: async (id, still, opts) => {
+          order.push('open:' + id + (opts && opts.empty ? ':empty' : ''));
+          current = id;
+        },
+      },
+    },
   };
-  vm.createContext(sandbox);
-  vm.runInContext(openSection, sandbox);
-  const openPartner = (fresh) => sandbox.moPhien({ slug: 'a' }, fresh);
-  const opens = () => events.filter((name) => name.indexOf('open:') === 0);
-
-  const first = openPartner(false);
-  const network = events.filter((name) => name !== 'vePhai');
+  vm.createContext(ctx);
+  vm.runInContext(section, ctx);
+  const p = ctx.openChat({ slug: 'a' }, false);
+  const net = order.filter((x) => x !== 'vePhai');
   check(
     "the remembered chat opens before the 'which chat is newest' answer",
-    network[0] === 'open:s-old' && network[1] === 'api',
+    net[0] === 'open:s-old' && net[1] === 'api',
   );
-  pendingReplies[0]({ sessions: [{ id: 's-old' }] });
+  reqs[0]({ sessions: [{ id: 's-old' }] });
   check(
     'still the newest: it is not opened a second time',
-    (await first) === true && opens().length === 1,
+    (await p) === true && order.filter((x) => x.indexOf('open:') === 0).length === 1,
   );
-
-  events.length = 0;
-  const second = openPartner(false);
-  pendingReplies[1]({ sessions: [{ id: 's-new' }] });
-  await second;
+  order.length = 0;
+  const p2 = ctx.openChat({ slug: 'a' }, false);
+  reqs[1]({ sessions: [{ id: 's-new' }] });
+  await p2;
   check(
     'a newer chat on the server wins',
-    currentChat === 's-new' && sandbox._phienGanNhat['b|agent:a'] === 's-new',
+    current === 's-new' && ctx.lastChatBy['b|agent:a'] === 's-new',
   );
-
-  // New conversation for the partner whose right column is already on screen.
-  sandbox.drawnFor = 'a';
-  events.length = 0;
-  const fresh = openPartner(true);
+  // New conversation for the partner whose column is already drawn.
+  ctx.drawnFor = 'a';
+  order.length = 0;
+  const p3 = ctx.openChat({ slug: 'a' }, true);
   check(
     'New conversation clears the chat at the click and does not rebuild the right column',
-    events[0] === 'blank' && events.indexOf('vePhai') < 0,
+    order[0] === 'blank' && order.indexOf('vePhai') < 0,
   );
-  pendingReplies[2]({ id: 's-made' });
-  await fresh;
+  reqs[2]({ id: 's-made' });
+  await p3;
   check(
     'the chat it made opens empty, with no request for its messages',
-    events.indexOf('open:s-made:empty') >= 0 && currentChat === 's-made',
+    order.indexOf('open:s-made:empty') >= 0 && current === 's-made',
   );
-
-  sandbox.drawnFor = '';
-  events.length = 0;
-  const otherPartner = openPartner(false);
-  check('another partner still gets its right column drawn', events[0] === 'vePhai');
-  pendingReplies[3]({ sessions: [{ id: 's-new' }] });
-  await otherPartner;
+  ctx.drawnFor = '';
+  order.length = 0;
+  const p4 = ctx.openChat({ slug: 'a' }, false);
+  check('another partner still gets its right column drawn', order[0] === 'vePhai');
+  reqs[3]({ sessions: [{ id: 's-new' }] });
+  await p4;
 }
 
 // An ordinary switch must not trigger extra requests.
@@ -369,31 +367,34 @@ function plainSwitch() {
   const historySide = read('dashboard/sessions-ui.js');
   check(
     'the history list only re-lights its row on a switch',
-    /e\.detail\.reason === "open" && chiToDongDangMo\(\)\) return;/.test(historySide) &&
-      /function chiToDongDangMo\(\)/.test(historySide),
+    /const justOpened = !!\(evt && evt\.detail && evt\.detail\.reason === 'open'\);\s*if \(!justOpened \|\| !highlightOpenRow\(\)\) scheduleRefresh\(\);/.test(
+      historySide,
+    ) && /function highlightOpenRow\(\)/.test(historySide),
   );
   const workspaceSrc = read('dashboard/workspace.js');
   check(
     'job and unread counts are not reread on a switch',
-    /if \(!laDoiPhien\(e\)\) henDemViec\(\);/.test(workspaceSrc) &&
-      /if \(!laDoiPhien\(e\)\) henUnread\(\);/.test(workspaceSrc),
+    /if \(!isPlainSwitch\(evt\)\) scheduleJobCounts\(\);/.test(workspaceSrc) &&
+      /if \(!isPlainSwitch\(evt\)\) scheduleUnread\(\);/.test(workspaceSrc),
   );
   check(
     'the Jobs tab does not reload on a switch',
-    /e\.detail\.reason === "open"\) return; schedule\(\);/.test(read('dashboard/agent-jobs.js')),
+    /var justOpened = event && event\.detail && event\.detail\.reason === 'open';\s*if \(!justOpened\) schedule\(\);/.test(
+      read('dashboard/agent-jobs.js'),
+    ),
   );
 
   // Inbox: skip the read POST and the reload when this chat has nothing unread.
   const notifications = read('dashboard/notifications.js');
   const inboxCheck = between(
     notifications,
-    '  function coThuChuaDocCua(',
-    '  async function docThu(',
+    '\tfunction mayHaveUnreadFor(',
+    '\tasync function sendInboxRead(',
   );
   const sandbox = vm.createContext({ state: { thuTai: false, thuChuaDoc: 0, thu: [] } });
   vm.runInContext(inboxCheck, sandbox);
   const needsRead = (sid) =>
-    vm.runInContext('coThuChuaDocCua(' + JSON.stringify(sid) + ')', sandbox);
+    vm.runInContext('mayHaveUnreadFor(' + JSON.stringify(sid) + ')', sandbox);
   check('inbox not loaded yet: mark read to be safe', needsRead('x') === true);
   sandbox.state.thuTai = true;
   check('nothing unread: no inbox round trip', needsRead('x') === false);
@@ -405,7 +406,7 @@ function plainSwitch() {
   check('more unread than the list holds: marked read to be safe', needsRead('x') === true);
   check(
     'docPhien goes through that check',
-    /if \(!coThuChuaDocCua\(sid\)\) return;/.test(notifications),
+    /docPhien\(sid\) \{\s*if \(!sid\) return;\s*if \(!mayHaveUnreadFor\(sid\)\) return;/.test(notifications),
   );
 
   const merger = require(path.join(ROOT, 'dashboard', 'fetch-gop.js'));
@@ -421,24 +422,25 @@ function tasksAndTeams() {
   const tasks = read('dashboard/tasks.js');
   check(
     'the Tasks page keeps what it showed when it closes',
-    /function unmount\(\) \{\s*if \(!S\) return;\s*keepLast\(\);/.test(tasks),
+    /function unmountPage\(\) \{\s*if \(!state\) return;\s*rememberView\(\);/.test(tasks),
   );
   check(
     'the Tasks page draws that at once on return, then refreshes',
-    /if \(useLast\(\)\) \{[^\n]*render\(\);/.test(tasks) && /await load\(\);/.test(tasks),
+    /if \(restoreView\(\)\) \{\s*try \{\s*fixView\(\);\s*draw\(\);/.test(tasks) &&
+      /await refreshData\(\);/.test(tasks),
   );
   check(
     'a load that lands after the page closed writes nothing',
-    /if \(!S \|\| S !== st\) return;/.test(tasks),
+    /if \(!state \|\| state !== asked\) return;/.test(tasks),
   );
   const teams = read('dashboard/teams.js');
   check(
     'a team opened before draws from the cache',
-    /useTeam\(id\);[\s\S]{0,600}?drawAll\(true\);/.test(teams),
+    /applyTeam\(ident\);[\s\S]{0,600}?renderAll\(true\);/.test(teams),
   );
   check(
     "a 'read' event does not refetch the open team",
-    /d\.type !== "team_read" && d\.team_id === S\.activeId/.test(teams),
+    /data\.type !== 'team_read' && data\.team_id === state\.activeId/.test(teams),
   );
 }
 
@@ -446,7 +448,7 @@ function tasksAndTeams() {
 function lightHistoryPaint() {
   const css = read('dashboard/style.css');
   const staticBubble =
-    /if \(\(_dangDungLoat \|\| _dangChenCu\) && el && el\.classList\) el\.classList\.add\("msg-tinh"\);/;
+    /if \(\(buildingBatch \|\| insertingOlder\) && elm && elm\.classList\) elm\.classList\.add\('msg-tinh'\);/;
   check(
     'bubbles drawn from history skip the fade-in',
     staticBubble.test(APP) && /\.msg\.msg-tinh \{ animation: none; \}/.test(css),
@@ -461,18 +463,18 @@ function lightHistoryPaint() {
   );
   check(
     "building a chat or a page of older messages runs outside Alpine's watcher",
-    (APP.match(/ngoaiAlpine\(\(\) => ds\.forEach/g) || []).length === 2,
+    (APP.match(/outsideAlpine\(\(\) =>\s*list\.forEach/g) || []).length === 2,
   );
 
-  // ngoaiAlpine: a plain call without Alpine, wrapped in mutateDom when Alpine is loaded.
-  const helperStart = APP.indexOf('function ngoaiAlpine(');
+  // outsideAlpine: a plain call without Alpine, wrapped in mutateDom when Alpine is loaded.
+  const helperStart = APP.indexOf('function outsideAlpine(');
   const helperSrc = APP.slice(helperStart, APP.indexOf('\n}', helperStart) + 2);
   const wrapped = [];
   const sandbox = vm.createContext({ window: {} });
   vm.runInContext(helperSrc, sandbox);
   check(
     'without Alpine the build still runs',
-    vm.runInContext('ngoaiAlpine(() => 7)', sandbox) === 7,
+    vm.runInContext('outsideAlpine(() => 7)', sandbox) === 7,
   );
   sandbox.window.Alpine = {
     mutateDom: (callback) => {
@@ -482,21 +484,21 @@ function lightHistoryPaint() {
   };
   check(
     'with Alpine the build runs inside mutateDom',
-    vm.runInContext('ngoaiAlpine(() => 8)', sandbox) === 8 && wrapped.length === 1,
+    vm.runInContext('outsideAlpine(() => 8)', sandbox) === 8 && wrapped.length === 1,
   );
   check(
     'the chat view asks for messages without tool calls',
-    /\?limit=\$\{TIN_MOI_LUOT\}&tools=0`/.test(APP) &&
-      /\/messages\?limit=\$\{TIN_MOI_LUOT\}&tools=0`/.test(APP),
+    /\?limit=\$\{MSGS_PER_PAGE\}&tools=0`/.test(APP) &&
+      /\/messages\?limit=\$\{MSGS_PER_PAGE\}&tools=0`/.test(APP),
   );
 
   const teams = read('dashboard/teams.js');
   const requestsFirst =
-    /var loads = Promise\.all\(\[loadTeam\(\), loadQueue\(\), loadMsgs\(false\)\]\);\s*\n\s*drawAll\(true\);\s*\n\s*loads\.then\(/;
+    /var loadCount = Promise\.all\(\[fetchTeam\(\), fetchQueue\(\), fetchMessages\(false\)\]\);\s*\n\s*renderAll\(true\);\s*\n\s*loadCount\.then\(/;
   check('Teams: the three requests leave before the page is drawn', requestsFirst.test(teams));
   check(
     "Teams: the message list is kept out of Alpine's watcher",
-    /box\._x_ignoreMutationObserver = true;/.test(teams) && /A\.mutateDom\(sync\)/.test(teams),
+    /boxEl\._x_ignoreMutationObserver = true;/.test(teams) && /alpine\.mutateDom\(syncFn\)/.test(teams),
   );
 }
 

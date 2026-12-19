@@ -74,7 +74,8 @@ check(
 );
 check(
   'mở một hội thoại thì thư của nó tự đánh dấu đã đọc (chống đếm hai lần)',
-  /docThu\(\{ session_id: sid \}\)/.test(noti) && /window\.NaotaInbox\.docPhien\(sessId\)/.test(app),
+  /sendInboxRead\(\{ session_id: sid \}\)/.test(noti) &&
+    /window\.NaotaInbox\.docPhien\(sessId\)/.test(app),
 );
 check(
   'server có đủ ba lối đánh dấu (một mẩu / cả hội thoại / tất cả)',

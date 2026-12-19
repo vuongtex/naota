@@ -48,10 +48,10 @@ function sendUpload(formData, onProgress, legacy) {
 
 check(
   'app.js uses the shared upload',
-  /function guiUpload\(fd, onTien, opt\) \{ return window\.NaotaUpload\.send\(fd, onTien, opt\); \}/.test(
+  /function guiUpload\(form, onProgress, optionEl\) \{\s*return window\.NaotaUpload\.send\(form, onProgress, optionEl\);\s*\}/.test(
     APP,
   ) &&
-    /const TAI_THU_LAI = window\.NaotaUpload\.RETRIES;/.test(APP) &&
+    /const UPLOAD_RETRIES = window\.NaotaUpload\.RETRIES;/.test(APP) &&
     Upload.RETRIES === 2 &&
     Upload.STALL_MS === 30000 &&
     Upload.SERVER_WAIT_MS === 90000,
@@ -289,51 +289,52 @@ async function caseClientError() {
 }
 
 function checkClientErrorWiring() {
-  const body = appFunction('_taiLen');
+  const body = appFunction('sendUploadRequest');
   check(
-    '_taiLen: a browser-side failure is named as such and is NOT retried',
-    /kind === "client"/.test(body) &&
+    'sendUploadRequest: a browser-side failure is named as such and is NOT retried',
+    /noticeKind === 'client'/.test(body) &&
       /app\.att_client_err/.test(body) &&
-      body.indexOf('kind === "client"') < body.indexOf('continue;'),
+      body.indexOf("noticeKind === 'client'") < body.indexOf('continue;'),
   );
   check('i18n has att_client_err', !!VI['app.att_client_err'] && !!EN['app.att_client_err']);
 }
 
 // Part 2: how app.js calls the upload and shows a failed chip.
 function checkCallers() {
-  const body = appFunction('_taiLen');
-  const uploadFileBody = appFunction('uploadFile');
+  const body = appFunction('sendUploadRequest');
+  const uploadFileBody = appFunction('sendFile');
   check(
-    '_taiLen uses guiUpload (with progress) instead of a bare fetch',
-    /guiUpload\(fd, onTien\)/.test(body) && !/fetch\("\/upload"/.test(body),
+    'sendUploadRequest uses guiUpload (with progress) instead of a bare fetch',
+    /guiUpload\(form, onProgress\)/.test(body) && !/fetch\(["'`]\/upload/.test(body),
   );
   check('the fixed 3 minute ceiling is gone', !/180000/.test(body));
   check(
     'a stalled or dropped network retries, a silent server does not',
-    /kind !== "server" && lan < TAI_THU_LAI/.test(body) && /continue;/.test(body),
+    /noticeKind !== 'server' && attempt < UPLOAD_RETRIES/.test(body) && /continue;/.test(body),
   );
   check(
     'every retry builds a NEW FormData (a sent FormData cannot be reused)',
-    body.indexOf('for (let lan = 0') < body.indexOf('new FormData()'),
+    body.indexOf('for (let attempt = 0') > -1 &&
+      body.indexOf('for (let attempt = 0') < body.indexOf('new FormData()'),
   );
-  check('a failure sets att.loi so the chip shows a reload button', /att\.loi = true/.test(body));
-  check('uploadFile keeps the File for a reload', /att\.file = file;/.test(uploadFileBody));
+  check('a failure sets att.loi so the chip shows a reload button', /attEntry\.loi = true/.test(body));
+  check('sendFile keeps the File for a reload', /attEntry\.file = upFile;/.test(uploadFileBody));
   check(
-    'uploadFile reloads into the SAME chip instead of adding a new one',
-    /if \(moi\) pendingAttachments\.push\(att\)/.test(uploadFileBody),
-  );
-  check(
-    'taiLaiDinhKem does not start twice while uploading',
-    /a\.uploading/.test(appFunction('taiLaiDinhKem')),
+    'sendFile reloads into the SAME chip instead of adding a new one',
+    /if \(isNew\) queuedFiles\.push\(attEntry\)/.test(uploadFileBody),
   );
   check(
-    'a failed chip has a .chip-retry button calling taiLaiDinhKem',
-    /class="chip-retry"/.test(APP) && /taiLaiDinhKem\(\+b\.dataset\.i\)/.test(APP),
+    'retryAttachment does not start twice while uploading',
+    /item\.uploading/.test(appFunction('retryAttachment')),
   );
-  // forEach(uploadFile) would pass the INDEX as the second argument, read as an old chip.
   check(
-    'no forEach(uploadFile) left (the index would land in the att argument)',
-    !/forEach\(uploadFile\)/.test(APP),
+    'a failed chip has a .chip-retry button calling retryAttachment',
+    /class="chip-retry"/.test(APP) && /retryAttachment\(\+node\.dataset\.i\)/.test(APP),
+  );
+  // forEach(sendFile) would pass the INDEX as the second argument, read as an old chip.
+  check(
+    'no forEach(sendFile) left (the index would land in the attEntry argument)',
+    !/forEach\(sendFile\)/.test(APP),
   );
   check(
     'CSS styles the failed chip and the reload button',

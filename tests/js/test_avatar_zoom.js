@@ -413,7 +413,7 @@ function checkWiring(env) {
     'avatar-upload.js is not a start-up <script>',
   );
   assert(
-    /NaotaNapCham\.cho\("avatarupload"\)/.test(AVATAR_SRC),
+    /const lazy = window\.NaotaNapCham;[\s\S]{0,120}lazy\.cho\('avatarupload'\)/.test(AVATAR_SRC),
     'uploadImage loads the group first',
   );
   assert(
@@ -425,46 +425,46 @@ function checkWiring(env) {
     'only an uploaded picture is a zoom button',
   );
   assert(
-    /o\.innerHTML = previewHtml\(\)/.test(AVATAR_SRC),
+    /box\.innerHTML = previewHtml\(\)/.test(AVATAR_SRC),
     'the preview redraw keeps the zoom button',
   );
   assert(
-    /closest\("\[data-aa-zoom\]"\) && value\.image\) zoom\(value\.image, title\(\)\)/.test(
+    /closest\('\[data-aa-zoom\]'\);\s*if \(onZoom && value\.image\) zoom\(value\.image, title\(\)\)/.test(
       AVATAR_SRC,
     ),
   );
 
   const studioSrc = readRepoFile('dashboard/studio.js');
   assert(
-    /\{title: \(\) => box\.querySelector\("#agName"\)\.value\}/.test(studioSrc),
+    /\{ title: \(\) => box\.querySelector\('#agName'\)\.value \}/.test(studioSrc),
     'the agent panel passes its name',
   );
 
   const teamsSrc = readRepoFile('dashboard/teams.js');
   assert(
-    /TEN_ANH\.test\(team\.avatar_image\)\) face = A\.zoomButtonHtml\(face\)/.test(teamsSrc),
+    /OWNER_NAMES\.test\(teamObj\.avatar_image\)\s*\)\s*faceEl = avatarUi\.zoomButtonHtml\(faceEl\)/.test(teamsSrc),
     'team: only an uploaded picture',
   );
   assert(
-    /hasAttribute\("data-aa-zoom"\)[\s\S]{0,200}NaotaAvatar\.zoom\(S\.team\.avatar_image, S\.team\.name\)/.test(
+    /hasAttribute\('data-aa-zoom'\)[\s\S]{0,200}NaotaAvatar\.zoom\(state\.team\.avatar_image, state\.team\.name\)/.test(
       teamsSrc,
     ),
   );
   assert(
-    /onPick\(await uploadImage\(f, \(\) => \{ if \(msg\) msg\.textContent = t\("ws\.avatar_uploading"\); \}\)\)/.test(
+    /const name = await uploadImage\(file, \(\) => say\(t\('ws\.avatar_uploading'\)\)\);\s*onPick\(name\)/.test(
       AVATAR_SRC,
     ),
   );
   assert(
-    /if \(isCancel\(e\)\) \{ if \(msg\) msg\.textContent = ""; return; \}/.test(AVATAR_SRC),
+    /if \(isCancel\(e\)\) \{\s*say\(''\);\s*return;\s*\}/.test(AVATAR_SRC),
     'agent: cancel says nothing',
   );
   assert(
-    /NaotaAvatar\.isCancel\(err\)\) \{ say\(""\); return; \}/.test(teamsSrc),
+    /NaotaAvatar\.isCancel\(errObj\)\) \{\s*sayText\(''\);\s*return;\s*\}/.test(teamsSrc),
     'team: cancel says nothing',
   );
   assert(
-    /var el = function \(sel\) \{ var box = document\.querySelector\("\.tm-ava-set"\)/.test(
+    /var node = function \(selector\) \{\s*var boxEl = document\.querySelector\('\.tm-ava-set'\)/.test(
       teamsSrc,
     ),
     'team: the status line is looked up again after a redraw',
@@ -472,10 +472,10 @@ function checkWiring(env) {
 
   const petSrc = readRepoFile('dashboard/pet.js');
   assert(
-    /A\.isCancel && A\.isCancel\(err\)\) \{ bao\("", false\); return; \}/.test(petSrc),
+    /avatars\.isCancel && avatars\.isCancel\(err\)\) \{\s*say\('', false\);\s*return;\s*\}/.test(petSrc),
     'mascot: cancel says nothing',
   );
-  assert(/A\.uploadImage\(f, function \(\) \{ bao\(t\("ws\.avatar_uploading"/.test(petSrc));
+  assert(/\.uploadImage\(file, \(\) => say\(tr\('ws\.avatar_uploading'/.test(petSrc));
 
   const consoleCss = readRepoFile('dashboard/console.css');
   assert(/\.aa-crop-stage \{[^}]*touch-action:none/.test(consoleCss), 'the stage owns its touches');
@@ -484,13 +484,13 @@ function checkWiring(env) {
   );
 
   const chatRenderSrc = readRepoFile('dashboard/chat-render.js');
-  assert(/function moLightbox\(url, ten, ds, viTri, opts\)/.test(chatRenderSrc));
+  assert(/const openOverlay = \(url, label, list, position, options\) =>/.test(chatRenderSrc));
   assert(
-    /if \(note\) note\.textContent = String\(opts\.note\);/.test(chatRenderSrc),
+    /if \(noteEl\) noteEl\.textContent = String\(options\.note\);/.test(chatRenderSrc),
     'the note is plain text, never HTML',
   );
   assert(
-    /closest\("\.nt-lb-bar, \.nt-lb-note"\)/.test(chatRenderSrc),
+    /closest\('\.nt-lb-bar, \.nt-lb-note'\)/.test(chatRenderSrc),
     'tapping the note does not close the viewer',
   );
 
