@@ -15,7 +15,7 @@
 (function () {
 	'use strict';
 
-	// Same limit as next_prompt.MAX_DRAFT_CHARS on the server.
+	// Same limit as next_prompt._DRAFT_CHAR_CAP on the server.
 	var DRAFT_LIMIT = 200;
 
 	function toNfc(text) {
