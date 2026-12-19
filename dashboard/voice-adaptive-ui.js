@@ -34,7 +34,7 @@
 			return 'listen';
 		}
 
-		function paint() {
+		function repaint() {
 			const state = controller.state;
 			if (!running() && state !== 'SAVED_DRAFT') return;
 			if (controller.text && state !== 'COMMITTED') deps.draft(controller.text);
@@ -87,10 +87,10 @@
 					deps.state(false);
 				}
 			}
-			paint();
+			repaint();
 		}
 
-		function input(text) {
+		function hear(text) {
 			if (!configured()) return false;
 			// A saved draft only wakes on the final transcript.
 			if (!text || controller.state === 'SAVED_DRAFT') return running();
@@ -120,7 +120,7 @@
 			hidePanel();
 		}
 
-		function resume() {
+		function resumeDraft() {
 			if (controller.state !== 'SAVED_DRAFT') return;
 			carried = controller.text;
 			apply(controller.resume());
@@ -138,7 +138,7 @@
 			panel.appendChild(status);
 			const buttons = {
 				send: () => apply(controller.submit(), true),
-				resume,
+				resume: resumeDraft,
 				discard: () => {
 					deps.cancelCapture();
 					cancel(false);
@@ -177,7 +177,7 @@
 				deps.keepAttention();
 				apply(controller.tick());
 			}
-			paint();
+			repaint();
 		}
 
 		function manual(text) {
@@ -187,15 +187,15 @@
 			}
 			if (!running()) return false;
 			if (controller.state !== 'SAVED_DRAFT') {
-				input(text);
+				hear(text);
 				apply(controller.submit(), true);
 				return true;
 			}
 			const spoken = text.trim();
 			if (WAKE_RE.test(spoken)) {
 				const rest = spoken.replace(WAKE_PREFIX_RE, '');
-				resume();
-				if (rest) input(rest);
+				resumeDraft();
+				if (rest) hear(rest);
 			}
 			return true;
 		}
@@ -208,10 +208,10 @@
 		setInterval(tick, TICK_MS);
 
 		return {
-			input,
+			input: hear,
 			save,
 			cancel,
-			resume,
+			resume: resumeDraft,
 			running,
 			enabled,
 			controller,
@@ -220,7 +220,7 @@
 			manual,
 			start: () => {
 				deps.managed(running());
-				if (running()) paint();
+				if (running()) repaint();
 			},
 			canListen: () => !document.hidden,
 		};
