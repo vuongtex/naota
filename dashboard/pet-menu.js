@@ -836,8 +836,11 @@
 				'<button class="mp-x" type="button" data-pm-x aria-label="' +
 					esc(t('petmenu.close', null, 'Close')) +
 					'">×</button></div>',
-				'<div class="pm-search"><input type="search" class="js-input" data-pm-q autocomplete="off" spellcheck="false" placeholder="',
-				search + '" aria-label="' + search + '"></div>',
+				'<div class="pm-search"><input type="search" class="js-input" data-pm-q autocomplete="off" spellcheck="false" placeholder="' +
+					search +
+					'" aria-label="' +
+					search +
+					'"></div>',
 				'<div class="ro-list pm-pick-list" role="list"></div>',
 				'</div>',
 			].join('');
