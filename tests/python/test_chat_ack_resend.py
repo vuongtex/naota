@@ -17,7 +17,6 @@ Pinned here:
 
 from _paths import ROOT, SERVER, DASHBOARD  # noqa: E402,F401
 import asyncio
-import collections
 import functools
 import json
 import sys
@@ -34,14 +33,14 @@ APP_JS = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
 FAKE_PROVIDER = ('openrouter', 'api', 'test-key', 'test-model')
 
 
-class FakePhoneSocket:
+class _ScriptedWebSocket:
     """Feeds the endpoint a fixed queue of client frames, keeps what it sends back, and reports a
     disconnect once the queue is empty."""
 
     cookies = {}
 
     def __init__(self, frames, pause=0.0) -> None:
-        self.inbox = collections.deque(json.dumps(frame) for frame in frames)
+        self._payloads = [json.dumps(frame) for frame in frames]
         self.pause = pause
         self.sent = []
         self.accepted = False
@@ -57,14 +56,19 @@ class FakePhoneSocket:
         self.sent.append(json.loads(value))
 
     async def receive_text(self):
-        if len(self.inbox) == 0:
+        if not self._payloads:
             raise WebSocketDisconnect()
         if self.pause:
             await asyncio.sleep(self.pause)
-        return self.inbox.popleft()
+        return self._payloads.pop(0)
 
     def frames_of(self, kind):
         return [frame for frame in self.sent if frame.get('type') == kind]
+
+
+def _acks(sock):
+    """The chat_ack frames a socket was sent (test_chat_socket_message_error imports this)."""
+    return sock.frames_of('chat_ack')
 
 
 async def async_noop(*_args, **_kwargs) -> None:
@@ -75,7 +79,7 @@ async def no_compaction(*_args, **_kwargs):
     return False
 
 
-def fake_everything_but_acks(monkeypatch, runtime, store, turn_log) -> None:
+def _stub_turn(monkeypatch, runtime, store, turn_log) -> None:
     """Replace what a chat turn calls into, so the only real logic left is ack bookkeeping."""
 
     async def stream_one_answer(*_args, **_kwargs):
@@ -120,7 +124,7 @@ def fresh_chat(monkeypatch, tmp_path):
     runtime = ChatRuntime()
     store = SessionStore(tmp_path / 'conversations.db')
     turn_log = []
-    fake_everything_but_acks(monkeypatch, runtime, store, turn_log)
+    _stub_turn(monkeypatch, runtime, store, turn_log)
     return runtime, store, turn_log
 
 
@@ -131,7 +135,7 @@ def typed(text, session_id, client_id=None):
     return frame
 
 
-async def wait_until(predicate, timeout=10.0):
+async def _wait(predicate, timeout=10.0):
     give_up_at = time.monotonic() + timeout
     while not predicate():
         if time.monotonic() >= give_up_at:
@@ -163,16 +167,16 @@ async def test_resend_is_acked_once_and_runs_once(monkeypatch, tmp_path) -> None
     runtime, store, turn_log = fresh_chat(monkeypatch, tmp_path)
     frame = typed('hello there', 's-ack', 'c1')
 
-    first = FakePhoneSocket([frame])
+    first = _ScriptedWebSocket([frame])
     await main.websocket_endpoint(first)
-    acks = first.frames_of('chat_ack')
+    acks = _acks(first)
     assert acks and acks[0]['client_msg_id'] == 'c1' and acks[0]['dup'] is False, first.sent
-    assert await wait_until(lambda: turn_finished(runtime, store, 's-ack')), 'turn did not finish'
+    assert await _wait(lambda: turn_finished(runtime, store, 's-ack')), 'turn did not finish'
 
     # Same frame again, as the page does after it reconnects.
-    again = FakePhoneSocket([frame])
+    again = _ScriptedWebSocket([frame])
     await main.websocket_endpoint(again)
-    acks = again.frames_of('chat_ack')
+    acks = _acks(again)
     assert acks and acks[0]['dup'] is True and acks[0]['running'] is False, again.sent
     await asyncio.sleep(0.05)
     roles = stored_roles(store, 's-ack')
@@ -184,14 +188,14 @@ async def test_resend_is_acked_once_and_runs_once(monkeypatch, tmp_path) -> None
 async def test_resend_while_running_is_dup_and_running(monkeypatch, tmp_path) -> None:
     runtime, store, turn_log = fresh_chat(monkeypatch, tmp_path)
     frame = typed('long job', 's-run', 'c2')
-    sock = FakePhoneSocket([frame, frame])
+    sock = _ScriptedWebSocket([frame, frame])
     await main.websocket_endpoint(sock)
 
-    acks = sock.frames_of('chat_ack')
+    acks = _acks(sock)
     assert [ack['dup'] for ack in acks] == [False, True], sock.sent
     assert acks[1]['running'] is True
     assert not sock.frames_of('error'), 'a resend must not get the busy error'
-    assert await wait_until(lambda: runtime.get_job('s-run') is None)
+    assert await _wait(lambda: runtime.get_job('s-run') is None)
     assert stored_roles(store, 's-run') == ['user', 'assistant']
     assert len(turn_log) == 1
 
@@ -199,11 +203,11 @@ async def test_resend_while_running_is_dup_and_running(monkeypatch, tmp_path) ->
 @runs_async
 async def test_message_without_id_is_unchanged(monkeypatch, tmp_path) -> None:
     runtime, store, _ = fresh_chat(monkeypatch, tmp_path)
-    sock = FakePhoneSocket([typed('no id', 's-old')])
+    sock = _ScriptedWebSocket([typed('no id', 's-old')])
     await main.websocket_endpoint(sock)
     # A page from before acks existed sends no id: no ack comes back, the turn still runs.
-    assert not sock.frames_of('chat_ack')
-    assert await wait_until(lambda: turn_finished(runtime, store, 's-old'))
+    assert not _acks(sock)
+    assert await _wait(lambda: turn_finished(runtime, store, 's-old'))
 
 
 def js_function_body(name):
