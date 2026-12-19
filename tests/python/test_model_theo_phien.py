@@ -169,7 +169,10 @@ expect(
 )
 
 picker_js = (ROOT / 'dashboard' / 'model-picker.js').read_text(encoding='utf-8')
-expect('model bar: đổi model trong phiên là ghim cho phiên', 'pinToSession' in picker_js)
+expect(
+    'model bar: đổi model trong phiên là ghim cho phiên',
+    "await postForm(chatUrl(chatId, '/model'), {" in picker_js and picker_js.count('postChatModel(') >= 2,
+)
 expect('model bar: vẽ lại khi đổi phiên', 'naota:sessions-changed' in picker_js)
 expect('model bar: chat trống chọn model xong mint id là ghim theo', 'claimPending' in picker_js)
 expect(

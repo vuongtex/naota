@@ -209,7 +209,8 @@ check(
     'channel=channel, level="urgent")'
     in src.split('def _chatbot_bell(text, channel=""):')[1][:500]
     and 'notify=_chatbot_bell,' in src
-    and 'group="question" if asks else "team"' in src,
+    and 'bucket, weight = ("question", "urgent") if waits_on_owner else ("team", "important")' in src
+    and 'group=bucket, level=weight' in src,
 )
 check(
     'a team asking the owner is recognised',
