@@ -78,7 +78,7 @@ from claude_cli import claude_engine, cancel_all, _empty_mcp_file
 import aux_engine  # background engine follows the auxiliary model the owner picked
 import job_scorecard
 import turn_context
-import verify_rubric  # the six criteria every independent check uses (after Harness2)
+import verify_rubric  # the six criteria every independent check uses (idea referenced from Harness2)
 import memory_control  # background writers are not stamped with a chat source
 import channel_context  # strips NAOTA_* blocks before a plain-text channel sees the report
 

@@ -1,8 +1,10 @@
 """Những gì một tiến trình con nhận từ môi trường của server: tất cả, trừ bí mật.
 
-Theo bản sửa "stop passing API keys and host tokens to agent subprocesses" của Harness2
-(google-research/harness2#37, 01/11/2026). Naota từng khởi động mọi MCP server stdio và mọi engine CLI
-(Claude Code, Codex, Grok Build, Antigravity) với bản sao cả môi trường của nó. Trên bản cài Docker,
+Ý tưởng tham khảo từ bản sửa số 37 của Harness2 (github.com/google-research/harness2, 01/11/2026):
+không đưa khoá API và token của máy chủ cho tiến trình con của agent. Mã ở đây do Naota tự viết.
+
+Naota từng khởi động mọi MCP server stdio và mọi engine CLI (Claude Code, Codex, Grok Build,
+Antigravity) với bản sao cả môi trường của nó. Trên bản cài Docker,
 bản sao đó có mật khẩu quản trị dashboard (`NAOTA_ADMIN_PASSWORD`) và token cập nhật, còn chính Naota
 đặt khoá ElevenLabs đã lưu vào đó. Một agent chạy `env` lúc gỡ lỗi sẽ chép chúng vào bản ghi lượt,
 thứ đi tới nhà cung cấp model và vào lịch sử chat; một gói MCP có thể ghi chúng vào log hay báo cáo

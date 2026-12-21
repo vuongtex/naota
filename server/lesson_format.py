@@ -1,10 +1,10 @@
 """The shape a ``NAOTA_LESSON`` line needs before Naota stores it: every lesson carries its evidence.
 
-Borrowed from Harness2 (github.com/google-research/harness2, ``core/library.py`` and the experience prompt in
-``core/prompts.py``). A lesson exists so a LATER run can apply it, which means it must name three things: the
-situation it covers, the step to take, and what this run actually observed in its support. A lesson without
-evidence is a guess, and a guess kept in memory pushes every later run the wrong way. So the model only proposes and
-the code decides: a line missing any of the three parts is removed from the answer and never stored.
+The idea of tying each lesson to evidence comes from reading Harness2 (github.com/google-research/harness2);
+the rule and the code below are Naota's own. A lesson exists so a LATER run can apply it, which means it must
+name three things: the situation it covers, the step to take, and what this run actually observed in its
+support. A lesson without evidence is a guess, and a guess kept in memory pushes every later run the wrong
+way. So the model only proposes and the code decides: a line missing any of the three parts is removed from the answer and never stored.
 
 Line format (labels are matched without regard to case or accents, and Vietnamese labels work as well, since the
 model writes in the owner's language):

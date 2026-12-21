@@ -1,4 +1,5 @@
-"""The six quality criteria that every independent check of finished work applies (verify_rubric.py, after Harness2).
+"""The six quality criteria that every independent check of finished work applies (verify_rubric.py;
+idea referenced from Harness2).
 
     python tests/run.py verify_rubric        (no network, no model call)
 

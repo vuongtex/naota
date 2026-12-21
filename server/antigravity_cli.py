@@ -1479,8 +1479,9 @@ class AntigravityCLI:
         return self.cli_path is not None
 
     def engine_env(self):
-        """agy's environment: the server's own minus Naota's secrets (child_env, after
-        Harness2#37), so `env` in agy's shell never shows the admin password or a Naota token."""
+        """agy's environment: the server's own minus Naota's secrets (child_env; idea
+        referenced from Harness2 fix #37), so `env` in agy's shell never shows the admin password
+        or a Naota token."""
         base = child_env.for_engine()
         result_env = base
         # what agy's shell leaves running is adopted after the turn (tien_trinh_nen.ENV_MARK)

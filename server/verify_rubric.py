@@ -1,5 +1,5 @@
-"""A shared rubric for every independent check of finished work (idea from Harness2,
-github.com/google-research/harness2).
+"""A shared rubric for every independent check of finished work. The idea of one rubric for every
+checker was taken from reading Harness2 (github.com/google-research/harness2); the criteria are Naota's own.
 
 Finished work is checked in three places in Naota: the acceptance checker of a background job (tasks.py), the
 verify agent of a workflow step (main.py, in both runners) and the verify run of a loop (self_improve.py). Each of
