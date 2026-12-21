@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "_doc": "Kho connector MCP mẫu của NAOTA. Connector = MẪU (url/command + cách đăng nhập + phân loại tool). Tài khoản cụ thể user đấu = connection, lưu ở mcp_servers.json (xem server/mcp_store.py). status: ready | beta | soon. Đã xác minh chi tiết 2026-07-04 (research notes: ke-hoach-ket-noi-hub).",
+  "_doc": "Danh sách connector MCP có sẵn của NAOTA. Mỗi connector là một MẪU: địa chỉ hoặc lệnh chạy, cách đăng nhập và cách xếp loại tool. Mỗi tài khoản người dùng nối vào là một connection, lưu trong mcp_servers.json (xem server/mcp_store.py). status nhận một trong ba giá trị: ready, beta, soon. Kiểm lại chi tiết ngày 2026-07-04 (ghi chép: ke-hoach-ket-noi-hub).",
   "connectors": [
     {
       "id": "composio",
       "name": "Composio",
       "icon": "puzzle",
       "category": "Kho ứng dụng",
-      "description": "Cổng đa ứng dụng của Composio: một kết nối mở ra hơn 500 app (Gmail, Notion, Google Sheets, GitHub, Linear, Slack...). Naota tìm tool, nối tài khoản từng app và chạy hành động qua Composio, không cần Naota viết connector riêng cho mỗi app. Dán API key (ck_...) là xong.",
+      "description": "Một kết nối Composio mở ra hơn 500 ứng dụng như Gmail, Notion, Google Sheets, GitHub, Linear, Slack... Naota tự tìm công cụ, nối tài khoản từng ứng dụng và chạy việc qua Composio. Không cần connector riêng cho từng app. Chỉ cần dán API key (ck_...).",
       "status": "beta",
       "transport": "http",
       "url": "https://connect.composio.dev/mcp",
@@ -16,18 +16,18 @@
         "fields": [
           {
             "key": "api_key",
-            "label": "API key (Composio)",
+            "label": "API key của Composio",
             "placeholder": "Ví dụ: ck_...",
             "header": "x-consumer-api-key: {api_key}"
           }
         ],
-        "guide": "Làm 1 lần:\n1. Vào Composio For You → Connect my agent và chọn ứng dụng MCP client.\n2. Sao chép consumer key dạng ck_* trong hướng dẫn kết nối. Naota gửi key qua header x-consumer-api-key tới https://connect.composio.dev/mcp.\nKhông dùng Project API key ak_* hoặc MCP server tạo trong Platform.\n3. Dán key vào đây, bấm Kết nối. Nếu đã có kết nối Naota, chọn Kết nối lại trên thẻ Composio để thay key rồi bấm Kiểm tra.\n\nKết nối Calendar hoặc app khác ở Composio For You → Connect Apps.\nKết nối app không tự cập nhật consumer key đã lưu trong Naota. Sau khi đấu, Naota có thể tìm tool, mở link đăng nhập app và chạy hành động qua Composio.\n\nLƯU Ý: ở mức Chỉ đọc, Naota đọc được dữ liệu các app đã nối (xem lịch, đọc mail, liệt kê file...) và xem danh sách tài khoản đã nối. Muốn Naota sửa, gửi hoặc xoá thì nâng lên Toàn quyền.",
+        "guide": "Cài một lần:\n1. Mở Composio For You, chọn Connect my agent, rồi chọn loại MCP client.\n2. Trong phần hướng dẫn kết nối, chép consumer key (bắt đầu bằng ck_). Naota gửi key này trong header x-consumer-api-key tới https://connect.composio.dev/mcp.\nĐừng dùng Project API key (ak_...) hay MCP server tạo trong Platform.\n3. Dán key vào ô dưới rồi bấm Kết nối. Đã nối từ trước thì bấm Kết nối lại trên thẻ Composio để đổi key, xong bấm Kiểm tra.\n\nMuốn nối Calendar hay app khác thì vào Composio For You, mục Connect Apps.\nNối thêm app không làm đổi consumer key đã lưu trong Naota. Nối xong, Naota tìm được công cụ, mở link đăng nhập app và chạy việc qua Composio.\n\nLƯU Ý: ở mức Chỉ đọc, Naota chỉ xem được dữ liệu các app đã nối (lịch, mail, danh sách file...) và danh sách tài khoản. Muốn Naota sửa, gửi hay xoá thì nâng lên Toàn quyền.",
         "guide_url": "https://docs.composio.dev/docs/composio-connect"
       },
       "gateway": {
         "execute_tool": "COMPOSIO_MULTI_EXECUTE_TOOL",
         "search_args": {"queries": [{"use_case": "<việc cần làm, viết bằng tiếng Anh, kèm tên app>"}], "session": {"generate_id": true}},
-        "note": "Kết quả tìm báo app chưa có kết nối thì gọi COMPOSIO_MANAGE_CONNECTIONS để lấy link đăng nhập và đưa link đó cho người dùng. Đừng nói không có tool trước khi đã tìm qua cổng."
+        "note": "Nếu kết quả tìm cho biết app chưa được nối, gọi COMPOSIO_MANAGE_CONNECTIONS để lấy link đăng nhập rồi gửi link đó cho người dùng. Chưa tìm qua cổng thì đừng nói là không có công cụ."
       },
       "tool_meta": {
         "read": ["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS", "COMPOSIO_WAIT_FOR_CONNECTIONS"],
@@ -47,16 +47,16 @@
         }
       },
       "default_perm": "readonly",
-      "risk": "Composio là cổng đa ứng dụng: mọi hành động lên app thật (đọc mail, gửi mail, sửa sheet, tạo issue...) đều chạy qua MỘT tool chung.\nNaota soi TỪNG lệnh bên trong theo tên lệnh: có động từ đọc (LIST, GET, FETCH, SEARCH...) là đọc, còn lại coi là ghi.\n\nMức Chỉ đọc: đọc dữ liệu các app đã nối (xem lịch, đọc mail, liệt kê file) và xem tài khoản đã nối. Lệnh nào không chắc là đọc thì bị chặn.\n\nMức Ghi nháp: thêm quyền nối app mới (Composio đưa link đăng nhập, bạn tự đăng nhập, Naota không thấy mật khẩu).\n\nMức Toàn quyền: Naota chạy được MỌI hành động của các app bạn đã nối qua Composio, kể cả gửi tin, sửa và xoá dữ liệu thật.\nChỉ nâng khi thật sự cần; phạm vi đúng bằng quyền bạn đã cấp cho từng app bên Composio."
+      "risk": "Mọi việc trên app thật (đọc mail, gửi mail, sửa sheet, tạo issue...) đều đi qua MỘT công cụ chung của Composio.\nNaota xét TỪNG lệnh bên trong theo tên lệnh. Tên có động từ đọc (LIST, GET, FETCH, SEARCH...) thì tính là đọc. Mọi lệnh khác tính là ghi.\n\nMức Chỉ đọc: xem dữ liệu của các app đã nối (lịch, mail, danh sách file) và xem tài khoản nào đã nối. Lệnh không rõ là đọc sẽ bị chặn.\n\nMức Ghi nháp: được nối thêm app mới. Composio gửi link đăng nhập, bạn tự đăng nhập, Naota không thấy mật khẩu.\n\nMức Toàn quyền: Naota làm được MỌI việc trên các app đã nối, kể cả gửi tin, sửa và xoá dữ liệu thật.\nChỉ bật khi thật cần. Naota không vượt quá quyền bạn đã cấp cho từng app bên Composio."
     },
     {
       "id": "cloudflare",
       "name": "Cloudflare",
       "icon": "/static/logos/cloudflare.jpg",
       "category": "Lập trình",
-      "description": "Toàn bộ API Cloudflare ngay trong chat qua MCP chính chủ: DNS, Workers, Pages, KV, R2, D1, tường lửa, SSL, cache, thống kê lưu lượng, Zero Trust. Dán API token là xong, quyền của token quyết định Naota được làm gì.",
+      "description": "Dùng cả API Cloudflare ngay trong chat qua MCP chính thức: DNS, Workers, Pages, KV, R2, D1, tường lửa, SSL, cache, số liệu truy cập, Zero Trust. Chỉ cần dán API token. Token cho quyền gì thì Naota làm được đúng việc đó.",
       "group": "cloudflare",
-      "group_line": "Dán API token: tự chọn quyền từng mảng, dùng chung được với gói Cloudflare Deploy (Wrangler).",
+      "group_line": "Dán API token: bạn tự chọn quyền cho từng mảng. Gói Cloudflare Deploy (Wrangler) dùng chung token này được.",
       "status": "beta",
       "transport": "http",
       "url": "https://mcp.cloudflare.com/mcp",
@@ -65,35 +65,35 @@
         "fields": [
           {
             "key": "api_token",
-            "label": "API token (Cloudflare)",
-            "placeholder": "Dán API token tạo ở dash.cloudflare.com...",
+            "label": "API token của Cloudflare",
+            "placeholder": "Dán API token vừa tạo ở dash.cloudflare.com...",
             "header": "Authorization: Bearer {api_token}"
           },
           {
             "key": "account_id",
-            "label": "Account ID (tuỳ chọn)",
-            "placeholder": "Chỉ cần khi token thấy nhiều tài khoản. Lấy ở trang tổng quan Cloudflare, cột bên phải",
+            "label": "Account ID (không bắt buộc)",
+            "placeholder": "Chỉ điền khi token thấy nhiều tài khoản. Xem ở cột phải trang tổng quan Cloudflare",
             "optional": true
           }
         ],
-        "guide": "Làm 1 lần:\n1. Vào dash.cloudflare.com > Hồ sơ (My Profile) > API Tokens > Create Token.\n2. Muốn Naota làm được mọi việc thì chọn Create Custom Token.\nThêm quyền Edit cho những mảng bạn dùng (Zone, DNS, Workers Scripts, Pages, Workers KV, R2, D1, Firewall...) và Account Resources : Read.\nChỉ muốn xem thì chọn quyền Read.\n3. Ở Zone Resources chọn All zones hoặc đúng các tên miền cần quản lý.\n4. Muốn deploy bằng gói 'Cloudflare Deploy (Wrangler)' thì token cần thêm Workers Scripts : Edit và Cloudflare Pages : Edit.\n5. KHÔNG bật lọc theo IP (Client IP Address Filtering): MCP của Cloudflare chưa hỗ trợ token có lọc IP.\n6. Bấm tạo, copy token NGAY lúc đó (đóng là không xem lại được) rồi dán vào ô dưới. Ô Account ID chỉ cần điền khi token thấy nhiều tài khoản.\n\nToken là hàng rào thật: Naota chỉ làm được đúng những gì token cho phép. Lỡ lộ token thì vào lại trang đó bấm Roll hoặc Delete.",
+        "guide": "Cài một lần:\n1. Vào dash.cloudflare.com, mở My Profile (Hồ sơ), chọn API Tokens rồi Create Token.\n2. Muốn Naota làm được mọi việc thì chọn Create Custom Token.\nCấp quyền Edit cho những mảng bạn dùng (Zone, DNS, Workers Scripts, Pages, Workers KV, R2, D1, Firewall...) và thêm Account Resources : Read.\nChỉ cần xem thì cấp quyền Read.\n3. Ở Zone Resources, chọn All zones hoặc chỉ những tên miền cần quản lý.\n4. Nếu deploy bằng gói 'Cloudflare Deploy (Wrangler)', token cần thêm Workers Scripts : Edit và Cloudflare Pages : Edit.\n5. ĐỪNG bật Client IP Address Filtering (lọc theo IP): MCP của Cloudflare chưa dùng được token có lọc IP.\n6. Bấm tạo, chép token NGAY lúc đó vì đóng trang là không xem lại được, rồi dán vào ô dưới. Ô Account ID chỉ cần khi token thấy nhiều tài khoản.\n\nToken chính là hàng rào: Naota chỉ làm được những gì token cho phép. Nếu lỡ lộ token, vào lại trang đó bấm Roll hoặc Delete.",
         "guide_url": "https://github.com/cloudflare/mcp#readme",
         "steps": [
           {
-            "text": "Mở trang API Tokens của Cloudflare rồi bấm Create Token.",
+            "text": "Mở trang API Tokens của Cloudflare, bấm Create Token.",
             "link": "https://dash.cloudflare.com/profile/api-tokens",
-            "link_label": "Mở trang API Tokens"
+            "link_label": "Mở API Tokens"
           },
           {
-            "text": "Chọn Create Custom Token. Muốn toàn quyền thì cấp Edit cho các mảng bạn dùng (Zone, DNS, Workers, Pages, KV, R2, D1, Firewall) và thêm Account Resources : Read. Chỉ xem thì cấp Read."
+            "text": "Chọn Create Custom Token. Cần toàn quyền thì cấp Edit cho các mảng bạn dùng (Zone, DNS, Workers, Pages, KV, R2, D1, Firewall) và thêm Account Resources : Read. Chỉ cần xem thì cấp Read."
           },
           {
-            "text": "Không bật lọc theo IP: MCP của Cloudflare chưa nhận token có lọc IP."
+            "text": "Đừng bật lọc theo IP: MCP của Cloudflare chưa nhận token có lọc IP."
           },
           {
-            "text": "Copy token ngay khi hiện ra, dán vào ô bên dưới rồi bấm Kết nối.",
+            "text": "Token hiện ra thì chép ngay, dán vào ô bên dưới rồi bấm Kết nối.",
             "link": "https://github.com/cloudflare/mcp#readme",
-            "link_label": "Hướng dẫn của Cloudflare"
+            "link_label": "Tài liệu của Cloudflare"
           }
         ]
       },
@@ -107,7 +107,7 @@
         ]
       },
       "default_perm": "readonly",
-      "risk": "MCP của Cloudflare chỉ có 3 công cụ: docs (tra tài liệu), search (tìm API cần gọi) và execute (chạy đoạn mã gọi API Cloudflare thật).\n\nexecute gọi được MỌI API mà token cho phép, từ đọc thống kê tới XOÁ tên miền, sửa DNS, deploy Worker, xoá bucket R2.\nNaota không phân biệt được một lần execute là đọc hay xoá, nên nó nằm ở nhóm nguy hiểm.\n\nMức Chỉ đọc và Ghi nháp: Naota chỉ tra tài liệu và tìm API, chưa đụng tới tài khoản.\n\nMức Toàn quyền: Naota tự thao tác thật. Sai một bản ghi DNS là website hoặc email tắt ngay, xoá Worker hay bucket là mất dữ liệu.\n\nCách an toàn nhất: muốn Naota chỉ đọc số liệu thì tạo token CHỈ CÓ quyền Read rồi mới nâng Toàn quyền. Khi đó execute có chạy cũng không sửa được gì.",
+      "risk": "MCP của Cloudflare chỉ có 3 công cụ:\n- docs: tra tài liệu.\n- search: tìm API cần gọi.\n- execute: chạy đoạn mã gọi API Cloudflare thật.\n\nexecute gọi được MỌI API mà token cho phép: từ xem số liệu tới XOÁ tên miền, sửa DNS, deploy Worker, xoá bucket R2.\nNaota không biết trước một lần execute sẽ đọc hay xoá, nên xếp nó vào nhóm nguy hiểm.\n\nỞ mức Chỉ đọc và Ghi nháp, Naota chỉ tra tài liệu và tìm API. Tài khoản chưa bị đụng tới.\n\nỞ mức Toàn quyền, Naota làm thật. Một bản ghi DNS sai có thể làm web hay email ngừng chạy ngay. Xoá Worker hay bucket là mất dữ liệu.\n\nCách an toàn nhất: nếu chỉ cần Naota đọc số liệu, hãy tạo token CHỈ CÓ quyền Read rồi mới nâng Toàn quyền. Khi đó execute có chạy cũng không sửa được gì.",
       "thay_goi": [
         "naota.cloudflare"
       ]
@@ -117,16 +117,16 @@
       "name": "Cloudflare (đăng nhập web)",
       "icon": "/static/logos/cloudflare.jpg",
       "category": "Lập trình",
-      "description": "Cùng MCP chính chủ của Cloudflare nhưng không cần tạo API token: bấm Kết nối, đăng nhập Cloudflare rồi tick quyền muốn cấp ngay trên trang của Cloudflare. Quản lý DNS, Workers, Pages, KV, R2, D1, tường lửa, SSL, cache, thống kê lưu lượng.",
+      "description": "Vẫn là MCP chính thức của Cloudflare nhưng không phải tạo API token. Bấm Kết nối, đăng nhập Cloudflare, rồi tick quyền muốn cấp ngay trên trang của Cloudflare. Quản lý DNS, Workers, Pages, KV, R2, D1, tường lửa, SSL, cache, số liệu truy cập.",
       "group": "cloudflare",
-      "group_line": "Đăng nhập trên web: một chạm, không tạo token. Quyền tick lúc đăng nhập, sửa được bằng cách kết nối lại.",
+      "group_line": "Đăng nhập trên web: một lần bấm, không cần token. Quyền chọn lúc đăng nhập, muốn đổi thì kết nối lại.",
       "status": "beta",
       "transport": "http",
       "url": "https://mcp.cloudflare.com/mcp",
       "auth": {
         "type": "oauth",
         "fields": [],
-        "guide": "Bấm Kết nối, đăng nhập tài khoản Cloudflare rồi chọn quyền muốn cấp cho Naota trên trang của Cloudflare.\n\nNaota tự đăng ký ứng dụng theo chuẩn OAuth của MCP Cloudflare, không cần tạo token hay dán key. Đây là cách Cloudflare khuyên dùng.\n\nQuyền tick lúc đăng nhập là hàng rào thật: chỉ muốn xem số liệu thì chỉ tick quyền đọc. Sau này thiếu quyền thì bấm Kết nối lại và tick thêm.\n\nTài khoản có nhiều Account Cloudflare thì nói rõ trong chat là làm trên tài khoản nào.\n\nGói Cloudflare Deploy (Wrangler) chưa dùng được kết nối này: nó cần cách Dán API token.",
+        "guide": "Bấm Kết nối, đăng nhập tài khoản Cloudflare, rồi chọn quyền cấp cho Naota trên trang của Cloudflare.\n\nNaota tự đăng ký theo chuẩn OAuth mà MCP của Cloudflare hỗ trợ. Bạn không phải tạo token hay dán key. Cloudflare khuyên dùng cách này.\n\nQuyền tick lúc đăng nhập chính là hàng rào. Chỉ cần xem số liệu thì chỉ tick quyền đọc. Về sau thiếu quyền thì bấm Kết nối lại và tick thêm.\n\nNếu bạn có nhiều Account Cloudflare, hãy nói rõ trong chat là làm trên tài khoản nào.\n\nGói Cloudflare Deploy (Wrangler) chưa dùng được kết nối này. Gói đó cần cách Dán API token.",
         "guide_url": "https://github.com/cloudflare/mcp#readme"
       },
       "tool_meta": {
@@ -139,7 +139,7 @@
         ]
       },
       "default_perm": "readonly",
-      "risk": "MCP của Cloudflare chỉ có 3 công cụ: docs (tra tài liệu), search (tìm API cần gọi) và execute (chạy đoạn mã gọi API Cloudflare thật).\n\nexecute gọi được MỌI API mà quyền bạn đã cấp cho phép, từ đọc thống kê tới XOÁ tên miền, sửa DNS, deploy Worker, xoá bucket R2.\nNaota không phân biệt được một lần execute là đọc hay xoá, nên nó nằm ở nhóm nguy hiểm.\n\nMức Chỉ đọc và Ghi nháp: Naota chỉ tra tài liệu và tìm API, chưa đụng tới tài khoản.\n\nMức Toàn quyền: Naota tự thao tác thật. Sai một bản ghi DNS là website hoặc email tắt ngay, xoá Worker hay bucket là mất dữ liệu.\n\nCách an toàn nhất: muốn Naota chỉ đọc số liệu thì lúc đăng nhập CHỈ tick quyền đọc rồi mới nâng Toàn quyền. Khi đó execute có chạy cũng không sửa được gì.",
+      "risk": "MCP của Cloudflare chỉ có 3 công cụ:\n- docs: tra tài liệu.\n- search: tìm API cần gọi.\n- execute: chạy đoạn mã gọi API Cloudflare thật.\n\nexecute gọi được MỌI API trong phạm vi quyền bạn đã cấp: từ xem số liệu tới XOÁ tên miền, sửa DNS, deploy Worker, xoá bucket R2.\nNaota không biết trước một lần execute sẽ đọc hay xoá, nên xếp nó vào nhóm nguy hiểm.\n\nỞ mức Chỉ đọc và Ghi nháp, Naota chỉ tra tài liệu và tìm API. Tài khoản chưa bị đụng tới.\n\nỞ mức Toàn quyền, Naota làm thật. Một bản ghi DNS sai có thể làm web hay email ngừng chạy ngay. Xoá Worker hay bucket là mất dữ liệu.\n\nCách an toàn nhất: nếu chỉ cần Naota đọc số liệu, lúc đăng nhập CHỈ tick quyền đọc rồi mới nâng Toàn quyền. Khi đó execute có chạy cũng không sửa được gì.",
       "thay_goi": [
         "naota.cloudflare-oauth"
       ]
