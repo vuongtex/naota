@@ -265,6 +265,8 @@ MAIN_PARTS = (
     'routes/brains.py',
     'routes/studio.py',
     'routes/notes_share.py',
+    'routes/usage_page.py',
+    'workflow_runner.py',
     'routes/autostart.py',
     'routes/changelog.py',
     'routes/terminal_socket.py',
