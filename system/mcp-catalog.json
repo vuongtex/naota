@@ -772,7 +772,7 @@
       "name": "API tuỳ chỉnh (API key)",
       "icon": "key-round",
       "category": "Khác",
-      "description": "Nối bất kỳ dịch vụ nào có REST API và API key mà chưa có MCP (POS, CRM, vận chuyển, hoá đơn điện tử...). Dán địa chỉ gốc và key, mọi bộ não gọi được API đó. Key mã hoá, chỉ server gắn vào lời gọi, model không bao giờ thấy.",
+      "description": "Nối một dịch vụ bất kỳ có REST API và API key nhưng chưa có MCP (POS, CRM, giao hàng, hoá đơn điện tử...). Dán địa chỉ gốc và key, thế là bộ não nào cũng gọi được API đó. Key được mã hoá. Chỉ server gắn key vào lời gọi, model không bao giờ nhìn thấy.",
       "status": "beta",
       "transport": "internal",
       "internal": "http_api",
@@ -781,42 +781,42 @@
         "fields": [
           {
             "key": "base_url",
-            "label": "Địa chỉ gốc của API",
-            "placeholder": "Ví dụ: https://api.ten-dich-vu.com/v1"
+            "label": "Địa chỉ gốc (base URL) của API",
+            "placeholder": "Dạng https://api.ten-dich-vu.com/v1"
           },
           {
             "key": "api_key",
             "label": "API key",
-            "placeholder": "Dán API key..."
+            "placeholder": "Dán API key vào đây..."
           },
           {
             "key": "auth_style",
-            "label": "Cách gửi key (tuỳ chọn, bỏ trống = Authorization: Bearer)",
-            "placeholder": "Ví dụ: X-API-Key: {key}  hoặc  ?api_key={key}",
+            "label": "Cách gửi key (không bắt buộc, để trống là Authorization: Bearer)",
+            "placeholder": "Mẫu: X-API-Key: {key}  hoặc  ?api_key={key}",
             "optional": true
           },
           {
             "key": "extra_headers",
-            "label": "Header thêm (tuỳ chọn, mỗi dòng Tên: giá trị)",
-            "placeholder": "Ví dụ: X-Shop-Id: 12345",
+            "label": "Header thêm (không bắt buộc, mỗi dòng một cặp Tên: giá trị)",
+            "placeholder": "Mẫu: X-Shop-Id: 12345",
             "multiline": true,
             "optional": true
           },
           {
             "key": "docs_url",
-            "label": "Link tài liệu hoặc file OpenAPI/Postman (tuỳ chọn, để Naota tự đọc)",
-            "placeholder": "Ví dụ: https://docs.ten-dich-vu.com/api",
+            "label": "Link tài liệu hoặc file OpenAPI/Postman (không bắt buộc, Naota tự đọc)",
+            "placeholder": "Dạng https://docs.ten-dich-vu.com/api",
             "optional": true
           },
           {
             "key": "notes",
-            "label": "Ghi chú cho Naota (tuỳ chọn)",
-            "placeholder": "Ví dụ: đơn hàng ở /orders, tồn kho ở /inventory",
+            "label": "Ghi chú cho Naota (không bắt buộc)",
+            "placeholder": "Mẫu: xem đơn ở /orders, xem tồn kho ở /inventory",
             "multiline": true,
             "optional": true
           }
         ],
-        "guide": "1. Mở trang tài liệu API của dịch vụ, tìm địa chỉ gốc (base URL) và tạo một API key.\n2. Xem tài liệu nói key gửi kiểu nào. Phổ biến nhất là header Authorization: Bearer, khi đó để trống ô Cách gửi key.\nDịch vụ dùng header khác thì ghi dạng X-API-Key: {key}; dùng tham số trên đường dẫn thì ghi ?api_key={key}.\nKey dạng tên:mật khẩu với Authorization: Basic {key} được Naota tự mã hoá.\n3. Dán link tài liệu và vài dòng ghi chú (endpoint hay dùng) để Naota gọi đúng ngay từ đầu.\nCó file OpenAPI, Swagger hoặc Postman thì Naota tự biết mọi lệnh và cách gửi key.\n\nMỗi dịch vụ là một kết nối riêng. Key chỉ được gửi tới đúng máy chủ của địa chỉ gốc. Địa chỉ http:// chỉ dùng được cho máy trong mạng nội bộ."
+        "guide": "1. Mở trang tài liệu API của dịch vụ, tìm địa chỉ gốc (base URL), rồi tạo một API key.\n2. Xem tài liệu nói key được gửi theo kiểu nào. Hay gặp nhất là header Authorization: Bearer. Gặp kiểu đó thì để trống ô Cách gửi key.\nDịch vụ dùng header khác thì ghi theo mẫu X-API-Key: {key}. Dùng tham số trên đường dẫn thì ghi ?api_key={key}.\nKey dạng tên:mật khẩu đi với Authorization: Basic {key} thì Naota tự mã hoá giúp.\n3. Dán link tài liệu và vài dòng ghi chú (các endpoint hay dùng) để Naota gọi đúng ngay lần đầu.\nNếu có file OpenAPI, Swagger hoặc Postman, Naota tự biết hết các lệnh và cách gửi key.\n\nMỗi dịch vụ là một kết nối riêng. Key chỉ được gửi tới đúng máy chủ của địa chỉ gốc. Địa chỉ http:// chỉ dùng được với máy trong mạng nội bộ."
       },
       "validate": {
         "tool": "api_request",
@@ -846,14 +846,14 @@
         ]
       },
       "default_perm": "readonly",
-      "risk": "Mức Chỉ đọc (mặc định) chỉ cho Naota gọi GET, tức chỉ xem dữ liệu.\n\nMức Toàn quyền cho Naota gọi POST, PUT, PATCH, DELETE: tạo đơn, sửa, xoá, gửi tin thật trên dịch vụ đó, có thể không hoàn tác được.\nGhi nháp không mở được các lệnh này vì Naota không biết một API lạ ghi ra sao.\n\nAPI key có toàn quyền như chính tài khoản đã tạo nó: nên tạo key riêng cho Naota, giới hạn quyền ngay ở dịch vụ nếu dịch vụ cho phép."
+      "risk": "Mức Chỉ đọc là mặc định: Naota chỉ được gọi GET, tức là chỉ xem dữ liệu.\n\nMức Toàn quyền cho Naota gọi POST, PUT, PATCH, DELETE: tạo đơn, sửa, xoá, gửi tin thật trên dịch vụ đó. Có việc làm rồi không quay lại được.\nMức Ghi nháp không mở được các lệnh này, vì Naota không biết một API lạ ghi dữ liệu theo cách nào.\n\nAPI key mạnh ngang tài khoản đã tạo ra nó. Nên tạo một key riêng cho Naota, và giới hạn quyền của key ngay trên dịch vụ nếu dịch vụ cho làm vậy."
     },
                         {
       "id": "substack",
       "name": "Substack",
       "icon": "/static/logos/substack.svg",
       "category": "Marketing",
-      "description": "Soạn và ĐĂNG bài viết / newsletter trên Substack bằng lời: liệt kê nháp, tạo nháp, và đăng bài (tuỳ chọn gửi email cho người đăng ký). Naota tự bọc thẳng API Substack (chạy Python nội bộ, KHÔNG cần cài Node/npx), mỗi tài khoản 1 session token.",
+      "description": "Viết và ĐĂNG bài, newsletter lên Substack chỉ bằng lời nói: xem danh sách nháp, tạo nháp, đăng bài (có thể chọn gửi email cho người theo dõi). Naota tự gọi thẳng API Substack bằng Python có sẵn, KHÔNG cần cài Node hay npx. Mỗi tài khoản dùng một session token.",
       "status": "beta",
       "transport": "internal",
       "internal": "substack",
@@ -862,13 +862,13 @@
         "fields": [
           {
             "key": "publication_url",
-            "label": "Địa chỉ Substack (publication URL)",
-            "placeholder": "Ví dụ: https://tencuaban.substack.com"
+            "label": "Địa chỉ trang Substack (publication URL)",
+            "placeholder": "Dạng https://tencuaban.substack.com"
           },
           {
             "key": "session_token",
-            "label": "Session token (cookie substack.sid)",
-            "placeholder": "Dán giá trị cookie substack.sid..."
+            "label": "Session token (giá trị cookie substack.sid)",
+            "placeholder": "Dán giá trị của cookie substack.sid..."
           },
           {
             "key": "user_id",
@@ -876,7 +876,7 @@
             "placeholder": "Ví dụ: 12345678"
           }
         ],
-        "guide": "Cần 3 thứ:\n1. Publication URL: địa chỉ trang Substack của bạn, vd https://tencuaban.substack.com\n2. Session token: cookie 'substack.sid' lấy trong DevTools.\n3. User ID: dãy số.\n\nBấm 'Hướng dẫn' để mở trang có TRỢ LÝ lấy nhanh User ID + Publication URL, và cách bật quyền đăng bài.",
+        "guide": "Bạn cần 3 thứ:\n1. Publication URL: địa chỉ trang Substack của bạn, ví dụ https://tencuaban.substack.com\n2. Session token: giá trị cookie 'substack.sid', lấy trong DevTools của trình duyệt.\n3. User ID: một dãy số.\n\nBấm 'Hướng dẫn' để mở trang có TRỢ LÝ lấy nhanh User ID và Publication URL, kèm cách bật quyền đăng bài.",
         "guide_url": "/static/docs/substack.html"
       },
       "validate": {
@@ -889,7 +889,7 @@
         "danger": ["substack_publish"]
       },
       "default_perm": "safe",
-      "risk": "Mức Ghi nháp (mặc định) cho phép Naota TẠO NHÁP bài viết trên Substack của bạn. Chưa đăng, chưa gửi ai.\n\nMuốn Naota ĐĂNG BÀI THẬT thì phải nâng kết nối này lên Toàn quyền. Khi đó Naota vẫn chỉ đăng khi bạn yêu cầu trực tiếp trong chat, loop chạy nền không bao giờ tự đăng.\n\nĐăng mặc định chỉ lên web, KHÔNG gửi email. Chỉ khi bạn nói rõ \"gửi email cho người đăng ký\" thì Naota mới bật cờ gửi mail, và việc đã gửi mail KHÔNG hoàn tác được.\n\nSession token cho toàn quyền tài khoản Substack nên giữ kín như mật khẩu. Hết hạn khi đăng xuất thì kết nối lại."
+      "risk": "Mức Ghi nháp là mặc định: Naota TẠO NHÁP bài trên Substack của bạn. Chưa đăng, chưa gửi cho ai.\n\nMuốn Naota ĐĂNG BÀI THẬT thì phải nâng kết nối này lên mức Toàn quyền. Kể cả khi đó, Naota chỉ đăng khi bạn bảo thẳng trong chat. Loop chạy nền không bao giờ tự đăng.\n\nMặc định bài chỉ lên web, KHÔNG gửi email. Chỉ khi bạn nói rõ \"gửi email cho người đăng ký\" thì Naota mới bật việc gửi mail. Mail đã gửi đi thì KHÔNG rút lại được.\n\nSession token mở toàn quyền tài khoản Substack, nên giữ kín như mật khẩu. Bạn đăng xuất làm token hết hạn thì kết nối lại."
     },
     {
       "id": "google-keep",

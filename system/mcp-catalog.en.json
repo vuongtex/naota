@@ -213,43 +213,43 @@
   },
   "http-api": {
    "name": "Custom API (API key)",
-   "description": "Connect any service that has a REST API and an API key but no MCP (POS, CRM, shipping, e-invoices...). Paste the base URL and the key and every engine can call that API. The key is encrypted and only the server adds it to calls; the model never sees it.",
-   "risk": "Read-only (the default) lets Naota call GET only, so it can only look at data.\n\nFull access lets Naota call POST, PUT, PATCH and DELETE: create orders, edit, delete and send real messages on that service, which may not be undoable.\nDraft cannot open these methods because Naota cannot know how an unknown API writes.\n\nAn API key has every right of the account that created it: create a separate key for Naota and limit its rights at the service if the service allows it.",
-   "guide": "1. Open the service's API documentation, find the base URL and create an API key.\n2. Check how the docs say the key is sent. The most common is the header Authorization: Bearer, in which case leave Key format empty.\nA service using another header: write X-API-Key: {key}; a query parameter: write ?api_key={key}.\nA name:password key with Authorization: Basic {key} is encoded by Naota.\n3. Paste the docs link and a few notes (endpoints you use often) so Naota calls the right thing from the start.\nWith an OpenAPI, Swagger or Postman file, Naota learns every endpoint and how to send the key.\n\nEach service is its own connection. The key is only sent to the base URL's host. An http:// address only works for a machine on your local network.",
+   "description": "Connect any service that has a REST API and an API key but no MCP yet (POS, CRM, delivery, e-invoices...). Paste the base URL and the key, and every engine can call that API. The key is encrypted. Only the server adds it to each call; the model never sees it.",
+   "risk": "Read-only is the default: Naota may only call GET, which means it only looks at data.\n\nFull access lets Naota call POST, PUT, PATCH and DELETE: create orders, edit, delete and send real messages on that service. Some of that cannot be taken back.\nDraft cannot open these methods, because Naota cannot tell how an unknown API writes data.\n\nAn API key is as strong as the account that made it. Best create a separate key for Naota, and limit what the key can do on the service if the service allows it.",
+   "guide": "1. Open the service's API docs, find the base URL, then create an API key.\n2. See how the docs say the key is sent. The most common way is the header Authorization: Bearer. In that case leave Key format empty.\nIf the service uses another header, write it like X-API-Key: {key}. If it uses a query parameter, write ?api_key={key}.\nFor a name:password key used with Authorization: Basic {key}, Naota does the encoding for you.\n3. Paste the docs link and a few notes (the endpoints you use most) so Naota calls the right thing the first time.\nWith an OpenAPI, Swagger or Postman file, Naota learns every endpoint and how to send the key.\n\nEach service is its own connection. The key only goes to the base URL's own host. An http:// address only works for a machine on your local network.",
    "fields": {
     "base_url": {
-     "label": "API base URL",
-     "placeholder": "e.g. https://api.example.com/v1"
+     "label": "Base URL of the API",
+     "placeholder": "Like https://api.example.com/v1"
     },
     "api_key": {
      "label": "API key",
-     "placeholder": "Paste the API key..."
+     "placeholder": "Paste the API key here..."
     },
     "auth_style": {
-     "label": "Key format (optional, empty = Authorization: Bearer)",
-     "placeholder": "e.g. X-API-Key: {key}  or  ?api_key={key}"
+     "label": "Key format (optional, empty means Authorization: Bearer)",
+     "placeholder": "Like X-API-Key: {key}  or  ?api_key={key}"
     },
     "extra_headers": {
-     "label": "Extra headers (optional, one Name: value per line)",
-     "placeholder": "e.g. X-Shop-Id: 12345"
+     "label": "Extra headers (optional, one Name: value pair per line)",
+     "placeholder": "Like X-Shop-Id: 12345"
     },
     "docs_url": {
-     "label": "API docs or OpenAPI/Postman file link (optional, Naota reads it)",
-     "placeholder": "e.g. https://docs.example.com/api"
+     "label": "Link to the docs or an OpenAPI/Postman file (optional, Naota reads it)",
+     "placeholder": "Like https://docs.example.com/api"
     },
     "notes": {
      "label": "Notes for Naota (optional)",
-     "placeholder": "e.g. orders under /orders, stock under /inventory"
+     "placeholder": "Like orders at /orders, stock at /inventory"
     }
    }
   },
   "substack": {
-   "description": "Write and PUBLISH posts and newsletters on Substack by asking: list drafts, create drafts and publish (optionally emailing subscribers). Naota wraps the Substack API itself (internal Python, NO Node/npx needed), one session token per account.",
-   "risk": "Draft (the default) lets Naota CREATE DRAFT posts on your Substack. Nothing is published or sent.\n\nTo let Naota PUBLISH FOR REAL, raise this connection to Full access. Even then Naota only publishes when you ask directly in chat; a background loop never publishes on its own.\n\nPublishing goes to the web only by default, with NO email. Naota only turns on emailing when you clearly say \"email the subscribers\", and a sent email CANNOT be undone.\n\nThe session token grants full access to the Substack account, so keep it as private as a password. If it expires when you sign out, reconnect.",
-   "guide": "You need 3 things:\n1. Publication URL: your Substack address, e.g. https://yourname.substack.com\n2. Session token: the 'substack.sid' cookie, taken from DevTools.\n3. User ID: a number.\n\nPress 'Guide' to open a page with a HELPER that grabs the User ID and Publication URL quickly, and how to allow publishing.",
+   "description": "Write and PUBLISH posts and newsletters on Substack just by asking: see your drafts, create drafts, publish (and choose to email your subscribers). Naota calls the Substack API itself with built-in Python, so NO Node or npx install is needed. Each account uses one session token.",
+   "risk": "Draft is the default: Naota CREATES DRAFT posts on your Substack. Nothing is published or sent to anyone.\n\nFor Naota to PUBLISH FOR REAL, raise this connection to Full access. Even then, Naota only publishes when you ask for it directly in chat. A background loop never publishes on its own.\n\nBy default a post only goes to the web, with NO email. Naota only turns on emailing when you clearly say \"email the subscribers\". Once sent, an email CANNOT be taken back.\n\nThe session token opens the whole Substack account, so keep it as private as a password. If signing out makes it expire, connect again.",
+   "guide": "You need 3 things:\n1. Publication URL: the address of your Substack, for example https://yourname.substack.com\n2. Session token: the value of the 'substack.sid' cookie, found in your browser's DevTools.\n3. User ID: a string of digits.\n\nPress 'Guide' to open a page with a HELPER that finds the User ID and Publication URL for you, plus how to allow publishing.",
    "fields": {
-    "publication_url": {"label": "Substack address (publication URL)", "placeholder": "e.g. https://yourname.substack.com"},
-    "session_token": {"label": "Session token (substack.sid cookie)", "placeholder": "Paste the substack.sid cookie value..."},
+    "publication_url": {"label": "Your Substack address (publication URL)", "placeholder": "Like https://yourname.substack.com"},
+    "session_token": {"label": "Session token (value of the substack.sid cookie)", "placeholder": "Paste the value of the substack.sid cookie..."},
     "user_id": {"label": "User ID (a number)", "placeholder": "e.g. 12345678"}
    }
   },
