@@ -212,7 +212,7 @@ for lang in ('vi', 'en'):
 main_source = main_family_source()
 check(
     'the create route takes the setting',
-    'bell_gap_min: str = Form("")' in main_source and '"bell_gap_min": bell_gap_min' in main_source,
+    "bell_gap_min: str = Form('')" in main_source and "'bell_gap_min': bell_gap_min" in main_source,
 )
 
 check('this file has no em dash', chr(0x2014) not in open(__file__, encoding='utf-8').read())

@@ -217,8 +217,8 @@ check('an edit keeps it', "'quota_fallback': _switch('quota_fallback')" in store
 main_code = main_family_source()
 check(
     'creating a bot accepts it',
-    'quota_fallback: str = Form("")' in main_code
-    and '"quota_fallback": quota_fallback' in main_code,
+    "quota_fallback: str = Form('')" in main_code
+    and "'quota_fallback': quota_fallback" in main_code,
 )
 
 page_code = read_source(ROOT / 'dashboard/chatbots.js')

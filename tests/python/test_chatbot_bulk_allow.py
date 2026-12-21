@@ -146,9 +146,10 @@ MAIN_PY = main_family_source()
 
 
 def route_signature(name):
+    indent = ' ' * len(f'async def {name}(')
     return (
-        f'async def {name}(bot_id: str, chat_id: str = Form(""), chat_ids: str = Form(""), '
-        'on: str = Form("1")):'
+        f"async def {name}(bot_id: str, chat_id: str = Form(''), chat_ids: str = Form(''),\n"
+        f"{indent}on: str = Form('1')):"
     )
 
 
@@ -159,17 +160,18 @@ check(
 check(
     'both routes share one body',
     all(
-        f'return _chatbots_set_listed(bot_id, "{key}", chat_id, chat_ids, on)' in MAIN_PY
+        f"return _chatbots_set_listed(bot_id, '{key}', chat_id, chat_ids, on)" in MAIN_PY
         for key in ('groups', 'people')
     ),
 )
 shared_start = MAIN_PY.index('def _chatbots_set_listed(')
-shared_body = MAIN_PY[shared_start : MAIN_PY.index('@app.post("/chatbots/{bot_id}/people")')]
+shared_body = MAIN_PY[shared_start : MAIN_PY.index("@chatbots_router.post('/chatbots/{bot_id}/people')")]
 check(
     'the shared body parses the ids, writes once and answers 400 on a bad list',
     'chatbot_store.parse_chat_ids(chat_id, chat_ids)' in shared_body
-    and 'chatbot_store.set_listed(bot_id, key, ids, _form_switch_on(on))' in shared_body
-    and 'return _setup_error(problem)' in shared_body
+    and 'chatbot_store.set_listed(bot_id, key, ids, form_switch_on(on))' in shared_body
+    and 'return _refuse(problem)' in shared_body
+    and 'return _DEPS.setup_error(message, status)' in MAIN_PY
     and 'def _setup_error(message, status: int = 400):' in MAIN_PY,
 )
 check(
@@ -178,7 +180,9 @@ check(
 )
 check(
     'an unknown bot is still a 404',
-    'return _no_such_bot()' in shared_body and '"No bot with that id"), 404)' in MAIN_PY,
+    'return _no_such_bot()' in shared_body
+    and "'No bot with that id')" in MAIN_PY
+    and "return _refuse(_text('no_bot'), 404)" in MAIN_PY,
 )
 
 if failures:

@@ -876,7 +876,7 @@ asyncio.run(all_phases())
 main_src = main_family_source()
 check(
     'main.py: the turn route exists and is in the public list',
-    '@app.post("/chatbot-api/v1/turn")' in main_src and '"/chatbot-api/v1/turn")' in main_src,
+    "@router.post('/chatbot-api/v1/turn')" in main_src and '"/chatbot-api/v1/turn",' in main_src,
 )
 check(
     'main.py: a bot turn carries the scope list to the doc tools',
@@ -905,7 +905,7 @@ check(
 )
 check(
     'main.py: the route runs the gate first and reads the body with a cap',
-    'api_channel.gate(authorization, caller_ip, headers_seen)' in main_src
+    'api_channel.gate(bearer, caller, headers)' in main_src
     and 'request.stream()' in main_src
     and 'api_channel.BODY_MAX' in main_src,
 )

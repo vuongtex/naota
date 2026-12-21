@@ -532,15 +532,15 @@ check('có bot thì rẽ sang đường riêng', 'return await _bot_tra_loi(' in
 # the two fields equal itself; if they drift, the bot points at an Agent outside the brain it
 # reads, and nothing says so.
 MAIN_SNIPPETS = (
-    ('trang Chatbot lọc bot theo brain', 'def chatbots_list(brain: str = "")'),
+    ('trang Chatbot lọc bot theo brain', "def chatbots_list(brain: str = ''):"),
     (
         'bỏ trống brain thì trả tất cả (bộ giám sát cần thấy hết)',
-        'if only_brain and not brain_ident.same_brain(record.get("brain"), only_brain):',
+        "if not open_brain or brain_ident.same_brain(record.get('brain'), open_brain)",
     ),
-    ('tạo bot: hai trường brain tự bù cho nhau', 'home = (brain or agent_brain or "").strip()'),
+    ('tạo bot: hai trường brain tự bù cho nhau', "home = (brain or agent_brain or '').strip()"),
     (
         'sửa bot: hai trường brain luôn bằng nhau',
-        'form["brain"] = home\n        form["agent_brain"] = home',
+        "form['brain'] = form['agent_brain'] = home",
     ),
     (
         'bot dùng prompt riêng chứ không phải build_system_prompt',
@@ -551,16 +551,16 @@ for label, snippet in MAIN_SNIPPETS:
     check(label, snippet in MAIN_SRC)
 check(
     'có đường cho phép MỘT nhóm bằng một cú bấm',
-    'async def chatbots_groups(' in MAIN_SRC and '"/chatbots/{bot_id}/groups"' in MAIN_SRC,
+    'async def chatbots_groups(' in MAIN_SRC and "'/chatbots/{bot_id}/groups'" in MAIN_SRC,
 )
 for label, snippet in (
     (
         'danh sách bot kèm hàng đợi nhóm chờ duyệt',
-        'card["nhom_cho"] = chatbot_runtime.nhom_cho(bot_id)',
+        "card['nhom_cho'] = chatbot_runtime.nhom_cho(bot_id)",
     ),
     (
         'khai được nhóm ngay lúc TẠO bot, không chỉ lúc sửa',
-        '"groups": groups,\n        "reply_when": reply_when,',
+        "'groups': groups, 'reply_when': reply_when,",
     ),
     ('xoá bot thì dọn luôn vết trong RAM', 'chatbot_runtime.quen_bot(bot_id)'),
 ):

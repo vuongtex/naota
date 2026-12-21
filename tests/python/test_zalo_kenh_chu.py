@@ -243,11 +243,13 @@ CONTEXT_EXPECTATIONS = [
 for label, phrase in CONTEXT_EXPECTATIONS:
     check(label, phrase in context_block)
 
-# Quét ĐÚNG khối Zalo trong main.py chứ không quét cả file: main.py có một regex
-# `[-–—]` để NHẬN DIỆN em dash người khác viết trong chỉ mục bộ nhớ, và đó là thứ đúng phải
-# có. Luật của CLAUDE.md cấm VIẾT ra em dash, không cấm nhận ra nó.
+# Quét ĐÚNG khối Zalo chứ không quét cả main.py: main.py có một regex `[-–—]` để NHẬN DIỆN
+# em dash người khác viết trong chỉ mục bộ nhớ, và đó là thứ đúng phải có. Luật của CLAUDE.md
+# cấm VIẾT ra em dash, không cấm nhận ra nó. Khối Zalo của chủ nay nằm riêng một file
+# (routes/owner_chat_channels.py), cộng phần còn ở main.py từ dấu mốc tới restart_telegram.
 _MAIN = main_family_source()
 _khoi_zalo = _MAIN[_MAIN.index("# The owner's Zalo Bot channel") : _MAIN.index('def restart_telegram():')]
+_khoi_zalo += (ROOT / 'server' / 'routes' / 'owner_chat_channels.py').read_text(encoding='utf-8')
 check('khối Zalo không có em dash (luật CLAUDE.md)', '—' not in _khoi_zalo)
 check('khối Zalo thật sự là phần mới, không rỗng', len(_khoi_zalo) > 3000, len(_khoi_zalo))
 

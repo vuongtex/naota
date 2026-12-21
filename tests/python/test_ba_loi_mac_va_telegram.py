@@ -241,7 +241,7 @@ check(
 # The error must reach the interface, for the owner's bot and for dedicated bots.
 check(
     '/telegram/status reports the command menu error',
-    '"loi_menu_lenh"' in main_family_source(),
+    "'loi_menu_lenh'" in main_family_source(),
 )
 check(
     'the Chatbot page reports it too',

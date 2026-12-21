@@ -607,7 +607,7 @@ check(
 )
 check(
     "the bot card receives the last turn's warning",
-    'card["canh_bao_luot"] = chatbot_log.canh_bao_gan_nhat(bot_id)'
+    "card['canh_bao_luot'] = chatbot_log.canh_bao_gan_nhat(bot_id)"
     in main_family_source(),
 )
 
@@ -679,16 +679,16 @@ check(
 MAIN_SRC = main_family_source()
 check(
     'the create-bot route accepts a level and a confirmation',
-    'muc_quyen: str = Form("")' in MAIN_SRC and 'xac_nhan_rui_ro: str = Form("")' in MAIN_SRC,
+    "Form('', alias='muc_quyen')" in MAIN_SRC and "Form('', alias='xac_nhan_rui_ro')" in MAIN_SRC,
 )
 check(
     'the route returns can_force with the reason, no silent downgrade',
-    '"can_force": True' in MAIN_SRC
-    and 'body["canh_bao"] = chatbot_store.canh_bao_muc(level)' in MAIN_SRC,
+    "'can_force': True" in MAIN_SRC
+    and "body['canh_bao'] = chatbot_store.canh_bao_muc(level)" in MAIN_SRC,
 )
 check(
     'the bot list carries labels and warnings for each level (the UI hard-codes nothing)',
-    '"muc_quyen": levels,' in MAIN_SRC and '"nhan": chatbot_store.nhan_muc(level),' in MAIN_SRC,
+    "'muc_quyen': levels," in MAIN_SRC and "'nhan': chatbot_store.nhan_muc(level)," in MAIN_SRC,
 )
 # 404 is ONLY for "no bot with that id". Every other refusal (risk confirmation,
 # broken Agent slug) is a 400: the bot exists, the request is just wrong. Listing

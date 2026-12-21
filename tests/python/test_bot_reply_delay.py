@@ -348,7 +348,7 @@ check(
 )
 check(
     'create route takes the field',
-    'reply_delay_s: str = Form("")' in main_code and '"reply_delay_s": reply_delay_s' in main_code,
+    "reply_delay_s: str = Form('')" in main_code and "'reply_delay_s': reply_delay_s" in main_code,
 )
 check('update accepts the field', 'reply_delay_s' in chatbot_store._PATCHABLE)
 

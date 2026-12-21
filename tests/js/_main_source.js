@@ -30,6 +30,8 @@ const MAIN_PARTS = [
   'routes/chat_sessions.py',
   'routes/projects.py',
   'routes/runtime_page.py',
+  'routes/owner_chat_channels.py',
+  'routes/bot_webhooks.py',
 ];
 
 function mainFamilySource() {
