@@ -1,4 +1,4 @@
-"""Compose one skill body at one checkpoint, with the method from improvement_harness2_compose.
+"""Compose one skill body at one checkpoint; the round text comes from improvement_harness2_compose.
 
 Everything here is pure: projections, JSON and bytes are checked and nothing else. A projection
 handed in by a caller, or a decision parsed from model output, never grants source authority,
@@ -13,7 +13,7 @@ import hashlib
 import json
 from types import SimpleNamespace
 
-import improvement_harness2_compose as upstream
+import improvement_harness2_compose as round_text
 from improvement_blobs import MAX_ASSET_BYTES
 from improvement_cases import _fields, _text
 from improvement_experiment_protocol import _id, _digest
@@ -213,12 +213,12 @@ _DOMAIN_GUIDANCE = ' '.join(
 _CONTRACT_MAPPING = ' '.join(
     [
         'This host contract defines the output and the authorized surface.',
-        'Upstream context/harness means evidence_projection.baseline.content;',
+        'In the round text, context/harness means evidence_projection.baseline.content;',
         'there is no filesystem or tool access.',
         'INV and DOM mean the execution and domain_process candidate patches.',
         'This is the first and only checkpoint; there are no earlier rounds.',
         'KEEP_BASE means the supplied original baseline.',
-        'Upstream notes map to JSON decisions, not a notes tag or extra prose.',
+        'The notes it asks for map to JSON decisions, not a notes tag or extra prose.',
         'FINAL means a new unreviewed proposal, never an accepted or activated bundle.',
         'public_contract contains only owner-public requirements,',
         'not private grading/checker material or hidden answers.',
@@ -266,10 +266,10 @@ def _output_contract() -> dict:
 
 
 def render_compose_input(data):
-    """The model input for one compose round, as text: the checked projection plus the upstream method."""
+    """The model input for one compose round, as text: the checked projection plus the round text."""
     projection = _input(data)[0]
     brief = SimpleNamespace(work=_WORK, domain_guidance=_DOMAIN_GUIDANCE)
-    method = upstream.compose_round(brief, 'naota_body', t=1, k=1)
+    method = round_text.compose_round(brief, 'naota_body', t=1, k=1)
     envelope = {
         'untrusted_data': True,
         'evidence_projection': projection,
