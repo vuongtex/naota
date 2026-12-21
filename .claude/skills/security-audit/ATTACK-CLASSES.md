@@ -67,8 +67,10 @@ Với mỗi họ: **Tìm ở đâu**, **Dấu hiệu**, **Bằng chứng tối t
 
 ### Bí mật và mật mã (`crypto-secrets`)
 - Dấu hiệu: khoá hay mật khẩu viết cứng; so sánh token bằng `==` thay vì so sánh đều thời gian;
-  số ngẫu nhiên không dùng nguồn an toàn cho token; băm mật khẩu bằng MD5, SHA1 không muối; IV hay
-  nonce lặp lại; bỏ kiểm chứng chỉ TLS.
+  số ngẫu nhiên không dùng nguồn an toàn cho token; băm mật khẩu bằng hàm băm nhanh (MD5, SHA1,
+  SHA-256, có muối cũng vậy) thay vì hàm chậm như Argon2id, scrypt, bcrypt; IV hay nonce lặp lại;
+  chế độ ECB; mã hoá mà không kiểm toàn vẹn (không MAC, không AEAD); lỗi mật mã thì rơi về bản rõ;
+  bỏ kiểm chứng chỉ TLS.
 - Bằng chứng: chỉ ra ai lấy được gì nhờ điểm yếu đó, không chỉ "thuật toán cũ".
 
 ### Chạy đua và trạng thái (`state-race`)
