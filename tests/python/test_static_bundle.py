@@ -219,9 +219,9 @@ def test_main_py_uses_the_bundle_the_warm_up_and_precompressed_files():
     assert 'static_bundle.get(str(path).replace(' in source and 'tinh_gon.gzip_of' in source
 
 
-def function_node(path: Path, name: str):
-    """The def or async def called `name` anywhere in the module at `path`."""
-    module = ast.parse(path.read_text(encoding='utf-8'))
+def function_node(path, name: str):
+    """The def or async def called `name` anywhere in the module at `path` (a Path, or source text)."""
+    module = ast.parse(path if isinstance(path, str) else path.read_text(encoding='utf-8'))
     function_types = (ast.FunctionDef, ast.AsyncFunctionDef)
     matches = [
         node for node in ast.walk(module) if isinstance(node, function_types) and node.name == name
@@ -251,7 +251,8 @@ def test_partners_page_reads_run_off_the_event_loop():
     resonance_route = function_node(SERVER / 'resonance_api.py', 'resonance_agents')
     assert isinstance(resonance_route, ast.FunctionDef)
     for name in THREADED_MAIN_ROUTES:
-        assert isinstance(function_node(SERVER / 'main.py', name), ast.FunctionDef), name
+        # main.py together with the route modules split out of it (MAIN_PARTS)
+        assert isinstance(function_node(main_family_source(), name), ast.FunctionDef), name
     compression = (SERVER / 'nen_phan_hoi.py').read_text(encoding='utf-8')
     assert 'await asyncio.to_thread(gzip.compress' in compression
     graph = (SERVER / 'routes' / 'graph.py').read_text(encoding='utf-8')

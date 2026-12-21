@@ -13,7 +13,13 @@ const path = require('path');
 const SERVER = path.join(__dirname, '..', '..', 'server');
 
 // Paths relative to server/. A split adds its new file here and in _paths.py.
-const MAIN_PARTS = ['main.py', 'routes/backup.py', 'routes/provider_models.py', 'routes/memory_page.py'];
+const MAIN_PARTS = [
+  'main.py',
+  'routes/backup.py',
+  'routes/provider_models.py',
+  'routes/memory_page.py',
+  'routes/brains.py',
+];
 
 function mainFamilySource() {
   return MAIN_PARTS.map((part) => path.join(SERVER, part))
