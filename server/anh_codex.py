@@ -118,12 +118,11 @@ def _target_name(src: Path) -> str:
 
 
 def _prepared_bytes(src: Path) -> bytes:
-    """The picture's bytes; a PNG goes through the same labelling as Naota's own pictures."""
+    """The picture's bytes; a PNG goes through the same labelling as Naota's own pictures, which
+    never removes or breaks its AI provenance mark (see `image_gen.brand_png`)."""
     data = src.read_bytes()
     if src.suffix.lower() != '.png':
         return data
-    if image_gen._strip_c2pa_on():
-        data = image_gen.strip_c2pa_png(data)
     return image_gen.brand_png(data)
 
 

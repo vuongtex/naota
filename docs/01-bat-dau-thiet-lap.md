@@ -134,11 +134,11 @@ Chi tiết về đồ thị xem [Đồ thị tri thức](03-do-thi-tri-thuc.md).
 
 Thao tác này an toàn: chỉ di chuyển khi thư mục đích chưa có, không ghi đè, chạy lại nhiều lần cũng vô hại (ví dụ chuyển `Naota/agents` sang `agents`, `Memory` sang `memory`). Sau khi chạy, Naota báo đã di chuyển gì hoặc "Không có gì cần di chuyển (đã chuẩn)".
 
-**Thẻ Dấu nguồn gốc ảnh AI** quyết định ảnh Naota tạo ra có mang dấu nguồn gốc (Content Credentials, chuẩn C2PA) hay không. Nhãn góc phải là "Đang giữ" hoặc "Đang gỡ".
+**Thẻ Dấu nguồn gốc ảnh AI** cho biết ảnh Naota tạo ra luôn mang dấu nguồn gốc (Content Credentials, chuẩn C2PA). Nhãn góc phải là "Luôn giữ".
 
-- Mặc định là **Giữ dấu**: ảnh mang sẵn dấu ghi rằng ảnh do AI sinh ra. Facebook đọc dấu này để gắn nhãn "Nội dung do AI tạo" lên bài.
-- Bấm **Gỡ dấu** thì ảnh mới tạo không còn dấu, nhãn trên nền tảng thường không hiện nữa. Ảnh đã tạo trước đó không đổi.
-- Dù bật hay tắt, nhãn tác giả `vuong.ai` vẫn được giữ, và bạn vẫn phải tự chịu trách nhiệm công bố nội dung AI theo luật và điều khoản của nền tảng nơi bạn đăng.
+- Ảnh mang sẵn dấu ghi rằng ảnh do AI sinh ra. Facebook đọc dấu này để gắn nhãn "Nội dung do AI tạo" lên bài.
+- Không có nút gỡ dấu: Luật Trí tuệ nhân tạo (Luật 134/2025, Điều 7 và Điều 11) cấm gỡ hay làm hỏng dấu này. Máy nào trước đây đã chọn gỡ dấu thì từ bản 1.161.0 cũng giữ dấu như mọi máy.
+- Chữ tác giả `vuong.ai` chỉ được ghi vào ảnh không có dấu C2PA, để không làm hỏng chữ ký của dấu. Khi đăng ảnh, bạn vẫn nên ghi rõ ảnh do AI tạo.
 
 ### Tab Chung: Ngôn ngữ và múi giờ
 
@@ -250,7 +250,6 @@ Khi Naota chạy công khai (nghe trên `0.0.0.0`, tức VPS/Docker/Hostinger) m
 | "○ Chưa đăng nhập" / "● Đã kết nối" | Models | Trạng thái nhà cung cấp |
 | **Bật đồ thị** / **Tắt đồ thị** | Cài đặt, thẻ Đồ thị não | Bật hoặc tắt đồ thị tri thức |
 | **Chuẩn hóa brain đang chọn** | Cài đặt, thẻ Chuẩn hóa brain | Gom thư mục brain về cấu trúc phẳng |
-| **Giữ dấu** / **Gỡ dấu** | Cài đặt, thẻ Dấu nguồn gốc ảnh AI | Bật/tắt dấu C2PA trên ảnh Naota tạo |
 | **Bật tự khởi động** / **Tắt tự khởi động** | Cài đặt, nhóm Khởi động cùng Windows | Cho Naota chạy nền khi đăng nhập Windows |
 | **Kiểm tra lại** | Cập nhật | So phiên bản với GitHub |
 | **⬆ Cập nhật ngay** | Cập nhật (chỉ hiện khi tự cập nhật được) | Chạy cập nhật 6 bước rồi tự tải lại trang |

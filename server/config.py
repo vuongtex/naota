@@ -208,10 +208,9 @@ _DEFAULT = {
             ],
         },
     },
-    # naota_generate_image. strip_c2pa removes the provider's "made by AI" Content Credentials.
-    # Off by default: keeping the mark is the safe state, and turning it on is the owner's own
-    # call, along with disclosing AI content wherever they publish it.
-    'image': {'strip_c2pa': False},
+    # naota_generate_image. There is no switch to remove the "made by AI" Content Credentials any
+    # more: Vietnam's AI Law forbids stripping that mark. An old `strip_c2pa` here is ignored.
+    'image': {},
     # Pack store: a public JSON index; empty url = Naota's own store (see pack-store-index).
     'packs': {'store_url': '', 'tokens': {}},
     # Media cache of the brain (attachments/, inbox/). Pictures are raw material: once read into

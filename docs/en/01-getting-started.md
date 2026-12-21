@@ -134,11 +134,11 @@ Graph detail: [Knowledge graph](../03-do-thi-tri-thuc.md).
 
 It is safe: it only moves when the destination does not exist, it never overwrites, and running it repeatedly is harmless (for example moving `Naota/agents` to `agents`, `Memory` to `memory`). Afterwards Naota reports what it moved, or "Nothing to move (already normalised)".
 
-**The AI image provenance card** decides whether images Naota generates carry a provenance mark (Content Credentials, the C2PA standard). The corner label reads "Keeping" or "Stripping".
+**The AI image provenance card** shows that images Naota generates always carry a provenance mark (Content Credentials, the C2PA standard). The corner label reads "Always kept".
 
-- The default is **Keep the mark**: images carry a record that they were AI-generated. Facebook reads it and labels posts "AI-generated content".
-- Press **Strip the mark** and new images no longer carry it, so platforms usually stop showing the label. Images generated earlier are unchanged.
-- Either way the `vuong.ai` author tag stays, and you remain responsible for disclosing AI content under the law and the terms of whatever platform you post to.
+- Images carry a record that they were AI-generated. Facebook reads it and labels posts "AI-generated content".
+- There is no button to strip the mark: Vietnam's AI Law (Law 134/2025, articles 7 and 11) forbids removing or breaking it. A machine that chose to strip it before keeps the mark from version 1.161.0 like every other.
+- The `vuong.ai` author tag is only written into images without a C2PA mark, so the mark's signature stays valid. When you post an image, you should still say it was made by AI.
 
 ### General tab: Language and timezone
 
@@ -250,7 +250,6 @@ When Naota runs publicly (listening on `0.0.0.0`, i.e. VPS/Docker/Hostinger) wit
 | "○ Not signed in" / "● Connected" | Models | Provider status |
 | **Turn graph on** / **Turn graph off** | Settings, Brain graph card | Enables or disables the knowledge graph |
 | **Normalise the selected brain** | Settings, Normalise brain card | Flattens the brain folder structure |
-| **Keep the mark** / **Strip the mark** | Settings, AI image provenance card | Toggles the C2PA mark on generated images |
 | **Enable auto-start** / **Disable auto-start** | Settings, Start with Windows | Runs Naota in the background at Windows sign-in |
 | **Re-check** | Updates | Compares the version against GitHub |
 | **⬆ Update now** | Updates (only when self-update is possible) | Runs the six-step update, then reloads |
