@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.163.0] - 2026-12-22
+### Sửa lỗi
+- **Mở tab Code (terminal) không còn làm đứng cả Naota.** Trước đây, gặp đúng lúc máy đang bận, bấm mở terminal có thể làm server ngừng trả lời hẳn: trang không tải, bot không trả lời khách, chỉ khởi động lại mới hết. Giờ terminal mở theo cách không thể kẹt, và nếu máy chậm thì chỉ người mở terminal phải chờ, mọi việc khác vẫn chạy.
+- Ctrl-C, phím Tab, màu và các chương trình toàn màn hình trong terminal vẫn chạy như cũ.
+- Shell không khởi động được thì terminal báo một dòng ngắn dễ hiểu thay vì một đoạn lỗi dài.
+
 ## [1.162.0] - 2026-12-22
 ### Sửa lỗi
 - **Bot tìm đúng sản phẩm trong bảng giá dài.** Trước đây tài liệu dán thành một đoạn dài (danh mục sản phẩm, bảng giá chép từ nơi khác) chỉ có phần đầu tới được bot, nên khách hỏi món ở cuối danh sách thì bot nói chưa có thông tin. Giờ bot đọc đúng chỗ có món khách hỏi, kèm giá và điều kiện ngay bên cạnh.
