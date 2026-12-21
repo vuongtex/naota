@@ -7,7 +7,6 @@ is made to misbehave on purpose.
 
 from _paths import ROOT, SERVER  # noqa: F401
 
-import ast
 import copy
 import hashlib
 import importlib.util
@@ -113,35 +112,6 @@ def refused_inputs():
         yield [{**make_recipe(), field: value}]
     for recipe_id in UNSAFE_RECIPE_IDS:
         yield [{**make_recipe(), 'recipe_id': recipe_id}]
-
-
-def module_bindings(tree):
-    """Map each top-level name to the node that binds it.
-
-    A plain assignment beats a def or class of the same name, and an annotated assignment beats
-    both, so the nodes are applied lowest rank first (stable within a rank).
-    """
-
-    def ranked(node):
-        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-            return 0, node.name
-        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-            return 1, node.targets[0].id
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            return 2, node.target.id
-        return None
-
-    tagged = [(ranked(node), node) for node in tree.body]
-    bindings = {}
-    for (_rank, name), node in sorted((pair for pair in tagged if pair[0]), key=lambda p: p[0][0]):
-        bindings[name] = node
-    return bindings
-
-
-def raw_definition(lines, node):
-    """Bytes of one definition from its first decorator through its last line."""
-    start = min(item.lineno for item in [node, *getattr(node, 'decorator_list', [])])
-    return b''.join(lines[start - 1 : node.end_lineno])
 
 
 class RecipeSnapshotBehaviour(unittest.TestCase):
@@ -590,30 +560,303 @@ class RecipeSnapshotBehaviour(unittest.TestCase):
     def test_posix_symlink_out_of_the_root_is_refused(self):
         self.assert_link_is_not_followed(junction=False)
 
-    # provenance of the extracted Library code
+    # the Library itself, on a fixed sample (expected text was produced by the earlier code)
 
-    def test_extracted_code_matches_its_recorded_hashes(self):
-        manifest_path = ROOT / 'third_party/harness2/LIBRARY-PROVENANCE.json'
-        modules = json.loads(manifest_path.read_text(encoding='utf-8'))['modules']
-        for module_entry in modules:
-            code = (ROOT / module_entry['target']).read_bytes()
-            self.assertEqual(hashlib.sha256(code).hexdigest(), module_entry['target_sha256'])
-            bindings = module_bindings(ast.parse(code.decode('utf-8')))
-            code_lines = code.splitlines(keepends=True)
-            for item in module_entry['definitions']:
-                node = bindings[item['name']]
-                raw_hash = hashlib.sha256(raw_definition(code_lines, node)).hexdigest()
-                self.assertEqual(raw_hash, item['adapted_raw_sha256'])
-                tree_hash = digest(ast.dump(node, include_attributes=False))
-                self.assertEqual(tree_hash, item['adapted_ast_sha256'])
-                # Untouched definitions must still be byte- and tree-equal to upstream.
-                if not item['boundary_diffs']:
-                    self.assertEqual(item['source_raw_sha256'], item['adapted_raw_sha256'])
-                    self.assertEqual(item['source_ast_sha256'], tree_hash)
-        diff_total = sum(
-            len(item['boundary_diffs']) for entry in modules for item in entry['definitions']
+    def test_library_writes_the_same_files_for_the_sample_dataset(self):
+        import improvement_harness2_library as library
+        import improvement_harness2_tree as harness_tree
+
+        dash = '\u2014'
+        surface = harness_tree.SurfaceSpec(
+            name='sample',
+            always_on=('AGENTS.md',),
+            skill_dir='skills',
+            plugin_dir='plugins',
+            hooks_file='hooks.json',
         )
-        self.assertEqual(diff_total, 3)
+        holder = tempfile.TemporaryDirectory(prefix='library-sample-')
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        shelf = library.Library(root, 'Kế toán / Thuế', surface)
+        tree = {
+            'AGENTS.md': 'Always\n',
+            'skills/check/SKILL.md': 'Step one.\r\nStep two.\n',
+            'scripts/run.py': 'print(1)\n',
+            'hooks.json': '{}',
+            'plugins/p.ts': 'x',
+            'notes.txt': 'off surface',
+        }
+        lesson = {
+            'cue': ' When totals differ ',
+            'lesson': 'Recount first.\nThen sum.',
+            'evidence': 'Two runs.',
+            'confidence': 'medium',
+            'edits': ' Added a recount step. ',
+        }
+        first = shelf.add(
+            'alpha/one', tree, why=' Fewer misses. ', label='cand-2', run_id='r7', experience=lesson
+        )
+        short = dict(cue='c', lesson='l', evidence='e')
+        second = shelf.add('beta', {'skills/a/SKILL.md': 'A'}, experience=short)
+        blank_cue = dict(cue=' ', lesson='l', evidence='e')
+        self.assertIsNone(shelf.add('gamma', {'skills/a/SKILL.md': 'A'}, experience=blank_cue))
+        self.assertEqual(first.relative_to(root).as_posix(), 'Kế toán__Thuế/harnesses/alpha__one')
+        self.assertEqual(second.relative_to(root).as_posix(), 'Kế toán__Thuế/harnesses/beta')
+        self.assertEqual(shelf.entries(), ['alpha__one', 'beta'])
+        kept_tree = {key: value for key, value in tree.items() if key != 'notes.txt'}
+        self.assertEqual(shelf.tree_of('alpha/one'), kept_tree)
+
+        census = '1 skills, 1 scripts, 1 hooks, 1 plugins; 7 always-on chars'
+        self.assertEqual(
+            (first / 'EXPERIENCE.md').read_text(encoding='utf-8'),
+            '# alpha/one\n\n- adopted: `cand-2`  (run `r7`)\n'
+            f'- components: {census}\n\n'
+            '## Why this was chosen\nFewer misses.\n\n'
+            '## What each edit did\nAdded a recount step.\n\n'
+            '## Transferable lesson\n- **cue**: When totals differ\n'
+            '- **lesson**: Recount first.\nThen sum.\n- **evidence**: Two runs.\n'
+            '- **confidence**: medium\n',
+        )
+        self.assertEqual(
+            (second / 'EXPERIENCE.md').read_text(encoding='utf-8'),
+            '# beta\n\n- adopted: ``\n- components: 1 skills; 0 always-on chars\n\n'
+            '## Transferable lesson\n- **cue**: c\n- **lesson**: l\n- **evidence**: e\n',
+        )
+
+        intro = (
+            'Every entry below is a past task from this same domain whose harness was adopted. It'
+            ' keeps the complete component tree and the reason it was picked. Scan this list'
+            ' first, then open only the entries that fit the task at hand.'
+        )
+        head = f'# Library {dash} Kế toán / Thuế\n\n{intro}\n\n'
+        alpha = (
+            '## `harnesses/alpha__one/`\n'
+            f'- harness: `harnesses/alpha__one/harness/` {dash} {census}\n'
+            '- why:     `harnesses/alpha__one/EXPERIENCE.md`\n- cue:     When totals differ\n\n'
+        )
+        beta = (
+            '## `harnesses/beta/`\n'
+            f'- harness: `harnesses/beta/harness/` {dash} 1 skills; 0 always-on chars\n'
+            '- why:     `harnesses/beta/EXPERIENCE.md`\n- cue:     c\n'
+        )
+        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + alpha + beta)
+        shelf.retain(['beta'])
+        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + beta)
+        shelf.forget(['beta', 'missing'])
+        empty = f'_(empty {dash} this is the first task in this domain)_'
+        self.assertEqual(shelf.index.read_text(encoding='utf-8'), head + empty)
+        self.assertIsNone(shelf.context_dir())
+
+
+def sample_surface(**changes):
+    """A small surface with skills, sub-agents, scripts, one plugin folder and a hooks file."""
+    import improvement_harness2_tree as harness_tree
+
+    fields = dict(
+        name='sample',
+        always_on=('AGENTS.md', 'docs/RULES.md'),
+        skill_dir='skills',
+        plugin_dir='plugins',
+        hooks_file='hooks.json',
+        stubs=(('skills/README.md', 'stub skills\n'),),
+    )
+    fields.update(changes)
+    return harness_tree.SurfaceSpec(**fields)
+
+
+class HarnessTreeAndMarkerBehaviour(unittest.TestCase):
+    """The tree and marker modules under the Library, pinned by behaviour (they had hash pins)."""
+
+    def folder(self):
+        holder = tempfile.TemporaryDirectory(prefix='harness-tree-')
+        self.addCleanup(holder.cleanup)
+        return Path(holder.name)
+
+    def test_paths_are_cleaned_and_escapes_refused(self):
+        import improvement_harness2_tree as harness_tree
+
+        for raw, clean in (
+            (' ./a\\b/ ', 'a/b'),
+            ('././x.md', 'x.md'),
+            ('skills/a/SKILL.md', 'skills/a/SKILL.md'),
+            ('a//b', 'a//b'),
+            ('', ''),
+        ):
+            self.assertEqual(harness_tree.normalize_rel(raw), clean, raw)
+        for raw in ('/etc/x', '\\x', 'a/../b', '..', 'a\\..\\b'):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, 'escapes the harness'):
+                harness_tree.normalize_rel(raw)
+
+    def test_surface_membership_for_each_path_shape(self):
+        import improvement_harness2_tree as harness_tree
+
+        full = sample_surface()
+        bare = sample_surface(plugin_dir=None, hooks_file=None, skill_dir='.claude/skills')
+        cases = {
+            'AGENTS.md': (True, True),
+            'docs/RULES.md': (True, True),
+            './AGENTS.md': (True, True),
+            'hooks.json': (True, False),
+            'skills/ab-c_1/SKILL.md': (True, False),
+            'skills\\a\\SKILL.md': (True, False),
+            'skills/Ab/SKILL.md': (False, False),
+            'skills/-a/SKILL.md': (False, False),
+            'skills/a/skill.md': (False, False),
+            'skills/a/scripts/X.y-z': (True, False),
+            'skills/a/scripts/sub/x': (False, False),
+            '.claude/skills/a/SKILL.md': (False, True),
+            '.claude/skills/a/scripts/run.sh': (False, True),
+            'sub_agents/r/AGENT.md': (True, True),
+            'sub_agents/R/AGENT.md': (False, False),
+            'scripts/run_2.py': (True, True),
+            'scripts/Run.py': (False, False),
+            'scripts/a-b.py': (False, False),
+            'scripts/x.sh': (False, False),
+            'plugins/p.ts': (True, False),
+            'plugins/p.js': (False, False),
+            'plugins/a/p.ts': (False, False),
+            'skills/README.md': (False, False),
+            '../AGENTS.md': (False, False),
+            '/AGENTS.md': (False, False),
+            'other.md': (False, False),
+        }
+        for rel, (in_full, in_bare) in cases.items():
+            with self.subTest(rel=rel):
+                self.assertIs(harness_tree.is_allowed(full, rel), in_full)
+                self.assertIs(harness_tree.is_allowed(bare, rel), in_bare)
+
+    def test_reading_a_folder_keeps_surface_files_and_reports_the_rest(self):
+        import improvement_harness2_tree as harness_tree
+
+        surface = sample_surface()
+        folder = self.folder()
+        files = {
+            'AGENTS.md': b'one\r\ntwo\n',
+            'skills/a/SKILL.md': 'B\u1ea1n\n'.encode('utf-8'),
+            'skills/README.md': b'stub skills\n',
+            'scripts/__pycache__/x.py': b'',
+            'scripts/run.py': b'print(1)\n',
+            'notes.txt': b'off',
+            'skills/a/extra.md': b'off',
+        }
+        for rel, data in files.items():
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / rel).write_bytes(data)
+        rejected = []
+        tree = harness_tree.read_tree(surface, folder, rejected=rejected)
+        self.assertEqual(
+            tree,
+            {
+                'AGENTS.md': 'one\r\ntwo\n',
+                'scripts/run.py': 'print(1)\n',
+                'skills/a/SKILL.md': 'B\u1ea1n\n',
+            },
+        )
+        self.assertEqual(list(tree), sorted(tree))
+        self.assertEqual(rejected, ['notes.txt', 'skills/a/extra.md'])
+        self.assertEqual(harness_tree.read_tree(surface, folder), tree)
+        self.assertEqual(harness_tree.read_tree(surface, folder / 'missing'), {})
+
+    def test_writing_replaces_the_surface_and_leaves_other_files(self):
+        import improvement_harness2_tree as harness_tree
+
+        surface = sample_surface()
+        folder = self.folder()
+        for rel, text in (
+            ('skills/old/SKILL.md', 'old'),
+            ('docs/RULES.md', 'old rules'),
+            ('skills/README.md', 'edited stub'),
+            ('keep/me.txt', 'kept'),
+        ):
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / rel).write_text(text, encoding='utf-8')
+        tree = {'AGENTS.md': 'a\r\nb\n', './skills/new/SKILL.md': 'n\n'}
+        self.assertEqual(harness_tree.write_tree(surface, tree, folder), folder)
+        # A stub in a subfolder is matched by its native relative path, so on Windows the edited
+        # stub survives while on POSIX it is cleared and written back fresh.
+        stub_after = b'edited stub' if os.sep == '\\' else b'stub skills\n'
+        on_disk = {
+            path.relative_to(folder).as_posix(): path.read_bytes()
+            for path in folder.rglob('*')
+            if path.is_file()
+        }
+        self.assertEqual(
+            on_disk,
+            {
+                'AGENTS.md': b'a\r\nb\n',
+                'docs/RULES.md': b'',
+                'keep/me.txt': b'kept',
+                'skills/README.md': stub_after,
+                'skills/new/SKILL.md': b'n\n',
+            },
+        )
+        bare = self.folder()
+        harness_tree.write_tree(surface, {'docs/RULES.md': 'r'}, bare, stubs=False)
+        written = sorted(p.relative_to(bare).as_posix() for p in bare.rglob('*') if p.is_file())
+        self.assertEqual(written, ['AGENTS.md', 'docs/RULES.md'])
+        with self.assertRaisesRegex(ValueError, 'escapes the harness'):
+            harness_tree.write_tree(surface, {'../out.md': 'x'}, self.folder())
+
+    def test_always_on_text_joins_in_surface_order(self):
+        import improvement_harness2_tree as harness_tree
+
+        surface = sample_surface()
+        tree = {'docs/RULES.md': 'R', 'AGENTS.md': 'A', 'x': 'X'}
+        self.assertEqual(harness_tree.always_on_text(surface, tree), 'A\n\nR')
+        self.assertEqual(harness_tree.always_on_text(surface, {}), '\n\n')
+
+    def test_grader_markers_are_caught_by_name_and_by_text_body(self):
+        from improvement_harness2_context import (
+            GRADER_VERDICT_MARKERS,
+            assert_tree_has_no_grader_verdicts as check,
+        )
+
+        self.assertEqual(
+            GRADER_VERDICT_MARKERS,
+            (
+                'deterministic_eval_summary',
+                'deterministic_eval_result',
+                'judge_scope_and_deterministic_status',
+                'Judge findings on the rendered result',
+                '"passed_count"',
+                '"pass_rate"',
+                '"test_pass_rate"',
+            ),
+        )
+        check({'a.md': 'clean', 'b.png': '"pass_rate"', 'c.PY': 'ok'})
+        check({'a.md': 'x'}, markers=())
+        for suffix in ('.md', '.TXT', '.json', '.diff', '.patch', ''):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                check({'f' + suffix: 'x "pass_rate" y'})
+        for suffix in ('.png', '.ts', '.pdf', '.mdx'):
+            with self.subTest(suffix=suffix):
+                check({'f' + suffix: 'x "pass_rate" y'})
+
+        with self.assertRaises(ValueError) as named:
+            check({'b.md': 'clean', 'deterministic_eval_result.png': ''})
+        message = str(named.exception)
+        self.assertIn("'deterministic_eval_result.png'", message)
+        self.assertIn("'deterministic_eval_result'", message)
+        self.assertIn('name', message.lower())
+
+        body = 'a' * 100 + '"pass_rate"' + 'b' * 200
+        with self.assertRaises(ValueError) as found:
+            check({'z.md': 'clean', 'm.json': body, 'a.txt': 'fine'})
+        message = str(found.exception)
+        self.assertIn("'m.json'", message)
+        self.assertIn('\'"pass_rate"\'', message)
+        self.assertIn('offset 100', message)
+        self.assertIn(repr(body[40:220]), message)
+
+        # Files are checked in path order, and the first listed marker wins within one file.
+        with self.assertRaises(ValueError) as first:
+            check({'b.md': '"pass_rate"', 'a.md': '"test_pass_rate" deterministic_eval_summary'})
+        message = str(first.exception)
+        self.assertIn("'a.md'", message)
+        self.assertIn("'deterministic_eval_summary'", message)
+        with self.assertRaises(ValueError) as custom:
+            check({'k.md': 'see XYZ here'}, markers=('nope', 'XYZ'))
+        self.assertIn('offset 4', str(custom.exception))
 
 
 if __name__ == '__main__':
