@@ -90,7 +90,12 @@ def live_sessions():
 # ------------------------------------------------------------------
 def check_guards_in_source():
     source = main_family_source()
-    found = re.search(r'@app\.websocket\("/ws/terminal"\).*?(?=\n@app\.|\n# =====)', source, re.S)
+    # The socket lives in routes/terminal_socket.py; its body runs up to the next top-level def.
+    found = re.search(
+        r'@(?:app|router)\.websocket\("/ws/terminal"\)\n(?:async )?def .*?(?=\n@|\ndef |\nasync def |\n# =====)',
+        source,
+        re.S,
+    )
     ws_body = found.group(0) if found else ''
 
     def exempt_list(name):

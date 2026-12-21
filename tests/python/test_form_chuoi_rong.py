@@ -119,7 +119,7 @@ EMPTY_FIELD_ROUTES = [
 def form_declaration(route, field):
     """The `Form(...)` text declaring `field` in the handler right under @app.post(route), or None."""
     handler = re.search(
-        r'@app\.post\("'
+        r'@(?:app|router)\.post\("'
         + re.escape(route)
         + r'"\)\s*\n(?:async )?def [^(]+\((.*?)\)\s*(?:->[^:]+)?:',
         MAIN_SOURCE,

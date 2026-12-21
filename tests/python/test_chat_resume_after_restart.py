@@ -464,7 +464,7 @@ check(
 ledger_free_parts = [
     main_slice('        async def run_turn(', '        async def run_workflow_turn('),
     main_slice('        async def _start_resumed_turn(', '        async def _resume_cut_turns('),
-    main_slice('            raw = await _real_ws.receive_text()', '@app.websocket("/ws/terminal")'),
+    main_slice('            raw = await _real_ws.receive_text()', '# ---- Code tab: the real terminal'),
 ]
 check(
     'run_turn, _start_resumed_turn and the receive loop do not name the ledger (other tests run them on their own, with stubs)',

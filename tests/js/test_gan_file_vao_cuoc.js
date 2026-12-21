@@ -196,7 +196,7 @@ function checkServerRoutes() {
   // `_asset_target`, shared by the project, chat and agent routes. It takes a file or a folder
   // and still refuses the empty path.
   const assetTarget = firstMatch(MAIN_PY, /def _asset_target\([\s\S]*?\n\n\n/);
-  const targetCall = addFileRoute.indexOf('_asset_target(_session_brain_name(row), path)');
+  const targetCall = addFileRoute.indexOf('asset_target(_session_brain_name(row), path)');
   check(
     'route thêm file kiểm đường dẫn TRƯỚC khi ghi kho',
     targetCall > 0 &&

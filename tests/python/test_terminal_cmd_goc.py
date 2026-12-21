@@ -97,7 +97,7 @@ def brain_variable_cases():
     )
     check(
         'the terminal socket hands NAOTA_BRAIN to the shell (cd "$NAOTA_BRAIN" goes to the brain)',
-        '"NAOTA_BRAIN": str(_brain_root(brain))' in main_family_source(),
+        '"NAOTA_BRAIN": str(_deps().brain_root(brain))' in main_family_source(),
     )
     session_code = server_source('terminal.py')
     check(
