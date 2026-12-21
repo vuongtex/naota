@@ -12,7 +12,10 @@ Mục tiêu: tìm chỗ mã nguồn để một người **vượt qua hàng rà
 đưa cho chủ mã: bằng chứng trong mã, cách tái hiện an toàn, mức nặng nhẹ và cách sửa nhỏ nhất.
 Skill này chỉ dùng để **phòng thủ**: kiểm mã mà người dùng sở hữu hoặc được phép kiểm.
 
-## Hai cách dùng
+## Khi nào dùng
+
+Hai cách dùng:
+
 
 - **Hỏi nhanh** (mặc định): người dùng hỏi về một đoạn mã, một lỗi nghi ngờ, cách kiểm một loại
   lỗi. Chỉ đọc phần liên quan của skill, trả lời trong chat. Không tạo thư mục, không ghi file.
