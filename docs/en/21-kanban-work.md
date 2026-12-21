@@ -1,375 +1,375 @@
-# Work (Kanban): handing a goal to the AI to run in the background
+# Work (Kanban): give the AI a goal and let it run in the background
 
 *[Tiếng Việt](../21-viec-kanban.md) · **English***
 
-The **Work** page is where you hand over a goal and let Naota do it in the background, without sitting and watching the chat box. You write one sentence describing what needs finishing, the AI normalises it into a specification, picks the worker type, claims the job and runs it; when it is done, the result is sent to whoever handed it over.
+The **Work** board is where you hand Naota a goal and let it get on with it in the background, without you watching the chat box. You write one sentence about what needs to be done; the AI turns it into a clear specification, decides what kind of worker it needs, picks the job up and runs it. When it is finished, the result goes to whoever handed it over.
 
-The easiest thing to misunderstand: this is **not a drag-and-drop Trello board**. You do not drag cards and you do not run each card by hand. This screen is for **watching the queue and handling exceptions**, while the dispatcher does the running.
+The thing people most often get wrong: this is **not a Trello board you drag cards around on**. You do not move cards and you do not start each card by hand. This screen is for **keeping an eye on the queue and dealing with exceptions**; the dispatcher does the running.
 
-## What this feature is
+## How a job moves along
 
-Naota treats the work queue as a runtime for the AI. A job goes through this lifecycle:
+Naota uses the work queue as a place where the AI runs jobs. Each job goes through these stages:
 
-1. **You hand over a goal** (from the Work page, by saying it in chat, or proposed by the Self-learning page).
-2. **The AI specifies it (triage)**: a short run of the background model reads the raw goal and returns JSON with a clear intent, a **capability** (`files`, `research`, `mcp-read`, `code`, `external-write`), an **execution_mode** (`suggest`, `auto`, `full`) and a list of **completion conditions**. This step executes nothing.
-3. **Into the queue**: the task moves to a ready state, waiting its turn.
-4. **The dispatcher claims the task**: each task is held by exactly one worker (locked with an SQLite transaction), with a 90-second lease and a heartbeat every 20 seconds.
-5. **The worker runs**: a headless AI process works inside the brain, verifies its own result then reports briefly.
-6. **The end**: completed, or stopped waiting for you (missing information, missing permission, or because you ticked "Review the result after it runs").
+1. **You hand over a goal** (on the Work board, by saying it in chat, or as a suggestion from the Self-learning page).
+2. **The AI writes the specification (triage)**: a short run of the background model reads the raw goal and returns JSON with a clear intent, a **capability** (`files`, `research`, `mcp-read`, `code`, `external-write`), an **execution_mode** (`suggest`, `auto`, `full`) and a list of **completion conditions**. Nothing is carried out at this step.
+3. **It joins the queue**: the job becomes ready and waits for its turn.
+4. **The dispatcher picks it up**: each job is held by exactly one worker (locked with an SQLite transaction), with a 90-second lease and a heartbeat every 20 seconds.
+5. **The worker runs it**: a headless AI process works inside the brain, checks its own result and writes a short report.
+6. **The end**: done, or stopped to wait for you (missing information, missing permission, or because you ticked "Review the result after it runs").
 
-Workers share the **background engine** with the other background features, so Claude Code, ChatGPT/Codex and the API providers (OpenRouter, OpenAI, Anthropic, Google Gemini) can all run this queue. See [Models and engines](10-models-and-engines.md).
+Workers use the same **background engine** as the other background features, so Claude Code, ChatGPT/Codex and the API providers (OpenRouter, OpenAI, Anthropic, Google Gemini) can all run this queue. See [Models and engines](10-models-and-engines.md).
 
-Do not confuse three similarly named things:
+Three things with similar names are easy to mix up:
 
-| Thing | What it is | Where to read |
+| Thing | What it is | Where it is explained |
 | --- | --- | --- |
-| **Work** (this page) | The queue of ONE-OFF jobs the AI runs in the background | this page |
-| **Recurring jobs** | Loops on a cycle and reminders at a fixed time | [Recurring jobs and reminders](08-recurring-jobs.md) |
-| `- [ ]` checkboxes in notes | Tasks you tick yourself in a markdown file | [Tasks and Dataview in notes](19-tasks-and-dataview.md) |
+| **Work** (this page) | The queue of ONE-OFF jobs the AI runs in the background | here |
+| **Recurring jobs** | Loops that repeat on a cycle, and reminders at a set time | [Recurring jobs and reminders](08-recurring-jobs.md) |
+| `- [ ]` tick boxes in notes | Tasks you tick yourself in a markdown file | [Tasks and Dataview in notes](19-tasks-and-dataview.md) |
 
-## Where to open it in Naota
+## How to get there
 
-On the left navigation rail, open the **Work** group then click **Work**. The page title is **Work (Kanban)** with the subtitle "The AI specifies, dispatches and runs background tasks".
+In the left rail, open the **Work** group and click **Tasks**. The board's title is **Work (Kanban)**, with the subtitle "The AI specifies, dispatches and runs background tasks".
 
-The board is bound to the **brain selected** at the top of the dashboard. Switching brains switches the board, one queue per brain.
+The board belongs to the **brain selected** at the top of the dashboard. Switch brains and you switch boards: one queue per brain.
 
-Right under the title is a dot and a line about the dispatcher:
+Just below the title you see a dot and one line about the dispatcher:
 
-- "Dispatcher running · up to 2 workers" (a bright dot): the server's dispatch process is alive.
-- "Dispatcher not running" (a dark dot): the dispatch process has not come up.
+- "Dispatcher running · up to 2 workers" (a bright dot): the server's dispatching process is alive.
+- "Dispatcher not running" (a dark dot): the dispatching process has not started.
 
-An important note: that line only says whether the process is alive, **not** whether this brain's board runs automatically. What decides that is the **Dispatcher mode** just below.
+Important: that line only tells you whether the process is alive, **not** whether this brain's board runs by itself. That is decided by the **Dispatcher mode** just below.
 
-## How to use it (step by step)
+## Step by step
 
-### Step 1: Choose the dispatcher mode
+### Step 1: choose the dispatcher mode
 
-The **Dispatcher mode** block has 3 buttons:
+There are 3 buttons in the **Dispatcher mode** block:
 
-| Button | What it actually means |
+| Button | What it really means |
 | --- | --- |
-| **Off** | The default for a new board. The AI claims nothing. |
-| **Observe** | The AI also claims nothing. Use it when you want to line jobs up first then run them yourself. |
-| **AI runs itself** | The dispatcher scans the queue and runs work on its own. |
+| **Off** | How a new board starts. The AI picks nothing up. |
+| **Observe** | The AI picks nothing up either. Use it when you want to line jobs up first and then run them yourself. |
+| **AI runs itself** | The dispatcher looks through the queue and runs work by itself. |
 
-Only **AI runs itself** makes work run automatically. The other two leave the dispatcher idle for this brain, and the difference lies in the **Pause AI** button: that button sets the mode to **Off** AND cancels every running worker of the current brain.
+Only **AI runs itself** makes work run automatically. With the other two, the dispatcher does nothing for this brain. What makes the difference is the **Pause AI** button: it sets the mode to **Off** AND cancels every worker running for the current brain.
 
-A mode change takes effect immediately, with no restart.
+A new mode takes effect at once, without a restart.
 
-### Step 2: Hand over a goal
+### Step 2: hand over a goal
 
-Click **+ Hand over a goal** in the right corner to open the form (click again to close). The form has:
+Click **+ Hand over a goal** at the top right to open the form (click again to close it). The form has:
 
-- **Goal**: a short sentence stating what needs finishing. The placeholder suggests: "Analyse this week's best sellers and draft 3 posts". Left empty, Naota reports "Enter a title".
-- **Context and desired output**: a multi-line field, natural writing is fine. This is where you state the output you want (which file, where, how long, which source for the figures). Left empty, Naota reuses the Goal field.
-- **Route**: choose **Let the AI pick the worker** (the default) to let the AI decide, or pick a **Workflow: `<name>`** entry to force the job through that workflow. The workflow list comes from the selected brain, see [Agents and Workflows](07-agents-and-workflows.md).
-- **Priority**: **🔺 High**, **🔼 Medium** (the default), **🔽 Low**. High-priority work is claimed first when the queue is busy.
-- **Exception**: the **Review the result after it runs** checkbox. It does NOT ask for approval before the job runs: the job still runs as soon as its turn comes. Ticked, a finished job does not close itself but stops at "Result awaiting review" so you read the result before it counts as done.
+- **Goal**: a short sentence saying what needs to be done. The example text suggests "Analyse this week's best sellers and draft 3 posts". If you leave it empty, Naota says "Enter a title".
+- **Context and desired output**: a box with several lines where you can write normally. Say here what you want to end up with (which file, where, how long, where the figures should come from). If you leave it empty, Naota uses the Goal again.
+- **Route**: choose **Let the AI pick the worker** (the default) to let the AI decide, or pick a **Workflow: `<name>`** entry to send the job through that workflow. The workflows listed come from the selected brain; see [Agents and Workflows](07-agents-and-workflows.md).
+- **Priority**: **🔺 High**, **🔼 Medium** (the default), **🔽 Low**. When the queue is busy, high-priority work is picked up first.
+- **Exception**: the **Review the result after it runs** tick box. It does NOT ask for approval before the job runs; the job still runs as soon as its turn comes. When ticked, a finished job does not close itself but stops at "Result awaiting review", so you read the result before it counts as done.
 
-Click **Hand to the AI** to create it, or **Cancel** to close the form.
+Press **Hand to the AI** to create the job, or **Cancel** to close the form without it.
 
-A small note on duplicate protection: if the board still has an unfinished job with the same title (matched after stripping diacritics and special characters), Naota returns that existing job rather than creating a copy.
+To prevent copies: if the board still has an unfinished job with the same title (compared after removing accents and special characters), Naota gives you that job back instead of making a second one.
 
-### Step 3: Read the board
+### Step 3: read the board
 
-The KPI row has 4 numbers:
+The row of figures at the top has 4 numbers:
 
-| KPI | What it counts |
+| Figure | What it counts |
 | --- | --- |
-| **Workers running** | How many workers are genuinely running for this brain |
-| **Waiting** | Total work awaiting specification, awaiting dependencies and awaiting its turn |
-| **Needs you** | Blocked work plus work awaiting your approval |
-| **Completed in 24h** | Work that moved to completed in the last 24 hours |
+| **Workers running** | How many workers are really running for this brain |
+| **Waiting** | All work waiting to be specified, waiting for other jobs, or waiting for its turn |
+| **Needs you** | Blocked work plus work waiting for your approval |
+| **Completed in 24h** | Work that became completed in the last 24 hours |
 
-Below are 4 panels:
+Under the figures are 4 panels:
 
-- **Active** (sub-label "N workers"): work running right now.
-- **AI queue** (sub-label "N tasks"): work awaiting specification, dependencies or its turn.
-- **Needs you** (sub-label "N exceptions"): blocked work and work awaiting approval. When empty it reads "No exceptions. The AI is running normally."
-- **Recent history** (sub-label "24 hours and latest"): completed and cancelled work, at most 20 cards.
+- **Active** (small label "N workers"): work running at this moment.
+- **AI queue** (small label "N tasks"): work waiting to be specified, waiting for other jobs, or waiting for its turn.
+- **Needs you** (small label "N exceptions"): blocked work and work waiting for approval. When it is empty it says "No exceptions. The AI is running normally."
+- **Recent history** (small label "24 hours and latest"): completed and cancelled work, up to 20 cards.
 
-An empty panel reads "No tasks yet."
+An empty panel says "No tasks yet."
 
-Each work card carries: the priority icon and title, a status pill in the right corner, an information line (capability, "attempt 1/3", the last change time as "just now" / "12 minutes" / "3 hours"), then the block reason (in orange) or the first 240 characters of the result, and finally a row of action buttons.
+Each card shows the priority icon and title, a status label at the top right, an information line (capability, "attempt 1/3", when it last changed as "just now" / "12 minutes" / "3 hours"), then the reason it is blocked (in orange) or the first 240 characters of the result, and last a row of buttons.
 
-The board refreshes itself every 3 seconds, so you never need to click anything to see progress.
+The board refreshes itself every 3 seconds, so you never have to click anything to see progress.
 
-### Step 4: Open one job's detail
+### Step 4: open the details of one job
 
-Click a card's body to open the detail drawer sliding in from the edge of the screen. It contains:
+Click the body of a card to open its details in a drawer that slides in from the side of the screen. It shows:
 
-- The full intent content (the version the AI specified, not your original raw sentence).
-- An information line: status, capability, "mode `<suggest|auto|full>`", "priority `<1|2|3>`".
-- The same action buttons as on the card.
-- **The block reason** (if any).
-- **The full result** (if any).
-- **Runs (N)**: each time a worker held the job, with the run's status and start time, and any error shown.
-- **The lifecycle log**: every event of the job, for example `created`, `claimed`, `specified`, `retry_scheduled`, `blocked`, `completed`, `operator_move`, `auto_archive`.
+- The whole intent (the version the AI wrote, not the sentence you typed).
+- A line of details: status, capability, "mode `<suggest|auto|full>`", "priority `<1|2|3>`".
+- The same buttons as on the card.
+- **Why it is blocked** (if it is).
+- **The full result** (if there is one).
+- **Runs (N)**: every time a worker held the job, with each run's status and start time, and any error.
+- **The lifecycle log**: everything that happened to the job, for example `created`, `claimed`, `specified`, `retry_scheduled`, `blocked`, `completed`, `operator_move`, `auto_archive`.
 
-Close the drawer with the **×** in the top corner, the **Esc** key, or by clicking the dark backdrop.
+Close the drawer with the **×** at the top, the **Esc** key, or by clicking the dark area behind it.
 
-### Step 5: Handle exceptions
+### Step 5: deal with exceptions
 
-Depending on the status, the card (and the detail drawer) shows these buttons:
+Depending on the status, the card (and the details drawer) has these buttons:
 
-| Button | Shown when | What it does |
+| Button | When it shows | What it does |
 | --- | --- | --- |
-| **✓ Approve result** | the job's result awaits review | Marks it completed |
-| **Send answer** | the job stopped to ask you (it has an answer box) | The job goes back to the queue and carries on with your answer |
-| **↻ Retry** | the job is blocked or awaiting approval (except a job that is asking) | Pushes it back into the queue to run again |
-| **Stop task** | the job is running | Cancels the running worker |
-| **Remove from board** | any job not running | Archives it, leaving the board without losing the history |
+| **✓ Approve result** | the job's result is waiting for review | Marks it completed |
+| **Send answer** | the job has stopped to ask you something (it has an answer box) | The job goes back to the queue and continues with your answer |
+| **↻ Retry** | the job is blocked or waiting for approval (but not when it is asking you) | Puts it back in the queue to run again |
+| **Stop task** | the job is running | Cancels the worker running it |
+| **Remove from board** | any job that is not running | Archives it, taking it off the board without losing its history |
 
-### A job stops to ask you
+### When a job stops to ask you
 
-When a worker hits something only you know (which customer to send to, whether the price includes VAT, what time to post), it does not guess. It stops and asks exactly one question. The question arrives in the chat where you gave the job (Telegram and Zalo included) and sits on the job's card in the **Needs you** area.
+When a worker meets something only you know (which customer to send it to, whether the price includes VAT, what time to post), it does not guess. It stops and asks exactly one question. The question shows up in the chat where you handed over the job (Telegram and Zalo included) and on the job's card in the **Needs you** area.
 
-You can answer in any of three places, all equal:
+You can answer in any of three places; they all work the same:
 
-- Type in the box right under the question in the web chat and press **Send**.
-- Type in the answer box on the job's card on the Work page and press **Send answer**.
-- Just reply in chat (Telegram or Zalo too), saying which job it is for. Naota passes the answer to the right job.
+- In the web chat, type in the box just below the question and press **Send**.
+- Type in the answer box on the job's card on the Work board and press **Send answer**.
+- Simply reply in chat (Telegram or Zalo too), saying which job you mean. Naota passes the answer to the right job.
 
-Once answered, the job goes back to the queue and carries on. The next run reads the question, your answer and what the previous run already finished, so it neither starts over nor asks again. Asking and answering does **not** use up another attempt. A job that asks several times keeps every round under **Questions and answers** in the detail drawer.
+Once you answer, the job goes back to the queue and continues. The next run reads the question, your answer and what the previous run already finished, so it does not start again from the beginning or ask the same thing again. Asking and answering does **not** use up an attempt. If a job asks several times, every round is kept under **Questions and answers** in the details drawer.
 
-**Remove from board** asks for confirmation first, explaining the task will be archived so no history is lost. A running job must be stopped with **Stop task** before it can be removed. If an action fails, Naota shows the server's error verbatim, or "Could not update the task".
+**Remove from board** asks you first, explaining that the task will be archived so no history is lost. A running job has to be stopped with **Stop task** before it can be removed. If an action fails, Naota shows the server's error as it is, or "Could not update the task".
 
 ### Running again never sends twice
 
-A background job can run more than once: a temporary error is retried, a server restart mid-run puts the job back in the queue, or you press Retry. Each run used to start from scratch, so a Zalo message, a post or an order could go out twice.
+A background job can run more than once: a passing error is retried, a server restart in the middle puts the job back in the queue, or you press Retry. Every run used to start from zero, so a Zalo message, a post or an order could go out twice.
 
-Naota now records every outside action of a job (sending, posting, creating an order through a connection or a plugin), keyed by the job, the tool and the exact content:
+Now Naota keeps a record of every outside action a job takes (sending, posting, creating an order through a connection or a plugin), filed under the job, the tool and the exact content:
 
-- **Already done in an earlier run:** the rerun skips it, the worker gets the earlier result back and carries on with the rest.
-- **Not sure it went through** (the server stopped or the connection dropped right while sending): Naota does not send again on its own. The job stops and asks you, naming the action. Answer **"sent"** and Naota skips it; answer **"not sent"** and Naota does it again exactly once. Any answer that does not start with "not" or "resend" counts as sent, so a customer never gets a duplicate.
-- **The service returned a clear error** (wrong recipient, missing permission): treated as not sent, so the next run may try again.
+- **Already done in an earlier run:** the new run skips it; the worker gets the earlier result back and carries on with the rest.
+- **Not sure whether it went through** (the server stopped, or the connection dropped while sending): Naota does not send it again by itself. The job stops and asks you, naming the action. Answer **"sent"** and Naota skips it; answer **"not sent"** and Naota does it again, exactly once. Any answer that does not begin with "not" or "resend" counts as sent, so a customer never gets it twice.
+- **The service gave a clear error** (wrong recipient, missing permission): treated as not sent, so the next run may try again.
 
-Ordinary chat is unchanged: the record only applies to background jobs on the Work board.
+Normal chat is not affected: the record only applies to background jobs on the Work board.
 
-Limits: the record lives in the Naota hub, so it only sees actions that go through the hub. Connectors tied to your Claude account (Gmail, Drive on claude.ai) and an engine's own shell commands bypass the hub and are not recorded. Grok Build and Antigravity CLI cannot yet carry the job id to the hub, so jobs running on those two engines do not have this protection yet.
+Limits: the record lives in the Naota hub, so it only sees actions that go through the hub. Connectors tied to your Claude account (Gmail, Drive on claude.ai) and an engine's own shell commands go around the hub and are not recorded. Grok Build and Antigravity CLI cannot yet pass the job id to the hub, so jobs on those two engines do not have this protection yet.
 
-## A job's states
+## The states a job can be in
 
-This table translates in full the words shown on the status pill.
+This table explains every word that can appear on the status label.
 
-| Words on screen | Internal state | Meaning |
+| Words on screen | Internal state | What it means |
 | --- | --- | --- |
-| **AI is specifying** | `triage` | A new job waiting for (or currently being) normalised into a runnable specification |
-| **Waiting on dependencies** | `todo` | The job has dependencies and must wait for its parent jobs |
-| **In the queue** | `ready` | Specified, waiting its turn to be claimed by a worker |
-| **Running** | `running` | A worker holds it and is executing |
-| **Result awaiting review** | `review` | Finished, waiting for you to read and approve the result |
-| **Needs attention** | `blocked` | Blocked: missing information, missing permission, or an error that exhausted the retries |
-| **Completed** | `done` | Finished |
-| **Cancelled** | `cancelled` | You stopped it, or the worker was cancelled midway |
-| (not shown on the board) | `archived` | Archived: either you clicked Remove from board, or it was auto-cleared 3 days after finishing |
+| **AI is specifying** | `triage` | A new job waiting to be (or being) turned into a specification that can run |
+| **Waiting on dependencies** | `todo` | The job depends on other jobs and has to wait for them |
+| **In the queue** | `ready` | Specified, waiting for a worker to pick it up |
+| **Running** | `running` | A worker has it and is working on it |
+| **Result awaiting review** | `review` | The work is done and waits for you to read and approve it |
+| **Needs attention** | `blocked` | Stuck: missing information, missing permission, or an error that used up all the retries |
+| **Completed** | `done` | All done |
+| **Cancelled** | `cancelled` | You stopped it, or the worker was cancelled part-way |
+| (not shown on the board) | `archived` | Archived: either you clicked Remove from board, or it was cleared automatically 3 days after it finished |
 
-A few paths worth knowing:
+Some paths worth knowing:
 
-- After the specification step, the job is **not** counted as having used an attempt; the count is restored so execution gets a full 3 attempts.
-- A transient error (timeout, rate limit, 429, network loss, a busy engine) sends the job **back** to the queue by itself, up to 3 times, logging `retry_scheduled`. Only when the attempts run out does it move to "Needs attention".
-- A worker that dies without sending a heartbeat has its job reclaimed into the queue with a `reclaimed` event, so nothing hangs forever at "Running".
-- A worker that finds it is missing a decision or data returns a result starting with `[[NEEDS_INPUT]]` with exactly one question. The job moves to "Needs attention" and waits for your answer (see "A job stops to ask you" above).
+- After the specification step, the job is **not** counted as having used an attempt; the count is reset so the real work gets all 3 attempts.
+- A passing error (timeout, rate limit, 429, lost network, a busy engine) sends the job **back** to the queue by itself, up to 3 times, logging `retry_scheduled`. Only when the attempts run out does it go to "Needs attention".
+- If a worker dies without sending a heartbeat, its job is taken back into the queue with a `reclaimed` event, so nothing stays stuck at "Running" for ever.
+- A worker that finds it is missing a decision or some data returns a result starting with `[[NEEDS_INPUT]]` and exactly one question. The job goes to "Needs attention" and waits for your answer (see "When a job stops to ask you" above).
 
-## Quick reference of buttons and states
+## Buttons at the top at a glance
 
-| Button at the top of the page | What it does |
+| Button at the top | What it does |
 | --- | --- |
-| **+ Hand over a goal** | Opens/closes the hand-over form |
-| **Run a tick now** | Forces the dispatcher to claim and run one ready job of this brain immediately. It works even in Off or Observe mode. With no ready job, nothing happens |
-| **↻** | Reloads the board at once, without waiting for the 3-second tick |
-| **Pause AI** | Sets the mode to **Off** and cancels every running worker of this brain |
+| **+ Hand over a goal** | Opens or closes the hand-over form |
+| **Run a tick now** | Makes the dispatcher pick up and run one ready job of this brain straight away. It works even in Off or Observe mode. If no job is ready, nothing happens |
+| **↻** | Reloads the board now, without waiting for the 3-second refresh |
+| **Pause AI** | Sets the mode to **Off** and cancels every worker running for this brain |
 
-## What a background worker can and cannot do
+## What background workers are and are not able to do
 
-A worker is a **headless** AI session: no screen, no asking you mid-run, no signed-in browser, no hands of yours to click a button. It only has the toolkit matching the capability the specification step chose:
+A worker is a **headless** AI session: no screen, no asking you questions while it runs, no signed-in browser, no hands of yours to click a button. It only gets the tools that match the capability chosen in the specification step:
 
-| Capability | Allowed | Blocked |
+| Capability | Can use | Cannot use |
 | --- | --- | --- |
-| `files` | Reading, writing and organising files in the brain | Bash, web search |
-| `research` | The file tools plus reading the web and web search | Bash |
-| `mcp-read` | The file tools plus reading real data through MCP connections | Bash, web search |
-| `code` | The file tools plus Bash (editing and testing code) | Reading the web, web search |
-| `external-write` | The file tools plus MCP, but see the rule right below | Bash, web search |
+| `files` | Reading, writing and arranging files in the brain | Bash, web search |
+| `research` | The file tools plus reading web pages and web search | Bash |
+| `mcp-read` | The file tools, plus reading real data through MCP connections | Bash, web search |
+| `code` | The file tools plus Bash (changing and testing code) | Reading web pages, web search |
+| `external-write` | The file tools plus MCP, but see the rule just below | Bash, web search |
 
-The most important rule: an `external-write` job (sending a message, publishing, creating an order, booking a calendar slot, changing anything outside) **only runs when the execution_mode is `full`**. Without that level, the job is blocked immediately with the reason that the task needs an outside action and only a mode=full worker may execute it. The specification step does not hand out `full` either: it only keeps `full` when your own wording in the goal clearly grants permission to act (phrases like "full power", "send it yourself", "publish it yourself", "no need to ask"). With no such permission it drops to `auto` so the kernel blocks it.
+The most important rule: an `external-write` job (sending a message, publishing, creating an order, booking a calendar slot, changing anything outside) **only runs when the execution_mode is `full`**. Without that level, the job is blocked at once with the reason that the task needs an outside action and only a mode=full worker may carry it out. The specification step does not give out `full` easily either: it only keeps `full` when your own words in the goal clearly give permission to act (phrases like "full power", "send it yourself", "publish it yourself", "no need to ask"). Without such permission it lowers it to `auto`, and the core then blocks it.
 
-In other words: by default Naota does **not** spend money, send messages or publish from the work queue. To let it, you have to say so plainly in the goal.
+In other words: by default Naota does **not** spend money, send messages or publish anything from the work queue. If you want it to, you have to say so clearly in the goal.
 
-Beyond that, a worker also cannot see source repositories outside the brain, and cannot do anything requiring the owner to sign in (cookies, OTP, scanning a QR code, changing a password).
+A worker also cannot see source code folders outside the brain, and cannot do anything that needs the owner to sign in (cookies, OTP, scanning a QR code, changing a password).
 
-## Getting results: back to where you handed the job over
+## Getting the result: back to where you handed the job over
 
-Every job that ends completed, awaiting approval or blocked **sends a notice by itself** to the channel it came from, briefly:
+Every job that ends as completed, waiting for approval, or blocked **sends a short message by itself** to the channel it came from:
 
-- `✅ The job '<title>' completed.` with the first few lines of the result.
-- `✅ Job '<title>' is done and its result awaits your review.`
-- `⚠ The job '<title>' is blocked and needs your attention.` with a `Reason: ...` line.
+- `✅ The job '<title>' completed.`, followed by the first few lines of the result.
+- `✅ Job '<title>' is done and its result awaits your review.` when you asked to review it.
+- `⚠ The job '<title>' is blocked and needs your attention.`, followed by a `Reason: ...` line.
 
-Every notice ends with a pointer to the Work page, because the full detail lives here rather than being crammed into a message.
+Every message ends by pointing you to the Work board, because the full details are there rather than squeezed into a message.
 
-Who receives it and where:
+Who gets it, and where:
 
-- **Handed over in the dashboard chat** → the result appears as a Naota message **in that very conversation**. The server writes it into the session history before pushing it, so closing the tab or refreshing and coming back still shows it. If you are viewing another conversation, the message sits in the original session and that session rises in the **History** list.
-- **Handed over from a Telegram chat** → reported to the person who wrote (the job carries their chat id).
-- **No clear owner** (created by hand outside chat) → reported to the **first Telegram ID** in the whitelist; with the bot off, that step is skipped and the job still runs normally. See [The Telegram channel](11-telegram.md).
+- **Handed over in the dashboard chat** → the result appears as a message from Naota **in that same conversation**. The server writes it into the conversation history before sending it, so if you close the tab or reload and come back, it is still there. If you are looking at another conversation, the message waits in the original one, and that conversation moves up in the **History** list.
+- **Handed over in a Telegram chat** → it goes to the person who wrote (the job carries their chat id).
+- **No clear owner** (created by hand outside chat) → it goes to the **first Telegram ID** on the allowed list; if the bot is off, that step is skipped and the job still runs normally. See [The Telegram channel](11-telegram.md).
 
-> Only the Telegram route used to exist. Anyone handing over work on the web without Telegram attached got absolute silence afterwards: no status, no reply. Now web chat is a genuine reporting channel and Telegram is no longer required.
+> There used to be only the Telegram route. Anyone who handed over work on the web without Telegram set up heard nothing afterwards: no status, no reply. Now web chat is a real reporting channel and Telegram is no longer needed.
 
 ### Which jobs ring the bell
 
-The **Notifications** bell in the top bar only shows a red dot (and only sends a push notification outside the browser) for work that **needs your hands**:
+The **Notifications** bell in the top bar only shows a red dot (and only sends a push notification outside the browser) for work that **needs you to do something**:
 
-| The job ends as | Result in the chat box | Into the inbox | Red dot + push |
+| How the job ends | Result in the chat box | In the inbox | Red dot + push |
 |---|---|---|---|
-| Blocked | yes | yes | **yes** |
-| Result awaiting review | yes | yes | **yes** |
-| Finished cleanly | yes | yes | no |
+| Blocked | shown | shown | **yes** |
+| Result waiting for review | shown | shown | **yes** |
+| Finished without problems | shown | shown | no |
 
-A cleanly finished job still sits in the bell list for you to review, it just does not wake you: the result already landed in the very chat box that handed it over. This is so the bell does not ring constantly mid-conversation.
+A job that finished without problems still appears in the bell's list for you to look at; it just does not alert you, because the result has already arrived in the chat box where you handed it over. This keeps the bell from ringing all the time in the middle of a conversation.
 
-The trade-off to know: while you are away, a finished job has **nothing** reminding you. To see it, open the bell, or reopen the conversation that handed the work over.
+The catch: while you are away, nothing reminds you about a finished job. To see it, open the bell, or open the conversation where you handed the work over.
 
-## Seeing background work right in the chat box
+## Seeing background work in the chat box
 
-Right above the chat input there is a **background work strip**. It only appears when something is genuinely alive, and it says exactly one thing: is anything running for you right now.
+Just above the chat input there is a **background work strip**. It only appears when something is really happening, and it tells you one thing: is anything running for you right now.
 
-| Colour | Meaning |
+| Colour | What it means |
 |---|---|
-| **Green** | Something is **genuinely running**. The dot blinks. |
-| **Yellow** | Work was **handed over but does not run** because the dispatcher mode is not **AI runs itself**. The strip says where to turn it on. |
-| **Grey** | Only loops or reminders waiting for their time. |
+| **Green** | Something is **really running**. The dot blinks. |
+| **Yellow** | Work was **handed over but is not running**, because the dispatcher mode is not **AI runs itself**. The strip says where to switch it on. |
+| **Grey** | Nothing is running; only loops or reminders are waiting for their time. |
 
-The strip gathers all three sources: Kanban work, [loops and reminders](08-recurring-jobs.md). Work handed over from the open conversation gets its own outline and its own count ("2 jobs running in the background · 1 from this conversation"), because "the machine is busy" and "my job is running" are two different things. Click **Work page** in the right corner to open the full board.
+The strip covers all three sources: Kanban work, [loops and reminders](08-recurring-jobs.md). Work handed over from the conversation you have open is outlined separately with its own count ("2 jobs running in the background · 1 from this conversation"), because "the machine is busy" and "my job is running" are not the same thing. Click **Work page** at the right to open the full board.
 
-The strip re-asks the server every few seconds, and asks immediately whenever a chat turn ends or a background job reports back. With no work at all it hides entirely rather than taking space from the chat box.
+The strip checks with the server every few seconds, and at once whenever a chat turn ends or a background job reports back. When there is no work at all, it hides completely instead of taking space from the chat box.
 
-> Why it exists: before this version the chat box said nothing whatsoever about background work, so "Naota is running my job" and "Naota forgot" looked identical. Finding out meant thinking to open this page yourself, and nobody has a reason to think of that.
+> Why it exists: before this version the chat box said nothing at all about background work, so "Naota is running my job" and "Naota forgot" looked exactly the same. To find out, you had to think of opening this page yourself, and nobody had a reason to.
 
-## Naota corrects itself when it promises emptily
+## Naota corrects itself after an empty promise
 
-Also, at the end of each chat turn the server detects whether the answer promised to report back ("I will tell you as soon as I have results", "I will let you know when it is done", "give me a moment"), then compares that against the background work that actually exists. A promise with nothing running makes Naota append a correction line right under the answer, stating plainly that no report will arrive on its own and what you need to do next.
+At the end of every chat turn, the server also checks whether the answer promised to report back ("I will tell you as soon as I have results", "I will let you know when it is done", "give me a moment") and compares that with the background work that really exists. If there is a promise but nothing is running, Naota adds a line under the answer saying plainly that no report will come by itself and what you need to do next.
 
-This is not censorship: it neither blocks nor edits the answer, it only adds the truth underneath. The reason is that an answer turn ends the moment Naota stops speaking, with no mechanism to wake it up to finish, so a promise without background work is a promise that will never arrive.
+This is not censorship: it does not block or change the answer, it only adds the truth underneath. A turn ends the moment Naota stops speaking, and nothing wakes it up later to finish, so a promise with no background work behind it is a promise that will never be kept.
 
-## Handing work over in words in chat
+## Handing over work in chat
 
-You are not required to open this page. Saying it plainly in chat, something like "background job: review every Wiki note from this month then list the ones missing links", makes Naota create a job in the queue and attach the identity of whoever is speaking so the result comes back to the right place.
+You do not have to open this page. If you say it clearly in chat, something like "background job: review every Wiki note from this month then list the ones missing links", Naota creates a job in the queue and attaches who is speaking, so the result comes back to the right place.
 
-Naota is taught to pick the smallest tool that suffices, so it only creates a job when the job is **one-off and needs to run in the background or needs review**. A question it can answer now gets answered; work that repeats on a cycle or has a fixed time goes to [Recurring jobs and reminders](08-recurring-jobs.md).
+Naota is taught to use the smallest tool that does the job, so it only creates a job when the work is **one-off and needs to run in the background or be reviewed**. A question it can answer now, it just answers; work that repeats on a cycle or happens at a set time goes to [Recurring jobs and reminders](08-recurring-jobs.md).
 
-Remember that work created through chat still sits in the queue of the brain you are chatting with, and still needs the **AI runs itself** mode to run on its own. If the board is **Off**, the job simply waits until you turn it on or click **Run a tick now**.
+Remember that a job created in chat still goes into the queue of the brain you are chatting with, and still needs the **AI runs itself** mode to run by itself. If the board is **Off**, the job just waits until you switch it on or click **Run a tick now**.
 
-Naota **says so at hand-over time**: handing work into a board that is **Off** or in **Observe** makes it report that the job is queued rather than running, plus how to turn it on. Before that it always ended with "the job runs in the background, the result will come back on its own" regardless of the mode, a false promise Naota itself had no way to know was false. The background work strip in the chat box also turns yellow in exactly this situation.
+Naota **tells you this when you hand it over**: if the board is **Off** or on **Observe**, it says the job is queued but not running, and how to switch it on. Before, it always ended with "the job runs in the background, the result will come back on its own" whatever the mode, a false promise that Naota itself could not know was false. The background work strip in the chat box also turns yellow in exactly this case.
 
-This works on **every brain** Through the `naota_task` tool. Before that only Claude Code and ChatGPT/Codex could hand work over from chat, because the only route was an HTTP call through a machine command that only those two engines could run. The API engines (OpenRouter, OpenAI, Anthropic, Gemini, Groq, Ollama) accepted the instruction then did nothing, and reported no error. If you ever met "I asked for a job and the board stayed empty", it was most likely this bug.
+This works on **every brain** through the `naota_task` tool. Before, only Claude Code and ChatGPT/Codex could hand over work from chat, because the only way was an HTTP call through a machine command that only those two engines could run. The API engines (OpenRouter, OpenAI, Anthropic, Gemini, Groq, Ollama) accepted the request, then did nothing and reported no error. If you ever had "I asked for a job and the board stayed empty", this bug was the likely cause.
 
-Two things that tool deliberately does **not** do:
+There are two things the tool refuses on purpose:
 
-- **It cannot create `full`-level work.** The full level lets a job really act outside (creating orders, spending money, running ads, sending messages) and cannot be undone. Naota only creates `suggest` or `auto`; to get full you raise it yourself on this page, where you can see clearly what you are permitting.
-- **It does not move columns or approve work awaiting approval.** Those actions need you to see the board, so they stay on this page. Cancelling a job can be asked in chat ("cancel the report job"): Naota cancels it exactly like the Cancel task button on this page, a running job stops at once, and the reason you give goes into the job's log.
+- **It cannot create work at the `full` level.** The full level lets a job really act outside (creating orders, spending money, running ads, sending messages), and that cannot be undone. Naota only creates `suggest` or `auto`; to get full, you raise it yourself on this page, where you can see clearly what you are allowing.
+- **It does not move cards between columns or approve work waiting for approval.** Those need you to see the board, so they stay on this page. You can ask in chat to cancel a job ("cancel the report job"): Naota cancels it exactly like the Cancel task button here, a running job stops at once, and the reason you give is written in the job's log.
 
-## Work proposed by the Self-learning page
+## Work suggested by the Self-learning page
 
-The **Self-learning** page has a capability switch named **Work (Kanban)** letting the learning engine propose background jobs from conversations. That switch is **off by default** in the current build, after inspecting a real board and finding that most machine-generated jobs were things a headless worker cannot do (needing cookies, needing to send something outside, only waiting for someone else's approval, touching a repo outside the brain). Work is now only created when you say so directly.
+The **Self-learning** page has a switch called **Work (Kanban)** that lets the learning engine suggest background jobs from conversations. That switch is **off by default** in the current version. When a real board was checked, most of the jobs the machine had made up were things a headless worker cannot do (needing cookies, needing to send something outside, only waiting for someone else's approval, touching a repo outside the brain). Now work is only created when you ask for it directly.
 
-If you turn it back on, these rails still hold:
+If you switch it back on, these safeguards still apply:
 
-- At most 3 jobs per learning pass, and only proposals with high enough confidence.
-- Proposals containing a secret or a prompt-injection sentence are blocked outright.
-- An "impossible job" gate filters out work needing a sign-in, OTP or QR, work sending or publishing outside, work that only waits for someone else's reply, and work touching source code outside the brain. The rejection reason is written into the learning log.
-- Work created by Self-learning enters the specification layer exactly like work you hand over, and is **not** forced to await approval: only missing information, missing permission or your own approval flag brings you in.
+- At most 3 jobs per learning pass, and only suggestions with enough confidence.
+- Suggestions that contain a secret or a prompt-injection sentence are blocked outright.
+- An "impossible job" check filters out work that needs a sign-in, OTP or QR code, work that sends or publishes outside, work that only waits for someone else's reply, and work that touches source code outside the brain. The reason for refusing is written in the learning log.
+- Work created by Self-learning goes through the specification step exactly like work you hand over, and is **not** forced to wait for approval: only missing information, missing permission or your own approval tick brings you in.
 
-Details in [Self-learning](22-self-learning.md).
+More in [Self-learning](22-self-learning.md).
 
-## Where the board's data lives
+## Where the board's data is kept
 
-- **The main source**: the `kanban.sqlite3` file in Naota's state folder (the `NAOTA_STATE_DIR` variable, defaulting to the `server/` folder). It holds the lifecycle, the runs and the event log. It sits deliberately outside the brain so running work is not overwritten by git sync.
-- **Record of outside actions**: `once_ledger.sqlite3` next to `kanban.sqlite3`, noting which actions of which job are done. Finished entries older than 30 days are removed.
-- **A readable copy**: `Naota/kanban.json` in the brain, rewritten every time the board changes. That file exists for backup and so older Naota builds can read it; editing it by hand changes nothing in the real queue.
-- An old board from earlier Naota versions is imported exactly once, and work stuck "running" under the old process is returned to the queue.
-- Work completed or cancelled over **3 days** ago is archived automatically so the board does not bloat.
+- **The main store**: the `kanban.sqlite3` file in Naota's state folder (the `NAOTA_STATE_DIR` variable, which defaults to the `server/` folder). It holds the job stages, the runs and the event log. It is outside the brain on purpose, so git sync never overwrites running work.
+- **The record of outside actions**: `once_ledger.sqlite3` next to `kanban.sqlite3`, noting which actions of which job are done. Finished entries older than 30 days are removed.
+- **A copy you can read**: `Naota/kanban.json` in the brain, written again every time the board changes. It is there as a backup and so older versions of Naota can read it; changing it by hand does nothing to the real queue.
+- An old board from earlier versions of Naota is brought in exactly once, and work stuck "running" under the old process goes back to the queue.
+- Work completed or cancelled more than **3 days** ago is archived automatically, so the board does not get crowded.
 
-## Technical limits
+## Limits in numbers
 
-| Parameter | Value |
+| Setting | Value |
 | --- | --- |
-| Workers running in parallel | 2 (change it with the `NAOTA_KANBAN_MAX_WORKERS` environment variable, clamped between 1 and 8, counted across all brains) |
-| The dispatcher's scan interval | 5 seconds, and woken immediately when new work arrives |
-| Task lease / heartbeat | 90 seconds / 20 seconds |
-| Time ceiling for the specification step | 3 minutes |
-| Time ceiling for one worker run | 15 minutes |
-| Maximum retries | 3 |
-| Length of result kept | 20,000 characters |
-| Screen refresh interval | 3 seconds |
+| Workers running at the same time | 2 (change it with the `NAOTA_KANBAN_MAX_WORKERS` environment variable, between 1 and 8, counted across all brains) |
+| How often the dispatcher checks | Every 5 seconds, and straight away when new work arrives |
+| Job lease / heartbeat | 90 seconds / 20 seconds |
+| Time limit for the specification step | 3 minutes |
+| Time limit for one worker run | 15 minutes |
+| Most retries | 3 |
+| How much of the result is kept | 20,000 characters |
+| How often the screen refreshes | 3 seconds |
 
-## Calling the API directly
+## Using the API without the page
 
-The web page does not cover everything the server can do. The endpoints below are real, for automation or bulk board cleanup (every parameter is form-encoded, with `brain=<brain name>`):
+The web page does not show everything the server can do. These endpoints are real and can be used for automation or for clearing a board in bulk (all parameters are form-encoded, with `brain=<brain name>`):
 
-| Endpoint | What it does |
+| Endpoint | Purpose |
 | --- | --- |
-| `GET /kanban` | The whole board's data |
-| `GET /kanban/health` | The mode, the dispatcher's health, counts by state |
-| `GET /kanban/task/show?id=...` | One job with its runs and event log |
-| `POST /kanban/task` | Creates a job. Besides the form fields it also accepts `chat_id`, `capability`, `execution_mode`, `deps` (a comma-separated id list) and `idempotency_key` |
-| `POST /kanban/run` | Runs exactly one job by id |
-| `POST /kanban/task/move` | Moves a job to another state |
-| `POST /kanban/task/answer` | Answers a job that stopped to ask: `id` and `answer`. The job returns to the queue and carries on with the answer |
-| `POST /kanban/purge` | Permanently deletes finished work. By default it only touches archived and cancelled work; add `include_done=1` to touch completed work |
-| `POST /kanban/clear` | Wipes the board except running work. Cannot be undone |
+| `GET /kanban` | All the board's data |
+| `GET /kanban/health` | The mode, how the dispatcher is doing, and counts per state |
+| `GET /kanban/task/show?id=...` | A single job together with its runs and event log |
+| `POST /kanban/task` | Creates a job. Besides the form fields it accepts `chat_id`, `capability`, `execution_mode`, `deps` (a list of ids separated by commas) and `idempotency_key` |
+| `POST /kanban/run` | Runs exactly one job, by id |
+| `POST /kanban/task/move` | Puts a job into a different state |
+| `POST /kanban/task/answer` | Answers a job that stopped to ask: `id` and `answer`. The job goes back to the queue and continues with the answer |
+| `POST /kanban/purge` | Deletes finished work for good. By default it only touches archived and cancelled work; add `include_done=1` to include completed work |
+| `POST /kanban/clear` | Empties the board except for running work. Cannot be undone |
 
-The two cleanup endpoints at the end have no button in the interface, exactly as designed: they really delete.
+The last two cleanup endpoints have no button in the interface, on purpose: they really delete.
 
-## Tips
+## Useful habits
 
-- Write goals as "what the output is", not "think about". The more the **Context and desired output** field states the destination file, the length and the data source, the closer the specification step's completion conditions are, and the less the worker wanders.
-- Tick **Review the result after it runs** on important work. You spend one extra click but are guaranteed to read the result before it counts as done.
-- To try one job now without turning automatic running on: leave the mode at **Observe**, hand over the job, then click **Run a tick now**.
-- Work needing real data (revenue, calendar, ads) should name the source in the goal, for example "take it from the POS". The specification step then picks `mcp-read` and only then is the worker given the connections. See [Connections and business data](09-connections-and-business-data.md).
-- With a board full of dead experimental jobs, do not delete cards one by one: use **Remove from board** for the few whose history matters and let the rest archive themselves after 3 days.
-- Read the **lifecycle log** in the detail drawer before concluding "the AI got it wrong". Very often the answer is there: the job was reclaimed because the lease expired, or downgraded because it belonged to the outside-action group.
+- Write goals as "what the result is", not "think about". The more the **Context and desired output** box says about the file it should go into, the length and where the data comes from, the closer the completion conditions will be, and the less the worker wanders off.
+- Tick **Review the result after it runs** for important work. It costs you one more click, but you are sure to read the result before it counts as done.
+- To try one job now without switching on automatic running, leave the mode on **Observe**, hand over the job, then click **Run a tick now**.
+- For work that needs real data (revenue, calendar, ads), name the source in the goal, for example "take it from the POS". The specification step then picks `mcp-read`, and only then does the worker get the connections. See [Connections and business data](09-connections-and-business-data.md).
+- When the board is full of old test jobs, do not delete cards one by one. Use **Remove from board** for the few whose history matters and let the rest archive themselves after 3 days.
+- Read the **lifecycle log** in the details drawer before deciding "the AI got it wrong". The answer is very often there: the job was taken back because its lease ran out, or it was lowered because it belonged to the outside-action group.
 
-## Common problems
+## When something goes wrong
 
-**The line at the top says "Dispatcher running" but nothing moves.**
-Those are two different things. That line says the server's dispatch process is alive; whether work gets claimed depends on this brain's **Dispatcher mode**. Set it to **AI runs itself**.
+**The top line reads "Dispatcher running", yet nothing moves.**
+These are two different things. That line only says the dispatching process is alive; whether work gets picked up depends on this brain's **Dispatcher mode**. Set it to **AI runs itself**.
 
-**Clicking "Run a tick now" does nothing.**
-It means no job is in a ready state: the queue is empty, or work is waiting on dependencies, or 2 workers are already running. Look at the **Waiting** and **Workers running** KPIs to see which case you are in.
+**"Run a tick now" has no effect.**
+No job is ready: the queue is empty, work is waiting for other jobs, or 2 workers are already running. Look at the **Waiting** and **Workers running** figures to see which.
 
-**A job sits forever at "AI is specifying".**
-The specification step needs a background model run. If the background engine is not ready or is out of quota, the job returns to the queue and retries. Check the [Models and engines](10-models-and-engines.md) page and the [Usage](23-usage-and-cost.md) page. When the background model cannot be reached, Naota still has a fallback branch guessing the capability from keywords so the queue does not stall completely.
+**A job stays at "AI is specifying" for ever.**
+The specification step needs a run of the background model. If the background engine is not ready or has no quota left, the job goes back to the queue and tries again. Check the [Models and engines](10-models-and-engines.md) page and the [Usage](23-usage-and-cost.md) page. When the background model cannot be reached, Naota still has a fallback that guesses the capability from keywords, so the queue does not stop completely.
 
-**A job is blocked with the reason that the task needs an outside action and only a mode=full worker may execute it.**
-This is a safety rail, not a bug. Your job belongs to the group that sends messages, publishes, creates orders or changes something outside. If you genuinely want it done automatically, hand the job over again and state in the goal that you permit acting; if not, let Naota draft it and press send yourself.
+**A job is blocked because the task needs an outside action and only a mode=full worker may carry it out.**
+This is a safeguard, not a bug. Your job is in the group that sends messages, publishes, creates orders or changes something outside. If you really want it done automatically, hand the job over again and say in the goal that you allow it to act; if not, let Naota write a draft and press send yourself.
 
-**A job is blocked with a reason starting "The worker needs more information".**
-The worker found a missing decision where guessing would do harm. You just answer the question on the card (or in chat) and the job carries on with that answer.
+**A job is blocked and the reason begins "The worker needs more information".**
+The worker found a decision missing where guessing could do harm. Just answer the question on the card (or in chat) and the job continues with your answer.
 
-**"Remove from board" or "↻ Retry" cannot be clicked.**
-A running job cannot change state. Click **Stop task** first, wait for the card to leave the **Active** panel, then act again.
+**You cannot press "Remove from board" or "↻ Retry".**
+A running job cannot change state. Click **Stop task** first, wait for the card to leave the **Active** panel, then try again.
 
-**A job finished but no report appeared anywhere.**
-Work handed over in web chat must carry the chat session id for the result to return to that box. Naota attaches it when you hand over in words in chat; work created by hand on this page or through a curl command has no session id and only goes to Telegram. If the Telegram message is silent: the bot is off, there is no chat id in the whitelist, or the job has no clear owner so the message went to the first Telegram ID rather than the account you had in mind. See [The Telegram channel](11-telegram.md).
+**A job finished, but no report showed up anywhere.**
+Work handed over in web chat needs the chat's session id for the result to come back to that box. Naota adds it when you hand work over in chat; work created by hand on this page, or with a curl command, has no session id and only goes to Telegram. If Telegram stays quiet too: the bot is off, there is no chat id on the allowed list, or the job has no clear owner so the message went to the first Telegram ID instead of the account you expected. See [The Telegram channel](11-telegram.md).
 
-**Naota promised "I will wait for the jobs to finish then summarise" and never summarises.**
-That is an empty promise and is banned: a Naota answer turn ends the moment it stops speaking, with no mechanism to wake it up to summarise. Background work only pushes its **raw** result back into the chat box. For a summary, hand over one more job dedicated to summarising (with `deps` pointing at the earlier jobs), or send another message once the results are in.
+**Naota promised "I will wait for the jobs to finish then summarise" and never did.**
+That is an empty promise and is not allowed: Naota's turn ends the moment it stops speaking, and nothing wakes it up later to summarise. Background work only sends its **raw** result back to the chat box. If you want a summary, hand over one more job just for summarising (with `deps` pointing at the earlier jobs), or write again once the results are in.
 
-**The board is empty although there was work yesterday.**
-Three possibilities, in order of likelihood: you are standing in **another brain** (switch brains at the top of the dashboard), the work finished over 3 days ago and was archived, or someone called a cleanup endpoint.
+**Yesterday the board had work, today it is empty.**
+Three possibilities, most likely first: you are in **another brain** (switch at the top of the dashboard), the work finished more than 3 days ago and was archived, or someone used a cleanup endpoint.
 
-**Background work eats your whole quota.**
-Each job is a real AI session. Lower the parallel worker count with `NAOTA_KANBAN_MAX_WORKERS=1`, or set the mode to **Off** when you do not need it. Watch the consumption on the [Usage](23-usage-and-cost.md) page, which separates "Naota running by itself" from "You typing".
+**Background work uses up your whole quota.**
+Every job is a real AI session. Lower the number of workers with `NAOTA_KANBAN_MAX_WORKERS=1`, or set the mode to **Off** when you do not need it. Watch the use on the [Usage](23-usage-and-cost.md) page, which shows "Naota running by itself" separately from "You typing".
 
-## Related
+## See also
 
-- [Recurring jobs and reminders](08-recurring-jobs.md) - loops on a cycle and reminders at a fixed time.
-- [Self-learning](22-self-learning.md) - the learning engine and the work-proposal switch.
-- [Agents and Workflows](07-agents-and-workflows.md) - the workflows used in the Route field.
-- [Models and engines](10-models-and-engines.md) - which engine runs the workers.
-- [The Telegram channel](11-telegram.md) - where work reports arrive.
-- [Connections and business data](09-connections-and-business-data.md) - the real data sources for `mcp-read` work.
-- [Usage: tokens and cost](23-usage-and-cost.md) - how much background work consumes.
-- [Tasks and Dataview in notes](19-tasks-and-dataview.md) - task checkboxes in markdown files, entirely different from this page.
+- [Recurring jobs and reminders](08-recurring-jobs.md) - loops on a cycle and reminders at a set time.
+- [Self-learning](22-self-learning.md) - the learning engine and the switch for suggesting work.
+- [Agents and Workflows](07-agents-and-workflows.md) - the workflows used in the Route box.
+- [Models and engines](10-models-and-engines.md) - choosing the engine the workers run on.
+- [The Telegram channel](11-telegram.md) - one of the places work reports are sent.
+- [Connections and business data](09-connections-and-business-data.md) - connecting the real data that `mcp-read` work reads.
+- [Usage: tokens and cost](23-usage-and-cost.md) - how much background work uses.
+- [Tasks and Dataview in notes](19-tasks-and-dataview.md) - tick boxes in markdown files, which are something else entirely.
 - [.env configuration](16-env-configuration.md) - `NAOTA_STATE_DIR`, `NAOTA_KANBAN_MAX_WORKERS`.
