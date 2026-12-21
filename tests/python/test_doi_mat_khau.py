@@ -176,7 +176,7 @@ check('CANARY: that branch no longer hashes any password', 'hash_password' not i
 password_route = between(main_source, '@app.post("/auth/password")', '@app.get("/auth/tokens")')
 check(
     'CANARY: /auth/password requires a browser session',
-    '_doi_phien_that(request)' in password_route,
+    '_browser_session_refusal(request)' in password_route,
 )
 public_start = main_source.index('_AUTH_PUBLIC_EXACT = ')
 public_list = main_source[public_start : public_start + 400]

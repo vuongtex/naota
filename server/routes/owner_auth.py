@@ -6,12 +6,12 @@ Three things live here:
   every static file so dashboard/freshness.js can tell a new server from an old browser;
 - `/stop`, which ends the running chat turn of one web chat;
 - the single owner account: `/auth/status`, the first account (`/auth/setup`), sign-in with
-  its brute-force brake (`/auth/login`), and the Security tab (`/auth/security`,
-  `/auth/sessions/revoke`).
+  its brute-force brake (`/auth/login`), the account changes that follow it (2FA under
+  `/auth/2fa/*`, `/auth/password`, API tokens, `/auth/logout`, `/auth/disable`), and the
+  Security tab (`/auth/security`, `/auth/sessions/revoke`).
 
-The 2FA routes, the password change, API tokens, logout and `/auth/disable` stay in main.py
-for now, between the two routers of this module. main.py calls `register` and
-`register_security` at the exact spots of the old blocks, so the route order is unchanged.
+main.py calls `register` and `register_security` at the exact spots of the old blocks, so the
+route order is unchanged.
 
 Whatever belongs to main.py comes in through `OwnerAuthDeps`, each field a lambda over the
 name in main, so a test that swaps `main.<name>` reaches this code too."""
@@ -37,6 +37,7 @@ import static_bundle
 import tien_trinh_nen
 import tinh_gon
 import totp
+import webpush
 
 app = APIRouter()
 security_app = APIRouter()
@@ -56,8 +57,13 @@ class OwnerAuthDeps(NamedTuple):
     web_chat_prefix: Callable[[], str]
     on_this_machine: Callable[[Request], bool]
     login_max_fails: Callable[[], int]
-    # main._doi_phien_that(request): None for a real browser session, else the refusal.
+    # The browser-session check now lives here (_browser_session_refusal); main still hands it
+    # back under this field so its wiring call keeps the same fields.
     browser_session_refusal: Callable[[Request], Any]
+    # main._direct_local_request: a loopback peer that came through no tunnel or proxy.
+    direct_local_request: Callable[[Request], bool]
+    # main._phien_bam: the short hash a push subscription keeps instead of the login token.
+    push_session_hash: Callable[[str], str]
 
 
 _wiring: dict = {}
@@ -451,6 +457,12 @@ def _login_fail(visitor):
     _LOGIN_FAILS[visitor] = [failures, locked_until]
 
 
+async def _failed_try(visitor) -> None:
+    """Count one failed try against this address, then wait: online guessing gets slow."""
+    _login_fail(visitor)
+    await asyncio.sleep(0.5)   # makes guessing online slow
+
+
 def _check_second_factor(settings, code: str):
     """"totp" for a good 6-digit code, "recovery" for a good recovery code, None otherwise."""
     used = cfgmod.totp_last_step(settings)
@@ -480,8 +492,7 @@ async def _refuse_password(request, settings, username, visitor, name_ok):
     """Log and slow down a wrong name or password, then build the 401."""
     _sec(request, 'login_fail', user=username,
          detail='wrong password' if name_ok else 'unknown username')
-    _login_fail(visitor)
-    await asyncio.sleep(0.5)   # makes guessing online slow
+    await _failed_try(visitor)
     text = localefmt.chu('Sai tài khoản hoặc mật khẩu.', 'Wrong username or password.')
     # Servers that take the account from the environment (Docker, Hostinger) also reset the
     # login name to NAOTA_ADMIN_USER ("admin" by default), easy to overlook when the account
@@ -511,8 +522,7 @@ async def _second_factor_refusal(request, settings, username, code, visitor, key
     if outcome is not None:
         return None
     _sec(request, 'login_2fa_fail', user=username)
-    _login_fail(visitor)
-    await asyncio.sleep(0.5)
+    await _failed_try(visitor)
     if key_broken:
         return _auth_error(401, _BROKEN_KEY_VI, _BROKEN_KEY_EN, needs_2fa=True)
     return _auth_error(401, 'Mã xác thực không đúng hoặc đã dùng rồi.',
@@ -559,6 +569,344 @@ async def auth_login(request: Request, username: str = Form(...), password: str 
     return _session_cookie(JSONResponse({"ok": True}), token, request, remember=keep)
 
 
+# ---- Changing the account: 2FA, password, API tokens, logout, login off --------------------
+# Every change here wants a browser session and turns an API token away, as /auth/tokens does:
+# a leaked token must not enrol its holder's own 2FA, swap the password or drop the sign-in.
+_TEXTS = {
+    'browser_only': ('Thao tác này phải đăng nhập bằng trình duyệt.',
+                     'This action requires signing in from a browser.'),
+    'mint_token': ('Tạo token phải đăng nhập bằng trình duyệt (không dùng token để tạo token).',
+                   'Creating a token requires signing in from a browser (a token cannot create another token).'),
+    'totp_already_on': ('2FA đang bật rồi - tắt trước nếu muốn đổi.',
+                        '2FA is already on - turn it off first to change it.'),
+    'enrol_expired': ('Phiên bật 2FA đã hết hạn - bấm Bật lại.',
+                      'The 2FA setup session expired - click Enable again.'),
+    'enrol_bad_code': ('Mã không đúng. Kiểm tra giờ trên điện thoại rồi nhập mã đang hiện.',
+                       'Wrong code. Check the time on your phone, then enter the code it shows now.'),
+    'totp_not_on': ('2FA chưa bật.', '2FA is not on.'),
+    'totp_was_off': ('2FA vốn đã tắt', '2FA was already off'),
+    'wrong_password': ('Sai mật khẩu.', 'Wrong password.'),
+    'wrong_code': ('Mã xác thực không đúng.', 'Wrong verification code.'),
+    'no_account': ('Chưa có tài khoản nào - đặt mật khẩu lần đầu đã.',
+                   'No account yet - set the first password first.'),
+    'nothing_to_change': ('Không có gì để đổi.', 'Nothing to change.'),
+    'login_was_off': ('Đăng nhập vốn đã tắt', 'Login was already off'),
+    'reachable_from_outside': (
+        'Không tắt được đăng nhập trên máy mở ra ngoài (VPS, Docker, tunnel). Chỉ tắt được khi mở '
+        'dashboard ngay trên máy cá nhân chạy Naota.',
+        'Login cannot be turned off on a server reachable from outside (VPS, Docker, tunnel). It '
+        'can only be turned off from the personal machine running Naota.'),
+    'code_to_turn_off': ('Nhập mã xác thực 2 lớp (hoặc mã khôi phục) để tắt đăng nhập.',
+                         'Enter your two-factor code (or a recovery code) to turn off login.'),
+}
+
+
+def _refusal(status: int, key: str, **extra):
+    vi, en = _TEXTS[key]
+    return _auth_error(status, vi, en, **extra)
+
+
+def _already(key: str) -> dict:
+    """An answer of "nothing to do": the switch was already in the asked-for position."""
+    return {"ok": True, "note": localefmt.chu(*_TEXTS[key])}
+
+
+def _browser_session_refusal(request: Request, reason: str = 'browser_only'):
+    """The 403 to send when the sign-in gate is on and the caller holds no browser session.
+
+    None means go ahead: either the cookie is a live session, or there is no gate at all (a
+    local install without a password), where a token is never asked for anyway."""
+    cookie = request.cookies.get('naota_session', '')
+    if cfgmod.gate_active() and not cfgmod.valid_session(cookie):
+        return _refusal(403, reason)
+    return None
+
+
+# USER_NAME values that are only the installer's placeholder, not somebody's name.
+_PLACEHOLDER_NAMES = ('bạn', 'ban', 'you', 'user')
+
+
+def _authenticator_label(cfg=None) -> str:
+    """Whose account this is, as an Authenticator app lists it ("NAOTA: <label>").
+
+    The name people give themselves (USER_NAME) beats the login, which is "admin" on most
+    machines and tells nothing apart in a phone holding a dozen 2FA entries."""
+    own_name = (os.getenv('USER_NAME', '') or '').strip()
+    if own_name and own_name.lower() not in _PLACEHOLDER_NAMES:
+        return own_name
+    settings = cfgmod.read_settings() if cfg is None else cfg
+    return (settings.get('auth', {}) or {}).get('username') or 'admin'
+
+
+# A new secret stays in memory until the owner's app proves it with one right code. Saved to
+# settings any earlier, a restart in between would strand a half-enrolled secret there.
+_PENDING_TOTP: dict = {}   # "secret" and "ts" (when it was made)
+_PENDING_TOTP_TTL = 15 * 60
+
+
+def _pending_secret():
+    """The secret still waiting for its first code, or None when there is none or it is stale."""
+    secret = _PENDING_TOTP.get('secret')
+    age = time.time() - float(_PENDING_TOTP.get('ts') or 0)
+    return secret if secret and age <= _PENDING_TOTP_TTL else None
+
+
+def _hold_new_secret() -> str:
+    """Make a secret and keep it as the pending one, dropping whatever was pending before."""
+    _PENDING_TOTP.clear()
+    _PENDING_TOTP.update(secret=totp.sinh_secret(), ts=time.time())
+    return _PENDING_TOTP['secret']
+
+
+def _second_factor_matches(settings, typed: str) -> bool:
+    """A fresh 6-digit code, or else a recovery code (which this spends)."""
+    secret, used = cfgmod.totp_secret(settings), cfgmod.totp_last_step(settings)
+    if totp.kiem(secret, typed, buoc_da_dung=used) is not None:
+        return True
+    return bool(cfgmod.totp_dung_ma_khoi_phuc(typed))
+
+
+@app.post("/auth/2fa/start")
+async def auth_2fa_start(request: Request):
+    """Make a fresh (not yet active) secret and its QR code; calling again discards the previous one."""
+    if (refusal := _browser_session_refusal(request)) is not None:
+        return refusal
+    settings = cfgmod.read_settings()
+    if cfgmod.totp_enabled(settings):
+        return _refusal(400, 'totp_already_on')
+    secret = _hold_new_secret()
+    workspace = settings.get('workspace_name') or 'NAOTA'
+    uri = totp.otpauth_uri(secret, _authenticator_label(settings), workspace)
+    return {"ok": True, "secret": secret, "uri": uri, "qr_svg": totp.qr_svg(uri)}
+
+
+@app.post("/auth/2fa/enable")
+async def auth_2fa_enable(request: Request, code: str = Form(...)):
+    """Switch 2FA on once a correct code proves the app works. The recovery codes are returned this one time."""
+    if (refusal := _browser_session_refusal(request)) is not None:
+        return refusal
+    secret = _pending_secret()
+    if secret is None:
+        return _refusal(400, 'enrol_expired')
+    step = totp.kiem(secret, code)
+    if step is None:
+        return _refusal(400, 'enrol_bad_code')
+    spare_codes = totp.sinh_ma_khoi_phuc()
+    cfgmod.totp_set(secret=secret, enabled=True, recovery=spare_codes, last_step=step)
+    _PENDING_TOTP.clear()
+    _sec(request, '2fa_enabled')
+    return {"ok": True, "recovery": spare_codes}
+
+
+@app.post("/auth/2fa/disable")
+async def auth_2fa_disable(request: Request, password: str = Form(...), code: str = Form("")):
+    """Turn 2FA off, which takes the password AND a correct code (or a recovery code).
+
+    Both, because this lowers security: whoever borrows a machine with the dashboard open must not drop the second
+    layer with one click.
+    """
+    if (refusal := _browser_session_refusal(request)) is not None:
+        return refusal
+    settings = cfgmod.read_settings()
+    if not cfgmod.totp_enabled(settings):
+        return _already('totp_was_off')
+    if not cfgmod.verify_password(password, settings):
+        return _refusal(401, 'wrong_password')
+    if not _second_factor_matches(settings, (code or '').strip()):
+        return _refusal(401, 'wrong_code')
+    cfgmod.totp_tat()
+    _sec(request, '2fa_disabled')
+    return {"ok": True}
+
+
+@app.post("/auth/2fa/recovery")
+async def auth_2fa_recovery(request: Request, password: str = Form(...)):
+    """Issue a new set of recovery codes; the old set stops working at once (for a lost sheet of paper)."""
+    if (refusal := _browser_session_refusal(request)) is not None:
+        return refusal
+    settings = cfgmod.read_settings()
+    if not cfgmod.totp_enabled(settings):
+        return _refusal(400, 'totp_not_on')
+    if not cfgmod.verify_password(password, settings):
+        return _refusal(401, 'wrong_password')
+    spare_codes = totp.sinh_ma_khoi_phuc()
+    cfgmod.totp_set(secret=None, recovery=spare_codes)
+    _sec(request, '2fa_recovery_regenerated')
+    return {"ok": True, "recovery": spare_codes}
+
+
+def _reissue_session(request, resp):
+    """Give this device a new session on `resp` and sign every other session out.
+
+    Without it, the session a password change was meant to throw out would last its 30 days.
+    The new session keeps this device's "Keep me signed in" choice, so a borrowed device does
+    not come away with a month of access."""
+    remember = cfgmod.session_remembered(request.cookies.get('naota_session', ''))
+    where, browser = security_log.request_meta(request)
+    token = cfgmod.new_session(where, browser, remember=remember)
+    cfgmod.clear_sessions(keep=token)   # every session but the one just made
+    return _session_cookie(resp, token, request, remember=remember)
+
+
+@app.post("/auth/password")
+async def auth_password(request: Request, current_password: str = Form(""),
+                        password: str = Form(""), username: str = Form("")):
+    """Change the password and/or login name of the existing account.
+
+    Not /auth/setup: that public route creates the first admin and must refuse once an account exists, or anyone
+    finding the URL first could take the machine. The dashboard once posted password changes there, got that
+    refusal, and Save silently did nothing.
+
+    The current password is required even when signed in, as on /auth/2fa/disable: a borrowed session must not turn
+    into "change the password and lock the owner out". An empty `password` changes only the login name, which is
+    still a credential, so the current password is required for that too.
+    """
+    if (refusal := _browser_session_refusal(request)) is not None:
+        return refusal
+    settings = cfgmod.read_settings()
+    if not cfgmod.auth_enabled(settings):
+        return _refusal(400, 'no_account')
+    if not cfgmod.verify_password(current_password, settings):
+        await asyncio.sleep(0.5)   # the same brake as a wrong sign-in
+        return _wrong_current_password()
+    new_name = (username or '').strip()
+    new_password = cfgmod.clean_password(password)
+    if new_password and len(new_password) < 8:
+        return _password_too_short()
+    if not (new_name or new_password):
+        return _refusal(400, 'nothing_to_change')
+    # Change single keys: the same object carries the 2FA block, and writing a fresh one would
+    # switch 2FA off silently at the moment the owner changes the password.
+    account = dict(settings.get('auth') or {})
+    previous_name = str(account.get('username') or '')
+    if new_name:
+        account['username'] = new_name
+    if new_password:
+        account['password_hash'], account['salt'] = cfgmod.hash_password(new_password)
+    settings['auth'] = account
+    cfgmod.write_settings(settings)
+    if new_name and new_name != previous_name:
+        _sec(request, 'username_changed', user=new_name, detail=f'from {previous_name}')
+    body = {"ok": True, "username": account.get('username', '')}
+    if not new_password:
+        return body
+    _sec(request, 'password_changed', user=body['username'])
+    return _reissue_session(request, JSONResponse(body))
+
+
+@app.get("/auth/tokens")
+async def auth_tokens_list():
+    """The API tokens on file, without their hashes; no route ever returns a raw token again."""
+    return {"tokens": cfgmod.list_api_tokens()}
+
+
+@app.post("/auth/tokens")
+async def auth_tokens_create(request: Request, name: str = Form(""), scope: str = Form("full")):
+    """Create a token and return the raw value this one time.
+
+    Only a browser session may do it, never a token: otherwise a leaked token could mint itself permanent
+    successors and revoking it would achieve nothing.
+    """
+    if (refusal := _browser_session_refusal(request, 'mint_token')) is not None:
+        return refusal
+    made = cfgmod.create_api_token(name, scope)
+    label, scope_given, prefix = (made.get(key, '') for key in ('name', 'scope', 'prefix'))
+    _sec(request, 'token_created', detail=f'{label} ({scope_given}, {prefix})')
+    return {"ok": True, **made}
+
+
+@app.post("/auth/tokens/revoke")
+async def auth_tokens_revoke(request: Request, id: str = Form(...)):
+    """Revoke a token. A token may revoke itself, so a lost device's credential can be cut off even without a
+    browser at hand."""
+    gone = cfgmod.revoke_api_token(id)
+    if gone:
+        _sec(request, 'token_revoked', detail=str(id)[:40])
+    return {"ok": gone}
+
+
+def _forget_push_devices(token: str) -> None:
+    """Devices subscribed under this login get no more of the account's push notices."""
+    try:
+        webpush.huy_theo_phien(_main().push_session_hash(token))
+    except Exception as exc:  # noqa: BLE001
+        print(f'[webpush] logout cleanup: {type(exc).__name__}: {exc}', file=sys.stderr)
+
+
+@app.post("/auth/logout")
+async def auth_logout(request: Request):
+    token = request.cookies.get('naota_session', '')
+    _forget_push_devices(token)
+    if token and cfgmod.valid_session(token):
+        _sec(request, 'logout')
+    cfgmod.drop_session(token)
+    answer = JSONResponse({"ok": True})
+    answer.delete_cookie('naota_session', path='/')
+    return answer
+
+
+async def _turn_off_code_refusal(settings, code: str, visitor):
+    """With 2FA on (or its key broken), None for a right code, else the 401 asking for one.
+
+    An empty box is not a failed try: the dashboard asks for the code only after this answer."""
+    typed = (code or '').strip()
+    if typed:
+        if _check_second_factor(settings, typed) is not None:
+            return None
+        await _failed_try(visitor)
+    return _refusal(401, 'code_to_turn_off', needs_2fa=True)
+
+
+def _wipe_account(settings) -> None:
+    """Save `settings` with the login cleared but the 2FA block kept for the next password."""
+    account = {key: value for key, value in (settings.get('auth') or {}).items()
+               if key != 'env_applied'}
+    account.update(dict.fromkeys(('username', 'password_hash', 'salt'), ''))
+    settings['auth'] = account
+    # The one save allowed to clear the account (config._keep_owner_account turns down all the
+    # others), because the owner asked for it; the next account form counts as a first one
+    # again (config.owner_known).
+    cfgmod.write_settings(settings, clear_account=True)
+    cfgmod.release_owner()
+    cfgmod.clear_sessions()
+
+
+@app.post("/auth/disable")
+async def auth_disable(request: Request, password: str = Form(""), code: str = Form("")):
+    """Remove the sign-in requirement by clearing the password (security report C2).
+
+    This used to need no password, accept an API token and wipe 2FA as well, so one click on a borrowed session or a
+    leaked token opened the dashboard and its Terminal to anyone who could reach it, and 2FA was gone for good. Now:
+    - only a browser session, never an API token (as for /auth/2fa/*);
+    - only on a local machine reached directly: on a public bind (require_login) or through a tunnel/proxy it would
+      expose the dashboard to the Internet or reopen /auth/setup to anyone;
+    - the current password, plus a valid code or recovery code when 2FA is on;
+    - the 2FA block is KEPT and applies again as soon as a password is set.
+    """
+    if (refusal := _browser_session_refusal(request)) is not None:
+        return refusal
+    if cfgmod.require_login() or not _main().direct_local_request(request):
+        return _refusal(403, 'reachable_from_outside')
+    visitor = security_log.client_ip(request) or '?'
+    if _login_locked(visitor):
+        return _too_many_attempts()
+    settings = cfgmod.read_settings()
+    if not cfgmod.auth_enabled(settings):
+        return _already('login_was_off')
+    if not cfgmod.verify_password(password, settings):
+        await _failed_try(visitor)
+        return _wrong_current_password()
+    if cfgmod.totp_enabled(settings) or cfgmod.totp_hong(settings):
+        if (refusal := await _turn_off_code_refusal(settings, code, visitor)) is not None:
+            return refusal
+        # Checking the code saved its step or spent a recovery code, so read the file again.
+        settings = cfgmod.read_settings()
+    _LOGIN_FAILS.pop(visitor, None)
+    _wipe_account(settings)
+    _sec(request, 'login_disabled')
+    return {"ok": True}
+
+
 # ---- Security tab of the Account page ----------------------------------------------------------
 # Browser session only, as for /auth/2fa/*: a leaked API token must not list the owner's
 # devices or sign them out.
@@ -575,7 +923,7 @@ def _failures_last_week(events) -> int:
 @security_app.get("/auth/security")
 async def auth_security(request: Request, limit: int = 100):
     """All the Security tab shows: account state, signed-in devices and the security log."""
-    if (refusal := _main().browser_session_refusal(request)) is not None:
+    if (refusal := _browser_session_refusal(request)) is not None:
         return refusal
     cfg = cfgmod.read_settings()
     wanted = max(1, min(int(limit or 100), 500))
@@ -607,7 +955,7 @@ async def auth_security(request: Request, limit: int = 100):
 async def auth_sessions_revoke(request: Request, id: str = Form(''), others: str = Form('')):
     """Sign out one device (`id` from /auth/security) or, with `others=1`, every device except this one. No
     password: ending sessions only removes access, it never grants any."""
-    if (refusal := _main().browser_session_refusal(request)) is not None:
+    if (refusal := _browser_session_refusal(request)) is not None:
         return refusal
     current = request.cookies.get('naota_session', '')
     if others:
@@ -627,11 +975,11 @@ async def auth_sessions_revoke(request: Request, id: str = Form(''), others: str
 
 
 def register(fastapi_app, deps: OwnerAuthDeps) -> None:
-    """Mount the page, /stop and the sign-in routes (the first auth block)."""
+    """Mount the page, /stop, sign-in and the account routes (the first auth block)."""
     _wiring['deps'] = deps
     fastapi_app.include_router(app)
 
 
 def register_security(fastapi_app) -> None:
-    """Mount the Security tab routes, after the auth routes that stay in main.py."""
+    """Mount the Security tab routes, at the spot main.py kept for them."""
     fastapi_app.include_router(security_app)

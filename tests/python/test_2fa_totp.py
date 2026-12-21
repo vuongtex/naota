@@ -352,11 +352,11 @@ check(
 # would let its holder attach their own 2FA and lock the owner out.
 main_source = main_family_source()
 tfa_block = main_source[
-    main_source.index('def _doi_phien_that(') : main_source.index('@app.post("/auth/2fa/recovery")')
+    main_source.index('def _browser_session_refusal(') : main_source.index('@app.post("/auth/2fa/recovery")')
 ]
 check(
     'CANARY: mọi endpoint 2FA đều đòi session trình duyệt',
-    tfa_block.count('_doi_phien_that(request)') == 3 and 'valid_session' in tfa_block,
+    tfa_block.count('_browser_session_refusal(request)') == 3 and 'valid_session' in tfa_block,
 )
 public_start = main_source.index('_AUTH_PUBLIC_EXACT = ')
 check(
