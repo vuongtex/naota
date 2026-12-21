@@ -132,176 +132,226 @@ Filename: "{sys}\wscript.exe"; Parameters: "//nologo ""{code:CodeDir}\open-naota
 Type: files; Name: "{app}\install.log"
 
 [Code]
+// Everything below drives the hidden bootstrap run and the uninstall clean-up.
+
 const
-  WM_VSCROLL = $0115;
-  SB_BOTTOM = 7;
+  // Win32 message and flag that scroll an edit box to its last line.
+  ScrollMsg = $0115;
+  ToBottom = 7;
 
 var
-  BootOk: Boolean;          { True once bootstrap.ps1 ended with exit code 0 }
-  BootMemo: TNewMemo;       { the box on the Installing page that shows the bootstrap output }
-  BootLogFile: String;      { those same lines on disk, in install.log inside the app folder }
-  BootLastError: String;    { text of the latest "[LOI] ..." line, for the failure message }
+  BootMemo: TNewMemo;
+  BootLogFile, BootLastError, CodeHome: String;
+  BootPassed: Boolean;
 
-{ The clone with the code and the user's brain. bootstrap.ps1 defaults -Dir to the same folder. }
-function CodeDir(Param: String): String;
+// Folder of the git clone (program plus the user's brain). bootstrap.ps1 picks the
+// same folder when -Dir is left out, and [Icons] point into it.
+function CodeDir(Unused: String): String;
 begin
-  Result := ExpandConstant('{%USERPROFILE}') + '\Naota';
+  if CodeHome = '' then
+    CodeHome := ExpandConstant('{%USERPROFILE}') + '\Naota';
+  Result := CodeHome;
 end;
 
-{ Check: of the "Open NAOTA now" box on the last page. }
+// The Check: of the "open now" box on the finish page.
 function BootstrapOk: Boolean;
 begin
-  Result := BootOk;
+  Result := BootPassed;
 end;
 
 function PowerShellExe: String;
 begin
-  Result := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Result := AddBackslash(ExpandConstant('{sys}')) + 'WindowsPowerShell\v1.0\powershell.exe';
 end;
 
-{ Build the output box below the progress bar, filling the empty lower half of the
-  Installing page. It stays hidden while Setup copies its own files. }
+// Command line that makes Windows PowerShell run one script file.
+function PsFile(const Script: String): String;
+begin
+  Result := Format('-NoProfile -ExecutionPolicy Bypass -File "%s"', [Script]);
+end;
+
+// A read-only box under the progress bar that fills the rest of the Installing page.
+// It only appears once the bootstrap starts.
 procedure InitializeWizard;
 var
-  Gauge: TNewProgressBar;
+  Bar: TNewProgressBar;
 begin
-  Gauge := WizardForm.ProgressGauge;
-  BootMemo := TNewMemo.Create(WizardForm);
+  Bar := WizardForm.ProgressGauge;
+  BootMemo := TNewMemo.Create(WizardForm.InstallingPage);
   BootMemo.Parent := WizardForm.InstallingPage;
-  BootMemo.Left := Gauge.Left;
-  BootMemo.Top := Gauge.Top + Gauge.Height + ScaleY(12);
-  BootMemo.Width := Gauge.Width;
-  BootMemo.Height := WizardForm.InnerNotebook.Height - BootMemo.Top;
-  BootMemo.Anchors := [akLeft, akTop, akRight, akBottom];
-  BootMemo.ScrollBars := ssVertical;
-  BootMemo.WordWrap := True;
-  BootMemo.ReadOnly := True;
-  BootMemo.Font.Name := 'Consolas';
-  BootMemo.Visible := False;
+  with BootMemo do
+  begin
+    SetBounds(Bar.Left, Bar.Top + Bar.Height + ScaleY(12), Bar.Width, 0);
+    Height := WizardForm.InnerNotebook.Height - Top;
+    Anchors := [akLeft, akTop, akRight, akBottom];
+    ReadOnly := True;
+    WordWrap := True;
+    ScrollBars := ssVertical;
+    Font.Name := 'Consolas';
+    Visible := False;
+  end;
 end;
 
-{ Each step of bootstrap.ps1 and install.ps1 starts with a marker such as "[A] ..." or
-  "[1] ...". Map the marker to the caption in the person's language ('' when the line is not a
-  step); the raw line still goes into the box. }
+// Steps printed by bootstrap.ps1 and install.ps1 open with a marker like "[A]" or "[1]".
+// The marker picks the status text in the person's language; any other line gives ''.
 function StepCaption(const U: String): String;
 var
   Key: String;
 begin
   Key := '';
-  if Pos('[A]', U) = 1 then Key := 'StepGit'
-  else if Pos('[B]', U) = 1 then Key := 'StepClone'
-  else if Pos('[1]', U) = 1 then Key := 'StepPython'
-  else if Pos('[2]', U) = 1 then Key := 'StepLibs'
-  else if Pos('[3]', U) = 1 then Key := 'StepBrains'
-  else if (Pos('[4]', U) = 1) or (Pos('[5]', U) = 1) then Key := 'StepFinish';
+  if Pos('[A]', U) = 1 then Key := 'Git';
+  if Pos('[B]', U) = 1 then Key := 'Clone';
+  if Pos('[1]', U) = 1 then Key := 'Python';
+  if Pos('[2]', U) = 1 then Key := 'Libs';
+  if Pos('[3]', U) = 1 then Key := 'Brains';
+  if (Pos('[4]', U) = 1) or (Pos('[5]', U) = 1) then Key := 'Finish';
   if Key = '' then
     Result := ''
   else
-    Result := CustomMessage(Key);
+    Result := CustomMessage('Step' + Key);
 end;
 
-{ Add one line to install.log. }
-procedure AppendBootLog(const T: String);
-var
-  One: TArrayOfString;
+// Drop trailing blanks and a byte order mark that sometimes leads a line.
+function CleanLine(const S: String): String;
 begin
-  SetArrayLength(One, 1);
-  One[0] := T;
-  SaveStringsToUTF8File(BootLogFile, One, True);
+  Result := TrimRight(S);
+  if Length(Result) > 0 then
+    if Ord(Result[1]) = $FEFF then
+      Result := Copy(Result, 2, Length(Result) - 1);
 end;
 
-{ ExecAndLogOutput calls this for each line the hidden bootstrap prints. }
+// install.log in the app folder gets every line, blank ones too.
+procedure AppendBootLog(const Line: String);
+var
+  Rows: TArrayOfString;
+begin
+  SetArrayLength(Rows, 1);
+  Rows[0] := Line;
+  SaveStringsToUTF8File(BootLogFile, Rows, True);
+end;
+
+// A non-blank line goes into the box, scrolls it, and updates the labels above the bar.
+procedure ShowBootLine(const Raw, Shown: String);
+var
+  StepText: String;
+begin
+  BootMemo.Lines.Add(Raw);
+  SendMessage(BootMemo.Handle, ScrollMsg, ToBottom, 0);
+  if Copy(Shown, 1, 5) = '[LOI]' then
+    BootLastError := Trim(Copy(Shown, 6, Length(Shown)));
+  StepText := StepCaption(Shown);
+  with WizardForm do
+  begin
+    if StepText <> '' then
+      StatusLabel.Caption := StepText;
+    FilenameLabel.Caption := Shown;
+  end;
+end;
+
+// Handed to ExecAndLogOutput: runs once per line the hidden bootstrap prints.
 procedure BootLine(const S: String; const Error, FirstLine: Boolean);
 var
-  T, U, Cap: String;
+  Raw: String;
 begin
-  T := TrimRight(S);
-  { A stray byte order mark at the start of a line is dropped. }
-  if (Length(T) > 0) and (Ord(T[1]) = $FEFF) then
-    Delete(T, 1, 1);
-  AppendBootLog(T);
-  U := Trim(T);
-  if U = '' then
-    Exit;
-  BootMemo.Lines.Add(T);
-  SendMessage(BootMemo.Handle, WM_VSCROLL, SB_BOTTOM, 0);
-  if Pos('[LOI]', U) = 1 then
-    BootLastError := Trim(Copy(U, 6, Length(U)));
-  Cap := StepCaption(U);
-  if Cap <> '' then
-    WizardForm.StatusLabel.Caption := Cap;
-  WizardForm.FilenameLabel.Caption := U;
+  Raw := CleanLine(S);
+  AppendBootLog(Raw);
+  if Trim(Raw) <> '' then
+    ShowBootLine(Raw, Trim(Raw));
+end;
+
+// Start a fresh install.log and swap the Installing page over to the bootstrap view.
+procedure StartBootPage;
+begin
+  BootLogFile := AddBackslash(ExpandConstant('{app}')) + 'install.log';
+  if FileExists(BootLogFile) then
+    DeleteFile(BootLogFile);
+  BootMemo.Lines.Clear;
+  BootMemo.Visible := True;
+end;
+
+// What the failure box quotes: the last "[LOI]" text, or a general sentence when none came.
+function LastErrorText: String;
+begin
+  if BootLastError <> '' then
+    Result := BootLastError
+  else
+    Result := CustomMessage('BootstrapNoDetail');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   rc: Integer;
   args, why: String;
-  ran: Boolean;
 begin
   if CurStep <> ssPostInstall then
     Exit;
-  BootLogFile := ExpandConstant('{app}\install.log');
-  DeleteFile(BootLogFile);
-  BootLastError := '';
-  WizardForm.StatusLabel.Caption := CustomMessage('Bootstrapping');
-  WizardForm.FilenameLabel.Caption := '';
-  { Setup has copied its own files, so a normal bar would sit at 100% for minutes. A
-    marquee bar shows that work goes on. }
-  WizardForm.ProgressGauge.Style := npbstMarquee;
-  BootMemo.Lines.Clear;
-  BootMemo.Visible := True;
-  { -NoPause, because nobody can press Enter in a console that is not shown. }
-  args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\bootstrap.ps1') +
-          '" -Dir "' + CodeDir('') + '" -NoPause';
-  rc := -1;
-  try
-    ran := ExecAndLogOutput(PowerShellExe, args, '', SW_SHOWNORMAL, ewWaitUntilTerminated, rc, @BootLine);
-  except
-    { Capturing the output failed (very rare). Run it in a window of its own instead, the way
-      it used to be, so the install still takes place. }
-    Log(GetExceptionMessage);
-    ran := Exec(PowerShellExe, args + ' -LogFile "' + BootLogFile + '"', '', SW_SHOW, ewWaitUntilTerminated, rc);
+  StartBootPage;
+  // Nobody can answer a prompt in a console that is never shown, hence -NoPause.
+  args := PsFile(ExpandConstant('{app}\bootstrap.ps1')) + ' -Dir "' + CodeDir('') + '" -NoPause';
+  with WizardForm do
+  begin
+    StatusLabel.Caption := CustomMessage('Bootstrapping');
+    FilenameLabel.Caption := '';
+    // Setup's own files are already copied; a moving bar shows the work is not stuck.
+    ProgressGauge.Style := npbstMarquee;
   end;
-  BootOk := ran and (rc = 0);
-  WizardForm.ProgressGauge.Style := npbstNormal;
-  WizardForm.FilenameLabel.Caption := '';
-  if BootOk then
-    Exit;
-  why := BootLastError;
-  if why = '' then
-    why := CustomMessage('BootstrapNoDetail');
-  SuppressibleMsgBox(FmtMessage(CustomMessage('BootstrapFailed'), [why, BootLogFile]), mbError, MB_OK, IDOK);
+  try
+    BootPassed := ExecAndLogOutput(PowerShellExe, args, '', SW_SHOWNORMAL, ewWaitUntilTerminated, rc, @BootLine) and (rc = 0);
+  except
+    // Reading the output could not be set up. Fall back to a visible console window
+    // that writes its own log, so the install still runs.
+    Log('Reading the bootstrap output failed: ' + GetExceptionMessage);
+    BootPassed := Exec(PowerShellExe, args + ' -LogFile "' + BootLogFile + '"', '', SW_SHOW, ewWaitUntilTerminated, rc) and (rc = 0);
+  end;
+  with WizardForm do
+  begin
+    ProgressGauge.Style := npbstNormal;
+    FilenameLabel.Caption := '';
+  end;
+  if not BootPassed then
+  begin
+    why := LastErrorText;
+    SuppressibleMsgBox(FmtMessage(CustomMessage('BootstrapFailed'), [why, BootLogFile]), mbError, MB_OK, IDOK);
+  end;
 end;
 
-{ After a failed bootstrap the last page must not claim that Setup finished installing. }
+// When the bootstrap failed, the finish page must not say the install is complete.
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if (CurPageID <> wpFinished) or BootOk then
-    Exit;
-  WizardForm.FinishedHeadingLabel.Caption := CustomMessage('NotFinishedTitle');
-  WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('NotFinishedText'), [BootLogFile]);
+  if (CurPageID = wpFinished) and not BootPassed then
+    with WizardForm do
+    begin
+      FinishedHeadingLabel.Caption := CustomMessage('NotFinishedTitle');
+      FinishedLabel.Caption := FmtMessage(CustomMessage('NotFinishedText'), [BootLogFile]);
+    end;
+end;
+
+// Run a program with no window and wait for it; its exit code does not matter here.
+procedure RunQuiet(const Exe, Params: String);
+var
+  Code: Integer;
+begin
+  Exec(Exe, Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  rc: Integer;
-  stopScript: String;
+  Stopper: String;
 begin
   case CurUninstallStep of
-    usUninstall:
-      begin
-        stopScript := CodeDir('') + '\stop-naota.ps1';
-        if FileExists(stopScript) then
-          Exec(PowerShellExe, '-NoProfile -ExecutionPolicy Bypass -File "' + stopScript + '"', '', SW_HIDE, ewWaitUntilTerminated, rc);
-        { The Run entry that install.ps1 and the dashboard switch write (_AUTOSTART_NAME on the server side). }
-        RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Naota');
-        { The watchdog task (TASK_NAME in server/windows_watchdog.py). If it stayed, it would call a
-          script that disappears with the folder, and Windows would say "Can not find script file"
-          every minute. }
-        Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "Naota Watchdog" /F', '', SW_HIDE, ewWaitUntilTerminated, rc);
-      end;
     usPostUninstall:
       SuppressibleMsgBox(FmtMessage(CustomMessage('DataKept'), [CodeDir('')]), mbInformation, MB_OK, IDOK);
+    usUninstall:
+      begin
+        Stopper := CodeDir('') + '\stop-naota.ps1';
+        if FileExists(Stopper) then
+          RunQuiet(PowerShellExe, PsFile(Stopper));
+        // Startup entry written by install.ps1 and by the dashboard switch (_AUTOSTART_NAME in the server).
+        if not RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Naota') then
+          Log('No Naota entry in the startup list');
+        // Watchdog task (TASK_NAME in server/windows_watchdog.py). Left in place it would keep
+        // calling a script that is gone with the folder, and Windows would complain every minute.
+        RunQuiet(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "Naota Watchdog" /F');
+      end;
   end;
 end;
