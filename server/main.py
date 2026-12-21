@@ -10200,222 +10200,125 @@ async def execute_workflow_resume(brain, slug, task_id, node_id, code, tools=Non
 
 
 # ============================================================
-# SELF-IMPROVING LOOPS (Beta): discovery and scheduling, limited to vault file work
+# SELF-IMPROVING LOOPS (Beta): their scheduling, self-learning and the background schedulers
 # ============================================================
-# A loop may only use the file tools below, so it can never call an MCP that places orders or spends money.
-SAFE_FILE_TOOLS = ["Read", "Write", "Edit", "Glob", "Grep", "LS"]
-READONLY_TOOLS = ["Read", "Glob", "Grep", "LS"]
+# The helpers background work uses to reach the owner (inbox, bell, the asking web chat, Telegram,
+# Zalo, security notices) and the file tools a loop may use now live in improvement_loops.py. main
+# keeps the session store, the chat runtime and the bots and lends them as lambdas, so a test that
+# swaps main.<name> (`_gui_qua_kenh`, `_notify_owner`, `get_store`...) still reaches the moved code.
+import improvement_loops  # noqa: E402
 
-# The loops live in self_improve.py: any number of loops, one file each under
-# <vault>/Naota/loops/<slug>.md, state in <vault>/Naota/loop-state.json, run one at a time under a
-# single lock. Its router serves /loops/* and the legacy /loop/*; main.py only injects helpers
-# and keeps thin shims for older code.
-import self_improve
-
-
-_SECURITY_ALERT_TEXT = {
-    "login_new_network": ("Đăng nhập Naota từ một mạng mới", "Naota sign-in from a new network"),
-    "login_recovery_code": ("Có người đăng nhập Naota bằng MÃ KHÔI PHỤC 2FA",
-                            "Someone signed in to Naota with a 2FA RECOVERY CODE"),
-    "setup": ("Tài khoản quản trị Naota vừa được tạo", "The Naota admin account was just created"),
-    "username_changed": ("Tên đăng nhập Naota vừa bị đổi", "The Naota username was just changed"),
-    "password_changed": ("Mật khẩu Naota vừa bị đổi", "The Naota password was just changed"),
-    "2fa_enabled": ("Xác thực 2 lớp vừa được BẬT", "Two-factor authentication was just turned ON"),
-    "2fa_disabled": ("Xác thực 2 lớp vừa bị TẮT", "Two-factor authentication was just turned OFF"),
-    "2fa_recovery_regenerated": ("Bộ mã khôi phục 2FA vừa được tạo lại",
-                                 "The 2FA recovery codes were just regenerated"),
-    "token_created": ("Một token API mới vừa được tạo", "A new API token was just created"),
-    "login_disabled": ("Yêu cầu đăng nhập vừa bị tắt", "The login requirement was just turned off"),
-    "env_account_created": ("Tài khoản admin được tạo từ biến môi trường",
-                            "Admin account created from the environment"),
-    "env_account_reset": ("Tài khoản admin được đặt lại từ biến môi trường (Redeploy)",
-                          "Admin account reset from the environment (redeploy)"),
-    "env_2fa_reset": ("2FA được gỡ bằng NAOTA_RESET_2FA", "2FA removed with NAOTA_RESET_2FA"),
-    "auth_changed_outside": (
-        "CẢNH BÁO: file cài đặt bị sửa tài khoản từ BÊN NGOÀI Naota. Mọi phiên đã bị đăng xuất.",
-        "WARNING: the account in the settings file was changed OUTSIDE Naota. Every session was signed out."),
-    "setup_blocked": (
-        "CẢNH BÁO: có người thử tạo tài khoản mới khi mật khẩu của chủ đang bị mất. Naota đã chặn.",
-        "WARNING: someone tried to create a new account while the owner's password was missing. Naota refused."),
-    "account_clear_blocked": (
-        "CẢNH BÁO: một lần lưu cài đặt định xoá mật khẩu của chủ. Naota đã giữ lại mật khẩu.",
-        "WARNING: a settings save tried to erase the owner's password. Naota kept the password."),
-    "github_connected": ("GitHub vừa được kết nối vào Naota", "GitHub was just connected to Naota"),
-    "github_changed": ("Tài khoản GitHub của Naota vừa bị đổi sang tài khoản khác",
-                       "The GitHub account of Naota was just switched to another account"),
-    "github_disconnected": ("GitHub vừa bị ngắt khỏi Naota", "GitHub was just disconnected from Naota"),
-}
+improvement_loops.configure(improvement_loops.NoticeDeps(
+    session_store=lambda: get_store(),
+    chat_runtime=lambda: _CHAT_RUNTIME,
+    partner_muted=lambda row: _partner_muted(row),
+    hub_enabled=lambda: _hub_enabled(),
+    push_chat_answer=lambda sid, text: _push_chat_answer(sid, text),
+    live_sessions=lambda: _phien_con_hieu_luc(),
+    brain_key=lambda brain: _brain_key(brain),
+    same_brain=lambda one, other: _cung_brain(one, other),
+    agents_index=lambda *a, **k: agents_index(*a, **k),
+    workflows_index=lambda brain: workflows_index(brain),
+    push_to_chat=lambda *a, **k: push_to_chat(*a, **k),
+    web_chat_post=lambda *a, **k: _send_to_web_chat(*a, **k),
+    notify_owner=lambda *a, **k: _notify_owner(*a, **k),
+    file_inbox=lambda *a, **k: _bo_vao_hom_thu(*a, **k),
+    deliver=lambda *a, **k: _gui_qua_kenh(*a, **k),
+    zalo_send=lambda *a, **k: _zalo_send_to(*a, **k),
+))
+# Old names, read as main.<name> by tests and by the chat, Telegram and team code below.
+from improvement_loops import (  # noqa: E402,F401
+    READONLY_TOOLS, SAFE_FILE_TOOLS, WEB_CHAT_PREFIX, _owner_zalo_target,
+    ORIGIN_REPORT_CAP as TRAN_BAO_KHUNG_GOC, PENDING_PUSHES as _PUSH_TASKS,
+    action_level as _act_level, alert_owner_telegram as _alert_owner_telegram,
+    fit_telegram as _cat_cho_tg, goal_card_parts as _resonance_card,
+    is_receipt_block as _is_receipt_block, loop_mcp_patterns as _loop_mcp_allow,
+    loop_notice as _loop_notify,
+    owner_telegram_id as _owner_telegram_id,
+    report_route as _report_route, security_alert_text as _security_alert_text,
+    telegram_send_to as _tg_send_to, zalo_send_to as _zalo_send_to,
+)
 
 
-def _security_alert_text(ev: dict) -> str:
-    """The owner's notice for one security event: what happened, from where, and what to do if it
-    was not them."""
-    code = ev.get("event", "")
-    vi_text, en_text = _SECURITY_ALERT_TEXT.get(code, (code, code))
-    lines = [f"[{localefmt.chu('Bảo mật', 'Security')}] {localefmt.chu(vi_text, en_text)}."]
-    stamp = localefmt.format_ts(ev.get("ts") or time.time(), "%d/%m %H:%M")
-    origin = [stamp, ev.get("ip", ""), _ua_short(ev.get("ua", "")), ev.get("detail", "")]
-    context = " · ".join(part for part in origin if part)
-    if context:
-        lines.append(context)
-    lines.append(localefmt.chu(
-        "Không phải anh/chị? Mở Tài khoản > Bảo mật để đăng xuất thiết bị lạ và đổi mật khẩu.",
-        "Not you? Open Account > Security to sign out unknown devices and change the password."))
-    return "\n".join(lines)
+def _with_job_card(options: dict) -> dict:
+    """Keyword arguments of an old main entry point, its `viec` (the job card) renamed for the module."""
+    options["job_card"] = options.pop("viec")
+    return options
 
 
-# (marker, name) pairs, first match wins. Browser markers are matched case-insensitively.
-_UA_BROWSERS = (("edg/", "Edge"), ("opr/", "Opera"), ("zalo", "Zalo"), ("chrome/", "Chrome"),
-                ("firefox/", "Firefox"), ("safari/", "Safari"), ("curl/", "curl"), ("python", "Python"))
-_UA_SYSTEMS = (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
-               ("Mac OS", "macOS"), ("Linux", "Linux"))
+# The three doors keep their old names and their `viec` keyword: Kanban, reminders, webhooks and tests
+# pass viec=..., and callers read these signatures to learn which keywords a sender accepts.
+async def _bo_vao_hom_thu(owner_chat, text, *, kind="answer", label="", source="", quiet=False, brain="",
+                          dedup="", routing="", level="", group="", decision=None, viec=None,
+                          push_if_away=False, title="", summary="", push_body=None, channel=""):
+    return await improvement_loops.file_inbox_entry(**_with_job_card(dict(locals())))
 
 
-def _ua_short(ua: str) -> str:
-    """A readable device name from a user agent, e.g. "Chrome · Windows". Notices only; the full
-    string is what gets logged."""
-    agent = str(ua or "")
-    if not agent:
-        return ""
-    lowered = agent.lower()
-    browser = next((name for marker, name in _UA_BROWSERS if marker in lowered), "")
-    system = next((name for marker, name in _UA_SYSTEMS if marker in agent), "")
-    label = " · ".join(part for part in (browser, system) if part)
-    return label or agent[:40]
+async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="", quiet=False, ngan="",
+                        viec=None, web="", card="", brain="", dedup="", level="", group="", title="",
+                        summary="", in_chat=True, buttons=None) -> tuple:
+    return await improvement_loops.notify_owner(**_with_job_card(dict(locals())))
 
 
-async def _loop_notify(text: str, source: str = "loop", level: str = "important") -> None:
-    """A restricted system notice (a loop paused itself, the AI engine is down).
-
-    It once went to EVERY allowed Telegram id. It concerns the owner only, so it lands in the bell
-    (kind system) and on the owner's own Telegram when known (`_owner_telegram_id`). `source` and
-    `level` place it under Naota Core's rules."""
-    try:
-        await _notify_owner("", text, kind="system", source=source, level=level)
-    except Exception as e:
-        print(f"[loop notify] {e}", file=sys.stderr)
+async def _gui_qua_kenh(owner_chat, text, *, ngan="", viec=None, web="", card="", buttons=None) -> tuple:
+    return await improvement_loops.deliver_to_channel(**_with_job_card(dict(locals())))
 
 
-def _allowed_target(chat_id, allowed) -> tuple:
-    """(target, refusal): the one chat a bot may write to. An empty or unlisted id is refused; it
-    used to fan out to every allowed id."""
-    target = str(chat_id or "").strip()
-    if not target:
-        return "", "Chưa có chat_id đích"
-    if allowed and target not in allowed:
-        return "", "Chat này không nằm trong danh sách được phép"
-    return target, ""
+async def _bao_ve_khung_goc(origin_sid: str, brain, kind: str, slug: str, conv_sid: str, text: str) -> bool:
+    """Old name of improvement_loops.report_back_to_origin, used by the /agent and /workflow runs below."""
+    return await improvement_loops.report_back_to_origin(origin_sid, brain, kind, slug, conv_sid, text)
 
 
-async def _post_bot_message(url, payload, *, cap: int, verbose: bool) -> tuple:
-    """POST one message to a bot API answering {"ok": ...}. Returns (ok, error).
-
-    `cap` limits the API's own description; `verbose` adds the exception text to a send error."""
-    import httpx
-    try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            try:
-                response = await client.post(url, json=payload)
-                reply = response.json() if response.content else {}
-            except Exception as e:
-                return False, (f"{type(e).__name__}: {e}" if verbose else type(e).__name__)[:200]
-            if reply.get("ok"):
-                return True, ""
-            return False, str(reply.get("description") or f"HTTP {response.status_code}")[:cap][:200]
-    except Exception as e:
-        return False, f"{type(e).__name__}: {e}"
-
-
-async def _tg_send_to(chat_id, text) -> tuple:
-    """Send one message to EXACTLY this chat (used by reminders). An empty or unlisted id sends
-    nothing; it used to go to every allowed id. Returns (ok, error).
-
-    A reminder set from Zalo carries a `zalo:` id and is turned over to the Zalo bot here, other
-    prefixed channels to their owner channel. The name stays because it is the single door
-    reminders.py knows."""
-    raw = str(chat_id or "").strip()
-    if raw.startswith(ZALO_CHAT_PREFIX):
-        return await _zalo_send_to(raw[len(ZALO_CHAT_PREFIX):], text)
-    other, other_id = owner_channels.by_prefix(raw)
-    if other:
-        return await other.send_to(other_id, text)
-    tg = cfgmod.read_settings().get("telegram", {})
-    token = tg.get("token")
-    allowed = tg_parse_ids(tg.get("chat_id"))
-    if not (tg.get("enabled") and token):
-        return False, "Bot Telegram chưa bật"
-    target, refusal = _allowed_target(chat_id, allowed)
-    if not target:
-        return False, refusal
-    return await _post_bot_message(f"https://api.telegram.org/bot{token}/sendMessage",
-                                   {"chat_id": target, "text": text}, cap=80, verbose=False)
+async def _send_to_web_chat(sid, text, *, viec=None, web="", card="") -> tuple:
+    # With a job card the chat gets its own `web` version: the card already shows the status and a
+    # button to the Tasks page. A Resonance goal card travels on its own.
+    if card:
+        posted = await push_to_chat(sid, text, card=card)
+    else:
+        posted = await push_to_chat(sid, (web or text) if viec else text, viec=viec)
+    return (True, "") if posted else (False, "Không tìm thấy phiên chat web để báo")
 
 
 def khoi_viec(viec) -> str:
-    """Hidden <!-- NAOTA_VIEC: {...} --> block from which the dashboard draws a background-job
-    CARD (dashboard/chat-viec.js).
+    """The hidden <!-- NAOTA_VIEC: {...} --> block that dashboard/chat-viec.js draws as a job CARD.
 
-    It is stored inside the message itself, so a reload or reopened chat draws the same card;
-    `strip_control_blocks` removes it for Telegram, Zalo and the inbox like every NAOTA_* block.
-    `acceptance_check` "unverified" turns the green "done" into a warning; `at` is when the result
-    came, shown on a folded reminder card."""
+    Kept inside the message, so a reload or a reopened chat draws the same card, and removed by
+    `strip_control_blocks` for Telegram, Zalo and the inbox like any NAOTA_* block. An
+    `acceptance_check` of "unverified" turns the green "done" into a warning; `at` (when the result
+    came) is shown on a folded reminder card."""
     if not isinstance(viec, dict):
         return ""
-    fields = {}
-    for name in ("kind", "status", "title", "id", "call", "acceptance_check", "at"):
-        if viec.get(name):
-            fields[name] = str(viec.get(name))[:200]
-    if not fields:
+    kept = {key: str(viec.get(key))[:200]
+            for key in ("kind", "status", "title", "id", "call", "acceptance_check", "at")
+            if viec.get(key)}
+    if not kept:
         return ""
-    payload = json.dumps(fields, ensure_ascii=False).replace("-->", "- ->")
+    payload = json.dumps(kept, ensure_ascii=False).replace("-->", "- ->")
     return f"<!-- NAOTA_VIEC: {payload} -->"
 
 
-def _resonance_card(card) -> tuple:
-    """(goal block, report receipt or None) for a message sent by push_to_chat.
-
-    Only the exact NAOTA_RESONANCE block shape is accepted, so no arbitrary string reaches the
-    session store. A block carrying a report key also returns {"key", "goal_id"}, so the receipt is
-    written in the SAME transaction as the message: outbox reconciliation trusts that receipt, never
-    a key that merely appears in the text."""
-    block = str(card or "").strip()
-    if not block or not resonance.GOAL_BLOCK_RE.fullmatch(block):
-        return "", None
-    first = (resonance.parse_goal_blocks(block) or [{}])[0]
-    if not (first.get("report") and first.get("goal_id")):
-        return block, None
-    return block, {"key": str(first["report"]), "goal_id": str(first["goal_id"])}
-
-
-def _is_receipt_block(value) -> bool:
-    """A memory receipt (memory_receipt.receipt_block) or change receipt (change_receipt), nothing else."""
-    text = str(value)
-    return text.startswith(("<!-- NAOTA_NHO: ", "<!-- NAOTA_DOI: ")) and text.endswith(" -->")
-
-
 async def push_to_chat(session_id, text, viec=None, card="", nho="") -> bool:
-    """Post ONE Naota message into a given web chat session, outside the normal question/answer.
+    """Post ONE Naota message into a web chat session outside the normal question and answer.
 
-    Background work (Kanban, loops, reminders) ends long after the chat turn closed, so there is no
-    reply left to write into; results used to go only to Telegram, leaving a dashboard user with no
-    status and no answer at all. The message is stored first, so a closed tab or reload still shows
-    it, and only then broadcast so whoever has the chat open sees it at once.
+    Background work (Kanban, loops, reminders) ends after the chat turn closed, so there is no
+    reply to write into, and a dashboard user once got no status and no answer. The message is
+    saved first (a closed tab or a reload still shows it), then broadcast to whoever has it open.
     """
     target = str(session_id or "").strip()
     body = channel_context.strip_control_blocks(text or "").strip()
     if not target or not body:
         return False
-    # Cards go on AFTER stripping: `viec` = job card, `nho` = memory/change receipt, `card` = goal card.
+    # Cards are added after stripping: `viec` job card, `nho` memory/change receipt, `card` goal.
     if isinstance(viec, dict) and not viec.get("at"):
-        viec = dict(viec, at=int(time.time()))
+        viec = {**viec, "at": int(time.time())}
     job_card = khoi_viec(viec)
     if job_card:
-        body = job_card + "\n" + body
+        body = f"{job_card}\n{body}"
     if nho and _is_receipt_block(nho):
-        body = body + "\n" + str(nho)
+        body = f"{body}\n{nho}"
     goal_card, receipt = _resonance_card(card)
     if goal_card:
-        body = body + "\n" + goal_card
+        body = f"{body}\n{goal_card}"
     message_id = None
     try:
         extra = {"report": receipt} if receipt else {}
@@ -10423,703 +10326,71 @@ async def push_to_chat(session_id, text, viec=None, card="", nho="") -> bool:
     except Exception as e:
         print(f"[push_to_chat] lưu phiên lỗi: {type(e).__name__}: {e}", file=sys.stderr)
     try:
-        # With the message id and content hash the pushed bubble gets its reaction row at once,
-        # without waiting for a reload.
+        # With the id and content hash the pushed bubble gets its reaction row without a reload.
         event = {"type": "push", "content": body, "session_id": target}
         if message_id is not None:
-            event["message_id"] = int(message_id)
-            event["content_sha"] = sessions.content_sha(body)
+            event.update(message_id=int(message_id), content_sha=sessions.content_sha(body))
         await _CHAT_RUNTIME.publish(event)
     except Exception as e:
         print(f"[push_to_chat] bắn WebSocket lỗi: {type(e).__name__}: {e}", file=sys.stderr)
     return True
 
 
-WEB_CHAT_PREFIX = "web:"   # owner_chat of work handed over from the dashboard: "web:<chat session id>"
-
-# A partner's result sent BACK to the chat that called it is cut here: the full text stays in the
-# partner's own conversation, linked just above, so the calling chat only needs enough to see at
-# a glance whether the work succeeded.
-TRAN_BAO_KHUNG_GOC = 2000
-
-
-def _partner_display_name(brain, kind: str, slug: str) -> str:
-    """Readable name of an assistant or workflow; the slug when it cannot be found."""
-    try:
-        # Only the name is needed, so ask for the light index without every assistant's prompt.
-        if kind == "agent":
-            entries = agents_index(brain, kem_prompt=False)
-        else:
-            entries = workflows_index(brain)
-        match = next((entry for entry in entries if entry.get("slug") == slug), None)
-        if match is not None:
-            return str(match.get("name") or slug)
-    except Exception:
-        pass
-    return slug
-
-
-async def _bao_ve_khung_goc(origin_sid: str, brain, kind: str, slug: str, conv_sid: str,
-                            text: str) -> bool:
-    """After a "/" command typed in the Chat panel, post the partner's result BACK to that chat,
-    with a link reopening the conversation where the work happened.
-
-    Typing "/workflow" in Chat jumps to the Partners page and everything happens there; coming
-    back, the original chat looked untouched, with no word that a workflow was sent off and no
-    result. This brings both the result and the way to it. chat-render.js turns the "#cs=..." link
-    into a button opening the right partner and session.
-    """
-    origin = str(origin_sid or "").strip()
-    body = str(text or "").strip()
-    if not origin or not body or origin == conv_sid:
-        return False
-    if len(body) > TRAN_BAO_KHUNG_GOC:
-        body = body[:TRAN_BAO_KHUNG_GOC].rstrip() + "\n\n... (còn nữa, mở hội thoại bên trên để đọc đủ)"
-    role = "Trợ lý" if kind == "agent" else "Quy trình"
-    name = _partner_display_name(brain, kind, slug)
-    header = (f"**{role} {name}** vừa chạy xong việc bạn giao từ đây. "
-              f"[Mở hội thoại](#cs={kind}:{slug}:{conv_sid})")
-    return await push_to_chat(origin, header + "\n\n" + body)
-
-
-async def _zalo_send_to(chat_id, text) -> tuple:
-    """Send one Zalo message to EXACTLY this chat. Returns (ok, error); the twin of `_tg_send_to`."""
-    bot = cfgmod.read_settings().get("zalo_bot", {})
-    token = bot.get("token")
-    allowed = tg_parse_ids(bot.get("chat_id"))
-    if not (bot.get("enabled") and token):
-        return False, "Bot Zalo chưa bật"
-    target, refusal = _allowed_target(chat_id, allowed)
-    if not target:
-        return False, refusal
-    return await _post_bot_message(f"https://bot-api.zaloplatforms.com/bot{token}/sendMessage",
-                                   {"chat_id": target, "text": text[:1900]}, cap=120, verbose=True)
-
-
-_PUSH_TASKS = set()   # strong references to push tasks in flight (see _bo_vao_hom_thu)
-
-# Background jobs handed off by the voice brain ("talking apart from doing"). asyncio keeps only a
-# WEAK reference to a pending task, so an unreferenced one can be collected mid-run and die
-# silently. They are grouped PER SESSION so exactly one chat's jobs can be cancelled.
+# Jobs handed off by the voice brain ("talking apart from doing"), grouped PER SESSION so exactly
+# one chat's jobs can be cancelled. asyncio holds a pending task only weakly, so without this
+# registry a job could be collected mid-run and die without a word.
 _VOICE_BG_TASKS: dict = {}
-VOICE_BG_TIMEOUT = 600.0   # seconds; past it the user gets a real sentence instead of endless silence
+VOICE_BG_TIMEOUT = 600.0   # seconds; past it the user hears a real sentence, not endless silence
 
 
 def _nho_viec_nen_giong(conv_sid: str, task) -> None:
     key = str(conv_sid)
     _VOICE_BG_TASKS.setdefault(key, set()).add(task)
 
-    def forget(done_task):
-        running = _VOICE_BG_TASKS.get(key)
-        if running is None:
-            return
-        running.discard(done_task)
-        if not running:
-            _VOICE_BG_TASKS.pop(key, None)
+    def forget(finished):
+        live = _VOICE_BG_TASKS.get(key)
+        if live is not None:
+            live.discard(finished)
+            if not live:
+                _VOICE_BG_TASKS.pop(key, None)
 
     task.add_done_callback(forget)
 
 
 def huy_viec_nen_giong(conv_sid: str) -> int:
-    """Cancel EVERY background job of one voice session and return how many were cancelled.
+    """Cancel every unfinished background job of one voice session; returns how many.
 
-    The cancel path in `_voice_bg_task` does the rest (unregister, close the job card as BLOCKED
-    with a reason, post a line to the chat). Live handoffs left running after their call ended sit
-    in the same registry, and their own cancel path (`voice_live_ws._ask_brain`) posts "stopped".
-    """
+    `_voice_bg_task`'s cancel path does the rest (unregister, close the card as BLOCKED with a
+    reason, post a line). Live handoffs still running after their call ended sit here too, and
+    `voice_live_ws._ask_brain` posts "stopped" for them."""
+    pending = [task for task in list(_VOICE_BG_TASKS.get(str(conv_sid)) or []) if not task.done()]
     cancelled = 0
-    for task in list(_VOICE_BG_TASKS.get(str(conv_sid)) or []):
-        if task.done():
-            continue
+    for task in pending:
         task.cancel()
         cancelled += 1
     return cancelled
 
 
-def _start_bell_push(item, decision, sid, push_body, push_if_away) -> None:
-    """Fire the browser push for a filed notice without awaiting it.
-
-    A dead subscription can hold a request for 15 seconds, and ringing must never delay finished
-    work: the inbox entry is already written, the push is only a doorbell. The task is kept in
-    _PUSH_TASKS so the garbage collector cannot drop it midway."""
-    # Tapping the push opens where the content is: the chat that asked, else the inbox.
-    url = f"/?mo_thu={item['id']}"
-    # Two lines: the result, then the next step (the summary or nothing, never a report cut
-    # mid-sentence). "Hide content" shows only that something arrived; the text is read after
-    # opening Naota, where login is checked again.
-    title = item["title"]
-    body = ((item.get("summary") or "") if push_body is None else push_body)[:160]
-    if (cfgmod.read_settings().get("push") or {}).get("preview") == "hidden":
-        title = "Naota"
-        body = localefmt.chu("Bạn có tin mới trong Naota.", "You have a new message in Naota.")
-    push_id = ""
-    if webpush.so_sub() and not (push_if_away and push_presence.watching(sid)):
-        push_id = push_policy.record_push(f"{decision.get('group') or 'other'}|{decision.get('sig') or ''}",
-                                          "bell", label=item["title"], level=decision.get("level") or "")
-    options = {"quiet_if_visible": True, "session_id": sid} if push_if_away else {}
-    task = asyncio.create_task(webpush.gui_het(title, body, url, tag=f"naota-{item['id']}",
-                                               phien_hop_le=_phien_con_hieu_luc(), nid=push_id, **options))
-    _PUSH_TASKS.add(task)
-    task.add_done_callback(_PUSH_TASKS.discard)
-
-
-async def _bo_vao_hom_thu(
-    owner_chat,
-    text,
-    *,
-    kind="answer",
-    label="",
-    source="",
-    quiet=False,
-    brain="",
-    dedup="",
-    routing="",
-    level="",
-    group="",
-    decision=None,
-    viec=None,
-    push_if_away=False,
-    title="",
-    summary="",
-    push_body=None,
-    channel="",
-):
-    """File ONE inbox entry for every background result, then ring a push when subscribed.
-
-    The hook sits here, not in each producer, because `_notify_owner` is the single door that
-    loops, Kanban jobs and reminders use to reach the user: hooking it once gives every one of
-    them (and any later one) an inbox. The entry is written whatever channel carries the message,
-    since channels (web chat, Telegram, Zalo, push) are doorbells that can miss while the inbox is
-    the lasting record. For the same reason every error is swallowed: a broken inbox may lose one
-    entry, it must never break the report itself.
-
-    `notify_policy.decide`, or the `decision` `_notify_owner` already made, picks between ringing
-    (loud), keeping it quietly under "Filtered" (quiet) and not keeping it at all (drop: the group
-    is switched off).
-    """
-    try:
-        # Owner, 2026-11-19: a NAOTA_NOTIFY block in the run's output supplies the headline, and
-        # the block itself is cut before anything reaches the bell.
-        body, notify_meta = notice_text.split_block(text)
-        headline = title or notify_meta.get("title") or ""
-        one_line = summary or notify_meta.get("line") or ""
-        if notify_meta and push_body is None:
-            push_body = notify_meta.get("line") or ""
-        level = _act_level(notify_meta, level, source=source, label=label, title=headline)
-        verdict = decision or _notify_decide(
-            body,
-            kind=kind,
-            source=source,
-            quiet=quiet,
-            level=level,
-            group=group,
-            viec=viec,
-            dedup=dedup,
-            title=headline,
-        )
-        outcome = verdict.get("verdict")
-        if outcome == "drop":
-            return {"dropped": True, "id": "", "session_id": ""}
-        loud = outcome == "loud"
-        filtered = not loud
-        quiet = filtered
-        target = str(owner_chat or "").strip()
-        sid = target[len(WEB_CHAT_PREFIX) :] if target.startswith(WEB_CHAT_PREFIX) else ""
-        # Knowing the target chat's CHANNEL lets the dashboard open the entry on the right page
-        # ("agent:" and "workflow:" chats on Partners, the rest in Chat); before, every entry opened
-        # the main brain's chat. It is a convenience only, so a failed lookup is ignored. An entry
-        # with no chat of its own uses `channel` (e.g. "chatbot-chat:<id>" opens that customer
-        # chat), but a session's own channel always takes precedence.
-        session_channel = "" if sid else str(channel or "")
-        muted = False
-        if sid:
-            try:
-                session = get_store().get_session(sid) or {}
-                session_channel = str(session.get("channel") or "")
-                # A muted partner's report still reaches its chat and the bell, just silently.
-                if session_channel.startswith("agent:") and _partner_muted(session):
-                    quiet = True
-                    muted = True
-            except Exception as exc:
-                print(
-                    f"[inbox] không đọc được kênh của phiên {sid[:8]}: {type(exc).__name__}: {exc}",
-                    file=sys.stderr,
-                )
-        # Owner, 2026-11-19: chats the dashboard marks unread (Chat, Partners, Team) need no bell
-        # entry, because the chat's dot and the rail dot already say it. The bell keeps only what
-        # needs the owner: urgent and ringing.
-        urgent_ring = loud and verdict.get("level") == "urgent"
-        hidden = bool(sid and _chat_has_own_dot(sid, session_channel) and not urgent_ring)
-        if hidden:
-            quiet = True
-
-        def verdict_field(name):
-            return verdict.get(name) or ""
-
-        item = inbox.add(
-            body,
-            kind=kind,
-            session_id=sid,
-            source=source,
-            label=label,
-            title=headline,
-            summary=one_line or notice_text.summary(body, headline or inbox._title_from_text(body)),
-            read=bool(quiet),
-            channel=session_channel,
-            brain=brain,
-            dedup=dedup,
-            routing=routing,
-            group=verdict_field("group"),
-            level=verdict_field("level"),
-            sig=verdict_field("sig"),
-            filtered=filtered,
-            why=verdict_field("why"),
-            hidden=hidden,
-        )
-    except Exception as exc:
-        print(f"[inbox] bỏ thư lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
-        return None
-    if item.get("duplicate"):
-        return item  # already filed once: no second bell and no second push
-    group_name = verdict.get("group")
-    for_digest = (
-        verdict.get("level") == "important"
-        and verdict.get("why") in ("mode", "repeat", "budget")
-        and group_name != "answer"
-    )
-    if filtered and for_digest and not (hidden or muted):
-        # Worth reading, not worth a buzz: it is counted into the next digest push (push_policy.py).
-        try:
-            push_policy.queue_digest(
-                item.get("id") or "", group_name or "other", item.get("title") or ""
-            )
-        except Exception as exc:  # noqa: BLE001
-            print(f"[push policy] digest queue: {type(exc).__name__}: {exc}", file=sys.stderr)
-    if hidden:
-        # Kept out of the bell: the chat dot and the rail dot carry it, so refresh them now.
-        try:
-            await _CHAT_RUNTIME.publish({"type": "chat_unread", "session_id": sid})
-        except Exception as exc:  # noqa: BLE001 - the rail dot then catches up on its next refresh
-            print(f"[inbox] chat_unread WebSocket: {type(exc).__name__}: {exc}", file=sys.stderr)
-        # Dropping the bell entry used to drop the push too, so a long answer or a background
-        # follow-up never reached a phone in a pocket. A chat turn's answer (push_if_away) still
-        # rings when it would have been loud or the owner wants every answer announced; a muted
-        # partner stays silent.
-        if push_if_away and not muted:
-            if loud or turn_done_notice.every_turn(cfgmod.read_settings()):
-                _push_chat_answer(sid, body)
-        return item
-    try:
-        # Anyone with the dashboard open sees the bell's red dot at once, over the chat WebSocket.
-        await _CHAT_RUNTIME.publish({"type": "inbox", "session_id": item["session_id"]})
-    except Exception as exc:
-        print(f"[inbox] bắn WebSocket lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
-    if quiet:
-        # Filed as READ: no red dot and no push, because the content already reached the chat that
-        # asked for it. The WebSocket above still lets an open bell list show the entry.
-        return item
-    try:
-        _start_bell_push(item, verdict, sid, push_body, push_if_away)
-    except Exception as exc:
-        print(f"[webpush] đẩy lỗi: {type(exc).__name__}: {exc}", file=sys.stderr)
-    return item
-
-
-# Channels of chats with their own unread dot on the dashboard (sessions.UNREAD_SQL for chats and
-# partner chats, the team list for teams); a notice about one of them shows as that dot, not in the bell.
-_DOT_PREFIXES = ("agent:", "workflow:", "coding:", "team:")
-
-
-def _chat_has_own_dot(sid: str, channel: str) -> bool:
-    name = str(channel or "")
-    if name.startswith(_DOT_PREFIXES):
-        return True
-    if name in ("web", "dashboard", ""):
-        try:
-            return bool(get_store().get_session(sid))
-        except Exception:  # noqa: BLE001 - when unsure, the notice stays in the bell
-            return False
-    return False
-
-
-def _act_level(meta: dict, level: str, source: str = "", label: str = "", title: str = "") -> str:
-    """The level a run's NAOTA_NOTIFY block earns (notice_text.split_block); an explicit `level`
-    wins. `act` makes it urgent only with a valid `why` and when the job does not claim it on most
-    runs (push_policy.act_check); otherwise important. Without a block `level` is unchanged."""
-    if level or not meta or "act" not in meta:
-        return level
-    wants_action = bool(meta.get("act"))
-    try:
-        key = f"{source}|{notify_policy.signature(label or title or meta.get('title') or '')}"
-        earned = push_policy.act_check(key, wants_action, meta.get("why") or "")
-    except Exception as e:  # noqa: BLE001 - a broken store never loses the notice
-        print(f"[push policy] act check: {type(e).__name__}: {e}", file=sys.stderr)
-        earned = wants_action
-    if earned:
-        return "urgent"
-    if wants_action:
-        return "important"
-    return level
-
-
-def _notify_decide(text, *, kind="answer", source="", quiet=False, level="", group="", viec=None, dedup="",
-                   title="") -> dict:
-    """Naota Core's verdict on one notice (`notify_policy.decide`). Never raises: a broken rule
-    store rings."""
-    try:
-        notice_group = notify_policy.group_of(source=source, kind=kind, viec=viec, dedup=dedup, group=group)
-        notice_level = notify_policy.level_of(level=level, quiet=quiet, group=notice_group)
-        verdict = notify_policy.decide(notice_group, notice_level, title or inbox._title_from_text(text))
-        over = push_policy.over_budget(verdict.get("level") or notice_level, cfgmod.read_settings()) \
-            if verdict.get("verdict") == "loud" else False
-        if over:
-            # Today's buzzes are spent; anything not urgent waits for the digest.
-            return dict(verdict, verdict="quiet", why="budget")
-        return verdict
-    except Exception as e:  # noqa: BLE001
-        print(f"[notify policy] decide failed: {type(e).__name__}: {e}", file=sys.stderr)
-        return {
-            "group": group or "other",
-            "level": level or ("info" if quiet else "important"),
-            "sig": "",
-            "verdict": "quiet" if quiet else "loud",
-            "why": "",
-        }
-
-
-# Reports the owner scheduled on purpose, always delivered to their chat or channel (see _notify_owner).
-_OWNER_SCHEDULED = frozenset({"reminder", "mytask", "habit"})
-
-
-def _owner_telegram_id() -> str:
-    """The owner's own Telegram chat, the only place an untargeted report may go.
-
-    An explicit link wins: `telegram.owner_chat_id` from the Telegram settings card, while it is
-    still on the allow-list. Otherwise a single allowed id is surely the owner's. Several ids and
-    no link means nobody: "the first id" may be a colleague sharing the bot.
-    """
-    tg = cfgmod.read_settings().get("telegram", {}) or {}
-    allowed = tg_parse_ids(tg.get("chat_id"))
-    linked = str(tg.get("owner_chat_id") or "").strip()
-    if linked and linked in allowed:
-        return linked
-    if len(allowed) == 1:
-        return allowed[0]
-    return ""
-
-
-def _owner_zalo_target() -> tuple:
-    """(chat_id, reason) of the owner's own chat on the owner's Zalo bot, for owner-only notices
-    (the morning report's Zalo copy). Same rule as `_owner_telegram_id` minus the explicit link
-    Zalo has no card for: bot on with a token and exactly one allowed id. Otherwise no id and the
-    reason ("off", "none", "several"), never a guessed first id."""
-    bot = cfgmod.read_settings().get("zalo_bot", {}) or {}
-    if not bot.get("enabled") or not bot.get("token"):
-        return "", "off"
-    allowed = tg_parse_ids(bot.get("chat_id"))
-    if not allowed:
-        return "", "none"
-    if len(allowed) > 1:
-        return "", "several"
-    return allowed[0], ""
-
-
-async def _alert_owner_telegram(text: str, *, source: str, level: str = "urgent", group: str = "") -> tuple:
-    """One copy of a "needs you" notice for the owner's own Telegram, for notices whose main route
-    never goes there (a web chat that made the job, a Team notice kept in the bell), so a failure
-    reaches the phone even with no dashboard open. Naota Core's filter still applies: a group the
-    owner turned off or a muted kind is not sent. Returns (sent, reason)."""
-    owner_id = _owner_telegram_id()
-    if not owner_id:
-        return False, "no_owner_telegram"
-    try:
-        notice_group = notify_policy.group_of(source=source, kind="report", group=group)
-        notice_level = notify_policy.level_of(level=level, group=notice_group)
-        verdict = notify_policy.decide(notice_group, notice_level, inbox._title_from_text(text), record=False)
-        if verdict.get("verdict") != "loud":
-            return False, "filtered"
-    except Exception as e:  # noqa: BLE001 - a broken rule store rings, as in _notify_decide
-        print(f"[alert telegram] policy check failed: {type(e).__name__}: {e}", file=sys.stderr)
-    return await _gui_qua_kenh(owner_id, text)
-
-
-def _report_route(owner_chat, brain, kind, quiet=False, filtered=False) -> dict:
-    """Where one report goes (Naota Core spec section 6). A pure decision; nothing is sent.
-
-    - `web:<sid>` of a chat that still exists: that chat, nothing copied to Naota Core.
-    - `web:<sid>` of a deleted chat: the source brain's Naota Core when the brain is known, else
-      a routing error.
-    - an outside channel (Telegram id, `zalo:`, `slack:`...): that channel, plus the source
-      brain's Naota Core so the report can be read and discussed on the dashboard too.
-    - empty: the source brain's Naota Core and the owner's own Telegram (`_owner_telegram_id`). A
-      system notice has no brain and goes to the bell and the owner's Telegram. With neither target
-      nor brain nothing is guessed: it stays in the bell marked `no_target`.
-    The brain is the one the WORK belongs to, passed by the producer, never the one on screen.
-
-    A notice Naota Core filtered (`filtered`) with no chat of its own stays in the bell only. A
-    chat or channel that asked for the work still gets it.
-    """
-    target = str(owner_chat or "").strip()
-    brain_key = ""
-    if brain:
-        try:
-            brain_key = _brain_key(brain)
-        except Exception:
-            brain_key = ""
-
-    def core_chat():
-        if not brain_key:
-            return ""
-        return naota_core.default_session(get_store(), brain_key, same_brain=_cung_brain)
-
-    if target.startswith(WEB_CHAT_PREFIX):
-        sid = target[len(WEB_CHAT_PREFIX):]
-        try:
-            row = get_store().get_session(sid) if sid else None
-        except Exception:
-            row = None
-        if row:
-            return {"chat": sid, "external": "", "brain": brain_key or str(row.get("brain") or "")}
-        if not brain_key:
-            return {"chat": "", "external": "", "brain": "", "routing": "lost_origin"}
-        return {"chat": core_chat(), "external": "", "brain": brain_key, "lost_origin": True}
-    owner_id = _owner_telegram_id()
-    # Naota Core is a place to work, not a log: a run that went fine (`quiet`) stays in the bell,
-    # where "Ask Naota Core" can still bring it in. A report for an outside channel is copied in
-    # only when that channel is the owner's own, never someone else's sharing the bot.
-    if target:
-        copy_in = bool(owner_id) and target == owner_id and not quiet
-        return {"chat": core_chat() if copy_in else "", "external": target, "brain": brain_key}
-    if filtered:
-        return {"chat": "", "external": "", "brain": brain_key}
-    if kind == "system":
-        return {"chat": "", "external": owner_id, "brain": brain_key}
-    if not brain_key:
-        return {"chat": "", "external": "", "brain": "", "routing": "no_target"}
-    return {"chat": "" if quiet else core_chat(), "external": owner_id, "brain": brain_key}
-
-
-def _strip_notify_block(value):
-    return notice_text.split_block(value)[0] if value else value
-
-
-def _core_citation(item, chat) -> str:
-    """Marker tying a notice copied into Naota Core's chat to its bell item, so an emoji on it there
-    counts as feedback on that notice (`_notice_feedback_from_chat`). Only the chat copy gets it."""
-    try:
-        if item and item.get("id"):
-            channel = (get_store().get_session(chat) or {}).get("channel")
-            if naota_core.is_core_channel(channel):
-                return f"\n<!-- naota-cite:inbox:{item['id']} -->"
-    except Exception:  # noqa: BLE001
-        pass
-    return ""
-
-
-async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
-                        quiet=False, ngan="", viec=None, web="", card="", brain="", dedup="",
-                        level="", group="", title="", summary="", in_chat=True, buttons=None) -> tuple:
-    """Report to WHOEVER ASKED for a loop or task (Naota's default):
-      - "web:<sid>": straight into the web chat that handed the work over;
-      - "zalo:<id>": through the Zalo bot to exactly that person;
-      - a Telegram chat id on the allow-list: exactly that person;
-      - empty (nobody known): the source brain's Naota Core (`brain`) and the owner's OWN Telegram
-        (`_owner_telegram_id`); without a brain only the inbox keeps it (`_report_route`).
-
-    The web branch exists because a dashboard user's turn has closed by the time work finishes,
-    and Telegram used to be the only report channel; without Telegram the user heard nothing. The
-    existing chat_id field (carried from enqueue to the database to the report) is reused: work
-    comes from ONE channel, so it never needs both.
-
-    Every report first leaves an INBOX entry, so a result no longer depends on having the right
-    chat open or on Telegram being wired. `quiet=True` still sends through the channel and only
-    skips what wakes the user (bell dot, browser push); see `_bo_vao_hom_thu` and `TaskRunner._report`.
-
-    `ngan` is a SHORT version for outside channels only (Telegram, Zalo); the web chat and inbox
-    always get the full text. Cutting everything to 240 characters suited a phone glance but not
-    the chat where the user just handed the work over. `in_chat=False`: bell, push and outside
-    channels only. `buttons`: tap buttons for the report (`channel_context.reply_buttons`), used only
-    by an outside channel that can draw them (the owner's Telegram).
-
-    Returns (ok, error), where ok means the user was REACHED and the inbox counts: it lives on the
-    server, survives reloads and shows on other devices, so a reminder on a machine without
-    Telegram is no longer marked "failed" while its content waits in the inbox."""
-    # Owner, 2026-11-19: a background run may end with a NAOTA_NOTIFY block, its own bell headline.
-    # It is removed here so no channel shows it; `act` in it means the owner has to do something.
-    text, meta = notice_text.split_block(text)
-    ngan = _strip_notify_block(ngan)
-    web = _strip_notify_block(web)
-    title = title or meta.get("title") or ""
-    summary = summary or meta.get("line") or ""
-    # Second line of the push: the run's own next step, empty when it wrote a block without one.
-    push_body = (meta.get("line") or "") if meta else None
-    level = _act_level(meta, level, source=source, label=label, title=title)
-    # Decide first, so a filtered notice is neither copied to Naota Core nor sent to Telegram.
-    verdict = _notify_decide(text, kind=kind, source=source, quiet=quiet, level=level, group=group,
-                             viec=viec, dedup=dedup, title=title)
-    filtered = verdict.get("verdict") != "loud"
-    # Owner, 2026-11-19: what the owner scheduled is delivered where it was set to go whatever the
-    # bell decides; the filter only decides whether the bell rings (an hourly job once rang 24
-    # times a day).
-    if source in _OWNER_SCHEDULED:
-        route = _report_route(owner_chat, brain, kind, quiet=quiet, filtered=False)
-    else:
-        route = _report_route(owner_chat, brain, kind, quiet=quiet or filtered, filtered=filtered)
-    chat = route.get("chat") or ""
-    external = route.get("external") or ""
-    filed = await _bo_vao_hom_thu(f"{WEB_CHAT_PREFIX}{chat}" if chat else "", text, kind=kind, label=label,
-                                  source=source, quiet=quiet, brain=route.get("brain") or "", dedup=dedup,
-                                  routing=route.get("routing") or "", decision=verdict, title=title,
-                                  summary=summary, push_body=push_body)
-    if filed and filed.get("duplicate"):
-        return True, ""   # filed before: a retry must not post or ring again
-    if filed and filed.get("dropped") and not chat and not external:
-        return True, ""   # the owner turned this group off; nothing to deliver is not a failure
-    if route.get("routing"):
-        # No chat and no source brain: kept in the bell only (spec 6.4).
-        print(f"[notify] không rõ nơi nhận ({route['routing']}), chỉ giữ trong hòm thư: {str(text)[:80]!r}",
-              file=sys.stderr)
-        return bool(filed), ("" if filed else "no_target")
-    delivered, problem = False, ""
-    if chat and in_chat:
-        cite = _core_citation(filed, chat)
-        delivered, problem = await _gui_qua_kenh(f"{WEB_CHAT_PREFIX}{chat}", text + cite, ngan=ngan, viec=viec,
-                                                 web=(web + cite) if web else web, card=card)
-    if external:
-        # Each channel on its own: one failing neither stops the other nor loses the report.
-        sent, why = await _gui_qua_kenh(external, text, ngan=ngan, viec=viec, web=web, card=card, buttons=buttons)
-        problem = problem if sent else (why or problem)
-        delivered = delivered or sent
-    if delivered or not filed:
-        return delivered, ("" if delivered else problem)
-    # The channels failed but the inbox holds the message: for the USER that is success, so no
-    # error goes up (a reminder would be marked "failed" while its content sits in the inbox). The
-    # channel's reason is logged for diagnosis; the Tasks page reports a missing Telegram/Zalo
-    # separately through `_kenh_con_thieu`.
-    if problem:
-        print(f"[notify] hòm thư đã giữ tin, nhưng kênh ngoài hỏng: {problem}", file=sys.stderr)
-    return True, ""
-
-
-# A Telegram message is capped at 4096 characters; above it the API answers 400 and nothing arrives.
-_TELEGRAM_TEXT_LIMIT = 3900
-
-
-def _cat_cho_tg(text: str) -> str:
-    """Trim to fit Telegram and SAY that it was trimmed, otherwise readers think they saw it all.
-    The full result stays in the inbox and on the Tasks page, so the tail only points there."""
-    full = str(text or "")
-    if len(full) <= _TELEGRAM_TEXT_LIMIT:
-        return full
-    return full[:_TELEGRAM_TEXT_LIMIT].rstrip() + "\n\n… (còn nữa - xem đầy đủ trong hòm thư của Naota)"
-
-
-async def _send_to_web_chat(sid, text, *, viec=None, web="", card="") -> tuple:
-    # `web` is the chat's own version when a job card comes along: the card already shows the
-    # status line and a button to the Tasks page, so those sentences are dropped. A Resonance goal
-    # card takes its own route.
-    if card:
-        posted = await push_to_chat(sid, text, card=card)
-    else:
-        posted = await push_to_chat(sid, (web or text) if viec else text, viec=viec)
-    if posted:
-        return True, ""
-    return False, "Không tìm thấy phiên chat web để báo"
-
-
-async def _gui_qua_kenh(owner_chat, text, *, ngan="", viec=None, web="", card="", buttons=None) -> tuple:
-    """Send through EXACTLY the channel that handed the work over. Apart from `_notify_owner` so
-    that one only combines the inbox with a channel, free of each vendor's details.
-
-    This is the single place that knows what each channel tolerates, so the short `ngan` version is
-    chosen here: the web chat has no limit and the user sits there, so it gets everything;
-    Telegram and Zalo are a glance on a phone with a real cap, so they get the short one.
-    """
-    target = str(owner_chat or "").strip()
-    if target.startswith(WEB_CHAT_PREFIX):
-        return await _send_to_web_chat(target[len(WEB_CHAT_PREFIX):], text, viec=viec, web=web, card=card)
-    text = str(ngan or text or "")
-    # Work handed over from Zalo reports back to Zalo, and Slack or WhatsApp to themselves; else the
-    # result would land on the owner's Telegram, never seen by whoever asked.
-    if target.startswith(ZALO_CHAT_PREFIX):
-        return await _zalo_send_to(target[len(ZALO_CHAT_PREFIX):], text)
-    other, other_id = owner_channels.by_prefix(target)
-    if other:
-        return await other.send_to(other_id, text)
-    tg = cfgmod.read_settings().get("telegram", {})
-    token = tg.get("token")
-    allowed = tg_parse_ids(tg.get("chat_id"))
-    if not (tg.get("enabled") and token and allowed):
-        return False, "Bot Telegram chưa bật hoặc chưa có chat_id"
-    # An id outside the allow-list, or none, is never redirected to "the first id" (maybe someone
-    # else sharing the bot); `_report_route` already put the owner's own id here when known.
-    if not target:
-        return False, "Không rõ người nhận Telegram"
-    if target not in allowed:
-        return False, "Chat Telegram này không nằm trong danh sách được phép"
-    payload = {"chat_id": target, "text": _cat_cho_tg(text)}
-    keyboard = telegram_reply_buttons.keyboard(target, buttons) if buttons else None
-    if keyboard:
-        # A draft to approve gets tap buttons instead of its numbered list.
-        payload["text"] = _cat_cho_tg(channel_context.drop_button_list(text, buttons))
-        payload["reply_markup"] = keyboard
-    import httpx
-    try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            response = await client.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload)
-            reply = response.json() if response.content else {}
-            if reply.get("ok"):
-                return True, ""
-            return False, str(reply.get("description") or f"HTTP {response.status_code}")[:200]
-    except Exception as e:
-        return False, f"{type(e).__name__}: {e}"
-
-
-def _loop_mcp_allow():
-    """MCP patterns for a loop's allowlist. With the hub on, every tool sits under the 'naota'
-    server, so one pattern covers it and the hub enforces read/write by X-Naota-Mode; with it off,
-    one 'mcp__<namespace>' per non-OAuth server as before."""
-    try:
-        if not any(conn.get("enabled") for conn in mcp_store.list_connections()):
-            return []
-        if _hub_enabled():
-            return mcp_hub.allow_patterns()
-        return [
-            f"mcp__{entry['namespace']}"
-            for entry in mcp_store.resolved()
-            if entry.get("namespace") and entry.get("auth") != "oauth"
-        ]
-    except Exception:
-        return []
-
+# The loops themselves live in self_improve.py: any number of loops, one file each under
+# <vault>/Naota/loops/<slug>.md, state in <vault>/Naota/loop-state.json, one run at a time under a
+# single lock. Its router serves /loops/* and the legacy /loop/*.
+import self_improve  # noqa: E402
 
 loop_feature = self_improve.register(app, self_improve.LoopDeps(
-    # Since 2026-11-15 the prompt follows the Settings pin or the task's language, not always vi.
-    build_system_prompt=_background_system_prompt,
-    brain_root=_brain_root,
-    aux_model=_aux_model,
-    aux_swap=_aux_swap,
-    atomic_write_text=_atomic_write_text,
-    project_root=PROJECT_ROOT,
-    state_dir=cfgmod.STATE_DIR,
-    safe_tools=SAFE_FILE_TOOLS,
-    readonly_tools=READONLY_TOOLS,
-    notify=_loop_notify,
-    # Each round reports to whoever asked for the loop (empty: Naota Core of the loop's brain).
+    # prompt language: the Settings pin or the task's own language (not always vi since 2026-11-15)
+    build_system_prompt=_background_system_prompt, brain_root=_brain_root,
+    aux_model=_aux_model, aux_swap=_aux_swap, aux_swap_spec=_aux_swap_spec,
+    atomic_write_text=_atomic_write_text, project_root=PROJECT_ROOT, state_dir=cfgmod.STATE_DIR,
+    safe_tools=SAFE_FILE_TOOLS, readonly_tools=READONLY_TOOLS, notify=_loop_notify,
+    # each round reports to whoever asked for the loop (empty: Naota Core of the loop's brain)
     report=_notify_owner,
-    # Loops READ real data through the MCP servers Naota manages.
-    apply_mcp=_apply_mcp,
-    mcp_allow_patterns=_loop_mcp_allow,
-    # A loop made in a partner chat runs as that assistant, on its own model and effort; the
-    # verification run stays on the background model. `_agent_job_spec` is defined further down
-    # (after `_agent_persona`), hence the lambda.
-    build_agent_prompt=_background_agent_prompt,
-    finish_agent_run=_finish_background_agent_run,
-    agent_job_spec=lambda brain, slug: _agent_job_spec(brain, slug, tag="loop"),
-    aux_swap_spec=_aux_swap_spec,
-))
-
-_LOOP_LOCK = loop_feature.lock   # old name kept for the scheduler code further down
+    # loops READ real data through the MCP servers Naota manages
+    apply_mcp=_apply_mcp, mcp_allow_patterns=_loop_mcp_allow,
+    # A loop made in a partner chat runs as that assistant on its own model and effort; the check
+    # run stays on the background model. `_agent_job_spec` is defined further down, so a lambda.
+    build_agent_prompt=_background_agent_prompt, finish_agent_run=_finish_background_agent_run,
+    agent_job_spec=lambda brain, slug: _agent_job_spec(brain, slug, tag="loop")))
+_LOOP_LOCK = loop_feature.lock   # old name, still read by the scheduler code further down
 
 
 def _read_loop_config():
@@ -11131,267 +10402,148 @@ def _write_loop_config(cfg):
 
 
 async def run_loop_cycle(reason="manual"):
-    """Legacy entry point: run the most overdue loop."""
+    """Old entry point: run the loop that is most overdue."""
     return await loop_feature.run_due(reason)
 
 
-# ============================================================
-# SELF-LEARNING ENGINE (learn.py): rewiring after turns, auto-Wiki, skills, curator.
+# ---- SELF-LEARNING (learn.py): rewiring after turns, auto-Wiki, skills, curator ----
 # A READ-ONLY fork returns a JSON manifest that trusted Python writes, failing closed through git.
 # Off by default (enabled=False, mode=dry-run), so switching it on is safe.
-# ============================================================
-import learn as learn_mod
+import learn as learn_mod  # noqa: E402
 
 learn_feature = learn_mod.register(app, learn_mod.LearnDeps(
-    build_system_prompt=_background_system_prompt,
-    brain_root=_brain_root,
-    brain_memory_dir=_brain_memory_dir,
-    resolve_subfolder=_resolve_subfolder,
-    aux_model=lambda: _aux_model("learn"),
-    aux_swap=_aux_swap,
-    atomic_write_text=_atomic_write_text,
-    sessions_store=get_store(),
-    state_dir=cfgmod.STATE_DIR,
+    build_system_prompt=_background_system_prompt, brain_root=_brain_root,
+    brain_memory_dir=_brain_memory_dir, resolve_subfolder=_resolve_subfolder,
+    aux_model=lambda: _aux_model("learn"), aux_swap=_aux_swap,
+    atomic_write_text=_atomic_write_text, sessions_store=get_store(), state_dir=cfgmod.STATE_DIR,
     readonly_tools=READONLY_TOOLS,
     stage_agent_procedure=lambda brain, slug, text: _stage_learned_procedure(brain, slug, text),
     pick_agent_model=lambda meta, body: _auto_agent_model(meta, body),
-    side_work_paused=lambda: _side_work_paused(),
-    learning_lessons=lambda brain: _learning_lessons_block(brain),
-))
+    side_work_paused=lambda: _side_work_paused(), learning_lessons=lambda brain: _learning_lessons_block(brain)))
 
-# The first knob of Naota Core's loop that is not a model choice: how many learnable turns queue up
-# before an automatic batch, moved by plain code from how many recent batches learned nothing.
+# Naota Core's first knob that is not a model choice: how many learnable turns queue up before an
+# automatic batch, moved by plain code from how many recent batches learned nothing.
 _LEARN_LIMITS = learn_mod.LearnFeature
 core_loop.register(core_loop.Knob(
     id="learn.min_turns",
-    title_vi="Số lượt tối thiểu trước một mẻ tự học",
-    title_en="Turns needed before a learning batch",
-    lo=_LEARN_LIMITS.MIN_TURNS_LO,
-    hi=_LEARN_LIMITS.MIN_TURNS_HI,
-    default=_LEARN_LIMITS.MIN_TURNS_DEFAULT,
-    read=learn_feature.min_turns,
-    write=learn_feature.set_min_turns,
-    rule=learn_feature.min_turns_rule,
+    title_vi="Số lượt tối thiểu trước một mẻ tự học", title_en="Turns needed before a learning batch",
+    lo=_LEARN_LIMITS.MIN_TURNS_LO, hi=_LEARN_LIMITS.MIN_TURNS_HI, default=_LEARN_LIMITS.MIN_TURNS_DEFAULT,
+    read=learn_feature.min_turns, write=learn_feature.set_min_turns, rule=learn_feature.min_turns_rule))
+
+
+# ---- The schedulers: Kanban (tasks.py), reminders (reminders.py), the Mine tab, scouts, webhooks ----
+# Page watches and the incident desk too. The small callables they are built with live in
+# scheduler_glue.py, which reaches main's objects through lambdas resolved at call time.
+import tasks as tasks_mod  # noqa: E402
+import scheduler_glue  # noqa: E402
+
+scheduler_glue.configure(scheduler_glue.SchedulerDeps(
+    brains_dir=lambda: BRAINS_DIR,
+    telegram_bot=lambda: _TG_BOT,
+    zalo_bot=lambda: _ZALO_BOT,
+    context_runtime=lambda: _CONTEXT_RUNTIME,
+    loop_feature=lambda: loop_feature,
+    tasks_feature=lambda: tasks_feature,
+    reminders_feature=lambda: reminders_feature,
+    incident_desk=lambda: incident_desk,
+    keepwarm=lambda: _KEEPWARM,
+    brain_root=lambda brain: _brain_root(brain),
+    default_brain_dir=lambda: _default_brain_dir(),
+    agents_index=lambda *a, **k: agents_index(*a, **k),
+    list_brains=lambda: _list_brains_sync(),
+    claude_engine=lambda **options: claude_engine(**options),
+    apply_mcp=lambda *a, **k: _apply_mcp(*a, **k),
+    aux_swap=lambda *a, **k: _aux_swap(*a, **k),
+    sandbox_engine=lambda *a, **k: _reply_policy_sandbox_engine(*a, **k),
+    execute_workflow=lambda *a, **k: execute_workflow(*a, **k),
+    notify_owner=lambda *a, **k: _notify_owner(*a, **k),
+    loop_mcp_allow=lambda: _loop_mcp_allow(),
 ))
-
-
-# ============================================================
-# AUTONOMOUS TASK QUEUE AND DISPATCHER (tasks.py)
-# SQLite holds the lifecycle; a dedicated dispatcher sweeps every brain and workers run apart
-# from the reminder scheduler. Background Claude/Codex/API models share aux_engine and one
-# permission policy. Orchestration is off by default and switched on per brain.
-# ============================================================
-import tasks as tasks_mod
-
-
-def _background_brains():
-    """Every brain a background scheduler must visit (Kanban dispatcher, reminders): each folder
-    in BRAINS_DIR plus the outside folders registered with the loop scheduler.
-
-    Reminders once used `loop_feature.scheduler_brains` alone, which knows only the default brain
-    and brains where a loop was created or toggled, so a reminder in a brain without loops was never
-    visited and stayed due for ever.
-    """
-    found = []
-    try:
-        for entry in Path(BRAINS_DIR).iterdir():
-            if entry.is_dir() and not entry.name.startswith("."):
-                found.append(str(entry))
-    except Exception:
-        pass
-    try:
-        found += list(loop_feature.scheduler_brains() or [])
-    except Exception:
-        pass
-    return list(dict.fromkeys(found))
-
-
-def _register_outside_brain(brain: str) -> None:
-    """Add a brain kept outside BRAINS_DIR to the loop scheduler's registry, so the
-    background sweep still finds it after a restart. Brains directly under BRAINS_DIR
-    are discovered by listing that folder and never need registering."""
-    try:
-        folder = Path(_brain_root(brain)).resolve()
-        if folder.parent == Path(BRAINS_DIR).resolve() and folder.name[:1] != ".":
-            return
-        loop_feature.register_brain(str(folder))
-    except Exception:
-        return
-
-
-_tasks_wiring = dict(
-    brain_root=_brain_root,
-    workflows_dir=_workflows_dir,
-    atomic_write_text=_atomic_write_text,
-    # Running a workflow, and resuming one after an approval is answered on the Tasks page.
-    execute_workflow=execute_workflow,
-    execute_workflow_resume=execute_workflow_resume,
-    # Background prompt honours the Settings language pin (or the task's own language).
-    build_system_prompt=_background_system_prompt,
-    aux_model=_aux_model,
-    aux_swap=_aux_swap,
-    apply_mcp=_apply_mcp,
-    mcp_allow_patterns=_loop_mcp_allow,
-    safe_tools=SAFE_FILE_TOOLS,
-    state_dir=cfgmod.STATE_DIR,
-    scheduler_brains=_background_brains,
-    # Finished tasks are reported to whoever asked; with nobody recorded, to the brain's Naota Core chat.
-    report=_notify_owner,
+from scheduler_glue import (  # noqa: E402,F401  (old names, read as main.<name>)
+    _customer_profile_ask, schedules_run_here,
+    background_brains as _background_brains, cold_cache_decision as _cold_cache_decision,
+    cold_cache_note as _cold_cache_note, cold_cache_rotate as _cold_cache_rotate,
+    incident_post as _incident_post, missing_phone_channel as _kenh_con_thieu,
+    notify_ready as _notify_ready, order_draft_ask as _order_draft_ask,
+    order_pos_call as _order_pos_call, order_pos_specs as _order_pos_specs,
+    read_machine_switch as schedules_this_machine_get,
+    save_machine_switch as schedules_this_machine_set, scout_run as _scout_run,
+    tasks_overview as viec_all, webhook_call_tool as _webhook_call_tool,
+    webhook_list_tools as _webhook_list_tools, webhook_run_workflow as _webhook_run_workflow,
 )
-tasks_feature = tasks_mod.register(app, tasks_mod.TasksDeps(**_tasks_wiring))
-
-# Two-way link between self-learning and the Kanban board:
-#  - learn -> Kanban: work the learning engine proposes lands in the backlog. learn.py decides
-#    whether it may (the "task" capability is off by default); tasks.enqueue drops duplicates.
-#  - Kanban -> learn: a background job that finishes or gets stuck is queued for learning, so
-#    lessons come from what Naota actually did, not only from what was said in chat.
-learn_feature.deps.enqueue_task = tasks_feature.enqueue
-tasks_feature.deps.learn_hook = learn_feature.enqueue_job
 
 
-# ============================================================
-# Reminders set from chat (reminders.py), e.g. "in 30 minutes remind me...", "8:30 tomorrow".
-# Naota books them through POST /reminders on localhost; the background scheduler wakes up on
-# time and reports. notify mode just sends the text back, task mode runs an engine first.
-# ============================================================
-import reminders as reminders_mod
-import webhook_lazy  # route table only; the webhook platform itself is loaded at startup
-import incident_desk as incident_desk_mod
-import sentinel
-import change_receipt
-import team_bundle
-import chat_recall
-import voice_note
-import cache_keepwarm
+async def _webhook_send(chat_id, text, viec=None, web="", brain="", dedup=""):
+    return await scheduler_glue.webhook_send(chat_id, text, job_card=viec, web=web, brain=brain, dedup=dedup)
 
 
-def _notify_ready() -> tuple:
-    """(ready, reason) for the gate that runs when a reminder or background job is created.
+async def _watch_send(chat_id, text, viec=None, web="", brain="", dedup=""):
+    return await scheduler_glue.watch_send(chat_id, text, job_card=viec, web=web, brain=brain, dedup=dedup)
 
-    The gate used to refuse creation until a Telegram/Zalo bot was set up, because a result
-    with nowhere to go looks like Naota forgot. The server inbox now always receives results,
-    so there is always a destination and the answer is always "ready". Which phone channels
-    are still missing is reported separately by `_kenh_con_thieu`, for display only.
-    """
-    return True, ""
+# Kanban: SQLite holds the lifecycle and a dedicated dispatcher sweeps every brain, apart from the
+# reminder scheduler. Background Claude, Codex and API models share aux_engine and one permission
+# policy. Orchestration is off by default and switched on per brain.
+tasks_feature = tasks_mod.register(app, tasks_mod.TasksDeps(
+    brain_root=_brain_root, workflows_dir=_workflows_dir, atomic_write_text=_atomic_write_text,
+    # running a workflow, and resuming one once an approval is answered on the Tasks page
+    execute_workflow=execute_workflow, execute_workflow_resume=execute_workflow_resume,
+    # background prompt: the Settings language pin or the task's own language
+    build_system_prompt=_background_system_prompt, aux_model=_aux_model, aux_swap=_aux_swap,
+    apply_mcp=_apply_mcp, mcp_allow_patterns=_loop_mcp_allow, safe_tools=SAFE_FILE_TOOLS,
+    state_dir=cfgmod.STATE_DIR, scheduler_brains=_background_brains,
+    # Finished tasks report to whoever asked; nobody recorded means the brain's Naota Core chat
+    report=_notify_owner))
 
+# Self-learning and the Kanban board feed each other:
+#  - learn -> Kanban: work the learning engine proposes lands in the backlog; learn.py decides
+#    whether it may (the "task" capability is off by default) and tasks.enqueue drops duplicates.
+#  - Kanban -> learn: a job that finishes or gets stuck is queued for learning, so lessons come
+#    from what Naota did, not only from what was said in chat.
+learn_feature.deps.enqueue_task, tasks_feature.deps.learn_hook = tasks_feature.enqueue, learn_feature.enqueue_job
 
-def _kenh_con_thieu() -> tuple:
-    """(has_phone_channel, what_is_missing). Used by the Tasks page to explain why results
-    will not reach a phone yet; it never blocks anything. One working channel is enough."""
-    try:
-        settings = cfgmod.read_settings()
-    except Exception:
-        return True, ""  # unreadable settings: say nothing rather than raise a false alarm
-    problems = []
-    for key, label in (("telegram", "Telegram"), ("zalo_bot", "Zalo")):
-        bot_cfg = settings.get(key, {}) or {}
-        if bot_cfg.get("enabled") and bot_cfg.get("token") and tg_parse_ids(bot_cfg.get("chat_id")):
-            return True, ""
-        if not bot_cfg.get("enabled"):
-            vi, en = f"bot {label} chưa bật", f"{label} bot is not enabled"
-        elif not bot_cfg.get("token"):
-            vi, en = f"bot {label} chưa có token", f"{label} bot has no token"
-        else:
-            vi, en = f"bot {label} chưa có Chat ID được phép", f"{label} bot has no allowed Chat ID"
-        problems.append(localefmt.chu(vi, en))
-    for channel in owner_channels.ALL:
-        gap = channel.missing()
-        if not gap:
-            return True, ""
-        problems.append(gap)
-    return False, localefmt.chu(" và ", " and ").join(problems)
-
-
-def _notify_live_warn() -> str:
-    """Text describing a reporting bot that is configured but failing right now (revoked
-    token, a second poller, ...). Shown on the Tasks page only: such errors can clear by
-    themselves, so they never block creating work. Empty string when all is well."""
-
-    def tail(err) -> str:
-        return (err or "")[:160]
-
-    try:
-        warnings = []
-        tg = _TG_BOT
-        if tg and tg.status in ("error", "conflict"):
-            warnings.append(
-                localefmt.chu(
-                    f"bot Telegram đang lỗi ({tg.status}): {tail(tg.last_error)}",
-                    f"Telegram bot error ({tg.status}): {tail(tg.last_error)}",
-                )
-            )
-        zb = _ZALO_BOT
-        if zb and zb.status == "error":
-            warnings.append(
-                localefmt.chu(
-                    f"bot Zalo đang lỗi: {tail(zb.last_error)}",
-                    f"Zalo bot error: {tail(zb.last_error)}",
-                )
-            )
-        for channel in owner_channels.ALL:
-            bot = channel.bot
-            if bot and bot.status == "error":
-                warnings.append(
-                    localefmt.chu(
-                        f"{channel.label} đang lỗi: {tail(bot.last_error)}",
-                        f"{channel.label} error: {tail(bot.last_error)}",
-                    )
-                )
-        return "; ".join(warnings)
-    except Exception:
-        return ""
+# Reminders set from chat (reminders.py: "in 30 minutes remind me...", "8:30 tomorrow"). Naota books
+# them through POST /reminders on localhost and the background scheduler wakes on time: notify mode
+# sends the text back, task mode runs an engine first.
+import reminders as reminders_mod  # noqa: E402
+import webhook_lazy  # noqa: E402  (route table only; the webhook platform itself loads at startup)
+import incident_desk as incident_desk_mod  # noqa: E402
+import change_receipt  # noqa: E402
+import team_bundle  # noqa: E402
+import chat_recall  # noqa: E402
+import cache_keepwarm  # noqa: E402
 
 
 async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", notice=None, in_chat=True,
                         buttons=None) -> tuple:
-    """Reporting path for reminders: (chat_id, text) -> (ok, err).
-
-    Routed through `_notify_owner`, so a reminder gets the server inbox, delivery into the
-    web chat for "web:<sid>" ids, and push notifications, like every other report. The run of
-    a scheduled job counts as a "report"; reminders._bell_notice decides the bell wording.
-    """
-    meta = notice if isinstance(notice, dict) else {}
-
-    def field(name: str) -> str:
-        return str(meta.get(name) or "")
-
+    """How a reminder reports: (chat_id, text) -> (ok, err), through `_notify_owner`, so it gets
+    the inbox, the web chat for "web:<sid>" and the push like every report. A scheduled job's run
+    is a "report"; reminders._bell_notice picks the bell wording that arrives in `notice`."""
+    bell = notice if isinstance(notice, dict) else {}
     return await _notify_owner(
         chat_id, text, kind="report", source="reminder",
         viec=viec, web=web, brain=brain, dedup=dedup,
-        level=field("level"), group=field("group"), title=field("title"), summary=field("summary"),
+        **{key: str(bell.get(key) or "") for key in ("level", "group", "title", "summary")},
         in_chat=in_chat, buttons=buttons,
     )
 
 
-async def _voice_note_rel(brain, text) -> str:
-    """Speak a reminder result into an mp3 inside the brain; its relative path, or ""."""
-    made = await voice_note.make(_brain_root(brain), text)
-    if not made.get("ok"):
-        return ""
-    return made.get("rel_path", "")
-
-
 async def _send_voice_file(chat_id, path, brain) -> tuple:
-    """Deliver the voice note as a file on channels that need the file itself.
-
-    "zalo:<id>" goes to the Zalo bot. Telegram gets it in the asking chat, falling back to
-    the owner's own chat (as _report_route does). The web chat already plays the link."""
+    """Hand the spoken note over as a file where the channel needs the file itself: "zalo:<id>" to
+    the Zalo bot, Telegram to the asking chat or else the owner's own (as `_report_route` does).
+    The web chat plays the link already."""
     target = str(chat_id or "").strip()
     if target.startswith("zalo:"):
         return await _zalo_send_file_to(target[len("zalo:"):], path)
     if _TG_BOT is None or target.startswith("web:"):
         return False, "no file channel"
-    target = target or _owner_telegram_id()
-    if target:
-        return await _TG_BOT.send_file(path, chat=target)
-    return False, "no Telegram chat"
+    chat = target or _owner_telegram_id()
+    return await _TG_BOT.send_file(path, chat=chat) if chat else (False, "no Telegram chat")
 
 
 async def _zalo_send_file_to(chat_id, path) -> tuple:
-    """Send one image (a scheduled report rendered as a picture) to one chat of the owner's
-    Zalo bot. Same rules as `_zalo_send_to`: the bot must be on and the chat allow-listed.
-    Zalo Bot can only send photos; ZaloBot.send_file answers (False, reason) for anything else."""
+    """One image (a scheduled report drawn as a picture) to one chat of the owner's Zalo bot, under
+    `_zalo_send_to`'s rules: bot on, chat allow-listed. Zalo Bot sends photos only, and
+    ZaloBot.send_file answers (False, reason) for anything else."""
     zcfg = cfgmod.read_settings().get("zalo_bot", {})
     target = str(chat_id or "").strip()
     if not zcfg.get("enabled") or not zcfg.get("token"):
@@ -11400,726 +10552,111 @@ async def _zalo_send_file_to(chat_id, path) -> tuple:
     if not target or (allowed and target not in allowed):
         return False, localefmt.chu("Chat Zalo này không nằm trong danh sách được phép",
                                     "This Zalo chat is not on the allow-list")
-    sender = _ZALO_BOT or zalo_bot.ZaloBot(zcfg["token"], "", None)
-    return await sender.send_file(path, chat=target)
+    return await (_ZALO_BOT or zalo_bot.ZaloBot(zcfg["token"], "", None)).send_file(path, chat=target)
 
 
-import my_tasks as my_tasks_mod
-import gcal_read
-
-
-async def _sandbox_text_turn(prompt: str, system: str, tag: str, cwd_name: str) -> str:
-    """One text-only turn on the owner's background model, inside the judge's sandbox: an
-    empty working folder, every tool stripped, no MCP. Used wherever the prompt carries text
-    Naota did not write (a customer's chat, a web page, an error message), so nothing in it
-    can make the model act. Raises when no engine is ready, and under the test switch
-    NAOTA_NO_REAL_JUDGE_ENGINE=1 (same switch as the group judge)."""
-    if os.environ.get("NAOTA_NO_REAL_JUDGE_ENGINE") == "1":
-        raise RuntimeError("NAOTA_NO_REAL_JUDGE_ENGINE")
-    sandboxed = _reply_policy_sandbox_engine(system, tag, cwd_name=cwd_name)
-    engine = aux_engine.strip_tools(_aux_swap(sandboxed, mode="suggest", tag=tag), sandboxed)
-    if not engine.is_available():
-        raise RuntimeError("background engine not ready")
-    answer = ""
-    async for event in engine.query(prompt):
-        kind = event.get("type")
-        if kind == "error":
-            raise RuntimeError(str(event.get("content") or "engine error")[:200])
-        if kind == "final":
-            answer = event.get("content", "") or ""
-    return answer
-
-
-async def _habit_coach_ask(prompt: str) -> str:
-    """Habit coach line for the "Mine" tab, written by the background model."""
-    return await _sandbox_text_turn(
-        prompt,
-        "You write short, warm habit lines as Naota's star mascot. Answer with JSON only.",
-        "habit-coach",
-        "habit_coach_cwd",
-    )
-
-
-def _my_task_notice(chat_id, text, brain="", dedup="", source="habit", ngan=""):
-    """Report hook of the "Mine" tab: habits, timed tasks, appointments and the morning list
-    go out like a reminder's report (inbox, Telegram, push). `ngan` is the short plain line
-    for Telegram/Zalo; the web chat and the bell also get the links under it."""
-    return _notify_owner(chat_id, text, kind="report", source=source, brain=brain, dedup=dedup, ngan=ngan)
-
+import my_tasks as my_tasks_mod  # noqa: E402
+import gcal_read  # noqa: E402
 
 # "Mine" tab of the Tasks page: the owner's own tasks and habits, one JSON store per brain.
-my_tasks_feature = my_tasks_mod.register(
-    app,
-    my_tasks_mod.MyTasksDeps(
-        brain_root=_brain_root,
-        atomic_write_text=_atomic_write_text,
-        scheduler_brains=_background_brains,
-        notify=_my_task_notice,
-        tz=reminders_mod.VN_TZ,
-        ask=_habit_coach_ask,
-        calendar=gcal_read.events,  # Google Calendar events, read only
-        brain_ui=_brain_ui_value,  # header countdown names the brain as the brain picker does
-    ),
-)
+my_tasks_feature = my_tasks_mod.register(app, my_tasks_mod.MyTasksDeps(
+    brain_root=_brain_root, atomic_write_text=_atomic_write_text,
+    scheduler_brains=_background_brains, notify=scheduler_glue.my_task_notice,
+    tz=reminders_mod.VN_TZ, ask=scheduler_glue.habit_coach_ask,
+    calendar=gcal_read.events,  # Google Calendar events, read only
+    brain_ui=_brain_ui_value,  # the header countdown names the brain as the brain picker does
+))
 
-
-async def _scout_run(vault_root: str, prompt: str, tag: str, wall_s: int) -> dict:
-    """Run one read-only scout (scout.py) on the background model; returns its report.
-
-    Same construction as a `suggest`-level reminder, which is read-only by design: read tools
-    plus the Naota hub, with the hub enforcing `suggest` whatever the prompt asks, then the
-    owner's background engine. The scout gets scout.py's short system prompt, not the brain's
-    full one, since it only needs to know how to look things up."""
-    import scout as scout_mod
-
-    allowed = list(READONLY_TOOLS)
-    try:
-        allowed.extend(_loop_mcp_allow() or [])
-    except Exception:  # noqa: BLE001 - no connections yet; files are still readable
-        pass
-    workdir = vault_root if (vault_root and os.path.isdir(vault_root)) else _brain_root("brain")
-    engine = claude_engine(system_prompt=scout_mod.SYSTEM_PROMPT, cwd=workdir, tag=tag, allowed_tools=allowed)
-    _apply_mcp(engine, mode="suggest", brain=workdir)
-    engine = _aux_swap(engine, mode="suggest", tag=tag)
-    engine.max_wall_s = int(wall_s)
-    if not engine.is_available():
-        return {"text": "", "error": "the background engine is not ready (Models page)"}
-    spec = aux_engine.read_spec(tag=tag)
-    report, failure = "", ""
-    tokens_in = tokens_out = 0
-    async for event in engine.query(prompt):
-        kind = event.get("type")
-        if kind == "usage":
-            tokens_in += int(event.get("input") or 0)
-            tokens_out += int(event.get("output") or 0)
-        elif kind == "final":
-            report = event.get("content", "") or report
-            tokens_in += int(event.get("tokens_in") or 0)
-            tokens_out += int(event.get("tokens_out") or 0)
-        elif kind == "error":
-            failure = str(event.get("content") or "") or failure
-    model_label = " ".join(part for part in (str(spec.get("provider") or ""), str(spec.get("model") or "")) if part)
-    return {
-        "text": report,
-        "error": failure,
-        "model": model_label,
-        "usage": {"input": tokens_in, "output": tokens_out},
-    }
-
-
-import scout as _scout_mod   # noqa: E402 - naota_scout shows up in the hub only after a runner is set
+import scout as _scout_mod  # noqa: E402 - naota_scout shows up in the hub only after a runner is set
 _scout_mod.configure(_scout_run)
 
+reminders_feature = reminders_mod.register(app, reminders_mod.RemindersDeps(
+    brain_root=_brain_root, atomic_write_text=_atomic_write_text,
+    register_brain=scheduler_glue.register_outside_brain, scheduler_brains=_background_brains,
+    send_telegram=_bao_nhac_hen, notify_ready=_notify_ready,
+    # the Settings language pin, or the reminder's own language
+    build_system_prompt=_background_system_prompt, aux_model=_aux_model, aux_swap=_aux_swap,
+    aux_swap_spec=_aux_swap_spec, safe_tools=SAFE_FILE_TOOLS, readonly_tools=READONLY_TOOLS,
+    # task-mode reminders read real data through the MCP hub
+    apply_mcp=_apply_mcp, mcp_allow_patterns=_loop_mcp_allow,
+    make_voice=lambda brain, text: scheduler_glue.voice_note_path(brain, text),
+    send_file=lambda chat_id, path, brain: _send_voice_file(chat_id, path, brain),
+    # A reminder made in a partner chat runs as that assistant, with its own model and effort
+    # (a lambda: _agent_job_spec is defined later in this file).
+    build_agent_prompt=_background_agent_prompt, finish_agent_run=_finish_background_agent_run,
+    agent_job_spec=lambda brain, slug: _agent_job_spec(brain, slug, tag="reminder")))
 
-reminders_feature = reminders_mod.register(
-    app,
-    reminders_mod.RemindersDeps(
-        brain_root=_brain_root,
-        atomic_write_text=_atomic_write_text,
-        register_brain=_register_outside_brain,
-        scheduler_brains=_background_brains,
-        send_telegram=_bao_nhac_hen,
-        notify_ready=_notify_ready,
-        # Settings language pin, or the reminder's own language.
-        build_system_prompt=_background_system_prompt,
-        aux_model=_aux_model,
-        aux_swap=_aux_swap,
-        aux_swap_spec=_aux_swap_spec,
-        safe_tools=SAFE_FILE_TOOLS,
-        readonly_tools=READONLY_TOOLS,
-        # task-mode reminders read real data through the MCP hub
-        apply_mcp=_apply_mcp,
-        mcp_allow_patterns=_loop_mcp_allow,
-        make_voice=lambda brain, text: _voice_note_rel(brain, text),
-        send_file=lambda chat_id, path, brain: _send_voice_file(chat_id, path, brain),
-        # A reminder made in a partner chat runs as that assistant, with its own model and
-        # effort (lambda because _agent_job_spec is defined later in this file).
-        build_agent_prompt=_background_agent_prompt,
-        finish_agent_run=_finish_background_agent_run,
-        agent_job_spec=lambda brain, slug: _agent_job_spec(brain, slug, tag="reminder"),
-    ),
-)
+webhook_feature = webhook_lazy.register(app, {
+    "state_dir": lambda: cfgmod.STATE_DIR,
+    "atomic_write_text": _atomic_write_text,
+    "run_task": scheduler_glue.webhook_task,
+    "run_workflow": _webhook_run_workflow,
+    "workflow_exists": lambda brain, slug: (_workflows_dir(brain) / f"{slug}.md").is_file(),
+    "send": _webhook_send,
+    "base_url": scheduler_glue.webhook_base_url,
+    "plugin_handler": scheduler_glue.webhook_plugin_handler,
+    "call_tool": _webhook_call_tool,
+    "list_tools": _webhook_list_tools,
+    "brain_exists": scheduler_glue._webhook_brain_visible,
+})
 
+# Page watches (web_watch.py) cost no tokens: each check downloads the page and compares its text.
+# The owner hears only about real changes, and a model runs only when the watch has the AI summary.
+import web_watch  # noqa: E402
 
-def _webhook_brain_visible(brain) -> bool:
-    """A webhook's brain is usable when it is the default brain or its folder still exists.
-    A deleted folder must never silently fall back to the default brain's tools or plugins."""
-    return not brain or brain == "brain" or os.path.isdir(brain)
+watch_feature = web_watch.register(app, web_watch.WebWatchDeps(
+    state_dir=lambda: cfgmod.STATE_DIR, brain_root=lambda name: str(Path(_brain_root(name)).resolve()),
+    summarize=scheduler_glue.watch_summarize, send=_watch_send, channels=_kenh_con_thieu))
 
-
-async def _webhook_run_workflow(brain, slug, prompt, level):
-    """Webhook action "workflow". Permissions follow the reminder ladder (suggest: read only,
-    auto: plus file writes, full: every tool); events are read like a Kanban `wf:` route.
-    Returns (result, error, needs_input)."""
-    if turn_context.current() is None:
-        # Always a background turn, never the owner's chat: owner-only tools (the Mine tab)
-        # check the turn kind. reminders._run_task does the same for the "task" action.
-        token = turn_context.bind(turn_context.make("background"))
-        try:
-            return await _webhook_run_workflow(brain, slug, prompt, level)
-        finally:
-            turn_context.reset(token)
-    if level == "full":
-        allowed = None
-    elif level == "auto":
-        allowed = SAFE_FILE_TOOLS
-    else:
-        allowed = READONLY_TOOLS
-    answer, failure, waiting = "", "", False
-    async for event in execute_workflow(_brain_root(brain), slug, prompt, allowed, source="webhook", mode=level):
-        kind = event.get("type")
-        if kind == "done":
-            answer = event.get("result") or answer
-        elif tasks_mod.workflow_stops_for_owner(event):
-            # Paused for the owner; the step error right before it describes the same pause.
-            waiting, failure = True, ""
-            why = str(event.get("content") or event.get("reason") or event.get("prompt") or event.get("node") or "")
-            answer = f"{answer}\n{why}" if answer else why
-        elif kind in ("error", "step_error"):
-            failure = event.get("content") or failure
-    return answer, failure, waiting
-
-
-async def _webhook_call_tool(brain, level, name, args):
-    """Webhook action "tool": one direct call through the hub dispatcher at the hook's level,
-    with the usual permission guard, connection limits, rate limit and audit. No model."""
-    if not _webhook_brain_visible(brain):
-        return "ERROR: the webhook's brain folder no longer exists"
-    _, route = await mcp_hub.discover_all(level, vault_root=str(_brain_root(brain)), include_plugins=True)
-    payload = args or {}
-    lazy = mcp_hub._LAZY_RUN
-    if name not in route and lazy in route:
-        # Lazy tool menu: the tool sits behind naota_run_tool, which uses the same guarded route.
-        return str(await mcp_client.call_route(route, lazy, {"name": name, "args": payload}))
-    return str(await mcp_client.call_route(route, name, payload))
-
-
-async def _webhook_list_tools(brain, level):
-    """Every hub tool a webhook may call directly at its level (the full list, no lazy tier)."""
-    if not _webhook_brain_visible(brain):
-        return []
-    found, _ = await mcp_hub.discover_all(
-        level, vault_root=str(_brain_root(brain)), include_plugins=True, tool_allowlist=("*",)
-    )
-    return found
-
-
-async def _webhook_send(chat_id, text, viec=None, web="", brain="", dedup=""):
-    return await _notify_owner(
-        chat_id, text, source="webhook", kind="report", viec=viec, web=web, brain=brain, dedup=dedup
-    )
-
-
-def _webhook_task(brain, text, level):
-    """Webhook action "task": a one-off background run, introduced as coming from a webhook."""
-    import webhook_triggers
-
-    return reminders_feature._run_task(brain, text, level, intro=webhook_triggers.TASK_INTRO)
-
-
-def _webhook_base_url(request):
-    """Public base URL of this server as the caller sees it (proxy headers honoured)."""
-    headers = request.headers
-    return web_security.external_base(
-        request.url.scheme,
-        request.url.netloc,
-        headers.get("x-forwarded-proto", ""),
-        headers.get("x-forwarded-host", ""),
-    )
-
-
-def _webhook_plugin_handler(brain, slug, name):
-    """A plugin's webhook handler as seen from the hook's brain. A missing brain folder looks
-    only at bundled, pack and global plugins (vault None), never the default brain's."""
-    vault = str(_brain_root(brain)) if _webhook_brain_visible(brain) else None
-    return plugins_host.find_webhook_handler(vault, slug, name)
-
-
-webhook_feature = webhook_lazy.register(
-    app,
-    {
-        "state_dir": lambda: cfgmod.STATE_DIR,
-        "atomic_write_text": _atomic_write_text,
-        "run_task": _webhook_task,
-        "run_workflow": _webhook_run_workflow,
-        "workflow_exists": lambda brain, slug: (_workflows_dir(brain) / f"{slug}.md").is_file(),
-        "send": _webhook_send,
-        "base_url": _webhook_base_url,
-        "plugin_handler": _webhook_plugin_handler,
-        "call_tool": _webhook_call_tool,
-        "list_tools": _webhook_list_tools,
-        "brain_exists": _webhook_brain_visible,
-    },
-)
-
-
-# ============================================================
-# Page watches (web_watch.py) cost no tokens: each check downloads the page and compares its
-# text. The owner hears only about real changes, and a model is used only when the owner
-# turned on the AI summary for that watch.
-# ============================================================
-import web_watch
-
-
-async def _watch_send(chat_id, text, viec=None, web="", brain="", dedup=""):
-    # A change the owner asked to hear about rings like a reminder ("urgent"); a watch that
-    # stopped working (signed out, paused) is an "important" connection notice instead.
-    broken = str((viec or {}).get("status") or "") == "blocked"
-    group, level = ("connection", "important") if broken else ("job", "urgent")
-    return await _notify_owner(
-        chat_id, text, kind="report", source="watch", viec=viec, web=web, brain=brain, dedup=dedup,
-        group=group, level=level,
-    )
-
-
-async def _watch_summarize(prompt: str) -> str:
-    """One to three sentences on what changed on a watched page (page text is untrusted)."""
-    return await _sandbox_text_turn(
-        prompt,
-        "Bạn tóm tắt ngắn một thay đổi trên trang web cho chủ shop. Chỉ trả lời bằng chữ, 1-3 câu.",
-        "web-watch-summary",
-        "web_watch_cwd",
-    )
-
-
-async def _customer_profile_ask(prompt: str) -> str:
-    """Customer profile writer (customer_profile.py). The prompt quotes a stranger's chat,
-    hence the sandbox: whatever a message says, the model has nothing to act with."""
-    return await _sandbox_text_turn(
-        prompt, customer_profile.SYSTEM_PROMPT, "customer-profile", "customer_profile_cwd"
-    )
-
-
-async def _order_draft_ask(prompt: str) -> str:
-    """Fill a draft order from a customer's chat (order_draft.py), in the same sandbox as the
-    customer profile because the prompt quotes the customer."""
-    import order_draft
-
-    return await _sandbox_text_turn(prompt, order_draft.SYSTEM_PROMPT, "order-draft", "order_draft_cwd")
-
-
-async def _order_pos_specs(brain):
-    """Hub tools of the chat's brain at the owner's (full) level, for "Gửi sang POS" on an
-    approved draft order; order_push.py picks the order-creating ones from this list."""
-    return await _webhook_list_tools(brain, "full")
-
-
-async def _order_pos_call(brain, name, args):
-    """Call the POS order tool once for an approved draft: hub dispatcher, its guard, limits
-    and audit included, no model."""
-    return await _webhook_call_tool(brain, "full", name, args)
-
-
-watch_feature = web_watch.register(
-    app,
-    web_watch.WebWatchDeps(
-        state_dir=lambda: cfgmod.STATE_DIR,
-        brain_root=lambda name: str(Path(_brain_root(name)).resolve()),
-        summarize=_watch_summarize,
-        send=_watch_send,
-        channels=_kenh_con_thieu,
-    ),
-)
-
-# Numbers for both tabs of the Tasks page (task_stats.py): Naota's work beside the owner's.
+# Numbers for both tabs of the Tasks page (task_stats.py), and which chatbot created a job
+# (bot_jobs.py) so the page and its numbers group that job under its bot.
 import task_stats  # noqa: E402
-
-
-def _stats_agent_names(brain: str) -> dict:
-    """slug -> display name of every agent in the brain; {} when the index cannot be read."""
-    try:
-        names = {}
-        for agent in agents_index(brain, kem_prompt=False):
-            slug = agent.get("slug")
-            if slug:
-                names[slug] = agent.get("name") or slug
-        return names
-    except Exception:
-        return {}
-
-
-# Which chatbot created a job (bot_jobs.py), so the Tasks page and its numbers group it under that bot.
 import bot_jobs  # noqa: E402
 
-bot_jobs_feature = bot_jobs.register(
-    app,
-    bot_jobs.BotJobsDeps(
-        brain_root=_brain_root,
-        list_bots=chatbot_store.list_bots,
-        turns=chatbot_log._nap,
-        loops=loop_feature.list_loops,
-        task_store=lambda: tasks_feature.store,
-    ),
-    tz=reminders_mod.VN_TZ,
-)
+bot_jobs_feature = bot_jobs.register(app, bot_jobs.BotJobsDeps(
+    brain_root=_brain_root, list_bots=chatbot_store.list_bots, turns=chatbot_log._nap,
+    loops=loop_feature.list_loops, task_store=lambda: tasks_feature.store,
+), tz=reminders_mod.VN_TZ)
+task_stats_feature = task_stats.register(app, task_stats.TaskStatsDeps(
+    brain_root=_brain_root, task_store=lambda: tasks_feature.store,
+    my_tasks=lambda: my_tasks_feature, agent_names=scheduler_glue.stats_agent_names,
+    bot_jobs=bot_jobs_feature.map, tz=reminders_mod.VN_TZ,
+))
 
-task_stats_feature = task_stats.register(
-    app,
-    task_stats.TaskStatsDeps(
-        brain_root=_brain_root,
-        task_store=lambda: tasks_feature.store,
-        my_tasks=lambda: my_tasks_feature,
-        agent_names=_stats_agent_names,
-        bot_jobs=bot_jobs_feature.map,
-        tz=reminders_mod.VN_TZ,
-    ),
-)
-
-# Login vault (login_vault.py): the owner's sign-in cookies, stored encrypted, reused by
-# naota_login and by page watches. Its routes demand a real dashboard session, so an API token
-# can neither read nor add a sign-in. A sign-in may also be loaded into the Playwright browser
-# (browser_login.py); disabling or deleting it removes it from that browser as well.
+# Login vault (login_vault.py): the owner's sign-in cookies, encrypted, reused by naota_login and
+# by page watches. Its routes demand a real dashboard session, so an API token can neither read nor
+# add a sign-in. A sign-in may also be loaded into the Playwright browser (browser_login.py), and
+# disabling or deleting it removes it from that browser as well.
 import browser_login  # noqa: E402
 import login_vault  # noqa: E402
 
+login_vault.register(app, login_vault.LoginVaultDeps(
+    state_dir=lambda: cfgmod.STATE_DIR, has_session=scheduler_glue.vault_has_session,
+    forget_browser=browser_login.forget, fetch=web_watch.fetch,
+))
 
-def _vault_has_session(request) -> bool:
-    return cfgmod.valid_session(request.cookies.get("naota_session", ""))
-
-
-login_vault.register(
-    app,
-    login_vault.LoginVaultDeps(
-        state_dir=lambda: cfgmod.STATE_DIR,
-        has_session=_vault_has_session,
-        forget_browser=browser_login.forget,
-        fetch=web_watch.fetch,
-    ),
-)
-
-
-# ============================================================
-# Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to
-# it, a read-only health scan of every store (sentinel.py). Inspired by the team incidents
-# and Sentinel ideas of OpenMausBot.
-# ============================================================
-async def _incident_ask(prompt: str) -> str:
-    """Incident triage, one JSON line. The report may quote error text shaped by an outsider,
-    so it runs in the text-only sandbox."""
-    return await _sandbox_text_turn(
-        prompt,
-        "Bạn phân loại sự cố của việc nền. Chỉ trả về đúng một dòng JSON được yêu cầu, không thêm lời dẫn.",
-        "incident-triage",
-        "incident_cwd",
-    )
-
-
-async def _incident_post(brain: str, text: str, chat: str = "") -> None:
-    """Deliver an incident notice.
-
-    `chat` is where the broken job came from (a partner chat, a Telegram id); empty means the
-    brain's Naota Core chat plus inbox and the owner's Telegram, and a deleted chat falls back
-    to Naota Core (both handled by _report_route). Notices starting with the warning sign need
-    the owner, so they ring as "urgent": Naota Core only rings for urgent notices by default."""
-    needs_owner = text.startswith("⚠")
-    card = {"kind": "incident", "id": "", "title": text[:120], "status": "failed" if needs_owner else "done"}
-    await _notify_owner(chat, text, source="incident", kind="report", brain=brain,
-                        level="urgent" if needs_owner else "info", viec=card)
-    if not needs_owner or not chat or chat == _owner_telegram_id():
-        return
-    # The job reported to some other chat (web chat, another channel), which the owner may not
-    # be watching: send one extra copy to the owner's own Telegram.
-    sent, reason = await _alert_owner_telegram(text, source="incident", level="urgent")
-    if not sent and reason not in ("no_owner_telegram", "filtered"):
-        print(f"[incident] Telegram copy not sent: {reason}", file=sys.stderr)
-
-
-async def _incident_retry_kanban(inc: dict) -> tuple:
-    moved = tasks_feature.store.move(str(inc.get("ref") or ""), "ready", "incident retry by Naota Core")
-    if moved:
-        return True, "moved back to ready"
-    return False, "could not move the job"
-
-
-async def _incident_retry_reminder(inc: dict) -> tuple:
-    brain = str(inc.get("brain") or "brain")
-    wanted = inc.get("ref")
-    found = None
-    for item in reminders_feature._load(brain).get("reminders", []):
-        if item.get("id") == wanted:
-            found = item
-            break
-    if found is None or found.get("mode") != "task":
-        return False, "reminder not found"
-    job = dict(found)
-    if found.get("last_slot") and not found.get("retry_of"):
-        # Replay the firing that failed rather than the next one. Reusing its slot keeps the
-        # once-only ledger key, so an outside action that already happened is not repeated; a
-        # retry number beyond the automatic ones gives it its own inbox entry and no more retries.
-        job["retry_of"] = found["last_slot"]
-        job["retry_count"] = len(reminders_mod.RETRY_DELAYS_S) + 1
-    reminders_feature._chay_nen(brain, job)
-    return True, "reminder fired again"
-
-
-def _incidents_enabled() -> bool:
-    section = cfgmod.read_settings().get("incidents") or {}
-    return bool(section.get("enabled", True))
-
-
-incident_desk = incident_desk_mod.IncidentDesk(
-    incident_desk_mod.IncidentDeps(
-        state_dir=lambda: cfgmod.STATE_DIR,
-        atomic_write_text=_atomic_write_text,
-        enabled=_incidents_enabled,
-        ask=_incident_ask,
-        post=_incident_post,
-        retry={"reminder": _incident_retry_reminder, "kanban": _incident_retry_kanban},
-    )
-)
+# Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to it a
+# read-only health scan of every store (sentinel.py). After the team incidents and Sentinel ideas
+# of OpenMausBot.
+incident_desk = incident_desk_mod.IncidentDesk(incident_desk_mod.IncidentDeps(
+    state_dir=lambda: cfgmod.STATE_DIR, atomic_write_text=_atomic_write_text,
+    enabled=scheduler_glue.incidents_enabled, ask=scheduler_glue.incident_ask, post=_incident_post,
+    retry={"reminder": scheduler_glue.incident_retry_reminder,
+           "kanban": scheduler_glue.incident_retry_kanban},
+))
 for _feature_with_incidents in (tasks_feature, loop_feature, reminders_feature, webhook_feature):
     _feature_with_incidents.deps.incident_hook = incident_desk.report
 
-
-@app.get("/incidents")
-async def incidents_list(brain: str = "", limit: int = 50):
-    rows = incident_desk.list(brain, limit)
-    return {"ok": True, "incidents": rows}
-
-
-@app.post("/incidents/resolve")
-async def incidents_resolve(payload: dict = Body(None)):
-    incident_id = str((payload or {}).get("id") or "")
-    return {"ok": incident_desk.resolve(incident_id)}
-
-
-@app.get("/sentinel/scan")
-async def sentinel_scan(hours: float = 24):
-    """Health scan of every store, read only and model free (same as `python tools/sentinel.py`)."""
-    folders = []
-    try:
-        listing = await asyncio.to_thread(_list_brains_sync)
-        folders = [Path(item["path"]) for item in listing.get("brains", []) if item.get("path")]
-    except Exception:
-        folders = []
-    window_h = min(max(float(hours or 24), 1.0), 24 * 14)
-    return await asyncio.to_thread(sentinel.scan, cfgmod.STATE_DIR, folders, None, window_h * 3600)
-
-
-# Keep a Claude Code chat's prompt cache warm through a short pause. Off until switched on.
-def _keepwarm_cfg() -> dict:
-    return dict(cfgmod.read_settings().get("cache_keepwarm") or {})
-
-
-def _keepwarm_window() -> int:
-    return int(_keepwarm_cfg().get("window_min") or cache_keepwarm.DEFAULT_WINDOW_MIN)
-
-
+# Keep a Claude Code chat's prompt cache warm through a short pause; off until switched on.
 _KEEPWARM = cache_keepwarm.KeepWarm(
-    enabled=lambda: bool(_keepwarm_cfg().get("enabled", False)),
-    window_min=_keepwarm_window,
+    enabled=lambda: bool(scheduler_glue.keepwarm_settings().get("enabled", False)),
+    window_min=scheduler_glue.keepwarm_window,
     busy=lambda sid: luot_dang_chay.has_turn(WEB_CHAT_PREFIX + sid),
 )
 
-
-def _cold_cache_decision(store, conv_sid: str, context_tokens, row: dict, keepwarm: bool = False) -> dict:
-    """Apply compaction.cold_cache_rotates to one subscription chat turn.
-
-    {} keeps the native thread. {"idle_min", "saving"} means the cache has gone cold and the
-    thread should be re-seeded from the transcript. Idle time counts from the newest assistant
-    reply, or from the last successful keep-warm ping when `keepwarm` is set (only Claude Code
-    chats have those). NAOTA_COLD_ROTATE=0 turns the rule off on a machine; on purpose there is
-    no on-screen setting. Any error keeps the thread."""
-    if str(os.environ.get("NAOTA_COLD_ROTATE", "1")).strip().lower() in ("0", "false", "off", "no"):
-        return {}
-    meta = row or {}
-    try:
-        replied_at, chars = store.reply_activity(conv_sid)
-        warmed_at = _KEEPWARM.last_warm(conv_sid) if keepwarm else 0.0
-        since = max(float(replied_at or 0), warmed_at)
-        if since <= 0:
-            return {}
-        idle_s = time.time() - since
-        rotate = compaction.cold_cache_rotates(
-            context_tokens, idle_s, chars,
-            msg_count=meta.get("msg_count"), rotated_at=meta.get("thread_rotated_msg"),
-        )
-        if not rotate:
-            return {}
-        return {"idle_min": int(idle_s // 60), "saving": compaction.cold_cache_saving(context_tokens, chars)}
-    except Exception as exc:  # noqa: BLE001
-        print(f"[cold-cache] {type(exc).__name__}: {exc}", file=sys.stderr)
-        return {}
-
-
-def _cold_cache_note(cold: dict, context_tokens) -> str:
-    """Chat progress line explaining that a cold cache made Naota open a new thread."""
-    idle_h = max(1, round((cold.get("idle_min") or 0) / 60))
-    size = f"{int(context_tokens or 0):,}"
-    saved = f"{int(cold.get('saving') or 0):,}"
-    return localefmt.chu(
-        f"⚙ Chat đã nghỉ khoảng {idle_h} giờ nên bộ nhớ đệm đã nguội. Naota mở mạch mới từ bản ghi hội thoại "
-        f"thay vì đọc lại cả mạch {size} token (đỡ khoảng {saved} token).",
-        f"⚙ The chat was idle for about {idle_h} h, so its cache went cold. Naota started a new thread from the saved "
-        f"conversation instead of re-reading the whole {size}-token thread "
-        f"(about {saved} tokens saved).",
-    )
-
-
-async def _cold_cache_rotate(ws, store, conv_sid: str, runtime_trace, engine: str, context_tokens, row: dict,
-                             keepwarm: bool = False) -> bool:
-    """Cold-cache handling for one subscription lane: decide, mark the thread rotated, log the
-    reason and tell the chat. True means the caller drops its native thread id (each lane owns
-    its column). Lives outside the turn handler so the lanes stay short: the Claude lane's size
-    is checked by tests/python/test_claude_cli_moi_lai_mach.py."""
-    cold = await asyncio.to_thread(_cold_cache_decision, store, conv_sid, context_tokens, row, keepwarm)
-    if not cold:
-        return False
-    await asyncio.to_thread(store.mark_thread_rotated, conv_sid)
-    event = {
-        "engine": engine,
-        "reason": "cold_cache",
-        "last_input_tokens": int(context_tokens or 0),
-        "idle_min": cold.get("idle_min", 0),
-        "expected_saving": cold.get("saving", 0),
-    }
-    _CONTEXT_RUNTIME.record_runtime_event(runtime_trace, "thread.rotated", event)
-    notice = {"type": "tool_call", "tool": "naota_nen_mach", "content": _cold_cache_note(cold, context_tokens)}
-    await ws.send_text(json.dumps(notice))
-    return True
-
-
-@app.get("/cache-keepwarm")
-async def cache_keepwarm_get():
-    state = dict(_KEEPWARM.status())
-    return {"ok": True, "window_min": _keepwarm_window(), **state}
-
-
-@app.post("/cache-keepwarm")
-async def cache_keepwarm_set(payload: dict = Body(None)):
-    body = payload or {}
-    saved = _keepwarm_cfg()
-    if "enabled" in body:
-        saved["enabled"] = bool(body.get("enabled"))
-    if body.get("window_min") is not None:
-        wanted = int(body.get("window_min") or 120)
-        saved["window_min"] = min(max(wanted, 30), cache_keepwarm.MAX_WINDOW_MIN)
-    cfgmod.update_settings({"cache_keepwarm": saved})
-    return {"ok": True, **saved}
-
-
-def schedules_run_here() -> bool:
-    """Whether scheduled work may fire on this machine. Reminders and loops travel to every
-    machine with the brain repo, but settings.json does not, so the per-machine switch lives
-    there; otherwise one reminder would fire once on every machine running Naota."""
-    return not cfgmod.read_settings().get("schedules_off_here")
-
-
-@app.get("/schedules/this-machine")
-async def schedules_this_machine_get():
-    return {"ok": True, "runs": schedules_run_here()}
-
-
-@app.post("/schedules/this-machine")
-async def schedules_this_machine_set(runs: str = Form("1")):
-    turned_on = runs.strip().lower() in ("1", "true", "on", "yes")
-    cfgmod.update_settings({"schedules_off_here": not turned_on})
-    return {"ok": True, "runs": schedules_run_here()}
-
-
-@app.get("/viec/all")
-async def viec_all():
-    """Tasks page overview. Reading every brain's loop files is slow, so it runs in a worker
-    thread; on the event loop it used to stall every other request while the page polled."""
-    return await asyncio.to_thread(_viec_all_sync)
-
-
-def _viec_all_sync():
-    """Loops and pending reminders of EVERY brain, for the Tasks page.
-
-    Each item carries brain_name/brain_path, so its buttons (toggle, delete, move, cancel) act
-    on the brain the item lives in, not on the brain picked in the sidebar. Brains are found by
-    listing the folder (not only the registered ones), so work created by Telegram in a brain
-    never opened on the dashboard still shows up."""
-    loop_feature.ensure_migrated()
-
-    def tag(view: dict, name: str, path: str) -> dict:
-        view["brain_name"], view["brain_path"] = name, path
-        return view
-
-    def collect(name: str, path: str, is_default: bool) -> dict:
-        try:
-            states = loop_feature.read_state(path)
-            loops = [tag(loop_feature.loop_view(path, lp, states), name, path)
-                     for lp in loop_feature.list_loops(path)]
-        except Exception:
-            loops = []
-        try:
-            pending = [tag(view, name, path) for view in reminders_feature.live_views(path)]
-        except Exception:
-            pending = []
-        if loops or pending:
-            loop_feature.register_brain(path)  # has work, so the background scheduler must visit it
-        return {"name": name, "path": path, "is_default": is_default, "loops": loops, "reminders": pending}
-
-    # The folder is listed directly instead of calling list_brains(): that one counts notes with a
-    # recursive glob over every vault, which on a large brain took seconds and made a VPS reverse
-    # proxy cut /viec/all with a 504, so the Tasks page failed to load. Note counts are not needed here.
-    brains_dir = Path(BRAINS_DIR)
-    try:
-        brains_dir.mkdir(parents=True, exist_ok=True)
-    except Exception:
-        pass
-    try:
-        default_dir = _default_brain_dir().resolve()
-    except Exception:
-        default_dir = None
-    try:
-        folders = [p for p in brains_dir.iterdir() if p.is_dir() and not p.name.startswith(".")]
-        folders.sort(key=lambda p: p.name.lower())
-    except Exception:
-        folders = []
-    listed = []
-    known = set()
-    for folder in folders:
-        is_default = False
-        try:
-            real = folder.resolve()
-            known.add(str(real))
-            is_default = default_dir is not None and real == default_dir
-        except Exception:
-            is_default = False
-        listed.append(collect(brain_label.display(folder), str(folder), is_default))
-
-    # Brains registered with the scheduler but living outside BRAINS_DIR (an outside folder, or a
-    # legacy brain from loop_config). Their loops run, so they must be visible too; to avoid
-    # clutter an outside brain is shown only when it actually has work.
-    try:
-        registered = loop_feature.scheduler_brains()
-    except Exception:
-        registered = []
-    for ident in registered:
-        try:
-            folder = _brain_root(ident)
-            real = str(Path(folder).resolve())
-        except Exception:
-            continue
-        if real in known or not os.path.isdir(folder):
-            continue
-        known.add(real)
-        entry = collect(brain_label.display(folder), folder, False)
-        if entry["loops"] or entry["reminders"]:
-            listed.append(entry)
-
-    ready, reason = reminders_feature.notify_status()
-    has_phone, missing = _kenh_con_thieu()
-    running = loop_feature._running
-    # notify.ok is nearly always true now that the inbox always receives results. A missing
-    # Telegram/Zalo is only a note (results do not reach the phone), so it has its own keys
-    # instead of "error". "warn" is a configured bot that is failing right now: shown, never blocking.
-    notify = {
-        "ok": ready,
-        "error": reason,
-        "warn": _notify_live_warn(),
-        "kenh_ngoai": bool(has_phone),
-        "thieu_kenh_ngoai": missing,
-    }
-    return {
-        "brains": listed,
-        "running": loop_feature.lock.locked(),
-        "running_slug": running[1] if running else "",
-        "notify": notify,
-    }
+# /incidents, /sentinel/scan, /cache-keepwarm, /schedules/this-machine and /viec/all, at their old
+# place in the route table.
+scheduler_glue.register(app)
 
 
 # ============================================================
