@@ -4,7 +4,8 @@ It skips Meta's locked beta MCP (mcp.facebook.com/ads) and calls the graph.faceb
 API DIRECTLY with the user access token of the "meta-ads-graph" connection. That connector is
 bring-your-own-app: the user creates a Facebook App, oauth_mcp handles OAuth, and the token renews
 itself for about 60 days (the approach Composio and byadsco take). Every tool only issues GET
-requests: nothing creates or edits campaigns, and nothing spends money."""
+requests: nothing creates or edits campaigns, and nothing spends money.
+"""
 
 from __future__ import annotations
 
@@ -19,10 +20,6 @@ _CAMPAIGN_FIELDS = (
 _ACCOUNT_FIELDS = 'account_id,name,currency,account_status,amount_spent,balance'
 _NOT_CONNECTED = 'chưa kết nối'
 _ACCOUNT_HINT = 'act_<id> hoặc <id> (bỏ trống = tài khoản đầu tiên)'
-_HOW_TO_CONNECT = (
-    "Chưa kết nối Facebook. Vào trang Kết nối, chọn 'Meta Ads (Facebook & Instagram)', "
-    'làm theo hướng dẫn tạo Facebook App rồi đăng nhập. Sau đó gọi lại tool này.'
-)
 
 
 def _connected_id():
@@ -33,159 +30,151 @@ def _connected_id():
         import oauth_mcp
     except Exception:
         return None
-    # A connection turned off on the Connections page is never used.
-    usable = (
-        conn
-        for conn in mcp_store.list_connections()
-        if conn.get('connector_id') == CONNECTOR_ID and conn.get('enabled', True)
-    )
-    signed_in = (conn['id'] for conn in usable if oauth_mcp.status(conn['id']).get('connected'))
-    return next(signed_in, None)
+    for conn in mcp_store.list_connections():
+        if conn.get('connector_id') != CONNECTOR_ID:
+            continue
+        # A connection turned off on the Connections page is never used.
+        if not conn.get('enabled', True):
+            continue
+        if oauth_mcp.status(conn['id']).get('connected'):
+            return conn['id']
+    return None
 
 
 def _check():
-    """Gate for every tool: None when signed in, otherwise how to connect."""
-    return None if _connected_id() else _HOW_TO_CONNECT
+    if _connected_id():
+        return None
+    return (
+        "Chưa kết nối Facebook. Vào trang Kết nối, chọn 'Meta Ads (Facebook & Instagram)', "
+        'làm theo hướng dẫn tạo Facebook App rồi đăng nhập. Sau đó gọi lại tool này.'
+    )
 
 
 async def _token():
     import oauth_mcp
 
     connection = _connected_id()
-    bearer = ''
-    if connection:
-        # auth_headers refreshes the ~60 day token when it is close to expiring.
-        bearer = (await oauth_mcp.auth_headers(connection)).get('Authorization', '') or ''
+    if not connection:
+        return None
+    # auth_headers refreshes the ~60 day token when it is close to expiring.
+    headers = await oauth_mcp.auth_headers(connection)
+    bearer = headers.get('Authorization', '') or ''
     return bearer.replace('Bearer ', '').strip() or None
 
 
 async def _get(path, params, token):
-    """One GET to the Graph API. Failures come back as a Graph-style {'error': ...} dict."""
     import httpx
 
+    url = f'{GRAPH}/{str(path).lstrip("/")}'
     query = dict(params or {})
     query['access_token'] = token
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.get(f'{GRAPH}/{str(path).lstrip("/")}', params=query)
+            resp = await client.get(url, params=query)
         try:
             return resp.json()
         except Exception:
-            # Not JSON (an HTML error page, an empty body): keep a short sample.
-            message = f'HTTP {resp.status_code}: {resp.text[:200]}'
-    except Exception as exc:
-        message = f'{type(exc).__name__}: {exc}'
-    return {'error': {'message': message}}
+            return {'error': {'message': f'HTTP {resp.status_code}: {resp.text[:200]}'}}
+    except Exception as e:
+        return {'error': {'message': f'{type(e).__name__}: {e}'}}
 
 
-def _fmt(payload):
-    """Graph reply as JSON text for the model, or an ERROR line; secrets are scrubbed first."""
+def _fmt(d):
     from graph_output import sanitize_graph_output
 
-    clean = sanitize_graph_output(payload)
+    clean = sanitize_graph_output(d)
     problem = clean.get('error') if isinstance(clean, dict) else None
-    if not problem:
-        return json.dumps(clean, ensure_ascii=False, default=str)
-    detail = problem.get('message') if isinstance(problem, dict) else str(problem)
-    return 'ERROR: Facebook API: ' + detail
+    if problem:
+        detail = problem.get('message') if isinstance(problem, dict) else str(problem)
+        return 'ERROR: Facebook API: ' + detail
+    return json.dumps(clean, ensure_ascii=False, default=str)
 
 
 async def _resolve_act(args, token):
     """Normalise account_id to 'act_<id>'; when empty, use the first ad account."""
     account = str((args or {}).get('account_id') or '').strip()
-    if account:
-        return 'act_' + account.replace('act_', ''), None
-    found = await _get('me/adaccounts', {'fields': 'account_id', 'limit': 1}, token)
-    if isinstance(found, dict) and found.get('error'):
-        return None, _fmt(found)
-    rows = (found or {}).get('data') or []
-    if rows:
-        return 'act_' + (rows[0].get('account_id') or '').replace('act_', ''), None
-    return None, (
-        'ERROR: Không thấy tài khoản quảng cáo nào. Kiểm tra bạn có quyền ads_read '
-        'và là admin của ad account.'
-    )
+    if not account:
+        found = await _get('me/adaccounts', {'fields': 'account_id', 'limit': 1}, token)
+        if isinstance(found, dict) and found.get('error'):
+            return None, _fmt(found)
+        rows = (found or {}).get('data') or []
+        if not rows:
+            return None, (
+                'ERROR: Không thấy tài khoản quảng cáo nào. Kiểm tra bạn có quyền ads_read '
+                'và là admin của ad account.'
+            )
+        account = rows[0].get('account_id') or ''
+    return 'act_' + account.replace('act_', ''), None
 
 
 def _missing_login():
     return 'ERROR: ' + (_check() or _NOT_CONNECTED)
 
 
-def _signed_in(body):
-    """Wrap `body(args, token)` as a plugin handler `(args, ctx)` that first needs a token."""
-
-    async def handler(args, ctx):
-        token = await _token()
-        if not token:
-            return _missing_login()
-        return await body(args, token)
-
-    # Keep the tool's own name for logs and tracebacks.
-    handler.__name__ = handler.__qualname__ = body.__name__
-    return handler
+async def _accounts(args, ctx):
+    token = await _token()
+    if not token:
+        return _missing_login()
+    listing = await _get('me/adaccounts', {'fields': _ACCOUNT_FIELDS, 'limit': 100}, token)
+    return _fmt(listing)
 
 
-def _per_account(body):
-    """Like `_signed_in`, and also resolve the ad account: `body(args, token, act)`."""
-
-    async def with_account(args, token):
-        act, problem = await _resolve_act(args, token)
-        return problem if problem else await body(args or {}, token, act)
-
-    with_account.__name__ = body.__name__
-    return _signed_in(with_account)
-
-
-@_signed_in
-async def _accounts(args, token):
-    return _fmt(await _get('me/adaccounts', {'fields': _ACCOUNT_FIELDS, 'limit': 100}, token))
-
-
-@_per_account
-async def _insights(opts, token, act):
+async def _insights(args, ctx):
+    token = await _token()
+    if not token:
+        return _missing_login()
+    act, problem = await _resolve_act(args, token)
+    if problem:
+        return problem
+    opts = args or {}
     query = {'fields': _INSIGHT_FIELDS, 'level': opts.get('level') or 'account'}
-    window = {key: str(opts.get(key) or '').strip() for key in ('since', 'until')}
-    # A custom range needs both ends; otherwise fall back to a preset period.
-    if all(window.values()):
-        period = {'time_range': json.dumps(window)}
+    since = str(opts.get('since') or '').strip()
+    until = str(opts.get('until') or '').strip()
+    if since and until:
+        query['time_range'] = json.dumps({'since': since, 'until': until})
     else:
-        period = {'date_preset': opts.get('date_preset') or 'last_7d'}
-    query.update(period)
+        query['date_preset'] = opts.get('date_preset') or 'last_7d'
     return _fmt(await _get(f'{act}/insights', query, token))
 
 
 def _campaign_limit(raw) -> int:
-    """Requested page size kept within 1..200; 50 when missing or not a number."""
     try:
-        return min(200, max(1, int(raw or 50)))
+        wanted = int(raw or 50)
     except (TypeError, ValueError):
         return 50
+    return min(200, max(1, wanted))
 
 
-@_per_account
-async def _campaigns(opts, token, act):
-    query = {'fields': _CAMPAIGN_FIELDS, 'limit': _campaign_limit(opts.get('limit'))}
+async def _campaigns(args, ctx):
+    token = await _token()
+    if not token:
+        return _missing_login()
+    act, problem = await _resolve_act(args, token)
+    if problem:
+        return problem
+    query = {'fields': _CAMPAIGN_FIELDS, 'limit': _campaign_limit((args or {}).get('limit'))}
     return _fmt(await _get(f'{act}/campaigns', query, token))
 
 
 def _query_params(raw):
     """`params` given as an object or a JSON string; anything else becomes {}."""
-    parsed = raw
     if isinstance(raw, str):
         try:
-            parsed = json.loads(raw)
+            raw = json.loads(raw)
         except Exception:
-            parsed = None
-    return parsed if isinstance(parsed, dict) else {}
+            return {}
+    return raw if isinstance(raw, dict) else {}
 
 
-@_signed_in
-async def _raw_get(args, token):
+async def _raw_get(args, ctx):
+    token = await _token()
+    if not token:
+        return _missing_login()
     opts = args or {}
     path = str(opts.get('path') or '').strip().lstrip('/')
-    if path:
-        return _fmt(await _get(path, _query_params(opts.get('params')), token))
-    return "ERROR: thiếu 'path' (vd 'me/adaccounts', 'act_123/insights')."
+    if not path:
+        return "ERROR: thiếu 'path' (vd 'me/adaccounts', 'act_123/insights')."
+    return _fmt(await _get(path, _query_params(opts.get('params')), token))
 
 
 def _text(description):
