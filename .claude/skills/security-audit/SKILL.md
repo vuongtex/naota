@@ -135,10 +135,13 @@ file trong danh sách:
 
 1. Đường dẫn phải tương đối, không rỗng, không có bước `.` hay `..`.
 2. Đi từng thư mục từ gốc `scratch/` bằng thao tác không đi theo liên kết; gặp liên kết là bỏ.
-3. File phải là file thường, đúng một liên kết cứng, không quá giới hạn; kiểm lại kích thước khi
-   đọc xong, khác đi là bỏ.
+   Giữ tay cầm (file descriptor) của thư mục đã mở và mở bước kế tiếp **từ tay cầm đó**, không ghép
+   lại đường dẫn đầy đủ.
+3. Mở file một lần, không đi theo liên kết, rồi kiểm **trên chính tay cầm vừa mở**: file thường, đúng
+   một liên kết cứng, không quá giới hạn. Kiểm tên rồi mở lại theo đường dẫn là để hở một khoảng
+   cho kẻ khác tráo file giữa hai bước. Đọc xong kiểm lại kích thước, khác đi là bỏ.
 4. Tạo file đích mới trong `artifacts/` (không ghi đè, không đi theo liên kết) rồi chép đúng số byte
-   đã kiểm.
+   đã đọc từ tay cầm đã kiểm, không mở file nguồn lần thứ hai.
 5. Không chép cả thư mục, không giải nén vào `artifacts/`, không lấy file thiết bị, ống, socket.
 6. Không làm được một bước nào thì bỏ file đó. Nếu file đó là bằng chứng quyết định, ghi lỗi
    `unproven` và nói rõ vì sao không lấy được.
