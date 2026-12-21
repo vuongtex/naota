@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { khoiTheoId } = require('./_khoi_html');
 
 const REPO = path.join(__dirname, '..', '..');
 const readRepo = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -504,10 +505,8 @@ async function partLiveCall() {
 // ===== Markup, strings and styles of the voice card =====
 function partVoiceCard() {
   const indexHtml = readRepo('dashboard/index.html');
-  const card = indexHtml.slice(
-    indexHtml.indexOf('id="voiceCard"'),
-    indexHtml.indexOf('<!-- THƯƠNG HIỆU.'),
-  );
+  const card = khoiTheoId(indexHtml, 'voiceCard');
+  check('index.html has the voice card', !!card);
   const cardIds = [
     'vcMicSel',
     'vcSpkSel',

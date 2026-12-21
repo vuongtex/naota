@@ -4,6 +4,7 @@
 const M = require('../../dashboard/mic-test.js');
 const fs = require('fs');
 const path = require('path');
+const { khoiTheoId } = require('./_khoi_html');
 
 let fails = [];
 function check(name, cond) {
@@ -28,7 +29,8 @@ const root = path.join(__dirname, '..', '..');
 const html = fs.readFileSync(path.join(root, 'dashboard/index.html'), 'utf8');
 const vi = JSON.parse(fs.readFileSync(path.join(root, 'dashboard/i18n/vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(root, 'dashboard/i18n/en.json'), 'utf8'));
-const card = html.slice(html.indexOf('id="voiceCard"'), html.indexOf('<!-- THƯƠNG HIỆU.'));
+const card = khoiTheoId(html, 'voiceCard');
+check('index.html has the voice card', !!card);
 for (const id of ['vcMicTest', 'vcSpkTest', 'vcMicBar', 'vcMicResult'])
   check(`voice card has #${id}`, card.includes(`id="${id}"`));
 check('mic-test.js is loaded', html.includes('/static/mic-test.js'));
